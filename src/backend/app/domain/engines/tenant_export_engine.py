@@ -1049,7 +1049,10 @@ class _NodeBudget:
     def take(self, part: str) -> None:
         self.left -= 1
         if self.left < 0:
-            raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"{part}: the archive holds too many JSON values")
+            raise TenantArchiveError(
+                "IMPORT_FORMAT_UNSUPPORTED",
+                f"{part}: the archive holds too many JSON values (more than {MAX_JSON_NODES})",
+            )
 
 
 def _check_depth(value: Any, part: str, budget: _NodeBudget | None = None) -> None:
@@ -1112,14 +1115,14 @@ def _parse_lines(data: bytes, part: str, max_rows: int, budget: _NodeBudget | No
 def read_tenant_archive(
     source: IO[bytes],
     *,
-    max_uncompressed_bytes: int = MAX_UNCOMPRESSED_BYTES,
+    max_uncompressed_bytes: int | None = None,
     max_entry_bytes: int | None = None,
-    max_entries: int = MAX_ARCHIVE_ENTRIES,
+    max_entries: int | None = None,
     signing_key: bytes | None = None,
-    max_document_bytes: int = MAX_DOCUMENT_BYTES,
-    max_rows_per_part: int = MAX_ROWS_PER_PART,
-    max_rows: int = MAX_ROWS,
-    max_compression_ratio: int = MAX_COMPRESSION_RATIO,
+    max_document_bytes: int | None = None,
+    max_rows_per_part: int | None = None,
+    max_rows: int | None = None,
+    max_compression_ratio: int | None = None,
 ) -> TenantArchive:
     """Verify and parse an archive: directory bounds, format, every checksum, every part listed.
 
@@ -1133,16 +1136,19 @@ def read_tenant_archive(
     never an unhandled exception. With *signing_key* the manifest signature is checked:
     ``TenantArchive.verified`` says whether this installation wrote the archive unchanged
     (SEC-003); an unsigned or foreign archive reads as unverified, it is not refused.
+
+    A bound left ``None`` is this module's constant, read when the archive is read — the import and the
+    export's importability check (REQ-056 §8.3 v1.9) pass none of them and therefore always apply the same ones.
     """
-    total = min(max_uncompressed_bytes, MAX_UNCOMPRESSED_BYTES)
+    total = min(max_uncompressed_bytes or MAX_UNCOMPRESSED_BYTES, MAX_UNCOMPRESSED_BYTES)
     limits = _ReadLimits(
         total=total,
         entry=min(max_entry_bytes or total, total),
-        entries=max_entries,
-        documents=min(max_document_bytes, total),
-        rows_per_part=max_rows_per_part,
-        rows=max_rows,
-        ratio=max_compression_ratio,
+        entries=MAX_ARCHIVE_ENTRIES if max_entries is None else max_entries,
+        documents=min(MAX_DOCUMENT_BYTES if max_document_bytes is None else max_document_bytes, total),
+        rows_per_part=MAX_ROWS_PER_PART if max_rows_per_part is None else max_rows_per_part,
+        rows=MAX_ROWS if max_rows is None else max_rows,
+        ratio=MAX_COMPRESSION_RATIO if max_compression_ratio is None else max_compression_ratio,
     )
     try:
         return _read(source, limits, signing_key)
@@ -1158,19 +1164,31 @@ def _check_directory(infos: dict[str, zipfile.ZipInfo], limits: _ReadLimits) -> 
     """The bounds the ZIP directory alone can prove, before one entry is decompressed (SEC-008, SEC-R2-01)."""
     read = {name: info for name, info in infos.items() if not is_ignored_part(name)}
     if sum(info.file_size for info in read.values()) > limits.total:
-        raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive unpacks beyond the import limit")
+        raise TenantArchiveError(
+            "IMPORT_FORMAT_UNSUPPORTED", f"the archive unpacks beyond the import limit of {limits.total} bytes"
+        )
     documents = sum(info.file_size for name, info in read.items() if name[: len(OBJECTS_DIR)] != OBJECTS_DIR)
     if documents > limits.documents:
-        raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive's documents unpack beyond the import limit")
+        raise TenantArchiveError(
+            "IMPORT_FORMAT_UNSUPPORTED",
+            f"the archive's documents unpack beyond the import limit of {limits.documents} bytes",
+        )
     for name, info in read.items():
         if info.file_size > _RATIO_FLOOR_BYTES and info.file_size > limits.ratio * max(info.compress_size, 1):
             raise TenantArchiveError(
                 "IMPORT_FORMAT_UNSUPPORTED", f"an entry exceeds the compression ratio limit of {limits.ratio}: {name}"
             )
-    if MANIFEST_NAME not in infos or infos[MANIFEST_NAME].file_size > MAX_TENANT_JSON_BYTES:
+    if MANIFEST_NAME not in infos:
         raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive has no readable manifest.json")
+    if infos[MANIFEST_NAME].file_size > MAX_TENANT_JSON_BYTES:
+        # One entry per file of the archive: the number of files is the second limit beside the size (#3140).
+        raise TenantArchiveError(
+            "IMPORT_FORMAT_UNSUPPORTED", f"manifest.json is larger than {MAX_TENANT_JSON_BYTES} bytes (too many files)"
+        )
     if TENANT_NAME in infos and infos[TENANT_NAME].file_size > MAX_TENANT_JSON_BYTES:
-        raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "tenant.json is larger than a tenant document")
+        raise TenantArchiveError(
+            "IMPORT_FORMAT_UNSUPPORTED", f"tenant.json is larger than {MAX_TENANT_JSON_BYTES} bytes"
+        )
 
 
 def _read(source: IO[bytes], limits: _ReadLimits, signing_key: bytes | None) -> TenantArchive:
@@ -1188,7 +1206,8 @@ def _read(source: IO[bytes], limits: _ReadLimits, signing_key: bytes | None) -> 
                 continue
             if info.file_size > limits.entry and not is_ignored_part(info.filename):
                 raise TenantArchiveError(
-                    "IMPORT_FORMAT_UNSUPPORTED", f"an entry unpacks beyond the limit: {info.filename}"
+                    "IMPORT_FORMAT_UNSUPPORTED",
+                    f"an entry unpacks beyond the limit of {limits.entry} bytes: {info.filename}",
                 )
             if info.filename in infos:
                 raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"a duplicate entry: {info.filename}")

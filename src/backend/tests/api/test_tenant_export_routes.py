@@ -5,7 +5,9 @@
   service flagged and is refused there with ``403``; a missing step-up is ``401``; a foreign or
   unknown slug is the same ``403`` (AK-26) — through the production router and the real
   :class:`TenantExportService` over the unit tier's doubles;
-* ``POST /admin/platform/tenant-imports`` refuses a member who is no platform admin (``403``).
+* ``POST /admin/platform/tenant-imports`` refuses a member who is no platform admin (``403``) and audits the
+  refusal with the account (AK-53, #3140); an unauthenticated request and a ``413`` of the body ceiling leave
+  no entry (the documented limit); a platform admin's corrupt archive is accepted with ``202`` (AK-52).
 """
 
 from __future__ import annotations
@@ -17,13 +19,15 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 
-from app.api.v1.tenant_exports.router import admin_router, tenant_router
+from app.api.v1.tenant_exports.router import TENANT_IMPORT_PATH, admin_router, tenant_router
 from app.common.auth import get_authenticated_with_api_key, get_current_user, get_is_platform_admin
+from app.common.body_limit import RequestBodyLimitMiddleware, RouteBodyCeiling, request_body_limit_bytes
 from app.common.dependencies import get_tenant_export_service
+from app.common.enums import SecurityAuditAction
 from app.common.error_handlers import app_error_handler, validation_error_handler
-from app.common.exceptions import KamerplanterError
+from app.common.exceptions import KamerplanterError, UnauthorizedError
 from tests.api.test_ai_public_routes_light_mode_only import _all_routes
-from tests.unit.domain.services.test_tenant_export_service import LEAD
+from tests.unit.domain.services.test_tenant_export_service import ADMIN, LEAD
 from tests.unit.domain.services.test_tenant_export_service import world as service_world  # noqa: F401 - fixture
 
 ROUTES = {
@@ -45,17 +49,24 @@ def test_full_mode_mounts_the_routes_light_mode_none() -> None:
 
 @pytest.fixture
 def client(service_world) -> SimpleNamespace:  # noqa: F811 - the imported fixture
-    state = SimpleNamespace(api_key=False, admin=False, world=service_world)
+    state = SimpleNamespace(api_key=False, admin=False, user=LEAD, world=service_world)
     app = FastAPI()
     app.include_router(tenant_router, prefix="/api/v1")
     app.include_router(admin_router, prefix="/api/v1")
     app.add_exception_handler(KamerplanterError, app_error_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
-    app.dependency_overrides[get_current_user] = lambda: LEAD
+
+    def current_user():
+        if state.user is None:
+            raise UnauthorizedError("Not authenticated.")
+        return state.user
+
+    app.dependency_overrides[get_current_user] = current_user
     app.dependency_overrides[get_authenticated_with_api_key] = lambda: state.api_key
     app.dependency_overrides[get_is_platform_admin] = lambda: state.admin
     service = service_world.build()
     app.dependency_overrides[get_tenant_export_service] = lambda: service
+    state.app = app
     state.http = TestClient(app)
     return state
 
@@ -95,3 +106,57 @@ def test_an_import_by_a_member_who_is_no_platform_admin_is_403(client) -> None:
         data={"current_password": "right"},
     )
     assert response.status_code == 403
+
+    # AK-53 (#3140) — the route's gate refused, and the refusal is in the security audit with the account.
+    rows = client.world.audit.rows
+    assert [(r["action"], r["outcome"], r["actor_user_key"]) for r in rows] == [
+        (SecurityAuditAction.TENANT_IMPORT_REQUESTED, "refused:FORBIDDEN", "u-lead")
+    ]
+    assert client.world.imports.rows == {}
+
+
+def test_an_unauthenticated_import_writes_no_audit_entry(client) -> None:
+    """The documented limit of AK-53: a request that names no account cannot be attributed."""
+    client.user = None
+    response = client.http.post(
+        "/api/v1/admin/platform/tenant-imports",
+        files={"archive": ("a.zip", b"PK", "application/zip")},
+        data={"current_password": "right"},
+    )
+    assert response.status_code == 401
+    assert client.world.audit.rows == []
+
+
+def test_a_body_above_the_import_ceiling_is_413_before_any_account_is_known(client) -> None:
+    """The other documented limit of AK-53: ``RequestBodyLimitMiddleware`` answers before the route runs."""
+    guarded = RequestBodyLimitMiddleware(
+        client.app,
+        max_body_bytes=request_body_limit_bytes(1),
+        spool_budget_bytes=64 * 1024 * 1024,
+        spool_wait_seconds=0,
+        route_ceilings=[
+            RouteBodyCeiling(method="POST", path=TENANT_IMPORT_PATH, max_body_bytes=request_body_limit_bytes(1))
+        ],
+    )
+    response = TestClient(guarded).post(
+        TENANT_IMPORT_PATH,
+        files={"archive": ("a.zip", b"\0" * (3 * 1024 * 1024), "application/zip")},
+        data={"current_password": "right"},
+    )
+    assert response.status_code == 413
+    assert response.json()["error_code"] == "REQUEST_BODY_TOO_LARGE"
+    assert client.world.audit.rows == []
+
+
+def test_a_platform_admins_corrupt_archive_is_accepted_202(client) -> None:
+    """AK-52 — the upload answer does not open the archive; the run refuses it later."""
+    client.user, client.admin = ADMIN, True
+    response = client.http.post(
+        "/api/v1/admin/platform/tenant-imports",
+        files={"archive": ("a.zip", b"PK this is no archive", "application/zip")},
+        data={"current_password": "right"},
+    )
+    assert response.status_code == 202, response.text
+    body = response.json()
+    assert (body["status"], body["verified"], body["failure_entries"]) == ("pending", None, [])
+    assert [r["outcome"] for r in client.world.audit.rows] == ["accepted"]

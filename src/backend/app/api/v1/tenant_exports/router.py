@@ -19,7 +19,13 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.v1.auth.router import limiter, user_rate_limit_key
 from app.api.v1.tenant_exports.schemas import TenantExportCreateRequest, TenantExportResponse, TenantImportResponse
-from app.common.auth import get_authenticated_with_api_key, require_account_principal, require_platform_admin
+from app.common.auth import (
+    get_authenticated_with_api_key,
+    get_current_user,
+    get_is_platform_admin,
+    require_account_principal,
+    require_platform_admin,
+)
 from app.common.dependencies import get_tenant_export_service
 from app.common.openapi_responses import AUTH_CRUD_RESPONSES, STEP_UP_RESPONSES
 from app.common.pagination import PaginationParams, get_pagination
@@ -140,6 +146,22 @@ async def download_tenant_export(
 # ── the platform admin ──────────────────────────────────────────────
 
 
+def audit_refused_import_caller(
+    user: User = Depends(get_current_user),
+    platform_admin: bool = Depends(get_is_platform_admin),
+    service: TenantExportService = Depends(get_tenant_export_service),
+) -> None:
+    """Audit a signed-in caller the import route's ``require_platform_admin`` is about to refuse (AK-53, #3140).
+
+    Declared on the route **before** that gate: FastAPI resolves a route's dependencies in declaration order,
+    and both share the cached ``get_is_platform_admin`` answer, so this records exactly the refusal the gate
+    then raises (``tenant_import_requested``, ``refused:FORBIDDEN``, the caller as actor). It refuses nobody
+    itself. An unauthenticated request fails in ``get_current_user`` first and leaves no entry.
+    """
+    if not platform_admin:
+        service.audit_refused_import(requester=user, code="FORBIDDEN")
+
+
 @admin_router.post(
     "/tenants/{key}/exports", status_code=202, response_model=TenantExportResponse, responses=STEP_UP_RESPONSES
 )
@@ -225,27 +247,31 @@ def admin_import_tenant(
     current_password: str | None = Form(default=None, max_length=128),
     step_up_code: str | None = Form(default=None, max_length=32),
     step_up_token: str | None = Form(default=None, max_length=128),
+    _audited: None = Depends(audit_refused_import_caller),
     admin: User = Depends(require_platform_admin),
     via_api_key: bool = Depends(get_authenticated_with_api_key),
     client_ip: str | None = Depends(resolve_client_ip),
     service: TenantExportService = Depends(get_tenant_export_service),
 ) -> TenantImportResponse:
-    """Import a tenant archive as a **new** tenant (REQ-056 §8.4) — platform admin + step-up ``tenant_import``.
+    """Accept a tenant archive for import as a **new** tenant (REQ-056 §8.4) — platform admin + step-up.
 
-    The step-up is bound to ``archive:<first 32 hex digits of the upload's SHA-256>`` and checked before
-    the upload is parsed. The archive is then verified completely before anything is written: ZIP
-    directory bounds, format and migration level (``422 IMPORT_FORMAT_UNSUPPORTED``), checksums
-    (``IMPORT_CHECKSUM_MISMATCH``), that every row and edge belongs to the archived tenant, every
-    reference field declared (``IMPORT_UNDECLARED_REFERENCE``), every object key and type, every global
-    catalogue entry present (``IMPORT_MISSING_CATALOG_ENTRIES``, listed) and every mapped address an
-    existing account with a valid role (``IMPORT_MEMBER_NOT_FOUND``). The archive must fit the quotas of
-    the plan the new tenant is founded on (REQ-056 §8.4 step 6): the mapped accounts and the owner
-    (``422 MEMBER_LIMIT_REACHED``), the attachment bytes (``409 STORAGE_QUOTA_EXCEEDED``) and the gallery
-    photos of each plant (``409 PHOTO_QUOTA_EXCEEDED``). ``verified`` in the response says
-    whether this installation signed the archive; a foreign or unsigned archive is imported unverified.
-    Every document gets a new key. ``202 Accepted``; poll ``GET /admin/platform/tenant-imports/{import_key}``
-    for the report. ``413`` above ``TENANT_IMPORT_MAX_UPLOAD_MB`` — this route's own body ceiling; every
-    other upload keeps ``STORAGE_MAX_FILE_SIZE_MB``. The ceiling never exceeds ``UPLOAD_SPOOL_BUDGET_MB``.
+    Decided here, without opening the archive (v1.9, #3140): the platform-admin role (``403``), the size
+    (``413``), the step-up ``tenant_import`` bound to ``archive:<first 32 hex digits of the upload's SHA-256>``,
+    that the plan exists (``422 VALIDATION_ERROR``) and that every mapped address is an existing, active
+    account with a valid role, each once (``422 IMPORT_MEMBER_NOT_FOUND``, listing the archive keys). A
+    refusal stores nothing; the role, size and step-up refusals are audited (``refused:<code>``). Every other
+    upload — a damaged archive too — is stored and answered ``202 Accepted`` with ``verified: null``.
+
+    The ``bulk`` run then verifies the archive before anything is written: ZIP directory bounds, format and
+    migration level (``IMPORT_FORMAT_UNSUPPORTED``), checksums (``IMPORT_CHECKSUM_MISMATCH``), that every row
+    and edge belongs to the archived tenant, every reference field declared (``IMPORT_UNDECLARED_REFERENCE``),
+    every object key and type, every global catalogue entry present (``IMPORT_MISSING_CATALOG_ENTRIES``),
+    every mapped key a member of the archive (``IMPORT_MEMBER_NOT_FOUND``) and the quotas of the target plan
+    (``MEMBER_LIMIT_REACHED``, ``STORAGE_QUOTA_EXCEEDED``, ``PHOTO_QUOTA_EXCEEDED``). A refusal ends the import
+    ``failed`` with that code and at most 200 ``failure_entries``, no tenant founded, the upload deleted. Poll
+    ``GET /admin/platform/tenant-imports/{import_key}`` for the state, ``verified`` and the report. ``413``
+    above ``TENANT_IMPORT_MAX_UPLOAD_MB`` — this route's own body ceiling; every other upload keeps
+    ``STORAGE_MAX_FILE_SIZE_MB``. The ceiling never exceeds ``UPLOAD_SPOOL_BUDGET_MB``.
     """
     handle = archive.file
     handle.seek(0, 2)

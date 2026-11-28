@@ -54,7 +54,9 @@ async def _post(
     declare: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     chunk = 256 * 1024
-    parts = [b"\0" * min(chunk, size - offset) for offset in range(0, size, chunk)] or [b""]
+    # One shared chunk object: a body of hundreds of MiB costs one chunk of memory, not the whole body.
+    full = b"\0" * chunk
+    parts = [full if size - offset >= chunk else b"\0" * (size - offset) for offset in range(0, size, chunk)] or [b""]
     index = 0
     status = 0
     body = b""
@@ -197,3 +199,37 @@ class TestTheSpoolBudgetBoundsTheRouteCeiling:
         assert status == 200
         assert max(seen) == 6 * MIB  # every received byte was taken from the budget …
         assert app.budget.in_use_bytes == 0  # … and returned when the request ended
+
+
+#: The shipped Helm values (helm/kamerplanter/values.yaml, pinned by scripts/ci/assert_chart_contracts.sh, #3140
+#: block): storage.maxFileSizeMb 25, tenantExport.importMaxUploadMb 512, UPLOAD_SPOOL_BUDGET_MB 512 + 1 + 52.
+SHIPPED = {"global_mb": 25, "import_mb": 512, "budget_mb": 565}
+
+
+class TestTheShippedValuesTakeLargeArchives:
+    """AK-49 v1.9 / F-15 acceptance-2 — with the shipped values the budget no longer lowers the import ceiling."""
+
+    def test_the_budget_leaves_the_import_ceiling_as_configured(self) -> None:
+        _inner, app = _app(**SHIPPED)
+
+        assert app.route_ceilings[("POST", IMPORT_PATH)] == request_body_limit_bytes(512)
+
+    @pytest.mark.parametrize("declare", [True, False], ids=["declared", "chunked"])
+    def test_an_archive_of_100_mib_reaches_the_import(self, declare: bool) -> None:
+        inner, app = _app(**SHIPPED)
+        size = 100 * MIB
+
+        status, payload = _run(_post(app, path=IMPORT_PATH, size=size, declare=declare))
+
+        assert (status, payload) == (200, {"read": size})
+        assert app.budget.in_use_bytes == 0
+
+    @pytest.mark.parametrize("declare", [True, False], ids=["declared", "chunked"])
+    def test_a_body_above_the_import_limit_is_413_naming_the_limit(self, declare: bool) -> None:
+        inner, app = _app(**SHIPPED)
+
+        status, payload = _run(_post(app, path=IMPORT_PATH, size=request_body_limit_bytes(512) + 1, declare=declare))
+
+        assert status == 413 and payload["error_code"] == "REQUEST_BODY_TOO_LARGE"
+        assert payload["message"] == "Request body exceeds the maximum allowed size of 513 MB."
+        assert inner.read <= request_body_limit_bytes(512)

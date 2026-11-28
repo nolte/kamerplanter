@@ -37,6 +37,10 @@ class TenantExportResponse(BaseModel):
     status: TenantExportStatus
     origin: TenantExportOrigin
     failure_reason: TenantExportFailureReason | None = None
+    #: ``not_importable``: the import's limit the archive violated (REQ-056 §8.3 v1.9).
+    failure_detail: str | None = None
+    #: ``not_importable``: at most 200 affected entries (part and object paths), never a content.
+    failure_entries: list[str] = []
     size_bytes: int | None = None
     counts: dict[str, int] = {}
     requested_at: datetime
@@ -50,6 +54,8 @@ class TenantExportResponse(BaseModel):
             status=request.status,
             origin=request.origin,
             failure_reason=request.failure_reason,
+            failure_detail=request.failure_detail,
+            failure_entries=request.failure_entries,
             size_bytes=request.size_bytes,
             counts=request.counts,
             requested_at=request.requested_at,
@@ -66,10 +72,13 @@ class TenantImportResponse(BaseModel):
     source_format: str
     target_tenant_key: str | None = None
     plan_key: str | None = None
-    #: The archive carried this installation's valid signature; ``False`` = foreign, unsigned or changed.
-    verified: bool = False
+    #: The archive carried this installation's valid signature; ``False`` = foreign, unsigned or changed;
+    #: ``None`` until the run has read the archive (the upload answer does not open it, REQ-056 §8.4 v1.9).
+    verified: bool | None = None
     report: dict[str, int] = {}
     failure_reason: str | None = None
+    #: At most 200 entries the failure names, for every code: identifiers from the archive, never a content.
+    failure_entries: list[str] = []
     missing_catalog_entries: list[str] = []
     requested_at: datetime
     completed_at: datetime | None = None
@@ -85,6 +94,7 @@ class TenantImportResponse(BaseModel):
             verified=request.verified,
             report=request.report,
             failure_reason=request.failure_reason,
+            failure_entries=request.failure_entries,
             missing_catalog_entries=request.missing_catalog_entries,
             requested_at=request.requested_at,
             completed_at=request.completed_at,

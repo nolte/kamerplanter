@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from arango.database import StandardDatabase
 
-from app.config.settings import settings
+from app.config.settings import Settings, settings
 from app.data_access.arango.auth_provider_repository import ArangoAuthProviderRepository
 from app.data_access.arango.bed_history_repository import ArangoBedHistoryRepository
 from app.data_access.arango.bed_soil_hazard_repository import ArangoBedSoilHazardRepository
@@ -1725,6 +1725,18 @@ def get_plan_service() -> PlanService:
     )
 
 
+def tenant_import_max_upload_bytes(config: Settings) -> int:
+    """The largest archive the tenant import takes, in bytes — the import's and the export's limit (#3140).
+
+    ``TENANT_IMPORT_MAX_UPLOAD_MB``, but never above what the import route's body ceiling admits: the
+    middleware lowers that ceiling to ``UPLOAD_SPOOL_BUDGET_MB`` (``main._route_body_ceilings``), and a body
+    carries up to 1 MiB of multipart framing besides the archive. The backend and the worker compute it
+    from the same two settings (the chart sets both on both), so an export stops where the import refuses.
+    """
+    ceiling_mb = min(config.tenant_import_max_upload_mb, max(config.upload_spool_budget_mb - 1, 1))
+    return ceiling_mb * 1024 * 1024
+
+
 def get_tenant_export_service() -> TenantExportService:
     """REQ-056 §8 (#2138) — tenant export (management or platform admin) and import (platform admin)."""
     from app.data_access.arango.tenant_export_store import (
@@ -1773,7 +1785,8 @@ def get_tenant_export_service() -> TenantExportService:
         email_service=get_email_service(),
         exports_per_day=settings.tenant_exports_per_day,
         export_retention_hours=settings.retention_export_file_retention_hours,
-        import_max_upload_bytes=settings.tenant_import_max_upload_mb * 1024 * 1024,
+        # REQ-056 §8.3/§8.4 v1.9 (#3140) — the archive the import route takes, and so the export's upper bound.
+        import_max_upload_bytes=tenant_import_max_upload_bytes(settings),
         dispatch_export=dispatch_export,
         dispatch_import=dispatch_import,
         signing_key=resolve_export_signing_key(
