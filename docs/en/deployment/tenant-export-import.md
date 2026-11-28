@@ -220,7 +220,7 @@ Whether an archive of about 500 MiB gets through with the shipped values only a 
 4. **Measure:** download the archive and evaluate it. The script counts every file of the archive (everything a photo contributes), measures `manifest.json` against its 1 MiB limit and checks the archive with the import's archive reader:
 
     ```bash
-    cd src/backend && uv run python scripts/measure_tenant_archive.py /path/to/garden.zip
+    cd src/backend && uv run python -m scripts.measure_tenant_archive /path/to/garden.zip
     ```
 
 5. **Import:** once through the **admin page** (Platform administration › Open import), so that the SHA-256 in the browser runs at this size as well. Wait until the status card shows `completed` and open the new garden: it must be **active**.

@@ -220,7 +220,7 @@ Ob ein Archiv von rund 500 MiB mit den mitgelieferten Werten durchkommt, zeigt n
 4. **Messen:** Archiv herunterladen und auswerten. Das Skript zählt jede Datei des Archivs (alles, was ein Foto beiträgt), misst `manifest.json` gegen seine Grenze von 1 MiB und prüft das Archiv mit dem Archivleser des Imports:
 
     ```bash
-    cd src/backend && uv run python scripts/measure_tenant_archive.py /pfad/zu/garden.zip
+    cd src/backend && uv run python -m scripts.measure_tenant_archive /pfad/zu/garden.zip
     ```
 
 5. **Importieren:** einmal über die **Admin-Seite** (Plattform-Verwaltung › Import öffnen), damit auch der SHA-256 im Browser mit dieser Größe läuft. Warten, bis die Statuskarte `completed` zeigt, und den neuen Garten öffnen: er muss **aktiv** sein.
