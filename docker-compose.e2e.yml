@@ -207,7 +207,7 @@ services:
 
   # ── Selenium Hub ─────────────────────────────────────────
   selenium-hub:
-    image: selenium/hub:4.53@sha256:b9514a54e2432be098f8f0381631334a0f5a0f32cf8b88fe6a0bdd9a37764da7
+    image: selenium/hub:4.54@sha256:bac623ab975c3619aae8a6a55c2777d0d667c7181ee2692e62e6a4f3b2dafaf2
     environment:
       SE_SESSION_REQUEST_TIMEOUT: "300"
       SE_NODE_SESSION_TIMEOUT: "300"
@@ -215,7 +215,7 @@ services:
 
   # ── Chrome Node ──────────────────────────────────────────
   chrome:
-    image: selenium/node-chrome:158.0@sha256:af1f98f1be2f49c966fc95a6f07d9cb6f0fa5953d4d66e049738ff26f12a6dd7
+    image: selenium/node-chrome:158.0@sha256:f1f1145cd0edb652c6cd3343998c3fdbb4a46365a3311436bc07d88e49a0648f
     depends_on:
       - selenium-hub
     environment:
