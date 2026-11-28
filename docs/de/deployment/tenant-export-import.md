@@ -61,7 +61,10 @@ Beide bestätigen mit dem eigenen Passwort (oder, ohne lokales Passwort, mit ein
       -H "Authorization: Bearer <access-token>"
     ```
 
-    Der Export läuft im Hintergrund auf der Warteschlange `bulk`. Bei großen Gärten dauert das einige Minuten. `failed` mit `failure_reason: too_large` heißt: Das Archiv wäre größer als das Speicherkontingent des Gartens plus 10 %.
+    Der Export läuft im Hintergrund auf der Warteschlange `bulk`. Bei großen Gärten dauert das einige Minuten. `failed` heißt, der Export hat kein Archiv geschrieben. `failure_reason` nennt den Grund:
+
+    - `too_large`: Das Archiv wäre größer als die Exportgrenze — das Speicherkontingent des Gartens plus 10 %, höchstens aber die Importgrenze dieser Installation (`TENANT_IMPORT_MAX_UPLOAD_MB`, mit den Helm-Werten 512 MiB). So bleibt jedes Archiv importierbar, auch bei unbegrenztem Speicherkontingent. Auch ein volles `/tmp` des Workers endet so.
+    - `not_importable`: Das Archiv hätte die Größe eingehalten, aber der Import würde es ablehnen — zum Beispiel weil `manifest.json` bei sehr vielen Dateien über 1 MiB wüchse oder eine Datei mehr Zeilen hätte, als der Import liest. `failure_detail` nennt die verletzte Grenze, `failure_entries` die betroffenen Dateien. Siehe [Archivgröße und /tmp](#archivgrosse-und-tmp).
 
 3. Archiv herunterladen (nur die Person, die den Export angefordert hat):
 
@@ -89,7 +92,7 @@ Ein Import legt **immer einen neuen Garten** an. Er führt nie in einen bestehen
 
 - **Mitglieder zuordnen:** Das Archiv kennt die Mitglieder nur über ihre alte interne Kennung (`user_key` in `members.jsonl`). Für jedes Mitglied, das im neuen Garten wieder dabei sein soll, nennst du die E-Mail-Adresse eines **bestehenden** Kontos in der Zielinstallation (es muss **aktiv** sein — ein deaktiviertes Konto lehnt der Import ab) **und die Rolle und Zusatzberechtigungen**, die diese Person bekommt. Die Rollen im Archiv sind nur ein Hinweis; der Import übernimmt deine Angabe. Nicht zugeordnete Mitglieder entfallen; Einträge, die sie verfasst haben, tragen danach das Pseudonym `_anonymized`.
 - **Eigentümer:** Der neue Garten gehört dem dienstältesten zugeordneten Mitglied, dem du Leitung und Verwaltung gibst — mit genau den Zusatzberechtigungen, die du ihm gibst (gibst du nur `management`, bekommt es nicht zusätzlich `technical`). Ordnest du keines zu, gehört er dir mit beiden Zusatzberechtigungen, bis du ihn übergibst; so hat jeder importierte Garten jemanden, der ihn verwalten kann. Im Sicherheitsprotokoll stehst in beiden Fällen du als Handelnde:r jeder angelegten Mitgliedschaft.
-- **Katalog:** Die Zielinstallation braucht alle globalen Katalogeinträge, auf die das Archiv verweist (Arten, Familien, Schädlinge …). Fehlt einer, lehnt der Import mit der Liste ab, und nichts wird geschrieben. Ausnahme: Die Beetvorlage oder das Substrat eines Beets, die weder im Archiv noch im Katalog stehen, lassen den Import nicht scheitern — der Import entfernt diesen Verweis am Beet und importiert das Beet ohne Vorlage bzw. Substrat.
+- **Katalog:** Die Zielinstallation braucht alle globalen Katalogeinträge, auf die das Archiv verweist (Arten, Familien, Schädlinge …). Fehlt einer, endet der Import mit `failed` und der Liste, und nichts wird geschrieben. Ausnahme: Die Beetvorlage oder das Substrat eines Beets, die weder im Archiv noch im Katalog stehen, lassen den Import nicht scheitern — der Import entfernt diesen Verweis am Beet und importiert das Beet ohne Vorlage bzw. Substrat.
 
 ### Ablauf
 
@@ -101,7 +104,7 @@ curl -X POST https://<deine-instanz>/api/v1/admin/platform/tenant-imports \
   -F "current_password=<dein Passwort>"
 ```
 
-Optional wählst du mit `-F "plan_key=<plan>"` den Plan des neuen Gartens; sonst bekommt er den Standardplan. Deine Bestätigung ist an diese Datei gebunden: Bestätigst du statt mit dem Passwort mit einem Token einer frischen Anmeldung, forderst du es für das Ziel `archive:<die ersten 32 Hex-Zeichen des SHA-256 der Datei>` an (`sha256sum garden.zip | cut -c1-32`). Die Antwort ist `202` mit dem Schlüssel des Imports und `verified` (siehe [Signatur](#signatur)).
+Optional wählst du mit `-F "plan_key=<plan>"` den Plan des neuen Gartens; sonst bekommt er den Standardplan. Deine Bestätigung ist an diese Datei gebunden: Bestätigst du statt mit dem Passwort mit einem Token einer frischen Anmeldung, forderst du es für das Ziel `archive:<die ersten 32 Hex-Zeichen des SHA-256 der Datei>` an (`sha256sum garden.zip | cut -c1-32`). Die Antwort ist `202` mit dem Schlüssel des Imports. Geprüft ist zu diesem Zeitpunkt nur, was ohne Öffnen des Archivs feststeht (siehe [Wenn der Import ablehnt](#wenn-der-import-ablehnt)); das Archiv selbst prüft der Hintergrundprozess. Darum steht `verified` (siehe [Signatur](#signatur)) erst nach dieser Prüfung fest und ist bis dahin `null`.
 
 Solange der Import schreibt, hat der neue Garten den Zustand **Wird importiert**: Niemand kann ihn öffnen, und die Mitgliedschaften werden erst am Ende aktiv. Den Stand und am Ende den Bericht (Anzahl je Datenart, keine Inhalte; über null auch `nulled_references`, die Zahl der Verweise, die der Import entfernen musste) liest du so:
 
@@ -112,23 +115,35 @@ curl https://<deine-instanz>/api/v1/admin/platform/tenant-imports/<import-key> \
 
 Den Stand liest du wie den Import selbst nur angemeldet als Person, nicht mit einem API-Schlüssel (`403`).
 
-`completed` nennt in `target_tenant_key` den neuen Garten. Das Sicherheitsprotokoll vermerkt `tenant_import_requested` und `tenant_imported` sowie jede angelegte Mitgliedschaft. Auch ein abgelehnter oder gescheiterter Import steht dort als `tenant_import_requested` — mit dem Ergebnis (`refused:<Code>`, `failed:<Code>`, `cleanup_pending:<Code>`) und dem SHA-256 des Archivs, sodass du nachvollziehen kannst, wer welches Archiv versucht hat.
+`completed` nennt in `target_tenant_key` den neuen Garten. Das Sicherheitsprotokoll vermerkt `tenant_import_requested` und `tenant_imported` sowie jede angelegte Mitgliedschaft. Auch ein abgelehnter oder gescheiterter Import steht dort als `tenant_import_requested` — mit dem Ergebnis (`refused:<Code>`, `failed:<Code>`, `cleanup_pending:<Code>`) und dem SHA-256 des Archivs, sodass du nachvollziehen kannst, wer welches Archiv versucht hat. Das gilt auch für früh abgelehnte Uploads: fehlende Plattform-Admin-Rolle (`refused:FORBIDDEN`), ein zu großes Archiv (`refused:PAYLOAD_TOO_LARGE`) und eine fehlende, falsche oder gesperrte Bestätigung (zum Beispiel `refused:UNAUTHORIZED`, `refused:STEP_UP_LOCKED`) stehen mit deinem Konto im Protokoll. Keinen Eintrag hinterlassen Anfragen ohne Anmeldung und Uploads, die schon Proxy oder Backend wegen ihrer Größe mit `413` abweisen, bevor ein Konto feststeht.
 
 ### Wenn der Import ablehnt
 
-| Antwort | Bedeutung | Was du tust |
-|---|---|---|
-| `422 IMPORT_FORMAT_UNSUPPORTED` | keine ZIP-Datei, unbekanntes Format, zu viele oder zu große Dateien, ein Archiv, das entpackt zu groß würde (eine Datei mehr als 100-fach komprimiert, mehr als 250 000 Datensätze in einer Datei oder 1 000 000 insgesamt, mehr als 128 MiB Datensätze oder 1 GiB insgesamt, eine Zeile über 1 MiB oder mehr als 5 000 000 JSON-Werte insgesamt), ein Datensatz, der nicht zum archivierten Garten gehört, eine Datei eines Typs, den diese Installation nicht annimmt (zum Beispiel SVG), oder das Archiv stammt aus einer neueren Installation | ein von Kamerplanter geschriebenes Archiv verwenden; Zielinstallation aktualisieren |
-| `422 IMPORT_CHECKSUM_MISMATCH` | eine Datei im Archiv passt nicht zur Prüfsumme in `manifest.json` oder fehlt — das Archiv ist beschädigt | eine unbeschädigte Kopie verwenden |
-| `422 IMPORT_UNDECLARED_REFERENCE` | das Archiv enthält ein Verweisfeld, das diese Installation nicht kennt | beide Installationen auf denselben Stand bringen |
-| `422 IMPORT_MISSING_CATALOG_ENTRIES` | Katalogeinträge fehlen (ausgenommen Beetvorlage und Substrat eines Beets, deren Verweis der Import entfernt); die Liste steht in `details` | Katalog der Zielinstallation ergänzen (Seed-Stand prüfen) |
-| `422 IMPORT_MEMBER_NOT_FOUND` | eine Zuordnung nennt kein Mitglied des Archivs oder kein bestehendes, aktives Konto | Zuordnung korrigieren |
-| `422 MEMBER_LIMIT_REACHED` | der Zielplan lässt weniger Mitglieder zu, als der neue Garten hätte — gezählt werden alle zugeordneten Konten und der Eigentümer (bestätigst du kein Mitglied als Leitung mit Verwaltung, bist das du) | weniger Mitglieder zuordnen oder einen Plan mit mehr Mitgliedern wählen (`plan_key`) |
-| `409 STORAGE_QUOTA_EXCEEDED` | die Dateien des Archivs sind größer als das Speicherkontingent des Zielplans (gezählt wie im laufenden Garten: jede Datei einmal) | einen Plan mit mehr Speicher wählen |
-| `409 PHOTO_QUOTA_EXCEEDED` | eine Pflanze im Archiv hat mehr Galeriefotos, als der Zielplan je Pflanze zulässt; `details` nennt sie | einen Plan mit mehr Fotos je Pflanze wählen |
-| `413` | größer als die Upload-Grenze des Imports — `TENANT_IMPORT_MAX_UPLOAD_MB`, höchstens aber `UPLOAD_SPOOL_BUDGET_MB` (siehe [Archivgröße und /tmp](#archivgrosse-und-tmp)) | beide Grenzen anheben oder Garten verkleinern |
+Der Import prüft in zwei Stufen. **Beim Hochladen** prüft das Backend nur, was ohne Öffnen des Archivs feststeht: Lehnt es ab, speichert es weder das Archiv noch einen Import-Datensatz, und du bekommst die Antwort sofort.
 
-Scheitert der Import erst während des Schreibens, entfernt er alles, was er bis dahin angelegt hat — zuerst die Datensätze, die er kennt, dann über die reguläre Gartenlöschung alles, was dem neuen Garten gehört (auch einen Schreibvorgang, dessen Ausgang unklar war), samt aller Dateien unter seinem Speicherpfad — und meldet `failed`. Die Kontingente des Zielplans prüft der Import schon beim Antrag (siehe Tabelle) und im Lauf noch einmal, bevor er den Garten anlegt: Hat jemand den Plan inzwischen verkleinert, endet er mit `failed` und dem Code der Dimension (zum Beispiel `MEMBER_LIMIT_REACHED`), ohne etwas geschrieben zu haben. Gelingt das Entfernen nicht vollständig (zum Beispiel weil die Datenbank gerade nicht erreichbar ist), meldet er `cleanup_pending`: Der halbe Garten bleibt im Zustand **Wird importiert** und damit unerreichbar, `target_tenant_key` nennt ihn, und der nächste stündliche Aufbewahrungsjob löscht ihn über die reguläre Gartenlöschung; danach steht der Import auf `failed`. Bricht sein Lauf ab (zum Beispiel bei einem Neustart des Workers), löscht der stündliche Aufbewahrungsjob den halben Garten nach sechs Stunden ohne Fortschritt über die reguläre Gartenlöschung und meldet `failed` mit `IMPORT_ABANDONED`. Ein halber Garten bleibt nicht stehen; nur die Protokolleinträge der angelegten Mitgliedschaften bleiben als Nachweis.
+| Antwort beim Hochladen | Bedeutung | Was du tust |
+|---|---|---|
+| `401` / `429 STEP_UP_LOCKED` | die Bestätigung fehlt, ist falsch oder nach zu vielen Fehlversuchen gesperrt | mit dem eigenen Passwort (oder Token bzw. Code für genau diese Datei) bestätigen; nach einer Sperre warten |
+| `403` | du bist keine Plattform-Admin, oder die Anfrage kommt mit einem API-Schlüssel | als Plattform-Admin angemeldet hochladen |
+| `413` | größer als die Upload-Grenze des Imports — `TENANT_IMPORT_MAX_UPLOAD_MB`, höchstens aber `UPLOAD_SPOOL_BUDGET_MB` (siehe [Archivgröße und /tmp](#archivgrosse-und-tmp)) | beide Grenzen gemeinsam anheben oder Garten verkleinern |
+| `422 IMPORT_MEMBER_NOT_FOUND` | eine Zuordnung nennt kein bestehendes, aktives Konto, ein Konto doppelt oder eine ungültige Rolle; `details` nennt die betroffenen Zeilen (alte Kennung) | Zuordnung korrigieren |
+| `422 VALIDATION_ERROR` | der gewählte Plan existiert nicht, oder die Installation hat keinen Dateispeicher | `plan_key` korrigieren; Speicher einrichten |
+| `429` | mehr als `RATE_LIMIT_TENANT_IMPORT` Import-Anfragen | später erneut |
+
+Jedes andere Archiv nimmt das Backend mit `202` an — auch ein beschädigtes. **Im Hintergrund** prüft der Worker dann das Archiv. Findet er einen Fehler, endet der Import mit `failed`, ohne dass ein Garten entsteht, und das hochgeladene Archiv wird gelöscht. Die Statusabfrage (und die Statuskarte auf der Import-Seite) nennt in `failure_reason` den Code und in `failure_entries` bis zu 200 betroffene Einträge — Bezeichner aus dem Archiv wie Katalog- und Mitgliedsschlüssel oder Dateipfade mit ihrem angegebenen Typ, nie den Inhalt eines Datensatzes oder einer Datei.
+
+| `failure_reason` | Bedeutung | Was du tust |
+|---|---|---|
+| `IMPORT_FORMAT_UNSUPPORTED` | keine ZIP-Datei, unbekanntes Format, zu viele oder zu große Dateien, ein Archiv, das entpackt zu groß würde (eine Datei mehr als 100-fach komprimiert, mehr als 250 000 Datensätze in einer Datei oder 1 000 000 insgesamt, mehr als 128 MiB Datensätze oder 1 GiB insgesamt, eine Zeile über 1 MiB oder mehr als 5 000 000 JSON-Werte insgesamt), ein `manifest.json` über 1 MiB, ein Datensatz, der nicht zum archivierten Garten gehört, eine Datei eines Typs, den diese Installation nicht annimmt (zum Beispiel SVG), oder das Archiv stammt aus einer neueren Installation | ein von Kamerplanter geschriebenes Archiv verwenden; Zielinstallation aktualisieren |
+| `IMPORT_CHECKSUM_MISMATCH` | eine Datei im Archiv passt nicht zur Prüfsumme in `manifest.json` oder fehlt — das Archiv ist beschädigt | eine unbeschädigte Kopie verwenden |
+| `IMPORT_UNDECLARED_REFERENCE` | das Archiv enthält ein Verweisfeld, das diese Installation nicht kennt | beide Installationen auf denselben Stand bringen |
+| `IMPORT_MISSING_CATALOG_ENTRIES` | Katalogeinträge fehlen (ausgenommen Beetvorlage und Substrat eines Beets, deren Verweis der Import entfernt); die Liste steht in `failure_entries` | Katalog der Zielinstallation ergänzen (Seed-Stand prüfen) |
+| `IMPORT_MEMBER_NOT_FOUND` | eine Zuordnung nennt eine alte Kennung, die kein Mitglied des Archivs ist | Zuordnung korrigieren, Import neu starten |
+| `MEMBER_LIMIT_REACHED` | der Zielplan lässt weniger Mitglieder zu, als der neue Garten hätte — gezählt werden alle zugeordneten Konten und der Eigentümer (bestätigst du kein Mitglied als Leitung mit Verwaltung, bist das du) | weniger Mitglieder zuordnen oder einen Plan mit mehr Mitgliedern wählen (`plan_key`) |
+| `STORAGE_QUOTA_EXCEEDED` | die Dateien des Archivs sind größer als das Speicherkontingent des Zielplans (gezählt wie im laufenden Garten: jede Datei einmal) | einen Plan mit mehr Speicher wählen |
+| `PHOTO_QUOTA_EXCEEDED` | eine Pflanze im Archiv hat mehr Galeriefotos, als der Zielplan je Pflanze zulässt; `failure_entries` nennt sie | einen Plan mit mehr Fotos je Pflanze wählen |
+
+Scheitert der Import erst während des Schreibens, entfernt er alles, was er bis dahin angelegt hat — zuerst die Datensätze, die er kennt, dann über die reguläre Gartenlöschung alles, was dem neuen Garten gehört (auch einen Schreibvorgang, dessen Ausgang unklar war), samt aller Dateien unter seinem Speicherpfad — und meldet `failed`. Die Kontingente des Zielplans prüft der Import im Lauf, bevor er den Garten anlegt: Fasst der Plan das Archiv nicht (auch wenn jemand ihn nach dem Hochladen verkleinert hat), endet er mit `failed` und dem Code der Dimension (zum Beispiel `MEMBER_LIMIT_REACHED`), ohne etwas geschrieben zu haben. Gelingt das Entfernen nicht vollständig (zum Beispiel weil die Datenbank gerade nicht erreichbar ist), meldet er `cleanup_pending`: Der halbe Garten bleibt im Zustand **Wird importiert** und damit unerreichbar, `target_tenant_key` nennt ihn, und der nächste stündliche Aufbewahrungsjob löscht ihn über die reguläre Gartenlöschung; danach steht der Import auf `failed`. Bricht sein Lauf ab (zum Beispiel bei einem Neustart des Workers), löscht der stündliche Aufbewahrungsjob den halben Garten nach sechs Stunden ohne Fortschritt über die reguläre Gartenlöschung und meldet `failed` mit `IMPORT_ABANDONED`. Ein halber Garten bleibt nicht stehen; nur die Protokolleinträge der angelegten Mitgliedschaften bleiben als Nachweis.
 
 !!! info "Die Prüfsummen sind kein Herkunftsnachweis"
     Die Prüfsummen in `manifest.json` zeigen nur ein beschädigtes Archiv an: Wer eine Datei ändert, kann sie neu berechnen. Ob ein Archiv unverändert aus deiner Installation stammt, sagt allein `verified`.
@@ -143,25 +158,82 @@ Scheitert der Import erst während des Schreibens, entfernt er alles, was er bis
 | Variable | Standard | Wirkung |
 |---|---|---|
 | `TENANT_EXPORTS_PER_DAY` | `3` | Exporte je Garten in 24 Stunden |
-| `TENANT_IMPORT_MAX_UPLOAD_MB` | `512` | größtes Archiv in MiB, das ein Import annimmt — gilt nur für die Import-Route, höchstens bis `UPLOAD_SPOOL_BUDGET_MB`; entpackt darf es unabhängig davon höchstens 1 GiB groß werden (die Messwerte nicht mitgezählt) |
+| `TENANT_IMPORT_MAX_UPLOAD_MB` | `512` | größtes Archiv in MiB, das ein Import annimmt — gilt nur für die Import-Route, höchstens bis `UPLOAD_SPOOL_BUDGET_MB` − 1; entpackt darf es unabhängig davon höchstens 1 GiB groß werden (die Messwerte nicht mitgezählt). Zugleich die Obergrenze jedes Exports: Backend **und** Worker brauchen denselben Wert |
+| `UPLOAD_SPOOL_BUDGET_MB` | `52` (Helm-Chart: `565`) | Budget, das alle gleichzeitigen Uploads in `/tmp` des Backends teilen; das Chart rechnet `importMaxUploadMb` + 1 + `max(52, maxFileSizeMb + 1)` |
 | `TENANT_EXPORT_SIGNING_SECRET` | leer | Geheimnis, mit dem die Archive signiert und geprüft werden (mindestens 32 Zeichen); leer = aus `JWT_SECRET_KEY` abgeleitet |
 | `RATE_LIMIT_TENANT_IMPORT` | `10/hour` | Import-Anfragen je Konto |
 | `RETENTION_EXPORT_FILE_RETENTION_HOURS` | `72` | wie lange ein Archiv ladbar bleibt (gilt auch für den persönlichen Datenexport) |
 
 ### Archivgröße und /tmp { #archivgrosse-und-tmp }
 
-Die Import-Route hat ihre **eigene** Upload-Grenze: `TENANT_IMPORT_MAX_UPLOAD_MB` plus 1 MiB für die Formular-Daten. Jeder andere Upload bleibt bei `STORAGE_MAX_FILE_SIZE_MB` plus 1 MiB. Das Backend schreibt den Upload in sein `/tmp`, bevor es prüft, wer anfragt — darum begrenzt es die Import-Grenze zusätzlich auf `UPLOAD_SPOOL_BUDGET_MB` (das Budget, das alle gleichzeitigen Uploads in `/tmp` teilen) und schreibt beim Start `upload_route_ceiling_lowered_to_spool_budget` ins Log, wenn es das tut. Ein Archiv darüber lehnt es sofort mit `413` ab, statt `/tmp` zu füllen.
+Mit den mitgelieferten Helm-Werten kommen Archive bis **512 MiB** durch, Export wie Import. Zwei Grenzen wirken dabei:
 
-Mit den Standardwerten nimmt der Import deshalb Archive bis etwa **51 MiB** an (Budget 52 MiB). Für größere Archive bis N MiB:
+- **Die Größe:** Die Import-Route hat ihre **eigene** Upload-Grenze, `TENANT_IMPORT_MAX_UPLOAD_MB` plus 1 MiB für die Formular-Daten; jeder andere Upload bleibt bei `STORAGE_MAX_FILE_SIZE_MB` plus 1 MiB. Ein Export bricht spätestens an derselben Grenze mit `too_large` ab (bei kleinerem Speicherkontingent schon bei Kontingent plus 10 %), damit jedes Archiv wieder importierbar ist.
+- **Die Zahl der Dateien:** `manifest.json` führt je Datei des Archivs einen Eintrag und darf höchstens 1 MiB groß sein. Das reicht geschätzt für einige Tausend Dateien (gemessen ist es noch nicht; der Handlauf unten hält die Manifestgröße fest). Ein Garten mit sehr vielen kleinen Dateien lässt sich deshalb schon unter 512 MiB nicht exportieren: Der Export endet mit `not_importable`, und `failure_detail` nennt die Grenze. Dasselbe gilt für die anderen Lesegrenzen des Imports (Zeilen je Datei, entpackte Größe, Kompressionsrate …, siehe [Wenn der Import ablehnt](#wenn-der-import-ablehnt)) — ein Export meldet nur dann `completed`, wenn der Import dieser Installation das Archiv annehmen würde.
 
-1. `TENANT_IMPORT_MAX_UPLOAD_MB=N` setzen (im Helm-Chart `tenantExport.importMaxUploadMb: N`; das setzt auch die Grenzen von Frontend-nginx und Ingress für genau diesen Pfad).
-2. `UPLOAD_SPOOL_BUDGET_MB` auf mindestens N + 1 anheben (im Chart `controllers.backend.containers.main.env.UPLOAD_SPOOL_BUDGET_MB`).
-3. `/tmp` des Backends größer als das Budget machen (im Chart `persistence.backend-tmp.sizeLimit`; das Chart kann `sizeLimit` nicht aus Werten berechnen). Im Chart liegt `/tmp` im Arbeitsspeicher: Hebe das Speicherlimit des Backends um denselben Betrag an.
-4. Der Worker schreibt das Archiv beim Export und liest es beim Import über eine temporäre Datei (ab 32 MiB in `/tmp`): Mache auch `persistence.celery-worker-tmp.sizeLimit` und das Speicherlimit des Workers so groß wie das größte Archiv, das du exportierst oder importierst. Sonst endet ein großer Export mit `failed` und `internal_error`.
+Das Backend schreibt den Upload in sein `/tmp`, bevor es prüft, wer anfragt; darum begrenzt es die Import-Grenze zusätzlich auf `UPLOAD_SPOOL_BUDGET_MB` (das Budget, das alle gleichzeitigen Uploads in `/tmp` teilen) und schreibt beim Start `upload_route_ceiling_lowered_to_spool_budget` ins Log, wenn es das tut. Das Chart setzt das Budget auf Importgrenze + 1 MiB + das Budget der übrigen Uploads (mit den Standardwerten 565 MiB), sodass es die Grenze nicht senkt. Der Worker schreibt das Archiv beim Export und liest es beim Import über eine temporäre Datei (ab 32 MiB in `/tmp`). Im Chart liegen beide `/tmp` **auf der Platte des Knotens**, nicht im Arbeitsspeicher:
 
-Solange ein großer Import hochlädt, belegt er das gemeinsame Budget: Andere Uploads warten bis zu `UPLOAD_SPOOL_WAIT_SECONDS` und bekommen danach `503`. Plane große Importe deshalb außerhalb der Hauptnutzungszeit. Plattform-Admin-Recht und Bestätigung prüft das Backend wie bisher erst nach dem Hochladen; vorher gilt für jede Anfrage an diesen Pfad nur die Größengrenze.
+| Ressource | Chart-Wert | Bemessung |
+|---|---|---|
+| `persistence.backend-tmp.sizeLimit` | `1Gi` | größer als `UPLOAD_SPOOL_BUDGET_MB` |
+| `persistence.celery-worker-tmp.sizeLimit` | `1536Mi` | zwei gleichzeitige Läufe (`--concurrency=2`) je an der Importgrenze plus ein Objekt (`maxFileSizeMb`) Überhang |
+| Speicherlimit Backend und Worker | `2Gi` | unverändert; der Worker hält ein Archiv beim Prüfen im Arbeitsspeicher |
 
-Docker Compose: Das nginx des Frontend-Images lässt auf dem Import-Pfad 513 MiB durch; die wirksame Grenze setzen dort `TENANT_IMPORT_MAX_UPLOAD_MB` und `UPLOAD_SPOOL_BUDGET_MB` des Backends.
+Der Knoten braucht dafür freien Plattenplatz. Überschreitet ein `emptyDir` seinen `sizeLimit`, räumt Kubernetes den Pod, statt dem Prozess „kein Platz“ zu melden; der Lauf endet dann erst nach sechs Stunden über den stündlichen Aufbewahrungsjob. Darum ist `/tmp` größer bemessen als die Grenze, an der der Export vorher mit `too_large` abbricht. Meldet das Dateisystem dennoch „kein Platz“ (eine volle Platte, Docker Compose), endet der Export ebenfalls mit `too_large`.
+
+Für Archive bis N MiB hebst du **gemeinsam** an:
+
+1. `tenantExport.importMaxUploadMb: N` (setzt `TENANT_IMPORT_MAX_UPLOAD_MB` an Backend und Worker sowie die Grenzen von Frontend-nginx und Ingress für genau diesen Pfad; das Spool-Budget wächst mit).
+2. `persistence.backend-tmp.sizeLimit` über das neue Budget (das Chart kann `sizeLimit` nicht aus Werten berechnen).
+3. `persistence.celery-worker-tmp.sizeLimit` auf mindestens 2 × (N + `maxFileSizeMb` + 1) MiB.
+4. Das Speicherlimit des Workers (`controllers.celery-worker.containers.main.resources.limits.memory`): Beim Prüfen liegen das Archiv und seine Dateien zeitweise mehrfach im Speicher. Über 1 GiB entpackt nimmt der Import ohnehin nichts an.
+
+Solange ein großer Import hochlädt, belegt er das gemeinsame Budget; das übrige Budget (52 MiB) bleibt für andere Uploads. Werden auch diese knapp, warten sie bis zu `UPLOAD_SPOOL_WAIT_SECONDS` und bekommen danach `503`. Plane große Importe deshalb außerhalb der Hauptnutzungszeit. Plattform-Admin-Recht und Bestätigung prüft das Backend erst nach dem Hochladen; vorher gilt für jede Anfrage an diesen Pfad nur die Größengrenze. Die Import-Seite berechnet den SHA-256 des Archivs im Browser über die ganze Datei; bei rund 500 MiB braucht das Gerät entsprechend Arbeitsspeicher.
+
+Docker Compose: Das nginx des Frontend-Images lässt auf dem Import-Pfad 513 MiB durch; die wirksame Grenze setzen dort `TENANT_IMPORT_MAX_UPLOAD_MB` und `UPLOAD_SPOOL_BUDGET_MB` des Backends (Standard 52, also rund 51 MiB). Setze beide an Backend **und** Worker, sonst bricht der Export an einer anderen Grenze ab, als der Import annimmt.
+
+### Handlauf mit rund 500 MiB { #handlauf-mit-rund-500-mib }
+
+Ob ein Archiv von rund 500 MiB mit den mitgelieferten Werten durchkommt, zeigt nur ein Lauf gegen eine echte Installation; er läuft von Hand, nie je Pull Request oder nachts. So gehst du vor:
+
+1. **Installation:** eine Testinstallation mit den mitgelieferten Helm-Werten — ohne Überschreibungen für `tenantExport`, `persistence.backend-tmp`, `persistence.celery-worker-tmp` und die Ressourcen von Backend und Worker. Weil ein Import neben dem Original an eigenen Arten scheitert (siehe oben), brauchst du eine zweite ArangoDB-Datenbank als Ziel, einen Quellgarten ohne eigene Arten, oder du löschst den Quellgarten vor dem Import.
+2. **Quellgarten anlegen:** ein Garten mit einigen Pflanzen und **einigen Hundert Fotos von je rund 1 MiB**, zusammen rund 500 MiB. Je Pflanze sind höchstens `STORAGE_MAX_PHOTOS_PER_INSTANCE` Fotos erlaubt (Standard 50), verteile sie also auf mindestens zehn Pflanzen. Fotos, die sich kaum komprimieren lassen, erzeugst du zum Beispiel so:
+
+    ```bash
+    python3 -c 'import os,sys
+    from PIL import Image
+    for i in range(int(sys.argv[1])):
+        Image.frombytes("RGB",(1024,1024),os.urandom(1024*1024*3)).save(f"photo-{i:04d}.jpg",quality=95)' 520
+    ```
+
+    und lädst sie je Pflanze hoch (höchstens `RATE_LIMIT_UPLOAD` = 30 je Minute):
+
+    ```bash
+    for f in photo-0*.jpg; do
+      curl -sf -X POST "https://<instanz>/api/v1/t/<slug>/plant-instances/<pflanzen-key>/photos" \
+        -H "Authorization: Bearer <access-token>" -F "file=@${f};type=image/jpeg" >/dev/null
+      sleep 2
+    done
+    ```
+
+3. **Exportieren** (Abschnitt [Ablauf](#ablauf)) und warten, bis `completed`; `size_bytes` notieren. Endet er mit `too_large` oder `not_importable`, ist der Handlauf **nicht** bestanden — notiere `failure_detail`.
+4. **Messen:** Archiv herunterladen und auswerten. Das Skript zählt jede Datei des Archivs (alles, was ein Foto beiträgt), misst `manifest.json` gegen seine Grenze von 1 MiB und prüft das Archiv mit dem Archivleser des Imports:
+
+    ```bash
+    cd src/backend && uv run python scripts/measure_tenant_archive.py /pfad/zu/garden.zip
+    ```
+
+5. **Importieren:** einmal über die **Admin-Seite** (Plattform-Verwaltung › Import öffnen), damit auch der SHA-256 im Browser mit dieser Größe läuft. Warten, bis die Statuskarte `completed` zeigt, und den neuen Garten öffnen: er muss **aktiv** sein.
+6. **Pods prüfen:** Kein Pod von Backend oder Worker darf neu gestartet, geräumt oder wegen Speichermangels beendet worden sein:
+
+    ```bash
+    kubectl -n <namespace> get pods -l app.kubernetes.io/instance=kamerplanter
+    kubectl -n <namespace> get events --field-selector reason=Evicted
+    kubectl -n <namespace> describe pod <worker-pod> | grep -A3 "Last State"
+    ```
+
+    `RESTARTS` muss für Backend und Worker unverändert sein, kein `Evicted`, kein `OOMKilled`.
+7. **Ergebnis festhalten:** Archivgröße, Zahl der Dateien, Größe von `manifest.json`, Dauer von Export und Import und das Ergebnis von Schritt 6. Der Handlauf gilt nur als **bestanden**, wenn Export und Import `completed` melden, der Garten aktiv ist und Schritt 6 nichts zeigt — ein übersprungener Lauf zählt nicht.
 
 ### Signaturschlüssel
 
