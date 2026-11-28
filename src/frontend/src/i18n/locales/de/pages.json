@@ -1232,11 +1232,13 @@
         "completedNoExpiryInfo": "Fertig. Du kannst das Archiv jetzt herunterladen.",
         "expiredInfo": "Abgelaufen: Das Archiv wurde nach 72 Stunden gelöscht. Fordere bei Bedarf einen neuen Export an.",
         "failureReason": {
-          "too_large": "Fehlgeschlagen: Das Archiv wäre größer als der Speicher, den dieser Garten nutzen darf.",
+          "too_large": "Fehlgeschlagen: Das Archiv wäre größer als die Exportgrenze – der Speicher, den dieser Garten nutzen darf (plus 10 %), höchstens aber die Größe, die ein Import dieser Installation annimmt.",
+          "not_importable": "Fehlgeschlagen: Der Import dieser Installation würde das Archiv ablehnen, etwa weil der Garten sehr viele Dateien hat. Die verletzte Grenze steht darunter; wende dich an den Betrieb.",
           "tenant_not_exportable": "Fehlgeschlagen: Der Garten konnte in seinem aktuellen Zustand nicht exportiert werden.",
           "storage_unavailable": "Fehlgeschlagen: Der Dateispeicher war nicht erreichbar. Fordere den Export später noch einmal an.",
           "internal_error": "Fehlgeschlagen: Beim Erstellen ist ein Fehler aufgetreten. Fordere den Export noch einmal an."
         },
+        "failureDetail": "Grenze: {{detail}}",
         "download": "Herunterladen",
         "downloadExpired": "Dieses Archiv ist abgelaufen und nicht mehr verfügbar. Fordere bei Bedarf einen neuen Export an.",
         "downloadFailed": "Das Archiv konnte nicht heruntergeladen werden: {{reason}}"
@@ -5346,7 +5348,7 @@
         "plan": "Plan",
         "planDefault": "Standard-Plan der Installation",
         "planIsDefault": "{{name}} (Standard)",
-        "planHelper": "Die Kontingente dieses Plans (Mitglieder, Speicher, Fotos je Pflanze) muss das Archiv einhalten, sonst lehnt der Server den Import ab.",
+        "planHelper": "Die Kontingente dieses Plans (Mitglieder, Speicher, Fotos je Pflanze) muss das Archiv einhalten, sonst endet der Import im Hintergrund mit einem Fehler.",
         "planLoadFailed": "Die Pläne konnten nicht geladen werden; der Import nutzt dann den Standard-Plan.",
         "archiveKey": "Schlüssel im Archiv",
         "archiveKeyHelper": "user_key des Mitglieds aus members.jsonl",
@@ -5361,7 +5363,7 @@
         "memberRefused": "Der Server konnte diese Zuordnung nicht auflösen — prüfe Schlüssel, Adresse und Rolle.",
         "tooManyMembers": "Höchstens {{max}} Mitglieder lassen sich zuordnen."
       },
-      "startHint": "Beim Start bestätigst du den Import mit deinem Passwort (oder einem Code bzw. einer erneuten Anmeldung). Der Server prüft das ganze Archiv und die Kontingente, bevor er etwas schreibt.",
+      "startHint": "Beim Start bestätigst du den Import mit deinem Passwort (oder einem Code bzw. einer erneuten Anmeldung). Beim Hochladen prüft der Server Berechtigung, Größe, Bestätigung, Plan und Zuordnung; das Archiv selbst und die Kontingente prüft er danach im Hintergrund, bevor er etwas schreibt. Ein Fehler darin erscheint in der Statuskarte.",
       "start": "Import starten",
       "dialogTitle": "Garten importieren?",
       "dialogDescription_one": "Das Archiv „{{file}}“ ({{size}}) wird hochgeladen und als neuer Garten mit {{count}} zugeordneten Mitglied eingespielt. Die Bestätigung gilt nur für genau diese Datei.",
@@ -5369,7 +5371,7 @@
       "dialogConfirm": "Importieren",
       "uploadProgress": "Hochgeladen: {{percent}} %",
       "uploadProgressLabel": "Fortschritt des Uploads",
-      "verifying": "Der Server prüft das Archiv. Das kann bei großen Archiven einige Minuten dauern.",
+      "verifying": "Der Server nimmt das Archiv entgegen. Geprüft wird es danach im Hintergrund; den Stand zeigt die Statuskarte.",
       "accepted": "Import angenommen. Der Fortschritt erscheint oben.",
       "refusalTitle": "Import abgelehnt — es wurde nichts geschrieben",
       "refusal": {
@@ -5394,8 +5396,8 @@
         "IMPORT_FORMAT_UNSUPPORTED": "Beim Einlesen stellte sich das Archiv als ungültig heraus (Format, Migrationsstand oder fremde Datensätze). Es wurde nichts übernommen.",
         "IMPORT_CHECKSUM_MISMATCH": "Die Prüfsummen des gespeicherten Archivs stimmten nicht. Es wurde nichts übernommen; lade das Archiv erneut hoch.",
         "IMPORT_UNDECLARED_REFERENCE": "Das Archiv enthielt Verweise, die diese Installation nicht kennt. Es wurde nichts übernommen.",
-        "IMPORT_MISSING_CATALOG_ENTRIES": "Inzwischen fehlen Katalogeinträge, auf die das Archiv verweist (Liste unten). Es wurde nichts übernommen.",
-        "IMPORT_MEMBER_NOT_FOUND": "Ein zugeordnetes Konto war beim Import nicht mehr aktiv oder nicht mehr eindeutig. Es wurde nichts übernommen.",
+        "IMPORT_MISSING_CATALOG_ENTRIES": "Das Archiv verweist auf Katalogeinträge, die es in dieser Installation nicht gibt (Liste unten). Es wurde nichts übernommen; lege die Einträge an und lade das Archiv erneut hoch.",
+        "IMPORT_MEMBER_NOT_FOUND": "Eine Zuordnung nennt einen Schlüssel, der kein Mitglied des Archivs ist (Liste unten), oder ein zugeordnetes Konto war beim Import nicht mehr aktiv. Es wurde nichts übernommen; korrigiere die Zuordnung und lade das Archiv erneut hoch.",
         "MEMBER_LIMIT_REACHED": "Der Plan ließ beim Import weniger Mitglieder zu als zugeordnet. Es wurde nichts übernommen.",
         "STORAGE_QUOTA_EXCEEDED": "Der Plan ließ beim Import weniger Speicher zu, als die Anhänge brauchen. Es wurde nichts übernommen.",
         "PHOTO_QUOTA_EXCEEDED": "Der Plan ließ beim Import weniger Fotos je Pflanze zu, als das Archiv enthält. Es wurde nichts übernommen.",
@@ -5412,12 +5414,13 @@
         "progressLabel": "Import läuft",
         "activeInfo": {
           "pending": "Der Import wartet darauf, dass ein Hintergrund-Job ihn übernimmt.",
-          "validating": "Das Archiv wird noch einmal vollständig geprüft.",
+          "validating": "Das Archiv wird vollständig geprüft. Findet sich ein Fehler, endet der Import hier, ohne dass etwas geschrieben wird.",
           "running": "Die Datensätze werden geschrieben. Der neue Garten ist erst danach erreichbar."
         },
         "verified": "Signiert von dieser Installation",
         "unverified": "Nicht verifiziert",
         "unverifiedHint": "Das Archiv trägt keine gültige Signatur dieser Installation — es stammt von einer anderen Installation, ist unsigniert oder wurde verändert. Es wird trotzdem importiert; prüfe den neuen Garten danach.",
+        "verificationPending": "Signatur noch nicht geprüft",
         "plan": "Plan: {{plan}}",
         "requestedAt": "Angefordert am {{date}}",
         "completedAt": "abgeschlossen am {{date}}",
@@ -5428,6 +5431,8 @@
         "failedTitle": "Import gescheitert",
         "cleanupPendingTitle": "Import gescheitert — Aufräumen ausstehend",
         "cleanupPendingInfo": "Ein Teil des Gartens ließ sich nicht sofort entfernen. Er bleibt für alle unerreichbar und wird vom stündlichen Aufräum-Job gelöscht.",
+        "failureEntriesTitle_one": "Betroffener Eintrag:",
+        "failureEntriesTitle_other": "Betroffene Einträge ({{count}}):",
         "reportTitle": "Geschriebene Datensätze je Sammlung",
         "dismiss": "Ausblenden"
       },

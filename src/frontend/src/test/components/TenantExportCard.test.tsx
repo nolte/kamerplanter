@@ -46,6 +46,8 @@ function exportRecord(overrides: Partial<TenantExport>): TenantExport {
     status: 'pending',
     origin: 'tenant_management',
     failure_reason: null,
+    failure_detail: null,
+    failure_entries: [],
     size_bytes: null,
     counts: {},
     requested_at: '2026-10-12T08:00:00Z',
@@ -326,6 +328,29 @@ describe('TenantExportCard (REQ-056 §8, #2138)', () => {
     );
   });
 
+  it('names the import limit a not importable export would break, with the files concerned (#3140)', async () => {
+    listExports.mockResolvedValue([
+      exportRecord({
+        key: 'exp-many',
+        status: 'failed',
+        failure_reason: 'not_importable',
+        failure_detail: 'manifest.json is larger than 1048576 bytes (too many files)',
+        failure_entries: ['attachments/a1: image/svg+xml'],
+      }),
+    ]);
+    await renderCard();
+
+    const row = await screen.findByTestId('tenant-export-row-exp-many');
+    expect(row).toHaveTextContent('würde das Archiv ablehnen');
+    expect(screen.getByTestId('tenant-export-failure-detail-exp-many')).toHaveTextContent(
+      'Grenze: manifest.json is larger than 1048576 bytes (too many files)',
+    );
+    expect(screen.getByTestId('tenant-export-failure-entries-exp-many')).toHaveTextContent(
+      'attachments/a1: image/svg+xml',
+    );
+    expect(screen.queryByTestId('download-tenant-export-exp-many')).toBeNull();
+  });
+
   it('explains a failed and an expired export and offers neither for download', async () => {
     listExports.mockResolvedValue([
       exportRecord({ key: 'exp-big', status: 'failed', failure_reason: 'too_large' }),
@@ -338,7 +363,7 @@ describe('TenantExportCard (REQ-056 §8, #2138)', () => {
     expect(within(failed).getByTestId('tenant-export-status-exp-big')).toHaveTextContent(
       'Fehlgeschlagen',
     );
-    expect(failed).toHaveTextContent('größer als der Speicher, den dieser Garten nutzen darf');
+    expect(failed).toHaveTextContent('größer als die Exportgrenze');
     expect(screen.getByTestId('tenant-export-row-exp-old')).toHaveTextContent(
       'nach 72 Stunden gelöscht',
     );

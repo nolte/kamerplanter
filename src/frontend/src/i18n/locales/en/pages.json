@@ -1232,11 +1232,13 @@
         "completedNoExpiryInfo": "Ready. You can download the archive now.",
         "expiredInfo": "Expired: the archive was deleted after 72 hours. Request a new export if you need one.",
         "failureReason": {
-          "too_large": "Failed: the archive would be larger than the storage this garden may use.",
+          "too_large": "Failed: the archive would be larger than the export limit – the storage this garden may use (plus 10 %), but at most the size an import of this installation accepts.",
+          "not_importable": "Failed: the import of this installation would refuse the archive, for example because the garden has very many files. The violated limit is shown below; contact your operator.",
           "tenant_not_exportable": "Failed: the garden could not be exported in its current state.",
           "storage_unavailable": "Failed: the file storage was unreachable. Request the export again later.",
           "internal_error": "Failed: an error occurred while creating the archive. Request the export again."
         },
+        "failureDetail": "Limit: {{detail}}",
         "download": "Download",
         "downloadExpired": "This archive has expired and is no longer available. Request a new export if you need one.",
         "downloadFailed": "The archive could not be downloaded: {{reason}}"
@@ -5346,7 +5348,7 @@
         "plan": "Plan",
         "planDefault": "The installation's default plan",
         "planIsDefault": "{{name}} (default)",
-        "planHelper": "The archive must fit this plan's quotas (members, storage, photos per plant), or the server refuses the import.",
+        "planHelper": "The archive must fit this plan's quotas (members, storage, photos per plant), or the import ends with an error in the background.",
         "planLoadFailed": "The plans could not be loaded; the import then uses the default plan.",
         "archiveKey": "Key in the archive",
         "archiveKeyHelper": "The member's user_key from members.jsonl",
@@ -5361,7 +5363,7 @@
         "memberRefused": "The server could not resolve this mapping — check the key, the address and the role.",
         "tooManyMembers": "At most {{max}} members can be mapped."
       },
-      "startHint": "When you start, you confirm the import with your password (or a code or a fresh sign-in). The server checks the whole archive and the quotas before it writes anything.",
+      "startHint": "When you start, you confirm the import with your password (or a code or a fresh sign-in). On upload the server checks the permission, the size, the confirmation, the plan and the mapping; it checks the archive itself and the quotas afterwards in the background, before it writes anything. A fault there shows up in the status card.",
       "start": "Start import",
       "dialogTitle": "Import the garden?",
       "dialogDescription_one": "The archive \"{{file}}\" ({{size}}) is uploaded and brought in as a new garden with {{count}} mapped member. The confirmation only holds for exactly this file.",
@@ -5369,7 +5371,7 @@
       "dialogConfirm": "Import",
       "uploadProgress": "Uploaded: {{percent}} %",
       "uploadProgressLabel": "Upload progress",
-      "verifying": "The server is checking the archive. For a large archive this can take a few minutes.",
+      "verifying": "The server is taking the archive in. It is checked afterwards in the background; the status card shows how far it got.",
       "accepted": "Import accepted. Its progress appears above.",
       "refusalTitle": "Import refused — nothing was written",
       "refusal": {
@@ -5394,8 +5396,8 @@
         "IMPORT_FORMAT_UNSUPPORTED": "While reading it, the archive turned out to be invalid (format, migration level or foreign records). Nothing was taken over.",
         "IMPORT_CHECKSUM_MISMATCH": "The checksums of the stored archive did not match. Nothing was taken over; upload the archive again.",
         "IMPORT_UNDECLARED_REFERENCE": "The archive contained references this installation does not know. Nothing was taken over.",
-        "IMPORT_MISSING_CATALOG_ENTRIES": "Catalogue entries the archive points at are missing now (listed below). Nothing was taken over.",
-        "IMPORT_MEMBER_NOT_FOUND": "A mapped account was no longer active or no longer unique during the import. Nothing was taken over.",
+        "IMPORT_MISSING_CATALOG_ENTRIES": "The archive points at catalogue entries this installation does not have (listed below). Nothing was taken over; create the entries and upload the archive again.",
+        "IMPORT_MEMBER_NOT_FOUND": "A mapping names a key that is no member of the archive (listed below), or a mapped account was no longer active during the import. Nothing was taken over; correct the mapping and upload the archive again.",
         "MEMBER_LIMIT_REACHED": "During the import the plan admitted fewer members than were mapped. Nothing was taken over.",
         "STORAGE_QUOTA_EXCEEDED": "During the import the plan allowed less storage than the attachments need. Nothing was taken over.",
         "PHOTO_QUOTA_EXCEEDED": "During the import the plan allowed fewer photos per plant than the archive holds. Nothing was taken over.",
@@ -5412,12 +5414,13 @@
         "progressLabel": "Import running",
         "activeInfo": {
           "pending": "The import is waiting for a background job to pick it up.",
-          "validating": "The archive is being checked completely once more.",
+          "validating": "The archive is being checked completely. If a fault turns up, the import ends here without anything being written.",
           "running": "The records are being written. The new garden becomes reachable afterwards."
         },
         "verified": "Signed by this installation",
         "unverified": "Not verified",
         "unverifiedHint": "The archive carries no valid signature of this installation — it comes from another installation, is unsigned or was changed. It is imported anyway; check the new garden afterwards.",
+        "verificationPending": "Signature not checked yet",
         "plan": "Plan: {{plan}}",
         "requestedAt": "Requested on {{date}}",
         "completedAt": "completed on {{date}}",
@@ -5428,6 +5431,8 @@
         "failedTitle": "Import failed",
         "cleanupPendingTitle": "Import failed — clean-up pending",
         "cleanupPendingInfo": "Part of the garden could not be removed right away. It stays unreachable for everyone and is deleted by the hourly clean-up job.",
+        "failureEntriesTitle_one": "Affected entry:",
+        "failureEntriesTitle_other": "Affected entries ({{count}}):",
         "reportTitle": "Records written per collection",
         "dismiss": "Hide"
       },
