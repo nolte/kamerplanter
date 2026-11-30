@@ -10,8 +10,8 @@ gate:
   kind: paths-filter
   filter: frontend
 status: derived
-measured_on: '2026-11-23'
-measured_at_commit: e074bde9ad0bce8d39c946dcc647803e0a720702
+measured_on: '2026-11-30'
+measured_at_commit: 936894aea54b60c760d5a156ec736ccb0bef93cf
 replay_seconds: 2
 job_spec_sha256: 2c4a620a08b1a154e228f28771a79ab2b6807528cf784bd1967b0584fdaf55a4
 invocations:
@@ -35,7 +35,7 @@ invocations:
   - nginx.conf
   - nginx-security-headers.inc
   - docker-entrypoint.d/
-  context_files_after_dockerignore: 1973
+  context_files_after_dockerignore: 2047
 subprocesses: []
 accepted_gaps: []
 reads:
@@ -61,6 +61,7 @@ reads:
 - src/frontend/package.json
 - src/frontend/public/icons/icon-192.png
 - src/frontend/public/icons/icon-512.png
+- src/frontend/public/icons/icon-maskable-512.png
 - src/frontend/public/manifest.json
 - src/frontend/public/runtime-config.js
 - src/frontend/scripts/check-bundle-budget.d.mts
@@ -116,6 +117,7 @@ reads:
 - src/frontend/src/api/endpoints/phases.ts
 - src/frontend/src/api/endpoints/plantInstances.ts
 - src/frontend/src/api/endpoints/plantPhotos.ts
+- src/frontend/src/api/endpoints/plantTermination.ts
 - src/frontend/src/api/endpoints/plantingRuns.ts
 - src/frontend/src/api/endpoints/postHarvest.ts
 - src/frontend/src/api/endpoints/print.ts
@@ -214,11 +216,13 @@ reads:
 - src/frontend/src/components/admin/WeatherFetchPanel.tsx
 - src/frontend/src/components/ai/AIResponse.tsx
 - src/frontend/src/components/ai/AiChatDrawer.tsx
+- src/frontend/src/components/ai/AiDrawerHeader.tsx
 - src/frontend/src/components/ai/DailyTipCard.tsx
 - src/frontend/src/components/ai/KnowledgeQuestionConsentGate.tsx
 - src/frontend/src/components/ai/TipCardsPanel.tsx
 - src/frontend/src/components/ai/WhyButton.tsx
 - src/frontend/src/components/ai/WhyDrawer.tsx
+- src/frontend/src/components/ai/aiDrawerPaper.ts
 - src/frontend/src/components/ai/aiErrorMessage.ts
 - src/frontend/src/components/common/AuthImage.tsx
 - src/frontend/src/components/common/CatalogueLoadError.tsx
@@ -242,6 +246,7 @@ reads:
 - src/frontend/src/components/common/PhotoUpload.tsx
 - src/frontend/src/components/common/PrintButton.tsx
 - src/frontend/src/components/common/ReferenceImageGrid.tsx
+- src/frontend/src/components/common/RequiresConnectivity.tsx
 - src/frontend/src/components/common/ShowAllFieldsToggle.tsx
 - src/frontend/src/components/common/SnackbarCloseButton.tsx
 - src/frontend/src/components/common/StepUpCodeField.tsx
@@ -307,17 +312,24 @@ reads:
 - src/frontend/src/components/identification/PlantIdentificationDialog.tsx
 - src/frontend/src/components/identification/SuggestionList.tsx
 - src/frontend/src/components/kiosk/KioskAppBar.tsx
+- src/frontend/src/components/kiosk/KioskQuickSelect.tsx
 - src/frontend/src/components/kiosk/KioskTimeoutOverlay.tsx
+- src/frontend/src/components/kiosk/LongPressButton.tsx
 - src/frontend/src/components/layout/Breadcrumbs.tsx
 - src/frontend/src/components/layout/ConnectivityIndicator.tsx
+- src/frontend/src/components/layout/ConnectivityNotices.tsx
 - src/frontend/src/components/layout/LanguageSelector.tsx
+- src/frontend/src/components/layout/MobileBottomNav.tsx
 - src/frontend/src/components/layout/NotificationBell.tsx
 - src/frontend/src/components/layout/NotificationDrawer.tsx
 - src/frontend/src/components/layout/PageHeaderActions.tsx
 - src/frontend/src/components/layout/PageTitle.tsx
 - src/frontend/src/components/layout/RouteAnnouncer.tsx
+- src/frontend/src/components/layout/SkipLink.tsx
 - src/frontend/src/components/layout/TenantSwitcher.tsx
 - src/frontend/src/components/layout/ThemeToggle.tsx
+- src/frontend/src/components/layout/appBarOffset.ts
+- src/frontend/src/components/layout/bottomNavOffset.ts
 - src/frontend/src/components/pests/PestDetectionDialog.tsx
 - src/frontend/src/components/pests/PestFindingsResult.tsx
 - src/frontend/src/components/pests/PestImageContributeDialog.tsx
@@ -330,6 +342,7 @@ reads:
 - src/frontend/src/components/privacy/AppConsentBanner.tsx
 - src/frontend/src/components/privacy/BrowserConsentSettings.tsx
 - src/frontend/src/components/privacy/ConsentBanner.tsx
+- src/frontend/src/components/privacy/DeviceConsentReset.tsx
 - src/frontend/src/components/privacy/ErasurePreviewNotice.tsx
 - src/frontend/src/components/sensors/SensorHistoryChart.tsx
 - src/frontend/src/components/tanks/TankStateChart.tsx
@@ -381,6 +394,10 @@ reads:
 - src/frontend/src/features/gardenPlanner/bed/SoilAnalysisDialog.test.tsx
 - src/frontend/src/features/gardenPlanner/bed/SoilAnalysisDialog.tsx
 - src/frontend/src/features/gardenPlanner/bed/SoilAnalysisSection.tsx
+- src/frontend/src/features/gardenPlanner/bed/SoilHazardDialog.tsx
+- src/frontend/src/features/gardenPlanner/bed/SoilHazardFollowUpDialog.test.tsx
+- src/frontend/src/features/gardenPlanner/bed/SoilHazardFollowUpDialog.tsx
+- src/frontend/src/features/gardenPlanner/bed/SoilHazardsSection.tsx
 - src/frontend/src/features/gardenPlanner/bed/SoilProfileForm.test.tsx
 - src/frontend/src/features/gardenPlanner/bed/SoilProfileForm.tsx
 - src/frontend/src/features/gardenPlanner/bed/SunDialog.tsx
@@ -409,6 +426,9 @@ reads:
 - src/frontend/src/features/gardenPlanner/bed/soilAnalysisTypes.ts
 - src/frontend/src/features/gardenPlanner/bed/soilForm.test.ts
 - src/frontend/src/features/gardenPlanner/bed/soilForm.ts
+- src/frontend/src/features/gardenPlanner/bed/soilHazardApi.ts
+- src/frontend/src/features/gardenPlanner/bed/soilHazardTypes.test.ts
+- src/frontend/src/features/gardenPlanner/bed/soilHazardTypes.ts
 - src/frontend/src/features/gardenPlanner/bed/tentPhaseLabel.ts
 - src/frontend/src/features/gardenPlanner/bed/tentRulesForm.test.ts
 - src/frontend/src/features/gardenPlanner/bed/tentRulesForm.ts
@@ -607,6 +627,7 @@ reads:
 - src/frontend/src/features/gardenPlanner/editor/useAttentionFilter.ts
 - src/frontend/src/features/gardenPlanner/editor/useAutoSave.ts
 - src/frontend/src/features/gardenPlanner/editor/useBedTypes.ts
+- src/frontend/src/features/gardenPlanner/editor/useCanvasArea.test.ts
 - src/frontend/src/features/gardenPlanner/editor/useCanvasArea.ts
 - src/frontend/src/features/gardenPlanner/editor/useCanvasRoom.test.ts
 - src/frontend/src/features/gardenPlanner/editor/useCanvasRoom.ts
@@ -769,6 +790,9 @@ reads:
 - src/frontend/src/features/gardenPlanner/offline/offlineViews.test.tsx
 - src/frontend/src/features/gardenPlanner/offline/planCache.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCache.ts
+- src/frontend/src/features/gardenPlanner/offline/planCacheLifecycle.test.ts
+- src/frontend/src/features/gardenPlanner/offline/planCacheScope.test.ts
+- src/frontend/src/features/gardenPlanner/offline/planCacheScopeLight.test.ts
 - src/frontend/src/features/gardenPlanner/offline/preloadOfflineCapture.test.ts
 - src/frontend/src/features/gardenPlanner/offline/preloadOfflineCapture.ts
 - src/frontend/src/features/gardenPlanner/offline/queue.test.ts
@@ -803,6 +827,7 @@ reads:
 - src/frontend/src/features/gardenPlanner/planting/PlantSlotDialog.tsx
 - src/frontend/src/features/gardenPlanner/planting/PlantStateLegend.tsx
 - src/frontend/src/features/gardenPlanner/planting/PlantStateLegendItems.tsx
+- src/frontend/src/features/gardenPlanner/planting/PlantingDialog.soilHazards.test.tsx
 - src/frontend/src/features/gardenPlanner/planting/PlantingDialog.test.tsx
 - src/frontend/src/features/gardenPlanner/planting/PlantingDialog.tsx
 - src/frontend/src/features/gardenPlanner/planting/PositionCorrectionDialog.test.tsx
@@ -972,6 +997,7 @@ reads:
 - src/frontend/src/hooks/useCatalogue.ts
 - src/frontend/src/hooks/useColumnFilters.ts
 - src/frontend/src/hooks/useConsent.ts
+- src/frontend/src/hooks/useConsentTexts.ts
 - src/frontend/src/hooks/useContentRowFloors.ts
 - src/frontend/src/hooks/useCountdownTimer.ts
 - src/frontend/src/hooks/useDashboardLayout.ts
@@ -1037,9 +1063,16 @@ reads:
 - src/frontend/src/i18n/locales/en/pages.json
 - src/frontend/src/i18n/translate.ts
 - src/frontend/src/kiosk/KioskProvider.tsx
+- src/frontend/src/kiosk/kioskChunks.ts
+- src/frontend/src/kiosk/kioskSession.ts
+- src/frontend/src/kiosk/kioskStartPath.ts
 - src/frontend/src/kiosk/kioskTheme.ts
+- src/frontend/src/kiosk/longPress.ts
+- src/frontend/src/kiosk/quickSelectPresets.ts
 - src/frontend/src/kiosk/useKioskTimeout.ts
+- src/frontend/src/kiosk/useTapDebounce.ts
 - src/frontend/src/layouts/KioskLayout.tsx
+- src/frontend/src/layouts/KioskShell.tsx
 - src/frontend/src/layouts/MainLayout.tsx
 - src/frontend/src/layouts/Sidebar.tsx
 - src/frontend/src/lib/dashboardEditGridGeometry.ts
@@ -1052,7 +1085,10 @@ reads:
 - src/frontend/src/lib/serviceWorkerRegistration.ts
 - src/frontend/src/main.tsx
 - src/frontend/src/observability/consent.ts
+- src/frontend/src/observability/consentAuthBridge.ts
+- src/frontend/src/observability/consentSync.ts
 - src/frontend/src/observability/errorTracking.ts
+- src/frontend/src/observability/errorTrackingScrub.ts
 - src/frontend/src/pages/DashboardPage.tsx
 - src/frontend/src/pages/ErrorPage.tsx
 - src/frontend/src/pages/NotFoundPage.tsx
@@ -1421,6 +1457,7 @@ reads:
 - src/frontend/src/test/api/endpoints/harvest.test.ts
 - src/frontend/src/test/api/endpoints/import.test.ts
 - src/frontend/src/test/api/endpoints/ipm.test.ts
+- src/frontend/src/test/api/endpoints/listAllReaders.test.ts
 - src/frontend/src/test/api/endpoints/notifications.test.ts
 - src/frontend/src/test/api/endpoints/nutrient-calculations.test.ts
 - src/frontend/src/test/api/endpoints/nutrient-plans.test.ts
@@ -1467,6 +1504,7 @@ reads:
 - src/frontend/src/test/components/DashboardPendingSignal.test.tsx
 - src/frontend/src/test/components/DataTable.test.tsx
 - src/frontend/src/test/components/DataTableHeaderHelp.test.tsx
+- src/frontend/src/test/components/DataTableLocaleNumbers.test.tsx
 - src/frontend/src/test/components/DataTableRowLinks.test.tsx
 - src/frontend/src/test/components/DiaryAnalysisResult.test.tsx
 - src/frontend/src/test/components/DiaryEntryCardEnvironment.test.tsx
@@ -1535,9 +1573,11 @@ reads:
 - src/frontend/src/test/components/admin/TenantPlanCard.test.tsx
 - src/frontend/src/test/components/admin/WeatherFetchPanel.test.tsx
 - src/frontend/src/test/components/ai/AIResponse.test.tsx
+- src/frontend/src/test/components/ai/AIResponseLightMode.test.tsx
 - src/frontend/src/test/components/ai/DailyTipCard.test.tsx
 - src/frontend/src/test/components/ai/TipCardsPanel.test.tsx
 - src/frontend/src/test/components/ai/WhyButton.test.tsx
+- src/frontend/src/test/components/ai/aiDrawersBelowAppBar.test.tsx
 - src/frontend/src/test/components/ai/aiErrorMessage.test.ts
 - src/frontend/src/test/components/dashboard/DashboardEditGrid.test.tsx
 - src/frontend/src/test/components/dashboard/GenericWidget.test.tsx
@@ -1558,6 +1598,8 @@ reads:
 - src/frontend/src/test/components/identification/SuggestionList.test.tsx
 - src/frontend/src/test/components/layout/Breadcrumbs.test.tsx
 - src/frontend/src/test/components/layout/ConnectivityIndicator.test.tsx
+- src/frontend/src/test/components/layout/ConnectivityNoticesChunkFailure.test.tsx
+- src/frontend/src/test/components/layout/ConnectivityNoticesRetry.test.tsx
 - src/frontend/src/test/components/layout/LanguageSelector.test.tsx
 - src/frontend/src/test/components/layout/NotificationBell.test.tsx
 - src/frontend/src/test/components/layout/NotificationDrawer.test.tsx
@@ -1569,6 +1611,7 @@ reads:
 - src/frontend/src/test/components/pests/PestScanButton.test.tsx
 - src/frontend/src/test/components/privacy/AppConsentBanner.test.tsx
 - src/frontend/src/test/components/privacy/ConsentBanner.test.tsx
+- src/frontend/src/test/components/privacy/DeviceConsentReset.test.tsx
 - src/frontend/src/test/components/tanks/TankStateChart.test.tsx
 - src/frontend/src/test/components/tenants/LightModeTakeoverDialog.test.tsx
 - src/frontend/src/test/components/tenants/TenantQuotaCard.test.tsx
@@ -1578,6 +1621,7 @@ reads:
 - src/frontend/src/test/contracts/notificationChannels.contract.test.ts
 - src/frontend/src/test/dashboardBundleBudget.test.ts
 - src/frontend/src/test/dashboardLayout.test.ts
+- src/frontend/src/test/fixtures/terminationOptions.json
 - src/frontend/src/test/gardenPlanFixtures.ts
 - src/frontend/src/test/gardenPlanVectors.ts
 - src/frontend/src/test/guards/calendarDayHasOneHelper.test.ts
@@ -1585,15 +1629,19 @@ reads:
 - src/frontend/src/test/guards/deleteControlsRoleGated.test.ts
 - src/frontend/src/test/guards/domainColorsSingleSource.test.ts
 - src/frontend/src/test/guards/effectDepsAreStablePerRender.test.ts
+- src/frontend/src/test/guards/everyRouteHasABreadcrumb.test.ts
 - src/frontend/src/test/guards/fallbackCatchesAreLogged.test.ts
 - src/frontend/src/test/guards/featuresNotFromPages.test.ts
 - src/frontend/src/test/guards/gardenPlannerRendererBoundary.test.ts
 - src/frontend/src/test/guards/helpTermsExistInGlossary.test.ts
 - src/frontend/src/test/guards/initialBundleExclusions.test.ts
 - src/frontend/src/test/guards/jsxScan.ts
+- src/frontend/src/test/guards/listReadsLoadEveryPage.test.ts
+- src/frontend/src/test/guards/localeFormattingHasOneHome.test.ts
 - src/frontend/src/test/guards/navigationIsALink.test.ts
 - src/frontend/src/test/guards/offlineDataClearedOnSessionChange.test.ts
 - src/frontend/src/test/guards/offlineReadsBypassHttpCache.test.ts
+- src/frontend/src/test/guards/perParentReadsAreNotFannedOut.test.ts
 - src/frontend/src/test/guards/queueScopeIsAskedOfTheServer.test.ts
 - src/frontend/src/test/guards/settingsLinksUseGroups.test.ts
 - src/frontend/src/test/guards/stepUpActionsHaveASurface.test.ts
@@ -1602,6 +1650,7 @@ reads:
 - src/frontend/src/test/guards/swWebPushTakenOver.test.ts
 - src/frontend/src/test/guards/swallowedErrorsAreLogged.test.ts
 - src/frontend/src/test/guards/testabilityContract.test.ts
+- src/frontend/src/test/guards/trackerMasksRouteParams.test.ts
 - src/frontend/src/test/guards/trackerSdkBehindConsent.test.ts
 - src/frontend/src/test/guards/unsyncedWritesBeforeSessionChange.test.tsx
 - src/frontend/src/test/helpers.tsx
@@ -1638,6 +1687,8 @@ reads:
 - src/frontend/src/test/i18n/apiLanguage.test.ts
 - src/frontend/src/test/i18n/catalogCreateDenied.test.ts
 - src/frontend/src/test/i18n/diary.test.ts
+- src/frontend/src/test/i18n/keyCatalog.test.ts
+- src/frontend/src/test/i18n/keyUsageScan.ts
 - src/frontend/src/test/i18n/lazyEnglishCore.test.ts
 - src/frontend/src/test/i18n/notificationChannels.test.ts
 - src/frontend/src/test/i18n/privacyInformalAddress.test.ts
@@ -1651,20 +1702,29 @@ reads:
 - src/frontend/src/test/kiosk/KioskSettingsTab.test.tsx
 - src/frontend/src/test/kiosk/KioskStartPage.test.tsx
 - src/frontend/src/test/kiosk/KioskTimeoutOverlay.test.tsx
+- src/frontend/src/test/kiosk/kioskExitHold.test.tsx
+- src/frontend/src/test/kiosk/kioskInteractions.test.tsx
+- src/frontend/src/test/kiosk/kioskOfflineChunks.test.tsx
 - src/frontend/src/test/kiosk/useKioskTimeout.test.tsx
 - src/frontend/src/test/layouts/MainLayout.kiosk.test.tsx
 - src/frontend/src/test/layouts/MainLayout.light.test.tsx
 - src/frontend/src/test/layouts/MainLayout.responsive.test.tsx
 - src/frontend/src/test/layouts/MainLayout.test.tsx
+- src/frontend/src/test/layouts/MobileBottomNav.test.tsx
 - src/frontend/src/test/layouts/Sidebar.test.tsx
+- src/frontend/src/test/layouts/SkipLinkKeepsTab.test.tsx
 - src/frontend/src/test/lib/dashboardEditGridGeometry.test.ts
 - src/frontend/src/test/lib/dashboardLayoutStorage.test.ts
 - src/frontend/src/test/lib/serviceWorkerRegistration.test.ts
 - src/frontend/src/test/mocks/handlers.ts
 - src/frontend/src/test/mocks/server.ts
 - src/frontend/src/test/observability/consent.test.ts
+- src/frontend/src/test/observability/consentDecision.test.ts
+- src/frontend/src/test/observability/consentSync.test.ts
 - src/frontend/src/test/observability/errorTracking.test.ts
 - src/frontend/src/test/observability/errorTrackingChunkLoad.test.ts
+- src/frontend/src/test/observability/errorTrackingRealBreadcrumbs.test.ts
+- src/frontend/src/test/offline/requiresConnectivity.test.tsx
 - src/frontend/src/test/pages/AccountDeletionStepUp.test.tsx
 - src/frontend/src/test/pages/AccountSettingsApiKeysLightMode.test.tsx
 - src/frontend/src/test/pages/AccountSettingsEmailChange.test.tsx
@@ -1706,6 +1766,7 @@ reads:
 - src/frontend/src/test/pages/CalculationsPage.test.tsx
 - src/frontend/src/test/pages/CalendarPage.test.tsx
 - src/frontend/src/test/pages/CalendarPageMobileFilters.test.tsx
+- src/frontend/src/test/pages/CalendarViewInUrl.test.tsx
 - src/frontend/src/test/pages/CareProfileForm.test.tsx
 - src/frontend/src/test/pages/CatalogueLoadFailureCallSites.test.tsx
 - src/frontend/src/test/pages/ChannelFertilizerDialog.test.tsx
@@ -1736,6 +1797,7 @@ reads:
 - src/frontend/src/test/pages/EnvironmentControlPage.test.tsx
 - src/frontend/src/test/pages/ErasurePreview.test.tsx
 - src/frontend/src/test/pages/ErrorPage.test.tsx
+- src/frontend/src/test/pages/FeedingEventCreateDialogPlantPicker.test.tsx
 - src/frontend/src/test/pages/FeedingEventDetailPage.test.tsx
 - src/frontend/src/test/pages/FertilizerCreateDialog.test.tsx
 - src/frontend/src/test/pages/FertilizerDetailPage.test.tsx
@@ -1756,6 +1818,7 @@ reads:
 - src/frontend/src/test/pages/GrowthPhaseListSection.test.tsx
 - src/frontend/src/test/pages/GrowthPhaseListSectionMobile.test.tsx
 - src/frontend/src/test/pages/HardinessZoneDetectButton.test.tsx
+- src/frontend/src/test/pages/HarvestBatchCompleteOffline.test.tsx
 - src/frontend/src/test/pages/HarvestCreateDialog.test.tsx
 - src/frontend/src/test/pages/HarvestReadinessCard.test.tsx
 - src/frontend/src/test/pages/HarvestReadinessSection.test.tsx
@@ -1811,6 +1874,7 @@ reads:
 - src/frontend/src/test/pages/PlantInstanceDetailPageCatalogueState.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageHarvestReadiness.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageHeader.test.tsx
+- src/frontend/src/test/pages/PlantInstanceDetailPageRemove.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageSectionLoad.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageTasksTab.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageTasksTabMobile.test.tsx
@@ -1826,6 +1890,7 @@ reads:
 - src/frontend/src/test/pages/PostHarvestPage.test.tsx
 - src/frontend/src/test/pages/PostHarvestPageMobile.test.tsx
 - src/frontend/src/test/pages/PrivacySettingsPage.test.tsx
+- src/frontend/src/test/pages/PrivacyTabInUrl.test.tsx
 - src/frontend/src/test/pages/ProfilesSection.test.tsx
 - src/frontend/src/test/pages/PropagationPage.test.tsx
 - src/frontend/src/test/pages/RegisterPage.test.tsx
@@ -1870,6 +1935,7 @@ reads:
 - src/frontend/src/test/pages/TaskQueuePage.test.tsx
 - src/frontend/src/test/pages/TaskQueuePageCompactCard.test.tsx
 - src/frontend/src/test/pages/TaskQueuePlantScope.test.tsx
+- src/frontend/src/test/pages/TaskTemplateDialogOptions.test.tsx
 - src/frontend/src/test/pages/TenantCreateOrganizationLimit.test.tsx
 - src/frontend/src/test/pages/TenantSettingsExportTab.test.tsx
 - src/frontend/src/test/pages/TenantSettingsInvitationDelivery.test.tsx
@@ -1907,10 +1973,12 @@ reads:
 - src/frontend/src/test/pwa/appShell.test.ts
 - src/frontend/src/test/pwa/cachePolicy.test.ts
 - src/frontend/src/test/pwa/killSwitch.test.ts
+- src/frontend/src/test/pwa/manifest.test.ts
 - src/frontend/src/test/pwa/offlineData.test.ts
 - src/frontend/src/test/routes/authRouteGuards.test.tsx
 - src/frontend/src/test/routes/breadcrumbs.test.ts
 - src/frontend/src/test/routes/layoutErrorElement.test.tsx
+- src/frontend/src/test/routes/lightModeAccountRoutes.test.tsx
 - src/frontend/src/test/routes/platformAdminRouteGuards.test.tsx
 - src/frontend/src/test/routes/privacyRoute.test.ts
 - src/frontend/src/test/routes/roleRestrictedIdentificationRoute.test.tsx
@@ -1960,12 +2028,14 @@ reads:
 - src/frontend/src/test/theme/domainColors.test.ts
 - src/frontend/src/test/theme/focusRingAndTargets.test.tsx
 - src/frontend/src/test/theme/kioskTheme.test.tsx
+- src/frontend/src/test/theme/muiLocale.test.tsx
 - src/frontend/src/test/theme/paletteContrast.test.ts
 - src/frontend/src/test/utils/calendarDay.test.ts
 - src/frontend/src/test/utils/entitlements.test.ts
 - src/frontend/src/test/utils/formatting.test.ts
 - src/frontend/src/test/utils/idGenerator.test.ts
 - src/frontend/src/test/utils/imageNormalization.test.ts
+- src/frontend/src/test/utils/localeHelpers.test.ts
 - src/frontend/src/test/utils/oidcProviders.test.ts
 - src/frontend/src/test/utils/phaseSequenceMapper.test.ts
 - src/frontend/src/test/utils/plantDisplay.test.ts
@@ -1974,12 +2044,14 @@ reads:
 - src/frontend/src/test/utils/tenantImport.test.ts
 - src/frontend/src/test/utils/weekCalculation.test.ts
 - src/frontend/src/test/validation/zodErrorMap.test.ts
+- src/frontend/src/test/viewport.ts
 - src/frontend/src/test/waitBudget.test.ts
 - src/frontend/src/test/waitBudget.ts
 - src/frontend/src/test/writeQueueTestKit.ts
 - src/frontend/src/theme/ThemeContext.tsx
 - src/frontend/src/theme/domainColors.ts
 - src/frontend/src/theme/index.ts
+- src/frontend/src/theme/muiLocale.ts
 - src/frontend/src/theme/palette.ts
 - src/frontend/src/theme/theme.ts
 - src/frontend/src/theme/tokens.ts
@@ -1988,11 +2060,13 @@ reads:
 - src/frontend/src/utils/browserNavigation.ts
 - src/frontend/src/utils/calendarDay.ts
 - src/frontend/src/utils/careConfirmActions.ts
+- src/frontend/src/utils/compareCodes.ts
 - src/frontend/src/utils/entitlements.ts
 - src/frontend/src/utils/formatting.ts
 - src/frontend/src/utils/idGenerator.ts
 - src/frontend/src/utils/imageNormalization.ts
 - src/frontend/src/utils/isPlainPrimaryClick.ts
+- src/frontend/src/utils/localizedText.ts
 - src/frontend/src/utils/loginReturn.ts
 - src/frontend/src/utils/oidcProviders.ts
 - src/frontend/src/utils/pendingInvitation.ts

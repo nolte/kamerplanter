@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: measured
-measured_on: '2026-11-23'
-measured_at_commit: e074bde9ad0bce8d39c946dcc647803e0a720702
-replay_seconds: 140
+measured_on: '2026-11-30'
+measured_at_commit: 936894aea54b60c760d5a156ec736ccb0bef93cf
+replay_seconds: 143
 job_spec_sha256: d52157d79234f3c10a4d0c1e313d581bfc36377ad6313dd3ca4bf0ee3353f1cd
 invocations:
 - command: npm run build
@@ -20,13 +20,13 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 7525
+  untracked_reads_dropped: 7816
 - command: npm run lhci
   cwd: src/frontend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 2126
+  untracked_reads_dropped: 2114
 subprocesses:
 - awk
 - cat
@@ -57,6 +57,7 @@ reads:
 - src/frontend/public/icons/
 - src/frontend/public/icons/icon-192.png
 - src/frontend/public/icons/icon-512.png
+- src/frontend/public/icons/icon-maskable-512.png
 - src/frontend/public/manifest.json
 - src/frontend/public/runtime-config.js
 - src/frontend/src/
@@ -113,6 +114,7 @@ reads:
 - src/frontend/src/api/endpoints/phases.ts
 - src/frontend/src/api/endpoints/plantInstances.ts
 - src/frontend/src/api/endpoints/plantPhotos.ts
+- src/frontend/src/api/endpoints/plantTermination.ts
 - src/frontend/src/api/endpoints/plantingRuns.ts
 - src/frontend/src/api/endpoints/postHarvest.ts
 - src/frontend/src/api/endpoints/print.ts
@@ -224,11 +226,13 @@ reads:
 - src/frontend/src/components/ai/
 - src/frontend/src/components/ai/AIResponse.tsx
 - src/frontend/src/components/ai/AiChatDrawer.tsx
+- src/frontend/src/components/ai/AiDrawerHeader.tsx
 - src/frontend/src/components/ai/DailyTipCard.tsx
 - src/frontend/src/components/ai/KnowledgeQuestionConsentGate.tsx
 - src/frontend/src/components/ai/TipCardsPanel.tsx
 - src/frontend/src/components/ai/WhyButton.tsx
 - src/frontend/src/components/ai/WhyDrawer.tsx
+- src/frontend/src/components/ai/aiDrawerPaper.ts
 - src/frontend/src/components/ai/aiErrorMessage.ts
 - src/frontend/src/components/common/
 - src/frontend/src/components/common/AuthImage.tsx
@@ -253,6 +257,7 @@ reads:
 - src/frontend/src/components/common/PhotoUpload.tsx
 - src/frontend/src/components/common/PrintButton.tsx
 - src/frontend/src/components/common/ReferenceImageGrid.tsx
+- src/frontend/src/components/common/RequiresConnectivity.tsx
 - src/frontend/src/components/common/ShowAllFieldsToggle.tsx
 - src/frontend/src/components/common/SnackbarCloseButton.tsx
 - src/frontend/src/components/common/StepUpCodeField.tsx
@@ -327,18 +332,25 @@ reads:
 - src/frontend/src/components/identification/SuggestionList.tsx
 - src/frontend/src/components/kiosk/
 - src/frontend/src/components/kiosk/KioskAppBar.tsx
+- src/frontend/src/components/kiosk/KioskQuickSelect.tsx
 - src/frontend/src/components/kiosk/KioskTimeoutOverlay.tsx
+- src/frontend/src/components/kiosk/LongPressButton.tsx
 - src/frontend/src/components/layout/
 - src/frontend/src/components/layout/Breadcrumbs.tsx
 - src/frontend/src/components/layout/ConnectivityIndicator.tsx
+- src/frontend/src/components/layout/ConnectivityNotices.tsx
 - src/frontend/src/components/layout/LanguageSelector.tsx
+- src/frontend/src/components/layout/MobileBottomNav.tsx
 - src/frontend/src/components/layout/NotificationBell.tsx
 - src/frontend/src/components/layout/NotificationDrawer.tsx
 - src/frontend/src/components/layout/PageHeaderActions.tsx
 - src/frontend/src/components/layout/PageTitle.tsx
 - src/frontend/src/components/layout/RouteAnnouncer.tsx
+- src/frontend/src/components/layout/SkipLink.tsx
 - src/frontend/src/components/layout/TenantSwitcher.tsx
 - src/frontend/src/components/layout/ThemeToggle.tsx
+- src/frontend/src/components/layout/appBarOffset.ts
+- src/frontend/src/components/layout/bottomNavOffset.ts
 - src/frontend/src/components/pests/
 - src/frontend/src/components/pests/PestDetectionDialog.tsx
 - src/frontend/src/components/pests/PestFindingsResult.tsx
@@ -354,6 +366,7 @@ reads:
 - src/frontend/src/components/privacy/AppConsentBanner.tsx
 - src/frontend/src/components/privacy/BrowserConsentSettings.tsx
 - src/frontend/src/components/privacy/ConsentBanner.tsx
+- src/frontend/src/components/privacy/DeviceConsentReset.tsx
 - src/frontend/src/components/privacy/ErasurePreviewNotice.tsx
 - src/frontend/src/components/sensors/
 - src/frontend/src/components/sensors/SensorHistoryChart.tsx
@@ -401,6 +414,9 @@ reads:
 - src/frontend/src/features/gardenPlanner/bed/SoilAnalysisChart.tsx
 - src/frontend/src/features/gardenPlanner/bed/SoilAnalysisDialog.tsx
 - src/frontend/src/features/gardenPlanner/bed/SoilAnalysisSection.tsx
+- src/frontend/src/features/gardenPlanner/bed/SoilHazardDialog.tsx
+- src/frontend/src/features/gardenPlanner/bed/SoilHazardFollowUpDialog.tsx
+- src/frontend/src/features/gardenPlanner/bed/SoilHazardsSection.tsx
 - src/frontend/src/features/gardenPlanner/bed/SoilProfileForm.tsx
 - src/frontend/src/features/gardenPlanner/bed/SunDialog.tsx
 - src/frontend/src/features/gardenPlanner/bed/SunTileSelector.tsx
@@ -419,6 +435,8 @@ reads:
 - src/frontend/src/features/gardenPlanner/bed/soilAnalysisTestKit.ts
 - src/frontend/src/features/gardenPlanner/bed/soilAnalysisTypes.ts
 - src/frontend/src/features/gardenPlanner/bed/soilForm.ts
+- src/frontend/src/features/gardenPlanner/bed/soilHazardApi.ts
+- src/frontend/src/features/gardenPlanner/bed/soilHazardTypes.ts
 - src/frontend/src/features/gardenPlanner/bed/tentPhaseLabel.ts
 - src/frontend/src/features/gardenPlanner/bed/tentRulesForm.ts
 - src/frontend/src/features/gardenPlanner/bed/types.ts
@@ -799,6 +817,7 @@ reads:
 - src/frontend/src/hooks/useCatalogue.ts
 - src/frontend/src/hooks/useColumnFilters.ts
 - src/frontend/src/hooks/useConsent.ts
+- src/frontend/src/hooks/useConsentTexts.ts
 - src/frontend/src/hooks/useContentRowFloors.ts
 - src/frontend/src/hooks/useCountdownTimer.ts
 - src/frontend/src/hooks/useDashboardLayout.ts
@@ -869,10 +888,17 @@ reads:
 - src/frontend/src/i18n/translate.ts
 - src/frontend/src/kiosk/
 - src/frontend/src/kiosk/KioskProvider.tsx
+- src/frontend/src/kiosk/kioskChunks.ts
+- src/frontend/src/kiosk/kioskSession.ts
+- src/frontend/src/kiosk/kioskStartPath.ts
 - src/frontend/src/kiosk/kioskTheme.ts
+- src/frontend/src/kiosk/longPress.ts
+- src/frontend/src/kiosk/quickSelectPresets.ts
 - src/frontend/src/kiosk/useKioskTimeout.ts
+- src/frontend/src/kiosk/useTapDebounce.ts
 - src/frontend/src/layouts/
 - src/frontend/src/layouts/KioskLayout.tsx
+- src/frontend/src/layouts/KioskShell.tsx
 - src/frontend/src/layouts/MainLayout.tsx
 - src/frontend/src/layouts/Sidebar.tsx
 - src/frontend/src/lib/
@@ -887,7 +913,10 @@ reads:
 - src/frontend/src/main.tsx
 - src/frontend/src/observability/
 - src/frontend/src/observability/consent.ts
+- src/frontend/src/observability/consentAuthBridge.ts
+- src/frontend/src/observability/consentSync.ts
 - src/frontend/src/observability/errorTracking.ts
+- src/frontend/src/observability/errorTrackingScrub.ts
 - src/frontend/src/pages/
 - src/frontend/src/pages/DashboardPage.tsx
 - src/frontend/src/pages/ErrorPage.tsx
@@ -1259,6 +1288,7 @@ reads:
 - src/frontend/src/theme/ThemeContext.tsx
 - src/frontend/src/theme/domainColors.ts
 - src/frontend/src/theme/index.ts
+- src/frontend/src/theme/muiLocale.ts
 - src/frontend/src/theme/palette.ts
 - src/frontend/src/theme/theme.ts
 - src/frontend/src/theme/tokens.ts
@@ -1269,11 +1299,13 @@ reads:
 - src/frontend/src/utils/browserNavigation.ts
 - src/frontend/src/utils/calendarDay.ts
 - src/frontend/src/utils/careConfirmActions.ts
+- src/frontend/src/utils/compareCodes.ts
 - src/frontend/src/utils/entitlements.ts
 - src/frontend/src/utils/formatting.ts
 - src/frontend/src/utils/idGenerator.ts
 - src/frontend/src/utils/imageNormalization.ts
 - src/frontend/src/utils/isPlainPrimaryClick.ts
+- src/frontend/src/utils/localizedText.ts
 - src/frontend/src/utils/loginReturn.ts
 - src/frontend/src/utils/oidcProviders.ts
 - src/frontend/src/utils/pendingInvitation.ts
