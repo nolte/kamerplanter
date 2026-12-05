@@ -268,3 +268,69 @@ class TestTheDocumentsAreBoundedBeforeTheyAreParsed:
         with pytest.raises(TenantArchiveError) as refused:
             read_tenant_archive(io.BytesIO(data), max_uncompressed_bytes=10**12)
         assert "unpacks beyond" in str(refused.value)
+
+
+# ── #3140 review — the export's read-back streams the objects ──────
+
+
+def _archive_with_objects(objects: dict[str, bytes], *, stated: dict[str, str] | None = None) -> bytes:
+    """A well-formed archive carrying *objects*; *stated* overrides an object's manifest hash."""
+    import hashlib
+
+    tenant = json.dumps({"name": "Garden", "slug": "garden"}).encode()
+    files: dict[str, dict] = {"tenant.json": {"rows": 1, "sha256": hashlib.sha256(tenant).hexdigest()}}
+    for path, data in objects.items():
+        files[f"objects/{path}"] = {"rows": 1, "sha256": (stated or {}).get(path, hashlib.sha256(data).hexdigest())}
+    manifest = json.dumps({"format": "kamerplanter-tenant-export/1", "source_tenant_key": SOURCE, "files": files})
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as out:
+        out.writestr("manifest.json", manifest)
+        out.writestr("tenant.json", tenant)
+        for path, data in objects.items():
+            out.writestr(f"objects/{path}", data)
+    return buffer.getvalue()
+
+
+class TestStreamedObjectsGiveTheSameVerdict:
+    """``keep_objects=False`` checks every object as the import does, without holding its bytes."""
+
+    def test_the_sizes_match_and_no_bytes_are_kept(self) -> None:
+        import os
+
+        objects = {"plant/a.jpg": os.urandom(3 * 1024 * 1024 + 7), "plant/b.jpg": b"small"}
+        data = _archive_with_objects(objects)
+
+        kept = read_tenant_archive(io.BytesIO(data))
+        streamed = read_tenant_archive(io.BytesIO(data), keep_objects=False)
+
+        assert kept.objects == objects
+        assert streamed.objects == {}
+        assert streamed.object_sizes == kept.object_sizes == {path: len(b) for path, b in objects.items()}
+
+    def test_a_checksum_mismatch_of_an_object_is_refused_alike(self) -> None:
+        data = _archive_with_objects({"plant/a.jpg": b"photo"}, stated={"plant/a.jpg": "0" * 64})
+
+        refusals = []
+        for keep in (True, False):
+            with pytest.raises(TenantArchiveError) as refused:
+                read_tenant_archive(io.BytesIO(data), keep_objects=keep)
+            refusals.append((refused.value.code, refused.value.entries))
+
+        assert refusals[0] == refusals[1] == ("IMPORT_CHECKSUM_MISMATCH", ["objects/plant/a.jpg"])
+
+    def test_an_object_path_outside_the_storage_layout_is_refused_alike(self) -> None:
+        data = _archive_with_objects({"plant/../escape.jpg": b"photo"})
+
+        for keep in (True, False):
+            with pytest.raises(TenantArchiveError) as refused:
+                read_tenant_archive(io.BytesIO(data), keep_objects=keep)
+            assert "object path not allowed" in str(refused.value)
+
+    def test_an_archive_built_from_objects_knows_their_sizes(self) -> None:
+        archive = TenantArchive(
+            format="kamerplanter-tenant-export/1",
+            source_tenant_key=SOURCE,
+            tenant={"name": "G"},
+            objects={"plant/a.jpg": b"12345"},
+        )
+        assert archive.object_sizes == {"plant/a.jpg": 5}

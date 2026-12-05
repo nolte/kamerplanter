@@ -43,6 +43,7 @@ const COMPLETED: TenantImport = {
   verified: false,
   report: { plant_instances: 4, sites: 1 },
   failure_reason: null,
+  failure_entries: [],
   missing_catalog_entries: [],
   requested_at: '2026-10-12T08:00:00Z',
   completed_at: '2026-10-12T08:05:00Z',

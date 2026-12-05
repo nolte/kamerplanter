@@ -54,7 +54,7 @@ import pytest
 from arango import ArangoClient
 
 from app.common.async_bridge import run_async
-from app.common.exceptions import MemberLimitReachedError, TenantImportRefusedError
+from app.common.exceptions import TenantImportRefusedError
 from app.config.settings import Settings
 from app.data_access.arango.invitation_repository import ArangoInvitationRepository
 from app.data_access.arango.location_assignment_repository import ArangoLocationAssignmentRepository
@@ -480,7 +480,7 @@ def test_roundtrip_export_import_export_differs_only_in_keys(source, target, tmp
     new_tenant = finished.target_tenant_key or ""
     assert new_tenant and new_tenant != A
     assert finished.report["plant_instances"] == 1
-    assert accepted.verified is True  # the same installation key signed it
+    assert accepted.verified is None and finished.verified is True  # the same installation key signed it (v1.9: run)
     # SEC-007 — open only now: the tenant is active and the mapped lead's membership active.
     assert target.collection("tenants").get(new_tenant)["status"] == "active"
     imported_members = list(
@@ -600,29 +600,26 @@ def test_restoring_a_beside_b_changes_nothing_of_b(source, tmp_path) -> None:
     assert sorted(b_rows) == sorted([seeded_b["site"], "b-site-2"])
 
 
-def test_a_missing_catalogue_entry_refuses_and_writes_nothing(source, target, tmp_path) -> None:
+def test_a_missing_catalogue_entry_fails_the_run_and_writes_nothing(source, target, tmp_path) -> None:
+    """AK-34 (REQ-056 v1.9, #3140): the request accepts the archive; the run refuses it, the list is on the record."""
     _seed_tenant(source, A)
     archive = _export(_service(source, tmp_path / "src"), source, A)
     target.collection("pests").delete("pest-1")
     dst = _service(target, tmp_path / "dst")
     tenants_before = target.collection("tenants").count()
 
-    with pytest.raises(TenantImportRefusedError) as refused:
-        dst.request_import(
-            io.BytesIO(archive),
-            size_bytes=len(archive),
-            requester=_person(ADMIN),
-            authenticated_with_api_key=False,
-            member_mapping={},
-            plan_key=None,
-            factors=StepUpFactors(password="pw"),
-            client_ip=None,
-        )
+    finished = _request_and_run(dst, archive, {})
 
-    assert refused.value.error_code == "IMPORT_MISSING_CATALOG_ENTRIES"
-    assert [d["reason"] for d in refused.value.details] == ["pests/pest-1"]
+    assert (finished.status, finished.failure_reason, finished.target_tenant_key) == (
+        "failed",
+        "IMPORT_MISSING_CATALOG_ENTRIES",
+        None,
+    )
+    stored = target.collection("tenant_import_requests").get(finished.key)
+    assert stored["failure_entries"] == stored["missing_catalog_entries"] == ["pests/pest-1"]
+    assert "upload_storage_key" not in stored  # keepNull: false drops the cleared key
     assert target.collection("tenants").count() == tenants_before
-    assert target.collection("tenant_import_requests").count() == 0
+    assert target.collection("tenant_import_requests").count() == 1
 
 
 def test_a_bed_whose_template_and_substrate_are_gone_imports_with_the_references_cleared(
@@ -680,9 +677,9 @@ def test_a_bed_whose_template_and_substrate_are_gone_imports_with_the_references
     finished = run_async(dst.run_import(accepted.key or ""))
 
     assert finished is not None and finished.status == "completed", finished
-    # D7: one archive pass per catalogue check. ``_verified_archive`` runs at the request and again when the run
-    # re-reads the upload, then the run resolves the rows it writes against: three checks, three passes.
-    assert passes == {"needs": 3, "rows": 3}
+    # D7: one archive pass per catalogue check. ``_verified_archive`` runs once, when the run reads the upload
+    # (REQ-056 v1.9: no longer at the request), then the run resolves the rows it writes against: two checks.
+    assert passes == {"needs": 2, "rows": 2}
     beds = {
         doc["name"]: doc
         for doc in target.aql.execute(
@@ -771,44 +768,31 @@ def test_a_crafted_archive_is_refused_before_anything_is_written(target, tmp_pat
         }
 
     before = counts()
-    with pytest.raises(TenantImportRefusedError) as refused:
-        dst.request_import(
-            io.BytesIO(data),
-            size_bytes=len(data),
-            requester=_person(ADMIN),
-            authenticated_with_api_key=False,
-            member_mapping={},
-            plan_key=None,
-            factors=StepUpFactors(password="pw"),
-            client_ip=None,
-        )
-    assert refused.value.error_code == "IMPORT_FORMAT_UNSUPPORTED"
+    finished = _request_and_run(dst, data, {})
+    assert (finished.status, finished.failure_reason, finished.target_tenant_key) == (
+        "failed",
+        "IMPORT_FORMAT_UNSUPPORTED",
+        None,
+    )
     after = counts()
-    # The refusal itself is audited (I9): one security-audit row, nothing else.
+    # REQ-056 v1.9 (#3140): the request is accepted and its record kept, the run refuses before the founding.
+    # Nothing else is written; both outcomes are audited (I9) with the archive's hash.
     assert {name: n for name, n in after.items() if n != before[name]} == {
-        "security_audit_log": before["security_audit_log"] + 1
+        "security_audit_log": before["security_audit_log"] + 2,
+        "tenant_import_requests": before["tenant_import_requests"] + 1,
     }
-    row = next(iter(target.aql.execute("FOR r IN security_audit_log SORT r.created_at DESC LIMIT 1 RETURN r")))
-    assert row["action"] == "tenant_import_requested"
-    assert row["outcome"] == "refused:IMPORT_FORMAT_UNSUPPORTED"
-    assert row["archive_sha256"] == hashlib.sha256(data).hexdigest()
+    rows = list(target.aql.execute("FOR r IN security_audit_log SORT r.created_at DESC LIMIT 2 RETURN r"))
+    assert {row["action"] for row in rows} == {"tenant_import_requested"}
+    assert {row["outcome"] for row in rows} == {"accepted", "failed:IMPORT_FORMAT_UNSUPPORTED"}
+    assert {row["archive_sha256"] for row in rows} == {hashlib.sha256(data).hexdigest()}
 
 
 def test_a_foreign_archive_imports_unverified(source, target, tmp_path) -> None:
     _seed_tenant(source, A)
     archive = _export(_service(source, tmp_path / "src", signing_key=b"another-installation-key-xxxxxxx"), source, A)
     dst = _service(target, tmp_path / "dst")
-    accepted = dst.request_import(
-        io.BytesIO(archive),
-        size_bytes=len(archive),
-        requester=_person(ADMIN),
-        authenticated_with_api_key=False,
-        member_mapping={},
-        plan_key=None,
-        factors=StepUpFactors(password="pw"),
-        client_ip=None,
-    )
-    assert accepted.verified is False
+    finished = _request_and_run(dst, archive, {})
+    assert finished.verified is False  # REQ-056 v1.9: recorded by the run once it read the archive
 
 
 def test_the_tenant_is_unreachable_while_importing_and_a_dead_import_is_swept(source, target, tmp_path) -> None:
@@ -1176,30 +1160,24 @@ def test_with_the_strip_switched_off_the_import_keeps_the_bytes(target, tmp_path
     assert stored == photo
 
 
-def test_a_truncated_photo_with_gps_is_refused_in_the_preview_not_stored_unstripped(target, tmp_path) -> None:
-    """#2715 review D/E: the strip fails closed for a strippable type, and the refusal comes with the request the
-    admin confirms (the verification), before anything is stored or dispatched."""
+def test_a_truncated_photo_with_gps_is_refused_in_the_verification_not_stored_unstripped(target, tmp_path) -> None:
+    """#2715 review D/E: the strip fails closed for a strippable type, and the refusal comes with the verification,
+    before anything is stored. Since REQ-056 v1.9 (#3140) the run verifies: it ends ``failed``, no tenant."""
     photo = _photo_with_gps()
     truncated = photo[: len(photo) // 2]
     assert b"Exif" in truncated, "the GPS APP1 block must survive the cut to prove anything"
     service = _importing(target, tmp_path)
     archive = _object_archive(truncated)
 
-    with pytest.raises(TenantImportRefusedError) as refused:
-        service.request_import(
-            io.BytesIO(archive),
-            size_bytes=len(archive),
-            requester=_person(ADMIN),
-            authenticated_with_api_key=False,
-            member_mapping={},
-            plan_key=None,
-            factors=StepUpFactors(password="pw"),
-            client_ip=None,
-        )
+    finished = _request_and_run(service, archive, {})
 
-    assert refused.value.error_code == "IMPORT_FORMAT_UNSUPPORTED"
-    assert any("not a readable image" in detail["reason"] for detail in refused.value.details)
-    assert target.collection("tenant_import_requests").count() == 0
+    assert (finished.status, finished.failure_reason, finished.target_tenant_key) == (
+        "failed",
+        "IMPORT_FORMAT_UNSUPPORTED",
+        None,
+    )
+    assert any("not a readable image" in entry for entry in finished.failure_entries)
+    assert _importing_tenants(target) == []
 
 
 def test_bytes_that_are_no_image_of_the_stated_type_are_refused(target, tmp_path) -> None:
@@ -1372,18 +1350,19 @@ def _request_on_plan(dst, archive: bytes, mapping, plan_key: str):
     )
 
 
-def test_the_target_plans_member_limit_refuses_the_request_before_anything_is_written(source, target, tmp_path) -> None:
-    """REQ-056 §8.4 step 6 (AK-46) — the mapped accounts are counted against the plan before the upload is stored."""
+def test_the_target_plans_member_limit_ends_the_run_before_anything_is_written(source, target, tmp_path) -> None:
+    """REQ-056 §8.4 step 6 (AK-46 v1.9) — the mapped accounts are counted against the plan before the founding."""
     _seed_tenant(source, A)
     archive = _export(_service(source, tmp_path / "src"), source, A)
     mapping = _two_members(target)
     target.collection("plans").insert({"_key": "tiny", "name": "Tiny", "limits": {"members": 1}})
     dst = _plan_bound_service(target, tmp_path)
+    accepted = _request_on_plan(dst, archive, mapping, "tiny")
 
-    with pytest.raises(MemberLimitReachedError):
-        _request_on_plan(dst, archive, mapping, "tiny")
+    finished = run_async(dst.run_import(accepted.key or ""))
 
-    assert list(target.collection("tenant_import_requests").all()) == []
+    assert finished is not None and (finished.status, finished.failure_reason) == ("failed", "MEMBER_LIMIT_REACHED")
+    assert finished.target_tenant_key is None
     assert _importing_tenants(target) == []
 
 

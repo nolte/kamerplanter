@@ -33,6 +33,7 @@ function record(overrides: Partial<TenantImport> = {}): TenantImport {
     verified: true,
     report: {},
     failure_reason: null,
+    failure_entries: [],
     missing_catalog_entries: [],
     requested_at: '2026-10-12T08:00:00Z',
     completed_at: null,
@@ -160,6 +161,67 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
 
     await userEvent.click(screen.getByTestId('tenant-import-dismiss'));
     expect(onDismiss).toHaveBeenCalled();
+  });
+
+  it('names the entries of any failure code — here a member key the archive does not hold (#3140)', async () => {
+    getImport.mockResolvedValue(
+      record({
+        status: 'failed',
+        failure_reason: 'IMPORT_MEMBER_NOT_FOUND',
+        failure_entries: ['old-ghost', 'old-gone'],
+        completed_at: '2026-10-12T08:05:00Z',
+      }),
+    );
+    renderCard();
+
+    const failed = await screen.findByTestId('tenant-import-failed');
+    expect(failed).toHaveTextContent('kein Mitglied des Archivs');
+    expect(failed).toHaveTextContent('Betroffene Einträge (2):');
+    const entries = within(screen.getByTestId('tenant-import-missing-entries')).getAllByRole(
+      'listitem',
+    );
+    expect(entries.map((item) => item.textContent)).toEqual(['old-ghost', 'old-gone']);
+  });
+
+  it('names the reader’s reason for a damaged archive the upload had accepted', async () => {
+    getImport.mockResolvedValue(
+      record({
+        status: 'failed',
+        failure_reason: 'IMPORT_FORMAT_UNSUPPORTED',
+        verified: null,
+        failure_entries: ['the archive cannot be read'],
+      }),
+    );
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-missing-entries')).toHaveTextContent(
+      'the archive cannot be read',
+    );
+    // The run never read a signature and never will: "not checked", not the pending hourglass.
+    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent('Signatur nicht geprüft');
+    expect(screen.getByTestId('tenant-import-verified')).not.toHaveTextContent('noch nicht');
+    expect(screen.queryByText(/keine gültige Signatur/)).toBeNull();
+  });
+
+  it('says "not checked" for a cleanup_pending import whose run never read the signature', async () => {
+    getImport.mockResolvedValue(
+      record({ status: 'cleanup_pending', failure_reason: 'IMPORT_ABANDONED', verified: null }),
+    );
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-failed')).toBeInTheDocument();
+    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent('Signatur nicht geprüft');
+    expect(screen.getByTestId('tenant-import-verified')).not.toHaveTextContent('noch nicht');
+  });
+
+  it('says the signature is not checked yet while the upload waits for its run', async () => {
+    getImport.mockResolvedValue(record({ status: 'pending', verified: null }));
+    renderCard({ initial: record({ status: 'pending', verified: null }) });
+
+    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent(
+      'Signatur noch nicht geprüft',
+    );
+    expect(screen.queryByText(/keine gültige Signatur/)).toBeNull();
   });
 
   it('marks a rollback the sweep still has to finish, and shows an unknown code verbatim', async () => {

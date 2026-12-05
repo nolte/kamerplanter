@@ -116,18 +116,51 @@ storage:
 # derived Ingress `tenant-import` (templates/_tenant_import_ingress.tpl) for
 # ingress-nginx. Every other path keeps storage.maxFileSizeMb + 1 MiB.
 #
+# It is also the upper bound of every EXPORT (REQ-056 §8.3 v1.9, #3140): an
+# export stops with failed/too_large at the smaller of the tenant's storage
+# quota + 10 % and this limit, and ends failed/not_importable when the import's
+# reader would refuse the finished archive (e.g. manifest.json above 1 MiB —
+# the number of files is the second limit beside the size). The export runs in
+# the worker, so TENANT_IMPORT_MAX_UPLOAD_MB and UPLOAD_SPOOL_BUDGET_MB are set
+# on the backend AND the worker from the same expressions
+# (scripts/ci/assert_chart_contracts.sh, #3140 block).
+#
 # THE /tmp BUDGET (docs: tenant-export-import.md, "Archivgröße und /tmp").
-# FastAPI spools the upload into the backend's /tmp before the route runs, and
-# that /tmp is memory (backend-tmp, 64Mi). The backend therefore lowers the
-# import ceiling to UPLOAD_SPOOL_BUDGET_MB (52 by default): out of the box an
-# archive up to ~51 MiB is accepted, a larger one is refused with 413. To take
-# archives up to N MiB, set importMaxUploadMb: N, raise
-# controllers.backend.containers.main.env.UPLOAD_SPOOL_BUDGET_MB to at least
-# N + 1, raise persistence.backend-tmp.sizeLimit above it (bjw-s does not
-# template sizeLimit) and the backend's memory limit by the same amount — a
-# memory-backed /tmp is charged to the pod. The worker writes and reads the
-# archive through a temporary file too: raise persistence.celery-worker-tmp.sizeLimit
-# (and the worker's memory) to the largest archive you export or import.
+# FastAPI spools the upload into the backend's /tmp before the route runs; the
+# worker writes the export and reads the import through a temporary file in its
+# /tmp. Both /tmp are on the node's DISK (emptyDir without medium: Memory), so
+# neither counts against the memory limits (backend 2Gi, worker 3Gi). Out of the box:
+#   * UPLOAD_SPOOL_BUDGET_MB = importMaxUploadMb + 1 + max(52, maxFileSizeMb + 1)
+#     (565): one archive at the limit plus the budget of all other uploads, so
+#     the budget never lowers the import ceiling — archives up to 512 MiB pass;
+#   * persistence.backend-tmp.sizeLimit 1Gi (above the budget);
+#   * persistence.celery-worker-tmp.sizeLimit 1536Mi: two concurrent bulk runs
+#     (--concurrency=2) each at the limit plus one object of overshoot.
+# To take archives up to N MiB, set importMaxUploadMb: N (the budget follows),
+# raise persistence.backend-tmp.sizeLimit above the new budget and
+# persistence.celery-worker-tmp.sizeLimit to at least 2 x (N + maxFileSizeMb + 1)
+# MiB (bjw-s does not template sizeLimit), and the worker's memory limit to at
+# least 2 x (N + 700) + 512 MiB (see "THE WORKER'S MEMORY" below). A disk
+# emptyDir past its sizeLimit gets the pod evicted, so keep /tmp larger than
+# the limit.
+#
+# THE WORKER'S MEMORY (#3140). The export streams its objects into the archive
+# and its read-back checks every object in chunks without keeping it (measured:
+# +4 MiB for 200 MiB of photos). The IMPORT holds the archive's objects in
+# memory, once (measured: +203 MiB for 200 MiB of photos; the EXIF strip
+# replaces them one by one, no second copy), plus the parsed documents — about
+# 5.4 x their bytes (measured: +316 MiB for 59 MiB of JSONL), at the reader's
+# 128 MiB document ceiling about 700 MiB; the export's read-back parses them
+# the same way. One run at the limit therefore needs up to importMaxUploadMb +
+# 700 MiB, and the worker runs two tasks at once (--concurrency=2), which may
+# both be imports: 2 x (512 + 700) + 512 MiB for the worker's processes =
+# 2936 MiB, so the worker's limit is 3Gi (operator decision 2026-12-05,
+# REQ-056 v1.10 AK-54). With 2Gi two imports whose documents both reached the
+# reader's ceiling would OOM-kill the worker, lose the task and leave the
+# import to the stale sweep (six hours, IMPORT_ABANDONED). The request stays
+# 512Mi — a garden's documents are normally a few MiB. With
+# celeryWorkers.dedicatedQueues the copies inherit this limit; the bulk worker
+# (export and import) needs it, scripts/ci/assert_chart_contracts.sh holds it.
 #
 # ``signingSecret`` names an OPTIONAL Secret key holding
 # TENANT_EXPORT_SIGNING_SECRET (at least 32 characters, e.g.
@@ -919,14 +952,16 @@ controllers:
           # mcp_audit_log retention; the floor is set by NFR-011, not by taste.
           MCP_AUDIT_RETENTION_DAYS: "90"
           # #2254 — byte budget for concurrent multipart uploads spooled to /tmp
-          # (backend-tmp, 64Mi). 52 MiB holds two full uploads at the default limit;
-          # a larger storage.maxFileSizeMb raises it to one full upload, which the
-          # backend requires at start. bjw-s does not template emptyDir sizeLimit:
-          # raise persistence.backend-tmp.sizeLimit yourself above ~60 MiB uploads.
-          UPLOAD_SPOOL_BUDGET_MB: '{{ max 52 (add (int .Values.storage.maxFileSizeMb) 1) }}'
+          # (backend-tmp, on disk). max(52, maxFileSizeMb + 1) holds the ordinary
+          # uploads (two full ones at the default limit); #3140 adds one tenant
+          # archive at the import ceiling (importMaxUploadMb + 1), so the budget no
+          # longer lowers that ceiling (565 by default). bjw-s does not template
+          # emptyDir sizeLimit: keep persistence.backend-tmp.sizeLimit above it.
+          # The worker carries the same value (export limit, see tenantExport).
+          UPLOAD_SPOOL_BUDGET_MB: &upload-spool-budget '{{ add (max 52 (add (int .Values.storage.maxFileSizeMb) 1)) (add (int .Values.tenantExport.importMaxUploadMb) 1) }}'
           # REQ-056 §8.4 (#2138) — the import route's own body ceiling, bounded by
           # UPLOAD_SPOOL_BUDGET_MB above (see tenantExport for the /tmp sizing).
-          TENANT_IMPORT_MAX_UPLOAD_MB: '{{ .Values.tenantExport.importMaxUploadMb }}'
+          TENANT_IMPORT_MAX_UPLOAD_MB: &tenant-import-max-upload '{{ .Values.tenantExport.importMaxUploadMb }}'
           # REQ-056 §8.3 (#2138) — optional; absent, the key derives from JWT_SECRET_KEY.
           TENANT_EXPORT_SIGNING_SECRET:
             valueFrom:
@@ -1600,6 +1635,10 @@ controllers:
                 name: '{{ .Values.storage.s3.credentialsRef.secretName }}'
                 key: '{{ .Values.storage.s3.credentialsRef.secretAccessKeyKey }}'
                 optional: true
+          # REQ-056 §8.3 v1.9 (#3140) — the export stops at the import limit of the
+          # SAME installation: the worker computes it from the backend's two values.
+          TENANT_IMPORT_MAX_UPLOAD_MB: *tenant-import-max-upload
+          UPLOAD_SPOOL_BUDGET_MB: *upload-spool-budget
           # REQ-056 §8.3 (#2138) — the worker signs the export archives; same optional key as the backend.
           TENANT_EXPORT_SIGNING_SECRET:
             valueFrom:
@@ -1652,14 +1691,18 @@ controllers:
               failureThreshold: 3
         # The worker does the same in-memory Pillow image decoding as the
         # backend (thumbnail generation §8.2), so 512Mi OOMKills it under load.
-        # Match the backend's 2Gi headroom.
+        # 3Gi (#3140, operator decision 2026-12-05, REQ-056 v1.10 AK-54): two
+        # concurrent tenant imports at the import limit each hold the archive's
+        # objects and parsed documents — 2 x (importMaxUploadMb + 700) + 512 MiB,
+        # see tenantExport ("THE WORKER'S MEMORY"); assert_chart_contracts.sh
+        # holds the sum.
         resources:
           requests:
             cpu: 100m
             memory: 512Mi
           limits:
             cpu: 500m
-            memory: 2Gi
+            memory: 3Gi
 
   celery-beat:
     type: deployment
@@ -2465,21 +2508,25 @@ persistence:
         main:
           - path: /var/cache/fontconfig
 
+  # #3140 — on the node's disk, not in memory (no `medium: Memory`): the backend
+  # spools a tenant archive up to the import ceiling here before the route runs.
+  # Above UPLOAD_SPOOL_BUDGET_MB (565 by default, see tenantExport).
   backend-tmp:
     enabled: true
     type: emptyDir
-    medium: Memory
-    sizeLimit: 64Mi
+    sizeLimit: 1Gi
     advancedMounts:
       backend:
         main:
           - path: /tmp
 
+  # #3140 — on disk as well: the export writes and the import reads a tenant
+  # archive here. Two concurrent bulk runs (--concurrency=2) at the import limit
+  # plus one object of overshoot: 2 x (512 + 25 + 1) MiB fits.
   celery-worker-tmp:
     enabled: true
     type: emptyDir
-    medium: Memory
-    sizeLimit: 64Mi
+    sizeLimit: 1536Mi
     advancedMounts:
       celery-worker:
         main:

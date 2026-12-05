@@ -14,6 +14,8 @@ import Typography from '@mui/material/Typography';
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import GppMaybeIcon from '@mui/icons-material/GppMaybe';
+import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
+import RemoveModeratorOutlinedIcon from '@mui/icons-material/RemoveModeratorOutlined';
 import { getTenantImport } from '@/api/endpoints/adminTenantImports';
 import { isApiError } from '@/api/errors';
 import type { TenantImport, TenantImportStatus } from '@/api/types';
@@ -56,9 +58,13 @@ interface TenantImportStatusCardProps {
  * Polls `GET /admin/platform/tenant-imports/{key}` every {@link TENANT_IMPORT_POLL_MS} ms while the
  * import is `pending`, `validating` or `running`; a failed read keeps the last state and the
  * polling. Once completed it shows the rows written per collection (counts only — the server keeps
- * no contents) and links the new garden; a failure is explained by its code. Whether the archive
- * carried this installation's signature is shown throughout: an unsigned archive is imported, but
- * its contents were not proven to come from here.
+ * no contents) and links the new garden; a failure is explained by its code and the entries it
+ * names (at most 200 identifiers from the archive, never a content — REQ-056 §8.4 v1.9). Since the
+ * upload answer no longer opens the archive, an import whose archive turns out to be damaged ends
+ * here, not at the upload. Whether the archive carried this installation's signature is shown once
+ * the background run has read it: an unsigned archive is imported, but its contents were not
+ * proven to come from here. An import that ended before its run read the signature (a damaged
+ * archive, a run that was given up) says "not checked" — not the hourglass of one still on its way.
  */
 export default function TenantImportStatusCard({
   importKey,
@@ -105,6 +111,15 @@ export default function TenantImportStatusCard({
   }, [state]);
 
   const total = useMemo(() => reportRows.reduce((sum, [, count]) => sum + count, 0), [reportRows]);
+
+  /** What the failure names (REQ-056 §8.4 v1.9); an older record carries only the catalogue list. */
+  const failureEntries = useMemo(() => {
+    if (state.status !== 'data') return [];
+    const { failure_entries: entries, missing_catalog_entries: missing } = state.record;
+    return entries.length > 0 ? entries : missing;
+  }, [state]);
+
+  const verified = state.status === 'data' ? state.record.verified : null;
 
   return (
     <Card sx={{ mb: 3 }} data-testid="tenant-import-status-card">
@@ -178,18 +193,32 @@ export default function TenantImportStatusCard({
             )}
 
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
-              <Chip
-                size="small"
-                variant="outlined"
-                icon={state.record.verified ? <VerifiedIcon /> : <GppMaybeIcon />}
-                color={state.record.verified ? 'success' : 'warning'}
-                label={
-                  state.record.verified
-                    ? t('pages.tenantImports.status.verified')
-                    : t('pages.tenantImports.status.unverified')
-                }
-                data-testid="tenant-import-verified"
-              />
+              {verified === null ? (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  icon={active ? <HourglassEmptyIcon /> : <RemoveModeratorOutlinedIcon />}
+                  label={
+                    active
+                      ? t('pages.tenantImports.status.verificationPending')
+                      : t('pages.tenantImports.status.verificationSkipped')
+                  }
+                  data-testid="tenant-import-verified"
+                />
+              ) : (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  icon={verified ? <VerifiedIcon /> : <GppMaybeIcon />}
+                  color={verified ? 'success' : 'warning'}
+                  label={
+                    verified
+                      ? t('pages.tenantImports.status.verified')
+                      : t('pages.tenantImports.status.unverified')
+                  }
+                  data-testid="tenant-import-verified"
+                />
+              )}
               <Chip
                 size="small"
                 variant="outlined"
@@ -199,7 +228,7 @@ export default function TenantImportStatusCard({
                 data-testid="tenant-import-plan"
               />
             </Box>
-            {!state.record.verified && (
+            {verified === false && (
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                 {t('pages.tenantImports.status.unverifiedHint')}
               </Typography>
@@ -257,16 +286,29 @@ export default function TenantImportStatusCard({
                     {t('pages.tenantImports.status.cleanupPendingInfo')}
                   </Typography>
                 )}
-                {state.record.missing_catalog_entries.length > 0 && (
-                  <Box
-                    component="ul"
-                    sx={{ m: 0, mt: 1, pl: 2.5, fontFamily: 'monospace', wordBreak: 'break-all' }}
-                    data-testid="tenant-import-missing-entries"
-                  >
-                    {state.record.missing_catalog_entries.map((entry) => (
-                      <li key={entry}>{entry}</li>
-                    ))}
-                  </Box>
+                {failureEntries.length > 0 && (
+                  <>
+                    <Typography variant="body2" component="p" sx={{ mt: 1, fontWeight: 500 }}>
+                      {t('pages.tenantImports.status.failureEntriesTitle', {
+                        count: failureEntries.length,
+                      })}
+                    </Typography>
+                    <Box
+                      component="ul"
+                      sx={{
+                        m: 0,
+                        mt: 0.5,
+                        pl: 2.5,
+                        fontFamily: 'monospace',
+                        wordBreak: 'break-all',
+                      }}
+                      data-testid="tenant-import-missing-entries"
+                    >
+                      {failureEntries.map((entry) => (
+                        <li key={entry}>{entry}</li>
+                      ))}
+                    </Box>
+                  </>
                 )}
               </Alert>
             )}

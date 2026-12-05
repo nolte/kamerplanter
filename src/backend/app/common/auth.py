@@ -4,8 +4,9 @@ from typing import Annotated
 
 from fastapi import Cookie, Depends, Header, Path, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from starlette.datastructures import Headers
 
-from app.common.dependencies import get_auth_provider, get_tenant_service
+from app.common.dependencies import get_auth_provider, get_tenant_service, get_token_engine
 from app.common.enums import AdminScope, TenantRole
 from app.common.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
 from app.common.request_context import bind_actor, bind_tenant
@@ -32,6 +33,26 @@ bearer_scheme = HTTPBearer(
     scheme_name="BearerAuth",
     description="JWT access token or `kp_`-prefixed service-account API key.",
 )
+
+
+def bearer_token_claims_platform_admin(headers: Headers) -> bool:
+    """Whether the request carries an access token this installation signed that claims platform admin.
+
+    A PRE-FILTER only, for ``RequestBodyLimitMiddleware``, which decides the tenant import's body ceiling before
+    FastAPI parses the body (SEC-001 of the #3140 review): only such a request gets the import's large ceiling,
+    so an anonymous or ordinary caller cannot spool an archive-sized body. Expiry is not checked (a token at most
+    as old as a refresh token): an admin whose token just expired gets the route's ``401`` and the client's
+    refresh, not a misleading ``413``. The claim is informative (the token generation is not checked either);
+    the route's ``require_platform_admin`` reading the memberships stays the gate. An API key never passes.
+    """
+    raw = headers.get("authorization") or ""
+    scheme, _, token = raw.partition(" ")
+    token = token.strip()
+    if scheme.lower() != "bearer" or not token or is_api_key_authorization(raw):
+        return False
+    return get_token_engine().signed_platform_admin_claim(
+        token, max_age_seconds=settings.refresh_token_expire_days * 24 * 3600
+    )
 
 
 def _raw_authorization(credentials: HTTPAuthorizationCredentials | None) -> str | None:

@@ -7,18 +7,27 @@ own step-up (``tenant_export``, bound to the tenant's key) confirms it; at most 
 runs per tenant (``409 EXPORT_ALREADY_RUNNING``) and at most ``TENANT_EXPORTS_PER_DAY`` are
 requested in 24 hours (``429``). The request is recorded and answered ``202``; a Celery task
 on the ``bulk`` queue writes the archive (:class:`TenantArchiveWriter`) and stores it under
-``t/<tenant>/tenant_export/<export_key>.zip``. Larger than the tenant's effective storage
-quota plus 10 % and the run ends ``failed``/``too_large`` without a partial archive. The
-archive is downloadable by its requester only, until NFR-011 R-05 (the hourly
+``t/<tenant>/tenant_export/<export_key>.zip``. Larger than the **export limit** — the smaller of the
+tenant's effective storage quota plus 10 % and this installation's import limit, the import limit
+alone for an unlimited quota — or out of space while it is written (``ENOSPC``), and the run ends
+``failed``/``too_large`` without a partial archive. Before it is ``completed`` the finished archive
+is read back with the import's own reader and object check (:meth:`TenantExportService._read_archive`,
+:meth:`~TenantExportService._check_objects`, the same bounds): an archive the import would refuse
+ends ``failed``/``not_importable`` with the violated limit on the record (REQ-056 §8.3 v1.9, #3140).
+The archive is downloadable by its requester only, until NFR-011 R-05 (the hourly
 ``retention.expire_data_exports`` beat removes it with the personal exports).
 
 **Import** (``POST /admin/platform/tenant-imports``): platform admins only, step-up
-``tenant_import`` bound to ``archive:<first 32 hex of the upload's SHA-256>`` — checked
-before a single byte of the upload is parsed. The upload is then verified (ZIP directory
-bounds, format, checksums, the manifest signature, ownership of every row, declared
-references, object keys and types, catalogue entries, member mapping) **before** anything
-is written — a refusal is ``422`` with the code and the entries — then stored and imported
-by a ``bulk`` task into a **new** tenant with new keys for every document
+``tenant_import`` bound to ``archive:<first 32 hex of the upload's SHA-256>``. The request decides
+only what needs no archive (REQ-056 §8.4 v1.9, #3140): the person, the role, the size, the step-up,
+that the plan exists and the member mapping's accounts and roles; a refusal there stores nothing,
+and the role, size and step-up refusals are audited (``refused:<code>``). Every other upload is
+stored and answered ``202`` — the request never opens the archive. The ``bulk`` task then verifies it
+(ZIP directory bounds, format, checksums, the manifest signature, ownership of every row, declared
+references, object keys and types, catalogue entries, that every mapped key is a member of the
+archive, the target plan's quotas) **before** anything is written — a refusal ends the import
+``failed`` with the code and at most 200 entries on the record, no tenant founded, the upload
+deleted — and imports it into a **new** tenant with new keys for every document
 (:class:`TenantImportEngine`). The tenant is founded ``importing`` (it resolves for nobody)
 with inactive memberships, and only becomes ``active`` once every row is written. Its key is
 recorded on the request *before* the founding, so a run that dies at any point leaves a
@@ -38,10 +47,9 @@ role and scopes.
 the archive is held against the plan the import founds it on (``EntitlementService.require_for_new_tenant``)
 — the members it will have (the mapped accounts and the owner), the bytes its attachments will hold
 (one charge per storage key, the object's own size, as the storage quota counts them) and the gallery
-photos of each plant. The request refuses with the dimension's own code (``422 MEMBER_LIMIT_REACHED``,
-``409 STORAGE_QUOTA_EXCEEDED``, ``409 PHOTO_QUOTA_EXCEEDED``) before the upload is stored; the run checks
-again before the tenant is founded (the plan may have changed in between) and ends ``failed`` with that
-code without having written anything.
+photos of each plant. The run checks them before the tenant is founded and ends ``failed`` with the
+dimension's own code (``MEMBER_LIMIT_REACHED``, ``STORAGE_QUOTA_EXCEEDED``, ``PHOTO_QUOTA_EXCEEDED``)
+without having written anything (since v1.9 only there: the request no longer reads the archive).
 
 **Readings** (REQ-056 §8.3): with TimescaleDB, the tenant's raw readings and hourly/daily buckets
 travel as the optional part ``timeseries/readings.csv``, streamed page by page from a read bound to the
@@ -55,11 +63,14 @@ against the domain models, and the frontend.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import tempfile
+import unicodedata
 from collections.abc import AsyncIterator, Callable, Generator, Iterator
 from contextlib import closing
 from dataclasses import dataclass
@@ -81,6 +92,7 @@ from app.common.exceptions import (
     ExportAlreadyRunningError,
     ForbiddenError,
     ImagePixelLimitError,
+    KamerplanterError,
     MemberLimitReachedError,
     NotFoundError,
     PayloadTooLargeError,
@@ -97,7 +109,6 @@ from app.domain.engines.tenant_export_engine import (
     ARCHIVE_FORMAT,
     ARCHIVE_STORAGE_CATEGORY,
     EDGES_DIR,
-    MAX_UNCOMPRESSED_BYTES,
     MEMBERS_NAME,
     READINGS_COLUMNS,
     READINGS_NAME,
@@ -126,6 +137,7 @@ from app.domain.models.membership import Membership
 from app.domain.models.tenant import Tenant
 from app.domain.models.tenant_erasure import TenantErasureEntry
 from app.domain.models.tenant_export import (
+    MAX_FAILURE_ENTRIES,
     TenantArchive,
     TenantExportOrigin,
     TenantExportRequest,
@@ -186,6 +198,20 @@ _NEVER_IMPORTED_TYPES = frozenset({"image/svg+xml", "text/html", "application/xh
 _IMPORT_ACTIVE_STATES = ("pending", "validating", "running")
 
 _CHUNK = 1024 * 1024
+
+#: One entry of ``failure_entries`` keeps at most this many characters, ``failure_detail`` twice as many (SEC-003 of
+#: the #3140 review): the entries name archive identifiers, and an archive is the uploader's text.
+_MAX_FAILURE_ENTRY_CHARS = 256
+
+#: All ``failure_entries`` of one record together, in UTF-8 bytes: the list stops at the entry that would pass it.
+_MAX_FAILURE_ENTRIES_BYTES = 16 * 1024
+
+#: Unicode categories never kept in a failure entry: controls, format characters (the bidi overrides and isolates,
+#: zero-width characters), surrogates, private use, line and paragraph separators.
+_UNPRINTABLE_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Zl", "Zp"})
+
+#: The shape of a MIME type a failure entry prints as stated; any other stated type is ``invalid type``.
+_MIME_TYPE_SHAPE = re.compile(r"^[a-z0-9.+-]+/[a-z0-9.+-]+$")
 
 #: The refusals of the target plan's quotas (REQ-056 §8.4 step 6): an import ends with the dimension's code.
 _QUOTA_REFUSALS = (MemberLimitReachedError, StorageQuotaExceededError, PhotoQuotaExceededError)
@@ -483,11 +509,17 @@ class TenantExportService:
     def storage_key_of(self, request: TenantExportRequest) -> str:
         return f"t/{request.tenant_key}/{ARCHIVE_STORAGE_CATEGORY}/{request.key}.zip"
 
-    def _size_limit(self, tenant_key: str) -> int | None:
+    def _size_limit(self, tenant_key: str) -> int:
+        """The export limit: the smaller of quota + 10 % and the import limit (REQ-056 §8.3 v1.9, AK-44).
+
+        The import limit is this service's ``import_max_upload_bytes`` — the backend and the worker build the
+        service from the same settings (the chart sets ``TENANT_IMPORT_MAX_UPLOAD_MB`` on both), so an export
+        never outgrows what the import of the same installation takes, an unlimited quota included.
+        """
         limit_mb = self._entitlements.limit(tenant_key, EntitlementDimension.STORAGE_MB)
         if limit_mb is None:
-            return None
-        return int(limit_mb * 1024 * 1024 * _SIZE_HEADROOM)
+            return self._max_upload
+        return min(int(limit_mb * 1024 * 1024 * _SIZE_HEADROOM), self._max_upload)
 
     async def run_export(self, export_key: str) -> TenantExportRequest | None:
         """Claim the export, write the archive, store it and complete the request — or end it ``failed``."""
@@ -511,12 +543,33 @@ class TenantExportService:
             except ArchiveTooLargeError:
                 logger.info("tenant_export.too_large", tenant=log_tenant(claimed.tenant_key))
                 return self._fail_export(claimed, "too_large")
+            except OSError as exc:
+                if exc.errno != errno.ENOSPC:
+                    logger.error(
+                        "tenant_export.failed", tenant=log_tenant(claimed.tenant_key), error_type=type(exc).__name__
+                    )
+                    return self._fail_export(claimed, "internal_error")
+                # A full /tmp (or disk) is the size limit the file system drew, not an internal error (AK-44, #3140).
+                logger.warning("tenant_export.no_space", tenant=log_tenant(claimed.tenant_key))
+                return self._fail_export(claimed, "too_large")
             except Exception as exc:  # noqa: BLE001 - recorded as failed; the requester may ask again
                 logger.error(
                     "tenant_export.failed", tenant=log_tenant(claimed.tenant_key), error_type=type(exc).__name__
                 )
                 return self._fail_export(claimed, "internal_error")
             size = target.tell()
+            try:
+                self._require_importable(target)
+            except TenantArchiveError as exc:
+                logger.info("tenant_export.not_importable", tenant=log_tenant(claimed.tenant_key), code=exc.code)
+                return self._fail_export(claimed, "not_importable", detail=str(exc), entries=exc.entries)
+            except Exception as exc:  # noqa: BLE001 - any other failure of the read-back ends the run, never `running`
+                logger.error(
+                    "tenant_export.read_back_failed",
+                    tenant=log_tenant(claimed.tenant_key),
+                    error_type=type(exc).__name__,
+                )
+                return self._fail_export(claimed, "internal_error")
             target.seek(0)
             try:
                 await self._storage.put_object(
@@ -547,11 +600,44 @@ class TenantExportService:
     def _beat(self, request: TenantExportRequest) -> None:
         self._exports.update_fields(request.key or "", {"updated_at": self._now()})
 
-    def _fail_export(self, request: TenantExportRequest, reason: str) -> TenantExportRequest | None:
+    def _fail_export(
+        self,
+        request: TenantExportRequest,
+        reason: str,
+        *,
+        detail: str | None = None,
+        entries: list[str] | None = None,
+    ) -> TenantExportRequest | None:
         now = self._now()
         return self._exports.update_fields(
-            request.key or "", {"status": "failed", "failure_reason": reason, "completed_at": None, "updated_at": now}
+            request.key or "",
+            {
+                "status": "failed",
+                "failure_reason": reason,
+                "failure_detail": _failure_text(detail, 2 * _MAX_FAILURE_ENTRY_CHARS) if detail else detail,
+                "failure_entries": _failure_entries(entries),
+                "completed_at": None,
+                "updated_at": now,
+            },
         )
+
+    def _require_importable(self, archive_file: IO[bytes]) -> None:
+        """Read the finished archive as the import of this installation would (REQ-056 §8.3 v1.9, AK-51).
+
+        The import's own reader with the import's own bounds (:meth:`_read_archive` — entries, manifest and
+        ``tenant.json`` size, depth, unpacked size, document bytes, rows, compression ratio, line length, JSON
+        values, the per-entry object limit) and its object check (:meth:`_check_objects`); ``timeseries/`` is
+        skipped by the reader as on import. Raises the reader's :class:`TenantArchiveError`, whose message
+        names the violated limit. The parsed archive is discarded at once.
+
+        Objects are streamed (``keep_objects=False``, #3140): each is decompressed in chunks, its checksum and
+        length checked, its bytes dropped — the same verdict as the import's, without holding the archive's
+        photos in the worker's memory. Not covered: the import's structure and document validation and its
+        image decoding (:meth:`_with_stored_bodies`), which depend on the target installation.
+        """
+        archive_file.seek(0)
+        archive = self._read_archive(archive_file, keep_objects=False)
+        self._check_objects(archive)
 
     async def write_archive(
         self,
@@ -747,51 +833,56 @@ class TenantExportService:
         factors: StepUpFactors,
         client_ip: str | None,
     ) -> TenantImportRequest:
-        """Verify an uploaded archive completely, then store it and dispatch the import (REQ-056 §8.4).
+        """Decide what needs no archive, then store the upload and dispatch the import (REQ-056 §8.4 v1.9).
 
-        The step-up comes first, bound to the upload's content hash (SEC-008/-009): nothing of an
-        archive is parsed for a request that has not proven who is asking.
+        Synchronous are only the refusals that are settled without opening the archive (option B of #3140):
+        the person (no API key, no service account), the platform-admin role, the size, the step-up — bound to
+        the upload's content hash (SEC-008/-009) —, that the plan exists, the member mapping's accounts and
+        roles (row-exact ``IMPORT_MEMBER_NOT_FOUND``) and an object storage to hold the upload. A refusal
+        stores neither the upload nor a request; every one is audited (``refused:<code>``, AK-53). Everything
+        else — the archive itself, whether each mapped key is a member of it, the catalogue, the target plan's
+        quotas — is the run's (:meth:`run_import`): a damaged archive is accepted here and fails there.
         """
-        self._require_person(requester, authenticated_with_api_key)
-        if not self._is_platform_admin(requester.key or ""):
-            raise ForbiddenError("Platform admin role required.")
-        if size_bytes > self._max_upload:
-            raise PayloadTooLargeError(self._max_upload)
-        digest = upload_sha256(upload)
-        self._step_up.verify(
-            requester,
-            action="tenant_import",
-            target=f"{IMPORT_TARGET_PREFIX}{digest[:_IMPORT_TARGET_DIGITS]}",
-            echo_ok=None,
-            password=factors.password,
-            code=factors.code,
-            reauth_token=factors.reauth_token,
-            authenticated_with_api_key=authenticated_with_api_key,
-            client_ip=client_ip,
-        )
-        upload.seek(0)
         try:
-            archive = self._verified_archive(upload)
-            member_grants = self._resolve_member_mapping(archive, member_mapping)
+            self._require_person(requester, authenticated_with_api_key)
+            if not self._is_platform_admin(requester.key or ""):
+                raise ForbiddenError("Platform admin role required.")
+            if size_bytes > self._max_upload:
+                raise PayloadTooLargeError(self._max_upload)
+        except KamerplanterError as exc:
+            self.audit_refused_import(requester=requester, code=exc.error_code)
+            raise
+        digest = upload_sha256(upload)
+        try:
+            self._step_up.verify(
+                requester,
+                action="tenant_import",
+                target=f"{IMPORT_TARGET_PREFIX}{digest[:_IMPORT_TARGET_DIGITS]}",
+                echo_ok=None,
+                password=factors.password,
+                code=factors.code,
+                reauth_token=factors.reauth_token,
+                authenticated_with_api_key=authenticated_with_api_key,
+                client_ip=client_ip,
+            )
+            member_grants = self._resolve_member_mapping(member_mapping)
             chosen_plan = plan_key or self._entitlements.default_plan_key()
             if self._entitlements.get_plan(chosen_plan) is None:
                 raise ValidationError(f"Plan '{chosen_plan}' does not exist.")
-            self._require_plan_quotas(archive, member_grants, plan_key=chosen_plan, actor_user_key=requester.key or "")
             if self._storage is None:
                 raise ValidationError("This installation has no object storage to hold the upload.")
-        except (TenantImportRefusedError, ValidationError, *_QUOTA_REFUSALS) as exc:
-            # I9 — a refused archive leaves a trace: who tried which archive, and why it was refused.
-            code = "VALIDATION_ERROR" if isinstance(exc, ValidationError) else exc.error_code
-            self._audit_import_refused(requester, digest, code)
+        except KamerplanterError as exc:
+            # I9 / AK-53 — a refused upload leaves a trace: who tried which archive, and why it was refused.
+            self.audit_refused_import(requester=requester, code=exc.error_code, archive_sha256=digest)
             raise
         now = self._now()
         created = self._imports.create(
             TenantImportRequest(
                 requested_by_user_key=requester.key or "",
                 status="pending",
-                source_format=archive.format,
+                source_format=ARCHIVE_FORMAT,
                 member_grants=member_grants,
-                verified=archive.verified,
+                verified=None,
                 plan_key=chosen_plan,
                 archive_sha256=digest,
                 requested_at=now,
@@ -811,7 +902,7 @@ class TenantExportService:
                 archive_sha256=digest,
                 outcome="accepted",
             )
-        logger.info("tenant_import.requested", subject=log_subject(requester.key), verified=archive.verified)
+        logger.info("tenant_import.requested", subject=log_subject(requester.key))
         if self._dispatch_import is not None and created.key:
             try:
                 dispatch = self._dispatch_import
@@ -820,14 +911,20 @@ class TenantExportService:
                 logger.error("tenant_import.dispatch_failed", error_type=type(exc).__name__)
         return stored or created
 
-    def _audit_import_refused(self, requester: User, digest: str, code: str) -> None:
+    def audit_refused_import(self, *, requester: User, code: str, archive_sha256: str | None = None) -> None:
+        """``tenant_import_requested`` with ``refused:<code>`` and the account as actor (I9, AK-53).
+
+        Also the route's own refusal of a caller without the platform-admin role (``FORBIDDEN``), before the
+        service is reached. A request that names no account — unauthenticated, or turned away by the body
+        ceiling of the proxy or ``RequestBodyLimitMiddleware`` (``413``) — never gets here: no entry.
+        """
         if self._audit is not None:
             self._audit.record_tenant_change(
                 action=SecurityAuditAction.TENANT_IMPORT_REQUESTED,
                 via=SecurityAuditVia.PLATFORM_ADMIN,
                 actor_user_key=requester.key or "",
                 tenant_key="",
-                archive_sha256=digest,
+                archive_sha256=archive_sha256,
                 outcome=f"refused:{code}",
             )
         logger.info("tenant_import.refused", subject=log_subject(requester.key), code=code)
@@ -844,25 +941,34 @@ class TenantExportService:
             raise NotFoundError("TenantImportRequest", import_key)
         return request
 
+    def _read_archive(self, source: IO[bytes], *, keep_objects: bool = True) -> TenantArchive:
+        """The import's archive reader with the import's bounds — one call, shared by the import and the export.
+
+        SEC-R2-01 — the unpacked total is the reader's fixed ceiling (``MAX_UNCOMPRESSED_BYTES``), not a multiple
+        of the upload limit; ratio, row, line, depth and value bounds are the reader's constants, read when it
+        reads. The per-entry bound is the stored-object ceiling. The export's importability check
+        (:meth:`_require_importable`) reads its finished archive through this same method, so an export the
+        import would refuse never completes (REQ-056 §8.3 v1.9).
+        """
+        return read_tenant_archive(
+            source,
+            max_entry_bytes=self._max_object_bytes or self._max_upload,
+            signing_key=self._signing_key,
+            keep_objects=keep_objects,
+        )
+
     def _verified_archive(self, upload: IO[bytes]) -> TenantArchive:
         """Directory bounds, format, checksums, signature, ownership, references, objects, catalogue (§8.4 step 1)."""
         try:
-            # SEC-R2-01 — a fixed ceiling, not a multiple of the upload limit; ratio and row bounds inside.
-            archive = read_tenant_archive(
-                upload,
-                max_uncompressed_bytes=MAX_UNCOMPRESSED_BYTES,
-                max_entry_bytes=self._max_object_bytes or self._max_upload,
-                signing_key=self._signing_key,
-            )
+            archive = self._read_archive(upload)
             TenantImportEngine.validate_structure(archive)
             engine = TenantImportEngine(archive, target_tenant_key="", member_accounts={})
             engine.validate_documents()
             self._check_objects(archive)
-            # #2715 item 3 (review E): the bytes the target stores are settled here, in the verification both the
-            # request (the preview the admin confirms) and the run perform - an undecodable or oversized image is a
-            # refusal before the confirmation, not a failed run. The quota, the rows' ``sha256``/``byte_size``
-            # (:func:`_object_facts`) and the stored objects all follow these bytes; the run re-verifies the
-            # stored original upload, so an object is stripped once per phase, never twice in a row.
+            # #2715 item 3 (review E): the bytes the target stores are settled here, in the run's verification - an
+            # undecodable or oversized image is a refusal before anything is written. The quota, the rows'
+            # ``sha256``/``byte_size`` (:func:`_object_facts`) and the stored objects all follow these bytes; the
+            # run verifies the stored original upload, so an object is stripped once, never twice in a row.
             archive = self._with_stored_bodies(archive)
         except TenantArchiveError as exc:
             raise TenantImportRefusedError(exc.code, str(exc), exc.entries) from exc
@@ -898,12 +1004,12 @@ class TenantExportService:
             allowed_for: Callable[[str], list[str]] | None = self._allowed_mime_types
             allowed = allowed_for(category) if allowed_for is not None else [mime]
             if mime in _NEVER_IMPORTED_TYPES or mime not in allowed:
-                refused.append(f"attachments/{document.get('_key')}: {mime or 'no type'}")
+                refused.append(f"attachments/{document.get('_key')}: {_shown_type(mime)}")
             types[path] = mime
-        for path, data in archive.objects.items():
+        for path, size in archive.object_sizes.items():
             if path not in types:
                 refused.append(f"objects/{path}: no attachment of the archive names it")
-            elif self._max_object_bytes is not None and len(data) > self._max_object_bytes:
+            elif self._max_object_bytes is not None and size > self._max_object_bytes:
                 refused.append(f"objects/{path}: larger than the object limit")
         if refused:
             raise TenantArchiveError(
@@ -951,21 +1057,19 @@ class TenantExportService:
     def _missing_catalogue_entries(self, engine: TenantImportEngine) -> list[str]:
         return self._catalogue_rows(engine.catalogue_needs(), resolve_optional=False)[1]
 
-    def _resolve_member_mapping(
-        self, archive: TenantArchive, member_mapping: dict[str, dict[str, Any]]
-    ) -> dict[str, TenantImportMemberGrant]:
+    def _resolve_member_mapping(self, member_mapping: dict[str, dict[str, Any]]) -> dict[str, TenantImportMemberGrant]:
         """``archive user key → account + the role the admin confirmed``; 422 for anything unresolvable.
 
         The role and scopes come from the mapping, never from ``members.jsonl`` (SEC-003): the
-        admin states what each person gets in the new tenant.
+        admin states what each person gets in the new tenant. Decided without the archive (REQ-056 §8.4
+        v1.9): whether each key is a member of the archive is the run's (:meth:`_require_archive_members`).
         """
-        known = {member.user_key for member in archive.members}
         resolved: dict[str, TenantImportMemberGrant] = {}
         refused: list[str] = []
         for old_key, entry in member_mapping.items():
             stated_email: str = str(entry.get("email") or "")
             email = stated_email.strip().lower()
-            account = self._users.get_by_email(email) if old_key in known and email else None
+            account = self._users.get_by_email(email) if email else None
             try:
                 role = TenantRole(str(entry.get("role") or ""))
                 raw_scopes = entry.get("admin_scopes") or []
@@ -986,11 +1090,21 @@ class TenantExportService:
         if refused:
             raise TenantImportRefusedError(
                 "IMPORT_MEMBER_NOT_FOUND",
-                "Each mapped member must be a member of the archive, the address an existing, active account "
-                "(each once), and the role and scopes valid ones.",
+                "Each mapped address must be an existing, active account (each once), and the role and scopes "
+                "valid ones.",
                 sorted(set(refused)),
             )
         return resolved
+
+    @staticmethod
+    def _require_archive_members(archive: TenantArchive, member_grants: dict[str, TenantImportMemberGrant]) -> None:
+        """Every mapped key names a member of the archive's ``members.jsonl`` — the run's half of the mapping."""
+        known = {member.user_key for member in archive.members}
+        unknown = sorted(old_key for old_key in member_grants if old_key not in known)
+        if unknown:
+            raise TenantImportRefusedError(
+                "IMPORT_MEMBER_NOT_FOUND", "Each mapped member must be a member of the archive.", unknown
+            )
 
     # ── import: run (Celery, bulk queue) ───────────────────────────────
 
@@ -1011,8 +1125,13 @@ class TenantExportService:
                 self._touch_import(import_key)
                 try:
                     archive = self._verified_archive(buffer)
+                    self._require_archive_members(archive, claimed.member_grants)
                 except TenantImportRefusedError as exc:
-                    return self._fail_import(claimed, exc.error_code, missing=_reasons(exc))
+                    return self._fail_import(claimed, exc.error_code, entries=_reasons(exc))
+            # REQ-056 §8.4 v1.9 — what only the archive tells, recorded once the run has read it.
+            self._imports.update_fields(
+                import_key, {"verified": archive.verified, "source_format": archive.format, "updated_at": self._now()}
+            )
             self._touch_import(import_key)
             outcome = await self.import_archive(
                 archive,
@@ -1029,11 +1148,11 @@ class TenantExportService:
         except ImportCleanupPendingError as exc:
             return self._fail_import(claimed, exc.code, cleanup_pending_tenant=exc.tenant_key)
         except TenantImportRefusedError as exc:
-            return self._fail_import(claimed, exc.error_code, missing=_reasons(exc))
+            return self._fail_import(claimed, exc.error_code, entries=_reasons(exc))
         except _QUOTA_REFUSALS as exc:
             # §8.4 step 6 — the target plan admits fewer members, bytes or photos than the archive holds
             # (checked before the founding; the members once more after it, I3 of review round 3).
-            return self._fail_import(claimed, exc.error_code)
+            return self._fail_import(claimed, exc.error_code, entries=_reasons(exc))
         except Exception as exc:  # noqa: BLE001 - recorded as failed; the rollback removed what the run wrote
             logger.error("tenant_import.failed", error_type=type(exc).__name__)
             return self._fail_import(claimed, "IMPORT_FAILED")
@@ -1074,7 +1193,7 @@ class TenantExportService:
         request: TenantImportRequest,
         code: str,
         *,
-        missing: list[str] | None = None,
+        entries: list[str] | None = None,
         cleanup_pending_tenant: str | None = None,
     ) -> TenantImportRequest | None:
         """End the request ``failed`` — or ``cleanup_pending`` with the tenant's key when a rollback left rows.
@@ -1082,8 +1201,11 @@ class TenantExportService:
         The request never lets go of a tenant that is still ``importing`` (R3-01 of the PR #2267 review):
         whatever path a failure took, a request whose recorded tenant still exists in that state ends
         ``cleanup_pending`` with the key kept, so the hourly sweep erases it. Audited either way
-        (``tenant_import_requested`` with the outcome and the archive's hash, I9).
+        (``tenant_import_requested`` with the outcome and the archive's hash, I9). *entries* — at most
+        :data:`MAX_FAILURE_ENTRIES` — stay on the record for every code (REQ-056 §8.4 v1.9): identifiers the
+        refusal named, never a content.
         """
+        listed = _failure_entries(entries)
         now = self._now()
         if not cleanup_pending_tenant:
             cleanup_pending_tenant = self._still_importing_target(request)
@@ -1102,7 +1224,8 @@ class TenantExportService:
             {
                 "status": "cleanup_pending" if pending else "failed",
                 "failure_reason": code,
-                "missing_catalog_entries": (missing or [])[:200] if code == "IMPORT_MISSING_CATALOG_ENTRIES" else [],
+                "failure_entries": listed,
+                "missing_catalog_entries": listed if code == "IMPORT_MISSING_CATALOG_ENTRIES" else [],
                 "target_tenant_key": cleanup_pending_tenant if pending else None,
                 "completed_at": None if pending else now,
                 "updated_at": now,
@@ -1291,15 +1414,19 @@ class TenantExportService:
         same way an upload's is. A strippable image that does not decode as its claimed type, or lies above the
         stored-object ceiling, refuses the import (``IMPORT_FORMAT_UNSUPPORTED``, nothing is written); every other
         admitted type is kept unchanged (``imported_object_body``).
+
+        Object by object, in place (#3140): each stored body replaces its archive object as soon as it exists, so
+        the run holds the archive's objects plus one body - never a second full set beside the first. A refusal
+        discards the archive, half-replaced or not.
         """
         if self._stored_body is None or not archive.objects:
             return archive
         types = self._object_types(archive)
-        objects: dict[str, bytes] = {}
+        objects = archive.objects
         refused: list[str] = []
-        for path, data in archive.objects.items():
+        for path in list(objects):
             try:
-                objects[path] = self._stored_body(data, (types.get(path) or "").lower().strip())
+                objects[path] = self._stored_body(objects[path], (types.get(path) or "").lower().strip())
             except ImagePixelLimitError:
                 refused.append(f"objects/{path}: larger than the image pixel limit")
             except UnreadableImageError:
@@ -1308,7 +1435,7 @@ class TenantExportService:
             raise TenantImportRefusedError(
                 "IMPORT_FORMAT_UNSUPPORTED", "the archive carries images this installation does not accept", refused
             )
-        return archive.model_copy(update={"objects": objects})
+        return archive
 
     @staticmethod
     def _object_types(archive: TenantArchive) -> dict[str, str]:
@@ -1460,7 +1587,36 @@ class TenantExportService:
         return True
 
 
-def _reasons(exc: TenantImportRefusedError) -> list[str]:
+def _failure_text(text: str, limit: int) -> str:
+    """*text* without control, bidi and other unprintable characters, cut to *limit* characters (SEC-003)."""
+    printable = "".join(char for char in text if unicodedata.category(char) not in _UNPRINTABLE_CATEGORIES)
+    return printable if len(printable) <= limit else f"{printable[: limit - 1]}…"
+
+
+def _failure_entries(entries: list[str] | None) -> list[str]:
+    """The ``failure_entries`` a record keeps: at most :data:`MAX_FAILURE_ENTRIES`, each printable and cut, all
+    together within :data:`_MAX_FAILURE_ENTRIES_BYTES` (SEC-003 of the #3140 review)."""
+    kept: list[str] = []
+    budget = _MAX_FAILURE_ENTRIES_BYTES
+    for entry in (entries or [])[:MAX_FAILURE_ENTRIES]:
+        text = _failure_text(str(entry), _MAX_FAILURE_ENTRY_CHARS)
+        size = len(text.encode("utf-8"))
+        if size > budget:
+            break
+        budget -= size
+        kept.append(text)
+    return kept
+
+
+def _shown_type(mime: str) -> str:
+    """A stated MIME type as a failure entry prints it: as stated when it has the shape of one, else a label."""
+    if not mime:
+        return "no type"
+    return mime if _MIME_TYPE_SHAPE.match(mime) else "invalid type"
+
+
+def _reasons(exc: KamerplanterError) -> list[str]:
+    """The entries a refusal names (``details[].reason``) — its message when it lists none."""
     return [str(detail["reason"]) for detail in exc.details if "reason" in detail]
 
 
