@@ -82,7 +82,7 @@ jobs:
     # to that guard and triggers release-drafter normally.
     # Backwards compatibility: when `vars.PORTFOLIO_APP_ID` is unset, the
     # reusable falls back to `secrets.token` (GITHUB_TOKEN).
-    uses: nolte/gh-plumbing/.github/workflows/reusable-automerge.yaml@d664e75afc4d57de958af926987f842c1fc1f420 # v2.3.1
+    uses: nolte/gh-plumbing/.github/workflows/reusable-automerge.yaml@a4655795b1c9927947db97467d30d9e7c5868384 # v2.4.0
     with:
       app-id: ${{ vars.PORTFOLIO_APP_ID }}
     secrets:
