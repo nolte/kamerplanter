@@ -15,6 +15,7 @@ import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import GppMaybeIcon from '@mui/icons-material/GppMaybe';
 import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
+import RemoveModeratorOutlinedIcon from '@mui/icons-material/RemoveModeratorOutlined';
 import { getTenantImport } from '@/api/endpoints/adminTenantImports';
 import { isApiError } from '@/api/errors';
 import type { TenantImport, TenantImportStatus } from '@/api/types';
@@ -62,7 +63,8 @@ interface TenantImportStatusCardProps {
  * upload answer no longer opens the archive, an import whose archive turns out to be damaged ends
  * here, not at the upload. Whether the archive carried this installation's signature is shown once
  * the background run has read it: an unsigned archive is imported, but its contents were not
- * proven to come from here.
+ * proven to come from here. An import that ended before its run read the signature (a damaged
+ * archive, a run that was given up) says "not checked" — not the hourglass of one still on its way.
  */
 export default function TenantImportStatusCard({
   importKey,
@@ -195,8 +197,12 @@ export default function TenantImportStatusCard({
                 <Chip
                   size="small"
                   variant="outlined"
-                  icon={<HourglassEmptyIcon />}
-                  label={t('pages.tenantImports.status.verificationPending')}
+                  icon={active ? <HourglassEmptyIcon /> : <RemoveModeratorOutlinedIcon />}
+                  label={
+                    active
+                      ? t('pages.tenantImports.status.verificationPending')
+                      : t('pages.tenantImports.status.verificationSkipped')
+                  }
                   data-testid="tenant-import-verified"
                 />
               ) : (

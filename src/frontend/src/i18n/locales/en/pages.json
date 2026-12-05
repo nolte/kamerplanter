@@ -5421,6 +5421,7 @@
         "unverified": "Not verified",
         "unverifiedHint": "The archive carries no valid signature of this installation — it comes from another installation, is unsigned or was changed. It is imported anyway; check the new garden afterwards.",
         "verificationPending": "Signature not checked yet",
+        "verificationSkipped": "Signature not checked",
         "plan": "Plan: {{plan}}",
         "requestedAt": "Requested on {{date}}",
         "completedAt": "completed on {{date}}",

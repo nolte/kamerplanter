@@ -197,11 +197,21 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     expect(await screen.findByTestId('tenant-import-missing-entries')).toHaveTextContent(
       'the archive cannot be read',
     );
-    // The run never read a signature: the card does not claim one either way.
-    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent(
-      'Signatur noch nicht geprüft',
-    );
+    // The run never read a signature and never will: "not checked", not the pending hourglass.
+    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent('Signatur nicht geprüft');
+    expect(screen.getByTestId('tenant-import-verified')).not.toHaveTextContent('noch nicht');
     expect(screen.queryByText(/keine gültige Signatur/)).toBeNull();
+  });
+
+  it('says "not checked" for a cleanup_pending import whose run never read the signature', async () => {
+    getImport.mockResolvedValue(
+      record({ status: 'cleanup_pending', failure_reason: 'IMPORT_ABANDONED', verified: null }),
+    );
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-failed')).toBeInTheDocument();
+    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent('Signatur nicht geprüft');
+    expect(screen.getByTestId('tenant-import-verified')).not.toHaveTextContent('noch nicht');
   });
 
   it('says the signature is not checked yet while the upload waits for its run', async () => {
