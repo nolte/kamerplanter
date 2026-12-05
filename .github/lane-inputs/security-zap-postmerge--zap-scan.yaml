@@ -9,9 +9,9 @@ job: zap-scan
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-11-30'
-measured_at_commit: 936894aea54b60c760d5a156ec736ccb0bef93cf
-replay_seconds: 7
+measured_on: '2026-12-05'
+measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
+replay_seconds: 4
 job_spec_sha256: fea0fd594fd977eb144f7505fb22c6326f7d75a0150c36fa209aa79ec284d955
 invocations:
 - command: docker compose -f docker-compose.e2e.yml -f docker-compose.security.override.yml config --quiet
@@ -20,7 +20,7 @@ invocations:
   exit_code: 0
   env:
   - CURL_IMAGE=curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
-  - ZAP_IMAGE=ghcr.io/zaproxy/zaproxy:20261103-stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+  - ZAP_IMAGE=ghcr.io/zaproxy/zaproxy:20261129-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
   untracked_reads_dropped: 0
 - command: derive-docker --context src/backend --dockerfile src/backend/Dockerfile
   cwd: .
@@ -60,7 +60,7 @@ invocations:
   exit_code: 0
   env:
   - CURL_IMAGE=curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
-  - ZAP_IMAGE=ghcr.io/zaproxy/zaproxy:20261103-stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+  - ZAP_IMAGE=ghcr.io/zaproxy/zaproxy:20261129-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
   untracked_reads_dropped: 0
   scratch_inputs:
     zap-empty.json: '{"site": []}'
@@ -71,7 +71,7 @@ invocations:
   exit_code: 0
   env:
   - CURL_IMAGE=curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
-  - ZAP_IMAGE=ghcr.io/zaproxy/zaproxy:20261103-stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+  - ZAP_IMAGE=ghcr.io/zaproxy/zaproxy:20261129-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
   untracked_reads_dropped: 0
   scratch_inputs:
     zap-empty.json: '{"site": []}'
