@@ -510,9 +510,12 @@ class TestBootstrap:
                     " tests/unit/test_e2e_tc_id_scope.py tests/unit/test_gherkin_line_classification.py"
                     # The reach-probe reader backend.yml delegates to this lane (#2448).
                     " tests/unit/test_reach_garden_plan_helpers.py"
+                    # The whole-checkout image inventory (#3060) and the frontend termination fixture.
+                    " tests/unit/test_stale_image_upstreams_check.py"
                     " tests/contracts/test_plant_property_enum_sync.py"
                     " tests/contracts/test_dashboard_widgets_contract.py"
                     " tests/contracts/test_notification_channels_contract.py"
+                    " tests/contracts/test_termination_options_fixture.py"
                     " tests/api/test_notification_act_role_gate.py"
                     " -q --max-skipped 0"
                 ),
