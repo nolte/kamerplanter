@@ -52,6 +52,7 @@ async def _post(
     method: str = "POST",
     content_type: bytes = MULTIPART,
     declare: bool = False,
+    authorization: str | None = None,
 ) -> tuple[int, dict[str, Any]]:
     chunk = 256 * 1024
     # One shared chunk object: a body of hundreds of MiB costs one chunk of memory, not the whole body.
@@ -79,6 +80,8 @@ async def _post(
     headers = [(b"host", b"testserver"), (b"content-type", content_type)]
     if declare:
         headers.append((b"content-length", str(size).encode()))
+    if authorization is not None:
+        headers.append((b"authorization", authorization.encode()))
     scope = {
         "type": "http",
         "asgi": {"version": "3.0"},
@@ -101,7 +104,9 @@ async def _post(
     return status, payload
 
 
-def _app(*, global_mb: int = 1, import_mb: int = 4, budget_mb: int = 64) -> tuple[_Reader, RequestBodyLimitMiddleware]:
+def _app(
+    *, global_mb: int = 1, import_mb: int = 4, budget_mb: int = 64, admits: Any = None
+) -> tuple[_Reader, RequestBodyLimitMiddleware]:
     inner = _Reader()
     wrapped = RequestBodyLimitMiddleware(
         inner,
@@ -109,7 +114,9 @@ def _app(*, global_mb: int = 1, import_mb: int = 4, budget_mb: int = 64) -> tupl
         spool_budget_bytes=budget_mb * MIB,
         spool_wait_seconds=0,
         route_ceilings=[
-            RouteBodyCeiling(method="POST", path=IMPORT_PATH, max_body_bytes=request_body_limit_bytes(import_mb))
+            RouteBodyCeiling(
+                method="POST", path=IMPORT_PATH, max_body_bytes=request_body_limit_bytes(import_mb), admits=admits
+            )
         ],
     )
     return inner, wrapped
@@ -233,3 +240,119 @@ class TestTheShippedValuesTakeLargeArchives:
         assert status == 413 and payload["error_code"] == "REQUEST_BODY_TOO_LARGE"
         assert payload["message"] == "Request body exceeds the maximum allowed size of 513 MB."
         assert inner.read <= request_body_limit_bytes(512)
+
+
+def _token(*, platform_admin: bool, secret: str | None = None, minutes: int = 15, issued_ago: int = 0) -> str:
+    import time
+    from unittest.mock import patch
+
+    from app.config.settings import settings
+    from app.domain.engines.token_engine import TokenEngine
+
+    engine = TokenEngine(secret or settings.jwt_secret_key, settings.jwt_algorithm)
+    with patch("app.domain.engines.token_engine.time.time", return_value=time.time() - issued_ago):
+        return engine.create_access_token("u-1", minutes, is_platform_admin=platform_admin).access_token
+
+
+class TestOnlyAPlatformAdminsTokenGetsTheImportCeiling:
+    """SEC-001 of the #3140 review — the large ceiling is decided before the parse, so it needs the caller's token.
+
+    Through the real middleware and the real pre-filter the application wires (``bearer_token_claims_platform_admin``):
+    only a valid access token claiming platform admin lifts the global ceiling on the import path; the route's own
+    ``require_platform_admin`` stays the gate (``tests/api/test_tenant_export_routes.py``).
+    """
+
+    SIZE = 3 * MIB  # above the global 1 + 1 MiB, below the import's 4 + 1 MiB
+
+    def _app(self) -> tuple[_Reader, RequestBodyLimitMiddleware]:
+        from app.common.auth import bearer_token_claims_platform_admin
+
+        return _app(admits=bearer_token_claims_platform_admin)
+
+    @pytest.mark.parametrize("declare", [True, False], ids=["declared", "chunked"])
+    def test_a_platform_admins_token_reaches_the_import_ceiling(self, declare: bool) -> None:
+        inner, app = self._app()
+
+        status, payload = _run(
+            _post(
+                app,
+                path=IMPORT_PATH,
+                size=self.SIZE,
+                declare=declare,
+                authorization=f"Bearer {_token(platform_admin=True)}",
+            )
+        )
+
+        assert (status, payload) == (200, {"read": self.SIZE})
+
+    @pytest.mark.parametrize(
+        "authorization",
+        [
+            None,
+            "Bearer not-a-token",
+            "Basic dXNlcjpwYXNz",
+            "Bearer kp_live_0123456789abcdef",
+        ],
+        ids=["anonymous", "garbage", "basic", "api-key"],
+    )
+    @pytest.mark.parametrize("declare", [True, False], ids=["declared", "chunked"])
+    def test_without_an_admin_token_the_global_ceiling_applies(self, authorization: str | None, declare: bool) -> None:
+        inner, app = self._app()
+
+        status, payload = _run(
+            _post(app, path=IMPORT_PATH, size=self.SIZE, declare=declare, authorization=authorization)
+        )
+
+        assert status == 413 and payload["error_code"] == "REQUEST_BODY_TOO_LARGE"
+        assert inner.read <= request_body_limit_bytes(1)
+
+    @pytest.mark.parametrize(
+        "token",
+        [
+            lambda: _token(platform_admin=False),
+            lambda: _token(platform_admin=True, secret="another-installation-secret-of-32-chars!!"),
+        ],
+        ids=["member-token", "forged-signature"],
+    )
+    def test_a_valid_member_token_or_a_forged_admin_claim_keeps_the_global_ceiling(self, token: Any) -> None:
+        inner, app = self._app()
+
+        status, payload = _run(
+            _post(app, path=IMPORT_PATH, size=self.SIZE, declare=True, authorization=f"Bearer {token()}")
+        )
+
+        assert status == 413 and payload["error_code"] == "REQUEST_BODY_TOO_LARGE"
+        assert inner.read == 0
+
+    def test_an_expired_admin_token_still_reaches_the_route_for_its_401(self) -> None:
+        """Not a ``413`` naming a size the archive does not have: the route answers ``401``, the client refreshes."""
+        inner, app = self._app()
+        expired = _token(platform_admin=True, issued_ago=3600)
+
+        status, payload = _run(
+            _post(app, path=IMPORT_PATH, size=self.SIZE, declare=True, authorization=f"Bearer {expired}")
+        )
+
+        assert (status, payload) == (200, {"read": self.SIZE})
+
+    def test_an_admin_token_older_than_a_refresh_token_keeps_the_global_ceiling(self) -> None:
+        inner, app = self._app()
+        ancient = _token(platform_admin=True, issued_ago=31 * 24 * 3600)
+
+        status, _payload = _run(
+            _post(app, path=IMPORT_PATH, size=self.SIZE, declare=True, authorization=f"Bearer {ancient}")
+        )
+
+        assert status == 413
+        assert inner.read == 0
+
+    def test_a_failing_prefilter_falls_back_to_the_global_ceiling(self) -> None:
+        def broken(_headers: Any) -> bool:
+            raise RuntimeError("prefilter bug")
+
+        inner, app = _app(admits=broken)
+
+        status, _payload = _run(_post(app, path=IMPORT_PATH, size=self.SIZE, declare=True))
+
+        assert status == 413
+        assert inner.read == 0
