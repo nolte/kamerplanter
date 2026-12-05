@@ -9,8 +9,8 @@ job: update-release-assets
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-11-23'
-measured_at_commit: e074bde9ad0bce8d39c946dcc647803e0a720702
+measured_on: '2026-11-30'
+measured_at_commit: 936894aea54b60c760d5a156ec736ccb0bef93cf
 replay_seconds: 1
 job_spec_sha256: fb788497fc80674eb8c2ed056871164c8ad65c3e971fad292abc77266e3593de
 invocations:
