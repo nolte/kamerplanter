@@ -9,9 +9,9 @@ job: openapi-export-lint
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-11-23'
-measured_at_commit: e074bde9ad0bce8d39c946dcc647803e0a720702
-replay_seconds: 45
+measured_on: '2026-11-30'
+measured_at_commit: 936894aea54b60c760d5a156ec736ccb0bef93cf
+replay_seconds: 36
 job_spec_sha256: f1e131a7c1a3d703664ca95c9a95e050c3732097fcae30f507e17a48dc432095
 invocations:
 - command: python -m scripts.export_openapi --out /tmp/lane-inputs-scratch/openapi.json
@@ -19,7 +19,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 3272
+  untracked_reads_dropped: 3291
 - command: npx --yes @stoplight/spectral-cli@6.16.3 lint --ruleset ../../.spectral.yaml --fail-severity error /tmp/lane-inputs-scratch/openapi.json
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -483,6 +483,7 @@ reads:
 - src/backend/app/data_access/arango/auth_provider_repository.py
 - src/backend/app/data_access/arango/base_repository.py
 - src/backend/app/data_access/arango/bed_history_repository.py
+- src/backend/app/data_access/arango/bed_soil_hazard_repository.py
 - src/backend/app/data_access/arango/bed_template_repository.py
 - src/backend/app/data_access/arango/botanical_family_repository.py
 - src/backend/app/data_access/arango/care_event_backfill_scan.py
@@ -580,6 +581,9 @@ reads:
 - src/backend/app/data_access/external/templated_email_adapter.py
 - src/backend/app/data_access/external/unknown_account_store.py
 - src/backend/app/data_access/external/weather_attributions.py
+- src/backend/app/data_access/knowledge/
+- src/backend/app/data_access/knowledge/__init__.py
+- src/backend/app/data_access/knowledge/soil_hazard_knowledge_source.py
 - src/backend/app/data_access/repositories/
 - src/backend/app/data_access/repositories/__init__.py
 - src/backend/app/data_access/repositories/propagation_repository.py
@@ -630,6 +634,7 @@ reads:
 - src/backend/app/domain/engines/area_dosing_engine.py
 - src/backend/app/domain/engines/bed_frost_engine.py
 - src/backend/app/domain/engines/bed_list_csv_engine.py
+- src/backend/app/domain/engines/bed_soil_hazard_engine.py
 - src/backend/app/domain/engines/calendar_aggregation_engine.py
 - src/backend/app/domain/engines/care_event_backfill_mapper.py
 - src/backend/app/domain/engines/care_event_csv_engine.py
@@ -650,6 +655,7 @@ reads:
 - src/backend/app/domain/engines/encryption_engine.py
 - src/backend/app/domain/engines/enrichment_engine.py
 - src/backend/app/domain/engines/erasure_engine.py
+- src/backend/app/domain/engines/failure_cause_engine.py
 - src/backend/app/domain/engines/fertilizer_classification.py
 - src/backend/app/domain/engines/frost_exposure_resolver.py
 - src/backend/app/domain/engines/frost_warning_engine.py
@@ -704,6 +710,8 @@ reads:
 - src/backend/app/domain/engines/site_conditions_merge.py
 - src/backend/app/domain/engines/slot_reservation_engine.py
 - src/backend/app/domain/engines/soil_analysis_engine.py
+- src/backend/app/domain/engines/soil_hazard_knowledge_engine.py
+- src/backend/app/domain/engines/soil_hazard_planting_engine.py
 - src/backend/app/domain/engines/soil_salinity_hint.py
 - src/backend/app/domain/engines/sowing_calendar_engine.py
 - src/backend/app/domain/engines/storage/
@@ -744,6 +752,7 @@ reads:
 - src/backend/app/domain/interfaces/auth_provider.py
 - src/backend/app/domain/interfaces/auth_provider_repository.py
 - src/backend/app/domain/interfaces/bed_history_repository.py
+- src/backend/app/domain/interfaces/bed_soil_hazard_repository.py
 - src/backend/app/domain/interfaces/bed_template_repository.py
 - src/backend/app/domain/interfaces/calendar_feed_repository.py
 - src/backend/app/domain/interfaces/calendar_source_repository.py
@@ -821,6 +830,7 @@ reads:
 - src/backend/app/domain/interfaces/security_audit_repository.py
 - src/backend/app/domain/interfaces/sensor_repository.py
 - src/backend/app/domain/interfaces/site_repository.py
+- src/backend/app/domain/interfaces/soil_hazard_knowledge_source.py
 - src/backend/app/domain/interfaces/species_repository.py
 - src/backend/app/domain/interfaces/step_up_code.py
 - src/backend/app/domain/interfaces/step_up_throttle.py
@@ -852,6 +862,7 @@ reads:
 - src/backend/app/domain/models/auth.py
 - src/backend/app/domain/models/bed_csv_import.py
 - src/backend/app/domain/models/bed_list_export.py
+- src/backend/app/domain/models/bed_soil_hazard.py
 - src/backend/app/domain/models/bed_template.py
 - src/backend/app/domain/models/bed_template_exchange.py
 - src/backend/app/domain/models/beneficial.py
@@ -862,6 +873,7 @@ reads:
 - src/backend/app/domain/models/client_event.py
 - src/backend/app/domain/models/diagnosis.py
 - src/backend/app/domain/models/enrichment.py
+- src/backend/app/domain/models/failure_cause.py
 - src/backend/app/domain/models/feeding_event.py
 - src/backend/app/domain/models/fertilizer.py
 - src/backend/app/domain/models/garden_object.py
@@ -918,6 +930,7 @@ reads:
 - src/backend/app/domain/models/sensor.py
 - src/backend/app/domain/models/service_account.py
 - src/backend/app/domain/models/site.py
+- src/backend/app/domain/models/soil_hazard_knowledge.py
 - src/backend/app/domain/models/species.py
 - src/backend/app/domain/models/species_names.py
 - src/backend/app/domain/models/starter_kit.py
@@ -959,6 +972,7 @@ reads:
 - src/backend/app/domain/services/bed_history_service.py
 - src/backend/app/domain/services/bed_list_labels.py
 - src/backend/app/domain/services/bed_rotation_service.py
+- src/backend/app/domain/services/bed_soil_hazard_service.py
 - src/backend/app/domain/services/bed_template_service.py
 - src/backend/app/domain/services/calendar_service.py
 - src/backend/app/domain/services/care_event_service.py
@@ -1003,6 +1017,7 @@ reads:
 - src/backend/app/domain/services/inventree_service.py
 - src/backend/app/domain/services/ipm_service.py
 - src/backend/app/domain/services/irrigation_zone_service.py
+- src/backend/app/domain/services/location_ancestry.py
 - src/backend/app/domain/services/location_ownership.py
 - src/backend/app/domain/services/location_photo_service.py
 - src/backend/app/domain/services/location_type_service.py
@@ -1087,6 +1102,7 @@ reads:
 - src/backend/app/migrations/support/__init__.py
 - src/backend/app/migrations/support/legacy_indexes.py
 - src/backend/app/migrations/support/retired_indexes.py
+- src/backend/app/migrations/yaml_loader.py
 - src/backend/app/observability/
 - src/backend/app/observability/__init__.py
 - src/backend/app/observability/error_tracking.py
