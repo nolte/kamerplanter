@@ -287,12 +287,24 @@ function cacheUsable(): boolean {
   }
 }
 
+/** Whether nothing stops this tab from opening the database now (retired, clearing, hidden). */
+function mayOpen(): boolean {
+  return !retired && !localClearing && !suspended;
+}
+
+/**
+ * This tab's open connection, or `null`. The open runs under the plan cache's open lock (`db.ts`,
+ * `openPlanCacheDatabase`, #3082), so a document frozen with an open in flight is evicted by the next one that opens.
+ */
 async function database(): Promise<PlanCacheDatabase | null> {
   if (restoring) await restoring;
-  if (!cacheUsable() || localClearing || suspended) return null;
+  if (!cacheUsable() || !mayOpen()) return null;
   try {
     dbModule ??= await import('./db');
-    return retired || localClearing || suspended ? null : dbModule.planCacheDatabase(deletedElsewhere);
+    if (!mayOpen()) return null;
+    const db = dbModule.planCacheDatabase(deletedElsewhere);
+    const opened = await dbModule.openPlanCacheDatabase(db, mayOpen);
+    return opened && mayOpen() ? db : null;
   } catch {
     return null;
   }
