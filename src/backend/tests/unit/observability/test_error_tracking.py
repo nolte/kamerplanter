@@ -29,8 +29,11 @@ from app.observability.error_tracking import (
 class _FakeSentry(types.ModuleType):
     """Stand-in for ``sentry_sdk`` that records what it was configured with."""
 
-    def __init__(self) -> None:
+    def __init__(self, known_options: tuple[str, ...] = ("send_default_pii", "include_local_variables")) -> None:
         super().__init__("sentry_sdk")
+        # ``sentry_sdk.consts.DEFAULT_OPTIONS`` is where the module asks which
+        # init options the installed SDK accepts (2.x vs 3.x).
+        self.consts = types.SimpleNamespace(DEFAULT_OPTIONS=dict.fromkeys(known_options))
         self.init_kwargs: dict | None = None
         self.tags: dict[str, str] = {}
 
@@ -85,7 +88,55 @@ def test_dsn_enables_the_sdk_with_the_mandated_settings(
     # #1880: a frame local's name does not say what it holds — locals stay home.
     assert kwargs["include_local_variables"] is False
     assert kwargs["before_breadcrumb"] is scrub_breadcrumb
+    assert "data_collection" not in kwargs
     assert fake_sentry.tags["component"] == "backend"
+
+
+def test_an_sdk_without_send_default_pii_gets_data_collection_with_everything_personal_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """sentry-sdk 3 rejects ``send_default_pii``/``include_local_variables``; its own defaults collect more."""
+    module = _FakeSentry(known_options=("data_collection",))
+    monkeypatch.setitem(sys.modules, "sentry_sdk", module)
+    monkeypatch.setenv("SENTRY_DSN", "https://key@tracker.example/1")
+
+    assert init_error_tracking(component="backend", release="x@1", redact_text=None) is True
+
+    kwargs = module.init_kwargs
+    assert kwargs is not None
+    assert "send_default_pii" not in kwargs
+    assert "include_local_variables" not in kwargs
+    collection = kwargs["data_collection"]
+    assert collection["user_info"] is False
+    assert collection["http_bodies"] == []
+    assert collection["cookies"] == {"mode": "off"}
+    assert collection["stack_frame_variables"] is False
+    assert collection["database_query_data"] is False
+    assert collection["queues"] is False
+    for payload in ("graphql", "gen_ai", "mcp"):
+        assert not any(collection[payload].values()), payload
+    # An allow-list without terms keeps the parameter names and withholds every value.
+    assert collection["url_query_params"] == {"mode": "allowlist", "terms": []}
+    assert kwargs["before_send"] is scrub_event
+    assert kwargs["before_breadcrumb"] is scrub_breadcrumb
+
+
+def test_a_full_breadcrumb_url_loses_query_values_and_fragment() -> None:
+    """sentry-sdk 3 puts an outbound request's whole URL under ``url.full`` (2.x: ``url`` + ``http.query``)."""
+    crumb = {
+        "type": "http",
+        "data": {
+            "url.full": "https://api.example/data/2.5/weather?lat=52.52&appid=s3cr3tvalue#frag",
+            "url.query": "lat=52.52&appid=s3cr3tvalue",
+            "url.fragment": "frag",
+        },
+    }
+
+    data = scrub_breadcrumb(crumb)["data"]
+
+    assert data["url.full"] == "https://api.example/data/2.5/weather?lat=[redacted]&appid=[redacted]"
+    assert data["url.query"] == "[redacted]"
+    assert data["url.fragment"] == "[redacted]"
 
 
 def test_unknown_environment_still_initialises(monkeypatch: pytest.MonkeyPatch, fake_sentry: _FakeSentry) -> None:

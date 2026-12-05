@@ -23,6 +23,7 @@ copy.
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import logging
 import re
@@ -81,7 +82,36 @@ _REDACTED = "[redacted]"
 #: string and fragment of every outbound request into a breadcrumb — the
 #: OpenWeatherMap ``appid`` and a site's coordinates. A bare query string has no
 #: URL shape a text redactor could recognise, so the value goes wholesale.
-_RAW_URL_PART_KEYS = frozenset({"http.query", "http.fragment"})
+#: sentry-sdk 3 renamed them (``url.query``, ``url.fragment``) and puts the
+#: full URL, query and fragment included, under ``url.full`` — see
+#: :func:`_scrub_full_url`.
+_RAW_URL_PART_KEYS = frozenset({"http.query", "http.fragment", "url.query", "url.fragment"})
+_FULL_URL_KEY = "url.full"
+
+#: What sentry-sdk 3 collects in place of ``send_default_pii=False`` plus
+#: ``include_local_variables=False`` (both options were removed in 3.0). The
+#: SDK's own defaults collect *more* than ``send_default_pii=False`` did (user
+#: identity, request bodies, GenAI content), so every category is set here
+#: rather than left to them: no user identity, no bodies, no cookies, no
+#: GraphQL/GenAI/MCP payloads, no query data, no queue messages, no frame
+#: locals; every query value withheld (an allow-list without terms keeps the
+#: names, like :func:`_scrub_query_string`). Headers follow the SDK's
+#: ``send_default_pii=False`` deny terms; :func:`_scrub_request` still reduces
+#: them to :data:`_ALLOWED_HEADERS`.
+_PII_DENY_TERMS = ["forwarded", "-ip", "remote-", "via", "-user"]
+_DATA_COLLECTION: dict[str, Any] = {
+    "user_info": False,
+    "cookies": {"mode": "off"},
+    "http_headers": {"request": {"mode": "denylist", "terms": _PII_DENY_TERMS}},
+    "http_bodies": [],
+    "url_query_params": {"mode": "allowlist", "terms": []},
+    "graphql": {"document": False, "variables": False},
+    "gen_ai": {"inputs": False, "outputs": False},
+    "mcp": {"inputs": False, "outputs": False},
+    "database_query_data": False,
+    "queues": False,
+    "stack_frame_variables": False,
+}
 
 #: What a service hands :func:`init_error_tracking` to redact free text — an
 #: exception's message, a log record's message and arguments, a breadcrumb.
@@ -383,7 +413,8 @@ def _scrub_frames(event: MutableMapping[str, Any]) -> None:
     """Redact sensitive stack-frame locals.
 
     :func:`init_error_tracking` switches frame locals off
-    (``include_local_variables=False``): a local's *name* does not say what it
+    (``include_local_variables=False`` on sentry-sdk 2, ``stack_frame_variables``
+    off in :data:`_DATA_COLLECTION` on 3): a local's *name* does not say what it
     holds — ``url``, ``html``, ``payload``, ``msg`` in a mail adapter hold the
     reset link and the step-up code. This stays as the second line for an event
     that carries locals anyway (another SDK default, a re-enabled option):
@@ -556,6 +587,16 @@ def scrub_event(event: MutableMapping[str, Any], _hint: Mapping[str, Any] | None
     return event
 
 
+def _scrub_full_url(url: str) -> str:
+    """An outbound request's full URL (sentry-sdk 3 ``url.full``) with every query value withheld and no fragment."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return _REDACTED
+    query = _scrub_query_string(parts.query) if parts.query else ""
+    return parts._replace(query=query, fragment="").geturl()
+
+
 def scrub_breadcrumb(
     crumb: MutableMapping[str, Any], _hint: Mapping[str, Any] | None = None
 ) -> MutableMapping[str, Any]:
@@ -566,6 +607,9 @@ def scrub_breadcrumb(
     """
     data = crumb.get("data")
     if isinstance(data, dict):
+        full_url = data.get(_FULL_URL_KEY)
+        if isinstance(full_url, str):
+            data[_FULL_URL_KEY] = _scrub_full_url(full_url)
         _redact_mapping(data)
         crumb["data"] = _redact_strings(data, ())
     if isinstance(crumb.get("message"), str):
@@ -603,6 +647,27 @@ def resolve_release(component: str, version: str) -> str:
     coarse identifier beats none.
     """
     return environ.get("SENTRY_RELEASE", "").strip() or f"{component}@{version}"
+
+
+def _privacy_options(sentry_sdk: Any) -> dict[str, Any]:
+    """The ``init`` options that keep the SDK's own data collection off, for the installed SDK major.
+
+    Never the SDK's own PII defaults — no client IP, no user identity, no
+    cookies, no bodies — and no frame locals: a local's name does not say
+    whether it holds a reset link, a mail body or a request payload, so no
+    name-based scrubber can clear locals for leaving the process.
+
+    sentry-sdk 2 takes ``send_default_pii`` and ``include_local_variables``;
+    3.0 removed both and rejects them (``TypeError: Unknown option``) in favour
+    of ``data_collection``. The SDK is asked which options it knows rather than
+    which version it is. On 2.x ``data_collection`` is deliberately *not*
+    passed: there it switches the SDK's ``EventScrubber`` off, and older 2.x
+    releases took it only under ``_experiments``.
+    """
+    known = getattr(getattr(sentry_sdk, "consts", None), "DEFAULT_OPTIONS", None) or {}
+    if "send_default_pii" in known:
+        return {"send_default_pii": False, "include_local_variables": False}
+    return {"data_collection": copy.deepcopy(_DATA_COLLECTION)}
 
 
 def init_error_tracking(
@@ -671,12 +736,7 @@ def init_error_tracking(
         dsn=dsn,
         environment=env,
         release=release,
-        # Never the SDK's own PII defaults: no client IP, no cookies, no bodies.
-        send_default_pii=False,
-        # A decision, not the SDK default (True): a frame local's name does not
-        # say whether it holds a reset link, a mail body or a request payload,
-        # so no name-based scrubber can clear locals for leaving the process.
-        include_local_variables=False,
+        **_privacy_options(sentry_sdk),
         sample_rate=_resolve_sample_rate(environ.get("SENTRY_SAMPLE_RATE", "1.0")),
         # Performance tracing stays advisory per the observability spec and is
         # off until someone decides to adopt it; leaving it at the SDK default
