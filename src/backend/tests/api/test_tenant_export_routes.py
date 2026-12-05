@@ -27,7 +27,7 @@ from app.common.enums import SecurityAuditAction
 from app.common.error_handlers import app_error_handler, validation_error_handler
 from app.common.exceptions import KamerplanterError, UnauthorizedError
 from tests.api.test_ai_public_routes_light_mode_only import _all_routes
-from tests.unit.domain.services.test_tenant_export_service import ADMIN, LEAD
+from tests.unit.domain.services.test_tenant_export_service import ADMIN, GROWER, LEAD
 from tests.unit.domain.services.test_tenant_export_service import world as service_world  # noqa: F401 - fixture
 
 ROUTES = {
@@ -113,6 +113,39 @@ def test_an_import_by_a_member_who_is_no_platform_admin_is_403(client) -> None:
         (SecurityAuditAction.TENANT_IMPORT_REQUESTED, "refused:FORBIDDEN", "u-lead")
     ]
     assert client.world.imports.rows == {}
+
+
+def test_the_refusals_audited_per_account_are_bounded_by_the_routes_rate(client) -> None:
+    """SEC-004 (#3140 review) — a non-admin cannot flood the security audit: one window per account."""
+    from limits import parse
+
+    from app.api.v1.auth.router import limiter
+    from app.config.settings import settings
+
+    allowed = parse(settings.rate_limit_tenant_import).amount
+    limiter.reset()
+    try:
+        statuses = [
+            client.http.post(
+                "/api/v1/admin/platform/tenant-imports",
+                files={"archive": ("a.zip", b"PK", "application/zip")},
+                data={"current_password": "right"},
+            ).status_code
+            for _ in range(allowed + 3)
+        ]
+        audited = [r for r in client.world.audit.rows if r["outcome"] == "refused:FORBIDDEN"]
+        assert statuses == [403] * (allowed + 3)  # still refused, only no longer audited
+        assert len(audited) == allowed
+
+        client.user = GROWER  # another account has a window of its own
+        client.http.post(
+            "/api/v1/admin/platform/tenant-imports",
+            files={"archive": ("a.zip", b"PK", "application/zip")},
+            data={"current_password": "right"},
+        )
+        assert client.world.audit.rows[-1]["actor_user_key"] == "u-grower"
+    finally:
+        limiter.reset()
 
 
 def test_an_unauthenticated_import_writes_no_audit_entry(client) -> None:

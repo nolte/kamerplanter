@@ -13,8 +13,10 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
+import structlog
 from fastapi import APIRouter, Depends, File, Form, Path, Request, UploadFile
 from fastapi.responses import StreamingResponse
+from limits import parse as parse_rate_limit
 from starlette.concurrency import run_in_threadpool
 
 from app.api.v1.auth.router import limiter, user_rate_limit_key
@@ -37,6 +39,8 @@ from app.domain.services.tenant_export_service import (
     TenantExportService,
     member_mapping_from_form,
 )
+
+logger = structlog.get_logger(__name__)
 
 tenant_router = APIRouter(prefix="/tenants", tags=["tenants"], responses=AUTH_CRUD_RESPONSES)
 admin_router = APIRouter(prefix="/admin/platform", tags=["admin-platform"], responses=AUTH_CRUD_RESPONSES)
@@ -157,9 +161,24 @@ def audit_refused_import_caller(
     and both share the cached ``get_is_platform_admin`` answer, so this records exactly the refusal the gate
     then raises (``tenant_import_requested``, ``refused:FORBIDDEN``, the caller as actor). It refuses nobody
     itself. An unauthenticated request fails in ``get_current_user`` first and leaves no entry.
+
+    SEC-004 of the #3140 review: the route's ``@limiter.limit`` runs only after the dependencies, so it never
+    counts a caller this gate refuses. The refusals one account gets audited are therefore bounded here, in a
+    window of their own at the route's rate (``RATE_LIMIT_TENANT_IMPORT``, counted in the limiter's shared
+    storage): past it the caller is still refused, but no further entry is written until the window ends.
     """
-    if not platform_admin:
-        service.audit_refused_import(requester=user, code="FORBIDDEN")
+    if platform_admin:
+        return
+    if not _refusal_audit_admitted(user.key or ""):
+        logger.info("tenant_import.refusal_audit_suppressed")
+        return
+    service.audit_refused_import(requester=user, code="FORBIDDEN")
+
+
+def _refusal_audit_admitted(user_key: str) -> bool:
+    """Whether one more ``refused:FORBIDDEN`` entry of *user_key* fits its window (SEC-004, #3140 review)."""
+    window = parse_rate_limit(settings.rate_limit_tenant_import)
+    return bool(limiter.limiter.hit(window, "tenant_import_refused_audit", f"user:{user_key}"))
 
 
 @admin_router.post(
