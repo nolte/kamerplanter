@@ -8,9 +8,12 @@ contributes), the size of ``manifest.json`` against its 1 MiB limit, the unpacke
 bytes against theirs, the rows per part, the highest compression ratio and the longest line. The limits are
 the reader's own constants, imported from ``app.domain.engines.tenant_export_engine``, never restated.
 
-Finally the archive goes through :func:`read_tenant_archive` with the import's defaults: ``accepted`` means
-this installation's archive reader takes it (the object check and the catalogue are the installation's and
-not measured here).
+First the ZIP directory is checked with the reader's own bounds (:func:`check_tenant_archive_directory`):
+a part is decompressed only when the directory passes, so a crafted archive cannot make this script read
+more than the import would. Finally the archive goes through :func:`read_tenant_archive` with the import's
+defaults and the import's per-entry bound (``STORAGE_MAX_FILE_SIZE_MB``, as the import service passes it),
+objects streamed: ``accepted`` means this installation's archive reader takes it (the object check and the
+catalogue are the installation's and not measured here).
 
 ## Usage
 
@@ -26,6 +29,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from app.config.settings import Settings
 from app.domain.engines.tenant_export_engine import (
     COLLECTIONS_DIR,
     EDGES_DIR,
@@ -41,6 +45,7 @@ from app.domain.engines.tenant_export_engine import (
     MEMBERS_NAME,
     OBJECTS_DIR,
     TenantArchiveError,
+    check_tenant_archive_directory,
     is_ignored_part,
     read_tenant_archive,
 )
@@ -48,8 +53,23 @@ from app.domain.engines.tenant_export_engine import (
 _MIB = 1024 * 1024
 
 
-def measure(path: Path) -> dict[str, Any]:
-    """The figures of one archive, each beside the limit the import reads it against."""
+def import_entry_bytes(settings: Settings | None = None) -> int:
+    """The per-entry bound the import passes to the reader: the stored-object ceiling (``STORAGE_MAX_FILE_SIZE_MB``)."""
+    return (settings or Settings()).storage_max_file_size_mb * _MIB
+
+
+def measure(path: Path, *, max_entry_bytes: int | None = None) -> dict[str, Any]:
+    """The figures of one archive, each beside the limit the import reads it against.
+
+    The parts are decompressed (rows, longest line) only when the ZIP directory passes the reader's bounds.
+    """
+    entry_bytes = import_entry_bytes() if max_entry_bytes is None else max_entry_bytes
+    directory_refusal: str | None = None
+    try:
+        with path.open("rb") as handle:
+            check_tenant_archive_directory(handle, max_entry_bytes=entry_bytes)
+    except TenantArchiveError as exc:
+        directory_refusal = f"refused: {exc.code}: {exc}"
     with zipfile.ZipFile(path) as archive:
         infos = [info for info in archive.infolist() if not info.is_dir()]
         read = [info for info in infos if not is_ignored_part(info.filename)]
@@ -57,7 +77,7 @@ def measure(path: Path) -> dict[str, Any]:
         documents = [info for info in read if not info.filename.startswith(OBJECTS_DIR)]
         rows: dict[str, int] = {}
         longest_line = 0
-        for info in documents:
+        for info in documents if directory_refusal is None else []:
             name = info.filename
             if not (name.startswith((COLLECTIONS_DIR, EDGES_DIR)) or name == MEMBERS_NAME):
                 continue
@@ -69,12 +89,15 @@ def measure(path: Path) -> dict[str, Any]:
             info.file_size / max(info.compress_size, 1) for info in read if info.file_size > _MIB
         ]  # the reader checks the ratio only above 1 MiB unpacked
         manifest = next((info for info in infos if info.filename == MANIFEST_NAME), None)
-    try:
-        with path.open("rb") as handle:
-            read_tenant_archive(handle)
-        verdict = "accepted"
-    except TenantArchiveError as exc:
-        verdict = f"refused: {exc.code}: {exc}"
+    if directory_refusal is not None:
+        verdict = directory_refusal
+    else:
+        try:
+            with path.open("rb") as handle:
+                read_tenant_archive(handle, max_entry_bytes=entry_bytes, keep_objects=False)
+            verdict = "accepted"
+        except TenantArchiveError as exc:
+            verdict = f"refused: {exc.code}: {exc}"
     return {
         "archive_bytes": path.stat().st_size,
         "entries": {"value": len(infos), "limit": MAX_ARCHIVE_ENTRIES},

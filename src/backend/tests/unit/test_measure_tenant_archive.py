@@ -48,3 +48,36 @@ def test_a_refused_archive_is_named_and_exits_non_zero(tmp_path: Path, monkeypat
 
     assert measure(path)["reader"].startswith("refused: IMPORT_FORMAT_UNSUPPORTED")
     assert main([str(path), "--json"]) == 1
+
+
+def test_no_part_is_read_when_the_directory_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """SEC-006 of the #3140 review — the directory bounds come first; a crafted archive is not decompressed."""
+    import zipfile
+
+    import app.domain.engines.tenant_export_engine as engine
+
+    monkeypatch.setattr(engine, "MAX_ARCHIVE_ENTRIES", 5)
+    path = _archive(tmp_path / "garden.zip", objects=3)
+
+    def no_read(*_: object, **__: object) -> bytes:
+        raise AssertionError("a part was decompressed")
+
+    monkeypatch.setattr(zipfile.ZipFile, "read", no_read)
+    monkeypatch.setattr(zipfile.ZipFile, "open", no_read)
+
+    figures = measure(path)
+
+    assert figures["reader"].startswith("refused: IMPORT_FORMAT_UNSUPPORTED")
+    assert figures["rows_total"]["value"] == 0
+
+
+def test_the_entry_bound_is_the_imports_object_limit(tmp_path: Path) -> None:
+    """The verdict matches the import: an object above ``STORAGE_MAX_FILE_SIZE_MB`` is refused as the import would."""
+    from app.config.settings import Settings
+    from scripts.measure_tenant_archive import import_entry_bytes
+
+    path = _archive(tmp_path / "garden.zip", objects=1, object_bytes=4096)
+
+    assert import_entry_bytes(Settings(storage_max_file_size_mb=7)) == 7 * 1024 * 1024
+    assert measure(path, max_entry_bytes=4096)["reader"] == "accepted"
+    assert "an entry unpacks beyond the limit of 4095 bytes" in measure(path, max_entry_bytes=4095)["reader"]

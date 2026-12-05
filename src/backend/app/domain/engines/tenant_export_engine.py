@@ -50,7 +50,7 @@ import json
 import re
 import zipfile
 import zlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import IO, Any, Literal
@@ -1146,8 +1146,45 @@ def read_tenant_archive(
     checksum and path checks, ``TenantArchive.object_sizes`` filled the same — but ``TenantArchive.objects``
     stays empty, so a verdict over a large archive holds no object in memory (the export's read-back).
     """
+    limits = _read_limits(
+        max_uncompressed_bytes=max_uncompressed_bytes,
+        max_entry_bytes=max_entry_bytes,
+        max_entries=max_entries,
+        max_document_bytes=max_document_bytes,
+        max_rows_per_part=max_rows_per_part,
+        max_rows=max_rows,
+        max_compression_ratio=max_compression_ratio,
+    )
+    with _as_refusal():
+        archive = _read(source, limits, signing_key, keep_objects=keep_objects)
+    return archive
+
+
+def check_tenant_archive_directory(source: IO[bytes], *, max_entry_bytes: int | None = None) -> None:
+    """The bounds :func:`read_tenant_archive` checks on the ZIP directory, before any entry is decompressed.
+
+    Entry count, each entry's and the total unpacked size, the documents' size, every entry's compression ratio,
+    duplicates and the size of ``manifest.json`` and ``tenant.json`` — with the reader's defaults and the given
+    per-entry bound, exactly as the import reads them. Nothing is decompressed: a tool that reads parts itself
+    (``scripts/measure_tenant_archive.py``) calls this first. Raises :class:`TenantArchiveError`.
+    """
+    limits = _read_limits(max_entry_bytes=max_entry_bytes)
+    with _as_refusal(), zipfile.ZipFile(source) as archive:
+        _checked_directory(archive, limits)
+
+
+def _read_limits(
+    *,
+    max_uncompressed_bytes: int | None = None,
+    max_entry_bytes: int | None = None,
+    max_entries: int | None = None,
+    max_document_bytes: int | None = None,
+    max_rows_per_part: int | None = None,
+    max_rows: int | None = None,
+    max_compression_ratio: int | None = None,
+) -> _ReadLimits:
     total = min(max_uncompressed_bytes or MAX_UNCOMPRESSED_BYTES, MAX_UNCOMPRESSED_BYTES)
-    limits = _ReadLimits(
+    return _ReadLimits(
         total=total,
         entry=min(max_entry_bytes or total, total),
         entries=MAX_ARCHIVE_ENTRIES if max_entries is None else max_entries,
@@ -1156,14 +1193,41 @@ def read_tenant_archive(
         rows=MAX_ROWS if max_rows is None else max_rows,
         ratio=MAX_COMPRESSION_RATIO if max_compression_ratio is None else max_compression_ratio,
     )
+
+
+@contextlib.contextmanager
+def _as_refusal() -> Iterator[None]:
+    """Every failure of the ZIP or JSON reader as a :class:`TenantArchiveError`, never an unhandled exception."""
     try:
-        return _read(source, limits, signing_key, keep_objects=keep_objects)
+        yield
     except TenantArchiveError:
         raise
     except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, NotImplementedError, EOFError, OSError) as exc:
         raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive cannot be read") from exc
     except (zlib.error, ValueError, TypeError, KeyError) as exc:
         raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive's content has the wrong shape") from exc
+
+
+def _checked_directory(archive: zipfile.ZipFile, limits: _ReadLimits) -> dict[str, zipfile.ZipInfo]:
+    """The archive's entries by name (directories skipped), every directory bound checked (SEC-008, SEC-R2-01)."""
+    listed_infos: list[zipfile.ZipInfo] = archive.infolist()
+    if len(listed_infos) > limits.entries:
+        raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"the archive holds more than {limits.entries} entries")
+    infos: dict[str, zipfile.ZipInfo] = {}
+    for listed in listed_infos:
+        info: zipfile.ZipInfo = listed
+        if info.is_dir():
+            continue
+        if info.file_size > limits.entry and not is_ignored_part(info.filename):
+            raise TenantArchiveError(
+                "IMPORT_FORMAT_UNSUPPORTED",
+                f"an entry unpacks beyond the limit of {limits.entry} bytes: {info.filename}",
+            )
+        if info.filename in infos:
+            raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"a duplicate entry: {info.filename}")
+        infos[info.filename] = info
+    _check_directory(infos, limits)
+    return infos
 
 
 def _check_directory(infos: dict[str, zipfile.ZipInfo], limits: _ReadLimits) -> None:
@@ -1217,25 +1281,7 @@ def _read(
 ) -> TenantArchive:
     archive = zipfile.ZipFile(source)
     with archive:
-        listed_infos: list[zipfile.ZipInfo] = archive.infolist()
-        if len(listed_infos) > limits.entries:
-            raise TenantArchiveError(
-                "IMPORT_FORMAT_UNSUPPORTED", f"the archive holds more than {limits.entries} entries"
-            )
-        infos: dict[str, zipfile.ZipInfo] = {}
-        for listed in listed_infos:
-            info: zipfile.ZipInfo = listed
-            if info.is_dir():
-                continue
-            if info.file_size > limits.entry and not is_ignored_part(info.filename):
-                raise TenantArchiveError(
-                    "IMPORT_FORMAT_UNSUPPORTED",
-                    f"an entry unpacks beyond the limit of {limits.entry} bytes: {info.filename}",
-                )
-            if info.filename in infos:
-                raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"a duplicate entry: {info.filename}")
-            infos[info.filename] = info
-        _check_directory(infos, limits)
+        infos = _checked_directory(archive, limits)
         parsed = _loads(archive.read(MANIFEST_NAME), MANIFEST_NAME)
         manifest: dict[str, Any] = parsed if isinstance(parsed, dict) else {}
         if manifest.get("format") != ARCHIVE_FORMAT:
