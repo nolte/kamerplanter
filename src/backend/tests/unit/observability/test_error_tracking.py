@@ -12,6 +12,7 @@ which is exactly why they are asserted rather than trusted.
 
 from __future__ import annotations
 
+import logging
 import sys
 import types
 
@@ -89,7 +90,14 @@ def test_dsn_enables_the_sdk_with_the_mandated_settings(
     assert kwargs["include_local_variables"] is False
     assert kwargs["before_breadcrumb"] is scrub_breadcrumb
     assert "data_collection" not in kwargs
+    # 2.x enables the logging integration itself; nothing is passed.
+    assert "integrations" not in kwargs
     assert fake_sentry.tags["component"] == "backend"
+
+
+class _FakeLoggingIntegration:
+    def __init__(self, **kwargs: object) -> None:
+        self.kwargs = kwargs
 
 
 def test_an_sdk_without_send_default_pii_gets_data_collection_with_everything_personal_off(
@@ -98,6 +106,11 @@ def test_an_sdk_without_send_default_pii_gets_data_collection_with_everything_pe
     """sentry-sdk 3 rejects ``send_default_pii``/``include_local_variables``; its own defaults collect more."""
     module = _FakeSentry(known_options=("data_collection",))
     monkeypatch.setitem(sys.modules, "sentry_sdk", module)
+    integrations = types.ModuleType("sentry_sdk.integrations")
+    logging_integration = types.ModuleType("sentry_sdk.integrations.logging")
+    logging_integration.LoggingIntegration = _FakeLoggingIntegration  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "sentry_sdk.integrations", integrations)
+    monkeypatch.setitem(sys.modules, "sentry_sdk.integrations.logging", logging_integration)
     monkeypatch.setenv("SENTRY_DSN", "https://key@tracker.example/1")
 
     assert init_error_tracking(component="backend", release="x@1", redact_text=None) is True
@@ -119,6 +132,10 @@ def test_an_sdk_without_send_default_pii_gets_data_collection_with_everything_pe
     assert collection["url_query_params"] == {"mode": "allowlist", "terms": []}
     assert kwargs["before_send"] is scrub_event
     assert kwargs["before_breadcrumb"] is scrub_breadcrumb
+    # 3.0 no longer enables the logging integration, and its event_level default
+    # is None: ERROR records become events again, nothing leaves as a Sentry log.
+    (integration,) = kwargs["integrations"]
+    assert integration.kwargs == {"level": None, "event_level": logging.ERROR, "breadcrumb_level": logging.INFO}
 
 
 def test_a_full_breadcrumb_url_loses_query_values_and_fragment() -> None:

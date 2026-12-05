@@ -649,8 +649,8 @@ def resolve_release(component: str, version: str) -> str:
     return environ.get("SENTRY_RELEASE", "").strip() or f"{component}@{version}"
 
 
-def _privacy_options(sentry_sdk: Any) -> dict[str, Any]:
-    """The ``init`` options that keep the SDK's own data collection off, for the installed SDK major.
+def _sdk_options(sentry_sdk: Any) -> dict[str, Any]:
+    """The version-dependent ``init`` options: data collection off, log records as on 2.x.
 
     Never the SDK's own PII defaults — no client IP, no user identity, no
     cookies, no bodies — and no frame locals: a local's name does not say
@@ -663,11 +663,26 @@ def _privacy_options(sentry_sdk: Any) -> dict[str, Any]:
     which version it is. On 2.x ``data_collection`` is deliberately *not*
     passed: there it switches the SDK's ``EventScrubber`` off, and older 2.x
     releases took it only under ``_experiments``.
+
+    3.0 also stopped enabling the logging integration by default, and its
+    ``event_level`` default became ``None``: an ``ERROR`` record (``logger.
+    exception`` in a handler, a Celery task failure) would no longer become an
+    event. It is added with the 2.x behaviour — ``ERROR`` and above as events,
+    ``INFO`` and above as breadcrumbs — and with ``level=None``, so no record
+    leaves as a Sentry *log*, a channel :func:`scrub_event` does not cover.
     """
     known = getattr(getattr(sentry_sdk, "consts", None), "DEFAULT_OPTIONS", None) or {}
     if "send_default_pii" in known:
         return {"send_default_pii": False, "include_local_variables": False}
-    return {"data_collection": copy.deepcopy(_DATA_COLLECTION)}
+    from sentry_sdk.integrations import logging as sdk_logging
+
+    # ``Any``: the signature is 3.x's (``breadcrumb_level``); a type check
+    # against the 2.x stubs installed beside the backend must not reject it.
+    logging_integration: Any = sdk_logging.LoggingIntegration
+    return {
+        "data_collection": copy.deepcopy(_DATA_COLLECTION),
+        "integrations": [logging_integration(level=None, event_level=logging.ERROR, breadcrumb_level=logging.INFO)],
+    }
 
 
 def init_error_tracking(
@@ -736,7 +751,7 @@ def init_error_tracking(
         dsn=dsn,
         environment=env,
         release=release,
-        **_privacy_options(sentry_sdk),
+        **_sdk_options(sentry_sdk),
         sample_rate=_resolve_sample_rate(environ.get("SENTRY_SAMPLE_RATE", "1.0")),
         # Performance tracing stays advisory per the observability spec and is
         # off until someone decides to adopt it; leaving it at the SDK default
