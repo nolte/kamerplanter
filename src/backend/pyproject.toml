@@ -24,7 +24,7 @@ dependencies = [
     "authlib>=1.3.0,<2.0.0",
     "bcrypt>=4.0,<6.0.0",
     "slowapi>=0.1.9,<1.0.0",
-    "cryptography>=50,<50.1",
+    "cryptography>=51,<51.1",
     "python-multipart>=0.0.9,<1.0.0",
     "pyyaml>=6.0,<7.0.0",
     "python-dateutil>=2.9,<3.0.0",
@@ -44,7 +44,7 @@ dependencies = [
     # in a deployment is enough to enable reporting; with no DSN the SDK is never
     # initialised and the process is unchanged. The [fastapi] extra pulls the
     # Starlette/FastAPI integration that installs the global exception handler.
-    "sentry-sdk[fastapi]>=2.20.0,<3.0.0",
+    "sentry-sdk[fastapi]>=3.0.2,<3.1.0",
     # #2129 (MT-033) — Prometheus exposition for the NFR-007 SLOs. The official
     # client only (Apache-2.0 + a bundled BSD-2-Clause `decorator`, no transitive
     # dependencies); the HTTP histogram is recorded by our own ASGI middleware
