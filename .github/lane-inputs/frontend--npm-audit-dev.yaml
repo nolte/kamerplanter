@@ -9,22 +9,17 @@ job: npm-audit-dev
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-11-30'
-measured_at_commit: 936894aea54b60c760d5a156ec736ccb0bef93cf
-replay_seconds: 3
+measured_on: '2026-12-05'
+measured_at_commit: 11df1be00cbce12b2d2c19a3fb1c6807a3e1fbf5
+replay_seconds: 4
 job_spec_sha256: a0314c10464a1a45bce8e82764ff54aebcac5eb5a78302de38246968de9cab07
 invocations:
 - command: python3 ../../scripts/security/npm_audit_gate.py
   cwd: src/frontend
   recorder: strace -ff -y -z
-  exit_code: 1
+  exit_code: 0
   env: []
   untracked_reads_dropped: 0
-  allow_failure_reason: 'Exit 1 is the gate''s own verdict, reached after every read: `npm audit --json` on the recording
-    workstation reported high advisories in the dev tree (js-yaml, lighthouse, lodash-es, puppeteer-core, tmp, undici) that
-    tests/security/npm-audit-allowlist.yaml does not accept. The gate reads the allowlist and the audit output before it decides,
-    so the failure path skipped no tracked read; this is the advisory dev-tree lane, and the same verdict is what CI reports
-    for the same tree.'
 subprocesses:
 - node
 - npm
