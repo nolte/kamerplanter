@@ -66,15 +66,30 @@ _SENSITIVE_NAME_PARTS = (
     "authorization",
     "api_key",
     "apikey",
+    "client_ip",
     "cookie",
     "credential",
+    "csrf",
     "email",
+    "forwarded_for",
+    "ip_address",
     "passwd",
     "password",
+    "private_key",
+    "privatekey",
+    "pwd",
+    "real_ip",
+    "remote_addr",
     "secret",
     "session",
     "token",
+    "xsrf",
 )
+
+#: Names sensitive only as a whole: as substrings they would also withhold
+#: ``author`` or ``side``. Together with :data:`_SENSITIVE_NAME_PARTS` this
+#: covers the denylist of sentry-sdk 2's ``EventScrubber``, which 3.0 removed.
+_SENSITIVE_EXACT_NAMES = frozenset({"auth", "sid", "connect.sid", "phpsessid"})
 
 _REDACTED = "[redacted]"
 
@@ -84,9 +99,10 @@ _REDACTED = "[redacted]"
 #: URL shape a text redactor could recognise, so the value goes wholesale.
 #: sentry-sdk 3 renamed them (``url.query``, ``url.fragment``) and puts the
 #: full URL, query and fragment included, under ``url.full`` — see
-#: :func:`_scrub_full_url`.
+#: :func:`_scrub_full_url`. sentry-sdk 3's httpx integration puts that full
+#: URL under ``url`` as well, so both keys are scrubbed.
 _RAW_URL_PART_KEYS = frozenset({"http.query", "http.fragment", "url.query", "url.fragment"})
-_FULL_URL_KEY = "url.full"
+_FULL_URL_KEYS = ("url", "url.full")
 
 #: What sentry-sdk 3 collects in place of ``send_default_pii=False`` plus
 #: ``include_local_variables=False`` (both options were removed in 3.0). The
@@ -160,7 +176,7 @@ _MAX_DEPTH = 8
 
 def _is_sensitive_name(name: str) -> bool:
     lowered = name.lower()
-    return any(part in lowered for part in _SENSITIVE_NAME_PARTS)
+    return lowered in _SENSITIVE_EXACT_NAMES or any(part in lowered for part in _SENSITIVE_NAME_PARTS)
 
 
 def _redact_mapping(mapping: MutableMapping[str, Any], depth: int = 0) -> None:
@@ -388,6 +404,8 @@ def _scrub_request(request: MutableMapping[str, Any]) -> None:
     # records, member invitations), and no triage need justifies shipping it.
     request.pop("data", None)
     request.pop("cookies", None)
+    # The WSGI/ASGI environment carries REMOTE_ADDR, the full client address.
+    request.pop("env", None)
 
     headers = request.get("headers")
     if isinstance(headers, dict):
@@ -607,9 +625,10 @@ def scrub_breadcrumb(
     """
     data = crumb.get("data")
     if isinstance(data, dict):
-        full_url = data.get(_FULL_URL_KEY)
-        if isinstance(full_url, str):
-            data[_FULL_URL_KEY] = _scrub_full_url(full_url)
+        for key in _FULL_URL_KEYS:
+            url = data.get(key)
+            if isinstance(url, str) and "://" in url:
+                data[key] = _scrub_full_url(url)
         _redact_mapping(data)
         crumb["data"] = _redact_strings(data, ())
     if isinstance(crumb.get("message"), str):
@@ -649,6 +668,12 @@ def resolve_release(component: str, version: str) -> str:
     return environ.get("SENTRY_RELEASE", "").strip() or f"{component}@{version}"
 
 
+def _uses_data_collection(sentry_sdk: Any) -> bool:
+    """Whether the installed SDK is 3.x-shaped: it no longer knows ``send_default_pii``."""
+    known = getattr(getattr(sentry_sdk, "consts", None), "DEFAULT_OPTIONS", None) or {}
+    return "send_default_pii" not in known
+
+
 def _sdk_options(sentry_sdk: Any) -> dict[str, Any]:
     """The version-dependent ``init`` options: data collection off, log records as on 2.x.
 
@@ -671,8 +696,7 @@ def _sdk_options(sentry_sdk: Any) -> dict[str, Any]:
     ``INFO`` and above as breadcrumbs — and with ``level=None``, so no record
     leaves as a Sentry *log*, a channel :func:`scrub_event` does not cover.
     """
-    known = getattr(getattr(sentry_sdk, "consts", None), "DEFAULT_OPTIONS", None) or {}
-    if "send_default_pii" in known:
+    if not _uses_data_collection(sentry_sdk):
         return {"send_default_pii": False, "include_local_variables": False}
     from sentry_sdk.integrations import logging as sdk_logging
 
@@ -683,6 +707,40 @@ def _sdk_options(sentry_sdk: Any) -> dict[str, Any]:
         "data_collection": copy.deepcopy(_DATA_COLLECTION),
         "integrations": [logging_integration(level=None, event_level=logging.ERROR, breadcrumb_level=logging.INFO)],
     }
+
+
+def _data_collection_holds(sentry_sdk: Any) -> bool:
+    """Fail closed on sentry-sdk 3: the resolved ``data_collection`` must be the one asked for.
+
+    A later 3.x that renamed a category or ignored a value would otherwise
+    collect its own defaults (user identity, bodies, frame locals) without a
+    sound. On a mismatch the client is closed and unbound, and error tracking
+    stays off with a warning. On 2.x (no ``data_collection`` requested) this
+    holds trivially.
+    """
+    if not _uses_data_collection(sentry_sdk):
+        return True
+    client = sentry_sdk.get_client()
+    resolved = (getattr(client, "options", None) or {}).get("data_collection")
+    cookies = resolved.get("cookies") if isinstance(resolved, Mapping) else None
+    holds = (
+        isinstance(resolved, Mapping)
+        and resolved.get("user_info") is False
+        and resolved.get("http_bodies") == []
+        and resolved.get("stack_frame_variables") is False
+        and isinstance(cookies, Mapping)
+        and cookies.get("mode") == "off"
+        and resolved.get("database_query_data") is False
+    )
+    if holds:
+        return True
+    client.close()
+    sentry_sdk.get_global_scope().set_client(None)
+    logger.warning(
+        "error_tracking: the SDK did not apply the requested data_collection (%r); error tracking stays off",
+        resolved,
+    )
+    return False
 
 
 def init_error_tracking(
@@ -760,6 +818,8 @@ def init_error_tracking(
         before_send=scrub_event,
         before_breadcrumb=scrub_breadcrumb,
     )
+    if not _data_collection_holds(sentry_sdk):
+        return False
     sentry_sdk.set_tag("component", component)
     logger.info("error_tracking: enabled for %s (environment=%s, release=%s)", component, env, release)
     return True

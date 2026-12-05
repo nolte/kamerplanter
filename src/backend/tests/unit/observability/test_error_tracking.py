@@ -37,9 +37,29 @@ class _FakeSentry(types.ModuleType):
         self.consts = types.SimpleNamespace(DEFAULT_OPTIONS=dict.fromkeys(known_options))
         self.init_kwargs: dict | None = None
         self.tags: dict[str, str] = {}
+        #: What the fake client reports as resolved ``data_collection``; ``None``
+        #: echoes what ``init`` was given (an SDK that applied the request).
+        self.resolved_data_collection: dict | None = None
+        self.closed = False
+        self.unbound = False
 
     def init(self, **kwargs) -> None:
         self.init_kwargs = kwargs
+
+    def get_client(self) -> types.SimpleNamespace:
+        resolved = self.resolved_data_collection
+        if resolved is None:
+            resolved = (self.init_kwargs or {}).get("data_collection")
+        return types.SimpleNamespace(options={"data_collection": resolved}, close=self._close)
+
+    def _close(self) -> None:
+        self.closed = True
+
+    def get_global_scope(self) -> types.SimpleNamespace:
+        return types.SimpleNamespace(set_client=self._set_client)
+
+    def _set_client(self, client: object) -> None:
+        self.unbound = client is None
 
     def set_tag(self, key: str, value: str) -> None:
         self.tags[key] = value
@@ -100,10 +120,7 @@ class _FakeLoggingIntegration:
         self.kwargs = kwargs
 
 
-def test_an_sdk_without_send_default_pii_gets_data_collection_with_everything_personal_off(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """sentry-sdk 3 rejects ``send_default_pii``/``include_local_variables``; its own defaults collect more."""
+def _install_fake_sdk3(monkeypatch: pytest.MonkeyPatch) -> _FakeSentry:
     module = _FakeSentry(known_options=("data_collection",))
     monkeypatch.setitem(sys.modules, "sentry_sdk", module)
     integrations = types.ModuleType("sentry_sdk.integrations")
@@ -112,6 +129,14 @@ def test_an_sdk_without_send_default_pii_gets_data_collection_with_everything_pe
     monkeypatch.setitem(sys.modules, "sentry_sdk.integrations", integrations)
     monkeypatch.setitem(sys.modules, "sentry_sdk.integrations.logging", logging_integration)
     monkeypatch.setenv("SENTRY_DSN", "https://key@tracker.example/1")
+    return module
+
+
+def test_an_sdk_without_send_default_pii_gets_data_collection_with_everything_personal_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """sentry-sdk 3 rejects ``send_default_pii``/``include_local_variables``; its own defaults collect more."""
+    module = _install_fake_sdk3(monkeypatch)
 
     assert init_error_tracking(component="backend", release="x@1", redact_text=None) is True
 
@@ -136,10 +161,44 @@ def test_an_sdk_without_send_default_pii_gets_data_collection_with_everything_pe
     # is None: ERROR records become events again, nothing leaves as a Sentry log.
     (integration,) = kwargs["integrations"]
     assert integration.kwargs == {"level": None, "event_level": logging.ERROR, "breadcrumb_level": logging.INFO}
+    assert module.closed is False
+    assert module.tags["component"] == "backend"
+
+
+@pytest.mark.parametrize(
+    "drift",
+    [
+        {"user_info": True},
+        {"http_bodies": ["incoming_request"]},
+        {"stack_frame_variables": True},
+        {"cookies": {"mode": "denylist", "terms": []}},
+        {"database_query_data": True},
+    ],
+    ids=["user_info", "http_bodies", "stack_frame_variables", "cookies", "database_query_data"],
+)
+def test_an_sdk_that_did_not_apply_data_collection_is_switched_off(
+    monkeypatch: pytest.MonkeyPatch, drift: dict
+) -> None:
+    """Fail closed: a 3.x that resolves another collection than requested must not stay enabled."""
+    module = _install_fake_sdk3(monkeypatch)
+    module.resolved_data_collection = {
+        "user_info": False,
+        "http_bodies": [],
+        "stack_frame_variables": False,
+        "cookies": {"mode": "off"},
+        "database_query_data": False,
+        **drift,
+    }
+
+    assert init_error_tracking(component="backend", release="x@1", redact_text=None) is False
+
+    assert module.closed is True
+    assert module.unbound is True
+    assert "component" not in module.tags
 
 
 def test_a_full_breadcrumb_url_loses_query_values_and_fragment() -> None:
-    """sentry-sdk 3 puts an outbound request's whole URL under ``url.full`` (2.x: ``url`` + ``http.query``)."""
+    """OpenTelemetry-style keys: the whole URL under ``url.full``, its parts under ``url.query``/``url.fragment``."""
     crumb = {
         "type": "http",
         "data": {
@@ -154,6 +213,46 @@ def test_a_full_breadcrumb_url_loses_query_values_and_fragment() -> None:
     assert data["url.full"] == "https://api.example/data/2.5/weather?lat=[redacted]&appid=[redacted]"
     assert data["url.query"] == "[redacted]"
     assert data["url.fragment"] == "[redacted]"
+
+
+def test_an_httpx_breadcrumb_of_sentry_sdk_3_loses_query_values_and_fragment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """sentry-sdk 3's httpx integration puts the full URL, query and fragment included, under ``url``."""
+    monkeypatch.delenv("SENTRY_DSN", raising=False)
+    init_error_tracking(component="backend", release="x@1", redact_text=None)  # no text redactor registered
+    crumb = {
+        "type": "http",
+        "category": "httpx",
+        "data": {"url": "https://h/p?appid=1#f", "http.method": "GET", "http.query": "appid=1", "http.fragment": "f"},
+    }
+
+    data = scrub_breadcrumb(crumb)["data"]
+
+    assert data["url"] == "https://h/p?appid=[redacted]"
+    assert data["http.query"] == "[redacted]"
+    assert data["http.fragment"] == "[redacted]"
+    assert data["http.method"] == "GET"
+
+
+def test_names_of_the_former_sdk_denylist_are_withheld() -> None:
+    """sentry-sdk 3 dropped the EventScrubber; its denylist lives on in the name rules, ``author`` survives."""
+    event = {"extra": {"ip_address": "1.2.3.4", "private_key": "x", "author": "keep", "sid": "s", "auth": "a"}}
+
+    extra = scrub_event(event)["extra"]
+
+    assert extra["ip_address"] == "[redacted]"
+    assert extra["private_key"] == "[redacted]"
+    assert extra["sid"] == "[redacted]"
+    assert extra["auth"] == "[redacted]"
+    assert extra["author"] == "keep"
+
+
+def test_the_request_environment_never_leaves_the_process() -> None:
+    """``request.env`` carries REMOTE_ADDR, the full client address."""
+    event = {"request": {"url": "https://app/x", "env": {"REMOTE_ADDR": "203.0.113.9", "SERVER_NAME": "app"}}}
+
+    assert "env" not in scrub_event(event)["request"]
 
 
 def test_unknown_environment_still_initialises(monkeypatch: pytest.MonkeyPatch, fake_sentry: _FakeSentry) -> None:
