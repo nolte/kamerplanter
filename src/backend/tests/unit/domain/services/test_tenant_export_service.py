@@ -1629,6 +1629,17 @@ class TestAnExportTheImportWouldRefuseIsNotImportable:
 
         assert done.failure_entries == ["attachments/a0: image/svg+xml", "attachments/a1: image/svg+xml"]
 
+    def test_a_stated_type_of_no_mime_shape_is_shown_as_invalid(self, world) -> None:
+        """SEC-003 of the #3140 review — the export record prints a stated type only in the shape of one."""
+        service = world.build(
+            _ArchiveStore(attachments=_photos(world, 1, mime="image/jpeg‮<b>")),
+            allowed_mime_types=lambda category: [JPEG],
+        )
+
+        done = _export(world, service)
+
+        assert done.failure_entries == ["attachments/a0: invalid type"]
+
     def test_the_reason_is_too_large_for_the_byte_limit_and_not_importable_for_the_rest(self, world) -> None:
         world.entitlements.storage_mb = 1
         assert _export(world, world.build(_Store(payload=1024 * 1024))).failure_reason == "too_large"
@@ -1817,6 +1828,44 @@ class TestTheWorkerRefusesWhatTheArchiveHolds:
 
         assert finished.failure_entries == ["species/sp-gone"]
         assert secret not in repr(world.imports.rows) + repr(world.audit.rows)
+
+    def test_the_entries_lose_control_and_bidi_characters(self, world) -> None:
+        """SEC-003 of the #3140 review — an archive's key is the uploader's text; it is shown, never interpreted."""
+        plants = [{"_key": "p1", "tenant_key": "t-src", "species_key": "sp‮gnp.exe\x1b[31m⁦x\n"}]
+
+        finished = _run(world.build(), _archive_bytes(plants=plants))
+
+        self._assert_failed(world, finished, "IMPORT_MISSING_CATALOG_ENTRIES")
+        assert finished.failure_entries == ["species/spgnp.exe[31mx"]
+        assert finished.missing_catalog_entries == finished.failure_entries
+
+    def test_each_entry_and_the_list_are_bounded(self, world) -> None:
+        plants = [
+            {"_key": f"p{i}", "tenant_key": "t-src", "species_key": f"sp-{i:03d}-" + "x" * 1000} for i in range(200)
+        ]
+
+        finished = _run(world.build(), _archive_bytes(plants=plants))
+
+        self._assert_failed(world, finished, "IMPORT_MISSING_CATALOG_ENTRIES")
+        assert all(len(entry) <= 256 for entry in finished.failure_entries)
+        assert finished.failure_entries[0].startswith("species/sp-000-") and finished.failure_entries[0].endswith("…")
+        assert sum(len(entry.encode()) for entry in finished.failure_entries) <= 16 * 1024
+        assert 0 < len(finished.failure_entries) < 200
+
+    def test_a_stated_type_of_no_mime_shape_is_shown_as_invalid(self, world) -> None:
+        attachment = {
+            "_key": "a1",
+            "tenant_key": "t-src",
+            "storage_key": "t/t-src/plant/2026/10/a1.bin",
+            "mime_type": "image/<img src=x onerror=alert(1)>",
+            "category": "plant",
+        }
+        data = _archive_bytes(attachments=[attachment], objects={"plant/2026/10/a1.bin": b"x"})
+
+        finished = _run(world.build(allowed_mime_types=lambda category: ["image/jpeg"]), data)
+
+        self._assert_failed(world, finished, "IMPORT_FORMAT_UNSUPPORTED")
+        assert finished.failure_entries == ["attachments/a1: invalid type"]
 
 
 class TestEarlyRefusalsAreAudited:

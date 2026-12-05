@@ -67,8 +67,10 @@ import errno
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import tempfile
+import unicodedata
 from collections.abc import AsyncIterator, Callable, Generator, Iterator
 from contextlib import closing
 from dataclasses import dataclass
@@ -196,6 +198,20 @@ _NEVER_IMPORTED_TYPES = frozenset({"image/svg+xml", "text/html", "application/xh
 _IMPORT_ACTIVE_STATES = ("pending", "validating", "running")
 
 _CHUNK = 1024 * 1024
+
+#: One entry of ``failure_entries`` keeps at most this many characters, ``failure_detail`` twice as many (SEC-003 of
+#: the #3140 review): the entries name archive identifiers, and an archive is the uploader's text.
+_MAX_FAILURE_ENTRY_CHARS = 256
+
+#: All ``failure_entries`` of one record together, in UTF-8 bytes: the list stops at the entry that would pass it.
+_MAX_FAILURE_ENTRIES_BYTES = 16 * 1024
+
+#: Unicode categories never kept in a failure entry: controls, format characters (the bidi overrides and isolates,
+#: zero-width characters), surrogates, private use, line and paragraph separators.
+_UNPRINTABLE_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Zl", "Zp"})
+
+#: The shape of a MIME type a failure entry prints as stated; any other stated type is ``invalid type``.
+_MIME_TYPE_SHAPE = re.compile(r"^[a-z0-9.+-]+/[a-z0-9.+-]+$")
 
 #: The refusals of the target plan's quotas (REQ-056 §8.4 step 6): an import ends with the dimension's code.
 _QUOTA_REFUSALS = (MemberLimitReachedError, StorageQuotaExceededError, PhotoQuotaExceededError)
@@ -598,8 +614,8 @@ class TenantExportService:
             {
                 "status": "failed",
                 "failure_reason": reason,
-                "failure_detail": detail,
-                "failure_entries": (entries or [])[:MAX_FAILURE_ENTRIES],
+                "failure_detail": _failure_text(detail, 2 * _MAX_FAILURE_ENTRY_CHARS) if detail else detail,
+                "failure_entries": _failure_entries(entries),
                 "completed_at": None,
                 "updated_at": now,
             },
@@ -988,7 +1004,7 @@ class TenantExportService:
             allowed_for: Callable[[str], list[str]] | None = self._allowed_mime_types
             allowed = allowed_for(category) if allowed_for is not None else [mime]
             if mime in _NEVER_IMPORTED_TYPES or mime not in allowed:
-                refused.append(f"attachments/{document.get('_key')}: {mime or 'no type'}")
+                refused.append(f"attachments/{document.get('_key')}: {_shown_type(mime)}")
             types[path] = mime
         for path, size in archive.object_sizes.items():
             if path not in types:
@@ -1189,7 +1205,7 @@ class TenantExportService:
         :data:`MAX_FAILURE_ENTRIES` — stay on the record for every code (REQ-056 §8.4 v1.9): identifiers the
         refusal named, never a content.
         """
-        listed = (entries or [])[:MAX_FAILURE_ENTRIES]
+        listed = _failure_entries(entries)
         now = self._now()
         if not cleanup_pending_tenant:
             cleanup_pending_tenant = self._still_importing_target(request)
@@ -1569,6 +1585,34 @@ class TenantExportService:
         self._fail_import(request, pending_code or "IMPORT_ABANDONED")
         logger.warning("tenant_import.abandoned", tenant=log_tenant(target or ""))
         return True
+
+
+def _failure_text(text: str, limit: int) -> str:
+    """*text* without control, bidi and other unprintable characters, cut to *limit* characters (SEC-003)."""
+    printable = "".join(char for char in text if unicodedata.category(char) not in _UNPRINTABLE_CATEGORIES)
+    return printable if len(printable) <= limit else f"{printable[: limit - 1]}…"
+
+
+def _failure_entries(entries: list[str] | None) -> list[str]:
+    """The ``failure_entries`` a record keeps: at most :data:`MAX_FAILURE_ENTRIES`, each printable and cut, all
+    together within :data:`_MAX_FAILURE_ENTRIES_BYTES` (SEC-003 of the #3140 review)."""
+    kept: list[str] = []
+    budget = _MAX_FAILURE_ENTRIES_BYTES
+    for entry in (entries or [])[:MAX_FAILURE_ENTRIES]:
+        text = _failure_text(str(entry), _MAX_FAILURE_ENTRY_CHARS)
+        size = len(text.encode("utf-8"))
+        if size > budget:
+            break
+        budget -= size
+        kept.append(text)
+    return kept
+
+
+def _shown_type(mime: str) -> str:
+    """A stated MIME type as a failure entry prints it: as stated when it has the shape of one, else a label."""
+    if not mime:
+        return "no type"
+    return mime if _MIME_TYPE_SHAPE.match(mime) else "invalid type"
 
 
 def _reasons(exc: KamerplanterError) -> list[str]:

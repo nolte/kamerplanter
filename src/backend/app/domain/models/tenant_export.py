@@ -115,6 +115,7 @@ class TenantImportRequest(BaseModel):
     failure_reason: str | None = None
     #: At most :data:`MAX_FAILURE_ENTRIES` entries the failure names, for every code (REQ-056 §8.4 v1.9): identifiers
     #: from the archive (catalogue, member and row keys, part and object paths with a stated type), never a content.
+    #: Each printable (no control or bidi characters), cut to 256 characters, all within 16 KiB (#3140 review).
     failure_entries: list[str] = Field(default_factory=list)
     #: The ``IMPORT_MISSING_CATALOG_ENTRIES`` subset of ``failure_entries``, kept for existing clients.
     missing_catalog_entries: list[str] = Field(default_factory=list)
