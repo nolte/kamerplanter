@@ -35,7 +35,7 @@ def no_adjacency_broker(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return sent
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="module", autouse=True)
 def build_app_routes_before_freeze() -> None:
     """Eagerly build FastAPI route schemas before any autouse ``freeze_time`` runs (#3168).
 
