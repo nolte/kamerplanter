@@ -199,6 +199,36 @@ SELECT add_retention_policy('sensor_daily',    INTERVAL '5 years');
     Löschen eintrifft (etwa von einem Gerät, das noch sendet), wird abgewiesen und legt
     keine neue Zeitreihe an.
 
+!!! danger "Stunden- und Tagesmittel nie über die Rohdaten-Aufbewahrung hinaus neu berechnen"
+    Ein `CALL refresh_continuous_aggregate(...)` berechnet die Mittelwerte seines Zeitraums
+    aus der Ebene darunter neu. Wo es dort keine Zeilen mehr gibt, weil die Aufbewahrung sie
+    gelöscht hat, löscht er die Mittelwerte — für **alle Mandanten**, nicht nur für einen.
+    TimescaleDB merkt sich den Zeitraum jedes gelöschten Rohdaten-Abschnitts; jede spätere
+    Neuberechnung, die ihn berührt, entfernt die Stundenmittel dort. Über die Tagesmittel
+    wirkt dasselbe eine Ebene höher. Ein „Reparatur“-Aufruf wie
+    `CALL refresh_continuous_aggregate('sensor_hourly', NULL, NULL);` löscht so die gesamte
+    Stunden-Historie, die älter als 90 Tage ist, und darüber die Tages-Historie, die älter als
+    2 Jahre ist. Zurück bekommst du sie nur aus einer Sicherung.
+
+    Sicher ist nur ein Zeitraum, der innerhalb der Aufbewahrung der Quell-Ebene liegt:
+
+    | Aggregat | berechnet aus | frühester sicherer Beginn |
+    |----------|---------------|---------------------------|
+    | `sensor_hourly` | `sensor_readings` (Rohdaten, 90 Tage) | die erste volle Stunde nach „jetzt minus 90 Tage“ |
+    | `sensor_daily` | `sensor_hourly` (Stundenmittel, 2 Jahre) | der erste volle Tag (UTC) nach „jetzt minus 730 Tage“ |
+
+    Gib deshalb immer einen festen Beginn an, nie `NULL`, und berechne zuerst die
+    Stundenmittel, dann die Tagesmittel neu:
+
+    ```sql
+    CALL refresh_continuous_aggregate('sensor_hourly', now() - INTERVAL '89 days', now() - INTERVAL '1 hour');
+    CALL refresh_continuous_aggregate('sensor_daily',  now() - INTERVAL '729 days', now() - INTERVAL '1 day');
+    ```
+
+    Der Aufruf läuft nicht in einem Transaktionsblock (`BEGIN … COMMIT`). Kamerplanter
+    selbst berechnet nur über eine einzige Stelle neu, die den Beginn auf diese Grenzen
+    zieht und einen offenen Beginn ablehnt. <!-- Issue #3172 -->
+
 ---
 
 ## Gesetzliche Mindestaufbewahrungsfristen
