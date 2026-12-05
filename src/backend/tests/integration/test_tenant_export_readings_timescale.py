@@ -183,9 +183,10 @@ def test_the_archive_carries_the_tenants_readings_and_an_import_lists_but_skips_
         factors=StepUpFactors(password="pw"),
         client_ip=None,
     )
-    assert accepted.verified is True  # the signature covers the readings part's hash
+    assert accepted.verified is None  # REQ-056 §8.4 v1.9: the request does not read the archive
 
     finished = run_async(dst.run_import(accepted.key or ""))
 
     assert finished is not None and finished.status == "completed", finished
+    assert finished.verified is True  # the signature covers the readings part's hash
     assert finished.report["not_imported:timeseries/readings.csv"] == len(expected)

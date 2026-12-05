@@ -74,6 +74,7 @@ function importRecord(overrides: Partial<TenantImport> = {}): TenantImport {
     verified: true,
     report: {},
     failure_reason: null,
+    failure_entries: [],
     missing_catalog_entries: [],
     requested_at: '2026-10-12T08:00:00Z',
     completed_at: null,
@@ -498,7 +499,9 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
     ).toHaveAttribute('aria-valuenow', '40');
     const progress = requestImport.mock.calls[0][0].onUploadProgress as (percent: number) => void;
     progress(100);
-    expect(await within(dialog).findByText(/Der Server prüft das Archiv/)).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText(/Der Server nimmt das Archiv entgegen/),
+    ).toBeInTheDocument();
     finish(importRecord());
     expect(await screen.findByTestId('tenant-import-status-card')).toBeInTheDocument();
   });

@@ -9,9 +9,9 @@ import type { CredentialStepUp, TenantImport, TenantImportMemberGrant } from '@/
 const BASE = '/admin/platform/tenant-imports';
 
 /**
- * How long the upload may take before the browser gives up. The server verifies the whole archive
- * before it answers (checksums, ownership of every row, catalogue entries, quotas), so a large
- * archive needs minutes, not the seconds a JSON request needs.
+ * How long the upload may take before the browser gives up. The server no longer opens the archive
+ * before it answers (REQ-056 §8.4 v1.9), but a large archive of up to ~500 MiB still needs minutes
+ * to upload and to be stored, not the seconds a JSON request needs.
  */
 export const TENANT_IMPORT_UPLOAD_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -31,11 +31,12 @@ export interface TenantImportRequestInput {
 /**
  * Upload an archive and request its import — `202 Accepted` with the pending record.
  *
- * The server checks the step-up first, then verifies the archive completely before anything is
- * written: `422` with an `IMPORT_*` code (`details` lists the offending entries), `422
- * MEMBER_LIMIT_REACHED`, `409 STORAGE_QUOTA_EXCEEDED` / `PHOTO_QUOTA_EXCEEDED` for the target plan,
- * `413` above the upload ceiling and `429` past `RATE_LIMIT_TENANT_IMPORT`. Only supplied fields
- * are sent.
+ * The server decides only what needs no archive (REQ-056 §8.4 v1.9): `403` without the platform-admin
+ * role, `413` above the upload ceiling, `401`/`429 STEP_UP_LOCKED` for the step-up, `422
+ * VALIDATION_ERROR` for an unknown plan, `422 IMPORT_MEMBER_NOT_FOUND` for a mapping without an
+ * active account or a valid role (`details` lists the rows) and `429` past `RATE_LIMIT_TENANT_IMPORT`.
+ * Everything the archive holds — format, checksums, catalogue, quotas — is checked by the background
+ * run; its result is on the record (`failure_reason`, `failure_entries`). Only supplied fields are sent.
  */
 export async function requestTenantImport({
   archive,

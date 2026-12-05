@@ -43,6 +43,11 @@ This middleware sits in front of the router and enforces, before the parse:
   instead. The route's own gates — platform admin, step-up — run after the
   parse as before; what the ceiling admits is still counted against the
   shared budget, which therefore stays the bound on what ``/tmp`` holds.
+  A route ceiling may name a pre-filter on the request headers
+  (``RouteBodyCeiling.admits``, SEC-001 of the #3140 review): a request it does
+  not admit keeps the global ceiling, so an anonymous caller cannot hold most
+  of the shared budget with one upload. The pre-filter is no gate — the route's
+  own dependencies still decide; it only decides which ceiling applies.
 
 Non-multipart bodies take nothing from the budget: their 1 MiB ceiling keeps
 them in memory (Starlette spools file parts of multipart bodies only, and only
@@ -58,7 +63,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 import structlog
@@ -113,11 +118,16 @@ def is_multipart(headers: Headers) -> bool:
 
 @dataclass(frozen=True)
 class RouteBodyCeiling:
-    """A multipart body ceiling of its own for one route: exact ``method`` and ``path`` (#2138)."""
+    """A multipart body ceiling of its own for one route: exact ``method`` and ``path`` (#2138).
+
+    With ``admits``, the ceiling applies only to a request whose headers it admits; every other request on the
+    route keeps the global ceiling (SEC-001 of the #3140 review). It must not raise; an exception counts as "no".
+    """
 
     method: str
     path: str
     max_body_bytes: int
+    admits: Callable[[Headers], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -148,6 +158,15 @@ async def read_bounded_body(request: Request, limit_bytes: int) -> bytes:
         if len(received) > limit_bytes:
             raise RequestBodyTooLargeError(limit_bytes)
     return bytes(received)
+
+
+def _admitted(admits: Callable[[Headers], bool], headers: Headers) -> bool:
+    """The pre-filter's answer; an exception is a "no" (the global ceiling), logged."""
+    try:
+        return admits(headers) is True
+    except Exception as exc:  # noqa: BLE001 - a pre-filter failure falls back to the safe ceiling
+        logger.warning("route_body_ceiling_prefilter_failed", error_type=type(exc).__name__)
+        return False
 
 
 class _AbortBodyError(Exception):
@@ -212,6 +231,7 @@ class RequestBodyLimitMiddleware:
         self.spool_wait_seconds = spool_wait_seconds
         self.pattern_ceilings: tuple[RoutePatternCeiling, ...] = tuple(pattern_ceilings)
         self.route_ceilings: dict[tuple[str, str], int] = {}
+        self.route_admits: dict[tuple[str, str], Callable[[Headers], bool]] = {}
         for route in route_ceilings:
             ceiling = route.max_body_bytes
             if ceiling > spool_budget_bytes:
@@ -224,9 +244,11 @@ class RequestBodyLimitMiddleware:
                 )
                 ceiling = spool_budget_bytes
             self.route_ceilings[(route.method.upper(), route.path)] = ceiling
+            if route.admits is not None:
+                self.route_admits[(route.method.upper(), route.path)] = route.admits
 
     def ceiling_for(self, scope: Scope, *, multipart: bool) -> int:
-        """The body ceiling of this request: the route's own for a multipart body, else the global one."""
+        """The body ceiling of this request: the route's own for a multipart body it admits, else the global one."""
         method: str = scope.get("method", "")
         path: str = scope.get("path", "")
         for route in self.pattern_ceilings:
@@ -234,8 +256,14 @@ class RequestBodyLimitMiddleware:
                 return route.max_body_bytes
         if not multipart:
             return self.non_multipart_max_body_bytes
-        own = self.route_ceilings.get((method.upper(), path))
-        return own if own is not None else self.max_body_bytes
+        key = (method.upper(), path)
+        own = self.route_ceilings.get(key)
+        if own is None:
+            return self.max_body_bytes
+        admits = self.route_admits.get(key)
+        if admits is not None and not _admitted(admits, Headers(scope=scope)):
+            return self.max_body_bytes
+        return own
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         inner: ASGIApp = self.app
