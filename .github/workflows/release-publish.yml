@@ -183,7 +183,7 @@ jobs:
     # Gate the draft -> published flip on the asset being in place; see the
     # comment block on openapi-asset above.
     needs: openapi-asset
-    uses: nolte/gh-plumbing/.github/workflows/reusable-release-publish.yml@d664e75afc4d57de958af926987f842c1fc1f420 # v2.3.1
+    uses: nolte/gh-plumbing/.github/workflows/reusable-release-publish.yml@a4655795b1c9927947db97467d30d9e7c5868384 # v2.4.0
     with:
       tag: ${{ inputs.tag }}
       dry_run: ${{ inputs.dry_run }}
