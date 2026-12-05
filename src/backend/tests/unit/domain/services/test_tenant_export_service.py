@@ -1647,18 +1647,39 @@ class TestAnExportTheImportWouldRefuseIsNotImportable:
 
     def test_the_run_reads_its_archive_back_with_the_imports_reader(self, world, monkeypatch) -> None:
         """The read-back is the import's own call (``_read_archive``), not a copy of its bounds."""
-        service = world.build()
-        read: list[int] = []
+        service = world.build(_ArchiveStore(attachments=_photos(world, 3, size=64 * 1024)))
+        read: list[Any] = []
         real = service._read_archive
 
-        def spy(source: Any) -> Any:
-            read.append(1)
-            return real(source)
+        def spy(source: Any, **kwargs: Any) -> Any:
+            archive = real(source, **kwargs)
+            read.append((kwargs, archive))
+            return archive
 
         monkeypatch.setattr(service, "_read_archive", spy)
 
         assert _export(world, service).status == "completed"
-        assert read == [1]
+        assert len(read) == 1
+        kwargs, archive = read[0]
+        # #3140 — the read-back streams the objects: their sizes are checked, their bytes are never held.
+        assert kwargs == {"keep_objects": False}
+        assert archive.objects == {}
+        assert sorted(archive.object_sizes.values()) == [64 * 1024] * 3
+
+    def test_an_unexpected_failure_of_the_read_back_ends_the_export_internal_error(self, world, monkeypatch) -> None:
+        """Not only the reader's refusal: any exception of the read-back ends the run ``failed`` (#3140 review)."""
+        service = world.build()
+
+        def broken(*_: Any, **__: Any) -> Any:
+            raise RuntimeError("reader bug")
+
+        monkeypatch.setattr(service, "_read_archive", broken)
+
+        done = _export(world, service)
+
+        assert (done.status, done.failure_reason) == ("failed", "internal_error")
+        assert done.storage_key is None
+        assert _no_archive_stored(world)
 
 
 def _corrupt_zip() -> bytes:

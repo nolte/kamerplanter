@@ -139,9 +139,24 @@ storage:
 # To take archives up to N MiB, set importMaxUploadMb: N (the budget follows),
 # raise persistence.backend-tmp.sizeLimit above the new budget and
 # persistence.celery-worker-tmp.sizeLimit to at least 2 x (N + maxFileSizeMb + 1)
-# MiB (bjw-s does not template sizeLimit), and the worker's memory limit — it
-# holds an archive in memory while it verifies it. A disk emptyDir past its
+# MiB (bjw-s does not template sizeLimit), and the worker's memory limit by
+# 2 x (N - 512) MiB (see "THE WORKER'S MEMORY" below). A disk emptyDir past its
 # sizeLimit gets the pod evicted, so keep /tmp larger than the limit.
+#
+# THE WORKER'S MEMORY (#3140). The export streams its objects into the archive
+# and its read-back checks every object in chunks without keeping it (measured:
+# +4 MiB for 200 MiB of photos). The IMPORT holds the archive's objects in
+# memory, once (measured: +203 MiB for 200 MiB of photos; the EXIF strip
+# replaces them one by one, no second copy), plus the parsed documents — about
+# 5.4 x their bytes (measured: +316 MiB for 59 MiB of JSONL), at the reader's
+# 128 MiB document ceiling about 700 MiB; the export's read-back parses them
+# the same way. The worker runs two tasks at once (--concurrency=2): two
+# imports of photo archives at the limit (documents a few MiB) need about
+# 2 x (512 + 50) MiB plus the worker's processes, which 2Gi holds. Two imports
+# whose documents both reach the reader's ceiling would need about 2.9 GiB:
+# the worker is OOM-killed, the task is lost and the stale sweep ends the
+# import after six hours (IMPORT_ABANDONED). Start large imports one at a
+# time; the limit stays 2Gi (REQ-056 AK-54).
 #
 # ``signingSecret`` names an OPTIONAL Secret key holding
 # TENANT_EXPORT_SIGNING_SECRET (at least 32 characters, e.g.
@@ -1672,7 +1687,8 @@ controllers:
               failureThreshold: 3
         # The worker does the same in-memory Pillow image decoding as the
         # backend (thumbnail generation §8.2), so 512Mi OOMKills it under load.
-        # Match the backend's 2Gi headroom.
+        # Match the backend's 2Gi headroom (REQ-056 AK-54 pins it; what a tenant
+        # import needs of it: tenantExport, "THE WORKER'S MEMORY").
         resources:
           requests:
             cpu: 100m

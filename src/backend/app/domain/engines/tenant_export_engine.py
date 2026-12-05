@@ -1123,6 +1123,7 @@ def read_tenant_archive(
     max_rows_per_part: int | None = None,
     max_rows: int | None = None,
     max_compression_ratio: int | None = None,
+    keep_objects: bool = True,
 ) -> TenantArchive:
     """Verify and parse an archive: directory bounds, format, every checksum, every part listed.
 
@@ -1139,6 +1140,11 @@ def read_tenant_archive(
 
     A bound left ``None`` is this module's constant, read when the archive is read — the import and the
     export's importability check (REQ-056 §8.3 v1.9) pass none of them and therefore always apply the same ones.
+
+    With ``keep_objects=False`` every ``objects/`` entry is decompressed in chunks, its checksum and length
+    taken on the way, and its bytes dropped (#3140): the verdict is the same — the same bounds, the same
+    checksum and path checks, ``TenantArchive.object_sizes`` filled the same — but ``TenantArchive.objects``
+    stays empty, so a verdict over a large archive holds no object in memory (the export's read-back).
     """
     total = min(max_uncompressed_bytes or MAX_UNCOMPRESSED_BYTES, MAX_UNCOMPRESSED_BYTES)
     limits = _ReadLimits(
@@ -1151,7 +1157,7 @@ def read_tenant_archive(
         ratio=MAX_COMPRESSION_RATIO if max_compression_ratio is None else max_compression_ratio,
     )
     try:
-        return _read(source, limits, signing_key)
+        return _read(source, limits, signing_key, keep_objects=keep_objects)
     except TenantArchiveError:
         raise
     except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, NotImplementedError, EOFError, OSError) as exc:
@@ -1191,7 +1197,24 @@ def _check_directory(infos: dict[str, zipfile.ZipInfo], limits: _ReadLimits) -> 
         )
 
 
-def _read(source: IO[bytes], limits: _ReadLimits, signing_key: bytes | None) -> TenantArchive:
+#: Chunk in which a streamed object is decompressed and hashed (:func:`_streamed_digest`).
+_STREAM_CHUNK = 1024 * 1024
+
+
+def _streamed_digest(archive: zipfile.ZipFile, name: str) -> tuple[str, int]:
+    """``(sha256 hex, length)`` of one entry, decompressed in chunks — the bytes are never held (#3140)."""
+    digest = hashlib.sha256()
+    length = 0
+    with archive.open(name) as handle:
+        while chunk := handle.read(_STREAM_CHUNK):
+            digest.update(chunk)
+            length += len(chunk)
+    return digest.hexdigest(), length
+
+
+def _read(
+    source: IO[bytes], limits: _ReadLimits, signing_key: bytes | None, *, keep_objects: bool = True
+) -> TenantArchive:
     archive = zipfile.ZipFile(source)
     with archive:
         listed_infos: list[zipfile.ZipInfo] = archive.infolist()
@@ -1231,6 +1254,7 @@ def _read(source: IO[bytes], limits: _ReadLimits, signing_key: bytes | None) -> 
                 entries=[*(f"unlisted:{name}" for name in unlisted), *(f"missing:{name}" for name in missing)],
             )
         contents: dict[str, bytes] = {}
+        streamed: dict[str, int] = {}
         ignored: dict[str, int] = {}
         mismatched: list[str] = []
         listed_files: dict[str, Any] = files
@@ -1241,8 +1265,13 @@ def _read(source: IO[bytes], limits: _ReadLimits, signing_key: bytes | None) -> 
                 stated_rows = entry.get("rows")
                 ignored[name] = stated_rows if isinstance(stated_rows, int) and stated_rows >= 0 else 0
                 continue
-            data = archive.read(name)
             expected: Any = entry.get("sha256")
+            if not keep_objects and name[: len(OBJECTS_DIR)] == OBJECTS_DIR:
+                actual, streamed[name] = _streamed_digest(archive, name)
+                if expected is None or actual != expected:
+                    mismatched.append(name)
+                continue
+            data = archive.read(name)
             if expected is None or hashlib.sha256(data).hexdigest() != expected:
                 mismatched.append(name)
             contents[name] = data
@@ -1250,7 +1279,14 @@ def _read(source: IO[bytes], limits: _ReadLimits, signing_key: bytes | None) -> 
             raise TenantArchiveError(
                 "IMPORT_CHECKSUM_MISMATCH", "a part of the archive does not match its checksum", entries=mismatched
             )
-    return _assemble(manifest, contents, limits, verified=_signature_valid(manifest, signing_key), ignored=ignored)
+    return _assemble(
+        manifest,
+        contents,
+        limits,
+        verified=_signature_valid(manifest, signing_key),
+        ignored=ignored,
+        streamed=streamed,
+    )
 
 
 def _signature_valid(manifest: dict[str, Any], signing_key: bytes | None) -> bool:
@@ -1270,7 +1306,9 @@ def _assemble(
     *,
     verified: bool,
     ignored: dict[str, int] | None = None,
+    streamed: dict[str, int] | None = None,
 ) -> TenantArchive:
+    """The parsed archive; *streamed* names the ``objects/`` parts read without their bytes, with their length."""
     if TENANT_NAME not in contents:
         raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive has no tenant.json")
     tenant = _loads(contents[TENANT_NAME], TENANT_NAME)
@@ -1280,6 +1318,7 @@ def _assemble(
     collections: dict[str, list[dict[str, Any]]] = {}
     edges: dict[str, list[dict[str, Any]]] = {}
     objects: dict[str, bytes] = {}
+    object_sizes: dict[str, int] = {}
     members: list[TenantArchiveMember] = []
     rows_left = limits.rows
     budget = _NodeBudget(MAX_JSON_NODES)
@@ -1307,12 +1346,13 @@ def _assemble(
             _require_name(collection, name)
             edges[collection] = parsed_rows(data, name)
         elif name.startswith(OBJECTS_DIR):
-            path = name[len(OBJECTS_DIR) :]
-            if not _OBJECT_PATH.match(path) or ".." in path.split("/"):
-                raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"object path not allowed: {name}")
+            path = _object_path(name)
             objects[path] = data
+            object_sizes[path] = len(data)
         else:
             raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"unknown archive part: {name}")
+    for name, length in (streamed or {}).items():
+        object_sizes[_object_path(name)] = length
     return TenantArchive(
         format=ARCHIVE_FORMAT,
         source_tenant_key=source_tenant_key,
@@ -1322,9 +1362,18 @@ def _assemble(
         edges=edges,
         members=members,
         objects=objects,
+        object_sizes=object_sizes,
         verified=verified,
         ignored_parts=ignored or {},
     )
+
+
+def _object_path(name: str) -> str:
+    """The storage path of an ``objects/`` part — refused when it is no path this installation stores."""
+    path = name[len(OBJECTS_DIR) :]
+    if not _OBJECT_PATH.match(path) or ".." in path.split("/"):
+        raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"object path not allowed: {name}")
+    return path
 
 
 def is_ignored_part(name: str) -> bool:

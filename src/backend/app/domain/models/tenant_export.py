@@ -17,7 +17,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.common.enums import AdminScope, TenantRole
 
@@ -152,6 +152,10 @@ class TenantArchive(BaseModel):
     edges: dict[str, list[dict[str, object]]] = Field(default_factory=dict)
     members: list[TenantArchiveMember] = Field(default_factory=list)
     objects: dict[str, bytes] = Field(default_factory=dict)
+    #: The unpacked length of every ``objects/`` part, by path, as read from the archive — filled whether the
+    #: reader kept the bytes in ``objects`` or only streamed them (``read_tenant_archive(keep_objects=False)``,
+    #: the export's read-back, #3140). The object checks read sizes from here, never ``len(objects[...])``.
+    object_sizes: dict[str, int] = Field(default_factory=dict)
     #: The manifest carries this installation's signature and it matches (SEC-003). ``False`` for an
     #: archive another installation wrote, an unsigned one, or one changed after it was signed: its
     #: content is then only as trustworthy as the person who handed it over.
@@ -159,6 +163,13 @@ class TenantArchive(BaseModel):
     #: Optional parts this reader lists but does not read (``timeseries/readings.csv``, #2138), with
     #: the row count the manifest states — reported, never imported.
     ignored_parts: dict[str, int] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _sizes_of_kept_objects(self) -> TenantArchive:
+        """A kept object always has its size: an archive built from ``objects`` alone is checked like one read."""
+        for path, data in self.objects.items():
+            self.object_sizes.setdefault(path, len(data))
+        return self
 
 
 class TenantImportOutcome(BaseModel):

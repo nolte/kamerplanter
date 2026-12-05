@@ -547,6 +547,13 @@ class TenantExportService:
             except TenantArchiveError as exc:
                 logger.info("tenant_export.not_importable", tenant=log_tenant(claimed.tenant_key), code=exc.code)
                 return self._fail_export(claimed, "not_importable", detail=str(exc), entries=exc.entries)
+            except Exception as exc:  # noqa: BLE001 - any other failure of the read-back ends the run, never `running`
+                logger.error(
+                    "tenant_export.read_back_failed",
+                    tenant=log_tenant(claimed.tenant_key),
+                    error_type=type(exc).__name__,
+                )
+                return self._fail_export(claimed, "internal_error")
             target.seek(0)
             try:
                 await self._storage.put_object(
@@ -606,9 +613,14 @@ class TenantExportService:
         values, the per-entry object limit) and its object check (:meth:`_check_objects`); ``timeseries/`` is
         skipped by the reader as on import. Raises the reader's :class:`TenantArchiveError`, whose message
         names the violated limit. The parsed archive is discarded at once.
+
+        Objects are streamed (``keep_objects=False``, #3140): each is decompressed in chunks, its checksum and
+        length checked, its bytes dropped — the same verdict as the import's, without holding the archive's
+        photos in the worker's memory. Not covered: the import's structure and document validation and its
+        image decoding (:meth:`_with_stored_bodies`), which depend on the target installation.
         """
         archive_file.seek(0)
-        archive = self._read_archive(archive_file)
+        archive = self._read_archive(archive_file, keep_objects=False)
         self._check_objects(archive)
 
     async def write_archive(
@@ -913,7 +925,7 @@ class TenantExportService:
             raise NotFoundError("TenantImportRequest", import_key)
         return request
 
-    def _read_archive(self, source: IO[bytes]) -> TenantArchive:
+    def _read_archive(self, source: IO[bytes], *, keep_objects: bool = True) -> TenantArchive:
         """The import's archive reader with the import's bounds — one call, shared by the import and the export.
 
         SEC-R2-01 — the unpacked total is the reader's fixed ceiling (``MAX_UNCOMPRESSED_BYTES``), not a multiple
@@ -923,7 +935,10 @@ class TenantExportService:
         import would refuse never completes (REQ-056 §8.3 v1.9).
         """
         return read_tenant_archive(
-            source, max_entry_bytes=self._max_object_bytes or self._max_upload, signing_key=self._signing_key
+            source,
+            max_entry_bytes=self._max_object_bytes or self._max_upload,
+            signing_key=self._signing_key,
+            keep_objects=keep_objects,
         )
 
     def _verified_archive(self, upload: IO[bytes]) -> TenantArchive:
@@ -975,10 +990,10 @@ class TenantExportService:
             if mime in _NEVER_IMPORTED_TYPES or mime not in allowed:
                 refused.append(f"attachments/{document.get('_key')}: {mime or 'no type'}")
             types[path] = mime
-        for path, data in archive.objects.items():
+        for path, size in archive.object_sizes.items():
             if path not in types:
                 refused.append(f"objects/{path}: no attachment of the archive names it")
-            elif self._max_object_bytes is not None and len(data) > self._max_object_bytes:
+            elif self._max_object_bytes is not None and size > self._max_object_bytes:
                 refused.append(f"objects/{path}: larger than the object limit")
         if refused:
             raise TenantArchiveError(
@@ -1383,15 +1398,19 @@ class TenantExportService:
         same way an upload's is. A strippable image that does not decode as its claimed type, or lies above the
         stored-object ceiling, refuses the import (``IMPORT_FORMAT_UNSUPPORTED``, nothing is written); every other
         admitted type is kept unchanged (``imported_object_body``).
+
+        Object by object, in place (#3140): each stored body replaces its archive object as soon as it exists, so
+        the run holds the archive's objects plus one body - never a second full set beside the first. A refusal
+        discards the archive, half-replaced or not.
         """
         if self._stored_body is None or not archive.objects:
             return archive
         types = self._object_types(archive)
-        objects: dict[str, bytes] = {}
+        objects = archive.objects
         refused: list[str] = []
-        for path, data in archive.objects.items():
+        for path in list(objects):
             try:
-                objects[path] = self._stored_body(data, (types.get(path) or "").lower().strip())
+                objects[path] = self._stored_body(objects[path], (types.get(path) or "").lower().strip())
             except ImagePixelLimitError:
                 refused.append(f"objects/{path}: larger than the image pixel limit")
             except UnreadableImageError:
@@ -1400,7 +1419,7 @@ class TenantExportService:
             raise TenantImportRefusedError(
                 "IMPORT_FORMAT_UNSUPPORTED", "the archive carries images this installation does not accept", refused
             )
-        return archive.model_copy(update={"objects": objects})
+        return archive
 
     @staticmethod
     def _object_types(archive: TenantArchive) -> dict[str, str]:
