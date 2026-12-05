@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: measured
-measured_on: '2026-11-30'
-measured_at_commit: 936894aea54b60c760d5a156ec736ccb0bef93cf
-replay_seconds: 2060
+measured_on: '2026-12-05'
+measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
+replay_seconds: 2751
 job_spec_sha256: dea3dab0150382768ac981b6323314c4afa6539cccfc3e9de83790f6f8695587
 invocations:
 - command: task typecheck

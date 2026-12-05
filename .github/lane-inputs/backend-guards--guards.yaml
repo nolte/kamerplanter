@@ -9,23 +9,23 @@ job: guards
 gate:
   kind: unfiltered
 status: measured
-measured_on: '2026-11-30'
-measured_at_commit: 936894aea54b60c760d5a156ec736ccb0bef93cf
-replay_seconds: 2110
-job_spec_sha256: 77aaf57ea0360e11b2fac002678497fd0359357adcfb2f17028ffb2777a5797f
+measured_on: '2026-12-05'
+measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
+replay_seconds: 1226
+job_spec_sha256: db74e95b0851fe34db9e2fcd95c155bb838efefa6124fa86adbc1b8e19fe46c1
 invocations:
 - command: pytest tests/unit/api tests/unit/guards tests/unit/test_seed_catalogue_page_size_check.py tests/unit/entrypoints
     tests/unit/test_route_role_guards_check.py tests/unit/domain/services/test_oauth_auto_link_claim.py tests/unit/test_e2e_a11y_helpers.py
     tests/unit/test_e2e_seed_log_redaction.py tests/unit/test_e2e_tc_id_scope.py tests/unit/test_gherkin_line_classification.py
-    tests/unit/test_reach_garden_plan_helpers.py tests/contracts/test_plant_property_enum_sync.py tests/contracts/test_dashboard_widgets_contract.py
-    tests/contracts/test_notification_channels_contract.py tests/api/test_notification_act_role_gate.py -q --max-skipped 0
-    -m 'not advisory'
+    tests/unit/test_reach_garden_plan_helpers.py tests/unit/test_stale_image_upstreams_check.py tests/contracts/test_plant_property_enum_sync.py
+    tests/contracts/test_dashboard_widgets_contract.py tests/contracts/test_notification_channels_contract.py tests/contracts/test_termination_options_fixture.py
+    tests/api/test_notification_act_role_gate.py -q --max-skipped 0
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env:
   - KAMERPLANTER_MODE=full
-  untracked_reads_dropped: 7541
+  untracked_reads_dropped: 7544
 subprocesses:
 - awk
 - bash
@@ -222,7 +222,6 @@ reads:
 - .github/lane-inputs/api-docs--openapi-export-lint.yaml
 - .github/lane-inputs/backend--dependency-gates.yaml
 - .github/lane-inputs/backend--lint-test.yaml
-- .github/lane-inputs/backend-guards--guards.yaml
 - .github/lane-inputs/backend-guards--integration.yaml
 - .github/lane-inputs/docker-lint-build--build-backend.yaml
 - .github/lane-inputs/docker-lint-build--build-embedding-service.yaml
@@ -7772,6 +7771,7 @@ test_modules:
 - src/backend/tests/contracts/test_dashboard_widgets_contract.py
 - src/backend/tests/contracts/test_notification_channels_contract.py
 - src/backend/tests/contracts/test_plant_property_enum_sync.py
+- src/backend/tests/contracts/test_termination_options_fixture.py
 - src/backend/tests/unit/api/test_admin_membership_add_step_up.py
 - src/backend/tests/unit/api/test_admin_pest_contributions_router.py
 - src/backend/tests/unit/api/test_admin_platform_erasure_routing.py
@@ -8021,5 +8021,6 @@ test_modules:
 - src/backend/tests/unit/test_reach_garden_plan_helpers.py
 - src/backend/tests/unit/test_route_role_guards_check.py
 - src/backend/tests/unit/test_seed_catalogue_page_size_check.py
+- src/backend/tests/unit/test_stale_image_upstreams_check.py
 readers: {}
 readers_scope_sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

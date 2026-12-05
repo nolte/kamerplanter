@@ -313,6 +313,19 @@ jobs:
         # the module runs here (twelve tests, about a second) rather than the path
         # moving into backend.yml's filter, which would start only the advisory
         # full suite and no required check (lane-inputs run 41237292582).
+        #
+        # Two more readers for the same reason (lane-inputs run 46437853861):
+        # tests/unit/test_stale_image_upstreams_check.py (#3060) walks the WHOLE
+        # checkout in TestTheRealCheckout — on purpose, because the inventory of
+        # pinned images must not miss a Dockerfile or values file wherever it
+        # lives — so it reads every top-level path, and a new pin under docker/,
+        # .pins/ or src/frontend/ can break it. Narrowing the walk would remove
+        # exactly what that class guards, and selecting every top-level path in
+        # backend.yml's filter would unfilter that lane. And
+        # tests/contracts/test_termination_options_fixture.py reads the frontend
+        # fixture src/frontend/src/test/fixtures/terminationOptions.json, which a
+        # frontend-only pull request changes without starting backend.yml (#1741).
+        # Together about fifteen seconds, no service, no skip.
         run: >-
           pytest tests/unit/api tests/unit/guards
           tests/unit/test_seed_catalogue_page_size_check.py
@@ -324,9 +337,11 @@ jobs:
           tests/unit/test_e2e_tc_id_scope.py
           tests/unit/test_gherkin_line_classification.py
           tests/unit/test_reach_garden_plan_helpers.py
+          tests/unit/test_stale_image_upstreams_check.py
           tests/contracts/test_plant_property_enum_sync.py
           tests/contracts/test_dashboard_widgets_contract.py
           tests/contracts/test_notification_channels_contract.py
+          tests/contracts/test_termination_options_fixture.py
           tests/api/test_notification_act_role_gate.py
           -q --max-skipped 0
 

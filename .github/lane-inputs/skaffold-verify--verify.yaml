@@ -9,9 +9,9 @@ job: verify
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-11-30'
-measured_at_commit: 936894aea54b60c760d5a156ec736ccb0bef93cf
-replay_seconds: 79
+measured_on: '2026-12-05'
+measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
+replay_seconds: 135
 job_spec_sha256: e41c6e88caf56ef24a8f453336bbd09cc0b45b8c0604b9cf0260fe0e22504690
 invocations:
 - command: helm dependency build helm/kamerplanter
