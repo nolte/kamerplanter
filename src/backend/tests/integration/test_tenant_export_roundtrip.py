@@ -617,7 +617,7 @@ def test_a_missing_catalogue_entry_fails_the_run_and_writes_nothing(source, targ
     )
     stored = target.collection("tenant_import_requests").get(finished.key)
     assert stored["failure_entries"] == stored["missing_catalog_entries"] == ["pests/pest-1"]
-    assert stored["upload_storage_key"] is None
+    assert "upload_storage_key" not in stored  # keepNull: false drops the cleared key
     assert target.collection("tenants").count() == tenants_before
     assert target.collection("tenant_import_requests").count() == 1
 
