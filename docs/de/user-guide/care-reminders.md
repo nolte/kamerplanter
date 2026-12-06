@@ -124,8 +124,8 @@ Die häufigste Ursache für eine „fehlende" Erinnerung ist einer der folgenden
 
 Das System passt Gießintervalle automatisch an die Jahreszeit an:
 
-- **Nordhalbkugel**: Winter = Dezember–Februar
-- **Südhalbkugel**: Winter = Juni–August
+- **Nordhalbkugel**: Winter = November–Februar
+- **Südhalbkugel**: Winter = Mai–August
 
 Das effektive Gießintervall berechnet sich in den Wintermonaten als:
 
