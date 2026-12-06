@@ -20,6 +20,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.remote.webelement import WebElement
+from selenium.webdriver.support.ui import WebDriverWait
 
 from .base_page import BasePage
 
@@ -552,12 +553,39 @@ def set_phone_viewport(driver: WebDriver, width: int = 390, height: int = 844) -
         driver.set_window_size(width, height)
         inner = driver.execute_script("return [window.innerWidth, window.innerHeight];")
         driver.set_window_size(width + (width - int(inner[0])), height + (height - int(inner[1])))
-    inner = driver.execute_script("return [window.innerWidth, window.innerHeight];")
-    actual = (int(inner[0]), int(inner[1]))
-    if actual != (width, height):
-        raise AssertionError(
-            f"the browser would not take a {width}x{height} viewport, it has {actual}"
+    # The read-back waits for the viewport to settle (#3032 family): under mobile emulation Chrome zooms the page
+    # out until the document's content fits (``innerWidth`` grows, ``visualViewport.scale`` drops below 1) and
+    # recomputes that on the next layout, so a read taken in the very frame of the override can still see the
+    # content of the previous - wider - layout (nightly 2026-12-06, full-tablet: 445x964 = 390x844 / 0.876 in two
+    # tests, a mobile-profile session at the same size passed). The wait polls the read-back only; the override is
+    # not re-issued, and a viewport that never reaches the size still fails loudly below.
+    read_inner = "return [window.innerWidth, window.innerHeight];"
+    actual = (-1, -1)
+
+    def _settled(d: WebDriver) -> bool:
+        nonlocal actual
+        inner = d.execute_script(read_inner)
+        actual = (int(inner[0]), int(inner[1]))
+        return actual == (width, height)
+
+    try:
+        WebDriverWait(driver, 5, poll_frequency=0.1).until(_settled)
+    except TimeoutException as exc:
+        probe = driver.execute_script(
+            "var vv = window.visualViewport, w = 0, who = null;"
+            "document.querySelectorAll('body *').forEach(function (e) {"
+            " var r = e.getBoundingClientRect();"
+            " if (r.right > w) { w = r.right; who = e.tagName + '#' + (e.id || '') + '.' + (e.getAttribute('class') || ''); }"
+            "});"
+            "return {dpr: window.devicePixelRatio, scale: vv ? vv.scale : null,"
+            " scrollWidth: document.documentElement.scrollWidth, rightmost: w, who: who, url: location.href};"
         )
+        raise AssertionError(
+            f"the browser would not take a {width}x{height} viewport, it has {actual} after 5 s "
+            f"(device emulation {_device_emulation_active()}; read-back from the page: {probe}) - a page scale "
+            f"below 1 with scrollWidth near the width means the content is wider than the viewport and the mobile "
+            f"emulation zoomed out to fit it; the widest element is named by 'who'"
+        ) from exc
     return actual
 
 
