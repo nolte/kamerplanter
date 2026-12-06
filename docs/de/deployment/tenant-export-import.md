@@ -202,7 +202,7 @@ Zu dieser Prüfung gehört die **Dokumentprüfung**: Der Worker hält jeden Date
 | `422 VALIDATION_ERROR` | der gewählte Plan existiert nicht, oder der Body enthält ein unbekanntes Feld | `plan_key` korrigieren |
 | `422 MEMBER_LIMIT_REACHED` | der Plan lässt weniger Mitglieder zu, als der neue Garten hätte — gezählt werden alle zugeordneten Konten und der Eigentümer (bekommt kein Mitglied Leitung mit Verwaltung, bist das du) | weniger Mitglieder zuordnen oder einen Plan mit mehr Mitgliedern wählen |
 | `429` | mehr als `RATE_LIMIT_TENANT_IMPORT` Import-Anfragen | später erneut |
-| `503 IMPORT_DISPATCH_FAILED` | der Server konnte den Start nicht an den Hintergrundprozess übergeben (zum Beispiel weil die Warteschlange nicht erreichbar war); der Import wartet wieder auf seinen Start, `failure_reason` nennt den Code | in ein paar Minuten erneut starten; bleibt es dabei, Worker und Valkey prüfen |
+| `503 IMPORT_DISPATCH_FAILED` | der Server konnte den Start nicht an den Hintergrundprozess übergeben (zum Beispiel weil die Warteschlange nicht erreichbar war); der Import wartet wieder auf seinen Start ohne Zuordnung, Plan und Startenden, `failure_reason` nennt den Code | in ein paar Minuten erneut starten; bleibt es dabei, Worker und Valkey prüfen |
 
 **Im Lauf** liest der Worker das gespeicherte Archiv erneut, prüft, dass es noch genau das hochgeladene ist, und prüft es noch einmal wie in der Vorprüfung. Dann prüft er, dass jedes zugeordnete Konto noch aktiv ist und du noch Plattform-Admin bist, und hält das Archiv gegen die Kontingente des Plans, bevor er den Garten anlegt. Scheitert der Lauf, entsteht kein Garten, und der Import wartet wieder auf seinen Start (siehe [Nach einem gescheiterten Lauf erneut starten](#erneut-starten)):
 

@@ -251,6 +251,10 @@ class _Store:
     def existing_global_keys(self, collection: str, keys: list[str], *, any_row: bool = False) -> set[str]:
         return {key for key in keys if f"{collection}/{key}" in _TARGET_CATALOGUE}
 
+    def remove_documents(self, collection: str, keys: list[str]) -> int:
+        """A rollback's removal: nothing was written by the double, so nothing is removed (SCR-008)."""
+        return 0
+
 
 #: The target's catalogue the plain store double knows: the species every valid plant row of an archive names.
 _TARGET_CATALOGUE = frozenset({"species/sp-known"})
@@ -305,6 +309,14 @@ class _Storage:
     async def delete_object(self, key):
         self.objects.pop(key, None)
         self.deleted.append(key)
+
+    async def delete_prefix(self, prefix: str) -> int:
+        """A rollback's removal of the new tenant's objects (SCR-008): a missing method is no silent no-op."""
+        gone = [key for key in self.objects if key.startswith(prefix)]
+        for key in gone:
+            del self.objects[key]
+        self.deleted.extend(gone)
+        return len(gone)
 
 
 class _StepUp:
@@ -2685,6 +2697,63 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
             _start(service, checked.key or "", OWNER_MAPPING, requester=ADMIN_B)
         assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
 
+    def test_two_admins_starting_at_once_the_compare_and_set_lets_one_through(self, world, monkeypatch) -> None:
+        """SCR-005 — both read ``awaiting_start``; the other start lands between this read and this write."""
+        dispatched: list[str] = []
+        service = world.build(dispatch_import=dispatched.append)
+        checked = _prechecked(service, _archive_bytes())
+        _confirm(service, checked.key or "", ADMIN_B)
+        real_get = world.imports.get
+        others = {"old-lead": {"account_key": "u-lead", "role": "lead", "admin_scopes": ["management"]}}
+
+        def read_then_started_by_the_other(key: str) -> Any:
+            row = real_get(key)
+            world.imports.update_fields(
+                key, {"status": "queued", "started_by_user_key": "u-admin", "member_grants": others}
+            )
+            return row
+
+        monkeypatch.setattr(world.imports, "get", read_then_started_by_the_other)
+        dispatched.clear()
+
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, checked.key or "", VIEWER_MAPPING, requester=ADMIN_B)
+
+        assert (refused.value.error_code, refused.value.status_code) == ("IMPORT_NOT_STARTABLE", 409)
+        assert dispatched == []  # no second run
+        kept = world.imports.rows[checked.key or ""]
+        assert (kept.status, kept.started_by_user_key, kept.member_grants["old-lead"].role) == (
+            "queued",
+            "u-admin",
+            "lead",
+        )
+        row = world.audit.rows[-1]
+        assert (row["outcome"], row["actor_user_key"]) == ("refused:IMPORT_NOT_STARTABLE", "u-admin-b")
+        assert not any(r["outcome"] == "started" for r in world.audit.rows)
+
+    def test_an_entry_the_account_erasure_anonymised_is_refused_by_the_start(self, world) -> None:
+        """SCR-002 — ``_anonymized`` names nobody: the start refuses the row, not the run, and the record waits."""
+        from app.domain.models.privacy import ANONYMIZED_MARKER
+
+        dispatched: list[str] = []
+        service = world.build(dispatch_import=dispatched.append)
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        preview = [member.model_dump() for member in checked.member_preview]
+        preview[0]["user_key"] = ANONYMIZED_MARKER  # what the erasure executor writes into the subject's entry
+        world.imports.update_fields(checked.key or "", {"member_preview": preview})
+        dispatched.clear()
+        mapping = {ANONYMIZED_MARKER: {"email": "lead@example.com", "role": "lead", "admin_scopes": ["management"]}}
+
+        with pytest.raises(TenantImportRefusedError) as refused:
+            _start(service, checked.key or "", mapping)
+
+        assert refused.value.error_code == "IMPORT_MEMBER_NOT_FOUND"
+        assert _reasons_of(refused.value) == [ANONYMIZED_MARKER]
+        kept = world.imports.rows[checked.key or ""]
+        assert (kept.status, kept.member_grants, kept.started_by_user_key) == ("awaiting_start", {}, None)
+        assert dispatched == []
+        assert world.audit.rows[-1]["outcome"] == "refused:IMPORT_MEMBER_NOT_FOUND"
+
     def test_until_f33_a_precheck_waiting_six_hours_is_ended_by_the_stale_sweep(self, world) -> None:
         """Interim (F-17 acceptance-6, pinned here; F-33 replaces it with 24 hours after the upload)."""
         service = world.build()
@@ -2796,6 +2865,38 @@ class TestTheSweepTakesOnlyARecordNobodyRevived:
         assert world.imports.rows[started.key or ""].status == "cleanup_pending"
 
 
+class TestTheSweepCountsOnlyWhatItEnded:
+    """SCR-010 — a cleanup whose return to the start lost its record to another writer is not counted."""
+
+    def test_a_cleanup_whose_return_lost_its_record_is_not_counted(self, world, monkeypatch) -> None:
+        from app.domain.services.tenant_export_service import ImportCleanupPendingError
+
+        service = world.build()
+        started = _import(service, _archive_bytes(), OWNER_MAPPING)
+        world.tenants.by_key["t-half"] = Tenant(
+            _key="t-half", name="Half", slug="half", owner_user_key="u-admin", status=TenantStatus.IMPORTING
+        )
+
+        async def incomplete_rollback(*_: Any, **__: Any) -> Any:
+            raise ImportCleanupPendingError("t-half", "IMPORT_FAILED")
+
+        monkeypatch.setattr(service, "import_archive", incomplete_rollback)
+        pending = run_async(service.run_import(started.key or ""))
+        assert pending is not None and pending.status == "cleanup_pending"
+        del world.tenants.by_key["t-half"]  # the sweep's erasure took the tenant
+        real_transition = world.imports.transition
+
+        def another_writer_first(key: str, **kwargs: Any) -> Any:
+            if kwargs["fields"].get("status") == "awaiting_start":
+                world.imports.update_fields(key, {"status": "failed"})
+            return real_transition(key, **kwargs)
+
+        monkeypatch.setattr(world.imports, "transition", another_writer_first)
+
+        assert run_async(service.expire())["abandoned_imports"] == 0
+        assert world.imports.rows[started.key or ""].status == "failed"
+
+
 class TestTheOriginIsShownLikeTheNames:
     """SEC-002 — the origin names the source tenant (a personal one after its owner): ended records drop it."""
 
@@ -2881,6 +2982,49 @@ class TestAStartTheBrokerRefusedWaitsAgain:
         assert world.audit.rows[-1]["outcome"] == "refused:IMPORT_DISPATCH_FAILED"
         service._dispatch_import = calls.append  # the broker is back
         assert _start(service, checked.key or "", OWNER_MAPPING).status == "queued"
+
+    def test_the_revert_takes_the_whole_start_back(self, world) -> None:
+        """SCR-007 — no plan, starter or start time of a run that never was stays on the record."""
+        from app.common.exceptions import ImportDispatchFailedError
+
+        def broker_down(key: str) -> None:
+            raise ConnectionError("broker down")
+
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        service._dispatch_import = broker_down
+
+        with pytest.raises(ImportDispatchFailedError):
+            _start(service, checked.key or "", OWNER_MAPPING, plan_key="standard")
+
+        kept = world.imports.rows[checked.key or ""]
+        assert (kept.status, kept.member_grants, kept.plan_key, kept.started_by_user_key, kept.started_at) == (
+            "awaiting_start",
+            {},
+            None,
+            None,
+            None,
+        )
+
+    def test_a_run_a_worker_took_despite_the_reported_failure_stands(self, world) -> None:
+        """SCR-007 — the message got through although the broker reported a failure: no 503, no revert."""
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+
+        def sent_but_reported_failed(key: str) -> None:
+            world.imports.transition(key, from_statuses={"queued"}, fields={"status": "running"})  # the worker's claim
+            raise TimeoutError("the broker answered too late")
+
+        service._dispatch_import = sent_but_reported_failed
+
+        started = _start(service, checked.key or "", OWNER_MAPPING)
+
+        assert started.status == "running"
+        kept = world.imports.rows[checked.key or ""]
+        assert (kept.status, kept.started_by_user_key, kept.failure_reason) == ("running", "u-admin", None)
+        assert kept.member_grants["old-lead"].account_key == "u-lead"
+        assert world.audit.rows[-1]["outcome"] == "started"
+        assert not any(row["outcome"] == "refused:IMPORT_DISPATCH_FAILED" for row in world.audit.rows)
 
 
 class TestAConfirmationIsNoActivity:

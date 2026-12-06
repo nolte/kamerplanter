@@ -202,7 +202,7 @@ This check includes the **document check**: the worker holds every record of the
 | `422 VALIDATION_ERROR` | the chosen plan does not exist, or the body holds an unknown field | correct `plan_key` |
 | `422 MEMBER_LIMIT_REACHED` | the plan admits fewer members than the new garden would have — every mapped account and the owner count (if no member gets lead with management, that is you) | map fewer members or choose a plan with more members |
 | `429` | more than `RATE_LIMIT_TENANT_IMPORT` import requests | try again later |
-| `503 IMPORT_DISPATCH_FAILED` | the server could not hand the start to the background process (because the queue was unreachable, for example); the import waits for its start again, `failure_reason` names the code | start again in a few minutes; if it persists, check worker and Valkey |
+| `503 IMPORT_DISPATCH_FAILED` | the server could not hand the start to the background process (because the queue was unreachable, for example); the import waits for its start again without mapping, plan and starter, `failure_reason` names the code | start again in a few minutes; if it persists, check worker and Valkey |
 
 **In the run** the worker reads the stored archive again, checks that it is still exactly the one uploaded, and checks it once more as in the pre-check. Then it checks that every mapped account is still active and that you are still a platform admin, and holds the archive against the plan's quotas before it creates the garden. If the run fails, no garden is created, and the import waits for its start again (see [Starting again after a failed run](#start-again)):
 

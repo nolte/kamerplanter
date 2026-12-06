@@ -148,6 +148,7 @@ from app.domain.interfaces.tenant_export_store import (
 from app.domain.interfaces.tenant_repository import ITenantRepository
 from app.domain.interfaces.user_repository import IUserRepository
 from app.domain.models.membership import Membership
+from app.domain.models.privacy import ANONYMIZED_MARKER
 from app.domain.models.tenant import Tenant
 from app.domain.models.tenant_erasure import TenantErasureEntry
 from app.domain.models.tenant_export import (
@@ -1011,15 +1012,18 @@ class TenantExportService:
     ) -> TenantImportView:
         """Start the import of a pre-checked archive with the mapping and plan the admin confirms (F-17).
 
-        The admin must hold an own confirmation of this archive younger than :data:`IMPORT_CONFIRMATION_TTL`
-        (``401 IMPORT_CONFIRMATION_REQUIRED``, D2) and the record must wait for its start (``409
-        IMPORT_NOT_STARTABLE``). Decided here, from mapping and plan alone: every mapped key is a member the
-        pre-check found, every address an existing, active account with a valid role, each once (row-exact ``422
-        IMPORT_MEMBER_NOT_FOUND``), the plan exists (``422 VALIDATION_ERROR``) and admits the accounts the tenant
-        will be founded with (``422 MEMBER_LIMIT_REACHED``). The role and scopes are the request's, never the
-        archive's (SEC-003). A refusal founds nothing, changes nothing on the record (it stays startable) and is
-        audited ``refused:<code>`` with the archive's hash. An accepted start makes this admin the acting admin of
-        the run (audit actor, fallback owner, acceptance-4); the uploader stays on the record.
+        The admin must hold an own confirmation of this archive younger than :data:`IMPORT_CONFIRMATION_TTL` (``401
+        IMPORT_CONFIRMATION_REQUIRED``, D2) and the record must wait for its start (``409 IMPORT_NOT_STARTABLE``).
+        Decided here, from mapping and plan alone: every mapped key is a member the pre-check found (an entry the
+        account erasure anonymised is none), every address an existing, active account with a valid role, each once
+        (row-exact ``422 IMPORT_MEMBER_NOT_FOUND``), the plan exists (``422 VALIDATION_ERROR``) and admits the
+        accounts the tenant will be founded with (``422 MEMBER_LIMIT_REACHED``). The role and scopes are the
+        request's, never the archive's (SEC-003). A refusal founds nothing, changes nothing on the record (it stays
+        startable) and is audited ``refused:<code>`` with the archive's hash. An accepted start makes this admin the
+        acting admin of the run (audit actor, fallback owner, acceptance-4); the uploader stays on the record. A start
+        the broker refused is taken back whole — grants, plan, starter and start time — and answered ``503
+        IMPORT_DISPATCH_FAILED``; when a worker took the run although the broker reported a failure, the start stands
+        and the record is returned as the worker left it.
         """
         request = self._require_import_admin(import_key, requester, authenticated_with_api_key)
         digest = request.archive_sha256
@@ -1029,7 +1033,8 @@ class TenantExportService:
                 raise ImportNotStartableError(request.status)
             if self._confirmed_until(request, starter) is None:
                 raise ImportConfirmationRequiredError()
-            known = {member.user_key for member in request.member_preview}
+            # SCR-002 — an entry the account erasure anonymised names nobody any more: it is no member to map.
+            known = {m.user_key for m in request.member_preview if m.user_key != ANONYMIZED_MARKER}
             member_grants = self._resolve_member_mapping(member_mapping, archive_members=known)
             chosen_plan = plan_key or self._entitlements.default_plan_key()
             if self._entitlements.get_plan(chosen_plan) is None:
@@ -1064,18 +1069,27 @@ class TenantExportService:
             raise ImportNotStartableError(code_status)
         if not self._dispatch(import_key):
             # SEC-004 — no worker will ever pick it up: back to its start before the sweep could take the upload.
-            self._imports.transition(
+            # The start is taken back whole (SCR-007): no grants, plan, starter or start time of a run that never was.
+            reverted = self._imports.transition(
                 import_key,
                 from_statuses={"queued"},
                 fields={
                     "status": "awaiting_start",
                     "member_grants": {},
+                    "plan_key": None,
+                    "started_by_user_key": None,
+                    "started_at": None,
                     "failure_reason": "IMPORT_DISPATCH_FAILED",
                     "updated_at": self._now(),
                 },
             )
-            self.audit_refused_import(requester=requester, code="IMPORT_DISPATCH_FAILED", archive_sha256=digest)
-            raise ImportDispatchFailedError()
+            if reverted is not None:
+                self.audit_refused_import(requester=requester, code="IMPORT_DISPATCH_FAILED", archive_sha256=digest)
+                raise ImportDispatchFailedError()
+            # The broker reported a failure, yet a worker already took the run (the message got through): the
+            # import is started — answering 503 and "waits again" would be untrue.
+            logger.warning("tenant_import.dispatch_failed_but_taken")
+            started = self._imports.get(import_key) or started
         self._audit_import(requester, digest, "started")
         logger.info("tenant_import.started", subject=log_subject(requester.key))
         return self._view(started, requester)
@@ -1334,11 +1348,11 @@ class TenantExportService:
             except ValueError:
                 refused.append(old_key)
                 continue
-            if account is None or not account.key or not account.is_active or not allows_interactive_auth(account):
-                # I8 — a deactivated account is no member to hand a garden to.
+            if not _is_usable_account(account):
+                # I8 — a deactivated account is no member to hand a garden to (the run's rule, SCR-004).
                 refused.append(old_key)
                 continue
-            resolved[old_key] = TenantImportMemberGrant(account_key=account.key, role=role, admin_scopes=scopes)
+            resolved[old_key] = TenantImportMemberGrant(account_key=account.key or "", role=role, admin_scopes=scopes)
         accounts = [grant.account_key for grant in resolved.values()]
         if len(accounts) != len(set(accounts)):
             refused.extend(sorted(k for k, g in resolved.items() if accounts.count(g.account_key) > 1))
@@ -1360,9 +1374,9 @@ class TenantExportService:
         with management (:meth:`_owner_of`): settled by mapping and plan alone, so the start refuses it before
         anything runs (F-17 acceptance-6); the run checks it again with the archive (:meth:`_require_plan_quotas`).
         """
-        accounts = {grant.account_key for grant in member_grants.values()}
-        if not any(MembershipEngine.can_delete_tenant(g.role, list(g.admin_scopes)) for g in member_grants.values()):
-            accounts.add(actor_user_key)
+        owner_grant = self._owner_of(member_grants)
+        owner = owner_grant.account_key if owner_grant is not None else actor_user_key
+        accounts = {grant.account_key for grant in member_grants.values()} | {owner}
         self._entitlements.require_for_new_tenant(plan_key, EntitlementDimension.MEMBERS, projected=len(accounts))
 
     @staticmethod
@@ -1744,7 +1758,7 @@ class TenantExportService:
         if refused:
             raise TenantImportRefusedError(DOCUMENT_INVALID, DOCUMENT_INVALID_MESSAGE, refused)
         self._require_plan_quotas(archive, member_grants, plan_key=plan_key, actor_user_key=actor_user_key)
-        owner_grant = self._owner_of(archive, member_grants)
+        owner_grant = self._owner_of(member_grants, archive)
         owner = owner_grant.account_key if owner_grant is not None else actor_user_key
         joined = {member.user_key: member.joined_at for member in archive.members}
         members = [
@@ -1870,10 +1884,7 @@ class TenantExportService:
         gallery of one plant. Each refusal is the dimension's own (``MEMBER_LIMIT_REACHED``,
         ``STORAGE_QUOTA_EXCEEDED``, ``PHOTO_QUOTA_EXCEEDED``).
         """
-        owner_grant = self._owner_of(archive, member_grants)
-        owner = owner_grant.account_key if owner_grant is not None else actor_user_key
-        accounts = {grant.account_key for grant in member_grants.values()} | {owner}
-        self._entitlements.require_for_new_tenant(plan_key, EntitlementDimension.MEMBERS, projected=len(accounts))
+        self._require_member_limit(member_grants, plan_key=plan_key, actor_user_key=actor_user_key)
         self._entitlements.require_for_new_tenant(
             plan_key, EntitlementDimension.STORAGE_MB, projected=lambda: _stored_bytes(archive)
         )
@@ -1968,10 +1979,14 @@ class TenantExportService:
 
     @staticmethod
     def _owner_of(
-        archive: TenantArchive, member_grants: dict[str, TenantImportMemberGrant]
+        member_grants: dict[str, TenantImportMemberGrant], archive: TenantArchive | None = None
     ) -> TenantImportMemberGrant | None:
-        """The longest-serving mapped member the admin confirmed as lead + management, else ``None`` (the admin)."""
-        joined = {member.user_key: member.joined_at or "" for member in archive.members}
+        """The longest-serving mapped member the admin confirmed as lead + management, else ``None`` (the admin).
+
+        The one owner rule of the start (:meth:`_require_member_limit`, no archive: who, not which, is settled) and
+        of the run (:meth:`import_archive`, with the archive's ``joined_at`` to pick the longest-serving one).
+        """
+        joined = {member.user_key: member.joined_at or "" for member in archive.members} if archive is not None else {}
         candidates = sorted(
             (
                 (joined.get(old_key, ""), grant.account_key, grant)
@@ -2083,7 +2098,10 @@ class TenantExportService:
         if code != "IMPORT_ABANDONED" and claimed.upload_storage_key and claimed.started_by_user_key:
             # F-17 acceptance-6 — the half tenant of a failed start is gone and the upload is still stored: the
             # record is startable again, as after a run that rolled back cleanly.
-            self._return_to_start(claimed, code, entries=claimed.failure_entries)
+            returned = self._return_to_start(claimed, code, entries=claimed.failure_entries)
+            if returned is None or returned.status != "awaiting_start":
+                # Another writer took the record meanwhile, or its tenant is still importing: not this sweep's.
+                return False
             logger.warning("tenant_import.cleaned_up", tenant=log_tenant(target or ""))
             return True
         ended = self._fail_import(claimed, code)
