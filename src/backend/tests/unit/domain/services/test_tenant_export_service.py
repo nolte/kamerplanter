@@ -2335,12 +2335,16 @@ class TestTheConfirmingAdminStartsWithinTheHour:
         service = world.build()
         monkeypatch.setattr(service, "import_archive", _RecordingImport())
         started = _import(service, _archive_bytes())
-        world.storage.objects[started.upload_storage_key or ""] = _archive_bytes(site={"name": "Swapped"})
+
+        stored_key = started.upload_storage_key or ""
+        world.storage.objects[stored_key] = _archive_bytes(site={"name": "Swapped"})
 
         finished = run_async(service.run_import(started.key or ""))
 
         assert finished is not None
-        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_CHECKSUM_MISMATCH")
+        # Other bytes never become startable: the record ends failed and the stored object goes.
+        assert (finished.status, finished.failure_reason) == ("failed", "IMPORT_CHECKSUM_MISMATCH")
+        assert stored_key not in world.storage.objects
 
 
 class TestNamesAndStartNeedAnOwnFreshConfirmation:

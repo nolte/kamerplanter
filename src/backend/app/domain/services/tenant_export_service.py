@@ -17,20 +17,24 @@ ends ``failed``/``not_importable`` with the violated limit on the record (REQ-05
 The archive is downloadable by its requester only, until NFR-011 R-05 (the hourly
 ``retention.expire_data_exports`` beat removes it with the personal exports).
 
-**Import** (``POST /admin/platform/tenant-imports``): platform admins only, step-up
-``tenant_import`` bound to ``archive:<first 32 hex of the upload's SHA-256>``. The request decides
-only what needs no archive (REQ-056 §8.4 v1.9, #3140): the person, the role, the size, the step-up,
-that the plan exists and the member mapping's accounts and roles; a refusal there stores nothing,
-and the role, size and step-up refusals are audited (``refused:<code>``). Every other upload is
-stored and answered ``202`` — the request never opens the archive. The ``bulk`` task then verifies it
+**Import** in three steps (REQ-056 §8.4 v1.13, F-17): the upload (``POST /admin/platform/tenant-imports``,
+platform admins only, step-up ``tenant_import`` bound to ``archive:<first 32 hex of the upload's SHA-256>``)
+decides only what needs no archive — the person, the role, the size, the step-up, an object storage; a
+refusal there stores nothing and is audited (``refused:<code>``) — and is answered ``202``; the upload's
+step-up is the uploader's confirmation. The ``bulk`` task pre-checks the stored archive, keeps its origin,
+signature status and member preview on the record and waits (``awaiting_start``). Another admin confirms
+per step-up (``…/confirm``, valid one hour, bound to that admin); whoever starts (``…/start`` with the member
+mapping and the plan) is the acting admin. The started run reads the stored upload again and verifies it
 (ZIP directory bounds, format, checksums, the manifest signature, ownership of every row, declared
 references, every row and ``tenant.json`` against the data model (``IMPORT_DOCUMENT_INVALID``,
 :mod:`~app.domain.engines.tenant_document_check`), object keys and types, catalogue entries, that every
-mapped key is a member of the archive, the target plan's quotas) **before** anything is written — a refusal
-ends the import ``failed`` with the code and at most 200 entries on the record, no tenant founded, the upload
+mapped key is a member of the archive, the target plan's quotas) **before** anything is written — in the
+pre-check a refusal ends the import ``failed`` with the code and at most 200 entries on the record, the upload
 deleted — and imports it into a **new** tenant with new keys for every document
-(:class:`TenantImportEngine`). The tenant is founded ``importing`` (it resolves for nobody)
-with inactive memberships, and only becomes ``active`` once every row is written. Its key is
+(:class:`TenantImportEngine`). A refusal or failure of the started run returns the record to
+``awaiting_start`` with its code and keeps the upload, so it can be started again (stored bytes that no
+longer match the archive's hash end it ``failed``). The tenant is founded ``importing`` (it resolves for
+nobody) with inactive memberships, and only becomes ``active`` once every row is written. Its key is
 recorded on the request *before* the founding, so a run that dies at any point leaves a
 request that names its tenant. A failure part-way removes everything the run wrote; when
 that removal itself fails, the tenant stays ``importing`` and the request ``cleanup_pending``
@@ -249,6 +253,10 @@ class ImportCleanupPendingError(Exception):
 
 class _UploadMissingError(Exception):
     """The stored upload of an import is gone (deleted or never stored): nothing to check or import any more."""
+
+
+class _UploadChangedError(TenantImportRefusedError):
+    """The stored upload is not the archive the record's hash names: it can never be started (SEC-009)."""
 
 
 class _ImportTakenOverError(Exception):
@@ -1464,6 +1472,12 @@ class TenantExportService:
         except _UploadMissingError:
             # Nothing left to start again: the record ends ``failed``.
             return self._fail_import(claimed, "IMPORT_STORAGE")
+        except _UploadChangedError:
+            # Other bytes than the confirmed archive never become startable: the record ends ``failed`` and the
+            # stored object goes, as in the pre-check — a new upload is the only way on.
+            ended = self._fail_import(claimed, "IMPORT_CHECKSUM_MISMATCH")
+            await self._delete_upload_of_ended(ended, upload_key)
+            return ended
         except (TenantImportRefusedError, *_QUOTA_REFUSALS, ForbiddenError) as exc:
             # §8.4 step 6 — the target plan admits fewer bytes or photos than the archive holds, or the plan was
             # lowered since the start (checked before the founding; the members once more after it); a mapped
@@ -1556,7 +1570,7 @@ class TenantExportService:
             buffer.write(chunk)
         buffer.seek(0)
         if request.archive_sha256 and not hmac.compare_digest(digest.hexdigest(), request.archive_sha256):
-            raise TenantImportRefusedError(
+            raise _UploadChangedError(
                 "IMPORT_CHECKSUM_MISMATCH", "The stored upload is not the archive that was uploaded and confirmed."
             )
 

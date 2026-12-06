@@ -207,7 +207,7 @@ Zu dieser Prüfung gehört die **Dokumentprüfung**: Der Worker hält jeden Date
 
 | `failure_reason` des Laufs | Bedeutung | Was du tust |
 |---|---|---|
-| `IMPORT_CHECKSUM_MISMATCH` | das gespeicherte Archiv ist nicht mehr dasselbe, das hochgeladen und bestätigt wurde | das Archiv neu hochladen; ein erneuter Start desselben Imports scheitert wieder |
+| `IMPORT_CHECKSUM_MISMATCH` | das gespeicherte Archiv ist nicht mehr dasselbe, das hochgeladen und bestätigt wurde | der Import ist beendet und das gespeicherte Archiv gelöscht; lade das Archiv neu hoch |
 | `IMPORT_MEMBER_NOT_FOUND` | ein zugeordnetes Konto wurde seit dem Start gelöscht oder deaktiviert oder ist kein Konto einer Person mehr; `failure_entries` nennt die alten Kennungen | Zuordnung korrigieren, erneut starten |
 | `FORBIDDEN` | wer gestartet hat, ist seit dem Start kein aktiver Plattform-Admin mehr | ein anderer Plattform-Admin bestätigt das Archiv und startet |
 | `MEMBER_LIMIT_REACHED` | der Plan wurde nach dem Start verkleinert und lässt weniger Mitglieder zu | weniger Mitglieder zuordnen oder anderen Plan wählen, erneut starten |
