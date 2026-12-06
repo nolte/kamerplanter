@@ -259,7 +259,9 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
       'the archive cannot be read',
     );
     // The run never read a signature and never will: "not checked", not the pending hourglass.
-    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent('Signatur nicht geprüft');
+    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent(
+      'Signatur nicht geprüft',
+    );
     expect(screen.getByTestId('tenant-import-verified')).not.toHaveTextContent('noch nicht');
     expect(screen.queryByText(/keine gültige Signatur/)).toBeNull();
   });
@@ -271,7 +273,9 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     renderCard();
 
     expect(await screen.findByTestId('tenant-import-failed')).toBeInTheDocument();
-    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent('Signatur nicht geprüft');
+    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent(
+      'Signatur nicht geprüft',
+    );
     expect(screen.getByTestId('tenant-import-verified')).not.toHaveTextContent('noch nicht');
   });
 
@@ -433,5 +437,63 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     getImport.mockResolvedValue(record({ status: 'queued', plan_key: null }));
     renderCard();
     expect(await screen.findByTestId('tenant-import-plan')).toHaveTextContent('Standard-Plan');
+  });
+
+  it('lets no slower read overwrite a record replaced after it was sent (SCR-009)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let answerPoll: (value: TenantImport) => void = () => undefined;
+    getImport.mockResolvedValueOnce(record({ status: 'queued' })).mockImplementationOnce(
+      () =>
+        new Promise<TenantImport>((resolve) => {
+          answerPoll = resolve;
+        }),
+    );
+    getImport.mockResolvedValue(record({ status: 'running' }));
+    renderWithProviders(
+      <TenantImportStatusCard importKey="imp-1" onDismiss={vi.fn()}>
+        {({ record: current, replace }) => (
+          <button
+            type="button"
+            data-testid="child-replace"
+            onClick={() => replace({ ...current, status: 'completed', report: { sites: 1 } })}
+          >
+            {current.status}
+          </button>
+        )}
+      </TenantImportStatusCard>,
+      { store: createTestStore(authState({ platformAdmin: true })) },
+    );
+    expect(await screen.findByTestId('child-replace')).toHaveTextContent('queued');
+
+    // The poll goes out and hangs; meanwhile a write answers with a newer record.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TENANT_IMPORT_POLL_MS);
+    });
+    expect(getImport).toHaveBeenCalledTimes(2);
+    await userEvent.click(screen.getByTestId('child-replace'));
+    expect(screen.getByTestId('child-replace')).toHaveTextContent('completed');
+
+    await act(async () => {
+      answerPoll(record({ status: 'queued' }));
+    });
+    expect(screen.getByTestId('child-replace')).toHaveTextContent('completed');
+  });
+
+  it('moves the focus to its heading only when asked, never on a poll (SCR-003)', async () => {
+    getImport.mockResolvedValue(record({ status: 'awaiting_start' }));
+    renderWithProviders(
+      <TenantImportStatusCard importKey="imp-1" onDismiss={vi.fn()}>
+        {({ focusStatus }) => (
+          <button type="button" data-testid="child-focus" onClick={focusStatus}>
+            focus
+          </button>
+        )}
+      </TenantImportStatusCard>,
+      { store: createTestStore(authState({ platformAdmin: true })) },
+    );
+    const heading = await screen.findByTestId('tenant-import-status-title');
+    expect(heading).not.toHaveFocus();
+    await userEvent.click(screen.getByTestId('child-focus'));
+    expect(heading).toHaveFocus();
   });
 });

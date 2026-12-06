@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
@@ -54,6 +54,11 @@ interface TenantImportCardContext {
   replace: (record: TenantImport) => void;
   /** Read the record again (e.g. after a refusal that says the state changed). */
   reload: () => Promise<void>;
+  /**
+   * Move the focus to the card's heading — after a start the admin asked for, whose form then
+   * leaves the page. Never called for a poll: an update the admin did not cause keeps the focus.
+   */
+  focusStatus: () => void;
 }
 
 type LoadState =
@@ -104,11 +109,19 @@ export default function TenantImportStatusCard({
       : { status: 'loading' },
   );
 
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // Every read and every replacement takes a number; only the newest may write the state, so a
+  // slow poll that answers after a start (or after a newer poll) cannot bring back an older record.
+  const sequence = useRef(0);
+
   const load = useCallback(async () => {
+    const id = ++sequence.current;
     try {
       const record = await getTenantImport(importKey);
+      if (id !== sequence.current) return;
       setState({ status: 'data', record });
     } catch (error) {
+      if (id !== sequence.current) return;
       if (isApiError(error) && error.statusCode === 404) {
         setState({ status: 'notFound' });
         return;
@@ -122,17 +135,33 @@ export default function TenantImportStatusCard({
   }, [load]);
 
   const replace = useCallback((record: TenantImport) => {
+    sequence.current += 1;
     setState({ status: 'data', record });
+  }, []);
+
+  const focusStatus = useCallback(() => {
+    headingRef.current?.focus();
   }, []);
 
   const active = state.status === 'data' && isActiveImport(state.record.status);
 
+  // The next read is scheduled only once the previous one answered: reads never overlap.
   useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => {
-      void load();
-    }, TENANT_IMPORT_POLL_MS);
-    return () => window.clearInterval(timer);
+    if (!active) return undefined;
+    let cancelled = false;
+    let timer: number | undefined;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        void load().finally(() => {
+          if (!cancelled) schedule();
+        });
+      }, TENANT_IMPORT_POLL_MS);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [active, load]);
 
   const reportRows = useMemo(() => {
@@ -156,7 +185,14 @@ export default function TenantImportStatusCard({
       <CardContent>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1, flexWrap: 'wrap' }}>
           <AssignmentTurnedInIcon color="primary" aria-hidden />
-          <Typography variant="h6" component="h2" sx={{ flex: 1 }}>
+          <Typography
+            ref={headingRef}
+            tabIndex={-1}
+            variant="h6"
+            component="h2"
+            sx={{ flex: 1, '&:focus-visible': { outline: 2, outlineColor: 'primary.main' } }}
+            data-testid="tenant-import-status-title"
+          >
             {t('pages.tenantImports.status.title')}
           </Typography>
           {state.status === 'data' && (
@@ -387,7 +423,9 @@ export default function TenantImportStatusCard({
           </Box>
         )}
 
-        {state.status === 'data' && children?.({ record: state.record, replace, reload: load })}
+        {state.status === 'data' &&
+          // eslint-disable-next-line react-hooks/refs -- the callbacks read their refs only when called (event handlers, async reads), never during render
+          children?.({ record: state.record, replace, reload: load, focusStatus })}
 
         {/* While the import runs the card is the only handle on it (there is no list route): no dismiss. */}
         {!active && (
