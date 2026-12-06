@@ -613,7 +613,7 @@ class Seeder:
             overrides = {rule.user_field: self.subject, "tenant_key": self.tenant_key}
             # An ``in_list`` rule clears fields of the same list entry (``member_preview.display_name``): the
             # seed writes them into the entry that names the subject, where the executor clears them.
-            head = f"{rule.user_field.split('.', 1)[0]}." if getattr(rule, "in_list", False) else ""
+            head = f"{rule.user_field.split('.', 1)[0]}." if rule.in_list else ""
             overrides.update(dict.fromkeys((f"{head}{name}" for name in rule.clear_fields), self.display_name))
             self.document(rule.collection, overrides, role=f"rule:{rule.collection}.{rule.user_field}")
             self.covered.add((rule.collection, rule.user_field, "{}"))

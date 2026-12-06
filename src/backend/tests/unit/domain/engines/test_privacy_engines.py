@@ -219,7 +219,7 @@ def _rule_paths(rule: AnonymizationRule | PseudonymizationRule) -> list[str]:
     A list rule's (``in_list``, F-17) clear fields are fields of the list's elements: they are addressed below the
     list, so a rule clearing a field the elements do not have is caught like any other.
     """
-    if getattr(rule, "in_list", False):
+    if isinstance(rule, AnonymizationRule) and rule.in_list:
         head = rule.user_field.split(".")[0]
         return [rule.user_field, *(f"{head}.{field}" for field in rule.clear_fields)]
     return [rule.user_field, *rule.clear_fields]
