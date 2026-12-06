@@ -113,16 +113,34 @@ def _dig(doc: dict[str, Any], field: str) -> Any:
 
 
 def _flat(doc: dict[str, Any], prefix: str = "") -> list[tuple[str, Any]]:
-    """Every leaf of a document with its dotted path, system attributes left out."""
+    """Every leaf of a document with its dotted path, system attributes left out; list elements by index."""
     leaves: list[tuple[str, Any]] = []
     for field, value in doc.items():
         if not prefix and field.startswith("_"):
             continue
         if isinstance(value, dict):
             leaves.extend(_flat(value, f"{prefix}{field}."))
+        elif isinstance(value, list):
+            for index, element in enumerate(value):
+                if isinstance(element, dict):
+                    leaves.extend(_flat(element, f"{prefix}{field}.{index}."))
+                else:
+                    leaves.append((f"{prefix}{field}.{index}", element))
         else:
             leaves.append((f"{prefix}{field}", value))
     return leaves
+
+
+#: The key of an account a list rule's row names beside the owner (F-17): its element must survive unchanged.
+BYSTANDER = "erasure-reach-bystander"
+
+
+def _list_row(rule: Any, owner: str) -> dict[str, Any]:
+    """A list rule's row (F-17): the owner's element with its clear fields filled, then a bystander's element."""
+    head, _, field = rule.user_field.partition(".")
+    own = {field: owner, **dict.fromkeys(rule.clear_fields, _display_text(owner))}
+    other = {field: BYSTANDER, **dict.fromkeys(rule.clear_fields, _display_text(BYSTANDER))}
+    return {head: [own, other]}
 
 
 def _row_key(collection: str, owner: str, suffix: str = "") -> str:
@@ -235,11 +253,12 @@ def _seed(database, plan: ErasurePlan) -> dict[str, dict[str, list[str]]]:
         for owner in (SUBJECT, OTHER):
             doc = {
                 "_key": _row_key(rule.collection, owner, f"-{rule.user_field}"),
-                **_nest(rule.user_field, owner),
+                **(_list_row(rule, owner) if rule.in_list else _nest(rule.user_field, owner)),
                 "tenant_key": TENANT,
                 "marker": f"marker-{rule.collection}-{owner}",
             }
-            doc.update(dict.fromkeys(rule.clear_fields, _display_text(owner)))
+            if not rule.in_list:
+                doc.update(dict.fromkeys(rule.clear_fields, _display_text(owner)))
             record(owner, rule.collection, database.collection(rule.collection).insert(doc)["_id"])
 
     for audit_rule in plan.pseudonymize_audit:
@@ -416,6 +435,14 @@ def test_each_rule_writes_its_declared_replacement(database, erased):
     for rule in erased.plan.anonymize:
         expected = tombstone if rule.replacement_strategy == "tombstone_hash" else rule.anonymized_value
         doc = _read(database, f"{rule.collection}/{_row_key(rule.collection, SUBJECT, f'-{rule.user_field}')}")
+        if doc is not None and rule.in_list:
+            # F-17: the subject's element is rewritten, the bystander's kept as it was.
+            head, _, field = rule.user_field.partition(".")
+            own, other = doc[head]
+            if own.get(field) != expected or other != _list_row(rule, BYSTANDER)[head][0]:
+                wrong.append(f"{rule.collection}.{rule.user_field}={doc[head]!r}")
+            wrong.extend(f"{rule.collection}.{head}.{c} not emptied" for c in rule.clear_fields if own.get(c) != "")
+            continue
         if doc is None or _dig(doc, rule.user_field) != expected:
             wrong.append(f"{rule.collection}.{rule.user_field}={None if doc is None else _dig(doc, rule.user_field)!r}")
             continue

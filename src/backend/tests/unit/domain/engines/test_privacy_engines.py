@@ -40,6 +40,7 @@ from app.domain.models.plant_diary_entry import PlantDiaryEntry
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.planting_run import PlantingRun
 from app.domain.models.privacy import (
+    AnonymizationRule,
     ConsentRecord,
     DataExportRequest,
     EmailChangeRequest,
@@ -47,6 +48,7 @@ from app.domain.models.privacy import (
     ErasureRequest,
     ErasureStep,
     ProcessingRestriction,
+    PseudonymizationRule,
 )
 from app.domain.models.propagation import RootingProtocol
 from app.domain.models.security_audit import SecurityAuditEntry
@@ -209,6 +211,18 @@ def _has_field(model: type[BaseModel], path: str) -> bool:
     annotation = model.model_fields[head].annotation
     candidates = [arg for arg in getattr(annotation, "__args__", ()) if isinstance(arg, type)] or [annotation]
     return any(isinstance(c, type) and issubclass(c, BaseModel) and _has_field(c, rest) for c in candidates)
+
+
+def _rule_paths(rule: AnonymizationRule | PseudonymizationRule) -> list[str]:
+    """A rule's ``user_field`` and ``clear_fields`` as paths from the document.
+
+    A list rule's (``in_list``, F-17) clear fields are fields of the list's elements: they are addressed below the
+    list, so a rule clearing a field the elements do not have is caught like any other.
+    """
+    if getattr(rule, "in_list", False):
+        head = rule.user_field.split(".")[0]
+        return [rule.user_field, *(f"{head}.{field}" for field in rule.clear_fields)]
+    return [rule.user_field, *rule.clear_fields]
 
 
 def _model_field_names(model: type[BaseModel]) -> set[str]:
@@ -576,7 +590,7 @@ class TestErasureEngine:
         unknown = [
             f"{rule.collection}.{field}"
             for rule in engine.ANONYMIZE_COLLECTIONS
-            for field in (rule.user_field, *rule.clear_fields)
+            for field in _rule_paths(rule)
             if not _has_field(COLLECTION_MODELS[rule.collection], field)
         ]
         assert unknown == []
@@ -669,20 +683,14 @@ class TestErasureStepUserField:
 
     def test_every_anonymisation_and_pseudonymisation_field_exists_on_its_model(self):
         """``user_field`` and every ``clear_fields`` entry, for all rules — no skip."""
-        rules = [
-            *((rule.collection, rule.user_field, rule.clear_fields) for rule in ErasureEngine.ANONYMIZE_COLLECTIONS),
-            *(
-                (rule.collection, rule.user_field, rule.clear_fields)
-                for rule in ErasureEngine.PSEUDONYMIZE_AUDIT_COLLECTIONS
-            ),
-        ]
-        unmapped = [collection for collection, _f, _c in rules if collection not in ERASURE_COLLECTION_MODELS]
+        rules = [*ErasureEngine.ANONYMIZE_COLLECTIONS, *ErasureEngine.PSEUDONYMIZE_AUDIT_COLLECTIONS]
+        unmapped = [rule.collection for rule in rules if rule.collection not in ERASURE_COLLECTION_MODELS]
         assert unmapped == []
         unknown = [
-            f"{collection}.{field}"
-            for collection, user_field, clear_fields in rules
-            for field in (user_field, *clear_fields)
-            if not _has_field(ERASURE_COLLECTION_MODELS[collection], field)
+            f"{rule.collection}.{field}"
+            for rule in rules
+            for field in _rule_paths(rule)
+            if not _has_field(ERASURE_COLLECTION_MODELS[rule.collection], field)
         ]
         assert unknown == []
 

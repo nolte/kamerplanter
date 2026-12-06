@@ -107,6 +107,24 @@ FOR doc IN @@collection
 """
 
 
+# A list rule (``AnonymizationRule.in_list``, F-17): ``@path`` is ``[<list>, <field>]``. Only rows with an element
+# naming the subject are written; every such element is merged with ``@patch`` (the replacement and the emptied
+# element fields), every other element is kept as it is. The list attribute is bound, never interpolated.
+_REWRITE_LIST_REFERENCE = """
+FOR doc IN @@collection
+  LET entries = IS_ARRAY(doc[@path[0]]) ? doc[@path[0]] : []
+  LET hits = (FOR entry IN entries FILTER IS_OBJECT(entry) AND entry[@path[1]] == @value LIMIT 1 RETURN 1)
+  FILTER LENGTH(hits) > 0
+  LET rewritten = (
+    FOR entry IN entries
+      RETURN IS_OBJECT(entry) AND entry[@path[1]] == @value ? MERGE(entry, @patch) : entry
+  )
+  UPDATE doc WITH ZIP([@path[0]], [rewritten]) IN @@collection
+  COLLECT WITH COUNT INTO affected
+  RETURN affected
+"""
+
+
 def _field_path(user_field: str) -> list[str]:
     """``user_field`` as the segments of the attribute path the rewrite reads and patches (one or two)."""
     path = user_field.split(".")
@@ -395,9 +413,24 @@ class ArangoErasureExecutor(IErasureExecutor):
         """Replace the rule's user reference and empty its free-text companions; keep the row."""
         replacement = tombstone if rule.replacement_strategy == "tombstone_hash" else rule.anonymized_value
         path = _field_path(rule.user_field)
+        affected = 0
+        if rule.in_list:
+            element: dict[str, Any] = {path[1]: replacement, **dict.fromkeys(rule.clear_fields, "")}
+            if rule.collection in present:
+                affected = self._counted(
+                    transaction.aql.execute(
+                        _REWRITE_LIST_REFERENCE,
+                        bind_vars={"@collection": rule.collection, "path": path, "value": user_key, "patch": element},
+                    )
+                )
+            return ErasureRuleOutcome(
+                phase=ErasureEngine.ANONYMIZE_PHASE,
+                collection=rule.collection,
+                user_field=rule.user_field,
+                affected=affected,
+            )
         patch: dict[str, Any] = _nested(path, replacement)
         patch.update(dict.fromkeys(rule.clear_fields, ""))
-        affected = 0
         if rule.collection in present:
             affected = self._counted(
                 transaction.aql.execute(
