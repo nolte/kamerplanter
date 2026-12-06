@@ -5692,9 +5692,17 @@ export type TenantExportStatus = 'pending' | 'running' | 'completed' | 'failed' 
 /** Who asked for the export (REQ-056 §8.2). */
 export type TenantExportOrigin = 'tenant_management' | 'platform_admin';
 
-/** The only failure reasons the backend puts on the record — never an exception text. */
+/**
+ * The only failure reasons the backend puts on the record — never an exception text. `too_large`:
+ * past the export limit (quota + 10 %, at most the import limit); `not_importable`: the import of
+ * this installation would refuse the archive (REQ-056 §8.3 v1.9, #3140).
+ */
 export type TenantExportFailureReason =
-  'too_large' | 'tenant_not_exportable' | 'storage_unavailable' | 'internal_error';
+  | 'too_large'
+  | 'not_importable'
+  | 'tenant_not_exportable'
+  | 'storage_unavailable'
+  | 'internal_error';
 
 /**
  * One tenant export request — `TenantExportResponse` of `POST/GET /tenants/{slug}/exports`.
@@ -5705,6 +5713,10 @@ export interface TenantExport {
   status: TenantExportStatus;
   origin: TenantExportOrigin;
   failure_reason: TenantExportFailureReason | null;
+  /** `not_importable`: the import's limit the archive violated (part names and numbers, no content). */
+  failure_detail: string | null;
+  /** `not_importable`: at most 200 affected entries (part and object paths). */
+  failure_entries: string[];
   size_bytes: number | null;
   /** Rows per archive part (`collections/<name>.jsonl`, …). */
   counts: Record<string, number>;
@@ -5734,12 +5746,18 @@ export interface TenantImport {
   /** The new tenant's key, once the run founded it. */
   target_tenant_key: string | null;
   plan_key: string | null;
-  /** This installation signed the archive; `false` = foreign, unsigned or changed. */
-  verified: boolean;
+  /**
+   * This installation signed the archive; `false` = foreign, unsigned or changed; `null` until the
+   * background run has read the archive — the upload answer no longer opens it (REQ-056 §8.4 v1.9).
+   */
+  verified: boolean | null;
   /** Rows written per collection. */
   report: Record<string, number>;
   /** An `IMPORT_*` or quota code; never an exception text. */
   failure_reason: string | null;
+  /** At most 200 entries the failure names, for every code — identifiers, never a content. */
+  failure_entries: string[];
+  /** The `IMPORT_MISSING_CATALOG_ENTRIES` subset of `failure_entries` (older records carry only this). */
   missing_catalog_entries: string[];
   requested_at: string;
   completed_at: string | null;

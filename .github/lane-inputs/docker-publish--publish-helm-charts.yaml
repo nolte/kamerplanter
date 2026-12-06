@@ -10,8 +10,8 @@ gate:
   kind: paths-filter
   filter: helm
 status: measured
-measured_on: '2026-11-23'
-measured_at_commit: e074bde9ad0bce8d39c946dcc647803e0a720702
+measured_on: '2026-12-05'
+measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
 replay_seconds: 2
 job_spec_sha256: cfa02745b53b25a9832ef566db0161995a81fc1e5ccae3a3d8df94ef7ce170e4
 invocations:

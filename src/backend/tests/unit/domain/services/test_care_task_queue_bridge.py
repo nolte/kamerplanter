@@ -17,8 +17,8 @@ extracted :meth:`CareReminderService.record_care_task_completion` against a
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-from unittest.mock import MagicMock
+from datetime import UTC, date, datetime, timedelta
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -39,11 +39,16 @@ def _today() -> datetime:
     return datetime(now.year, now.month, now.day, tzinfo=UTC)
 
 
-def _profile(auto_create: bool = True) -> CareProfile:
+def _profile(auto_create: bool = True, winter_watering_multiplier: float = 1.0) -> CareProfile:
     return CareProfile(
         key="cp-1",
         plant_key=PLANT_KEY,
         watering_interval_days=INTERVAL_DAYS,
+        # Neutral multiplier keeps the interval deterministic regardless of the season
+        # the test runs in: the engine season-adjusts watering from the real UTC month
+        # (REQ-022 §2), so 1.5 turned 7 days into 10 every winter. The winter case is
+        # pinned explicitly in test_care_task_queue_bridge.py.
+        winter_watering_multiplier=winter_watering_multiplier,
         fertilizing_interval_days=14,
         auto_create_watering_task=auto_create,
         adaptive_learning_enabled=False,
@@ -160,6 +165,38 @@ def test_queue_completion_schedules_exactly_one_follow_up() -> None:
     assert (logged["profile_key"], logged["plant_key"]) == ("cp-1", PLANT_KEY)  # the edges are written with it
     log_repo.create.assert_called_once()
     assert log_repo.create.call_args[0][0].tenant_key == TENANT
+
+
+@pytest.mark.parametrize(
+    ("season_day", "expected_interval"),
+    [
+        pytest.param(date(2027, 1, 15), 10, id="northern-winter-january"),
+        pytest.param(date(2026, 12, 1), 10, id="northern-winter-december"),
+        pytest.param(date(2026, 7, 15), INTERVAL_DAYS, id="northern-summer-july"),
+    ],
+)
+def test_queue_completion_follow_up_applies_the_winter_multiplier(season_day: date, expected_interval: int) -> None:
+    """The follow-up interval is season-adjusted (REQ-022 §2 ``winter_watering_multiplier``).
+
+    The engine reads the season from the UTC calendar month, so the month is pinned
+    here instead of depending on the day CI happens to run: in a northern winter
+    month 7 days x 1.5 become 10 (``int`` truncation), outside winter they stay 7.
+    Only the engine's season clock is pinned; the due date still anchors on the
+    real completion day.
+    """
+    completed = _queue_completed_task()
+    task_repo = FakeTaskRepo([completed])
+    service, care_repo, _ = _build(task_repo=task_repo, profile=_profile(winter_watering_multiplier=1.5))
+
+    with patch("app.domain.engines.care_reminder_engine.today_utc", return_value=season_day):
+        result = service.record_care_task_completion(completed, tenant_key=TENANT, user_key="user-1")
+
+    assert result is not None
+    confirmation = care_repo.create_confirmation_logged.call_args[0][0]
+    assert confirmation.interval_at_time == expected_interval
+    pending = task_repo.open_care_tasks(ReminderType.WATERING)
+    assert len(pending) == 1
+    assert pending[0].due_date == _today() + timedelta(days=expected_interval)
 
 
 def test_queue_completion_is_idempotent_on_a_second_call() -> None:

@@ -48,23 +48,41 @@ export class PlanCacheDatabase extends Dexie {
   }
 }
 
+/**
+ * The Web Lock every open of the plan cache runs under, in every document of the origin (#3082). Held from before the
+ * native open until that request has settled; see {@link openPlanCacheDatabase}.
+ */
+export const PLAN_CACHE_OPEN_LOCK = 'kp-plan-cache-open';
+
+/** A native open request and the promise that resolves once it settled (`success` or `error`). */
+type OpenRequests = Map<IDBOpenDBRequest, Promise<void>>;
+
 let instance: PlanCacheDatabase | null = null;
 /** The native open requests of {@link instance} — what a close must not leave behind (#3082). */
-let openRequests = new Set<IDBOpenDBRequest>();
+let openRequests: OpenRequests = new Map();
+/** The native open requests of every instance, also after a close moved {@link openRequests} on. */
+const requestsOf = new WeakMap<PlanCacheDatabase, OpenRequests>();
 
 /**
  * The browser's `indexedDB`, with every `open` recorded in `requests`. Dexie keeps its open request to itself, and
  * `close()` cannot reach one still in flight: an upgrade that is running goes on, a queued open still connects
  * later (#3082). With the request at hand, {@link forgetPlanCacheConnection} can end both.
  */
-function recordingFactory(native: IDBFactory, requests: Set<IDBOpenDBRequest>): IDBFactory {
+function recordingFactory(native: IDBFactory, requests: OpenRequests): IDBFactory {
   const factory: Pick<IDBFactory, 'open' | 'deleteDatabase' | 'cmp'> & Partial<Pick<IDBFactory, 'databases'>> = {
     open: (name, version) => {
       const request = version === undefined ? native.open(name) : native.open(name, version);
-      requests.add(request);
-      const settled = () => requests.delete(request);
-      request.addEventListener('success', settled);
-      request.addEventListener('error', settled);
+      requests.set(
+        request,
+        new Promise<void>((resolve) => {
+          const settled = () => {
+            requests.delete(request);
+            resolve();
+          };
+          request.addEventListener('success', settled);
+          request.addEventListener('error', settled);
+        }),
+      );
       return request;
     },
     deleteDatabase: (name) => native.deleteDatabase(name),
@@ -108,7 +126,7 @@ function abandon(request: IDBOpenDBRequest): void {
  */
 export function planCacheDatabase(onDeletedElsewhere: () => void): PlanCacheDatabase {
   if (instance === null) {
-    const requests = new Set<IDBOpenDBRequest>();
+    const requests: OpenRequests = new Map();
     const db = new PlanCacheDatabase(
       typeof indexedDB === 'undefined' ? undefined : { indexedDB: recordingFactory(indexedDB, requests) },
     );
@@ -120,8 +138,59 @@ export function planCacheDatabase(onDeletedElsewhere: () => void): PlanCacheData
     });
     instance = db;
     openRequests = requests;
+    requestsOf.set(db, requests);
   }
   return instance;
+}
+
+/** Resolves once every native open `db` has issued so far has settled — never, in a frozen document. */
+function nativeOpensSettled(db: PlanCacheDatabase): Promise<void> {
+  return Promise.all([...(requestsOf.get(db)?.values() ?? [])]).then(() => undefined);
+}
+
+/**
+ * Open `db` — the connection {@link planCacheDatabase} returned — under {@link PLAN_CACHE_OPEN_LOCK}; `true` once it
+ * is open, `false` when it was not opened (`mayOpen()` refused when the lock came, `db` is no longer this tab's
+ * connection, or the open failed or was cancelled by a close).
+ *
+ * Why the lock (#3082, nightlies 46708309238 and 47251017031): a document that enters the back/forward cache before
+ * the browser delivered `upgradeneeded` to its open is frozen with the version change pending; no listener of it runs
+ * again, so the abort {@link abandon} arms never comes, and every later open of the database in every document waits
+ * behind it. IndexedDB has no way to cancel an open. Chrome evicts a back/forward-cached document that holds a Web
+ * Lock as soon as another context requests that lock, and the eviction ends its upgrade. So the lock is held from
+ * before the native open until that request settled — not until Dexie gave up on it: a close cancels Dexie's open at
+ * once while the native request goes on — and every document asks for the lock before it opens. A live document holds
+ * it only for the open itself.
+ *
+ * Where the browser has no Web Locks API, the database is opened without it.
+ */
+export function openPlanCacheDatabase(db: PlanCacheDatabase, mayOpen: () => boolean): Promise<boolean> {
+  if (db.isOpen()) return Promise.resolve(instance === db);
+  // Whether the connection is open decides, not how `open()` settled: Dexie rejects it also when the connection stands
+  // and only a step after it failed (announcing a created database on its BroadcastChannel) — as its own auto-open
+  // ignores that, so does this.
+  const open = (): Promise<boolean> =>
+    instance === db && mayOpen() ? db.open().then(() => db.isOpen(), () => db.isOpen()) : Promise.resolve(false);
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (!locks || typeof locks.request !== 'function') return open();
+  return new Promise<boolean>((resolve) => {
+    try {
+      locks
+        .request(PLAN_CACHE_OPEN_LOCK, async () => {
+          resolve(await open());
+          // Held until the browser answered every open of this connection — in a frozen document, until evicted.
+          await nativeOpensSettled(db);
+        })
+        .catch((error: unknown) => {
+          // The lock was refused (an opaque origin) or the request was dropped: no cache, as without IndexedDB.
+          console.debug('plan cache: open lock not granted', error);
+          resolve(false);
+        });
+    } catch (error) {
+      console.debug('plan cache: open lock not available', error);
+      resolve(false);
+    }
+  });
 }
 
 /**
@@ -129,8 +198,8 @@ export function planCacheDatabase(onDeletedElsewhere: () => void): PlanCacheData
  * call opens a new one.
  */
 export function forgetPlanCacheConnection(): void {
-  openRequests.forEach(abandon);
-  openRequests = new Set();
+  openRequests.forEach((_, request) => abandon(request));
+  openRequests = new Map();
   instance?.close({ disableAutoOpen: true });
   instance = null;
 }

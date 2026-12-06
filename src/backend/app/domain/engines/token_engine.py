@@ -88,6 +88,24 @@ class TokenEngine:
             sid=claims.get("sid"),
         )
 
+    def signed_platform_admin_claim(self, token: str, *, max_age_seconds: int) -> bool:
+        """Whether *token* is an access token this installation signed, claiming platform admin, at most
+        *max_age_seconds* old — its expiry deliberately **not** checked.
+
+        Only for a pre-filter that decides which body ceiling applies before the body is parsed (SEC-001 of the
+        #3140 review): an admin whose 15-minute token just expired must reach the route and get its ``401`` (the
+        client refreshes and retries), not a ``413`` that names a size the archive does not have. Never an
+        authorisation: :meth:`decode_access_token` with its expiry stays the only one.
+        """
+        try:
+            claims = self._jwt.decode(token, self._secret_key)
+        except JoseError, ValueError, KeyError:
+            return False
+        issued = claims.get("iat")
+        if claims.get("type") != "access" or not isinstance(issued, int) or isinstance(issued, bool):
+            return False
+        return claims.get("is_platform_admin") is True and issued >= int(time.time()) - max_age_seconds
+
     def create_refresh_token(self) -> tuple[str, str]:
         """Generate a random refresh token. Returns (raw_token, token_hash)."""
         raw = secrets.token_urlsafe(64)

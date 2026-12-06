@@ -432,10 +432,10 @@ expect workers-dedicated-overlay "the overlay's narrowed egress reaches every wo
 
 # A copy can be tuned on its own; the queue is not one of the knobs.
 render workers-dedicated-tuned --set celeryWorkers.dedicatedQueues=true \
-  --set controllers.celery-worker-bulk.containers.main.resources.limits.memory=3Gi
-expect workers-dedicated-tuned "a per-copy key reaches that copy" "$(main_of celery-worker-bulk) | .resources.limits.memory" '["3Gi"]'
+  --set controllers.celery-worker-bulk.containers.main.resources.limits.memory=4Gi
+expect workers-dedicated-tuned "a per-copy key reaches that copy" "$(main_of celery-worker-bulk) | .resources.limits.memory" '["4Gi"]'
 for untouched in celery-worker celery-worker-default; do
-  expect workers-dedicated-tuned "a per-copy key leaves ${untouched} alone" "$(main_of "${untouched}") | .resources.limits.memory" '["2Gi"]'
+  expect workers-dedicated-tuned "a per-copy key leaves ${untouched} alone" "$(main_of "${untouched}") | .resources.limits.memory" '["3Gi"]'
 done
 expect workers-dedicated-tuned "tuning a copy keeps its queue" "$(queues_of celery-worker-bulk)" '["bulk"]'
 
@@ -1093,6 +1093,86 @@ expect_refusal external-valkey-port-not-admitted "does not admit" --set valkey.e
   --set database.valkey.external.url=redis://valkey.example.test:7000/0 --set database.valkey.external.cidr=203.0.113.20/32
 expect_refusal external-valkey-url-ignored "URL ignored" \
   --set database.valkey.external.url=redis://valkey.example.test:6379/0
+
+# ---------------------------------------------------------------------------
+# #3140 (REQ-056 v1.10 AK-44, AK-49, AK-54; feature F-15) — archives up to the
+# import ceiling with the SHIPPED values, export and import alike.
+#
+# The export runs in the worker and stops at the import limit of the same
+# installation, so the worker must render the backend's TENANT_IMPORT_MAX_UPLOAD_MB
+# and UPLOAD_SPOOL_BUDGET_MB (the backend computes the effective ceiling from
+# both). The spool budget must not lower the import ceiling (one archive at the
+# limit plus the ordinary uploads). /tmp of backend and worker lives on disk,
+# not in memory, and holds what is written there: the backend's above the spool
+# budget, the worker's two concurrent bulk runs (--concurrency) each at the
+# limit plus one object of overshoot (the writer checks its size after every
+# object). The backend's memory limit stays 2Gi; the worker's (operator
+# decision 2026-12-05, REQ-056 v1.10 AK-54) holds its concurrent imports, each
+# with the archive's objects (up to the import limit) and the parsed documents
+# (up to ~700 MiB at the reader's document ceiling), plus 512 MiB for its
+# processes (values.yaml, "THE WORKER'S MEMORY").
+# ---------------------------------------------------------------------------
+# raw <render> <expr> — the first value <expr> yields, as plain text ("" for none).
+raw() { yq e "[.[] | $2] | .[0] // \"\"" "${work}/$1.yaml"; }
+# A Kubernetes quantity (Ki, Mi, Gi) in whole MiB; anything else is 0, which fails the sizes below.
+mib() {
+  case "$1" in
+    *Gi) echo $((${1%Gi} * 1024)) ;;
+    *Mi) echo "${1%Mi}" ;;
+    *Ki) echo $((${1%Ki} / 1024)) ;;
+    *) echo 0 ;;
+  esac
+}
+tmp_of() { printf '%s | .spec.template.spec.volumes[] | select(.name == "%s") | .emptyDir' "$(deploy "$1")" "$2"; }
+
+# expect_archive_sizes <render> <worker controller> — the arithmetic of the block comment above.
+expect_archive_sizes() {
+  local name="$1" worker="$2" import_mb budget file_mb backend_tmp worker_tmp concurrency worker_memory
+  import_mb="$(raw "${name}" "$(env_of backend TENANT_IMPORT_MAX_UPLOAD_MB)")"
+  budget="$(raw "${name}" "$(env_of backend UPLOAD_SPOOL_BUDGET_MB)")"
+  file_mb="$(raw "${name}" "$(env_of backend STORAGE_MAX_FILE_SIZE_MB)")"
+  backend_tmp="$(mib "$(raw "${name}" "$(tmp_of backend backend-tmp) | .sizeLimit")")"
+  worker_tmp="$(mib "$(raw "${name}" "$(tmp_of "${worker}" celery-worker-tmp) | .sizeLimit")")"
+  concurrency="$(raw "${name}" "$(main_of "${worker}") | .args[] | select(test(\"^--concurrency=\")) | sub(\"^--concurrency=\"; \"\")")"
+  worker_memory="$(mib "$(raw "${name}" "$(main_of "${worker}") | .resources.limits.memory")")"
+  if ! [[ "${import_mb}" =~ ^[0-9]+$ && "${budget}" =~ ^[0-9]+$ && "${file_mb}" =~ ^[0-9]+$ && "${concurrency}" =~ ^[0-9]+$ ]]; then
+    fail "${name}: the archive sizes did not render (import ${import_mb:-none}, budget ${budget:-none}, file ${file_mb:-none}, concurrency ${concurrency:-none})"
+    return
+  fi
+  if ((budget < import_mb + 1)); then
+    fail "${name}: UPLOAD_SPOOL_BUDGET_MB ${budget} lowers the import ceiling of ${import_mb} + 1 MiB"
+  fi
+  if ((backend_tmp <= budget)); then
+    fail "${name}: the backend's /tmp (${backend_tmp} MiB) does not hold the spool budget (${budget} MiB)"
+  fi
+  if ((worker_tmp < concurrency * (import_mb + file_mb + 1))); then
+    fail "${name}: the worker's /tmp (${worker_tmp} MiB) does not hold ${concurrency} runs at the import limit (${import_mb} MiB) plus one object (${file_mb} + 1 MiB)"
+  fi
+  if ((worker_memory < concurrency * (import_mb + 700) + 512)); then
+    fail "${name}: the worker's memory limit (${worker_memory} MiB) does not hold ${concurrency} imports at the import limit (${import_mb} MiB) plus parsed documents (700 MiB) plus 512 MiB"
+  fi
+}
+
+expect storage-default "the backend's /tmp is on disk, not memory" "$(tmp_of backend backend-tmp) | has(\"medium\")" '[false]'
+expect storage-default "the worker's /tmp is on disk, not memory" "$(tmp_of celery-worker celery-worker-tmp) | has(\"medium\")" '[false]'
+expect storage-default "the backend's memory limit stays 2Gi" "$(main_of backend) | .resources.limits.memory" '["2Gi"]'
+expect storage-default "the worker's memory limit holds two imports at the limit (3Gi)" "$(main_of celery-worker) | .resources.limits.memory" '["3Gi"]'
+expect storage-default "the shipped spool budget holds one archive at the import ceiling" \
+  "$(env_of backend UPLOAD_SPOOL_BUDGET_MB)" '["565"]'
+expect storage-default "the worker knows the backend's import limit" "$(env_of celery-worker TENANT_IMPORT_MAX_UPLOAD_MB)" '["512"]'
+expect storage-default "the worker knows the backend's spool budget" "$(env_of celery-worker UPLOAD_SPOOL_BUDGET_MB)" '["565"]'
+expect_archive_sizes storage-default celery-worker
+
+expect import-limit-raised "a raised import bound reaches the worker" "$(env_of celery-worker TENANT_IMPORT_MAX_UPLOAD_MB)" '["1024"]'
+expect import-limit-raised "a raised import bound raises the spool budget on both" \
+  "(($(env_of backend UPLOAD_SPOOL_BUDGET_MB)), ($(env_of celery-worker UPLOAD_SPOOL_BUDGET_MB)))" '["1077","1077"]'
+
+render archive-sizes-dedicated --set celeryWorkers.dedicatedQueues=true
+expect archive-sizes-dedicated "the bulk worker (export and import) knows the backend's import limit" \
+  "$(env_of celery-worker-bulk TENANT_IMPORT_MAX_UPLOAD_MB)" '["512"]'
+expect archive-sizes-dedicated "the bulk worker's /tmp is on disk, not memory" \
+  "$(tmp_of celery-worker-bulk celery-worker-tmp) | has(\"medium\")" '[false]'
+expect_archive_sizes archive-sizes-dedicated celery-worker-bulk
 
 if [[ "${failures}" -gt 0 ]]; then
   echo "${failures} chart contract(s) violated." >&2

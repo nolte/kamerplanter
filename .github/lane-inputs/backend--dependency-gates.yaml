@@ -9,9 +9,9 @@ job: dependency-gates
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-11-23'
-measured_at_commit: e074bde9ad0bce8d39c946dcc647803e0a720702
-replay_seconds: 16
+measured_on: '2026-12-05'
+measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
+replay_seconds: 15
 job_spec_sha256: 9393fcfe1bdaf68c440cd3975158ec35d7b4a5f7d584aa885c7d9d7599cb77fe
 invocations:
 - command: task deps:check
@@ -34,7 +34,7 @@ invocations:
   exit_code: 0
   env:
   - UV_PROJECT_ENVIRONMENT=/tmp/lane-inputs-scratch/depsenv
-  untracked_reads_dropped: 159
+  untracked_reads_dropped: 161
 - command: uv export --locked --no-emit-project --format requirements.txt -o /tmp/lane-inputs-scratch/requirements.txt
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -179,9 +179,11 @@ reads:
 - src/backend/app/domain/models/
 - src/backend/app/domain/models/__init__.py
 - src/backend/app/domain/models/attachment.py
+- src/backend/app/domain/models/bed_soil_hazard.py
 - src/backend/app/domain/models/care_event.py
 - src/backend/app/domain/models/client_event.py
 - src/backend/app/domain/models/enrichment.py
+- src/backend/app/domain/models/failure_cause.py
 - src/backend/app/domain/models/feeding_event.py
 - src/backend/app/domain/models/fertilizer.py
 - src/backend/app/domain/models/garden_object.py

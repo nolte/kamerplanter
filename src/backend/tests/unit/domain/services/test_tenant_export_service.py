@@ -27,13 +27,14 @@ from app.common.enums import AdminScope, EntitlementDimension, SecurityAuditActi
 from app.common.exceptions import (
     ExportAlreadyRunningError,
     ForbiddenError,
-    MemberLimitReachedError,
+    KamerplanterError,
     NotFoundError,
-    PhotoQuotaExceededError,
+    PayloadTooLargeError,
     RateLimitError,
-    StorageQuotaExceededError,
+    StepUpLockedError,
     TenantImportRefusedError,
     UnauthorizedError,
+    ValidationError,
 )
 from app.domain.models.membership import Membership
 from app.domain.models.plan import Plan, PlanLimits
@@ -172,14 +173,24 @@ class _Imports:
         return 0
 
 
+class _FoundedError(Exception):
+    """The run reached the founding of the new tenant: every check before it admitted the archive."""
+
+
 class _TenantService:
     def __init__(self) -> None:
         self.erased: list[str] = []
         self.erasable = True
+        self.founded: list[str] = []
 
     def erase_abandoned_import(self, tenant_key: str, *, now: datetime) -> bool:
         self.erased.append(tenant_key)
         return self.erasable
+
+    def found_imported_tenant(self, *, tenant_key: str, **_: Any) -> None:
+        """Records the founding and stops the run there (the writing is the integration tier's)."""
+        self.founded.append(tenant_key)
+        raise _FoundedError(tenant_key)
 
 
 class _Store:
@@ -246,6 +257,8 @@ class _StepUp:
         self.calls.append({"user": requester.key, "action": action, "target": target})
         if authenticated_with_api_key:
             raise ForbiddenError("API key")
+        if password == "locked":
+            raise StepUpLockedError(15)
         if password != "right":
             raise UnauthorizedError("step-up required")
         return "password"
@@ -557,20 +570,25 @@ class TestImportRefusals:
                 client_ip=None,
             )
 
-    def test_an_upload_that_is_no_archive_is_422_after_the_step_up(self, world) -> None:
-        with pytest.raises(TenantImportRefusedError) as refused:
-            world.build().request_import(
-                io.BytesIO(b"not a zip"),
-                size_bytes=9,
-                requester=ADMIN,
-                authenticated_with_api_key=False,
-                member_mapping={},
-                plan_key=None,
-                factors=StepUpFactors(password="right"),
-                client_ip=None,
-            )
-        assert refused.value.error_code == "IMPORT_FORMAT_UNSUPPORTED"
+    def test_an_upload_that_is_no_archive_is_accepted_and_fails_in_the_run(self, world) -> None:
+        """REQ-056 §8.4 v1.9 — the request does not open the archive; the run refuses it."""
+        service = world.build()
+        accepted = service.request_import(
+            io.BytesIO(b"not a zip"),
+            size_bytes=9,
+            requester=ADMIN,
+            authenticated_with_api_key=False,
+            member_mapping={},
+            plan_key=None,
+            factors=StepUpFactors(password="right"),
+            client_ip=None,
+        )
         assert world.step_up.calls[0]["action"] == "tenant_import"
+        assert (accepted.status, accepted.verified) == ("pending", None)
+
+        failed = run_async(service.run_import(accepted.key or ""))
+
+        assert failed is not None and (failed.status, failed.failure_reason) == ("failed", "IMPORT_FORMAT_UNSUPPORTED")
 
 
 # ── PR #2267 security review ─────────────────────────────────────────
@@ -625,17 +643,38 @@ def _import(service: TenantExportService, data: bytes, mapping: dict[str, Any] |
     )
 
 
+def _run(service: TenantExportService, data: bytes, mapping: dict[str, Any] | None = None, **kw: Any):
+    """Upload *data*, then run the import as the worker does; the record the run ended with."""
+    accepted = _import(service, data, mapping, **kw)
+    finished = run_async(service.run_import(accepted.key or ""))
+    assert finished is not None
+    return finished
+
+
+async def _imported(archive: Any, **_: Any) -> Any:
+    """``import_archive`` that writes nothing: for tests about the verification, not the writing."""
+    from app.domain.models.tenant_export import TenantImportOutcome
+
+    return TenantImportOutcome(tenant_key="t-new")
+
+
 class TestTheArchiveIsAuthenticated:
     """SEC-003 — checksums detect corruption; only this installation's signature makes an archive verified."""
 
     def test_an_archive_this_installation_signed_is_verified(self, world) -> None:
-        created = _import(world.build(signing_key=SIGNING_KEY), _archive_bytes())
-        assert created.verified is True
+        service = world.build(signing_key=SIGNING_KEY)
+        accepted = _import(service, _archive_bytes())
+        assert accepted.verified is None  # REQ-056 §8.4 v1.9: the request does not read the archive
+
+        run_async(service.run_import(accepted.key or ""))
+
+        assert world.imports.rows[accepted.key or ""].verified is True
 
     @pytest.mark.parametrize("signed_with", [None, b"another-installation-key-xxxxxxxx"])
     def test_an_unsigned_or_foreign_archive_is_imported_unverified(self, world, signed_with) -> None:
-        created = _import(world.build(signing_key=SIGNING_KEY), _archive_bytes(signing_key=signed_with))
-        assert created.verified is False
+        finished = _run(world.build(signing_key=SIGNING_KEY), _archive_bytes(signing_key=signed_with))
+        assert finished.verified is False
+        assert world.tenant_service.founded  # unverified is no refusal: the run went on to found the tenant
 
     def test_the_role_is_the_one_the_admin_confirms_not_the_archives(self, world) -> None:
         mapping = {"old-lead": {"email": "lead@example.com", "role": "viewer", "admin_scopes": []}}
@@ -667,7 +706,7 @@ class TestProvenanceReferencesNeverRefuse:
 
     _BED = {"_key": "l1", "site_key": "s1", "template_key": "tpl-gone", "soil_profile": {"substrate_key": "sub-gone"}}
 
-    def test_a_missing_provenance_key_does_not_refuse_at_request_time(self, world, monkeypatch) -> None:
+    def test_a_missing_provenance_key_does_not_refuse_the_verification(self, world, monkeypatch) -> None:
         store = _CatalogueStore()
         service = world.build(store=store)
         listed: list[list[str]] = []
@@ -679,12 +718,13 @@ class TestProvenanceReferencesNeverRefuse:
             return missing
 
         monkeypatch.setattr(service, "_missing_catalogue_entries", recording)
+        monkeypatch.setattr(service, "import_archive", _imported)
 
-        created = _import(service, _archive_bytes(locations=[self._BED]))
+        finished = _run(service, _archive_bytes(locations=[self._BED]))
 
-        assert created.key
-        assert listed == [[]], "the request-time check must not list a provenance key as missing"
-        # D7: the request-time check only wants ``missing`` - it does not look up what it would discard.
+        assert finished.status == "completed"
+        assert listed == [[]], "the verification must not list a provenance key as missing"
+        # D7: the verification only wants ``missing`` - it does not look up what it would discard.
         assert not [asked for asked in store.asked if asked[0] in {"bed_templates", "substrates"}]
 
     def test_each_catalogue_check_reads_the_archive_once(self, world, monkeypatch) -> None:
@@ -705,8 +745,10 @@ class TestProvenanceReferencesNeverRefuse:
 
         monkeypatch.setattr(TenantImportEngine, "_catalogue_needs", needs)
         monkeypatch.setattr(TenantExportService, "_catalogue_rows", rows)
+        service = world.build()
+        monkeypatch.setattr(service, "import_archive", _imported)
 
-        _import(world.build(), _archive_bytes(locations=[self._BED]))
+        _run(service, _archive_bytes(locations=[self._BED]))
 
         assert calls == {"needs": 1, "rows": 1}
 
@@ -714,10 +756,9 @@ class TestProvenanceReferencesNeverRefuse:
         data = _archive_bytes(
             locations=[self._BED], plants=[{"_key": "p1", "tenant_key": "t-src", "species_key": "sp-gone"}]
         )
-        with pytest.raises(TenantImportRefusedError) as refused:
-            _import(world.build(), data)
-        assert refused.value.error_code == "IMPORT_MISSING_CATALOG_ENTRIES"
-        assert [detail["reason"] for detail in refused.value.details] == ["species/sp-gone"]
+        finished = _run(world.build(), data)
+        assert finished.failure_reason == "IMPORT_MISSING_CATALOG_ENTRIES"
+        assert finished.failure_entries == finished.missing_catalog_entries == ["species/sp-gone"]
 
     def test_a_provenance_key_is_still_resolved_against_the_target(self, world) -> None:
         """Skipping the lookup would leave an existing system template out of ``existing`` and clear a valid key."""
@@ -768,13 +809,16 @@ class TestImportedObjectsAreChecked:
         data = _archive_bytes(
             attachments=[self._attachment("image/svg+xml")], objects={"plant/2026/10/a1.bin": b"<svg/>"}
         )
-        with pytest.raises(TenantImportRefusedError):
-            _import(service, data)
+        finished = _run(service, data)
+        assert finished.failure_reason == "IMPORT_FORMAT_UNSUPPORTED"
+        assert finished.failure_entries == ["attachments/a1: image/svg+xml"]  # the stated type, never the content
+        assert not world.tenant_service.founded
 
     def test_an_object_no_attachment_names_is_refused(self, world) -> None:
         data = _archive_bytes(objects={"plant/2026/10/stray.bin": b"x"})
-        with pytest.raises(TenantImportRefusedError):
-            _import(world.build(allowed_mime_types=lambda category: ["image/jpeg"]), data)
+        finished = _run(world.build(allowed_mime_types=lambda category: ["image/jpeg"]), data)
+        assert finished.failure_reason == "IMPORT_FORMAT_UNSUPPORTED"
+        assert finished.failure_entries == ["objects/plant/2026/10/stray.bin: no attachment of the archive names it"]
 
 
 class TestDownloadsArePeopleAndAudited:
@@ -890,22 +934,20 @@ class TestADecompressionBombIsRefusedBeforeItIsParsed:
         bomb = _archive_with_sites_part(b"{}\n" * (25 * 1024 * 1024 // 3), compression=8)  # ZIP_DEFLATED
         assert len(bomb) < 200 * 1024  # what the admin uploads: well under every upload limit
 
-        with pytest.raises(TenantImportRefusedError) as refused:
-            _import(world.build(), bomb)
+        finished = _run(world.build(), bomb)
 
-        assert refused.value.error_code == "IMPORT_FORMAT_UNSUPPORTED"
-        assert "compression ratio" in str(refused.value)
-        assert world.imports.rows == {}
+        assert finished.failure_reason == "IMPORT_FORMAT_UNSUPPORTED"
+        assert "compression ratio" in finished.failure_entries[0]
+        assert not world.tenant_service.founded
 
     def test_a_part_of_too_many_rows_is_refused_before_it_is_split(self, world, no_row_is_parsed) -> None:
         # Stored, not deflated: no ratio to catch, under 1 MiB, and still 300 001 dicts once parsed.
         flood = _archive_with_sites_part(b"{}\n" * 300_001, compression=0)  # ZIP_STORED
 
-        with pytest.raises(TenantImportRefusedError) as refused:
-            _import(world.build(), flood)
+        finished = _run(world.build(), flood)
 
-        assert refused.value.error_code == "IMPORT_FORMAT_UNSUPPORTED"
-        assert "more than 250000 rows" in str(refused.value)
+        assert finished.failure_reason == "IMPORT_FORMAT_UNSUPPORTED"
+        assert "more than 250000 rows" in finished.failure_entries[0]
 
 
 class TestTheSmallerRoundTwoFindings:
@@ -990,10 +1032,9 @@ class TestOneLongLineIsNotOneCheapRow:
         line = b'{"_key":"x","tenant_key":"t-src","a":[' + b"{}," * (25 * 1024 * 1024 // 3) + b"{}]}\n"
         data = _archive_with_sites_part(line, compression=0)  # ZIP_STORED: no ratio to catch it
 
-        with pytest.raises(TenantImportRefusedError) as refused:
-            _import(world.build(), data)
+        finished = _run(world.build(), data)
 
-        assert "longer than 1048576 bytes" in str(refused.value)
+        assert "longer than 1048576 bytes" in finished.failure_entries[0]
 
     def test_the_values_of_all_lines_together_are_bounded(self, world, monkeypatch) -> None:
         import json
@@ -1006,10 +1047,9 @@ class TestOneLongLineIsNotOneCheapRow:
             for i in range(20)
         )
 
-        with pytest.raises(TenantImportRefusedError) as refused:
-            _import(world.build(), _archive_with_sites_part(rows, compression=0))
+        finished = _run(world.build(), _archive_with_sites_part(rows, compression=0))
 
-        assert "too many JSON values" in str(refused.value)
+        assert "too many JSON values" in finished.failure_entries[0]
 
 
 # ── REQ-056 §8.4 step 6 (AK-46): the target plan's quotas before anything is written ──
@@ -1057,39 +1097,42 @@ VIEWER_MAPPING = {"old-lead": {"email": "lead@example.com", "role": "viewer", "a
 
 
 class TestTheTargetPlansQuotasAreCheckedBeforeTheWrite:
-    """The new tenant does not exist yet; the archive is held against the plan the import founds it on."""
+    """The new tenant does not exist yet; the archive is held against the plan the import founds it on.
 
-    def _refused(self, world, service: TenantExportService, data: bytes, mapping: dict[str, Any], error: type) -> Any:
-        with pytest.raises(error) as refused:
-            _import(service, data, mapping, plan_key="small")
-        # Nothing is written: no request, no stored upload; the refusal is audited with the dimension's code.
-        assert world.imports.rows == {}
-        assert world.storage.objects == {}
-        assert world.audit.rows[-1]["outcome"] == f"refused:{refused.value.error_code}"
-        return refused.value
+    Since REQ-056 v1.9 (#3140) only the run checks them — the request does not read the archive. A refusal
+    ends the run ``failed`` with the dimension's code before the founding; an admitted archive reaches it.
+    """
+
+    def _refused(self, world, service: TenantExportService, data: bytes, mapping: dict[str, Any], code: str) -> Any:
+        finished = _run(service, data, mapping, plan_key="small")
+        # Nothing is founded or written, the upload is gone; the failure is audited with the dimension's code.
+        assert (finished.status, finished.failure_reason, finished.target_tenant_key) == ("failed", code, None)
+        assert world.tenant_service.founded == []
+        assert not any(key.startswith("tenant-imports/") for key in world.storage.objects)
+        assert world.audit.rows[-1]["outcome"] == f"failed:{code}"
+        return finished
+
+    def _admitted(self, world, service: TenantExportService, data: bytes, mapping: dict[str, Any]) -> None:
+        finished = _run(service, data, mapping, plan_key="small")
+        assert finished.plan_key == "small"
+        assert len(world.tenant_service.founded) == 1, finished.failure_reason  # the quotas let it reach the founding
 
     def test_more_accounts_than_the_plan_admits_are_refused_with_member_limit_reached(self, world) -> None:
         service, _ = _quota_service(world, members=1)
 
-        refused = self._refused(world, service, _archive_bytes(), VIEWER_MAPPING, MemberLimitReachedError)
-
-        assert (refused.error_code, refused.status_code) == ("MEMBER_LIMIT_REACHED", 422)
+        self._refused(world, service, _archive_bytes(), VIEWER_MAPPING, "MEMBER_LIMIT_REACHED")
 
     def test_the_owner_from_the_archive_is_one_account_the_plan_admits(self, world) -> None:
         service, _ = _quota_service(world, members=1)
 
-        created = _import(service, _archive_bytes(), OWNER_MAPPING, plan_key="small")
-
-        assert created.plan_key == "small"
+        self._admitted(world, service, _archive_bytes(), OWNER_MAPPING)
 
     def test_more_bytes_than_the_plan_holds_are_refused_with_storage_quota_exceeded(self, world) -> None:
         # The archive claims 10 bytes; the object it carries is what the quota counts (I7).
         data = _archive_bytes(attachments=[_photo("a1")], objects={"plant/2026/10/a1.jpg": os.urandom(MIB + 1)})
         service, _ = _quota_service(world, storage_mb=1)
 
-        refused = self._refused(world, service, data, {}, StorageQuotaExceededError)
-
-        assert (refused.error_code, refused.status_code) == ("STORAGE_QUOTA_EXCEEDED", 409)
+        self._refused(world, service, data, {}, "STORAGE_QUOTA_EXCEEDED")
 
     def test_exactly_the_plans_bytes_are_admitted_and_shared_bytes_are_charged_once(self, world) -> None:
         # Two records on one deduplicated object (#1770) are one charge, as the storage quota counts them.
@@ -1097,30 +1140,29 @@ class TestTheTargetPlansQuotasAreCheckedBeforeTheWrite:
         data = _archive_bytes(attachments=rows, objects={"plant/2026/10/a1.jpg": os.urandom(MIB)})
         service, _ = _quota_service(world, storage_mb=1)
 
-        assert _import(service, data, {}, plan_key="small").plan_key == "small"
+        self._admitted(world, service, data, {})
 
     def test_a_record_without_its_object_is_charged_its_stated_size(self, world) -> None:
         data = _archive_bytes(attachments=[_photo("a1", byte_size=2 * MIB)])
         service, _ = _quota_service(world, storage_mb=1)
 
-        self._refused(world, service, data, {}, StorageQuotaExceededError)
+        self._refused(world, service, data, {}, "STORAGE_QUOTA_EXCEEDED")
 
     def test_a_plant_with_more_photos_than_the_plan_admits_is_refused_with_photo_quota_exceeded(self, world) -> None:
         photos = [_photo(f"a{i}") for i in range(3)]
         data = _archive_bytes(attachments=photos, plants=[_plant("p-big", ["a0", "a1", "a2"]), _plant("p-1", ["a0"])])
         service, _ = _quota_service(world, photos_per_instance=2)
 
-        refused = self._refused(world, service, data, {}, PhotoQuotaExceededError)
+        finished = self._refused(world, service, data, {}, "PHOTO_QUOTA_EXCEEDED")
 
-        assert (refused.error_code, refused.status_code) == ("PHOTO_QUOTA_EXCEEDED", 409)
-        assert "p-big" in refused.details[0]["reason"]
+        assert "p-big" in finished.failure_entries[0]  # the plant is named on the record (REQ-056 §8.4 v1.9)
 
     def test_a_gallery_as_long_as_the_plan_admits_is_imported(self, world) -> None:
         photos = [_photo(f"a{i}") for i in range(3)]
         data = _archive_bytes(attachments=photos, plants=[_plant("p-big", ["a0", "a1", "a2"])])
         service, _ = _quota_service(world, photos_per_instance=3)
 
-        assert _import(service, data, {}, plan_key="small").plan_key == "small"
+        self._admitted(world, service, data, {})
 
     @pytest.mark.parametrize(
         ("limits", "mapping", "code"),
@@ -1328,3 +1370,558 @@ class TestAFormatOneReaderIgnoresTheReadings:
 
         assert stopped.traceback  # the frames are still referenced here
         assert readings.closed and readings.served < len(noise)
+
+
+# ── #3140 (REQ-056 v1.9, feature F-15): archives up to the import limit, with a clear refusal ──
+
+
+class _ArchiveStore(_Store):
+    """A tenant whose sites, attachments and ``tenant.json`` a test sets; the objects live in the storage double."""
+
+    def __init__(
+        self,
+        *,
+        sites: list[dict[str, Any]] | None = None,
+        attachments: list[dict[str, Any]] | None = None,
+        tenant: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__()
+        self.sites = sites if sites is not None else [{"_key": "s1"}]
+        self.attachments = attachments or []
+        self.tenant = tenant or {}
+
+    def tenant_document(self, tenant_key: str) -> dict[str, Any] | None:
+        return {"_key": tenant_key, "name": "Garden", "slug": "garden", **self.tenant}
+
+    def collection_names(self) -> set[str]:
+        return {"sites", "attachments"}
+
+    def iter_tenant_rows(self, entry: TenantErasureEntry, *, tenant_key: str, parent_keys, page_size: int):
+        rows = (
+            self.sites if entry.collection == "sites" else self.attachments if entry.collection == "attachments" else []
+        )
+        if rows:
+            yield [{"tenant_key": tenant_key, **row} for row in rows]
+
+
+def _photos(
+    world,
+    count: int,
+    *,
+    size: int = 16,
+    path: str = "plant/2026/11/p{i}.jpg",
+    mime: str = JPEG,
+    data: bytes | None = None,
+):
+    """*count* attachment rows of tenant ``t-1`` with their objects stored; random bytes (they do not deflate)."""
+    rows = []
+    for i in range(count):
+        key = f"t/t-1/{path.format(i=i)}"
+        world.storage.objects[key] = data if data is not None else os.urandom(size)
+        rows.append({"_key": f"a{i}", "storage_key": key, "mime_type": mime, "category": "plant"})
+    return rows
+
+
+def _export(world, service: TenantExportService) -> TenantExportRequest:
+    created = _request(service)
+    done = run_async(service.run_export(created.key or ""))
+    assert done is not None
+    return done
+
+
+def _no_archive_stored(world) -> bool:
+    return not any("/tenant_export/" in key for key in world.storage.objects)
+
+
+@pytest.fixture(autouse=True)
+def every_completed_export_is_importable(monkeypatch):
+    """AK-51 as a property over this module: every export a test sees completed, the import reads back.
+
+    Independent of the service's own read-back: the stored archive goes through ``read_tenant_archive`` with the
+    reader's default bounds (the import's per-entry bound) and through the import's object check.
+    """
+    from app.domain.engines.tenant_export_engine import read_tenant_archive
+
+    real = TenantExportService.run_export
+    checked: list[str] = []
+
+    async def run_and_read_back(self: TenantExportService, export_key: str) -> Any:
+        done = await real(self, export_key)
+        if done is not None and done.status == "completed" and isinstance(self._storage, _Storage):
+            data = self._storage.objects[done.storage_key or ""]
+            archive = read_tenant_archive(
+                io.BytesIO(data),
+                max_entry_bytes=self._max_object_bytes or self._max_upload,
+                signing_key=self._signing_key,
+            )
+            self._check_objects(archive)
+            checked.append(export_key)
+        return done
+
+    monkeypatch.setattr(TenantExportService, "run_export", run_and_read_back)
+    return checked
+
+
+class TestTheExportStopsAtTheImportLimit:
+    """AK-44 v1.9 — the export limit is the smaller of quota + 10 % and the import limit, never unbounded."""
+
+    @pytest.mark.parametrize(
+        ("quota_mb", "import_bytes", "limit"),
+        [
+            (1, 10 * MIB, int(1.1 * MIB)),  # the quota is the smaller one
+            (100, 1 * MIB, 1 * MIB),  # the import limit is the smaller one
+            (None, 3 * MIB, 3 * MIB),  # an unlimited quota leaves the import limit
+        ],
+    )
+    def test_the_limit_is_the_smaller_of_both(self, world, quota_mb, import_bytes, limit) -> None:
+        world.entitlements.storage_mb = quota_mb
+        assert world.build(import_max_upload_bytes=import_bytes)._size_limit("t-1") == limit
+
+    def test_an_unlimited_quota_still_stops_at_the_import_limit(self, world) -> None:
+        world.entitlements.storage_mb = None
+        service = world.build(_Store(payload=1024 * 1024), import_max_upload_bytes=512 * 1024)
+
+        done = _export(world, service)
+
+        assert (done.status, done.failure_reason) == ("failed", "too_large")
+        assert _no_archive_stored(world)
+
+    def test_a_quota_above_the_import_limit_stops_at_the_import_limit(self, world) -> None:
+        world.entitlements.storage_mb = 10_000
+        service = world.build(_Store(payload=1024 * 1024), import_max_upload_bytes=512 * 1024)
+
+        assert _export(world, service).failure_reason == "too_large"
+
+    def test_no_space_left_while_the_archive_is_written_is_too_large(self, world, monkeypatch) -> None:
+        import errno
+
+        service = world.build()
+
+        async def full_disk(*_: Any, **__: Any) -> Any:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr(service, "write_archive", full_disk)
+
+        done = _export(world, service)
+
+        assert (done.status, done.failure_reason) == ("failed", "too_large")
+        assert _no_archive_stored(world)
+
+    def test_another_os_error_stays_an_internal_error(self, world, monkeypatch) -> None:
+        import errno
+
+        service = world.build()
+
+        async def denied(*_: Any, **__: Any) -> Any:
+            raise OSError(errno.EACCES, "Permission denied")
+
+        monkeypatch.setattr(service, "write_archive", denied)
+
+        assert _export(world, service).failure_reason == "internal_error"
+
+    def test_the_worker_and_the_backend_compute_the_same_import_limit(self) -> None:
+        """The wiring: ``TENANT_IMPORT_MAX_UPLOAD_MB``, never above the spool budget minus the framing MiB."""
+        from app.common.dependencies import tenant_import_max_upload_bytes
+        from app.config.settings import Settings
+
+        shipped = Settings(tenant_import_max_upload_mb=512, upload_spool_budget_mb=565)  # the chart's values
+        compose = Settings(tenant_import_max_upload_mb=512, upload_spool_budget_mb=52)  # the settings default
+
+        assert tenant_import_max_upload_bytes(shipped) == 512 * MIB
+        assert tenant_import_max_upload_bytes(compose) == 51 * MIB
+
+
+def _many_files(world) -> TenantExportService:
+    # ~600 bytes of manifest per file (a 500-character path): 2000 files are past 1 MiB, the archive is ~100 kB.
+    path = "plant/" + "x" * 480 + "/p{i}.jpg"
+    return world.build(_ArchiveStore(attachments=_photos(world, 2000, size=1, path=path)))
+
+
+def _deep(world) -> TenantExportService:
+    nested: dict[str, Any] = {}
+    node = nested
+    for _ in range(40):
+        node["n"] = {}
+        node = node["n"]
+    return world.build(_ArchiveStore(sites=[{"_key": "s1", "nested": nested}]))
+
+
+#: Each refusal of the import's reader or object check, set off by a real archive where that is cheap and by the
+#: reader's own constant otherwise (read when the archive is read, so the export's check sees the same value).
+_NOT_IMPORTABLE: list[tuple[str, dict[str, int], Any, str]] = [
+    ("entries", {"MAX_ARCHIVE_ENTRIES": 5}, lambda w: w.build(_ArchiveStore(attachments=_photos(w, 6))), "entries"),
+    ("manifest", {}, _many_files, "manifest.json is larger than 1048576 bytes"),
+    (
+        "tenant-json",
+        {},
+        lambda w: w.build(_ArchiveStore(tenant={"description": os.urandom(600 * 1024).hex()})),
+        "tenant.json is larger than 1048576 bytes",
+    ),
+    ("depth", {}, _deep, "nested deeper than 32"),
+    (
+        "unpacked",
+        {"MAX_UNCOMPRESSED_BYTES": 200 * 1024},
+        lambda w: w.build(_ArchiveStore(attachments=_photos(w, 3, size=100 * 1024))),
+        "the archive unpacks beyond the import limit of 204800 bytes",
+    ),
+    (
+        "documents",
+        {"MAX_DOCUMENT_BYTES": 10 * 1024},
+        lambda w: w.build(_Store(payload=10 * 1024)),
+        "the archive's documents unpack beyond the import limit of 10240 bytes",
+    ),
+    ("rows-per-part", {"MAX_ROWS_PER_PART": 1}, lambda w: w.build(), "collections/sites.jsonl: more than 1 rows"),
+    ("rows", {"MAX_ROWS": 3}, lambda w: w.build(), "members.jsonl: more than 1 rows"),
+    (
+        "ratio",
+        {},
+        lambda w: w.build(_ArchiveStore(attachments=_photos(w, 1, data=bytes(2 * MIB)))),
+        "an entry exceeds the compression ratio limit of 100",
+    ),
+    (
+        "line",
+        {},
+        lambda w: w.build(_ArchiveStore(sites=[{"_key": "s1", "blob": os.urandom(600 * 1024).hex()}])),
+        "collections/sites.jsonl: line 1 is longer than 1048576 bytes",
+    ),
+    ("json-values", {"MAX_JSON_NODES": 10}, lambda w: w.build(), "too many JSON values"),
+    (
+        "object-limit",
+        {},
+        lambda w: w.build(_ArchiveStore(attachments=_photos(w, 1, size=2048)), max_object_bytes=1024),
+        "an entry unpacks beyond the limit of 1024 bytes: objects/plant/2026/11/p0.jpg",
+    ),
+    (
+        "never-imported-type",
+        {},
+        lambda w: w.build(_ArchiveStore(attachments=_photos(w, 1, mime="image/svg+xml"))),
+        "the archive carries objects this installation does not accept",
+    ),
+]
+
+
+class TestAnExportTheImportWouldRefuseIsNotImportable:
+    """AK-51 — a completed export passes the import's reader and object check; otherwise ``not_importable``."""
+
+    @pytest.mark.parametrize(
+        ("limits", "build", "detail"), [c[1:] for c in _NOT_IMPORTABLE], ids=[c[0] for c in _NOT_IMPORTABLE]
+    )
+    def test_each_refusal_of_the_reader_ends_the_export_not_importable(
+        self, world, monkeypatch, limits: dict[str, int], build: Any, detail: str
+    ) -> None:
+        import app.domain.engines.tenant_export_engine as engine
+
+        for name, value in limits.items():
+            monkeypatch.setattr(engine, name, value)
+        service = build(world)
+
+        done = _export(world, service)
+
+        assert (done.status, done.failure_reason) == ("failed", "not_importable"), done
+        assert detail in (done.failure_detail or ""), done.failure_detail
+        assert done.storage_key is None and done.size_bytes is None
+        assert _no_archive_stored(world)
+
+    def test_the_refused_objects_are_named_with_their_stated_type(self, world) -> None:
+        service = world.build(_ArchiveStore(attachments=_photos(world, 2, mime="image/svg+xml")))
+
+        done = _export(world, service)
+
+        assert done.failure_entries == ["attachments/a0: image/svg+xml", "attachments/a1: image/svg+xml"]
+
+    def test_a_stated_type_of_no_mime_shape_is_shown_as_invalid(self, world) -> None:
+        """SEC-003 of the #3140 review — the export record prints a stated type only in the shape of one."""
+        service = world.build(
+            _ArchiveStore(attachments=_photos(world, 1, mime="image/jpeg‮<b>")),
+            allowed_mime_types=lambda category: [JPEG],
+        )
+
+        done = _export(world, service)
+
+        assert done.failure_entries == ["attachments/a0: invalid type"]
+
+    def test_the_reason_is_too_large_for_the_byte_limit_and_not_importable_for_the_rest(self, world) -> None:
+        world.entitlements.storage_mb = 1
+        assert _export(world, world.build(_Store(payload=1024 * 1024))).failure_reason == "too_large"
+
+    def test_a_large_but_importable_export_completes_and_is_read_back(
+        self, world, every_completed_export_is_importable
+    ) -> None:
+        readings = _Readings([[_reading() for _ in range(50)]])
+        service = world.build(_ArchiveStore(attachments=_photos(world, 40, size=64 * 1024)), readings=readings)
+
+        done = _export(world, service)
+
+        assert done.status == "completed", done
+        assert done.counts["collections/attachments.jsonl"] == 40
+        assert every_completed_export_is_importable == [done.key]
+
+    def test_the_run_reads_its_archive_back_with_the_imports_reader(self, world, monkeypatch) -> None:
+        """The read-back is the import's own call (``_read_archive``), not a copy of its bounds."""
+        service = world.build(_ArchiveStore(attachments=_photos(world, 3, size=64 * 1024)))
+        read: list[Any] = []
+        real = service._read_archive
+
+        def spy(source: Any, **kwargs: Any) -> Any:
+            archive = real(source, **kwargs)
+            read.append((kwargs, archive))
+            return archive
+
+        monkeypatch.setattr(service, "_read_archive", spy)
+
+        assert _export(world, service).status == "completed"
+        assert len(read) == 1
+        kwargs, archive = read[0]
+        # #3140 — the read-back streams the objects: their sizes are checked, their bytes are never held.
+        assert kwargs == {"keep_objects": False}
+        assert archive.objects == {}
+        assert sorted(archive.object_sizes.values()) == [64 * 1024] * 3
+
+    def test_an_unexpected_failure_of_the_read_back_ends_the_export_internal_error(self, world, monkeypatch) -> None:
+        """Not only the reader's refusal: any exception of the read-back ends the run ``failed`` (#3140 review)."""
+        service = world.build()
+
+        def broken(*_: Any, **__: Any) -> Any:
+            raise RuntimeError("reader bug")
+
+        monkeypatch.setattr(service, "_read_archive", broken)
+
+        done = _export(world, service)
+
+        assert (done.status, done.failure_reason) == ("failed", "internal_error")
+        assert done.storage_key is None
+        assert _no_archive_stored(world)
+
+
+def _corrupt_zip() -> bytes:
+    return b"PK\x03\x04 this is no archive"
+
+
+class TestTheUploadDecidesOnlyWhatNeedsNoArchive:
+    """AK-52 — the request refuses only what is settled without the archive, and then stores nothing."""
+
+    def test_the_request_never_reads_the_archive_and_takes_a_corrupt_one(self, world, monkeypatch) -> None:
+        import app.domain.services.tenant_export_service as module
+
+        def no_reader(*_: Any, **__: Any) -> Any:
+            raise AssertionError("the request read the archive")
+
+        monkeypatch.setattr(module, "read_tenant_archive", no_reader)
+        dispatched: list[str] = []
+        service = world.build(dispatch_import=dispatched.append)
+        mapping = {"old-lead": {"email": "lead@example.com", "role": "lead", "admin_scopes": ["management"]}}
+
+        accepted = _import(service, _corrupt_zip(), mapping)
+
+        assert (accepted.status, accepted.verified, accepted.source_format) == (
+            "pending",
+            None,
+            "kamerplanter-tenant-export/1",
+        )
+        assert accepted.member_grants["old-lead"].account_key == "u-lead"
+        assert world.storage.objects[accepted.upload_storage_key or ""] == _corrupt_zip()
+        assert dispatched == [accepted.key]
+        assert world.audit.rows[-1]["outcome"] == "accepted"
+
+    @pytest.mark.parametrize(
+        ("change", "error"),
+        [
+            ({"requester": LEAD}, ForbiddenError),
+            ({"api_key": True}, ForbiddenError),
+            ({"size_bytes": 512 * MIB + 1}, PayloadTooLargeError),
+            ({"password": None}, UnauthorizedError),
+            ({"password": "wrong"}, UnauthorizedError),
+            ({"password": "locked"}, StepUpLockedError),
+            ({"plan_key": "no-such-plan"}, ValidationError),
+            ({"mapping": {"old-lead": {"email": "nobody@example.com", "role": "lead"}}}, TenantImportRefusedError),
+            ({"mapping": {"old-lead": {"email": "lead@example.com", "role": "owner"}}}, TenantImportRefusedError),
+            ({"storage": None}, ValidationError),
+        ],
+        ids=[
+            "no-platform-admin",
+            "api-key",
+            "size",
+            "no-step-up",
+            "wrong-step-up",
+            "locked-step-up",
+            "unknown-plan",
+            "unknown-account",
+            "invalid-role",
+            "no-object-storage",
+        ],
+    )
+    def test_each_synchronous_refusal_stores_no_upload_and_no_record(self, world, change, error) -> None:
+        service = world.build()
+        if "storage" in change:
+            service._storage = None  # an installation without object storage
+
+        with pytest.raises(error):
+            service.request_import(
+                io.BytesIO(_corrupt_zip()),
+                size_bytes=change.get("size_bytes", 10),
+                requester=change.get("requester", ADMIN),
+                authenticated_with_api_key=change.get("api_key", False),
+                member_mapping=change.get("mapping", {}),
+                plan_key=change.get("plan_key"),
+                factors=StepUpFactors(password=change.get("password", "right")),
+                client_ip=None,
+            )
+
+        assert world.imports.rows == {}
+        assert world.storage.objects == {}
+
+    def test_an_unresolvable_mapping_is_refused_row_exact(self, world) -> None:
+        mapping = {
+            "old-a": {"email": "lead@example.com", "role": "lead"},
+            "old-b": {"email": "nobody@example.com", "role": "lead"},
+            "old-c": {"email": "grower@example.com", "role": "gardener"},
+        }
+        with pytest.raises(TenantImportRefusedError) as refused:
+            _import(world.build(), _corrupt_zip(), mapping)
+
+        assert refused.value.error_code == "IMPORT_MEMBER_NOT_FOUND"
+        assert [detail["reason"] for detail in refused.value.details] == ["old-b", "old-c"]
+
+
+class TestTheWorkerRefusesWhatTheArchiveHolds:
+    """AK-52 — the run checks the archive; a refusal ends ``failed`` with code and entries, no tenant, no upload."""
+
+    def _assert_failed(self, world, finished: TenantImportRequest, code: str) -> None:
+        assert (finished.status, finished.failure_reason, finished.target_tenant_key) == ("failed", code, None)
+        assert world.tenant_service.founded == []
+        assert not any(key.startswith("tenant-imports/") for key in world.storage.objects)
+        assert finished.upload_storage_key is None and finished.member_grants == {}
+        assert world.audit.rows[-1]["outcome"] == f"failed:{code}"
+
+    def test_a_corrupt_archive_fails_with_the_readers_reason(self, world) -> None:
+        finished = _run(world.build(), _corrupt_zip())
+
+        self._assert_failed(world, finished, "IMPORT_FORMAT_UNSUPPORTED")
+        assert finished.failure_entries == ["the archive cannot be read"]
+
+    def test_missing_catalogue_entries_are_listed_and_capped_at_200(self, world) -> None:
+        plants = [{"_key": f"p{i}", "tenant_key": "t-src", "species_key": f"sp-{i:03d}"} for i in range(250)]
+
+        finished = _run(world.build(), _archive_bytes(plants=plants))
+
+        self._assert_failed(world, finished, "IMPORT_MISSING_CATALOG_ENTRIES")
+        assert len(finished.failure_entries) == 200
+        assert finished.failure_entries[0] == "species/sp-000"
+        assert finished.missing_catalog_entries == finished.failure_entries
+
+    def test_a_mapped_key_the_archive_does_not_hold_fails_with_the_key(self, world) -> None:
+        mapping = {
+            "old-lead": {"email": "lead@example.com", "role": "lead", "admin_scopes": ["management"]},
+            "ghost": {"email": "grower@example.com", "role": "grower"},
+        }
+
+        finished = _run(world.build(), _archive_bytes(), mapping)
+
+        self._assert_failed(world, finished, "IMPORT_MEMBER_NOT_FOUND")
+        assert finished.failure_entries == ["ghost"]
+
+    def test_the_entries_are_identifiers_never_a_content(self, world) -> None:
+        secret = "the-text-of-a-diary-entry"
+        plants = [{"_key": "p1", "tenant_key": "t-src", "species_key": "sp-gone", "notes": secret}]
+
+        finished = _run(world.build(), _archive_bytes(plants=plants))
+
+        assert finished.failure_entries == ["species/sp-gone"]
+        assert secret not in repr(world.imports.rows) + repr(world.audit.rows)
+
+    def test_the_entries_lose_control_and_bidi_characters(self, world) -> None:
+        """SEC-003 of the #3140 review — an archive's key is the uploader's text; it is shown, never interpreted."""
+        plants = [{"_key": "p1", "tenant_key": "t-src", "species_key": "sp‮gnp.exe\x1b[31m⁦x\n"}]
+
+        finished = _run(world.build(), _archive_bytes(plants=plants))
+
+        self._assert_failed(world, finished, "IMPORT_MISSING_CATALOG_ENTRIES")
+        assert finished.failure_entries == ["species/spgnp.exe[31mx"]
+        assert finished.missing_catalog_entries == finished.failure_entries
+
+    def test_each_entry_and_the_list_are_bounded(self, world) -> None:
+        plants = [
+            {"_key": f"p{i}", "tenant_key": "t-src", "species_key": f"sp-{i:03d}-" + "x" * 1000} for i in range(200)
+        ]
+
+        finished = _run(world.build(), _archive_bytes(plants=plants))
+
+        self._assert_failed(world, finished, "IMPORT_MISSING_CATALOG_ENTRIES")
+        assert all(len(entry) <= 256 for entry in finished.failure_entries)
+        assert finished.failure_entries[0].startswith("species/sp-000-") and finished.failure_entries[0].endswith("…")
+        assert sum(len(entry.encode()) for entry in finished.failure_entries) <= 16 * 1024
+        assert 0 < len(finished.failure_entries) < 200
+
+    def test_a_stated_type_of_no_mime_shape_is_shown_as_invalid(self, world) -> None:
+        attachment = {
+            "_key": "a1",
+            "tenant_key": "t-src",
+            "storage_key": "t/t-src/plant/2026/10/a1.bin",
+            "mime_type": "image/<img src=x onerror=alert(1)>",
+            "category": "plant",
+        }
+        data = _archive_bytes(attachments=[attachment], objects={"plant/2026/10/a1.bin": b"x"})
+
+        finished = _run(world.build(allowed_mime_types=lambda category: ["image/jpeg"]), data)
+
+        self._assert_failed(world, finished, "IMPORT_FORMAT_UNSUPPORTED")
+        assert finished.failure_entries == ["attachments/a1: invalid type"]
+
+
+class TestEarlyRefusalsAreAudited:
+    """AK-53 — role, size and confirmation refusals are in the security audit with the account and the reason."""
+
+    @pytest.mark.parametrize(
+        ("requester", "size", "password", "outcome", "hashed"),
+        [
+            (LEAD, 10, "right", "refused:FORBIDDEN", False),
+            (ADMIN, 512 * MIB + 1, "right", "refused:PAYLOAD_TOO_LARGE", False),
+            (ADMIN, 10, None, "refused:UNAUTHORIZED", True),
+            (ADMIN, 10, "wrong", "refused:UNAUTHORIZED", True),
+            (ADMIN, 10, "locked", "refused:STEP_UP_LOCKED", True),
+        ],
+        ids=["no-platform-admin", "size", "missing-step-up", "wrong-step-up", "locked-step-up"],
+    )
+    def test_the_refusal_is_audited_with_the_account(self, world, requester, size, password, outcome, hashed) -> None:
+        import hashlib
+
+        data = _corrupt_zip()
+        with pytest.raises(KamerplanterError):
+            world.build().request_import(
+                io.BytesIO(data),
+                size_bytes=size,
+                requester=requester,
+                authenticated_with_api_key=False,
+                member_mapping={},
+                plan_key=None,
+                factors=StepUpFactors(password=password),
+                client_ip=None,
+            )
+
+        assert len(world.audit.rows) == 1
+        row = world.audit.rows[0]
+        assert (row["action"], row["outcome"], row["actor_user_key"]) == (
+            SecurityAuditAction.TENANT_IMPORT_REQUESTED,
+            outcome,
+            requester.key,
+        )
+        assert row["archive_sha256"] == (hashlib.sha256(data).hexdigest() if hashed else None)
+
+    def test_the_size_refusal_hashes_nothing(self, world) -> None:
+        """A too large upload is refused before it is read: no step-up call, no hash."""
+        with pytest.raises(PayloadTooLargeError):
+            _import_sized(world.build(), 512 * MIB + 1)
+        assert world.step_up.calls == []
+
+
+def _import_sized(service: TenantExportService, size: int) -> Any:
+    return service.request_import(
+        io.BytesIO(b"x"),
+        size_bytes=size,
+        requester=ADMIN,
+        authenticated_with_api_key=False,
+        member_mapping={},
+        plan_key=None,
+        factors=StepUpFactors(password="right"),
+        client_ip=None,
+    )

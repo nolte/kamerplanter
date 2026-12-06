@@ -433,12 +433,16 @@ def _route_body_ceilings() -> tuple[RouteBodyCeiling, ...]:
     if settings.kamerplanter_mode != "full":
         return ()
     from app.api.v1.tenant_exports.router import TENANT_IMPORT_PATH
+    from app.common.auth import bearer_token_claims_platform_admin
 
     return (
         RouteBodyCeiling(
             method="POST",
             path=TENANT_IMPORT_PATH,
             max_body_bytes=request_body_limit_bytes(settings.tenant_import_max_upload_mb),
+            # SEC-001 (#3140 review): the large ceiling only for a platform admin's access token; a pre-filter,
+            # the route's ``require_platform_admin`` stays the gate.
+            admits=bearer_token_claims_platform_admin,
         ),
     )
 

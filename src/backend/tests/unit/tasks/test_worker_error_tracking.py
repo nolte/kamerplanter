@@ -58,6 +58,10 @@ class _FakeSentry(types.ModuleType):
         super().__init__("sentry_sdk")
         self.init_kwargs: dict | None = None
         self.tags: dict[str, str] = {}
+        # 2.x-shaped: init_error_tracking asks ``consts.DEFAULT_OPTIONS`` which
+        # major it talks to; without it the stand-in would read as 3.x and the
+        # init would import ``sentry_sdk.integrations``, which it lacks.
+        self.consts = types.SimpleNamespace(DEFAULT_OPTIONS={"send_default_pii": False})
 
     def init(self, **kwargs) -> None:
         self.init_kwargs = kwargs
@@ -103,6 +107,7 @@ _IMPORT_PROBE = textwrap.dedent(
         def __init__(self):
             super().__init__("sentry_sdk")
             self.tags = {}
+            self.consts = types.SimpleNamespace(DEFAULT_OPTIONS={"send_default_pii": False})
         def init(self, **kwargs):
             self.tags["release"] = kwargs.get("release")
         def set_tag(self, key, value):

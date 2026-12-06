@@ -10,8 +10,8 @@ gate:
   kind: paths-filter
   filter: knowledge
 status: derived
-measured_on: '2026-11-23'
-measured_at_commit: e074bde9ad0bce8d39c946dcc647803e0a720702
+measured_on: '2026-12-05'
+measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
 replay_seconds: 4
 job_spec_sha256: ea4f03dad88dd8e5fad69b90efb5dbd6819a54f6a685626ac23cf649cc365bb4
 invocations:
@@ -21,7 +21,7 @@ invocations:
     COPY/ADD sources
   copy_sources:
   - spec/knowledge/rag/
-  context_files_after_dockerignore: 6858
+  context_files_after_dockerignore: 6990
 subprocesses: []
 accepted_gaps: []
 reads:

@@ -47,14 +47,40 @@ tasks:
       result, so an edit to docs/requirements.in that was never compiled is red
       on the pull request rather than in `release-cd-deliver-docs.yml`, which
       triggers on `release: published` and was the only consumer before.
+
+      THE NAME SPELLING OF AN EXISTING PIN IS KEPT. uv writes every name
+      normalised (`markdown`, `pyyaml`); Renovate's pip_requirements updater
+      (hashin) rewrites a bumped pin with the index's display name (`Markdown`,
+      `PyYAML`). Both are the same distribution to pip (PEP 503), but the drift
+      diff in `docs-requirements.yml` compares text, so every Renovate bump of
+      such a package was red although version and hashes were exactly the
+      compilation. The last step therefore puts back the spelling the file had
+      before this run, for names that match after PEP 503 normalisation; a new
+      name keeps uv's spelling, and a version, hash or membership change is
+      still a diff.
     vars:
       UV_SPEC:
         sh: python3 -c 'import pathlib, tomllib; print(tomllib.loads(pathlib.Path("src/backend/pyproject.toml").read_text())["tool"]["uv"]["required-version"])'
+      # Inside the git-ignored docs venv directory, so an interrupted run leaves
+      # nothing in the working tree.
+      SPELLING_REF: .venv-docs/lock-spelling.txt
     cmds:
+      - defer: rm -f '{{.SPELLING_REF}}'
+      - mkdir -p .venv-docs
+      - cp docs/requirements.txt '{{.SPELLING_REF}}'
       - >-
         uvx --from 'uv{{.UV_SPEC}}' uv pip compile docs/requirements.in
         --universal --python-version 3.14 --generate-hashes
         -o docs/requirements.txt
+      - >-
+        python3 -c 'import pathlib, re, sys;
+        pin = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?===)");
+        key = lambda name: re.sub(r"[-_.]+", "-", name).lower();
+        ref, out = (pathlib.Path(p) for p in sys.argv[1:3]);
+        spelled = {key(m[1]): m[1] for m in map(pin.match, ref.read_text().splitlines()) if m};
+        lines = out.read_text().splitlines(keepends=True);
+        out.write_text("".join(pin.sub(lambda m: spelled.get(key(m[1]), m[1]), line, count=1) for line in lines))'
+        '{{.SPELLING_REF}}' docs/requirements.txt
 
   docs:venv:
     desc: |

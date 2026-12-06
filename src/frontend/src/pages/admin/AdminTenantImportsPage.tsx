@@ -116,10 +116,12 @@ function toMemberMapping(rows: readonly MemberRow[]): Record<string, TenantImpor
  *
  * Starting the import asks for the admin's own step-up (`tenant_import`), bound to the first 32 hex
  * digits of the file's SHA-256 — computed here, before the dialog opens, so an e-mailed code or a
- * fresh sign-in is bound to exactly this file. The server checks the step-up first, then verifies
- * the whole archive and the target plan's quotas before writing; a refusal closes the dialog and is
- * explained on the page with the offending entries. An accepted import (`202`) is followed by
- * {@link TenantImportStatusCard}, whose key sits in the URL so a reload keeps watching it.
+ * fresh sign-in is bound to exactly this file. The upload answer decides only what needs no archive
+ * (REQ-056 §8.4 v1.9, #3140): role, size, step-up, plan and member mapping — a refusal closes the
+ * dialog and is explained on the page with the offending rows. Every other archive is accepted
+ * (`202`), even a damaged one: the background run verifies it, and a fault there is shown by
+ * {@link TenantImportStatusCard} with its code and entries; the card's key sits in the URL so a
+ * reload keeps watching it.
  *
  * The upload ceiling is the server's (`TENANT_IMPORT_MAX_UPLOAD_MB`, default
  * {@link TENANT_IMPORT_DEFAULT_MAX_UPLOAD_MB} MB, behind the general upload limit): the page only

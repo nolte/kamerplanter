@@ -9,12 +9,14 @@ job: report-findings
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-09-24'
-measured_at_commit: 1ae574fc128061ac340fb9b1c46ec03295036339
-job_spec_sha256: 20baa07e3c391a27364cde7a4a32496b2b3bacfef394ca4b40c67c7c52475253
+measured_on: '2026-12-05'
+measured_at_commit: fef33ab2397e60a0bf777be682b7e6f85d7bea08
+job_spec_sha256: a00cb189f4561d4d8e8d175f20036f624dc0391d813a54cda80cfe5d9d9fa725
 invocations: []
 subprocesses: []
 accepted_gaps: []
 reads: []
+test_modules: []
+readers: {}
 empty_reads_reason: its steps download the scan artefacts of the preceding job and post them (SARIF upload, issue creation);
   nothing tracked in the tree is opened
