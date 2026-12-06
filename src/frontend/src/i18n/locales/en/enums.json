@@ -936,6 +936,8 @@
     "tenantImportStatus": {
       "pending": "Requested",
       "validating": "Checking",
+      "awaiting_start": "Waiting for start",
+      "queued": "Started",
       "running": "Importing",
       "completed": "Completed",
       "failed": "Failed",

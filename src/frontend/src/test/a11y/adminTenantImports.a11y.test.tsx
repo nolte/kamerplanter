@@ -1,13 +1,15 @@
 /**
  * Axe pass for the tenant import page (REQ-056 §8.4 / §15, #2138, #1094).
  *
- * Scanned in the states a platform admin reaches: the form with a chosen archive and a member row,
- * the step-up confirmation, a refusal with its entries, and a completed import with its report.
+ * Scanned in the states a platform admin reaches: the upload form with a chosen archive, the step-up
+ * confirmation, a refusal with its entries, the pre-check preview without and with an own
+ * confirmation (F-17: member rows, plan, start) and its confirmation dialog, and a completed import
+ * with its report.
  * Dialogs render into a portal, so the container is `document.body`; the element floor stops a scan
  * of a loading skeleton or an empty portal from counting.
  */
 
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import i18n from 'i18next';
@@ -20,6 +22,8 @@ import { expectNoA11yViolations } from './expectNoA11yViolations';
 vi.mock('@/api/endpoints/adminTenantImports', () => ({
   requestTenantImport: vi.fn(),
   getTenantImport: vi.fn(),
+  confirmTenantImport: vi.fn(),
+  startTenantImport: vi.fn(),
 }));
 vi.mock('@/api/endpoints/adminPlans', () => ({
   listPlans: vi.fn().mockResolvedValue([]),
@@ -41,6 +45,16 @@ const COMPLETED: TenantImport = {
   target_tenant_key: 't-new',
   plan_key: null,
   verified: false,
+  step_up_target: 'archive:0123456789abcdef0123456789abcdef',
+  source_name: null,
+  source_slug: null,
+  member_count: 0,
+  members_visible: false,
+  confirmed_until: null,
+  members: [],
+  requested_by_user_key: 'admin-1',
+  started_by_user_key: null,
+  started_at: null,
   report: { plant_instances: 4, sites: 1 },
   failure_reason: null,
   failure_entries: [],
@@ -63,34 +77,54 @@ async function fillForm() {
     new File(['zip'], 'garten.zip', { type: 'application/zip' }),
   );
   await waitFor(() => expect(screen.queryByTestId('tenant-import-hashing')).toBeNull());
-  await userEvent.click(screen.getByTestId('member-mapping-add'));
-  await userEvent.type(
-    screen
-      .getByTestId('form-field-members.0.archive_user_key')
-      .querySelector('input') as HTMLInputElement,
-    'old-anna',
-  );
-  await userEvent.type(
-    screen.getByTestId('form-field-members.0.email').querySelector('input') as HTMLInputElement,
-    'anna@example.org',
-  );
+}
+
+function preview(confirmed: boolean): TenantImport {
+  return {
+    ...COMPLETED,
+    status: 'awaiting_start',
+    target_tenant_key: null,
+    report: {},
+    completed_at: null,
+    source_name: 'Gemeinschaftsgarten Nord',
+    source_slug: 'nord',
+    member_count: 2,
+    members_visible: confirmed,
+    confirmed_until: confirmed ? '2026-10-12T09:00:00Z' : null,
+    members: confirmed
+      ? [
+          {
+            user_key: 'old-anna',
+            display_name: 'Anna',
+            role: 'lead',
+            admin_scopes: ['management'],
+          },
+          { user_key: 'old-ben', display_name: null, role: 'grower', admin_scopes: [] },
+        ]
+      : [],
+  };
+}
+
+function uploadButton(): HTMLElement {
+  return within(screen.getByTestId('tenant-import-upload-form')).getByTestId('form-submit-button');
 }
 
 describe('tenant import page a11y', () => {
   beforeEach(() => i18n.changeLanguage('de'));
 
-  it('the form with an archive and a member row has no critical axe violations', async () => {
+  it('the upload form with an archive has no critical axe violations', async () => {
     await renderPage();
     await fillForm();
-    await expectNoA11yViolations(document.body, { minElements: 60 });
+    // The upload form alone (F-17 moved mapping and plan into the preview): a smaller floor.
+    await expectNoA11yViolations(document.body, { minElements: 30 });
   });
 
   it('the step-up confirmation has no critical axe violations', async () => {
     await renderPage();
     await fillForm();
-    await userEvent.click(screen.getByTestId('form-submit-button'));
+    await userEvent.click(uploadButton());
     await screen.findByTestId('tenant-import-dialog');
-    await expectNoA11yViolations(document.body, { minElements: 60 });
+    await expectNoA11yViolations(document.body, { minElements: 45 });
   });
 
   it('a refusal with its entries has no critical axe violations', async () => {
@@ -112,12 +146,34 @@ describe('tenant import page a11y', () => {
     );
     await renderPage();
     await fillForm();
-    await userEvent.click(screen.getByTestId('form-submit-button'));
+    await userEvent.click(uploadButton());
     const dialog = await screen.findByTestId('tenant-import-dialog');
     await userEvent.type(dialog.querySelector('input[type="password"]') as HTMLInputElement, 'pw');
     await userEvent.click(screen.getByTestId('tenant-import-confirm'));
     await screen.findByTestId('tenant-import-refusal');
     await waitFor(() => expect(screen.queryByTestId('tenant-import-dialog')).toBeNull());
+    await expectNoA11yViolations(document.body, { minElements: 40 });
+  });
+
+  it('the preview without an own confirmation has no critical axe violations', async () => {
+    (api.getTenantImport as ReturnType<typeof vi.fn>).mockResolvedValue(preview(false));
+    await renderPage('/admin/tenant-imports?import=imp-1');
+    await screen.findByTestId('tenant-import-confirm-needed');
+    await expectNoA11yViolations(document.body, { minElements: 60 });
+  });
+
+  it('the confirmation dialog of the preview has no critical axe violations', async () => {
+    (api.getTenantImport as ReturnType<typeof vi.fn>).mockResolvedValue(preview(false));
+    await renderPage('/admin/tenant-imports?import=imp-1');
+    await userEvent.click(await screen.findByTestId('tenant-import-confirm-open'));
+    await screen.findByTestId('tenant-import-preflight-dialog');
+    await expectNoA11yViolations(document.body, { minElements: 60 });
+  });
+
+  it('the member mapping with plan and start has no critical axe violations', async () => {
+    (api.getTenantImport as ReturnType<typeof vi.fn>).mockResolvedValue(preview(true));
+    await renderPage('/admin/tenant-imports?import=imp-1');
+    await screen.findByTestId('member-mapping-row-old-ben');
     await expectNoA11yViolations(document.body, { minElements: 60 });
   });
 

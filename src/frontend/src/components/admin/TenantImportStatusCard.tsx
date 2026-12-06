@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
 import Alert from '@mui/material/Alert';
@@ -31,11 +32,29 @@ const STATUS_COLORS: Readonly<
 > = {
   pending: 'info',
   validating: 'info',
+  awaiting_start: 'warning',
+  queued: 'info',
   running: 'info',
   completed: 'success',
   failed: 'error',
   cleanup_pending: 'warning',
 };
+
+/** States before a start: no plan is chosen yet, so the card names none. */
+const BEFORE_START: ReadonlySet<TenantImportStatus> = new Set([
+  'pending',
+  'validating',
+  'awaiting_start',
+]);
+
+/** What the card hands to its `children`: the record it shows and how to change it. */
+interface TenantImportCardContext {
+  record: TenantImport;
+  /** Show a record a write answered with (confirm, start) at once; polling resumes if it is active. */
+  replace: (record: TenantImport) => void;
+  /** Read the record again (e.g. after a refusal that says the state changed). */
+  reload: () => Promise<void>;
+}
 
 type LoadState =
   | { status: 'loading' }
@@ -50,6 +69,12 @@ interface TenantImportStatusCardProps {
   initial?: TenantImport | null;
   /** Hides the card and forgets the import (it stays on the server). */
   onDismiss: () => void;
+  /**
+   * Rendered below the status once the record is loaded — the pre-check preview with its
+   * confirmation, mapping and start (F-17). Outside the card's live region, so a form inside is
+   * not read out on every keystroke.
+   */
+  children?: (context: TenantImportCardContext) => ReactNode;
 }
 
 /**
@@ -70,6 +95,7 @@ export default function TenantImportStatusCard({
   importKey,
   initial,
   onDismiss,
+  children,
 }: TenantImportStatusCardProps) {
   const { t } = useTranslation();
   const [state, setState] = useState<LoadState>(() =>
@@ -94,6 +120,10 @@ export default function TenantImportStatusCard({
   useEffect(() => {
     void load(); // eslint-disable-line react-hooks/set-state-in-effect -- async function, setState is after await
   }, [load]);
+
+  const replace = useCallback((record: TenantImport) => {
+    setState({ status: 'data', record });
+  }, []);
 
   const active = state.status === 'data' && isActiveImport(state.record.status);
 
@@ -219,15 +249,29 @@ export default function TenantImportStatusCard({
                   data-testid="tenant-import-verified"
                 />
               )}
-              <Chip
-                size="small"
-                variant="outlined"
-                label={t('pages.tenantImports.status.plan', {
-                  plan: state.record.plan_key ?? t('pages.tenantImports.form.planDefault'),
-                })}
-                data-testid="tenant-import-plan"
-              />
+              {!BEFORE_START.has(state.record.status) && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={t('pages.tenantImports.status.plan', {
+                    plan: state.record.plan_key ?? t('pages.tenantImports.form.planDefault'),
+                  })}
+                  data-testid="tenant-import-plan"
+                />
+              )}
             </Box>
+            {(state.record.source_name || state.record.source_slug) && (
+              <Typography
+                variant="body2"
+                sx={{ mb: 1, wordBreak: 'break-word' }}
+                data-testid="tenant-import-origin"
+              >
+                {t('pages.tenantImports.status.origin', {
+                  name: state.record.source_name ?? state.record.source_slug ?? '',
+                  slug: state.record.source_slug ?? '—',
+                })}
+              </Typography>
+            )}
             {verified === false && (
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                 {t('pages.tenantImports.status.unverifiedHint')}
@@ -286,30 +330,20 @@ export default function TenantImportStatusCard({
                     {t('pages.tenantImports.status.cleanupPendingInfo')}
                   </Typography>
                 )}
-                {failureEntries.length > 0 && (
-                  <>
-                    <Typography variant="body2" component="p" sx={{ mt: 1, fontWeight: 500 }}>
-                      {t('pages.tenantImports.status.failureEntriesTitle', {
-                        count: failureEntries.length,
-                      })}
-                    </Typography>
-                    <Box
-                      component="ul"
-                      sx={{
-                        m: 0,
-                        mt: 0.5,
-                        pl: 2.5,
-                        fontFamily: 'monospace',
-                        wordBreak: 'break-all',
-                      }}
-                      data-testid="tenant-import-missing-entries"
-                    >
-                      {failureEntries.map((entry, index) => (
-                        <li key={`${index}-${entry}`}>{entry}</li>
-                      ))}
-                    </Box>
-                  </>
-                )}
+                {failureEntries.length > 0 && <FailureEntries entries={failureEntries} />}
+              </Alert>
+            )}
+
+            {state.record.status === 'awaiting_start' && state.record.failure_reason && (
+              <Alert severity="warning" sx={{ mb: 2 }} data-testid="tenant-import-last-run-failed">
+                <AlertTitle>{t('pages.tenantImports.status.lastRunFailedTitle')}</AlertTitle>
+                {t(`pages.tenantImports.failure.${failureCodeKey(state.record.failure_reason)}`, {
+                  code: state.record.failure_reason,
+                })}
+                <Typography variant="body2" sx={{ mt: 1 }}>
+                  {t('pages.tenantImports.status.lastRunFailedInfo')}
+                </Typography>
+                {failureEntries.length > 0 && <FailureEntries entries={failureEntries} />}
               </Alert>
             )}
 
@@ -353,6 +387,8 @@ export default function TenantImportStatusCard({
           </Box>
         )}
 
+        {state.status === 'data' && children?.({ record: state.record, replace, reload: load })}
+
         {/* While the import runs the card is the only handle on it (there is no list route): no dismiss. */}
         {!active && (
           <Box sx={{ mt: 2 }}>
@@ -363,5 +399,26 @@ export default function TenantImportStatusCard({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** The entries a failure names — identifiers from the archive, never a content. */
+function FailureEntries({ entries }: { entries: readonly string[] }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Typography variant="body2" component="p" sx={{ mt: 1, fontWeight: 500 }}>
+        {t('pages.tenantImports.status.failureEntriesTitle', { count: entries.length })}
+      </Typography>
+      <Box
+        component="ul"
+        sx={{ m: 0, mt: 0.5, pl: 2.5, fontFamily: 'monospace', wordBreak: 'break-all' }}
+        data-testid="tenant-import-missing-entries"
+      >
+        {entries.map((entry, index) => (
+          <li key={`${index}-${entry}`}>{entry}</li>
+        ))}
+      </Box>
+    </>
   );
 }

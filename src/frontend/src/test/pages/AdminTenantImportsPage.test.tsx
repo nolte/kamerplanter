@@ -1,27 +1,33 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import { ApiError } from '@/api/errors';
-import type { ApiErrorResponse, Plan, TenantImport } from '@/api/types';
+import type { ApiErrorResponse, Plan, TenantImport, TenantImportMember } from '@/api/types';
 import AdminTenantImportsPage, {
   TENANT_IMPORT_STEP_UP_SURFACE,
 } from '@/pages/admin/AdminTenantImportsPage';
+import { TENANT_IMPORT_POLL_MS } from '@/components/admin/TenantImportStatusCard';
+import { TENANT_IMPORT_CONFIRM_SURFACE } from '@/components/admin/TenantImportPreflight';
 import { authState, createTestStore, renderWithProviders } from '@/test/helpers';
 import { saveStepUpResume, storePendingStepUpToken } from '@/utils/stepUpReauth';
 import { archiveStepUpTarget } from '@/utils/tenantImport';
 
 /**
- * REQ-056 §8.4 / §15 "Admin › Importe" (#2138) — the platform admin uploads a tenant archive,
- * maps the archive's members to existing accounts with the role they confirm, picks the plan and
- * confirms with their own step-up (`tenant_import`, bound to the archive's hash). A refused
- * step-up stays in the dialog; a refused archive closes it and is explained on the page with its
- * entries; an accepted import is followed by the status card, whose key goes into the URL.
+ * REQ-056 §8.4 / §15 "Admin › Importe" (#2138, F-17) — the platform admin uploads a tenant archive
+ * with their own step-up (`tenant_import`, bound to the archive's hash); a refused step-up stays in
+ * the dialog, a refused upload closes it and is explained on the page; an accepted upload is
+ * followed by the status card, whose key goes into the URL. Once the background pre-check is done,
+ * the preview shows origin, signature and members; an admin without an own confirmation confirms
+ * against the target the record names, maps the members by e-mail with the role they confirm,
+ * picks the plan and starts — without uploading the archive again.
  */
 
 vi.mock('@/api/endpoints/adminTenantImports', () => ({
   requestTenantImport: vi.fn(),
   getTenantImport: vi.fn(),
+  confirmTenantImport: vi.fn(),
+  startTenantImport: vi.fn(),
 }));
 
 vi.mock('@/api/endpoints/adminPlans', () => ({
@@ -44,6 +50,8 @@ const plansApi = await import('@/api/endpoints/adminPlans');
 const auth = await import('@/api/endpoints/auth');
 const requestImport = importApi.requestTenantImport as ReturnType<typeof vi.fn>;
 const getImport = importApi.getTenantImport as ReturnType<typeof vi.fn>;
+const confirmImport = importApi.confirmTenantImport as ReturnType<typeof vi.fn>;
+const startImport = importApi.startTenantImport as ReturnType<typeof vi.fn>;
 const listPlans = plansApi.listPlans as ReturnType<typeof vi.fn>;
 const listProviders = auth.listProviders as ReturnType<typeof vi.fn>;
 const requestStepUpCode = auth.requestStepUpCode as ReturnType<typeof vi.fn>;
@@ -64,6 +72,30 @@ const PLAN: Plan = {
 };
 const DEFAULT_PLAN: Plan = { ...PLAN, key: 'standard', name: 'Standard', is_default: true };
 
+/** The target the record names — deliberately not the hash of any file in these tests. */
+const RECORD_TARGET = 'archive:fedcba9876543210fedcba9876543210';
+
+const MEMBERS: TenantImportMember[] = [
+  { user_key: 'old-anna', display_name: 'Anna Beet', role: 'lead', admin_scopes: ['management'] },
+  { user_key: 'old-ben', display_name: 'Ben Kraut', role: 'grower', admin_scopes: ['technical'] },
+  { user_key: 'old-cem', display_name: null, role: 'viewer', admin_scopes: [] },
+];
+
+/** A pre-checked record waiting for its start — names visible only with `confirmed`. */
+function preview(confirmed: boolean, overrides: Partial<TenantImport> = {}): TenantImport {
+  return importRecord({
+    status: 'awaiting_start',
+    plan_key: null,
+    source_name: 'Gemeinschaftsgarten Nord',
+    source_slug: 'nord',
+    member_count: MEMBERS.length,
+    members_visible: confirmed,
+    confirmed_until: confirmed ? '2026-10-12T09:00:00Z' : null,
+    members: confirmed ? MEMBERS : [],
+    ...overrides,
+  });
+}
+
 function importRecord(overrides: Partial<TenantImport> = {}): TenantImport {
   return {
     key: 'imp-1',
@@ -72,6 +104,16 @@ function importRecord(overrides: Partial<TenantImport> = {}): TenantImport {
     target_tenant_key: null,
     plan_key: 'community',
     verified: true,
+    step_up_target: RECORD_TARGET,
+    source_name: null,
+    source_slug: null,
+    member_count: 0,
+    members_visible: false,
+    confirmed_until: null,
+    members: [],
+    requested_by_user_key: 'user-1',
+    started_by_user_key: null,
+    started_at: null,
     report: {},
     failure_reason: null,
     failure_entries: [],
@@ -103,11 +145,20 @@ function archive(name = 'garten.zip', content = 'zip-bytes', type = 'application
 }
 
 async function renderPage(route = '/admin/tenant-imports') {
-  renderWithProviders(<AdminTenantImportsPage />, {
+  const rendered = renderWithProviders(<AdminTenantImportsPage />, {
     store: createTestStore(authState({ platformAdmin: true })),
     route,
   });
   await screen.findByTestId('tenant-import-admin-page');
+  return rendered;
+}
+
+/** The page following the pre-checked record `imp-1` (as after a reload). */
+async function renderPreview(record: TenantImport) {
+  getImport.mockResolvedValue(record);
+  const rendered = await renderPage('/admin/tenant-imports?import=imp-1');
+  await screen.findByTestId('tenant-import-preflight');
+  return rendered;
 }
 
 async function chooseFile(file: File = archive()) {
@@ -119,34 +170,36 @@ function fieldInput(name: string): HTMLInputElement {
   return screen.getByTestId(`form-field-${name}`).querySelector('input') as HTMLInputElement;
 }
 
-async function addMember(index: number, key: string, email: string) {
-  await userEvent.click(screen.getByTestId('member-mapping-add'));
-  await userEvent.type(fieldInput(`members.${index}.archive_user_key`), key);
-  await userEvent.type(fieldInput(`members.${index}.email`), email);
-}
-
 async function selectOption(name: string, value: string) {
   fireEvent.mouseDown(within(screen.getByTestId(`form-field-${name}`)).getByRole('combobox'));
   await userEvent.click(await screen.findByTestId(`form-option-${name}-${value}`));
 }
 
-async function start() {
-  await userEvent.click(screen.getByTestId('form-submit-button'));
+/** The upload form's submit (the preview has a submit of its own). */
+async function upload() {
+  await userEvent.click(
+    within(screen.getByTestId('tenant-import-upload-form')).getByTestId('form-submit-button'),
+  );
 }
 
-async function confirmWithPassword() {
-  const dialog = await screen.findByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-dialog`);
+/** The preview's start button. */
+async function clickStart() {
+  await userEvent.click(
+    within(screen.getByTestId('tenant-import-preflight')).getByTestId('form-submit-button'),
+  );
+}
+
+async function confirmWithPassword(prefix = TENANT_IMPORT_STEP_UP_SURFACE) {
+  const dialog = await screen.findByTestId(`${prefix}-dialog`);
   await userEvent.type(
-    within(dialog)
-      .getByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-password`)
-      .querySelector('input') as HTMLInputElement,
+    within(dialog).getByTestId(`${prefix}-password`).querySelector('input') as HTMLInputElement,
     PASSWORD,
   );
-  await userEvent.click(within(dialog).getByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-confirm`));
+  await userEvent.click(within(dialog).getByTestId(`${prefix}-confirm`));
   return dialog;
 }
 
-describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
+describe('AdminTenantImportsPage — upload (REQ-056 §8.4, §15, #2138)', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('de');
     vi.clearAllMocks();
@@ -159,6 +212,7 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
   afterEach(() => {
     cleanup();
     sessionStorage.clear();
+    vi.useRealTimers();
   });
 
   it('explains what an import does, the member rules and the server-side size ceiling', async () => {
@@ -166,7 +220,7 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Garten importieren');
     expect(screen.getByTestId('tenant-imports-rules')).toHaveTextContent(
-      'nie mit denen aus dem Archiv',
+      'die Werte aus dem Archiv sind nur vorausgewählt',
     );
     expect(screen.getByTestId('tenant-import-file-select')).toHaveAccessibleDescription(
       /standardmäßig 512 MB \(TENANT_IMPORT_MAX_UPLOAD_MB\)/,
@@ -174,55 +228,41 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
     expect(screen.getByTestId('tenant-import-file-info')).toHaveTextContent(
       'Noch kein Archiv ausgewählt.',
     );
-    expect(screen.getByTestId('member-mapping-empty')).toBeInTheDocument();
     expect(screen.queryByTestId('tenant-import-status-card')).toBeNull();
+    // No mapping and no plan before the archive is checked.
+    expect(screen.queryByTestId('member-mapping-list')).toBeNull();
+    expect(screen.queryByTestId('form-field-plan_key')).toBeNull();
   });
 
   it('asks for an archive before it opens the confirmation', async () => {
     await renderPage();
-    await start();
+    await upload();
 
     expect(await screen.findByTestId('tenant-import-file-missing')).toBeInTheDocument();
     expect(screen.queryByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-dialog`)).toBeNull();
     expect(requestImport).not.toHaveBeenCalled();
   });
 
-  it('uploads the archive with the confirmed mapping, the plan and the own password, then follows the import', async () => {
-    getImport.mockResolvedValue(importRecord({ status: 'running' }));
+  it('uploads the archive with the own password only, then follows the pre-check', async () => {
+    getImport.mockResolvedValue(importRecord({ status: 'validating' }));
     await renderPage();
     await chooseFile();
     expect(screen.getByTestId('tenant-import-file-info')).toHaveTextContent('garten.zip (1 kB)');
-
-    await addMember(0, 'old-anna', 'Anna@Example.org ');
-    await selectOption('members.0.role', 'lead');
-    await userEvent.click(
-      screen
-        .getByTestId('form-field-members.0.management')
-        .querySelector('input') as HTMLInputElement,
-    );
-    await addMember(1, 'old-ben', 'ben@example.org');
-    await userEvent.click(
-      screen
-        .getByTestId('form-field-members.1.technical')
-        .querySelector('input') as HTMLInputElement,
-    );
-    await selectOption('plan_key', 'community');
-    await start();
+    await upload();
 
     const dialog = await screen.findByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-dialog`);
     expect(dialog).toHaveTextContent('„garten.zip“');
-    expect(dialog).toHaveTextContent('2 zugeordneten Mitgliedern');
+    expect(dialog).toHaveTextContent(
+      'ein Garten entsteht erst, wenn du den Import danach startest',
+    );
     await confirmWithPassword();
 
     await waitFor(() => expect(requestImport).toHaveBeenCalledTimes(1));
     const input = requestImport.mock.calls[0][0];
     expect(input.archive.name).toBe('garten.zip');
-    expect(input.planKey).toBe('community');
     expect(input.stepUp).toEqual({ current_password: PASSWORD });
-    expect(input.memberMapping).toEqual({
-      'old-anna': { email: 'Anna@Example.org', role: 'lead', admin_scopes: ['management'] },
-      'old-ben': { email: 'ben@example.org', role: 'grower', admin_scopes: ['technical'] },
-    });
+    expect(input).not.toHaveProperty('memberMapping');
+    expect(input).not.toHaveProperty('planKey');
     expect(typeof input.onUploadProgress).toBe('function');
 
     expect(await screen.findByTestId('tenant-import-status-card')).toHaveTextContent('imp-1');
@@ -230,26 +270,17 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
       expect(screen.queryByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-dialog`)).toBeNull(),
     );
     expect(
-      await screen.findByText('Import angenommen. Der Fortschritt erscheint oben.'),
+      await screen.findByText(
+        'Archiv hochgeladen. Es wird jetzt geprüft; die Vorschau erscheint oben.',
+      ),
     ).toBeInTheDocument();
-    // The form starts over; the next import is a new file.
+    // The upload form starts over; the next import is a new file.
     expect(screen.getByTestId('tenant-import-file-info')).toHaveTextContent(
       'Noch kein Archiv ausgewählt.',
     );
-    expect(screen.getByTestId('member-mapping-empty')).toBeInTheDocument();
   });
 
-  it('sends no plan for the default and no mapping when no member is mapped', async () => {
-    await renderPage();
-    await chooseFile();
-    await start();
-    await confirmWithPassword();
-
-    await waitFor(() => expect(requestImport).toHaveBeenCalled());
-    expect(requestImport.mock.calls[0][0]).toMatchObject({ planKey: undefined, memberMapping: {} });
-  });
-
-  it('binds an e-mailed code to "archive:" and the first 32 hex digits of the file’s SHA-256', async () => {
+  it('binds an e-mailed code for the upload to "archive:" and the first 32 hex digits of the file’s SHA-256', async () => {
     // A federated-only account confirms with a code; the code is requested for this file only.
     listProviders.mockResolvedValue([{ provider: 'github' }]);
     const file = archive('garten.zip', 'exactly-these-bytes');
@@ -258,7 +289,7 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
 
     await renderPage();
     await chooseFile(file);
-    await start();
+    await upload();
     const dialog = await screen.findByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-dialog`);
     await userEvent.click(
       await within(dialog).findByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-send-code`),
@@ -273,7 +304,7 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
     );
     await renderPage();
     await chooseFile();
-    await start();
+    await upload();
     const dialog = await confirmWithPassword();
 
     expect(
@@ -283,55 +314,26 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
     expect(screen.queryByTestId('tenant-import-refusal')).toBeNull();
   });
 
-  it('closes the dialog on a refused archive and marks the member rows the server could not resolve', async () => {
-    requestImport.mockRejectedValue(
-      apiError(422, {
-        error_code: 'IMPORT_MEMBER_NOT_FOUND',
-        message: 'Each mapped member must be a member of the archive.',
-        details: [{ field: 'archive', reason: 'old-ben', code: 'IMPORT_MEMBER_NOT_FOUND' }],
-      }),
-    );
-    await renderPage();
-    await chooseFile();
-    await addMember(0, 'old-anna', 'anna@example.org');
-    await addMember(1, 'old-ben', 'ben@example.org');
-    await start();
-    await confirmWithPassword();
-
-    const refusal = await screen.findByTestId('tenant-import-refusal');
-    expect(refusal).toHaveTextContent('es wurde nichts geschrieben');
-    expect(refusal).toHaveTextContent('Die betroffenen Zeilen sind markiert.');
-    expect(screen.getByTestId('tenant-import-refusal-entries')).toHaveTextContent('old-ben');
-    await waitFor(() =>
-      expect(screen.queryByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-dialog`)).toBeNull(),
-    );
-    expect(screen.getByTestId('form-field-members.1.archive_user_key')).toHaveTextContent(
-      'Der Server konnte diese Zuordnung nicht auflösen',
-    );
-    expect(screen.getByTestId('form-field-members.0.archive_user_key')).not.toHaveTextContent(
-      'Der Server konnte diese Zuordnung nicht auflösen',
-    );
-    // The file stays chosen for the corrected attempt.
-    expect(screen.getByTestId('tenant-import-file-info')).toHaveTextContent('garten.zip');
-
-    await userEvent.click(within(refusal).getByRole('button', { name: /schließen|close/i }));
-    expect(screen.queryByTestId('tenant-import-refusal')).toBeNull();
-  });
-
   it.each([
-    ['MEMBER_LIMIT_REACHED', 422, 'weniger Mitglieder zu'],
-    ['STORAGE_QUOTA_EXCEEDED', 409, 'mehr Speicher'],
-    ['PHOTO_QUOTA_EXCEEDED', 409, 'Galeriefotos'],
-    ['IMPORT_MISSING_CATALOG_ENTRIES', 422, 'Katalogeinträge'],
     ['RATE_LIMIT_EXCEEDED', 429, 'zu viele Importe'],
-  ])('explains the refusal %s on the page', async (code, status, text) => {
+    ['UPLOAD_CAPACITY_EXHAUSTED', 503, 'zu viele Uploads'],
+  ])('explains the upload refusal %s on the page', async (code, status, text) => {
     requestImport.mockRejectedValue(apiError(status, { error_code: code }));
     await renderPage();
     await chooseFile();
-    await start();
+    await upload();
     await confirmWithPassword();
 
-    expect(await screen.findByTestId('tenant-import-refusal')).toHaveTextContent(text);
+    const refusal = await screen.findByTestId('tenant-import-refusal');
+    expect(refusal).toHaveTextContent(text);
+    expect(refusal).toHaveTextContent('es wurde nichts geschrieben');
+    await waitFor(() =>
+      expect(screen.queryByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-dialog`)).toBeNull(),
+    );
+    // The file stays chosen for the next attempt.
+    expect(screen.getByTestId('tenant-import-file-info')).toHaveTextContent('garten.zip');
+    await userEvent.click(within(refusal).getByRole('button', { name: /schließen|close/i }));
+    expect(screen.queryByTestId('tenant-import-refusal')).toBeNull();
   });
 
   it('surfaces the ceiling the server named when it refuses the size', async () => {
@@ -343,7 +345,7 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
     );
     await renderPage();
     await chooseFile();
-    await start();
+    await upload();
     await confirmWithPassword();
 
     const refusal = await screen.findByTestId('tenant-import-refusal');
@@ -354,7 +356,7 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
     requestImport.mockRejectedValue(apiError(413, { error_code: 'X', message: 'Too big' }));
     await renderPage();
     await chooseFile();
-    await start();
+    await upload();
     await confirmWithPassword();
 
     expect(await screen.findByTestId('tenant-import-refusal')).toHaveTextContent('HTTP 413');
@@ -381,7 +383,9 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
     expect(screen.getByTestId('tenant-import-file-select')).toHaveTextContent(
       'Anderes Archiv wählen',
     );
-    expect(screen.getByTestId('form-submit-button')).toBeEnabled();
+    expect(
+      within(screen.getByTestId('tenant-import-upload-form')).getByTestId('form-submit-button'),
+    ).toBeEnabled();
   });
 
   it('opens the file picker from the button', async () => {
@@ -392,52 +396,6 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
     expect(click).toHaveBeenCalled();
   });
 
-  it('validates the mapping: required key, valid address, one row per archive key', async () => {
-    await renderPage();
-    await chooseFile();
-    await userEvent.click(screen.getByTestId('member-mapping-add'));
-    await start();
-    expect(await screen.findByTestId('form-field-members.0.archive_user_key')).toHaveTextContent(
-      'Pflichtfeld',
-    );
-    expect(screen.getByTestId('form-field-members.0.email')).toHaveTextContent(
-      'gültige E-Mail-Adresse',
-    );
-
-    await userEvent.type(fieldInput('members.0.archive_user_key'), 'same');
-    await userEvent.type(fieldInput('members.0.email'), 'a@example.org');
-    await addMember(1, 'same', 'b@example.org');
-    await start();
-    expect(await screen.findByText('Dieser Schlüssel ist schon zugeordnet.')).toBeInTheDocument();
-    expect(screen.queryByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-dialog`)).toBeNull();
-  });
-
-  it('removes a mapping row', async () => {
-    await renderPage();
-    await addMember(0, 'old-anna', 'anna@example.org');
-    expect(screen.getByRole('heading', { name: 'Mitglied 1' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Zuordnung 1 entfernen' }));
-    expect(screen.queryByRole('heading', { name: 'Mitglied 1' })).toBeNull();
-    expect(screen.getByTestId('member-mapping-empty')).toBeInTheDocument();
-  });
-
-  it('offers the default plan alone and says so when the plans cannot be read', async () => {
-    listPlans.mockRejectedValue(new Error('offline'));
-    await renderPage();
-    expect(await screen.findByText(/Die Pläne konnten nicht geladen werden/)).toBeInTheDocument();
-  });
-
-  it('marks the installation’s default plan in the list', async () => {
-    await renderPage();
-    fireEvent.mouseDown(within(screen.getByTestId('form-field-plan_key')).getByRole('combobox'));
-    expect(await screen.findByTestId('form-option-plan_key-standard')).toHaveTextContent(
-      'Standard (Standard)',
-    );
-    expect(screen.getByTestId('form-option-plan_key-__default__')).toHaveTextContent(
-      'Standard-Plan der Installation',
-    );
-  });
-
   it('keeps following the import named in the URL after a reload, and forgets it when hidden', async () => {
     getImport.mockResolvedValue(
       importRecord({ key: 'imp-9', status: 'completed', report: { sites: 1 } }),
@@ -446,6 +404,8 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
 
     expect(await screen.findByTestId('tenant-import-completed')).toBeInTheDocument();
     expect(getImport).toHaveBeenCalledWith('imp-9');
+    // A completed import has nothing left to start.
+    expect(screen.queryByTestId('tenant-import-preflight')).toBeNull();
     await userEvent.click(screen.getByTestId('tenant-import-dismiss'));
     expect(screen.queryByTestId('tenant-import-status-card')).toBeNull();
   });
@@ -468,7 +428,7 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
     expect(screen.queryByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-dialog`)).toBeNull();
 
     await chooseFile(file);
-    await start();
+    await upload();
     const dialog = await screen.findByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-dialog`);
     expect(
       await within(dialog).findByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-reauth-done`),
@@ -490,7 +450,7 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
     );
     await renderPage();
     await chooseFile();
-    await start();
+    await upload();
     const dialog = await confirmWithPassword();
 
     expect(await within(dialog).findByText(/Hochgeladen: 40 %/)).toBeInTheDocument();
@@ -509,7 +469,7 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
   it('cancels the confirmation without uploading', async () => {
     await renderPage();
     await chooseFile();
-    await start();
+    await upload();
     const dialog = await screen.findByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-dialog`);
     await userEvent.click(within(dialog).getByTestId(`${TENANT_IMPORT_STEP_UP_SURFACE}-cancel`));
     await waitFor(() =>
@@ -523,7 +483,345 @@ describe('AdminTenantImportsPage (REQ-056 §8.4, §15, #2138)', () => {
     await renderPage();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Import a garden');
     expect(screen.getByTestId('tenant-imports-rules')).toHaveTextContent(
-      'never those in the archive',
+      "the archive's values are only pre-selected",
     );
+  });
+});
+
+describe('AdminTenantImportsPage — preview, confirmation and start (F-17)', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('de');
+    vi.clearAllMocks();
+    sessionStorage.clear();
+    listPlans.mockResolvedValue([DEFAULT_PLAN, PLAN]);
+    listProviders.mockResolvedValue([{ provider: 'local' }]);
+    confirmImport.mockResolvedValue(preview(true));
+    startImport.mockResolvedValue(
+      preview(true, { status: 'queued', plan_key: null, started_by_user_key: 'user-1' }),
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    sessionStorage.clear();
+    vi.useRealTimers();
+  });
+
+  it('shows the preview once polling finds the pre-check done — origin, signature and members; nothing is founded yet (acceptance-1)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    getImport
+      .mockResolvedValueOnce(importRecord({ status: 'validating', verified: null }))
+      .mockResolvedValue(preview(true, { verified: false }));
+    await renderPage('/admin/tenant-imports?import=imp-1');
+
+    expect(await screen.findByTestId('tenant-import-status-chip')).toHaveTextContent(
+      'Wird geprüft',
+    );
+    expect(screen.queryByTestId('tenant-import-preflight')).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TENANT_IMPORT_POLL_MS);
+    });
+
+    const panel = await screen.findByTestId('tenant-import-preflight');
+    expect(screen.getByTestId('tenant-import-status-chip')).toHaveTextContent('Wartet auf Start');
+    expect(screen.getByTestId('tenant-import-origin')).toHaveTextContent(
+      'Gemeinschaftsgarten Nord (Kurzname nord)',
+    );
+    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent('Nicht verifiziert');
+    expect(panel).toHaveTextContent('Noch ist kein Garten angelegt');
+    expect(screen.getByTestId('tenant-import-member-count')).toHaveTextContent(
+      'Das Archiv enthält 3 Mitglieder.',
+    );
+    expect(screen.getByTestId('member-mapping-row-old-anna')).toHaveTextContent('Anna Beet');
+    expect(screen.getByTestId('member-mapping-previous-old-anna')).toHaveTextContent(
+      'Bisher: Leitung · Verwaltung',
+    );
+    expect(screen.getByTestId('member-mapping-previous-old-ben')).toHaveTextContent(
+      'Bisher: Gärtner · Technik',
+    );
+    expect(screen.getByTestId('member-mapping-row-old-cem')).toHaveTextContent(
+      'Mitglied ohne Anzeigenamen',
+    );
+    expect(screen.getByTestId('tenant-import-confirmed-until')).toHaveTextContent(
+      'Deine Bestätigung gilt bis',
+    );
+    expect(startImport).not.toHaveBeenCalled();
+  });
+
+  it('without an own confirmation shows the count but no names, and confirms against the target the record names — not a file (acceptance-3)', async () => {
+    // A federated-only account confirms with an e-mailed code, bound to the record's target.
+    listProviders.mockResolvedValue([{ provider: 'github' }]);
+    await renderPreview(preview(false));
+
+    expect(screen.getByTestId('tenant-import-member-count')).toHaveTextContent('3 Mitglieder');
+    expect(screen.queryByText('Anna Beet')).toBeNull();
+    expect(screen.queryByTestId('member-mapping-list')).toBeNull();
+    expect(screen.getByTestId('tenant-import-confirm-needed')).toHaveTextContent(
+      'gilt eine Stunde und nur für dich',
+    );
+
+    await userEvent.click(screen.getByTestId('tenant-import-confirm-open'));
+    const dialog = await screen.findByTestId(`${TENANT_IMPORT_CONFIRM_SURFACE}-dialog`);
+    expect(dialog).toHaveTextContent('„Gemeinschaftsgarten Nord“');
+    await userEvent.click(
+      await within(dialog).findByTestId(`${TENANT_IMPORT_CONFIRM_SURFACE}-send-code`),
+    );
+    await waitFor(() =>
+      expect(requestStepUpCode).toHaveBeenCalledWith('tenant_import', RECORD_TARGET),
+    );
+
+    const codeInput = within(dialog)
+      .getByTestId(`${TENANT_IMPORT_CONFIRM_SURFACE}-code`)
+      .querySelector('input') as HTMLInputElement;
+    await userEvent.type(codeInput, '123456');
+    await userEvent.click(within(dialog).getByTestId(`${TENANT_IMPORT_CONFIRM_SURFACE}-confirm`));
+
+    await waitFor(() =>
+      expect(confirmImport).toHaveBeenCalledWith('imp-1', { step_up_code: '123456' }),
+    );
+    expect(await screen.findByText('Anna Beet')).toBeInTheDocument();
+    expect(screen.getByTestId('tenant-import-confirmed-until')).toBeInTheDocument();
+    // The focus goes to the list the confirmation opened.
+    await waitFor(() => expect(screen.getByTestId('tenant-import-members-title')).toHaveFocus());
+    expect(requestImport).not.toHaveBeenCalled();
+  });
+
+  it('pre-fills one row per member with the archive’s role and scopes pre-selected (acceptance-5)', async () => {
+    await renderPreview(preview(true));
+
+    expect(
+      within(screen.getByTestId('form-field-members.0.role')).getByRole('combobox'),
+    ).toHaveTextContent('Leitung');
+    expect(
+      within(screen.getByTestId('form-field-members.1.role')).getByRole('combobox'),
+    ).toHaveTextContent('Gärtner');
+    expect(
+      within(screen.getByTestId('form-field-members.2.role')).getByRole('combobox'),
+    ).toHaveTextContent('Betrachter');
+    expect(fieldInput('members.0.management')).toBeChecked();
+    expect(fieldInput('members.0.technical')).not.toBeChecked();
+    expect(fieldInput('members.1.technical')).toBeChecked();
+    expect(fieldInput('members.0.email')).toHaveValue('');
+  });
+
+  it('marks every member without an address as pseudonymised before the start (acceptance-5)', async () => {
+    await renderPreview(preview(true));
+
+    for (const key of ['old-anna', 'old-ben', 'old-cem']) {
+      expect(screen.getByTestId(`member-mapping-state-${key}`)).toHaveTextContent(
+        'Wird pseudonymisiert',
+      );
+    }
+    await userEvent.type(fieldInput('members.0.email'), 'anna@example.org');
+    expect(screen.getByTestId('member-mapping-state-old-anna')).toHaveTextContent(
+      'Wird übernommen',
+    );
+    expect(screen.getByTestId('member-mapping-state-old-ben')).toHaveTextContent(
+      'Wird pseudonymisiert',
+    );
+    expect(screen.getByTestId('tenant-import-mapping-summary')).toHaveTextContent(
+      'Übernommen werden 1 von 3 Mitgliedern, pseudonymisiert 2.',
+    );
+  });
+
+  it('starts with the roles and scopes from the form and the chosen plan, sending only mapped rows', async () => {
+    await renderPreview(preview(true));
+
+    await userEvent.type(fieldInput('members.0.email'), ' Anna@Example.org ');
+    await userEvent.type(fieldInput('members.1.email'), 'ben@example.org');
+    // The admin confirms other values than the archive's.
+    await selectOption('members.1.role', 'lead');
+    await userEvent.click(fieldInput('members.1.technical'));
+    await userEvent.click(fieldInput('members.1.management'));
+    await selectOption('plan_key', 'community');
+    await clickStart();
+
+    await waitFor(() => expect(startImport).toHaveBeenCalledTimes(1));
+    expect(startImport).toHaveBeenCalledWith('imp-1', {
+      member_mapping: {
+        'old-anna': { email: 'Anna@Example.org', role: 'lead', admin_scopes: ['management'] },
+        'old-ben': { email: 'ben@example.org', role: 'lead', admin_scopes: ['management'] },
+      },
+      plan_key: 'community',
+    });
+    expect(requestImport).not.toHaveBeenCalled();
+    // The record the start answered with is shown at once.
+    expect(await screen.findByTestId('tenant-import-status-chip')).toHaveTextContent('Gestartet');
+    expect(screen.queryByTestId('tenant-import-preflight')).toBeNull();
+  });
+
+  it('sends no plan for the default and an empty mapping when nobody is mapped', async () => {
+    await renderPreview(preview(true));
+    await clickStart();
+
+    await waitFor(() => expect(startImport).toHaveBeenCalled());
+    expect(startImport.mock.calls[0][1]).toEqual({ member_mapping: {} });
+  });
+
+  it('refuses a second row with the same account before anything is sent', async () => {
+    await renderPreview(preview(true));
+    await userEvent.type(fieldInput('members.0.email'), 'same@example.org');
+    await userEvent.type(fieldInput('members.1.email'), 'SAME@example.org');
+    await clickStart();
+
+    expect(await screen.findByTestId('form-field-members.1.email')).toHaveTextContent(
+      'schon einem anderen Mitglied zugeordnet',
+    );
+    expect(startImport).not.toHaveBeenCalled();
+  });
+
+  it('marks exactly the rows the server could not resolve (422 IMPORT_MEMBER_NOT_FOUND) and keeps the record startable', async () => {
+    startImport.mockRejectedValueOnce(
+      apiError(422, {
+        error_code: 'IMPORT_MEMBER_NOT_FOUND',
+        message: 'Each mapped address must be an existing, active account.',
+        details: [{ field: 'archive', reason: 'old-ben', code: 'IMPORT_MEMBER_NOT_FOUND' }],
+      }),
+    );
+    await renderPreview(preview(true));
+    await userEvent.type(fieldInput('members.0.email'), 'anna@example.org');
+    await userEvent.type(fieldInput('members.1.email'), 'nobody@example.org');
+    await clickStart();
+
+    const refusal = await screen.findByTestId('tenant-import-start-refusal');
+    expect(refusal).toHaveTextContent('es wurde kein Garten angelegt');
+    expect(refusal).toHaveTextContent('Die betroffenen Zeilen sind markiert.');
+    expect(screen.getByTestId('form-field-members.1.email')).toHaveTextContent(
+      'kein aktives Konto',
+    );
+    expect(screen.getByTestId('form-field-members.0.email')).not.toHaveTextContent(
+      'kein aktives Konto',
+    );
+
+    // Corrected, the same record starts — no new upload.
+    await userEvent.clear(fieldInput('members.1.email'));
+    await userEvent.type(fieldInput('members.1.email'), 'ben@example.org');
+    await clickStart();
+    await waitFor(() => expect(startImport).toHaveBeenCalledTimes(2));
+    expect(requestImport).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['MEMBER_LIMIT_REACHED', 422, 'weniger Mitglieder zu'],
+    ['VALIDATION_ERROR', 422, 'Der Plan existiert nicht (mehr)'],
+    ['IMPORT_NOT_STARTABLE', 409, 'wartet nicht (mehr) auf seinen Start'],
+  ])('shows the start refusal %s with its text', async (code, status, text) => {
+    startImport.mockRejectedValueOnce(apiError(status, { error_code: code }));
+    await renderPreview(preview(true));
+    await clickStart();
+
+    expect(await screen.findByTestId('tenant-import-start-refusal')).toHaveTextContent(text);
+  });
+
+  it('explains a start refusal in English as well', async () => {
+    await i18n.changeLanguage('en');
+    startImport.mockRejectedValueOnce(apiError(422, { error_code: 'MEMBER_LIMIT_REACHED' }));
+    await renderPreview(preview(true));
+    await clickStart();
+
+    const refusal = await screen.findByTestId('tenant-import-start-refusal');
+    expect(refusal).toHaveTextContent('Start refused — no garden was created');
+    expect(refusal).toHaveTextContent('admits fewer members than you map');
+    expect(screen.getByTestId('member-mapping-state-old-anna')).toHaveTextContent(
+      'Will be pseudonymised',
+    );
+  });
+
+  it('opens the confirmation on 401 IMPORT_CONFIRMATION_REQUIRED instead of signing out, then starts with the same entries', async () => {
+    startImport
+      .mockRejectedValueOnce(
+        apiError(401, {
+          error_code: 'IMPORT_CONFIRMATION_REQUIRED',
+          message: 'Confirm this archive with your step-up first.',
+        }),
+      )
+      .mockResolvedValueOnce(preview(true, { status: 'queued' }));
+    const { store } = await renderPreview(preview(true));
+    await userEvent.type(fieldInput('members.0.email'), 'anna@example.org');
+    await clickStart();
+
+    const dialog = await screen.findByTestId(`${TENANT_IMPORT_CONFIRM_SURFACE}-dialog`);
+    expect(dialog).toHaveTextContent('Deine Bestätigung dieses Archivs ist abgelaufen');
+    // Still signed in, the entries kept, no refusal shown as if the start had failed.
+    expect(store.getState().auth.isAuthenticated).toBe(true);
+    expect(screen.queryByTestId('tenant-import-start-refusal')).toBeNull();
+
+    await confirmWithPassword(TENANT_IMPORT_CONFIRM_SURFACE);
+    await waitFor(() =>
+      expect(confirmImport).toHaveBeenCalledWith('imp-1', { current_password: PASSWORD }),
+    );
+    await waitFor(() => expect(startImport).toHaveBeenCalledTimes(2));
+    expect(startImport.mock.calls[1][1]).toEqual(startImport.mock.calls[0][1]);
+    expect(startImport.mock.calls[1][1].member_mapping['old-anna'].email).toBe('anna@example.org');
+    expect(await screen.findByTestId('tenant-import-status-chip')).toHaveTextContent('Gestartet');
+  });
+
+  it('keeps a refused confirmation inside its dialog', async () => {
+    confirmImport.mockRejectedValueOnce(
+      apiError(401, { error_code: 'UNAUTHORIZED', message: 'Current password is incorrect.' }),
+    );
+    await renderPreview(preview(false));
+    await userEvent.click(screen.getByTestId('tenant-import-confirm-open'));
+    const dialog = await confirmWithPassword(TENANT_IMPORT_CONFIRM_SURFACE);
+
+    expect(
+      await within(dialog).findByTestId(`${TENANT_IMPORT_CONFIRM_SURFACE}-error`),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Anna Beet')).toBeNull();
+  });
+
+  it('after a failed run shows the failure and starts the same record again without a new upload (acceptance-6)', async () => {
+    await renderPreview(
+      preview(true, {
+        failure_reason: 'PHOTO_QUOTA_EXCEEDED',
+        started_by_user_key: 'user-1',
+        started_at: '2026-10-12T08:20:00Z',
+      }),
+    );
+
+    const failure = screen.getByTestId('tenant-import-last-run-failed');
+    expect(failure).toHaveTextContent('Der letzte Start ist gescheitert');
+    expect(failure).toHaveTextContent('Fotos je Pflanze');
+    await selectOption('plan_key', 'community');
+    await clickStart();
+
+    await waitFor(() => expect(startImport).toHaveBeenCalledTimes(1));
+    expect(startImport.mock.calls[0][1]).toEqual({ member_mapping: {}, plan_key: 'community' });
+    expect(requestImport).not.toHaveBeenCalled();
+  });
+
+  it('keeps the entries across a run that fails and returns the record to awaiting_start', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    getImport.mockResolvedValue(preview(true));
+    await renderPage('/admin/tenant-imports?import=imp-1');
+    await screen.findByTestId('tenant-import-preflight');
+    await userEvent.type(fieldInput('members.0.email'), 'anna@example.org');
+    await clickStart();
+    expect(await screen.findByTestId('tenant-import-status-chip')).toHaveTextContent('Gestartet');
+
+    getImport.mockResolvedValue(preview(true, { failure_reason: 'IMPORT_FAILED' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TENANT_IMPORT_POLL_MS);
+    });
+
+    expect(await screen.findByTestId('tenant-import-last-run-failed')).toBeInTheDocument();
+    expect(fieldInput('members.0.email')).toHaveValue('anna@example.org');
+  });
+
+  it('offers the default plan and marks the installation’s default plan in the list', async () => {
+    await renderPreview(preview(true));
+    fireEvent.mouseDown(within(screen.getByTestId('form-field-plan_key')).getByRole('combobox'));
+    expect(await screen.findByTestId('form-option-plan_key-standard')).toHaveTextContent(
+      'Standard (Standard)',
+    );
+    expect(screen.getByTestId('form-option-plan_key-__default__')).toHaveTextContent(
+      'Standard-Plan der Installation',
+    );
+  });
+
+  it('says so when the plans cannot be read', async () => {
+    listPlans.mockRejectedValue(new Error('offline'));
+    await renderPreview(preview(true));
+    expect(await screen.findByText(/Die Pläne konnten nicht geladen werden/)).toBeInTheDocument();
   });
 });
