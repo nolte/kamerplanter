@@ -350,6 +350,7 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
         source_name: 'Gemeinschaftsgarten Nord',
         source_slug: 'nord',
         member_count: 3,
+        members_visible: true,
       }),
     );
     renderCard();
@@ -364,6 +365,20 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     // Waiting for the admin is not "on its way": no progress bar, the card may be hidden.
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.getByTestId('tenant-import-dismiss')).toBeInTheDocument();
+  });
+
+  it('shows no origin to an admin without an own confirmation (F-17 review SEC-002)', async () => {
+    // The API withholds name and slug until the caller confirmed the archive: a personal tenant is named after
+    // its owner.
+    getImport.mockResolvedValue(
+      record({ status: 'awaiting_start', source_name: null, source_slug: null, member_count: 3 }),
+    );
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-status-chip')).toHaveTextContent(
+      'Wartet auf Start',
+    );
+    expect(screen.queryByTestId('tenant-import-origin')).toBeNull();
   });
 
   it('explains the failure of the last started run and says the record can be started again (F-17)', async () => {

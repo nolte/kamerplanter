@@ -86,8 +86,9 @@ function preview(confirmed: boolean): TenantImport {
     target_tenant_key: null,
     report: {},
     completed_at: null,
-    source_name: 'Gemeinschaftsgarten Nord',
-    source_slug: 'nord',
+    // The API shows the origin only with an own confirmation (F-17 review SEC-002).
+    source_name: confirmed ? 'Gemeinschaftsgarten Nord' : null,
+    source_slug: confirmed ? 'nord' : null,
     member_count: 2,
     members_visible: confirmed,
     confirmed_until: confirmed ? '2026-10-12T09:00:00Z' : null,
