@@ -5,7 +5,7 @@ Mit dem Mandanten-Export sicherst du **einen** Garten (Mandanten) als Archiv, oh
 Diese Seite richtet sich an Betreiber und Plattform-Admins. Die Datenbank-Sicherung der ganzen Installation beschreibt [Backup & Wiederherstellung](backup-restore.md).
 
 !!! warning "Noch nicht implementiert"
-    Den Export startest du in den Garten-Einstellungen (Tab **Export**), den Import als Plattform-Admin in der **Plattform-Verwaltung** über **Import öffnen** (Karte „Garten importieren“) (interne Referenz: REQ-056 §15). Die Mitglieder-Zuordnung trägst du dort von Hand ein: Die Schlüssel stehen in `members.jsonl` im Archiv, die Seite liest das Archiv nicht aus. Eine Liste früherer Importe gibt es noch nicht, die Import-Kennung steht in der Adresse der Seite. Sensor-Messwerte aus TimescaleDB stehen im Archiv, der Import spielt sie aber noch nicht ein. <!-- REQ-056 / Issue #2138 -->
+    Den Export startest du in den Garten-Einstellungen (Tab **Export**), den Import als Plattform-Admin in der **Plattform-Verwaltung** über **Import öffnen** (Karte „Garten importieren“) (interne Referenz: REQ-056 §15). Nach der Vorprüfung zeigt dir die Seite die Mitglieder des Archivs, und du ordnest sie dort zu. Eine Liste früherer Importe gibt es noch nicht, die Import-Kennung steht in der Adresse der Seite. Sensor-Messwerte aus TimescaleDB stehen im Archiv, der Import spielt sie aber noch nicht ein. <!-- REQ-056 / Issue #2138 -->
 
 ---
 
@@ -88,65 +88,146 @@ Deine Installation signiert jedes Archiv, das sie schreibt (`manifest.json`, Fel
 
 Ein Import legt **immer einen neuen Garten** an. Er führt nie in einen bestehenden Garten zusammen, und jeder Datensatz bekommt eine neue interne Kennung — so kann ein Archiv keinen Datensatz eines anderen Gartens überschreiben.
 
+Der Import läuft in drei Schritten, und erst der letzte legt den Garten an:
+
+1. **Hochladen und vorprüfen:** Du lädst das Archiv hoch und bestätigst dich dabei. Der Hintergrundprozess prüft das Archiv und zeigt dir danach eine Vorschau: die Herkunft (Name und Kurzname des archivierten Gartens), die Signatur und die Mitglieder mit Anzeigenamen, bisheriger Rolle und Zusatzberechtigungen.
+2. **Bestätigen:** Die Vorschau mit Herkunft und Namen siehst du nur, solange deine eigene Bestätigung dieses Archivs höchstens eine Stunde alt ist. Wer hochgeladen hat, hat sich dabei schon bestätigt; jeder andere Plattform-Admin bestätigt das Archiv selbst.
+3. **Starten:** Du ordnest die Mitglieder bestehenden Konten zu, wählst den Plan und startest. Erst jetzt entsteht der Garten.
+
+!!! info "Änderung für alle, die die API direkt aufrufen"
+    Zuordnung (`member_mapping`) und Plan (`plan_key`) schickst du nicht mehr mit dem Upload, sondern mit dem Start (`POST /api/v1/admin/platform/tenant-imports/<import-key>/start`, als JSON). Ein Upload, der eines der beiden Felder noch mitschickt, bekommt `422 VALIDATION_ERROR` mit einem Hinweis auf die Start-Route. Ein Skript, das bisher nur hochgeladen und auf `completed` gewartet hat, muss nach der Vorprüfung zusätzlich starten — sonst entsteht kein Garten, und der vorgeprüfte Import läuft ab (siehe [Wie lange ein vorgeprüfter Import wartet](#wartezeit-vorpruefung)).
+
 ### Vorbereiten
 
-- **Mitglieder zuordnen:** Das Archiv kennt die Mitglieder nur über ihre alte interne Kennung (`user_key` in `members.jsonl`). Für jedes Mitglied, das im neuen Garten wieder dabei sein soll, nennst du die E-Mail-Adresse eines **bestehenden** Kontos in der Zielinstallation (es muss **aktiv** sein — ein deaktiviertes Konto lehnt der Import ab) **und die Rolle und Zusatzberechtigungen**, die diese Person bekommt. Die Rollen im Archiv sind nur ein Hinweis; der Import übernimmt deine Angabe. Nicht zugeordnete Mitglieder entfallen; Einträge, die sie verfasst haben, tragen danach das Pseudonym `_anonymized`.
-- **Eigentümer:** Der neue Garten gehört dem dienstältesten zugeordneten Mitglied, dem du Leitung und Verwaltung gibst — mit genau den Zusatzberechtigungen, die du ihm gibst (gibst du nur `management`, bekommt es nicht zusätzlich `technical`). Ordnest du keines zu, gehört er dir mit beiden Zusatzberechtigungen, bis du ihn übergibst; so hat jeder importierte Garten jemanden, der ihn verwalten kann. Im Sicherheitsprotokoll stehst in beiden Fällen du als Handelnde:r jeder angelegten Mitgliedschaft.
-- **Katalog:** Die Zielinstallation braucht alle globalen Katalogeinträge, auf die das Archiv verweist (Arten, Familien, Schädlinge …). Fehlt einer, endet der Import mit `failed` und der Liste, und nichts wird geschrieben. Ausnahme: Die Beetvorlage oder das Substrat eines Beets, die weder im Archiv noch im Katalog stehen, lassen den Import nicht scheitern — der Import entfernt diesen Verweis am Beet und importiert das Beet ohne Vorlage bzw. Substrat.
+- **Mitglieder zuordnen:** Das Archiv kennt die Mitglieder nur über ihre alte interne Kennung (`user_key` in `members.jsonl`); die Vorschau zeigt sie dir mit ihren Anzeigenamen. Für jedes Mitglied, das im neuen Garten wieder dabei sein soll, nennst du beim Start die E-Mail-Adresse eines **bestehenden** Kontos in der Zielinstallation (es muss **aktiv** sein — ein deaktiviertes Konto lehnt der Import ab) **und die Rolle und Zusatzberechtigungen**, die diese Person bekommt. Die Import-Seite wählt Rolle und Zusatzberechtigungen aus dem Archiv vor; vergeben wird nur, was du beim Start bestätigst. Nicht zugeordnete Mitglieder entfallen — die Seite kennzeichnet sie vor dem Start mit „Wird pseudonymisiert“ —, und Einträge, die sie verfasst haben, tragen danach das Pseudonym `_anonymized`.
+- **Eigentümer:** Der neue Garten gehört dem dienstältesten zugeordneten Mitglied, dem du Leitung und Verwaltung gibst — mit genau den Zusatzberechtigungen, die du ihm gibst (gibst du nur `management`, bekommt es nicht zusätzlich `technical`). Ordnest du keines zu, gehört er dem Admin, der den Import **startet**, mit beiden Zusatzberechtigungen, bis er ihn übergibt; so hat jeder importierte Garten jemanden, der ihn verwalten kann. Im Sicherheitsprotokoll steht in beiden Fällen der startende Admin als Handelnde:r jeder angelegten Mitgliedschaft.
+- **Katalog:** Die Zielinstallation braucht alle globalen Katalogeinträge, auf die das Archiv verweist (Arten, Familien, Schädlinge …). Fehlt einer, endet schon die Vorprüfung mit `failed` und der Liste, und nichts wird geschrieben. Ausnahme: Die Beetvorlage oder das Substrat eines Beets, die weder im Archiv noch im Katalog stehen, lassen den Import nicht scheitern — der Import entfernt diesen Verweis am Beet und importiert das Beet ohne Vorlage bzw. Substrat.
 
-### Ablauf
+### Schritt für Schritt
+
+**1. Hochladen.** Auf der Import-Seite (Plattform-Verwaltung › **Import öffnen**) wählst du das Archiv und klickst **Hochladen und prüfen**. Über die API:
 
 ```bash
 curl -X POST https://<deine-instanz>/api/v1/admin/platform/tenant-imports \
   -H "Authorization: Bearer <access-token>" \
   -F "archive=@garden.zip" \
-  -F 'member_mapping={"<alter user_key>": {"email": "anna@example.com", "role": "lead", "admin_scopes": ["management"]}}' \
   -F "current_password=<dein Passwort>"
 ```
 
-Optional wählst du mit `-F "plan_key=<plan>"` den Plan des neuen Gartens; sonst bekommt er den Standardplan. Deine Bestätigung ist an diese Datei gebunden: Bestätigst du statt mit dem Passwort mit einem Token einer frischen Anmeldung, forderst du es für das Ziel `archive:<die ersten 32 Hex-Zeichen des SHA-256 der Datei>` an (`sha256sum garden.zip | cut -c1-32`). Die Antwort ist `202` mit dem Schlüssel des Imports. Geprüft ist zu diesem Zeitpunkt nur, was ohne Öffnen des Archivs feststeht (siehe [Wenn der Import ablehnt](#wenn-der-import-ablehnt)); das Archiv selbst prüft der Hintergrundprozess. Darum steht `verified` (siehe [Signatur](#signatur)) erst nach dieser Prüfung fest und ist bis dahin `null`.
+Deine Bestätigung ist an diese Datei gebunden: Bestätigst du statt mit dem Passwort mit einem Code oder einem Token einer frischen Anmeldung, forderst du es für das Ziel `archive:<die ersten 32 Hex-Zeichen des SHA-256 der Datei>` an (`sha256sum garden.zip | cut -c1-32`). Die Antwort ist `202` mit dem Schlüssel des Imports (`key`), `status: pending` und `verified: null`. Geprüft ist zu diesem Zeitpunkt nur, was ohne Öffnen des Archivs feststeht (siehe [Wenn der Import ablehnt](#wenn-der-import-ablehnt)); einen Garten gibt es noch nicht.
 
-Solange der Import schreibt, hat der neue Garten den Zustand **Wird importiert**: Niemand kann ihn öffnen, und die Mitgliedschaften werden erst am Ende aktiv. Den Stand und am Ende den Bericht (Anzahl je Datenart, keine Inhalte; über null auch `nulled_references`, die Zahl der Verweise, die der Import entfernen musste) liest du so:
+**2. Vorprüfung abwarten.** Den Stand liest du so:
 
 ```bash
 curl https://<deine-instanz>/api/v1/admin/platform/tenant-imports/<import-key> \
   -H "Authorization: Bearer <access-token>"
 ```
 
-Den Stand liest du wie den Import selbst nur angemeldet als Person, nicht mit einem API-Schlüssel (`403`).
+Die Import-Seite fragt den Stand selbst ab und zeigt die Vorschau, sobald die Prüfung fertig ist. Den Stand liest du wie den Import selbst nur angemeldet als Person, nicht mit einem API-Schlüssel (`403`). `status` nimmt diese Werte an:
 
-`completed` nennt in `target_tenant_key` den neuen Garten. Das Sicherheitsprotokoll vermerkt `tenant_import_requested` und `tenant_imported` sowie jede angelegte Mitgliedschaft. Auch ein abgelehnter oder gescheiterter Import steht dort als `tenant_import_requested` — mit dem Ergebnis (`refused:<Code>`, `failed:<Code>`, `cleanup_pending:<Code>`) und dem SHA-256 des Archivs, sodass du nachvollziehen kannst, wer welches Archiv versucht hat. Das gilt auch für früh abgelehnte Uploads: fehlende Plattform-Admin-Rolle (`refused:FORBIDDEN`), ein zu großes Archiv (`refused:PAYLOAD_TOO_LARGE`) und eine fehlende, falsche oder gesperrte Bestätigung (zum Beispiel `refused:UNAUTHORIZED`, `refused:STEP_UP_LOCKED`) stehen mit deinem Konto im Protokoll. `refused:FORBIDDEN` wird je Konto höchstens so oft vermerkt, wie `RATE_LIMIT_TENANT_IMPORT` Importe zulässt (Standard 10 je Stunde); weitere Versuche im selben Zeitfenster werden weiter abgelehnt, aber nicht mehr protokolliert. Keinen Eintrag hinterlassen Anfragen ohne Anmeldung und Uploads, die schon Proxy oder Backend wegen ihrer Größe mit `413` abweisen, bevor ein Konto feststeht.
+| `status` | Bedeutung |
+|---|---|
+| `pending` | hochgeladen, die Vorprüfung hat noch nicht begonnen |
+| `validating` | die Vorprüfung läuft |
+| `awaiting_start` | die Vorprüfung ist bestanden, `verified` steht fest (siehe [Signatur](#signatur)), und der Import wartet auf deinen Start; das hochgeladene Archiv bleibt so lange gespeichert. Nach einem gescheiterten Lauf steht der Import wieder hier, dann mit `failure_reason` |
+| `queued` | gestartet, wartet darauf, dass der Hintergrundprozess ihn übernimmt |
+| `running` | der neue Garten wird geschrieben |
+| `completed` | fertig; `target_tenant_key` nennt den neuen Garten |
+| `failed` | die Vorprüfung hat abgelehnt, das gespeicherte Archiv war nicht mehr lesbar, oder die Wartezeit ist abgelaufen; das Archiv ist gelöscht |
+| `cleanup_pending` | ein gescheiterter Lauf hat einen halben Garten hinterlassen, den der stündliche Aufbewahrungsjob gerade löscht |
+
+**3. Bestätigen, falls nötig.** Herkunft (`source_name`, `source_slug`) und Mitglieder (`members`) nennt die Antwort nur, wenn deine eigene Bestätigung dieses Archivs höchstens eine Stunde alt ist (`members_visible: true`; `confirmed_until` nennt ihr Ende). Sonst siehst du Zustand, Signatur und die Zahl der Mitglieder (`member_count`), aber weder Namen noch Herkunft — ein persönlicher Garten trägt den Namen seiner Eigentümerin. Wer hochgeladen hat, ist eine Stunde lang bestätigt. Danach — oder als anderer Plattform-Admin — bestätigst du das Archiv selbst, ohne Datei: auf der Import-Seite mit **Archiv bestätigen**, über die API so:
+
+```bash
+curl -X POST https://<deine-instanz>/api/v1/admin/platform/tenant-imports/<import-key>/confirm \
+  -H "Authorization: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"current_password": "<dein Passwort>"}'
+```
+
+Hast du kein Passwort (du meldest dich nur über einen Anbieter an), forderst du einen Code für die Aktion `tenant_import` und das Ziel an, das der Import in `step_up_target` nennt (`POST /api/v1/users/me/step-up-code` mit `{"action": "tenant_import", "target": "<step_up_target>"}`), und schickst ihn als `step_up_code`. Die Bestätigung gilt eine Stunde, nur für dich und nur für dieses Archiv; einen anderen Admin bestätigt sie nicht. Bestätigen kannst du, solange die Vorprüfung läuft oder der Import auf seinen Start wartet, sonst bekommst du `409 IMPORT_NOT_STARTABLE`. Eine Bestätigung verlängert die Wartezeit des Imports nicht.
+
+**4. Starten.** Auf der Import-Seite steht je Mitglied eine Zeile: Trag die E-Mail-Adresse ein (leer lassen heißt „wird pseudonymisiert“), prüf Rolle und Zusatzberechtigungen, wähl den Plan und klick **Import starten** — ohne neue Bestätigung und ohne neuen Upload. Über die API:
+
+```bash
+curl -X POST https://<deine-instanz>/api/v1/admin/platform/tenant-imports/<import-key>/start \
+  -H "Authorization: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"member_mapping": {"<alter user_key>": {"email": "anna@example.com", "role": "lead", "admin_scopes": ["management"]}}, "plan_key": "<plan>"}'
+```
+
+Die alten Kennungen für `member_mapping` stehen in der Antwort unter `members[].user_key`. Ohne `plan_key` bekommt der Garten den Standardplan. Die Antwort ist `202` mit `status: queued`, danach folgt `running`. Ab dem Start bist du der **handelnde Admin** dieses Imports: Du stehst im Sicherheitsprotokoll des Laufs und wirst Eigentümer:in, wenn kein zugeordnetes Mitglied Leitung mit Verwaltung bekommt. Wer hochgeladen hat, bleibt im Datensatz als `requested_by_user_key`; dich nennt `started_by_user_key`.
+
+Solange der Import schreibt, hat der neue Garten den Zustand **Wird importiert**: Niemand kann ihn öffnen, und die Mitgliedschaften werden erst am Ende aktiv. Am Ende liest du über dieselbe Statusabfrage den Bericht (Anzahl je Datenart, keine Inhalte; über null auch `nulled_references`, die Zahl der Verweise, die der Import entfernen musste). `completed` nennt in `target_tenant_key` den neuen Garten; Herkunft, Mitgliederliste und Bestätigungen löscht der Import dann aus dem Datensatz, ebenso das hochgeladene Archiv.
+
+Das Sicherheitsprotokoll vermerkt jeden Schritt als `tenant_import_requested` mit dem handelnden Konto und dem SHA-256 des Archivs, nie mit einem Namen aus dem Archiv: `accepted` (Upload), `confirmed`, `started`, `failed:<Code>` und `cleanup_pending:<Code>`, dazu `tenant_imported` und jede angelegte Mitgliedschaft. Auch Ablehnungen stehen dort (`refused:<Code>`), sodass du nachvollziehen kannst, wer welches Archiv versucht hat — beim Upload eine fehlende Plattform-Admin-Rolle (`refused:FORBIDDEN`), ein zu großes Archiv (`refused:PAYLOAD_TOO_LARGE`) oder eine fehlende, falsche oder gesperrte Bestätigung (zum Beispiel `refused:UNAUTHORIZED`, `refused:STEP_UP_LOCKED`), beim Bestätigen und Starten jede Ablehnung aus den Tabellen unten. `refused:FORBIDDEN` wird je Konto höchstens so oft vermerkt, wie `RATE_LIMIT_TENANT_IMPORT` Import-Anfragen zulässt (Standard 10 je Stunde, gemeinsam für Upload, Bestätigung und Start); weitere Versuche im selben Zeitfenster werden weiter abgelehnt, aber nicht mehr protokolliert. Keinen Eintrag hinterlassen Anfragen ohne Anmeldung und Uploads, die schon Proxy oder Backend wegen ihrer Größe mit `413` abweisen, bevor ein Konto feststeht.
 
 ### Wenn der Import ablehnt
 
-Der Import prüft in zwei Stufen. **Beim Hochladen** prüft das Backend nur, was ohne Öffnen des Archivs feststeht: Lehnt es ab, speichert es weder das Archiv noch einen Import-Datensatz, und du bekommst die Antwort sofort.
+Der Import prüft in vier Stufen: beim Hochladen, in der Vorprüfung, beim Start und noch einmal im Lauf.
+
+**Beim Hochladen** prüft das Backend nur, was ohne Öffnen des Archivs feststeht. Lehnt es ab, speichert es weder das Archiv noch einen Import-Datensatz, und du bekommst die Antwort sofort.
 
 | Antwort beim Hochladen | Bedeutung | Was du tust |
 |---|---|---|
 | `401` / `429 STEP_UP_LOCKED` | die Bestätigung fehlt, ist falsch oder nach zu vielen Fehlversuchen gesperrt | mit dem eigenen Passwort (oder Token bzw. Code für genau diese Datei) bestätigen; nach einer Sperre warten |
 | `403` | du bist keine Plattform-Admin, oder die Anfrage kommt mit einem API-Schlüssel | als Plattform-Admin angemeldet hochladen |
 | `413` | größer als die Upload-Grenze des Imports — `TENANT_IMPORT_MAX_UPLOAD_MB`, höchstens aber `UPLOAD_SPOOL_BUDGET_MB` (siehe [Archivgröße und /tmp](#archivgrosse-und-tmp)) | beide Grenzen gemeinsam anheben oder Garten verkleinern |
-| `422 IMPORT_MEMBER_NOT_FOUND` | eine Zuordnung nennt kein bestehendes, aktives Konto, ein Konto doppelt oder eine ungültige Rolle; `details` nennt die betroffenen Zeilen (alte Kennung) | Zuordnung korrigieren |
-| `422 VALIDATION_ERROR` | der gewählte Plan existiert nicht, oder die Installation hat keinen Dateispeicher | `plan_key` korrigieren; Speicher einrichten |
+| `422 VALIDATION_ERROR` | der Upload schickt noch `member_mapping` oder `plan_key` mit, oder die Installation hat keinen Dateispeicher | Zuordnung und Plan erst beim Start schicken; Speicher einrichten |
 | `429` | mehr als `RATE_LIMIT_TENANT_IMPORT` Import-Anfragen | später erneut |
 
-Jedes andere Archiv nimmt das Backend mit `202` an — auch ein beschädigtes. **Im Hintergrund** prüft der Worker dann das Archiv. Findet er einen Fehler, endet der Import mit `failed`, ohne dass ein Garten entsteht, und das hochgeladene Archiv wird gelöscht. Die Statusabfrage (und die Statuskarte auf der Import-Seite) nennt in `failure_reason` den Code und in `failure_entries` bis zu 200 betroffene Einträge — Bezeichner aus dem Archiv wie Katalog- und Mitgliedsschlüssel, Dateipfade mit ihrem angegebenen Typ oder Datensatz und Feld, nie den Inhalt eines Datensatzes oder einer Datei.
+Jedes andere Archiv nimmt das Backend mit `202` an — auch ein beschädigtes. **In der Vorprüfung** prüft der Worker dann das Archiv. Findet er einen Fehler, endet der Import mit `failed`, ohne dass ein Garten entsteht, und das hochgeladene Archiv wird gelöscht. Die Statusabfrage (und die Statuskarte auf der Import-Seite) nennt in `failure_reason` den Code und in `failure_entries` bis zu 200 betroffene Einträge — Bezeichner aus dem Archiv wie Katalog- und Mitgliedsschlüssel, Dateipfade mit ihrem angegebenen Typ oder Datensatz und Feld, nie den Inhalt eines Datensatzes oder einer Datei.
 
-Zu dieser Prüfung gehört die **Dokumentprüfung**: Der Worker hält jeden Datensatz des Archivs gegen das Datenmodell dieser Installation, bevor er den Garten anlegt — und zwar so, wie der Import ihn schreiben würde: mit neuen Schlüsseln und umgeschriebenen Verweisen. Ein Verweis auf einen Datensatz, der im Archiv fehlt, würde dabei geleert; ist das Feld Pflicht (etwa die Pflanze eines Düngevorgangs), lehnt der Worker ab, statt einen Datensatz zu schreiben, den die Anwendung später nicht öffnen kann. Nimmt eines der Datenmodelle einer Datenart einen Datensatz nicht an — ein Wert außerhalb der erlaubten Liste (etwa eine Ausfallursache oder die Bodengefahr eines Beets), ein fehlendes Pflichtfeld oder ein falscher Typ —, lehnt er das ganze Archiv ab. Dasselbe gilt für die Angaben zum Garten selbst in `tenant.json`: Fehlen Name, Kurzname oder Einstellungen oder haben sie (oder die Beschreibung) den falschen Typ, setzt der Import keinen Ersatzwert mehr ein, sondern lehnt ab. Ein Archiv, das diese Installation unverändert exportiert hat, besteht die Prüfung, auch wenn seinen Datensätzen später eingeführte Felder fehlen. Ausgenommen sind **Kanten** (Verbindungen zwischen Datensätzen): Sie haben kein Datenmodell und unterliegen weiter nur den Regeln für importierbare Kanten und ihre Enden. Felder, die ein Datenmodell nicht kennt, prüft der Import nicht. Bei einem großen Archiv verlängert die Prüfung die Hintergrundprüfung; der Import meldet dabei weiter seinen Fortschritt, damit ihn der Aufbewahrungsjob nicht als abgebrochen beendet.
+Zu dieser Prüfung gehört die **Dokumentprüfung**: Der Worker hält jeden Datensatz des Archivs gegen das Datenmodell dieser Installation, bevor er den Garten anlegt — und zwar so, wie der Import ihn schreiben würde: mit neuen Schlüsseln und umgeschriebenen Verweisen. Ein Verweis auf einen Datensatz, der im Archiv fehlt, würde dabei geleert; ist das Feld Pflicht (etwa die Pflanze eines Düngevorgangs), lehnt der Worker ab, statt einen Datensatz zu schreiben, den die Anwendung später nicht öffnen kann. Nimmt eines der Datenmodelle einer Datenart einen Datensatz nicht an — ein Wert außerhalb der erlaubten Liste (etwa eine Ausfallursache oder die Bodengefahr eines Beets), ein fehlendes Pflichtfeld oder ein falscher Typ —, lehnt er das ganze Archiv ab. Dasselbe gilt für die Angaben zum Garten selbst in `tenant.json`: Fehlen Name, Kurzname oder Einstellungen oder haben sie (oder die Beschreibung) den falschen Typ, setzt der Import keinen Ersatzwert mehr ein, sondern lehnt ab. Ein Archiv, das diese Installation unverändert exportiert hat, besteht die Prüfung, auch wenn seinen Datensätzen später eingeführte Felder fehlen. Ausgenommen sind **Kanten** (Verbindungen zwischen Datensätzen): Sie haben kein Datenmodell und unterliegen weiter nur den Regeln für importierbare Kanten und ihre Enden. Felder, die ein Datenmodell nicht kennt, prüft der Import nicht. Bei einem großen Archiv dauert die Vorprüfung entsprechend länger; der Import meldet dabei weiter seinen Fortschritt, damit ihn der Aufbewahrungsjob nicht als abgebrochen beendet.
 
-| `failure_reason` | Bedeutung | Was du tust |
+| `failure_reason` der Vorprüfung | Bedeutung | Was du tust |
 |---|---|---|
 | `IMPORT_FORMAT_UNSUPPORTED` | keine ZIP-Datei, unbekanntes Format, zu viele oder zu große Dateien, ein Archiv, das entpackt zu groß würde (eine Datei mehr als 100-fach komprimiert, mehr als 250 000 Datensätze in einer Datei oder 1 000 000 insgesamt, mehr als 128 MiB Datensätze oder 1 GiB insgesamt, eine Zeile über 1 MiB oder mehr als 5 000 000 JSON-Werte insgesamt), ein `manifest.json` über 1 MiB, ein Datensatz, der nicht zum archivierten Garten gehört, eine Datei eines Typs, den diese Installation nicht annimmt (zum Beispiel SVG), oder das Archiv stammt aus einer neueren Installation | ein von Kamerplanter geschriebenes Archiv verwenden; Zielinstallation aktualisieren |
 | `IMPORT_CHECKSUM_MISMATCH` | eine Datei im Archiv passt nicht zur Prüfsumme in `manifest.json` oder fehlt — das Archiv ist beschädigt | eine unbeschädigte Kopie verwenden |
 | `IMPORT_UNDECLARED_REFERENCE` | das Archiv enthält ein Verweisfeld, das diese Installation nicht kennt | beide Installationen auf denselben Stand bringen |
-| `IMPORT_MISSING_CATALOG_ENTRIES` | Katalogeinträge fehlen (ausgenommen Beetvorlage und Substrat eines Beets, deren Verweis der Import entfernt); die Liste steht in `failure_entries` | Katalog der Zielinstallation ergänzen (Seed-Stand prüfen) |
-| `IMPORT_MEMBER_NOT_FOUND` | eine Zuordnung nennt eine alte Kennung, die kein Mitglied des Archivs ist | Zuordnung korrigieren, Import neu starten |
+| `IMPORT_MISSING_CATALOG_ENTRIES` | Katalogeinträge fehlen (ausgenommen Beetvorlage und Substrat eines Beets, deren Verweis der Import entfernt); die Liste steht in `failure_entries` | Katalog der Zielinstallation ergänzen (Seed-Stand prüfen) und das Archiv neu hochladen |
 | `IMPORT_DOCUMENT_INVALID` | ein Datensatz passt nicht zum Datenmodell dieser Installation, oder `tenant.json` hat keinen Namen, keinen Kurznamen, keine Einstellungen oder einen Wert falschen Typs; `failure_entries` nennt je Fund `<Datenart>/<Schlüssel>: <Feld>` (zum Beispiel `locations/l1: soil_hazards[0].hazard`) bzw. `tenant.json: <Feld>` — den abgelehnten Wert nennt der Import nirgends | den Garten in der Quellinstallation neu exportieren und das unveränderte Archiv importieren; ein von Hand verändertes Archiv repariert der Import nicht. Stammt das Archiv aus einer älteren Installation, deren Werte es heute nicht mehr gibt, lässt es sich derzeit nicht importieren |
-| `MEMBER_LIMIT_REACHED` | der Zielplan lässt weniger Mitglieder zu, als der neue Garten hätte — gezählt werden alle zugeordneten Konten und der Eigentümer (bestätigst du kein Mitglied als Leitung mit Verwaltung, bist das du) | weniger Mitglieder zuordnen oder einen Plan mit mehr Mitgliedern wählen (`plan_key`) |
-| `STORAGE_QUOTA_EXCEEDED` | die Dateien des Archivs sind größer als das Speicherkontingent des Zielplans (gezählt wie im laufenden Garten: jede Datei einmal) | einen Plan mit mehr Speicher wählen |
-| `PHOTO_QUOTA_EXCEEDED` | eine Pflanze im Archiv hat mehr Galeriefotos, als der Zielplan je Pflanze zulässt; `failure_entries` nennt sie | einen Plan mit mehr Fotos je Pflanze wählen |
+| `IMPORT_STORAGE` | das hochgeladene Archiv war im Dateispeicher nicht mehr lesbar | Dateispeicher prüfen, Archiv neu hochladen |
+| `IMPORT_ABANDONED` | die Vorprüfung oder der wartende Import blieb sechs Stunden ohne Fortschritt (siehe [Wie lange ein vorgeprüfter Import wartet](#wartezeit-vorpruefung)) | Archiv neu hochladen |
 
-Scheitert der Import erst während des Schreibens, entfernt er alles, was er bis dahin angelegt hat — zuerst die Datensätze, die er kennt, dann über die reguläre Gartenlöschung alles, was dem neuen Garten gehört (auch einen Schreibvorgang, dessen Ausgang unklar war), samt aller Dateien unter seinem Speicherpfad — und meldet `failed`. Die Kontingente des Zielplans prüft der Import im Lauf, bevor er den Garten anlegt: Fasst der Plan das Archiv nicht (auch wenn jemand ihn nach dem Hochladen verkleinert hat), endet er mit `failed` und dem Code der Dimension (zum Beispiel `MEMBER_LIMIT_REACHED`), ohne etwas geschrieben zu haben. Gelingt das Entfernen nicht vollständig (zum Beispiel weil die Datenbank gerade nicht erreichbar ist), meldet er `cleanup_pending`: Der halbe Garten bleibt im Zustand **Wird importiert** und damit unerreichbar, `target_tenant_key` nennt ihn, und der nächste stündliche Aufbewahrungsjob löscht ihn über die reguläre Gartenlöschung; danach steht der Import auf `failed`. Bricht sein Lauf ab (zum Beispiel bei einem Neustart des Workers), löscht der stündliche Aufbewahrungsjob den halben Garten nach sechs Stunden ohne Fortschritt über die reguläre Gartenlöschung und meldet `failed` mit `IMPORT_ABANDONED`. Ein halber Garten bleibt nicht stehen; nur die Protokolleinträge der angelegten Mitgliedschaften bleiben als Nachweis.
+**Beim Start** prüft das Backend deine Bestätigung, die Zuordnung, den Plan und die Mitgliederzahl, bevor es den Lauf anstößt. Eine Ablehnung legt nichts an und ändert den Import nicht: Er wartet weiter auf seinen Start, und du startest ihn nach der Korrektur erneut, ohne das Archiv neu hochzuladen.
+
+| Antwort beim Start | Bedeutung | Was du tust |
+|---|---|---|
+| `401 IMPORT_CONFIRMATION_REQUIRED` | deine eigene Bestätigung dieses Archivs fehlt oder ist älter als eine Stunde | das Archiv bestätigen (Schritt 3), dann erneut starten; die Import-Seite öffnet die Bestätigung selbst |
+| `403` | du bist keine Plattform-Admin, oder die Anfrage kommt mit einem API-Schlüssel | als Plattform-Admin angemeldet starten |
+| `409 IMPORT_NOT_STARTABLE` | der Import wartet nicht auf seinen Start: die Vorprüfung läuft noch oder ist gescheitert, er wurde schon gestartet (auch von einem anderen Admin), ist abgeschlossen, ein halber Garten wird noch gelöscht, oder die Wartezeit ist abgelaufen | Stand abfragen; ist der Import `failed`, das Archiv neu hochladen |
+| `422 IMPORT_MEMBER_NOT_FOUND` | eine Zuordnung nennt eine alte Kennung, die kein Mitglied des Archivs ist, eine Adresse ohne bestehendes, aktives Konto, ein Konto doppelt oder eine ungültige Rolle bzw. Zusatzberechtigung; `details` nennt die betroffenen Zeilen (alte Kennung), die Import-Seite markiert sie | Zuordnung korrigieren, erneut starten |
+| `422 VALIDATION_ERROR` | der gewählte Plan existiert nicht, oder der Body enthält ein unbekanntes Feld | `plan_key` korrigieren |
+| `422 MEMBER_LIMIT_REACHED` | der Plan lässt weniger Mitglieder zu, als der neue Garten hätte — gezählt werden alle zugeordneten Konten und der Eigentümer (bekommt kein Mitglied Leitung mit Verwaltung, bist das du) | weniger Mitglieder zuordnen oder einen Plan mit mehr Mitgliedern wählen |
+| `429` | mehr als `RATE_LIMIT_TENANT_IMPORT` Import-Anfragen | später erneut |
+| `503 IMPORT_DISPATCH_FAILED` | der Server konnte den Start nicht an den Hintergrundprozess übergeben (zum Beispiel weil die Warteschlange nicht erreichbar war); der Import wartet wieder auf seinen Start, `failure_reason` nennt den Code | in ein paar Minuten erneut starten; bleibt es dabei, Worker und Valkey prüfen |
+
+**Im Lauf** liest der Worker das gespeicherte Archiv erneut, prüft, dass es noch genau das hochgeladene ist, und prüft es noch einmal wie in der Vorprüfung. Dann prüft er, dass jedes zugeordnete Konto noch aktiv ist und du noch Plattform-Admin bist, und hält das Archiv gegen die Kontingente des Plans, bevor er den Garten anlegt. Scheitert der Lauf, entsteht kein Garten, und der Import wartet wieder auf seinen Start (siehe [Nach einem gescheiterten Lauf erneut starten](#erneut-starten)):
+
+| `failure_reason` des Laufs | Bedeutung | Was du tust |
+|---|---|---|
+| `IMPORT_CHECKSUM_MISMATCH` | das gespeicherte Archiv ist nicht mehr dasselbe, das hochgeladen und bestätigt wurde | das Archiv neu hochladen; ein erneuter Start desselben Imports scheitert wieder |
+| `IMPORT_MEMBER_NOT_FOUND` | ein zugeordnetes Konto wurde seit dem Start gelöscht oder deaktiviert oder ist kein Konto einer Person mehr; `failure_entries` nennt die alten Kennungen | Zuordnung korrigieren, erneut starten |
+| `FORBIDDEN` | wer gestartet hat, ist seit dem Start kein aktiver Plattform-Admin mehr | ein anderer Plattform-Admin bestätigt das Archiv und startet |
+| `MEMBER_LIMIT_REACHED` | der Plan wurde nach dem Start verkleinert und lässt weniger Mitglieder zu | weniger Mitglieder zuordnen oder anderen Plan wählen, erneut starten |
+| `STORAGE_QUOTA_EXCEEDED` | die Dateien des Archivs sind größer als das Speicherkontingent des Plans (gezählt wie im laufenden Garten: jede Datei einmal) | einen Plan mit mehr Speicher wählen, erneut starten |
+| `PHOTO_QUOTA_EXCEEDED` | eine Pflanze im Archiv hat mehr Galeriefotos, als der Plan je Pflanze zulässt; `failure_entries` nennt sie | einen Plan mit mehr Fotos je Pflanze wählen, erneut starten |
+| `IMPORT_FAILED` | der Import ist mitten im Schreiben gescheitert; alles Geschriebene ist entfernt | erneut starten; scheitert es wieder, das Server-Protokoll prüfen |
+| `IMPORT_DISPATCH_FAILED` | siehe „Antwort beim Start“ | erneut starten |
+
+Scheitert der Import erst während des Schreibens, entfernt er alles, was er bis dahin angelegt hat — zuerst die Datensätze, die er kennt, dann über die reguläre Gartenlöschung alles, was dem neuen Garten gehört (auch einen Schreibvorgang, dessen Ausgang unklar war), samt aller Dateien unter seinem Speicherpfad. Gelingt das Entfernen nicht vollständig (zum Beispiel weil die Datenbank gerade nicht erreichbar ist), meldet er `cleanup_pending`: Der halbe Garten bleibt im Zustand **Wird importiert** und damit unerreichbar, `target_tenant_key` nennt ihn, und der nächste stündliche Aufbewahrungsjob löscht ihn über die reguläre Gartenlöschung; danach wartet der Import wieder auf seinen Start. Bricht ein Lauf ab (zum Beispiel bei einem Neustart des Workers), löscht der stündliche Aufbewahrungsjob den halben Garten nach sechs Stunden ohne Fortschritt über die reguläre Gartenlöschung und meldet `failed` mit `IMPORT_ABANDONED`. Ein halber Garten bleibt nicht stehen; nur die Protokolleinträge der angelegten Mitgliedschaften bleiben als Nachweis.
+
+### Nach einem gescheiterten Lauf erneut starten { #erneut-starten }
+
+Nach einem gescheiterten Lauf steht der Import wieder auf `awaiting_start`, `failure_reason` und `failure_entries` nennen den Fehler des letzten Laufs, und die Statuskarte zeigt „Der letzte Start ist gescheitert — es wurde kein Garten angelegt“. Das hochgeladene Archiv, die Vorschau und die Bestätigungen bleiben; die Zuordnung des gescheiterten Starts verwirft der Server, die Import-Seite behält deine Eingaben aber im Formular. Passe Zuordnung oder Plan an und starte erneut — ohne neuen Upload. Ist deine Bestätigung inzwischen älter als eine Stunde, bestätigst du zuerst neu. Startet ein anderer Plattform-Admin, ist er der handelnde Admin dieses Laufs.
+
+### Wie lange ein vorgeprüfter Import wartet { #wartezeit-vorpruefung }
+
+Ein Import, der auf seinen Start wartet, hält das hochgeladene Archiv und die Anzeigenamen der Archiv-Mitglieder in der Installation. Darum wartet er nicht unbegrenzt: Gibt es sechs Stunden lang keine Aktivität, beendet ihn der stündliche Aufbewahrungsjob mit `failed` und `IMPORT_ABANDONED`, löscht das Archiv und leert Herkunft, Mitgliederliste und Bestätigungen. Aktivität ist ein Zustandswechsel (Ende der Vorprüfung, Start, Rückkehr nach einem gescheiterten Lauf) oder ein Lebenszeichen eines laufenden Imports; eine Bestätigung zählt nicht. Ein Start bekommt danach `409 IMPORT_NOT_STARTABLE` — lade das Archiv neu hoch. Endet ein Import mit `completed` oder `failed`, leert der Import Herkunft, Mitgliederliste und Bestätigungen sofort.
+
+!!! warning "Noch nicht implementiert"
+    Eine spätere Version wird die Wartezeit auf 24 Stunden nach dem Hochladen festlegen und eine Liste der Importe anbieten. Bis dahin gilt die Frist von sechs Stunden ohne Aktivität. <!-- REQ-056 §8.4 Schritt 5 / F-33 -->
 
 !!! info "Die Prüfsummen sind kein Herkunftsnachweis"
     Die Prüfsummen in `manifest.json` zeigen nur ein beschädigtes Archiv an: Wer eine Datei ändert, kann sie neu berechnen. Ob ein Archiv unverändert aus deiner Installation stammt, sagt allein `verified`.
