@@ -6,7 +6,7 @@ the watering forecast engine used December–February / June–August, so Novemb
 (north) and May (south) were watered at the summer rhythm. These tests pin the
 four boundary months through the real consumer paths: the care engine's
 ``calculate_due_date`` (which reads ``today_utc``) and the forecast engine's
-``_interval_for_date``. No I/O — pure engine calls.
+``generate_forecast``. No I/O — pure engine calls.
 """
 
 from __future__ import annotations
@@ -66,7 +66,17 @@ def test_care_engine_watering_interval_follows_the_req022_winter(
 def test_forecast_engine_interval_follows_the_req022_winter(
     season_day: date, hemisphere: str, expected_interval: int
 ) -> None:
-    """The forecast stretches the interval in the same months as the reminders."""
-    interval = WateringForecastEngine._interval_for_date(_profile(), season_day, hemisphere)
+    """The forecast's first projected date lies ``interval`` days after the last watering.
 
-    assert interval == expected_interval
+    Driven through ``generate_forecast`` — the public path that hands
+    ``hemisphere`` down to the interval — so a broken hand-down fails here too.
+    """
+    dates = WateringForecastEngine().generate_forecast(
+        _profile(),
+        last_watering_date=season_day,
+        forecast_start=season_day,
+        forecast_end=date(season_day.year + 1, season_day.month, 1),
+        hemisphere=hemisphere,
+    )
+
+    assert (dates[0] - season_day).days == expected_interval

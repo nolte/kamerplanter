@@ -52,6 +52,9 @@ _NEXT_PHASE: dict[SeasonPhase, SeasonPhase] = {
 #: Calendar month windows per hemisphere for each advance condition.
 #: ``pre_winter`` = single onset month, ``winter`` = dormancy months,
 #: ``pre_spring`` = single reactivation month, ``growing`` = active months.
+#: ``winter`` is also the REQ-022 winter watering period (care reminders and the
+#: watering forecast read it through :func:`calendar_winter_months`, #3193) —
+#: changing it for dormancy changes the watering intervals too.
 _CALENDAR_WINDOWS: dict[str, dict[str, set[int]]] = {
     "north": {
         "pre_winter": {10},
