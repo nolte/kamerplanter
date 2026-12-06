@@ -13,6 +13,7 @@ from app.common.enums import (
     TuberStatus,
     WateringMethod,
 )
+from app.domain.engines.season_state_engine import calendar_winter_months, is_calendar_winter
 from app.domain.engines.winter_hardiness_engine import map_frost_sensitivity
 from app.domain.models.care_reminder import CareConfirmation, CareProfile
 from app.domain.models.overwintering_profile import OverwinteringProfile
@@ -896,9 +897,14 @@ class CareReminderEngine:
     def _find_winter_adjustment(
         guide: WateringGuide,
     ) -> SeasonalWateringAdjustment | None:
-        """Find the seasonal adjustment that covers winter months."""
+        """Find the seasonal adjustment that covers winter months.
 
-        winter_months = {11, 12, 1, 2}
+        The guide's adjustment months are read as northern-hemisphere months
+        (the profile is derived without a site), so the northern calendar winter
+        (REQ-022, owned by ``season_state_engine``) selects them.
+        """
+
+        winter_months = calendar_winter_months("north")
         for adj in guide.seasonal_adjustments:
             if winter_months & set(adj.months):
                 return adj
@@ -1044,6 +1050,5 @@ class CareReminderEngine:
 
     @staticmethod
     def _is_winter(month: int, hemisphere: str) -> bool:
-        if hemisphere == "south":
-            return month in (6, 7, 8)
-        return month in (12, 1, 2)
+        """Delegate to the calendar winter owner (REQ-022: Nov–Feb north, May–Aug south)."""
+        return is_calendar_winter(month, hemisphere)
