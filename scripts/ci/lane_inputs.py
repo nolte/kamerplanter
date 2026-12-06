@@ -116,6 +116,10 @@ every manifest's own ``invocations`` and replays them::
     # held `run:` commands, read from the workflow
     python3 scripts/ci/lane_inputs.py replay --out-dir "$OUT_DIR" backend-guards.yml/guards
 
+    # an invocation-less manifest (`empty_reads_reason`) whose job changed and
+    # still runs no held command: re-recorded from the live job, no replay (#3194)
+    python3 scripts/ci/lane_inputs.py refresh-empty --out-dir "$OUT_DIR"
+
     # the verdict: committed vs recorded — new reads OUTSIDE the job's relevance filter,
     # job hash (action pins and env image pins excluded), status, invocations
     # (env image pins normalised), empty recordings
@@ -621,10 +625,11 @@ def to_repo_relative(paths: set[str], *, repo_root: Path, cwd: Path) -> set[str]
 # ---------------------------------------------------------------------- workflow
 
 
-def load_workflow(name: str) -> tuple[Path, dict[str, Any]]:
-    path = WORKFLOW_DIR / name
+def load_workflow(name: str, workflow_dir: Path | None = None) -> tuple[Path, dict[str, Any]]:
+    directory = workflow_dir or WORKFLOW_DIR
+    path = directory / name
     if not path.is_file():
-        raise LaneInputsError(f"no workflow named {name!r} under {WORKFLOW_DIR}")
+        raise LaneInputsError(f"no workflow named {name!r} under {directory}")
     document = yaml.safe_load(path.read_text())
     if not isinstance(document, dict):
         raise LaneInputsError(f"{path} did not parse to a mapping")
@@ -821,7 +826,8 @@ def write_manifest(path: Path, manifest: dict[str, Any]) -> None:
     path.write_text(header + body)
 
 
-def _fresh_manifest(args: argparse.Namespace, document: dict[str, Any]) -> dict[str, Any]:
+def _gate(args: argparse.Namespace) -> dict[str, Any]:
+    """The ``gate`` block the ``--filter`` / ``--unfiltered`` flags of *args* describe."""
     if args.filter:
         kind = "paths-filter"
     elif getattr(args, "unfiltered", False):
@@ -832,15 +838,36 @@ def _fresh_manifest(args: argparse.Namespace, document: dict[str, Any]) -> dict[
     if args.filter:
         names = [name.strip() for name in args.filter.split(",") if name.strip()]
         gate["filter"] = names[0] if len(names) == 1 else names
+    return gate
+
+
+def _gate_flags(gate: Any) -> str:
+    """The ``record`` flags that write *gate* again — the inverse of :func:`_gate`, for a command we print."""
+    if not isinstance(gate, dict):
+        return ""
+    if gate.get("kind") == "paths-filter":
+        names = gate.get("filter")
+        joined = ",".join(str(name) for name in names) if isinstance(names, list) else str(names)
+        return f" --filter {shlex.quote(joined)}"
+    if gate.get("kind") == "unfiltered":
+        return " --unfiltered"
+    return ""
+
+
+def _fresh_manifest(args: argparse.Namespace, document: dict[str, Any]) -> dict[str, Any]:
+    return _new_manifest(args.workflow, args.job, _gate(args), document)
+
+
+def _new_manifest(workflow: str, job: str, gate: dict[str, Any], document: dict[str, Any]) -> dict[str, Any]:
     return {
         "schema": SCHEMA,
-        "workflow": args.workflow,
-        "job": args.job,
-        "gate": gate,
+        "workflow": workflow,
+        "job": job,
+        "gate": dict(gate),
         "status": "measured",
         "measured_on": dt.date.today().isoformat(),
         "measured_at_commit": head_commit(),
-        "job_spec_sha256": job_spec_hash(document, args.job),
+        "job_spec_sha256": job_spec_hash(document, job),
         "invocations": [],
         "subprocesses": [],
         "accepted_gaps": [],
@@ -935,17 +962,32 @@ def _merge_into(
 # ----------------------------------------------------------------------- record
 
 
+def empty_reads_manifest(
+    workflow: str, job: str, gate: dict[str, Any], document: dict[str, Any], reason: str
+) -> dict[str, Any]:
+    """The manifest of a job that reads nothing from the tree: no invocation, the live job hash and *reason*.
+
+    One function for ``record --empty-reads-reason`` and ``refresh-empty``
+    (#3194), so a manifest the weekly lane re-records is byte for byte the one
+    the hand-run command writes — nothing a reviewer of the bot pull request has
+    to tell apart.
+    """
+    if len(reason.strip()) < MIN_REASON_CHARS:
+        raise LaneInputsError(
+            f"--empty-reads-reason must say, in at least {MIN_REASON_CHARS} characters, "
+            "why the job reads nothing from the tree"
+        )
+    manifest = _new_manifest(workflow, job, gate, document)
+    manifest["empty_reads_reason"] = reason.strip()
+    return manifest
+
+
 def command_record(args: argparse.Namespace) -> int:
     _path, document = load_workflow(args.workflow)
     if args.empty_reads_reason is not None:
         if args.command:
             raise LaneInputsError("--empty-reads-reason replaces the invocation; give one or the other")
-        if len(args.empty_reads_reason.strip()) < 40:
-            raise LaneInputsError(
-                "--empty-reads-reason must say, in at least 40 characters, why the job reads nothing from the tree"
-            )
-        manifest = _fresh_manifest(args, document)
-        manifest["empty_reads_reason"] = args.empty_reads_reason.strip()
+        manifest = empty_reads_manifest(args.workflow, args.job, _gate(args), document, args.empty_reads_reason)
         target = _target(args)
         write_manifest(target, manifest)
         print(
@@ -2000,6 +2042,86 @@ def command_plan(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+# --------------------------------------------------------------- refresh-empty
+#
+# #3194: a manifest without invocations (it carries `empty_reads_reason`
+# instead — a job that only checks out and runs `dorny/paths-filter`, or posts
+# a preceding job's artefacts) is never replayed: `plan` gives it no leg and
+# `replay` refuses it, because there is nothing to trace. Its `job_spec_sha256`
+# is still held by the guard's freshness rule, so when the job changes the hash
+# goes stale and nothing in the weekly lane could ever re-record it — measured:
+# #3061 changed `security-zap-postmerge.yml` job `report-findings`, the
+# committed hash 20baa07e3c39 stopped being the live a00cb189f456, the guard
+# turned the weekly run red, and the bot pull request carried no fix, until a
+# hand-run `record --empty-reads-reason` in #3187.
+#
+# Such a manifest needs no measurement to be re-recorded: `record
+# --empty-reads-reason` builds it from the live job and the reason alone. So the
+# lane does exactly that for every stale one whose job STILL holds no `run:`
+# command — the claim "reads nothing" rests on that, and a job that gained one
+# must be measured instead (`compare` then says how).
+
+
+def stale_empty_manifests(
+    committed_dir: Path | None = None, *, workflow_dir: Path | None = None
+) -> dict[str, tuple[dict[str, Any], dict[str, Any]]]:
+    """``{name: (committed, document)}`` for every manifest without invocations whose job hash is not the live one.
+
+    A manifest whose workflow or job no longer resolves is left out: there is no
+    live job to re-record it against, and ``compare`` reports it by name.
+    """
+    directory = committed_dir or MANIFEST_DIR
+    stale: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+    for path in sorted(directory.glob("*.yaml")):
+        manifest = load_manifest(path)
+        if any(isinstance(entry, dict) for entry in manifest.get("invocations") or []):
+            continue
+        try:
+            _path, document = load_workflow(str(manifest.get("workflow", "")), workflow_dir)
+            live = job_spec_hash(document, str(manifest.get("job", "")))
+        except LaneInputsError:
+            continue
+        if manifest.get("job_spec_sha256") != live:
+            stale[path.name] = (manifest, document)
+    return stale
+
+
+def refreshed_empty_manifests(
+    committed_dir: Path | None = None, *, workflow_dir: Path | None = None
+) -> dict[str, dict[str, Any]]:
+    """The re-recorded manifest of every stale invocation-less one whose live job still runs no held command.
+
+    Each is what ``record --workflow W --job J --empty-reads-reason "<committed
+    reason>"`` (plus the committed gate's flags) writes — :func:`empty_reads_manifest`.
+    A stale one whose job now holds a ``run:`` command gets nothing: its reason
+    may no longer be true, and ``compare`` turns the missing counterpart into a
+    finding that names the ``record`` command to run. So does one whose reason is
+    too short for ``record`` to accept.
+    """
+    refreshed: dict[str, dict[str, Any]] = {}
+    for name, (manifest, document) in stale_empty_manifests(committed_dir, workflow_dir=workflow_dir).items():
+        job = str(manifest.get("job"))
+        if held_commands(document, job):
+            continue
+        reason = str(manifest.get("empty_reads_reason") or "")
+        if len(reason.strip()) < MIN_REASON_CHARS:
+            continue
+        gate = manifest.get("gate") if isinstance(manifest.get("gate"), dict) else {"kind": "on-paths"}
+        refreshed[name] = empty_reads_manifest(str(manifest.get("workflow")), job, gate, document, reason)
+    return refreshed
+
+
+def command_refresh_empty(args: argparse.Namespace) -> int:
+    out_dir = Path(args.out_dir)
+    refreshed = refreshed_empty_manifests()
+    for name, manifest in refreshed.items():
+        target = out_dir / name
+        write_manifest(target, manifest)
+        print(f"lane-inputs: re-recorded the empty read set of a changed job → {_display(target)}", file=sys.stderr)
+    print(f"lane-inputs: {len(refreshed)} invocation-less manifest(s) re-recorded", file=sys.stderr)
+    return EXIT_OK
+
+
 # -------------------------------------------------------------------- compare
 
 
@@ -2200,7 +2322,10 @@ def manifest_differences(name: str, committed: dict[str, Any], recorded: dict[st
     # manifest that was replayed must carry one: the committed side, or its leg
     # is bounded at the job-level cap without anything saying so; the recorded
     # side, or the recorder stopped measuring itself.
-    problem = replay_seconds_problem(committed)
+    # Only a side WITH invocations was replayed: an invocation-less manifest
+    # re-recorded by `refresh-empty` (#3194) has no duration to carry.
+    replayed = [any(isinstance(e, dict) for e in m.get("invocations") or []) for m in (committed, recorded)]
+    problem = replay_seconds_problem(committed) if replayed[0] else None
     if problem == "has no `replay_seconds`":
         findings.append(
             f"{name}: the committed manifest {problem}, so `plan` gives its leg the job-level "
@@ -2208,7 +2333,7 @@ def manifest_differences(name: str, committed: dict[str, Any], recorded: dict[st
         )
     elif problem is not None:
         findings.append(f"{name}: the committed manifest's {problem} — commit the CI recording")
-    problem = replay_seconds_problem(recorded)
+    problem = replay_seconds_problem(recorded) if replayed[1] else None
     if problem is not None:
         findings.append(f"{name}: the CI recording {problem} — the replay did not measure itself")
     if committed.get("job_spec_sha256") != recorded.get("job_spec_sha256"):
@@ -2378,6 +2503,54 @@ def stray_readers(
     ]
 
 
+def empty_manifest_finding(name: str, manifest: dict[str, Any], *, workflow_dir: Path = WORKFLOW_DIR) -> str | None:
+    """Why a committed invocation-less manifest that the recording did not re-record is wrong, or ``None``.
+
+    Until #3194 such a manifest was a note whatever its hash, so a job that
+    changed under it stayed silent here while the guard's freshness rule went
+    red, and the bot pull request had nothing to commit. Now a stale hash is a
+    finding naming the command that clears it: ``record ... -- <command>`` per
+    held ``run:`` command when the job gained one (the empty-reads reason may no
+    longer be true, so it must be measured), ``record --empty-reads-reason`` when
+    it did not (``refresh-empty`` did not run over this recording).
+    """
+    workflow, job = str(manifest.get("workflow", "")), str(manifest.get("job", ""))
+    try:
+        _path, document = load_workflow(workflow, workflow_dir)
+        live = job_spec_hash(document, job)
+    except LaneInputsError as exc:
+        return f"{name}: names a job that does not resolve, so it describes nothing live — {exc}"
+    committed_hash = str(manifest.get("job_spec_sha256"))
+    if committed_hash == live:
+        return None
+    head = (
+        f"{name}: job_spec_sha256 {committed_hash[:12]} is not the live job's {live[:12]} and this manifest has no "
+        f"invocation to replay"
+    )
+    record = (
+        f"python3 scripts/ci/lane_inputs.py record --workflow {workflow} --job {job}{_gate_flags(manifest.get('gate'))}"
+    )
+    held = held_commands(document, job)
+    if held:
+        commands = [
+            record
+            + (" --append" if index else "")
+            + (f" --cwd {shlex.quote(cwd)}" if cwd != "." else "")
+            + f" -- {shlex.join(tokens)}"
+            for index, (tokens, cwd, _env) in enumerate(held)
+        ]
+        return (
+            f"{head}: the job now runs {len(held)} held command(s), so its empty_reads_reason may no longer be true "
+            f"and it cannot be re-recorded without a measurement — record it (on a runner like the job's): "
+            + " ; then ".join(commands)
+        )
+    reason = str(manifest.get("empty_reads_reason") or "").strip()
+    return (
+        f"{head} — re-record it: {record} --empty-reads-reason {shlex.quote(reason or '<why it reads nothing>')} "
+        f"(lane_inputs.py refresh-empty does this for every such manifest)"
+    )
+
+
 def compare_manifests(
     committed_dir: Path, recorded_dir: Path, *, workflow_dir: Path = WORKFLOW_DIR
 ) -> tuple[list[str], list[str]]:
@@ -2401,6 +2574,13 @@ def compare_manifests(
     or never ran, and silence there would read as agreement. A recorded manifest
     with no committed counterpart (a bootstrapped delegation target) is a
     finding too: it exists to be committed.
+
+    A committed manifest without invocations has nothing to replay (#3194). With
+    a counterpart in the recording — ``refresh-empty`` re-recorded it because its
+    job changed — it is compared like any other, so the new hash is drift the
+    bot pull request commits. Without one it is a note while its hash is the
+    live job's, and a finding naming the command to run when it is not
+    (:func:`empty_manifest_finding`).
     """
     committed = {path.name: load_manifest(path) for path in sorted(committed_dir.glob("*.yaml"))}
     recorded = (
@@ -2421,6 +2601,14 @@ def compare_manifests(
     delegated = delegated_reads(committed, workflow_dir=workflow_dir)
     for name, manifest in committed.items():
         if not any(isinstance(entry, dict) for entry in manifest.get("invocations") or []):
+            counterpart = recorded.get(name)
+            if counterpart is not None:  # re-recorded by `refresh-empty`: its new hash is drift to commit
+                findings += manifest_differences(name, manifest, counterpart)
+                continue
+            finding = empty_manifest_finding(name, manifest, workflow_dir=workflow_dir)
+            if finding is not None:
+                findings.append(finding)
+                continue
             notes.append(f"{name}: no invocation to replay — {manifest.get('empty_reads_reason') or 'no reason given'}")
             continue
         counterpart = recorded.get(name)
@@ -2596,6 +2784,13 @@ def _parser() -> argparse.ArgumentParser:
     services.add_argument("lane", help="a manifest path, or WORKFLOW/JOB for a delegation target with no manifest yet")
     services.add_argument("--dry-run", action="store_true", help="print the docker commands, run nothing")
     services.set_defaults(func=command_services)
+
+    refresh = sub.add_parser(
+        "refresh-empty",
+        help="re-record every invocation-less manifest whose job changed and still runs no held command (#3194)",
+    )
+    refresh.add_argument("--out-dir", required=True, help="where the re-recorded manifests are written")
+    refresh.set_defaults(func=command_refresh_empty)
 
     plan = sub.add_parser("plan", help="the CI lane's matrix: one leg per lane to record")
     plan.add_argument("--github-output", default=None, help="append `matrix=<json>` to this file")

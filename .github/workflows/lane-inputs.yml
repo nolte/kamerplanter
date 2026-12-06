@@ -22,6 +22,13 @@ name: Lane inputs
 #            step timeout. An invocation whose tool this lane
 #            does not provide fails the leg; it is never dropped from the
 #            recording.
+#   refresh  re-records, into the recording, every manifest WITHOUT
+#            invocations (`empty_reads_reason`) whose job changed and still runs
+#            no held `run:` command (`lane_inputs.py refresh-empty`, #3194). It
+#            has nothing to replay, so `plan` gives it no leg; before this its
+#            hash went stale silently and the bot pull request could not fix it.
+#            Run in `compare` and in `guard` alike, so the published recording,
+#            the guard over it and the bot pull request all carry the refresh.
 #   compare  holds the committed manifests against the recording: a new read
 #            the job's live relevance filter does NOT select (and no accepted
 #            gap explains) is a finding; a new read inside the filter is not
@@ -31,7 +38,9 @@ name: Lane inputs
 #            with no recording. `replay_seconds` is not compared (wall clock
 #            varies run to run); a replayed manifest without a plausible one is
 #            a finding. A hand-trimmed `reads:` that drops a path outside the
-#            filter therefore still has no path to green.
+#            filter therefore still has no path to green. An invocation-less
+#            manifest whose job gained a held command is a finding naming the
+#            `record` command that measures it (#3194).
 #   guard    runs the guard's `lane_inputs_drift` rules (population, freshness,
 #            coverage with the delegation rule, invocation coherence) twice:
 #            over the committed manifests — red whenever `develop` has drifted —
@@ -292,6 +301,12 @@ jobs:
           pattern: lane-inputs-*
           merge-multiple: true
           path: recorded/lane-inputs
+      - name: Re-record the invocation-less manifests whose job changed
+        # No leg replays a manifest without invocations; its re-recording needs
+        # only the live job and the committed reason (#3194). Written into the
+        # recording BEFORE it is published, so the bot pull request commits it
+        # and `compare` holds it like any other recorded manifest.
+        run: python3 scripts/ci/lane_inputs.py refresh-empty --out-dir recorded/lane-inputs
       - name: Publish the recording as one artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -366,6 +381,14 @@ jobs:
           pattern: lane-inputs-*
           merge-multiple: true
           path: ${{ runner.temp }}/recorded
+      - name: Re-record the invocation-less manifests whose job changed
+        # The same refresh `compare` writes into the artifact it publishes
+        # (#3194): this job downloads the legs' recordings, not that artifact,
+        # so without it the guard below would judge a recording without the
+        # refresh the bot pull request carries.
+        env:
+          RECORDED: ${{ runner.temp }}/recorded
+        run: python3 scripts/ci/lane_inputs.py refresh-empty --out-dir "$RECORDED"
       - name: The guard over the committed manifests
         # Red whenever `develop` has drifted from what its jobs read. The rules
         # are opted in with `--lane-inputs-drift`; every other run deselects them

@@ -274,6 +274,47 @@ def _measured_live(**overrides: object) -> dict:
     return _committed(**{**_LIVE_JOB, "job_spec_sha256": live, **overrides})
 
 
+#: A job that reads nothing from the tree: checkout and paths-filter, no `run:` step.
+_EMPTY_JOB_STEPS: list[dict] = [
+    {"uses": "actions/checkout@v7"},
+    {"uses": "dorny/paths-filter@v4", "id": "filter", "with": {"filters": "backend:\n  - 'src/backend/**'\n"}},
+]
+_EMPTY_REASON = "its steps run checkout and dorny/paths-filter only; nothing tracked in the tree is opened"
+
+
+def _empty_job_workflow(directory: Path, steps: list[dict] | None = None) -> Path:
+    """A workflow directory holding ``w.yml`` whose job ``changes`` runs *steps* (default: reads nothing)."""
+    directory.mkdir(parents=True, exist_ok=True)
+    document = {"name": "w", "on": {"push": None}, "jobs": {"changes": {"runs-on": "ubuntu-latest"}}}
+    document["jobs"]["changes"]["steps"] = steps if steps is not None else _EMPTY_JOB_STEPS
+    (directory / "w.yml").write_text(yaml.safe_dump(document, sort_keys=False))
+    return directory
+
+
+def _empty_reads(workflow_dir: Path, **overrides: object) -> dict:
+    """A committed invocation-less manifest of ``w.yml``/``changes`` carrying the LIVE job hash unless overridden."""
+    _path, document = recorder.load_workflow("w.yml", workflow_dir)
+    manifest: dict = {
+        "schema": recorder.SCHEMA,
+        "workflow": "w.yml",
+        "job": "changes",
+        "gate": {"kind": "on-paths"},
+        "status": "measured",
+        "measured_on": "2026-01-01",
+        "measured_at_commit": "0" * 40,
+        "job_spec_sha256": recorder.job_spec_hash(document, "changes"),
+        "invocations": [],
+        "subprocesses": [],
+        "accepted_gaps": [],
+        "reads": [],
+        "test_modules": [],
+        "readers": {},
+        "empty_reads_reason": _EMPTY_REASON,
+    }
+    manifest.update(overrides)
+    return manifest
+
+
 def _write(directory: Path, name: str, manifest: dict) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     (directory / name).write_text(yaml.safe_dump(manifest, sort_keys=False))
@@ -373,13 +414,16 @@ class TestCompare:
         assert len(findings) == 1 and "recorded no manifest" in findings[0]
 
     def test_a_manifest_without_invocations_is_a_note_and_a_new_recording_is_a_finding(self, tmp_path: Path) -> None:
+        workflows = _empty_job_workflow(tmp_path / "workflows")
         _write(
             tmp_path / "committed",
             "w--changes.yaml",
-            _committed(invocations=[], reads=[], empty_reads_reason="checkout and paths-filter only, nothing read"),
+            _empty_reads(workflows, empty_reads_reason="checkout and paths-filter only, nothing read"),
         )
         _write(tmp_path / "recorded", "b--guards.yaml", _committed(workflow="b.yml", job="guards"))
-        findings, notes = recorder.compare_manifests(tmp_path / "committed", tmp_path / "recorded")
+        findings, notes = recorder.compare_manifests(
+            tmp_path / "committed", tmp_path / "recorded", workflow_dir=workflows
+        )
         assert notes == ["w--changes.yaml: no invocation to replay — checkout and paths-filter only, nothing read"]
         assert findings == [
             "b--guards.yaml: recorded in CI and not committed — commit it (a delegation target's first manifest)"
@@ -788,13 +832,10 @@ class TestCompareHoldsTheDurationsPresence:
         assert "is not a whole number of seconds between 1 and 5400" in finding
 
     def test_a_manifest_without_invocations_needs_none(self, tmp_path: Path) -> None:
-        _write(
-            tmp_path / "committed",
-            "w--changes.yaml",
-            _unmeasured(invocations=[], reads=[], empty_reads_reason="checkout and paths-filter only, nothing read"),
-        )
+        workflows = _empty_job_workflow(tmp_path / "workflows")
+        _write(tmp_path / "committed", "w--changes.yaml", _empty_reads(workflows))
         (tmp_path / "recorded").mkdir()
-        findings, _ = recorder.compare_manifests(tmp_path / "committed", tmp_path / "recorded")
+        findings, _ = recorder.compare_manifests(tmp_path / "committed", tmp_path / "recorded", workflow_dir=workflows)
         assert findings == []
 
 
@@ -1798,3 +1839,131 @@ class TestTheReplayHandsOverTheJobsEnv:
         invocation = {"command": "task test", "cwd": ".", "env": []}
         env, _unresolved = recorder.replay_env(self._DOCUMENT, "j", invocation)
         assert "STEP=s" not in env
+
+
+class TestInvocationLessManifestsAreReRecorded:
+    """#3194: a manifest with ``empty_reads_reason`` instead of invocations no longer goes stale silently.
+
+    Measured: #3061 changed ``security-zap-postmerge.yml`` job ``report-findings``;
+    its invocation-less manifest kept hash 20baa07e3c39 against the live
+    a00cb189f456, ``plan`` gave it no leg, ``compare`` only noted it, and the
+    weekly run stayed red until a hand-run ``record --empty-reads-reason`` (#3187).
+    """
+
+    def test_a_changed_job_that_still_runs_nothing_is_re_recorded_as_record_would(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        workflows = _empty_job_workflow(tmp_path / "workflows")
+        committed = tmp_path / "committed"
+        stale = _empty_reads(workflows, job_spec_sha256="b" * 64, gate={"kind": "paths-filter", "filter": "backend"})
+        _write(committed, "w--changes.yaml", stale)
+        monkeypatch.setattr(recorder, "MANIFEST_DIR", committed)
+        monkeypatch.setattr(recorder, "WORKFLOW_DIR", workflows)
+
+        out = tmp_path / "recorded"
+        assert recorder.main(["refresh-empty", "--out-dir", str(out)]) == recorder.EXIT_OK
+        refreshed = recorder.load_manifest(out / "w--changes.yaml")
+        live = recorder.job_spec_hash(recorder.load_workflow("w.yml")[1], "changes")
+        assert refreshed["job_spec_sha256"] == live != stale["job_spec_sha256"]
+        assert refreshed["empty_reads_reason"] == _EMPTY_REASON
+        assert refreshed["gate"] == {"kind": "paths-filter", "filter": "backend"}
+        assert refreshed["invocations"] == [] and refreshed["reads"] == []
+
+        # Byte for byte what the hand-run command writes for the same lane.
+        by_hand = tmp_path / "by-hand"
+        argv = ["record", "--workflow", "w.yml", "--job", "changes", "--filter", "backend"]
+        argv += ["--manifest-dir", str(by_hand), "--empty-reads-reason", _EMPTY_REASON]
+        assert recorder.main(argv) == recorder.EXIT_OK
+        assert (by_hand / "w--changes.yaml").read_text() == (out / "w--changes.yaml").read_text()
+
+        # compare: the new hash is drift for the bot pull request to commit — and nothing else.
+        findings, notes = recorder.compare_manifests(committed, out, workflow_dir=workflows)
+        assert findings == recorder.manifest_differences("w--changes.yaml", stale, refreshed), (
+            "the refreshed counterpart is compared like any recorded manifest, not judged without it"
+        )
+        (finding,) = findings
+        assert "job_spec_sha256 bbbbbbbbbbbb is not the live job's" in finding
+        assert "describes another job definition" in finding, "no replay_seconds finding for a manifest never replayed"
+        assert notes == []
+        # With the recording copied in (what the bot pull request contains), the hash is the live one again.
+        assert recorder.empty_manifest_finding("w--changes.yaml", refreshed, workflow_dir=workflows) is None
+
+    def test_a_job_that_gained_a_run_step_is_not_re_recorded_and_compare_names_the_record_command(
+        self, tmp_path: Path
+    ) -> None:
+        workflows = _empty_job_workflow(tmp_path / "workflows")
+        committed = tmp_path / "committed"
+        _write(
+            committed,
+            "w--changes.yaml",
+            _empty_reads(workflows, gate={"kind": "paths-filter", "filter": "backend"}),
+        )
+        # The job changes AFTER the manifest was recorded: it now runs a held command.
+        _empty_job_workflow(
+            workflows, [*_EMPTY_JOB_STEPS, {"run": "task lint:backend", "working-directory": "src/backend"}]
+        )
+
+        assert recorder.refreshed_empty_manifests(committed, workflow_dir=workflows) == {}
+        (tmp_path / "recorded").mkdir()
+        findings, notes = recorder.compare_manifests(committed, tmp_path / "recorded", workflow_dir=workflows)
+        assert notes == []
+        (finding,) = findings
+        assert "empty_reads_reason may no longer be true" in finding
+        assert (
+            "python3 scripts/ci/lane_inputs.py record --workflow w.yml --job changes --filter backend "
+            "--cwd src/backend -- task lint:backend"
+        ) in finding
+
+    def test_a_stale_manifest_the_recording_did_not_refresh_names_the_empty_reads_command(self, tmp_path: Path) -> None:
+        """The same stale hash without a held command: compare over a recording `refresh-empty` did not run on."""
+        workflows = _empty_job_workflow(tmp_path / "workflows")
+        _write(tmp_path / "committed", "w--changes.yaml", _empty_reads(workflows, job_spec_sha256="b" * 64))
+        (tmp_path / "recorded").mkdir()
+        (finding,) = recorder.compare_manifests(tmp_path / "committed", tmp_path / "recorded", workflow_dir=workflows)[
+            0
+        ]
+        assert "record --workflow w.yml --job changes --empty-reads-reason" in finding
+        assert _EMPTY_REASON in finding
+
+    def test_a_fresh_manifest_is_left_alone_and_only_noted(self, tmp_path: Path) -> None:
+        workflows = _empty_job_workflow(tmp_path / "workflows")
+        committed = tmp_path / "committed"
+        _write(committed, "w--changes.yaml", _empty_reads(workflows))
+
+        assert recorder.refreshed_empty_manifests(committed, workflow_dir=workflows) == {}
+        (tmp_path / "recorded").mkdir()
+        findings, notes = recorder.compare_manifests(committed, tmp_path / "recorded", workflow_dir=workflows)
+        assert findings == []
+        assert notes == [f"w--changes.yaml: no invocation to replay — {_EMPTY_REASON}"]
+
+    def test_a_manifest_naming_a_job_that_does_not_resolve_is_a_finding(self, tmp_path: Path) -> None:
+        workflows = _empty_job_workflow(tmp_path / "workflows")
+        _write(tmp_path / "committed", "w--gone.yaml", _empty_reads(workflows, job="gone"))
+        (tmp_path / "recorded").mkdir()
+        assert recorder.refreshed_empty_manifests(tmp_path / "committed", workflow_dir=workflows) == {}
+        (finding,) = recorder.compare_manifests(tmp_path / "committed", tmp_path / "recorded", workflow_dir=workflows)[
+            0
+        ]
+        assert "does not resolve" in finding
+
+    def test_the_lane_refreshes_into_the_recording_both_jobs_read(self) -> None:
+        """Wired, not inert: compare publishes, and guard copies in, a recording that holds the refresh."""
+        _path, document = recorder.load_workflow("lane-inputs.yml")
+
+        def refresh_step(steps: list[dict]) -> int:
+            (index,) = [i for i, step in enumerate(steps) if "lane_inputs.py refresh-empty" in str(step.get("run", ""))]
+            return index
+
+        compare = document["jobs"]["compare"]["steps"]
+        index = refresh_step(compare)
+        names = [str(step.get("name", "")) for step in compare]
+        assert index < names.index("Publish the recording as one artifact"), names
+        download = next(step for step in compare if "download-artifact@" in str(step.get("uses", "")))
+        assert f"--out-dir {download['with']['path']}" in compare[index]["run"]
+
+        guard = document["jobs"]["guard"]["steps"]
+        index = refresh_step(guard)
+        copy_in = next(i for i, step in enumerate(guard) if step.get("id") == "recorded")
+        assert index < copy_in
+        assert guard[index]["env"]["RECORDED"] == guard[copy_in]["env"]["RECORDED"]
+        assert '--out-dir "$RECORDED"' in guard[index]["run"]
