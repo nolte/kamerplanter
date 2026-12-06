@@ -98,6 +98,7 @@ export const KNOWN_REFUSAL_CODES = [
   'VALIDATION_ERROR',
   'IMPORT_NOT_STARTABLE',
   'IMPORT_CONFIRMATION_REQUIRED',
+  'IMPORT_DISPATCH_FAILED',
   'NETWORK',
 ] as const;
 
@@ -120,6 +121,9 @@ export const KNOWN_FAILURE_CODES = [
   'IMPORT_STORAGE',
   'IMPORT_ABANDONED',
   'IMPORT_FAILED',
+  // F-17: a start the broker refused, and a starter who lost the platform-admin role before the run.
+  'IMPORT_DISPATCH_FAILED',
+  'FORBIDDEN',
 ] as const;
 
 export function failureCodeKey(code: string | null): string {

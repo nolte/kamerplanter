@@ -5391,6 +5391,7 @@
         "VALIDATION_ERROR": "Der Server hat den Antrag abgelehnt: Der Plan existiert nicht (mehr), oder die Installation hat keinen Objektspeicher für das Archiv. Prüfe deine Angaben. (Meldung des Servers: {{message}})",
         "IMPORT_NOT_STARTABLE": "Dieser Import wartet nicht (mehr) auf seinen Start: Er wurde schon gestartet, ist abgeschlossen, oder die Vorprüfung ist abgelaufen und das Archiv gelöscht. Den aktuellen Stand siehst du oben; lade das Archiv bei Bedarf neu hoch.",
         "IMPORT_CONFIRMATION_REQUIRED": "Deine Bestätigung dieses Archivs fehlt oder ist älter als eine Stunde. Bestätige das Archiv erneut, dann kannst du starten.",
+        "IMPORT_DISPATCH_FAILED": "Der Server konnte den Import gerade nicht an den Hintergrund-Job übergeben. Es wurde nichts angelegt, und der Import wartet wieder auf seinen Start — versuche es in ein paar Minuten erneut.",
         "NETWORK": "Der Upload ist abgebrochen, bevor der Server geantwortet hat (Verbindung getrennt oder Zeitüberschreitung). Prüfe deine Verbindung und versuche es erneut.",
         "UNKNOWN": "Der Import wurde abgelehnt ({{code}}). Meldung des Servers: {{message}}"
       },
@@ -5405,8 +5406,10 @@
         "STORAGE_QUOTA_EXCEEDED": "Der Plan ließ beim Import weniger Speicher zu, als die Anhänge brauchen. Es wurde nichts übernommen.",
         "PHOTO_QUOTA_EXCEEDED": "Der Plan ließ beim Import weniger Fotos je Pflanze zu, als das Archiv enthält. Es wurde nichts übernommen.",
         "IMPORT_STORAGE": "Das hochgeladene Archiv war im Objektspeicher nicht mehr lesbar. Es wurde nichts übernommen; versuche es erneut.",
-        "IMPORT_ABANDONED": "Der Import hat sich zu lange nicht gemeldet und wurde beendet; was er geschrieben hatte, wurde entfernt.",
+        "IMPORT_ABANDONED": "Der Import wurde beendet, weil sich sechs Stunden lang nichts getan hat — entweder hat sich ein laufender Import nicht mehr gemeldet, oder die Vorprüfung hat so lange auf ihren Start gewartet. Was er geschrieben hatte, wurde entfernt, das hochgeladene Archiv gelöscht. Lade das Archiv erneut hoch.",
         "IMPORT_FAILED": "Der Import ist mittendrin gescheitert; alles bereits Geschriebene wurde wieder entfernt. Versuche es erneut oder sieh im Server-Protokoll nach.",
+        "IMPORT_DISPATCH_FAILED": "Der Start konnte nicht an einen Hintergrund-Job übergeben werden. Es wurde nichts angelegt; starte den Import erneut.",
+        "FORBIDDEN": "Wer den Import gestartet hat, ist inzwischen kein aktiver Plattform-Admin mehr. Es wurde nichts angelegt; bestätige das Archiv selbst und starte den Import erneut.",
         "UNKNOWN": "Der Import ist gescheitert ({{code}})."
       },
       "status": {

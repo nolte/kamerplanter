@@ -5391,6 +5391,7 @@
         "VALIDATION_ERROR": "The server refused the request: the plan does not exist (any more), or the installation has no object storage for the archive. Check your entries. (Server message: {{message}})",
         "IMPORT_NOT_STARTABLE": "This import is not (or no longer) waiting for its start: it was started already, it is completed, or its pre-check expired and the archive was deleted. The current state is shown above; upload the archive again if needed.",
         "IMPORT_CONFIRMATION_REQUIRED": "Your confirmation of this archive is missing or older than one hour. Confirm the archive again, then you can start.",
+        "IMPORT_DISPATCH_FAILED": "The server could not hand the import to the background job just now. Nothing was created, and the import waits for its start again — try again in a few minutes.",
         "NETWORK": "The upload stopped before the server answered (connection lost or timed out). Check your connection and try again.",
         "UNKNOWN": "The import was refused ({{code}}). Server message: {{message}}"
       },
@@ -5405,8 +5406,10 @@
         "STORAGE_QUOTA_EXCEEDED": "During the import the plan allowed less storage than the attachments need. Nothing was taken over.",
         "PHOTO_QUOTA_EXCEEDED": "During the import the plan allowed fewer photos per plant than the archive holds. Nothing was taken over.",
         "IMPORT_STORAGE": "The uploaded archive could no longer be read from object storage. Nothing was taken over; try again.",
-        "IMPORT_ABANDONED": "The import stopped reporting for too long and was ended; whatever it had written was removed.",
+        "IMPORT_ABANDONED": "The import was ended because nothing happened for six hours — either a running import stopped reporting, or the pre-check waited that long for its start. Whatever it had written was removed and the uploaded archive deleted. Upload the archive again.",
         "IMPORT_FAILED": "The import failed part-way; everything it had written was removed again. Try again or check the server log.",
+        "IMPORT_DISPATCH_FAILED": "The start could not be handed to a background job. Nothing was created; start the import again.",
+        "FORBIDDEN": "Whoever started the import is no longer an active platform admin. Nothing was created; confirm the archive yourself and start the import again.",
         "UNKNOWN": "The import failed ({{code}})."
       },
       "status": {

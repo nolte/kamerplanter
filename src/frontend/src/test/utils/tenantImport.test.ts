@@ -255,4 +255,31 @@ describe('start refusals (F-17)', () => {
     expect(refusalMessage(refusal, i18n.t)).toContain('not (or no longer) waiting for its start');
     await i18n.changeLanguage('de');
   });
+
+  it('explains 503 IMPORT_DISPATCH_FAILED with its own text, not as an unknown refusal', async () => {
+    const refusal = describeImportRefusal(apiError(503, { error_code: 'IMPORT_DISPATCH_FAILED' }));
+    expect(refusal.code).toBe('IMPORT_DISPATCH_FAILED');
+    await i18n.changeLanguage('de');
+    expect(refusalMessage(refusal, i18n.t)).toContain('wartet wieder auf seinen Start');
+    await i18n.changeLanguage('en');
+    expect(refusalMessage(refusal, i18n.t)).toContain('waits for its start again');
+    await i18n.changeLanguage('de');
+  });
+
+  it('gives the run failures of a started import their own text in German and English', async () => {
+    for (const code of [
+      'IMPORT_DISPATCH_FAILED',
+      'FORBIDDEN',
+      'IMPORT_CHECKSUM_MISMATCH',
+      'IMPORT_MEMBER_NOT_FOUND',
+    ]) {
+      expect(failureCodeKey(code)).toBe(code);
+      for (const language of ['de', 'en']) {
+        await i18n.changeLanguage(language);
+        const key = `pages.tenantImports.failure.${code}`;
+        expect(i18n.exists(key), `${language}: ${key}`).toBe(true);
+      }
+    }
+    await i18n.changeLanguage('de');
+  });
 });

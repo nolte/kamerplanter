@@ -339,7 +339,7 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     getImport.mockResolvedValue(record({ status: 'failed', failure_reason: 'IMPORT_ABANDONED' }));
     renderCard();
     expect(await screen.findByTestId('tenant-import-failed')).toHaveTextContent(
-      'stopped reporting for too long',
+      'nothing happened for six hours',
     );
   });
 
