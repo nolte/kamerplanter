@@ -7,7 +7,10 @@
   :class:`TenantExportService` over the unit tier's doubles;
 * ``POST /admin/platform/tenant-imports`` refuses a member who is no platform admin (``403``) and audits the
   refusal with the account (AK-53, #3140); an unauthenticated request and a ``413`` of the body ceiling leave
-  no entry (the documented limit); a platform admin's corrupt archive is accepted with ``202`` (AK-52).
+  no entry (the documented limit); a platform admin's corrupt archive is accepted with ``202`` (AK-52);
+* F-17: the upload refuses a mapping or a plan (they moved to the start); ``…/confirm`` and ``…/start`` exist in
+  full mode only, carry the import's rate limit, and the record shows member names only to an admin with an own
+  confirmation, plus the step-up target the confirmation is bound to.
 """
 
 from __future__ import annotations
@@ -39,6 +42,9 @@ ROUTES = {
     "GET /api/v1/admin/platform/tenants/{key}/exports/{export_key}/download",
     "POST /api/v1/admin/platform/tenant-imports",
     "GET /api/v1/admin/platform/tenant-imports/{import_key}",
+    # F-17 (#3140): the confirmation and the start of a pre-checked import.
+    "POST /api/v1/admin/platform/tenant-imports/{import_key}/confirm",
+    "POST /api/v1/admin/platform/tenant-imports/{import_key}/start",
 }
 
 
@@ -193,3 +199,150 @@ def test_a_platform_admins_corrupt_archive_is_accepted_202(client) -> None:
     body = response.json()
     assert (body["status"], body["verified"], body["failure_entries"]) == ("pending", None, [])
     assert [r["outcome"] for r in client.world.audit.rows] == ["accepted"]
+
+
+# ── F-17 (#3140) — pre-check, confirmation and start over HTTP ──────
+
+
+def _uploaded_and_checked(client, data: bytes | None = None) -> dict:
+    """A platform admin's upload, pre-checked by the worker; the upload's JSON answer."""
+    from app.common.async_bridge import run_async
+    from tests.unit.domain.services.test_tenant_export_service import _archive_bytes
+
+    client.user, client.admin = ADMIN, True
+    archive = data if data is not None else _archive_bytes(members=_MEMBERS)
+    response = client.http.post(
+        TENANT_IMPORT_PATH,
+        files={"archive": ("a.zip", archive, "application/zip")},
+        data={"current_password": "right"},
+    )
+    assert response.status_code == 202, response.text
+    body = response.json()
+    run_async(client.service.run_import(body["key"]))
+    return body
+
+
+_MEMBERS = [{"user_key": "old-lead", "display_name": "Old Lead", "role": "lead", "admin_scopes": ["management"]}]
+_MAPPING = {"old-lead": {"email": "lead@example.com", "role": "lead", "admin_scopes": ["management"]}}
+
+
+@pytest.fixture
+def import_client(client, monkeypatch) -> SimpleNamespace:
+    """The client with the service at hand and the run's writing replaced (the writing is the integration tier's)."""
+    from app.api.v1.auth.router import limiter
+    from tests.unit.domain.services.test_tenant_export_service import _RecordingImport
+
+    client.service = client.app.dependency_overrides[get_tenant_export_service]()
+    monkeypatch.setattr(client.service, "import_archive", _RecordingImport())
+
+    limiter.reset()
+    yield client
+    limiter.reset()
+
+
+@pytest.mark.parametrize("field", ["member_mapping", "plan_key"])
+def test_the_upload_refuses_a_mapping_or_a_plan(import_client, field: str) -> None:
+    client = import_client
+    client.user, client.admin = ADMIN, True
+    response = client.http.post(
+        TENANT_IMPORT_PATH,
+        files={"archive": ("a.zip", b"PK", "application/zip")},
+        data={"current_password": "right", field: "{}" if field == "member_mapping" else "standard"},
+    )
+    assert response.status_code == 422
+    assert "/start" in response.json()["message"]
+    assert client.world.imports.rows == {}
+
+
+def test_the_record_names_the_step_up_target_and_hides_names_without_an_own_confirmation(import_client) -> None:
+    import hashlib
+
+    from tests.unit.domain.services.test_tenant_export_service import ADMIN_B, _archive_bytes
+
+    client = import_client
+    data = _archive_bytes(members=_MEMBERS)
+    uploaded = _uploaded_and_checked(client, data)
+    assert uploaded["step_up_target"] == "archive:" + hashlib.sha256(data).hexdigest()[:32]
+    assert uploaded["members_visible"] is True  # the upload's step-up is the uploader's confirmation
+
+    own = client.http.get(f"{TENANT_IMPORT_PATH}/{uploaded['key']}").json()
+    assert (own["status"], own["source_name"], own["member_count"]) == ("awaiting_start", "Garden", 1)
+    assert [(m["user_key"], m["display_name"], m["role"]) for m in own["members"]] == [("old-lead", "Old Lead", "lead")]
+
+    client.user = ADMIN_B
+    other = client.http.get(f"{TENANT_IMPORT_PATH}/{uploaded['key']}").json()
+    assert (other["members_visible"], other["members"], other["member_count"]) == (False, [], 1)
+    assert "Old Lead" not in str(other)
+    assert other["step_up_target"] == uploaded["step_up_target"]
+
+
+def test_confirm_then_start_by_another_admin(import_client) -> None:
+    from tests.unit.domain.services.test_tenant_export_service import ADMIN_B
+
+    client = import_client
+    uploaded = _uploaded_and_checked(client)
+    client.user = ADMIN_B
+
+    unconfirmed = client.http.post(f"{TENANT_IMPORT_PATH}/{uploaded['key']}/start", json={"member_mapping": _MAPPING})
+    assert unconfirmed.status_code == 401
+    assert unconfirmed.json()["error_code"] == "IMPORT_CONFIRMATION_REQUIRED"
+
+    wrong = client.http.post(f"{TENANT_IMPORT_PATH}/{uploaded['key']}/confirm", json={"current_password": "wrong"})
+    assert wrong.status_code == 401
+
+    confirmed = client.http.post(f"{TENANT_IMPORT_PATH}/{uploaded['key']}/confirm", json={"current_password": "right"})
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["members_visible"] is True and confirmed.json()["members"][0]["display_name"] == "Old Lead"
+
+    started = client.http.post(f"{TENANT_IMPORT_PATH}/{uploaded['key']}/start", json={"member_mapping": _MAPPING})
+    assert started.status_code == 202, started.text
+    body = started.json()
+    assert (body["status"], body["requested_by_user_key"], body["started_by_user_key"]) == (
+        "queued",
+        "u-admin",
+        "u-admin-b",
+    )
+
+
+def test_a_start_with_an_unmappable_row_is_422_row_exact(import_client) -> None:
+    client = import_client
+    uploaded = _uploaded_and_checked(client)
+
+    response = client.http.post(
+        f"{TENANT_IMPORT_PATH}/{uploaded['key']}/start",
+        json={"member_mapping": {"old-lead": {"email": "nobody@example.com", "role": "lead"}}},
+    )
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["error_code"] == "IMPORT_MEMBER_NOT_FOUND"
+    assert [d["reason"] for d in body["details"]] == ["old-lead"]
+    assert client.http.get(f"{TENANT_IMPORT_PATH}/{uploaded['key']}").json()["status"] == "awaiting_start"
+
+
+def test_the_start_body_refuses_unknown_fields(import_client) -> None:
+    client = import_client
+    uploaded = _uploaded_and_checked(client)
+    response = client.http.post(f"{TENANT_IMPORT_PATH}/{uploaded['key']}/start", json={"role_from_archive": True})
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("action", ["confirm", "start"])
+def test_a_member_who_is_no_platform_admin_is_403_and_audited(client, action: str) -> None:
+    body = {"current_password": "right"} if action == "confirm" else {}
+    response = client.http.post(f"{TENANT_IMPORT_PATH}/imp-1/{action}", json=body)
+    assert response.status_code == 403
+    assert [(r["outcome"], r["actor_user_key"]) for r in client.world.audit.rows] == [("refused:FORBIDDEN", "u-lead")]
+
+
+def test_the_new_routes_carry_the_imports_rate_limit() -> None:
+    """``RATE_LIMIT_TENANT_IMPORT`` on the upload, the confirmation and the start (F-17 hooks acceptance-2/-3)."""
+    from limits import parse
+
+    from app.api.v1.auth.router import limiter
+    from app.config.settings import settings
+
+    expected = [str(parse(settings.rate_limit_tenant_import))]
+    module = "app.api.v1.tenant_exports.router"
+    for name in ("admin_import_tenant", "admin_confirm_tenant_import", "admin_start_tenant_import"):
+        assert [str(limit.limit) for limit in limiter._route_limits[f"{module}.{name}"]] == expected, name

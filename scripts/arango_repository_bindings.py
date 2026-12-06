@@ -83,6 +83,9 @@ MODEL_COLLECTIONS_BY_HAND: dict[str, str] = {
     "CareEvent": "care_events",  # written by ArangoGardenPlanRepository inside the status-change transaction (WP 1.9)
     "PlanAuditRecord": "garden_plan_audit",  # written by ArangoGardenPlanRepository inside the batch transaction
     "SitePlan": "sites",  # embedded in the site document (ArangoSiteRepository), REQ-053 WP 1.7
+    # F-17 (#3140): lists embedded in the import record (ArangoTenantImportRequestRepository).
+    "TenantImportConfirmation": "tenant_import_requests",
+    "TenantImportPreviewMember": "tenant_import_requests",
 }
 
 __all__ = [
