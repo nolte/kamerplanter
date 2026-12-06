@@ -546,6 +546,8 @@ describe('AdminTenantImportsPage — preview, confirmation and start (F-17)', ()
       'Deine Bestätigung gilt bis',
     );
     expect(startImport).not.toHaveBeenCalled();
+    // A poll the admin did not cause moves no focus.
+    expect(screen.getByTestId('tenant-import-status-title')).not.toHaveFocus();
   });
 
   it('without an own confirmation shows the count but no names, and confirms against the target the record names — not a file (acceptance-3)', async () => {
@@ -645,9 +647,10 @@ describe('AdminTenantImportsPage — preview, confirmation and start (F-17)', ()
       plan_key: 'community',
     });
     expect(requestImport).not.toHaveBeenCalled();
-    // The record the start answered with is shown at once.
+    // The record the start answered with is shown at once, and the focus follows it (SCR-003).
     expect(await screen.findByTestId('tenant-import-status-chip')).toHaveTextContent('Gestartet');
     expect(screen.queryByTestId('tenant-import-preflight')).toBeNull();
+    expect(screen.getByTestId('tenant-import-status-title')).toHaveFocus();
   });
 
   it('sends no plan for the default and an empty mapping when nobody is mapped', async () => {
@@ -692,6 +695,8 @@ describe('AdminTenantImportsPage — preview, confirmation and start (F-17)', ()
     expect(screen.getByTestId('form-field-members.0.email')).not.toHaveTextContent(
       'kein aktives Konto',
     );
+    // The focus goes to the first refused row.
+    expect(fieldInput('members.1.email')).toHaveFocus();
 
     // Corrected, the same record starts — no new upload.
     await userEvent.clear(fieldInput('members.1.email'));
@@ -736,15 +741,23 @@ describe('AdminTenantImportsPage — preview, confirmation and start (F-17)', ()
         }),
       )
       .mockResolvedValueOnce(preview(true, { status: 'queued' }));
-    const { store } = await renderPreview(preview(true));
+    await renderPreview(preview(true));
     await userEvent.type(fieldInput('members.0.email'), 'anna@example.org');
     await clickStart();
 
     const dialog = await screen.findByTestId(`${TENANT_IMPORT_CONFIRM_SURFACE}-dialog`);
     expect(dialog).toHaveTextContent('Deine Bestätigung dieses Archivs ist abgelaufen');
-    // Still signed in, the entries kept, no refusal shown as if the start had failed.
-    expect(store.getState().auth.isAuthenticated).toBe(true);
+    // That the 401 neither refreshes nor signs out is pinned in `test/auth/AuthProvider.test.tsx`
+    // (this page test mocks the endpoint module, so no interceptor runs here).
     expect(screen.queryByTestId('tenant-import-start-refusal')).toBeNull();
+    // A fresh sign-in would leave the page: the dialog says the entries are lost then, and the
+    // browser's leave warning stays armed while it is open (operator decision, variant A).
+    expect(within(dialog).getByTestId('tenant-import-confirm-leaves-page')).toHaveTextContent(
+      'der Import startet nicht von selbst',
+    );
+    const leave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(true);
 
     await confirmWithPassword(TENANT_IMPORT_CONFIRM_SURFACE);
     await waitFor(() =>
@@ -754,6 +767,97 @@ describe('AdminTenantImportsPage — preview, confirmation and start (F-17)', ()
     expect(startImport.mock.calls[1][1]).toEqual(startImport.mock.calls[0][1]);
     expect(startImport.mock.calls[1][1].member_mapping['old-anna'].email).toBe('anna@example.org');
     expect(await screen.findByTestId('tenant-import-status-chip')).toHaveTextContent('Gestartet');
+    await waitFor(() => expect(screen.getByTestId('tenant-import-status-title')).toHaveFocus());
+  });
+
+  it('back from a fresh sign-in reopens the confirmation, starts nothing and asks for the addresses again (SCR-002)', async () => {
+    saveStepUpResume({
+      surface: TENANT_IMPORT_CONFIRM_SURFACE,
+      action: 'tenant_import',
+      target: RECORD_TARGET,
+      returnPath: '/admin/tenant-imports?import=imp-1',
+    });
+    storePendingStepUpToken('reauth-token', 'tenant_import', RECORD_TARGET);
+    listProviders.mockResolvedValue([{ provider: 'oidc', provider_key: 'kc' }]);
+    await renderPreview(preview(false));
+
+    const dialog = await screen.findByTestId(`${TENANT_IMPORT_CONFIRM_SURFACE}-dialog`);
+    expect(within(dialog).getByTestId('tenant-import-confirm-resumed')).toHaveTextContent(
+      'gib die E-Mail-Adressen danach neu ein',
+    );
+    expect(
+      await within(dialog).findByTestId(`${TENANT_IMPORT_CONFIRM_SURFACE}-reauth-done`),
+    ).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByTestId(`${TENANT_IMPORT_CONFIRM_SURFACE}-confirm`));
+
+    await waitFor(() =>
+      expect(confirmImport).toHaveBeenCalledWith('imp-1', { step_up_token: 'reauth-token' }),
+    );
+    expect(await screen.findByText('Anna Beet')).toBeInTheDocument();
+    expect(fieldInput('members.0.email')).toHaveValue('');
+    expect(startImport).not.toHaveBeenCalled();
+    // Nothing of a mapping was ever kept in the browser's storage.
+    const stored = [sessionStorage, localStorage].flatMap((storage) =>
+      Object.keys(storage).map((key) => storage.getItem(key) ?? ''),
+    );
+    expect(stored.some((value) => value.includes('@'))).toBe(false);
+  });
+
+  it('drops a refusal once the record moves on, so it does not return when the record waits again (SCR-001)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    startImport.mockRejectedValueOnce(
+      apiError(409, {
+        error_code: 'IMPORT_NOT_STARTABLE',
+        details: [{ field: 'status', reason: 'queued', code: 'IMPORT_NOT_STARTABLE' }],
+      }),
+    );
+    await renderPreview(preview(true));
+    const readsBefore = getImport.mock.calls.length;
+    // Another admin started it meanwhile: the reload after the 409 finds it queued.
+    getImport.mockResolvedValue(preview(true, { status: 'queued' }));
+    await clickStart();
+
+    await waitFor(() => expect(getImport.mock.calls.length).toBeGreaterThan(readsBefore));
+    expect(await screen.findByTestId('tenant-import-status-chip')).toHaveTextContent('Gestartet');
+    expect(screen.queryByTestId('tenant-import-start-refusal')).toBeNull();
+
+    // That run fails; the record waits for its start again.
+    getImport.mockResolvedValue(preview(true, { failure_reason: 'IMPORT_FAILED' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TENANT_IMPORT_POLL_MS);
+    });
+    expect(await screen.findByTestId('tenant-import-preflight')).toBeInTheDocument();
+    expect(screen.queryByTestId('tenant-import-start-refusal')).toBeNull();
+  });
+
+  it('hides the card at once when the mapping is untouched (SCR-004)', async () => {
+    const { router } = await renderPreview(preview(true));
+    await userEvent.click(screen.getByTestId('tenant-import-dismiss'));
+
+    await waitFor(() => expect(screen.queryByTestId('tenant-import-status-card')).toBeNull());
+    expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+  });
+
+  it('asks before hiding the card with an edited mapping, and asks only once (SCR-004)', async () => {
+    const { router } = await renderPreview(preview(true));
+    await userEvent.type(fieldInput('members.0.email'), 'anna@example.org');
+
+    await userEvent.click(screen.getByTestId('tenant-import-dismiss'));
+    let question = await screen.findByTestId('confirm-dialog');
+    expect(question).toHaveTextContent('geht beim Ausblenden verloren');
+    await userEvent.click(within(question).getByTestId('confirm-dialog-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
+    expect(fieldInput('members.0.email')).toHaveValue('anna@example.org');
+
+    await userEvent.click(screen.getByTestId('tenant-import-dismiss'));
+    question = await screen.findByTestId('confirm-dialog');
+    await userEvent.click(within(question).getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => expect(screen.queryByTestId('tenant-import-status-card')).toBeNull());
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    // No second question from the unsaved-changes guard for the URL update.
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
   });
 
   it('keeps a refused confirmation inside its dialog', async () => {

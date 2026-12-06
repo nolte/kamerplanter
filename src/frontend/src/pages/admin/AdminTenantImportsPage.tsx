@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
+import type { Location } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useNotification } from '@/hooks/useNotification';
@@ -18,6 +19,7 @@ import PageTitle from '@/components/layout/PageTitle';
 import Form from '@/components/form/Form';
 import FormActions from '@/components/form/FormActions';
 import UnsavedChangesGuard from '@/components/form/UnsavedChangesGuard';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import StepUpConfirmDialog from '@/components/common/StepUpConfirmDialog';
 import type { StepUpConfirmation } from '@/components/common/StepUpConfirmDialog';
 import TenantImportStatusCard from '@/components/admin/TenantImportStatusCard';
@@ -44,6 +46,21 @@ export const TENANT_IMPORT_STEP_UP_SURFACE = 'tenant-import';
 
 /** Query parameter carrying the key of the import the page follows — a reload keeps watching it. */
 export const TENANT_IMPORT_SEARCH_PARAM = 'import';
+
+/**
+ * The page mirroring the followed import into `?import=` is no navigation away: it keeps the page
+ * and its state mounted, so the unsaved-changes guard lets it pass (a dismissal has asked already).
+ */
+function onlyImportParamChanges(current: Location, next: Location): boolean {
+  if (current.pathname !== next.pathname || current.hash !== next.hash) return false;
+  const before = new URLSearchParams(current.search);
+  const after = new URLSearchParams(next.search);
+  before.delete(TENANT_IMPORT_SEARCH_PARAM);
+  after.delete(TENANT_IMPORT_SEARCH_PARAM);
+  before.sort();
+  after.sort();
+  return before.toString() === after.toString();
+}
 
 /** 48 px touch target on phones (UI-NFR-001 R-011), compact on desktop. */
 const TOUCH_SX = { width: { xs: 48, md: 40 }, height: { xs: 48, md: 40 } } as const;
@@ -90,6 +107,10 @@ export default function AdminTenantImportsPage() {
   const [refusal, setRefusal] = useState<ImportRefusal | null>(null);
   const [accepted, setAccepted] = useState<TenantImport | null>(null);
   const [mappingDirty, setMappingDirty] = useState(false);
+  // Hiding the card with an edited mapping asks first; confirmed, the mapping is dropped in one
+  // render and the card in the next, so nothing sees a navigation while the mapping reads dirty.
+  const [dismissAsk, setDismissAsk] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
   // Mirrored into the URL after the render that cleared the form, so the unsaved-changes guard
   // never sees a navigation while the form still reads as dirty.
   const [importKey, setImportKey] = useState<string | null>(() =>
@@ -123,6 +144,24 @@ export default function AdminTenantImportsPage() {
   }, [file]);
 
   const handleMappingDirty = useCallback((dirty: boolean) => setMappingDirty(dirty), []);
+
+  useEffect(() => {
+    if (!dismissing || mappingDirty) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- the second step of a confirmed dismissal */
+    setDismissing(false);
+    setAccepted(null);
+    setImportKey(null);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [dismissing, mappingDirty]);
+
+  const handleDismiss = () => {
+    if (mappingDirty) {
+      setDismissAsk(true);
+      return;
+    }
+    setAccepted(null);
+    setImportKey(null);
+  };
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = event.target.files?.[0] ?? null;
@@ -237,17 +276,15 @@ export default function AdminTenantImportsPage() {
           key={importKey}
           importKey={importKey}
           initial={accepted}
-          onDismiss={() => {
-            setAccepted(null);
-            setImportKey(null);
-          }}
+          onDismiss={handleDismiss}
         >
-          {({ record, replace, reload }) => (
+          {({ record, replace, reload, focusStatus }) => (
             <TenantImportPreflight
               record={record}
               onRecord={replace}
               onReload={reload}
               onDirtyChange={handleMappingDirty}
+              onStarted={focusStatus}
             />
           )}
         </TenantImportStatusCard>
@@ -374,7 +411,24 @@ export default function AdminTenantImportsPage() {
         />
       </Form>
 
-      <UnsavedChangesGuard dirty={(file !== null && !dialogOpen) || mappingDirty} />
+      <UnsavedChangesGuard
+        dirty={(file !== null && !dialogOpen) || mappingDirty}
+        allowNavigation={onlyImportParamChanges}
+      />
+
+      <ConfirmDialog
+        open={dismissAsk}
+        title={t('pages.tenantImports.preflight.dismissTitle')}
+        message={t('pages.tenantImports.preflight.dismissMessage')}
+        confirmLabel={t('pages.tenantImports.preflight.dismissConfirm')}
+        destructive
+        onConfirm={() => {
+          setDismissAsk(false);
+          setMappingDirty(false);
+          setDismissing(true);
+        }}
+        onCancel={() => setDismissAsk(false)}
+      />
 
       <StepUpConfirmDialog
         open={dialogOpen}

@@ -47,7 +47,7 @@ export const TENANT_IMPORT_CONFIRM_SURFACE = 'tenant-import-preflight';
 /** Select value standing for "no `plan_key`: the installation's default plan". */
 const DEFAULT_PLAN = '__default__';
 
-const ROLES: readonly TenantRole[] = ['viewer', 'grower', 'lead'];
+const ROLES = ['viewer', 'grower', 'lead'] as const satisfies readonly TenantRole[];
 const SCOPES: readonly AdminScope[] = ['management', 'technical'];
 
 const EMAIL = z.email();
@@ -107,6 +107,8 @@ interface TenantImportPreflightProps {
   onReload: () => Promise<void>;
   /** Whether the mapping holds edits a navigation would discard (for the page's single guard). */
   onDirtyChange: (dirty: boolean) => void;
+  /** Move the focus to the status card's heading once a start the admin asked for was accepted. */
+  onStarted: () => void;
 }
 
 /**
@@ -125,13 +127,17 @@ interface TenantImportPreflightProps {
  * marked "will be pseudonymised". The start sends only what the form holds; a refusal is shown
  * with its code text, an unresolvable row at its row. A start refused with `401
  * IMPORT_CONFIRMATION_REQUIRED` opens the confirmation and then starts again — it is not an
- * expired sign-in, the session stays.
+ * expired sign-in, the session stays. A confirmation by a fresh sign-in at the identity provider
+ * leaves the page: the mapping is kept nowhere (no e-mail addresses in browser storage), so the
+ * dialog says so, the leave warning stays armed, and back on the page the dialog reopens without
+ * starting anything and asks for the addresses again (operator decision 2026-12-06, variant A).
  */
 export default function TenantImportPreflight({
   record,
   onRecord,
   onReload,
   onDirtyChange,
+  onStarted,
 }: TenantImportPreflightProps) {
   const { t } = useTranslation();
   const notification = useNotification();
@@ -139,14 +145,29 @@ export default function TenantImportPreflight({
   // Back from a fresh sign-in at the identity provider: reopen the confirmation for this record.
   const resumed = useStepUpResume(TENANT_IMPORT_CONFIRM_SURFACE);
   const [dialogOpen, setDialogOpen] = useState(resumed);
-  // Why the dialog opened: on the admin's request, or because the start found no confirmation.
-  const [confirmReason, setConfirmReason] = useState<'request' | 'expired'>('request');
+  // Why the dialog opened: on the admin's request, because the start found no confirmation, or on
+  // the way back from a fresh sign-in (the mapping did not survive the redirect).
+  const [confirmReason, setConfirmReason] = useState<'request' | 'expired' | 'resumed'>(
+    resumed ? 'resumed' : 'request',
+  );
   const [refusal, setRefusal] = useState<ImportRefusal | null>(null);
+  // A refusal belongs to the state it arose in: once the record moves on (a reload after 409, a
+  // start, another admin's run), it is gone — also when the record later waits again.
+  const [refusalStatus, setRefusalStatus] = useState(record.status);
+  if (record.status !== refusalStatus) {
+    setRefusalStatus(record.status);
+    setRefusal(null);
+  }
   const [starting, setStarting] = useState(false);
   const [focusMembers, setFocusMembers] = useState(false);
   // The start the missing confirmation interrupted; it runs again once the admin confirmed.
   const [pendingStart, setPendingStart] = useState<TenantImportStartRequest | null>(null);
   const membersHeadingRef = useRef<HTMLHeadingElement>(null);
+  // The panel — to put the focus into the first row a start refused (rows carry `data-row-key`).
+  const [section, setSection] = useState<HTMLElement | null>(null);
+  // A start the admin asked for was accepted: the focus moves on once the form (and a
+  // confirmation dialog that would restore the focus on its way out) has left.
+  const [focusAfterStart, setFocusAfterStart] = useState(false);
 
   const schema = useMemo(() => {
     const emailInvalid = t('pages.tenantImports.form.emailInvalid');
@@ -161,7 +182,7 @@ export default function TenantImportPreflight({
               .trim()
               .max(320, emailInvalid)
               .refine((value) => value === '' || EMAIL.safeParse(value).success, emailInvalid),
-            role: z.enum(['viewer', 'grower', 'lead']),
+            role: z.enum(ROLES),
             management: z.boolean(),
             technical: z.boolean(),
           }),
@@ -213,10 +234,20 @@ export default function TenantImportPreflight({
     setFocusMembers(false); // eslint-disable-line react-hooks/set-state-in-effect -- one-shot focus request
   }, [focusMembers, record.members_visible]);
 
+  // Reported while the confirmation is open too: a fresh sign-in at the identity provider leaves
+  // the page, and the mapping is deliberately kept nowhere (no e-mail addresses in browser
+  // storage) — the browser's leave warning is the admin's last chance to keep it.
+  const hasEntries = isDirty || pendingStart !== null;
   useEffect(() => {
-    onDirtyChange(isDirty && !dialogOpen);
-  }, [isDirty, dialogOpen, onDirtyChange]);
+    onDirtyChange(hasEntries);
+  }, [hasEntries, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+
+  useEffect(() => {
+    if (!focusAfterStart || record.status === 'awaiting_start') return;
+    setFocusAfterStart(false); // eslint-disable-line react-hooks/set-state-in-effect -- one-shot focus request
+    onStarted();
+  }, [focusAfterStart, record.status, onStarted]);
 
   const planOptions = useMemo(
     () => [
@@ -257,14 +288,24 @@ export default function TenantImportPreflight({
 
   const showMemberRefusals = (entries: readonly string[]) => {
     const refused = new Set(entries);
+    let firstRefused: string | null = null;
     getValues('members').forEach((row, index) => {
       if (refused.has(row.user_key)) {
         setError(`members.${index}.email`, {
           type: 'server',
           message: t('pages.tenantImports.form.memberRefusedAtStart'),
         });
+        firstRefused ??= row.user_key;
       }
     });
+    // `shouldFocus` cannot reach the input: the shared field hands its ref to the wrapper.
+    if (firstRefused !== null) {
+      section
+        ?.querySelector<HTMLInputElement>(
+          `li[data-row-key="${CSS.escape(firstRefused)}"] input[type="email"]`,
+        )
+        ?.focus();
+    }
   };
 
   const runStart = async (body: TenantImportStartRequest) => {
@@ -276,6 +317,8 @@ export default function TenantImportPreflight({
       reset(getValues());
       notification.success(t('pages.tenantImports.preflight.started'));
       onRecord(started);
+      // The form leaves with the waiting state; the focus goes to the status it now follows.
+      setFocusAfterStart(true);
     } catch (error) {
       if (isImportConfirmationRequired(error)) {
         // Not an expired session: the admin's confirmation of this archive is missing or old.
@@ -302,9 +345,9 @@ export default function TenantImportPreflight({
       setDialogOpen(false);
       setRefusal(null);
       onRecord(confirmed);
-      setFocusMembers(true);
       const retry = pendingStart;
       if (retry && confirmed.status === 'awaiting_start') await runStart(retry);
+      else setFocusMembers(true);
     } catch (error) {
       if (isStepUpRefusal(error)) throw error;
       setDialogOpen(false);
@@ -330,13 +373,32 @@ export default function TenantImportPreflight({
           <br />
         </>
       )}
+      {confirmReason === 'resumed' && (
+        <>
+          <span data-testid="tenant-import-confirm-resumed">
+            {t('pages.tenantImports.preflight.confirmResumed')}
+          </span>
+          <br />
+          <br />
+        </>
+      )}
       {t('pages.tenantImports.preflight.confirmDescription', { origin: originLabel })}
+      {hasEntries && (
+        <>
+          <br />
+          <br />
+          <span data-testid="tenant-import-confirm-leaves-page">
+            {t('pages.tenantImports.preflight.confirmLeavesPage')}
+          </span>
+        </>
+      )}
     </>
   );
 
   return (
     <Box
       component="section"
+      ref={setSection}
       aria-labelledby="tenant-import-preflight-title"
       sx={{ mt: 2 }}
       data-testid="tenant-import-preflight"
@@ -438,6 +500,7 @@ export default function TenantImportPreflight({
                 <Box
                   component="li"
                   key={row.user_key}
+                  data-row-key={row.user_key}
                   sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 2, mb: 2 }}
                   data-testid={`member-mapping-row-${row.user_key}`}
                 >
@@ -541,7 +604,7 @@ export default function TenantImportPreflight({
             data-testid="tenant-import-mapping-summary"
           >
             {t('pages.tenantImports.preflight.summary', {
-              total: rows.length,
+              count: rows.length,
               mapped: mappedCount,
               pseudonymised: rows.length - mappedCount,
             })}
