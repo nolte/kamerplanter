@@ -157,27 +157,30 @@ class _Imports:
             return None
         return self.update_fields(key, {"status": "validating", "updated_at": now})
 
-    def claim_start(self, key: str, fields: dict[str, Any]) -> TenantImportRequest | None:
-        row = self.rows.get(key)
-        if row is None or row.status != "awaiting_start":
-            return None
-        return self.update_fields(key, {**fields, "status": "queued"})
-
-    def claim_started_run(self, key: str, now: datetime) -> TenantImportRequest | None:
-        row = self.rows.get(key)
-        if row is None or row.status != "queued":
-            return None
-        return self.update_fields(key, {"status": "running", "updated_at": now})
-
-    def add_confirmation(
-        self, key: str, *, user_key: str, confirmed_at: datetime, valid_after: datetime
+    def transition(
+        self,
+        key: str,
+        *,
+        from_statuses: Any,
+        fields: dict[str, Any],
+        stale_before: datetime | None = None,
     ) -> TenantImportRequest | None:
         row = self.rows.get(key)
-        if row is None:
+        if row is None or row.status not in from_statuses:
+            return None
+        if stale_before is not None and (row.updated_at or row.requested_at) > stale_before:
+            return None
+        return self.update_fields(key, fields)
+
+    def add_confirmation(
+        self, key: str, *, user_key: str, confirmed_at: datetime, valid_after: datetime, statuses: Any
+    ) -> TenantImportRequest | None:
+        row = self.rows.get(key)
+        if row is None or row.status not in statuses:
             return None
         kept = [c for c in row.confirmations if c.confirmed_by_user_key != user_key and c.confirmed_at > valid_after]
         mine = TenantImportConfirmation(confirmed_by_user_key=user_key, confirmed_at=confirmed_at)
-        return self.update_fields(key, {"confirmations": [*kept, mine], "updated_at": confirmed_at})
+        return self.update_fields(key, {"confirmations": [*kept, mine]})
 
     def update_fields(self, key: str, fields: dict[str, Any]) -> TenantImportRequest | None:
         """Validated like the stored document is read back: nested values (grants, preview) become models."""
@@ -2665,3 +2668,218 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
         with pytest.raises(KamerplanterError) as unconfirmable:
             _confirm(service, checked.key or "", ADMIN)
         assert unconfirmable.value.error_code == "IMPORT_NOT_STARTABLE"
+
+
+# ── F-17 security review (#3140, PR #3208) ───────────────────────────
+
+
+class TestTheSweepTakesOnlyARecordNobodyRevived:
+    """SEC-001 — the sweep works on a snapshot; a record revived before it is processed is left alone."""
+
+    def _sweep_with_a_revival(self, world, service: TenantExportService, revive: Any) -> dict[str, int]:
+        """``expire`` whose stale snapshot is taken first and *revive* runs before the sweep processes it."""
+        real = world.imports.list_stale_active
+
+        def snapshot_then_revive(before: datetime) -> list[TenantImportRequest]:
+            taken = real(before)
+            revive()
+            return taken
+
+        world.imports.list_stale_active = snapshot_then_revive
+        try:
+            return run_async(service.expire())
+        finally:
+            world.imports.list_stale_active = real
+
+    def test_a_waiting_record_started_between_snapshot_and_sweep_is_left_alone(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        world.clock.now = NOW + timedelta(hours=6, minutes=1)
+        _confirm(service, checked.key or "", ADMIN)
+
+        result = self._sweep_with_a_revival(world, service, lambda: _start(service, checked.key or "", OWNER_MAPPING))
+
+        assert result["abandoned_imports"] == 0
+        kept = world.imports.rows[checked.key or ""]
+        assert (kept.status, kept.failure_reason, kept.started_by_user_key) == ("queued", None, "u-admin")
+        assert kept.upload_storage_key in world.storage.objects
+        assert kept.member_preview and kept.member_grants
+        assert not any(r["outcome"] == "failed:IMPORT_ABANDONED" for r in world.audit.rows)
+
+    def test_a_run_whose_heartbeat_came_back_is_left_alone(self, world) -> None:
+        service = world.build()
+        started = _import(service, _archive_bytes(), OWNER_MAPPING)
+        world.imports.update_fields(started.key or "", {"status": "running"})
+        world.clock.now = NOW + timedelta(hours=7)
+
+        def beat() -> None:
+            world.imports.update_fields(started.key or "", {"updated_at": world.clock.now})
+
+        assert self._sweep_with_a_revival(world, service, beat)["abandoned_imports"] == 0
+        assert world.imports.rows[started.key or ""].status == "running"
+        assert started.upload_storage_key in world.storage.objects
+
+    def test_a_run_that_lost_its_record_to_the_sweep_writes_nothing_more(self, world, monkeypatch) -> None:
+        """The sweep took the record while the run imported: the run's failure is not written over it."""
+        service = world.build()
+        started = _import(service, _archive_bytes(), OWNER_MAPPING)
+        swept = {"status": "cleanup_pending", "failure_reason": "IMPORT_ABANDONED"}
+
+        async def swept_meanwhile(*_: Any, **__: Any) -> Any:
+            world.imports.update_fields(started.key or "", swept)
+            raise RuntimeError("connection lost")
+
+        monkeypatch.setattr(service, "import_archive", swept_meanwhile)
+        audited = len(world.audit.rows)
+
+        left = run_async(service.run_import(started.key or ""))
+
+        assert left is not None and (left.status, left.failure_reason) == ("cleanup_pending", "IMPORT_ABANDONED")
+        assert len(world.audit.rows) == audited
+        assert started.upload_storage_key in world.storage.objects
+
+    def test_a_heartbeat_after_the_takeover_stops_the_run_before_it_founds(self, world, monkeypatch) -> None:
+        service = world.build()
+        started = _import(service, _archive_bytes(), OWNER_MAPPING)
+        real_verify = service._verified_archive
+
+        def verify_then_swept(buffer: Any, *, heartbeat: Any = None) -> Any:
+            archive = real_verify(buffer, heartbeat=heartbeat)
+            world.imports.update_fields(started.key or "", {"status": "cleanup_pending"})
+            return archive
+
+        monkeypatch.setattr(service, "_verified_archive", verify_then_swept)
+        founded: list[Any] = []
+        monkeypatch.setattr(service, "import_archive", lambda *a, **k: founded.append(a))
+
+        run_async(service.run_import(started.key or ""))
+
+        assert founded == []
+        assert world.imports.rows[started.key or ""].status == "cleanup_pending"
+
+
+class TestTheOriginIsShownLikeTheNames:
+    """SEC-002 — the origin names the source tenant (a personal one after its owner): ended records drop it."""
+
+    def test_the_sweep_and_a_completed_run_clear_the_origin(self, world, monkeypatch) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        assert checked.source_name == "Garden"
+        world.clock.now = NOW + timedelta(hours=6, minutes=1)
+        run_async(service.expire())
+        ended = world.imports.rows[checked.key or ""]
+        assert (ended.status, ended.source_name, ended.source_slug) == ("failed", None, None)
+
+        monkeypatch.setattr(service, "import_archive", _RecordingImport())
+        finished = _run(service, _archive_bytes(), OWNER_MAPPING)
+        assert (finished.status, finished.source_name, finished.source_slug) == ("completed", None, None)
+
+
+class TestTheRunChecksTheAccountsAgain:
+    """SEC-003 — what the start resolved is checked again when the run begins."""
+
+    def test_a_mapped_account_deactivated_since_the_start_returns_the_record_to_its_start(
+        self, world, monkeypatch
+    ) -> None:
+        service = world.build()
+        recording = _RecordingImport()
+        monkeypatch.setattr(service, "import_archive", recording)
+        started = _import(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+        service._users.by_key["u-lead"] = LEAD.model_copy(update={"is_active": False})
+
+        returned = run_async(service.run_import(started.key or ""))
+
+        assert returned is not None
+        assert (returned.status, returned.failure_reason, returned.failure_entries) == (
+            "awaiting_start",
+            "IMPORT_MEMBER_NOT_FOUND",
+            ["old-lead"],
+        )
+        assert recording.calls == [] and returned.upload_storage_key in world.storage.objects
+
+    def test_a_starter_no_longer_platform_admin_returns_the_record_with_forbidden(self, world, monkeypatch) -> None:
+        service = world.build()
+        recording = _RecordingImport()
+        monkeypatch.setattr(service, "import_archive", recording)
+        started = _import(service, _archive_bytes(), OWNER_MAPPING)
+        service._memberships.rows = [
+            m for m in service._memberships.rows if not (m.user_key == "u-admin" and m.tenant_key == "platform")
+        ]
+
+        returned = run_async(service.run_import(started.key or ""))
+
+        assert returned is not None and (returned.status, returned.failure_reason) == ("awaiting_start", "FORBIDDEN")
+        assert recording.calls == []
+        assert world.audit.rows[-1]["outcome"] == "failed:FORBIDDEN"
+
+
+class TestAStartTheBrokerRefusedWaitsAgain:
+    """SEC-004 — a start whose dispatch failed answers 503 and leaves the record startable."""
+
+    def test_a_failed_dispatch_returns_the_record_to_its_start(self, world) -> None:
+        from app.common.exceptions import ImportDispatchFailedError
+
+        calls: list[str] = []
+
+        def broker_down_at_the_start(key: str) -> None:
+            calls.append(key)
+            if len(calls) > 1:  # the upload's pre-check dispatch went through
+                raise ConnectionError("broker down")
+
+        service = world.build(dispatch_import=broker_down_at_the_start)
+        checked = _prechecked(service, _archive_bytes())
+
+        with pytest.raises(ImportDispatchFailedError) as refused:
+            _start(service, checked.key or "", OWNER_MAPPING)
+
+        assert refused.value.status_code == 503
+        kept = world.imports.rows[checked.key or ""]
+        assert (kept.status, kept.failure_reason, kept.member_grants) == (
+            "awaiting_start",
+            "IMPORT_DISPATCH_FAILED",
+            {},
+        )
+        assert kept.upload_storage_key in world.storage.objects
+        assert world.audit.rows[-1]["outcome"] == "refused:IMPORT_DISPATCH_FAILED"
+        service._dispatch_import = calls.append  # the broker is back
+        assert _start(service, checked.key or "", OWNER_MAPPING).status == "queued"
+
+
+class TestAConfirmationIsNoActivity:
+    """SEC-005 — confirming neither keeps a waiting pre-check alive nor touches a record in another state."""
+
+    def test_repeated_confirmations_do_not_postpone_the_interim_expiry(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        for minutes in (60, 180, 300, 355):
+            world.clock.now = NOW + timedelta(minutes=minutes)
+            _confirm(service, checked.key or "", ADMIN_B)
+        assert world.imports.rows[checked.key or ""].updated_at == checked.updated_at
+
+        world.clock.now = NOW + timedelta(hours=6, minutes=1)
+
+        assert run_async(service.expire())["abandoned_imports"] == 1
+        assert world.imports.rows[checked.key or ""].member_preview == []
+
+    def test_a_record_that_moved_on_after_it_was_read_is_not_confirmed(self, world, monkeypatch) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        real_get = world.imports.get
+
+        def read_then_swept(key: str) -> Any:
+            row = real_get(key)
+            world.imports.rows[key] = row.model_copy(update={"status": "failed"})
+            return row
+
+        monkeypatch.setattr(world.imports, "get", read_then_swept)
+        with pytest.raises(KamerplanterError) as refused:
+            _confirm(service, checked.key or "", ADMIN_B)
+        assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
+        assert [c.confirmed_by_user_key for c in world.imports.rows[checked.key or ""].confirmations] == ["u-admin"]
+
+
+def test_a_member_key_the_preview_would_alter_is_refused_in_the_precheck(world) -> None:
+    """INFO-2 — the start maps the keys the preview shows; the run finds the archive's: the same strings."""
+    members = [{"user_key": "old‮lead", "display_name": "X", "role": "lead"}]
+    failed = _prechecked(world.build(), _archive_bytes(members=members))
+    assert (failed.status, failed.failure_reason) == ("failed", "IMPORT_FORMAT_UNSUPPORTED")

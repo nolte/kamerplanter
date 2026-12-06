@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from datetime import datetime
 from typing import Any
 
@@ -126,24 +126,39 @@ class ITenantImportRequestRepository(ABC):
         """``pending`` → ``validating`` atomically (the worker's pre-check)."""
 
     @abstractmethod
-    def claim_start(self, key: str, fields: dict[str, Any]) -> TenantImportRequest | None:
-        """``awaiting_start`` → ``queued`` with *fields* atomically; ``None`` when it is not waiting (F-17).
+    def transition(
+        self,
+        key: str,
+        *,
+        from_statuses: Collection[str],
+        fields: dict[str, Any],
+        stale_before: datetime | None = None,
+    ) -> TenantImportRequest | None:
+        """Write *fields* only while the record is in one of *from_statuses* — compare-and-set, one AQL write.
 
-        Two admins starting the same record at once: one wins, the other reads ``None``.
+        With *stale_before* additionally only while its last activity (``updated_at``, else ``requested_at``) is at
+        or before it: the sweep claims a stale record only if nobody revived it since its snapshot. ``None`` when
+        the record is in another state (another writer won) or unknown. Every state change of an import goes
+        through here (F-17 review SEC-001): the start (``awaiting_start`` → ``queued``), the run's claim, its
+        heartbeat and its end, the sweep's claim and end.
         """
 
     @abstractmethod
-    def claim_started_run(self, key: str, now: datetime) -> TenantImportRequest | None:
-        """``queued`` → ``running`` atomically (the worker's run after a start)."""
-
-    @abstractmethod
     def add_confirmation(
-        self, key: str, *, user_key: str, confirmed_at: datetime, valid_after: datetime
+        self,
+        key: str,
+        *,
+        user_key: str,
+        confirmed_at: datetime,
+        valid_after: datetime,
+        statuses: Collection[str],
     ) -> TenantImportRequest | None:
-        """Record *user_key*'s confirmation at *confirmed_at* in one write (F-17, D2).
+        """Record *user_key*'s confirmation at *confirmed_at* in one write (F-17, D2) while in one of *statuses*.
 
         Replaces that admin's earlier confirmation and drops every one given at or before *valid_after* (expired);
-        another admin's valid confirmation is kept. ``None`` for an unknown key.
+        another admin's valid confirmation is kept. Leaves ``updated_at`` alone: a confirmation is no activity of
+        the import (review SEC-005) — it neither keeps a waiting pre-check alive nor masks a dead run's heartbeat.
+        ``None`` for an unknown key or a record in another state.
         """
 
     @abstractmethod

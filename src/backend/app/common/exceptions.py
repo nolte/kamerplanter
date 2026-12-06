@@ -1023,6 +1023,21 @@ class ImportNotStartableError(KamerplanterError):
         )
 
 
+class ImportDispatchFailedError(KamerplanterError):
+    """F-17 review SEC-004 (#3140) — the started import could not be handed to the worker (503).
+
+    Nothing ran and nothing was founded: the record waits for its start again (``failure_reason``
+    ``IMPORT_DISPATCH_FAILED``), its upload kept, so the admin can start it once more.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="The import could not be queued. It waits for its start again; try again shortly.",
+            error_code="IMPORT_DISPATCH_FAILED",
+            status_code=503,
+        )
+
+
 class InvalidFileTypeError(KamerplanterError):
     """NFR-013 §5.1 steps 2 & 3 — type not allowed, or content/MIME mismatch."""
 

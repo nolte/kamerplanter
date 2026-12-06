@@ -137,7 +137,8 @@ class TenantImportResponse(BaseModel):
     #: The step-up target of this archive (``archive:<first 32 hex of its SHA-256>``): what ``…/confirm`` and an
     #: e-mailed code for ``tenant_import`` are bound to (F-17 acceptance-3).
     step_up_target: str | None = None
-    #: Origin: ``name`` and ``slug`` of the archived tenant (``tenant.json``), once the pre-check has read it.
+    #: Origin: ``name`` and ``slug`` of the archived tenant (``tenant.json``), once the pre-check has read it —
+    #: ``None`` unless ``members_visible`` (a personal tenant is named after its owner, review SEC-002).
     source_name: str | None = None
     source_slug: str | None = None
     #: Members the archive holds (known after the pre-check) — the count is shown to every admin.
@@ -175,8 +176,9 @@ class TenantImportResponse(BaseModel):
             plan_key=request.plan_key,
             verified=request.verified,
             step_up_target=f"{IMPORT_TARGET_PREFIX}{digest[:IMPORT_TARGET_DIGITS]}" if digest else None,
-            source_name=request.source_name,
-            source_slug=request.source_slug,
+            # SEC-002 — the origin names the source tenant, a personal one after its owner: shown like the names.
+            source_name=request.source_name if view.members_visible else None,
+            source_slug=request.source_slug if view.members_visible else None,
             member_count=len(request.member_preview),
             members_visible=view.members_visible,
             confirmed_until=view.confirmed_until,

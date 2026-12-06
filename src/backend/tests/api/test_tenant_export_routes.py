@@ -272,7 +272,9 @@ def test_the_record_names_the_step_up_target_and_hides_names_without_an_own_conf
     client.user = ADMIN_B
     other = client.http.get(f"{TENANT_IMPORT_PATH}/{uploaded['key']}").json()
     assert (other["members_visible"], other["members"], other["member_count"]) == (False, [], 1)
-    assert "Old Lead" not in str(other)
+    # SEC-002: the origin is withheld like the names (a personal tenant is named after its owner).
+    assert (other["source_name"], other["source_slug"]) == (None, None)
+    assert "Old Lead" not in str(other) and "Garden" not in str(other)
     assert other["step_up_target"] == uploaded["step_up_target"]
 
 

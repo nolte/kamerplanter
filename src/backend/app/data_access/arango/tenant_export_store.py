@@ -8,7 +8,7 @@ export reads exactly what the deletion of the tenant would reach.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from datetime import datetime
 from typing import Any, cast
 
@@ -428,41 +428,48 @@ class ArangoTenantImportRequestRepository(BaseArangoRepository[TenantImportReque
             )
         )
 
-    def claim_start(self, key: str, fields: dict[str, Any]) -> TenantImportRequest | None:
+    def transition(
+        self,
+        key: str,
+        *,
+        from_statuses: Collection[str],
+        fields: dict[str, Any],
+        stale_before: datetime | None = None,
+    ) -> TenantImportRequest | None:
         query = """
         FOR doc IN @@collection
-          FILTER doc._key == @key AND doc.status == "awaiting_start"
-          UPDATE doc WITH MERGE(@fields, { status: "queued" }) IN @@collection
-            OPTIONS { keepNull: false, mergeObjects: false }
+          FILTER doc._key == @key AND doc.status IN @from
+            AND (@before == null OR DATE_TIMESTAMP(doc.updated_at || doc.requested_at) <= DATE_TIMESTAMP(@before))
+          UPDATE doc WITH @fields IN @@collection OPTIONS { keepNull: false, mergeObjects: false }
           RETURN NEW
         """
         return self._one(
             self._db.aql.execute(
                 query,
-                bind_vars={"@collection": col.TENANT_IMPORT_REQUESTS, "key": key, "fields": _serialisable(fields)},
-            )
-        )
-
-    def claim_started_run(self, key: str, now: datetime) -> TenantImportRequest | None:
-        query = """
-        FOR doc IN @@collection
-          FILTER doc._key == @key AND doc.status == "queued"
-          UPDATE doc WITH { status: "running", updated_at: @now } IN @@collection
-          RETURN NEW
-        """
-        return self._one(
-            self._db.aql.execute(
-                query, bind_vars={"@collection": col.TENANT_IMPORT_REQUESTS, "key": key, "now": now.isoformat()}
+                bind_vars={
+                    "@collection": col.TENANT_IMPORT_REQUESTS,
+                    "key": key,
+                    "from": sorted(from_statuses),
+                    "before": stale_before.isoformat() if stale_before is not None else None,
+                    "fields": _serialisable(fields),
+                },
             )
         )
 
     def add_confirmation(
-        self, key: str, *, user_key: str, confirmed_at: datetime, valid_after: datetime
+        self,
+        key: str,
+        *,
+        user_key: str,
+        confirmed_at: datetime,
+        valid_after: datetime,
+        statuses: Collection[str],
     ) -> TenantImportRequest | None:
         # One write: two admins confirming at once each keep their own entry (no read-modify-write in Python).
+        # ``updated_at`` stays: a confirmation is no activity of the import (F-17 review SEC-005).
         query = """
         FOR doc IN @@collection
-          FILTER doc._key == @key
+          FILTER doc._key == @key AND doc.status IN @statuses
           LET kept = (
             FOR entry IN (IS_ARRAY(doc.confirmations) ? doc.confirmations : [])
               FILTER entry.confirmed_by_user_key != @user
@@ -470,8 +477,7 @@ class ArangoTenantImportRequestRepository(BaseArangoRepository[TenantImportReque
               RETURN entry
           )
           UPDATE doc WITH {
-            confirmations: APPEND(kept, [{ confirmed_by_user_key: @user, confirmed_at: @at }]),
-            updated_at: @at
+            confirmations: APPEND(kept, [{ confirmed_by_user_key: @user, confirmed_at: @at }])
           } IN @@collection OPTIONS { mergeObjects: false }
           RETURN NEW
         """
@@ -481,6 +487,7 @@ class ArangoTenantImportRequestRepository(BaseArangoRepository[TenantImportReque
                 bind_vars={
                     "@collection": col.TENANT_IMPORT_REQUESTS,
                     "key": key,
+                    "statuses": sorted(statuses),
                     "user": user_key,
                     "at": confirmed_at.isoformat(),
                     "valid_after": valid_after.isoformat(),
