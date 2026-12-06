@@ -1128,7 +1128,7 @@ def test_an_attachments_size_and_hash_come_from_its_object(target, tmp_path) -> 
     archive = TenantArchive(
         format="kamerplanter-tenant-export/1",
         source_tenant_key="ten-src",
-        tenant={"name": "Liar", "slug": "liar"},
+        tenant={"name": "Liar", "slug": "liar", "settings": {}},
         collections={
             "attachments": [
                 {
