@@ -1348,7 +1348,7 @@ class TenantExportService:
             except ValueError:
                 refused.append(old_key)
                 continue
-            if not _is_usable_account(account):
+            if account is None or not _is_usable_account(account):
                 # I8 — a deactivated account is no member to hand a garden to (the run's rule, SCR-004).
                 refused.append(old_key)
                 continue
