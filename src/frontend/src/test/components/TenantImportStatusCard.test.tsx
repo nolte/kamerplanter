@@ -201,6 +201,8 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     const failed = await screen.findByTestId('tenant-import-failed');
     expect(failed).toHaveTextContent('passen nicht zum Datenmodell');
     expect(failed).toHaveTextContent('der abgelehnte Wert wird nicht angezeigt');
+    expect(failed).toHaveTextContent('Bereich (Collection), Schlüssel und Feld');
+    expect(failed).toHaveTextContent('aus einer älteren Version stammen');
     expect(failed).toHaveTextContent('Betroffene Einträge (3):');
     const entries = within(screen.getByTestId('tenant-import-missing-entries')).getAllByRole(
       'listitem',
@@ -227,6 +229,8 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     const failed = await screen.findByTestId('tenant-import-failed');
     expect(failed).toHaveTextContent("do not match this installation's data model");
     expect(failed).toHaveTextContent('the refused value is not shown');
+    expect(failed).toHaveTextContent('area (collection), key and field');
+    expect(failed).toHaveTextContent('may also come from an older version');
   });
 
   it('names the reader’s reason for a damaged archive the upload had accepted', async () => {

@@ -304,8 +304,8 @@ export default function TenantImportStatusCard({
                       }}
                       data-testid="tenant-import-missing-entries"
                     >
-                      {failureEntries.map((entry) => (
-                        <li key={entry}>{entry}</li>
+                      {failureEntries.map((entry, index) => (
+                        <li key={`${index}-${entry}`}>{entry}</li>
                       ))}
                     </Box>
                   </>
