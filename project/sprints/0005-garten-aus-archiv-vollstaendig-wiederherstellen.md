@@ -167,7 +167,7 @@ ein Feature zu blockieren: ob die Grenze für `manifest.json` steigen soll
 ## Features
 
 - [F-15](../features/tenant-archive-size-limits.md) — status: in_progress
-- [F-32](../features/tenant-import-document-validation.md) — status: ready
+- [F-32](../features/tenant-import-document-validation.md) — status: in_progress
 - [F-17](../features/tenant-import-preflight.md) — status: ready
 - [F-33](../features/tenant-import-list.md) — status: ready
 - [F-16](../features/tenant-readings-import.md) — status: ready
