@@ -204,15 +204,34 @@ def _embedded_model(model: type[BaseModel], head: str) -> type[BaseModel] | None
     return None
 
 
+def _listed_model(model: type[BaseModel], head: str) -> type[BaseModel] | None:
+    """The model of the entries of a ``list[X]`` field *head* of *model*, or None.
+
+    ``TenantImportRequest.confirmations`` -> ``TenantImportConfirmation``: what an ``in_list`` erasure rule
+    (``confirmations.confirmed_by_user_key``, #3140) addresses in every entry of the list.
+    """
+    for name, field in model.model_fields.items():
+        if head not in (name, field.alias):
+            continue
+        annotation = _unwrap(field.annotation)
+        if typing.get_origin(annotation) is not list:
+            return None
+        (entry,) = typing.get_args(annotation) or (None,)
+        entry = _unwrap(entry)
+        return entry if inspect.isclass(entry) and issubclass(entry, BaseModel) else None
+    return None
+
+
 def _is_field_of(model: type[BaseModel], path: str) -> bool:
-    """Whether *path* names a field of *model*: a flat name, or ``head.tail`` one embedded model down."""
+    """Whether *path* names a field of *model*: a flat name, or ``head.tail`` one embedded model down — an
+    embedded object, or every object of an embedded list."""
     segments = path.split(".")
     if len(segments) == 1:
         return path in _field_names(model)
     if len(segments) > MAX_PATH_SEGMENTS:
         return False
     head, tail = segments
-    embedded = _embedded_model(model, head)
+    embedded = _embedded_model(model, head) or _listed_model(model, head)
     return embedded is not None and tail in _field_names(embedded)
 
 
@@ -405,8 +424,13 @@ class Seeder:
         doc.update(overrides)
         for head, values in nested.items():
             embedded = _embedded_model(model, head)
-            if embedded is None:  # pragma: no cover — _model_for accepted the path
-                raise SeedError(f"'{collection}.{head}' is no embedded model of {model.__name__}")
+            if embedded is None:
+                listed = _listed_model(model, head)
+                if listed is None:  # pragma: no cover — _model_for accepted the path
+                    raise SeedError(f"'{collection}.{head}' is no embedded model of {model.__name__}")
+                # One entry of the list, as the ``in_list`` rule finds it: the executor walks every entry.
+                doc[head] = [{**_required_values(listed, f"{MARKER_PREFIX}:{key}:{head}"), **values}]
+                continue
             current = doc.get(head)
             base = current if isinstance(current, dict) else _required_values(embedded, f"{MARKER_PREFIX}:{key}:{head}")
             doc[head] = {**base, **values}
@@ -587,7 +611,10 @@ class Seeder:
             if (rule.collection, rule.user_field, "{}") in self.covered:
                 continue
             overrides = {rule.user_field: self.subject, "tenant_key": self.tenant_key}
-            overrides.update(dict.fromkeys(rule.clear_fields, self.display_name))
+            # An ``in_list`` rule clears fields of the same list entry (``member_preview.display_name``): the
+            # seed writes them into the entry that names the subject, where the executor clears them.
+            head = f"{rule.user_field.split('.', 1)[0]}." if getattr(rule, "in_list", False) else ""
+            overrides.update(dict.fromkeys((f"{head}{name}" for name in rule.clear_fields), self.display_name))
             self.document(rule.collection, overrides, role=f"rule:{rule.collection}.{rule.user_field}")
             self.covered.add((rule.collection, rule.user_field, "{}"))
 

@@ -36,9 +36,13 @@ FOR doc IN @@collection
   RETURN n
 """
 
+#: The second segment of an object, or of every object in a list (``tenant_import_requests.confirmations
+#: .confirmed_by_user_key``, an ``in_list`` erasure rule, #3140): a row counts once however many entries match.
 _COUNT_TWO_SEGMENTS = """
 FOR doc IN @@collection
-  FILTER IS_STRING(doc[@a][@b]) AND REGEX_TEST(doc[@a][@b], @pattern)
+  FILTER IS_ARRAY(doc[@a])
+    ? LENGTH(FOR entry IN doc[@a] FILTER IS_STRING(entry[@b]) AND REGEX_TEST(entry[@b], @pattern) LIMIT 1 RETURN 1) > 0
+    : (IS_STRING(doc[@a][@b]) AND REGEX_TEST(doc[@a][@b], @pattern))
   COLLECT WITH COUNT INTO n
   RETURN n
 """
