@@ -25,17 +25,14 @@ import zipfile
 import psycopg
 import pytest
 
-from app.common.async_bridge import run_async
 from app.data_access.timescale.observation_repository import TimescaleObservationRepository
 from app.data_access.timescale.schema import ensure_timescale_schema
-from app.domain.services.tenant_export_service import StepUpFactors
 from tests.integration.test_tenant_export_roundtrip import (
-    ADMIN,
     LEAD,
     _database,
     _export,
     _grant,
-    _person,
+    _request_and_run,
     _seed_catalogue,
     _seed_tenant,
     _service,
@@ -173,20 +170,8 @@ def test_the_archive_carries_the_tenants_readings_and_an_import_lists_but_skips_
     )
     dst = _service(target, tmp_path / "dst")
     old_lead = f"{A}-{LEAD}"
-    accepted = dst.request_import(
-        io.BytesIO(archive),
-        size_bytes=len(archive),
-        requester=_person(ADMIN),
-        authenticated_with_api_key=False,
-        member_mapping={old_lead: _grant("new-lead@example.com")},
-        plan_key=None,
-        factors=StepUpFactors(password="pw"),
-        client_ip=None,
-    )
-    assert accepted.verified is None  # REQ-056 §8.4 v1.9: the request does not read the archive
+    finished = _request_and_run(dst, archive, {old_lead: _grant("new-lead@example.com")})
 
-    finished = run_async(dst.run_import(accepted.key or ""))
-
-    assert finished is not None and finished.status == "completed", finished
+    assert finished.status == "completed", finished
     assert finished.verified is True  # the signature covers the readings part's hash
     assert finished.report["not_imported:timeseries/readings.csv"] == len(expected)

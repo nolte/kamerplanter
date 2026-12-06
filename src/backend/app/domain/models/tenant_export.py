@@ -14,7 +14,7 @@ only comes into being during the run).
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -29,12 +29,23 @@ type TenantExportOrigin = Literal["tenant_management", "platform_admin"]
 #: (the archive is gone after NFR-011 R-05).
 type TenantExportStatus = Literal["pending", "running", "completed", "failed", "expired"]
 
-#: ``validating`` (checksums, format, catalogue references) → ``running`` (the new tenant's key is
-#: recorded, the tenant exists and documents are being written) → ``completed`` / ``failed``.
-#: ``cleanup_pending``: the run failed and its rollback could not remove everything; the tenant is
-#: still ``importing`` (unreachable) and ``target_tenant_key`` names it until the hourly sweep has
-#: erased it through the tenant-erasure inventory, then the request ends ``failed`` (SEC-R2-03).
-type TenantImportStatus = Literal["pending", "validating", "running", "completed", "failed", "cleanup_pending"]
+#: The pre-check (F-17, #3140): ``pending`` (upload stored, pre-check dispatched) → ``validating`` (the worker reads
+#: the archive with every check that needs no plan) → ``awaiting_start`` (origin, ``verified`` and the member preview
+#: are on the record, the upload is kept; no tenant exists) — or ``failed`` with the archive's code.
+#: The start: ``awaiting_start`` → ``queued`` (an admin with a fresh confirmation sent mapping and plan) →
+#: ``running`` (the worker re-reads the stored upload; the new tenant's key is recorded before it is founded) →
+#: ``completed``. A run that fails after the start founds nothing and returns to ``awaiting_start`` with its code
+#: (the upload is kept, the record is startable again). ``cleanup_pending``: its rollback could not remove
+#: everything; the tenant is still ``importing`` (unreachable) and ``target_tenant_key`` names it until the hourly
+#: sweep has erased it through the tenant-erasure inventory (SEC-R2-03), then the record is startable again — or
+#: ``failed`` when it has no upload left.
+type TenantImportStatus = Literal[
+    "pending", "validating", "awaiting_start", "queued", "running", "completed", "failed", "cleanup_pending"
+]
+
+#: D2 (F-17, 2026-11-27) — a platform admin's step-up for one archive lets that admin, and only that admin, see the
+#: archive's member names and start the import for this long.
+IMPORT_CONFIRMATION_TTL = timedelta(hours=1)
 
 #: The only failure reasons a requester reads on the record (never an exception text). ``too_large``: past the
 #: export limit (the smaller of quota + 10 % and the import limit) or no space left to write it; ``not_importable``:
@@ -90,18 +101,58 @@ class TenantImportMemberGrant(BaseModel):
     admin_scopes: list[AdminScope] = Field(default_factory=list)
 
 
+class TenantImportConfirmation(BaseModel):
+    """One platform admin's step-up for the archive of an import record (F-17 acceptance-3, D2).
+
+    Bound to the admin who gave it and valid :data:`IMPORT_CONFIRMATION_TTL` from ``confirmed_at``: it shows that
+    admin the member names and admits that admin's start. The upload's own step-up is the uploader's confirmation.
+    """
+
+    confirmed_by_user_key: str
+    confirmed_at: datetime
+
+
+class TenantImportPreviewMember(BaseModel):
+    """One line of the archive's ``members.jsonl`` as the pre-check shows it (F-17 acceptance-1).
+
+    ``user_key`` is the member's key in the archive — on this one installation the key of an account here — and the
+    key the start's ``member_mapping`` names. ``role`` and ``admin_scopes`` are the archive's: a pre-selection for the
+    admin, never a grant (SEC-003). The display name is personal data: shown only to an admin with a fresh
+    confirmation of their own, never logged or audited.
+    """
+
+    user_key: str
+    display_name: str | None = None
+    role: str
+    admin_scopes: list[str] = Field(default_factory=list)
+
+
 class TenantImportRequest(BaseModel):
     """One import of a tenant archive by a platform admin (REQ-056 §13.5)."""
 
     key: str | None = Field(default=None, alias="_key")
+    #: The platform admin who uploaded the archive (stays the uploader whoever starts it, F-17 acceptance-4).
     requested_by_user_key: str
     status: TenantImportStatus = "pending"
     #: The format the import reads (``kamerplanter-tenant-export/1``); the reader refuses any other.
     source_format: str
-    #: The uploaded archive until the run ends (deleted on completion and on failure).
+    #: The uploaded archive: kept from the upload through the pre-check and every failed start (F-17 acceptance-6),
+    #: deleted when the import completes or the record ends ``failed``.
     upload_storage_key: str | None = None
-    #: ``member_mapping`` resolved at request time: archive user key → account and confirmed role.
+    #: ``member_mapping`` resolved at the start: archive user key → account and confirmed role. Emptied when the run
+    #: ends, whatever its outcome.
     member_grants: dict[str, TenantImportMemberGrant] = Field(default_factory=dict)
+    #: Origin of the archive: ``name`` and ``slug`` of ``tenant.json`` (F-17 acceptance-1), from the pre-check.
+    source_name: str | None = None
+    source_slug: str | None = None
+    #: The archive's members (``members.jsonl``), from the pre-check; emptied when the record ends.
+    member_preview: list[TenantImportPreviewMember] = Field(default_factory=list)
+    #: The admins' step-ups for this archive, at most one per admin; expired ones are dropped on the next
+    #: confirmation, all of them when the record ends.
+    confirmations: list[TenantImportConfirmation] = Field(default_factory=list)
+    #: The platform admin who started the import last: the acting admin of the run (audit actor, fallback owner).
+    started_by_user_key: str | None = None
+    started_at: datetime | None = None
     #: The archive carried this installation's valid signature (SEC-003); ``False`` = unverified. ``None`` until the
     #: worker has read the archive: the upload answer no longer opens it (REQ-056 §8.4 v1.9, #3140).
     verified: bool | None = None

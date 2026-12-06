@@ -984,6 +984,45 @@ class TenantImportRefusedError(KamerplanterError):
         )
 
 
+class ImportConfirmationRequiredError(KamerplanterError):
+    """F-17 (D2, #3140) — the admin has no own confirmation of this archive younger than one hour (401).
+
+    The step-up refusal of the start route: the start carries no factors of its own; the admin confirms first with
+    ``POST /admin/platform/tenant-imports/{import_key}/confirm`` (the uploader's upload counts as their confirmation).
+    Its own code, so a client opens the confirmation instead of reading it as a wrong password.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="Confirm this archive with your step-up first; a confirmation is valid for one hour.",
+            error_code="IMPORT_CONFIRMATION_REQUIRED",
+            status_code=401,
+            details=[
+                {
+                    "field": "step_up",
+                    "reason": "Confirm the archive (POST /api/v1/admin/platform/tenant-imports/{import_key}/confirm).",
+                    "code": "IMPORT_CONFIRMATION_REQUIRED",
+                }
+            ],
+        )
+
+
+class ImportNotStartableError(KamerplanterError):
+    """F-17 (#3140) — the import is not waiting for its start (409).
+
+    Its pre-check still runs or failed, it was started already, it completed, its half tenant is still being erased
+    (``cleanup_pending``), or the stale sweep ended it and deleted the upload.
+    """
+
+    def __init__(self, status: str) -> None:
+        super().__init__(
+            message="This import is not waiting for its start.",
+            error_code="IMPORT_NOT_STARTABLE",
+            status_code=409,
+            details=[{"field": "status", "reason": status, "code": "IMPORT_NOT_STARTABLE"}],
+        )
+
+
 class InvalidFileTypeError(KamerplanterError):
     """NFR-013 §5.1 steps 2 & 3 — type not allowed, or content/MIME mismatch."""
 

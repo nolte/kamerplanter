@@ -40,7 +40,7 @@ from app.domain.models.membership import Membership
 from app.domain.models.plan import Plan, PlanLimits
 from app.domain.models.tenant import Tenant
 from app.domain.models.tenant_erasure import TenantErasureEntry
-from app.domain.models.tenant_export import TenantExportRequest, TenantImportRequest
+from app.domain.models.tenant_export import TenantExportRequest, TenantImportConfirmation, TenantImportRequest
 from app.domain.models.user import User
 from app.domain.services.entitlement_service import EntitlementService
 from app.domain.services.tenant_export_service import StepUpFactors, TenantExportService
@@ -51,6 +51,8 @@ LEAD = User.model_validate({"_key": "u-lead", "email": "lead@example.com", "disp
 GROWER = User.model_validate({"_key": "u-grower", "email": "grower@example.com", "display_name": "Grower"})
 STRANGER = User.model_validate({"_key": "u-x", "email": "x@example.com", "display_name": "X"})
 ADMIN = User.model_validate({"_key": "u-admin", "email": "admin@example.com", "display_name": "Admin"})
+#: A second platform admin (F-17 acceptance-3/-4: confirmation and start by someone other than the uploader).
+ADMIN_B = User.model_validate({"_key": "u-admin-b", "email": "admin-b@example.com", "display_name": "Admin B"})
 ROBOT = User.model_validate(
     {"_key": "u-robot", "email": "robot@example.com", "display_name": "Robot", "account_type": "service"}
 )
@@ -155,18 +157,41 @@ class _Imports:
             return None
         return self.update_fields(key, {"status": "validating", "updated_at": now})
 
+    def claim_start(self, key: str, fields: dict[str, Any]) -> TenantImportRequest | None:
+        row = self.rows.get(key)
+        if row is None or row.status != "awaiting_start":
+            return None
+        return self.update_fields(key, {**fields, "status": "queued"})
+
+    def claim_started_run(self, key: str, now: datetime) -> TenantImportRequest | None:
+        row = self.rows.get(key)
+        if row is None or row.status != "queued":
+            return None
+        return self.update_fields(key, {"status": "running", "updated_at": now})
+
+    def add_confirmation(
+        self, key: str, *, user_key: str, confirmed_at: datetime, valid_after: datetime
+    ) -> TenantImportRequest | None:
+        row = self.rows.get(key)
+        if row is None:
+            return None
+        kept = [c for c in row.confirmations if c.confirmed_by_user_key != user_key and c.confirmed_at > valid_after]
+        mine = TenantImportConfirmation(confirmed_by_user_key=user_key, confirmed_at=confirmed_at)
+        return self.update_fields(key, {"confirmations": [*kept, mine], "updated_at": confirmed_at})
+
     def update_fields(self, key: str, fields: dict[str, Any]) -> TenantImportRequest | None:
+        """Validated like the stored document is read back: nested values (grants, preview) become models."""
         if key not in self.rows:
             return None
-        self.rows[key] = self.rows[key].model_copy(update=fields)
+        self.rows[key] = TenantImportRequest.model_validate({**self.rows[key].model_dump(by_alias=True), **fields})
         return self.rows[key]
 
     def list_stale_active(self, before: datetime) -> list[TenantImportRequest]:
+        active = ("pending", "validating", "awaiting_start", "queued", "running")
         return [
             r
             for r in self.rows.values()
-            if r.status == "cleanup_pending"
-            or (r.status in ("pending", "validating", "running") and (r.updated_at or r.requested_at) <= before)
+            if r.status == "cleanup_pending" or (r.status in active and (r.updated_at or r.requested_at) <= before)
         ]
 
     def delete_finished_before(self, before: datetime) -> int:
@@ -373,6 +398,7 @@ def world():
         _membership("u-robot", "t-1", TenantRole.LEAD, [AdminScope.MANAGEMENT]),
         _membership("u-x", "t-2", TenantRole.LEAD, [AdminScope.MANAGEMENT]),
         _membership("u-admin", "platform", TenantRole.LEAD, [AdminScope.MANAGEMENT]),
+        _membership("u-admin-b", "platform", TenantRole.LEAD, [AdminScope.MANAGEMENT]),
     )
     clock = SimpleNamespace(now=NOW)
     exports = _Exports()
@@ -392,7 +418,7 @@ def world():
             import_repo=imports,  # type: ignore[arg-type]
             tenant_repo=tenants,  # type: ignore[arg-type]
             membership_repo=memberships,  # type: ignore[arg-type]
-            user_repo=_Users(LEAD, GROWER, STRANGER, ADMIN),  # type: ignore[arg-type]
+            user_repo=_Users(LEAD, GROWER, STRANGER, ADMIN, ADMIN_B),  # type: ignore[arg-type]
             tenant_service=tenant_service,  # type: ignore[arg-type]
             storage=storage,  # type: ignore[arg-type]
             step_up_verifier=step_up,  # type: ignore[arg-type]
@@ -596,8 +622,6 @@ class TestImportRefusals:
                 size_bytes=9,
                 requester=LEAD,
                 authenticated_with_api_key=False,
-                member_mapping={},
-                plan_key=None,
                 factors=StepUpFactors(password="right"),
                 client_ip=None,
             )
@@ -610,11 +634,9 @@ class TestImportRefusals:
             size_bytes=9,
             requester=ADMIN,
             authenticated_with_api_key=False,
-            member_mapping={},
-            plan_key=None,
             factors=StepUpFactors(password="right"),
             client_ip=None,
-        )
+        ).request
         assert world.step_up.calls[0]["action"] == "tenant_import"
         assert (accepted.status, accepted.verified) == ("pending", None)
 
@@ -671,23 +693,62 @@ def _archive_bytes(
     return buffer.getvalue()
 
 
-def _import(service: TenantExportService, data: bytes, mapping: dict[str, Any] | None = None, **kw: Any):
+def _upload(service: TenantExportService, data: bytes, *, requester: User = ADMIN, password: str | None = "right"):
+    """The upload (F-17: the pre-check's start, no mapping, no plan) — the stored record."""
     return service.request_import(
         io.BytesIO(data),
         size_bytes=len(data),
-        requester=ADMIN,
+        requester=requester,
+        authenticated_with_api_key=False,
+        factors=StepUpFactors(password=password),
+        client_ip=None,
+    ).request
+
+
+def _prechecked(service: TenantExportService, data: bytes, **kw: Any) -> TenantImportRequest:
+    """Upload *data* and run the worker's pre-check; the record it ended with (``awaiting_start`` or ``failed``)."""
+    uploaded = _upload(service, data, **kw)
+    checked = run_async(service.run_import(uploaded.key or ""))
+    assert checked is not None
+    return checked
+
+
+def _start(
+    service: TenantExportService,
+    import_key: str,
+    mapping: dict[str, Any] | None = None,
+    *,
+    plan_key: str | None = None,
+    requester: User = ADMIN,
+) -> TenantImportRequest:
+    return service.start_tenant_import(
+        import_key,
+        requester=requester,
         authenticated_with_api_key=False,
         member_mapping=mapping if mapping is not None else {},
-        plan_key=kw.pop("plan_key", None),
-        factors=StepUpFactors(password=kw.pop("password", "right")),
-        client_ip=None,
-    )
+        plan_key=plan_key,
+    ).request
+
+
+def _import(service: TenantExportService, data: bytes, mapping: dict[str, Any] | None = None, **kw: Any):
+    """Upload, pre-check and start *data* — the record queued for its run (the start's refusals propagate)."""
+    plan_key = kw.pop("plan_key", None)
+    checked = _prechecked(service, data, **kw)
+    assert checked.status == "awaiting_start", checked.failure_entries
+    return _start(service, checked.key or "", mapping, plan_key=plan_key)
 
 
 def _run(service: TenantExportService, data: bytes, mapping: dict[str, Any] | None = None, **kw: Any):
-    """Upload *data*, then run the import as the worker does; the record the run ended with."""
-    accepted = _import(service, data, mapping, **kw)
-    finished = run_async(service.run_import(accepted.key or ""))
+    """Upload *data*, pre-check it and — when it waits for its start — start and run it as the worker does.
+
+    The record the last step ended with: ``failed`` from the pre-check, else what the run left.
+    """
+    plan_key = kw.pop("plan_key", None)
+    checked = _prechecked(service, data, **kw)
+    if checked.status != "awaiting_start":
+        return checked
+    started = _start(service, checked.key or "", mapping, plan_key=plan_key)
+    finished = run_async(service.run_import(started.key or ""))
     assert finished is not None
     return finished
 
@@ -704,10 +765,10 @@ class TestTheArchiveIsAuthenticated:
 
     def test_an_archive_this_installation_signed_is_verified(self, world) -> None:
         service = world.build(signing_key=SIGNING_KEY)
-        accepted = _import(service, _archive_bytes())
+        accepted = _upload(service, _archive_bytes())
         assert accepted.verified is None  # REQ-056 §8.4 v1.9: the request does not read the archive
 
-        run_async(service.run_import(accepted.key or ""))
+        run_async(service.run_import(accepted.key or ""))  # F-17: the pre-check reads it
 
         assert world.imports.rows[accepted.key or ""].verified is True
 
@@ -771,7 +832,8 @@ class TestProvenanceReferencesNeverRefuse:
         finished = _run(service, _archive_bytes(locations=[self._BED]))
 
         assert finished.status == "completed", finished.failure_entries
-        assert listed == [[]], "the verification must not list a provenance key as missing"
+        # F-17: the pre-check and the started run each verify the archive once.
+        assert listed == [[], []], "the verification must not list a provenance key as missing"
         # F-32 review SCR-001: the document check validates the row as written, so the verification resolves the
         # provenance keys too (in the same one pass, D7) - a key the target has must not be cleared there.
         assert {asked[0] for asked in store.asked} >= {"bed_templates", "substrates"}
@@ -795,9 +857,8 @@ class TestProvenanceReferencesNeverRefuse:
         monkeypatch.setattr(TenantImportEngine, "_catalogue_needs", needs)
         monkeypatch.setattr(TenantExportService, "_catalogue_rows", rows)
         service = world.build()
-        monkeypatch.setattr(service, "import_archive", _imported)
 
-        _run(service, _archive_bytes(locations=[self._BED]))
+        _prechecked(service, _archive_bytes(locations=[self._BED]))  # one verification
 
         assert calls == {"needs": 1, "rows": 1}
 
@@ -831,12 +892,12 @@ class TestTheStepUpComesFirstAndNamesTheArchive:
         import hashlib
 
         data = _archive_bytes()
-        _import(world.build(), data)
+        _upload(world.build(), data)
         assert world.step_up.calls[-1]["target"] == "archive:" + hashlib.sha256(data).hexdigest()[:32]
 
     def test_a_failed_step_up_answers_before_the_upload_is_parsed(self, world) -> None:
         with pytest.raises(UnauthorizedError):
-            _import(world.build(), b"not a zip at all", password="wrong")
+            _upload(world.build(), b"not a zip at all", password="wrong")
 
 
 class TestImportedObjectsAreChecked:
@@ -1008,10 +1069,10 @@ class TestTheSmallerRoundTwoFindings:
 
     def test_the_import_state_is_never_read_with_an_api_key(self, world) -> None:
         """I6 — like every other route of the export and import, the import's state is for a person."""
-        created = _import(world.build(), _archive_bytes())
+        created = _upload(world.build(), _archive_bytes())
         with pytest.raises(ForbiddenError):
             world.build().get_import(created.key or "", requester=ADMIN, authenticated_with_api_key=True)
-        assert world.build().get_import(created.key or "", requester=ADMIN).key == created.key
+        assert world.build().get_import(created.key or "", requester=ADMIN).request.key == created.key
 
     def test_a_deactivated_account_is_no_member_to_map(self, world) -> None:
         """I8 — the mapping refuses an account that can no longer sign in."""
@@ -1141,10 +1202,11 @@ class TestTheTargetPlansQuotasAreCheckedBeforeTheWrite:
 
     def _refused(self, world, service: TenantExportService, data: bytes, mapping: dict[str, Any], code: str) -> Any:
         finished = _run(service, data, mapping, plan_key="small")
-        # Nothing is founded or written, the upload is gone; the failure is audited with the dimension's code.
-        assert (finished.status, finished.failure_reason, finished.target_tenant_key) == ("failed", code, None)
+        # Nothing is founded or written; the failure is audited with the dimension's code. F-17 acceptance-6: the
+        # stored upload is kept and the record waits for its start again.
+        assert (finished.status, finished.failure_reason, finished.target_tenant_key) == ("awaiting_start", code, None)
         assert world.tenant_service.founded == []
-        assert not any(key.startswith("tenant-imports/") for key in world.storage.objects)
+        assert finished.upload_storage_key in world.storage.objects
         assert world.audit.rows[-1]["outcome"] == f"failed:{code}"
         return finished
 
@@ -1154,9 +1216,26 @@ class TestTheTargetPlansQuotasAreCheckedBeforeTheWrite:
         assert len(world.tenant_service.founded) == 1, finished.failure_reason  # the quotas let it reach the founding
 
     def test_more_accounts_than_the_plan_admits_are_refused_with_member_limit_reached(self, world) -> None:
-        service, _ = _quota_service(world, members=1)
+        """F-17 acceptance-6 — settled by mapping and plan alone: the start refuses it, the record stays startable."""
+        import hashlib
 
-        self._refused(world, service, _archive_bytes(), VIEWER_MAPPING, "MEMBER_LIMIT_REACHED")
+        from app.common.exceptions import MemberLimitReachedError
+
+        service, _ = _quota_service(world, members=1)
+        data = _archive_bytes()
+        checked = _prechecked(service, data)
+
+        with pytest.raises(MemberLimitReachedError):
+            _start(service, checked.key or "", VIEWER_MAPPING, plan_key="small")
+
+        kept = world.imports.rows[checked.key or ""]
+        assert (kept.status, kept.member_grants, kept.started_by_user_key) == ("awaiting_start", {}, None)
+        assert world.tenant_service.founded == []
+        row = world.audit.rows[-1]
+        assert (row["outcome"], row["archive_sha256"]) == (
+            "refused:MEMBER_LIMIT_REACHED",
+            hashlib.sha256(data).hexdigest(),
+        )
 
     def test_the_owner_from_the_archive_is_one_account_the_plan_admits(self, world) -> None:
         service, _ = _quota_service(world, members=1)
@@ -1219,7 +1298,7 @@ class TestTheTargetPlansQuotasAreCheckedBeforeTheWrite:
         finished = run_async(service.run_import(accepted.key or ""))
 
         assert finished is not None
-        assert (finished.status, finished.failure_reason, finished.target_tenant_key) == ("failed", code, None)
+        assert (finished.status, finished.failure_reason, finished.target_tenant_key) == ("awaiting_start", code, None)
         assert not any(key.startswith("t/") for key in world.storage.objects)
         assert world.audit.rows[-1]["outcome"] == f"failed:{code}"
 
@@ -1745,16 +1824,15 @@ class TestTheUploadDecidesOnlyWhatNeedsNoArchive:
         monkeypatch.setattr(module, "read_tenant_archive", no_reader)
         dispatched: list[str] = []
         service = world.build(dispatch_import=dispatched.append)
-        mapping = {"old-lead": {"email": "lead@example.com", "role": "lead", "admin_scopes": ["management"]}}
 
-        accepted = _import(service, _corrupt_zip(), mapping)
+        accepted = _upload(service, _corrupt_zip())
 
         assert (accepted.status, accepted.verified, accepted.source_format) == (
             "pending",
             None,
             "kamerplanter-tenant-export/1",
         )
-        assert accepted.member_grants["old-lead"].account_key == "u-lead"
+        assert accepted.member_grants == {} and accepted.plan_key is None  # F-17: both come with the start
         assert world.storage.objects[accepted.upload_storage_key or ""] == _corrupt_zip()
         assert dispatched == [accepted.key]
         assert world.audit.rows[-1]["outcome"] == "accepted"
@@ -1768,9 +1846,6 @@ class TestTheUploadDecidesOnlyWhatNeedsNoArchive:
             ({"password": None}, UnauthorizedError),
             ({"password": "wrong"}, UnauthorizedError),
             ({"password": "locked"}, StepUpLockedError),
-            ({"plan_key": "no-such-plan"}, ValidationError),
-            ({"mapping": {"old-lead": {"email": "nobody@example.com", "role": "lead"}}}, TenantImportRefusedError),
-            ({"mapping": {"old-lead": {"email": "lead@example.com", "role": "owner"}}}, TenantImportRefusedError),
             ({"storage": None}, ValidationError),
         ],
         ids=[
@@ -1780,9 +1855,6 @@ class TestTheUploadDecidesOnlyWhatNeedsNoArchive:
             "no-step-up",
             "wrong-step-up",
             "locked-step-up",
-            "unknown-plan",
-            "unknown-account",
-            "invalid-role",
             "no-object-storage",
         ],
     )
@@ -1797,26 +1869,12 @@ class TestTheUploadDecidesOnlyWhatNeedsNoArchive:
                 size_bytes=change.get("size_bytes", 10),
                 requester=change.get("requester", ADMIN),
                 authenticated_with_api_key=change.get("api_key", False),
-                member_mapping=change.get("mapping", {}),
-                plan_key=change.get("plan_key"),
                 factors=StepUpFactors(password=change.get("password", "right")),
                 client_ip=None,
             )
 
         assert world.imports.rows == {}
         assert world.storage.objects == {}
-
-    def test_an_unresolvable_mapping_is_refused_row_exact(self, world) -> None:
-        mapping = {
-            "old-a": {"email": "lead@example.com", "role": "lead"},
-            "old-b": {"email": "nobody@example.com", "role": "lead"},
-            "old-c": {"email": "grower@example.com", "role": "gardener"},
-        }
-        with pytest.raises(TenantImportRefusedError) as refused:
-            _import(world.build(), _corrupt_zip(), mapping)
-
-        assert refused.value.error_code == "IMPORT_MEMBER_NOT_FOUND"
-        assert [detail["reason"] for detail in refused.value.details] == ["old-b", "old-c"]
 
 
 class TestTheWorkerRefusesWhatTheArchiveHolds:
@@ -1844,17 +1902,6 @@ class TestTheWorkerRefusesWhatTheArchiveHolds:
         assert len(finished.failure_entries) == 200
         assert finished.failure_entries[0] == "species/sp-000"
         assert finished.missing_catalog_entries == finished.failure_entries
-
-    def test_a_mapped_key_the_archive_does_not_hold_fails_with_the_key(self, world) -> None:
-        mapping = {
-            "old-lead": {"email": "lead@example.com", "role": "lead", "admin_scopes": ["management"]},
-            "ghost": {"email": "grower@example.com", "role": "grower"},
-        }
-
-        finished = _run(world.build(), _archive_bytes(), mapping)
-
-        self._assert_failed(world, finished, "IMPORT_MEMBER_NOT_FOUND")
-        assert finished.failure_entries == ["ghost"]
 
     def test_the_entries_are_identifiers_never_a_content(self, world) -> None:
         secret = "the-text-of-a-diary-entry"
@@ -1922,8 +1969,6 @@ class TestEarlyRefusalsAreAudited:
                 size_bytes=size,
                 requester=requester,
                 authenticated_with_api_key=False,
-                member_mapping={},
-                plan_key=None,
                 factors=StepUpFactors(password=password),
                 client_ip=None,
             )
@@ -1950,8 +1995,6 @@ def _import_sized(service: TenantExportService, size: int) -> Any:
         size_bytes=size,
         requester=ADMIN,
         authenticated_with_api_key=False,
-        member_mapping={},
-        plan_key=None,
         factors=StepUpFactors(password="right"),
         client_ip=None,
     )
@@ -1977,8 +2020,8 @@ class TestTheRunRefusesARowTheDataModelRejects:
             raise AssertionError("an archive the data model refuses must not reach the writing")
 
         monkeypatch.setattr(service, "import_archive", must_not_write)
-        accepted = _import(service, data)
-        assert accepted.status == "pending"  # F-15 acceptance-5: the upload is answered 202, the run decides
+        accepted = _upload(service, data)
+        assert accepted.status == "pending"  # F-15 acceptance-5: the upload is answered 202, the pre-check decides
 
         with structlog.testing.capture_logs() as logs:
             finished = run_async(service.run_import(accepted.key or ""))
@@ -2095,7 +2138,8 @@ class TestTheRunRefusesARowTheDataModelRejects:
             assert finished.status == "completed", finished.failure_entries
             return len(beats)
 
-        assert touches(1) - touches(10**9) == 4  # one site and three plants
+        # One site and three plants, in the pre-check and once more in the started run (F-17).
+        assert touches(1) - touches(10**9) == 8
 
 
 class TestTheFoundingTakesTenantJsonAsStated:
@@ -2161,3 +2205,463 @@ class TestTheFoundingTakesTenantJsonAsStated:
 
 def _reasons_of(exc: KamerplanterError) -> list[str]:
     return [str(detail["reason"]) for detail in exc.details]
+
+
+# ── F-17 (#3140) — pre-check, confirmation and start ─────────────────
+
+
+#: Two archived members; the archive's roles are a pre-selection, never a grant (SEC-003).
+_TWO_MEMBERS = [
+    {
+        "user_key": "old-lead",
+        "display_name": "Old Lead",
+        "role": "lead",
+        "admin_scopes": ["management"],
+        "joined_at": "2026-01-01",
+    },
+    {"user_key": "old-grower", "display_name": "Old Grower", "role": "grower", "joined_at": "2026-02-01"},
+]
+
+#: The first member mapped as viewer: no mapped lead with management, so the acting admin owns the new tenant.
+_VIEWER_ONLY = {"old-lead": {"email": "lead@example.com", "role": "viewer", "admin_scopes": []}}
+
+
+class _RecordingImport:
+    """``import_archive`` that records who acts and what it imports, and writes nothing."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    async def __call__(self, archive: Any, **kwargs: Any) -> Any:
+        from app.domain.models.tenant_export import TenantImportOutcome
+
+        self.calls.append({"archive": archive, **kwargs})
+        return TenantImportOutcome(tenant_key="t-new")
+
+
+def _confirm(service: TenantExportService, import_key: str, requester: User, **factors: Any) -> Any:
+    return service.confirm_tenant_import(
+        import_key,
+        requester=requester,
+        authenticated_with_api_key=False,
+        factors=StepUpFactors(**(factors or {"password": "right"})),
+        client_ip=None,
+    )
+
+
+class TestThePreCheckShowsTheArchiveAndFoundsNothing:
+    """acceptance-1 — the upload stores a pre-check record; the worker fills origin, signature and members."""
+
+    def test_the_precheck_fills_origin_verified_and_members(self, world) -> None:
+        service = world.build(signing_key=SIGNING_KEY)
+        uploaded = _upload(service, _archive_bytes(members=_TWO_MEMBERS))
+        assert (uploaded.status, uploaded.source_name, uploaded.member_preview) == ("pending", None, [])
+
+        checked = run_async(service.run_import(uploaded.key or ""))
+
+        assert checked is not None and checked.status == "awaiting_start"
+        assert (checked.source_name, checked.source_slug, checked.verified) == ("Garden", "garden", True)
+        assert [(m.user_key, m.display_name, m.role, m.admin_scopes) for m in checked.member_preview] == [
+            ("old-lead", "Old Lead", "lead", ["management"]),
+            ("old-grower", "Old Grower", "grower", []),
+        ]
+        # No tenant before the start; the upload is kept for it.
+        assert world.tenant_service.founded == [] and checked.target_tenant_key is None
+        assert (
+            world.storage.objects[checked.upload_storage_key or ""]
+            == world.storage.objects[f"tenant-imports/{checked.key}.zip"]
+        )
+        assert checked.member_grants == {} and checked.started_by_user_key is None
+
+    def test_a_second_delivery_of_the_task_changes_nothing(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+
+        again = run_async(service.run_import(checked.key or ""))
+
+        assert again == checked
+        assert world.tenant_service.founded == []
+
+    def test_the_preview_texts_are_printable_and_bounded(self, world) -> None:
+        members = [{"user_key": "old-lead", "display_name": "Ev‮il\x1b[31m" + "x" * 400, "role": "lead"}]
+        checked = _prechecked(world.build(), _archive_bytes(members=members))
+
+        (member,) = checked.member_preview
+        assert member.display_name is not None and member.display_name.startswith("Evil[31m")
+        assert len(member.display_name) <= 256
+
+    def test_the_names_are_never_logged_or_audited(self, world) -> None:
+        import structlog
+
+        service = world.build()
+        with structlog.testing.capture_logs() as logs:
+            checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+            _confirm(service, checked.key or "", ADMIN_B)
+            service.get_import(checked.key or "", requester=ADMIN_B)
+        assert "Old Lead" not in repr(logs) + repr(world.audit.rows)
+
+
+class TestTheConfirmingAdminStartsWithinTheHour:
+    """acceptance-2 — the uploader starts from the preview without a new upload and without new factors."""
+
+    def test_the_uploader_starts_59_minutes_after_the_step_up(self, world, monkeypatch) -> None:
+        service = world.build()
+        recording = _RecordingImport()
+        monkeypatch.setattr(service, "import_archive", recording)
+        data = _archive_bytes(members=_TWO_MEMBERS)
+        checked = _prechecked(service, data)
+        stored_key = checked.upload_storage_key
+        world.clock.now = NOW + timedelta(minutes=59)
+
+        started = _start(service, checked.key or "", OWNER_MAPPING)
+
+        assert started.status == "queued"
+        assert len(world.step_up.calls) == 1  # the upload's step-up only: the start sends no factors
+        assert started.upload_storage_key == stored_key  # the stored upload is the one the run imports
+        finished = run_async(service.run_import(started.key or ""))
+        assert finished is not None and finished.status == "completed"
+        (call,) = recording.calls
+        assert call["actor_user_key"] == "u-admin"
+        assert [m.user_key for m in call["archive"].members] == ["old-lead", "old-grower"]
+        # Completed: the upload is gone, and with it the names, grants and confirmations.
+        assert stored_key not in world.storage.objects
+        assert (finished.member_preview, finished.member_grants, finished.confirmations) == ([], {}, [])
+
+    def test_the_run_refuses_an_upload_that_changed_since_the_confirmation(self, world, monkeypatch) -> None:
+        """The start is bound to the archive's hash: other bytes in the storage are not imported."""
+        service = world.build()
+        monkeypatch.setattr(service, "import_archive", _RecordingImport())
+        started = _import(service, _archive_bytes())
+        world.storage.objects[started.upload_storage_key or ""] = _archive_bytes(site={"name": "Swapped"})
+
+        finished = run_async(service.run_import(started.key or ""))
+
+        assert finished is not None
+        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_CHECKSUM_MISMATCH")
+
+
+class TestNamesAndStartNeedAnOwnFreshConfirmation:
+    """acceptance-3 — D2 and decision B: one hour, bound to the admin who confirmed."""
+
+    def test_another_admin_sees_no_names_and_cannot_start(self, world) -> None:
+        import hashlib
+
+        service = world.build()
+        data = _archive_bytes(members=_TWO_MEMBERS)
+        checked = _prechecked(service, data)
+
+        view = service.get_import(checked.key or "", requester=ADMIN_B)
+        assert (view.members_visible, view.confirmed_until) == (False, None)
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, checked.key or "", OWNER_MAPPING, requester=ADMIN_B)
+
+        assert (refused.value.error_code, refused.value.status_code) == ("IMPORT_CONFIRMATION_REQUIRED", 401)
+        row = world.audit.rows[-1]
+        assert (row["outcome"], row["actor_user_key"], row["archive_sha256"]) == (
+            "refused:IMPORT_CONFIRMATION_REQUIRED",
+            "u-admin-b",
+            hashlib.sha256(data).hexdigest(),
+        )
+        assert world.imports.rows[checked.key or ""].status == "awaiting_start"
+
+    def test_the_uploader_after_61_minutes_sees_no_names_and_cannot_start(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        assert service.get_import(checked.key or "", requester=ADMIN).confirmed_until == NOW + timedelta(hours=1)
+        world.clock.now = NOW + timedelta(minutes=61)
+
+        assert service.get_import(checked.key or "", requester=ADMIN).members_visible is False
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, checked.key or "", OWNER_MAPPING)
+        assert refused.value.error_code == "IMPORT_CONFIRMATION_REQUIRED"
+
+    def test_an_own_confirmation_grants_names_and_start_for_one_hour(self, world, monkeypatch) -> None:
+        import hashlib
+
+        service = world.build()
+        monkeypatch.setattr(service, "import_archive", _RecordingImport())
+        data = _archive_bytes(members=_TWO_MEMBERS)
+        checked = _prechecked(service, data)
+        world.clock.now = NOW + timedelta(minutes=30)
+
+        confirmed = _confirm(service, checked.key or "", ADMIN_B)
+
+        target = "archive:" + hashlib.sha256(data).hexdigest()[:32]
+        assert world.step_up.calls[-1] == {"user": "u-admin-b", "action": "tenant_import", "target": target}
+        assert (confirmed.members_visible, confirmed.confirmed_until) == (True, NOW + timedelta(minutes=90))
+        assert world.audit.rows[-1]["outcome"] == "confirmed"
+        # The uploader's own confirmation is untouched by another admin's.
+        assert service.get_import(checked.key or "", requester=ADMIN).members_visible is True
+        world.clock.now = NOW + timedelta(minutes=89)
+        assert _start(service, checked.key or "", OWNER_MAPPING, requester=ADMIN_B).status == "queued"
+
+    def test_a_failed_confirmation_grants_nothing_and_is_audited(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+
+        with pytest.raises(UnauthorizedError):
+            _confirm(service, checked.key or "", ADMIN_B, password="wrong")
+
+        assert world.imports.rows[checked.key or ""].confirmations[-1].confirmed_by_user_key == "u-admin"
+        assert world.audit.rows[-1]["outcome"] == "refused:UNAUTHORIZED"
+
+    def test_an_account_without_a_password_confirms_with_a_code_mailed_for_the_archive(self, world) -> None:
+        """The real verifier: a code issued for this archive's target confirms; one for another archive does not."""
+        import hashlib
+
+        from app.data_access.external.step_up_code_store import MemoryStepUpCodeStore
+        from app.data_access.external.step_up_throttle import MemoryStepUpThrottleStore
+        from app.domain.services.step_up_service import StepUpVerifier
+        from tests.support.step_up import AdmitEveryTarget
+
+        verifier = StepUpVerifier(
+            MemoryStepUpThrottleStore(),
+            code_store=MemoryStepUpCodeStore(),
+            reauth_store=MemoryStepUpCodeStore(),
+            code_secret="s" * 32,
+            target_policy=AdmitEveryTarget(),
+        )
+        assert ADMIN_B.password_hash is None
+        data = _archive_bytes()
+        checked = _prechecked(world.build(), data)
+        service = world.build()
+        service._step_up = verifier
+        target = "archive:" + hashlib.sha256(data).hexdigest()[:32]
+
+        other, _ = verifier.issue_code(
+            ADMIN_B,
+            action="tenant_import",
+            target="archive:" + "0" * 32,
+            authenticated_with_api_key=False,
+            client_ip=None,
+        )
+        with pytest.raises(UnauthorizedError):
+            _confirm(service, checked.key or "", ADMIN_B, code=other)
+        verifier._code_store = MemoryStepUpCodeStore()  # past the one-minute wait for a second code
+        code, _ = verifier.issue_code(
+            ADMIN_B, action="tenant_import", target=target, authenticated_with_api_key=False, client_ip=None
+        )
+
+        assert _confirm(service, checked.key or "", ADMIN_B, code=code).members_visible is True
+
+    def test_a_record_past_its_precheck_failure_cannot_be_confirmed(self, world) -> None:
+        service = world.build()
+        failed = _prechecked(service, _corrupt_zip())
+        assert failed.status == "failed"
+
+        with pytest.raises(KamerplanterError) as refused:
+            _confirm(service, failed.key or "", ADMIN_B)
+        assert (refused.value.error_code, refused.value.status_code) == ("IMPORT_NOT_STARTABLE", 409)
+        assert world.step_up.calls[-1]["user"] == "u-admin"  # no step-up was asked of the refused admin
+
+
+class TestTheStarterIsTheActingAdmin:
+    """acceptance-4 — upload by A, confirmation and start by B: B acts, A stays the uploader."""
+
+    def _started_by_b(self, world, service: TenantExportService, mapping: dict[str, Any]) -> TenantImportRequest:
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        _confirm(service, checked.key or "", ADMIN_B)
+        return _start(service, checked.key or "", mapping, requester=ADMIN_B)
+
+    def test_the_starter_is_actor_and_owner_and_the_uploader_stays(self, world, monkeypatch) -> None:
+        service = world.build()
+        asked: list[dict[str, Any]] = []
+
+        def found(**kwargs: Any) -> None:
+            asked.append(kwargs)
+            raise _FoundedError(kwargs["tenant_key"])
+
+        monkeypatch.setattr(world.tenant_service, "found_imported_tenant", found)
+        started = self._started_by_b(world, service, _VIEWER_ONLY)
+        assert (started.requested_by_user_key, started.started_by_user_key) == ("u-admin", "u-admin-b")
+
+        run_async(service.run_import(started.key or ""))
+
+        (founding,) = asked
+        assert (founding["actor_user_key"], founding["owner_user_key"]) == ("u-admin-b", "u-admin-b")
+        assert world.imports.rows[started.key or ""].requested_by_user_key == "u-admin"
+
+    def test_tenant_imported_names_the_starter(self, world, monkeypatch) -> None:
+        service = world.build()
+        recording = _RecordingImport()
+        monkeypatch.setattr(service, "import_archive", recording)
+        started = self._started_by_b(world, service, OWNER_MAPPING)
+
+        finished = run_async(service.run_import(started.key or ""))
+
+        assert finished is not None and finished.status == "completed"
+        assert recording.calls[0]["actor_user_key"] == "u-admin-b"
+        imported = [r for r in world.audit.rows if r["action"] == SecurityAuditAction.TENANT_IMPORTED]
+        assert [r["actor_user_key"] for r in imported] == ["u-admin-b"]
+        assert (finished.requested_by_user_key, finished.started_by_user_key) == ("u-admin", "u-admin-b")
+
+    def test_a_failed_run_is_audited_with_the_starter(self, world) -> None:
+        service = world.build()  # the double's founding raises: the run fails after the start
+        started = self._started_by_b(world, service, _VIEWER_ONLY)
+
+        run_async(service.run_import(started.key or ""))
+
+        row = world.audit.rows[-1]
+        assert (row["outcome"], row["actor_user_key"]) == ("failed:IMPORT_FAILED", "u-admin-b")
+
+
+class TestTheRoleIsTheStartsNeverTheArchives:
+    """acceptance-5 — SEC-003: the archive says lead with management; the start says viewer, and viewer it is."""
+
+    def test_the_grant_follows_the_start_request(self, world, monkeypatch) -> None:
+        service = world.build()
+        recording = _RecordingImport()
+        monkeypatch.setattr(service, "import_archive", recording)
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        assert checked.member_preview[0].role == "lead"
+
+        started = _start(service, checked.key or "", _VIEWER_ONLY)
+        run_async(service.run_import(started.key or ""))
+
+        grant = recording.calls[0]["member_grants"]["old-lead"]
+        assert (grant.account_key, grant.role, grant.admin_scopes) == ("u-lead", TenantRole.VIEWER, [])
+        assert "old-grower" not in recording.calls[0]["member_grants"]  # unmapped: pseudonymised by the import
+
+
+class TestARefusedOrFailedStartLeavesTheRecordStartable:
+    """acceptance-6 — nothing founded, the code in the audit, the same record startable without a new upload."""
+
+    @pytest.mark.parametrize(
+        ("mapping", "plan_key", "code", "rows"),
+        [
+            ({}, "no-such-plan", "VALIDATION_ERROR", None),
+            (
+                {
+                    "old-lead": {"email": "lead@example.com", "role": "lead"},
+                    "old-grower": {"email": "nobody@example.com", "role": "grower"},
+                    "ghost": {"email": "grower@example.com", "role": "grower"},
+                },
+                None,
+                "IMPORT_MEMBER_NOT_FOUND",
+                ["ghost", "old-grower"],
+            ),
+            (
+                {"old-lead": {"email": "grower@example.com", "role": "gardener"}},
+                None,
+                "IMPORT_MEMBER_NOT_FOUND",
+                ["old-lead"],
+            ),
+        ],
+        ids=["unknown-plan", "no-account-and-no-member", "invalid-role"],
+    )
+    def test_a_refused_start_founds_nothing_and_stays_startable(
+        self, world, monkeypatch, mapping: dict[str, Any], plan_key: str | None, code: str, rows: list[str] | None
+    ) -> None:
+        """Rewritten from F-15's request-time test: plan and mapping are the start's refusals now."""
+        import hashlib
+
+        service = world.build()
+        monkeypatch.setattr(service, "import_archive", _RecordingImport())
+        data = _archive_bytes(members=_TWO_MEMBERS)
+        checked = _prechecked(service, data)
+
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, checked.key or "", mapping, plan_key=plan_key)
+
+        assert refused.value.error_code == code
+        if rows is not None:
+            assert [detail["reason"] for detail in refused.value.details] == rows
+        kept = world.imports.rows[checked.key or ""]
+        assert (kept.status, kept.member_grants, kept.upload_storage_key) == (
+            "awaiting_start",
+            {},
+            checked.upload_storage_key,
+        )
+        assert world.tenant_service.founded == []
+        row = world.audit.rows[-1]
+        assert (row["outcome"], row["archive_sha256"]) == (f"refused:{code}", hashlib.sha256(data).hexdigest())
+        # The same record starts once the request is right — no new upload, no new step-up.
+        assert _start(service, checked.key or "", OWNER_MAPPING).status == "queued"
+        assert len(world.step_up.calls) == 1
+
+    def test_a_run_that_fails_after_the_start_keeps_the_upload_and_starts_again(self, world, monkeypatch) -> None:
+        service = world.build()  # the double's founding raises: an induced failure after the start
+        started = _import(service, _archive_bytes(), OWNER_MAPPING)
+
+        failed = run_async(service.run_import(started.key or ""))
+
+        assert failed is not None
+        assert (failed.status, failed.failure_reason, failed.target_tenant_key) == (
+            "awaiting_start",
+            "IMPORT_FAILED",
+            None,
+        )
+        assert failed.upload_storage_key in world.storage.objects
+        assert failed.member_grants == {}
+        assert world.audit.rows[-1]["outcome"] == "failed:IMPORT_FAILED"
+        # Started again from the same record, this time the run goes through.
+        monkeypatch.setattr(service, "import_archive", _RecordingImport())
+        again = _start(service, started.key or "", OWNER_MAPPING)
+        assert (again.status, again.failure_reason) == ("queued", None)
+        finished = run_async(service.run_import(again.key or ""))
+        assert finished is not None and finished.status == "completed"
+
+    def test_a_half_tenant_blocks_the_start_until_the_sweep_has_erased_it(self, world, monkeypatch) -> None:
+        from app.domain.services.tenant_export_service import ImportCleanupPendingError
+
+        service = world.build()
+        started = _import(service, _archive_bytes(), OWNER_MAPPING)
+        world.tenants.by_key["t-half"] = Tenant(
+            _key="t-half", name="Half", slug="half", owner_user_key="u-admin", status=TenantStatus.IMPORTING
+        )
+
+        async def incomplete_rollback(*_: Any, **__: Any) -> Any:
+            raise ImportCleanupPendingError("t-half", "IMPORT_FAILED")
+
+        monkeypatch.setattr(service, "import_archive", incomplete_rollback)
+        pending = run_async(service.run_import(started.key or ""))
+
+        assert pending is not None and (pending.status, pending.target_tenant_key) == ("cleanup_pending", "t-half")
+        assert pending.upload_storage_key in world.storage.objects
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, started.key or "", OWNER_MAPPING)
+        assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
+
+        del world.tenants.by_key["t-half"]  # what the sweep's erasure does to the tenant
+        run_async(service.expire())
+
+        cleaned = world.imports.rows[started.key or ""]
+        assert (cleaned.status, cleaned.failure_reason, cleaned.target_tenant_key) == (
+            "awaiting_start",
+            "IMPORT_FAILED",
+            None,
+        )
+        assert world.tenant_service.erased == ["t-half"]
+        assert _start(service, started.key or "", OWNER_MAPPING).status == "queued"
+
+    def test_two_admins_starting_at_once_start_one_run(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        _confirm(service, checked.key or "", ADMIN_B)
+        assert _start(service, checked.key or "", OWNER_MAPPING).status == "queued"
+
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, checked.key or "", OWNER_MAPPING, requester=ADMIN_B)
+        assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
+
+    def test_until_f33_a_precheck_waiting_six_hours_is_ended_by_the_stale_sweep(self, world) -> None:
+        """Interim (F-17 acceptance-6, pinned here; F-33 replaces it with 24 hours after the upload)."""
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        upload = checked.upload_storage_key or ""
+        world.clock.now = NOW + timedelta(hours=5, minutes=59)
+        assert run_async(service.expire())["abandoned_imports"] == 0
+        world.clock.now = NOW + timedelta(hours=6, minutes=1)
+
+        assert run_async(service.expire())["abandoned_imports"] == 1
+
+        ended = world.imports.rows[checked.key or ""]
+        assert (ended.status, ended.failure_reason) == ("failed", "IMPORT_ABANDONED")
+        assert upload not in world.storage.objects and ended.upload_storage_key is None
+        assert (ended.member_preview, ended.confirmations) == ([], [])
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, checked.key or "", OWNER_MAPPING)
+        assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
+        with pytest.raises(KamerplanterError) as unconfirmable:
+            _confirm(service, checked.key or "", ADMIN)
+        assert unconfirmable.value.error_code == "IMPORT_NOT_STARTABLE"
