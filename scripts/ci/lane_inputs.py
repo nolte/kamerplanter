@@ -847,8 +847,10 @@ def _gate_flags(gate: Any) -> str:
         return ""
     if gate.get("kind") == "paths-filter":
         names = gate.get("filter")
-        joined = ",".join(str(name) for name in names) if isinstance(names, list) else str(names)
-        return f" --filter {shlex.quote(joined)}"
+        listed = [str(name) for name in names] if isinstance(names, list) else [str(names)] if names else []
+        if not listed:  # a gate without a filter name: say so rather than print `--filter None`
+            return " --filter <filter-name>"
+        return f" --filter {shlex.quote(','.join(listed))}"
     if gate.get("kind") == "unfiltered":
         return " --unfiltered"
     return ""
@@ -2086,6 +2088,43 @@ def stale_empty_manifests(
     return stale
 
 
+#: What :func:`empty_reads_manifest` writes and a re-recording may change: the measurement itself.
+_EMPTY_MANIFEST_MEASURED = frozenset(
+    {"schema", "workflow", "job", "gate", "measured_on", "measured_at_commit", "job_spec_sha256", "empty_reads_reason"}
+)
+#: The value :func:`empty_reads_manifest` writes for every other field it writes.
+_EMPTY_MANIFEST_DEFAULTS: dict[str, Any] = {
+    "status": "measured",
+    "invocations": [],
+    "subprocesses": [],
+    "accepted_gaps": [],
+    "reads": [],
+    "test_modules": [],
+    "readers": {},
+}
+
+
+def fields_a_refresh_would_drop(manifest: dict[str, Any]) -> list[str]:
+    """The fields of *manifest* a re-recording by :func:`empty_reads_manifest` would not carry over.
+
+    Review of #3194: an `accepted_gaps` entry, a `partial` status or any other
+    hand-written field is a claim a person made about this job. A refresh that
+    silently reset it would commit a manifest saying less than the one it
+    replaces, so such a manifest is not refreshed; ``compare`` names the command
+    and the fields to carry over instead.
+    """
+    dropped: list[str] = []
+    for key, value in manifest.items():
+        if key in _EMPTY_MANIFEST_MEASURED:
+            continue
+        if key in _EMPTY_MANIFEST_DEFAULTS:
+            if value and value != _EMPTY_MANIFEST_DEFAULTS[key]:
+                dropped.append(key)
+        elif value not in (None, "", [], {}):
+            dropped.append(key)
+    return dropped
+
+
 def refreshed_empty_manifests(
     committed_dir: Path | None = None, *, workflow_dir: Path | None = None
 ) -> dict[str, dict[str, Any]]:
@@ -2096,7 +2135,8 @@ def refreshed_empty_manifests(
     A stale one whose job now holds a ``run:`` command gets nothing: its reason
     may no longer be true, and ``compare`` turns the missing counterpart into a
     finding that names the ``record`` command to run. So does one whose reason is
-    too short for ``record`` to accept.
+    too short for ``record`` to accept, and one carrying a hand-written field the
+    re-recording would drop (:func:`fields_a_refresh_would_drop`).
     """
     refreshed: dict[str, dict[str, Any]] = {}
     for name, (manifest, document) in stale_empty_manifests(committed_dir, workflow_dir=workflow_dir).items():
@@ -2104,14 +2144,32 @@ def refreshed_empty_manifests(
         if held_commands(document, job):
             continue
         reason = str(manifest.get("empty_reads_reason") or "")
-        if len(reason.strip()) < MIN_REASON_CHARS:
+        if len(reason.strip()) < MIN_REASON_CHARS or fields_a_refresh_would_drop(manifest):
             continue
         gate = manifest.get("gate") if isinstance(manifest.get("gate"), dict) else {"kind": "on-paths"}
         refreshed[name] = empty_reads_manifest(str(manifest.get("workflow")), job, gate, document, reason)
     return refreshed
 
 
+def refresh_report(refreshed: dict[str, dict[str, Any]]) -> str:
+    """Markdown naming each re-recorded manifest with the reason it carries over unmeasured — empty when none."""
+    return "".join(
+        f"- `{name}` ({manifest.get('workflow')} / {manifest.get('job')}): {manifest.get('empty_reads_reason')}\n"
+        for name, manifest in refreshed.items()
+    )
+
+
 def command_refresh_empty(args: argparse.Namespace) -> int:
+    """Write the refreshed manifests; say how many, and which, to the lane's ``propose`` job.
+
+    Operator decision on the review of #3194 (S-1): a re-recorded invocation-less
+    manifest carries its reason over WITHOUT a measurement, and "the job still
+    runs no held command" cannot see a job that gained a checkout or a read
+    through an action. So the bot pull request must not merge itself on it: the
+    count goes to ``--github-output`` as ``refreshed_empty`` (``propose``
+    withholds ``automerge`` unless it is ``0``) and the list to ``--report`` (the
+    pull request body asks a person to confirm each reason).
+    """
     out_dir = Path(args.out_dir)
     refreshed = refreshed_empty_manifests()
     for name, manifest in refreshed.items():
@@ -2119,6 +2177,13 @@ def command_refresh_empty(args: argparse.Namespace) -> int:
         write_manifest(target, manifest)
         print(f"lane-inputs: re-recorded the empty read set of a changed job → {_display(target)}", file=sys.stderr)
     print(f"lane-inputs: {len(refreshed)} invocation-less manifest(s) re-recorded", file=sys.stderr)
+    if args.report:
+        report = Path(args.report)
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(refresh_report(refreshed), encoding="utf-8")
+    if args.github_output:
+        with Path(args.github_output).open("a", encoding="utf-8") as handle:
+            handle.write(f"refreshed_empty={len(refreshed)}\n")
     return EXIT_OK
 
 
@@ -2333,7 +2398,10 @@ def manifest_differences(name: str, committed: dict[str, Any], recorded: dict[st
         )
     elif problem is not None:
         findings.append(f"{name}: the committed manifest's {problem} — commit the CI recording")
-    problem = replay_seconds_problem(recorded) if replayed[1] else None
+    # Keyed on EITHER side (review of #3194): a recording that dropped every
+    # invocation of a replayed lane must still be held to its duration, not let
+    # off by what it itself claims.
+    problem = replay_seconds_problem(recorded) if replayed[0] or replayed[1] else None
     if problem is not None:
         findings.append(f"{name}: the CI recording {problem} — the replay did not measure itself")
     if committed.get("job_spec_sha256") != recorded.get("job_spec_sha256"):
@@ -2528,7 +2596,8 @@ def empty_manifest_finding(name: str, manifest: dict[str, Any], *, workflow_dir:
         f"invocation to replay"
     )
     record = (
-        f"python3 scripts/ci/lane_inputs.py record --workflow {workflow} --job {job}{_gate_flags(manifest.get('gate'))}"
+        f"python3 scripts/ci/lane_inputs.py record --workflow {shlex.quote(workflow)} --job {shlex.quote(job)}"
+        f"{_gate_flags(manifest.get('gate'))}"
     )
     held = held_commands(document, job)
     if held:
@@ -2545,10 +2614,14 @@ def empty_manifest_finding(name: str, manifest: dict[str, Any], *, workflow_dir:
             + " ; then ".join(commands)
         )
     reason = str(manifest.get("empty_reads_reason") or "").strip()
-    return (
-        f"{head} — re-record it: {record} --empty-reads-reason {shlex.quote(reason or '<why it reads nothing>')} "
-        f"(lane_inputs.py refresh-empty does this for every such manifest)"
-    )
+    command = f"{record} --empty-reads-reason {shlex.quote(reason or '<why it reads nothing>')}"
+    dropped = fields_a_refresh_would_drop(manifest)
+    if dropped:
+        return (
+            f"{head}, and it carries hand-written field(s) a re-recording does not write ({', '.join(dropped)}), "
+            f"so refresh-empty left it alone — re-record it with {command} and carry those fields over by hand"
+        )
+    return f"{head} — re-record it: {command} (lane_inputs.py refresh-empty does this for every such manifest)"
 
 
 def compare_manifests(
@@ -2790,6 +2863,10 @@ def _parser() -> argparse.ArgumentParser:
         help="re-record every invocation-less manifest whose job changed and still runs no held command (#3194)",
     )
     refresh.add_argument("--out-dir", required=True, help="where the re-recorded manifests are written")
+    refresh.add_argument("--github-output", default=None, help="append `refreshed_empty=<count>` to this file")
+    refresh.add_argument(
+        "--report", default=None, help="write a Markdown list of the re-recorded manifests and their reasons here"
+    )
     refresh.set_defaults(func=command_refresh_empty)
 
     plan = sub.add_parser("plan", help="the CI lane's matrix: one leg per lane to record")

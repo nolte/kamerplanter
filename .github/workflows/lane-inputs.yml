@@ -29,6 +29,10 @@ name: Lane inputs
 #            hash went stale silently and the bot pull request could not fix it.
 #            Run in `compare` and in `guard` alike, so the published recording,
 #            the guard over it and the bot pull request all carry the refresh.
+#            A refreshed manifest's reason is carried over UNMEASURED, so a bot
+#            pull request that contains one never gets `automerge`: its body
+#            lists each with its reason for a person to confirm (operator
+#            decision on the review of #3194).
 #   compare  holds the committed manifests against the recording: a new read
 #            the job's live relevance filter does NOT select (and no accepted
 #            gap explains) is a finding; a new read inside the filter is not
@@ -50,9 +54,10 @@ name: Lane inputs
 #   propose  when `compare` found drift: opens, or force-updates, ONE bot pull
 #            request on `bot/lane-inputs-refresh` whose only change is this
 #            run's recording, copied as recorded. It carries the `automerge`
-#            label only when `guard` was green over the recording, so the
-#            repository's own automerge flow merges it once the required checks
-#            pass; otherwise it waits for the filter fix its body names. When
+#            label only when `guard` was green over the recording and
+#            `refresh` re-recorded nothing (#3194), so the repository's own
+#            automerge flow merges it once the required checks pass; otherwise
+#            it waits for the filter fix, or the confirmation, its body names. When
 #            `compare` found no drift, it closes a bot pull request that is
 #            still open (it describes an older `develop`), and opens nothing.
 #
@@ -289,6 +294,10 @@ jobs:
       # could not decide (the step broke before writing it). Set before the step
       # exits, so a red compare still hands `propose` its verdict.
       drift: ${{ steps.compare.outputs.drift }}
+      # How many invocation-less manifests `refresh-empty` re-recorded into the
+      # recording (#3194). `propose` withholds `automerge` unless it is `0`;
+      # empty (the step broke) withholds it too.
+      refreshed_empty: ${{ steps.refresh.outputs.refreshed_empty }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -305,8 +314,13 @@ jobs:
         # No leg replays a manifest without invocations; its re-recording needs
         # only the live job and the committed reason (#3194). Written into the
         # recording BEFORE it is published, so the bot pull request commits it
-        # and `compare` holds it like any other recorded manifest.
-        run: python3 scripts/ci/lane_inputs.py refresh-empty --out-dir recorded/lane-inputs
+        # and `compare` holds it like any other recorded manifest. The count and
+        # the list (with each reason) go to `propose`, which asks a person to
+        # confirm them instead of automerging.
+        id: refresh
+        env:
+          REFRESH_REPORT: ${{ runner.temp }}/lane-inputs-report/refreshed-empty.md
+        run: python3 scripts/ci/lane_inputs.py refresh-empty --out-dir recorded/lane-inputs --github-output "$GITHUB_OUTPUT" --report "$REFRESH_REPORT"
       - name: Publish the recording as one artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -337,7 +351,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: report-lane-inputs-compare
-          path: ${{ runner.temp }}/lane-inputs-report/compare.txt
+          # compare.txt and the refresh list (refreshed-empty.md), both read by `propose`.
+          path: |
+            ${{ runner.temp }}/lane-inputs-report/compare.txt
+            ${{ runner.temp }}/lane-inputs-report/refreshed-empty.md
           if-no-files-found: warn
           retention-days: 14
 
@@ -393,8 +410,10 @@ jobs:
         # Red whenever `develop` has drifted from what its jobs read. The rules
         # are opted in with `--lane-inputs-drift`; every other run deselects them
         # (tests/conftest.py, #1794). The same command, verbatim, is what the
-        # guard's own tests hold this workflow to.
+        # guard's own tests hold this workflow to. Runs when the refresh above
+        # broke too: the committed manifests do not depend on it.
         id: committed
+        if: ${{ !cancelled() }}
         working-directory: src/backend
         env:
           REPORT: ${{ runner.temp }}/lane-inputs-report/guard-committed.txt
@@ -448,6 +467,7 @@ jobs:
       FOREIGN_COMMITS: '[.commits[].authors[].login | select(. != env.BOT_LOGIN)] | length'
       DRIFT: ${{ needs.compare.outputs.drift }}
       GUARD_RECORDED: ${{ needs.guard.outputs.recorded }}
+      REFRESHED_EMPTY: ${{ needs.compare.outputs.refreshed_empty }}
     steps:
       - name: Report only, off develop
         # A dispatch on a feature branch measures that branch; proposing its
@@ -457,8 +477,12 @@ jobs:
         env:
           REF: ${{ github.ref }}
         run: |
+          # The automerge decision: the guard is green over the recording AND no
+          # invocation-less manifest was re-recorded unmeasured (#3194).
+          automerge=no
+          if [ "$GUARD_RECORDED" = "success" ] && [ "$REFRESHED_EMPTY" = "0" ]; then automerge=yes; fi
           if [ "$DRIFT" = "true" ]; then
-            action="open or update the bot pull request on $BRANCH (automerge: $([ "$GUARD_RECORDED" = "success" ] && echo yes || echo no))"
+            action="open or update the bot pull request on $BRANCH (automerge: $automerge)"
           else
             action="open nothing and close an open bot pull request on $BRANCH"
           fi
@@ -548,8 +572,15 @@ jobs:
             local file="$DOWNLOADED/$1/$2"
             if [ -f "$file" ]; then tail -n 60 "$file" | cut -c1-400; else echo "(no report: $2)"; fi
           }
-          if [ "$GUARD_RECORDED" = "success" ]; then
+          # The automerge decision: the guard is green over the recording AND no
+          # invocation-less manifest was re-recorded unmeasured (#3194).
+          automerge=no
+          if [ "$GUARD_RECORDED" = "success" ] && [ "$REFRESHED_EMPTY" = "0" ]; then automerge=yes; fi
+          refreshed_list="$DOWNLOADED/report-lane-inputs-compare/refreshed-empty.md"
+          if [ "$automerge" = "yes" ]; then
             verdict="The guard is **green** over develop with this recording copied in, so this pull request carries \`automerge\` and merges once the required checks pass."
+          elif [ "$GUARD_RECORDED" = "success" ]; then
+            verdict="The guard is **green** over develop with this recording copied in, but this run re-recorded ${REFRESHED_EMPTY:-an unknown number of} invocation-less manifest(s) without a measurement (listed below), so this pull request carries no \`automerge\` label: merge it by hand once the reasons are confirmed."
           else
             verdict="The guard is **not green** over develop with this recording copied in (outcome: \`${GUARD_RECORDED:-unknown}\`). The recording alone does not restore develop: widen the relevance filter or write the gap down (\`accepted_gaps\` with a reason) on this branch, as the report below names — a later run leaves a branch with your commits untouched. No \`automerge\` label until then."
           fi
@@ -561,6 +592,14 @@ jobs:
             echo
             echo "$verdict"
             echo
+            if [ "$REFRESHED_EMPTY" != "0" ]; then
+              echo "## Re-recorded without a measurement"
+              echo
+              echo "These manifests have no invocation to replay; the job they describe changed, still runs no held \`run:\` command, and was re-recorded with its committed \`empty_reads_reason\` carried over (#3194). **Confirm that each reason still holds before merging** — the job may have gained a checkout, or a read through an action, that the held-command check does not see. If one no longer holds, record the job's real invocation on this branch instead."
+              echo
+              if [ -s "$refreshed_list" ]; then cut -c1-400 "$refreshed_list"; else echo "(no list: refreshed-empty.md)"; fi
+              echo
+            fi
             echo "## Compare"
             echo
             echo '```'
@@ -582,7 +621,7 @@ jobs:
           else
             gh pr edit "$number" --body-file "$body_file"
           fi
-          if [ "$GUARD_RECORDED" = "success" ]; then
+          if [ "$automerge" = "yes" ]; then
             gh pr edit "$number" --add-label automerge
           else
             if gh pr view "$number" --json labels --jq '.labels[].name' | grep -qx automerge; then
