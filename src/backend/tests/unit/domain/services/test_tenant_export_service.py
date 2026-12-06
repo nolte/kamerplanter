@@ -221,7 +221,39 @@ class _Store:
         return []
 
     def existing_global_keys(self, collection: str, keys: list[str], *, any_row: bool = False) -> set[str]:
-        return set()
+        return {key for key in keys if f"{collection}/{key}" in _TARGET_CATALOGUE}
+
+
+#: The target's catalogue the plain store double knows: the species every valid plant row of an archive names.
+_TARGET_CATALOGUE = frozenset({"species/sp-known"})
+
+
+def _plant_row(key: str, **fields: Any) -> dict[str, Any]:
+    """A plant row the data model accepts (F-32): the required fields, then *fields*."""
+    return {
+        "_key": key,
+        "tenant_key": "t-src",
+        "instance_id": f"PI-{key}",
+        "species_key": "sp-known",
+        "planted_on": "2026-03-01",
+        **fields,
+    }
+
+
+def _attachment_row(key: str, **fields: Any) -> dict[str, Any]:
+    """An attachment row the data model accepts (F-32): the required fields, then *fields*."""
+    return {
+        "_key": key,
+        "tenant_key": "t-src",
+        "storage_key": f"t/t-src/plant/2026/10/{key}.jpg",
+        "mime_type": "image/jpeg",
+        "category": "plant",
+        "byte_size": 10,
+        "sha256": "0" * 64,
+        "original_filename": f"{key}.jpg",
+        "created_by": "old-lead",
+        **fields,
+    }
 
 
 class _Storage:
@@ -604,13 +636,19 @@ def _archive_bytes(
     objects: dict[str, bytes] | None = None,
     plants: list[dict[str, Any]] | None = None,
     locations: list[dict[str, Any]] | None = None,
+    tenant: dict[str, Any] | None = None,
+    site: dict[str, Any] | None = None,
 ) -> bytes:
     from app.domain.engines.tenant_export_engine import TenantArchiveWriter
 
     buffer = io.BytesIO()
     writer = TenantArchiveWriter(buffer, max_bytes=None)
-    writer.write_json("tenant.json", {"name": "Garden", "slug": "garden"})
-    writer.write_lines("collections/sites.jsonl", [[{"_key": "s1", "tenant_key": "t-src"}]])
+    writer.write_json(
+        "tenant.json", tenant if tenant is not None else {"name": "Garden", "slug": "garden", "settings": {}}
+    )
+    writer.write_lines(
+        "collections/sites.jsonl", [[{"_key": "s1", "tenant_key": "t-src", "name": "Garden", **(site or {})}]]
+    )
     if attachments:
         writer.write_lines("collections/attachments.jsonl", [attachments])
     if plants:
@@ -704,7 +742,14 @@ class _CatalogueStore(_Store):
 class TestProvenanceReferencesNeverRefuse:
     """#2528: a bed's missing template or substrate does not refuse the archive; a missing species still does."""
 
-    _BED = {"_key": "l1", "site_key": "s1", "template_key": "tpl-gone", "soil_profile": {"substrate_key": "sub-gone"}}
+    _BED = {
+        "_key": "l1",
+        "site_key": "s1",
+        "name": "Bed",
+        "area_m2": 2.0,
+        "template_key": "tpl-gone",
+        "soil_profile": {"substrate_key": "sub-gone"},
+    }
 
     def test_a_missing_provenance_key_does_not_refuse_the_verification(self, world, monkeypatch) -> None:
         store = _CatalogueStore()
@@ -753,9 +798,7 @@ class TestProvenanceReferencesNeverRefuse:
         assert calls == {"needs": 1, "rows": 1}
 
     def test_a_missing_species_key_still_refuses(self, world) -> None:
-        data = _archive_bytes(
-            locations=[self._BED], plants=[{"_key": "p1", "tenant_key": "t-src", "species_key": "sp-gone"}]
-        )
+        data = _archive_bytes(locations=[self._BED], plants=[_plant_row("p1", species_key="sp-gone")])
         finished = _run(world.build(), data)
         assert finished.failure_reason == "IMPORT_MISSING_CATALOG_ENTRIES"
         assert finished.failure_entries == finished.missing_catalog_entries == ["species/sp-gone"]
@@ -796,13 +839,7 @@ class TestImportedObjectsAreChecked:
     """SEC-010 — every object belongs to an attachment of the archive with a type the target accepts."""
 
     def _attachment(self, mime: str) -> dict[str, Any]:
-        return {
-            "_key": "a1",
-            "tenant_key": "t-src",
-            "storage_key": "t/t-src/plant/2026/10/a1.bin",
-            "mime_type": mime,
-            "category": "plant",
-        }
+        return _attachment_row("a1", storage_key="t/t-src/plant/2026/10/a1.bin", mime_type=mime)
 
     def test_an_svg_is_refused_even_when_the_whitelist_has_it(self, world) -> None:
         service = world.build(allowed_mime_types=lambda category: ["image/jpeg", "image/svg+xml"])
@@ -1076,18 +1113,13 @@ def _quota_service(world, **limits: int | None) -> tuple[TenantExportService, In
 
 
 def _photo(key: str, *, data: bytes | None = None, byte_size: int = 10, storage: str | None = None) -> dict[str, Any]:
-    return {
-        "_key": key,
-        "tenant_key": "t-src",
-        "storage_key": f"t/t-src/plant/2026/10/{storage or key}.jpg",
-        "mime_type": JPEG,
-        "category": "plant",
-        "byte_size": byte_size,
-    }
+    return _attachment_row(
+        key, storage_key=f"t/t-src/plant/2026/10/{storage or key}.jpg", mime_type=JPEG, byte_size=byte_size
+    )
 
 
 def _plant(key: str, photos: list[str]) -> dict[str, Any]:
-    return {"_key": key, "tenant_key": "t-src", "photo_refs": photos, "cover_photo_ref": photos[0] if photos else None}
+    return _plant_row(key, photo_refs=photos, cover_photo_ref=photos[0] if photos else None)
 
 
 #: The archive's member confirmed lead + management: the owner is the mapped account, not the acting admin.
@@ -1800,7 +1832,7 @@ class TestTheWorkerRefusesWhatTheArchiveHolds:
         assert finished.failure_entries == ["the archive cannot be read"]
 
     def test_missing_catalogue_entries_are_listed_and_capped_at_200(self, world) -> None:
-        plants = [{"_key": f"p{i}", "tenant_key": "t-src", "species_key": f"sp-{i:03d}"} for i in range(250)]
+        plants = [_plant_row(f"p{i}", species_key=f"sp-{i:03d}") for i in range(250)]
 
         finished = _run(world.build(), _archive_bytes(plants=plants))
 
@@ -1822,7 +1854,7 @@ class TestTheWorkerRefusesWhatTheArchiveHolds:
 
     def test_the_entries_are_identifiers_never_a_content(self, world) -> None:
         secret = "the-text-of-a-diary-entry"
-        plants = [{"_key": "p1", "tenant_key": "t-src", "species_key": "sp-gone", "notes": secret}]
+        plants = [_plant_row("p1", species_key="sp-gone", notes=secret)]
 
         finished = _run(world.build(), _archive_bytes(plants=plants))
 
@@ -1831,7 +1863,7 @@ class TestTheWorkerRefusesWhatTheArchiveHolds:
 
     def test_the_entries_lose_control_and_bidi_characters(self, world) -> None:
         """SEC-003 of the #3140 review — an archive's key is the uploader's text; it is shown, never interpreted."""
-        plants = [{"_key": "p1", "tenant_key": "t-src", "species_key": "sp‮gnp.exe\x1b[31m⁦x\n"}]
+        plants = [_plant_row("p1", species_key="sp‮gnp.exe\x1b[31m⁦x\n")]
 
         finished = _run(world.build(), _archive_bytes(plants=plants))
 
@@ -1840,9 +1872,7 @@ class TestTheWorkerRefusesWhatTheArchiveHolds:
         assert finished.missing_catalog_entries == finished.failure_entries
 
     def test_each_entry_and_the_list_are_bounded(self, world) -> None:
-        plants = [
-            {"_key": f"p{i}", "tenant_key": "t-src", "species_key": f"sp-{i:03d}-" + "x" * 1000} for i in range(200)
-        ]
+        plants = [_plant_row(f"p{i}", species_key=f"sp-{i:03d}-" + "x" * 1000) for i in range(200)]
 
         finished = _run(world.build(), _archive_bytes(plants=plants))
 
@@ -1853,13 +1883,9 @@ class TestTheWorkerRefusesWhatTheArchiveHolds:
         assert 0 < len(finished.failure_entries) < 200
 
     def test_a_stated_type_of_no_mime_shape_is_shown_as_invalid(self, world) -> None:
-        attachment = {
-            "_key": "a1",
-            "tenant_key": "t-src",
-            "storage_key": "t/t-src/plant/2026/10/a1.bin",
-            "mime_type": "image/<img src=x onerror=alert(1)>",
-            "category": "plant",
-        }
+        attachment = _attachment_row(
+            "a1", storage_key="t/t-src/plant/2026/10/a1.bin", mime_type="image/<img src=x onerror=alert(1)>"
+        )
         data = _archive_bytes(attachments=[attachment], objects={"plant/2026/10/a1.bin": b"x"})
 
         finished = _run(world.build(allowed_mime_types=lambda category: ["image/jpeg"]), data)
@@ -1925,3 +1951,197 @@ def _import_sized(service: TenantExportService, size: int) -> Any:
         factors=StepUpFactors(password="right"),
         client_ip=None,
     )
+
+
+# ── F-32 (REQ-056 §12.4) — the run holds every row and tenant.json against the data model ──
+
+#: A value no model of this installation accepts; it must reach neither the record, nor a log line, nor the audit.
+_FORGED = "forged-value-xyz"
+
+
+class TestTheRunRefusesARowTheDataModelRejects:
+    """acceptance-1/-2 — ``failed``/``IMPORT_DOCUMENT_INVALID`` before the founding; the record names the field."""
+
+    def _refused(self, world, monkeypatch, data: bytes) -> TenantImportRequest:
+        import structlog
+
+        service = world.build()
+        written: list[Any] = []
+
+        async def must_not_write(*args: Any, **kwargs: Any) -> Any:
+            written.append(args)
+            raise AssertionError("an archive the data model refuses must not reach the writing")
+
+        monkeypatch.setattr(service, "import_archive", must_not_write)
+        accepted = _import(service, data)
+        assert accepted.status == "pending"  # F-15 acceptance-5: the upload is answered 202, the run decides
+
+        with structlog.testing.capture_logs() as logs:
+            finished = run_async(service.run_import(accepted.key or ""))
+
+        assert finished is not None
+        assert (finished.status, finished.failure_reason, finished.target_tenant_key) == (
+            "failed",
+            "IMPORT_DOCUMENT_INVALID",
+            None,
+        )
+        assert world.tenant_service.founded == [] and written == []
+        assert not any(key.startswith("tenant-imports/") for key in world.storage.objects)
+        assert world.audit.rows[-1]["outcome"] == "failed:IMPORT_DOCUMENT_INVALID"
+        assert _FORGED not in repr(world.imports.rows) + repr(world.audit.rows) + repr(logs)
+        return finished
+
+    @pytest.mark.parametrize(
+        ("change", "entry"),
+        [
+            ({"plants": [_plant_row("p1", failure_cause_class=_FORGED)]}, "plant_instances/p1: failure_cause_class"),
+            (
+                {
+                    "locations": [
+                        {
+                            "_key": "l1",
+                            "site_key": "s1",
+                            "name": "Bed",
+                            "area_m2": 2.0,
+                            "soil_hazards": [{"hazard": _FORGED, "confirmed_at": "2026-01-01", "source": "lab_test"}],
+                        }
+                    ]
+                },
+                "locations/l1: soil_hazards[0].hazard",
+            ),
+            (
+                {"plants": [{k: v for k, v in _plant_row("p1").items() if k != "instance_id"}]},
+                "plant_instances/p1: instance_id",
+            ),
+            ({"plants": [_plant_row("p1", planted_on=[_FORGED])]}, "plant_instances/p1: planted_on"),
+        ],
+        ids=["enum", "nested-enum", "missing-required", "wrong-type"],
+    )
+    def test_the_row_and_its_field_are_named(self, world, monkeypatch, change: dict[str, Any], entry: str) -> None:
+        finished = self._refused(world, monkeypatch, _archive_bytes(**change))
+
+        assert finished.failure_entries == [entry]
+
+    def test_a_row_one_of_two_bound_models_refuses(self, world, monkeypatch) -> None:
+        from pydantic import BaseModel
+
+        from app.domain.engines import tenant_document_check
+        from app.domain.models.site import Site
+
+        class SiteColour(BaseModel):
+            colour: int = 0
+
+        models = {**tenant_document_check.DOCUMENT_MODELS, "sites": (Site, SiteColour)}
+        monkeypatch.setattr(tenant_document_check, "DOCUMENT_MODELS", models)
+        # Site ignores the unknown ``colour``; SiteColour refuses its value - one refusing model refuses the row.
+        finished = self._refused(world, monkeypatch, _archive_bytes(site={"colour": _FORGED}))
+
+        assert finished.failure_entries == ["sites/s1: colour"]
+
+    def test_the_entries_are_capped_at_200(self, world, monkeypatch) -> None:
+        plants = [_plant_row(f"p{i:03d}", failure_cause_class=_FORGED) for i in range(250)]
+
+        finished = self._refused(world, monkeypatch, _archive_bytes(plants=plants))
+
+        assert len(finished.failure_entries) == 200
+        assert finished.failure_entries[0] == "plant_instances/p000: failure_cause_class"
+
+    @pytest.mark.parametrize(
+        ("tenant", "entry"),
+        [
+            ({"slug": "garden", "settings": {}}, "tenant.json: name"),
+            (
+                {"name": "Garden", "slug": "garden", "description": [_FORGED], "settings": {}},
+                "tenant.json: description",
+            ),
+            ({"name": "Garden", "slug": "garden", "settings": _FORGED}, "tenant.json: settings"),
+        ],
+        ids=["no-name", "description-type", "settings-type"],
+    )
+    def test_tenant_json_is_refused_naming_the_field(self, world, monkeypatch, tenant: dict[str, Any], entry: str):
+        """acceptance-6 — in the background check, before the tenant service is asked to found anything."""
+        finished = self._refused(world, monkeypatch, _archive_bytes(tenant=tenant))
+
+        assert finished.failure_entries == [entry]
+
+    def test_the_check_keeps_the_run_alive(self, world, monkeypatch) -> None:
+        """The stale sweep ends a run whose heartbeat stopped; the check beats while it reads (here: every row)."""
+        from app.domain.engines import tenant_document_check
+
+        def touches(every: int) -> int:
+            service = world.build()
+            monkeypatch.setattr(service, "import_archive", _imported)
+            monkeypatch.setattr(tenant_document_check, "BEAT_EVERY_ROWS", every)
+            beats: list[str] = []
+            real = service._touch_import
+            monkeypatch.setattr(service, "_touch_import", lambda key: (beats.append(key), real(key)))
+            finished = _run(service, _archive_bytes(plants=[_plant_row(f"p{i}") for i in range(3)]))
+            assert finished.status == "completed", finished.failure_entries
+            return len(beats)
+
+        assert touches(1) - touches(10**9) == 4  # one site and three plants
+
+
+class TestTheFoundingTakesTenantJsonAsStated:
+    """acceptance-6 — the silent defaults (``None``, ``{}``, "Imported garden") are gone."""
+
+    def _archive(self, tenant: dict[str, Any]) -> Any:
+        from app.domain.engines.tenant_export_engine import read_tenant_archive
+
+        return read_tenant_archive(io.BytesIO(_archive_bytes(tenant=tenant)))
+
+    def test_a_direct_call_with_a_tenant_json_without_name_founds_nothing(self, world) -> None:
+        service = world.build()
+
+        with pytest.raises(TenantImportRefusedError) as caught:
+            run_async(
+                service.import_archive(
+                    self._archive({"slug": "garden", "description": 7, "settings": []}),
+                    actor_user_key="u-admin",
+                    member_grants={},
+                    plan_key="standard",
+                )
+            )
+
+        assert caught.value.error_code == "IMPORT_DOCUMENT_INVALID"
+        assert _reasons_of(caught.value) == [
+            "tenant.json: name",
+            "tenant.json: description",
+            "tenant.json: settings",
+        ]
+        assert world.tenant_service.founded == []
+
+    def test_the_founding_gets_the_values_the_archive_states(self, world, monkeypatch) -> None:
+        service = world.build()
+        asked: list[dict[str, Any]] = []
+
+        def found(**kwargs: Any) -> None:
+            asked.append(kwargs)
+            raise _FoundedError(kwargs["tenant_key"])
+
+        monkeypatch.setattr(world.tenant_service, "found_imported_tenant", found)
+        tenant = {
+            "name": "Kleingarten",
+            "slug": "kg",
+            "description": "Parzelle 12",
+            "settings": {"ai_daily_tip_enabled": False, "record_keeping": "legacy"},
+        }
+
+        with pytest.raises(_FoundedError):
+            run_async(
+                service.import_archive(
+                    self._archive(tenant), actor_user_key="u-admin", member_grants={}, plan_key="standard"
+                )
+            )
+
+        assert len(asked) == 1
+        assert (asked[0]["name"], asked[0]["slug_hint"], asked[0]["description"]) == (
+            "Kleingarten",
+            "kg",
+            "Parzelle 12",
+        )
+        assert asked[0]["settings"] == {"ai_daily_tip_enabled": False}  # record_keeping is declared anew (DEC-30)
+
+
+def _reasons_of(exc: KamerplanterError) -> list[str]:
+    return [str(detail["reason"]) for detail in exc.details]

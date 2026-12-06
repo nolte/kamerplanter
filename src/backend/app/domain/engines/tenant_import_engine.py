@@ -48,7 +48,10 @@ reads. A ``tenant_key`` on an edge becomes the new tenant's.
 A ``*_key`` path no declaration covers refuses the archive
 (``IMPORT_UNDECLARED_REFERENCE``): writing it unchanged is the one thing the
 import must never do. :meth:`TenantImportEngine.validate_documents` applies every
-rule to every row and edge **before** anything is written.
+rule to every row and edge **before** anything is written;
+:meth:`TenantImportEngine.validate_models` holds every row and ``tenant.json`` against
+the data model (``IMPORT_DOCUMENT_INVALID``, F-32 — declarations in
+:mod:`app.domain.engines.tenant_document_check`). Edges are not model-checked.
 """
 
 from __future__ import annotations
@@ -58,6 +61,7 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+from app.domain.engines.tenant_document_check import DOCUMENT_INVALID, DOCUMENT_INVALID_MESSAGE, archive_findings
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.engines.tenant_export_engine import (
     ANONYMIZED_ACCOUNT,
@@ -181,6 +185,20 @@ class TenantImportEngine:
                 edge: dict[str, Any] = row
                 self.remap_edge(edge, existing_global=set(), dry_run=True)
         self.nulled_references = 0
+
+    @staticmethod
+    def validate_models(archive: TenantArchive, *, heartbeat: Callable[[], object] | None = None) -> None:
+        """Refuse an archive whose ``tenant.json`` or rows the data model does not accept (REQ-056 §12.4, F-32).
+
+        Every model :data:`~app.domain.engines.tenant_document_check.DOCUMENT_MODELS` binds to a collection must
+        accept a copy of each of its rows; ``tenant.json`` must carry what the founding takes. The refusal
+        (``IMPORT_DOCUMENT_INVALID``) lists ``<collection>/<key>: <field path>`` — at most 200, never a value.
+        Edges are not model-checked (there are no edge models): :meth:`validate_documents` holds them to the
+        importable-edge rules. Nothing is written and no row is changed.
+        """
+        findings = archive_findings(archive.tenant, archive.collections, heartbeat=heartbeat)
+        if findings:
+            raise TenantArchiveError(DOCUMENT_INVALID, DOCUMENT_INVALID_MESSAGE, entries=findings)
 
     def _check_ownership(self, collection: str, document: dict[str, Any]) -> None:
         """The row belongs to the source tenant by its own key or through a parent row of the archive."""

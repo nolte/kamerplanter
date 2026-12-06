@@ -284,7 +284,9 @@ def admin_import_tenant(
     The ``bulk`` run then verifies the archive before anything is written: ZIP directory bounds, format and
     migration level (``IMPORT_FORMAT_UNSUPPORTED``), checksums (``IMPORT_CHECKSUM_MISMATCH``), that every row
     and edge belongs to the archived tenant, every reference field declared (``IMPORT_UNDECLARED_REFERENCE``),
-    every object key and type, every global catalogue entry present (``IMPORT_MISSING_CATALOG_ENTRIES``),
+    every row and ``tenant.json`` accepted by the data model (``IMPORT_DOCUMENT_INVALID``, entries
+    ``<collection>/<key>: <field path>``, never the value; edges are not model-checked), every object key and
+    type, every global catalogue entry present (``IMPORT_MISSING_CATALOG_ENTRIES``),
     every mapped key a member of the archive (``IMPORT_MEMBER_NOT_FOUND``) and the quotas of the target plan
     (``MEMBER_LIMIT_REACHED``, ``STORAGE_QUOTA_EXCEEDED``, ``PHOTO_QUOTA_EXCEEDED``). A refusal ends the import
     ``failed`` with that code and at most 200 ``failure_entries``, no tenant founded, the upload deleted. Poll

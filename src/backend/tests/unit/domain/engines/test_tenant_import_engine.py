@@ -301,3 +301,200 @@ class TestProvenanceReferences:
 
         assert bed["template_key"] == "sys_bed_2x1" and bed["soil_profile"]["substrate_key"] == "sub-global"
         assert engine.nulled_references == 0
+
+
+# ── F-32 (REQ-056 §12.4) — every row against the data model, a copy, the field never the value ──
+
+_FORGED = "forged-value-xyz"
+_VALID_TENANT = {"name": "Garden", "slug": "garden", "settings": {}}
+
+
+def _modelled(tenant: dict | None = None, edges: dict[str, list[dict]] | None = None, **collections: list[dict]):
+    return TenantArchive(
+        format="kamerplanter-tenant-export/1",
+        source_tenant_key=SOURCE,
+        tenant=_VALID_TENANT if tenant is None else tenant,
+        collections=collections,
+        edges=edges or {},
+    )
+
+
+def _plant(key: str = "p1", **fields: object) -> dict:
+    return {
+        "_key": key,
+        "tenant_key": SOURCE,
+        "instance_id": f"PI-{key}",
+        "species_key": "sp-1",
+        "planted_on": "2026-03-01",
+        **fields,
+    }
+
+
+def _bed(key: str = "l1", **fields: object) -> dict:
+    return {"_key": key, "site_key": "s1", "name": "Bed", "area_m2": 2.0, **fields}
+
+
+def _refusal(archive: TenantArchive, **kwargs: object) -> TenantArchiveError:
+    with pytest.raises(TenantArchiveError) as caught:
+        TenantImportEngine.validate_models(archive, **kwargs)  # type: ignore[arg-type]
+    assert caught.value.code == "IMPORT_DOCUMENT_INVALID"
+    return caught.value
+
+
+class TestTheDocumentCheck:
+    @pytest.mark.parametrize(
+        ("collection", "row", "entry"),
+        [
+            ("plant_instances", _plant(failure_cause_class=_FORGED), "plant_instances/p1: failure_cause_class"),
+            (
+                "locations",
+                _bed(soil_hazards=[{"hazard": _FORGED, "confirmed_at": "2026-01-01", "source": "lab_test"}]),
+                "locations/l1: soil_hazards[0].hazard",
+            ),
+            (
+                "plant_instances",
+                {k: v for k, v in _plant().items() if k != "planted_on"},
+                "plant_instances/p1: planted_on",
+            ),
+            ("locations", _bed(area_m2=[_FORGED]), "locations/l1: area_m2"),
+        ],
+        ids=["enum", "nested-enum", "missing-required", "wrong-type"],
+    )
+    def test_a_row_the_model_refuses_is_named_by_its_field(self, collection: str, row: dict, entry: str) -> None:
+        refusal = _refusal(_modelled(**{collection: [row]}))
+
+        assert refusal.entries == [entry]
+        assert _FORGED not in str(refusal) + repr(refusal.entries)
+
+    def test_a_value_quoted_by_a_validator_message_stays_out(self) -> None:
+        # ``BedSoilHazard._a_plausible_day`` quotes the date in its message; only the field path is kept.
+        row = _bed(soil_hazards=[{"hazard": "clubroot", "confirmed_at": "2999-01-01", "source": "lab_test"}])
+
+        refusal = _refusal(_modelled(locations=[row]))
+
+        assert refusal.entries == ["locations/l1: soil_hazards[0].confirmed_at"]
+        assert "2999" not in repr(refusal.entries) + str(refusal)
+
+    def test_every_bound_model_must_accept_the_row(self) -> None:
+        from pydantic import BaseModel
+
+        from app.domain.engines.tenant_document_check import archive_findings
+
+        class Lenient(BaseModel):
+            name: str
+
+        class Strict(BaseModel):
+            name: str
+            colour: int
+
+        rows = {"sites": [{"_key": "s1", "name": "Garden", "colour": _FORGED}]}
+
+        assert archive_findings(_VALID_TENANT, rows, models={"sites": (Lenient,)}) == []
+        assert archive_findings(_VALID_TENANT, rows, models={"sites": (Lenient, Strict)}) == ["sites/s1: colour"]
+
+    def test_an_unchanged_row_passes_also_without_fields_added_later(self) -> None:
+        # A plant from before F-19 and a bed from before F-20: no failure class, no soil hazards, no lighting.
+        TenantImportEngine.validate_models(
+            _modelled(
+                sites=[{"_key": "s1", "tenant_key": SOURCE, "name": "Garden"}],
+                plant_instances=[_plant()],
+                locations=[_bed()],
+            )
+        )
+
+    def test_the_check_validates_a_copy_and_changes_no_row(self) -> None:
+        from pydantic import BaseModel, model_validator
+
+        from app.domain.engines.tenant_document_check import archive_findings
+
+        class Normalising(BaseModel):
+            name: str
+
+            @model_validator(mode="before")
+            @classmethod
+            def _strip(cls, data: dict) -> dict:
+                data["name"] = data["name"].strip()  # mutates its input, as a careless validator may
+                data["added"] = True
+                return data
+
+        row = {"_key": "s1", "name": "  Garden  "}
+        before = json.dumps(row, sort_keys=True)
+
+        assert archive_findings(_VALID_TENANT, {"sites": [row]}, models={"sites": (Normalising,)}) == []
+        assert json.dumps(row, sort_keys=True) == before
+
+    def test_the_entries_are_capped_at_200(self) -> None:
+        rows = [_plant(f"p{i:03d}", failure_cause_class=_FORGED) for i in range(250)]
+
+        refusal = _refusal(_modelled(plant_instances=rows))
+
+        assert len(refusal.entries) == 200
+        assert refusal.entries[0] == "plant_instances/p000: failure_cause_class"
+
+    def test_the_check_beats_while_it_reads(self, monkeypatch) -> None:
+        from app.domain.engines import tenant_document_check
+
+        monkeypatch.setattr(tenant_document_check, "BEAT_EVERY_ROWS", 2)
+        beats: list[int] = []
+
+        TenantImportEngine.validate_models(
+            _modelled(plant_instances=[_plant(f"p{i}") for i in range(7)]), heartbeat=lambda: beats.append(1)
+        )
+
+        assert len(beats) == 3
+
+    def test_edges_are_not_model_checked(self) -> None:
+        """acceptance-4 — no edge model exists; an edge's extra field is the importable-edge rules' business."""
+        edge = {"_key": "e1", "_from": "sites/s1", "_to": "locations/l1", "anything": {"nested": [_FORGED]}}
+
+        TenantImportEngine.validate_models(_modelled(edges={"contains": [edge]}))
+
+    def test_an_unchecked_collection_is_imported_as_it_stands(self) -> None:
+        from app.domain.engines.tenant_document_check import UNCHECKED_COLLECTIONS
+
+        assert "diagnosis_requests" in UNCHECKED_COLLECTIONS
+        TenantImportEngine.validate_models(
+            _modelled(diagnosis_requests=[{"_key": "d1", "tenant_key": SOURCE, "whatever": _FORGED}])
+        )
+
+
+class TestTheTenantPartIsChecked:
+    """acceptance-6 — ``tenant.json`` is taken as stated or refused, never replaced by a default."""
+
+    @pytest.mark.parametrize(
+        ("tenant", "entry"),
+        [
+            ({"slug": "garden", "settings": {}}, "tenant.json: name"),
+            ({"name": 7, "slug": "garden", "settings": {}}, "tenant.json: name"),
+            ({"name": " ", "slug": "garden", "settings": {}}, "tenant.json: name"),
+            ({"name": "Garden", "settings": {}}, "tenant.json: slug"),
+            ({"name": "Garden", "slug": "garden", "description": 7, "settings": {}}, "tenant.json: description"),
+            ({"name": "Garden", "slug": "garden"}, "tenant.json: settings"),
+            ({"name": "Garden", "slug": "garden", "settings": [_FORGED]}, "tenant.json: settings"),
+            (
+                {"name": "Garden", "slug": "garden", "settings": {"ai_features_enabled": [_FORGED]}},
+                "tenant.json: settings.ai_features_enabled",
+            ),
+        ],
+        ids=[
+            "no-name",
+            "name-type",
+            "blank-name",
+            "no-slug",
+            "description-type",
+            "no-settings",
+            "settings-type",
+            "settings-value",
+        ],
+    )
+    def test_a_missing_or_mistyped_value_refuses(self, tenant: dict, entry: str) -> None:
+        refusal = _refusal(_modelled(tenant=tenant))
+
+        assert refusal.entries == [entry]
+        assert _FORGED not in repr(refusal.entries)
+
+    def test_an_absent_description_and_a_setting_that_is_not_imported_pass(self) -> None:
+        # The export leaves out a description the tenant has none of; record_keeping is dropped before the founding.
+        TenantImportEngine.validate_models(
+            _modelled(tenant={"name": "Garden", "slug": "garden", "settings": {"record_keeping": _FORGED}})
+        )
