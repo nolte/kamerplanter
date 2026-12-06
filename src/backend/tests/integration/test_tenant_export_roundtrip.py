@@ -184,6 +184,8 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
             "status": "active",
             "max_members": 10,
             "plan_key": "standard",
+            # What v0110 stamps on every organisation tenant; the import drops both (DEC-30) and checks the rest.
+            "settings": {"record_keeping": "legacy", "organization_kind": "unknown_legacy"},
         }
     )
     for user, email in ((f"{tenant}-{LEAD}", f"{tenant}-{SECRETS['email']}"), (f"{tenant}-{GROWER}", None)):
@@ -229,11 +231,19 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
             },
         }
     )
-    # #2888 F-20 (R19): the bed's soil hazards travel with the tenant archive.
+    # #2888 F-20 (R19): the bed's soil hazards travel with the tenant archive. F-32 acceptance-3: the lighting is a
+    # structure-strict model (``extra="forbid"``, strict numbers) the import's document check must accept as stored.
     db.collection("locations").insert(
-        {"_key": k["loc"], "site_key": k["site"], "name": "Bed 1", "area_m2": 2.0, "soil_hazards": _SOIL_HAZARDS}
+        {
+            "_key": k["loc"],
+            "site_key": k["site"],
+            "name": "Bed 1",
+            "area_m2": 2.0,
+            "soil_hazards": _SOIL_HAZARDS,
+            "lighting": {"lamp_height_cm": 180.0, "canopy_distance_cm": 40.0},
+        }
     )
-    db.collection("slots").insert({"_key": k["slot"], "location_key": k["loc"], "slot_id": "S1"})
+    db.collection("slots").insert({"_key": k["slot"], "location_key": k["loc"], "slot_id": "BED1_S1"})
     db.collection("species").insert(
         {
             "_key": k["sp-own"],
@@ -262,6 +272,7 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
             "tenant_key": tenant,
             "instance_id": "P-1",
             "species_key": "sp-global",
+            "planted_on": "2026-03-01",
             "location_key": k["loc"],
             "slot_key": k["slot"],
             "site_key": k["site"],
@@ -272,7 +283,14 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
         }
     )
     db.collection("plant_diary_entries").insert(
-        {"_key": k["diary"], "tenant_key": tenant, "plant_key": k["plant"], "created_by": f"{tenant}-{LEAD}"}
+        {
+            "_key": k["diary"],
+            "tenant_key": tenant,
+            "plant_key": k["plant"],
+            "created_by": f"{tenant}-{LEAD}",
+            "entry_type": "observation",
+            "text": "First leaves",
+        }
     )
     db.collection("inspections").insert(
         {
@@ -280,7 +298,7 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
             "tenant_key": tenant,
             "plant_key": k["plant"],
             "inspected_by_key": f"{tenant}-{GROWER}",
-            "findings": [{"pest_key": "pest-1", "severity": "low"}],
+            "findings": [{"pest_key": "pest-1", "severity": "low", "symptom": "leaf spots"}],
         }
     )
     db.collection("tasks").insert(
@@ -308,7 +326,13 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
         {
             "tenant_key": tenant,
             "site_key": k["site"],
-            "sources": [{"source": "owm", "config": {"api_key_ref": SECRETS["weather_key_ref"]}}],
+            "sources": [
+                {
+                    "source_name": "owm",
+                    "kind": "public",
+                    "config": {"api_key_ref": SECRETS["weather_key_ref"]},
+                }
+            ],
         }
     )
     return k
@@ -641,7 +665,8 @@ def test_a_bed_whose_template_and_substrate_are_gone_imports_with_the_references
         {"_key": seeded["loc"], "template_key": "tpl-own", "soil_profile": {"substrate_key": "sub-own"}}
     )
     source.collection("locations").insert(
-        {"_key": "loc-sys", "site_key": seeded["site"], "name": "Bed 2", "template_key": "sys_bed_2x1"}
+        # F-32 acceptance-3: a bed from before F-20 (no ``soil_hazards``) passes the document check.
+        {"_key": "loc-sys", "site_key": seeded["site"], "name": "Bed 2", "area_m2": 1.0, "template_key": "sys_bed_2x1"}
     )
     source.collection("bed_templates").delete("tpl-own")
     source.collection("substrates").delete("sub-own")
@@ -730,7 +755,7 @@ def _crafted(entries: dict[str, list[dict]], edges: dict[str, list[dict]] | None
     """An archive written by hand (unsigned), the way an attacker would."""
     buffer = io.BytesIO()
     writer = TenantArchiveWriter(buffer, max_bytes=None)
-    writer.write_json("tenant.json", {"name": "Crafted", "slug": "crafted"})
+    writer.write_json("tenant.json", {"name": "Crafted", "slug": "crafted", "settings": {}})
     for name, rows in entries.items():
         writer.write_lines(f"collections/{name}.jsonl", [rows])
     for name, rows in (edges or {}).items():
@@ -748,12 +773,12 @@ def _crafted(entries: dict[str, list[dict]], edges: dict[str, list[dict]] | None
         ({"species": [{"_key": "evil", "scientific_name": "Evilus globalis"}]}, None),
         # SEC-002 — an edge between two global rows rewrites the catalogue for everybody.
         (
-            {"sites": [{"_key": "s1", "tenant_key": "ten-src"}]},
+            {"sites": [{"_key": "s1", "tenant_key": "ten-src", "name": "Site"}]},
             {"belongs_to_family": [{"_from": "species/sp-global", "_to": "botanical_families/fam-1"}]},
         ),
         # SEC-002 — an access grant is never imported.
         (
-            {"sites": [{"_key": "s1", "tenant_key": "ten-src"}]},
+            {"sites": [{"_key": "s1", "tenant_key": "ten-src", "name": "Site"}]},
             {"tenant_has_access": [{"_from": "tenants/ten-src", "_to": "species/sp-global"}]},
         ),
     ],
@@ -785,6 +810,65 @@ def test_a_crafted_archive_is_refused_before_anything_is_written(target, tmp_pat
     assert {row["action"] for row in rows} == {"tenant_import_requested"}
     assert {row["outcome"] for row in rows} == {"accepted", "failed:IMPORT_FORMAT_UNSUPPORTED"}
     assert {row["archive_sha256"] for row in rows} == {hashlib.sha256(data).hexdigest()}
+
+
+def test_a_value_the_data_model_does_not_know_is_refused_and_writes_nothing(target, tmp_path) -> None:
+    """F-32 acceptance-1 — a manipulated enum (top level and nested) ends ``IMPORT_DOCUMENT_INVALID`` before the
+    founding; no tenant and no row exist afterwards, and the record names the fields, never the value."""
+    forged = "forged-value-xyz"
+    data = _crafted(
+        {
+            "sites": [{"_key": "s1", "tenant_key": "ten-src", "name": "Site"}],
+            "locations": [
+                {
+                    "_key": "l1",
+                    "site_key": "s1",
+                    "name": "Bed",
+                    "area_m2": 2.0,
+                    "soil_hazards": [{"hazard": forged, "confirmed_at": "2026-01-01", "source": "lab_test"}],
+                }
+            ],
+            "plant_instances": [
+                {
+                    "_key": "p1",
+                    "tenant_key": "ten-src",
+                    "instance_id": "P-1",
+                    "species_key": "sp-global",
+                    "planted_on": "2026-03-01",
+                    "failure_cause_class": forged,
+                }
+            ],
+        }
+    )
+    dst = _service(target, tmp_path / "dst")
+
+    def counts() -> dict[str, int]:
+        return {
+            info["name"]: target.collection(info["name"]).count() for info in target.collections() if not info["system"]
+        }
+
+    before = counts()
+    finished = _request_and_run(dst, data, {})
+
+    assert (finished.status, finished.failure_reason, finished.target_tenant_key) == (
+        "failed",
+        "IMPORT_DOCUMENT_INVALID",
+        None,
+    )
+    assert finished.failure_entries == [
+        "locations/l1: soil_hazards[0].hazard",
+        "plant_instances/p1: failure_cause_class",
+    ]
+    assert {name: n for name, n in counts().items() if n != before[name]} == {
+        "security_audit_log": before["security_audit_log"] + 2,
+        "tenant_import_requests": before["tenant_import_requests"] + 1,
+    }
+    stored = json.dumps(
+        list(target.aql.execute("FOR r IN tenant_import_requests RETURN r"))
+        + list(target.aql.execute("FOR r IN security_audit_log RETURN r")),
+        default=str,
+    )
+    assert forged not in stored
 
 
 def test_a_foreign_archive_imports_unverified(source, target, tmp_path) -> None:
@@ -1044,7 +1128,7 @@ def test_an_attachments_size_and_hash_come_from_its_object(target, tmp_path) -> 
     archive = TenantArchive(
         format="kamerplanter-tenant-export/1",
         source_tenant_key="ten-src",
-        tenant={"name": "Liar", "slug": "liar"},
+        tenant={"name": "Liar", "slug": "liar", "settings": {}},
         collections={
             "attachments": [
                 {
@@ -1099,7 +1183,7 @@ def _object_archive(data: bytes, *, mime_type: str = "image/jpeg", extension: st
     }
     buffer = io.BytesIO()
     writer = TenantArchiveWriter(buffer, max_bytes=None)
-    writer.write_json("tenant.json", {"name": "Aerial", "slug": "aerial"})
+    writer.write_json("tenant.json", {"name": "Aerial", "slug": "aerial", "settings": {}})
     writer.write_lines("collections/attachments.jsonl", [[row]])
     writer.write_lines("members.jsonl", [[]])
     writer.write_object(path, data)
@@ -1219,7 +1303,15 @@ def test_a_legacy_stamped_catalogue_row_counts_as_present(target, tmp_path) -> N
     )
     data = _crafted(
         {
-            "plant_instances": [{"_key": "p1", "tenant_key": "ten-src", "instance_id": "P-1"}],
+            "plant_instances": [
+                {
+                    "_key": "p1",
+                    "tenant_key": "ten-src",
+                    "instance_id": "P-1",
+                    "species_key": "sp-global",
+                    "planted_on": "2026-03-01",
+                }
+            ],
             "harvest_observations": [{"_key": "h1", "plant_key": "p1", "indicator_key": "hi-1"}],
         }
     )

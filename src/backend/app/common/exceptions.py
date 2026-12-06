@@ -968,8 +968,9 @@ class TenantImportRefusedError(KamerplanterError):
     """REQ-056 §8.4 (#2138) — the archive cannot be imported; nothing was written (422).
 
     ``error_code`` is the import code (``IMPORT_FORMAT_UNSUPPORTED``, ``IMPORT_CHECKSUM_MISMATCH``,
-    ``IMPORT_UNDECLARED_REFERENCE``, ``IMPORT_MISSING_CATALOG_ENTRIES``, ``IMPORT_MEMBER_NOT_FOUND``); the
-    details list the offending entries (collection/key, part name, archive user key), never a stack trace.
+    ``IMPORT_UNDECLARED_REFERENCE``, ``IMPORT_MISSING_CATALOG_ENTRIES``, ``IMPORT_MEMBER_NOT_FOUND``,
+    ``IMPORT_DOCUMENT_INVALID``); the details list the offending entries (collection/key, part name, archive user
+    key, ``<collection>/<key>: <field path>``), never a stack trace and never a refused value.
     """
 
     def __init__(self, code: str, message: str, entries: list[str] | None = None) -> None:

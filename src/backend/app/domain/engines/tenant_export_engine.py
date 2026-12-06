@@ -223,6 +223,9 @@ class TenantExportEngine:
         "garden_plan_audit": _AUDIT,  # REQ-053 SR-011: the plan change log names this installation's accounts
         "tenant_erasure_records": "the proof of a tenant deletion in this installation",
         "tenant_export_requests": "export requests are not exported (§8.3)",
+        # F-32 review SCR-003: no code path writes or reads it, so a genuine archive carries no row of it - and a
+        # forged one could fill a collection no model checks. Excluded, an archive that carries it is refused.
+        "diagnosis_requests": "declared and indexed, but no code path writes or reads it: there is no tenant data",
     }
 
     _ACCOUNT_EDGE = (

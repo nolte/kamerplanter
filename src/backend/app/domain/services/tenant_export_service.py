@@ -24,9 +24,10 @@ that the plan exists and the member mapping's accounts and roles; a refusal ther
 and the role, size and step-up refusals are audited (``refused:<code>``). Every other upload is
 stored and answered ``202`` — the request never opens the archive. The ``bulk`` task then verifies it
 (ZIP directory bounds, format, checksums, the manifest signature, ownership of every row, declared
-references, object keys and types, catalogue entries, that every mapped key is a member of the
-archive, the target plan's quotas) **before** anything is written — a refusal ends the import
-``failed`` with the code and at most 200 entries on the record, no tenant founded, the upload
+references, every row and ``tenant.json`` against the data model (``IMPORT_DOCUMENT_INVALID``,
+:mod:`~app.domain.engines.tenant_document_check`), object keys and types, catalogue entries, that every
+mapped key is a member of the archive, the target plan's quotas) **before** anything is written — a refusal
+ends the import ``failed`` with the code and at most 200 entries on the record, no tenant founded, the upload
 deleted — and imports it into a **new** tenant with new keys for every document
 (:class:`TenantImportEngine`). The tenant is founded ``importing`` (it resolves for nobody)
 with inactive memberships, and only becomes ``active`` once every row is written. Its key is
@@ -57,8 +58,8 @@ tenant (``IObservationRepository.iter_tenant_readings``) through the same writer
 as every other part. Without TimescaleDB there is no reader and no part. The import does not write
 readings (format 1's reader lists the part and reports its row count).
 
-Not part of this slice (REQ-056 AK Stand, #2138): importing readings, the per-document validation
-against the domain models, and the frontend.
+Not part of this slice (REQ-056 AK Stand, #2138): importing readings. Edges are not checked against a model
+(there are none); they stay under the importable-edge rules (§8.4 step 2).
 """
 
 from __future__ import annotations
@@ -75,7 +76,7 @@ from collections.abc import AsyncIterator, Callable, Generator, Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import IO, Any
+from typing import IO, Any, cast
 
 import structlog
 
@@ -105,6 +106,12 @@ from app.common.exceptions import (
 from app.common.log_privacy import log_subject, log_tenant
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.storage.exif_stripper import UnreadableImageError
+from app.domain.engines.tenant_document_check import (
+    DOCUMENT_INVALID,
+    DOCUMENT_INVALID_MESSAGE,
+    SETTINGS_NOT_IMPORTED,
+    tenant_findings,
+)
 from app.domain.engines.tenant_export_engine import (
     ARCHIVE_FORMAT,
     ARCHIVE_STORAGE_CATEGORY,
@@ -154,7 +161,7 @@ from app.domain.services.tenant_service import TenantService
 logger = structlog.get_logger()
 
 #: Settings an import never carries over: the new tenant starts ``undeclared`` (spec/privacy/09 §4, DEC-30).
-_UNDECLARED_ON_IMPORT = frozenset({"record_keeping", "organization_kind"})
+_UNDECLARED_ON_IMPORT = SETTINGS_NOT_IMPORTED
 
 _PLATFORM_TENANT_KEY = "platform"
 
@@ -957,12 +964,19 @@ class TenantExportService:
             keep_objects=keep_objects,
         )
 
-    def _verified_archive(self, upload: IO[bytes]) -> TenantArchive:
-        """Directory bounds, format, checksums, signature, ownership, references, objects, catalogue (§8.4 step 1)."""
+    def _verified_archive(self, upload: IO[bytes], *, heartbeat: Callable[[], object] | None = None) -> TenantArchive:
+        """Directory bounds, format, checksums, signature, ownership, references, data model, objects, catalogue.
+
+        REQ-056 §8.4 step 1. The data-model check (F-32) runs last: it rewrites every row as the import will
+        (against the target's catalogue rows) and holds that against the models; *heartbeat* keeps the run alive
+        while it does (the stale sweep ends a run whose heartbeat stopped, :data:`STALE_AFTER`).
+        """
         try:
             archive = self._read_archive(upload)
             TenantImportEngine.validate_structure(archive)
-            engine = TenantImportEngine(archive, target_tenant_key="", member_accounts={})
+            # A stand-in target key: the document check validates rows as written, with a tenant key and object keys
+            # of the shape the write gives them.
+            engine = TenantImportEngine(archive, target_tenant_key=new_document_key(), member_accounts={})
             engine.validate_documents()
             self._check_objects(archive)
             # #2715 item 3 (review E): the bytes the target stores are settled here, in the run's verification - an
@@ -978,13 +992,25 @@ class TenantExportService:
                 "IMPORT_FORMAT_UNSUPPORTED",
                 "The archive comes from a newer installation than this one; update this installation first.",
             )
-        missing = self._missing_catalogue_entries(engine)
+        # F-32 review SCR-001: the document check needs the catalogue rows the write resolves against - with an empty
+        # set the rewrite would clear every catalogue reference. So the verification resolves the provenance
+        # references too (one pass, D7), and the check validates each row as the import writes it.
+        existing, missing = self._catalogue_rows(engine.catalogue_needs())
         if missing:
             raise TenantImportRefusedError(
                 "IMPORT_MISSING_CATALOG_ENTRIES",
                 "The archive points at catalogue entries this installation does not have.",
                 missing,
             )
+        stored = archive
+
+        def finish(collection: str, row: dict[str, Any]) -> dict[str, Any]:
+            return _object_facts(row, stored.objects, engine.target_tenant_key) if collection == "attachments" else row
+
+        try:
+            engine.validate_models(existing_global=existing, heartbeat=heartbeat, finish=finish)
+        except TenantArchiveError as exc:
+            raise TenantImportRefusedError(exc.code, str(exc), exc.entries) from None
         return archive
 
     def _check_objects(self, archive: TenantArchive) -> None:
@@ -1054,9 +1080,6 @@ class TenantExportService:
                     missing.extend(f"{targets.split('|')[0]}/{key}" for key in sorted(keys - found))
         return existing, sorted(missing)
 
-    def _missing_catalogue_entries(self, engine: TenantImportEngine) -> list[str]:
-        return self._catalogue_rows(engine.catalogue_needs(), resolve_optional=False)[1]
-
     def _resolve_member_mapping(self, member_mapping: dict[str, dict[str, Any]]) -> dict[str, TenantImportMemberGrant]:
         """``archive user key → account + the role the admin confirmed``; 422 for anything unresolvable.
 
@@ -1124,7 +1147,7 @@ class TenantExportService:
                 buffer.seek(0)
                 self._touch_import(import_key)
                 try:
-                    archive = self._verified_archive(buffer)
+                    archive = self._verified_archive(buffer, heartbeat=lambda: self._touch_import(import_key))
                     self._require_archive_members(archive, claimed.member_grants)
                 except TenantImportRefusedError as exc:
                     return self._fail_import(claimed, exc.error_code, entries=_reasons(exc))
@@ -1266,6 +1289,12 @@ class TenantExportService:
         the new tenant with both scopes — the documented fallback, so the tenant is never stranded
         without a member who can manage it.
         """
+        # F-32 acceptance-6: what the tenant is founded from is taken as the archive states it, never replaced by a
+        # default. The run's verification refused a missing or mistyped value already; a direct caller is held to
+        # the same check before anything is founded.
+        refused = tenant_findings(archive.tenant)
+        if refused:
+            raise TenantImportRefusedError(DOCUMENT_INVALID, DOCUMENT_INVALID_MESSAGE, refused)
         self._require_plan_quotas(archive, member_grants, plan_key=plan_key, actor_user_key=actor_user_key)
         owner_grant = self._owner_of(archive, member_grants)
         owner = owner_grant.account_key if owner_grant is not None else actor_user_key
@@ -1283,9 +1312,8 @@ class TenantExportService:
         ]
         source = archive.tenant
         raw_description = source.get("description")
-        raw_settings = source.get("settings")
-        description: str | None = raw_description if isinstance(raw_description, str) else None
-        tenant_settings: dict[str, Any] = raw_settings if isinstance(raw_settings, dict) else {}
+        description: str | None = str(raw_description) if raw_description is not None else None
+        tenant_settings: dict[str, Any] = dict(cast("dict[str, Any]", source["settings"]))  # an object: checked above
         # PRIV-409 / DEC-30: the record-keeping duty is declared for this tenant, never inherited from an archive —
         # a personal source's ``none`` or a migration default would silently shorten a legal retention here.
         tenant_settings = {k: v for k, v in tenant_settings.items() if k not in _UNDECLARED_ON_IMPORT}
@@ -1302,8 +1330,8 @@ class TenantExportService:
             # one, so a failure part-way through it leaves an ``importing`` tenant that must be removed too.
             self._tenant_service.found_imported_tenant(
                 actor_user_key=actor_user_key,
-                name=str(source.get("name") or "Imported garden"),
-                slug_hint=str(source.get("slug") or source.get("name") or "imported-garden"),
+                name=str(source["name"]),
+                slug_hint=str(source["slug"]),
                 description=description,
                 settings=tenant_settings,
                 plan_key=plan_key,
