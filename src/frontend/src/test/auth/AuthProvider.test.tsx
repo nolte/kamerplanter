@@ -101,4 +101,97 @@ describe('AuthProvider 401 handling', () => {
     expect(authApi.refresh).toHaveBeenCalledTimes(1);
     expect(store.getState().auth.isAuthenticated).toBe(true);
   });
+
+  it('ends a raw 401 after one refresh and one retry — no refresh loop', async () => {
+    let calls = 0;
+    server.use(
+      http.get('/api/v1/f17-probe', () => {
+        calls += 1;
+        return new HttpResponse(null, { status: 401 });
+      }),
+    );
+    const store = await renderSignedIn();
+
+    await expect(client.get('/f17-probe')).rejects.toBeTruthy();
+
+    // Bootstrap refresh + exactly one for the probe; the retry's 401 is final.
+    expect(authApi.refresh).toHaveBeenCalledTimes(2);
+    expect(calls).toBe(2);
+    expect(store.getState().auth.isAuthenticated).toBe(true);
+  });
+
+  /**
+   * Today the global client turns every enveloped error into an `ApiError` before this interceptor
+   * sees it, so no enveloped 401 reaches the refresh at all (a separate question, not this lane's).
+   * These two cases run with that mapping bypassed — the order the interceptors would have if it
+   * were ever reversed — and show that the act-refusal exception, not the order, keeps the import
+   * confirmation away from the refresh, while an ordinary UNAUTHORIZED still refreshes.
+   */
+  describe('with the raw axios error reaching the interceptor', () => {
+    type Handler = { rejected?: (error: unknown) => unknown } | null;
+    let restore: () => void = () => undefined;
+
+    beforeEach(() => {
+      const handlers = (client.interceptors.response as unknown as { handlers: Handler[] })
+        .handlers;
+      const globalHandler = handlers[0];
+      const original = globalHandler?.rejected;
+      if (globalHandler) globalHandler.rejected = (error: unknown) => Promise.reject(error);
+      restore = () => {
+        if (globalHandler) globalHandler.rejected = original;
+      };
+    });
+    afterEach(() => restore());
+
+    function envelope(code: string) {
+      return HttpResponse.json(
+        {
+          error_id: 'err-2',
+          error_code: code,
+          message: 'refused',
+          details: [],
+          timestamp: '2026-12-06T12:00:00Z',
+          path: '/api/v1/f17-probe',
+          method: 'POST',
+        },
+        { status: 401 },
+      );
+    }
+
+    it.each([['IMPORT_CONFIRMATION_REQUIRED'], ['STEP_UP_CODE_REQUIRED']])(
+      'never refreshes for %s',
+      async (code) => {
+        server.use(http.post('/api/v1/f17-probe', () => envelope(code)));
+        const store = await renderSignedIn();
+
+        await expect(client.post('/f17-probe', {})).rejects.toBeTruthy();
+
+        expect(authApi.refresh).toHaveBeenCalledTimes(1);
+        expect(store.getState().auth.isAuthenticated).toBe(true);
+      },
+    );
+
+    it('still refreshes for an ordinary UNAUTHORIZED (control)', async () => {
+      server.use(http.post('/api/v1/f17-probe', () => envelope('UNAUTHORIZED')));
+      await renderSignedIn();
+
+      await expect(client.post('/f17-probe', {})).rejects.toBeTruthy();
+
+      expect(authApi.refresh).toHaveBeenCalledTimes(2);
+    });
+  });
 });
+
+async function renderSignedIn() {
+  const store = createTestStore();
+  render(
+    <Provider store={store}>
+      <AuthProvider>
+        <span />
+      </AuthProvider>
+    </Provider>,
+  );
+  await waitFor(() => expect(store.getState().auth.isAuthenticated).toBe(true));
+  expect(authApi.refresh).toHaveBeenCalledTimes(1);
+  return store;
+}
