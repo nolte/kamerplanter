@@ -1535,3 +1535,100 @@ def test_an_underlay_whose_attachment_is_not_in_the_archive_is_dropped_and_the_s
     # every read of the tenant's sites goes through the model: it must not raise
     sites, total = ArangoSiteRepository(target).get_all_sites(tenant_key=new_tenant)
     assert total == 1 and sites[0].plan is not None and sites[0].plan.underlay is None
+
+
+# ── F-17 review SCR-006 (#3140) — the import record's conditional writes, on a real server ─────────
+
+_CONFIRMED_AT = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
+
+
+def _waiting_record(db, key: str, *, updated_at: str, confirmations: list[dict[str, Any]] | None = None) -> None:
+    """One import record waiting for its start, its timestamps spelled as the repository writes them."""
+    db.collection("tenant_import_requests").insert(
+        {
+            "_key": key,
+            "requested_by_user_key": ADMIN,
+            "status": "awaiting_start",
+            "source_format": "kamerplanter-tenant-export/1",
+            "upload_storage_key": f"tenant-imports/{key}.zip",
+            "requested_at": "2026-12-01T08:00:00+00:00",
+            "updated_at": updated_at,
+            "confirmations": confirmations or [],
+        }
+    )
+
+
+def test_a_confirmation_replaces_the_own_keeps_the_foreign_and_drops_the_expired(target) -> None:
+    """``add_confirmation``: one entry per admin, the expired ones go, and the record's activity stays (SEC-005)."""
+    imports = ArangoTenantImportRequestRepository(target)
+    valid_after = _CONFIRMED_AT.replace(hour=11)
+    _waiting_record(
+        target,
+        "imp-confirm",
+        updated_at="2026-12-06T09:00:00+00:00",
+        confirmations=[
+            # The admin's own earlier confirmation, still valid: replaced, never doubled.
+            {"confirmed_by_user_key": ADMIN, "confirmed_at": "2026-12-06T11:30:00+00:00"},
+            # Another admin's valid one (half a second past the cutoff, spelled with a fraction): kept.
+            {"confirmed_by_user_key": "u-admin-b", "confirmed_at": "2026-12-06T11:00:00.500000Z"},
+            # A third admin's expired one (spelled without a fraction): dropped.
+            {"confirmed_by_user_key": "u-admin-c", "confirmed_at": "2026-12-06T10:59:59Z"},
+        ],
+    )
+    before = target.collection("tenant_import_requests").get("imp-confirm")
+
+    confirmed = imports.add_confirmation(
+        "imp-confirm",
+        user_key=ADMIN,
+        confirmed_at=_CONFIRMED_AT,
+        valid_after=valid_after,
+        statuses={"pending", "validating", "awaiting_start"},
+    )
+
+    assert confirmed is not None
+    assert [(c.confirmed_by_user_key, c.confirmed_at) for c in confirmed.confirmations] == [
+        ("u-admin-b", datetime(2026, 12, 6, 11, 0, 0, 500000, tzinfo=UTC)),
+        (ADMIN, _CONFIRMED_AT),
+    ]
+    after = target.collection("tenant_import_requests").get("imp-confirm")
+    assert (after["updated_at"], after["status"]) == (before["updated_at"], "awaiting_start")
+
+
+def test_a_confirmation_of_a_record_in_another_state_writes_nothing(target) -> None:
+    imports = ArangoTenantImportRequestRepository(target)
+    _waiting_record(target, "imp-ended", updated_at="2026-12-06T09:00:00+00:00")
+    target.collection("tenant_import_requests").update({"_key": "imp-ended", "status": "failed"})
+    before = target.collection("tenant_import_requests").get("imp-ended")
+
+    assert (
+        imports.add_confirmation(
+            "imp-ended",
+            user_key=ADMIN,
+            confirmed_at=_CONFIRMED_AT,
+            valid_after=_CONFIRMED_AT.replace(hour=11),
+            statuses={"pending", "validating", "awaiting_start"},
+        )
+        is None
+    )
+    assert target.collection("tenant_import_requests").get("imp-ended") == before
+
+
+def test_a_stale_transition_takes_the_stale_record_and_leaves_the_refreshed_one(target) -> None:
+    """``transition(stale_before=…)`` both ways: the sweep's claim lands on a record without activity since the
+    cutoff and never on one whose activity is half a second later (instants, not strings, are compared)."""
+    imports = ArangoTenantImportRequestRepository(target)
+    cutoff = datetime(2026, 12, 6, 6, 0, tzinfo=UTC)
+    _waiting_record(target, "imp-stale", updated_at="2026-12-06T05:59:59.5Z")
+    _waiting_record(target, "imp-fresh", updated_at="2026-12-06T06:00:00.500000Z")
+    fresh_before = target.collection("tenant_import_requests").get("imp-fresh")
+    claim = {"status": "cleanup_pending", "failure_reason": "IMPORT_ABANDONED", "updated_at": cutoff}
+
+    taken = imports.transition("imp-stale", from_statuses={"awaiting_start"}, stale_before=cutoff, fields=claim)
+    left = imports.transition("imp-fresh", from_statuses={"awaiting_start"}, stale_before=cutoff, fields=claim)
+
+    assert taken is not None and (taken.status, taken.failure_reason) == ("cleanup_pending", "IMPORT_ABANDONED")
+    assert left is None
+    assert target.collection("tenant_import_requests").get("imp-fresh") == fresh_before
+    # Without a cutoff the same write is a plain compare-and-set on the state.
+    assert imports.transition("imp-fresh", from_statuses={"queued"}, fields=claim) is None
+    assert imports.transition("imp-fresh", from_statuses={"awaiting_start"}, fields=claim) is not None
