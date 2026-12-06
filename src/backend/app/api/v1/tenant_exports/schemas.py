@@ -13,10 +13,9 @@ from app.domain.models.tenant_export import (
     TenantExportRequest,
     TenantExportStatus,
     TenantImportStatus,
+    import_step_up_target,
 )
 from app.domain.services.tenant_export_service import (
-    IMPORT_TARGET_DIGITS,
-    IMPORT_TARGET_PREFIX,
     StepUpFactors,
     TenantImportView,
 )
@@ -175,7 +174,7 @@ class TenantImportResponse(BaseModel):
             target_tenant_key=request.target_tenant_key,
             plan_key=request.plan_key,
             verified=request.verified,
-            step_up_target=f"{IMPORT_TARGET_PREFIX}{digest[:IMPORT_TARGET_DIGITS]}" if digest else None,
+            step_up_target=import_step_up_target(digest) if digest else None,
             # SEC-002 — the origin names the source tenant, a personal one after its owner: shown like the names.
             source_name=request.source_name if view.members_visible else None,
             source_slug=request.source_slug if view.members_visible else None,

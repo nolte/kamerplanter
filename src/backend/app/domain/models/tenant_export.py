@@ -14,6 +14,7 @@ only comes into being during the run).
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -46,6 +47,25 @@ type TenantImportStatus = Literal[
 #: D2 (F-17, 2026-11-27) — a platform admin's step-up for one archive lets that admin, and only that admin, see the
 #: archive's member names and start the import for this long.
 IMPORT_CONFIRMATION_TTL = timedelta(hours=1)
+
+#: The step-up target of an import names the archive by its content (SEC-009): this prefix …
+IMPORT_TARGET_PREFIX = "archive:"
+
+#: … and this many hex digits of the upload's SHA-256 (128 bit). The record states the target (``step_up_target``).
+IMPORT_TARGET_DIGITS = 32
+
+#: Every target :func:`import_step_up_target` produces, and nothing else: what a factor for ``tenant_import`` may be
+#: issued for (``StepUpTargetAuthorizer``). Derived from the two constants above, never written out a second time.
+IMPORT_TARGET_PATTERN = re.compile(rf"{re.escape(IMPORT_TARGET_PREFIX)}[0-9a-f]{{{IMPORT_TARGET_DIGITS}}}")
+
+
+def import_step_up_target(archive_sha256: str) -> str:
+    """``archive:<first 32 hex of the archive's SHA-256>`` — the one place the import's step-up target is built.
+
+    *archive_sha256* is the hex digest as :func:`hashlib.sha256` writes it (lower case).
+    """
+    return f"{IMPORT_TARGET_PREFIX}{archive_sha256[:IMPORT_TARGET_DIGITS]}"
+
 
 #: The only failure reasons a requester reads on the record (never an exception text). ``too_large``: past the
 #: export limit (the smaller of quota + 10 % and the import limit) or no space left to write it; ``not_importable``:

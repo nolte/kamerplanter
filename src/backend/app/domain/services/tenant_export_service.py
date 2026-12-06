@@ -160,6 +160,7 @@ from app.domain.models.tenant_export import (
     TenantImportOutcome,
     TenantImportPreviewMember,
     TenantImportRequest,
+    import_step_up_target,
 )
 from app.domain.models.user import User, allows_interactive_auth
 from app.domain.services.entitlement_service import EntitlementService
@@ -200,12 +201,6 @@ REQUEST_RETENTION = timedelta(days=30)
 
 #: An uploaded import archive's storage key; outside ``t/`` (no tenant owns it yet).
 _IMPORT_UPLOAD_PREFIX = "tenant-imports/"
-
-#: The step-up target of an import: the archive, by its content (SEC-009).
-IMPORT_TARGET_PREFIX = "archive:"
-
-#: Hex digits of the upload's SHA-256 the step-up target carries (128 bit); the import record states the target.
-IMPORT_TARGET_DIGITS = 32
 
 #: Never stored or served from an import, whatever the target's whitelist says (SEC-010): an SVG
 #: is a document that runs script when a browser renders it inline.
@@ -1116,7 +1111,7 @@ class TenantExportService:
         self._step_up.verify(
             requester,
             action="tenant_import",
-            target=f"{IMPORT_TARGET_PREFIX}{digest[:IMPORT_TARGET_DIGITS]}",
+            target=import_step_up_target(digest),
             echo_ok=None,
             password=factors.password,
             code=factors.code,
@@ -2265,8 +2260,3 @@ def upload_sha256(upload: IO[bytes]) -> str:
         digest.update(chunk)
     upload.seek(0)
     return digest.hexdigest()
-
-
-def import_step_up_target(upload: IO[bytes]) -> str:
-    """``archive:<first 32 hex of the upload's SHA-256>`` — the step-up names the archive by content (SEC-009)."""
-    return f"{IMPORT_TARGET_PREFIX}{upload_sha256(upload)[:IMPORT_TARGET_DIGITS]}"
