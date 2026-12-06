@@ -20,15 +20,24 @@ reason. A new exported collection without that decision fails the guard.
 F-32 planning): each read path of the collection uses one of them, so a row one of
 them refuses is a row a later read refuses.
 
-The check validates a **copy** of each row the way a repository reads it
-(``Model(**doc)``) and throws the result away: what the import writes stays the
-archive's document (only key and tenant are rewritten). Models ignoring unknown
-fields let an additional field pass; the check refuses invalid values of known
-fields, missing required fields and wrong types.
+The check validates **the row as the import writes it** — the archive's row after
+the key mapping (new keys, rewritten references, a dangling internal reference
+cleared, the redacted fields removed, the new tenant's key, an attachment's facts
+taken from its object), never the bare archive row: a reference the rewrite clears
+can make a valid-looking row unreadable (a ``feeding_events`` row whose
+``plant_key`` names no plant of the archive is written with ``plant_key: null``).
+The caller passes that rewrite (:func:`archive_findings` ``written``); the result of
+the validation is thrown away, the import writes the rewritten row, never a model's
+dump. Models ignoring unknown fields let an additional field pass; the check refuses
+invalid values of known fields, missing required fields and wrong types. A validator
+that fails with anything but a validation error refuses the whole row.
 
-A finding names ``<collection>/<key>: <field path>`` — never the refused value,
-neither here nor in a message, a log line or the audit. Pydantic's error carries the
-input (``input``, and a validator's message may quote it); only its ``loc`` is read.
+A finding names ``<collection>/<key>: <field path>`` by the archive's key — never the
+refused value, neither here nor in a message, a log line or the audit. Pydantic's
+error carries the input (``input``, and a validator's message may quote it); only its
+``loc`` is read, and a ``loc`` segment that is not a field name of the model (a key
+of a ``dict`` field, an unknown field a strict model forbids — both the archive's
+text) is shown as ``[key]`` or left out.
 
 **Edges are not checked** against a model: there are none for them. They stay under
 the rules for importable edges and their ends (REQ-056 §8.4 step 2).
@@ -43,7 +52,9 @@ with a default.
 from __future__ import annotations
 
 import copy
+import typing
 from collections.abc import Callable, Iterator, Mapping
+from functools import cache
 from typing import Any
 
 from pydantic import BaseModel
@@ -213,12 +224,9 @@ DOCUMENT_MODELS: Mapping[str, tuple[type[BaseModel], ...]] = {
 }
 
 #: Exported document collections no model checks, with the reason. Their rows are imported as before.
-UNCHECKED_COLLECTIONS: Mapping[str, str] = {
-    "diagnosis_requests": (
-        "declared and indexed in collections.py, but no code path writes or reads it: there is no model a row could "
-        "fail to match"
-    ),
-}
+#: Empty since review SCR-003 of F-32: ``diagnosis_requests`` (no code path writes or reads it) is no longer exported
+#: at all (``TenantExportEngine.EXCLUDED``), so a forged archive cannot fill it.
+UNCHECKED_COLLECTIONS: Mapping[str, str] = {}
 
 #: Models bound to a collection that do not describe its whole row, per collection, with the reason.
 UNCHECKED_MODELS: Mapping[str, Mapping[type[BaseModel], str]] = {
@@ -234,25 +242,74 @@ UNCHECKED_MODELS: Mapping[str, Mapping[type[BaseModel], str]] = {
 BEAT_EVERY_ROWS = 1000
 
 
-def field_path(loc: tuple[int | str, ...]) -> str:
-    """A pydantic error location as a field path: ``soil_hazards[0].hazard``; the whole row without one."""
+#: How a ``loc`` segment shows that is no field name of the model: a key of a ``dict`` field is archive text.
+DICT_KEY = "[key]"
+
+
+def _inner_models(annotation: object) -> list[type[BaseModel]]:
+    """The models inside an annotation (lists, dicts, unions, ``Annotated``)."""
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return [annotation]
+    return [model for arg in typing.get_args(annotation) for model in _inner_models(arg)]
+
+
+@cache
+def field_names(model: type[BaseModel]) -> frozenset[str]:
+    """Every field name and alias of *model* and of the models nested in it."""
+    names: set[str] = set()
+    pending: list[type[BaseModel]] = [model]
+    seen: set[type[BaseModel]] = set()
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        for name, field in current.model_fields.items():
+            names.add(name)
+            if field.alias:
+                names.add(field.alias)
+            if field.validation_alias and isinstance(field.validation_alias, str):
+                names.add(field.validation_alias)
+            pending.extend(_inner_models(field.annotation))
+    return frozenset(names)
+
+
+def field_path(loc: tuple[int | str, ...], known: frozenset[str] | None = None, *, forbidden: bool = False) -> str:
+    """A pydantic error location as a field path: ``soil_hazards[0].hazard``; the whole row without one.
+
+    With *known*, a string segment that is none of those field names is shown as :data:`DICT_KEY` (a ``dict``
+    key is the archive's text, review SCR-002). *forbidden* (an ``extra_forbidden`` error) leaves out the last
+    segment — the unknown field's name is the archive's text too — and names the object that forbids it.
+    """
+    segments = loc[:-1] if forbidden else loc
     path = ""
-    for segment in loc:
+    for segment in segments:
         if isinstance(segment, int):
             path += f"[{segment}]"
+        elif known is not None and segment not in known:
+            path += DICT_KEY
         else:
             path += f".{segment}" if path else str(segment)
     return path or WHOLE_DOCUMENT
 
 
-def _refused_paths(model: type[BaseModel], document: Mapping[str, Any]) -> list[str]:
-    """The field paths *model* refuses in a copy of *document* (empty when it accepts it). Never the value."""
+def _refused_paths(model: type[BaseModel], document: Mapping[str, Any], budget: int = MAX_FAILURE_ENTRIES) -> list[str]:
+    """At most *budget* field paths *model* refuses in *document* (empty when it accepts it). Never the value.
+
+    *document* is the caller's copy (a validator may change what it is given). Any other exception a validator
+    raises refuses the whole row - its text is never kept (review SCR-004).
+    """
     try:
-        model.model_validate(copy.deepcopy(dict(document)))
+        model.model_validate(document)
     except PydanticValidationError as exc:
         # ``loc`` only: ``input`` is the refused value, ``msg`` and ``ctx`` may quote it.
-        errors = exc.errors(include_url=False, include_context=False, include_input=False)
-        return [field_path(tuple(error["loc"])) for error in errors]
+        errors = exc.errors(include_url=False, include_context=False, include_input=False)[: max(budget, 1)]
+        known = field_names(model)
+        return [
+            field_path(tuple(error["loc"]), known, forbidden=error["type"] == "extra_forbidden") for error in errors
+        ]
+    except Exception:  # noqa: BLE001 - a broken validator refuses the row; the text could quote the value
+        return [WHOLE_DOCUMENT]
     return []
 
 
@@ -260,13 +317,18 @@ def document_findings(
     collection: str,
     document: Mapping[str, Any],
     models: Mapping[str, tuple[type[BaseModel], ...]] | None = None,
+    budget: int = MAX_FAILURE_ENTRIES,
 ) -> list[str]:
-    """Every field path one of *collection*'s models refuses in *document*, sorted, each once."""
+    """Every field path one of *collection*'s models refuses in *document*, sorted, each once, at most *budget*.
+
+    *document* is validated as given by the first model; every further model gets its own copy.
+    """
     declared = DOCUMENT_MODELS if models is None else models
     paths: set[str] = set()
-    for model in declared.get(collection, ()):
-        paths.update(_refused_paths(model, document))
-    return sorted(paths)
+    for index, model in enumerate(declared.get(collection, ())):
+        shown = document if index == 0 else copy.deepcopy(dict(document))
+        paths.update(_refused_paths(model, shown, budget))
+    return sorted(paths)[: max(budget, 0)]
 
 
 def tenant_findings(tenant: Mapping[str, Any]) -> list[str]:
@@ -286,7 +348,7 @@ def tenant_findings(tenant: Mapping[str, Any]) -> list[str]:
         paths.append("settings")
     else:
         kept = {key: value for key, value in settings.items() if key not in SETTINGS_NOT_IMPORTED}
-        paths.extend(f"settings.{path}" for path in _refused_paths(TenantSettings, kept))
+        paths.extend(f"settings.{path}" for path in _refused_paths(TenantSettings, copy.deepcopy(kept)))
     return [f"{TENANT_PART}: {path}" for path in paths]
 
 
@@ -294,14 +356,17 @@ def archive_findings(
     tenant: Mapping[str, Any],
     collections: Mapping[str, list[dict[str, Any]]],
     *,
+    written: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
     heartbeat: Callable[[], object] | None = None,
     models: Mapping[str, tuple[type[BaseModel], ...]] | None = None,
     limit: int = MAX_FAILURE_ENTRIES,
 ) -> list[str]:
     """``tenant.json`` findings, then ``<collection>/<key>: <field path>`` per refused field, at most *limit*.
 
-    Stops reading once *limit* findings are listed (the archive is refused either way). *heartbeat* is called
-    every :data:`BEAT_EVERY_ROWS` rows, so a long check keeps the run alive.
+    *written* turns an archive row into the row the import writes (a fresh object); without it a copy of the
+    archive row is checked. Entries carry the archive's key. Stops reading once *limit* findings are listed
+    (the archive is refused either way). *heartbeat* is called every :data:`BEAT_EVERY_ROWS` rows, so a long
+    check keeps the run alive.
     """
     findings = tenant_findings(tenant)[:limit]
     for checked, (collection, document) in enumerate(_rows(collections), start=1):
@@ -310,7 +375,9 @@ def archive_findings(
         if heartbeat is not None and checked % BEAT_EVERY_ROWS == 0:
             heartbeat()
         key = document.get("_key")
-        findings.extend(f"{collection}/{key}: {path}" for path in document_findings(collection, document, models))
+        shape = written(collection, document) if written is not None else copy.deepcopy(document)
+        budget = limit - len(findings)
+        findings.extend(f"{collection}/{key}: {path}" for path in document_findings(collection, shape, models, budget))
     return findings[:limit]
 
 

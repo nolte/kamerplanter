@@ -638,6 +638,7 @@ def _archive_bytes(
     locations: list[dict[str, Any]] | None = None,
     tenant: dict[str, Any] | None = None,
     site: dict[str, Any] | None = None,
+    collections: dict[str, list[dict[str, Any]]] | None = None,
 ) -> bytes:
     from app.domain.engines.tenant_export_engine import TenantArchiveWriter
 
@@ -655,6 +656,8 @@ def _archive_bytes(
         writer.write_lines("collections/plant_instances.jsonl", [plants])
     if locations:
         writer.write_lines("collections/locations.jsonl", [locations])
+    for name, rows in (collections or {}).items():
+        writer.write_lines(f"collections/{name}.jsonl", [rows])
     writer.write_lines(
         "members.jsonl",
         [
@@ -755,22 +758,23 @@ class TestProvenanceReferencesNeverRefuse:
         store = _CatalogueStore()
         service = world.build(store=store)
         listed: list[list[str]] = []
-        real = service._missing_catalogue_entries
+        real = service._catalogue_rows
 
-        def recording(engine: Any) -> list[str]:
-            missing = real(engine)
+        def recording(needs: Any, **kwargs: Any) -> Any:
+            existing, missing = real(needs, **kwargs)
             listed.append(missing)
-            return missing
+            return existing, missing
 
-        monkeypatch.setattr(service, "_missing_catalogue_entries", recording)
+        monkeypatch.setattr(service, "_catalogue_rows", recording)
         monkeypatch.setattr(service, "import_archive", _imported)
 
         finished = _run(service, _archive_bytes(locations=[self._BED]))
 
-        assert finished.status == "completed"
+        assert finished.status == "completed", finished.failure_entries
         assert listed == [[]], "the verification must not list a provenance key as missing"
-        # D7: the verification only wants ``missing`` - it does not look up what it would discard.
-        assert not [asked for asked in store.asked if asked[0] in {"bed_templates", "substrates"}]
+        # F-32 review SCR-001: the document check validates the row as written, so the verification resolves the
+        # provenance keys too (in the same one pass, D7) - a key the target has must not be cleared there.
+        assert {asked[0] for asked in store.asked} >= {"bed_templates", "substrates"}
 
     def test_each_catalogue_check_reads_the_archive_once(self, world, monkeypatch) -> None:
         """D7: ``_catalogue_rows`` gets the ``(refusing, optional)`` pair of one ``_catalogue_needs`` pass."""
@@ -2014,8 +2018,20 @@ class TestTheRunRefusesARowTheDataModelRejects:
                 "plant_instances/p1: instance_id",
             ),
             ({"plants": [_plant_row("p1", planted_on=[_FORGED])]}, "plant_instances/p1: planted_on"),
+            (
+                # Review SCR-001: valid as archived, but the rewrite clears the plant the archive does not hold -
+                # the row would be written with ``plant_key: null`` and every later read would fail.
+                {
+                    "collections": {
+                        "feeding_events": [
+                            {"_key": "fe1", "tenant_key": "t-src", "plant_key": "ghost", "volume_applied_liters": 1.0}
+                        ]
+                    }
+                },
+                "feeding_events/fe1: plant_key",
+            ),
         ],
-        ids=["enum", "nested-enum", "missing-required", "wrong-type"],
+        ids=["enum", "nested-enum", "missing-required", "wrong-type", "reference-cleared-by-the-rewrite"],
     )
     def test_the_row_and_its_field_are_named(self, world, monkeypatch, change: dict[str, Any], entry: str) -> None:
         finished = self._refused(world, monkeypatch, _archive_bytes(**change))

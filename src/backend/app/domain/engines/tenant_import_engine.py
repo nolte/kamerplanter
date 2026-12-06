@@ -115,6 +115,11 @@ class TenantImportEngine:
                     table[old] = key_factory()
             self.mapping[collection] = table
 
+    @property
+    def target_tenant_key(self) -> str:
+        """The key of the tenant the rows are rewritten for."""
+        return self._target
+
     # ── validation (before anything is written) ─────────────────────────
 
     @staticmethod
@@ -186,17 +191,35 @@ class TenantImportEngine:
                 self.remap_edge(edge, existing_global=set(), dry_run=True)
         self.nulled_references = 0
 
-    @staticmethod
-    def validate_models(archive: TenantArchive, *, heartbeat: Callable[[], object] | None = None) -> None:
-        """Refuse an archive whose ``tenant.json`` or rows the data model does not accept (REQ-056 §12.4, F-32).
+    def validate_models(
+        self,
+        *,
+        existing_global: set[str],
+        heartbeat: Callable[[], object] | None = None,
+        finish: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
+    ) -> None:
+        """Refuse an archive whose ``tenant.json`` or written rows the data model does not accept (REQ-056 §12.4).
 
-        Every model :data:`~app.domain.engines.tenant_document_check.DOCUMENT_MODELS` binds to a collection must
-        accept a copy of each of its rows; ``tenant.json`` must carry what the founding takes. The refusal
-        (``IMPORT_DOCUMENT_INVALID``) lists ``<collection>/<key>: <field path>`` — at most 200, never a value.
-        Edges are not model-checked (there are no edge models): :meth:`validate_documents` holds them to the
-        importable-edge rules. Nothing is written and no row is changed.
+        F-32: every model :data:`~app.domain.engines.tenant_document_check.DOCUMENT_MODELS` binds to a collection
+        must accept each row **as the import writes it** — :meth:`remap_document` against the target's catalogue
+        rows *existing_global* (the same set the write resolves against: an empty one would clear every catalogue
+        reference and refuse valid rows), then *finish* (the service's last touches, an attachment's facts from
+        its object). ``tenant.json`` must carry what the founding takes. The refusal (``IMPORT_DOCUMENT_INVALID``)
+        lists ``<collection>/<archive key>: <field path>`` — at most 200, never a value. Edges are not
+        model-checked (there are no edge models): :meth:`validate_documents` holds them to the importable-edge
+        rules. Nothing is written; the archive's rows stay as they are.
         """
-        findings = archive_findings(archive.tenant, archive.collections, heartbeat=heartbeat)
+
+        def written(collection: str, document: dict[str, Any]) -> dict[str, Any]:
+            row = self.remap_document(collection, document, existing_global=existing_global)
+            return finish(collection, row) if finish is not None else row
+
+        try:
+            findings = archive_findings(
+                self._archive.tenant, self._archive.collections, written=written, heartbeat=heartbeat
+            )
+        finally:
+            self.nulled_references = 0  # a dry pass: the write counts its own clearings
         if findings:
             raise TenantArchiveError(DOCUMENT_INVALID, DOCUMENT_INVALID_MESSAGE, entries=findings)
 

@@ -967,15 +967,17 @@ class TenantExportService:
     def _verified_archive(self, upload: IO[bytes], *, heartbeat: Callable[[], object] | None = None) -> TenantArchive:
         """Directory bounds, format, checksums, signature, ownership, references, data model, objects, catalogue.
 
-        REQ-056 §8.4 step 1. The data-model check (F-32) reads every row once more; *heartbeat* keeps the run
-        alive while it does (the stale sweep ends a run whose heartbeat stopped, :data:`STALE_AFTER`).
+        REQ-056 §8.4 step 1. The data-model check (F-32) runs last: it rewrites every row as the import will
+        (against the target's catalogue rows) and holds that against the models; *heartbeat* keeps the run alive
+        while it does (the stale sweep ends a run whose heartbeat stopped, :data:`STALE_AFTER`).
         """
         try:
             archive = self._read_archive(upload)
             TenantImportEngine.validate_structure(archive)
-            engine = TenantImportEngine(archive, target_tenant_key="", member_accounts={})
+            # A stand-in target key: the document check validates rows as written, with a tenant key and object keys
+            # of the shape the write gives them.
+            engine = TenantImportEngine(archive, target_tenant_key=new_document_key(), member_accounts={})
             engine.validate_documents()
-            TenantImportEngine.validate_models(archive, heartbeat=heartbeat)
             self._check_objects(archive)
             # #2715 item 3 (review E): the bytes the target stores are settled here, in the run's verification - an
             # undecodable or oversized image is a refusal before anything is written. The quota, the rows'
@@ -990,13 +992,25 @@ class TenantExportService:
                 "IMPORT_FORMAT_UNSUPPORTED",
                 "The archive comes from a newer installation than this one; update this installation first.",
             )
-        missing = self._missing_catalogue_entries(engine)
+        # F-32 review SCR-001: the document check needs the catalogue rows the write resolves against - with an empty
+        # set the rewrite would clear every catalogue reference. So the verification resolves the provenance
+        # references too (one pass, D7), and the check validates each row as the import writes it.
+        existing, missing = self._catalogue_rows(engine.catalogue_needs())
         if missing:
             raise TenantImportRefusedError(
                 "IMPORT_MISSING_CATALOG_ENTRIES",
                 "The archive points at catalogue entries this installation does not have.",
                 missing,
             )
+        stored = archive
+
+        def finish(collection: str, row: dict[str, Any]) -> dict[str, Any]:
+            return _object_facts(row, stored.objects, engine.target_tenant_key) if collection == "attachments" else row
+
+        try:
+            engine.validate_models(existing_global=existing, heartbeat=heartbeat, finish=finish)
+        except TenantArchiveError as exc:
+            raise TenantImportRefusedError(exc.code, str(exc), exc.entries) from None
         return archive
 
     def _check_objects(self, archive: TenantArchive) -> None:
@@ -1065,9 +1079,6 @@ class TenantExportService:
                 if refusing:
                     missing.extend(f"{targets.split('|')[0]}/{key}" for key in sorted(keys - found))
         return existing, sorted(missing)
-
-    def _missing_catalogue_entries(self, engine: TenantImportEngine) -> list[str]:
-        return self._catalogue_rows(engine.catalogue_needs(), resolve_optional=False)[1]
 
     def _resolve_member_mapping(self, member_mapping: dict[str, dict[str, Any]]) -> dict[str, TenantImportMemberGrant]:
         """``archive user key → account + the role the admin confirmed``; 422 for anything unresolvable.

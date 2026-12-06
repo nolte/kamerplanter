@@ -6,6 +6,7 @@ import io
 import json
 import zipfile
 from itertools import count
+from typing import Any
 
 import pytest
 
@@ -334,9 +335,19 @@ def _bed(key: str = "l1", **fields: object) -> dict:
     return {"_key": key, "site_key": "s1", "name": "Bed", "area_m2": 2.0, **fields}
 
 
+#: The target's catalogue rows the rows below name (the write resolves against the same set).
+_CATALOGUE = {"species/sp-1"}
+_SITE = {"_key": "s1", "tenant_key": SOURCE, "name": "Garden"}
+
+
+def _check(archive: TenantArchive, **kwargs: object) -> None:
+    """The document check as the service runs it: every row rewritten against the target's catalogue."""
+    _engine(archive).validate_models(existing_global=_CATALOGUE, **kwargs)  # type: ignore[arg-type]
+
+
 def _refusal(archive: TenantArchive, **kwargs: object) -> TenantArchiveError:
     with pytest.raises(TenantArchiveError) as caught:
-        TenantImportEngine.validate_models(archive, **kwargs)  # type: ignore[arg-type]
+        _check(archive, **kwargs)
     assert caught.value.code == "IMPORT_DOCUMENT_INVALID"
     return caught.value
 
@@ -361,7 +372,7 @@ class TestTheDocumentCheck:
         ids=["enum", "nested-enum", "missing-required", "wrong-type"],
     )
     def test_a_row_the_model_refuses_is_named_by_its_field(self, collection: str, row: dict, entry: str) -> None:
-        refusal = _refusal(_modelled(**{collection: [row]}))
+        refusal = _refusal(_modelled(sites=[_SITE], **{collection: [row]}))
 
         assert refusal.entries == [entry]
         assert _FORGED not in str(refusal) + repr(refusal.entries)
@@ -370,7 +381,7 @@ class TestTheDocumentCheck:
         # ``BedSoilHazard._a_plausible_day`` quotes the date in its message; only the field path is kept.
         row = _bed(soil_hazards=[{"hazard": "clubroot", "confirmed_at": "2999-01-01", "source": "lab_test"}])
 
-        refusal = _refusal(_modelled(locations=[row]))
+        refusal = _refusal(_modelled(sites=[_SITE], locations=[row]))
 
         assert refusal.entries == ["locations/l1: soil_hazards[0].confirmed_at"]
         assert "2999" not in repr(refusal.entries) + str(refusal)
@@ -394,9 +405,9 @@ class TestTheDocumentCheck:
 
     def test_an_unchanged_row_passes_also_without_fields_added_later(self) -> None:
         # A plant from before F-19 and a bed from before F-20: no failure class, no soil hazards, no lighting.
-        TenantImportEngine.validate_models(
+        _check(
             _modelled(
-                sites=[{"_key": "s1", "tenant_key": SOURCE, "name": "Garden"}],
+                sites=[_SITE],
                 plant_instances=[_plant()],
                 locations=[_bed()],
             )
@@ -437,9 +448,7 @@ class TestTheDocumentCheck:
         monkeypatch.setattr(tenant_document_check, "BEAT_EVERY_ROWS", 2)
         beats: list[int] = []
 
-        TenantImportEngine.validate_models(
-            _modelled(plant_instances=[_plant(f"p{i}") for i in range(7)]), heartbeat=lambda: beats.append(1)
-        )
+        _check(_modelled(plant_instances=[_plant(f"p{i}") for i in range(7)]), heartbeat=lambda: beats.append(1))
 
         assert len(beats) == 3
 
@@ -447,15 +456,99 @@ class TestTheDocumentCheck:
         """acceptance-4 — no edge model exists; an edge's extra field is the importable-edge rules' business."""
         edge = {"_key": "e1", "_from": "sites/s1", "_to": "locations/l1", "anything": {"nested": [_FORGED]}}
 
-        TenantImportEngine.validate_models(_modelled(edges={"contains": [edge]}))
+        _check(_modelled(edges={"contains": [edge]}))
 
-    def test_an_unchecked_collection_is_imported_as_it_stands(self) -> None:
+    def test_a_collection_no_code_writes_is_refused_not_imported(self) -> None:
+        """Review SCR-003: ``diagnosis_requests`` has no model and no writer; an archive carrying it is forged."""
         from app.domain.engines.tenant_document_check import UNCHECKED_COLLECTIONS
+        from app.domain.engines.tenant_export_engine import TenantExportEngine
 
-        assert "diagnosis_requests" in UNCHECKED_COLLECTIONS
-        TenantImportEngine.validate_models(
-            _modelled(diagnosis_requests=[{"_key": "d1", "tenant_key": SOURCE, "whatever": _FORGED}])
-        )
+        assert "diagnosis_requests" not in UNCHECKED_COLLECTIONS
+        assert "diagnosis_requests" in TenantExportEngine.EXCLUDED
+        with pytest.raises(TenantArchiveError) as caught:
+            TenantImportEngine.validate_structure(
+                _modelled(diagnosis_requests=[{"_key": "d1", "tenant_key": SOURCE, "whatever": _FORGED}])
+            )
+        assert caught.value.code == "IMPORT_FORMAT_UNSUPPORTED"
+        assert caught.value.entries == ["diagnosis_requests"]
+
+    def test_a_reference_the_rewrite_clears_is_checked_as_written(self) -> None:
+        """Review SCR-001: a ``plant_key`` naming no plant of the archive is written as ``null``; refused here."""
+        row = {
+            "_key": "f1",
+            "tenant_key": SOURCE,
+            "plant_key": "ghost",
+            "timestamp": "2026-03-01T10:00:00Z",
+            "volume_applied_liters": 1.0,
+        }
+
+        refusal = _refusal(_modelled(feeding_events=[row]))
+
+        assert refusal.entries == ["feeding_events/f1: plant_key"]
+
+    def test_a_catalogue_reference_the_target_has_is_kept(self) -> None:
+        """No dry run against an empty catalogue: the species the target has is no finding."""
+        _check(_modelled(plant_instances=[_plant()]))
+        with pytest.raises(TenantArchiveError) as caught:
+            _engine(_modelled(plant_instances=[_plant()])).validate_models(existing_global=set())
+        assert caught.value.entries == ["plant_instances/p1: species_key"]  # what an empty set would have refused
+
+    def test_a_dict_key_or_a_forbidden_field_name_never_shows(self) -> None:
+        """Review SCR-002: a key of a ``dict`` field and an unknown field of a strict model are the archive's text."""
+        rows = {
+            "activities": [
+                {"_key": "a1", "tenant_key": SOURCE, "name": "Prune", "recovery_days_by_species": {_FORGED: "x"}}
+            ],
+            "locations": [_bed(lighting={_FORGED: 1})],
+            "sites": [_SITE],
+        }
+
+        refusal = _refusal(_modelled(**rows))
+
+        assert _FORGED not in repr(refusal.entries)
+        assert "locations/l1: lighting" in refusal.entries
+        assert any(entry.startswith("activities/a1: recovery_days_by_species[key]") for entry in refusal.entries)
+
+    def test_a_validator_that_breaks_refuses_the_row_without_its_text(self) -> None:
+        """Review SCR-004: a ``TypeError`` from a validator is ``IMPORT_DOCUMENT_INVALID``, not ``IMPORT_FAILED``."""
+        from pydantic import BaseModel, field_validator
+
+        from app.domain.engines.tenant_document_check import archive_findings
+
+        class Brittle(BaseModel):
+            name: str
+
+            @field_validator("name")
+            @classmethod
+            def _breaks(cls, value: str) -> str:
+                raise TypeError(f"cannot handle {value}")
+
+        rows = {"sites": [{"_key": "s1", "name": _FORGED}]}
+
+        assert archive_findings(_VALID_TENANT, rows, models={"sites": (Brittle,)}) == ["sites/s1: (document)"]
+
+    def test_the_entries_of_one_row_are_capped_by_the_budget(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Review SCR-006: one row with many refused fields does not format more than the list can hold."""
+        from pydantic import BaseModel
+
+        from app.domain.engines import tenant_document_check
+        from app.domain.engines.tenant_document_check import archive_findings
+
+        class Wide(BaseModel):
+            values: list[int]
+
+        formatted: list[object] = []
+        real = tenant_document_check.field_path
+
+        def counting(*args: Any, **kwargs: Any) -> str:
+            formatted.append(args[0])
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(tenant_document_check, "field_path", counting)
+        rows = {"sites": [{"_key": "s1", "values": [_FORGED] * 500}]}
+
+        assert len(archive_findings(_VALID_TENANT, rows, models={"sites": (Wide,)}, limit=7)) == 7
+        assert len(formatted) == 7, "the 500 errors of the row must be cut to the budget before they are formatted"
 
 
 class TestTheTenantPartIsChecked:
@@ -495,6 +588,4 @@ class TestTheTenantPartIsChecked:
 
     def test_an_absent_description_and_a_setting_that_is_not_imported_pass(self) -> None:
         # The export leaves out a description the tenant has none of; record_keeping is dropped before the founding.
-        TenantImportEngine.validate_models(
-            _modelled(tenant={"name": "Garden", "slug": "garden", "settings": {"record_keeping": _FORGED}})
-        )
+        _check(_modelled(tenant={"name": "Garden", "slug": "garden", "settings": {"record_keeping": _FORGED}}))
