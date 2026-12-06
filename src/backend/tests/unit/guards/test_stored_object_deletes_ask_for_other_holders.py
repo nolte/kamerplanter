@@ -52,6 +52,10 @@ NOT_SHARED: dict[tuple[str, str], str] = {
     ("domain/services/tenant_export_service.py", "_sweep_abandoned_import"): (
         "#2138 SEC-007 — the upload of a dead import (tenant-imports/{import_key}.zip), held by its one request"
     ),
+    ("domain/services/tenant_export_service.py", "_end_unstored_upload"): (
+        "F-17 review SCR-001 (#3140) — the part of an upload the storage refused (tenant-imports/{import_key}.zip), "
+        "keyed by the request created for it a moment before: no other record names it"
+    ),
     ("domain/services/tenant_export_service.py", "_rollback"): (
         "#2138 — removes only the objects this failed import run itself wrote under the new tenant's prefix"
     ),
