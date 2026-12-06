@@ -166,7 +166,7 @@ The security log records every step as `tenant_import_requested` with the acting
 
 The import checks in four stages: on upload, in the pre-check, at the start and once more in the run.
 
-**On upload** the backend checks only what is settled without opening the archive. If it refuses, it stores neither the archive nor an import record, and you get the answer at once.
+**On upload** the backend checks only what is settled without opening the archive. If it refuses, it stores neither the archive nor an import record, and you get the answer at once. The one exception is `503 IMPORT_STORAGE`: an import record with `failed` and `IMPORT_STORAGE` then stays in the list, which nobody can confirm or start.
 
 | Answer on upload | Meaning | What you do |
 |---|---|---|
@@ -174,6 +174,7 @@ The import checks in four stages: on upload, in the pre-check, at the start and 
 | `403` | you are no platform admin, or the request comes with an API key | upload signed in as a platform admin |
 | `413` | larger than the import's upload limit — `TENANT_IMPORT_MAX_UPLOAD_MB`, but at most `UPLOAD_SPOOL_BUDGET_MB` (see [Archive size and /tmp](#archive-size-and-tmp)) | raise both limits together or reduce the garden |
 | `422 VALIDATION_ERROR` | the upload still sends `member_mapping` or `plan_key`, or the installation has no file storage | send mapping and plan only with the start; set up storage |
+| `503 IMPORT_STORAGE` | the file storage did not take the archive (because it was unreachable, for example); the import ends `failed` with `IMPORT_STORAGE`, nothing is stored | check the file storage, then upload the archive again |
 | `429` | more than `RATE_LIMIT_TENANT_IMPORT` import requests | try again later |
 
 The backend accepts every other archive with `202` — a damaged one too. **In the pre-check** the worker then checks the archive. If it finds a fault, the import ends `failed` without a garden being created, and the uploaded archive is deleted. The status query (and the status card on the import page) names the code in `failure_reason` and up to 200 affected entries in `failure_entries` — identifiers from the archive such as catalogue and member keys, file paths with their stated type, or a record and its field, never the content of a record or a file.

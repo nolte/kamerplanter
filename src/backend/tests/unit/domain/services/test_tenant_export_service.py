@@ -1879,6 +1879,40 @@ class TestTheUploadDecidesOnlyWhatNeedsNoArchive:
         assert world.imports.rows == {}
         assert world.storage.objects == {}
 
+    def test_a_storage_that_refuses_the_upload_ends_the_record_and_answers_503(self, world, monkeypatch) -> None:
+        """SCR-001 — no ``pending`` record without its upload stays behind, confirmable by every admin."""
+        import hashlib
+
+        from app.common.exceptions import ImportStorageUnavailableError
+
+        async def storage_down(key, stream, mime_type, metadata=None):
+            world.storage.objects[key] = b"PK"  # a part of the object the storage may have kept
+            raise ConnectionError("object storage down")
+
+        monkeypatch.setattr(world.storage, "put_object", storage_down)
+        dispatched: list[str] = []
+        service = world.build(dispatch_import=dispatched.append)
+        data = _corrupt_zip()
+
+        with pytest.raises(ImportStorageUnavailableError) as refused:
+            _upload(service, data)
+
+        assert (refused.value.status_code, refused.value.error_code) == (503, "IMPORT_STORAGE")
+        [record] = world.imports.rows.values()
+        assert (record.status, record.failure_reason, record.upload_storage_key) == ("failed", "IMPORT_STORAGE", None)
+        assert record.confirmations == []
+        assert world.storage.objects == {}
+        assert dispatched == []
+        row = world.audit.rows[-1]
+        assert (row["outcome"], row["archive_sha256"], row["actor_user_key"]) == (
+            "failed:IMPORT_STORAGE",
+            hashlib.sha256(data).hexdigest(),
+            "u-admin",
+        )
+        with pytest.raises(KamerplanterError) as not_confirmable:
+            _confirm(service, record.key or "", ADMIN_B)
+        assert not_confirmable.value.error_code == "IMPORT_NOT_STARTABLE"
+
 
 class TestTheWorkerRefusesWhatTheArchiveHolds:
     """AK-52 — the run checks the archive; a refusal ends ``failed`` with code and entries, no tenant, no upload."""

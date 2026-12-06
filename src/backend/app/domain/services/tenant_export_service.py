@@ -99,6 +99,7 @@ from app.common.exceptions import (
     ImportConfirmationRequiredError,
     ImportDispatchFailedError,
     ImportNotStartableError,
+    ImportStorageUnavailableError,
     KamerplanterError,
     MemberLimitReachedError,
     NotFoundError,
@@ -884,8 +885,11 @@ class TenantExportService:
         Synchronous are only the refusals that are settled without opening the archive (option B of #3140):
         the person (no API key, no service account), the platform-admin role, the size, the step-up — bound to
         the upload's content hash (SEC-008/-009) — and an object storage to hold the upload. A refusal stores
-        neither the upload nor a request; every one is audited (``refused:<code>``, AK-53). Everything else is
-        the worker's pre-check (:meth:`run_import`): a damaged archive is accepted here and fails there.
+        neither the upload nor a request; every one is audited (``refused:<code>``, AK-53). An object storage that
+        refuses the upload itself ends the just-created record ``failed``/``IMPORT_STORAGE`` (audited ``failed:``
+        with the hash) and answers ``503 IMPORT_STORAGE`` — no ``pending`` record without its upload stays behind
+        to be confirmed. Everything else is the worker's pre-check (:meth:`run_import`): a damaged archive is
+        accepted here and fails there.
 
         The upload carries no member mapping and no plan any more: they come with the start
         (:meth:`start_tenant_import`). Its step-up is the uploader's own confirmation of the archive, valid
@@ -924,12 +928,33 @@ class TenantExportService:
         )
         upload_key = f"{_IMPORT_UPLOAD_PREFIX}{created.key}.zip"
         upload.seek(0)
-        run_async(self._storage.put_object(upload_key, _chunks(upload), "application/zip"))
+        try:
+            run_async(self._storage.put_object(upload_key, _chunks(upload), "application/zip"))
+        except Exception as exc:  # noqa: BLE001 - the record is ended and the admin told; nothing was stored
+            self._end_unstored_upload(created, upload_key, exc)
+            raise ImportStorageUnavailableError() from exc
         stored = self._imports.update_fields(created.key or "", {"upload_storage_key": upload_key, "updated_at": now})
         self._audit_import(requester, digest, "accepted")
         logger.info("tenant_import.requested", subject=log_subject(requester.key))
         self._dispatch(created.key)
         return self._view(stored or created, requester)
+
+    def _end_unstored_upload(self, created: TenantImportRequest, upload_key: str, exc: Exception) -> None:
+        """The object storage refused the upload (SCR-001 of the #3140 review): the record must not stay ``pending``.
+
+        A ``pending`` record without its upload would be confirmable by every admin and wait for a pre-check that
+        never comes. It ends ``failed``/``IMPORT_STORAGE`` (:meth:`_fail_import`: audited ``failed:IMPORT_STORAGE``
+        with the uploader and the archive's hash, confirmations and preview emptied); whatever part of the object
+        the storage may have kept is deleted, best effort.
+        """
+        logger.error("tenant_import.upload_store_failed", error_type=type(exc).__name__)
+        self._fail_import(created, "IMPORT_STORAGE")
+        if self._storage is None:
+            return
+        try:
+            run_async(self._storage.delete_object(upload_key))
+        except Exception as cleanup_exc:  # noqa: BLE001 - nothing usable was stored; an orphan is logged
+            logger.warning("tenant_import.upload_cleanup_failed", error_type=type(cleanup_exc).__name__)
 
     def confirm_tenant_import(
         self,

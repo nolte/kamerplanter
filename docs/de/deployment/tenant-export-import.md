@@ -166,7 +166,7 @@ Das Sicherheitsprotokoll vermerkt jeden Schritt als `tenant_import_requested` mi
 
 Der Import prüft in vier Stufen: beim Hochladen, in der Vorprüfung, beim Start und noch einmal im Lauf.
 
-**Beim Hochladen** prüft das Backend nur, was ohne Öffnen des Archivs feststeht. Lehnt es ab, speichert es weder das Archiv noch einen Import-Datensatz, und du bekommst die Antwort sofort.
+**Beim Hochladen** prüft das Backend nur, was ohne Öffnen des Archivs feststeht. Lehnt es ab, speichert es weder das Archiv noch einen Import-Datensatz, und du bekommst die Antwort sofort. Einzige Ausnahme ist `503 IMPORT_STORAGE`: Dann steht ein Import-Datensatz mit `failed` und `IMPORT_STORAGE` in der Liste, den niemand bestätigen oder starten kann.
 
 | Antwort beim Hochladen | Bedeutung | Was du tust |
 |---|---|---|
@@ -174,6 +174,7 @@ Der Import prüft in vier Stufen: beim Hochladen, in der Vorprüfung, beim Start
 | `403` | du bist keine Plattform-Admin, oder die Anfrage kommt mit einem API-Schlüssel | als Plattform-Admin angemeldet hochladen |
 | `413` | größer als die Upload-Grenze des Imports — `TENANT_IMPORT_MAX_UPLOAD_MB`, höchstens aber `UPLOAD_SPOOL_BUDGET_MB` (siehe [Archivgröße und /tmp](#archivgrosse-und-tmp)) | beide Grenzen gemeinsam anheben oder Garten verkleinern |
 | `422 VALIDATION_ERROR` | der Upload schickt noch `member_mapping` oder `plan_key` mit, oder die Installation hat keinen Dateispeicher | Zuordnung und Plan erst beim Start schicken; Speicher einrichten |
+| `503 IMPORT_STORAGE` | der Dateispeicher hat das Archiv nicht angenommen (zum Beispiel weil er nicht erreichbar war); der Import endet `failed` mit `IMPORT_STORAGE`, nichts ist gespeichert | Dateispeicher prüfen, dann das Archiv neu hochladen |
 | `429` | mehr als `RATE_LIMIT_TENANT_IMPORT` Import-Anfragen | später erneut |
 
 Jedes andere Archiv nimmt das Backend mit `202` an — auch ein beschädigtes. **In der Vorprüfung** prüft der Worker dann das Archiv. Findet er einen Fehler, endet der Import mit `failed`, ohne dass ein Garten entsteht, und das hochgeladene Archiv wird gelöscht. Die Statusabfrage (und die Statuskarte auf der Import-Seite) nennt in `failure_reason` den Code und in `failure_entries` bis zu 200 betroffene Einträge — Bezeichner aus dem Archiv wie Katalog- und Mitgliedsschlüssel, Dateipfade mit ihrem angegebenen Typ oder Datensatz und Feld, nie den Inhalt eines Datensatzes oder einer Datei.

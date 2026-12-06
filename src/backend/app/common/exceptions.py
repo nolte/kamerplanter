@@ -1038,6 +1038,22 @@ class ImportDispatchFailedError(KamerplanterError):
         )
 
 
+class ImportStorageUnavailableError(KamerplanterError):
+    """F-17 review SCR-001 (#3140) — the object storage did not take the uploaded archive (503).
+
+    Nothing waits: the import record ends ``failed``/``IMPORT_STORAGE`` (audited with the archive's hash), so no
+    admin can confirm or start an import whose archive was never stored. The admin uploads again once the storage
+    is back.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="The archive could not be stored. Nothing was imported; upload it again shortly.",
+            error_code="IMPORT_STORAGE",
+            status_code=503,
+        )
+
+
 class InvalidFileTypeError(KamerplanterError):
     """NFR-013 §5.1 steps 2 & 3 — type not allowed, or content/MIME mismatch."""
 

@@ -288,9 +288,13 @@ def admin_import_tenant(
 
     Decided here, without opening the archive (v1.9, #3140): the platform-admin role (``403``), the size
     (``413``) and the step-up ``tenant_import`` bound to ``archive:<first 32 hex digits of the upload's SHA-256>``.
-    A refusal stores nothing and is audited (``refused:<code>``). Every other upload — a damaged archive too — is
-    stored and answered with the record (``status: pending``, ``verified: null``). The step-up counts as your own
-    confirmation of this archive for one hour (``confirmed_until``). No tenant is founded by the upload.
+    A refusal of these stores nothing and is audited (``refused:<code>``). Not audited is the request's shape: a
+    ``member_mapping`` or ``plan_key`` sent with the upload is refused ``422 VALIDATION_ERROR`` before the service
+    is reached (nothing stored, no hash computed). An object storage that does not take the upload answers ``503
+    IMPORT_STORAGE``: the record it was meant for ends ``failed``/``IMPORT_STORAGE`` (audited ``failed:<code>``),
+    upload again later. Every other upload — a damaged archive too — is stored and answered with the record
+    (``status: pending``, ``verified: null``). The step-up counts as your own confirmation of this archive for one
+    hour (``confirmed_until``). No tenant is founded by the upload.
 
     The ``bulk`` worker then pre-checks the stored archive: ZIP directory bounds, format and migration level
     (``IMPORT_FORMAT_UNSUPPORTED``), checksums (``IMPORT_CHECKSUM_MISMATCH``), that every row and edge belongs to
