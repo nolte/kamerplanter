@@ -1,7 +1,7 @@
 ---
 id: F-17
 title: Import-Vorprüfung mit E-Mail-Zuordnung und Start
-status: ready
+status: in_progress
 roadmap_item: R-19
 sprint: 5
 created: 2026-11-17
