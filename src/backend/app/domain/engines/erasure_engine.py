@@ -410,6 +410,42 @@ class ErasureEngine:
             ),
         ),
         AnonymizationRule(
+            # F-17 (#3140) — the platform admin who started the import (the acting admin, acceptance-4).
+            collection="tenant_import_requests",
+            user_field="started_by_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-056 section 12.3: the admin who started an import is named on the request for its R-40 "
+                "window; the reference is removed like the uploader's."
+            ),
+        ),
+        AnonymizationRule(
+            # F-17 (#3140, D2) — each platform admin's step-up for the archive of an import, kept at most until the
+            # record ends (then emptied); valid one hour.
+            collection="tenant_import_requests",
+            user_field="confirmations.confirmed_by_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            in_list=True,
+            reason=(
+                "REQ-056 section 12.3: a confirmation names the admin who gave it; the erased admin's entries keep "
+                "their time without the reference (a marker confirms nobody)."
+            ),
+        ),
+        AnonymizationRule(
+            # F-17 (#3140) — the archive's members as the pre-check shows them: on this one installation the archive
+            # key is the account key here, and the display name is the subject's own.
+            collection="tenant_import_requests",
+            user_field="member_preview.user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            in_list=True,
+            clear_fields=["display_name"],
+            reason=(
+                "REQ-056 section 12.3: a waiting import's member preview names an archived member by key and display "
+                "name until the record ends; the erased account's entry keeps its role without key and name, and "
+                "stays unmappable at the start."
+            ),
+        ),
+        AnonymizationRule(
             # ``imports/router.py`` stamps ``uploaded_by=ctx.user_key``. The
             # import job records what entered the tenant's master data.
             collection="import_jobs",

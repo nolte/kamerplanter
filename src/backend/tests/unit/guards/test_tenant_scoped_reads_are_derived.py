@@ -254,6 +254,9 @@ ANCHOR_TARGETS: dict[str, str | None] = {
     # REQ-056 §13.5 (#2138) — a platform admin's import request: the admin account, the tenant the run
     # founds (a tenant id, not a document of one) and the uploaded archive's object key.
     "requested_by_user_key": None,
+    # F-17 (#3140): the admin who started the import and the admins whose step-up confirmed its archive.
+    "started_by_user_key": None,
+    "confirmed_by_user_key": None,
     "target_tenant_key": None,
     "upload_storage_key": None,
     "default_tenant_key": None,  # a tenant id, not a document of one

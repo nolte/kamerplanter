@@ -531,6 +531,13 @@ class DataExportEngine:
             fields=["status", "target_tenant_key", "report", "requested_at", "completed_at"],
         ),
         DataSourceDefinition(
+            # F-17 (#3140) — the tenant imports the subject (a platform admin) started; the upload may be another's.
+            collection="tenant_import_requests",
+            filter_field="started_by_user_key",
+            label="Garden imports you started",
+            fields=["status", "target_tenant_key", "report", "started_at", "completed_at"],
+        ),
+        DataSourceDefinition(
             collection="import_jobs",
             filter_field="uploaded_by",
             label="Imports",
