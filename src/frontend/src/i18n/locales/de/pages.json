@@ -5392,6 +5392,7 @@
         "IMPORT_NOT_STARTABLE": "Dieser Import wartet nicht (mehr) auf seinen Start: Er wurde schon gestartet, ist abgeschlossen, oder die Vorprüfung ist abgelaufen und das Archiv gelöscht. Den aktuellen Stand siehst du oben; lade das Archiv bei Bedarf neu hoch.",
         "IMPORT_CONFIRMATION_REQUIRED": "Deine Bestätigung dieses Archivs fehlt oder ist älter als eine Stunde. Bestätige das Archiv erneut, dann kannst du starten.",
         "IMPORT_DISPATCH_FAILED": "Der Server konnte den Import gerade nicht an den Hintergrund-Job übergeben. Es wurde nichts angelegt, und der Import wartet wieder auf seinen Start — versuche es in ein paar Minuten erneut.",
+        "IMPORT_STORAGE": "Der Objektspeicher hat das Archiv gerade nicht angenommen. Es wurde nichts übernommen und kein Import angelegt — lade das Archiv in ein paar Minuten erneut hoch.",
         "NETWORK": "Der Upload ist abgebrochen, bevor der Server geantwortet hat (Verbindung getrennt oder Zeitüberschreitung). Prüfe deine Verbindung und versuche es erneut.",
         "UNKNOWN": "Der Import wurde abgelehnt ({{code}}). Meldung des Servers: {{message}}"
       },

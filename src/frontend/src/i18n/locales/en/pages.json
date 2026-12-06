@@ -5392,6 +5392,7 @@
         "IMPORT_NOT_STARTABLE": "This import is not (or no longer) waiting for its start: it was started already, it is completed, or its pre-check expired and the archive was deleted. The current state is shown above; upload the archive again if needed.",
         "IMPORT_CONFIRMATION_REQUIRED": "Your confirmation of this archive is missing or older than one hour. Confirm the archive again, then you can start.",
         "IMPORT_DISPATCH_FAILED": "The server could not hand the import to the background job just now. Nothing was created, and the import waits for its start again — try again in a few minutes.",
+        "IMPORT_STORAGE": "The object storage did not accept the archive just now. Nothing was taken over and no import was created — upload the archive again in a few minutes.",
         "NETWORK": "The upload stopped before the server answered (connection lost or timed out). Check your connection and try again.",
         "UNKNOWN": "The import was refused ({{code}}). Server message: {{message}}"
       },

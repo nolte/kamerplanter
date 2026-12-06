@@ -256,6 +256,16 @@ describe('start refusals (F-17)', () => {
     await i18n.changeLanguage('de');
   });
 
+  it('explains a 503 IMPORT_STORAGE upload refusal with its own text, not as an unknown refusal', async () => {
+    const refusal = describeImportRefusal(apiError(503, { error_code: 'IMPORT_STORAGE' }));
+    expect(refusal.code).toBe('IMPORT_STORAGE');
+    await i18n.changeLanguage('de');
+    expect(refusalMessage(refusal, i18n.t)).toContain('Objektspeicher hat das Archiv');
+    await i18n.changeLanguage('en');
+    expect(refusalMessage(refusal, i18n.t)).toContain('object storage did not accept');
+    await i18n.changeLanguage('de');
+  });
+
   it('explains 503 IMPORT_DISPATCH_FAILED with its own text, not as an unknown refusal', async () => {
     const refusal = describeImportRefusal(apiError(503, { error_code: 'IMPORT_DISPATCH_FAILED' }));
     expect(refusal.code).toBe('IMPORT_DISPATCH_FAILED');
