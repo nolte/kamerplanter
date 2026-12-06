@@ -5,7 +5,7 @@ started: 2026-11-28
 ended: null
 value_statement: Plattform-Admins stellen einen Garten aus seinem Archiv vollständig wieder her – samt Sensor-Historie im Rahmen der Aufbewahrungsfristen, nach einer Vorprüfung mit Mitgliederzuordnung per E-Mail und bis zu einer Archivgröße von etwa 500 MiB.
 artifact_ref: null
-last_commit: null
+last_commit: 5285e3db080ef5aafb02b8df7f13bf1f96b58015
 roadmap_items: [R-19]
 features: [F-15, F-32, F-17, F-33, F-16, F-34]
 ---
@@ -167,7 +167,7 @@ ein Feature zu blockieren: ob die Grenze für `manifest.json` steigen soll
 ## Features
 
 - [F-15](../features/tenant-archive-size-limits.md) — status: in_progress
-- [F-32](../features/tenant-import-document-validation.md) — status: in_progress
+- [F-32](../features/tenant-import-document-validation.md) — status: done
 - [F-17](../features/tenant-import-preflight.md) — status: ready
 - [F-33](../features/tenant-import-list.md) — status: ready
 - [F-16](../features/tenant-readings-import.md) — status: ready
