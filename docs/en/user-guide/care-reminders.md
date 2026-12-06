@@ -124,8 +124,8 @@ The most common reason for a "missing" reminder is one of the following:
 
 The system automatically adjusts watering intervals to the season:
 
-- **Northern hemisphere**: Winter = December–February
-- **Southern hemisphere**: Winter = June–August
+- **Northern hemisphere**: Winter = November–February
+- **Southern hemisphere**: Winter = May–August
 
 The effective watering interval during winter months is calculated as:
 
