@@ -17,20 +17,24 @@ ends ``failed``/``not_importable`` with the violated limit on the record (REQ-05
 The archive is downloadable by its requester only, until NFR-011 R-05 (the hourly
 ``retention.expire_data_exports`` beat removes it with the personal exports).
 
-**Import** (``POST /admin/platform/tenant-imports``): platform admins only, step-up
-``tenant_import`` bound to ``archive:<first 32 hex of the upload's SHA-256>``. The request decides
-only what needs no archive (REQ-056 §8.4 v1.9, #3140): the person, the role, the size, the step-up,
-that the plan exists and the member mapping's accounts and roles; a refusal there stores nothing,
-and the role, size and step-up refusals are audited (``refused:<code>``). Every other upload is
-stored and answered ``202`` — the request never opens the archive. The ``bulk`` task then verifies it
+**Import** in three steps (REQ-056 §8.4 v1.13, F-17): the upload (``POST /admin/platform/tenant-imports``,
+platform admins only, step-up ``tenant_import`` bound to ``archive:<first 32 hex of the upload's SHA-256>``)
+decides only what needs no archive — the person, the role, the size, the step-up, an object storage; a
+refusal there stores nothing and is audited (``refused:<code>``) — and is answered ``202``; the upload's
+step-up is the uploader's confirmation. The ``bulk`` task pre-checks the stored archive, keeps its origin,
+signature status and member preview on the record and waits (``awaiting_start``). Another admin confirms
+per step-up (``…/confirm``, valid one hour, bound to that admin); whoever starts (``…/start`` with the member
+mapping and the plan) is the acting admin. The started run reads the stored upload again and verifies it
 (ZIP directory bounds, format, checksums, the manifest signature, ownership of every row, declared
 references, every row and ``tenant.json`` against the data model (``IMPORT_DOCUMENT_INVALID``,
 :mod:`~app.domain.engines.tenant_document_check`), object keys and types, catalogue entries, that every
-mapped key is a member of the archive, the target plan's quotas) **before** anything is written — a refusal
-ends the import ``failed`` with the code and at most 200 entries on the record, no tenant founded, the upload
+mapped key is a member of the archive, the target plan's quotas) **before** anything is written — in the
+pre-check a refusal ends the import ``failed`` with the code and at most 200 entries on the record, the upload
 deleted — and imports it into a **new** tenant with new keys for every document
-(:class:`TenantImportEngine`). The tenant is founded ``importing`` (it resolves for nobody)
-with inactive memberships, and only becomes ``active`` once every row is written. Its key is
+(:class:`TenantImportEngine`). A refusal or failure of the started run returns the record to
+``awaiting_start`` with its code and keeps the upload, so it can be started again (stored bytes that no
+longer match the archive's hash end it ``failed``). The tenant is founded ``importing`` (it resolves for
+nobody) with inactive memberships, and only becomes ``active`` once every row is written. Its key is
 recorded on the request *before* the founding, so a run that dies at any point leaves a
 request that names its tenant. A failure part-way removes everything the run wrote; when
 that removal itself fails, the tenant stays ``importing`` and the request ``cleanup_pending``
@@ -67,7 +71,6 @@ from __future__ import annotations
 import errno
 import hashlib
 import hmac
-import json
 import re
 import secrets
 import tempfile
@@ -93,6 +96,10 @@ from app.common.exceptions import (
     ExportAlreadyRunningError,
     ForbiddenError,
     ImagePixelLimitError,
+    ImportConfirmationRequiredError,
+    ImportDispatchFailedError,
+    ImportNotStartableError,
+    ImportStorageUnavailableError,
     KamerplanterError,
     MemberLimitReachedError,
     NotFoundError,
@@ -141,16 +148,21 @@ from app.domain.interfaces.tenant_export_store import (
 from app.domain.interfaces.tenant_repository import ITenantRepository
 from app.domain.interfaces.user_repository import IUserRepository
 from app.domain.models.membership import Membership
+from app.domain.models.privacy import ANONYMIZED_MARKER
 from app.domain.models.tenant import Tenant
 from app.domain.models.tenant_erasure import TenantErasureEntry
 from app.domain.models.tenant_export import (
+    IMPORT_CONFIRMATION_TTL,
     MAX_FAILURE_ENTRIES,
     TenantArchive,
     TenantExportOrigin,
     TenantExportRequest,
+    TenantImportConfirmation,
     TenantImportMemberGrant,
     TenantImportOutcome,
+    TenantImportPreviewMember,
     TenantImportRequest,
+    import_step_up_target,
 )
 from app.domain.models.user import User, allows_interactive_auth
 from app.domain.services.entitlement_service import EntitlementService
@@ -192,17 +204,16 @@ REQUEST_RETENTION = timedelta(days=30)
 #: An uploaded import archive's storage key; outside ``t/`` (no tenant owns it yet).
 _IMPORT_UPLOAD_PREFIX = "tenant-imports/"
 
-#: The step-up target of an import: the archive, by its content (SEC-009).
-IMPORT_TARGET_PREFIX = "archive:"
-
-#: Hex digits of the upload's SHA-256 the step-up target carries (128 bit).
-_IMPORT_TARGET_DIGITS = 32
-
 #: Never stored or served from an import, whatever the target's whitelist says (SEC-010): an SVG
 #: is a document that runs script when a browser renders it inline.
 _NEVER_IMPORTED_TYPES = frozenset({"image/svg+xml", "text/html", "application/xhtml+xml"})
 
-_IMPORT_ACTIVE_STATES = ("pending", "validating", "running")
+#: The states an admin may confirm an archive in: while its pre-check runs and while it waits for its start.
+_CONFIRMABLE_STATES = frozenset({"pending", "validating", "awaiting_start"})
+
+
+#: A preview text (origin, display name, role) is the archive's: printable and cut like a failure entry.
+_MAX_PREVIEW_CHARS = 256
 
 _CHUNK = 1024 * 1024
 
@@ -237,6 +248,22 @@ class ImportCleanupPendingError(Exception):
     code: str
 
 
+class _UploadMissingError(Exception):
+    """The stored upload of an import is gone (deleted or never stored): nothing to check or import any more."""
+
+
+class _UploadChangedError(TenantImportRefusedError):
+    """The stored upload is not the archive the record's hash names: it can never be started (SEC-009)."""
+
+
+class _ImportTakenOverError(Exception):
+    """The record left the state this step claimed it in — the stale sweep took it (F-17 review SEC-001).
+
+    The step stops without another write: the record is the sweep's now. Raised from the heartbeat and from the
+    write that names the tenant before its founding, so a run never founds or writes for a record it lost.
+    """
+
+
 @dataclass(frozen=True)
 class StepUpFactors:
     """The step-up factors a request carries (password, mailed code, re-authentication token)."""
@@ -244,6 +271,22 @@ class StepUpFactors:
     password: str | None = None
     code: str | None = None
     reauth_token: str | None = None
+
+
+@dataclass(frozen=True)
+class TenantImportView:
+    """An import record as one platform admin may see it (F-17 acceptance-3).
+
+    ``confirmed_until`` is when the viewer's own confirmation of the archive expires, ``None`` without a valid one:
+    only then does the viewer see the member names (``members_visible``) and may start the import.
+    """
+
+    request: TenantImportRequest
+    confirmed_until: datetime | None = None
+
+    @property
+    def members_visible(self) -> bool:
+        return self.confirmed_until is not None
 
 
 class TenantExportService:
@@ -826,7 +869,7 @@ class TenantExportService:
             writer.write_object(key[len(prefix) :], data)
             beat()
 
-    # ── import: request (sync, behind the route) ──────────────────────
+    # ── import: upload, confirmation and start (sync, behind the routes) ──
 
     def request_import(
         self,
@@ -835,20 +878,23 @@ class TenantExportService:
         size_bytes: int,
         requester: User,
         authenticated_with_api_key: bool,
-        member_mapping: dict[str, dict[str, Any]],
-        plan_key: str | None,
         factors: StepUpFactors,
         client_ip: str | None,
-    ) -> TenantImportRequest:
-        """Decide what needs no archive, then store the upload and dispatch the import (REQ-056 §8.4 v1.9).
+    ) -> TenantImportView:
+        """Decide what needs no archive, store the upload and dispatch its pre-check (REQ-056 §8.4, F-17).
 
         Synchronous are only the refusals that are settled without opening the archive (option B of #3140):
         the person (no API key, no service account), the platform-admin role, the size, the step-up — bound to
-        the upload's content hash (SEC-008/-009) —, that the plan exists, the member mapping's accounts and
-        roles (row-exact ``IMPORT_MEMBER_NOT_FOUND``) and an object storage to hold the upload. A refusal
-        stores neither the upload nor a request; every one is audited (``refused:<code>``, AK-53). Everything
-        else — the archive itself, whether each mapped key is a member of it, the catalogue, the target plan's
-        quotas — is the run's (:meth:`run_import`): a damaged archive is accepted here and fails there.
+        the upload's content hash (SEC-008/-009) — and an object storage to hold the upload. A refusal stores
+        neither the upload nor a request; every one is audited (``refused:<code>``, AK-53). An object storage that
+        refuses the upload itself ends the just-created record ``failed``/``IMPORT_STORAGE`` (audited ``failed:``
+        with the hash) and answers ``503 IMPORT_STORAGE`` — no ``pending`` record without its upload stays behind
+        to be confirmed. Everything else is the worker's pre-check (:meth:`run_import`): a damaged archive is
+        accepted here and fails there.
+
+        The upload carries no member mapping and no plan any more: they come with the start
+        (:meth:`start_tenant_import`). Its step-up is the uploader's own confirmation of the archive, valid
+        :data:`IMPORT_CONFIRMATION_TTL` (D2).
         """
         try:
             self._require_person(requester, authenticated_with_api_key)
@@ -861,21 +907,7 @@ class TenantExportService:
             raise
         digest = upload_sha256(upload)
         try:
-            self._step_up.verify(
-                requester,
-                action="tenant_import",
-                target=f"{IMPORT_TARGET_PREFIX}{digest[:_IMPORT_TARGET_DIGITS]}",
-                echo_ok=None,
-                password=factors.password,
-                code=factors.code,
-                reauth_token=factors.reauth_token,
-                authenticated_with_api_key=authenticated_with_api_key,
-                client_ip=client_ip,
-            )
-            member_grants = self._resolve_member_mapping(member_mapping)
-            chosen_plan = plan_key or self._entitlements.default_plan_key()
-            if self._entitlements.get_plan(chosen_plan) is None:
-                raise ValidationError(f"Plan '{chosen_plan}' does not exist.")
+            self._verify_archive_step_up(requester, digest, factors, authenticated_with_api_key, client_ip)
             if self._storage is None:
                 raise ValidationError("This installation has no object storage to hold the upload.")
         except KamerplanterError as exc:
@@ -888,35 +920,179 @@ class TenantExportService:
                 requested_by_user_key=requester.key or "",
                 status="pending",
                 source_format=ARCHIVE_FORMAT,
-                member_grants=member_grants,
                 verified=None,
-                plan_key=chosen_plan,
                 archive_sha256=digest,
+                confirmations=[TenantImportConfirmation(confirmed_by_user_key=requester.key or "", confirmed_at=now)],
                 requested_at=now,
                 updated_at=now,
             )
         )
         upload_key = f"{_IMPORT_UPLOAD_PREFIX}{created.key}.zip"
         upload.seek(0)
-        run_async(self._storage.put_object(upload_key, _chunks(upload), "application/zip"))
+        try:
+            run_async(self._storage.put_object(upload_key, _chunks(upload), "application/zip"))
+        except Exception as exc:  # noqa: BLE001 - the record is ended and the admin told; nothing was stored
+            self._end_unstored_upload(created, upload_key, exc)
+            raise ImportStorageUnavailableError() from exc
         stored = self._imports.update_fields(created.key or "", {"upload_storage_key": upload_key, "updated_at": now})
-        if self._audit is not None:
-            self._audit.record_tenant_change(
-                action=SecurityAuditAction.TENANT_IMPORT_REQUESTED,
-                via=SecurityAuditVia.PLATFORM_ADMIN,
-                actor_user_key=requester.key or "",
-                tenant_key="",
-                archive_sha256=digest,
-                outcome="accepted",
-            )
+        self._audit_import(requester, digest, "accepted")
         logger.info("tenant_import.requested", subject=log_subject(requester.key))
-        if self._dispatch_import is not None and created.key:
-            try:
-                dispatch = self._dispatch_import
-                dispatch(created.key)
-            except Exception as exc:  # noqa: BLE001 - logged; the beat ends a request that never runs
-                logger.error("tenant_import.dispatch_failed", error_type=type(exc).__name__)
-        return stored or created
+        self._dispatch(created.key)
+        return self._view(stored or created, requester)
+
+    def _end_unstored_upload(self, created: TenantImportRequest, upload_key: str, exc: Exception) -> None:
+        """The object storage refused the upload (SCR-001 of the #3140 review): the record must not stay ``pending``.
+
+        A ``pending`` record without its upload would be confirmable by every admin and wait for a pre-check that
+        never comes. It ends ``failed``/``IMPORT_STORAGE`` (:meth:`_fail_import`: audited ``failed:IMPORT_STORAGE``
+        with the uploader and the archive's hash, confirmations and preview emptied); whatever part of the object
+        the storage may have kept is deleted, best effort.
+        """
+        logger.error("tenant_import.upload_store_failed", error_type=type(exc).__name__)
+        self._fail_import(created, "IMPORT_STORAGE")
+        if self._storage is None:
+            return
+        try:
+            run_async(self._storage.delete_object(upload_key))
+        except Exception as cleanup_exc:  # noqa: BLE001 - nothing usable was stored; an orphan is logged
+            logger.warning("tenant_import.upload_cleanup_failed", error_type=type(cleanup_exc).__name__)
+
+    def confirm_tenant_import(
+        self,
+        import_key: str,
+        *,
+        requester: User,
+        authenticated_with_api_key: bool,
+        factors: StepUpFactors,
+        client_ip: str | None,
+    ) -> TenantImportView:
+        """Record the admin's own step-up for the archive of *import_key* (F-17 acceptance-3, decision B).
+
+        No file and no mapping: the step-up ``tenant_import`` is bound to the record's archive
+        (``archive:<first 32 hex of its SHA-256>``, the target the record states), so an account without a password
+        confirms with a code mailed for that target. For one hour it shows this admin the member names and admits
+        this admin's start; it confirms nobody else. Possible while the pre-check runs or the record waits for its
+        start (``409 IMPORT_NOT_STARTABLE`` otherwise). Every refusal is audited (``refused:<code>``), the
+        confirmation itself as ``confirmed`` — both with the archive's hash.
+        """
+        request = self._require_import_admin(import_key, requester, authenticated_with_api_key)
+        digest = request.archive_sha256 or ""
+        try:
+            if request.status not in _CONFIRMABLE_STATES or not digest:
+                raise ImportNotStartableError(request.status)
+            self._verify_archive_step_up(requester, digest, factors, authenticated_with_api_key, client_ip)
+        except KamerplanterError as exc:
+            self.audit_refused_import(requester=requester, code=exc.error_code, archive_sha256=digest or None)
+            raise
+        now = self._now()
+        confirmed = self._imports.add_confirmation(
+            import_key,
+            user_key=requester.key or "",
+            confirmed_at=now,
+            valid_after=now - IMPORT_CONFIRMATION_TTL,
+            statuses=_CONFIRMABLE_STATES,
+        )
+        if confirmed is None:
+            # The record left the confirmable states since it was read (started, failed, swept).
+            current = self._imports.get(import_key)
+            self.audit_refused_import(requester=requester, code="IMPORT_NOT_STARTABLE", archive_sha256=digest)
+            raise ImportNotStartableError(current.status if current is not None else "unknown")
+        self._audit_import(requester, digest, "confirmed")
+        logger.info("tenant_import.confirmed", subject=log_subject(requester.key))
+        return self._view(confirmed, requester)
+
+    def start_tenant_import(
+        self,
+        import_key: str,
+        *,
+        requester: User,
+        authenticated_with_api_key: bool,
+        member_mapping: dict[str, dict[str, Any]],
+        plan_key: str | None,
+    ) -> TenantImportView:
+        """Start the import of a pre-checked archive with the mapping and plan the admin confirms (F-17).
+
+        The admin must hold an own confirmation of this archive younger than :data:`IMPORT_CONFIRMATION_TTL` (``401
+        IMPORT_CONFIRMATION_REQUIRED``, D2) and the record must wait for its start (``409 IMPORT_NOT_STARTABLE``).
+        Decided here, from mapping and plan alone: every mapped key is a member the pre-check found (an entry the
+        account erasure anonymised is none), every address an existing, active account with a valid role, each once
+        (row-exact ``422 IMPORT_MEMBER_NOT_FOUND``), the plan exists (``422 VALIDATION_ERROR``) and admits the
+        accounts the tenant will be founded with (``422 MEMBER_LIMIT_REACHED``). The role and scopes are the
+        request's, never the archive's (SEC-003). A refusal founds nothing, changes nothing on the record (it stays
+        startable) and is audited ``refused:<code>`` with the archive's hash. An accepted start makes this admin the
+        acting admin of the run (audit actor, fallback owner, acceptance-4); the uploader stays on the record. A start
+        the broker refused is taken back whole — grants, plan, starter and start time — and answered ``503
+        IMPORT_DISPATCH_FAILED``; when a worker took the run although the broker reported a failure, the start stands
+        and the record is returned as the worker left it.
+        """
+        request = self._require_import_admin(import_key, requester, authenticated_with_api_key)
+        digest = request.archive_sha256
+        starter = requester.key or ""
+        try:
+            if request.status != "awaiting_start" or not request.upload_storage_key:
+                raise ImportNotStartableError(request.status)
+            if self._confirmed_until(request, starter) is None:
+                raise ImportConfirmationRequiredError()
+            # SCR-002 — an entry the account erasure anonymised names nobody any more: it is no member to map.
+            known = {m.user_key for m in request.member_preview if m.user_key != ANONYMIZED_MARKER}
+            member_grants = self._resolve_member_mapping(member_mapping, archive_members=known)
+            chosen_plan = plan_key or self._entitlements.default_plan_key()
+            if self._entitlements.get_plan(chosen_plan) is None:
+                raise ValidationError(f"Plan '{chosen_plan}' does not exist.")
+            # §8.4 step 6 — the members are settled by mapping and plan alone; bytes and photos need the archive.
+            self._require_member_limit(member_grants, plan_key=chosen_plan, actor_user_key=starter)
+        except KamerplanterError as exc:
+            self.audit_refused_import(requester=requester, code=exc.error_code, archive_sha256=digest)
+            raise
+        now = self._now()
+        started = self._imports.transition(
+            import_key,
+            from_statuses={"awaiting_start"},
+            fields={
+                "status": "queued",
+                "member_grants": {old: grant.model_dump(mode="json") for old, grant in member_grants.items()},
+                "plan_key": chosen_plan,
+                "started_by_user_key": starter,
+                "started_at": now,
+                "failure_reason": None,
+                "failure_entries": [],
+                "missing_catalog_entries": [],
+                "completed_at": None,
+                "updated_at": now,
+            },
+        )
+        if started is None:
+            # Another admin's start won the race, or the sweep ended the record meanwhile.
+            current = self._imports.get(import_key)
+            code_status = current.status if current is not None else "unknown"
+            self.audit_refused_import(requester=requester, code="IMPORT_NOT_STARTABLE", archive_sha256=digest)
+            raise ImportNotStartableError(code_status)
+        if not self._dispatch(import_key):
+            # SEC-004 — no worker will ever pick it up: back to its start before the sweep could take the upload.
+            # The start is taken back whole (SCR-007): no grants, plan, starter or start time of a run that never was.
+            reverted = self._imports.transition(
+                import_key,
+                from_statuses={"queued"},
+                fields={
+                    "status": "awaiting_start",
+                    "member_grants": {},
+                    "plan_key": None,
+                    "started_by_user_key": None,
+                    "started_at": None,
+                    "failure_reason": "IMPORT_DISPATCH_FAILED",
+                    "updated_at": self._now(),
+                },
+            )
+            if reverted is not None:
+                self.audit_refused_import(requester=requester, code="IMPORT_DISPATCH_FAILED", archive_sha256=digest)
+                raise ImportDispatchFailedError()
+            # The broker reported a failure, yet a worker already took the run (the message got through): the
+            # import is started — answering 503 and "waits again" would be untrue.
+            logger.warning("tenant_import.dispatch_failed_but_taken")
+            started = self._imports.get(import_key) or started
+        self._audit_import(requester, digest, "started")
+        logger.info("tenant_import.started", subject=log_subject(requester.key))
+        return self._view(started, requester)
 
     def audit_refused_import(self, *, requester: User, code: str, archive_sha256: str | None = None) -> None:
         """``tenant_import_requested`` with ``refused:<code>`` and the account as actor (I9, AK-53).
@@ -925,6 +1101,11 @@ class TenantExportService:
         service is reached. A request that names no account — unauthenticated, or turned away by the body
         ceiling of the proxy or ``RequestBodyLimitMiddleware`` (``413``) — never gets here: no entry.
         """
+        self._audit_import(requester, archive_sha256, f"refused:{code}")
+        logger.info("tenant_import.refused", subject=log_subject(requester.key), code=code)
+
+    def _audit_import(self, requester: User, archive_sha256: str | None, outcome: str) -> None:
+        """One ``tenant_import_requested`` row: the account, the archive's hash and the outcome — never a name."""
         if self._audit is not None:
             self._audit.record_tenant_change(
                 action=SecurityAuditAction.TENANT_IMPORT_REQUESTED,
@@ -932,21 +1113,81 @@ class TenantExportService:
                 actor_user_key=requester.key or "",
                 tenant_key="",
                 archive_sha256=archive_sha256,
-                outcome=f"refused:{code}",
+                outcome=outcome,
             )
-        logger.info("tenant_import.refused", subject=log_subject(requester.key), code=code)
 
     def get_import(
         self, import_key: str, *, requester: User, authenticated_with_api_key: bool = False
+    ) -> TenantImportView:
+        """The import's state, report and — to an admin with a fresh own confirmation — its member preview (I6)."""
+        return self._view(self._require_import_admin(import_key, requester, authenticated_with_api_key), requester)
+
+    def _require_import_admin(
+        self, import_key: str, requester: User, authenticated_with_api_key: bool
     ) -> TenantImportRequest:
-        """The import's state and report — a platform admin in person, never an API key (I6)."""
-        self._require_person(requester, authenticated_with_api_key)
-        if not self._is_platform_admin(requester.key or ""):
-            raise ForbiddenError("Platform admin role required.")
+        """A platform admin in person, never an API key, and the record — or 403/404 (refusals audited)."""
+        try:
+            self._require_person(requester, authenticated_with_api_key)
+            if not self._is_platform_admin(requester.key or ""):
+                raise ForbiddenError("Platform admin role required.")
+        except KamerplanterError as exc:
+            self.audit_refused_import(requester=requester, code=exc.error_code)
+            raise
         request = self._imports.get(import_key)
         if request is None:
             raise NotFoundError("TenantImportRequest", import_key)
         return request
+
+    def _verify_archive_step_up(
+        self,
+        requester: User,
+        digest: str,
+        factors: StepUpFactors,
+        authenticated_with_api_key: bool,
+        client_ip: str | None,
+    ) -> None:
+        """The step-up ``tenant_import`` bound to ``archive:<first 32 hex of the archive's SHA-256>`` (SEC-009)."""
+        self._step_up.verify(
+            requester,
+            action="tenant_import",
+            target=import_step_up_target(digest),
+            echo_ok=None,
+            password=factors.password,
+            code=factors.code,
+            reauth_token=factors.reauth_token,
+            authenticated_with_api_key=authenticated_with_api_key,
+            client_ip=client_ip,
+        )
+
+    def _confirmed_until(self, request: TenantImportRequest, user_key: str) -> datetime | None:
+        """When *user_key*'s own confirmation of the archive expires — ``None`` without a valid one (D2)."""
+        if not user_key:
+            return None
+        now = self._now()
+        until = max(
+            (
+                entry.confirmed_at + IMPORT_CONFIRMATION_TTL
+                for entry in request.confirmations
+                if entry.confirmed_by_user_key == user_key
+            ),
+            default=None,
+        )
+        return until if until is not None and until > now else None
+
+    def _view(self, request: TenantImportRequest, viewer: User) -> TenantImportView:
+        return TenantImportView(request=request, confirmed_until=self._confirmed_until(request, viewer.key or ""))
+
+    def _dispatch(self, import_key: str | None) -> bool:
+        """Hand *import_key* to the worker; ``False`` when the broker refused it (logged)."""
+        if self._dispatch_import is None or not import_key:
+            return True
+        try:
+            dispatch = self._dispatch_import
+            dispatch(import_key)
+        except Exception as exc:  # noqa: BLE001 - logged; the caller decides (the upload's pre-check: the sweep)
+            logger.error("tenant_import.dispatch_failed", error_type=type(exc).__name__)
+            return False
+        return True
 
     def _read_archive(self, source: IO[bytes], *, keep_objects: bool = True) -> TenantArchive:
         """The import's archive reader with the import's bounds — one call, shared by the import and the export.
@@ -1080,16 +1321,21 @@ class TenantExportService:
                     missing.extend(f"{targets.split('|')[0]}/{key}" for key in sorted(keys - found))
         return existing, sorted(missing)
 
-    def _resolve_member_mapping(self, member_mapping: dict[str, dict[str, Any]]) -> dict[str, TenantImportMemberGrant]:
+    def _resolve_member_mapping(
+        self, member_mapping: dict[str, dict[str, Any]], *, archive_members: set[str]
+    ) -> dict[str, TenantImportMemberGrant]:
         """``archive user key → account + the role the admin confirmed``; 422 for anything unresolvable.
 
         The role and scopes come from the mapping, never from ``members.jsonl`` (SEC-003): the
-        admin states what each person gets in the new tenant. Decided without the archive (REQ-056 §8.4
-        v1.9): whether each key is a member of the archive is the run's (:meth:`_require_archive_members`).
+        admin states what each person gets in the new tenant. Every key must be one of *archive_members* — the
+        members the pre-check found (F-17); the run checks it against the archive once more
+        (:meth:`_require_archive_members`). Refused rows are listed by their archive key.
         """
         resolved: dict[str, TenantImportMemberGrant] = {}
-        refused: list[str] = []
+        refused: list[str] = [old_key for old_key in member_mapping if old_key not in archive_members]
         for old_key, entry in member_mapping.items():
+            if old_key not in archive_members:
+                continue
             stated_email: str = str(entry.get("email") or "")
             email = stated_email.strip().lower()
             account = self._users.get_by_email(email) if email else None
@@ -1102,11 +1348,11 @@ class TenantExportService:
             except ValueError:
                 refused.append(old_key)
                 continue
-            if account is None or not account.key or not account.is_active or not allows_interactive_auth(account):
-                # I8 — a deactivated account is no member to hand a garden to.
+            if account is None or not _is_usable_account(account):
+                # I8 — a deactivated account is no member to hand a garden to (the run's rule, SCR-004).
                 refused.append(old_key)
                 continue
-            resolved[old_key] = TenantImportMemberGrant(account_key=account.key, role=role, admin_scopes=scopes)
+            resolved[old_key] = TenantImportMemberGrant(account_key=account.key or "", role=role, admin_scopes=scopes)
         accounts = [grant.account_key for grant in resolved.values()]
         if len(accounts) != len(set(accounts)):
             refused.extend(sorted(k for k, g in resolved.items() if accounts.count(g.account_key) > 1))
@@ -1119,6 +1365,20 @@ class TenantExportService:
             )
         return resolved
 
+    def _require_member_limit(
+        self, member_grants: dict[str, TenantImportMemberGrant], *, plan_key: str, actor_user_key: str
+    ) -> None:
+        """``MEMBER_LIMIT_REACHED`` when the plan admits fewer accounts than the tenant is founded with (§8.4 step 6).
+
+        The accounts are every mapped one and the owner — the acting admin when no mapped member is confirmed lead
+        with management (:meth:`_owner_of`): settled by mapping and plan alone, so the start refuses it before
+        anything runs (F-17 acceptance-6); the run checks it again with the archive (:meth:`_require_plan_quotas`).
+        """
+        owner_grant = self._owner_of(member_grants)
+        owner = owner_grant.account_key if owner_grant is not None else actor_user_key
+        accounts = {grant.account_key for grant in member_grants.values()} | {owner}
+        self._entitlements.require_for_new_tenant(plan_key, EntitlementDimension.MEMBERS, projected=len(accounts))
+
     @staticmethod
     def _require_archive_members(archive: TenantArchive, member_grants: dict[str, TenantImportMemberGrant]) -> None:
         """Every mapped key names a member of the archive's ``members.jsonl`` — the run's half of the mapping."""
@@ -1129,87 +1389,243 @@ class TenantExportService:
                 "IMPORT_MEMBER_NOT_FOUND", "Each mapped member must be a member of the archive.", unknown
             )
 
-    # ── import: run (Celery, bulk queue) ───────────────────────────────
+    # ── import: pre-check and run (Celery, bulk queue) ─────────────────
 
     async def run_import(self, import_key: str) -> TenantImportRequest | None:
-        """Import a stored archive into a new tenant; on failure remove everything written (§8.4 step 5)."""
+        """The worker's step for *import_key*: the pre-check of a new upload, or the run of a started import.
+
+        One task for both (``app.tasks.tenant_export_tasks.run_tenant_import``): the upload dispatches it for the
+        pre-check (``pending`` → ``validating``), the start for the run (``queued`` → ``running``). A record in any
+        other state is returned as it is — a second delivery of the task changes nothing.
+        """
         claimed = self._imports.claim(import_key, self._now())
-        if claimed is None:
-            return self._imports.get(import_key)
+        if claimed is not None:
+            return await self._precheck(claimed)
+        now = self._now()
+        started = self._imports.transition(
+            import_key, from_statuses={"queued"}, fields={"status": "running", "updated_at": now}
+        )
+        if started is not None:
+            return await self._run_started(started)
+        return self._imports.get(import_key)
+
+    async def _precheck(self, claimed: TenantImportRequest) -> TenantImportRequest | None:
+        """Read the stored upload with every check that needs no plan; keep it and wait for the start (F-17).
+
+        Directory bounds, format, checksums, signature, ownership, references, the data model (F-32), objects and
+        catalogue (:meth:`_verified_archive`), and member keys the preview can show as they are (a key the
+        preview would have to alter could not be mapped at the start and found again in the run). Admitted: the
+        record holds the origin (``tenant.json`` name and slug), ``verified`` and the member preview, and waits
+        ``awaiting_start`` with the upload kept — no tenant exists. Refused (D1): the record ends ``failed`` with
+        the code and at most 200 entries, the upload is deleted. Every write is conditional on ``validating``: a
+        record the stale sweep took meanwhile is left to it (SEC-001).
+        """
+        import_key = claimed.key or ""
         upload_key = claimed.upload_storage_key
+        if self._storage is None or not upload_key:
+            return self._fail_import(claimed, "IMPORT_STORAGE")
+        try:
+            with tempfile.SpooledTemporaryFile(max_size=_SPOOL_BYTES) as buffer:
+                await self._read_upload(claimed, buffer)
+                self._touch_import(claimed)
+                archive = self._verified_archive(buffer, heartbeat=lambda: self._touch_import(claimed))
+            _require_showable_member_keys(archive)
+        except _ImportTakenOverError:
+            return self._taken_over(import_key)
+        except TenantImportRefusedError as exc:
+            ended = self._fail_import(claimed, exc.error_code, entries=_reasons(exc))
+            await self._delete_upload_of_ended(ended, upload_key)
+            return ended
+        except _UploadMissingError:
+            return self._fail_import(claimed, "IMPORT_STORAGE")
+        except Exception as exc:  # noqa: BLE001 - recorded as failed; nothing was written
+            logger.error("tenant_import.precheck_failed", error_type=type(exc).__name__)
+            ended = self._fail_import(claimed, "IMPORT_FAILED")
+            await self._delete_upload_of_ended(ended, upload_key)
+            return ended
+        source = archive.tenant
+        checked = self._imports.transition(
+            import_key,
+            from_statuses={"validating"},
+            fields={
+                "status": "awaiting_start",
+                "verified": archive.verified,
+                "source_format": archive.format,
+                "source_name": _preview_text(source.get("name")),
+                "source_slug": _preview_text(source.get("slug")),
+                "member_preview": [member.model_dump(mode="json") for member in _member_preview(archive)],
+                "updated_at": self._now(),
+            },
+        )
+        return checked if checked is not None else self._taken_over(import_key)
+
+    async def _run_started(self, claimed: TenantImportRequest) -> TenantImportRequest | None:
+        """Import the stored, pre-checked archive into a new tenant as the admin who started it (F-17 acceptance-4).
+
+        The run reads the stored upload again (the archive is never kept parsed between pre-check and start) and
+        verifies it once more before anything is written; it checks again that every mapped account is still an
+        active, interactive account (``IMPORT_MEMBER_NOT_FOUND`` naming the archive keys) and that the starter is
+        still an active platform admin (``FORBIDDEN``) — both may have changed since the start (review SEC-003);
+        then the target plan's quotas, the founding and the write (:meth:`import_archive`). The starter is the
+        acting admin: audit actor of ``tenant_imported`` and of ``failed:<code>``, and the owner when no mapped
+        member is lead with management. A failure founds nothing and returns the record to ``awaiting_start`` with
+        its code — the upload is kept, the record startable again (acceptance-6); a rollback that left rows keeps
+        it ``cleanup_pending`` until the sweep has erased them. Every write is conditional on ``running``: a
+        record the stale sweep took meanwhile is left to it, and a run that lost its record stops (SEC-001).
+        """
+        import_key = claimed.key or ""
+        upload_key = claimed.upload_storage_key
+        actor = claimed.started_by_user_key or claimed.requested_by_user_key
         try:
             if self._storage is None or not upload_key:
                 return self._fail_import(claimed, "IMPORT_STORAGE")
             with tempfile.SpooledTemporaryFile(max_size=_SPOOL_BYTES) as buffer:
-                stream = await self._storage.get_object(upload_key)
-                async for chunk in stream:
-                    buffer.write(chunk)
-                buffer.seek(0)
-                self._touch_import(import_key)
-                try:
-                    archive = self._verified_archive(buffer, heartbeat=lambda: self._touch_import(import_key))
-                    self._require_archive_members(archive, claimed.member_grants)
-                except TenantImportRefusedError as exc:
-                    return self._fail_import(claimed, exc.error_code, entries=_reasons(exc))
-            # REQ-056 §8.4 v1.9 — what only the archive tells, recorded once the run has read it.
-            self._imports.update_fields(
-                import_key, {"verified": archive.verified, "source_format": archive.format, "updated_at": self._now()}
-            )
-            self._touch_import(import_key)
+                await self._read_upload(claimed, buffer)
+                self._touch_import(claimed)
+                archive = self._verified_archive(buffer, heartbeat=lambda: self._touch_import(claimed))
+                self._require_archive_members(archive, claimed.member_grants)
+            self._require_current_accounts(claimed.member_grants, starter=actor)
+            self._touch_import(claimed)
             outcome = await self.import_archive(
                 archive,
-                actor_user_key=claimed.requested_by_user_key,
+                actor_user_key=actor,
                 member_grants=claimed.member_grants,
                 plan_key=claimed.plan_key or self._entitlements.default_plan_key(),
                 # I3 — the key is on the request before the tenant exists: no window in which a founded
                 # tenant is named by nothing the sweep reads.
-                before_founding=lambda key: self._imports.update_fields(
-                    import_key, {"status": "running", "target_tenant_key": key, "updated_at": self._now()}
-                ),
-                heartbeat=lambda: self._touch_import(import_key),
+                before_founding=lambda key: self._name_target(claimed, key),
+                heartbeat=lambda: self._touch_import(claimed),
             )
+        except _ImportTakenOverError:
+            return self._taken_over(import_key)
         except ImportCleanupPendingError as exc:
+            if isinstance(exc.__cause__, _ImportTakenOverError):
+                # The rollback of a run that lost its record left rows: the sweep owns the record and its tenant.
+                return self._taken_over(import_key)
             return self._fail_import(claimed, exc.code, cleanup_pending_tenant=exc.tenant_key)
-        except TenantImportRefusedError as exc:
-            return self._fail_import(claimed, exc.error_code, entries=_reasons(exc))
-        except _QUOTA_REFUSALS as exc:
-            # §8.4 step 6 — the target plan admits fewer members, bytes or photos than the archive holds
-            # (checked before the founding; the members once more after it, I3 of review round 3).
-            return self._fail_import(claimed, exc.error_code, entries=_reasons(exc))
-        except Exception as exc:  # noqa: BLE001 - recorded as failed; the rollback removed what the run wrote
+        except _UploadMissingError:
+            # Nothing left to start again: the record ends ``failed``.
+            return self._fail_import(claimed, "IMPORT_STORAGE")
+        except _UploadChangedError:
+            # Other bytes than the confirmed archive never become startable: the record ends ``failed`` and the
+            # stored object goes, as in the pre-check — a new upload is the only way on.
+            ended = self._fail_import(claimed, "IMPORT_CHECKSUM_MISMATCH")
+            await self._delete_upload_of_ended(ended, upload_key)
+            return ended
+        except (TenantImportRefusedError, *_QUOTA_REFUSALS, ForbiddenError) as exc:
+            # §8.4 step 6 — the target plan admits fewer bytes or photos than the archive holds, or the plan was
+            # lowered since the start (checked before the founding; the members once more after it); a mapped
+            # account or the starter no longer qualifies (SEC-003).
+            return self._return_to_start(claimed, exc.error_code, entries=_reasons(exc))
+        except Exception as exc:  # noqa: BLE001 - recorded; the rollback removed what the run wrote
             logger.error("tenant_import.failed", error_type=type(exc).__name__)
-            return self._fail_import(claimed, "IMPORT_FAILED")
-        finally:
-            if self._storage is not None and upload_key:
-                try:
-                    await self._storage.delete_object(upload_key)
-                except Exception as exc:  # noqa: BLE001 - the stale sweep retries it
-                    logger.warning("tenant_import.upload_delete_failed", error_type=type(exc).__name__)
+            return self._return_to_start(claimed, "IMPORT_FAILED")
         done = self._now()
-        if self._audit is not None:
-            self._audit.record_tenant_change(
-                action=SecurityAuditAction.TENANT_IMPORTED,
-                via=SecurityAuditVia.PLATFORM_ADMIN,
-                actor_user_key=claimed.requested_by_user_key,
-                tenant_key=outcome.tenant_key,
-                archive_sha256=claimed.archive_sha256,
-            )
-        return self._imports.update_fields(
+        completed = self._imports.transition(
             import_key,
-            {
+            from_statuses={"running"},
+            fields={
                 "status": "completed",
                 "target_tenant_key": outcome.tenant_key,
                 "report": outcome.report,
                 "completed_at": done,
                 "updated_at": done,
-                "upload_storage_key": None,
-                "member_grants": {},
+                **_ended_fields(),
             },
         )
+        if completed is None:
+            # Taken over after the last heartbeat: the sweep decides about the record; the tenant is active.
+            logger.error("tenant_import.completed_after_takeover", tenant=log_tenant(outcome.tenant_key))
+            return self._taken_over(import_key)
+        await self._delete_upload(upload_key)
+        if self._audit is not None:
+            self._audit.record_tenant_change(
+                action=SecurityAuditAction.TENANT_IMPORTED,
+                via=SecurityAuditVia.PLATFORM_ADMIN,
+                actor_user_key=actor,
+                tenant_key=outcome.tenant_key,
+                archive_sha256=claimed.archive_sha256,
+            )
+        return completed
 
-    def _touch_import(self, import_key: str) -> None:
-        """The run's heartbeat: the stale sweep (SEC-007) only takes a run whose heartbeat stopped."""
-        self._imports.update_fields(import_key, {"updated_at": self._now()})
+    def _require_current_accounts(self, member_grants: dict[str, TenantImportMemberGrant], *, starter: str) -> None:
+        """The start's accounts as they are now (review SEC-003): the run founds with nobody the start would refuse.
+
+        A mapped account deleted, deactivated or turned into a service account since the start refuses the run
+        with ``IMPORT_MEMBER_NOT_FOUND`` naming its archive keys; a starter — the run's actor and fallback owner —
+        who is no active, interactive platform admin any more refuses it with ``FORBIDDEN``, the code the start
+        route would answer them now.
+        """
+        unusable = sorted(
+            old_key
+            for old_key, grant in member_grants.items()
+            if not _is_usable_account(self._users.get_by_key(grant.account_key))
+        )
+        if unusable:
+            raise TenantImportRefusedError(
+                "IMPORT_MEMBER_NOT_FOUND", "A mapped account is no longer an active account.", unusable
+            )
+        if not _is_usable_account(self._users.get_by_key(starter)) or not self._is_platform_admin(starter):
+            raise ForbiddenError("The admin who started the import is no active platform admin any more.")
+
+    def _name_target(self, claimed: TenantImportRequest, tenant_key: str) -> None:
+        """Record the tenant key before the founding — only while the run still holds its record (SEC-001)."""
+        named = self._imports.transition(
+            claimed.key or "",
+            from_statuses={claimed.status},
+            fields={"target_tenant_key": tenant_key, "updated_at": self._now()},
+        )
+        if named is None:
+            raise _ImportTakenOverError
+
+    def _taken_over(self, import_key: str) -> TenantImportRequest | None:
+        """The record as the writer that took it over left it; this step writes nothing more."""
+        logger.warning("tenant_import.taken_over")
+        return self._imports.get(import_key)
+
+    async def _delete_upload_of_ended(self, ended: TenantImportRequest | None, upload_key: str | None) -> None:
+        """Delete the upload only when this step ended the record ``failed`` (not when the sweep took it)."""
+        if ended is not None and ended.status == "failed" and ended.upload_storage_key is None:
+            await self._delete_upload(upload_key)
+
+    async def _read_upload(self, request: TenantImportRequest, buffer: IO[bytes]) -> None:
+        """Spool the stored upload into *buffer*; refuse it when it is not the archive the step-up named (SEC-009).
+
+        The confirmations and the start are bound to the record's archive hash: bytes that changed in the storage
+        since the upload would be imported under a confirmation nobody gave for them.
+        """
+        digest = hashlib.sha256()
+        try:
+            stream = await cast(IObjectStorageAdapter, self._storage).get_object(request.upload_storage_key or "")
+        except NotFoundError as exc:
+            raise _UploadMissingError from exc
+        async for chunk in stream:
+            digest.update(chunk)
+            buffer.write(chunk)
+        buffer.seek(0)
+        if request.archive_sha256 and not hmac.compare_digest(digest.hexdigest(), request.archive_sha256):
+            raise _UploadChangedError(
+                "IMPORT_CHECKSUM_MISMATCH", "The stored upload is not the archive that was uploaded and confirmed."
+            )
+
+    async def _delete_upload(self, upload_key: str | None) -> None:
+        if self._storage is None or not upload_key:
+            return
+        try:
+            await self._storage.delete_object(upload_key)
+        except Exception as exc:  # noqa: BLE001 - logged; an orphaned upload is outside every tenant
+            logger.warning("tenant_import.upload_delete_failed", error_type=type(exc).__name__)
+
+    def _touch_import(self, claimed: TenantImportRequest) -> None:
+        """The run's heartbeat: the stale sweep (SEC-007) only takes a run whose heartbeat stopped.
+
+        Conditional on the state the step claimed: a record the sweep took meanwhile stops the step (SEC-001).
+        """
+        touched = self._imports.transition(
+            claimed.key or "", from_statuses={claimed.status}, fields={"updated_at": self._now()}
+        )
+        if touched is None:
+            raise _ImportTakenOverError
 
     def _fail_import(
         self,
@@ -1221,41 +1637,87 @@ class TenantExportService:
     ) -> TenantImportRequest | None:
         """End the request ``failed`` — or ``cleanup_pending`` with the tenant's key when a rollback left rows.
 
-        The request never lets go of a tenant that is still ``importing`` (R3-01 of the PR #2267 review):
+        *request* is the record as this step claimed it: the write is conditional on its ``status`` (SEC-001) —
+        when another writer moved the record on, nothing is written or audited and the record is returned as it
+        is. The request never lets go of a tenant that is still ``importing`` (R3-01 of the PR #2267 review):
         whatever path a failure took, a request whose recorded tenant still exists in that state ends
-        ``cleanup_pending`` with the key kept, so the hourly sweep erases it. Audited either way
-        (``tenant_import_requested`` with the outcome and the archive's hash, I9). *entries* — at most
-        :data:`MAX_FAILURE_ENTRIES` — stay on the record for every code (REQ-056 §8.4 v1.9): identifiers the
-        refusal named, never a content.
+        ``cleanup_pending`` with the key kept, so the hourly sweep erases it — and keeps its upload and preview, so
+        it is startable again once the tenant is gone (F-17 acceptance-6). Audited either way
+        (``tenant_import_requested`` with the outcome and the archive's hash, I9; the actor is the admin who
+        started the run, else the uploader). *entries* — at most :data:`MAX_FAILURE_ENTRIES` — stay on the record
+        for every code (REQ-056 §8.4 v1.9): identifiers the refusal named, never a content. ``failed`` empties the
+        upload's key, the grants, the origin, the member preview and the confirmations; deleting the upload is the
+        caller's.
         """
         listed = _failure_entries(entries)
         now = self._now()
         if not cleanup_pending_tenant:
             cleanup_pending_tenant = self._still_importing_target(request)
         pending = bool(cleanup_pending_tenant)
+        fields: dict[str, Any] = {
+            "status": "cleanup_pending" if pending else "failed",
+            "failure_reason": code,
+            "failure_entries": listed,
+            "missing_catalog_entries": listed if code == "IMPORT_MISSING_CATALOG_ENTRIES" else [],
+            "target_tenant_key": cleanup_pending_tenant if pending else None,
+            "completed_at": None if pending else now,
+            "updated_at": now,
+            "member_grants": {},
+        }
+        if not pending:
+            fields.update(_ended_fields())
+        ended = self._imports.transition(request.key or "", from_statuses={request.status}, fields=fields)
+        if ended is None:
+            return self._taken_over(request.key or "")
         if self._audit is not None:
             self._audit.record_tenant_change(
                 action=SecurityAuditAction.TENANT_IMPORT_REQUESTED,
                 via=SecurityAuditVia.PLATFORM_ADMIN,
-                actor_user_key=request.requested_by_user_key,
+                actor_user_key=request.started_by_user_key or request.requested_by_user_key,
                 tenant_key=cleanup_pending_tenant or request.target_tenant_key or "",
                 archive_sha256=request.archive_sha256,
                 outcome=f"{'cleanup_pending' if pending else 'failed'}:{code}",
             )
-        return self._imports.update_fields(
+        return ended
+
+    def _return_to_start(
+        self, request: TenantImportRequest, code: str, *, entries: list[str] | None = None
+    ) -> TenantImportRequest | None:
+        """A started run failed and founded nothing: ``awaiting_start`` again, with its code (F-17 acceptance-6).
+
+        Conditional on the claimed ``status`` like :meth:`_fail_import`. Audited ``failed:<code>`` with the admin
+        who started it. The upload, the preview and the confirmations stay; the grants go (the next start brings
+        its own). When the run's tenant is still ``importing`` the record goes ``cleanup_pending`` instead
+        (:meth:`_fail_import`) and is startable once the sweep has erased it.
+        """
+        if self._still_importing_target(request):
+            return self._fail_import(request, code, entries=entries)
+        listed = _failure_entries(entries)
+        returned = self._imports.transition(
             request.key or "",
-            {
-                "status": "cleanup_pending" if pending else "failed",
+            from_statuses={request.status},
+            fields={
+                "status": "awaiting_start",
                 "failure_reason": code,
                 "failure_entries": listed,
                 "missing_catalog_entries": listed if code == "IMPORT_MISSING_CATALOG_ENTRIES" else [],
-                "target_tenant_key": cleanup_pending_tenant if pending else None,
-                "completed_at": None if pending else now,
-                "updated_at": now,
-                "upload_storage_key": None,
+                "target_tenant_key": None,
                 "member_grants": {},
+                "updated_at": self._now(),
             },
         )
+        if returned is None:
+            return self._taken_over(request.key or "")
+        if self._audit is not None:
+            self._audit.record_tenant_change(
+                action=SecurityAuditAction.TENANT_IMPORT_REQUESTED,
+                via=SecurityAuditVia.PLATFORM_ADMIN,
+                actor_user_key=request.started_by_user_key or request.requested_by_user_key,
+                tenant_key="",
+                archive_sha256=request.archive_sha256,
+                outcome=f"failed:{code}",
+            )
+        return returned
 
     def _still_importing_target(self, request: TenantImportRequest) -> str | None:
         """The request's recorded tenant when it still exists and is ``importing``, else ``None``."""
@@ -1296,7 +1758,7 @@ class TenantExportService:
         if refused:
             raise TenantImportRefusedError(DOCUMENT_INVALID, DOCUMENT_INVALID_MESSAGE, refused)
         self._require_plan_quotas(archive, member_grants, plan_key=plan_key, actor_user_key=actor_user_key)
-        owner_grant = self._owner_of(archive, member_grants)
+        owner_grant = self._owner_of(member_grants, archive)
         owner = owner_grant.account_key if owner_grant is not None else actor_user_key
         joined = {member.user_key: member.joined_at for member in archive.members}
         members = [
@@ -1422,10 +1884,7 @@ class TenantExportService:
         gallery of one plant. Each refusal is the dimension's own (``MEMBER_LIMIT_REACHED``,
         ``STORAGE_QUOTA_EXCEEDED``, ``PHOTO_QUOTA_EXCEEDED``).
         """
-        owner_grant = self._owner_of(archive, member_grants)
-        owner = owner_grant.account_key if owner_grant is not None else actor_user_key
-        accounts = {grant.account_key for grant in member_grants.values()} | {owner}
-        self._entitlements.require_for_new_tenant(plan_key, EntitlementDimension.MEMBERS, projected=len(accounts))
+        self._require_member_limit(member_grants, plan_key=plan_key, actor_user_key=actor_user_key)
         self._entitlements.require_for_new_tenant(
             plan_key, EntitlementDimension.STORAGE_MB, projected=lambda: _stored_bytes(archive)
         )
@@ -1520,10 +1979,14 @@ class TenantExportService:
 
     @staticmethod
     def _owner_of(
-        archive: TenantArchive, member_grants: dict[str, TenantImportMemberGrant]
+        member_grants: dict[str, TenantImportMemberGrant], archive: TenantArchive | None = None
     ) -> TenantImportMemberGrant | None:
-        """The longest-serving mapped member the admin confirmed as lead + management, else ``None`` (the admin)."""
-        joined = {member.user_key: member.joined_at or "" for member in archive.members}
+        """The longest-serving mapped member the admin confirmed as lead + management, else ``None`` (the admin).
+
+        The one owner rule of the start (:meth:`_require_member_limit`, no archive: who, not which, is settled) and
+        of the run (:meth:`import_archive`, with the archive's ``joined_at`` to pick the longest-serving one).
+        """
+        joined = {member.user_key: member.joined_at or "" for member in archive.members} if archive is not None else {}
         candidates = sorted(
             (
                 (joined.get(old_key, ""), grant.account_key, grant)
@@ -1560,7 +2023,7 @@ class TenantExportService:
             stale += 1
         abandoned = 0
         for stale_import in self._imports.list_stale_active(now - STALE_AFTER):
-            if await self._sweep_abandoned_import(stale_import, now):
+            if await self._sweep_abandoned_import(stale_import, now, stale_before=now - STALE_AFTER):
                 abandoned += 1
         purged = self._exports.delete_finished_before(now - REQUEST_RETENTION)
         purged += self._imports.delete_finished_before(now - REQUEST_RETENTION)
@@ -1581,16 +2044,43 @@ class TenantExportService:
         except Exception as exc:  # noqa: BLE001 - best effort; the request ends failed either way
             logger.warning("tenant_export.stale_archive_delete_failed", error_type=type(exc).__name__)
 
-    async def _sweep_abandoned_import(self, request: TenantImportRequest, now: datetime) -> bool:
+    async def _sweep_abandoned_import(
+        self, request: TenantImportRequest, now: datetime, *, stale_before: datetime
+    ) -> bool:
         """An import whose run died, or whose rollback was incomplete: erase its half tenant, end the request.
+
+        Until F-33 also a pre-check that waited :data:`STALE_AFTER` for its start (F-17 acceptance-6, interim): it
+        ends ``failed``/``IMPORT_ABANDONED``, its upload is deleted and its origin and member preview emptied, so a
+        start is refused from then on. "Without activity" counts from the record's last state change or run
+        heartbeat (``updated_at``: the end of the pre-check, a start, a run's beat, a failed run's return) — a
+        confirmation is no activity (SEC-005). A ``cleanup_pending`` record of a started run whose upload is still
+        stored returns to ``awaiting_start`` once its tenant is gone.
+
+        *request* is a snapshot (SEC-001): a stale record is first claimed by compare-and-set — still in the
+        snapshot's state and still without activity since *stale_before* — into ``cleanup_pending`` with
+        ``IMPORT_ABANDONED``. A record revived in between (started, heartbeat) is left alone; one claimed is
+        startable, confirmable and claimable by no worker any more, so neither a start nor a late run races the
+        erasure and the upload's deletion below.
 
         The tenant is still ``importing`` — nobody ever reached it — and goes through the
         tenant-erasure inventory like any deleted tenant (rows, edges, objects, readings; SEC-007,
         SEC-R2-03). The request keeps the tenant's key until the erasure has taken the tenant: when
-        it cannot (yet), the request stays as it is and the next sweep tries again — ending it
+        it cannot (yet), the request stays ``cleanup_pending`` and the next sweep tries again — ending it
         would leave rows no sweep can find. ``True`` when the request was ended.
         """
-        target = request.target_tenant_key
+        claimed = request
+        if request.status != "cleanup_pending":
+            taken = self._imports.transition(
+                request.key or "",
+                from_statuses={request.status},
+                stale_before=stale_before,
+                fields={"status": "cleanup_pending", "failure_reason": "IMPORT_ABANDONED", "updated_at": now},
+            )
+            if taken is None:
+                logger.info("tenant_import.sweep_skipped_revived")
+                return False
+            claimed = taken
+        target = claimed.target_tenant_key
         if target:
             try:
                 erased = self._tenant_service.erase_abandoned_import(target, now=now)
@@ -1604,13 +2094,24 @@ class TenantExportService:
                 if left is not None and left.status == TenantStatus.IMPORTING:
                     logger.error("tenant_import.sweep_erase_deferred", tenant=log_tenant(target))
                     return False
-        if request.upload_storage_key and self._storage is not None:
+        code = claimed.failure_reason or "IMPORT_ABANDONED"
+        if code != "IMPORT_ABANDONED" and claimed.upload_storage_key and claimed.started_by_user_key:
+            # F-17 acceptance-6 — the half tenant of a failed start is gone and the upload is still stored: the
+            # record is startable again, as after a run that rolled back cleanly.
+            returned = self._return_to_start(claimed, code, entries=claimed.failure_entries)
+            if returned is None or returned.status != "awaiting_start":
+                # Another writer took the record meanwhile, or its tenant is still importing: not this sweep's.
+                return False
+            logger.warning("tenant_import.cleaned_up", tenant=log_tenant(target or ""))
+            return True
+        ended = self._fail_import(claimed, code)
+        if ended is None or ended.status != "failed":
+            return False
+        if claimed.upload_storage_key and self._storage is not None:
             try:
-                await self._storage.delete_object(request.upload_storage_key)
+                await self._storage.delete_object(claimed.upload_storage_key)
             except Exception as exc:  # noqa: BLE001 - an orphaned upload is logged
                 logger.warning("tenant_import.sweep_upload_delete_failed", error_type=type(exc).__name__)
-        pending_code = request.failure_reason if request.status == "cleanup_pending" else None
-        self._fail_import(request, pending_code or "IMPORT_ABANDONED")
         logger.warning("tenant_import.abandoned", tenant=log_tenant(target or ""))
         return True
 
@@ -1619,6 +2120,56 @@ def _failure_text(text: str, limit: int) -> str:
     """*text* without control, bidi and other unprintable characters, cut to *limit* characters (SEC-003)."""
     printable = "".join(char for char in text if unicodedata.category(char) not in _UNPRINTABLE_CATEGORIES)
     return printable if len(printable) <= limit else f"{printable[: limit - 1]}…"
+
+
+def _ended_fields() -> dict[str, Any]:
+    """What a record that ended (``completed``/``failed``) no longer holds: the upload, the grants, the origin, the
+    member names and the admins' confirmations (F-17 — names are personal data and outlive no import; a personal
+    tenant is named after its owner, review SEC-002)."""
+    return {
+        "upload_storage_key": None,
+        "member_grants": {},
+        "source_name": None,
+        "source_slug": None,
+        "member_preview": [],
+        "confirmations": [],
+    }
+
+
+def _is_usable_account(account: User | None) -> bool:
+    """An existing, active account a person signs in with — what a start may map and who may start (I8, SEC-003)."""
+    return bool(account is not None and account.key and account.is_active and allows_interactive_auth(account))
+
+
+def _require_showable_member_keys(archive: TenantArchive) -> None:
+    """Every member key is shown by the preview as it is (review INFO-2): the start maps the keys the preview shows,
+    the run finds the archive's — they must be the same strings."""
+    altered = sorted(m.user_key for m in archive.members if _preview_text(m.user_key) != m.user_key)
+    if altered:
+        raise TenantImportRefusedError(
+            "IMPORT_FORMAT_UNSUPPORTED", "A member key of members.jsonl is not a printable, bounded key.", altered
+        )
+
+
+def _preview_text(value: object) -> str | None:
+    """A text of the archive as the pre-check stores it: printable, cut, ``None`` for anything but a string."""
+    return _failure_text(value, _MAX_PREVIEW_CHARS) if isinstance(value, str) else None
+
+
+def _member_preview(archive: TenantArchive) -> list[TenantImportPreviewMember]:
+    """The archive's members as the pre-check shows them: key, display name, the archive's role and scopes.
+
+    No content beyond ``members.jsonl``'s own fields (E-09: the archive carries no e-mail). Never logged.
+    """
+    return [
+        TenantImportPreviewMember(
+            user_key=member.user_key,  # shown as it is: _require_showable_member_keys refused any other
+            display_name=_preview_text(member.display_name),
+            role=_failure_text(member.role, _MAX_PREVIEW_CHARS),
+            admin_scopes=[_failure_text(scope, _MAX_PREVIEW_CHARS) for scope in member.admin_scopes],
+        )
+        for member in archive.members
+    ]
 
 
 def _failure_entries(entries: list[str] | None) -> list[str]:
@@ -1723,32 +2274,6 @@ async def _single(data: bytes) -> AsyncIterator[bytes]:
     yield data
 
 
-_MAPPING_SHAPE = (
-    'member_mapping must be a JSON object {"<archive user key>": {"email": "...", "role": "lead|grower|viewer", '
-    '"admin_scopes": ["management", "technical"]}}.'
-)
-
-
-def member_mapping_from_form(raw: str | None) -> dict[str, dict[str, Any]]:
-    """The ``member_mapping`` form field — per archive member the account's e-mail and the confirmed role; 422."""
-    if not raw:
-        return {}
-    if len(raw) > 512 * 1024:
-        raise ValidationError("member_mapping is too large.")
-    try:
-        value = json.loads(raw)
-    except (ValueError, RecursionError) as exc:
-        raise ValidationError(_MAPPING_SHAPE) from exc
-    if not isinstance(value, dict) or not all(
-        isinstance(key, str) and isinstance(entry, dict) and isinstance(dict(entry).get("email"), str)
-        for key, entry in value.items()
-    ):
-        raise ValidationError(_MAPPING_SHAPE)
-    if len(value) > 1000:
-        raise ValidationError("member_mapping lists too many members.")
-    return value
-
-
 def export_signing_key(secret: str) -> bytes | None:
     """The installation key that signs tenant archives (SEC-003), derived from an installation secret.
 
@@ -1778,8 +2303,3 @@ def upload_sha256(upload: IO[bytes]) -> str:
         digest.update(chunk)
     upload.seek(0)
     return digest.hexdigest()
-
-
-def import_step_up_target(upload: IO[bytes]) -> str:
-    """``archive:<first 32 hex of the upload's SHA-256>`` — the step-up names the archive by content (SEC-009)."""
-    return f"{IMPORT_TARGET_PREFIX}{upload_sha256(upload)[:_IMPORT_TARGET_DIGITS]}"

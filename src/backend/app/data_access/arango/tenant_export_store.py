@@ -8,7 +8,7 @@ export reads exactly what the deletion of the tenant would reach.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from datetime import datetime
 from typing import Any, cast
 
@@ -421,23 +421,92 @@ class ArangoTenantImportRequestRepository(BaseArangoRepository[TenantImportReque
           UPDATE doc WITH @fields IN @@collection OPTIONS { keepNull: false, mergeObjects: false }
           RETURN NEW
         """
-        docs = list(
-            cast(
-                Cursor,
-                self._db.aql.execute(
-                    query,
-                    bind_vars={"@collection": col.TENANT_IMPORT_REQUESTS, "key": key, "fields": _serialisable(fields)},
-                ),
+        return self._one(
+            self._db.aql.execute(
+                query,
+                bind_vars={"@collection": col.TENANT_IMPORT_REQUESTS, "key": key, "fields": _serialisable(fields)},
             )
         )
+
+    def transition(
+        self,
+        key: str,
+        *,
+        from_statuses: Collection[str],
+        fields: dict[str, Any],
+        stale_before: datetime | None = None,
+    ) -> TenantImportRequest | None:
+        query = """
+        FOR doc IN @@collection
+          FILTER doc._key == @key AND doc.status IN @from
+            AND (@before == null OR DATE_TIMESTAMP(doc.updated_at || doc.requested_at) <= DATE_TIMESTAMP(@before))
+          UPDATE doc WITH @fields IN @@collection OPTIONS { keepNull: false, mergeObjects: false }
+          RETURN NEW
+        """
+        return self._one(
+            self._db.aql.execute(
+                query,
+                bind_vars={
+                    "@collection": col.TENANT_IMPORT_REQUESTS,
+                    "key": key,
+                    "from": sorted(from_statuses),
+                    "before": stale_before.isoformat() if stale_before is not None else None,
+                    "fields": _serialisable(fields),
+                },
+            )
+        )
+
+    def add_confirmation(
+        self,
+        key: str,
+        *,
+        user_key: str,
+        confirmed_at: datetime,
+        valid_after: datetime,
+        statuses: Collection[str],
+    ) -> TenantImportRequest | None:
+        # One write: two admins confirming at once each keep their own entry (no read-modify-write in Python).
+        # ``updated_at`` stays: a confirmation is no activity of the import (F-17 review SEC-005).
+        query = """
+        FOR doc IN @@collection
+          FILTER doc._key == @key AND doc.status IN @statuses
+          LET kept = (
+            FOR entry IN (IS_ARRAY(doc.confirmations) ? doc.confirmations : [])
+              FILTER entry.confirmed_by_user_key != @user
+                AND DATE_TIMESTAMP(entry.confirmed_at) > DATE_TIMESTAMP(@valid_after)
+              RETURN entry
+          )
+          UPDATE doc WITH {
+            confirmations: APPEND(kept, [{ confirmed_by_user_key: @user, confirmed_at: @at }])
+          } IN @@collection OPTIONS { mergeObjects: false }
+          RETURN NEW
+        """
+        return self._one(
+            self._db.aql.execute(
+                query,
+                bind_vars={
+                    "@collection": col.TENANT_IMPORT_REQUESTS,
+                    "key": key,
+                    "statuses": sorted(statuses),
+                    "user": user_key,
+                    "at": confirmed_at.isoformat(),
+                    "valid_after": valid_after.isoformat(),
+                },
+            )
+        )
+
+    def _one(self, cursor: Any) -> TenantImportRequest | None:
+        """The single document an atomic ``… RETURN NEW`` wrote, or ``None`` when its filter matched nothing."""
+        docs = list(cast(Cursor, cursor))
         return TenantImportRequest(**self._from_doc(docs[0])) if docs else None
 
     def list_stale_active(self, before: datetime) -> list[TenantImportRequest]:
-        # ``cleanup_pending`` at any age: its tenant is known to hold rows the next sweep must erase.
+        # ``cleanup_pending`` at any age: its tenant is known to hold rows the next sweep must erase. A pre-check
+        # waiting for its start counts as stale after the same six hours until F-33 gives it a 24-hour expiry.
         query = """
         FOR doc IN @@collection
           FILTER doc.status == "cleanup_pending"
-            OR (doc.status IN ["pending", "validating", "running"]
+            OR (doc.status IN ["pending", "validating", "awaiting_start", "queued", "running"]
                 AND DATE_TIMESTAMP(doc.updated_at || doc.requested_at) <= DATE_TIMESTAMP(@before))
           SORT DATE_TIMESTAMP(doc.updated_at || doc.requested_at), doc._key
           LIMIT 100
