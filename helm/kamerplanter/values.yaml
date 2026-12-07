@@ -2024,7 +2024,7 @@ controllers:
       main:
         image:
           repository: timescale/timescaledb
-          tag: "2.32.1-pg16"
+          tag: "2.32.2-pg16"
           pullPolicy: IfNotPresent
         securityContext:
           allowPrivilegeEscalation: false
