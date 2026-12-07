@@ -10,8 +10,8 @@ gate:
   kind: paths-filter
   filter: frontend
 status: derived
-measured_on: '2026-12-05'
-measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
 replay_seconds: 3
 job_spec_sha256: 615dc9b96b6f443c7f6aa9bdb81aeb44d5602454e3ce8e8e0430471ca3de82ae
 invocations:
@@ -35,7 +35,7 @@ invocations:
   - nginx.conf
   - nginx-security-headers.inc
   - docker-entrypoint.d/
-  context_files_after_dockerignore: 2047
+  context_files_after_dockerignore: 2049
 subprocesses: []
 accepted_gaps: []
 reads:
@@ -791,6 +791,7 @@ reads:
 - src/frontend/src/features/gardenPlanner/offline/planCache.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCache.ts
 - src/frontend/src/features/gardenPlanner/offline/planCacheLifecycle.test.ts
+- src/frontend/src/features/gardenPlanner/offline/planCacheOpenLock.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCacheScope.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCacheScopeLight.test.ts
 - src/frontend/src/features/gardenPlanner/offline/preloadOfflineCapture.test.ts
@@ -2047,6 +2048,7 @@ reads:
 - src/frontend/src/test/viewport.ts
 - src/frontend/src/test/waitBudget.test.ts
 - src/frontend/src/test/waitBudget.ts
+- src/frontend/src/test/webLocksFake.ts
 - src/frontend/src/test/writeQueueTestKit.ts
 - src/frontend/src/theme/ThemeContext.tsx
 - src/frontend/src/theme/domainColors.ts

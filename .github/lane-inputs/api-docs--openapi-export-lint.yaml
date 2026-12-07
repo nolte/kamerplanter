@@ -9,9 +9,9 @@ job: openapi-export-lint
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-05'
-measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
-replay_seconds: 40
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
+replay_seconds: 51
 job_spec_sha256: f1e131a7c1a3d703664ca95c9a95e050c3732097fcae30f507e17a48dc432095
 invocations:
 - command: python -m scripts.export_openapi --out /tmp/lane-inputs-scratch/openapi.json
@@ -19,7 +19,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 3291
+  untracked_reads_dropped: 3477
 - command: npx --yes @stoplight/spectral-cli@6.16.3 lint --ruleset ../../.spectral.yaml --fail-severity error /tmp/lane-inputs-scratch/openapi.json
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -598,6 +598,7 @@ reads:
 - src/backend/app/domain/calculators/bed_row_placement_calculator.py
 - src/backend/app/domain/calculators/container_volume_calculator.py
 - src/backend/app/domain/calculators/drying_calculator.py
+- src/backend/app/domain/calculators/evapotranspiration_calculator.py
 - src/backend/app/domain/calculators/gdd_calculator.py
 - src/backend/app/domain/calculators/geometry_calculator.py
 - src/backend/app/domain/calculators/geometry_distance.py
@@ -728,6 +729,7 @@ reads:
 - src/backend/app/domain/engines/succession_recommendation_engine.py
 - src/backend/app/domain/engines/tank_engine.py
 - src/backend/app/domain/engines/task_completion_engine.py
+- src/backend/app/domain/engines/tenant_document_check.py
 - src/backend/app/domain/engines/tenant_engine.py
 - src/backend/app/domain/engines/tenant_erasure_engine.py
 - src/backend/app/domain/engines/tenant_export_engine.py
@@ -892,6 +894,7 @@ reads:
 - src/backend/app/domain/models/inventree.py
 - src/backend/app/domain/models/invitation.py
 - src/backend/app/domain/models/ipm.py
+- src/backend/app/domain/models/irrigation_demand.py
 - src/backend/app/domain/models/irrigation_zone.py
 - src/backend/app/domain/models/legal_retention.py
 - src/backend/app/domain/models/lifecycle.py

@@ -10,10 +10,10 @@ gate:
   kind: paths-filter
   filter: helm
 status: measured
-measured_on: '2026-12-05'
-measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
-replay_seconds: 2
-job_spec_sha256: cfa02745b53b25a9832ef566db0161995a81fc1e5ccae3a3d8df94ef7ce170e4
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
+replay_seconds: 3
+job_spec_sha256: e76a47ac88608fd9bf1aea18ea3ec7421a77d52d70f3398772246bc1fea1545b
 invocations:
 - command: scripts/ci/determine_chart_version.sh
   cwd: .

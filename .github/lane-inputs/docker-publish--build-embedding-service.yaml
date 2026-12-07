@@ -10,8 +10,8 @@ gate:
   kind: paths-filter
   filter: embedding-service
 status: derived
-measured_on: '2026-12-05'
-measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
 replay_seconds: 1
 job_spec_sha256: e2d582d76f2c6eca72997d0807133c0d8a53b11c260ea7495ebc1e4782a5c890
 invocations:

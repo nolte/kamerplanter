@@ -9,10 +9,10 @@ job: npm-audit-dev
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-05'
-measured_at_commit: 11df1be00cbce12b2d2c19a3fb1c6807a3e1fbf5
-replay_seconds: 4
-job_spec_sha256: a0314c10464a1a45bce8e82764ff54aebcac5eb5a78302de38246968de9cab07
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
+replay_seconds: 3
+job_spec_sha256: 9ce6bfec1800df758a4389a48c7f04bc5a6e97c6b634a0d8e710c8569d42b694
 invocations:
 - command: python3 ../../scripts/security/npm_audit_gate.py
   cwd: src/frontend
