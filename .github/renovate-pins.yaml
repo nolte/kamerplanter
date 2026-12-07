@@ -63,8 +63,8 @@
 # more: under a digest pin an upstream tag move cannot change what the scan reads,
 # so such an assertion could only produce a false alarm.
 # renovate: datasource=github-tags depName=projectdiscovery/nuclei-templates
-nuclei_templates_commit: 06e2a782a9a17331248f1d5b970e155b825213df
-nuclei_templates_version: v10.5.3
+nuclei_templates_commit: e7a2f7f0267cc447568b0463bf398a85685e6793
+nuclei_templates_version: v10.5.4
 
 # The nuclei BINARY, pinned for the validator and every scan lane alike (#1177).
 #
