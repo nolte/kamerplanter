@@ -105,7 +105,7 @@ trap cleanup EXIT
 # ship `USER 1000` and root-owned files, so `--user 1000:1000` changes nothing
 # for them but states the expectation. The `model` form above is unchanged: it
 # runs a one-off verifier, not the server.
-if ! docker image inspect --format '{{json .Config.ExposedPorts}}' "$IMAGE" | grep -q "\"$PORT/tcp\""; then
+if ! grep -q "\"$PORT/tcp\"" < <(docker image inspect --format '{{json .Config.ExposedPorts}}' "$IMAGE"); then
   echo "FAIL: $IMAGE does not EXPOSE container port $PORT" >&2
   exit 1
 fi
@@ -138,7 +138,7 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
   last_status="${body##*$'\n'}"
   last_body="${body%$'\n'*}"
   if [ "$last_status" = "200" ]; then
-    if [ -z "$REQUIRED" ] || printf '%s' "$last_body" | grep -qF -- "$REQUIRED"; then
+    if [ -z "$REQUIRED" ] || grep -qF -- "$REQUIRED" <<<"$last_body"; then
       echo "smoke: READY — $last_body"
       exit 0
     fi
