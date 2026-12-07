@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: measured
-measured_on: '2026-12-05'
-measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
-replay_seconds: 170
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
+replay_seconds: 168
 job_spec_sha256: d52157d79234f3c10a4d0c1e313d581bfc36377ad6313dd3ca4bf0ee3353f1cd
 invocations:
 - command: npm run build
@@ -20,7 +20,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 7816
+  untracked_reads_dropped: 8044
 - command: npm run lhci
   cwd: src/frontend
   recorder: strace -ff -y -z

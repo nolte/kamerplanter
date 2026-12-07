@@ -10,8 +10,8 @@ gate:
   kind: paths-filter
   filter: reranker-service
 status: derived
-measured_on: '2026-12-05'
-measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
 replay_seconds: 1
 job_spec_sha256: 2bae2c87165bf2313576d1989418f7685ce85cbf2e1565eab5347857509659b1
 invocations:

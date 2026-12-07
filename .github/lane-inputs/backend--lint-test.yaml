@@ -9,9 +9,9 @@ job: lint-test
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-05'
-measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
-replay_seconds: 3075
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
+replay_seconds: 3794
 job_spec_sha256: d2498dbdd03e78951269f789630330a4791b58c1a1067b93ce3648b55f5cf470
 invocations:
 - command: task lint:backend
@@ -19,49 +19,49 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 162
+  untracked_reads_dropped: 161
 - command: task format:backend
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 173
+  untracked_reads_dropped: 172
 - command: python app/migrations/seed_steckbrief_consistency.py --verbose
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 21
+  untracked_reads_dropped: 22
 - command: task test:backend:contracts -- --cov=app --cov-append --cov-report=
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 3491
+  untracked_reads_dropped: 3496
 - command: task test:backend:api -- --cov=app --cov-append --cov-report=
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 4070
+  untracked_reads_dropped: 4452
 - command: task test:backend:unit -- --cov=app --cov-report=
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 8634
+  untracked_reads_dropped: 8460
 - command: task deps:sync
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 143
+  untracked_reads_dropped: 142
 - command: task typecheck:backend
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 1638
+  untracked_reads_dropped: 1639
 subprocesses:
 - awk
 - bash
@@ -517,6 +517,7 @@ reads:
 - .github/lane-inputs/api-docs--openapi-export-lint.yaml
 - .github/lane-inputs/backend--dependency-gates.yaml
 - .github/lane-inputs/backend--lint-test.yaml
+- .github/lane-inputs/backend-guards--guards.yaml
 - .github/lane-inputs/backend-guards--integration.yaml
 - .github/lane-inputs/docker-lint-build--build-backend.yaml
 - .github/lane-inputs/docker-lint-build--build-embedding-service.yaml
@@ -2643,6 +2644,7 @@ reads:
 - src/backend/app/data_access/storage/s3_adapter.py
 - src/backend/app/data_access/timescale/
 - src/backend/app/data_access/timescale/__init__.py
+- src/backend/app/data_access/timescale/aggregate_refresh.py
 - src/backend/app/data_access/timescale/connection.py
 - src/backend/app/data_access/timescale/legacy_reading_store.py
 - src/backend/app/data_access/timescale/migrations/
@@ -2806,6 +2808,7 @@ reads:
 - src/backend/app/domain/engines/succession_recommendation_engine.py
 - src/backend/app/domain/engines/tank_engine.py
 - src/backend/app/domain/engines/task_completion_engine.py
+- src/backend/app/domain/engines/tenant_document_check.py
 - src/backend/app/domain/engines/tenant_engine.py
 - src/backend/app/domain/engines/tenant_erasure_engine.py
 - src/backend/app/domain/engines/tenant_export_engine.py
@@ -3535,6 +3538,7 @@ reads:
 - src/backend/scripts/audit_oauth_links.py
 - src/backend/scripts/export_openapi.py
 - src/backend/scripts/measure_task_queue_indexes.py
+- src/backend/scripts/measure_tenant_archive.py
 - src/backend/scripts/storage/
 - src/backend/scripts/storage/__init__.py
 - src/backend/scripts/storage/migrate.py
@@ -4533,6 +4537,7 @@ reads:
 - src/backend/tests/unit/domain/engines/test_watering_schedule_engine.py
 - src/backend/tests/unit/domain/engines/test_watering_volume_engine.py
 - src/backend/tests/unit/domain/engines/test_winter_hardiness_engine.py
+- src/backend/tests/unit/domain/engines/test_winter_watering_period.py
 - src/backend/tests/unit/domain/models/
 - src/backend/tests/unit/domain/models/__init__.py
 - src/backend/tests/unit/domain/models/test_activity.py
@@ -4913,6 +4918,7 @@ reads:
 - src/backend/tests/unit/guards/test_account_and_tenant_mutations_write_the_security_audit.py
 - src/backend/tests/unit/guards/test_account_creation_asks_the_registration_policy.py
 - src/backend/tests/unit/guards/test_account_owned_containers_are_decided.py
+- src/backend/tests/unit/guards/test_aggregate_refreshes_go_through_the_bounded_helper.py
 - src/backend/tests/unit/guards/test_allow_private_defaults_per_mode.py
 - src/backend/tests/unit/guards/test_anonymous_mail_routes_bound_the_recipient.py
 - src/backend/tests/unit/guards/test_api_key_controls_bind_every_key_surface.py
@@ -5081,6 +5087,7 @@ reads:
 - src/backend/tests/unit/guards/test_uncaught_exceptions_are_redacted.py
 - src/backend/tests/unit/guards/test_uv_pin_is_single.py
 - src/backend/tests/unit/guards/test_uv_pin_manager_covers_every_pin.py
+- src/backend/tests/unit/guards/test_winter_month_rule_has_one_owner.py
 - src/backend/tests/unit/guards/test_workflow_install_bounds.py
 - src/backend/tests/unit/guards/test_write_conflict_is_caught_with_duplicate.py
 - src/backend/tests/unit/guards/test_year_shifts_survive_29_february.py
@@ -5387,6 +5394,7 @@ reads:
 - src/backend/tests/unit/test_layer_imports_check.py
 - src/backend/tests/unit/test_mcp_migration.py
 - src/backend/tests/unit/test_mdns.py
+- src/backend/tests/unit/test_measure_tenant_archive.py
 - src/backend/tests/unit/test_mypy_ratchet_check.py
 - src/backend/tests/unit/test_notification_write_boundary_check.py
 - src/backend/tests/unit/test_photo_quality_assessor.py
@@ -5433,6 +5441,7 @@ reads:
 - src/backend/tests/unit/timescale/
 - src/backend/tests/unit/timescale/__init__.py
 - src/backend/tests/unit/timescale/test_aggregate_erasure_covers_every_aggregate.py
+- src/backend/tests/unit/timescale/test_aggregate_refresh.py
 - src/backend/tests/unit/timescale/test_null_observation_repository.py
 - src/backend/tests/unit/timescale/test_observation_repository.py
 - src/backend/uv.lock
@@ -6246,6 +6255,7 @@ reads:
 - src/frontend/src/features/gardenPlanner/offline/planCache.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCache.ts
 - src/frontend/src/features/gardenPlanner/offline/planCacheLifecycle.test.ts
+- src/frontend/src/features/gardenPlanner/offline/planCacheOpenLock.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCacheScope.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCacheScopeLight.test.ts
 - src/frontend/src/features/gardenPlanner/offline/preloadOfflineCapture.test.ts
@@ -7600,6 +7610,7 @@ reads:
 - src/frontend/src/test/viewport.ts
 - src/frontend/src/test/waitBudget.test.ts
 - src/frontend/src/test/waitBudget.ts
+- src/frontend/src/test/webLocksFake.ts
 - src/frontend/src/test/writeQueueTestKit.ts
 - src/frontend/src/theme/
 - src/frontend/src/theme/ThemeContext.tsx
@@ -8731,6 +8742,7 @@ test_modules:
 - src/backend/tests/unit/domain/engines/test_watering_schedule_engine.py
 - src/backend/tests/unit/domain/engines/test_watering_volume_engine.py
 - src/backend/tests/unit/domain/engines/test_winter_hardiness_engine.py
+- src/backend/tests/unit/domain/engines/test_winter_watering_period.py
 - src/backend/tests/unit/domain/models/test_activity.py
 - src/backend/tests/unit/domain/models/test_bed_template.py
 - src/backend/tests/unit/domain/models/test_care_event.py
@@ -9095,6 +9107,7 @@ test_modules:
 - src/backend/tests/unit/guards/test_account_and_tenant_mutations_write_the_security_audit.py
 - src/backend/tests/unit/guards/test_account_creation_asks_the_registration_policy.py
 - src/backend/tests/unit/guards/test_account_owned_containers_are_decided.py
+- src/backend/tests/unit/guards/test_aggregate_refreshes_go_through_the_bounded_helper.py
 - src/backend/tests/unit/guards/test_allow_private_defaults_per_mode.py
 - src/backend/tests/unit/guards/test_anonymous_mail_routes_bound_the_recipient.py
 - src/backend/tests/unit/guards/test_api_key_controls_bind_every_key_surface.py
@@ -9262,6 +9275,7 @@ test_modules:
 - src/backend/tests/unit/guards/test_uncaught_exceptions_are_redacted.py
 - src/backend/tests/unit/guards/test_uv_pin_is_single.py
 - src/backend/tests/unit/guards/test_uv_pin_manager_covers_every_pin.py
+- src/backend/tests/unit/guards/test_winter_month_rule_has_one_owner.py
 - src/backend/tests/unit/guards/test_workflow_install_bounds.py
 - src/backend/tests/unit/guards/test_write_conflict_is_caught_with_duplicate.py
 - src/backend/tests/unit/guards/test_year_shifts_survive_29_february.py
@@ -9550,6 +9564,7 @@ test_modules:
 - src/backend/tests/unit/test_layer_imports_check.py
 - src/backend/tests/unit/test_mcp_migration.py
 - src/backend/tests/unit/test_mdns.py
+- src/backend/tests/unit/test_measure_tenant_archive.py
 - src/backend/tests/unit/test_mypy_ratchet_check.py
 - src/backend/tests/unit/test_notification_write_boundary_check.py
 - src/backend/tests/unit/test_photo_quality_assessor.py
@@ -9594,6 +9609,7 @@ test_modules:
 - src/backend/tests/unit/test_workflow_gate_integrity_check.py
 - src/backend/tests/unit/test_workflow_path_filter_coverage_check.py
 - src/backend/tests/unit/timescale/test_aggregate_erasure_covers_every_aggregate.py
+- src/backend/tests/unit/timescale/test_aggregate_refresh.py
 - src/backend/tests/unit/timescale/test_null_observation_repository.py
 - src/backend/tests/unit/timescale/test_observation_repository.py
 readers:
@@ -10276,6 +10292,7 @@ readers:
   - src/frontend/src/features/gardenPlanner/offline/planCache.test.ts
   - src/frontend/src/features/gardenPlanner/offline/planCache.ts
   - src/frontend/src/features/gardenPlanner/offline/planCacheLifecycle.test.ts
+  - src/frontend/src/features/gardenPlanner/offline/planCacheOpenLock.test.ts
   - src/frontend/src/features/gardenPlanner/offline/planCacheScope.test.ts
   - src/frontend/src/features/gardenPlanner/offline/planCacheScopeLight.test.ts
   - src/frontend/src/features/gardenPlanner/offline/preloadOfflineCapture.test.ts
@@ -14519,6 +14536,7 @@ readers:
   - src/frontend/src/features/gardenPlanner/offline/planCache.test.ts
   - src/frontend/src/features/gardenPlanner/offline/planCache.ts
   - src/frontend/src/features/gardenPlanner/offline/planCacheLifecycle.test.ts
+  - src/frontend/src/features/gardenPlanner/offline/planCacheOpenLock.test.ts
   - src/frontend/src/features/gardenPlanner/offline/planCacheScope.test.ts
   - src/frontend/src/features/gardenPlanner/offline/planCacheScopeLight.test.ts
   - src/frontend/src/features/gardenPlanner/offline/preloadOfflineCapture.test.ts
@@ -15775,6 +15793,7 @@ readers:
   - src/frontend/src/test/viewport.ts
   - src/frontend/src/test/waitBudget.test.ts
   - src/frontend/src/test/waitBudget.ts
+  - src/frontend/src/test/webLocksFake.ts
   - src/frontend/src/test/writeQueueTestKit.ts
   - src/frontend/src/theme/ThemeContext.tsx
   - src/frontend/src/theme/domainColors.ts
@@ -17870,6 +17889,7 @@ readers:
   - src/frontend/src/features/gardenPlanner/offline/planCache.test.ts
   - src/frontend/src/features/gardenPlanner/offline/planCache.ts
   - src/frontend/src/features/gardenPlanner/offline/planCacheLifecycle.test.ts
+  - src/frontend/src/features/gardenPlanner/offline/planCacheOpenLock.test.ts
   - src/frontend/src/features/gardenPlanner/offline/planCacheScope.test.ts
   - src/frontend/src/features/gardenPlanner/offline/planCacheScopeLight.test.ts
   - src/frontend/src/features/gardenPlanner/offline/preloadOfflineCapture.test.ts
@@ -19126,6 +19146,7 @@ readers:
   - src/frontend/src/test/viewport.ts
   - src/frontend/src/test/waitBudget.test.ts
   - src/frontend/src/test/waitBudget.ts
+  - src/frontend/src/test/webLocksFake.ts
   - src/frontend/src/test/writeQueueTestKit.ts
   - src/frontend/src/theme/ThemeContext.tsx
   - src/frontend/src/theme/domainColors.ts
@@ -21765,6 +21786,7 @@ readers:
   - src/frontend/src/features/gardenPlanner/offline/offlineViews.test.tsx
   - src/frontend/src/features/gardenPlanner/offline/planCache.test.ts
   - src/frontend/src/features/gardenPlanner/offline/planCacheLifecycle.test.ts
+  - src/frontend/src/features/gardenPlanner/offline/planCacheOpenLock.test.ts
   - src/frontend/src/features/gardenPlanner/offline/planCacheScope.test.ts
   - src/frontend/src/features/gardenPlanner/offline/planCacheScopeLight.test.ts
   - src/frontend/src/features/gardenPlanner/offline/preloadOfflineCapture.test.ts
@@ -24751,4 +24773,4 @@ readers:
   - tests/e2e_selftest/
   - tools/
   - tools/rag-eval/
-readers_scope_sha256: 0401355642017bbe02eb7c2c70a5316ffd054ca0d424f826c2af11bb44a6667b
+readers_scope_sha256: 5baf283ad503a136bbe8fa95ff4297fdf6333bb39b78a8c2af2d85f481c4df83
