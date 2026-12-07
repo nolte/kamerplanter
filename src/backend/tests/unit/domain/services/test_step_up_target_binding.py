@@ -344,6 +344,48 @@ def test_a_target_the_act_would_refuse_gets_no_factor(action: str, target: str, 
         _World().authorize(action, target)
 
 
+@pytest.mark.parametrize(
+    "content", [b"", b"PK\x03\x04 an archive", bytes(range(256)) * 64], ids=["empty", "short", "16k"]
+)
+def test_the_authorizer_admits_the_import_target_the_service_and_the_record_state(content: bytes) -> None:
+    """SCR-003 (#3140) — one source for ``archive:<32 hex>``: what the upload verifies, the record states and the
+    factor is issued for are the same string, so a mailed code for the stated target confirms the archive."""
+    import hashlib
+    import io
+    from datetime import UTC, datetime
+
+    from app.api.v1.tenant_exports.schemas import TenantImportResponse
+    from app.domain.models.tenant_export import TenantImportRequest, import_step_up_target
+    from app.domain.services.tenant_export_service import TenantImportView, upload_sha256
+
+    digest = upload_sha256(io.BytesIO(content))
+    target = import_step_up_target(digest)
+    stated = TenantImportResponse.from_view(
+        TenantImportView(
+            request=TenantImportRequest(
+                requested_by_user_key="admin-1",
+                source_format="kamerplanter-tenant-export/1",
+                archive_sha256=digest,
+                requested_at=datetime(2026, 12, 6, 12, tzinfo=UTC),
+            ),
+            confirmed_until=None,
+        )
+    ).step_up_target
+
+    assert digest == hashlib.sha256(content).hexdigest()
+    assert stated == target == "archive:" + digest[:32]
+    _World().authorize("tenant_import", target)
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["archive:", "archive:" + "a" * 31, "archive:" + "a" * 33, "archive:" + "A" * 32, "Archive:" + "a" * 32],
+)
+def test_the_authorizer_refuses_every_import_target_the_service_cannot_produce(target: str) -> None:
+    with pytest.raises(ValidationError):
+        _World().authorize("tenant_import", target)
+
+
 def test_a_tenant_lead_with_management_obtains_a_factor_for_its_own_tenant() -> None:
     _World(platform_admin=False, tenant_role=TenantRole.LEAD).authorize("tenant_deletion", "t-1")
 

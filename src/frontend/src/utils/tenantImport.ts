@@ -2,6 +2,7 @@ import axios from 'axios';
 import i18n from 'i18next';
 import { isApiError, parseApiError } from '@/api/errors';
 import type { TenantImportStatus } from '@/api/types';
+import type { TFunction } from 'i18next';
 import { formatNumber } from '@/utils/formatting';
 
 /**
@@ -22,10 +23,14 @@ const TARGET_DIGITS = 32;
 /** Most members `member_mapping` may list (the backend refuses more with 422). */
 export const TENANT_IMPORT_MAX_MAPPED_MEMBERS = 1000;
 
-/** States in which the import is still on its way — the page polls while one of them holds. */
+/**
+ * States in which the import is still on its way — the page polls while one of them holds.
+ * `awaiting_start` is not among them: the pre-check is done and the record waits for the admin.
+ */
 const ACTIVE_STATUSES: ReadonlySet<TenantImportStatus> = new Set([
   'pending',
   'validating',
+  'queued',
   'running',
 ]);
 
@@ -36,6 +41,10 @@ export function isActiveImport(status: TenantImportStatus): boolean {
 /**
  * The step-up target the backend binds `tenant_import` to: `archive:` and the first 32 hex digits
  * of the upload's SHA-256. A code or a fresh-sign-in token is only accepted for exactly this file.
+ *
+ * Only for the **upload**, where the file is at hand. Confirming a pre-checked record later
+ * (`…/confirm`, F-17) uses the target the record names (`TenantImport.step_up_target`): there is
+ * no file then, and a reload or another admin never had one.
  *
  * `undefined` where the browser offers no Web Crypto (an insecure context, i.e. plain HTTP on a
  * host other than localhost): the password still confirms, only the code and the fresh sign-in
@@ -87,6 +96,10 @@ export const KNOWN_REFUSAL_CODES = [
   'UPLOAD_CAPACITY_EXHAUSTED',
   'RATE_LIMIT_EXCEEDED',
   'VALIDATION_ERROR',
+  'IMPORT_NOT_STARTABLE',
+  'IMPORT_CONFIRMATION_REQUIRED',
+  'IMPORT_DISPATCH_FAILED',
+  'IMPORT_STORAGE',
   'NETWORK',
 ] as const;
 
@@ -109,6 +122,9 @@ export const KNOWN_FAILURE_CODES = [
   'IMPORT_STORAGE',
   'IMPORT_ABANDONED',
   'IMPORT_FAILED',
+  // F-17: a start the broker refused, and a starter who lost the platform-admin role before the run.
+  'IMPORT_DISPATCH_FAILED',
+  'FORBIDDEN',
 ] as const;
 
 export function failureCodeKey(code: string | null): string {
@@ -136,6 +152,22 @@ const LISTING_CODES: ReadonlySet<string> = new Set([
   'IMPORT_MISSING_CATALOG_ENTRIES',
   'IMPORT_MEMBER_NOT_FOUND',
 ]);
+
+/** Backend code of a start without the admin's own, at most one hour old confirmation (401, F-17). */
+const IMPORT_CONFIRMATION_REQUIRED = 'IMPORT_CONFIRMATION_REQUIRED';
+
+/**
+ * Whether the start was refused because the admin's own confirmation of the archive is missing or
+ * older than one hour (`401 IMPORT_CONFIRMATION_REQUIRED`). Not an expired sign-in: the page opens
+ * the confirmation for the record's archive instead and keeps the session and the form.
+ */
+export function isImportConfirmationRequired(error: unknown): boolean {
+  return (
+    isApiError(error) &&
+    error.statusCode === 401 &&
+    error.errorCode === IMPORT_CONFIRMATION_REQUIRED
+  );
+}
 
 /**
  * Whether the error refuses the **step-up itself** (wrong or missing factor, lockout, a fresh sign-in
@@ -208,4 +240,17 @@ export function describeImportRefusal(error: unknown): ImportRefusal {
     limitMb: null,
     message: parseApiError(error, (key: string) => i18n.t(key)),
   };
+}
+
+/** The page's text for a refusal: its code's explanation, with the limit or the server's message. */
+export function refusalMessage(refusal: ImportRefusal, t: TFunction): string {
+  if (refusal.code === 'PAYLOAD_TOO_LARGE' || refusal.code === 'REQUEST_BODY_TOO_LARGE') {
+    return refusal.limitMb !== null
+      ? t(`pages.tenantImports.refusal.${refusal.code}`, { limit: refusal.limitMb })
+      : t('pages.tenantImports.refusal.tooLargeNoLimit');
+  }
+  return t(`pages.tenantImports.refusal.${refusal.code}`, {
+    code: refusal.rawCode,
+    message: refusal.message,
+  });
 }
