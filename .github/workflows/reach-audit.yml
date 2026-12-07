@@ -180,7 +180,7 @@ jobs:
       - name: Install the runner's own dependencies
         # Class (b) of NFR-009 §2.3.1: runner-only, the output is a verdict, so
         # an `==` pin is the bound (test_workflow_install_bounds.py).
-        run: python3 -m pip install --user 'PyYAML==6.0.3' 'jsonschema==4.26.0'
+        run: python3 -m pip install --user 'PyYAML==6.0.4' 'jsonschema==4.26.0'
 
       - name: Environment facts
         run: |
