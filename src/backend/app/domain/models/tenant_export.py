@@ -87,10 +87,11 @@ class TenantExportRequest(BaseModel):
     origin: TenantExportOrigin
     status: TenantExportStatus = "pending"
     failure_reason: TenantExportFailureReason | None = None
-    #: ``not_importable``: the limit of the import the archive violated (the reader's message — part names and
-    #: numbers, never a value of a record).
+    #: ``not_importable``: the limit of the import the archive violated (the refusing check's message — part names
+    #: and numbers, never a value of a record).
     failure_detail: str | None = None
-    #: ``not_importable``: at most :data:`MAX_FAILURE_ENTRIES` affected entries (part and object paths).
+    #: ``not_importable``: at most :data:`MAX_FAILURE_ENTRIES` affected entries — part and object paths, catalogue
+    #: rows, or ``<collection>/<key>: <field path>`` of a row the data model refuses (#3204); never a value.
     failure_entries: list[str] = Field(default_factory=list)
     #: The archive's object-storage key (``t/<tenant>/tenant_export/<export_key>.zip``). The spec
     #: draft named an attachment key; the archive has no attachment record (it must not count

@@ -42,7 +42,8 @@ class TenantExportResponse(BaseModel):
     failure_reason: TenantExportFailureReason | None = None
     #: ``not_importable``: the import's limit the archive violated (REQ-056 §8.3 v1.9).
     failure_detail: str | None = None
-    #: ``not_importable``: at most 200 affected entries (part and object paths), never a content.
+    #: ``not_importable``: at most 200 affected entries (part and object paths, or ``<collection>/<key>: <field
+    #: path>`` of a record the data model refuses, #3204), never a content.
     failure_entries: list[str] = []
     size_bytes: int | None = None
     counts: dict[str, int] = {}
