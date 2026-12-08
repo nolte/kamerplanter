@@ -9,9 +9,9 @@ job: nuclei-scan
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-07'
-measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
-replay_seconds: 5
+measured_on: '2026-12-08'
+measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
+replay_seconds: 7
 job_spec_sha256: 555a1b0883d12df703bd175b0495da428764076de2f01a4896b5cc7deb790140
 invocations:
 - command: docker compose -f docker-compose.e2e.yml -f docker-compose.security.override.yml config --quiet
@@ -74,7 +74,7 @@ invocations:
   - nginx.conf
   - nginx-security-headers.inc
   - docker-entrypoint.d/
-  context_files_after_dockerignore: 2049
+  context_files_after_dockerignore: 2052
 subprocesses:
 - bash
 - ciphers
@@ -3509,6 +3509,7 @@ reads:
 - src/frontend/src/auth/RequirePlatformAdmin.tsx
 - src/frontend/src/auth/RequireRole.tsx
 - src/frontend/src/auth/roleRestriction.ts
+- src/frontend/src/auth/unauthorizedRefusal.ts
 - src/frontend/src/components/admin/HaEntityGrantsCard.tsx
 - src/frontend/src/components/admin/OidcProviderFormDialog.tsx
 - src/frontend/src/components/admin/OidcTestResultBody.tsx
@@ -3516,6 +3517,7 @@ reads:
 - src/frontend/src/components/admin/PestRecognitionAdminCard.tsx
 - src/frontend/src/components/admin/PlanFormDialog.tsx
 - src/frontend/src/components/admin/RecognitionStatusCard.tsx
+- src/frontend/src/components/admin/TenantImportPreflight.tsx
 - src/frontend/src/components/admin/TenantImportStatusCard.tsx
 - src/frontend/src/components/admin/TenantPlanCard.tsx
 - src/frontend/src/components/admin/WeatherFetchPanel.tsx
@@ -4802,6 +4804,7 @@ reads:
 - src/frontend/src/test/auth/AuthProvider.test.tsx
 - src/frontend/src/test/auth/loginReturn.test.tsx
 - src/frontend/src/test/auth/pendingInvitation.test.tsx
+- src/frontend/src/test/auth/unauthorizedRefusal.test.ts
 - src/frontend/src/test/checkBundleBudget.test.ts
 - src/frontend/src/test/components/AuthImage.test.tsx
 - src/frontend/src/test/components/CareConfirmDialogKeyboard.test.tsx

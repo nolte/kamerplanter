@@ -9,10 +9,10 @@ job: dependency-gates
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-07'
-measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
-replay_seconds: 12
-job_spec_sha256: 9393fcfe1bdaf68c440cd3975158ec35d7b4a5f7d584aa885c7d9d7599cb77fe
+measured_on: '2026-12-08'
+measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
+replay_seconds: 11
+job_spec_sha256: efc7cf381436e553775c9cbcc2532662a434ba84982b45143d1b5a572fe1cff3
 invocations:
 - command: task deps:check
   cwd: src/backend
