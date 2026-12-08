@@ -968,8 +968,9 @@ class TenantImportRefusedError(KamerplanterError):
     """REQ-056 §8.4 (#2138) — the archive cannot be imported; nothing was written (422).
 
     ``error_code`` is the import code (``IMPORT_FORMAT_UNSUPPORTED``, ``IMPORT_CHECKSUM_MISMATCH``,
-    ``IMPORT_UNDECLARED_REFERENCE``, ``IMPORT_MISSING_CATALOG_ENTRIES``, ``IMPORT_MEMBER_NOT_FOUND``); the
-    details list the offending entries (collection/key, part name, archive user key), never a stack trace.
+    ``IMPORT_UNDECLARED_REFERENCE``, ``IMPORT_MISSING_CATALOG_ENTRIES``, ``IMPORT_MEMBER_NOT_FOUND``,
+    ``IMPORT_DOCUMENT_INVALID``); the details list the offending entries (collection/key, part name, archive user
+    key, ``<collection>/<key>: <field path>``), never a stack trace and never a refused value.
     """
 
     def __init__(self, code: str, message: str, entries: list[str] | None = None) -> None:
@@ -980,6 +981,76 @@ class TenantImportRefusedError(KamerplanterError):
             status_code=422,
             details=[{"field": "archive", "reason": entry, "code": code} for entry in listed]
             or [{"field": "archive", "reason": message, "code": code}],
+        )
+
+
+class ImportConfirmationRequiredError(KamerplanterError):
+    """F-17 (D2, #3140) — the admin has no own confirmation of this archive younger than one hour (401).
+
+    The step-up refusal of the start route: the start carries no factors of its own; the admin confirms first with
+    ``POST /admin/platform/tenant-imports/{import_key}/confirm`` (the uploader's upload counts as their confirmation).
+    Its own code, so a client opens the confirmation instead of reading it as a wrong password.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="Confirm this archive with your step-up first; a confirmation is valid for one hour.",
+            error_code="IMPORT_CONFIRMATION_REQUIRED",
+            status_code=401,
+            details=[
+                {
+                    "field": "step_up",
+                    "reason": "Confirm the archive (POST /api/v1/admin/platform/tenant-imports/{import_key}/confirm).",
+                    "code": "IMPORT_CONFIRMATION_REQUIRED",
+                }
+            ],
+        )
+
+
+class ImportNotStartableError(KamerplanterError):
+    """F-17 (#3140) — the import is not waiting for its start (409).
+
+    Its pre-check still runs or failed, it was started already, it completed, its half tenant is still being erased
+    (``cleanup_pending``), or the stale sweep ended it and deleted the upload.
+    """
+
+    def __init__(self, status: str) -> None:
+        super().__init__(
+            message="This import is not waiting for its start.",
+            error_code="IMPORT_NOT_STARTABLE",
+            status_code=409,
+            details=[{"field": "status", "reason": status, "code": "IMPORT_NOT_STARTABLE"}],
+        )
+
+
+class ImportDispatchFailedError(KamerplanterError):
+    """F-17 review SEC-004 (#3140) — the started import could not be handed to the worker (503).
+
+    Nothing ran and nothing was founded: the record waits for its start again (``failure_reason``
+    ``IMPORT_DISPATCH_FAILED``), its upload kept, so the admin can start it once more.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="The import could not be queued. It waits for its start again; try again shortly.",
+            error_code="IMPORT_DISPATCH_FAILED",
+            status_code=503,
+        )
+
+
+class ImportStorageUnavailableError(KamerplanterError):
+    """F-17 review SCR-001 (#3140) — the object storage did not take the uploaded archive (503).
+
+    Nothing waits: the import record ends ``failed``/``IMPORT_STORAGE`` (audited with the archive's hash), so no
+    admin can confirm or start an import whose archive was never stored. The admin uploads again once the storage
+    is back.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="The archive could not be stored. Nothing was imported; upload it again shortly.",
+            error_code="IMPORT_STORAGE",
+            status_code=503,
         )
 
 

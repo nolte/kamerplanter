@@ -53,7 +53,6 @@ on a kind of target learns nothing about which targets of that kind exist (403 b
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 
 from app.common.enums import TenantRole
@@ -68,11 +67,9 @@ from app.domain.interfaces.tenant_repository import ITenantRepository
 from app.domain.interfaces.user_repository import IUserRepository
 from app.domain.models.mode_switch import SYSTEM_TENANT_KEY, SYSTEM_USER_KEY
 from app.domain.models.oidc_config import is_valid_oidc_slug
+from app.domain.models.tenant_export import IMPORT_TARGET_PATTERN
 from app.domain.models.user import User
 from app.domain.services.step_up_service import NEW_OIDC_PROVIDER_TARGET_PREFIX, TARGETED_ACTIONS
-
-#: The step-up target of a tenant import (``tenant_export_service.import_step_up_target``).
-_IMPORT_TARGET = re.compile(r"archive:[0-9a-f]{32}")
 
 _PLATFORM_TENANT_KEY = "platform"
 
@@ -162,7 +159,7 @@ class StepUpTargetAuthorizer:
             self._authorize_tenant_export(user_key, target)
         elif action == "tenant_import":
             self._require_platform_admin(user_key)
-            if not _IMPORT_TARGET.fullmatch(target):
+            if not IMPORT_TARGET_PATTERN.fullmatch(target):
                 raise ValidationError(
                     "A tenant_import target is archive:<the first 32 hex digits of the upload's SHA-256>."
                 )

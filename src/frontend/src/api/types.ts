@@ -5727,12 +5727,34 @@ export interface TenantExport {
 }
 
 /**
- * State of a tenant import (REQ-056 §8.4, #2138) — mirrors `TenantImportStatus` in the backend's
- * `domain/models/tenant_export.py`: `pending` → `validating` → `running` → `completed` / `failed`;
- * `cleanup_pending` when a failed run left rows the hourly sweep still has to remove.
+ * State of a tenant import (REQ-056 §8.4, #2138, F-17) — mirrors `TenantImportStatus` in the
+ * backend's `domain/models/tenant_export.py`: `pending` → `validating` (the pre-check) →
+ * `awaiting_start` (the preview, nothing founded yet) → `queued` → `running` → `completed`;
+ * `failed` when the pre-check refused the archive; `cleanup_pending` when a failed run left rows
+ * the hourly sweep still has to remove. A started run that fails returns to `awaiting_start`
+ * with its `failure_reason` and can be started again without a new upload.
  */
 export type TenantImportStatus =
-  'pending' | 'validating' | 'running' | 'completed' | 'failed' | 'cleanup_pending';
+  | 'pending'
+  | 'validating'
+  | 'awaiting_start'
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'cleanup_pending';
+
+/**
+ * One member of the archive as the pre-check found it (F-17) — `TenantImportMemberResponse`.
+ * The role and scopes are the archive's and only a pre-selection; never a grant.
+ */
+export interface TenantImportMember {
+  /** The member's account key **in the archive** — the key of its `member_mapping` entry. */
+  user_key: string;
+  display_name: string | null;
+  role: string;
+  admin_scopes: string[];
+}
 
 /**
  * One tenant import — `TenantImportResponse` of `POST /admin/platform/tenant-imports` and
@@ -5751,9 +5773,32 @@ export interface TenantImport {
    * background run has read the archive — the upload answer no longer opens it (REQ-056 §8.4 v1.9).
    */
   verified: boolean | null;
+  /**
+   * What the confirmation and an e-mailed code for `tenant_import` are bound to
+   * (`archive:<first 32 hex of the SHA-256>`); `null` only for a record without a stored upload.
+   */
+  step_up_target: string | null;
+  /** Name and short name of the archived garden, once the pre-check has read `tenant.json`. */
+  source_name: string | null;
+  source_slug: string | null;
+  /** How many members the archive holds — shown to every platform admin. */
+  member_count: number;
+  /** The caller holds an own confirmation of this archive (≤ 1 hour): names and start are open. */
+  members_visible: boolean;
+  /** When the caller's own confirmation expires; `null` without one. */
+  confirmed_until: string | null;
+  /** The archive's members — empty unless `members_visible`. */
+  members: TenantImportMember[];
+  /** Who uploaded the archive, and who started the import last (account keys). */
+  requested_by_user_key: string;
+  started_by_user_key: string | null;
+  started_at: string | null;
   /** Rows written per collection. */
   report: Record<string, number>;
-  /** An `IMPORT_*` or quota code; never an exception text. */
+  /**
+   * An `IMPORT_*` or quota code; never an exception text. On `failed` the pre-check's refusal; on
+   * `awaiting_start` the failure of the last started run (the import can be started again).
+   */
   failure_reason: string | null;
   /** At most 200 entries the failure names, for every code — identifiers, never a content. */
   failure_entries: string[];
@@ -5772,6 +5817,14 @@ export interface TenantImportMemberGrant {
   email: string;
   role: TenantRole;
   admin_scopes: AdminScope[];
+}
+
+/** Body of `POST /admin/platform/tenant-imports/{import_key}/start` (F-17). */
+export interface TenantImportStartRequest {
+  /** Archive user key (`members[].user_key`) → account and confirmed role; unmapped = pseudonymised. */
+  member_mapping: Record<string, TenantImportMemberGrant>;
+  /** Plan of the new garden; omitted = the installation's default plan. */
+  plan_key?: string;
 }
 
 export interface AdminUserTenantRole {

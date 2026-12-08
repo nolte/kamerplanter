@@ -20,7 +20,13 @@ from limits import parse as parse_rate_limit
 from starlette.concurrency import run_in_threadpool
 
 from app.api.v1.auth.router import limiter, user_rate_limit_key
-from app.api.v1.tenant_exports.schemas import TenantExportCreateRequest, TenantExportResponse, TenantImportResponse
+from app.api.v1.tenant_exports.schemas import (
+    TenantExportCreateRequest,
+    TenantExportResponse,
+    TenantImportConfirmRequest,
+    TenantImportResponse,
+    TenantImportStartRequest,
+)
 from app.common.auth import (
     get_authenticated_with_api_key,
     get_current_user,
@@ -29,16 +35,13 @@ from app.common.auth import (
     require_platform_admin,
 )
 from app.common.dependencies import get_tenant_export_service
+from app.common.exceptions import ValidationError
 from app.common.openapi_responses import AUTH_CRUD_RESPONSES, STEP_UP_RESPONSES
 from app.common.pagination import PaginationParams, get_pagination
 from app.common.request_ip import resolve_client_ip
 from app.config.settings import settings
 from app.domain.models.user import User
-from app.domain.services.tenant_export_service import (
-    StepUpFactors,
-    TenantExportService,
-    member_mapping_from_form,
-)
+from app.domain.services.tenant_export_service import StepUpFactors, TenantExportService
 
 logger = structlog.get_logger(__name__)
 
@@ -250,6 +253,13 @@ async def admin_download_tenant_export(
     return _archive_response(await service.open_download(export), export.key or export_key)
 
 
+#: F-17 (#3140) — the upload no longer takes the mapping and the plan; a client that still sends them is told so.
+_MOVED_TO_START = (
+    "member_mapping and plan_key are no longer part of the upload: send them with "
+    "POST /api/v1/admin/platform/tenant-imports/{import_key}/start once the pre-check is done."
+)
+
+
 @admin_router.post(IMPORT_ROUTE, status_code=202, response_model=TenantImportResponse, responses=STEP_UP_RESPONSES)
 @limiter.limit(settings.rate_limit_tenant_import, key_func=user_rate_limit_key)
 def admin_import_tenant(
@@ -257,12 +267,14 @@ def admin_import_tenant(
     archive: UploadFile = File(description="A tenant archive (kamerplanter-tenant-export/1)."),
     member_mapping: str | None = Form(
         default=None,
-        description='JSON object {"<archive user key>": {"email": "<e-mail of an existing account>", '
-        '"role": "lead|grower|viewer", "admin_scopes": ["management", "technical"]}}. The role and scopes '
-        "are the ones you confirm, never the archive's. Unmapped members are dropped and their references "
-        "become the pseudonym _anonymized.",
+        deprecated=True,
+        description="Moved to POST …/tenant-imports/{import_key}/start (F-17); a non-empty value is refused with 422.",
     ),
-    plan_key: str | None = Form(default=None, description="Plan of the new tenant; the default plan when omitted."),
+    plan_key: str | None = Form(
+        default=None,
+        deprecated=True,
+        description="Moved to POST …/tenant-imports/{import_key}/start (F-17); a non-empty value is refused with 422.",
+    ),
     current_password: str | None = Form(default=None, max_length=128),
     step_up_code: str | None = Form(default=None, max_length=32),
     step_up_token: str | None = Form(default=None, max_length=128),
@@ -272,26 +284,33 @@ def admin_import_tenant(
     client_ip: str | None = Depends(resolve_client_ip),
     service: TenantExportService = Depends(get_tenant_export_service),
 ) -> TenantImportResponse:
-    """Accept a tenant archive for import as a **new** tenant (REQ-056 §8.4) — platform admin + step-up.
+    """Upload a tenant archive for its pre-check (REQ-056 §8.4, F-17) — platform admin + step-up, ``202 Accepted``.
 
     Decided here, without opening the archive (v1.9, #3140): the platform-admin role (``403``), the size
-    (``413``), the step-up ``tenant_import`` bound to ``archive:<first 32 hex digits of the upload's SHA-256>``,
-    that the plan exists (``422 VALIDATION_ERROR``) and that every mapped address is an existing, active
-    account with a valid role, each once (``422 IMPORT_MEMBER_NOT_FOUND``, listing the archive keys). A
-    refusal stores nothing; the role, size and step-up refusals are audited (``refused:<code>``). Every other
-    upload — a damaged archive too — is stored and answered ``202 Accepted`` with ``verified: null``.
+    (``413``) and the step-up ``tenant_import`` bound to ``archive:<first 32 hex digits of the upload's SHA-256>``.
+    A refusal of these stores nothing and is audited (``refused:<code>``). Not audited is the request's shape: a
+    ``member_mapping`` or ``plan_key`` sent with the upload is refused ``422 VALIDATION_ERROR`` before the service
+    is reached (nothing stored, no hash computed). An object storage that does not take the upload answers ``503
+    IMPORT_STORAGE``: the record it was meant for ends ``failed``/``IMPORT_STORAGE`` (audited ``failed:<code>``),
+    upload again later. Every other upload — a damaged archive too — is stored and answered with the record
+    (``status: pending``, ``verified: null``). The step-up counts as your own confirmation of this archive for one
+    hour (``confirmed_until``). No tenant is founded by the upload.
 
-    The ``bulk`` run then verifies the archive before anything is written: ZIP directory bounds, format and
-    migration level (``IMPORT_FORMAT_UNSUPPORTED``), checksums (``IMPORT_CHECKSUM_MISMATCH``), that every row
-    and edge belongs to the archived tenant, every reference field declared (``IMPORT_UNDECLARED_REFERENCE``),
-    every object key and type, every global catalogue entry present (``IMPORT_MISSING_CATALOG_ENTRIES``),
-    every mapped key a member of the archive (``IMPORT_MEMBER_NOT_FOUND``) and the quotas of the target plan
-    (``MEMBER_LIMIT_REACHED``, ``STORAGE_QUOTA_EXCEEDED``, ``PHOTO_QUOTA_EXCEEDED``). A refusal ends the import
-    ``failed`` with that code and at most 200 ``failure_entries``, no tenant founded, the upload deleted. Poll
-    ``GET /admin/platform/tenant-imports/{import_key}`` for the state, ``verified`` and the report. ``413``
-    above ``TENANT_IMPORT_MAX_UPLOAD_MB`` — this route's own body ceiling; every other upload keeps
-    ``STORAGE_MAX_FILE_SIZE_MB``. The ceiling never exceeds ``UPLOAD_SPOOL_BUDGET_MB``.
+    The ``bulk`` worker then pre-checks the stored archive: ZIP directory bounds, format and migration level
+    (``IMPORT_FORMAT_UNSUPPORTED``), checksums (``IMPORT_CHECKSUM_MISMATCH``), that every row and edge belongs to
+    the archived tenant, every reference field declared (``IMPORT_UNDECLARED_REFERENCE``), every row and
+    ``tenant.json`` accepted by the data model (``IMPORT_DOCUMENT_INVALID``, entries ``<collection>/<key>: <field
+    path>``, never the value; edges are not model-checked), every object key and type, every global catalogue entry
+    present (``IMPORT_MISSING_CATALOG_ENTRIES``). A refusal ends the record ``failed`` with that code and at most 200
+    ``failure_entries``, the upload deleted. Admitted, the record waits ``awaiting_start`` with the origin
+    (``source_name``, ``source_slug``), ``verified`` and the members (names only for an admin with a fresh
+    confirmation); start it with ``POST …/tenant-imports/{import_key}/start``. ``member_mapping`` and ``plan_key``
+    moved there: sending them here is ``422 VALIDATION_ERROR``. ``413`` above ``TENANT_IMPORT_MAX_UPLOAD_MB`` — this
+    route's own body ceiling; every other upload keeps ``STORAGE_MAX_FILE_SIZE_MB``. The ceiling never exceeds
+    ``UPLOAD_SPOOL_BUDGET_MB``.
     """
+    if member_mapping or plan_key:
+        raise ValidationError(_MOVED_TO_START)
     handle = archive.file
     handle.seek(0, 2)
     size = handle.tell()
@@ -301,12 +320,87 @@ def admin_import_tenant(
         size_bytes=size,
         requester=admin,
         authenticated_with_api_key=via_api_key,
-        member_mapping=member_mapping_from_form(member_mapping),
-        plan_key=plan_key,
         factors=StepUpFactors(password=current_password, code=step_up_code, reauth_token=step_up_token),
         client_ip=client_ip,
     )
-    return TenantImportResponse.from_request(accepted)
+    return TenantImportResponse.from_view(accepted)
+
+
+@admin_router.post(
+    "/tenant-imports/{import_key}/confirm", response_model=TenantImportResponse, responses=STEP_UP_RESPONSES
+)
+@limiter.limit(settings.rate_limit_tenant_import, key_func=user_rate_limit_key)
+def admin_confirm_tenant_import(
+    request: Request,
+    body: TenantImportConfirmRequest,
+    import_key: str = Path(description="Key of the import request."),
+    _audited: None = Depends(audit_refused_import_caller),
+    admin: User = Depends(require_platform_admin),
+    via_api_key: bool = Depends(get_authenticated_with_api_key),
+    client_ip: str | None = Depends(resolve_client_ip),
+    service: TenantExportService = Depends(get_tenant_export_service),
+) -> TenantImportResponse:
+    """Confirm the record's archive with your own step-up — names and start for one hour (F-17, D2).
+
+    No file and no mapping: the step-up ``tenant_import`` is bound to the record's ``step_up_target``
+    (``archive:<32 hex>``). An account without a password requests a code for that act and target
+    (``POST /users/me/step-up-code``) or re-authenticates at its provider, and sends it here. The confirmation is
+    yours alone and valid one hour (``confirmed_until``); it does not confirm the import for anyone else. Possible
+    while the pre-check runs or the record waits for its start, else ``409 IMPORT_NOT_STARTABLE``. Refusals are
+    audited (``refused:<code>``), the confirmation as ``confirmed`` — both with the archive's hash, never a name.
+    """
+    confirmed = service.confirm_tenant_import(
+        import_key,
+        requester=admin,
+        authenticated_with_api_key=via_api_key,
+        factors=body.to_factors(),
+        client_ip=client_ip,
+    )
+    return TenantImportResponse.from_view(confirmed)
+
+
+@admin_router.post(
+    "/tenant-imports/{import_key}/start",
+    status_code=202,
+    response_model=TenantImportResponse,
+    responses=STEP_UP_RESPONSES,
+)
+@limiter.limit(settings.rate_limit_tenant_import, key_func=user_rate_limit_key)
+def admin_start_tenant_import(
+    request: Request,
+    body: TenantImportStartRequest,
+    import_key: str = Path(description="Key of the import request."),
+    _audited: None = Depends(audit_refused_import_caller),
+    admin: User = Depends(require_platform_admin),
+    via_api_key: bool = Depends(get_authenticated_with_api_key),
+    service: TenantExportService = Depends(get_tenant_export_service),
+) -> TenantImportResponse:
+    """Start the import of a pre-checked archive into a **new** tenant (REQ-056 §8.4, F-17) — ``202 Accepted``.
+
+    Needs your own confirmation of this archive, at most one hour old (the upload's step-up, or ``…/confirm``):
+    else ``401 IMPORT_CONFIRMATION_REQUIRED``. The record must wait for its start (``409 IMPORT_NOT_STARTABLE``).
+    Refused synchronously, founding nothing and leaving the record startable: a mapped key that is no member of the
+    archive, an address without an existing, active account, an invalid role or scope, an account mapped twice
+    (row-exact ``422 IMPORT_MEMBER_NOT_FOUND``, the archive keys in ``details``), an unknown plan (``422
+    VALIDATION_ERROR``) and more accounts than the plan admits (``422 MEMBER_LIMIT_REACHED``; the accounts are the
+    mapped ones plus you when no mapped member is lead with management). The role and scopes are the ones you send,
+    never the archive's. Refusals are audited ``refused:<code>`` with the archive's hash.
+
+    Accepted, the ``bulk`` worker imports the stored upload (no new upload): it verifies it again, checks the
+    plan's storage and photo quotas (``STORAGE_QUOTA_EXCEEDED``, ``PHOTO_QUOTA_EXCEEDED``) and writes the tenant.
+    You are the acting admin: in the audit (``tenant_imported``, ``failed:<code>``) and the owner when no mapped
+    member is lead with management; the uploader stays on the record. A run that fails founds nothing and returns
+    the record to ``awaiting_start`` with ``failure_reason`` — start it again. Poll
+    ``GET /admin/platform/tenant-imports/{import_key}``.
+    """
+    started = service.start_tenant_import(
+        import_key,
+        requester=admin,
+        authenticated_with_api_key=via_api_key,
+        member_mapping=body.mapping(),
+        plan_key=body.plan_key,
+    )
+    return TenantImportResponse.from_view(started)
 
 
 @admin_router.get("/tenant-imports/{import_key}", response_model=TenantImportResponse)
@@ -316,7 +410,11 @@ def admin_get_tenant_import(
     via_api_key: bool = Depends(get_authenticated_with_api_key),
     service: TenantExportService = Depends(get_tenant_export_service),
 ) -> TenantImportResponse:
-    """The import's state and report (counts per collection, no contents); never an API key."""
-    return TenantImportResponse.from_request(
+    """The import's state, origin, report and step-up target; never an API key.
+
+    The member names (``members``) only for an admin with an own confirmation of this archive at most one hour old
+    (``members_visible``); every other platform admin sees the state and ``member_count`` without names.
+    """
+    return TenantImportResponse.from_view(
         service.get_import(import_key, requester=admin, authenticated_with_api_key=via_api_key)
     )

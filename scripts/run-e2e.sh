@@ -253,7 +253,7 @@ fi
 # Move screenshots/protocol from the container-created report dir into our report dir
 CONTAINER_REPORT=$(find test-reports/e2e -maxdepth 1 -mindepth 1 -type d -name "2*" ! -path "$REPORT_DIR" -newer "$REPORT_DIR/logs" 2>/dev/null | head -1)
 if [ -n "$CONTAINER_REPORT" ] && [ "$CONTAINER_REPORT" != "$REPORT_DIR" ]; then
-    cp -r "$CONTAINER_REPORT"/* "$REPORT_DIR/" 2>/dev/null || true
+    cp -R "$CONTAINER_REPORT"/* "$REPORT_DIR/" 2>/dev/null || true
     rm -rf "$CONTAINER_REPORT"
 fi
 

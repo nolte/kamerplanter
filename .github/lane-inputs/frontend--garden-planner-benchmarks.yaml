@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: measured
-measured_on: '2026-12-05'
-measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
-replay_seconds: 12
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
+replay_seconds: 10
 job_spec_sha256: 3652e4110049a9c58bad376d157de885a9fa45f3eac23fc4ba13cf570734b9cf
 invocations:
 - command: task test:frontend:bench
@@ -20,7 +20,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 2869
+  untracked_reads_dropped: 2931
 subprocesses:
 - node
 - npx

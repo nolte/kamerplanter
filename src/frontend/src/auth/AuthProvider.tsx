@@ -15,6 +15,12 @@ import {
 import { isLightMode } from '@/config/mode';
 import client, { tenantClient } from '@/api/client';
 import type { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import { isActRefusal } from './unauthorizedRefusal';
+
+/** A request this interceptor already retried once after a refresh — never refreshed for again. */
+interface RetriedRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean;
+}
 
 interface QueueItem {
   resolve: (token: string) => void;
@@ -72,8 +78,13 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     if (isLightMode) return;
 
     const handle401 = async (error: AxiosError) => {
-      const originalRequest = error.config;
+      // A 401 that refuses an act (a step-up factor, a missing import confirmation) is the page's
+      // to answer: no refresh, no sign-out (#3140).
+      if (isActRefusal(error)) throw error;
+      const originalRequest = error.config as RetriedRequestConfig | undefined;
       if (!originalRequest) throw error;
+      // One refresh per request: a 401 on the retry is final, not the start of a refresh loop.
+      if (originalRequest._retry) throw error;
 
       // Don't retry auth endpoints
       const url = originalRequest.url || '';
@@ -85,6 +96,8 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       ) {
         throw error;
       }
+
+      originalRequest._retry = true;
 
       // Determine which client to use for retry based on URL
       const isTenantScoped = url.includes('/t/');

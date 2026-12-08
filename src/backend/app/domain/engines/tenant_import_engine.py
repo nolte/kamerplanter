@@ -48,7 +48,10 @@ reads. A ``tenant_key`` on an edge becomes the new tenant's.
 A ``*_key`` path no declaration covers refuses the archive
 (``IMPORT_UNDECLARED_REFERENCE``): writing it unchanged is the one thing the
 import must never do. :meth:`TenantImportEngine.validate_documents` applies every
-rule to every row and edge **before** anything is written.
+rule to every row and edge **before** anything is written;
+:meth:`TenantImportEngine.validate_models` holds every row and ``tenant.json`` against
+the data model (``IMPORT_DOCUMENT_INVALID``, F-32 — declarations in
+:mod:`app.domain.engines.tenant_document_check`). Edges are not model-checked.
 """
 
 from __future__ import annotations
@@ -58,6 +61,7 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+from app.domain.engines.tenant_document_check import DOCUMENT_INVALID, DOCUMENT_INVALID_MESSAGE, archive_findings
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.engines.tenant_export_engine import (
     ANONYMIZED_ACCOUNT,
@@ -110,6 +114,11 @@ class TenantImportEngine:
                 if isinstance(old, str) and old:
                     table[old] = key_factory()
             self.mapping[collection] = table
+
+    @property
+    def target_tenant_key(self) -> str:
+        """The key of the tenant the rows are rewritten for."""
+        return self._target
 
     # ── validation (before anything is written) ─────────────────────────
 
@@ -181,6 +190,38 @@ class TenantImportEngine:
                 edge: dict[str, Any] = row
                 self.remap_edge(edge, existing_global=set(), dry_run=True)
         self.nulled_references = 0
+
+    def validate_models(
+        self,
+        *,
+        existing_global: set[str],
+        heartbeat: Callable[[], object] | None = None,
+        finish: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
+    ) -> None:
+        """Refuse an archive whose ``tenant.json`` or written rows the data model does not accept (REQ-056 §12.4).
+
+        F-32: every model :data:`~app.domain.engines.tenant_document_check.DOCUMENT_MODELS` binds to a collection
+        must accept each row **as the import writes it** — :meth:`remap_document` against the target's catalogue
+        rows *existing_global* (the same set the write resolves against: an empty one would clear every catalogue
+        reference and refuse valid rows), then *finish* (the service's last touches, an attachment's facts from
+        its object). ``tenant.json`` must carry what the founding takes. The refusal (``IMPORT_DOCUMENT_INVALID``)
+        lists ``<collection>/<archive key>: <field path>`` — at most 200, never a value. Edges are not
+        model-checked (there are no edge models): :meth:`validate_documents` holds them to the importable-edge
+        rules. Nothing is written; the archive's rows stay as they are.
+        """
+
+        def written(collection: str, document: dict[str, Any]) -> dict[str, Any]:
+            row = self.remap_document(collection, document, existing_global=existing_global)
+            return finish(collection, row) if finish is not None else row
+
+        try:
+            findings = archive_findings(
+                self._archive.tenant, self._archive.collections, written=written, heartbeat=heartbeat
+            )
+        finally:
+            self.nulled_references = 0  # a dry pass: the write counts its own clearings
+        if findings:
+            raise TenantArchiveError(DOCUMENT_INVALID, DOCUMENT_INVALID_MESSAGE, entries=findings)
 
     def _check_ownership(self, collection: str, document: dict[str, Any]) -> None:
         """The row belongs to the source tenant by its own key or through a parent row of the archive."""

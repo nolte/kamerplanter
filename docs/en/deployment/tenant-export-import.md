@@ -5,7 +5,7 @@ A tenant export saves **one** garden (tenant) as an archive without touching the
 This page is for operators and platform admins. Backing up the whole installation is covered in [Backup & Restore](backup-restore.md).
 
 !!! warning "Not yet implemented"
-    You start an export in the garden settings (**Export** tab) and an import as a platform admin in **Platform administration** via **Open import** ("Import a garden" card) (internal reference: REQ-056 §15). You enter the member mapping by hand: the keys are in `members.jsonl` inside the archive, the page does not read the archive. There is no list of earlier imports yet; the import key is in the page address. Sensor readings from TimescaleDB are in the archive, but the import does not load them yet. <!-- REQ-056 / Issue #2138 -->
+    You start an export in the garden settings (**Export** tab) and an import as a platform admin in **Platform administration** via **Open import** ("Import a garden" card) (internal reference: REQ-056 §15). After the pre-check the page shows you the archive's members, and you map them there. There is no list of earlier imports yet; the import key is in the page address. Sensor readings from TimescaleDB are in the archive, but the import does not load them yet. <!-- REQ-056 / Issue #2138 -->
 
 ---
 
@@ -88,62 +88,147 @@ Your installation signs every archive it writes (`manifest.json`, field `signatu
 
 An import **always creates a new garden**. It never merges into an existing one, and every record gets a new internal id — so an archive cannot overwrite a record of another garden.
 
+The import runs in three steps, and only the last one creates the garden:
+
+1. **Upload and pre-check:** you upload the archive and confirm yourself while doing so. The background process checks the archive and then shows you a preview: the origin (name and short name of the archived garden), the signature and the members with display name, previous role and permissions.
+2. **Confirm:** you see the preview with origin and names only while your own confirmation of this archive is at most one hour old. Whoever uploaded has already confirmed with the upload; every other platform admin confirms the archive themselves.
+3. **Start:** you map the members to existing accounts, choose the plan and start. Only now is the garden created.
+
+!!! info "Change for anyone calling the API directly"
+    You no longer send the mapping (`member_mapping`) and the plan (`plan_key`) with the upload, but with the start (`POST /api/v1/admin/platform/tenant-imports/<import-key>/start`, as JSON). An upload that still sends either field gets `422 VALIDATION_ERROR` with a pointer to the start route. A script that so far only uploaded and waited for `completed` must also start after the pre-check — otherwise no garden is created, and the pre-checked import expires (see [How long a pre-checked import waits](#pre-check-wait)).
+
 ### Preparation
 
-- **Map the members:** the archive knows the members only by their old internal id (`user_key` in `members.jsonl`). For every member who should be part of the new garden, you name the e-mail address of an **existing** account in the target installation (it must be **active** — the import refuses a deactivated account) **and the role and permissions** that person gets. The roles recorded in the archive are only a hint; the import takes yours. Unmapped members are dropped; entries they wrote then carry the pseudonym `_anonymized`.
-- **Owner:** the new garden belongs to the longest-serving mapped member you gave lead and management — with exactly the permissions you give them (give only `management` and they do not also get `technical`). If there is none, it belongs to you with both permissions until you hand it over; this way every imported garden has someone who can manage it. In both cases the security log names you as the one who created every membership.
-- **Catalogue:** the target installation needs every global catalogue entry the archive points at (species, families, pests …). If one is missing, the import ends `failed` with the list and writes nothing. Exception: a bed's template or substrate that is in neither the archive nor the catalogue does not make the import fail — the import clears that reference on the bed and imports the bed without a template or substrate.
+- **Map the members:** the archive knows the members only by their old internal id (`user_key` in `members.jsonl`); the preview shows them to you with their display names. For every member who should be part of the new garden, you name at the start the e-mail address of an **existing** account in the target installation (it must be **active** — the import refuses a deactivated account) **and the role and permissions** that person gets. The import page pre-selects role and permissions from the archive; only what you confirm at the start is granted. Unmapped members are dropped — the page marks them _Will be pseudonymised_ before the start —, and entries they wrote then carry the pseudonym `_anonymized`.
+- **Owner:** the new garden belongs to the longest-serving mapped member you gave lead and management — with exactly the permissions you give them (give only `management` and they do not also get `technical`). If there is none, it belongs to the admin who **starts** the import, with both permissions, until they hand it over; this way every imported garden has someone who can manage it. In both cases the security log names the starting admin as the one who created every membership.
+- **Catalogue:** the target installation needs every global catalogue entry the archive points at (species, families, pests …). If one is missing, the pre-check already ends `failed` with the list and writes nothing. Exception: a bed's template or substrate that is in neither the archive nor the catalogue does not make the import fail — the import clears that reference on the bed and imports the bed without a template or substrate.
 
-### Steps
+### Step by step
+
+**1. Upload.** On the import page (Platform administration › **Open import**) you pick the archive and select **Upload and check**. Through the API:
 
 ```bash
 curl -X POST https://<your-instance>/api/v1/admin/platform/tenant-imports \
   -H "Authorization: Bearer <access-token>" \
   -F "archive=@garden.zip" \
-  -F 'member_mapping={"<old user_key>": {"email": "anna@example.com", "role": "lead", "admin_scopes": ["management"]}}' \
   -F "current_password=<your password>"
 ```
 
-Optionally `-F "plan_key=<plan>"` picks the new garden's plan; otherwise it gets the default plan. Your confirmation is bound to this file: if you confirm with a fresh sign-in token instead of the password, request it for the target `archive:<the first 32 hex digits of the file's SHA-256>` (`sha256sum garden.zip | cut -c1-32`). The answer is `202` with the import's key. At that point only what is settled without opening the archive has been checked (see [When the import refuses](#when-the-import-refuses)); the background process checks the archive itself. So `verified` (see [Signature](#signature)) is only known after that check and is `null` until then.
+Your confirmation is bound to this file: if you confirm with a code or a fresh sign-in token instead of the password, request it for the target `archive:<the first 32 hex digits of the file's SHA-256>` (`sha256sum garden.zip | cut -c1-32`). The answer is `202` with the import's key (`key`), `status: pending` and `verified: null`. At that point only what is settled without opening the archive has been checked (see [When the import refuses](#when-the-import-refuses)); there is no garden yet.
 
-While the import writes, the new garden has the state **importing**: nobody can open it yet, and the memberships only become active at the end. Read its state and, at the end, the report (counts per kind of record, no contents; above zero also `nulled_references`, the number of references the import had to clear) like this:
+**2. Wait for the pre-check.** Read the state like this:
 
 ```bash
 curl https://<your-instance>/api/v1/admin/platform/tenant-imports/<import-key> \
   -H "Authorization: Bearer <access-token>"
 ```
 
-Like the import itself, you read its state only signed in as a person, not with an API key (`403`).
+The import page polls the state itself and shows the preview as soon as the check is done. Like the import itself, you read its state only signed in as a person, not with an API key (`403`). `status` takes these values:
 
-`completed` names the new garden in `target_tenant_key`. The security log records `tenant_import_requested` and `tenant_imported` as well as every membership created. A refused or failed import is in it too, as `tenant_import_requested` with its outcome (`refused:<code>`, `failed:<code>`, `cleanup_pending:<code>`) and the archive's SHA-256, so you can trace who tried which archive. That includes uploads refused early: a missing platform-admin role (`refused:FORBIDDEN`), an archive that is too large (`refused:PAYLOAD_TOO_LARGE`) and a missing, wrong or locked confirmation (for example `refused:UNAUTHORIZED`, `refused:STEP_UP_LOCKED`) are logged with your account. `refused:FORBIDDEN` is recorded per account at most as often as `RATE_LIMIT_TENANT_IMPORT` admits imports (10 per hour by default); further attempts in the same window are still refused but no longer logged. Requests without a sign-in leave no entry, and neither do uploads that the proxy or the backend already turns away with `413` for their size, before an account is known.
+| `status` | Meaning |
+|---|---|
+| `pending` | uploaded, the pre-check has not begun |
+| `validating` | the pre-check is running |
+| `awaiting_start` | the pre-check passed, `verified` is settled (see [Signature](#signature)), and the import waits for your start; the uploaded archive stays stored until then. After a failed run the import is back here, then with `failure_reason` |
+| `queued` | started, waiting for the background process to take it over |
+| `running` | the new garden is being written |
+| `completed` | done; `target_tenant_key` names the new garden |
+| `failed` | the pre-check refused, the stored archive could no longer be read, or the waiting time ran out; the archive is deleted |
+| `cleanup_pending` | a failed run left a half garden that the hourly retention job is deleting |
+
+**3. Confirm if needed.** The answer names the origin (`source_name`, `source_slug`) and the members (`members`) only if your own confirmation of this archive is at most one hour old (`members_visible: true`; `confirmed_until` names its end). Otherwise you see the state, the signature and the number of members (`member_count`), but neither names nor origin — a personal garden carries the name of its owner. Whoever uploaded is confirmed for one hour. After that — or as another platform admin — you confirm the archive yourself, without the file: on the import page with **Confirm archive**, through the API like this:
+
+```bash
+curl -X POST https://<your-instance>/api/v1/admin/platform/tenant-imports/<import-key>/confirm \
+  -H "Authorization: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"current_password": "<your password>"}'
+```
+
+If you have no password (you sign in only through a provider), request a code for the action `tenant_import` and the target the import names in `step_up_target` (`POST /api/v1/users/me/step-up-code` with `{"action": "tenant_import", "target": "<step_up_target>"}`), and send it as `step_up_code`. The confirmation holds for one hour, only for you and only for this archive; it confirms no other admin. You can confirm while the pre-check runs or the import waits for its start, otherwise you get `409 IMPORT_NOT_STARTABLE`. A confirmation does not extend the import's waiting time.
+
+**4. Start.** The import page shows one row per member: enter the e-mail address (leaving it empty means _Will be pseudonymised_), check role and permissions, choose the plan and select **Start import** — without a new confirmation and without a new upload. Through the API:
+
+```bash
+curl -X POST https://<your-instance>/api/v1/admin/platform/tenant-imports/<import-key>/start \
+  -H "Authorization: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"member_mapping": {"<old user_key>": {"email": "anna@example.com", "role": "lead", "admin_scopes": ["management"]}}, "plan_key": "<plan>"}'
+```
+
+The old ids for `member_mapping` are in the answer under `members[].user_key`. Without `plan_key` the garden gets the default plan. The answer is `202` with `status: queued`, followed by `running`. From the start on you are the **acting admin** of this import: you are in the security log of the run and become the owner if no mapped member gets lead with management. Whoever uploaded stays in the record as `requested_by_user_key`; `started_by_user_key` names you.
+
+While the import writes, the new garden has the state **importing**: nobody can open it yet, and the memberships only become active at the end. At the end the same status query gives the report (counts per kind of record, no contents; above zero also `nulled_references`, the number of references the import had to clear). `completed` names the new garden in `target_tenant_key`; the import then deletes origin, member list and confirmations from the record, as well as the uploaded archive.
+
+The security log records every step as `tenant_import_requested` with the acting account and the archive's SHA-256, never with a name from the archive: `accepted` (upload), `confirmed`, `started`, `failed:<code>` and `cleanup_pending:<code>`, plus `tenant_imported` and every membership created. Refusals are in it too (`refused:<code>`), so you can trace who tried which archive — on upload a missing platform-admin role (`refused:FORBIDDEN`), an archive that is too large (`refused:PAYLOAD_TOO_LARGE`) or a missing, wrong or locked confirmation (for example `refused:UNAUTHORIZED`, `refused:STEP_UP_LOCKED`), on confirm and start every refusal from the tables below. `refused:FORBIDDEN` is recorded per account at most as often as `RATE_LIMIT_TENANT_IMPORT` admits import requests (10 per hour by default, shared by upload, confirm and start); further attempts in the same window are still refused but no longer logged. Requests without a sign-in leave no entry, and neither do uploads that the proxy or the backend already turns away with `413` for their size, before an account is known.
 
 ### When the import refuses
 
-The import checks in two stages. **On upload** the backend checks only what is settled without opening the archive: if it refuses, it stores neither the archive nor an import record, and you get the answer at once.
+The import checks in four stages: on upload, in the pre-check, at the start and once more in the run.
+
+**On upload** the backend checks only what is settled without opening the archive. If it refuses, it stores neither the archive nor an import record, and you get the answer at once. The one exception is `503 IMPORT_STORAGE`: an import record with `failed` and `IMPORT_STORAGE` then stays in the list, which nobody can confirm or start.
 
 | Answer on upload | Meaning | What you do |
 |---|---|---|
 | `401` / `429 STEP_UP_LOCKED` | the confirmation is missing, wrong or locked after too many failed attempts | confirm with your own password (or a token or code for exactly this file); wait after a lock |
 | `403` | you are no platform admin, or the request comes with an API key | upload signed in as a platform admin |
 | `413` | larger than the import's upload limit — `TENANT_IMPORT_MAX_UPLOAD_MB`, but at most `UPLOAD_SPOOL_BUDGET_MB` (see [Archive size and /tmp](#archive-size-and-tmp)) | raise both limits together or reduce the garden |
-| `422 IMPORT_MEMBER_NOT_FOUND` | a mapping names no existing, active account, an account twice or an invalid role; `details` names the rows concerned (old id) | correct the mapping |
-| `422 VALIDATION_ERROR` | the chosen plan does not exist, or the installation has no file storage | correct `plan_key`; set up storage |
+| `422 VALIDATION_ERROR` | the upload still sends `member_mapping` or `plan_key`, or the installation has no file storage | send mapping and plan only with the start; set up storage |
+| `503 IMPORT_STORAGE` | the file storage did not take the archive (because it was unreachable, for example); the import ends `failed` with `IMPORT_STORAGE`, nothing is stored | check the file storage, then upload the archive again |
 | `429` | more than `RATE_LIMIT_TENANT_IMPORT` import requests | try again later |
 
-The backend accepts every other archive with `202` — a damaged one too. **In the background** the worker then checks the archive. If it finds a fault, the import ends `failed` without a garden being created, and the uploaded archive is deleted. The status query (and the status card on the import page) names the code in `failure_reason` and up to 200 affected entries in `failure_entries` — identifiers from the archive such as catalogue and member keys or file paths with their stated type, never the content of a record or a file.
+The backend accepts every other archive with `202` — a damaged one too. **In the pre-check** the worker then checks the archive. If it finds a fault, the import ends `failed` without a garden being created, and the uploaded archive is deleted. The status query (and the status card on the import page) names the code in `failure_reason` and up to 200 affected entries in `failure_entries` — identifiers from the archive such as catalogue and member keys, file paths with their stated type, or a record and its field, never the content of a record or a file.
 
-| `failure_reason` | Meaning | What you do |
+This check includes the **document check**: the worker holds every record of the archive against this installation's data model before it creates the garden — as the import would write it: with new keys and rewritten references. A reference to a record the archive lacks would be cleared on the way; when the field is required (a feeding's plant, for example), the worker refuses instead of writing a record the application cannot open later. If one of the data models of a record type does not accept a record — a value outside the allowed list (a failure cause or a bed's soil hazard, for example), a missing required field or a wrong type —, it refuses the whole archive. The same holds for the details of the garden itself in `tenant.json`: if name, short name or settings are missing or they (or the description) have the wrong type, the import no longer puts in a default but refuses. An archive this installation exported unchanged passes the check, also when its records lack fields introduced later. **Edges** (links between records) are exempt: they have no data model and stay under the rules for importable edges and their ends only. Fields a data model does not know are not checked. For a large archive the pre-check takes correspondingly longer; the import keeps reporting its progress meanwhile, so the retention job does not end it as abandoned.
+
+| `failure_reason` of the pre-check | Meaning | What you do |
 |---|---|---|
 | `IMPORT_FORMAT_UNSUPPORTED` | no ZIP file, an unknown format, too many or too large files, an archive that would unpack too large (a file compressed more than 100-fold, more than 250,000 records in one file or 1,000,000 in all, more than 128 MiB of records or 1 GiB in all, a line above 1 MiB or more than 5,000,000 JSON values in all), a `manifest.json` above 1 MiB, a record that does not belong to the archived garden, a file of a type this installation does not accept (SVG for example), or the archive comes from a newer installation | use an archive Kamerplanter wrote; update the target installation |
 | `IMPORT_CHECKSUM_MISMATCH` | a file in the archive does not match the checksum in `manifest.json` or is missing — the archive is damaged | use an undamaged copy |
 | `IMPORT_UNDECLARED_REFERENCE` | the archive holds a reference field this installation does not know | bring both installations to the same version |
-| `IMPORT_MISSING_CATALOG_ENTRIES` | catalogue entries are missing (other than a bed's template and substrate, whose reference the import clears); `failure_entries` lists them | complete the target's catalogue (check the seed level) |
-| `IMPORT_MEMBER_NOT_FOUND` | a mapping names an old id that is no member of the archive | correct the mapping and start the import again |
-| `MEMBER_LIMIT_REACHED` | the target plan admits fewer members than the new garden would have — every mapped account and the owner count (if you confirm no member as lead with management, that is you) | map fewer members or choose a plan with more members (`plan_key`) |
-| `STORAGE_QUOTA_EXCEEDED` | the archive's files are larger than the target plan's storage quota (counted as in a running garden: each file once) | choose a plan with more storage |
-| `PHOTO_QUOTA_EXCEEDED` | a plant in the archive has more gallery photos than the target plan admits per plant; `failure_entries` names it | choose a plan with more photos per plant |
+| `IMPORT_MISSING_CATALOG_ENTRIES` | catalogue entries are missing (other than a bed's template and substrate, whose reference the import clears); `failure_entries` lists them | complete the target's catalogue (check the seed level) and upload the archive again |
+| `IMPORT_DOCUMENT_INVALID` | a record does not match this installation's data model, or `tenant.json` has no name, no short name, no settings or a value of the wrong type; `failure_entries` names each finding as `<record type>/<key>: <field>` (for example `locations/l1: soil_hazards[0].hazard`) or `tenant.json: <field>` — the import never names the refused value | export the garden again in the source installation and import the unchanged archive; the import does not repair an archive edited by hand. An archive from an older installation whose values no longer exist cannot be imported at present |
+| `IMPORT_STORAGE` | the uploaded archive could no longer be read from the file storage | check the file storage, upload the archive again |
+| `IMPORT_ABANDONED` | the pre-check or the waiting import went six hours without progress (see [How long a pre-checked import waits](#pre-check-wait)) | upload the archive again |
 
-If the import fails only while writing, it removes everything it created so far — first the records it knows of, then through the regular garden deletion everything that belongs to the new garden (a write whose outcome was unclear included), along with every file under its storage path — and reports `failed`. The import checks the target plan's quotas in its run, before it creates the garden: if the plan does not hold the archive (also when somebody lowered it after the upload), it ends `failed` with the dimension's code (`MEMBER_LIMIT_REACHED`, for example) without having written anything. If that removal does not fully succeed (the database is unreachable for a moment, for example), it reports `cleanup_pending`: the half garden stays in the state **importing** and so unreachable, `target_tenant_key` names it, and the next hourly retention job deletes it through the regular garden deletion; the import then reads `failed`. If its run dies (a worker restart, for example), the hourly retention job deletes the half garden through the regular garden deletion after six hours without progress and reports `failed` with `IMPORT_ABANDONED`. No half garden is left behind; only the log entries of the memberships it created stay as proof.
+**At the start** the backend checks your confirmation, the mapping, the plan and the number of members before it triggers the run. A refusal creates nothing and does not change the import: it keeps waiting for its start, and you start it again after the correction, without uploading the archive again.
+
+| Answer at the start | Meaning | What you do |
+|---|---|---|
+| `401 IMPORT_CONFIRMATION_REQUIRED` | your own confirmation of this archive is missing or older than one hour | confirm the archive (step 3), then start again; the import page opens the confirmation itself |
+| `403` | you are no platform admin, or the request comes with an API key | start signed in as a platform admin |
+| `409 IMPORT_NOT_STARTABLE` | the import is not waiting for its start: the pre-check is still running or failed, it was already started (by another admin too), is completed, a half garden is still being deleted, or the waiting time ran out | query the state; if the import is `failed`, upload the archive again |
+| `422 IMPORT_MEMBER_NOT_FOUND` | a mapping names an old id that is no member of the archive, an address without an existing, active account, an account twice or an invalid role or permission; `details` names the rows concerned (old id), the import page marks them | correct the mapping, start again |
+| `422 VALIDATION_ERROR` | the chosen plan does not exist, or the body holds an unknown field | correct `plan_key` |
+| `422 MEMBER_LIMIT_REACHED` | the plan admits fewer members than the new garden would have — every mapped account and the owner count (if no member gets lead with management, that is you) | map fewer members or choose a plan with more members |
+| `429` | more than `RATE_LIMIT_TENANT_IMPORT` import requests | try again later |
+| `503 IMPORT_DISPATCH_FAILED` | the server could not hand the start to the background process (because the queue was unreachable, for example); the import waits for its start again without mapping, plan and starter, `failure_reason` names the code | start again in a few minutes; if it persists, check worker and Valkey |
+
+**In the run** the worker reads the stored archive again, checks that it is still exactly the one uploaded, and checks it once more as in the pre-check. Then it checks that every mapped account is still active and that you are still a platform admin, and holds the archive against the plan's quotas before it creates the garden. If the run fails, no garden is created, and the import waits for its start again (see [Starting again after a failed run](#start-again)):
+
+| `failure_reason` of the run | Meaning | What you do |
+|---|---|---|
+| `IMPORT_CHECKSUM_MISMATCH` | the stored archive is no longer the one uploaded and confirmed | the import has ended and the stored archive is deleted; upload the archive again |
+| `IMPORT_MEMBER_NOT_FOUND` | a mapped account was deleted or deactivated since the start, or is no longer an account of a person; `failure_entries` names the old ids | correct the mapping, start again |
+| `FORBIDDEN` | whoever started is no longer an active platform admin since the start | another platform admin confirms the archive and starts |
+| `MEMBER_LIMIT_REACHED` | the plan was reduced after the start and admits fewer members | map fewer members or choose another plan, start again |
+| `STORAGE_QUOTA_EXCEEDED` | the archive's files are larger than the plan's storage quota (counted as in a running garden: each file once) | choose a plan with more storage, start again |
+| `PHOTO_QUOTA_EXCEEDED` | a plant in the archive has more gallery photos than the plan admits per plant; `failure_entries` names it | choose a plan with more photos per plant, start again |
+| `IMPORT_FAILED` | the import failed in the middle of writing; everything written is removed | start again; if it fails again, check the server log |
+| `IMPORT_DISPATCH_FAILED` | see "Answer at the start" | start again |
+
+If the import fails only while writing, it removes everything it created so far — first the records it knows of, then through the regular garden deletion everything that belongs to the new garden (a write whose outcome was unclear included), along with every file under its storage path. If that removal does not fully succeed (the database is unreachable for a moment, for example), it reports `cleanup_pending`: the half garden stays in the state **importing** and so unreachable, `target_tenant_key` names it, and the next hourly retention job deletes it through the regular garden deletion; the import then waits for its start again. If a run dies (a worker restart, for example), the hourly retention job deletes the half garden through the regular garden deletion after six hours without progress and reports `failed` with `IMPORT_ABANDONED`. No half garden is left behind; only the log entries of the memberships it created stay as proof.
+
+### Starting again after a failed run { #start-again }
+
+After a failed run the import is back at `awaiting_start`, `failure_reason` and `failure_entries` name the fault of the last run, and the status card shows _The last start failed — no garden was created_. The uploaded archive, the preview and the confirmations stay; the server discards the mapping of the failed start, but the import page keeps your entries in the form. Adjust mapping or plan and start again — without a new upload. If your confirmation is older than one hour by now, confirm again first. If another platform admin starts, they are the acting admin of this run.
+
+### How long a pre-checked import waits { #pre-check-wait }
+
+An import that waits for its start keeps the uploaded archive and the display names of the archive's members in the installation. That is why it does not wait forever: after six hours without activity the hourly retention job ends it with `failed` and `IMPORT_ABANDONED`, deletes the archive and clears origin, member list and confirmations. Activity is a change of state (end of the pre-check, start, return after a failed run) or a sign of life of a running import; a confirmation does not count. A start then gets `409 IMPORT_NOT_STARTABLE` — upload the archive again. When an import ends `completed` or `failed`, it clears origin, member list and confirmations at once.
+
+!!! warning "Not yet implemented"
+    A later version will set the waiting time to 24 hours after the upload and offer a list of imports. Until then the limit of six hours without activity applies. <!-- REQ-056 §8.4 step 5 / F-33 -->
 
 !!! info "The checksums are no proof of origin"
     The checksums in `manifest.json` only reveal a damaged archive: whoever changes a file can recompute them. Whether an archive comes unchanged from your installation is told only by `verified`.
@@ -172,7 +257,7 @@ With the shipped Helm values archives up to **512 MiB** get through, export and 
 - **The number of files:** `manifest.json` holds one entry per file of the archive and may be at most 1 MiB. That is enough for an estimated few thousand files (not measured yet; the manual run below records the manifest's size). A garden with very many small files therefore cannot be exported even below 512 MiB: the export ends `not_importable`, and `failure_detail` names the limit. The same holds for the import's other reading limits (rows per file, unpacked size, compression ratio …, see [When the import refuses](#when-the-import-refuses)) — an export reports `completed` only when this installation's archive reader and object check would accept the archive.
 
 !!! warning "What the export's read-back does not cover"
-    The export reads its finished archive back with the import's archive reader (sizes, number of files, checksums, rows, nesting) and checks every file as the import does (belongs to an attachment, admitted file type, size per file). It does **not** run the import's structure and content validation of the records or decode the images: on import every JPEG, PNG and WEBP is decoded strictly, rewritten without metadata and checked against the pixel limit. An export that reports `completed` can therefore still fail to import — for example on a damaged older photo (`IMPORT_FORMAT_UNSUPPORTED`, "not a readable image of its stated type") or on catalogue entries the target installation lacks.
+    The export reads its finished archive back with the import's archive reader (sizes, number of files, checksums, rows, nesting) and checks every file as the import does (belongs to an attachment, admitted file type, size per file). It does **not** run the import's structure and content validation of the records (the document check against the data model included) or decode the images: on import every JPEG, PNG and WEBP is decoded strictly, rewritten without metadata and checked against the pixel limit. An export that reports `completed` can therefore still fail to import — for example on a damaged older photo (`IMPORT_FORMAT_UNSUPPORTED`, "not a readable image of its stated type") on a record the target installation's data model does not accept (`IMPORT_DOCUMENT_INVALID`), or on catalogue entries the target installation lacks.
 
 The backend writes the upload into its `/tmp` before it checks who is asking; so it additionally caps the import limit at `UPLOAD_SPOOL_BUDGET_MB` (the budget all concurrent uploads share in `/tmp`) and logs `upload_route_ceiling_lowered_to_spool_budget` at start when it does. The chart sets the budget to the import limit + 1 MiB + the budget of all other uploads (565 MiB with the defaults), so it does not lower the limit. The worker writes the archive on export and reads it on import through a temporary file (in `/tmp` from 32 MiB). In the chart both `/tmp` live **on the node's disk**, not in memory:
 

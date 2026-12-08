@@ -316,7 +316,6 @@ const NAMING_REGISTER: Readonly<Record<NamingRule, ReadonlySet<string>>> = {
     'features/gardenPlanner/bed/SoilAnalysisDialog.tsx::soil-analysis-row-${position}',
     'features/gardenPlanner/bed/SoilAnalysisDialog.tsx::soil-analysis-remove-${position}',
     'features/gardenPlanner/planting/LayoutCanvas.tsx::${testId}-point-${index}',
-    'pages/admin/AdminTenantImportsPage.tsx::member-mapping-remove-${index}',
     'pages/aufgaben/TaskDetailPage.tsx::task-photo-${i}',
     'pages/durchlaeufe/PlantingRunCreateDialog.tsx::remove-entry-${index}',
     'pages/giessprotokoll/WateringLogCreateDialog.tsx::remove-fertilizer-${index}',

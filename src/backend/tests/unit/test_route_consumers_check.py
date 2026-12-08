@@ -229,9 +229,10 @@ class TestTheRouteOperand:
         ``/tenants/{tenant_slug}/exports`` POST/GET,
         ``…/exports/{export_key}/download`` GET, ``/admin/platform/tenants/{key}/exports`` POST/GET,
         ``…/exports/{export_key}/download`` GET, ``POST /admin/platform/tenant-imports`` and
-        ``GET /admin/platform/tenant-imports/{import_key}``. No consumer in the tree yet — the UI is
-        REQ-056 §15, open — so all eight are reported candidates, used through the API directly
-        (runbook ``docs/*/deployment/tenant-export-import.md``).
+        ``GET /admin/platform/tenant-imports/{import_key}``. Measured then without a consumer; since the export
+        card (``api/endpoints/tenants.ts``) and the import page (``api/endpoints/adminTenantImports.ts``,
+        ``AdminTenantImportsPage``) the tenant routes and the two import routes are consumed (corrected 2026-12-06,
+        F-17); the admin export routes stay API-only (runbook ``docs/*/deployment/tenant-export-import.md``).
 
         +4: the garden plan (REQ-053 WP 1.8, #2327): ``GET /t/{slug}/sites/{key}/plan``, ``PUT …/plan/boundary``,
         ``POST …/plan/batch`` and ``GET …/plan/audit``. The editor that consumes them is WP 2.1+ (frontend), open —
@@ -363,9 +364,13 @@ class TestTheRouteOperand:
         ``POST /t/{slug}/locations/{key}/soil-hazards`` and ``DELETE …/soil-hazards/{hazard}``. Consumed in the
         same change by ``recordSoilHazard`` / ``takeOverLossAsSoilHazard`` and ``removeSoilHazard``
         (``features/gardenPlanner/bed/soilHazardApi.ts``) from the soil tab and the offer after a loss.
+
+        +2 (2026-12-06): the confirmation and the start of a pre-checked tenant import (F-17, #3140):
+        ``POST /admin/platform/tenant-imports/{import_key}/confirm`` and ``…/{import_key}/start``. The import page
+        consumes them in F-17's frontend step; until it lands they are reported candidates.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 915
+        assert len(checker.collect_operations(app)) == 917
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

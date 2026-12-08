@@ -31,11 +31,13 @@ import importlib
 import re
 import types
 import typing
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
 from pydantic import BaseModel
 
+from app.domain.engines.tenant_document_check import DOCUMENT_MODELS, UNCHECKED_COLLECTIONS, UNCHECKED_MODELS
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.engines.tenant_export_engine import TenantExportEngine, TenantReference
 from app.domain.models.ha_publish_setting import HaPublishSetting
@@ -44,20 +46,14 @@ from tests.unit.guards.test_tenant_scoped_reads_are_derived import build_invento
 
 _APP = find_project_root(Path(__file__)) / "app"
 
-#: Collections the derivation maps to no model, with the model (or the reason there is none).
-_MODELS_BY_HAND: dict[str, type[BaseModel] | str] = {
+#: Collections the derivation maps to no model, with the model that describes their rows.
+#: An exported collection with no model at all is declared, with the reason, in production:
+#: ``UNCHECKED_COLLECTIONS`` of ``app/domain/engines/tenant_document_check.py`` (F-32) — the import's document
+#: check reads the same decision. ``care_events`` is bound to ``CareEvent`` by ``ArangoCareEventRepository``
+#: since REQ-053 WP 4.1 (#2400), ``irrigation_zones`` to ``IrrigationZone`` since WP 7.1 (#2467),
+#: ``bed_templates`` to ``BedTemplate`` since WP 7.8 (#2474).
+_MODELS_BY_HAND: dict[str, type[BaseModel]] = {
     "ha_publish_settings": HaPublishSetting,  # written by a raw repository, the model is the shape
-    "diagnosis_requests": "declared and indexed in collections.py; no code path writes it (inventory comment)",
-    # REQ-053 M1 (#2323, WP 1.4) created the collections. ``garden_objects`` is bound to its model
-    # by ``ArangoGardenObjectRepository`` since WP 1.7 (#2326); the other three get their models and
-    # repositories in waves 2/4, which replace these rows by the derived binding.
-    # Written by the bed-status change since WP 1.9 (#2328), which makes ``CareEvent`` (app/domain/models/care_event.py)
-    # the model — but binding it here would put its key fields under the export's reference declarations
-    # (``performed_by_user_key``, ``supersedes_key``) and its ``product_ref`` / ``source_ref`` under the secret
-    # check. That belongs with the care-event API and its export rows: REQ-053 WP 4.1.
-    "care_events": "written by the bed-status change (WP 1.9); the model is bound with the care-event API in WP 4.1",
-    # ``irrigation_zones`` is bound to ``IrrigationZone`` by ``ArangoIrrigationZoneRepository`` since WP 7.1 (#2467).
-    # ``bed_templates`` is bound to ``BedTemplate`` by ``ArangoBedTemplateRepository`` since WP 7.8 (#2474).
 }
 
 
@@ -113,7 +109,7 @@ def models_by_collection() -> dict[str, list[type[BaseModel]]]:
             if isinstance(cls, type) and issubclass(cls, BaseModel):
                 classes.append(cls)
         by_hand = _MODELS_BY_HAND.get(collection)
-        if isinstance(by_hand, type):
+        if by_hand is not None:
             classes.append(by_hand)
         out[collection] = classes
     return out
@@ -159,7 +155,7 @@ class TestEveryReferenceIsDeclared:
         assert findings == [], "\n".join(findings)
 
     def test_every_exported_collection_has_a_model_or_a_reason(self, models_by_collection) -> None:
-        unmapped = [c for c, classes in models_by_collection.items() if not classes and c not in _MODELS_BY_HAND]
+        unmapped = [c for c, classes in models_by_collection.items() if not classes and c not in UNCHECKED_COLLECTIONS]
         assert unmapped == []
 
     def test_the_reader_sees_nested_fields(self, models_by_collection) -> None:
@@ -302,3 +298,93 @@ class TestTheProvenanceContract:
 
         with pytest.raises(ValueError, match=r"locations\.template_key: provenance .*internal"):
             TenantExportEngine.validate()
+
+
+def model_decision_findings(
+    exported: list[str],
+    document_models: Mapping[str, tuple[type[BaseModel], ...]],
+    unchecked: Mapping[str, str],
+    unchecked_models: Mapping[str, Mapping[type[BaseModel], str]],
+) -> list[str]:
+    """Every exported collection model-checked or unchecked with a reason — exactly one; no stale decision."""
+    findings = [
+        f"{c}: no decision - bind its models (DOCUMENT_MODELS) or say why not (UNCHECKED_COLLECTIONS)"
+        for c in exported
+        if c not in document_models and c not in unchecked
+    ]
+    findings += [f"{c}: both model-checked and unchecked" for c in sorted(set(document_models) & set(unchecked))]
+    findings += [f"{c}: model-checked but not exported" for c in sorted(set(document_models) - set(exported))]
+    findings += [f"{c}: unchecked but not exported" for c in sorted(set(unchecked) - set(exported))]
+    findings += [f"{c}: no model in its declaration" for c, models in sorted(document_models.items()) if not models]
+    findings += [f"{c}: unchecked without a reason" for c, reason in sorted(unchecked.items()) if not reason.strip()]
+    findings += [
+        f"{c}.{model.__name__}: exempted without a reason"
+        for c, models in sorted(unchecked_models.items())
+        for model, reason in models.items()
+        if not reason.strip()
+    ]
+    return findings
+
+
+class TestEveryArchivedDocumentIsModelChecked:
+    """F-32 acceptance-4 — the import's run-time collection→model mapping is the derived one, every exception has
+    a reason, and a new exported document collection without a decision fails. Edges are not model-checked."""
+
+    def test_the_run_time_models_are_the_derived_ones(self, models_by_collection) -> None:
+        drift = {
+            collection: {
+                "derived": sorted(cls.__name__ for cls in derived),
+                "run time": sorted(
+                    cls.__name__
+                    for cls in (*DOCUMENT_MODELS.get(collection, ()), *UNCHECKED_MODELS.get(collection, {}))
+                ),
+            }
+            for collection, derived in models_by_collection.items()
+            if set(derived) != set(DOCUMENT_MODELS.get(collection, ())) | set(UNCHECKED_MODELS.get(collection, {}))
+        }
+        assert drift == {}
+
+    def test_every_exported_collection_is_decided(self) -> None:
+        findings = model_decision_findings(
+            TenantExportEngine.exported_collections(), DOCUMENT_MODELS, UNCHECKED_COLLECTIONS, UNCHECKED_MODELS
+        )
+        assert findings == [], "\n".join(findings)
+
+    def test_an_exempted_model_is_not_also_checked(self) -> None:
+        both = {
+            f"{collection}.{model.__name__}"
+            for collection, models in UNCHECKED_MODELS.items()
+            for model in models
+            if model in DOCUMENT_MODELS.get(collection, ())
+        }
+        assert both == set()
+
+    def test_a_new_exported_collection_without_a_decision_fails(self) -> None:
+        exported = [*TenantExportEngine.exported_collections(), "brand_new_things"]
+
+        assert model_decision_findings(exported, DOCUMENT_MODELS, UNCHECKED_COLLECTIONS, UNCHECKED_MODELS) == [
+            "brand_new_things: no decision - bind its models (DOCUMENT_MODELS) or say why not (UNCHECKED_COLLECTIONS)"
+        ]
+
+    def test_an_exception_without_a_reason_fails(self) -> None:
+        from app.domain.models.site import SitePlan
+
+        assert model_decision_findings(["sites", "x"], {"sites": ()}, {"x": " "}, {"sites": {SitePlan: ""}}) == [
+            "sites: no model in its declaration",
+            "x: unchecked without a reason",
+            "sites.SitePlan: exempted without a reason",
+        ]
+
+    def test_edges_are_not_model_checked(self) -> None:
+        from app.data_access.arango.collections import EDGE_COLLECTIONS
+
+        assert set(DOCUMENT_MODELS) & set(EDGE_COLLECTIONS) == set()
+        assert set(UNCHECKED_COLLECTIONS) & set(EDGE_COLLECTIONS) == set()
+
+    def test_not_vacuous(self) -> None:
+        from app.domain.models.plant_instance import PlantInstance
+        from app.domain.models.site import Location
+
+        assert len(DOCUMENT_MODELS) >= 70
+        assert DOCUMENT_MODELS["plant_instances"] == (PlantInstance,)
+        assert DOCUMENT_MODELS["locations"] == (Location,)

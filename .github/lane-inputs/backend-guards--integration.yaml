@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: integration
 status: measured
-measured_on: '2026-12-05'
-measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
-replay_seconds: 3626
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
+replay_seconds: 3678
 job_spec_sha256: 3264f22c0e390fd1b44a5eaa97bed4f93d0ec6c28a21ba8984a9c91fdf9c0889
 invocations:
 - command: task test:backend:integration
@@ -28,7 +28,7 @@ invocations:
   - TIMESCALEDB_PASSWORD=changeme
   - TIMESCALEDB_PORT=5432
   - TIMESCALEDB_USERNAME=postgres
-  untracked_reads_dropped: 5510
+  untracked_reads_dropped: 5516
 - command: task deps:sync
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -42,7 +42,7 @@ invocations:
   - TIMESCALEDB_PASSWORD=changeme
   - TIMESCALEDB_PORT=5432
   - TIMESCALEDB_USERNAME=postgres
-  untracked_reads_dropped: 143
+  untracked_reads_dropped: 142
 subprocesses:
 - collect2
 - gcc
@@ -682,6 +682,7 @@ reads:
 - src/backend/app/data_access/storage/s3_adapter.py
 - src/backend/app/data_access/timescale/
 - src/backend/app/data_access/timescale/__init__.py
+- src/backend/app/data_access/timescale/aggregate_refresh.py
 - src/backend/app/data_access/timescale/connection.py
 - src/backend/app/data_access/timescale/legacy_reading_store.py
 - src/backend/app/data_access/timescale/migrations/
@@ -845,6 +846,7 @@ reads:
 - src/backend/app/domain/engines/succession_recommendation_engine.py
 - src/backend/app/domain/engines/tank_engine.py
 - src/backend/app/domain/engines/task_completion_engine.py
+- src/backend/app/domain/engines/tenant_document_check.py
 - src/backend/app/domain/engines/tenant_engine.py
 - src/backend/app/domain/engines/tenant_erasure_engine.py
 - src/backend/app/domain/engines/tenant_export_engine.py

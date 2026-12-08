@@ -34,6 +34,7 @@ No personal data: every value is synthetic.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -60,6 +61,7 @@ from app.data_access.arango.notification_repository import ArangoNotificationRep
 from app.data_access.arango.plant_diary_repository import ArangoPlantDiaryRepository
 from app.data_access.arango.refresh_token_repository import ArangoRefreshTokenRepository
 from app.data_access.arango.tenant_erasure_repository import ArangoTenantErasureRepository
+from app.data_access.arango.tenant_export_store import ArangoTenantImportRequestRepository
 from app.data_access.arango.user_repository import ArangoUserRepository
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 
@@ -103,6 +105,7 @@ _DOCUMENT_COLLECTIONS = (
     col.NOTIFICATIONS,
     col.PLANT_DIARY_ENTRIES,
     col.TENANT_ERASURE_RECORDS,
+    col.TENANT_IMPORT_REQUESTS,
 )
 #: #1800 — the three edge collections the new hard-delete selectors clean up
 #: alongside the document (consent.delete_revoked_before, email_change.
@@ -200,6 +203,46 @@ def _tenant_claimed(db: StandardDatabase, cutoff: str) -> set[str]:
     repo = ArangoTenantErasureRepository(db)
     keys = _remaining(db, col.TENANT_ERASURE_RECORDS)
     return {key for key in keys if repo.claim_for_run(key, now_iso=FAR_FUTURE, stale_before_iso=cutoff) is not None}
+
+
+def _import_swept(db: StandardDatabase, cutoff: str) -> set[str]:
+    """The stale sweep's claim (F-17, #3140): ``transition(…, stale_before=cutoff)`` took the record."""
+    repo = ArangoTenantImportRequestRepository(db)
+    claim = {"status": "cleanup_pending", "failure_reason": "IMPORT_ABANDONED", "updated_at": FAR_FUTURE}
+    return {
+        key
+        for key in _remaining(db, col.TENANT_IMPORT_REQUESTS)
+        if repo.transition(key, from_statuses={"awaiting_start"}, stale_before=_dt(cutoff), fields=claim) is not None
+    }
+
+
+#: The admin whose confirmation the probe record holds, and the admin who confirms now (F-17, #3140).
+_OTHER_ADMIN, _CONFIRMING_ADMIN = "admin-other", "admin-confirming"
+
+
+def _confirmation_kept(db: StandardDatabase, cutoff: str) -> set[str]:
+    """``add_confirmation(valid_after=cutoff)`` kept the other admin's confirmation (it is still valid)."""
+    repo = ArangoTenantImportRequestRepository(db)
+    kept = set()
+    for key in _remaining(db, col.TENANT_IMPORT_REQUESTS):
+        confirmed = repo.add_confirmation(
+            key,
+            user_key=_CONFIRMING_ADMIN,
+            confirmed_at=_dt(FAR_FUTURE),
+            valid_after=_dt(cutoff),
+            statuses={"awaiting_start"},
+        )
+        if confirmed is not None and any(c.confirmed_by_user_key == _OTHER_ADMIN for c in confirmed.confirmations):
+            kept.add(key)
+    return kept
+
+
+#: A tenant import record waiting for its start (F-17); no personal data, the keys are synthetic.
+_IMPORT_RECORD = {
+    "requested_by_user_key": USER,
+    "status": "awaiting_start",
+    "source_format": "kamerplanter-tenant-export/1",
+}
 
 
 #: :attr:`Selector.unreadable` default: an unreadable timestamp lands with the undated ones.
@@ -722,17 +765,47 @@ SELECTORS: tuple[Selector, ...] = (
         why_undated="a claimed entry without a lease is broken and back in the queue (AK-06, explicit in the query)",
         unreadable=None,
     ),
+    # ── F-17 (#3140): the tenant import record's sweep claim and confirmations ──
+    Selector(
+        name="tenant_import.transition[stale_before]",
+        collection=col.TENANT_IMPORT_REQUESTS,
+        base={**_IMPORT_RECORD, "requested_at": FAR_PAST},
+        field="updated_at",
+        selects="before",
+        run=_import_swept,
+        undated_selected=True,
+        why_undated=(
+            "without updated_at the record counts from requested_at (doc.updated_at || doc.requested_at), "
+            "here long before the cutoff: no activity since, so stale"
+        ),
+    ),
+    Selector(
+        name="tenant_import.add_confirmation[valid_after]",
+        collection=col.TENANT_IMPORT_REQUESTS,
+        base={
+            **_IMPORT_RECORD,
+            "requested_at": FAR_PAST,
+            "updated_at": FAR_PAST,
+            "confirmations": [{"confirmed_by_user_key": _OTHER_ADMIN}],
+        },
+        field="confirmations[].confirmed_at",
+        selects="after",
+        run=_confirmation_kept,
+        undated_selected=False,
+        why_undated="a confirmation whose time cannot be read is not proven younger than an hour: dropped (D2)",
+    ),
 )
 
 
 def _seed(db: StandardDatabase, selector: Selector, stamp: str | None) -> str:
-    doc = {**selector.base}
+    doc = copy.deepcopy(selector.base)
     if stamp is not None:
-        # A dotted field is a nested attribute (``data.due_date``, #3135).
+        # A dotted field is a nested attribute (``data.due_date``, #3135); ``name[]`` is the first element of the
+        # list ``name`` the base holds (``confirmations[].confirmed_at``, #3140).
         *parents, leaf = selector.field.split(".")
         target = doc
         for name in parents:
-            target = target.setdefault(name, {})
+            target = target[name[:-2]][0] if name.endswith("[]") else target.setdefault(name, {})
         target[leaf] = stamp
     return db.collection(selector.collection).insert(doc)["_key"]
 

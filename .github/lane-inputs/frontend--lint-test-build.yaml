@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: measured
-measured_on: '2026-12-05'
-measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
-replay_seconds: 2751
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
+replay_seconds: 2051
 job_spec_sha256: dea3dab0150382768ac981b6323314c4afa6539cccfc3e9de83790f6f8695587
 invocations:
 - command: task typecheck
@@ -20,25 +20,25 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 2625
+  untracked_reads_dropped: 2630
 - command: task lint:frontend
   cwd: src/frontend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 1353
+  untracked_reads_dropped: 1355
 - command: task coverage:frontend
   cwd: src/frontend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 19344
+  untracked_reads_dropped: 19555
 - command: task build:frontend
   cwd: src/frontend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 7816
+  untracked_reads_dropped: 8044
 subprocesses:
 - eslint
 - node
@@ -861,6 +861,7 @@ reads:
 - src/frontend/src/features/gardenPlanner/offline/planCache.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCache.ts
 - src/frontend/src/features/gardenPlanner/offline/planCacheLifecycle.test.ts
+- src/frontend/src/features/gardenPlanner/offline/planCacheOpenLock.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCacheScope.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCacheScopeLight.test.ts
 - src/frontend/src/features/gardenPlanner/offline/preloadOfflineCapture.test.ts
@@ -2215,6 +2216,7 @@ reads:
 - src/frontend/src/test/viewport.ts
 - src/frontend/src/test/waitBudget.test.ts
 - src/frontend/src/test/waitBudget.ts
+- src/frontend/src/test/webLocksFake.ts
 - src/frontend/src/test/writeQueueTestKit.ts
 - src/frontend/src/theme/
 - src/frontend/src/theme/ThemeContext.tsx

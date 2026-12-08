@@ -11,8 +11,10 @@ import {
   failureCodeKey,
   formatArchiveSize,
   isActiveImport,
+  isImportConfirmationRequired,
   isStepUpRefusal,
   looksLikeZip,
+  refusalMessage,
 } from '@/utils/tenantImport';
 
 /**
@@ -87,10 +89,12 @@ describe('size and type hints', () => {
 });
 
 describe('import states', () => {
-  it('is active while pending, validating or running', () => {
+  it('is active while pending, validating, queued or running — not while it waits for its start', () => {
     expect(isActiveImport('pending')).toBe(true);
     expect(isActiveImport('validating')).toBe(true);
+    expect(isActiveImport('queued')).toBe(true);
     expect(isActiveImport('running')).toBe(true);
+    expect(isActiveImport('awaiting_start')).toBe(false);
     expect(isActiveImport('completed')).toBe(false);
     expect(isActiveImport('failed')).toBe(false);
     expect(isActiveImport('cleanup_pending')).toBe(false);
@@ -221,5 +225,71 @@ describe('describeImportRefusal', () => {
       code: 'UNKNOWN',
       message: i18n.t('errors.generic'),
     });
+  });
+});
+
+describe('start refusals (F-17)', () => {
+  it('reads 401 IMPORT_CONFIRMATION_REQUIRED as a missing confirmation, not a wrong password', () => {
+    expect(
+      isImportConfirmationRequired(apiError(401, { error_code: 'IMPORT_CONFIRMATION_REQUIRED' })),
+    ).toBe(true);
+    expect(isImportConfirmationRequired(apiError(401, { error_code: 'UNAUTHORIZED' }))).toBe(false);
+    expect(
+      isImportConfirmationRequired(apiError(409, { error_code: 'IMPORT_CONFIRMATION_REQUIRED' })),
+    ).toBe(false);
+    expect(isImportConfirmationRequired(new Error('x'))).toBe(false);
+  });
+
+  it('explains IMPORT_NOT_STARTABLE with its own text in German and English', async () => {
+    const refusal = describeImportRefusal(
+      apiError(409, {
+        error_code: 'IMPORT_NOT_STARTABLE',
+        details: [{ field: 'status', reason: 'queued', code: 'IMPORT_NOT_STARTABLE' }],
+      }),
+    );
+    expect(refusal.code).toBe('IMPORT_NOT_STARTABLE');
+    expect(refusal.entries).toEqual([]);
+    await i18n.changeLanguage('de');
+    expect(refusalMessage(refusal, i18n.t)).toContain('wartet nicht (mehr) auf seinen Start');
+    await i18n.changeLanguage('en');
+    expect(refusalMessage(refusal, i18n.t)).toContain('not (or no longer) waiting for its start');
+    await i18n.changeLanguage('de');
+  });
+
+  it('explains a 503 IMPORT_STORAGE upload refusal with its own text, not as an unknown refusal', async () => {
+    const refusal = describeImportRefusal(apiError(503, { error_code: 'IMPORT_STORAGE' }));
+    expect(refusal.code).toBe('IMPORT_STORAGE');
+    await i18n.changeLanguage('de');
+    expect(refusalMessage(refusal, i18n.t)).toContain('Objektspeicher hat das Archiv');
+    await i18n.changeLanguage('en');
+    expect(refusalMessage(refusal, i18n.t)).toContain('object storage did not accept');
+    await i18n.changeLanguage('de');
+  });
+
+  it('explains 503 IMPORT_DISPATCH_FAILED with its own text, not as an unknown refusal', async () => {
+    const refusal = describeImportRefusal(apiError(503, { error_code: 'IMPORT_DISPATCH_FAILED' }));
+    expect(refusal.code).toBe('IMPORT_DISPATCH_FAILED');
+    await i18n.changeLanguage('de');
+    expect(refusalMessage(refusal, i18n.t)).toContain('wartet wieder auf seinen Start');
+    await i18n.changeLanguage('en');
+    expect(refusalMessage(refusal, i18n.t)).toContain('waits for its start again');
+    await i18n.changeLanguage('de');
+  });
+
+  it('gives the run failures of a started import their own text in German and English', async () => {
+    for (const code of [
+      'IMPORT_DISPATCH_FAILED',
+      'FORBIDDEN',
+      'IMPORT_CHECKSUM_MISMATCH',
+      'IMPORT_MEMBER_NOT_FOUND',
+    ]) {
+      expect(failureCodeKey(code)).toBe(code);
+      for (const language of ['de', 'en']) {
+        await i18n.changeLanguage(language);
+        const key = `pages.tenantImports.failure.${code}`;
+        expect(i18n.exists(key), `${language}: ${key}`).toBe(true);
+      }
+    }
+    await i18n.changeLanguage('de');
   });
 });

@@ -936,6 +936,8 @@
     "tenantImportStatus": {
       "pending": "Angefordert",
       "validating": "Wird geprüft",
+      "awaiting_start": "Wartet auf Start",
+      "queued": "Gestartet",
       "running": "Wird importiert",
       "completed": "Abgeschlossen",
       "failed": "Gescheitert",

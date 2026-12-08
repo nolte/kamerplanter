@@ -9,9 +9,9 @@ job: requirements
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-05'
-measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
-replay_seconds: 39
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
+replay_seconds: 30
 job_spec_sha256: 069485b9a5b2e59c9e38dc728738b2aaf5978deef56ca75b97546259e1ff536f
 invocations:
 - command: task docs:venv
@@ -19,13 +19,13 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 20650
+  untracked_reads_dropped: 20716
 - command: task docs:lock
   cwd: .
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 1
+  untracked_reads_dropped: 2
 - command: git diff --quiet -- docs/requirements.txt
   cwd: .
   recorder: strace -ff -y -z
@@ -34,14 +34,17 @@ invocations:
   untracked_reads_dropped: 3
 subprocesses:
 - .venv-docs/bin/pip
+- cp
 - cut
 - getopt
 - git
 - ld-linux-x86-64.so.2
 - lsb_release
+- mkdir
 - python
 - python3
 - python3.14
+- rm
 - rustc
 - task
 - tr

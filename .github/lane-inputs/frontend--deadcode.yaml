@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: measured
-measured_on: '2026-12-05'
-measured_at_commit: 2f2f1e325eb850c098cc46d0a3da63ae063cf116
-replay_seconds: 7
+measured_on: '2026-12-07'
+measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
+replay_seconds: 5
 job_spec_sha256: 9f6de1a291f1a22579582e4eca297ec6c784ebe3c0a6b235a575f6ae2863693f
 invocations:
 - command: npm run deadcode
@@ -20,7 +20,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 749
+  untracked_reads_dropped: 764
 subprocesses:
 - knip
 - node
@@ -767,6 +767,7 @@ reads:
 - src/frontend/src/features/gardenPlanner/offline/planCache.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCache.ts
 - src/frontend/src/features/gardenPlanner/offline/planCacheLifecycle.test.ts
+- src/frontend/src/features/gardenPlanner/offline/planCacheOpenLock.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCacheScope.test.ts
 - src/frontend/src/features/gardenPlanner/offline/planCacheScopeLight.test.ts
 - src/frontend/src/features/gardenPlanner/offline/preloadOfflineCapture.test.ts
@@ -2119,6 +2120,7 @@ reads:
 - src/frontend/src/test/viewport.ts
 - src/frontend/src/test/waitBudget.test.ts
 - src/frontend/src/test/waitBudget.ts
+- src/frontend/src/test/webLocksFake.ts
 - src/frontend/src/test/writeQueueTestKit.ts
 - src/frontend/src/theme/
 - src/frontend/src/theme/ThemeContext.tsx

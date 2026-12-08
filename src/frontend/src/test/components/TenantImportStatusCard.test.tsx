@@ -31,6 +31,16 @@ function record(overrides: Partial<TenantImport> = {}): TenantImport {
     target_tenant_key: null,
     plan_key: null,
     verified: true,
+    step_up_target: 'archive:0123456789abcdef0123456789abcdef',
+    source_name: null,
+    source_slug: null,
+    member_count: 0,
+    members_visible: false,
+    confirmed_until: null,
+    members: [],
+    requested_by_user_key: 'admin-1',
+    started_by_user_key: null,
+    started_at: null,
     report: {},
     failure_reason: null,
     failure_entries: [],
@@ -137,7 +147,8 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     expect(screen.getByTestId('tenant-import-status-body')).toHaveTextContent(
       'keine gültige Signatur',
     );
-    expect(screen.getByTestId('tenant-import-plan')).toHaveTextContent('Standard-Plan');
+    // The plan is chosen at the start (F-17): an upload answer names none.
+    expect(screen.queryByTestId('tenant-import-plan')).toBeNull();
   });
 
   it('explains a failure by its code and lists the missing catalogue entries', async () => {
@@ -183,6 +194,56 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     expect(entries.map((item) => item.textContent)).toEqual(['old-ghost', 'old-gone']);
   });
 
+  it('lists the records the data model refused by collection, key and field (F-32)', async () => {
+    getImport.mockResolvedValue(
+      record({
+        status: 'failed',
+        failure_reason: 'IMPORT_DOCUMENT_INVALID',
+        failure_entries: [
+          'tenant.json: settings',
+          'locations/l1: soil_hazards[0].hazard',
+          'plant_instances/p1: failure_cause_class',
+        ],
+        completed_at: '2026-10-12T08:05:00Z',
+      }),
+    );
+    renderCard();
+
+    const failed = await screen.findByTestId('tenant-import-failed');
+    expect(failed).toHaveTextContent('passen nicht zum Datenmodell');
+    expect(failed).toHaveTextContent('der abgelehnte Wert wird nicht angezeigt');
+    expect(failed).toHaveTextContent('Bereich (Collection), Schlüssel und Feld');
+    expect(failed).toHaveTextContent('aus einer älteren Version stammen');
+    expect(failed).toHaveTextContent('Betroffene Einträge (3):');
+    const entries = within(screen.getByTestId('tenant-import-missing-entries')).getAllByRole(
+      'listitem',
+    );
+    expect(entries.map((item) => item.textContent)).toEqual([
+      'tenant.json: settings',
+      'locations/l1: soil_hazards[0].hazard',
+      'plant_instances/p1: failure_cause_class',
+    ]);
+    expect(failed).not.toHaveTextContent('IMPORT_DOCUMENT_INVALID');
+  });
+
+  it('explains a refused record in English as well (F-32)', async () => {
+    await i18n.changeLanguage('en');
+    getImport.mockResolvedValue(
+      record({
+        status: 'failed',
+        failure_reason: 'IMPORT_DOCUMENT_INVALID',
+        failure_entries: ['plant_instances/p1: failure_cause_class'],
+      }),
+    );
+    renderCard();
+
+    const failed = await screen.findByTestId('tenant-import-failed');
+    expect(failed).toHaveTextContent("do not match this installation's data model");
+    expect(failed).toHaveTextContent('the refused value is not shown');
+    expect(failed).toHaveTextContent('area (collection), key and field');
+    expect(failed).toHaveTextContent('may also come from an older version');
+  });
+
   it('names the reader’s reason for a damaged archive the upload had accepted', async () => {
     getImport.mockResolvedValue(
       record({
@@ -198,7 +259,9 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
       'the archive cannot be read',
     );
     // The run never read a signature and never will: "not checked", not the pending hourglass.
-    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent('Signatur nicht geprüft');
+    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent(
+      'Signatur nicht geprüft',
+    );
     expect(screen.getByTestId('tenant-import-verified')).not.toHaveTextContent('noch nicht');
     expect(screen.queryByText(/keine gültige Signatur/)).toBeNull();
   });
@@ -210,7 +273,9 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     renderCard();
 
     expect(await screen.findByTestId('tenant-import-failed')).toBeInTheDocument();
-    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent('Signatur nicht geprüft');
+    expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent(
+      'Signatur nicht geprüft',
+    );
     expect(screen.getByTestId('tenant-import-verified')).not.toHaveTextContent('noch nicht');
   });
 
@@ -278,7 +343,157 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     getImport.mockResolvedValue(record({ status: 'failed', failure_reason: 'IMPORT_ABANDONED' }));
     renderCard();
     expect(await screen.findByTestId('tenant-import-failed')).toHaveTextContent(
-      'stopped reporting for too long',
+      'nothing happened for six hours',
     );
+  });
+
+  it('shows the origin of a pre-checked archive and names no plan before the start (F-17)', async () => {
+    getImport.mockResolvedValue(
+      record({
+        status: 'awaiting_start',
+        source_name: 'Gemeinschaftsgarten Nord',
+        source_slug: 'nord',
+        member_count: 3,
+        members_visible: true,
+      }),
+    );
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-status-chip')).toHaveTextContent(
+      'Wartet auf Start',
+    );
+    expect(screen.getByTestId('tenant-import-origin')).toHaveTextContent(
+      'Herkunft: Gemeinschaftsgarten Nord (Kurzname nord)',
+    );
+    expect(screen.queryByTestId('tenant-import-plan')).toBeNull();
+    // Waiting for the admin is not "on its way": no progress bar, the card may be hidden.
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByTestId('tenant-import-dismiss')).toBeInTheDocument();
+  });
+
+  it('shows no origin to an admin without an own confirmation (F-17 review SEC-002)', async () => {
+    // The API withholds name and slug until the caller confirmed the archive: a personal tenant is named after
+    // its owner.
+    getImport.mockResolvedValue(
+      record({ status: 'awaiting_start', source_name: null, source_slug: null, member_count: 3 }),
+    );
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-status-chip')).toHaveTextContent(
+      'Wartet auf Start',
+    );
+    expect(screen.queryByTestId('tenant-import-origin')).toBeNull();
+  });
+
+  it('explains the failure of the last started run and says the record can be started again (F-17)', async () => {
+    getImport.mockResolvedValue(
+      record({
+        status: 'awaiting_start',
+        failure_reason: 'STORAGE_QUOTA_EXCEEDED',
+        failure_entries: [],
+      }),
+    );
+    renderCard();
+
+    const alert = await screen.findByTestId('tenant-import-last-run-failed');
+    expect(alert).toHaveTextContent('Der letzte Start ist gescheitert');
+    expect(alert).toHaveTextContent('weniger Speicher');
+    expect(alert).toHaveTextContent('ohne das Archiv neu hochzuladen');
+    expect(screen.queryByTestId('tenant-import-failed')).toBeNull();
+  });
+
+  it('hands the record to its children and shows the record they replace it with, polling again while queued (F-17)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    getImport
+      .mockResolvedValueOnce(record({ status: 'awaiting_start' }))
+      .mockResolvedValue(record({ status: 'running', plan_key: 'community' }));
+    renderWithProviders(
+      <TenantImportStatusCard importKey="imp-1" onDismiss={vi.fn()}>
+        {({ record: current, replace }) => (
+          <button
+            type="button"
+            data-testid="child-start"
+            onClick={() => replace({ ...current, status: 'queued', plan_key: 'community' })}
+          >
+            {current.status}
+          </button>
+        )}
+      </TenantImportStatusCard>,
+      { store: createTestStore(authState({ platformAdmin: true })) },
+    );
+
+    expect(await screen.findByTestId('child-start')).toHaveTextContent('awaiting_start');
+    await userEvent.click(screen.getByTestId('child-start'));
+    expect(screen.getByTestId('tenant-import-status-chip')).toHaveTextContent('Gestartet');
+    expect(screen.getByTestId('tenant-import-plan')).toHaveTextContent('community');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TENANT_IMPORT_POLL_MS);
+    });
+    expect(screen.getByTestId('tenant-import-status-chip')).toHaveTextContent('Wird importiert');
+  });
+
+  it('names the installation’s default plan for a started import without plan_key', async () => {
+    getImport.mockResolvedValue(record({ status: 'queued', plan_key: null }));
+    renderCard();
+    expect(await screen.findByTestId('tenant-import-plan')).toHaveTextContent('Standard-Plan');
+  });
+
+  it('lets no slower read overwrite a record replaced after it was sent (SCR-009)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let answerPoll: (value: TenantImport) => void = () => undefined;
+    getImport.mockResolvedValueOnce(record({ status: 'queued' })).mockImplementationOnce(
+      () =>
+        new Promise<TenantImport>((resolve) => {
+          answerPoll = resolve;
+        }),
+    );
+    getImport.mockResolvedValue(record({ status: 'running' }));
+    renderWithProviders(
+      <TenantImportStatusCard importKey="imp-1" onDismiss={vi.fn()}>
+        {({ record: current, replace }) => (
+          <button
+            type="button"
+            data-testid="child-replace"
+            onClick={() => replace({ ...current, status: 'completed', report: { sites: 1 } })}
+          >
+            {current.status}
+          </button>
+        )}
+      </TenantImportStatusCard>,
+      { store: createTestStore(authState({ platformAdmin: true })) },
+    );
+    expect(await screen.findByTestId('child-replace')).toHaveTextContent('queued');
+
+    // The poll goes out and hangs; meanwhile a write answers with a newer record.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TENANT_IMPORT_POLL_MS);
+    });
+    expect(getImport).toHaveBeenCalledTimes(2);
+    await userEvent.click(screen.getByTestId('child-replace'));
+    expect(screen.getByTestId('child-replace')).toHaveTextContent('completed');
+
+    await act(async () => {
+      answerPoll(record({ status: 'queued' }));
+    });
+    expect(screen.getByTestId('child-replace')).toHaveTextContent('completed');
+  });
+
+  it('moves the focus to its heading only when asked, never on a poll (SCR-003)', async () => {
+    getImport.mockResolvedValue(record({ status: 'awaiting_start' }));
+    renderWithProviders(
+      <TenantImportStatusCard importKey="imp-1" onDismiss={vi.fn()}>
+        {({ focusStatus }) => (
+          <button type="button" data-testid="child-focus" onClick={focusStatus}>
+            focus
+          </button>
+        )}
+      </TenantImportStatusCard>,
+      { store: createTestStore(authState({ platformAdmin: true })) },
+    );
+    const heading = await screen.findByTestId('tenant-import-status-title');
+    expect(heading).not.toHaveFocus();
+    await userEvent.click(screen.getByTestId('child-focus'));
+    expect(heading).toHaveFocus();
   });
 });

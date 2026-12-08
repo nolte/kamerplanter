@@ -184,6 +184,8 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
             "status": "active",
             "max_members": 10,
             "plan_key": "standard",
+            # What v0110 stamps on every organisation tenant; the import drops both (DEC-30) and checks the rest.
+            "settings": {"record_keeping": "legacy", "organization_kind": "unknown_legacy"},
         }
     )
     for user, email in ((f"{tenant}-{LEAD}", f"{tenant}-{SECRETS['email']}"), (f"{tenant}-{GROWER}", None)):
@@ -229,11 +231,19 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
             },
         }
     )
-    # #2888 F-20 (R19): the bed's soil hazards travel with the tenant archive.
+    # #2888 F-20 (R19): the bed's soil hazards travel with the tenant archive. F-32 acceptance-3: the lighting is a
+    # structure-strict model (``extra="forbid"``, strict numbers) the import's document check must accept as stored.
     db.collection("locations").insert(
-        {"_key": k["loc"], "site_key": k["site"], "name": "Bed 1", "area_m2": 2.0, "soil_hazards": _SOIL_HAZARDS}
+        {
+            "_key": k["loc"],
+            "site_key": k["site"],
+            "name": "Bed 1",
+            "area_m2": 2.0,
+            "soil_hazards": _SOIL_HAZARDS,
+            "lighting": {"lamp_height_cm": 180.0, "canopy_distance_cm": 40.0},
+        }
     )
-    db.collection("slots").insert({"_key": k["slot"], "location_key": k["loc"], "slot_id": "S1"})
+    db.collection("slots").insert({"_key": k["slot"], "location_key": k["loc"], "slot_id": "BED1_S1"})
     db.collection("species").insert(
         {
             "_key": k["sp-own"],
@@ -262,6 +272,7 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
             "tenant_key": tenant,
             "instance_id": "P-1",
             "species_key": "sp-global",
+            "planted_on": "2026-03-01",
             "location_key": k["loc"],
             "slot_key": k["slot"],
             "site_key": k["site"],
@@ -272,7 +283,14 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
         }
     )
     db.collection("plant_diary_entries").insert(
-        {"_key": k["diary"], "tenant_key": tenant, "plant_key": k["plant"], "created_by": f"{tenant}-{LEAD}"}
+        {
+            "_key": k["diary"],
+            "tenant_key": tenant,
+            "plant_key": k["plant"],
+            "created_by": f"{tenant}-{LEAD}",
+            "entry_type": "observation",
+            "text": "First leaves",
+        }
     )
     db.collection("inspections").insert(
         {
@@ -280,7 +298,7 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
             "tenant_key": tenant,
             "plant_key": k["plant"],
             "inspected_by_key": f"{tenant}-{GROWER}",
-            "findings": [{"pest_key": "pest-1", "severity": "low"}],
+            "findings": [{"pest_key": "pest-1", "severity": "low", "symptom": "leaf spots"}],
         }
     )
     db.collection("tasks").insert(
@@ -308,7 +326,13 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
         {
             "tenant_key": tenant,
             "site_key": k["site"],
-            "sources": [{"source": "owm", "config": {"api_key_ref": SECRETS["weather_key_ref"]}}],
+            "sources": [
+                {
+                    "source_name": "owm",
+                    "kind": "public",
+                    "config": {"api_key_ref": SECRETS["weather_key_ref"]},
+                }
+            ],
         }
     )
     return k
@@ -465,22 +489,17 @@ def test_roundtrip_export_import_export_differs_only_in_keys(source, target, tmp
         {"_key": "new-lead", "email": "new-lead@example.com", "display_name": "New lead", "account_type": "human"}
     )
     dst = _service(target, tmp_path / "dst-store")
-    accepted = dst.request_import(
-        io.BytesIO(first),
-        size_bytes=len(first),
-        requester=_person(ADMIN),
-        authenticated_with_api_key=False,
-        member_mapping={f"{A}-{LEAD}": _grant("new-lead@example.com")},
-        plan_key=None,
-        factors=StepUpFactors(password="pw"),
-        client_ip=None,
-    )
-    finished = run_async(dst.run_import(accepted.key or ""))
+    checked = _prechecked(dst, first)
+    # F-17: the pre-check shows the origin and the signature before anything is founded.
+    assert (checked.status, checked.verified, checked.target_tenant_key) == ("awaiting_start", True, None)
+    assert checked.source_name and [m.user_key for m in checked.member_preview]
+    started = _start(dst, checked.key or "", {f"{A}-{LEAD}": _grant("new-lead@example.com")})
+    finished = run_async(dst.run_import(started.key or ""))
     assert finished is not None and finished.status == "completed", finished
     new_tenant = finished.target_tenant_key or ""
     assert new_tenant and new_tenant != A
     assert finished.report["plant_instances"] == 1
-    assert accepted.verified is None and finished.verified is True  # the same installation key signed it (v1.9: run)
+    assert finished.verified is True  # the same installation key signed it
     # SEC-007 — open only now: the tenant is active and the mapped lead's membership active.
     assert target.collection("tenants").get(new_tenant)["status"] == "active"
     imported_members = list(
@@ -641,7 +660,8 @@ def test_a_bed_whose_template_and_substrate_are_gone_imports_with_the_references
         {"_key": seeded["loc"], "template_key": "tpl-own", "soil_profile": {"substrate_key": "sub-own"}}
     )
     source.collection("locations").insert(
-        {"_key": "loc-sys", "site_key": seeded["site"], "name": "Bed 2", "template_key": "sys_bed_2x1"}
+        # F-32 acceptance-3: a bed from before F-20 (no ``soil_hazards``) passes the document check.
+        {"_key": "loc-sys", "site_key": seeded["site"], "name": "Bed 2", "area_m2": 1.0, "template_key": "sys_bed_2x1"}
     )
     source.collection("bed_templates").delete("tpl-own")
     source.collection("substrates").delete("sub-own")
@@ -664,22 +684,12 @@ def test_a_bed_whose_template_and_substrate_are_gone_imports_with_the_references
     monkeypatch.setattr(TenantImportEngine, "_catalogue_needs", counted_needs)
     monkeypatch.setattr(TenantExportService, "_catalogue_rows", counted_rows)
 
-    accepted = dst.request_import(
-        io.BytesIO(archive),
-        size_bytes=len(archive),
-        requester=_person(ADMIN),
-        authenticated_with_api_key=False,
-        member_mapping={f"{A}-{LEAD}": _grant("new-lead@example.com")},
-        plan_key=None,
-        factors=StepUpFactors(password="pw"),
-        client_ip=None,
-    )
-    finished = run_async(dst.run_import(accepted.key or ""))
+    finished = _request_and_run(dst, archive, {f"{A}-{LEAD}": _grant("new-lead@example.com")})
 
-    assert finished is not None and finished.status == "completed", finished
-    # D7: one archive pass per catalogue check. ``_verified_archive`` runs once, when the run reads the upload
-    # (REQ-056 v1.9: no longer at the request), then the run resolves the rows it writes against: two checks.
-    assert passes == {"needs": 2, "rows": 2}
+    assert finished.status == "completed", finished
+    # D7: one archive pass per catalogue check. ``_verified_archive`` runs in the pre-check and once more when the
+    # started run reads the upload again (F-17), then the run resolves the rows it writes against: three checks.
+    assert passes == {"needs": 3, "rows": 3}
     beds = {
         doc["name"]: doc
         for doc in target.aql.execute(
@@ -730,7 +740,7 @@ def _crafted(entries: dict[str, list[dict]], edges: dict[str, list[dict]] | None
     """An archive written by hand (unsigned), the way an attacker would."""
     buffer = io.BytesIO()
     writer = TenantArchiveWriter(buffer, max_bytes=None)
-    writer.write_json("tenant.json", {"name": "Crafted", "slug": "crafted"})
+    writer.write_json("tenant.json", {"name": "Crafted", "slug": "crafted", "settings": {}})
     for name, rows in entries.items():
         writer.write_lines(f"collections/{name}.jsonl", [rows])
     for name, rows in (edges or {}).items():
@@ -748,12 +758,12 @@ def _crafted(entries: dict[str, list[dict]], edges: dict[str, list[dict]] | None
         ({"species": [{"_key": "evil", "scientific_name": "Evilus globalis"}]}, None),
         # SEC-002 — an edge between two global rows rewrites the catalogue for everybody.
         (
-            {"sites": [{"_key": "s1", "tenant_key": "ten-src"}]},
+            {"sites": [{"_key": "s1", "tenant_key": "ten-src", "name": "Site"}]},
             {"belongs_to_family": [{"_from": "species/sp-global", "_to": "botanical_families/fam-1"}]},
         ),
         # SEC-002 — an access grant is never imported.
         (
-            {"sites": [{"_key": "s1", "tenant_key": "ten-src"}]},
+            {"sites": [{"_key": "s1", "tenant_key": "ten-src", "name": "Site"}]},
             {"tenant_has_access": [{"_from": "tenants/ten-src", "_to": "species/sp-global"}]},
         ),
     ],
@@ -785,6 +795,65 @@ def test_a_crafted_archive_is_refused_before_anything_is_written(target, tmp_pat
     assert {row["action"] for row in rows} == {"tenant_import_requested"}
     assert {row["outcome"] for row in rows} == {"accepted", "failed:IMPORT_FORMAT_UNSUPPORTED"}
     assert {row["archive_sha256"] for row in rows} == {hashlib.sha256(data).hexdigest()}
+
+
+def test_a_value_the_data_model_does_not_know_is_refused_and_writes_nothing(target, tmp_path) -> None:
+    """F-32 acceptance-1 — a manipulated enum (top level and nested) ends ``IMPORT_DOCUMENT_INVALID`` before the
+    founding; no tenant and no row exist afterwards, and the record names the fields, never the value."""
+    forged = "forged-value-xyz"
+    data = _crafted(
+        {
+            "sites": [{"_key": "s1", "tenant_key": "ten-src", "name": "Site"}],
+            "locations": [
+                {
+                    "_key": "l1",
+                    "site_key": "s1",
+                    "name": "Bed",
+                    "area_m2": 2.0,
+                    "soil_hazards": [{"hazard": forged, "confirmed_at": "2026-01-01", "source": "lab_test"}],
+                }
+            ],
+            "plant_instances": [
+                {
+                    "_key": "p1",
+                    "tenant_key": "ten-src",
+                    "instance_id": "P-1",
+                    "species_key": "sp-global",
+                    "planted_on": "2026-03-01",
+                    "failure_cause_class": forged,
+                }
+            ],
+        }
+    )
+    dst = _service(target, tmp_path / "dst")
+
+    def counts() -> dict[str, int]:
+        return {
+            info["name"]: target.collection(info["name"]).count() for info in target.collections() if not info["system"]
+        }
+
+    before = counts()
+    finished = _request_and_run(dst, data, {})
+
+    assert (finished.status, finished.failure_reason, finished.target_tenant_key) == (
+        "failed",
+        "IMPORT_DOCUMENT_INVALID",
+        None,
+    )
+    assert finished.failure_entries == [
+        "locations/l1: soil_hazards[0].hazard",
+        "plant_instances/p1: failure_cause_class",
+    ]
+    assert {name: n for name, n in counts().items() if n != before[name]} == {
+        "security_audit_log": before["security_audit_log"] + 2,
+        "tenant_import_requests": before["tenant_import_requests"] + 1,
+    }
+    stored = json.dumps(
+        list(target.aql.execute("FOR r IN tenant_import_requests RETURN r"))
+        + list(target.aql.execute("FOR r IN security_audit_log RETURN r")),
+        default=str,
+    )
+    assert forged not in stored
 
 
 def test_a_foreign_archive_imports_unverified(source, target, tmp_path) -> None:
@@ -863,18 +932,42 @@ def test_the_tenant_is_unreachable_while_importing_and_a_dead_import_is_swept(so
 # ── PR #2267 security review, round 2 ────────────────────────────────
 
 
-def _request_and_run(dst: TenantExportService, archive: bytes, mapping: dict[str, dict]) -> TenantImportRequest:
+def _prechecked(dst: TenantExportService, archive: bytes) -> TenantImportRequest:
+    """The upload (its step-up is the uploader's confirmation) and the worker's pre-check (F-17)."""
     accepted = dst.request_import(
         io.BytesIO(archive),
         size_bytes=len(archive),
         requester=_person(ADMIN),
         authenticated_with_api_key=False,
-        member_mapping=mapping,
-        plan_key=None,
         factors=StepUpFactors(password="pw"),
         client_ip=None,
-    )
-    finished = run_async(dst.run_import(accepted.key or ""))
+    ).request
+    checked = run_async(dst.run_import(accepted.key or ""))
+    assert checked is not None
+    return checked
+
+
+def _start(
+    dst: TenantExportService, import_key: str, mapping: dict[str, dict], plan_key: str | None = None
+) -> TenantImportRequest:
+    return dst.start_tenant_import(
+        import_key,
+        requester=_person(ADMIN),
+        authenticated_with_api_key=False,
+        member_mapping=mapping,
+        plan_key=plan_key,
+    ).request
+
+
+def _request_and_run(
+    dst: TenantExportService, archive: bytes, mapping: dict[str, dict], plan_key: str | None = None
+) -> TenantImportRequest:
+    """Upload, pre-check and — when the record waits for its start — start and run: the record the last step left."""
+    checked = _prechecked(dst, archive)
+    if checked.status != "awaiting_start":
+        return checked
+    started = _start(dst, checked.key or "", mapping, plan_key)
+    finished = run_async(dst.run_import(started.key or ""))
     assert finished is not None
     return finished
 
@@ -1029,11 +1122,13 @@ def test_a_rollback_that_leaves_rows_keeps_the_tenant_for_the_sweep(source, targ
     assert list(target.aql.execute("FOR s IN sites FILTER s.tenant_key == @t RETURN s", bind_vars={"t": half})) == []
     assert target.collection("tenants").get(half) is None
     ended = dst._imports.get(finished.key or "")
+    # F-17 acceptance-6: once no half tenant is left, the started import waits for its start again, upload kept.
     assert ended is not None and (ended.status, ended.target_tenant_key, ended.failure_reason) == (
-        "failed",
+        "awaiting_start",
         None,
         "IMPORT_FAILED",
     )
+    assert ended.upload_storage_key
 
 
 def test_an_attachments_size_and_hash_come_from_its_object(target, tmp_path) -> None:
@@ -1044,7 +1139,7 @@ def test_an_attachments_size_and_hash_come_from_its_object(target, tmp_path) -> 
     archive = TenantArchive(
         format="kamerplanter-tenant-export/1",
         source_tenant_key="ten-src",
-        tenant={"name": "Liar", "slug": "liar"},
+        tenant={"name": "Liar", "slug": "liar", "settings": {}},
         collections={
             "attachments": [
                 {
@@ -1099,7 +1194,7 @@ def _object_archive(data: bytes, *, mime_type: str = "image/jpeg", extension: st
     }
     buffer = io.BytesIO()
     writer = TenantArchiveWriter(buffer, max_bytes=None)
-    writer.write_json("tenant.json", {"name": "Aerial", "slug": "aerial"})
+    writer.write_json("tenant.json", {"name": "Aerial", "slug": "aerial", "settings": {}})
     writer.write_lines("collections/attachments.jsonl", [[row]])
     writer.write_lines("members.jsonl", [[]])
     writer.write_object(path, data)
@@ -1219,7 +1314,15 @@ def test_a_legacy_stamped_catalogue_row_counts_as_present(target, tmp_path) -> N
     )
     data = _crafted(
         {
-            "plant_instances": [{"_key": "p1", "tenant_key": "ten-src", "instance_id": "P-1"}],
+            "plant_instances": [
+                {
+                    "_key": "p1",
+                    "tenant_key": "ten-src",
+                    "instance_id": "P-1",
+                    "species_key": "sp-global",
+                    "planted_on": "2026-03-01",
+                }
+            ],
             "harvest_observations": [{"_key": "h1", "plant_key": "p1", "indicator_key": "hi-1"}],
         }
     )
@@ -1266,7 +1369,13 @@ def test_a_failure_while_founding_leaves_no_tenant_behind(source, target, tmp_pa
 
     finished = _request_and_run(dst, archive, mapping)
 
-    assert (finished.status, finished.failure_reason, finished.target_tenant_key) == ("failed", "IMPORT_FAILED", None)
+    # F-17 acceptance-6: nothing founded, the record startable again with the upload kept.
+    assert (finished.status, finished.failure_reason, finished.target_tenant_key) == (
+        "awaiting_start",
+        "IMPORT_FAILED",
+        None,
+    )
+    assert finished.upload_storage_key
     assert _importing_tenants(target) == []
 
 
@@ -1296,7 +1405,7 @@ def test_a_request_never_lets_go_of_a_tenant_that_is_still_importing(source, tar
     run_async(dst.expire())
     assert _importing_tenants(target) == []
     ended = dst._imports.get(finished.key or "")
-    assert ended is not None and (ended.status, ended.target_tenant_key) == ("failed", None)
+    assert ended is not None and (ended.status, ended.target_tenant_key) == ("awaiting_start", None)
 
 
 def test_the_rollback_also_removes_what_its_lists_do_not_know(source, target, tmp_path) -> None:
@@ -1319,7 +1428,7 @@ def test_the_rollback_also_removes_what_its_lists_do_not_know(source, target, tm
 
     finished = _request_and_run(dst, archive, {})
 
-    assert finished.status == "failed", finished
+    assert finished.status == "awaiting_start", finished  # F-17: a failed run returns to its start
     tenant = seen["tenant"]
     assert list(target.aql.execute("FOR s IN sites FILTER s.tenant_key == @t RETURN s", bind_vars={"t": tenant})) == []
     assert not (tmp_path / "dst" / "t" / tenant).exists() or not any((tmp_path / "dst" / "t" / tenant).rglob("*.jpg"))
@@ -1337,48 +1446,41 @@ def _plan_bound_service(target, tmp_path):
     return dst
 
 
-def _request_on_plan(dst, archive: bytes, mapping, plan_key: str):
-    return dst.request_import(
-        io.BytesIO(archive),
-        size_bytes=len(archive),
-        requester=_person(ADMIN),
-        authenticated_with_api_key=False,
-        member_mapping=mapping,
-        plan_key=plan_key,
-        factors=StepUpFactors(password="pw"),
-        client_ip=None,
-    )
+def test_the_target_plans_member_limit_refuses_the_start_before_anything_is_written(source, target, tmp_path) -> None:
+    """REQ-056 §8.4 step 6 (AK-46), F-17 acceptance-6 — mapping and plan settle it at the start, synchronously."""
+    from app.common.exceptions import MemberLimitReachedError
 
-
-def test_the_target_plans_member_limit_ends_the_run_before_anything_is_written(source, target, tmp_path) -> None:
-    """REQ-056 §8.4 step 6 (AK-46 v1.9) — the mapped accounts are counted against the plan before the founding."""
     _seed_tenant(source, A)
     archive = _export(_service(source, tmp_path / "src"), source, A)
     mapping = _two_members(target)
     target.collection("plans").insert({"_key": "tiny", "name": "Tiny", "limits": {"members": 1}})
     dst = _plan_bound_service(target, tmp_path)
-    accepted = _request_on_plan(dst, archive, mapping, "tiny")
+    checked = _prechecked(dst, archive)
 
-    finished = run_async(dst.run_import(accepted.key or ""))
+    with pytest.raises(MemberLimitReachedError):
+        _start(dst, checked.key or "", mapping, "tiny")
 
-    assert finished is not None and (finished.status, finished.failure_reason) == ("failed", "MEMBER_LIMIT_REACHED")
-    assert finished.target_tenant_key is None
+    kept = dst._imports.get(checked.key or "")
+    assert kept is not None and (kept.status, kept.target_tenant_key) == ("awaiting_start", None)
     assert _importing_tenants(target) == []
 
 
 def test_the_target_plans_member_limit_counts_the_inactive_imported_members(source, target, tmp_path) -> None:
-    """I3 of round 3 and §8.4 step 6 — a plan lowered after the request ends the run before the founding."""
+    """I3 of round 3 and §8.4 step 6 — a plan lowered after the start ends the run before the founding."""
     _seed_tenant(source, A)
     archive = _export(_service(source, tmp_path / "src"), source, A)
     mapping = _two_members(target)
     target.collection("plans").insert({"_key": "tiny", "name": "Tiny", "limits": {"members": 5}})
     dst = _plan_bound_service(target, tmp_path)
-    accepted = _request_on_plan(dst, archive, mapping, "tiny")
+    started = _start(dst, _prechecked(dst, archive).key or "", mapping, "tiny")
     target.collection("plans").update({"_key": "tiny", "limits": {"members": 1}})
 
-    finished = run_async(dst.run_import(accepted.key or ""))
+    finished = run_async(dst.run_import(started.key or ""))
 
-    assert finished is not None and (finished.status, finished.failure_reason) == ("failed", "MEMBER_LIMIT_REACHED")
+    assert finished is not None and (finished.status, finished.failure_reason) == (
+        "awaiting_start",
+        "MEMBER_LIMIT_REACHED",
+    )
     assert finished.target_tenant_key is None
     assert _importing_tenants(target) == []
 
@@ -1422,19 +1524,9 @@ def test_an_underlay_whose_attachment_is_not_in_the_archive_is_dropped_and_the_s
         {"_key": "new-lead", "email": "new-lead@example.com", "display_name": "New lead", "account_type": "human"}
     )
     dst = _service(target, tmp_path / "dst")
-    accepted = dst.request_import(
-        io.BytesIO(archive),
-        size_bytes=len(archive),
-        requester=_person(ADMIN),
-        authenticated_with_api_key=False,
-        member_mapping={f"{A}-{LEAD}": _grant("new-lead@example.com")},
-        plan_key=None,
-        factors=StepUpFactors(password="pw"),
-        client_ip=None,
-    )
-    finished = run_async(dst.run_import(accepted.key or ""))
+    finished = _request_and_run(dst, archive, {f"{A}-{LEAD}": _grant("new-lead@example.com")})
 
-    assert finished is not None and finished.status == "completed", finished
+    assert finished.status == "completed", finished
     new_tenant = finished.target_tenant_key or ""
     imported = list(
         target.aql.execute("FOR s IN sites FILTER s.tenant_key == @t RETURN s", bind_vars={"t": new_tenant})
@@ -1443,3 +1535,100 @@ def test_an_underlay_whose_attachment_is_not_in_the_archive_is_dropped_and_the_s
     # every read of the tenant's sites goes through the model: it must not raise
     sites, total = ArangoSiteRepository(target).get_all_sites(tenant_key=new_tenant)
     assert total == 1 and sites[0].plan is not None and sites[0].plan.underlay is None
+
+
+# ── F-17 review SCR-006 (#3140) — the import record's conditional writes, on a real server ─────────
+
+_CONFIRMED_AT = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
+
+
+def _waiting_record(db, key: str, *, updated_at: str, confirmations: list[dict[str, Any]] | None = None) -> None:
+    """One import record waiting for its start, its timestamps spelled as the repository writes them."""
+    db.collection("tenant_import_requests").insert(
+        {
+            "_key": key,
+            "requested_by_user_key": ADMIN,
+            "status": "awaiting_start",
+            "source_format": "kamerplanter-tenant-export/1",
+            "upload_storage_key": f"tenant-imports/{key}.zip",
+            "requested_at": "2026-12-01T08:00:00+00:00",
+            "updated_at": updated_at,
+            "confirmations": confirmations or [],
+        }
+    )
+
+
+def test_a_confirmation_replaces_the_own_keeps_the_foreign_and_drops_the_expired(target) -> None:
+    """``add_confirmation``: one entry per admin, the expired ones go, and the record's activity stays (SEC-005)."""
+    imports = ArangoTenantImportRequestRepository(target)
+    valid_after = _CONFIRMED_AT.replace(hour=11)
+    _waiting_record(
+        target,
+        "imp-confirm",
+        updated_at="2026-12-06T09:00:00+00:00",
+        confirmations=[
+            # The admin's own earlier confirmation, still valid: replaced, never doubled.
+            {"confirmed_by_user_key": ADMIN, "confirmed_at": "2026-12-06T11:30:00+00:00"},
+            # Another admin's valid one (half a second past the cutoff, spelled with a fraction): kept.
+            {"confirmed_by_user_key": "u-admin-b", "confirmed_at": "2026-12-06T11:00:00.500000Z"},
+            # A third admin's expired one (spelled without a fraction): dropped.
+            {"confirmed_by_user_key": "u-admin-c", "confirmed_at": "2026-12-06T10:59:59Z"},
+        ],
+    )
+    before = target.collection("tenant_import_requests").get("imp-confirm")
+
+    confirmed = imports.add_confirmation(
+        "imp-confirm",
+        user_key=ADMIN,
+        confirmed_at=_CONFIRMED_AT,
+        valid_after=valid_after,
+        statuses={"pending", "validating", "awaiting_start"},
+    )
+
+    assert confirmed is not None
+    assert [(c.confirmed_by_user_key, c.confirmed_at) for c in confirmed.confirmations] == [
+        ("u-admin-b", datetime(2026, 12, 6, 11, 0, 0, 500000, tzinfo=UTC)),
+        (ADMIN, _CONFIRMED_AT),
+    ]
+    after = target.collection("tenant_import_requests").get("imp-confirm")
+    assert (after["updated_at"], after["status"]) == (before["updated_at"], "awaiting_start")
+
+
+def test_a_confirmation_of_a_record_in_another_state_writes_nothing(target) -> None:
+    imports = ArangoTenantImportRequestRepository(target)
+    _waiting_record(target, "imp-ended", updated_at="2026-12-06T09:00:00+00:00")
+    target.collection("tenant_import_requests").update({"_key": "imp-ended", "status": "failed"})
+    before = target.collection("tenant_import_requests").get("imp-ended")
+
+    assert (
+        imports.add_confirmation(
+            "imp-ended",
+            user_key=ADMIN,
+            confirmed_at=_CONFIRMED_AT,
+            valid_after=_CONFIRMED_AT.replace(hour=11),
+            statuses={"pending", "validating", "awaiting_start"},
+        )
+        is None
+    )
+    assert target.collection("tenant_import_requests").get("imp-ended") == before
+
+
+def test_a_stale_transition_takes_the_stale_record_and_leaves_the_refreshed_one(target) -> None:
+    """``transition(stale_before=…)`` both ways: the sweep's claim lands on a record without activity since the
+    cutoff and never on one whose activity is half a second later (instants, not strings, are compared)."""
+    imports = ArangoTenantImportRequestRepository(target)
+    cutoff = datetime(2026, 12, 6, 6, 0, tzinfo=UTC)
+    _waiting_record(target, "imp-stale", updated_at="2026-12-06T05:59:59.5Z")
+    _waiting_record(target, "imp-fresh", updated_at="2026-12-06T06:00:00.500000Z")
+    fresh_before = target.collection("tenant_import_requests").get("imp-fresh")
+    claim = {"status": "cleanup_pending", "failure_reason": "IMPORT_ABANDONED", "updated_at": cutoff}
+
+    taken = imports.transition("imp-stale", from_statuses={"awaiting_start"}, stale_before=cutoff, fields=claim)
+    left = imports.transition("imp-fresh", from_statuses={"awaiting_start"}, stale_before=cutoff, fields=claim)
+
+    assert taken is not None and (taken.status, taken.failure_reason) == ("cleanup_pending", "IMPORT_ABANDONED")
+    assert left is None
+    assert target.collection("tenant_import_requests").get("imp-fresh") == fresh_before
+    # Without a cutoff the same write is a plain compare-and-set on the state.
+    assert imports.transition("imp-fresh", from_statuses={"queued"}, fields=claim) is None
+    assert imports.transition("imp-fresh", from_statuses={"awaiting_start"}, fields=claim) is not None

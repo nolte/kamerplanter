@@ -12,8 +12,10 @@ vi.mock('@/api/client', () => ({
 
 import {
   TENANT_IMPORT_UPLOAD_TIMEOUT_MS,
+  confirmTenantImport,
   getTenantImport,
   requestTenantImport,
+  startTenantImport,
 } from '@/api/endpoints/adminTenantImports';
 
 const client = mocks.client;
@@ -31,18 +33,9 @@ beforeEach(() => {
 });
 
 describe('adminTenantImports endpoints (REQ-056 §8.4, #2138)', () => {
-  it('uploads the archive, the mapping as JSON, the plan and the step-up as multipart fields', async () => {
-    const mapping = {
-      'old-user': {
-        email: 'anna@example.org',
-        role: 'lead' as const,
-        admin_scopes: ['management' as const],
-      },
-    };
+  it('uploads the archive and the step-up as multipart fields — no mapping, no plan (F-17)', async () => {
     const result = await requestTenantImport({
       archive: ARCHIVE,
-      memberMapping: mapping,
-      planKey: 'community',
       stepUp: { current_password: PASSWORD },
     });
 
@@ -55,40 +48,52 @@ describe('adminTenantImports endpoints (REQ-056 §8.4, #2138)', () => {
     });
     expect((form as FormData).get('archive')).toBeInstanceOf(File);
     expect(((form as FormData).get('archive') as File).name).toBe('garden.zip');
-    expect(JSON.parse((form as FormData).get('member_mapping') as string)).toEqual(mapping);
-    expect((form as FormData).get('plan_key')).toBe('community');
+    // The upload no longer carries them: the backend refuses a non-empty value with 422.
+    expect((form as FormData).has('member_mapping')).toBe(false);
+    expect((form as FormData).has('plan_key')).toBe(false);
     expect((form as FormData).get('current_password')).toBe(PASSWORD);
     expect((form as FormData).has('step_up_code')).toBe(false);
     expect((form as FormData).has('step_up_token')).toBe(false);
   });
 
-  it('sends only what was supplied: no mapping, no plan, a code or a token instead of a password', async () => {
-    await requestTenantImport({
-      archive: ARCHIVE,
-      memberMapping: {},
-      stepUp: { step_up_code: '123456' },
-    });
+  it('sends only the factor supplied: a code or a token instead of a password', async () => {
+    await requestTenantImport({ archive: ARCHIVE, stepUp: { step_up_code: '123456' } });
     let form = sentForm();
-    expect(form.has('member_mapping')).toBe(false);
-    expect(form.has('plan_key')).toBe(false);
     expect(form.has('current_password')).toBe(false);
     expect(form.get('step_up_code')).toBe('123456');
 
     client.post.mockClear();
-    await requestTenantImport({
-      archive: ARCHIVE,
-      memberMapping: {},
-      stepUp: { step_up_token: 'tok' },
-    });
+    await requestTenantImport({ archive: ARCHIVE, stepUp: { step_up_token: 'tok' } });
     form = sentForm();
     expect(form.get('step_up_token')).toBe('tok');
+  });
+
+  it('confirms a record with the step-up as JSON, without a file (F-17 acceptance-3)', async () => {
+    await confirmTenantImport('imp 1', { step_up_code: '654321' });
+    expect(client.post).toHaveBeenCalledWith('/admin/platform/tenant-imports/imp%201/confirm', {
+      step_up_code: '654321',
+    });
+  });
+
+  it('starts a record with the mapping and the plan (F-17)', async () => {
+    const body = {
+      member_mapping: {
+        'old-anna': {
+          email: 'anna@example.org',
+          role: 'lead' as const,
+          admin_scopes: ['management' as const],
+        },
+      },
+      plan_key: 'community',
+    };
+    await startTenantImport('imp-1', body);
+    expect(client.post).toHaveBeenCalledWith('/admin/platform/tenant-imports/imp-1/start', body);
   });
 
   it('reports the upload progress in percent, and nothing when the total is unknown', async () => {
     const progress = vi.fn();
     await requestTenantImport({
       archive: ARCHIVE,
-      memberMapping: {},
       stepUp: {},
       onUploadProgress: progress,
     });
@@ -103,7 +108,7 @@ describe('adminTenantImports endpoints (REQ-056 §8.4, #2138)', () => {
   });
 
   it('wires no progress handler when none is asked for', async () => {
-    await requestTenantImport({ archive: ARCHIVE, memberMapping: {}, stepUp: {} });
+    await requestTenantImport({ archive: ARCHIVE, stepUp: {} });
     expect(client.post.mock.calls[0][2].onUploadProgress).toBeUndefined();
   });
 

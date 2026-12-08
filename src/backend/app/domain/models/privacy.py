@@ -635,7 +635,18 @@ class AnonymizationRule(BaseModel):
     #: Equality predicates a row must satisfy for :attr:`rename_fields` to apply;
     #: empty means every matched row. The key reference is replaced either way.
     rename_when: dict[str, str] = Field(default_factory=dict)
+    #: ``user_field`` is ``<list>.<field>``: a list of objects, each carrying the key in ``<field>`` (F-17, #3140 —
+    #: the confirmations and the member preview of a tenant import). Every element that names the subject is
+    #: rewritten in place and its ``clear_fields`` (element fields) emptied; the others stay. No ``rename_fields``.
+    in_list: bool = False
     reason: str
+
+    @model_validator(mode="after")
+    def _list_rule_shape(self) -> Self:
+        if self.in_list and (self.user_field.count(".") != 1 or self.rename_fields):
+            msg = f"a list rule addresses '<list>.<field>' and renames nothing, not {self.user_field!r}"
+            raise ValueError(msg)
+        return self
 
 
 class ErasureExclusion(BaseModel):

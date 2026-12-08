@@ -4,9 +4,9 @@ dependencies:
   version: 5.3.0
 - name: valkey
   repository: oci://ghcr.io/valkey-io/valkey-helm
-  version: 1.0.0
+  version: 1.1.0
 - name: ollama
   repository: https://otwld.github.io/ollama-helm/
   version: 1.96.0
-digest: sha256:e405077d9c95c835ca3f3350f4f78b14fa450e904f0461dd50cc223c3b82a6d9
-generated: "2026-11-28T22:01:19.470377848Z"
+digest: sha256:2c13354ac972e1212c073ef8743c259f7e0043bf4bbe4bd391e8b9dc8afc6b45
+generated: "2026-12-07T22:18:09.84902815Z"
