@@ -653,7 +653,7 @@ jobs:
         # must be installed first (NFR-009 §4.3).
         run: |
           uv sync --locked --no-install-project
-          uv pip install 'pip-licenses==5.5.5'
+          uv pip install 'pip-licenses==6.0.1'
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
       - name: License allowlist gate — enforce license allowlist
