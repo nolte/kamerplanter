@@ -75,7 +75,9 @@ def knowledge_service_ingest(self) -> dict:  # noqa: ANN001 - Celery bound task
     if settings.internal_service_token:
         headers["Authorization"] = f"Bearer {settings.internal_service_token}"
     url = settings.knowledge_service_url.rstrip("/") + "/ingest"
-    response = httpx.post(url, headers=headers, timeout=120.0)
+    response = httpx.post(
+        url, headers=headers, timeout=120.0, follow_redirects=False
+    )  # SEC-003: never chase a 3xx to an internal/metadata target
     response.raise_for_status()
     result = response.json()
     logger.info("ai_knowledge_service_ingest", status=result.get("status"))
