@@ -127,6 +127,8 @@ Das System passt Gießintervalle automatisch an die Jahreszeit an:
 - **Nordhalbkugel**: Winter = November–Februar
 - **Südhalbkugel**: Winter = Mai–August
 
+Auf welcher Halbkugel eine Pflanze steht, liest Kamerplanter aus den GPS-Koordinaten ihres Standorts. Hat der Standort keine Koordinaten, gilt die Nordhalbkugel. Hast du Standorte auf beiden Halbkugeln, wird jede Pflanze nach ihrem eigenen Standort behandelt.
+
 Das effektive Gießintervall berechnet sich in den Wintermonaten als:
 
 ```

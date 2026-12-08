@@ -695,7 +695,7 @@ export default function TaskQueuePage() {
       // care rows at all. Without this line every reminder already covered by a
       // care_reminder task would reappear as a second card.
       if (filterCategory && filterCategory !== 'care_reminder') continue;
-      // `GET /care-reminders/dashboard` takes only `hemisphere` — there is no
+      // `GET /care-reminders/dashboard` takes no parameters — there is no
       // plant, category or origin scope to ask for, so this source stays
       // narrowed client-side. That is a deliberate asymmetry, not an oversight
       // (#1503): the dashboard is not a capped *page* of reminders but a
