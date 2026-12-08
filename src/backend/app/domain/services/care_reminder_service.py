@@ -53,7 +53,7 @@ from app.domain.models.watering_log import WateringLog, WateringLogFertilizer
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import SiteAnchorSource, find_owned_location
 from app.domain.services.notification_propagation_service import NotificationPropagationService
-from app.domain.services.plant_hemisphere import Hemisphere, hemisphere_of_plant
+from app.domain.services.plant_hemisphere import Hemisphere, HemisphereCache, hemisphere_of_plant
 from app.domain.services.species_visibility import readable_species
 
 logger = structlog.get_logger()
@@ -517,7 +517,7 @@ class CareReminderService:
 
     # ── the plant's hemisphere (REQ-022, #3201) ────────────────────────────────
 
-    def _hemisphere_of(self, plant: PlantInstance | None, cache: dict[str, Hemisphere] | None = None) -> Hemisphere:
+    def _hemisphere_of(self, plant: PlantInstance | None, cache: HemisphereCache | None = None) -> Hemisphere:
         """The hemisphere of the site *plant* stands on — the season of its watering interval.
 
         Read from the plant's own site, never taken from a caller (#3201): until then
@@ -1775,7 +1775,7 @@ class CareReminderService:
         The hemisphere of the seasonal watering interval is not one of them either:
         it is read per plant from the plant's site (#3201), so a row cannot choose it.
         """
-        site_hemispheres: dict[str, Hemisphere] = {}
+        site_hemispheres: HemisphereCache = {}
         owned: list[dict[str, Any]] = []
         for row in plant_data:
             plant = self._owned_plant(row["plant_key"], tenant_key)
@@ -1895,7 +1895,7 @@ class CareReminderService:
         # same species again for every unprofiled plant in this listing (SCR-009).
         species_cache = self._species_cache
         cultivar_traits_cache: dict[str, list[str]] = {}
-        site_hemispheres: dict[str, Hemisphere] = {}
+        site_hemispheres: HemisphereCache = {}
         plant_data: list[dict] = []
 
         for plant in active_plants:

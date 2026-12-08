@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+from pydantic import ValidationError as PydanticValidationError
 
 from app.common.enums import CalendarEventCategory, ConfirmAction, ReminderType, TaskCategory, TaskStatus
 from app.domain.engines.calendar_aggregation_engine import CalendarAggregationEngine
@@ -26,7 +27,7 @@ from app.domain.models.site import Site
 from app.domain.models.task import Task
 from app.domain.services.calendar_service import CalendarService
 from app.domain.services.care_reminder_service import CareReminderService
-from app.domain.services.plant_hemisphere import hemisphere_of_plant
+from app.domain.services.plant_hemisphere import HemisphereCache, hemisphere_of_plant
 
 TENANT = "tenant-1"
 #: A day in the southern winter and the northern summer.
@@ -149,6 +150,33 @@ def test_no_site_store_or_no_plant_answers_north() -> None:
     assert hemisphere_of_plant(_Sites(), None) == "north"
 
 
+def _invalid_document(_key: str) -> Site:
+    """What the repository does for a stored document that no longer validates: raw model construction."""
+    return Site(_key="broken", name="broken", gps_coordinates=(999.0, 999.0))
+
+
+@pytest.mark.parametrize("broken_read", ["get_site_by_key", "get_location_by_key"])
+def test_a_stored_document_that_fails_validation_answers_north_instead_of_raising(broken_read: str) -> None:
+    """No path read a site before #3201 (producer, dashboard, calendar); a broken one must not stop them now."""
+    with pytest.raises(PydanticValidationError):
+        _invalid_document("any")  # the double really raises what the repository raises
+    sites = _Sites()
+    setattr(sites, broken_read, _invalid_document)
+
+    assert hemisphere_of_plant(sites, _plant(location_key="loc-south")) == "north"
+
+
+def test_one_memo_shared_across_tenants_does_not_carry_an_answer_over() -> None:
+    """The memo is keyed by tenant and site: a foreign plant's north must not become the owner's answer."""
+    memo: HemisphereCache = {}
+    intruder = _plant("plant-x", site_key="site-south")
+    intruder.tenant_key = "tenant-2"
+
+    assert hemisphere_of_plant(_Sites(), intruder, cache=memo) == "north"
+    assert hemisphere_of_plant(_Sites(), _plant(site_key="site-south"), cache=memo) == "south"
+    assert hemisphere_of_plant(_Sites(), intruder, cache=memo) == "north"
+
+
 # ── next watering task: the due date ───────────────────────────────────────────
 
 
@@ -216,12 +244,16 @@ def test_tenant_dashboard_serves_both_hemispheres_in_one_listing() -> None:
         }
     )
 
-    entries = service.get_care_dashboard_for_tenant(tenant_key=TENANT)
+    on_20_may = service.get_care_dashboard_for_tenant(tenant_key=TENANT)
+    with patch("app.domain.engines.care_reminder_engine.today_utc", return_value=date(2026, 5, 24)):
+        on_24_may = service.get_care_dashboard_for_tenant(tenant_key=TENANT)
 
-    # North: 10 May + 7 d = 17 May, overdue on 20 May.
-    assert _watering_due(entries, "plant-n") == "2026-05-17"
-    # South: 10 May + 14 d = 24 May — not due yet, so no watering row on 20 May.
-    assert _watering_due(entries, "plant-s") is None
+    # North: 10 May + 7 d = 17 May, overdue on both days.
+    assert _watering_due(on_20_may, "plant-n") == "2026-05-17"
+    assert _watering_due(on_24_may, "plant-n") == "2026-05-17"
+    # South: 10 May + 14 d = 24 May — not due on 20 May, due on the 24th.
+    assert _watering_due(on_20_may, "plant-s") is None
+    assert _watering_due(on_24_may, "plant-s") == "2026-05-24"
 
 
 def test_caller_built_dashboard_rows_cannot_choose_the_hemisphere() -> None:

@@ -12,12 +12,20 @@ This module only walks from the plant to its site.
 
 from typing import Literal
 
+import structlog
+from pydantic import ValidationError as PydanticValidationError
+
 from app.common.exceptions import StoredDocumentInvalidError
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.services.location_ownership import SiteAnchorSource, read_slot
 from app.domain.services.season_signal_resolver import hemisphere_from_site
 
+logger = structlog.get_logger(__name__)
+
 Hemisphere = Literal["north", "south"]
+#: One listing's memo: ``(tenant_key, site_key)`` -> hemisphere. The tenant is part of the key because
+#: the answer depends on it (a foreign site answers north), so a memo may outlive one tenant's listing.
+HemisphereCache = dict[tuple[str, str], Hemisphere]
 
 #: Answered whenever the site is unknown: no placement, no coordinates, a foreign site (REQ-022 default).
 DEFAULT_HEMISPHERE: Hemisphere = "north"
@@ -30,7 +38,7 @@ def hemisphere_of_placement(
     site_key: str | None,
     location_key: str | None = None,
     slot_key: str | None = None,
-    cache: dict[str, Hemisphere] | None = None,
+    cache: HemisphereCache | None = None,
 ) -> Hemisphere:
     """The hemisphere of the site behind a placement, ``"north"`` when it cannot be told.
 
@@ -38,9 +46,14 @@ def hemisphere_of_placement(
     location, else the site of its slot's location (plants written before v0100
     name a slot only). ``Location`` and ``Slot`` carry no tenant, so the **site**
     must belong to ``tenant_key``; a site of another tenant answers like an
-    unknown one. An empty ``tenant_key`` is no tenant.
+    unknown one. An empty ``tenant_key`` is no tenant. A ``site_key`` that resolves
+    to no owned site answers north; the location is not asked as a second opinion.
 
-    ``cache`` maps a site key to its hemisphere for the duration of one listing.
+    Never raises for a stored document that fails validation: the paths asking here
+    (the daily producer, the dashboard, the calendar) read no site before #3201, and
+    one broken site or location must not take them down — it answers north.
+
+    ``cache`` memoises the answer per ``(tenant_key, site_key)`` for one listing.
     """
     if source is None or not tenant_key:
         return DEFAULT_HEMISPHERE
@@ -48,17 +61,19 @@ def hemisphere_of_placement(
         resolved_site_key = site_key or _site_key_of_location(source, location_key, slot_key, tenant_key)
         if not resolved_site_key:
             return DEFAULT_HEMISPHERE
-        if cache is not None and resolved_site_key in cache:
-            return cache[resolved_site_key]
+        cache_key = (tenant_key, resolved_site_key)
+        if cache is not None and cache_key in cache:
+            return cache[cache_key]
         site = source.get_site_by_key(resolved_site_key)
-    except StoredDocumentInvalidError:
-        # A stored document that no longer validates must not take the reminder down with it.
+    except (StoredDocumentInvalidError, PydanticValidationError) as exc:
+        # The slot read answers the first, the site and location reads the second (raw model construction).
+        logger.warning("plant_hemisphere_unreadable_placement", site_key=site_key, error_type=type(exc).__name__)
         return DEFAULT_HEMISPHERE
     hemisphere = (
         hemisphere_from_site(site) if site is not None and site.tenant_key == tenant_key else DEFAULT_HEMISPHERE
     )
     if cache is not None:
-        cache[resolved_site_key] = hemisphere
+        cache[cache_key] = hemisphere
     return hemisphere
 
 
@@ -66,7 +81,7 @@ def hemisphere_of_plant(
     source: SiteAnchorSource | None,
     plant: PlantInstance | None,
     *,
-    cache: dict[str, Hemisphere] | None = None,
+    cache: HemisphereCache | None = None,
 ) -> Hemisphere:
     """:func:`hemisphere_of_placement` for a plant; its site must belong to the plant's own tenant."""
     if source is None or plant is None:

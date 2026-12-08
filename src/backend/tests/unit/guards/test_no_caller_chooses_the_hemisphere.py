@@ -13,9 +13,19 @@ refuses the class in the layers above the engines:
 * a ``hemisphere`` parameter that carries a default, i.e. a value a caller may
   leave out and silently get the northern calendar for.
 
+The same value in other clothes is refused as well: the resolver's fallback
+constant handed on by name, and a ``{"hemisphere": "north"}`` row literal.
+
+**Leaving the argument out** is the third way to state north, and the one the
+watering forecast took: the engines keep ``hemisphere="north"`` defaults. So every
+call in ``app/`` of a function that turns a hemisphere into a watering interval
+must name one (``HEMISPHERE_CONSUMERS``). Not closed here, and said so:
+``calculate_due_date`` / ``should_generate_reminder`` keep their default because
+their two callers without a hemisphere never ask for WATERING; removing the engine
+defaults altogether is the structural end of this class and a larger change.
+
 Parse tree, not source text: comments and docstrings are no call arguments. The
-engines keep their ``hemisphere`` parameters (pure functions, fed by the service);
-the resolver's own fallback constant is an assignment, not a call argument.
+resolver's own fallback constant is an assignment, not a call argument.
 """
 
 from __future__ import annotations
@@ -44,6 +54,47 @@ ALLOWED_LITERAL_ARGUMENTS = {
 }
 
 
+#: function name -> the positional index its hemisphere sits at. Every call in ``app/`` must fill it.
+HEMISPHERE_CONSUMERS = {
+    "_get_interval_days": 2,
+    "generate_forecast": 4,
+    "_next_watering_due_date": None,  # keyword-only
+}
+
+
+def _calls_without_a_hemisphere() -> list[str]:
+    found: list[str] = []
+    for path in sorted(APP.rglob("*.py")):
+        relative = path.relative_to(APP).as_posix()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
+            if name not in HEMISPHERE_CONSUMERS:
+                continue
+            index = HEMISPHERE_CONSUMERS[name]
+            by_keyword = any(keyword.arg == "hemisphere" for keyword in node.keywords)
+            by_position = index is not None and len(node.args) > index
+            if not (by_keyword or by_position):
+                found.append(f"{relative}:{node.lineno} calls {name}() without a hemisphere")
+    return found
+
+
+def test_every_watering_interval_call_names_a_hemisphere() -> None:
+    assert _calls_without_a_hemisphere() == [], "an omitted hemisphere is the engine's default: north"
+
+
+def test_the_consumer_list_names_live_functions() -> None:
+    """A renamed consumer would leave the rule above matching nothing."""
+    defined = {
+        node.name
+        for path in (APP / "domain").rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.FunctionDef)
+    }
+    assert set(HEMISPHERE_CONSUMERS) <= defined
+
+
 def _violations() -> list[str]:
     found: list[str] = []
     for layer in SCANNED:
@@ -57,6 +108,16 @@ def _violations() -> list[str]:
                     for argument in arguments:
                         if isinstance(argument, ast.Constant) and argument.value in LITERALS:
                             literals.append(f"{relative}:{argument.lineno} passes the literal {argument.value!r}")
+                        elif isinstance(argument, ast.Name) and argument.id == "DEFAULT_HEMISPHERE":
+                            found.append(f"{relative}:{argument.lineno} passes the fallback constant")
+                elif isinstance(node, ast.Dict):
+                    for key, value in zip(node.keys, node.values, strict=True):
+                        if (
+                            isinstance(key, ast.Constant)
+                            and key.value == "hemisphere"
+                            and isinstance(value, ast.Constant)
+                        ):
+                            found.append(f"{relative}:{value.lineno} writes a literal hemisphere into a row")
                 elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                     positional = [*node.args.posonlyargs, *node.args.args]
                     defaulted = positional[len(positional) - len(node.args.defaults) :]
