@@ -217,6 +217,92 @@ describe('AuthProvider 401 handling', () => {
       expect(store.getState().auth.isAuthenticated).toBe(false);
     });
 
+    it('ends a refresh that is itself refused with an enveloped 401 — it is not refreshed for', async () => {
+      let refreshCalls = 0;
+      server.use(
+        http.get('/api/v1/f3222-probe', () => envelope('UNAUTHORIZED')),
+        http.post('/api/v1/auth/refresh', () => {
+          refreshCalls += 1;
+          return envelope('UNAUTHORIZED', '/api/v1/auth/refresh');
+        }),
+      );
+      const store = await renderSignedIn();
+      // The refresh goes out through the real client, so its own 401 re-enters the renewal.
+      vi.mocked(authApi.refresh).mockImplementation(
+        async () => (await client.post('/auth/refresh')).data as never,
+      );
+
+      await expect(client.get('/f3222-probe')).rejects.toBeTruthy();
+
+      expect(refreshCalls).toBe(1);
+      expect(store.getState().auth.isAuthenticated).toBe(false);
+    });
+
+    describe('with two requests refused while one refresh is in flight', () => {
+      let stale = 0;
+
+      /** Resolves once both requests were refused, so the second one meets a refresh in flight. */
+      async function bothRefused() {
+        await vi.waitFor(() => {
+          if (stale < 2) throw new Error('waiting for both refusals');
+        });
+      }
+
+      beforeEach(() => {
+        stale = 0;
+        // Answered by the token a request carries, not by arrival order.
+        const answer = ({ request }: { request: Request }) => {
+          if (request.headers.get('authorization') === 'Bearer token-2') {
+            return HttpResponse.json({ ok: true });
+          }
+          stale += 1;
+          return envelope('UNAUTHORIZED');
+        };
+        server.use(
+          http.get('/api/v1/f3222-probe', answer),
+          http.get('/api/v1/t/acme/f3222-probe', answer),
+        );
+      });
+
+      it('refreshes once and retries both with the new token', async () => {
+        const store = await renderSignedIn();
+        setActiveTenantSlug('acme');
+        vi.mocked(authApi.refresh).mockImplementation(async () => {
+          await bothRefused();
+          return { access_token: 'token-2' } as never;
+        });
+
+        const responses = await Promise.all([
+          client.get('/f3222-probe'),
+          tenantClient.get('/f3222-probe'),
+        ]);
+
+        expect(responses.map((response) => response.data)).toEqual([{ ok: true }, { ok: true }]);
+        expect(authApi.refresh).toHaveBeenCalledTimes(2);
+        expect(stale).toBe(2);
+        expect(store.getState().auth.isAuthenticated).toBe(true);
+      });
+
+      it('rejects both when the refresh fails', async () => {
+        const store = await renderSignedIn();
+        setActiveTenantSlug('acme');
+        vi.mocked(authApi.refresh).mockImplementation(async () => {
+          await bothRefused();
+          throw new Error('refresh token expired');
+        });
+
+        const outcomes = await Promise.allSettled([
+          client.get('/f3222-probe'),
+          tenantClient.get('/f3222-probe'),
+        ]);
+
+        expect(outcomes.map((outcome) => outcome.status)).toEqual(['rejected', 'rejected']);
+        expect(authApi.refresh).toHaveBeenCalledTimes(2);
+        expect(stale).toBe(2);
+        expect(store.getState().auth.isAuthenticated).toBe(false);
+      });
+    });
+
     it.each([['IMPORT_CONFIRMATION_REQUIRED'], ['STEP_UP_CODE_REQUIRED']])(
       'never refreshes for %s, on either client',
       async (code) => {
@@ -263,6 +349,10 @@ async function renderSignedIn() {
     </Provider>,
   );
   await waitFor(() => expect(store.getState().auth.isAuthenticated).toBe(true));
+  // The bootstrap's tenant list resets the active tenant when it lands; a test that sets one
+  // afterwards must not race it.
+  await waitFor(() => expect(tenantApi.listMyTenants).toHaveBeenCalled());
+  await waitFor(() => expect(store.getState().tenants.isLoading).toBe(false));
   expect(authApi.refresh).toHaveBeenCalledTimes(1);
   return store;
 }
