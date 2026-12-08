@@ -51,6 +51,7 @@ class PestDetectionInferenceClient:
         try:
             response = httpx.get(
                 f"{self._base_url}/pest/ready",
+                follow_redirects=False,  # SEC-003: never chase a 3xx to an internal/metadata target
                 headers=self._auth_headers(),
                 timeout=_READY_TIMEOUT_SECONDS,
             )
@@ -66,6 +67,7 @@ class PestDetectionInferenceClient:
         """
         response = httpx.post(
             f"{self._base_url}/pest/detect",
+            follow_redirects=False,
             params={"mode": mode, "language": language},
             files={"image": ("tile.jpg", tile, "image/jpeg")},
             headers=self._auth_headers(),
@@ -79,6 +81,7 @@ class PestDetectionInferenceClient:
         """Return the few-shot index availability ({ready, index_count, model})."""
         response = httpx.get(
             f"{self._base_url}/pest/status",
+            follow_redirects=False,
             headers=self._auth_headers(),
             timeout=_READY_TIMEOUT_SECONDS,
         )
@@ -90,6 +93,7 @@ class PestDetectionInferenceClient:
         try:
             response = httpx.get(
                 f"{self._base_url}/pest/coverage",
+                follow_redirects=False,
                 headers=self._auth_headers(),
                 timeout=_DETECT_TIMEOUT_SECONDS,
             )
@@ -103,6 +107,7 @@ class PestDetectionInferenceClient:
         try:
             response = httpx.get(
                 f"{self._base_url}/pest/reference/{label}",
+                follow_redirects=False,
                 params={"limit": limit, "active_only": active_only},
                 headers=self._auth_headers(),
                 timeout=_DETECT_TIMEOUT_SECONDS,
@@ -118,6 +123,7 @@ class PestDetectionInferenceClient:
         """Activate/deactivate one prototype (manual curation)."""
         response = httpx.patch(
             f"{self._base_url}/pest/reference/{label}/{prototype_id}",
+            follow_redirects=False,
             json={"is_active": is_active, "reason": reason},
             headers=self._auth_headers(),
             timeout=_DETECT_TIMEOUT_SECONDS,
@@ -158,6 +164,7 @@ class PestDetectionInferenceClient:
                 data[key] = value
         response = httpx.post(
             f"{self._base_url}/pest/reference",
+            follow_redirects=False,
             data=data,
             files={"image": ("ref.jpg", image, "image/jpeg")},
             headers=self._auth_headers(),
@@ -175,6 +182,7 @@ class PestDetectionInferenceClient:
         """
         response = httpx.post(
             f"{self._base_url}/pest/reference/contributions/erase",
+            follow_redirects=False,
             json={"contribution_keys": contribution_keys},
             headers=self._auth_headers(),
             timeout=_DETECT_TIMEOUT_SECONDS,
@@ -186,6 +194,7 @@ class PestDetectionInferenceClient:
         """Delete every prototype contributed within a tenant (#1759). Raises on failure."""
         response = httpx.post(
             f"{self._base_url}/pest/reference/contributions/erase-by-tenant",
+            follow_redirects=False,
             json={"tenant_key": tenant_key},
             headers=self._auth_headers(),
             timeout=_DETECT_TIMEOUT_SECONDS,
@@ -202,6 +211,7 @@ class PestDetectionInferenceClient:
         """
         response = httpx.post(
             f"{self._base_url}/pest/reference/contributions/keys",
+            follow_redirects=False,
             json={"after": after, "limit": limit},
             headers=self._auth_headers(),
             timeout=_DETECT_TIMEOUT_SECONDS,
