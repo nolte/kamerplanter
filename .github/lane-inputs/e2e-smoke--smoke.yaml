@@ -12,9 +12,9 @@ gate:
   - runtime
   - e2e_infra
 status: measured
-measured_on: '2026-12-07'
-measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
-replay_seconds: 5
+measured_on: '2026-12-08'
+measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
+replay_seconds: 6
 job_spec_sha256: 031838ede0b7d2fe60954af13d6528a1d3443a5b6429f72c9f7e802d73ce1ad5
 invocations:
 - command: docker compose -f docker-compose.e2e.yml --profile smoke config --quiet
@@ -59,7 +59,7 @@ invocations:
   - nginx.conf
   - nginx-security-headers.inc
   - docker-entrypoint.d/
-  context_files_after_dockerignore: 2049
+  context_files_after_dockerignore: 2052
 - command: derive-docker --context tests/e2e --dockerfile tests/e2e/Dockerfile
   cwd: .
   recorder: docker build context probe (FROM scratch, COPY . — the daemon applies .dockerignore) narrowed to the Dockerfile's
@@ -3503,6 +3503,7 @@ reads:
 - src/frontend/src/auth/RequirePlatformAdmin.tsx
 - src/frontend/src/auth/RequireRole.tsx
 - src/frontend/src/auth/roleRestriction.ts
+- src/frontend/src/auth/unauthorizedRefusal.ts
 - src/frontend/src/components/admin/HaEntityGrantsCard.tsx
 - src/frontend/src/components/admin/OidcProviderFormDialog.tsx
 - src/frontend/src/components/admin/OidcTestResultBody.tsx
@@ -3510,6 +3511,7 @@ reads:
 - src/frontend/src/components/admin/PestRecognitionAdminCard.tsx
 - src/frontend/src/components/admin/PlanFormDialog.tsx
 - src/frontend/src/components/admin/RecognitionStatusCard.tsx
+- src/frontend/src/components/admin/TenantImportPreflight.tsx
 - src/frontend/src/components/admin/TenantImportStatusCard.tsx
 - src/frontend/src/components/admin/TenantPlanCard.tsx
 - src/frontend/src/components/admin/WeatherFetchPanel.tsx
@@ -4796,6 +4798,7 @@ reads:
 - src/frontend/src/test/auth/AuthProvider.test.tsx
 - src/frontend/src/test/auth/loginReturn.test.tsx
 - src/frontend/src/test/auth/pendingInvitation.test.tsx
+- src/frontend/src/test/auth/unauthorizedRefusal.test.ts
 - src/frontend/src/test/checkBundleBudget.test.ts
 - src/frontend/src/test/components/AuthImage.test.tsx
 - src/frontend/src/test/components/CareConfirmDialogKeyboard.test.tsx

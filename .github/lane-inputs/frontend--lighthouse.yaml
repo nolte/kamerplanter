@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: measured
-measured_on: '2026-12-07'
-measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
-replay_seconds: 168
+measured_on: '2026-12-08'
+measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
+replay_seconds: 146
 job_spec_sha256: d52157d79234f3c10a4d0c1e313d581bfc36377ad6313dd3ca4bf0ee3353f1cd
 invocations:
 - command: npm run build
@@ -20,13 +20,13 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 8044
+  untracked_reads_dropped: 8046
 - command: npm run lhci
   cwd: src/frontend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 2114
+  untracked_reads_dropped: 2134
 subprocesses:
 - awk
 - cat
@@ -211,6 +211,7 @@ reads:
 - src/frontend/src/auth/RequirePlatformAdmin.tsx
 - src/frontend/src/auth/RequireRole.tsx
 - src/frontend/src/auth/roleRestriction.ts
+- src/frontend/src/auth/unauthorizedRefusal.ts
 - src/frontend/src/components/
 - src/frontend/src/components/admin/
 - src/frontend/src/components/admin/HaEntityGrantsCard.tsx
@@ -220,6 +221,7 @@ reads:
 - src/frontend/src/components/admin/PestRecognitionAdminCard.tsx
 - src/frontend/src/components/admin/PlanFormDialog.tsx
 - src/frontend/src/components/admin/RecognitionStatusCard.tsx
+- src/frontend/src/components/admin/TenantImportPreflight.tsx
 - src/frontend/src/components/admin/TenantImportStatusCard.tsx
 - src/frontend/src/components/admin/TenantPlanCard.tsx
 - src/frontend/src/components/admin/WeatherFetchPanel.tsx

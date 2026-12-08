@@ -9,9 +9,9 @@ job: guards
 gate:
   kind: unfiltered
 status: measured
-measured_on: '2026-12-07'
-measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
-replay_seconds: 2242
+measured_on: '2026-12-08'
+measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
+replay_seconds: 1819
 job_spec_sha256: db74e95b0851fe34db9e2fcd95c155bb838efefa6124fa86adbc1b8e19fe46c1
 invocations:
 - command: pytest tests/unit/api tests/unit/guards tests/unit/test_seed_catalogue_page_size_check.py tests/unit/entrypoints
@@ -30,7 +30,6 @@ subprocesses:
 - awk
 - bash
 - cat
-- cc1
 - collect2
 - cut
 - diff
@@ -63,7 +62,6 @@ subprocesses:
 - uname
 - uv
 - writing-pre-commit
-- x86_64-linux-gnu-as
 - xargs
 accepted_gaps: []
 reads:
@@ -5333,6 +5331,7 @@ reads:
 - src/frontend/src/auth/RequirePlatformAdmin.tsx
 - src/frontend/src/auth/RequireRole.tsx
 - src/frontend/src/auth/roleRestriction.ts
+- src/frontend/src/auth/unauthorizedRefusal.ts
 - src/frontend/src/components/
 - src/frontend/src/components/admin/
 - src/frontend/src/components/admin/HaEntityGrantsCard.tsx
@@ -5342,6 +5341,7 @@ reads:
 - src/frontend/src/components/admin/PestRecognitionAdminCard.tsx
 - src/frontend/src/components/admin/PlanFormDialog.tsx
 - src/frontend/src/components/admin/RecognitionStatusCard.tsx
+- src/frontend/src/components/admin/TenantImportPreflight.tsx
 - src/frontend/src/components/admin/TenantImportStatusCard.tsx
 - src/frontend/src/components/admin/TenantPlanCard.tsx
 - src/frontend/src/components/admin/WeatherFetchPanel.tsx
@@ -6732,6 +6732,7 @@ reads:
 - src/frontend/src/test/auth/AuthProvider.test.tsx
 - src/frontend/src/test/auth/loginReturn.test.tsx
 - src/frontend/src/test/auth/pendingInvitation.test.tsx
+- src/frontend/src/test/auth/unauthorizedRefusal.test.ts
 - src/frontend/src/test/checkBundleBudget.test.ts
 - src/frontend/src/test/components/
 - src/frontend/src/test/components/AuthImage.test.tsx

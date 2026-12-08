@@ -9,8 +9,8 @@ job: libs
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-07'
-measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
+measured_on: '2026-12-08'
+measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
 replay_seconds: 6
 job_spec_sha256: 1e40e3da4b7e855c1ee6a261c17b7335c51d7e786a521045a9454e8a66e17004
 invocations:
@@ -29,7 +29,6 @@ invocations:
 subprocesses:
 - ld-linux-x86-64.so.2
 - python
-- python3
 - task
 - uv
 accepted_gaps: []
