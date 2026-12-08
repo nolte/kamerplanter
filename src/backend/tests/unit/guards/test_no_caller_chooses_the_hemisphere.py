@@ -14,7 +14,10 @@ refuses the class in the layers above the engines:
   leave out and silently get the northern calendar for.
 
 The same value in other clothes is refused as well: the resolver's fallback
-constant handed on by name, and a ``{"hemisphere": "north"}`` row literal.
+constant handed on by name, and a stated hemisphere written into a row — in the
+spellings production uses for its rows (``{**row, _ROW_HEMISPHERE: …}`` with a
+module constant as key, ``row["hemisphere"] = …``) as well as the plain
+``{"hemisphere": "north"}`` literal.
 
 **Leaving the argument out** is the third way to state north, and the one the
 watering forecast took: the engines keep ``hemisphere="north"`` defaults. So every
@@ -32,6 +35,8 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+
+import pytest
 
 APP = Path(__file__).resolve().parents[3] / "app"
 #: The layers that orchestrate: they must resolve the hemisphere, never state it.
@@ -95,6 +100,46 @@ def test_the_consumer_list_names_live_functions() -> None:
     assert set(HEMISPHERE_CONSUMERS) <= defined
 
 
+ROW_KEY = "hemisphere"
+
+
+def _stated_row_writes(tree: ast.AST) -> list[int]:
+    """Lines that write a stated hemisphere under the row key — as a dict entry or a subscript assignment.
+
+    The key is the string itself or a name bound to it in the same module (``_ROW_HEMISPHERE = "hemisphere"``);
+    "stated" is any constant, or the resolver's fallback constant by name or attribute.
+    """
+    key_names = {
+        target.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and node.value.value == ROW_KEY
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+
+    def is_key(node: ast.AST | None) -> bool:
+        return (isinstance(node, ast.Constant) and node.value == ROW_KEY) or (
+            isinstance(node, ast.Name) and node.id in key_names
+        )
+
+    def is_stated(node: ast.AST) -> bool:
+        return (
+            isinstance(node, ast.Constant)
+            or (isinstance(node, ast.Name) and node.id == "DEFAULT_HEMISPHERE")
+            or (isinstance(node, ast.Attribute) and node.attr == "DEFAULT_HEMISPHERE")
+        )
+
+    lines: list[int] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Dict):
+            lines += [v.lineno for k, v in zip(node.keys, node.values, strict=True) if is_key(k) and is_stated(v)]
+        elif isinstance(node, ast.Assign) and is_stated(node.value):
+            lines += [
+                node.lineno for target in node.targets if isinstance(target, ast.Subscript) and is_key(target.slice)
+            ]
+    return lines
+
+
 def _violations() -> list[str]:
     found: list[str] = []
     for layer in SCANNED:
@@ -110,15 +155,13 @@ def _violations() -> list[str]:
                             literals.append(f"{relative}:{argument.lineno} passes the literal {argument.value!r}")
                         elif isinstance(argument, ast.Name) and argument.id == "DEFAULT_HEMISPHERE":
                             found.append(f"{relative}:{argument.lineno} passes the fallback constant")
-                elif isinstance(node, ast.Dict):
-                    for key, value in zip(node.keys, node.values, strict=True):
-                        if (
-                            isinstance(key, ast.Constant)
-                            and key.value == "hemisphere"
-                            and isinstance(value, ast.Constant)
-                        ):
-                            found.append(f"{relative}:{value.lineno} writes a literal hemisphere into a row")
-                elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            found.extend(
+                f"{relative}:{line} writes a stated hemisphere into a row" for line in _stated_row_writes(tree)
+            )
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    continue
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                     positional = [*node.args.posonlyargs, *node.args.args]
                     defaulted = positional[len(positional) - len(node.args.defaults) :]
                     defaulted += [
@@ -140,6 +183,33 @@ def test_no_layer_above_the_engines_states_a_hemisphere() -> None:
         "resolve the hemisphere from the plant's site (app/domain/services/plant_hemisphere.py) "
         "instead of passing or defaulting it"
     )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'row = {"hemisphere": "north"}',
+        '_ROW_HEMISPHERE = "hemisphere"\nrow = {**row, _ROW_HEMISPHERE: "south"}',
+        'row["hemisphere"] = "north"',
+        '_ROW_HEMISPHERE = "hemisphere"\nrow[_ROW_HEMISPHERE] = DEFAULT_HEMISPHERE',
+        'row = {"hemisphere": plant_hemisphere.DEFAULT_HEMISPHERE}',
+    ],
+)
+def test_the_row_rule_sees_every_spelling_production_writes_rows_in(source: str) -> None:
+    """A rule that knew only the dict literal was blind to both spellings the services use (review of #3232)."""
+    assert _stated_row_writes(ast.parse(source))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        '_ROW_HEMISPHERE = "hemisphere"\nrow = {**row, _ROW_HEMISPHERE: self._hemisphere_of(plant, memo)}',
+        'row["hemisphere"] = hemisphere_of_placement(source, tenant_key=tenant_key)',
+        "hemisphere = plant[_ROW_HEMISPHERE]",
+    ],
+)
+def test_the_row_rule_accepts_a_resolved_hemisphere(source: str) -> None:
+    assert _stated_row_writes(ast.parse(source)) == []
 
 
 def test_the_allowlist_names_only_live_parameters() -> None:

@@ -18,6 +18,7 @@ import pytest
 from pydantic import ValidationError as PydanticValidationError
 
 from app.common.enums import CalendarEventCategory, ConfirmAction, ReminderType, TaskCategory, TaskStatus
+from app.common.exceptions import StoredDocumentInvalidError
 from app.domain.engines.calendar_aggregation_engine import CalendarAggregationEngine
 from app.domain.engines.care_reminder_engine import CareReminderEngine
 from app.domain.models.calendar import CalendarEventsQuery
@@ -164,6 +165,18 @@ def test_a_stored_document_that_fails_validation_answers_north_instead_of_raisin
     setattr(sites, broken_read, _invalid_document)
 
     assert hemisphere_of_plant(sites, _plant(location_key="loc-south")) == "north"
+
+
+def test_an_own_slot_that_fails_validation_answers_north_instead_of_raising() -> None:
+    """The slot read raises the 409 for the tenant's own broken slot (``read_slot``); it must not escape."""
+
+    def _broken_slot(key: str) -> SimpleNamespace:
+        raise StoredDocumentInvalidError("Slot", key, ["capacity"], stored={"location_key": "loc-south"})
+
+    sites = _Sites()
+    sites.get_slot_by_key = _broken_slot  # type: ignore[method-assign]
+
+    assert hemisphere_of_plant(sites, _plant(slot_key="slot-south")) == "north"
 
 
 def test_one_memo_shared_across_tenants_does_not_carry_an_answer_over() -> None:
