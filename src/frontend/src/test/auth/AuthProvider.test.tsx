@@ -11,7 +11,7 @@ import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AuthProvider from '@/auth/AuthProvider';
-import client from '@/api/client';
+import client, { setActiveTenantSlug, tenantClient } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import * as authApi from '@/api/endpoints/auth';
 import * as tenantApi from '@/api/endpoints/tenants';
@@ -121,29 +121,12 @@ describe('AuthProvider 401 handling', () => {
   });
 
   /**
-   * Today the global client turns every enveloped error into an `ApiError` before this interceptor
-   * sees it, so no enveloped 401 reaches the refresh at all (a separate question, not this lane's).
-   * These two cases run with that mapping bypassed — the order the interceptors would have if it
-   * were ever reversed — and show that the act-refusal exception, not the order, keeps the import
-   * confirmation away from the refresh, while an ordinary UNAUTHORIZED still refreshes.
+   * The answer the backend really gives: every `KamerplanterError` — `UnauthorizedError` included —
+   * arrives as an envelope (#3222). These cases run through the interceptors exactly as production
+   * registers them (the client module at load, the provider on mount), for both clients.
    */
-  describe('with the raw axios error reaching the interceptor', () => {
-    type Handler = { rejected?: (error: unknown) => unknown } | null;
-    let restore: () => void = () => undefined;
-
-    beforeEach(() => {
-      const handlers = (client.interceptors.response as unknown as { handlers: Handler[] })
-        .handlers;
-      const globalHandler = handlers[0];
-      const original = globalHandler?.rejected;
-      if (globalHandler) globalHandler.rejected = (error: unknown) => Promise.reject(error);
-      restore = () => {
-        if (globalHandler) globalHandler.rejected = original;
-      };
-    });
-    afterEach(() => restore());
-
-    function envelope(code: string) {
+  describe('with the enveloped 401 the backend sends', () => {
+    function envelope(code: string, path = '/api/v1/f3222-probe') {
       return HttpResponse.json(
         {
           error_id: 'err-2',
@@ -151,33 +134,121 @@ describe('AuthProvider 401 handling', () => {
           message: 'refused',
           details: [],
           timestamp: '2026-12-06T12:00:00Z',
-          path: '/api/v1/f17-probe',
+          path,
           method: 'POST',
         },
         { status: 401 },
       );
     }
 
+    afterEach(() => setActiveTenantSlug(null));
+
+    it('refreshes once and retries the request on the global client', async () => {
+      const authorizations: (string | null)[] = [];
+      server.use(
+        http.get('/api/v1/f3222-probe', ({ request }) => {
+          authorizations.push(request.headers.get('authorization'));
+          return authorizations.length === 1
+            ? envelope('UNAUTHORIZED')
+            : HttpResponse.json({ ok: true });
+        }),
+      );
+      const store = await renderSignedIn();
+      vi.mocked(authApi.refresh).mockResolvedValue({ access_token: 'token-2' } as never);
+
+      const response = await client.get('/f3222-probe');
+
+      expect(response.data).toEqual({ ok: true });
+      // Bootstrap refresh + exactly one for the expired token; the retry carries the new token.
+      expect(authApi.refresh).toHaveBeenCalledTimes(2);
+      expect(authorizations).toEqual(['Bearer token-1', 'Bearer token-2']);
+      expect(store.getState().auth.isAuthenticated).toBe(true);
+    });
+
+    it('refreshes once and retries the request on the tenant client', async () => {
+      const authorizations: (string | null)[] = [];
+      server.use(
+        http.get('/api/v1/t/acme/f3222-probe', ({ request }) => {
+          authorizations.push(request.headers.get('authorization'));
+          return authorizations.length === 1
+            ? envelope('UNAUTHORIZED', '/api/v1/t/acme/f3222-probe')
+            : HttpResponse.json({ ok: true });
+        }),
+      );
+      const store = await renderSignedIn();
+      setActiveTenantSlug('acme');
+      vi.mocked(authApi.refresh).mockResolvedValue({ access_token: 'token-2' } as never);
+
+      const response = await tenantClient.get('/f3222-probe');
+
+      expect(response.data).toEqual({ ok: true });
+      expect(authApi.refresh).toHaveBeenCalledTimes(2);
+      expect(authorizations).toEqual(['Bearer token-1', 'Bearer token-2']);
+      expect(store.getState().auth.isAuthenticated).toBe(true);
+    });
+
+    it('ends an enveloped 401 on the retry as an ApiError — no refresh loop', async () => {
+      let calls = 0;
+      server.use(
+        http.get('/api/v1/f3222-probe', () => {
+          calls += 1;
+          return envelope('UNAUTHORIZED');
+        }),
+      );
+      const store = await renderSignedIn();
+
+      const refusal = await client.get('/f3222-probe').catch((error: unknown) => error);
+
+      expect(refusal).toBeInstanceOf(ApiError);
+      expect((refusal as ApiError).errorCode).toBe('UNAUTHORIZED');
+      expect(authApi.refresh).toHaveBeenCalledTimes(2);
+      expect(calls).toBe(2);
+      expect(store.getState().auth.isAuthenticated).toBe(true);
+    });
+
+    it('signs out when the refresh itself is refused', async () => {
+      server.use(http.get('/api/v1/f3222-probe', () => envelope('UNAUTHORIZED')));
+      const store = await renderSignedIn();
+      vi.mocked(authApi.refresh).mockRejectedValue(new Error('refresh token expired'));
+
+      await expect(client.get('/f3222-probe')).rejects.toBeTruthy();
+
+      expect(authApi.refresh).toHaveBeenCalledTimes(2);
+      expect(store.getState().auth.isAuthenticated).toBe(false);
+    });
+
     it.each([['IMPORT_CONFIRMATION_REQUIRED'], ['STEP_UP_CODE_REQUIRED']])(
-      'never refreshes for %s',
+      'never refreshes for %s, on either client',
       async (code) => {
-        server.use(http.post('/api/v1/f17-probe', () => envelope(code)));
+        server.use(
+          http.post('/api/v1/f3222-probe', () => envelope(code)),
+          http.post('/api/v1/t/acme/f3222-probe', () => envelope(code)),
+        );
         const store = await renderSignedIn();
+        setActiveTenantSlug('acme');
 
-        await expect(client.post('/f17-probe', {})).rejects.toBeTruthy();
+        const refusals = [
+          await client.post('/f3222-probe', {}).catch((error: unknown) => error),
+          await tenantClient.post('/f3222-probe', {}).catch((error: unknown) => error),
+        ];
 
+        for (const refusal of refusals) {
+          expect(refusal).toBeInstanceOf(ApiError);
+          expect((refusal as ApiError).errorCode).toBe(code);
+        }
         expect(authApi.refresh).toHaveBeenCalledTimes(1);
         expect(store.getState().auth.isAuthenticated).toBe(true);
       },
     );
 
-    it('still refreshes for an ordinary UNAUTHORIZED (control)', async () => {
-      server.use(http.post('/api/v1/f17-probe', () => envelope('UNAUTHORIZED')));
+    it('leaves an enveloped 401 of the sign-in itself alone', async () => {
+      server.use(http.post('/api/v1/auth/login', () => envelope('UNAUTHORIZED', '/api/v1/auth/login')));
       await renderSignedIn();
 
-      await expect(client.post('/f17-probe', {})).rejects.toBeTruthy();
+      const refusal = await client.post('/auth/login', {}).catch((error: unknown) => error);
 
-      expect(authApi.refresh).toHaveBeenCalledTimes(2);
+      expect(refusal).toBeInstanceOf(ApiError);
+      expect(authApi.refresh).toHaveBeenCalledTimes(1);
     });
   });
 });
