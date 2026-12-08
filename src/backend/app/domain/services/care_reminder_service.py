@@ -53,12 +53,17 @@ from app.domain.models.watering_log import WateringLog, WateringLogFertilizer
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import SiteAnchorSource, find_owned_location
 from app.domain.services.notification_propagation_service import NotificationPropagationService
+from app.domain.services.plant_hemisphere import Hemisphere, hemisphere_of_plant
 from app.domain.services.species_visibility import readable_species
 
 logger = structlog.get_logger()
 
 #: Which winter/spring reminder types a SeasonState transition into a given phase
 #: owns (REQ-047 §3.2). Used to create them the moment the site enters the phase.
+#: Key under which a dashboard row carries the hemisphere of its plant's site (REQ-022, #3201).
+#: Stamped by this service for every row it verified; a caller-supplied value is overwritten.
+_ROW_HEMISPHERE = "hemisphere"
+
 _SEASON_PHASE_REMINDERS: dict[SeasonPhase, tuple[ReminderType, ...]] = {
     SeasonPhase.PRE_WINTER: (ReminderType.WINTER_PROTECTION, ReminderType.TUBER_DIG),
     SeasonPhase.PRE_SPRING: (ReminderType.SPRING_UNCOVER,),
@@ -510,6 +515,22 @@ class CareReminderService:
             raise NotFoundError("PlantInstance", plant_key)
         return plant
 
+    # ── the plant's hemisphere (REQ-022, #3201) ────────────────────────────────
+
+    def _hemisphere_of(self, plant: PlantInstance | None, cache: dict[str, Hemisphere] | None = None) -> Hemisphere:
+        """The hemisphere of the site *plant* stands on — the season of its watering interval.
+
+        Read from the plant's own site, never taken from a caller (#3201): until then
+        every path here passed a literal ``"north"``, so a southern garden got the
+        northern winter. North when the plant has no site or the site no coordinates.
+        """
+        return hemisphere_of_plant(self._site_repo, plant, cache=cache)
+
+    def _hemisphere_for_plant_key(self, plant_key: str) -> Hemisphere:
+        """:meth:`_hemisphere_of` for a caller that holds the plant's key only."""
+        plant = self._plant_repo.get_by_key(plant_key) if self._plant_repo is not None and plant_key else None
+        return self._hemisphere_of(plant)
+
     def get_or_create_profile(
         self,
         plant_key: str,
@@ -936,7 +957,7 @@ class CareReminderService:
         return self._engine._get_interval_days(
             profile,
             ReminderType.WATERING,
-            "north",
+            self._hemisphere_for_plant_key(profile.plant_key),
             phase_watering_interval=self._get_phase_watering_interval(profile.plant_key),
         )
 
@@ -1030,16 +1051,17 @@ class CareReminderService:
 
         if reminder_type == ReminderType.WATERING:
             phase_interval = self._get_phase_watering_interval(plant_key)
+            hemisphere = self._hemisphere_for_plant_key(plant_key)
             due_dt = self._next_watering_due_date(
                 profile,
                 last,
-                hemisphere="north",
+                hemisphere=hemisphere,
                 phase_watering_interval=phase_interval,
             )
             interval = self._engine._get_interval_days(
                 profile,
                 ReminderType.WATERING,
-                "north",
+                hemisphere,
                 phase_watering_interval=phase_interval,
             )
             instruction = f"Water {plant_label} (every {interval} days)." if interval is not None else None
@@ -1496,7 +1518,9 @@ class CareReminderService:
             confirmed_at=datetime.now(UTC),
             task_key=task.key,
             notes=task.completion_notes,
-            interval_at_time=self._engine._get_interval_days(profile, reminder_type),
+            interval_at_time=self._engine._get_interval_days(
+                profile, reminder_type, self._hemisphere_for_plant_key(plant_key)
+            ),
             completion_client_event_id=completion_id,
         )
         try:
@@ -1574,7 +1598,9 @@ class CareReminderService:
             action=ConfirmAction.SKIPPED,
             confirmed_at=datetime.now(UTC),
             task_key=task.key,
-            interval_at_time=self._engine._get_interval_days(profile, reminder_type),
+            interval_at_time=self._engine._get_interval_days(
+                profile, reminder_type, self._hemisphere_for_plant_key(plant_key)
+            ),
         )
         created = self._repo.create_confirmation(confirmation)
         if created.key and profile.key:
@@ -1727,7 +1753,6 @@ class CareReminderService:
     def get_care_dashboard(
         self,
         plant_data: list[dict],
-        hemisphere: str = "north",
         *,
         tenant_key: str,
     ) -> list[CareDashboardEntry]:
@@ -1746,16 +1771,29 @@ class CareReminderService:
         a hard-coded ``None`` (#1489) — a caller-supplied preset input that no caller
         supplied. The presets are resolved from the plant now, so the key is gone
         rather than kept as a slot nobody fills.
-        """
-        owned = [p for p in plant_data if self._owned_plant(p["plant_key"], tenant_key) is not None]
-        return self._dashboard_entries(owned, hemisphere)
 
-    def _dashboard_entries(self, plant_data: list[dict[str, Any]], hemisphere: str) -> list[CareDashboardEntry]:
-        """The dashboard rows of plants the caller has already verified for its tenant."""
+        The hemisphere of the seasonal watering interval is not one of them either:
+        it is read per plant from the plant's site (#3201), so a row cannot choose it.
+        """
+        site_hemispheres: dict[str, Hemisphere] = {}
+        owned: list[dict[str, Any]] = []
+        for row in plant_data:
+            plant = self._owned_plant(row["plant_key"], tenant_key)
+            if plant is not None:
+                owned.append({**row, _ROW_HEMISPHERE: self._hemisphere_of(plant, site_hemispheres)})
+        return self._dashboard_entries(owned)
+
+    def _dashboard_entries(self, plant_data: list[dict[str, Any]]) -> list[CareDashboardEntry]:
+        """The dashboard rows of plants the caller has already verified for its tenant.
+
+        Each row carries the hemisphere of its plant's site under ``_ROW_HEMISPHERE``,
+        stamped by the two builders in this service (REQ-022, #3201).
+        """
         entries: list[CareDashboardEntry] = []
 
         for plant in plant_data:
             plant_key = plant["plant_key"]
+            hemisphere = plant[_ROW_HEMISPHERE]
             # `may_create=False`: the dashboard is a READ. Until #1422's second review
             # it persisted a `CareProfile` and a profile edge for *every* plant of the
             # tenant that had none — on a plain GET, for any member including a viewer,
@@ -1816,7 +1854,6 @@ class CareReminderService:
 
     def get_care_dashboard_for_tenant(
         self,
-        hemisphere: str = "north",
         *,
         tenant_key: str,
         language: str = CANONICAL_NAME_LANGUAGE,
@@ -1837,15 +1874,16 @@ class CareReminderService:
         lists nothing (:meth:`_build_plant_data_for_tenant`).
         """
         plant_data = self._build_plant_data_for_tenant(tenant_key, language=language)
-        return self._dashboard_entries(plant_data, hemisphere)
+        return self._dashboard_entries(plant_data)
 
     def _build_plant_data_for_tenant(self, tenant_key: str, *, language: str = CANONICAL_NAME_LANGUAGE) -> list[dict]:
         """Assemble ``plant_data`` dicts for the tenant's active plants.
 
         Each dict carries the fields :meth:`get_care_dashboard` consumes:
         ``plant_key``, ``plant_name``, ``species_name``, ``current_phase`` and
-        ``has_nutrient_plan``. Missing context resolves to
-        ``None``/``False`` so a single broken record never aborts the dashboard.
+        ``has_nutrient_plan``, plus the hemisphere of the plant's site (#3201). Missing
+        context resolves to ``None``/``False`` so a single broken record never aborts
+        the dashboard.
         """
         if self._plant_repo is None or not tenant_key:
             return []
@@ -1857,6 +1895,7 @@ class CareReminderService:
         # same species again for every unprofiled plant in this listing (SCR-009).
         species_cache = self._species_cache
         cultivar_traits_cache: dict[str, list[str]] = {}
+        site_hemispheres: dict[str, Hemisphere] = {}
         plant_data: list[dict] = []
 
         for plant in active_plants:
@@ -1886,6 +1925,7 @@ class CareReminderService:
                     # REQ-022 §3.2 winter-reminder gating context (B1).
                     "frost_sensitivity": (species.frost_sensitivity if species else None),
                     "cultivar_traits": self._resolve_cultivar_traits(plant.cultivar_key, cultivar_traits_cache),
+                    _ROW_HEMISPHERE: self._hemisphere_of(plant, site_hemispheres),
                 }
             )
 
@@ -2089,7 +2129,6 @@ class CareReminderService:
         self,
         profile: CareProfile,
         last_confirmation: CareConfirmation | None = None,
-        hemisphere: str = "north",
         phase_watering_interval: int | None = None,
         *,
         tenant_key: str,
@@ -2103,7 +2142,6 @@ class CareReminderService:
             profile: The plant's care profile (supplies the watering cadence).
             last_confirmation: Confirmation the next due date is measured from;
                 looked up when omitted.
-            hemisphere: Hemisphere used for the seasonal interval.
             phase_watering_interval: Growth-phase override of the interval.
             tenant_key: The tenant that must own the profile's plant (#2107,
                 keyword-only, no default). A foreign or unknown plant gets no
@@ -2164,6 +2202,9 @@ class CareReminderService:
         )
         if existing is not None:
             return None
+
+        # The season of the interval is the season at the plant's site (#3201).
+        hemisphere = self._hemisphere_of(plant)
 
         # Calculate next due date
         if last_confirmation is None:

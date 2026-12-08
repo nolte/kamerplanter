@@ -50,8 +50,8 @@ const initialState: CareRemindersState = {
 
 export const fetchDashboard = createAsyncThunk(
   'careReminders/fetchDashboard',
-  async (hemisphere?: string) => {
-    return api.getDashboard(hemisphere);
+  async () => {
+    return api.getDashboard();
   },
 );
 

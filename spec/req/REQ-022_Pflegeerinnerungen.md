@@ -133,7 +133,7 @@ Der Wasserbedarf von Zimmerpflanzen schwankt zwischen Sommer und Winter um den F
 
 Ohne saisonale Anpassung ist **Überwässerung im Winter die häufigste Todesursache** bei Zimmerpflanzen (Wurzelfäule durch Phytophthora, Pythium).
 
-Der `winter_watering_multiplier` wird auf das Gießintervall angewendet, wenn der aktuelle Monat in den Winter-Monaten liegt (November–Februar auf der Nordhalbkugel, Mai–August auf der Südhalbkugel). Die Hemisphäre wird aus `Site.hemisphere` abgeleitet (Default: `'northern'`). Das effektive Intervall berechnet sich als: `effective_interval = base_interval × multiplier`.
+Der `winter_watering_multiplier` wird auf das Gießintervall angewendet, wenn der aktuelle Monat in den Winter-Monaten liegt (November–Februar auf der Nordhalbkugel, Mai–August auf der Südhalbkugel). Die Hemisphäre wird **je Pflanze aus ihrem Standort** abgeleitet (Default: Nordhalbkugel): maßgeblich ist der Breitengrad der `Site.gps_coordinates` — negativ bedeutet Südhalbkugel, ohne Koordinaten gilt die Nordhalbkugel; ein eigenes Feld `Site.hemisphere` gibt es im Ist-Stand nicht. Sie ist **kein Aufrufparameter**: Fälligkeiten, Pflege-Dashboard (API, Druck) und Gießprognose im Kalender lesen sie serverseitig, damit ein Mandant mit Standorten auf beiden Halbkugeln je Pflanze richtig bedient wird (#3201). Das effektive Intervall berechnet sich als: `effective_interval = base_interval × multiplier`.
 
 <!-- Quelle: Outdoor-Garden-Planner Review G-002 -->
 **Outdoor-/Freiland-Care-Style-Presets:**
