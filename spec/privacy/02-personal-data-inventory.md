@@ -8,6 +8,8 @@ Nachtrag #3025 (2026-11-28): Zweck `browser_error_reports` für Browser-Fehlerbe
 Nachtrag #3140 (2026-11-28): `tenant_import_requests.failure_entries` (Ablehnungsdetails eines Imports, REQ-056 v1.9 §8.4)
 Nachtrag #3140 (2026-12-06, F-17): Vorprüfung des Imports — `tenant_import_requests.{source_name, source_slug,
 member_preview[], confirmations[], started_by_user_key}` (REQ-056 v1.13 §8.4, §12.1, §12.3, §13.5)
+Nachtrag #3204 (2026-12-08): `tenant_export_requests.failure_entries` trägt bei `not_importable` auch
+Datensatz-Bezeichner `<Datenart>/<Schlüssel>: <Feldpfad>` (nie Werte, höchstens 200; REQ-056 v1.14 §8.3)
 Anforderungs-IDs: PRIV-030 … PRIV-049 (Inventarregeln)
 Änderung v1.1: `erasure_mirror` statt Raw-Key-Ledger, `migration_reports`, Ableitungswege jenseits der statischen
 Prüfung (§5a); Rechtsgrundlagen-Spalten verweisen auf `06` §2 (PA-nn) und `13` (L-nn).

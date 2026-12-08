@@ -11,9 +11,11 @@ on the ``bulk`` queue writes the archive (:class:`TenantArchiveWriter`) and stor
 tenant's effective storage quota plus 10 % and this installation's import limit, the import limit
 alone for an unlimited quota — or out of space while it is written (``ENOSPC``), and the run ends
 ``failed``/``too_large`` without a partial archive. Before it is ``completed`` the finished archive
-is read back with the import's own reader and object check (:meth:`TenantExportService._read_archive`,
-:meth:`~TenantExportService._check_objects`, the same bounds): an archive the import would refuse
-ends ``failed``/``not_importable`` with the violated limit on the record (REQ-056 §8.3 v1.9, #3140).
+is read back with the import's own reader, record, object and document checks
+(:meth:`TenantExportService._read_archive`, :meth:`~TenantExportService._checked_records`,
+:meth:`~TenantExportService._check_objects`, :meth:`~TenantExportService._require_readable_records`, the same
+bounds): an archive the import would refuse ends ``failed``/``not_importable`` with the violated limit and the
+refused entries on the record (REQ-056 §8.3 v1.14, #3140, #3204).
 The archive is downloadable by its requester only, until NFR-011 R-05 (the hourly
 ``retention.expire_data_exports`` beat removes it with the personal exports).
 
@@ -609,7 +611,7 @@ class TenantExportService:
                 return self._fail_export(claimed, "internal_error")
             size = target.tell()
             try:
-                self._require_importable(target)
+                self._require_importable(target, heartbeat=lambda: self._beat(claimed))
             except TenantArchiveError as exc:
                 logger.info("tenant_export.not_importable", tenant=log_tenant(claimed.tenant_key), code=exc.code)
                 return self._fail_export(claimed, "not_importable", detail=str(exc), entries=exc.entries)
@@ -671,23 +673,29 @@ class TenantExportService:
             },
         )
 
-    def _require_importable(self, archive_file: IO[bytes]) -> None:
-        """Read the finished archive as the import of this installation would (REQ-056 §8.3 v1.9, AK-51).
+    def _require_importable(self, archive_file: IO[bytes], *, heartbeat: Callable[[], object] | None = None) -> None:
+        """Read the finished archive as the import of this installation would (REQ-056 §8.3 v1.14, AK-51).
 
         The import's own reader with the import's own bounds (:meth:`_read_archive` — entries, manifest and
         ``tenant.json`` size, depth, unpacked size, document bytes, rows, compression ratio, line length, JSON
-        values, the per-entry object limit) and its object check (:meth:`_check_objects`); ``timeseries/`` is
-        skipped by the reader as on import. Raises the reader's :class:`TenantArchiveError`, whose message
-        names the violated limit. The parsed archive is discarded at once.
+        values, the per-entry object limit), its record check (:meth:`_checked_records` — structure, ownership,
+        references), its object check (:meth:`_check_objects`) and its document check against the data model
+        (:meth:`_require_readable_records`, #3204 — a stored row the model no longer reads, say a value of a
+        retired enum, ends the export instead of an archive no import takes); ``timeseries/`` is skipped by the
+        reader as on import. Raises the :class:`TenantArchiveError` of the check that refuses: the message names
+        the violated limit, the entries what is refused (``<collection>/<key>: <field path>``, never a value).
+        The parsed archive is discarded at once.
 
         Objects are streamed (``keep_objects=False``, #3140): each is decompressed in chunks, its checksum and
         length checked, its bytes dropped — the same verdict as the import's, without holding the archive's
-        photos in the worker's memory. Not covered: the import's structure and document validation and its
-        image decoding (:meth:`_with_stored_bodies`), which depend on the target installation.
+        photos in the worker's memory. Not covered: the import's image decoding (:meth:`_with_stored_bodies`),
+        and whatever differs on another installation (its catalogue, its data model, its limits).
         """
         archive_file.seek(0)
         archive = self._read_archive(archive_file, keep_objects=False)
+        engine = self._checked_records(archive)
         self._check_objects(archive)
+        self._require_readable_records(archive, engine, heartbeat=heartbeat)
 
     async def write_archive(
         self,
@@ -1214,11 +1222,7 @@ class TenantExportService:
         """
         try:
             archive = self._read_archive(upload)
-            TenantImportEngine.validate_structure(archive)
-            # A stand-in target key: the document check validates rows as written, with a tenant key and object keys
-            # of the shape the write gives them.
-            engine = TenantImportEngine(archive, target_tenant_key=new_document_key(), member_accounts={})
-            engine.validate_documents()
+            engine = self._checked_records(archive)
             self._check_objects(archive)
             # #2715 item 3 (review E): the bytes the target stores are settled here, in the run's verification - an
             # undecodable or oversized image is a refusal before anything is written. The quota, the rows'
@@ -1233,26 +1237,51 @@ class TenantExportService:
                 "IMPORT_FORMAT_UNSUPPORTED",
                 "The archive comes from a newer installation than this one; update this installation first.",
             )
-        # F-32 review SCR-001: the document check needs the catalogue rows the write resolves against - with an empty
-        # set the rewrite would clear every catalogue reference. So the verification resolves the provenance
-        # references too (one pass, D7), and the check validates each row as the import writes it.
-        existing, missing = self._catalogue_rows(engine.catalogue_needs())
-        if missing:
-            raise TenantImportRefusedError(
-                "IMPORT_MISSING_CATALOG_ENTRIES",
-                "The archive points at catalogue entries this installation does not have.",
-                missing,
-            )
-        stored = archive
-
-        def finish(collection: str, row: dict[str, Any]) -> dict[str, Any]:
-            return _object_facts(row, stored.objects, engine.target_tenant_key) if collection == "attachments" else row
-
         try:
-            engine.validate_models(existing_global=existing, heartbeat=heartbeat, finish=finish)
+            self._require_readable_records(archive, engine, heartbeat=heartbeat)
         except TenantArchiveError as exc:
             raise TenantImportRefusedError(exc.code, str(exc), exc.entries) from None
         return archive
+
+    @staticmethod
+    def _checked_records(archive: TenantArchive) -> TenantImportEngine:
+        """Structure, ownership and references of every row and edge; the engine the document check goes on with.
+
+        One call, shared by the import's verification and the export's read-back (#3204). The target key is a
+        stand-in: the document check validates rows as written, with a tenant key and object keys of the shape
+        the write gives them.
+        """
+        TenantImportEngine.validate_structure(archive)
+        engine = TenantImportEngine(archive, target_tenant_key=new_document_key(), member_accounts={})
+        engine.validate_documents()
+        return engine
+
+    def _require_readable_records(
+        self, archive: TenantArchive, engine: TenantImportEngine, *, heartbeat: Callable[[], object] | None = None
+    ) -> None:
+        """The catalogue rows the archive names exist, and the data model accepts every row as the import writes it.
+
+        One call, shared by the import's verification and the export's read-back (#3204), so both refuse the same
+        rows with the same entries (``IMPORT_DOCUMENT_INVALID``, :meth:`TenantImportEngine.validate_models`).
+        F-32 review SCR-001: the document check needs the catalogue rows the write resolves against - with an empty
+        set the rewrite would clear every catalogue reference. So the provenance references are resolved too (one
+        pass, D7). An attachment row is checked with the facts of its object (:func:`_object_facts`); *archive* is
+        the one whose objects the import stores, or the read-back's, which kept only their sizes.
+        """
+        existing, missing = self._catalogue_rows(engine.catalogue_needs())
+        if missing:
+            raise TenantArchiveError(
+                "IMPORT_MISSING_CATALOG_ENTRIES",
+                "The archive points at catalogue entries this installation does not have.",
+                entries=missing,
+            )
+
+        def finish(collection: str, row: dict[str, Any]) -> dict[str, Any]:
+            if collection != "attachments":
+                return row
+            return _object_facts(row, archive.objects, engine.target_tenant_key, streamed=archive.object_sizes)
+
+        engine.validate_models(existing_global=existing, heartbeat=heartbeat, finish=finish)
 
     def _check_objects(self, archive: TenantArchive) -> None:
         """Every object belongs to an attachment row of the archive and has a type the target accepts (SEC-010)."""
@@ -2199,12 +2228,21 @@ def _reasons(exc: KamerplanterError) -> list[str]:
     return [str(detail["reason"]) for detail in exc.details if "reason" in detail]
 
 
-def _object_facts(row: dict[str, Any], objects: dict[str, bytes], tenant_key: str) -> dict[str, Any]:
+#: The ``sha256`` of an object a check only streamed (the export's read-back): the import writes the hash of the
+#: bytes it stores, which the read-back does not hold. Only ever validated, never written.
+_STREAMED_SHA256 = "0" * 64
+
+
+def _object_facts(
+    row: dict[str, Any], objects: dict[str, bytes], tenant_key: str, *, streamed: dict[str, int] | None = None
+) -> dict[str, Any]:
     """An imported attachment's ``sha256``/``byte_size`` from the object it names, never the archive's word (I7).
 
     The quota counts ``byte_size`` and a re-upload deduplicates on ``sha256``: both are facts of the
     bytes, and the bytes are in the archive. A row whose object the archive does not carry keeps its values
-    (nothing is stored for it to contradict).
+    (nothing is stored for it to contradict). *streamed* — the sizes of objects the reader checked and dropped
+    (the export's read-back, #3204) — stands in for the bytes in a check: the row gets the object's length and
+    a hash of the written shape, as the import would replace the archive's word for both.
     """
     key = row.get("storage_key")
     prefix = f"t/{tenant_key}/"
@@ -2212,6 +2250,8 @@ def _object_facts(row: dict[str, Any], objects: dict[str, bytes], tenant_key: st
         return row
     data = objects.get(key[len(prefix) :])
     if data is None:
+        if streamed is not None and key[len(prefix) :] in streamed:
+            return {**row, "sha256": _STREAMED_SHA256, "byte_size": streamed[key[len(prefix) :]]}
         return row
     return {**row, "sha256": hashlib.sha256(data).hexdigest(), "byte_size": len(data)}
 

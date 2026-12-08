@@ -14,6 +14,7 @@ refusals are the real exception types (the verifier's own rule is
 
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 from datetime import UTC, datetime, timedelta
@@ -231,7 +232,7 @@ class _Store:
         return "v0091"
 
     def tenant_document(self, tenant_key: str) -> dict[str, Any] | None:
-        return {"_key": tenant_key, "name": "Garden", "slug": "garden", "_rev": "x"}
+        return {"_key": tenant_key, "name": "Garden", "slug": "garden", "settings": {}, "_rev": "x"}
 
     def collection_names(self) -> set[str]:
         return {"sites"}
@@ -242,7 +243,8 @@ class _Store:
     def iter_tenant_rows(self, entry: TenantErasureEntry, *, tenant_key: str, parent_keys, page_size: int):
         if entry.collection == "sites":
             yield [
-                {"_key": f"s{i}", "tenant_key": tenant_key, "blob": os.urandom(self.payload).hex()} for i in range(2)
+                {"_key": f"s{i}", "tenant_key": tenant_key, "name": f"Site {i}", "blob": os.urandom(self.payload).hex()}
+                for i in range(2)
             ]
 
     def edges_touching(self, edge_collection: str, ids: list[str]) -> list[dict[str, Any]]:
@@ -1514,24 +1516,26 @@ class _ArchiveStore(_Store):
         sites: list[dict[str, Any]] | None = None,
         attachments: list[dict[str, Any]] | None = None,
         tenant: dict[str, Any] | None = None,
+        plants: list[dict[str, Any]] | None = None,
     ) -> None:
         super().__init__()
-        self.sites = sites if sites is not None else [{"_key": "s1"}]
+        self.sites = sites if sites is not None else [{"_key": "s1", "name": "Garden"}]
         self.attachments = attachments or []
         self.tenant = tenant or {}
+        self.plants = plants or []
 
     def tenant_document(self, tenant_key: str) -> dict[str, Any] | None:
-        return {"_key": tenant_key, "name": "Garden", "slug": "garden", **self.tenant}
+        return {"_key": tenant_key, "name": "Garden", "slug": "garden", "settings": {}, **self.tenant}
 
     def collection_names(self) -> set[str]:
-        return {"sites", "attachments"}
+        return {"sites", "attachments", "plant_instances"}
 
     def iter_tenant_rows(self, entry: TenantErasureEntry, *, tenant_key: str, parent_keys, page_size: int):
-        rows = (
-            self.sites if entry.collection == "sites" else self.attachments if entry.collection == "attachments" else []
+        rows = {"sites": self.sites, "attachments": self.attachments, "plant_instances": self.plants}.get(
+            entry.collection, []
         )
         if rows:
-            yield [{"tenant_key": tenant_key, **row} for row in rows]
+            yield [{**row, "tenant_key": tenant_key} for row in rows]
 
 
 def _photos(
@@ -1547,8 +1551,20 @@ def _photos(
     rows = []
     for i in range(count):
         key = f"t/t-1/{path.format(i=i)}"
-        world.storage.objects[key] = data if data is not None else os.urandom(size)
-        rows.append({"_key": f"a{i}", "storage_key": key, "mime_type": mime, "category": "plant"})
+        body = data if data is not None else os.urandom(size)
+        world.storage.objects[key] = body
+        rows.append(
+            {
+                "_key": f"a{i}",
+                "storage_key": key,
+                "mime_type": mime,
+                "category": "plant",
+                "byte_size": len(body),
+                "sha256": hashlib.sha256(body).hexdigest(),
+                "original_filename": f"p{i}.jpg",
+                "created_by": "lead",
+            }
+        )
     return rows
 
 
@@ -1821,6 +1837,138 @@ class TestAnExportTheImportWouldRefuseIsNotImportable:
         assert (done.status, done.failure_reason) == ("failed", "internal_error")
         assert done.storage_key is None
         assert _no_archive_stored(world)
+
+
+#: A value the stored row carries and the data model no longer knows (an enum member since retired).
+_RETIRED = "retired-cause-xyz"
+
+
+def _photo_without(world, field: str) -> list[dict[str, Any]]:
+    return [{k: v for k, v in row.items() if k != field} for row in _photos(world, 1)]
+
+
+#: A tenant whose stored data the import's document check refuses, and the entry the export's record names (#3204).
+_UNREADABLE_ROWS: list[tuple[str, Any, str]] = [
+    (
+        "retired-enum-value",
+        lambda w: _ArchiveStore(plants=[_plant_row("p1", failure_cause_class=_RETIRED)]),
+        "plant_instances/p1: failure_cause_class",
+    ),
+    (
+        "missing-required-field",
+        lambda w: _ArchiveStore(plants=[{k: v for k, v in _plant_row("p1").items() if k != "instance_id"}]),
+        "plant_instances/p1: instance_id",
+    ),
+    (
+        # The object is in the archive and only streamed: the row is still held against the model.
+        "attachment-of-a-streamed-object",
+        lambda w: _ArchiveStore(attachments=_photo_without(w, "original_filename")),
+        "attachments/a0: original_filename",
+    ),
+    ("tenant-json", lambda w: _ArchiveStore(tenant={"settings": "none"}), "tenant.json: settings"),
+]
+
+
+class TestAnExportWithARowTheDataModelRefusesIsNotImportable:
+    """#3204, AK-51 — the read-back runs the import's document check; a row it refuses never ends ``completed``."""
+
+    @pytest.mark.parametrize(
+        ("store", "entry"), [c[1:] for c in _UNREADABLE_ROWS], ids=[c[0] for c in _UNREADABLE_ROWS]
+    )
+    def test_the_export_ends_not_importable_and_names_the_field(self, world, store: Any, entry: str) -> None:
+        import structlog
+
+        service = world.build(store(world))
+
+        with structlog.testing.capture_logs() as logs:
+            done = _export(world, service)
+
+        assert (done.status, done.failure_reason) == ("failed", "not_importable"), done
+        assert done.failure_detail == "records of the archive do not match this installation's data model"
+        assert done.failure_entries == [entry]
+        assert done.storage_key is None and done.size_bytes is None
+        assert _no_archive_stored(world)
+        assert {"event": "tenant_export.not_importable", "code": "IMPORT_DOCUMENT_INVALID"}.items() <= logs[-1].items()
+        # The field is named, never its value (the retired enum member, the mistyped settings).
+        assert _RETIRED not in repr(world.exports.rows) + repr(logs)
+        assert "'none'" not in repr(done.failure_entries) + repr(done.failure_detail) + repr(logs)
+
+    @pytest.mark.parametrize("field", ["sha256", "byte_size"])
+    def test_an_attachment_is_held_against_the_model_with_the_facts_of_its_object(self, world, field: str) -> None:
+        """The import writes both from the object, never the archive's word: a stored row without one still imports.
+
+        The read-back streams the objects and holds no bytes; it must not refuse what the import accepts.
+        """
+        service = world.build(_ArchiveStore(attachments=_photo_without(world, field)))
+
+        done = _export(world, service)
+
+        assert done.status == "completed", done
+        archive = io.BytesIO()
+        run_async(service.write_archive(world.tenants.get_by_key("t-1"), archive, max_bytes=None))
+        service._verified_archive(archive)  # the import's own verification accepts the same archive
+
+    def test_the_same_tenant_with_rows_the_model_reads_completes(self, world) -> None:
+        """The control: the plant, its catalogue reference and a streamed photo are not what refuses."""
+        store = _ArchiveStore(plants=[_plant_row("p1", failure_cause_class="pest_soil")], attachments=_photos(world, 1))
+
+        done = _export(world, world.build(store))
+
+        assert done.status == "completed", done
+        assert done.counts["collections/plant_instances.jsonl"] == 1
+
+    def test_the_import_refuses_that_archive_with_the_same_entries(self, world) -> None:
+        """One check for both: what the export's record names is what the import's record would name."""
+        rows = [_plant_row(f"p{i}", failure_cause_class=_RETIRED) for i in range(3)]
+        service = world.build(_ArchiveStore(plants=rows))
+        exported = _export(world, service)
+        archive = io.BytesIO()
+        run_async(service.write_archive(world.tenants.get_by_key("t-1"), archive, max_bytes=None))
+
+        accepted = _upload(service, archive.getvalue())
+        imported = run_async(service.run_import(accepted.key or ""))
+
+        assert imported is not None and imported.failure_reason == "IMPORT_DOCUMENT_INVALID"
+        assert exported.failure_entries == imported.failure_entries
+        assert exported.failure_entries == [f"plant_instances/p{i}: failure_cause_class" for i in range(3)]
+
+    def test_the_entries_stop_at_the_imports_cap(self, world) -> None:
+        from app.domain.models.tenant_export import MAX_FAILURE_ENTRIES
+
+        rows = [_plant_row(f"p{i:04}", failure_cause_class=_RETIRED) for i in range(MAX_FAILURE_ENTRIES + 5)]
+
+        done = _export(world, world.build(_ArchiveStore(plants=rows)))
+
+        assert done.failure_reason == "not_importable"
+        assert len(done.failure_entries) == MAX_FAILURE_ENTRIES
+
+    def test_a_catalogue_row_this_installation_lacks_ends_the_export_not_importable(self, world) -> None:
+        """The check rewrites a row against this installation's catalogue, as the import does, and refuses alike."""
+        done = _export(world, world.build(_ArchiveStore(plants=[_plant_row("p1", species_key="sp-gone")])))
+
+        assert (done.status, done.failure_reason) == ("failed", "not_importable"), done
+        assert done.failure_entries == ["species/sp-gone"]
+
+    def test_the_check_keeps_the_run_alive(self, world, monkeypatch) -> None:
+        """The stale sweep ends a run whose heartbeat stopped: a long check beats like the writing does."""
+        import app.domain.engines.tenant_document_check as check
+
+        monkeypatch.setattr(check, "BEAT_EVERY_ROWS", 2)
+        service = world.build(_ArchiveStore(plants=[_plant_row(f"p{i}") for i in range(6)]))
+        beats: list[str] = []
+        real = service._require_readable_records
+
+        def counted(archive: Any, engine: Any, *, heartbeat: Any = None) -> None:
+            def beat() -> None:
+                beats.append("beat")
+                heartbeat()
+
+            real(archive, engine, heartbeat=beat)
+
+        monkeypatch.setattr(service, "_require_readable_records", counted)
+
+        assert _export(world, service).status == "completed"
+        assert len(beats) >= 3
 
 
 def _corrupt_zip() -> bytes:
