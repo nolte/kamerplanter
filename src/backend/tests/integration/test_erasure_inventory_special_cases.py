@@ -368,6 +368,23 @@ class TestAnImportRecordNamesAnErasedMemberNoMore:
             stored = database.collection(col.TENANT_IMPORT_REQUESTS).get(key)
             assert subject not in json.dumps(stored), stored
 
+    def test_a_record_started_before_the_list_shape_is_left_as_it_is(self, database):
+        """#3229 — a record still holding ``{archive key: grant}`` (started before the update) does not stop the
+        erasure, and the list rules do not touch it: it ends with its run (residual window, inventory SPEC-02)."""
+        subject = "legacy-member"
+        _insert_user(database, subject)
+        legacy = {subject: {"account_key": subject, "role": "lead", "admin_scopes": ["management"]}}
+        key = self._record(database, status="queued", fields={"started_by_user_key": "import-admin"})
+        database.collection(col.TENANT_IMPORT_REQUESTS).update({"_key": key, "member_grants": legacy})
+        before = database.collection(col.TENANT_IMPORT_REQUESTS).get(key)
+
+        _erase(database, subject)
+
+        after = database.collection(col.TENANT_IMPORT_REQUESTS).get(key)
+        assert after == before
+        read = ArangoTenantImportRequestRepository(database).get(key)
+        assert read is not None and read.grants_by_archive_key()[subject].account_key == subject
+
 
 class TestUnverifiedCleanupErasesThePersonalTenant:
     """#1700 review — the cleanup task used the narrow delete and left a name-bearing tenant.
