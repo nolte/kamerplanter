@@ -5749,9 +5749,10 @@ export type TenantImportStatus =
 
 /**
  * Phase of a running import (F-33) — `TenantImportPhase`: `validating` while the stored archive is
- * read and verified again, `writing` while the garden is founded and its rows are written.
+ * read and verified again, `writing` while the garden is founded and its rows are written,
+ * `readings` while the archive's raw readings are written and their hourly and daily values built (F-16).
  */
-export type TenantImportPhase = 'validating' | 'writing';
+export type TenantImportPhase = 'validating' | 'writing' | 'readings';
 
 /**
  * One member of the archive as the pre-check found it (F-17) — `TenantImportMemberResponse`.

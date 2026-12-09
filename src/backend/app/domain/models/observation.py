@@ -1,7 +1,34 @@
+import json
 from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+#: The longest ``metadata`` of a reading, as the tenant export writes it into ``timeseries/readings.csv``
+#: (``json.dumps(..., ensure_ascii=False, sort_keys=True)``): the CSV reader's cell limit
+#: (``csv.field_size_limit()``, 131072 characters). The ingest refuses more, so every stored reading fits the
+#: archive reader that the export's read-back and the import share (F-16 review).
+READING_METADATA_MAX_CHARS = 131_072
+
+#: The deepest nesting of a reading's ``metadata`` — the archive reader's JSON depth limit (``MAX_JSON_DEPTH``).
+READING_METADATA_MAX_DEPTH = 32
+
+
+def reading_metadata_problem(metadata: dict[str, Any]) -> str | None:
+    """Why *metadata* cannot travel in a tenant archive, or ``None`` (one check for ingest and archive reader)."""
+    text = json.dumps(metadata, ensure_ascii=False, sort_keys=True, default=str)
+    if len(text) > READING_METADATA_MAX_CHARS:
+        return f"the metadata is longer than {READING_METADATA_MAX_CHARS} characters"
+    stack: list[tuple[Any, int]] = [(metadata, 0)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > READING_METADATA_MAX_DEPTH:
+            return f"the metadata is nested deeper than {READING_METADATA_MAX_DEPTH}"
+        if isinstance(node, dict):
+            stack.extend((inner, depth + 1) for inner in node.values())
+        elif isinstance(node, list):
+            stack.extend((inner, depth + 1) for inner in node)
+    return None
 
 
 class SensorReading(BaseModel):

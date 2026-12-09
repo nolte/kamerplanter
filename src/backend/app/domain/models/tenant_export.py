@@ -54,9 +54,10 @@ type TenantImportStatus = Literal[
 ]
 
 #: The phase of a started run (F-33 acceptance-3): ``validating`` while the worker reads and verifies the stored
-#: upload again, ``writing`` from the moment it names the new tenant until the last row is written. ``None`` outside
-#: a run. (The readings phase comes with F-16.)
-type TenantImportPhase = Literal["validating", "writing"]
+#: upload again, ``writing`` from the moment it names the new tenant until the last row and object is written,
+#: ``readings`` while it writes the archive's raw readings and has their hourly and daily values built (F-16
+#: acceptance-7). ``None`` outside a run.
+type TenantImportPhase = Literal["validating", "writing", "readings"]
 
 #: F-33 (R6, decision 2026-11-17) — a pre-checked archive stays startable this long from its upload; the hourly sweep
 #: then deletes the upload and ends the record ``expired``. Counted from ``requested_at``, not from activity.
@@ -236,6 +237,21 @@ class TenantArchiveMember(BaseModel):
     joined_at: str | None = None
 
 
+class TenantArchiveReadings(BaseModel):
+    """What the reader found in ``timeseries/readings.csv`` (F-16): row counts per series and the first raw instant.
+
+    The rows themselves are never held: the reader checks the part's checksum and every row's shape while it
+    streams it, and the import streams it again from the stored archive to write it.
+    """
+
+    part: str
+    raw_rows: int = 0
+    hourly_rows: int = 0
+    daily_rows: int = 0
+    #: The earliest ``time`` of a ``raw`` row (any sensor) — where the import's cut-off is counted from.
+    first_raw: datetime | None = None
+
+
 class TenantArchive(BaseModel):
     """A verified, parsed archive (checksums and format checked before this exists).
 
@@ -260,9 +276,11 @@ class TenantArchive(BaseModel):
     #: archive another installation wrote, an unsigned one, or one changed after it was signed: its
     #: content is then only as trustworthy as the person who handed it over.
     verified: bool = False
-    #: Optional parts this reader lists but does not read (``timeseries/readings.csv``, #2138), with
-    #: the row count the manifest states — reported, never imported.
+    #: Optional ``timeseries/`` parts this reader checks but does not know (none in format 1 but the readings
+    #: part), with the row count the manifest states — reported, never imported.
     ignored_parts: dict[str, int] = Field(default_factory=dict)
+    #: ``timeseries/readings.csv`` as checked by the reader (F-16); ``None`` when the archive has none.
+    readings: TenantArchiveReadings | None = None
 
     @model_validator(mode="after")
     def _sizes_of_kept_objects(self) -> TenantArchive:

@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Generator
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.domain.models.observation import AggregatedReading, ArchivedReading, SensorReading
 
@@ -56,7 +56,24 @@ class IObservationRepository(ABC):
 
     @abstractmethod
     def delete_by_tenant(self, tenant_key: str) -> int:
-        """Delete every raw reading of the tenant (tenant deletion, #1769); returns the count removed."""
+        """Delete every raw reading of the tenant (tenant deletion, #1769); returns the count removed.
+
+        Like :meth:`delete_by_sensor`, it removes the tenant's hourly and daily buckets too and refreshes the
+        aggregates over the deleted period before it returns, inside the retention of each level (F-16
+        acceptance-9): no deleted period stays marked for a later refresh to rebuild other tenants' buckets from.
+        """
+
+    @abstractmethod
+    def raw_retention(self, *, now: datetime) -> timedelta:
+        """How long raw readings are kept, as the time-series database's effective policy says (F-16)."""
+
+    @abstractmethod
+    def refresh_imported_period(self, first: datetime, last: datetime) -> None:
+        """Build the hourly, then the daily buckets over raw rows just imported into ``[first, last]`` (F-16)."""
+
+    def stores_readings(self) -> bool:
+        """Whether readings written here are kept — ``False`` for the stand-in without a time-series database."""
+        return True
 
     @abstractmethod
     def iter_tenant_readings(self, tenant_key: str, *, page_size: int) -> Generator[list[ArchivedReading]]:

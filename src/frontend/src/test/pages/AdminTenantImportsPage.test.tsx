@@ -1064,6 +1064,9 @@ describe('AdminTenantImportsPage — the import list (F-33)', () => {
       .mockResolvedValueOnce([
         listEntry({ status: 'running', phase: 'writing', completed_at: null }),
       ])
+      .mockResolvedValueOnce([
+        listEntry({ status: 'running', phase: 'readings', completed_at: null }),
+      ])
       .mockResolvedValue([listEntry()]);
     await renderPage();
 
@@ -1076,6 +1079,15 @@ describe('AdminTenantImportsPage — the import list (F-33)', () => {
     await waitFor(() =>
       expect(screen.getByTestId('tenant-import-list-phase-imp-1')).toHaveTextContent(
         'Phase: Datensätze schreiben',
+      ),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TENANT_IMPORT_LIST_POLL_MS);
+    });
+    // F-16 acceptance-7: while the readings are written and their hourly and daily values built.
+    await waitFor(() =>
+      expect(screen.getByTestId('tenant-import-list-phase-imp-1')).toHaveTextContent(
+        'Phase: Messwerte',
       ),
     );
     await act(async () => {

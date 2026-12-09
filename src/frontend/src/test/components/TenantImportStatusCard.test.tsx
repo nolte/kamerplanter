@@ -99,7 +99,16 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
           status: 'completed',
           target_tenant_key: 't-new',
           plan_key: 'community',
-          report: { plant_instances: 12, sites: 1, locations: 3 },
+          report: {
+            plant_instances: 12,
+            sites: 1,
+            locations: 3,
+            // F-16: listed, never counted as written.
+            'readings:raw': 40,
+            'skipped:readings:raw:before_cutoff': 7,
+            'not_imported:readings:hourly': 500,
+            nulled_references: 2,
+          },
           completed_at: '2026-10-12T08:05:00Z',
         }),
       );
@@ -117,13 +126,23 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
       await vi.advanceTimersByTimeAsync(TENANT_IMPORT_POLL_MS);
     });
 
-    expect(await screen.findByTestId('tenant-import-completed')).toHaveTextContent('16 Datensätze');
+    // 12 + 1 + 3 records and 40 raw readings; the skipped rows, the aggregates not imported and the cleared
+    // references are no records written (F-16).
+    expect(await screen.findByTestId('tenant-import-completed')).toHaveTextContent('56 Datensätze');
     expect(screen.getByTestId('tenant-import-status-chip')).toHaveTextContent('Abgeschlossen');
     const report = screen.getByTestId('tenant-import-report');
     const rows = within(report)
       .getAllByRole('term')
       .map((term) => term.textContent);
-    expect(rows).toEqual(['locations', 'plant_instances', 'sites']);
+    expect(rows).toEqual([
+      'locations',
+      'not_imported:readings:hourly',
+      'nulled_references',
+      'plant_instances',
+      'readings:raw',
+      'sites',
+      'skipped:readings:raw:before_cutoff',
+    ]);
     expect(screen.getByTestId('tenant-import-report-row-plant_instances')).toHaveTextContent('12');
     expect(screen.getByTestId('tenant-import-open-tenant')).toHaveAttribute(
       'href',
@@ -393,6 +412,20 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     expect(await screen.findByTestId('tenant-import-phase')).toHaveTextContent(
       'Aktuell: Phase: Datensätze schreiben',
     );
+  });
+
+  it('names the readings phase in German and English (F-16 acceptance-7)', async () => {
+    getImport.mockResolvedValue(record({ status: 'running', phase: 'readings' }));
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-phase')).toHaveTextContent(
+      'Aktuell: Phase: Messwerte',
+    );
+    cleanup();
+    await i18n.changeLanguage('en');
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-phase')).toHaveTextContent('Phase: readings');
   });
 
   it('explains an expired pre-check: archive and member list deleted, nothing founded (F-33 acceptance-4)', async () => {

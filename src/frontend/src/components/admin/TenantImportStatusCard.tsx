@@ -22,7 +22,7 @@ import { isApiError } from '@/api/errors';
 import type { TenantImport, TenantImportStatus } from '@/api/types';
 import { formatDateTime, formatNumber } from '@/utils/formatting';
 import { compareCodes } from '@/utils/compareCodes';
-import { failureCodeKey, isActiveImport } from '@/utils/tenantImport';
+import { failureCodeKey, isActiveImport, isWrittenReportEntry } from '@/utils/tenantImport';
 
 /** How often the card asks again while the import is on its way. */
 export const TENANT_IMPORT_POLL_MS = 3000;
@@ -179,7 +179,12 @@ export default function TenantImportStatusCard({
     return Object.entries(state.record.report).sort(([a], [b]) => compareCodes(a, b));
   }, [state]);
 
-  const total = useMemo(() => reportRows.reduce((sum, [, count]) => sum + count, 0), [reportRows]);
+  /** Only what was written: skipped rows and parts not imported are listed, never counted (F-16). */
+  const total = useMemo(
+    () =>
+      reportRows.reduce((sum, [key, count]) => (isWrittenReportEntry(key) ? sum + count : sum), 0),
+    [reportRows],
+  );
 
   /** What the failure names (REQ-056 §8.4 v1.9); an older record carries only the catalogue list. */
   const failureEntries = useMemo(() => {

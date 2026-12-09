@@ -1,5 +1,6 @@
 from collections.abc import Generator
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
 import psycopg
@@ -8,7 +9,13 @@ from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from app.common.datetimes import floor_utc, now_utc
 from app.common.log_privacy import log_tenant
+from app.data_access.timescale.aggregate_refresh import (
+    effective_end_offsets,
+    effective_source_retentions,
+    refresh_aggregate_bounded,
+)
 from app.domain.interfaces.observation_repository import IObservationRepository
 from app.domain.models.observation import AggregatedReading, ArchivedReading, SensorReading
 
@@ -67,15 +74,25 @@ ORDER BY time DESC
 LIMIT 1
 """
 
+#: The raw deletes report what they removed and its period: the period is what the aggregates must be
+#: refreshed over afterwards (F-16 acceptance-9). Fixed text; the parameters are the keys.
 _DELETE_BY_SENSOR_SQL = """
-DELETE FROM sensor_readings
-WHERE sensor_key = %(sensor_key)s
-  AND tenant_key = %(tenant_key)s
+WITH deleted AS (
+    DELETE FROM sensor_readings
+    WHERE sensor_key = %(sensor_key)s
+      AND tenant_key = %(tenant_key)s
+    RETURNING time
+)
+SELECT count(*), min(time), max(time) FROM deleted
 """
 
 _DELETE_BY_TENANT_SQL = """
-DELETE FROM sensor_readings
-WHERE tenant_key = %(tenant_key)s
+WITH deleted AS (
+    DELETE FROM sensor_readings
+    WHERE tenant_key = %(tenant_key)s
+    RETURNING time
+)
+SELECT count(*), min(time), max(time) FROM deleted
 """
 
 #: The tenant export's reads (REQ-056 §8.3, #2138): every series NFR-011 still keeps, each bound to the
@@ -142,6 +159,30 @@ def resolve_aggregate_tables(cur: psycopg.Cursor) -> dict[str, tuple[str, str]]:
         msg = f"continuous aggregate(s) not found, cannot erase their buckets: {sorted(missing)}"
         raise RuntimeError(msg)
     return found
+
+
+_HOUR = timedelta(hours=1)
+_DAY = timedelta(days=1)
+
+
+@dataclass(frozen=True)
+class _Period:
+    """The first and the last instant of the rows one statement touched (both inclusive)."""
+
+    first: datetime
+    last: datetime
+
+    def union(self, other: _Period | None) -> _Period:
+        if other is None:
+            return self
+        return _Period(first=min(self.first, other.first), last=max(self.last, other.last))
+
+
+def _period(row: tuple[Any, ...] | None) -> tuple[int, _Period | None]:
+    """``(count, period)`` of a ``SELECT count(*), min(…), max(…)`` row; no period when nothing was touched."""
+    if row is None or not row[0]:
+        return 0, None
+    return int(row[0]), _Period(first=row[1], last=row[2])
 
 
 def _prepare_params(reading: SensorReading) -> dict:
@@ -239,41 +280,108 @@ class TimescaleObservationRepository(IObservationRepository):
             return None
         return SensorReading(**row)
 
-    def _purge_aggregates(self, cur: psycopg.Cursor, tenant_key: str, sensor_key: str | None = None) -> int:
+    def _purge_aggregates(
+        self, cur: psycopg.Cursor, tenant_key: str, sensor_key: str | None = None
+    ) -> tuple[int, _Period | None]:
         """Delete the tenant's (or one sensor's) buckets from the continuous aggregates (#1793).
 
         Deleting raw rows does not reach them: a bucket is only recomputed when a
         refresh covers its range, and the policies cover the last 3 hours /
         3 days. Buckets older than the raw retention (90 days) cannot be
-        recomputed at all — the raw rows they were built from are gone — which is
-        also why *refreshing* the deleted window is not the fix: it would leave
-        those buckets behind, and a wider refresh would wipe other tenants'
-        history for the same reason. The buckets are therefore deleted
-        explicitly from the materialisation tables, by the grouping columns
-        (``tenant_key``, ``sensor_key``) the aggregates carry.
+        recomputed at all — the raw rows they were built from are gone. The
+        buckets are therefore deleted explicitly from the materialisation tables,
+        by the grouping columns (``tenant_key``, ``sensor_key``) the aggregates
+        carry.
 
         Runs on the caller's cursor, so the raw delete and this one commit or
-        roll back together. A policy refresh that is already running on a
-        snapshot from before the raw delete can still re-materialise a bucket of
-        the hot window (last 3 hours / 3 days) after this commit; the raw delete
-        has logged an invalidation for that range, so the next policy run removes
-        it again, and the erasure record's retry repeats this idempotent delete.
-        A pending invalidation of the deleted raw range is
-        harmless: the next refresh recomputes from raw rows that no longer exist
-        and materialises nothing for the deleted tenant.
+        roll back together. Returns the buckets removed and the period of the
+        **hourly** ones: deleting an hourly bucket marks its day for
+        ``sensor_daily`` (measured on TimescaleDB 2.32.1, F-16), so the caller
+        refreshes the daily level over it (:meth:`_refresh_deleted`).
         """
         found = resolve_aggregate_tables(cur)
         total = 0
+        hourly: _Period | None = None
         for view in AGGREGATE_VIEWS:
             schema, table = found[view]
-            query = sql.SQL("DELETE FROM {} WHERE tenant_key = %(tenant_key)s").format(sql.Identifier(schema, table))
+            condition: sql.Composable = sql.SQL("tenant_key = %(tenant_key)s")
             params = {"tenant_key": tenant_key}
             if sensor_key is not None:
-                query += sql.SQL(" AND sensor_key = %(sensor_key)s")
+                condition = sql.SQL("{} AND sensor_key = %(sensor_key)s").format(condition)
                 params["sensor_key"] = sensor_key
-            cur.execute(query, params)
-            total += cur.rowcount
-        return total
+            query = sql.SQL(
+                "WITH deleted AS (DELETE FROM {} WHERE {} RETURNING bucket) "
+                "SELECT count(*), min(bucket), max(bucket) FROM deleted"
+            ).format(sql.Identifier(schema, table), condition)
+            count, period = _period(cur.execute(query, params).fetchone())
+            total += count
+            if view == "sensor_hourly":
+                hourly = period
+        return total, hourly
+
+    def _refresh_deleted(self, raw: _Period | None, hourly: _Period | None) -> None:
+        """Refresh what a raw delete left marked (F-16 acceptance-9) — the one place every delete goes through.
+
+        A raw delete marks its period for ``sensor_hourly``; deleting hourly buckets marks their days for
+        ``sensor_daily``. Left open, the next refresh over such a period rebuilds the buckets of **every**
+        tenant there, and where the level below holds no rows any more it deletes them (measured, F-16 /
+        #3172). So the delete refreshes its own period at once: ``sensor_hourly`` over the deleted raw rows'
+        hours, then ``sensor_daily`` over the days of the deleted raw rows and hourly buckets — each
+        clamped by :func:`refresh_aggregate_bounded` to the effective retention of its source level
+        (hourly only inside the raw retention, daily only inside the hourly one), so no tenant's older
+        history is rebuilt from nothing. Runs after the delete committed: a refresh cannot run in a
+        transaction and must see the delete.
+        """
+        if raw is None and hourly is None:
+            return
+        self._refresh_periods(hourly_period=raw, daily_period=raw.union(hourly) if raw is not None else hourly)
+
+    def _refresh_periods(self, *, hourly_period: _Period | None, daily_period: _Period | None) -> None:
+        """``sensor_hourly`` over the hours of *hourly_period*, then ``sensor_daily`` over the days of *daily_period*.
+
+        Each window is widened outward to whole buckets (a refresh refuses a window smaller than one bucket)
+        and then clamped to the retention of its source level as the database enforces it now, and its end to the
+        last bucket the refresh policy has already passed (``end_offset``): the still filling hour or day is the
+        policy's (its start offset covers it on its next runs), never materialised early for every tenant.
+        """
+        now = now_utc()
+        windows: list[tuple[str, datetime, datetime]] = []
+        if hourly_period is not None:
+            windows.append(
+                ("sensor_hourly", floor_utc(hourly_period.first, _HOUR), floor_utc(hourly_period.last, _HOUR) + _HOUR)
+            )
+        if daily_period is not None:
+            windows.append(
+                ("sensor_daily", floor_utc(daily_period.first, _DAY), floor_utc(daily_period.last, _DAY) + _DAY)
+            )
+        with self._pool.connection() as conn:
+            conn.autocommit = True
+            try:
+                for view, start, end in windows:
+                    try:
+                        retention = effective_source_retentions(conn, now=now)
+                        end_offset = effective_end_offsets(conn, now=now)
+                        refresh_aggregate_bounded(
+                            conn,
+                            view,
+                            start,
+                            end,
+                            now=now,
+                            source_retention=retention[view],
+                            end_offset=end_offset[view],
+                        )
+                    except Exception:
+                        # The period is lost once this returns (a repeated delete removes nothing): name it, so an
+                        # operator can refresh it by hand inside the retention.
+                        logger.error(
+                            "aggregate_refresh_after_change_failed",
+                            view=view,
+                            start=start.isoformat(),
+                            end=end.isoformat(),
+                        )
+                        raise
+            finally:
+                conn.autocommit = False
 
     def delete_by_sensor(
         self,
@@ -290,11 +398,11 @@ class TimescaleObservationRepository(IObservationRepository):
             raise ValueError(msg)
         params = {"sensor_key": sensor_key, "tenant_key": tenant_key}
         with self._pool.connection() as conn, conn.cursor() as cur:
-            cur.execute(_DELETE_BY_SENSOR_SQL, params)
-            count = cur.rowcount
-            aggregates = self._purge_aggregates(cur, tenant_key, sensor_key)
+            count, raw = _period(cur.execute(_DELETE_BY_SENSOR_SQL, params).fetchone())
+            aggregates, hourly = self._purge_aggregates(cur, tenant_key, sensor_key)
             conn.commit()
         logger.info("sensor_aggregates_deleted", sensor_key=sensor_key, buckets=aggregates)
+        self._refresh_deleted(raw, hourly)
         return count
 
     def delete_by_tenant(self, tenant_key: str) -> int:
@@ -304,18 +412,44 @@ class TimescaleObservationRepository(IObservationRepository):
         stamped from the tenant context), but the caller validates it anyway.
         Returns the raw rows removed; the aggregate buckets are removed in the
         same transaction whether or not any raw row was left (a tenant whose raw
-        data all aged out still has up to 5 years of daily buckets).
+        data all aged out still has up to 5 years of daily buckets). After the
+        commit the deleted period is refreshed (:meth:`_refresh_deleted`, F-16).
+        Every tenant deletion, the rollback of a failed import and the sweep of an
+        abandoned one come through here.
         """
         if not tenant_key:
             msg = "delete_by_tenant needs a tenant key"
             raise ValueError(msg)
         with self._pool.connection() as conn, conn.cursor() as cur:
-            cur.execute(_DELETE_BY_TENANT_SQL, {"tenant_key": tenant_key})
-            count = cur.rowcount
-            aggregates = self._purge_aggregates(cur, tenant_key)
+            count, raw = _period(cur.execute(_DELETE_BY_TENANT_SQL, {"tenant_key": tenant_key}).fetchone())
+            aggregates, hourly = self._purge_aggregates(cur, tenant_key)
             conn.commit()
         logger.info("tenant_aggregates_deleted", tenant=log_tenant(tenant_key), buckets=aggregates)
+        self._refresh_deleted(raw, hourly)
         return count
+
+    def raw_retention(self, *, now: datetime) -> timedelta:
+        """The raw retention ``sensor_readings`` is kept under, as its effective policy says (F-16 acceptance-2)."""
+        with self._pool.connection() as conn:
+            conn.autocommit = True
+            try:
+                return effective_source_retentions(conn, now=now)["sensor_hourly"]
+            finally:
+                conn.autocommit = False
+
+    def refresh_imported_period(self, first: datetime, last: datetime) -> None:
+        """Build the hourly, then the daily buckets of raw rows just written into ``[first, last]`` (F-16 acceptance-4).
+
+        The import writes raw rows only from its cut-off on — a UTC day start inside the raw retention — so
+        every tenant still has its raw rows in this period, and rebuilding its buckets there changes nothing
+        for anyone else (measured, feature file F-16). The windows are the period's hours and days, clamped
+        like every refresh (:meth:`_refresh_periods`).
+        """
+        if last < first:
+            msg = "refresh_imported_period needs first <= last"
+            raise ValueError(msg)
+        period = _Period(first=first, last=last)
+        self._refresh_periods(hourly_period=period, daily_period=period)
 
     def iter_tenant_readings(self, tenant_key: str, *, page_size: int) -> Generator[list[ArchivedReading]]:
         """The tenant's raw rows, then its hourly and daily buckets, *page_size* rows at a time (#2138).

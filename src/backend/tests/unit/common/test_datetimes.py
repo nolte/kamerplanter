@@ -50,3 +50,47 @@ class TestEnsureAwareUtc:
         result = ensure_aware_utc("2026-07-03T12:00:00")
         assert result == datetime(2026, 7, 3, 12, 0, 0, tzinfo=UTC)
         assert result.tzinfo == UTC
+
+
+class TestTheBucketFloorIsUtc:
+    """F-16 review — one floor for every hour and day bucket (import cut-off, delete and import refresh windows,
+    the refresh clamp); a zoned instant is normalised to UTC before the arithmetic."""
+
+    def test_an_instant_just_after_the_spring_change_floors_to_its_utc_day_and_hour(self) -> None:
+        from datetime import timedelta
+        from zoneinfo import ZoneInfo
+
+        from app.common.datetimes import floor_utc
+
+        # 2026-03-29 03:30 CEST = 01:30 UTC; wall-clock arithmetic would land on the non-existent 02:00 local.
+        value = datetime(2026, 3, 29, 3, 30, tzinfo=ZoneInfo("Europe/Berlin"))
+
+        assert floor_utc(value, timedelta(days=1)) == datetime(2026, 3, 29, tzinfo=UTC)
+        assert floor_utc(value, timedelta(hours=1)) == datetime(2026, 3, 29, 1, tzinfo=UTC)
+        assert floor_utc(value, timedelta(days=1)).tzinfo is UTC
+
+    def test_an_instant_in_the_autumn_fold_floors_by_its_offset(self) -> None:
+        from datetime import timedelta
+        from zoneinfo import ZoneInfo
+
+        from app.common.datetimes import ceil_utc, floor_utc
+
+        berlin = ZoneInfo("Europe/Berlin")
+        first = datetime(2026, 10, 25, 2, 30, tzinfo=berlin, fold=0)  # 00:30 UTC
+        second = datetime(2026, 10, 25, 2, 30, tzinfo=berlin, fold=1)  # 01:30 UTC
+
+        assert floor_utc(first, timedelta(hours=1)) == datetime(2026, 10, 25, 0, tzinfo=UTC)
+        assert floor_utc(second, timedelta(hours=1)) == datetime(2026, 10, 25, 1, tzinfo=UTC)
+        assert ceil_utc(second, timedelta(days=1)) == datetime(2026, 10, 26, tzinfo=UTC)
+
+    def test_a_naive_instant_and_a_non_positive_width_are_refused(self) -> None:
+        from datetime import timedelta
+
+        import pytest
+
+        from app.common.datetimes import floor_utc
+
+        with pytest.raises(ValueError, match="timezone-aware"):
+            floor_utc(datetime(2026, 1, 1), timedelta(hours=1))  # noqa: DTZ001
+        with pytest.raises(ValueError, match="positive"):
+            floor_utc(datetime(2026, 1, 1, tzinfo=UTC), timedelta(0))
