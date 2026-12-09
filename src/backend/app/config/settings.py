@@ -226,6 +226,24 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
 
+    @field_validator("cors_origins")
+    @classmethod
+    def _cors_origins_forbid_wildcard(cls, value: list[str]) -> list[str]:
+        """Refuse ``"*"`` in ``CORS_ORIGINS``: this API always answers with credentials (SEC-002).
+
+        ``main.py`` registers ``CORSMiddleware`` with ``allow_credentials=True``. When the
+        origin list contains ``"*"``, Starlette stops sending a literal ``*`` and instead
+        reflects the request's own ``Origin`` back while still setting
+        ``Access-Control-Allow-Credentials: true`` — so any website could read a signed-in
+        user's cross-origin responses, carried by the HttpOnly refresh cookie. ``"*"`` is
+        never compatible with credentials, so it is refused at load: the operator must list
+        explicit origins (per-subdomain matching belongs in an ``allow_origin_regex``, not here).
+        """
+        if "*" in value:
+            msg = "CORS_ORIGINS must list explicit origins; '*' is refused because the API sends credentials"
+            raise ValueError(msg)
+        return value
+
     # REQ-027 Light-Modus
     kamerplanter_mode: Literal["light", "full"] = "full"
 
