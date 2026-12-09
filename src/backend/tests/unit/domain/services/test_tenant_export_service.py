@@ -28,6 +28,7 @@ from app.common.enums import AdminScope, EntitlementDimension, SecurityAuditActi
 from app.common.exceptions import (
     ExportAlreadyRunningError,
     ForbiddenError,
+    ImportNotStartableError,
     KamerplanterError,
     NotFoundError,
     PayloadTooLargeError,
@@ -702,8 +703,14 @@ def _archive_bytes(
     tenant: dict[str, Any] | None = None,
     site: dict[str, Any] | None = None,
     collections: dict[str, list[dict[str, Any]]] | None = None,
+    readings: list[Any] | None = None,
 ) -> bytes:
-    from app.domain.engines.tenant_export_engine import TenantArchiveWriter
+    from app.domain.engines.tenant_export_engine import (
+        READINGS_COLUMNS,
+        READINGS_NAME,
+        TenantArchiveWriter,
+        readings_csv_rows,
+    )
 
     buffer = io.BytesIO()
     writer = TenantArchiveWriter(buffer, max_bytes=None)
@@ -728,6 +735,8 @@ def _archive_bytes(
             or [{"user_key": "old-lead", "role": "lead", "admin_scopes": ["management"], "joined_at": "2026-01-01"}]
         ],
     )
+    if readings:
+        writer.write_csv(READINGS_NAME, READINGS_COLUMNS, [readings_csv_rows(readings)])
     for path, data in (objects or {}).items():
         writer.write_object(path, data)
     writer.finish({"format": "kamerplanter-tenant-export/1", "source_tenant_key": "t-src"}, signing_key=signing_key)
@@ -1454,45 +1463,112 @@ class TestReadingsTravelAsAnOptionalPart:
         assert readings.closed  # and the read was closed (its connection returned), not abandoned
 
 
-class TestAFormatOneReaderIgnoresTheReadings:
+def _with_part(archive: bytes, name: str, data: bytes, *, stated: bytes | None = None, listed: bool = True) -> bytes:
+    """*archive* with one more part *name*; *stated* is what the manifest's hash covers (default: the part)."""
+    import hashlib
+    import json
+    import zipfile
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(archive)) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        manifest = json.loads(source.read("manifest.json"))
+        if listed:
+            manifest["files"][name] = {
+                "rows": 7,
+                "sha256": hashlib.sha256(stated if stated is not None else data).hexdigest(),
+            }
+        for entry in source.namelist():
+            if entry != "manifest.json":
+                target.writestr(entry, source.read(entry))
+        target.writestr(name, data)
+        target.writestr("manifest.json", json.dumps(manifest))
+    return out.getvalue()
+
+
+def _readings_csv(*readings: Any) -> bytes:
+    """``timeseries/readings.csv`` as the export writes it, for *readings* (:func:`_reading`)."""
+    import csv
+
+    from app.domain.engines.tenant_export_engine import READINGS_COLUMNS, readings_csv_rows
+
+    buffer = io.StringIO()
+    out = csv.writer(buffer, lineterminator="\r\n")
+    out.writerow(READINGS_COLUMNS)
+    out.writerows(readings_csv_rows(readings))
+    return buffer.getvalue().encode("utf-8")
+
+
+class TestTheReaderChecksTheReadingsPart:
+    """F-16 — the readings part is streamed, its checksum compared and every row's shape checked."""
+
     @staticmethod
     def _with_readings(csv_bytes: bytes, *, stated: bytes | None = None, listed: bool = True) -> bytes:
-        """A signed archive with a readings part; *stated* is what the manifest's hash covers (default: the part)."""
-        import hashlib
-        import json
-        import zipfile
+        return _with_part(
+            _archive_bytes(signing_key=None), "timeseries/readings.csv", csv_bytes, stated=stated, listed=listed
+        )
 
-        base = io.BytesIO(_archive_bytes(signing_key=None))
-        out = io.BytesIO()
-        with zipfile.ZipFile(base) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
-            manifest = json.loads(source.read("manifest.json"))
-            if listed:
-                manifest["files"]["timeseries/readings.csv"] = {
-                    "rows": 7,
-                    "sha256": hashlib.sha256(stated if stated is not None else csv_bytes).hexdigest(),
-                }
-            for name in source.namelist():
-                if name != "manifest.json":
-                    target.writestr(name, source.read(name))
-            target.writestr("timeseries/readings.csv", csv_bytes)
-            target.writestr("manifest.json", json.dumps(manifest))
-        return out.getvalue()
-
-    def test_an_archive_with_readings_is_read_and_the_part_is_reported(self) -> None:
+    def test_an_archive_with_readings_is_read_and_surveyed(self) -> None:
         from app.domain.engines.tenant_export_engine import read_tenant_archive
 
-        archive = read_tenant_archive(io.BytesIO(self._with_readings(b"series,time\nraw,x\n")))
+        first = NOW - timedelta(days=3)
+        part = _readings_csv(
+            _reading(time=NOW), _reading(time=first), _reading("hourly"), _reading("daily"), _reading("daily")
+        )
+        archive = read_tenant_archive(io.BytesIO(self._with_readings(part)))
 
-        assert archive.ignored_parts == {"timeseries/readings.csv": 7}
-        assert "timeseries/readings.csv" not in archive.objects
+        assert archive.readings is not None
+        assert (archive.readings.raw_rows, archive.readings.hourly_rows, archive.readings.daily_rows) == (2, 1, 2)
+        assert archive.readings.first_raw == first
+        assert archive.ignored_parts == {}  # read, not ignored
+        assert "timeseries/readings.csv" not in archive.objects  # streamed, never held
 
-    def test_the_part_is_never_decompressed(self) -> None:
-        """A part whose bytes do not match its hash still reads: nothing of it was decompressed or used."""
-        from app.domain.engines.tenant_export_engine import read_tenant_archive
+    def test_a_readings_part_with_a_wrong_checksum_is_refused(self) -> None:
+        """acceptance-3 (reader) — until F-16 the part was skipped before its checksum was compared."""
+        from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
 
-        archive = read_tenant_archive(io.BytesIO(self._with_readings(b"real", stated=b"something else")))
+        part = _readings_csv(_reading())
+        with pytest.raises(TenantArchiveError) as refused:
+            read_tenant_archive(io.BytesIO(self._with_readings(part, stated=part + b"tampered")))
 
-        assert archive.ignored_parts == {"timeseries/readings.csv": 7}
+        assert refused.value.code == "IMPORT_CHECKSUM_MISMATCH"
+        assert refused.value.entries == ["timeseries/readings.csv"]
+
+    def test_a_damaged_part_that_does_not_parse_is_a_checksum_mismatch_first(self) -> None:
+        from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
+
+        with pytest.raises(TenantArchiveError) as refused:
+            read_tenant_archive(io.BytesIO(self._with_readings(b"\xff\xfe garbage", stated=b"what was signed")))
+
+        assert refused.value.code == "IMPORT_CHECKSUM_MISMATCH"
+
+    @pytest.mark.parametrize(
+        ("part", "reason"),
+        [
+            (b"series,time\r\nraw,x\r\n", "the columns are not the readings columns"),
+            (_readings_csv(_reading()).replace(b"+00:00", b""), "row 1: the time carries no offset"),
+            (_readings_csv(_reading(quality_score=1.5)), "row 1: the quality score lies outside 0 to 1"),
+            (_readings_csv(_reading(sensor_key="s" * 65)), "row 1: sensor_key is longer than 64 characters"),
+            (_readings_csv(_reading(), _reading("hourly", sample_count=None)), "row 2: an hourly or daily value"),
+            (_readings_csv(_reading()) + b"raw,2026\r\n", "row 2 has the wrong number of cells"),
+        ],
+        ids=["columns", "naive-time", "quality", "width", "aggregate-shape", "cells"],
+    )
+    def test_a_malformed_part_is_refused_naming_the_row(self, part: bytes, reason: str) -> None:
+        from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
+
+        with pytest.raises(TenantArchiveError) as refused:
+            read_tenant_archive(io.BytesIO(self._with_readings(part)))
+
+        assert refused.value.code == "IMPORT_FORMAT_UNSUPPORTED"
+        assert reason in str(refused.value)
+
+    def test_a_formula_prefix_is_stripped_on_the_way_back(self) -> None:
+        from app.domain.engines.tenant_export_engine import iter_archive_readings
+
+        part = _readings_csv(_reading(unit="=x", source="+y", metadata={"k": "v"}))
+        [[reading]] = list(iter_archive_readings(io.BytesIO(self._with_readings(part)), page_size=10))
+
+        assert (reading.unit, reading.source, reading.metadata) == ("=x", "+y", {"k": "v"})
 
     def test_an_unlisted_readings_part_is_refused(self) -> None:
         from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
@@ -1503,15 +1579,35 @@ class TestAFormatOneReaderIgnoresTheReadings:
         assert refused.value.code == "IMPORT_CHECKSUM_MISMATCH"
         assert refused.value.entries == ["unlisted:timeseries/readings.csv"]
 
-    def test_a_readings_part_larger_than_one_object_does_not_refuse_the_import(self) -> None:
-        """The per-entry bound protects what is held in memory; the readings part never is."""
+    def test_an_unknown_timeseries_part_is_checked_and_reported_not_imported(self) -> None:
         from app.domain.engines.tenant_export_engine import read_tenant_archive
 
-        big = b"raw,2026-10-11T12:00:00+00:00\n" * 40_000  # ~1.2 MB, past a 1 MB entry bound
-        archive = read_tenant_archive(io.BytesIO(self._with_readings(big)), max_entry_bytes=1024 * 1024)
+        archive = read_tenant_archive(
+            io.BytesIO(_with_part(_archive_bytes(signing_key=None), "timeseries/other.csv", b"x"))
+        )
 
-        assert archive.ignored_parts == {"timeseries/readings.csv": 7}
+        assert archive.ignored_parts == {"timeseries/other.csv": 7}
+        assert archive.readings is None
 
+    def test_a_readings_part_larger_than_one_object_does_not_refuse_the_import(self) -> None:
+        """The per-entry bound protects what is held in memory; the readings part never is (only the archive limit)."""
+        from app.domain.engines.tenant_export_engine import read_tenant_archive
+
+        part = _readings_csv(*(_reading(time=NOW - timedelta(minutes=i)) for i in range(15_000)))
+        assert len(part) > 1024 * 1024
+        archive = read_tenant_archive(io.BytesIO(self._with_readings(part)), max_entry_bytes=1024 * 1024)
+
+        assert archive.readings is not None and archive.readings.raw_rows == 15_000
+
+    def test_a_deflate_bomb_in_the_readings_part_is_refused_by_its_ratio(self) -> None:
+        from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
+
+        bomb = b"0" * (25 * 1024 * 1024)
+        with pytest.raises(TenantArchiveError, match="compression ratio"):
+            read_tenant_archive(io.BytesIO(self._with_readings(bomb)))
+
+
+class TestTheExportReadIsClosedEarly:
     def test_the_read_is_closed_when_the_limit_stops_it_not_when_the_error_is_collected(self, world) -> None:
         """While the error (and its traceback, which holds the writer's frames) is alive, the read is already closed."""
         from app.domain.engines.tenant_export_engine import ArchiveTooLargeError
@@ -3695,3 +3791,192 @@ class TestTheMemberPreviewEndsWithTheRecord:
         world.clock.now = NOW + timedelta(days=31)
         assert run_async(service.expire())["purged"] == 1
         assert world.imports.rows == {} and _listed(service) == []
+
+
+# ── F-16 (#3140) — the archive's raw readings are written into the new tenant ──
+
+
+#: The archive's one sensor; ``sen-gone`` is a sensor key with no sensor in the archive.
+_SENSOR_ROW = {"_key": "sen-1", "name": "Thermometer", "metric_type": "temperature", "site_key": "s1"}
+
+
+class _WritingStore(_Store):
+    """The store of a run that gets past the founding: every insert is accepted and named."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.inserted: dict[str, int] = {}
+
+    def insert_documents(self, collection: str, documents: list[dict[str, Any]]) -> list[str]:
+        self.inserted[collection] = self.inserted.get(collection, 0) + len(documents)
+        return [str(document["_key"]) for document in documents]
+
+
+class _ImportedReadings:
+    """The time-series side of an import: records what was written, the window refreshed and the run's phase then."""
+
+    def __init__(self, imports: _Imports, *, retention: timedelta = timedelta(days=90)) -> None:
+        self._imports = imports
+        self.retention = retention
+        self.written: list[Any] = []
+        self.refreshed: list[tuple[datetime, datetime]] = []
+        self.phases: list[tuple[str, str | None]] = []
+
+    def _phase(self) -> str | None:
+        return next(iter(self._imports.rows.values())).phase
+
+    def stores_readings(self) -> bool:
+        return True
+
+    def raw_retention(self, *, now: datetime) -> timedelta:
+        return self.retention
+
+    def insert_batch(self, readings: list[Any]) -> int:
+        self.phases.append(("write", self._phase()))
+        self.written.extend(readings)
+        return len(readings)
+
+    def refresh_imported_period(self, first: datetime, last: datetime) -> None:
+        self.phases.append(("refresh", self._phase()))
+        self.refreshed.append((first, last))
+
+
+def _writing(world, monkeypatch, **extra: Any) -> TenantExportService:
+    """A service whose run founds and activates the tenant (the tenant service's writes are the integration tier's)."""
+    monkeypatch.setattr(world.tenant_service, "found_imported_tenant", lambda **_: None)
+    monkeypatch.setattr(world.tenant_service, "activate_imported_tenant", lambda key: None, raising=False)
+    return world.build(_WritingStore(), **extra)
+
+
+def _garden_readings() -> list[Any]:
+    """A garden three days old: its first, partial day, two later raw rows, one of a sensor not in the archive."""
+    first = datetime(2026, 10, 8, 12, 0, tzinfo=UTC)  # NOW - 3 days: the cut-off is 2026-10-09 00:00 UTC
+    return [
+        _reading(time=first),
+        _reading(time=first + timedelta(hours=6)),
+        _reading(time=datetime(2026, 10, 9, 6, 0, tzinfo=UTC), value=19.0),
+        _reading(time=datetime(2026, 10, 10, 6, 0, tzinfo=UTC), value=20.0),
+        _reading(time=datetime(2026, 10, 10, 7, 0, tzinfo=UTC), sensor_key="sen-gone"),
+        _reading("hourly", time=datetime(2026, 10, 9, 6, 0, tzinfo=UTC)),
+        _reading("daily", time=datetime(2026, 10, 9, tzinfo=UTC)),
+        _reading("daily", time=datetime(2026, 10, 10, tzinfo=UTC)),
+    ]
+
+
+def _readings_archive(**kw: Any) -> bytes:
+    return _archive_bytes(collections={"sensors": [_SENSOR_ROW]}, readings=_garden_readings(), **kw)
+
+
+class TestAWrongReadingsChecksumFailsThePreCheck:
+    def test_the_pre_check_ends_failed_and_the_import_is_not_startable(self, world) -> None:
+        """acceptance-3 — until F-16 the part was skipped before the comparison and the pre-check admitted it."""
+        good = _readings_archive(signing_key=None)
+        import zipfile
+
+        with zipfile.ZipFile(io.BytesIO(good)) as z:
+            part = z.read("timeseries/readings.csv")
+        # The same archive, its readings part altered after the manifest was written.
+        damaged = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(good)) as z, zipfile.ZipFile(damaged, "w", zipfile.ZIP_DEFLATED) as out:
+            for name in z.namelist():
+                out.writestr(
+                    name, part.replace(b"19.0", b"91.0") if name == "timeseries/readings.csv" else z.read(name)
+                )
+        service = world.build()
+
+        checked = _prechecked(service, damaged.getvalue())
+
+        assert (checked.status, checked.failure_reason) == ("failed", "IMPORT_CHECKSUM_MISMATCH")
+        assert checked.failure_entries == ["timeseries/readings.csv"]
+        with pytest.raises(ImportNotStartableError):
+            _start(service, checked.key or "")
+        assert world.tenant_service.founded == []
+
+
+class TestTheImportWritesTheRawReadings:
+    def test_raw_rows_from_the_cut_off_are_written_to_the_new_sensor_and_the_rest_is_counted(
+        self, world, monkeypatch
+    ) -> None:
+        """acceptance-1, -2, -6 (unit) — the mapping, both skip reasons and the report."""
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+        written = readings.written
+        assert [row.value for row in written] == [19.0, 20.0]
+        assert {row.tenant_key for row in written} == {finished.target_tenant_key}
+        assert {row.sensor_key for row in written} != {"sen-1"}  # the new sensor's key, never the archive's
+        assert len({row.sensor_key for row in written}) == 1
+        assert finished.report["readings:raw"] == 2
+        assert finished.report["skipped:readings:raw:before_cutoff"] == 2  # the first, partial day
+        assert finished.report["skipped:readings:raw:unknown_sensor"] == 1
+        assert finished.report["not_imported:readings:hourly"] == 1
+        assert finished.report["not_imported:readings:daily"] == 2
+        assert "not_imported:timeseries/readings.csv" not in finished.report
+        # acceptance-4 (unit) — the buckets are built over exactly the imported raw period.
+        assert readings.refreshed == [
+            (datetime(2026, 10, 9, 6, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC))
+        ]
+
+    def test_the_cut_off_follows_the_installations_raw_retention(self, world, monkeypatch) -> None:
+        """acceptance-2 — a retention of two days keeps only the rows from the day after tomorrow's horizon."""
+        readings = _ImportedReadings(world.imports, retention=timedelta(days=2))
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        # NOW - 2 days + 1 day = 2026-10-10 12:00 -> the cut-off is 2026-10-11 00:00: nothing of the archive is left.
+        assert finished.report["readings:raw"] == 0
+        assert finished.report["skipped:readings:raw:before_cutoff"] == 4
+        assert readings.written == [] and readings.refreshed == []
+
+    def test_the_list_shows_the_readings_phase_while_rows_are_written_and_buckets_built(
+        self, world, monkeypatch
+    ) -> None:
+        """acceptance-7 — the record's phase is ``readings`` at every write and at the refresh."""
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed"
+        assert readings.phases == [("write", "readings"), ("refresh", "readings")]
+        assert finished.phase is None
+
+    def test_without_a_time_series_database_the_import_succeeds_and_says_the_readings_were_skipped(
+        self, world, monkeypatch
+    ) -> None:
+        """acceptance-6 — ``readings=None`` is the wiring without TimescaleDB (``dependencies.py``)."""
+        service = _writing(world, monkeypatch, readings=None)
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed"
+        assert finished.report["skipped:no_timeseries_database:timeseries/readings.csv"] == 8
+        assert not any(key.startswith("readings:") for key in finished.report)
+
+    def test_the_null_repository_is_no_time_series_database_either(self, world, monkeypatch) -> None:
+        from app.data_access.timescale.null_observation_repository import NullObservationRepository
+
+        service = _writing(world, monkeypatch, readings=NullObservationRepository())
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert finished.report["skipped:no_timeseries_database:timeseries/readings.csv"] == 8
+
+    def test_a_failure_while_writing_readings_rolls_the_tenant_back(self, world, monkeypatch) -> None:
+        """acceptance-5 (unit) — the rollback is the tenant erasure (its ``delete_by_tenant`` refreshes, I-tier)."""
+        readings = _ImportedReadings(world.imports)
+
+        def broken(rows: list[Any]) -> int:
+            raise RuntimeError("the time-series database went away")
+
+        monkeypatch.setattr(readings, "insert_batch", broken)
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+        assert world.tenant_service.erased  # the half tenant went through the erasure inventory

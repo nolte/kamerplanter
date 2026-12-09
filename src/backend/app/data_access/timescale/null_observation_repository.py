@@ -1,6 +1,7 @@
 from collections.abc import Generator
-from datetime import datetime
+from datetime import datetime, timedelta
 
+from app.data_access.timescale.aggregate_refresh import RAW_RETENTION
 from app.domain.interfaces.observation_repository import IObservationRepository
 from app.domain.models.observation import AggregatedReading, ArchivedReading, SensorReading
 
@@ -58,6 +59,16 @@ class NullObservationRepository(IObservationRepository):
 
     def delete_by_tenant(self, tenant_key: str) -> int:
         return 0
+
+    def raw_retention(self, *, now: datetime) -> timedelta:
+        return RAW_RETENTION
+
+    def refresh_imported_period(self, first: datetime, last: datetime) -> None:
+        pass
+
+    def stores_readings(self) -> bool:
+        """Nothing written here is kept: an import reports its readings as skipped, not as imported."""
+        return False
 
     def iter_tenant_readings(self, tenant_key: str, *, page_size: int) -> Generator[list[ArchivedReading]]:
         """A deployment without TimescaleDB stores no reading, so a tenant has none to export."""

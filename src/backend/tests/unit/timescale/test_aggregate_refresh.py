@@ -191,3 +191,36 @@ def test_the_bounds_match_the_retention_policies_of_the_migrations() -> None:
     # and not shorter either (that would refuse a refresh the data still allows).
     assert _calendar_floor(intervals["sensor_readings"]) == RAW_RETENTION
     assert _calendar_floor(intervals["sensor_hourly"]) == HOURLY_RETENTION
+
+
+class TestTheEffectiveRetention:
+    """F-16 — the bound follows the retention policy the database enforces, not only the migration's constant."""
+
+    def test_a_longer_policy_moves_the_safe_start_back(self) -> None:
+        start = earliest_safe_start("sensor_hourly", now=NOW, source_retention=timedelta(days=180))
+
+        assert start == datetime(2026, 6, 8, 11, 0, tzinfo=UTC)
+
+    def test_a_shorter_policy_moves_it_forward(self) -> None:
+        window = bounded_refresh_window(
+            "sensor_hourly", NOW - timedelta(days=60), NOW, now=NOW, source_retention=timedelta(days=30)
+        )
+
+        assert window is not None and window.start == datetime(2026, 11, 5, 11, 0, tzinfo=UTC)
+
+    def test_a_non_positive_retention_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="must be positive"):
+            earliest_safe_start("sensor_daily", now=NOW, source_retention=timedelta(0))
+
+    def test_the_policies_are_read_per_source_level_and_a_missing_one_keeps_the_constant(self) -> None:
+        from app.data_access.timescale.aggregate_refresh import effective_source_retentions
+
+        conn = MagicMock()
+        conn.execute.return_value.fetchall.return_value = [("sensor_readings", 30 * 86400.0)]
+
+        found = effective_source_retentions(conn, now=NOW)
+
+        assert found == {"sensor_hourly": timedelta(days=30), "sensor_daily": HOURLY_RETENTION}
+        sql, params = conn.execute.call_args.args
+        assert "policy_retention" in sql and "drop_after" in sql
+        assert params == {"now": NOW, "relations": ["sensor_readings", "sensor_hourly"]}

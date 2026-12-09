@@ -107,10 +107,14 @@ class TestTimescaleAvailability:
 class TestTimescaleDeleteByTenant:
     """#1769 review GDPR-001 — tenant deletion removes the tenant's raw readings."""
 
-    def test_deletes_by_tenant_key_only_and_commits(self, repo, mock_pool):
+    def test_deletes_by_tenant_key_only_and_commits(self, repo, mock_pool, monkeypatch):
+        first, last = datetime(2026, 11, 1, 10, 5, tzinfo=UTC), datetime(2026, 11, 3, 8, 0, tzinfo=UTC)
+        hour = datetime(2026, 10, 30, 7, 0, tzinfo=UTC)
         mock_conn = MagicMock()
         mock_cursor = MagicMock()
-        mock_cursor.rowcount = 7
+        mock_cursor.execute.return_value = mock_cursor
+        # Raw delete, then the hourly and the daily bucket deletes (each ``count, min, max`` of what it removed).
+        mock_cursor.fetchone.side_effect = [(7, first, last), (3, hour, last), (1, hour, hour)]
         # The aggregate purge (#1793) resolves both materialisation tables first.
         mock_cursor.fetchall.return_value = [
             ("sensor_hourly", "_timescaledb_internal", "_materialized_hypertable_2"),
@@ -120,6 +124,12 @@ class TestTimescaleDeleteByTenant:
         mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
         mock_pool.connection.return_value.__enter__ = MagicMock(return_value=mock_conn)
         mock_pool.connection.return_value.__exit__ = MagicMock(return_value=False)
+        refreshed: list[tuple[object, object]] = []
+        monkeypatch.setattr(
+            repo,
+            "_refresh_periods",
+            lambda *, hourly_period, daily_period: refreshed.append((hourly_period, daily_period)),
+        )
 
         assert repo.delete_by_tenant("t-1") == 7
 
@@ -129,6 +139,27 @@ class TestTimescaleDeleteByTenant:
         assert "sensor_key" not in sql
         assert params == {"tenant_key": "t-1"}
         mock_conn.commit.assert_called_once()
+        # F-16 acceptance-9: the raw period for the hourly level, raw plus deleted hourly buckets for the daily one.
+        [(hourly, daily)] = refreshed
+        assert (hourly.first, hourly.last) == (first, last)
+        assert (daily.first, daily.last) == (hour, last)
+
+    def test_a_delete_that_removed_nothing_refreshes_nothing(self, repo, mock_pool, monkeypatch):
+        mock_conn = MagicMock()
+        mock_cursor = MagicMock()
+        mock_cursor.execute.return_value = mock_cursor
+        mock_cursor.fetchone.side_effect = [(0, None, None), (0, None, None), (0, None, None)]
+        mock_cursor.fetchall.return_value = [
+            ("sensor_hourly", "_timescaledb_internal", "_materialized_hypertable_2"),
+            ("sensor_daily", "_timescaledb_internal", "_materialized_hypertable_3"),
+        ]
+        mock_conn.cursor.return_value.__enter__ = MagicMock(return_value=mock_cursor)
+        mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+        mock_pool.connection.return_value.__enter__ = MagicMock(return_value=mock_conn)
+        mock_pool.connection.return_value.__exit__ = MagicMock(return_value=False)
+        monkeypatch.setattr(repo, "_refresh_periods", MagicMock(side_effect=AssertionError("nothing to refresh")))
+
+        assert repo.delete_by_tenant("t-1") == 0
 
     def test_refuses_an_empty_key(self, repo, mock_pool):
         with pytest.raises(ValueError):

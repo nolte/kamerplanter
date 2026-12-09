@@ -65,11 +65,20 @@ without having written anything (since v1.9 only there: the request no longer re
 **Readings** (REQ-056 §8.3): with TimescaleDB, the tenant's raw readings and hourly/daily buckets
 travel as the optional part ``timeseries/readings.csv``, streamed page by page from a read bound to the
 tenant (``IObservationRepository.iter_tenant_readings``) through the same writer and the same size limit
-as every other part. Without TimescaleDB there is no reader and no part. The import does not write
-readings (format 1's reader lists the part and reports its row count).
+as every other part. Without TimescaleDB there is no reader and no part.
 
-Not part of this slice (REQ-056 AK Stand, #2138): importing readings. Edges are not checked against a model
-(there are none); they stay under the importable-edge rules (§8.4 step 2).
+**Importing readings** (REQ-056 §8.4, F-16): the verification checks the part's checksum and every row's
+shape while streaming it (a mismatch fails the pre-check, ``IMPORT_CHECKSUM_MISMATCH``). After the documents
+and objects the run — phase ``readings`` — streams the part again from the stored archive (only the archive's
+size limit bounds it) and writes its **raw** rows to the new tenant's sensors
+(:class:`~app.domain.engines.tenant_readings_engine.RawReadingsImport`): rows of a sensor not in the archive and
+rows before the cut-off (:func:`~app.domain.engines.tenant_readings_engine.readings_cutoff`) are skipped and
+counted. It then has the hourly and daily values built over the imported raw period
+(``IObservationRepository.refresh_imported_period``). A failure rolls the readings back with everything else
+(the tenant erasure's ``delete_by_tenant``, which refreshes its own period). The archived hourly and daily values
+are reported as not imported (F-34); without TimescaleDB the report says the part was skipped.
+
+Edges are not checked against a model (there are none); they stay under the importable-edge rules (§8.4 step 2).
 """
 
 from __future__ import annotations
@@ -138,10 +147,12 @@ from app.domain.engines.tenant_export_engine import (
     TenantArchiveWriter,
     TenantExportEngine,
     archive_document,
+    iter_archive_readings,
     read_tenant_archive,
     readings_csv_rows,
 )
 from app.domain.engines.tenant_import_engine import TenantImportEngine, new_document_key
+from app.domain.engines.tenant_readings_engine import REPORT_SKIPPED_NO_DATABASE, RawReadingsImport, readings_cutoff
 from app.domain.interfaces.email_service import IEmailService
 from app.domain.interfaces.membership_repository import IMembershipRepository
 from app.domain.interfaces.object_storage_adapter import IObjectStorageAdapter
@@ -162,6 +173,7 @@ from app.domain.models.tenant_export import (
     MAX_FAILURE_ENTRIES,
     PRECHECK_VALIDITY,
     TenantArchive,
+    TenantArchiveReadings,
     TenantExportOrigin,
     TenantExportRequest,
     TenantImportConfirmation,
@@ -698,14 +710,14 @@ class TenantExportService:
         """Read the finished archive as the import of this installation would (REQ-056 §8.3 v1.14, AK-51).
 
         The import's own reader with the import's own bounds (:meth:`_read_archive` — entries, manifest and
-        ``tenant.json`` size, depth, unpacked size, document bytes, rows, compression ratio, line length, JSON
-        values, the per-entry object limit), its record check (:meth:`_checked_records` — structure, ownership,
-        references), its object check (:meth:`_check_objects`) and its document check against the data model
-        (:meth:`_require_readable_records`, #3204 — a stored row the model no longer reads, say a value of a
-        retired enum, ends the export instead of an archive no import takes); ``timeseries/`` is skipped by the
-        reader as on import. Raises the :class:`TenantArchiveError` of the check that refuses: the message names
-        the violated limit, the entries what is refused (``<collection>/<key>: <field path>``, never a value).
-        The parsed archive is discarded at once.
+        ``tenant.json`` size, depth, unpacked size, document bytes, rows, compression ratio, line length, JSON values,
+        the per-entry object limit), its record check (:meth:`_checked_records` — structure, ownership, references), its
+        object check (:meth:`_check_objects`) and its document check against the data model
+        (:meth:`_require_readable_records`, #3204 — a stored row the model no longer reads, say a value of a retired
+        enum, ends the export instead of an archive no import takes); ``timeseries/readings.csv`` is streamed once for
+        its checksum and its rows as on import (F-16), never held. Raises the :class:`TenantArchiveError` of the check
+        that refuses: the message names the violated limit, the entries what is refused (``<collection>/<key>: <field
+        path>``, never a value). The parsed archive is discarded at once.
 
         Objects are streamed (``keep_objects=False``, #3140): each is decompressed in chunks, its checksum and
         length checked, its bytes dropped — the same verdict as the import's, without holding the archive's
@@ -1589,23 +1601,26 @@ class TenantExportService:
         try:
             if self._storage is None or not upload_key:
                 return self._fail_import(claimed, "IMPORT_STORAGE")
+            # The stored archive stays open until the run ends: the readings are streamed from it again (F-16).
             with tempfile.SpooledTemporaryFile(max_size=_SPOOL_BYTES) as buffer:
                 await self._read_upload(claimed, buffer)
                 self._touch_import(claimed)
                 archive = self._verified_archive(buffer, heartbeat=lambda: self._touch_import(claimed))
                 self._require_archive_members(archive, claimed.member_grants)
-            self._require_current_accounts(claimed.member_grants, starter=actor)
-            self._touch_import(claimed)
-            outcome = await self.import_archive(
-                archive,
-                actor_user_key=actor,
-                member_grants=claimed.member_grants,
-                plan_key=claimed.plan_key or self._entitlements.default_plan_key(),
-                # I3 — the key is on the request before the tenant exists: no window in which a founded
-                # tenant is named by nothing the sweep reads.
-                before_founding=lambda key: self._name_target(claimed, key),
-                heartbeat=lambda: self._touch_import(claimed),
-            )
+                self._require_current_accounts(claimed.member_grants, starter=actor)
+                self._touch_import(claimed)
+                outcome = await self.import_archive(
+                    archive,
+                    actor_user_key=actor,
+                    member_grants=claimed.member_grants,
+                    plan_key=claimed.plan_key or self._entitlements.default_plan_key(),
+                    # I3 — the key is on the request before the tenant exists: no window in which a founded
+                    # tenant is named by nothing the sweep reads.
+                    before_founding=lambda key: self._name_target(claimed, key),
+                    heartbeat=lambda: self._touch_import(claimed),
+                    readings_source=buffer,
+                    before_readings=lambda: self._enter_readings_phase(claimed),
+                )
         except _ImportTakenOverError:
             return self._taken_over(import_key)
         except ImportCleanupPendingError as exc:
@@ -1690,6 +1705,20 @@ class TenantExportService:
             fields={"target_tenant_key": tenant_key, "phase": "writing", "updated_at": self._now()},
         )
         if named is None:
+            raise _ImportTakenOverError
+
+    def _enter_readings_phase(self, claimed: TenantImportRequest) -> None:
+        """Move the run's phase to ``readings`` (F-16 acceptance-7) — only while the run still holds its record.
+
+        From here until the end of the run it writes the archive's raw readings and has their hourly and daily
+        values built; the write is also a heartbeat.
+        """
+        moved = self._imports.transition(
+            claimed.key or "",
+            from_statuses={claimed.status},
+            fields={"phase": "readings", "updated_at": self._now()},
+        )
+        if moved is None:
             raise _ImportTakenOverError
 
     def _taken_over(self, import_key: str) -> TenantImportRequest | None:
@@ -1853,6 +1882,8 @@ class TenantExportService:
         plan_key: str,
         before_founding: Callable[[str], object] | None = None,
         heartbeat: Callable[[], object] | None = None,
+        readings_source: IO[bytes] | None = None,
+        before_readings: Callable[[], object] | None = None,
     ) -> TenantImportOutcome:
         """Found the new tenant (``importing``), write the archive into it, then activate it; roll back on failure.
 
@@ -1866,6 +1897,10 @@ class TenantExportService:
         the scopes the admin confirmed (SEC-R2-02). Without one, the acting admin becomes the owner of
         the new tenant with both scopes — the documented fallback, so the tenant is never stranded
         without a member who can manage it.
+
+        Last before the activation, the archive's raw readings are streamed from *readings_source* (the stored
+        archive the verification read) and written (:meth:`_import_readings`, F-16); *before_readings* is called
+        first (the run moves its phase to ``readings``).
         """
         # F-32 acceptance-6: what the tenant is founded from is taken as the archive states it, never replaced by a
         # default. The run's verification refused a missing or mistyped value already; a direct caller is held to
@@ -1967,8 +2002,17 @@ class TenantExportService:
                 # REQ-056 §8.4 / §13.5 (#2528): how many references the import had to clear - a count, no keys.
                 report["nulled_references"] = engine.nulled_references
             for part, stated_rows in sorted(archive.ignored_parts.items()):
-                # Format 1's reader does not import optional parts (readings, #2138): said, not hidden.
+                # An optional part this reader does not know: said, not hidden.
                 report[f"not_imported:{part}"] = stated_rows
+            report.update(
+                self._import_readings(
+                    archive.readings,
+                    engine,
+                    source=readings_source,
+                    before_readings=before_readings,
+                    beat=beat,
+                )
+            )
             self._tenant_service.activate_imported_tenant(tenant_key)
         except BaseException as exc:
             clean = await self._rollback(tenant_key, written, objects_written)
@@ -1983,6 +2027,61 @@ class TenantExportService:
             key_mapping=engine.mapping,
             nulled_references=engine.nulled_references,
         )
+
+    def _import_readings(
+        self,
+        readings: TenantArchiveReadings | None,
+        engine: TenantImportEngine,
+        *,
+        source: IO[bytes] | None,
+        before_readings: Callable[[], object] | None,
+        beat: Callable[[], object],
+    ) -> dict[str, int]:
+        """Write the archive's raw readings into the new tenant and build their buckets; the report entries (F-16).
+
+        Without a time-series database nothing is written and the report says so with the part's rows
+        (acceptance-6). Otherwise the part is streamed page by page from *source*: each raw row of a sensor in the
+        archive, from the cut-off on, is written under the new tenant and the sensor's new key; the others are
+        counted per reason (acceptance-1, -2). The cut-off reads this installation's raw retention from its
+        effective policy. Then ``sensor_hourly`` and ``sensor_daily`` are built over the imported raw period —
+        and only there (acceptance-4). Every page and the refresh keep the run's heartbeat alive.
+        """
+        if readings is None:
+            return {}
+        if self._readings is None or not self._readings.stores_readings():
+            rows = readings.raw_rows + readings.hourly_rows + readings.daily_rows
+            logger.info("tenant_import.readings_skipped_no_timeseries_database", rows=rows)
+            return {REPORT_SKIPPED_NO_DATABASE: rows}
+        if source is None:
+            msg = "importing readings needs the stored archive to stream them from"
+            raise ValueError(msg)
+        if before_readings is not None:
+            before_readings()
+        now = self._now()
+        cutoff = (
+            readings_cutoff(readings.first_raw, raw_retention=self._readings.raw_retention(now=now), now=now)
+            if readings.first_raw is not None
+            else now
+        )
+        plan = RawReadingsImport(
+            target_tenant_key=engine.target_tenant_key, sensor_keys=engine.mapping.get("sensors", {}), cutoff=cutoff
+        )
+        with closing(iter_archive_readings(source, page_size=READINGS_PAGE_SIZE)) as pages:
+            for page in pages:
+                rows_to_write = plan.rows_to_write(page)
+                if rows_to_write:
+                    self._readings.insert_batch(rows_to_write)
+                beat()
+        if plan.first_written is not None and plan.last_written is not None:
+            self._readings.refresh_imported_period(plan.first_written, plan.last_written)
+            beat()
+        logger.info(
+            "tenant_import.readings_written",
+            tenant=log_tenant(engine.target_tenant_key),
+            cutoff=cutoff.isoformat(),
+            **plan.report(),
+        )
+        return plan.report()
 
     def _require_plan_quotas(
         self,

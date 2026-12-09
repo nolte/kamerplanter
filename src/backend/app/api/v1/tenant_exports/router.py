@@ -413,14 +413,14 @@ def admin_list_tenant_imports(
 ) -> list[TenantImportListEntryResponse]:
     """Every pre-check and import, newest upload first (paginated) — platform admin in person (F-33).
 
-    Per entry: the upload date, the source (name and slug of the archived garden), the target garden, the uploading
-    and the starting admin, the state, the phase of a running import (``validating`` → ``writing``) and the
+    Per entry: the upload date, the source (name and slug of the archived garden), the target garden, the uploading and
+    the starting admin, the state, the phase of a running import (``validating`` → ``writing`` → ``readings``) and the
     failure code with its entries. A pre-check that failed on an archive error is listed ``failed`` with its code; a
     pre-checked archive nobody started within 24 hours of its upload is ``expired``. A refusal before the upload was
-    stored (role, size, step-up) is no entry — it is in the security audit only; a ``413`` of the body ceiling and
-    an unauthenticated request are neither. Never a member name: those stay behind your own confirmation of the
-    record (``GET …/tenant-imports/{import_key}``). Never with an API key (403). Entries go 30 days after their end
-    (NFR-011 R-40).
+    stored (role, size, step-up) is no entry — it is in the security audit only; a ``413`` of the body ceiling and an
+    unauthenticated request are neither. Never a member name: those stay behind your own confirmation of the record
+    (``GET …/tenant-imports/{import_key}``). Never with an API key (403). Entries go 30 days after their end (NFR-011
+    R-40).
     """
     return [
         TenantImportListEntryResponse.from_entry(entry)

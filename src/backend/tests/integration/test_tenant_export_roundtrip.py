@@ -379,7 +379,8 @@ def _service(
         entitlements=entitlements,
         storage_adapter=storage,
         reference_index_store=NoopReferenceIndexStore(),
-        observation_repo=NullObservationRepository(),
+        # F-16: with a time-series database the tenant erasure (rollback, sweep) deletes the tenant's readings there.
+        observation_repo=readings if readings is not None else NullObservationRepository(),
         tenant_erasure_executor=ArangoTenantErasureExecutor(db),
         tenant_erasure_repo=ArangoTenantErasureRepository(db),
         tombstone_salt=SALT,
