@@ -133,12 +133,16 @@ export function failureCodeKey(code: string | null): string {
 
 /**
  * Whether a report entry counts records written into the new garden. Not counted: rows the import left out
- * (`skipped:…`, e.g. readings before the cut-off), archive parts it did not import (`not_imported:…`, e.g. the
- * archived hourly and daily values until F-34) and the references it had to clear (`nulled_references`).
+ * (`skipped:…`, e.g. readings before the cut-off), archive parts it did not import (`not_imported:…`), archived
+ * hourly and daily values it did not write because it built them from the imported readings instead
+ * (`rebuilt:…`, F-34) and the references it had to clear (`nulled_references`).
  */
 export function isWrittenReportEntry(key: string): boolean {
   return (
-    !key.startsWith('skipped:') && !key.startsWith('not_imported:') && key !== 'nulled_references'
+    !key.startsWith('skipped:') &&
+    !key.startsWith('not_imported:') &&
+    !key.startsWith('rebuilt:') &&
+    key !== 'nulled_references'
   );
 }
 

@@ -179,7 +179,7 @@ export default function TenantImportStatusCard({
     return Object.entries(state.record.report).sort(([a], [b]) => compareCodes(a, b));
   }, [state]);
 
-  /** Only what was written: skipped rows and parts not imported are listed, never counted (F-16). */
+  /** Only what was written: skipped and rebuilt rows and parts not imported are listed, never counted (F-16, F-34). */
   const total = useMemo(
     () =>
       reportRows.reduce((sum, [key, count]) => (isWrittenReportEntry(key) ? sum + count : sum), 0),

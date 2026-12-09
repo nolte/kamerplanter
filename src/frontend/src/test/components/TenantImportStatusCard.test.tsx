@@ -103,10 +103,11 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
             plant_instances: 12,
             sites: 1,
             locations: 3,
-            // F-16: listed, never counted as written.
+            // F-16, F-34: the written readings count, the skipped and rebuilt ones are only listed.
             'readings:raw': 40,
+            'readings:hourly': 5,
             'skipped:readings:raw:before_cutoff': 7,
-            'not_imported:readings:hourly': 500,
+            'rebuilt:readings:hourly': 500,
             nulled_references: 2,
           },
           completed_at: '2026-10-12T08:05:00Z',
@@ -126,9 +127,9 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
       await vi.advanceTimersByTimeAsync(TENANT_IMPORT_POLL_MS);
     });
 
-    // 12 + 1 + 3 records and 40 raw readings; the skipped rows, the aggregates not imported and the cleared
-    // references are no records written (F-16).
-    expect(await screen.findByTestId('tenant-import-completed')).toHaveTextContent('56 Datensätze');
+    // 12 + 1 + 3 records, 40 raw readings and 5 hourly values; the skipped rows, the values rebuilt instead of
+    // written and the cleared references are no records written (F-16, F-34).
+    expect(await screen.findByTestId('tenant-import-completed')).toHaveTextContent('61 Datensätze');
     expect(screen.getByTestId('tenant-import-status-chip')).toHaveTextContent('Abgeschlossen');
     const report = screen.getByTestId('tenant-import-report');
     const rows = within(report)
@@ -136,10 +137,11 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
       .map((term) => term.textContent);
     expect(rows).toEqual([
       'locations',
-      'not_imported:readings:hourly',
       'nulled_references',
       'plant_instances',
+      'readings:hourly',
       'readings:raw',
+      'rebuilt:readings:hourly',
       'sites',
       'skipped:readings:raw:before_cutoff',
     ]);
