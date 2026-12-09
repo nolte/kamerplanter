@@ -1,9 +1,10 @@
 from collections.abc import Generator
-from datetime import datetime, timedelta
+from datetime import datetime
+from typing import Literal
 
-from app.data_access.timescale.aggregate_refresh import RAW_RETENTION
+from app.data_access.timescale.aggregate_refresh import DAILY_RETENTION, HOURLY_RETENTION, RAW_RETENTION
 from app.domain.interfaces.observation_repository import IObservationRepository
-from app.domain.models.observation import AggregatedReading, ArchivedReading, SensorReading
+from app.domain.models.observation import AggregatedReading, ArchivedReading, ReadingRetentions, SensorReading
 
 
 class NullObservationRepository(IObservationRepository):
@@ -60,10 +61,19 @@ class NullObservationRepository(IObservationRepository):
     def delete_by_tenant(self, tenant_key: str) -> int:
         return 0
 
-    def raw_retention(self, *, now: datetime) -> timedelta:
-        return RAW_RETENTION
-
     def refresh_imported_period(self, first: datetime, last: datetime) -> None:
+        pass
+
+    def retentions(self, *, now: datetime) -> ReadingRetentions:
+        return ReadingRetentions(raw=RAW_RETENTION, hourly=HOURLY_RETENTION, daily=DAILY_RETENTION)
+
+    def require_aggregate_layout(self) -> None:
+        pass
+
+    def insert_archived_buckets(self, series: Literal["hourly", "daily"], buckets: list[AggregatedReading]) -> int:
+        return 0
+
+    def refresh_imported_hourly_period(self, first: datetime, last: datetime) -> None:
         pass
 
     def stores_readings(self) -> bool:

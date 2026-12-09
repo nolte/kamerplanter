@@ -1461,6 +1461,8 @@ _READINGS_FLOATS = ("value", "quality_score", "raw_value", "avg_value", "min_val
 #: through the import, so it refuses the archive in the check instead.
 _RAW_TEXT_WIDTH = {"sensor_key": 64, "sensor_type": 50, "unit": 20, "source": 50}
 _AGGREGATE_VALUES = ("avg_value", "min_value", "max_value", "sample_count")
+#: The largest ``sample_count`` an hourly bucket can hold (``bigint``, measured on TimescaleDB 2.32).
+_MAX_SAMPLE_COUNT = 2**63 - 1
 
 
 class _Digesting(io.RawIOBase):
@@ -1598,8 +1600,14 @@ def _reading_row(cells: dict[str, str], part: str, row: int) -> ArchivedReading:
         for column, width in _RAW_TEXT_WIDTH.items():
             if len(getattr(reading, column) or "") > width:
                 raise refuse(f"{column} is longer than {width} characters")
-    elif any(getattr(reading, column) is None for column in _AGGREGATE_VALUES):
-        raise refuse("an hourly or daily value needs avg, min, max and sample count")
+    else:
+        if any(getattr(reading, column) is None for column in _AGGREGATE_VALUES):
+            raise refuse("an hourly or daily value needs avg, min, max and sample count")
+        # F-34: the import writes the bucket as it stands — a count the aggregates can hold, a type their column takes.
+        if not 1 <= (reading.sample_count or 0) <= _MAX_SAMPLE_COUNT:
+            raise refuse("the sample count of an hourly or daily value lies outside 1 to 2^63-1")
+        if len(reading.sensor_type) > _RAW_TEXT_WIDTH["sensor_type"]:
+            raise refuse(f"sensor_type is longer than {_RAW_TEXT_WIDTH['sensor_type']} characters")
     return reading
 
 

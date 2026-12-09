@@ -59,6 +59,16 @@ RAW_RETENTION = timedelta(days=90)
 #: 730 days is never longer than the policy keeps, so the bound errs on the safe side.
 HOURLY_RETENTION = timedelta(days=730)
 
+#: Daily buckets are dropped after ``INTERVAL '5 years'`` — 1826 or 1827 days; 1825 days is never longer (F-34).
+DAILY_RETENTION = timedelta(days=1825)
+
+#: Per relation: the retention migration 003 gives it, the fallback when no policy is found.
+RETENTION: dict[str, timedelta] = {
+    "sensor_readings": RAW_RETENTION,
+    "sensor_hourly": HOURLY_RETENTION,
+    "sensor_daily": DAILY_RETENTION,
+}
+
 #: Per aggregate: the retention of the level it is built from, and its bucket width (migration 002).
 _SOURCE_RETENTION: dict[str, timedelta] = {
     "sensor_hourly": RAW_RETENTION,
@@ -125,30 +135,43 @@ class RefreshWindow:
     end: datetime
 
 
-def effective_source_retentions(conn: psycopg.Connection, *, now: datetime) -> dict[str, timedelta]:
-    """The retention of each aggregate's source level as the database enforces it, ``{view: duration}``.
+def effective_retentions(conn: psycopg.Connection, *, now: datetime) -> dict[str, timedelta]:
+    """The retention of each level as the database enforces it, ``{relation: duration}`` (F-34).
 
-    Read from the ``policy_retention`` jobs (``timescaledb_information.jobs``; a retention policy on the
-    continuous aggregate ``sensor_hourly`` is listed under that name, measured on 2.32.1). A source without a
-    retention policy keeps the module's constant. Several policies on one relation cannot exist
-    (``add_retention_policy`` refuses a second); the shortest is taken anyway.
+    ``sensor_readings`` (raw), ``sensor_hourly`` and ``sensor_daily``, read from the ``policy_retention`` jobs
+    (``timescaledb_information.jobs``; a retention policy on a continuous aggregate is listed under the view's
+    name, measured on 2.32). A relation without a retention policy keeps the constant of :data:`RETENTION`.
+    Several policies on one relation cannot exist (``add_retention_policy`` refuses a second); the shortest is
+    taken anyway.
 
     Raises:
-        RuntimeError: a retention policy on a source has no ``drop_after`` (``drop_created_before`` drops by
-            chunk creation time, which says nothing about the data's age). The constant could be longer than
-            what that policy keeps, and a refresh beyond the kept rows deletes other tenants' buckets -- so
-            no refresh is better than a guessed one; the caller logs and re-raises.
+        RuntimeError: a retention policy has no ``drop_after`` (``drop_created_before`` drops by chunk creation
+            time, which says nothing about the data's age). The constant could be longer than what that policy
+            keeps, and a refresh beyond the kept rows deletes other tenants' buckets -- so no refresh (and no
+            import cut-off) is better than a guessed one; the caller logs and re-raises.
     """
     _require_aware("now", now)
     found: dict[str, timedelta] = {}
-    rows = conn.execute(_RETENTION_SQL, {"now": now, "relations": list(SOURCE_RELATION.values())}).fetchall()
+    rows = conn.execute(_RETENTION_SQL, {"now": now, "relations": list(RETENTION)}).fetchall()
     for relation, seconds in rows:
         if seconds is None:
             msg = f"the retention policy of {relation} has no drop_after; its kept range cannot be read"
             raise RuntimeError(msg)
         duration = timedelta(seconds=float(seconds))
         found[relation] = min(found.get(relation, duration), duration)
-    return {view: found.get(relation, _SOURCE_RETENTION[view]) for view, relation in SOURCE_RELATION.items()}
+    return {relation: found.get(relation, default) for relation, default in RETENTION.items()}
+
+
+def effective_source_retentions(conn: psycopg.Connection, *, now: datetime) -> dict[str, timedelta]:
+    """The retention of each aggregate's source level as the database enforces it, ``{view: duration}``.
+
+    :func:`effective_retentions` of the relation each aggregate is built from (:data:`SOURCE_RELATION`).
+
+    Raises:
+        RuntimeError: As :func:`effective_retentions`.
+    """
+    retentions = effective_retentions(conn, now=now)
+    return {view: retentions[relation] for view, relation in SOURCE_RELATION.items()}
 
 
 def effective_end_offsets(conn: psycopg.Connection, *, now: datetime) -> dict[str, timedelta]:

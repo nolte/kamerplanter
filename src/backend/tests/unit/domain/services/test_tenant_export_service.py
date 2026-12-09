@@ -1550,8 +1550,22 @@ class TestTheReaderChecksTheReadingsPart:
             (_readings_csv(_reading(sensor_key="s" * 65)), "row 1: sensor_key is longer than 64 characters"),
             (_readings_csv(_reading(), _reading("hourly", sample_count=None)), "row 2: an hourly or daily value"),
             (_readings_csv(_reading()) + b"raw,2026\r\n", "row 2 has the wrong number of cells"),
+            # F-34: a bucket is written as it stands — a count the aggregates hold, a type their column takes.
+            (_readings_csv(_reading("daily", sample_count=0)), "row 1: the sample count of an hourly or daily value"),
+            (_readings_csv(_reading("hourly", sample_count=2**63)), "row 1: the sample count"),
+            (_readings_csv(_reading("hourly", sensor_type="t" * 51)), "row 1: sensor_type is longer than 50"),
         ],
-        ids=["columns", "naive-time", "quality", "width", "aggregate-shape", "cells"],
+        ids=[
+            "columns",
+            "naive-time",
+            "quality",
+            "width",
+            "aggregate-shape",
+            "cells",
+            "no-samples",
+            "too-many-samples",
+            "aggregate-type-width",
+        ],
     )
     def test_a_malformed_part_is_refused_naming_the_row(self, part: bytes, reason: str) -> None:
         from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
@@ -3877,12 +3891,24 @@ class _WritingStore(_Store):
 class _ImportedReadings:
     """The time-series side of an import: records what was written, the window refreshed and the run's phase then."""
 
-    def __init__(self, imports: _Imports, *, retention: timedelta = timedelta(days=90)) -> None:
+    def __init__(
+        self,
+        imports: _Imports,
+        *,
+        retention: timedelta = timedelta(days=90),
+        hourly_retention: timedelta = timedelta(days=730),
+        daily_retention: timedelta = timedelta(days=1825),
+    ) -> None:
         self._imports = imports
         self.retention = retention
+        self.hourly_retention = hourly_retention
+        self.daily_retention = daily_retention
         self.written: list[Any] = []
+        self.buckets: dict[str, list[Any]] = {"hourly": [], "daily": []}
         self.refreshed: list[tuple[datetime, datetime]] = []
+        self.daily_refreshed: list[tuple[datetime, datetime]] = []
         self.phases: list[tuple[str, str | None]] = []
+        self.layout_problem: str | None = None
 
     def _phase(self) -> str | None:
         return next(iter(self._imports.rows.values())).phase
@@ -3890,17 +3916,37 @@ class _ImportedReadings:
     def stores_readings(self) -> bool:
         return True
 
-    def raw_retention(self, *, now: datetime) -> timedelta:
-        return self.retention
+    def retentions(self, *, now: datetime) -> Any:
+        from app.domain.models.observation import ReadingRetentions
+
+        return ReadingRetentions(raw=self.retention, hourly=self.hourly_retention, daily=self.daily_retention)
+
+    def require_aggregate_layout(self) -> None:
+        from app.domain.interfaces.observation_repository import AggregateLayoutError
+
+        self.phases.append(("layout", self._phase()))
+        if self.layout_problem is not None:
+            raise AggregateLayoutError(self.layout_problem)
 
     def insert_batch(self, readings: list[Any]) -> int:
         self.phases.append(("write", self._phase()))
         self.written.extend(readings)
         return len(readings)
 
+    def insert_archived_buckets(self, series: str, buckets: list[Any]) -> int:
+        self.phases.append((f"write {series}", self._phase()))
+        fresh = [b for b in buckets if b not in self.buckets[series]]
+        unique = [b for i, b in enumerate(fresh) if b not in fresh[:i]]
+        self.buckets[series].extend(unique)
+        return len(unique)
+
     def refresh_imported_period(self, first: datetime, last: datetime) -> None:
         self.phases.append(("refresh", self._phase()))
         self.refreshed.append((first, last))
+
+    def refresh_imported_hourly_period(self, first: datetime, last: datetime) -> None:
+        self.phases.append(("refresh daily", self._phase()))
+        self.daily_refreshed.append((first, last))
 
 
 def _writing(world, monkeypatch, **extra: Any) -> TenantExportService:
@@ -3974,8 +4020,11 @@ class TestTheImportWritesTheRawReadings:
         assert finished.report["readings:raw"] == 2
         assert finished.report["skipped:readings:raw:before_cutoff"] == 2  # the first, partial day
         assert finished.report["skipped:readings:raw:unknown_sensor"] == 1
-        assert finished.report["not_imported:readings:hourly"] == 1
-        assert finished.report["not_imported:readings:daily"] == 2
+        # F-34: the archive's buckets lie from the raw cut-off on — built from the imported raw rows, not written.
+        assert finished.report["rebuilt:readings:hourly"] == 1
+        assert finished.report["rebuilt:readings:daily"] == 2
+        assert finished.report["readings:hourly"] == finished.report["readings:daily"] == 0
+        assert not any(key.startswith("not_imported:readings") for key in finished.report)
         assert "not_imported:timeseries/readings.csv" not in finished.report
         # acceptance-4 (unit) — the buckets are built over exactly the imported raw period.
         assert readings.refreshed == [
@@ -4004,7 +4053,7 @@ class TestTheImportWritesTheRawReadings:
         finished = _run(service, _readings_archive(), OWNER_MAPPING)
 
         assert finished.status == "completed"
-        assert readings.phases == [("write", "readings"), ("refresh", "readings")]
+        assert readings.phases == [("layout", "readings"), ("write", "readings"), ("refresh", "readings")]
         assert finished.phase is None
 
     def test_without_a_time_series_database_the_import_succeeds_and_says_the_readings_were_skipped(
@@ -4100,7 +4149,141 @@ class TestTheReviewRulesForRawReadings:
 
         monkeypatch.setattr(service, "_enter_readings_phase", then_taken_over)
 
-        _run(service, _readings_archive(), OWNER_MAPPING)
+        _run(service, _aggregates_archive(), OWNER_MAPPING)
 
         assert readings.written == []
-        assert readings.refreshed == []
+        assert readings.buckets == {"hourly": [], "daily": []}
+        assert readings.refreshed == [] and readings.daily_refreshed == []
+
+
+# ── F-34 (#3140) — the archive's hourly and daily buckets are written into the new tenant ──
+
+
+def _older_buckets() -> list[Any]:
+    """Buckets of the archive before the raw cut-off (2026-10-09): two layers written, two too old, one duplicate.
+
+    At NOW 2026-10-11 12:00 the hourly cut-off is 2024-10-13 (730 days), the daily one 2021-10-14 (1825 days).
+    """
+    return [
+        _reading("hourly", time=datetime(2026, 5, 1, 13, 0, tzinfo=UTC), avg_value=18.0),
+        _reading("hourly", time=datetime(2025, 3, 2, 7, 0, tzinfo=UTC), avg_value=12.0),
+        _reading("hourly", time=datetime(2025, 3, 2, 7, 0, tzinfo=UTC), avg_value=12.0),  # named twice
+        _reading("hourly", time=datetime(2024, 10, 12, 23, 0, tzinfo=UTC)),  # before the hourly cut-off
+        _reading("daily", time=datetime(2023, 1, 1, tzinfo=UTC), sample_count=1440),
+        _reading("daily", time=datetime(2024, 10, 12, tzinfo=UTC)),  # written: before the hourly cut-off
+        _reading("daily", time=datetime(2024, 10, 13, tzinfo=UTC)),  # rebuilt from the written hourly buckets
+        _reading("daily", time=datetime(2021, 10, 13, tzinfo=UTC)),  # before the daily cut-off
+        _reading("hourly", time=datetime(2026, 5, 1, 14, 0, tzinfo=UTC), sensor_key="sen-gone"),
+    ]
+
+
+def _aggregates_archive() -> bytes:
+    return _archive_bytes(collections={"sensors": [_SENSOR_ROW]}, readings=[*_garden_readings(), *_older_buckets()])
+
+
+class TestTheImportWritesTheArchivedBuckets:
+    def test_buckets_of_their_layer_are_written_and_the_rest_is_counted(self, world, monkeypatch) -> None:
+        """acceptance-1, -2 (unit) — the layers, the mapping, every reason, and the daily refresh's period."""
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+        hourly, daily = readings.buckets["hourly"], readings.buckets["daily"]
+        assert sorted((b.bucket, b.avg_value) for b in hourly) == [
+            (datetime(2025, 3, 2, 7, 0, tzinfo=UTC), 12.0),
+            (datetime(2026, 5, 1, 13, 0, tzinfo=UTC), 18.0),
+        ]
+        assert sorted((b.bucket, b.sample_count) for b in daily) == [
+            (datetime(2023, 1, 1, tzinfo=UTC), 1440),
+            (datetime(2024, 10, 12, tzinfo=UTC), 60),
+        ]
+        new_sensor = {row.sensor_key for row in readings.written}
+        assert {b.sensor_key for b in hourly + daily} == new_sensor != {"sen-1"}
+        assert {b.tenant_key for b in hourly + daily} == {finished.target_tenant_key}
+        report = finished.report
+        assert (report["readings:hourly"], report["readings:daily"]) == (2, 2)
+        assert (report["rebuilt:readings:hourly"], report["rebuilt:readings:daily"]) == (1, 3)
+        assert report["skipped:readings:hourly:before_cutoff"] == report["skipped:readings:daily:before_cutoff"] == 1
+        assert report["skipped:readings:hourly:unknown_sensor"] == 1
+        assert report["skipped:readings:hourly:duplicate"] == 1
+        assert report["readings:raw"] == 2  # F-16 unchanged
+        # The daily buckets are built over exactly the written hourly period; the raw period as before (F-16).
+        assert readings.daily_refreshed == [
+            (datetime(2025, 3, 2, 7, 0, tzinfo=UTC), datetime(2026, 5, 1, 13, 0, tzinfo=UTC))
+        ]
+        assert readings.refreshed == [
+            (datetime(2026, 10, 9, 6, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC))
+        ]
+
+    def test_the_cut_offs_follow_the_installations_hourly_and_daily_retention(self, world, monkeypatch) -> None:
+        """acceptance-2 — retentions read from the target: 200 hourly days leave the 2026 bucket only."""
+        readings = _ImportedReadings(
+            world.imports, hourly_retention=timedelta(days=200), daily_retention=timedelta(days=1000)
+        )
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert [b.bucket for b in readings.buckets["hourly"]] == [datetime(2026, 5, 1, 13, 0, tzinfo=UTC)]
+        # The hourly cut-off moved to 2026-03-27: the days before it are written from the archive down to the
+        # daily cut-off (2024-01-17) — the 2024-10-12/-13 days, not 2023-01-01.
+        assert sorted(b.bucket for b in readings.buckets["daily"]) == [
+            datetime(2024, 10, 12, tzinfo=UTC),
+            datetime(2024, 10, 13, tzinfo=UTC),
+        ]
+        assert finished.report["skipped:readings:hourly:before_cutoff"] == 3
+        assert finished.report["skipped:readings:daily:before_cutoff"] == 2
+
+    def test_a_layout_the_import_does_not_know_fails_before_any_reading_is_written(self, world, monkeypatch) -> None:
+        """acceptance-5 (unit) — the check runs first in the readings phase; the tenant is rolled back."""
+        readings = _ImportedReadings(world.imports)
+        readings.layout_problem = "sensor_hourly does not read only materialised buckets"
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+        assert readings.phases == [("layout", "readings")]
+        assert readings.written == [] and readings.buckets == {"hourly": [], "daily": []}
+        assert world.tenant_service.erased
+
+    def test_a_failure_after_the_buckets_were_written_rolls_the_tenant_back(self, world, monkeypatch) -> None:
+        readings = _ImportedReadings(world.imports)
+
+        def broken(first: datetime, last: datetime) -> None:
+            raise RuntimeError("the time-series database went away")
+
+        monkeypatch.setattr(readings, "refresh_imported_hourly_period", broken)
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+        assert readings.buckets["hourly"] and world.tenant_service.erased
+
+    def test_every_bucket_write_follows_a_heartbeat_in_the_readings_phase(self, world, monkeypatch) -> None:
+        """SEC-001 — the ownership check runs before each write; the phase is ``readings`` throughout."""
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+        beats: list[str] = []
+        touch = service._touch_import
+
+        def counted(claimed: Any) -> Any:
+            beats.append("beat")
+            readings.phases.append(("beat", None))
+            return touch(claimed)
+
+        monkeypatch.setattr(service, "_touch_import", counted)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed"
+        steps = [step for step, _phase in readings.phases]
+        for index, step in enumerate(steps):
+            if step.startswith(("write", "refresh")):
+                assert steps[index - 1] == "beat", steps
+        assert {phase for step, phase in readings.phases if step != "beat"} == {"readings"}
+        assert steps.count("write hourly") == steps.count("write daily") == 1
+        assert steps.index("refresh") < steps.index("refresh daily")

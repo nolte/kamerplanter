@@ -1,8 +1,8 @@
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 #: The longest ``metadata`` of a reading, as the tenant export writes it into ``timeseries/readings.csv``
 #: (``json.dumps(..., ensure_ascii=False, sort_keys=True)``): the CSV reader's cell limit
@@ -83,3 +83,17 @@ class ArchivedReading(BaseModel):
     min_value: float | None = None
     max_value: float | None = None
     sample_count: int | None = None
+
+
+class ReadingRetentions(BaseModel):
+    """How long each level of the readings is kept on this installation, as its effective policies say (F-34).
+
+    ``raw`` (``sensor_readings``), ``hourly`` (``sensor_hourly``) and ``daily`` (``sensor_daily``); the import
+    of a tenant archive lays its cut-offs inside them (REQ-056 §8.4).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    raw: timedelta
+    hourly: timedelta
+    daily: timedelta

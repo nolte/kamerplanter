@@ -228,7 +228,33 @@ class TestTheEffectiveRetention:
         assert found == {"sensor_hourly": timedelta(days=30), "sensor_daily": HOURLY_RETENTION}
         sql, params = conn.execute.call_args.args
         assert "policy_retention" in sql and "drop_after" in sql
-        assert params == {"now": NOW, "relations": ["sensor_readings", "sensor_hourly"]}
+        assert params == {"now": NOW, "relations": ["sensor_readings", "sensor_hourly", "sensor_daily"]}
+
+    def test_every_levels_policy_is_read_and_a_missing_one_keeps_its_constant(self) -> None:
+        """F-34 acceptance-2 — the import lays its cut-offs inside the raw, hourly and daily retention."""
+        from app.data_access.timescale.aggregate_refresh import DAILY_RETENTION, effective_retentions
+
+        conn = MagicMock()
+        conn.execute.return_value.fetchall.return_value = [("sensor_hourly", 400 * 86400.0)]
+
+        found = effective_retentions(conn, now=NOW)
+
+        assert found == {
+            "sensor_readings": timedelta(days=90),
+            "sensor_hourly": timedelta(days=400),
+            "sensor_daily": DAILY_RETENTION,
+        }
+        # Five calendar years are never shorter than the fallback: the cut-off errs towards fewer buckets.
+        assert timedelta(days=1825) == DAILY_RETENTION
+
+    def test_a_daily_policy_without_drop_after_is_refused(self) -> None:
+        from app.data_access.timescale.aggregate_refresh import effective_retentions
+
+        conn = MagicMock()
+        conn.execute.return_value.fetchall.return_value = [("sensor_daily", None)]
+
+        with pytest.raises(RuntimeError, match="sensor_daily has no drop_after"):
+            effective_retentions(conn, now=NOW)
 
 
 class TestTheWindowEndsWhereThePolicyHasPassed:

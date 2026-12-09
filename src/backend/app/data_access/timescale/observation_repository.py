@@ -1,7 +1,7 @@
 from collections.abc import Generator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import psycopg
 import structlog
@@ -13,11 +13,12 @@ from app.common.datetimes import floor_utc, now_utc
 from app.common.log_privacy import log_tenant
 from app.data_access.timescale.aggregate_refresh import (
     effective_end_offsets,
+    effective_retentions,
     effective_source_retentions,
     refresh_aggregate_bounded,
 )
-from app.domain.interfaces.observation_repository import IObservationRepository
-from app.domain.models.observation import AggregatedReading, ArchivedReading, SensorReading
+from app.domain.interfaces.observation_repository import AggregateLayoutError, IObservationRepository
+from app.domain.models.observation import AggregatedReading, ArchivedReading, ReadingRetentions, SensorReading
 
 logger = structlog.get_logger(__name__)
 
@@ -159,6 +160,79 @@ def resolve_aggregate_tables(cur: psycopg.Cursor) -> dict[str, tuple[str, str]]:
         msg = f"continuous aggregate(s) not found, cannot erase their buckets: {sorted(missing)}"
         raise RuntimeError(msg)
     return found
+
+
+#: What the tenant import writes into each materialisation table, column by column with the type
+#: ``information_schema.columns`` reports (F-34 acceptance-5; measured on TimescaleDB 2.32: ``SUM`` of a bigint
+#: makes the daily ``sample_count`` numeric). The import writes only into exactly this layout: a TimescaleDB
+#: upgrade that changes it fails the import before any reading is written, instead of writing buckets the
+#: aggregates would read differently.
+ARCHIVED_BUCKET_LAYOUT: dict[str, dict[str, str]] = {
+    view: {
+        "bucket": "timestamp with time zone",
+        "tenant_key": "character varying",
+        "sensor_key": "character varying",
+        "sensor_type": "character varying",
+        "avg_value": "double precision",
+        "min_value": "double precision",
+        "max_value": "double precision",
+        "sample_count": count_type,
+    }
+    for view, count_type in (("sensor_hourly", "bigint"), ("sensor_daily", "numeric"))
+}
+
+_LAYOUT_COLUMNS_SQL = """
+SELECT column_name, data_type
+FROM information_schema.columns
+WHERE table_schema = %(schema)s AND table_name = %(table)s
+"""
+
+_MATERIALIZED_ONLY_SQL = """
+SELECT view_name, materialized_only
+FROM timescaledb_information.continuous_aggregates
+WHERE view_name = ANY(%(views)s)
+  AND view_schema = current_schema()
+"""
+
+#: The series of an archive whose rows are written as buckets, and the aggregate each belongs to.
+_SERIES_VIEW: dict[str, str] = {"hourly": "sensor_hourly", "daily": "sensor_daily"}
+
+#: One archived bucket, written unless the tenant already has it (same instant, sensor and type) — the
+#: materialisation tables carry no unique index (measured), so an archive naming a bucket twice would show it
+#: twice. The table is composed from the resolved identifier; every value is a parameter, typed (a parameter
+#: used twice is otherwise ambiguous to the server).
+_INSERT_BUCKET_SQL = (
+    "INSERT INTO {table} "
+    "(bucket, tenant_key, sensor_key, sensor_type, avg_value, min_value, max_value, sample_count) "
+    "SELECT %(bucket)s::timestamptz, %(tenant_key)s::varchar, %(sensor_key)s::varchar, %(sensor_type)s::varchar, "
+    "%(avg_value)s::double precision, %(min_value)s::double precision, %(max_value)s::double precision, "
+    "%(sample_count)s::bigint "
+    "WHERE NOT EXISTS (SELECT 1 FROM {table} WHERE tenant_key = %(tenant_key)s::varchar "
+    "AND bucket = %(bucket)s::timestamptz AND sensor_key = %(sensor_key)s::varchar "
+    "AND sensor_type = %(sensor_type)s::varchar)"
+)
+
+
+def aggregate_layout_problem(cur: psycopg.Cursor) -> str | None:
+    """Why the import cannot write buckets into the aggregates, or ``None`` (F-34 acceptance-5).
+
+    A missing aggregate, one that does not read only materialised buckets (``materialized_only = false`` adds
+    rows built at query time from raw rows, beside the written ones), or a materialisation table whose columns
+    or types are not :data:`ARCHIVED_BUCKET_LAYOUT`.
+    """
+    try:
+        found = resolve_aggregate_tables(cur)
+    except RuntimeError as exc:
+        return str(exc)
+    flags: dict[str, bool] = dict(cur.execute(_MATERIALIZED_ONLY_SQL, {"views": list(AGGREGATE_VIEWS)}).fetchall())
+    for view in AGGREGATE_VIEWS:
+        if flags.get(view) is not True:
+            return f"{view} does not read only materialised buckets (materialized_only is not true)"
+        schema, table = found[view]
+        columns: dict[str, str] = dict(cur.execute(_LAYOUT_COLUMNS_SQL, {"schema": schema, "table": table}).fetchall())
+        if columns != ARCHIVED_BUCKET_LAYOUT[view]:
+            return f"the materialisation table of {view} does not have the columns the import writes"
+    return None
 
 
 _HOUR = timedelta(hours=1)
@@ -428,15 +502,6 @@ class TimescaleObservationRepository(IObservationRepository):
         self._refresh_deleted(raw, hourly)
         return count
 
-    def raw_retention(self, *, now: datetime) -> timedelta:
-        """The raw retention ``sensor_readings`` is kept under, as its effective policy says (F-16 acceptance-2)."""
-        with self._pool.connection() as conn:
-            conn.autocommit = True
-            try:
-                return effective_source_retentions(conn, now=now)["sensor_hourly"]
-            finally:
-                conn.autocommit = False
-
     def refresh_imported_period(self, first: datetime, last: datetime) -> None:
         """Build the hourly, then the daily buckets of raw rows just written into ``[first, last]`` (F-16 acceptance-4).
 
@@ -450,6 +515,60 @@ class TimescaleObservationRepository(IObservationRepository):
             raise ValueError(msg)
         period = _Period(first=first, last=last)
         self._refresh_periods(hourly_period=period, daily_period=period)
+
+    def retentions(self, *, now: datetime) -> ReadingRetentions:
+        """Raw, hourly and daily retention as the effective policies say (F-16 and F-34 acceptance-2)."""
+        with self._pool.connection() as conn:
+            conn.autocommit = True
+            try:
+                found = effective_retentions(conn, now=now)
+            finally:
+                conn.autocommit = False
+        return ReadingRetentions(
+            raw=found["sensor_readings"], hourly=found["sensor_hourly"], daily=found["sensor_daily"]
+        )
+
+    def require_aggregate_layout(self) -> None:
+        """Raise :class:`AggregateLayoutError` unless the buckets can be written as the import writes them (F-34)."""
+        with self._pool.connection() as conn, conn.cursor() as cur:
+            problem = aggregate_layout_problem(cur)
+            conn.rollback()
+        if problem is not None:
+            logger.error("timescale_aggregate_layout_mismatch", problem=problem)
+            raise AggregateLayoutError(problem)
+
+    def insert_archived_buckets(self, series: Literal["hourly", "daily"], buckets: list[AggregatedReading]) -> int:
+        """Write archived buckets into the materialisation table of *series*; the number written (F-34).
+
+        Written into the table :func:`resolve_aggregate_tables` names, the one :meth:`_purge_aggregates` deletes
+        from, so the erasure of the tenant (rollback, sweep, deletion) removes them again. A direct write into the
+        hourly table marks its days for ``sensor_daily`` (measured on 2.32): the caller refreshes the daily level
+        over them (:meth:`refresh_imported_hourly_period`). The daily table has no level above it.
+        """
+        if not buckets:
+            return 0
+        view = _SERIES_VIEW[series]
+        with self._pool.connection() as conn, conn.cursor() as cur:
+            schema, table = resolve_aggregate_tables(cur)[view]
+            query = sql.SQL(_INSERT_BUCKET_SQL).format(table=sql.Identifier(schema, table))
+            cur.executemany(query, [bucket.model_dump() for bucket in buckets])
+            written = max(cur.rowcount, 0)
+            conn.commit()
+        return written
+
+    def refresh_imported_hourly_period(self, first: datetime, last: datetime) -> None:
+        """Build the daily buckets over the hourly buckets just written into ``[first, last]`` (F-34 acceptance-1).
+
+        ``sensor_daily`` only, over the period's days, clamped like every refresh (:meth:`_refresh_periods`): the
+        import writes hourly buckets only from its hourly cut-off on — inside the hourly retention — so every
+        tenant still has its hourly buckets on these days and its daily ones are rebuilt from them unchanged
+        (measured, feature file F-34 R4). ``sensor_hourly`` is never refreshed here: before the raw cut-off a
+        refresh would delete the hourly buckets of every tenant whose raw rows are gone (R3, #3172).
+        """
+        if last < first:
+            msg = "refresh_imported_hourly_period needs first <= last"
+            raise ValueError(msg)
+        self._refresh_periods(hourly_period=None, daily_period=_Period(first=first, last=last))
 
     def iter_tenant_readings(self, tenant_key: str, *, page_size: int) -> Generator[list[ArchivedReading]]:
         """The tenant's raw rows, then its hourly and daily buckets, *page_size* rows at a time (#2138).

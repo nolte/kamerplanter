@@ -1,8 +1,9 @@
 from abc import ABC, abstractmethod
 from collections.abc import Generator
-from datetime import datetime, timedelta
+from datetime import datetime
+from typing import Literal
 
-from app.domain.models.observation import AggregatedReading, ArchivedReading, SensorReading
+from app.domain.models.observation import AggregatedReading, ArchivedReading, ReadingRetentions, SensorReading
 
 
 class IObservationRepository(ABC):
@@ -64,12 +65,37 @@ class IObservationRepository(ABC):
         """
 
     @abstractmethod
-    def raw_retention(self, *, now: datetime) -> timedelta:
-        """How long raw readings are kept, as the time-series database's effective policy says (F-16)."""
-
-    @abstractmethod
     def refresh_imported_period(self, first: datetime, last: datetime) -> None:
         """Build the hourly, then the daily buckets over raw rows just imported into ``[first, last]`` (F-16)."""
+
+    @abstractmethod
+    def retentions(self, *, now: datetime) -> ReadingRetentions:
+        """How long raw rows, hourly and daily buckets are kept, as the effective policies say (F-34)."""
+
+    @abstractmethod
+    def require_aggregate_layout(self) -> None:
+        """Raise unless the hourly and daily buckets can be written as the tenant import writes them (F-34).
+
+        Both continuous aggregates exist, read only materialised buckets (``materialized_only``), and their
+        materialisation tables have exactly the columns and types the import writes. Raises
+        :class:`AggregateLayoutError` otherwise — before the import writes any reading (acceptance-5).
+        """
+
+    @abstractmethod
+    def insert_archived_buckets(self, series: Literal["hourly", "daily"], buckets: list[AggregatedReading]) -> int:
+        """Write archived hourly or daily buckets directly as materialised buckets; the number written (F-34).
+
+        A bucket the tenant already has (same instant, sensor and type) is not written again: an archive that
+        names one twice yields one bucket.
+        """
+
+    @abstractmethod
+    def refresh_imported_hourly_period(self, first: datetime, last: datetime) -> None:
+        """Build the daily buckets over hourly buckets just written into ``[first, last]`` (F-34).
+
+        Only ``sensor_daily`` is refreshed, over the days of the period; ``sensor_hourly`` is never refreshed
+        there — its raw rows are gone or were never imported, a refresh would delete the hourly buckets.
+        """
 
     def stores_readings(self) -> bool:
         """Whether readings written here are kept — ``False`` for the stand-in without a time-series database."""
@@ -88,3 +114,7 @@ class IObservationRepository(ABC):
 
     @abstractmethod
     def is_available(self) -> bool: ...
+
+
+class AggregateLayoutError(RuntimeError):
+    """The continuous aggregates are not laid out as the tenant import writes them (F-34 acceptance-5)."""

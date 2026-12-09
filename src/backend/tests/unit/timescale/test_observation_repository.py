@@ -205,3 +205,133 @@ class TestTheRefreshWindowsAreUtcBuckets:
             ("sensor_hourly", datetime(2026, 3, 29, 1, tzinfo=UTC), datetime(2026, 3, 29, 9, tzinfo=UTC)),
             ("sensor_daily", datetime(2026, 3, 29, tzinfo=UTC), datetime(2026, 3, 30, tzinfo=UTC)),
         ]
+
+
+# ── F-34 (#3140): the import writes archived buckets ──
+
+
+def _cursor_on(mock_pool) -> tuple[MagicMock, MagicMock]:
+    mock_conn = MagicMock()
+    mock_cursor = MagicMock()
+    mock_cursor.execute.return_value = mock_cursor
+    mock_conn.cursor.return_value.__enter__ = MagicMock(return_value=mock_cursor)
+    mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+    mock_pool.connection.return_value.__enter__ = MagicMock(return_value=mock_conn)
+    mock_pool.connection.return_value.__exit__ = MagicMock(return_value=False)
+    return mock_conn, mock_cursor
+
+
+_TABLES = [
+    ("sensor_hourly", "_timescaledb_internal", "_materialized_hypertable_2"),
+    ("sensor_daily", "_timescaledb_internal", "_materialized_hypertable_3"),
+]
+
+
+class TestTheArchivedBucketWrite:
+    def test_buckets_go_into_the_resolved_table_once_and_the_written_count_comes_back(self, repo, mock_pool):
+        from app.domain.models.observation import AggregatedReading
+
+        mock_conn, mock_cursor = _cursor_on(mock_pool)
+        mock_cursor.fetchall.return_value = _TABLES
+        mock_cursor.rowcount = 1
+        bucket = AggregatedReading(
+            bucket=datetime(2025, 3, 2, 7, tzinfo=UTC),
+            tenant_key="t-new",
+            sensor_key="s-new",
+            sensor_type="temperature",
+            avg_value=12.0,
+            min_value=11.0,
+            max_value=13.0,
+            sample_count=6,
+        )
+
+        assert repo.insert_archived_buckets("daily", [bucket, bucket]) == 1
+
+        query, params = mock_cursor.executemany.call_args.args
+        text = query.as_string(None) if hasattr(query, "as_string") else str(query)
+        assert '"_timescaledb_internal"."_materialized_hypertable_3"' in text
+        assert "WHERE NOT EXISTS" in text and "tenant_key = %(tenant_key)s" in text
+        assert params[0]["tenant_key"] == "t-new" and params[0]["sample_count"] == 6
+        mock_conn.commit.assert_called_once()
+
+    def test_nothing_to_write_touches_no_connection(self, repo, mock_pool):
+        assert repo.insert_archived_buckets("hourly", []) == 0
+        mock_pool.connection.assert_not_called()
+
+    def test_the_hourly_period_refreshes_the_daily_level_only(self, repo, monkeypatch):
+        """sensor_hourly is never refreshed before the raw cut-off: R3 of the feature file (#3172)."""
+        first, last = datetime(2025, 3, 2, 7, tzinfo=UTC), datetime(2026, 5, 1, 13, tzinfo=UTC)
+        calls: list[tuple[object, object]] = []
+        monkeypatch.setattr(
+            repo, "_refresh_periods", lambda *, hourly_period, daily_period: calls.append((hourly_period, daily_period))
+        )
+
+        repo.refresh_imported_hourly_period(first, last)
+
+        [(hourly, daily)] = calls
+        assert hourly is None
+        assert (daily.first, daily.last) == (first, last)
+        with pytest.raises(ValueError, match="first <= last"):
+            repo.refresh_imported_hourly_period(last, first)
+
+
+class TestTheAggregateLayout:
+    def _layout(self, mock_cursor, *, flags, columns) -> str | None:
+        from app.data_access.timescale.observation_repository import aggregate_layout_problem
+
+        mock_cursor.fetchall.side_effect = [_TABLES, flags, *columns]
+        return aggregate_layout_problem(mock_cursor)
+
+    def _columns(self, count_type: str) -> list[tuple[str, str]]:
+        return [
+            ("bucket", "timestamp with time zone"),
+            ("tenant_key", "character varying"),
+            ("sensor_key", "character varying"),
+            ("sensor_type", "character varying"),
+            ("avg_value", "double precision"),
+            ("min_value", "double precision"),
+            ("max_value", "double precision"),
+            ("sample_count", count_type),
+        ]
+
+    def test_the_measured_layout_passes(self, mock_pool):
+        _conn, cursor = _cursor_on(mock_pool)
+        flags = [("sensor_hourly", True), ("sensor_daily", True)]
+
+        assert self._layout(cursor, flags=flags, columns=[self._columns("bigint"), self._columns("numeric")]) is None
+
+    def test_an_aggregate_that_reads_raw_rows_at_query_time_fails(self, mock_pool):
+        _conn, cursor = _cursor_on(mock_pool)
+        flags = [("sensor_hourly", True), ("sensor_daily", False)]
+
+        problem = self._layout(cursor, flags=flags, columns=[self._columns("bigint"), self._columns("numeric")])
+
+        assert problem is not None and "sensor_daily" in problem and "materialized_only" in problem
+
+    def test_a_changed_column_fails(self, mock_pool):
+        _conn, cursor = _cursor_on(mock_pool)
+        flags = [("sensor_hourly", True), ("sensor_daily", True)]
+
+        problem = self._layout(cursor, flags=flags, columns=[self._columns("numeric"), self._columns("numeric")])
+
+        assert problem is not None and "sensor_hourly" in problem
+
+    def test_a_missing_aggregate_fails(self, mock_pool):
+        from app.data_access.timescale.observation_repository import aggregate_layout_problem
+
+        _conn, cursor = _cursor_on(mock_pool)
+        cursor.fetchall.side_effect = [_TABLES[:1]]
+
+        problem = aggregate_layout_problem(cursor)
+
+        assert problem is not None and "sensor_daily" in problem
+
+    def test_the_repository_raises_the_layout_error(self, repo, mock_pool, monkeypatch):
+        from app.data_access.timescale import observation_repository
+        from app.domain.interfaces.observation_repository import AggregateLayoutError
+
+        _cursor_on(mock_pool)
+        monkeypatch.setattr(observation_repository, "aggregate_layout_problem", lambda cur: "changed")
+
+        with pytest.raises(AggregateLayoutError, match="changed"):
+            repo.require_aggregate_layout()

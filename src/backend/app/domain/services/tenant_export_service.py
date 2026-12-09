@@ -74,9 +74,14 @@ size limit bounds it) and writes its **raw** rows to the new tenant's sensors
 (:class:`~app.domain.engines.tenant_readings_engine.RawReadingsImport`): rows of a sensor not in the archive and
 rows before the cut-off (:func:`~app.domain.engines.tenant_readings_engine.readings_cutoff`) are skipped and
 counted. It then has the hourly and daily values built over the imported raw period
-(``IObservationRepository.refresh_imported_period``). A failure rolls the readings back with everything else
-(the tenant erasure's ``delete_by_tenant``, which refreshes its own period). The archived hourly and daily values
-are reported as not imported (F-34); without TimescaleDB the report says the part was skipped.
+(``IObservationRepository.refresh_imported_period``). The archived hourly and daily buckets (F-34) are written in
+the same pass where no raw row can rebuild them — layered by the cut-offs of
+:class:`~app.domain.engines.tenant_readings_engine.ArchivedBucketsImport` — directly as materialised buckets
+(``insert_archived_buckets``), and the daily buckets of the written hourly period are built from them
+(``refresh_imported_hourly_period``, ``sensor_daily`` only). Before the first write the layout of the aggregates
+is checked (``require_aggregate_layout``). A failure rolls the readings back with everything else (the tenant
+erasure's ``delete_by_tenant``, which deletes every bucket of the tenant and refreshes its own period); without
+TimescaleDB the report says the part was skipped.
 
 Edges are not checked against a model (there are none); they stay under the importable-edge rules (§8.4 step 2).
 """
@@ -152,7 +157,13 @@ from app.domain.engines.tenant_export_engine import (
     readings_csv_rows,
 )
 from app.domain.engines.tenant_import_engine import TenantImportEngine, new_document_key
-from app.domain.engines.tenant_readings_engine import REPORT_SKIPPED_NO_DATABASE, RawReadingsImport, readings_cutoff
+from app.domain.engines.tenant_readings_engine import (
+    REPORT_SKIPPED_NO_DATABASE,
+    ArchivedBucketsImport,
+    RawReadingsImport,
+    layer_cutoffs,
+    readings_cutoff,
+)
 from app.domain.interfaces.email_service import IEmailService
 from app.domain.interfaces.membership_repository import IMembershipRepository
 from app.domain.interfaces.object_storage_adapter import IObjectStorageAdapter
@@ -1715,8 +1726,8 @@ class TenantExportService:
     def _enter_readings_phase(self, claimed: TenantImportRequest) -> None:
         """Move the run's phase to ``readings`` (F-16 acceptance-7) — only while the run still holds its record.
 
-        From here until the end of the run it writes the archive's raw readings and has their hourly and daily
-        values built; the write is also a heartbeat.
+        From here until the end of the run it writes the archive's raw readings and its hourly and daily buckets and
+        has the hourly and daily values built (F-16, F-34); the write is also a heartbeat.
         """
         moved = self._imports.transition(
             claimed.key or "",
@@ -2042,14 +2053,18 @@ class TenantExportService:
         before_readings: Callable[[], object] | None,
         beat: Callable[[], object],
     ) -> dict[str, int]:
-        """Write the archive's raw readings into the new tenant and build their buckets; the report entries (F-16).
+        """Write the archive's readings into the new tenant and build their buckets; the report entries (F-16, F-34).
 
         Without a time-series database nothing is written and the report says so with the part's rows
-        (acceptance-6). Otherwise the part is streamed page by page from *source*: each raw row of a sensor in the
-        archive, from the cut-off on, is written under the new tenant and the sensor's new key; the others are
-        counted per reason (acceptance-1, -2). The cut-off reads this installation's raw retention from its
-        effective policy. Then ``sensor_hourly`` and ``sensor_daily`` are built over the imported raw period —
-        and only there (acceptance-4). Every page and the refresh keep the run's heartbeat alive.
+        (F-16 acceptance-6). Otherwise the layout of the aggregates is checked first — a mismatch fails the import
+        before any reading is written (F-34 acceptance-5) — and the part is streamed page by page from *source*:
+        each raw row of a sensor in the archive, from the cut-off on, is written under the new tenant and the
+        sensor's new key (F-16); each archived hourly and daily bucket of its layer (the table of
+        :mod:`~app.domain.engines.tenant_readings_engine`) is written directly as a materialised bucket (F-34); the
+        others are counted per reason. The cut-offs read this installation's retentions from its effective
+        policies. Then ``sensor_hourly`` and ``sensor_daily`` are built over the imported raw period (F-16), and
+        ``sensor_daily`` over the days of the written hourly buckets (F-34) — and nothing else. The heartbeat — the
+        ownership check — runs before every write and around every refresh.
         """
         if readings is None:
             return {}
@@ -2062,16 +2077,23 @@ class TenantExportService:
             raise ValueError(msg)
         if before_readings is not None:
             before_readings()
+        # F-34 acceptance-5: the buckets are written into TimescaleDB's own tables — only in the layout they expect.
+        self._readings.require_aggregate_layout()
         now = self._now()
+        retentions = self._readings.retentions(now=now)
         cutoff = (
-            readings_cutoff(readings.first_raw, raw_retention=self._readings.raw_retention(now=now), now=now)
+            readings_cutoff(readings.first_raw, raw_retention=retentions.raw, now=now)
             if readings.first_raw is not None
             else now
         )
+        sensors = engine.mapping.get("sensors", {})
         plan = RawReadingsImport(
+            target_tenant_key=engine.target_tenant_key, sensor_keys=sensors, cutoff=cutoff, now=now
+        )
+        buckets = ArchivedBucketsImport(
             target_tenant_key=engine.target_tenant_key,
-            sensor_keys=engine.mapping.get("sensors", {}),
-            cutoff=cutoff,
+            sensor_keys=sensors,
+            cutoffs=layer_cutoffs(readings.first_raw, retentions=retentions, now=now),
             now=now,
         )
         with closing(
@@ -2079,22 +2101,37 @@ class TenantExportService:
         ) as pages:
             for page in pages:
                 rows_to_write = plan.rows_to_write(page)
+                buckets_to_write = buckets.buckets_to_write(page)
                 # The heartbeat is the ownership check (SEC-001): a run the stale sweep took over stops here, before
-                # it writes rows under a tenant the sweep is erasing — not after.
+                # it writes rows under a tenant the sweep is erasing — not after. Before every write.
                 beat()
                 if rows_to_write:
                     self._readings.insert_batch(rows_to_write)
+                for series, batch in buckets_to_write.items():
+                    if batch:
+                        beat()
+                        buckets.record_written(
+                            series, len(batch), self._readings.insert_archived_buckets(series, batch)
+                        )
         if plan.first_written is not None and plan.last_written is not None:
             beat()
             self._readings.refresh_imported_period(plan.first_written, plan.last_written)
             beat()
+        if buckets.first_hourly is not None and buckets.last_hourly is not None:
+            beat()
+            self._readings.refresh_imported_hourly_period(buckets.first_hourly, buckets.last_hourly)
+            beat()
+        report = {**plan.report(), **buckets.report()}
+        cutoffs = buckets.cutoffs
         logger.info(
             "tenant_import.readings_written",
             tenant=log_tenant(engine.target_tenant_key),
             cutoff=cutoff.isoformat() if cutoff is not None else None,
-            **plan.report(),
+            hourly_cutoff=cutoffs.hourly.isoformat() if cutoffs is not None else None,
+            daily_cutoff=cutoffs.daily.isoformat() if cutoffs is not None else None,
+            **report,
         )
-        return plan.report()
+        return report
 
     def _require_plan_quotas(
         self,
