@@ -5407,7 +5407,7 @@
         "STORAGE_QUOTA_EXCEEDED": "During the import the plan allowed less storage than the attachments need. Nothing was taken over.",
         "PHOTO_QUOTA_EXCEEDED": "During the import the plan allowed fewer photos per plant than the archive holds. Nothing was taken over.",
         "IMPORT_STORAGE": "The uploaded archive could no longer be read from object storage. Nothing was taken over; try again.",
-        "IMPORT_ABANDONED": "The import was ended because nothing happened for six hours — either a running import stopped reporting, or the pre-check waited that long for its start. Whatever it had written was removed and the uploaded archive deleted. Upload the archive again.",
+        "IMPORT_ABANDONED": "The import was ended because nothing happened for six hours — a running import or a pre-check stopped reporting. Whatever it had written was removed and the uploaded archive deleted. Upload the archive again.",
         "IMPORT_FAILED": "The import failed part-way; everything it had written was removed again. Try again or check the server log.",
         "IMPORT_DISPATCH_FAILED": "The start could not be handed to a background job. Nothing was created; start the import again.",
         "FORBIDDEN": "Whoever started the import is no longer an active platform admin. Nothing was created; confirm the archive yourself and start the import again.",
@@ -5446,7 +5446,10 @@
         "failureEntriesTitle_one": "Affected entry:",
         "failureEntriesTitle_other": "Affected entries ({{count}}):",
         "reportTitle": "Records written per collection",
-        "dismiss": "Hide"
+        "dismiss": "Hide",
+        "phase": "Now: {{phase}}",
+        "expiredTitle": "Pre-check expired",
+        "expiredInfo": "Nobody started the import within 24 hours of the upload. The uploaded archive and the member list are deleted; no garden was created. Upload the archive again if you want to import it."
       },
       "preflight": {
         "title": "Preview and start",
@@ -5470,6 +5473,32 @@
         "dismissTitle": "Hide the import?",
         "dismissMessage": "Your mapping has not been started and is lost when you hide the import. The import itself stays on the server.",
         "dismissConfirm": "Hide"
+      },
+      "list": {
+        "title": "Previous pre-checks and imports",
+        "intro": "Every uploaded archive is listed here with its source, target garden, the admins involved, its state and its failure — you only see the names of the archive's members in the preview above, after your own confirmation. A pre-checked archive stays startable for 24 hours from its upload; after that it is deleted and the entry shows as expired. Every entry disappears 30 days after it ended. Refused uploads (missing role, too large, failed confirmation) are not listed here, only in the security log.",
+        "date": "Uploaded",
+        "source": "Source",
+        "target": "Target garden",
+        "admins": "Admins",
+        "status": "State",
+        "failure": "Failure",
+        "actions": "Actions",
+        "uploadedBy": "Uploaded by {{name}}",
+        "startedBy": "Started by {{name}}",
+        "adminUnknown": "unknown account",
+        "phase": {
+          "validating": "Phase: checking the archive",
+          "writing": "Phase: writing records"
+        },
+        "lastRun": "Failure of the last start",
+        "moreEntries_one": "+{{count}} more entry",
+        "moreEntries_other": "+{{count}} more entries",
+        "open": "Open",
+        "openLabel": "Open the import of {{date}}",
+        "empty": "No pre-checks or imports yet.",
+        "more": "Load older entries",
+        "loadFailed": "The list of imports could not be loaded."
       },
       "navCardTitle": "Import a garden",
       "navCardDescription": "Bring the archive of a garden export back as a new garden and map its members to existing accounts.",

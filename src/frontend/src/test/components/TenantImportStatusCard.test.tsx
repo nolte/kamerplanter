@@ -41,6 +41,7 @@ function record(overrides: Partial<TenantImport> = {}): TenantImport {
     requested_by_user_key: 'admin-1',
     started_by_user_key: null,
     started_at: null,
+    phase: null,
     report: {},
     failure_reason: null,
     failure_entries: [],
@@ -371,9 +372,9 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     expect(screen.getByTestId('tenant-import-dismiss')).toBeInTheDocument();
   });
 
-  it('shows no origin to an admin without an own confirmation (F-17 review SEC-002)', async () => {
-    // The API withholds name and slug until the caller confirmed the archive: a personal tenant is named after
-    // its owner.
+  it('shows no origin while the record names none (before the pre-check read the archive)', async () => {
+    // Since F-33 the API names the origin to every platform admin once the pre-check has read it; the card shows
+    // nothing until then.
     getImport.mockResolvedValue(
       record({ status: 'awaiting_start', source_name: null, source_slug: null, member_count: 3 }),
     );
@@ -383,6 +384,31 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
       'Wartet auf Start',
     );
     expect(screen.queryByTestId('tenant-import-origin')).toBeNull();
+  });
+
+  it('shows the phase of a running import (F-33 acceptance-3)', async () => {
+    getImport.mockResolvedValue(record({ status: 'running', phase: 'writing' }));
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-phase')).toHaveTextContent(
+      'Aktuell: Phase: Datensätze schreiben',
+    );
+  });
+
+  it('explains an expired pre-check: archive and member list deleted, nothing founded (F-33 acceptance-4)', async () => {
+    const onStatusChange = vi.fn();
+    getImport.mockResolvedValue(
+      record({ status: 'expired', plan_key: null, completed_at: '2026-10-13T08:00:00Z' }),
+    );
+    renderCard({ onStatusChange });
+
+    expect(await screen.findByTestId('tenant-import-status-chip')).toHaveTextContent('Abgelaufen');
+    const expired = screen.getByTestId('tenant-import-expired');
+    expect(expired).toHaveTextContent('innerhalb von 24 Stunden nach dem Upload');
+    expect(expired).toHaveTextContent('Lade das Archiv erneut hoch');
+    expect(screen.queryByTestId('tenant-import-plan')).toBeNull();
+    expect(screen.getByTestId('tenant-import-dismiss')).toBeInTheDocument();
+    expect(onStatusChange).toHaveBeenCalledWith('expired');
   });
 
   it('explains the failure of the last started run and says the record can be started again (F-17)', async () => {

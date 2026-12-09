@@ -5407,7 +5407,7 @@
         "STORAGE_QUOTA_EXCEEDED": "Der Plan ließ beim Import weniger Speicher zu, als die Anhänge brauchen. Es wurde nichts übernommen.",
         "PHOTO_QUOTA_EXCEEDED": "Der Plan ließ beim Import weniger Fotos je Pflanze zu, als das Archiv enthält. Es wurde nichts übernommen.",
         "IMPORT_STORAGE": "Das hochgeladene Archiv war im Objektspeicher nicht mehr lesbar. Es wurde nichts übernommen; versuche es erneut.",
-        "IMPORT_ABANDONED": "Der Import wurde beendet, weil sich sechs Stunden lang nichts getan hat — entweder hat sich ein laufender Import nicht mehr gemeldet, oder die Vorprüfung hat so lange auf ihren Start gewartet. Was er geschrieben hatte, wurde entfernt, das hochgeladene Archiv gelöscht. Lade das Archiv erneut hoch.",
+        "IMPORT_ABANDONED": "Der Import wurde beendet, weil sich sechs Stunden lang nichts getan hat — ein laufender Import oder eine Vorprüfung hat sich nicht mehr gemeldet. Was er geschrieben hatte, wurde entfernt, das hochgeladene Archiv gelöscht. Lade das Archiv erneut hoch.",
         "IMPORT_FAILED": "Der Import ist mittendrin gescheitert; alles bereits Geschriebene wurde wieder entfernt. Versuche es erneut oder sieh im Server-Protokoll nach.",
         "IMPORT_DISPATCH_FAILED": "Der Start konnte nicht an einen Hintergrund-Job übergeben werden. Es wurde nichts angelegt; starte den Import erneut.",
         "FORBIDDEN": "Wer den Import gestartet hat, ist inzwischen kein aktiver Plattform-Admin mehr. Es wurde nichts angelegt; bestätige das Archiv selbst und starte den Import erneut.",
@@ -5446,7 +5446,10 @@
         "failureEntriesTitle_one": "Betroffener Eintrag:",
         "failureEntriesTitle_other": "Betroffene Einträge ({{count}}):",
         "reportTitle": "Geschriebene Datensätze je Sammlung",
-        "dismiss": "Ausblenden"
+        "dismiss": "Ausblenden",
+        "phase": "Aktuell: {{phase}}",
+        "expiredTitle": "Vorprüfung abgelaufen",
+        "expiredInfo": "Niemand hat den Import innerhalb von 24 Stunden nach dem Upload gestartet. Das hochgeladene Archiv und die Mitgliederliste sind gelöscht; es ist kein Garten entstanden. Lade das Archiv erneut hoch, wenn du es importieren willst."
       },
       "preflight": {
         "title": "Vorschau und Start",
@@ -5470,6 +5473,32 @@
         "dismissTitle": "Import ausblenden?",
         "dismissMessage": "Deine Zuordnung ist noch nicht gestartet und geht beim Ausblenden verloren. Der Import selbst bleibt auf dem Server erhalten.",
         "dismissConfirm": "Ausblenden"
+      },
+      "list": {
+        "title": "Bisherige Vorprüfungen und Importe",
+        "intro": "Hier steht jedes hochgeladene Archiv mit Herkunft, Ziel-Garten, den beteiligten Admins, Stand und Fehler — die Namen der Archiv-Mitglieder siehst du nur oben in der Vorschau, nach deiner eigenen Bestätigung. Ein vorgeprüftes Archiv bleibt 24 Stunden ab dem Upload startbar, danach wird es gelöscht und der Eintrag steht als abgelaufen da. Jeder Eintrag verschwindet 30 Tage nach seinem Ende. Abgelehnte Uploads (fehlende Rolle, zu groß, Bestätigung fehlgeschlagen) stehen nicht hier, sondern nur im Sicherheitsprotokoll.",
+        "date": "Hochgeladen",
+        "source": "Quelle",
+        "target": "Ziel-Garten",
+        "admins": "Admins",
+        "status": "Stand",
+        "failure": "Fehler",
+        "actions": "Aktionen",
+        "uploadedBy": "Hochgeladen von {{name}}",
+        "startedBy": "Gestartet von {{name}}",
+        "adminUnknown": "unbekanntes Konto",
+        "phase": {
+          "validating": "Phase: Archiv prüfen",
+          "writing": "Phase: Datensätze schreiben"
+        },
+        "lastRun": "Fehler des letzten Starts",
+        "moreEntries_one": "+{{count}} weiterer Eintrag",
+        "moreEntries_other": "+{{count}} weitere Einträge",
+        "open": "Öffnen",
+        "openLabel": "Import vom {{date}} öffnen",
+        "empty": "Noch keine Vorprüfungen oder Importe.",
+        "more": "Ältere Einträge laden",
+        "loadFailed": "Die Liste der Importe konnte nicht geladen werden."
       },
       "navCardTitle": "Garten importieren",
       "navCardDescription": "Spiele das Archiv eines Garten-Exports als neuen Garten ein und ordne die Mitglieder bestehenden Konten zu.",
