@@ -251,7 +251,7 @@ This check includes the **document check**: the worker holds every record of the
 | `failure_reason` of the run | Meaning | What you do |
 |---|---|---|
 | `IMPORT_CHECKSUM_MISMATCH` | the stored archive is no longer the one uploaded and confirmed | the import has ended and the stored archive is deleted; upload the archive again |
-| `IMPORT_MEMBER_NOT_FOUND` | a mapped account was deleted or deactivated since the start, or is no longer an account of a person; `failure_entries` names the old ids | correct the mapping, start again |
+| `IMPORT_MEMBER_NOT_FOUND` | a mapped account was deleted or deactivated since the start, or is no longer an account of a person; `failure_entries` names the old ids — if the id in the archive was that of an account deleted on this installation, it appears as `_anonymized` (also afterwards); otherwise the id from the archive | correct the mapping, start again |
 | `FORBIDDEN` | whoever started is no longer an active platform admin since the start | another platform admin confirms the archive and starts |
 | `MEMBER_LIMIT_REACHED` | the plan was reduced after the start and admits fewer members | map fewer members or choose another plan, start again |
 | `STORAGE_QUOTA_EXCEEDED` | the archive's files are larger than the plan's storage quota (counted as in a running garden: each file once) | choose a plan with more storage, start again |

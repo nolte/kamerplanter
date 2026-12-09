@@ -194,6 +194,7 @@ from app.domain.models.tenant_export import (
     TenantImportPreviewMember,
     TenantImportRequest,
     import_step_up_target,
+    stored_member_grants,
 )
 from app.domain.models.user import User, allows_interactive_auth
 from app.domain.services.entitlement_service import EntitlementService
@@ -1115,7 +1116,7 @@ class TenantExportService:
             from_statuses={"awaiting_start"},
             fields={
                 "status": "queued",
-                "member_grants": {old: grant.model_dump(mode="json") for old, grant in member_grants.items()},
+                "member_grants": stored_member_grants(member_grants),
                 "plan_key": chosen_plan,
                 "started_by_user_key": starter,
                 "started_at": now,
@@ -1140,7 +1141,7 @@ class TenantExportService:
                 from_statuses={"queued"},
                 fields={
                     "status": "awaiting_start",
-                    "member_grants": {},
+                    "member_grants": [],
                     "plan_key": None,
                     "started_by_user_key": None,
                     "started_at": None,
@@ -1520,8 +1521,12 @@ class TenantExportService:
 
     @staticmethod
     def _require_archive_members(archive: TenantArchive, member_grants: dict[str, TenantImportMemberGrant]) -> None:
-        """Every mapped key names a member of the archive's ``members.jsonl`` — the run's half of the mapping."""
-        known = {member.user_key for member in archive.members}
+        """Every mapped key names a member of the archive's ``members.jsonl`` — the run's half of the mapping.
+
+        The marker is no member, whatever the archive lists (as at the start, SCR-002): a grant the account erasure
+        re-keyed to it is refused, never matched to an archive line that happens to carry it (#3229).
+        """
+        known = {member.user_key for member in archive.members if member.user_key != ANONYMIZED_MARKER}
         unknown = sorted(old_key for old_key in member_grants if old_key not in known)
         if unknown:
             raise TenantImportRefusedError(
@@ -1623,13 +1628,14 @@ class TenantExportService:
                 await self._read_upload(claimed, buffer)
                 self._touch_import(claimed)
                 archive = self._verified_archive(buffer, heartbeat=lambda: self._touch_import(claimed))
-                self._require_archive_members(archive, claimed.member_grants)
-                self._require_current_accounts(claimed.member_grants, starter=actor)
+                member_grants = claimed.grants_by_archive_key()
+                self._require_archive_members(archive, member_grants)
+                self._require_current_accounts(member_grants, starter=actor)
                 self._touch_import(claimed)
                 outcome = await self.import_archive(
                     archive,
                     actor_user_key=actor,
-                    member_grants=claimed.member_grants,
+                    member_grants=member_grants,
                     plan_key=claimed.plan_key or self._entitlements.default_plan_key(),
                     # I3 — the key is on the request before the tenant exists: no window in which a founded
                     # tenant is named by nothing the sweep reads.
@@ -1822,7 +1828,7 @@ class TenantExportService:
             "target_tenant_key": cleanup_pending_tenant if pending else None,
             "completed_at": None if pending else now,
             "updated_at": now,
-            "member_grants": {},
+            "member_grants": [],
             "phase": None,
         }
         if not pending:
@@ -1863,7 +1869,7 @@ class TenantExportService:
                 "failure_entries": listed,
                 "missing_catalog_entries": listed if code == "IMPORT_MISSING_CATALOG_ENTRIES" else [],
                 "target_tenant_key": None,
-                "member_grants": {},
+                "member_grants": [],
                 "phase": None,
                 "updated_at": self._now(),
             },
@@ -2349,7 +2355,7 @@ class TenantExportService:
                     "completed_at": now,
                     "updated_at": now,
                     "phase": None,
-                    "member_grants": {},
+                    "member_grants": [],
                     "member_preview": [],
                     "confirmations": [],
                 },
@@ -2478,7 +2484,7 @@ def _ended_fields() -> dict[str, Any]:
     """
     return {
         "upload_storage_key": None,
-        "member_grants": {},
+        "member_grants": [],
         "member_preview": [],
         "confirmations": [],
         "phase": None,

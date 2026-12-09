@@ -610,7 +610,10 @@ class Seeder:
         for rule in plan.anonymize:
             if (rule.collection, rule.user_field, "{}") in self.covered:
                 continue
-            overrides = {rule.user_field: self.subject, "tenant_key": self.tenant_key}
+            # A one-segment ``in_list`` rule names a list of bare keys (``failure_entries``): the subject is
+            # an element of it, not the field's value.
+            key_list = rule.in_list and "." not in rule.user_field
+            overrides = {rule.user_field: [self.subject] if key_list else self.subject, "tenant_key": self.tenant_key}
             # An ``in_list`` rule clears fields of the same list entry (``member_preview.display_name``): the
             # seed writes them into the entry that names the subject, where the executor clears them.
             head = f"{rule.user_field.split('.', 1)[0]}." if rule.in_list else ""

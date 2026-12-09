@@ -28,10 +28,14 @@ from arango.database import StandardDatabase
 from app.domain.interfaces.tombstone_census import ITombstoneCensus
 
 #: One attribute, bound by name (``doc[@a]``); a dotted field is at most two segments deep, the same
-#: limit the erasure executor applies to rule paths (``sites.plan.plan_updated_by``).
+#: limit the erasure executor applies to rule paths (``sites.plan.plan_updated_by``). A list of keys
+#: (``tenant_import_requests.failure_entries``, a key-list erasure rule, #3229) counts a row once when any string
+#: element matches; a string attribute is tested exactly as before, so a scalar cell counts the same.
 _COUNT_ONE_SEGMENT = """
 FOR doc IN @@collection
-  FILTER IS_STRING(doc[@a]) AND REGEX_TEST(doc[@a], @pattern)
+  FILTER IS_ARRAY(doc[@a])
+    ? LENGTH(FOR entry IN doc[@a] FILTER IS_STRING(entry) AND REGEX_TEST(entry, @pattern) LIMIT 1 RETURN 1) > 0
+    : (IS_STRING(doc[@a]) AND REGEX_TEST(doc[@a], @pattern))
   COLLECT WITH COUNT INTO n
   RETURN n
 """
