@@ -54,7 +54,7 @@ Die übrigen Einstellungen kannst du zunächst auf den Standardwerten belassen.
 ### Vier zusätzliche Pflicht-Secrets (sonst startet das Backend nicht)
 
 !!! danger "Ohne diese vier Werte bricht der Backend-Start ab"
-    `.env.example` setzt `DEBUG=false`. Bei `DEBUG=false` prüft das Backend beim Start vier weitere Geheimnisse — `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` und `LOG_PSEUDONYM_SALT` — und bricht mit einer Fehlermeldung ab, wenn eines davon fehlt (Fail-Fast-Gate, unabhängig vom Betriebsmodus). Die mitgelieferten `docker-compose.yml`/`docker-compose.release.yml` reichen diese vier Variablen **nicht automatisch** an den Backend-Container durch — du musst sie selbst ergänzen. Auch der `celery-worker`-Container prüft `FERNET_KEY` und `LOG_PSEUDONYM_SALT` inzwischen beim Start und bricht ebenso ab, wenn ein Wert fehlt oder ungültig ist — der `celery-worker`-Eintrag in der `docker-compose.override.yml` unten ist deshalb **Pflicht**, nicht optional. `celery-beat` prüft `LOG_PSEUDONYM_SALT` nicht.
+    Das Backend prüft beim Start — unabhängig von `DEBUG` — vier weitere Geheimnisse — `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` und `LOG_PSEUDONYM_SALT` — und bricht mit einer Fehlermeldung ab, wenn eines davon fehlt (Fail-Fast-Gate, unabhängig vom Betriebsmodus). Die mitgelieferten `docker-compose.yml`/`docker-compose.release.yml` reichen diese vier Variablen **nicht automatisch** an den Backend-Container durch — du musst sie selbst ergänzen. Auch der `celery-worker`-Container prüft `FERNET_KEY` und `LOG_PSEUDONYM_SALT` inzwischen beim Start und bricht ebenso ab, wenn ein Wert fehlt oder ungültig ist — der `celery-worker`-Eintrag in der `docker-compose.override.yml` unten ist deshalb **Pflicht**, nicht optional. `celery-beat` prüft `LOG_PSEUDONYM_SALT` nicht.
 
 Erzeuge die vier Werte:
 
@@ -96,8 +96,8 @@ services:
       ERASURE_TOMBSTONE_SALT: ${ERASURE_TOMBSTONE_SALT}
 ```
 
-!!! note "Alternative: DEBUG=true nur für kurze lokale Tests"
-    Setzt du `DEBUG=true` in der `.env`, überspringt das Backend diese Prüfung komplett und startet auch ohne die vier Secrets. Das ist für einen kurzen, rein lokalen Test auf deinem eigenen Rechner vertretbar, aber **niemals** für einen Server, der über das Netzwerk erreichbar ist — `DEBUG=true` schaltet zusätzlich ausführliche Logs frei. Details zu allen Pflicht-Secrets je Funktion: [Konfigurationsmatrix — Pflicht-Secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
+!!! note "Alternative: ALLOW_INSECURE_DEFAULTS=true nur für kurze lokale Tests"
+    Setzt du `ALLOW_INSECURE_DEFAULTS=true` in der `.env`, startet das Backend (und der `celery-worker`) auch ohne die vier Secrets und meldet beim Start `insecure_defaults_allowed` mit den Namen der fehlenden Werte. Das ist für einen kurzen, rein lokalen Test auf deinem eigenen Rechner vertretbar, aber **niemals** für einen Server, der über das Netzwerk erreichbar ist: Der eingebaute JWT-Schlüssel ist öffentlich bekannt, wer ihn kennt, meldet sich als beliebiges Konto an. `DEBUG=true` hebt die Prüfung seit diesem Stand **nicht** mehr auf. Details zu allen Pflicht-Secrets je Funktion: [Konfigurationsmatrix — Pflicht-Secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
 
 ---
 

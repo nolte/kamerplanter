@@ -124,7 +124,7 @@ controllers:
 ```
 
 !!! danger "`ARANGODB_PASSWORD`, `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT`, `LOG_PSEUDONYM_SALT` kommen NIE aus `env:`"
-    Der reale Chart deklariert diese fünf Werte absichtlich **nicht** im `env:`-Block — sie kommen ausschließlich per `envFrom: - secret: kamerplanter-secrets` aus einem vorher angelegten Kubernetes-Secret. Ohne dieses Secret (bzw. mit einem unveränderten Default-Wert darin) verweigert das Backend bei `DEBUG=false` den Start; der Celery-Worker-Controller bezieht dasselbe Secret und prüft `LOG_PSEUDONYM_SALT` ebenso streng. Details: [Kubernetes-Deployment — Pflicht-Secrets anlegen](kubernetes.md), [Konfigurationsmatrix — Pflicht-Secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
+    Der reale Chart deklariert diese fünf Werte absichtlich **nicht** im `env:`-Block — sie kommen ausschließlich per `envFrom: - secret: kamerplanter-secrets` aus einem vorher angelegten Kubernetes-Secret. Ohne dieses Secret (bzw. mit einem unveränderten Default-Wert darin) verweigert das Backend den Start, auch mit `DEBUG=true`; der Celery-Worker-Controller bezieht dasselbe Secret und prüft `LOG_PSEUDONYM_SALT` ebenso streng. Details: [Kubernetes-Deployment — Pflicht-Secrets anlegen](kubernetes.md), [Konfigurationsmatrix — Pflicht-Secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
 
 #### Celery-Worker {#celery-worker}
 
@@ -405,14 +405,15 @@ valkey:
 | `ARANGODB_USERNAME` | Ja | `kamerplanter` | Datenbank-Benutzer — im Chart das Anwendungskonto aus `database.arangodb.appUsername`, das der Container `app-user` im ArangoDB-Pod anlegt (Lese-/Schreibrecht nur auf der Anwendungsdatenbank). `root` stellt das alte Verhalten her. |
 | `ARANGODB_PASSWORD` | Ja | — | Datenbank-Passwort. Kommt im Chart aus dem Secret `kamerplanter-secrets` (`envFrom`), **nicht** aus `env:`. |
 | `ARANGO_ROOT_PASSWORD` | Ja | — | ArangoDB-Root-Passwort. Liest nur der ArangoDB-Pod (Secret aus `database.arangodb.rootPasswordSecret`, Standard `kamerplanter-secrets`). Ein eigener Wert, getrennt von `ARANGODB_PASSWORD`, wird empfohlen. |
-| `JWT_SECRET_KEY` | Ja | — | JWT-Signierschlüssel, aus `kamerplanter-secrets`. Boot-Blocker bei `DEBUG=false`, wenn der Chart-interne Default unverändert bleibt. |
-| `FERNET_KEY` | Ja | — | Verschlüsselungsschlüssel für OIDC-Provider-Secrets, aus `kamerplanter-secrets`. Boot-Blocker bei `DEBUG=false`, wenn leer oder ungültig — **auch für den Celery-Worker-Controller**, der denselben Wert wie das Backend per `envFrom` aus `kamerplanter-secrets` bezieht; Backend und Celery-Worker müssen denselben Schlüssel verwenden. |
-| `ERASURE_TOMBSTONE_SALT` | Ja | — | DSGVO-Pseudonymisierungs-Salt (≥ 32 Zeichen) für Tombstone-Hash, Löschantrags-Schlüssel und Mandanten-Slug-Digest, aus `kamerplanter-secrets`. Boot-Blocker bei `DEBUG=false`, wenn leer oder zu kurz. Darf nach der ersten Kontolöschung nie mehr geändert werden. |
-| `LOG_PSEUDONYM_SALT` | Ja | — | Salt (≥ 32 Zeichen) ausschließlich für die Log-Pseudonyme (`subject=`-Referenzen, `email_sha256`-Digests, `requested_by_subject`), aus `kamerplanter-secrets`. Boot-Blocker bei `DEBUG=false`, wenn leer oder zu kurz — **auch für den Celery-Worker-Controller**, der denselben Wert per `envFrom` bezieht. Darf im Gegensatz zu `ERASURE_TOMBSTONE_SALT` rotiert werden. |
+| `JWT_SECRET_KEY` | Ja | — | JWT-Signierschlüssel, aus `kamerplanter-secrets`. Boot-Blocker (auch mit `DEBUG=true`; nur `ALLOW_INSECURE_DEFAULTS=true` hebt ihn auf), wenn der Chart-interne Default unverändert bleibt. |
+| `FERNET_KEY` | Ja | — | Verschlüsselungsschlüssel für OIDC-Provider-Secrets, aus `kamerplanter-secrets`. Boot-Blocker (auch mit `DEBUG=true`; nur `ALLOW_INSECURE_DEFAULTS=true` hebt ihn auf), wenn leer oder ungültig — **auch für den Celery-Worker-Controller**, der denselben Wert wie das Backend per `envFrom` aus `kamerplanter-secrets` bezieht; Backend und Celery-Worker müssen denselben Schlüssel verwenden. |
+| `ERASURE_TOMBSTONE_SALT` | Ja | — | DSGVO-Pseudonymisierungs-Salt (≥ 32 Zeichen) für Tombstone-Hash, Löschantrags-Schlüssel und Mandanten-Slug-Digest, aus `kamerplanter-secrets`. Boot-Blocker (auch mit `DEBUG=true`; nur `ALLOW_INSECURE_DEFAULTS=true` hebt ihn auf), wenn leer oder zu kurz. Darf nach der ersten Kontolöschung nie mehr geändert werden. |
+| `LOG_PSEUDONYM_SALT` | Ja | — | Salt (≥ 32 Zeichen) ausschließlich für die Log-Pseudonyme (`subject=`-Referenzen, `email_sha256`-Digests, `requested_by_subject`), aus `kamerplanter-secrets`. Boot-Blocker (auch mit `DEBUG=true`; nur `ALLOW_INSECURE_DEFAULTS=true` hebt ihn auf), wenn leer oder zu kurz — **auch für den Celery-Worker-Controller**, der denselben Wert per `envFrom` bezieht. Darf im Gegensatz zu `ERASURE_TOMBSTONE_SALT` rotiert werden. |
 | `INTERNAL_SERVICE_TOKEN` | Bedingt | — | Nur Pflicht, sobald `KNOWLEDGE_SERVICE_ENABLED=true` oder `INFERENCE_SERVICE_ENABLED=true` gesetzt ist, ebenfalls aus `kamerplanter-secrets`. Bei `INFERENCE_SERVICE_ENABLED` gilt dieselbe Pflicht **auch für den Celery-Worker-Controller** — er führt die planmäßige DSGVO-Löschung beigetragener Referenzbilder aus und braucht denselben Zugang wie das Backend, das sie schreibt (siehe [Bilderkennung in Betrieb nehmen](inference-service.md)). |
 | `REDIS_URL` | Ja | — | Valkey/Redis-Verbindungs-URL |
 | `CORS_ORIGINS` | Ja | — | Erlaubte Origins als JSON-Array |
-| `DEBUG` | Nein | `false` | Debug-Modus aktivieren. Deaktiviert bei `true` zusätzlich den Boot-Blocker der sechs Zeilen oben — **niemals** in Produktion setzen. |
+| `DEBUG` | Nein | `false` | Debug-Modus aktivieren (ausführliche Logs) — **niemals** in Produktion setzen. Hebt den Boot-Blocker der Zeilen oben **nicht** auf. |
+| `ALLOW_INSECURE_DEFAULTS` | Nein | `false` | **Nur Entwicklung und CI.** Lässt Backend und Celery-Worker trotz fehlender oder voreingestellter Secrets der Zeilen oben starten; beim Start steht dann `insecure_defaults_allowed` mit den Namen dieser Secrets im Log. Die Produktions-`values.yaml` setzt ihn nicht, nur `values-dev.yaml` — setze ihn nie in einer erreichbaren Installation: Mit dem öffentlich bekannten Standard-`JWT_SECRET_KEY` kann sich jeder als beliebiges Konto anmelden. |
 | `KAMERPLANTER_MODE` | Nein | `full` | `light` (ohne Auth, ein Nutzer) oder `full` (mit JWT-Auth und Mandantenverwaltung). Der Chart setzt diese Variable am Backend-Controller standardmäßig **nicht** — es gilt der Python-seitige Default `full`. Am Frontend-InitContainer ist sie fest auf `full` gesetzt und muss für den Light-Modus explizit überschrieben werden. |
 | `REQUIRE_EMAIL_VERIFICATION` | Nein | `true` | E-Mail-Verifikation bei Registrierung. Ohne ausgehenden Mailversand (`EMAIL_ADAPTER` ist `console`) setzt du `false` ausdrücklich — sonst kann sich ein selbst registriertes Konto nicht anmelden, weil die Bestätigungsmail nie ankommt. |
 
@@ -431,6 +432,7 @@ Für die lokale Entwicklung existiert eine separate Values-Datei, die Skaffold a
 | Replicas (Backend/Frontend) | 1 (Chart-Default — für Produktion i. d. R. manuell auf 2 erhöht, siehe [Kubernetes-Deployment](kubernetes.md)) | 1 |
 | Update-Strategie | RollingUpdate | Recreate |
 | DEBUG | false | true |
+| ALLOW_INSECURE_DEFAULTS | nicht gesetzt | true (Backend, Celery-Worker) |
 | Resource Limits | Streng | Großzügig |
 | Frontend-Port | 80 (nginx) | 5173 (Vite Dev Server) |
 | ArangoDB PVC | 5 Gi (Chart-Default) | 2 Gi |
@@ -948,7 +950,7 @@ kubectl patch secret kamerplanter-secrets -n kamerplanter --type merge \
 ```
 
 - Die Datenbank liest nur diesen einen Schlüssel aus dem Secret; Backend und Worker erhalten ihn wie alle anderen über `envFrom`.
-- Fehlt der Schlüssel, startet der Datenbank-Pod nicht (`CreateContainerConfigError`). Das Backend verweigert den Start mit dem eingebauten Standardpasswort, sobald `DEBUG=false` gilt.
+- Fehlt der Schlüssel, startet der Datenbank-Pod nicht (`CreateContainerConfigError`). Das Backend verweigert den Start mit dem eingebauten Standardpasswort, solange `ALLOW_INSECURE_DEFAULTS` nicht gesetzt ist (`DEBUG` ändert daran nichts).
 - Mit `externalSecrets.app` legst du den Schlüssel in denselben Store-Eintrag wie die übrigen Pflicht-Schlüssel.
 - Die Datenbank läuft ohne Root-Rechte (Benutzer `postgres`, uid 70) mit schreibgeschütztem Dateisystem; beschreibbar sind nur das Daten-Volume, das Socket-Verzeichnis und `/tmp`.
 - Mehr als ein Pod ist nicht möglich: Ein zweiter Pod wäre eine zweite, getrennte Datenbank. Das Chart verweigert `replicas` über 1 und einen Autoscaler.

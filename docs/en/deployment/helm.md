@@ -123,7 +123,7 @@ controllers:
 ```
 
 !!! danger "`ARANGODB_PASSWORD`, `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT`, `LOG_PSEUDONYM_SALT` never come from `env:`"
-    The real chart deliberately does **not** declare these five values under `env:` — they come exclusively via `envFrom: - secret: kamerplanter-secrets` from a secret you create beforehand. Without that secret (or with an unchanged default value inside it), the backend refuses to start when `DEBUG=false`; the Celery worker controller draws from the same secret and checks `LOG_PSEUDONYM_SALT` just as strictly. Details: [Kubernetes Deployment — Create the mandatory secrets](kubernetes.md), [Configuration Matrix — Mandatory secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
+    The real chart deliberately does **not** declare these five values under `env:` — they come exclusively via `envFrom: - secret: kamerplanter-secrets` from a secret you create beforehand. Without that secret (or with an unchanged default value inside it), the backend refuses to start, also with `DEBUG=true`; the Celery worker controller draws from the same secret and checks `LOG_PSEUDONYM_SALT` just as strictly. Details: [Kubernetes Deployment — Create the mandatory secrets](kubernetes.md), [Configuration Matrix — Mandatory secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
 
 #### Celery worker {#celery-worker}
 
@@ -404,14 +404,15 @@ valkey:
 | `ARANGODB_USERNAME` | Yes | `kamerplanter` | Database user — in the chart the application account from `database.arangodb.appUsername`, which the `app-user` container in the ArangoDB pod creates (read/write on the application database only). `root` restores the old behaviour. |
 | `ARANGODB_PASSWORD` | Yes | — | Database password. Comes from the `kamerplanter-secrets` secret (`envFrom`) in the chart, **not** from `env:`. |
 | `ARANGO_ROOT_PASSWORD` | Yes | — | ArangoDB root password. Read by the ArangoDB pod only (Secret from `database.arangodb.rootPasswordSecret`, default `kamerplanter-secrets`). A value of its own, separate from `ARANGODB_PASSWORD`, is recommended. |
-| `JWT_SECRET_KEY` | Yes | — | JWT signing key, from `kamerplanter-secrets`. Boot blocker with `DEBUG=false` if the chart-internal default is left unchanged. |
-| `FERNET_KEY` | Yes | — | Encryption key for OIDC provider secrets, from `kamerplanter-secrets`. Boot blocker with `DEBUG=false` if empty or invalid — **also for the celery-worker controller**, which gets the same value as the backend via `envFrom` from `kamerplanter-secrets`; the backend and the celery worker must use the same key. |
-| `ERASURE_TOMBSTONE_SALT` | Yes | — | GDPR pseudonymization salt (≥ 32 characters) for the tombstone hash, the erasure request key and the tenant slug digest, from `kamerplanter-secrets`. Boot blocker with `DEBUG=false` if empty or too short. Must never change once accounts have been erased. |
-| `LOG_PSEUDONYM_SALT` | Yes | — | Salt (≥ 32 characters) that keys only the log pseudonyms (`subject=` references, `email_sha256` digests, `requested_by_subject`), from `kamerplanter-secrets`. Boot blocker with `DEBUG=false` if empty or too short — **also for the celery-worker controller**, which gets the same value via `envFrom`. Unlike `ERASURE_TOMBSTONE_SALT`, this value may be rotated. |
+| `JWT_SECRET_KEY` | Yes | — | JWT signing key, from `kamerplanter-secrets`. Boot blocker (also with `DEBUG=true`; only `ALLOW_INSECURE_DEFAULTS=true` lifts it) if the chart-internal default is left unchanged. |
+| `FERNET_KEY` | Yes | — | Encryption key for OIDC provider secrets, from `kamerplanter-secrets`. Boot blocker (also with `DEBUG=true`; only `ALLOW_INSECURE_DEFAULTS=true` lifts it) if empty or invalid — **also for the celery-worker controller**, which gets the same value as the backend via `envFrom` from `kamerplanter-secrets`; the backend and the celery worker must use the same key. |
+| `ERASURE_TOMBSTONE_SALT` | Yes | — | GDPR pseudonymization salt (≥ 32 characters) for the tombstone hash, the erasure request key and the tenant slug digest, from `kamerplanter-secrets`. Boot blocker (also with `DEBUG=true`; only `ALLOW_INSECURE_DEFAULTS=true` lifts it) if empty or too short. Must never change once accounts have been erased. |
+| `LOG_PSEUDONYM_SALT` | Yes | — | Salt (≥ 32 characters) that keys only the log pseudonyms (`subject=` references, `email_sha256` digests, `requested_by_subject`), from `kamerplanter-secrets`. Boot blocker (also with `DEBUG=true`; only `ALLOW_INSECURE_DEFAULTS=true` lifts it) if empty or too short — **also for the celery-worker controller**, which gets the same value via `envFrom`. Unlike `ERASURE_TOMBSTONE_SALT`, this value may be rotated. |
 | `INTERNAL_SERVICE_TOKEN` | Conditional | — | Only required once `KNOWLEDGE_SERVICE_ENABLED=true` or `INFERENCE_SERVICE_ENABLED=true` is set, also from `kamerplanter-secrets`. For `INFERENCE_SERVICE_ENABLED`, the same requirement applies **to the celery-worker controller too** — it runs the scheduled GDPR erasure of contributed reference images and needs the same access as the backend that writes them (see [Setting Up Plant Identification](inference-service.md)). |
 | `REDIS_URL` | Yes | — | Valkey/Redis connection URL |
 | `CORS_ORIGINS` | Yes | — | Allowed origins as JSON array |
-| `DEBUG` | No | `false` | Enable debug mode. Setting `true` also disables the boot blocker for the six rows above — **never** set this in production. |
+| `DEBUG` | No | `false` | Enable debug mode (verbose logs) — **never** set this in production. Does **not** lift the boot blocker of the rows above. |
+| `ALLOW_INSECURE_DEFAULTS` | No | `false` | **Development and CI only.** Lets the backend and the Celery worker start despite missing or default secrets from the rows above; at start-up the log then shows `insecure_defaults_allowed` with the names of those secrets. The production `values.yaml` does not set it, only `values-dev.yaml` does — never set it in a reachable installation: with the publicly known default `JWT_SECRET_KEY` anyone can sign in as any account. |
 | `KAMERPLANTER_MODE` | No | `full` | `light` (no auth, single user) or `full` (with JWT auth and tenant management). The chart does **not** set this variable on the backend controller by default — the Python-side default `full` applies. On the frontend init container it is hard-set to `full` and must be explicitly overridden for light mode. |
 | `REQUIRE_EMAIL_VERIFICATION` | No | `true` | Email verification on registration. Without outbound mail (`EMAIL_ADAPTER` is `console`) set `false` explicitly — otherwise a self-registered account cannot sign in, because the confirmation mail never arrives. |
 
@@ -430,6 +431,7 @@ A separate values file exists for local development, used automatically by Skaff
 | Replicas (backend/frontend) | 1 (chart default — typically raised to 2 manually for production, see [Kubernetes Deployment](kubernetes.md)) | 1 |
 | Update strategy | RollingUpdate | Recreate |
 | DEBUG | false | true |
+| ALLOW_INSECURE_DEFAULTS | not set | true (backend, Celery worker) |
 | Resource limits | Strict | Generous |
 | Frontend port | 80 (nginx) | 5173 (Vite dev server) |
 | ArangoDB PVC | 5 Gi (chart default) | 2 Gi |
@@ -947,7 +949,7 @@ kubectl patch secret kamerplanter-secrets -n kamerplanter --type merge \
 ```
 
 - The database reads only this one key from the Secret; backend and worker receive it like every other key through `envFrom`.
-- Without the key the database pod does not start (`CreateContainerConfigError`). The backend refuses to start on the built-in default password as soon as `DEBUG=false`.
+- Without the key the database pod does not start (`CreateContainerConfigError`). The backend refuses to start on the built-in default password unless `ALLOW_INSECURE_DEFAULTS` is set (`DEBUG` makes no difference).
 - With `externalSecrets.app` you put the key into the same store entry as the other mandatory keys.
 - The database runs without root privileges (user `postgres`, uid 70) on a read-only file system; only the data volume, the socket directory and `/tmp` are writable.
 - More than one pod is not possible: a second pod would be a second, separate database. The chart refuses `replicas` above 1 and an autoscaler.

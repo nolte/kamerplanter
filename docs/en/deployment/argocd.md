@@ -37,7 +37,7 @@ kubectl create secret generic kamerplanter-secrets \
 The Secret is referenced by the backend, the Celery worker, and ArangoDB via `envFrom` — no passwords appear in ArgoCD manifests or Git history.
 
 !!! danger "Without the last four values the backend pod won't start"
-    `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` and `LOG_PSEUDONYM_SALT` are independent boot blockers — separate from `ARANGODB_PASSWORD`/`ARANGO_ROOT_PASSWORD`: the backend aborts with `SystemExit` when `DEBUG=false` if any of the four is missing, or (for `ERASURE_TOMBSTONE_SALT`/`LOG_PSEUDONYM_SALT`) shorter than 32 characters. The Celery worker checks `LOG_PSEUDONYM_SALT` just as strictly. Full overview: [Configuration Matrix — Mandatory secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
+    `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` and `LOG_PSEUDONYM_SALT` are independent boot blockers — separate from `ARANGODB_PASSWORD`/`ARANGO_ROOT_PASSWORD`: the backend aborts with `SystemExit` — also with `DEBUG=true`, unless the development switch `ALLOW_INSECURE_DEFAULTS=true` is set — if any of the four is missing, or (for `ERASURE_TOMBSTONE_SALT`/`LOG_PSEUDONYM_SALT`) shorter than 32 characters. The Celery worker checks `LOG_PSEUDONYM_SALT` just as strictly. Full overview: [Configuration Matrix — Mandatory secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
 
 !!! tip "Declarative secret management"
     Instead of running `kubectl create secret` manually, consider these options for GitOps workflows:
