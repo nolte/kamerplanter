@@ -112,6 +112,8 @@ dahin sagt der Importbericht ausdrücklich, dass sie nicht eingespielt wurden.
 
 ## Consistency notes
 
+**Abweichung 2026-12-09 (Betreiberentscheidung, mit dem Merge von PR #3245 / F-34 bestätigt): acceptance-2 ist in einem Punkt ersetzt.** Das Kriterium oben gibt den Stand beim Abschluss von F-16 wieder (PR #3242): Rohwerte erst ab dem Stichtag, „auch ein junger Garten verliert so die Rohwerte seines ersten, angebrochenen Tages“. Seit F-34 schreibt der Import die Rohwerte des Archivs ab der ersten vollen Stunde innerhalb der Rohwert-Aufbewahrung der Zielinstallation; der Stichtag trennt nur noch, ab wann Stundenwerte neu berechnet statt direkt geschrieben werden, und liegt höchstens am Beginn des heutigen Tages (UTC). Ein junger Garten behält damit seinen ersten Tag, und `before_cutoff` zählt entsprechend weniger. Grund: Nur mit dieser Überlappung bildet ein späteres Neuberechnen die direkt geschriebenen Stunden- und Tageswerte wieder (Review von F-34, Befunde S1 und S3). Geltend ist REQ-056 v1.17 §8.4.
+
 Manual pass performed by: Claude (Subagent der Planungssitzung vom 2026-11-28, im Auftrag des Betreibers nolte) — betrifft den Abschnitt „Re-run 2026-11-28“; die älteren Läufe stammen vom `feature-consistency-reviewer`.
 
 Geltend sind Beschreibung, Kriterien, Hooks und der jüngste Abschnitt dieser Notizen („Stand nach dem fünften Agentenlauf“). Alle älteren Abschnitte sind Verlauf: Ihre Kriteriennummern, Feature-Zuschnitte und Aussagen geben den Stand ihres Laufs wieder.
