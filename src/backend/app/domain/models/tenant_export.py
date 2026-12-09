@@ -250,6 +250,9 @@ class TenantArchiveReadings(BaseModel):
     daily_rows: int = 0
     #: The earliest ``time`` of a ``raw`` row (any sensor) — where the import's cut-off is counted from.
     first_raw: datetime | None = None
+    #: The earliest bucket of an ``hourly`` row (any sensor) — before its day the import writes the archived daily
+    #: buckets instead of building them (F-34).
+    first_hourly: datetime | None = None
 
 
 class TenantArchive(BaseModel):

@@ -72,16 +72,15 @@ shape while streaming it (a mismatch fails the pre-check, ``IMPORT_CHECKSUM_MISM
 and objects the run — phase ``readings`` — streams the part again from the stored archive (only the archive's
 size limit bounds it) and writes its **raw** rows to the new tenant's sensors
 (:class:`~app.domain.engines.tenant_readings_engine.RawReadingsImport`): rows of a sensor not in the archive and
-rows before the cut-off (:func:`~app.domain.engines.tenant_readings_engine.readings_cutoff`) are skipped and
-counted. It then has the hourly and daily values built over the imported raw period
-(``IObservationRepository.refresh_imported_period``). The archived hourly and daily buckets (F-34) are written in
-the same pass where no raw row can rebuild them — layered by the cut-offs of
-:class:`~app.domain.engines.tenant_readings_engine.ArchivedBucketsImport` — directly as materialised buckets
-(``insert_archived_buckets``), and the daily buckets of the written hourly period are built from them
-(``refresh_imported_hourly_period``, ``sensor_daily`` only). Before the first write the layout of the aggregates
-is checked (``require_aggregate_layout``). A failure rolls the readings back with everything else (the tenant
-erasure's ``delete_by_tenant``, which deletes every bucket of the tenant and refreshes its own period); without
-TimescaleDB the report says the part was skipped.
+rows before the first hour inside the raw retention are skipped and counted. The archived hourly and daily buckets
+(F-34) are written in the same pass directly as materialised buckets (``insert_archived_buckets``), layered by the
+cut-offs of :func:`~app.domain.engines.tenant_readings_engine.layer_cutoffs` — where no raw row (or hourly bucket)
+can rebuild them, and with a day of overlap where a later refresh may rebuild them from the rows written below.
+Then the run has ``sensor_hourly`` built from the raw cut-off on and ``sensor_daily`` from the daily built-from day
+on (``refresh_imported_periods``) — never further back. Before the first bucket is written the layout of the
+aggregates is checked (``require_aggregate_layout``). A failure rolls the readings back with everything else (the
+tenant erasure's ``delete_by_tenant``, which deletes every bucket of the tenant and refreshes its own period);
+without TimescaleDB the report says the part was skipped.
 
 Edges are not checked against a model (there are none); they stay under the importable-edge rules (§8.4 step 2).
 """
@@ -161,8 +160,10 @@ from app.domain.engines.tenant_readings_engine import (
     REPORT_SKIPPED_NO_DATABASE,
     ArchivedBucketsImport,
     RawReadingsImport,
+    imported_refresh_periods,
     layer_cutoffs,
     readings_cutoff,
+    retained_from,
 )
 from app.domain.interfaces.email_service import IEmailService
 from app.domain.interfaces.membership_repository import IMembershipRepository
@@ -2078,23 +2079,28 @@ class TenantExportService:
         if before_readings is not None:
             before_readings()
         # F-34 acceptance-5: the buckets are written into TimescaleDB's own tables — only in the layout they expect.
-        self._readings.require_aggregate_layout()
+        # An archive without hourly and daily rows writes none, so it does not depend on that layout.
+        if readings.hourly_rows or readings.daily_rows:
+            self._readings.require_aggregate_layout()
         now = self._now()
         retentions = self._readings.retentions(now=now)
-        cutoff = (
-            readings_cutoff(readings.first_raw, raw_retention=retentions.raw, now=now)
+        cutoffs = layer_cutoffs(readings.first_raw, readings.first_hourly, retentions=retentions, now=now)
+        raw_cut = (
+            cutoffs.raw
+            if cutoffs is not None
+            else readings_cutoff(readings.first_raw, raw_retention=retentions.raw, now=now)
             if readings.first_raw is not None
-            else now
+            else None
         )
         sensors = engine.mapping.get("sensors", {})
         plan = RawReadingsImport(
-            target_tenant_key=engine.target_tenant_key, sensor_keys=sensors, cutoff=cutoff, now=now
-        )
-        buckets = ArchivedBucketsImport(
             target_tenant_key=engine.target_tenant_key,
             sensor_keys=sensors,
-            cutoffs=layer_cutoffs(readings.first_raw, retentions=retentions, now=now),
+            cutoff=retained_from(retentions.raw, timedelta(hours=1), now=now),
             now=now,
+        )
+        buckets = ArchivedBucketsImport(
+            target_tenant_key=engine.target_tenant_key, sensor_keys=sensors, cutoffs=cutoffs, now=now
         )
         with closing(
             iter_archive_readings(source, page_size=READINGS_PAGE_SIZE, page_bytes=READINGS_PAGE_BYTES)
@@ -2113,20 +2119,18 @@ class TenantExportService:
                         buckets.record_written(
                             series, len(batch), self._readings.insert_archived_buckets(series, batch)
                         )
-        if plan.first_written is not None and plan.last_written is not None:
+        hourly, daily = imported_refresh_periods(
+            plan, buckets, raw_cut=raw_cut, daily_from=cutoffs.daily_built_from if cutoffs is not None else raw_cut
+        )
+        if hourly is not None or daily is not None:
             beat()
-            self._readings.refresh_imported_period(plan.first_written, plan.last_written)
-            beat()
-        if buckets.first_hourly is not None and buckets.last_hourly is not None:
-            beat()
-            self._readings.refresh_imported_hourly_period(buckets.first_hourly, buckets.last_hourly)
+            self._readings.refresh_imported_periods(hourly=hourly, daily=daily)
             beat()
         report = {**plan.report(), **buckets.report()}
-        cutoffs = buckets.cutoffs
         logger.info(
             "tenant_import.readings_written",
             tenant=log_tenant(engine.target_tenant_key),
-            cutoff=cutoff.isoformat() if cutoff is not None else None,
+            cutoff=raw_cut.isoformat() if raw_cut is not None else None,
             hourly_cutoff=cutoffs.hourly.isoformat() if cutoffs is not None else None,
             daily_cutoff=cutoffs.daily.isoformat() if cutoffs is not None else None,
             **report,

@@ -228,7 +228,8 @@ class TestTheEffectiveRetention:
         assert found == {"sensor_hourly": timedelta(days=30), "sensor_daily": HOURLY_RETENTION}
         sql, params = conn.execute.call_args.args
         assert "policy_retention" in sql and "drop_after" in sql
-        assert params == {"now": NOW, "relations": ["sensor_readings", "sensor_hourly", "sensor_daily"]}
+        # F-34 review S4: only the source levels — a daily policy the refresh cannot read must not block it.
+        assert params == {"now": NOW, "relations": ["sensor_readings", "sensor_hourly"]}
 
     def test_every_levels_policy_is_read_and_a_missing_one_keeps_its_constant(self) -> None:
         """F-34 acceptance-2 — the import lays its cut-offs inside the raw, hourly and daily retention."""
@@ -255,6 +256,12 @@ class TestTheEffectiveRetention:
 
         with pytest.raises(RuntimeError, match="sensor_daily has no drop_after"):
             effective_retentions(conn, now=NOW)
+
+    def test_an_unknown_relation_is_refused(self) -> None:
+        from app.data_access.timescale.aggregate_refresh import effective_retentions
+
+        with pytest.raises(ValueError, match="no retention is known"):
+            effective_retentions(MagicMock(), now=NOW, relations=("sensor_weekly",))
 
 
 class TestTheWindowEndsWhereThePolicyHasPassed:

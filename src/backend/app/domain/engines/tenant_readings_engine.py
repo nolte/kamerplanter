@@ -15,41 +15,62 @@ skipped and counted per reason, never written (in this order — the first reaso
   never fails on it; writing it would turn every hourly and daily value of its bucket into ``NaN``;
 * **a row later than the run's now** (plus :data:`FUTURE_TOLERANCE` for clocks apart) — it would mark a future
   period and lie beyond every bucket the refresh may build;
-* **a row before the cut-off** (:func:`readings_cutoff`).
+* **a row before the first hour inside the raw retention** (:func:`retained_from`, ``before_cutoff``).
 
 The two reasons the review added (F-16) appear in the report only when they counted a row.
 
-**The cut-off** is the earliest start of a UTC day (a boundary of the daily bucket, ``time_bucket('1 day', …)``)
-that lies after the archive's first raw row **and** at least one day inside the raw retention of this
-installation (read from its effective policy). Why both:
+**The raw cut-off** (:func:`readings_cutoff`) is where the import starts to have hourly buckets *built* from the raw
+rows it wrote: the earliest start of a UTC day (a boundary of the daily bucket) that lies after the archive's first
+raw row's day **and** at least one day inside the raw retention of this installation (read from its effective
+policy), but not after today. Why both:
 
-* inside the retention with a day to spare — a raw row older than the retention would be dropped by the next
-  retention run anyway, and writing it marks a period for the aggregates in which other tenants no longer have
-  their raw rows: refreshing it would delete their hourly values (measured, feature file F-16);
-* after the first raw row — the first day of the archive is only partly covered (the source's retention cut it,
-  or the garden started that day); its hourly and daily values would be rebuilt from a part of the rows. A young
-  garden therefore loses the raw rows of its first, partial day; the report counts them.
+* inside the retention with a day to spare — the refresh it starts must find every tenant's raw rows (a refresh
+  where the retention has dropped them deletes their hourly values, measured, feature file F-16), also while the
+  run's now moves on;
+* after the first raw day — that day is only partly covered (the source's retention cut it, or the garden started
+  that day): its hourly buckets come from the archive, which built them from the whole day.
 
-**Hourly and daily buckets** (F-34, :class:`ArchivedBucketsImport`). The archive's buckets are layered by three
-cut-offs (:func:`layer_cutoffs`), each the start of a UTC day at least one day inside the retention of its level on
-this installation (:func:`retention_cutoff`; the raw one is :func:`readings_cutoff`):
+**Hourly and daily buckets** (F-34, :class:`ArchivedBucketsImport`). The archive's buckets are layered by these
+cut-offs (:func:`layer_cutoffs`), each read from the effective retention of its level on this installation:
 
 ==========================================  ====================================  ======================================
 period                                      hourly bucket                         daily bucket
 ==========================================  ====================================  ======================================
 from the raw cut-off on                     built from the imported raw rows      built from the hourly buckets
-from the hourly cut-off on                  written as archived                   built from the written hourly buckets
-from the daily cut-off on                   skipped (before the hourly cut-off)   written as archived
-older                                       skipped                               skipped (before the daily cut-off)
+from the daily built-from day on            written as archived                   built from the hourly buckets
+from the first day inside the hourly        written as archived                   written as archived
+retention on
+from the daily cut-off on                   skipped (``before_cutoff``)           written as archived
+older                                       skipped                               skipped (``before_cutoff``)
 ==========================================  ====================================  ======================================
 
+(With the default retentions, newest first; a raw retention longer than the hourly one moves the raw cut-off before
+the hourly rows, and only the raw cut-off and the daily built-from day decide what is built.) The daily built-from
+day is the hourly cut-off — the day after the first day inside the hourly retention — or, when the archive's hourly
+rows begin later (a source that keeps them for a shorter time, or a young garden), the day after their first day:
+before it there is no complete hourly day to build from, so the archived daily bucket is written.
+
 "Built" buckets are not written from the archive; the import has them built by a refresh — ``sensor_hourly`` only
-from the raw cut-off on (F-16), ``sensor_daily`` only from the hourly cut-off on — and counts the archived ones as
-rebuilt. A refresh further back would rebuild other tenants' buckets from a level whose rows the retention has
-removed, and delete them (measured, feature file F-34, #3172). Skipped and counted per reason, in this order: a
-level without a cut-off (its retention is shorter than two days: no bucket is written at all), a sensor not in the
-archive, a value that is not a finite number, a bucket later than the run's now, a bucket before the cut-off of its
-level.
+from the raw cut-off on, ``sensor_daily`` only from the daily built-from day on — and counts the archived ones as
+rebuilt (the last hour and the current day by the refresh policies, as for fresh readings). A refresh further back
+would rebuild other tenants' buckets from a level whose rows the retention has removed, and delete them (measured,
+feature file F-34, #3172).
+
+**Overlap** (F-34 review). Any later refresh of ``sensor_hourly`` — a deleted sensor or tenant, another import —
+may rebuild every hour from the first hour inside the raw retention on, for every tenant, from the raw rows it finds
+(``aggregate_refresh.earliest_safe_start``); likewise ``sensor_daily`` from the first day inside the hourly
+retention on. A bucket written there without the rows below it would be deleted by such a refresh. So the import
+writes the level below from that point on too: raw rows from the first hour inside the raw retention
+(:attr:`LayerCutoffs.raw_from`), hourly buckets from the first day inside the hourly retention
+(:attr:`LayerCutoffs.hourly_from`). A later refresh then rebuilds the very values written (measured on TimescaleDB
+2.32.2: the refresh replaces the written bucket, never adds a second one). What stays exposed is a bucket whose
+rows below the archive does not carry — hours before the first raw row when the source kept raw rows for a shorter
+time than this installation, days before the first hourly row likewise (REQ-056 §8.4).
+
+Skipped and counted per reason, in this order: a level without a cut-off (its retention is shorter than two days:
+no bucket is written at all), a sensor not in the archive, a bucket later than the run's now, a bucket before the
+first instant its level is written from, then — only for a bucket that is written, not rebuilt — a value that is not
+a finite number.
 """
 
 from __future__ import annotations
@@ -77,6 +98,7 @@ REPORT_DAILY_REBUILT = "rebuilt:readings:daily"
 #: Without a time-series database nothing of the part is written; the entry carries the part's rows.
 REPORT_SKIPPED_NO_DATABASE = "skipped:no_timeseries_database:timeseries/readings.csv"
 
+_HOUR = timedelta(hours=1)
 _DAY = timedelta(days=1)
 
 #: How far a raw row may lie after the run's now and still be written — two installations' clocks apart.
@@ -87,12 +109,15 @@ MIN_RAW_RETENTION = 2 * _DAY
 
 
 def readings_cutoff(first_raw: datetime, *, raw_retention: timedelta, now: datetime) -> datetime | None:
-    """The first instant from which the import writes raw rows (module docstring, "The cut-off").
+    """The raw cut-off: from here on the hourly buckets are built from the imported raw rows (module docstring).
 
-    ``max(first UTC day start at or after now - retention + 1 day, UTC day start after the first raw row's day)``;
-    a first raw row after *now* counts as *now* (such rows are skipped anyway, and a year-9999 instant plus a day
-    does not exist). ``None`` when the retention is shorter than :data:`MIN_RAW_RETENTION`: no full day lies inside
-    it, nothing is written.
+    ``min(max(first UTC day start at or after now - retention + 1 day, UTC day start after the first raw row's
+    day), today's UTC day start)``; a first raw row after *now* counts as *now* (such rows are skipped anyway, and a
+    year-9999 instant plus a day does not exist). ``None`` when the retention is shorter than
+    :data:`MIN_RAW_RETENTION`: no full day lies inside it, nothing is written.
+
+    The cap at today (F-34 review): a garden whose first raw row is today would otherwise have its cut-off tomorrow,
+    so none of its hours would be built from its raw rows.
 
     Raises:
         ValueError: a naive instant.
@@ -105,15 +130,15 @@ def readings_cutoff(first_raw: datetime, *, raw_retention: timedelta, now: datet
     if inside_retention is None:
         return None
     after_first_day = floor_utc(min(first_raw, now), _DAY) + _DAY
-    return max(inside_retention, after_first_day)
+    return min(max(inside_retention, after_first_day), floor_utc(now, _DAY))
 
 
 def retention_cutoff(retention: timedelta, *, now: datetime) -> datetime | None:
     """The first UTC day start at or after ``now - retention + 1 day``; ``None`` below :data:`MIN_RAW_RETENTION`.
 
-    The day of distance keeps a written row or bucket clear of the next retention run and of the refreshes bounded
-    by that retention (``aggregate_refresh.earliest_safe_start``). A retention shorter than two days leaves no full
-    day inside it.
+    The day of distance keeps a bucket built by a refresh of this import clear of the next retention run and of
+    the refreshes bounded by that retention (``aggregate_refresh.earliest_safe_start``). A retention shorter than
+    two days leaves no full day inside it.
 
     Raises:
         ValueError: a naive *now*.
@@ -126,40 +151,78 @@ def retention_cutoff(retention: timedelta, *, now: datetime) -> datetime | None:
     return ceil_utc(now - retention + _DAY, _DAY)
 
 
+def retained_from(retention: timedelta, width: timedelta, *, now: datetime) -> datetime | None:
+    """The start of the first bucket of *width* that lies wholly inside *retention*: ``ceil(now - retention)``.
+
+    The earliest bucket any refresh of the level built from this one may rebuild (``aggregate_refresh.
+    earliest_safe_start`` with this retention as the source retention) — so the import writes the rows of this
+    level from here on (module docstring, "Overlap"). ``None`` below :data:`MIN_RAW_RETENTION`, as the cut-offs.
+
+    Raises:
+        ValueError: a naive *now*.
+    """
+    if now.tzinfo is None or now.utcoffset() is None:
+        msg = "now must be timezone-aware"
+        raise ValueError(msg)
+    if retention < MIN_RAW_RETENTION:
+        return None
+    return ceil_utc(now - retention, width)
+
+
 @dataclass(frozen=True)
 class LayerCutoffs:
     """Where each level of the archive's readings is taken from (module docstring, the table)."""
 
-    #: From here on hourly buckets are built from the imported raw rows (F-16's cut-off).
-    raw: datetime
-    #: From here on hourly buckets are written as archived (until :attr:`raw`), daily ones built from them.
+    #: From here on raw rows are written: the first hour inside the raw retention.
+    raw_from: datetime
+    #: From here on hourly buckets are built from the imported raw rows (:func:`readings_cutoff`, not before
+    #: :attr:`hourly_from`); before it they are written as archived. ``None``: the archive has no raw row, every
+    #: hourly bucket is written.
+    raw: datetime | None
+    #: From here on hourly buckets are written: the first day inside the hourly retention.
+    hourly_from: datetime
+    #: The hourly cut-off (:func:`retention_cutoff`): daily buckets are never built before it.
     hourly: datetime
-    #: From here on daily buckets are written as archived (until :attr:`hourly` or :attr:`raw`).
+    #: From here on daily buckets are written as archived.
     daily: datetime
+    #: From here on daily buckets are built from the hourly ones: ``max(hourly cut-off, the day after the first day
+    #: of the archive's hourly — or, without hourly rows, raw — rows)``. ``None``: the archive has neither, every
+    #: daily bucket is written.
+    daily_built_from: datetime | None
 
-    @property
-    def daily_end(self) -> datetime:
-        """Where the written daily buckets end: from here on the daily buckets are built."""
-        return min(self.hourly, self.raw)
 
+def layer_cutoffs(
+    first_raw: datetime | None,
+    first_hourly: datetime | None,
+    *,
+    retentions: ReadingRetentions,
+    now: datetime,
+) -> LayerCutoffs | None:
+    """The cut-offs of an import, or ``None`` when a level's retention leaves no full day (F-34 acceptance-2).
 
-def layer_cutoffs(first_raw: datetime | None, *, retentions: ReadingRetentions, now: datetime) -> LayerCutoffs | None:
-    """The three cut-offs of an import, or ``None`` when a level's retention leaves no full day (F-34 acceptance-2).
-
-    The raw cut-off is :func:`readings_cutoff` (an archive without raw rows: the retention's own cut-off, so no
-    hourly bucket inside the raw retention is written where no raw row could rebuild it); the hourly and daily
-    cut-offs are :func:`retention_cutoff` of their level's retention.
+    Raises:
+        ValueError: a naive instant.
     """
-    raw = (
-        readings_cutoff(first_raw, raw_retention=retentions.raw, now=now)
-        if first_raw is not None
-        else retention_cutoff(retentions.raw, now=now)
-    )
+    raw_from = retained_from(retentions.raw, _HOUR, now=now)
+    hourly_from = retained_from(retentions.hourly, _DAY, now=now)
     hourly = retention_cutoff(retentions.hourly, now=now)
     daily = retention_cutoff(retentions.daily, now=now)
-    if raw is None or hourly is None or daily is None:
+    if raw_from is None or hourly_from is None or hourly is None or daily is None:
         return None
-    return LayerCutoffs(raw=raw, hourly=hourly, daily=daily)
+    raw = readings_cutoff(first_raw, raw_retention=retentions.raw, now=now) if first_raw is not None else None
+    if raw is not None:
+        # A raw retention longer than the hourly one: no hour before the hourly retention is built either.
+        raw = max(raw, hourly_from)
+    below = [instant for instant in (first_hourly, first_raw) if instant is not None]
+    daily_built_from = max(hourly, floor_utc(min(*below, now), _DAY) + _DAY) if below else None
+    return LayerCutoffs(
+        raw_from=raw_from,
+        raw=raw,
+        hourly_from=hourly_from,
+        hourly=hourly,
+        daily=daily,
+        daily_built_from=daily_built_from,
+    )
 
 
 class RawReadingsImport:
@@ -355,19 +418,20 @@ class ArchivedBucketsImport:
             return "retention_too_short"
         if reading.sensor_key not in self._sensors:
             return "unknown_sensor"
-        if not all(math.isfinite(value) for value in values[:3]):  # type: ignore[arg-type]
-            return "not_finite"
         if reading.time > self._latest:
             return "in_future"
         start, end = (
-            (self.cutoffs.hourly, self.cutoffs.raw)
+            (self.cutoffs.hourly_from, self.cutoffs.raw)
             if series == "hourly"
-            else (self.cutoffs.daily, self.cutoffs.daily_end)
+            else (self.cutoffs.daily, self.cutoffs.daily_built_from)
         )
         if reading.time < start:
             return "before_cutoff"
-        if reading.time >= end:
+        if end is not None and reading.time >= end:
             return "rebuilt"
+        # Only a bucket the import writes needs finite values: a rebuilt one is built from the level below.
+        if not all(math.isfinite(value) for value in values[:3]):  # type: ignore[arg-type]
+            return "not_finite"
         return None
 
     def report(self) -> dict[str, int]:
@@ -383,3 +447,43 @@ class ArchivedBucketsImport:
                 if reason in _ALWAYS_REPORTED or count:
                     report[f"skipped:readings:{series}:{reason}"] = count
         return report
+
+
+type Period = tuple[datetime, datetime]
+
+
+def imported_refresh_periods(
+    raw: RawReadingsImport,
+    buckets: ArchivedBucketsImport,
+    *,
+    raw_cut: datetime | None,
+    daily_from: datetime | None,
+) -> tuple[Period | None, Period | None]:
+    """``(hourly, daily)``: what the import has refreshed after writing — never before its cut-offs (F-34 review).
+
+    ``sensor_hourly`` over the raw rows written from the raw cut-off on; ``sensor_daily`` over the days of the raw
+    rows and hourly buckets written, from *daily_from* (the daily built-from day) on. A refresh further back would
+    rebuild every tenant's buckets there, also those whose rows below no longer exist (module docstring); the rows
+    written there (the overlap) are for a later refresh to find, not for this one. ``None`` for a level with
+    nothing to refresh.
+    """
+    hourly: Period | None = None
+    if (
+        raw_cut is not None
+        and raw.first_written is not None
+        and raw.last_written is not None
+        and raw.last_written >= raw_cut
+    ):
+        hourly = (max(raw.first_written, raw_cut), raw.last_written)
+    daily: Period | None = None
+    spans = [
+        (first, last)
+        for first, last in ((raw.first_written, raw.last_written), (buckets.first_hourly, buckets.last_hourly))
+        if first is not None and last is not None
+    ]
+    if daily_from is not None and spans:
+        last = max(span[1] for span in spans)
+        first = max(min(span[0] for span in spans), daily_from)
+        if last >= first:
+            daily = (first, last)
+    return hourly, daily

@@ -65,8 +65,15 @@ class IObservationRepository(ABC):
         """
 
     @abstractmethod
-    def refresh_imported_period(self, first: datetime, last: datetime) -> None:
-        """Build the hourly, then the daily buckets over raw rows just imported into ``[first, last]`` (F-16)."""
+    def refresh_imported_periods(
+        self, *, hourly: tuple[datetime, datetime] | None, daily: tuple[datetime, datetime] | None
+    ) -> None:
+        """Build ``sensor_hourly`` over the hours of *hourly*, then ``sensor_daily`` over the days of *daily* (F-34).
+
+        Each ``(first, last)`` is inclusive; ``None`` refreshes nothing at that level. The tenant import passes only
+        periods from its cut-offs on (``tenant_readings_engine``): a refresh before them would rebuild other tenants'
+        buckets from a level whose rows the retention removed, and delete them.
+        """
 
     @abstractmethod
     def retentions(self, *, now: datetime) -> ReadingRetentions:
@@ -87,14 +94,6 @@ class IObservationRepository(ABC):
 
         A bucket the tenant already has (same instant, sensor and type) is not written again: an archive that
         names one twice yields one bucket.
-        """
-
-    @abstractmethod
-    def refresh_imported_hourly_period(self, first: datetime, last: datetime) -> None:
-        """Build the daily buckets over hourly buckets just written into ``[first, last]`` (F-34).
-
-        Only ``sensor_daily`` is refreshed, over the days of the period; ``sensor_hourly`` is never refreshed
-        there — its raw rows are gone or were never imported, a refresh would delete the hourly buckets.
         """
 
     def stores_readings(self) -> bool:

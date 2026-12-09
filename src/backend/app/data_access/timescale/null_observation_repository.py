@@ -61,7 +61,9 @@ class NullObservationRepository(IObservationRepository):
     def delete_by_tenant(self, tenant_key: str) -> int:
         return 0
 
-    def refresh_imported_period(self, first: datetime, last: datetime) -> None:
+    def refresh_imported_periods(
+        self, *, hourly: tuple[datetime, datetime] | None, daily: tuple[datetime, datetime] | None
+    ) -> None:
         pass
 
     def retentions(self, *, now: datetime) -> ReadingRetentions:
@@ -72,9 +74,6 @@ class NullObservationRepository(IObservationRepository):
 
     def insert_archived_buckets(self, series: Literal["hourly", "daily"], buckets: list[AggregatedReading]) -> int:
         return 0
-
-    def refresh_imported_hourly_period(self, first: datetime, last: datetime) -> None:
-        pass
 
     def stores_readings(self) -> bool:
         """Nothing written here is kept: an import reports its readings as skipped, not as imported."""

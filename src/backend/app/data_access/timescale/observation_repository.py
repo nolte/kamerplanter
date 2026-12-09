@@ -194,6 +194,20 @@ WHERE view_name = ANY(%(views)s)
   AND view_schema = current_schema()
 """
 
+#: How each aggregate buckets its rows (migration 002): ``time_bucket`` of one hour / one day, no origin, offset or
+#: time zone — the boundaries the archived buckets are checked against (``tenant_export_engine``) and written on.
+#: Read from TimescaleDB's catalogue (``continuous_aggs_bucket_function``, measured on 2.32); an upgrade that moves
+#: it fails the check, and with it the import, before any reading is written (F-34 review).
+_BUCKET_WIDTHS: dict[str, timedelta] = {"sensor_hourly": timedelta(hours=1), "sensor_daily": timedelta(days=1)}
+
+_BUCKET_FUNCTION_SQL = """
+SELECT ca.user_view_name, bf.bucket_width::interval, bf.bucket_origin, bf.bucket_offset, bf.bucket_timezone
+FROM _timescaledb_catalog.continuous_agg ca
+JOIN _timescaledb_catalog.continuous_aggs_bucket_function bf ON bf.mat_hypertable_id = ca.mat_hypertable_id
+WHERE ca.user_view_name = ANY(%(views)s)
+  AND ca.user_view_schema = current_schema()
+"""
+
 #: The series of an archive whose rows are written as buckets, and the aggregate each belongs to.
 _SERIES_VIEW: dict[str, str] = {"hourly": "sensor_hourly", "daily": "sensor_daily"}
 
@@ -217,17 +231,25 @@ def aggregate_layout_problem(cur: psycopg.Cursor) -> str | None:
     """Why the import cannot write buckets into the aggregates, or ``None`` (F-34 acceptance-5).
 
     A missing aggregate, one that does not read only materialised buckets (``materialized_only = false`` adds
-    rows built at query time from raw rows, beside the written ones), or a materialisation table whose columns
-    or types are not :data:`ARCHIVED_BUCKET_LAYOUT`.
+    rows built at query time from raw rows, beside the written ones), one that does not bucket as
+    :data:`_BUCKET_WIDTHS` says, or a materialisation table whose columns or types are not
+    :data:`ARCHIVED_BUCKET_LAYOUT`.
     """
     try:
         found = resolve_aggregate_tables(cur)
     except RuntimeError as exc:
         return str(exc)
     flags: dict[str, bool] = dict(cur.execute(_MATERIALIZED_ONLY_SQL, {"views": list(AGGREGATE_VIEWS)}).fetchall())
+    try:
+        rows = cur.execute(_BUCKET_FUNCTION_SQL, {"views": list(AGGREGATE_VIEWS)}).fetchall()
+        buckets = {row[0]: tuple(row[1:]) for row in rows}
+    except psycopg.Error:
+        return "the bucket function of the aggregates cannot be read from TimescaleDB's catalogue"
     for view in AGGREGATE_VIEWS:
         if flags.get(view) is not True:
             return f"{view} does not read only materialised buckets (materialized_only is not true)"
+        if buckets.get(view) != (_BUCKET_WIDTHS[view], None, None, None):
+            return f"{view} does not bucket by whole UTC {'hours' if view == 'sensor_hourly' else 'days'}"
         schema, table = found[view]
         columns: dict[str, str] = dict(cur.execute(_LAYOUT_COLUMNS_SQL, {"schema": schema, "table": table}).fetchall())
         if columns != ARCHIVED_BUCKET_LAYOUT[view]:
@@ -502,19 +524,25 @@ class TimescaleObservationRepository(IObservationRepository):
         self._refresh_deleted(raw, hourly)
         return count
 
-    def refresh_imported_period(self, first: datetime, last: datetime) -> None:
-        """Build the hourly, then the daily buckets of raw rows just written into ``[first, last]`` (F-16 acceptance-4).
+    def refresh_imported_periods(
+        self, *, hourly: tuple[datetime, datetime] | None, daily: tuple[datetime, datetime] | None
+    ) -> None:
+        """Build the buckets over what the tenant import just wrote (F-16 acceptance-4, F-34 acceptance-1).
 
-        The import writes raw rows only from its cut-off on — a UTC day start inside the raw retention — so
-        every tenant still has its raw rows in this period, and rebuilding its buckets there changes nothing
-        for anyone else (measured, feature file F-16). The windows are the period's hours and days, clamped
-        like every refresh (:meth:`_refresh_periods`).
+        ``sensor_hourly`` over the hours of *hourly* (raw rows from the raw cut-off on), then ``sensor_daily`` over
+        the days of *daily* (from the daily built-from day on), clamped like every refresh (:meth:`_refresh_periods`).
+        The import's cut-offs lie a day inside the retention of the level each aggregate is built from, so every
+        tenant still has its rows there and its buckets are rebuilt unchanged (measured, feature files F-16, F-34).
         """
-        if last < first:
-            msg = "refresh_imported_period needs first <= last"
-            raise ValueError(msg)
-        period = _Period(first=first, last=last)
-        self._refresh_periods(hourly_period=period, daily_period=period)
+        periods: list[_Period | None] = []
+        for name, span in (("hourly", hourly), ("daily", daily)):
+            if span is not None and span[1] < span[0]:
+                msg = f"refresh_imported_periods needs first <= last for the {name} period"
+                raise ValueError(msg)
+            periods.append(_Period(first=span[0], last=span[1]) if span is not None else None)
+        if periods[0] is None and periods[1] is None:
+            return
+        self._refresh_periods(hourly_period=periods[0], daily_period=periods[1])
 
     def retentions(self, *, now: datetime) -> ReadingRetentions:
         """Raw, hourly and daily retention as the effective policies say (F-16 and F-34 acceptance-2)."""
@@ -543,7 +571,7 @@ class TimescaleObservationRepository(IObservationRepository):
         Written into the table :func:`resolve_aggregate_tables` names, the one :meth:`_purge_aggregates` deletes
         from, so the erasure of the tenant (rollback, sweep, deletion) removes them again. A direct write into the
         hourly table marks its days for ``sensor_daily`` (measured on 2.32): the caller refreshes the daily level
-        over them (:meth:`refresh_imported_hourly_period`). The daily table has no level above it.
+        over them (:meth:`refresh_imported_periods`). The daily table has no level above it.
         """
         if not buckets:
             return 0
@@ -555,20 +583,6 @@ class TimescaleObservationRepository(IObservationRepository):
             written = max(cur.rowcount, 0)
             conn.commit()
         return written
-
-    def refresh_imported_hourly_period(self, first: datetime, last: datetime) -> None:
-        """Build the daily buckets over the hourly buckets just written into ``[first, last]`` (F-34 acceptance-1).
-
-        ``sensor_daily`` only, over the period's days, clamped like every refresh (:meth:`_refresh_periods`): the
-        import writes hourly buckets only from its hourly cut-off on — inside the hourly retention — so every
-        tenant still has its hourly buckets on these days and its daily ones are rebuilt from them unchanged
-        (measured, feature file F-34 R4). ``sensor_hourly`` is never refreshed here: before the raw cut-off a
-        refresh would delete the hourly buckets of every tenant whose raw rows are gone (R3, #3172).
-        """
-        if last < first:
-            msg = "refresh_imported_hourly_period needs first <= last"
-            raise ValueError(msg)
-        self._refresh_periods(hourly_period=None, daily_period=_Period(first=first, last=last))
 
     def iter_tenant_readings(self, tenant_key: str, *, page_size: int) -> Generator[list[ArchivedReading]]:
         """The tenant's raw rows, then its hourly and daily buckets, *page_size* rows at a time (#2138).

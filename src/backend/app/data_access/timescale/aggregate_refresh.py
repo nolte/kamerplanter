@@ -135,42 +135,52 @@ class RefreshWindow:
     end: datetime
 
 
-def effective_retentions(conn: psycopg.Connection, *, now: datetime) -> dict[str, timedelta]:
-    """The retention of each level as the database enforces it, ``{relation: duration}`` (F-34).
+def effective_retentions(
+    conn: psycopg.Connection, *, now: datetime, relations: tuple[str, ...] = tuple(RETENTION)
+) -> dict[str, timedelta]:
+    """The retention of each of *relations* as the database enforces it, ``{relation: duration}`` (F-34).
 
-    ``sensor_readings`` (raw), ``sensor_hourly`` and ``sensor_daily``, read from the ``policy_retention`` jobs
-    (``timescaledb_information.jobs``; a retention policy on a continuous aggregate is listed under the view's
+    By default ``sensor_readings`` (raw), ``sensor_hourly`` and ``sensor_daily``, read from the ``policy_retention``
+    jobs (``timescaledb_information.jobs``; a retention policy on a continuous aggregate is listed under the view's
     name, measured on 2.32). A relation without a retention policy keeps the constant of :data:`RETENTION`.
     Several policies on one relation cannot exist (``add_retention_policy`` refuses a second); the shortest is
-    taken anyway.
+    taken anyway. Only *relations* are read: a policy elsewhere that has no readable age does not concern the
+    caller (F-34 review: the refreshes after a delete need only the source levels).
 
     Raises:
-        RuntimeError: a retention policy has no ``drop_after`` (``drop_created_before`` drops by chunk creation
-            time, which says nothing about the data's age). The constant could be longer than what that policy
-            keeps, and a refresh beyond the kept rows deletes other tenants' buckets -- so no refresh (and no
-            import cut-off) is better than a guessed one; the caller logs and re-raises.
+        ValueError: a relation that is not one of :data:`RETENTION`.
+        RuntimeError: a retention policy of one of *relations* has no ``drop_after`` (``drop_created_before`` drops
+            by chunk creation time, which says nothing about the data's age; TimescaleDB 2.32 accepts it on a
+            continuous aggregate, measured). The constant could be longer than what that policy keeps, and a
+            refresh beyond the kept rows deletes other tenants' buckets -- so no refresh (and no import cut-off)
+            is better than a guessed one; the caller logs and re-raises.
     """
     _require_aware("now", now)
+    unknown = sorted(set(relations) - RETENTION.keys())
+    if unknown:
+        msg = f"no retention is known for {unknown}"
+        raise ValueError(msg)
     found: dict[str, timedelta] = {}
-    rows = conn.execute(_RETENTION_SQL, {"now": now, "relations": list(RETENTION)}).fetchall()
+    rows = conn.execute(_RETENTION_SQL, {"now": now, "relations": list(relations)}).fetchall()
     for relation, seconds in rows:
         if seconds is None:
             msg = f"the retention policy of {relation} has no drop_after; its kept range cannot be read"
             raise RuntimeError(msg)
         duration = timedelta(seconds=float(seconds))
         found[relation] = min(found.get(relation, duration), duration)
-    return {relation: found.get(relation, default) for relation, default in RETENTION.items()}
+    return {relation: found.get(relation, RETENTION[relation]) for relation in relations}
 
 
 def effective_source_retentions(conn: psycopg.Connection, *, now: datetime) -> dict[str, timedelta]:
     """The retention of each aggregate's source level as the database enforces it, ``{view: duration}``.
 
-    :func:`effective_retentions` of the relation each aggregate is built from (:data:`SOURCE_RELATION`).
+    :func:`effective_retentions` of the relation each aggregate is built from (:data:`SOURCE_RELATION`) -- only
+    those: a retention policy on ``sensor_daily`` that the refresh cannot read never blocks a refresh (F-34 review).
 
     Raises:
         RuntimeError: As :func:`effective_retentions`.
     """
-    retentions = effective_retentions(conn, now=now)
+    retentions = effective_retentions(conn, now=now, relations=tuple(dict.fromkeys(SOURCE_RELATION.values())))
     return {view: retentions[relation] for view, relation in SOURCE_RELATION.items()}
 
 

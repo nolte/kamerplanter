@@ -197,9 +197,8 @@ class TestTheRefreshWindowsAreUtcBuckets:
         )
 
         # 03:30 CEST = 01:30 UTC, right after the change; 10:10 CEST = 08:10 UTC.
-        repo.refresh_imported_period(
-            datetime(2026, 3, 29, 3, 30, tzinfo=berlin), datetime(2026, 3, 29, 10, 10, tzinfo=berlin)
-        )
+        period = (datetime(2026, 3, 29, 3, 30, tzinfo=berlin), datetime(2026, 3, 29, 10, 10, tzinfo=berlin))
+        repo.refresh_imported_periods(hourly=period, daily=period)
 
         assert calls == [
             ("sensor_hourly", datetime(2026, 3, 29, 1, tzinfo=UTC), datetime(2026, 3, 29, 9, tzinfo=UTC)),
@@ -258,29 +257,72 @@ class TestTheArchivedBucketWrite:
         assert repo.insert_archived_buckets("hourly", []) == 0
         mock_pool.connection.assert_not_called()
 
-    def test_the_hourly_period_refreshes_the_daily_level_only(self, repo, monkeypatch):
-        """sensor_hourly is never refreshed before the raw cut-off: R3 of the feature file (#3172)."""
+    def test_each_level_is_refreshed_over_its_own_period_only(self, repo, monkeypatch):
+        """The import passes the hourly and the daily period apart: sensor_hourly never over the days it wrote
+        directly (R3 of the feature file, #3172)."""
         first, last = datetime(2025, 3, 2, 7, tzinfo=UTC), datetime(2026, 5, 1, 13, tzinfo=UTC)
         calls: list[tuple[object, object]] = []
         monkeypatch.setattr(
             repo, "_refresh_periods", lambda *, hourly_period, daily_period: calls.append((hourly_period, daily_period))
         )
 
-        repo.refresh_imported_hourly_period(first, last)
+        repo.refresh_imported_periods(hourly=None, daily=(first, last))
+        repo.refresh_imported_periods(hourly=None, daily=None)
 
         [(hourly, daily)] = calls
         assert hourly is None
         assert (daily.first, daily.last) == (first, last)
-        with pytest.raises(ValueError, match="first <= last"):
-            repo.refresh_imported_hourly_period(last, first)
+        with pytest.raises(ValueError, match="first <= last for the hourly period"):
+            repo.refresh_imported_periods(hourly=(last, first), daily=None)
 
 
 class TestTheAggregateLayout:
-    def _layout(self, mock_cursor, *, flags, columns) -> str | None:
+    #: What TimescaleDB 2.32.2 reports for migration 002 (measured): one hour and one day, no origin/offset/zone.
+    BUCKETS = [
+        ("sensor_hourly", timedelta(hours=1), None, None, None),
+        ("sensor_daily", timedelta(days=1), None, None, None),
+    ]
+
+    def _layout(self, mock_cursor, *, flags, columns, buckets=None) -> str | None:
         from app.data_access.timescale.observation_repository import aggregate_layout_problem
 
-        mock_cursor.fetchall.side_effect = [_TABLES, flags, *columns]
+        mock_cursor.fetchall.side_effect = [_TABLES, flags, self.BUCKETS if buckets is None else buckets, *columns]
         return aggregate_layout_problem(mock_cursor)
+
+    @pytest.mark.parametrize(
+        "changed",
+        [
+            ("sensor_daily", timedelta(days=7), None, None, None),
+            ("sensor_hourly", timedelta(hours=1), None, None, "Europe/Berlin"),
+            ("sensor_hourly", timedelta(hours=1), None, timedelta(minutes=30), None),
+        ],
+        ids=["width", "timezone", "offset"],
+    )
+    def test_an_aggregate_that_buckets_otherwise_fails(self, mock_pool, changed):
+        """F-34 review N3 — the written buckets start on whole UTC hours and days; an aggregate that does not would
+        hold them beside its own."""
+        _conn, cursor = _cursor_on(mock_pool)
+        flags = [("sensor_hourly", True), ("sensor_daily", True)]
+        buckets = [row for row in self.BUCKETS if row[0] != changed[0]] + [changed]
+
+        problem = self._layout(
+            cursor, flags=flags, columns=[self._columns("bigint"), self._columns("numeric")], buckets=buckets
+        )
+
+        assert problem is not None and changed[0] in problem and "bucket" in problem
+
+    def test_an_unreadable_bucket_catalogue_fails(self, mock_pool):
+        import psycopg
+
+        from app.data_access.timescale.observation_repository import aggregate_layout_problem
+
+        _conn, cursor = _cursor_on(mock_pool)
+        cursor.fetchall.side_effect = [_TABLES, [("sensor_hourly", True), ("sensor_daily", True)]]
+        cursor.execute.side_effect = [cursor, cursor, psycopg.errors.UndefinedTable("gone")]
+
+        problem = aggregate_layout_problem(cursor)
+
+        assert problem is not None and "catalogue" in problem
 
     def _columns(self, count_type: str) -> list[tuple[str, str]]:
         return [

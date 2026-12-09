@@ -10,8 +10,10 @@ from app.domain.engines.tenant_readings_engine import (
     ArchivedBucketsImport,
     LayerCutoffs,
     RawReadingsImport,
+    imported_refresh_periods,
     layer_cutoffs,
     readings_cutoff,
+    retained_from,
     retention_cutoff,
 )
 from app.domain.models.observation import ArchivedReading, ReadingRetentions
@@ -73,7 +75,14 @@ class TestTheCutOff:
         """F-16 review — year 9999 plus a day does not exist; such a row is skipped as in the future anyway."""
         first = datetime(9999, 12, 31, 23, 0, tzinfo=UTC)
 
-        assert readings_cutoff(first, raw_retention=RETENTION, now=NOW) == datetime(2026, 12, 10, tzinfo=UTC)
+        assert readings_cutoff(first, raw_retention=RETENTION, now=NOW) == datetime(2026, 12, 9, tzinfo=UTC)
+
+    @pytest.mark.parametrize("hours_ago", [0, 9])
+    def test_a_garden_that_began_today_has_its_hours_built_from_today_on(self, hours_ago: int) -> None:
+        """F-34 review S3 — not tomorrow: the cut-off is where the import has the hours built from the raw rows."""
+        first = NOW - timedelta(hours=hours_ago)  # 2026-12-09 10:17 and 01:17
+
+        assert readings_cutoff(first, raw_retention=RETENTION, now=NOW) == datetime(2026, 12, 9, tzinfo=UTC)
 
 
 class TestTheMapping:
@@ -183,62 +192,93 @@ def _bucket(series: str, time: datetime, sensor: str = "old-sensor", **fields: o
 
 
 class TestTheLayerCutOffs:
-    def test_each_cut_off_is_a_utc_day_start_a_day_inside_its_retention(self) -> None:
-        """acceptance-2 — 2026-12-09 10:17 minus 730 days plus one day, rounded up to a day start, and so on."""
-        cutoffs = layer_cutoffs(NOW - timedelta(days=95), retentions=RETENTIONS, now=NOW)
+    def test_each_level_is_written_from_its_first_bucket_inside_its_retention_and_cut_a_day_later(self) -> None:
+        """acceptance-2 — 2026-12-09 10:17 minus 730 days, rounded up to a day start, a day later the cut-off."""
+        cutoffs = layer_cutoffs(NOW - timedelta(days=95), NOW - timedelta(days=800), retentions=RETENTIONS, now=NOW)
 
         assert cutoffs == LayerCutoffs(
-            raw=datetime(2026, 9, 12, tzinfo=UTC),  # 2026-09-10 10:17 + 1 day, rounded up
-            hourly=datetime(2024, 12, 11, tzinfo=UTC),  # 2024-12-09 10:17 + 1 day, rounded up
+            raw_from=datetime(2026, 9, 10, 11, tzinfo=UTC),  # 2026-09-10 10:17 rounded up to the hour
+            raw=datetime(2026, 9, 12, tzinfo=UTC),  # 2026-09-10 10:17 + 1 day, rounded up to the day
+            hourly_from=datetime(2024, 12, 10, tzinfo=UTC),  # 2024-12-09 10:17 rounded up to the day
+            hourly=datetime(2024, 12, 11, tzinfo=UTC),  # + 1 day
             daily=datetime(2021, 12, 12, tzinfo=UTC),  # 2021-12-10 10:17 (1825 days) + 1 day, rounded up
+            daily_built_from=datetime(2024, 12, 11, tzinfo=UTC),  # the hourly cut-off
         )
-        for cutoff, retention in (
-            (cutoffs.raw, RETENTIONS.raw),
-            (cutoffs.hourly, RETENTIONS.hourly),
-            (cutoffs.daily, RETENTIONS.daily),
-        ):
-            assert cutoff >= NOW - retention + timedelta(days=1)
-            assert cutoff == cutoff.replace(hour=0, minute=0, second=0, microsecond=0)
 
     def test_the_cut_offs_follow_the_retentions_they_are_given(self) -> None:
         short = ReadingRetentions(raw=timedelta(days=10), hourly=timedelta(days=40), daily=timedelta(days=100))
 
-        cutoffs = layer_cutoffs(NOW - timedelta(days=95), retentions=short, now=NOW)
+        cutoffs = layer_cutoffs(NOW - timedelta(days=95), NOW - timedelta(days=95), retentions=short, now=NOW)
 
         assert cutoffs is not None
-        assert (cutoffs.raw, cutoffs.hourly, cutoffs.daily) == (
+        assert (cutoffs.raw_from, cutoffs.raw, cutoffs.hourly_from, cutoffs.hourly, cutoffs.daily) == (
+            datetime(2026, 11, 29, 11, tzinfo=UTC),
             datetime(2026, 12, 1, tzinfo=UTC),
+            datetime(2026, 10, 31, tzinfo=UTC),
             datetime(2026, 11, 1, tzinfo=UTC),
             datetime(2026, 9, 2, tzinfo=UTC),
         )
 
     def test_the_raw_cut_off_of_a_young_garden_is_the_day_after_its_first_raw_row(self) -> None:
-        cutoffs = layer_cutoffs(NOW - timedelta(days=3), retentions=RETENTIONS, now=NOW)
+        cutoffs = layer_cutoffs(NOW - timedelta(days=3), NOW - timedelta(days=3), retentions=RETENTIONS, now=NOW)
 
         assert cutoffs is not None and cutoffs.raw == datetime(2026, 12, 7, tzinfo=UTC)
+        # Its first day's daily bucket is written as archived; from the next day on the days are built.
+        assert cutoffs.daily_built_from == datetime(2026, 12, 7, tzinfo=UTC)
 
-    def test_an_archive_without_raw_rows_takes_the_raw_retentions_own_cut_off(self) -> None:
-        """Not *now*: an hourly bucket inside the raw retention would be written where no raw row rebuilds it."""
-        cutoffs = layer_cutoffs(None, retentions=RETENTIONS, now=NOW)
+    def test_an_archive_without_raw_rows_builds_no_hour(self) -> None:
+        """No raw row rebuilds an hour: every archived hourly bucket inside the hourly retention is written."""
+        cutoffs = layer_cutoffs(None, NOW - timedelta(days=800), retentions=RETENTIONS, now=NOW)
 
-        assert cutoffs is not None and cutoffs.raw == datetime(2026, 9, 12, tzinfo=UTC)
+        assert cutoffs is not None and cutoffs.raw is None
+        assert cutoffs.daily_built_from == datetime(2024, 12, 11, tzinfo=UTC)
+
+    def test_an_archive_with_daily_rows_only_builds_no_day(self) -> None:
+        cutoffs = layer_cutoffs(None, None, retentions=RETENTIONS, now=NOW)
+
+        assert cutoffs is not None and (cutoffs.raw, cutoffs.daily_built_from) == (None, None)
+
+    def test_a_raw_retention_longer_than_the_hourly_one_does_not_end_the_written_days_early(self) -> None:
+        """F-34 review S2 (a) — 800 raw days, 730 hourly: the days up to the hourly cut-off are written, not left
+        to a refresh the hourly retention clamps away."""
+        long_raw = RETENTIONS.model_copy(update={"raw": timedelta(days=800)})
+
+        cutoffs = layer_cutoffs(NOW - timedelta(days=900), NOW - timedelta(days=900), retentions=long_raw, now=NOW)
+
+        assert cutoffs is not None
+        # The raw rule alone gives 2024-10-02; no hour before the hourly retention's first day is built.
+        assert cutoffs.raw == cutoffs.hourly_from == datetime(2024, 12, 10, tzinfo=UTC)
+        assert cutoffs.daily_built_from == datetime(2024, 12, 11, tzinfo=UTC)  # the hourly cut-off, not the raw one
+
+    def test_hourly_rows_that_begin_after_the_hourly_cut_off_move_the_built_days_after_them(self) -> None:
+        """F-34 review S2 (b) — a source that kept its hourly rows 300 days: no complete hourly day before."""
+        cutoffs = layer_cutoffs(NOW - timedelta(days=95), NOW - timedelta(days=300), retentions=RETENTIONS, now=NOW)
+
+        assert cutoffs is not None
+        assert cutoffs.daily_built_from == datetime(2026, 2, 13, tzinfo=UTC)  # 2026-02-12 10:17, the next day
 
     @pytest.mark.parametrize("level", ["raw", "hourly", "daily"])
     def test_a_level_without_a_full_day_leaves_no_cut_off_at_all(self, level: str) -> None:
         retentions = RETENTIONS.model_copy(update={level: timedelta(hours=36)})
 
-        assert layer_cutoffs(NOW - timedelta(days=5), retentions=retentions, now=NOW) is None
+        assert layer_cutoffs(NOW - timedelta(days=5), None, retentions=retentions, now=NOW) is None
+        assert (retained_from(timedelta(hours=36), timedelta(hours=1), now=NOW)) is None
 
     def test_a_naive_now_is_refused(self) -> None:
         with pytest.raises(ValueError, match="timezone-aware"):
             retention_cutoff(RETENTION, now=datetime(2026, 12, 9))  # noqa: DTZ001
+        with pytest.raises(ValueError, match="timezone-aware"):
+            retained_from(RETENTION, timedelta(hours=1), now=datetime(2026, 12, 9))  # noqa: DTZ001
 
 
 class TestTheArchivedBuckets:
     CUTOFFS = LayerCutoffs(
+        raw_from=datetime(2026, 9, 10, 11, tzinfo=UTC),
         raw=datetime(2026, 9, 11, tzinfo=UTC),
+        hourly_from=datetime(2024, 12, 10, tzinfo=UTC),
         hourly=datetime(2024, 12, 11, tzinfo=UTC),
         daily=datetime(2021, 12, 11, tzinfo=UTC),
+        daily_built_from=datetime(2024, 12, 11, tzinfo=UTC),
     )
 
     def _import(self, cutoffs: LayerCutoffs | None = CUTOFFS) -> ArchivedBucketsImport:
@@ -250,7 +290,8 @@ class TestTheArchivedBuckets:
         """acceptance-1, -2 — the boundaries themselves included: a cut-off is the first instant of its layer."""
         plan = self._import()
         page = [
-            _bucket("hourly", datetime(2024, 12, 10, 23, tzinfo=UTC)),  # before the hourly cut-off
+            _bucket("hourly", datetime(2024, 12, 9, 23, tzinfo=UTC)),  # before the hourly retention's first day
+            _bucket("hourly", datetime(2024, 12, 10, tzinfo=UTC)),  # written: the day of overlap (F-34 review S1)
             _bucket("hourly", datetime(2024, 12, 11, tzinfo=UTC)),  # written
             _bucket("hourly", datetime(2026, 9, 10, 23, tzinfo=UTC)),  # written, last hour before the raw cut-off
             _bucket("hourly", datetime(2026, 9, 11, tzinfo=UTC)),  # rebuilt from the raw rows
@@ -266,6 +307,7 @@ class TestTheArchivedBuckets:
         out = plan.buckets_to_write(page)
 
         assert [b.bucket for b in out["hourly"]] == [
+            datetime(2024, 12, 10, tzinfo=UTC),
             datetime(2024, 12, 11, tzinfo=UTC),
             datetime(2026, 9, 10, 23, tzinfo=UTC),
         ]
@@ -276,10 +318,10 @@ class TestTheArchivedBuckets:
         written = out["daily"][0]
         assert (written.tenant_key, written.sensor_key, written.sensor_type) == ("t-new", "new-sensor", "temperature")
         assert (written.avg_value, written.min_value, written.max_value, written.sample_count) == (2.0, 1.0, 3.0, 40)
-        plan.record_written("hourly", 2, 2)
+        plan.record_written("hourly", 3, 3)
         plan.record_written("daily", 2, 2)
         assert plan.report() == {
-            "readings:hourly": 2,
+            "readings:hourly": 3,
             "rebuilt:readings:hourly": 1,
             "skipped:readings:hourly:unknown_sensor": 1,
             "skipped:readings:hourly:before_cutoff": 1,
@@ -289,14 +331,14 @@ class TestTheArchivedBuckets:
             "skipped:readings:daily:before_cutoff": 1,
         }
         assert (plan.first_hourly, plan.last_hourly) == (
-            datetime(2024, 12, 11, tzinfo=UTC),
+            datetime(2024, 12, 10, tzinfo=UTC),
             datetime(2026, 9, 10, 23, tzinfo=UTC),
         )
 
     def test_raw_rows_pass_unseen_and_raw_import_ignores_buckets(self) -> None:
         plan = self._import()
         raw = RawReadingsImport(
-            target_tenant_key="t-new", sensor_keys={"old-sensor": "new-sensor"}, cutoff=self.CUTOFFS.raw, now=NOW
+            target_tenant_key="t-new", sensor_keys={"old-sensor": "new-sensor"}, cutoff=self.CUTOFFS.raw_from, now=NOW
         )
         page = [_raw(datetime(2026, 12, 8, tzinfo=UTC)), _bucket("hourly", datetime(2025, 1, 1, tzinfo=UTC))]
 
@@ -308,26 +350,48 @@ class TestTheArchivedBuckets:
             "skipped:readings:raw:before_cutoff",
         }
 
-    def test_an_hourly_cut_off_after_the_raw_one_writes_no_hourly_and_no_daily_bucket_twice(self) -> None:
-        """Retentions an operator set the wrong way round: the daily buckets end where the raw rows begin."""
+    def test_with_the_raw_cut_off_before_the_hourly_one_the_days_until_the_hourly_cut_off_are_written(self) -> None:
+        """F-34 review S2 (a) — raw retention longer than the hourly one: no day counted rebuilt that no refresh
+        builds (the refresh of sensor_daily stops at the first day inside the hourly retention)."""
         cutoffs = LayerCutoffs(
-            raw=datetime(2026, 9, 11, tzinfo=UTC),
-            hourly=datetime(2026, 10, 1, tzinfo=UTC),
+            raw_from=datetime(2024, 9, 30, 11, tzinfo=UTC),
+            raw=datetime(2024, 10, 2, tzinfo=UTC),
+            hourly_from=datetime(2024, 12, 10, tzinfo=UTC),
+            hourly=datetime(2024, 12, 11, tzinfo=UTC),
             daily=datetime(2021, 12, 11, tzinfo=UTC),
+            daily_built_from=datetime(2024, 12, 11, tzinfo=UTC),
         )
         plan = self._import(cutoffs)
 
         out = plan.buckets_to_write(
             [
-                _bucket("hourly", datetime(2026, 9, 20, tzinfo=UTC)),
-                _bucket("daily", datetime(2026, 9, 10, tzinfo=UTC)),
-                _bucket("daily", datetime(2026, 9, 11, tzinfo=UTC)),
+                _bucket("hourly", datetime(2024, 11, 1, tzinfo=UTC)),  # before the hourly retention: skipped
+                _bucket("hourly", datetime(2024, 12, 20, tzinfo=UTC)),  # after the raw cut-off: rebuilt
+                _bucket("daily", datetime(2024, 11, 1, tzinfo=UTC)),  # after the raw cut-off, before the hourly one
+                _bucket("daily", datetime(2024, 12, 11, tzinfo=UTC)),  # rebuilt
             ]
         )
 
         assert out["hourly"] == []
-        assert [b.bucket for b in out["daily"]] == [datetime(2026, 9, 10, tzinfo=UTC)]
+        assert [b.bucket for b in out["daily"]] == [datetime(2024, 11, 1, tzinfo=UTC)]
         assert plan.report()["rebuilt:readings:daily"] == 1
+        assert plan.report()["rebuilt:readings:hourly"] == 1
+
+    def test_a_non_finite_bucket_that_is_rebuilt_counts_as_rebuilt(self) -> None:
+        """F-34 review N1 — it is built from the finite rows below it, so it is not lost to ``not_finite``."""
+        plan = self._import()
+
+        out = plan.buckets_to_write(
+            [
+                _bucket("hourly", datetime(2026, 10, 1, tzinfo=UTC), avg_value=float("nan")),
+                _bucket("daily", datetime(2026, 10, 1, tzinfo=UTC), max_value=float("inf")),
+            ]
+        )
+
+        assert out == {"hourly": [], "daily": []}
+        report = plan.report()
+        assert (report["rebuilt:readings:hourly"], report["rebuilt:readings:daily"]) == (1, 1)
+        assert "skipped:readings:hourly:not_finite" not in report
 
     def test_non_finite_future_and_duplicate_buckets_are_counted_only_when_they_occur(self) -> None:
         plan = self._import()
@@ -377,3 +441,52 @@ class TestTheArchivedBuckets:
     def test_more_written_than_handed_out_is_refused(self) -> None:
         with pytest.raises(ValueError, match="not possible"):
             self._import().record_written("daily", 1, 2)
+
+
+class TestTheRefreshAfterTheImport:
+    """F-34 review S1 — the import has buckets built only from its cut-offs on, never over the overlap it wrote."""
+
+    def _raw(self, first: datetime, last: datetime) -> RawReadingsImport:
+        plan = RawReadingsImport(
+            target_tenant_key="t-new", sensor_keys={"old-sensor": "new-sensor"}, cutoff=first, now=NOW
+        )
+        plan.rows_to_write([_raw(first), _raw(last)])
+        return plan
+
+    def _buckets(self, *hours: datetime) -> ArchivedBucketsImport:
+        plan = ArchivedBucketsImport(
+            target_tenant_key="t-new",
+            sensor_keys={"old-sensor": "new-sensor"},
+            cutoffs=TestTheArchivedBuckets.CUTOFFS,
+            now=NOW,
+        )
+        plan.buckets_to_write([_bucket("hourly", hour) for hour in hours])
+        return plan
+
+    def test_hourly_from_the_raw_cut_off_and_daily_from_the_built_from_day(self) -> None:
+        raw = self._raw(datetime(2026, 9, 10, 11, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC))
+        buckets = self._buckets(datetime(2024, 12, 10, tzinfo=UTC), datetime(2026, 9, 10, 23, tzinfo=UTC))
+
+        hourly, daily = imported_refresh_periods(
+            raw, buckets, raw_cut=datetime(2026, 9, 12, tzinfo=UTC), daily_from=datetime(2024, 12, 11, tzinfo=UTC)
+        )
+
+        assert hourly == (datetime(2026, 9, 12, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC))
+        assert daily == (datetime(2024, 12, 11, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC))
+
+    def test_raw_rows_only_in_the_overlap_build_no_hour(self) -> None:
+        raw = self._raw(datetime(2026, 9, 10, 11, tzinfo=UTC), datetime(2026, 9, 11, 5, tzinfo=UTC))
+
+        hourly, daily = imported_refresh_periods(
+            raw,
+            self._buckets(),
+            raw_cut=datetime(2026, 9, 12, tzinfo=UTC),
+            daily_from=datetime(2026, 9, 12, tzinfo=UTC),
+        )
+
+        assert (hourly, daily) == (None, None)
+
+    def test_without_a_raw_cut_off_or_a_built_from_day_nothing_is_built(self) -> None:
+        raw = self._raw(datetime(2026, 9, 10, 11, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC))
+
+        assert imported_refresh_periods(raw, self._buckets(), raw_cut=None, daily_from=None) == (None, None)
