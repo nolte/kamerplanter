@@ -190,16 +190,40 @@ class _Imports:
         self.rows[key] = TenantImportRequest.model_validate({**self.rows[key].model_dump(by_alias=True), **fields})
         return self.rows[key]
 
+    # The three reads below mirror the AQL filters of ``ArangoTenantImportRequestRepository``; the integration tier
+    # (``test_tenant_import_list_and_expiry.py``) holds the real queries to the same rows.
+
     def list_stale_active(self, before: datetime) -> list[TenantImportRequest]:
-        active = ("pending", "validating", "awaiting_start", "queued", "running")
+        active = ("pending", "validating", "queued", "running")
         return [
             r
             for r in self.rows.values()
             if r.status == "cleanup_pending" or (r.status in active and (r.updated_at or r.requested_at) <= before)
         ]
 
+    def list_expiry_due(self, uploaded_before: datetime) -> list[TenantImportRequest]:
+        return [
+            r
+            for r in self.rows.values()
+            if (r.status == "awaiting_start" and r.requested_at <= uploaded_before)
+            or (r.status == "expired" and r.upload_storage_key is not None)
+        ]
+
+    def list_recent(self, *, offset: int, limit: int) -> list[TenantImportRequest]:
+        newest = sorted(self.rows.values(), key=lambda r: (r.requested_at, r.key or ""), reverse=True)
+        return newest[offset : offset + limit]
+
     def delete_finished_before(self, before: datetime) -> int:
-        return 0
+        due = [
+            key
+            for key, r in self.rows.items()
+            if r.status in ("completed", "failed", "expired")
+            and (r.status != "expired" or r.upload_storage_key is None)
+            and (r.updated_at or r.requested_at) <= before
+        ]
+        for key in due:
+            del self.rows[key]
+        return len(due)
 
 
 class _FoundedError(Exception):
@@ -2902,28 +2926,6 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
         assert dispatched == []
         assert world.audit.rows[-1]["outcome"] == "refused:IMPORT_MEMBER_NOT_FOUND"
 
-    def test_until_f33_a_precheck_waiting_six_hours_is_ended_by_the_stale_sweep(self, world) -> None:
-        """Interim (F-17 acceptance-6, pinned here; F-33 replaces it with 24 hours after the upload)."""
-        service = world.build()
-        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
-        upload = checked.upload_storage_key or ""
-        world.clock.now = NOW + timedelta(hours=5, minutes=59)
-        assert run_async(service.expire())["abandoned_imports"] == 0
-        world.clock.now = NOW + timedelta(hours=6, minutes=1)
-
-        assert run_async(service.expire())["abandoned_imports"] == 1
-
-        ended = world.imports.rows[checked.key or ""]
-        assert (ended.status, ended.failure_reason) == ("failed", "IMPORT_ABANDONED")
-        assert upload not in world.storage.objects and ended.upload_storage_key is None
-        assert (ended.member_preview, ended.confirmations) == ([], [])
-        with pytest.raises(KamerplanterError) as refused:
-            _start(service, checked.key or "", OWNER_MAPPING)
-        assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
-        with pytest.raises(KamerplanterError) as unconfirmable:
-            _confirm(service, checked.key or "", ADMIN)
-        assert unconfirmable.value.error_code == "IMPORT_NOT_STARTABLE"
-
 
 # ── F-17 security review (#3140, PR #3208) ───────────────────────────
 
@@ -2946,20 +2948,33 @@ class TestTheSweepTakesOnlyARecordNobodyRevived:
         finally:
             world.imports.list_stale_active = real
 
-    def test_a_waiting_record_started_between_snapshot_and_sweep_is_left_alone(self, world) -> None:
+    def test_a_waiting_record_started_between_snapshot_and_expiry_is_left_alone(self, world) -> None:
+        """F-33: the expiry claims by compare-and-set too — a start that landed after its snapshot keeps its run."""
         service = world.build()
         checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
-        world.clock.now = NOW + timedelta(hours=6, minutes=1)
+        world.clock.now = NOW + timedelta(hours=23, minutes=59)
         _confirm(service, checked.key or "", ADMIN)
+        _start(service, checked.key or "", OWNER_MAPPING)
+        world.imports.update_fields(checked.key or "", {"status": "awaiting_start"})  # as the snapshot read it
+        world.clock.now = NOW + timedelta(hours=24, minutes=1)
+        real = world.imports.list_expiry_due
 
-        result = self._sweep_with_a_revival(world, service, lambda: _start(service, checked.key or "", OWNER_MAPPING))
+        def snapshot_then_started(before: datetime) -> list[TenantImportRequest]:
+            taken = real(before)
+            world.imports.update_fields(checked.key or "", {"status": "queued"})
+            return taken
 
-        assert result["abandoned_imports"] == 0
+        world.imports.list_expiry_due = snapshot_then_started
+        try:
+            result = run_async(service.expire())
+        finally:
+            world.imports.list_expiry_due = real
+
+        assert result["expired_imports"] == 0
         kept = world.imports.rows[checked.key or ""]
         assert (kept.status, kept.failure_reason, kept.started_by_user_key) == ("queued", None, "u-admin")
         assert kept.upload_storage_key in world.storage.objects
         assert kept.member_preview and kept.member_grants
-        assert not any(r["outcome"] == "failed:IMPORT_ABANDONED" for r in world.audit.rows)
 
     def test_a_run_whose_heartbeat_came_back_is_left_alone(self, world) -> None:
         service = world.build()
@@ -3045,21 +3060,32 @@ class TestTheSweepCountsOnlyWhatItEnded:
         assert world.imports.rows[started.key or ""].status == "failed"
 
 
-class TestTheOriginIsShownLikeTheNames:
-    """SEC-002 — the origin names the source tenant (a personal one after its owner): ended records drop it."""
+class TestTheOriginStaysForTheList:
+    """F-33 acceptance-1 — the origin is the list's source column: it outlives the run (until R-40 purges the record),
+    the member names do not (it supersedes the origin half of F-17 review SEC-002)."""
 
-    def test_the_sweep_and_a_completed_run_clear_the_origin(self, world, monkeypatch) -> None:
+    def test_an_expired_and_a_completed_record_keep_the_origin_and_drop_the_names(self, world, monkeypatch) -> None:
         service = world.build()
-        checked = _prechecked(service, _archive_bytes())
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
         assert checked.source_name == "Garden"
-        world.clock.now = NOW + timedelta(hours=6, minutes=1)
+        world.clock.now = NOW + timedelta(hours=24)
         run_async(service.expire())
         ended = world.imports.rows[checked.key or ""]
-        assert (ended.status, ended.source_name, ended.source_slug) == ("failed", None, None)
+        assert (ended.status, ended.source_name, ended.source_slug, ended.member_preview) == (
+            "expired",
+            "Garden",
+            "garden",
+            [],
+        )
 
         monkeypatch.setattr(service, "import_archive", _RecordingImport())
-        finished = _run(service, _archive_bytes(), OWNER_MAPPING)
-        assert (finished.status, finished.source_name, finished.source_slug) == ("completed", None, None)
+        finished = _run(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+        assert (finished.status, finished.source_name, finished.source_slug, finished.member_preview) == (
+            "completed",
+            "Garden",
+            "garden",
+            [],
+        )
 
 
 class TestTheRunChecksTheAccountsAgain:
@@ -3178,17 +3204,18 @@ class TestAStartTheBrokerRefusedWaitsAgain:
 class TestAConfirmationIsNoActivity:
     """SEC-005 — confirming neither keeps a waiting pre-check alive nor touches a record in another state."""
 
-    def test_repeated_confirmations_do_not_postpone_the_interim_expiry(self, world) -> None:
+    def test_repeated_confirmations_do_not_postpone_the_expiry(self, world) -> None:
+        """F-33: the deadline counts from the upload; confirmations neither move it nor count as activity."""
         service = world.build()
         checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
-        for minutes in (60, 180, 300, 355):
+        for minutes in (60, 600, 1200, 1430):
             world.clock.now = NOW + timedelta(minutes=minutes)
             _confirm(service, checked.key or "", ADMIN_B)
         assert world.imports.rows[checked.key or ""].updated_at == checked.updated_at
 
-        world.clock.now = NOW + timedelta(hours=6, minutes=1)
+        world.clock.now = NOW + timedelta(hours=24)
 
-        assert run_async(service.expire())["abandoned_imports"] == 1
+        assert run_async(service.expire())["expired_imports"] == 1
         assert world.imports.rows[checked.key or ""].member_preview == []
 
     def test_a_record_that_moved_on_after_it_was_read_is_not_confirmed(self, world, monkeypatch) -> None:
@@ -3213,3 +3240,361 @@ def test_a_member_key_the_preview_would_alter_is_refused_in_the_precheck(world) 
     members = [{"user_key": "old‮lead", "display_name": "X", "role": "lead"}]
     failed = _prechecked(world.build(), _archive_bytes(members=members))
     assert (failed.status, failed.failure_reason) == ("failed", "IMPORT_FORMAT_UNSUPPORTED")
+
+
+# ── F-33 (#3140) — the import list, the phase and the 24-hour expiry ──
+
+
+def _listed(service: TenantExportService, requester: User = ADMIN, **page: int) -> list[Any]:
+    return service.list_imports(
+        requester=requester,
+        authenticated_with_api_key=False,
+        offset=page.get("offset", 0),
+        limit=page.get("limit", 50),
+    )
+
+
+class _ImportInto:
+    """``import_archive`` that founds nothing but reports *tenant_key* and, if asked, names it first like the run."""
+
+    def __init__(self, tenant_key: str, *, during: Any = None) -> None:
+        self.tenant_key = tenant_key
+        self.during = during
+
+    async def __call__(self, archive: Any, **kwargs: Any) -> Any:
+        from app.domain.models.tenant_export import TenantImportOutcome
+
+        if self.during is not None:
+            self.during("before_founding")
+        kwargs["before_founding"](self.tenant_key)
+        if self.during is not None:
+            self.during("writing")
+        return TenantImportOutcome(tenant_key=self.tenant_key)
+
+
+#: An archive the data model refuses (F-32): a plant's ``planted_on`` is no date.
+def _document_invalid_archive() -> bytes:
+    return _archive_bytes(members=_TWO_MEMBERS, plants=[_plant_row("p1", planted_on=["no-date"])])
+
+
+class TestTheListShowsEveryRecordWithoutMemberNames:
+    """acceptance-1 — date, source, target garden, uploading and starting admin, status and failure; no names."""
+
+    def test_a_completed_import_names_source_target_and_both_admins(self, world, monkeypatch) -> None:
+        service = world.build()
+        monkeypatch.setattr(service, "import_archive", _ImportInto("t-2"))
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        _confirm(service, checked.key or "", ADMIN_B)
+        _start(service, checked.key or "", OWNER_MAPPING, requester=ADMIN_B)
+        run_async(service.run_import(checked.key or ""))
+
+        [entry] = _listed(service)
+
+        request = entry.request
+        assert (request.status, request.requested_at, request.source_name, request.source_slug) == (
+            "completed",
+            NOW,
+            "Garden",
+            "garden",
+        )
+        assert (entry.target_tenant_name, entry.target_tenant_slug) == ("Other", "other")
+        assert (request.requested_by_user_key, entry.requested_by_name) == ("u-admin", "Admin")
+        assert (request.started_by_user_key, entry.started_by_name) == ("u-admin-b", "Admin B")
+        assert request.member_preview == []
+        assert "Old Lead" not in repr(entry) and "Old Grower" not in repr(entry)
+
+    def test_newest_upload_first_and_paged(self, world) -> None:
+        service = world.build()
+        keys = []
+        for hours in (0, 1, 2):
+            world.clock.now = NOW + timedelta(hours=hours)
+            keys.append(_upload(service, _archive_bytes()).key)
+
+        assert [e.request.key for e in _listed(service)] == keys[::-1]
+        assert [e.request.key for e in _listed(service, offset=1, limit=1)] == [keys[1]]
+
+    def test_an_admin_whose_account_is_gone_and_a_deleted_target_read_as_none(self, world) -> None:
+        service = world.build()
+        uploaded = _upload(service, _archive_bytes())
+        world.imports.update_fields(
+            uploaded.key or "", {"requested_by_user_key": "u-gone", "target_tenant_key": "t-gone"}
+        )
+
+        [entry] = _listed(service)
+
+        assert (entry.requested_by_name, entry.target_tenant_name, entry.target_tenant_slug) == (None, None, None)
+
+    @pytest.mark.parametrize(("user", "api_key"), [(LEAD, False), (ADMIN, True)], ids=["no-platform-admin", "api-key"])
+    def test_only_a_platform_admin_in_person_reads_the_list(self, world, user: User, api_key: bool) -> None:
+        service = world.build()
+        _upload(service, _archive_bytes())
+
+        with pytest.raises(ForbiddenError):
+            service.list_imports(requester=user, authenticated_with_api_key=api_key, offset=0, limit=50)
+        assert world.audit.rows[-1]["outcome"] == "refused:FORBIDDEN"
+
+
+class TestArchiveErrorsAreListedRefusalsBeforeStorageAreNot:
+    """acceptance-2 — a pre-check that failed on the archive is an entry with code and entries; a refusal before the
+    upload was stored creates none and is in the audit only (F-15 acceptance-10)."""
+
+    def test_a_corrupt_and_a_document_invalid_archive_are_listed_failed_with_code_and_entries(self, world) -> None:
+        service = world.build()
+        corrupt = _prechecked(service, _corrupt_zip())
+        world.clock.now = NOW + timedelta(minutes=1)
+        invalid = _prechecked(service, _document_invalid_archive())
+
+        listed = {e.request.key: e.request for e in _listed(service)}
+
+        assert (listed[corrupt.key].status, listed[corrupt.key].failure_reason) == (
+            "failed",
+            "IMPORT_FORMAT_UNSUPPORTED",
+        )
+        assert listed[corrupt.key].failure_entries == ["the archive cannot be read"]
+        assert (listed[invalid.key].status, listed[invalid.key].failure_reason) == (
+            "failed",
+            "IMPORT_DOCUMENT_INVALID",
+        )
+        assert listed[invalid.key].failure_entries == ["plant_instances/p1: planted_on"]
+
+    @pytest.mark.parametrize(
+        ("requester", "size", "password", "code"),
+        [
+            (LEAD, None, "right", "FORBIDDEN"),
+            (ADMIN, 513 * 1024 * 1024, "right", "PAYLOAD_TOO_LARGE"),
+            (ADMIN, None, "wrong", "UNAUTHORIZED"),
+        ],
+        ids=["role", "size", "step-up"],
+    )
+    def test_a_refusal_before_storage_is_no_entry_but_audited(
+        self, world, requester: User, size: int | None, password: str, code: str
+    ) -> None:
+        service = world.build()
+        data = _archive_bytes()
+
+        with pytest.raises(KamerplanterError) as refused:
+            service.request_import(
+                io.BytesIO(data),
+                size_bytes=size if size is not None else len(data),
+                requester=requester,
+                authenticated_with_api_key=False,
+                factors=StepUpFactors(password=password),
+                client_ip=None,
+            )
+
+        assert refused.value.error_code == code
+        assert _listed(service) == [] and world.imports.rows == {}
+        assert world.audit.rows[-1]["outcome"] == f"refused:{code}"
+
+
+class TestARunningImportShowsItsPhase:
+    """acceptance-3 — ``validating`` while the run reads the stored archive again, ``writing`` from the founding."""
+
+    def test_the_phase_follows_validating_then_writing_and_ends_with_the_run(self, world, monkeypatch) -> None:
+        service = world.build()
+        seen: list[tuple[str, str | None, str | None]] = []
+        key_box: dict[str, str] = {}
+
+        def observe(moment: str) -> None:
+            [entry] = [e for e in _listed(service) if e.request.key == key_box["key"]]
+            seen.append((moment, entry.request.status, entry.request.phase))
+
+        monkeypatch.setattr(service, "import_archive", _ImportInto("t-2", during=observe))
+        checked = _prechecked(service, _archive_bytes())
+        key_box["key"] = checked.key or ""
+        _start(service, checked.key or "", OWNER_MAPPING)
+
+        finished = run_async(service.run_import(checked.key or ""))
+
+        assert seen == [("before_founding", "running", "validating"), ("writing", "running", "writing")]
+        assert finished is not None and (finished.status, finished.phase) == ("completed", None)
+
+    def test_a_failed_run_returns_without_a_phase(self, world, monkeypatch) -> None:
+        service = world.build()
+
+        async def fails(*_: Any, **kwargs: Any) -> Any:
+            kwargs["before_founding"]("t-half")
+            raise RuntimeError("disk full")
+
+        monkeypatch.setattr(service, "import_archive", fails)
+        started = _import(service, _archive_bytes(), OWNER_MAPPING)
+
+        returned = run_async(service.run_import(started.key or ""))
+
+        assert returned is not None and (returned.status, returned.phase) == ("awaiting_start", None)
+
+
+class TestAPreCheckWaitsTwentyFourHoursFromItsUpload:
+    """acceptance-4 — through the hourly ``expire`` sweep: the 6-hour stale sweep leaves a waiting pre-check alone;
+    24 hours after the upload the archive is deleted, the record ``expired`` and a start refused."""
+
+    def test_a_precheck_untouched_for_seven_hours_is_not_ended_and_still_starts(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        world.clock.now = NOW + timedelta(hours=7)
+
+        result = run_async(service.expire())
+
+        assert (result["abandoned_imports"], result["expired_imports"]) == (0, 0)
+        kept = world.imports.rows[checked.key or ""]
+        assert (kept.status, kept.failure_reason) == ("awaiting_start", None)
+        assert kept.upload_storage_key in world.storage.objects and kept.member_preview
+        _confirm(service, checked.key or "", ADMIN)
+        assert _start(service, checked.key or "", OWNER_MAPPING).status == "queued"
+
+    def test_just_before_the_deadline_nothing_expires(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        world.clock.now = NOW + timedelta(hours=23, minutes=59)
+
+        assert run_async(service.expire())["expired_imports"] == 0
+        assert world.imports.rows[checked.key or ""].status == "awaiting_start"
+
+    def test_after_24_hours_the_archive_is_deleted_the_record_expired_and_a_start_refused(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        upload = checked.upload_storage_key or ""
+        world.clock.now = NOW + timedelta(hours=24)
+
+        assert run_async(service.expire())["expired_imports"] == 1
+
+        ended = world.imports.rows[checked.key or ""]
+        assert (ended.status, ended.completed_at, ended.updated_at) == ("expired", world.clock.now, world.clock.now)
+        assert upload not in world.storage.objects and ended.upload_storage_key is None
+        assert (ended.member_preview, ended.confirmations, ended.member_grants) == ([], [], {})
+        assert [e.request.status for e in _listed(service)] == ["expired"]
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, checked.key or "", OWNER_MAPPING)
+        assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
+        with pytest.raises(KamerplanterError) as unconfirmable:
+            _confirm(service, checked.key or "", ADMIN)
+        assert unconfirmable.value.error_code == "IMPORT_NOT_STARTABLE"
+
+    def test_past_the_deadline_a_start_is_refused_before_the_sweep_ran(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        world.clock.now = NOW + timedelta(hours=24)
+        assert world.imports.rows[checked.key or ""].status == "awaiting_start"  # no sweep has run yet
+
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, checked.key or "", OWNER_MAPPING)
+
+        assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
+        assert refused.value.details[0]["reason"] == "expired"
+        assert world.audit.rows[-1]["outcome"] == "refused:IMPORT_NOT_STARTABLE"
+
+    def test_a_record_whose_run_failed_and_waits_again_expires_24_hours_after_the_upload(
+        self, world, monkeypatch
+    ) -> None:
+        service = world.build()
+
+        async def fails(*_: Any, **__: Any) -> Any:
+            raise RuntimeError("disk full")
+
+        monkeypatch.setattr(service, "import_archive", fails)
+        world.clock.now = NOW
+        started = _import(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+        world.clock.now = NOW + timedelta(hours=20)  # the failed run's return is activity; the deadline is not moved
+        returned = run_async(service.run_import(started.key or ""))
+        assert returned is not None and (returned.status, returned.failure_reason) == (
+            "awaiting_start",
+            "IMPORT_FAILED",
+        )
+        upload = returned.upload_storage_key or ""
+
+        world.clock.now = NOW + timedelta(hours=24)
+        assert run_async(service.expire())["expired_imports"] == 1
+
+        ended = world.imports.rows[started.key or ""]
+        assert (ended.status, ended.failure_reason, ended.upload_storage_key) == ("expired", "IMPORT_FAILED", None)
+        assert upload not in world.storage.objects and ended.member_preview == []
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, started.key or "", OWNER_MAPPING)
+        assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
+
+    def test_an_upload_the_storage_did_not_delete_is_retried_by_the_next_sweep(self, world, monkeypatch) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        upload = checked.upload_storage_key or ""
+        world.clock.now = NOW + timedelta(hours=24)
+        real_delete = world.storage.delete_object
+
+        async def unavailable(key: str) -> None:
+            raise RuntimeError("storage down")
+
+        monkeypatch.setattr(world.storage, "delete_object", unavailable)
+        assert run_async(service.expire())["expired_imports"] == 1
+        pending = world.imports.rows[checked.key or ""]
+        assert (pending.status, pending.upload_storage_key) == ("expired", upload)
+
+        monkeypatch.setattr(world.storage, "delete_object", real_delete)
+        world.clock.now = NOW + timedelta(hours=25)
+        assert run_async(service.expire())["expired_imports"] == 0  # ended once; only the deletion is retried
+
+        assert upload not in world.storage.objects
+        assert world.imports.rows[checked.key or ""].upload_storage_key is None
+
+
+class TestTheMemberPreviewEndsWithTheRecord:
+    """acceptance-5 — emptied on ``completed`` and on expiry, never filled on an archive error, kept on a failed run
+    that is startable again; every ended entry goes 30 days after its end."""
+
+    def test_a_completed_import_holds_no_member_preview(self, world, monkeypatch) -> None:
+        service = world.build()
+        monkeypatch.setattr(service, "import_archive", _RecordingImport())
+
+        finished = _run(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+
+        assert (finished.status, finished.member_preview, finished.confirmations) == ("completed", [], [])
+
+    def test_a_precheck_failed_on_an_archive_error_never_held_one(self, world) -> None:
+        service = world.build()
+        writes: list[dict[str, Any]] = []
+        real = world.imports.transition
+
+        def recording(key: str, **kwargs: Any) -> Any:
+            writes.append(kwargs["fields"])
+            return real(key, **kwargs)
+
+        world.imports.transition = recording
+        try:
+            failed = _prechecked(service, _document_invalid_archive())
+        finally:
+            world.imports.transition = real
+
+        assert (failed.status, failed.failure_reason, failed.member_preview) == (
+            "failed",
+            "IMPORT_DOCUMENT_INVALID",
+            [],
+        )
+        assert not any(fields.get("member_preview") for fields in writes)
+
+    def test_a_failed_run_that_is_startable_again_keeps_it(self, world, monkeypatch) -> None:
+        service = world.build()
+
+        async def fails(*_: Any, **__: Any) -> Any:
+            raise RuntimeError("disk full")
+
+        monkeypatch.setattr(service, "import_archive", fails)
+        started = _import(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+
+        returned = run_async(service.run_import(started.key or ""))
+
+        assert returned is not None and returned.status == "awaiting_start"
+        assert [m.display_name for m in returned.member_preview] == ["Old Lead", "Old Grower"]
+
+    def test_failed_and_expired_entries_go_30_days_after_their_end(self, world) -> None:
+        service = world.build()
+        failed = _prechecked(service, _corrupt_zip())
+        waiting = _prechecked(service, _archive_bytes())
+        world.clock.now = NOW + timedelta(hours=24)
+        run_async(service.expire())
+        assert {r.key: r.status for r in world.imports.rows.values()} == {failed.key: "failed", waiting.key: "expired"}
+
+        world.clock.now = NOW + timedelta(days=30, hours=23)  # 30 days after the failure, not yet after the expiry
+        assert run_async(service.expire())["purged"] == 1
+        assert list(world.imports.rows) == [waiting.key]
+
+        world.clock.now = NOW + timedelta(days=31)
+        assert run_async(service.expire())["purged"] == 1
+        assert world.imports.rows == {} and _listed(service) == []

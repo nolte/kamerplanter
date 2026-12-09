@@ -368,9 +368,13 @@ class TestTheRouteOperand:
         +2 (2026-12-06): the confirmation and the start of a pre-checked tenant import (F-17, #3140):
         ``POST /admin/platform/tenant-imports/{import_key}/confirm`` and ``…/{import_key}/start``. The import page
         consumes them in F-17's frontend step; until it lands they are reported candidates.
+
+        +1 (2026-12-09): the list of tenant imports (F-33, #3140): ``GET /admin/platform/tenant-imports``. Consumed
+        in the same change by ``listTenantImports`` (``api/endpoints/adminTenantImports.ts``) from the import list
+        of the admin import page.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 917
+        assert len(checker.collect_operations(app)) == 918
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

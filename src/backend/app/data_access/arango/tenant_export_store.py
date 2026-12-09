@@ -387,7 +387,7 @@ class ArangoTenantExportRequestRepository(BaseArangoRepository[TenantExportReque
 
 
 class ArangoTenantImportRequestRepository(BaseArangoRepository[TenantImportRequest], ITenantImportRequestRepository):
-    """``tenant_import_requests`` — global; read by key only."""
+    """``tenant_import_requests`` — global; read by key, by the sweeps, and as the platform admin's list (F-33)."""
 
     _model_cls = TenantImportRequest
 
@@ -502,11 +502,11 @@ class ArangoTenantImportRequestRepository(BaseArangoRepository[TenantImportReque
 
     def list_stale_active(self, before: datetime) -> list[TenantImportRequest]:
         # ``cleanup_pending`` at any age: its tenant is known to hold rows the next sweep must erase. A pre-check
-        # waiting for its start counts as stale after the same six hours until F-33 gives it a 24-hour expiry.
+        # waiting for its start is no run: it waits 24 hours from its upload (``list_expiry_due``, F-33).
         query = """
         FOR doc IN @@collection
           FILTER doc.status == "cleanup_pending"
-            OR (doc.status IN ["pending", "validating", "awaiting_start", "queued", "running"]
+            OR (doc.status IN ["pending", "validating", "queued", "running"]
                 AND DATE_TIMESTAMP(doc.updated_at || doc.requested_at) <= DATE_TIMESTAMP(@before))
           SORT DATE_TIMESTAMP(doc.updated_at || doc.requested_at), doc._key
           LIMIT 100
@@ -520,10 +520,44 @@ class ArangoTenantImportRequestRepository(BaseArangoRepository[TenantImportReque
         )
         return [TenantImportRequest(**self._from_doc(doc)) for doc in cursor]
 
-    def delete_finished_before(self, before: datetime) -> int:
+    def list_expiry_due(self, uploaded_before: datetime) -> list[TenantImportRequest]:
+        # The deadline counts from the upload (``requested_at``, never rewritten), not from activity: a failed run
+        # that returned the record to its start does not lengthen it (F-33 acceptance-4).
         query = """
         FOR doc IN @@collection
-          FILTER doc.status IN ["completed", "failed"]
+          FILTER (doc.status == "awaiting_start" AND doc.requested_at != null
+                  AND DATE_TIMESTAMP(doc.requested_at) <= DATE_TIMESTAMP(@before))
+            OR (doc.status == "expired" AND doc.upload_storage_key != null)
+          SORT DATE_TIMESTAMP(doc.requested_at), doc._key
+          LIMIT 100
+          RETURN doc
+        """
+        cursor = cast(
+            Cursor,
+            self._db.aql.execute(
+                query, bind_vars={"@collection": col.TENANT_IMPORT_REQUESTS, "before": uploaded_before.isoformat()}
+            ),
+        )
+        return [TenantImportRequest(**self._from_doc(doc)) for doc in cursor]
+
+    def list_recent(self, *, offset: int, limit: int) -> list[TenantImportRequest]:
+        query = """
+        FOR doc IN @@collection
+          SORT DATE_TIMESTAMP(doc.requested_at) DESC, doc._key DESC
+          LIMIT @offset, @limit
+          RETURN doc
+        """
+        bind_vars: dict[str, Any] = {"@collection": col.TENANT_IMPORT_REQUESTS, "offset": offset, "limit": limit}
+        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+        return [TenantImportRequest(**self._from_doc(doc)) for doc in cursor]
+
+    def delete_finished_before(self, before: datetime) -> int:
+        # ``updated_at`` of an ended record is its end: completion, the failure, the expiry (F-33 acceptance-5). An
+        # expired record whose upload could not be deleted yet stays: it is the only pointer to the stored object.
+        query = """
+        FOR doc IN @@collection
+          FILTER doc.status IN ["completed", "failed", "expired"]
+            AND (doc.status != "expired" OR doc.upload_storage_key == null)
             AND DATE_TIMESTAMP(doc.updated_at || doc.requested_at) <= DATE_TIMESTAMP(@before)
           REMOVE doc IN @@collection
           COLLECT WITH COUNT INTO n

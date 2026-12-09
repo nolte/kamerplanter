@@ -39,10 +39,28 @@ type TenantExportStatus = Literal["pending", "running", "completed", "failed", "
 #: (the upload is kept, the record is startable again). ``cleanup_pending``: its rollback could not remove
 #: everything; the tenant is still ``importing`` (unreachable) and ``target_tenant_key`` names it until the hourly
 #: sweep has erased it through the tenant-erasure inventory (SEC-R2-03), then the record is startable again — or
-#: ``failed`` when it has no upload left.
+#: ``failed`` when it has no upload left. ``expired`` (F-33): nobody started the pre-checked archive within
+#: :data:`PRECHECK_VALIDITY` of its upload — the upload is deleted, the member preview emptied, a start refused.
 type TenantImportStatus = Literal[
-    "pending", "validating", "awaiting_start", "queued", "running", "completed", "failed", "cleanup_pending"
+    "pending",
+    "validating",
+    "awaiting_start",
+    "queued",
+    "running",
+    "completed",
+    "failed",
+    "cleanup_pending",
+    "expired",
 ]
+
+#: The phase of a started run (F-33 acceptance-3): ``validating`` while the worker reads and verifies the stored
+#: upload again, ``writing`` from the moment it names the new tenant until the last row is written. ``None`` outside
+#: a run. (The readings phase comes with F-16.)
+type TenantImportPhase = Literal["validating", "writing"]
+
+#: F-33 (R6, decision 2026-11-17) — a pre-checked archive stays startable this long from its upload; the hourly sweep
+#: then deletes the upload and ends the record ``expired``. Counted from ``requested_at``, not from activity.
+PRECHECK_VALIDITY = timedelta(hours=24)
 
 #: D2 (F-17, 2026-11-27) — a platform admin's step-up for one archive lets that admin, and only that admin, see the
 #: archive's member names and start the import for this long.
@@ -158,21 +176,26 @@ class TenantImportRequest(BaseModel):
     #: The format the import reads (``kamerplanter-tenant-export/1``); the reader refuses any other.
     source_format: str
     #: The uploaded archive: kept from the upload through the pre-check and every failed start (F-17 acceptance-6),
-    #: deleted when the import completes or the record ends ``failed``.
+    #: deleted when the import completes or the record ends ``failed`` or ``expired`` (on ``expired`` the key stays
+    #: until the object is gone, so the sweep retries a deletion that failed).
     upload_storage_key: str | None = None
     #: ``member_mapping`` resolved at the start: archive user key → account and confirmed role. Emptied when the run
     #: ends, whatever its outcome.
     member_grants: dict[str, TenantImportMemberGrant] = Field(default_factory=dict)
-    #: Origin of the archive: ``name`` and ``slug`` of ``tenant.json`` (F-17 acceptance-1), from the pre-check.
+    #: Origin of the archive: ``name`` and ``slug`` of ``tenant.json`` (F-17 acceptance-1), from the pre-check. Kept
+    #: until the record is purged (NFR-011 R-40): the import list names the source of every entry (F-33).
     source_name: str | None = None
     source_slug: str | None = None
-    #: The archive's members (``members.jsonl``), from the pre-check; emptied when the record ends.
+    #: The archive's members (``members.jsonl``), from the pre-check; emptied when the record ends (``completed``,
+    #: ``failed``, ``expired``) — kept while a failed run leaves the record startable.
     member_preview: list[TenantImportPreviewMember] = Field(default_factory=list)
     #: The admins' step-ups for this archive, at most one per admin; expired ones are dropped on the next
     #: confirmation, all of them when the record ends.
     confirmations: list[TenantImportConfirmation] = Field(default_factory=list)
     #: The platform admin who started the import last: the acting admin of the run (audit actor, fallback owner).
     started_by_user_key: str | None = None
+    #: The phase of the started run while it is ``running`` (F-33 acceptance-3); ``None`` otherwise.
+    phase: TenantImportPhase | None = None
     started_at: datetime | None = None
     #: The archive carried this installation's valid signature (SEC-003); ``False`` = unverified. ``None`` until the
     #: worker has read the archive: the upload answer no longer opens it (REQ-056 §8.4 v1.9, #3140).

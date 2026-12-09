@@ -1,7 +1,7 @@
 ---
 id: F-33
 title: Importliste und Ablauf vorgeprüfter Archive
-status: ready
+status: in_progress
 roadmap_item: R-19
 sprint: 5
 created: 2026-11-28
