@@ -91,8 +91,10 @@ An import **always creates a new garden**. It never merges into an existing one,
 The import runs in three steps, and only the last one creates the garden:
 
 1. **Upload and pre-check:** you upload the archive and confirm yourself while doing so. The background process checks the archive and then shows you a preview: the origin (name and short name of the archived garden), the signature and the members with display name, previous role and permissions.
-2. **Confirm:** you see the preview with origin and names only while your own confirmation of this archive is at most one hour old. Whoever uploaded has already confirmed with the upload; every other platform admin confirms the archive themselves.
-3. **Start:** you map the members to existing accounts, choose the plan and start. Only now is the garden created.
+2. **Confirm:** every platform admin sees the origin; you see the members' names only while your own confirmation of this archive is at most one hour old. Whoever uploaded has already confirmed with the upload; every other platform admin confirms the archive themselves.
+3. **Start:** you map the members to existing accounts, choose the plan and start — within 24 hours of the upload. Only now is the garden created.
+
+Below the upload the import page shows the list of all pre-checks and imports (see [The import list](#import-list)).
 
 !!! info "Change for anyone calling the API directly"
     You no longer send the mapping (`member_mapping`) and the plan (`plan_key`) with the upload, but with the start (`POST /api/v1/admin/platform/tenant-imports/<import-key>/start`, as JSON). An upload that still sends either field gets `422 VALIDATION_ERROR` with a pointer to the start route. A script that so far only uploaded and waited for `completed` must also start after the pre-check — otherwise no garden is created, and the pre-checked import expires (see [How long a pre-checked import waits](#pre-check-wait)).
@@ -129,14 +131,15 @@ The import page polls the state itself and shows the preview as soon as the chec
 |---|---|
 | `pending` | uploaded, the pre-check has not begun |
 | `validating` | the pre-check is running |
-| `awaiting_start` | the pre-check passed, `verified` is settled (see [Signature](#signature)), and the import waits for your start; the uploaded archive stays stored until then. After a failed run the import is back here, then with `failure_reason` |
+| `awaiting_start` | the pre-check passed, `verified` is settled (see [Signature](#signature)), and the import waits for your start — at most 24 hours from the upload; the uploaded archive stays stored until then. After a failed run the import is back here, then with `failure_reason` |
 | `queued` | started, waiting for the background process to take it over |
-| `running` | the new garden is being written |
+| `running` | the run is working; `phase` names the step: `validating` (checking archive, accounts and role again) or `writing` (the new garden is being written) |
 | `completed` | done; `target_tenant_key` names the new garden |
-| `failed` | the pre-check refused, the stored archive could no longer be read, or the waiting time ran out; the archive is deleted |
+| `failed` | the pre-check refused, the stored archive could no longer be read, or the pre-check or a run went six hours without progress; the archive is deleted |
+| `expired` | the import was not started within 24 hours of the upload; archive and member list are deleted, it can no longer be started (see [How long a pre-checked import waits](#pre-check-wait)) |
 | `cleanup_pending` | a failed run left a half garden that the hourly retention job is deleting |
 
-**3. Confirm if needed.** The answer names the origin (`source_name`, `source_slug`) and the members (`members`) only if your own confirmation of this archive is at most one hour old (`members_visible: true`; `confirmed_until` names its end). Otherwise you see the state, the signature and the number of members (`member_count`), but neither names nor origin — a personal garden carries the name of its owner. Whoever uploaded is confirmed for one hour. After that — or as another platform admin — you confirm the archive yourself, without the file: on the import page with **Confirm archive**, through the API like this:
+**3. Confirm if needed.** The answer names the origin (`source_name`, `source_slug`) to every platform admin once the pre-check has read it — like the import list. It names the members (`members`) only if your own confirmation of this archive is at most one hour old (`members_visible: true`; `confirmed_until` names its end). Otherwise you see the state, the origin, the signature and the number of members (`member_count`), but no names. Whoever uploaded is confirmed for one hour. After that — or as another platform admin — you confirm the archive yourself, without the file: on the import page with **Confirm archive**, through the API like this:
 
 ```bash
 curl -X POST https://<your-instance>/api/v1/admin/platform/tenant-imports/<import-key>/confirm \
@@ -145,7 +148,7 @@ curl -X POST https://<your-instance>/api/v1/admin/platform/tenant-imports/<impor
   -d '{"current_password": "<your password>"}'
 ```
 
-If you have no password (you sign in only through a provider), request a code for the action `tenant_import` and the target the import names in `step_up_target` (`POST /api/v1/users/me/step-up-code` with `{"action": "tenant_import", "target": "<step_up_target>"}`), and send it as `step_up_code`. The confirmation holds for one hour, only for you and only for this archive; it confirms no other admin. You can confirm while the pre-check runs or the import waits for its start, otherwise you get `409 IMPORT_NOT_STARTABLE`. A confirmation does not extend the import's waiting time.
+If you have no password (you sign in only through a provider), request a code for the action `tenant_import` and the target the import names in `step_up_target` (`POST /api/v1/users/me/step-up-code` with `{"action": "tenant_import", "target": "<step_up_target>"}`), and send it as `step_up_code`. The confirmation holds for one hour, only for you and only for this archive; it confirms no other admin. You can confirm while the pre-check runs or the import waits for its start, otherwise you get `409 IMPORT_NOT_STARTABLE`. A confirmation does not extend the 24-hour period.
 
 **4. Start.** The import page shows one row per member: enter the e-mail address (leaving it empty means _Will be pseudonymised_), check role and permissions, choose the plan and select **Start import** — without a new confirmation and without a new upload. Through the API:
 
@@ -158,7 +161,7 @@ curl -X POST https://<your-instance>/api/v1/admin/platform/tenant-imports/<impor
 
 The old ids for `member_mapping` are in the answer under `members[].user_key`. Without `plan_key` the garden gets the default plan. The answer is `202` with `status: queued`, followed by `running`. From the start on you are the **acting admin** of this import: you are in the security log of the run and become the owner if no mapped member gets lead with management. Whoever uploaded stays in the record as `requested_by_user_key`; `started_by_user_key` names you.
 
-While the import writes, the new garden has the state **importing**: nobody can open it yet, and the memberships only become active at the end. At the end the same status query gives the report (counts per kind of record, no contents; above zero also `nulled_references`, the number of references the import had to clear). `completed` names the new garden in `target_tenant_key`; the import then deletes origin, member list and confirmations from the record, as well as the uploaded archive.
+While the import writes, the new garden has the state **importing**: nobody can open it yet, and the memberships only become active at the end. At the end the same status query gives the report (counts per kind of record, no contents; above zero also `nulled_references`, the number of references the import had to clear). `completed` names the new garden in `target_tenant_key`; the import then deletes member list and confirmations from the record, as well as the uploaded archive. The origin stays for the import list until the record is deleted.
 
 The security log records every step as `tenant_import_requested` with the acting account and the archive's SHA-256, never with a name from the archive: `accepted` (upload), `confirmed`, `started`, `failed:<code>` and `cleanup_pending:<code>`, plus `tenant_imported` and every membership created. Refusals are in it too (`refused:<code>`), so you can trace who tried which archive — on upload a missing platform-admin role (`refused:FORBIDDEN`), an archive that is too large (`refused:PAYLOAD_TOO_LARGE`) or a missing, wrong or locked confirmation (for example `refused:UNAUTHORIZED`, `refused:STEP_UP_LOCKED`), on confirm and start every refusal from the tables below. `refused:FORBIDDEN` is recorded per account at most as often as `RATE_LIMIT_TENANT_IMPORT` admits import requests (10 per hour by default, shared by upload, confirm and start); further attempts in the same window are still refused but no longer logged. Requests without a sign-in leave no entry, and neither do uploads that the proxy or the backend already turns away with `413` for their size, before an account is known.
 
@@ -189,7 +192,7 @@ This check includes the **document check**: the worker holds every record of the
 | `IMPORT_MISSING_CATALOG_ENTRIES` | catalogue entries are missing (other than a bed's template and substrate, whose reference the import clears); `failure_entries` lists them | complete the target's catalogue (check the seed level) and upload the archive again |
 | `IMPORT_DOCUMENT_INVALID` | a record does not match this installation's data model, or `tenant.json` has no name, no short name, no settings or a value of the wrong type; `failure_entries` names each finding as `<record type>/<key>: <field>` (for example `locations/l1: soil_hazards[0].hazard`) or `tenant.json: <field>` — the import never names the refused value | export the garden again in the source installation and import the unchanged archive; the import does not repair an archive edited by hand. An archive from an older installation whose values no longer exist cannot be imported at present |
 | `IMPORT_STORAGE` | the uploaded archive could no longer be read from the file storage | check the file storage, upload the archive again |
-| `IMPORT_ABANDONED` | the pre-check or the waiting import went six hours without progress (see [How long a pre-checked import waits](#pre-check-wait)) | upload the archive again |
+| `IMPORT_ABANDONED` | the pre-check or a run went six hours without progress (after a worker restart, for example) | upload the archive again |
 
 **At the start** the backend checks your confirmation, the mapping, the plan and the number of members before it triggers the run. A refusal creates nothing and does not change the import: it keeps waiting for its start, and you start it again after the correction, without uploading the archive again.
 
@@ -225,10 +228,22 @@ After a failed run the import is back at `awaiting_start`, `failure_reason` and 
 
 ### How long a pre-checked import waits { #pre-check-wait }
 
-An import that waits for its start keeps the uploaded archive and the display names of the archive's members in the installation. That is why it does not wait forever: after six hours without activity the hourly retention job ends it with `failed` and `IMPORT_ABANDONED`, deletes the archive and clears origin, member list and confirmations. Activity is a change of state (end of the pre-check, start, return after a failed run) or a sign of life of a running import; a confirmation does not count. A start then gets `409 IMPORT_NOT_STARTABLE` — upload the archive again. When an import ends `completed` or `failed`, it clears origin, member list and confirmations at once.
+An import that waits for its start keeps the uploaded archive and the display names of the archive's members in the installation. That is why it can be started for **24 hours from the upload** — after a failed run, too, the period keeps counting from the upload, and neither a confirmation nor a new start extends it. Past it, start and confirm refuse with `409 IMPORT_NOT_STARTABLE`, and the hourly retention job sets the import to `expired`, deletes the archive and clears member list and confirmations. The record keeps naming the fault of a last failed run in `failure_reason`. Upload the archive again if you still want to bring the garden in. If the archive cannot be deleted (the file storage is unreachable, for example), the job tries again every hour.
 
-!!! warning "Not yet implemented"
-    A later version will set the waiting time to 24 hours after the upload and offer a list of imports. Until then the limit of six hours without activity applies. <!-- REQ-056 §8.4 step 5 / F-33 -->
+When an import ends `completed` or `failed`, it clears member list and confirmations at once; a pre-check that fails on the archive creates no member list at all. Origin, state, failure code and the admins involved stay for the import list. 30 days after its end the retention job deletes the record entirely — `completed`, `failed` and `expired` alike.
+
+### The import list { #import-list }
+
+Below the upload the import page shows every pre-check and import, newest first: the upload date, the origin (name and short name of the archived garden), the new garden, who uploaded and who started, the state — during a run with its step (_checking the archive_, _writing records_) — and, on a fault, the code with the first entries. The list never names the archive's members, not even their number. **Open** brings an entry into the status card. While an entry runs, the page reads the list again every five seconds.
+
+An archive the pre-check refuses (`IMPORT_FORMAT_UNSUPPORTED`, `IMPORT_DOCUMENT_INVALID` …) is listed as `failed` with code and entries too. What is refused before it is stored — a missing platform-admin role, an archive too large, a missing confirmation — creates no record and is only in the security log; requests without a sign-in and a `413` before any sign-in leave nothing.
+
+Through the API you read the list as a person with the platform-admin role (not with an API key, not in light mode):
+
+```bash
+curl "https://<your-instance>/api/v1/admin/platform/tenant-imports?offset=0&limit=50" \
+  -H "Authorization: Bearer <access-token>"
+```
 
 !!! info "The checksums are no proof of origin"
     The checksums in `manifest.json` only reveal a damaged archive: whoever changes a file can recompute them. Whether an archive comes unchanged from your installation is told only by `verified`.
