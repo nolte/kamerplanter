@@ -89,11 +89,27 @@ class ReadingRetentions(BaseModel):
     """How long each level of the readings is kept on this installation, as its effective policies say (F-34).
 
     ``raw`` (``sensor_readings``), ``hourly`` (``sensor_hourly``) and ``daily`` (``sensor_daily``); the import
-    of a tenant archive lays its cut-offs inside them (REQ-056 §8.4).
+    of a tenant archive lays its cut-offs inside them (REQ-056 §8.4). ``daily`` is ``None`` when it was not read:
+    only an archive with daily rows needs it, and a policy on ``sensor_daily`` without a readable age
+    (``drop_created_before``) must not fail an import that writes no daily bucket (F-34 review 2, N1).
     """
 
     model_config = ConfigDict(frozen=True)
 
     raw: timedelta
     hourly: timedelta
-    daily: timedelta
+    daily: timedelta | None
+
+
+class RefreshReach(BaseModel):
+    """Where each refresh policy reaches back to now: ``now - start_offset`` of its job (F-34 review 2, N2).
+
+    A run covers the buckets starting at or after it, rounded up to the bucket (measured on TimescaleDB 2.32.2), and
+    rebuilds them from the level below — above the invalidation threshold on the next run that covers them, below it
+    once any tenant's change marks their period. ``None``: the policy has no start offset and reaches every bucket.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    hourly: datetime | None
+    daily: datetime | None

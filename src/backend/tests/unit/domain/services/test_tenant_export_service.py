@@ -3924,6 +3924,7 @@ class _ImportedReadings:
         self.daily_refreshed: list[tuple[datetime, datetime]] = []
         self.phases: list[tuple[str, str | None]] = []
         self.layout_problem: str | None = None
+        self.daily_unreadable = False
 
     def _phase(self) -> str | None:
         return next(iter(self._imports.rows.values())).phase
@@ -3931,10 +3932,20 @@ class _ImportedReadings:
     def stores_readings(self) -> bool:
         return True
 
-    def retentions(self, *, now: datetime) -> Any:
+    def retentions(self, *, now: datetime, with_daily: bool) -> Any:
         from app.domain.models.observation import ReadingRetentions
 
-        return ReadingRetentions(raw=self.retention, hourly=self.hourly_retention, daily=self.daily_retention)
+        if with_daily and self.daily_unreadable:
+            # As effective_retentions on a sensor_daily policy with drop_created_before (F-34 review 2, N1).
+            raise RuntimeError("the retention policy of sensor_daily has no drop_after; its kept range cannot be read")
+        return ReadingRetentions(
+            raw=self.retention, hourly=self.hourly_retention, daily=self.daily_retention if with_daily else None
+        )
+
+    def refresh_reach(self, *, now: datetime) -> Any:
+        from app.domain.models.observation import RefreshReach
+
+        return RefreshReach(hourly=now - timedelta(hours=3), daily=now - timedelta(days=3))
 
     def require_aggregate_layout(self) -> None:
         from app.domain.interfaces.observation_repository import AggregateLayoutError
@@ -4278,6 +4289,33 @@ class TestTheImportWritesTheArchivedBuckets:
         assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
         assert ("layout", "readings") not in readings.phases
         assert finished.report["readings:raw"] == 4
+
+    def test_an_unreadable_daily_policy_fails_only_an_archive_with_daily_rows(self, world, monkeypatch) -> None:
+        """F-34 review 2 N1 — ``drop_created_before`` on sensor_daily: its age cannot be read. An archive with raw rows
+        only does not need it and completes; one with daily rows fails before any reading is written."""
+        readings = _ImportedReadings(world.imports)
+        readings.daily_unreadable = True
+        service = _writing(world, monkeypatch, readings=readings)
+        raw_only = _archive_bytes(
+            collections={"sensors": [_SENSOR_ROW]}, readings=[r for r in _garden_readings() if r.series == "raw"]
+        )
+
+        finished = _run(service, raw_only, OWNER_MAPPING)
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+        assert finished.report["readings:raw"] == 4
+
+    def test_an_unreadable_daily_policy_fails_an_archive_with_daily_rows_before_writing(
+        self, world, monkeypatch
+    ) -> None:
+        readings = _ImportedReadings(world.imports)
+        readings.daily_unreadable = True
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+        assert readings.written == [] and readings.buckets == {"hourly": [], "daily": []}
 
     def test_a_layout_the_import_does_not_know_fails_before_any_reading_is_written(self, world, monkeypatch) -> None:
         """acceptance-5 (unit) — the check runs first in the readings phase; the tenant is rolled back."""

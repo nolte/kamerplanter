@@ -1,10 +1,16 @@
 from collections.abc import Generator
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 from app.data_access.timescale.aggregate_refresh import DAILY_RETENTION, HOURLY_RETENTION, RAW_RETENTION
 from app.domain.interfaces.observation_repository import IObservationRepository
-from app.domain.models.observation import AggregatedReading, ArchivedReading, ReadingRetentions, SensorReading
+from app.domain.models.observation import (
+    AggregatedReading,
+    ArchivedReading,
+    ReadingRetentions,
+    RefreshReach,
+    SensorReading,
+)
 
 
 class NullObservationRepository(IObservationRepository):
@@ -58,7 +64,7 @@ class NullObservationRepository(IObservationRepository):
     ) -> int:
         return 0
 
-    def delete_by_tenant(self, tenant_key: str) -> int:
+    def delete_by_tenant(self, tenant_key: str, *, abandoned_import: bool) -> int:
         return 0
 
     def refresh_imported_periods(
@@ -66,8 +72,13 @@ class NullObservationRepository(IObservationRepository):
     ) -> None:
         pass
 
-    def retentions(self, *, now: datetime) -> ReadingRetentions:
-        return ReadingRetentions(raw=RAW_RETENTION, hourly=HOURLY_RETENTION, daily=DAILY_RETENTION)
+    def retentions(self, *, now: datetime, with_daily: bool) -> ReadingRetentions:
+        return ReadingRetentions(
+            raw=RAW_RETENTION, hourly=HOURLY_RETENTION, daily=DAILY_RETENTION if with_daily else None
+        )
+
+    def refresh_reach(self, *, now: datetime) -> RefreshReach:
+        return RefreshReach(hourly=now - timedelta(hours=3), daily=now - timedelta(days=3))
 
     def require_aggregate_layout(self) -> None:
         pass

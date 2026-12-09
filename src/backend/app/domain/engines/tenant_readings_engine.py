@@ -46,9 +46,12 @@ older                                       skipped                             
 
 (With the default retentions, newest first; a raw retention longer than the hourly one moves the raw cut-off before
 the hourly rows, and only the raw cut-off and the daily built-from day decide what is built.) The daily built-from
-day is the hourly cut-off — the day after the first day inside the hourly retention — or, when the archive's hourly
-rows begin later (a source that keeps them for a shorter time, or a young garden), the day after their first day:
-before it there is no complete hourly day to build from, so the archived daily bucket is written.
+day is the first day on which the garden has a complete day of hourly buckets after the import: those come from the
+archive's hourly rows (from the day after their first day — that day may be cut) and from the raw cut-off on (built
+from the raw rows; raw rows before it build no hourly bucket in the import), so the earlier of the two — but never
+before the hourly cut-off, the day after the first day inside the hourly retention. Before it the archived daily
+bucket is written (F-34 review 2, SF1: following the first raw row instead counted days as rebuilt that nothing
+built when the archive's raw rows reach further back than its hourly rows or the raw cut-off).
 
 "Built" buckets are not written from the archive; the import has them built by a refresh — ``sensor_hourly`` only
 from the raw cut-off on, ``sensor_daily`` only from the daily built-from day on — and counts the archived ones as
@@ -65,12 +68,26 @@ writes the level below from that point on too: raw rows from the first hour insi
 (:attr:`LayerCutoffs.hourly_from`). A later refresh then rebuilds the very values written (measured on TimescaleDB
 2.32.2: the refresh replaces the written bucket, never adds a second one). What stays exposed is a bucket whose
 rows below the archive does not carry — hours before the first raw row when the source kept raw rows for a shorter
-time than this installation, days before the first hourly row likewise (REQ-056 §8.4).
+time than this installation (or every hour inside the raw retention of an archive without raw rows), days before the
+daily built-from day without archived hourly rows (a source that kept hourly rows for a shorter time: up to the
+difference of the two retentions, each day until it leaves this installation's hourly retention). A later refresh
+there — a deleted sensor or tenant of anyone with buckets in that period, another import — removes them (REQ-056
+§8.4 "Grenze").
+
+**The refresh policies' reach** (F-34 review 2, N2, :class:`~app.domain.models.observation.RefreshReach`). A run of
+a refresh policy covers the buckets that start at or after ``now - start_offset`` rounded up to the bucket (a bucket
+the window's start cuts is left alone — measured on 2.32.2), and its window only moves later. A bucket it may still
+cover is rebuilt from the level below on such a run: above the invalidation threshold on the next run that covers
+it, below it once any tenant's change marks it (measured). Where the archive has no level below — no raw rows for an
+hourly bucket, neither hourly nor raw rows for a daily one — the import writes no such bucket; it is skipped as
+``in_refresh_window`` (a written one would be built from nothing and deleted). Where the level below is imported,
+the bucket is written: a run that covers it rebuilds the same value (the overlap, below).
 
 Skipped and counted per reason, in this order: a level without a cut-off (its retention is shorter than two days:
 no bucket is written at all), a sensor not in the archive, a bucket later than the run's now, a bucket before the
-first instant its level is written from, then — only for a bucket that is written, not rebuilt — a value that is not
-a finite number.
+first instant its level is written from, a bucket rebuilt (from the cut-off of its level on), a bucket a refresh
+policy may still cover without the level below (``in_refresh_window``), then — only for a bucket that is written —
+a value that is not a finite number.
 """
 
 from __future__ import annotations
@@ -81,7 +98,13 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from app.common.datetimes import ceil_utc, floor_utc
-from app.domain.models.observation import AggregatedReading, ArchivedReading, ReadingRetentions, SensorReading
+from app.domain.models.observation import (
+    AggregatedReading,
+    ArchivedReading,
+    ReadingRetentions,
+    RefreshReach,
+    SensorReading,
+)
 
 #: The report entries of the readings (REQ-056 §8.4, F-16 acceptance-6) — counts, never keys or values.
 REPORT_RAW_IMPORTED = "readings:raw"
@@ -183,11 +206,12 @@ class LayerCutoffs:
     hourly_from: datetime
     #: The hourly cut-off (:func:`retention_cutoff`): daily buckets are never built before it.
     hourly: datetime
-    #: From here on daily buckets are written as archived.
-    daily: datetime
-    #: From here on daily buckets are built from the hourly ones: ``max(hourly cut-off, the day after the first day
-    #: of the archive's hourly — or, without hourly rows, raw — rows)``. ``None``: the archive has neither, every
-    #: daily bucket is written.
+    #: From here on daily buckets are written as archived. ``None``: the daily retention was not read (an archive
+    #: without daily rows, :class:`~app.domain.models.observation.ReadingRetentions`).
+    daily: datetime | None
+    #: From here on daily buckets are built from the hourly ones — the first day with a complete day of hourly
+    #: buckets after the import: ``max(hourly cut-off, min(the day after the first archived hourly row's day, raw
+    #: cut-off))``. ``None``: the archive has neither hourly nor raw rows, every daily bucket is written.
     daily_built_from: datetime | None
 
 
@@ -206,15 +230,21 @@ def layer_cutoffs(
     raw_from = retained_from(retentions.raw, _HOUR, now=now)
     hourly_from = retained_from(retentions.hourly, _DAY, now=now)
     hourly = retention_cutoff(retentions.hourly, now=now)
-    daily = retention_cutoff(retentions.daily, now=now)
-    if raw_from is None or hourly_from is None or hourly is None or daily is None:
+    daily = retention_cutoff(retentions.daily, now=now) if retentions.daily is not None else None
+    if raw_from is None or hourly_from is None or hourly is None:
+        return None
+    if retentions.daily is not None and daily is None:
         return None
     raw = readings_cutoff(first_raw, raw_retention=retentions.raw, now=now) if first_raw is not None else None
     if raw is not None:
         # A raw retention longer than the hourly one: no hour before the hourly retention is built either.
         raw = max(raw, hourly_from)
-    below = [instant for instant in (first_hourly, first_raw) if instant is not None]
-    daily_built_from = max(hourly, floor_utc(min(*below, now), _DAY) + _DAY) if below else None
+    # The first complete day of hourly buckets after the import: from the archive's hourly rows, or built from the
+    # raw rows from the raw cut-off on — never from raw rows before it (F-34 review 2, SF1).
+    complete_hours = [floor_utc(min(first_hourly, now), _DAY) + _DAY] if first_hourly is not None else []
+    if raw is not None:
+        complete_hours.append(raw)
+    daily_built_from = max(hourly, min(complete_hours)) if complete_hours else None
     return LayerCutoffs(
         raw_from=raw_from,
         raw=raw,
@@ -329,7 +359,8 @@ type BucketSeries = Literal["hourly", "daily"]
 _SERIES: tuple[BucketSeries, ...] = ("hourly", "daily")
 #: The reasons every report names for each series, and those it names only when they counted a bucket.
 _ALWAYS_REPORTED = ("unknown_sensor", "before_cutoff")
-_REPORTED_WHEN_COUNTED = ("not_finite", "in_future", "retention_too_short", "duplicate")
+_REPORTED_WHEN_COUNTED = ("not_finite", "in_future", "retention_too_short", "duplicate", "in_refresh_window")
+_WIDTH: dict[BucketSeries, timedelta] = {"hourly": _HOUR, "daily": _DAY}
 _IMPORTED_KEY: dict[BucketSeries, str] = {"hourly": REPORT_HOURLY_IMPORTED, "daily": REPORT_DAILY_IMPORTED}
 _REBUILT_KEY: dict[BucketSeries, str] = {"hourly": REPORT_HOURLY_REBUILT, "daily": REPORT_DAILY_REBUILT}
 
@@ -349,6 +380,7 @@ class ArchivedBucketsImport:
         target_tenant_key: str,
         sensor_keys: dict[str, str],
         cutoffs: LayerCutoffs | None,
+        reach: RefreshReach,
         now: datetime,
     ) -> None:
         if not target_tenant_key:
@@ -357,6 +389,7 @@ class ArchivedBucketsImport:
         self._tenant = target_tenant_key
         self._sensors = dict(sensor_keys)
         self.cutoffs = cutoffs
+        self._reach: dict[BucketSeries, datetime | None] = {"hourly": reach.hourly, "daily": reach.daily}
         self._latest = now + FUTURE_TOLERANCE
         self.imported: dict[BucketSeries, int] = dict.fromkeys(_SERIES, 0)
         self.rebuilt: dict[BucketSeries, int] = dict.fromkeys(_SERIES, 0)
@@ -420,15 +453,23 @@ class ArchivedBucketsImport:
             return "unknown_sensor"
         if reading.time > self._latest:
             return "in_future"
-        start, end = (
-            (self.cutoffs.hourly_from, self.cutoffs.raw)
+        start, end, below = (
+            (self.cutoffs.hourly_from, self.cutoffs.raw, self.cutoffs.raw is not None)
             if series == "hourly"
-            else (self.cutoffs.daily, self.cutoffs.daily_built_from)
+            else (self.cutoffs.daily, self.cutoffs.daily_built_from, self.cutoffs.daily_built_from is not None)
         )
+        if start is None:
+            # The caller reads the daily retention whenever the archive has daily rows (ReadingRetentions).
+            msg = f"an archived {series} bucket reached an import that did not read its level's retention"
+            raise ValueError(msg)
         if reading.time < start:
             return "before_cutoff"
         if end is not None and reading.time >= end:
             return "rebuilt"
+        reach = self._reach[series]
+        if not below and (reach is None or reading.time >= ceil_utc(reach, _WIDTH[series])):
+            # A refresh policy run may still cover this bucket and would build it from nothing (module docstring).
+            return "in_refresh_window"
         # Only a bucket the import writes needs finite values: a rebuilt one is built from the level below.
         if not all(math.isfinite(value) for value in values[:3]):  # type: ignore[arg-type]
             return "not_finite"

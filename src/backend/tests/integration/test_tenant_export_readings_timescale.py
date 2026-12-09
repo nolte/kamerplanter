@@ -445,7 +445,8 @@ def _failing_refresh(repo):
 
 
 def test_a_failed_import_leaves_no_reading_and_no_mark(installation, arango_pair, tmp_path) -> None:
-    """acceptance-5 (a) — the failure after the raw rows were written is rolled back at once (tenant erasure)."""
+    """acceptance-5 (a) — the failure after the raw rows were written is rolled back at once (tenant erasure); no
+    mark is left from the raw cut-off on."""
     source, target = arango_pair
     repo, name = installation
     archive = _exported(source, repo, tmp_path)
@@ -459,7 +460,9 @@ def test_a_failed_import_leaves_no_reading_and_no_mark(installation, arango_pair
 
     assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
     assert _rows_of_others(name) == {"sensor_readings": 0, "sensor_hourly": 0, "sensor_daily": 0}
-    assert ts.new_marks(marks, ts.open_marks(name)) == []
+    # The rollback refreshes no earlier than the import would have (F-34 review 2, SF2): the marks of the overlap —
+    # the first, partial day before the raw cut-off (day -2) — stay open, as after a successful import.
+    assert all(high <= _day(-2) for _view, _low, high in ts.new_marks(marks, ts.open_marks(name)))
     assert ts.aggregate_snapshot(name) == before
     ts.refresh_within_retention(name)
     assert ts.aggregate_snapshot(name) == before
@@ -491,7 +494,9 @@ def test_a_failed_import_the_sweep_removes_leaves_no_reading_and_no_mark(install
 
     assert result["abandoned_imports"] == 1
     assert _rows_of_others(name) == {"sensor_readings": 0, "sensor_hourly": 0, "sensor_daily": 0}
-    assert ts.new_marks(marks, ts.open_marks(name)) == []
+    # The rollback refreshes no earlier than the import would have (F-34 review 2, SF2): the marks of the overlap —
+    # the first, partial day before the raw cut-off (day -2) — stay open, as after a successful import.
+    assert all(high <= _day(-2) for _view, _low, high in ts.new_marks(marks, ts.open_marks(name)))
     assert ts.aggregate_snapshot(name) == before
     ts.refresh_within_retention(name)
     assert ts.aggregate_snapshot(name) == before
@@ -570,13 +575,14 @@ def _floor_day(instant: datetime) -> datetime:
 def _oracle_cutoffs(
     now: datetime,
     first_raw: datetime | None,
-    first_hourly: datetime | None,
     *,
     raw: timedelta,
     hourly: datetime,
     daily: datetime,
 ) -> dict[str, datetime | None]:
-    """Where each level is written from and built from, restated from REQ-056 §8.4 with calendar arithmetic.
+    """Where each level is written from and where hourly buckets are built from, restated from REQ-056 §8.4 with
+    calendar arithmetic. Where the daily buckets are built from is not restated: :func:`_expected_layers` observes it
+    from the hourly buckets the garden has after the import (F-34 review 2, SF1).
 
     *hourly* and *daily* are the instants the retention ends at (``now - '2 years'`` etc.), given by the caller.
     """
@@ -589,15 +595,34 @@ def _oracle_cutoffs(
     raw_cut = None
     if first_raw is not None:
         raw_cut = max(min(max(_day_start_after(edge + day), _floor_day(first_raw) + day), _floor_day(now)), hourly_from)
-    below = [instant for instant in (first_raw, first_hourly) if instant is not None]
     return {
         "raw_from": raw_from,
         "raw": raw_cut,
         "hourly_from": hourly_from,
         "hourly": hourly_cut,
         "daily": _day_start_after(daily + day),
-        "daily_built_from": max(hourly_cut, _floor_day(min(below)) + day) if below else None,
     }
+
+
+def _first_whole_hourly_day(rows: list[dict[str, str]], cuts: dict[str, datetime | None]):
+    """The first day from which the garden has whole days of hourly buckets after the import — observed from the
+    archive's rows, not from the production rule (F-34 review 2, SF1).
+
+    Hourly buckets after the import come from two places only: the archive's hourly rows (written, or built where
+    raw rows are) — whole from the day after the first day of those rows, which the source's retention may have cut
+    — and the raw rows from the raw cut-off on, which the import builds into hourly buckets (raw rows before it
+    build none). The first day of those built ones is whole: the raw cut-off is a day start inside the archive's raw
+    history. Never before the hourly cut-off (the daily refresh is clamped there); ``None`` without either.
+    """
+    day = timedelta(days=1)
+    hourly = [_when(row) for row in rows if row["series"] == "hourly"]
+    built = [
+        _when(row) for row in rows if row["series"] == "raw" and cuts["raw"] is not None and _when(row) >= cuts["raw"]
+    ]
+    starts = [_floor_day(min(hourly)) + day] if hourly else []
+    if built:
+        starts.append(_floor_day(min(built)))
+    return max(cuts["hourly"], min(starts)) if starts else None
 
 
 def _archive_rows(archive: bytes) -> list[dict[str, str]]:
@@ -670,21 +695,40 @@ def f34_source(request, arango_pair, tmp_path):
     * ``aged`` — raw rows of the last 90 days, hourly buckets of two years, daily ones of five (its retentions ran);
     * ``short_hourly`` — the same, but the source kept its hourly buckets only 250 days (F-34 review S2 (b));
     * ``long_raw`` — the same, but the source never dropped a raw row (S2 (a), with a target keeping 800 days);
-    * ``young`` — a garden that began five hours ago (S3).
+    * ``young`` — a garden that began five hours ago (S3);
+    * ``no_hourly`` — ``aged`` plus four hours 35 days ago, then every hourly bucket gone (review 2, SF1 (1): raw and
+      daily rows, no hourly row);
+    * ``hourly_late`` — the same, but only the hourly buckets older than 10 days gone (SF1 (2): the first raw row
+      older than the first hourly one);
+    * ``young_no_raw`` — ``young``, its raw rows gone after the buckets were built (review 2, N2: hourly buckets up to
+      the last hour without a raw row below them).
     """
     source, _target = arango_pair
     name = ts.provision_database(f"f34source{request.param}")
     pool = ts.open_pool(name)
     ensure_timescale_schema(pool)
     ts.stop_background_jobs(name)
-    _insert(name, _young_history() if request.param == "young" else _f34_history())
+    history = _young_history() if request.param in ("young", "young_no_raw") else _f34_history()
+    if request.param in ("no_hourly", "hourly_late"):
+        history += [
+            (_day(-35) + timedelta(hours=h, minutes=15), F34_GARDEN, f"{F34_GARDEN}-s1", 50.0 + h) for h in range(4)
+        ]
+    _insert(name, history)
     with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
         # Test-only: the source materialised every bucket while its raw rows still existed (a full refresh), then
         # its raw retention dropped the old chunks.
         conn.execute("CALL refresh_continuous_aggregate('sensor_hourly', NULL, NULL)")
         conn.execute("CALL refresh_continuous_aggregate('sensor_daily', NULL, NULL)")
-        if request.param in ("aged", "short_hourly"):
+        if request.param in ("aged", "short_hourly", "no_hourly", "hourly_late"):
             conn.execute("SELECT drop_chunks('sensor_readings', older_than => now() - interval '90 days')")
+        if request.param == "young_no_raw":
+            conn.execute("DELETE FROM sensor_readings")  # test-only: the export reads the materialised buckets
+        if request.param in ("no_hourly", "hourly_late"):
+            # Test-only: a source without hourly buckets (or only the last 10 days of them).
+            conn.execute(
+                sql.SQL("DELETE FROM {} WHERE bucket < %s").format(_materialisation_table(conn, "sensor_hourly")),
+                (_day(1) if request.param == "no_hourly" else _day(-10),),
+            )
         if request.param == "short_hourly":
             # Test-only: what a hourly retention of 250 days leaves (its chunk boundaries aside).
             conn.execute(
@@ -782,12 +826,12 @@ def _expected_layers(archive: bytes, now: datetime, **retentions: Any):
     cuts = _oracle_cutoffs(
         now,
         firsts["raw"],
-        firsts["hourly"],
         raw=retentions.get("raw", timedelta(days=90)),
         hourly=retentions.get("hourly_edge", _years_ago(now, 2)),
         daily=retentions.get("daily_edge", _years_ago(now, 5)),
     )
     known = {f"{F34_GARDEN}-s1", f"{F34_GARDEN}-s2"}
+    cuts["daily_built_from"] = _first_whole_hourly_day(rows, cuts)
     layers: dict[str, dict[tuple[str, datetime], tuple[str, tuple]]] = {"hourly": {}, "daily": {}}
     counts: dict[str, int] = {}
     for row in rows:
@@ -1023,12 +1067,15 @@ def test_a_failed_import_after_the_buckets_were_written_leaves_none_and_keeps_th
     f34_source, f34_target, arango_pair, tmp_path, through
 ) -> None:
     """acceptance-3 — the rollback (and the sweep of a rollback that failed) removes every written bucket of the new
-    tenant, those older than the raw retention included; nobody else's value changes."""
+    tenant, those older than the raw retention included; nobody else's value changes — also not the buckets of a
+    tenant imported before that stand without the level below them in the import's overlap (F-34 review 2, SF2:
+    the rollback's refresh stays behind the import's cut-offs)."""
     archive, _src = f34_source
     repo, name, _state = f34_target
     _source, target = arango_pair
     _target_with_lead(target)
-    before = _all_tables(name, only={NEIGHBOUR})
+    _exposed_neighbour(name)
+    before = _all_tables(name, only={NEIGHBOUR, EXPOSED})
     dst = _service(target, tmp_path / "f34-dst", readings=repo)
     written: list[int] = []
     real_insert = repo.insert_archived_buckets
@@ -1054,13 +1101,56 @@ def test_a_failed_import_after_the_buckets_were_written_leaves_none_and_keeps_th
     if through == "sweep":
         assert finished.status == "cleanup_pending", finished
         dst._tenant_service.erase_abandoned_import = real_erase  # type: ignore[method-assign]
-        assert _all_tables(name, other_than={NEIGHBOUR})["hourly"], "the half tenant's buckets wait for the sweep"
+        assert _all_tables(name, other_than={NEIGHBOUR, EXPOSED})["hourly"], (
+            "the half tenant's buckets wait for the sweep"
+        )
         assert run_async(dst.expire())["abandoned_imports"] == 1
     else:
         assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
-    assert _all_tables(name, other_than={NEIGHBOUR}) == {"raw": [], "hourly": [], "daily": []}
-    window = (_day(-730), _day(0))  # the rollback rebuilt the days of the deleted hourly buckets
-    _assert_others_kept(name, before, window)
+    assert _all_tables(name, other_than={NEIGHBOUR, EXPOSED}) == {"raw": [], "hourly": [], "daily": []}
+    assert _all_tables(name, only={EXPOSED}) == {
+        level: [row for row in rows if row[1] == EXPOSED] for level, rows in before.items()
+    }
+    # The rollback rebuilt the days of the deleted hourly buckets from the day the import would have built them.
+    _layers, _counts, cuts = _expected_layers(archive, now_utc())
+    assert cuts["daily_built_from"] is not None
+    _assert_others_kept(name, before, (cuts["daily_built_from"], _day(0)))
+
+
+def test_a_failure_between_the_hourly_and_the_daily_refresh_leaves_none_and_keeps_the_others(
+    f34_source, f34_target, arango_pair, tmp_path, monkeypatch
+) -> None:
+    """F-34 review 2 N3 — the import's one refresh call builds sensor_hourly, then sensor_daily; the database goes
+    away in between (the hourly buckets of the raw period are built, the days not). The rollback removes every
+    reading of the new tenant and refreshes behind the cut-offs; nobody else's value changes."""
+    from app.data_access.timescale import observation_repository
+
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    _exposed_neighbour(name)
+    before = _all_tables(name, only={NEIGHBOUR, EXPOSED})
+    real = observation_repository.refresh_aggregate_bounded
+    calls: list[str] = []
+
+    def daily_fails_once(conn, view, *args, **kwargs):
+        calls.append(view)
+        if view == "sensor_daily" and calls.count("sensor_daily") == 1:
+            raise RuntimeError("the time-series database went away")
+        return real(conn, view, *args, **kwargs)
+
+    monkeypatch.setattr(observation_repository, "refresh_aggregate_bounded", daily_fails_once)
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+    assert calls[:2] == ["sensor_hourly", "sensor_daily"], calls  # the hourly refresh ran before the failure
+    assert _all_tables(name, other_than={NEIGHBOUR, EXPOSED}) == {"raw": [], "hourly": [], "daily": []}
+    assert _all_tables(name, only={EXPOSED}) == {
+        level: [row for row in rows if row[1] == EXPOSED] for level, rows in before.items()
+    }
+    _layers, _counts, cuts = _expected_layers(archive, now_utc())
+    assert cuts["daily_built_from"] is not None
+    _assert_others_kept(name, before, (cuts["daily_built_from"], _day(0)))
 
 
 OTHER_F34 = "ten-f34o"  # a tenant with raw rows in the garden's overlap
@@ -1111,6 +1201,43 @@ def test_a_later_refresh_in_the_overlap_rebuilds_the_imported_values(f34_source,
 
     _close_tables(_all_tables(name, only={tenant}), imported)
     assert _all_tables(name, only={NEIGHBOUR}) == neighbour
+
+
+def _keep_raw_rows(name: str, interval: str) -> None:
+    """Test-only: the target's raw retention policy set to *interval* (its jobs are not scheduled, no row moves)."""
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        conn.execute(
+            "SELECT alter_job(job_id, config => jsonb_set(config, '{drop_after}', to_jsonb(%s::text))) "
+            "FROM timescaledb_information.jobs WHERE proc_name = 'policy_retention' "
+            "AND hypertable_name = 'sensor_readings'",
+            (interval,),
+        )
+
+
+@pytest.mark.parametrize(
+    ("f34_source", "f34_target"), [("no_hourly", "empty"), ("hourly_late", "empty")], indirect=True
+)
+def test_raw_rows_before_the_raw_cut_off_build_no_day(f34_source, f34_target, arango_pair, tmp_path) -> None:
+    """F-34 review 2 SF1 — a target keeping raw rows 30 days (as a backup imported long after its export): the raw
+    rows 35 and 40 days back are not written and build no hour. Their days' archived daily buckets are written,
+    not counted rebuilt — (1) an archive without hourly rows, (2) one whose hourly rows begin after its raw rows."""
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    _keep_raw_rows(name, "30 days")
+    now = now_utc()
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+    layers, counts, _cuts = _expected_layers(archive, now, raw=timedelta(days=30))
+    tenant = finished.target_tenant_key or ""
+    _assert_layers(layers["daily"], _imported(name, tenant, "daily", _sensor_map(arango_pair[1])))
+    for reason, count in counts.items():
+        assert finished.report[reason] == count, reason
+    # The case is present: the day 35 days back has an archived daily bucket and, after the import, no hourly one.
+    s1 = f"{F34_GARDEN}-s1"
+    assert layers["daily"][(s1, _day(-35))][0] == "exact"
+    assert not [row for row in _rows(name, "hourly", only={tenant}) if _day(-35) <= row[0] < _day(-34)]
 
 
 @pytest.mark.parametrize(("f34_source", "f34_target"), [("short_hourly", "aged"), ("long_raw", "empty")], indirect=True)
@@ -1180,6 +1307,46 @@ def test_a_young_gardens_hours_outlast_a_policy_run_after_a_new_reading(
     for bucket, values in expected.items():
         assert bucket in found, (bucket, sorted(found))
         assert _close(found[bucket], values), (bucket, found[bucket], values)
+
+
+@pytest.mark.parametrize(("f34_source", "f34_target"), [("young_no_raw", "policy_only")], indirect=True)
+def test_no_bucket_is_written_where_a_refresh_policy_rebuilds_it_from_nothing(
+    f34_source, f34_target, arango_pair, tmp_path
+) -> None:
+    """F-34 review 2 N2 — hourly buckets of the last hours, no raw row below them. Measured on 2.32.2: the refresh
+    policy deletes such a bucket on its next run that covers it (above the invalidation threshold) or once another
+    tenant's reading marks its hour. Every archived bucket a run may still cover (from ``now - 3 hours``, the policy's
+    start_offset, rounded up to the hour) is counted ``in_refresh_window``, not written; every written one outlasts
+    the policy's runs."""
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    now = now_utc()
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+    archived = sorted(_when(row) for row in _archive_rows(archive) if row["series"] == "hourly")
+    # A run covers the hours from now - 3 hours rounded up to the hour on (measured).
+    reach = now - timedelta(hours=3)
+    first_reached = reach.replace(minute=0, second=0, microsecond=0)
+    first_reached += timedelta(hours=1) if first_reached < reach else timedelta(0)
+    reached = [bucket for bucket in archived if bucket >= first_reached]
+    assert reached and len(reached) < len(archived), archived  # both kinds are present
+    assert finished.report.get("skipped:readings:hourly:in_refresh_window", 0) == len(reached)
+    tenant = finished.target_tenant_key or ""
+    written = _rows(name, "hourly", only={tenant})
+    assert [row[0] for row in written] == [bucket for bucket in archived if bucket not in reached]
+    # Another tenant's readings in every hour of the policy's reach, then the policy's runs — and the windows its
+    # next runs cover (from the hour its reach begins in, up to now).
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    reached_hours = int((hour - first_reached) / timedelta(hours=1)) + 1
+    _insert(
+        name, [(first_reached + timedelta(hours=h, minutes=10), THIRD, "c-sensor", 9.0) for h in range(reached_hours)]
+    )
+    _policy_windows(name)
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        conn.execute("CALL refresh_continuous_aggregate('sensor_hourly', %s, %s)", (first_reached, hour))
+    assert _rows(name, "hourly", only={tenant}) == written
 
 
 def test_a_daily_retention_policy_without_drop_after_does_not_block_a_delete(f34_target) -> None:

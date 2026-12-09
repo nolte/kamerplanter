@@ -3,7 +3,13 @@ from collections.abc import Generator
 from datetime import datetime
 from typing import Literal
 
-from app.domain.models.observation import AggregatedReading, ArchivedReading, ReadingRetentions, SensorReading
+from app.domain.models.observation import (
+    AggregatedReading,
+    ArchivedReading,
+    ReadingRetentions,
+    RefreshReach,
+    SensorReading,
+)
 
 
 class IObservationRepository(ABC):
@@ -56,12 +62,15 @@ class IObservationRepository(ABC):
     ) -> int: ...
 
     @abstractmethod
-    def delete_by_tenant(self, tenant_key: str) -> int:
+    def delete_by_tenant(self, tenant_key: str, *, abandoned_import: bool) -> int:
         """Delete every raw reading of the tenant (tenant deletion, #1769); returns the count removed.
 
         Like :meth:`delete_by_sensor`, it removes the tenant's hourly and daily buckets too and refreshes the
         aggregates over the deleted period before it returns, inside the retention of each level (F-16
         acceptance-9): no deleted period stays marked for a later refresh to rebuild other tenants' buckets from.
+        *abandoned_import* — the half tenant of a failed import: the refresh starts no earlier than that import's
+        own refresh would (its cut-offs, F-34 review 2, SF2); the marks before them stay open, as after a
+        successful import.
         """
 
     @abstractmethod
@@ -76,8 +85,12 @@ class IObservationRepository(ABC):
         """
 
     @abstractmethod
-    def retentions(self, *, now: datetime) -> ReadingRetentions:
-        """How long raw rows, hourly and daily buckets are kept, as the effective policies say (F-34)."""
+    def retentions(self, *, now: datetime, with_daily: bool) -> ReadingRetentions:
+        """How long raw rows, hourly and — *with_daily* — daily buckets are kept, as the effective policies say."""
+
+    @abstractmethod
+    def refresh_reach(self, *, now: datetime) -> RefreshReach:
+        """Where each refresh policy reaches back to now (``now - start_offset``, F-34 review 2, N2)."""
 
     @abstractmethod
     def require_aggregate_layout(self) -> None:

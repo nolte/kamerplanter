@@ -322,3 +322,27 @@ class TestAnUnreadableRetentionPolicy:
 
         with pytest.raises(RuntimeError, match="no drop_after"):
             effective_source_retentions(conn, now=NOW)
+
+
+class TestHowFarBackThePoliciesReach:
+    """F-34 review 2 N2 — ``start_offset`` of each refresh policy, as the import's cap on directly written buckets."""
+
+    def test_the_start_offset_is_read_and_a_null_one_reaches_every_bucket(self) -> None:
+        from app.data_access.timescale.aggregate_refresh import effective_start_offsets
+
+        conn = MagicMock()
+        conn.execute.return_value.fetchall.return_value = [("sensor_hourly", None), ("sensor_daily", 86400.0 * 7)]
+
+        assert effective_start_offsets(conn, now=NOW) == {"sensor_hourly": None, "sensor_daily": timedelta(days=7)}
+
+    def test_without_a_policy_the_migrations_offsets_apply(self) -> None:
+        from app.data_access.timescale.aggregate_refresh import effective_start_offsets
+
+        conn = MagicMock()
+        conn.execute.return_value.fetchall.return_value = []
+
+        # migration 002: start_offset 3 hours and 3 days
+        assert effective_start_offsets(conn, now=NOW) == {
+            "sensor_hourly": timedelta(hours=3),
+            "sensor_daily": timedelta(days=3),
+        }

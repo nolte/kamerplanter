@@ -131,7 +131,7 @@ class TestTimescaleDeleteByTenant:
             lambda *, hourly_period, daily_period: refreshed.append((hourly_period, daily_period)),
         )
 
-        assert repo.delete_by_tenant("t-1") == 7
+        assert repo.delete_by_tenant("t-1", abandoned_import=False) == 7
 
         sql, params = mock_cursor.execute.call_args_list[0].args
         assert "DELETE FROM sensor_readings" in sql
@@ -159,11 +159,11 @@ class TestTimescaleDeleteByTenant:
         mock_pool.connection.return_value.__exit__ = MagicMock(return_value=False)
         monkeypatch.setattr(repo, "_refresh_periods", MagicMock(side_effect=AssertionError("nothing to refresh")))
 
-        assert repo.delete_by_tenant("t-1") == 0
+        assert repo.delete_by_tenant("t-1", abandoned_import=False) == 0
 
     def test_refuses_an_empty_key(self, repo, mock_pool):
         with pytest.raises(ValueError):
-            repo.delete_by_tenant("")
+            repo.delete_by_tenant("", abandoned_import=False)
         mock_pool.connection.assert_not_called()
 
 

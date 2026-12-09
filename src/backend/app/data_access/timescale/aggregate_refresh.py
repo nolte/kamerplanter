@@ -80,6 +80,11 @@ _END_OFFSET: dict[str, timedelta] = {
     "sensor_hourly": timedelta(hours=1),
     "sensor_daily": timedelta(days=1),
 }
+#: Per aggregate: the ``start_offset`` of its refresh policy (migration 002) -- how far back each run reaches.
+_START_OFFSET: dict[str, timedelta] = {
+    "sensor_hourly": timedelta(hours=3),
+    "sensor_daily": timedelta(days=3),
+}
 _BUCKET_WIDTH: dict[str, timedelta] = {
     "sensor_hourly": timedelta(hours=1),
     "sensor_daily": timedelta(days=1),
@@ -118,6 +123,20 @@ SELECT hypertable_name,
        CASE WHEN config ? 'end_offset' THEN
            COALESCE(EXTRACT(EPOCH FROM (%(now)s::timestamptz
                     - (%(now)s::timestamptz - (config->>'end_offset')::interval))), 0)
+       END
+FROM timescaledb_information.jobs
+WHERE config ? 'mat_hypertable_id'
+  AND hypertable_schema = current_schema()
+  AND hypertable_name = ANY(%(views)s)
+"""
+
+
+#: The ``start_offset`` of the refresh policy of each aggregate, read like :data:`_END_OFFSET_SQL`. A ``NULL``
+#: start_offset reaches back to the first bucket.
+_START_OFFSET_SQL = """
+SELECT hypertable_name,
+       CASE WHEN config ? 'start_offset' AND config->>'start_offset' IS NOT NULL THEN
+           EXTRACT(EPOCH FROM (%(now)s::timestamptz - (%(now)s::timestamptz - (config->>'start_offset')::interval)))
        END
 FROM timescaledb_information.jobs
 WHERE config ? 'mat_hypertable_id'
@@ -194,6 +213,19 @@ def effective_end_offsets(conn: psycopg.Connection, *, now: datetime) -> dict[st
     found = dict(_END_OFFSET)
     for view, seconds in conn.execute(_END_OFFSET_SQL, {"now": now, "views": list(_END_OFFSET)}).fetchall():
         found[view] = timedelta(seconds=float(seconds)) if seconds is not None else timedelta(0)
+    return found
+
+
+def effective_start_offsets(conn: psycopg.Connection, *, now: datetime) -> dict[str, timedelta | None]:
+    """The ``start_offset`` of each aggregate's refresh policy as the database runs it, ``{view: duration}``.
+
+    A view without a refresh policy keeps the module's constant (migration 002); a policy without a start offset
+    (``NULL``) reaches back to the first bucket, so ``None`` (F-34 review 2, N2).
+    """
+    _require_aware("now", now)
+    found: dict[str, timedelta | None] = dict(_START_OFFSET)
+    for view, seconds in conn.execute(_START_OFFSET_SQL, {"now": now, "views": list(_START_OFFSET)}).fetchall():
+        found[view] = timedelta(seconds=float(seconds)) if seconds is not None else None
     return found
 
 

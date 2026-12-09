@@ -97,7 +97,7 @@ class TestTheDeletionRunsTheInventory:
         storage.delete_prefix = AsyncMock(side_effect=lambda prefix: order.append("storage") or 0)
         executor = RecordingTenantErasureExecutor(on_run=lambda: order.append("arango"))
         readings = MagicMock()
-        readings.delete_by_tenant.side_effect = lambda key: order.append("readings") or 0
+        readings.delete_by_tenant.side_effect = lambda key, **_kw: order.append("readings") or 0
         service = tenant_service_for_deletion(executor=executor, storage_adapter=storage, observation_repo=readings)
         service._membership_repo.deactivate_all_for_tenant.side_effect = lambda key: order.append("freeze") or 1
 
@@ -118,7 +118,7 @@ class TestTheDeletionRunsTheInventory:
             tenant_service_for_deletion(record_repo=repo, observation_repo=readings), KEY, **authorized(KEY), now=NOW
         )
 
-        readings.delete_by_tenant.assert_called_once_with(KEY)
+        readings.delete_by_tenant.assert_called_once_with(KEY, abandoned_import=False)
         assert _record(repo)["timeseries_rows_removed"] == 12
 
     def test_the_record_names_no_tenant_name_slug_or_owner(self) -> None:

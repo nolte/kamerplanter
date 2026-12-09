@@ -15,10 +15,18 @@ from app.data_access.timescale.aggregate_refresh import (
     effective_end_offsets,
     effective_retentions,
     effective_source_retentions,
+    effective_start_offsets,
     refresh_aggregate_bounded,
 )
+from app.domain.engines.tenant_readings_engine import layer_cutoffs
 from app.domain.interfaces.observation_repository import AggregateLayoutError, IObservationRepository
-from app.domain.models.observation import AggregatedReading, ArchivedReading, ReadingRetentions, SensorReading
+from app.domain.models.observation import (
+    AggregatedReading,
+    ArchivedReading,
+    ReadingRetentions,
+    RefreshReach,
+    SensorReading,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -273,6 +281,12 @@ class _Period:
             return self
         return _Period(first=min(self.first, other.first), last=max(self.last, other.last))
 
+    def from_(self, start: datetime | None) -> _Period | None:
+        """The part of the period from *start* on (``None`` if it ends before); ``None`` *start*: all of it."""
+        if start is None or self.first >= start:
+            return self
+        return _Period(first=start, last=self.last) if self.last >= start else None
+
 
 def _period(row: tuple[Any, ...] | None) -> tuple[int, _Period | None]:
     """``(count, period)`` of a ``SELECT count(*), min(…), max(…)`` row; no period when nothing was touched."""
@@ -415,7 +429,14 @@ class TimescaleObservationRepository(IObservationRepository):
                 hourly = period
         return total, hourly
 
-    def _refresh_deleted(self, raw: _Period | None, hourly: _Period | None) -> None:
+    def _refresh_deleted(
+        self,
+        raw: _Period | None,
+        hourly: _Period | None,
+        *,
+        hourly_from: datetime | None = None,
+        daily_from: datetime | None = None,
+    ) -> None:
         """Refresh what a raw delete left marked (F-16 acceptance-9) — the one place every delete goes through.
 
         A raw delete marks its period for ``sensor_hourly``; deleting hourly buckets marks their days for
@@ -427,10 +448,18 @@ class TimescaleObservationRepository(IObservationRepository):
         (hourly only inside the raw retention, daily only inside the hourly one), so no tenant's older
         history is rebuilt from nothing. Runs after the delete committed: a refresh cannot run in a
         transaction and must see the delete.
+
+        *hourly_from* / *daily_from* bound the two windows from below (the half tenant of an import,
+        :meth:`delete_by_tenant`); the marks before them stay open.
         """
         if raw is None and hourly is None:
             return
-        self._refresh_periods(hourly_period=raw, daily_period=raw.union(hourly) if raw is not None else hourly)
+        daily = raw.union(hourly) if raw is not None else hourly
+        hourly_period = raw.from_(hourly_from) if raw is not None else None
+        daily_period = daily.from_(daily_from) if daily is not None else None
+        if hourly_period is None and daily_period is None:
+            return
+        self._refresh_periods(hourly_period=hourly_period, daily_period=daily_period)
 
     def _refresh_periods(self, *, hourly_period: _Period | None, daily_period: _Period | None) -> None:
         """``sensor_hourly`` over the hours of *hourly_period*, then ``sensor_daily`` over the days of *daily_period*.
@@ -501,7 +530,7 @@ class TimescaleObservationRepository(IObservationRepository):
         self._refresh_deleted(raw, hourly)
         return count
 
-    def delete_by_tenant(self, tenant_key: str) -> int:
+    def delete_by_tenant(self, tenant_key: str, *, abandoned_import: bool) -> int:
         """#1769 — every raw reading of a deleted tenant, and (#1793) its aggregate buckets.
 
         An empty key would match nothing here (``tenant_key`` is ``NOT NULL`` and
@@ -512,6 +541,14 @@ class TimescaleObservationRepository(IObservationRepository):
         commit the deleted period is refreshed (:meth:`_refresh_deleted`, F-16).
         Every tenant deletion, the rollback of a failed import and the sweep of an
         abandoned one come through here.
+
+        *abandoned_import* — the half tenant of a failed import (F-34 review 2, SF2): its raw rows begin at the
+        first hour inside the raw retention (the import's overlap), so a refresh over the deleted period would
+        rebuild every tenant's buckets there, also those written directly by an earlier import without the rows
+        below them, and delete them. The refresh is then bounded below like the import's own: ``sensor_hourly``
+        from the raw cut-off, ``sensor_daily`` from the daily built-from day — computed from the deleted rows'
+        first instants and the delete's now, which never lies before the import's (each bound only moves later with
+        a later first row or a later now). The marks before them stay open, as after a successful import.
         """
         if not tenant_key:
             msg = "delete_by_tenant needs a tenant key"
@@ -521,7 +558,23 @@ class TimescaleObservationRepository(IObservationRepository):
             aggregates, hourly = self._purge_aggregates(cur, tenant_key)
             conn.commit()
         logger.info("tenant_aggregates_deleted", tenant=log_tenant(tenant_key), buckets=aggregates)
-        self._refresh_deleted(raw, hourly)
+        if not abandoned_import:
+            self._refresh_deleted(raw, hourly)
+            return count
+        now = now_utc()
+        cutoffs = layer_cutoffs(
+            raw.first if raw is not None else None,
+            hourly.first if hourly is not None else None,
+            retentions=self.retentions(now=now, with_daily=False),
+            now=now,
+        )
+        if cutoffs is None:
+            # A raw retention under two days: the import wrote no reading at all, and no bucket it could own.
+            self._refresh_deleted(raw, hourly)
+            return count
+        # Both bounds exist whenever there is a period to bound: a raw cut-off for deleted raw rows, a daily
+        # built-from day for deleted raw rows or hourly buckets.
+        self._refresh_deleted(raw, hourly, hourly_from=cutoffs.raw, daily_from=cutoffs.daily_built_from)
         return count
 
     def refresh_imported_periods(
@@ -544,16 +597,36 @@ class TimescaleObservationRepository(IObservationRepository):
             return
         self._refresh_periods(hourly_period=periods[0], daily_period=periods[1])
 
-    def retentions(self, *, now: datetime) -> ReadingRetentions:
-        """Raw, hourly and daily retention as the effective policies say (F-16 and F-34 acceptance-2)."""
+    def retentions(self, *, now: datetime, with_daily: bool) -> ReadingRetentions:
+        """Raw, hourly and — *with_daily* — daily retention as the effective policies say (F-16, F-34 acceptance-2).
+
+        The daily policy is read only when asked for: a ``sensor_daily`` policy without a readable age fails only
+        an import that writes daily buckets (F-34 review 2, N1).
+        """
+        relations = (
+            ("sensor_readings", "sensor_hourly", "sensor_daily") if with_daily else ("sensor_readings", "sensor_hourly")
+        )
         with self._pool.connection() as conn:
             conn.autocommit = True
             try:
-                found = effective_retentions(conn, now=now)
+                found = effective_retentions(conn, now=now, relations=relations)
             finally:
                 conn.autocommit = False
         return ReadingRetentions(
-            raw=found["sensor_readings"], hourly=found["sensor_hourly"], daily=found["sensor_daily"]
+            raw=found["sensor_readings"], hourly=found["sensor_hourly"], daily=found.get("sensor_daily")
+        )
+
+    def refresh_reach(self, *, now: datetime) -> RefreshReach:
+        """``now - start_offset`` of each refresh policy as the database runs it (F-34 review 2, N2)."""
+        with self._pool.connection() as conn:
+            conn.autocommit = True
+            try:
+                offsets = effective_start_offsets(conn, now=now)
+            finally:
+                conn.autocommit = False
+        hourly, daily = offsets["sensor_hourly"], offsets["sensor_daily"]
+        return RefreshReach(
+            hourly=now - hourly if hourly is not None else None, daily=now - daily if daily is not None else None
         )
 
     def require_aggregate_layout(self) -> None:

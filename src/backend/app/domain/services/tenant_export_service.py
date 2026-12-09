@@ -2083,7 +2083,8 @@ class TenantExportService:
         if readings.hourly_rows or readings.daily_rows:
             self._readings.require_aggregate_layout()
         now = self._now()
-        retentions = self._readings.retentions(now=now)
+        # The daily retention only for daily rows: an unreadable daily policy fails no other import (F-34 review 2).
+        retentions = self._readings.retentions(now=now, with_daily=readings.daily_rows > 0)
         cutoffs = layer_cutoffs(readings.first_raw, readings.first_hourly, retentions=retentions, now=now)
         raw_cut = (
             cutoffs.raw
@@ -2100,7 +2101,11 @@ class TenantExportService:
             now=now,
         )
         buckets = ArchivedBucketsImport(
-            target_tenant_key=engine.target_tenant_key, sensor_keys=sensors, cutoffs=cutoffs, now=now
+            target_tenant_key=engine.target_tenant_key,
+            sensor_keys=sensors,
+            cutoffs=cutoffs,
+            reach=self._readings.refresh_reach(now=now),
+            now=now,
         )
         with closing(
             iter_archive_readings(source, page_size=READINGS_PAGE_SIZE, page_bytes=READINGS_PAGE_BYTES)
@@ -2132,7 +2137,7 @@ class TenantExportService:
             tenant=log_tenant(engine.target_tenant_key),
             cutoff=raw_cut.isoformat() if raw_cut is not None else None,
             hourly_cutoff=cutoffs.hourly.isoformat() if cutoffs is not None else None,
-            daily_cutoff=cutoffs.daily.isoformat() if cutoffs is not None else None,
+            daily_cutoff=cutoffs.daily.isoformat() if cutoffs is not None and cutoffs.daily is not None else None,
             **report,
         )
         return report
