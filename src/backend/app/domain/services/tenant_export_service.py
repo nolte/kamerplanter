@@ -1555,7 +1555,6 @@ class TenantExportService:
             ended = self._fail_import(claimed, "IMPORT_FAILED")
             await self._delete_upload_of_ended(ended, upload_key)
             return ended
-        source = archive.tenant
         checked = self._imports.transition(
             import_key,
             from_statuses={"validating"},
@@ -1563,8 +1562,7 @@ class TenantExportService:
                 "status": "awaiting_start",
                 "verified": archive.verified,
                 "source_format": archive.format,
-                "source_name": _preview_text(source.get("name")),
-                "source_slug": _preview_text(source.get("slug")),
+                **_origin(archive),
                 "member_preview": [member.model_dump(mode="json") for member in _member_preview(archive)],
                 "updated_at": self._now(),
             },
@@ -2347,6 +2345,27 @@ def _require_showable_member_keys(archive: TenantArchive) -> None:
 def _preview_text(value: object) -> str | None:
     """A text of the archive as the pre-check stores it: printable, cut, ``None`` for anything but a string."""
     return _failure_text(value, _MAX_PREVIEW_CHARS) if isinstance(value, str) else None
+
+
+def _origin(archive: TenantArchive) -> dict[str, str | None]:
+    """The origin a record keeps for the import list: ``name`` and ``slug`` of the archived tenant.
+
+    A personal tenant is named after its owner, so its origin is that person's name. It is kept only together with
+    the owner's archive key (``source_owner_user_key``), which the account erasure matches to empty both; a personal
+    archive that does not name exactly one ``lead`` keeps no origin at all.
+    """
+    source = archive.tenant
+    origin: dict[str, str | None] = {
+        "source_name": _preview_text(source.get("name")),
+        "source_slug": _preview_text(source.get("slug")),
+        "source_owner_user_key": None,
+    }
+    if source.get("tenant_type") != "personal":
+        return origin
+    leads = [member.user_key for member in archive.members if member.role == "lead"]
+    if len(leads) != 1:
+        return dict.fromkeys(origin)
+    return origin | {"source_owner_user_key": leads[0]}
 
 
 def _member_preview(archive: TenantArchive) -> list[TenantImportPreviewMember]:

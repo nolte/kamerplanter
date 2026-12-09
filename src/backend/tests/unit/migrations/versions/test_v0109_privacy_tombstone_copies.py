@@ -151,6 +151,7 @@ class TestTheFrozenValues:
             ("tenant_import_requests", "started_by_user_key"),
             ("tenant_import_requests", "confirmations.confirmed_by_user_key"),
             ("tenant_import_requests", "member_preview.user_key"),
+            ("tenant_import_requests", "source_owner_user_key"),
         }
         assert set(v0109.UNDECLARED_CELLS) == set(ErasureEngine.tombstone_watch_fields()) - corrected - added_later
         assert not set(v0109.UNDECLARED_CELLS) & ErasureEngine.tombstone_allowlist()

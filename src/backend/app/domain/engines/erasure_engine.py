@@ -446,6 +446,18 @@ class ErasureEngine:
             ),
         ),
         AnonymizationRule(
+            # F-33 (#3140) — the origin of an archived personal tenant is its owner's name; the record keeps it for
+            # the import list until R-40 purges it.
+            collection="tenant_import_requests",
+            user_field="source_owner_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            clear_fields=["source_name", "source_slug"],
+            reason=(
+                "REQ-056 section 13.5: an import record names the archived tenant for its R-40 window; a personal "
+                "tenant is named after its owner, so the erased owner's records keep their state without the origin."
+            ),
+        ),
+        AnonymizationRule(
             # ``imports/router.py`` stamps ``uploaded_by=ctx.user_key``. The
             # import job records what entered the tenant's master data.
             collection="import_jobs",

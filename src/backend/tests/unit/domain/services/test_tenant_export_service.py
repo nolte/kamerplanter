@@ -3088,6 +3088,42 @@ class TestTheOriginStaysForTheList:
         )
 
 
+class TestAPersonalGardensOriginEndsWithItsOwnersAccount:
+    """F-33 review S-1 — a personal garden is named after its owner: the record keeps that name only next to the
+    owner's key, which the account erasure matches (``ANONYMIZE_COLLECTIONS``)."""
+
+    _PERSONAL = {"name": "Old Lead", "slug": "old-lead", "tenant_type": "personal", "settings": {}}
+
+    def test_a_personal_source_keeps_its_owners_key_beside_the_origin(self, world) -> None:
+        checked = _prechecked(world.build(), _archive_bytes(members=_TWO_MEMBERS, tenant=self._PERSONAL))
+        assert (checked.source_name, checked.source_slug, checked.source_owner_user_key) == (
+            "Old Lead",
+            "old-lead",
+            "old-lead",
+        )
+
+    def test_a_shared_garden_names_no_owner(self, world) -> None:
+        checked = _prechecked(world.build(), _archive_bytes(members=_TWO_MEMBERS))
+        assert (checked.source_name, checked.source_owner_user_key) == ("Garden", None)
+
+    def test_a_personal_source_without_exactly_one_lead_keeps_no_origin(self, world) -> None:
+        two_leads = [dict(member, role="lead") for member in _TWO_MEMBERS]
+        for members in (two_leads, [_TWO_MEMBERS[1]]):
+            checked = _prechecked(world.build(), _archive_bytes(members=members, tenant=self._PERSONAL))
+            assert checked.status == "awaiting_start"
+            assert (checked.source_name, checked.source_slug, checked.source_owner_user_key) == (None, None, None)
+
+    def test_the_account_erasure_empties_the_origin_of_the_owners_records(self) -> None:
+        from app.domain.engines.erasure_engine import ErasureEngine
+
+        rule = next(
+            rule
+            for rule in ErasureEngine.ANONYMIZE_COLLECTIONS
+            if (rule.collection, rule.user_field) == ("tenant_import_requests", "source_owner_user_key")
+        )
+        assert rule.clear_fields == ["source_name", "source_slug"]
+
+
 class TestTheRunChecksTheAccountsAgain:
     """SEC-003 — what the start resolved is checked again when the run begins."""
 

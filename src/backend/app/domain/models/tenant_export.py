@@ -186,6 +186,10 @@ class TenantImportRequest(BaseModel):
     #: until the record is purged (NFR-011 R-40): the import list names the source of every entry (F-33).
     source_name: str | None = None
     source_slug: str | None = None
+    #: Set only when the archived tenant is a personal one: its owner's archive key (on this installation the account
+    #: key). A personal tenant's name is its owner's, so the account erasure matches this key and empties the origin.
+    #: Never part of a response.
+    source_owner_user_key: str | None = None
     #: The archive's members (``members.jsonl``), from the pre-check; emptied when the record ends (``completed``,
     #: ``failed``, ``expired``) — kept while a failed run leaves the record startable.
     member_preview: list[TenantImportPreviewMember] = Field(default_factory=list)

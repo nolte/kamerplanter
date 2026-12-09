@@ -234,7 +234,7 @@ When an import ends `completed` or `failed`, it clears member list and confirmat
 
 ### The import list { #import-list }
 
-Below the upload the import page shows every pre-check and import, newest first: the upload date, the origin (name and short name of the archived garden), the new garden, who uploaded and who started, the state — during a run with its step (_checking the archive_, _writing records_) — and, on a fault, the code with the first entries. The list never names the archive's members, not even their number. **Open** brings an entry into the status card. While an entry runs, the page reads the list again every five seconds.
+Below the upload the import page shows every pre-check and import, newest first: the upload date, the origin (name and short name of the archived garden), the new garden, who uploaded and who started, the state — during a run with its step (_checking the archive_, _writing records_) — and, on a fault, the code with the first entries. The list never names the archive's members, not even their number. An archive of a personal garden carries its owner's name: when that person deletes their account, the origin disappears from the entry. **Open** brings an entry into the status card. While an entry runs, the page reads the list again every five seconds.
 
 An archive the pre-check refuses (`IMPORT_FORMAT_UNSUPPORTED`, `IMPORT_DOCUMENT_INVALID` …) is listed as `failed` with code and entries too. What is refused before it is stored — a missing platform-admin role, an archive too large, a missing confirmation — creates no record and is only in the security log; requests without a sign-in and a `413` before any sign-in leave nothing.
 
