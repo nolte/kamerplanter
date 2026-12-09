@@ -127,3 +127,6 @@ class PendingRefreshRun(BaseModel):
 
     refreshed: int = Field(ge=0)
     failed: int = Field(ge=0)
+    #: The run stopped because a tenant import was writing readings (the catch-up never refreshes during one); the
+    #: rows it did not reach wait for the next run.
+    deferred: bool = False

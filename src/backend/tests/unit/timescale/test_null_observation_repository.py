@@ -55,7 +55,11 @@ class TestNullObservationRepository:
     def test_without_timescaledb_no_refresh_is_ever_pending(self):
         """#3243 — a deployment without TimescaleDB keeps today's behaviour: nothing deleted, nothing to catch up."""
         result = self.repo.process_pending_refreshes(limit=50)
-        assert (result.refreshed, result.failed) == (0, 0)
+        assert (result.refreshed, result.failed, result.deferred) == (0, 0, False)
+
+    def test_without_timescaledb_an_import_holds_no_lock(self):
+        with self.repo.writing_readings():
+            pass
 
     def test_is_available_returns_false(self):
         assert self.repo.is_available() is False

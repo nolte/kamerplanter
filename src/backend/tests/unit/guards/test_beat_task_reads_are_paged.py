@@ -70,10 +70,12 @@ _MCP_CAP = "MCP tool scan cap: the tool reports `truncated` to the agent when th
 #: the ``total`` is read.
 ALLOWED: dict[tuple[str, str], str] = {
     # #3243: the aggregate-refresh catch-up takes at most CATCH_UP_BATCH outbox rows per run on purpose - each row
-    # is a refresh that may take seconds - and leaves the rest to the next beat (5 minutes); a row it did not reach
-    # stays in the outbox, nothing is dropped.
+    # is a refresh that may take seconds - and leaves the rest to a later beat (5 minutes); a row it did not reach
+    # stays in the outbox, nothing is dropped. The bound starves no row: never-tried rows are claimed first, then
+    # the one tried longest ago (``last_attempt_at NULLS FIRST``), so rows that keep failing go behind every newer
+    # one (tests/integration/test_timescale_delete_refresh_outbox.py, the fifty-failing-rows test).
     ("tasks/aggregate_refresh_tasks.py", "catch_up_aggregate_refreshes"): (
-        "a per-run work bound over a durable queue; rows past it stay in the outbox for the next beat"
+        "a per-run bound over a durable queue claimed least-recently-tried first; rows past it wait for a later beat"
     ),
     # REQ-053 #2706: the soil-profile derivation reads the newest MAX_DERIVATION_ANALYSES open (or closed) analyses
     # of one bed on purpose - only the newest open analysis per parameter matters; reaching the bound is logged

@@ -17,6 +17,8 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -4021,9 +4023,20 @@ class _ImportedReadings:
         self.phases: list[tuple[str, str | None]] = []
         self.layout_problem: str | None = None
         self.daily_unreadable = False
+        #: #3243 S2: whether the readings write lock is held now, and each write or refresh with that state.
+        self.holding = False
+        self.held: list[tuple[str, bool]] = []
 
     def _phase(self) -> str | None:
         return next(iter(self._imports.rows.values())).phase
+
+    @contextmanager
+    def writing_readings(self) -> Iterator[None]:
+        self.holding = True
+        try:
+            yield
+        finally:
+            self.holding = False
 
     def stores_readings(self) -> bool:
         return True
@@ -4052,11 +4065,13 @@ class _ImportedReadings:
 
     def insert_batch(self, readings: list[Any]) -> int:
         self.phases.append(("write", self._phase()))
+        self.held.append(("write", self.holding))
         self.written.extend(readings)
         return len(readings)
 
     def insert_archived_buckets(self, series: str, buckets: list[Any]) -> int:
         self.phases.append((f"write {series}", self._phase()))
+        self.held.append((f"write {series}", self.holding))
         fresh = [b for b in buckets if b not in self.buckets[series]]
         unique = [b for i, b in enumerate(fresh) if b not in fresh[:i]]
         self.buckets[series].extend(unique)
@@ -4066,6 +4081,7 @@ class _ImportedReadings:
         self, *, hourly: tuple[datetime, datetime] | None, daily: tuple[datetime, datetime] | None
     ) -> None:
         self.phases.append(("refresh", self._phase()))
+        self.held.append(("refresh", self.holding))
         if hourly is not None:
             self.refreshed.append(hourly)
         if daily is not None:
@@ -4439,6 +4455,40 @@ class TestTheImportWritesTheArchivedBuckets:
 
         assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
         assert readings.buckets["hourly"] and world.tenant_service.erased
+
+    def test_every_write_and_the_imports_refresh_hold_off_the_pending_refreshes(self, world, monkeypatch) -> None:
+        """#3243 S2 — raw rows, buckets and the import's own refresh all run while the readings write lock is held."""
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed"
+        assert {step for step, _held in readings.held} >= {"write hourly", "write daily", "refresh"}
+        assert all(held for _step, held in readings.held), readings.held
+        assert readings.holding is False
+
+    def test_a_failed_write_releases_the_readings_write_lock(self, world, monkeypatch) -> None:
+        """#3243 S2 — the lock ends with the readings phase on every way out, before the rollback deletes."""
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+        released_at_rollback: list[bool] = []
+        rollback = service._rollback
+
+        async def observed(*args: Any) -> bool:
+            released_at_rollback.append(not readings.holding)
+            return await rollback(*args)
+
+        def refused(series: str, buckets: list[Any]) -> int:
+            raise RuntimeError("write refused")
+
+        monkeypatch.setattr(service, "_rollback", observed)
+        monkeypatch.setattr(readings, "insert_archived_buckets", refused)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+        assert released_at_rollback == [True]
 
     def test_every_bucket_write_follows_a_heartbeat_in_the_readings_phase(self, world, monkeypatch) -> None:
         """SEC-001 — the ownership check runs before each write; the phase is ``readings`` throughout."""

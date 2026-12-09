@@ -1589,3 +1589,76 @@ def test_the_round_trip_restores_the_garden_with_its_sensor_history_inside_the_r
         }
         assert len(found) == sum(1 for row in rows_two if row["series"] == series)  # exactly once
         _assert_layers(layers[series], found)
+
+
+# ── #3243: a refresh the deletes left pending never runs while an import writes readings ──
+
+
+def _pending_refresh_over(name: str, first: datetime, end: datetime) -> None:
+    """Test-only: an outbox row as a delete of another tenant's readings over [first, end) would have left it."""
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO aggregate_refresh_outbox (hourly_start, hourly_end, daily_start, daily_end) "
+            "VALUES (%s, %s, %s, %s)",
+            (first, end, first, end),
+        )
+
+
+def _pending_rows(name: str) -> int:
+    with psycopg.connect(ts.conninfo(name)) as conn:
+        row = conn.execute("SELECT count(*) FROM aggregate_refresh_outbox").fetchone()
+    return int(row[0]) if row else 0
+
+
+def test_a_catch_up_during_the_import_waits_and_the_overlap_keeps_the_archived_hour(
+    f34_source, f34_target, arango_pair, tmp_path, monkeypatch
+) -> None:
+    """#3243 S2 — the import writes its raw rows page by page; the garden's first raw hour (day -40, 10:00: rows at
+    10:00 and 10:30) lies in the overlap, before the raw cut-off, where the import writes the archived hourly bucket
+    directly (``NOT EXISTS``) and never refreshes. A catch-up that ran between the page with 10:00 and the page with
+    10:30 built that hour from one raw row, the archived bucket was then skipped, and nothing rebuilt it (measured).
+    The import's readings phase now holds a lock the catch-up only tries: the catch-up is deferred and runs after the
+    import — delete, import, catch-up — and rebuilds the hour from both rows, the archive's own value."""
+    from app.domain.services import tenant_export_service
+
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    first_hour = _day(-40) + timedelta(hours=10)
+    archived = [
+        row
+        for row in _archive_rows(archive)
+        if row["series"] == "hourly" and row["sensor_key"] == f"{F34_GARDEN}-s1" and _when(row) == first_hour
+    ]
+    assert len(archived) == 1 and _bucket_values(archived[0])[3] == 2, "the fixture's first raw hour has two rows"
+    # A delete of another tenant over these days, its refresh still pending.
+    _pending_refresh_over(name, _day(-41), _day(-38))
+    monkeypatch.setattr(tenant_export_service, "READINGS_PAGE_SIZE", 1)  # one raw row per page: the hour is split
+    runs: list[tuple[int, int, bool]] = []
+    real_insert = repo.insert_batch
+
+    def insert_then_catch_up(rows):
+        written = real_insert(rows)
+        if any(row.time == first_hour for row in rows):
+            result = repo.process_pending_refreshes(limit=10)
+            runs.append((result.refreshed, result.failed, result.deferred))
+        return written
+
+    monkeypatch.setattr(repo, "insert_batch", insert_then_catch_up)
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+    assert runs == [(0, 0, True)]  # the catch-up found the import writing and left its row
+    assert _pending_rows(name) == 1
+    tenant = finished.target_tenant_key or ""
+    sensors = _sensor_map(arango_pair[1])
+    hourly = _imported(name, tenant, "hourly", sensors)
+    assert _close(hourly[(f"{F34_GARDEN}-s1", first_hour)], _bucket_values(archived[0]))
+    before = _all_tables(name, only={tenant})
+
+    caught_up = repo.process_pending_refreshes(limit=10)
+
+    # After the import the late refresh rebuilds the same values (delete -> import -> catch-up).
+    assert (caught_up.refreshed, caught_up.failed, caught_up.deferred) == (1, 0, False)
+    assert _pending_rows(name) == 0
+    _close_tables(_all_tables(name, only={tenant}), before)

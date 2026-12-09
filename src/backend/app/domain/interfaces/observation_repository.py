@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Generator
+from contextlib import AbstractContextManager
 from datetime import datetime
 from typing import Literal
 
@@ -82,10 +83,22 @@ class IObservationRepository(ABC):
         """
 
     @abstractmethod
-    def process_pending_refreshes(self, *, limit: int) -> PendingRefreshRun:
-        """Run up to *limit* refreshes the deletes left pending, oldest first; safe beside a second worker (#3243).
+    def process_pending_refreshes(
+        self, *, limit: int, stop_on: tuple[type[BaseException], ...] = ()
+    ) -> PendingRefreshRun:
+        """Run up to *limit* refreshes the deletes left pending; safe beside a second worker (#3243).
 
-        A refreshed row is removed; a failed one keeps its windows with one more attempt and its error.
+        Rows never tried first, then the one tried longest ago. A refreshed row is removed; a failed one keeps its
+        windows with one more attempt, its time and its error. Never refreshes while :meth:`writing_readings` is held
+        anywhere: the run ends ``deferred``. An exception of *stop_on* leaves its row untouched and is re-raised.
+        """
+
+    @abstractmethod
+    def writing_readings(self) -> AbstractContextManager[None]:
+        """Hold off every pending refresh while a tenant import writes readings and builds their buckets (#3243).
+
+        A refresh between two pages of an import builds an hour from part of its raw rows, and the import's archived
+        bucket for it is then skipped (measured). Several imports may hold it at once.
         """
 
     @abstractmethod

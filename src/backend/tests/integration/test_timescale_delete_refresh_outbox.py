@@ -155,6 +155,16 @@ def _tenant_windows(now: datetime) -> tuple[datetime, datetime, datetime, dateti
     return _day(-3), hourly_end, _day(-150), daily_end
 
 
+def _bracketed(stored, expected, started: datetime):
+    """The windows *expected* gives for the delete's clock: read at *started* or now, whichever the row matches.
+
+    The delete reads ``now`` between the two; an hour or a day turning in between changes the windows (review N1).
+    """
+    candidates = [expected(started), expected(now_utc())]
+    assert tuple(stored) in candidates, (stored, candidates)
+    return tuple(stored)
+
+
 # ── (a) the refresh fails after the committed delete: the windows stay until the catch-up closes them ──
 
 
@@ -164,14 +174,16 @@ def test_a_failed_refresh_keeps_the_windows_and_the_catch_up_closes_the_period_l
     repo, name = installation
     before = ts.aggregate_snapshot(name)
     marks = ts.open_marks(name)
-    now = now_utc()
+    started = now_utc()
 
     assert repo.delete_by_tenant(GONE, abandoned_import=False) == 2 * 3 * 24 * 2
 
     # The delete committed with its windows, and did not wait for a refresh.
     assert _rows(name, GONE) == {"sensor_readings": 0, "sensor_hourly": 0, "sensor_daily": 0}
-    hourly_start, hourly_end, daily_start, daily_end = _tenant_windows(now)
-    assert _outbox(name) == [(hourly_start, hourly_end, daily_start, daily_end, 0, None)]
+    [stored] = _outbox(name)
+    # The delete read its clock between *started* and now: an hour or a day may have turned in between.
+    hourly_start, hourly_end, daily_start, daily_end = _bracketed(stored[:4], _tenant_windows, started)
+    assert stored == (hourly_start, hourly_end, daily_start, daily_end, 0, None)
     assert ts.new_marks(marks, ts.open_marks(name)) != []  # the period is still marked
 
     # The tenant erasure's retry: nothing left to delete, nothing new owed — the first delete's row still stands.
@@ -204,18 +216,21 @@ def test_an_abandoned_import_whose_drain_fails_leaves_its_bounded_windows_to_the
     """The half tenant of a failed import: the drain before the call returns fails, the row keeps the windows behind
     the import's cut-offs — the catch-up runs them later, not a window re-derived from rows that are gone."""
     repo, name = installation
-    now = now_utc()
+    started = now_utc()
 
     repo.delete_by_tenant(GONE, abandoned_import=True)
 
-    # Raw cut-off: min(max(first day at or after now - 89 days, the day after the first raw row = day -2), today).
-    raw_cutoff = min(max(_ceil(now - timedelta(days=89), _DAY), _day(-2)), _day(0))
-    # Daily built-from day: max(first day at or after now - 729 days, min(the day after the first hourly bucket
-    # = day -149, the raw cut-off)).
-    daily_from = max(_ceil(now - timedelta(days=729), _DAY), min(_day(-149), raw_cutoff))
-    _start, hourly_end, _daily_start, daily_end = _tenant_windows(now)
+    def windows(now: datetime) -> tuple[datetime, datetime, datetime, datetime]:
+        # Raw cut-off: min(max(first day at or after now - 89 days, the day after the first raw row = day -2), today).
+        raw_cutoff = min(max(_ceil(now - timedelta(days=89), _DAY), _day(-2)), _day(0))
+        # Daily built-from day: max(first day at or after now - 729 days, min(the day after the first hourly bucket
+        # = day -149, the raw cut-off)).
+        daily_from = max(_ceil(now - timedelta(days=729), _DAY), min(_day(-149), raw_cutoff))
+        _start, hourly_end, _daily_start, daily_end = _tenant_windows(now)
+        return raw_cutoff, hourly_end, daily_from, daily_end
+
     [row] = _outbox(name)
-    assert row[:5] == (raw_cutoff, hourly_end, daily_from, daily_end, 1)
+    assert row[:5] == (*_bracketed(row[:4], windows, started), 1)
 
     failing_refresh["on"] = False
     assert repo.process_pending_refreshes(limit=10).refreshed == 1
@@ -351,3 +366,141 @@ def test_a_row_older_than_the_retention_is_clamped_to_the_retention_in_force_whe
     after = ts.aggregate_snapshot(name)
     assert [b for b in after["sensor_hourly"] if b[0] < _day(-100)] == old_hours  # type: ignore[operator]
     assert after == before
+
+
+def test_a_row_entirely_past_the_retentions_goes_without_any_refresh(installation, recorded_refreshes) -> None:
+    """#3243 review S4 — both windows lie before the retention in force when the row runs (a delete long ago): the
+    clamp leaves nothing to refresh, the row counts as done and goes, and no tenant's bucket changes."""
+    repo, name = installation
+    before = ts.aggregate_snapshot(name)
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO aggregate_refresh_outbox (hourly_start, hourly_end, daily_start, daily_end) "
+            "VALUES (%s, %s, %s, %s)",
+            (_day(-150), _day(-140), _day(-1000), _day(-900)),
+        )
+
+    result = repo.process_pending_refreshes(limit=10)
+
+    assert (result.refreshed, result.failed, result.deferred) == (1, 0, False)
+    assert _outbox(name) == []
+    assert recorded_refreshes == []
+    assert ts.aggregate_snapshot(name) == before
+
+
+# ── #3243 review S1: rows that keep failing do not starve newer ones ──
+
+_BROKEN_DAY = -60  # a window inside the raw retention that the patched refresh refuses for ever
+
+
+@pytest.fixture
+def broken_windows(monkeypatch):
+    """The application refresh fails for every window that starts on day -60, and works for all others."""
+    from app.data_access.timescale import observation_repository
+
+    real = observation_repository.refresh_aggregate_bounded
+
+    def refresh(conn, view, start, end, **kwargs):
+        if start == _day(_BROKEN_DAY):
+            raise psycopg.OperationalError("this window keeps failing")
+        return real(conn, view, start, end, **kwargs)
+
+    monkeypatch.setattr(observation_repository, "refresh_aggregate_bounded", refresh)
+
+
+def test_fifty_rows_that_keep_failing_do_not_keep_a_newer_row_from_its_refresh(installation, broken_windows) -> None:
+    """55 rows ahead that fail on every attempt, then a sensor delete's row: a run takes at most 50 rows, each once.
+    The fresh row is refreshed at the latest in the second run — before the fix every run began at the lowest id
+    again and never reached it."""
+    repo, name = installation
+    broken = (_day(_BROKEN_DAY), _day(_BROKEN_DAY + 1), None, None)
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn, conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO aggregate_refresh_outbox (hourly_start, hourly_end, daily_start, daily_end) "
+            "VALUES (%s, %s, %s, %s)",
+            [broken] * 55,
+        )
+    repo.delete_by_sensor(GONE_A, GONE)
+    with psycopg.connect(ts.conninfo(name)) as conn:
+        row = conn.execute("SELECT max(id) FROM aggregate_refresh_outbox").fetchone()
+    fresh = int(row[0]) if row else 0
+
+    runs = [repo.process_pending_refreshes(limit=50) for _ in range(2)]
+
+    assert sum(run.refreshed for run in runs) == 1
+    with psycopg.connect(ts.conninfo(name)) as conn:
+        left = conn.execute("SELECT id, attempt_count FROM aggregate_refresh_outbox ORDER BY id").fetchall()
+    assert fresh not in [row_id for row_id, _attempts in left]
+    assert len(left) == 55  # kept for ever, with their attempts — no dead-letter
+    assert all(attempts >= 1 for _row_id, attempts in left)
+
+
+# ── #3243 review S2: the readings write lock between a tenant import and the pending refreshes ──
+
+
+def test_two_imports_hold_the_write_lock_at_once_and_the_catch_up_waits_for_both(installation) -> None:
+    repo, name = installation
+    repo.delete_by_sensor(GONE_A, GONE)
+
+    with repo.writing_readings():
+        with repo.writing_readings():  # a second import at the same time: no wait
+            assert repo.process_pending_refreshes(limit=10).deferred is True
+        assert repo.process_pending_refreshes(limit=10).deferred is True
+        with psycopg.connect(ts.conninfo(name)) as conn:
+            row = conn.execute("SELECT id FROM aggregate_refresh_outbox").fetchone()
+        assert row is not None and repo._drain_pending_refresh(int(row[0])) is False
+        assert len(_outbox(name)) == 1
+
+    after = repo.process_pending_refreshes(limit=10)
+
+    assert (after.refreshed, after.deferred) == (1, False)
+    assert _outbox(name) == []
+
+
+def test_an_import_whose_connection_dies_releases_the_write_lock(installation) -> None:
+    """A worker killed mid-import: the server ends its session and with it the lock — nothing to clean up."""
+    repo, name = installation
+    repo.delete_by_sensor(GONE_A, GONE)
+
+    with repo.writing_readings():
+        with psycopg.connect(ts.conninfo(name), autocommit=True) as admin:
+            admin.execute(
+                "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND mode = 'ShareLock'"
+            )
+        assert repo.process_pending_refreshes(limit=10).refreshed == 1
+
+
+def test_an_import_starting_during_a_refresh_waits_for_it_and_a_refresh_never_waits_for_an_import(
+    installation, monkeypatch
+) -> None:
+    """No deadlock: the catch-up only *tries* the lock (a busy lock defers it at once); an import waits at most for
+    the one row being refreshed, and its own refresh takes no lock."""
+    import threading
+
+    from app.data_access.timescale import observation_repository
+
+    repo, name = installation
+    repo.delete_by_sensor(GONE_A, GONE)
+    real = observation_repository.refresh_aggregate_bounded
+    acquired = threading.Event()
+    states: list[bool] = []
+
+    def import_starts():
+        with repo.writing_readings():
+            acquired.set()
+
+    importer = threading.Thread(target=import_starts)
+
+    def refresh(*args, **kwargs):
+        if not importer.is_alive() and not acquired.is_set():
+            importer.start()
+        states.append(acquired.wait(timeout=1.0))  # the import must not get in while the refresh runs
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(observation_repository, "refresh_aggregate_bounded", refresh)
+
+    assert repo.process_pending_refreshes(limit=10).refreshed == 1
+    importer.join(timeout=10)
+
+    assert states and not any(states)
+    assert acquired.is_set()

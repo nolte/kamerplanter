@@ -2113,30 +2113,34 @@ class TenantExportService:
             reach=self._readings.refresh_reach(now=now),
             now=now,
         )
-        with closing(
-            iter_archive_readings(source, page_size=READINGS_PAGE_SIZE, page_bytes=READINGS_PAGE_BYTES)
-        ) as pages:
-            for page in pages:
-                rows_to_write = plan.rows_to_write(page)
-                buckets_to_write = buckets.buckets_to_write(page)
-                # The heartbeat is the ownership check (SEC-001): a run the stale sweep took over stops here, before
-                # it writes rows under a tenant the sweep is erasing — not after. Before every write.
+        # #3243 S2: no refresh a delete left pending runs from the first page to the import's own refresh — one between
+        # two pages builds an hour from part of its raw rows, and the archived bucket of that hour is then skipped.
+        # The import's own refresh does not take the lock; a pending one runs after it, from all rows (harmless).
+        with self._readings.writing_readings():
+            with closing(
+                iter_archive_readings(source, page_size=READINGS_PAGE_SIZE, page_bytes=READINGS_PAGE_BYTES)
+            ) as pages:
+                for page in pages:
+                    rows_to_write = plan.rows_to_write(page)
+                    buckets_to_write = buckets.buckets_to_write(page)
+                    # The heartbeat is the ownership check (SEC-001): a run the stale sweep took over stops here, before
+                    # it writes rows under a tenant the sweep is erasing — not after. Before every write.
+                    beat()
+                    if rows_to_write:
+                        self._readings.insert_batch(rows_to_write)
+                    for series, batch in buckets_to_write.items():
+                        if batch:
+                            beat()
+                            buckets.record_written(
+                                series, len(batch), self._readings.insert_archived_buckets(series, batch)
+                            )
+            hourly, daily = imported_refresh_periods(
+                plan, buckets, raw_cut=raw_cut, daily_from=cutoffs.daily_built_from if cutoffs is not None else raw_cut
+            )
+            if hourly is not None or daily is not None:
                 beat()
-                if rows_to_write:
-                    self._readings.insert_batch(rows_to_write)
-                for series, batch in buckets_to_write.items():
-                    if batch:
-                        beat()
-                        buckets.record_written(
-                            series, len(batch), self._readings.insert_archived_buckets(series, batch)
-                        )
-        hourly, daily = imported_refresh_periods(
-            plan, buckets, raw_cut=raw_cut, daily_from=cutoffs.daily_built_from if cutoffs is not None else raw_cut
-        )
-        if hourly is not None or daily is not None:
-            beat()
-            self._readings.refresh_imported_periods(hourly=hourly, daily=daily)
-            beat()
+                self._readings.refresh_imported_periods(hourly=hourly, daily=daily)
+                beat()
         report = {**plan.report(), **buckets.report()}
         logger.info(
             "tenant_import.readings_written",

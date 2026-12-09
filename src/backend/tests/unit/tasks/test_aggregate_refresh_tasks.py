@@ -11,6 +11,7 @@ from types import ModuleType
 from unittest.mock import MagicMock
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.domain.models.observation import PendingRefreshRun
 
@@ -40,8 +41,28 @@ def test_a_run_processes_one_batch_and_reports_it(task_module, monkeypatch) -> N
     repo = deps.get_observation_repo.return_value
     repo.process_pending_refreshes.return_value = PendingRefreshRun(refreshed=3, failed=1)
 
-    assert module.catch_up_aggregate_refreshes() == {"status": "ok", "refreshed": 3, "failed": 1}
-    repo.process_pending_refreshes.assert_called_once_with(limit=module.CATCH_UP_BATCH)
+    assert module.catch_up_aggregate_refreshes() == {"status": "ok", "refreshed": 3, "failed": 1, "deferred": False}
+    repo.process_pending_refreshes.assert_called_once_with(
+        limit=module.CATCH_UP_BATCH, stop_on=(SoftTimeLimitExceeded,)
+    )
+
+
+def test_a_run_an_import_holds_off_says_so(task_module, monkeypatch) -> None:
+    module, deps = task_module
+    monkeypatch.setattr(module.settings, "timescaledb_enabled", True, raising=False)
+    repo = deps.get_observation_repo.return_value
+    repo.process_pending_refreshes.return_value = PendingRefreshRun(refreshed=0, failed=0, deferred=True)
+
+    assert module.catch_up_aggregate_refreshes()["deferred"] is True
+
+
+def test_the_soft_time_limit_ends_the_run_quietly_for_the_next_beat(task_module, monkeypatch) -> None:
+    """#3243 review S1 — the limit is not a row failure: the repository re-raises it, the task ends the run."""
+    module, deps = task_module
+    monkeypatch.setattr(module.settings, "timescaledb_enabled", True, raising=False)
+    deps.get_observation_repo.return_value.process_pending_refreshes.side_effect = SoftTimeLimitExceeded()
+
+    assert module.catch_up_aggregate_refreshes() == {"status": "time_limit"}
 
 
 def test_a_refresh_error_outside_a_row_fails_the_run_for_the_next_beat(task_module, monkeypatch) -> None:

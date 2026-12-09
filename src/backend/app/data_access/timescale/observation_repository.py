@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal
@@ -310,12 +311,15 @@ RETURNING id
 
 _OUTBOX_COLUMNS = "id, hourly_start, hourly_end, daily_start, daily_end, attempt_count"
 
-#: The oldest row after *after* that no other worker holds. The lock lasts until the claiming transaction ends.
+#: The next row no other worker holds and this run has not taken (*seen*): never tried first, then the one whose last
+#: attempt lies furthest back, then the oldest. A failed row moves behind every row not yet tried — rows that keep
+#: failing at the front cannot keep a newer row from its turn (#3243 review S1). The lock lasts until the claiming
+#: transaction ends.
 _OUTBOX_CLAIM_NEXT_SQL = f"""
 SELECT {_OUTBOX_COLUMNS}
 FROM aggregate_refresh_outbox
-WHERE id > %(after)s
-ORDER BY id
+WHERE id <> ALL(%(seen)s::bigint[])
+ORDER BY last_attempt_at NULLS FIRST, id
 LIMIT 1
 FOR UPDATE SKIP LOCKED
 """  # noqa: S608 - a module constant, no input
@@ -330,13 +334,27 @@ FOR UPDATE
 
 _OUTBOX_DONE_SQL = "DELETE FROM aggregate_refresh_outbox WHERE id = %(id)s"
 
+#: The advisory lock between "a tenant import writes readings" and "a pending refresh runs" (#3243 review S2). An
+#: import's readings phase holds it shared for its whole duration (several imports at once are fine); the catch-up
+#: and the drain only *try* it exclusively, per claimed row, inside the claiming transaction — busy means a write is
+#: under way, and the row waits for the next run. A refresh therefore runs before or after an import, never between
+#: two of its pages. A fixed key of this application; nothing else in the database takes advisory locks.
+READINGS_WRITE_LOCK = 3_243_000_001
+
+_TRY_REFRESH_LOCK_SQL = "SELECT pg_try_advisory_xact_lock(%s)"
+_HOLD_WRITE_LOCK_SQL = "SELECT pg_advisory_lock_shared(%s)"
+
+#: From this many failed attempts on, each further failure of a row is logged as ``aggregate_refresh_pending_stuck``
+#: (warning): a cause that does not go away by itself, for an operator to read in ``last_error``.
+STUCK_AFTER_ATTEMPTS = 5
+
 #: How long the drain of a delete's own row waits for a worker that holds it; the worker's refresh is bounded by the
 #: same windows, so this only ends a wait on a claim that hangs. The row then stays for the catch-up task.
 _DRAIN_LOCK_TIMEOUT = "300s"
 
 _OUTBOX_FAILED_SQL = """
 UPDATE aggregate_refresh_outbox
-SET attempt_count = attempt_count + 1, last_attempt_at = now(), last_error = %(error)s
+SET attempt_count = attempt_count + 1, last_attempt_at = clock_timestamp(), last_error = %(error)s
 WHERE id = %(id)s
 RETURNING attempt_count
 """
@@ -692,40 +710,63 @@ class TimescaleObservationRepository(IObservationRepository):
                         )
                         raise
             finally:
-                conn.autocommit = False
+                # A connection the refresh lost refuses the reset ("the connection is lost", measured) — which would
+                # replace the refresh's own error in the row's ``last_error``. The pool discards it anyway.
+                if not conn.closed:
+                    conn.autocommit = False
 
     def _process_pending(
-        self, claim_sql: str, params: dict[str, int], *, lock_timeout: str | None = None
-    ) -> tuple[int, bool] | None:
+        self,
+        claim_sql: str,
+        params: dict[str, object],
+        *,
+        lock_timeout: str | None = None,
+        stop_on: tuple[type[BaseException], ...] = (),
+    ) -> tuple[int, bool] | Literal["none", "deferred"]:
         """Claim one outbox row by *claim_sql*, refresh its windows, then remove it or record the failure (#3243).
 
-        ``(row id, refreshed)``, or ``None`` when no row was claimed. Two connections: the claiming one holds the
-        row lock (``FOR UPDATE``) in an open transaction for as long as the refresh runs, and the refresh runs on a
-        second one in autocommit mode — ``refresh_continuous_aggregate`` cannot run inside a transaction block. A
-        second worker skips the locked row (``SKIP LOCKED``) or, draining it by id, waits for it. The row goes only
-        after both windows were refreshed; a failure keeps its windows, adds an attempt and the error, and the next
-        run tries again. A worker that dies mid-run ends its transaction with its connection: the row stays.
+        ``(row id, refreshed)``; ``"none"`` when there is no row to claim; ``"deferred"`` when
+        :data:`READINGS_WRITE_LOCK` is taken — a tenant import is writing readings, or another refresh of the outbox
+        runs — nothing is claimed then. Two connections: the claiming one
+        first tries the write lock exclusively and then holds the row lock (``FOR UPDATE``), both for its open
+        transaction and so for as long as the refresh runs; the refresh runs on a second connection in autocommit
+        mode — ``refresh_continuous_aggregate`` cannot run inside a transaction block. Both locks end with the claiming
+        transaction, also when the worker dies (its connection closes). A second worker skips the locked row
+        (``SKIP LOCKED``) or, draining it by id, waits for it. The row goes only after both windows were refreshed; a
+        failure keeps its windows, adds an attempt, its time and the error, and a later run tries again. An exception
+        of *stop_on* (the task's soft time limit) is not a failure of the row: it leaves the row untouched and ends
+        the run.
         """
         with self._pool.connection() as claim:
             if lock_timeout is not None:
                 # ``is_local``: the timeout ends with this transaction, the pooled connection's next user has none.
                 claim.execute("SELECT set_config('lock_timeout', %s, true)", (lock_timeout,))
+            free = claim.execute(_TRY_REFRESH_LOCK_SQL, (READINGS_WRITE_LOCK,)).fetchone()
+            if free is None or not free[0]:
+                claim.rollback()
+                return "deferred"
             row = claim.execute(claim_sql, params).fetchone()
             if row is None:
                 claim.rollback()
-                return None
+                return "none"
             pending = _pending(row)
             try:
                 self._run_refreshes(list(pending.windows))
-            except Exception as exc:  # noqa: BLE001 - recorded on the row and retried by the next run
+            except stop_on:
+                claim.rollback()
+                raise
+            except Exception as exc:  # noqa: BLE001 - recorded on the row and retried by a later run
                 failed = claim.execute(_OUTBOX_FAILED_SQL, {"id": pending.id, "error": loggable_error(exc)}).fetchone()
                 claim.commit()
+                attempt = int(failed[0]) if failed is not None else pending.attempt_count + 1
                 logger.error(
                     "aggregate_refresh_pending_failed",
                     outbox_id=pending.id,
-                    attempt=failed[0] if failed is not None else pending.attempt_count + 1,
+                    attempt=attempt,
                     error_type=type(exc).__name__,
                 )
+                if attempt >= STUCK_AFTER_ATTEMPTS:
+                    logger.warning("aggregate_refresh_pending_stuck", outbox_id=pending.id, attempt=attempt)
                 return pending.id, False
             claim.execute(_OUTBOX_DONE_SQL, {"id": pending.id})
             claim.commit()
@@ -735,39 +776,70 @@ class TimescaleObservationRepository(IObservationRepository):
     def _drain_pending_refresh(self, outbox_id: int) -> bool:
         """Refresh the delete's own outbox row now; ``True`` when it is gone (refreshed here or by a worker).
 
-        Waits for a worker that holds the row (``FOR UPDATE`` without ``SKIP LOCKED``), at most
-        :data:`_DRAIN_LOCK_TIMEOUT`: once it released it, the row is either gone — done — or failed and taken here
-        once more. A failure, also of the outbox connection itself, keeps the row for the catch-up task: the delete
-        has committed with it, so the caller's delete stands.
+        Only when :data:`READINGS_WRITE_LOCK` is free: while a tenant import writes readings, or another refresh of the
+        outbox runs (the lock is exclusive among refreshers too), the drain does not wait and leaves the row to the
+        catch-up task (``False``). A row a claim still holds without that lock is waited for at most
+        :data:`_DRAIN_LOCK_TIMEOUT`. A failure, also of the outbox connection itself, keeps the row for the catch-up
+        task: the delete has committed with it, so the caller's delete stands — and the catch-up, like the drain,
+        never refreshes while an import writes readings.
         """
         try:
             outcome = self._process_pending(_OUTBOX_CLAIM_ONE_SQL, {"id": outbox_id}, lock_timeout=_DRAIN_LOCK_TIMEOUT)
         except psycopg.Error as exc:
             logger.error("aggregate_refresh_drain_failed", outbox_id=outbox_id, error_type=type(exc).__name__)
             return False
-        return outcome is None or outcome[1]
+        if outcome == "deferred":
+            return False
+        return outcome == "none" or (isinstance(outcome, tuple) and outcome[1])
 
-    def process_pending_refreshes(self, *, limit: int) -> PendingRefreshRun:
-        """Refresh up to *limit* pending outbox rows, oldest first, each at most once per run (#3243).
+    def process_pending_refreshes(
+        self, *, limit: int, stop_on: tuple[type[BaseException], ...] = ()
+    ) -> PendingRefreshRun:
+        """Refresh up to *limit* pending outbox rows, each at most once per run (#3243).
 
-        Rows another worker holds are skipped; a row that fails stays for the next run and the run goes on with the
-        next row (``id`` above the last one taken, so a failing row is not taken twice in one run).
+        Rows never tried come first, then the one tried longest ago (:data:`_OUTBOX_CLAIM_NEXT_SQL`), so failing rows
+        cannot starve newer ones. Rows another worker holds are skipped; a row that fails stays for a later run and
+        the run goes on with the next. The run stops early when a tenant import is writing readings (``deferred``) or
+        on an exception of *stop_on*, which it re-raises after leaving its row untouched. The exclusive lock makes the
+        refreshes of two workers run one after the other; the second one's run ends ``deferred``.
         """
         if limit < 1:
             msg = "process_pending_refreshes needs a positive limit"
             raise ValueError(msg)
         refreshed = failed = 0
-        after = 0
+        seen: list[int] = []
         for _ in range(limit):
-            outcome = self._process_pending(_OUTBOX_CLAIM_NEXT_SQL, {"after": after})
-            if outcome is None:
+            outcome = self._process_pending(_OUTBOX_CLAIM_NEXT_SQL, {"seen": seen}, stop_on=stop_on)
+            if outcome == "deferred":
+                logger.info("aggregate_refresh_catch_up_deferred", refreshed=refreshed, failed=failed)
+                return PendingRefreshRun(refreshed=refreshed, failed=failed, deferred=True)
+            if outcome == "none":
                 break
-            after, done = outcome
+            assert isinstance(outcome, tuple)  # the two literals are handled above
+            row_id, done = outcome
+            seen.append(row_id)
             if done:
                 refreshed += 1
             else:
                 failed += 1
         return PendingRefreshRun(refreshed=refreshed, failed=failed)
+
+    @contextmanager
+    def writing_readings(self) -> Generator[None]:
+        """Hold :data:`READINGS_WRITE_LOCK` shared while a tenant import writes and builds its readings (#3243 S2).
+
+        A session-level lock on a connection of its own, outside the pool, closed on every way out — and by the server
+        when the worker dies — so the lock never outlives the phase. Waits while a pending refresh runs (it holds the
+        lock exclusively for one row), then admits any number of imports at once. The import's own refresh
+        (:meth:`refresh_imported_periods`) does not take the lock, so it cannot wait on itself.
+        """
+        conninfo = self._pool.conninfo
+        conn = psycopg.connect(conninfo() if callable(conninfo) else conninfo, autocommit=True)
+        try:
+            conn.execute(_HOLD_WRITE_LOCK_SQL, (READINGS_WRITE_LOCK,))
+            yield
+        finally:
+            conn.close()
 
     def delete_by_sensor(
         self,

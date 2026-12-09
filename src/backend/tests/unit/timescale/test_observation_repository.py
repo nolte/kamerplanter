@@ -318,18 +318,22 @@ class TestTheAbandonedImportDelete:
 
 
 class _Outbox:
-    """A claiming connection over an in-memory outbox: answers the repository's four outbox statements.
+    """A claiming connection over an in-memory outbox: answers the repository's outbox statements.
 
-    Rows are ``[id, hourly_start, hourly_end, daily_start, daily_end, attempt_count, last_error]``; *locked* ids are
-    held by another worker (``SKIP LOCKED`` passes them by).
+    Rows are ``[id, hourly_start, hourly_end, daily_start, daily_end, attempt_count, last_error, last_attempt_at]``;
+    *locked* ids are held by another worker (``SKIP LOCKED`` passes them by); *busy* is the readings write lock held
+    by an import (``pg_try_advisory_xact_lock`` answers false).
     """
 
-    def __init__(self, rows: list[list[object]], locked: frozenset[int] = frozenset()) -> None:
+    def __init__(self, rows: list[list[object]], locked: frozenset[int] = frozenset(), *, busy: bool = False) -> None:
         self.rows = rows
         self.locked = locked
+        self.busy = busy
         self.commits = 0
         self.rollbacks = 0
         self.settings: list[object] = []
+        self.lock_tries = 0
+        self._clock = 1000
         self._answer: tuple[object, ...] | None = None
 
     def execute(self, sql: str, params: dict[str, object] | tuple[object, ...]) -> _Outbox:
@@ -337,13 +341,18 @@ class _Outbox:
             self.settings.append(params)
             self._answer = None
             return self
+        if "pg_try_advisory_xact_lock" in sql:
+            self.lock_tries += 1
+            self._answer = (not self.busy,)
+            return self
         assert isinstance(params, dict)
         by_id = {row[0]: row for row in self.rows}
         if "SKIP LOCKED" in sql:
-            after = params["after"]
-            free = [
-                row for row in sorted(self.rows, key=lambda r: r[0]) if row[0] > after and row[0] not in self.locked
-            ]
+            seen = set(params["seen"])  # type: ignore[call-overload]
+            free = sorted(
+                (row for row in self.rows if row[0] not in seen and row[0] not in self.locked),
+                key=lambda r: (r[7] is not None, r[7] or 0, r[0]),
+            )
             self._answer = tuple(free[0][:6]) if free else None
         elif "FOR UPDATE" in sql:
             row = by_id.get(params["id"])
@@ -355,6 +364,8 @@ class _Outbox:
             row = by_id[params["id"]]
             row[5] = int(row[5]) + 1
             row[6] = params["error"]
+            self._clock += 1
+            row[7] = self._clock
             self._answer = (row[5],)
         else:
             raise AssertionError(sql)
@@ -370,7 +381,7 @@ class _Outbox:
         self.rollbacks += 1
 
 
-def _row(row_id: int, *, hourly: bool = True, daily: bool = True) -> list[object]:
+def _row(row_id: int, *, hourly: bool = True, daily: bool = True, tried_at: int | None = None) -> list[object]:
     day = datetime(2026, 11, 1, tzinfo=UTC)
     return [
         row_id,
@@ -378,8 +389,9 @@ def _row(row_id: int, *, hourly: bool = True, daily: bool = True) -> list[object
         day + timedelta(hours=row_id) if hourly else None,
         day if daily else None,
         day + timedelta(days=row_id) if daily else None,
-        0,
+        0 if tried_at is None else 3,
         None,
+        tried_at,
     ]
 
 
@@ -489,6 +501,107 @@ class TestTheCatchUp:
         repo.process_pending_refreshes(limit=1)
 
         assert outbox.settings == []
+
+    def test_rows_that_keep_failing_do_not_starve_a_newer_one(self, repo, outbox_repo):
+        """#3243 review S1 — 60 failing rows ahead of a fresh one: the fresh one is taken first, in the same run."""
+        outbox = _Outbox([*(_row(i, tried_at=i) for i in range(1, 61)), _row(61)])
+        runs = outbox_repo(outbox)
+
+        def refresh(windows):
+            runs.append([(w.view, w.start, w.end) for w in windows])
+            if windows[0].end != datetime(2026, 11, 1, tzinfo=UTC) + timedelta(hours=61):
+                raise RuntimeError("still broken")
+
+        repo._run_refreshes = refresh  # type: ignore[method-assign]
+
+        result = repo.process_pending_refreshes(limit=50)
+
+        assert (result.refreshed, result.failed) == (1, 49)
+        assert 61 not in [row[0] for row in outbox.rows]
+
+    def test_a_failed_row_goes_behind_the_rows_not_tried_since(self, repo, outbox_repo):
+        """The next run starts with the rows the last one did not reach, then the longest-waiting failed one."""
+        outbox = _Outbox([_row(i, tried_at=i) for i in range(1, 6)])
+        runs = outbox_repo(outbox)
+
+        def refuse(windows):
+            runs.append([(w.view, w.start, w.end) for w in windows])
+            raise RuntimeError("still broken")
+
+        repo._run_refreshes = refuse  # type: ignore[method-assign]
+
+        repo.process_pending_refreshes(limit=2)  # takes 1 and 2
+        runs.clear()
+        repo.process_pending_refreshes(limit=3)
+
+        hours = [int((run[0][2] - datetime(2026, 11, 1, tzinfo=UTC)).total_seconds() // 3600) for run in runs]
+        assert hours == [3, 4, 5]
+
+    def test_while_an_import_writes_readings_the_run_is_deferred_and_touches_no_row(self, repo, outbox_repo):
+        outbox = _Outbox([_row(1)], busy=True)
+        runs = outbox_repo(outbox)
+
+        result = repo.process_pending_refreshes(limit=10)
+
+        assert (result.refreshed, result.failed, result.deferred) == (0, 0, True)
+        assert runs == [] and outbox.rows[0][5] == 0
+        assert outbox.rollbacks == 1
+
+    def test_the_drain_during_an_import_leaves_the_row_to_the_catch_up(self, repo, outbox_repo):
+        outbox = _Outbox([_row(1)], busy=True)
+        runs = outbox_repo(outbox)
+
+        assert repo._drain_pending_refresh(1) is False
+        assert runs == [] and len(outbox.rows) == 1
+
+    def test_every_claim_tries_the_write_lock_first(self, repo, outbox_repo):
+        outbox = _Outbox([_row(1), _row(2)])
+        outbox_repo(outbox)
+
+        repo.process_pending_refreshes(limit=10)
+
+        assert outbox.lock_tries == 3  # two rows, then the empty claim
+
+    def test_the_time_limit_ends_the_run_without_counting_an_attempt(self, repo, outbox_repo):
+        class TimeLimitError(Exception):
+            pass
+
+        outbox = _Outbox([_row(1), _row(2)])
+        runs = outbox_repo(outbox)
+
+        def slow(windows):
+            runs.append(windows)
+            raise TimeLimitError
+
+        repo._run_refreshes = slow  # type: ignore[method-assign]
+
+        with pytest.raises(TimeLimitError):
+            repo.process_pending_refreshes(limit=10, stop_on=(TimeLimitError,))
+
+        assert len(runs) == 1
+        assert [(row[0], row[5], row[7]) for row in outbox.rows] == [(1, 0, None), (2, 0, None)]
+        assert outbox.rollbacks == 1 and outbox.commits == 0
+
+    def test_a_row_failing_again_and_again_is_reported_as_stuck(self, repo, outbox_repo):
+        from structlog.testing import capture_logs
+
+        from app.data_access.timescale.observation_repository import STUCK_AFTER_ATTEMPTS
+
+        outbox = _Outbox([_row(1)])
+        outbox_repo(outbox)
+
+        def refuse(windows):
+            raise RuntimeError("still broken")
+
+        repo._run_refreshes = refuse  # type: ignore[method-assign]
+
+        with capture_logs() as logs:
+            for _ in range(STUCK_AFTER_ATTEMPTS):
+                repo.process_pending_refreshes(limit=1)
+
+        stuck = [entry for entry in logs if entry["event"] == "aggregate_refresh_pending_stuck"]
+        assert [entry["attempt"] for entry in stuck] == [STUCK_AFTER_ATTEMPTS]
+        assert stuck[0]["log_level"] == "warning"
 
     def test_an_outbox_connection_that_fails_during_the_drain_leaves_the_delete_standing(self, repo, mock_pool):
         import psycopg
@@ -728,3 +841,46 @@ class TestTheAggregateLayout:
 
         with pytest.raises(AggregateLayoutError, match="changed"):
             repo.require_aggregate_layout()
+
+
+class _LostConnection:
+    """A refresh connection the server dropped mid-refresh: like psycopg, it refuses to change ``autocommit``."""
+
+    def __init__(self) -> None:
+        self.closed = False
+        self._autocommit = False
+
+    @property
+    def autocommit(self) -> bool:
+        return self._autocommit
+
+    @autocommit.setter
+    def autocommit(self, value: bool) -> None:
+        import psycopg
+
+        if self.closed:
+            raise psycopg.OperationalError("the connection is lost")
+        self._autocommit = value
+
+
+def test_a_refresh_that_loses_its_connection_reports_its_own_error(repo, mock_pool, monkeypatch):
+    """#3243 review N2 — the reset of ``autocommit`` after a lost connection must not replace the refresh's error
+    (it would be stored as the row's ``last_error``)."""
+    import psycopg
+
+    from app.data_access.timescale import observation_repository
+    from app.data_access.timescale.aggregate_refresh import RefreshWindow
+
+    conn = _LostConnection()
+    mock_pool.connection.return_value.__enter__ = MagicMock(return_value=conn)
+    mock_pool.connection.return_value.__exit__ = MagicMock(return_value=False)
+
+    def server_gone(*_args, **_kwargs):
+        conn.closed = True
+        raise psycopg.OperationalError("server closed the connection unexpectedly")
+
+    monkeypatch.setattr(observation_repository, "effective_source_retentions", server_gone)
+    day = datetime(2026, 11, 1, tzinfo=UTC)
+
+    with pytest.raises(psycopg.OperationalError, match="server closed the connection"):
+        repo._run_refreshes([RefreshWindow("sensor_hourly", day, day + timedelta(hours=1))])

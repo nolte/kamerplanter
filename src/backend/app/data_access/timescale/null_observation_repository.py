@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from contextlib import AbstractContextManager, nullcontext
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -68,9 +69,15 @@ class NullObservationRepository(IObservationRepository):
     def delete_by_tenant(self, tenant_key: str, *, abandoned_import: bool) -> int:
         return 0
 
-    def process_pending_refreshes(self, *, limit: int) -> PendingRefreshRun:
+    def process_pending_refreshes(
+        self, *, limit: int, stop_on: tuple[type[BaseException], ...] = ()
+    ) -> PendingRefreshRun:
         """Without a time-series database no delete owes a refresh."""
         return PendingRefreshRun(refreshed=0, failed=0)
+
+    def writing_readings(self) -> AbstractContextManager[None]:
+        """Nothing to hold off: no refresh is ever pending."""
+        return nullcontext()
 
     def refresh_imported_periods(
         self, *, hourly: tuple[datetime, datetime] | None, daily: tuple[datetime, datetime] | None
