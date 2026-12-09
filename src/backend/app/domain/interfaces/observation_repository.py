@@ -6,6 +6,7 @@ from typing import Literal
 from app.domain.models.observation import (
     AggregatedReading,
     ArchivedReading,
+    PendingRefreshRun,
     ReadingRetentions,
     RefreshReach,
     SensorReading,
@@ -59,18 +60,32 @@ class IObservationRepository(ABC):
         self,
         sensor_key: str,
         tenant_key: str,
-    ) -> int: ...
+    ) -> int:
+        """Delete one sensor's raw readings and its hourly and daily buckets; returns the raw rows removed.
+
+        The refresh of the deleted period (F-16 acceptance-9) is recorded durably with the delete and run by
+        :meth:`process_pending_refreshes` (#3243) — the call does not wait for it.
+        """
 
     @abstractmethod
     def delete_by_tenant(self, tenant_key: str, *, abandoned_import: bool) -> int:
         """Delete every raw reading of the tenant (tenant deletion, #1769); returns the count removed.
 
-        Like :meth:`delete_by_sensor`, it removes the tenant's hourly and daily buckets too and refreshes the
-        aggregates over the deleted period before it returns, inside the retention of each level (F-16
-        acceptance-9): no deleted period stays marked for a later refresh to rebuild other tenants' buckets from.
-        *abandoned_import* — the half tenant of a failed import: the refresh starts no earlier than that import's
-        own refresh would (its cut-offs, F-34 review 2, SF2); the marks before them stay open, as after a
-        successful import.
+        Like :meth:`delete_by_sensor`, it removes the tenant's hourly and daily buckets too and records, in the same
+        transaction, the refresh of the aggregates over the deleted period inside the retention of each level (F-16
+        acceptance-9, #3243): no deleted period stays marked for a later refresh to rebuild other tenants' buckets
+        from, also when the refresh fails — it is retried by :meth:`process_pending_refreshes`. A tenant deletion
+        does not wait for it. *abandoned_import* — the half tenant of a failed import: the refresh starts no earlier
+        than that import's own refresh would (its cut-offs, F-34 review 2, SF2), the marks before them stay open, as
+        after a successful import; and it runs before the call returns (a failure leaves it to the catch-up), so a
+        next import into the same period does not race it.
+        """
+
+    @abstractmethod
+    def process_pending_refreshes(self, *, limit: int) -> PendingRefreshRun:
+        """Run up to *limit* refreshes the deletes left pending, oldest first; safe beside a second worker (#3243).
+
+        A refreshed row is removed; a failed one keeps its windows with one more attempt and its error.
         """
 
     @abstractmethod

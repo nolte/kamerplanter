@@ -52,5 +52,10 @@ class TestNullObservationRepository:
     def test_delete_by_tenant_returns_zero(self):
         assert self.repo.delete_by_tenant("t1", abandoned_import=False) == 0
 
+    def test_without_timescaledb_no_refresh_is_ever_pending(self):
+        """#3243 — a deployment without TimescaleDB keeps today's behaviour: nothing deleted, nothing to catch up."""
+        result = self.repo.process_pending_refreshes(limit=50)
+        assert (result.refreshed, result.failed) == (0, 0)
+
     def test_is_available_returns_false(self):
         assert self.repo.is_available() is False

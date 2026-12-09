@@ -7,6 +7,7 @@ from app.domain.interfaces.observation_repository import IObservationRepository
 from app.domain.models.observation import (
     AggregatedReading,
     ArchivedReading,
+    PendingRefreshRun,
     ReadingRetentions,
     RefreshReach,
     SensorReading,
@@ -66,6 +67,10 @@ class NullObservationRepository(IObservationRepository):
 
     def delete_by_tenant(self, tenant_key: str, *, abandoned_import: bool) -> int:
         return 0
+
+    def process_pending_refreshes(self, *, limit: int) -> PendingRefreshRun:
+        """Without a time-series database no delete owes a refresh."""
+        return PendingRefreshRun(refreshed=0, failed=0)
 
     def refresh_imported_periods(
         self, *, hourly: tuple[datetime, datetime] | None, daily: tuple[datetime, datetime] | None

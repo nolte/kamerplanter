@@ -1189,6 +1189,8 @@ def test_a_later_refresh_in_the_overlap_rebuilds_the_imported_values(f34_source,
     neighbour = _all_tables(name, only={NEIGHBOUR})
 
     repo.delete_by_sensor("o-sensor", OTHER_F34)
+    # #3243: the delete's refresh runs in the catch-up; it is the refresh this test means.
+    assert repo.process_pending_refreshes(limit=10).refreshed == 1
     now = now_utc()
     widest_hourly = (now - timedelta(days=90)).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
@@ -1359,6 +1361,9 @@ def test_a_daily_retention_policy_without_drop_after_does_not_block_a_delete(f34
     assert _rows(name, "raw", only={NEIGHBOUR})
 
     assert repo.delete_by_sensor("n-sensor", NEIGHBOUR) == 24
+    # #3243: the delete's refresh runs in the catch-up, which reads the same two policies — and completes too.
+    caught_up = repo.process_pending_refreshes(limit=10)
+    assert (caught_up.refreshed, caught_up.failed) == (1, 0)
 
     assert _all_tables(name, only={NEIGHBOUR}) == {"raw": [], "hourly": [], "daily": []}
 

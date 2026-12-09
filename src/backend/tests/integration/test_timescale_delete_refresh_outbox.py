@@ -1,0 +1,353 @@
+"""#3243 — the refresh a delete of readings owes is stored with the delete and caught up by the beat.
+
+Since F-16 a delete refreshed ``sensor_hourly`` and ``sensor_daily`` over its period right after its commit; a
+failed refresh lost the period (a retry deletes nothing and derives none). Now the delete writes the windows into
+``aggregate_refresh_outbox`` (migration 004) in its own transaction, and ``process_pending_refreshes`` (the beat
+``catch_up_aggregate_refreshes``) runs them: oldest first, hourly before daily, clamped to the retention in force
+when it runs, the row removed only after both succeeded.
+
+Every expected window here is computed from the fixture's own rows with calendar arithmetic (whole UTC hours and
+days, ``now - 90 days`` rounded up, the policies' end offsets of 1 hour / 1 day), never from the production helpers.
+Only a real TimescaleDB holds the marks; locally::
+
+    docker compose --profile timescaledb up -d timescaledb
+    pytest tests/integration/test_timescale_delete_refresh_outbox.py -v
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import psycopg
+import pytest
+
+from app.common.datetimes import now_utc
+from app.data_access.timescale.observation_repository import TimescaleObservationRepository
+from app.data_access.timescale.schema import ensure_timescale_schema
+from tests.support import timescale_integration as ts
+
+pytestmark = pytest.mark.usefixtures("timescale_server")
+
+GONE, KEPT = "ten-out", "ten-stay"
+GONE_A, GONE_B, KEPT_SENSOR = "out-a", "out-b", "stay-s"
+_SERIES = ((GONE, GONE_A), (GONE, GONE_B), (KEPT, KEPT_SENSOR))
+
+_HOUR, _DAY = timedelta(hours=1), timedelta(days=1)
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+def _day(offset: int) -> datetime:
+    today = now_utc().replace(hour=0, minute=0, second=0, microsecond=0)
+    return today + timedelta(days=offset)
+
+
+def _floor(value: datetime, width: timedelta) -> datetime:
+    return value - ((value - _EPOCH) % width)
+
+
+def _ceil(value: datetime, width: timedelta) -> datetime:
+    floor = _floor(value, width)
+    return floor if floor == value else floor + width
+
+
+@pytest.fixture
+def installation():
+    """Two tenants in the same hours, each with history older than the raw retention (the F-16 course R1–R2)."""
+    name = ts.provision_database("f3243outbox")
+    pool = ts.open_pool(name)
+    ensure_timescale_schema(pool)
+    ts.stop_background_jobs(name)
+    old = _day(-150)
+    ts.age_out_raw_rows(
+        name,
+        [(old + timedelta(hours=h), tenant, sensor, 1.0 + h) for h in range(4) for tenant, sensor in _SERIES],
+    )
+    rows = [
+        (_day(d) + timedelta(hours=h, minutes=m), tenant, sensor, float(10 * d + h + m / 60))
+        for d in (-3, -2, -1)
+        for h in range(24)
+        for m in (5, 35)
+        for tenant, sensor in _SERIES
+    ]
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn, conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO sensor_readings (time, tenant_key, sensor_key, sensor_type, value) "
+            "VALUES (%s, %s, %s, 'temperature', %s)",
+            rows,
+        )
+    ts.refresh_within_retention(name)
+    yield TimescaleObservationRepository(pool), name
+    pool.close()
+
+
+@pytest.fixture
+def recorded_refreshes(monkeypatch):
+    from app.data_access.timescale import observation_repository
+
+    windows: list[tuple[str, datetime, datetime]] = []
+    real = observation_repository.refresh_aggregate_bounded
+
+    def recording(*args, **kwargs):
+        window = real(*args, **kwargs)
+        if window is not None:
+            windows.append((window.view, window.start, window.end))
+        return window
+
+    monkeypatch.setattr(observation_repository, "refresh_aggregate_bounded", recording)
+    return windows
+
+
+@pytest.fixture
+def failing_refresh(monkeypatch):
+    """Every application refresh fails while the returned switch is on (the database goes away mid-refresh)."""
+    from app.data_access.timescale import observation_repository
+
+    real = observation_repository.refresh_aggregate_bounded
+    switch = {"on": True}
+
+    def refresh(*args, **kwargs):
+        if switch["on"]:
+            raise psycopg.OperationalError("the time-series database went away")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(observation_repository, "refresh_aggregate_bounded", refresh)
+    return switch
+
+
+type OutboxRow = tuple[datetime | None, datetime | None, datetime | None, datetime | None, int, str | None]
+
+
+def _outbox(name: str) -> list[OutboxRow]:
+    with psycopg.connect(ts.conninfo(name)) as conn:
+        return [
+            (row[0], row[1], row[2], row[3], int(row[4]), row[5])
+            for row in conn.execute(
+                "SELECT hourly_start, hourly_end, daily_start, daily_end, attempt_count, last_error "
+                "FROM aggregate_refresh_outbox ORDER BY id"
+            ).fetchall()
+        ]
+
+
+def _rows(name: str, tenant: str, sensor: str | None = None) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    with psycopg.connect(ts.conninfo(name)) as conn:
+        for table in ("sensor_readings", "sensor_hourly", "sensor_daily"):
+            query = f"SELECT count(*) FROM {table} WHERE tenant_key = %s"  # noqa: S608 - fixed table names
+            params: tuple[str, ...] = (tenant,)
+            if sensor is not None:
+                query += " AND sensor_key = %s"
+                params = (tenant, sensor)
+            row = conn.execute(query, params).fetchone()
+            counts[table] = int(row[0]) if row else 0
+    return counts
+
+
+def _of(snapshot: dict[str, list[ts.Bucket]], tenant: str):
+    return {view: [b for b in buckets if b[1] == tenant] for view, buckets in snapshot.items()}
+
+
+def _tenant_windows(now: datetime) -> tuple[datetime, datetime, datetime, datetime]:
+    """What deleting ``GONE`` owes, from the fixture: raw rows days -3..-1 (00:05 .. 23:35), hourly buckets back to
+    day -150 — whole hours / days, the ends moved back to ``now - 1 hour`` / ``now - 1 day`` (the policies' end
+    offsets), the starts inside the raw (90 days) and hourly (2 years) retentions."""
+    hourly_end = min(_day(0), _floor(now - _HOUR, _HOUR))
+    daily_end = min(_day(0), _floor(now - _DAY, _DAY))
+    return _day(-3), hourly_end, _day(-150), daily_end
+
+
+# ── (a) the refresh fails after the committed delete: the windows stay until the catch-up closes them ──
+
+
+def test_a_failed_refresh_keeps_the_windows_and_the_catch_up_closes_the_period_later(
+    installation, failing_refresh
+) -> None:
+    repo, name = installation
+    before = ts.aggregate_snapshot(name)
+    marks = ts.open_marks(name)
+    now = now_utc()
+
+    assert repo.delete_by_tenant(GONE, abandoned_import=False) == 2 * 3 * 24 * 2
+
+    # The delete committed with its windows, and did not wait for a refresh.
+    assert _rows(name, GONE) == {"sensor_readings": 0, "sensor_hourly": 0, "sensor_daily": 0}
+    hourly_start, hourly_end, daily_start, daily_end = _tenant_windows(now)
+    assert _outbox(name) == [(hourly_start, hourly_end, daily_start, daily_end, 0, None)]
+    assert ts.new_marks(marks, ts.open_marks(name)) != []  # the period is still marked
+
+    # The tenant erasure's retry: nothing left to delete, nothing new owed — the first delete's row still stands.
+    assert repo.delete_by_tenant(GONE, abandoned_import=False) == 0
+    assert len(_outbox(name)) == 1
+
+    failed = repo.process_pending_refreshes(limit=10)
+
+    assert (failed.refreshed, failed.failed) == (0, 1)
+    [(h_start, h_end, d_start, d_end, attempts, error)] = _outbox(name)
+    assert (h_start, h_end, d_start, d_end, attempts) == (hourly_start, hourly_end, daily_start, daily_end, 1)
+    assert error is not None and "went away" in error
+    assert ts.new_marks(marks, ts.open_marks(name)) != []
+
+    failing_refresh["on"] = False
+    caught_up = repo.process_pending_refreshes(limit=10)
+
+    assert (caught_up.refreshed, caught_up.failed) == (1, 0)
+    assert _outbox(name) == []
+    assert ts.new_marks(marks, ts.open_marks(name)) == []
+    after = ts.aggregate_snapshot(name)
+    assert _of(after, KEPT) == _of(before, KEPT)  # the older history too
+    ts.refresh_within_retention(name)
+    assert ts.aggregate_snapshot(name) == after
+
+
+def test_an_abandoned_import_whose_drain_fails_leaves_its_bounded_windows_to_the_catch_up(
+    installation, failing_refresh
+) -> None:
+    """The half tenant of a failed import: the drain before the call returns fails, the row keeps the windows behind
+    the import's cut-offs — the catch-up runs them later, not a window re-derived from rows that are gone."""
+    repo, name = installation
+    now = now_utc()
+
+    repo.delete_by_tenant(GONE, abandoned_import=True)
+
+    # Raw cut-off: min(max(first day at or after now - 89 days, the day after the first raw row = day -2), today).
+    raw_cutoff = min(max(_ceil(now - timedelta(days=89), _DAY), _day(-2)), _day(0))
+    # Daily built-from day: max(first day at or after now - 729 days, min(the day after the first hourly bucket
+    # = day -149, the raw cut-off)).
+    daily_from = max(_ceil(now - timedelta(days=729), _DAY), min(_day(-149), raw_cutoff))
+    _start, hourly_end, _daily_start, daily_end = _tenant_windows(now)
+    [row] = _outbox(name)
+    assert row[:5] == (raw_cutoff, hourly_end, daily_from, daily_end, 1)
+
+    failing_refresh["on"] = False
+    assert repo.process_pending_refreshes(limit=10).refreshed == 1
+    assert _outbox(name) == []
+
+
+def test_an_abandoned_import_is_drained_before_the_call_returns(installation, recorded_refreshes) -> None:
+    repo, name = installation
+
+    repo.delete_by_tenant(GONE, abandoned_import=True)
+
+    assert _outbox(name) == []
+    assert [view for view, _start, _end in recorded_refreshes] == ["sensor_hourly", "sensor_daily"]
+
+
+# ── (b) a delete that rolls back owes nothing ──
+
+
+def test_a_delete_that_rolls_back_after_writing_its_row_leaves_neither_rows_deleted_nor_a_row(
+    installation, monkeypatch
+) -> None:
+    from app.data_access.timescale import observation_repository
+
+    repo, name = installation
+    before = _rows(name, GONE)
+    real = observation_repository._record_pending
+
+    def written_then_failed(cur, windows):
+        outbox_id = real(cur, windows)
+        assert outbox_id is not None
+        raise psycopg.OperationalError("the connection broke before the commit")
+
+    monkeypatch.setattr(observation_repository, "_record_pending", written_then_failed)
+
+    with pytest.raises(psycopg.OperationalError):
+        repo.delete_by_tenant(GONE, abandoned_import=False)
+
+    assert _outbox(name) == []
+    assert _rows(name, GONE) == before
+
+
+def test_a_delete_whose_row_cannot_be_written_deletes_nothing(installation) -> None:
+    repo, name = installation
+    before = _rows(name, GONE, GONE_A)
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        conn.execute("ALTER TABLE aggregate_refresh_outbox RENAME TO aggregate_refresh_outbox_away")
+
+    with pytest.raises(psycopg.errors.UndefinedTable):
+        repo.delete_by_sensor(GONE_A, GONE)
+
+    assert _rows(name, GONE, GONE_A) == before
+
+
+# ── (c) several rows, a second run, a second worker ──
+
+
+def test_two_rows_are_caught_up_once_and_a_second_run_changes_nothing(installation, recorded_refreshes) -> None:
+    repo, name = installation
+    before = ts.aggregate_snapshot(name)
+    marks = ts.open_marks(name)
+
+    assert repo.delete_by_sensor(GONE_A, GONE) == 3 * 24 * 2
+    assert repo.delete_by_sensor(GONE_B, GONE) == 3 * 24 * 2
+    assert len(_outbox(name)) == 2
+    assert recorded_refreshes == []  # a sensor delete does not wait for its refresh
+
+    first = repo.process_pending_refreshes(limit=10)
+
+    assert (first.refreshed, first.failed) == (2, 0)
+    assert _outbox(name) == []
+    # Oldest row first, each hourly before daily.
+    assert [view for view, _s, _e in recorded_refreshes] == ["sensor_hourly", "sensor_daily"] * 2
+    assert ts.new_marks(marks, ts.open_marks(name)) == []
+    after = ts.aggregate_snapshot(name)
+    assert _of(after, KEPT) == _of(before, KEPT)
+
+    second = repo.process_pending_refreshes(limit=10)
+
+    assert (second.refreshed, second.failed) == (0, 0)
+    assert ts.aggregate_snapshot(name) == after
+
+
+def test_a_row_another_worker_holds_is_skipped_and_taken_once_it_is_free(installation) -> None:
+    repo, name = installation
+    repo.delete_by_sensor(GONE_A, GONE)
+    repo.delete_by_sensor(GONE_B, GONE)
+    with psycopg.connect(ts.conninfo(name)) as conn:
+        ids = [row[0] for row in conn.execute("SELECT id FROM aggregate_refresh_outbox ORDER BY id").fetchall()]
+
+    with psycopg.connect(ts.conninfo(name)) as worker:
+        # The other worker's claim: the first row, locked in its open transaction.
+        worker.execute("SELECT id FROM aggregate_refresh_outbox WHERE id = %s FOR UPDATE", (ids[0],))
+
+        busy = repo.process_pending_refreshes(limit=10)
+
+        assert (busy.refreshed, busy.failed) == (1, 0)
+        with psycopg.connect(ts.conninfo(name)) as probe:
+            left = [row[0] for row in probe.execute("SELECT id FROM aggregate_refresh_outbox").fetchall()]
+        assert left == [ids[0]]
+        worker.rollback()
+
+    free = repo.process_pending_refreshes(limit=10)
+
+    assert (free.refreshed, free.failed) == (1, 0)
+    assert _outbox(name) == []
+
+
+# ── the windows are clamped again when they run ──
+
+
+def test_a_row_older_than_the_retention_is_clamped_to_the_retention_in_force_when_it_runs(
+    installation, recorded_refreshes
+) -> None:
+    """A row recorded long ago (here written directly, as a delete 100 days back would have) reaches before today's
+    raw retention; refreshed as stored, it would rebuild the tenants' hours of day -150 from no raw rows and delete
+    them (#3172). The catch-up clamps it to ``now - 90 days`` rounded up to the hour, and they stay."""
+    repo, name = installation
+    before = ts.aggregate_snapshot(name)
+    old_hours = [b for b in before["sensor_hourly"] if b[0] < _day(-100)]  # type: ignore[operator]
+    assert old_hours, "the fixture has no hour older than the raw retention"
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO aggregate_refresh_outbox (hourly_start, hourly_end, daily_start, daily_end) "
+            "VALUES (%s, %s, %s, %s)",
+            (_day(-151), _day(-2), _day(-151), _day(-2)),
+        )
+    now = now_utc()
+
+    assert repo.process_pending_refreshes(limit=10).refreshed == 1
+
+    hourly = [start for view, start, _end in recorded_refreshes if view == "sensor_hourly"]
+    assert hourly and min(hourly) >= _ceil(now - timedelta(days=90), _HOUR)
+    after = ts.aggregate_snapshot(name)
+    assert [b for b in after["sensor_hourly"] if b[0] < _day(-100)] == old_hours  # type: ignore[operator]
+    assert after == before

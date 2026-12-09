@@ -10,8 +10,11 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from app.common.datetimes import floor_utc, now_utc
-from app.common.log_privacy import log_tenant
+from app.common.log_privacy import log_tenant, loggable_error
 from app.data_access.timescale.aggregate_refresh import (
+    SOURCE_RELATION,
+    RefreshWindow,
+    bounded_refresh_window,
     effective_end_offsets,
     effective_retentions,
     effective_source_retentions,
@@ -23,6 +26,7 @@ from app.domain.interfaces.observation_repository import AggregateLayoutError, I
 from app.domain.models.observation import (
     AggregatedReading,
     ArchivedReading,
+    PendingRefreshRun,
     ReadingRetentions,
     RefreshReach,
     SensorReading,
@@ -295,6 +299,191 @@ def _period(row: tuple[Any, ...] | None) -> tuple[int, _Period | None]:
     return int(row[0]), _Period(first=row[1], last=row[2])
 
 
+# ── #3243: the refresh a delete owes, recorded in its transaction (migration 004) ──
+
+#: One pending refresh: the windows a delete owes, already bucket-aligned and clipped at the delete. Fixed text.
+_OUTBOX_INSERT_SQL = """
+INSERT INTO aggregate_refresh_outbox (hourly_start, hourly_end, daily_start, daily_end)
+VALUES (%(hourly_start)s, %(hourly_end)s, %(daily_start)s, %(daily_end)s)
+RETURNING id
+"""
+
+_OUTBOX_COLUMNS = "id, hourly_start, hourly_end, daily_start, daily_end, attempt_count"
+
+#: The oldest row after *after* that no other worker holds. The lock lasts until the claiming transaction ends.
+_OUTBOX_CLAIM_NEXT_SQL = f"""
+SELECT {_OUTBOX_COLUMNS}
+FROM aggregate_refresh_outbox
+WHERE id > %(after)s
+ORDER BY id
+LIMIT 1
+FOR UPDATE SKIP LOCKED
+"""  # noqa: S608 - a module constant, no input
+
+#: One row by its id; waits while a worker holds it (the drain of a delete's own row).
+_OUTBOX_CLAIM_ONE_SQL = f"""
+SELECT {_OUTBOX_COLUMNS}
+FROM aggregate_refresh_outbox
+WHERE id = %(id)s
+FOR UPDATE
+"""  # noqa: S608 - a module constant, no input
+
+_OUTBOX_DONE_SQL = "DELETE FROM aggregate_refresh_outbox WHERE id = %(id)s"
+
+#: How long the drain of a delete's own row waits for a worker that holds it; the worker's refresh is bounded by the
+#: same windows, so this only ends a wait on a claim that hangs. The row then stays for the catch-up task.
+_DRAIN_LOCK_TIMEOUT = "300s"
+
+_OUTBOX_FAILED_SQL = """
+UPDATE aggregate_refresh_outbox
+SET attempt_count = attempt_count + 1, last_attempt_at = now(), last_error = %(error)s
+WHERE id = %(id)s
+RETURNING attempt_count
+"""
+
+#: The levels the two aggregates are built from: what a refresh window is clipped by (and an import's cut-offs).
+_SOURCE_RELATIONS = tuple(dict.fromkeys(SOURCE_RELATION.values()))
+
+
+@dataclass(frozen=True)
+class _Bounds:
+    """The source retentions and policy end offsets a delete clips its windows by, read at the delete."""
+
+    retentions: dict[str, timedelta]
+    end_offsets: dict[str, timedelta]
+
+    def source_retention(self, view: str) -> timedelta:
+        return self.retentions[SOURCE_RELATION[view]]
+
+
+@dataclass(frozen=True)
+class _PendingRefresh:
+    """One outbox row: its id, its windows (hourly first) and the attempts made so far."""
+
+    id: int
+    windows: tuple[RefreshWindow, ...]
+    attempt_count: int
+
+
+def _pending(row: tuple[Any, ...]) -> _PendingRefresh:
+    row_id, hourly_start, hourly_end, daily_start, daily_end, attempts = row
+    windows: list[RefreshWindow] = []
+    if hourly_start is not None:
+        windows.append(RefreshWindow(view="sensor_hourly", start=hourly_start, end=hourly_end))
+    if daily_start is not None:
+        windows.append(RefreshWindow(view="sensor_daily", start=daily_start, end=daily_end))
+    return _PendingRefresh(id=int(row_id), windows=tuple(windows), attempt_count=int(attempts))
+
+
+def _bucket_windows(hourly_period: _Period | None, daily_period: _Period | None) -> list[RefreshWindow]:
+    """``sensor_hourly`` over the whole UTC hours of *hourly_period*, then ``sensor_daily`` over the whole UTC days of
+    *daily_period* — widened outward: a refresh refuses a window smaller than one bucket."""
+    windows: list[RefreshWindow] = []
+    if hourly_period is not None:
+        start, end = floor_utc(hourly_period.first, _HOUR), floor_utc(hourly_period.last, _HOUR) + _HOUR
+        windows.append(RefreshWindow(view="sensor_hourly", start=start, end=end))
+    if daily_period is not None:
+        start, end = floor_utc(daily_period.first, _DAY), floor_utc(daily_period.last, _DAY) + _DAY
+        windows.append(RefreshWindow(view="sensor_daily", start=start, end=end))
+    return windows
+
+
+def _delete_bounds(conn: psycopg.Connection, *, now: datetime, required: bool) -> _Bounds | None:
+    """The effective source retentions and end offsets at *now*, read on the delete's connection.
+
+    ``None`` when a source level's retention policy has no readable age (``drop_created_before``) and *required* is
+    false: the windows are then stored as the delete's period in whole buckets, and the catch-up clips them when it
+    runs — it fails on the same policy and keeps the row until an operator fixes it. *required* (an abandoned import,
+    whose cut-offs need the retentions) raises instead, before anything is deleted.
+    """
+    try:
+        retentions = effective_retentions(conn, now=now, relations=_SOURCE_RELATIONS)
+    except RuntimeError:
+        if required:
+            raise
+        logger.warning("aggregate_refresh_bounds_unreadable_at_delete")
+        return None
+    return _Bounds(retentions=retentions, end_offsets=effective_end_offsets(conn, now=now))
+
+
+def _owed_windows(
+    raw: _Period | None,
+    hourly: _Period | None,
+    bounds: _Bounds | None,
+    *,
+    now: datetime,
+    abandoned_import: bool,
+) -> list[RefreshWindow]:
+    """What a delete left marked (F-16 acceptance-9), as refresh windows clipped at *now* (#3243).
+
+    A raw delete marks its period for ``sensor_hourly``; deleting hourly buckets marks their days for
+    ``sensor_daily``. Left open, the next refresh over such a period rebuilds the buckets of **every** tenant there,
+    and where the level below holds no rows any more it deletes them (measured, F-16 / #3172). So the delete owes a
+    refresh of ``sensor_hourly`` over the deleted raw rows' hours, then of ``sensor_daily`` over the days of the
+    deleted raw rows and hourly buckets — each clipped like :func:`refresh_aggregate_bounded` clips it (hourly only
+    inside the raw retention, daily only inside the hourly one, neither past the policy's ``end_offset``), so no
+    tenant's older history is rebuilt from nothing. An *abandoned_import* bounds both from below by the import's
+    cut-offs (:meth:`TimescaleObservationRepository.delete_by_tenant`).
+    """
+    hourly_from: datetime | None = None
+    daily_from: datetime | None = None
+    if abandoned_import and bounds is not None:
+        cutoffs = layer_cutoffs(
+            raw.first if raw is not None else None,
+            hourly.first if hourly is not None else None,
+            retentions=ReadingRetentions(
+                raw=bounds.retentions["sensor_readings"], hourly=bounds.retentions["sensor_hourly"], daily=None
+            ),
+            now=now,
+        )
+        # ``None``: a raw retention under two days — the import wrote no reading at all, and no bucket it could own.
+        # Otherwise both bounds exist whenever there is a period to bound.
+        if cutoffs is not None:
+            hourly_from, daily_from = cutoffs.raw, cutoffs.daily_built_from
+    if raw is None and hourly is None:
+        return []
+    daily = raw.union(hourly) if raw is not None else hourly
+    hourly_period = raw.from_(hourly_from) if raw is not None else None
+    daily_period = daily.from_(daily_from) if daily is not None else None
+    windows = _bucket_windows(hourly_period, daily_period)
+    if bounds is None:
+        return windows
+    clipped: list[RefreshWindow] = []
+    for window in windows:
+        kept = bounded_refresh_window(
+            window.view,
+            window.start,
+            window.end,
+            now=now,
+            source_retention=bounds.source_retention(window.view),
+            end_offset=bounds.end_offsets[window.view],
+        )
+        if kept is not None:
+            clipped.append(kept)
+    return clipped
+
+
+def _record_pending(cur: psycopg.Cursor, windows: list[RefreshWindow]) -> int | None:
+    """Write *windows* as one outbox row on the delete's cursor; its id, or ``None`` when nothing is owed."""
+    if not windows:
+        return None
+    by_view = {window.view: window for window in windows}
+    hourly, daily = by_view.get("sensor_hourly"), by_view.get("sensor_daily")
+    row = cur.execute(
+        _OUTBOX_INSERT_SQL,
+        {
+            "hourly_start": hourly.start if hourly is not None else None,
+            "hourly_end": hourly.end if hourly is not None else None,
+            "daily_start": daily.start if daily is not None else None,
+            "daily_end": daily.end if daily is not None else None,
+        },
+    ).fetchone()
+    if row is None:  # ``RETURNING`` always yields the row; a driver that did not would lose nothing silently here
+        msg = "the outbox insert returned no id"
+        raise RuntimeError(msg)
+    return int(row[0])
+
+
 def _prepare_params(reading: SensorReading) -> dict:
     params = reading.model_dump()
     if params.get("metadata") is not None:
@@ -407,7 +596,7 @@ class TimescaleObservationRepository(IObservationRepository):
         roll back together. Returns the buckets removed and the period of the
         **hourly** ones: deleting an hourly bucket marks its day for
         ``sensor_daily`` (measured on TimescaleDB 2.32.1, F-16), so the caller
-        refreshes the daily level over it (:meth:`_refresh_deleted`).
+        owes a refresh of the daily level over it (:func:`_owed_windows`).
         """
         found = resolve_aggregate_tables(cur)
         total = 0
@@ -429,84 +618,156 @@ class TimescaleObservationRepository(IObservationRepository):
                 hourly = period
         return total, hourly
 
-    def _refresh_deleted(
+    def _delete_and_record(
         self,
-        raw: _Period | None,
-        hourly: _Period | None,
+        delete_sql: str,
+        params: dict[str, str],
         *,
-        hourly_from: datetime | None = None,
-        daily_from: datetime | None = None,
-    ) -> None:
-        """Refresh what a raw delete left marked (F-16 acceptance-9) — the one place every delete goes through.
+        tenant_key: str,
+        sensor_key: str | None,
+        abandoned_import: bool,
+    ) -> tuple[int, int, int | None]:
+        """Delete the raw rows and buckets and record the refresh they owe, in one transaction (F-16, #3243).
 
-        A raw delete marks its period for ``sensor_hourly``; deleting hourly buckets marks their days for
-        ``sensor_daily``. Left open, the next refresh over such a period rebuilds the buckets of **every**
-        tenant there, and where the level below holds no rows any more it deletes them (measured, F-16 /
-        #3172). So the delete refreshes its own period at once: ``sensor_hourly`` over the deleted raw rows'
-        hours, then ``sensor_daily`` over the days of the deleted raw rows and hourly buckets — each
-        clamped by :func:`refresh_aggregate_bounded` to the effective retention of its source level
-        (hourly only inside the raw retention, daily only inside the hourly one), so no tenant's older
-        history is rebuilt from nothing. Runs after the delete committed: a refresh cannot run in a
-        transaction and must see the delete.
-
-        *hourly_from* / *daily_from* bound the two windows from below (the half tenant of an import,
-        :meth:`delete_by_tenant`); the marks before them stay open.
+        Returns ``(raw rows, buckets, outbox id)``; no id when the delete owes no refresh. The delete and its
+        outbox row commit or roll back together: a delete that is not committed owes nothing, one that is has its
+        windows stored before anything can fail. The retentions and end offsets the windows are clipped by are read
+        first, on the same connection: an abandoned import's cut-offs cannot be derived without them (they come
+        from the deleted rows, which are gone afterwards), so there a policy without a readable age fails the
+        delete before anything is removed — retryable, nothing lost.
         """
-        if raw is None and hourly is None:
-            return
-        daily = raw.union(hourly) if raw is not None else hourly
-        hourly_period = raw.from_(hourly_from) if raw is not None else None
-        daily_period = daily.from_(daily_from) if daily is not None else None
-        if hourly_period is None and daily_period is None:
-            return
-        self._refresh_periods(hourly_period=hourly_period, daily_period=daily_period)
+        now = now_utc()
+        with self._pool.connection() as conn, conn.cursor() as cur:
+            bounds = _delete_bounds(conn, now=now, required=abandoned_import)
+            count, raw = _period(cur.execute(delete_sql, params).fetchone())
+            aggregates, hourly = self._purge_aggregates(cur, tenant_key, sensor_key)
+            windows = _owed_windows(raw, hourly, bounds, now=now, abandoned_import=abandoned_import)
+            outbox_id = _record_pending(cur, windows)
+            conn.commit()
+        return count, aggregates, outbox_id
 
     def _refresh_periods(self, *, hourly_period: _Period | None, daily_period: _Period | None) -> None:
         """``sensor_hourly`` over the hours of *hourly_period*, then ``sensor_daily`` over the days of *daily_period*.
 
-        Each window is widened outward to whole buckets (a refresh refuses a window smaller than one bucket)
-        and then clamped to the retention of its source level as the database enforces it now, and its end to the
-        last bucket the refresh policy has already passed (``end_offset``): the still filling hour or day is the
-        policy's (its start offset covers it on its next runs), never materialised early for every tenant.
+        Each window is widened outward to whole buckets (a refresh refuses a window smaller than one bucket) and
+        refreshed by :meth:`_run_refreshes`.
         """
+        self._run_refreshes(_bucket_windows(hourly_period, daily_period))
+
+    def _run_refreshes(self, windows: list[RefreshWindow]) -> None:
+        """Refresh each of *windows* in order — the one place an application refresh after a change runs.
+
+        Each window is clamped to the retention of its source level as the database enforces it **now**, and its end
+        to the last bucket the refresh policy has already passed (``end_offset``): the still filling hour or day is
+        the policy's (its start offset covers it on its next runs), never materialised early for every tenant. A
+        window recorded by a delete hours ago is clamped again here (#3243): the retention has moved on since, and a
+        refresh before it deletes other tenants' history (#3172). Raises on the first failure.
+        """
+        if not windows:
+            return
         now = now_utc()
-        windows: list[tuple[str, datetime, datetime]] = []
-        if hourly_period is not None:
-            windows.append(
-                ("sensor_hourly", floor_utc(hourly_period.first, _HOUR), floor_utc(hourly_period.last, _HOUR) + _HOUR)
-            )
-        if daily_period is not None:
-            windows.append(
-                ("sensor_daily", floor_utc(daily_period.first, _DAY), floor_utc(daily_period.last, _DAY) + _DAY)
-            )
         with self._pool.connection() as conn:
+            # The procedure refuses a transaction block.
             conn.autocommit = True
             try:
-                for view, start, end in windows:
+                for window in windows:
                     try:
                         retention = effective_source_retentions(conn, now=now)
                         end_offset = effective_end_offsets(conn, now=now)
                         refresh_aggregate_bounded(
                             conn,
-                            view,
-                            start,
-                            end,
+                            window.view,
+                            window.start,
+                            window.end,
                             now=now,
-                            source_retention=retention[view],
-                            end_offset=end_offset[view],
+                            source_retention=retention[window.view],
+                            end_offset=end_offset[window.view],
                         )
                     except Exception:
-                        # The period is lost once this returns (a repeated delete removes nothing): name it, so an
-                        # operator can refresh it by hand inside the retention.
                         logger.error(
                             "aggregate_refresh_after_change_failed",
-                            view=view,
-                            start=start.isoformat(),
-                            end=end.isoformat(),
+                            view=window.view,
+                            start=window.start.isoformat(),
+                            end=window.end.isoformat(),
                         )
                         raise
             finally:
                 conn.autocommit = False
+
+    def _process_pending(
+        self, claim_sql: str, params: dict[str, int], *, lock_timeout: str | None = None
+    ) -> tuple[int, bool] | None:
+        """Claim one outbox row by *claim_sql*, refresh its windows, then remove it or record the failure (#3243).
+
+        ``(row id, refreshed)``, or ``None`` when no row was claimed. Two connections: the claiming one holds the
+        row lock (``FOR UPDATE``) in an open transaction for as long as the refresh runs, and the refresh runs on a
+        second one in autocommit mode — ``refresh_continuous_aggregate`` cannot run inside a transaction block. A
+        second worker skips the locked row (``SKIP LOCKED``) or, draining it by id, waits for it. The row goes only
+        after both windows were refreshed; a failure keeps its windows, adds an attempt and the error, and the next
+        run tries again. A worker that dies mid-run ends its transaction with its connection: the row stays.
+        """
+        with self._pool.connection() as claim:
+            if lock_timeout is not None:
+                # ``is_local``: the timeout ends with this transaction, the pooled connection's next user has none.
+                claim.execute("SELECT set_config('lock_timeout', %s, true)", (lock_timeout,))
+            row = claim.execute(claim_sql, params).fetchone()
+            if row is None:
+                claim.rollback()
+                return None
+            pending = _pending(row)
+            try:
+                self._run_refreshes(list(pending.windows))
+            except Exception as exc:  # noqa: BLE001 - recorded on the row and retried by the next run
+                failed = claim.execute(_OUTBOX_FAILED_SQL, {"id": pending.id, "error": loggable_error(exc)}).fetchone()
+                claim.commit()
+                logger.error(
+                    "aggregate_refresh_pending_failed",
+                    outbox_id=pending.id,
+                    attempt=failed[0] if failed is not None else pending.attempt_count + 1,
+                    error_type=type(exc).__name__,
+                )
+                return pending.id, False
+            claim.execute(_OUTBOX_DONE_SQL, {"id": pending.id})
+            claim.commit()
+        logger.info("aggregate_refresh_pending_done", outbox_id=pending.id, attempts=pending.attempt_count + 1)
+        return pending.id, True
+
+    def _drain_pending_refresh(self, outbox_id: int) -> bool:
+        """Refresh the delete's own outbox row now; ``True`` when it is gone (refreshed here or by a worker).
+
+        Waits for a worker that holds the row (``FOR UPDATE`` without ``SKIP LOCKED``), at most
+        :data:`_DRAIN_LOCK_TIMEOUT`: once it released it, the row is either gone — done — or failed and taken here
+        once more. A failure, also of the outbox connection itself, keeps the row for the catch-up task: the delete
+        has committed with it, so the caller's delete stands.
+        """
+        try:
+            outcome = self._process_pending(_OUTBOX_CLAIM_ONE_SQL, {"id": outbox_id}, lock_timeout=_DRAIN_LOCK_TIMEOUT)
+        except psycopg.Error as exc:
+            logger.error("aggregate_refresh_drain_failed", outbox_id=outbox_id, error_type=type(exc).__name__)
+            return False
+        return outcome is None or outcome[1]
+
+    def process_pending_refreshes(self, *, limit: int) -> PendingRefreshRun:
+        """Refresh up to *limit* pending outbox rows, oldest first, each at most once per run (#3243).
+
+        Rows another worker holds are skipped; a row that fails stays for the next run and the run goes on with the
+        next row (``id`` above the last one taken, so a failing row is not taken twice in one run).
+        """
+        if limit < 1:
+            msg = "process_pending_refreshes needs a positive limit"
+            raise ValueError(msg)
+        refreshed = failed = 0
+        after = 0
+        for _ in range(limit):
+            outcome = self._process_pending(_OUTBOX_CLAIM_NEXT_SQL, {"after": after})
+            if outcome is None:
+                break
+            after, done = outcome
+            if done:
+                refreshed += 1
+            else:
+                failed += 1
+        return PendingRefreshRun(refreshed=refreshed, failed=failed)
 
     def delete_by_sensor(
         self,
@@ -517,17 +778,24 @@ class TimescaleObservationRepository(IObservationRepository):
 
         Both keys are required: ``_purge_aggregates`` reads a missing sensor key
         as "every sensor of the tenant", which must never be reachable from here.
+
+        The refresh of the deleted period (F-16 acceptance-9) is recorded in the outbox in the delete's transaction
+        and run by the catch-up task (#3243): the callers are request paths (the sensor delete, the ingest race of
+        ``ObservationService``), which do not wait for a refresh over up to the whole raw retention.
         """
         if not sensor_key or not tenant_key:
             msg = "delete_by_sensor needs a sensor key and a tenant key"
             raise ValueError(msg)
         params = {"sensor_key": sensor_key, "tenant_key": tenant_key}
-        with self._pool.connection() as conn, conn.cursor() as cur:
-            count, raw = _period(cur.execute(_DELETE_BY_SENSOR_SQL, params).fetchone())
-            aggregates, hourly = self._purge_aggregates(cur, tenant_key, sensor_key)
-            conn.commit()
-        logger.info("sensor_aggregates_deleted", sensor_key=sensor_key, buckets=aggregates)
-        self._refresh_deleted(raw, hourly)
+        count, aggregates, outbox_id = self._delete_and_record(
+            _DELETE_BY_SENSOR_SQL, params, tenant_key=tenant_key, sensor_key=sensor_key, abandoned_import=False
+        )
+        logger.info(
+            "sensor_aggregates_deleted",
+            sensor_key=sensor_key,
+            buckets=aggregates,
+            refresh_pending=outbox_id is not None,
+        )
         return count
 
     def delete_by_tenant(self, tenant_key: str, *, abandoned_import: bool) -> int:
@@ -537,44 +805,41 @@ class TimescaleObservationRepository(IObservationRepository):
         stamped from the tenant context), but the caller validates it anyway.
         Returns the raw rows removed; the aggregate buckets are removed in the
         same transaction whether or not any raw row was left (a tenant whose raw
-        data all aged out still has up to 5 years of daily buckets). After the
-        commit the deleted period is refreshed (:meth:`_refresh_deleted`, F-16).
-        Every tenant deletion, the rollback of a failed import and the sweep of an
-        abandoned one come through here.
+        data all aged out still has up to 5 years of daily buckets). The refresh the
+        delete owes (F-16) is written to the outbox in that transaction (#3243), so a
+        retried erasure that deletes nothing more does not lose it. Every tenant
+        deletion, the rollback of a failed import and the sweep of an abandoned one
+        come through here.
 
-        *abandoned_import* — the half tenant of a failed import (F-34 review 2, SF2): its raw rows begin at the
-        first hour inside the raw retention (the import's overlap), so a refresh over the deleted period would
-        rebuild every tenant's buckets there, also those written directly by an earlier import without the rows
-        below them, and delete them. The refresh is then bounded below like the import's own: ``sensor_hourly``
-        from the raw cut-off, ``sensor_daily`` from the daily built-from day — computed from the deleted rows'
-        first instants and the delete's now, which never lies before the import's (each bound only moves later with
-        a later first row or a later now). The marks before them stay open, as after a successful import.
+        A tenant deletion leaves the refresh to the catch-up task. *abandoned_import* — the half tenant of a failed
+        import (F-34 review 2, SF2): its raw rows begin at the first hour inside the raw retention (the import's
+        overlap), so a refresh over the deleted period would rebuild every tenant's buckets there, also those
+        written directly by an earlier import without the rows below them, and delete them. The windows are then
+        bounded below like the import's own: ``sensor_hourly`` from the raw cut-off, ``sensor_daily`` from the daily
+        built-from day — computed from the deleted rows' first instants and the delete's now, which never lies
+        before the import's (each bound only moves later with a later first row or a later now). The marks before
+        them stay open, as after a successful import. Its row is drained here, before the call returns: the
+        rollback hands the import back for a new start, and that next import writes buckets into the same period,
+        so the refresh runs before it rather than during it. A failed drain leaves the row to the catch-up task.
         """
         if not tenant_key:
             msg = "delete_by_tenant needs a tenant key"
             raise ValueError(msg)
-        with self._pool.connection() as conn, conn.cursor() as cur:
-            count, raw = _period(cur.execute(_DELETE_BY_TENANT_SQL, {"tenant_key": tenant_key}).fetchone())
-            aggregates, hourly = self._purge_aggregates(cur, tenant_key)
-            conn.commit()
-        logger.info("tenant_aggregates_deleted", tenant=log_tenant(tenant_key), buckets=aggregates)
-        if not abandoned_import:
-            self._refresh_deleted(raw, hourly)
-            return count
-        now = now_utc()
-        cutoffs = layer_cutoffs(
-            raw.first if raw is not None else None,
-            hourly.first if hourly is not None else None,
-            retentions=self.retentions(now=now, with_daily=False),
-            now=now,
+        count, aggregates, outbox_id = self._delete_and_record(
+            _DELETE_BY_TENANT_SQL,
+            {"tenant_key": tenant_key},
+            tenant_key=tenant_key,
+            sensor_key=None,
+            abandoned_import=abandoned_import,
         )
-        if cutoffs is None:
-            # A raw retention under two days: the import wrote no reading at all, and no bucket it could own.
-            self._refresh_deleted(raw, hourly)
-            return count
-        # Both bounds exist whenever there is a period to bound: a raw cut-off for deleted raw rows, a daily
-        # built-from day for deleted raw rows or hourly buckets.
-        self._refresh_deleted(raw, hourly, hourly_from=cutoffs.raw, daily_from=cutoffs.daily_built_from)
+        logger.info(
+            "tenant_aggregates_deleted",
+            tenant=log_tenant(tenant_key),
+            buckets=aggregates,
+            refresh_pending=outbox_id is not None,
+        )
+        if abandoned_import and outbox_id is not None and not self._drain_pending_refresh(outbox_id):
+            logger.warning("aggregate_refresh_drain_deferred", outbox_id=outbox_id, tenant=log_tenant(tenant_key))
         return count
 
     def refresh_imported_periods(
