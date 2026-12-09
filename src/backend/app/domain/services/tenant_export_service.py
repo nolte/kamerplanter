@@ -208,6 +208,11 @@ PAGE_SIZE = 500
 #: Readings fetched per page of the server-side cursor; a page is encoded and written before the next.
 READINGS_PAGE_SIZE = 5000
 
+#: An import page of readings ends at :data:`READINGS_PAGE_SIZE` rows or at this many bytes of CSV cells, whichever
+#: comes first (F-16 review): a row may carry a metadata cell of up to ``READING_METADATA_MAX_CHARS``, so a row
+#: count alone would let a crafted archive hold thousands of such cells — and their parsed JSON — at once.
+READINGS_PAGE_BYTES = 1024 * 1024
+
 #: An archive is kept in memory up to this size, then spilled to a temporary file.
 _SPOOL_BYTES = 32 * 1024 * 1024
 
@@ -2064,21 +2069,29 @@ class TenantExportService:
             else now
         )
         plan = RawReadingsImport(
-            target_tenant_key=engine.target_tenant_key, sensor_keys=engine.mapping.get("sensors", {}), cutoff=cutoff
+            target_tenant_key=engine.target_tenant_key,
+            sensor_keys=engine.mapping.get("sensors", {}),
+            cutoff=cutoff,
+            now=now,
         )
-        with closing(iter_archive_readings(source, page_size=READINGS_PAGE_SIZE)) as pages:
+        with closing(
+            iter_archive_readings(source, page_size=READINGS_PAGE_SIZE, page_bytes=READINGS_PAGE_BYTES)
+        ) as pages:
             for page in pages:
                 rows_to_write = plan.rows_to_write(page)
+                # The heartbeat is the ownership check (SEC-001): a run the stale sweep took over stops here, before
+                # it writes rows under a tenant the sweep is erasing — not after.
+                beat()
                 if rows_to_write:
                     self._readings.insert_batch(rows_to_write)
-                beat()
         if plan.first_written is not None and plan.last_written is not None:
+            beat()
             self._readings.refresh_imported_period(plan.first_written, plan.last_written)
             beat()
         logger.info(
             "tenant_import.readings_written",
             tenant=log_tenant(engine.target_tenant_key),
-            cutoff=cutoff.isoformat(),
+            cutoff=cutoff.isoformat() if cutoff is not None else None,
             **plan.report(),
         )
         return plan.report()

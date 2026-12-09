@@ -132,7 +132,12 @@ class TestRefreshAggregateBounded:
         conn.execute.assert_called_once()
         query, params = conn.execute.call_args.args
         assert "refresh_continuous_aggregate" in query
-        assert params == {"view": "sensor_hourly", "start": window.start, "end": NOW}
+        # The end stops at the last hour the policy (end_offset 1 hour) has passed: 10:17 - 1 h -> 09:00.
+        assert params == {
+            "view": "sensor_hourly",
+            "start": window.start,
+            "end": datetime(2026, 12, 5, 9, 0, tzinfo=UTC),
+        }
         assert params["start"] >= NOW - RAW_RETENTION
 
     def test_a_window_beyond_the_retention_issues_no_call(self) -> None:
@@ -224,3 +229,63 @@ class TestTheEffectiveRetention:
         sql, params = conn.execute.call_args.args
         assert "policy_retention" in sql and "drop_after" in sql
         assert params == {"now": NOW, "relations": ["sensor_readings", "sensor_hourly"]}
+
+
+class TestTheWindowEndsWhereThePolicyHasPassed:
+    """F-16 review — an explicit refresh does not cap its end at now (measured on 2.32.1: the current hour and day
+    of every tenant were materialised); the helper moves the end back to the last bucket before now - end_offset."""
+
+    def test_the_hourly_end_stops_an_end_offset_before_now(self) -> None:
+        window = bounded_refresh_window("sensor_hourly", NOW - timedelta(days=1), NOW + timedelta(hours=2), now=NOW)
+
+        assert window is not None and window.end == datetime(2026, 12, 5, 9, 0, tzinfo=UTC)
+
+    def test_the_daily_end_stops_a_day_before_today(self) -> None:
+        window = bounded_refresh_window("sensor_daily", NOW - timedelta(days=5), NOW + timedelta(days=1), now=NOW)
+
+        # 2026-12-05 10:17 - 1 day = 12-04 10:17 -> the day ending 12-04 00:00 is the last the policy passed.
+        assert window is not None and window.end == datetime(2026, 12, 4, 0, 0, tzinfo=UTC)
+
+    def test_a_window_only_inside_the_policy_offset_issues_no_call(self) -> None:
+        conn = MagicMock()
+
+        assert refresh_aggregate_bounded(conn, "sensor_hourly", NOW - timedelta(minutes=30), NOW, now=NOW) is None
+        conn.execute.assert_not_called()
+
+    def test_the_effective_end_offset_is_read_and_a_null_one_refreshes_up_to_now(self) -> None:
+        from app.data_access.timescale.aggregate_refresh import effective_end_offsets
+
+        conn = MagicMock()
+        conn.execute.return_value.fetchall.return_value = [("sensor_hourly", None), ("sensor_daily", 7200.0)]
+
+        found = effective_end_offsets(conn, now=NOW)
+
+        assert found == {"sensor_hourly": timedelta(0), "sensor_daily": timedelta(hours=2)}
+        window = bounded_refresh_window(
+            "sensor_daily", NOW - timedelta(days=3), NOW, now=NOW, end_offset=found["sensor_daily"]
+        )
+        assert window is not None and window.end == datetime(2026, 12, 5, 0, 0, tzinfo=UTC)
+
+    def test_without_a_policy_the_migrations_offsets_apply(self) -> None:
+        from app.data_access.timescale.aggregate_refresh import effective_end_offsets
+
+        conn = MagicMock()
+        conn.execute.return_value.fetchall.return_value = []
+
+        assert effective_end_offsets(conn, now=NOW) == {
+            "sensor_hourly": timedelta(hours=1),
+            "sensor_daily": timedelta(days=1),
+        }
+
+
+class TestAnUnreadableRetentionPolicy:
+    def test_a_policy_without_drop_after_refuses_instead_of_guessing(self) -> None:
+        """F-16 review — ``drop_created_before`` says nothing about the data's age; the constant could reach beyond
+        what that policy keeps, and a refresh there deletes other tenants' buckets."""
+        from app.data_access.timescale.aggregate_refresh import effective_source_retentions
+
+        conn = MagicMock()
+        conn.execute.return_value.fetchall.return_value = [("sensor_hourly", None)]
+
+        with pytest.raises(RuntimeError, match="no drop_after"):
+            effective_source_retentions(conn, now=NOW)

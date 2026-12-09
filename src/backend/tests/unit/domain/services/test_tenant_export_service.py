@@ -1606,6 +1606,68 @@ class TestTheReaderChecksTheReadingsPart:
         with pytest.raises(TenantArchiveError, match="compression ratio"):
             read_tenant_archive(io.BytesIO(self._with_readings(bomb)))
 
+    @staticmethod
+    def _deep(levels: int) -> dict[str, Any]:
+        """A metadata object whose innermost value lies at depth *levels* (the root is depth 0)."""
+        node: Any = 1
+        for _ in range(levels):
+            node = {"a": node}
+        return node
+
+    def test_every_row_the_ingest_accepts_reads_back_so_no_export_fails_on_it(self) -> None:
+        """F-16 review — the export's read-back runs this reader; a stored row must never make it refuse the garden.
+
+        The ingest's bounds on ``metadata`` are the reader's (one function), an empty ``sensor_type`` (NOT NULL, but
+        may be empty) and a ``NaN`` value (``float("nan")`` passes the ingest) read back; the import skips the NaN.
+        """
+        from app.api.v1.observations.schemas import SensorReadingCreate
+        from app.domain.engines.tenant_export_engine import read_tenant_archive
+        from app.domain.models.observation import READING_METADATA_MAX_CHARS
+
+        longest = {"n": "x" * (READING_METADATA_MAX_CHARS - len('{"n": ""}'))}
+        deepest = self._deep(32)
+        for metadata in (longest, deepest):
+            SensorReadingCreate(value=1.0, sensor_type="temperature", metadata=metadata)  # the ingest accepts it
+        part = _readings_csv(
+            _reading(metadata=longest),
+            _reading(metadata=deepest),
+            _reading(sensor_type=""),
+            _reading(value=float("nan")),
+        )
+
+        archive = read_tenant_archive(io.BytesIO(self._with_readings(part)))
+
+        assert archive.readings is not None and archive.readings.raw_rows == 4
+
+    def test_the_ingest_refuses_metadata_the_reader_would_refuse(self) -> None:
+        from pydantic import ValidationError as PydanticValidationError
+
+        from app.api.v1.observations.schemas import SensorReadingCreate
+        from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
+        from app.domain.models.observation import READING_METADATA_MAX_CHARS
+
+        too_long = {"n": "x" * (READING_METADATA_MAX_CHARS - len('{"n": ""}') + 1)}
+        too_deep = self._deep(33)
+        for metadata in (too_long, too_deep):
+            with pytest.raises(PydanticValidationError):
+                SensorReadingCreate(value=1.0, sensor_type="temperature", metadata=metadata)
+            with pytest.raises(TenantArchiveError):
+                read_tenant_archive(io.BytesIO(self._with_readings(_readings_csv(_reading(metadata=metadata)))))
+
+    def test_an_import_page_ends_at_its_byte_bound_not_only_its_row_count(self) -> None:
+        """F-16 review — 5000 rows of 128 KiB metadata cells would be held at once; a page is bounded by size too."""
+        from app.domain.engines.tenant_export_engine import iter_archive_readings
+
+        fat = {"n": "x" * 100_000}
+        part = _readings_csv(*(_reading(metadata=fat) for _ in range(30)), *(_reading() for _ in range(30)))
+        source = io.BytesIO(self._with_readings(part))
+
+        pages = list(iter_archive_readings(source, page_size=5000, page_bytes=1024 * 1024))
+
+        assert sum(len(page) for page in pages) == 60
+        assert max(len(page) for page in pages[:-1]) <= 11  # eleven cells of ~100 kB reach 1 MiB
+        assert len(pages) >= 3
+
 
 class TestTheExportReadIsClosedEarly:
     def test_the_read_is_closed_when_the_limit_stops_it_not_when_the_error_is_collected(self, world) -> None:
@@ -3980,3 +4042,65 @@ class TestTheImportWritesTheRawReadings:
 
         assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
         assert world.tenant_service.erased  # the half tenant went through the erasure inventory
+
+
+class TestTheReviewRulesForRawReadings:
+    """F-16 review — rows the import cannot write are counted, never a failed import; a taken-over run writes none."""
+
+    def test_a_raw_retention_without_a_full_day_imports_the_records_and_counts_every_raw_row(
+        self, world, monkeypatch
+    ) -> None:
+        """Until the review the cut-off raised ``ValueError`` and the whole import ended ``IMPORT_FAILED``."""
+        readings = _ImportedReadings(world.imports, retention=timedelta(hours=36))
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+        assert finished.report["readings:raw"] == 0
+        assert finished.report["skipped:readings:raw:retention_too_short"] == 5  # every raw row, its sensor or not
+        assert finished.report["sensors"] == 1
+        assert readings.written == [] and readings.refreshed == []
+
+    def test_future_and_non_finite_rows_are_skipped_and_counted_per_reason(self, world, monkeypatch) -> None:
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+        later = datetime(2026, 10, 10, 6, 0, tzinfo=UTC)
+        archive = _archive_bytes(
+            collections={"sensors": [_SENSOR_ROW]},
+            readings=[
+                *_garden_readings(),
+                _reading(time=NOW + timedelta(hours=2), value=30.0),
+                _reading(time=datetime(9999, 12, 31, 23, 0, tzinfo=UTC), value=31.0),
+                _reading(time=later, value=float("nan")),
+                _reading(time=later, value=float("inf")),
+            ],
+        )
+
+        finished = _run(service, archive, OWNER_MAPPING)
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+        assert [row.value for row in readings.written] == [19.0, 20.0]
+        assert finished.report["skipped:readings:raw:in_future"] == 2
+        assert finished.report["skipped:readings:raw:not_finite"] == 2
+        assert readings.refreshed == [
+            (datetime(2026, 10, 9, 6, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC))
+        ]
+
+    def test_a_run_the_sweep_took_over_writes_no_reading(self, world, monkeypatch) -> None:
+        """SEC-001 — the ownership check runs before each insert, not after it."""
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+        enter = service._enter_readings_phase
+
+        def then_taken_over(claimed: Any) -> None:
+            enter(claimed)
+            # The stale sweep takes the record right after the phase moved (its heartbeat looked stale).
+            world.imports.update_fields(claimed.key or "", {"status": "cleanup_pending"})
+
+        monkeypatch.setattr(service, "_enter_readings_phase", then_taken_over)
+
+        _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert readings.written == []
+        assert readings.refreshed == []

@@ -65,7 +65,7 @@ from pydantic import ValidationError as PydanticValidationError
 from app.common.csv_export import FORMULA_PREFIXES, csv_number, csv_text
 from app.domain.engines.erasure_engine import ErasureEngine
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
-from app.domain.models.observation import ArchivedReading
+from app.domain.models.observation import READING_METADATA_MAX_CHARS, ArchivedReading
 from app.domain.models.privacy import ANONYMIZED_MARKER, is_tombstone
 from app.domain.models.tenant_erasure import TenantErasureEntry
 from app.domain.models.tenant_export import TenantArchive, TenantArchiveMember, TenantArchiveReadings
@@ -1528,6 +1528,12 @@ def parse_readings_csv(text: Iterable[str], part: str = READINGS_NAME) -> Iterat
     is stripped from a text cell (:func:`csv_text`). Anything else raises :class:`TenantArchiveError`
     (``IMPORT_FORMAT_UNSUPPORTED``) naming the row, never its content.
     """
+    for reading, _chars in _sized_readings(text, part):
+        yield reading
+
+
+def _sized_readings(text: Iterable[str], part: str) -> Iterator[tuple[ArchivedReading, int]]:
+    """:func:`parse_readings_csv` with each row's size in characters (its cells) — what a page holds."""
     reader = csv.reader(text)
     try:
         header = next(reader, None)
@@ -1540,7 +1546,8 @@ def parse_readings_csv(text: Iterable[str], part: str = READINGS_NAME) -> Iterat
                 raise TenantArchiveError(
                     "IMPORT_FORMAT_UNSUPPORTED", f"{part}: row {row} has the wrong number of cells"
                 )
-            yield _reading_row(dict(zip(READINGS_COLUMNS, cells, strict=True)), part, row)
+            reading = _reading_row(dict(zip(READINGS_COLUMNS, cells, strict=True)), part, row)
+            yield reading, sum(len(cell) for cell in cells)
     except (csv.Error, UnicodeDecodeError) as exc:
         raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"{part}: not a readable CSV file") from exc
 
@@ -1566,8 +1573,16 @@ def _reading_row(cells: dict[str, str], part: str, row: int) -> ArchivedReading:
     if instant.tzinfo is None or instant.utcoffset() is None:
         raise refuse("the time carries no offset")
     values["time"] = instant
+    # ``sensor_type`` is NOT NULL in ``sensor_readings`` but may be empty there; the export writes it as an empty
+    # cell, which must read back as the stored value (a stored row never fails its garden's export, F-16 review).
+    if values["sensor_type"] is None:
+        values["sensor_type"] = ""
     if values["metadata"] is not None:
-        metadata = _loads(str(values["metadata"]).encode("utf-8"), f"{part}: row {row}: metadata")
+        cell = str(values["metadata"])
+        # Bounded before it is parsed: the ingest refuses longer metadata (``reading_metadata_problem``).
+        if len(cell) > READING_METADATA_MAX_CHARS:
+            raise refuse(f"the metadata is longer than {READING_METADATA_MAX_CHARS} characters")
+        metadata = _loads(cell.encode("utf-8"), f"{part}: row {row}: metadata")
         if not isinstance(metadata, dict):
             raise refuse("the metadata is not an object")
         values["metadata"] = metadata
@@ -1576,8 +1591,8 @@ def _reading_row(cells: dict[str, str], part: str, row: int) -> ArchivedReading:
     except PydanticValidationError as exc:
         raise refuse("the row does not have the shape of a reading") from exc
     if reading.series == "raw":
-        if reading.value is None or not reading.sensor_key or not reading.sensor_type:
-            raise refuse("a raw reading needs a value, a sensor and a sensor type")
+        if reading.value is None or not reading.sensor_key:
+            raise refuse("a raw reading needs a value and a sensor")
         if reading.quality_score is not None and not 0.0 <= reading.quality_score <= 1.0:
             raise refuse("the quality score lies outside 0 to 1")
         for column, width in _RAW_TEXT_WIDTH.items():
@@ -1588,14 +1603,18 @@ def _reading_row(cells: dict[str, str], part: str, row: int) -> ArchivedReading:
     return reading
 
 
-def iter_archive_readings(source: IO[bytes], *, page_size: int) -> Generator[list[ArchivedReading]]:
-    """The readings part of an archive, parsed, *page_size* rows at a time, streamed from *source* (F-16).
+def iter_archive_readings(
+    source: IO[bytes], *, page_size: int, page_bytes: int | None = None
+) -> Generator[list[ArchivedReading]]:
+    """The readings part of an archive, parsed, a page at a time, streamed from *source* (F-16).
 
-    *source* is the archive the reader already verified (its checksum, every row's shape); the import streams it
-    a second time to write it, so no reading is held beyond one page. An archive without the part yields nothing.
+    A page ends at *page_size* rows or once its rows' cells reach *page_bytes* characters, whichever comes first
+    (a row of a large metadata cell counts by its size, not as one). *source* is the archive the reader already
+    verified (its checksum, every row's shape); the import streams it a second time to write it, so no reading is
+    held beyond one page. An archive without the part yields nothing.
     """
-    if page_size < 1:
-        msg = "page_size must be positive"
+    if page_size < 1 or (page_bytes is not None and page_bytes < 1):
+        msg = "page_size and page_bytes must be positive"
         raise ValueError(msg)
     source.seek(0)
     with _as_refusal(), zipfile.ZipFile(source) as archive:
@@ -1604,11 +1623,14 @@ def iter_archive_readings(source: IO[bytes], *, page_size: int) -> Generator[lis
         with archive.open(READINGS_NAME) as handle:
             text = io.TextIOWrapper(handle, encoding="utf-8", newline="")
             page: list[ArchivedReading] = []
-            for reading in parse_readings_csv(text):
+            held = 0
+            for reading, chars in _sized_readings(text, READINGS_NAME):
                 page.append(reading)
-                if len(page) == page_size:
+                held += chars
+                if len(page) == page_size or (page_bytes is not None and held >= page_bytes):
                     yield page
                     page = []
+                    held = 0
             if page:
                 yield page
 

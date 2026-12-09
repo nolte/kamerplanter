@@ -127,7 +127,8 @@ def aggregate_snapshot(database: str) -> dict[str, list[Bucket]]:
 
 def refresh_within_retention(database: str):  # type: ignore[no-untyped-def]
     """The check refresh of F-16 acceptance-4/-5/-9: ``sensor_hourly`` over the raw retention, then ``sensor_daily``
-    over the hourly retention, both up to now — through the bounded helper, with the effective policies.
+    over the hourly retention, both up to now — through the bounded helper, with the effective policies (which ends
+    each window where the refresh policy has passed, ``end_offset``).
 
     A refresh within the retentions of an installation that has no open mark of a change leaves every bucket as it
     is; a mark left open by a change is what it would act on. Returns the windows refreshed.
@@ -210,8 +211,9 @@ def _instant(micros: int) -> datetime | None:
 def open_marks(database: str) -> list[tuple[str, object, object]]:
     """Marks a refresh within the retentions would still act on — compare before and after a change.
 
-    Per aggregate, the window of :func:`refresh_within_retention` (from the first safe bucket up to the start of the
-    current bucket); a mark outside it (the retention's own marks, the never-materialised future) is not counted.
+    Per aggregate, the window of :func:`refresh_within_retention` (from the first safe bucket up to the last bucket
+    the refresh policy has passed — ``end_offset`` 1 hour and 1 day of migration 002, literal here); a mark outside
+    it (the retention's own marks, the policy's own recent window, the future) is not counted.
     A range inside it that no refresh materialised because no chunk holds data there is listed too (a refresh clamps
     its window to the data) — so a test compares the marks after a change with those before it. Returned as
     ``(view, first, last)`` instants, for a readable failure.
@@ -222,12 +224,14 @@ def open_marks(database: str) -> list[tuple[str, object, object]]:
     now = now_utc()
     epoch = datetime(1970, 1, 1, tzinfo=UTC)
     width = {"sensor_hourly": timedelta(hours=1), "sensor_daily": timedelta(days=1)}
+    end_offset = {"sensor_hourly": timedelta(hours=1), "sensor_daily": timedelta(days=1)}
     found: list[tuple[str, object, object]] = []
     with psycopg.connect(conninfo(database), autocommit=True) as conn:
         retention = effective_source_retentions(conn, now=now)
         for view, lowest, greatest in conn.execute(_OPEN_MARKS_SQL).fetchall():
             start = earliest_safe_start(view, now=now, source_retention=retention[view])
-            end = now - ((now - epoch) % width[view])
+            edge = now - end_offset[view]
+            end = edge - ((edge - epoch) % width[view])
             low_us = (start - epoch) // timedelta(microseconds=1)
             high_us = (end - epoch) // timedelta(microseconds=1)
             if int(greatest) >= low_us and int(lowest) < high_us:

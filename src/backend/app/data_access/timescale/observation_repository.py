@@ -1,6 +1,6 @@
 from collections.abc import Generator
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import psycopg
@@ -9,9 +9,13 @@ from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from app.common.datetimes import now_utc
+from app.common.datetimes import floor_utc, now_utc
 from app.common.log_privacy import log_tenant
-from app.data_access.timescale.aggregate_refresh import effective_source_retentions, refresh_aggregate_bounded
+from app.data_access.timescale.aggregate_refresh import (
+    effective_end_offsets,
+    effective_source_retentions,
+    refresh_aggregate_bounded,
+)
 from app.domain.interfaces.observation_repository import IObservationRepository
 from app.domain.models.observation import AggregatedReading, ArchivedReading, SensorReading
 
@@ -159,12 +163,6 @@ def resolve_aggregate_tables(cur: psycopg.Cursor) -> dict[str, tuple[str, str]]:
 
 _HOUR = timedelta(hours=1)
 _DAY = timedelta(days=1)
-_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-
-
-def _floor(value: datetime, width: timedelta) -> datetime:
-    """*value* rounded down to a bucket boundary of *width* (aligned to the UTC epoch, as ``time_bucket`` is)."""
-    return value - ((value - _EPOCH) % width)
 
 
 @dataclass(frozen=True)
@@ -342,23 +340,36 @@ class TimescaleObservationRepository(IObservationRepository):
         """``sensor_hourly`` over the hours of *hourly_period*, then ``sensor_daily`` over the days of *daily_period*.
 
         Each window is widened outward to whole buckets (a refresh refuses a window smaller than one bucket)
-        and then clamped to the retention of its source level as the database enforces it now.
+        and then clamped to the retention of its source level as the database enforces it now, and its end to the
+        last bucket the refresh policy has already passed (``end_offset``): the still filling hour or day is the
+        policy's (its start offset covers it on its next runs), never materialised early for every tenant.
         """
         now = now_utc()
         windows: list[tuple[str, datetime, datetime]] = []
         if hourly_period is not None:
             windows.append(
-                ("sensor_hourly", _floor(hourly_period.first, _HOUR), _floor(hourly_period.last, _HOUR) + _HOUR)
+                ("sensor_hourly", floor_utc(hourly_period.first, _HOUR), floor_utc(hourly_period.last, _HOUR) + _HOUR)
             )
         if daily_period is not None:
-            windows.append(("sensor_daily", _floor(daily_period.first, _DAY), _floor(daily_period.last, _DAY) + _DAY))
+            windows.append(
+                ("sensor_daily", floor_utc(daily_period.first, _DAY), floor_utc(daily_period.last, _DAY) + _DAY)
+            )
         with self._pool.connection() as conn:
             conn.autocommit = True
             try:
-                retention = effective_source_retentions(conn, now=now)
                 for view, start, end in windows:
                     try:
-                        refresh_aggregate_bounded(conn, view, start, end, now=now, source_retention=retention[view])
+                        retention = effective_source_retentions(conn, now=now)
+                        end_offset = effective_end_offsets(conn, now=now)
+                        refresh_aggregate_bounded(
+                            conn,
+                            view,
+                            start,
+                            end,
+                            now=now,
+                            source_retention=retention[view],
+                            end_offset=end_offset[view],
+                        )
                     except Exception:
                         # The period is lost once this returns (a repeated delete removes nothing): name it, so an
                         # operator can refresh it by hand inside the retention.

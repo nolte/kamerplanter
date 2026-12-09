@@ -376,6 +376,10 @@ def test_the_cut_off_follows_the_installations_raw_retention_policy(installation
     """acceptance-2 — the retention is read from the effective policy: two days leave only today's rows."""
     source, target = arango_pair
     repo, name = installation
+    # Rows of today, from its first instant on: the moved cut-off (today's start) must write them.
+    now = now_utc()
+    today = [_day(0), _day(0) + (now - _day(0)) / 2, now - timedelta(microseconds=1)]
+    _insert(name, [(time, GARDEN, f"{GARDEN}-s1", 40.0 + i) for i, time in enumerate(today)])
     archive = _exported(source, repo, tmp_path)
     with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
         # The policy's job is not scheduled (fixture): changing its config moves no row.
@@ -393,8 +397,13 @@ def test_the_cut_off_follows_the_installations_raw_retention_policy(installation
     assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
     # now - 2 days + 1 day lies in yesterday (or exactly at today's start): the cut-off is today's start.
     eligible = [row for row in _garden_rows() if row[1] == GARDEN and row[2] != GONE_SENSOR and row[0] >= _day(-3)]
-    assert finished.report["readings:raw"] == sum(1 for row in eligible if row[0] >= _day(0)) == 0
+    assert finished.report["readings:raw"] == len(today) == 3
     assert finished.report["skipped:readings:raw:before_cutoff"] == len(eligible) == 152
+    with psycopg.connect(ts.conninfo(name)) as conn:
+        written = conn.execute(
+            "SELECT time FROM sensor_readings WHERE tenant_key = %s ORDER BY time", (finished.target_tenant_key,)
+        ).fetchall()
+    assert [row[0] for row in written] == today
 
 
 def _failing_refresh(repo):

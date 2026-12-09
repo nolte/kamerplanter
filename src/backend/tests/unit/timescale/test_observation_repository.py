@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
@@ -165,3 +165,43 @@ class TestTimescaleDeleteByTenant:
         with pytest.raises(ValueError):
             repo.delete_by_tenant("")
         mock_pool.connection.assert_not_called()
+
+
+class TestTheRefreshWindowsAreUtcBuckets:
+    """F-16 review — the import and delete windows floor to UTC hour and day boundaries, also for a zoned instant
+    across a daylight-saving change (wall-clock ``timedelta`` arithmetic was an hour off there)."""
+
+    def test_a_zoned_period_across_the_spring_change_refreshes_whole_utc_buckets(self, repo, mock_pool, monkeypatch):
+        from zoneinfo import ZoneInfo
+
+        from app.data_access.timescale import observation_repository
+
+        berlin = ZoneInfo("Europe/Berlin")
+        mock_pool.connection.return_value.__enter__ = MagicMock(return_value=MagicMock())
+        mock_pool.connection.return_value.__exit__ = MagicMock(return_value=False)
+        monkeypatch.setattr(
+            observation_repository,
+            "effective_source_retentions",
+            lambda conn, now: {"sensor_hourly": timedelta(days=90), "sensor_daily": timedelta(days=730)},
+        )
+        monkeypatch.setattr(
+            observation_repository,
+            "effective_end_offsets",
+            lambda conn, now: {"sensor_hourly": timedelta(hours=1), "sensor_daily": timedelta(days=1)},
+        )
+        calls: list[tuple[str, datetime, datetime]] = []
+        monkeypatch.setattr(
+            observation_repository,
+            "refresh_aggregate_bounded",
+            lambda conn, view, start, end, **_: calls.append((view, start, end)),
+        )
+
+        # 03:30 CEST = 01:30 UTC, right after the change; 10:10 CEST = 08:10 UTC.
+        repo.refresh_imported_period(
+            datetime(2026, 3, 29, 3, 30, tzinfo=berlin), datetime(2026, 3, 29, 10, 10, tzinfo=berlin)
+        )
+
+        assert calls == [
+            ("sensor_hourly", datetime(2026, 3, 29, 1, tzinfo=UTC), datetime(2026, 3, 29, 9, tzinfo=UTC)),
+            ("sensor_daily", datetime(2026, 3, 29, tzinfo=UTC), datetime(2026, 3, 30, tzinfo=UTC)),
+        ]
