@@ -36,7 +36,13 @@ from app.common.gc_policy import freeze_startup_heap
 from app.common.log_privacy import loggable_path, redact_text_in_flight, register_route_source
 from app.common.middleware import request_id_middleware
 from app.common.rate_limit import rate_limit_exceeded_with_retry_after
-from app.config.constants import MIN_LOG_PSEUDONYM_SALT_LENGTH, MIN_TOMBSTONE_SALT_LENGTH
+from app.config.constants import (
+    DEFAULT_ARANGODB_PASSWORD,
+    DEFAULT_JWT_SECRET_KEY,
+    DEFAULT_TIMESCALEDB_PASSWORD,
+    MIN_LOG_PSEUDONYM_SALT_LENGTH,
+    MIN_TOMBSTONE_SALT_LENGTH,
+)
 from app.config.logging import setup_logging
 from app.config.settings import settings
 from app.data_access.arango.collections import ensure_collections
@@ -88,11 +94,11 @@ def insecure_default_secrets() -> list[str]:
     ``settings`` singleton.
     """
     insecure: list[str] = []
-    if settings.jwt_secret_key == "change-me-in-production-use-openssl-rand-hex-32":
+    if settings.jwt_secret_key == DEFAULT_JWT_SECRET_KEY:
         insecure.append("jwt_secret_key")
-    if settings.arangodb_password == "rootpassword":
+    if settings.arangodb_password == DEFAULT_ARANGODB_PASSWORD:
         insecure.append("arangodb_password")
-    if settings.timescaledb_enabled and settings.timescaledb_password == "changeme":
+    if settings.timescaledb_enabled and settings.timescaledb_password == DEFAULT_TIMESCALEDB_PASSWORD:
         insecure.append("timescaledb_password")
     # INF-S5: OIDC provider-secret encryption key (Fernet). Must be provisioned.
     # A malformed key is as unusable as a missing one (#1859): ``Fernet(key)``

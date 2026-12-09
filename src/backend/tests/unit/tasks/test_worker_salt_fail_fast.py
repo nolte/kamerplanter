@@ -31,6 +31,9 @@ def _no_error_tracking(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the sibling receivers inert: no DSN, no SDK initialisation, a valid Fernet key (#1859)."""
     monkeypatch.delenv("SENTRY_DSN", raising=False)
     monkeypatch.setattr(settings, "allow_insecure_defaults", False)  # #3239: the only relaxation
+    monkeypatch.setattr(settings, "jwt_secret_key", "a-real-jwt-secret")  # the #3239 credential gate
+    monkeypatch.setattr(settings, "arangodb_password", "a-real-arango-password")
+    monkeypatch.setattr(settings, "timescaledb_enabled", False)
     monkeypatch.setattr(settings, "fernet_key", base64.urlsafe_b64encode(bytes(range(32))).decode())
     monkeypatch.setattr(settings, "log_pseudonym_salt", "l" * 32)  # the #1812 gate
 

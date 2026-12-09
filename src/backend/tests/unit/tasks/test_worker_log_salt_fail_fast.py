@@ -31,6 +31,9 @@ def _sibling_gates_satisfied(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the other receivers inert: no DSN, a valid Fernet key, a valid tombstone salt."""
     monkeypatch.delenv("SENTRY_DSN", raising=False)
     monkeypatch.setattr(settings, "allow_insecure_defaults", False)  # #3239: the only relaxation
+    monkeypatch.setattr(settings, "jwt_secret_key", "a-real-jwt-secret")  # the #3239 credential gate
+    monkeypatch.setattr(settings, "arangodb_password", "a-real-arango-password")
+    monkeypatch.setattr(settings, "timescaledb_enabled", False)
     monkeypatch.setattr(settings, "fernet_key", base64.urlsafe_b64encode(bytes(range(32))).decode())
     monkeypatch.setattr(settings, "erasure_tombstone_salt", "t" * 32)
 

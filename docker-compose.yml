@@ -170,6 +170,11 @@ services:
       # logs insecure_defaults_allowed). DEBUG no longer does. MUST equal the
       # celery-worker's value. Never true on a reachable server.
       ALLOW_INSECURE_DEFAULTS: ${ALLOW_INSECURE_DEFAULTS:-false}
+      # AP-4 / #3239 — the signing and encryption secrets, from .env (generate them as
+      # .env.example says). Unset, the API refuses to start and names them.
+      # MUST equal the celery-worker's values.
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+      FERNET_KEY: ${FERNET_KEY:-}
       # NFR-011 §4: >= 32 chars; the API refuses to start without it unless
       # ALLOW_INSECURE_DEFAULTS is true. MUST equal the celery-worker's value.
       ERASURE_TOMBSTONE_SALT: ${ERASURE_TOMBSTONE_SALT:-}
@@ -232,6 +237,11 @@ services:
       # pseudonymises log subjects with the same salt.
       DEBUG: ${DEBUG}
       ALLOW_INSECURE_DEFAULTS: ${ALLOW_INSECURE_DEFAULTS:-false}
+      # #3239 — the same JWT_SECRET_KEY (tenant archives are signed with a key
+      # derived from it) and FERNET_KEY as the backend; the worker refuses to
+      # start without them.
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+      FERNET_KEY: ${FERNET_KEY:-}
       ERASURE_TOMBSTONE_SALT: ${ERASURE_TOMBSTONE_SALT:-}
       # #1812 — the log pseudonym salt, same gate and same value as the backend.
       LOG_PSEUDONYM_SALT: ${LOG_PSEUDONYM_SALT:-}
@@ -272,6 +282,9 @@ services:
       ARANGODB_PASSWORD: ${ARANGODB_PASSWORD}
       REDIS_URL: ${REDIS_URL}
       KAMERPLANTER_MODE: light
+      # Same FERNET_KEY and tombstone salt as backend and worker.
+      FERNET_KEY: ${FERNET_KEY:-}
+      ERASURE_TOMBSTONE_SALT: ${ERASURE_TOMBSTONE_SALT:-}
       # #777 — optional error tracking. Unset by default: no DSN, no SDK
       # initialisation, no behavioural change. Set SENTRY_DSN in .env to enable.
       SENTRY_DSN: ${SENTRY_DSN:-}

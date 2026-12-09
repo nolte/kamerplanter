@@ -20,6 +20,9 @@ from celery.signals import (
 from app.common.log_privacy import loggable_path, redact_text_in_flight
 from app.common.request_context import TELEMETRY_KEYS, current_request
 from app.config.constants import (
+    DEFAULT_ARANGODB_PASSWORD,
+    DEFAULT_JWT_SECRET_KEY,
+    DEFAULT_TIMESCALEDB_PASSWORD,
     MIN_LOG_PSEUDONYM_SALT_LENGTH,
     MIN_TOMBSTONE_SALT_LENGTH,
     WORKER_DATABASE_START_BUDGET_SECONDS,
@@ -106,13 +109,31 @@ def _redact_task_logger(**_kwargs: object) -> None:
     install_sink_redaction()
 
 
-def _worker_insecure_defaults() -> list[str]:
-    """Return the worker-gated secrets that are missing or unusable (#1781, #1812, #1859).
+def _worker_default_credentials() -> list[str]:
+    """Return the shipped default credentials the worker would run on (#3239).
 
-    The worker's share of ``app.main.insecure_default_secrets``: the two salts and
-    the Fernet key, which the worker uses on its own. Names only, never values.
+    The same rule as ``app.main.insecure_default_secrets``: the placeholder
+    ``JWT_SECRET_KEY`` — the worker signs and verifies tenant archives with a key
+    derived from it when no ``TENANT_EXPORT_SIGNING_SECRET`` is set — and the
+    default ArangoDB and (when enabled) TimescaleDB passwords it connects with.
     """
     insecure: list[str] = []
+    if settings.jwt_secret_key == DEFAULT_JWT_SECRET_KEY:
+        insecure.append("jwt_secret_key")
+    if settings.arangodb_password == DEFAULT_ARANGODB_PASSWORD:
+        insecure.append("arangodb_password")
+    if settings.timescaledb_enabled and settings.timescaledb_password == DEFAULT_TIMESCALEDB_PASSWORD:
+        insecure.append("timescaledb_password")
+    return insecure
+
+
+def _worker_insecure_defaults() -> list[str]:
+    """Return the worker-gated secrets that are missing or unusable (#1781, #1812, #1859, #3239).
+
+    The worker's share of ``app.main.insecure_default_secrets``: the shipped
+    default credentials, the two salts and the Fernet key. Names only, never values.
+    """
+    insecure = _worker_default_credentials()
     if len(settings.erasure_tombstone_salt) < MIN_TOMBSTONE_SALT_LENGTH:
         insecure.append("erasure_tombstone_salt")
     if len(settings.log_pseudonym_salt) < MIN_LOG_PSEUDONYM_SALT_LENGTH:
@@ -138,6 +159,28 @@ def _warn_worker_start_on_insecure_defaults(**_kwargs: object) -> None:
             fields=insecure,
             detail="ALLOW_INSECURE_DEFAULTS is set: starting on default or missing secrets; dev and CI only",
         )
+
+
+def _refuse_worker_start_on_default_credentials(**_kwargs: object) -> None:
+    """Stop the worker on the shipped default JWT secret or database passwords (#3239).
+
+    The API refuses them; the worker never imports ``app.main`` and used to start
+    regardless — signing tenant archives with a key anyone can derive from the
+    public placeholder, and logging in with the default database passwords.
+    Relaxed only by ``ALLOW_INSECURE_DEFAULTS`` (dev and CI), never by ``DEBUG``.
+    ``SystemExit`` for the reason ``_refuse_worker_start_without_tombstone_salt``
+    gives. The message names the settings, never their values.
+    """
+    if settings.allow_insecure_defaults:
+        return
+    insecure = _worker_default_credentials()
+    if not insecure:
+        return
+    structlog.get_logger().critical("insecure_defaults", fields=insecure)
+    raise SystemExit(
+        f"FATAL: Default credentials detected for: {', '.join(name.upper() for name in insecure)}. Set the same "
+        "values as the backend before running the worker (ALLOW_INSECURE_DEFAULTS=true is for development and CI only)."
+    )
 
 
 def _refuse_worker_start_without_tombstone_salt(**_kwargs: object) -> None:
@@ -364,6 +407,7 @@ task_postrun.connect(_clear_task_context, weak=False)
 # The salt gate runs on ``celeryd_init`` only — the worker program. Beat
 # schedules, it runs no task and writes no subject reference.
 celeryd_init.connect(_warn_worker_start_on_insecure_defaults, weak=False)
+celeryd_init.connect(_refuse_worker_start_on_default_credentials, weak=False)
 celeryd_init.connect(_refuse_worker_start_without_tombstone_salt, weak=False)
 celeryd_init.connect(_refuse_worker_start_without_log_pseudonym_salt, weak=False)
 # The key gate likewise: beat stores no secret (#1859).

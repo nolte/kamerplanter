@@ -410,6 +410,18 @@ class Settings(BaseSettings):
 
     # REQ-023 Auth
     jwt_secret_key: str = "change-me-in-production-use-openssl-rand-hex-32"
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def _blank_jwt_secret_is_the_placeholder(cls, value: str) -> str:
+        """Load a blank ``JWT_SECRET_KEY`` as the placeholder the start gates refuse (#3239).
+
+        A compose file passes ``${JWT_SECRET_KEY:-}``; with nothing in ``.env`` that
+        is an empty string, which no gate compared against — the API would have
+        signed tokens with an empty HMAC key. Unset and blank now mean the same.
+        """
+        return value if value.strip() else "change-me-in-production-use-openssl-rand-hex-32"
+
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 30

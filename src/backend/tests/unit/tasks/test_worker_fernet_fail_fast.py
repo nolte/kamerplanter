@@ -39,6 +39,9 @@ def _sane_start(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the sibling receivers inert: a valid salt, no DSN, no SDK initialisation."""
     monkeypatch.delenv("SENTRY_DSN", raising=False)
     monkeypatch.setattr(settings, "allow_insecure_defaults", False)  # #3239: the only relaxation
+    monkeypatch.setattr(settings, "jwt_secret_key", "a-real-jwt-secret")  # the #3239 credential gate
+    monkeypatch.setattr(settings, "arangodb_password", "a-real-arango-password")
+    monkeypatch.setattr(settings, "timescaledb_enabled", False)
     monkeypatch.setattr(settings, "erasure_tombstone_salt", "x" * 32)
     monkeypatch.setattr(settings, "log_pseudonym_salt", "l" * 32)  # the #1812 gate
 
