@@ -1,10 +1,10 @@
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, nullcontext
 from datetime import datetime, timedelta
 from typing import Literal
 
 from app.data_access.timescale.aggregate_refresh import DAILY_RETENTION, HOURLY_RETENTION, RAW_RETENTION
-from app.domain.interfaces.observation_repository import IObservationRepository
+from app.domain.interfaces.observation_repository import IObservationRepository, ReadingsWriteLock
 from app.domain.models.observation import (
     AggregatedReading,
     ArchivedReading,
@@ -13,6 +13,13 @@ from app.domain.models.observation import (
     RefreshReach,
     SensorReading,
 )
+
+
+class _NoLock(ReadingsWriteLock):
+    """Without a time-series database there is no lock to lose."""
+
+    def verify(self) -> None:
+        return None
 
 
 class NullObservationRepository(IObservationRepository):
@@ -75,9 +82,9 @@ class NullObservationRepository(IObservationRepository):
         """Without a time-series database no delete owes a refresh."""
         return PendingRefreshRun(refreshed=0, failed=0)
 
-    def writing_readings(self) -> AbstractContextManager[None]:
-        """Nothing to hold off: no refresh is ever pending."""
-        return nullcontext()
+    def writing_readings(self, *, beat: Callable[[], object]) -> AbstractContextManager[ReadingsWriteLock]:
+        """Nothing to hold off: no refresh is ever pending, and no reading is written."""
+        return nullcontext(_NoLock())
 
     def refresh_imported_periods(
         self, *, hourly: tuple[datetime, datetime] | None, daily: tuple[datetime, datetime] | None

@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager
 from datetime import datetime
 from typing import Literal
@@ -90,15 +90,20 @@ class IObservationRepository(ABC):
 
         Rows never tried first, then the one tried longest ago. A refreshed row is removed; a failed one keeps its
         windows with one more attempt, its time and its error. Never refreshes while :meth:`writing_readings` is held
-        anywhere: the run ends ``deferred``. An exception of *stop_on* leaves its row untouched and is re-raised.
+        anywhere, nor beside another worker's refresh: the run ends ``deferred``. An exception of *stop_on* (the
+        task's soft time limit) cancels the running statement, counts an interruption on the row — not a failed
+        attempt — and is re-raised.
         """
 
     @abstractmethod
-    def writing_readings(self) -> AbstractContextManager[None]:
-        """Hold off every pending refresh while a tenant import writes readings and builds their buckets (#3243).
+    def writing_readings(self, *, beat: Callable[[], object]) -> AbstractContextManager[ReadingsWriteLock]:
+        """Hold off every pending refresh and every other import while one tenant import writes readings (#3243).
 
-        A refresh between two pages of an import builds an hour from part of its raw rows, and the import's archived
-        bucket for it is then skipped (measured). Several imports may hold it at once.
+        A refresh between two pages of an import — a pending one, or another import's own — builds an hour from part
+        of its raw rows, and the import's archived bucket for it is then skipped (measured). The lock is exclusive:
+        imports write their readings one after another. Waiting for it calls *beat* (the run's heartbeat) and ends
+        with :class:`ReadingsWriteLockError` after a bound; the held lock is checked with
+        :meth:`ReadingsWriteLock.verify` and once more on leaving.
         """
 
     @abstractmethod
@@ -158,3 +163,15 @@ class IObservationRepository(ABC):
 
 class AggregateLayoutError(RuntimeError):
     """The continuous aggregates are not laid out as the tenant import writes them (F-34 acceptance-5)."""
+
+
+class ReadingsWriteLockError(RuntimeError):
+    """The readings write lock of a tenant import could not be taken in time, or was lost while it wrote (#3243)."""
+
+
+class ReadingsWriteLock(ABC):
+    """The held readings write lock of one tenant import's readings phase (#3243)."""
+
+    @abstractmethod
+    def verify(self) -> None:
+        """Raise :class:`ReadingsWriteLockError` unless the lock is still held (its session still alive)."""

@@ -4,6 +4,7 @@
 -- catch-up task refreshes them (hourly first, then daily) and removes the row once both succeeded.
 -- A CHECK passes on NULL, so each window spells out that both of its ends are set.
 -- Windows only: a refresh rebuilds a time range for every tenant, so no tenant or sensor key is stored.
+-- attempt_count counts failed refreshes, interrupted_count runs the task's soft time limit cut short.
 CREATE TABLE IF NOT EXISTS aggregate_refresh_outbox (
     id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     hourly_start    TIMESTAMPTZ,
@@ -12,6 +13,7 @@ CREATE TABLE IF NOT EXISTS aggregate_refresh_outbox (
     daily_end       TIMESTAMPTZ,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     attempt_count   INTEGER     NOT NULL DEFAULT 0,
+    interrupted_count INTEGER   NOT NULL DEFAULT 0,
     last_attempt_at TIMESTAMPTZ,
     last_error      TEXT,
     CONSTRAINT aggregate_refresh_outbox_hourly_window CHECK (

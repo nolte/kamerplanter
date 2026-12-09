@@ -4026,17 +4026,27 @@ class _ImportedReadings:
         #: #3243 S2: whether the readings write lock is held now, and each write or refresh with that state.
         self.holding = False
         self.held: list[tuple[str, bool]] = []
+        self.verified = 0
+        self.lost_after: int | None = None
 
     def _phase(self) -> str | None:
         return next(iter(self._imports.rows.values())).phase
 
     @contextmanager
-    def writing_readings(self) -> Iterator[None]:
+    def writing_readings(self, *, beat: Any) -> Iterator[Any]:
         self.holding = True
         try:
-            yield
+            yield self
         finally:
             self.holding = False
+
+    def verify(self) -> None:
+        """The held lock's check (#3243 re-review S4); *lost_after* checks pass, then the lock is gone."""
+        self.verified += 1
+        if self.lost_after is not None and self.verified > self.lost_after:
+            from app.domain.interfaces.observation_repository import ReadingsWriteLockError
+
+            raise ReadingsWriteLockError("the connection holding the readings write lock was lost")
 
     def stores_readings(self) -> bool:
         return True
@@ -4172,8 +4182,11 @@ class TestTheImportWritesTheRawReadings:
         assert readings.refreshed == [
             (datetime(2026, 10, 9, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC))
         ]
+        # #3243 re-review S2: then the days inside the daily policy's window (reach NOW - 3 days, rounded up to
+        # 2026-10-09) once more, for a policy run that came between two pages.
         assert readings.daily_refreshed == [
-            (datetime(2026, 10, 9, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC))
+            (datetime(2026, 10, 9, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC)),
+            (datetime(2026, 10, 9, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC)),
         ]
 
     def test_the_cut_off_follows_the_installations_raw_retention(self, world, monkeypatch) -> None:
@@ -4200,7 +4213,12 @@ class TestTheImportWritesTheRawReadings:
         finished = _run(service, _readings_archive(), OWNER_MAPPING)
 
         assert finished.status == "completed"
-        assert readings.phases == [("layout", "readings"), ("write", "readings"), ("refresh", "readings")]
+        assert readings.phases == [
+            ("layout", "readings"),
+            ("write", "readings"),
+            ("refresh", "readings"),
+            ("refresh", "readings"),  # the policy windows once more (#3243 re-review S2)
+        ]
         assert finished.phase is None
 
     def test_without_a_time_series_database_the_import_succeeds_and_says_the_readings_were_skipped(
@@ -4364,8 +4382,10 @@ class TestTheImportWritesTheArchivedBuckets:
         assert readings.refreshed == [
             (datetime(2026, 10, 9, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC))
         ]
+        # #3243 re-review S2: the days inside the daily policy's window once more (from 2026-10-09, NOW - 3 days).
         assert readings.daily_refreshed == [
-            (datetime(2024, 10, 13, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC))
+            (datetime(2024, 10, 13, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC)),
+            (datetime(2026, 10, 9, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC)),
         ]
 
     def test_the_cut_offs_follow_the_installations_hourly_and_daily_retention(self, world, monkeypatch) -> None:
@@ -4490,6 +4510,29 @@ class TestTheImportWritesTheArchivedBuckets:
         assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
         assert released_at_rollback == [True]
 
+    def test_a_lost_readings_write_lock_fails_the_import(self, world, monkeypatch) -> None:
+        """#3243 re-review S4 — the lock's connection died after the first write: the import fails and rolls back
+        instead of ending ``completed`` with a refresh possibly run between its pages."""
+        readings = _ImportedReadings(world.imports)
+        readings.lost_after = 1
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+        assert world.tenant_service.erased
+        assert readings.verified == 2  # checked before each write: the second check found the lock gone
+
+    def test_the_lock_is_checked_before_every_write_and_refresh(self, world, monkeypatch) -> None:
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed"
+        # One check before every write and refresh, and one at the end of the phase.
+        assert readings.verified == len(readings.held) + 1
+
     def test_every_bucket_write_follows_a_heartbeat_in_the_readings_phase(self, world, monkeypatch) -> None:
         """SEC-001 — the ownership check runs before each write; the phase is ``readings`` throughout."""
         readings = _ImportedReadings(world.imports)
@@ -4512,4 +4555,5 @@ class TestTheImportWritesTheArchivedBuckets:
             if step.startswith(("write", "refresh")):
                 assert steps[index - 1] == "beat", steps
         assert {phase for step, phase in readings.phases if step != "beat"} == {"readings"}
-        assert steps.count("write hourly") == steps.count("write daily") == steps.count("refresh") == 1
+        assert steps.count("write hourly") == steps.count("write daily") == 1
+        assert steps.count("refresh") == 2  # the import's periods, then the policy windows (#3243 re-review S2)

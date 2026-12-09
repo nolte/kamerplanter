@@ -58,8 +58,8 @@ class TestNullObservationRepository:
         assert (result.refreshed, result.failed, result.deferred) == (0, 0, False)
 
     def test_without_timescaledb_an_import_holds_no_lock(self):
-        with self.repo.writing_readings():
-            pass
+        with self.repo.writing_readings(beat=lambda: None) as lock:
+            lock.verify()
 
     def test_is_available_returns_false(self):
         assert self.repo.is_available() is False

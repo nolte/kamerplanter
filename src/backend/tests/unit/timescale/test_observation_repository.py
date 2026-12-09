@@ -320,7 +320,8 @@ class TestTheAbandonedImportDelete:
 class _Outbox:
     """A claiming connection over an in-memory outbox: answers the repository's outbox statements.
 
-    Rows are ``[id, hourly_start, hourly_end, daily_start, daily_end, attempt_count, last_error, last_attempt_at]``;
+    Rows are ``[id, hourly_start, hourly_end, daily_start, daily_end, attempt_count, last_error, last_attempt_at,
+    interrupted_count]``;
     *locked* ids are held by another worker (``SKIP LOCKED`` passes them by); *busy* is the readings write lock held
     by an import (``pg_try_advisory_xact_lock`` answers false).
     """
@@ -360,6 +361,12 @@ class _Outbox:
         elif sql.startswith("DELETE FROM aggregate_refresh_outbox"):
             self.rows.remove(by_id[params["id"]])
             self._answer = None
+        elif "interrupted_count = interrupted_count + 1" in sql:
+            row = by_id[params["id"]]
+            row[8] = int(row[8]) + 1
+            self._clock += 1
+            row[7] = self._clock
+            self._answer = (row[8],)
         elif "UPDATE aggregate_refresh_outbox" in sql:
             row = by_id[params["id"]]
             row[5] = int(row[5]) + 1
@@ -392,6 +399,7 @@ def _row(row_id: int, *, hourly: bool = True, daily: bool = True, tried_at: int 
         0 if tried_at is None else 3,
         None,
         tried_at,
+        0,
     ]
 
 
@@ -401,7 +409,7 @@ def outbox_repo(repo, mock_pool):
         mock_pool.connection.return_value.__enter__ = MagicMock(return_value=outbox)
         mock_pool.connection.return_value.__exit__ = MagicMock(return_value=False)
         runs: list[list[tuple[str, datetime, datetime]]] = []
-        repo._run_refreshes = lambda windows: runs.append([(w.view, w.start, w.end) for w in windows])  # type: ignore[method-assign]
+        repo._run_refreshes = lambda windows, *_: runs.append([(w.view, w.start, w.end) for w in windows])  # type: ignore[method-assign]
         return runs
 
     return make
@@ -431,7 +439,7 @@ class TestTheCatchUp:
         runs = outbox_repo(outbox)
         failing = {1}
 
-        def refresh(windows):
+        def refresh(windows, *_):
             runs.append([(w.view, w.start, w.end) for w in windows])
             if windows[0].end == datetime(2026, 11, 1, 1, tzinfo=UTC) and 1 in failing:
                 raise RuntimeError("the time-series database went away")
@@ -488,7 +496,7 @@ class TestTheCatchUp:
         outbox = _Outbox([_row(1), _row(2)])
         runs = outbox_repo(outbox)
 
-        assert repo._drain_pending_refresh(2) is True
+        assert repo._drain_pending_refresh(2) == "done"
 
         assert [row[0] for row in outbox.rows] == [1]
         assert len(runs) == 1
@@ -507,7 +515,7 @@ class TestTheCatchUp:
         outbox = _Outbox([*(_row(i, tried_at=i) for i in range(1, 61)), _row(61)])
         runs = outbox_repo(outbox)
 
-        def refresh(windows):
+        def refresh(windows, *_):
             runs.append([(w.view, w.start, w.end) for w in windows])
             if windows[0].end != datetime(2026, 11, 1, tzinfo=UTC) + timedelta(hours=61):
                 raise RuntimeError("still broken")
@@ -524,7 +532,7 @@ class TestTheCatchUp:
         outbox = _Outbox([_row(i, tried_at=i) for i in range(1, 6)])
         runs = outbox_repo(outbox)
 
-        def refuse(windows):
+        def refuse(windows, *_):
             runs.append([(w.view, w.start, w.end) for w in windows])
             raise RuntimeError("still broken")
 
@@ -551,7 +559,7 @@ class TestTheCatchUp:
         outbox = _Outbox([_row(1)], busy=True)
         runs = outbox_repo(outbox)
 
-        assert repo._drain_pending_refresh(1) is False
+        assert repo._drain_pending_refresh(1) == "deferred"
         assert runs == [] and len(outbox.rows) == 1
 
     def test_every_claim_tries_the_write_lock_first(self, repo, outbox_repo):
@@ -569,7 +577,7 @@ class TestTheCatchUp:
         outbox = _Outbox([_row(1), _row(2)])
         runs = outbox_repo(outbox)
 
-        def slow(windows):
+        def slow(windows, *_):
             runs.append(windows)
             raise TimeLimitError
 
@@ -579,8 +587,39 @@ class TestTheCatchUp:
             repo.process_pending_refreshes(limit=10, stop_on=(TimeLimitError,))
 
         assert len(runs) == 1
-        assert [(row[0], row[5], row[7]) for row in outbox.rows] == [(1, 0, None), (2, 0, None)]
-        assert outbox.rollbacks == 1 and outbox.commits == 0
+        # Row 1 counts an interruption and its time (not a failed attempt); row 2 was not reached.
+        assert [(row[0], row[5], row[7] is not None, row[8]) for row in outbox.rows] == [
+            (1, 0, True, 1),
+            (2, 0, False, 0),
+        ]
+        assert outbox.commits == 1
+
+    def test_a_row_the_time_limit_keeps_interrupting_is_reported_as_stuck(self, repo, outbox_repo):
+        """A refresh longer than the task's limit is cut short on every run: from the second time on it is stuck."""
+        from structlog.testing import capture_logs
+
+        from app.data_access.timescale.observation_repository import STUCK_AFTER_INTERRUPTIONS
+
+        class TimeLimitError(Exception):
+            pass
+
+        outbox = _Outbox([_row(1)])
+        outbox_repo(outbox)
+
+        def slow(windows, *_):
+            raise TimeLimitError
+
+        repo._run_refreshes = slow  # type: ignore[method-assign]
+
+        with capture_logs() as logs:
+            for _ in range(STUCK_AFTER_INTERRUPTIONS):
+                with pytest.raises(TimeLimitError):
+                    repo.process_pending_refreshes(limit=1, stop_on=(TimeLimitError,))
+
+        stuck = [entry for entry in logs if entry["event"] == "aggregate_refresh_pending_stuck"]
+        found = [(entry["reason"], entry["interrupted"]) for entry in stuck]
+        assert found == [("time_limit", STUCK_AFTER_INTERRUPTIONS)]
+        assert outbox.rows[0][5] == 0
 
     def test_a_row_failing_again_and_again_is_reported_as_stuck(self, repo, outbox_repo):
         from structlog.testing import capture_logs
@@ -590,7 +629,7 @@ class TestTheCatchUp:
         outbox = _Outbox([_row(1)])
         outbox_repo(outbox)
 
-        def refuse(windows):
+        def refuse(windows, *_):
             raise RuntimeError("still broken")
 
         repo._run_refreshes = refuse  # type: ignore[method-assign]
@@ -609,25 +648,25 @@ class TestTheCatchUp:
         mock_pool.connection.return_value.__enter__ = MagicMock(side_effect=psycopg.OperationalError("gone"))
         mock_pool.connection.return_value.__exit__ = MagicMock(return_value=False)
 
-        assert repo._drain_pending_refresh(3) is False
+        assert repo._drain_pending_refresh(3) == "failed"
 
     def test_a_drained_row_a_worker_already_removed_counts_as_done(self, repo, outbox_repo):
         outbox = _Outbox([])
         runs = outbox_repo(outbox)
 
-        assert repo._drain_pending_refresh(7) is True
+        assert repo._drain_pending_refresh(7) == "done"
         assert runs == []
 
     def test_a_failed_drain_reports_it_and_keeps_the_row(self, repo, outbox_repo):
         outbox = _Outbox([_row(1)])
         outbox_repo(outbox)
 
-        def refuse(windows):
+        def refuse(windows, *_):
             raise RuntimeError("the time-series database went away")
 
         repo._run_refreshes = refuse  # type: ignore[method-assign]
 
-        assert repo._drain_pending_refresh(1) is False
+        assert repo._drain_pending_refresh(1) == "failed"
         assert outbox.rows[0][5] == 1
 
 
@@ -849,6 +888,14 @@ class _LostConnection:
     def __init__(self) -> None:
         self.closed = False
         self._autocommit = False
+
+    @property
+    def info(self):
+        from types import SimpleNamespace
+
+        from psycopg.pq import TransactionStatus
+
+        return SimpleNamespace(transaction_status=TransactionStatus.UNKNOWN if self.closed else TransactionStatus.IDLE)
 
     @property
     def autocommit(self) -> bool:

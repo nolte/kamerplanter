@@ -438,17 +438,19 @@ def test_fifty_rows_that_keep_failing_do_not_keep_a_newer_row_from_its_refresh(i
 # ── #3243 review S2: the readings write lock between a tenant import and the pending refreshes ──
 
 
-def test_two_imports_hold_the_write_lock_at_once_and_the_catch_up_waits_for_both(installation) -> None:
+def _no_beat() -> None:
+    return None
+
+
+def test_a_catch_up_and_a_drain_during_an_import_are_deferred(installation) -> None:
     repo, name = installation
     repo.delete_by_sensor(GONE_A, GONE)
 
-    with repo.writing_readings():
-        with repo.writing_readings():  # a second import at the same time: no wait
-            assert repo.process_pending_refreshes(limit=10).deferred is True
+    with repo.writing_readings(beat=_no_beat):
         assert repo.process_pending_refreshes(limit=10).deferred is True
         with psycopg.connect(ts.conninfo(name)) as conn:
             row = conn.execute("SELECT id FROM aggregate_refresh_outbox").fetchone()
-        assert row is not None and repo._drain_pending_refresh(int(row[0])) is False
+        assert row is not None and repo._drain_pending_refresh(int(row[0])) == "deferred"
         assert len(_outbox(name)) == 1
 
     after = repo.process_pending_refreshes(limit=10)
@@ -457,17 +459,97 @@ def test_two_imports_hold_the_write_lock_at_once_and_the_catch_up_waits_for_both
     assert _outbox(name) == []
 
 
+def test_two_imports_write_their_readings_one_after_the_other(installation, monkeypatch) -> None:
+    """#3243 re-review S1 — import A's own refresh between two pages of import B left a partial hour (measured), so
+    the readings phases exclude each other; the waiting import keeps its heartbeat going."""
+    import threading
+
+    from app.data_access.timescale import observation_repository
+
+    monkeypatch.setattr(observation_repository, "READINGS_LOCK_BEAT_SECONDS", 0.2)
+    monkeypatch.setattr(observation_repository, "READINGS_LOCK_POLL_SECONDS", 0.05)
+    repo, _name = installation
+    events: list[str] = []
+    b_inside, release_b = threading.Event(), threading.Event()
+
+    def import_b() -> None:
+        with repo.writing_readings(beat=_no_beat):
+            events.append("B writes")
+            b_inside.set()
+            release_b.wait(timeout=10)
+            events.append("B done")
+
+    worker = threading.Thread(target=import_b)
+    worker.start()
+    assert b_inside.wait(timeout=10)
+    beats: list[str] = []
+    threading.Timer(2.0, release_b.set).start()
+
+    with repo.writing_readings(beat=lambda: beats.append("beat")):
+        events.append("A writes")
+    worker.join(timeout=10)
+
+    assert events == ["B writes", "B done", "A writes"]
+    assert len(beats) >= 3  # the stale sweep sees a living run while it waits
+
+
+def test_an_import_that_waits_too_long_for_the_lock_fails(installation, monkeypatch) -> None:
+    from app.data_access.timescale import observation_repository
+    from app.domain.interfaces.observation_repository import ReadingsWriteLockError
+
+    monkeypatch.setattr(observation_repository, "READINGS_LOCK_WAIT", timedelta(seconds=1))
+    repo, _name = installation
+
+    with (
+        repo.writing_readings(beat=_no_beat),
+        pytest.raises(ReadingsWriteLockError),
+        repo.writing_readings(beat=_no_beat),
+    ):
+        pass
+
+
+def _kill_the_write_lock(name: str) -> None:
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as admin:
+        killed = admin.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted"
+        ).fetchall()
+    assert killed, "no backend held the write lock"
+
+
 def test_an_import_whose_connection_dies_releases_the_write_lock(installation) -> None:
-    """A worker killed mid-import: the server ends its session and with it the lock — nothing to clean up."""
+    """A worker killed mid-import: the server ends its session and with it the lock — nothing to clean up (and the
+    phase, if it were still running, fails on leaving)."""
+    from app.domain.interfaces.observation_repository import ReadingsWriteLockError
+
     repo, name = installation
     repo.delete_by_sensor(GONE_A, GONE)
 
-    with repo.writing_readings():
-        with psycopg.connect(ts.conninfo(name), autocommit=True) as admin:
-            admin.execute(
-                "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND mode = 'ShareLock'"
-            )
+    with pytest.raises(ReadingsWriteLockError), repo.writing_readings(beat=_no_beat):
+        assert repo.process_pending_refreshes(limit=10).deferred is True  # the lock is really held
+        _kill_the_write_lock(name)
         assert repo.process_pending_refreshes(limit=10).refreshed == 1
+
+
+def test_a_lost_lock_connection_is_noticed_by_the_import(installation) -> None:
+    """#3243 re-review S4 — the lock connection idles for the whole phase and can die unnoticed (an idle timeout, a
+    pooler, a firewall): the import checks it, and a lost lock fails the import."""
+    from app.domain.interfaces.observation_repository import ReadingsWriteLockError
+
+    repo, name = installation
+
+    with pytest.raises(ReadingsWriteLockError), repo.writing_readings(beat=_no_beat) as lock:
+        lock.verify()
+        _kill_the_write_lock(name)
+        lock.verify()
+
+
+def test_a_lock_lost_after_the_last_check_fails_the_phase_on_leaving(installation) -> None:
+    from app.domain.interfaces.observation_repository import ReadingsWriteLockError
+
+    repo, name = installation
+
+    with pytest.raises(ReadingsWriteLockError), repo.writing_readings(beat=_no_beat):
+        _kill_the_write_lock(name)
 
 
 def test_an_import_starting_during_a_refresh_waits_for_it_and_a_refresh_never_waits_for_an_import(
@@ -486,7 +568,7 @@ def test_an_import_starting_during_a_refresh_waits_for_it_and_a_refresh_never_wa
     states: list[bool] = []
 
     def import_starts():
-        with repo.writing_readings():
+        with repo.writing_readings(beat=_no_beat):
             acquired.set()
 
     importer = threading.Thread(target=import_starts)
@@ -504,3 +586,62 @@ def test_an_import_starting_during_a_refresh_waits_for_it_and_a_refresh_never_wa
 
     assert states and not any(states)
     assert acquired.is_set()
+
+
+# ── #3243 re-review B1: the soft time limit, raised by a signal inside the running refresh statement ──
+
+
+class _SoftTimeLimit(Exception):  # noqa: N818 - stands for celery's SoftTimeLimitExceeded
+    pass
+
+
+def test_the_soft_time_limit_cancels_the_running_refresh_and_counts_no_failed_attempt(
+    installation, monkeypatch
+) -> None:
+    """The limit arrives as a signal while the refresh statement runs (as Celery's prefork pool delivers it). The run
+    ends with that exception, the statement is cancelled on the server before the locks go, the row counts an
+    interruption — not a failed attempt — and its time moves it behind rows not tried since."""
+    import signal
+    import time
+
+    from structlog.testing import capture_logs
+
+    from app.data_access.timescale import observation_repository
+
+    repo, name = installation
+    repo.delete_by_sensor(GONE_A, GONE)
+    real = observation_repository.refresh_aggregate_bounded
+
+    def long_refresh(conn, *args, **kwargs):
+        conn.execute("SELECT pg_sleep(20) /* a long refresh_continuous_aggregate */")
+        return real(conn, *args, **kwargs)
+
+    def soft_limit(_signum, _frame):
+        raise _SoftTimeLimit
+
+    monkeypatch.setattr(observation_repository, "refresh_aggregate_bounded", long_refresh)
+    previous = signal.signal(signal.SIGALRM, soft_limit)
+    started = time.monotonic()
+    signal.setitimer(signal.ITIMER_REAL, 1.0)
+    try:
+        with capture_logs() as logs, pytest.raises(_SoftTimeLimit):
+            repo.process_pending_refreshes(limit=10, stop_on=(_SoftTimeLimit,))
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+    assert time.monotonic() - started < 10
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        running = conn.execute(
+            "SELECT state FROM pg_stat_activity WHERE query LIKE 'SELECT pg_sleep(20)%%' AND state = 'active'"
+        ).fetchall()
+        row = conn.execute(
+            "SELECT attempt_count, interrupted_count, last_attempt_at IS NOT NULL, last_error "
+            "FROM aggregate_refresh_outbox"
+        ).fetchone()
+    assert running == []
+    assert row == (0, 1, True, None)
+    events = [entry["event"] for entry in logs]
+    assert "aggregate_refresh_after_change_failed" not in events
+    assert "aggregate_refresh_pending_failed" not in events
+    assert "aggregate_refresh_pending_interrupted" in events

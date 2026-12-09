@@ -162,6 +162,7 @@ from app.domain.engines.tenant_readings_engine import (
     RawReadingsImport,
     imported_refresh_periods,
     layer_cutoffs,
+    policy_window_refresh_periods,
     readings_cutoff,
     retained_from,
 )
@@ -2106,31 +2107,39 @@ class TenantExportService:
             cutoff=retained_from(retentions.raw, timedelta(hours=1), now=now),
             now=now,
         )
+        reach = self._readings.refresh_reach(now=now)
         buckets = ArchivedBucketsImport(
             target_tenant_key=engine.target_tenant_key,
             sensor_keys=sensors,
             cutoffs=cutoffs,
-            reach=self._readings.refresh_reach(now=now),
+            reach=reach,
             now=now,
         )
-        # #3243 S2: no refresh a delete left pending runs from the first page to the import's own refresh — one between
-        # two pages builds an hour from part of its raw rows, and the archived bucket of that hour is then skipped.
-        # The import's own refresh does not take the lock; a pending one runs after it, from all rows (harmless).
-        with self._readings.writing_readings():
+        # #3243: no other refresh runs from the first page to the import's own refreshes — not a refresh a delete left
+        # pending, not another import's own. One between two pages builds an hour (or day) from part of its rows, and
+        # the archived bucket of it is then skipped (measured). The lock is exclusive: readings phases of imports run
+        # one after another; waiting for it keeps the heartbeat going. A refresh after the import is harmless.
+        with self._readings.writing_readings(beat=beat) as lock:
+
+            def held() -> None:
+                # The heartbeat (SEC-001), and the lock still held: its idle connection may have died unnoticed.
+                beat()
+                lock.verify()
+
             with closing(
                 iter_archive_readings(source, page_size=READINGS_PAGE_SIZE, page_bytes=READINGS_PAGE_BYTES)
             ) as pages:
                 for page in pages:
                     rows_to_write = plan.rows_to_write(page)
                     buckets_to_write = buckets.buckets_to_write(page)
-                    # The heartbeat is the ownership check (SEC-001): a run the stale sweep took over stops here, before
-                    # it writes rows under a tenant the sweep is erasing — not after. Before every write.
-                    beat()
+                    # The heartbeat is the ownership check (SEC-001): a run the stale sweep took over stops here,
+                    # before it writes rows under a tenant the sweep is erasing — not after. Before every write.
+                    held()
                     if rows_to_write:
                         self._readings.insert_batch(rows_to_write)
                     for series, batch in buckets_to_write.items():
                         if batch:
-                            beat()
+                            held()
                             buckets.record_written(
                                 series, len(batch), self._readings.insert_archived_buckets(series, batch)
                             )
@@ -2138,9 +2147,14 @@ class TenantExportService:
                 plan, buckets, raw_cut=raw_cut, daily_from=cutoffs.daily_built_from if cutoffs is not None else raw_cut
             )
             if hourly is not None or daily is not None:
-                beat()
+                held()
                 self._readings.refresh_imported_periods(hourly=hourly, daily=daily)
-                beat()
+            # TimescaleDB's own policy jobs take no lock: rebuild what they may have built between two pages.
+            policy_hourly, policy_daily = policy_window_refresh_periods(plan, buckets, reach=reach)
+            if policy_hourly is not None or policy_daily is not None:
+                held()
+                self._readings.refresh_imported_periods(hourly=policy_hourly, daily=policy_daily)
+            held()
         report = {**plan.report(), **buckets.report()}
         logger.info(
             "tenant_import.readings_written",
