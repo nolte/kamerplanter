@@ -295,20 +295,30 @@ describe('start refusals (F-17)', () => {
   });
 });
 
-describe('isWrittenReportEntry (F-16)', () => {
-  it('counts collections, edges, members and imported raw readings as written', () => {
-    for (const key of ['sites', 'edges:contains', 'members', 'objects', 'readings:raw']) {
+describe('isWrittenReportEntry (F-16, F-34)', () => {
+  it('counts collections, edges, members and imported readings as written', () => {
+    for (const key of [
+      'sites',
+      'edges:contains',
+      'members',
+      'objects',
+      'readings:raw',
+      'readings:hourly',
+      'readings:daily',
+    ]) {
       expect(isWrittenReportEntry(key)).toBe(true);
     }
   });
 
-  it('never counts skipped rows, parts not imported or cleared references', () => {
+  it('never counts skipped or rebuilt rows, parts not imported or cleared references', () => {
     for (const key of [
       'skipped:readings:raw:before_cutoff',
       'skipped:readings:raw:unknown_sensor',
       'skipped:no_timeseries_database:timeseries/readings.csv',
-      'not_imported:readings:hourly',
-      'not_imported:readings:daily',
+      'not_imported:timeseries/other.csv',
+      'rebuilt:readings:hourly',
+      'rebuilt:readings:daily',
+      'skipped:readings:hourly:before_cutoff',
       'nulled_references',
     ]) {
       expect(isWrittenReportEntry(key)).toBe(false);

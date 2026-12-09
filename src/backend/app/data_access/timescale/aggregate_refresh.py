@@ -59,6 +59,16 @@ RAW_RETENTION = timedelta(days=90)
 #: 730 days is never longer than the policy keeps, so the bound errs on the safe side.
 HOURLY_RETENTION = timedelta(days=730)
 
+#: Daily buckets are dropped after ``INTERVAL '5 years'`` — 1826 or 1827 days; 1825 days is never longer (F-34).
+DAILY_RETENTION = timedelta(days=1825)
+
+#: Per relation: the retention migration 003 gives it, the fallback when no policy is found.
+RETENTION: dict[str, timedelta] = {
+    "sensor_readings": RAW_RETENTION,
+    "sensor_hourly": HOURLY_RETENTION,
+    "sensor_daily": DAILY_RETENTION,
+}
+
 #: Per aggregate: the retention of the level it is built from, and its bucket width (migration 002).
 _SOURCE_RETENTION: dict[str, timedelta] = {
     "sensor_hourly": RAW_RETENTION,
@@ -69,6 +79,11 @@ _SOURCE_RETENTION: dict[str, timedelta] = {
 _END_OFFSET: dict[str, timedelta] = {
     "sensor_hourly": timedelta(hours=1),
     "sensor_daily": timedelta(days=1),
+}
+#: Per aggregate: the ``start_offset`` of its refresh policy (migration 002) -- how far back each run reaches.
+_START_OFFSET: dict[str, timedelta] = {
+    "sensor_hourly": timedelta(hours=3),
+    "sensor_daily": timedelta(days=3),
 }
 _BUCKET_WIDTH: dict[str, timedelta] = {
     "sensor_hourly": timedelta(hours=1),
@@ -116,6 +131,20 @@ WHERE config ? 'mat_hypertable_id'
 """
 
 
+#: The ``start_offset`` of the refresh policy of each aggregate, read like :data:`_END_OFFSET_SQL`. A ``NULL``
+#: start_offset reaches back to the first bucket.
+_START_OFFSET_SQL = """
+SELECT hypertable_name,
+       CASE WHEN config ? 'start_offset' AND config->>'start_offset' IS NOT NULL THEN
+           EXTRACT(EPOCH FROM (%(now)s::timestamptz - (%(now)s::timestamptz - (config->>'start_offset')::interval)))
+       END
+FROM timescaledb_information.jobs
+WHERE config ? 'mat_hypertable_id'
+  AND hypertable_schema = current_schema()
+  AND hypertable_name = ANY(%(views)s)
+"""
+
+
 @dataclass(frozen=True)
 class RefreshWindow:
     """A refresh window that stays inside the retention of the aggregate's source level."""
@@ -125,30 +154,53 @@ class RefreshWindow:
     end: datetime
 
 
-def effective_source_retentions(conn: psycopg.Connection, *, now: datetime) -> dict[str, timedelta]:
-    """The retention of each aggregate's source level as the database enforces it, ``{view: duration}``.
+def effective_retentions(
+    conn: psycopg.Connection, *, now: datetime, relations: tuple[str, ...] = tuple(RETENTION)
+) -> dict[str, timedelta]:
+    """The retention of each of *relations* as the database enforces it, ``{relation: duration}`` (F-34).
 
-    Read from the ``policy_retention`` jobs (``timescaledb_information.jobs``; a retention policy on the
-    continuous aggregate ``sensor_hourly`` is listed under that name, measured on 2.32.1). A source without a
-    retention policy keeps the module's constant. Several policies on one relation cannot exist
-    (``add_retention_policy`` refuses a second); the shortest is taken anyway.
+    By default ``sensor_readings`` (raw), ``sensor_hourly`` and ``sensor_daily``, read from the ``policy_retention``
+    jobs (``timescaledb_information.jobs``; a retention policy on a continuous aggregate is listed under the view's
+    name, measured on 2.32). A relation without a retention policy keeps the constant of :data:`RETENTION`.
+    Several policies on one relation cannot exist (``add_retention_policy`` refuses a second); the shortest is
+    taken anyway. Only *relations* are read: a policy elsewhere that has no readable age does not concern the
+    caller (F-34 review: the refreshes after a delete need only the source levels).
 
     Raises:
-        RuntimeError: a retention policy on a source has no ``drop_after`` (``drop_created_before`` drops by
-            chunk creation time, which says nothing about the data's age). The constant could be longer than
-            what that policy keeps, and a refresh beyond the kept rows deletes other tenants' buckets -- so
-            no refresh is better than a guessed one; the caller logs and re-raises.
+        ValueError: a relation that is not one of :data:`RETENTION`.
+        RuntimeError: a retention policy of one of *relations* has no ``drop_after`` (``drop_created_before`` drops
+            by chunk creation time, which says nothing about the data's age; TimescaleDB 2.32 accepts it on a
+            continuous aggregate, measured). The constant could be longer than what that policy keeps, and a
+            refresh beyond the kept rows deletes other tenants' buckets -- so no refresh (and no import cut-off)
+            is better than a guessed one; the caller logs and re-raises.
     """
     _require_aware("now", now)
+    unknown = sorted(set(relations) - RETENTION.keys())
+    if unknown:
+        msg = f"no retention is known for {unknown}"
+        raise ValueError(msg)
     found: dict[str, timedelta] = {}
-    rows = conn.execute(_RETENTION_SQL, {"now": now, "relations": list(SOURCE_RELATION.values())}).fetchall()
+    rows = conn.execute(_RETENTION_SQL, {"now": now, "relations": list(relations)}).fetchall()
     for relation, seconds in rows:
         if seconds is None:
             msg = f"the retention policy of {relation} has no drop_after; its kept range cannot be read"
             raise RuntimeError(msg)
         duration = timedelta(seconds=float(seconds))
         found[relation] = min(found.get(relation, duration), duration)
-    return {view: found.get(relation, _SOURCE_RETENTION[view]) for view, relation in SOURCE_RELATION.items()}
+    return {relation: found.get(relation, RETENTION[relation]) for relation in relations}
+
+
+def effective_source_retentions(conn: psycopg.Connection, *, now: datetime) -> dict[str, timedelta]:
+    """The retention of each aggregate's source level as the database enforces it, ``{view: duration}``.
+
+    :func:`effective_retentions` of the relation each aggregate is built from (:data:`SOURCE_RELATION`) -- only
+    those: a retention policy on ``sensor_daily`` that the refresh cannot read never blocks a refresh (F-34 review).
+
+    Raises:
+        RuntimeError: As :func:`effective_retentions`.
+    """
+    retentions = effective_retentions(conn, now=now, relations=tuple(dict.fromkeys(SOURCE_RELATION.values())))
+    return {view: retentions[relation] for view, relation in SOURCE_RELATION.items()}
 
 
 def effective_end_offsets(conn: psycopg.Connection, *, now: datetime) -> dict[str, timedelta]:
@@ -161,6 +213,19 @@ def effective_end_offsets(conn: psycopg.Connection, *, now: datetime) -> dict[st
     found = dict(_END_OFFSET)
     for view, seconds in conn.execute(_END_OFFSET_SQL, {"now": now, "views": list(_END_OFFSET)}).fetchall():
         found[view] = timedelta(seconds=float(seconds)) if seconds is not None else timedelta(0)
+    return found
+
+
+def effective_start_offsets(conn: psycopg.Connection, *, now: datetime) -> dict[str, timedelta | None]:
+    """The ``start_offset`` of each aggregate's refresh policy as the database runs it, ``{view: duration}``.
+
+    A view without a refresh policy keeps the module's constant (migration 002); a policy without a start offset
+    (``NULL``) reaches back to the first bucket, so ``None`` (F-34 review 2, N2).
+    """
+    _require_aware("now", now)
+    found: dict[str, timedelta | None] = dict(_START_OFFSET)
+    for view, seconds in conn.execute(_START_OFFSET_SQL, {"now": now, "views": list(_START_OFFSET)}).fetchall():
+        found[view] = timedelta(seconds=float(seconds)) if seconds is not None else None
     return found
 
 

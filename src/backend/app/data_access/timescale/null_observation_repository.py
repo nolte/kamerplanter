@@ -1,9 +1,16 @@
 from collections.abc import Generator
 from datetime import datetime, timedelta
+from typing import Literal
 
-from app.data_access.timescale.aggregate_refresh import RAW_RETENTION
+from app.data_access.timescale.aggregate_refresh import DAILY_RETENTION, HOURLY_RETENTION, RAW_RETENTION
 from app.domain.interfaces.observation_repository import IObservationRepository
-from app.domain.models.observation import AggregatedReading, ArchivedReading, SensorReading
+from app.domain.models.observation import (
+    AggregatedReading,
+    ArchivedReading,
+    ReadingRetentions,
+    RefreshReach,
+    SensorReading,
+)
 
 
 class NullObservationRepository(IObservationRepository):
@@ -57,14 +64,27 @@ class NullObservationRepository(IObservationRepository):
     ) -> int:
         return 0
 
-    def delete_by_tenant(self, tenant_key: str) -> int:
+    def delete_by_tenant(self, tenant_key: str, *, abandoned_import: bool) -> int:
         return 0
 
-    def raw_retention(self, *, now: datetime) -> timedelta:
-        return RAW_RETENTION
-
-    def refresh_imported_period(self, first: datetime, last: datetime) -> None:
+    def refresh_imported_periods(
+        self, *, hourly: tuple[datetime, datetime] | None, daily: tuple[datetime, datetime] | None
+    ) -> None:
         pass
+
+    def retentions(self, *, now: datetime, with_daily: bool) -> ReadingRetentions:
+        return ReadingRetentions(
+            raw=RAW_RETENTION, hourly=HOURLY_RETENTION, daily=DAILY_RETENTION if with_daily else None
+        )
+
+    def refresh_reach(self, *, now: datetime) -> RefreshReach:
+        return RefreshReach(hourly=now - timedelta(hours=3), daily=now - timedelta(days=3))
+
+    def require_aggregate_layout(self) -> None:
+        pass
+
+    def insert_archived_buckets(self, series: Literal["hourly", "daily"], buckets: list[AggregatedReading]) -> int:
+        return 0
 
     def stores_readings(self) -> bool:
         """Nothing written here is kept: an import reports its readings as skipped, not as imported."""

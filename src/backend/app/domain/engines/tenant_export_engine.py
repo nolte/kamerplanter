@@ -56,13 +56,14 @@ import zipfile
 import zlib
 from collections.abc import Generator, Iterable, Iterator
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import IO, Any, Literal
 
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
 
 from app.common.csv_export import FORMULA_PREFIXES, csv_number, csv_text
+from app.common.datetimes import floor_utc
 from app.domain.engines.erasure_engine import ErasureEngine
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.models.observation import READING_METADATA_MAX_CHARS, ArchivedReading
@@ -1461,6 +1462,11 @@ _READINGS_FLOATS = ("value", "quality_score", "raw_value", "avg_value", "min_val
 #: through the import, so it refuses the archive in the check instead.
 _RAW_TEXT_WIDTH = {"sensor_key": 64, "sensor_type": 50, "unit": 20, "source": 50}
 _AGGREGATE_VALUES = ("avg_value", "min_value", "max_value", "sample_count")
+#: The largest ``sample_count`` an hourly bucket can hold (``bigint``, measured on TimescaleDB 2.32).
+_MAX_SAMPLE_COUNT = 2**63 - 1
+#: The width of an archived bucket per series (``time_bucket`` of migration 002) and its name in a refusal.
+_BUCKET_WIDTH = {"hourly": timedelta(hours=1), "daily": timedelta(days=1)}
+_BUCKET_UNIT = {"hourly": "hour", "daily": "day"}
 
 
 class _Digesting(io.RawIOBase):
@@ -1513,6 +1519,8 @@ def _survey_readings(text: Iterable[str], part: str) -> TenantArchiveReadings:
                 survey.first_raw = reading.time
         elif reading.series == "hourly":
             survey.hourly_rows += 1
+            if survey.first_hourly is None or reading.time < survey.first_hourly:
+                survey.first_hourly = reading.time
         else:
             survey.daily_rows += 1
     return survey
@@ -1598,8 +1606,18 @@ def _reading_row(cells: dict[str, str], part: str, row: int) -> ArchivedReading:
         for column, width in _RAW_TEXT_WIDTH.items():
             if len(getattr(reading, column) or "") > width:
                 raise refuse(f"{column} is longer than {width} characters")
-    elif any(getattr(reading, column) is None for column in _AGGREGATE_VALUES):
-        raise refuse("an hourly or daily value needs avg, min, max and sample count")
+    else:
+        if any(getattr(reading, column) is None for column in _AGGREGATE_VALUES):
+            raise refuse("an hourly or daily value needs avg, min, max and sample count")
+        # F-34: the import writes the bucket as it stands — a count the aggregates can hold, a type their column takes.
+        if not 1 <= (reading.sample_count or 0) <= _MAX_SAMPLE_COUNT:
+            raise refuse("the sample count of an hourly or daily value lies outside 1 to 2^63-1")
+        if len(reading.sensor_type) > _RAW_TEXT_WIDTH["sensor_type"]:
+            raise refuse(f"sensor_type is longer than {_RAW_TEXT_WIDTH['sensor_type']} characters")
+        # The aggregates bucket by whole UTC hours and days (``time_bucket``, migration 002), so every exported bucket
+        # starts on one. A bucket that does not would be written beside the real one, unseen by the duplicate check.
+        if reading.time != floor_utc(reading.time, _BUCKET_WIDTH[reading.series]):
+            raise refuse(f"the {reading.series} bucket does not start on a whole UTC {_BUCKET_UNIT[reading.series]}")
     return reading
 
 

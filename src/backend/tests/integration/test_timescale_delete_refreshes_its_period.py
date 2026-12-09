@@ -149,7 +149,7 @@ def test_deleting_a_tenant_refreshes_its_period_and_keeps_every_row_of_the_other
     assert _rows(name, GONE)["sensor_hourly"] > 0
     assert any(b[0] < _day(-100) for b in _of(before, GONE)["sensor_hourly"])  # older than the raw retention
 
-    removed = repo.delete_by_tenant(GONE)
+    removed = repo.delete_by_tenant(GONE, abandoned_import=False)
 
     assert removed == 2 * 3 * 24 * 2
     assert _rows(name, GONE) == {"sensor_readings": 0, "sensor_hourly": 0, "sensor_daily": 0}
@@ -194,7 +194,7 @@ def test_a_delete_of_nothing_refreshes_nothing(installation, recorded_refreshes)
     repo, name = installation
     before = ts.aggregate_snapshot(name)
 
-    assert repo.delete_by_tenant("ten-unknown") == 0
+    assert repo.delete_by_tenant("ten-unknown", abandoned_import=False) == 0
 
     assert recorded_refreshes == []
     assert ts.aggregate_snapshot(name) == before
@@ -263,7 +263,7 @@ def test_a_delete_does_not_refresh_daily_values_past_the_effective_hourly_retent
     assert hourly_left == [(GONE, 5)]  # the fixture: ten-kept's hourly rows are gone, ten-del's are there
     assert [row[0] for row in kept_before] == [kept_day]
 
-    assert repo.delete_by_tenant(GONE) == 1  # its one raw row of two days ago, and every bucket
+    assert repo.delete_by_tenant(GONE, abandoned_import=False) == 1  # its one raw row of two days ago, and every bucket
 
     with psycopg.connect(ts.conninfo(name)) as conn:
         kept_after = conn.execute(

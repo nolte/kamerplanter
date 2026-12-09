@@ -138,7 +138,7 @@ def test_the_seed_materialises_what_the_defect_is_about(seeded):
 def test_tenant_erasure_step_removes_every_aggregate_bucket_of_the_tenant(seeded):
     repo, name = seeded
 
-    result = _tenant_service(repo)._purge_tenant_readings(GONE)
+    result = _tenant_service(repo)._purge_tenant_readings(GONE, abandoned_import=False)
 
     assert result == {"timeseries_rows_removed": 4}
     assert _raw(name, GONE) == 0
@@ -149,7 +149,7 @@ def test_tenant_erasure_step_removes_every_aggregate_bucket_of_the_tenant(seeded
 def test_tenant_erasure_leaves_another_tenants_history_untouched(seeded):
     repo, name = seeded
 
-    _tenant_service(repo)._purge_tenant_readings(GONE)
+    _tenant_service(repo)._purge_tenant_readings(GONE, abandoned_import=False)
 
     # Including the buckets whose raw rows are long gone: they are the history the
     # retention design keeps, and a refresh over the whole range would drop them.
@@ -164,7 +164,7 @@ def test_tenant_erasure_removes_aggregates_whose_raw_rows_are_already_gone(seede
     with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
         conn.execute("DELETE FROM sensor_readings WHERE tenant_key = %s", (GONE,))
 
-    result = _tenant_service(repo)._purge_tenant_readings(GONE)
+    result = _tenant_service(repo)._purge_tenant_readings(GONE, abandoned_import=False)
 
     assert result == {"timeseries_rows_removed": 0}
     assert _buckets(name, "sensor_hourly", GONE) == 0
@@ -207,7 +207,7 @@ def test_an_empty_tenant_key_still_deletes_nothing(seeded):
     repo, name = seeded
 
     with pytest.raises(ValueError):
-        repo.delete_by_tenant("")
+        repo.delete_by_tenant("", abandoned_import=False)
 
     assert _buckets(name, "sensor_hourly", GONE) == 2 * len(AGES)
 
@@ -217,7 +217,7 @@ def test_a_later_refresh_does_not_disturb_the_other_tenants_daily_buckets(seeded
     repo, name = seeded
     before = _daily_values(name, KEPT)
 
-    _tenant_service(repo)._purge_tenant_readings(GONE)
+    _tenant_service(repo)._purge_tenant_readings(GONE, abandoned_import=False)
     with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
         conn.execute("CALL refresh_continuous_aggregate('sensor_daily', NULL, NULL)")
 

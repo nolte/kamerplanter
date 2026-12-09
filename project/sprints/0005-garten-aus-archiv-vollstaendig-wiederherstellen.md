@@ -171,7 +171,7 @@ ein Feature zu blockieren: ob die Grenze für `manifest.json` steigen soll
 - [F-17](../features/tenant-import-preflight.md) — status: done
 - [F-33](../features/tenant-import-list.md) — status: done
 - [F-16](../features/tenant-readings-import.md) — status: done
-- [F-34](../features/tenant-readings-aggregates-import.md) — status: ready
+- [F-34](../features/tenant-readings-aggregates-import.md) — status: in_progress
 
 ## Out of scope
 
