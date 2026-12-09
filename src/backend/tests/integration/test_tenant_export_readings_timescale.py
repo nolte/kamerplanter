@@ -20,8 +20,11 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import zipfile
 from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Any
 
 import psycopg
 import pytest
@@ -30,11 +33,14 @@ from app.common.async_bridge import run_async
 from app.common.datetimes import now_utc
 from app.data_access.timescale.observation_repository import TimescaleObservationRepository
 from app.data_access.timescale.schema import ensure_timescale_schema
+from app.domain.services.tenant_export_service import StepUpFactors
 from tests.integration.test_tenant_export_roundtrip import (
     LEAD,
     _database,
     _export,
     _grant,
+    _person,
+    _put,
     _request_and_run,
     _seed_catalogue,
     _seed_tenant,
@@ -234,14 +240,14 @@ def installation():
     pool.close()
 
 
-def _seed_sensors(db) -> None:
+def _seed_sensors(db, tenant: str = GARDEN) -> None:
     for sensor in ("s1", "s2"):
         db.collection("sensors").insert(
             {
-                "_key": f"{GARDEN}-{sensor}",
+                "_key": f"{tenant}-{sensor}",
                 "name": f"Thermometer {sensor}",
                 "metric_type": "temperature",
-                "site_key": f"{GARDEN}-site",
+                "site_key": f"{tenant}-site",
             }
         )
 
@@ -341,25 +347,40 @@ def test_the_import_restores_the_raw_readings_from_the_cut_off_to_the_new_sensor
     )
     assert sorted((key, time, value) for key, time, value in written) == expected
     assert len(written) == 150
-    # acceptance-2 and -6: the report counts each reason and names the archive's aggregates as not imported.
+    # acceptance-2 and -6: the report counts each reason. Since F-34 the archive's buckets are no longer "not
+    # imported": the first, partial day's hourly buckets lie before the raw cut-off and are written as archived,
+    # every later one is rebuilt from the raw rows, the GONE sensor's are skipped.
     report = finished.report
     assert report["readings:raw"] == 150
     assert report["skipped:readings:raw:before_cutoff"] == 2  # the first, partial day
     assert report["skipped:readings:raw:unknown_sensor"] == 2
-    assert report["not_imported:readings:hourly"] == sum(1 for row in part if row["series"] == "hourly") > 0
-    assert report["not_imported:readings:daily"] == sum(1 for row in part if row["series"] == "daily") > 0
+    hourly_rows = [row for row in part if row["series"] == "hourly"]
+    gone = sum(1 for row in hourly_rows if row["sensor_key"] == GONE_SENSOR)
+    assert report["readings:hourly"] == 2
+    assert report["skipped:readings:hourly:unknown_sensor"] == gone == 2
+    assert report["rebuilt:readings:hourly"] == len(hourly_rows) - 2 - gone > 0
+    assert report["readings:daily"] == 0  # every archived day lies inside the hourly retention: rebuilt
+    assert report["rebuilt:readings:daily"] + report["skipped:readings:daily:unknown_sensor"] == sum(
+        1 for row in part if row["series"] == "daily"
+    )
+    assert not any(key.startswith("not_imported:readings") for key in report)
     # acceptance-4: hourly and daily values of the new tenant, built from its raw rows, for the imported period.
     hourly = repo.query_hourly(s1, cutoff, _day(-1), tenant_key=new_tenant)
     assert len(hourly) == 24 and {bucket.sample_count for bucket in hourly} == {6}
     [daily] = repo.query_daily(s1, cutoff, _day(-1), tenant_key=new_tenant)
     assert daily.sample_count == 144
-    assert repo.query_hourly(s1, _day(-3), cutoff, tenant_key=new_tenant) == []  # nothing before the cut-off
+    # F-34: before the raw cut-off the archive's own hourly buckets, and the day built from them.
+    first_day = repo.query_hourly(s1, _day(-3), cutoff, tenant_key=new_tenant)
+    assert sorted((b.avg_value, b.sample_count) for b in first_day) == [(1.0, 1), (2.0, 1)]
+    [first_daily] = repo.query_daily(s1, _day(-3), cutoff, tenant_key=new_tenant)
+    assert (first_daily.avg_value, first_daily.sample_count) == (1.5, 2)
     assert len(repo.query_hourly(s2, _day(-1), _day(0), tenant_key=new_tenant)) == 6
-    # The import refreshed only the imported raw period: no hourly window before the cut-off, no daily one outside.
+    # The import refreshed sensor_hourly only over the imported raw period, sensor_daily only from the first written
+    # hourly day (F-34) on — nothing outside.
     assert recorded_refreshes, "the import built no buckets"
     last_day_end = _day(0)
     for view, start, end in recorded_refreshes:
-        assert start >= cutoff, (view, start)
+        assert start >= (cutoff if view == "sensor_hourly" else _day(-3)), (view, start)
         assert end <= last_day_end, (view, end)
     # No mark of the import left open — read from TimescaleDB's own invalidation logs.
     assert ts.new_marks(marks, ts.open_marks(name)) == []
@@ -464,3 +485,675 @@ def test_a_failed_import_the_sweep_removes_leaves_no_reading_and_no_mark(install
     assert ts.aggregate_snapshot(name) == before
     ts.refresh_within_retention(name)
     assert ts.aggregate_snapshot(name) == before
+
+
+# ── F-34 (#3140): the archived hourly and daily buckets are restored inside the target's retentions ──
+#
+# The source is its own installation (its own TimescaleDB database), fully refreshed while its raw rows existed and
+# then aged by the raw retention — so its archive carries every layer. The target is another database. Every
+# expectation below is computed here, from the archive and from literal retentions with calendar arithmetic (as
+# PostgreSQL does it for ``'2 years'``), never from the production helpers (``effective_*``, ``*_cutoff``).
+
+F34_GARDEN, NEIGHBOUR, THIRD = "ten-f34g", "ten-f34n", "ten-f34c"
+F34_GONE = "f34g-gone"  # buckets of the garden under a key that is no sensor of the archive
+REL = 1e-9
+
+#: ``(days ago, sensor, hours)`` of the garden's history whose raw rows the source's retention has removed.
+_AGED = (
+    (1900, "s1", 2),  # older than the daily retention: skipped
+    (900, "s1", 4),  # daily only inside the retention: written as archived
+    (735, "s1", 2),  # hourly before the hourly cut-off (skipped), daily written as archived
+    (700, "s1", 3),  # hourly written as archived, daily rebuilt from it
+    (300, "s2", 3),
+    (200, "s1", 6),
+    (200, "gone", 1),
+)
+
+
+def _value(days: int, hour: int, minute: int) -> float:
+    return 10.0 + hour + minute / 7 + days / 1000
+
+
+def _f34_history() -> list[tuple[datetime, str, str, float]]:
+    """The garden's raw rows: aged history, a partial first day 40 days ago, two full recent days."""
+    rows: list[tuple[datetime, str, str, float]] = []
+    for days, sensor, hours in _AGED:
+        key = F34_GONE if sensor == "gone" else f"{F34_GARDEN}-{sensor}"
+        for hour in range(hours):
+            for minute in (5, 35):
+                rows.append(
+                    (_day(-days) + timedelta(hours=hour, minutes=minute), F34_GARDEN, key, _value(days, hour, minute))
+                )
+    s1, s2 = f"{F34_GARDEN}-s1", f"{F34_GARDEN}-s2"
+    rows += [(_day(-40) + timedelta(hours=10, minutes=m), F34_GARDEN, s1, 3.0 + m / 9) for m in (0, 30, 60)]
+    rows += [(_day(-5) + timedelta(minutes=10 * i), F34_GARDEN, s1, 10.0 + i / 7) for i in range(144)]
+    rows += [(_day(-4) + timedelta(hours=h, minutes=30), F34_GARDEN, s2, 30.0 + h / 3) for h in range(6)]
+    rows += [(_day(-5) + timedelta(hours=2), F34_GARDEN, F34_GONE, 99.0)]
+    return rows
+
+
+def _years_ago(now: datetime, years: int) -> datetime:
+    try:
+        return now.replace(year=now.year - years)
+    except ValueError:  # 29 February
+        return now.replace(year=now.year - years, day=28)
+
+
+def _day_start_after(edge: datetime) -> datetime:
+    start = edge.replace(hour=0, minute=0, second=0, microsecond=0)
+    return start if start == edge else start + timedelta(days=1)
+
+
+def _oracle_cutoffs(
+    now: datetime, first_raw: datetime, *, raw: timedelta, hourly: datetime, daily: datetime
+) -> tuple[datetime, datetime, datetime]:
+    """(raw, hourly, daily) cut-off: a UTC day start a day inside each retention; raw also after the first raw day.
+
+    *hourly* and *daily* are the instants the retention ends at (``now - '2 years'`` etc.), given by the caller.
+    """
+    day = timedelta(days=1)
+    raw_cut = max(_day_start_after(now - raw + day), first_raw.replace(hour=0, minute=0, second=0, microsecond=0) + day)
+    return raw_cut, _day_start_after(hourly + day), _day_start_after(daily + day)
+
+
+def _archive_rows(archive: bytes) -> list[dict[str, str]]:
+    with zipfile.ZipFile(io.BytesIO(archive)) as z:
+        return list(csv.DictReader(io.StringIO(z.read("timeseries/readings.csv").decode("utf-8"))))
+
+
+def _when(row: dict[str, str]) -> datetime:
+    return datetime.fromisoformat(row["time"])
+
+
+def _bucket_values(row: dict[str, str]) -> tuple[float, float, float, int]:
+    return float(row["avg_value"]), float(row["min_value"]), float(row["max_value"]), int(row["sample_count"])
+
+
+def _close(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
+    return len(a) == len(b) and all(math.isclose(x, y, rel_tol=REL, abs_tol=0.0) for x, y in zip(a, b, strict=True))
+
+
+_TABLE_SQL = {
+    "raw": "SELECT time, tenant_key, sensor_key, sensor_type, value, unit, source, quality_score, raw_value, metadata "
+    "FROM sensor_readings",
+    "hourly": "SELECT bucket, tenant_key, sensor_key, sensor_type, avg_value, min_value, max_value, sample_count "
+    "FROM sensor_hourly",
+    "daily": "SELECT bucket, tenant_key, sensor_key, sensor_type, avg_value, min_value, max_value, sample_count "
+    "FROM sensor_daily",
+}
+
+
+def _rows(name: str, series: str, *, only: set[str] | None = None, other_than: set[str] | None = None) -> list[tuple]:
+    """Every row of one series — read through the views, with the test's own SQL — of some tenants."""
+    with psycopg.connect(ts.conninfo(name)) as conn:
+        rows = conn.execute(_TABLE_SQL[series]).fetchall()  # noqa: S608 - fixed text
+    rows = [tuple(int(v) if isinstance(v, Decimal) else v for v in row) for row in rows]
+    if only is not None:
+        rows = [row for row in rows if row[1] in only]
+    if other_than is not None:
+        rows = [row for row in rows if row[1] not in other_than]
+    return sorted(rows, key=lambda row: (row[0], row[1], row[2], row[3]))
+
+
+def _all_tables(name: str, **select: set[str]) -> dict[str, list[tuple]]:
+    return {series: _rows(name, series, **select) for series in ("raw", "hourly", "daily")}
+
+
+@pytest.fixture
+def f34_source(arango_pair, tmp_path):
+    """The source installation: the garden with documents, sensors and its full history, and its archive."""
+    source, _target = arango_pair
+    name = ts.provision_database("f34source")
+    pool = ts.open_pool(name)
+    ensure_timescale_schema(pool)
+    ts.stop_background_jobs(name)
+    _insert(name, _f34_history())
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        # Test-only: the source materialised every bucket while its raw rows still existed (a full refresh), then
+        # its raw retention dropped the old chunks.
+        conn.execute("CALL refresh_continuous_aggregate('sensor_hourly', NULL, NULL)")
+        conn.execute("CALL refresh_continuous_aggregate('sensor_daily', NULL, NULL)")
+        conn.execute("SELECT drop_chunks('sensor_readings', older_than => now() - interval '90 days')")
+    repo = TimescaleObservationRepository(pool)
+    _seed_tenant(source, F34_GARDEN)
+    _seed_sensors(source, F34_GARDEN)
+    service = _service(source, tmp_path / "f34-src", readings=repo)
+    run_async(_put(service._storage, f"t/{F34_GARDEN}/plant/2026/10/{F34_GARDEN}-att.jpg", b"JPEG"))
+    archive = _export(service, source, F34_GARDEN)
+    yield archive, service
+    pool.close()
+
+
+def _neighbour_history(name: str, *, with_raw: bool = True) -> None:
+    """Another tenant of the target: history past the raw retention (R1-R2) on the garden's days, and raw rows."""
+    for days, hours in ((900, 3), (700, 2), (200, 4)):
+        ts.age_out_raw_rows(
+            name,
+            [(_day(-days) + timedelta(hours=h, minutes=20), NEIGHBOUR, "n-sensor", 1.0 + h / 3) for h in range(hours)],
+        )
+    if with_raw:
+        _insert(name, [(_day(-5) + timedelta(hours=h, minutes=20), NEIGHBOUR, "n-sensor", 5.0 + h) for h in range(24)])
+
+
+def _policy_windows(name: str) -> None:
+    """What the two refresh policies do on their next runs (migration 002): their windows, and the jobs themselves."""
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        conn.execute(
+            "CALL refresh_continuous_aggregate('sensor_hourly', now() - interval '3 hours', now() - interval '1 hour')"
+        )
+        conn.execute(
+            "CALL refresh_continuous_aggregate('sensor_daily', now() - interval '3 days', now() - interval '1 day')"
+        )
+        jobs = conn.execute(
+            "SELECT job_id FROM timescaledb_information.jobs WHERE proc_name = 'policy_refresh_continuous_aggregate' "
+            "ORDER BY job_id"
+        ).fetchall()
+        for (job,) in jobs:
+            conn.execute("CALL run_job(%s)", (job,))
+
+
+@pytest.fixture(params=["aged"])
+def f34_target(request):
+    """The target installation's TimescaleDB in one of the measured states (feature file F-34, I-III, R1-R2, VI).
+
+    * ``aged`` — a neighbour with history past the raw retention, raw rows refreshed within the retentions;
+    * ``policy_only`` — the aggregates were never refreshed over a whole range, only the policy windows: a third
+      tenant's rows of the last hours, then the neighbour's aged history;
+    * ``no_raw`` — only the neighbour's aged history, no raw row at all;
+    * ``empty`` — a time-series database without a single row, never refreshed.
+    """
+    name = ts.provision_database(f"f34target{request.param}")
+    pool = ts.open_pool(name)
+    ensure_timescale_schema(pool)
+    ts.stop_background_jobs(name)
+    if request.param == "aged":
+        _neighbour_history(name)
+        ts.refresh_within_retention(name)
+    elif request.param == "policy_only":
+        _insert(name, [(now_utc() - timedelta(minutes=m), THIRD, "c-sensor", 2.0 + m / 60) for m in (100, 130, 150)])
+        _policy_windows(name)
+        # No raw row of the neighbour: such rows would be materialised by the policy runs of their days, which a
+        # test cannot replay — the import's own refresh of the raw period would build them and read as a change.
+        _neighbour_history(name, with_raw=False)
+    elif request.param == "no_raw":
+        for days, hours in ((900, 3), (700, 2), (200, 4)):
+            ts.age_out_raw_rows(
+                name,
+                [(_day(-days) + timedelta(hours=h, minutes=20), NEIGHBOUR, "n-sensor", 1.0 + h) for h in range(hours)],
+            )
+    yield TimescaleObservationRepository(pool), name, request.param
+    pool.close()
+
+
+def _f34_import(arango_pair, tmp_path, repo, archive: bytes):
+    _source, target = arango_pair
+    _target_with_lead(target)
+    return _request_and_run(
+        _service(target, tmp_path / "f34-dst", readings=repo),
+        archive,
+        {f"{F34_GARDEN}-{LEAD}": _grant("new-lead@example.com")},
+    )
+
+
+def _expected_layers(archive: bytes, now: datetime, **retentions: Any):
+    """Per series the archived rows the target must show (with how: ``exact`` or ``rebuilt``) and the counts."""
+    rows = _archive_rows(archive)
+    first_raw = min(_when(row) for row in rows if row["series"] == "raw")
+    raw_cut, hourly_cut, daily_cut = _oracle_cutoffs(
+        now,
+        first_raw,
+        raw=retentions.get("raw", timedelta(days=90)),
+        hourly=retentions.get("hourly_edge", _years_ago(now, 2)),
+        daily=retentions.get("daily_edge", _years_ago(now, 5)),
+    )
+    known = {f"{F34_GARDEN}-s1", f"{F34_GARDEN}-s2"}
+    layers: dict[str, dict[tuple[str, datetime], tuple[str, tuple]]] = {"hourly": {}, "daily": {}}
+    counts: dict[str, int] = {}
+    for row in rows:
+        series = row["series"]
+        if series == "raw":
+            continue
+        when = _when(row)
+        start, end = (hourly_cut, raw_cut) if series == "hourly" else (daily_cut, min(hourly_cut, raw_cut))
+        rebuilt_from = raw_cut if series == "hourly" else hourly_cut
+        if row["sensor_key"] not in known:
+            reason = f"skipped:readings:{series}:unknown_sensor"
+        elif when < start:
+            reason = f"skipped:readings:{series}:before_cutoff"
+        elif when >= end:
+            reason = f"rebuilt:readings:{series}"
+        else:
+            reason = f"readings:{series}"
+        counts[reason] = counts.get(reason, 0) + 1
+        if row["sensor_key"] in known and when >= start:
+            layers[series][(row["sensor_key"], when)] = (
+                "exact" if when < rebuilt_from else "rebuilt",
+                _bucket_values(row),
+            )
+    return layers, counts, (raw_cut, hourly_cut, daily_cut)
+
+
+def _imported(name: str, tenant: str, series: str, sensors: dict[str, str]) -> dict[tuple[str, datetime], tuple]:
+    back = {new: old for old, new in sensors.items()}
+    found: dict[tuple[str, datetime], tuple] = {}
+    for row in _rows(name, series, only={tenant}):
+        key = (back[row[2]], row[0])
+        assert key not in found, f"{series} bucket {key} shows twice"
+        found[key] = tuple(row[4:8])
+    return found
+
+
+def _sensor_map(target) -> dict[str, str]:
+    names = _new_sensor_keys(target)
+    return {f"{F34_GARDEN}-s1": names["Thermometer s1"], f"{F34_GARDEN}-s2": names["Thermometer s2"]}
+
+
+def _assert_layers(expected, found) -> None:
+    assert set(found) == set(expected), (sorted(set(expected) - set(found)), sorted(set(found) - set(expected)))
+    for key, (how, values) in expected.items():
+        if how == "exact":
+            assert found[key] == values, (key, found[key], values)
+        else:
+            assert _close(found[key], values), (key, found[key], values)
+
+
+def test_the_import_restores_every_archived_bucket_inside_the_retentions_exactly_once(
+    f34_source, f34_target, arango_pair, tmp_path, recorded_refreshes
+) -> None:
+    """acceptance-1, -2 — four layers, each from where the cut-offs say; the report counts every reason."""
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    recorded_refreshes.clear()
+    now = now_utc()
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+    layers, counts, (raw_cut, hourly_cut, _daily_cut) = _expected_layers(archive, now)
+    sensors = _sensor_map(arango_pair[1])
+    tenant = finished.target_tenant_key or ""
+    for series in ("hourly", "daily"):
+        _assert_layers(layers[series], _imported(name, tenant, series, sensors))
+    # Every layer is present in the seed, so each rule was exercised.
+    assert (
+        {how for how, _v in layers["hourly"].values()}
+        == {how for how, _v in layers["daily"].values()}
+        == {
+            "exact",
+            "rebuilt",
+        }
+    )
+    for reason, count in counts.items():
+        assert finished.report[reason] == count, reason
+    assert counts["skipped:readings:hourly:before_cutoff"] > 0 and counts["skipped:readings:daily:before_cutoff"] > 0
+    assert counts["skipped:readings:hourly:unknown_sensor"] > 0
+    # Order of work: sensor_hourly only from the raw cut-off on, sensor_daily only from the hourly cut-off on.
+    views = [view for view, _s, _e in recorded_refreshes]
+    assert views == ["sensor_hourly", "sensor_daily", "sensor_daily"], recorded_refreshes
+    for view, start, _end in recorded_refreshes:
+        assert start >= (raw_cut if view == "sensor_hourly" else hourly_cut), (view, start)
+
+
+def test_the_cut_offs_follow_the_targets_hourly_and_daily_retention_policies(
+    f34_source, f34_target, arango_pair, tmp_path
+) -> None:
+    """acceptance-2 — 400 hourly and 1000 daily days: the 700-day hours are skipped, their day written as archived."""
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        # The jobs are not scheduled (fixture): changing their config moves no row.
+        for relation, interval in (("sensor_hourly", "400 days"), ("sensor_daily", "1000 days")):
+            conn.execute(
+                "SELECT alter_job(job_id, config => jsonb_set(config, '{drop_after}', to_jsonb(%s::text))) "
+                "FROM timescaledb_information.jobs WHERE proc_name = 'policy_retention' AND hypertable_name = %s",
+                (interval, relation),
+            )
+    now = now_utc()
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+    layers, counts, _cuts = _expected_layers(
+        archive, now, hourly_edge=now - timedelta(days=400), daily_edge=now - timedelta(days=1000)
+    )
+    sensors = _sensor_map(arango_pair[1])
+    tenant = finished.target_tenant_key or ""
+    for series in ("hourly", "daily"):
+        _assert_layers(layers[series], _imported(name, tenant, series, sensors))
+    for reason, count in counts.items():
+        assert finished.report[reason] == count, reason
+    # The 700-day hours lie before the hourly cut-off now; their day is written as archived instead of rebuilt.
+    assert not any(when < _day(-399) for _s, when in layers["hourly"])
+    assert any(how == "exact" and when == _day(-700) for (_s, when), (how, _v) in layers["daily"].items())
+
+
+def _daily_from_hourly(hourly: list[tuple]) -> dict[tuple[str, str, datetime], tuple]:
+    """The daily values a tenant's hourly rows yield (migration 002: avg of avg, min, max, sum of counts)."""
+    groups: dict[tuple[str, str, datetime], list[tuple]] = {}
+    for bucket, tenant, sensor, _type, avg, low, high, count in hourly:
+        day = bucket.replace(hour=0, minute=0, second=0, microsecond=0)
+        groups.setdefault((tenant, sensor, day), []).append((avg, low, high, count))
+    return {
+        key: (
+            sum(v[0] for v in values) / len(values),
+            min(v[1] for v in values),
+            max(v[2] for v in values),
+            sum(v[3] for v in values),
+        )
+        for key, values in groups.items()
+    }
+
+
+def _imported_hourly_days(name: str, tenant: str) -> tuple[datetime, datetime]:
+    days = [row[0].replace(hour=0, minute=0, second=0, microsecond=0) for row in _rows(name, "hourly", only={tenant})]
+    return min(days), max(days) + timedelta(days=1)
+
+
+def _assert_others_kept(name: str, before: dict[str, list[tuple]], window: tuple[datetime, datetime] | None) -> None:
+    """acceptance-3: no row of another tenant missing; raw and hourly identical; daily identical outside the imported
+    hourly period and inside it what their own hourly rows yield (and within 1e-9 of before)."""
+    tenants = {row[1] for rows in before.values() for row in rows}
+    after = _all_tables(name, only=tenants)
+    assert after["raw"] == before["raw"]
+    assert after["hourly"] == before["hourly"]
+    assert [row[:4] for row in after["daily"]] == [row[:4] for row in before["daily"]]
+    built = _daily_from_hourly(after["hourly"])
+    for old, new in zip(before["daily"], after["daily"], strict=True):
+        if window is not None and window[0] <= new[0] < window[1]:
+            assert _close(tuple(new[4:8]), tuple(old[4:8])), (old, new)
+            assert _close(tuple(new[4:8]), built[(new[1], new[2], new[0])]), new
+        else:
+            assert new == old
+
+
+def test_no_value_of_another_tenant_is_lost_and_their_days_still_match_their_hours(
+    f34_source, f34_target, arango_pair, tmp_path
+) -> None:
+    """acceptance-3 — the neighbour's old buckets stand without raw rows (R1-R2) on the very days the garden writes."""
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    before = _all_tables(name, only={NEIGHBOUR})
+    assert any(row[0] == _day(-200) + timedelta(hours=0) for row in before["hourly"]), "no aged neighbour bucket"
+    assert not any(row[0] < _day(-90) for row in before["raw"])
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+    window = _imported_hourly_days(name, finished.target_tenant_key or "")
+    assert window[0] <= _day(-700) and window[1] > _day(-200)  # the neighbour's aged days lie inside it
+    _assert_others_kept(name, before, window)
+
+
+def _failing_hourly_refresh(repo) -> None:
+    def refuse(first, last):
+        raise RuntimeError("the time-series database went away")
+
+    repo.refresh_imported_hourly_period = refuse  # type: ignore[method-assign]
+
+
+@pytest.mark.parametrize("through", ["rollback", "sweep"])
+def test_a_failed_import_after_the_buckets_were_written_leaves_none_and_keeps_the_others(
+    f34_source, f34_target, arango_pair, tmp_path, through
+) -> None:
+    """acceptance-3 — the rollback (and the sweep of a rollback that failed) removes every written bucket of the new
+    tenant, those older than the raw retention included; nobody else's value changes."""
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    _source, target = arango_pair
+    _target_with_lead(target)
+    before = _all_tables(name, only={NEIGHBOUR})
+    dst = _service(target, tmp_path / "f34-dst", readings=repo)
+    written: list[int] = []
+    real_insert = repo.insert_archived_buckets
+
+    def counting(series, buckets):
+        count = real_insert(series, buckets)
+        written.append(count)
+        return count
+
+    repo.insert_archived_buckets = counting  # type: ignore[method-assign]
+    _failing_hourly_refresh(repo)  # raw rows and archived buckets written, the daily level not yet built
+    if through == "sweep":
+        real_erase = dst._tenant_service.erase_abandoned_import
+
+        def unreachable(tenant_key: str, *, now: datetime) -> bool:
+            raise RuntimeError("connection lost")
+
+        dst._tenant_service.erase_abandoned_import = unreachable  # type: ignore[method-assign]
+
+    finished = _request_and_run(dst, archive, {f"{F34_GARDEN}-{LEAD}": _grant("new-lead@example.com")})
+
+    assert sum(written) > 0, "the failure came before any bucket was written"
+    if through == "sweep":
+        assert finished.status == "cleanup_pending", finished
+        dst._tenant_service.erase_abandoned_import = real_erase  # type: ignore[method-assign]
+        assert _all_tables(name, other_than={NEIGHBOUR})["hourly"], "the half tenant's buckets wait for the sweep"
+        assert run_async(dst.expire())["abandoned_imports"] == 1
+    else:
+        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+    assert _all_tables(name, other_than={NEIGHBOUR}) == {"raw": [], "hourly": [], "daily": []}
+    window = (_day(-730), _day(0))  # the rollback rebuilt the days of the deleted hourly buckets
+    _assert_others_kept(name, before, window)
+
+
+def test_control_a_refresh_of_sensor_hourly_past_the_raw_retention_deletes_the_neighbours_hours(f34_target) -> None:
+    """acceptance-3 control (measured R3) — why the import never refreshes sensor_hourly before the raw cut-off."""
+    _repo, name, _state = f34_target
+    assert _rows(name, "hourly", only={NEIGHBOUR}), "no aged neighbour bucket"
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        # Test-only: the very call no application code may make (#3172).
+        conn.execute("CALL refresh_continuous_aggregate('sensor_hourly', %s, %s)", (_day(-200), _day(-199)))
+
+    assert not any(row[0].date() == _day(-200).date() for row in _rows(name, "hourly", only={NEIGHBOUR}))
+
+
+@pytest.mark.parametrize("f34_target", ["policy_only", "no_raw", "empty"], indirect=True)
+def test_imported_buckets_outlast_the_policy_runs_of_an_installation_never_refreshed_in_full(
+    f34_source, f34_target, arango_pair, tmp_path, recorded_refreshes
+) -> None:
+    """acceptance-4 — the policy windows and jobs after the import change no value; every refresh stays inside the
+    retention of its level and after its cut-off (so the guard of #3172 would admit it)."""
+    archive, _src = f34_source
+    repo, name, state = f34_target
+    others = {NEIGHBOUR, THIRD}
+    before_others = _all_tables(name, only=others)
+    recorded_refreshes.clear()
+    now = now_utc()
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+    tenant = finished.target_tenant_key or ""
+    imported = _all_tables(name, only={tenant})
+    assert any(row[0] < _day(-700) for row in imported["daily"]), state
+    _layers, _counts, (raw_cut, hourly_cut, _daily_cut) = _expected_layers(archive, now)
+
+    _policy_windows(name)
+
+    assert _all_tables(name, only={tenant}) == imported
+    assert _all_tables(name, only=others) == before_others
+    for view, start, _end in recorded_refreshes:
+        if view == "sensor_hourly":
+            assert start >= raw_cut and start >= now - timedelta(days=90), (view, start)
+        else:
+            assert start >= hourly_cut and start >= _years_ago(now, 2), (view, start)
+
+
+@pytest.mark.parametrize(
+    ("change", "statement"),
+    [
+        ("materialized_only", "ALTER MATERIALIZED VIEW sensor_daily SET (timescaledb.materialized_only = false)"),
+        # A materialisation table cannot be altered ("operation not supported on materialization tables"): a
+        # changed layout comes from a changed aggregate — here sensor_daily rebuilt with one column more.
+        (
+            "column",
+            "DROP MATERIALIZED VIEW sensor_daily; "
+            "CREATE MATERIALIZED VIEW sensor_daily WITH (timescaledb.continuous, timescaledb.materialized_only = true) "
+            "AS SELECT time_bucket('1 day', bucket) AS bucket, tenant_key, sensor_key, sensor_type, "
+            "AVG(avg_value) AS avg_value, MIN(min_value) AS min_value, MAX(max_value) AS max_value, "
+            "SUM(sample_count) AS sample_count, COUNT(*) AS hours "
+            "FROM sensor_hourly GROUP BY time_bucket('1 day', bucket), tenant_key, sensor_key, sensor_type "
+            "WITH NO DATA",
+        ),
+    ],
+)
+def test_an_aggregate_layout_the_import_does_not_know_fails_it_before_any_reading_is_written(
+    f34_source, f34_target, arango_pair, tmp_path, change, statement
+) -> None:
+    """acceptance-5 — the layout pin (``resolve_aggregate_tables`` and the written columns) and materialized_only."""
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    _source, target = arango_pair
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        for part in statement.split("; "):
+            conn.execute(part)
+    before = _all_tables(name, only={NEIGHBOUR})
+    writes: list[str] = []
+    for method in ("insert_batch", "insert_archived_buckets"):
+        real = getattr(repo, method)
+
+        def spy(*args, _real=real, _method=method):
+            writes.append(_method)
+            return _real(*args)
+
+        setattr(repo, method, spy)
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED"), change
+    assert writes == [], change
+    assert _all_tables(name, other_than={NEIGHBOUR}) == {"raw": [], "hourly": [], "daily": []}
+    assert _all_tables(name, only={NEIGHBOUR}) == before
+    # The garden was rolled back: only the installation's platform tenant is left.
+    assert [tenant["_key"] for tenant in target.collection("tenants").all()] == ["platform"]
+
+
+def test_a_missing_aggregate_fails_the_import_before_any_reading_is_written(
+    f34_source, f34_target, arango_pair, tmp_path
+) -> None:
+    """acceptance-5 — without sensor_daily nothing is written and the garden is rolled back; the erasure's readings
+    step refuses too (#1793) and stays open for its retry."""
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        conn.execute("DROP MATERIALIZED VIEW sensor_daily")
+    before = {"raw": _rows(name, "raw"), "hourly": _rows(name, "hourly")}
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+    assert [tenant["_key"] for tenant in arango_pair[1].collection("tenants").all()] == ["platform"]
+    assert {"raw": _rows(name, "raw"), "hourly": _rows(name, "hourly")} == before
+    # The erasure's readings step refuses without the aggregate (#1793): its record stays open for the retry beat.
+    [record] = arango_pair[1].collection("tenant_erasure_records").all()
+    assert record["status"] == "partially_completed"
+
+
+def _parts_of(archive: bytes) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {}
+    with zipfile.ZipFile(io.BytesIO(archive)) as z:
+        for part in z.namelist():
+            if part.endswith(".jsonl"):
+                out[part] = [json.loads(line) for line in z.read(part).splitlines() if line.strip()]
+    return out
+
+
+def test_the_round_trip_restores_the_garden_with_its_sensor_history_inside_the_retentions(
+    f34_source, f34_target, arango_pair, tmp_path
+) -> None:
+    """acceptance-6 (the sprint's value proof) — export, upload, pre-check, e-mail mapping, start from the
+    pre-check, re-export: the same data but keys, import time and instance id, the readings within the retentions."""
+    from tests.integration.test_tenant_export_roundtrip import GROWER, _prechecked, _start, _substitute
+
+    first, _src = f34_source
+    repo, name, _state = f34_target
+    _source, target = arango_pair
+    _target_with_lead(target)
+    dst = _service(target, tmp_path / "f34-dst", readings=repo)
+    now = now_utc()
+
+    checked = _prechecked(dst, first)
+    assert (checked.status, checked.verified) == ("awaiting_start", True)
+    started = _start(dst, checked.key or "", {f"{F34_GARDEN}-{LEAD}": _grant("new-lead@example.com")})
+    finished = run_async(dst.run_import(started.key or ""))
+    assert finished is not None and finished.status == "completed", finished
+    new_tenant = finished.target_tenant_key or ""
+    request = dst.request_export(
+        requester=_person("new-lead"),
+        authenticated_with_api_key=False,
+        origin="tenant_management",
+        factors=StepUpFactors(password="pw"),
+        client_ip=None,
+        slug=target.collection("tenants").get(new_tenant)["slug"],
+    )
+    done = run_async(dst.run_export(request.key or ""))
+    assert done is not None and done.status == "completed"
+    stream = run_async(dst.open_download(done))
+
+    async def read() -> bytes:
+        return b"".join([chunk async for chunk in stream])
+
+    second = run_async(read())
+
+    # Documents: the same rows but their keys (the roundtrip module's comparison), the sensors matched by name.
+    one, two = _parts_of(first), _parts_of(second)
+    sensors = _sensor_map(target)
+    table: dict[str, str] = {
+        F34_GARDEN: new_tenant,
+        f"t/{F34_GARDEN}/": f"t/{new_tenant}/",
+        f"{F34_GARDEN}-{LEAD}": "new-lead",
+        f"{F34_GARDEN}-{GROWER}": "_anonymized",
+        **sensors,
+    }
+    for part, rows in one.items():
+        if part.startswith("collections/") and part != "collections/sensors.jsonl":
+            assert len(rows) == len(two.get(part, [])), part
+            for old_row, new_row in zip(sorted(rows, key=lambda r: r["_key"]), two[part], strict=True):
+                table[old_row["_key"]] = new_row["_key"]
+    for part, rows in one.items():
+        if part == "members.jsonl":
+            continue
+        expected = sorted(
+            json.dumps(_substitute({k: v for k, v in row.items() if k != "_key"}, table), sort_keys=True)
+            for row in rows
+        )
+        actual = sorted(json.dumps({k: v for k, v in row.items() if k != "_key"}, sort_keys=True) for row in two[part])
+        if part == "collections/plant_instances.jsonl":
+            expected = [e.replace('"mother_key": "dangling-plant-of-nobody"', '"mother_key": null') for e in expected]
+        assert actual == expected, part
+    assert [m["user_key"] for m in two["members.jsonl"]] == ["new-lead"]
+    with zipfile.ZipFile(io.BytesIO(second)) as z:
+        assert z.read(f"objects/plant/2026/10/{F34_GARDEN}-att.jpg") == b"JPEG"
+
+    # Readings: raw rows from the cut-off on exactly; hourly and daily buckets inside the retentions, the archived
+    # layers exactly and the rebuilt ones within 1e-9 — nothing more, nothing less.
+    layers, _counts, (raw_cut, _h, _d) = _expected_layers(first, now)
+    rows_two = _archive_rows(second)
+    back = {new: old for old, new in sensors.items()}
+
+    def raw_cells(row: dict[str, str], key: str) -> tuple:
+        return (
+            key,
+            row["time"],
+            row["sensor_type"],
+            row["value"],
+            row["unit"],
+            row["source"],
+            row["quality_score"],
+            row["raw_value"],
+            row["metadata"],
+        )
+
+    expected_raw = sorted(
+        raw_cells(row, row["sensor_key"])
+        for row in _archive_rows(first)
+        if row["series"] == "raw" and row["sensor_key"] in sensors and _when(row) >= raw_cut
+    )
+    actual_raw = sorted(raw_cells(row, back[row["sensor_key"]]) for row in rows_two if row["series"] == "raw")
+    assert actual_raw == expected_raw and len(actual_raw) > 100
+    for series in ("hourly", "daily"):
+        found = {
+            (back[row["sensor_key"]], _when(row)): _bucket_values(row) for row in rows_two if row["series"] == series
+        }
+        assert len(found) == sum(1 for row in rows_two if row["series"] == series)  # exactly once
+        _assert_layers(layers[series], found)
