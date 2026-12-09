@@ -5,7 +5,7 @@ A tenant export saves **one** garden (tenant) as an archive without touching the
 This page is for operators and platform admins. Backing up the whole installation is covered in [Backup & Restore](backup-restore.md).
 
 !!! warning "Not yet implemented"
-    You start an export in the garden settings (**Export** tab) and an import as a platform admin in **Platform administration** via **Open import** ("Import a garden" card) (internal reference: REQ-056 §15). After the pre-check the page shows you the archive's members, and you map them there. There is no list of earlier imports yet; the import key is in the page address. Sensor readings from TimescaleDB are in the archive, but the import does not load them yet. <!-- REQ-056 / Issue #2138 -->
+    You start an export in the garden settings (**Export** tab) and an import as a platform admin in **Platform administration** via **Open import** ("Import a garden" card) (internal reference: REQ-056 §15). After the pre-check the page shows you the archive's members, and you map them there. Earlier imports are in the [import list](#import-list). Of the sensor readings the import loads only the raw readings; not yet the archived hourly and daily values. <!-- REQ-056 / Issue #2138, #3140 -->
 
 ---
 
@@ -23,7 +23,7 @@ The archive is a ZIP file in the format `kamerplanter-tenant-export/1`. It holds
 | `objects/…` | the originals of the photos and attachments; previews are rendered again on first view after the import |
 | `timeseries/readings.csv` | only with TimescaleDB and only when the garden has readings: the garden's sensor readings — raw values of the last 90 days and the hourly and daily values as far as they are still kept (column `series`: `raw`, `hourly`, `daily`) |
 
-**Readings in the archive:** `timeseries/readings.csv` is a CSV file with a header row, one row per reading or per hourly or daily value. The columns are listed in `manifest.json` under `timeseries.readings.columns`; an empty cell means "no value". A text that starts with `=`, `+`, `-` or `@` gets a leading `'`, so a spreadsheet does not run it as a formula. The file counts as part of the archive like any other: its checksum is in the manifest, the signature covers it, and it counts against the export's size limit. The import does **not** load it — it only checks that the manifest lists it and reports how many rows it skipped (`not_imported:timeseries/readings.csv`). Without TimescaleDB (`TIMESCALEDB_ENABLED=false`) the file is missing; the archive is still complete.
+**Readings in the archive:** `timeseries/readings.csv` is a CSV file with a header row, one row per reading or per hourly or daily value. The columns are listed in `manifest.json` under `timeseries.readings.columns`; an empty cell means "no value". A text that starts with `=`, `+`, `-` or `@` gets a leading `'`, so a spreadsheet does not run it as a formula. The file counts as part of the archive like any other: its checksum is in the manifest, the signature covers it, and it counts against the export's size limit. Export and import read it through once: the checksum, the header and every row must be right, otherwise the pre-check already refuses with `IMPORT_CHECKSUM_MISMATCH` or `IMPORT_FORMAT_UNSUPPORTED`. What the import loads from it is under [Readings on import](#readings-on-import). Without TimescaleDB (`TIMESCALEDB_ENABLED=false`) the file is missing; the archive is still complete.
 
 **Not** in the archive: accounts and credentials, sessions, API keys, invitations, encrypted integration credentials (AI providers, InvenTree), the Home Assistant entity grants, the security log and the other audit logs, notifications, iCal subscriptions, AI conversations and caches, plot assignments, export requests and recognition vectors.
 
@@ -165,6 +165,20 @@ While the import writes, the new garden has the state **importing**: nobody can 
 
 The security log records every step as `tenant_import_requested` with the acting account and the archive's SHA-256, never with a name from the archive: `accepted` (upload), `confirmed`, `started`, `failed:<code>` and `cleanup_pending:<code>`, plus `tenant_imported` and every membership created. Refusals are in it too (`refused:<code>`), so you can trace who tried which archive — on upload a missing platform-admin role (`refused:FORBIDDEN`), an archive that is too large (`refused:PAYLOAD_TOO_LARGE`) or a missing, wrong or locked confirmation (for example `refused:UNAUTHORIZED`, `refused:STEP_UP_LOCKED`), on confirm and start every refusal from the tables below. `refused:FORBIDDEN` is recorded per account at most as often as `RATE_LIMIT_TENANT_IMPORT` admits import requests (10 per hour by default, shared by upload, confirm and start); further attempts in the same window are still refused but no longer logged. Requests without a sign-in leave no entry, and neither do uploads that the proxy or the backend already turns away with `413` for their size, before an account is known.
 
+### Readings on import { #readings-on-import }
+
+If the target installation has TimescaleDB, the import loads the **raw readings** from `timeseries/readings.csv` after the records and before the garden is released, and maps them to the new garden's sensors. The import list shows this step as the phase _readings_. The file is read from the stored archive, never held in memory as a whole; only the archive's size limit applies to it, not the row limits of the records.
+
+- **Cut-off:** only raw readings from a cut-off on are loaded. The cut-off is the earliest start of a day (UTC) that lies after the archive's first raw reading and at least one day inside your installation's raw retention (90 days by default; what counts is the database's configured retention policy). A young garden therefore loses the raw readings of its first, partial day too: half a day would make a wrong daily value.
+- **Not loaded and counted:** raw readings before the cut-off (`skipped:readings:raw:before_cutoff`) and raw readings of a sensor that is not in the archive (`skipped:readings:raw:unknown_sensor`).
+- **Hourly and daily values:** for the loaded period the import computes them from the new raw readings, only within the retention periods. It does not load the archived hourly and daily values yet; the report names their number as `not_imported:readings:hourly` and `not_imported:readings:daily`.
+- **Report:** `readings:raw` is the number of raw readings loaded. The status card counts only these and the records as written, not the skipped or unloaded rows.
+- **Without TimescaleDB** the import still succeeds; the report names the rows it passed over as `skipped:no_timeseries_database:timeseries/readings.csv`.
+- **Failure:** if the import fails after writing raw readings, the rollback or the hourly clean-up run removes them with the half garden, including the hourly and daily values built from them. Other gardens' values stay untouched.
+
+!!! info "Deleting recomputes only its own period"
+    When you delete a sensor or a garden, Kamerplanter removes its raw readings, hourly and daily values and then recomputes the hourly and daily values of exactly the deleted period, within the retention periods. If that recompute fails, `aggregate_refresh_after_change_failed` with the period is in the backend or worker log. Other gardens' values are not lost then, but the period stays marked in TimescaleDB; report the log entry before you run `refresh_continuous_aggregate` by hand over a wider period.
+
 ### When the import refuses
 
 The import checks in four stages: on upload, in the pre-check, at the start and once more in the run.
@@ -234,7 +248,7 @@ When an import ends `completed` or `failed`, it clears member list and confirmat
 
 ### The import list { #import-list }
 
-Below the upload the import page shows every pre-check and import, newest first: the upload date, the origin (name and short name of the archived garden), the new garden, who uploaded and who started, the state — during a run with its step (_checking the archive_, _writing records_) — and, on a fault, the code with the first entries. The list never names the archive's members, not even their number. An archive of a personal garden carries its owner's name: when that person deletes their account, the origin disappears from the entry. **Open** brings an entry into the status card. While an entry runs, the page reads the list again every five seconds.
+Below the upload the import page shows every pre-check and import, newest first: the upload date, the origin (name and short name of the archived garden), the new garden, who uploaded and who started, the state — during a run with its step (_checking the archive_, _writing records_, _readings_) — and, on a fault, the code with the first entries. The list never names the archive's members, not even their number. An archive of a personal garden carries its owner's name: when that person deletes their account, the origin disappears from the entry. **Open** brings an entry into the status card. While an entry runs, the page reads the list again every five seconds.
 
 An archive the pre-check refuses (`IMPORT_FORMAT_UNSUPPORTED`, `IMPORT_DOCUMENT_INVALID` …) is listed as `failed` with code and entries too. What is refused before it is stored — a missing platform-admin role, an archive too large, a missing confirmation — creates no record and is only in the security log; requests without a sign-in and a `413` before any sign-in leave nothing.
 
