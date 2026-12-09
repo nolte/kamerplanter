@@ -41,6 +41,7 @@ from app.common.exceptions import (
 )
 from app.domain.models.membership import Membership
 from app.domain.models.plan import Plan, PlanLimits
+from app.domain.models.privacy import ANONYMIZED_MARKER
 from app.domain.models.tenant import Tenant
 from app.domain.models.tenant_erasure import TenantErasureEntry
 from app.domain.models.tenant_export import TenantExportRequest, TenantImportConfirmation, TenantImportRequest
@@ -804,6 +805,30 @@ def _run(service: TenantExportService, data: bytes, mapping: dict[str, Any] | No
     return finished
 
 
+def _erase_from_the_import_record(world: Any, import_key: str, user_key: str) -> None:
+    """Apply the declared erasure rules of ``tenant_import_requests`` to one record, as the executor's AQL does (#3229).
+
+    The rules come from :attr:`ErasureEngine.ANONYMIZE_COLLECTIONS` — none is written here; the AQL itself is measured
+    against a server in ``tests/integration/test_erasure_inventory_special_cases.py``.
+    """
+    from app.domain.engines.erasure_engine import ErasureEngine
+
+    stored = world.imports.rows[import_key].model_dump(mode="json", by_alias=True)
+    for rule in ErasureEngine.ANONYMIZE_COLLECTIONS:
+        if rule.collection != "tenant_import_requests":
+            continue
+        head, _, field = rule.user_field.partition(".")
+        if rule.in_list and not field:
+            stored[head] = [rule.anonymized_value if entry == user_key else entry for entry in stored[head]]
+        elif rule.in_list:
+            for entry in stored[head]:
+                if entry.get(field) == user_key:
+                    entry.update({field: rule.anonymized_value, **dict.fromkeys(rule.clear_fields, "")})
+        elif stored.get(head) == user_key:
+            stored.update({head: rule.anonymized_value, **dict.fromkeys(rule.clear_fields, "")})
+    world.imports.update_fields(import_key, {k: v for k, v in stored.items() if k != "_key"})
+
+
 async def _imported(archive: Any, **_: Any) -> Any:
     """``import_archive`` that writes nothing: for tests about the verification, not the writing."""
     from app.domain.models.tenant_export import TenantImportOutcome
@@ -832,7 +857,7 @@ class TestTheArchiveIsAuthenticated:
     def test_the_role_is_the_one_the_admin_confirms_not_the_archives(self, world) -> None:
         mapping = {"old-lead": {"email": "lead@example.com", "role": "viewer", "admin_scopes": []}}
         created = _import(world.build(signing_key=SIGNING_KEY), _archive_bytes(), mapping)
-        grant = created.member_grants["old-lead"]
+        grant = created.grants_by_archive_key()["old-lead"]
         assert (grant.account_key, grant.role, grant.admin_scopes) == ("u-lead", TenantRole.VIEWER, [])
 
     def test_a_mapping_without_a_valid_role_is_refused(self, world) -> None:
@@ -1280,7 +1305,7 @@ class TestTheTargetPlansQuotasAreCheckedBeforeTheWrite:
             _start(service, checked.key or "", VIEWER_MAPPING, plan_key="small")
 
         kept = world.imports.rows[checked.key or ""]
-        assert (kept.status, kept.member_grants, kept.started_by_user_key) == ("awaiting_start", {}, None)
+        assert (kept.status, kept.member_grants, kept.started_by_user_key) == ("awaiting_start", [], None)
         assert world.tenant_service.founded == []
         row = world.audit.rows[-1]
         assert (row["outcome"], row["archive_sha256"]) == (
@@ -2206,7 +2231,7 @@ class TestTheUploadDecidesOnlyWhatNeedsNoArchive:
             None,
             "kamerplanter-tenant-export/1",
         )
-        assert accepted.member_grants == {} and accepted.plan_key is None  # F-17: both come with the start
+        assert accepted.member_grants == [] and accepted.plan_key is None  # F-17: both come with the start
         assert world.storage.objects[accepted.upload_storage_key or ""] == _corrupt_zip()
         assert dispatched == [accepted.key]
         assert world.audit.rows[-1]["outcome"] == "accepted"
@@ -2292,7 +2317,7 @@ class TestTheWorkerRefusesWhatTheArchiveHolds:
         assert (finished.status, finished.failure_reason, finished.target_tenant_key) == ("failed", code, None)
         assert world.tenant_service.founded == []
         assert not any(key.startswith("tenant-imports/") for key in world.storage.objects)
-        assert finished.upload_storage_key is None and finished.member_grants == {}
+        assert finished.upload_storage_key is None and finished.member_grants == []
         assert world.audit.rows[-1]["outcome"] == f"failed:{code}"
 
     def test_a_corrupt_archive_fails_with_the_readers_reason(self, world) -> None:
@@ -2679,7 +2704,7 @@ class TestThePreCheckShowsTheArchiveAndFoundsNothing:
             world.storage.objects[checked.upload_storage_key or ""]
             == world.storage.objects[f"tenant-imports/{checked.key}.zip"]
         )
-        assert checked.member_grants == {} and checked.started_by_user_key is None
+        assert checked.member_grants == [] and checked.started_by_user_key is None
 
     def test_a_second_delivery_of_the_task_changes_nothing(self, world) -> None:
         service = world.build()
@@ -2733,7 +2758,7 @@ class TestTheConfirmingAdminStartsWithinTheHour:
         assert [m.user_key for m in call["archive"].members] == ["old-lead", "old-grower"]
         # Completed: the upload is gone, and with it the names, grants and confirmations.
         assert stored_key not in world.storage.objects
-        assert (finished.member_preview, finished.member_grants, finished.confirmations) == ([], {}, [])
+        assert (finished.member_preview, finished.member_grants, finished.confirmations) == ([], [], [])
 
     def test_the_run_refuses_an_upload_that_changed_since_the_confirmation(self, world, monkeypatch) -> None:
         """The start is bound to the archive's hash: other bytes in the storage are not imported."""
@@ -2981,7 +3006,7 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
         kept = world.imports.rows[checked.key or ""]
         assert (kept.status, kept.member_grants, kept.upload_storage_key) == (
             "awaiting_start",
-            {},
+            [],
             checked.upload_storage_key,
         )
         assert world.tenant_service.founded == []
@@ -3004,7 +3029,7 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
             None,
         )
         assert failed.upload_storage_key in world.storage.objects
-        assert failed.member_grants == {}
+        assert failed.member_grants == []
         assert world.audit.rows[-1]["outcome"] == "failed:IMPORT_FAILED"
         # Started again from the same record, this time the run goes through.
         monkeypatch.setattr(service, "import_archive", _RecordingImport())
@@ -3063,6 +3088,7 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
         checked = _prechecked(service, _archive_bytes())
         _confirm(service, checked.key or "", ADMIN_B)
         real_get = world.imports.get
+        # The grants as a start before #3229 stored them ({archive key: grant}): still read as the list they are now.
         others = {"old-lead": {"account_key": "u-lead", "role": "lead", "admin_scopes": ["management"]}}
 
         def read_then_started_by_the_other(key: str) -> Any:
@@ -3081,7 +3107,7 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
         assert (refused.value.error_code, refused.value.status_code) == ("IMPORT_NOT_STARTABLE", 409)
         assert dispatched == []  # no second run
         kept = world.imports.rows[checked.key or ""]
-        assert (kept.status, kept.started_by_user_key, kept.member_grants["old-lead"].role) == (
+        assert (kept.status, kept.started_by_user_key, kept.grants_by_archive_key()["old-lead"].role) == (
             "queued",
             "u-admin",
             "lead",
@@ -3092,8 +3118,6 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
 
     def test_an_entry_the_account_erasure_anonymised_is_refused_by_the_start(self, world) -> None:
         """SCR-002 — ``_anonymized`` names nobody: the start refuses the row, not the run, and the record waits."""
-        from app.domain.models.privacy import ANONYMIZED_MARKER
-
         dispatched: list[str] = []
         service = world.build(dispatch_import=dispatched.append)
         checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
@@ -3109,7 +3133,7 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
         assert refused.value.error_code == "IMPORT_MEMBER_NOT_FOUND"
         assert _reasons_of(refused.value) == [ANONYMIZED_MARKER]
         kept = world.imports.rows[checked.key or ""]
-        assert (kept.status, kept.member_grants, kept.started_by_user_key) == ("awaiting_start", {}, None)
+        assert (kept.status, kept.member_grants, kept.started_by_user_key) == ("awaiting_start", [], None)
         assert dispatched == []
         assert world.audit.rows[-1]["outcome"] == "refused:IMPORT_MEMBER_NOT_FOUND"
 
@@ -3333,6 +3357,78 @@ class TestTheRunChecksTheAccountsAgain:
         )
         assert recording.calls == [] and returned.upload_storage_key in world.storage.objects
 
+    def test_a_grant_whose_account_was_erased_returns_the_record_to_its_start(self, world, monkeypatch) -> None:
+        """#3229 — the erasure wrote the marker into the grant's account: the run refuses it, it does not crash."""
+        service = world.build()
+        recording = _RecordingImport()
+        monkeypatch.setattr(service, "import_archive", recording)
+        started = _import(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+        # The lead's account is mapped from another archive member here, so only the grant's account names it.
+        _erase_from_the_import_record(world, started.key or "", "u-lead")
+        del service._users.by_key["u-lead"]
+        erased = world.imports.rows[started.key or ""].member_grants
+        assert [(g.archive_key, g.account_key) for g in erased] == [("old-lead", ANONYMIZED_MARKER)]
+
+        returned = run_async(service.run_import(started.key or ""))
+
+        assert returned is not None
+        assert (returned.status, returned.failure_reason, returned.failure_entries, returned.member_grants) == (
+            "awaiting_start",
+            "IMPORT_MEMBER_NOT_FOUND",
+            ["old-lead"],
+            [],
+        )
+        assert recording.calls == []
+
+    def test_a_grant_for_an_erased_archive_member_returns_the_record_to_its_start(self, world, monkeypatch) -> None:
+        """#3229 — the grant's archive key was the erased account's: the run finds no such member and says so."""
+        service = world.build()
+        recording = _RecordingImport()
+        monkeypatch.setattr(service, "import_archive", recording)
+        started = _import(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+        _erase_from_the_import_record(world, started.key or "", "old-lead")
+        erased = world.imports.rows[started.key or ""].member_grants
+        assert [(g.archive_key, g.account_key) for g in erased] == [(ANONYMIZED_MARKER, "u-lead")]
+
+        returned = run_async(service.run_import(started.key or ""))
+
+        assert returned is not None
+        assert (returned.status, returned.failure_reason, returned.failure_entries) == (
+            "awaiting_start",
+            "IMPORT_MEMBER_NOT_FOUND",
+            [ANONYMIZED_MARKER],
+        )
+        assert "old-lead" not in returned.model_dump_json()
+        assert recording.calls == []
+
+    def test_an_archive_line_carrying_the_marker_does_not_take_an_erased_grant(self, world, monkeypatch) -> None:
+        """#3229 — a re-keyed grant is refused even when the archive lists a member under the marker's name."""
+        service = world.build()
+        recording = _RecordingImport()
+        monkeypatch.setattr(service, "import_archive", recording)
+        marked = {**_TWO_MEMBERS[1], "user_key": ANONYMIZED_MARKER}
+        started = _import(service, _archive_bytes(members=[_TWO_MEMBERS[0], marked]), OWNER_MAPPING)
+        _erase_from_the_import_record(world, started.key or "", "old-lead")
+
+        returned = run_async(service.run_import(started.key or ""))
+
+        assert returned is not None
+        assert (returned.failure_reason, returned.failure_entries) == ("IMPORT_MEMBER_NOT_FOUND", [ANONYMIZED_MARKER])
+        assert recording.calls == []
+
+    def test_the_refusal_an_erased_member_left_names_them_no_more(self, world, monkeypatch) -> None:
+        """#3229 — ``failure_entries`` of a refused run lists the archive key; the erasure replaces it there too."""
+        service = world.build()
+        monkeypatch.setattr(service, "import_archive", _RecordingImport())
+        started = _import(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+        service._users.by_key["u-lead"] = LEAD.model_copy(update={"is_active": False})
+        returned = run_async(service.run_import(started.key or ""))
+        assert returned is not None and returned.failure_entries == ["old-lead"]
+
+        _erase_from_the_import_record(world, started.key or "", "old-lead")
+
+        assert world.imports.rows[started.key or ""].failure_entries == [ANONYMIZED_MARKER]
+
     def test_a_starter_no_longer_platform_admin_returns_the_record_with_forbidden(self, world, monkeypatch) -> None:
         service = world.build()
         recording = _RecordingImport()
@@ -3373,7 +3469,7 @@ class TestAStartTheBrokerRefusedWaitsAgain:
         assert (kept.status, kept.failure_reason, kept.member_grants) == (
             "awaiting_start",
             "IMPORT_DISPATCH_FAILED",
-            {},
+            [],
         )
         assert kept.upload_storage_key in world.storage.objects
         assert world.audit.rows[-1]["outcome"] == "refused:IMPORT_DISPATCH_FAILED"
@@ -3397,7 +3493,7 @@ class TestAStartTheBrokerRefusedWaitsAgain:
         kept = world.imports.rows[checked.key or ""]
         assert (kept.status, kept.member_grants, kept.plan_key, kept.started_by_user_key, kept.started_at) == (
             "awaiting_start",
-            {},
+            [],
             None,
             None,
             None,
@@ -3419,7 +3515,7 @@ class TestAStartTheBrokerRefusedWaitsAgain:
         assert started.status == "running"
         kept = world.imports.rows[checked.key or ""]
         assert (kept.status, kept.started_by_user_key, kept.failure_reason) == ("running", "u-admin", None)
-        assert kept.member_grants["old-lead"].account_key == "u-lead"
+        assert kept.grants_by_archive_key()["old-lead"].account_key == "u-lead"
         assert world.audit.rows[-1]["outcome"] == "started"
         assert not any(row["outcome"] == "refused:IMPORT_DISPATCH_FAILED" for row in world.audit.rows)
 
@@ -3684,7 +3780,7 @@ class TestAPreCheckWaitsTwentyFourHoursFromItsUpload:
         ended = world.imports.rows[checked.key or ""]
         assert (ended.status, ended.completed_at, ended.updated_at) == ("expired", world.clock.now, world.clock.now)
         assert upload not in world.storage.objects and ended.upload_storage_key is None
-        assert (ended.member_preview, ended.confirmations, ended.member_grants) == ([], [], {})
+        assert (ended.member_preview, ended.confirmations, ended.member_grants) == ([], [], [])
         assert [e.request.status for e in _listed(service)] == ["expired"]
         with pytest.raises(KamerplanterError) as refused:
             _start(service, checked.key or "", OWNER_MAPPING)

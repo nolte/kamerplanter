@@ -643,7 +643,9 @@ class TenantImportRequest(BaseModel):
     source_owner_user_key: str | None = None  # v1.15: nur bei persönlichem Quellgarten; Anker der Kontolöschung
     member_preview: list[TenantImportPreviewMember] = []    # v1.13: leer ab completed/failed/expired
     confirmations: list[TenantImportConfirmation] = []      # v1.13: leer ab completed/failed/expired
-    member_grants: dict[str, TenantImportMemberGrant] = {}  # Zuordnung des Starts; leer nach jedem Lauf
+    member_grants: list[TenantImportStoredGrant] = []       # Zuordnung des Starts; leer nach jedem Lauf; je Element
+                                             # archive_key + account_key/role/admin_scopes (#3229: Liste statt
+                                             # {archive_key: …}, damit die Kontolöschung beide Schlüssel erreicht)
     plan_key: str | None = None              # Plan des Starts
     started_by_user_key: str | None = None   # v1.13: der zuletzt startende Admin = handelnder Admin des Laufs
     started_at: datetime | None = None

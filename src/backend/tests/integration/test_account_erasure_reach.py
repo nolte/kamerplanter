@@ -136,8 +136,13 @@ BYSTANDER = "erasure-reach-bystander"
 
 
 def _list_row(rule: Any, owner: str) -> dict[str, Any]:
-    """A list rule's row (F-17): the owner's element with its clear fields filled, then a bystander's element."""
+    """A list rule's row (F-17): the owner's element with its clear fields filled, then a bystander's element.
+
+    A list of keys (``<list>`` alone, #3229) holds the owner's key and then the bystander's.
+    """
     head, _, field = rule.user_field.partition(".")
+    if not field:
+        return {head: [owner, BYSTANDER]}
     own = {field: owner, **dict.fromkeys(rule.clear_fields, _display_text(owner))}
     other = {field: BYSTANDER, **dict.fromkeys(rule.clear_fields, _display_text(BYSTANDER))}
     return {head: [own, other]}
@@ -435,6 +440,11 @@ def test_each_rule_writes_its_declared_replacement(database, erased):
     for rule in erased.plan.anonymize:
         expected = tombstone if rule.replacement_strategy == "tombstone_hash" else rule.anonymized_value
         doc = _read(database, f"{rule.collection}/{_row_key(rule.collection, SUBJECT, f'-{rule.user_field}')}")
+        if doc is not None and rule.in_list and "." not in rule.user_field:
+            # #3229: the subject's key in a list of keys is replaced, the bystander's kept.
+            if doc[rule.user_field] != [expected, BYSTANDER]:
+                wrong.append(f"{rule.collection}.{rule.user_field}={doc[rule.user_field]!r}")
+            continue
         if doc is not None and rule.in_list:
             # F-17: the subject's element is rewritten, the bystander's kept as it was.
             head, _, field = rule.user_field.partition(".")

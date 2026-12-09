@@ -15,10 +15,11 @@ only comes into being during the run).
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.common.enums import AdminScope, TenantRole
 
@@ -141,6 +142,25 @@ class TenantImportMemberGrant(BaseModel):
     admin_scopes: list[AdminScope] = Field(default_factory=list)
 
 
+class TenantImportStoredGrant(TenantImportMemberGrant):
+    """A grant as the import record stores it: the archive member it is for, beside the account (#3229).
+
+    ``archive_key`` is the member's key in the archive — on this one installation the key of an account here, as
+    ``member_preview[].user_key`` is. Stored as an element of a list rather than as the key of a dict, so the account
+    erasure reaches it with the element rule it applies to ``member_preview`` (a dict key is no field a rule can name).
+    """
+
+    archive_key: str
+
+
+def stored_member_grants(grants: Mapping[str, TenantImportMemberGrant]) -> list[dict[str, Any]]:
+    """``archive key → grant`` as the import record stores it: one :class:`TenantImportStoredGrant` per member."""
+    return [
+        TenantImportStoredGrant(archive_key=archive_key, **grant.model_dump()).model_dump(mode="json")
+        for archive_key, grant in grants.items()
+    ]
+
+
 class TenantImportConfirmation(BaseModel):
     """One platform admin's step-up for the archive of an import record (F-17 acceptance-3, D2).
 
@@ -180,9 +200,9 @@ class TenantImportRequest(BaseModel):
     #: deleted when the import completes or the record ends ``failed`` or ``expired`` (on ``expired`` the key stays
     #: until the object is gone, so the sweep retries a deletion that failed).
     upload_storage_key: str | None = None
-    #: ``member_mapping`` resolved at the start: archive user key → account and confirmed role. Emptied when the run
-    #: ends, whatever its outcome.
-    member_grants: dict[str, TenantImportMemberGrant] = Field(default_factory=dict)
+    #: ``member_mapping`` resolved at the start: per archive member its account and confirmed role
+    #: (:meth:`grants_by_archive_key` reads it as the run uses it). Emptied when the run ends, whatever its outcome.
+    member_grants: list[TenantImportStoredGrant] = Field(default_factory=list)
     #: Origin of the archive: ``name`` and ``slug`` of ``tenant.json`` (F-17 acceptance-1), from the pre-check. Kept
     #: until the record is purged (NFR-011 R-40): the import list names the source of every entry (F-33).
     source_name: str | None = None
@@ -224,6 +244,31 @@ class TenantImportRequest(BaseModel):
     updated_at: datetime | None = None
 
     model_config = {"populate_by_name": True}
+
+    @field_validator("member_grants", mode="before")
+    @classmethod
+    def _grants_stored_as_a_dict(cls, value: Any) -> Any:
+        """A record started before #3229 stored ``{archive key: grant}``; it is read as the list it is now.
+
+        Such a record is ``queued`` or ``running`` at most until its run ends or the stale sweep ends it (6 h), and
+        every end empties the grants — but the worker that picks it up after the upgrade reads it with this model.
+        """
+        if isinstance(value, Mapping):
+            return [{**dict(grant), "archive_key": archive_key} for archive_key, grant in value.items()]
+        return value
+
+    def grants_by_archive_key(self) -> dict[str, TenantImportMemberGrant]:
+        """The grants as the run applies them: archive key → account and confirmed role.
+
+        The start never stores one archive key twice. Two entries the account erasure re-keyed to the same marker
+        collapse into one here; the run refuses that key either way (the marker is no archive member to it).
+        """
+        return {
+            grant.archive_key: TenantImportMemberGrant(
+                account_key=grant.account_key, role=grant.role, admin_scopes=list(grant.admin_scopes)
+            )
+            for grant in self.member_grants
+        }
 
 
 class TenantArchiveMember(BaseModel):
