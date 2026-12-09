@@ -293,7 +293,7 @@ All configuration is done via environment variables. The most important ones:
 | `KAMERPLANTER_MODE` | `full` | `full` or `light` |
 | `JWT_SECRET_KEY` | (no default!) | JWT signing key — set in production! |
 | `CORS_ORIGINS` | `["http://localhost:3000"]` | Allowed CORS origins (JSON array) |
-| `DEBUG` | `false` | Debug mode (no HSTS, colored logs) |
+| `DEBUG` | `false` | Debug logging and development relaxations — see [Environment Variables](../reference/environment-variables.md); never in production |
 | `REQUIRE_EMAIL_VERIFICATION` | `true` | Enforce email verification (without outbound mail: `false`) |
 | `PERENUAL_API_KEY` | `""` | API key for Perenual master data enrichment |
 

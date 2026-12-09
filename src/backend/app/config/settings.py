@@ -174,7 +174,22 @@ class Settings(BaseSettings):
     #: from a broken build pipeline.
     health_expose_build_revision: bool = False
 
+    #: Verbose logging and the local-development conveniences (console mail links,
+    #: loopback OIDC endpoints). Since #3239 it no longer opens the default-secret
+    #: start gates — that is :attr:`allow_insecure_defaults` alone.
     debug: bool = False
+
+    #: **Dev and CI only** (#3239). Lets the API and the Celery worker start on
+    #: default or missing secrets — the placeholder ``JWT_SECRET_KEY``, the default
+    #: database passwords, a missing ``FERNET_KEY`` or salt — which otherwise stop
+    #: the start with ``SystemExit`` (``app.main.enforce_default_secret_gate``,
+    #: the ``celeryd_init`` receivers in ``app.tasks``). Each start that uses it
+    #: logs ``insecure_defaults_allowed`` naming the defaulted secrets, never a
+    #: value. Separate from ``debug`` on purpose: a production instance switched to
+    #: ``DEBUG=true`` for diagnosis must not start on the publicly known JWT secret,
+    #: with which anyone can forge a token for any account. Never set it in
+    #: production; the production Helm values do not.
+    allow_insecure_defaults: bool = False
 
     arangodb_host: str = "localhost"
     arangodb_port: int = 8529
@@ -395,6 +410,18 @@ class Settings(BaseSettings):
 
     # REQ-023 Auth
     jwt_secret_key: str = "change-me-in-production-use-openssl-rand-hex-32"
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def _blank_jwt_secret_is_the_placeholder(cls, value: str) -> str:
+        """Load a blank ``JWT_SECRET_KEY`` as the placeholder the start gates refuse (#3239).
+
+        A compose file passes ``${JWT_SECRET_KEY:-}``; with nothing in ``.env`` that
+        is an empty string, which no gate compared against — the API would have
+        signed tokens with an empty HMAC key. Unset and blank now mean the same.
+        """
+        return value if value.strip() else "change-me-in-production-use-openssl-rand-hex-32"
+
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 30

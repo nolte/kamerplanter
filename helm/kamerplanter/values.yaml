@@ -1996,8 +1996,9 @@ controllers:
   # to kamerplanter-secrets. The database reads it by secretKeyRef (that one key,
   # no envFrom of the whole Secret); backend and worker receive it through their
   # existing envFrom, under the very name their settings read. A missing key
-  # stops the database pod (CreateContainerConfigError), and the backend refuses
-  # to start on the built-in default password (`changeme`) once DEBUG is false.
+  # stops the database pod (CreateContainerConfigError), and the backend and the
+  # celery-worker refuse to start on the built-in default password (`changeme`)
+  # whatever DEBUG says (#3239).
   #
   # Non-root as the image's own `postgres` user (uid/gid 70, Alpine image) with
   # a read-only root filesystem: only the data volume, the socket directory and

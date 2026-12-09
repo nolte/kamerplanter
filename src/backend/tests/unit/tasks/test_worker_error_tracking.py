@@ -86,6 +86,11 @@ def fake_sentry(monkeypatch: pytest.MonkeyPatch) -> _FakeSentry:
     monkeypatch.setattr(settings, "log_pseudonym_salt", "l" * 32)
     # ... and the Fernet-key gate (#1859, test_worker_fernet_fail_fast).
     monkeypatch.setattr(settings, "fernet_key", base64.urlsafe_b64encode(bytes(range(32))).decode())
+    # ... and the default-credential gate (#3239, test_worker_default_credentials_fail_fast).
+    monkeypatch.setattr(settings, "allow_insecure_defaults", False)
+    monkeypatch.setattr(settings, "jwt_secret_key", "a-real-jwt-secret")
+    monkeypatch.setattr(settings, "arangodb_password", "a-real-arango-password")
+    monkeypatch.setattr(settings, "timescaledb_enabled", False)
     return module
 
 
