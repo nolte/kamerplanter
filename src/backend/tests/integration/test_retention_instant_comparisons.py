@@ -779,6 +779,20 @@ SELECTORS: tuple[Selector, ...] = (
             "here long before the cutoff: no activity since, so stale"
         ),
     ),
+    # ── F-33 (#3140): the 24-hour expiry of a pre-checked import counts from the upload ──
+    Selector(
+        name="tenant_import.list_expiry_due[requested_at]",
+        collection=col.TENANT_IMPORT_REQUESTS,
+        base={**_IMPORT_RECORD, "updated_at": FAR_FUTURE},
+        field="requested_at",
+        selects="before",
+        run=_returned_keys(lambda db, cut: ArangoTenantImportRequestRepository(db).list_expiry_due(_dt(cut))),
+        undated_selected=False,
+        why_undated="the deadline counts from the upload; the query requires requested_at (so does the model)",
+        # Returned as ``TenantImportRequest`` models: a malformed ``requested_at`` fails validation on read rather
+        # than landing on either side of the cutoff — not measurable through this path.
+        unreadable=None,
+    ),
     Selector(
         name="tenant_import.add_confirmation[valid_after]",
         collection=col.TENANT_IMPORT_REQUESTS,

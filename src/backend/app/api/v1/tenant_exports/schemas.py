@@ -12,11 +12,13 @@ from app.domain.models.tenant_export import (
     TenantExportOrigin,
     TenantExportRequest,
     TenantExportStatus,
+    TenantImportPhase,
     TenantImportStatus,
     import_step_up_target,
 )
 from app.domain.services.tenant_export_service import (
     StepUpFactors,
+    TenantImportListEntry,
     TenantImportView,
 )
 
@@ -137,8 +139,9 @@ class TenantImportResponse(BaseModel):
     #: The step-up target of this archive (``archive:<first 32 hex of its SHA-256>``): what ``…/confirm`` and an
     #: e-mailed code for ``tenant_import`` are bound to (F-17 acceptance-3).
     step_up_target: str | None = None
-    #: Origin: ``name`` and ``slug`` of the archived tenant (``tenant.json``), once the pre-check has read it —
-    #: ``None`` unless ``members_visible`` (a personal tenant is named after its owner, review SEC-002).
+    #: Origin: ``name`` and ``slug`` of the archived tenant (``tenant.json``), once the pre-check has read it — shown
+    #: to every platform admin, as in the import list (F-33 acceptance-1; it supersedes the origin half of F-17
+    #: review SEC-002). Kept until the record is purged (NFR-011 R-40).
     source_name: str | None = None
     source_slug: str | None = None
     #: Members the archive holds (known after the pre-check) — the count is shown to every admin.
@@ -154,6 +157,9 @@ class TenantImportResponse(BaseModel):
     requested_by_user_key: str
     started_by_user_key: str | None = None
     started_at: datetime | None = None
+    #: The phase of a running import: ``validating`` (reading the stored archive again), ``writing`` (founding the
+    #: garden and writing its rows); ``None`` outside a run (F-33 acceptance-3).
+    phase: TenantImportPhase | None = None
     report: dict[str, int] = {}
     #: The code of the failure — of the pre-check (``status`` ``failed``) or of the last started run (``status``
     #: ``awaiting_start`` again, the import can be started once more).
@@ -176,9 +182,10 @@ class TenantImportResponse(BaseModel):
             plan_key=request.plan_key,
             verified=request.verified,
             step_up_target=import_step_up_target(digest) if digest else None,
-            # SEC-002 — the origin names the source tenant, a personal one after its owner: shown like the names.
-            source_name=request.source_name if view.members_visible else None,
-            source_slug=request.source_slug if view.members_visible else None,
+            # F-33 — the origin is the list's "source" column; the list shows it to every platform admin, so does the
+            # record (the member names stay behind the admin's own confirmation).
+            source_name=request.source_name,
+            source_slug=request.source_slug,
             member_count=len(request.member_preview),
             members_visible=view.members_visible,
             confirmed_until=view.confirmed_until,
@@ -196,10 +203,95 @@ class TenantImportResponse(BaseModel):
             requested_by_user_key=request.requested_by_user_key,
             started_by_user_key=request.started_by_user_key,
             started_at=request.started_at,
+            phase=request.phase,
             report=request.report,
             failure_reason=request.failure_reason,
             failure_entries=request.failure_entries,
             missing_catalog_entries=request.missing_catalog_entries,
             requested_at=request.requested_at,
             completed_at=request.completed_at,
+        )
+
+
+class TenantImportListEntryResponse(BaseModel):
+    """One pre-check or import in the platform admin's list (F-33) — never a member name, nor a member count.
+
+    ``failure_reason`` is the pre-check's refusal on ``failed`` (an archive error with its entries) or the failure of
+    the last started run on ``awaiting_start``/``expired``. The admins' and the target garden's names are resolved
+    when the list is read; ``None`` for an account or a garden that is gone.
+    """
+
+    key: str
+    status: TenantImportStatus
+    phase: TenantImportPhase | None = None
+    verified: bool | None = None
+    requested_at: datetime
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    #: Name and slug of the archived garden (``tenant.json``), once the pre-check has read it.
+    source_name: str | None = None
+    source_slug: str | None = None
+    #: The garden the import founded (its key from the founding on; name and slug while it exists).
+    target_tenant_key: str | None = None
+    target_tenant_name: str | None = None
+    target_tenant_slug: str | None = None
+    #: The platform admin who uploaded the archive, and the one who started the import last.
+    requested_by_user_key: str
+    requested_by_name: str | None = None
+    started_by_user_key: str | None = None
+    started_by_name: str | None = None
+    failure_reason: str | None = None
+    #: At most 200 entries the failure names: identifiers from the archive, never a content.
+    failure_entries: list[str] = []
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "key": "a1b2c3",
+                    "status": "failed",
+                    "phase": None,
+                    "verified": True,
+                    "requested_at": "2026-12-09T08:00:00Z",
+                    "started_at": None,
+                    "completed_at": "2026-12-09T08:02:00Z",
+                    "source_name": "Community garden north",
+                    "source_slug": "north",
+                    "target_tenant_key": None,
+                    "target_tenant_name": None,
+                    "target_tenant_slug": None,
+                    "requested_by_user_key": "u-42",
+                    "requested_by_name": "Platform admin",
+                    "started_by_user_key": None,
+                    "started_by_name": None,
+                    "failure_reason": "IMPORT_DOCUMENT_INVALID",
+                    "failure_entries": ["plant_instances/p1: planted_on"],
+                }
+            ]
+        }
+    )
+
+    @classmethod
+    def from_entry(cls, entry: TenantImportListEntry) -> TenantImportListEntryResponse:
+        request = entry.request
+        return cls(
+            key=request.key or "",
+            status=request.status,
+            phase=request.phase,
+            verified=request.verified,
+            requested_at=request.requested_at,
+            started_at=request.started_at,
+            completed_at=request.completed_at,
+            source_name=request.source_name,
+            source_slug=request.source_slug,
+            target_tenant_key=request.target_tenant_key,
+            target_tenant_name=entry.target_tenant_name,
+            target_tenant_slug=entry.target_tenant_slug,
+            requested_by_user_key=request.requested_by_user_key,
+            requested_by_name=entry.requested_by_name,
+            started_by_user_key=request.started_by_user_key,
+            started_by_name=entry.started_by_name,
+            failure_reason=request.failure_reason,
+            # An older record carries only the catalogue subset.
+            failure_entries=request.failure_entries or request.missing_catalog_entries,
         )

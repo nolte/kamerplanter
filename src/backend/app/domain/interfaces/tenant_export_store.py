@@ -166,10 +166,22 @@ class ITenantImportRequestRepository(ABC):
 
     @abstractmethod
     def delete_finished_before(self, before: datetime) -> int:
-        """Remove ``completed``/``failed`` requests finished before *before* (NFR-011 R-40)."""
+        """Remove ``completed``/``failed``/``expired`` requests that ended before *before* (NFR-011 R-40, F-33)."""
 
     @abstractmethod
     def list_stale_active(self, before: datetime) -> list[TenantImportRequest]:
-        """``pending``/``validating``/``awaiting_start``/``queued``/``running`` requests not touched since *before*
-        (a run that died, SEC-007; until F-33 also a pre-check nobody started), and every ``cleanup_pending`` one
-        (a rollback that left rows, SEC-R2-03), whatever its age."""
+        """``pending``/``validating``/``queued``/``running`` requests not touched since *before* (a run that died,
+        SEC-007), and every ``cleanup_pending`` one (a rollback that left rows, SEC-R2-03), whatever its age.
+
+        Never an ``awaiting_start`` one: a pre-checked archive waits for its start until :meth:`list_expiry_due`
+        takes it, however long nobody touched it (F-33 acceptance-4)."""
+
+    @abstractmethod
+    def list_expiry_due(self, uploaded_before: datetime) -> list[TenantImportRequest]:
+        """``awaiting_start`` requests uploaded (``requested_at``) at or before *uploaded_before* — the pre-checks
+        nobody started in time (F-33 acceptance-4) — and every ``expired`` one whose upload is not deleted yet
+        (``upload_storage_key`` still set: an earlier deletion failed)."""
+
+    @abstractmethod
+    def list_recent(self, *, offset: int, limit: int) -> list[TenantImportRequest]:
+        """One page of every import request, newest upload first (F-33 acceptance-1)."""

@@ -257,6 +257,8 @@ ANCHOR_TARGETS: dict[str, str | None] = {
     # F-17 (#3140): the admin who started the import and the admins whose step-up confirmed its archive.
     "started_by_user_key": None,
     "confirmed_by_user_key": None,
+    # F-33 (#3140): the owner of an archived personal tenant, the anchor the account erasure empties the origin by.
+    "source_owner_user_key": None,
     "target_tenant_key": None,
     "upload_storage_key": None,
     "default_tenant_key": None,  # a tenant id, not a document of one

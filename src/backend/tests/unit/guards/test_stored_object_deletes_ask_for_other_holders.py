@@ -49,6 +49,10 @@ NOT_SHARED: dict[tuple[str, str], str] = {
         "#2138, F-17 (#3140) — the uploaded import archive (tenant-imports/{import_key}.zip) is held by its one "
         "import request: deleted after a refused pre-check and after a completed run"
     ),
+    ("domain/services/tenant_export_service.py", "_expire_import"): (
+        "F-33 (#3140) — the upload of a pre-check nobody started within 24 hours (tenant-imports/{import_key}.zip), "
+        "held by its one import request"
+    ),
     ("domain/services/tenant_export_service.py", "_sweep_abandoned_import"): (
         "#2138 SEC-007 — the upload of a dead import (tenant-imports/{import_key}.zip), held by its one request"
     ),

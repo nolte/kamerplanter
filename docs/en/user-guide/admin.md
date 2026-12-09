@@ -104,8 +104,7 @@ The [API reference](../reference/api-reference.md#plaene-und-kontingente) descri
 
 You save a single tenant as an archive and bring it back as a **new** tenant — in this or in another installation. The tenant's lead with management or you as a platform admin may export (you also for a suspended or orphaned tenant); only you may import. The archive holds no e-mail addresses, no credentials and no integration secrets. The runbook [Exporting and importing a tenant](../deployment/tenant-export-import.md) shows how. <!-- REQ-056 §8 / Issue #2138 -->
 
-!!! warning "Not yet implemented"
-    An "Export garden" button and an "Imports" page will be available in the admin area (internal reference: REQ-056 §15); until then you use the API.
+In the interface you export in the **Export** tab of the garden settings. You start an import through the "Import a garden" card; the same page lists every earlier pre-check and import with origin, state and the admins involved. <!-- REQ-056 §15 / F-33 -->
 
 ---
 

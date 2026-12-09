@@ -3,11 +3,18 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import { ApiError } from '@/api/errors';
-import type { ApiErrorResponse, Plan, TenantImport, TenantImportMember } from '@/api/types';
+import type {
+  ApiErrorResponse,
+  Plan,
+  TenantImport,
+  TenantImportListEntry,
+  TenantImportMember,
+} from '@/api/types';
 import AdminTenantImportsPage, {
   TENANT_IMPORT_STEP_UP_SURFACE,
 } from '@/pages/admin/AdminTenantImportsPage';
 import { TENANT_IMPORT_POLL_MS } from '@/components/admin/TenantImportStatusCard';
+import { TENANT_IMPORT_LIST_POLL_MS } from '@/components/admin/TenantImportList';
 import { TENANT_IMPORT_CONFIRM_SURFACE } from '@/components/admin/TenantImportPreflight';
 import { authState, createTestStore, renderWithProviders } from '@/test/helpers';
 import { saveStepUpResume, storePendingStepUpToken } from '@/utils/stepUpReauth';
@@ -28,6 +35,8 @@ vi.mock('@/api/endpoints/adminTenantImports', () => ({
   getTenantImport: vi.fn(),
   confirmTenantImport: vi.fn(),
   startTenantImport: vi.fn(),
+  listTenantImports: vi.fn(),
+  TENANT_IMPORT_LIST_PAGE_SIZE: 50,
 }));
 
 vi.mock('@/api/endpoints/adminPlans', () => ({
@@ -52,6 +61,7 @@ const requestImport = importApi.requestTenantImport as ReturnType<typeof vi.fn>;
 const getImport = importApi.getTenantImport as ReturnType<typeof vi.fn>;
 const confirmImport = importApi.confirmTenantImport as ReturnType<typeof vi.fn>;
 const startImport = importApi.startTenantImport as ReturnType<typeof vi.fn>;
+const listImports = importApi.listTenantImports as ReturnType<typeof vi.fn>;
 const listPlans = plansApi.listPlans as ReturnType<typeof vi.fn>;
 const listProviders = auth.listProviders as ReturnType<typeof vi.fn>;
 const requestStepUpCode = auth.requestStepUpCode as ReturnType<typeof vi.fn>;
@@ -114,6 +124,7 @@ function importRecord(overrides: Partial<TenantImport> = {}): TenantImport {
     requested_by_user_key: 'user-1',
     started_by_user_key: null,
     started_at: null,
+    phase: null,
     report: {},
     failure_reason: null,
     failure_entries: [],
@@ -206,6 +217,7 @@ describe('AdminTenantImportsPage — upload (REQ-056 §8.4, §15, #2138)', () =>
     sessionStorage.clear();
     listPlans.mockResolvedValue([DEFAULT_PLAN, PLAN]);
     listProviders.mockResolvedValue([{ provider: 'local' }]);
+    listImports.mockResolvedValue([]);
     requestImport.mockResolvedValue(importRecord());
     getImport.mockResolvedValue(importRecord());
   });
@@ -495,6 +507,7 @@ describe('AdminTenantImportsPage — preview, confirmation and start (F-17)', ()
     sessionStorage.clear();
     listPlans.mockResolvedValue([DEFAULT_PLAN, PLAN]);
     listProviders.mockResolvedValue([{ provider: 'local' }]);
+    listImports.mockResolvedValue([]);
     confirmImport.mockResolvedValue(preview(true));
     startImport.mockResolvedValue(
       preview(true, { status: 'queued', plan_key: null, started_by_user_key: 'user-1' }),
@@ -927,5 +940,247 @@ describe('AdminTenantImportsPage — preview, confirmation and start (F-17)', ()
     listPlans.mockRejectedValue(new Error('offline'));
     await renderPreview(preview(true));
     expect(await screen.findByText(/Die Pläne konnten nicht geladen werden/)).toBeInTheDocument();
+  });
+});
+
+/** One entry of the import list (F-33) — the server never sends member names. */
+function listEntry(overrides: Partial<TenantImportListEntry> = {}): TenantImportListEntry {
+  return {
+    key: 'imp-1',
+    status: 'completed',
+    phase: null,
+    verified: true,
+    requested_at: '2026-10-12T08:00:00Z',
+    started_at: '2026-10-12T08:20:00Z',
+    completed_at: '2026-10-12T08:30:00Z',
+    source_name: 'Gemeinschaftsgarten Nord',
+    source_slug: 'nord',
+    target_tenant_key: 't-new',
+    target_tenant_name: 'Gemeinschaftsgarten Nord',
+    target_tenant_slug: 'nord-2',
+    requested_by_user_key: 'user-1',
+    requested_by_name: 'Paula Admin',
+    started_by_user_key: 'user-2',
+    started_by_name: 'Sami Admin',
+    failure_reason: null,
+    failure_entries: [],
+    ...overrides,
+  };
+}
+
+describe('AdminTenantImportsPage — the import list (F-33)', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('de');
+    vi.clearAllMocks();
+    sessionStorage.clear();
+    listPlans.mockResolvedValue([DEFAULT_PLAN, PLAN]);
+    listProviders.mockResolvedValue([{ provider: 'local' }]);
+    getImport.mockResolvedValue(importRecord());
+    listImports.mockResolvedValue([]);
+  });
+  afterEach(() => {
+    cleanup();
+    sessionStorage.clear();
+    vi.useRealTimers();
+  });
+
+  it('lists date, source, target garden, both admins and the state of every import (acceptance-1)', async () => {
+    listImports.mockResolvedValue([listEntry()]);
+    await renderPage();
+
+    const row = await screen.findByTestId('tenant-import-row-imp-1');
+    expect(listImports).toHaveBeenCalledWith(0, 50);
+    const list = screen.getByTestId('tenant-import-list');
+    expect(row).toHaveTextContent('12.10.2026');
+    expect(list).toHaveTextContent('Gemeinschaftsgarten Nord');
+    expect(list).toHaveTextContent('nord');
+    expect(list).toHaveTextContent('nord-2');
+    expect(screen.getByTestId('tenant-import-list-admins-imp-1')).toHaveTextContent(
+      'Hochgeladen von Paula Admin',
+    );
+    expect(screen.getByTestId('tenant-import-list-admins-imp-1')).toHaveTextContent(
+      'Gestartet von Sami Admin',
+    );
+    expect(screen.getByTestId('tenant-import-list-status-imp-1')).toHaveTextContent(
+      'Abgeschlossen',
+    );
+    expect(list).toHaveTextContent('24 Stunden ab dem Upload startbar');
+    expect(list).toHaveTextContent('30 Tage nach seinem Ende');
+  });
+
+  it('shows no member name in the list, even while the followed record shows them (acceptance-1)', async () => {
+    listImports.mockResolvedValue([
+      listEntry({ status: 'awaiting_start', started_by_user_key: null }),
+    ]);
+    await renderPreview(preview(true));
+    await screen.findByTestId('tenant-import-row-imp-1');
+
+    // The card above shows the names to the confirmed admin; the list below never does.
+    expect(screen.getByTestId('tenant-import-preflight')).toHaveTextContent('Anna Beet');
+    const list = screen.getByTestId('tenant-import-list');
+    expect(list).not.toHaveTextContent('Anna Beet');
+    expect(list).not.toHaveTextContent('Ben Kraut');
+    expect(within(list).queryByText(/Gestartet von/)).toBeNull();
+  });
+
+  it('lists a pre-check that failed on the archive with its code and the entries it names (acceptance-2)', async () => {
+    listImports.mockResolvedValue([
+      listEntry({
+        status: 'failed',
+        started_by_user_key: null,
+        started_by_name: null,
+        target_tenant_key: null,
+        target_tenant_name: null,
+        target_tenant_slug: null,
+        failure_reason: 'IMPORT_DOCUMENT_INVALID',
+        failure_entries: [
+          'plant_instances/p1: planted_on',
+          'plant_instances/p2: planted_on',
+          'locations/l1: area_m2',
+          'locations/l2: area_m2',
+          'sites/s1: name',
+        ],
+      }),
+    ]);
+    await renderPage();
+
+    expect(await screen.findByTestId('tenant-import-list-status-imp-1')).toHaveTextContent(
+      'Gescheitert',
+    );
+    const failure = screen.getByTestId('tenant-import-list-failure-imp-1');
+    expect(failure).toHaveTextContent('IMPORT_DOCUMENT_INVALID');
+    expect(failure).toHaveTextContent('plant_instances/p1: planted_on');
+    expect(failure).toHaveTextContent('locations/l1: area_m2');
+    expect(failure).not.toHaveTextContent('locations/l2: area_m2');
+    expect(failure).toHaveTextContent('+2 weitere Einträge');
+  });
+
+  it('shows the phase of a running import and reads the list again until it ends (acceptance-3)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    listImports
+      .mockResolvedValueOnce([
+        listEntry({ status: 'running', phase: 'validating', completed_at: null }),
+      ])
+      .mockResolvedValueOnce([
+        listEntry({ status: 'running', phase: 'writing', completed_at: null }),
+      ])
+      .mockResolvedValue([listEntry()]);
+    await renderPage();
+
+    expect(await screen.findByTestId('tenant-import-list-phase-imp-1')).toHaveTextContent(
+      'Phase: Archiv prüfen',
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TENANT_IMPORT_LIST_POLL_MS);
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('tenant-import-list-phase-imp-1')).toHaveTextContent(
+        'Phase: Datensätze schreiben',
+      ),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TENANT_IMPORT_LIST_POLL_MS);
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('tenant-import-list-status-imp-1')).toHaveTextContent(
+        'Abgeschlossen',
+      ),
+    );
+    expect(screen.queryByTestId('tenant-import-list-phase-imp-1')).toBeNull();
+    const reads = listImports.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TENANT_IMPORT_LIST_POLL_MS * 2);
+    });
+    expect(listImports.mock.calls.length).toBe(reads); // nothing on its way: no more reads
+  });
+
+  it('shows an expired pre-check as expired, with the failure of its last start (acceptance-4)', async () => {
+    listImports.mockResolvedValue([
+      listEntry({ status: 'expired', failure_reason: 'IMPORT_FAILED', target_tenant_key: null }),
+    ]);
+    await renderPage();
+
+    expect(await screen.findByTestId('tenant-import-list-status-imp-1')).toHaveTextContent(
+      'Abgelaufen',
+    );
+    expect(screen.getByTestId('tenant-import-list-failure-imp-1')).toHaveTextContent(
+      'Fehler des letzten Starts',
+    );
+  });
+
+  it('opens an entry in the status card and follows it in the URL', async () => {
+    listImports.mockResolvedValue([listEntry({ key: 'imp-7', status: 'expired' })]);
+    getImport.mockResolvedValue(importRecord({ key: 'imp-7', status: 'expired' }));
+    const { router } = await renderPage();
+
+    await userEvent.click(await screen.findByTestId('tenant-import-open-imp-7'));
+
+    expect(await screen.findByTestId('tenant-import-expired')).toHaveTextContent(
+      'Vorprüfung abgelaufen',
+    );
+    expect(getImport).toHaveBeenCalledWith('imp-7');
+    await waitFor(() => expect(router.state.location.search).toBe('?import=imp-7'));
+  });
+
+  it('asks before opening another entry while the mapping is edited, and stays on cancel', async () => {
+    listImports.mockResolvedValue([listEntry({ key: 'imp-2', status: 'failed' })]);
+    await renderPreview(preview(true));
+    await userEvent.type(fieldInput('members.0.email'), 'anna@example.org');
+
+    await userEvent.click(await screen.findByTestId('tenant-import-open-imp-2'));
+    let question = await screen.findByTestId('confirm-dialog');
+    await userEvent.click(within(question).getByTestId('confirm-dialog-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
+    expect(fieldInput('members.0.email')).toHaveValue('anna@example.org');
+    expect(getImport).not.toHaveBeenCalledWith('imp-2');
+
+    getImport.mockResolvedValue(importRecord({ key: 'imp-2', status: 'failed' }));
+    await userEvent.click(screen.getByTestId('tenant-import-open-imp-2'));
+    question = await screen.findByTestId('confirm-dialog');
+    await userEvent.click(within(question).getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => expect(getImport).toHaveBeenCalledWith('imp-2'));
+    expect(screen.queryByTestId('tenant-import-preflight')).toBeNull();
+  });
+
+  it('says so when the list cannot be read, and reads it again on request', async () => {
+    listImports.mockRejectedValueOnce(new Error('network')).mockResolvedValue([listEntry()]);
+    await renderPage();
+
+    expect(await screen.findByTestId('tenant-import-list-error')).toHaveTextContent(
+      'konnte nicht geladen werden',
+    );
+    await userEvent.click(screen.getByTestId('tenant-import-list-retry'));
+    expect(await screen.findByTestId('tenant-import-row-imp-1')).toBeInTheDocument();
+  });
+
+  it('offers older entries when a page is full', async () => {
+    const page = Array.from({ length: 50 }, (_, i) => listEntry({ key: `imp-${i}` }));
+    listImports
+      .mockResolvedValueOnce(page)
+      .mockResolvedValue([...page, listEntry({ key: 'imp-old' })]);
+    await renderPage();
+
+    await userEvent.click(await screen.findByTestId('tenant-import-list-more'));
+
+    expect(await screen.findByTestId('tenant-import-row-imp-old')).toBeInTheDocument();
+    expect(listImports).toHaveBeenLastCalledWith(0, 100);
+    expect(screen.queryByTestId('tenant-import-list-more')).toBeNull();
+  });
+
+  it('reads in English', async () => {
+    await i18n.changeLanguage('en');
+    listImports.mockResolvedValue([listEntry({ status: 'expired' })]);
+    await renderPage();
+
+    expect(await screen.findByTestId('tenant-import-list-status-imp-1')).toHaveTextContent(
+      'Expired',
+    );
+    expect(screen.getByTestId('tenant-import-list')).toHaveTextContent(
+      'Previous pre-checks and imports',
+    );
+    expect(screen.getByTestId('tenant-import-list-admins-imp-1')).toHaveTextContent(
+      'Uploaded by Paula Admin',
+    );
   });
 });

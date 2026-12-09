@@ -1,6 +1,6 @@
 """#2138 (REQ-056 AK-26, AK-43, §14) — the export/import routes over HTTP.
 
-* full mode mounts all eight routes, light mode none of them (AK-43);
+* full mode mounts all eleven routes, light mode none of them (AK-43);
 * ``POST /tenants/{slug}/exports`` answers ``202`` with the request; an API key reaches the
   service flagged and is refused there with ``403``; a missing step-up is ``401``; a foreign or
   unknown slug is the same ``403`` (AK-26) — through the production router and the real
@@ -11,6 +11,9 @@
 * F-17: the upload refuses a mapping or a plan (they moved to the start); ``…/confirm`` and ``…/start`` exist in
   full mode only, carry the import's rate limit, and the record shows member names only to an admin with an own
   confirmation, plus the step-up target the confirmation is bound to.
+* F-33: ``GET /admin/platform/tenant-imports`` lists every record for a platform admin — source, target, admins,
+  state, phase, failure — and never a member name; a 413 of the body ceiling and an unauthenticated upload leave
+  neither a record nor an audit entry.
 """
 
 from __future__ import annotations
@@ -45,6 +48,8 @@ ROUTES = {
     # F-17 (#3140): the confirmation and the start of a pre-checked import.
     "POST /api/v1/admin/platform/tenant-imports/{import_key}/confirm",
     "POST /api/v1/admin/platform/tenant-imports/{import_key}/start",
+    # F-33 (#3140): the import list.
+    "GET /api/v1/admin/platform/tenant-imports",
 }
 
 
@@ -164,6 +169,7 @@ def test_an_unauthenticated_import_writes_no_audit_entry(client) -> None:
     )
     assert response.status_code == 401
     assert client.world.audit.rows == []
+    assert client.world.imports.rows == {}  # F-33 acceptance-2: no record either, so no list entry
 
 
 def test_a_body_above_the_import_ceiling_is_413_before_any_account_is_known(client) -> None:
@@ -185,6 +191,7 @@ def test_a_body_above_the_import_ceiling_is_413_before_any_account_is_known(clie
     assert response.status_code == 413
     assert response.json()["error_code"] == "REQUEST_BODY_TOO_LARGE"
     assert client.world.audit.rows == []
+    assert client.world.imports.rows == {}  # F-33 acceptance-2: no record either, so no list entry
 
 
 def test_a_platform_admins_corrupt_archive_is_accepted_202(client) -> None:
@@ -272,9 +279,9 @@ def test_the_record_names_the_step_up_target_and_hides_names_without_an_own_conf
     client.user = ADMIN_B
     other = client.http.get(f"{TENANT_IMPORT_PATH}/{uploaded['key']}").json()
     assert (other["members_visible"], other["members"], other["member_count"]) == (False, [], 1)
-    # SEC-002: the origin is withheld like the names (a personal tenant is named after its owner).
-    assert (other["source_name"], other["source_slug"]) == (None, None)
-    assert "Old Lead" not in str(other) and "Garden" not in str(other)
+    # F-33: the origin is the import list's source column, shown to every platform admin; the names are not.
+    assert (other["source_name"], other["source_slug"]) == ("Garden", "garden")
+    assert "Old Lead" not in str(other)
     assert other["step_up_target"] == uploaded["step_up_target"]
 
 
@@ -348,3 +355,51 @@ def test_the_new_routes_carry_the_imports_rate_limit() -> None:
     module = "app.api.v1.tenant_exports.router"
     for name in ("admin_import_tenant", "admin_confirm_tenant_import", "admin_start_tenant_import"):
         assert [str(limit.limit) for limit in limiter._route_limits[f"{module}.{name}"]] == expected, name
+
+
+# ── F-33 (#3140) — the import list over HTTP ────────────────────────
+
+
+def test_the_list_names_source_admins_and_state_and_never_a_member(import_client) -> None:
+    """acceptance-1 — even the uploader, whose own confirmation shows the names on the record, gets none here."""
+    client = import_client
+    uploaded = _uploaded_and_checked(client)
+    assert client.http.get(f"{TENANT_IMPORT_PATH}/{uploaded['key']}").json()["members_visible"] is True
+
+    response = client.http.get(TENANT_IMPORT_PATH)
+
+    assert response.status_code == 200, response.text
+    [entry] = response.json()
+    assert (entry["key"], entry["status"], entry["phase"]) == (uploaded["key"], "awaiting_start", None)
+    assert (entry["source_name"], entry["source_slug"]) == ("Garden", "garden")
+    assert (entry["requested_by_user_key"], entry["requested_by_name"]) == ("u-admin", "Admin")
+    assert (entry["started_by_user_key"], entry["target_tenant_key"]) == (None, None)
+    assert "members" not in entry and "member_count" not in entry
+    assert "Old Lead" not in response.text and "old-lead" not in response.text
+
+
+def test_the_list_shows_a_failed_precheck_with_code_and_entries(import_client) -> None:
+    """acceptance-2 — an archive error is a ``failed`` entry with its code and the entries it names."""
+    client = import_client
+    _uploaded_and_checked(client, b"PK\x03\x04 this is no archive")
+
+    [entry] = client.http.get(TENANT_IMPORT_PATH).json()
+
+    assert (entry["status"], entry["failure_reason"], entry["failure_entries"]) == (
+        "failed",
+        "IMPORT_FORMAT_UNSUPPORTED",
+        ["the archive cannot be read"],
+    )
+
+
+def test_the_list_is_paginated(import_client) -> None:
+    client = import_client
+    _uploaded_and_checked(client)
+    assert client.http.get(TENANT_IMPORT_PATH, params={"limit": 0}).status_code == 422
+    assert client.http.get(TENANT_IMPORT_PATH, params={"offset": 1}).json() == []
+
+
+def test_the_list_refuses_a_member_who_is_no_platform_admin_and_an_api_key(client) -> None:
+    assert client.http.get(TENANT_IMPORT_PATH).status_code == 403  # LEAD: the route's gate
+    client.user, client.admin, client.api_key = ADMIN, True, True
+    assert client.http.get(TENANT_IMPORT_PATH).status_code == 403  # the service refuses an API key

@@ -5732,7 +5732,9 @@ export interface TenantExport {
  * `awaiting_start` (the preview, nothing founded yet) → `queued` → `running` → `completed`;
  * `failed` when the pre-check refused the archive; `cleanup_pending` when a failed run left rows
  * the hourly sweep still has to remove. A started run that fails returns to `awaiting_start`
- * with its `failure_reason` and can be started again without a new upload.
+ * with its `failure_reason` and can be started again without a new upload. `expired` (F-33): nobody
+ * started the pre-checked archive within 24 hours of its upload — the archive is deleted, the
+ * member preview emptied, a start refused.
  */
 export type TenantImportStatus =
   | 'pending'
@@ -5742,7 +5744,14 @@ export type TenantImportStatus =
   | 'running'
   | 'completed'
   | 'failed'
-  | 'cleanup_pending';
+  | 'cleanup_pending'
+  | 'expired';
+
+/**
+ * Phase of a running import (F-33) — `TenantImportPhase`: `validating` while the stored archive is
+ * read and verified again, `writing` while the garden is founded and its rows are written.
+ */
+export type TenantImportPhase = 'validating' | 'writing';
 
 /**
  * One member of the archive as the pre-check found it (F-17) — `TenantImportMemberResponse`.
@@ -5793,6 +5802,8 @@ export interface TenantImport {
   requested_by_user_key: string;
   started_by_user_key: string | null;
   started_at: string | null;
+  /** The phase while `running`; `null` otherwise (F-33). */
+  phase: TenantImportPhase | null;
   /** Rows written per collection. */
   report: Record<string, number>;
   /**
@@ -5806,6 +5817,36 @@ export interface TenantImport {
   missing_catalog_entries: string[];
   requested_at: string;
   completed_at: string | null;
+}
+
+/**
+ * One pre-check or import in the platform admin's list (F-33) — `TenantImportListEntryResponse` of
+ * `GET /admin/platform/tenant-imports`. Never a member name: those stay behind the admin's own
+ * confirmation of the record. Names of admins and of the target garden are read when the list is
+ * read; `null` for an account or a garden that is gone.
+ */
+export interface TenantImportListEntry {
+  key: string;
+  status: TenantImportStatus;
+  phase: TenantImportPhase | null;
+  verified: boolean | null;
+  requested_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  /** Name and short name of the archived garden, once the pre-check has read `tenant.json`. */
+  source_name: string | null;
+  source_slug: string | null;
+  target_tenant_key: string | null;
+  target_tenant_name: string | null;
+  target_tenant_slug: string | null;
+  requested_by_user_key: string;
+  requested_by_name: string | null;
+  started_by_user_key: string | null;
+  started_by_name: string | null;
+  /** The pre-check's refusal (`failed`) or the failure of the last started run. */
+  failure_reason: string | null;
+  /** At most 200 entries the failure names — identifiers, never a content. */
+  failure_entries: string[];
 }
 
 /**

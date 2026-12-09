@@ -24,8 +24,9 @@ import StepUpConfirmDialog from '@/components/common/StepUpConfirmDialog';
 import type { StepUpConfirmation } from '@/components/common/StepUpConfirmDialog';
 import TenantImportStatusCard from '@/components/admin/TenantImportStatusCard';
 import TenantImportPreflight from '@/components/admin/TenantImportPreflight';
+import TenantImportList from '@/components/admin/TenantImportList';
 import { requestTenantImport } from '@/api/endpoints/adminTenantImports';
-import type { TenantImport } from '@/api/types';
+import type { TenantImport, TenantImportStatus } from '@/api/types';
 import { useStepUpResume } from '@/hooks/useStepUpReauth';
 import { toCredentialStepUpBody } from '@/utils/stepUp';
 import {
@@ -85,6 +86,9 @@ type ArchiveTarget =
  * 2. **Preview, confirmation, mapping and start.** {@link TenantImportStatusCard} follows the
  *    record (its key sits in the URL, so a reload keeps watching it) and, once the pre-check
  *    is done, {@link TenantImportPreflight} shows the origin, the members and the start form.
+ * 3. **The list** (F-33). {@link TenantImportList} names every pre-check and import with source,
+ *    target, admins, state, phase and failure — never a member name; "Open" follows an entry in
+ *    the status card (asking first when the mapping there is edited).
  *
  * The upload ceiling is the server's (`TENANT_IMPORT_MAX_UPLOAD_MB`, default
  * {@link TENANT_IMPORT_DEFAULT_MAX_UPLOAD_MB} MB, behind the general upload limit): the page only
@@ -111,6 +115,12 @@ export default function AdminTenantImportsPage() {
   // render and the card in the next, so nothing sees a navigation while the mapping reads dirty.
   const [dismissAsk, setDismissAsk] = useState(false);
   const [dismissing, setDismissing] = useState(false);
+  // The entry of the list to follow once a confirmed dismissal of the edited mapping is through.
+  const [followNext, setFollowNext] = useState<string | null>(null);
+  // Bumped when the followed record changes its state: the list reads again.
+  const [listRefresh, setListRefresh] = useState(0);
+  const statusCardRef = useRef<HTMLDivElement>(null);
+  const [scrollToCard, setScrollToCard] = useState(false);
   // Mirrored into the URL after the render that cleared the form, so the unsaved-changes guard
   // never sees a navigation while the form still reads as dirty.
   const [importKey, setImportKey] = useState<string | null>(() =>
@@ -150,9 +160,18 @@ export default function AdminTenantImportsPage() {
     /* eslint-disable react-hooks/set-state-in-effect -- the second step of a confirmed dismissal */
     setDismissing(false);
     setAccepted(null);
-    setImportKey(null);
+    setImportKey(followNext);
+    if (followNext) setScrollToCard(true);
+    setFollowNext(null);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [dismissing, mappingDirty]);
+  }, [dismissing, mappingDirty, followNext]);
+
+  // An entry opened from the list shows above it: bring the card into view (phones scroll far).
+  useEffect(() => {
+    if (!scrollToCard || !importKey) return;
+    statusCardRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    setScrollToCard(false); // eslint-disable-line react-hooks/set-state-in-effect -- one-shot request
+  }, [scrollToCard, importKey]);
 
   const handleDismiss = () => {
     if (mappingDirty) {
@@ -162,6 +181,28 @@ export default function AdminTenantImportsPage() {
     setAccepted(null);
     setImportKey(null);
   };
+
+  const handleOpen = useCallback(
+    (key: string) => {
+      if (key === importKey) {
+        setScrollToCard(true);
+        return;
+      }
+      if (mappingDirty) {
+        setFollowNext(key);
+        setDismissAsk(true);
+        return;
+      }
+      setAccepted(null);
+      setImportKey(key);
+      setScrollToCard(true);
+    },
+    [importKey, mappingDirty],
+  );
+
+  const handleStatusChange = useCallback((_status: TenantImportStatus) => {
+    setListRefresh((count) => count + 1);
+  }, []);
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = event.target.files?.[0] ?? null;
@@ -272,22 +313,25 @@ export default function AdminTenantImportsPage() {
       )}
 
       {importKey && (
-        <TenantImportStatusCard
-          key={importKey}
-          importKey={importKey}
-          initial={accepted}
-          onDismiss={handleDismiss}
-        >
-          {({ record, replace, reload, focusStatus }) => (
-            <TenantImportPreflight
-              record={record}
-              onRecord={replace}
-              onReload={reload}
-              onDirtyChange={handleMappingDirty}
-              onStarted={focusStatus}
-            />
-          )}
-        </TenantImportStatusCard>
+        <Box ref={statusCardRef} sx={{ scrollMarginTop: 72 }}>
+          <TenantImportStatusCard
+            key={importKey}
+            importKey={importKey}
+            initial={accepted}
+            onDismiss={handleDismiss}
+            onStatusChange={handleStatusChange}
+          >
+            {({ record, replace, reload, focusStatus }) => (
+              <TenantImportPreflight
+                record={record}
+                onRecord={replace}
+                onReload={reload}
+                onDirtyChange={handleMappingDirty}
+                onStarted={focusStatus}
+              />
+            )}
+          </TenantImportStatusCard>
+        </Box>
       )}
 
       {refusal && (
@@ -411,6 +455,8 @@ export default function AdminTenantImportsPage() {
         />
       </Form>
 
+      <TenantImportList onOpen={handleOpen} refreshKey={`${listRefresh}-${accepted?.key ?? ''}`} />
+
       <UnsavedChangesGuard
         dirty={(file !== null && !dialogOpen) || mappingDirty}
         allowNavigation={onlyImportParamChanges}
@@ -427,7 +473,10 @@ export default function AdminTenantImportsPage() {
           setMappingDirty(false);
           setDismissing(true);
         }}
-        onCancel={() => setDismissAsk(false)}
+        onCancel={() => {
+          setDismissAsk(false);
+          setFollowNext(null);
+        }}
       />
 
       <StepUpConfirmDialog

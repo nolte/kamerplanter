@@ -24,6 +24,7 @@ from app.api.v1.tenant_exports.schemas import (
     TenantExportCreateRequest,
     TenantExportResponse,
     TenantImportConfirmRequest,
+    TenantImportListEntryResponse,
     TenantImportResponse,
     TenantImportStartRequest,
 )
@@ -403,6 +404,35 @@ def admin_start_tenant_import(
     return TenantImportResponse.from_view(started)
 
 
+@admin_router.get(IMPORT_ROUTE, response_model=list[TenantImportListEntryResponse])
+def admin_list_tenant_imports(
+    pagination: PaginationParams = Depends(get_pagination),
+    admin: User = Depends(require_platform_admin),
+    via_api_key: bool = Depends(get_authenticated_with_api_key),
+    service: TenantExportService = Depends(get_tenant_export_service),
+) -> list[TenantImportListEntryResponse]:
+    """Every pre-check and import, newest upload first (paginated) — platform admin in person (F-33).
+
+    Per entry: the upload date, the source (name and slug of the archived garden), the target garden, the uploading
+    and the starting admin, the state, the phase of a running import (``validating`` → ``writing``) and the
+    failure code with its entries. A pre-check that failed on an archive error is listed ``failed`` with its code; a
+    pre-checked archive nobody started within 24 hours of its upload is ``expired``. A refusal before the upload was
+    stored (role, size, step-up) is no entry — it is in the security audit only; a ``413`` of the body ceiling and
+    an unauthenticated request are neither. Never a member name: those stay behind your own confirmation of the
+    record (``GET …/tenant-imports/{import_key}``). Never with an API key (403). Entries go 30 days after their end
+    (NFR-011 R-40).
+    """
+    return [
+        TenantImportListEntryResponse.from_entry(entry)
+        for entry in service.list_imports(
+            requester=admin,
+            authenticated_with_api_key=via_api_key,
+            offset=pagination.offset,
+            limit=pagination.limit,
+        )
+    ]
+
+
 @admin_router.get("/tenant-imports/{import_key}", response_model=TenantImportResponse)
 def admin_get_tenant_import(
     import_key: str = Path(description="Key of the import request."),
@@ -410,10 +440,10 @@ def admin_get_tenant_import(
     via_api_key: bool = Depends(get_authenticated_with_api_key),
     service: TenantExportService = Depends(get_tenant_export_service),
 ) -> TenantImportResponse:
-    """The import's state, origin, report and step-up target; never an API key.
+    """The import's state, phase, origin, report and step-up target; never an API key.
 
     The member names (``members``) only for an admin with an own confirmation of this archive at most one hour old
-    (``members_visible``); every other platform admin sees the state and ``member_count`` without names.
+    (``members_visible``); every other platform admin sees the state, the origin and ``member_count`` without names.
     """
     return TenantImportResponse.from_view(
         service.get_import(import_key, requester=admin, authenticated_with_api_key=via_api_key)

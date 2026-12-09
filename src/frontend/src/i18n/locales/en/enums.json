@@ -941,7 +941,8 @@
       "running": "Importing",
       "completed": "Completed",
       "failed": "Failed",
-      "cleanup_pending": "Clean-up pending"
+      "cleanup_pending": "Clean-up pending",
+      "expired": "Expired"
     },
     "invitationType": {
       "email": "Email",
