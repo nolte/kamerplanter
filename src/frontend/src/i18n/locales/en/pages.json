@@ -5489,7 +5489,8 @@
         "adminUnknown": "unknown account",
         "phase": {
           "validating": "Phase: checking the archive",
-          "writing": "Phase: writing records"
+          "writing": "Phase: writing records",
+          "readings": "Phase: readings"
         },
         "lastRun": "Failure of the last start",
         "moreEntries_one": "+{{count}} more entry",
