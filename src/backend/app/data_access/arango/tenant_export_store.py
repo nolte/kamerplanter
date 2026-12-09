@@ -521,6 +521,7 @@ class ArangoTenantImportRequestRepository(BaseArangoRepository[TenantImportReque
         return [TenantImportRequest(**self._from_doc(doc)) for doc in cursor]
 
     def list_expiry_due(self, uploaded_before: datetime) -> list[TenantImportRequest]:
+        # Pre-checks that are due come first, so retries of a failed deletion never crowd them out of the page.
         # The deadline counts from the upload (``requested_at``, never rewritten), not from activity: a failed run
         # that returned the record to its start does not lengthen it (F-33 acceptance-4).
         query = """
@@ -528,7 +529,7 @@ class ArangoTenantImportRequestRepository(BaseArangoRepository[TenantImportReque
           FILTER (doc.status == "awaiting_start" AND doc.requested_at != null
                   AND DATE_TIMESTAMP(doc.requested_at) <= DATE_TIMESTAMP(@before))
             OR (doc.status == "expired" AND doc.upload_storage_key != null)
-          SORT DATE_TIMESTAMP(doc.requested_at), doc._key
+          SORT doc.status == "awaiting_start" ? 0 : 1, DATE_TIMESTAMP(doc.requested_at), doc._key
           LIMIT 100
           RETURN doc
         """

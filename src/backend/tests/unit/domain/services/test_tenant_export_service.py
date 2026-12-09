@@ -3534,6 +3534,67 @@ class TestAPreCheckWaitsTwentyFourHoursFromItsUpload:
         assert upload not in world.storage.objects
         assert world.imports.rows[checked.key or ""].upload_storage_key is None
 
+    def test_without_an_object_store_the_pointer_to_the_upload_stays(self, world, monkeypatch) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        upload = checked.upload_storage_key or ""
+        world.clock.now = NOW + timedelta(hours=24)
+        monkeypatch.setattr(service, "_storage", None)
+
+        assert run_async(service.expire())["expired_imports"] == 1
+
+        kept = world.imports.rows[checked.key or ""]
+        assert (kept.status, kept.upload_storage_key) == ("expired", upload)
+        assert upload in world.storage.objects
+
+    def test_a_start_that_wins_between_the_sweeps_read_and_its_claim_keeps_its_run(self, world, monkeypatch) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        key = checked.key or ""
+        world.clock.now = NOW + timedelta(hours=24)
+        real_transition = world.imports.transition
+
+        def started_in_between(k: str, *, from_statuses: Any, fields: dict[str, Any], **kw: Any) -> Any:
+            if fields.get("status") == "expired":
+                world.imports.update_fields(k, {"status": "queued"})
+            return real_transition(k, from_statuses=from_statuses, fields=fields, **kw)
+
+        monkeypatch.setattr(world.imports, "transition", started_in_between)
+
+        assert run_async(service.expire())["expired_imports"] == 0
+
+        kept = world.imports.rows[key]
+        assert kept.status == "queued" and kept.upload_storage_key in world.storage.objects
+
+    def test_one_record_the_sweep_cannot_expire_does_not_keep_the_next_one_waiting(self, world, monkeypatch) -> None:
+        service = world.build()
+        first = _prechecked(service, _archive_bytes())
+        second = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        world.clock.now = NOW + timedelta(hours=24)
+        real_transition = world.imports.transition
+
+        def conflicts_on_the_first(k: str, **kw: Any) -> Any:
+            if k == first.key:
+                raise RuntimeError("write-write conflict")
+            return real_transition(k, **kw)
+
+        monkeypatch.setattr(world.imports, "transition", conflicts_on_the_first)
+
+        assert run_async(service.expire())["expired_imports"] == 1
+        assert world.imports.rows[second.key or ""].status == "expired"
+        assert world.imports.rows[first.key or ""].status == "awaiting_start"
+
+    def test_an_ended_record_older_than_the_deadline_is_refused_with_its_own_state(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        world.imports.update_fields(checked.key or "", {"status": "completed"})
+        world.clock.now = NOW + timedelta(hours=30)
+
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, checked.key or "", OWNER_MAPPING)
+
+        assert refused.value.details[0]["reason"] == "completed"
+
 
 class TestTheMemberPreviewEndsWithTheRecord:
     """acceptance-5 — emptied on ``completed`` and on expiry, never filled on an archive error, kept on a failed run

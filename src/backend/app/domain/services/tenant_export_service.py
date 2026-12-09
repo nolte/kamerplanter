@@ -1007,10 +1007,10 @@ class TenantExportService:
         request = self._require_import_admin(import_key, requester, authenticated_with_api_key)
         digest = request.archive_sha256 or ""
         try:
-            if self._past_validity(request):
-                raise ImportNotStartableError("expired")
             if request.status not in _CONFIRMABLE_STATES or not digest:
                 raise ImportNotStartableError(request.status)
+            if self._past_validity(request):
+                raise ImportNotStartableError("expired")
             self._verify_archive_step_up(requester, digest, factors, authenticated_with_api_key, client_ip)
         except KamerplanterError as exc:
             self.audit_refused_import(requester=requester, code=exc.error_code, archive_sha256=digest or None)
@@ -1061,12 +1061,12 @@ class TenantExportService:
         digest = request.archive_sha256
         starter = requester.key or ""
         try:
+            if request.status != "awaiting_start" or not request.upload_storage_key:
+                raise ImportNotStartableError(request.status)
             # F-33 acceptance-4 — past the deadline the record is not startable, whether or not the hourly sweep has
             # ended it yet: no window between the deadline and the sweep.
             if self._past_validity(request):
                 raise ImportNotStartableError("expired")
-            if request.status != "awaiting_start" or not request.upload_storage_key:
-                raise ImportNotStartableError(request.status)
             if self._confirmed_until(request, starter) is None:
                 raise ImportConfirmationRequiredError()
             # SCR-002 — an entry the account erasure anonymised names nobody any more: it is no member to map.
@@ -2146,8 +2146,11 @@ class TenantExportService:
                 abandoned += 1
         expired_imports = 0
         for waiting in self._imports.list_expiry_due(now - PRECHECK_VALIDITY):
-            if await self._expire_import(waiting, now):
-                expired_imports += 1
+            try:
+                if await self._expire_import(waiting, now):
+                    expired_imports += 1
+            except Exception as exc:  # noqa: BLE001 - one record must not end the sweep; the next run retries it
+                logger.warning("tenant_import.expire_failed", error_type=type(exc).__name__)
         purged = self._exports.delete_finished_before(now - REQUEST_RETENTION)
         purged += self._imports.delete_finished_before(now - REQUEST_RETENTION)
         if expired or stale or purged or abandoned or expired_imports:
@@ -2201,6 +2204,9 @@ class TenantExportService:
             ended_now = True
             upload_key = claimed.upload_storage_key
             logger.info("tenant_import.precheck_expired")
+        if upload_key and self._storage is None:
+            # No object store configured right now: keep the pointer, a later sweep deletes the upload.
+            return ended_now
         if upload_key and self._storage is not None:
             try:
                 await self._storage.delete_object(upload_key)
