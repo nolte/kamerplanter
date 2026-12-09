@@ -174,7 +174,22 @@ class Settings(BaseSettings):
     #: from a broken build pipeline.
     health_expose_build_revision: bool = False
 
+    #: Verbose logging and the local-development conveniences (console mail links,
+    #: loopback OIDC endpoints). Since #3239 it no longer opens the default-secret
+    #: start gates — that is :attr:`allow_insecure_defaults` alone.
     debug: bool = False
+
+    #: **Dev and CI only** (#3239). Lets the API and the Celery worker start on
+    #: default or missing secrets — the placeholder ``JWT_SECRET_KEY``, the default
+    #: database passwords, a missing ``FERNET_KEY`` or salt — which otherwise stop
+    #: the start with ``SystemExit`` (``app.main.enforce_default_secret_gate``,
+    #: the ``celeryd_init`` receivers in ``app.tasks``). Each start that uses it
+    #: logs ``insecure_defaults_allowed`` naming the defaulted secrets, never a
+    #: value. Separate from ``debug`` on purpose: a production instance switched to
+    #: ``DEBUG=true`` for diagnosis must not start on the publicly known JWT secret,
+    #: with which anyone can forge a token for any account. Never set it in
+    #: production; the production Helm values do not.
+    allow_insecure_defaults: bool = False
 
     arangodb_host: str = "localhost"
     arangodb_port: int = 8529

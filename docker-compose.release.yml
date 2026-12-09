@@ -122,8 +122,12 @@ services:
       REDIS_URL: ${REDIS_URL}
       CORS_ORIGINS: ${CORS_ORIGINS}
       DEBUG: ${DEBUG}
-      # NFR-011 §4: >= 32 chars; the API refuses to start without it when DEBUG
-      # is false. MUST equal the celery-worker's value.
+      # #3239 — dev only: lets the API start on default/missing secrets (it then
+      # logs insecure_defaults_allowed). DEBUG no longer does. MUST equal the
+      # celery-worker's value. Never true on a reachable server.
+      ALLOW_INSECURE_DEFAULTS: ${ALLOW_INSECURE_DEFAULTS:-false}
+      # NFR-011 §4: >= 32 chars; the API refuses to start without it unless
+      # ALLOW_INSECURE_DEFAULTS is true. MUST equal the celery-worker's value.
       ERASURE_TOMBSTONE_SALT: ${ERASURE_TOMBSTONE_SALT:-}
       # NFR-011 §3.4 (#1812): >= 32 chars, keys the log pseudonyms; same gate,
       # same value as the celery-worker's. Rotatable.
@@ -172,10 +176,12 @@ services:
       ARANGODB_PASSWORD: ${ARANGODB_PASSWORD}
       REDIS_URL: ${REDIS_URL}
       KAMERPLANTER_MODE: light
-      # #1781 — same DEBUG and salt as the backend: the worker refuses to start
-      # without a >= 32-char ERASURE_TOMBSTONE_SALT when DEBUG is false, like
-      # the API does, and pseudonymises log subjects with the same salt.
+      # #1781/#3239 — same DEBUG, ALLOW_INSECURE_DEFAULTS and salt as the backend:
+      # the worker refuses to start without a >= 32-char ERASURE_TOMBSTONE_SALT
+      # unless ALLOW_INSECURE_DEFAULTS is true, like the API does, and
+      # pseudonymises log subjects with the same salt.
       DEBUG: ${DEBUG}
+      ALLOW_INSECURE_DEFAULTS: ${ALLOW_INSECURE_DEFAULTS:-false}
       ERASURE_TOMBSTONE_SALT: ${ERASURE_TOMBSTONE_SALT:-}
       # #1812 — the log pseudonym salt, same gate and same value as the backend.
       LOG_PSEUDONYM_SALT: ${LOG_PSEUDONYM_SALT:-}

@@ -2698,8 +2698,8 @@ class PrivacyService:
         # redacted error texts it keeps) are log pseudonyms. Without the log salt
         # they would be persisted as the constant ``anon_unavailable`` — a proof
         # that no longer says who asked for the erasure. Refused like the
-        # tombstone salt, before anything changes (the start gate does not run
-        # with DEBUG=true).
+        # tombstone salt, before anything changes (the start gate stands aside
+        # under ALLOW_INSECURE_DEFAULTS=true, #3239).
         if log_subject("configuration-probe") == UNAVAILABLE_LOG_SUBJECT:
             return "Set LOG_PSEUDONYM_SALT to a secret of at least 32 characters."
         return self._personal_tenant_configuration_error(process_bound=process_bound)
