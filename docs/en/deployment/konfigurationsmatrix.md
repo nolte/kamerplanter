@@ -74,7 +74,7 @@ This overview bundles the boot blockers across all three processes — backend, 
 | `VECTORDB_PASSWORD` | Inference Service | Always, whenever the process runs at all | Value must no longer be `changeme` |
 
 !!! danger "The first five rows affect EVERY production instance"
-    `JWT_SECRET_KEY`, `ARANGODB_PASSWORD`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT`, and `LOG_PSEUDONYM_SALT` are **not feature flags** — they are checked regardless of which of the optional features listed below are active. A fresh production instance without these five values simply refuses to start (`SystemExit`), also with `DEBUG=true` — for `LOG_PSEUDONYM_SALT` this applies to both the backend **and** the Celery worker (Celery Beat does not check it).
+    `JWT_SECRET_KEY`, `ARANGODB_PASSWORD`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT`, and `LOG_PSEUDONYM_SALT` are **not feature flags** — they are checked regardless of which of the optional features listed below are active. A fresh production instance without these five values simply refuses to start (`SystemExit`), also with `DEBUG=true` — this applies to both the backend **and** the Celery worker (Celery Beat does not check them).
 
 !!! note "`INTERNAL_SERVICE_TOKEN` must be identical everywhere"
     The backend, Celery worker/beat, Knowledge Service, and Inference Service must all receive the **same** `INTERNAL_SERVICE_TOKEN` value (one Kubernetes secret, injected into all four controllers via `envFrom`/`secretKeyRef`) — it is a shared M2M secret, not a per-service token.

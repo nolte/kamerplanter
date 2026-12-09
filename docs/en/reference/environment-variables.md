@@ -139,7 +139,7 @@ remain valid as aliases in addition.
 |----------|---------|---------|-------------|
 | `KAMERPLANTER_MODE` | `full` | No | Operating mode: `full` (auth + tenants) or `light` (no auth, local single-user) |
 | `APPRISE_ALLOW_PRIVATE_TARGETS` | depends on the mode: `false` in `full`, `true` in `light` | No | Whether Apprise targets (Gotify, Matrix, ntfy servers) may sit in private networks: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `fc00::/7`. Checked when saving and when sending. Unset, `KAMERPLANTER_MODE` decides; `true` or `false` overrides it in either direction. In `full` mode a private target reaches the services in the cluster (API server, ArangoDB, Valkey), hence off. Unlike `HA_ALLOW_PRIVATE_ENDPOINT`, any user enters these addresses. `DEBUG` does not loosen the rule; loopback, link-local and cloud metadata stay refused in every case. See [Helm: egress for notification channels](../deployment/helm.md#egress-for-notification-channels-apprise). |
-| `DEBUG` | `false` | No | Enable debug logging (verbose — never use in production). Does **not** lift the startup gate for production secrets — only `ALLOW_INSECURE_DEFAULTS` does. |
+| `DEBUG` | `false` | No | Development switch — **never set it in production.** What it does today: (1) log level `DEBUG` in the API and the worker; (2) the console mail adapter (`EMAIL_ADAPTER=console`) writes verification, password-reset and invitation links and confirmation codes to the log — whoever reads the log can take over accounts with them; (3) OIDC endpoints may be `http` to `localhost`/`127.0.0.1`/`::1`, and endpoints the provider names may point to private addresses; (4) the start-up warnings about the console mail adapter and the per-process rate-limit storage are dropped. `DEBUG` does **not** lift the start-up gate for default secrets — only `ALLOW_INSECURE_DEFAULTS` does. |
 | `ALLOW_INSECURE_DEFAULTS` | `false` | No | **Development and CI only.** Lets the backend, the Celery worker, the Knowledge Service and the Inference Service start despite missing or default secrets (`JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT`, `LOG_PSEUDONYM_SALT`, default database passwords, `INTERNAL_SERVICE_TOKEN`) that otherwise abort the start with `SystemExit`. Every process started this way logs an `insecure_defaults_allowed` warning at start-up naming the affected secrets, never their values. **Never** set it in a reachable installation: with the publicly known default `JWT_SECRET_KEY` anyone can sign in as any account. |
 | `FRONTEND_URL` | `http://localhost:5173` | No | Frontend URL (used for email links) |
 | `APP_BASE_URL` | `http://localhost:5173` | No | Base URL for QR codes on plant labels (print views, see [Print & Export](../user-guide/print-export.md)). Set to the publicly reachable frontend URL in production, otherwise printed QR codes point to `localhost`. Also forms the callback URL of the OAuth/OIDC sign-in and of the fresh sign-in that confirms a step-up (`{APP_BASE_URL}/api/v1/auth/oauth/{slug}/callback`) — register this URL with the identity provider. Also forms the iCal feeds' subscription URL (`ical_url`, REQ-015, #2226); there an `http://` value is raised to `https://`, except for `localhost`, `127.0.0.1` and `::1`. The value should start with `http://` or `https://` and name a host; otherwise the backend logs the warning `app_base_url_not_absolute_http` at start, and only the subscription URL adds the scheme itself. |
@@ -956,11 +956,11 @@ For background information, see [Configure Storage (Object Storage)](../user-gui
     Yes. Use Kubernetes Secrets for sensitive values (`ARANGODB_PASSWORD`, `JWT_SECRET_KEY`) and reference them in the Deployment manifest via `valueFrom.secretKeyRef`.
 
 ??? question "How can I verify which values the backend is actually using?"
-    With `DEBUG=true`, the backend logs all loaded settings at startup. Alternatively, inside the container:
+    There is no start-up log of all settings, not even with `DEBUG=true`. Read a single value inside the container:
     ```bash
-    docker compose exec backend python -c "from app.config.settings import settings; print(settings.model_dump())"
+    docker compose exec backend python -c "from app.config.settings import settings; print(settings.kamerplanter_mode)"
     ```
-    Passwords and secrets are not shown in plain text.
+    Do not print `settings.model_dump()`: it shows secrets such as `JWT_SECRET_KEY` or `ARANGODB_PASSWORD` in plain text. Which secrets are missing at start-up is named by the `insecure_defaults` or `insecure_defaults_allowed` message in the log.
 
 ---
 

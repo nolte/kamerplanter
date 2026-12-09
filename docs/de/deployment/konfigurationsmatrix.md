@@ -74,7 +74,7 @@ Diese Übersicht bündelt die Boot-Blocker aus allen drei Prozessen — Backend,
 | `VECTORDB_PASSWORD` | Inference Service | Immer, wenn der Prozess überhaupt läuft | Wert darf nicht mehr `changeme` sein |
 
 !!! danger "Erste fünf Zeilen betreffen JEDE Produktionsinstanz"
-    `JWT_SECRET_KEY`, `ARANGODB_PASSWORD`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` und `LOG_PSEUDONYM_SALT` sind **keine Feature-Flags** — sie werden unabhängig davon geprüft, welche der unten aufgeführten optionalen Funktionen aktiv sind. Eine frische Produktionsinstanz ohne diese fünf Werte startet gar nicht erst (`SystemExit`), auch nicht mit `DEBUG=true` — für `LOG_PSEUDONYM_SALT` gilt das für Backend **und** Celery-Worker gleichermaßen (Celery Beat prüft ihn nicht).
+    `JWT_SECRET_KEY`, `ARANGODB_PASSWORD`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` und `LOG_PSEUDONYM_SALT` sind **keine Feature-Flags** — sie werden unabhängig davon geprüft, welche der unten aufgeführten optionalen Funktionen aktiv sind. Eine frische Produktionsinstanz ohne diese fünf Werte startet gar nicht erst (`SystemExit`), auch nicht mit `DEBUG=true` — das gilt für Backend **und** Celery-Worker gleichermaßen (Celery Beat prüft sie nicht).
 
 !!! note "`INTERNAL_SERVICE_TOKEN` muss überall identisch sein"
     Backend, Celery-Worker/-Beat, Knowledge Service und Inference Service müssen **denselben** `INTERNAL_SERVICE_TOKEN`-Wert erhalten (ein Kubernetes-Secret, per `envFrom`/`secretKeyRef` in alle vier Controller injiziert) — es ist ein gemeinsames M2M-Geheimnis, kein Token pro Dienst.

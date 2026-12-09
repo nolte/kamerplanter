@@ -277,7 +277,7 @@ Every API response includes the following security headers:
 | `X-Frame-Options` | `DENY` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
-| `Strict-Transport-Security` | Active (only outside debug mode) |
+| `Strict-Transport-Security` | Always active (also with `DEBUG=true`) |
 
 ---
 
