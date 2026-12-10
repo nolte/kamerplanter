@@ -9,64 +9,54 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@fdd939915
+  agent_version: feature-consistency-reviewer@c84e729de
   findings:
     - kind: overlap
       target: F-29
       resolution: proceed
-      evidence: "soil-water-balance.md:95 (acceptance-7, 'denselben Bedarf wie heute, Regressionstest mit festen Zahlen') und F-36 acceptance-5 ('bleibt der Bedarf, wie er heute ist, Regressionstest mit festen Zahlen') pinnen beide 'heute' am selben Task (irrigation_tasks.py:138-149). F-29 hat kein Kc-Kriterium, nur den Verweis :83-85 und :360. Begründung in den Consistency notes."
+      evidence: "soil-water-balance.md:87 (acceptance-7, 'denselben Bedarf wie heute, Regressionstest mit festen Zahlen') und F-36 acceptance-6 (letzter Satz, species-kc-plant-type-stage.md:107) pinnen 'heute' am selben Aufruf (irrigation_tasks.py:138-149). F-29 acceptance-4 (:84) und F-36 acceptance-8 (:109) brauchen beide das Merkmal 'Kübel/Topf/Zelt-Ort'."
+      rationale: "F-29 baut Speicher und Vorausrechnung und nimmt den Kc als gegeben; F-36 ändert nur, welcher Kc in dieselbe Rechnung geht. Absatz in den Consistency notes."
     - kind: overlap
       target: F-35
       resolution: proceed
-      evidence: "premature-bolting-phase-sequence.md:83 und :90 (acceptance-3, -10) und F-36 acceptance-3 führen je Art einen Wert vom Steckbrief in den Seed, mit idempotenter Migration, auf denselben Dateien. F-35 acceptance-2 (:82) führt die Systemphase bolting ein, die unter den 28 Phasendefinitionen fehlt (phase_sequences.yaml:7-332); F-36 acceptance-4 verlangt für jede Phase genau eine Stufe. Begründung in den Consistency notes."
+      evidence: "premature-bolting-phase-sequence.md:92 und :99 (acceptance-3, -10) und F-36 acceptance-4 (:105) führen je Art einen Wert vom Steckbrief in den Seed, mit idempotenter Migration. Die frühere Kopplung über die Phase bolting ist aufgelöst: bolting ist Kernrolle (phase_role_map.py:67) und hat in acceptance-5 den Eintrag mid."
+      rationale: "Verschiedene Felder, kein Kriterium deckt das andere; gemeinsam sind nur Dateien und Seed-Weg. Absatz in den Consistency notes."
+    - kind: prior-art
+      target: src/backend/app/domain/engines/phase_role_map.py:61
+      resolution: proceed
+      evidence: "CORE_PHASES hat 17 Mitglieder (:61-81); acceptance-5 nennt 7 initial + 6 mid + 2 late + ripening + dormancy = 17, jedes genau einmal, keines fehlt, keines fremd. core_phase() gibt einen unbekannten Namen unverändert zurück (:125-129), damit ist 'Kernrolle, die die Tabelle nicht kennt' in acceptance-7 prüfbar. _CORE_TO_EC_PHASE mit Guard (:96-122) bleibt die Vorlage."
     - kind: drift
-      target: src/backend/app/tasks/irrigation_tasks.py:188
-      resolution: revisit-after Edit acceptance-5 (Phasen-Kc im Schlüsselraum der Phasensequenzen)
-      evidence: "_resolve_phase_kc liest growth_phases (lifecycle_repository.py:112-113), der Run trägt aber den Schlüssel eines Sequenz-Eintrags (planting_run_service.py:111-120, :1059); PhaseDefinition und PhaseSequenceEntry haben kein Kc-Feld (phase_sequence.py:8-24, :52-62). Der Task-Test verdeckt das mit einem MagicMock (test_irrigation_tasks.py:91, :119)."
+      target: src/backend/app/common/enums.py:495
+      resolution: revisit-after Edit acceptance-8 (Soll-Ergebnis für Indoor-Standorte)
+      evidence: "WEATHER_RELEVANT_SITE_TYPES = {OUTDOOR, GREENHOUSE, BALCONY}; der Task iteriert nur diese (irrigation_tasks.py:63). Für indoor, windowsill und grow_tent entsteht heute kein Bedarfsdatensatz, 'dort bleibt der Kc, wie er heute ist' hat dort kein Objekt. Balkon erreicht den Task und fiele unter die Typ-Tabelle; das Kriterium nennt ihn nicht."
     - kind: drift
-      target: src/backend/app/domain/services/planting_run_service.py:122
-      resolution: revisit-after Edit acceptance-4/-5 (Phase ohne Stufe, alte Wachstumsphasen, eigene Phasen)
-      evidence: "Ohne Sequenz fällt der Run auf die erste alte Wachstumsphase zurück (:122-129); deren Namen stammen aus 17 Kern- und 35 erweiterten Phasen (phase_role_map.py:19-81), darunter bolting, bud_break, hardening_off, die in phase_sequences.yaml fehlen. acceptance-4 deckt nur die Seed-Sequenzen; kein Kriterium sagt, welche Stufe eine unbekannte oder fehlende Phase bekommt."
+      target: src/backend/app/domain/calculators/crop_coefficient.py:27
+      resolution: revisit-after Edit acceptance-7 (Herkunft 'phase')
+      evidence: "KcSource kennt 'phase' und resolve_kc gibt den Phasen-Kc zuerst zurück (:61-62); REQ-037 §3.2 führt ihn als Priorität 1 (:331). acceptance-7 zählt 'in jedem Fall' vier Herkünfte auf, ohne 'phase'; acceptance-6 nennt nur den Vorrang der Art. Ob der bestehende Zweig bleibt, sagt weder ein Kriterium noch Entscheidung F eindeutig."
+    - kind: drift
+      target: src/backend/app/domain/models/irrigation_demand.py:42
+      resolution: revisit-after Edit acceptance-7/-8 (Träger der drei Vermerke, Umfang von 'unbelegt')
+      evidence: "Der Datensatz hat nur kc_used und kc_source: str (:41-42). 'Stufe angenommen', 'unbelegt' und 'Freiland-Kc' haben keinen Träger. Nach Entscheidung E sind auch alle Kategoriewerte unbelegt; ob jeder category_default-Datensatz den Vermerk trägt, sagt acceptance-7 nicht. F-31 acceptance-1 liefert keinen dieser Werte (water-balance-widget.md:68)."
+    - kind: drift
+      target: src/backend/app/domain/engines/phase_role_map.py:53
+      resolution: revisit-after Edit acceptance-1 (juvenile ist keine Kernrolle)
+      evidence: "acceptance-1 verlangt, in der Vertragstabelle 'Inhalt wie acceptance-5' die Einträge ripening, flushing, juvenile, bolting, bud_break als Festlegung zu kennzeichnen. juvenile ist ein erweiterter Name mit Kernrolle vegetative (:53), in einer Tabelle nach Kernrolle gibt es die Zeile nicht."
+    - kind: drift
+      target: src/backend/app/services/species_service.py:51
+      resolution: revisit-after Betreiberantwort 'Löschen des Pflanzentyps über die API; keiner passt als eigener Wert; Grundmenge der Steckbriefe' (acceptance-2, -4)
+      evidence: "acceptance-2 'setzbar … oder keinen' sagt nicht, ob das Zurücksetzen über die API verlangt ist (species_service.py:51-53). acceptance-4 'jeder Steckbrief' schließt Dokumente ein, die keine Art sind (drachenpalmen.md, fünf dahlia_*-Dateien unter spec/knowledge/plants/); Seed-Arten ohne Steckbrief haben kein Soll. acceptance-2 schreibt dreizehn Werte fest, acceptance-3 erlaubt, eine Zeile nicht aufzunehmen: was eine Art mit 'legumes' ohne Tabellenzeile rechnet, ist nicht gesagt."
+    - kind: drift
+      target: src/backend/app/domain/engines/phase_resource_resolver.py:145
+      resolution: proceed
+      evidence: "is_rest_phase( wird im Backend nur hier gelesen (:145, :198), nicht im Bedarfs-Task. Entscheidung B sagt 'die bestehende Ruhelogik entscheidet (dry_storage ohne Gießen)'; acceptance-6 liefert über Lesart 3 den Kc der Art oder Kategorie. Die Lesart ist in der Datei festgehalten und widerrufbar. Den in 'Risks' genannten Leser watering_volume_engine.py fand der Grep nicht."
     - kind: drift
       target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:130
-      resolution: revisit-after agrarbiologisches Review + Betreiberbestätigung (Zuordnung Phase → Stufe)
-      evidence: "Der Tabellenkopf 'Initial (Keimung) | Mid (Vegetativ/Blüte) | Late (Reife)' und die Feldbeschreibung :107-109 legen schon eine grobe Zuordnung nahe; §3.2 :333 sagt nur '`stage` aus aktueller Phase abgeleitet'. Das Review muss diese Kopfzeile ausdrücklich bestätigen oder ersetzen."
-    - kind: prior-art
-      target: src/backend/app/domain/engines/phase_role_map.py:19
+      resolution: revisit-after Merge PR #3253
+      evidence: "Der Baum steht auf v1.3 (:10) mit acht Zeilen, 'berry / shrub' und 'lawn / green_manure' zusammengefasst, tree 0.45/0.95/0.70 (:130-139). KcPlantType, KcStage und plant_type_default gibt es im Backend nicht (0 Treffer in src/backend/app). acceptance-2, -3, -5, -6, -7 sind gegen diesen Baum nicht prüfbar."
+    - kind: drift
+      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md:176
       resolution: proceed
-      evidence: "core_phase() (:125-129) bildet alle 28 Phasennamen der Seed-Sequenzen auf 17 Kernrollen ab, und _CORE_TO_EC_PHASE (:99-122) ist bereits eine Tabelle 'Kernrolle → grobe Stufe' mit Vollständigkeits-Guard (:96-98). Das ist die naheliegende Stelle und Form für acceptance-4; die Inhalte bleiben Sache des Reviews."
-    - kind: prior-art
-      target: src/backend/app/domain/models/species.py:473
-      resolution: proceed
-      evidence: "Ein Feld plant_type oder crop_type gibt es nicht (0 Treffer in migrations/ und frontend/). Am nächsten liegen harvested_part (:473; enums.py:177-189), growth_habit (:370; enums.py:31-43), green_manure_suitable (:400) und plant_category (:393). Sie taugen als Gegenprobe, nicht als Quelle (Entscheidung 2026-12-10: keine Brücke von der Kategorie)."
-    - kind: drift
-      target: .claude/agents/plant-info-to-seed-yaml.md:240
-      resolution: revisit-after Edit acceptance-3 (Darstellung von 'keiner passt', Werkzeuge und Schemas)
-      evidence: "Der Agent schreibt für einen fehlenden Wert 'explizit null' mit '# MISSING' (:240) und nennt sein Template die vollständige Feldreferenz (:249); acceptance-3 braucht 'keiner passt' unterscheidbar von 'fehlt'. Die Lader für plant_info sind Positivlisten (seed_plant_info.py:176-188, seed_plant_info_extended.py:189-202), die Seed-Schemas schließen unbekannte Felder aus (species.schema.yaml:273-277, :334)."
-    - kind: drift
-      target: spec/knowledge/plants/allium_cepa.md:13
-      resolution: revisit-after Edit acceptance-3 (Steckbriefe, die keine Art sind; Arten ohne Steckbrief)
-      evidence: "210 Dateien, gezählt über die H1-Zeile; keine trägt eine Zeile species.plant_category (0 Treffer), die Kategorie steht nur im Seed. Darunter sind Dokumente, die keine Art sind (drachenpalmen.md, mehrere dahlia_*-Sortendokumente). Ob jede Seed-Art einen Steckbrief hat, ist nicht geprüft."
-    - kind: drift
-      target: src/backend/app/domain/services/species_service.py:51
-      resolution: revisit-after Edit acceptance-2 (Löschen des Typs über die API)
-      evidence: "SpeciesCreate ist eine feste Feldliste (species/schemas.py:30-81), das Feld muss dort und in SpeciesResponse (:96ff) ergänzt werden. Das Repository 'merges and drops a None' (:51-53): Ein PUT ohne Typ löscht ihn nicht. acceptance-2 sagt 'oder keinen', ohne zu sagen, ob das Zurücksetzen über die API verlangt ist."
-    - kind: drift
-      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:463
-      resolution: revisit-after Edit acceptance-7 (Oberfläche für die Herkunft des Kc)
-      evidence: "irrigation_demands hat 'keinen eigenen Endpunkt' (:463); F-31 acceptance-1 (water-balance-widget.md:64) zählt die gelieferten Angaben auf, kc_used und kc_source sind nicht dabei (0 Treffer für Kc in F-28, F-30, F-31). Das Kc-Feld im Expertenmodus aus §4 :403 und DoD :511 gibt es nicht (0 Treffer in src/frontend/src, 0 in api/v1)."
-    - kind: drift
-      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md:120
-      resolution: revisit-after sprint-plan / roadmap-plan (F-36 in Sprint 6 und R-27 eintragen)
-      evidence: "'Out of scope: Kc-Tabelle (#3160) — danach' (:120), features: [F-28, F-29, F-31, F-30] (:10) und die Reihenfolge :41 kennen F-36 nicht; roadmap.md:464-467 listet es unter R-27 nicht. Die Entscheidung der dritten Runde sagt Sprint 6, vor F-29."
-    - kind: drift
-      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:10
-      resolution: proceed
-      evidence: "Der Worktree steht auf v1.3 mit acht Tabellenzeilen ('berry / shrub', 'lawn / green_manure' zusammengefasst, tree 0.45/0.95/0.70; :130-139) und KcSource ohne plant_type_default (crop_coefficient.py:27). Die Zahlen der Beschreibung (0,30/0,50; 1,20) und die Hooks zu acceptance-4 bis -6 sind nur gegen PR #3253 prüfbar. Risiko ist in der Datei benannt."
-    - kind: prior-art
-      target: src/backend/app/domain/calculators/crop_coefficient.py:32
-      resolution: proceed
-      evidence: "Die Kaskade Phase → Art → Kategorie → 0,8 (:61-67) und kc_source am Bedarfsdatensatz (irrigation_demand.py:42, irrigation_tasks.py:162) bestehen. Kein Seed setzt einen Phasen- oder Art-Kc (0 Treffer in migrations/), keine API nimmt einen an (species_service.py:55-58; phase_service.py:34)."
+      evidence: "Beim Lauf nannte die Sprint-Datei 'F-36 sieben' Kriterien (:176), es sind neun; :38 und :169 führten die Zuordnung Phase → Stufe noch als offen. Im selben Change nachgezogen (Sprint-Datei, Nachtrag vierte Runde)."
 ---
 
 ## Description
@@ -151,6 +141,98 @@ Lauf von `feature-consistency-reviewer@fdd939915` gegen den Arbeitsbaum auf `fdd
 
 **Vom Agenten nicht geprüft (nicht belegt).** PR #3253 und Issue #3160 (REQ-037 v1.4, `KcPlantType`, `KcStage`, `KC_CATEGORY_FALLBACK`, die neue Signatur, der Guard); wie `species.yaml` zu `Species` wird und ob der Kern-Lader eine Positivliste ist; `phase_sequence_resolver.py`; ob jede Seed-Art einen Steckbrief hat und umgekehrt; Arten-Router, Berechtigungen und Formular im Einzelnen; Tenant-Export und -Import der Arten; REQ-001, REQ-003, REQ-012; REQ-037 `:150-290`; alle Features außer F-29 und F-35 im Volltext; kein Test gelaufen.
 
+### Re-run 2026-12-10, zweiter Lauf
+
+Lauf von `feature-consistency-reviewer@c84e729de` gegen den Commit `c84e729de`, nur lesend, kein Test gelaufen. Auslöser: Die Kriterien sind nach der vierten Betreiberrunde neu geschnitten (neun statt sieben). „Belegt“ heißt: vom Agenten an der genannten Stelle gelesen. Fundstellen in dieser Datei sind die des Commits `c84e729de`. Der Befund zu `species_service.py:51` fasst die Punkte 4 bis 6 der Notizen des Agenten zu einem Frontmatter-Eintrag zusammen; der Agent führte sie in den Notizen und unter seinen sperrenden Fragen, nicht als eigenen Befund.
+
+**Verdikt des Agenten: kein Gate-Blocker (keine Duplikation, zwei Überschneidungen mit `proceed` und Begründung), aber noch nicht `ready`.** Fünf Klauseln in acceptance-1, -2, -4, -7 und -8 haben kein eindeutiges Soll-Ergebnis. Drei sind Edits der Planung, zwei brauchen ein Betreiberwort oder eine festgehaltene Lesart. **F-36 bleibt deshalb `draft`, `sprint: null`.**
+
+**Kriterien-Vertrag:**
+
+1. **acceptance-8, Indoor (belegt).** Indoor-Standorte erreichen den Bedarfs-Task nie (`enums.py:495`, `irrigation_tasks.py:63`); das Soll kann dort nur „kein Bedarfsdatensatz“ heißen. Ein Zelt-Ort auf einem Freiland-Standort erreicht ihn (Ortstyp `tent`, `bed_soil_hazard.py:38`), dort ist „wie heute“ die bestehende Kaskade und prüfbar. Der Balkon erreicht den Task und fiele unter die Typ-Tabelle; das Kriterium nennt ihn nicht. Woran ein Kübel erkannt wird, ist offen (`planter`, `shelf` als Vorlage).
+2. **acceptance-7, „unbelegt“ und Herkunft (belegt).** Die drei Vermerke haben keinen Träger am Datensatz (`irrigation_demand.py:41-42`); ob auch jeder Kategoriewert „unbelegt“ trägt, ist nicht gesagt; die bestehende Herkunft `phase` (`crop_coefficient.py:27`, `:61-62`, REQ-037 `:331`) fehlt in der Aufzählung. „Nie ein niedrigerer Wert“ kollidiert mit dem Vorrang des Art-Kc aus acceptance-6, wenn dieser unter `mid` liegt. Das Kriterium bündelt drei Prüfungen.
+3. **acceptance-6, Ruhephase (belegt, prüfbar).** Mit Lesart 3 ist das Soll der Kc der Art oder Kategorie mit festen Zahlen. Folge: Ein Beerenstrauch rechnet in der Ruhe mit dem Kategoriewert, der über seinem `initial` liegen kann. Das Kriterium selbst nennt die Lesart nicht.
+4. **acceptance-3 gegen acceptance-2 (belegt).** acceptance-2 schreibt dreizehn Werte fest, acceptance-3 erlaubt, eine Zeile nicht aufzunehmen. Was eine Art mit `legumes` ohne Tabellenzeile rechnet, ist nicht gesagt.
+5. **acceptance-4, Grundmenge (belegt).** „Jeder Steckbrief“ schließt Dokumente ein, die keine Art sind (`drachenpalmen.md`, fünf `dahlia_*`-Dateien); Seed-Arten ohne Steckbrief haben kein Soll.
+6. **acceptance-2, Löschen (belegt).** „Setzbar … oder keinen“ sagt nicht, ob das Zurücksetzen über die API verlangt ist (`species_service.py:51-53`).
+7. **acceptance-1 (belegt).** `juvenile` ist ein erweiterter Name mit Kernrolle `vegetative` (`phase_role_map.py:53`) und passt nicht in eine Tabelle nach Kernrolle; das Kriterium hat rund neun Klauseln und ein Reihenfolge-Gate.
+8. **Entscheidung E „zeigt die Herkunft“ (belegt).** Die Kriterien liefern nur „hält fest“; es gibt keinen Endpunkt (REQ-037 `:21`). Das steht nicht unter den drei Lesarten.
+
+**Entscheidungen A bis F:** Kein Kriterium widerspricht ihnen. Alle erweiterten Namen aus A und B lösen über `_EXTENDED_TO_CORE` (`phase_role_map.py:19-59`) auf die Stufe aus acceptance-5 auf; die Tabelle deckt alle 17 Kernrollen genau einmal.
+
+**Überschneidung mit F-29 (overlap, proceed) — Begründung.** F-29 baut Speicher, Regenanrechnung und Vorausrechnung; F-36 ändert nur den Kc, der in dieselbe Rechnung geht. Gemeinsam sind der Regressionstest „wie heute“ am selben Aufruf und das Merkmal für Gefäß- und Zelt-Orte. Weil F-36 vor F-29 landet, schreibt F-29 seinen Test mit festem Kc. Das Merkmal sollte einmal festgelegt werden, in REQ-037 über F-36 acceptance-1. `merge-into F-29` widerspräche der Betreiberentscheidung der dritten Runde.
+
+**Überschneidung mit F-35 (overlap, proceed) — Begründung.** Beide pflegen Steckbrief und Seed, aber verschiedene Felder; keines liefert, was das andere zusagt. Die Phasen-Kopplung ist mit der Kernrollen-Tabelle entfallen. Es bleibt das Konfliktrisiko auf denselben Steckbriefen, Seed-Schemas und Ladern; die serielle Reihenfolge fängt es auf.
+
+**Offene Fragen, je Frage (Einschätzung des Agenten).** Hülsenfrucht-Variante, Sichtbarkeit der Herkunft, Umbenennung von `vegetable_leafy`, Formularfeld und die Entwurfsarbeit blockieren `ready` nicht. Für „keiner passt und Löschen“ stimmt die frühere Angabe dieser Datei nicht: Die Frage lässt das Soll von acceptance-2 und -4 offen und **sperrt `ready`**, ebenso die Grundmenge in acceptance-4. Beide ließen sich nach dem Agenten ohne Betreiber schließen, wenn die Planung eine engere, widerrufbare Lesart ins Kriterium schriebe; die Vorgabe der vierten Runde war, zu diesen Punkten nichts zu entscheiden, deshalb bleiben sie beim Betreiber. Die Punkte 1, 2, 4 und 7 sind Edits der Planung ohne Betreiber. Jeder Kriterien-Edit löst einen weiteren Lauf aus.
+
+**Vom Agenten nicht geprüft (nicht belegt).** PR #3253 und Issue #3160 (`KcPlantType`, `KcStage`, `plant_type_default`, neue Signatur, Guard, REQ-037 v1.4, die Zahlen der Beschreibung); FAO-56 Tabelle 12; Seed-Lader, Seed-Schemas, `species.yaml`, `phase_sequences.yaml`; Species-Modell, -Schemas und -Router; `planting_run_service.py`, `PhaseKeyResolver`, Tests; REQ-037 außerhalb `:1-150` und `:318-347`; F-28 und F-30 nur über Trefferzeilen, F-31, F-35 und F-29 nur in den Kriterienzeilen; die übrigen 31 Feature-Dateien; der Spec-Korpus außer REQ-037.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@fdd939915
+  findings:
+    - kind: overlap
+      target: F-29
+      resolution: proceed
+      evidence: "soil-water-balance.md:95 (acceptance-7, 'denselben Bedarf wie heute, Regressionstest mit festen Zahlen') und F-36 acceptance-5 ('bleibt der Bedarf, wie er heute ist, Regressionstest mit festen Zahlen') pinnen beide 'heute' am selben Task (irrigation_tasks.py:138-149). F-29 hat kein Kc-Kriterium, nur den Verweis :83-85 und :360. Begründung in den Consistency notes."
+    - kind: overlap
+      target: F-35
+      resolution: proceed
+      evidence: "premature-bolting-phase-sequence.md:83 und :90 (acceptance-3, -10) und F-36 acceptance-3 führen je Art einen Wert vom Steckbrief in den Seed, mit idempotenter Migration, auf denselben Dateien. F-35 acceptance-2 (:82) führt die Systemphase bolting ein, die unter den 28 Phasendefinitionen fehlt (phase_sequences.yaml:7-332); F-36 acceptance-4 verlangt für jede Phase genau eine Stufe. Begründung in den Consistency notes."
+    - kind: drift
+      target: src/backend/app/tasks/irrigation_tasks.py:188
+      resolution: revisit-after Edit acceptance-5 (Phasen-Kc im Schlüsselraum der Phasensequenzen)
+      evidence: "_resolve_phase_kc liest growth_phases (lifecycle_repository.py:112-113), der Run trägt aber den Schlüssel eines Sequenz-Eintrags (planting_run_service.py:111-120, :1059); PhaseDefinition und PhaseSequenceEntry haben kein Kc-Feld (phase_sequence.py:8-24, :52-62). Der Task-Test verdeckt das mit einem MagicMock (test_irrigation_tasks.py:91, :119)."
+    - kind: drift
+      target: src/backend/app/domain/services/planting_run_service.py:122
+      resolution: revisit-after Edit acceptance-4/-5 (Phase ohne Stufe, alte Wachstumsphasen, eigene Phasen)
+      evidence: "Ohne Sequenz fällt der Run auf die erste alte Wachstumsphase zurück (:122-129); deren Namen stammen aus 17 Kern- und 35 erweiterten Phasen (phase_role_map.py:19-81), darunter bolting, bud_break, hardening_off, die in phase_sequences.yaml fehlen. acceptance-4 deckt nur die Seed-Sequenzen; kein Kriterium sagt, welche Stufe eine unbekannte oder fehlende Phase bekommt."
+    - kind: drift
+      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:130
+      resolution: revisit-after agrarbiologisches Review + Betreiberbestätigung (Zuordnung Phase → Stufe)
+      evidence: "Der Tabellenkopf 'Initial (Keimung) | Mid (Vegetativ/Blüte) | Late (Reife)' und die Feldbeschreibung :107-109 legen schon eine grobe Zuordnung nahe; §3.2 :333 sagt nur '`stage` aus aktueller Phase abgeleitet'. Das Review muss diese Kopfzeile ausdrücklich bestätigen oder ersetzen."
+    - kind: prior-art
+      target: src/backend/app/domain/engines/phase_role_map.py:19
+      resolution: proceed
+      evidence: "core_phase() (:125-129) bildet alle 28 Phasennamen der Seed-Sequenzen auf 17 Kernrollen ab, und _CORE_TO_EC_PHASE (:99-122) ist bereits eine Tabelle 'Kernrolle → grobe Stufe' mit Vollständigkeits-Guard (:96-98). Das ist die naheliegende Stelle und Form für acceptance-4; die Inhalte bleiben Sache des Reviews."
+    - kind: prior-art
+      target: src/backend/app/domain/models/species.py:473
+      resolution: proceed
+      evidence: "Ein Feld plant_type oder crop_type gibt es nicht (0 Treffer in migrations/ und frontend/). Am nächsten liegen harvested_part (:473; enums.py:177-189), growth_habit (:370; enums.py:31-43), green_manure_suitable (:400) und plant_category (:393). Sie taugen als Gegenprobe, nicht als Quelle (Entscheidung 2026-12-10: keine Brücke von der Kategorie)."
+    - kind: drift
+      target: .claude/agents/plant-info-to-seed-yaml.md:240
+      resolution: revisit-after Edit acceptance-3 (Darstellung von 'keiner passt', Werkzeuge und Schemas)
+      evidence: "Der Agent schreibt für einen fehlenden Wert 'explizit null' mit '# MISSING' (:240) und nennt sein Template die vollständige Feldreferenz (:249); acceptance-3 braucht 'keiner passt' unterscheidbar von 'fehlt'. Die Lader für plant_info sind Positivlisten (seed_plant_info.py:176-188, seed_plant_info_extended.py:189-202), die Seed-Schemas schließen unbekannte Felder aus (species.schema.yaml:273-277, :334)."
+    - kind: drift
+      target: spec/knowledge/plants/allium_cepa.md:13
+      resolution: revisit-after Edit acceptance-3 (Steckbriefe, die keine Art sind; Arten ohne Steckbrief)
+      evidence: "210 Dateien, gezählt über die H1-Zeile; keine trägt eine Zeile species.plant_category (0 Treffer), die Kategorie steht nur im Seed. Darunter sind Dokumente, die keine Art sind (drachenpalmen.md, mehrere dahlia_*-Sortendokumente). Ob jede Seed-Art einen Steckbrief hat, ist nicht geprüft."
+    - kind: drift
+      target: src/backend/app/domain/services/species_service.py:51
+      resolution: revisit-after Edit acceptance-2 (Löschen des Typs über die API)
+      evidence: "SpeciesCreate ist eine feste Feldliste (species/schemas.py:30-81), das Feld muss dort und in SpeciesResponse (:96ff) ergänzt werden. Das Repository 'merges and drops a None' (:51-53): Ein PUT ohne Typ löscht ihn nicht. acceptance-2 sagt 'oder keinen', ohne zu sagen, ob das Zurücksetzen über die API verlangt ist."
+    - kind: drift
+      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:463
+      resolution: revisit-after Edit acceptance-7 (Oberfläche für die Herkunft des Kc)
+      evidence: "irrigation_demands hat 'keinen eigenen Endpunkt' (:463); F-31 acceptance-1 (water-balance-widget.md:64) zählt die gelieferten Angaben auf, kc_used und kc_source sind nicht dabei (0 Treffer für Kc in F-28, F-30, F-31). Das Kc-Feld im Expertenmodus aus §4 :403 und DoD :511 gibt es nicht (0 Treffer in src/frontend/src, 0 in api/v1)."
+    - kind: drift
+      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md:120
+      resolution: revisit-after sprint-plan / roadmap-plan (F-36 in Sprint 6 und R-27 eintragen)
+      evidence: "'Out of scope: Kc-Tabelle (#3160) — danach' (:120), features: [F-28, F-29, F-31, F-30] (:10) und die Reihenfolge :41 kennen F-36 nicht; roadmap.md:464-467 listet es unter R-27 nicht. Die Entscheidung der dritten Runde sagt Sprint 6, vor F-29."
+    - kind: drift
+      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:10
+      resolution: proceed
+      evidence: "Der Worktree steht auf v1.3 mit acht Tabellenzeilen ('berry / shrub', 'lawn / green_manure' zusammengefasst, tree 0.45/0.95/0.70; :130-139) und KcSource ohne plant_type_default (crop_coefficient.py:27). Die Zahlen der Beschreibung (0,30/0,50; 1,20) und die Hooks zu acceptance-4 bis -6 sind nur gegen PR #3253 prüfbar. Risiko ist in der Datei benannt."
+    - kind: prior-art
+      target: src/backend/app/domain/calculators/crop_coefficient.py:32
+      resolution: proceed
+      evidence: "Die Kaskade Phase → Art → Kategorie → 0,8 (:61-67) und kc_source am Bedarfsdatensatz (irrigation_demand.py:42, irrigation_tasks.py:162) bestehen. Kein Seed setzt einen Phasen- oder Art-Kc (0 Treffer in migrations/), keine API nimmt einen an (species_service.py:55-58; phase_service.py:34)."
+```
+
 ## Risks
 
 - **Voraussetzung PR #3253 (Issue #3160).** `KcPlantType`, `KcStage`, `KC_DEFAULTS`, `KC_CATEGORY_FALLBACK` und die neue Signatur von `resolve_kc` stehen erst mit diesem PR auf `develop`; er ist am 2026-12-10 offen. Vorher ist F-36 nicht baubar.
@@ -172,13 +254,14 @@ Lauf von `feature-consistency-reviewer@fdd939915` gegen den Arbeitsbaum auf `fdd
 
 ## Open questions
 
-_Stand 2026-12-10, nach der vierten Betreiberrunde: Die Zuordnung Phase → Saisonstufe, die Regel für Phasen ohne Stufe, der Ansatz von `late`, der Umgang mit den unbelegten Zeilen, der Kc an der Phase und das Anforderungs-Gate sind entschieden (siehe „Betreiberentscheidungen“). Keine der verbleibenden Fragen blockiert `ready`; welche vor dem Start welches Kriteriums beantwortet sein muss, steht je Frage._
+_Stand 2026-12-10, nach der vierten Betreiberrunde: Die Zuordnung Phase → Saisonstufe, die Regel für Phasen ohne Stufe, der Ansatz von `late`, der Umgang mit den unbelegten Zeilen, der Kc an der Phase und das Anforderungs-Gate sind entschieden (siehe „Betreiberentscheidungen“). Der Konsistenzlauf vom selben Tag (zweiter Lauf, siehe „Consistency notes“) hält fest: **Die Frage „Keiner passt und Löschen“ samt der Grundmenge der Steckbriefe sperrt `ready`**, weil sie das Soll von acceptance-2 und -4 offen lässt; F-36 bleibt `draft`. Die übrigen Fragen sperren `ready` nicht; welche vor dem Start welches Kriteriums beantwortet sein muss, steht je Frage._
 
 - **Variante für Hülsenfrüchte (acceptance-3) — braucht den Betreiber nach dem Ablesen an der Quelle; blockiert die Aufnahme der Zeile `legumes`, nicht `ready`.** FAO-56 Tabelle 12 führt Hülsenfrüchte in mehreren Zeilen (frisch geerntet, trocken geerntet, einzelne Arten). Welche gilt, ist offen.
-- **„Keiner passt“ und Löschen (acceptance-2, acceptance-4) — der Betreiber ist dazu nicht gefragt worden; vor dem Start von acceptance-2 und -4 zu beantworten, blockiert `ready` nicht.** Ist „keiner der Typen passt“ am Datensatz von „nicht gepflegt“ unterscheidbar (eigener Wert) oder nur im Steckbrief und im Seed? Muss der Typ über die API wieder gelöscht werden können (das Repository verwirft `None` beim Zusammenführen, `species_service.py:51-53`)? Was gilt für Steckbriefe, die keine Art sind (Sammel- und Sortendokumente), und für Seed-Arten ohne Steckbrief? Die Kriterien sind auf der Ebene Steckbrief und Seed prüfbar; die Antwort legt das Datenmodell fest.
+- **„Keiner passt“ und Löschen (acceptance-2, acceptance-4) — der Betreiber ist dazu nicht gefragt worden; sperrt `ready` (Konsistenzlauf vom 2026-12-10, zweiter Lauf).** Die Vorgabe der vierten Runde war, hierzu nichts zu entscheiden; der Agent nennt als möglichen Weg ohne Betreiber eine engere, widerrufbare Lesart im Kriterium („Zurücksetzen ist nicht Teil von F-36“, „jeder Steckbrief, aus dem eine Seed-Art entsteht“). Ist „keiner der Typen passt“ am Datensatz von „nicht gepflegt“ unterscheidbar (eigener Wert) oder nur im Steckbrief und im Seed? Muss der Typ über die API wieder gelöscht werden können (das Repository verwirft `None` beim Zusammenführen, `species_service.py:51-53`)? Was gilt für Steckbriefe, die keine Art sind (Sammel- und Sortendokumente), und für Seed-Arten ohne Steckbrief? Die Kriterien sind auf der Ebene Steckbrief und Seed prüfbar; die Antwort legt das Datenmodell fest.
 - **Wo der Nutzer die Herkunft des Kc sieht (acceptance-9) — der Betreiber ist dazu nicht gefragt worden; blockiert weder `ready` noch ein Kriterium.** Der Bedarfsdatensatz hält die Herkunft fest (acceptance-7); `irrigation_demands` hat bis F-31 keinen Endpunkt, und F-31 acceptance-1 liefert `kc_used` und `kc_source` nicht. Soll das Wasserbilanz-Widget sie zeigen (dann Edit an F-31 acceptance-1/-2 und ein weiterer Lauf dort)? acceptance-9 beschreibt bis dahin nur, dass der Datensatz sie festhält.
 - **Umbenennung von `vegetable_leafy` — vom Review vorgeschlagen, nicht entschieden; blockiert nichts.** Die FAO-56-Gruppe „Small Vegetables“ enthält auch Möhre und Zwiebel; der Schlüssel `vegetable_leafy` passt dafür nicht. Daran hängt, welchen Typ Möhre und Zwiebel im Steckbrief bekommen (`vegetable_leafy` nach der FAO-Gruppe oder `vegetable_root` nach dem Namen); bis zur Entscheidung legt das der Steckbrief je Art fest (Fachfrage, acceptance-4).
 - **Formularfeld — blockiert nichts.** acceptance-2 sagt nur die API zu. Ob der Pflanzentyp im Arten-Formular (Expertenmodus, wie das Kc-Feld nach REQ-037 §6) pflegbar sein soll, ist nicht gesagt.
+- **Nacharbeit der Planung an den Kriterien aus dem zweiten Lauf, ohne Betreiber, löst einen weiteren Lauf aus:** acceptance-8 braucht ein Soll für Indoor-Standorte (sie erreichen den Bedarfs-Task nie) und für den Balkon; acceptance-7 braucht den Träger der drei Vermerke, den Umfang von „unbelegt“ (auch Kategoriewerte?), die bestehende Herkunft `phase` und das Verhältnis von „nie ein niedrigerer Wert“ zum Vorrang des Art-Kc; acceptance-3 gegen acceptance-2: was eine Art mit `legumes` rechnet, solange die Zeile fehlt; acceptance-1 nennt `juvenile`, das keine Kernrolle ist.
 - **Entwurfsarbeit ohne Betreiber:** die Schreibweise der drei neuen Schlüssel (hier `cucurbits`, `legumes`, `strawberry`); woran ein Kübel oder Topf im Freiland erkannt wird (dieselbe Frage wie in F-29, „Offene Punkte“); die Anpassung von Konverter, Steckbrief-Vorlage, Seed-Schemas und Ladern.
 
 ## References

@@ -9,44 +9,38 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@fdd939915
+  agent_version: feature-consistency-reviewer@c84e729de
   findings:
     - kind: overlap
       target: F-28
       resolution: proceed
-      evidence: "site-rain-sensor.md:86 (acceptance-3) und soil-water-balance.md:91 (acceptance-3) nennen beide die 6-h-Regel für den laufenden Tag; unverändert seit dem zweiten Lauf, Begründung in den Consistency notes (Re-run 2026-12-10)."
+      evidence: "site-rain-sensor.md:122 (acceptance-3) und soil-water-balance.md:83 (acceptance-3) nennen beide die 6-h-Regel für den laufenden Tag; neu liest acceptance-4 (:84) die Vortagssumme aus F-28 acceptance-8 (site-rain-sensor.md:127). F-29 baut nichts davon neu."
+      rationale: "F-28 liefert und wählt die Werte (Tagessumme heute, 'Regen gestern', 6-h-Regel), F-29 verwendet sie in Bilanz und Rückfall; die Regel wird einmal gebaut. Absatz in den Consistency notes."
     - kind: overlap
       target: F-36
       resolution: proceed
-      evidence: "species-kc-plant-type-stage.md:48 (acceptance-5) und soil-water-balance.md:95 (acceptance-7) pinnen beide 'Bedarf wie heute, Regressionstest mit festen Zahlen' an derselben Naht (irrigation_tasks.py:138-149) und erweitern denselben Bedarfsdatensatz. Begründung in den Consistency notes (dritter Lauf)."
+      evidence: "species-kc-plant-type-stage.md:107 (acceptance-6, 'bleibt der Bedarf, wie er heute ist, Regressionstest mit festen Zahlen') und soil-water-balance.md:87 (acceptance-7) pinnen 'heute' an derselben Naht (irrigation_tasks.py:138-149). Neu: Beide brauchen das Merkmal 'Kübel/Topf im Freiland' (F-36 :109, F-29 :84; beide als Entwurfsarbeit offen) und erweitern denselben Bedarfsdatensatz."
+      rationale: "Kein Kriterium gleicht dem anderen: F-36 schreibt Kc-Herkunft, 'Stufe angenommen' und 'Freiland-Kc', F-29 Stufe, Grund und angerechneten Regen. Absatz in den Consistency notes."
     - kind: drift
-      target: project/features/species-kc-plant-type-stage.md:4
-      resolution: revisit-after Betreiberwort (F-36 harte Startbedingung für F-29 oder nicht) und Eintrag von F-36 in Roadmap/Sprint
-      evidence: "soil-water-balance.md:83-85 und :367 sagen 'setzt F-36 voraus', :360 sagt 'ohne F-36 rechnet die Bilanz mit dem Kategorie-Rückfall wie heute'. F-36 ist draft, sprint null (:4-6), hängt an offener Zuordnung Phase→Stufe (:81) und PR #3253 (:68); roadmap.md und sprints/0006 (:10) nennen F-36 nicht."
+      target: project/features/soil-water-balance.md:84
+      resolution: revisit-after Edit acceptance-4 und Hook (Lesart der Planung, vor dem Rückfall-Code; löst einen weiteren Lauf aus)
+      evidence: "Drei Klauseln ohne festen Erwartungswert. (1) Vortagssumme vorhanden, heutiger Messwert fehlt oder ist älter als 6 h: 'die Prognose zählt nur, wenn kein Messwert vorliegt' sagt nicht, ob dann Vortag + Prognose heute, nur die Prognose oder nur der Vortag gilt; der Hook (:99) kennt nur vier andere Fälle. (2) Ob die Faustregel (evapotranspiration_calculator.py:262-265, Schwelle 5 mm, Faktor 0,8) auf die Summe oder je Tag wirkt: 3 mm + 3 mm ergibt 4,8 oder 6,0. (3) Ob der heutige Datensatz beide Mengen mit Herkunft trägt; acceptance-10 (:90) sagt 'je Tag' eine Menge zu, F-30 acceptance-1/-3 brauchen Menge und Messtag."
     - kind: drift
-      target: F-28
-      resolution: revisit-after Betreiberantwort (woraus der gemessene 24-h-Regen des Rückfalls entsteht, und ob das Maximum mit der Prognose auch bei frischem Messwert gilt)
-      evidence: "soil-water-balance.md:92 verlangt im Rückfall 'gemessenen 24-h-Regen'; F-28 liefert Tagessummen je lokalem Tag (site-rain-sensor.md:84, :91). acceptance-3 (:91) wählt Messwert statt Prognose, Parameter 13 (Review :439, :630) das Maximum beider; der Hook 'fallback' (:107) hat so keinen eindeutigen Erwartungswert."
+      target: project/features/soil-water-balance.md:69
+      resolution: revisit-after Edit der Beschreibung (Angleichung an acceptance-4, kein neuer Inhalt)
+      evidence: ":69-70 sagt weiter 'ergänzt um den gemessenen Regen der letzten 24 Stunden'; acceptance-4 (:84) und die Entscheidung (:514) nennen die Summe des Vortags plus den heute gemessenen Regen."
     - kind: drift
-      target: project/features/soil-water-balance.md:92
+      target: project/features/soil-water-balance.md:81
       resolution: proceed
-      evidence: "acceptance-4 stimmt mit Review :624 und :585; SoilTexture.UNKNOWN (enums.py:2339, Default site.py:277) ist nicht genannt, das Review nennt es (:169). 'Seine Quelle (E-10)' ist mit REQ-053:2332 und :1119 vereinbar, meint bei Spannenwerten aber drei Quellen plus Kennzeichnung."
+      evidence: "acceptance-1 sagt 'Parameter … geprüft … bestätigt'; die neue Rückfall-Regel hat das Review nicht geprüft. Es schlug R = max(gemessen 24 h, Prognose heute), 'nie die Summe' vor (Review :439, :630, :591). Die Betreiberentscheidung (:514) deckt die Abweichung und verweist auf den REQ-037-Text; der Hook zu acceptance-1 (:96) nennt sie nicht. Gleiches Muster wie die hingenommene Abweichung zu §7 Nr. 7 (:489)."
     - kind: drift
-      target: project/features/soil-water-balance.md:100
+      target: project/features/site-rain-sensor.md:26
       resolution: proceed
-      evidence: "acceptance-12 deckt F-30 acceptance-4 (rain-deferred-watering-reminder.md:98) und F-31 acceptance-1/-2 (water-balance-widget.md:64-65). Rest: Speicherstand des heutigen Datensatzes nur mittelbar (acceptance-5, :93); F-30 acceptance-8 (:102) nennt 'ersten Tag mit Bedarf' ohne Verweis auf acceptance-4."
-    - kind: drift
-      target: project/features/soil-water-balance.md:128
-      resolution: proceed
-      evidence: "Überholte Notizen: 'E-10 forbids a built-in default' (:128-129) und 'Tier evidenced soil type … yields nothing today' (:222) widersprechen acceptance-4 mit der bestätigten Tabelle; ':127-128 that tier leads the chain' ist bereits als überholt gekennzeichnet (:308)."
-    - kind: drift
-      target: project/features/soil-water-balance.md:98
-      resolution: proceed
-      evidence: "Unverändert aus dem zweiten Lauf: acceptance-10 setzt die Vorgabe nach Standorttyp, das Review auch nach Ortstyp (:619, 'Gewächshaus, Frühbeet, Zelt 0'); die Überschreibung je Ort fängt es auf."
+      evidence: "Die Frontmatter-Befunde in site-rain-sensor.md:26-29 und rain-deferred-watering-reminder.md:34-37 führten den '24-h-Regen' beim Lauf noch als offen; soil-water-balance.md:84 hat ihn entschieden, F-30 acceptance-1 ist angeglichen. Mit den Läufen von F-28 und F-30 vom selben Tag ersetzt."
     - kind: prior-art
-      target: src/backend/app/tasks/irrigation_tasks.py:147
+      target: src/backend/app/tasks/irrigation_tasks.py:146
       resolution: proceed
-      evidence: "Unverändert: water_holding_capacity_mm=None (:147), demand_date=today (:155), today als UTC-Tag (:64), kc_source bereits am Datensatz (:162). Die Befunde zu substrate.py:93, irrigation_demand.py:26 und bed_soil_hazard.py:38 gelten ungeprüft fort."
+      evidence: "Unverändert: ein Regenwert je Lauf (forecast.precipitation_mm, :146), water_holding_capacity_mm=None (:147), demand_date=today (:155), UTC-Heute (:64), kc_source am Datensatz (:162). Faustregel in evapotranspiration_calculator.py:40-41, :262-265, Deckel :270-271. REQ-037: Faustregel :303, horizon_days=3 :352, Version 1.3 (:10). crop_coefficient.py ohne Treffer für KcPlantType, KcStage, plant_type_default (PR #3253 nicht im Baum)."
 ---
 
 ## Description
@@ -421,6 +415,72 @@ consistency_check:
       target: src/backend/app/domain/models/bed_soil_hazard.py:38
       resolution: proceed
       evidence: "CONTAINER_LOCATION_TYPES = frozenset({'planter', 'tent', 'shelf'}) unterscheidet Gefäß-Orte bereits; v0094_location_type_bed_flags.py:60/:63 führt BED_TYPE_KEYS und LAYOUT_ONLY_TYPE_KEYS. Vorlage für den offenen Punkt 'woran ein Kübel erkannt wird'; Ortstypen sind nutzererweiterbar (Review :345)."
+```
+
+### Re-run 2026-12-10, vierter Lauf
+
+Lauf von `feature-consistency-reviewer@c84e729de` gegen den Commit `c84e729de`, nur lesend, kein Test gelaufen. Auslöser: acceptance-4 und sein Hook sind nach der vierten Betreiberrunde geändert (Regen im Rückfall). „Belegt“ heißt: vom Agenten an der genannten Stelle gelesen. Fundstellen in dieser Datei sind die des Commits `c84e729de`.
+
+**Verdikt des Agenten: kein Gate-Blocker; Start möglich, sobald F-28 und F-36 gelandet sind; keine blockierende Betreiberfrage.** Beide Überschneidungen (F-28, F-36) tragen `proceed` mit Begründung. Vor dem Rückfall-Code von acceptance-4 fehlt eine Festlegung der Planung (Punkt 3); eine Betreiberantwort braucht sie nach Einschätzung des Agenten nicht.
+
+**Kriterien-Vertrag:**
+
+1. Belegt: Der frühere Widerspruch (Messwert gegen Maximum) ist aufgelöst. 0 mm frisch gemessen neben 10 mm Prognose ergibt 0 mm (acceptance-4 `:84`, Hook `:99`).
+2. Belegt: acceptance-4 verträgt sich mit acceptance-3 (`:83`), acceptance-10 (`:90`; auch die Vortagssumme zählt unter Glas nicht), acceptance-12 (`:92`), F-28 acceptance-3/-8 und F-30 acceptance-1/-3/-4.
+3. Belegt: Drei Restklauseln ohne festen Erwartungswert. (a) Vortagssumme gemessen, heutiger Messwert fehlt oder ist älter als 6 Stunden: Vortag + Prognose heute, nur die Prognose oder nur der Vortag? (b) Wirkt die Faustregel für den effektiven Niederschlag (`evapotranspiration_calculator.py:262-265`, Schwelle 5 mm, Faktor 0,8) auf die Summe oder je Tag (3 mm + 3 mm ergibt 4,8 oder 6,0)? (c) Trägt der heutige Datensatz beide Mengen mit Herkunft? acceptance-10 sagt „je Tag“ eine Menge zu, F-30 braucht Menge und Messtag.
+4. Belegt: Die Beschreibung (`:69-70`) nennt noch „den gemessenen Regen der letzten 24 Stunden“.
+5. Belegt: Zwischen acceptance-1 und der Abweichung von Parameter 13 bleibt kein sperrender Widerspruch; die Bestätigung des Betreibers ist aufgezeichnet, nur „geprüft“ trifft für die neue Regel nicht zu (das Review schlug das Maximum vor, „nie die Summe“, Review `:439`, `:591`, `:630`). Der Hook zu acceptance-1 nennt die Abweichung nicht. Fachlich: Mit der Lesart „jede Berechnung des Tages“ stehen spät am Tag bis zu zwei Kalendertage Regen gegen ein Tages-ETc; das Risiko ist benannt.
+6. Nicht belegt: wie der lokale Vortag dem UTC-Heute des Tasks (`irrigation_tasks.py:64`) zugeordnet wird (hängt an F-28 acceptance-4); mit welchem Kc und welcher Stufe acceptance-12 die Folgetage rechnet (F-36 nennt nur die aktuelle Phase).
+
+**Überschneidung mit F-28 (overlap, proceed) — Begründung.** F-28 legt die Auswahl je Feld und die beiden Tagessummen fest und landet zuerst. F-29 liest diese Werte, ergänzt abgeschlossene Tage und die Herkunft je Tag und addiert im Rückfall Vortag und heute. Die Addition steht nur in F-29, die 6-h-Regel wird nur in F-28 gebaut. Zusammenlegen würde F-29 über zwölf Kriterien treiben.
+
+**Überschneidung mit F-36 (overlap, proceed) — Begründung.** Der Neuzuschnitt von F-36 schafft keine neue inhaltliche Überschneidung. F-36 bestimmt den Kc und drei Vermerke (Herkunft, „Stufe angenommen“, „Freiland-Kc“), F-29 den Speicher, Stufe, Grund und angerechneten Regen. Gemeinsam sind der Regressions-Pin „wie heute“ und das Merkmal „Kübel/Topf im Freiland“. F-36 landet zuerst und baut das Merkmal, F-29 verwendet es und schreibt seinen Pin mit festem Kc. Der Kübel im Freiland trägt dann zugleich „Freiland-Kc“ und den Rückfall-Grund „Gefäß“; das widerspricht sich nicht. `merge-into` widerspräche der Betreiberentscheidung der dritten Runde.
+
+**Vom Agenten nicht geprüft (nicht belegt).** Die übrigen 31 Feature-Dateien (nur Trefferzählung); F-28, F-30 und F-31 nur in Kriterien, Hooks und Trefferzeilen; REQ-037 und das Review nur als Trefferzeilen; REQ-053, REQ-005, REQ-046; `irrigation_demand.py`, `substrate.py`, `site.py`, `enums.py`, Frontend, Tests; PR #3253; kein Test gelaufen. Die Prior-art-Befunde des dritten Laufs außerhalb von `irrigation_tasks.py` und dem Calculator gelten ungeprüft fort.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@fdd939915
+  findings:
+    - kind: overlap
+      target: F-28
+      resolution: proceed
+      evidence: "site-rain-sensor.md:86 (acceptance-3) und soil-water-balance.md:91 (acceptance-3) nennen beide die 6-h-Regel für den laufenden Tag; unverändert seit dem zweiten Lauf, Begründung in den Consistency notes (Re-run 2026-12-10)."
+    - kind: overlap
+      target: F-36
+      resolution: proceed
+      evidence: "species-kc-plant-type-stage.md:48 (acceptance-5) und soil-water-balance.md:95 (acceptance-7) pinnen beide 'Bedarf wie heute, Regressionstest mit festen Zahlen' an derselben Naht (irrigation_tasks.py:138-149) und erweitern denselben Bedarfsdatensatz. Begründung in den Consistency notes (dritter Lauf)."
+    - kind: drift
+      target: project/features/species-kc-plant-type-stage.md:4
+      resolution: revisit-after Betreiberwort (F-36 harte Startbedingung für F-29 oder nicht) und Eintrag von F-36 in Roadmap/Sprint
+      evidence: "soil-water-balance.md:83-85 und :367 sagen 'setzt F-36 voraus', :360 sagt 'ohne F-36 rechnet die Bilanz mit dem Kategorie-Rückfall wie heute'. F-36 ist draft, sprint null (:4-6), hängt an offener Zuordnung Phase→Stufe (:81) und PR #3253 (:68); roadmap.md und sprints/0006 (:10) nennen F-36 nicht."
+    - kind: drift
+      target: F-28
+      resolution: revisit-after Betreiberantwort (woraus der gemessene 24-h-Regen des Rückfalls entsteht, und ob das Maximum mit der Prognose auch bei frischem Messwert gilt)
+      evidence: "soil-water-balance.md:92 verlangt im Rückfall 'gemessenen 24-h-Regen'; F-28 liefert Tagessummen je lokalem Tag (site-rain-sensor.md:84, :91). acceptance-3 (:91) wählt Messwert statt Prognose, Parameter 13 (Review :439, :630) das Maximum beider; der Hook 'fallback' (:107) hat so keinen eindeutigen Erwartungswert."
+    - kind: drift
+      target: project/features/soil-water-balance.md:92
+      resolution: proceed
+      evidence: "acceptance-4 stimmt mit Review :624 und :585; SoilTexture.UNKNOWN (enums.py:2339, Default site.py:277) ist nicht genannt, das Review nennt es (:169). 'Seine Quelle (E-10)' ist mit REQ-053:2332 und :1119 vereinbar, meint bei Spannenwerten aber drei Quellen plus Kennzeichnung."
+    - kind: drift
+      target: project/features/soil-water-balance.md:100
+      resolution: proceed
+      evidence: "acceptance-12 deckt F-30 acceptance-4 (rain-deferred-watering-reminder.md:98) und F-31 acceptance-1/-2 (water-balance-widget.md:64-65). Rest: Speicherstand des heutigen Datensatzes nur mittelbar (acceptance-5, :93); F-30 acceptance-8 (:102) nennt 'ersten Tag mit Bedarf' ohne Verweis auf acceptance-4."
+    - kind: drift
+      target: project/features/soil-water-balance.md:128
+      resolution: proceed
+      evidence: "Überholte Notizen: 'E-10 forbids a built-in default' (:128-129) und 'Tier evidenced soil type … yields nothing today' (:222) widersprechen acceptance-4 mit der bestätigten Tabelle; ':127-128 that tier leads the chain' ist bereits als überholt gekennzeichnet (:308)."
+    - kind: drift
+      target: project/features/soil-water-balance.md:98
+      resolution: proceed
+      evidence: "Unverändert aus dem zweiten Lauf: acceptance-10 setzt die Vorgabe nach Standorttyp, das Review auch nach Ortstyp (:619, 'Gewächshaus, Frühbeet, Zelt 0'); die Überschreibung je Ort fängt es auf."
+    - kind: prior-art
+      target: src/backend/app/tasks/irrigation_tasks.py:147
+      resolution: proceed
+      evidence: "Unverändert: water_holding_capacity_mm=None (:147), demand_date=today (:155), today als UTC-Tag (:64), kc_source bereits am Datensatz (:162). Die Befunde zu substrate.py:93, irrigation_demand.py:26 und bed_soil_hazard.py:38 gelten ungeprüft fort."
 ```
 
 ## Risks

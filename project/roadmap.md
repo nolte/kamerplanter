@@ -207,6 +207,10 @@ in Sprint 6 mit. Es liegt in einem eigenen Sprint 7, der nur F-15 enthält
 target_sprint deshalb 7 statt 6. Der Kommentar darüber gibt den Stand der ersten Runde wieder.
 status bleibt active, bis F-15 done und Sprint 7 closed ist. -->
 
+<!-- Nachtrag 2026-12-10 (vierte Betreiberrunde): Sprint 7 wird von Hand aktiviert, sobald
+der Handlauf terminiert ist, mit datiertem Vermerk der Abweichung von der Sprint-Spec
+(Sprint-Datei 0007, „Vereinbarter Start“). -->
+
 <!-- Sprint-Planung 2026-11-28 (sprint-plan): target_sprint 5, Sprint-Datei
 project/sprints/0005-garten-aus-archiv-vollstaendig-wiederherstellen.md. F-32 neu nach
 Betreiberentscheidung vom 2026-11-27 (Dokumentvalidierung nach REQ-056 §12.4 als eigenes
@@ -462,7 +466,7 @@ Regen den Bedarf, verschiebt Kamerplanter die Gießerinnerung mit Vermerk, und
 der Nutzer kann sie zurückholen.
 
 - [ ] F-28 — Gemessener Regen neben der Prognose (`site-rain-sensor`)
-- [ ] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `draft`; vor F-29, nach PR #3253 und dem agrarbiologischen Review der Zuordnung Phase → Saisonstufe
+- [ ] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `draft`; vor F-29, nach PR #3253; Zuordnung Phase → Saisonstufe entschieden (vierte Runde), offen: Löschen des Pflanzentyps und Grundmenge der Steckbriefe
 - [ ] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — Modell vorab agrarbiologisch prüfen; setzt F-36 voraus
 - [ ] F-31 — Wasserbilanz-Widget mit gemessenem Regen (`water-balance-widget`)
 - [ ] F-30 — Gießerinnerung nach gemessenem Regen verschieben (`rain-deferred-watering-reminder`) — nach F-28, F-29 und F-31
@@ -483,6 +487,17 @@ voraus. F-36 ist draft (Zuordnung Phase → Saisonstufe offen, agrarbiologisches
 Betreiberbestätigung nötig) und steht deshalb nicht in der Feature-Liste von Sprint 6; der
 Sprint ist nicht startbar, bis F-36 ready ist. Die Konsistenzläufe gegen fdd939915 lassen bei
 F-28, F-29, F-31 und F-30 keinen Gate-Blocker. -->
+
+<!-- Nachtrag 2026-12-10 (vierte Betreiberrunde): Für F-36 sind die Zuordnung Phase →
+Saisonstufe (nach Kernrolle), die Ruhephasen, der Ansatz von late, drei neue Pflanzentypen,
+der Ausschluss von Zelt und Indoor und der Umgang mit unbelegten Zeilen entschieden; das
+Anforderungs-Gate für F-36 ist vom Betreiber übersteuert. Für F-28, F-29, F-30 und F-31 sind
+Regen vom Vorabend, Zurechnung der Verschiebung, Kette am Morgen, Düngegaben, Einheit des
+Helfers, Import ohne Freigabe und der Prognosestand entschieden. Die Konsistenzläufe gegen
+c84e729de lassen bei keinem der fünf Features einen Gate-Blocker. F-36 bleibt draft: Fünf
+Klauseln haben kein eindeutiges Soll, zwei davon brauchen den Betreiber (Löschen des
+Pflanzentyps und „keiner passt“; Grundmenge der Steckbriefe). F-36 steht deshalb weiter nicht
+in der Feature-Liste von Sprint 6, und der Sprint ist nicht startbar. PR #3253 ist offen. -->
 
 <!-- Herkunft: Issue #3002 (issue-backlog-partition 2026-11-17 → requirements-elicit →
 roadmap-plan, 2026-11-17). Anforderungs-Gate erfüllt:
@@ -536,3 +551,10 @@ Markierung umgestellt, Verlaufseinträge bleiben). Der Konsistenzlauf gegen fdd9
 keinen Gate-Blocker, wirft aber eine neue Frage auf, die ready blockiert: ob Bestandspflanzen
 der umgebundenen Arten in die neue Sequenz umgesetzt werden oder auf indoor_default stehen
 bleiben. F-35 bleibt draft, target_sprint bleibt null. -->
+
+<!-- Nachtrag 2026-12-10 (vierte Betreiberrunde): Bestandspflanzen der umgebundenen Arten
+werden nach der Regel von v0040 in die neue Sequenz umgesetzt, der Verlauf bleibt. Der
+Konsistenzlauf gegen c84e729de lässt keinen Gate-Blocker, findet aber eine neue Frage, die
+ready blockiert: Die Regel von v0040 überschreibt den offenen Verlaufseintrag; ob er
+überschrieben oder abgeschlossen und neu angelegt wird, sagt die Entscheidung nicht.
+F-35 bleibt draft, target_sprint bleibt null. -->

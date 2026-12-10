@@ -9,68 +9,51 @@ ended: null
 verifies_sprint_value: acceptance-1
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@fdd939915
+  agent_version: feature-consistency-reviewer@c84e729de
   findings:
     - kind: overlap
       target: F-8
       resolution: proceed
-      evidence: "Unverändert: F-8 draft, sprint null (unify-notification-propagation.md:4-6), acceptance-4 offen (:56); F-30 acceptance-5 (:99) schränkt die Regel nur für regenverschobene Aufgaben ein. care_reminder_service.py in diesem Lauf nicht neu gelesen."
+      evidence: "F-8 draft, sprint null, acceptance-4 offen (unify-notification-propagation.md:56); F-30 acceptance-5 (rain-deferred-watering-reminder.md:107) nimmt verschobene Aufgaben von der Engine-Neubestimmung aus. Seit acceptance-3 (:105) ist die Ausnahme ursachenunabhängig und damit breiter."
+      rationale: "F-30 hebt F-8 acceptance-4 nicht auf, sondern nimmt eine Klasse aus: jede Verschiebung mangels Bedarf, nicht mehr nur die wegen gemessenem Regen. Absatz in den Consistency notes."
     - kind: overlap
       target: F-24
       resolution: proceed
-      evidence: "Unverändert: F-24 draft, R-21, sprint null (actionable-care-widgets.md:4-6), acceptance-2 (:67); F-30 baut nichts am Pflege-Widget, Oberfläche ist die Aufgabenliste (acceptance-1/-2, :95-96)."
+      evidence: "Unverändert: F-24 draft, R-21, sprint null (actionable-care-widgets.md:4-6), acceptance-2 (:67); F-30 baut keine Widget-Oberfläche (acceptance-1/-2, :103-104)."
+      rationale: "Geteilt wird nur der Pflege-Dashboard-Endpunkt; Vermerk und Zurückholen liegen in der Aufgabenliste."
     - kind: overlap
       target: F-31
       resolution: proceed
-      evidence: "F-31 acceptance-6 (water-balance-widget.md:69, Hook :78) und F-30 acceptance-6 (:100, Hook :112) ändern beide die Tabellenzeile REQ-037:463 und die DoD (:509/:511 gegen :510), mit verschiedenen Klauseln. Begründung in den Consistency notes."
+      evidence: "Jetzt zwei gemeinsame Zeilen in REQ-037: :463 (wie bisher) und neu :509 — F-30 acceptance-6 (:108, Hook :120) ändert dort '06:40 UTC', F-31 acceptance-6 (water-balance-widget.md:73) die Standorttypen derselben DoD-Zeile ('nur für outdoor/greenhouse')."
+      rationale: "Verschiedene Klauseln in derselben Zeile, kein doppelter Inhalt; die serielle Reihenfolge F-31 vor F-30 fängt den Textkonflikt auf."
     - kind: drift
-      target: project/features/soil-water-balance.md:100
+      target: src/backend/app/domain/models/nutrient_plan.py:85
+      resolution: revisit-after Edit acceptance-8 (Merkmal 'reine Gießaufgabe' im Kriterium benennen, auch für den Ein-Aufgaben-Pfad)
+      evidence: "Kein Kennzeichen an Aufgabe oder Kanal. Ableitbar wäre fertilizer_dosages leer (:85), aber: TopDressParams trägt eine Dosis ohne fertilizer_dosages (:37-40); der Erzeuger läuft über alle Phaseneinträge, nicht die aktuelle Phase (watering_tasks.py:65-70); channel_id ist nur je Eintrag eindeutig (nutrient_plan.py:163-170), der Aufgabenname trägt nur channel_id (watering_tasks.py:82); im Ein-Aufgaben-Pfad (:124-136) gibt es keine Dosierung, nur npk_ratio/target_ec_ms am Eintrag (:100, :128)."
+    - kind: prior-art
+      target: src/backend/app/domain/engines/phase_resource_resolver.py:107
       resolution: proceed
-      evidence: "Früherer Blocker erledigt: acceptance-4 (:98) setzt das Zieldatum ohne Speicher oder ohne Bedarfstag im Horizont auf morgen; F-29 acceptance-12 (:100) und die Entscheidung (:441) sagen für den Rückfall keine Folgetage zu. Kein Widerspruch mehr."
+      evidence: "IrrigationRegime.water_only (Flush/Ruhe, :144-156) und water_only im Gießereignis-Schema (api/v1/watering_events/schemas.py:117) sind ein vorhandener Begriff 'Wasser ohne Nährstoffe'; Kandidat für das Merkmal aus acceptance-8, vom Feature nicht genannt."
     - kind: drift
-      target: project/features/rain-deferred-watering-reminder.md:97
-      resolution: revisit-after Edit acceptance-2/-3/-4 (Auslöser und Zurechnung, was 'Messtag' ist, ob der frische Wert selbst decken muss)
-      evidence: "acceptance-3 (:97) verlangt einen frischen Messwert, die 6-h-Regel gilt aber nur für den laufenden Tag (site-rain-sensor.md:86, soil-water-balance.md:91); deckt der Regen eines abgeschlossenen Tages oder ist der Speicher durch Gießen voll (F-29 acceptance-6), ist offen, ob verschoben wird, welche Menge der Vermerk nennt und welcher 'Messtag' (:96) gesperrt ist."
-    - kind: drift
-      target: project/features/soil-water-balance.md:448
-      resolution: revisit-after Betreiberentscheidung 'gemessener 24-h-Regen im Rückfall' (F-29) und Edit Hook acceptance-1
-      evidence: "acceptance-1 (:95) sagt 'gilt für Orte im Rückfall'; beweisbar ist das nur für Regen in der Tagessumme des laufenden Tages. Ob Regen vom Vorabend (nur in 'Regen gestern', site-rain-sensor.md:91) im Rückfall deckt, ist offen (soil-water-balance.md:448)."
-    - kind: drift
-      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md:6
-      resolution: revisit-after Edit der Sprintdatei über sprint-plan (Wertsatz, Risks :129, Out of scope :122, F-36 in :10)
-      evidence: "value_statement (:6) trägt noch den alten Satz ohne 'bis zum morgendlichen Versand'; :129 führt den Zieldatum-Blocker als offen, :122 nennt G-010 'nicht gebaut' statt gestrichen; F-36 (draft, sprint null) fehlt in features (:10) trotz soil-water-balance.md:439."
-    - kind: drift
-      target: src/backend/app/tasks/__init__.py:776
-      resolution: revisit-after Edit acceptance-9 und Hook (Reihenfolge als Kette oder Slots mit Abstand; REQ-037 :387/:509)
-      evidence: "Versand 06:05 UTC (:616-619), Sicherheitsnetz 06:40 UTC (:774-777), Abruf stündlich mit 6-h-Intervall (:732-741); _dispatch_followups sendet zwei unabhängige send_task (weather_tasks.py:164-166). 'Complete before' (Hook :115) beweist kein Schedule-Test; REQ-037:387 und :509 nennen 06:40 und stehen in keinem Kriterium von F-30."
+      target: src/backend/app/tasks/__init__.py:616
+      resolution: revisit-after Edit acceptance-9 (Fälle ohne Kettenstart, Tagesübersicht, genau ein Versand)
+      evidence: "Versand-Beat unbedingt 06:05 (:616-619), Wetter-Beats nur bei weather_enabled (:737), Bedarf nur bei irrigation_demand_enabled (:773); Abruf endet ohne Folgetask bei 'weather_disabled'/'not_due' (weather_tasks.py:68-76), Folgetasks nur bei Erfolg (:124-125); Bedarf 'skipped' (irrigation_tasks.py:38-39). 'Übersprungen' ist weder 'hängt' noch 'schlägt fehl'. notifications.send_daily_summary 06:30 (:624-627) liest fällige Pflege-Erinnerungen unabhängig (task_repository.py:1094-1103)."
     - kind: prior-art
       target: src/backend/tests/unit/guards/test_beats_skip_inactive_tenants.py:176
       resolution: proceed
-      evidence: "Der Guard pinnt genau zwei gekettete Namen (:176-182) und liest nur send_task in _dispatch_followups (:143-162); eine vom Ende der Bedarfsberechnung gesendete Verschiebe-Task sieht er nicht und hält sie nicht zu ActiveTenants an. test_every_task_is_scheduled_or_dispatched.py:125 erkennt sie nur als dispatched."
+      evidence: "Unverändert: der Guard pinnt genau zwei gekettete Namen (:176-180) und verbietet .delay/.s/.si/signature in _dispatch_followups (:156); TENANT_WRITING_CHAINED_TASKS (tenant_gate.py:98-103). Eine Kette bis notifications.dispatch_due_care muss Guard und Konstante mitziehen."
     - kind: drift
-      target: src/backend/app/tasks/watering_tasks.py:82
-      resolution: revisit-after Betreiberentscheidung (Mehrkanal, FEEDING) und Edit acceptance-8 (Zieldatum nach acceptance-4, Zeitbezug)
-      evidence: "Unverändert: je Kanal watering:{run}:{channel}:{datum} (:74-108), Ein-Aufgaben-Pfad übersprungen (:112-113), category FEEDING (:100, :136). Neu: Der Erzeuger läuft alle 86400 s ab Worker-Start (tasks/__init__.py:593-596) und der Versand liest laut Docstring nur Pflege-Erinnerungen (task_repository.py:1085-1111); acceptance-8 (:102) nennt weiter 'ersten Tag mit Bedarf'."
-    - kind: drift
-      target: spec/req/REQ-005_Hybrid-Sensorik.md:101
-      resolution: revisit-after Edit acceptance-3 und Hook (Regel über Fundstellen benennen, :126 und :1898 aufnehmen)
-      evidence: "Die Regel steht an :101, :130, :1946 und in Szenario 9 (:2053-2063, dessen THEN :2060-2062 dem Titel widerspricht); dazu der Task adjust_watering_reminders (:126, :2058) und :1898. 'G-010' ist das Kürzel eines Review-Befunds in HTML-Kommentaren für die ganze Wetter-Integration (:79, :1942-1948), nicht der Name der Regel."
-    - kind: drift
-      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:402
+      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md:162
       resolution: proceed
-      evidence: "Erledigt: acceptance-6 (:100) und Hook (:112) nennen §3.3 :383, §3.4 :389-397, §4 :402, §6 :441, Autorisierung :463, Szenario 3 :478-481, DoD :510; alle Angaben gegen die Datei geprüft und zutreffend."
+      evidence: "Beim Lauf: Out of scope :162 'Gießpause nach Prognose … wird nicht gebaut' gegen acceptance-3 (:105, Lesart: vorhergesagter Regen verschiebt ohne Messwert); :146 'je Run verschoben' gegen acceptance-8 'je Aufgabe, also je Kanal' (:110); Risks :170-173 führten Vorabend-Regen, Reihenfolge und Zurechnung als offen, obwohl entschieden. Im selben Change in der Sprint-Datei nachgezogen; der Widerspruch zu 'Out of scope' bleibt als Betreiberfrage benannt."
     - kind: drift
-      target: scripts/check_recurrence_boundary.py:25
-      resolution: revisit-after Edit Hook acceptance-4 (Scanner-Aussage; Begründung am Ort oder RecurrenceEngine)
-      evidence: "Mit 'Zieldatum morgen' (:98) entsteht voraussichtlich ein literales heute + timedelta(days=1) an einem due-/next-Namen; das zählt der Scanner (:25-38, Begründungspflicht :67-75). Der Hook sagt 'stays green either way' (:110); ADR-008 Grenze 1 (REQ-022:1000-1009), F-7 acceptance-2 (unify-recurrence-engine.md:56)."
-    - kind: prior-art
-      target: src/backend/app/domain/services/notification_propagation_service.py:359
-      resolution: proceed
-      evidence: "Aus dem zweiten Lauf übernommen, in diesem Lauf nicht neu gelesen: Eskalationszeilen werden nur bei new_occurrence erledigt; acceptance-4 braucht einen dritten Modus. Ebenso care_reminder_service.py:873 (_retime_care_task ohne Zieldatum-Parameter) und task.py:132-219 (kein Feld für Vermerk, Ursprungstermin, Messtag)."
+      target: spec/e2e-testcases/TC-REQ-005.md:1178
+      resolution: revisit-after Edit Hook acceptance-3 (TC-REQ-005-043 aufnehmen, REQ-046-Angabe berichtigen)
+      evidence: "TC-REQ-005-043 (:1162-1183) prüft den gestrichenen Hinweis 'Es regnet — Gießen wahrscheinlich nicht nötig' und steht in keinem Hook. REQ-046:549 nennt den Task adjust_watering_reminders nicht (nur 'Regenvorhersage/Ist-Regen für adaptive Gieß-Erinnerungen'); die Angabe trifft nur für REQ-041:277, :317 zu."
     - kind: drift
-      target: project/features/rain-deferred-watering-reminder.md:127
-      resolution: proceed
-      evidence: "Überholt durch die dritte Runde: ':127-129 forecast deferral stays as specified' und ':258 bauen oder streichen bleibt offen'; Beschreibung 'fällige' (:78) gegen acceptance-1 'offene' Gießaufgabe (:95). In den Notizen als überholt kennzeichnen."
+      target: project/features/rain-deferred-watering-reminder.md:105
+      resolution: revisit-after Edit acceptance-3/-4 (welcher Bilanzdatensatz gilt; Nachführen; Lernen nach Verschiebung)
+      evidence: "K1, K2, K4 erledigt (acceptance-3 :105, F-29 acceptance-4 soil-water-balance.md:84, Hook :117). Offen bleiben Klauseln ohne festes Ergebnis: 'die Bilanz zeigt' ohne Tagesbezug des Datensatzes (demand_date=today nur bei gelungenem Lauf, irrigation_tasks.py:155); Nachführen einer auf Tag+2/+3 verschobenen Aufgabe; 'fließt nicht ins adaptive Lernen ein' (:106) für die spätere Bestätigung."
 ---
 
 ## Description
@@ -476,6 +459,107 @@ consistency_check:
       target: src/frontend/src/pages/aufgaben/TaskQueuePage.tsx:686
       resolution: revisit-after Edit acceptance-1/-2 (Oberfläche für Vermerk und Zurückholen nennen)
       evidence: "Einziger Leser von /care-reminders/dashboard ist die Aufgabenliste (:686-723); eine eigene Pflege-Dashboard-Seite gibt es nicht. Seit dem Wegfall der F-24-Klausel nennt kein Kriterium, wo der Nutzer den Vermerk sieht und wo er zurückholt."
+```
+
+### Re-run 2026-12-10, vierter Lauf
+
+Lauf von `feature-consistency-reviewer@c84e729de` gegen den Commit `c84e729de`, nur lesend, kein Test gelaufen. Auslöser: Beschreibung, acceptance-1 bis -4, -6, -8, -9 und ihre Hooks sind nach der vierten Betreiberrunde geändert. Baseline: der dritte Lauf (K1 bis K5). „Belegt“ heißt: vom Agenten an der genannten Stelle gelesen. Fundstellen in dieser Datei sind die des Commits `c84e729de`.
+
+**Verdikt des Agenten: kein Gate-Blocker (alle drei Überschneidungen tragen `proceed` mit Begründung); Start nach F-28 und F-29 möglich, bedingt.** Vorher sind acceptance-8 (Merkmal „reine Gießaufgabe“) und acceptance-9 (Fälle ohne Kettenstart, Tagesübersicht 06:30 UTC) zu schärfen, und die Lesart „auch Prognoseregen verschiebt“ braucht die Bestätigung des Betreibers vor dem Beginn von acceptance-3.
+
+**K1 bis K5 des dritten Laufs.** K1 erledigt (ursachenunabhängig, Vermerk-Regel). K2 erledigt für den Vorabend-Regen (belegt, F-29 acceptance-4); weiter ungedeckt: Pflanzen ohne Run (`irrigation_tasks.py:95-98`). K3 im Kriterium erledigt (Kette und Zeitgrenze; acceptance-6 nennt REQ-037 `:387` und `:509`), im Code nicht vorhanden. K4 erledigt. K5 im Wortlaut erledigt, ersetzt durch das Merkmal-Problem (Punkt 2).
+
+**Kriterien-Vertrag:**
+
+1. **acceptance-1 trägt den Wertsatz des Sprints Wort für Wort (belegt):** gebundener Regenmesser, bis zum Versand, deckender Regen, trockene Prognose, keine Erinnerung, Vermerk. acceptance-1 ist ein Spezialfall von acceptance-3, kein Widerspruch.
+2. **acceptance-8 ist so nicht beweisbar (belegt).** Es gibt kein Kennzeichen „reine Gießaufgabe“ an Aufgabe oder Kanal (`nutrient_plan.py:85`, `:37-40`; `watering_tasks.py:65-70`, `:82`, `:124-136`). Der Hook sagt, der Test lege das Merkmal fest: Damit legt der Test fest, was das Kriterium verlangen müsste. Je nach Merkmal wird derselbe Run verschoben oder nicht. Kandidat: der vorhandene Begriff `water_only` (`phase_resource_resolver.py:107`, `:144-156`).
+3. **acceptance-8, Zeitbezug (belegt).** Der Erzeuger läuft alle 86400 s ab Worker-Start; ob eine am bedarfsfreien Tag neu entstehende Aufgabe gar nicht angelegt oder angelegt und verschoben wird, sagt das Kriterium nicht. Gießplan-Aufgaben liegen außerhalb des Versands (Kategorie `CARE_REMINDER`, `task_repository.py:1117`, `:1699`).
+4. **acceptance-9 als Kette beweisbar, aber unvollständig (belegt).** Der Versand ist eine mandantenübergreifende Task (`notification_tasks.py:193`): Eine Kette verzögert alle Mandanten, auch reine Indoor-Mandanten. Installationen ohne Wetter, mit abgeschaltetem Bedarf oder mit „not_due“ am Morgen starten keine Kette; dann versendet nur die Zeitgrenze, täglich verspätet. Kein Kriterium sagt, dass diese Mandanten ihre Erinnerung bekommen, und keins, dass genau einmal versendet wird, wenn die Kette nach der Zeitgrenze endet.
+5. **Tagesübersicht 06:30 UTC (belegt,** `tasks/__init__.py:624-627`**).** Läuft sie vor dem Kettenende, nennt sie die Gießaufgabe als fällig; „für diesen Tag wird keine Erinnerung versendet“ deckt das nicht ab.
+6. **acceptance-2 „am Tag des Zurückholens“:** Kalender (UTC oder Zeitzone des Standorts) nicht genannt; am Folgetag wird nach acceptance-3 erneut verschoben — bestimmt, aber nirgends ausgesprochen.
+7. **acceptance-3, Ursache „bestätigtes Gießen“** gilt nur für Orte mit Speicher (F-29 acceptance-6).
+8. **acceptance-5:** Der tote Pfad besteht weiter (belegt, `care_reminder_engine.py:661-662`, `care_reminder_service.py:1822`).
+9. **ADR-008 / REQ-022 §0: keine Kollision (belegt);** REQ-037 §3.4 sieht die Übersteuerung des Intervalls durch die Bilanz vor. Die Lernwirkung später Bestätigungen: nicht belegt.
+
+**Überschneidung mit F-8 (overlap, proceed) — Begründung.** Beide Wege laufen durch denselben Umterminierer; F-30 fügt einen fachlichen Auslöser hinzu, F-8 vereinheitlicht die Propagation. Zusammenlegen wäre falsch. Die Ausnahme ist jetzt breiter (jede bedarfsfreie Gießaufgabe im Freiland, nicht nur nach gemessenem Regen); der Test zu acceptance-5 hält beide Fälle.
+
+**Überschneidung mit F-24 (overlap, proceed) — Begründung.** Nur der gemeinsame Endpunkt; F-24 ist ungeplant.
+
+**Überschneidung mit F-31 (overlap, proceed) — Begründung.** Zwei gemeinsame Zeilen in REQ-037 (`:463`, `:509`), je verschiedene Klauseln; die Reihenfolge F-31 vor F-30 regelt es.
+
+**Lesart „Prognoseregen verschiebt“.** Sie blockiert weder `ready` noch den Sprintstart (der Wertsatz hängt nicht daran). Sie widerspricht aber dem Wortlaut von „Out of scope“ der Sprint-Datei („Gießpause nach Prognose … wird nicht gebaut“) und der Entscheidung der dritten Runde, und sie ist der Kern von acceptance-3: Ein Widerruf ändert das Kriterium und verlangt einen weiteren Lauf. Vor acceptance-3 zu bestätigen.
+
+**Fragen des Agenten an den Betreiber.** (1) Blockiert den Beginn von acceptance-3, nicht Gate und nicht Sprintstart: Soll vorhergesagter Regen ohne Messwert verschieben, obwohl „Gießpause nach Prognose“ in Sprint 6 als nicht gebaut geführt wird? (2) Nicht blockierend, vor acceptance-9 sinnvoll: Dürfen Installationen und Mandanten ohne Wetterquelle ihre Morgen-Erinnerung um die Zeitgrenze verspätet bekommen, oder bleibt für sie 06:05 UTC?
+
+**Vom Agenten nicht geprüft (nicht belegt).** `care_reminder_service.py`, `notification_propagation_service.py`, `task.py`, `TaskQueuePage.tsx`, `NotificationService.send_care_notifications` (Idempotenz), der Rumpf von `send_daily_summary`, `get_active_runs_with_schedule`, das adaptive Lernen, `check_recurrence_boundary.py`, ADR-008 im Volltext, REQ-053, REQ-041, F-36 inhaltlich, F-24, F-31 und F-28 außerhalb der Kriterienzeilen, 27 weitere Feature-Dateien nur im Frontmatter; kein Test, Scanner oder Build.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@fdd939915
+  findings:
+    - kind: overlap
+      target: F-8
+      resolution: proceed
+      evidence: "Unverändert: F-8 draft, sprint null (unify-notification-propagation.md:4-6), acceptance-4 offen (:56); F-30 acceptance-5 (:99) schränkt die Regel nur für regenverschobene Aufgaben ein. care_reminder_service.py in diesem Lauf nicht neu gelesen."
+    - kind: overlap
+      target: F-24
+      resolution: proceed
+      evidence: "Unverändert: F-24 draft, R-21, sprint null (actionable-care-widgets.md:4-6), acceptance-2 (:67); F-30 baut nichts am Pflege-Widget, Oberfläche ist die Aufgabenliste (acceptance-1/-2, :95-96)."
+    - kind: overlap
+      target: F-31
+      resolution: proceed
+      evidence: "F-31 acceptance-6 (water-balance-widget.md:69, Hook :78) und F-30 acceptance-6 (:100, Hook :112) ändern beide die Tabellenzeile REQ-037:463 und die DoD (:509/:511 gegen :510), mit verschiedenen Klauseln. Begründung in den Consistency notes."
+    - kind: drift
+      target: project/features/soil-water-balance.md:100
+      resolution: proceed
+      evidence: "Früherer Blocker erledigt: acceptance-4 (:98) setzt das Zieldatum ohne Speicher oder ohne Bedarfstag im Horizont auf morgen; F-29 acceptance-12 (:100) und die Entscheidung (:441) sagen für den Rückfall keine Folgetage zu. Kein Widerspruch mehr."
+    - kind: drift
+      target: project/features/rain-deferred-watering-reminder.md:97
+      resolution: revisit-after Edit acceptance-2/-3/-4 (Auslöser und Zurechnung, was 'Messtag' ist, ob der frische Wert selbst decken muss)
+      evidence: "acceptance-3 (:97) verlangt einen frischen Messwert, die 6-h-Regel gilt aber nur für den laufenden Tag (site-rain-sensor.md:86, soil-water-balance.md:91); deckt der Regen eines abgeschlossenen Tages oder ist der Speicher durch Gießen voll (F-29 acceptance-6), ist offen, ob verschoben wird, welche Menge der Vermerk nennt und welcher 'Messtag' (:96) gesperrt ist."
+    - kind: drift
+      target: project/features/soil-water-balance.md:448
+      resolution: revisit-after Betreiberentscheidung 'gemessener 24-h-Regen im Rückfall' (F-29) und Edit Hook acceptance-1
+      evidence: "acceptance-1 (:95) sagt 'gilt für Orte im Rückfall'; beweisbar ist das nur für Regen in der Tagessumme des laufenden Tages. Ob Regen vom Vorabend (nur in 'Regen gestern', site-rain-sensor.md:91) im Rückfall deckt, ist offen (soil-water-balance.md:448)."
+    - kind: drift
+      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md:6
+      resolution: revisit-after Edit der Sprintdatei über sprint-plan (Wertsatz, Risks :129, Out of scope :122, F-36 in :10)
+      evidence: "value_statement (:6) trägt noch den alten Satz ohne 'bis zum morgendlichen Versand'; :129 führt den Zieldatum-Blocker als offen, :122 nennt G-010 'nicht gebaut' statt gestrichen; F-36 (draft, sprint null) fehlt in features (:10) trotz soil-water-balance.md:439."
+    - kind: drift
+      target: src/backend/app/tasks/__init__.py:776
+      resolution: revisit-after Edit acceptance-9 und Hook (Reihenfolge als Kette oder Slots mit Abstand; REQ-037 :387/:509)
+      evidence: "Versand 06:05 UTC (:616-619), Sicherheitsnetz 06:40 UTC (:774-777), Abruf stündlich mit 6-h-Intervall (:732-741); _dispatch_followups sendet zwei unabhängige send_task (weather_tasks.py:164-166). 'Complete before' (Hook :115) beweist kein Schedule-Test; REQ-037:387 und :509 nennen 06:40 und stehen in keinem Kriterium von F-30."
+    - kind: prior-art
+      target: src/backend/tests/unit/guards/test_beats_skip_inactive_tenants.py:176
+      resolution: proceed
+      evidence: "Der Guard pinnt genau zwei gekettete Namen (:176-182) und liest nur send_task in _dispatch_followups (:143-162); eine vom Ende der Bedarfsberechnung gesendete Verschiebe-Task sieht er nicht und hält sie nicht zu ActiveTenants an. test_every_task_is_scheduled_or_dispatched.py:125 erkennt sie nur als dispatched."
+    - kind: drift
+      target: src/backend/app/tasks/watering_tasks.py:82
+      resolution: revisit-after Betreiberentscheidung (Mehrkanal, FEEDING) und Edit acceptance-8 (Zieldatum nach acceptance-4, Zeitbezug)
+      evidence: "Unverändert: je Kanal watering:{run}:{channel}:{datum} (:74-108), Ein-Aufgaben-Pfad übersprungen (:112-113), category FEEDING (:100, :136). Neu: Der Erzeuger läuft alle 86400 s ab Worker-Start (tasks/__init__.py:593-596) und der Versand liest laut Docstring nur Pflege-Erinnerungen (task_repository.py:1085-1111); acceptance-8 (:102) nennt weiter 'ersten Tag mit Bedarf'."
+    - kind: drift
+      target: spec/req/REQ-005_Hybrid-Sensorik.md:101
+      resolution: revisit-after Edit acceptance-3 und Hook (Regel über Fundstellen benennen, :126 und :1898 aufnehmen)
+      evidence: "Die Regel steht an :101, :130, :1946 und in Szenario 9 (:2053-2063, dessen THEN :2060-2062 dem Titel widerspricht); dazu der Task adjust_watering_reminders (:126, :2058) und :1898. 'G-010' ist das Kürzel eines Review-Befunds in HTML-Kommentaren für die ganze Wetter-Integration (:79, :1942-1948), nicht der Name der Regel."
+    - kind: drift
+      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:402
+      resolution: proceed
+      evidence: "Erledigt: acceptance-6 (:100) und Hook (:112) nennen §3.3 :383, §3.4 :389-397, §4 :402, §6 :441, Autorisierung :463, Szenario 3 :478-481, DoD :510; alle Angaben gegen die Datei geprüft und zutreffend."
+    - kind: drift
+      target: scripts/check_recurrence_boundary.py:25
+      resolution: revisit-after Edit Hook acceptance-4 (Scanner-Aussage; Begründung am Ort oder RecurrenceEngine)
+      evidence: "Mit 'Zieldatum morgen' (:98) entsteht voraussichtlich ein literales heute + timedelta(days=1) an einem due-/next-Namen; das zählt der Scanner (:25-38, Begründungspflicht :67-75). Der Hook sagt 'stays green either way' (:110); ADR-008 Grenze 1 (REQ-022:1000-1009), F-7 acceptance-2 (unify-recurrence-engine.md:56)."
+    - kind: prior-art
+      target: src/backend/app/domain/services/notification_propagation_service.py:359
+      resolution: proceed
+      evidence: "Aus dem zweiten Lauf übernommen, in diesem Lauf nicht neu gelesen: Eskalationszeilen werden nur bei new_occurrence erledigt; acceptance-4 braucht einen dritten Modus. Ebenso care_reminder_service.py:873 (_retime_care_task ohne Zieldatum-Parameter) und task.py:132-219 (kein Feld für Vermerk, Ursprungstermin, Messtag)."
+    - kind: drift
+      target: project/features/rain-deferred-watering-reminder.md:127
+      resolution: proceed
+      evidence: "Überholt durch die dritte Runde: ':127-129 forecast deferral stays as specified' und ':258 bauen oder streichen bleibt offen'; Beschreibung 'fällige' (:78) gegen acceptance-1 'offene' Gießaufgabe (:95). In den Notizen als überholt kennzeichnen."
 ```
 
 ## Risks
