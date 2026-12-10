@@ -50,7 +50,7 @@ class TestNullObservationRepository:
         assert result == 0
 
     def test_delete_by_tenant_returns_zero(self):
-        assert self.repo.delete_by_tenant("t1") == 0
+        assert self.repo.delete_by_tenant("t1", abandoned_import=False) == 0
 
     def test_is_available_returns_false(self):
         assert self.repo.is_available() is False

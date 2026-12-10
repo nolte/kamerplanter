@@ -1,8 +1,15 @@
 from abc import ABC, abstractmethod
 from collections.abc import Generator
 from datetime import datetime
+from typing import Literal
 
-from app.domain.models.observation import AggregatedReading, ArchivedReading, SensorReading
+from app.domain.models.observation import (
+    AggregatedReading,
+    ArchivedReading,
+    ReadingRetentions,
+    RefreshReach,
+    SensorReading,
+)
 
 
 class IObservationRepository(ABC):
@@ -55,8 +62,56 @@ class IObservationRepository(ABC):
     ) -> int: ...
 
     @abstractmethod
-    def delete_by_tenant(self, tenant_key: str) -> int:
-        """Delete every raw reading of the tenant (tenant deletion, #1769); returns the count removed."""
+    def delete_by_tenant(self, tenant_key: str, *, abandoned_import: bool) -> int:
+        """Delete every raw reading of the tenant (tenant deletion, #1769); returns the count removed.
+
+        Like :meth:`delete_by_sensor`, it removes the tenant's hourly and daily buckets too and refreshes the
+        aggregates over the deleted period before it returns, inside the retention of each level (F-16
+        acceptance-9): no deleted period stays marked for a later refresh to rebuild other tenants' buckets from.
+        *abandoned_import* — the half tenant of a failed import: the refresh starts no earlier than that import's
+        own refresh would (its cut-offs, F-34 review 2, SF2); the marks before them stay open, as after a
+        successful import.
+        """
+
+    @abstractmethod
+    def refresh_imported_periods(
+        self, *, hourly: tuple[datetime, datetime] | None, daily: tuple[datetime, datetime] | None
+    ) -> None:
+        """Build ``sensor_hourly`` over the hours of *hourly*, then ``sensor_daily`` over the days of *daily* (F-34).
+
+        Each ``(first, last)`` is inclusive; ``None`` refreshes nothing at that level. The tenant import passes only
+        periods from its cut-offs on (``tenant_readings_engine``): a refresh before them would rebuild other tenants'
+        buckets from a level whose rows the retention removed, and delete them.
+        """
+
+    @abstractmethod
+    def retentions(self, *, now: datetime, with_daily: bool) -> ReadingRetentions:
+        """How long raw rows, hourly and — *with_daily* — daily buckets are kept, as the effective policies say."""
+
+    @abstractmethod
+    def refresh_reach(self, *, now: datetime) -> RefreshReach:
+        """Where each refresh policy reaches back to now (``now - start_offset``, F-34 review 2, N2)."""
+
+    @abstractmethod
+    def require_aggregate_layout(self) -> None:
+        """Raise unless the hourly and daily buckets can be written as the tenant import writes them (F-34).
+
+        Both continuous aggregates exist, read only materialised buckets (``materialized_only``), and their
+        materialisation tables have exactly the columns and types the import writes. Raises
+        :class:`AggregateLayoutError` otherwise — before the import writes any reading (acceptance-5).
+        """
+
+    @abstractmethod
+    def insert_archived_buckets(self, series: Literal["hourly", "daily"], buckets: list[AggregatedReading]) -> int:
+        """Write archived hourly or daily buckets directly as materialised buckets; the number written (F-34).
+
+        A bucket the tenant already has (same instant, sensor and type) is not written again: an archive that
+        names one twice yields one bucket.
+        """
+
+    def stores_readings(self) -> bool:
+        """Whether readings written here are kept — ``False`` for the stand-in without a time-series database."""
+        return True
 
     @abstractmethod
     def iter_tenant_readings(self, tenant_key: str, *, page_size: int) -> Generator[list[ArchivedReading]]:
@@ -71,3 +126,7 @@ class IObservationRepository(ABC):
 
     @abstractmethod
     def is_available(self) -> bool: ...
+
+
+class AggregateLayoutError(RuntimeError):
+    """The continuous aggregates are not laid out as the tenant import writes them (F-34 acceptance-5)."""

@@ -14,6 +14,7 @@ import {
   TENANT_IMPORT_UPLOAD_TIMEOUT_MS,
   confirmTenantImport,
   getTenantImport,
+  listTenantImports,
   requestTenantImport,
   startTenantImport,
 } from '@/api/endpoints/adminTenantImports';
@@ -110,6 +111,18 @@ describe('adminTenantImports endpoints (REQ-056 §8.4, #2138)', () => {
   it('wires no progress handler when none is asked for', async () => {
     await requestTenantImport({ archive: ARCHIVE, stepUp: {} });
     expect(client.post.mock.calls[0][2].onUploadProgress).toBeUndefined();
+  });
+
+  it('reads one page of the import list, 50 by default (F-33)', async () => {
+    client.get.mockResolvedValue({ data: [] });
+    await expect(listTenantImports()).resolves.toEqual([]);
+    expect(client.get).toHaveBeenCalledWith('/admin/platform/tenant-imports', {
+      params: { offset: 0, limit: 50 },
+    });
+    await listTenantImports(50, 100);
+    expect(client.get).toHaveBeenLastCalledWith('/admin/platform/tenant-imports', {
+      params: { offset: 50, limit: 100 },
+    });
   });
 
   it('reads one import by its encoded key', async () => {

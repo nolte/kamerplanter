@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: measured
-measured_on: '2026-12-07'
-measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
-replay_seconds: 2051
+measured_on: '2026-12-08'
+measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
+replay_seconds: 2688
 job_spec_sha256: dea3dab0150382768ac981b6323314c4afa6539cccfc3e9de83790f6f8695587
 invocations:
 - command: task typecheck
@@ -20,7 +20,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 2630
+  untracked_reads_dropped: 2631
 - command: task lint:frontend
   cwd: src/frontend
   recorder: strace -ff -y -z
@@ -32,13 +32,13 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 19555
+  untracked_reads_dropped: 19573
 - command: task build:frontend
   cwd: src/frontend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 8044
+  untracked_reads_dropped: 8046
 subprocesses:
 - eslint
 - node
@@ -234,6 +234,7 @@ reads:
 - src/frontend/src/auth/RequirePlatformAdmin.tsx
 - src/frontend/src/auth/RequireRole.tsx
 - src/frontend/src/auth/roleRestriction.ts
+- src/frontend/src/auth/unauthorizedRefusal.ts
 - src/frontend/src/components/
 - src/frontend/src/components/admin/
 - src/frontend/src/components/admin/HaEntityGrantsCard.tsx
@@ -243,6 +244,7 @@ reads:
 - src/frontend/src/components/admin/PestRecognitionAdminCard.tsx
 - src/frontend/src/components/admin/PlanFormDialog.tsx
 - src/frontend/src/components/admin/RecognitionStatusCard.tsx
+- src/frontend/src/components/admin/TenantImportPreflight.tsx
 - src/frontend/src/components/admin/TenantImportStatusCard.tsx
 - src/frontend/src/components/admin/TenantPlanCard.tsx
 - src/frontend/src/components/admin/WeatherFetchPanel.tsx
@@ -1633,6 +1635,7 @@ reads:
 - src/frontend/src/test/auth/AuthProvider.test.tsx
 - src/frontend/src/test/auth/loginReturn.test.tsx
 - src/frontend/src/test/auth/pendingInvitation.test.tsx
+- src/frontend/src/test/auth/unauthorizedRefusal.test.ts
 - src/frontend/src/test/checkBundleBudget.test.ts
 - src/frontend/src/test/components/
 - src/frontend/src/test/components/AuthImage.test.tsx

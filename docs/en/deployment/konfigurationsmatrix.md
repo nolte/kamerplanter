@@ -56,7 +56,7 @@ A feature disabled via the operator env gate can **not** be re-enabled by any us
 
 <!-- Source: src/backend/app/main.py (insecure_default_secrets), src/knowledge-service/app/auth.py (check_insecure_config), src/inference-service/app/auth.py (check_insecure_config) -->
 
-This overview bundles the boot blockers across all three processes — backend, Knowledge Service, Inference Service. All three check their own secrets at startup and abort with `SystemExit` when they are missing (effective only when `DEBUG=false`, see [Environment Variables — Operating Mode](../reference/environment-variables.md#betriebsmodus)).
+This overview bundles the boot blockers across all three processes — backend, Knowledge Service, Inference Service. All three check their own secrets at startup and abort with `SystemExit` when they are missing — also with `DEBUG=true`; only the development switch `ALLOW_INSECURE_DEFAULTS=true` lifts that (see [Environment Variables — Operating Mode](../reference/environment-variables.md#betriebsmodus)).
 
 | Secret | Process | When mandatory? | Check |
 |---|---|---|---|
@@ -74,7 +74,7 @@ This overview bundles the boot blockers across all three processes — backend, 
 | `VECTORDB_PASSWORD` | Inference Service | Always, whenever the process runs at all | Value must no longer be `changeme` |
 
 !!! danger "The first five rows affect EVERY production instance"
-    `JWT_SECRET_KEY`, `ARANGODB_PASSWORD`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT`, and `LOG_PSEUDONYM_SALT` are **not feature flags** — they are checked regardless of which of the optional features listed below are active. A fresh production instance without these five values simply refuses to start (`SystemExit`) once `DEBUG=false` is set — for `LOG_PSEUDONYM_SALT` this applies to both the backend **and** the Celery worker (Celery Beat does not check it).
+    `JWT_SECRET_KEY`, `ARANGODB_PASSWORD`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT`, and `LOG_PSEUDONYM_SALT` are **not feature flags** — they are checked regardless of which of the optional features listed below are active. A fresh production instance without these five values simply refuses to start (`SystemExit`), also with `DEBUG=true` — this applies to both the backend **and** the Celery worker (Celery Beat does not check them).
 
 !!! note "`INTERNAL_SERVICE_TOKEN` must be identical everywhere"
     The backend, Celery worker/beat, Knowledge Service, and Inference Service must all receive the **same** `INTERNAL_SERVICE_TOKEN` value (one Kubernetes secret, injected into all four controllers via `envFrom`/`secretKeyRef`) — it is a shared M2M secret, not a per-service token.

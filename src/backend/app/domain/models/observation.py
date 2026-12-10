@@ -1,7 +1,34 @@
-from datetime import datetime
+import json
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+#: The longest ``metadata`` of a reading, as the tenant export writes it into ``timeseries/readings.csv``
+#: (``json.dumps(..., ensure_ascii=False, sort_keys=True)``): the CSV reader's cell limit
+#: (``csv.field_size_limit()``, 131072 characters). The ingest refuses more, so every stored reading fits the
+#: archive reader that the export's read-back and the import share (F-16 review).
+READING_METADATA_MAX_CHARS = 131_072
+
+#: The deepest nesting of a reading's ``metadata`` — the archive reader's JSON depth limit (``MAX_JSON_DEPTH``).
+READING_METADATA_MAX_DEPTH = 32
+
+
+def reading_metadata_problem(metadata: dict[str, Any]) -> str | None:
+    """Why *metadata* cannot travel in a tenant archive, or ``None`` (one check for ingest and archive reader)."""
+    text = json.dumps(metadata, ensure_ascii=False, sort_keys=True, default=str)
+    if len(text) > READING_METADATA_MAX_CHARS:
+        return f"the metadata is longer than {READING_METADATA_MAX_CHARS} characters"
+    stack: list[tuple[Any, int]] = [(metadata, 0)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > READING_METADATA_MAX_DEPTH:
+            return f"the metadata is nested deeper than {READING_METADATA_MAX_DEPTH}"
+        if isinstance(node, dict):
+            stack.extend((inner, depth + 1) for inner in node.values())
+        elif isinstance(node, list):
+            stack.extend((inner, depth + 1) for inner in node)
+    return None
 
 
 class SensorReading(BaseModel):
@@ -56,3 +83,33 @@ class ArchivedReading(BaseModel):
     min_value: float | None = None
     max_value: float | None = None
     sample_count: int | None = None
+
+
+class ReadingRetentions(BaseModel):
+    """How long each level of the readings is kept on this installation, as its effective policies say (F-34).
+
+    ``raw`` (``sensor_readings``), ``hourly`` (``sensor_hourly``) and ``daily`` (``sensor_daily``); the import
+    of a tenant archive lays its cut-offs inside them (REQ-056 §8.4). ``daily`` is ``None`` when it was not read:
+    only an archive with daily rows needs it, and a policy on ``sensor_daily`` without a readable age
+    (``drop_created_before``) must not fail an import that writes no daily bucket (F-34 review 2, N1).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    raw: timedelta
+    hourly: timedelta
+    daily: timedelta | None
+
+
+class RefreshReach(BaseModel):
+    """Where each refresh policy reaches back to now: ``now - start_offset`` of its job (F-34 review 2, N2).
+
+    A run covers the buckets starting at or after it, rounded up to the bucket (measured on TimescaleDB 2.32.2), and
+    rebuilds them from the level below — above the invalidation threshold on the next run that covers them, below it
+    once any tenant's change marks their period. ``None``: the policy has no start offset and reaches every bucket.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    hourly: datetime | None
+    daily: datetime | None

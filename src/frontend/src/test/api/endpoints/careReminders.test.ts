@@ -26,20 +26,10 @@ beforeEach(() => {
 });
 
 describe('careReminders endpoints', () => {
-  it('getDashboard gets with default north hemisphere', async () => {
+  it('getDashboard sends no hemisphere: the server reads it from each plant\'s site (#3201)', async () => {
     client.get.mockResolvedValue({ data: [] });
     await care.getDashboard();
-    expect(client.get).toHaveBeenCalledWith('/care-reminders/dashboard', {
-      params: { hemisphere: 'north' },
-    });
-  });
-
-  it('getDashboard passes south hemisphere', async () => {
-    client.get.mockResolvedValue({ data: [] });
-    await care.getDashboard('south');
-    expect(client.get).toHaveBeenCalledWith('/care-reminders/dashboard', {
-      params: { hemisphere: 'south' },
-    });
+    expect(client.get).toHaveBeenCalledWith('/care-reminders/dashboard');
   });
 
   it('getOrCreateProfile sends no preset parameters at all (#1489)', async () => {

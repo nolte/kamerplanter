@@ -656,6 +656,27 @@ class TestErasureEngine:
         assert len(names) == len(set(names))
         assert set(names) == {rule.collection for rule in engine.ANONYMIZE_COLLECTIONS}
 
+    def test_every_account_key_a_tenant_import_record_stores_is_reached(self):
+        """#3229 — the start's grants (both keys) and a refused import's entries carried the erased account's key.
+
+        The grants are read off the start's own writer (:func:`stored_member_grants`), so the rule paths are the
+        fields the record really stores, not a shape assumed beside it.
+        """
+        from app.domain.models.tenant_export import TenantImportMemberGrant, stored_member_grants
+
+        rules = {
+            rule.user_field: rule
+            for rule in ErasureEngine().build_erasure_plan("u1").anonymize
+            if rule.collection == "tenant_import_requests"
+        }
+        (stored,) = stored_member_grants({"u1": TenantImportMemberGrant(account_key="u1", role="lead")})
+        held = {f"member_grants.{field}" for field, value in stored.items() if value == "u1"}
+        assert held == {"member_grants.account_key", "member_grants.archive_key"}
+        for field in (*held, "failure_entries"):
+            assert rules[field].in_list, field
+            assert rules[field].anonymized_value == ANONYMIZED_MARKER, field
+        assert rules["failure_entries"].clear_fields == []
+
 
 class TestErasureStepUserField:
     """#1663 — every step that filters a collection says which field it filters on."""

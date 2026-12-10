@@ -9,9 +9,9 @@ job: inference-service
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-07'
-measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
-replay_seconds: 10
+measured_on: '2026-12-08'
+measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
+replay_seconds: 12
 job_spec_sha256: 389cb2b83565365d6d683550d65978eff6b112470a929266e47fad572c3ad28b
 invocations:
 - command: task deps:sync:inference-service
@@ -19,7 +19,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 219
+  untracked_reads_dropped: 221
 - command: task test:inference-service
   cwd: .
   recorder: strace -ff -y -z

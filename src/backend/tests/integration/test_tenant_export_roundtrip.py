@@ -379,7 +379,8 @@ def _service(
         entitlements=entitlements,
         storage_adapter=storage,
         reference_index_store=NoopReferenceIndexStore(),
-        observation_repo=NullObservationRepository(),
+        # F-16: with a time-series database the tenant erasure (rollback, sweep) deletes the tenant's readings there.
+        observation_repo=readings if readings is not None else NullObservationRepository(),
         tenant_erasure_executor=ArangoTenantErasureExecutor(db),
         tenant_erasure_repo=ArangoTenantErasureRepository(db),
         tombstone_salt=SALT,
@@ -1632,3 +1633,42 @@ def test_a_stale_transition_takes_the_stale_record_and_leaves_the_refreshed_one(
     # Without a cutoff the same write is a plain compare-and-set on the state.
     assert imports.transition("imp-fresh", from_statuses={"queued"}, fields=claim) is None
     assert imports.transition("imp-fresh", from_statuses={"awaiting_start"}, fields=claim) is not None
+
+
+def test_a_run_whose_mapped_account_was_erased_is_refused_as_member_not_found(source, target, tmp_path) -> None:
+    """#3229 — the erasure writes the marker into the started grant; the run reads it back through the real users
+    repository (``get_by_key("_anonymized")`` answers ``None`` on ArangoDB, no error) and returns the record to its
+    start with ``IMPORT_MEMBER_NOT_FOUND`` naming the archive key — not ``IMPORT_FAILED``.
+    """
+    from app.data_access.arango.erasure_executor import ArangoErasureExecutor
+    from app.domain.engines.erasure_engine import ANONYMIZED_MARKER, ErasureEngine
+
+    _seed_tenant(source, A)
+    archive = _export(_service(source, tmp_path / "src"), source, A)
+    target.collection("users").insert(
+        {"_key": "new-lead", "email": "new-lead@example.com", "display_name": "L", "account_type": "human"}
+    )
+    dst = _service(target, tmp_path / "dst")
+    checked = _prechecked(dst, archive)
+    started = _start(dst, checked.key or "", {f"{A}-{LEAD}": _grant("new-lead@example.com")})
+    assert started.status == "queued"
+
+    ArangoErasureExecutor(target).run_erasure_plan(
+        ErasureEngine().build_erasure_plan("new-lead"),
+        tombstone=ErasureEngine.compute_tombstone_hash("new-lead", SALT),
+    )
+    erased = dst._imports.get(started.key or "")
+    assert erased is not None
+    assert [(g.archive_key, g.account_key) for g in erased.member_grants] == [(f"{A}-{LEAD}", ANONYMIZED_MARKER)]
+    assert ArangoUserRepository(target).get_by_key(ANONYMIZED_MARKER) is None
+
+    finished = run_async(dst.run_import(started.key or ""))
+
+    assert finished is not None
+    assert (finished.status, finished.failure_reason, finished.failure_entries, finished.member_grants) == (
+        "awaiting_start",
+        "IMPORT_MEMBER_NOT_FOUND",
+        [f"{A}-{LEAD}"],
+        [],
+    )
+    assert finished.target_tenant_key is None

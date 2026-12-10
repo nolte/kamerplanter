@@ -70,7 +70,7 @@ CORS_ORIGINS=["http://localhost:8080"]
 ### Vier zusätzliche Pflicht-Secrets (sonst startet das Backend nicht)
 
 !!! danger "Ohne diese vier Werte bricht der Backend-Start ab"
-    `.env.example` setzt `DEBUG=false` — der für einen Dauerbetrieb richtige Wert. Bei `DEBUG=false` prüft das Backend beim Start zusätzlich `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` und `LOG_PSEUDONYM_SALT` und bricht mit einer Fehlermeldung ab, wenn einer davon fehlt (Fail-Fast-Gate). `docker-compose.release.yml` reicht diese vier Variablen **nicht automatisch** an den Backend-Container durch — du musst sie selbst ergänzen. Auch der `celery-worker`-Container prüft `FERNET_KEY` und `LOG_PSEUDONYM_SALT` inzwischen beim Start und bricht ebenso ab, wenn ein Wert fehlt oder ungültig ist — der `celery-worker`-Eintrag in der `docker-compose.override.yml` unten ist deshalb **Pflicht**, nicht optional. `celery-beat` prüft `LOG_PSEUDONYM_SALT` nicht.
+    `.env.example` setzt `DEBUG=false` — der für einen Dauerbetrieb richtige Wert. Unabhängig von `DEBUG` prüfen das Backend und der `celery-worker` beim Start `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` und `LOG_PSEUDONYM_SALT` und brechen mit einer Fehlermeldung ab, die den fehlenden Wert nennt (Fail-Fast-Gate). `docker-compose.release.yml` reicht alle vier aus deiner `.env` an Backend und `celery-worker` durch (`FERNET_KEY` und `ERASURE_TOMBSTONE_SALT` auch an `celery-beat`) — du musst sie nur in der `.env` setzen. Der Worker braucht denselben `JWT_SECRET_KEY` wie das Backend: Er signiert die Garten-Archive mit einem daraus abgeleiteten Schlüssel. Den Entwicklungsschalter `ALLOW_INSECURE_DEFAULTS` reicht `docker-compose.release.yml` bewusst nicht durch.
 
 Erzeuge die vier Werte und trage sie in deine `.env` ein:
 
@@ -89,31 +89,10 @@ ERASURE_TOMBSTONE_SALT=<zweite Ausgabe von openssl rand -hex 32>
 LOG_PSEUDONYM_SALT=<dritte Ausgabe von openssl rand -hex 32>
 ```
 
-Lege zusätzlich eine `docker-compose.override.yml` neben `docker-compose.release.yml` an — Docker Compose lädt sie automatisch mit:
-
-```yaml title="docker-compose.override.yml"
-services:
-  backend:
-    environment:
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      FERNET_KEY: ${FERNET_KEY}
-      ERASURE_TOMBSTONE_SALT: ${ERASURE_TOMBSTONE_SALT}
-      LOG_PSEUDONYM_SALT: ${LOG_PSEUDONYM_SALT}
-  celery-worker:
-    environment:
-      FERNET_KEY: ${FERNET_KEY}
-      ERASURE_TOMBSTONE_SALT: ${ERASURE_TOMBSTONE_SALT}
-      LOG_PSEUDONYM_SALT: ${LOG_PSEUDONYM_SALT}
-  celery-beat:
-    environment:
-      FERNET_KEY: ${FERNET_KEY}
-      ERASURE_TOMBSTONE_SALT: ${ERASURE_TOMBSTONE_SALT}
-```
+!!! note "Keine `docker-compose.override.yml` mehr nötig"
+    Frühere Fassungen dieser Anleitung ließen dich die Secrets über eine eigene `docker-compose.override.yml` durchreichen. Das übernehmen die Compose-Dateien jetzt selbst. Eine vorhandene Override-Datei kannst du löschen; behältst du sie, müssen ihre Werte mit der `.env` übereinstimmen — und dem `celery-worker` fehlte darin der `JWT_SECRET_KEY`, den er jetzt braucht.
 
 Vollständige Übersicht aller Pflicht-Secrets je Funktion: [Konfigurationsmatrix — Pflicht-Secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
-
-!!! warning "Ab jetzt beide Compose-Dateien angeben"
-    Da du eine zusätzliche `docker-compose.override.yml` angelegt hast, muss ab hier jeder `docker compose`-Befehl **beide** Dateien referenzieren: `-f docker-compose.release.yml -f docker-compose.override.yml`. Alle folgenden Befehle auf dieser Seite gehen davon aus.
 
 ---
 
@@ -134,13 +113,13 @@ sed -i 's/__VERSION__/1.0.0/g' docker-compose.release.yml
 ## 4. Starten
 
 ```bash
-docker compose -f docker-compose.release.yml -f docker-compose.override.yml up -d
+docker compose -f docker-compose.release.yml up -d
 ```
 
 Prüfe den Status:
 
 ```bash
-docker compose -f docker-compose.release.yml -f docker-compose.override.yml ps
+docker compose -f docker-compose.release.yml ps
 ```
 
 Alle Dienste sollten nach 30–60 Sekunden als **running** oder **healthy** angezeigt werden.
@@ -184,8 +163,8 @@ cd ~/kamerplanter
 sed -i 's/alte-version/neue-version/g' docker-compose.release.yml
 
 # 2. Neue Images herunterladen und Dienste neu starten
-docker compose -f docker-compose.release.yml -f docker-compose.override.yml pull
-docker compose -f docker-compose.release.yml -f docker-compose.override.yml up -d
+docker compose -f docker-compose.release.yml pull
+docker compose -f docker-compose.release.yml up -d
 
 # 3. Alte, nicht mehr benötigte Images aufräumen (optional)
 docker image prune -f
@@ -207,12 +186,12 @@ Die Daten von Kamerplanter liegen in zwei Docker Volumes:
 
 ```bash
 # ArangoDB-Daten sichern
-docker compose -f docker-compose.release.yml -f docker-compose.override.yml exec arangodb \
+docker compose -f docker-compose.release.yml exec arangodb \
   arangodump --server.password "$ARANGO_ROOT_PASSWORD" \
   --output-directory /tmp/backup --overwrite true
 
 # Backup aus dem Container kopieren
-docker compose -f docker-compose.release.yml -f docker-compose.override.yml cp \
+docker compose -f docker-compose.release.yml cp \
   arangodb:/tmp/backup ./backup-$(date +%Y%m%d)
 ```
 
@@ -220,11 +199,11 @@ docker compose -f docker-compose.release.yml -f docker-compose.override.yml cp \
 
 ```bash
 # Backup in den Container kopieren
-docker compose -f docker-compose.release.yml -f docker-compose.override.yml cp \
+docker compose -f docker-compose.release.yml cp \
   ./backup-20260317 arangodb:/tmp/backup
 
 # Daten wiederherstellen
-docker compose -f docker-compose.release.yml -f docker-compose.override.yml exec arangodb \
+docker compose -f docker-compose.release.yml exec arangodb \
   arangorestore --server.password "$ARANGO_ROOT_PASSWORD" \
   --input-directory /tmp/backup --overwrite true
 ```
@@ -268,7 +247,7 @@ Standardmäßig ist Kamerplanter nur über den Server selbst erreichbar: `docker
 5. Starte die Dienste nach der Änderung neu:
 
     ```bash
-    docker compose -f docker-compose.release.yml -f docker-compose.override.yml up -d
+    docker compose -f docker-compose.release.yml up -d
     ```
 
 ---
@@ -284,7 +263,7 @@ Standardmäßig ist Kamerplanter nur über den Server selbst erreichbar: `docker
 ## Fehlerbehebung
 
 ??? question "Die Seite lädt nicht (Verbindung abgelehnt)"
-    Prüfe, ob alle Dienste laufen: `docker compose -f docker-compose.release.yml -f docker-compose.override.yml ps`. Falls der Frontend-Dienst nicht läuft, prüfe die Logs: `docker compose -f docker-compose.release.yml -f docker-compose.override.yml logs frontend`.
+    Prüfe, ob alle Dienste laufen: `docker compose -f docker-compose.release.yml ps`. Falls der Frontend-Dienst nicht läuft, prüfe die Logs: `docker compose -f docker-compose.release.yml logs frontend`.
 
 ??? question "Backend meldet 'Connection refused' zur Datenbank"
     ArangoDB braucht beim ersten Start etwas länger. Warte 30 Sekunden und prüfe erneut. Falls der Fehler bleibt: Stimmen die Passwörter in `.env` überein? `ARANGO_ROOT_PASSWORD` und `ARANGODB_PASSWORD` müssen identisch sein.

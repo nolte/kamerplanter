@@ -131,6 +131,21 @@ export function failureCodeKey(code: string | null): string {
   return code && (KNOWN_FAILURE_CODES as readonly string[]).includes(code) ? code : 'UNKNOWN';
 }
 
+/**
+ * Whether a report entry counts records written into the new garden. Not counted: rows the import left out
+ * (`skipped:…`, e.g. readings before the cut-off), archive parts it did not import (`not_imported:…`), archived
+ * hourly and daily values it did not write because it built them from the imported readings instead
+ * (`rebuilt:…`, F-34) and the references it had to clear (`nulled_references`).
+ */
+export function isWrittenReportEntry(key: string): boolean {
+  return (
+    !key.startsWith('skipped:') &&
+    !key.startsWith('not_imported:') &&
+    !key.startsWith('rebuilt:') &&
+    key !== 'nulled_references'
+  );
+}
+
 /** Why the server did not take the archive — shown on the page, not inside the step-up dialog. */
 export interface ImportRefusal {
   code: ImportRefusalCode;

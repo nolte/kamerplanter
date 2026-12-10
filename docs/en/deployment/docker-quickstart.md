@@ -54,7 +54,7 @@ You can leave the remaining settings at their default values for now.
 ### Four additional mandatory secrets (otherwise the backend won't start)
 
 !!! danger "Without these four values the backend start-up aborts"
-    `.env.example` sets `DEBUG=false`. With `DEBUG=false` the backend checks four more secrets at start-up — `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` and `LOG_PSEUDONYM_SALT` — and aborts with an error if any of them is missing (fail-fast gate, independent of the operating mode). The bundled `docker-compose.yml`/`docker-compose.release.yml` do **not** automatically pass these four variables into the backend container — you have to add them yourself. The `celery-worker` container now also checks `FERNET_KEY` and `LOG_PSEUDONYM_SALT` at start-up and aborts the same way if a value is missing or invalid — the `celery-worker` entry in the `docker-compose.override.yml` below is therefore mandatory, not optional. `celery-beat` does not check `LOG_PSEUDONYM_SALT`.
+    The backend and the `celery-worker` check four more secrets at start-up — whatever `DEBUG` says: `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` and `LOG_PSEUDONYM_SALT`. If one is missing, the start aborts with an error that names it (fail-fast gate, independent of the operating mode). The bundled `docker-compose.yml` and `docker-compose.release.yml` pass all four from your `.env` to the backend and the `celery-worker` (`FERNET_KEY` and `ERASURE_TOMBSTONE_SALT` to `celery-beat` too) — you only have to set them in `.env`. The worker needs the same `JWT_SECRET_KEY` as the backend: it signs garden archives with a key derived from it.
 
 Generate the four values:
 
@@ -75,29 +75,11 @@ ERASURE_TOMBSTONE_SALT=<second output of openssl rand -hex 32>
 LOG_PSEUDONYM_SALT=<third output of openssl rand -hex 32>
 ```
 
-Also create a `docker-compose.override.yml` that actually passes these values into the containers (Docker Compose loads it automatically when it sits in the same directory):
+!!! note "No `docker-compose.override.yml` needed any more"
+    Earlier versions of this guide had you pass the secrets through a `docker-compose.override.yml` of your own. The Compose files do that themselves now. You can delete an existing override file; if you keep it, its values must match `.env` — and it gave the `celery-worker` no `JWT_SECRET_KEY`, which the worker now needs.
 
-```yaml title="docker-compose.override.yml"
-services:
-  backend:
-    environment:
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      FERNET_KEY: ${FERNET_KEY}
-      ERASURE_TOMBSTONE_SALT: ${ERASURE_TOMBSTONE_SALT}
-      LOG_PSEUDONYM_SALT: ${LOG_PSEUDONYM_SALT}
-  celery-worker:
-    environment:
-      FERNET_KEY: ${FERNET_KEY}
-      ERASURE_TOMBSTONE_SALT: ${ERASURE_TOMBSTONE_SALT}
-      LOG_PSEUDONYM_SALT: ${LOG_PSEUDONYM_SALT}
-  celery-beat:
-    environment:
-      FERNET_KEY: ${FERNET_KEY}
-      ERASURE_TOMBSTONE_SALT: ${ERASURE_TOMBSTONE_SALT}
-```
-
-!!! note "Alternative: DEBUG=true for short local tests only"
-    Setting `DEBUG=true` in `.env` skips this check entirely and the backend starts even without the four secrets. That's acceptable for a brief, purely local test on your own machine, but **never** for a server reachable over the network — `DEBUG=true` also enables verbose logging. Details on every mandatory secret per feature: [Configuration Matrix — Mandatory secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
+!!! note "Alternative: ALLOW_INSECURE_DEFAULTS=true for short local tests only"
+    Setting `ALLOW_INSECURE_DEFAULTS=true` in `.env` lets the backend (and the `celery-worker`) start even without the four secrets; at start-up it logs `insecure_defaults_allowed` with the names of the missing values. That's acceptable for a brief, purely local test on your own machine, but **never** for a server reachable over the network: the built-in JWT key is publicly known, and anyone who knows it can sign in as any account. `DEBUG=true` **no longer** lifts the check. Details on every mandatory secret per feature: [Configuration Matrix — Mandatory secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
 
 ---
 

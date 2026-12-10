@@ -2376,8 +2376,8 @@ class TenantService:
         # redacted error texts it keeps) are log pseudonyms. Without the log salt
         # they would be persisted as the constant ``anon_unavailable`` — a proof
         # that no longer says who asked for the erasure. Refused like the
-        # tombstone salt, before anything changes (the start gate does not run
-        # with DEBUG=true).
+        # tombstone salt, before anything changes (the start gate stands aside
+        # under ALLOW_INSECURE_DEFAULTS=true, #3239).
         if log_subject("configuration-probe") == UNAVAILABLE_LOG_SUBJECT:
             return "Set LOG_PSEUDONYM_SALT to a secret of at least 32 characters."
         return None
@@ -2461,7 +2461,9 @@ class TenantService:
                 on_progress=heartbeat,
             )
             heartbeat()
-            external.update(self._purge_tenant_readings(record.tenant_key))
+            external.update(
+                self._purge_tenant_readings(record.tenant_key, abandoned_import=record.origin == "abandoned_import")
+            )
         except TenantErasureClaimLostError:
             # The record is another run's now; writing a failure onto it would
             # clobber that run's state. Stop quietly.
@@ -2577,7 +2579,7 @@ class TenantService:
             return {}
         return {"escalated_at": now.isoformat()}
 
-    def _purge_tenant_readings(self, tenant_key: str) -> dict[str, object]:
+    def _purge_tenant_readings(self, tenant_key: str, *, abandoned_import: bool) -> dict[str, object]:
         """#1769 review GDPR-001 — the tenant's raw sensor readings (TimescaleDB).
 
         Runs **after** the ArangoDB transaction committed (#1769 code review): the
@@ -2585,11 +2587,12 @@ class TenantService:
         membership and is not stopped by the freeze — has nothing left to write
         readings for. A failure here leaves the record open like any other step,
         and the retry repeats it. A deployment without TimescaleDB wires the null
-        repository (0 rows).
+        repository (0 rows). *abandoned_import*: the half tenant of a failed import (record origin
+        ``abandoned_import``), whose readings' refresh stays behind the import's cut-offs (F-34 review 2, SF2).
         """
         if self._observation_repo is None:
             return {}
-        removed = self._observation_repo.delete_by_tenant(tenant_key)
+        removed = self._observation_repo.delete_by_tenant(tenant_key, abandoned_import=abandoned_import)
         logger.info("tenant_sensor_readings_deleted", tenant=log_tenant(tenant_key), removed=removed)
         return {"timeseries_rows_removed": removed}
 

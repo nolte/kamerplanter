@@ -125,6 +125,19 @@ FOR doc IN @@collection
 """
 
 
+# A key-list rule (``AnonymizationRule.in_list`` on ``<list>`` alone, #3229): ``@path`` is ``[<list>]``, a list of
+# strings. Only rows whose list holds the subject's key are written; every element equal to it becomes ``@replacement``,
+# every other element is kept. The list attribute is bound, never interpolated.
+_REWRITE_KEY_LIST_REFERENCE = """
+FOR doc IN @@collection
+  FILTER IS_ARRAY(doc[@path[0]]) AND POSITION(doc[@path[0]], @value)
+  LET rewritten = (FOR entry IN doc[@path[0]] RETURN entry == @value ? @replacement : entry)
+  UPDATE doc WITH ZIP([@path[0]], [rewritten]) IN @@collection
+  COLLECT WITH COUNT INTO affected
+  RETURN affected
+"""
+
+
 def _field_path(user_field: str) -> list[str]:
     """``user_field`` as the segments of the attribute path the rewrite reads and patches (one or two)."""
     path = user_field.split(".")
@@ -414,6 +427,25 @@ class ArangoErasureExecutor(IErasureExecutor):
         replacement = tombstone if rule.replacement_strategy == "tombstone_hash" else rule.anonymized_value
         path = _field_path(rule.user_field)
         affected = 0
+        if rule.in_list and len(path) == 1:
+            if rule.collection in present:
+                affected = self._counted(
+                    transaction.aql.execute(
+                        _REWRITE_KEY_LIST_REFERENCE,
+                        bind_vars={
+                            "@collection": rule.collection,
+                            "path": path,
+                            "value": user_key,
+                            "replacement": replacement,
+                        },
+                    )
+                )
+            return ErasureRuleOutcome(
+                phase=ErasureEngine.ANONYMIZE_PHASE,
+                collection=rule.collection,
+                user_field=rule.user_field,
+                affected=affected,
+            )
         if rule.in_list:
             element: dict[str, Any] = {path[1]: replacement, **dict.fromkeys(rule.clear_fields, "")}
             if rule.collection in present:

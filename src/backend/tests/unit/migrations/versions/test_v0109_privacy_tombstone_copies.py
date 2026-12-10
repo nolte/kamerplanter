@@ -151,6 +151,14 @@ class TestTheFrozenValues:
             ("tenant_import_requests", "started_by_user_key"),
             ("tenant_import_requests", "confirmations.confirmed_by_user_key"),
             ("tenant_import_requests", "member_preview.user_key"),
+            ("tenant_import_requests", "source_owner_user_key"),
+        }
+        #: #3229: cells no erasure rule wrote before (the start's grants and a refused import's entries) — no erasure
+        #: can have left a tombstone there, so they need no correction; the beat watches them from their first day.
+        added_later |= {
+            ("tenant_import_requests", "member_grants.account_key"),
+            ("tenant_import_requests", "member_grants.archive_key"),
+            ("tenant_import_requests", "failure_entries"),
         }
         assert set(v0109.UNDECLARED_CELLS) == set(ErasureEngine.tombstone_watch_fields()) - corrected - added_later
         assert not set(v0109.UNDECLARED_CELLS) & ErasureEngine.tombstone_allowlist()

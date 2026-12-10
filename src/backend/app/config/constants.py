@@ -38,6 +38,15 @@ MIN_TOMBSTONE_SALT_LENGTH: int = 32
 # ``ErasureEngine.log_subject`` and by ``app.common.decoys.email_digest``.
 MIN_LOG_PSEUDONYM_SALT_LENGTH: int = 32
 
+# AP-4 / #3239: the publicly known defaults ``Settings`` ships for these secrets.
+# Both start-up gates (``app.main.insecure_default_secrets``, the ``celeryd_init``
+# receivers in ``app.tasks``) refuse them; ``ALLOW_INSECURE_DEFAULTS`` alone lets a
+# dev/CI process start on them. ``test_worker_default_credentials_fail_fast`` pins
+# them to the ``Settings`` defaults.
+DEFAULT_JWT_SECRET_KEY: str = "change-me-in-production-use-openssl-rand-hex-32"
+DEFAULT_ARANGODB_PASSWORD: str = "rootpassword"
+DEFAULT_TIMESCALEDB_PASSWORD: str = "changeme"
+
 # #2154: how long a Celery worker that reports readiness (WORKER_READY_FILE set)
 # keeps trying to open ArangoDB before it refuses to start, and how long it waits
 # between tries. One unreachable-server attempt itself takes ~18 s (python-arango's

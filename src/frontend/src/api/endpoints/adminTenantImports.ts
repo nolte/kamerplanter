@@ -1,5 +1,10 @@
 import client from '@/api/client';
-import type { CredentialStepUp, TenantImport, TenantImportStartRequest } from '@/api/types';
+import type {
+  CredentialStepUp,
+  TenantImport,
+  TenantImportListEntry,
+  TenantImportStartRequest,
+} from '@/api/types';
 
 /**
  * Importing a tenant archive as a **new** tenant (REQ-056 §8.4, #2138) — platform admin only,
@@ -97,5 +102,20 @@ export async function startTenantImport(
 /** The import's state and, once it ran, its report (counts per collection) — `404` for an unknown key. */
 export async function getTenantImport(importKey: string): Promise<TenantImport> {
   const { data } = await client.get<TenantImport>(`${BASE}/${encodeURIComponent(importKey)}`);
+  return data;
+}
+
+/** Entries per page of the import list. */
+export const TENANT_IMPORT_LIST_PAGE_SIZE = 50;
+
+/**
+ * Every pre-check and import, newest upload first (F-33) — one page (`offset`/`limit`, at most
+ * 200). Never a member name. A page shorter than `limit` is the last one.
+ */
+export async function listTenantImports(
+  offset = 0,
+  limit = TENANT_IMPORT_LIST_PAGE_SIZE,
+): Promise<TenantImportListEntry[]> {
+  const { data } = await client.get<TenantImportListEntry[]>(BASE, { params: { offset, limit } });
   return data;
 }

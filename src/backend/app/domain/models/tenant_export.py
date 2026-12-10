@@ -15,10 +15,11 @@ only comes into being during the run).
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.common.enums import AdminScope, TenantRole
 
@@ -39,10 +40,29 @@ type TenantExportStatus = Literal["pending", "running", "completed", "failed", "
 #: (the upload is kept, the record is startable again). ``cleanup_pending``: its rollback could not remove
 #: everything; the tenant is still ``importing`` (unreachable) and ``target_tenant_key`` names it until the hourly
 #: sweep has erased it through the tenant-erasure inventory (SEC-R2-03), then the record is startable again — or
-#: ``failed`` when it has no upload left.
+#: ``failed`` when it has no upload left. ``expired`` (F-33): nobody started the pre-checked archive within
+#: :data:`PRECHECK_VALIDITY` of its upload — the upload is deleted, the member preview emptied, a start refused.
 type TenantImportStatus = Literal[
-    "pending", "validating", "awaiting_start", "queued", "running", "completed", "failed", "cleanup_pending"
+    "pending",
+    "validating",
+    "awaiting_start",
+    "queued",
+    "running",
+    "completed",
+    "failed",
+    "cleanup_pending",
+    "expired",
 ]
+
+#: The phase of a started run (F-33 acceptance-3): ``validating`` while the worker reads and verifies the stored
+#: upload again, ``writing`` from the moment it names the new tenant until the last row and object is written,
+#: ``readings`` while it writes the archive's raw readings and has their hourly and daily values built (F-16
+#: acceptance-7). ``None`` outside a run.
+type TenantImportPhase = Literal["validating", "writing", "readings"]
+
+#: F-33 (R6, decision 2026-11-17) — a pre-checked archive stays startable this long from its upload; the hourly sweep
+#: then deletes the upload and ends the record ``expired``. Counted from ``requested_at``, not from activity.
+PRECHECK_VALIDITY = timedelta(hours=24)
 
 #: D2 (F-17, 2026-11-27) — a platform admin's step-up for one archive lets that admin, and only that admin, see the
 #: archive's member names and start the import for this long.
@@ -87,10 +107,11 @@ class TenantExportRequest(BaseModel):
     origin: TenantExportOrigin
     status: TenantExportStatus = "pending"
     failure_reason: TenantExportFailureReason | None = None
-    #: ``not_importable``: the limit of the import the archive violated (the reader's message — part names and
-    #: numbers, never a value of a record).
+    #: ``not_importable``: the limit of the import the archive violated (the refusing check's message — part names
+    #: and numbers, never a value of a record).
     failure_detail: str | None = None
-    #: ``not_importable``: at most :data:`MAX_FAILURE_ENTRIES` affected entries (part and object paths).
+    #: ``not_importable``: at most :data:`MAX_FAILURE_ENTRIES` affected entries — part and object paths, catalogue
+    #: rows, or ``<collection>/<key>: <field path>`` of a row the data model refuses (#3204); never a value.
     failure_entries: list[str] = Field(default_factory=list)
     #: The archive's object-storage key (``t/<tenant>/tenant_export/<export_key>.zip``). The spec
     #: draft named an attachment key; the archive has no attachment record (it must not count
@@ -119,6 +140,25 @@ class TenantImportMemberGrant(BaseModel):
     account_key: str
     role: TenantRole
     admin_scopes: list[AdminScope] = Field(default_factory=list)
+
+
+class TenantImportStoredGrant(TenantImportMemberGrant):
+    """A grant as the import record stores it: the archive member it is for, beside the account (#3229).
+
+    ``archive_key`` is the member's key in the archive — on this one installation the key of an account here, as
+    ``member_preview[].user_key`` is. Stored as an element of a list rather than as the key of a dict, so the account
+    erasure reaches it with the element rule it applies to ``member_preview`` (a dict key is no field a rule can name).
+    """
+
+    archive_key: str
+
+
+def stored_member_grants(grants: Mapping[str, TenantImportMemberGrant]) -> list[dict[str, Any]]:
+    """``archive key → grant`` as the import record stores it: one :class:`TenantImportStoredGrant` per member."""
+    return [
+        TenantImportStoredGrant(archive_key=archive_key, **grant.model_dump()).model_dump(mode="json")
+        for archive_key, grant in grants.items()
+    ]
 
 
 class TenantImportConfirmation(BaseModel):
@@ -157,21 +197,30 @@ class TenantImportRequest(BaseModel):
     #: The format the import reads (``kamerplanter-tenant-export/1``); the reader refuses any other.
     source_format: str
     #: The uploaded archive: kept from the upload through the pre-check and every failed start (F-17 acceptance-6),
-    #: deleted when the import completes or the record ends ``failed``.
+    #: deleted when the import completes or the record ends ``failed`` or ``expired`` (on ``expired`` the key stays
+    #: until the object is gone, so the sweep retries a deletion that failed).
     upload_storage_key: str | None = None
-    #: ``member_mapping`` resolved at the start: archive user key → account and confirmed role. Emptied when the run
-    #: ends, whatever its outcome.
-    member_grants: dict[str, TenantImportMemberGrant] = Field(default_factory=dict)
-    #: Origin of the archive: ``name`` and ``slug`` of ``tenant.json`` (F-17 acceptance-1), from the pre-check.
+    #: ``member_mapping`` resolved at the start: per archive member its account and confirmed role
+    #: (:meth:`grants_by_archive_key` reads it as the run uses it). Emptied when the run ends, whatever its outcome.
+    member_grants: list[TenantImportStoredGrant] = Field(default_factory=list)
+    #: Origin of the archive: ``name`` and ``slug`` of ``tenant.json`` (F-17 acceptance-1), from the pre-check. Kept
+    #: until the record is purged (NFR-011 R-40): the import list names the source of every entry (F-33).
     source_name: str | None = None
     source_slug: str | None = None
-    #: The archive's members (``members.jsonl``), from the pre-check; emptied when the record ends.
+    #: Set only when the archived tenant is a personal one: its owner's archive key (on this installation the account
+    #: key). A personal tenant's name is its owner's, so the account erasure matches this key and empties the origin.
+    #: Never part of a response.
+    source_owner_user_key: str | None = None
+    #: The archive's members (``members.jsonl``), from the pre-check; emptied when the record ends (``completed``,
+    #: ``failed``, ``expired``) — kept while a failed run leaves the record startable.
     member_preview: list[TenantImportPreviewMember] = Field(default_factory=list)
     #: The admins' step-ups for this archive, at most one per admin; expired ones are dropped on the next
     #: confirmation, all of them when the record ends.
     confirmations: list[TenantImportConfirmation] = Field(default_factory=list)
     #: The platform admin who started the import last: the acting admin of the run (audit actor, fallback owner).
     started_by_user_key: str | None = None
+    #: The phase of the started run while it is ``running`` (F-33 acceptance-3); ``None`` otherwise.
+    phase: TenantImportPhase | None = None
     started_at: datetime | None = None
     #: The archive carried this installation's valid signature (SEC-003); ``False`` = unverified. ``None`` until the
     #: worker has read the archive: the upload answer no longer opens it (REQ-056 §8.4 v1.9, #3140).
@@ -196,6 +245,31 @@ class TenantImportRequest(BaseModel):
 
     model_config = {"populate_by_name": True}
 
+    @field_validator("member_grants", mode="before")
+    @classmethod
+    def _grants_stored_as_a_dict(cls, value: Any) -> Any:
+        """A record started before #3229 stored ``{archive key: grant}``; it is read as the list it is now.
+
+        Such a record is ``queued`` or ``running`` at most until its run ends or the stale sweep ends it (6 h), and
+        every end empties the grants — but the worker that picks it up after the upgrade reads it with this model.
+        """
+        if isinstance(value, Mapping):
+            return [{**dict(grant), "archive_key": archive_key} for archive_key, grant in value.items()]
+        return value
+
+    def grants_by_archive_key(self) -> dict[str, TenantImportMemberGrant]:
+        """The grants as the run applies them: archive key → account and confirmed role.
+
+        The start never stores one archive key twice. Two entries the account erasure re-keyed to the same marker
+        collapse into one here; the run refuses that key either way (the marker is no archive member to it).
+        """
+        return {
+            grant.archive_key: TenantImportMemberGrant(
+                account_key=grant.account_key, role=grant.role, admin_scopes=list(grant.admin_scopes)
+            )
+            for grant in self.member_grants
+        }
+
 
 class TenantArchiveMember(BaseModel):
     """One line of ``members.jsonl`` — no e-mail address, no account document (REQ-056 E-09)."""
@@ -206,6 +280,24 @@ class TenantArchiveMember(BaseModel):
     admin_scopes: list[str] = Field(default_factory=list)
     is_active: bool = True
     joined_at: str | None = None
+
+
+class TenantArchiveReadings(BaseModel):
+    """What the reader found in ``timeseries/readings.csv`` (F-16): row counts per series and the first raw instant.
+
+    The rows themselves are never held: the reader checks the part's checksum and every row's shape while it
+    streams it, and the import streams it again from the stored archive to write it.
+    """
+
+    part: str
+    raw_rows: int = 0
+    hourly_rows: int = 0
+    daily_rows: int = 0
+    #: The earliest ``time`` of a ``raw`` row (any sensor) — where the import's cut-off is counted from.
+    first_raw: datetime | None = None
+    #: The earliest bucket of an ``hourly`` row (any sensor) — before its day the import writes the archived daily
+    #: buckets instead of building them (F-34).
+    first_hourly: datetime | None = None
 
 
 class TenantArchive(BaseModel):
@@ -232,9 +324,11 @@ class TenantArchive(BaseModel):
     #: archive another installation wrote, an unsigned one, or one changed after it was signed: its
     #: content is then only as trustworthy as the person who handed it over.
     verified: bool = False
-    #: Optional parts this reader lists but does not read (``timeseries/readings.csv``, #2138), with
-    #: the row count the manifest states — reported, never imported.
+    #: Optional ``timeseries/`` parts this reader checks but does not know (none in format 1 but the readings
+    #: part), with the row count the manifest states — reported, never imported.
     ignored_parts: dict[str, int] = Field(default_factory=dict)
+    #: ``timeseries/readings.csv`` as checked by the reader (F-16); ``None`` when the archive has none.
+    readings: TenantArchiveReadings | None = None
 
     @model_validator(mode="after")
     def _sizes_of_kept_objects(self) -> TenantArchive:

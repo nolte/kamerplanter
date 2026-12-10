@@ -29,9 +29,8 @@ function envelopeCode(error: unknown): string | null {
 
 /**
  * Whether a 401 refuses an act rather than the session — such an answer never reaches the token
- * refresh or the sign-out. Independent of the interceptor order: it reads the code from an
- * `ApiError` (the global client's mapping ran first, as today) and from a raw axios error (the
- * order is ever reversed).
+ * refresh or the sign-out. It reads the code from a raw axios error (what the session renewal is
+ * handed, #3222) and from an `ApiError` (what a caller holds after the client's mapping).
  */
 export function isActRefusal(error: unknown): boolean {
   const code = envelopeCode(error);

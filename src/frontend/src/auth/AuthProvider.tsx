@@ -13,11 +13,11 @@ import {
   migrateLocalModuleVisibility,
 } from '@/store/slices/userPreferencesSlice';
 import { isLightMode } from '@/config/mode';
-import client, { tenantClient } from '@/api/client';
-import type { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import client, { setSessionRenewalHandler, tenantClient } from '@/api/client';
+import type { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { isActRefusal } from './unauthorizedRefusal';
 
-/** A request this interceptor already retried once after a refresh — never refreshed for again. */
+/** A request the session renewal already retried once after a refresh — never refreshed for again. */
 interface RetriedRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
 }
@@ -73,11 +73,12 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     };
   }, [store]);
 
-  // Response interceptor: auto-refresh on 401 (skip in light mode)
+  // Session renewal: auto-refresh on 401 (skip in light mode). Registered with the client module,
+  // which hands it the raw 401 of either client before mapping the envelope (#3222).
   useEffect(() => {
     if (isLightMode) return;
 
-    const handle401 = async (error: AxiosError) => {
+    const handle401 = async (error: AxiosError): Promise<AxiosResponse> => {
       // A 401 that refuses an act (a step-up factor, a missing import confirmation) is the page's
       // to answer: no refresh, no sign-out (#3140).
       if (isActRefusal(error)) throw error;
@@ -148,16 +149,10 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       }
     };
 
-    const responseInterceptor = client.interceptors.response.use(
-      (response) => response, handle401,
-    );
-    const tenantResponseInterceptor = tenantClient.interceptors.response.use(
-      (response) => response, handle401,
-    );
+    setSessionRenewalHandler(handle401);
 
     return () => {
-      client.interceptors.response.eject(responseInterceptor);
-      tenantClient.interceptors.response.eject(tenantResponseInterceptor);
+      setSessionRenewalHandler(null);
     };
   }, [dispatch]);
 

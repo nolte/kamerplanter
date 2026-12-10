@@ -10,10 +10,10 @@ gate:
   kind: paths-filter
   filter: integration
 status: measured
-measured_on: '2026-12-07'
-measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
-replay_seconds: 3678
-job_spec_sha256: 3264f22c0e390fd1b44a5eaa97bed4f93d0ec6c28a21ba8984a9c91fdf9c0889
+measured_on: '2026-12-08'
+measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
+replay_seconds: 2217
+job_spec_sha256: 9c7396d68f0e5b42c70ac03f4f5b3ce36bfc7caedcaca219f8dd767f29c13cd7
 invocations:
 - command: task test:backend:integration
   cwd: src/backend

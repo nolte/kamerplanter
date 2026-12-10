@@ -171,6 +171,9 @@ settings.erasure_tombstone_salt = "s" * 40
 settings.log_pseudonym_salt = "l" * 40  # #1812 worker gate
 import base64
 settings.fernet_key = base64.urlsafe_b64encode(bytes(range(32))).decode()  # #1859 worker gate
+settings.jwt_secret_key = "probe-jwt-secret"  # #3239 worker credential gate
+settings.arangodb_password = "probe-arango-password"
+settings.timescaledb_enabled = False
 from app.tasks import celery_app
 celery_app.loader.import_default_modules()
 celeryd_init.send(sender="probe@host", instance=None, conf=celery_app.conf, options={})

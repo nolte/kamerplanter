@@ -104,8 +104,7 @@ Die Felder und Codes der API beschreibt die [API-Referenz](../reference/api-refe
 
 Einen einzelnen Mandanten sicherst du als Archiv und spielst ihn als **neuen** Mandanten wieder ein — in dieser oder einer anderen Installation. Exportieren darf die Leitung mit Verwaltung des Mandanten oder du als Plattform-Admin (auch für einen gesperrten oder verwaisten Mandanten); importieren darfst nur du. Das Archiv enthält keine E-Mail-Adressen, keine Anmeldedaten und keine Zugangsdaten von Integrationen. Wie das geht, beschreibt das Runbook [Mandanten exportieren und importieren](../deployment/tenant-export-import.md). <!-- REQ-056 §8 / Issue #2138 -->
 
-!!! warning "Noch nicht implementiert"
-    Eine Schaltfläche „Garten exportieren“ und eine Seite „Importe“ wird es im Admin-Bereich geben (interne Referenz: REQ-056 §15); bis dahin nutzt du die API.
+In der Oberfläche exportierst du im Tab **Export** der Garten-Einstellungen. Importieren startest du über die Karte „Garten importieren“; dieselbe Seite listet alle bisherigen Vorprüfungen und Importe mit Herkunft, Zustand und beteiligten Admins. <!-- REQ-056 §15 / F-33 -->
 
 ---
 
@@ -299,7 +298,7 @@ Der Key wird maskiert gespeichert (nie im Klartext in Antworten oder Logs sichtb
 Nach dem Speichern kannst du auf **Verbindung prüfen** klicken. Das Backend sendet eine Testanfrage an Pl@ntNet und meldet, ob der Key gültig ist und wie viele Anfragen heute noch verfügbar sind.
 
 !!! info "Verschlüsselt gespeichert"
-    Den Pl@ntNet-Key und den Home-Assistant-Token speichert Kamerplanter verschlüsselt mit dem `FERNET_KEY` der Instanz; die Oberfläche zeigt nur die letzten vier Zeichen. Ohne `FERNET_KEY` — das geht nur mit `DEBUG=true` — bleiben sie im Klartext, und das Log meldet `encryption_disabled`. <!-- #2113 -->
+    Den Pl@ntNet-Key und den Home-Assistant-Token speichert Kamerplanter verschlüsselt mit dem `FERNET_KEY` der Instanz; die Oberfläche zeigt nur die letzten vier Zeichen. Ohne `FERNET_KEY` — das geht nur mit dem Entwicklungsschalter `ALLOW_INSECURE_DEFAULTS=true` — bleiben sie im Klartext, und das Log meldet `encryption_disabled`. <!-- #2113 -->
 
 **Optional: Key entfernen**
 

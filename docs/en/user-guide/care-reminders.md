@@ -127,6 +127,8 @@ The system automatically adjusts watering intervals to the season:
 - **Northern hemisphere**: Winter = November–February
 - **Southern hemisphere**: Winter = May–August
 
+Kamerplanter reads the hemisphere of a plant from the GPS coordinates of its site. A site without coordinates counts as northern hemisphere. If you have sites on both hemispheres, each plant follows its own site.
+
 The effective watering interval during winter months is calculated as:
 
 ```

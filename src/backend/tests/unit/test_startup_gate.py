@@ -10,6 +10,7 @@ three (jwt/arango/timescale).
 import base64
 
 import pytest
+import structlog.testing
 
 from app import main
 from app.config.settings import settings
@@ -31,6 +32,7 @@ def secure_settings(monkeypatch):
     monkeypatch.setattr(settings, "knowledge_service_enabled", False)
     monkeypatch.setattr(settings, "inference_service_enabled", False)
     monkeypatch.setattr(settings, "internal_service_token", "")
+    monkeypatch.setattr(settings, "allow_insecure_defaults", False)
     return settings
 
 
@@ -104,3 +106,104 @@ def test_service_token_satisfied_when_set(secure_settings, monkeypatch):
     monkeypatch.setattr(settings, "knowledge_service_enabled", True)
     monkeypatch.setattr(settings, "internal_service_token", "a-real-token")
     assert "internal_service_token" not in main.insecure_default_secrets()
+
+
+# ── #3239: DEBUG no longer opens the gate ────────────────────────────────────
+
+
+class _ReachedTheDatabaseError(Exception):
+    """Raised by the patched ``get_connection``: the lifespan got past the secret gate."""
+
+
+def _reached_the_database() -> None:
+    raise _ReachedTheDatabaseError
+
+
+@pytest.fixture
+def lifespan_up_to_the_database(monkeypatch):
+    """Drive the real lifespan until it opens the database, without touching logging or a store."""
+    monkeypatch.setattr(main, "setup_logging", lambda _debug: None)
+    monkeypatch.setattr(main, "get_connection", _reached_the_database)
+
+
+async def _run_lifespan() -> None:
+    async with main.lifespan(main.app):
+        pass  # pragma: no cover - the patched database stops the start before the yield
+
+
+@pytest.mark.parametrize("debug", [False, True], ids=["debug-off", "debug-on"])
+async def test_lifespan_refuses_default_secrets_whatever_debug_says(
+    secure_settings, lifespan_up_to_the_database, monkeypatch, debug
+):
+    """The placeholder JWT secret is a token-forgery lever; ``DEBUG=true`` must not let it boot."""
+    monkeypatch.setattr(settings, "debug", debug)
+    monkeypatch.setattr(settings, "jwt_secret_key", "change-me-in-production-use-openssl-rand-hex-32")
+
+    with pytest.raises(SystemExit) as excinfo:
+        await _run_lifespan()
+
+    assert "jwt_secret_key" in str(excinfo.value)
+    assert "change-me-in-production" not in str(excinfo.value)
+
+
+async def test_lifespan_with_real_secrets_passes_the_gate(secure_settings, lifespan_up_to_the_database, monkeypatch):
+    monkeypatch.setattr(settings, "debug", False)
+
+    with pytest.raises(_ReachedTheDatabaseError):
+        await _run_lifespan()
+
+
+async def test_lifespan_with_allow_insecure_defaults_starts_on_default_secrets(
+    secure_settings, lifespan_up_to_the_database, monkeypatch
+):
+    monkeypatch.setattr(settings, "debug", True)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", True)
+    monkeypatch.setattr(settings, "jwt_secret_key", "change-me-in-production-use-openssl-rand-hex-32")
+
+    with pytest.raises(_ReachedTheDatabaseError):
+        await _run_lifespan()
+
+
+def test_gate_with_real_secrets_is_silent(secure_settings):
+    with structlog.testing.capture_logs() as logs:
+        assert main.enforce_default_secret_gate() == []
+
+    assert logs == []
+
+
+def test_gate_with_real_secrets_and_the_flag_is_silent(secure_settings, monkeypatch):
+    """The flag alone is inert: nothing is defaulted, so there is nothing to warn about."""
+    monkeypatch.setattr(settings, "allow_insecure_defaults", True)
+
+    with structlog.testing.capture_logs() as logs:
+        assert main.enforce_default_secret_gate() == []
+
+    assert logs == []
+
+
+def test_gate_refuses_and_names_the_defaults_without_the_flag(secure_settings, monkeypatch):
+    monkeypatch.setattr(settings, "debug", True)
+    monkeypatch.setattr(settings, "jwt_secret_key", "change-me-in-production-use-openssl-rand-hex-32")
+    monkeypatch.setattr(settings, "arangodb_password", "rootpassword")
+
+    with structlog.testing.capture_logs() as logs, pytest.raises(SystemExit) as excinfo:
+        main.enforce_default_secret_gate()
+
+    assert "jwt_secret_key, arangodb_password" in str(excinfo.value)
+    assert [(entry["event"], entry["log_level"]) for entry in logs] == [("insecure_defaults", "critical")]
+
+
+def test_gate_with_the_flag_warns_once_naming_the_defaults_never_their_values(secure_settings, monkeypatch):
+    monkeypatch.setattr(settings, "allow_insecure_defaults", True)
+    monkeypatch.setattr(settings, "jwt_secret_key", "change-me-in-production-use-openssl-rand-hex-32")
+    monkeypatch.setattr(settings, "arangodb_password", "rootpassword")
+    monkeypatch.setattr(settings, "fernet_key", "")
+
+    with structlog.testing.capture_logs() as logs:
+        assert main.enforce_default_secret_gate() == ["jwt_secret_key", "arangodb_password", "fernet_key"]
+
+    (warning,) = logs
+    assert (warning["event"], warning["log_level"]) == ("insecure_defaults_allowed", "warning")
+    assert warning["fields"] == ["jwt_secret_key", "arangodb_password", "fernet_key"]
+    assert "change-me-in-production" not in repr(logs)
+    assert "rootpassword" not in repr(logs)

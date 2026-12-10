@@ -46,7 +46,7 @@ from app.domain.engines.tenant_export_engine import (
     OBJECTS_DIR,
     TenantArchiveError,
     check_tenant_archive_directory,
-    is_ignored_part,
+    is_timeseries_part,
     read_tenant_archive,
 )
 
@@ -72,7 +72,7 @@ def measure(path: Path, *, max_entry_bytes: int | None = None) -> dict[str, Any]
         directory_refusal = f"refused: {exc.code}: {exc}"
     with zipfile.ZipFile(path) as archive:
         infos = [info for info in archive.infolist() if not info.is_dir()]
-        read = [info for info in infos if not is_ignored_part(info.filename)]
+        read = [info for info in infos if not is_timeseries_part(info.filename)]
         objects = [info for info in read if info.filename.startswith(OBJECTS_DIR)]
         documents = [info for info in read if not info.filename.startswith(OBJECTS_DIR)]
         rows: dict[str, int] = {}
@@ -86,8 +86,8 @@ def measure(path: Path, *, max_entry_bytes: int | None = None) -> dict[str, Any]
             rows[name] = len(lines)
             longest_line = max([longest_line, *(len(line) for line in lines)])
         ratios = [
-            info.file_size / max(info.compress_size, 1) for info in read if info.file_size > _MIB
-        ]  # the reader checks the ratio only above 1 MiB unpacked
+            info.file_size / max(info.compress_size, 1) for info in infos if info.file_size > _MIB
+        ]  # the reader checks the ratio of every entry (timeseries/ too) only above 1 MiB unpacked
         manifest = next((info for info in infos if info.filename == MANIFEST_NAME), None)
     if directory_refusal is not None:
         verdict = directory_refusal

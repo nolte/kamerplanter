@@ -24,6 +24,8 @@ vi.mock('@/api/endpoints/adminTenantImports', () => ({
   getTenantImport: vi.fn(),
   confirmTenantImport: vi.fn(),
   startTenantImport: vi.fn(),
+  listTenantImports: vi.fn().mockResolvedValue([]),
+  TENANT_IMPORT_LIST_PAGE_SIZE: 50,
 }));
 vi.mock('@/api/endpoints/adminPlans', () => ({
   listPlans: vi.fn().mockResolvedValue([]),
@@ -55,6 +57,7 @@ const COMPLETED: TenantImport = {
   requested_by_user_key: 'admin-1',
   started_by_user_key: null,
   started_at: null,
+  phase: null,
   report: { plant_instances: 4, sites: 1 },
   failure_reason: null,
   failure_entries: [],
@@ -176,6 +179,43 @@ describe('tenant import page a11y', () => {
     await renderPage('/admin/tenant-imports?import=imp-1');
     await screen.findByTestId('member-mapping-row-old-ben');
     await expectNoA11yViolations(document.body, { minElements: 60 });
+  });
+
+  it('the import list with a failed and a running entry has no critical axe violations (F-33)', async () => {
+    const entry = {
+      key: 'imp-9',
+      status: 'failed' as const,
+      phase: null,
+      verified: null,
+      requested_at: '2026-10-12T08:00:00Z',
+      started_at: null,
+      completed_at: '2026-10-12T08:01:00Z',
+      source_name: null,
+      source_slug: null,
+      target_tenant_key: null,
+      target_tenant_name: null,
+      target_tenant_slug: null,
+      requested_by_user_key: 'user-1',
+      requested_by_name: 'Paula Admin',
+      started_by_user_key: null,
+      started_by_name: null,
+      failure_reason: 'IMPORT_FORMAT_UNSUPPORTED',
+      failure_entries: ['the archive cannot be read'],
+    };
+    (api.listTenantImports as ReturnType<typeof vi.fn>).mockResolvedValue([
+      entry,
+      {
+        ...entry,
+        key: 'imp-8',
+        status: 'running',
+        phase: 'writing',
+        failure_reason: null,
+        failure_entries: [],
+      },
+    ]);
+    await renderPage();
+    await screen.findByTestId('tenant-import-row-imp-9');
+    await expectNoA11yViolations(document.body, { minElements: 40 });
   });
 
   it('a completed import with its report has no critical axe violations', async () => {

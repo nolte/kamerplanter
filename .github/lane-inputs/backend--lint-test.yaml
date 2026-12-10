@@ -9,9 +9,9 @@ job: lint-test
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-07'
-measured_at_commit: 856e70be1b198e941cb8ea4d5ee0107403d4c2f4
-replay_seconds: 3794
+measured_on: '2026-12-08'
+measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
+replay_seconds: 3861
 job_spec_sha256: d2498dbdd03e78951269f789630330a4791b58c1a1067b93ce3648b55f5cf470
 invocations:
 - command: task lint:backend
@@ -66,7 +66,6 @@ subprocesses:
 - awk
 - bash
 - cat
-- cc1
 - collect2
 - cut
 - diff
@@ -105,7 +104,6 @@ subprocesses:
 - uname
 - uv
 - writing-pre-commit
-- x86_64-linux-gnu-as
 - xargs
 accepted_gaps:
 - pattern: .audits/**
@@ -5628,6 +5626,7 @@ reads:
 - src/frontend/src/auth/RequirePlatformAdmin.tsx
 - src/frontend/src/auth/RequireRole.tsx
 - src/frontend/src/auth/roleRestriction.ts
+- src/frontend/src/auth/unauthorizedRefusal.ts
 - src/frontend/src/components/
 - src/frontend/src/components/admin/
 - src/frontend/src/components/admin/HaEntityGrantsCard.tsx
@@ -5637,6 +5636,7 @@ reads:
 - src/frontend/src/components/admin/PestRecognitionAdminCard.tsx
 - src/frontend/src/components/admin/PlanFormDialog.tsx
 - src/frontend/src/components/admin/RecognitionStatusCard.tsx
+- src/frontend/src/components/admin/TenantImportPreflight.tsx
 - src/frontend/src/components/admin/TenantImportStatusCard.tsx
 - src/frontend/src/components/admin/TenantPlanCard.tsx
 - src/frontend/src/components/admin/WeatherFetchPanel.tsx
@@ -7027,6 +7027,7 @@ reads:
 - src/frontend/src/test/auth/AuthProvider.test.tsx
 - src/frontend/src/test/auth/loginReturn.test.tsx
 - src/frontend/src/test/auth/pendingInvitation.test.tsx
+- src/frontend/src/test/auth/unauthorizedRefusal.test.ts
 - src/frontend/src/test/checkBundleBudget.test.ts
 - src/frontend/src/test/components/
 - src/frontend/src/test/components/AuthImage.test.tsx
@@ -9667,6 +9668,7 @@ readers:
   - src/frontend/src/auth/RequirePlatformAdmin.tsx
   - src/frontend/src/auth/RequireRole.tsx
   - src/frontend/src/auth/roleRestriction.ts
+  - src/frontend/src/auth/unauthorizedRefusal.ts
   - src/frontend/src/components/
   - src/frontend/src/components/admin/
   - src/frontend/src/components/admin/HaEntityGrantsCard.tsx
@@ -9676,6 +9678,7 @@ readers:
   - src/frontend/src/components/admin/PestRecognitionAdminCard.tsx
   - src/frontend/src/components/admin/PlanFormDialog.tsx
   - src/frontend/src/components/admin/RecognitionStatusCard.tsx
+  - src/frontend/src/components/admin/TenantImportPreflight.tsx
   - src/frontend/src/components/admin/TenantImportStatusCard.tsx
   - src/frontend/src/components/admin/TenantPlanCard.tsx
   - src/frontend/src/components/admin/WeatherFetchPanel.tsx
@@ -13949,6 +13952,7 @@ readers:
   - src/frontend/src/auth/RequirePlatformAdmin.tsx
   - src/frontend/src/auth/RequireRole.tsx
   - src/frontend/src/auth/roleRestriction.ts
+  - src/frontend/src/auth/unauthorizedRefusal.ts
   - src/frontend/src/components/admin/HaEntityGrantsCard.tsx
   - src/frontend/src/components/admin/OidcProviderFormDialog.tsx
   - src/frontend/src/components/admin/OidcTestResultBody.tsx
@@ -13956,6 +13960,7 @@ readers:
   - src/frontend/src/components/admin/PestRecognitionAdminCard.tsx
   - src/frontend/src/components/admin/PlanFormDialog.tsx
   - src/frontend/src/components/admin/RecognitionStatusCard.tsx
+  - src/frontend/src/components/admin/TenantImportPreflight.tsx
   - src/frontend/src/components/admin/TenantImportStatusCard.tsx
   - src/frontend/src/components/admin/TenantPlanCard.tsx
   - src/frontend/src/components/admin/WeatherFetchPanel.tsx
@@ -15242,6 +15247,7 @@ readers:
   - src/frontend/src/test/auth/AuthProvider.test.tsx
   - src/frontend/src/test/auth/loginReturn.test.tsx
   - src/frontend/src/test/auth/pendingInvitation.test.tsx
+  - src/frontend/src/test/auth/unauthorizedRefusal.test.ts
   - src/frontend/src/test/checkBundleBudget.test.ts
   - src/frontend/src/test/components/AuthImage.test.tsx
   - src/frontend/src/test/components/CareConfirmDialogKeyboard.test.tsx
@@ -17302,6 +17308,7 @@ readers:
   - src/frontend/src/auth/RequirePlatformAdmin.tsx
   - src/frontend/src/auth/RequireRole.tsx
   - src/frontend/src/auth/roleRestriction.ts
+  - src/frontend/src/auth/unauthorizedRefusal.ts
   - src/frontend/src/components/admin/HaEntityGrantsCard.tsx
   - src/frontend/src/components/admin/OidcProviderFormDialog.tsx
   - src/frontend/src/components/admin/OidcTestResultBody.tsx
@@ -17309,6 +17316,7 @@ readers:
   - src/frontend/src/components/admin/PestRecognitionAdminCard.tsx
   - src/frontend/src/components/admin/PlanFormDialog.tsx
   - src/frontend/src/components/admin/RecognitionStatusCard.tsx
+  - src/frontend/src/components/admin/TenantImportPreflight.tsx
   - src/frontend/src/components/admin/TenantImportStatusCard.tsx
   - src/frontend/src/components/admin/TenantPlanCard.tsx
   - src/frontend/src/components/admin/WeatherFetchPanel.tsx
@@ -18595,6 +18603,7 @@ readers:
   - src/frontend/src/test/auth/AuthProvider.test.tsx
   - src/frontend/src/test/auth/loginReturn.test.tsx
   - src/frontend/src/test/auth/pendingInvitation.test.tsx
+  - src/frontend/src/test/auth/unauthorizedRefusal.test.ts
   - src/frontend/src/test/checkBundleBudget.test.ts
   - src/frontend/src/test/components/AuthImage.test.tsx
   - src/frontend/src/test/components/CareConfirmDialogKeyboard.test.tsx
@@ -22010,6 +22019,7 @@ readers:
   - src/frontend/src/test/auth/AuthProvider.test.tsx
   - src/frontend/src/test/auth/loginReturn.test.tsx
   - src/frontend/src/test/auth/pendingInvitation.test.tsx
+  - src/frontend/src/test/auth/unauthorizedRefusal.test.ts
   - src/frontend/src/test/checkBundleBudget.test.ts
   - src/frontend/src/test/components/
   - src/frontend/src/test/components/AuthImage.test.tsx
@@ -23183,6 +23193,7 @@ readers:
   - src/frontend/src/auth/RequirePlatformAdmin.tsx
   - src/frontend/src/auth/RequireRole.tsx
   - src/frontend/src/auth/roleRestriction.ts
+  - src/frontend/src/auth/unauthorizedRefusal.ts
   - src/frontend/src/components/
   - src/frontend/src/components/admin/
   - src/frontend/src/components/admin/HaEntityGrantsCard.tsx
@@ -23192,6 +23203,7 @@ readers:
   - src/frontend/src/components/admin/PestRecognitionAdminCard.tsx
   - src/frontend/src/components/admin/PlanFormDialog.tsx
   - src/frontend/src/components/admin/RecognitionStatusCard.tsx
+  - src/frontend/src/components/admin/TenantImportPreflight.tsx
   - src/frontend/src/components/admin/TenantImportStatusCard.tsx
   - src/frontend/src/components/admin/TenantPlanCard.tsx
   - src/frontend/src/components/admin/WeatherFetchPanel.tsx
@@ -24773,4 +24785,4 @@ readers:
   - tests/e2e_selftest/
   - tools/
   - tools/rag-eval/
-readers_scope_sha256: 5baf283ad503a136bbe8fa95ff4297fdf6333bb39b78a8c2af2d85f481c4df83
+readers_scope_sha256: c50f752386d6679a8b9311779652f1217a535f6cd026a7bca7ca7e6402ff5126

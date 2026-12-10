@@ -195,6 +195,8 @@ export ARANGODB_USERNAME=root
 export ARANGODB_PASSWORD=rootpassword
 export REDIS_URL=redis://localhost:6379/0
 export DEBUG=true
+# Starts on the default JWT secret and without FERNET_KEY/salts — local only (#3239)
+export ALLOW_INSECURE_DEFAULTS=true
 export REQUIRE_EMAIL_VERIFICATION=false
 
 # Start the server

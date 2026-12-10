@@ -22,7 +22,7 @@ import { isApiError } from '@/api/errors';
 import type { TenantImport, TenantImportStatus } from '@/api/types';
 import { formatDateTime, formatNumber } from '@/utils/formatting';
 import { compareCodes } from '@/utils/compareCodes';
-import { failureCodeKey, isActiveImport } from '@/utils/tenantImport';
+import { failureCodeKey, isActiveImport, isWrittenReportEntry } from '@/utils/tenantImport';
 
 /** How often the card asks again while the import is on its way. */
 export const TENANT_IMPORT_POLL_MS = 3000;
@@ -38,6 +38,7 @@ const STATUS_COLORS: Readonly<
   completed: 'success',
   failed: 'error',
   cleanup_pending: 'warning',
+  expired: 'default',
 };
 
 /** States before a start: no plan is chosen yet, so the card names none. */
@@ -74,6 +75,8 @@ interface TenantImportStatusCardProps {
   initial?: TenantImport | null;
   /** Hides the card and forgets the import (it stays on the server). */
   onDismiss: () => void;
+  /** Called when the record's state changes (a start, the end of a run) — the page's list reads again. */
+  onStatusChange?: (status: TenantImportStatus) => void;
   /**
    * Rendered below the status once the record is loaded — the pre-check preview with its
    * confirmation, mapping and start (F-17). Outside the card's live region, so a form inside is
@@ -100,6 +103,7 @@ export default function TenantImportStatusCard({
   importKey,
   initial,
   onDismiss,
+  onStatusChange,
   children,
 }: TenantImportStatusCardProps) {
   const { t } = useTranslation();
@@ -144,6 +148,12 @@ export default function TenantImportStatusCard({
   }, []);
 
   const active = state.status === 'data' && isActiveImport(state.record.status);
+  const shownStatus = state.status === 'data' ? state.record.status : null;
+
+  // The first state counts as a change too: the list may still show an older one.
+  useEffect(() => {
+    if (shownStatus !== null) onStatusChange?.(shownStatus);
+  }, [shownStatus, onStatusChange]);
 
   // The next read is scheduled only once the previous one answered: reads never overlap.
   useEffect(() => {
@@ -169,7 +179,12 @@ export default function TenantImportStatusCard({
     return Object.entries(state.record.report).sort(([a], [b]) => compareCodes(a, b));
   }, [state]);
 
-  const total = useMemo(() => reportRows.reduce((sum, [, count]) => sum + count, 0), [reportRows]);
+  /** Only what was written: skipped and rebuilt rows and parts not imported are listed, never counted (F-16, F-34). */
+  const total = useMemo(
+    () =>
+      reportRows.reduce((sum, [key, count]) => (isWrittenReportEntry(key) ? sum + count : sum), 0),
+    [reportRows],
+  );
 
   /** What the failure names (REQ-056 §8.4 v1.9); an older record carries only the catalogue list. */
   const failureEntries = useMemo(() => {
@@ -255,6 +270,17 @@ export default function TenantImportStatusCard({
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                   {t(`pages.tenantImports.status.activeInfo.${state.record.status}`)}
                 </Typography>
+                {state.record.status === 'running' && state.record.phase && (
+                  <Typography
+                    variant="body2"
+                    sx={{ mt: 0.5, fontWeight: 500 }}
+                    data-testid="tenant-import-phase"
+                  >
+                    {t('pages.tenantImports.status.phase', {
+                      phase: t(`pages.tenantImports.list.phase.${state.record.phase}`),
+                    })}
+                  </Typography>
+                )}
               </Box>
             )}
 
@@ -285,7 +311,7 @@ export default function TenantImportStatusCard({
                   data-testid="tenant-import-verified"
                 />
               )}
-              {!BEFORE_START.has(state.record.status) && (
+              {!BEFORE_START.has(state.record.status) && state.record.status !== 'expired' && (
                 <Chip
                   size="small"
                   variant="outlined"
@@ -370,6 +396,13 @@ export default function TenantImportStatusCard({
               </Alert>
             )}
 
+            {state.record.status === 'expired' && (
+              <Alert severity="info" sx={{ mb: 2 }} data-testid="tenant-import-expired">
+                <AlertTitle>{t('pages.tenantImports.status.expiredTitle')}</AlertTitle>
+                {t('pages.tenantImports.status.expiredInfo')}
+              </Alert>
+            )}
+
             {state.record.status === 'awaiting_start' && state.record.failure_reason && (
               <Alert severity="warning" sx={{ mb: 2 }} data-testid="tenant-import-last-run-failed">
                 <AlertTitle>{t('pages.tenantImports.status.lastRunFailedTitle')}</AlertTitle>
@@ -427,7 +460,7 @@ export default function TenantImportStatusCard({
           // eslint-disable-next-line react-hooks/refs -- the callbacks read their refs only when called (event handlers, async reads), never during render
           children?.({ record: state.record, replace, reload: load, focusStatus })}
 
-        {/* While the import runs the card is the only handle on it (there is no list route): no dismiss. */}
+        {/* While the import runs it is not dismissed; the list below names it too (F-33). */}
         {!active && (
           <Box sx={{ mt: 2 }}>
             <Button onClick={onDismiss} sx={{ minHeight: 44 }} data-testid="tenant-import-dismiss">

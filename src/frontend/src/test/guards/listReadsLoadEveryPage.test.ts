@@ -81,6 +81,10 @@ const BOUNDED_READS: Record<string, Record<string, string>> = {
     'listSites(offset':
       'One-page branch kept for the offline cache, which keys a site list by its window (`siteListEntry`); every dispatcher passes `all: true`.',
   },
+  'components/admin/TenantImportList.tsx': {
+    'listTenantImports(0':
+      'The newest imports first with "more" on demand, up to the server ceiling of 200; entries are purged 30 days after their end (F-33), so the list is a recent window, not a set a picker or name map depends on.',
+  },
   'store/createListSlice.ts': {
     'limit: 50': 'Initial pagination state of the list-slice factory, not a request.',
   },

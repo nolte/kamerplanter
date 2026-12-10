@@ -14,11 +14,13 @@ refusals are the real exception types (the verifier's own rule is
 
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -27,6 +29,7 @@ from app.common.enums import AdminScope, EntitlementDimension, SecurityAuditActi
 from app.common.exceptions import (
     ExportAlreadyRunningError,
     ForbiddenError,
+    ImportNotStartableError,
     KamerplanterError,
     NotFoundError,
     PayloadTooLargeError,
@@ -38,6 +41,7 @@ from app.common.exceptions import (
 )
 from app.domain.models.membership import Membership
 from app.domain.models.plan import Plan, PlanLimits
+from app.domain.models.privacy import ANONYMIZED_MARKER
 from app.domain.models.tenant import Tenant
 from app.domain.models.tenant_erasure import TenantErasureEntry
 from app.domain.models.tenant_export import TenantExportRequest, TenantImportConfirmation, TenantImportRequest
@@ -189,16 +193,40 @@ class _Imports:
         self.rows[key] = TenantImportRequest.model_validate({**self.rows[key].model_dump(by_alias=True), **fields})
         return self.rows[key]
 
+    # The three reads below mirror the AQL filters of ``ArangoTenantImportRequestRepository``; the integration tier
+    # (``test_tenant_import_list_and_expiry.py``) holds the real queries to the same rows.
+
     def list_stale_active(self, before: datetime) -> list[TenantImportRequest]:
-        active = ("pending", "validating", "awaiting_start", "queued", "running")
+        active = ("pending", "validating", "queued", "running")
         return [
             r
             for r in self.rows.values()
             if r.status == "cleanup_pending" or (r.status in active and (r.updated_at or r.requested_at) <= before)
         ]
 
+    def list_expiry_due(self, uploaded_before: datetime) -> list[TenantImportRequest]:
+        return [
+            r
+            for r in self.rows.values()
+            if (r.status == "awaiting_start" and r.requested_at <= uploaded_before)
+            or (r.status == "expired" and r.upload_storage_key is not None)
+        ]
+
+    def list_recent(self, *, offset: int, limit: int) -> list[TenantImportRequest]:
+        newest = sorted(self.rows.values(), key=lambda r: (r.requested_at, r.key or ""), reverse=True)
+        return newest[offset : offset + limit]
+
     def delete_finished_before(self, before: datetime) -> int:
-        return 0
+        due = [
+            key
+            for key, r in self.rows.items()
+            if r.status in ("completed", "failed", "expired")
+            and (r.status != "expired" or r.upload_storage_key is None)
+            and (r.updated_at or r.requested_at) <= before
+        ]
+        for key in due:
+            del self.rows[key]
+        return len(due)
 
 
 class _FoundedError(Exception):
@@ -231,7 +259,7 @@ class _Store:
         return "v0091"
 
     def tenant_document(self, tenant_key: str) -> dict[str, Any] | None:
-        return {"_key": tenant_key, "name": "Garden", "slug": "garden", "_rev": "x"}
+        return {"_key": tenant_key, "name": "Garden", "slug": "garden", "settings": {}, "_rev": "x"}
 
     def collection_names(self) -> set[str]:
         return {"sites"}
@@ -242,7 +270,8 @@ class _Store:
     def iter_tenant_rows(self, entry: TenantErasureEntry, *, tenant_key: str, parent_keys, page_size: int):
         if entry.collection == "sites":
             yield [
-                {"_key": f"s{i}", "tenant_key": tenant_key, "blob": os.urandom(self.payload).hex()} for i in range(2)
+                {"_key": f"s{i}", "tenant_key": tenant_key, "name": f"Site {i}", "blob": os.urandom(self.payload).hex()}
+                for i in range(2)
             ]
 
     def edges_touching(self, edge_collection: str, ids: list[str]) -> list[dict[str, Any]]:
@@ -676,8 +705,14 @@ def _archive_bytes(
     tenant: dict[str, Any] | None = None,
     site: dict[str, Any] | None = None,
     collections: dict[str, list[dict[str, Any]]] | None = None,
+    readings: list[Any] | None = None,
 ) -> bytes:
-    from app.domain.engines.tenant_export_engine import TenantArchiveWriter
+    from app.domain.engines.tenant_export_engine import (
+        READINGS_COLUMNS,
+        READINGS_NAME,
+        TenantArchiveWriter,
+        readings_csv_rows,
+    )
 
     buffer = io.BytesIO()
     writer = TenantArchiveWriter(buffer, max_bytes=None)
@@ -702,6 +737,8 @@ def _archive_bytes(
             or [{"user_key": "old-lead", "role": "lead", "admin_scopes": ["management"], "joined_at": "2026-01-01"}]
         ],
     )
+    if readings:
+        writer.write_csv(READINGS_NAME, READINGS_COLUMNS, [readings_csv_rows(readings)])
     for path, data in (objects or {}).items():
         writer.write_object(path, data)
     writer.finish({"format": "kamerplanter-tenant-export/1", "source_tenant_key": "t-src"}, signing_key=signing_key)
@@ -768,6 +805,30 @@ def _run(service: TenantExportService, data: bytes, mapping: dict[str, Any] | No
     return finished
 
 
+def _erase_from_the_import_record(world: Any, import_key: str, user_key: str) -> None:
+    """Apply the declared erasure rules of ``tenant_import_requests`` to one record, as the executor's AQL does (#3229).
+
+    The rules come from :attr:`ErasureEngine.ANONYMIZE_COLLECTIONS` — none is written here; the AQL itself is measured
+    against a server in ``tests/integration/test_erasure_inventory_special_cases.py``.
+    """
+    from app.domain.engines.erasure_engine import ErasureEngine
+
+    stored = world.imports.rows[import_key].model_dump(mode="json", by_alias=True)
+    for rule in ErasureEngine.ANONYMIZE_COLLECTIONS:
+        if rule.collection != "tenant_import_requests":
+            continue
+        head, _, field = rule.user_field.partition(".")
+        if rule.in_list and not field:
+            stored[head] = [rule.anonymized_value if entry == user_key else entry for entry in stored[head]]
+        elif rule.in_list:
+            for entry in stored[head]:
+                if entry.get(field) == user_key:
+                    entry.update({field: rule.anonymized_value, **dict.fromkeys(rule.clear_fields, "")})
+        elif stored.get(head) == user_key:
+            stored.update({head: rule.anonymized_value, **dict.fromkeys(rule.clear_fields, "")})
+    world.imports.update_fields(import_key, {k: v for k, v in stored.items() if k != "_key"})
+
+
 async def _imported(archive: Any, **_: Any) -> Any:
     """``import_archive`` that writes nothing: for tests about the verification, not the writing."""
     from app.domain.models.tenant_export import TenantImportOutcome
@@ -796,7 +857,7 @@ class TestTheArchiveIsAuthenticated:
     def test_the_role_is_the_one_the_admin_confirms_not_the_archives(self, world) -> None:
         mapping = {"old-lead": {"email": "lead@example.com", "role": "viewer", "admin_scopes": []}}
         created = _import(world.build(signing_key=SIGNING_KEY), _archive_bytes(), mapping)
-        grant = created.member_grants["old-lead"]
+        grant = created.grants_by_archive_key()["old-lead"]
         assert (grant.account_key, grant.role, grant.admin_scopes) == ("u-lead", TenantRole.VIEWER, [])
 
     def test_a_mapping_without_a_valid_role_is_refused(self, world) -> None:
@@ -1244,7 +1305,7 @@ class TestTheTargetPlansQuotasAreCheckedBeforeTheWrite:
             _start(service, checked.key or "", VIEWER_MAPPING, plan_key="small")
 
         kept = world.imports.rows[checked.key or ""]
-        assert (kept.status, kept.member_grants, kept.started_by_user_key) == ("awaiting_start", {}, None)
+        assert (kept.status, kept.member_grants, kept.started_by_user_key) == ("awaiting_start", [], None)
         assert world.tenant_service.founded == []
         row = world.audit.rows[-1]
         assert (row["outcome"], row["archive_sha256"]) == (
@@ -1343,7 +1404,9 @@ class _Readings:
 def _reading(series: str = "raw", **fields: Any):
     from app.domain.models.observation import ArchivedReading
 
-    base: dict[str, Any] = {"series": series, "time": NOW, "sensor_key": "sen-1", "sensor_type": "temperature"}
+    # An exported bucket starts on a whole UTC hour or day (``time_bucket``); the reader refuses any other (N2).
+    when = NOW.replace(hour=0) if series == "daily" else NOW
+    base: dict[str, Any] = {"series": series, "time": when, "sensor_key": "sen-1", "sensor_type": "temperature"}
     if series == "raw":
         base |= {"value": 21.5, "unit": "°C", "source": "home_assistant"}
     else:
@@ -1428,45 +1491,138 @@ class TestReadingsTravelAsAnOptionalPart:
         assert readings.closed  # and the read was closed (its connection returned), not abandoned
 
 
-class TestAFormatOneReaderIgnoresTheReadings:
+def _with_part(archive: bytes, name: str, data: bytes, *, stated: bytes | None = None, listed: bool = True) -> bytes:
+    """*archive* with one more part *name*; *stated* is what the manifest's hash covers (default: the part)."""
+    import hashlib
+    import json
+    import zipfile
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(archive)) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        manifest = json.loads(source.read("manifest.json"))
+        if listed:
+            manifest["files"][name] = {
+                "rows": 7,
+                "sha256": hashlib.sha256(stated if stated is not None else data).hexdigest(),
+            }
+        for entry in source.namelist():
+            if entry != "manifest.json":
+                target.writestr(entry, source.read(entry))
+        target.writestr(name, data)
+        target.writestr("manifest.json", json.dumps(manifest))
+    return out.getvalue()
+
+
+def _readings_csv(*readings: Any) -> bytes:
+    """``timeseries/readings.csv`` as the export writes it, for *readings* (:func:`_reading`)."""
+    import csv
+
+    from app.domain.engines.tenant_export_engine import READINGS_COLUMNS, readings_csv_rows
+
+    buffer = io.StringIO()
+    out = csv.writer(buffer, lineterminator="\r\n")
+    out.writerow(READINGS_COLUMNS)
+    out.writerows(readings_csv_rows(readings))
+    return buffer.getvalue().encode("utf-8")
+
+
+class TestTheReaderChecksTheReadingsPart:
+    """F-16 — the readings part is streamed, its checksum compared and every row's shape checked."""
+
     @staticmethod
     def _with_readings(csv_bytes: bytes, *, stated: bytes | None = None, listed: bool = True) -> bytes:
-        """A signed archive with a readings part; *stated* is what the manifest's hash covers (default: the part)."""
-        import hashlib
-        import json
-        import zipfile
+        return _with_part(
+            _archive_bytes(signing_key=None), "timeseries/readings.csv", csv_bytes, stated=stated, listed=listed
+        )
 
-        base = io.BytesIO(_archive_bytes(signing_key=None))
-        out = io.BytesIO()
-        with zipfile.ZipFile(base) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
-            manifest = json.loads(source.read("manifest.json"))
-            if listed:
-                manifest["files"]["timeseries/readings.csv"] = {
-                    "rows": 7,
-                    "sha256": hashlib.sha256(stated if stated is not None else csv_bytes).hexdigest(),
-                }
-            for name in source.namelist():
-                if name != "manifest.json":
-                    target.writestr(name, source.read(name))
-            target.writestr("timeseries/readings.csv", csv_bytes)
-            target.writestr("manifest.json", json.dumps(manifest))
-        return out.getvalue()
-
-    def test_an_archive_with_readings_is_read_and_the_part_is_reported(self) -> None:
+    def test_an_archive_with_readings_is_read_and_surveyed(self) -> None:
         from app.domain.engines.tenant_export_engine import read_tenant_archive
 
-        archive = read_tenant_archive(io.BytesIO(self._with_readings(b"series,time\nraw,x\n")))
+        first = NOW - timedelta(days=3)
+        part = _readings_csv(
+            _reading(time=NOW), _reading(time=first), _reading("hourly"), _reading("daily"), _reading("daily")
+        )
+        archive = read_tenant_archive(io.BytesIO(self._with_readings(part)))
 
-        assert archive.ignored_parts == {"timeseries/readings.csv": 7}
-        assert "timeseries/readings.csv" not in archive.objects
+        assert archive.readings is not None
+        assert (archive.readings.raw_rows, archive.readings.hourly_rows, archive.readings.daily_rows) == (2, 1, 2)
+        assert archive.readings.first_raw == first
+        assert archive.readings.first_hourly == NOW  # F-34 review S2: where the archive's hourly rows begin
+        assert archive.ignored_parts == {}  # read, not ignored
+        assert "timeseries/readings.csv" not in archive.objects  # streamed, never held
 
-    def test_the_part_is_never_decompressed(self) -> None:
-        """A part whose bytes do not match its hash still reads: nothing of it was decompressed or used."""
-        from app.domain.engines.tenant_export_engine import read_tenant_archive
+    def test_a_readings_part_with_a_wrong_checksum_is_refused(self) -> None:
+        """acceptance-3 (reader) — until F-16 the part was skipped before its checksum was compared."""
+        from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
 
-        archive = read_tenant_archive(io.BytesIO(self._with_readings(b"real", stated=b"something else")))
+        part = _readings_csv(_reading())
+        with pytest.raises(TenantArchiveError) as refused:
+            read_tenant_archive(io.BytesIO(self._with_readings(part, stated=part + b"tampered")))
 
-        assert archive.ignored_parts == {"timeseries/readings.csv": 7}
+        assert refused.value.code == "IMPORT_CHECKSUM_MISMATCH"
+        assert refused.value.entries == ["timeseries/readings.csv"]
+
+    def test_a_damaged_part_that_does_not_parse_is_a_checksum_mismatch_first(self) -> None:
+        from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
+
+        with pytest.raises(TenantArchiveError) as refused:
+            read_tenant_archive(io.BytesIO(self._with_readings(b"\xff\xfe garbage", stated=b"what was signed")))
+
+        assert refused.value.code == "IMPORT_CHECKSUM_MISMATCH"
+
+    @pytest.mark.parametrize(
+        ("part", "reason"),
+        [
+            (b"series,time\r\nraw,x\r\n", "the columns are not the readings columns"),
+            (_readings_csv(_reading()).replace(b"+00:00", b""), "row 1: the time carries no offset"),
+            (_readings_csv(_reading(quality_score=1.5)), "row 1: the quality score lies outside 0 to 1"),
+            (_readings_csv(_reading(sensor_key="s" * 65)), "row 1: sensor_key is longer than 64 characters"),
+            (_readings_csv(_reading(), _reading("hourly", sample_count=None)), "row 2: an hourly or daily value"),
+            (_readings_csv(_reading()) + b"raw,2026\r\n", "row 2 has the wrong number of cells"),
+            # F-34: a bucket is written as it stands — a count the aggregates hold, a type their column takes.
+            (_readings_csv(_reading("daily", sample_count=0)), "row 1: the sample count of an hourly or daily value"),
+            (_readings_csv(_reading("hourly", sample_count=2**63)), "row 1: the sample count"),
+            (_readings_csv(_reading("hourly", sensor_type="t" * 51)), "row 1: sensor_type is longer than 50"),
+            # F-34 review N2: a bucket off the hour or day would be written beside the real one, unseen as a duplicate.
+            (
+                _readings_csv(_reading("hourly", time=NOW + timedelta(minutes=30))),
+                "row 1: the hourly bucket does not start on a whole UTC hour",
+            ),
+            (
+                _readings_csv(_reading("daily", time=datetime(2026, 10, 11, 0, 0, tzinfo=ZoneInfo("Europe/Berlin")))),
+                "row 1: the daily bucket does not start on a whole UTC day",
+            ),
+        ],
+        ids=[
+            "columns",
+            "naive-time",
+            "quality",
+            "width",
+            "aggregate-shape",
+            "cells",
+            "no-samples",
+            "too-many-samples",
+            "aggregate-type-width",
+            "bucket-off-the-hour",
+            "bucket-off-the-utc-day",
+        ],
+    )
+    def test_a_malformed_part_is_refused_naming_the_row(self, part: bytes, reason: str) -> None:
+        from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
+
+        with pytest.raises(TenantArchiveError) as refused:
+            read_tenant_archive(io.BytesIO(self._with_readings(part)))
+
+        assert refused.value.code == "IMPORT_FORMAT_UNSUPPORTED"
+        assert reason in str(refused.value)
+
+    def test_a_formula_prefix_is_stripped_on_the_way_back(self) -> None:
+        from app.domain.engines.tenant_export_engine import iter_archive_readings
+
+        part = _readings_csv(_reading(unit="=x", source="+y", metadata={"k": "v"}))
+        [[reading]] = list(iter_archive_readings(io.BytesIO(self._with_readings(part)), page_size=10))
+
+        assert (reading.unit, reading.source, reading.metadata) == ("=x", "+y", {"k": "v"})
 
     def test_an_unlisted_readings_part_is_refused(self) -> None:
         from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
@@ -1477,15 +1633,97 @@ class TestAFormatOneReaderIgnoresTheReadings:
         assert refused.value.code == "IMPORT_CHECKSUM_MISMATCH"
         assert refused.value.entries == ["unlisted:timeseries/readings.csv"]
 
-    def test_a_readings_part_larger_than_one_object_does_not_refuse_the_import(self) -> None:
-        """The per-entry bound protects what is held in memory; the readings part never is."""
+    def test_an_unknown_timeseries_part_is_checked_and_reported_not_imported(self) -> None:
         from app.domain.engines.tenant_export_engine import read_tenant_archive
 
-        big = b"raw,2026-10-11T12:00:00+00:00\n" * 40_000  # ~1.2 MB, past a 1 MB entry bound
-        archive = read_tenant_archive(io.BytesIO(self._with_readings(big)), max_entry_bytes=1024 * 1024)
+        archive = read_tenant_archive(
+            io.BytesIO(_with_part(_archive_bytes(signing_key=None), "timeseries/other.csv", b"x"))
+        )
 
-        assert archive.ignored_parts == {"timeseries/readings.csv": 7}
+        assert archive.ignored_parts == {"timeseries/other.csv": 7}
+        assert archive.readings is None
 
+    def test_a_readings_part_larger_than_one_object_does_not_refuse_the_import(self) -> None:
+        """The per-entry bound protects what is held in memory; the readings part never is (only the archive limit)."""
+        from app.domain.engines.tenant_export_engine import read_tenant_archive
+
+        part = _readings_csv(*(_reading(time=NOW - timedelta(minutes=i)) for i in range(15_000)))
+        assert len(part) > 1024 * 1024
+        archive = read_tenant_archive(io.BytesIO(self._with_readings(part)), max_entry_bytes=1024 * 1024)
+
+        assert archive.readings is not None and archive.readings.raw_rows == 15_000
+
+    def test_a_deflate_bomb_in_the_readings_part_is_refused_by_its_ratio(self) -> None:
+        from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
+
+        bomb = b"0" * (25 * 1024 * 1024)
+        with pytest.raises(TenantArchiveError, match="compression ratio"):
+            read_tenant_archive(io.BytesIO(self._with_readings(bomb)))
+
+    @staticmethod
+    def _deep(levels: int) -> dict[str, Any]:
+        """A metadata object whose innermost value lies at depth *levels* (the root is depth 0)."""
+        node: Any = 1
+        for _ in range(levels):
+            node = {"a": node}
+        return node
+
+    def test_every_row_the_ingest_accepts_reads_back_so_no_export_fails_on_it(self) -> None:
+        """F-16 review — the export's read-back runs this reader; a stored row must never make it refuse the garden.
+
+        The ingest's bounds on ``metadata`` are the reader's (one function), an empty ``sensor_type`` (NOT NULL, but
+        may be empty) and a ``NaN`` value (``float("nan")`` passes the ingest) read back; the import skips the NaN.
+        """
+        from app.api.v1.observations.schemas import SensorReadingCreate
+        from app.domain.engines.tenant_export_engine import read_tenant_archive
+        from app.domain.models.observation import READING_METADATA_MAX_CHARS
+
+        longest = {"n": "x" * (READING_METADATA_MAX_CHARS - len('{"n": ""}'))}
+        deepest = self._deep(32)
+        for metadata in (longest, deepest):
+            SensorReadingCreate(value=1.0, sensor_type="temperature", metadata=metadata)  # the ingest accepts it
+        part = _readings_csv(
+            _reading(metadata=longest),
+            _reading(metadata=deepest),
+            _reading(sensor_type=""),
+            _reading(value=float("nan")),
+        )
+
+        archive = read_tenant_archive(io.BytesIO(self._with_readings(part)))
+
+        assert archive.readings is not None and archive.readings.raw_rows == 4
+
+    def test_the_ingest_refuses_metadata_the_reader_would_refuse(self) -> None:
+        from pydantic import ValidationError as PydanticValidationError
+
+        from app.api.v1.observations.schemas import SensorReadingCreate
+        from app.domain.engines.tenant_export_engine import TenantArchiveError, read_tenant_archive
+        from app.domain.models.observation import READING_METADATA_MAX_CHARS
+
+        too_long = {"n": "x" * (READING_METADATA_MAX_CHARS - len('{"n": ""}') + 1)}
+        too_deep = self._deep(33)
+        for metadata in (too_long, too_deep):
+            with pytest.raises(PydanticValidationError):
+                SensorReadingCreate(value=1.0, sensor_type="temperature", metadata=metadata)
+            with pytest.raises(TenantArchiveError):
+                read_tenant_archive(io.BytesIO(self._with_readings(_readings_csv(_reading(metadata=metadata)))))
+
+    def test_an_import_page_ends_at_its_byte_bound_not_only_its_row_count(self) -> None:
+        """F-16 review — 5000 rows of 128 KiB metadata cells would be held at once; a page is bounded by size too."""
+        from app.domain.engines.tenant_export_engine import iter_archive_readings
+
+        fat = {"n": "x" * 100_000}
+        part = _readings_csv(*(_reading(metadata=fat) for _ in range(30)), *(_reading() for _ in range(30)))
+        source = io.BytesIO(self._with_readings(part))
+
+        pages = list(iter_archive_readings(source, page_size=5000, page_bytes=1024 * 1024))
+
+        assert sum(len(page) for page in pages) == 60
+        assert max(len(page) for page in pages[:-1]) <= 11  # eleven cells of ~100 kB reach 1 MiB
+        assert len(pages) >= 3
+
+
+class TestTheExportReadIsClosedEarly:
     def test_the_read_is_closed_when_the_limit_stops_it_not_when_the_error_is_collected(self, world) -> None:
         """While the error (and its traceback, which holds the writer's frames) is alive, the read is already closed."""
         from app.domain.engines.tenant_export_engine import ArchiveTooLargeError
@@ -1514,24 +1752,26 @@ class _ArchiveStore(_Store):
         sites: list[dict[str, Any]] | None = None,
         attachments: list[dict[str, Any]] | None = None,
         tenant: dict[str, Any] | None = None,
+        plants: list[dict[str, Any]] | None = None,
     ) -> None:
         super().__init__()
-        self.sites = sites if sites is not None else [{"_key": "s1"}]
+        self.sites = sites if sites is not None else [{"_key": "s1", "name": "Garden"}]
         self.attachments = attachments or []
         self.tenant = tenant or {}
+        self.plants = plants or []
 
     def tenant_document(self, tenant_key: str) -> dict[str, Any] | None:
-        return {"_key": tenant_key, "name": "Garden", "slug": "garden", **self.tenant}
+        return {"_key": tenant_key, "name": "Garden", "slug": "garden", "settings": {}, **self.tenant}
 
     def collection_names(self) -> set[str]:
-        return {"sites", "attachments"}
+        return {"sites", "attachments", "plant_instances"}
 
     def iter_tenant_rows(self, entry: TenantErasureEntry, *, tenant_key: str, parent_keys, page_size: int):
-        rows = (
-            self.sites if entry.collection == "sites" else self.attachments if entry.collection == "attachments" else []
+        rows = {"sites": self.sites, "attachments": self.attachments, "plant_instances": self.plants}.get(
+            entry.collection, []
         )
         if rows:
-            yield [{"tenant_key": tenant_key, **row} for row in rows]
+            yield [{**row, "tenant_key": tenant_key} for row in rows]
 
 
 def _photos(
@@ -1547,8 +1787,20 @@ def _photos(
     rows = []
     for i in range(count):
         key = f"t/t-1/{path.format(i=i)}"
-        world.storage.objects[key] = data if data is not None else os.urandom(size)
-        rows.append({"_key": f"a{i}", "storage_key": key, "mime_type": mime, "category": "plant"})
+        body = data if data is not None else os.urandom(size)
+        world.storage.objects[key] = body
+        rows.append(
+            {
+                "_key": f"a{i}",
+                "storage_key": key,
+                "mime_type": mime,
+                "category": "plant",
+                "byte_size": len(body),
+                "sha256": hashlib.sha256(body).hexdigest(),
+                "original_filename": f"p{i}.jpg",
+                "created_by": "lead",
+            }
+        )
     return rows
 
 
@@ -1823,6 +2075,138 @@ class TestAnExportTheImportWouldRefuseIsNotImportable:
         assert _no_archive_stored(world)
 
 
+#: A value the stored row carries and the data model no longer knows (an enum member since retired).
+_RETIRED = "retired-cause-xyz"
+
+
+def _photo_without(world, field: str) -> list[dict[str, Any]]:
+    return [{k: v for k, v in row.items() if k != field} for row in _photos(world, 1)]
+
+
+#: A tenant whose stored data the import's document check refuses, and the entry the export's record names (#3204).
+_UNREADABLE_ROWS: list[tuple[str, Any, str]] = [
+    (
+        "retired-enum-value",
+        lambda w: _ArchiveStore(plants=[_plant_row("p1", failure_cause_class=_RETIRED)]),
+        "plant_instances/p1: failure_cause_class",
+    ),
+    (
+        "missing-required-field",
+        lambda w: _ArchiveStore(plants=[{k: v for k, v in _plant_row("p1").items() if k != "instance_id"}]),
+        "plant_instances/p1: instance_id",
+    ),
+    (
+        # The object is in the archive and only streamed: the row is still held against the model.
+        "attachment-of-a-streamed-object",
+        lambda w: _ArchiveStore(attachments=_photo_without(w, "original_filename")),
+        "attachments/a0: original_filename",
+    ),
+    ("tenant-json", lambda w: _ArchiveStore(tenant={"settings": "none"}), "tenant.json: settings"),
+]
+
+
+class TestAnExportWithARowTheDataModelRefusesIsNotImportable:
+    """#3204, AK-51 — the read-back runs the import's document check; a row it refuses never ends ``completed``."""
+
+    @pytest.mark.parametrize(
+        ("store", "entry"), [c[1:] for c in _UNREADABLE_ROWS], ids=[c[0] for c in _UNREADABLE_ROWS]
+    )
+    def test_the_export_ends_not_importable_and_names_the_field(self, world, store: Any, entry: str) -> None:
+        import structlog
+
+        service = world.build(store(world))
+
+        with structlog.testing.capture_logs() as logs:
+            done = _export(world, service)
+
+        assert (done.status, done.failure_reason) == ("failed", "not_importable"), done
+        assert done.failure_detail == "records of the archive do not match this installation's data model"
+        assert done.failure_entries == [entry]
+        assert done.storage_key is None and done.size_bytes is None
+        assert _no_archive_stored(world)
+        assert {"event": "tenant_export.not_importable", "code": "IMPORT_DOCUMENT_INVALID"}.items() <= logs[-1].items()
+        # The field is named, never its value (the retired enum member, the mistyped settings).
+        assert _RETIRED not in repr(world.exports.rows) + repr(logs)
+        assert "'none'" not in repr(done.failure_entries) + repr(done.failure_detail) + repr(logs)
+
+    @pytest.mark.parametrize("field", ["sha256", "byte_size"])
+    def test_an_attachment_is_held_against_the_model_with_the_facts_of_its_object(self, world, field: str) -> None:
+        """The import writes both from the object, never the archive's word: a stored row without one still imports.
+
+        The read-back streams the objects and holds no bytes; it must not refuse what the import accepts.
+        """
+        service = world.build(_ArchiveStore(attachments=_photo_without(world, field)))
+
+        done = _export(world, service)
+
+        assert done.status == "completed", done
+        archive = io.BytesIO()
+        run_async(service.write_archive(world.tenants.get_by_key("t-1"), archive, max_bytes=None))
+        service._verified_archive(archive)  # the import's own verification accepts the same archive
+
+    def test_the_same_tenant_with_rows_the_model_reads_completes(self, world) -> None:
+        """The control: the plant, its catalogue reference and a streamed photo are not what refuses."""
+        store = _ArchiveStore(plants=[_plant_row("p1", failure_cause_class="pest_soil")], attachments=_photos(world, 1))
+
+        done = _export(world, world.build(store))
+
+        assert done.status == "completed", done
+        assert done.counts["collections/plant_instances.jsonl"] == 1
+
+    def test_the_import_refuses_that_archive_with_the_same_entries(self, world) -> None:
+        """One check for both: what the export's record names is what the import's record would name."""
+        rows = [_plant_row(f"p{i}", failure_cause_class=_RETIRED) for i in range(3)]
+        service = world.build(_ArchiveStore(plants=rows))
+        exported = _export(world, service)
+        archive = io.BytesIO()
+        run_async(service.write_archive(world.tenants.get_by_key("t-1"), archive, max_bytes=None))
+
+        accepted = _upload(service, archive.getvalue())
+        imported = run_async(service.run_import(accepted.key or ""))
+
+        assert imported is not None and imported.failure_reason == "IMPORT_DOCUMENT_INVALID"
+        assert exported.failure_entries == imported.failure_entries
+        assert exported.failure_entries == [f"plant_instances/p{i}: failure_cause_class" for i in range(3)]
+
+    def test_the_entries_stop_at_the_imports_cap(self, world) -> None:
+        from app.domain.models.tenant_export import MAX_FAILURE_ENTRIES
+
+        rows = [_plant_row(f"p{i:04}", failure_cause_class=_RETIRED) for i in range(MAX_FAILURE_ENTRIES + 5)]
+
+        done = _export(world, world.build(_ArchiveStore(plants=rows)))
+
+        assert done.failure_reason == "not_importable"
+        assert len(done.failure_entries) == MAX_FAILURE_ENTRIES
+
+    def test_a_catalogue_row_this_installation_lacks_ends_the_export_not_importable(self, world) -> None:
+        """The check rewrites a row against this installation's catalogue, as the import does, and refuses alike."""
+        done = _export(world, world.build(_ArchiveStore(plants=[_plant_row("p1", species_key="sp-gone")])))
+
+        assert (done.status, done.failure_reason) == ("failed", "not_importable"), done
+        assert done.failure_entries == ["species/sp-gone"]
+
+    def test_the_check_keeps_the_run_alive(self, world, monkeypatch) -> None:
+        """The stale sweep ends a run whose heartbeat stopped: a long check beats like the writing does."""
+        import app.domain.engines.tenant_document_check as check
+
+        monkeypatch.setattr(check, "BEAT_EVERY_ROWS", 2)
+        service = world.build(_ArchiveStore(plants=[_plant_row(f"p{i}") for i in range(6)]))
+        beats: list[str] = []
+        real = service._require_readable_records
+
+        def counted(archive: Any, engine: Any, *, heartbeat: Any = None) -> None:
+            def beat() -> None:
+                beats.append("beat")
+                heartbeat()
+
+            real(archive, engine, heartbeat=beat)
+
+        monkeypatch.setattr(service, "_require_readable_records", counted)
+
+        assert _export(world, service).status == "completed"
+        assert len(beats) >= 3
+
+
 def _corrupt_zip() -> bytes:
     return b"PK\x03\x04 this is no archive"
 
@@ -1847,7 +2231,7 @@ class TestTheUploadDecidesOnlyWhatNeedsNoArchive:
             None,
             "kamerplanter-tenant-export/1",
         )
-        assert accepted.member_grants == {} and accepted.plan_key is None  # F-17: both come with the start
+        assert accepted.member_grants == [] and accepted.plan_key is None  # F-17: both come with the start
         assert world.storage.objects[accepted.upload_storage_key or ""] == _corrupt_zip()
         assert dispatched == [accepted.key]
         assert world.audit.rows[-1]["outcome"] == "accepted"
@@ -1933,7 +2317,7 @@ class TestTheWorkerRefusesWhatTheArchiveHolds:
         assert (finished.status, finished.failure_reason, finished.target_tenant_key) == ("failed", code, None)
         assert world.tenant_service.founded == []
         assert not any(key.startswith("tenant-imports/") for key in world.storage.objects)
-        assert finished.upload_storage_key is None and finished.member_grants == {}
+        assert finished.upload_storage_key is None and finished.member_grants == []
         assert world.audit.rows[-1]["outcome"] == f"failed:{code}"
 
     def test_a_corrupt_archive_fails_with_the_readers_reason(self, world) -> None:
@@ -2320,7 +2704,7 @@ class TestThePreCheckShowsTheArchiveAndFoundsNothing:
             world.storage.objects[checked.upload_storage_key or ""]
             == world.storage.objects[f"tenant-imports/{checked.key}.zip"]
         )
-        assert checked.member_grants == {} and checked.started_by_user_key is None
+        assert checked.member_grants == [] and checked.started_by_user_key is None
 
     def test_a_second_delivery_of_the_task_changes_nothing(self, world) -> None:
         service = world.build()
@@ -2374,7 +2758,7 @@ class TestTheConfirmingAdminStartsWithinTheHour:
         assert [m.user_key for m in call["archive"].members] == ["old-lead", "old-grower"]
         # Completed: the upload is gone, and with it the names, grants and confirmations.
         assert stored_key not in world.storage.objects
-        assert (finished.member_preview, finished.member_grants, finished.confirmations) == ([], {}, [])
+        assert (finished.member_preview, finished.member_grants, finished.confirmations) == ([], [], [])
 
     def test_the_run_refuses_an_upload_that_changed_since_the_confirmation(self, world, monkeypatch) -> None:
         """The start is bound to the archive's hash: other bytes in the storage are not imported."""
@@ -2622,7 +3006,7 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
         kept = world.imports.rows[checked.key or ""]
         assert (kept.status, kept.member_grants, kept.upload_storage_key) == (
             "awaiting_start",
-            {},
+            [],
             checked.upload_storage_key,
         )
         assert world.tenant_service.founded == []
@@ -2645,7 +3029,7 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
             None,
         )
         assert failed.upload_storage_key in world.storage.objects
-        assert failed.member_grants == {}
+        assert failed.member_grants == []
         assert world.audit.rows[-1]["outcome"] == "failed:IMPORT_FAILED"
         # Started again from the same record, this time the run goes through.
         monkeypatch.setattr(service, "import_archive", _RecordingImport())
@@ -2704,6 +3088,7 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
         checked = _prechecked(service, _archive_bytes())
         _confirm(service, checked.key or "", ADMIN_B)
         real_get = world.imports.get
+        # The grants as a start before #3229 stored them ({archive key: grant}): still read as the list they are now.
         others = {"old-lead": {"account_key": "u-lead", "role": "lead", "admin_scopes": ["management"]}}
 
         def read_then_started_by_the_other(key: str) -> Any:
@@ -2722,7 +3107,7 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
         assert (refused.value.error_code, refused.value.status_code) == ("IMPORT_NOT_STARTABLE", 409)
         assert dispatched == []  # no second run
         kept = world.imports.rows[checked.key or ""]
-        assert (kept.status, kept.started_by_user_key, kept.member_grants["old-lead"].role) == (
+        assert (kept.status, kept.started_by_user_key, kept.grants_by_archive_key()["old-lead"].role) == (
             "queued",
             "u-admin",
             "lead",
@@ -2733,8 +3118,6 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
 
     def test_an_entry_the_account_erasure_anonymised_is_refused_by_the_start(self, world) -> None:
         """SCR-002 — ``_anonymized`` names nobody: the start refuses the row, not the run, and the record waits."""
-        from app.domain.models.privacy import ANONYMIZED_MARKER
-
         dispatched: list[str] = []
         service = world.build(dispatch_import=dispatched.append)
         checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
@@ -2750,31 +3133,9 @@ class TestARefusedOrFailedStartLeavesTheRecordStartable:
         assert refused.value.error_code == "IMPORT_MEMBER_NOT_FOUND"
         assert _reasons_of(refused.value) == [ANONYMIZED_MARKER]
         kept = world.imports.rows[checked.key or ""]
-        assert (kept.status, kept.member_grants, kept.started_by_user_key) == ("awaiting_start", {}, None)
+        assert (kept.status, kept.member_grants, kept.started_by_user_key) == ("awaiting_start", [], None)
         assert dispatched == []
         assert world.audit.rows[-1]["outcome"] == "refused:IMPORT_MEMBER_NOT_FOUND"
-
-    def test_until_f33_a_precheck_waiting_six_hours_is_ended_by_the_stale_sweep(self, world) -> None:
-        """Interim (F-17 acceptance-6, pinned here; F-33 replaces it with 24 hours after the upload)."""
-        service = world.build()
-        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
-        upload = checked.upload_storage_key or ""
-        world.clock.now = NOW + timedelta(hours=5, minutes=59)
-        assert run_async(service.expire())["abandoned_imports"] == 0
-        world.clock.now = NOW + timedelta(hours=6, minutes=1)
-
-        assert run_async(service.expire())["abandoned_imports"] == 1
-
-        ended = world.imports.rows[checked.key or ""]
-        assert (ended.status, ended.failure_reason) == ("failed", "IMPORT_ABANDONED")
-        assert upload not in world.storage.objects and ended.upload_storage_key is None
-        assert (ended.member_preview, ended.confirmations) == ([], [])
-        with pytest.raises(KamerplanterError) as refused:
-            _start(service, checked.key or "", OWNER_MAPPING)
-        assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
-        with pytest.raises(KamerplanterError) as unconfirmable:
-            _confirm(service, checked.key or "", ADMIN)
-        assert unconfirmable.value.error_code == "IMPORT_NOT_STARTABLE"
 
 
 # ── F-17 security review (#3140, PR #3208) ───────────────────────────
@@ -2798,20 +3159,33 @@ class TestTheSweepTakesOnlyARecordNobodyRevived:
         finally:
             world.imports.list_stale_active = real
 
-    def test_a_waiting_record_started_between_snapshot_and_sweep_is_left_alone(self, world) -> None:
+    def test_a_waiting_record_started_between_snapshot_and_expiry_is_left_alone(self, world) -> None:
+        """F-33: the expiry claims by compare-and-set too — a start that landed after its snapshot keeps its run."""
         service = world.build()
         checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
-        world.clock.now = NOW + timedelta(hours=6, minutes=1)
+        world.clock.now = NOW + timedelta(hours=23, minutes=59)
         _confirm(service, checked.key or "", ADMIN)
+        _start(service, checked.key or "", OWNER_MAPPING)
+        world.imports.update_fields(checked.key or "", {"status": "awaiting_start"})  # as the snapshot read it
+        world.clock.now = NOW + timedelta(hours=24, minutes=1)
+        real = world.imports.list_expiry_due
 
-        result = self._sweep_with_a_revival(world, service, lambda: _start(service, checked.key or "", OWNER_MAPPING))
+        def snapshot_then_started(before: datetime) -> list[TenantImportRequest]:
+            taken = real(before)
+            world.imports.update_fields(checked.key or "", {"status": "queued"})
+            return taken
 
-        assert result["abandoned_imports"] == 0
+        world.imports.list_expiry_due = snapshot_then_started
+        try:
+            result = run_async(service.expire())
+        finally:
+            world.imports.list_expiry_due = real
+
+        assert result["expired_imports"] == 0
         kept = world.imports.rows[checked.key or ""]
         assert (kept.status, kept.failure_reason, kept.started_by_user_key) == ("queued", None, "u-admin")
         assert kept.upload_storage_key in world.storage.objects
         assert kept.member_preview and kept.member_grants
-        assert not any(r["outcome"] == "failed:IMPORT_ABANDONED" for r in world.audit.rows)
 
     def test_a_run_whose_heartbeat_came_back_is_left_alone(self, world) -> None:
         service = world.build()
@@ -2897,21 +3271,68 @@ class TestTheSweepCountsOnlyWhatItEnded:
         assert world.imports.rows[started.key or ""].status == "failed"
 
 
-class TestTheOriginIsShownLikeTheNames:
-    """SEC-002 — the origin names the source tenant (a personal one after its owner): ended records drop it."""
+class TestTheOriginStaysForTheList:
+    """F-33 acceptance-1 — the origin is the list's source column: it outlives the run (until R-40 purges the record),
+    the member names do not (it supersedes the origin half of F-17 review SEC-002)."""
 
-    def test_the_sweep_and_a_completed_run_clear_the_origin(self, world, monkeypatch) -> None:
+    def test_an_expired_and_a_completed_record_keep_the_origin_and_drop_the_names(self, world, monkeypatch) -> None:
         service = world.build()
-        checked = _prechecked(service, _archive_bytes())
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
         assert checked.source_name == "Garden"
-        world.clock.now = NOW + timedelta(hours=6, minutes=1)
+        world.clock.now = NOW + timedelta(hours=24)
         run_async(service.expire())
         ended = world.imports.rows[checked.key or ""]
-        assert (ended.status, ended.source_name, ended.source_slug) == ("failed", None, None)
+        assert (ended.status, ended.source_name, ended.source_slug, ended.member_preview) == (
+            "expired",
+            "Garden",
+            "garden",
+            [],
+        )
 
         monkeypatch.setattr(service, "import_archive", _RecordingImport())
-        finished = _run(service, _archive_bytes(), OWNER_MAPPING)
-        assert (finished.status, finished.source_name, finished.source_slug) == ("completed", None, None)
+        finished = _run(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+        assert (finished.status, finished.source_name, finished.source_slug, finished.member_preview) == (
+            "completed",
+            "Garden",
+            "garden",
+            [],
+        )
+
+
+class TestAPersonalGardensOriginEndsWithItsOwnersAccount:
+    """F-33 review S-1 — a personal garden is named after its owner: the record keeps that name only next to the
+    owner's key, which the account erasure matches (``ANONYMIZE_COLLECTIONS``)."""
+
+    _PERSONAL = {"name": "Old Lead", "slug": "old-lead", "tenant_type": "personal", "settings": {}}
+
+    def test_a_personal_source_keeps_its_owners_key_beside_the_origin(self, world) -> None:
+        checked = _prechecked(world.build(), _archive_bytes(members=_TWO_MEMBERS, tenant=self._PERSONAL))
+        assert (checked.source_name, checked.source_slug, checked.source_owner_user_key) == (
+            "Old Lead",
+            "old-lead",
+            "old-lead",
+        )
+
+    def test_a_shared_garden_names_no_owner(self, world) -> None:
+        checked = _prechecked(world.build(), _archive_bytes(members=_TWO_MEMBERS))
+        assert (checked.source_name, checked.source_owner_user_key) == ("Garden", None)
+
+    def test_a_personal_source_without_exactly_one_lead_keeps_no_origin(self, world) -> None:
+        two_leads = [dict(member, role="lead") for member in _TWO_MEMBERS]
+        for members in (two_leads, [_TWO_MEMBERS[1]]):
+            checked = _prechecked(world.build(), _archive_bytes(members=members, tenant=self._PERSONAL))
+            assert checked.status == "awaiting_start"
+            assert (checked.source_name, checked.source_slug, checked.source_owner_user_key) == (None, None, None)
+
+    def test_the_account_erasure_empties_the_origin_of_the_owners_records(self) -> None:
+        from app.domain.engines.erasure_engine import ErasureEngine
+
+        rule = next(
+            rule
+            for rule in ErasureEngine.ANONYMIZE_COLLECTIONS
+            if (rule.collection, rule.user_field) == ("tenant_import_requests", "source_owner_user_key")
+        )
+        assert rule.clear_fields == ["source_name", "source_slug"]
 
 
 class TestTheRunChecksTheAccountsAgain:
@@ -2935,6 +3356,78 @@ class TestTheRunChecksTheAccountsAgain:
             ["old-lead"],
         )
         assert recording.calls == [] and returned.upload_storage_key in world.storage.objects
+
+    def test_a_grant_whose_account_was_erased_returns_the_record_to_its_start(self, world, monkeypatch) -> None:
+        """#3229 — the erasure wrote the marker into the grant's account: the run refuses it, it does not crash."""
+        service = world.build()
+        recording = _RecordingImport()
+        monkeypatch.setattr(service, "import_archive", recording)
+        started = _import(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+        # The lead's account is mapped from another archive member here, so only the grant's account names it.
+        _erase_from_the_import_record(world, started.key or "", "u-lead")
+        del service._users.by_key["u-lead"]
+        erased = world.imports.rows[started.key or ""].member_grants
+        assert [(g.archive_key, g.account_key) for g in erased] == [("old-lead", ANONYMIZED_MARKER)]
+
+        returned = run_async(service.run_import(started.key or ""))
+
+        assert returned is not None
+        assert (returned.status, returned.failure_reason, returned.failure_entries, returned.member_grants) == (
+            "awaiting_start",
+            "IMPORT_MEMBER_NOT_FOUND",
+            ["old-lead"],
+            [],
+        )
+        assert recording.calls == []
+
+    def test_a_grant_for_an_erased_archive_member_returns_the_record_to_its_start(self, world, monkeypatch) -> None:
+        """#3229 — the grant's archive key was the erased account's: the run finds no such member and says so."""
+        service = world.build()
+        recording = _RecordingImport()
+        monkeypatch.setattr(service, "import_archive", recording)
+        started = _import(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+        _erase_from_the_import_record(world, started.key or "", "old-lead")
+        erased = world.imports.rows[started.key or ""].member_grants
+        assert [(g.archive_key, g.account_key) for g in erased] == [(ANONYMIZED_MARKER, "u-lead")]
+
+        returned = run_async(service.run_import(started.key or ""))
+
+        assert returned is not None
+        assert (returned.status, returned.failure_reason, returned.failure_entries) == (
+            "awaiting_start",
+            "IMPORT_MEMBER_NOT_FOUND",
+            [ANONYMIZED_MARKER],
+        )
+        assert "old-lead" not in returned.model_dump_json()
+        assert recording.calls == []
+
+    def test_an_archive_line_carrying_the_marker_does_not_take_an_erased_grant(self, world, monkeypatch) -> None:
+        """#3229 — a re-keyed grant is refused even when the archive lists a member under the marker's name."""
+        service = world.build()
+        recording = _RecordingImport()
+        monkeypatch.setattr(service, "import_archive", recording)
+        marked = {**_TWO_MEMBERS[1], "user_key": ANONYMIZED_MARKER}
+        started = _import(service, _archive_bytes(members=[_TWO_MEMBERS[0], marked]), OWNER_MAPPING)
+        _erase_from_the_import_record(world, started.key or "", "old-lead")
+
+        returned = run_async(service.run_import(started.key or ""))
+
+        assert returned is not None
+        assert (returned.failure_reason, returned.failure_entries) == ("IMPORT_MEMBER_NOT_FOUND", [ANONYMIZED_MARKER])
+        assert recording.calls == []
+
+    def test_the_refusal_an_erased_member_left_names_them_no_more(self, world, monkeypatch) -> None:
+        """#3229 — ``failure_entries`` of a refused run lists the archive key; the erasure replaces it there too."""
+        service = world.build()
+        monkeypatch.setattr(service, "import_archive", _RecordingImport())
+        started = _import(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+        service._users.by_key["u-lead"] = LEAD.model_copy(update={"is_active": False})
+        returned = run_async(service.run_import(started.key or ""))
+        assert returned is not None and returned.failure_entries == ["old-lead"]
+
+        _erase_from_the_import_record(world, started.key or "", "old-lead")
+
+        assert world.imports.rows[started.key or ""].failure_entries == [ANONYMIZED_MARKER]
 
     def test_a_starter_no_longer_platform_admin_returns_the_record_with_forbidden(self, world, monkeypatch) -> None:
         service = world.build()
@@ -2976,7 +3469,7 @@ class TestAStartTheBrokerRefusedWaitsAgain:
         assert (kept.status, kept.failure_reason, kept.member_grants) == (
             "awaiting_start",
             "IMPORT_DISPATCH_FAILED",
-            {},
+            [],
         )
         assert kept.upload_storage_key in world.storage.objects
         assert world.audit.rows[-1]["outcome"] == "refused:IMPORT_DISPATCH_FAILED"
@@ -3000,7 +3493,7 @@ class TestAStartTheBrokerRefusedWaitsAgain:
         kept = world.imports.rows[checked.key or ""]
         assert (kept.status, kept.member_grants, kept.plan_key, kept.started_by_user_key, kept.started_at) == (
             "awaiting_start",
-            {},
+            [],
             None,
             None,
             None,
@@ -3022,7 +3515,7 @@ class TestAStartTheBrokerRefusedWaitsAgain:
         assert started.status == "running"
         kept = world.imports.rows[checked.key or ""]
         assert (kept.status, kept.started_by_user_key, kept.failure_reason) == ("running", "u-admin", None)
-        assert kept.member_grants["old-lead"].account_key == "u-lead"
+        assert kept.grants_by_archive_key()["old-lead"].account_key == "u-lead"
         assert world.audit.rows[-1]["outcome"] == "started"
         assert not any(row["outcome"] == "refused:IMPORT_DISPATCH_FAILED" for row in world.audit.rows)
 
@@ -3030,17 +3523,18 @@ class TestAStartTheBrokerRefusedWaitsAgain:
 class TestAConfirmationIsNoActivity:
     """SEC-005 — confirming neither keeps a waiting pre-check alive nor touches a record in another state."""
 
-    def test_repeated_confirmations_do_not_postpone_the_interim_expiry(self, world) -> None:
+    def test_repeated_confirmations_do_not_postpone_the_expiry(self, world) -> None:
+        """F-33: the deadline counts from the upload; confirmations neither move it nor count as activity."""
         service = world.build()
         checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
-        for minutes in (60, 180, 300, 355):
+        for minutes in (60, 600, 1200, 1430):
             world.clock.now = NOW + timedelta(minutes=minutes)
             _confirm(service, checked.key or "", ADMIN_B)
         assert world.imports.rows[checked.key or ""].updated_at == checked.updated_at
 
-        world.clock.now = NOW + timedelta(hours=6, minutes=1)
+        world.clock.now = NOW + timedelta(hours=24)
 
-        assert run_async(service.expire())["abandoned_imports"] == 1
+        assert run_async(service.expire())["expired_imports"] == 1
         assert world.imports.rows[checked.key or ""].member_preview == []
 
     def test_a_record_that_moved_on_after_it_was_read_is_not_confirmed(self, world, monkeypatch) -> None:
@@ -3065,3 +3559,907 @@ def test_a_member_key_the_preview_would_alter_is_refused_in_the_precheck(world) 
     members = [{"user_key": "old‮lead", "display_name": "X", "role": "lead"}]
     failed = _prechecked(world.build(), _archive_bytes(members=members))
     assert (failed.status, failed.failure_reason) == ("failed", "IMPORT_FORMAT_UNSUPPORTED")
+
+
+# ── F-33 (#3140) — the import list, the phase and the 24-hour expiry ──
+
+
+def _listed(service: TenantExportService, requester: User = ADMIN, **page: int) -> list[Any]:
+    return service.list_imports(
+        requester=requester,
+        authenticated_with_api_key=False,
+        offset=page.get("offset", 0),
+        limit=page.get("limit", 50),
+    )
+
+
+class _ImportInto:
+    """``import_archive`` that founds nothing but reports *tenant_key* and, if asked, names it first like the run."""
+
+    def __init__(self, tenant_key: str, *, during: Any = None) -> None:
+        self.tenant_key = tenant_key
+        self.during = during
+
+    async def __call__(self, archive: Any, **kwargs: Any) -> Any:
+        from app.domain.models.tenant_export import TenantImportOutcome
+
+        if self.during is not None:
+            self.during("before_founding")
+        kwargs["before_founding"](self.tenant_key)
+        if self.during is not None:
+            self.during("writing")
+        return TenantImportOutcome(tenant_key=self.tenant_key)
+
+
+#: An archive the data model refuses (F-32): a plant's ``planted_on`` is no date.
+def _document_invalid_archive() -> bytes:
+    return _archive_bytes(members=_TWO_MEMBERS, plants=[_plant_row("p1", planted_on=["no-date"])])
+
+
+class TestTheListShowsEveryRecordWithoutMemberNames:
+    """acceptance-1 — date, source, target garden, uploading and starting admin, status and failure; no names."""
+
+    def test_a_completed_import_names_source_target_and_both_admins(self, world, monkeypatch) -> None:
+        service = world.build()
+        monkeypatch.setattr(service, "import_archive", _ImportInto("t-2"))
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        _confirm(service, checked.key or "", ADMIN_B)
+        _start(service, checked.key or "", OWNER_MAPPING, requester=ADMIN_B)
+        run_async(service.run_import(checked.key or ""))
+
+        [entry] = _listed(service)
+
+        request = entry.request
+        assert (request.status, request.requested_at, request.source_name, request.source_slug) == (
+            "completed",
+            NOW,
+            "Garden",
+            "garden",
+        )
+        assert (entry.target_tenant_name, entry.target_tenant_slug) == ("Other", "other")
+        assert (request.requested_by_user_key, entry.requested_by_name) == ("u-admin", "Admin")
+        assert (request.started_by_user_key, entry.started_by_name) == ("u-admin-b", "Admin B")
+        assert request.member_preview == []
+        assert "Old Lead" not in repr(entry) and "Old Grower" not in repr(entry)
+
+    def test_newest_upload_first_and_paged(self, world) -> None:
+        service = world.build()
+        keys = []
+        for hours in (0, 1, 2):
+            world.clock.now = NOW + timedelta(hours=hours)
+            keys.append(_upload(service, _archive_bytes()).key)
+
+        assert [e.request.key for e in _listed(service)] == keys[::-1]
+        assert [e.request.key for e in _listed(service, offset=1, limit=1)] == [keys[1]]
+
+    def test_an_admin_whose_account_is_gone_and_a_deleted_target_read_as_none(self, world) -> None:
+        service = world.build()
+        uploaded = _upload(service, _archive_bytes())
+        world.imports.update_fields(
+            uploaded.key or "", {"requested_by_user_key": "u-gone", "target_tenant_key": "t-gone"}
+        )
+
+        [entry] = _listed(service)
+
+        assert (entry.requested_by_name, entry.target_tenant_name, entry.target_tenant_slug) == (None, None, None)
+
+    @pytest.mark.parametrize(("user", "api_key"), [(LEAD, False), (ADMIN, True)], ids=["no-platform-admin", "api-key"])
+    def test_only_a_platform_admin_in_person_reads_the_list(self, world, user: User, api_key: bool) -> None:
+        service = world.build()
+        _upload(service, _archive_bytes())
+
+        with pytest.raises(ForbiddenError):
+            service.list_imports(requester=user, authenticated_with_api_key=api_key, offset=0, limit=50)
+        assert world.audit.rows[-1]["outcome"] == "refused:FORBIDDEN"
+
+
+class TestArchiveErrorsAreListedRefusalsBeforeStorageAreNot:
+    """acceptance-2 — a pre-check that failed on the archive is an entry with code and entries; a refusal before the
+    upload was stored creates none and is in the audit only (F-15 acceptance-10)."""
+
+    def test_a_corrupt_and_a_document_invalid_archive_are_listed_failed_with_code_and_entries(self, world) -> None:
+        service = world.build()
+        corrupt = _prechecked(service, _corrupt_zip())
+        world.clock.now = NOW + timedelta(minutes=1)
+        invalid = _prechecked(service, _document_invalid_archive())
+
+        listed = {e.request.key: e.request for e in _listed(service)}
+
+        assert (listed[corrupt.key].status, listed[corrupt.key].failure_reason) == (
+            "failed",
+            "IMPORT_FORMAT_UNSUPPORTED",
+        )
+        assert listed[corrupt.key].failure_entries == ["the archive cannot be read"]
+        assert (listed[invalid.key].status, listed[invalid.key].failure_reason) == (
+            "failed",
+            "IMPORT_DOCUMENT_INVALID",
+        )
+        assert listed[invalid.key].failure_entries == ["plant_instances/p1: planted_on"]
+
+    @pytest.mark.parametrize(
+        ("requester", "size", "password", "code"),
+        [
+            (LEAD, None, "right", "FORBIDDEN"),
+            (ADMIN, 513 * 1024 * 1024, "right", "PAYLOAD_TOO_LARGE"),
+            (ADMIN, None, "wrong", "UNAUTHORIZED"),
+        ],
+        ids=["role", "size", "step-up"],
+    )
+    def test_a_refusal_before_storage_is_no_entry_but_audited(
+        self, world, requester: User, size: int | None, password: str, code: str
+    ) -> None:
+        service = world.build()
+        data = _archive_bytes()
+
+        with pytest.raises(KamerplanterError) as refused:
+            service.request_import(
+                io.BytesIO(data),
+                size_bytes=size if size is not None else len(data),
+                requester=requester,
+                authenticated_with_api_key=False,
+                factors=StepUpFactors(password=password),
+                client_ip=None,
+            )
+
+        assert refused.value.error_code == code
+        assert _listed(service) == [] and world.imports.rows == {}
+        assert world.audit.rows[-1]["outcome"] == f"refused:{code}"
+
+
+class TestARunningImportShowsItsPhase:
+    """acceptance-3 — ``validating`` while the run reads the stored archive again, ``writing`` from the founding."""
+
+    def test_the_phase_follows_validating_then_writing_and_ends_with_the_run(self, world, monkeypatch) -> None:
+        service = world.build()
+        seen: list[tuple[str, str | None, str | None]] = []
+        key_box: dict[str, str] = {}
+
+        def observe(moment: str) -> None:
+            [entry] = [e for e in _listed(service) if e.request.key == key_box["key"]]
+            seen.append((moment, entry.request.status, entry.request.phase))
+
+        monkeypatch.setattr(service, "import_archive", _ImportInto("t-2", during=observe))
+        checked = _prechecked(service, _archive_bytes())
+        key_box["key"] = checked.key or ""
+        _start(service, checked.key or "", OWNER_MAPPING)
+
+        finished = run_async(service.run_import(checked.key or ""))
+
+        assert seen == [("before_founding", "running", "validating"), ("writing", "running", "writing")]
+        assert finished is not None and (finished.status, finished.phase) == ("completed", None)
+
+    def test_a_failed_run_returns_without_a_phase(self, world, monkeypatch) -> None:
+        service = world.build()
+
+        async def fails(*_: Any, **kwargs: Any) -> Any:
+            kwargs["before_founding"]("t-half")
+            raise RuntimeError("disk full")
+
+        monkeypatch.setattr(service, "import_archive", fails)
+        started = _import(service, _archive_bytes(), OWNER_MAPPING)
+
+        returned = run_async(service.run_import(started.key or ""))
+
+        assert returned is not None and (returned.status, returned.phase) == ("awaiting_start", None)
+
+
+class TestAPreCheckWaitsTwentyFourHoursFromItsUpload:
+    """acceptance-4 — through the hourly ``expire`` sweep: the 6-hour stale sweep leaves a waiting pre-check alone;
+    24 hours after the upload the archive is deleted, the record ``expired`` and a start refused."""
+
+    def test_a_precheck_untouched_for_seven_hours_is_not_ended_and_still_starts(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        world.clock.now = NOW + timedelta(hours=7)
+
+        result = run_async(service.expire())
+
+        assert (result["abandoned_imports"], result["expired_imports"]) == (0, 0)
+        kept = world.imports.rows[checked.key or ""]
+        assert (kept.status, kept.failure_reason) == ("awaiting_start", None)
+        assert kept.upload_storage_key in world.storage.objects and kept.member_preview
+        _confirm(service, checked.key or "", ADMIN)
+        assert _start(service, checked.key or "", OWNER_MAPPING).status == "queued"
+
+    def test_just_before_the_deadline_nothing_expires(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        world.clock.now = NOW + timedelta(hours=23, minutes=59)
+
+        assert run_async(service.expire())["expired_imports"] == 0
+        assert world.imports.rows[checked.key or ""].status == "awaiting_start"
+
+    def test_after_24_hours_the_archive_is_deleted_the_record_expired_and_a_start_refused(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        upload = checked.upload_storage_key or ""
+        world.clock.now = NOW + timedelta(hours=24)
+
+        assert run_async(service.expire())["expired_imports"] == 1
+
+        ended = world.imports.rows[checked.key or ""]
+        assert (ended.status, ended.completed_at, ended.updated_at) == ("expired", world.clock.now, world.clock.now)
+        assert upload not in world.storage.objects and ended.upload_storage_key is None
+        assert (ended.member_preview, ended.confirmations, ended.member_grants) == ([], [], [])
+        assert [e.request.status for e in _listed(service)] == ["expired"]
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, checked.key or "", OWNER_MAPPING)
+        assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
+        with pytest.raises(KamerplanterError) as unconfirmable:
+            _confirm(service, checked.key or "", ADMIN)
+        assert unconfirmable.value.error_code == "IMPORT_NOT_STARTABLE"
+
+    def test_past_the_deadline_a_start_is_refused_before_the_sweep_ran(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        world.clock.now = NOW + timedelta(hours=24)
+        assert world.imports.rows[checked.key or ""].status == "awaiting_start"  # no sweep has run yet
+
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, checked.key or "", OWNER_MAPPING)
+
+        assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
+        assert refused.value.details[0]["reason"] == "expired"
+        assert world.audit.rows[-1]["outcome"] == "refused:IMPORT_NOT_STARTABLE"
+
+    def test_a_record_whose_run_failed_and_waits_again_expires_24_hours_after_the_upload(
+        self, world, monkeypatch
+    ) -> None:
+        service = world.build()
+
+        async def fails(*_: Any, **__: Any) -> Any:
+            raise RuntimeError("disk full")
+
+        monkeypatch.setattr(service, "import_archive", fails)
+        world.clock.now = NOW
+        started = _import(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+        world.clock.now = NOW + timedelta(hours=20)  # the failed run's return is activity; the deadline is not moved
+        returned = run_async(service.run_import(started.key or ""))
+        assert returned is not None and (returned.status, returned.failure_reason) == (
+            "awaiting_start",
+            "IMPORT_FAILED",
+        )
+        upload = returned.upload_storage_key or ""
+
+        world.clock.now = NOW + timedelta(hours=24)
+        assert run_async(service.expire())["expired_imports"] == 1
+
+        ended = world.imports.rows[started.key or ""]
+        assert (ended.status, ended.failure_reason, ended.upload_storage_key) == ("expired", "IMPORT_FAILED", None)
+        assert upload not in world.storage.objects and ended.member_preview == []
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, started.key or "", OWNER_MAPPING)
+        assert refused.value.error_code == "IMPORT_NOT_STARTABLE"
+
+    def test_an_upload_the_storage_did_not_delete_is_retried_by_the_next_sweep(self, world, monkeypatch) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        upload = checked.upload_storage_key or ""
+        world.clock.now = NOW + timedelta(hours=24)
+        real_delete = world.storage.delete_object
+
+        async def unavailable(key: str) -> None:
+            raise RuntimeError("storage down")
+
+        monkeypatch.setattr(world.storage, "delete_object", unavailable)
+        assert run_async(service.expire())["expired_imports"] == 1
+        pending = world.imports.rows[checked.key or ""]
+        assert (pending.status, pending.upload_storage_key) == ("expired", upload)
+
+        monkeypatch.setattr(world.storage, "delete_object", real_delete)
+        world.clock.now = NOW + timedelta(hours=25)
+        assert run_async(service.expire())["expired_imports"] == 0  # ended once; only the deletion is retried
+
+        assert upload not in world.storage.objects
+        assert world.imports.rows[checked.key or ""].upload_storage_key is None
+
+    def test_without_an_object_store_the_pointer_to_the_upload_stays(self, world, monkeypatch) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        upload = checked.upload_storage_key or ""
+        world.clock.now = NOW + timedelta(hours=24)
+        monkeypatch.setattr(service, "_storage", None)
+
+        assert run_async(service.expire())["expired_imports"] == 1
+
+        kept = world.imports.rows[checked.key or ""]
+        assert (kept.status, kept.upload_storage_key) == ("expired", upload)
+        assert upload in world.storage.objects
+
+    def test_a_start_that_wins_between_the_sweeps_read_and_its_claim_keeps_its_run(self, world, monkeypatch) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        key = checked.key or ""
+        world.clock.now = NOW + timedelta(hours=24)
+        real_transition = world.imports.transition
+
+        def started_in_between(k: str, *, from_statuses: Any, fields: dict[str, Any], **kw: Any) -> Any:
+            if fields.get("status") == "expired":
+                world.imports.update_fields(k, {"status": "queued"})
+            return real_transition(k, from_statuses=from_statuses, fields=fields, **kw)
+
+        monkeypatch.setattr(world.imports, "transition", started_in_between)
+
+        assert run_async(service.expire())["expired_imports"] == 0
+
+        kept = world.imports.rows[key]
+        assert kept.status == "queued" and kept.upload_storage_key in world.storage.objects
+
+    def test_one_record_the_sweep_cannot_expire_does_not_keep_the_next_one_waiting(self, world, monkeypatch) -> None:
+        service = world.build()
+        first = _prechecked(service, _archive_bytes())
+        second = _prechecked(service, _archive_bytes(members=_TWO_MEMBERS))
+        world.clock.now = NOW + timedelta(hours=24)
+        real_transition = world.imports.transition
+
+        def conflicts_on_the_first(k: str, **kw: Any) -> Any:
+            if k == first.key:
+                raise RuntimeError("write-write conflict")
+            return real_transition(k, **kw)
+
+        monkeypatch.setattr(world.imports, "transition", conflicts_on_the_first)
+
+        assert run_async(service.expire())["expired_imports"] == 1
+        assert world.imports.rows[second.key or ""].status == "expired"
+        assert world.imports.rows[first.key or ""].status == "awaiting_start"
+
+    def test_an_ended_record_older_than_the_deadline_is_refused_with_its_own_state(self, world) -> None:
+        service = world.build()
+        checked = _prechecked(service, _archive_bytes())
+        world.imports.update_fields(checked.key or "", {"status": "completed"})
+        world.clock.now = NOW + timedelta(hours=30)
+
+        with pytest.raises(KamerplanterError) as refused:
+            _start(service, checked.key or "", OWNER_MAPPING)
+
+        assert refused.value.details[0]["reason"] == "completed"
+
+
+class TestTheMemberPreviewEndsWithTheRecord:
+    """acceptance-5 — emptied on ``completed`` and on expiry, never filled on an archive error, kept on a failed run
+    that is startable again; every ended entry goes 30 days after its end."""
+
+    def test_a_completed_import_holds_no_member_preview(self, world, monkeypatch) -> None:
+        service = world.build()
+        monkeypatch.setattr(service, "import_archive", _RecordingImport())
+
+        finished = _run(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+
+        assert (finished.status, finished.member_preview, finished.confirmations) == ("completed", [], [])
+
+    def test_a_precheck_failed_on_an_archive_error_never_held_one(self, world) -> None:
+        service = world.build()
+        writes: list[dict[str, Any]] = []
+        real = world.imports.transition
+
+        def recording(key: str, **kwargs: Any) -> Any:
+            writes.append(kwargs["fields"])
+            return real(key, **kwargs)
+
+        world.imports.transition = recording
+        try:
+            failed = _prechecked(service, _document_invalid_archive())
+        finally:
+            world.imports.transition = real
+
+        assert (failed.status, failed.failure_reason, failed.member_preview) == (
+            "failed",
+            "IMPORT_DOCUMENT_INVALID",
+            [],
+        )
+        assert not any(fields.get("member_preview") for fields in writes)
+
+    def test_a_failed_run_that_is_startable_again_keeps_it(self, world, monkeypatch) -> None:
+        service = world.build()
+
+        async def fails(*_: Any, **__: Any) -> Any:
+            raise RuntimeError("disk full")
+
+        monkeypatch.setattr(service, "import_archive", fails)
+        started = _import(service, _archive_bytes(members=_TWO_MEMBERS), OWNER_MAPPING)
+
+        returned = run_async(service.run_import(started.key or ""))
+
+        assert returned is not None and returned.status == "awaiting_start"
+        assert [m.display_name for m in returned.member_preview] == ["Old Lead", "Old Grower"]
+
+    def test_failed_and_expired_entries_go_30_days_after_their_end(self, world) -> None:
+        service = world.build()
+        failed = _prechecked(service, _corrupt_zip())
+        waiting = _prechecked(service, _archive_bytes())
+        world.clock.now = NOW + timedelta(hours=24)
+        run_async(service.expire())
+        assert {r.key: r.status for r in world.imports.rows.values()} == {failed.key: "failed", waiting.key: "expired"}
+
+        world.clock.now = NOW + timedelta(days=30, hours=23)  # 30 days after the failure, not yet after the expiry
+        assert run_async(service.expire())["purged"] == 1
+        assert list(world.imports.rows) == [waiting.key]
+
+        world.clock.now = NOW + timedelta(days=31)
+        assert run_async(service.expire())["purged"] == 1
+        assert world.imports.rows == {} and _listed(service) == []
+
+
+# ── F-16 (#3140) — the archive's raw readings are written into the new tenant ──
+
+
+#: The archive's one sensor; ``sen-gone`` is a sensor key with no sensor in the archive.
+_SENSOR_ROW = {"_key": "sen-1", "name": "Thermometer", "metric_type": "temperature", "site_key": "s1"}
+
+
+class _WritingStore(_Store):
+    """The store of a run that gets past the founding: every insert is accepted and named."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.inserted: dict[str, int] = {}
+
+    def insert_documents(self, collection: str, documents: list[dict[str, Any]]) -> list[str]:
+        self.inserted[collection] = self.inserted.get(collection, 0) + len(documents)
+        return [str(document["_key"]) for document in documents]
+
+
+class _ImportedReadings:
+    """The time-series side of an import: records what was written, the window refreshed and the run's phase then."""
+
+    def __init__(
+        self,
+        imports: _Imports,
+        *,
+        retention: timedelta = timedelta(days=90),
+        hourly_retention: timedelta = timedelta(days=730),
+        daily_retention: timedelta = timedelta(days=1825),
+    ) -> None:
+        self._imports = imports
+        self.retention = retention
+        self.hourly_retention = hourly_retention
+        self.daily_retention = daily_retention
+        self.written: list[Any] = []
+        self.buckets: dict[str, list[Any]] = {"hourly": [], "daily": []}
+        self.refreshed: list[tuple[datetime, datetime]] = []
+        self.daily_refreshed: list[tuple[datetime, datetime]] = []
+        self.phases: list[tuple[str, str | None]] = []
+        self.layout_problem: str | None = None
+        self.daily_unreadable = False
+
+    def _phase(self) -> str | None:
+        return next(iter(self._imports.rows.values())).phase
+
+    def stores_readings(self) -> bool:
+        return True
+
+    def retentions(self, *, now: datetime, with_daily: bool) -> Any:
+        from app.domain.models.observation import ReadingRetentions
+
+        if with_daily and self.daily_unreadable:
+            # As effective_retentions on a sensor_daily policy with drop_created_before (F-34 review 2, N1).
+            raise RuntimeError("the retention policy of sensor_daily has no drop_after; its kept range cannot be read")
+        return ReadingRetentions(
+            raw=self.retention, hourly=self.hourly_retention, daily=self.daily_retention if with_daily else None
+        )
+
+    def refresh_reach(self, *, now: datetime) -> Any:
+        from app.domain.models.observation import RefreshReach
+
+        return RefreshReach(hourly=now - timedelta(hours=3), daily=now - timedelta(days=3))
+
+    def require_aggregate_layout(self) -> None:
+        from app.domain.interfaces.observation_repository import AggregateLayoutError
+
+        self.phases.append(("layout", self._phase()))
+        if self.layout_problem is not None:
+            raise AggregateLayoutError(self.layout_problem)
+
+    def insert_batch(self, readings: list[Any]) -> int:
+        self.phases.append(("write", self._phase()))
+        self.written.extend(readings)
+        return len(readings)
+
+    def insert_archived_buckets(self, series: str, buckets: list[Any]) -> int:
+        self.phases.append((f"write {series}", self._phase()))
+        fresh = [b for b in buckets if b not in self.buckets[series]]
+        unique = [b for i, b in enumerate(fresh) if b not in fresh[:i]]
+        self.buckets[series].extend(unique)
+        return len(unique)
+
+    def refresh_imported_periods(
+        self, *, hourly: tuple[datetime, datetime] | None, daily: tuple[datetime, datetime] | None
+    ) -> None:
+        self.phases.append(("refresh", self._phase()))
+        if hourly is not None:
+            self.refreshed.append(hourly)
+        if daily is not None:
+            self.daily_refreshed.append(daily)
+
+
+def _writing(world, monkeypatch, **extra: Any) -> TenantExportService:
+    """A service whose run founds and activates the tenant (the tenant service's writes are the integration tier's)."""
+    monkeypatch.setattr(world.tenant_service, "found_imported_tenant", lambda **_: None)
+    monkeypatch.setattr(world.tenant_service, "activate_imported_tenant", lambda key: None, raising=False)
+    return world.build(_WritingStore(), **extra)
+
+
+def _garden_readings() -> list[Any]:
+    """A garden three days old: its first, partial day, two later raw rows, one of a sensor not in the archive."""
+    first = datetime(2026, 10, 8, 12, 0, tzinfo=UTC)  # NOW - 3 days: the cut-off is 2026-10-09 00:00 UTC
+    return [
+        _reading(time=first),
+        _reading(time=first + timedelta(hours=6)),
+        _reading(time=datetime(2026, 10, 9, 6, 0, tzinfo=UTC), value=19.0),
+        _reading(time=datetime(2026, 10, 10, 6, 0, tzinfo=UTC), value=20.0),
+        _reading(time=datetime(2026, 10, 10, 7, 0, tzinfo=UTC), sensor_key="sen-gone"),
+        _reading("hourly", time=datetime(2026, 10, 9, 6, 0, tzinfo=UTC)),
+        _reading("daily", time=datetime(2026, 10, 9, tzinfo=UTC)),
+        _reading("daily", time=datetime(2026, 10, 10, tzinfo=UTC)),
+    ]
+
+
+def _readings_archive(**kw: Any) -> bytes:
+    return _archive_bytes(collections={"sensors": [_SENSOR_ROW]}, readings=_garden_readings(), **kw)
+
+
+class TestAWrongReadingsChecksumFailsThePreCheck:
+    def test_the_pre_check_ends_failed_and_the_import_is_not_startable(self, world) -> None:
+        """acceptance-3 — until F-16 the part was skipped before the comparison and the pre-check admitted it."""
+        good = _readings_archive(signing_key=None)
+        import zipfile
+
+        with zipfile.ZipFile(io.BytesIO(good)) as z:
+            part = z.read("timeseries/readings.csv")
+        # The same archive, its readings part altered after the manifest was written.
+        damaged = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(good)) as z, zipfile.ZipFile(damaged, "w", zipfile.ZIP_DEFLATED) as out:
+            for name in z.namelist():
+                out.writestr(
+                    name, part.replace(b"19.0", b"91.0") if name == "timeseries/readings.csv" else z.read(name)
+                )
+        service = world.build()
+
+        checked = _prechecked(service, damaged.getvalue())
+
+        assert (checked.status, checked.failure_reason) == ("failed", "IMPORT_CHECKSUM_MISMATCH")
+        assert checked.failure_entries == ["timeseries/readings.csv"]
+        with pytest.raises(ImportNotStartableError):
+            _start(service, checked.key or "")
+        assert world.tenant_service.founded == []
+
+
+class TestTheImportWritesTheRawReadings:
+    def test_raw_rows_from_the_cut_off_are_written_to_the_new_sensor_and_the_rest_is_counted(
+        self, world, monkeypatch
+    ) -> None:
+        """acceptance-1, -2, -6 (unit) — the mapping, both skip reasons and the report."""
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+        written = readings.written
+        # F-34 review S1: raw rows are written from the first hour inside the raw retention on — the first, partial
+        # day included —, so a later refresh there finds them; the hours are built only from the cut-off on.
+        assert [row.value for row in written] == [21.5, 21.5, 19.0, 20.0]
+        assert {row.tenant_key for row in written} == {finished.target_tenant_key}
+        assert {row.sensor_key for row in written} != {"sen-1"}  # the new sensor's key, never the archive's
+        assert len({row.sensor_key for row in written}) == 1
+        assert finished.report["readings:raw"] == 4
+        assert finished.report["skipped:readings:raw:before_cutoff"] == 0
+        assert finished.report["skipped:readings:raw:unknown_sensor"] == 1
+        # F-34: the archive's buckets lie from the raw cut-off on — built from the imported raw rows, not written.
+        assert finished.report["rebuilt:readings:hourly"] == 1
+        assert finished.report["rebuilt:readings:daily"] == 2
+        assert finished.report["readings:hourly"] == finished.report["readings:daily"] == 0
+        assert not any(key.startswith("not_imported:readings") for key in finished.report)
+        assert "not_imported:timeseries/readings.csv" not in finished.report
+        # acceptance-4 (unit) — the hours are built over the imported raw period from the cut-off (2026-10-09) on,
+        # never over the first, partial day; the days from the day after the first one on.
+        assert readings.refreshed == [
+            (datetime(2026, 10, 9, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC))
+        ]
+        assert readings.daily_refreshed == [
+            (datetime(2026, 10, 9, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC))
+        ]
+
+    def test_the_cut_off_follows_the_installations_raw_retention(self, world, monkeypatch) -> None:
+        """acceptance-2 — a retention of two days: rows from its first hour on are written, no hour is built."""
+        readings = _ImportedReadings(world.imports, retention=timedelta(days=2))
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        # NOW - 2 days = 2026-10-09 12:00: the rows from then on are written; the cut-off is NOW - 2 days + 1 day,
+        # rounded up to 2026-10-11 00:00, after every row of the archive — so no hour is built from them.
+        assert finished.report["readings:raw"] == 1
+        assert finished.report["skipped:readings:raw:before_cutoff"] == 3
+        assert [row.value for row in readings.written] == [20.0]
+        assert readings.refreshed == []
+
+    def test_the_list_shows_the_readings_phase_while_rows_are_written_and_buckets_built(
+        self, world, monkeypatch
+    ) -> None:
+        """acceptance-7 — the record's phase is ``readings`` at every write and at the refresh."""
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed"
+        assert readings.phases == [("layout", "readings"), ("write", "readings"), ("refresh", "readings")]
+        assert finished.phase is None
+
+    def test_without_a_time_series_database_the_import_succeeds_and_says_the_readings_were_skipped(
+        self, world, monkeypatch
+    ) -> None:
+        """acceptance-6 — ``readings=None`` is the wiring without TimescaleDB (``dependencies.py``)."""
+        service = _writing(world, monkeypatch, readings=None)
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed"
+        assert finished.report["skipped:no_timeseries_database:timeseries/readings.csv"] == 8
+        assert not any(key.startswith("readings:") for key in finished.report)
+
+    def test_the_null_repository_is_no_time_series_database_either(self, world, monkeypatch) -> None:
+        from app.data_access.timescale.null_observation_repository import NullObservationRepository
+
+        service = _writing(world, monkeypatch, readings=NullObservationRepository())
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert finished.report["skipped:no_timeseries_database:timeseries/readings.csv"] == 8
+
+    def test_a_failure_while_writing_readings_rolls_the_tenant_back(self, world, monkeypatch) -> None:
+        """acceptance-5 (unit) — the rollback is the tenant erasure (its ``delete_by_tenant`` refreshes, I-tier)."""
+        readings = _ImportedReadings(world.imports)
+
+        def broken(rows: list[Any]) -> int:
+            raise RuntimeError("the time-series database went away")
+
+        monkeypatch.setattr(readings, "insert_batch", broken)
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+        assert world.tenant_service.erased  # the half tenant went through the erasure inventory
+
+
+class TestTheReviewRulesForRawReadings:
+    """F-16 review — rows the import cannot write are counted, never a failed import; a taken-over run writes none."""
+
+    def test_a_raw_retention_without_a_full_day_imports_the_records_and_counts_every_raw_row(
+        self, world, monkeypatch
+    ) -> None:
+        """Until the review the cut-off raised ``ValueError`` and the whole import ended ``IMPORT_FAILED``."""
+        readings = _ImportedReadings(world.imports, retention=timedelta(hours=36))
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _readings_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+        assert finished.report["readings:raw"] == 0
+        assert finished.report["skipped:readings:raw:retention_too_short"] == 5  # every raw row, its sensor or not
+        assert finished.report["sensors"] == 1
+        assert readings.written == [] and readings.refreshed == []
+
+    def test_future_and_non_finite_rows_are_skipped_and_counted_per_reason(self, world, monkeypatch) -> None:
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+        later = datetime(2026, 10, 10, 6, 0, tzinfo=UTC)
+        archive = _archive_bytes(
+            collections={"sensors": [_SENSOR_ROW]},
+            readings=[
+                *_garden_readings(),
+                _reading(time=NOW + timedelta(hours=2), value=30.0),
+                _reading(time=datetime(9999, 12, 31, 23, 0, tzinfo=UTC), value=31.0),
+                _reading(time=later, value=float("nan")),
+                _reading(time=later, value=float("inf")),
+            ],
+        )
+
+        finished = _run(service, archive, OWNER_MAPPING)
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+        assert [row.value for row in readings.written] == [21.5, 21.5, 19.0, 20.0]
+        assert finished.report["skipped:readings:raw:in_future"] == 2
+        assert finished.report["skipped:readings:raw:not_finite"] == 2
+        assert readings.refreshed == [
+            (datetime(2026, 10, 9, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC))
+        ]
+
+    def test_a_run_the_sweep_took_over_writes_no_reading(self, world, monkeypatch) -> None:
+        """SEC-001 — the ownership check runs before each insert, not after it."""
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+        enter = service._enter_readings_phase
+
+        def then_taken_over(claimed: Any) -> None:
+            enter(claimed)
+            # The stale sweep takes the record right after the phase moved (its heartbeat looked stale).
+            world.imports.update_fields(claimed.key or "", {"status": "cleanup_pending"})
+
+        monkeypatch.setattr(service, "_enter_readings_phase", then_taken_over)
+
+        _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert readings.written == []
+        assert readings.buckets == {"hourly": [], "daily": []}
+        assert readings.refreshed == [] and readings.daily_refreshed == []
+
+
+# ── F-34 (#3140) — the archive's hourly and daily buckets are written into the new tenant ──
+
+
+def _older_buckets() -> list[Any]:
+    """Buckets of the archive before the raw cut-off (2026-10-09): two layers written, two too old, one duplicate.
+
+    At NOW 2026-10-11 12:00 the hourly retention's first day is 2024-10-12 (730 days, rounded up), the hourly cut-off
+    a day later, 2024-10-13; the daily cut-off is 2021-10-14 (1825 days).
+    """
+    return [
+        _reading("hourly", time=datetime(2026, 5, 1, 13, 0, tzinfo=UTC), avg_value=18.0),
+        _reading("hourly", time=datetime(2025, 3, 2, 7, 0, tzinfo=UTC), avg_value=12.0),
+        _reading("hourly", time=datetime(2025, 3, 2, 7, 0, tzinfo=UTC), avg_value=12.0),  # named twice
+        _reading("hourly", time=datetime(2024, 10, 12, 23, 0, tzinfo=UTC)),  # the day of overlap: written (S1)
+        _reading("hourly", time=datetime(2024, 10, 11, 23, 0, tzinfo=UTC)),  # before the hourly retention's first day
+        _reading("daily", time=datetime(2023, 1, 1, tzinfo=UTC), sample_count=1440),
+        _reading("daily", time=datetime(2024, 10, 12, tzinfo=UTC)),  # written: before the hourly cut-off
+        _reading("daily", time=datetime(2024, 10, 13, tzinfo=UTC)),  # rebuilt from the written hourly buckets
+        _reading("daily", time=datetime(2021, 10, 13, tzinfo=UTC)),  # before the daily cut-off
+        _reading("hourly", time=datetime(2026, 5, 1, 14, 0, tzinfo=UTC), sensor_key="sen-gone"),
+    ]
+
+
+def _aggregates_archive() -> bytes:
+    return _archive_bytes(collections={"sensors": [_SENSOR_ROW]}, readings=[*_garden_readings(), *_older_buckets()])
+
+
+class TestTheImportWritesTheArchivedBuckets:
+    def test_buckets_of_their_layer_are_written_and_the_rest_is_counted(self, world, monkeypatch) -> None:
+        """acceptance-1, -2 (unit) — the layers, the mapping, every reason, and the daily refresh's period."""
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+        hourly, daily = readings.buckets["hourly"], readings.buckets["daily"]
+        assert sorted((b.bucket, b.avg_value) for b in hourly) == [
+            (datetime(2024, 10, 12, 23, 0, tzinfo=UTC), 20.0),
+            (datetime(2025, 3, 2, 7, 0, tzinfo=UTC), 12.0),
+            (datetime(2026, 5, 1, 13, 0, tzinfo=UTC), 18.0),
+        ]
+        assert sorted((b.bucket, b.sample_count) for b in daily) == [
+            (datetime(2023, 1, 1, tzinfo=UTC), 1440),
+            (datetime(2024, 10, 12, tzinfo=UTC), 60),
+        ]
+        new_sensor = {row.sensor_key for row in readings.written}
+        assert {b.sensor_key for b in hourly + daily} == new_sensor != {"sen-1"}
+        assert {b.tenant_key for b in hourly + daily} == {finished.target_tenant_key}
+        report = finished.report
+        assert (report["readings:hourly"], report["readings:daily"]) == (3, 2)
+        assert (report["rebuilt:readings:hourly"], report["rebuilt:readings:daily"]) == (1, 3)
+        assert report["skipped:readings:hourly:before_cutoff"] == report["skipped:readings:daily:before_cutoff"] == 1
+        assert report["skipped:readings:hourly:unknown_sensor"] == 1
+        assert report["skipped:readings:hourly:duplicate"] == 1
+        assert report["readings:raw"] == 4
+        # One refresh: the hours from the raw cut-off on; the days over everything written, but only from the hourly
+        # cut-off on — the day of overlap (2024-10-12) keeps its archived daily bucket (F-34 review S1).
+        assert readings.refreshed == [
+            (datetime(2026, 10, 9, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC))
+        ]
+        assert readings.daily_refreshed == [
+            (datetime(2024, 10, 13, 0, 0, tzinfo=UTC), datetime(2026, 10, 10, 6, 0, tzinfo=UTC))
+        ]
+
+    def test_the_cut_offs_follow_the_installations_hourly_and_daily_retention(self, world, monkeypatch) -> None:
+        """acceptance-2 — retentions read from the target: 200 hourly days leave the 2026 bucket only."""
+        readings = _ImportedReadings(
+            world.imports, hourly_retention=timedelta(days=200), daily_retention=timedelta(days=1000)
+        )
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert [b.bucket for b in readings.buckets["hourly"]] == [datetime(2026, 5, 1, 13, 0, tzinfo=UTC)]
+        # The hourly cut-off moved to 2026-03-27: the days before it are written from the archive down to the
+        # daily cut-off (2024-01-17) — the 2024-10-12/-13 days, not 2023-01-01.
+        assert sorted(b.bucket for b in readings.buckets["daily"]) == [
+            datetime(2024, 10, 12, tzinfo=UTC),
+            datetime(2024, 10, 13, tzinfo=UTC),
+        ]
+        assert finished.report["skipped:readings:hourly:before_cutoff"] == 4
+        assert finished.report["skipped:readings:daily:before_cutoff"] == 2
+
+    def test_an_archive_without_buckets_does_not_depend_on_the_layout(self, world, monkeypatch) -> None:
+        """F-34 review N3 — raw rows only: no bucket is written, so a changed layout does not refuse the import."""
+        readings = _ImportedReadings(world.imports)
+        readings.layout_problem = "sensor_hourly does not read only materialised buckets"
+        service = _writing(world, monkeypatch, readings=readings)
+        archive = _archive_bytes(
+            collections={"sensors": [_SENSOR_ROW]}, readings=[r for r in _garden_readings() if r.series == "raw"]
+        )
+
+        finished = _run(service, archive, OWNER_MAPPING)
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+        assert ("layout", "readings") not in readings.phases
+        assert finished.report["readings:raw"] == 4
+
+    def test_an_unreadable_daily_policy_fails_only_an_archive_with_daily_rows(self, world, monkeypatch) -> None:
+        """F-34 review 2 N1 — ``drop_created_before`` on sensor_daily: its age cannot be read. An archive with raw rows
+        only does not need it and completes; one with daily rows fails before any reading is written."""
+        readings = _ImportedReadings(world.imports)
+        readings.daily_unreadable = True
+        service = _writing(world, monkeypatch, readings=readings)
+        raw_only = _archive_bytes(
+            collections={"sensors": [_SENSOR_ROW]}, readings=[r for r in _garden_readings() if r.series == "raw"]
+        )
+
+        finished = _run(service, raw_only, OWNER_MAPPING)
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+        assert finished.report["readings:raw"] == 4
+
+    def test_an_unreadable_daily_policy_fails_an_archive_with_daily_rows_before_writing(
+        self, world, monkeypatch
+    ) -> None:
+        readings = _ImportedReadings(world.imports)
+        readings.daily_unreadable = True
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+        assert readings.written == [] and readings.buckets == {"hourly": [], "daily": []}
+
+    def test_a_layout_the_import_does_not_know_fails_before_any_reading_is_written(self, world, monkeypatch) -> None:
+        """acceptance-5 (unit) — the check runs first in the readings phase; the tenant is rolled back."""
+        readings = _ImportedReadings(world.imports)
+        readings.layout_problem = "sensor_hourly does not read only materialised buckets"
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+        assert readings.phases == [("layout", "readings")]
+        assert readings.written == [] and readings.buckets == {"hourly": [], "daily": []}
+        assert world.tenant_service.erased
+
+    def test_a_failure_after_the_buckets_were_written_rolls_the_tenant_back(self, world, monkeypatch) -> None:
+        readings = _ImportedReadings(world.imports)
+
+        def broken(**_periods: Any) -> None:
+            raise RuntimeError("the time-series database went away")
+
+        monkeypatch.setattr(readings, "refresh_imported_periods", broken)
+        service = _writing(world, monkeypatch, readings=readings)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+        assert readings.buckets["hourly"] and world.tenant_service.erased
+
+    def test_every_bucket_write_follows_a_heartbeat_in_the_readings_phase(self, world, monkeypatch) -> None:
+        """SEC-001 — the ownership check runs before each write; the phase is ``readings`` throughout."""
+        readings = _ImportedReadings(world.imports)
+        service = _writing(world, monkeypatch, readings=readings)
+        beats: list[str] = []
+        touch = service._touch_import
+
+        def counted(claimed: Any) -> Any:
+            beats.append("beat")
+            readings.phases.append(("beat", None))
+            return touch(claimed)
+
+        monkeypatch.setattr(service, "_touch_import", counted)
+
+        finished = _run(service, _aggregates_archive(), OWNER_MAPPING)
+
+        assert finished.status == "completed"
+        steps = [step for step, _phase in readings.phases]
+        for index, step in enumerate(steps):
+            if step.startswith(("write", "refresh")):
+                assert steps[index - 1] == "beat", steps
+        assert {phase for step, phase in readings.phases if step != "beat"} == {"readings"}
+        assert steps.count("write hourly") == steps.count("write daily") == steps.count("refresh") == 1
