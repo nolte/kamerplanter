@@ -9,44 +9,53 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@3f4d5935f
+  agent_version: feature-consistency-reviewer@fdd939915
   findings:
     - kind: overlap
       target: F-19
       resolution: proceed
-      evidence: "failure-cause-class.md:57 (done): 'vorbelegt, wenn die Pflanze vorzeitig in die Schoss-Phase ging'; failure_cause_engine.py:123-129 unverändert; F-35 acceptance-6 weist dieselbe Vorbelegung über den Produktionsweg nach. Begründung in den Consistency notes."
+      evidence: "failure-cause-class.md:57 (done) sagt die Vorbelegung zu; failure_cause_engine.py:123-129 bleibt unverändert. F-35 acceptance-6 weist sie über den Produktionsweg nach und ergänzt zwei Negativfälle."
+      rationale: "F-35 baut die fehlende Voraussetzung (markierter Wechsel), nicht den Vorschlag ein zweites Mal; Absatz in den Consistency notes."
     - kind: drift
-      target: spec/req/REQ-003_Phasensteuerung.md:1459
-      resolution: revisit-after Edit acceptance-8 (Einschränkung auf das vorzeitige Schossen)
-      evidence: "D1 plant bolting (Reihenfolge 5) nach bud_break (:1458-1460), E2 nennt den Vernalisations-Trigger als 'Gate für: Biennial-bolting' (:1841); acceptance-8 sagt unqualifiziert 'nie die nächste Phase des automatischen Weiterlaufs' und 'kein Auslöser dorthin'. Der Agent schlug proceed mit Textkorrektur vor; die Planung führt es als Nacharbeit."
+      target: src/backend/app/domain/engines/phase_reachability.py:174
+      resolution: revisit-after Betreiberantwort "Bestandspflanzen der umgebundenen Arten umsetzen oder stehen lassen"
+      evidence: "acceptance-10 ('bleibt auflösbar') und acceptance-7 ('jede andere aktuelle Phase bleibt') erzeugen KIND_FOREIGN_SEQUENCE (:174-178), bei jedem Start gemeldet (seed_data.py:423-474). Die Pflanze läuft nicht weiter (phase_service.py:467-469); die Umsetz-Regel steht in v0040 (:21-24, :158-210)."
+      rationale: "Für Bestandspflanzen der elf Arten sind acceptance-4 und -5 nicht eindeutig prüfbar."
     - kind: drift
-      target: src/backend/app/domain/models/phase_sequence.py:58
-      resolution: revisit-after Edit Hook acceptance-2 (Eintrag statt Phasendefinition)
-      evidence: "is_terminal und allows_harvest stehen am PhaseSequenceEntry (:58-59), PhaseDefinition (:8-24) hat keines von beiden; der Hook zu acceptance-2 prüft 'phase definition (allows_harvest false, terminal)'."
+      target: src/backend/app/migrations/versions/v0040_repair_phase_bindings_and_placements.py:139
+      resolution: revisit-after Prüfung der Kanten has_phase_sequence gegen eine Datenbank und Edit acceptance-10
+      evidence: "v0040 (:139-156, :214-230) und report_binding_divergence (seed_data.py:313-420, Ausnahme nur manual :384) leiten das Ziel aus dem Resolver ab, der für einjährige und zweijährige Arten indoor_default liefert (phase_sequence_resolver.py:254-255). Abgeleitet: Spinat und Zwiebel können auf Bestandsinstallationen umgebunden sein, mit zweiter Kante aus seed_lifecycles_outdoor.py:49-63."
+      rationale: "Eine Bindung aus Steckbrief und Seed gilt dem Bericht als Abweichung, solange der Resolver nicht dasselbe sagt."
     - kind: drift
-      target: src/backend/app/domain/services/phase_service.py:396
-      resolution: revisit-after Betreiberantwort "Pflanzen auf der alten Spinat-Phase"
-      evidence: "_phase_position nimmt 'active.phase_key if active else plant.current_phase_key' (:396, ebenso :426); acceptance-7 lässt Verlaufseinträge unverändert, entfernt die alte Phase und setzt die Pflanze auf die neue - der offene Eintrag hielte den alten Schlüssel, der nicht mehr auflöst (phase_key_resolver.py:99)."
+      target: spec/knowledge/plants/spinacia_oleracea.md:22
+      resolution: proceed
+      evidence: "Die Zeile 'Lebenszyklus' ist lifecycle_configs.cycle_type (auch allium_cepa.md:22). Eine Phasensequenz steht nur als Prosa in helianthus_annuus.md:170 und viola_x_wittrockiana.md:176; einen Abschnitt 'Vorzeitiges Schossen' hat kein Steckbrief."
+      rationale: "acceptance-10 und -3 verlangen neue Steckbrief-Angaben; das Feld ist im Kriterium zu benennen."
     - kind: drift
-      target: src/backend/app/domain/engines/phase_transition_engine.py:132
-      resolution: revisit-after Betreiberantwort "Ablehnen oder nur nicht markieren?"
-      evidence: "Weg phases/router.py:65-74 -> phase_service.py:543-560 -> validate_transition :125-169 prüft nur Auflösbarkeit und Reihenfolge, keine Art, keine Sequenz; PHASE_NOT_IN_SEQUENCE gibt es nur beim Anlegen (plant_instance_service.py:588-601); force erlaubt rückwärts (:152-153)."
-    - kind: drift
-      target: src/backend/app/migrations/seed_data.py:239
-      resolution: revisit-after Betreiberantwort "Sequenz für Kohlrabi, Kopfkohl und Rucola" (nach Prüfung der übrigen acht Arten gegen eine Datenbank)
-      evidence: "'phase_sequence:' kommt nur in lifecycles_outdoor.yaml (53x) und als default in species.yaml:3100 vor; von den dreizehn stehen dort nur Spinat (:1683) und Zwiebel (:2524); alle anderen bindet seed_data.py:204-239 über phase_sequence_resolver.py:91,:254-255 an indoor_default. Abgeleitet, nicht gegen eine Datenbank geprüft."
+      target: src/backend/app/domain/engines/phase_key_resolver.py:88
+      resolution: proceed
+      evidence: "Bleibt die alte Wachstumsphase als Dokument, löst der Schlüssel auf (:88-97) und validate_transition nimmt ihn als Ziel an (phase_transition_engine.py:132-134). 'Nur als Bezeichnung lesbar' in acceptance-7 ist zu stark, passt aber zu Antwort 9."
+      rationale: "Halbsatz ergänzen; kein Widerspruch."
+    - kind: prior-art
+      target: src/frontend/src/pages/pflanzen/PhaseTransitionDialog.tsx:145
+      resolution: proceed
+      evidence: "Der Dialog kennt die aktuelle Phase nicht (Props :27-34), zeigt alle Einträge der Sequenz (:66-72, :130-134) und trägt den Schalter für die erzwungene Korrektur (:145-159)."
+      rationale: "acceptance-2 und -4 brauchen die aktuelle Phase als neue Eingabe; acceptance-2 nimmt die Korrektur aus 'Schossen' aus der Oberfläche."
     - kind: prior-art
       target: src/backend/app/domain/services/phase_service.py:483
       resolution: proceed
-      evidence: "resolve_sequence_auto_target :483-486 nimmt den nächsten Eintrag nach sequence_order; _is_last_phase nutzt max(order) (plant_instance_service.py:923); indoor_default endet auf nicht-terminalem ripening (phase_sequences.yaml:786-790); phase_role_map.py:113 bildet bolting auf die Rolle flowering ab."
+      evidence: "resolve_sequence_auto_target nimmt den nächsten Eintrag nach sequence_order (:483-486), _is_last_phase nutzt max(order) (plant_instance_service.py:923); PhaseSequenceEntry (phase_sequence.py:52-62) kennt kein 'außerhalb des Pfads'."
+      rationale: "Unverändert aus dem zweiten Lauf; acceptance-8 macht das neue Konzept beobachtbar."
     - kind: prior-art
-      target: src/backend/app/migrations/seed_data/species.yaml:2874
+      target: src/backend/app/migrations/seed_data/phase_sequences.yaml:595
       resolution: proceed
-      evidence: "lifecycle_overrides (:2874), gelesen in seed_data.py:768-771 in der Schleife über die Arten aus species.yaml; Rote Bete steht in adventskalender.yaml:152, Knollensellerie in plant_info.yaml:158 - ob der Mechanismus Arten aus anderen Seed-Dateien erreicht, ist nicht geprüft."
+      evidence: "Tag vegetable tragen annual_harvest (:595-627) und perennial_harvest_veg (:511-519). biennial_vernalization (:678-712) hat im ersten Jahr keine Erntephase und wird mit Pastinake geteilt (lifecycles_outdoor.yaml:1578), annual_harvest mit Bohnenkraut (:1528)."
+      rationale: "Für die zweijährigen Arten ist eine neue geteilte Vorlage wahrscheinlich."
     - kind: prior-art
-      target: project/requirements/req003-lifecycle-engine.md:75
+      target: F-36
       resolution: proceed
-      evidence: "R6 (:75-77): 'WHEN a vegetative -> bolting transition occurs under stress conditions, the engine SHALL mark it is_premature=true (E6)'; :151 nennt die Spinat-Photoperioden-Regel. acceptance-1 ändert nur REQ-003, R6 bliebe danach veraltet."
+      evidence: "species-kc-plant-type-stage.md:47 und :57 (draft, R-27): die Tabelle Phase → Saisonstufe muss jeden Phasenschlüssel aus phase_sequences.yaml abdecken; :46 führt ebenfalls Steckbrief → Seed → Migration für jede Art."
+      rationale: "Kopplung und gleiche Dateien, kein gemeinsames Kriterium; wer später landet, zieht die Phase bolting nach."
 ---
 
 ## Description
@@ -66,7 +75,11 @@ festgehalten, aus welchen Phasen ein vorzeitiges Schossen beginnen kann. Für
 diese Arten — und nur für sie — bietet der Phasenwechsel-Dialog in einer
 dieser Phasen zusätzlich „Schossen (vorzeitig)“ an. Setzt der Nutzer die
 Pflanze dorthin, trägt der Phasenverlauf die Markierung, und der Ausfall-Dialog
-schlägt „Schossen“ als Ursache vor. Kamerplanter löst das Schossen nie selbst
+schlägt „Schossen“ als Ursache vor. Ein Wechsel nach „Schossen“ für eine
+andere Art oder aus einer anderen Phase bleibt über die API möglich wie
+heute; er wird nur nicht als vorzeitig markiert und löst keinen Vorschlag aus.
+Die Arten der Liste, die heute an der Sequenz `indoor_default` hängen, werden
+zuerst an passende Gemüse-Sequenzen gebunden. Kamerplanter löst das Schossen nie selbst
 aus: Es bleibt eine Markierung des Handwechsels, ohne Schwellenwerte. Dreizehn
 Arten sind aufgenommen: Spinat, Salat, Radieschen, Koriander, Rucola,
 Knollenfenchel, Rote Bete, Sellerie, Knollensellerie, Zwiebel, Möhre, Kohlrabi
@@ -74,27 +87,29 @@ und Kopfkohl.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** REQ-003 E6 beschreibt das vorzeitige Schossen im Phasensequenz-Modell, bevor Seed-Daten geändert werden: die Phase `bolting` außerhalb des linearen Pfads, je Art die Phasen, aus denen ein vorzeitiges Schossen beginnen kann, die Markierung allein durch den Handwechsel (kein automatischer Auslöser, keine Schwellenwerte), die Abgrenzung zum planmäßigen Schossen zweijähriger Arten und die dreizehn Arten. Der Text spricht nicht mehr von einer Übergangsregel `vegetative → bolting`; der Verweis in E5 (Vorbelegung der Ausfallursache `bolting`) stimmt mit dem neuen Text überein.
-- [ ] **acceptance-2** Je Art ist lesbar festgehalten, aus welchen Phasen ein vorzeitiges Schossen beginnen kann; eine Art ohne Angabe kennt kein vorzeitiges Schossen. Eine Angabe, die eine Phase nennt, die nicht zur Phasensequenz der Art gehört, oder die die Ruhephase (`dormancy`) nennt, wird beim Speichern abgelehnt. Die Phase „Schossen“ ist eine Systemphase mit deutscher und englischer Bezeichnung. Als vorzeitiges Schossen liegt sie außerhalb des linearen Pfads: Sie erlaubt keine Ernte, und aus ihr führt kein Wechsel in eine andere Phase. Das planmäßige Schossen zweijähriger Arten (REQ-003 D1, mit der Folgephase Blüte) bleibt davon unberührt.
+- [ ] **acceptance-1** REQ-003 E6 beschreibt das vorzeitige Schossen im Phasensequenz-Modell, bevor Seed-Daten geändert werden: die Phase `bolting` außerhalb des linearen Pfads, je Art die Phasen, aus denen ein vorzeitiges Schossen beginnen kann, die Markierung allein durch den Handwechsel (kein automatischer Auslöser, keine Schwellenwerte), die Abgrenzung zum planmäßigen Schossen zweijähriger Arten und die dreizehn Arten; er sagt auch, dass ein Wechsel nach „Schossen“ außerhalb dieser Angaben nicht abgelehnt, sondern nur nicht markiert wird. Der Text spricht nicht mehr von einer Übergangsregel `vegetative → bolting`; der Verweis in E5 (Vorbelegung der Ausfallursache `bolting`) stimmt mit dem neuen Text überein, und R6 im Anforderungs-Artefakt (`project/requirements/req003-lifecycle-engine.md`) ist nachgezogen.
+- [ ] **acceptance-2** Je Art ist lesbar festgehalten, aus welchen Phasen ein vorzeitiges Schossen beginnen kann; eine Art ohne Angabe kennt kein vorzeitiges Schossen. Eine Angabe, die eine Phase nennt, die nicht zur Phasensequenz der Art gehört, oder die die Ruhephase (`dormancy`) nennt, wird beim Speichern abgelehnt. Die Phase „Schossen“ ist eine Systemphase mit deutscher und englischer Bezeichnung. Als vorzeitiges Schossen liegt sie außerhalb des linearen Pfads: Sie ist keine Erntephase, der Dialog bietet aus ihr keinen weiteren Phasenwechsel an, und der automatische Weiterlauf setzt sie nicht fort. Das planmäßige Schossen zweijähriger Arten (REQ-003 D1, mit der Folgephase Blüte) bleibt davon unberührt.
 - [ ] **acceptance-3** Genau die dreizehn Arten tragen die Angabe in den Seed-Daten (Gleichheit mit der ausgeschriebenen Liste, keine Teilmenge), jede mit einem Steckbrief-Abschnitt „Vorzeitiges Schossen“ als Quelle (Auslöser, Belegklasse). Blatt- und Krautkulturen nennen die vegetative Phase und jede Phase, in der geerntet wird (Spinat: `vegetative` und `ripening`); zweijährige Arten nennen nur Phasen des ersten Jahres. Kein Schwellenwert wird gesetzt; die kritische Tageslänge des Spinats (13 h) bleibt an seinem Lebenszyklus. Das Seed-Schema lehnt eine Angabe außerhalb dieser Regeln ab.
 - [ ] **acceptance-4** Steht eine Pflanze einer dieser Arten in einer der genannten Phasen, bietet der Phasenwechsel-Dialog zusätzlich „Schossen (vorzeitig)“ an, sichtbar abgesetzt von den Phasen des linearen Pfads und mit einem Satz, was die Wahl bedeutet (Ende des Erntefensters). Für jede andere Art und in jeder anderen Phase erscheint der Eintrag nicht. Beschriftungen DE + EN.
-- [ ] **acceptance-5** Setzt der Nutzer eine solche Pflanze aus einer der genannten Phasen nach „Schossen“, trägt der neue Eintrag des Phasenverlaufs `is_premature: true`. Ein Wechsel nach „Schossen“ für eine Art ohne Angabe oder aus einer nicht genannten Phase wird abgelehnt wie jeder Wechsel in eine Phase außerhalb der Sequenz. Aus „Schossen“ führt kein Wechsel in eine andere Phase; die Pflanze kann geerntet, entfernt oder als Ausfall erfasst werden.
-- [ ] **acceptance-6** Nach dem Handwechsel aus der Erntephase nach „Schossen“ schlägt der Ausfall-Dialog für eine Salat-Pflanze und für eine Spinat-Pflanze die Ursache „Schossen“ vor; für eine Zwiebel auf ihrem planmäßigen Weg (`dormancy → flowering`) schlägt er nichts vor. Nachgewiesen ist das über den Weg der Produktion: echte Datenzugriffsschicht, Pflanze mit einem Phasenschlüssel ihrer Phasensequenz, Wechsel und Abfrage über die API — ohne nachgestelltes Repository und ohne Schlüssel der alten Wachstumsphasen.
-- [ ] **acceptance-7** Eine bestehende Installation hat nach der Migration die Phase „Schossen“ und die Angaben der dreizehn Arten; ein zweiter Lauf ändert nichts. Die bisherige Spinat-Regel (`vegetative → bolting`, `photoperiod_based`) und die alte Wachstumsphase `bolting` des Spinats bestehen danach nicht mehr als zweiter Weg. Bestehende Einträge des Phasenverlaufs bleiben unverändert. Eine Pflanze, die auf der alten Spinat-Phase `bolting` steht, steht danach auf der neuen Phase „Schossen“; die aktuelle Phase jeder anderen Pflanze bleibt, wie sie ist.
-- [ ] **acceptance-8** Kein automatischer Lauf setzt eine Pflanze nach „Schossen“: Weder die Seed-Daten noch die Phasensequenzen enthalten einen Auslöser dorthin, „Schossen“ ist nie die nächste Phase des automatischen Weiterlaufs und zählt nicht als letzte Phase einer Sequenz; ein Test hält das fest, solange keine Betreiberentscheidung etwas anderes sagt. Die bisherigen E6-Tests, die mit einem nachgestellten Repository und Schlüsseln der alten Wachstumsphasen grün waren, sind durch Tests ersetzt, die rot werden, wenn die Markierung im Weg der Produktion nicht ankommt.
+- [ ] **acceptance-5** Setzt der Nutzer eine solche Pflanze aus einer der genannten Phasen nach „Schossen“, trägt der neue Eintrag des Phasenverlaufs `is_premature: true`. Ein Wechsel nach „Schossen“ für eine Art ohne Angabe oder aus einer nicht genannten Phase wird angenommen wie heute (kein 422), trägt aber `is_premature: false` und löst keinen Vorschlag aus. F-35 führt keine neue Ablehnung eines Phasenwechsels ein; was die API heute annimmt, nimmt sie weiter an, auch die erzwungene Korrektur (`force`) aus „Schossen“ heraus. Eine Pflanze in „Schossen“ kann wie jede andere beendet werden (Grund „geerntet“, entfernt oder als Ausfall erfasst).
+- [ ] **acceptance-6** Nach dem Handwechsel aus der Erntephase nach „Schossen“ schlägt der Ausfall-Dialog für eine Salat-Pflanze und für eine Spinat-Pflanze die Ursache „Schossen“ vor; für eine Pflanze einer nicht aufgenommenen Art, die über die API nach „Schossen“ gesetzt wurde, und für eine Spinat-Pflanze, die aus einer nicht genannten Phase dorthin gesetzt wurde, schlägt er nichts vor. Nachgewiesen ist das über den Weg der Produktion: echte Datenzugriffsschicht, Pflanze mit einem Phasenschlüssel ihrer Phasensequenz, Wechsel und Abfrage über die API — ohne nachgestelltes Repository und ohne Schlüssel der alten Wachstumsphasen.
+- [ ] **acceptance-7** Eine bestehende Installation hat nach der Migration die Phase „Schossen“ und die Angaben der dreizehn Arten; ein zweiter Lauf ändert nichts. Die bisherige Spinat-Regel (`vegetative → bolting`, `photoperiod_based`) besteht danach nicht mehr, und weder Dialog noch automatischer Lauf führen in die alte Wachstumsphase `bolting` des Spinats; sie bleibt nur als Bezeichnung für abgeschlossene Verlaufseinträge lesbar. Eine Pflanze, die auf der alten Spinat-Phase steht, steht danach auf der neuen Phase „Schossen“ mit der Markierung: Die Migration schließt ihren offenen Verlaufseintrag ab, wie es jeder Phasenwechsel tut, und legt einen neuen Eintrag der Phase „Schossen“ mit `is_premature: true` an. Bestehende Verlaufseinträge bleiben erhalten und werden nicht umgeschrieben (Phase, Beginn und Markierung bleiben, wie sie sind). Die aktuelle Phase jeder anderen Pflanze bleibt, wie sie ist.
+- [ ] **acceptance-8** Kein automatischer Lauf setzt eine Pflanze vorzeitig nach „Schossen“: Weder die Seed-Daten noch die Phasensequenzen enthalten einen Auslöser für das vorzeitige Schossen, und als Phase außerhalb des linearen Pfads ist es nie die nächste Phase des automatischen Weiterlaufs und zählt nicht als letzte Phase einer Sequenz; ein Test hält das fest, solange keine Betreiberentscheidung etwas anderes sagt. Das planmäßige Schossen zweijähriger Arten als Eintrag des linearen Pfads (REQ-003 D1, E2) ist davon nicht erfasst. Die bisherigen E6-Tests, die mit einem nachgestellten Repository und Schlüsseln der alten Wachstumsphasen grün waren, sind durch Tests ersetzt, die rot werden, wenn die Markierung im Weg der Produktion nicht ankommt.
 - [ ] **acceptance-9** Die Nutzerdoku (DE + EN) beschreibt, für welche Arten und in welchen Phasen „Schossen (vorzeitig)“ angeboten wird, dass Kamerplanter es nicht selbst erkennt, und was danach im Ausfall-Dialog vorgeschlagen wird.
+- [ ] **acceptance-10** Bevor die Angaben aus acceptance-3 gesetzt werden, hängt keine der dreizehn Arten mehr an der Sequenz `indoor_default`: Jede Art der Liste, die heute dort landet (nach dem Seed-Code alle außer Spinat und Zwiebel, darunter Kohlrabi, Kopfkohl, Rucola und Salat), ist an eine passende Gemüse-Sequenz gebunden. Die Bindung steht im Steckbrief der Art (Lebenszyklus) und ist von dort in die Seed-Daten übernommen; zweijährige Arten bekommen eine Sequenz, in der das erste Jahr von Ruhe und Blüte getrennt ist. Eine bestehende Installation hat die neue Bindung nach der Migration; die aktuelle Phase vorhandener Pflanzen dieser Arten bleibt auflösbar.
 
 ## Test hooks
 
 - **acceptance-1** — spec diff review of `spec/req/REQ-003_Phasensteuerung.md` (E6 `:1920-1929`, E5 `:1883-1886`, `:1910-1911`, version line) — pending
-- **acceptance-2** — unit tests of the model validation (phase outside the species' sequence, `dormancy`, empty list); API test reading the field; unit test of the phase definition (`allows_harvest` false, terminal) — pending
+- **acceptance-2** — unit tests of the model validation (phase outside the species' sequence, `dormancy`, empty list); API test reading the field; unit test of the sequence entry that carries premature bolting (`allows_harvest` false at `PhaseSequenceEntry`, `phase_sequence.py:58-59`; not offered as a source in the dialog, not continued by the auto-advance) — pending
 - **acceptance-3** — unit test over the seed files: the set of species with the entry equals the written-out list of thirteen; per species the start phases follow the rule (harvest phases of leaf crops, first-year phases of biennials, never `dormancy`); schema validation red for a violating entry; Steckbrief sections present (`spec/knowledge/plants/`) — pending
 - **acceptance-4** — vitest on `PhaseTransitionDialog` (listed species in a listed phase: entry shown and set apart; other species / other phase: absent); i18n completeness check; E2E on the dialog for one species — pending
-- **acceptance-5** — unit tests of `PhaseTransitionEngine` driven by sequence-entry keys (premature flag set; refusal for a species without the entry and from an unlisted phase — new behaviour, `validate_transition` `:132-169` checks resolvability and order only; no transition out of bolting) — pending
-- **acceptance-6** — integration test against a real ArangoDB (CI tier): seeded lettuce and spinach, plant on a `PhaseSequenceEntry` key, `POST` transition to bolting, `GET termination-options` → `suggested_cause = bolting`; onion `dormancy → flowering` → no suggestion. No `MagicMock` repository, no `GrowthPhase` key — pending
-- **acceptance-7** — migration test: run twice (idempotent), spinach's legacy rule and legacy phase gone, a plant on the legacy `bolting` key moved to the new phase, phase history and every other `current_phase_key` unchanged — pending
-- **acceptance-8** — guard test: no trigger leads to bolting (seed files and phase sequences); `check_auto_transitions` and `resolve_sequence_auto_target` (`phase_service.py:483-486`) never yield bolting, `_is_last_phase` (`plant_instance_service.py:923`) ignores it; the replaced E6 tests fail when `_is_premature` reads the legacy key-space (falsification recorded in the PR) — pending
+- **acceptance-5** — unit tests of `PhaseTransitionEngine` driven by sequence-entry keys (premature flag set for a listed species from a listed phase; a species without the entry and an unlisted phase: accepted as today, `is_premature` false; `validate_transition` `:132-169` unchanged in what it accepts, `force` out of bolting as today) — pending
+- **acceptance-6** — integration test against a real ArangoDB (CI tier): seeded lettuce and spinach, plant on a `PhaseSequenceEntry` key, `POST` transition to bolting, `GET termination-options` → `suggested_cause = bolting`; a plant of an unlisted species moved to bolting through the API and a spinach plant moved there from an unlisted phase → no suggestion (red when the marker is set outside the list). No `MagicMock` repository, no `GrowthPhase` key — pending
+- **acceptance-7** — migration test: run twice (idempotent), spinach's legacy rule gone, the legacy phase no target of dialog or auto-advance but still resolvable for closed history entries, a plant on the legacy `bolting` key has its open entry closed and a new entry on the new phase with `is_premature` true, every closed history entry byte-identical, every other `current_phase_key` unchanged — pending
+- **acceptance-8** — guard test: no trigger leads to premature bolting (seed files and phase sequences); `check_auto_transitions` and `resolve_sequence_auto_target` (`phase_service.py:483-486`) never yield the off-path bolting entry, `_is_last_phase` (`plant_instance_service.py:923`) ignores it; a planned bolting entry on the linear path of a biennial sequence is not covered by the guard; the replaced E6 tests fail when `_is_premature` reads the legacy key-space (falsification recorded in the PR) — pending
 - **acceptance-9** — `mkdocs build --strict` + doc review (DE + EN) — pending
+- **acceptance-10** — unit test over the seed files: none of the thirteen species resolves to `indoor_default` (`phase_sequence_resolver.py:254-255`), each binding equals the Steckbrief (`spec/knowledge/plants/`); migration test: rebinding is idempotent and every existing plant's `current_phase_key` still resolves — pending
 
 ## Consistency notes
 
@@ -178,27 +193,104 @@ consistency_check:
       evidence: "R6: 'WHEN a vegetative -> bolting transition occurs under stress conditions, the engine SHALL mark it is_premature=true (E6)' - ein Anforderungs-Artefakt zu E6 existiert; F-35 ändert es (Markierung von Hand, auch aus ripening)."
 ```
 
+### Re-run 2026-12-10, dritter Lauf
+
+Lauf von `feature-consistency-reviewer@fdd939915` gegen den Arbeitsbaum auf `fdd939915`, nur lesend, kein Test gelaufen. „Belegt“ heißt: vom Agenten an der genannten Stelle gelesen. Fundstellen in dieser Datei sind die des Arbeitsbaums vor diesem Eintrag.
+
+Auslöser: Betreiberantworten 9 bis 11, Änderung der Kriterien 1, 2, 5, 6, 7, 8 und neues Kriterium 10.
+
+**Verdikt des Agenten: kein Gate-Blocker, aber F-35 noch nicht auf `ready` setzen.** Die einzige Überschneidung (F-19) trägt `proceed`, die Begründung trifft weiter zu (unten). Ein Punkt des Kriterien-Vertrags ist neu, entsteht durch acceptance-10 und braucht den Betreiber.
+
+**Der offene Punkt (belegt, aus dem Code abgeleitet, nicht gegen eine Datenbank geprüft).** acceptance-10 („Phase bleibt auflösbar“) und acceptance-7 („die aktuelle Phase jeder anderen Pflanze bleibt, wie sie ist“) schreiben zusammen einen Zustand fest, den der Code als Defekt führt: Nach dem Umbinden steht jede vorhandene Pflanze der elf Arten auf einem Eintrag von `indoor_default`, während ihre Art an eine andere Sequenz gebunden ist. Das ist `KIND_FOREIGN_SEQUENCE` (`phase_reachability.py:174-178`), bei jedem Start auf Fehler-Niveau gemeldet (`seed_data.py:423-474`); die Pflanze läuft nicht mehr automatisch weiter (`phase_service.py:467-469`). Für diese Pflanzen sind acceptance-4 und -5 nicht eindeutig prüfbar. Der Code hat eine fertige Umsetz-Regel (v0040: gleicher Phasenname, sonst verstrichene Tage, rückdatiertes `entered_at`; `:21-24`, `:158-210`); sie widerspräche dem letzten Satz von acceptance-7.
+
+**Die fünf Punkte des zweiten Laufs sind erledigt.** (1) acceptance-8 gegen acceptance-2 und REQ-003 D1/E2: acceptance-8 ist auf das vorzeitige Schossen eingeschränkt. (2) acceptance-7 erfüllbar: offenen Eintrag abschließen und neuen mit `is_premature: true` anlegen ist mit `_phase_position` verträglich (`phase_service.py:396`, `:426`). (3) acceptance-5: „angenommen wie heute“ entspricht `validate_transition` (`phase_transition_engine.py:125-169`). (4) Der Hook zu acceptance-2 nennt `PhaseSequenceEntry`. (5) Die Sequenz-Frage ist als Kriterium erledigt (acceptance-10 gilt für alle dreizehn); die Zahl elf bleibt abgeleitet.
+
+**Kein Widerspruch mehr zwischen acceptance-2, -5 und -8 (belegt).** „Keine Erntephase“ und „beenden mit Grund geerntet“ sind getrennt; „Dialog bietet nichts an“ und „`force` über die API“ betreffen verschiedene Oberflächen. Der Dialog kennt heute die aktuelle Phase nicht, zeigt alle Einträge und trägt selbst den Korrektur-Schalter (`PhaseTransitionDialog.tsx:27-34`, `:66-72`, `:145-159`); acceptance-2 nimmt dem Nutzer damit die Korrektur eines Fehlklicks in der Oberfläche. Der Negativfall aus acceptance-6 kann rot werden (Bohnenkraut teilt `annual_harvest` mit dem Spinat und ist der natürliche Testfall).
+
+**Nacharbeit ohne Betreiber (kein Blocker):**
+
+1. **Bindung gegen den Resolver.** `report_binding_divergence` (`seed_data.py:313-420`, Ausnahme nur `bound_by: manual`) und v0040 (`:139-156`, `:214-230`) leiten das Ziel aus dem Resolver ab, der für ein- und zweijährige Arten `indoor_default` liefert (`phase_sequence_resolver.py:254-255`). Eine Bindung aus Steckbrief und Seed gilt dem Bericht als Abweichung. Abgeleitet: Auf einer Installation, auf der v0040 lief, können auch Spinat und Zwiebel auf `indoor_default` zeigen, mit zweiter Kante aus dem Seed (`seed_lifecycles_outdoor.py:49-63`); `get_sequence_by_species` nimmt die erste (`phase_sequence_repository.py:132-138`). acceptance-10 sollte sagen, dass Resolver oder Bericht nach der Migration dieselbe Sequenz nennen; der Migrationstest deckt „Spinat oder Zwiebel auf `indoor_default`“ und „zwei Kanten“ ab.
+2. **Steckbrief-Format.** Die Zeile „Lebenszyklus“ ist der `cycle_type` (`spinacia_oleracea.md:22`); eine Phasensequenz steht nur als Prosa in zwei anderen Steckbriefen, einen Abschnitt „Vorzeitiges Schossen“ hat keiner. acceptance-10 sollte das neue Feld benennen.
+3. **Arten ohne wissenschaftlichen Namen.** Drei Zuordnungen der Liste sind nicht eindeutig: Knollenfenchel (`Foeniculum vulgare`, `species.yaml:646`), Radieschen (`Raphanus sativus`, `:962`, auch „Rettich“), Sellerie (`:762`) gegen Knollensellerie (`plant_info.yaml:158`). Der Review nennt die Namen (`:82-95`).
+4. **acceptance-7, „nur als Bezeichnung lesbar“** ist zu stark: Bleibt das alte Phasendokument bestehen, nimmt die API den alten Schlüssel weiter als Ziel an (`phase_key_resolver.py:88-97`). Das passt zu Antwort 9; ein Halbsatz genügt.
+5. **Risks.** Ein Schoss-Eintrag in einer geteilten Vorlage trifft nicht aufgenommene Arten (Bohnenkraut auf `annual_harvest`, Pastinake auf `biennial_vernalization`); in diesem Change unter „Risks“ ergänzt.
+6. **Vorhandene Sequenzen.** Den Tag `vegetable` tragen `annual_harvest` und `perennial_harvest_veg`; `biennial_vernalization` hat im ersten Jahr keine Erntephase. Für die zweijährigen Arten ist eine neue geteilte Vorlage wahrscheinlich.
+7. **Atomarität.** Die Kriterien 2, 5, 7, 8 und 10 bündeln je drei bis fünf Prüfungen; nicht als Sperre gewertet.
+
+**Überschneidung mit F-19 (overlap, proceed) — Begründung.** F-19 (`done`) hat die Ursache „Schossen“ und ihren Vorschlag geliefert (`failure-cause-class.md:57`). Der Vorschlag hängt an einem offenen Verlaufseintrag mit Phasenname `bolting` und `is_premature` (`failure_cause_engine.py:125-128`). Diese Voraussetzung ist im Produktionsweg nicht erreichbar: Die Engine liest die Markierung aus den Regeln der alten Wachstumsphasen (`phase_transition_engine.py:115-123`), die Pflanze steht aber auf einem Sequenz-Eintrag. F-35 baut genau diese Voraussetzung (Phase, Angabe je Art, Markierung beim Handwechsel) und lässt `failure_cause_engine.py` unberührt. acceptance-6 weist dasselbe Verhalten erstmals über die echte Kette nach und fügt zwei Negativfälle hinzu. Zusammenlegen geht nicht, weil F-19 abgeschlossen ist; Ersetzen wäre falsch, weil F-19s übrige Kriterien nicht berührt werden. Aus der Kopplung bleibt eine Pflicht: acceptance-1 ändert REQ-003 E5, und F-19s Guard `test_req003_e5_failure_cause_matches_spec.py` muss dabei grün bleiben (Guard vom Agenten nicht gelesen).
+
+**F-36 (prior-art, proceed).** Keine Überschneidung im Sinn der Spec, weil kein Kriterium übereinstimmt. Kopplung: F-36 acceptance-4 verlangt für jeden Phasenschlüssel der Seed-Sequenzen genau eine Saisonstufe; wer später landet, zieht die Phase `bolting` und jede neue Vorlage nach (unter „Risks“ ergänzt).
+
+**Vom Agenten nicht geprüft (nicht belegt).** Jede Datenbank; die Reihenfolge von Seed und Migrationen im Framework; ob `report_binding_divergence` die 53 Bindungen aus `lifecycles_outdoor.yaml` heute schon meldet; `check_auto_transitions` außerhalb von `:200-298`; der Lebenszyklus-Block für Knollensellerie; REQ-003 im Volltext; Steckbriefe im Volltext; der F-19-Guard; Issue #3152; das Frontend außer dem Dialog; 33 Feature-Dateien im Volltext.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@3f4d5935f
+  findings:
+    - kind: overlap
+      target: F-19
+      resolution: proceed
+      evidence: "failure-cause-class.md:57 (done): 'vorbelegt, wenn die Pflanze vorzeitig in die Schoss-Phase ging'; failure_cause_engine.py:123-129 unverändert; F-35 acceptance-6 weist dieselbe Vorbelegung über den Produktionsweg nach. Begründung in den Consistency notes."
+    - kind: drift
+      target: spec/req/REQ-003_Phasensteuerung.md:1459
+      resolution: revisit-after Edit acceptance-8 (Einschränkung auf das vorzeitige Schossen)
+      evidence: "D1 plant bolting (Reihenfolge 5) nach bud_break (:1458-1460), E2 nennt den Vernalisations-Trigger als 'Gate für: Biennial-bolting' (:1841); acceptance-8 sagt unqualifiziert 'nie die nächste Phase des automatischen Weiterlaufs' und 'kein Auslöser dorthin'. Der Agent schlug proceed mit Textkorrektur vor; die Planung führt es als Nacharbeit."
+    - kind: drift
+      target: src/backend/app/domain/models/phase_sequence.py:58
+      resolution: revisit-after Edit Hook acceptance-2 (Eintrag statt Phasendefinition)
+      evidence: "is_terminal und allows_harvest stehen am PhaseSequenceEntry (:58-59), PhaseDefinition (:8-24) hat keines von beiden; der Hook zu acceptance-2 prüft 'phase definition (allows_harvest false, terminal)'."
+    - kind: drift
+      target: src/backend/app/domain/services/phase_service.py:396
+      resolution: revisit-after Betreiberantwort "Pflanzen auf der alten Spinat-Phase"
+      evidence: "_phase_position nimmt 'active.phase_key if active else plant.current_phase_key' (:396, ebenso :426); acceptance-7 lässt Verlaufseinträge unverändert, entfernt die alte Phase und setzt die Pflanze auf die neue - der offene Eintrag hielte den alten Schlüssel, der nicht mehr auflöst (phase_key_resolver.py:99)."
+    - kind: drift
+      target: src/backend/app/domain/engines/phase_transition_engine.py:132
+      resolution: revisit-after Betreiberantwort "Ablehnen oder nur nicht markieren?"
+      evidence: "Weg phases/router.py:65-74 -> phase_service.py:543-560 -> validate_transition :125-169 prüft nur Auflösbarkeit und Reihenfolge, keine Art, keine Sequenz; PHASE_NOT_IN_SEQUENCE gibt es nur beim Anlegen (plant_instance_service.py:588-601); force erlaubt rückwärts (:152-153)."
+    - kind: drift
+      target: src/backend/app/migrations/seed_data.py:239
+      resolution: revisit-after Betreiberantwort "Sequenz für Kohlrabi, Kopfkohl und Rucola" (nach Prüfung der übrigen acht Arten gegen eine Datenbank)
+      evidence: "'phase_sequence:' kommt nur in lifecycles_outdoor.yaml (53x) und als default in species.yaml:3100 vor; von den dreizehn stehen dort nur Spinat (:1683) und Zwiebel (:2524); alle anderen bindet seed_data.py:204-239 über phase_sequence_resolver.py:91,:254-255 an indoor_default. Abgeleitet, nicht gegen eine Datenbank geprüft."
+    - kind: prior-art
+      target: src/backend/app/domain/services/phase_service.py:483
+      resolution: proceed
+      evidence: "resolve_sequence_auto_target :483-486 nimmt den nächsten Eintrag nach sequence_order; _is_last_phase nutzt max(order) (plant_instance_service.py:923); indoor_default endet auf nicht-terminalem ripening (phase_sequences.yaml:786-790); phase_role_map.py:113 bildet bolting auf die Rolle flowering ab."
+    - kind: prior-art
+      target: src/backend/app/migrations/seed_data/species.yaml:2874
+      resolution: proceed
+      evidence: "lifecycle_overrides (:2874), gelesen in seed_data.py:768-771 in der Schleife über die Arten aus species.yaml; Rote Bete steht in adventskalender.yaml:152, Knollensellerie in plant_info.yaml:158 - ob der Mechanismus Arten aus anderen Seed-Dateien erreicht, ist nicht geprüft."
+    - kind: prior-art
+      target: project/requirements/req003-lifecycle-engine.md:75
+      resolution: proceed
+      evidence: "R6 (:75-77): 'WHEN a vegetative -> bolting transition occurs under stress conditions, the engine SHALL mark it is_premature=true (E6)'; :151 nennt die Spinat-Photoperioden-Regel. acceptance-1 ändert nur REQ-003, R6 bliebe danach veraltet."
+```
+
 ## Risks
 
 - Der Ort der Angabe je Art (Feld an der Art, am Lebenszyklus oder an der Bindung Art ↔ Phasensequenz) ist nicht entschieden; die Kriterien beschreiben nur das Verhalten. Die Phasensequenzen sind geteilte Vorlagen: Eine Lösung, die je Art eine eigene Sequenz verlangt, wäre die abgelehnte Option C.
-- Rucola, Kohlrabi und Kopfkohl haben keinen Eintrag in `lifecycles_outdoor.yaml` und landen nach dem Seed-Code auf der Sequenz `indoor_default` (vom Agenten aus dem Code abgeleitet, nicht gegen eine Datenbank geprüft). Diese Sequenz hat `vegetative` und ein erntefähiges `ripening`, dazwischen aber Blüte und Spülen und keine Ruhephase: Für die zweijährigen Kohlrabi und Kopfkohl ist „nur Phasen des ersten Jahres“ (acceptance-3) dort nicht bestimmbar.
+- Von den dreizehn Arten haben in `lifecycles_outdoor.yaml` nur Spinat (`:1676`) und Zwiebel (`:2516`) eine ausdrückliche Sequenz; die übrigen elf landen nach dem Seed-Code auf `indoor_default` (aus dem Code abgeleitet, nicht gegen eine Datenbank geprüft). acceptance-10 bindet sie zuerst um. Welche Sequenz zu welcher Art passt, legt der Steckbrief fest; reicht keine vorhandene Sequenz, entsteht eine neue geteilte Vorlage, keine Sequenz je Art (Option C bleibt abgelehnt).
+- Das Umbinden trifft Pflanzen, die heute in einer Phase von `indoor_default` stehen (etwa Blüte oder Spülen), die es in der neuen Sequenz nicht gibt; acceptance-10 verlangt nur, dass ihre Phase auflösbar bleibt.
 - Das Modell der Sequenz-Einträge kennt kein „außerhalb des linearen Pfads“ (`phase_sequence.py:52-62`): Ein angehängter Eintrag „Schossen“ würde zur nächsten Phase des automatischen Weiterlaufs (`phase_service.py:483-486`) und zur letzten Phase (`plant_instance_service.py:923`). Der Entwurf muss das Konzept neu einführen (acceptance-8).
 - Der Nachweis über den Weg der Produktion (acceptance-6) braucht die Integrationsstufe mit echter ArangoDB; lokal kann ein Unit-Test, der die Datenbank versehentlich erreicht, grün sein und in der CI rot.
-- Neun Kriterien über Spec, Modell, Seed, Engine, Dialog und Migration: Das Feature ist groß. Eine Teilung in „Modell, Engine, Seed, Migration“ und „Dialog und Doku“ ist möglich, wenn der Betreiber es so will.
+- Ein Schoss-Eintrag in einer geteilten Vorlage trifft auch Arten, die nicht auf der Liste stehen (Bohnenkraut auf `annual_harvest`, Pastinake auf `biennial_vernalization`); der Negativfall aus acceptance-6 prüft genau das. Weitere Leser der Sequenz-Einträge (Kalender, Aktivitätsplan) sind vor der Umsetzung zu sichten.
+- Kopplung an F-36 (Kc nach Pflanzentyp und Saisonstufe, R-27): Dessen Tabelle Phase → Saisonstufe muss jeden Phasenschlüssel der Seed-Sequenzen abdecken. Landet F-35 nach F-36, liefert F-35 die Stufe für `bolting` und für jede neue Vorlage mit; bis F-35 umgebunden hat, rechnet F-36 für die elf Arten mit den Phasen von `indoor_default`.
+- Zehn Kriterien über Spec, Modell, Seed, Engine, Dialog und Migration: Das Feature ist groß. Eine Teilung in „Modell, Engine, Seed, Migration“ und „Dialog und Doku“ ist möglich, wenn der Betreiber es so will.
 
 ## Open questions
 
-_Stand 2026-12-10 (zweite Runde): Roadmap-Eintrag, Anforderungs-Gate und Sprint sind entschieden, siehe „Betreiberentscheidungen“. F-35 bleibt `draft`, bis die drei mit „blockiert `ready`“ gekennzeichneten Fragen beantwortet sind._
+_Stand 2026-12-10 (dritte Runde, nach dem dritten Konsistenzlauf): Die drei Fragen, die F-35 auf `draft` hielten, sind beantwortet (siehe „Betreiberentscheidungen“). Der dritte Lauf hat eine neue Frage aufgeworfen, die `ready` blockiert; F-35 bleibt `draft`._
 
-- **Ablehnen oder nur nicht markieren? — blockiert `ready`.** acceptance-5 lehnt den Wechsel nach „Schossen“ für nicht aufgenommene Arten und aus nicht genannten Phasen ab. Entschieden ist nur, dass der Dialog ihn dort nicht anbietet.
-- **Steckbrief als Quelle.** acceptance-3 verlangt je Art einen Steckbrief-Abschnitt (Folgeschritt 1 des Reviews). Die Entscheidung vom 2026-11-27 sagt „die übrigen Fragen folgen dem Vorschlag des Reviews“; ob das die dreizehn Steckbrief-Änderungen einschließt, ist nicht ausdrücklich gesagt.
-- **Sequenz für Kohlrabi, Kopfkohl und Rucola — blockiert `ready`.** Sollen sie vor F-35 an eine passende Sequenz gebunden werden, oder nennt ihre Angabe nur `vegetative` und die Erntephase der heutigen Sequenz?
-- **Pflanzen auf der alten Spinat-Phase — blockiert `ready`.** acceptance-7 setzt sie auf die neue Phase um; nach den gemessenen Fakten bietet kein Dialog die alte Phase an, über die API ist sie aber erreichbar.
-- **Umfang.** Neun Kriterien über Spec, Modell, Seed, Engine, Dialog und Migration; ob das Feature geteilt wird, ist nicht entschieden (siehe „Risks“).
-- **Zur Frage „Ablehnen oder nur nicht markieren“ gehört seit dem zweiten Lauf vom 2026-12-10:** ob aus „Schossen“ die erzwungene Korrektur (`force`) zurückführt. Heute lehnt nichts einen Wechsel außerhalb der Sequenz ab.
-- **Zur Frage „Sequenz“ gehört seit dem zweiten Lauf:** Nach dem Seed-Code landen vermutlich elf der dreizehn Arten auf `indoor_default`, auch der Salat (abgeleitet, vor der Antwort gegen eine Datenbank zu prüfen).
-- **Zur Frage „alte Spinat-Phase“ gehört seit dem zweiten Lauf:** was mit dem offenen Eintrag des Phasenverlaufs geschieht und ob die Migration dort `is_premature` setzt.
-- **Nacharbeit ohne Betreiber, vor `ready`, danach erneuter Lauf.** acceptance-8 auf das vorzeitige Schossen einschränken; den Hook zu acceptance-2 auf den Sequenz-Eintrag beziehen; die Wendungen „außerhalb der Sequenz“ und „außerhalb des linearen Pfads“ trennen; „Ernte“ in acceptance-2 und -5 klären; den Negativfall in acceptance-6 so wählen, dass er rot werden kann; R6 in `req003-lifecycle-engine.md` nachziehen.
+- **Bestandspflanzen der umgebundenen Arten — blockiert `ready`, braucht den Betreiber.** Werden vorhandene Pflanzen der elf (auf Bestandsinstallationen womöglich dreizehn) Arten beim Umbinden in die neue Sequenz umgesetzt, nach der Regel der Migration v0040 (gleicher Phasenname, sonst verstrichene Tage, rückdatierter Beginn)? Oder bleiben sie auf ihrem Eintrag von `indoor_default` stehen — dann laufen sie nicht mehr automatisch weiter, und der Start meldet sie jedes Mal als Fehler? Bei „umsetzen“ ändern sich die letzten Sätze von acceptance-7 und acceptance-10; bei „stehen lassen“ braucht acceptance-4/-5 einen Satz, ob solche Pflanzen „Schossen (vorzeitig)“ angeboten bekommen. Danach ist ein weiterer Konsistenzlauf fällig; vorher sind die Kanten Art → Sequenz der dreizehn Arten gegen eine Datenbank zu prüfen.
+- **Fehlklick im Dialog (acceptance-2).** Der Dialog trägt heute selbst den Schalter für die erzwungene Korrektur. Soll er aus „Schossen“ wirklich nichts anbieten, auch diese Korrektur nicht? Der Nutzer käme dann nur über die API zurück. Nicht blockierend; die Lesart der Planung ist prüfbar.
+- **Nacharbeit ohne Betreiber aus dem dritten Lauf (mit dem nächsten Edit einzuarbeiten):** acceptance-10 nennt das neue Steckbrief-Feld für die Sequenz und verlangt, dass Resolver und Bindungsbericht nach der Migration dieselbe Sequenz nennen (Testfälle: Spinat oder Zwiebel auf `indoor_default`, zwei Kanten); acceptance-3 nennt die dreizehn Arten mit wissenschaftlichem Namen (Review `:82-95`); acceptance-7 bekommt den Halbsatz, dass die API den alten Schlüssel weiter annimmt.
+
+- **Steckbrief als Quelle.** acceptance-3 verlangt je Art einen Steckbrief-Abschnitt „Vorzeitiges Schossen“ (Folgeschritt 1 des Reviews). Die Antwort der dritten Runde nennt den Steckbrief als Weg für die Sequenz-Bindung (acceptance-10); für den Abschnitt zum Schossen liest die Planung dasselbe. Nicht ausdrücklich gesagt.
+- **Umfang.** Zehn Kriterien über Spec, Modell, Seed, Engine, Dialog und Migration; ob das Feature geteilt wird, ist nicht entschieden (siehe „Risks“). Eine Teilung läge nahe zwischen „Sequenz-Bindung der elf Arten“ (acceptance-10) und dem Rest.
+- **Welche Sequenz zu welcher Art passt (acceptance-10).** Fachfrage für den Steckbrief (`plant-lifecycle`, `growing-phase-auditor`), keine Betreiberfrage; die Zahl elf ist vor der Umsetzung gegen den Seed und eine Datenbank zu prüfen.
+- **Lesart der Planung zu Antwort 9, vor dem Start von acceptance-5 widerrufbar:** „Keine Ablehnung“ gilt auch für den Weg aus „Schossen“ heraus: F-35 sperrt weder einen Wechsel dorthin noch die erzwungene Korrektur zurück; der Dialog bietet aus „Schossen“ nur keinen Wechsel an.
 
 ## References
 
@@ -218,3 +310,9 @@ _Stand 2026-12-10 (zweite Runde): Roadmap-Eintrag, Anforderungs-Gate und Sprint 
   - **Eigener Sprint nach Sprint 6.** F-35 gehört nicht in Sprint 6 und nicht in Sprint 7 (F-15). Die Sprint-Datei wird erst angelegt, wenn F-35 geplant wird; bis dahin bleibt `sprint: null`.
   - **Anforderungs-Gate übersteuert.** Kein `requirements-elicit`; die Entscheidungen in Issue #3152 genügen (siehe „References“).
   - **F-35 bleibt `draft`**, bis drei Fragen beantwortet sind: Ablehnen oder nur nicht markieren; Kohlrabi, Kopfkohl und Rucola auf `indoor_default`; Pflanzen auf der alten Spinat-Phase.
+- **2026-12-10 (dritte Runde):**
+  - **Nicht ablehnen, nur nicht markieren.** Ein Wechsel nach „Schossen“ für eine Art oder Phase, die nicht auf der Liste steht, bleibt erlaubt wie heute; er wird nicht als vorzeitig markiert und bekommt keinen Vorschlag. Keine Ablehnung, kein 422 (acceptance-5, acceptance-6).
+  - **Sequenz-Bindung zuerst.** Die Arten, die an `indoor_default` hängen (Kohlrabi, Kopfkohl, Rucola und die übrigen, die der Konsistenzlauf abgeleitet hat), werden zuerst an passende Gemüse-Sequenzen gebunden, als Kriterium von F-35 über Steckbrief und Seed (acceptance-10).
+  - **Alte Spinat-Phase.** Pflanzen auf der alten Spinat-Phase werden auf die neue Phase mit der Markierung umgestellt; bestehende Verlaufseinträge bleiben erhalten und werden nicht umgeschrieben (acceptance-7).
+  - **F-35 geht auf `ready`, wenn ein neuer Konsistenzlauf keinen Blocker lässt.**
+  - **Ergebnis des Laufs vom 2026-12-10 (dritter Lauf): F-35 bleibt `draft`.** Formal sperrt nichts das Gate, die fünf Widersprüche des zweiten Laufs sind aufgelöst. Der Lauf wirft aber eine neue Frage auf, die nur der Betreiber beantworten kann: was mit Bestandspflanzen der umgebundenen Arten geschieht (siehe „Open questions“). Sie entsteht aus der Antwort zur Sequenz-Bindung zusammen mit acceptance-7.
