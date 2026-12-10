@@ -4557,3 +4557,47 @@ class TestTheImportWritesTheArchivedBuckets:
         assert {phase for step, phase in readings.phases if step != "beat"} == {"readings"}
         assert steps.count("write hourly") == steps.count("write daily") == 1
         assert steps.count("refresh") == 2  # the import's periods, then the policy windows (#3243 re-review S2)
+
+    def test_the_run_reads_its_now_retentions_and_reach_once_the_lock_is_held(self, world, monkeypatch) -> None:
+        """#3243 review — the wait for the lock may last an hour; what the run classifies by is read after it.
+
+        An archive without raw rows: its hourly bucket of 09:00 has no level below, so it is written only once no
+        hourly policy run can still cover it (the reach, ``now - 3 hours``, rounded up). Read at 12:00, before the
+        wait, the reach is 09:00 and the bucket is skipped as ``in_refresh_window``; after a wait of 50 minutes the
+        policies reach back to 09:50 only — read then, the bucket is written, and nothing else would build it.
+        """
+        readings = _ImportedReadings(world.imports)
+        seen: list[tuple[str, datetime]] = []
+        retentions, reach = readings.retentions, readings.refresh_reach
+
+        @contextmanager
+        def waited(*, beat: Any) -> Iterator[Any]:
+            world.clock.now = NOW + timedelta(minutes=50)  # another import held the lock meanwhile
+            readings.holding = True
+            try:
+                yield readings
+            finally:
+                readings.holding = False
+
+        def retentions_at(*, now: datetime, with_daily: bool) -> Any:
+            seen.append(("retentions", now))
+            return retentions(now=now, with_daily=with_daily)
+
+        def reach_at(*, now: datetime) -> Any:
+            seen.append(("reach", now))
+            return reach(now=now)
+
+        monkeypatch.setattr(readings, "writing_readings", waited)
+        monkeypatch.setattr(readings, "retentions", retentions_at)
+        monkeypatch.setattr(readings, "refresh_reach", reach_at)
+        service = _writing(world, monkeypatch, readings=readings)
+        archive = _archive_bytes(
+            collections={"sensors": [_SENSOR_ROW]}, readings=[_reading("hourly", time=NOW - timedelta(hours=3))]
+        )
+
+        finished = _run(service, archive, OWNER_MAPPING)
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+        assert [b.bucket for b in readings.buckets["hourly"]] == [NOW - timedelta(hours=3)]
+        assert finished.report.get("skipped:readings:hourly:in_refresh_window", 0) == 0
+        assert seen == [("retentions", NOW + timedelta(minutes=50)), ("reach", NOW + timedelta(minutes=50))]

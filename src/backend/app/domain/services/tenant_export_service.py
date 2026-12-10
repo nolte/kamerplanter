@@ -2089,37 +2089,40 @@ class TenantExportService:
         # An archive without hourly and daily rows writes none, so it does not depend on that layout.
         if readings.hourly_rows or readings.daily_rows:
             self._readings.require_aggregate_layout()
-        now = self._now()
-        # The daily retention only for daily rows: an unreadable daily policy fails no other import (F-34 review 2).
-        retentions = self._readings.retentions(now=now, with_daily=readings.daily_rows > 0)
-        cutoffs = layer_cutoffs(readings.first_raw, readings.first_hourly, retentions=retentions, now=now)
-        raw_cut = (
-            cutoffs.raw
-            if cutoffs is not None
-            else readings_cutoff(readings.first_raw, raw_retention=retentions.raw, now=now)
-            if readings.first_raw is not None
-            else None
-        )
-        sensors = engine.mapping.get("sensors", {})
-        plan = RawReadingsImport(
-            target_tenant_key=engine.target_tenant_key,
-            sensor_keys=sensors,
-            cutoff=retained_from(retentions.raw, timedelta(hours=1), now=now),
-            now=now,
-        )
-        reach = self._readings.refresh_reach(now=now)
-        buckets = ArchivedBucketsImport(
-            target_tenant_key=engine.target_tenant_key,
-            sensor_keys=sensors,
-            cutoffs=cutoffs,
-            reach=reach,
-            now=now,
-        )
         # #3243: no other refresh runs from the first page to the import's own refreshes — not a refresh a delete left
         # pending, not another import's own. One between two pages builds an hour (or day) from part of its rows, and
         # the archived bucket of it is then skipped (measured). The lock is exclusive: readings phases of imports run
         # one after another; waiting for it keeps the heartbeat going. A refresh after the import is harmless.
         with self._readings.writing_readings(beat=beat) as lock:
+            # The run's now, the retentions, the cut-offs and the policies' reach are read once the lock is held: the
+            # wait for it may last up to an hour, and a reach read before it would leave buckets the policies can no
+            # longer cover skipped as ``in_refresh_window`` — nothing would build them (#3243 review).
+            now = self._now()
+            # The daily retention only for daily rows: an unreadable daily policy fails no other import (F-34 review 2).
+            retentions = self._readings.retentions(now=now, with_daily=readings.daily_rows > 0)
+            cutoffs = layer_cutoffs(readings.first_raw, readings.first_hourly, retentions=retentions, now=now)
+            raw_cut = (
+                cutoffs.raw
+                if cutoffs is not None
+                else readings_cutoff(readings.first_raw, raw_retention=retentions.raw, now=now)
+                if readings.first_raw is not None
+                else None
+            )
+            sensors = engine.mapping.get("sensors", {})
+            plan = RawReadingsImport(
+                target_tenant_key=engine.target_tenant_key,
+                sensor_keys=sensors,
+                cutoff=retained_from(retentions.raw, timedelta(hours=1), now=now),
+                now=now,
+            )
+            reach = self._readings.refresh_reach(now=now)
+            buckets = ArchivedBucketsImport(
+                target_tenant_key=engine.target_tenant_key,
+                sensor_keys=sensors,
+                cutoffs=cutoffs,
+                reach=reach,
+                now=now,
+            )
 
             def held() -> None:
                 # The heartbeat (SEC-001), and the lock still held: its idle connection may have died unnoticed.
