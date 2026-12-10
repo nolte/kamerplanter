@@ -17,7 +17,7 @@ consistency_check:
       evidence: "F-8 acceptance-4 (unify-notification-propagation.md:56) verlangt, dass eine Engine-Neubestimmung die offene Aufgabe sofort umterminiert; F-30 acceptance-5 verlangt, dass redetermine_open_care_task (care_reminder_service.py:890-953) eine Verschiebung stehen lässt. Begründung in den Consistency notes."
     - kind: overlap
       target: F-24
-      resolution: revisit-after Edit acceptance-6 (Widget-Klausel nach F-24 verlegen)
+      resolution: proceed
       evidence: "F-24 ist draft, R-21, sprint null (actionable-care-widgets.md:4-6); sein acceptance-2 (:67) kennt nur Bestätigen/Verschieben. Die Klausel 'Vermerk und Zurückholen im Pflege-Widget (F-24)' war in Sprint 6 nicht erfüllbar. Im selben Change aus acceptance-6 genommen."
     - kind: drift
       target: src/backend/app/tasks/watering_tasks.py:124
@@ -227,7 +227,7 @@ Auslöser: Beschreibung, Kriterien (jetzt acceptance-1 bis -9) und Hooks sind am
 
 **Überschneidung mit F-8 (proceed).** Belegt: F-8 acceptance-4 (`unify-notification-propagation.md:56`, `done`) verlangt, dass eine Neubestimmung durch die Engine die offene Aufgabe sofort umterminiert; `redetermine_open_care_task` steht in `care_reminder_service.py:890-953`. Begründung: F-30 hebt diese Regel nicht auf, sondern schränkt sie für eine Aufgabe ein, die wegen gemessenem Regen verschoben ist — sie bleibt verschoben, bis der Nutzer sie zurückholt oder der Zieltag erreicht ist (acceptance-5). Für jede andere Aufgabe gilt F-8 unverändert; der Test zu acceptance-5 hält beide Fälle fest.
 
-**Überschneidung mit F-24 (durch Edit erledigt).** Belegt: F-24 ist `draft`, R-21, ohne Sprint (`actionable-care-widgets.md:4-6`). Die Klausel zum Pflege-Widget steht jetzt unter „Offene Punkte“ und gehört in F-24.
+**Überschneidung mit F-24 (proceed).** Belegt: F-24 ist `draft`, R-21, ohne Sprint (`actionable-care-widgets.md:4-6`). Begründung: Der Agent empfahl, die Klausel „Vermerk und Zurückholen im Pflege-Widget“ aus acceptance-6 zu nehmen (seine Auflösung lautete `revisit-after Edit acceptance-6`); das ist im selben Change geschehen. F-30 baut damit nichts mehr am Pflege-Widget, F-24 bleibt allein dafür zuständig, und die Klausel steht unter „Offene Punkte“ als Auftrag an F-24. Die Auflösung ist deshalb von der Planung auf `proceed` gesetzt, wie es das Gate für einen Überschneidungs-Befund verlangt (Hinweis der Readiness-Prüfung vom 2026-12-10); ein erneuter Lauf des Agenten nach dem Edit hat nicht stattgefunden.
 
 **Schicksal der acht Befunde vom 2026-11-27.** Kein Zieldatum (`:852`, jetzt `:843-888`): durch Entscheidung und acceptance-4 gelöst. Andere Umterminierer (`:929`): durch acceptance-5 gelöst; der dritte Aufrufer `:805` ist nicht eigens genannt. Pflege-Dashboard (`:1789`, jetzt `:1786-1853`, toter Parameter `:1822`): durch acceptance-1/-5 gelöst. G-010 (`REQ-005:128`, jetzt `:130`): durch acceptance-3 gelöst; bauen oder streichen bleibt offen. Gießplan-Aufgaben (`care_tasks.py:170`): entschieden (acceptance-8), ersetzt durch den Befund zu `watering_tasks.py:124`. `watering_service.py:496`: vom Agenten nicht erneut gelesen (nicht belegt). Ein Besitzer der Benachrichtigung (`:340-346`): gilt weiter. Scanner (`check_recurrence_boundary.py`): Hook berichtigt.
 
