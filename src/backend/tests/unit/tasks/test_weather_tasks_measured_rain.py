@@ -280,6 +280,22 @@ class TestRainWithoutValueOrInAnotherUnit:
         assert (run.sites, run.sites_written, run.sites_failed) == (2, 1, 0)
         assert state.forecasts.find_by_site("s1", TENANT) == []  # no record without any value
 
+    def test_a_record_with_other_values_counts_the_site_as_written(self, world) -> None:
+        """acceptance-5: the rain is not read, but the mapping's temperature still writes a record."""
+        module, state = world
+        state.ha.states[OUTSIDE] = {"value": 14.0, "unit": "°C"}
+        state.ha.states[RAIN_TODAY] = {"value": 2.0, "unit": "in"}
+        state.add_site("s1", [_ha_entry(precipitation_entity=RAIN_TODAY, temp_current_entity=OUTSIDE)])
+
+        _run(module)
+
+        run = state.status_repo.get_status().last_run
+        assert (run.sites, run.sites_written, run.sites_failed) == (1, 1, 0)
+        record = state.forecasts.get(site_key="s1", tenant_key=TENANT, day=_today(), source="ha_weather")
+        assert record is not None
+        assert record.temp_max_c == 14.0
+        assert record.precipitation_mm is None  # another unit: no rain is written
+
     def test_an_earlier_sum_stays_with_its_read_time_when_a_temperature_mapping_rewrites(self, world) -> None:
         module, state = world
         state.add_site("s1", [_ha_entry(precipitation_entity=RAIN_TODAY, temp_current_entity=OUTSIDE), _public()])
