@@ -5,7 +5,7 @@ started: 2026-12-10
 ended: null
 value_statement: Wer einen Regenmesser angebunden hat, wird nach bis zum morgendlichen Versand gemessenem Regen, der den Wasserbedarf deckt, nicht mehr ans Gießen erinnert – auch wenn die Prognose trocken war; die Erinnerung ist mit Vermerk verschoben.
 artifact_ref: null
-last_commit: null
+last_commit: 5c54324d9e665f49d99245ec22f9563f1d48ecaf
 roadmap_items: [R-27]
 features: [F-28, F-36, F-29, F-31, F-30]
 ---
@@ -244,7 +244,7 @@ Vortags.
 
 ## Features
 
-- [F-28](../features/site-rain-sensor.md) — status: in_progress
+- [F-28](../features/site-rain-sensor.md) — status: done
 - [F-36](../features/species-kc-plant-type-stage.md) — status: ready
 - [F-29](../features/soil-water-balance.md) — status: ready
 - [F-31](../features/water-balance-widget.md) — status: ready

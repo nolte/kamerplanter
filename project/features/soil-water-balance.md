@@ -646,6 +646,13 @@ Keine offene Betreiberentscheidung blockiert `ready` oder den Start.
 - **Lokaler Vortag gegen das UTC-Heute des Tasks.** Hängt an F-28 acceptance-4.
 - **Die Rückfall-Regel weicht vom Review ab** (Parameter 13; Betreiberentscheidung der vierten Runde). Der REQ-037-Text aus acceptance-1 hält die Abweichung fest; das Review hat sie nicht geprüft.
 
+**Nachtrag 2026-12-10, aus dem Abschluss von F-28 (PR #3259, `5c54324d9`); beim Start von F-29 zu klären, kein Kriterium geändert:**
+
+- **Welcher Tag den Bedarfsdatensatz schlüsselt.** F-28 wählt das Wetter nach dem lokalen Tag des Standorts (`irrigation_tasks.py:99`) und speichert den Bedarf weiter unter dem UTC-Datum (`:177`).
+- **Herkunft des gemessenen Regens im Bedarfsdatensatz.** `weather_source` nennt dort die Prognosequelle; dass der Regen aus der Messung stammt, steht am Datensatz nicht.
+- **Standort nur mit Home Assistant.** Ist der Messwert des laufenden Tages älter als 6 Stunden und gibt es keine Prognose, rechnet der Bedarf mit 0 mm Regen.
+
+
 ## Festlegungen der Planung nach dem fünften Prüflauf (2026-12-10, widerruflich)
 
 - **Endstand des Vortags (acceptance-5).** Die erste Berechnung eines Tages rechnet ihn immer nach der Regel für abgeschlossene Tage neu; der morgendliche Lesevorgang ist ein Fall davon.
