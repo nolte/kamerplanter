@@ -730,15 +730,8 @@ _DECLARED_CULTIVAR_READERS: dict[str, str] = {
         "scoped — the tenant-facing catalogue; both reads pass the resolved ``tenant_key`` into the narrowing path."
     ),
     "domain/services/species_service.py": "Owns the reader API these entries call; the surface itself is pinned above.",
-    "api/v1/planting_runs/tenant_router.py": (
-        "anchored dereference — ``list_plants`` (via ``PlantRowLabels``, #3032) resolves the ``cultivar_key`` "
-        "of a run entry the tenant-scoped run query already returned, to render its name."
-    ),
     "domain/services/care_reminder_service.py": (
         "anchored dereference — resolves the ``cultivar_key`` of an already tenant-scoped plant."
-    ),
-    "domain/services/plant_instance_service.py": (
-        "anchored dereference — same shape: the plant row carries the tenant, the cultivar is only resolved."
     ),
     "domain/services/print_service.py": (
         "anchored dereference — renders the cultivar name of a plant already selected under the caller's tenant."

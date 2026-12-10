@@ -886,6 +886,12 @@ export interface PlantCultivarSummary {
   name: string;
 }
 
+/** The slot fields a plant row is labelled with (`SlotSummary`, #3015). */
+export interface PlantSlotSummary {
+  slot_id: string;
+  location_key: string;
+}
+
 export interface PlantInstance {
   key: string;
   instance_id: string;
@@ -924,6 +930,11 @@ export interface PlantInstance {
   cultivar: PlantCultivarSummary | null;
   /** Key of the mother instance this pup descended from via clonal continuation (D10, REQ-017). */
   mother_key: string | null;
+  /**
+   * The slot `slot_key` names (#3015). Sent by the list route only, for a slot of the tenant; `null` or absent
+   * means "no slot, or not resolved here" - `getSlot` answers it for one plant.
+   */
+  slot?: PlantSlotSummary | null;
   /**
    * The planting runs the plant is attached to, newest first (#3015). Sent by the list route only; `null` or
    * absent elsewhere means "not resolved here", not "no run".

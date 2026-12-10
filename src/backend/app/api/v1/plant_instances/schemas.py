@@ -187,6 +187,13 @@ class CultivarSummary(BaseModel):
     name: str
 
 
+class SlotSummary(BaseModel):
+    """The slot fields a plant row is labelled with (#3015)."""
+
+    slot_id: str = Field(description="Human-readable identifier of the slot.", examples=["A-03"])
+    location_key: str = Field(description="Document key of the location the slot belongs to.", examples=["loc_b03"])
+
+
 class PlantRunSummaryResponse(BaseModel):
     """A compact reference to a planting run a plant instance belongs to."""
 
@@ -241,6 +248,14 @@ class PlantResponse(BaseModel):
     cultivation_cycle_type: CycleType | None = None
     species: SpeciesSummary | None = None
     cultivar: CultivarSummary | None = None
+    slot: SlotSummary | None = Field(
+        default=None,
+        description=(
+            "The slot named by `slot_key` (#3015). Filled by the list route `GET /plant-instances` only, for a "
+            "slot of the tenant; `null` means *no slot, not a slot of the tenant, or not resolved here* - "
+            "`GET /slots/{key}` answers it for one slot."
+        ),
+    )
     planting_runs: list[PlantRunSummaryResponse] | None = Field(
         default=None,
         description=(

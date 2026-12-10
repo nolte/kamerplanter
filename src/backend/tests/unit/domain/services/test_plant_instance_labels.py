@@ -56,11 +56,33 @@ class TestResolveSpeciesAndCultivar:
     def test_resolve_cultivar_returns_model(self):
         cultivar = _make_cultivar()
         self.species_repo.get_cultivar_by_key.return_value = cultivar
-        assert self.service.resolve_cultivar("genovese") is cultivar
+        assert self.service.resolve_cultivar("genovese", tenant_key="t1") is cultivar
         self.species_repo.get_cultivar_by_key.assert_called_once_with("genovese")
 
+    def test_resolve_cultivar_of_the_own_tenant_is_returned(self):
+        cultivar = _make_cultivar()
+        cultivar.tenant_key = "t1"
+        self.species_repo.get_cultivar_by_key.return_value = cultivar
+        assert self.service.resolve_cultivar("genovese", tenant_key="t1") is cultivar
+
+    def test_resolve_cultivar_of_a_foreign_tenant_is_not_returned(self):
+        """#3015: the list row is the only source of the cultivar name - a foreign private one labels as nothing."""
+        cultivar = _make_cultivar()
+        cultivar.tenant_key = "other"
+        self.species_repo.get_cultivar_by_key.return_value = cultivar
+        self.species_repo.is_cultivar_granted_to.return_value = False
+        assert self.service.resolve_cultivar("genovese", tenant_key="t1") is None
+        self.species_repo.is_cultivar_granted_to.assert_called_once_with("genovese", "t1")
+
+    def test_resolve_cultivar_granted_to_the_tenant_is_returned(self):
+        cultivar = _make_cultivar()
+        cultivar.tenant_key = "other"
+        self.species_repo.get_cultivar_by_key.return_value = cultivar
+        self.species_repo.is_cultivar_granted_to.return_value = True
+        assert self.service.resolve_cultivar("genovese", tenant_key="t1") is cultivar
+
     def test_resolve_cultivar_none_key_skips_lookup(self):
-        assert self.service.resolve_cultivar(None) is None
+        assert self.service.resolve_cultivar(None, tenant_key="t1") is None
         self.species_repo.get_cultivar_by_key.assert_not_called()
 
 
@@ -79,4 +101,4 @@ class TestResolveWithoutSpeciesRepo:
         assert self.service.resolve_species("basil", tenant_key="t1") is None
 
     def test_resolve_cultivar_without_repo(self):
-        assert self.service.resolve_cultivar("genovese") is None
+        assert self.service.resolve_cultivar("genovese", tenant_key="t1") is None

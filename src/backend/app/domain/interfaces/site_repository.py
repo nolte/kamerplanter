@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from app.common.enums import FrostRisk
@@ -111,6 +111,14 @@ class ISiteRepository(ABC):
 
     @abstractmethod
     def get_slot_by_key(self, key: SlotKey) -> Slot | None: ...
+
+    @abstractmethod
+    def get_slot_refs(self, slot_keys: Sequence[SlotKey], *, tenant_key: str) -> dict[str, dict[str, str]]:
+        """``slot_key`` → ``{slot_id, location_key}`` of the slots of ``tenant_key`` among ``slot_keys`` (#3015).
+
+        One read for a page of the plant list. A slot is the tenant's when its location's site is; every other
+        key - foreign, unknown, without a location - is absent from the answer.
+        """
 
     @abstractmethod
     def create_slot(self, slot: Slot) -> Slot: ...
