@@ -60,6 +60,11 @@ _NOT_STARTED_BY_THE_APP: dict[str, str] = {
         "avg_temp_c for every plant; chill days are per site. Same prerequisite as "
         "check_dormancy_triggers (a per-site weather input)."
     ),
+    "app.tasks.weather_tasks.read_measured_rain": (
+        "F-28 acceptance-8 delivers the morning rain read as a callable step of its own and promises no "
+        "schedule: the chain that runs it before the morning dispatch (rain read -> demand -> deferral -> "
+        "dispatch, with a time limit) is F-30 acceptance-9. The entry goes when F-30 dispatches it."
+    ),
     "app.tasks.storage_tasks.migrate_storage": (
         "operator-invoked one-off (NFR-013 §7.3 AC-07): moves object storage between backends with "
         "explicit source/target arguments; started by hand (celery call), never scheduled."

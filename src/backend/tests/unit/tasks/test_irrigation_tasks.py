@@ -27,8 +27,11 @@ def task_module(monkeypatch):
         "get_species_repo",
         "get_tenant_repo",  # REQ-056 §5.2: a MagicMock tenant reads ``is_active``
         "get_weather_forecast_repo",
+        "get_weather_source_config_repo",
     ):
         setattr(mock_deps, name, MagicMock())
+    # F-28: a site without a weather-source configuration restricts no source.
+    mock_deps.get_weather_source_config_repo.return_value.get_by_site.return_value = None
     monkeypatch.setitem(sys.modules, "app.common.dependencies", mock_deps)
 
     import app.tasks.irrigation_tasks as module

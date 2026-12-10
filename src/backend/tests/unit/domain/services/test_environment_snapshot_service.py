@@ -937,3 +937,43 @@ class TestTenantIsolation:
         snapshot = service.capture_for_plant(PLANT, tenant_key=TENANT)
 
         assert snapshot.readings == []
+
+
+class TestRainOnlyMeasurementIsInert:
+    """F-28 acceptance-7: a rain-only ``observed`` record does not change the weather level."""
+
+    @staticmethod
+    def _rain_only(age_minutes: float) -> WeatherForecast:
+        return WeatherForecast(
+            tenant_key=TENANT,
+            site_key=SITE,
+            forecast_date=NOW.date(),
+            precipitation_mm=3.0,
+            precipitation_read_at=NOW - timedelta(minutes=age_minutes),
+            source="ha_weather",
+            fetched_at=NOW - timedelta(minutes=age_minutes),
+            data_kind="observed",
+            is_current_conditions=True,
+        )
+
+    @staticmethod
+    def _forecast() -> WeatherForecast:
+        forecast = _current_weather()
+        forecast.is_current_conditions = False
+        forecast.data_kind = "forecast"
+        return forecast
+
+    @pytest.mark.parametrize("with_current_temperature", [False, True])
+    def test_same_snapshot_with_and_without_the_rain_only_record(self, with_current_temperature: bool):
+        base = [self._forecast()]
+        if with_current_temperature:
+            base.append(_current_weather(age_minutes=30, source="dwd"))
+
+        without = _build(weather=FakeWeatherRepo({SITE: list(base)})).capture_for_plant(PLANT, tenant_key=TENANT)
+        # Fresher than the temperature record: before F-28 it would have won "freshest" and emptied the level.
+        with_rain = _build(weather=FakeWeatherRepo({SITE: [*base, self._rain_only(1)]})).capture_for_plant(
+            PLANT, tenant_key=TENANT
+        )
+
+        assert with_rain.status is without.status
+        assert with_rain.readings == without.readings

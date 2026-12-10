@@ -57,6 +57,12 @@ class WeatherForecast(BaseModel):
     #: Populated by the REQ-041 (NASA POWER) adapter; declared here only as an
     #: additive field on the shared result model.
     solar_radiation_mj_m2: float | None = None
+    #: F-28 — when ``precipitation_mm`` of an ``observed`` record was read from its
+    #: Home Assistant helper. The 6-hour freshness rule measures here, not at
+    #: ``fetched_at``: the morning read changes only the precipitation and this
+    #: instant, and a fetch whose rain read fails keeps an earlier sum with its own
+    #: read time. ``None`` on legacy records (the rule then falls back to ``fetched_at``).
+    precipitation_read_at: datetime | None = None
 
     model_config = {"populate_by_name": True}
 
@@ -115,6 +121,15 @@ class HaSensorMapping(BaseModel):
     wind_speed_entity: str | None = None
     wind_gust_entity: str | None = None
     pressure_entity: str | None = None
+    #: F-28 acceptance-8 — the helper holding the closed previous local day's rain
+    #: sum ("Regen gestern"), read only by the morning read step. Bound only together
+    #: with ``precipitation_entity``. Optional, so stored configurations and tenant
+    #: archives without it stay valid.
+    precipitation_yesterday_entity: str | None = None
+
+
+#: The mapping fields that name a rain helper: both carry a daily sum in millimetres (F-28).
+RAIN_HELPER_FIELDS: tuple[str, ...] = ("precipitation_entity", "precipitation_yesterday_entity")
 
 
 class WeatherSourceHaConfig(BaseModel):

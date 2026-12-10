@@ -55,7 +55,7 @@ def _forecast(source: str) -> WeatherForecast:
 
 
 def _site():
-    return SimpleNamespace(gps_coordinates=(52.5, 13.4))
+    return SimpleNamespace(gps_coordinates=(52.5, 13.4), timezone="UTC")
 
 
 class _StubAdapter(WeatherAdapter):
@@ -205,7 +205,7 @@ class TestResolveDaily:
         resolver = WeatherSourceResolver(MagicMock(), lambda: None)
         cfg = WeatherSourceConfig(site_key="s1", sources=[_entry("open-meteo")])
 
-        records = await resolver.resolve_daily(SimpleNamespace(gps_coordinates=None), cfg)
+        records = await resolver.resolve_daily(SimpleNamespace(gps_coordinates=None, timezone="UTC"), cfg)
 
         assert records == []
 

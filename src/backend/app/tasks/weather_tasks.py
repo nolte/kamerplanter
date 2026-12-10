@@ -27,8 +27,9 @@ soft limit is handled: the run is recorded as failed and the lock released.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import structlog
 from celery.exceptions import SoftTimeLimitExceeded
@@ -46,6 +47,9 @@ from app.domain.models.weather_fetch import (
 )
 from app.domain.services.weather_fetch_service import RUN_SOFT_TIME_LIMIT_SECONDS, RUN_TIME_LIMIT_SECONDS
 from app.tasks import celery_app
+
+if TYPE_CHECKING:
+    from app.domain.models.weather import WeatherSourceConfig
 
 logger = structlog.get_logger(__name__)
 
@@ -178,8 +182,6 @@ def _fetch_all_sites() -> _FetchOutcome:
         get_weather_forecast_repo,
         get_weather_source_config_repo,
     )
-    from app.data_access.arango.collections import WEATHER_SOURCE_CONFIGS
-    from app.domain.models.weather import WeatherSourceConfig
     from app.domain.services.weather_source_resolver import WeatherSourceResolver
     from app.tasks.tenant_gate import ActiveTenants
 
@@ -198,15 +200,8 @@ def _fetch_all_sites() -> _FetchOutcome:
         ha_entity_gate=get_ha_entity_grant_service().snapshot(),
     )
 
-    db = config_repo._db  # noqa: SLF001 — direct AQL for cross-tenant iteration
-    cursor = db.aql.execute(
-        "FOR c IN @@col FILTER c.enabled == true RETURN c",
-        bind_vars={"@col": WEATHER_SOURCE_CONFIGS},
-    )
-
     outcome = _FetchOutcome()
-    for doc in cursor:
-        config = WeatherSourceConfig(**config_repo._from_doc(doc))  # noqa: SLF001
+    for config in _enabled_configs(config_repo):
         site = site_repo.get_site_by_key(config.site_key)
         if site is None or site.gps_coordinates is None:
             outcome.skipped += 1
@@ -249,3 +244,66 @@ def _fetch_all_sites() -> _FetchOutcome:
             outcome.sites_written += 1
             outcome.written += site_written
     return outcome
+
+
+@celery_app.task(bind=True, max_retries=0)  # type: ignore[untyped-decorator]
+def read_measured_rain(self: object) -> dict[str, Any]:  # noqa: ARG001 — Celery bound-task self
+    """F-28 acceptance-8 — the morning read of every site's Home Assistant rain helpers.
+
+    A step of its own: it reads "Regen gestern" and "Regen heute" and writes only their
+    precipitation and its read time (:class:`MeasuredRainReader`). It fetches no forecast and
+    starts nothing after it. No beat entry and no dispatch on purpose — the morning chain that
+    calls it (rain read → demand → deferral → dispatch, with a time limit) is F-30's
+    (acceptance-9); until then it is started by hand or by that chain.
+    """
+    if not settings.weather_enabled:
+        return {"status": "skipped", "reason": "weather_disabled"}
+
+    from app.common.dependencies import (
+        get_ha_client,
+        get_ha_entity_grant_service,
+        get_site_repo,
+        get_tenant_repo,
+        get_weather_forecast_repo,
+        get_weather_source_config_repo,
+    )
+    from app.domain.services.measured_rain_reader import MeasuredRainReader
+    from app.tasks.tenant_gate import ActiveTenants
+
+    config_repo = get_weather_source_config_repo()
+    site_repo = get_site_repo()
+    # REQ-056 §5.2 — a tenant that is not ``active`` gets no read and no write.
+    tenant_is_active = ActiveTenants(get_tenant_repo())
+    # MT-015 (#2112): one read of every tenant's grants; an ungranted helper is not read.
+    reader = MeasuredRainReader(get_weather_forecast_repo(), get_ha_client, get_ha_entity_grant_service().snapshot())
+
+    now = now_utc()
+    sites = written = skipped = failed = 0
+    for config in _enabled_configs(config_repo):
+        site = site_repo.get_site_by_key(config.site_key)
+        # SEC-002 as in the fetch: never write under a tenant the site does not belong to.
+        if site is None or site.tenant_key != config.tenant_key or not tenant_is_active(site.tenant_key):
+            skipped += 1
+            continue
+        sites += 1
+        try:
+            written += reader.read_morning(site, config, now=now).written
+        except Exception as exc:  # noqa: BLE001 — one bad site must not abort the read
+            logger.warning("measured_rain_read_site_failed", site_key=config.site_key, error=loggable_error(exc))
+            failed += 1
+    logger.info("measured_rain_read_complete", sites=sites, written=written, skipped=skipped, failed=failed)
+    return {"status": "ok", "sites": sites, "written": written, "skipped": skipped, "failed": failed}
+
+
+def _enabled_configs(config_repo: Any) -> Iterator[WeatherSourceConfig]:
+    """Every enabled weather-source configuration of every tenant (the caller gates site and tenant)."""
+    from app.data_access.arango.collections import WEATHER_SOURCE_CONFIGS
+    from app.domain.models.weather import WeatherSourceConfig
+
+    db = config_repo._db  # noqa: SLF001 — direct AQL for cross-tenant iteration
+    cursor = db.aql.execute(
+        "FOR c IN @@col FILTER c.enabled == true RETURN c",
+        bind_vars={"@col": WEATHER_SOURCE_CONFIGS},
+    )
+    for doc in cursor:
+        yield WeatherSourceConfig(**config_repo._from_doc(doc))  # noqa: SLF001

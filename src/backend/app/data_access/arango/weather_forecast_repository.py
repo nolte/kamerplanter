@@ -1,5 +1,7 @@
 """REQ-046 — ArangoDB repository for ``:WeatherForecast`` records."""
 
+from datetime import date, datetime
+
 from arango.database import StandardDatabase
 
 from app.data_access.arango import collections as col
@@ -22,11 +24,71 @@ class ArangoWeatherForecastRepository(BaseArangoRepository[WeatherForecast], IWe
 
         On the first insert the ``has_forecast`` edge (site → forecast) is
         persisted; subsequent updates of the same record do not duplicate it.
+
+        F-28 acceptance-5: an ``observed`` record that arrives without a
+        precipitation (its rain helper had no value, no millimetre unit, or HA did
+        not answer for it) keeps the sum an earlier read of the day stored, **with
+        that read's time** — so the 6-hour rule still measures the old read.
         """
         existing = self._find_existing(forecast)
         if existing is not None and existing.key:
+            if (
+                forecast.data_kind == "observed"
+                and forecast.precipitation_mm is None
+                and existing.precipitation_mm is not None
+            ):
+                forecast = forecast.model_copy(
+                    update={
+                        "precipitation_mm": existing.precipitation_mm,
+                        "precipitation_read_at": existing.precipitation_read_at or existing.fetched_at,
+                    }
+                )
             return super().update(existing.key, forecast)
+        return self._create_with_edge(forecast)
 
+    def set_precipitation(
+        self,
+        *,
+        site_key: str,
+        tenant_key: str,
+        forecast_date: date,
+        source: str,
+        precipitation_mm: float,
+        read_at: datetime,
+        is_current_conditions: bool,
+    ) -> WeatherForecast:
+        """Write only the precipitation and its read time of one ``observed`` record (F-28 acceptance-8).
+
+        Every other field of an existing record (a temperature from a mapping with
+        temperature, ``fetched_at``) stays as the last fetch wrote it — a partial
+        update, not the whole-document rewrite of :meth:`upsert_daily`. A missing
+        record is created with the precipitation alone.
+        """
+        probe = WeatherForecast(
+            site_key=site_key,
+            tenant_key=tenant_key,
+            forecast_date=forecast_date,
+            source=source,
+            fetched_at=read_at,
+            data_kind="observed",
+        )
+        rain_only = probe.model_copy(
+            update={
+                "precipitation_mm": precipitation_mm,
+                "precipitation_read_at": read_at,
+                "is_current_conditions": is_current_conditions,
+            }
+        )
+        existing = self._find_existing(probe)
+        if existing is not None and existing.key:
+            # Serialised like a full write, so the stored instant has the same shape.
+            serialised = self._to_doc(rain_only)
+            return self.update_fields(
+                existing.key, {field: serialised[field] for field in ("precipitation_mm", "precipitation_read_at")}
+            )
+        return self._create_with_edge(rain_only)
+
+    def _create_with_edge(self, forecast: WeatherForecast) -> WeatherForecast:
         created = super().create(forecast)
         if forecast.site_key and created.key:
             from_id = f"{col.SITES}/{forecast.site_key}"

@@ -143,6 +143,7 @@ DEFAULT_TASKS: Final = frozenset(
         "app.tasks.tank_maintenance_tasks.sync_tank_states_from_ha",
         "app.tasks.watering_tasks.generate_watering_tasks",
         "app.tasks.weather_tasks.fetch_weather_forecasts",
+        "app.tasks.weather_tasks.read_measured_rain",
         "care_events.consistency",
         "privacy.consistency",
         "check_auto_transitions",

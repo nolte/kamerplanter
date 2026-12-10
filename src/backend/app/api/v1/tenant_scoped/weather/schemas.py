@@ -15,7 +15,7 @@ Three model families are deliberately kept apart (D1, AC-8):
 from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.domain.models.weather import HaWeatherMode, WeatherSourceKind
 
@@ -29,7 +29,11 @@ WeatherEntityId = Annotated[str | None, Field(default=None, max_length=255, patt
 
 
 class HaSensorMappingRequest(BaseModel):
-    """HA ``sensor.*`` field mapping (all optional, unmapped stays ``None``)."""
+    """HA ``sensor.*`` field mapping (all optional, unmapped stays ``None``).
+
+    ``precipitation_yesterday_entity`` ("Regen gestern", F-28 acceptance-8) is bound only
+    together with ``precipitation_entity`` ("Regen heute"); alone it is a 422.
+    """
 
     temp_min_entity: SensorEntityId = None
     temp_max_entity: SensorEntityId = None
@@ -39,6 +43,13 @@ class HaSensorMappingRequest(BaseModel):
     wind_speed_entity: SensorEntityId = None
     wind_gust_entity: SensorEntityId = None
     pressure_entity: SensorEntityId = None
+    precipitation_yesterday_entity: SensorEntityId = None
+
+    @model_validator(mode="after")
+    def _yesterday_only_with_today(self) -> HaSensorMappingRequest:
+        if self.precipitation_yesterday_entity and not self.precipitation_entity:
+            raise ValueError("'precipitation_yesterday_entity' can only be bound together with 'precipitation_entity'.")
+        return self
 
 
 class WeatherSourceHaConfigRequest(BaseModel):
@@ -95,12 +106,17 @@ class HaSensorMappingResponse(BaseModel):
     wind_speed_entity: str | None = None
     wind_gust_entity: str | None = None
     pressure_entity: str | None = None
+    precipitation_yesterday_entity: str | None = None
 
 
 class WeatherSourceHaConfigResponse(BaseModel):
     mode: HaWeatherMode
     weather_entity_id: str | None = None
     sensor_mapping: HaSensorMappingResponse | None = None
+    #: F-28 acceptance-9 — the bound fields whose entity is not released for the tenant
+    #: ("Freigabe fehlt"), e.g. ``sensor_mapping.precipitation_entity``. Field names only:
+    #: it says nothing about an entity beyond the ids this response already carries.
+    ungranted_fields: list[str] = Field(default_factory=list)
 
 
 class WeatherSourcePublicConfigResponse(BaseModel):
@@ -118,12 +134,36 @@ class WeatherSourceEntryResponse(BaseModel):
     ha_config: WeatherSourceHaConfigResponse | None = None
 
 
+class WeatherSourceHintResponse(BaseModel):
+    """A non-blocking finding of the save about one bound rain helper (F-28 acceptance-2).
+
+    ``code``: ``unit_not_determinable`` — the unit could not be read (Home Assistant not
+    reachable, entity unknown there or without a unit); the binding is kept, but no
+    measurement is read while the helper does not report millimetres.
+    ``device_class_not_precipitation`` — the entity has no or another ``device_class``.
+    """
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {"source_index": 0, "field": "sensor_mapping.precipitation_entity", "code": "unit_not_determinable"}
+            ]
+        }
+    )
+
+    source_index: int
+    field: str
+    code: str
+
+
 class WeatherSourceConfigResponse(BaseModel):
     site_key: str
     enabled: bool = True
     sources: list[WeatherSourceEntryResponse] = Field(default_factory=list)
     updated_at: datetime | None = None
     updated_by: str = ""
+    #: Only on the response of a save (PUT); empty on a read.
+    hints: list[WeatherSourceHintResponse] = Field(default_factory=list)
 
 
 # ── Available sources ─────────────────────────────────────────────────────
@@ -175,6 +215,10 @@ class SiteWeatherForecastDay(BaseModel):
     temp_min_c: float | None = None
     temp_max_c: float | None = None
     precipitation_mm: float | None = None
+    #: F-28 — where the row's rain comes from (a measurement beside the forecast, or the
+    #: forecast); ``None`` when the row has no rain value.
+    precipitation_source: str | None = None
+    precipitation_data_kind: str | None = None
     wind_speed_kmh: float | None = None
     humidity_percent: float | None = None
     weather_code: str | None = None
