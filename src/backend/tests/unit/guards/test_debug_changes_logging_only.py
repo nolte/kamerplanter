@@ -104,12 +104,28 @@ def _debug_reads(source: str, rel: str) -> list[tuple[str, int, bool]]:
             and node.args[1].value == "debug"
         )
         environment_read = (
-            isinstance(node, ast.Call)
-            and any(
-                isinstance(argument, ast.Constant) and argument.value == "DEBUG"
-                for argument in [*node.args, *(keyword.value for keyword in node.keywords)]
+            (
+                isinstance(node, ast.Call)
+                and any(
+                    isinstance(argument, ast.Constant) and argument.value == "DEBUG"
+                    for argument in [*node.args, *(keyword.value for keyword in node.keywords)]
+                )
             )
-        ) or (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and node.slice.value == "DEBUG")
+            or (
+                # ``info.data["debug"]`` / ``model_dump()["debug"]`` and ``….get("debug")``: the validator spelling.
+                isinstance(node, ast.Subscript)
+                and isinstance(node.slice, ast.Constant)
+                and node.slice.value in {"DEBUG", "debug"}
+            )
+            or (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "get"
+                and bool(node.args)
+                and isinstance(node.args[0], ast.Constant)
+                and node.args[0].value == "debug"
+            )
+        )
         level_proxy_read = (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
