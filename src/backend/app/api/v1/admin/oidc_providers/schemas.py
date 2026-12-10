@@ -17,7 +17,10 @@ OIDC_URL_FIELDS = ("issuer_url", "authorization_url", "token_url", "userinfo_url
 
 
 def _require_https(value: str | None) -> str | None:
-    """The one rule for every endpoint of a configuration: ``https`` (loopback ``http`` in debug only)."""
+    """The one rule for every endpoint of a configuration: ``https``.
+
+    Loopback ``http`` only under the dev-only ``ALLOW_INSECURE_DEFAULTS`` (#3246).
+    """
     if value is None:
         return None
     problem = https_endpoint_problem(value)

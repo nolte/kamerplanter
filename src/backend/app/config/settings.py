@@ -174,9 +174,12 @@ class Settings(BaseSettings):
     #: from a broken build pipeline.
     health_expose_build_revision: bool = False
 
-    #: Verbose logging and the local-development conveniences (console mail links,
-    #: loopback OIDC endpoints). Since #3239 it no longer opens the default-secret
-    #: start gates — that is :attr:`allow_insecure_defaults` alone.
+    #: Verbose logging, nothing else (#3246): it relaxes no security property. It
+    #: also silences the start-up warning about a per-process rate-limit storage.
+    #: The default-secret start gates (#3239), the console mail adapter's links and
+    #: codes in the log and ``http`` to a loopback OIDC endpoint (#3246) all hang
+    #: on :attr:`allow_insecure_defaults` alone;
+    #: ``tests/unit/guards/test_debug_changes_logging_only.py`` pins every read.
     debug: bool = False
 
     #: **Dev and CI only** (#3239). Lets the API and the Celery worker start on
@@ -189,6 +192,13 @@ class Settings(BaseSettings):
     #: ``DEBUG=true`` for diagnosis must not start on the publicly known JWT secret,
     #: with which anyone can forge a token for any account. Never set it in
     #: production; the production Helm values do not.
+    #:
+    #: Since #3246 it is also the only switch for two local-development
+    #: conveniences that ``debug`` used to give: the console mail adapter writes
+    #: verification / reset / e-mail-change / invitation links and step-up codes
+    #: to the log (whoever reads the log takes over the account), and an OIDC
+    #: endpoint may be ``http`` to ``localhost`` / ``127.0.0.1`` / ``::1``. It
+    #: opens no private address to a provider-named endpoint.
     allow_insecure_defaults: bool = False
 
     arangodb_host: str = "localhost"

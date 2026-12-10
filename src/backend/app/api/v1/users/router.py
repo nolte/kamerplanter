@@ -211,7 +211,7 @@ def send_step_up_code(
     than a minute, or the account's hourly code budget is spent — and a plain 429
     when the per-address budget ``settings.rate_limit_auth`` is spent; 503
     ``STEP_UP_CODE_UNDELIVERABLE`` when the mail cannot be delivered (the console
-    e-mail adapter outside ``debug``, an SMTP failure) — the code is then withdrawn
+    e-mail adapter outside a development setup, an SMTP failure) — the code is then withdrawn
     and its issuance given back, so the retry is not held by the wait or budget.
 
     ``request`` is required by the rate-limit decorator (slowapi inspects the signature).
