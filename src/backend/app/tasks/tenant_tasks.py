@@ -1,8 +1,10 @@
 from datetime import UTC, datetime
 
 import structlog
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.common.dependencies import get_invitation_repo, get_retention_service, get_tenant_service
+from app.common.log_privacy import log_tenant_record_key
 from app.tasks import celery_app
 
 logger = structlog.get_logger()
@@ -36,8 +38,16 @@ def resume_tenant_erasures() -> dict:
     deletion is open when its run failed (an external store, the database) or when
     the executor found something still holding the tenant. The service applies the
     backoff and holds every record while the deployment cannot erase.
+
+    The soft time limit (``routing.LONG_RUNNING_TASKS``) is handed to the service: it is recorded on the deletion it
+    interrupted (and, in an abandoned import's readings refresh, on that refresh's outbox row as an interruption,
+    #3243) and ends the run here; the open deletions wait for the next beat.
     """
-    return get_tenant_service().resume_tenant_erasures(datetime.now(UTC))
+    try:
+        return get_tenant_service().resume_tenant_erasures(datetime.now(UTC), stop_on=(SoftTimeLimitExceeded,))
+    except SoftTimeLimitExceeded:
+        logger.warning("tenant_erasure.retry_time_limit")
+        return {"status": "time_limit"}
 
 
 @celery_app.task(name="app.tasks.tenant_tasks.run_tenant_erasure")
@@ -51,6 +61,11 @@ def run_tenant_erasure(record_key: str) -> dict:
     claim held and do nothing; a run that crashed is claimed again once its
     heartbeat is stale. A failed run is recorded on the record (backoff,
     escalation), never raised — the broker must not redeliver a deletion that the
-    record already retries.
+    record already retries. The soft time limit is recorded the same way (#3243) and
+    ends the task here.
     """
-    return get_tenant_service().run_tenant_erasure_task(record_key)
+    try:
+        return get_tenant_service().run_tenant_erasure_task(record_key, stop_on=(SoftTimeLimitExceeded,))
+    except SoftTimeLimitExceeded:
+        logger.warning("tenant_erasure.run_time_limit", record_key=log_tenant_record_key(record_key))
+        return {"record_key": log_tenant_record_key(record_key), "outcome": "time_limit"}

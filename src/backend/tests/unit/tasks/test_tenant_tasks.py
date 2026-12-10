@@ -11,6 +11,7 @@ from types import ModuleType, SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 
 
 @pytest.fixture(autouse=True)
@@ -120,6 +121,16 @@ class TestResumeTenantErasures:
         assert result == {"candidates": 1, "completed": 1}
         (now,) = service.resume_tenant_erasures.call_args.args
         assert now.tzinfo is not None
+        # #3243 — the beat's soft time limit is handed to the service (and through it to the readings purge).
+        assert service.resume_tenant_erasures.call_args.kwargs == {"stop_on": (SoftTimeLimitExceeded,)}
+
+    def test_the_soft_time_limit_ends_the_beat(self, _task_module):
+        module, deps = _task_module
+        service = MagicMock()
+        service.resume_tenant_erasures.side_effect = SoftTimeLimitExceeded()
+        deps.get_tenant_service.return_value = service
+
+        assert module.resume_tenant_erasures() == {"status": "time_limit"}
 
 
 class TestRunTenantErasure:
@@ -139,4 +150,15 @@ class TestRunTenantErasure:
         result = module.run_tenant_erasure("ter_t-1")
 
         assert result == {"record_key": "ter_t-1", "outcome": "completed"}
-        service.run_tenant_erasure_task.assert_called_once_with("ter_t-1")
+        service.run_tenant_erasure_task.assert_called_once_with("ter_t-1", stop_on=(SoftTimeLimitExceeded,))
+
+    def test_the_soft_time_limit_ends_the_task_after_the_service_recorded_it(self, _task_module):
+        """#3243 — the service records the interrupted deletion and re-raises the limit; the task ends there."""
+        module, deps = _task_module
+        service = MagicMock()
+        service.run_tenant_erasure_task.side_effect = SoftTimeLimitExceeded()
+        deps.get_tenant_service.return_value = service
+
+        result = module.run_tenant_erasure("ter_t-1")
+
+        assert result["outcome"] == "time_limit"

@@ -264,7 +264,7 @@ class TestTheAbandonedImportDelete:
         hour = datetime(2026, 1, 14, 5, tzinfo=UTC)
         _conn, cursor, _statements = delete_on([(9, first, last), (5, hour, last), (2, hour, hour), (44,)])
         drained: list[int] = []
-        monkeypatch.setattr(repo, "_drain_pending_refresh", lambda outbox_id: drained.append(outbox_id) or True)
+        monkeypatch.setattr(repo, "_drain_pending_refresh", lambda outbox_id, *_: drained.append(outbox_id) or True)
 
         repo.delete_by_tenant("t-import", abandoned_import=True)
 
@@ -301,9 +301,48 @@ class TestTheAbandonedImportDelete:
     def test_a_failed_drain_leaves_the_row_and_does_not_fail_the_delete(self, repo, delete_on, monkeypatch):
         first, last = datetime(2026, 8, 12, 13, 10, tzinfo=UTC), datetime(2026, 11, 9, 20, 0, tzinfo=UTC)
         delete_on([(9, first, last), (0, None, None), (0, None, None), (45,)])
-        monkeypatch.setattr(repo, "_drain_pending_refresh", lambda outbox_id: False)
+        monkeypatch.setattr(repo, "_drain_pending_refresh", lambda outbox_id, *_: False)
 
         assert repo.delete_by_tenant("t-import", abandoned_import=True) == 9
+
+    def test_the_time_limit_during_the_drain_counts_an_interruption_and_travels_on(
+        self, repo, mock_pool, delete_on, monkeypatch
+    ):
+        """#3243 — the drain handles the task's soft time limit as the catch-up does: not a failed attempt, re-raised.
+
+        Before, the drain claimed without *stop_on*: the time limit fell into the refresh's failure branch, counted an
+        attempt on the row, and the delete returned as if the refresh had merely failed — the limit was swallowed.
+        """
+        from app.data_access.timescale import observation_repository
+
+        class TimeLimitError(Exception):
+            pass
+
+        first, last = datetime(2026, 8, 12, 13, 10, tzinfo=UTC), datetime(2026, 11, 9, 20, 0, tzinfo=UTC)
+        delete_conn, _cursor, statements = delete_on([(9, first, last), (0, None, None), (0, None, None), (48,)])
+        outbox = _Outbox([_row(48)])
+        refresh_conn = MagicMock()
+        # The delete's connection, then the drain's claiming one, then the refresh's own (autocommit) one.
+        mock_pool.connection.return_value.__enter__ = MagicMock(side_effect=[delete_conn, outbox, refresh_conn])
+        monkeypatch.setattr(
+            observation_repository,
+            "effective_source_retentions",
+            lambda conn, now: {"sensor_hourly": timedelta(days=90), "sensor_daily": timedelta(days=730)},
+        )
+
+        def cut_short(conn, view, start, end, **_):
+            raise TimeLimitError
+
+        monkeypatch.setattr(observation_repository, "refresh_aggregate_bounded", cut_short)
+
+        with pytest.raises(TimeLimitError):
+            repo.delete_by_tenant("t-import", abandoned_import=True, stop_on=(TimeLimitError,))
+
+        # The delete committed with its row before the drain began; the row counts an interruption, no attempt.
+        assert statements.count("COMMIT") == 1
+        [row] = outbox.rows
+        assert (row[0], row[5], row[6], row[8]) == (48, 0, None, 1)
+        assert outbox.commits == 1
 
     def test_a_tenant_deletion_and_a_sensor_delete_are_not_drained(self, repo, delete_on, monkeypatch):
         first, last = datetime(2026, 11, 1, 10, 5, tzinfo=UTC), datetime(2026, 11, 3, 8, 0, tzinfo=UTC)

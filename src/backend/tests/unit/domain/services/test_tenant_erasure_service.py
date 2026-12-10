@@ -118,7 +118,7 @@ class TestTheDeletionRunsTheInventory:
             tenant_service_for_deletion(record_repo=repo, observation_repo=readings), KEY, **authorized(KEY), now=NOW
         )
 
-        readings.delete_by_tenant.assert_called_once_with(KEY, abandoned_import=False)
+        readings.delete_by_tenant.assert_called_once_with(KEY, abandoned_import=False, stop_on=())
         assert _record(repo)["timeseries_rows_removed"] == 12
 
     def test_the_record_names_no_tenant_name_slug_or_owner(self) -> None:
@@ -158,6 +158,46 @@ class TestCompletionDependsOnWhatWasRemoved:
         assert executor.plans == []
         assert _record(repo)["status"] == "partially_completed"
         assert _record(repo)["error_message"].startswith("Attempt 1 failed (ExternalSourceError)")
+
+    def test_the_time_limit_is_handed_to_the_readings_purge_recorded_and_re_raised(self) -> None:
+        """#3243 — the task's soft time limit reaches ``delete_by_tenant`` (whose drain counts it as an interruption).
+
+        When it comes back, the deletion is recorded as an open attempt — the readings are committed gone, the next
+        run completes — and the limit travels on to the task instead of being returned as an ordinary failure.
+        """
+
+        class TimeLimitError(Exception):
+            pass
+
+        repo = FakeTenantErasureRepository()
+        readings = MagicMock()
+        readings.delete_by_tenant.side_effect = TimeLimitError
+        service = tenant_service_for_deletion(record_repo=repo, observation_repo=readings)
+        service.delete_tenant(KEY, **authorized(KEY), now=NOW)
+
+        with pytest.raises(TimeLimitError):
+            service.run_tenant_erasure_task(RECORD, NOW, stop_on=(TimeLimitError,))
+
+        readings.delete_by_tenant.assert_called_once_with(KEY, abandoned_import=False, stop_on=(TimeLimitError,))
+        record = _record(repo)
+        assert record["status"] == "partially_completed"
+        assert record["attempt_count"] == 1
+        assert record["error_message"].startswith("Attempt 1 failed (TimeLimitError)")
+
+    def test_the_beat_ends_at_the_time_limit_and_leaves_the_next_deletion_for_its_next_run(self) -> None:
+        class TimeLimitError(Exception):
+            pass
+
+        repo = FakeTenantErasureRepository()
+        readings = MagicMock()
+        readings.delete_by_tenant.side_effect = TimeLimitError
+        service = tenant_service_for_deletion(record_repo=repo, observation_repo=readings)
+        service.delete_tenant(KEY, **authorized(KEY), now=NOW)
+
+        with pytest.raises(TimeLimitError):
+            service.resume_tenant_erasures(NOW + timedelta(days=2), stop_on=(TimeLimitError,))
+
+        assert _record(repo)["status"] == "partially_completed"
 
 
 class TestRefusalsBeforeAnythingChanges:

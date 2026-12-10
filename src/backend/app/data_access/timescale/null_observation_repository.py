@@ -73,7 +73,9 @@ class NullObservationRepository(IObservationRepository):
     ) -> int:
         return 0
 
-    def delete_by_tenant(self, tenant_key: str, *, abandoned_import: bool) -> int:
+    def delete_by_tenant(
+        self, tenant_key: str, *, abandoned_import: bool, stop_on: tuple[type[BaseException], ...] = ()
+    ) -> int:
         return 0
 
     def process_pending_refreshes(

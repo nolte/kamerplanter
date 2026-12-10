@@ -69,7 +69,9 @@ class IObservationRepository(ABC):
         """
 
     @abstractmethod
-    def delete_by_tenant(self, tenant_key: str, *, abandoned_import: bool) -> int:
+    def delete_by_tenant(
+        self, tenant_key: str, *, abandoned_import: bool, stop_on: tuple[type[BaseException], ...] = ()
+    ) -> int:
         """Delete every raw reading of the tenant (tenant deletion, #1769); returns the count removed.
 
         Like :meth:`delete_by_sensor`, it removes the tenant's hourly and daily buckets too and records, in the same
@@ -79,7 +81,10 @@ class IObservationRepository(ABC):
         does not wait for it. *abandoned_import* — the half tenant of a failed import: the refresh starts no earlier
         than that import's own refresh would (its cut-offs, F-34 review 2, SF2), the marks before them stay open, as
         after a successful import; and it runs before the call returns (a failure leaves it to the catch-up), so a
-        next import into the same period does not race it.
+        next import into the same period does not race it. An exception of *stop_on* (the calling task's soft time
+        limit) during that refresh is handled as in :meth:`process_pending_refreshes` — the statement cancelled, an
+        interruption counted on the row, not a failed attempt — and re-raised; the delete and its row are committed
+        by then, the catch-up takes the row.
         """
 
     @abstractmethod

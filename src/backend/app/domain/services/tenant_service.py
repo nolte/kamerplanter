@@ -1439,14 +1439,21 @@ class TenantService:
                 error_type=type(exc).__name__,
             )
 
-    def run_tenant_erasure_task(self, record_key: str, now: datetime | None = None) -> dict[str, object]:
+    def run_tenant_erasure_task(
+        self,
+        record_key: str,
+        now: datetime | None = None,
+        *,
+        stop_on: tuple[type[BaseException], ...] = (),
+    ) -> dict[str, object]:
         """Run the deletion *record_key* names, as the Celery worker (#1792).
 
         Claims the record atomically — a second dispatch, the daily beat, or a run
         that is still alive finds it held and does nothing — then runs the same
         batched, heartbeat-refreshing erasure as every other path. Never raises for
         a failed run: the failure is recorded on the record (backoff, escalation)
-        and the beat retries it.
+        and the beat retries it. An exception of *stop_on* — the worker's soft time
+        limit — is recorded the same way and then re-raised, so the task ends at it.
 
         The returned ``record_key`` is the log form (``ter_ten_…``, #2020): the worker
         logs a task's return value on its ``succeeded in …`` line, and the result is
@@ -1473,7 +1480,7 @@ class TenantService:
             return {"record_key": log_tenant_record_key(record_key), "outcome": "not_claimed"}
         self._mark_tenant_erasing(claimed.tenant_key)
         self._membership_repo.deactivate_all_for_tenant(claimed.tenant_key)
-        finished = self._run_tenant_erasure(claimed, now, raise_on_failure=False)
+        finished = self._run_tenant_erasure(claimed, now, raise_on_failure=False, stop_on=stop_on)
         return {"record_key": log_tenant_record_key(record_key), "outcome": finished.status}
 
     def _authorize_tenant_deletion(
@@ -1546,12 +1553,14 @@ class TenantService:
             client_ip=client_ip,
         )
 
-    def resume_tenant_erasures(self, now: datetime) -> dict[str, int]:
+    def resume_tenant_erasures(self, now: datetime, *, stop_on: tuple[type[BaseException], ...] = ()) -> dict[str, int]:
         """Retry every open tenant deletion whose backoff has passed (daily beat).
 
         A deployment that cannot erase holds every record untouched — one error
         line, no attempt spent — so the first run after the fix executes them all
         (#1666). A record still inside its backoff is skipped with an info line.
+        An exception of *stop_on* (the beat's soft time limit) is recorded on the
+        record it interrupted and ends the run; the rest wait for the next one.
         """
         repo = self._require_tenant_erasure_repo()
         stale_before = now - timedelta(hours=TenantErasureEngine.STALE_AFTER_HOURS)
@@ -1591,7 +1600,7 @@ class TenantService:
                 continue
             self._mark_tenant_erasing(claimed.tenant_key)
             self._membership_repo.deactivate_all_for_tenant(claimed.tenant_key)
-            finished = self._run_tenant_erasure(claimed, now, raise_on_failure=False)
+            finished = self._run_tenant_erasure(claimed, now, raise_on_failure=False, stop_on=stop_on)
             result["completed" if finished.status == "completed" else "open"] += 1
             if finished.status != "completed" and finished.attempt_count >= TenantErasureEngine.ESCALATE_AFTER_ATTEMPTS:
                 result["escalated"] += 1
@@ -2413,7 +2422,12 @@ class TenantService:
         return None
 
     def _run_tenant_erasure(
-        self, record: TenantErasureRecord, now: datetime, *, raise_on_failure: bool
+        self,
+        record: TenantErasureRecord,
+        now: datetime,
+        *,
+        raise_on_failure: bool,
+        stop_on: tuple[type[BaseException], ...] = (),
     ) -> TenantErasureRecord:
         """External phase, then the ArangoDB inventory; the record says what happened.
 
@@ -2423,6 +2437,13 @@ class TenantService:
         refreshed after the external phase, after every ArangoDB batch and before
         the time-series purge, so a long run is not claimed a second time while a
         crashed one — whose heartbeat stops — is.
+
+        *stop_on* — the calling task's soft time limit (#3243): handed to the
+        time-series purge, whose drain of an abandoned import's refresh counts it
+        as an interruption of that refresh and re-raises it. Here it is recorded
+        like any failed step (the record stays open with its backoff, the next run
+        finds the readings gone and completes) and then re-raised whatever
+        *raise_on_failure* says, so the task ends at its limit instead of going on.
         """
         record_key = record.key or TenantErasureEngine.record_key(record.tenant_key)
         repo = self._require_tenant_erasure_repo()
@@ -2462,7 +2483,9 @@ class TenantService:
             )
             heartbeat()
             external.update(
-                self._purge_tenant_readings(record.tenant_key, abandoned_import=record.origin == "abandoned_import")
+                self._purge_tenant_readings(
+                    record.tenant_key, abandoned_import=record.origin == "abandoned_import", stop_on=stop_on
+                )
             )
         except TenantErasureClaimLostError:
             # The record is another run's now; writing a failure onto it would
@@ -2497,10 +2520,12 @@ class TenantService:
             except TenantErasureClaimLostError:
                 # The record is another run's now: its state is not ours to overwrite.
                 logger.warning("tenant_erasure.claim_lost", record_key=log_tenant_record_key(record_key))
+                if isinstance(exc, stop_on):
+                    raise exc from None
                 if raise_on_failure:
                     raise
                 return record
-            if raise_on_failure:
+            if raise_on_failure or isinstance(exc, stop_on):
                 raise
             return record.model_copy(update={"status": "partially_completed", "attempt_count": attempt})
 
@@ -2579,7 +2604,9 @@ class TenantService:
             return {}
         return {"escalated_at": now.isoformat()}
 
-    def _purge_tenant_readings(self, tenant_key: str, *, abandoned_import: bool) -> dict[str, object]:
+    def _purge_tenant_readings(
+        self, tenant_key: str, *, abandoned_import: bool, stop_on: tuple[type[BaseException], ...] = ()
+    ) -> dict[str, object]:
         """#1769 review GDPR-001 — the tenant's raw sensor readings (TimescaleDB).
 
         Runs **after** the ArangoDB transaction committed (#1769 code review): the
@@ -2589,10 +2616,13 @@ class TenantService:
         and the retry repeats it. A deployment without TimescaleDB wires the null
         repository (0 rows). *abandoned_import*: the half tenant of a failed import (record origin
         ``abandoned_import``), whose readings' refresh stays behind the import's cut-offs (F-34 review 2, SF2).
+        *stop_on* — the task's soft time limit, interrupting that refresh (#3243): re-raised by the repository.
         """
         if self._observation_repo is None:
             return {}
-        removed = self._observation_repo.delete_by_tenant(tenant_key, abandoned_import=abandoned_import)
+        removed = self._observation_repo.delete_by_tenant(
+            tenant_key, abandoned_import=abandoned_import, stop_on=stop_on
+        )
         logger.info("tenant_sensor_readings_deleted", tenant=log_tenant(tenant_key), removed=removed)
         return {"timeseries_rows_removed": removed}
 

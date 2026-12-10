@@ -865,7 +865,9 @@ class TimescaleObservationRepository(IObservationRepository):
                 "aggregate_refresh_pending_stuck", outbox_id=outbox_id, reason="time_limit", interrupted=interrupted
             )
 
-    def _drain_pending_refresh(self, outbox_id: int) -> Literal["done", "deferred", "failed"]:
+    def _drain_pending_refresh(
+        self, outbox_id: int, stop_on: tuple[type[BaseException], ...] = ()
+    ) -> Literal["done", "deferred", "failed"]:
         """Refresh the delete's own outbox row now: ``"done"`` when it is gone (refreshed here or by a worker).
 
         ``"deferred"`` when :data:`READINGS_WRITE_LOCK` is taken — a tenant import is writing readings, or *any*
@@ -873,10 +875,14 @@ class TimescaleObservationRepository(IObservationRepository):
         drain does not wait and leaves the row to the catch-up task. A row a claim still holds without that lock is
         waited for at most :data:`_DRAIN_LOCK_TIMEOUT`. ``"failed"`` when the refresh failed, or the outbox connection
         itself: the row stays for the catch-up task. The delete has committed with its row either way, so the caller's
-        delete stands — and the catch-up, like the drain, never refreshes while an import writes readings.
+        delete stands — and the catch-up, like the drain, never refreshes while an import writes readings. An
+        exception of *stop_on* (the task's soft time limit) is the catch-up's case too (:meth:`_process_pending`):
+        the row counts an interruption, not a failed attempt, and the exception travels on to the caller.
         """
         try:
-            outcome = self._process_pending(_OUTBOX_CLAIM_ONE_SQL, {"id": outbox_id}, lock_timeout=_DRAIN_LOCK_TIMEOUT)
+            outcome = self._process_pending(
+                _OUTBOX_CLAIM_ONE_SQL, {"id": outbox_id}, lock_timeout=_DRAIN_LOCK_TIMEOUT, stop_on=stop_on
+            )
         except psycopg.Error as exc:
             logger.error("aggregate_refresh_drain_failed", outbox_id=outbox_id, error_type=type(exc).__name__)
             return "failed"
@@ -988,7 +994,9 @@ class TimescaleObservationRepository(IObservationRepository):
         )
         return count
 
-    def delete_by_tenant(self, tenant_key: str, *, abandoned_import: bool) -> int:
+    def delete_by_tenant(
+        self, tenant_key: str, *, abandoned_import: bool, stop_on: tuple[type[BaseException], ...] = ()
+    ) -> int:
         """#1769 — every raw reading of a deleted tenant, and (#1793) its aggregate buckets.
 
         An empty key would match nothing here (``tenant_key`` is ``NOT NULL`` and
@@ -1011,6 +1019,9 @@ class TimescaleObservationRepository(IObservationRepository):
         them stay open, as after a successful import. Its row is drained here, before the call returns: the
         rollback hands the import back for a new start, and that next import writes buckets into the same period,
         so the refresh runs before it rather than during it. A failed drain leaves the row to the catch-up task.
+        An exception of *stop_on* (the calling task's soft time limit, #3243) during the drain cancels the refresh
+        statement, counts an interruption on the row — not a failed attempt — and is re-raised: the delete and its
+        row are committed by then, so nothing is half-recorded, and the catch-up task takes the row.
         """
         if not tenant_key:
             msg = "delete_by_tenant needs a tenant key"
@@ -1029,7 +1040,7 @@ class TimescaleObservationRepository(IObservationRepository):
             refresh_pending=outbox_id is not None,
         )
         if abandoned_import and outbox_id is not None:
-            drained = self._drain_pending_refresh(outbox_id)
+            drained = self._drain_pending_refresh(outbox_id, stop_on)
             if drained != "done":
                 # ``aggregate_refresh_drain_deferred``: the lock was taken; ``…_left_after_failure``: the refresh
                 # failed. Either way the row waits for the catch-up task.
