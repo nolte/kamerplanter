@@ -17,6 +17,7 @@ from celery.signals import (
     worker_shutting_down,
 )
 
+from app.common.dev_flag import warn_if_dev_conveniences_enabled
 from app.common.log_privacy import loggable_path, redact_text_in_flight
 from app.common.request_context import TELEMETRY_KEYS, current_request
 from app.config.constants import (
@@ -152,6 +153,8 @@ def _warn_worker_start_on_insecure_defaults(**_kwargs: object) -> None:
     """
     if not settings.allow_insecure_defaults:
         return
+    # #3246: the flag also opens the console adapter's links and loopback OIDC — with real secrets too.
+    warn_if_dev_conveniences_enabled()
     insecure = _worker_insecure_defaults()
     if insecure:
         structlog.get_logger().warning(

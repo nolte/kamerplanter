@@ -109,12 +109,13 @@ def test_the_dev_flag_allows_http_to_loopback_names_only(monkeypatch: pytest.Mon
     assert https_endpoint_problem("http://localhost.evil.example/x") == "must use https"
 
 
-@pytest.mark.parametrize("what", ["token_endpoint", "jwks_uri"])
 def test_debug_does_not_let_a_discovery_document_name_a_private_host(
-    resolves_to, monkeypatch: pytest.MonkeyPatch, what: str
+    resolves_to, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#3246 on the login's own path (``_checked_fetch_url``, origin ``discovery``): the provider's
-    document names an endpoint on another host that resolves into the cluster."""
+    """#3246 on the login's own path for the token and userinfo endpoints (``_checked_fetch_url``,
+    origin ``discovery``): the provider's document names an endpoint on another host that resolves
+    into the cluster. The key endpoint calls ``validate_oidc_fetch_url`` itself — the test above."""
+    what = "token_endpoint"
     from app.domain.engines.oauth_engine import InsecureEndpointError, _checked_fetch_url
 
     resolves_to("10.96.0.1")

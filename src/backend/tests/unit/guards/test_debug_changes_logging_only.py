@@ -20,15 +20,27 @@ Counted as a read, over the AST of every module under ``app/``:
   whatever the object is named — an aliased ``settings`` does not escape;
 * ``getattr(<anything>, "debug", ...)``;
 * the environment variable read around the settings object: ``"DEBUG"`` as an
-  argument or a subscript (``os.getenv("DEBUG")``, ``os.environ["DEBUG"]``).
+  argument, a keyword argument or a subscript (``os.getenv("DEBUG")``,
+  ``os.environ["DEBUG"]``);
+* the log level as a proxy for the setting: ``isEnabledFor(...)``,
+  ``getEffectiveLevel()`` and a comparison with ``logging.DEBUG``.
 
-Not seen: a ``debug`` value passed on under another name after one of the pinned
-reads (``setup_logging`` receives it as a parameter and only picks the level).
+A decided site is pinned with its **count**: a second read in the same function
+(``if settings.debug: return NoLimiter()`` next to the silenced warning) is new.
+``setup_logging`` receives the value as its parameter ``debug``; the parameter is
+pinned too — it is read once, to pick the level
+(``test_setup_logging_reads_its_parameter_once_for_the_level``).
+
+Not seen: ``settings.model_dump()["debug"]``, ``vars(settings)["debug"]``,
+``operator.attrgetter("debug")`` — spellings nobody writes by accident; and the
+ML sidecars (``src/knowledge-service``, ``src/inference-service``), which have no
+``debug`` setting since #3239.
 """
 
 from __future__ import annotations
 
 import ast
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -36,11 +48,12 @@ import pytest
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
 APP_ROOT = BACKEND_ROOT / "app"
 
-#: ``path::enclosing function`` -> what the read changes there. Logging only.
-_DECIDED_READS: dict[str, str] = {
+#: ``path::enclosing function`` -> (how many reads, what they change there). Logging only.
+_DECIDED_READS: dict[str, tuple[int, str]] = {
     "app/common/rate_limit.py::build_rate_limiter": (
+        1,
         "silences the rate_limit_storage_counts_per_process warning for a memory:// storage; the storage "
-        "and the limits are the same either way — a log line, not a protection"
+        "and the limits are the same either way — a log line, not a protection",
     ),
 }
 
@@ -92,9 +105,20 @@ def _debug_reads(source: str, rel: str) -> list[tuple[str, int, bool]]:
         )
         environment_read = (
             isinstance(node, ast.Call)
-            and any(isinstance(argument, ast.Constant) and argument.value == "DEBUG" for argument in node.args)
+            and any(
+                isinstance(argument, ast.Constant) and argument.value == "DEBUG"
+                for argument in [*node.args, *(keyword.value for keyword in node.keywords)]
+            )
         ) or (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and node.slice.value == "DEBUG")
-        if attribute_read or getattr_read or environment_read:
+        level_proxy_read = (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"isEnabledFor", "getEffectiveLevel"}
+        ) or (
+            isinstance(node, ast.Compare)
+            and any(isinstance(side, ast.Attribute) and side.attr == "DEBUG" for side in [node.left, *node.comparators])
+        )
+        if attribute_read or getattr_read or environment_read or level_proxy_read:
             reads.append((f"{rel}::{owner.get(node, '<module>')}", node.lineno, id(node) in log_level_arguments))
     return reads
 
@@ -107,15 +131,17 @@ def _app_reads() -> list[tuple[str, int, bool]]:
 
 
 def test_every_read_of_the_debug_setting_is_the_log_level_or_decided() -> None:
+    other_reads = [(site, line) for site, line, is_log_level in _app_reads() if not is_log_level]
+    counts = Counter(site for site, _line in other_reads)
     undecided = [
         f"{site} (line {line})"
-        for site, line, is_log_level in _app_reads()
-        if not is_log_level and site not in _DECIDED_READS
+        for site, line in other_reads
+        if site not in _DECIDED_READS or counts[site] != _DECIDED_READS[site][0]
     ]
     assert not undecided, (
         "settings.debug is read outside setup_logging(...). DEBUG changes logging only (#3246): a "
         "development convenience that weakens a check belongs under settings.allow_insecure_defaults. "
-        "A read that only changes what is logged gets an entry in _DECIDED_READS saying so:\n  "
+        "A read that only changes what is logged gets an entry in _DECIDED_READS saying so, with its count:\n  "
         + "\n  ".join(undecided)
     )
 
@@ -145,6 +171,10 @@ def test_the_sweep_sees_the_reads_it_is_about() -> None:
         pytest.param("import os\nif os.getenv('DEBUG'):\n    relax()\n", True, id="getenv"),
         pytest.param("import os\nif os.environ['DEBUG']:\n    relax()\n", True, id="environ subscript"),
         pytest.param("import os\nif os.environ.get('DEBUG', '') == 'true':\n    relax()\n", True, id="environ.get"),
+        pytest.param("import os\nif os.environ.get(key='DEBUG'):\n    relax()\n", True, id="keyword argument"),
+        pytest.param("if logger.isEnabledFor(logging.DEBUG):\n    relax()\n", True, id="isEnabledFor"),
+        pytest.param("if logging.getLogger().getEffectiveLevel() <= 10:\n    relax()\n", True, id="effective level"),
+        pytest.param("if root.level == logging.DEBUG:\n    relax()\n", True, id="level comparison"),
         pytest.param("logger.debug('x', a=1)\n", False, id="a log call is not a read"),
         pytest.param("level = logging.DEBUG\n", False, id="the log level constant"),
         pytest.param("if settings.allow_insecure_defaults:\n    relax()\n", False, id="the dev flag"),
@@ -158,3 +188,33 @@ def test_the_sweep_knows_the_spellings_of_a_read(source: str, found: bool) -> No
 def test_only_the_argument_of_setup_logging_counts_as_the_log_level() -> None:
     reads = _debug_reads("setup_logging(settings.debug)\nconfigure(settings.debug)\n", "probe.py")
     assert [is_log_level for _site, _line, is_log_level in reads] == [True, False]
+
+
+def test_a_second_read_at_a_decided_site_is_undecided(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Security review of #3246: the entry is not a licence for the whole function."""
+    module = __import__(__name__, fromlist=["_app_reads"])
+    site = "app/common/rate_limit.py::build_rate_limiter"
+    monkeypatch.setattr(module, "_app_reads", lambda: [(site, 500, False), (site, 512, False)])
+
+    with pytest.raises(AssertionError, match="build_rate_limiter"):
+        test_every_read_of_the_debug_setting_is_the_log_level_or_decided()
+
+
+def test_setup_logging_reads_its_parameter_once_for_the_level() -> None:
+    """The value travels on as ``setup_logging``'s parameter: there it may only pick the level.
+
+    ``app/config/logging.py`` carries the redaction; ``if debug: <skip a filter>`` would be the
+    same defect one call further in, invisible to the attribute sweep.
+    """
+    tree = ast.parse((APP_ROOT / "config" / "logging.py").read_text(encoding="utf-8"))
+    (function,) = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "setup_logging"]
+    assert [argument.arg for argument in function.args.args] == ["debug"]
+    uses = [n for n in ast.walk(function) if isinstance(n, ast.Name) and n.id == "debug"]
+    assert len(uses) == 1, [use.lineno for use in uses]
+    (level,) = [
+        n
+        for n in ast.walk(function)
+        if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "log_level" for t in n.targets)
+    ]
+    assert isinstance(level.value, ast.IfExp) and level.value.test is uses[0], ast.unparse(level)
+    assert ast.unparse(level.value) == "logging.DEBUG if debug else logging.INFO"

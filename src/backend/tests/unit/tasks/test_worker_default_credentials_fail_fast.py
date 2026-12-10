@@ -109,3 +109,17 @@ def test_the_gated_defaults_are_the_ones_settings_ships() -> None:
     assert fields["jwt_secret_key"].default == DEFAULT_JWT_SECRET_KEY == _PLACEHOLDER_JWT
     assert fields["arangodb_password"].default == DEFAULT_ARANGODB_PASSWORD
     assert fields["timescaledb_password"].default == DEFAULT_TIMESCALEDB_PASSWORD
+
+
+def test_the_worker_names_a_set_dev_flag_even_with_real_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#3246 review: with nothing defaulted ``insecure_defaults_allowed`` stays silent; the flag is still named."""
+    from app.tasks import _warn_worker_start_on_insecure_defaults, _worker_insecure_defaults
+
+    monkeypatch.setattr(settings, "allow_insecure_defaults", True)
+    monkeypatch.setattr("app.tasks._worker_insecure_defaults", lambda: [])
+    assert _worker_insecure_defaults() == []
+
+    with structlog.testing.capture_logs() as logs:
+        _warn_worker_start_on_insecure_defaults()
+
+    assert [entry["event"] for entry in logs] == ["insecure_dev_conveniences_enabled"]

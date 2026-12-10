@@ -129,7 +129,7 @@ _POSITIONAL = "<positional>"
 
 #: ``path::enclosing_function::keyword`` -> reason a secret-referencing value may
 #: be logged there, read from the code.
-_CONSOLE_DEBUG_LINK = (
+_CONSOLE_DEV_FLAG_LINK = (
     "logged only under settings.allow_insecure_defaults (the early return above handles every other case): "
     "the console adapter's documented dev path, so a local operator can complete a registration/reset "
     "(#1795; the dev-only flag, not settings.debug, #3246)"
@@ -155,15 +155,15 @@ _ALLOWED: dict[str, str] = {
     "app/api/v1/attachments/token_router.py::redeem_token::tenant": _TOKEN_CLAIMS,
     "app/api/v1/attachments/token_router.py::redeem_token::attachment_id": _TOKEN_CLAIMS,
     "app/data_access/external/console_email_adapter.py::ConsoleEmailAdapter.send_verification_email"
-    "::verification_url": _CONSOLE_DEBUG_LINK,
+    "::verification_url": _CONSOLE_DEV_FLAG_LINK,
     "app/data_access/external/console_email_adapter.py::ConsoleEmailAdapter.send_password_reset_email"
-    "::reset_url": _CONSOLE_DEBUG_LINK,
+    "::reset_url": _CONSOLE_DEV_FLAG_LINK,
     "app/data_access/external/console_email_adapter.py::ConsoleEmailAdapter.send_email_change_email"
-    "::email_change_url": _CONSOLE_DEBUG_LINK,
+    "::email_change_url": _CONSOLE_DEV_FLAG_LINK,
     "app/data_access/external/console_email_adapter.py::ConsoleEmailAdapter.send_invitation_email"
-    "::invitation_url": _CONSOLE_DEBUG_LINK,
+    "::invitation_url": _CONSOLE_DEV_FLAG_LINK,
     "app/data_access/external/console_email_adapter.py::ConsoleEmailAdapter.send_step_up_code_email"
-    "::step_up_code": _CONSOLE_DEBUG_LINK,
+    "::step_up_code": _CONSOLE_DEV_FLAG_LINK,
 }
 
 
@@ -421,7 +421,7 @@ def test_dev_flag_only_entries_are_dev_flag_gated() -> None:
     The allow-list is keyed by function and keyword, so removing the gate would
     leave the entry matching; this re-derives the gate from the code.
     """
-    dev_flag_only = [site for site, reason in _ALLOWED.items() if reason is _CONSOLE_DEBUG_LINK]
+    dev_flag_only = [site for site, reason in _ALLOWED.items() if reason is _CONSOLE_DEV_FLAG_LINK]
     assert dev_flag_only, "no dev-flag-only entry — this check would be vacuous"
     for site in dev_flag_only:
         rel, qualname, keyword = site.split("::")

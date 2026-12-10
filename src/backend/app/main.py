@@ -26,6 +26,7 @@ from app.common.dependencies import (
     get_ha_entity_grant_service,
     get_soil_hazard_knowledge_source,
 )
+from app.common.dev_flag import warn_if_dev_conveniences_enabled
 from app.common.error_handlers import (
     app_error_handler,
     unhandled_error_handler,
@@ -222,6 +223,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("startup", app=settings.app_name, version=settings.app_version)
     warn_if_console_email_adapter()
     warn_if_email_channel_without_verification()
+    warn_if_dev_conveniences_enabled()
 
     enforce_default_secret_gate()
 
