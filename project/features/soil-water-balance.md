@@ -534,7 +534,7 @@ consistency_check:
 ## Risks
 
 - Beete mit der Bodenart `clay_loam` oder ohne Bodenart rechnen nur mit einem von der Leitung gesetzten Standardwert, sonst im Rückfall. (Stand 2026-12-10, dritte Runde: Die Stufe Bodenart füllt die bestätigte Tabelle des Reviews; „R-008“ ist die Ziel-pH-Ableitung und kein Lieferant von Speicherwerten, der frühere Verweis ist aus acceptance-4 gestrichen.)
-- F-29 setzt F-36 (Kc nach Pflanzentyp und Saisonstufe) voraus (Betreiberentscheidung 2026-12-10, dritte Runde): F-36 kommt in der Reihenfolge vor F-29 und ist `draft`, solange die Zuordnung Phase → Saisonstufe offen ist. Technisch liefe die Bilanz auch mit dem Kategorie-Rückfall des Kulturkoeffizienten wie heute; das ist kein gewählter Weg. Der Regressionstest aus acceptance-7 wird mit festem Kc ausgeschrieben, damit die Kc-Änderung aus F-36 nicht als Regression erscheint.
+- F-29 setzt F-36 (Kc nach Pflanzentyp und Saisonstufe) voraus (Betreiberentscheidung 2026-12-10, dritte Runde): F-36 kommt in der Reihenfolge vor F-29 und ist seit der fünften Runde `ready` und in Sprint 6 gelistet. Technisch liefe die Bilanz auch mit dem Kategorie-Rückfall des Kulturkoeffizienten wie heute; das ist kein gewählter Weg. Der Regressionstest aus acceptance-7 wird mit festem Kc ausgeschrieben, damit die Kc-Änderung aus F-36 nicht als Regression erscheint.
 - Im Rückfall zählt Regen vom Vorabend an zwei Tagen: am Tag, an dem er fiel, und am Folgetag über „Regen gestern“ (Betreiberentscheidung 2026-12-10, vierte Runde). Das ist hingenommen; der Rückfall führt keinen Speicher, der es ausgleichen könnte. Ohne den zweiten Helfer „Regen gestern“ zählt am Folgetag der zuletzt gelesene Wert des Vortags (F-28 acceptance-8).
 
 ## References

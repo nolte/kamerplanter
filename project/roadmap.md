@@ -467,7 +467,7 @@ der Nutzer kann sie zurückholen.
 
 - [ ] F-28 — Gemessener Regen neben der Prognose (`site-rain-sensor`)
 - [ ] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `ready`, in Sprint 6 gelistet; vor F-29; PR #3253 gemergt; offen und nicht blockierend: Hülsenfrucht-Variante (sperrt nur `legumes`)
-- [ ] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — Modell vorab agrarbiologisch prüfen; setzt F-36 voraus
+- [ ] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — agrarbiologisches Review liegt vor, Parameter bestätigt; setzt F-36 voraus
 - [ ] F-31 — Wasserbilanz-Widget mit gemessenem Regen (`water-balance-widget`)
 - [ ] F-30 — Gießerinnerung nach gemessenem Regen verschieben (`rain-deferred-watering-reminder`) — nach F-28, F-29 und F-31
 

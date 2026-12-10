@@ -24,7 +24,7 @@ consistency_check:
   - kind: drift
     target: project/features/species-kc-plant-type-stage.md (Festlegung 8)
     resolution: proceed
-    evidence: Der Halbsatz 'bei mehreren Orten eines Runs gilt der vorsichtigere Fall' widersprach acceptance-8; nach dem Lauf gestrichen. Kein Kriterium und kein Hook ändert sich.
+    evidence: Der Halbsatz 'bei mehreren Orten eines Runs gilt der vorsichtigere Fall' widersprach acceptance-8; nach dem Lauf gestrichen. Nach dem Lauf sagt acceptance-8 außerdem 'höchstens ein Ort' statt 'genau einem Ort' (ein Run ohne Ort erreicht die Berechnung nicht); dieser Wortlaut ist nicht geprüft.
   - kind: prior-art
     target: src/backend/app/domain/models/bed_soil_hazard.py:38
     resolution: proceed
