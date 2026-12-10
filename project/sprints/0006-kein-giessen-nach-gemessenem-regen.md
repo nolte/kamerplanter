@@ -7,7 +7,7 @@ value_statement: Wer einen Regenmesser angebunden hat, wird nach gemessenem Rege
 artifact_ref: null
 last_commit: null
 roadmap_items: [R-27]
-features: [F-28, F-31, F-30]
+features: [F-28, F-29, F-31, F-30]
 ---
 
 ## Goal
@@ -27,15 +27,13 @@ das Zurückholen bleibt Abnahmekriterium von F-30 (`acceptance-2`) und Teil
 des Sprints, gehört aber nicht mehr zum Wertsatz. Nach dem Start ist der
 Satz nicht mehr änderbar.
 
-**F-29 fehlt in der Feature-Liste, und ohne F-29 liefert der Sprint seinen
-Wert nicht.** F-29 ist `draft` geblieben: Zwei Kriterien hängen an Antworten
-des Betreibers (Kübel, Töpfe und Zelte in der ersten Stufe oder im Rückfall;
-Liste der ausgeschlossenen Substrate samt `coco` und Verhalten
-ausgeschlossener Orte). Ein Entwurf, der das Gate nicht nimmt, wird nicht in
-den Sprint gezogen. Sobald die Antworten vorliegen, geht F-29 über
-`sprint-plan` auf `ready` und zwischen F-28 und F-31 in die Liste. Bis dahin
-ist Sprint 6 nicht startbar: F-31 `acceptance-2` und F-30 `acceptance-1`
-bauen auf der Bilanz aus F-29.
+**F-29 ist seit dem 2026-12-10 `ready` und in der Liste.** Der Betreiber hat
+die beiden offenen Fragen in der zweiten Runde beantwortet (unten), die
+Kriterien sind angepasst, und der Konsistenzlauf gegen `3f4d5935f` ließ
+keinen Blocker. **Startbar ist der Sprint damit noch nicht:** Der
+Konsistenzlauf zu F-30 meldet, dass das Zieldatum der Verschiebung für Orte
+ohne Speicher und ohne Bedarfstag im Horizont nicht definiert ist (siehe
+„Risks“ und die zweite Readiness-Prüfung).
 
 Umsetzungsreihenfolge: **F-28 → F-29 → F-31 → F-30**, seriell. Begründung aus
 den Abhängigkeiten der Feature-Dateien:
@@ -82,7 +80,7 @@ Sprint 5 mit — ersetzt durch die zweite Runde.
 Betreiberentscheidungen vom 2026-12-10 (zweite Runde):
 
 - **F-15 fährt nicht in Sprint 6 mit.** Es liegt in einem eigenen Sprint 7,
-  der nur F-15 enthält (`0007-garten-aus-500-mib-archiv-wiederherstellen.md`),
+  der nur F-15 enthält (`0007-garten-von-500-mib-exportieren-und-importieren.md`),
   damit Sprint 6 nicht vom verschobenen Handlauf abhängt. F-15 und R-19 sind
   aus den Listen dieses Sprints genommen; R-19 zielt auf Sprint 7.
 - **Der Wertsatz ist bestätigt**, ohne den Halbsatz zum Zurückholen (oben).
@@ -108,12 +106,12 @@ Aufgabe am Zieltag (F-30 `acceptance-8`).
 ## Features
 
 - [F-28](../features/site-rain-sensor.md) — status: ready
+- [F-29](../features/soil-water-balance.md) — status: ready
 - [F-31](../features/water-balance-widget.md) — status: ready
 - [F-30](../features/rain-deferred-watering-reminder.md) — status: ready
 
 ## Out of scope
 
-- F-29 (Bodenwasser-Bilanz) — gehört in diesen Sprint, ist aber `draft` und deshalb nicht in der Liste (siehe „Goal“ und „Risks“).
 - F-35 / R-28 (vorzeitiges Schossen, Issue #3152) — vom Betreiber am 2026-12-10 bestätigt (`mvp: true`); eigener Sprint nach Sprint 6, noch nicht angelegt.
 - F-15 / R-19 (Handlauf mit rund 500 MiB) — eigener Sprint 7.
 - Kc-Tabelle (#3160) — danach.
@@ -125,11 +123,9 @@ Aufgabe am Zieltag (F-30 `acceptance-8`).
 
 ## Risks
 
-- **Nicht startbar ohne F-29.** Zwei Betreiberantworten fehlen (siehe „Goal“). Die Antworten und die offenen Punkte der übrigen Features stehen in den Feature-Dateien unter „Offene Punkte“.
-- **Übertrag F-15 in einem geplanten Sprint.** F-15 ist `in_progress`, während der Sprint `planned` ist; die Sprint-Spec befördert den Sprint spätestens, wenn eines seiner Features von `ready` auf `in_progress` geht, und kennt den Fall eines schon laufenden Übertrags nicht. Der Betreiber hat den Übertrag und `planned` am 2026-12-10 so bestimmt. Besteht der Handlauf vor dem Sprintstart, bleibt F-15 bis dahin `in_progress`.
-- **Der Handlauf bindet den Sprintabschluss.** Sprint 6 schließt erst, wenn der Handlauf mit rund 500 MiB bestanden ist oder der Betreiber F-15 erneut umzielt.
-- **Wertsatz unbestätigt.** Der Satz stammt von der Planung, nicht vom Betreiber.
-- **Parameter der Bilanz unbestätigt.** F-29 `acceptance-1` verlangt die Bestätigung der Review-Parameter vor dem ersten Code; die Schwelle von 10 mm im Widget (F-31 `acceptance-4`) ist ebenfalls ein Vorschlag.
+- **Zieldatum der Verschiebung nicht definiert (F-30, Blocker des Konsistenzlaufs vom 2026-12-10).** „Erster Tag mit Bedarf“ hat für Orte im Rückfall (Kübel, Töpfe, Zelte, erdlos, ohne Kapazität) und ohne Bedarfstag im Dreitage-Horizont kein festgelegtes Ergebnis; der Rückfall ist der Normalfall. Der Verifizierer F-30 `acceptance-1` ist so nur für einen Ort mit Speicher beweisbar. Zu regeln in F-29 `acceptance-12` oder F-30 `acceptance-1`/`-4`, danach erneuter Konsistenzlauf beider Features.
+- **Nacharbeit an Kriterien vor dem Start des jeweiligen Features.** Die Konsistenzläufe vom 2026-12-10 haben Edits an F-29 (`acceptance-4`, `-12`), F-28 (`acceptance-6`/`-7`), F-31 (`acceptance-2`, `-4`, `-6`) und F-30 (`acceptance-1`/`-2`, `-6`, `-8`) als `revisit-after` hinterlassen; sie stehen unter „Offene Punkte“ der Feature-Dateien. Jeder Edit am Kern eines Kriteriums verlangt einen weiteren Lauf.
+- **Review-Parameter: Umfang der Bestätigung.** Der Betreiber hat die Parameter bestätigt, „wie die Feature-Datei sie führt“. Die Planung liest das für alle Parameter des Reviews einschließlich der Vorgabe für den Balkon und der 10 mm im Widget (F-31 `acceptance-4`); der Betreiber hat diese Lesart nicht eigens bestätigt.
 - **`device_class` des Helfers.** F-28 `acceptance-2` verlangt `device_class: precipitation`; welche Klasse der Tagessummen-Helfer des Betreibers trägt, ist nicht gemessen.
 - **Regen nach dem letzten Abruf des Tages.** Der Abruf läuft höchstens alle sechs Stunden; Regen zwischen dem letzten Abruf und Mitternacht geht mit einem Helfer, der um Mitternacht zurücksetzt, verloren (F-28, offener Punkt).
 - **Umfang.** F-29 hat zwölf Kriterien, F-30 neun über zwei Aufgaben-Erzeuger; eine Teilung ist nicht entschieden.

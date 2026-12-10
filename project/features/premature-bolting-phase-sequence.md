@@ -9,36 +9,44 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@8ed73f4c1
+  agent_version: feature-consistency-reviewer@3f4d5935f
   findings:
     - kind: overlap
       target: F-19
       resolution: proceed
-      evidence: "F-19 acceptance-3 (failure-cause-class.md:57, done): 'vorbelegt, wenn die Pflanze vorzeitig in die Schoss-Phase ging' - F-35 acceptance-6 weist dasselbe Verhalten erneut nach, über den Weg der Produktion. Begründung in den Consistency notes."
-    - kind: drift
-      target: project/features/premature-bolting-phase-sequence.md:86
-      resolution: proceed
-      evidence: "Die Referenzen nannten 'F-18 (failure-cause-class.md)'; die Datei ist F-19 (failure-cause-class.md:2), F-18 ist soil-hazard-knowledge.md. Im selben Change berichtigt."
+      evidence: "failure-cause-class.md:57 (done): 'vorbelegt, wenn die Pflanze vorzeitig in die Schoss-Phase ging'; failure_cause_engine.py:123-129 unverändert; F-35 acceptance-6 weist dieselbe Vorbelegung über den Produktionsweg nach. Begründung in den Consistency notes."
     - kind: drift
       target: spec/req/REQ-003_Phasensteuerung.md:1459
-      resolution: proceed
-      evidence: "Das Biennial-Template plant bolting (Reihenfolge 5) mit Folgephase flowering (:1460); 'Systemphase Schossen … hat keine Folgephase' als Eigenschaft der geteilten Phasendefinition widerspräche dem. Die Terminalität gehört an den Eintrag (phase_sequence.py:58). Im selben Change umformuliert."
-    - kind: prior-art
-      target: src/backend/app/domain/services/phase_service.py:483
-      resolution: proceed
-      evidence: "resolve_sequence_auto_target nimmt den nächsten Eintrag nach sequence_order (:483-486); indoor_default endet auf einem nicht-terminalen ripening (phase_sequences.yaml:786-790), ein angehängter bolting-Eintrag würde zum automatischen Ziel. _is_last_phase nutzt max(order) (plant_instance_service.py:923). Das Eintragsmodell kennt kein Off-Path (phase_sequence.py:52-62)."
-    - kind: prior-art
-      target: src/backend/app/migrations/seed_data/species.yaml:2874
-      resolution: proceed
-      evidence: "lifecycle_overrides ist der bestehende Mechanismus je Art (cultivation_cycle_type, flowering_strategy, growth_determinacy), gelesen von seed_data.py:768-771 in die LifecycleConfig - Kandidat für die Angabe je Art, ohne Option C."
+      resolution: revisit-after Edit acceptance-8 (Einschränkung auf das vorzeitige Schossen)
+      evidence: "D1 plant bolting (Reihenfolge 5) nach bud_break (:1458-1460), E2 nennt den Vernalisations-Trigger als 'Gate für: Biennial-bolting' (:1841); acceptance-8 sagt unqualifiziert 'nie die nächste Phase des automatischen Weiterlaufs' und 'kein Auslöser dorthin'. Der Agent schlug proceed mit Textkorrektur vor; die Planung führt es als Nacharbeit."
+    - kind: drift
+      target: src/backend/app/domain/models/phase_sequence.py:58
+      resolution: revisit-after Edit Hook acceptance-2 (Eintrag statt Phasendefinition)
+      evidence: "is_terminal und allows_harvest stehen am PhaseSequenceEntry (:58-59), PhaseDefinition (:8-24) hat keines von beiden; der Hook zu acceptance-2 prüft 'phase definition (allows_harvest false, terminal)'."
+    - kind: drift
+      target: src/backend/app/domain/services/phase_service.py:396
+      resolution: revisit-after Betreiberantwort "Pflanzen auf der alten Spinat-Phase"
+      evidence: "_phase_position nimmt 'active.phase_key if active else plant.current_phase_key' (:396, ebenso :426); acceptance-7 lässt Verlaufseinträge unverändert, entfernt die alte Phase und setzt die Pflanze auf die neue - der offene Eintrag hielte den alten Schlüssel, der nicht mehr auflöst (phase_key_resolver.py:99)."
     - kind: drift
       target: src/backend/app/domain/engines/phase_transition_engine.py:132
       resolution: revisit-after Betreiberantwort "Ablehnen oder nur nicht markieren?"
-      evidence: "validate_transition (:132-169) prüft nur Auflösbarkeit und Reihenfolge; eine Ablehnung nach Sequenz-Zugehörigkeit gibt es dort nicht. 'Abgelehnt wie jeder Wechsel in eine Phase außerhalb der Sequenz' (acceptance-5) wäre neues Verhalten, keine Wiederverwendung."
+      evidence: "Weg phases/router.py:65-74 -> phase_service.py:543-560 -> validate_transition :125-169 prüft nur Auflösbarkeit und Reihenfolge, keine Art, keine Sequenz; PHASE_NOT_IN_SEQUENCE gibt es nur beim Anlegen (plant_instance_service.py:588-601); force erlaubt rückwärts (:152-153)."
+    - kind: drift
+      target: src/backend/app/migrations/seed_data.py:239
+      resolution: revisit-after Betreiberantwort "Sequenz für Kohlrabi, Kopfkohl und Rucola" (nach Prüfung der übrigen acht Arten gegen eine Datenbank)
+      evidence: "'phase_sequence:' kommt nur in lifecycles_outdoor.yaml (53x) und als default in species.yaml:3100 vor; von den dreizehn stehen dort nur Spinat (:1683) und Zwiebel (:2524); alle anderen bindet seed_data.py:204-239 über phase_sequence_resolver.py:91,:254-255 an indoor_default. Abgeleitet, nicht gegen eine Datenbank geprüft."
+    - kind: prior-art
+      target: src/backend/app/domain/services/phase_service.py:483
+      resolution: proceed
+      evidence: "resolve_sequence_auto_target :483-486 nimmt den nächsten Eintrag nach sequence_order; _is_last_phase nutzt max(order) (plant_instance_service.py:923); indoor_default endet auf nicht-terminalem ripening (phase_sequences.yaml:786-790); phase_role_map.py:113 bildet bolting auf die Rolle flowering ab."
+    - kind: prior-art
+      target: src/backend/app/migrations/seed_data/species.yaml:2874
+      resolution: proceed
+      evidence: "lifecycle_overrides (:2874), gelesen in seed_data.py:768-771 in der Schleife über die Arten aus species.yaml; Rote Bete steht in adventskalender.yaml:152, Knollensellerie in plant_info.yaml:158 - ob der Mechanismus Arten aus anderen Seed-Dateien erreicht, ist nicht geprüft."
     - kind: prior-art
       target: project/requirements/req003-lifecycle-engine.md:75
       resolution: proceed
-      evidence: "R6: 'WHEN a vegetative -> bolting transition occurs under stress conditions, the engine SHALL mark it is_premature=true (E6)' - ein Anforderungs-Artefakt zu E6 existiert; F-35 ändert es (Markierung von Hand, auch aus ripening)."
+      evidence: "R6 (:75-77): 'WHEN a vegetative -> bolting transition occurs under stress conditions, the engine SHALL mark it is_premature=true (E6)'; :151 nennt die Spinat-Photoperioden-Regel. acceptance-1 ändert nur REQ-003, R6 bliebe danach veraltet."
 ---
 
 ## Description
@@ -113,6 +121,63 @@ Erster Lauf von `feature-consistency-reviewer@8ed73f4c1` am 2026-12-10 gegen den
 
 **Vom Agenten nicht geprüft (nicht belegt).** ADR-006 und REQ-001 nur per Suche; `seed_phase_sequences.py`, der Binder, der Guard `test_every_task_is_scheduled_or_dispatched.py` und `check_auto_transitions` ab `:354` nicht gelesen; die übrigen Features nur über Frontmatter und Stichwortsuche; ob Router oder Service einen Wechsel außerhalb der Sequenz ablehnen.
 
+### Re-run 2026-12-10, zweiter Lauf
+
+Lauf von `feature-consistency-reviewer@3f4d5935f` gegen den Commit `3f4d5935f`, nur lesend, kein Test gelaufen. Auslöser: acceptance-2 war nach dem ersten Lauf umformuliert, der Verweis F-18 → F-19 berichtigt und acceptance-8 ergänzt; nichts davon war geprüft. Die Feature-Spec hat der Agent diesmal gelesen. „Belegt“ heißt: vom Agenten an der genannten Stelle gelesen; „abgeleitet“: aus dem Code gefolgert, nicht gegen eine Datenbank geprüft. Fundstellen in dieser Datei sind die des Commits `3f4d5935f`.
+
+**Verdikt des Agenten.** Formal sperrt nichts das Gate: Die einzige Überschneidung (F-19) trägt `proceed` mit Begründung. Inhaltlich stehen neben den drei offenen Betreiberfragen fünf Punkte vor `ready`. Kein Kriterium ist in diesem Change geändert; F-35 bleibt `draft`.
+
+1. **acceptance-8 widerspricht acceptance-2 und REQ-003 D1/E2 (belegt).** „Nie die nächste Phase des automatischen Weiterlaufs“ und „kein Auslöser dorthin“ stehen ohne die Einschränkung „vorzeitig“; das Biennial-Template plant `bolting` als Folgephase (REQ-003 `:1452-1462`, `:1841`). Heute hielte der Test nur, weil keine Sequenz im Seed einen Eintrag `bolting` hat. Reine Textkorrektur.
+2. **acceptance-7 ist in sich nicht erfüllbar (belegt).** „Phasenverlauf unverändert“, „die alte Phase besteht nicht mehr“ und „die Pflanze steht auf der neuen Phase“ schließen sich aus, weil der offene Verlaufseintrag die Phase bestimmt (`phase_service.py:396`, `:426`). Das Kriterium braucht eine Ausnahme für den offenen Eintrag oder einen neuen Eintrag; mitzuklären ist, ob die Migration dort `is_premature` setzt.
+3. **acceptance-5 beruft sich auf ein Verhalten, das es nicht gibt (belegt).** Weder Router (`phases/router.py:65-74`) noch Service (`phase_service.py:543-560`) noch Engine (`phase_transition_engine.py:125-169`) lehnen einen Wechsel außerhalb der Sequenz ab; jeder auflösbare Schlüssel mit höherer Reihenfolge wird angenommen, auch das alte Spinat-`bolting`. Ob „kein Wechsel aus Schossen“ auch die erzwungene Korrektur (`force`) sperrt, sagt kein Kriterium.
+4. **Der Hook zu acceptance-2 ist veraltet (belegt).** Er prüft die Phasendefinition; `allows_harvest` und `is_terminal` gibt es nur am Sequenz-Eintrag (`phase_sequence.py:58-59`).
+5. **Die Sequenz-Frage betrifft vermutlich elf Arten, nicht drei (abgeleitet).** Nur Spinat und Zwiebel haben im Seed eine ausdrückliche Sequenz; die übrigen elf, darunter der Salat aus acceptance-6, landen nach dem Seed-Code auf `indoor_default`. Vor der Antwort des Betreibers gegen eine Datenbank zu prüfen.
+
+**Weitere Beobachtungen (belegt).** acceptance-2 („erlaubt keine Ernte“) und acceptance-5 („kann geerntet … werden“) meinen Verschiedenes mit „Ernte“ (Erntephase gegen Beenden mit dem Grund „geerntet“); „außerhalb der Sequenz“ (acceptance-5, abgelehnt) und „außerhalb des linearen Pfads“ (acceptance-2, angeboten) sind fast gleiche Wendungen mit entgegengesetzter Folge. Der Negativfall der Zwiebel in acceptance-6 (`dormancy → flowering`) wird ohne eine Zeile Code von F-35 grün (`failure_cause_engine.py:127`) und kann nicht rot werden. Für Pflanzen auf einem alten Schlüssel gibt es heute einen automatischen Weg nach `bolting` (`tasks/phase_transitions.py:256-263`); acceptance-7 und -8 entfernen ihn. Weitere Leser der Sequenz-Einträge, die „Risks“ nicht nennt: `phase_service.py:112`, `:355`, `activity_plan_service.py:148`, `calendar_service.py:311`, `find_phase_key_by_role` (`phase_service.py:508-524`).
+
+**Welche Frage blockiert welches Kriterium.** „Ablehnen oder nur nicht markieren“: acceptance-5 (zweiter Satz), mittelbar acceptance-7. „Sequenz der Arten auf `indoor_default`“: acceptance-3, daraus acceptance-4, -7 und -9, bei zutreffender Ableitung auch acceptance-6. „Pflanzen auf der alten Spinat-Phase“: acceptance-7.
+
+**Schicksal der sieben Befunde des ersten Laufs.** (1) Überschneidung F-19: bleibt. (2) Verweis F-18: erledigt. (3) REQ-003 `:1459`: für acceptance-2 erledigt, offen in acceptance-8 und im Hook zu acceptance-2. (4) `phase_service.py:483`: bleibt, ergänzt um `phase_role_map.py:113`. (5) `species.yaml:2874`: bleibt, mit Einschränkung zu anderen Seed-Dateien. (6) `phase_transition_engine.py:132`: bestätigt und verschärft. (7) R6: bleibt; kein Kriterium zieht R6 nach.
+
+**Vom Agenten nicht geprüft (nicht belegt).** Die übrigen Feature-Dateien im Volltext (außer F-19); ADR-006, REQ-001; die E6-Tests; `seed_phase_sequences.py`, der Binder, die Lader von `plant_info*.yaml`; `check_auto_transitions` ab `:354`; Seed-Schemas, Steckbriefe, `docs/`, i18n; Issue #3152; jede Datenbank.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@8ed73f4c1
+  findings:
+    - kind: overlap
+      target: F-19
+      resolution: proceed
+      evidence: "F-19 acceptance-3 (failure-cause-class.md:57, done): 'vorbelegt, wenn die Pflanze vorzeitig in die Schoss-Phase ging' - F-35 acceptance-6 weist dasselbe Verhalten erneut nach, über den Weg der Produktion. Begründung in den Consistency notes."
+    - kind: drift
+      target: project/features/premature-bolting-phase-sequence.md:86
+      resolution: proceed
+      evidence: "Die Referenzen nannten 'F-18 (failure-cause-class.md)'; die Datei ist F-19 (failure-cause-class.md:2), F-18 ist soil-hazard-knowledge.md. Im selben Change berichtigt."
+    - kind: drift
+      target: spec/req/REQ-003_Phasensteuerung.md:1459
+      resolution: proceed
+      evidence: "Das Biennial-Template plant bolting (Reihenfolge 5) mit Folgephase flowering (:1460); 'Systemphase Schossen … hat keine Folgephase' als Eigenschaft der geteilten Phasendefinition widerspräche dem. Die Terminalität gehört an den Eintrag (phase_sequence.py:58). Im selben Change umformuliert."
+    - kind: prior-art
+      target: src/backend/app/domain/services/phase_service.py:483
+      resolution: proceed
+      evidence: "resolve_sequence_auto_target nimmt den nächsten Eintrag nach sequence_order (:483-486); indoor_default endet auf einem nicht-terminalen ripening (phase_sequences.yaml:786-790), ein angehängter bolting-Eintrag würde zum automatischen Ziel. _is_last_phase nutzt max(order) (plant_instance_service.py:923). Das Eintragsmodell kennt kein Off-Path (phase_sequence.py:52-62)."
+    - kind: prior-art
+      target: src/backend/app/migrations/seed_data/species.yaml:2874
+      resolution: proceed
+      evidence: "lifecycle_overrides ist der bestehende Mechanismus je Art (cultivation_cycle_type, flowering_strategy, growth_determinacy), gelesen von seed_data.py:768-771 in die LifecycleConfig - Kandidat für die Angabe je Art, ohne Option C."
+    - kind: drift
+      target: src/backend/app/domain/engines/phase_transition_engine.py:132
+      resolution: revisit-after Betreiberantwort "Ablehnen oder nur nicht markieren?"
+      evidence: "validate_transition (:132-169) prüft nur Auflösbarkeit und Reihenfolge; eine Ablehnung nach Sequenz-Zugehörigkeit gibt es dort nicht. 'Abgelehnt wie jeder Wechsel in eine Phase außerhalb der Sequenz' (acceptance-5) wäre neues Verhalten, keine Wiederverwendung."
+    - kind: prior-art
+      target: project/requirements/req003-lifecycle-engine.md:75
+      resolution: proceed
+      evidence: "R6: 'WHEN a vegetative -> bolting transition occurs under stress conditions, the engine SHALL mark it is_premature=true (E6)' - ein Anforderungs-Artefakt zu E6 existiert; F-35 ändert es (Markierung von Hand, auch aus ripening)."
+```
+
 ## Risks
 
 - Der Ort der Angabe je Art (Feld an der Art, am Lebenszyklus oder an der Bindung Art ↔ Phasensequenz) ist nicht entschieden; die Kriterien beschreiben nur das Verhalten. Die Phasensequenzen sind geteilte Vorlagen: Eine Lösung, die je Art eine eigene Sequenz verlangt, wäre die abgelehnte Option C.
@@ -130,6 +195,10 @@ _Stand 2026-12-10 (zweite Runde): Roadmap-Eintrag, Anforderungs-Gate und Sprint 
 - **Sequenz für Kohlrabi, Kopfkohl und Rucola — blockiert `ready`.** Sollen sie vor F-35 an eine passende Sequenz gebunden werden, oder nennt ihre Angabe nur `vegetative` und die Erntephase der heutigen Sequenz?
 - **Pflanzen auf der alten Spinat-Phase — blockiert `ready`.** acceptance-7 setzt sie auf die neue Phase um; nach den gemessenen Fakten bietet kein Dialog die alte Phase an, über die API ist sie aber erreichbar.
 - **Umfang.** Neun Kriterien über Spec, Modell, Seed, Engine, Dialog und Migration; ob das Feature geteilt wird, ist nicht entschieden (siehe „Risks“).
+- **Zur Frage „Ablehnen oder nur nicht markieren“ gehört seit dem zweiten Lauf vom 2026-12-10:** ob aus „Schossen“ die erzwungene Korrektur (`force`) zurückführt. Heute lehnt nichts einen Wechsel außerhalb der Sequenz ab.
+- **Zur Frage „Sequenz“ gehört seit dem zweiten Lauf:** Nach dem Seed-Code landen vermutlich elf der dreizehn Arten auf `indoor_default`, auch der Salat (abgeleitet, vor der Antwort gegen eine Datenbank zu prüfen).
+- **Zur Frage „alte Spinat-Phase“ gehört seit dem zweiten Lauf:** was mit dem offenen Eintrag des Phasenverlaufs geschieht und ob die Migration dort `is_premature` setzt.
+- **Nacharbeit ohne Betreiber, vor `ready`, danach erneuter Lauf.** acceptance-8 auf das vorzeitige Schossen einschränken; den Hook zu acceptance-2 auf den Sequenz-Eintrag beziehen; die Wendungen „außerhalb der Sequenz“ und „außerhalb des linearen Pfads“ trennen; „Ernte“ in acceptance-2 und -5 klären; den Negativfall in acceptance-6 so wählen, dass er rot werden kann; R6 in `req003-lifecycle-engine.md` nachziehen.
 
 ## References
 

@@ -9,32 +9,36 @@ ended: null
 verifies_sprint_value: acceptance-1
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@8ed73f4c1
+  agent_version: feature-consistency-reviewer@3f4d5935f
   findings:
     - kind: drift
-      target: project/features/tenant-archive-size-limits.md:411
-      resolution: revisit-after Betreiberentscheidung 2026-12-10 ist in F-15 und Sprint 5 nachgetragen
-      evidence: "'ohne bestandenen Handlauf schließt Sprint 5 nicht' (:411); ebenso die Sprint-5-Datei :65-66 und ihr Wertsatz :6 '…bis zu einer Archivgröße von etwa 500 MiB' (Nachweis laut :61-64 nur über F-15 acceptance-1). Im selben Change nachgetragen."
+      target: project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md
+      resolution: revisit-after Sprint 7 ist active oder review
+      evidence: "in_progress -> done verlangt alle Kriterien abgehakt, alle Hooks aufgelöst und den Sprint des Features in active oder review (feature/en.md:90); Sprint 7 ist planned und wird erst befördert, wenn er der niedrigste geplante Sprint ist und kein anderer aktiv ist (sprint/en.md:65-67). Ersetzt den Befund des ersten Laufs, der Sprint 6 nannte."
     - kind: drift
-      target: project/features/tenant-archive-size-limits.md:401
+      target: project/features/tenant-archive-size-limits.md:365
       resolution: proceed
-      evidence: "'Sprint 5 enthält nur R-19' (:401) und der Verweis auf die Sprint-5-Datei (:277) sind datierter Verlauf und bleiben richtig; Sprint 6 trägt R-27 und dieses eine R-19-Feature."
+      evidence: "Die Notizen des ersten Laufs vom 2026-12-10 nennen Sprint 6 als Sprint von F-15 ('zieht als offener Übertrag in Sprint 6', 'wenn Sprint 6 active oder review ist'). Im selben Change als Stand der ersten Runde gekennzeichnet und um den Abschnitt zur zweiten Runde ergänzt."
     - kind: drift
-      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md
-      resolution: revisit-after Sprint 6 ist active
-      evidence: "in_progress -> done verlangt einen Sprint in active oder review (Feature-Spec §Lifecycle); Sprint 6 ist planned. Ein bestandener Handlauf kann F-15 bis zum Sprintstart nicht schließen. Den Spec-Wortlaut hat der Agent nicht gelesen (spec/project/feature/ fehlt im Repository)."
-    - kind: drift
-      target: project/features/tenant-archive-size-limits.md:104
+      target: project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md:6
       resolution: proceed
-      evidence: "Der Hook zu acceptance-8 nennt 'REQ-056 v1.9'; die Spec steht bei Version 1.18 (REQ-056:11). AK-51 (:811) verlangt inzwischen auch die Datensatzprüfung, acceptance-9 und das Risiko (:378) nennen nur Archivleser und Objektprüfung."
+      evidence: "Der erste Wertsatz von Sprint 7 sagte 'stellen einen Garten wieder her'; acceptance-1 verlangt nur 'der importierte Garten ist danach aktiv' und vergleicht keinen Inhalt; Plattform-Admin, Testinstallation und Handlauf stehen nur im Hook. Im selben Change ist der Wertsatz auf 'exportieren, importieren, danach aktiv' eingeengt."
+    - kind: drift
+      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md:129
+      resolution: proceed
+      evidence: "Die Risiken der Sprint-6-Datei nannten noch den Übertrag F-15, die Bindung des Sprintabschlusses an den Handlauf und einen unbestätigten Wertsatz, im Widerspruch zu den Listen derselben Datei. Im selben Change nachgezogen (sprint-plan)."
+    - kind: drift
+      target: project/features/tenant-archive-size-limits.md:84
+      resolution: proceed
+      evidence: "Der Hook zu acceptance-8 nennt 'REQ-056 v1.9'; die Spec steht bei Version 1.18 (REQ-056:11). Unverändert aus dem ersten Lauf; gehört in das offene Review zu acceptance-8."
     - kind: overlap
       target: F-28
       resolution: proceed
-      evidence: "F-28 lässt offen, ob der Mandanten-Export HA-Entitäts-IDs weglässt; kein F-15-Kriterium betrifft REDACTED_FIELDS (tenant_export_engine.py:437-439). Begründung in den Consistency notes."
+      evidence: "site-rain-sensor.md führt als offenen Punkt, ob der Mandanten-Export HA-Entitäts-IDs weglassen soll; kein F-15-Kriterium betrifft REDACTED_FIELDS (tenant_export_engine.py:437). Begründung in den Consistency notes (erster Lauf 2026-12-10)."
     - kind: clean
       target: F-29, F-30, F-31
       resolution: proceed
-      evidence: "Kein Treffer für tenant_export_service/-engine, REDACTED_FIELDS, values.yaml oder REQ-056 in den drei Dateien."
+      evidence: "Kein Treffer für tenant_export, REDACTED_FIELDS, REQ-056, Mandanten-Export, Archiv, F-15 oder values.yaml in den drei Dateien."
 ---
 
 ## Description
@@ -89,7 +93,7 @@ Disk, nicht im Arbeitsspeicher von Backend und Worker.
 
 Manual pass performed by: Claude (Subagent der Planungssitzung vom 2026-11-28, im Auftrag des Betreibers nolte) — betrifft den Abschnitt „Re-run 2026-11-28“; die älteren Läufe stammen vom `feature-consistency-reviewer`.
 
-Geltend sind Beschreibung, Kriterien, Hooks und der jüngste Abschnitt dieser Notizen („Stand nach dem dritten Agentenlauf“). Alle älteren Abschnitte sind Verlauf: Ihre Kriteriennummern, Feature-Zuschnitte und Aussagen geben den Stand ihres Laufs wieder.
+Geltend sind Beschreibung, Kriterien, Hooks und der jüngste Abschnitt dieser Notizen (seit dem 2026-12-10: „Re-run 2026-12-10, zweiter Lauf (eigener Sprint 7)“; für die Kriterien weiter „Stand nach dem dritten Agentenlauf“). Alle älteren Abschnitte sind Verlauf: Ihre Kriteriennummern, Feature-Zuschnitte und Aussagen geben den Stand ihres Laufs wieder.
 
 **Upload ceiling prior art (proceed).** Established: the import ceiling of
 512 MiB (`settings.py:441`, `main.py:427-431`) is clamped at start to
@@ -415,6 +419,57 @@ consistency_check:
       target: src/backend/app/common/auth.py
       resolution: proceed
       evidence: "Betreiberentscheidung 2026-12-05: Der Vorfilter der Import-Upload-Grenze (bearer_token_claims_platform_admin) bleibt wie gebaut — ein von dieser Installation signiertes Admin-Zugriffstoken öffnet die große Grenze auch abgelaufen, höchstens so alt wie ein Refresh-Token, damit ein abgelaufenes Token 401 statt 413 bekommt."
+```
+
+### Re-run 2026-12-10, zweiter Lauf (eigener Sprint 7)
+
+**Abweichungsvermerk (Betreiberentscheidung 2026-12-10, zweite Runde).** F-15 fährt nicht in Sprint 6 mit. Sprint 5 bleibt geschlossen; F-15 liegt in einem eigenen Sprint 7, der nur F-15 enthält (`project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md`, `planned`), damit Sprint 6 nicht vom verschobenen Handlauf abhängt. F-15 bleibt `in_progress`; der Hook zu acceptance-1 schließt weiter nur mit `passing`. **Der Abschnitt „Re-run 2026-12-10 (Übertrag nach Sprint 6)“ darüber gibt den Stand der ersten Runde wieder:** Wo er Sprint 6 als Sprint von F-15 oder als Bedingung für `done` nennt, gilt Sprint 7. `sprint: 7` und `verifies_sprint_value: acceptance-1` hat die Planung (`sprint-plan`) im selben Schritt geschrieben, in dem sie F-15 in die Liste von Sprint 7 eintrug; acceptance-1 ist der Wertnachweis dieses Sprints. Geltend sind die Abnahmekriterien oben und dieser Abschnitt.
+
+Lauf von `feature-consistency-reviewer@3f4d5935f` gegen den Commit `3f4d5935f`, nur lesend, kein Test gelaufen; Auslöser sind allein die Felder `sprint` (6 → 7) und `verifies_sprint_value` (null → `acceptance-1`). Kein Kriterium ist geändert; die 30 Befunde vom 2026-11-28 hat der Agent auftragsgemäß nicht neu hergeleitet. Feature- und Sprint-Spec hat er diesmal gelesen (`claude-shared/spec/project/feature/en.md`, `…/sprint/en.md`). **Verdikt: keine Blocker.**
+
+**Verweise stimmen in beide Richtungen (belegt).** F-15 (`sprint: 7`, Verifizierer acceptance-1) ↔ Sprint 7 (`features: [F-15]`, `roadmap_items: [R-19]`, `planned`) ↔ R-19 (`target_sprint: 7`, `active`) ↔ Sprint 6 (führt weder F-15 noch R-19) ↔ Sprint 5 (`closed`, datierter Nachtrag). Je Sprint 6 und 7 genau ein Verifizierer (F-30, F-15).
+
+**Keine Regel verletzt (belegt, Spec gelesen).** Beide einschlägigen Regeln hängen am Übergang `ready → in_progress` (`feature/en.md:89`, `sprint/en.md:66`), den F-15 in Sprint 5 hinter sich hat; keine der beiden Specs verlangt, dass ein Feature in `in_progress` in einem aktiven Sprint liegt. Einen Rückweg nach `ready` gibt es nicht (`feature/en.md:87`). Die Spec beschreibt nur den Wechsel des Felds `sprint` von null auf einen Wert, kein Umzielen; sie nennt auch keinen Auslöser, der Sprint 7 befördert, weil F-15 den Übergang `ready → in_progress` nicht mehr durchläuft. Der ausdrückliche Start über `sprint-execute` ist der einzige Weg.
+
+**Was vor `in_progress → done` wahr sein muss (`feature/en.md:90`).** acceptance-1 und -8 abgehakt; ihre Hooks nicht mehr `pending` (für -1 nur `passing`); Sprint 7 `active` oder `review`. Das Letzte setzt voraus, dass Sprint 7 der niedrigste geplante Sprint ist und kein anderer aktiv ist (`sprint/en.md:65-67`): Sprint 6 muss `review`, `closed` oder `cancelled` sein. Der Handlauf kann vorher bestehen; F-15 und R-19 bleiben bis dahin offen.
+
+**Wertsatz von Sprint 7 gegen acceptance-1.** Belegt: Größe, Fotolast, Export und Import deckt das Kriterium wörtlich; „wiederherstellen“ deckte es nur als „danach aktiv“, ohne Vergleich des Inhalts; Plattform-Admin, Testinstallation und Handlauf stehen nur im Hook. Die Planung hat den Wertsatz daraufhin auf „exportieren, importieren, danach aktiv“ eingeengt; acceptance-1 bleibt unverändert.
+
+**Schicksal der sechs Befunde des ersten Laufs.** (1) Nachtrag der Entscheidung: erledigt. (2) „Sprint 5 enthält nur R-19“ bleibt richtiger Verlauf; „Sprint 6 trägt … dieses eine R-19-Feature“ ist überholt. (3) Abschlussbedingung an Sprint 6: ersetzt durch Sprint 7. (4) Hook nennt REQ-056 v1.9: offen, unverändert. (5) Überschneidung mit F-28: unverändert, Begründung im Abschnitt darüber. (6) F-29 bis F-31 ohne Treffer: unverändert.
+
+**Vom Agenten nicht geprüft (nicht belegt).** Runbook DE/EN, `values.yaml`, REQ-056 über die Versionszeile hinaus (auch AK-51), `.github/workflows`; die übrigen Feature-Dateien über ihr Frontmatter hinaus; der Git-Verlauf.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@8ed73f4c1
+  findings:
+    - kind: drift
+      target: project/features/tenant-archive-size-limits.md:411
+      resolution: revisit-after Betreiberentscheidung 2026-12-10 ist in F-15 und Sprint 5 nachgetragen
+      evidence: "'ohne bestandenen Handlauf schließt Sprint 5 nicht' (:411); ebenso die Sprint-5-Datei :65-66 und ihr Wertsatz :6 '…bis zu einer Archivgröße von etwa 500 MiB' (Nachweis laut :61-64 nur über F-15 acceptance-1). Im selben Change nachgetragen."
+    - kind: drift
+      target: project/features/tenant-archive-size-limits.md:401
+      resolution: proceed
+      evidence: "'Sprint 5 enthält nur R-19' (:401) und der Verweis auf die Sprint-5-Datei (:277) sind datierter Verlauf und bleiben richtig; Sprint 6 trägt R-27 und dieses eine R-19-Feature."
+    - kind: drift
+      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md
+      resolution: revisit-after Sprint 6 ist active
+      evidence: "in_progress -> done verlangt einen Sprint in active oder review (Feature-Spec §Lifecycle); Sprint 6 ist planned. Ein bestandener Handlauf kann F-15 bis zum Sprintstart nicht schließen. Den Spec-Wortlaut hat der Agent nicht gelesen (spec/project/feature/ fehlt im Repository)."
+    - kind: drift
+      target: project/features/tenant-archive-size-limits.md:104
+      resolution: proceed
+      evidence: "Der Hook zu acceptance-8 nennt 'REQ-056 v1.9'; die Spec steht bei Version 1.18 (REQ-056:11). AK-51 (:811) verlangt inzwischen auch die Datensatzprüfung, acceptance-9 und das Risiko (:378) nennen nur Archivleser und Objektprüfung."
+    - kind: overlap
+      target: F-28
+      resolution: proceed
+      evidence: "F-28 lässt offen, ob der Mandanten-Export HA-Entitäts-IDs weglässt; kein F-15-Kriterium betrifft REDACTED_FIELDS (tenant_export_engine.py:437-439). Begründung in den Consistency notes."
+    - kind: clean
+      target: F-29, F-30, F-31
+      resolution: proceed
+      evidence: "Kein Treffer für tenant_export_service/-engine, REDACTED_FIELDS, values.yaml oder REQ-056 in den drei Dateien."
 ```
 
 ## Risks

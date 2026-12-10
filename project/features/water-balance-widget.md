@@ -9,40 +9,40 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@8ed73f4c1
+  agent_version: feature-consistency-reviewer@3f4d5935f
   findings:
     - kind: drift
       target: F-29
-      resolution: revisit-after Edit acceptance-2/-4 (Regen zählt unter Glas/Dach nicht)
-      evidence: "F-29 acceptance-10 sagt, Regen füllt den Speicher für Gewächshaus und Balkon nicht; das Widget zeigte dort Niederschlag, Speicherstand und den 10-mm-Hinweis ohne Kennzeichnung. Im selben Change nachgezogen."
+      resolution: revisit-after Edit F-29 acceptance-4/-10/-12 (Angaben am Bedarfsdatensatz) oder F-31 acceptance-1/-2
+      evidence: "soil-water-balance.md:77 sagt nur 'nennt die verwendete Stufe', :84 einen Grund nur für erdlose Orte, :83 kein Merkmal 'Regen angerechnet' am Datensatz, :85 je Folgetag nur Speicherstand, Bedarf und Herkunft; water-balance-widget.md:65 und :229 setzen Grund, Kennzeichnung und acht Werte je Tag voraus."
+    - kind: drift
+      target: project/features/water-balance-widget.md:67
+      resolution: revisit-after Edit acceptance-4 (welche abgeschlossenen Tage, wo der Hinweis steht, je Run oder je Standort)
+      evidence: "acceptance-2 (:65) zeigt 'heute und die Folgetage', acceptance-4 (:67) vergleicht 'an einem abgeschlossenen Tag'; die Bedingung 'sofern der Regen dort in die Bilanz eingeht' hängt an der Überschreibung je Ort (soil-water-balance.md:83), das Widget liegt am Standort. Die Hooks (:74, :76) prüfen die neuen Klauseln nicht."
     - kind: drift
       target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:463
-      resolution: revisit-after Edit (Spec-Kriterium für REQ-037 §4/§6/DoD)
-      evidence: "':463 Kein eigener Endpunkt … hat keine eigene Route', ':401 outdoor/greenhouse, 1-3 Tage', ':511 Widget (Standort + Pflege-Dashboard)' widersprechen acceptance-1, Balkon und dem Nicht-Ziel. Als acceptance-6 im selben Change aufgenommen."
-    - kind: drift
-      target: F-29
-      resolution: proceed
-      evidence: "F-29 acceptance-12 hält je Folgetag 'Speicherstand, Bedarf und Herkunft des Regens' fest; acceptance-2 will je Folgetag auch ET0, ETc, Liter, Methode und Qualität, die F-29 nicht zusagt."
+      resolution: revisit-after Edit acceptance-6 (Abschnittsangabe und Umfang)
+      evidence: ":463 steht unter '## Autorisierung' (:452), nicht in §6 '## 6. Abhängigkeiten' (:435); nur outdoor/greenhouse auch in :45 (§1), :204 (§2.2), :347 (§3.3), :442 (§6), :509 (DoD); :401 nennt '1-3 Tage' und 'effektiven Niederschlag' ohne Speicherstand."
     - kind: drift
       target: src/backend/app/domain/services/sensor_service.py:462
       resolution: proceed
-      evidence: "get_site_weather_forecast filtert today <= forecast_date <= horizon_end; das Paar Messung/Prognose eines abgeschlossenen Tages (acceptance-4) liefert der bestehende Endpunkt nicht, es muss über den Endpunkt aus acceptance-1 kommen."
+      evidence: "'today <= record.forecast_date <= horizon_end' steht unverändert an :462; das Paar Messung/Prognose eines abgeschlossenen Tages muss über den Endpunkt aus acceptance-1 kommen."
     - kind: drift
       target: spec/analysis/agrobiology-soil-water-balance-review-3002.md:632
-      resolution: revisit-after Betreiberbestätigung von Parameter 15
-      evidence: "'>= 10 mm, nur abgeschlossene Tage … nicht gefunden; Produktentscheidung'; F-29 führt Parameter 15 als unbestätigt; acceptance-4 ist mit dem vorgeschlagenen Wert prüfbar."
+      resolution: proceed
+      evidence: ":632 '>= 10 mm, nur abgeschlossene Tage | nicht gefunden; Produktentscheidung'; die Bestätigung steht als Lesart der Planung in soil-water-balance.md ('Parameter 1 bis 15') und hier unter 'Offene Punkte'; die 10 mm sind in keiner Entscheidung wörtlich genannt."
     - kind: prior-art
       target: src/backend/app/api/v1/tenant_scoped/weather/tenant_router.py:160
       resolution: proceed
-      evidence: "Lesen für Mitglieder über get_current_tenant plus verify_site_owned (:178) bleibt die Vorlage für acceptance-1; unter src/backend/app/api kein Treffer für irrigation_demand."
+      evidence: "GET /sites/{site_key}/weather-forecast mit get_current_tenant (:163) und verify_site_owned (:178); unter src/backend/app/api kein Treffer für irrigation_demand."
     - kind: prior-art
       target: src/frontend/src/pages/standorte/SiteDetailPage.tsx:495
       resolution: proceed
-      evidence: "isWeatherRelevantSiteType(current.type) schaltet die Wetter-Sektionen bereits, passend zu enums.py:495 {OUTDOOR, GREENHOUSE, BALCONY}; die Seite ist lazy (AppRoutes.tsx:59); bundle-budget.json:4 steht bei 360."
+      evidence: "isWeatherRelevantSiteType(current.type) an :495, Sektionen nur mit GPS (:496-506); enums.py:495 {OUTDOOR, GREENHOUSE, BALCONY}; AppRoutes.tsx:59 lazy; bundle-budget.json:4 = 360."
     - kind: prior-art
       target: src/frontend/src/components/weather/WeatherProvenanceBadge.tsx:15
       resolution: proceed
-      evidence: "DATA_KIND_COLOR trennt forecast und observed; für acceptance-3 wiederverwendbar."
+      evidence: "DATA_KIND_COLOR mit forecast/observed/reanalysis (:15-19); Props source, dataKind, isCurrentConditions (:21-26)."
 ---
 
 ## Description
@@ -197,6 +197,67 @@ consistency_check:
       evidence: "Die REQ-045-Registry kennt weather_forecast, aber F-31 liegt laut REQ-037 §4 auf der Standort-Detailseite und erweitert die Registry nicht; REQ-045 enthält keinen Wasser- oder Standort-Bezug (Grep ohne Treffer)."
 ```
 
+### Re-run 2026-12-10, zweiter Lauf
+
+Lauf von `feature-consistency-reviewer@3f4d5935f` gegen den Commit `3f4d5935f`, nur lesend, kein Test gelaufen. Auslöser: acceptance-2 und -4 waren nach dem ersten Lauf geändert, acceptance-6 neu, und die Klammer in acceptance-2 ist nach der Betreiberentscheidung zu F-29 um Kübel, Töpfe und Zelte erweitert; keine dieser Änderungen war geprüft. Die Feature-Spec hat der Agent diesmal gelesen (`claude-shared/spec/project/feature/en.md`). „Belegt“ heißt: vom Agenten an der genannten Stelle gelesen. Fundstellen in dieser Datei sind die des Commits `3f4d5935f`.
+
+**Verdikt des Agenten: keine Blocker für `ready`.** Kein Befund der Art `overlap` oder `duplication`; nur diese sperren (`feature/en.md:80`). Drei `drift`-Befunde verlangen Nacharbeit an Kriterien. Sie ist in diesem Change **nicht** eingearbeitet, weil jede Kernänderung eines Kriteriums einen weiteren Lauf auslöst; sie steht unter „Offene Punkte“ und ist vor dem Start von F-31 nachzuziehen.
+
+1. **F-29 sagt nicht alles zu, was das Widget zeigen soll (belegt).** Zugesagt sind am Bedarfsdatensatz: Herkunft des Regens je Tag (F-29 acceptance-3), die Kapazitätsstufe (acceptance-4), ein Grund für erdlose Orte (acceptance-11) und je Folgetag Speicherstand, Bedarf und Herkunft (acceptance-12). Nicht zugesagt: ein Grund „Kübel, Topf, Zelt“ und „Rückfall ohne Kapazität“ (nur mittelbar über die Stufe); ein Merkmal „Regen nicht angerechnet“ (aus `effective_precipitation_mm = 0` nicht ableitbar, `irrigation_demand.py:44`); die rohe Niederschlagsmenge; der Speicherstand für heute (nur mittelbar aus acceptance-5); ET₀, ETc, Liter, Methode und Qualität je Folgetag; Folgetage für Orte ohne Speicher; die Zuordnung der Runs zu einer Zeile des Standorts. Der Satz unter „Offene Punkte“, das Widget zeige „den Grund, den der Bedarfsdatensatz trägt“, stimmt deshalb für Gefäße und für fehlende Kapazität nicht. Für heute vorhanden sind ET₀, ETc, Netto-Bedarf, Liter, Methode und Qualität (`irrigation_demand.py:35-47`).
+2. **acceptance-4 hat im Widget keinen Ort (belegt).** acceptance-2 zeigt heute und die Folgetage, acceptance-4 vergleicht einen abgeschlossenen Tag; ob der Regen „dort in die Bilanz eingeht“, hängt an der Überschreibung je Ort, das Widget liegt am Standort. Die Hooks prüfen weder „kein Hinweis, wo Regen nicht zählt“ noch die Kennzeichnung „nicht angerechnet“.
+3. **acceptance-6 nennt den falschen Abschnitt (belegt).** „Kein eigener Endpunkt“ (REQ-037 `:463`) steht unter „Autorisierung“ (`:452`), nicht in §6 (`:435`, Abhängigkeiten). Die Standorttypen ohne Balkon stehen auch in `:45`, `:204` und `:347`, die weder dieses Kriterium noch F-29 acceptance-1 nennt; `:509` hat zwei Anwärter. Der Inhalt des Widgets in `:401` (kein Speicherstand, „effektiver“ Niederschlag) ist nicht Gegenstand von acceptance-6.
+
+**10 mm (proceed).** Belegt: Der Wert steht im Review (`:632`) als Produktentscheidung. Dass der Betreiber ihn bestätigt hat, ist die Lesart der Planung („Parameter des Reviews bestätigt“); wörtlich nennt keine Entscheidung die 10 mm.
+
+**Keine Überschneidung (belegt, soweit gelesen).** F-28 acceptance-7 betrifft das vorhandene Vorhersage-Widget des Dashboards (`widgetRegistry.ts:32`, `:45`), eine andere Oberfläche; F-30 hat kein Kriterium zu Widget oder Lese-Endpunkt; F-22, F-23 und F-24 (`draft`) handeln von Dashboards und Pflege-Widgets. Im Code gibt es weder Widget noch Endpunkt.
+
+**Schicksal der acht Befunde des ersten Laufs.** (1) Regen unter Glas: als Text erledigt, der Rest geht in Befund 1 über. (2) REQ-037 `:463`: acceptance-6 ist aufgenommen, besteht fort als Befund 3. (3) F-29 acceptance-12: gilt weiter, in Befund 1 erweitert. (4) `sensor_service.py:462`: unverändert. (5) Review `:632`: laut Planung eingetreten. (6) bis (8) Vorlagen im Code: unverändert.
+
+**Außerhalb von F-31 beobachtet.** REQ-037 `:402` (Gieß-Karten im Pflege-Dashboard mit Badge „regenbedingt verschoben“) deckt weder F-31 acceptance-6 noch F-30 acceptance-6.
+
+**Vom Agenten nicht geprüft (nicht belegt).** Issue #3002 selbst; REQ-037 außerhalb der Trefferzeilen; F-28 ab `:96`, F-30 ab `:101`; F-22 bis F-24 außerhalb der Kriterien; die übrigen Feature-Dateien inhaltlich; ob eine Aufbewahrungsaufgabe Prognose-Datensätze vergangener Tage löscht.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@8ed73f4c1
+  findings:
+    - kind: drift
+      target: F-29
+      resolution: revisit-after Edit acceptance-2/-4 (Regen zählt unter Glas/Dach nicht)
+      evidence: "F-29 acceptance-10 sagt, Regen füllt den Speicher für Gewächshaus und Balkon nicht; das Widget zeigte dort Niederschlag, Speicherstand und den 10-mm-Hinweis ohne Kennzeichnung. Im selben Change nachgezogen."
+    - kind: drift
+      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:463
+      resolution: revisit-after Edit (Spec-Kriterium für REQ-037 §4/§6/DoD)
+      evidence: "':463 Kein eigener Endpunkt … hat keine eigene Route', ':401 outdoor/greenhouse, 1-3 Tage', ':511 Widget (Standort + Pflege-Dashboard)' widersprechen acceptance-1, Balkon und dem Nicht-Ziel. Als acceptance-6 im selben Change aufgenommen."
+    - kind: drift
+      target: F-29
+      resolution: proceed
+      evidence: "F-29 acceptance-12 hält je Folgetag 'Speicherstand, Bedarf und Herkunft des Regens' fest; acceptance-2 will je Folgetag auch ET0, ETc, Liter, Methode und Qualität, die F-29 nicht zusagt."
+    - kind: drift
+      target: src/backend/app/domain/services/sensor_service.py:462
+      resolution: proceed
+      evidence: "get_site_weather_forecast filtert today <= forecast_date <= horizon_end; das Paar Messung/Prognose eines abgeschlossenen Tages (acceptance-4) liefert der bestehende Endpunkt nicht, es muss über den Endpunkt aus acceptance-1 kommen."
+    - kind: drift
+      target: spec/analysis/agrobiology-soil-water-balance-review-3002.md:632
+      resolution: revisit-after Betreiberbestätigung von Parameter 15
+      evidence: "'>= 10 mm, nur abgeschlossene Tage … nicht gefunden; Produktentscheidung'; F-29 führt Parameter 15 als unbestätigt; acceptance-4 ist mit dem vorgeschlagenen Wert prüfbar."
+    - kind: prior-art
+      target: src/backend/app/api/v1/tenant_scoped/weather/tenant_router.py:160
+      resolution: proceed
+      evidence: "Lesen für Mitglieder über get_current_tenant plus verify_site_owned (:178) bleibt die Vorlage für acceptance-1; unter src/backend/app/api kein Treffer für irrigation_demand."
+    - kind: prior-art
+      target: src/frontend/src/pages/standorte/SiteDetailPage.tsx:495
+      resolution: proceed
+      evidence: "isWeatherRelevantSiteType(current.type) schaltet die Wetter-Sektionen bereits, passend zu enums.py:495 {OUTDOOR, GREENHOUSE, BALCONY}; die Seite ist lazy (AppRoutes.tsx:59); bundle-budget.json:4 steht bei 360."
+    - kind: prior-art
+      target: src/frontend/src/components/weather/WeatherProvenanceBadge.tsx:15
+      resolution: proceed
+      evidence: "DATA_KIND_COLOR trennt forecast und observed; für acceptance-3 wiederverwendbar."
+```
+
 ## Risks
 
 - Speicherstand und Folgetage kommen aus F-29; F-31 steht in der Reihenfolge nach F-29 und ist vorher nur mit dem Lese-Endpunkt (acceptance-1) baubar.
@@ -226,6 +287,7 @@ Keine Entscheidung blockiert F-31. Festzuhalten sind:
 Keine offene Betreiberentscheidung blockiert den Start von F-31.
 
 - **Schwelle 10 mm (acceptance-4) — bestätigt am 2026-12-10.** Der Wert ist der Vorschlag des Reviews (§7 Nr. 15, dort als Festlegung des Betreibers geführt, ohne Quelle). Der Betreiber hat die Parameter des Reviews am 2026-12-10 bestätigt (zweite Runde, siehe F-29); die Planung liest das als Bestätigung auch dieses Werts.
-- **Orte ohne Speicher (acceptance-2), nachgezogen am 2026-12-10.** Seit der Betreiberentscheidung zu F-29 stehen Kübel, Töpfe und Zelte im Rückfall und führen keinen Speicher; die Aufzählung in acceptance-2 nennt sie deshalb mit. Kein neues Verhalten des Widgets: Es zeigt weiter den Grund, den der Bedarfsdatensatz trägt.
+- **Orte ohne Speicher (acceptance-2), nachgezogen am 2026-12-10.** Seit der Betreiberentscheidung zu F-29 stehen Kübel, Töpfe und Zelte im Rückfall und führen keinen Speicher; die Aufzählung in acceptance-2 nennt sie deshalb mit. Kein neues Verhalten des Widgets: Es zeigt den Grund für den fehlenden Speicherstand. Der Bedarfsdatensatz trägt diesen Grund nach F-29 heute nur für erdlose Orte (siehe den nächsten Punkt).
+- **Nacharbeit aus dem zweiten Konsistenzlauf vom 2026-12-10 — vor dem Start von F-31 nachzuziehen, danach erneuter Lauf.** (a) Festlegen, wer die Angaben liefert, die F-29 nicht zusagt: Grund für Kübel, Töpfe, Zelte und fehlende Kapazität, Merkmal „Regen nicht angerechnet“, rohe Regenmenge, ET₀/ETc/Liter/Methode/Qualität je Folgetag, Folgetage für Orte ohne Speicher — als Zusage in F-29 (acceptance-4/-10/-12) oder als Feld des Lese-Endpunkts hier (acceptance-1/-2). (b) acceptance-4: welcher abgeschlossene Tag im Widget steht und ob der Hinweis je Run oder je Standort gilt; Hooks dazu. (c) acceptance-6: Abschnittsangabe berichtigen („Autorisierung“ statt §6) und entscheiden, ob REQ-037 `:45`, `:204`, `:347` und der Widget-Inhalt in `:401` dazugehören.
 - **Ort des Widgets (acceptance-6).** REQ-037 nennt in der Definition of Done „Standort + Pflege-Dashboard“ (`:511`); diese Datei baut nur das Widget der Standort-Detailseite. Ob REQ-037 das Pflege-Dashboard streicht oder ein späteres Feature es liefert, ist nicht entschieden; acceptance-6 zieht die Spec nach dem nach, was gebaut ist.
 - **Bindung an F-29 (acceptance-2).** Aus der Reihenfolge F-28 → F-29 → F-31 → F-30 der Roadmap folgt, dass das Widget Speicherstand und Folgetage zeigt; die Variante „vor F-29 nur die Tagesbilanz von heute“ ist damit nicht gewählt.

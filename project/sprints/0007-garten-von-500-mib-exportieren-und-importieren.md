@@ -3,7 +3,7 @@ number: 7
 status: planned
 started: null
 ended: null
-value_statement: Plattform-Admins stellen einen Garten auch aus einem Archiv von rund 500 MiB wieder her – belegt durch einen Handlauf, der einen fotolastigen Garten dieser Größe gegen die Testinstallation exportiert und wieder importiert.
+value_statement: Plattform-Admins exportieren einen fotolastigen Garten von rund 500 MiB und importieren das Archiv wieder; der importierte Garten ist danach aktiv – belegt durch einen Handlauf mit den mitgelieferten Helm-Werten.
 artifact_ref: null
 last_commit: null
 roadmap_items: [R-19]
@@ -32,6 +32,17 @@ oder Plattenmangels beendet. Der Hook zu diesem Kriterium endet nur mit
 es unter `.github/workflows` nicht; der Lauf ist von Hand zu fahren. Der
 Import braucht eine zweite ArangoDB-Datenbank oder einen Quell-Garten ohne
 eigene Arten, weil ein Import neben dem Original an eigenen Arten scheitert.
+
+**Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-10**, nach der
+Vorgabe des Betreibers, ehrlich zu benennen, was der Handlauf belegt. Er
+sagt deshalb „exportieren, importieren, danach aktiv“ und nicht
+„vollständig wiederherstellen“: `acceptance-1` vergleicht den Inhalt nicht;
+die Vollständigkeit hat F-34 `acceptance-6` in Sprint 5 bei kleiner Größe
+nachgewiesen (Befund des Konsistenzlaufs vom 2026-12-10, zweiter Lauf).
+„Plattform-Admins“ und „Handlauf“ stehen nicht im Kriterium, sondern in
+seinem Hook (einmal über die Admin-Seite, nur von Hand, verpflichtend). Der
+Betreiber bestätigt oder ersetzt den Satz vor dem Start; danach ist er nicht
+mehr änderbar.
 
 **Betreiberentscheidung vom 2026-12-10 (zweite Runde).** F-15 fährt nicht in
 Sprint 6 mit. Sprint 5 bleibt geschlossen; F-15 bekommt einen eigenen kleinen
@@ -80,6 +91,7 @@ bis dahin `in_progress`, und R-19 bleibt `active`.
 
 ## Risks
 
+- **Wertsatz unbestätigt.** Der Satz stammt von der Planung; der Betreiber hat nur vorgegeben, was er aussagen soll.
 - **F-15 `in_progress` in einem geplanten Sprint.** Kein wörtlicher Regelverstoß (die Regeln hängen am Übergang `ready → in_progress`, der in Sprint 5 lief), aber ein Zustand, den die Sprint-Spec nicht beschreibt.
 - **Der Sprint startet nicht von selbst.** Ohne ausdrücklichen Start über `sprint-execute` bleibt er `planned`, auch nach bestandenem Handlauf.
 - **Abschluss erst nach Sprint 6.** Solange Sprint 6 `planned` oder `active` ist, kann dieser Sprint nicht `active` werden; R-19 bleibt so lange `active`.

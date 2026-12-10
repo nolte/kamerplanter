@@ -203,7 +203,7 @@ Sprint 5. -->
 
 <!-- Betreiberentscheidung 2026-12-10 (zweite Runde, roadmap-plan retarget): F-15 fährt nicht
 in Sprint 6 mit. Es liegt in einem eigenen Sprint 7, der nur F-15 enthält
-(project/sprints/0007-garten-aus-500-mib-archiv-wiederherstellen.md, status planned);
+(project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md, status planned);
 target_sprint deshalb 7 statt 6. Der Kommentar darüber gibt den Stand der ersten Runde wieder.
 status bleibt active, bis F-15 done und Sprint 7 closed ist. -->
 
@@ -468,9 +468,11 @@ der Nutzer kann sie zurückholen.
 
 <!-- Sprint-Planung 2026-12-10 (sprint-plan): target_sprint 6, Sprint-Datei
 project/sprints/0006-kein-giessen-nach-gemessenem-regen.md (status planned). F-28, F-31 und
-F-30 sind ready; F-29 bleibt draft, bis der Betreiber zwei Fragen beantwortet hat (Kübel/Töpfe/
-Zelte, ausgeschlossene Substrate), und steht deshalb noch nicht in der Feature-Liste des
-Sprints. status bleibt proposed, bis das erste Feature in_progress geht (sprint-execute). -->
+F-30 sind ready. Nachtrag 2026-12-10 (zweite Betreiberrunde): Die beiden Fragen zu F-29
+(Kübel/Töpfe/Zelte, ausgeschlossene Substrate) sind beantwortet, der Konsistenzlauf ließ keinen
+Blocker; F-29 ist ready und steht in der Feature-Liste des Sprints. Der Lauf zu F-30 meldet
+einen Blocker (Zieldatum der Verschiebung ohne Speicher), der vor dem Start zu beheben ist.
+status bleibt proposed, bis das erste Feature in_progress geht (sprint-execute). -->
 
 <!-- Herkunft: Issue #3002 (issue-backlog-partition 2026-11-17 → requirements-elicit →
 roadmap-plan, 2026-11-17). Anforderungs-Gate erfüllt:

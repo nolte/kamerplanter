@@ -9,44 +9,64 @@ ended: null
 verifies_sprint_value: acceptance-1
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@8ed73f4c1
+  agent_version: feature-consistency-reviewer@3f4d5935f
   findings:
     - kind: overlap
       target: F-8
       resolution: proceed
-      evidence: "F-8 acceptance-4 (unify-notification-propagation.md:56) verlangt, dass eine Engine-Neubestimmung die offene Aufgabe sofort umterminiert; F-30 acceptance-5 verlangt, dass redetermine_open_care_task (care_reminder_service.py:890-953) eine Verschiebung stehen lässt. Begründung in den Consistency notes."
+      evidence: "F-8 acceptance-4 (unify-notification-propagation.md:56) ist offen und F-8 steht auf draft (:4), nicht done, wie die Notiz des ersten Laufs sagte; redetermine_open_care_task care_reminder_service.py:890-953; beide Umterminierer (:805, :950) laufen durch _retime_care_task (:843). Begründung in den Consistency notes (Re-run 2026-12-10), Statusangabe dort berichtigt."
     - kind: overlap
       target: F-24
       resolution: proceed
-      evidence: "F-24 ist draft, R-21, sprint null (actionable-care-widgets.md:4-6); sein acceptance-2 (:67) kennt nur Bestätigen/Verschieben. Die Klausel 'Vermerk und Zurückholen im Pflege-Widget (F-24)' war in Sprint 6 nicht erfüllbar. Im selben Change aus acceptance-6 genommen."
+      evidence: "F-24 draft, R-21, sprint null (actionable-care-widgets.md:4-6); sein acceptance-2 (:67) und Hook (:76) erweitern denselben Pflege-Dashboard-Endpunkt, dessen _dashboard_entries (care_reminder_service.py:1786-1853) F-30 acceptance-5 ändert; die Widget-Klausel steht nicht mehr in acceptance-6. Begründung in den Consistency notes."
+    - kind: drift
+      target: project/features/soil-water-balance.md:85
+      resolution: revisit-after Edit F-29 acceptance-12 oder F-30 acceptance-1/-4 (Zieldatum ohne Speicher und ohne Bedarfstag im Horizont)
+      evidence: "BLOCKER des Laufs. F-29 acceptance-12 sagt Folgetage mit Speicherstand für 'die Bilanz' zu; der Rückfall (F-29 acceptance-4, -11) ist die Tagesbilanz 'wie heute', und heute entsteht nur demand_date=today (irrigation_tasks.py:155). 'Erster Tag mit Bedarf' hat dort und ohne Bedarfstag im Dreitage-Horizont kein definiertes Ergebnis."
     - kind: drift
       target: src/backend/app/tasks/watering_tasks.py:124
-      resolution: revisit-after Edit acceptance-8 (je Run, Zieltag, Benachrichtigungsweg)
-      evidence: "Gießplan-Aufgaben entstehen je Run und Tag (Name watering:{run}:{datum}, Dedup über den Namen :82-83/:124-125); eine umterminierte Aufgabe behält den alten Namen, am Zieltag legte der Erzeuger eine zweite an. escalate_overdue liest nur überfällige Gieß-Erinnerungen (notification_engine.py:327). Im selben Change nachgezogen."
+      resolution: proceed
+      evidence: "Name watering:{run}:{datum} (:124), Dedup über den Namen (:125), Fälligkeit nur aus COMPLETED-Aufgaben (:116-121, :165-171; watering_schedule_engine.py:17-26): eine verschobene PENDING-Aufgabe hindert den Erzeuger heute an nichts. acceptance-8 und sein Hook verlangen jetzt beides (keine Aufgabe im Zeitraum, keine zweite am Zieltag)."
+    - kind: drift
+      target: src/backend/app/tasks/watering_tasks.py:82
+      resolution: revisit-after Edit acceptance-8 (Mehrkanal-Aufgaben nennen oder ausnehmen)
+      evidence: "Runs mit delivery_channels bekommen je Kanal watering:{run}:{channel}:{datum} (:74-108) und überspringen den Ein-Aufgaben-Pfad (:112-113); acceptance-8 und sein Hook nennen nur watering:{run}:{date}. Alle sind category FEEDING (:100, :136)."
     - kind: prior-art
       target: src/backend/app/domain/services/notification_propagation_service.py:359
       resolution: proceed
-      evidence: "Eskalationszeilen werden nur bei new_occurrence erledigt (:360-363), gekoppelt an _reset_escalation (:374-375). acceptance-4 braucht einen dritten Modus in diesem einen Besitzer."
+      evidence: "Eskalationszeilen werden nur bei new_occurrence erledigt (:359-363), gekoppelt an _reset_escalation (:374-375); ohne user_key wird keine Zeile angelegt (:383-384); data hat feste Schlüssel ohne Vermerk (:340-346). acceptance-4 braucht einen dritten Modus in diesem einen Besitzer."
     - kind: prior-art
       target: src/backend/app/domain/services/care_reminder_service.py:873
       resolution: proceed
-      evidence: "_retime_care_task rechnet das Datum selbst, ohne Zieldatum-Parameter; Task (task.py:132-217) hat kein Feld für Vermerk, Ursprungstermin, Messtag. Von acceptance-4 und den Risiken gedeckt."
+      evidence: "_retime_care_task (:843-888) rechnet das Datum selbst über _compute_care_reschedule (:873, :1033-1076), ohne Zieldatum-Parameter; Task (task.py:132-219) hat kein Feld für Vermerk, Ursprungstermin oder Messtag."
     - kind: prior-art
       target: scripts/check_recurrence_boundary.py:25
       resolution: proceed
-      evidence: "Der Scanner zählt nur literale timedelta-Verschiebungen (:25-42); ein Zieldatum aus der Bilanz zählt er nie. 'Scanner green' beweist nichts, der Beleg ist der Service-Test. Hook im selben Change berichtigt."
+      evidence: "Gezählt werden nur literale timedelta-Verschiebungen mit Kadenz-Signal (:25-42); der Hook zu acceptance-4 sagt das bereits. Der Beleg ist der Service-Test, nicht der Scanner."
     - kind: prior-art
       target: src/backend/app/tasks/weather_tasks.py:150
       resolution: proceed
-      evidence: "_dispatch_followups (:150-166) kettet compute_irrigation_demand an; der Guard TENANT_WRITING_CHAINED_TASKS (:155-157) muss die neue Task kennen. Offen in acceptance-9: Verschiebung auch nach dem täglichen Sicherheitsnetz (tasks/__init__.py:770-772)."
+      evidence: "_dispatch_followups sendet zwei unabhängige send_task (:164-166), keine Kette; test_beats_skip_inactive_tenants.py:176-182 pinnt genau diese zwei Namen und verlangt für jede gekettete Task einen täglichen Beat. acceptance-9 ist nur erfüllbar, wenn die Verschiebung vom Ende der Bedarfsberechnung ausgelöst wird."
     - kind: drift
       target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:481
       resolution: proceed
-      evidence: "acceptance-6 nannte nur §3.3 (:383) und §3.4 (:393, :397); das Szenario :481 ('wird unterdrückt') bliebe stehen. Im selben Change aufgenommen. G-010 steht in REQ-005 an :101, :130, :1946, :2053-2060."
+      evidence: "acceptance-6 nennt jetzt §3.4 (:393, :397), das Szenario (:481) und §3.3 (:383, care_reminder_service.apply_irrigation_demand() existiert nicht)."
     - kind: drift
-      target: project/features/rain-deferred-watering-reminder.md:97
+      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:402
+      resolution: revisit-after Edit acceptance-6 (§4 :402, §5 :441, §6 :463, DoD :510 aufnehmen)
+      evidence: ":402 Badge 'regenbedingt verschoben' auf einer PflegeDashboardPage, die es im Frontend nicht gibt; :441 und :510 'Unterdrückung'; :463 'gelesen vom CareReminderEngine'. Weder F-30 acceptance-6 noch F-31 acceptance-6 decken diese Zeilen."
+    - kind: drift
+      target: spec/req/REQ-005_Hybrid-Sensorik.md:2060
       resolution: proceed
-      evidence: "Ältere Notizen (Prognoseregel 'stays as specified'; F-7-Reseed als Vertrag) widersprechen acceptance-3/-4; in diesem Abschnitt als überholt gekennzeichnet."
+      evidence: "G-010 steht an :101, :130, :1946 und im Szenario 9 (:2053-2063); :130 sagt 'unterdrückt oder mit Hinweis', :2060-2062 'NICHT unterdrückt … Nutzer entscheidet selbst'. Der Spec-Diff zu acceptance-3 muss alle vier Stellen treffen."
+    - kind: drift
+      target: project/features/rain-deferred-watering-reminder.md:115
+      resolution: proceed
+      evidence: "Überholt sind neben den zwei genannten Notizen auch 'Overlap with F-24 … same payload (acceptance-6)' und 'acceptance-6 refers to F-24' in den älteren Abschnitten. Im selben Change als überholt gekennzeichnet."
+    - kind: drift
+      target: src/frontend/src/pages/aufgaben/TaskQueuePage.tsx:686
+      resolution: revisit-after Edit acceptance-1/-2 (Oberfläche für Vermerk und Zurückholen nennen)
+      evidence: "Einziger Leser von /care-reminders/dashboard ist die Aufgabenliste (:686-723); eine eigene Pflege-Dashboard-Seite gibt es nicht. Seit dem Wegfall der F-24-Klausel nennt kein Kriterium, wo der Nutzer den Vermerk sieht und wo er zurückholt."
 ---
 
 ## Description
@@ -276,6 +296,77 @@ consistency_check:
       evidence: "Der Scanner zu Gate (a) existiert (daneben check_notification_write_boundary.py, laut F-8 '0 offen'); der Test-Hook kann ihn nennen statt 'guard of F-10', das noch draft ist."
 ```
 
+### Re-run 2026-12-10, zweiter Lauf
+
+Lauf von `feature-consistency-reviewer@3f4d5935f` gegen den Commit `3f4d5935f`, nur lesend, kein Test gelaufen. Auslöser: acceptance-6 und -8 waren nach dem ersten Lauf geändert, die Auflösung des F-24-Befunds auf `proceed` gesetzt, der Wertsatz von Sprint 6 ist bestätigt, und F-29 ist geändert; nichts davon war geprüft. Die Feature-Spec hat der Agent diesmal gelesen. „Belegt“ heißt: vom Agenten an der genannten Stelle gelesen. Fundstellen in dieser Datei sind die des Commits `3f4d5935f`.
+
+**Verdikt des Agenten: ein Blocker.** Er folgt aus dem Kriterien-Vertrag („testable … without ambiguity“, `feature/en.md:64`), nicht aus dem Überschneidungs-Gate; das Gate (`feature/en.md:80`) ist erfüllt, beide Überschneidungen (F-8, F-24) tragen `proceed` mit Begründung. F-30 bleibt `ready` (die Feature-Spec kennt keinen Weg zurück nach `draft`), darf aber nicht starten, bevor der Blocker behoben ist. Kein Kriterium ist in diesem Change geändert.
+
+**Blocker — das Zieldatum ist für den Normalfall nicht definiert (belegt).** „Erster Tag mit Bedarf“ (acceptance-1, -4, -8) leitet F-29 acceptance-12 aus Folgetagen mit Speicherstand ab. Für Orte im Rückfall (Kübel, Töpfe, Zelte, erdlose Orte, Orte ohne Kapazität) gilt die Tagesbilanz „wie heute“, und heute entsteht nur der Datensatz des laufenden Tages (`irrigation_tasks.py:155`); ob der Rückfall Folgetage bekommt, sagt F-29 nicht. Der Rückfall ist der Normalfall: Ohne Hochbeet mit Substrat × Volumen oder einen von der Leitung gesetzten Standardwert landet jeder Ort dort. Auch mit Speicher fehlt die Regel für den Fall, dass kein Tag im Dreitage-Horizont Bedarf zeigt. acceptance-1 ist damit nur beweisbar, wenn der Nachweis einen Ort mit Speicher und einen Bedarfstag im Horizont wählt. Nötig ist eine Regel in F-29 acceptance-12 (Folgetage auch im Rückfall) oder hier (Zieldatum im Rückfall und außerhalb des Horizonts).
+
+**acceptance-1 trägt den bestätigten Wertsatz dem Wortlaut nach (belegt).** Alle fünf Satzteile stehen im Kriterium: gebundener Regenmesser; Regen, der den Bedarf deckt; nicht fällig in Aufgabenliste und Pflege-Dashboard; trotz trockener Prognose; Vermerk mit Menge und Quelle. Der gestrichene Halbsatz zum Zurückholen fehlt zu Recht (acceptance-2).
+
+**Weitere Einschränkungen von acceptance-1, nicht blockierend (belegt).** Bedarf entsteht nur je Run (`irrigation_tasks.py:95-101`): Pflanzen ohne Run werden nie verschoben, und unter Glas und auf dem Balkon zählt Regen nicht. Die Benachrichtigung braucht eine vorhandene Zeile; ein Hintergrundlauf ohne Nutzer legt keine an (`notification_propagation_service.py:383-384`). Ob eine bestehende Verschiebung nachgeführt wird, wenn ein späterer Lauf die Bilanz ändert, steht in keinem Kriterium. Der Versand fälliger Pflegeaufgaben läuft um 06:05 UTC (`tasks/__init__.py:613-616`); regnet es danach, ist der Nutzer für den Tag schon erinnert worden. Runs mit Gießplan deckt nur acceptance-8, nicht der Verifizierer.
+
+**Nacharbeit an Kriterien, in diesem Change nicht eingearbeitet.**
+
+1. **acceptance-8, Mehrkanal-Runs.** Belegt: Runs mit Abgabekanälen bekommen je Kanal eine Aufgabe (`watering_tasks.py:74-108`); das Kriterium nennt nur die Ein-Aufgaben-Form. Die Aufgaben sind Düngegaben (`FEEDING`); ob Regen eine Düngegabe verschieben soll, entscheidet das Kriterium nicht.
+2. **acceptance-6, REQ-037.** Belegt: `:402` (Badge auf einer Pflege-Dashboard-Seite, die es nicht gibt), `:441`, `:463` und `:510` beschreiben weiter das Unterdrücken; weder dieses Kriterium noch F-31 acceptance-6 decken sie.
+3. **acceptance-1/-2, Oberfläche.** Belegt: Einziger Leser des Pflege-Dashboard-Endpunkts ist die Aufgabenliste (`TaskQueuePage.tsx:686-723`); seit dem Wegfall der F-24-Klausel nennt kein Kriterium, wo der Nutzer den Vermerk sieht und wo er zurückholt.
+
+**Berichtigungen der Notizen des ersten Laufs.** F-8 ist `draft` mit offenem acceptance-4, nicht `done`; die Begründung der Überschneidung bleibt: F-30 schränkt die Regel aus F-8 nur für regenverschobene Aufgaben ein. Überholt sind neben den zwei dort genannten Absätzen auch „Overlap with F-24 … same payload (acceptance-6)“ und „acceptance-6 refers to F-24“ in den älteren Abschnitten. Die Zeilenangaben im Absatz „Inert suppression“ sind alt (jetzt `care_reminder_service.py:1822`, `care_tasks.py:200-203`, Engine `:657-664`).
+
+**Weitere Belege.** acceptance-9 ist nur erfüllbar, wenn die Verschiebung vom Ende der Bedarfsberechnung ausgelöst wird; sie läuft dann auch nach dem täglichen Lauf, und der offene Punkt „Sicherheitsnetz“ beantwortet sich damit. acceptance-7: Die übersprungene Zonen-Runde fasst keine Aufgabe an (`irrigation_zone_service.py:691-695`), kein Widerspruch. acceptance-5: „Geändertes Pflegeprofil hebt eine Verschiebung nicht auf“ schränkt #622 ein und ist eine Festlegung der Planung, keine Betreiberentscheidung; ob das Schließen der Aufgabe in der Ruhezeit (`care_reminder_service.py:940-943`) eine Verschiebung aufheben darf, sagt das Kriterium nicht.
+
+**Schicksal der neun Befunde des ersten Laufs.** (1) F-8: gilt weiter, Status berichtigt. (2) F-24: gilt weiter, abgeschwächt; `proceed` ist jetzt durch einen Lauf gedeckt. (3) `watering_tasks.py:124`: erledigt, jetzt `proceed`; neu daneben die Mehrkanal-Runs. (4) bis (7) Vorlagen im Code: unverändert, (7) ergänzt um den Guard-Test. (8) REQ-037 `:481`: erledigt für die genannten Stellen; Rest siehe Nacharbeit 2. (9) Eigene Notizen: gilt, ergänzt.
+
+**Vom Agenten nicht geprüft (nicht belegt).** `care_reminder_service.py` außerhalb der genannten Bereiche (auch `confirm_reminder`); `NotificationService.send_care_notifications`; REQ-053, REQ-030; REQ-022, ADR-008 und REQ-037 nur in Ausschnitten; das agrarbiologische Review, Issue #3002; Nutzerdoku und i18n; F-28 ab `:110`, F-31 ab `:150`.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@8ed73f4c1
+  findings:
+    - kind: overlap
+      target: F-8
+      resolution: proceed
+      evidence: "F-8 acceptance-4 (unify-notification-propagation.md:56) verlangt, dass eine Engine-Neubestimmung die offene Aufgabe sofort umterminiert; F-30 acceptance-5 verlangt, dass redetermine_open_care_task (care_reminder_service.py:890-953) eine Verschiebung stehen lässt. Begründung in den Consistency notes."
+    - kind: overlap
+      target: F-24
+      resolution: proceed
+      evidence: "F-24 ist draft, R-21, sprint null (actionable-care-widgets.md:4-6); sein acceptance-2 (:67) kennt nur Bestätigen/Verschieben. Die Klausel 'Vermerk und Zurückholen im Pflege-Widget (F-24)' war in Sprint 6 nicht erfüllbar. Im selben Change aus acceptance-6 genommen."
+    - kind: drift
+      target: src/backend/app/tasks/watering_tasks.py:124
+      resolution: revisit-after Edit acceptance-8 (je Run, Zieltag, Benachrichtigungsweg)
+      evidence: "Gießplan-Aufgaben entstehen je Run und Tag (Name watering:{run}:{datum}, Dedup über den Namen :82-83/:124-125); eine umterminierte Aufgabe behält den alten Namen, am Zieltag legte der Erzeuger eine zweite an. escalate_overdue liest nur überfällige Gieß-Erinnerungen (notification_engine.py:327). Im selben Change nachgezogen."
+    - kind: prior-art
+      target: src/backend/app/domain/services/notification_propagation_service.py:359
+      resolution: proceed
+      evidence: "Eskalationszeilen werden nur bei new_occurrence erledigt (:360-363), gekoppelt an _reset_escalation (:374-375). acceptance-4 braucht einen dritten Modus in diesem einen Besitzer."
+    - kind: prior-art
+      target: src/backend/app/domain/services/care_reminder_service.py:873
+      resolution: proceed
+      evidence: "_retime_care_task rechnet das Datum selbst, ohne Zieldatum-Parameter; Task (task.py:132-217) hat kein Feld für Vermerk, Ursprungstermin, Messtag. Von acceptance-4 und den Risiken gedeckt."
+    - kind: prior-art
+      target: scripts/check_recurrence_boundary.py:25
+      resolution: proceed
+      evidence: "Der Scanner zählt nur literale timedelta-Verschiebungen (:25-42); ein Zieldatum aus der Bilanz zählt er nie. 'Scanner green' beweist nichts, der Beleg ist der Service-Test. Hook im selben Change berichtigt."
+    - kind: prior-art
+      target: src/backend/app/tasks/weather_tasks.py:150
+      resolution: proceed
+      evidence: "_dispatch_followups (:150-166) kettet compute_irrigation_demand an; der Guard TENANT_WRITING_CHAINED_TASKS (:155-157) muss die neue Task kennen. Offen in acceptance-9: Verschiebung auch nach dem täglichen Sicherheitsnetz (tasks/__init__.py:770-772)."
+    - kind: drift
+      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:481
+      resolution: proceed
+      evidence: "acceptance-6 nannte nur §3.3 (:383) und §3.4 (:393, :397); das Szenario :481 ('wird unterdrückt') bliebe stehen. Im selben Change aufgenommen. G-010 steht in REQ-005 an :101, :130, :1946, :2053-2060."
+    - kind: drift
+      target: project/features/rain-deferred-watering-reminder.md:97
+      resolution: proceed
+      evidence: "Ältere Notizen (Prognoseregel 'stays as specified'; F-7-Reseed als Vertrag) widersprechen acceptance-3/-4; in diesem Abschnitt als überholt gekennzeichnet."
+```
+
 ## Risks
 
 - Nutzt die vorhandene Terminierung der Pflege-Erinnerungen (REQ-022) innerhalb der Grenzen von ADR-008; der Verschiebe-Zustand (Vermerk, ursprünglicher Termin, Messtag) braucht einen Platz an der Aufgabe, den es heute nicht gibt.
@@ -316,7 +407,11 @@ Aus dem Kommentar des Betreibers in Issue #3002:
 
 ## Offene Punkte (Stand 2026-12-10)
 
-Keine offene Betreiberentscheidung blockiert den Start von F-30; es setzt F-28 und F-29 voraus.
+Stand nach dem zweiten Konsistenzlauf vom 2026-12-10: **F-30 darf nicht starten, bevor der Blocker „Zieldatum“ behoben ist.** Es setzt F-28 und F-29 voraus.
+
+- **Zieldatum ohne Speicher und ohne Bedarfstag im Horizont — blockiert den Start.** Wohin wird verschoben, wenn der Ort im Rückfall steht (kein Speicher, heute keine Folgetage) oder wenn in den drei Tagen der Vorausrechnung kein Tag Bedarf zeigt? Zu regeln in F-29 acceptance-12 oder hier in acceptance-1/-4; danach erneuter Konsistenzlauf. Ob das eine Frage an den Betreiber ist (etwa „Ende des Horizonts“ gegen „ursprünglicher Rhythmus“) oder Entwurfsarbeit, ist nicht entschieden.
+- **Nacharbeit an Kriterien aus demselben Lauf, vor dem Start nachzuziehen.** acceptance-8: Mehrkanal-Runs nennen oder ausnehmen, und ob Regen eine Düngegabe verschiebt. acceptance-6: REQ-037 `:402`, `:441`, `:463`, `:510` aufnehmen. acceptance-1/-2: die Oberfläche nennen, an der der Nutzer den Vermerk sieht und zurückholt (heute liest nur die Aufgabenliste den Endpunkt).
+- **Nachführen einer bestehenden Verschiebung.** Was geschieht, wenn ein späterer Lauf die Bilanz ändert (Messwert veraltet, weiterer Regen), sagt kein Kriterium.
 
 - **G-010 (acceptance-3).** REQ-005 G-010 beschreibt eine Unterdrückung nach Prognose, die im Code nicht existiert. Diese Datei kennzeichnet sie als nicht umgesetzt und baut sie nicht. Ob sie gebaut oder gestrichen werden soll, ist nicht entschieden.
 - **Pflege-Widget (F-24).** Vermerk und Zurückholen im Pflege-Widget standen bis zum 2026-12-10 in acceptance-6. F-24 ist `draft` und keinem Sprint zugeordnet; die Klausel ist deshalb aus F-30 genommen und gehört in F-24, sobald es geplant wird.

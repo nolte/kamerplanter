@@ -1,55 +1,67 @@
 ---
 id: F-29
 title: Bodenwasser-Bilanz im Gießbedarf
-status: draft
+status: ready
 roadmap_item: R-27
-sprint: null
+sprint: 6
 created: 2026-11-17
 ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@8ed73f4c1
+  agent_version: feature-consistency-reviewer@3f4d5935f
   findings:
-    - kind: drift
-      target: project/features/soil-water-balance.md:71
-      resolution: revisit-after Betreiberentscheidung "Kübel/Töpfe/Zelte in Stufe 1 oder im Rückfall"
-      evidence: "acceptance-4 führt 'Kübel, Hochbeet, Zelt' in Stufe 1; Review §3 (:506-513) und §7 letzte Zeile (:633) wollen sie im Rückfall und acceptance-4/GP-FR-113 auf Hochbeete beschränken; GROW_TENT fehlt in WEATHER_RELEVANT_SITE_TYPES (enums.py:495), der Task sieht Zelt-Standorte nie (irrigation_tasks.py:63)."
-    - kind: drift
-      target: project/features/soil-water-balance.md:74
-      resolution: revisit-after Edit acceptance-7/-10 (Geltung der Regenexposition im Rückfall)
-      evidence: "acceptance-7 verlangte ohne Messwert und Kapazität 'denselben Bedarf wie heute'; heute zieht der Task Prognoseregen auch für Gewächshaus/Balkon ab (irrigation_tasks.py:146), acceptance-10 schließt ihn dort aus. Im selben Change nachgezogen."
-    - kind: drift
-      target: project/features/soil-water-balance.md:77
-      resolution: revisit-after Edit acceptance-10 (Standorttyp vs. Ortstyp)
-      evidence: "SiteType kennt kein Frühbeet (enums.py:462-468); das Review trennt Standorttyp greenhouse von den Ortstypen greenhouse_bed/cold_frame/tent (:342) und nennt die Ableitung aus location_type_key nicht tragfähig (:345). Im selben Change nachgezogen."
-    - kind: drift
-      target: project/features/soil-water-balance.md:78
-      resolution: revisit-after Betreiberentscheidung "coco und Verhalten ausgeschlossener Orte"
-      evidence: "'inertes oder flüssiges Substrat' war keine Liste; das Review zählt acht SubstrateType-Werte plus mineral_substrate, orchid_bark, sphagnum auf (:369-372), lässt coco offen (:381) und lässt Ausgeschlossene auf die Tagesbilanz zurückfallen (:376); F-31 acceptance-2 braucht einen Grund am Datensatz."
     - kind: overlap
       target: F-28
       resolution: proceed
-      evidence: "F-28 acceptance-3 und F-29 acceptance-3 fordern beide die 6-h-Regel für den laufenden Tag, sonst Prognose; F-29 ergänzt abgeschlossene Tage und Herkunft je Tag. Begründung in den Consistency notes."
+      evidence: "site-rain-sensor.md:74 (acceptance-3) und soil-water-balance.md:76 (acceptance-3) nennen beide die 6-h-Regel für den laufenden Tag; F-29 ergänzt abgeschlossene Tage und Herkunft je Tag. Begründung in den Consistency notes (Re-run 2026-12-10)."
     - kind: drift
       target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:45
       resolution: proceed
-      evidence: "REQ-037 nennt nur outdoor/greenhouse (:45, :204, :347, :509), der Code auch balcony (enums.py:495); der Spec-Diff aus acceptance-1 muss das mitziehen."
+      evidence: "REQ-037 nennt nur outdoor/greenhouse (:45, :204, :347, :401, :442, :469, :509), der Code auch balcony (enums.py:495). F-31 acceptance-6 deckt §4/§6/DoD, F-29 acceptance-1 §3.3 (:347); :45 (§1) und :204 (§2.2) nennt kein Kriterium."
+    - kind: drift
+      target: spec/req/REQ-053_Grafische-Garten-Beetplanung.md:1056
+      resolution: proceed
+      evidence: "GP-FR-113 sagt noch 'Für planter/raised_bed/tent wird die Einzelgabe … gedeckelt' und 'rainfall-Ereignisse gehen als effektiver Niederschlag ein'; acceptance-4 und acceptance-6 fordern die Einschränkung auf Hochbeete und die Angleichung, beide Hooks tragen den Spec-Diff."
+    - kind: drift
+      target: project/features/soil-water-balance.md:77
+      resolution: revisit-after Edit acceptance-4 (R-008, eingebauter Kapazitätswert, Grund im Rückfall)
+      evidence: "acceptance-4 nennt 'belegte Bodenart (R-008, E-10)' und 'Kamerplanter liefert keinen eingebauten Kapazitätswert'; R-008 ist laut site.py:291-292 die Ziel-pH-Ableitung (Review :539), und die Bestätigung von Parameter 3 (nFK-Tabelle, Review :624) lässt offen, ob die Stufe Bodenart Werte liefert. acceptance-4 sagt nur die Stufe zu; Gefäß und fehlende Kapazität tragen beide 'Rückfall' (F-31 acceptance-2 braucht den Grund). Der Agent schlug proceed vor; die Planung führt es als Nacharbeit."
+    - kind: drift
+      target: project/features/soil-water-balance.md:85
+      resolution: revisit-after Edit acceptance-12 (Folgetage für Orte im Rückfall)
+      evidence: "acceptance-12 hält je Folgetag 'Speicherstand, Bedarf und Herkunft' fest und sagt nicht, ob Orte im Rückfall (Kübel, Töpfe, Zelte, erdlos, ohne Kapazität) Folgetags-Datensätze bekommen; F-30 acceptance-1 braucht den ersten Tag mit Bedarf, F-31 acceptance-2 zeigt Folgetage auch ohne Speicher. Der Agent schlug proceed vor; die Planung führt es als Nacharbeit."
+    - kind: drift
+      target: F-28
+      resolution: revisit-after Edit acceptance-4 (woraus der gemessene 24-h-Regen des Rückfalls entsteht)
+      evidence: "Befund des Laufs zu F-28: soil-water-balance.md:65 und :77 verlangen im Rückfall den 'gemessenen Regen der letzten 24 Stunden'; F-28 acceptance-1 (site-rain-sensor.md:72) liefert nur die Tagessumme je lokalem Tag und summiert nicht."
+    - kind: drift
+      target: project/features/soil-water-balance.md:112
+      resolution: proceed
+      evidence: "Die Notiz ':112-114 … already source capacity from substrate × volume for containers — that tier leads the chain' widerspricht dem neuen acceptance-4. Im selben Change als überholt gekennzeichnet."
+    - kind: drift
+      target: project/features/soil-water-balance.md:83
+      resolution: proceed
+      evidence: "acceptance-10 setzt die Vorgabe nur nach Standorttyp; das Review setzt auch die Ortstypen greenhouse_bed, cold_frame, tent auf 0 (:342, :619). Ein Zelt- oder Frühbeet-Ort auf einem Freiland-Standort bekommt im Rückfall Regen angerechnet, bis die Leitung überschreibt; die Ableitung aus dem Ortstyp nennt das Review selbst nicht tragfähig (:345)."
     - kind: prior-art
       target: src/backend/app/domain/models/substrate.py:93
       resolution: proceed
-      evidence: "easily_available_water_percent existiert neben water_holding_capacity_percent (:92); Review §7 Nr. 2 (:623) will nur EAW; acceptance-4 nennt kein Feld."
+      evidence: "easily_available_water_percent (:93) neben water_holding_capacity_percent (:92); acceptance-4 nennt kein Feld. Location.height_m (site.py:674-675) ist die Höhe von Hochbeet oder Kübel, nicht die Fülltiefe, die das Review für die Stufe Hochbeet braucht (:508, :559, :585-586)."
     - kind: prior-art
       target: src/backend/app/domain/models/irrigation_demand.py:26
       resolution: proceed
-      evidence: "Der Datensatz hat weder Speicherstand noch Stufe noch Herkunft je Tag (:26-49); der Task schreibt nur demand_date=today (irrigation_tasks.py:155)."
+      evidence: "Der Datensatz (:26-49) hat weder Speicherstand noch Stufe, Grund oder Herkunft je Tag, nur weather_source (:39); der Task schreibt nur demand_date=today (irrigation_tasks.py:155) und übergibt water_holding_capacity_mm=None (:147)."
+    - kind: prior-art
+      target: src/backend/app/domain/models/bed_soil_hazard.py:38
+      resolution: proceed
+      evidence: "CONTAINER_LOCATION_TYPES = frozenset({'planter', 'tent', 'shelf'}) unterscheidet Gefäß-Orte bereits; v0094_location_type_bed_flags.py:60/:63 führt BED_TYPE_KEYS und LAYOUT_ONLY_TYPE_KEYS. Vorlage für den offenen Punkt 'woran ein Kübel erkannt wird'; Ortstypen sind nutzererweiterbar (Review :345)."
 ---
 
 ## Description
 
 Der Gießbedarf ist heute eine Tagesbilanz ohne Gedächtnis: ETc des Tages
 minus vorhergesagter Niederschlag, pauschal um eine Faustregel gekürzt
-(`irrigation_tasks.py:145`). Regen von gestern zählt heute nicht mehr.
+(`irrigation_tasks.py:143-149`). Regen von gestern zählt heute nicht mehr.
 
 Nach dieser Änderung führt Kamerplanter je Run eine mehrtägige
 Bodenwasser-Bilanz nach FAO-56: Niederschlag und bestätigtes Gießen füllen den
@@ -271,9 +283,77 @@ consistency_check:
       evidence: "SoilProfile hat drainage, site_water_regime, conditions[waterlogged/compacted] (enums.py:2329-2355), stone_content_class (:292); soil_hazards (F-20, :709) sind Schaderreger-Einträge ohne Wasserhaushalt-Bezug - keine Überschneidung."
 ```
 
+### Re-run 2026-12-10, zweiter Lauf
+
+Lauf von `feature-consistency-reviewer@3f4d5935f` gegen den Commit `3f4d5935f`, nur lesend, kein Test gelaufen. Auslöser: Beschreibung, acceptance-4, acceptance-11 und ihre Hooks sind nach der zweiten Betreiberrunde vom 2026-12-10 geändert. Die Feature-Spec hat der Agent diesmal gelesen (`claude-shared/spec/project/feature/en.md`). „Belegt“ heißt: vom Agenten an der genannten Stelle gelesen. Fundstellen in dieser Datei sind die des Commits `3f4d5935f`.
+
+**Verdikt des Agenten: keine Blocker für `ready`.** Die beiden früheren Blocker (acceptance-4, acceptance-11) sind durch die Edits erledigt; die einzige Überschneidung (F-28) trägt `proceed` mit Begründung; kein Befund braucht eine Antwort des Betreibers. F-29 geht deshalb über `sprint-plan` auf `ready` und in Sprint 6 (Bedingung des Betreibers vom 2026-12-10: nur wenn der Lauf keinen Blocker lässt).
+
+**acceptance-11 stimmt mit Review und Enum (belegt).** Bewässerungssysteme (Review `:369`, `enums.py:514-517`), `mineral_substrate` (`:370`, `enums.py:2325`), die acht Substrate (`:371`, `enums.py:523-534`), `orchid_bark` und `sphagnum` (`:372`); eingeschlossen `soil`, `living_soil`, `peat`, `coco` (`:374`). Alle 14 `SubstrateType`-Werte sind zugeordnet, keiner fehlt oder ist falsch geschrieben. Nicht zugeordnet sind `GrowingMediumKind.OTHER` und ein fehlendes Kulturmedium; sie laufen durch die Kette. Das Detail des Reviews „jeweils nur mit EAW-Wert“ steht in keinem Kriterium.
+
+**acceptance-4 stimmt mit Review §3 (`:506-513`) und §7, letzte Zeile (`:633`) (belegt).**
+
+**Keine inneren Widersprüche (belegt).** acceptance-7 (nur Freiland) und acceptance-10 (weder im Speicher noch im Rückfall) vertragen sich; für Gewächshaus und Balkon steigt der Bedarf gegenüber heute, weil der Task dort heute Prognoseregen abzieht (`irrigation_tasks.py:146`) — gewollt. Die Schwelle aus acceptance-9 gilt für den Speicher; im Rückfall gibt es keinen.
+
+**Nacharbeit, in diesem Change nicht eingearbeitet.** Der Agent schlug für diese Befunde `proceed` vor, weil acceptance-1 den REQ-037-Text vor dem ersten Code erzwingt, und empfahl kleine Edits an acceptance-4 und -12 im selben Change. Die Planung hat die Kriterien **nicht** mehr geändert, damit kein Kriterium ungeprüft im Sprint steht; die Punkte stehen als `revisit-after` im Frontmatter und unter „Offene Punkte“:
+
+1. **acceptance-4, Stufe „belegte Bodenart“.** Belegt: R-008 ist die Ziel-pH-Ableitung (`site.py:291-292`), kein Lieferant von Speicherwerten; mit der Bestätigung von Parameter 3 (nFK-Tabelle je Bodenart) ist offen, ob diese Stufe Werte liefert und was „kein eingebauter Kapazitätswert“ dann heißt.
+2. **acceptance-4, Grund im Rückfall.** Belegt: Zugesagt ist nur die Stufe; Gefäß und fehlende Kapazität sind am Datensatz nicht unterscheidbar, F-31 acceptance-2 braucht den Grund.
+3. **acceptance-12, Folgetage im Rückfall.** Belegt: Ob Orte ohne Speicher Folgetags-Datensätze bekommen, sagt kein Kriterium; F-30 acceptance-1 braucht den ersten Tag mit Bedarf, F-31 zeigt Folgetage.
+4. **Gemessener 24-h-Regen des Rückfalls.** Aus dem Lauf zu F-28: F-28 liefert die Tagessumme je lokalem Tag, keine gleitende 24-Stunden-Größe.
+
+**Überholt.** Der Absatz „Capacity semantics and chain (proceed, D6)“ am Anfang dieser Notizen („… for containers — that tier leads the chain“) gilt seit dem 2026-12-10 nicht mehr: Die Stufe Substrat × Volumen gilt nur für Hochbeete.
+
+**Schicksal der acht Befunde des ersten Laufs.** (1) Kübel, Töpfe, Zelte: erledigt durch Edit und Entscheidung; `GROW_TENT` fehlt weiter in `enums.py:495`. (2) Regen im Rückfall: erledigt. (3) Standorttyp gegen Ortstyp: im Kriterium erledigt, Restabweichung als eigener Befund. (4) Ausschlussliste und `coco`: erledigt. (5) Überschneidung F-28: gilt weiter. (6) REQ-037 `:45`: gilt weiter. (7) `substrate.py:93`: gilt weiter, ergänzt um die fehlende Fülltiefe. (8) `irrigation_demand.py:26`: unverändert.
+
+**Am Rand.** acceptance-1 ist zum Teil ein Prozess-Gate („geprüft, bestätigt, bevor Code entsteht“); die Feature-Spec verbietet prozessinterne Kriterien (`feature/en.md:66`). Frühere Läufe haben das hingenommen, der Agent hat es nicht als Befund gewertet.
+
+**Vom Agenten nicht geprüft (nicht belegt).** Das Review vor Zeile 340 (Parameter 1 bis 8 im Einzelnen); REQ-037 und REQ-053 im Fließtext (außer `REQ-053:1056`), REQ-019, REQ-005; das Anforderungs-Artefakt; `watering_service.py`, `irrigation_zone_service.py`, Frontend, Tests; die übrigen Feature-Dateien außer F-28, F-30 und F-31 bis Zeile 110.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@8ed73f4c1
+  findings:
+    - kind: drift
+      target: project/features/soil-water-balance.md:71
+      resolution: revisit-after Betreiberentscheidung "Kübel/Töpfe/Zelte in Stufe 1 oder im Rückfall"
+      evidence: "acceptance-4 führt 'Kübel, Hochbeet, Zelt' in Stufe 1; Review §3 (:506-513) und §7 letzte Zeile (:633) wollen sie im Rückfall und acceptance-4/GP-FR-113 auf Hochbeete beschränken; GROW_TENT fehlt in WEATHER_RELEVANT_SITE_TYPES (enums.py:495), der Task sieht Zelt-Standorte nie (irrigation_tasks.py:63)."
+    - kind: drift
+      target: project/features/soil-water-balance.md:74
+      resolution: revisit-after Edit acceptance-7/-10 (Geltung der Regenexposition im Rückfall)
+      evidence: "acceptance-7 verlangte ohne Messwert und Kapazität 'denselben Bedarf wie heute'; heute zieht der Task Prognoseregen auch für Gewächshaus/Balkon ab (irrigation_tasks.py:146), acceptance-10 schließt ihn dort aus. Im selben Change nachgezogen."
+    - kind: drift
+      target: project/features/soil-water-balance.md:77
+      resolution: revisit-after Edit acceptance-10 (Standorttyp vs. Ortstyp)
+      evidence: "SiteType kennt kein Frühbeet (enums.py:462-468); das Review trennt Standorttyp greenhouse von den Ortstypen greenhouse_bed/cold_frame/tent (:342) und nennt die Ableitung aus location_type_key nicht tragfähig (:345). Im selben Change nachgezogen."
+    - kind: drift
+      target: project/features/soil-water-balance.md:78
+      resolution: revisit-after Betreiberentscheidung "coco und Verhalten ausgeschlossener Orte"
+      evidence: "'inertes oder flüssiges Substrat' war keine Liste; das Review zählt acht SubstrateType-Werte plus mineral_substrate, orchid_bark, sphagnum auf (:369-372), lässt coco offen (:381) und lässt Ausgeschlossene auf die Tagesbilanz zurückfallen (:376); F-31 acceptance-2 braucht einen Grund am Datensatz."
+    - kind: overlap
+      target: F-28
+      resolution: proceed
+      evidence: "F-28 acceptance-3 und F-29 acceptance-3 fordern beide die 6-h-Regel für den laufenden Tag, sonst Prognose; F-29 ergänzt abgeschlossene Tage und Herkunft je Tag. Begründung in den Consistency notes."
+    - kind: drift
+      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:45
+      resolution: proceed
+      evidence: "REQ-037 nennt nur outdoor/greenhouse (:45, :204, :347, :509), der Code auch balcony (enums.py:495); der Spec-Diff aus acceptance-1 muss das mitziehen."
+    - kind: prior-art
+      target: src/backend/app/domain/models/substrate.py:93
+      resolution: proceed
+      evidence: "easily_available_water_percent existiert neben water_holding_capacity_percent (:92); Review §7 Nr. 2 (:623) will nur EAW; acceptance-4 nennt kein Feld."
+    - kind: prior-art
+      target: src/backend/app/domain/models/irrigation_demand.py:26
+      resolution: proceed
+      evidence: "Der Datensatz hat weder Speicherstand noch Stufe noch Herkunft je Tag (:26-49); der Task schreibt nur demand_date=today (irrigation_tasks.py:155)."
+```
+
 ## Risks
 
-- Until R-008 sources soil-texture values, beds without substrate/volume work only with a lead-set default.
+- Until R-008 sources soil-texture values, beds without substrate/volume work only with a lead-set default. (Stand 2026-12-10: R-008 ist die Ziel-pH-Ableitung; ob die bestätigte nFK-Tabelle je Bodenart diese Stufe füllt, ist Nacharbeit an acceptance-4, siehe „Offene Punkte“.)
 
 ## References
 
@@ -352,6 +432,7 @@ Der Betreiber folgt dem agrarbiologischen Review (`spec/analysis/agrobiology-soi
 Keine offene Betreiberentscheidung blockiert `ready`. Die beiden Punkte, die F-29 auf `draft` hielten (Kübel, Töpfe und Zelte; ausgeschlossene Substrate), sind entschieden, ebenso die Schwelle 0,40, der Balkon-Standard (Parameter 9: zählt nicht, bis die Leitung ihn freigibt) und die übrigen Parameter des Reviews.
 
 - **Umfang.** Mit zwölf Kriterien ist F-29 größer, als die Feature-Regel empfiehlt (mehr als zehn legt eine Teilung nahe). Eine Teilung in „Speichermodell und Spec“ und „Geltungsbereich (Exposition, Ausschluss) und Vorausrechnung“ ist möglich. Vom Betreiber nicht beantwortet; die zwölf Kriterien bleiben zusammen.
+- **Nacharbeit aus dem zweiten Konsistenzlauf vom 2026-12-10 — vor dem Start von F-29 nachzuziehen, danach erneuter Lauf.** (a) acceptance-4: Verweis auf R-008 und den Satz „kein eingebauter Kapazitätswert“ gegen die bestätigte nFK-Tabelle (Parameter 3) klären; im Rückfall neben der Stufe den Grund zusagen. (b) acceptance-12: sagen, ob Orte im Rückfall Folgetage bekommen (F-30 acceptance-1 und F-31 acceptance-2 setzen es voraus). (c) acceptance-4: woraus der „gemessene 24-h-Regen“ entsteht, wenn F-28 nur die Tagessumme des lokalen Tages liefert. (d) die Angaben, die F-31 anzeigen soll und die hier nicht zugesagt sind (Merkmal „Regen nicht angerechnet“, rohe Regenmenge, ET-Werte je Folgetag) — hier oder in F-31 festlegen. (e) REQ-037 `:45` und `:204` (Standorttypen ohne Balkon) in den Spec-Diff aus acceptance-1 aufnehmen.
 - **Gießmenge in Millimetern (acceptance-6).** Der Vorschlag des Reviews (Liter je Fläche × Wirkungsgrad der Zone, ohne Wirkungsgrad ungekürzt und gekennzeichnet, §7 Nr. 7) ist mit den Parametern bestätigt, steht aber in keinem Kriterium; er kommt mit acceptance-1 in REQ-037.
 - **Zelt-Standorte.** Standorte vom Typ `GROW_TENT` sieht der Task heute nicht (`GROW_TENT` fehlt in `WEATHER_RELEVANT_SITE_TYPES`); acceptance-4 ändert das nicht. Der Rückfall gilt für Zelt-Orte auf wetterrelevanten Standorten.
 - **Woran ein Kübel oder Topf erkannt wird.** Das Review nennt den Ortstyp `planter` und die Gefäßvolumen an Slot und Pflanze (§3); acceptance-4 legt das Merkmal nicht fest. Entwurfsarbeit der Umsetzung, im REQ-037-Text aus acceptance-1 festzuhalten.

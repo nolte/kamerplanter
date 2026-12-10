@@ -9,44 +9,52 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@8ed73f4c1
+  agent_version: feature-consistency-reviewer@3f4d5935f
   findings:
     - kind: drift
-      target: src/backend/app/domain/services/environment_snapshot_service.py:496
-      resolution: revisit-after Edit acceptance-7
-      evidence: "Der Snapshot liest gezielt den frischesten is_current_conditions-Datensatz (:496-505), den nur HA-Modus B schreibt; Frost (frost_warning_engine.py:143-144) und Saison-Signal (season_signal_resolver.py:115) werten dessen temp_min_c mit. 'Dasselbe Ergebnis wie ohne ihn' gilt nur für einen reinen Regen-Datensatz. Im selben Change eingeengt."
+      target: src/frontend/src/components/dashboard/widgets/WeatherForecastWidget.tsx:168
+      resolution: proceed
+      evidence: "Die Zeile zeigt nur Datum, Temperaturspanne und ein Badge je Datensatz (:168-178, key forecast_date-source :157); Regen zeigt das Widget heute gar nicht. acceptance-7 '(den Regen mit seiner Herkunft)' ist neue Anzeige plus zweite Herkunft je Zeile; sensor_service.py:461-473 liefert weiter jeden Datensatz."
+    - kind: drift
+      target: spec/req/REQ-046_Wetterdienst-Datenquellen.md:387
+      resolution: revisit-after Edit acceptance-6 oder Betreiberwort (Frost bei Mapping mit Temperatur)
+      evidence: "'HA-Sensor-Ist-Werte (is_current_conditions=True) triggern keine Vorhersage-Frühwarnungen'; frost_warning_engine.py:139-145 schließt nur 'reanalysis' aus. Die Notiz des ersten Laufs nannte es 'gewollt', dass Frost den gemessenen Wert sieht. Im selben Change ist die Notiz berichtigt und der Fall als offener Punkt geführt."
+    - kind: drift
+      target: F-29
+      resolution: revisit-after F-29 legt fest, woraus der 'gemessene 24-h-Regen' des Rückfalls entsteht
+      evidence: "soil-water-balance.md:65 und :77 verlangen im Rückfall den 'gemessenen Regen der letzten 24 Stunden'; F-28 acceptance-1 (site-rain-sensor.md:72) liefert nur die Tagessumme je lokalem Tag und summiert nicht."
     - kind: drift
       target: src/backend/app/data_access/external/home_assistant_weather_adapter.py:150
       resolution: proceed
-      evidence: "forecast_date=today_utc() ist laut Kommentar :138-146 bewusst (#858); acceptance-4 verlangt 'festgelegt und dokumentiert' ohne beobachtbare Regel. Ein Abruf zwischen lokaler und UTC-Mitternacht ersetzte die Tagessumme per Upsert durch den zurückgesetzten Helferwert - Entwurfsarbeit der Umsetzung."
+      evidence: "forecast_date=today_utc() steht unverändert, Kommentar :138-146 (#858); '§12a' ist spec/style-guides/BACKEND.md:779, nicht REQ-046. acceptance-4 nennt weiter keine beobachtbare Zuordnungsregel - Entwurfsarbeit der Umsetzung."
     - kind: prior-art
       target: src/backend/app/domain/services/weather_source_resolver.py:203
       resolution: proceed
-      evidence: "'if forecasts: return forecasts' - die erste nicht-leere Quelle gewinnt; Modus B liefert immer genau einen Datensatz (Adapter :147-163). Die Naht für acceptance-1/-5/-6."
+      evidence: "'if forecasts: return forecasts' (:203-204); Modus B liefert immer genau einen Datensatz (Adapter :147-163), auch mit lauter None, solange das Mapping nicht leer ist (:146). Die Naht für acceptance-1/-5/-6."
     - kind: drift
       target: src/backend/app/tasks/irrigation_tasks.py:181
       resolution: proceed
-      evidence: "'return exact[0]' und der Skip bei temp_min_c None (:80) stehen unverändert; find_by_site filtert keine Quelle (weather_forecast_repository.py:60-66). acceptance-3 deckt alle drei Punkte."
+      evidence: "'return exact[0]' (:181), Skip bei temp_min_c/temp_max_c None (:80), Nächster-Tag-Rückfall über alle Datensätze (:182); find_by_site filtert keine Quelle (weather_forecast_repository.py:60-66). acceptance-3 deckt alle Punkte."
     - kind: prior-art
       target: src/backend/app/domain/services/weather_source_service.py:263
       resolution: revisit-after Messung der device_class des HA-Helfers
-      evidence: "_require_granted_ha_entities prüft nur die Freigabe; die Datei enthält kein device_class. ha_client.py:106/:158 liefert das Attribut, irrigation_zone_service.py:376-398 ist die Vorlage."
+      evidence: "_require_granted_ha_entities (:263-271) prüft nur die Freigabe; kein device_class in der Datei. Vorlage irrigation_zone_service.py:385-396; ha_client.py:106/:158 liefert das Attribut."
     - kind: overlap
       target: F-29
       resolution: proceed
-      evidence: "soil-water-balance.md acceptance-3 wiederholt die 6-h-Regel von F-28 acceptance-3 und ergänzt abgeschlossene Tage; acceptance-10 nimmt Gewächshaus und Balkon vom Regen aus. Begründung in den Consistency notes."
+      evidence: "soil-water-balance.md:76 (acceptance-3) wiederholt die 6-h-Regel von F-28 acceptance-3; :83 (acceptance-10) nimmt Gewächshaus und Balkon vom Regen aus. Begründung in den Consistency notes (Re-run 2026-12-10)."
     - kind: overlap
       target: F-13
       resolution: proceed
-      evidence: "Intervall mindestens 6 h (weather-fetch-scheduling.md:79, done); der Bedarf wird direkt nach dem Abruf angestoßen (weather_tasks.py:166). Begründung in den Consistency notes."
+      evidence: "weather-fetch-scheduling.md:79 (Intervall mindestens 6 h, status done :4); weather_tasks.py:164-166 stößt Frost und Bedarf nach dem Abruf an. Begründung in den Consistency notes (Re-run 2026-12-10)."
     - kind: drift
       target: spec/req/REQ-046_Wetterdienst-Datenquellen.md:379
       resolution: proceed
-      evidence: "'erste erfolgreiche Quelle gewinnt' - acceptance-6 passt §3.5 an. :460 nennt für den Abschnitt 'Wetterquelle' nur outdoor/greenhouse; SiteDetailPage.tsx:121 und acceptance-1 kennen Balkon."
+      evidence: "'erste erfolgreiche Quelle gewinnt' (:379); :460 nennt für den Abschnitt 'Wetterquelle' nur outdoor/greenhouse; enums.py:495 kennt BALCONY. acceptance-6 passt §3.5 an; der Standorttyp in :460 steht in keinem Kriterium."
     - kind: prior-art
       target: src/backend/app/domain/models/garden_plan_import.py:31
       resolution: proceed
-      evidence: "ALWAYS_DROPPED_FIELDS nennt keine Wetterfelder; der Plan-Export trägt die Wetterquelle gar nicht. acceptance-5 ist dort heute trivial erfüllt, der Test ist ein Pin."
+      evidence: "ALWAYS_DROPPED_FIELDS = ('flow_rate_ha_entity_id', 'actuator_key', 'flow_rate_source') - keine Wetterfelder. Der Test zu acceptance-5 bleibt ein Pin."
 ---
 
 ## Description
@@ -266,6 +274,71 @@ consistency_check:
       evidence: "WEATHER_RELEVANT_SITE_TYPES = {OUTDOOR, GREENHOUSE, BALCONY}; das Feature nennt nur Outdoor und Gewächshaus."
 ```
 
+### Re-run 2026-12-10, zweiter Lauf
+
+Lauf von `feature-consistency-reviewer@3f4d5935f` gegen den Commit `3f4d5935f`, nur lesend, kein Test gelaufen. Auslöser: acceptance-7 war nach dem ersten Lauf eingeengt und nicht nachgeprüft; F-29 ist am 2026-12-10 geändert. Die Feature-Spec hat der Agent diesmal gelesen. „Belegt“ heißt: vom Agenten an der genannten Stelle gelesen. Fundstellen in dieser Datei sind die des Commits `3f4d5935f`.
+
+**Verdikt des Agenten: keine Blocker für `ready`.** Die beiden Überschneidungen (F-29, F-13) tragen `proceed` mit Begründung im Abschnitt darüber. Drei neue Befunde sperren das Gate nicht; zwei verlangen eine Festlegung vor dem Start des jeweiligen Kriteriums. Kein Kriterium ist in diesem Change geändert.
+
+**acceptance-7 stimmt für die drei Leser im Backend (belegt).** Frostwarnung (`frost_warning_engine.py:139-145`) und Saison-Signal (`season_signal_resolver.py:113-117`) nehmen nur Datensätze mit Tiefsttemperatur; der Umgebungs-Snapshot (`environment_snapshot_service.py:494-505`) liefert mit einem Datensatz, der nur Regen trägt, dasselbe leere Ergebnis wie ohne ihn. Diese drei Klauseln gelten schon heute: Ihre Tests sind Pins und vor jeder Codeänderung grün.
+
+**Das Vorhersage-Widget ist mehr Arbeit, als „zeigt weiter“ sagt (belegt).** Es zeigt heute keinen Niederschlag und je Datensatz eine Zeile mit einem Badge (`WeatherForecastWidget.tsx:155-180`); „den Regen mit seiner Herkunft“ heißt neue Regenanzeige, Zusammenführung je Tag (Server oder Client ist nicht festgelegt) und zwei Herkünfte in einer Zeile.
+
+**Berichtigung einer Notiz des ersten Laufs.** Dort steht, es sei „gewollt“, dass Snapshot, Frost und Saison-Signal den gemessenen Wert sehen, wenn das Mapping auch Temperatur trägt. Belegt: REQ-046 `:387` sagt das Gegenteil für die Frostwarnung („HA-Sensor-Ist-Werte … triggern keine Vorhersage-Frühwarnungen“), der Code schließt sie nicht aus. Das ist **nicht entschieden**: Für ein Mapping mit Temperatur legt kein Kriterium fest, welche Temperatur die eine Zeile des Widgets zeigt und ob die Messung die Frostwarnung auslösen darf. Der Fall steht unter „Offene Punkte“.
+
+**Gemessener 24-h-Regen (F-29).** Belegt: F-29 verlangt im Rückfall den gemessenen Regen der letzten 24 Stunden; F-28 liefert die Tagessumme je lokalem Tag. Die Auflösung gehört in F-29 und ist dort als Nacharbeit geführt.
+
+**Neu belegt.** acceptance-5 verlangt eine Änderung: Heute schreibt der Abruf auch bei einem Nicht-Zahlwert einen Datensatz mit leerem Niederschlag (`ha_client.py:210-216`, Adapter `:147-163`). Die 6-Stunden-Frische aus acceptance-3 hat als einzige Zeitbasis `fetched_at` (Adapter `:159`). „§12a“ in acceptance-4 ist `spec/style-guides/BACKEND.md:779`.
+
+**Schicksal der neun Befunde des ersten Laufs.** (1) Snapshot: erledigt; Rest ist REQ-046 `:387`. (2) bis (9): gelten weiter, Zeilen wie im Frontmatter.
+
+**Vom Agenten nicht geprüft (nicht belegt).** Die Freigabe im Light-Modus beim Binden; der Inhalt der Nutzerdoku und von BACKEND.md §12a; Plan-Export-Code, `SiteDetailPage.tsx`, `sensor_ingestion_tasks.py`; REQ-049, Issue #3002; die `device_class` des Helfers des Betreibers.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@8ed73f4c1
+  findings:
+    - kind: drift
+      target: src/backend/app/domain/services/environment_snapshot_service.py:496
+      resolution: revisit-after Edit acceptance-7
+      evidence: "Der Snapshot liest gezielt den frischesten is_current_conditions-Datensatz (:496-505), den nur HA-Modus B schreibt; Frost (frost_warning_engine.py:143-144) und Saison-Signal (season_signal_resolver.py:115) werten dessen temp_min_c mit. 'Dasselbe Ergebnis wie ohne ihn' gilt nur für einen reinen Regen-Datensatz. Im selben Change eingeengt."
+    - kind: drift
+      target: src/backend/app/data_access/external/home_assistant_weather_adapter.py:150
+      resolution: proceed
+      evidence: "forecast_date=today_utc() ist laut Kommentar :138-146 bewusst (#858); acceptance-4 verlangt 'festgelegt und dokumentiert' ohne beobachtbare Regel. Ein Abruf zwischen lokaler und UTC-Mitternacht ersetzte die Tagessumme per Upsert durch den zurückgesetzten Helferwert - Entwurfsarbeit der Umsetzung."
+    - kind: prior-art
+      target: src/backend/app/domain/services/weather_source_resolver.py:203
+      resolution: proceed
+      evidence: "'if forecasts: return forecasts' - die erste nicht-leere Quelle gewinnt; Modus B liefert immer genau einen Datensatz (Adapter :147-163). Die Naht für acceptance-1/-5/-6."
+    - kind: drift
+      target: src/backend/app/tasks/irrigation_tasks.py:181
+      resolution: proceed
+      evidence: "'return exact[0]' und der Skip bei temp_min_c None (:80) stehen unverändert; find_by_site filtert keine Quelle (weather_forecast_repository.py:60-66). acceptance-3 deckt alle drei Punkte."
+    - kind: prior-art
+      target: src/backend/app/domain/services/weather_source_service.py:263
+      resolution: revisit-after Messung der device_class des HA-Helfers
+      evidence: "_require_granted_ha_entities prüft nur die Freigabe; die Datei enthält kein device_class. ha_client.py:106/:158 liefert das Attribut, irrigation_zone_service.py:376-398 ist die Vorlage."
+    - kind: overlap
+      target: F-29
+      resolution: proceed
+      evidence: "soil-water-balance.md acceptance-3 wiederholt die 6-h-Regel von F-28 acceptance-3 und ergänzt abgeschlossene Tage; acceptance-10 nimmt Gewächshaus und Balkon vom Regen aus. Begründung in den Consistency notes."
+    - kind: overlap
+      target: F-13
+      resolution: proceed
+      evidence: "Intervall mindestens 6 h (weather-fetch-scheduling.md:79, done); der Bedarf wird direkt nach dem Abruf angestoßen (weather_tasks.py:166). Begründung in den Consistency notes."
+    - kind: drift
+      target: spec/req/REQ-046_Wetterdienst-Datenquellen.md:379
+      resolution: proceed
+      evidence: "'erste erfolgreiche Quelle gewinnt' - acceptance-6 passt §3.5 an. :460 nennt für den Abschnitt 'Wetterquelle' nur outdoor/greenhouse; SiteDetailPage.tsx:121 und acceptance-1 kennen Balkon."
+    - kind: prior-art
+      target: src/backend/app/domain/models/garden_plan_import.py:31
+      resolution: proceed
+      evidence: "ALWAYS_DROPPED_FIELDS nennt keine Wetterfelder; der Plan-Export trägt die Wetterquelle gar nicht. acceptance-5 ist dort heute trivial erfüllt, der Test ist ein Pin."
+```
+
 ## Risks
 
 - Die Tagessumme ist ein Helfer, den der Betreiber in Home Assistant baut; liefert er etwas anderes als eine um die lokale Mitternacht zurückgesetzte Summe in Millimetern, rechnet die Bilanz falsch, ohne dass Kamerplanter es erkennt.
@@ -310,4 +383,6 @@ Keine offene Betreiberentscheidung blockiert den Start von F-28. Vor dem jeweili
 
 - **`device_class` des Helfers (acceptance-2).** Das Kriterium verlangt `precipitation`. Ob der Helfer des Betreibers diese Klasse trägt, ist nicht gemessen; der Wetterpfad prüft `device_class` heute nicht.
 - **Regen nach dem letzten Abruf des Tages (Risiko).** Mit einem Abruf alle 6 Stunden und einem Helfer, der um Mitternacht zurücksetzt, fehlt dem abgeschlossenen Tag der Regen zwischen letztem Abruf und Mitternacht. Wege: ein zweiter Helfer „Regen gestern“, den Kamerplanter zusätzlich liest; ein eigener Abruf kurz vor der lokalen Mitternacht; oder die Lücke hinnehmen. Nicht entschieden.
+- **Mapping mit Temperatur (acceptance-7), neu aus dem zweiten Lauf vom 2026-12-10.** acceptance-7 prüft nur einen Messdatensatz, der allein Regen trägt. Trägt das Mapping auch Temperatur, ist offen, welche Temperatur die eine Zeile des Vorhersage-Widgets zeigt und ob der Messwert die Frostwarnung auslösen darf; REQ-046 `:387` sagt nein, der Code schließt es nicht aus. Vor acceptance-7 zu entscheiden: REQ-046 `:387` über acceptance-6 nachziehen oder den Code an die Spec angleichen.
+- **Umfang des Vorhersage-Widgets (acceptance-7).** Das Widget zeigt heute keinen Regen; das Kriterium verlangt eine neue Regenanzeige und die Zusammenführung zweier Datensätze je Tag. Wo zusammengeführt wird (Server oder Client), ist Entwurfsarbeit.
 - **Entitäts-ID im Mandanten-Export.** Der Mandanten-Export trägt die HA-Entitäts-IDs des `sensor_mapping` heute mit (`tenant_export_engine.py:430`). acceptance-5 nennt deshalb nur noch den Plan-Export. Ob der Mandanten-Export sie weglassen soll, berührt die vollständige Wiederherstellung aus R-19 und ist nicht entschieden.
