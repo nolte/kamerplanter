@@ -91,7 +91,7 @@ bis dahin `in_progress`, und R-19 bleibt `active`.
 
 ## Out of scope
 
-- R-27 (gemessener Regen und Bewässerung, F-28 bis F-31) — Sprint 6.
+- R-27 (gemessener Regen und Bewässerung, F-28 bis F-31 und F-36) — Sprint 6.
 - F-35 / R-28 (vorzeitiges Schossen, Issue #3152) — eigener Sprint nach Sprint 6, noch nicht angelegt.
 - Eine höhere Grenze für `manifest.json` (Gärten mit vielen Tausend Dateien) — offen für den Betreiber, blockiert nichts.
 - Ein automatischer 500-MiB-Test je Pull Request oder nachts.

@@ -466,7 +466,7 @@ Regen den Bedarf, verschiebt Kamerplanter die Gießerinnerung mit Vermerk, und
 der Nutzer kann sie zurückholen.
 
 - [ ] F-28 — Gemessener Regen neben der Prognose (`site-rain-sensor`)
-- [ ] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `draft`; vor F-29; PR #3253 gemergt; Zuordnung Phase → Saisonstufe entschieden (vierte Runde), offen: Löschen des Pflanzentyps und Grundmenge der Steckbriefe
+- [ ] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `ready`, in Sprint 6 gelistet; vor F-29; PR #3253 gemergt; offen und nicht blockierend: Hülsenfrucht-Variante (sperrt nur `legumes`)
 - [ ] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — Modell vorab agrarbiologisch prüfen; setzt F-36 voraus
 - [ ] F-31 — Wasserbilanz-Widget mit gemessenem Regen (`water-balance-widget`)
 - [ ] F-30 — Gießerinnerung nach gemessenem Regen verschieben (`rain-deferred-watering-reminder`) — nach F-28, F-29 und F-31
@@ -500,6 +500,13 @@ Pflanzentyps und „keiner passt“; Grundmenge der Steckbriefe). F-36 steht des
 in der Feature-Liste von Sprint 6, und der Sprint ist nicht startbar. PR #3253 war bei den Läufen offen und ist danach
 am selben Tag gemergt worden (20eb4e2a7); der Branch ist darauf rebased, c84e729de ist der
 Stand vor dem Rebase. -->
+
+<!-- Nachtrag 2026-12-10 (fünfte Betreiberrunde): Nur gemessener Regen verschiebt (F-30);
+der Pflanzentyp ist ein freiwilliges, leerbares Feld ohne eigenen Enum-Wert, gepflegt für
+jeden Steckbrief mit Seed-Art (F-36); der Wertsatz von Sprint 6 ist mit drei benannten
+Grenzen angenommen. Die mechanische Nacharbeit hat die Planung als widerrufliche Festlegungen
+gefasst. F-36 ist ready und in Sprint 6 gelistet (F-28 → F-36 → F-29 → F-31 → F-30); die
+Konsistenzläufe der fünften Runde lassen bei keinem der fünf Features einen Gate-Blocker. -->
 
 <!-- Herkunft: Issue #3002 (issue-backlog-partition 2026-11-17 → requirements-elicit →
 roadmap-plan, 2026-11-17). Anforderungs-Gate erfüllt:
@@ -560,3 +567,8 @@ Konsistenzlauf gegen c84e729de lässt keinen Gate-Blocker, findet aber eine neue
 ready blockiert: Die Regel von v0040 überschreibt den offenen Verlaufseintrag; ob er
 überschrieben oder abgeschlossen und neu angelegt wird, sagt die Entscheidung nicht.
 F-35 bleibt draft, target_sprint bleibt null. -->
+
+<!-- Nachtrag 2026-12-10 (fünfte Betreiberrunde): Der offene Verlaufseintrag wird
+abgeschlossen und ein neuer angelegt (bewusst anders als v0040). Keine Betreiberfrage
+blockiert mehr; F-35 ist ready, target_sprint bleibt null, ein Sprint ist noch nicht
+angelegt. -->

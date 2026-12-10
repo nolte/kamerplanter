@@ -7,7 +7,7 @@ value_statement: Wer einen Regenmesser angebunden hat, wird nach bis zum morgend
 artifact_ref: null
 last_commit: null
 roadmap_items: [R-27]
-features: [F-28, F-29, F-31, F-30]
+features: [F-28, F-36, F-29, F-31, F-30]
 ---
 
 ## Goal
@@ -31,28 +31,20 @@ Grenze). Der Halbsatz „und lässt sich zurückholen“ ist seit der zweiten Ru
 gestrichen; das Zurückholen bleibt Abnahmekriterium von F-30 (`acceptance-2`).
 Nach dem Start ist der Satz nicht mehr änderbar.
 
-**Der Sprint ist nicht startbar, solange F-36 `draft` ist.** Der Betreiber hat
-in der dritten Runde ein neues Feature unter R-27 in diesen Sprint gelegt:
-F-36, Kulturkoeffizient nach Pflanzentyp und Saisonstufe
+**F-36 ist seit der fünften Runde `ready` und in diesem Sprint gelistet
+(2026-12-10).** Der Betreiber hat in der dritten Runde ein neues Feature unter
+R-27 in diesen Sprint gelegt: F-36, Kulturkoeffizient nach Pflanzentyp und
+Saisonstufe
 ([`species-kc-plant-type-stage`](../features/species-kc-plant-type-stage.md)).
-F-29 setzt es voraus. Die Zuordnung Wachstumsphase → Saisonstufe ist seit der
-vierten Runde entschieden (unten); F-36 ist trotzdem `draft`: Der Konsistenzlauf
-vom 2026-12-10 gegen `c84e729de` lässt keinen Gate-Blocker, findet aber fünf
-Klauseln ohne eindeutiges Soll-Ergebnis, zwei davon hängen an Punkten, zu denen
-der Betreiber nicht gefragt wurde (Löschen des Pflanzentyps und „keiner
-passt“; Grundmenge der Steckbriefe). PR #3253, die zweite Voraussetzung von
-F-36, ist seit dem 2026-12-10 gemergt (`20eb4e2a7`).
-Ein `draft`-Feature, das sein Gate nicht bestanden hat, wird nicht in die
-Feature-Liste eines Sprints gezogen (`sprint-plan`; so wurde F-29 bis zur
-zweiten Runde geführt). F-36 steht deshalb **nicht** in `features` und trägt
-`sprint: null`; es kommt über `sprint-plan` in die Liste, sobald es `ready`
-ist. Bis dahin darf kein Feature dieses Sprints gestartet werden: Ein Start
-von F-28 über `sprint-execute` würde den Sprint automatisch befördern und den
-Wertsatz einfrieren, während die Kette F-36 → F-29 → F-31 → F-30 noch an
-F-36 hängt.
+F-29 setzt es voraus. Die zwei Punkte, die F-36 auf `draft` hielten (Löschen
+des Pflanzentyps und „keiner passt“; Grundmenge der Steckbriefe), sind in der
+fünften Runde entschieden, die übrigen Klauseln hat die Planung als
+widerrufliche Festlegungen gefasst. PR #3253, die zweite Voraussetzung, ist
+seit dem 2026-12-10 gemergt (`20eb4e2a7`). Der Sprint bleibt `planned`; der
+erste Aufruf von `sprint-execute` für ein Feature befördert ihn und friert den
+Wertsatz ein.
 
-Umsetzungsreihenfolge: **F-28 → F-36 → F-29 → F-31 → F-30**, seriell (F-36
-erst nach `ready` und nach dem Merge von PR #3253). Begründung aus den
+Umsetzungsreihenfolge: **F-28 → F-36 → F-29 → F-31 → F-30**, seriell. Begründung aus den
 Abhängigkeiten der Feature-Dateien:
 
 - F-28 hängt von keinem der anderen ab und liefert den gemessenen Regen als
@@ -186,45 +178,83 @@ zählt, als nicht angerechnet, und F-31 zieht REQ-037 nach (`acceptance-6`);
 Vermerk und Zurückholen im Pflege-Widget sind aus F-30 genommen und gehören
 in F-24; die Gießplan-Aufgabe eines Runs wird ohne zweite Aufgabe am Zieltag
 verschoben (F-30 `acceptance-8`; seit der vierten Runde je Aufgabe, also je
-Kanal, und nur reine Gießaufgaben). Neu aus der vierten Runde und vom
-Betreiber vor dem Start von F-30 `acceptance-3` zu bestätigen: Die Planung
-liest „wann immer die Bilanz keinen Bedarf zeigt“ so, dass auch
-vorhergesagter Regen verschiebt, wo kein Messwert vorliegt. Das steht gegen
-den Wortlaut von „Out of scope“ („Gießpause nach Prognose … wird nicht
-gebaut“); gestrichen bleibt die eigene Regel aus REQ-005, die Bilanz rechnet
-die Prognose wie bisher ein.
+Kanal, und nur reine Gießaufgaben). Die Lesart der vierten Runde, auch
+vorhergesagter Regen verschiebe, ist durch die fünfte Runde widerrufen.
+
+Betreiberentscheidungen vom 2026-12-10 (fünfte Runde), in den Feature-Dateien
+eingearbeitet; sie ersetzen, wo sie abweichen, die vierte Runde:
+
+- **F-30: Nur gemessener Regen verschiebt.** Bloß vorhergesagter Regen löst
+  nie eine Verschiebung aus und verlängert keine; die Prognose geht nur in die
+  Bilanz ein, wo kein Messwert vorliegt (`acceptance-3`, `-4`). Der Satz der
+  vierten Runde „wann immer die Bilanz keinen Bedarf zeigt, gleich aus welchem
+  Grund“ gilt nur noch für die Rechnung ohne vorhergesagten Regen.
+- **F-36, enge Lesart:** Der Pflanzentyp ist ein freiwilliges Feld, das sich
+  wie jedes Feld leeren lässt; „keiner passt“ und „nicht gepflegt“ sind beide
+  leer (Rückfall auf den Kategoriewert), ohne eigenen Enum-Wert. Gepflegt wird
+  er für jeden Steckbrief, aus dem eine Seed-Art entsteht; Sammel- und
+  Sortendokumente bleiben außen vor; Seed-Arten ohne Steckbrief werden
+  aufgelistet und sperren nicht.
+- **Der Wertsatz ist in seiner jetzigen Reichweite angenommen.** Seine drei
+  Grenzen stehen unter „Out of scope“.
+- **F-35 (nicht in diesem Sprint):** Beim Umsetzen bestehender Pflanzen wird
+  der offene Verlaufseintrag abgeschlossen und ein neuer angelegt.
+
+Offen und nicht blockierend: die Hülsenfrucht-Variante aus FAO-56 Tabelle 12
+(sperrt nur die Zeile `legumes`), die Herkunft des Kc im Widget (Stand: nicht
+in F-31), die Umbenennung von `vegetable_leafy`, Mandanten ohne Wetterquelle
+(Morgen-Erinnerung erst am Kettenende, spätestens an der Zeitgrenze) und ob
+„l/m²“ als Millimeter gilt (Festlegung der Planung: ja, 1 l/m² = 1 mm,
+widerruflich).
+
+Festlegungen der Planung aus der fünften Runde und ihren Prüfläufen (vom
+Betreiber übertragen, je die engere Lesart, vor dem Start des jeweiligen
+Kriteriums widerrufbar; Einzelheiten in den Feature-Dateien): F-36 – Zelt-Orte
+ohne Typ-Tabelle, Gefäße im Freien mit Vermerk „Freiland-Kc“, drei Vermerke in
+einem eigenen Feld, `juvenile` über seine Kernrolle; F-28 – Einheiten `mm`,
+`l/m²`, `l/m2`, Datumsgleichheit von Messtag und Prognosetag, bei mehreren
+Prognosequellen die höchste Priorität, der zweite Helfer nur als Leseschritt;
+F-29 – Vortagssumme ohne heutigen Messwert, Endstand des Vortags bei der
+ersten Berechnung des Tages neu, aufrufbarer Rechenschritt; F-30 – „reine
+Gießaufgabe“ aus dem Nährstoffplan abgeleitet (im Zweifel Düngegabe), eigene
+Morgen-Kette mit genau einem Versand, Rechnung ohne Prognose ab dem
+Speicherstand zu Beginn des Vortags, Vorziehen einer Verschiebung nie vor das
+ursprüngliche Datum; F-31 – letzter gespeicherter Prognosestand des lokalen
+Vortags.
 
 ## Features
 
 - [F-28](../features/site-rain-sensor.md) — status: ready
+- [F-36](../features/species-kc-plant-type-stage.md) — status: ready
 - [F-29](../features/soil-water-balance.md) — status: ready
 - [F-31](../features/water-balance-widget.md) — status: ready
 - [F-30](../features/rain-deferred-watering-reminder.md) — status: ready
 
 ## Out of scope
 
-- F-35 / R-28 (vorzeitiges Schossen, Issue #3152) — vom Betreiber am 2026-12-10 bestätigt (`mvp: true`); eigener Sprint nach Sprint 6, noch nicht angelegt.
+- F-35 / R-28 (vorzeitiges Schossen, Issue #3152) — vom Betreiber am 2026-12-10 bestätigt (`mvp: true`); `ready`, eigener Sprint nach Sprint 6, noch nicht angelegt.
 - F-15 / R-19 (Handlauf mit rund 500 MiB) — eigener Sprint 7.
-- Die Kc-Tabelle selbst (PR #3253, Issue #3160) — eigener PR außerhalb dieses Sprints und Voraussetzung von F-36.
+- Die Kc-Tabelle selbst (PR #3253, Issue #3160) — eigener PR außerhalb dieses Sprints, gemergt (`20eb4e2a7`).
 - Regen nach dem morgendlichen Versand der Erinnerungen — bekannte Grenze (Betreiberentscheidung 2026-12-10, dritte Runde): Die Erinnerung des Tages ist dann schon versendet.
 - Vermerk und Zurückholen im Pflege-Widget (F-24, R-21) — F-24 ist `draft` und ohne Sprint.
-- Gießpause nach Prognose (REQ-005, mehr als 5 mm vorhergesagter Regen; Review-Befund G-010) — wird nicht gebaut; die Regel wird in REQ-005 gestrichen (Spec-Nacharbeit aus F-30 `acceptance-3`).
+- Gießpause nach Prognose — wird nicht gebaut (Betreiberentscheidung 2026-12-10, fünfte Runde): Bloß vorhergesagter Regen verschiebt keine Erinnerung, weder über die Regel aus REQ-005 (mehr als 5 mm; Review-Befund G-010, wird dort gestrichen, F-30 `acceptance-3`) noch über die Bilanz.
+- Grenzen des Wertsatzes (vom Betreiber am 2026-12-10 angenommen): Düngegaben in Runs mit Gießplan werden nicht verschoben, nur reine Gießaufgaben (F-30 `acceptance-8`); Pflanzen ohne Run bekommen keinen Bedarfsdatensatz und damit keine Verschiebung; greift die Zeitgrenze der Morgen-Kette, geht der Versand ohne die Verschiebung des Tages hinaus (F-30 `acceptance-9`).
 - Ein Bilanz-Widget auf dem Dashboard — F-31 baut nur das Widget der Standort-Detailseite.
 - Andere Regenquellen als Home Assistant und ein Summieren von Einzelmessungen in Kamerplanter.
 - Bodenwasser-Bilanz für erdlose Kultur.
 
 ## Risks
 
-- **F-36 ist `draft` — der Sprint ist nicht startbar.** Die Zuordnung Wachstumsphase → Saisonstufe ist entschieden (vierte Runde). Der Konsistenzlauf gegen `c84e729de` lässt keinen Gate-Blocker, aber fünf Klauseln ohne eindeutiges Soll (`acceptance-1`, `-2`, `-4`, `-7`, `-8`); zwei brauchen den Betreiber oder eine festgehaltene Lesart (Löschen des Pflanzentyps und „keiner passt“; Grundmenge der Steckbriefe), drei sind Edits der Planung mit weiterem Lauf. PR #3253 ist am 2026-12-10 nach den Läufen gemergt worden (`20eb4e2a7`); die Läufe lasen einen Baum ohne ihn, ihre Befunde „nicht prüfbar gegen diesen Baum“ sind beim nächsten Lauf neu zu lesen, und der Commit `c84e729de`, den die Konsistenzblöcke nennen, ist der Stand vor dem Rebase auf diesen Merge. F-36 hängt weiter an den FAO-56-Zahlen, die noch an der Quelle zu prüfen sind. Solange F-36 nicht `ready` ist, wartet die Kette F-29 → F-31 → F-30 und damit der Wertsatz.
-- **Regen vom Vorabend — entschieden (vierte Runde), mit Restklauseln.** Im Rückfall zählen „Regen gestern“ und der heute gemessene Regen zusammen; der frische Messwert entscheidet allein. Offen ohne Betreiber (F-29 `acceptance-4`, vor dem Rückfall-Code, löst einen weiteren Lauf aus): was gilt, wenn die Vortagssumme vorliegt, der heutige Messwert aber fehlt oder älter als sechs Stunden ist; ob die Faustregel für den effektiven Niederschlag auf die Summe oder je Tag wirkt; ob der Datensatz beide Mengen mit Herkunft trägt. Spät am Tag stehen bis zu zwei Kalendertage Regen gegen ein Tages-ETc (benanntes Risiko in F-29).
-- **Reihenfolge am Morgen — entschieden (vierte Runde): Kette mit Zeitgrenze.** Offen in F-30 `acceptance-9`: Installationen ohne Wetterquelle, mit abgeschalteter Bedarfsberechnung oder mit „not_due“ starten keine Kette und bekämen ihre Erinnerung erst an der Zeitgrenze; der Versand ist mandantenübergreifend, die Kette verzögert also alle Mandanten; die Tagesübersicht um 06:30 UTC liest fällige Erinnerungen unabhängig von der Kette; „genau ein Versand“ steht in keinem Kriterium. F-28 `acceptance-8` nennt die Kette ebenfalls, die Zeitgrenze steht nur in F-30.
-- **Zurechnung der Verschiebung — entschieden (vierte Runde).** Offen in F-30 `acceptance-8`: Es gibt kein Merkmal „reine Gießaufgabe“ an Aufgabe oder Kanal (alle Gießplan-Aufgaben tragen heute dieselbe Kategorie); das Kriterium muss das Merkmal nennen, bevor es beweisbar ist. Vom Betreiber vor `acceptance-3` zu bestätigen: die Lesart „auch Prognoseregen verschiebt“ (oben).
-- **Der Verifizierer deckt den Wertsatz dem Wortlaut nach, mit Restklauseln.** F-30 `acceptance-1` nennt alle Satzteile des Wertsatzes und seit der vierten Runde auch den Regen vom Vorabend im Rückfall. Ohne festes Soll sind: welche Menge und welchen Messtag der Vermerk bei zwei Regentagen nennt; was gilt, wenn die Vortagssumme vorliegt, der heutige Messwert aber fehlt; die Tagesübersicht um 06:30 UTC vor dem Kettenende; die Zuordnung des lokalen Vortags zum UTC-Tag. Nicht gedeckt bleiben Runs mit Gießplan (erst `acceptance-8`, nur reine Gießaufgaben; das Merkmal dafür fehlt), Pflanzen ohne Run und der Fall, dass die Zeitgrenze greift.
-- **Nacharbeit an Kriterien vor dem Start des jeweiligen Features.** Die Konsistenzläufe vom 2026-12-10 (vierter Lauf, gegen `c84e729de`) lassen bei keinem der vier gelisteten Features einen Gate-Blocker, aber Edits als `revisit-after`: F-28 (`acceptance-2`, `-4`, `-8`, `-9`), F-29 (`acceptance-4`, `-12`, die Beschreibung), F-31 (`acceptance-2`, `-4`; Restlücken zu F-29) und F-30 (`acceptance-3`/`-4`, `-8`, `-9`). Sie stehen unter „Offene Punkte“ der Feature-Dateien; jeder Edit am Kern eines Kriteriums verlangt einen weiteren Lauf.
-- **Gemeinsame Spec-Zeile.** F-31 und F-30 ändern beide die Zeile `irrigation_demands` im Abschnitt „Autorisierung“ von REQ-037; die serielle Reihenfolge fängt den Textkonflikt auf. REQ-037 schreiben PR #3253, F-36, F-29, F-31 und F-30 nacheinander.
-- **Umfang.** F-29 hat zwölf Kriterien (vom Betreiber bestätigt), F-28, F-30 und F-36 je neun; mit F-36 sind es fünf Features in Serie.
+- **F-36 hängt an Zahlen, die noch an der Quelle zu prüfen sind.** Die FAO-56-Werte des Reviews stammen aus dem Gedächtnis des Reviewers; die Zeile `legumes` ist bis zur Wahl der Variante gesperrt (offen, nicht blockierend). F-36 `acceptance-1` und `-3` ersetzen Sätze in REQ-037 v1.4 („kein Pflanzentyp-Feld“).
+- **Kriterien ruhen auf widerruflichen Festlegungen der Planung.** Die Konsistenzläufe der fünften Runde (2026-12-10) lassen bei keinem der fünf Features einen Gate-Blocker; was sie als Nacharbeit nennen, steht in den Feature-Dateien unter „Consistency notes“ und „Offene Punkte“ und ist beim Start des jeweiligen Features zu lesen. Ein Widerruf am Kern eines Kriteriums verlangt einen weiteren Lauf.
+- **Rechnung ohne Prognose (F-30 `acceptance-3`).** Sie setzt am Speicherstand zu Beginn des Vortags auf; ein früherer Tag ohne Messwert, den die Bilanz mit der Prognose gefüllt hat, bleibt darin enthalten. Das ist die einzige Stelle, an der vorhergesagter Regen mittelbar eine Verschiebung stützen kann.
+- **Regen vom Vorabend im Rückfall.** Spät am Tag stehen bis zu zwei Kalendertage Regen gegen ein Tages-ETc (benanntes Risiko in F-29).
+- **Morgen-Kette.** Der Versand ist mandantenübergreifend; die Kette verzögert in einer Installation mit Wetterabruf alle Mandanten, auch die ohne Wetterquelle (offen, nicht blockierend). Greift die Zeitgrenze, fehlt die Verschiebung des Tages (Grenze des Wertsatzes).
+- **Der Verifizierer deckt den Wertsatz dem Wortlaut nach.** F-30 `acceptance-1` nennt alle Satzteile. Nicht gedeckt sind die drei Grenzen unter „Out of scope“.
+- **Gemeinsame Spec-Zeile.** F-31 und F-30 ändern beide die Zeile `irrigation_demands` im Abschnitt „Autorisierung“ von REQ-037; die serielle Reihenfolge fängt den Textkonflikt auf. REQ-037 schreiben F-36, F-29, F-31 und F-30 nacheinander.
+- **Umfang.** F-29 hat zwölf Kriterien (vom Betreiber bestätigt), F-28, F-30 und F-36 je neun; fünf Features in Serie.
 
-### Readiness-Prüfung 2026-12-10 (vierter Lauf)
+### Readiness-Prüfung 2026-12-10 (vierter Lauf — überholt)
 
 Lauf von `sprint-readiness-reviewer` (Version vom Agenten nicht benannt) gegen den Arbeitsbaum des Commits `9f580b0cf`, nur lesend; den Git-Stand konnte der Agent nicht prüfen. **Verdikt: mechanisch GO für `planned → active` — 0 Blocker, 5 Warnungen, 6 Hinweise. Empfehlung des Agenten: nicht starten.** Die Planung folgt der Empfehlung: Der Sprint gilt als nicht startbar, und `sprint-execute` wird für kein Feature dieses Sprints aufgerufen. Nicht gelesen hat der Agent Quellcode, `spec/req/`, `spec/analysis/`, die Issues, PR #3253, die historischen Blöcke von F-28, F-29 und F-30 und den Inhalt von F-8, F-13, F-24 und F-35.
 
