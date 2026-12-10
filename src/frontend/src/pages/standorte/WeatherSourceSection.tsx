@@ -372,7 +372,7 @@ export default function WeatherSourceSection({ siteKey }: Props) {
                               variant="outlined"
                               label={t('pages.weatherSource.grantMissing')}
                               tabIndex={0}
-                              data-testid={`weather-entry-grant-missing-${index}`}
+                              data-testid="weather-entry-grant-missing"
                             />
                           </Tooltip>
                         )}
@@ -438,7 +438,7 @@ export default function WeatherSourceSection({ siteKey }: Props) {
                       variant="caption"
                       color="text.secondary"
                       sx={{ display: 'block', mt: 1 }}
-                      data-testid={`weather-entry-grant-missing-fields-${index}`}
+                      data-testid="weather-entry-grant-missing-fields"
                     >
                       {t('pages.weatherSource.grantMissingHint')}{' '}
                       ({w.ungrantedFields.map((field) => t(fieldLabelKey(field))).join(', ')})
@@ -446,11 +446,11 @@ export default function WeatherSourceSection({ siteKey }: Props) {
                   )}
 
                   {(hints[index]?.length ?? 0) > 0 && (
-                    <Alert severity="warning" sx={{ mt: 1.5 }} data-testid={`weather-entry-hints-${index}`}>
+                    <Alert severity="warning" sx={{ mt: 1.5 }} data-testid="weather-entry-hints">
                       <AlertTitle>{t('pages.weatherSource.hintsTitle')}</AlertTitle>
                       <Stack component="ul" spacing={0.5} sx={{ m: 0, pl: 2 }}>
                         {hints[index].map((hint) => (
-                          <li key={`${hint.field}-${hint.code}`} data-testid={`weather-hint-${index}-${hint.code}`}>
+                          <li key={`${hint.field}-${hint.code}`} data-testid={`weather-hint-${hint.field}-${hint.code}`}>
                             {t(`pages.weatherSource.hint.${hint.code}`, { field: t(fieldLabelKey(hint.field)) })}
                           </li>
                         ))}

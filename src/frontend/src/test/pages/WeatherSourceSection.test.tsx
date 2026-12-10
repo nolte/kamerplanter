@@ -276,12 +276,13 @@ describe('WeatherSourceSection', () => {
 
   it('marks an imported binding without a grant as "Grant missing" with field names only', async () => {
     setup({ config: RAIN_CONFIG }, 'viewer');
-    const chip = await screen.findByTestId('weather-entry-grant-missing-0');
-    expect(chip).toHaveTextContent('Grant missing');
-    expect(screen.getByTestId('weather-entry-grant-missing-fields-0')).toHaveTextContent('Precipitation (mm)');
-    expect(screen.queryByTestId('weather-entry-grant-missing-1')).not.toBeInTheDocument();
+    const first = within(await screen.findByTestId('weather-entry-0'));
+    expect(first.getByTestId('weather-entry-grant-missing')).toHaveTextContent('Grant missing');
+    expect(first.getByTestId('weather-entry-grant-missing-fields')).toHaveTextContent('Precipitation (mm)');
+    const second = within(screen.getByTestId('weather-entry-1'));
+    expect(second.queryByTestId('weather-entry-grant-missing')).not.toBeInTheDocument();
     // A field name, not the entity id (the member reads names only in this hint).
-    expect(screen.getByTestId('weather-entry-grant-missing-fields-0')).not.toHaveTextContent('sensor.rain_today');
+    expect(first.getByTestId('weather-entry-grant-missing-fields')).not.toHaveTextContent('sensor.rain_today');
   });
 
   it('does not send the grant status back when the lead saves', async () => {
@@ -316,17 +317,25 @@ describe('WeatherSourceSection', () => {
       'lead',
     );
     await screen.findByTestId('weather-entry-0');
-    expect(screen.queryByTestId('weather-entry-hints-0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('weather-entry-hints')).not.toBeInTheDocument();
     await user.click(screen.getByTestId('weather-save-button'));
-    const hints = await screen.findByTestId('weather-entry-hints-0');
-    expect(within(hints).getByTestId('weather-hint-0-unit_not_determinable')).toHaveTextContent(
+    const hints = await within(screen.getByTestId('weather-entry-0')).findByTestId('weather-entry-hints');
+    expect(
+      within(hints).getByTestId('weather-hint-sensor_mapping.precipitation_entity-unit_not_determinable'),
+    ).toHaveTextContent(
       /unit of "Precipitation \(mm\)" could not be checked.*read as millimetres.*another unit, no measurement is read/,
     );
-    expect(within(hints).getByTestId('weather-hint-0-unit_missing_counts_as_millimetre')).toHaveTextContent(
+    expect(
+      within(hints).getByTestId(
+        'weather-hint-sensor_mapping.precipitation_yesterday_entity-unit_missing_counts_as_millimetre',
+      ),
+    ).toHaveTextContent(
       /reports no unit in Home Assistant.*counts as millimetres/,
     );
-    expect(within(hints).getByTestId('weather-hint-0-device_class_not_precipitation')).toBeInTheDocument();
-    expect(screen.queryByTestId('weather-entry-hints-1')).not.toBeInTheDocument();
+    expect(
+      within(hints).getByTestId('weather-hint-sensor_mapping.precipitation_entity-device_class_not_precipitation'),
+    ).toBeInTheDocument();
+    expect(within(screen.getByTestId('weather-entry-1')).queryByTestId('weather-entry-hints')).not.toBeInTheDocument();
   });
 
   it('offers "Rain yesterday" only together with "Precipitation" and says the helper is read in mm', async () => {
