@@ -170,7 +170,7 @@ id: R-19
 title: Mandanten-Export/-Import vollständig und in realistischer Größe
 detail: fine
 outcomes: [O-5, O-4]
-target_sprint: 5
+target_sprint: 7
 mvp: true
 status: active
 ```
@@ -188,11 +188,28 @@ abgelehnt statt eingespielt.
 Umsetzungsreihenfolge (Sprint 5, Stand der Betreiberentscheidungen vom 2026-11-28):
 
 - [ ] F-15 — Archivgrößen bis ~500 MiB mit klarer Grenze (`tenant-archive-size-limits`)
-- [ ] F-32 — Dokumentprüfung beim Import gegen das Datenmodell (`tenant-import-document-validation`) — nach F-15
-- [ ] F-17 — Import-Vorprüfung mit E-Mail-Zuordnung und Start (`tenant-import-preflight`) — nach F-15
-- [ ] F-33 — Importliste und Ablauf vorgeprüfter Archive (`tenant-import-list`) — nach F-17, zeigt die Ergebnisse von F-32
-- [ ] F-16 — Rohwerte der Sensor-Historie beim Import wiederherstellen (`tenant-readings-import`) — nach F-17 und F-33
-- [ ] F-34 — Stunden- und Tageswerte der Sensor-Historie beim Import wiederherstellen (`tenant-readings-aggregates-import`) — nach F-16
+- [x] F-32 — Dokumentprüfung beim Import gegen das Datenmodell (`tenant-import-document-validation`) — nach F-15
+- [x] F-17 — Import-Vorprüfung mit E-Mail-Zuordnung und Start (`tenant-import-preflight`) — nach F-15
+- [x] F-33 — Importliste und Ablauf vorgeprüfter Archive (`tenant-import-list`) — nach F-17, zeigt die Ergebnisse von F-32
+- [x] F-16 — Rohwerte der Sensor-Historie beim Import wiederherstellen (`tenant-readings-import`) — nach F-17 und F-33
+- [x] F-34 — Stunden- und Tageswerte der Sensor-Historie beim Import wiederherstellen (`tenant-readings-aggregates-import`) — nach F-16
+
+<!-- Sprint-Abschluss 2026-12-10 (sprint-review, Betreiberentscheidung): Sprint 5 ist closed.
+F-32, F-17, F-33, F-16 und F-34 sind done. F-15 ist offen (Handlauf mit rund 500 MiB
+verschoben, acceptance-1 und acceptance-8) und zieht als Übertrag in Sprint 6; target_sprint
+deshalb 6 (project/sprints/0006-kein-giessen-nach-gemessenem-regen.md). status bleibt active,
+bis F-15 done und sein Sprint geschlossen ist. Die Liste oben nennt die Reihenfolge aus
+Sprint 5. -->
+
+<!-- Betreiberentscheidung 2026-12-10 (zweite Runde, roadmap-plan retarget): F-15 fährt nicht
+in Sprint 6 mit. Es liegt in einem eigenen Sprint 7, der nur F-15 enthält
+(project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md, status planned);
+target_sprint deshalb 7 statt 6. Der Kommentar darüber gibt den Stand der ersten Runde wieder.
+status bleibt active, bis F-15 done und Sprint 7 closed ist. -->
+
+<!-- Nachtrag 2026-12-10 (vierte Betreiberrunde): Sprint 7 wird von Hand aktiviert, sobald
+der Handlauf terminiert ist, mit datiertem Vermerk der Abweichung von der Sprint-Spec
+(Sprint-Datei 0007, „Vereinbarter Start“). -->
 
 <!-- Sprint-Planung 2026-11-28 (sprint-plan): target_sprint 5, Sprint-Datei
 project/sprints/0005-garten-aus-archiv-vollstaendig-wiederherstellen.md. F-32 neu nach
@@ -435,7 +452,7 @@ id: R-27
 title: Gemessener Regen und Bodenwasser-Bilanz im Gießbedarf
 detail: fine
 outcomes: [O-1, O-6]
-target_sprint: null
+target_sprint: 6
 mvp: true
 status: proposed
 ```
@@ -449,12 +466,119 @@ Regen den Bedarf, verschiebt Kamerplanter die Gießerinnerung mit Vermerk, und
 der Nutzer kann sie zurückholen.
 
 - [ ] F-28 — Gemessener Regen neben der Prognose (`site-rain-sensor`)
-- [ ] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — Modell vorab agrarbiologisch prüfen
+- [ ] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `ready`, in Sprint 6 gelistet; vor F-29; PR #3253 gemergt; offen und nicht blockierend: Hülsenfrucht-Variante (sperrt nur `legumes`)
+- [ ] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — agrarbiologisches Review liegt vor, Parameter bestätigt; setzt F-36 voraus
 - [ ] F-31 — Wasserbilanz-Widget mit gemessenem Regen (`water-balance-widget`)
 - [ ] F-30 — Gießerinnerung nach gemessenem Regen verschieben (`rain-deferred-watering-reminder`) — nach F-28, F-29 und F-31
+
+<!-- Sprint-Planung 2026-12-10 (sprint-plan): target_sprint 6, Sprint-Datei
+project/sprints/0006-kein-giessen-nach-gemessenem-regen.md (status planned). F-28, F-31 und
+F-30 sind ready. Nachtrag 2026-12-10 (zweite Betreiberrunde): Die beiden Fragen zu F-29
+(Kübel/Töpfe/Zelte, ausgeschlossene Substrate) sind beantwortet, der Konsistenzlauf ließ keinen
+Blocker; F-29 ist ready und steht in der Feature-Liste des Sprints. Der Lauf zu F-30 meldet
+einen Blocker (Zieldatum der Verschiebung ohne Speicher), der vor dem Start zu beheben ist.
+status bleibt proposed, bis das erste Feature in_progress geht (sprint-execute). -->
+
+<!-- Nachtrag 2026-12-10 (dritte Betreiberrunde): Der Blocker „Zieldatum“ ist entschieden (ohne
+Speicher oder ohne Bedarfstag im Horizont: morgen, tägliche Neubewertung). Der Wertsatz von
+Sprint 6 ist enger gefasst („bis zum morgendlichen Versand gemessen“). Neues Feature F-36 unter
+R-27 (Kc nach Pflanzentyp und Saisonstufe, Issue #3160, setzt PR #3253 voraus); F-29 setzt es
+voraus. F-36 ist draft (Zuordnung Phase → Saisonstufe offen, agrarbiologisches Review und
+Betreiberbestätigung nötig) und steht deshalb nicht in der Feature-Liste von Sprint 6; der
+Sprint ist nicht startbar, bis F-36 ready ist. Die Konsistenzläufe gegen fdd939915 lassen bei
+F-28, F-29, F-31 und F-30 keinen Gate-Blocker. -->
+
+<!-- Nachtrag 2026-12-10 (vierte Betreiberrunde): Für F-36 sind die Zuordnung Phase →
+Saisonstufe (nach Kernrolle), die Ruhephasen, der Ansatz von late, drei neue Pflanzentypen,
+der Ausschluss von Zelt und Indoor und der Umgang mit unbelegten Zeilen entschieden; das
+Anforderungs-Gate für F-36 ist vom Betreiber übersteuert. Für F-28, F-29, F-30 und F-31 sind
+Regen vom Vorabend, Zurechnung der Verschiebung, Kette am Morgen, Düngegaben, Einheit des
+Helfers, Import ohne Freigabe und der Prognosestand entschieden. Die Konsistenzläufe gegen
+c84e729de lassen bei keinem der fünf Features einen Gate-Blocker. F-36 bleibt draft: Fünf
+Klauseln haben kein eindeutiges Soll, zwei davon brauchen den Betreiber (Löschen des
+Pflanzentyps und „keiner passt“; Grundmenge der Steckbriefe). F-36 steht deshalb weiter nicht
+in der Feature-Liste von Sprint 6, und der Sprint ist nicht startbar. PR #3253 war bei den Läufen offen und ist danach
+am selben Tag gemergt worden (20eb4e2a7); der Branch ist darauf rebased, c84e729de ist der
+Stand vor dem Rebase. -->
+
+<!-- Nachtrag 2026-12-10 (fünfte Betreiberrunde): Nur gemessener Regen verschiebt (F-30);
+der Pflanzentyp ist ein freiwilliges, leerbares Feld ohne eigenen Enum-Wert, gepflegt für
+jeden Steckbrief mit Seed-Art (F-36); der Wertsatz von Sprint 6 ist mit drei benannten
+Grenzen angenommen. Die mechanische Nacharbeit hat die Planung als widerrufliche Festlegungen
+gefasst. F-36 ist ready und in Sprint 6 gelistet (F-28 → F-36 → F-29 → F-31 → F-30); die
+Konsistenzläufe der fünften Runde lassen bei keinem der fünf Features einen Gate-Blocker. -->
 
 <!-- Herkunft: Issue #3002 (issue-backlog-partition 2026-11-17 → requirements-elicit →
 roadmap-plan, 2026-11-17). Anforderungs-Gate erfüllt:
 project/requirements/measured-rain-soil-water-balance.md (U_gate 0.8 = τ_high, Sättigung).
 Outcomes: O-1 (Pflege passend zur tatsächlichen Witterung), O-6 (Smart-Home-Sensor
 fließt in die Empfehlung). Abgespalten aus #2934 (R-18). -->
+
+### R-28 — Vorzeitiges Schossen als Markierung im Phasensequenz-Modell
+
+```yaml
+id: R-28
+title: Vorzeitiges Schossen als Markierung im Phasensequenz-Modell
+detail: fine
+outcomes: [O-2]
+target_sprint: 8
+mvp: true
+status: proposed
+```
+
+Schosst ein Salat, ein Spinat oder ein Kohlrabi vorzeitig, ist das Erntefenster
+vorbei. Kamerplanter kann das heute nicht festhalten: Der Phasenwechsel-Dialog
+bietet „Schossen“ für keine Art an, und der Vorschlag der Ausfallursache
+„Schossen“ (F-19) erreicht deshalb keinen Nutzer. Künftig gehört das vorzeitige
+Schossen zum Phasensequenz-Modell: eine Phase außerhalb des linearen Pfads, je
+Art die Phasen, aus denen es beginnen kann, und im Dialog ein eigener Eintrag
+für genau diese Arten. Es bleibt eine Markierung des Handwechsels ohne
+automatischen Auslöser; dreizehn Arten sind aufgenommen.
+
+- [ ] F-35 — Vorzeitiges Schossen im Phasensequenz-Modell (`premature-bolting-phase-sequence`) — `ready`, in Sprint 8 gelistet
+
+<!-- Betreiberentscheidung 2026-12-10 (zweite Runde): R-28 ist bestätigt (Titel, Outcome O-2).
+mvp: true (roadmap-plan mvp-flip false → true; zulässig, weil mvp_status in project/mission.md
+in_progress und nicht stabilised ist). Begründung des Betreibers: Der Schoss-Vorschlag aus F-19
+ist seit seiner Auslieferung wirkungslos; das ist ein Defekt innerhalb des MVP-Umfangs.
+Ziel: ein eigener Sprint NACH Sprint 6. Die Sprint-Datei ist noch nicht angelegt, und
+target_sprint darf nur auf eine vorhandene Sprint-Datei zeigen; es bleibt deshalb null, bis
+sprint-plan den Sprint anlegt. Sprint 7 ist der F-15-Sprint (R-19) und nicht dieser.
+Anforderungs-Gate: vom Betreiber ausdrücklich übersteuert (Override 2026-12-10) — kein
+requirements-elicit, kein Artefakt unter project/requirements/; die Entscheidungen in Issue #3152
+(2026-11-27: 13 Arten, nur Markierung; 2026-11-28: Option B) und
+spec/analysis/agrobiology-premature-bolting-review-3152.md genügen.
+F-35 bleibt draft, bis drei Fragen beantwortet sind (Ablehnen oder nur nicht markieren;
+Kohlrabi/Kopfkohl/Rucola auf indoor_default; Pflanzen auf der alten Spinat-Phase).
+Herkunft: Entwurf der Planung vom 2026-12-10 (feature-decompose für Issue #3152). Kein
+bestehender Eintrag passte: R-20 (Ausfälle, F-18/F-19) ist done. -->
+
+<!-- Nachtrag 2026-12-10 (dritte Betreiberrunde): Die drei Fragen, die F-35 auf draft hielten,
+sind beantwortet (nicht ablehnen, nur nicht markieren; Sequenz-Bindung der Arten auf
+indoor_default zuerst, als Kriterium von F-35; Pflanzen auf der alten Spinat-Phase werden mit
+Markierung umgestellt, Verlaufseinträge bleiben). Der Konsistenzlauf gegen fdd939915 lässt
+keinen Gate-Blocker, wirft aber eine neue Frage auf, die ready blockiert: ob Bestandspflanzen
+der umgebundenen Arten in die neue Sequenz umgesetzt werden oder auf indoor_default stehen
+bleiben. F-35 bleibt draft, target_sprint bleibt null. -->
+
+<!-- Nachtrag 2026-12-10 (vierte Betreiberrunde): Bestandspflanzen der umgebundenen Arten
+werden nach der Regel von v0040 in die neue Sequenz umgesetzt, der Verlauf bleibt. Der
+Konsistenzlauf gegen c84e729de lässt keinen Gate-Blocker, findet aber eine neue Frage, die
+ready blockiert: Die Regel von v0040 überschreibt den offenen Verlaufseintrag; ob er
+überschrieben oder abgeschlossen und neu angelegt wird, sagt die Entscheidung nicht.
+F-35 bleibt draft, target_sprint bleibt null. -->
+
+<!-- Nachtrag 2026-12-10 (fünfte Betreiberrunde): Der offene Verlaufseintrag wird
+abgeschlossen und ein neuer angelegt (bewusst anders als v0040). Keine Betreiberfrage
+blockiert mehr; F-35 ist ready, target_sprint bleibt null, ein Sprint ist noch nicht
+angelegt. -->
+
+<!-- Sprint-Planung 2026-12-10 (sprint-plan, Betreiberentscheidung vom selben Tag):
+target_sprint 8, Sprint-Datei project/sprints/0008-vorzeitiges-schossen-als-phase-markieren.md
+(status planned). Damit ist der Grund für target_sprint null aus den Vermerken oben erledigt:
+Die Sprint-Datei ist angelegt, F-35 trägt sprint: 8 und verifies_sprint_value: acceptance-4.
+Der Wertsatz ist vom Betreiber im Wortlaut vorgegeben. Sprint 8 folgt Sprint 6 (R-27) und
+Sprint 7 (F-15, R-19) der Nummer nach; der nächste Sprint ist immer der niedrigste geplante,
+Sprint 8 kann deshalb erst starten, wenn weder Sprint 6 noch Sprint 7 planned oder active ist
+(Sprint 7 wird von Hand gestartet, sobald der Handlauf terminiert ist). status bleibt
+proposed, bis F-35 in_progress geht (sprint-execute). -->

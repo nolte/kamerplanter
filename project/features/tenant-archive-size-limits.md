@@ -3,58 +3,42 @@ id: F-15
 title: Archivgrößen bis ~500 MiB mit klarer Grenze
 status: in_progress
 roadmap_item: R-19
-sprint: 5
+sprint: 7
 created: 2026-11-17
 ended: null
-verifies_sprint_value: null
+verifies_sprint_value: acceptance-1
 consistency_check:
-  performed_at: 2026-11-28
-  agent_version: feature-consistency-reviewer@unknown
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@3f4d5935f
   findings:
     - kind: drift
-      target: src/backend/app/domain/services/tenant_export_service.py:773
+      target: project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md
+      resolution: revisit-after Sprint 7 ist active oder review
+      evidence: "in_progress -> done verlangt alle Kriterien abgehakt, alle Hooks aufgelöst und den Sprint des Features in active oder review (feature/en.md:90); Sprint 7 ist planned und wird erst befördert, wenn er der niedrigste geplante Sprint ist und kein anderer aktiv ist (sprint/en.md:65-67). Ersetzt den Befund des ersten Laufs, der Sprint 6 nannte."
+    - kind: drift
+      target: project/features/tenant-archive-size-limits.md:365
       resolution: proceed
-      evidence: "refused:<Code> wird nur im Block :773-786 auditiert; Rolle (:755-757), Größe (:758-759) und Step-up (:761-771) lösen davor ohne Audit-Eintrag des Imports aus. acceptance-5 und sein Hook nennen nur noch, was existiert."
+      evidence: "Die Notizen des ersten Laufs vom 2026-12-10 nennen Sprint 6 als Sprint von F-15 ('zieht als offener Übertrag in Sprint 6', 'wenn Sprint 6 active oder review ist'). Im selben Change als Stand der ersten Runde gekennzeichnet und um den Abschnitt zur zweiten Runde ergänzt."
+    - kind: drift
+      target: project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md:6
+      resolution: proceed
+      evidence: "Der erste Wertsatz von Sprint 7 sagte 'stellen einen Garten wieder her'; acceptance-1 verlangt nur 'der importierte Garten ist danach aktiv' und vergleicht keinen Inhalt; Plattform-Admin, Testinstallation und Handlauf stehen nur im Hook. Im selben Change ist der Wertsatz auf 'exportieren, importieren, danach aktiv' eingeengt."
+    - kind: drift
+      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md:129
+      resolution: proceed
+      evidence: "Die Risiken der Sprint-6-Datei nannten noch den Übertrag F-15, die Bindung des Sprintabschlusses an den Handlauf und einen unbestätigten Wertsatz, im Widerspruch zu den Listen derselben Datei. Im selben Change nachgezogen (sprint-plan)."
+    - kind: drift
+      target: project/features/tenant-archive-size-limits.md:84
+      resolution: proceed
+      evidence: "Der Hook zu acceptance-8 nennt 'REQ-056 v1.9'; die Spec steht bei Version 1.18 (REQ-056:11). Unverändert aus dem ersten Lauf; gehört in das offene Review zu acceptance-8."
     - kind: overlap
-      target: F-17
+      target: F-28
       resolution: proceed
-      evidence: "'Unbekannter Plan' und 'Zuordnung zeilengenau' liegen hier an der Upload-Antwort und wandern mit F-17 an die Start-Route; F-17 schreibt den Test zu request_import um. Begründung in den Consistency notes (Agentenlauf 2026-11-28)."
-    - kind: drift
-      target: src/backend/app/domain/engines/tenant_export_engine.py:899
+      evidence: "site-rain-sensor.md führt als offenen Punkt, ob der Mandanten-Export HA-Entitäts-IDs weglassen soll; kein F-15-Kriterium betrifft REDACTED_FIELDS (tenant_export_engine.py:437). Begründung in den Consistency notes (erster Lauf 2026-12-10)."
+    - kind: clean
+      target: F-29, F-30, F-31
       resolution: proceed
-      evidence: "_check_size prüft nur die Bytegrenze (:899-901); der Leser lehnt zusätzlich ab: 200 000 Einträge (:992), 1 GiB entpackt (:1003), 128 MiB Dokumente (:1007), 250 000 Zeilen je Teil (:1011), 1 000 000 gesamt (:1012), Kompressionsrate 100 (:1017), Zeile 1 MiB (:1022), 5 000 000 JSON-Werte (:1026). Neues Kriterium acceptance-9."
-    - kind: drift
-      target: src/backend/app/domain/services/tenant_export_service.py:755
-      resolution: proceed
-      evidence: "Synchron lehnen auch _require_person (:755), 'no object storage' (:780-781), das Ratenlimit (api/v1/tenant_exports/router.py:213) und die Step-up-Sperre ab; acceptance-5 zählt nicht mehr abschließend auf."
-    - kind: drift
-      target: src/backend/app/domain/services/tenant_export_service.py:901
-      resolution: proceed
-      evidence: "Die Einträge tragen Werte aus dem Archiv: Anhangsschlüssel mit angegebenem Dateityp (:901), Objektpfade (:905-907). 'keine Inhalte' in acceptance-6 präzisiert."
-    - kind: drift
-      target: helm/kamerplanter/values.yaml:2478
-      resolution: proceed
-      evidence: "Betreiberentscheidung 2026-11-28: celery-worker-tmp (heute medium: Memory, 64Mi, :2478-2486) kommt auch auf Disk; acceptance-4 und -7 umformuliert."
-    - kind: drift
-      target: src/backend/app/domain/engines/tenant_export_engine.py:1170
-      resolution: proceed
-      evidence: "Zweiter Lauf: acceptance-9 zählte die Lesegrenzen abschließend auf und ließ aus: manifest.json ≤ 1 MiB (:1170, MAX_TENANT_JSON_BYTES :995), tenant.json 1 MiB (:1172), Schachtelungstiefe 32 (:998, :1065), Eintrag über der Objektgrenze (:1189), nie importierte Dateitypen (tenant_export_service.py:184, :900). Aufzählung geöffnet; Manifestgrenze in acceptance-1, -9 und den Risiken."
-    - kind: drift
-      target: src/backend/app/domain/services/tenant_export_service.py:755
-      resolution: proceed
-      evidence: "Zweiter Lauf und Betreiberentscheidung C (2026-11-28): Rolle, Größe und Bestätigung schreiben heute keinen Audit-Eintrag (:755-771); neues Kriterium acceptance-10 mit benannter Grenze (413 vor der Route, unangemeldete Anfrage)."
-    - kind: drift
-      target: src/backend/app/domain/models/tenant_export.py:40
-      resolution: proceed
-      evidence: "Dritter Lauf: acceptance-9 verlangte 'einen Grund, der die Grenze benennt', TenantExportFailureReason (:40) kennt aber nur too_large, tenant_not_exportable, storage_unavailable, internal_error. Neuer Grund not_importable benannt; Runbook nennt die Objektzahl als wirksame Grenze, der Handlauf zählt alle Dateien je Foto."
-    - kind: drift
-      target: helm/kamerplanter/values.yaml:1705
-      resolution: proceed
-      evidence: "Betreiberentscheidung 2026-12-05: Speicherlimit des Workers 3Gi statt 2Gi (REQ-056 v1.10 AK-54). Gemessen im Review von PR #3196: Export-Rücklesen +4 MiB, Import +203 MiB je 200 MiB Fotos, Datensätze rund 5,4-fach (+316 MiB für 59 MiB JSONL); zwei Importe an der Grenze 2 x (512 + 700) + 512 = 2936 MiB. acceptance-7 und das Risiko umformuliert; der Chart-Contract prüft die Summe, auch für den Bulk-Worker."
-    - kind: drift
-      target: src/backend/app/common/auth.py
-      resolution: proceed
-      evidence: "Betreiberentscheidung 2026-12-05: Der Vorfilter der Import-Upload-Grenze (bearer_token_claims_platform_admin) bleibt wie gebaut — ein von dieser Installation signiertes Admin-Zugriffstoken öffnet die große Grenze auch abgelaufen, höchstens so alt wie ein Refresh-Token, damit ein abgelaufenes Token 401 statt 413 bekommt."
+      evidence: "Kein Treffer für tenant_export, REDACTED_FIELDS, REQ-056, Mandanten-Export, Archiv, F-15 oder values.yaml in den drei Dateien."
 ---
 
 ## Description
@@ -101,7 +85,7 @@ Disk, nicht im Arbeitsspeicher von Backend und Worker.
 - **acceptance-5** — `test_tenant_export_service.py::TestTheUploadDecidesOnlyWhatNeedsNoArchive` (`test_the_request_never_reads_the_archive_and_takes_a_corrupt_one`: `read_tenant_archive` replaced by a failing spy, a corrupt ZIP is stored and dispatched; `test_each_synchronous_refusal_stores_no_upload_and_no_record` over role, API key, size, missing/wrong/locked step-up, unknown plan, unknown account, invalid role, no object storage; `test_an_unresolvable_mapping_is_refused_row_exact`); `tests/api/test_tenant_export_routes.py::test_a_platform_admins_corrupt_archive_is_accepted_202`; `tests/unit/guards/test_credential_changes_go_through_the_step_up.py` green. F-17 moves plan and mapping to the start route and rewrites these tests — passing
 - **acceptance-6** — `test_tenant_export_service.py::TestTheWorkerRefusesWhatTheArchiveHolds` (corrupt archive, 250 missing catalogue entries capped at 200, a mapped key the archive does not hold, entries carry no content; each: `failed`, no tenant founded, upload deleted, `failed:<code>` audited), the adapted `TestTheTargetPlansQuotasAreCheckedBeforeTheWrite`, `TestImportedObjectsAreChecked`, `TestADecompressionBombIsRefusedBeforeItIsParsed`; `src/backend/tests/integration/test_tenant_export_roundtrip.py::test_a_missing_catalogue_entry_fails_the_run_and_writes_nothing` (AK-34 read from the record; CI only); vitest `src/frontend/src/test/components/TenantImportStatusCard.test.tsx` (`names the entries of any failure code …`, `names the reader’s reason for a damaged archive …`) — passing (integration tier: CI)
 - **acceptance-7** — `scripts/ci/assert_chart_contracts.sh` (#3140 block): with default values neither the backend's nor the worker's (nor, with `dedicatedQueues`, the bulk worker's) `/tmp` is `medium: Memory`, the backend's `/tmp` exceeds the spool budget, the budget holds one archive at the import limit, the backend's `limits.memory` is `2Gi`, the worker's is `3Gi` and holds `concurrency × (import limit + 700) + 512` MiB (also the bulk worker with `dedicatedQueues`) — passing (run red against the previous values: 13 contracts violated; the memory sum red against 2Gi: 5 contracts violated, 2026-12-05)
-- **acceptance-8** — `mkdocs build --strict` + spec diff review (REQ-056 v1.9 §8.3, §8.4, §13.3, §13.5, §13.6, AK-34, AK-44, AK-46, AK-49, AK-51 … AK-54; runbook DE/EN; `helm/kamerplanter/values.yaml` tenantExport comment). The local strict build aborts only on three pre-existing nav entries of generated pages (`de/skills`, `de/agents`, `de/tags.md`); no warning or anchor note names a changed page — pending (review)
+- **acceptance-8** — `mkdocs build --strict` + spec diff review (REQ-056 as of v1.18 — the sections date from v1.9 and v1.10, AK-51 was widened in v1.14 to the record check — §8.3, §8.4, §13.3, §13.5, §13.6, AK-34, AK-44, AK-46, AK-49, AK-51 … AK-54; runbook DE/EN; `helm/kamerplanter/values.yaml` tenantExport comment). The local strict build aborts only on three pre-existing nav entries of generated pages (`de/skills`, `de/agents`, `de/tags.md`); no warning or anchor note names a changed page — pending (review)
 - **acceptance-9** — `test_tenant_export_service.py::TestAnExportTheImportWouldRefuseIsNotImportable::test_each_refusal_of_the_reader_ends_the_export_not_importable` (one case per refusal: entries, manifest > 1 MiB with 2000 files, `tenant.json` > 1 MiB, depth, unpacked size, document bytes, rows per part, rows in all, compression ratio, line length, JSON values, entry above the object limit, never-imported type; real archives where cheap, the reader's constant otherwise — read when the archive is read), `::test_the_refused_objects_are_named_with_their_stated_type`, `::test_the_run_reads_its_archive_back_with_the_imports_reader`; the module-wide autouse fixture `every_completed_export_is_importable` reads every export a test sees completed back through `read_tenant_archive` (default bounds) and `_check_objects` — passing
 - **acceptance-10** — `test_tenant_export_service.py::TestEarlyRefusalsAreAudited` (service-level role, size, missing, wrong and locked step-up: `tenant_import_requested`, `refused:<code>`, the account, the hash for the step-up); `tests/api/test_tenant_export_routes.py::test_an_import_by_a_member_who_is_no_platform_admin_is_403` (the route's `require_platform_admin` refusal audited once via `audit_refused_import_caller`, red when the dependency is dropped or declared after the gate), `::test_an_unauthenticated_import_writes_no_audit_entry`, `::test_a_body_above_the_import_ceiling_is_413_before_any_account_is_known` (the documented limit) — passing
 
@@ -109,7 +93,7 @@ Disk, nicht im Arbeitsspeicher von Backend und Worker.
 
 Manual pass performed by: Claude (Subagent der Planungssitzung vom 2026-11-28, im Auftrag des Betreibers nolte) — betrifft den Abschnitt „Re-run 2026-11-28“; die älteren Läufe stammen vom `feature-consistency-reviewer`.
 
-Geltend sind Beschreibung, Kriterien, Hooks und der jüngste Abschnitt dieser Notizen („Stand nach dem dritten Agentenlauf“). Alle älteren Abschnitte sind Verlauf: Ihre Kriteriennummern, Feature-Zuschnitte und Aussagen geben den Stand ihres Laufs wieder.
+Geltend sind Beschreibung, Kriterien, Hooks und der jüngste Abschnitt dieser Notizen (seit dem 2026-12-10: „Re-run 2026-12-10, zweiter Lauf (eigener Sprint 7)“; für die Kriterien weiter „Stand nach dem dritten Agentenlauf“). Alle älteren Abschnitte sind Verlauf: Ihre Kriteriennummern, Feature-Zuschnitte und Aussagen geben den Stand ihres Laufs wieder.
 
 **Upload ceiling prior art (proceed).** Established: the import ceiling of
 512 MiB (`settings.py:441`, `main.py:427-431`) is clamped at start to
@@ -372,6 +356,122 @@ Umgesetzt von einem `fullstack-developer`-Subagenten. Was von den Kriterien abwe
 - **Kontingente nur noch im Lauf** (Option B). Die Zählung der Mitglieder braucht den Eigentümer aus dem Archiv und bleibt deshalb ganz im Worker.
 - **Offen:** der Handlauf (acceptance-1) und der `workflow_dispatch`-Workflow dafür; acceptance-8 wartet auf das Review der Spec-Diffs.
 
+### Re-run 2026-12-10 (Übertrag nach Sprint 6)
+
+**Abweichungsvermerk (Betreiberentscheidung 2026-12-10), vor dem Schreiben von `sprint: 6` eingetragen.** Der Betreiber schließt Sprint 5, obwohl F-15 nicht fertig ist: Er hat den Handlauf zu acceptance-1 verschoben. F-15 bleibt `in_progress` und zieht als offener Übertrag in Sprint 6; es wird weder als fertig noch als übersprungen geführt, und der Hook zu acceptance-1 schließt weiter nur mit `passing` (Entscheidung vom 2026-11-28). Der Satz „ohne bestandenen Handlauf schließt Sprint 5 nicht“ unter „Betreiberentscheidungen 2026-11-28“ ist damit für den Sprintabschluss ersetzt; für F-15 selbst gilt er weiter. Offen bleiben acceptance-1 (Handlauf mit rund 500 MiB) und acceptance-8 (Review von Runbook und Spec).
+
+Lauf von `feature-consistency-reviewer@8ed73f4c1` gegen `8ed73f4c1`, nur lesend, kein Test gelaufen; Auslöser ist allein der Wechsel des Felds `sprint` von 5 auf 6. Die 30 Befunde vom 2026-11-28 hat der Agent auftragsgemäß nicht neu hergeleitet. **Verdikt: Der Übertrag ist gegenüber R-27 konfliktfrei.**
+
+**Überschneidung mit F-28 (proceed).** Belegt: F-28 führt als offenen Punkt, dass der Mandanten-Export die HA-Entitäts-IDs des `sensor_mapping` mitträgt (`tenant_export_engine.py:437-439`). Begründung: Kein Kriterium von F-15 betrifft, was der Export weglässt; der offene Rest von F-15 (Handlauf, Review) ändert keinen Code. Die Frage gehört zu F-28 und R-19, nicht in dieses Feature.
+
+**Stand des offenen Rests (belegt).** acceptance-2 bis -7, -9 und -10 sind abgehakt, ihre Hooks `passing`; -1 und -8 sind offen mit `pending`. Vorhanden sind REQ-056 §8.3, §8.4, §13.3, §13.5, §13.6 und AK-34/44/46/49/51–54 (`:367-814`), die Runbook-Abschnitte „Wenn der Import ablehnt“, „Archivgröße und /tmp“ und „Handlauf mit rund 500 MiB“ (DE `:223`, `:322`, `:359`; EN an denselben Zeilen), der `tenantExport`-Kommentar in `helm/kamerplanter/values.yaml:113-172` und `src/backend/scripts/measure_tenant_archive.py`. Einen `workflow_dispatch`-Workflow für den Handlauf gibt es unter `.github/workflows` nicht; die Aussage des Hooks stimmt. Nicht belegt: der Inhalt der Abschnitte gegen acceptance-8 und der `mkdocs`-Lauf.
+
+**Folge des Übertrags.** Sprint 6 ist `planned`. F-15 kann erst auf `done` gehen, wenn Sprint 6 `active` oder `review` ist; ein bestandener Handlauf vor dem Sprintstart schließt F-15 nicht.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-11-28
+  agent_version: feature-consistency-reviewer@unknown
+  findings:
+    - kind: drift
+      target: src/backend/app/domain/services/tenant_export_service.py:773
+      resolution: proceed
+      evidence: "refused:<Code> wird nur im Block :773-786 auditiert; Rolle (:755-757), Größe (:758-759) und Step-up (:761-771) lösen davor ohne Audit-Eintrag des Imports aus. acceptance-5 und sein Hook nennen nur noch, was existiert."
+    - kind: overlap
+      target: F-17
+      resolution: proceed
+      evidence: "'Unbekannter Plan' und 'Zuordnung zeilengenau' liegen hier an der Upload-Antwort und wandern mit F-17 an die Start-Route; F-17 schreibt den Test zu request_import um. Begründung in den Consistency notes (Agentenlauf 2026-11-28)."
+    - kind: drift
+      target: src/backend/app/domain/engines/tenant_export_engine.py:899
+      resolution: proceed
+      evidence: "_check_size prüft nur die Bytegrenze (:899-901); der Leser lehnt zusätzlich ab: 200 000 Einträge (:992), 1 GiB entpackt (:1003), 128 MiB Dokumente (:1007), 250 000 Zeilen je Teil (:1011), 1 000 000 gesamt (:1012), Kompressionsrate 100 (:1017), Zeile 1 MiB (:1022), 5 000 000 JSON-Werte (:1026). Neues Kriterium acceptance-9."
+    - kind: drift
+      target: src/backend/app/domain/services/tenant_export_service.py:755
+      resolution: proceed
+      evidence: "Synchron lehnen auch _require_person (:755), 'no object storage' (:780-781), das Ratenlimit (api/v1/tenant_exports/router.py:213) und die Step-up-Sperre ab; acceptance-5 zählt nicht mehr abschließend auf."
+    - kind: drift
+      target: src/backend/app/domain/services/tenant_export_service.py:901
+      resolution: proceed
+      evidence: "Die Einträge tragen Werte aus dem Archiv: Anhangsschlüssel mit angegebenem Dateityp (:901), Objektpfade (:905-907). 'keine Inhalte' in acceptance-6 präzisiert."
+    - kind: drift
+      target: helm/kamerplanter/values.yaml:2478
+      resolution: proceed
+      evidence: "Betreiberentscheidung 2026-11-28: celery-worker-tmp (heute medium: Memory, 64Mi, :2478-2486) kommt auch auf Disk; acceptance-4 und -7 umformuliert."
+    - kind: drift
+      target: src/backend/app/domain/engines/tenant_export_engine.py:1170
+      resolution: proceed
+      evidence: "Zweiter Lauf: acceptance-9 zählte die Lesegrenzen abschließend auf und ließ aus: manifest.json ≤ 1 MiB (:1170, MAX_TENANT_JSON_BYTES :995), tenant.json 1 MiB (:1172), Schachtelungstiefe 32 (:998, :1065), Eintrag über der Objektgrenze (:1189), nie importierte Dateitypen (tenant_export_service.py:184, :900). Aufzählung geöffnet; Manifestgrenze in acceptance-1, -9 und den Risiken."
+    - kind: drift
+      target: src/backend/app/domain/services/tenant_export_service.py:755
+      resolution: proceed
+      evidence: "Zweiter Lauf und Betreiberentscheidung C (2026-11-28): Rolle, Größe und Bestätigung schreiben heute keinen Audit-Eintrag (:755-771); neues Kriterium acceptance-10 mit benannter Grenze (413 vor der Route, unangemeldete Anfrage)."
+    - kind: drift
+      target: src/backend/app/domain/models/tenant_export.py:40
+      resolution: proceed
+      evidence: "Dritter Lauf: acceptance-9 verlangte 'einen Grund, der die Grenze benennt', TenantExportFailureReason (:40) kennt aber nur too_large, tenant_not_exportable, storage_unavailable, internal_error. Neuer Grund not_importable benannt; Runbook nennt die Objektzahl als wirksame Grenze, der Handlauf zählt alle Dateien je Foto."
+    - kind: drift
+      target: helm/kamerplanter/values.yaml:1705
+      resolution: proceed
+      evidence: "Betreiberentscheidung 2026-12-05: Speicherlimit des Workers 3Gi statt 2Gi (REQ-056 v1.10 AK-54). Gemessen im Review von PR #3196: Export-Rücklesen +4 MiB, Import +203 MiB je 200 MiB Fotos, Datensätze rund 5,4-fach (+316 MiB für 59 MiB JSONL); zwei Importe an der Grenze 2 x (512 + 700) + 512 = 2936 MiB. acceptance-7 und das Risiko umformuliert; der Chart-Contract prüft die Summe, auch für den Bulk-Worker."
+    - kind: drift
+      target: src/backend/app/common/auth.py
+      resolution: proceed
+      evidence: "Betreiberentscheidung 2026-12-05: Der Vorfilter der Import-Upload-Grenze (bearer_token_claims_platform_admin) bleibt wie gebaut — ein von dieser Installation signiertes Admin-Zugriffstoken öffnet die große Grenze auch abgelaufen, höchstens so alt wie ein Refresh-Token, damit ein abgelaufenes Token 401 statt 413 bekommt."
+```
+
+### Re-run 2026-12-10, zweiter Lauf (eigener Sprint 7)
+
+**Abweichungsvermerk (Betreiberentscheidung 2026-12-10, zweite Runde).** F-15 fährt nicht in Sprint 6 mit. Sprint 5 bleibt geschlossen; F-15 liegt in einem eigenen Sprint 7, der nur F-15 enthält (`project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md`, `planned`), damit Sprint 6 nicht vom verschobenen Handlauf abhängt. F-15 bleibt `in_progress`; der Hook zu acceptance-1 schließt weiter nur mit `passing`. **Der Abschnitt „Re-run 2026-12-10 (Übertrag nach Sprint 6)“ darüber gibt den Stand der ersten Runde wieder:** Wo er Sprint 6 als Sprint von F-15 oder als Bedingung für `done` nennt, gilt Sprint 7. `sprint: 7` und `verifies_sprint_value: acceptance-1` hat die Planung (`sprint-plan`) im selben Schritt geschrieben, in dem sie F-15 in die Liste von Sprint 7 eintrug; acceptance-1 ist der Wertnachweis dieses Sprints. Geltend sind die Abnahmekriterien oben und dieser Abschnitt.
+
+Lauf von `feature-consistency-reviewer@3f4d5935f` gegen den Commit `3f4d5935f`, nur lesend, kein Test gelaufen; Auslöser sind allein die Felder `sprint` (6 → 7) und `verifies_sprint_value` (null → `acceptance-1`). Kein Kriterium ist geändert; die 30 Befunde vom 2026-11-28 hat der Agent auftragsgemäß nicht neu hergeleitet. Feature- und Sprint-Spec hat er diesmal gelesen (`claude-shared/spec/project/feature/en.md`, `…/sprint/en.md`). **Verdikt: keine Blocker.**
+
+**Verweise stimmen in beide Richtungen (belegt).** F-15 (`sprint: 7`, Verifizierer acceptance-1) ↔ Sprint 7 (`features: [F-15]`, `roadmap_items: [R-19]`, `planned`) ↔ R-19 (`target_sprint: 7`, `active`) ↔ Sprint 6 (führt weder F-15 noch R-19) ↔ Sprint 5 (`closed`, datierter Nachtrag). Je Sprint 6 und 7 genau ein Verifizierer (F-30, F-15).
+
+**Keine Regel verletzt (belegt, Spec gelesen).** Beide einschlägigen Regeln hängen am Übergang `ready → in_progress` (`feature/en.md:89`, `sprint/en.md:66`), den F-15 in Sprint 5 hinter sich hat; keine der beiden Specs verlangt, dass ein Feature in `in_progress` in einem aktiven Sprint liegt. Einen Rückweg nach `ready` gibt es nicht (`feature/en.md:87`). Die Spec beschreibt nur den Wechsel des Felds `sprint` von null auf einen Wert, kein Umzielen; sie nennt auch keinen Auslöser, der Sprint 7 befördert, weil F-15 den Übergang `ready → in_progress` nicht mehr durchläuft. Der ausdrückliche Start über `sprint-execute` ist der einzige Weg.
+
+**Was vor `in_progress → done` wahr sein muss (`feature/en.md:90`).** acceptance-1 und -8 abgehakt; ihre Hooks nicht mehr `pending` (für -1 nur `passing`); Sprint 7 `active` oder `review`. Das Letzte setzt voraus, dass Sprint 7 der niedrigste geplante Sprint ist und kein anderer aktiv ist (`sprint/en.md:65-67`): Sprint 6 muss `review`, `closed` oder `cancelled` sein. Der Handlauf kann vorher bestehen; F-15 und R-19 bleiben bis dahin offen.
+
+**Wertsatz von Sprint 7 gegen acceptance-1.** Belegt: Größe, Fotolast, Export und Import deckt das Kriterium wörtlich; „wiederherstellen“ deckte es nur als „danach aktiv“, ohne Vergleich des Inhalts; Plattform-Admin, Testinstallation und Handlauf stehen nur im Hook. Die Planung hat den Wertsatz daraufhin auf „exportieren, importieren, danach aktiv“ eingeengt; acceptance-1 bleibt unverändert.
+
+**Schicksal der sechs Befunde des ersten Laufs.** (1) Nachtrag der Entscheidung: erledigt. (2) „Sprint 5 enthält nur R-19“ bleibt richtiger Verlauf; „Sprint 6 trägt … dieses eine R-19-Feature“ ist überholt. (3) Abschlussbedingung an Sprint 6: ersetzt durch Sprint 7. (4) Hook nennt REQ-056 v1.9: offen, unverändert. (5) Überschneidung mit F-28: unverändert, Begründung im Abschnitt darüber. (6) F-29 bis F-31 ohne Treffer: unverändert.
+
+**Vom Agenten nicht geprüft (nicht belegt).** Runbook DE/EN, `values.yaml`, REQ-056 über die Versionszeile hinaus (auch AK-51), `.github/workflows`; die übrigen Feature-Dateien über ihr Frontmatter hinaus; der Git-Verlauf.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@8ed73f4c1
+  findings:
+    - kind: drift
+      target: project/features/tenant-archive-size-limits.md:411
+      resolution: revisit-after Betreiberentscheidung 2026-12-10 ist in F-15 und Sprint 5 nachgetragen
+      evidence: "'ohne bestandenen Handlauf schließt Sprint 5 nicht' (:411); ebenso die Sprint-5-Datei :65-66 und ihr Wertsatz :6 '…bis zu einer Archivgröße von etwa 500 MiB' (Nachweis laut :61-64 nur über F-15 acceptance-1). Im selben Change nachgetragen."
+    - kind: drift
+      target: project/features/tenant-archive-size-limits.md:401
+      resolution: proceed
+      evidence: "'Sprint 5 enthält nur R-19' (:401) und der Verweis auf die Sprint-5-Datei (:277) sind datierter Verlauf und bleiben richtig; Sprint 6 trägt R-27 und dieses eine R-19-Feature."
+    - kind: drift
+      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md
+      resolution: revisit-after Sprint 6 ist active
+      evidence: "in_progress -> done verlangt einen Sprint in active oder review (Feature-Spec §Lifecycle); Sprint 6 ist planned. Ein bestandener Handlauf kann F-15 bis zum Sprintstart nicht schließen. Den Spec-Wortlaut hat der Agent nicht gelesen (spec/project/feature/ fehlt im Repository)."
+    - kind: drift
+      target: project/features/tenant-archive-size-limits.md:104
+      resolution: proceed
+      evidence: "Der Hook zu acceptance-8 nennt 'REQ-056 v1.9'; die Spec steht bei Version 1.18 (REQ-056:11). AK-51 (:811) verlangt inzwischen auch die Datensatzprüfung, acceptance-9 und das Risiko (:378) nennen nur Archivleser und Objektprüfung."
+    - kind: overlap
+      target: F-28
+      resolution: proceed
+      evidence: "F-28 lässt offen, ob der Mandanten-Export HA-Entitäts-IDs weglässt; kein F-15-Kriterium betrifft REDACTED_FIELDS (tenant_export_engine.py:437-439). Begründung in den Consistency notes."
+    - kind: clean
+      target: F-29, F-30, F-31
+      resolution: proceed
+      evidence: "Kein Treffer für tenant_export_service/-engine, REDACTED_FIELDS, values.yaml oder REQ-056 in den drei Dateien."
+```
+
 ## Risks
 
 - Das Speicherlimit des Workers ist seit der Betreiberentscheidung vom 2026-12-05 3 GiB (REQ-056 v1.10, AK-54). Seit dem Review vom 2026-12-05 prüft das Zurücklesen des Exports die Objekte in Blöcken, ohne sie zu behalten (gemessen +4 MiB statt +203 MiB für 200 MiB Fotos), und der Import ersetzt die Objekte beim Entfernen der Metadaten einzeln statt in einer zweiten Kopie (+203 MiB statt +402 MiB). Der Import hält die Objekte aber weiter einmal im Speicher, dazu die eingelesenen Datensätze (rund das 5,4-Fache ihrer Bytes, an der Lesegrenze von 128 MiB rund 700 MiB). Zwei gleichzeitige Importe an der Grenze mit Datensätzen an der Lesegrenze brauchen rund 2,9 GiB; das fassen die 3 GiB. Was bleibt: Gemessen ist mit synthetischen Archiven, nicht mit dem Handlauf; ein Import mehr als `--concurrency` oder eine größere Importgrenze ohne angehobenes Limit beendet den Worker wieder per OOM (der Chart-Contract fängt Letzteres für die mitgelieferten Werte).
@@ -429,6 +529,16 @@ Vierte Runde am selben Tag:
   - **Speicherbasiert lassen:** Der Halbsatz „das Speicherlimit des Backends wächst nicht“ gilt nur dem Wert nach; der Upload belegt bis zu einem Viertel des Limits.
   - **`/tmp` auf Disk legen:** Der Arbeitsspeicher bleibt frei; das Chart braucht ein Volume mit Platz auf dem Knoten.
   - **Entschieden 2026-11-27: `/tmp` des Backends auf Disk legen** (acceptance-7). Für den Worker siehe „Offene Punkte“.
+
+## Betreiberentscheidungen 2026-12-10 (dritte Runde)
+
+- **Der Wertsatz von Sprint 7 ist bestätigt:** „Plattform-Admins exportieren einen fotolastigen Garten von rund 500 MiB und importieren das Archiv wieder; der importierte Garten ist danach aktiv – belegt durch einen Handlauf mit den mitgelieferten Helm-Werten.“ acceptance-1 bleibt der Wertnachweis und unverändert.
+
+Im selben Change, ohne Betreiber: Der Hook zu acceptance-8 nannte „REQ-056 v1.9“; die Spec steht bei v1.18 (`REQ-056:11`). Der Hook nennt jetzt den Stand v1.18. Kein Kriterium ist geändert; ein Konsistenzlauf ist dafür nicht nötig (Hook-Text, kein Kernwortlaut). Offen bleibt im Review zu acceptance-8, ob acceptance-9 und das Risiko „Rückleseprüfung“ die mit v1.14 erweiterte Datensatzprüfung nennen müssen.
+
+## Betreiberentscheidungen 2026-12-10 (vierte Runde)
+
+- **Start von Sprint 7.** Wenn der Handlauf terminiert ist, wird Sprint 7 von Hand auf `active` gesetzt, mit einem datierten Vermerk der Abweichung von der Sprint-Spec (sie kennt als Start nur `ready → in_progress`, und F-15 ist seit Sprint 5 `in_progress`). Das ist der vereinbarte Weg; Einzelheiten in der Sprint-Datei. Kein Kriterium ist geändert.
 
 ## Offene Punkte (Stand 2026-11-28)
 
