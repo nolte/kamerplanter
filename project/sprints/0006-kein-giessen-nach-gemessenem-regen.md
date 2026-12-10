@@ -64,6 +64,20 @@ Standorts als „heute“ des Bedarfs bei unverändertem UTC-Datum des
 Bedarfsdatensatzes (`acceptance-3`) und das Mapping mit Temperatur
 (`acceptance-7`, `-8`).
 
+**F-36 gestartet am 2026-12-11 auf Anweisung des Betreibers („F-36 starten“).**
+F-28 ist seit dem 2026-12-10 `done`. Vor dem Start ist FAO-56 Tabelle 12 an der
+Quelle abgelesen (die sechs belegten Zeilen im Code stimmen; `cucurbits`
+0,50 / 1,00 / 0,80 und `strawberry` 0,40 / 0,85 / 0,75 stehen fest), die
+Nacharbeit des letzten Konsistenzlaufs ist als widerrufliche Festlegung der
+Planung eingearbeitet, und zwei Konsistenzläufe (`469e5ae52`, `4d230eb04`)
+lassen keinen Gate-Blocker. `sprint-execute` hat F-36 auf `in_progress`
+gesetzt; der Sprint bleibt `active`, der Wertsatz ist unverändert. Weiter beim
+Betreiber und nicht blockierend: die Hülsenfrucht-Variante (sperrt nur
+`legumes`; Empfehlung der Planung „Beans, green“ 0,50 / 1,05 / 0,90), die
+Namensvarianten zwischen Steckbrief und Seed (sechs Arten, darunter Möhre und
+Weißkohl, blieben ohne Typ) und die Ortstypen `room` und `building`.
+Einzelheiten in der Feature-Datei.
+
 Umsetzungsreihenfolge: **F-28 → F-36 → F-29 → F-31 → F-30**, seriell. Begründung aus den
 Abhängigkeiten der Feature-Dateien:
 
@@ -245,7 +259,7 @@ Vortags.
 ## Features
 
 - [F-28](../features/site-rain-sensor.md) — status: done
-- [F-36](../features/species-kc-plant-type-stage.md) — status: ready
+- [F-36](../features/species-kc-plant-type-stage.md) — status: in_progress
 - [F-29](../features/soil-water-balance.md) — status: ready
 - [F-31](../features/water-balance-widget.md) — status: ready
 - [F-30](../features/rain-deferred-watering-reminder.md) — status: ready
@@ -266,7 +280,7 @@ Vortags.
 
 ## Risks
 
-- **F-36 hängt an Zahlen, die noch an der Quelle zu prüfen sind.** Die FAO-56-Werte des Reviews stammen aus dem Gedächtnis des Reviewers; die Zeile `legumes` ist bis zur Wahl der Variante gesperrt (offen, nicht blockierend). F-36 `acceptance-1` und `-3` ersetzen Sätze in REQ-037 v1.4 („kein Pflanzentyp-Feld“).
+- **F-36: Die FAO-56-Zahlen sind seit dem 2026-12-11 an der Quelle abgelesen** und stimmen mit denen des Reviews überein; der Bericht des Reviews unter `spec/analysis/` steht noch aus. Die Zeile `legumes` ist bis zur Wahl der Variante gesperrt (offen, nicht blockierend). F-36 `acceptance-1` und `-3` ersetzen Sätze in REQ-037 v1.4 („kein Pflanzentyp-Feld“).
 - **Kriterien ruhen auf widerruflichen Festlegungen der Planung.** Die Konsistenzläufe der fünften Runde (2026-12-10) lassen bei keinem der fünf Features einen Gate-Blocker; was sie als Nacharbeit nennen, steht in den Feature-Dateien unter „Consistency notes“ und „Offene Punkte“ und ist beim Start des jeweiligen Features zu lesen. Ein Widerruf am Kern eines Kriteriums verlangt einen weiteren Lauf.
 - **Rechnung ohne Prognose (F-30 `acceptance-3`).** Sie setzt am Speicherstand zu Beginn des Vortags auf; ein früherer Tag ohne Messwert, den die Bilanz mit der Prognose gefüllt hat, bleibt darin enthalten. Das ist die einzige Stelle, an der vorhergesagter Regen mittelbar eine Verschiebung stützen kann.
 - **Regen vom Vorabend im Rückfall.** Spät am Tag stehen bis zu zwei Kalendertage Regen gegen ein Tages-ETc (benanntes Risiko in F-29).
