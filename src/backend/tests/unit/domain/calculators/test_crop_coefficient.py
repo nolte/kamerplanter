@@ -1,7 +1,48 @@
-"""REQ-037 — unit tests for the crop-coefficient (Kc) resolution cascade."""
+"""REQ-037 — unit tests for the crop-coefficient (Kc) resolution cascade (§3.2)."""
 
-from app.common.enums import PlantCategory
-from app.domain.calculators.crop_coefficient import GLOBAL_DEFAULT_KC, KC_DEFAULTS, resolve_kc
+import pytest
+
+from app.common.enums import KcPlantType, KcStage, PlantCategory
+from app.domain.calculators.crop_coefficient import (
+    GLOBAL_DEFAULT_KC,
+    KC_CATEGORY_FALLBACK,
+    KC_DEFAULTS,
+    KcProfile,
+    resolve_kc,
+)
+
+
+class TestKcProfile:
+    def test_for_stage_reads_each_stage(self):
+        profile = KcProfile(0.3, 1.0, 0.6)
+        assert profile.for_stage(KcStage.INITIAL) == 0.3
+        assert profile.for_stage(KcStage.MID) == 1.0
+        assert profile.for_stage(KcStage.LATE) == 0.6
+
+    def test_for_stage_reads_a_stage_given_as_its_plain_value(self):
+        # A stage read back from storage is a plain string; it must not fall back to mid.
+        profile = KcProfile(0.3, 1.0, 0.6)
+        assert profile.for_stage("late") == 0.6  # type: ignore[arg-type]
+        assert profile.for_stage("initial") == 0.3  # type: ignore[arg-type]
+
+    def test_for_stage_rejects_an_unknown_stage(self):
+        with pytest.raises(ValueError, match="development"):
+            KcProfile(0.3, 1.0, 0.6).for_stage("development")  # type: ignore[arg-type]
+
+    def test_fao56_row_defaults_to_unsourced(self):
+        assert KcProfile(0.3, 1.0, 0.6).fao56_row is None
+
+    def test_every_plant_type_has_a_profile(self):
+        assert set(KC_DEFAULTS) == set(KcPlantType)
+
+    @pytest.mark.parametrize("plant_type", list(KcPlantType))
+    def test_every_profile_lies_within_the_fao56_range(self, plant_type):
+        profile = KC_DEFAULTS[plant_type]
+        for stage in KcStage:
+            assert 0.1 <= profile.for_stage(stage) <= 1.5
+
+    def test_every_category_fallback_lies_within_the_fao56_range(self):
+        assert all(0.1 <= kc <= 1.5 for kc in KC_CATEGORY_FALLBACK.values())
 
 
 class TestResolveKcCascade:
@@ -9,29 +50,76 @@ class TestResolveKcCascade:
         kc, source = resolve_kc(
             phase_kc=1.1,
             species_kc=0.9,
+            plant_type=KcPlantType.LAWN,
             plant_category=PlantCategory.OUTDOOR_VEGETABLE,
         )
         assert kc == 1.1
         assert source == "phase"
 
-    def test_species_wins_over_category(self):
-        kc, source = resolve_kc(species_kc=0.85, plant_category=PlantCategory.OUTDOOR_VEGETABLE)
+    def test_species_wins_over_plant_type_and_category(self):
+        kc, source = resolve_kc(
+            species_kc=0.85,
+            plant_type=KcPlantType.LAWN,
+            plant_category=PlantCategory.OUTDOOR_VEGETABLE,
+        )
         assert kc == 0.85
         assert source == "species"
 
-    def test_category_default_applies(self):
-        kc, source = resolve_kc(plant_category=PlantCategory.OUTDOOR_VEGETABLE)
-        assert kc == KC_DEFAULTS[PlantCategory.OUTDOOR_VEGETABLE]
+    @pytest.mark.parametrize(
+        ("stage", "expected"),
+        [(KcStage.INITIAL, 0.60), (KcStage.MID, 1.15), (KcStage.LATE, 0.80)],
+    )
+    def test_plant_type_resolves_at_each_stage(self, stage, expected):
+        kc, source = resolve_kc(plant_type=KcPlantType.VEGETABLE_FRUIT, stage=stage)
+        assert kc == expected
+        assert source == "plant_type_default"
+
+    def test_default_stage_is_mid(self):
+        kc, source = resolve_kc(plant_type=KcPlantType.BERRY)
+        assert kc == KC_DEFAULTS[KcPlantType.BERRY].mid == 1.05
+        assert source == "plant_type_default"
+
+    def test_explicit_plant_type_beats_category(self):
+        kc, source = resolve_kc(
+            plant_type=KcPlantType.CANNABIS,
+            stage=KcStage.INITIAL,
+            plant_category=PlantCategory.HERB,
+        )
+        assert kc == 0.40
+        assert source == "plant_type_default"
+
+    def test_explicit_plant_type_beats_category_fallback(self):
+        kc, source = resolve_kc(plant_type=KcPlantType.TREE, plant_category=PlantCategory.OUTDOOR_VEGETABLE)
+        assert kc == 0.95
+        assert source == "plant_type_default"
+
+    def test_herb_category_resolves_through_the_plant_type_table(self):
+        kc, source = resolve_kc(plant_category=PlantCategory.HERB)
+        assert kc == KC_DEFAULTS[KcPlantType.HERB].mid == 0.95
+        assert source == "plant_type_default"
+
+    def test_herb_category_honours_the_stage(self):
+        kc, _ = resolve_kc(plant_category=PlantCategory.HERB, stage=KcStage.INITIAL)
+        assert kc == 0.50
+
+    @pytest.mark.parametrize("category", sorted(KC_CATEGORY_FALLBACK))
+    def test_other_categories_resolve_from_the_fallback(self, category):
+        kc, source = resolve_kc(plant_category=category)
+        assert kc == KC_CATEGORY_FALLBACK[category]
         assert source == "category_default"
+
+    def test_category_fallback_ignores_the_stage(self):
+        kc, _ = resolve_kc(plant_category=PlantCategory.OUTDOOR_VEGETABLE, stage=KcStage.INITIAL)
+        assert kc == 1.05
 
     def test_global_default_when_nothing_resolves(self):
         kc, source = resolve_kc()
         assert kc == GLOBAL_DEFAULT_KC
         assert source == "global_default"
 
-    def test_unmapped_category_falls_through_to_global(self):
-        # Every PlantCategory is mapped, but a None category must fall through.
-        kc, source = resolve_kc(plant_category=None)
+    def test_no_category_falls_through_to_global(self):
+        kc, source = resolve_kc(plant_category=None, stage=KcStage.LATE)
+        assert kc == GLOBAL_DEFAULT_KC
         assert source == "global_default"
 
     def test_phase_kc_is_clamped_to_range(self):
@@ -42,3 +130,8 @@ class TestResolveKcCascade:
     def test_low_phase_kc_is_clamped(self):
         kc, _ = resolve_kc(phase_kc=0.0)
         assert kc == 0.1
+
+    def test_species_kc_is_clamped(self):
+        kc, source = resolve_kc(species_kc=2.0)
+        assert kc == 1.5
+        assert source == "species"

@@ -28,6 +28,26 @@ class PlantCategory(StrEnum):
     BULB_TUBER = "bulb_tuber"
 
 
+# Plant type and season stage of the crop-coefficient table (REQ-037 §2.1, KC_DEFAULTS).
+class KcPlantType(StrEnum):
+    VEGETABLE_LEAFY = "vegetable_leafy"
+    VEGETABLE_FRUIT = "vegetable_fruit"
+    VEGETABLE_ROOT = "vegetable_root"
+    HERB = "herb"
+    CANNABIS = "cannabis"
+    BERRY = "berry"
+    SHRUB = "shrub"
+    TREE = "tree"
+    LAWN = "lawn"
+    GREEN_MANURE = "green_manure"
+
+
+class KcStage(StrEnum):
+    INITIAL = "initial"
+    MID = "mid"
+    LATE = "late"
+
+
 class GrowthHabit(StrEnum):
     HERB = "herb"
     SHRUB = "shrub"
