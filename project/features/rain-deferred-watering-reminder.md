@@ -711,6 +711,12 @@ F-30 setzt F-28 und F-29 voraus. Keine offene Betreiberentscheidung blockiert `r
 - **Pflege-Widget (F-24).** Vermerk und Zurückholen im Pflege-Widget gehören in F-24, sobald es geplant wird.
 - **Umfang.** Neun Kriterien über zwei Aufgaben-Erzeuger; eine Teilung in „Pflege-Erinnerungen“ und „Gießplan-Aufgaben“ ist möglich.
 
+**Nachtrag 2026-12-10, aus dem Abschluss von F-28 (PR #3259, `5c54324d9`); beim Start von F-30 zu klären, kein Kriterium geändert:**
+
+- **Gleichzeitiger Wetterabruf und morgendliches Lesen.** Beide lesen den Bestand und schreiben danach, und es gibt keinen eindeutigen Index: Eine Aktualisierung kann verloren gehen, oder es entstehen zwei `observed`-Dokumente für denselben Tag. Mit der Kette zu lösen, die `read_measured_rain` erstmals aufruft.
+- **Mit der Kette zu entfernen:** der Hinweis „Noch nicht implementiert“ in `docs/{de,en}/user-guide/weather-sources.md` und der Eintrag für `read_measured_rain` in `_NOT_STARTED_BY_THE_APP` (`tests/unit/guards/test_every_task_is_scheduled_or_dispatched.py`).
+
+
 ## Festlegungen der Planung nach dem fünften Prüflauf (2026-12-10, widerruflich)
 
 - **Rückblick der Rechnung ohne Prognose (acceptance-3).** Sie beginnt am Speicherstand zu Beginn des Vortags. Ein früherer, mit der Prognose gefüllter Tag bleibt darin enthalten; das ist die einzige Stelle, an der vorhergesagter Regen mittelbar eine Verschiebung stützen kann. Engere Alternativen (weiter zurückrechnen, zweiter Speicherstand) sind beim Feature-Start zu prüfen.
