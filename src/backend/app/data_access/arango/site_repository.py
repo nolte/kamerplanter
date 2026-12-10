@@ -884,6 +884,42 @@ class ArangoSiteRepository(BaseArangoRepository[Site], ISiteRepository):
     def get_slot_by_key(self, key: SlotKey) -> Slot | None:
         return self._slots.get_by_key(key)
 
+    def get_slot_refs(self, slot_keys: Sequence[SlotKey], *, tenant_key: str) -> dict[str, dict[str, str]]:
+        """``slot_key`` → its ``{slot_id, location_key}`` for a page of plants, in one query (#3015).
+
+        The plant list read ``GET /slots/{key}`` once per slotted plant to label its rows. A slot carries no
+        ``tenant_key`` (#2107), so the tenant predicate sits on the site of the slot's location - the walk of
+        ``location_ownership.resolve_owned_slot``, which that route answers with. A slot of another tenant, a
+        slot without a location and a location without a site are left out, as that route answers them 404.
+        So is a stored slot without a usable ``slot_id`` (that route answers it 409): one unreadable slot
+        costs its row the label, not the tenant the page.
+        """
+        self._require_tenant_key(tenant_key, "get_slot_refs")
+        # A key is one path segment. ``DOCUMENT`` also resolves a full document id, so ``slots/<key>`` handed in
+        # as a key, or stored where a key belongs, would reach a document under a name the caller did not use.
+        keys = sorted({key for key in slot_keys if key and "/" not in key})
+        if not keys:
+            return {}
+        query = """
+        FOR slot IN DOCUMENT(@slot_ids)
+          FILTER slot != null AND IS_STRING(slot.slot_id) AND slot.slot_id != ""
+          FILTER IS_STRING(slot.location_key) AND slot.location_key != ""
+          LET location = DOCUMENT(@locations, slot.location_key)
+          FILTER location != null AND location._key == slot.location_key
+          FILTER IS_STRING(location.site_key) AND location.site_key != ""
+          LET site = DOCUMENT(@sites, location.site_key)
+          FILTER site != null AND site._key == location.site_key AND site.tenant_key == @tenant_key
+          RETURN {key: slot._key, slot_id: slot.slot_id, location_key: slot.location_key}
+        """
+        bind_vars: dict[str, Any] = {
+            "slot_ids": [f"{col.SLOTS}/{key}" for key in keys],
+            "locations": col.LOCATIONS,
+            "sites": col.SITES,
+            "tenant_key": tenant_key,
+        }
+        cursor = cast("Cursor", self._db.aql.execute(query, bind_vars=bind_vars))
+        return {row["key"]: {"slot_id": row["slot_id"], "location_key": row["location_key"]} for row in cursor}
+
     def create_slot(self, slot: Slot) -> Slot:
         created = self._slots.create(slot)
         if slot.location_key:

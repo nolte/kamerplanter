@@ -51,7 +51,7 @@ from app.domain.models.survival_stats import (
 from app.domain.services.location_ownership import require_owned_site
 from app.domain.services.propagation_service import PropagationService
 from app.domain.services.slot_occupancy import plants_standing_on, require_free_position
-from app.domain.services.species_visibility import readable_species
+from app.domain.services.species_visibility import readable_cultivar, readable_species
 
 if TYPE_CHECKING:
     from app.domain.services.overwintering_materializer import OverwinteringMaterializer
@@ -167,6 +167,17 @@ class PlantInstanceService:
         if self._run_repo is None or not plant_keys:
             return {}
         return self._run_repo.get_run_refs_for_plants(plant_keys, tenant_key=tenant_key)
+
+    def slot_refs_for_plants(self, slot_keys: list[str], *, tenant_key: str) -> dict[str, dict[str, str]]:
+        """``slot_key`` → the ``{slot_id, location_key}`` of the tenant's slots among ``slot_keys`` (#3015).
+
+        One read for a page of the plant list, which used to read every slot on its own to label its rows. A
+        key that is not a slot of the tenant is absent, so its row carries no slot label.
+        """
+        distinct = sorted(set(slot_keys))
+        if not distinct:
+            return {}
+        return self._site_repo.get_slot_refs(distinct, tenant_key=tenant_key)
 
     def list_all_plants(self, tenant_key: str) -> list[PlantInstance]:
         """Every plant of ``tenant_key``, page by page — for aggregates (#2025).
@@ -1473,11 +1484,16 @@ class PlantInstanceService:
             return None
         return readable_species(self._species_repo, species_key, tenant_key)
 
-    def resolve_cultivar(self, cultivar_key: str | None) -> Cultivar | None:
-        """Resolve a Cultivar key to its full model (for denormalized labels)."""
+    def resolve_cultivar(self, cultivar_key: str | None, *, tenant_key: str) -> Cultivar | None:
+        """Resolve a Cultivar key to its full model for a denormalized label, under the tenant.
+
+        The rule of :meth:`resolve_species` (#3015): a row may carry a cultivar key its tenant cannot read
+        (written before the reference was verified) - that resolves to ``None``, never to the name of
+        another tenant's private cultivar. Global, own and granted cultivars resolve.
+        """
         if not cultivar_key or not self._species_repo:
             return None
-        return self._species_repo.get_cultivar_by_key(cultivar_key)
+        return readable_cultivar(self._species_repo, cultivar_key, tenant_key)
 
     def validate_planting(self, slot_key: SlotKey, species_key: SpeciesKey, *, tenant_key: str) -> dict:
         """Rotation + companion verdict for a slot of ``tenant_key`` (#927).
