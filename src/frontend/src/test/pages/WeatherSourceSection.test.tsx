@@ -304,6 +304,11 @@ describe('WeatherSourceSection', () => {
           ...RAIN_CONFIG,
           hints: [
             { source_index: 0, field: 'sensor_mapping.precipitation_entity', code: 'unit_not_determinable' },
+            {
+              source_index: 0,
+              field: 'sensor_mapping.precipitation_yesterday_entity',
+              code: 'unit_missing_counts_as_millimetre',
+            },
             { source_index: 0, field: 'sensor_mapping.precipitation_entity', code: 'device_class_not_precipitation' },
           ],
         },
@@ -315,7 +320,10 @@ describe('WeatherSourceSection', () => {
     await user.click(screen.getByTestId('weather-save-button'));
     const hints = await screen.findByTestId('weather-entry-hints-0');
     expect(within(hints).getByTestId('weather-hint-0-unit_not_determinable')).toHaveTextContent(
-      /unit of "Precipitation \(mm\)" could not be determined.*no measurement is read/,
+      /unit of "Precipitation \(mm\)" could not be checked.*read as millimetres.*another unit, no measurement is read/,
+    );
+    expect(within(hints).getByTestId('weather-hint-0-unit_missing_counts_as_millimetre')).toHaveTextContent(
+      /reports no unit in Home Assistant.*counts as millimetres/,
     );
     expect(within(hints).getByTestId('weather-hint-0-device_class_not_precipitation')).toBeInTheDocument();
     expect(screen.queryByTestId('weather-entry-hints-1')).not.toBeInTheDocument();

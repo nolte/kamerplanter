@@ -3,11 +3,12 @@
 Pure, side-effect-free rules shared by every reader and writer of the measured daily rain sum
 (REQ-046 §3.5a):
 
-* :func:`rain_unit_verdict` — which units count as millimetres. ``mm``, ``l/m²`` and ``l/m2``
-  (1 l/m² = 1 mm), compared without regard to case and surrounding whitespace. Anything else
-  that is not empty is another unit; empty or absent is "not determinable". The bind check
-  (422 / hint) and every read of a rain helper (no millimetre unit → no precipitation written)
-  ask the same function.
+* :func:`rain_unit_verdict` / :func:`rain_unit_counts_as_millimetre` — which units count as
+  millimetres. ``mm``, ``l/m²`` and ``l/m2`` (1 l/m² = 1 mm), compared without regard to case
+  and surrounding whitespace. A helper for which Home Assistant delivers **no** unit (absent or
+  empty) also counts as millimetres (operator decision of 2026-12-10). Any other non-empty unit
+  is another unit. The bind check (422 / hint) and every read of a rain helper (another unit →
+  no precipitation written) ask the same functions.
 * :func:`precipitation_is_fresh` — the 6-hour rule for the current day, measured at the
   precipitation's own read time (``precipitation_read_at``; ``fetched_at`` for legacy records).
 * :func:`select_daily_weather` — the one choice per (site, day) that the irrigation demand and
@@ -34,17 +35,31 @@ MILLIMETRE_UNITS: frozenset[str] = frozenset({"mm", "l/m²", "l/m2"})
 #: decision A2 of 2026-11-27: fixed, not configurable).
 PRECIPITATION_MAX_AGE = timedelta(hours=6)
 
-RainUnitVerdict = Literal["millimetre", "other", "unknown"]
+RainUnitVerdict = Literal["millimetre", "other", "missing"]
 
 
 def rain_unit_verdict(unit: object) -> RainUnitVerdict:
-    """``millimetre`` for a millimetre unit, ``other`` for any other non-empty unit, ``unknown`` otherwise."""
+    """``millimetre`` for a millimetre unit, ``other`` for any other non-empty unit, ``missing`` otherwise.
+
+    ``missing`` keeps "Home Assistant delivered no unit" apart from a millimetre unit so the bind
+    check can say so in its hint; it counts as millimetres all the same
+    (:func:`rain_unit_counts_as_millimetre`).
+    """
     if unit is None:
-        return "unknown"
+        return "missing"
     normalised = str(unit).strip().casefold()
     if not normalised:
-        return "unknown"
+        return "missing"
     return "millimetre" if normalised in MILLIMETRE_UNITS else "other"
+
+
+def rain_unit_counts_as_millimetre(unit: object) -> bool:
+    """Whether a rain helper's value is read as millimetres: a millimetre unit or no unit at all.
+
+    Operator decision of 2026-12-10 (F-28 acceptance-2/-5): a helper for which Home Assistant
+    delivers no unit counts as millimetres; only another unit keeps its value out.
+    """
+    return rain_unit_verdict(unit) != "other"
 
 
 def precipitation_read_time(record: WeatherForecast) -> datetime | None:

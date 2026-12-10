@@ -137,9 +137,11 @@ class WeatherSourceEntryResponse(BaseModel):
 class WeatherSourceHintResponse(BaseModel):
     """A non-blocking finding of the save about one bound rain helper (F-28 acceptance-2).
 
-    ``code``: ``unit_not_determinable`` — the unit could not be read (Home Assistant not
-    reachable, entity unknown there or without a unit); the binding is kept, but no
-    measurement is read while the helper does not report millimetres.
+    ``code``: ``unit_missing_counts_as_millimetre`` — Home Assistant delivers the entity
+    without a unit; the binding is kept and its value counts as millimetres (operator
+    decision of 2026-12-10). ``unit_not_determinable`` — the unit could not be checked (no
+    Home Assistant client, Home Assistant not reachable, entity unknown there); the binding
+    is kept, and a later read writes nothing while the helper reports another unit.
     ``device_class_not_precipitation`` — the entity has no or another ``device_class``.
     """
 

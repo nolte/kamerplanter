@@ -122,11 +122,19 @@ class TestMeasurementBesideForecast:
         assert [(r.data_kind, r.source) for r in records] == [("forecast", "open-meteo")]
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(("value", "unit"), [(None, "mm"), (2.0, None), (2.0, "in")])
-    async def test_no_value_or_no_millimetre_unit_gives_no_measurement(self, value, unit) -> None:
+    @pytest.mark.parametrize(("value", "unit"), [(None, "mm"), (2.0, "in")])
+    async def test_no_value_or_another_unit_gives_no_measurement(self, value, unit) -> None:
         records = await _resolver(_client(value, unit)).resolve_daily(_site(), _config())
 
         assert [(r.data_kind, r.source) for r in records] == [("forecast", "open-meteo")]
+
+    @pytest.mark.asyncio
+    async def test_no_unit_gives_a_measurement_in_millimetres(self) -> None:
+        """Operator decision of 2026-12-10: a helper without a unit counts as millimetres."""
+        records = await _resolver(_client(2.0, None)).resolve_daily(_site(), _config())
+
+        observed = [r for r in records if r.data_kind == "observed"]
+        assert [r.precipitation_mm for r in observed] == [2.0]
 
     @pytest.mark.asyncio
     async def test_no_ha_token_skips_the_measurement_only(self) -> None:

@@ -12,8 +12,9 @@ records — never a forecast, never any other value:
   the 6-hour rule of the demand.
 
 A helper whose entity is not granted to the site's tenant is not read (MT-015, the same rule as
-the fetch). A missing value, a unit that is not millimetres (``read_rain_helper_mm``) or an
-unreachable Home Assistant leaves that helper's record as it was. Whether anything runs after
+the fetch). A missing value, a unit other than millimetres (``read_rain_helper_mm``; a helper
+without any unit counts as millimetres, operator decision of 2026-12-10) or an unreachable Home
+Assistant leaves that helper's record as it was. Whether anything runs after
 this step (demand, deferral, dispatch) is not decided here — the chain is F-30's.
 
 Source code is English only (NFR-003); no entity id reaches a log.

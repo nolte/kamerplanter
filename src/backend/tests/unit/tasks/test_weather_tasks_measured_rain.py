@@ -6,9 +6,11 @@ is replaced (it is imported lazily inside the tasks). No HTTP, no database.
 
 * acceptance-1: observed + forecast per (site, day) for all three weather-relevant site types;
   a later fetch of the same day replaces the earlier measurement (nothing is summed).
-* acceptance-5: a rain helper without a value / millimetre unit writes no precipitation, keeps an
-  earlier sum with its read time (also when a temperature mapping rewrites the record), and
-  counts the site as written only when the run wrote a record for it — never as failed.
+* acceptance-5: a rain helper without a value or with a unit other than millimetres writes no
+  precipitation, keeps an earlier sum with its read time (also when a temperature mapping
+  rewrites the record), and counts the site as written only when the run wrote a record for it —
+  never as failed. A helper without any unit counts as millimetres (operator decision of
+  2026-12-10), in the fetch and in the morning read alike.
 * acceptance-8: the morning read (``read_measured_rain``) replaces yesterday's sum with
   "Regen gestern", reads today's sum, changes nothing else and fetches no forecast.
 * acceptance-9: an ungranted binding beside a public source is inert, the forecast runs and the
@@ -190,6 +192,19 @@ class TestObservedBesideForecast:
         assert forecast is not None and forecast.data_kind == "forecast"
         assert observed.precipitation_mm == 3.0
 
+    def test_a_helper_without_a_unit_is_written_as_millimetres(self, world) -> None:
+        """Operator decision of 2026-12-10: Home Assistant delivers no unit → the value counts as mm."""
+        module, state = world
+        state.ha.states[RAIN_TODAY] = {"value": 2.0, "unit": None}
+        state.add_site("s1", [_ha_entry(precipitation_entity=RAIN_TODAY), _public()])
+
+        _run(module)
+
+        observed = state.forecasts.get(site_key="s1", tenant_key=TENANT, day=_today(), source="ha_weather")
+        assert observed is not None
+        assert observed.precipitation_mm == 2.0
+        assert observed.precipitation_read_at == observed.fetched_at
+
     def test_a_later_fetch_of_the_same_day_replaces_the_measurement(self, world) -> None:
         module, state = world
         state.add_site("s1", [_ha_entry(precipitation_entity=RAIN_TODAY), _public()])
@@ -204,10 +219,8 @@ class TestObservedBesideForecast:
         assert len([r for r in state.forecasts.find_by_site("s1", TENANT) if r.source == "ha_weather"]) == 1
 
 
-class TestRainWithoutValueOrUnit:
-    @pytest.mark.parametrize(
-        "state_value", [{"value": None, "unit": "mm"}, {"value": 2.0, "unit": None}, {"value": 2.0, "unit": "in"}]
-    )
+class TestRainWithoutValueOrInAnotherUnit:
+    @pytest.mark.parametrize("state_value", [{"value": None, "unit": "mm"}, {"value": 2.0, "unit": "in"}])
     def test_beside_a_public_source_the_site_counts_as_written(self, world, state_value) -> None:
         module, state = world
         state.ha.states[RAIN_TODAY] = state_value
@@ -231,7 +244,7 @@ class TestRainWithoutValueOrUnit:
 
     def test_as_the_only_source_the_site_counts_neither_written_nor_failed(self, world) -> None:
         module, state = world
-        state.ha.states[RAIN_TODAY] = {"value": 2.0, "unit": None}
+        state.ha.states[RAIN_TODAY] = {"value": 2.0, "unit": "in"}
         state.add_site("s1", [_ha_entry(precipitation_entity=RAIN_TODAY)])
         state.add_site("s2", [_public()])
 
@@ -406,8 +419,8 @@ class TestMorningRead:
 
         assert state.forecasts.get(site_key="s1", tenant_key=TENANT, day=yesterday, source="ha_weather") == kept
 
-    @pytest.mark.parametrize("failure", ["down", "no_value", "no_unit"])
-    def test_ha_error_or_missing_value_writes_nothing_and_the_record_stays(self, world, failure: str) -> None:
+    @pytest.mark.parametrize("failure", ["down", "no_value", "other_unit"])
+    def test_ha_error_no_value_or_another_unit_writes_nothing_and_the_record_stays(self, world, failure: str) -> None:
         module, state = world
         self._site_with_both_helpers(state)
         yesterday = _today() - timedelta(days=1)
@@ -426,13 +439,28 @@ class TestMorningRead:
         elif failure == "no_value":
             state.ha.states = {RAIN_YESTERDAY: {"value": None, "unit": "mm"}, RAIN_TODAY: {"value": None, "unit": "mm"}}
         else:
-            state.ha.states = {RAIN_YESTERDAY: {"value": 3.0, "unit": None}, RAIN_TODAY: {"value": 1.0, "unit": None}}
+            state.ha.states = {RAIN_YESTERDAY: {"value": 3.0, "unit": "in"}, RAIN_TODAY: {"value": 1.0, "unit": "cm"}}
 
         result = module.read_measured_rain()
 
         assert result["written"] == 0
         assert state.forecasts.precipitation_writes == []
         assert state.forecasts.get(site_key="s1", tenant_key=TENANT, day=yesterday, source="ha_weather") == kept
+
+    def test_helpers_without_a_unit_are_written_as_millimetres(self, world) -> None:
+        """Operator decision of 2026-12-10: Home Assistant delivers no unit → the value counts as mm."""
+        module, state = world
+        self._site_with_both_helpers(state)
+        state.ha.states = {RAIN_YESTERDAY: {"value": 3.0, "unit": None}, RAIN_TODAY: {"value": 1.0, "unit": ""}}
+
+        result = module.read_measured_rain()
+
+        assert result["written"] == 2
+        yesterday = _today() - timedelta(days=1)
+        prev = state.forecasts.get(site_key="s1", tenant_key=TENANT, day=yesterday, source="ha_weather")
+        now = state.forecasts.get(site_key="s1", tenant_key=TENANT, day=_today(), source="ha_weather")
+        assert prev is not None and prev.precipitation_mm == 3.0
+        assert now is not None and now.precipitation_mm == 1.0
 
     def test_an_ungranted_helper_is_not_read(self, world) -> None:
         module, state = world

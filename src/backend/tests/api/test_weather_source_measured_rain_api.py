@@ -6,7 +6,8 @@ service over an in-memory allowlist (full mode and light mode).
 
 * acceptance-2: lead only (403), ungranted 422, light mode grants at bind, the millimetre units
   pass, other units 422 and — in light mode — leave no grant; same order on the test route;
-  unit not determinable → accepted with a hint naming the consequence; an existing granted
+  no unit → accepted as millimetres with a hint (operator decision of 2026-12-10); unit not
+  checkable (HA down, entity unknown, no client) → accepted with a hint; an existing granted
   binding in another unit fails the save; a missing/other ``device_class`` is a hint only.
 * acceptance-8: the second helper "Regen gestern" binds under the same rules, never alone.
 * acceptance-9: an unchanged, ungranted (imported) binding does not block a save in full mode
@@ -222,16 +223,32 @@ class TestBindRules:
         assert resp.status_code == 422
         assert world.granted() == frozenset()
 
+    @pytest.mark.parametrize("unit", [None, ""])
+    def test_no_unit_is_accepted_as_millimetres_with_a_hint(self, unit: str | None) -> None:
+        """Operator decision of 2026-12-10: Home Assistant answers without a unit → counts as mm."""
+        world = _World(granted={RAIN})
+        world.ha.attributes[RAIN] = _rain_attrs(unit)
+
+        resp = TestClient(world.app()).put(PUT, json=_body({"precipitation_entity": RAIN}))
+
+        assert resp.status_code == 200
+        assert resp.json()["hints"] == [
+            {
+                "source_index": 0,
+                "field": "sensor_mapping.precipitation_entity",
+                "code": "unit_missing_counts_as_millimetre",
+            }
+        ]
+        assert world.stored is not None
+
     @pytest.mark.parametrize(
         "ha_state",
-        ["down", "unknown_entity", "no_unit", "no_client"],
+        ["down", "unknown_entity", "no_client"],
     )
     def test_unit_not_determinable_is_accepted_with_a_hint(self, ha_state: str) -> None:
         world = _World(granted={RAIN})
         if ha_state == "down":
             world.ha.down = True
-        elif ha_state == "no_unit":
-            world.ha.attributes[RAIN] = _rain_attrs(None)
         elif ha_state == "no_client":
             world.ha = None  # type: ignore[assignment]
 
@@ -244,6 +261,7 @@ class TestBindRules:
             "field": "sensor_mapping.precipitation_entity",
             "code": "unit_not_determinable",
         } in hints
+        assert {hint["code"] for hint in hints} == {"unit_not_determinable"}
         assert world.stored is not None
 
     def test_an_existing_granted_binding_in_another_unit_fails_the_save(self) -> None:

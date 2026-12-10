@@ -1,9 +1,9 @@
 """F-28 — the Home Assistant weather adapter reads a rain helper only in millimetres.
 
-acceptance-5: Home Assistant delivers the unit with every value; only ``mm`` / ``l/m²`` /
-``l/m2`` write a precipitation, anything else (or no unit) writes none, and a record without
-any value is not produced. acceptance-4: the mode-B record is stamped with the site's local
-day. acceptance-2: no entity id reaches a log record of the adapter.
+acceptance-5: Home Assistant delivers the unit with every value; ``mm`` / ``l/m²`` / ``l/m2``
+and — operator decision of 2026-12-10 — no unit at all write a precipitation, any other unit
+writes none, and a record without any value is not produced. acceptance-4: the mode-B record
+is stamped with the site's local day. acceptance-2: no entity id reaches a log record of the adapter.
 """
 
 from __future__ import annotations
@@ -46,8 +46,24 @@ class TestUnitAtRead:
         assert record.data_kind == "observed"
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("unit", [None, "", "in", "cm", "mm/h"])
-    async def test_no_or_another_unit_writes_no_precipitation_and_no_empty_record(self, unit: str | None) -> None:
+    @pytest.mark.parametrize("unit", [None, "", "  "])
+    async def test_no_unit_counts_as_millimetres(self, unit: str | None) -> None:
+        """Operator decision of 2026-12-10: a helper without a unit is read as millimetres."""
+        adapter = HomeAssistantWeatherAdapter(_ha({"sensor.rain_today": {"value": 3.2, "unit": unit}}))
+
+        (record,) = await _fetch(adapter, _mapping_config(precipitation_entity="sensor.rain_today"))
+
+        assert record.precipitation_mm == 3.2
+        assert record.precipitation_read_at == record.fetched_at
+
+    def test_a_state_without_a_unit_key_counts_as_millimetres(self) -> None:
+        ha = _ha({"sensor.rain_today": {"value": 1.5}})
+
+        assert read_rain_helper_mm(ha, "sensor.rain_today", field="precipitation_entity") == 1.5
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("unit", ["in", "cm", "mm/h"])
+    async def test_another_unit_writes_no_precipitation_and_no_empty_record(self, unit: str) -> None:
         adapter = HomeAssistantWeatherAdapter(_ha({"sensor.rain_today": {"value": 3.2, "unit": unit}}))
 
         records = await _fetch(adapter, _mapping_config(precipitation_entity="sensor.rain_today"))

@@ -4894,10 +4894,11 @@
       "readOnlyEmpty": "No weather source is set up for this location yet. Your garden's lead can add one.",
       "gpsRequiredHint": "Weather sources can be configured for this location once GPS coordinates are stored.",
       "haEntitiesTechnicalOnly": "Only members with the “Technical” scope can pick Home Assistant entities. Ask someone with that scope to set up the source – an existing source stays unchanged.",
-      "rainHelperHint": "\"Precipitation\" is the rain total of the current day: a helper in Home Assistant with the unit mm (or l/m²) that resets at midnight. \"Rain yesterday\" is optional and holds the total of the closed previous day; Kamerplanter reads it in the morning. Without a millimetre unit no measurement is read.",
+      "rainHelperHint": "\"Precipitation\" is the rain total of the current day: a helper in Home Assistant with the unit mm (or l/m²) that resets at midnight. \"Rain yesterday\" is optional and holds the total of the closed previous day; Kamerplanter reads it in the morning. If the helper reports no unit, its value counts as millimetres; if it reports another unit, no measurement is read.",
       "yesterdayNeedsToday": "\"Rain yesterday\" can only be mapped together with \"Precipitation\".",
       "hint": {
-        "unit_not_determinable": "The unit of \"{{field}}\" could not be determined. The mapping is saved, but as long as the helper does not report a millimetre unit (mm or l/m²), no measurement is read.",
+        "unit_not_determinable": "The unit of \"{{field}}\" could not be checked because Home Assistant is not answering or does not know the helper. The mapping is saved. If the helper later reports mm, l/m² or no unit, its value is read as millimetres; if it reports another unit, no measurement is read.",
+        "unit_missing_counts_as_millimetre": "\"{{field}}\" reports no unit in Home Assistant. The mapping is saved and its value counts as millimetres – check that the helper really delivers a rain total in mm.",
         "device_class_not_precipitation": "\"{{field}}\" does not have the device_class \"precipitation\" in Home Assistant. The mapping is saved – check that the helper really delivers a rain total in millimetres."
       },
       "hintsTitle": "Notes on the rain measurement",

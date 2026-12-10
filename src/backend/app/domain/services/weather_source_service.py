@@ -116,8 +116,13 @@ class SavedWeatherSourceConfig(BaseModel):
     hints: list[WeatherSourceHint] = Field(default_factory=list)
 
 
-#: The unit of a bound rain helper could not be read; no measurement is read while it is not millimetres.
+#: The rain helper's unit could not be checked (Home Assistant unreachable, entity unknown or no
+#: client). The binding is saved; a later read writes the value as millimetres when the helper then
+#: reports a millimetre unit or no unit, and nothing when it reports another unit.
 HINT_UNIT_NOT_DETERMINABLE = "unit_not_determinable"
+#: Home Assistant delivers the rain helper without any unit; its value counts as millimetres
+#: (operator decision of 2026-12-10, F-28 acceptance-2).
+HINT_UNIT_MISSING = "unit_missing_counts_as_millimetre"
 #: The rain helper has no or another ``device_class`` than ``precipitation`` (accepted, F-28 acceptance-2).
 HINT_DEVICE_CLASS = "device_class_not_precipitation"
 #: The 422 code of a rain helper whose unit is not millimetres.
@@ -223,10 +228,10 @@ class WeatherSourceService:
 
         Home Assistant bindings (MT-015, F-28 acceptance-2/-9): a new or changed entity id
         must be granted (422); in light mode binding grants it, after the unit check. A rain
-        helper must report millimetres (another unit: 422; not determinable: accepted with a
-        hint). An unchanged binding whose grant is missing (an imported one) does not block
-        the save in full mode and is neither refused nor unit-checked: it stays without effect
-        until a platform admin grants it.
+        helper must not report a unit other than millimetres (another unit: 422; no unit: accepted
+        as millimetres with a hint; unit not checkable: accepted with a hint). An unchanged binding
+        whose grant is missing (an imported one) does not block the save in full mode and is
+        neither refused nor unit-checked: it stays without effect until a platform admin grants it.
         """
         site = self._load_owned_site(site_key, tenant_key)
         existing = self._config_repo.get_by_site(site_key, tenant_key)
@@ -316,7 +321,15 @@ class WeatherSourceService:
         return self._check_rain_units(checked, index=index)
 
     def _check_rain_units(self, references: Mapping[str, str | None], *, index: int) -> list[WeatherSourceHint]:
-        """Refuse a rain helper with a unit other than millimetres (422); hint on an unknown unit or device class."""
+        """Refuse a rain helper with a unit other than millimetres (422); hint on a missing or unchecked unit.
+
+        Operator decision of 2026-12-10: (a) Home Assistant answers and the helper carries no
+        ``unit_of_measurement`` → accepted, its value counts as millimetres (hint
+        :data:`HINT_UNIT_MISSING`); (b) the attributes cannot be read at all (no client, Home
+        Assistant unreachable, entity unknown) → accepted, the unit is not checked (hint
+        :data:`HINT_UNIT_NOT_DETERMINABLE`); a later read with another unit writes nothing.
+        A ``device_class`` other than ``precipitation`` is a hint only.
+        """
         hints: list[WeatherSourceHint] = []
         refused: list[str] = []
         for helper in RAIN_HELPER_FIELDS:
@@ -332,8 +345,8 @@ class WeatherSourceService:
             if verdict == "other":
                 refused.append(field)
                 continue
-            if verdict == "unknown":
-                hints.append(WeatherSourceHint(source_index=index, field=field, code=HINT_UNIT_NOT_DETERMINABLE))
+            if verdict == "missing":
+                hints.append(WeatherSourceHint(source_index=index, field=field, code=HINT_UNIT_MISSING))
             if attributes.get("device_class") != "precipitation":
                 hints.append(WeatherSourceHint(source_index=index, field=field, code=HINT_DEVICE_CLASS))
         if refused:

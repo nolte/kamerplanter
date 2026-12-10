@@ -10,8 +10,8 @@ shared :class:`HomeAssistantClient` (REST). Two confirmed modes:
   entities and produces at most one *current-conditions* record for the site's
   local day (``is_current_conditions=True``, ``data_kind="observed"``). Unmapped
   fields and ``unavailable`` / ``unknown`` states collapse to ``None``; a record
-  without any value is not produced. The rain helper (F-28) is read only with a
-  millimetre unit (:func:`read_rain_helper_mm`).
+  without any value is not produced. The rain helper (F-28) is read with a millimetre
+  unit or without any unit, never with another one (:func:`read_rain_helper_mm`).
 
 Requires a valid HA token (REQ-005). When HA is missing / off the resolver skips
 this source and falls back to the next prioritised one (degradation, never a
@@ -27,7 +27,7 @@ import structlog
 from app.common.datetimes import local_date
 from app.common.log_privacy import loggable_error
 from app.data_access.external.ha_client import HomeAssistantClient
-from app.domain.engines.measured_rain_engine import rain_unit_verdict
+from app.domain.engines.measured_rain_engine import rain_unit_counts_as_millimetre
 from app.domain.interfaces.weather_adapter import WeatherAdapter
 from app.domain.models.weather import HaSensorMapping, WeatherForecast, WeatherSourceHaConfig
 from app.domain.services.weather_adapter_registry import WeatherAdapterRegistry
@@ -160,9 +160,15 @@ class HomeAssistantWeatherAdapter(WeatherAdapter):
         # (acceptance-4): the measured daily sum is reset by its helper at local midnight
         # and pairs with the forecast record of the same calendar date. Before F-28 this
         # was the UTC day (#858), which let the frost warning see a temperature reading
-        # on the UTC ``today`` it filters by; for a mapping that binds temperature on a
-        # site west of UTC, the local day can now be the UTC day before for a few hours
-        # (F-28 acceptance-7 makes no promise for such a mapping).
+        # on the UTC ``today`` it filters by. Known consequence for a mapping that also
+        # binds temperature (F-28 acceptance-7 makes no promise for such a mapping): on a
+        # site west of UTC, from UTC midnight until local midnight the record's date is the
+        # UTC day before, so the readers that start their window at the UTC day — the frost
+        # summary (``sensor_service`` → ``evaluate_forecast_frost_warning``), the frost
+        # early warning and plant frost reason (``frost_forecast``), the season signal —
+        # do not see that evening's measured temperature; the widget rows (local day) do.
+        # East of UTC the record runs one day ahead of the UTC day for a few hours and is
+        # still inside a frost horizon of two or more days.
         precipitation = read_rain_helper_mm(self._ha, mapping.precipitation_entity, field="precipitation_entity")
         record = WeatherForecast(
             site_key="",
@@ -199,9 +205,10 @@ def read_rain_helper_mm(ha: HomeAssistantClient, entity_id: str | None, *, field
     """The daily rain sum a Home Assistant helper reports, in millimetres — or ``None``.
 
     F-28 acceptance-5: Home Assistant delivers the unit with every value
-    (``unit_of_measurement``), and only a millimetre unit (``mm``, ``l/m²``, ``l/m2``,
-    :func:`rain_unit_verdict`) yields a value. Without a unit, with another unit, with a
-    non-numeric or non-finite state or for an unknown entity, nothing is read. A
+    (``unit_of_measurement``). A millimetre unit (``mm``, ``l/m²``, ``l/m2``) and — operator
+    decision of 2026-12-10 — no unit at all yield the value as millimetres
+    (:func:`rain_unit_counts_as_millimetre`). With another unit, with a non-numeric,
+    negative or non-finite state or for an unknown entity, nothing is read. A
     transport error of Home Assistant propagates (``httpx.HTTPError``), so the caller
     decides whether it skips this helper or the whole source. Never logs the entity id.
     """
@@ -215,9 +222,8 @@ def read_rain_helper_mm(ha: HomeAssistantClient, entity_id: str | None, *, field
     value = state.get("value")
     if value is None or not math.isfinite(value) or value < 0:
         return None
-    verdict = rain_unit_verdict(state.get("unit"))
-    if verdict != "millimetre":
-        logger.info("ha_weather_rain_unit_not_millimetre", field=field, verdict=verdict)
+    if not rain_unit_counts_as_millimetre(state.get("unit")):
+        logger.info("ha_weather_rain_unit_not_millimetre", field=field)
         return None
     return float(value)
 

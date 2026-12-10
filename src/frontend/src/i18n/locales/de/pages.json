@@ -4894,10 +4894,11 @@
       "readOnlyEmpty": "Für diesen Standort ist noch keine Wetterquelle eingerichtet. Die Leitung deines Gartens kann eine hinzufügen.",
       "gpsRequiredHint": "Für diesen Standort können Wetterquellen konfiguriert werden, sobald GPS-Koordinaten hinterlegt sind.",
       "haEntitiesTechnicalOnly": "Home-Assistant-Entitäten auswählen können nur Mitglieder mit dem Recht „Technik“. Bitte eine Person mit diesem Recht, die Quelle einzurichten – eine bestehende Quelle bleibt unverändert.",
-      "rainHelperHint": "„Niederschlag“ ist die Regensumme des laufenden Tages: ein Helfer in Home Assistant mit der Einheit mm (oder l/m²), der um Mitternacht zurücksetzt. „Regen gestern“ ist optional und hält die Summe des abgeschlossenen Vortags; Kamerplanter liest ihn am Morgen. Ohne Millimeter-Einheit wird kein Messwert gelesen.",
+      "rainHelperHint": "„Niederschlag“ ist die Regensumme des laufenden Tages: ein Helfer in Home Assistant mit der Einheit mm (oder l/m²), der um Mitternacht zurücksetzt. „Regen gestern“ ist optional und hält die Summe des abgeschlossenen Vortags; Kamerplanter liest ihn am Morgen. Meldet der Helfer keine Einheit, zählt sein Wert als Millimeter; meldet er eine andere Einheit, wird kein Messwert gelesen.",
       "yesterdayNeedsToday": "„Regen gestern“ lässt sich nur zusammen mit „Niederschlag“ zuordnen.",
       "hint": {
-        "unit_not_determinable": "Die Einheit von „{{field}}“ ließ sich nicht feststellen. Die Zuordnung ist gespeichert, aber solange der Helfer keine Millimeter-Einheit (mm oder l/m²) meldet, wird kein Messwert gelesen.",
+        "unit_not_determinable": "Die Einheit von „{{field}}“ ließ sich nicht prüfen, weil Home Assistant gerade nicht antwortet oder den Helfer nicht kennt. Die Zuordnung ist gespeichert. Meldet der Helfer später mm, l/m² oder keine Einheit, wird sein Wert als Millimeter gelesen; meldet er eine andere Einheit, wird kein Messwert gelesen.",
+        "unit_missing_counts_as_millimetre": "„{{field}}“ meldet in Home Assistant keine Einheit. Die Zuordnung ist gespeichert und der Wert zählt als Millimeter – prüfe, ob der Helfer wirklich eine Regensumme in mm liefert.",
         "device_class_not_precipitation": "„{{field}}“ hat in Home Assistant nicht die device_class „precipitation“. Die Zuordnung ist gespeichert – prüfe, ob der Helfer wirklich eine Regensumme in Millimetern liefert."
       },
       "hintsTitle": "Hinweise zur Regenmessung",

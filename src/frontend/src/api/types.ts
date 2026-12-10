@@ -6687,7 +6687,10 @@ export interface WeatherSourceEntryResponse {
 }
 
 /** F-28: a non-blocking note on a saved rain helper (the binding was accepted). */
-export type WeatherSourceHintCode = 'unit_not_determinable' | 'device_class_not_precipitation';
+export type WeatherSourceHintCode =
+  | 'unit_not_determinable'
+  | 'unit_missing_counts_as_millimetre'
+  | 'device_class_not_precipitation';
 
 export interface WeatherSourceHint {
   /** Index of the entry in `sources`. */

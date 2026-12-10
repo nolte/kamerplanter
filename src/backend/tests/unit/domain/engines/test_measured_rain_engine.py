@@ -18,6 +18,7 @@ from app.domain.engines.measured_rain_engine import (
     active_source_priority,
     demand_day,
     precipitation_is_fresh,
+    rain_unit_counts_as_millimetre,
     rain_unit_verdict,
     select_daily_weather,
 )
@@ -76,8 +77,16 @@ class TestRainUnitVerdict:
         assert rain_unit_verdict(unit) == "other"
 
     @pytest.mark.parametrize("unit", [None, "", "   "])
-    def test_no_unit_is_not_determinable(self, unit: str | None) -> None:
-        assert rain_unit_verdict(unit) == "unknown"
+    def test_no_unit_is_missing(self, unit: str | None) -> None:
+        assert rain_unit_verdict(unit) == "missing"
+
+    @pytest.mark.parametrize(
+        ("unit", "counts"),
+        [("mm", True), ("l/m²", True), (None, True), ("", True), ("  ", True), ("in", False), ("mm/h", False)],
+    )
+    def test_counts_as_millimetre(self, unit: str | None, counts: bool) -> None:
+        """Operator decision of 2026-12-10: no unit counts as millimetres, another unit never does."""
+        assert rain_unit_counts_as_millimetre(unit) is counts
 
 
 class TestFreshness:
@@ -266,3 +275,31 @@ class TestActiveSourcePriority:
             site_key="s1", enabled=False, sources=[WeatherSourceEntry(source_name="dwd", kind="public")]
         )
         assert active_source_priority(config) == []
+
+    def test_without_a_configuration_every_stored_record_competes(self) -> None:
+        """No configuration: nothing can have become inactive, so the stored records are chosen."""
+        records = [_forecast("dwd"), _observed(rain=1.5)]
+        priority = active_source_priority(None)
+
+        selected = _select(records, priority=priority)
+
+        assert selected is not None
+        assert selected.weather.source == "dwd"
+        assert selected.precipitation_data_kind == "observed"
+        assert demand_day(records, current_day=DAY, source_priority=priority) == DAY
+
+    def test_with_a_disabled_configuration_no_record_is_chosen(self) -> None:
+        """acceptance-3 "Datensätze einer nicht mehr aktiven Quelle werden nicht gewählt": all are inactive."""
+        config = WeatherSourceConfig(
+            site_key="s1",
+            enabled=False,
+            sources=[
+                WeatherSourceEntry(source_name="open-meteo", kind="public"),
+                WeatherSourceEntry(source_name="ha_weather", kind="home_assistant"),
+            ],
+        )
+        records = [_forecast("open-meteo"), _observed(rain=1.5)]
+        priority = active_source_priority(config)
+
+        assert _select(records, priority=priority) is None
+        assert demand_day(records, current_day=DAY, source_priority=priority) is None
