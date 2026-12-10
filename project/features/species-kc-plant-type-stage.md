@@ -9,54 +9,34 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@c84e729de
+  agent_version: feature-consistency-reviewer@955e146e9
   findings:
-    - kind: overlap
-      target: F-29
-      resolution: proceed
-      evidence: "soil-water-balance.md:87 (acceptance-7, 'denselben Bedarf wie heute, Regressionstest mit festen Zahlen') und F-36 acceptance-6 (letzter Satz, species-kc-plant-type-stage.md:107) pinnen 'heute' am selben Aufruf (irrigation_tasks.py:138-149). F-29 acceptance-4 (:84) und F-36 acceptance-8 (:109) brauchen beide das Merkmal 'Kübel/Topf/Zelt-Ort'."
-      rationale: "F-29 baut Speicher und Vorausrechnung und nimmt den Kc als gegeben; F-36 ändert nur, welcher Kc in dieselbe Rechnung geht. Absatz in den Consistency notes."
-    - kind: overlap
-      target: F-35
-      resolution: proceed
-      evidence: "premature-bolting-phase-sequence.md:92 und :99 (acceptance-3, -10) und F-36 acceptance-4 (:105) führen je Art einen Wert vom Steckbrief in den Seed, mit idempotenter Migration. Die frühere Kopplung über die Phase bolting ist aufgelöst: bolting ist Kernrolle (phase_role_map.py:67) und hat in acceptance-5 den Eintrag mid."
-      rationale: "Verschiedene Felder, kein Kriterium deckt das andere; gemeinsam sind nur Dateien und Seed-Weg. Absatz in den Consistency notes."
-    - kind: prior-art
-      target: src/backend/app/domain/engines/phase_role_map.py:61
-      resolution: proceed
-      evidence: "CORE_PHASES hat 17 Mitglieder (:61-81); acceptance-5 nennt 7 initial + 6 mid + 2 late + ripening + dormancy = 17, jedes genau einmal, keines fehlt, keines fremd. core_phase() gibt einen unbekannten Namen unverändert zurück (:125-129), damit ist 'Kernrolle, die die Tabelle nicht kennt' in acceptance-7 prüfbar. _CORE_TO_EC_PHASE mit Guard (:96-122) bleibt die Vorlage."
-    - kind: drift
-      target: src/backend/app/common/enums.py:495
-      resolution: revisit-after Edit acceptance-8 (Soll-Ergebnis für Indoor-Standorte)
-      evidence: "WEATHER_RELEVANT_SITE_TYPES = {OUTDOOR, GREENHOUSE, BALCONY}; der Task iteriert nur diese (irrigation_tasks.py:63). Für indoor, windowsill und grow_tent entsteht heute kein Bedarfsdatensatz, 'dort bleibt der Kc, wie er heute ist' hat dort kein Objekt. Balkon erreicht den Task und fiele unter die Typ-Tabelle; das Kriterium nennt ihn nicht."
-    - kind: drift
-      target: src/backend/app/domain/calculators/crop_coefficient.py:27
-      resolution: revisit-after Edit acceptance-7 (Herkunft 'phase')
-      evidence: "KcSource kennt 'phase' und resolve_kc gibt den Phasen-Kc zuerst zurück (:61-62); REQ-037 §3.2 führt ihn als Priorität 1 (:331). acceptance-7 zählt 'in jedem Fall' vier Herkünfte auf, ohne 'phase'; acceptance-6 nennt nur den Vorrang der Art. Ob der bestehende Zweig bleibt, sagt weder ein Kriterium noch Entscheidung F eindeutig."
-    - kind: drift
-      target: src/backend/app/domain/models/irrigation_demand.py:42
-      resolution: revisit-after Edit acceptance-7/-8 (Träger der drei Vermerke, Umfang von 'unbelegt')
-      evidence: "Der Datensatz hat nur kc_used und kc_source: str (:41-42). 'Stufe angenommen', 'unbelegt' und 'Freiland-Kc' haben keinen Träger. Nach Entscheidung E sind auch alle Kategoriewerte unbelegt; ob jeder category_default-Datensatz den Vermerk trägt, sagt acceptance-7 nicht. F-31 acceptance-1 liefert keinen dieser Werte (water-balance-widget.md:68)."
-    - kind: drift
-      target: src/backend/app/domain/engines/phase_role_map.py:53
-      resolution: revisit-after Edit acceptance-1 (juvenile ist keine Kernrolle)
-      evidence: "acceptance-1 verlangt, in der Vertragstabelle 'Inhalt wie acceptance-5' die Einträge ripening, flushing, juvenile, bolting, bud_break als Festlegung zu kennzeichnen. juvenile ist ein erweiterter Name mit Kernrolle vegetative (:53), in einer Tabelle nach Kernrolle gibt es die Zeile nicht."
-    - kind: drift
-      target: src/backend/app/services/species_service.py:51
-      resolution: revisit-after Betreiberantwort 'Löschen des Pflanzentyps über die API; keiner passt als eigener Wert; Grundmenge der Steckbriefe' (acceptance-2, -4)
-      evidence: "acceptance-2 'setzbar … oder keinen' sagt nicht, ob das Zurücksetzen über die API verlangt ist (species_service.py:51-53). acceptance-4 'jeder Steckbrief' schließt Dokumente ein, die keine Art sind (drachenpalmen.md, fünf dahlia_*-Dateien unter spec/knowledge/plants/); Seed-Arten ohne Steckbrief haben kein Soll. acceptance-2 schreibt dreizehn Werte fest, acceptance-3 erlaubt, eine Zeile nicht aufzunehmen: was eine Art mit 'legumes' ohne Tabellenzeile rechnet, ist nicht gesagt."
-    - kind: drift
-      target: src/backend/app/domain/engines/phase_resource_resolver.py:145
-      resolution: proceed
-      evidence: "is_rest_phase( wird im Backend nur hier gelesen (:145, :198), nicht im Bedarfs-Task. Entscheidung B sagt 'die bestehende Ruhelogik entscheidet (dry_storage ohne Gießen)'; acceptance-6 liefert über Lesart 3 den Kc der Art oder Kategorie. Die Lesart ist in der Datei festgehalten und widerrufbar. Den in 'Risks' genannten Leser watering_volume_engine.py fand der Grep nicht."
-    - kind: drift
-      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:130
-      resolution: revisit-after Merge PR #3253
-      evidence: "Der Baum steht auf v1.3 (:10) mit acht Zeilen, 'berry / shrub' und 'lawn / green_manure' zusammengefasst, tree 0.45/0.95/0.70 (:130-139). KcPlantType, KcStage und plant_type_default gibt es im Backend nicht (0 Treffer in src/backend/app). acceptance-2, -3, -5, -6, -7 sind gegen diesen Baum nicht prüfbar."
-    - kind: drift
-      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md:176
-      resolution: proceed
-      evidence: "Beim Lauf nannte die Sprint-Datei 'F-36 sieben' Kriterien (:176), es sind neun; :38 und :169 führten die Zuordnung Phase → Stufe noch als offen. Im selben Change nachgezogen (Sprint-Datei, Nachtrag vierte Runde)."
+  - kind: overlap
+    target: F-29
+    resolution: proceed
+    evidence: soil-water-balance.md acceptance-7 (Regressionstest mit festen Zahlen) und acceptance-6 hier pinnen 'heute' am selben Aufruf (irrigation_tasks.py:138-140); F-29 acceptance-4 und acceptance-8 hier brauchen dasselbe Ortsmerkmal.
+    rationale: F-29 baut Speicher, Regenanrechnung und Vorausrechnung und nimmt den Kc als gegeben; F-36 ändert nur, welcher Kc in dieselbe Rechnung geht. Kein Kriterium deckt das andere. F-36 landet zuerst, F-29 schreibt seinen Regressionstest mit festem Kc und verwendet das Gefäß-Merkmal aus F-36.
+  - kind: overlap
+    target: F-35
+    resolution: proceed
+    evidence: premature-bolting-phase-sequence.md acceptance-3, -10 und acceptance-4 hier führen je Art einen Wert vom Steckbrief in den Seed, mit idempotenter Migration; bolting hat in acceptance-5 den Eintrag mid.
+    rationale: Verschiedene Felder (Pflanzentyp gegen Abschnitt 'Vorzeitiges Schossen'), kein Kriterium liefert, was das andere zusagt; gemeinsam sind nur Steckbriefe, Seed-Schemas und Lader. Die serielle Reihenfolge fängt den Dateikonflikt auf.
+  - kind: drift
+    target: project/features/species-kc-plant-type-stage.md (Festlegung 8)
+    resolution: proceed
+    evidence: Der Halbsatz 'bei mehreren Orten eines Runs gilt der vorsichtigere Fall' widersprach acceptance-8; nach dem Lauf gestrichen. Kein Kriterium und kein Hook ändert sich.
+  - kind: prior-art
+    target: src/backend/app/domain/models/bed_soil_hazard.py:38
+    resolution: proceed
+    evidence: CONTAINER_LOCATION_TYPES = {planter, tent, shelf} (:38), NON_BED_VESSEL_LOCATION_TYPES = {container} (:48); der Hook zu acceptance-8 verlangt ein eigenes Set, weil das bestehende tent enthält. WEATHER_RELEVANT_SITE_TYPES in enums.py:515.
+  - kind: prior-art
+    target: src/backend/app/domain/calculators/crop_coefficient.py:35
+    resolution: proceed
+    evidence: KcSource hat genau die fünf Werte aus acceptance-7; resolve_kc nimmt plant_type und stage schon an (:99-122), der Task übergibt beide nicht (irrigation_tasks.py:140). is_rest_phase wird nur in phase_resource_resolver.py:145 und :198 gelesen.
+  - kind: drift
+    target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:46
+    resolution: proceed
+    evidence: REQ-037 v1.4 sagt 'outdoor, greenhouse' (:46), acceptance-8 nennt auch den Balkon (wie enums.py:515); den Balkon zieht F-31 acceptance-6 nach. :20 und :158 sowie crop_coefficient.py:12 nennen noch 'R-27 / F-29' und 'kein Feld für den Pflanzentyp'; acceptance-1 ersetzt diese Sätze.
 ---
 
 ## Description
@@ -99,7 +79,7 @@ Anfang der Saison, für Obstbäume steigt er in der Hauptsaison. F-29
 - [ ] **acceptance-5** Die Zuordnung steht als eine Tabelle im Code, geschlüsselt nach der Kernrolle der Phase (`core_phase()`), nicht nach Phasennamen: `germination`, `seedling`, `rooting`, `hardening_off`, `acclimatization`, `repotting_recovery`, `bud_break` → `initial`; `vegetative`, `active_growth`, `maintenance`, `bolting`, `flowering`, `fruit_development` → `mid`; `senescence`, `flushing` → `late`; `ripening` → `late` für die einjährigen Typen (`vegetable_*`, `herb`, `cannabis`, `green_manure`, `cucurbits`, `legumes`) und `mid` für `tree`, `berry`, `shrub`, `lawn` und `strawberry`; `dormancy` → keine Stufe. Jede Kernrolle hat genau einen Eintrag, eine neue Kernrolle ohne Eintrag lässt einen Test scheitern, und Code und REQ-037 stimmen überein.
 - [ ] **acceptance-6** Für einen Run an einem Ort, an dem die Typ-Tabelle gilt (acceptance-8), dessen Art einen Pflanzentyp trägt und keinen eigenen Kc nennt, rechnet der Gießbedarf mit dem Tabellenwert aus Typ und Stufe der aktuellen Phase: in `initial` und `mid` mit dem Tabellenwert, in `late` mit dem Mittel aus `mid` und `late` der Tabelle. Steht die Pflanze in einer Ruhephase (Kernrolle `dormancy`, etwa `winter_rest`, `summer_rest`, `rest_phase`, `dry_storage`), gilt kein Typ-Kc: Der Kc ist dort wie heute der der Art, sonst der der Pflanzenkategorie, sonst der Standardwert. Ein Kc an der Art geht in jeder Phase vor. Für eine Art ohne Pflanzentyp bleibt der Bedarf, wie er heute ist (Wert der Pflanzenkategorie, Regressionstest mit festen Zahlen).
 - [ ] **acceptance-7** Hat ein Run mit bekanntem Pflanzentyp keine Phase oder eine Phase, deren Kernrolle die Tabelle nicht kennt (selbst angelegte Phase), rechnet der Gießbedarf mit der Stufe `mid`, nie mit `initial` oder `late`, und der Bedarfsdatensatz trägt den Vermerk „Stufe angenommen“, wenn der Kc aus der Typ-Tabelle stammt (nicht bei einem Kc der Art und nicht an einem Zelt-Ort); der Vorrang eines Kc an der Art (acceptance-6) bleibt davon unberührt, auch wenn dieser unter dem `mid`-Wert liegt. Der Bedarfsdatensatz nennt in `kc_source` die Herkunft des Kc mit einem der fünf bestehenden Werte (`phase`, `species`, `plant_type_default`, `category_default`, `global_default`); den bestehenden Zweig `phase` lässt F-36 unverändert, es stellt ihn nicht her und entfernt ihn nicht. Die Vermerke stehen in einem eigenen Feld des Bedarfsdatensatzes neben `kc_source`, als Liste aus einem festen Vokabular mit genau drei Einträgen: „Stufe angenommen“, „unbelegt“ und „Freiland-Kc“ (acceptance-8). „Unbelegt“ trägt jeder Datensatz, dessen Kc aus einem Wert ohne Quelle stammt: aus einer der Typzeilen `herb`, `cannabis`, `shrub`, `green_manure`, aus einem Wert je Pflanzenkategorie oder aus dem Standardwert; ein Kc von Art oder Phase trägt ihn nicht.
-- [ ] **acceptance-8** Die Typ-Tabelle gilt an wetterrelevanten Standorten (Freiland, Gewächshaus, Balkon), ausgenommen Zelt-Orte. Indoor-Standorte (`indoor`, `windowsill`, `grow_tent`) erreichen die Bedarfsberechnung nicht: Für sie entsteht wie heute kein Bedarfsdatensatz, und F-36 ändert das nicht. Für einen Run an einem Zelt-Ort (Ortstyp `tent`) eines wetterrelevanten Standorts wird die Typ-Tabelle nicht angewandt; der Kc ist dort wie heute der der Art, sonst der der Pflanzenkategorie, sonst der Standardwert. Für einen Run in einem Gefäß (Ortstyp `planter`, `shelf` oder `container`) an einem wetterrelevanten Standort, auch auf dem Balkon, rechnet der Gießbedarf mit der Typ-Tabelle, und der Bedarfsdatensatz trägt den Vermerk „Freiland-Kc“, wenn der Kc aus der Typ-Tabelle stammt. Ein Run liegt an genau einem Ort; dessen Ortstyp entscheidet.
+- [ ] **acceptance-8** Die Typ-Tabelle gilt an wetterrelevanten Standorten (Freiland, Gewächshaus, Balkon), ausgenommen Zelt-Orte. Indoor-Standorte (`indoor`, `windowsill`, `grow_tent`) erreichen die Bedarfsberechnung nicht: Für sie entsteht wie heute kein Bedarfsdatensatz, und F-36 ändert das nicht. Für einen Run an einem Zelt-Ort (Ortstyp `tent`) eines wetterrelevanten Standorts wird die Typ-Tabelle nicht angewandt; der Kc ist dort wie heute der der Art, sonst der der Pflanzenkategorie, sonst der Standardwert. Für einen Run in einem Gefäß (Ortstyp `planter`, `shelf` oder `container`) an einem wetterrelevanten Standort, auch auf dem Balkon, rechnet der Gießbedarf mit der Typ-Tabelle, und der Bedarfsdatensatz trägt den Vermerk „Freiland-Kc“, wenn der Kc aus der Typ-Tabelle stammt. Ein Run liegt an höchstens einem Ort; dessen Ortstyp entscheidet, und ein Run ohne Ort erreicht die Bedarfsberechnung nicht.
 - [ ] **acceptance-9** Die Nutzerdoku zum Gießbedarf (DE + EN) beschreibt, dass der Bedarf dem Pflanzentyp und der Saisonstufe folgt, dass der Bedarfsdatensatz die Herkunft des Kc festhält, wo die Typ-Tabelle nicht gilt (Zelt-Orte; Indoor-Standorte haben keinen Gießbedarf aus dem Wetter) und was sich gegenüber vorher ändert (Beerensträucher: weniger Wasser am Anfang der Saison; Obstbäume: mehr in der Hauptsaison).
 
 ## Test hooks
@@ -236,6 +216,71 @@ consistency_check:
       evidence: "Die Kaskade Phase → Art → Kategorie → 0,8 (:61-67) und kc_source am Bedarfsdatensatz (irrigation_demand.py:42, irrigation_tasks.py:162) bestehen. Kein Seed setzt einen Phasen- oder Art-Kc (0 Treffer in migrations/), keine API nimmt einen an (species_service.py:55-58; phase_service.py:34)."
 ```
 
+### Re-run 2026-12-10, fünfte Runde (zwei Läufe)
+
+Erster Lauf gegen `b5060676a`: kein Gate-Blocker, keine Betreiberfrage sperrt `ready`; alle sechs `revisit-after` des zweiten Laufs erledigt; zwei Formulierungs-Reste (Mehr-Orte-Klausel in acceptance-8 ohne Gegenstand, „Stufe angenommen“ nur bei Kc aus der Typ-Tabelle), beide in `955e146e9` eingearbeitet. Zweiter Lauf gegen `955e146e9` (Block im Frontmatter): kein Gate-Blocker, `ready` haltbar. **Damit ist F-36 `ready` und in Sprint 6 gelistet; das Verdikt „bleibt draft“ der früheren Läufe ist überholt.**
+
+Nach dem zweiten Lauf nachgetragen und nicht mehr geprüft: Halbsatz zum Mehr-Orte-Fall in Festlegung (8) gestrichen; acceptance-8 sagt „höchstens ein Ort“ (ein Run ohne Ort erreicht die Bedarfsberechnung nicht).
+
+Nacharbeit beim Feature-Start: ein dritter Testfall „Gefäß im Gewächshaus“ für den Hook zu acceptance-8; ob die Ortstyp-Schlüssel `tent`, `planter`, `shelf`, `container` als Seed-Werte so existieren. Offen und nicht blockierend (Betreiber): Hülsenfrucht-Variante (sperrt nur `legumes`), Herkunft des Kc in der Oberfläche, Umbenennung von `vegetable_leafy`.
+
+Nicht geprüft: die übrigen Feature-Dateien außer Trefferzeilen, REQ-037 außerhalb `:1-179`, `phase_role_map.py`, Seed-Lader und Steckbriefe, FAO-56 Tabelle 12 an der Quelle.
+
+Block des vierten Laufs, bis zu diesem Lauf im Frontmatter, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@c84e729de
+  findings:
+    - kind: overlap
+      target: F-29
+      resolution: proceed
+      evidence: "soil-water-balance.md:87 (acceptance-7, 'denselben Bedarf wie heute, Regressionstest mit festen Zahlen') und F-36 acceptance-6 (letzter Satz, species-kc-plant-type-stage.md:107) pinnen 'heute' am selben Aufruf (irrigation_tasks.py:138-149). F-29 acceptance-4 (:84) und F-36 acceptance-8 (:109) brauchen beide das Merkmal 'Kübel/Topf/Zelt-Ort'."
+      rationale: "F-29 baut Speicher und Vorausrechnung und nimmt den Kc als gegeben; F-36 ändert nur, welcher Kc in dieselbe Rechnung geht. Absatz in den Consistency notes."
+    - kind: overlap
+      target: F-35
+      resolution: proceed
+      evidence: "premature-bolting-phase-sequence.md:92 und :99 (acceptance-3, -10) und F-36 acceptance-4 (:105) führen je Art einen Wert vom Steckbrief in den Seed, mit idempotenter Migration. Die frühere Kopplung über die Phase bolting ist aufgelöst: bolting ist Kernrolle (phase_role_map.py:67) und hat in acceptance-5 den Eintrag mid."
+      rationale: "Verschiedene Felder, kein Kriterium deckt das andere; gemeinsam sind nur Dateien und Seed-Weg. Absatz in den Consistency notes."
+    - kind: prior-art
+      target: src/backend/app/domain/engines/phase_role_map.py:61
+      resolution: proceed
+      evidence: "CORE_PHASES hat 17 Mitglieder (:61-81); acceptance-5 nennt 7 initial + 6 mid + 2 late + ripening + dormancy = 17, jedes genau einmal, keines fehlt, keines fremd. core_phase() gibt einen unbekannten Namen unverändert zurück (:125-129), damit ist 'Kernrolle, die die Tabelle nicht kennt' in acceptance-7 prüfbar. _CORE_TO_EC_PHASE mit Guard (:96-122) bleibt die Vorlage."
+    - kind: drift
+      target: src/backend/app/common/enums.py:495
+      resolution: revisit-after Edit acceptance-8 (Soll-Ergebnis für Indoor-Standorte)
+      evidence: "WEATHER_RELEVANT_SITE_TYPES = {OUTDOOR, GREENHOUSE, BALCONY}; der Task iteriert nur diese (irrigation_tasks.py:63). Für indoor, windowsill und grow_tent entsteht heute kein Bedarfsdatensatz, 'dort bleibt der Kc, wie er heute ist' hat dort kein Objekt. Balkon erreicht den Task und fiele unter die Typ-Tabelle; das Kriterium nennt ihn nicht."
+    - kind: drift
+      target: src/backend/app/domain/calculators/crop_coefficient.py:27
+      resolution: revisit-after Edit acceptance-7 (Herkunft 'phase')
+      evidence: "KcSource kennt 'phase' und resolve_kc gibt den Phasen-Kc zuerst zurück (:61-62); REQ-037 §3.2 führt ihn als Priorität 1 (:331). acceptance-7 zählt 'in jedem Fall' vier Herkünfte auf, ohne 'phase'; acceptance-6 nennt nur den Vorrang der Art. Ob der bestehende Zweig bleibt, sagt weder ein Kriterium noch Entscheidung F eindeutig."
+    - kind: drift
+      target: src/backend/app/domain/models/irrigation_demand.py:42
+      resolution: revisit-after Edit acceptance-7/-8 (Träger der drei Vermerke, Umfang von 'unbelegt')
+      evidence: "Der Datensatz hat nur kc_used und kc_source: str (:41-42). 'Stufe angenommen', 'unbelegt' und 'Freiland-Kc' haben keinen Träger. Nach Entscheidung E sind auch alle Kategoriewerte unbelegt; ob jeder category_default-Datensatz den Vermerk trägt, sagt acceptance-7 nicht. F-31 acceptance-1 liefert keinen dieser Werte (water-balance-widget.md:68)."
+    - kind: drift
+      target: src/backend/app/domain/engines/phase_role_map.py:53
+      resolution: revisit-after Edit acceptance-1 (juvenile ist keine Kernrolle)
+      evidence: "acceptance-1 verlangt, in der Vertragstabelle 'Inhalt wie acceptance-5' die Einträge ripening, flushing, juvenile, bolting, bud_break als Festlegung zu kennzeichnen. juvenile ist ein erweiterter Name mit Kernrolle vegetative (:53), in einer Tabelle nach Kernrolle gibt es die Zeile nicht."
+    - kind: drift
+      target: src/backend/app/services/species_service.py:51
+      resolution: revisit-after Betreiberantwort 'Löschen des Pflanzentyps über die API; keiner passt als eigener Wert; Grundmenge der Steckbriefe' (acceptance-2, -4)
+      evidence: "acceptance-2 'setzbar … oder keinen' sagt nicht, ob das Zurücksetzen über die API verlangt ist (species_service.py:51-53). acceptance-4 'jeder Steckbrief' schließt Dokumente ein, die keine Art sind (drachenpalmen.md, fünf dahlia_*-Dateien unter spec/knowledge/plants/); Seed-Arten ohne Steckbrief haben kein Soll. acceptance-2 schreibt dreizehn Werte fest, acceptance-3 erlaubt, eine Zeile nicht aufzunehmen: was eine Art mit 'legumes' ohne Tabellenzeile rechnet, ist nicht gesagt."
+    - kind: drift
+      target: src/backend/app/domain/engines/phase_resource_resolver.py:145
+      resolution: proceed
+      evidence: "is_rest_phase( wird im Backend nur hier gelesen (:145, :198), nicht im Bedarfs-Task. Entscheidung B sagt 'die bestehende Ruhelogik entscheidet (dry_storage ohne Gießen)'; acceptance-6 liefert über Lesart 3 den Kc der Art oder Kategorie. Die Lesart ist in der Datei festgehalten und widerrufbar. Den in 'Risks' genannten Leser watering_volume_engine.py fand der Grep nicht."
+    - kind: drift
+      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:130
+      resolution: revisit-after Merge PR #3253
+      evidence: "Der Baum steht auf v1.3 (:10) mit acht Zeilen, 'berry / shrub' und 'lawn / green_manure' zusammengefasst, tree 0.45/0.95/0.70 (:130-139). KcPlantType, KcStage und plant_type_default gibt es im Backend nicht (0 Treffer in src/backend/app). acceptance-2, -3, -5, -6, -7 sind gegen diesen Baum nicht prüfbar."
+    - kind: drift
+      target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md:176
+      resolution: proceed
+      evidence: "Beim Lauf nannte die Sprint-Datei 'F-36 sieben' Kriterien (:176), es sind neun; :38 und :169 führten die Zuordnung Phase → Stufe noch als offen. Im selben Change nachgezogen (Sprint-Datei, Nachtrag vierte Runde)."
+```
+
 ## Risks
 
 - **Voraussetzung PR #3253 (Issue #3160) — erfüllt.** `KcPlantType`, `KcStage`, `KC_DEFAULTS`, `KC_CATEGORY_FALLBACK` und die neue Signatur von `resolve_kc` stehen seit dem Merge vom 2026-12-10 (`20eb4e2a7`) auf `develop`.
@@ -295,4 +340,4 @@ Lesarten der Planung zu diesen Antworten, vor dem Start des jeweiligen Kriterium
   - **Grundmenge.** Ein Pflanzentyp wird für jeden Steckbrief gepflegt, aus dem eine Seed-Art erzeugt wird. Sammel- und Sortendokumente gehören nicht dazu. Seed-Arten ohne Steckbrief werden aufgelistet und blockieren nicht (acceptance-4).
   - **Weiter offen und nicht blockierend:** die Hülsenfrucht-Variante (sperrt nur die Zeile `legumes`), die Herkunft des Kc im Widget (Planungsstand: nicht in F-31), die Umbenennung von `vegetable_leafy`.
 
-Festlegungen der Planung vom 2026-12-10 (fünfte Runde), vom Betreiber an die Planung übertragen, jeweils die engere Lesart und vor dem Start des jeweiligen Kriteriums widerrufbar: (4) Ein neuer Typ ist erst mit seiner Tabellenzeile ein zulässiger Wert; bis dahin bleiben die betroffenen Arten ohne Typ (acceptance-2, -3). (5) Ein API-Aufruf, der das Feld nicht nennt, lässt den Pflanzentyp unverändert; nur ein ausdrückliches Leeren entfernt ihn (acceptance-2). (6) Die Zeile „Pflanzentyp“ steht in jedem Steckbrief der Grundmenge, auch wenn sie leer ist (acceptance-4). (7) `juvenile` hat keine eigene Tabellenzeile und folgt seiner Kernrolle `vegetative` (acceptance-1). (8) Indoor-Standorte: kein Bedarfsdatensatz wie heute; Zelt-Orte: Kaskade ohne Typ-Tabelle; Balkon wie Freiland; Gefäß ist der Ortstyp `planter`, `shelf` oder `container`; bei mehreren Orten eines Runs gilt der vorsichtigere Fall (acceptance-8). (9) Die Vermerke stehen in einem eigenen Feld mit drei festen Einträgen; „unbelegt“ gilt auch für jeden Kategoriewert und den Standardwert; `phase` bleibt als bestehende Herkunft unangetastet; „nie ein niedrigerer Wert“ gilt für die angenommene Stufe, nicht gegen den Vorrang des Art-Kc (acceptance-7).
+Festlegungen der Planung vom 2026-12-10 (fünfte Runde), vom Betreiber an die Planung übertragen, jeweils die engere Lesart und vor dem Start des jeweiligen Kriteriums widerrufbar: (4) Ein neuer Typ ist erst mit seiner Tabellenzeile ein zulässiger Wert; bis dahin bleiben die betroffenen Arten ohne Typ (acceptance-2, -3). (5) Ein API-Aufruf, der das Feld nicht nennt, lässt den Pflanzentyp unverändert; nur ein ausdrückliches Leeren entfernt ihn (acceptance-2). (6) Die Zeile „Pflanzentyp“ steht in jedem Steckbrief der Grundmenge, auch wenn sie leer ist (acceptance-4). (7) `juvenile` hat keine eigene Tabellenzeile und folgt seiner Kernrolle `vegetative` (acceptance-1). (8) Indoor-Standorte: kein Bedarfsdatensatz wie heute; Zelt-Orte: Kaskade ohne Typ-Tabelle; Balkon wie Freiland; Gefäß ist der Ortstyp `planter`, `shelf` oder `container`; ein Run liegt an höchstens einem Ort (acceptance-8). (9) Die Vermerke stehen in einem eigenen Feld mit drei festen Einträgen; „unbelegt“ gilt auch für jeden Kategoriewert und den Standardwert; `phase` bleibt als bestehende Herkunft unangetastet; „nie ein niedrigerer Wert“ gilt für die angenommene Stufe, nicht gegen den Vorrang des Art-Kc (acceptance-7).

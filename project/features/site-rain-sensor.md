@@ -9,47 +9,52 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@c84e729de
+  agent_version: feature-consistency-reviewer@955e146e9
   findings:
-    - kind: overlap
-      target: F-13
-      resolution: proceed
-      evidence: "weather-fetch-scheduling.md:81 (Erfolg je Lauf, mindestens ein Standort geschrieben), :82 (Status nennt 'Standorte mit Fehler'); weather_fetch.py:68-76; acceptance-9 (site-rain-sensor.md:128) beruft sich auf die 'Erfolgsregel aus F-13' je Standort."
-      rationale: "F-13 (done) legt Takt und Erfolgsregel fest; F-28 baut nichts davon neu, acceptance-9 stützt sich auf die Regel und ergänzt eine Zählung je Standort. Absatz in den Consistency notes."
-    - kind: overlap
-      target: F-29
-      resolution: proceed
-      evidence: "soil-water-balance.md:83 (6-h-Regel, 'letzter Messwert des Tages'), :84 (Rückfall: 'Regen gestern' aus F-28 acceptance-8 plus laufender Tag), :85 (Endstand des Vortags, unverändert; dort als Nacharbeit geführt)."
-      rationale: "Lieferbeziehung: F-28 schreibt die beiden Tagessummen, F-29 liest sie; die 6-h-Regel entsteht einmal in F-28. Absatz in den Consistency notes."
-    - kind: overlap
-      target: F-30
-      resolution: proceed
-      evidence: "site-rain-sensor.md:127 'der Versand ist hinter dieses Lesen gekettet' und Hook :139 gegen rain-deferred-watering-reminder.md:111 (Lesen → Bedarf → Verschiebung → Versand, Zeitgrenze als Sicherheitsnetz) und Hook :123. Im vorigen Block als drift geführt."
-      rationale: "Dieselbe Kettenklausel steht in beiden Features; F-28 liefert nur das erste Glied (Lesen), die Kette samt Zeitgrenze gehört F-30. Absatz in den Consistency notes."
-    - kind: drift
-      target: src/backend/app/tasks/weather_tasks.py:116
-      resolution: revisit-after Edit acceptance-9 (beobachtbare Größe für 'zählt für diesen Standort als fehlgeschlagen' nennen)
-      evidence: "sites_failed=len(outcome.errors) (:116), errors entstehen nur bei einer Exception (:238-241). Ein Standort mit nur nicht freigegebenem HA-Mapping liefert [] (weather_source_resolver.py:185-186, :205) und ist heute weder 'geschrieben' noch 'fehlgeschlagen' (:248-250). Die Erfolgsregel von F-13 gilt je Lauf, nicht je Standort (weather_fetch.py:68-76)."
-    - kind: drift
-      target: src/backend/app/domain/services/weather_source_service.py:189
-      resolution: revisit-after Edit acceptance-9 oder -2 (Speichern der Quellenliste mit importierter, nicht freigegebener Bindung)
-      evidence: "save_config prüft die Freigabe jeder HA-Quelle der ganzen Liste (:189-191, :263-271) und wirft 422 (ha_entity_grant_service.py:107-126). Nach einem Import ohne Freigabe kann die Leitung die Liste nicht speichern, auch nicht um eine öffentliche Quelle zu ergänzen, ohne das Mapping zu entfernen - gegen 'die Bindung bleibt erhalten'. Kein Kriterium nennt den Fall."
-    - kind: drift
-      target: src/backend/app/data_access/external/ha_client.py:223
-      resolution: revisit-after Edit acceptance-2 (Menge der angenommenen Einheiten; Light-Modus-Reihenfolge; Testroute)
-      evidence: "Die Einheit ist ein freier String ('unit': unit_of_measurement, :223; 404 → None :206-207; sonst raise :208). 'Erkennbar andere Einheit' hat nur das Beispiel Zoll; für 'l/m²', 'cm', 'mm/h' fehlt das erwartete Ergebnis. Weiter offen: require_granted trägt im Light-Modus die Freigabe vor der Einheitenprüfung ein (ha_entity_grant_service.py:110-113); Testroute (weather_source_service.py:349)."
-    - kind: prior-art
-      target: src/backend/app/api/v1/tenant_scoped/weather/schemas.py:121
-      resolution: proceed
-      evidence: "WeatherSourceConfigResponse (:121-126) und WeatherSourceEntryResponse (:113-118) tragen weder Hinweis noch Freigabezustand; GET und PUT geben dasselbe Modell (tenant_router.py:86-95, :133, :144), GET ist für jedes Mitglied offen (:136). Im Frontend kein Treffer für 'Freigabe fehlt'. Beide Flächen sind neu; 'units_hint' (:61, :110) ist ein anderes Feld der öffentlichen Quelle."
-    - kind: drift
-      target: src/backend/app/data_access/external/home_assistant_weather_adapter.py:150
-      resolution: revisit-after Edit acceptance-4 und -8 (Zuordnung lokaler Tag zu UTC-Tag; 'am Morgen'; acceptance-5 gegen einen reinen HA-Morgenlauf)
-      evidence: "forecast_date=today_utc() unverändert (:150, Kommentar :138-146). acceptance-4 (site-rain-sensor.md:123) und 'Datensatz des Vortags' / 'am Morgen' (:127) unverändert; acceptance-8 verweist weiter auf acceptance-5 'die Prognose wird unverändert geholt' (:124). Punkte 3 und 4 des dritten Laufs bestehen fort."
-    - kind: prior-art
-      target: src/backend/app/tasks/tenant_gate.py:85
-      resolution: proceed
-      evidence: "notifications.dispatch_due_care ist Beat (tasks/__init__.py:616-618) und in TENANT_WRITING_BEATS (:85); gekettete Tasks stehen in TENANT_WRITING_CHAINED_TASKS (:98-103), abgeleitet aus weather_tasks._dispatch_followups (:150-166). Die Morgenkette ist ein neuer Dispatch-Ort; die Guards sind mitzuziehen. weather_source_resolver._only_granted_entities (:121-149) und tenant_export_engine.py:212-214, :437-439 bleiben Pins für acceptance-9."
+  - kind: overlap
+    target: F-13
+    resolution: proceed
+    evidence: 'weather-fetch-scheduling.md:81 (Erfolg je Lauf: mindestens ein Standort geschrieben), :82 (Standorte mit Fehler); acceptance-9 zählt den Standort einmal je Lauf und lässt die Erfolgsregel aus F-13 unverändert.'
+    rationale: F-13 (done) besitzt Takt und Erfolgsregel; F-28 baut nichts davon neu, sondern füllt die vorhandene Zählung um einen Fall (HA-Mapping als einzige Quelle ohne Freigabe). Zusammenlegen scheidet aus, F-13 ist abgeschlossen.
+  - kind: overlap
+    target: F-29
+    resolution: proceed
+    evidence: soil-water-balance.md acceptance-3 (6-h-Regel), acceptance-4 ('Regen gestern' oder zuletzt gelesener Stand), acceptance-5 (Endstand des Vortags neu).
+    rationale: 'Lieferbeziehung: F-28 schreibt die beiden Tagessummen und baut die 6-h-Regel einmal, F-29 liest sie. F-28 bleibt ohne Bilanz lieferbar.'
+  - kind: overlap
+    target: F-30
+    resolution: proceed
+    evidence: 'acceptance-8: F-28 liefert nur das Lesen als aufrufbaren Schritt, Hook ''No chain or dispatch assertion here''; rain-deferred-watering-reminder.md acceptance-9 baut Kette und Zeitgrenze.'
+    rationale: Die Kettenklausel steht nur noch in F-30; F-28 liefert das erste Glied und ist vor F-30 abschließbar. Die Abgrenzung ist auf beiden Seiten gleich formuliert.
+  - kind: overlap
+    target: F-31
+    resolution: proceed
+    evidence: water-balance-widget.md acceptance-4 verweist auf Datumsgleichheit (F-28 acceptance-4) und höchste Priorität (F-28 acceptance-3).
+    rationale: F-31 verwendet zwei Auswahlregeln von F-28 für seinen Vergleich; die Regel entsteht einmal in F-28 und wird in F-31 gelesen, nicht neu gebaut.
+  - kind: drift
+    target: project/features/site-rain-sensor.md (acceptance-9)
+    resolution: revisit-after Edit acceptance-9 (welche Bindungen der Abruf auf die Einheit prüft; Fall 'Einheit beim Abruf nicht feststellbar')
+    evidence: '''Wird eine Bindung erst durch eine spätere Freigabe wirksam, schreibt der Abruf ihren Wert nur, wenn ihre Einheit als Millimeter gilt'' gegen acceptance-2 (Bindung ohne feststellbare Einheit wird angenommen). Der Abruf kennt heute nur die Freigabe (weather_source_resolver.py:121-149); die Einheit liegt bei jedem Lesen vor (ha_client.py:223).'
+  - kind: drift
+    target: src/backend/app/tasks/irrigation_tasks.py:64
+    resolution: revisit-after Edit acceptance-3 ('laufender Tag' als lokaler Tag des Standorts benennen oder UTC ausdrücklich belassen)
+    evidence: today = datetime.now(UTC).date() (:64); acceptance-4 legt den Messwert auf den lokalen Tag, acceptance-3 sagt nicht, welches 'heute' der Bedarf nimmt.
+  - kind: drift
+    target: project/features/site-rain-sensor.md (Offene Punkte, Risks)
+    resolution: revisit-after Edit der Abschnitte 'Offene Punkte' und 'Risks' (überholte Sätze)
+    evidence: Sätze zur nicht ausgeschriebenen Tageszuordnung und zu 'eigener Lauf oder Teil des Wetterabrufs' sind durch acceptance-4 und F-30 acceptance-9 überholt.
+  - kind: prior-art
+    target: src/backend/app/domain/models/weather.py:158
+    resolution: proceed
+    evidence: '''priority list — index 0 has the highest priority''; weather_source_resolver.py:177 filtert enabled. ''Höchste Priorität'' ist die Listenposition.'
+  - kind: prior-art
+    target: src/backend/app/domain/services/weather_source_service.py:349
+    resolution: proceed
+    evidence: Die Testroute ruft _require_granted_ha_entities (:349) vor dem HA-Client; require_granted trägt im Light-Modus die Freigabe ein (ha_entity_grant_service.py:110-113). Beide Stellen sind die Nähte für 'erst Einheit, dann Freigabe'.
+  - kind: drift
+    target: spec/req/REQ-046_Wetterdienst-Datenquellen.md:387
+    resolution: revisit-after Entscheidung der Planung 'Mapping mit Temperatur' (vor acceptance-7; betrifft auch das morgendliche Ersetzen in acceptance-8)
+    evidence: Aus früheren Läufen übernommen, in diesem Lauf nicht neu gelesen; das Ersetzen des ganzen Dokuments beim Upsert (base_repository.py:1195-1196) steht in keinem offenen Punkt für acceptance-8.
 ---
 
 ## Description
@@ -537,6 +542,62 @@ consistency_check:
       target: project/sprints/0006-kein-giessen-nach-gemessenem-regen.md:132
       resolution: proceed
       evidence: ":132 'F-28 acceptance-2 verlangt device_class: precipitation' und :133 'Regen zwischen dem letzten Abruf und Mitternacht geht … verloren (F-28, offener Punkt)' sind seit der dritten Runde überholt."
+```
+
+### Re-run 2026-12-10, fünfte Runde (zwei Läufe)
+
+Erster Lauf gegen `b5060676a`: kein Gate-Blocker; vier `revisit-after` (acceptance-8 Formulierung des Lesens, Light-Modus in acceptance-9 gegen -2, Testroute, lokaler Tag gegen UTC-Tag). Alle vier sind in `955e146e9` eingearbeitet. Zweiter Lauf gegen `955e146e9` (Block im Frontmatter): kein Gate-Blocker, keine Betreiberfrage sperrt den Start; die fünf nachgearbeiteten Stellen sind gegen F-13, F-29, F-30 und F-31 widerspruchsfrei.
+
+Nacharbeit beim Feature-Start (nicht mehr geprüft, das Limit von zwei Läufen ist erreicht): Einheitenprüfung beim Abruf und der Fall „Einheit nicht feststellbar“ (acceptance-9); welches „heute“ der Bedarf nimmt (acceptance-3, engere Lesart: lokaler Tag); überholte Sätze unter „Offene Punkte“ und „Risks“; Festlegung „Mapping mit Temperatur“ vor acceptance-7.
+
+Nicht geprüft: der Spec-Korpus (Fundstellen aus früheren Läufen übernommen), 31 der 36 Feature-Dateien, `weather_tasks.py`, `tenant_export_engine.py`, der Import-Schreibpfad, `home_assistant_weather_adapter.py`, das Frontend.
+
+Block des vierten Laufs, bis zu diesem Lauf im Frontmatter, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@c84e729de
+  findings:
+    - kind: overlap
+      target: F-13
+      resolution: proceed
+      evidence: "weather-fetch-scheduling.md:81 (Erfolg je Lauf, mindestens ein Standort geschrieben), :82 (Status nennt 'Standorte mit Fehler'); weather_fetch.py:68-76; acceptance-9 (site-rain-sensor.md:128) beruft sich auf die 'Erfolgsregel aus F-13' je Standort."
+      rationale: "F-13 (done) legt Takt und Erfolgsregel fest; F-28 baut nichts davon neu, acceptance-9 stützt sich auf die Regel und ergänzt eine Zählung je Standort. Absatz in den Consistency notes."
+    - kind: overlap
+      target: F-29
+      resolution: proceed
+      evidence: "soil-water-balance.md:83 (6-h-Regel, 'letzter Messwert des Tages'), :84 (Rückfall: 'Regen gestern' aus F-28 acceptance-8 plus laufender Tag), :85 (Endstand des Vortags, unverändert; dort als Nacharbeit geführt)."
+      rationale: "Lieferbeziehung: F-28 schreibt die beiden Tagessummen, F-29 liest sie; die 6-h-Regel entsteht einmal in F-28. Absatz in den Consistency notes."
+    - kind: overlap
+      target: F-30
+      resolution: proceed
+      evidence: "site-rain-sensor.md:127 'der Versand ist hinter dieses Lesen gekettet' und Hook :139 gegen rain-deferred-watering-reminder.md:111 (Lesen → Bedarf → Verschiebung → Versand, Zeitgrenze als Sicherheitsnetz) und Hook :123. Im vorigen Block als drift geführt."
+      rationale: "Dieselbe Kettenklausel steht in beiden Features; F-28 liefert nur das erste Glied (Lesen), die Kette samt Zeitgrenze gehört F-30. Absatz in den Consistency notes."
+    - kind: drift
+      target: src/backend/app/tasks/weather_tasks.py:116
+      resolution: revisit-after Edit acceptance-9 (beobachtbare Größe für 'zählt für diesen Standort als fehlgeschlagen' nennen)
+      evidence: "sites_failed=len(outcome.errors) (:116), errors entstehen nur bei einer Exception (:238-241). Ein Standort mit nur nicht freigegebenem HA-Mapping liefert [] (weather_source_resolver.py:185-186, :205) und ist heute weder 'geschrieben' noch 'fehlgeschlagen' (:248-250). Die Erfolgsregel von F-13 gilt je Lauf, nicht je Standort (weather_fetch.py:68-76)."
+    - kind: drift
+      target: src/backend/app/domain/services/weather_source_service.py:189
+      resolution: revisit-after Edit acceptance-9 oder -2 (Speichern der Quellenliste mit importierter, nicht freigegebener Bindung)
+      evidence: "save_config prüft die Freigabe jeder HA-Quelle der ganzen Liste (:189-191, :263-271) und wirft 422 (ha_entity_grant_service.py:107-126). Nach einem Import ohne Freigabe kann die Leitung die Liste nicht speichern, auch nicht um eine öffentliche Quelle zu ergänzen, ohne das Mapping zu entfernen - gegen 'die Bindung bleibt erhalten'. Kein Kriterium nennt den Fall."
+    - kind: drift
+      target: src/backend/app/data_access/external/ha_client.py:223
+      resolution: revisit-after Edit acceptance-2 (Menge der angenommenen Einheiten; Light-Modus-Reihenfolge; Testroute)
+      evidence: "Die Einheit ist ein freier String ('unit': unit_of_measurement, :223; 404 → None :206-207; sonst raise :208). 'Erkennbar andere Einheit' hat nur das Beispiel Zoll; für 'l/m²', 'cm', 'mm/h' fehlt das erwartete Ergebnis. Weiter offen: require_granted trägt im Light-Modus die Freigabe vor der Einheitenprüfung ein (ha_entity_grant_service.py:110-113); Testroute (weather_source_service.py:349)."
+    - kind: prior-art
+      target: src/backend/app/api/v1/tenant_scoped/weather/schemas.py:121
+      resolution: proceed
+      evidence: "WeatherSourceConfigResponse (:121-126) und WeatherSourceEntryResponse (:113-118) tragen weder Hinweis noch Freigabezustand; GET und PUT geben dasselbe Modell (tenant_router.py:86-95, :133, :144), GET ist für jedes Mitglied offen (:136). Im Frontend kein Treffer für 'Freigabe fehlt'. Beide Flächen sind neu; 'units_hint' (:61, :110) ist ein anderes Feld der öffentlichen Quelle."
+    - kind: drift
+      target: src/backend/app/data_access/external/home_assistant_weather_adapter.py:150
+      resolution: revisit-after Edit acceptance-4 und -8 (Zuordnung lokaler Tag zu UTC-Tag; 'am Morgen'; acceptance-5 gegen einen reinen HA-Morgenlauf)
+      evidence: "forecast_date=today_utc() unverändert (:150, Kommentar :138-146). acceptance-4 (site-rain-sensor.md:123) und 'Datensatz des Vortags' / 'am Morgen' (:127) unverändert; acceptance-8 verweist weiter auf acceptance-5 'die Prognose wird unverändert geholt' (:124). Punkte 3 und 4 des dritten Laufs bestehen fort."
+    - kind: prior-art
+      target: src/backend/app/tasks/tenant_gate.py:85
+      resolution: proceed
+      evidence: "notifications.dispatch_due_care ist Beat (tasks/__init__.py:616-618) und in TENANT_WRITING_BEATS (:85); gekettete Tasks stehen in TENANT_WRITING_CHAINED_TASKS (:98-103), abgeleitet aus weather_tasks._dispatch_followups (:150-166). Die Morgenkette ist ein neuer Dispatch-Ort; die Guards sind mitzuziehen. weather_source_resolver._only_granted_entities (:121-149) und tenant_export_engine.py:212-214, :437-439 bleiben Pins für acceptance-9."
 ```
 
 ## Risks

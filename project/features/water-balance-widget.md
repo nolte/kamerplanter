@@ -9,41 +9,37 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@c84e729de
+  agent_version: feature-consistency-reviewer@955e146e9
   findings:
-    - kind: overlap
-      target: F-30
-      resolution: proceed
-      evidence: "water-balance-widget.md:73 (Hook :82) und rain-deferred-watering-reminder.md:108 (Hook :120) ändern beide REQ-037 :463 (Abschnitt 'Autorisierung') und jetzt auch :509 (Definition of Done): F-31 die Standorttypen 'outdoor/greenhouse', F-30 den Zeitplan 'täglich um 06:40 UTC'."
-      rationale: "Zwei gemeinsame Zeilen, je verschiedene Satzteile; kein Feature baut, was das andere beschreibt. Der dritte Lauf nannte :509/:510 noch als getrennt, das stimmt für :509 nicht mehr. Absatz in den Consistency notes."
-    - kind: drift
-      target: F-36
-      resolution: revisit-after Betreiberentscheidung, ob das Widget Kc-Herkunft, 'Stufe angenommen', 'unbelegt' und 'Freiland-Kc' zeigt
-      evidence: "species-kc-plant-type-stage.md:108-109 legt vier Angaben an den Bedarfsdatensatz, :179 fragt nach dem Widget; water-balance-widget.md:68 zählt nur F-29-Angaben auf. kc_used und kc_source stehen schon heute am Modell (irrigation_demand.py:41-42) und fehlen in der Aufzählung. Kein Kriterium von F-36 betrifft Endpunkt oder Widget, deshalb keine Überschneidung."
-    - kind: drift
-      target: F-29
-      resolution: revisit-after Edit F-29 acceptance-12 (Speicherstand für heute; Methode/Qualität je Folgetag) und Festlegung Run-zu-Ort in F-29 oder F-31 acceptance-2
-      evidence: "soil-water-balance.md:92 hält 'je Folgetag ET0, ETc, Niederschlag mit Herkunft, Speicherstand und Netto-Bedarf' fest, weder Methode/Qualität noch den Speicherstand für heute; water-balance-widget.md:69 zeigt beides. Der Datensatz hängt am Run (irrigation_demand.py:32), Stufe, Grund und Regenexposition am Ort. L1 bis L3 des dritten Laufs bestehen unverändert."
-    - kind: drift
-      target: project/features/soil-water-balance.md:84
-      resolution: revisit-after Edit acceptance-2/-3 (welche Regenmenge die Zeile 'heute' eines Orts im Rückfall zeigt)
-      evidence: "soil-water-balance.md:84: im Rückfall zählen die Summe des abgeschlossenen Vortags und der am laufenden Tag gemessene Regen zusammen; :90 hält 'je Tag die … Regenmenge' fest. water-balance-widget.md:69 zeigt für solche Orte 'nur den heutigen Tag', :70 ein Herkunftskennzeichen je Tag. Ob die Zeile die Summe aus zwei Tagen oder nur den Wert von heute trägt, sagt kein Kriterium. Neu durch die Änderung an F-29."
-    - kind: prior-art
-      target: src/backend/app/domain/models/weather.py:53
-      resolution: proceed
-      evidence: "fetched_at steht am Tagesdatensatz; jeder Adapter setzt es je Abruf (open_meteo_weather_adapter.py:84, :104), upsert_daily ersetzt den Datensatz je (site_key, forecast_date, source) (weather_forecast_repository.py:26-28). Der bestehende Wetter-Endpunkt gibt es nicht heraus (sensor_service.py:484-495). Der Befund 'welcher Prognosestand gilt' des dritten Laufs ist damit erledigt."
-    - kind: drift
-      target: src/backend/app/data_access/external/dwd_weather_adapter.py:157
-      resolution: revisit-after Festlegung im REQ-037-Text (acceptance-6) und Ergänzung der Hooks zu acceptance-1/-4
-      evidence: "DWD fragt ab today_utc() (:157), Open-Meteo ab dem lokalen Tag (open_meteo_weather_adapter.py:66-67). Bei DWD kann der Datensatz von 'gestern' nach lokaler Mitternacht noch überschrieben werden; die Uhrzeit läge dann am Folgetag. Nach einem Quellenwechsel liegen zwei Datensätze mit je eigenem fetched_at vor (collections.py:2812). Kein Hook prüft Tagesgrenze, Quellenwechsel oder den Ausschluss von data_kind 'reanalysis' (nasa_power_weather_adapter.py:148)."
-    - kind: drift
-      target: src/backend/app/tasks/irrigation_tasks.py:95
-      resolution: revisit-after Edit acceptance-4 (Standort ohne Run)
-      evidence: "Ohne Run wird der Standort übersprungen (:95-98), es entsteht kein Bedarfsdatensatz; die Entfall-Regel 'an keinem Ort Regen angerechnet' (water-balance-widget.md:71) hat dafür kein Ergebnis, ebenso offen, ob acceptance-1 das Wertepaar von gestern dann liefert. L4 besteht."
-    - kind: prior-art
-      target: src/backend/app/api/v1/tenant_scoped/weather/tenant_router.py:160
-      resolution: proceed
-      evidence: "GET /sites/{site_key}/weather-forecast mit get_current_tenant (:163) und verify_site_owned (:178) unverändert; 0 Treffer für irrigation_demand/IrrigationDemand unter src/backend/app/api, 0 für waterBalance/Wasserbilanz unter src/frontend/src. sensor_service.py:458-462 filtert weiter ab dem UTC-Heute."
+  - kind: overlap
+    target: F-30
+    resolution: proceed
+    evidence: acceptance-6 hier und rain-deferred-watering-reminder.md acceptance-6 nennen beide REQ-037 :503 ('Autorisierung') und :549 (Definition of Done); F-31 ändert 'Kein eigener Endpunkt' und die Standorttypen, F-30 den Leser und 'täglich um 06:40 UTC'.
+    rationale: Zwei gemeinsame Zeilen, je verschiedene Satzteile; kein Feature baut, was das andere beschreibt. Ein gemeinsames Kriterium wäre schlechter, weil jedes Feature dann Spec-Text für nicht gebautes Verhalten prüfen müsste. F-30 ändert auf dem Stand von F-31 und darf dessen Satzteil nicht zurücksetzen.
+  - kind: drift
+    target: F-36
+    resolution: revisit-after Betreiberentscheidung, ob das Widget Kc-Herkunft und die Vermerke zeigt (offen, nicht blockierend)
+    evidence: species-kc-plant-type-stage.md acceptance-7 legt kc_source und ein Vermerk-Feld an den Bedarfsdatensatz; acceptance-1 hier schließt die Kc-Angaben aus der zugesagten Antwort aus. Kein Widerspruch; bei 'ja' ändern sich acceptance-1/-2.
+  - kind: drift
+    target: project/features/water-balance-widget.md (Hooks acceptance-1, -4)
+    resolution: revisit-after Edit der Hooks (Zwei-Quellen-Fall in den Service-Test von acceptance-1)
+    evidence: Den Fall 'zwei eingeschaltete Quellen' prüft nur der vitest-Hook zu acceptance-4; die Auswahl fällt serverseitig, der Service-Hook zu acceptance-1 spricht von 'the active source'.
+  - kind: drift
+    target: src/backend/app/domain/models/planting_run.py:124
+    resolution: proceed
+    evidence: '''location_key: str | None = None'': höchstens ein Ort. Runs ohne Ort liefert planting_run_repository.py:381 nicht; der Fall fällt in den Leerzustand (acceptance-2).'
+  - kind: drift
+    target: project/features/water-balance-widget.md (acceptance-2)
+    resolution: revisit-after Edit acceptance-2 (welcher Tag 'kein Bedarfsdatensatz' meint; Rückfall mit nur einer Regenmenge)
+    evidence: Offen, ob ein Datensatz von gestern bei ausgefallener Berechnung heute als vorhanden gilt; 'die beiden Regenmengen' steht gegen F-29 acceptance-4 (ohne Messwert des Vortags kein Eintrag).
+  - kind: drift
+    target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:185
+    resolution: proceed
+    evidence: Der Docstring in §2.2 nennt Balkon nicht und steht nicht im Hook zu acceptance-6; das Kriterium nennt §2.2 und deckt ihn inhaltlich.
+  - kind: prior-art
+    target: src/backend/app/tasks/irrigation_tasks.py:151
+    resolution: proceed
+    evidence: IrrigationDemand entsteht je Run mit demand_date=today (:151-171), ohne Run kein Datensatz (:95-98); Speicherstand, Folgetage, Grund und 'angerechnet' liefert erst F-29.
 ---
 
 ## Description
@@ -388,6 +384,56 @@ consistency_check:
       evidence: "DATA_KIND_COLOR forecast/observed/reanalysis (:15-19), Props source, dataKind, isCurrentConditions, size (:21-26) unverändert."
 ```
 
+### Re-run 2026-12-10, fünfte Runde (zwei Läufe)
+
+Erster Lauf gegen `b5060676a`: kein Gate-Blocker; drei `revisit-after` (Zeilenanker zu REQ-037 v1.4, mehrere eingeschaltete Prognosequellen, Run über mehrere Orte). Alle drei sind in `955e146e9` behandelt. Zweiter Lauf gegen `955e146e9` (Block im Frontmatter): kein Gate-Blocker, keine Betreiberfrage sperrt den Start; alle sieben Anker stimmen gegen REQ-037 v1.4.
+
+Nacharbeit beim Feature-Start (nicht mehr geprüft): der Zwei-Quellen-Fall gehört in den Service-Hook von acceptance-1; acceptance-2 – für welchen Tag „kein Bedarfsdatensatz“ gilt und die Zeile „heute“ mit nur einer Regenmenge; der Docstring REQ-037 `:185` im Hook zu acceptance-6. Offen und nicht blockierend (Betreiber): Kc-Herkunft und Vermerke im Widget.
+
+Nicht geprüft: die Wetter-Adapter, die Frontend-Vorlagen, REQ-045, REQ-046, REQ-053, das Review, 31 Feature-Dateien, die Aufbewahrung der Datensätze.
+
+Block des vierten Laufs, bis zu diesem Lauf im Frontmatter, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@c84e729de
+  findings:
+    - kind: overlap
+      target: F-30
+      resolution: proceed
+      evidence: "water-balance-widget.md:73 (Hook :82) und rain-deferred-watering-reminder.md:108 (Hook :120) ändern beide REQ-037 :463 (Abschnitt 'Autorisierung') und jetzt auch :509 (Definition of Done): F-31 die Standorttypen 'outdoor/greenhouse', F-30 den Zeitplan 'täglich um 06:40 UTC'."
+      rationale: "Zwei gemeinsame Zeilen, je verschiedene Satzteile; kein Feature baut, was das andere beschreibt. Der dritte Lauf nannte :509/:510 noch als getrennt, das stimmt für :509 nicht mehr. Absatz in den Consistency notes."
+    - kind: drift
+      target: F-36
+      resolution: revisit-after Betreiberentscheidung, ob das Widget Kc-Herkunft, 'Stufe angenommen', 'unbelegt' und 'Freiland-Kc' zeigt
+      evidence: "species-kc-plant-type-stage.md:108-109 legt vier Angaben an den Bedarfsdatensatz, :179 fragt nach dem Widget; water-balance-widget.md:68 zählt nur F-29-Angaben auf. kc_used und kc_source stehen schon heute am Modell (irrigation_demand.py:41-42) und fehlen in der Aufzählung. Kein Kriterium von F-36 betrifft Endpunkt oder Widget, deshalb keine Überschneidung."
+    - kind: drift
+      target: F-29
+      resolution: revisit-after Edit F-29 acceptance-12 (Speicherstand für heute; Methode/Qualität je Folgetag) und Festlegung Run-zu-Ort in F-29 oder F-31 acceptance-2
+      evidence: "soil-water-balance.md:92 hält 'je Folgetag ET0, ETc, Niederschlag mit Herkunft, Speicherstand und Netto-Bedarf' fest, weder Methode/Qualität noch den Speicherstand für heute; water-balance-widget.md:69 zeigt beides. Der Datensatz hängt am Run (irrigation_demand.py:32), Stufe, Grund und Regenexposition am Ort. L1 bis L3 des dritten Laufs bestehen unverändert."
+    - kind: drift
+      target: project/features/soil-water-balance.md:84
+      resolution: revisit-after Edit acceptance-2/-3 (welche Regenmenge die Zeile 'heute' eines Orts im Rückfall zeigt)
+      evidence: "soil-water-balance.md:84: im Rückfall zählen die Summe des abgeschlossenen Vortags und der am laufenden Tag gemessene Regen zusammen; :90 hält 'je Tag die … Regenmenge' fest. water-balance-widget.md:69 zeigt für solche Orte 'nur den heutigen Tag', :70 ein Herkunftskennzeichen je Tag. Ob die Zeile die Summe aus zwei Tagen oder nur den Wert von heute trägt, sagt kein Kriterium. Neu durch die Änderung an F-29."
+    - kind: prior-art
+      target: src/backend/app/domain/models/weather.py:53
+      resolution: proceed
+      evidence: "fetched_at steht am Tagesdatensatz; jeder Adapter setzt es je Abruf (open_meteo_weather_adapter.py:84, :104), upsert_daily ersetzt den Datensatz je (site_key, forecast_date, source) (weather_forecast_repository.py:26-28). Der bestehende Wetter-Endpunkt gibt es nicht heraus (sensor_service.py:484-495). Der Befund 'welcher Prognosestand gilt' des dritten Laufs ist damit erledigt."
+    - kind: drift
+      target: src/backend/app/data_access/external/dwd_weather_adapter.py:157
+      resolution: revisit-after Festlegung im REQ-037-Text (acceptance-6) und Ergänzung der Hooks zu acceptance-1/-4
+      evidence: "DWD fragt ab today_utc() (:157), Open-Meteo ab dem lokalen Tag (open_meteo_weather_adapter.py:66-67). Bei DWD kann der Datensatz von 'gestern' nach lokaler Mitternacht noch überschrieben werden; die Uhrzeit läge dann am Folgetag. Nach einem Quellenwechsel liegen zwei Datensätze mit je eigenem fetched_at vor (collections.py:2812). Kein Hook prüft Tagesgrenze, Quellenwechsel oder den Ausschluss von data_kind 'reanalysis' (nasa_power_weather_adapter.py:148)."
+    - kind: drift
+      target: src/backend/app/tasks/irrigation_tasks.py:95
+      resolution: revisit-after Edit acceptance-4 (Standort ohne Run)
+      evidence: "Ohne Run wird der Standort übersprungen (:95-98), es entsteht kein Bedarfsdatensatz; die Entfall-Regel 'an keinem Ort Regen angerechnet' (water-balance-widget.md:71) hat dafür kein Ergebnis, ebenso offen, ob acceptance-1 das Wertepaar von gestern dann liefert. L4 besteht."
+    - kind: prior-art
+      target: src/backend/app/api/v1/tenant_scoped/weather/tenant_router.py:160
+      resolution: proceed
+      evidence: "GET /sites/{site_key}/weather-forecast mit get_current_tenant (:163) und verify_site_owned (:178) unverändert; 0 Treffer für irrigation_demand/IrrigationDemand unter src/backend/app/api, 0 für waterBalance/Wasserbilanz unter src/frontend/src. sensor_service.py:458-462 filtert weiter ab dem UTC-Heute."
+```
+
 ## Risks
 
 - Stufe, Grund, „angerechnet“, Speicherstand und Folgetage kommen aus F-29, das Wertepaar von gestern aus F-28; F-31 steht in der Reihenfolge nach beiden und ist vorher nicht baubar, auch der Lese-Endpunkt (acceptance-1) nicht.
@@ -443,7 +489,7 @@ Der Betreiber hat die mechanische Nacharbeit aus den Konsistenzläufen an die Pl
 Keine offene Betreiberentscheidung blockiert den Start von F-31.
 
 - **Herkunft des Kulturkoeffizienten im Widget (aus F-36) — offen, nicht blockierend.** Planungsstand: nicht in F-31.
-- **Run über mehrere Orte — erledigt.** Ein Run liegt an genau einem Ort (`planting_run.py:124`); Stufe, Grund und Regenexposition folgen diesem Ort (F-29).
+- **Run über mehrere Orte — erledigt.** Ein Run liegt an höchstens einem Ort (`planting_run.py:124`); ohne Ort entsteht kein Bedarfsdatensatz (Leerzustand); Stufe, Grund und Regenexposition folgen diesem Ort (F-29).
 - **Drei oder vier Zeilen.** Das Widget zeigt heute und die Folgetage, die F-29 acceptance-12 festhält; die Zahl folgt dem Horizont dort und ist hier nicht eigens festgelegt.
 - **Ort des Widgets (acceptance-6).** REQ-037 nennt in der Definition of Done „Standort + Pflege-Dashboard“ (`:551`); diese Datei baut nur das Widget der Standort-Detailseite. acceptance-6 zieht die Spec nach dem nach, was gebaut ist.
 - **Bindung an F-29 (acceptance-2).** Das Widget zeigt Speicherstand und Folgetage und kommt nach F-29; Speicherstand für heute und Methode/Qualität je Folgetag sagt F-29 acceptance-12 seit der fünften Runde zu.

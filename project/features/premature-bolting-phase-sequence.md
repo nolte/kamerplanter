@@ -9,49 +9,37 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@c84e729de
+  agent_version: feature-consistency-reviewer@955e146e9
   findings:
-    - kind: overlap
-      target: F-19
-      resolution: proceed
-      evidence: "failure-cause-class.md:57 (done) sagt die Vorbelegung zu, 'wenn die Pflanze vorzeitig in die Schoss-Phase ging'; F-35 acceptance-6 weist sie über den Produktionsweg nach."
-      rationale: "F-35 baut die fehlende Voraussetzung (markierter Wechsel im Sequenz-Modell), nicht den Vorschlag ein zweites Mal. Absatz in den Consistency notes."
-    - kind: drift
-      target: src/backend/app/migrations/versions/v0040_repair_phase_bindings_and_placements.py:276
-      resolution: revisit-after Betreiberantwort 'offener Verlaufseintrag beim Umsetzen überschreiben oder abschließen und neu anlegen'
-      evidence: "v0040 überschreibt am offenen Eintrag phase_key, phase_name und entered_at (:276-289), legt keinen neuen an. acceptance-7: 'Bestehende Verlaufseinträge ... werden nicht umgeschrieben (Phase, Beginn und Markierung bleiben)'; acceptance-10: 'rückdatierter Beginn', nur 'abgeschlossene Einträge' geschützt; Risks: 'der Verlauf zeigt die alte weiter'. Nach der v0040-Mechanik verschwindet die Phase, in der die Pflanze stand, aus dem Verlauf."
-    - kind: drift
-      target: src/backend/app/domain/engines/phase_placement.py:118
-      resolution: revisit-after Edit acceptance-10 (Eintrag außerhalb des linearen Pfads ist kein Ziel der Umsetz-Regel)
-      evidence: "Abgeleitet: Der Lauf nach verstrichenen Tagen geht über alle Kandidaten der Zielsequenz (:118-127), v0040 übergibt alle Einträge (:179-189). Ein Schoss-Eintrag in der neuen Sequenz wäre Ziel; der Namensanker (:99-107) setzt eine Pflanze mit offener Phase 'bolting' dorthin, ohne Markierung. Kollidiert mit acceptance-8 (kein automatischer Lauf nach 'Schossen') und acceptance-7 (neuer Eintrag mit is_premature true)."
-    - kind: drift
-      target: src/backend/app/migrations/seed_data.py:399
-      resolution: proceed
-      evidence: "Bericht: expected = target or INDOOR_DEFAULT_SEQUENCE, Abweichung bei bound_to != expected (:399-400), Ausnahme nur manual (:384). Der Resolver liefert für annual/biennial None (phase_sequence_resolver.py:254-255). Vorbild für eine Kohorte nach Namen: _RUNNER_SPECIES (:67, :209-210). Kein Widerspruch im Kriterium, sondern Entwurfsarbeit: Resolver oder Bericht muss geändert werden."
-    - kind: prior-art
-      target: src/backend/app/domain/engines/phase_reachability.py:174
-      resolution: proceed
-      evidence: "KIND_FOREIGN_SEQUENCE (:174-178) entfällt für umgesetzte Pflanzen. Es bleibt für Pflanzen, die die Regel ablehnt: kein planted_on ohne Namenstreffer, älter als die ganze Sequenz, Pflanzdatum in der Zukunft (phase_placement.py:109-116, :129-132). Sie laufen nicht automatisch weiter (phase_service.py:467-469). Befund des dritten Laufs durch die Formulierung aufgelöst."
-    - kind: drift
-      target: spec/analysis/agrobiology-premature-bolting-review-3152.md:278
-      resolution: revisit-after Edit acceptance-3 (Regel für Radieschen und Knollenfenchel)
-      evidence: "acceptance-3 kennt zwei Regeln: 'Blatt- und Krautkulturen' und 'zweijährige Arten'. Radieschen (:278, einjährig, Erntegut Wurzel, species.yaml:962) und Knollenfenchel (:281, 'im Anbau einjährig', harvested_part bulb, species.yaml:656) fallen unter keine. 'Das Seed-Schema lehnt eine Angabe außerhalb dieser Regeln ab' hat für zwei der dreizehn Arten kein bestimmtes Ergebnis."
-    - kind: prior-art
-      target: spec/analysis/agrobiology-premature-bolting-review-3152.md:276
-      resolution: proceed
-      evidence: "Die dreizehn Namen in acceptance-3 entsprechen §2.2 :82-91, :93-95 und den dreizehn 'ja' in §4 :276-288 (:299). Lauch (:92, :290 'offen') fehlt zu Recht. Seed: species.yaml:607, :646, :724, :762, :924, :962, :1007, :1049, :1611; adventskalender.yaml:152; plant_info.yaml:158; lifecycles_outdoor.yaml:1676, :2516. Der Radieschen-Steckbrief heißt raphanus_sativus_var_sativus.md, die Seed-Art 'Raphanus sativus'."
-    - kind: prior-art
-      target: F-36
-      resolution: proceed
-      evidence: "species-kc-plant-type-stage.md:106 (acceptance-5): Tabelle nach Kernrolle, 'bolting' → mid; :102 führt bolting als Festlegung ohne Quelle. Kein gemeinsames Kriterium, gleiche Dateien (Steckbrief → Seed → Migration). F-36 führt F-35 als overlap/proceed, F-35 führt F-36 als prior-art: uneinheitlich, ohne Folge."
-    - kind: drift
-      target: spec/req/REQ-003_Phasensteuerung.md:1922
-      resolution: proceed
-      evidence: "E6 nennt vier Blattgemüse und eine 'conditional/photoperiod_based-Transition vegetative → bolting' (:1922-1925); E5 :1910-1911 passt zu acceptance-6; D1 plant bolting als Phase 5 (:1459), :1466 nennt sie 'optional'. Gewollte Abweichung; acceptance-1 zieht E6 vor dem Seed nach, D1 bleibt unberührt."
-    - kind: prior-art
-      target: src/backend/app/migrations/seed_lifecycles_outdoor.py:49
-      resolution: proceed
-      evidence: "_ensure_has_phase_sequence_edge prüft nur dieselbe Kante (:49-60) und legt sie ohne bound_by an (:62-63); v0040 behält je Art nur die letzte Kante (:130-133). Der Ausgangszustand 'zwei Bindungen' ist real; 'genau eine Bindung' hält nur, wenn Seed-Wert und Migrationsziel gleich sind."
+  - kind: overlap
+    target: F-19
+    resolution: proceed
+    evidence: failure-cause-class.md:57 (done) sagt die Vorbelegung zu, 'wenn die Pflanze vorzeitig in die Schoss-Phase ging'; failure_cause_engine.py:123-129 verlangt einen offenen Eintrag mit is_premature. acceptance-6 weist das über den Produktionsweg nach.
+    rationale: F-35 baut die fehlende Voraussetzung (markierter Wechsel im Sequenz-Modell) und fasst den Vorschlag nicht an. Zusammenlegen scheidet aus, weil F-19 done ist; Ersetzen auch, weil F-19s übrige Kriterien unberührt bleiben.
+  - kind: drift
+    target: src/backend/app/domain/engines/phase_transition_engine.py:277
+    resolution: revisit-after Festlegung der Planung (8) 'beendete Pflanzen bekommen keinen neuen offenen Verlaufseintrag' und Edit acceptance-7/-10 samt Hooks
+    evidence: terminate() schließt den offenen Eintrag und setzt removed_on, current_phase_key bleibt (:277-303). 'Hat die Pflanze keinen offenen Verlaufseintrag, entsteht der neue Eintrag trotzdem' öffnete einen Eintrag an einer beendeten Pflanze. Nach dem Lauf als Festlegung (8) nachgetragen (nicht geprüft).
+  - kind: drift
+    target: src/backend/app/migrations/versions/v0040_repair_phase_bindings_and_placements.py:40
+    resolution: revisit-after Bestätigung oder Widerruf der Festlegung (7) beim Feature-Start (Datenbankprüfung, ob Pflanzen im alten Schlüsselraum existieren)
+    evidence: v0040-Docstring :40-42 nennt das Umsetzen des alten Schlüsselraums 'a separate decision about a different model'; der Code setzt solche Schlüssel bereits um (:172-177).
+  - kind: drift
+    target: src/backend/app/domain/engines/phase_transition_engine.py:207
+    resolution: proceed
+    evidence: Die Engine rechnet die Dauer aus plant.current_phase_started_at (:207-210); PlantInstance hat kein Feld cycle_number (nur PhaseHistory, phase.py:155), transition_reason ist freier Text. Basis der Dauer, Zyklusnummer und Wert des Grundes sind Entwurfsarbeit.
+  - kind: drift
+    target: project/features/premature-bolting-phase-sequence.md (acceptance-7, -10)
+    resolution: proceed
+    evidence: Eine Pflanze einer anderen der dreizehn Arten auf dem alten Spinat-Schlüssel bolting fällt unter keine der beiden Regeln (Randfall, ein Halbsatz beim Feature-Start).
+  - kind: prior-art
+    target: F-36
+    resolution: proceed
+    evidence: species-kc-plant-type-stage.md führt F-35 als overlap/proceed; bolting hat dort den Eintrag mid. Kein gemeinsames Kriterium.
+  - kind: prior-art
+    target: src/backend/app/domain/engines/phase_placement.py:99
+    resolution: proceed
+    evidence: Namensanker (:99-107) und Lauf nach Tagen (:118-127) gehen über alle Kandidaten; acceptance-10 und der Hook schließen den Schoss-Eintrag als Ziel aus. Die Umsetzung muss ihn aus den Kandidaten filtern.
 ---
 
 ## Description
@@ -89,10 +77,10 @@ und Kopfkohl.
 - [ ] **acceptance-4** Steht eine Pflanze einer dieser Arten in einer der genannten Phasen, bietet der Phasenwechsel-Dialog zusätzlich „Schossen (vorzeitig)“ an, sichtbar abgesetzt von den Phasen des linearen Pfads und mit einem Satz, was die Wahl bedeutet (Ende des Erntefensters). Für jede andere Art und in jeder anderen Phase erscheint der Eintrag nicht. Beschriftungen DE + EN.
 - [ ] **acceptance-5** Setzt der Nutzer eine solche Pflanze aus einer der genannten Phasen nach „Schossen“, trägt der neue Eintrag des Phasenverlaufs `is_premature: true`. Ein Wechsel nach „Schossen“ für eine Art ohne Angabe oder aus einer nicht genannten Phase wird angenommen wie heute (kein 422), trägt aber `is_premature: false` und löst keinen Vorschlag aus. F-35 führt keine neue Ablehnung eines Phasenwechsels ein; was die API heute annimmt, nimmt sie weiter an, auch die erzwungene Korrektur (`force`) aus „Schossen“ heraus. Eine Pflanze in „Schossen“ kann wie jede andere beendet werden (Grund „geerntet“, entfernt oder als Ausfall erfasst).
 - [ ] **acceptance-6** Nach dem Handwechsel aus der Erntephase nach „Schossen“ schlägt der Ausfall-Dialog für eine Salat-Pflanze und für eine Spinat-Pflanze die Ursache „Schossen“ vor; für eine Pflanze einer nicht aufgenommenen Art, die über die API nach „Schossen“ gesetzt wurde, und für eine Spinat-Pflanze, die aus einer nicht genannten Phase dorthin gesetzt wurde, schlägt er nichts vor. Nachgewiesen ist das über den Weg der Produktion: echte Datenzugriffsschicht, Pflanze mit einem Phasenschlüssel ihrer Phasensequenz, Wechsel und Abfrage über die API — ohne nachgestelltes Repository und ohne Schlüssel der alten Wachstumsphasen.
-- [ ] **acceptance-7** Eine bestehende Installation hat nach der Migration die Phase „Schossen“ und die Angaben der dreizehn Arten; ein zweiter Lauf ändert nichts. Die bisherige Spinat-Regel (`vegetative → bolting`, `photoperiod_based`) besteht danach nicht mehr, und weder Dialog noch automatischer Lauf führen in die alte Wachstumsphase `bolting` des Spinats; sie bleibt als Bezeichnung für abgeschlossene Verlaufseinträge lesbar, und die API nimmt ihren Schlüssel als Ziel eines Wechsels weiter an wie heute (acceptance-5). Eine Spinat-Pflanze, die auf der alten Spinat-Phase `bolting` steht, steht danach auf der neuen Phase „Schossen“ mit der Markierung: Die Migration schließt ihren offenen Verlaufseintrag ab, wie es jeder Phasenwechsel tut (Ende, daraus berechnete Dauer, Grund des Wechsels), und legt einen neuen Eintrag der Phase „Schossen“ mit `is_premature: true` an. Bestehende Verlaufseinträge bleiben erhalten und werden nicht umgeschrieben (Phase, Beginn und Markierung bleiben, wie sie sind); am offenen Eintrag setzt die Migration allein die Abschlussangaben, die jeder Phasenwechsel setzt (Ende, Dauer, Grund). Hat die Pflanze keinen offenen Verlaufseintrag, entsteht der neue Eintrag trotzdem; er führt die Zyklusnummer der Pflanze fort. Die aktuelle Phase jeder anderen Pflanze bleibt, wie sie ist, ausgenommen die Pflanzen der dreizehn Arten, die acceptance-10 in ihre Sequenz umsetzt. „Genannte Phase“ in acceptance-4 und -5 meint den Eintrag der gebundenen Sequenz, nicht den Namen einer Phase.
+- [ ] **acceptance-7** Eine bestehende Installation hat nach der Migration die Phase „Schossen“ und die Angaben der dreizehn Arten; ein zweiter Lauf ändert nichts. Die bisherige Spinat-Regel (`vegetative → bolting`, `photoperiod_based`) besteht danach nicht mehr, und weder Dialog noch automatischer Lauf führen in die alte Wachstumsphase `bolting` des Spinats; sie bleibt als Bezeichnung für abgeschlossene Verlaufseinträge lesbar, und die API nimmt ihren Schlüssel als Ziel eines Wechsels weiter an wie heute (acceptance-5). Eine Spinat-Pflanze, die auf der alten Spinat-Phase `bolting` steht, steht danach auf der neuen Phase „Schossen“ mit der Markierung: Die Migration schließt ihren offenen Verlaufseintrag ab, wie es jeder Phasenwechsel tut (Ende, daraus berechnete Dauer, Grund des Wechsels), und legt einen neuen Eintrag der Phase „Schossen“ mit `is_premature: true` an. Bestehende Verlaufseinträge bleiben erhalten und werden nicht umgeschrieben (Phase, Beginn und Markierung bleiben, wie sie sind); am offenen Eintrag setzt die Migration allein die Abschlussangaben, die jeder Phasenwechsel setzt (Ende, Dauer, Grund). Hat eine nicht beendete Pflanze keinen offenen Verlaufseintrag, entsteht der neue Eintrag trotzdem; er führt die Zyklusnummer der Pflanze fort. Eine beendete Pflanze (`removed_on` gesetzt) bekommt keinen neuen Eintrag; ihr wird wie in v0040 nur die aktuelle Phase umgeschrieben. Die aktuelle Phase jeder anderen Pflanze bleibt, wie sie ist, ausgenommen die Pflanzen der dreizehn Arten, die acceptance-10 in ihre Sequenz umsetzt. „Genannte Phase“ in acceptance-4 und -5 meint den Eintrag der gebundenen Sequenz, nicht den Namen einer Phase.
 - [ ] **acceptance-8** Kein automatischer Lauf setzt eine Pflanze vorzeitig nach „Schossen“: Weder die Seed-Daten noch die Phasensequenzen enthalten einen Auslöser für das vorzeitige Schossen, und als Phase außerhalb des linearen Pfads ist es nie die nächste Phase des automatischen Weiterlaufs und zählt nicht als letzte Phase einer Sequenz; ein Test hält das fest, solange keine Betreiberentscheidung etwas anderes sagt. Das planmäßige Schossen zweijähriger Arten als Eintrag des linearen Pfads (REQ-003 D1, E2) ist davon nicht erfasst. Die bisherigen E6-Tests, die mit einem nachgestellten Repository und Schlüsseln der alten Wachstumsphasen grün waren, sind durch Tests ersetzt, die rot werden, wenn die Markierung im Weg der Produktion nicht ankommt.
 - [ ] **acceptance-9** Die Nutzerdoku (DE + EN) beschreibt, für welche Arten und in welchen Phasen „Schossen (vorzeitig)“ angeboten wird, dass Kamerplanter es nicht selbst erkennt, und was danach im Ausfall-Dialog vorgeschlagen wird.
-- [ ] **acceptance-10** Bevor die Angaben aus acceptance-3 gesetzt werden, hängt keine der dreizehn Arten mehr an der Sequenz `indoor_default`: Jede Art der Liste, die heute dort landet (nach dem Seed-Code alle außer Spinat und Zwiebel, darunter Kohlrabi, Kopfkohl, Rucola und Salat), ist an eine passende Gemüse-Sequenz gebunden. Die Bindung steht im Steckbrief der Art in einer eigenen Zeile „Phasensequenz“ neben der Zeile „Lebenszyklus“ und ist von dort in die Seed-Daten übernommen; zweijährige Arten bekommen eine Sequenz, in der das erste Jahr von Ruhe und Blüte getrennt ist. Eine bestehende Installation hat die neue Bindung nach der Migration, mit genau einer Bindung je Art, auch wenn Spinat oder Zwiebel dort auf `indoor_default` zeigten oder zwei Bindungen trugen; der Bindungsbericht beim Start meldet für die dreizehn Arten danach keine Abweichung. Vorhandene Pflanzen der dreizehn Arten, deren aktuelle Phase kein Eintrag der gebundenen Sequenz ist, sind nach der Migration in diese Sequenz umgesetzt, gleich ob sie auf einem Eintrag von `indoor_default` oder auf einer alten Wachstumsphase der Art standen (etwa eine Spinat-Pflanze auf dem alten `vegetative`) und gleich ob sich die Bindung der Art auf dieser Installation geändert hat. Die Zielphase bestimmt die Regel der Migration v0040 (Phase gleichen Namens, sonst nach den seit der Pflanzung verstrichenen Tagen); der Schoss-Eintrag außerhalb des linearen Pfads ist dabei nie Ziel, weder über den Namen noch über die Tage. Anders als v0040 überschreibt die Migration den offenen Verlaufseintrag nicht: Sie schließt ihn zum Zeitpunkt der Migration ab und legt einen neuen Eintrag der Zielphase an, der zum selben Zeitpunkt beginnt (kein rückdatierter Beginn), auch wenn die Zielphase denselben Namen trägt. Die Phase, in der die Pflanze stand, bleibt so im Verlauf sichtbar; kein bestehender Eintrag wird umgeschrieben, am offenen werden allein die Abschlussangaben gesetzt, die jeder Phasenwechsel setzt (Ende, Dauer, Grund). Hat eine Pflanze keinen offenen Verlaufseintrag, entsteht der neue Eintrag trotzdem; er führt die Zyklusnummer der Pflanze fort. Eine Pflanze auf der alten Spinat-Phase `bolting` setzt allein acceptance-7 um. Eine Pflanze, die die Regel nicht einordnen kann, bleibt stehen und erscheint im Erreichbarkeitsbericht beim Start (wie heute jede Pflanze auf einer fremden Sequenz) sowie mit ihrer Anzahl im Protokoll der Migration.
+- [ ] **acceptance-10** Bevor die Angaben aus acceptance-3 gesetzt werden, hängt keine der dreizehn Arten mehr an der Sequenz `indoor_default`: Jede Art der Liste, die heute dort landet (nach dem Seed-Code alle außer Spinat und Zwiebel, darunter Kohlrabi, Kopfkohl, Rucola und Salat), ist an eine passende Gemüse-Sequenz gebunden. Die Bindung steht im Steckbrief der Art in einer eigenen Zeile „Phasensequenz“ neben der Zeile „Lebenszyklus“ und ist von dort in die Seed-Daten übernommen; zweijährige Arten bekommen eine Sequenz, in der das erste Jahr von Ruhe und Blüte getrennt ist. Eine bestehende Installation hat die neue Bindung nach der Migration, mit genau einer Bindung je Art, auch wenn Spinat oder Zwiebel dort auf `indoor_default` zeigten oder zwei Bindungen trugen; der Bindungsbericht beim Start meldet für die dreizehn Arten danach keine Abweichung. Vorhandene Pflanzen der dreizehn Arten, deren aktuelle Phase kein Eintrag der gebundenen Sequenz ist, sind nach der Migration in diese Sequenz umgesetzt, gleich ob sie auf einem Eintrag von `indoor_default` oder auf einer alten Wachstumsphase der Art standen (etwa eine Spinat-Pflanze auf dem alten `vegetative`) und gleich ob sich die Bindung der Art auf dieser Installation geändert hat. Die Zielphase bestimmt die Regel der Migration v0040 (Phase gleichen Namens, sonst nach den seit der Pflanzung verstrichenen Tagen); der Schoss-Eintrag außerhalb des linearen Pfads ist dabei nie Ziel, weder über den Namen noch über die Tage. Anders als v0040 überschreibt die Migration den offenen Verlaufseintrag nicht: Sie schließt ihn zum Zeitpunkt der Migration ab und legt einen neuen Eintrag der Zielphase an, der zum selben Zeitpunkt beginnt (kein rückdatierter Beginn), auch wenn die Zielphase denselben Namen trägt. Die Phase, in der die Pflanze stand, bleibt so im Verlauf sichtbar; kein bestehender Eintrag wird umgeschrieben, am offenen werden allein die Abschlussangaben gesetzt, die jeder Phasenwechsel setzt (Ende, Dauer, Grund). Hat eine nicht beendete Pflanze keinen offenen Verlaufseintrag, entsteht der neue Eintrag trotzdem; er führt die Zyklusnummer der Pflanze fort. Eine beendete Pflanze (`removed_on` gesetzt) bekommt keinen neuen Eintrag; ihr wird wie in v0040 nur die aktuelle Phase umgeschrieben. Eine Pflanze auf der alten Spinat-Phase `bolting` setzt allein acceptance-7 um. Eine Pflanze, die die Regel nicht einordnen kann, bleibt stehen und erscheint im Erreichbarkeitsbericht beim Start (wie heute jede Pflanze auf einer fremden Sequenz) sowie mit ihrer Anzahl im Protokoll der Migration.
 
 ## Test hooks
 
@@ -102,10 +90,10 @@ und Kopfkohl.
 - **acceptance-4** — vitest on `PhaseTransitionDialog` (listed species in a listed phase: entry shown and set apart; other species / other phase: absent); i18n completeness check; E2E on the dialog for one species — pending
 - **acceptance-5** — unit tests of `PhaseTransitionEngine` driven by sequence-entry keys (premature flag set for a listed species from a listed phase; a species without the entry and an unlisted phase: accepted as today, `is_premature` false; `validate_transition` `:132-169` unchanged in what it accepts, `force` out of bolting as today) — pending
 - **acceptance-6** — integration test against a real ArangoDB (CI tier): seeded lettuce and spinach, plant on a `PhaseSequenceEntry` key, `POST` transition to bolting, `GET termination-options` → `suggested_cause = bolting`; a plant of an unlisted species moved to bolting through the API and a spinach plant moved there from an unlisted phase → no suggestion (red when the marker is set outside the list). No `MagicMock` repository, no `GrowthPhase` key — pending
-- **acceptance-7** — migration test: run twice (idempotent), spinach's legacy rule gone, the legacy phase no target of dialog or auto-advance but still resolvable for closed history entries and still accepted as a target by the API, a plant on the legacy `bolting` key has its open entry closed and a new entry on the new phase with `is_premature` true, the closing fields of the open entry are the ones every transition sets (`exited_at`, `actual_duration_days`, `transition_reason`; `phase_transition_engine.py:218-224`) and every other field of every pre-existing history entry is unchanged, a plant without an open entry still gets the new entry with the plant's cycle number, every other `current_phase_key` unchanged except the plants acceptance-10 moves — pending
+- **acceptance-7** — migration test: run twice (idempotent), spinach's legacy rule gone, the legacy phase no target of dialog or auto-advance but still resolvable for closed history entries and still accepted as a target by the API, a plant on the legacy `bolting` key has its open entry closed and a new entry on the new phase with `is_premature` true, the closing fields of the open entry are the ones every transition sets (`exited_at`, `actual_duration_days`, `transition_reason`; `phase_transition_engine.py:218-224`) and every other field of every pre-existing history entry is unchanged, a live plant without an open entry still gets the new entry with the plant's cycle number, a terminated plant (`removed_on` set, `phase_transition_engine.py:277-303`) gets no new entry and only its `current_phase_key` rewritten, every other `current_phase_key` unchanged except the plants acceptance-10 moves — pending
 - **acceptance-8** — guard test: no trigger leads to premature bolting (seed files and phase sequences); `check_auto_transitions` and `resolve_sequence_auto_target` (`phase_service.py:483-486`) never yield the off-path bolting entry, `_is_last_phase` (`plant_instance_service.py:923`) ignores it; a planned bolting entry on the linear path of a biennial sequence is not covered by the guard; the replaced E6 tests fail when `_is_premature` reads the legacy key-space (falsification recorded in the PR) — pending
 - **acceptance-9** — `mkdocs build --strict` + doc review (DE + EN) — pending
-- **acceptance-10** — unit test over the seed files: none of the thirteen species resolves to `indoor_default` (`phase_sequence_resolver.py:254-255`), each binding equals the Steckbrief line "Phasensequenz" (`spec/knowledge/plants/`); migration test: rebinding is idempotent; start states "spinach or onion on `indoor_default`" and "two `has_phase_sequence` edges" end with exactly one binding; `report_binding_divergence` (`seed_data.py:313-420`) reports none of the thirteen afterwards; an existing plant of one of the thirteen species whose current phase is no entry of the bound sequence (start states: an `indoor_default` entry; a legacy growth phase of the species such as spinach's old `vegetative`; binding unchanged on this installation) sits on an entry of the bound sequence (same phase name, otherwise elapsed days; target chosen by `phase_placement` as in v0040 `:158-210`), never on the off-path bolting entry; unlike v0040 (`:276-289`, which overwrites `phase_key`, `phase_name` and `entered_at` of the open entry) its open history entry is closed at migration time and a new entry of the target phase starts at the same instant, also for a same-name target; a plant without an open history entry (v0040 `:233-237`, `:276`) still gets the new entry, carrying the plant's cycle number; every history entry that existed before is unchanged except the closing fields (`exited_at`, `actual_duration_days`, `transition_reason`) of the one that was open; `phase_reachability` reports no `KIND_FOREIGN_SEQUENCE` for the moved plant; a plant the placement rule declines is left, listed by the reachability report at startup (`seed_data.py:423-474`) and counted in the migration log — pending
+- **acceptance-10** — unit test over the seed files: none of the thirteen species resolves to `indoor_default` (`phase_sequence_resolver.py:254-255`), each binding equals the Steckbrief line "Phasensequenz" (`spec/knowledge/plants/`); migration test: rebinding is idempotent; start states "spinach or onion on `indoor_default`" and "two `has_phase_sequence` edges" end with exactly one binding; `report_binding_divergence` (`seed_data.py:313-420`) reports none of the thirteen afterwards; an existing plant of one of the thirteen species whose current phase is no entry of the bound sequence (start states: an `indoor_default` entry; a legacy growth phase of the species such as spinach's old `vegetative`; binding unchanged on this installation) sits on an entry of the bound sequence (same phase name, otherwise elapsed days; target chosen by `phase_placement` as in v0040 `:158-210`), never on the off-path bolting entry; unlike v0040 (`:276-289`, which overwrites `phase_key`, `phase_name` and `entered_at` of the open entry) its open history entry is closed at migration time and a new entry of the target phase starts at the same instant, also for a same-name target; a live plant without an open history entry (v0040 `:233-237`, `:276`) still gets the new entry, carrying the plant's cycle number; a terminated plant gets no new entry; every history entry that existed before is unchanged except the closing fields (`exited_at`, `actual_duration_days`, `transition_reason`) of the one that was open; `phase_reachability` reports no `KIND_FOREIGN_SEQUENCE` for the moved plant; a plant the placement rule declines is left, listed by the reachability report at startup (`seed_data.py:423-474`) and counted in the migration log — pending
 
 ## Consistency notes
 
@@ -348,6 +336,66 @@ consistency_check:
       rationale: "Kopplung und gleiche Dateien, kein gemeinsames Kriterium; wer später landet, zieht die Phase bolting nach."
 ```
 
+### Re-run 2026-12-10, fünfte Runde (zwei Läufe)
+
+Erster Lauf gegen `b5060676a`: kein Gate-Blocker, keine Betreiberfrage sperrt; die drei `revisit-after` des vierten Laufs erledigt; drei neue Punkte ohne bestimmtes Soll (A Abschlussangaben am offenen Eintrag, B Spinat-Pflanzen im alten Schlüsselraum, C Pflanze ohne offenen Eintrag), in `955e146e9` als Festlegungen (5) bis (7) eingearbeitet. Zweiter Lauf gegen `955e146e9` (Block im Frontmatter): kein Gate-Blocker, `ready` haltbar; A, B und C sind widerspruchsfrei eingearbeitet.
+
+Nach dem zweiten Lauf nachgetragen und nicht mehr geprüft: Festlegung (8) – beendete Pflanzen (`removed_on` gesetzt) bekommen keinen neuen Verlaufseintrag (acceptance-7, -10 und Hooks).
+
+Nacharbeit beim Feature-Start: Festlegung (7) gegen eine Datenbank bestätigen oder widerrufen; Basis der Dauer, Zyklusnummer und Wert des Wechselgrundes; der Randfall einer Nicht-Spinat-Pflanze auf dem alten Spinat-Schlüssel. Offen und nicht blockierend (Betreiber): Fehlklick im Dialog.
+
+Nicht geprüft: jede Datenbank, `phase_reachability.py`, ob der automatische Weiterlauf `entered_at` oder `current_phase_started_at` liest, acceptance-1, -2, -8, -9, REQ-003, Steckbriefe, Seed-YAML, Frontend.
+
+Block des vierten Laufs, bis zu diesem Lauf im Frontmatter, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@c84e729de
+  findings:
+    - kind: overlap
+      target: F-19
+      resolution: proceed
+      evidence: "failure-cause-class.md:57 (done) sagt die Vorbelegung zu, 'wenn die Pflanze vorzeitig in die Schoss-Phase ging'; F-35 acceptance-6 weist sie über den Produktionsweg nach."
+      rationale: "F-35 baut die fehlende Voraussetzung (markierter Wechsel im Sequenz-Modell), nicht den Vorschlag ein zweites Mal. Absatz in den Consistency notes."
+    - kind: drift
+      target: src/backend/app/migrations/versions/v0040_repair_phase_bindings_and_placements.py:276
+      resolution: revisit-after Betreiberantwort 'offener Verlaufseintrag beim Umsetzen überschreiben oder abschließen und neu anlegen'
+      evidence: "v0040 überschreibt am offenen Eintrag phase_key, phase_name und entered_at (:276-289), legt keinen neuen an. acceptance-7: 'Bestehende Verlaufseinträge ... werden nicht umgeschrieben (Phase, Beginn und Markierung bleiben)'; acceptance-10: 'rückdatierter Beginn', nur 'abgeschlossene Einträge' geschützt; Risks: 'der Verlauf zeigt die alte weiter'. Nach der v0040-Mechanik verschwindet die Phase, in der die Pflanze stand, aus dem Verlauf."
+    - kind: drift
+      target: src/backend/app/domain/engines/phase_placement.py:118
+      resolution: revisit-after Edit acceptance-10 (Eintrag außerhalb des linearen Pfads ist kein Ziel der Umsetz-Regel)
+      evidence: "Abgeleitet: Der Lauf nach verstrichenen Tagen geht über alle Kandidaten der Zielsequenz (:118-127), v0040 übergibt alle Einträge (:179-189). Ein Schoss-Eintrag in der neuen Sequenz wäre Ziel; der Namensanker (:99-107) setzt eine Pflanze mit offener Phase 'bolting' dorthin, ohne Markierung. Kollidiert mit acceptance-8 (kein automatischer Lauf nach 'Schossen') und acceptance-7 (neuer Eintrag mit is_premature true)."
+    - kind: drift
+      target: src/backend/app/migrations/seed_data.py:399
+      resolution: proceed
+      evidence: "Bericht: expected = target or INDOOR_DEFAULT_SEQUENCE, Abweichung bei bound_to != expected (:399-400), Ausnahme nur manual (:384). Der Resolver liefert für annual/biennial None (phase_sequence_resolver.py:254-255). Vorbild für eine Kohorte nach Namen: _RUNNER_SPECIES (:67, :209-210). Kein Widerspruch im Kriterium, sondern Entwurfsarbeit: Resolver oder Bericht muss geändert werden."
+    - kind: prior-art
+      target: src/backend/app/domain/engines/phase_reachability.py:174
+      resolution: proceed
+      evidence: "KIND_FOREIGN_SEQUENCE (:174-178) entfällt für umgesetzte Pflanzen. Es bleibt für Pflanzen, die die Regel ablehnt: kein planted_on ohne Namenstreffer, älter als die ganze Sequenz, Pflanzdatum in der Zukunft (phase_placement.py:109-116, :129-132). Sie laufen nicht automatisch weiter (phase_service.py:467-469). Befund des dritten Laufs durch die Formulierung aufgelöst."
+    - kind: drift
+      target: spec/analysis/agrobiology-premature-bolting-review-3152.md:278
+      resolution: revisit-after Edit acceptance-3 (Regel für Radieschen und Knollenfenchel)
+      evidence: "acceptance-3 kennt zwei Regeln: 'Blatt- und Krautkulturen' und 'zweijährige Arten'. Radieschen (:278, einjährig, Erntegut Wurzel, species.yaml:962) und Knollenfenchel (:281, 'im Anbau einjährig', harvested_part bulb, species.yaml:656) fallen unter keine. 'Das Seed-Schema lehnt eine Angabe außerhalb dieser Regeln ab' hat für zwei der dreizehn Arten kein bestimmtes Ergebnis."
+    - kind: prior-art
+      target: spec/analysis/agrobiology-premature-bolting-review-3152.md:276
+      resolution: proceed
+      evidence: "Die dreizehn Namen in acceptance-3 entsprechen §2.2 :82-91, :93-95 und den dreizehn 'ja' in §4 :276-288 (:299). Lauch (:92, :290 'offen') fehlt zu Recht. Seed: species.yaml:607, :646, :724, :762, :924, :962, :1007, :1049, :1611; adventskalender.yaml:152; plant_info.yaml:158; lifecycles_outdoor.yaml:1676, :2516. Der Radieschen-Steckbrief heißt raphanus_sativus_var_sativus.md, die Seed-Art 'Raphanus sativus'."
+    - kind: prior-art
+      target: F-36
+      resolution: proceed
+      evidence: "species-kc-plant-type-stage.md:106 (acceptance-5): Tabelle nach Kernrolle, 'bolting' → mid; :102 führt bolting als Festlegung ohne Quelle. Kein gemeinsames Kriterium, gleiche Dateien (Steckbrief → Seed → Migration). F-36 führt F-35 als overlap/proceed, F-35 führt F-36 als prior-art: uneinheitlich, ohne Folge."
+    - kind: drift
+      target: spec/req/REQ-003_Phasensteuerung.md:1922
+      resolution: proceed
+      evidence: "E6 nennt vier Blattgemüse und eine 'conditional/photoperiod_based-Transition vegetative → bolting' (:1922-1925); E5 :1910-1911 passt zu acceptance-6; D1 plant bolting als Phase 5 (:1459), :1466 nennt sie 'optional'. Gewollte Abweichung; acceptance-1 zieht E6 vor dem Seed nach, D1 bleibt unberührt."
+    - kind: prior-art
+      target: src/backend/app/migrations/seed_lifecycles_outdoor.py:49
+      resolution: proceed
+      evidence: "_ensure_has_phase_sequence_edge prüft nur dieselbe Kante (:49-60) und legt sie ohne bound_by an (:62-63); v0040 behält je Art nur die letzte Kante (:130-133). Der Ausgangszustand 'zwei Bindungen' ist real; 'genau eine Bindung' hält nur, wenn Seed-Wert und Migrationsziel gleich sind."
+```
+
 ## Risks
 
 - Der Ort der Angabe je Art (Feld an der Art, am Lebenszyklus oder an der Bindung Art ↔ Phasensequenz) ist nicht entschieden; die Kriterien beschreiben nur das Verhalten. Die Phasensequenzen sind geteilte Vorlagen: Eine Lösung, die je Art eine eigene Sequenz verlangt, wäre die abgelehnte Option C.
@@ -412,3 +460,5 @@ Festlegungen der Planung vom 2026-12-10 (fünfte Runde), vom Betreiber an die Pl
 (6) **Pflanze ohne offenen Verlaufseintrag.** Der neue Eintrag entsteht immer; er führt die Zyklusnummer der Pflanze fort.
 
 (7) **Pflanzen im alten Schlüsselraum.** Die Umsetz-Regel aus acceptance-10 gilt für jede Pflanze der dreizehn Arten, deren aktuelle Phase kein Eintrag der gebundenen Sequenz ist, auch für Spinat-Pflanzen auf einer alten Wachstumsphase außer `bolting` und auch, wenn die Bindung der Art sich auf der Installation nicht ändert. „Genannte Phase“ in acceptance-4/-5 gilt nach Sequenz-Eintrag, nicht nach Namen. Die dritte Betreiberrunde deckt nur `bolting`; diese Festlegung ist widerruflich und beim Feature-Start gegen eine Datenbank zu prüfen (ob solche Pflanzen real existieren).
+
+(8) **Beendete Pflanzen.** Eine Pflanze mit gesetztem `removed_on` bekommt keinen neuen Verlaufseintrag; die Phase beim Ausfall bleibt eingefroren (REQ-003 E5), und der Vorschlag aus F-19 hängt am offenen Eintrag. Nach dem zweiten Prüflauf nachgetragen, nicht geprüft.

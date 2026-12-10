@@ -9,38 +9,38 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@c84e729de
+  agent_version: feature-consistency-reviewer@955e146e9
   findings:
-    - kind: overlap
-      target: F-28
-      resolution: proceed
-      evidence: "site-rain-sensor.md:122 (acceptance-3) und soil-water-balance.md:83 (acceptance-3) nennen beide die 6-h-Regel für den laufenden Tag; neu liest acceptance-4 (:84) die Vortagssumme aus F-28 acceptance-8 (site-rain-sensor.md:127). F-29 baut nichts davon neu."
-      rationale: "F-28 liefert und wählt die Werte (Tagessumme heute, 'Regen gestern', 6-h-Regel), F-29 verwendet sie in Bilanz und Rückfall; die Regel wird einmal gebaut. Absatz in den Consistency notes."
-    - kind: overlap
-      target: F-36
-      resolution: proceed
-      evidence: "species-kc-plant-type-stage.md:107 (acceptance-6, 'bleibt der Bedarf, wie er heute ist, Regressionstest mit festen Zahlen') und soil-water-balance.md:87 (acceptance-7) pinnen 'heute' an derselben Naht (irrigation_tasks.py:138-149). Neu: Beide brauchen das Merkmal 'Kübel/Topf im Freiland' (F-36 :109, F-29 :84; beide als Entwurfsarbeit offen) und erweitern denselben Bedarfsdatensatz."
-      rationale: "Kein Kriterium gleicht dem anderen: F-36 schreibt Kc-Herkunft, 'Stufe angenommen' und 'Freiland-Kc', F-29 Stufe, Grund und angerechneten Regen. Absatz in den Consistency notes."
-    - kind: drift
-      target: project/features/soil-water-balance.md:84
-      resolution: revisit-after Edit acceptance-4 und Hook (Lesart der Planung, vor dem Rückfall-Code; löst einen weiteren Lauf aus)
-      evidence: "Drei Klauseln ohne festen Erwartungswert. (1) Vortagssumme vorhanden, heutiger Messwert fehlt oder ist älter als 6 h: 'die Prognose zählt nur, wenn kein Messwert vorliegt' sagt nicht, ob dann Vortag + Prognose heute, nur die Prognose oder nur der Vortag gilt; der Hook (:99) kennt nur vier andere Fälle. (2) Ob die Faustregel (evapotranspiration_calculator.py:262-265, Schwelle 5 mm, Faktor 0,8) auf die Summe oder je Tag wirkt: 3 mm + 3 mm ergibt 4,8 oder 6,0. (3) Ob der heutige Datensatz beide Mengen mit Herkunft trägt; acceptance-10 (:90) sagt 'je Tag' eine Menge zu, F-30 acceptance-1/-3 brauchen Menge und Messtag."
-    - kind: drift
-      target: project/features/soil-water-balance.md:69
-      resolution: revisit-after Edit der Beschreibung (Angleichung an acceptance-4, kein neuer Inhalt)
-      evidence: ":69-70 sagt weiter 'ergänzt um den gemessenen Regen der letzten 24 Stunden'; acceptance-4 (:84) und die Entscheidung (:514) nennen die Summe des Vortags plus den heute gemessenen Regen."
-    - kind: drift
-      target: project/features/soil-water-balance.md:81
-      resolution: proceed
-      evidence: "acceptance-1 sagt 'Parameter … geprüft … bestätigt'; die neue Rückfall-Regel hat das Review nicht geprüft. Es schlug R = max(gemessen 24 h, Prognose heute), 'nie die Summe' vor (Review :439, :630, :591). Die Betreiberentscheidung (:514) deckt die Abweichung und verweist auf den REQ-037-Text; der Hook zu acceptance-1 (:96) nennt sie nicht. Gleiches Muster wie die hingenommene Abweichung zu §7 Nr. 7 (:489)."
-    - kind: drift
-      target: project/features/site-rain-sensor.md:26
-      resolution: proceed
-      evidence: "Die Frontmatter-Befunde in site-rain-sensor.md:26-29 und rain-deferred-watering-reminder.md:34-37 führten den '24-h-Regen' beim Lauf noch als offen; soil-water-balance.md:84 hat ihn entschieden, F-30 acceptance-1 ist angeglichen. Mit den Läufen von F-28 und F-30 vom selben Tag ersetzt."
-    - kind: prior-art
-      target: src/backend/app/tasks/irrigation_tasks.py:146
-      resolution: proceed
-      evidence: "Unverändert: ein Regenwert je Lauf (forecast.precipitation_mm, :146), water_holding_capacity_mm=None (:147), demand_date=today (:155), UTC-Heute (:64), kc_source am Datensatz (:162). Faustregel in evapotranspiration_calculator.py:40-41, :262-265, Deckel :270-271. REQ-037: Faustregel :303, horizon_days=3 :352, Version 1.3 (:10). crop_coefficient.py ohne Treffer für KcPlantType, KcStage, plant_type_default (PR #3253 nicht im Baum)."
+  - kind: overlap
+    target: F-28
+    resolution: proceed
+    evidence: site-rain-sensor.md acceptance-3 (6-h-Regel) und acceptance-8 ('Regen gestern' ersetzt den observed-Datensatz des Vortags) gegen acceptance-3, -4, -5 hier. F-29 baut nichts davon neu.
+    rationale: 'Lieferbeziehung: F-28 schreibt und wählt die Werte, F-29 liest sie für Bilanz, Rückfall und die Neuberechnung des Vortags-Endstands. Die Regel wird einmal gebaut, in F-28.'
+  - kind: overlap
+    target: F-36
+    resolution: proceed
+    evidence: species-kc-plant-type-stage.md acceptance-6 und acceptance-7 hier pinnen 'heute' an derselben Naht (irrigation_tasks.py:138-149); acceptance-8 dort trägt dasselbe Ortsmerkmal.
+    rationale: 'Kein Kriterium gleicht dem anderen: F-36 bestimmt Kc, kc_source und Vermerke, F-29 Speicher, Stufe, Grund und angerechneten Regen. Gemeinsam sind der Regressions-Pin und das Ortsmerkmal Gefäß/Zelt, das F-36 zuerst baut.'
+  - kind: drift
+    target: project/features/soil-water-balance.md (acceptance-5)
+    resolution: revisit-after Edit acceptance-5 und Hook (Auslöser der Neuberechnung des Vortags-Endstands)
+    evidence: acceptance-5 bindet die Neuberechnung an 'die erste Berechnung eines Tages'. Der Wetterabruf tickt stündlich (tasks/__init__.py:738-740) und reiht die Bedarfsberechnung ein (weather_tasks.py:150-154); läuft eine Berechnung zwischen Tageswechsel und Morgen-Kette, rechnet die Berechnung nach dem Lesen von 'Regen gestern' den Endstand nicht mehr neu.
+  - kind: drift
+    target: project/features/soil-water-balance.md (acceptance-12)
+    resolution: revisit-after Edit acceptance-12 und Hook (Rechenschritt im Rückfall; welcher Speicherstand am Datensatz steht)
+    evidence: Der aufrufbare Rechenschritt ist nur für Orte mit Speicher zugesagt; F-30 acceptance-3 verlangt dieselben zwei Tage auch im Rückfall. F-29 sagt nicht, welcher Speicherstand (Anfang, Ende) am Tagesdatensatz steht und ob der neu gerechnete Endstand des Vortags dort festgehalten wird.
+  - kind: drift
+    target: project/features/water-balance-widget.md (acceptance-2)
+    resolution: proceed
+    evidence: 'acceptance-4 ist in sich gelöst (ohne Messwert des Vortags kein Eintrag für den Vortag). Rest außerhalb von F-29: F-31 acceptance-2 nennt weiter ''die beiden Regenmengen'' ohne den Fall mit einem Eintrag.'
+  - kind: prior-art
+    target: src/backend/app/domain/models/planting_run.py:124
+    resolution: proceed
+    evidence: 'location_key ist ''str | None'': höchstens ein Ort. get_runs_at_site filtert Runs ohne Ort aus (planting_run_repository.py:381-384); jeder Run, den die Berechnung erreicht, hat genau einen Ort.'
+  - kind: prior-art
+    target: src/backend/app/tasks/irrigation_tasks.py:146
+    resolution: proceed
+    evidence: 'Unverändert: ein Regenwert je Lauf (:146), water_holding_capacity_mm=None (:147), demand_date=today (:155), UTC-Heute (:64), kc_source am Datensatz (:162).'
 ---
 
 ## Description
@@ -484,6 +484,53 @@ consistency_check:
       evidence: "Unverändert: water_holding_capacity_mm=None (:147), demand_date=today (:155), today als UTC-Tag (:64), kc_source bereits am Datensatz (:162). Die Befunde zu substrate.py:93, irrigation_demand.py:26 und bed_soil_hazard.py:38 gelten ungeprüft fort."
 ```
 
+### Re-run 2026-12-10, fünfte Runde (zwei Läufe)
+
+Erster Lauf gegen `b5060676a`: kein Gate-Blocker; zwei Formulierungs-Reste (acceptance-5, Halbsatz in acceptance-4), beide in `955e146e9` eingearbeitet. Zweiter Lauf gegen `955e146e9` (Block im Frontmatter): kein Gate-Blocker, keine Betreiberfrage sperrt den Start; acceptance-4 ist gelöst.
+
+Nacharbeit beim Feature-Start (nicht mehr geprüft): acceptance-5 – die Neuberechnung des Vortags-Endstands an geänderte Eingänge des Vortags binden statt an „die erste Berechnung des Tages“ (engere Lesart: jede Berechnung rechnet ihn idempotent neu); acceptance-12 – Rechenschritt für den Rückfall und welcher Speicherstand am Tagesdatensatz steht (F-30 acceptance-3 liest davon). Vor dem Code zu diesen beiden Kriterien einzuarbeiten.
+
+Nicht geprüft: REQ-037, REQ-053, REQ-005, REQ-046 und das Review; die Nachbar-Features nur in den Kriterien; `WeatherFetchService.is_due`; Kanten wie `run_planned_at`.
+
+Block des vierten Laufs, bis zu diesem Lauf im Frontmatter, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@c84e729de
+  findings:
+    - kind: overlap
+      target: F-28
+      resolution: proceed
+      evidence: "site-rain-sensor.md:122 (acceptance-3) und soil-water-balance.md:83 (acceptance-3) nennen beide die 6-h-Regel für den laufenden Tag; neu liest acceptance-4 (:84) die Vortagssumme aus F-28 acceptance-8 (site-rain-sensor.md:127). F-29 baut nichts davon neu."
+      rationale: "F-28 liefert und wählt die Werte (Tagessumme heute, 'Regen gestern', 6-h-Regel), F-29 verwendet sie in Bilanz und Rückfall; die Regel wird einmal gebaut. Absatz in den Consistency notes."
+    - kind: overlap
+      target: F-36
+      resolution: proceed
+      evidence: "species-kc-plant-type-stage.md:107 (acceptance-6, 'bleibt der Bedarf, wie er heute ist, Regressionstest mit festen Zahlen') und soil-water-balance.md:87 (acceptance-7) pinnen 'heute' an derselben Naht (irrigation_tasks.py:138-149). Neu: Beide brauchen das Merkmal 'Kübel/Topf im Freiland' (F-36 :109, F-29 :84; beide als Entwurfsarbeit offen) und erweitern denselben Bedarfsdatensatz."
+      rationale: "Kein Kriterium gleicht dem anderen: F-36 schreibt Kc-Herkunft, 'Stufe angenommen' und 'Freiland-Kc', F-29 Stufe, Grund und angerechneten Regen. Absatz in den Consistency notes."
+    - kind: drift
+      target: project/features/soil-water-balance.md:84
+      resolution: revisit-after Edit acceptance-4 und Hook (Lesart der Planung, vor dem Rückfall-Code; löst einen weiteren Lauf aus)
+      evidence: "Drei Klauseln ohne festen Erwartungswert. (1) Vortagssumme vorhanden, heutiger Messwert fehlt oder ist älter als 6 h: 'die Prognose zählt nur, wenn kein Messwert vorliegt' sagt nicht, ob dann Vortag + Prognose heute, nur die Prognose oder nur der Vortag gilt; der Hook (:99) kennt nur vier andere Fälle. (2) Ob die Faustregel (evapotranspiration_calculator.py:262-265, Schwelle 5 mm, Faktor 0,8) auf die Summe oder je Tag wirkt: 3 mm + 3 mm ergibt 4,8 oder 6,0. (3) Ob der heutige Datensatz beide Mengen mit Herkunft trägt; acceptance-10 (:90) sagt 'je Tag' eine Menge zu, F-30 acceptance-1/-3 brauchen Menge und Messtag."
+    - kind: drift
+      target: project/features/soil-water-balance.md:69
+      resolution: revisit-after Edit der Beschreibung (Angleichung an acceptance-4, kein neuer Inhalt)
+      evidence: ":69-70 sagt weiter 'ergänzt um den gemessenen Regen der letzten 24 Stunden'; acceptance-4 (:84) und die Entscheidung (:514) nennen die Summe des Vortags plus den heute gemessenen Regen."
+    - kind: drift
+      target: project/features/soil-water-balance.md:81
+      resolution: proceed
+      evidence: "acceptance-1 sagt 'Parameter … geprüft … bestätigt'; die neue Rückfall-Regel hat das Review nicht geprüft. Es schlug R = max(gemessen 24 h, Prognose heute), 'nie die Summe' vor (Review :439, :630, :591). Die Betreiberentscheidung (:514) deckt die Abweichung und verweist auf den REQ-037-Text; der Hook zu acceptance-1 (:96) nennt sie nicht. Gleiches Muster wie die hingenommene Abweichung zu §7 Nr. 7 (:489)."
+    - kind: drift
+      target: project/features/site-rain-sensor.md:26
+      resolution: proceed
+      evidence: "Die Frontmatter-Befunde in site-rain-sensor.md:26-29 und rain-deferred-watering-reminder.md:34-37 führten den '24-h-Regen' beim Lauf noch als offen; soil-water-balance.md:84 hat ihn entschieden, F-30 acceptance-1 ist angeglichen. Mit den Läufen von F-28 und F-30 vom selben Tag ersetzt."
+    - kind: prior-art
+      target: src/backend/app/tasks/irrigation_tasks.py:146
+      resolution: proceed
+      evidence: "Unverändert: ein Regenwert je Lauf (forecast.precipitation_mm, :146), water_holding_capacity_mm=None (:147), demand_date=today (:155), UTC-Heute (:64), kc_source am Datensatz (:162). Faustregel in evapotranspiration_calculator.py:40-41, :262-265, Deckel :270-271. REQ-037: Faustregel :303, horizon_days=3 :352, Version 1.3 (:10). crop_coefficient.py ohne Treffer für KcPlantType, KcStage, plant_type_default (PR #3253 nicht im Baum)."
+```
+
 ## Risks
 
 - Beete mit der Bodenart `clay_loam` oder ohne Bodenart rechnen nur mit einem von der Leitung gesetzten Standardwert, sonst im Rückfall. (Stand 2026-12-10, dritte Runde: Die Stufe Bodenart füllt die bestätigte Tabelle des Reviews; „R-008“ ist die Ziel-pH-Ableitung und kein Lieferant von Speicherwerten, der frühere Verweis ist aus acceptance-4 gestrichen.)
@@ -604,5 +651,5 @@ Keine offene Betreiberentscheidung blockiert `ready` oder den Start.
 - **Endstand des Vortags (acceptance-5).** Die erste Berechnung eines Tages rechnet ihn immer nach der Regel für abgeschlossene Tage neu; der morgendliche Lesevorgang ist ein Fall davon.
 - **Rückfall ohne Messwert des Vortags (acceptance-4).** Der Datensatz trägt dann keinen Eintrag für den Vortag.
 - **Aufrufbarer Rechenschritt (acceptance-12).** Mit vorgegebenem Speicherstand und vorgegebenen Regenmengen; F-30 braucht ihn für die Rechnung ohne vorhergesagten Regen.
-- **Run und Ort.** Ein Run liegt an genau einem Ort (`planting_run.py:124`); Stufe, Grund und Regenexposition des Datensatzes folgen diesem Ort. Eine Regel für mehrere Orte braucht es nicht.
+- **Run und Ort.** Ein Run liegt an höchstens einem Ort (`planting_run.py:124`), und ein Run ohne Ort erreicht die Bedarfsberechnung nicht (`planting_run_repository.py:381`); Stufe, Grund und Regenexposition des Datensatzes folgen diesem Ort. Eine Regel für mehrere Orte braucht es nicht.
 - **Zeilenangaben zu REQ-037.** Frontmatter und ältere Notizen nennen Zeilen vor v1.4 (`:303`, `:352`; jetzt `:336`, `:392`); beim Feature-Start nachziehen.
