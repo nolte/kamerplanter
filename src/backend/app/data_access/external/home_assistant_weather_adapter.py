@@ -18,7 +18,6 @@ this source and falls back to the next prioritised one (degradation, never a
 hard error).
 """
 
-import math
 import re
 from datetime import UTC, datetime
 
@@ -27,7 +26,7 @@ import structlog
 from app.common.datetimes import local_date
 from app.common.log_privacy import loggable_error
 from app.data_access.external.ha_client import HomeAssistantClient
-from app.domain.engines.measured_rain_engine import rain_unit_counts_as_millimetre
+from app.domain.engines.measured_rain_engine import rain_unit_counts_as_millimetre, rain_value_is_plausible
 from app.domain.interfaces.weather_adapter import WeatherAdapter
 from app.domain.models.weather import HaSensorMapping, WeatherForecast, WeatherSourceHaConfig
 from app.domain.services.weather_adapter_registry import WeatherAdapterRegistry
@@ -208,7 +207,9 @@ def read_rain_helper_mm(ha: HomeAssistantClient, entity_id: str | None, *, field
     (``unit_of_measurement``). A millimetre unit (``mm``, ``l/m²``, ``l/m2``) and — operator
     decision of 2026-12-10 — no unit at all yield the value as millimetres
     (:func:`rain_unit_counts_as_millimetre`). With another unit, with a non-numeric,
-    negative or non-finite state or for an unknown entity, nothing is read. A
+    negative, non-finite or implausibly large state (above
+    :data:`~app.domain.engines.measured_rain_engine.MAX_PLAUSIBLE_DAILY_RAIN_MM`, F-28 review I2)
+    or for an unknown entity, nothing is read. A
     transport error of Home Assistant propagates (``httpx.HTTPError``), so the caller
     decides whether it skips this helper or the whole source. Never logs the entity id.
     """
@@ -220,7 +221,7 @@ def read_rain_helper_mm(ha: HomeAssistantClient, entity_id: str | None, *, field
     if not state:
         return None
     value = state.get("value")
-    if value is None or not math.isfinite(value) or value < 0:
+    if value is None or not rain_value_is_plausible(value):
         return None
     if not rain_unit_counts_as_millimetre(state.get("unit")):
         logger.info("ha_weather_rain_unit_not_millimetre", field=field)

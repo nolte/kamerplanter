@@ -53,6 +53,7 @@ from app.domain.services.ha_entity_grant_service import (
 )
 from app.domain.services.location_ownership import require_owned_site
 from app.domain.services.weather_adapter_registry import WeatherAdapterRegistry
+from app.domain.services.weather_settings_service import env_effective_weather_settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -196,11 +197,20 @@ class WeatherSourceService:
         return self._config_repo.get_by_site(site_key, tenant_key)
 
     def active_source_priority(self, site_key: str, tenant_key: str) -> list[str] | None:
-        """The site's enabled source names, highest priority first; ``None`` without a configuration.
+        """The site's active source names, highest priority first; ``None`` without a configuration.
 
-        The order the per-day weather choice follows (F-28 acceptance-3/-7).
+        The order the per-day weather choice follows (F-28 acceptance-3/-7). An enabled
+        configuration without an enabled entry has the default public source the fetch falls
+        back to (:func:`~app.domain.engines.measured_rain_engine.active_source_entries`).
         """
-        return active_source_priority(self.get_config(site_key, tenant_key))
+        effective = (
+            self._weather_settings_provider()
+            if self._weather_settings_provider is not None
+            else env_effective_weather_settings()
+        )
+        return active_source_priority(
+            self.get_config(site_key, tenant_key), default_public_source=effective.default_public_source
+        )
 
     def get_climate_normals(self, site_key: str, tenant_key: str) -> list[ClimateNormal]:
         """REQ-041 — the site's long-term climate normals (one per source).
@@ -371,7 +381,13 @@ class WeatherSourceService:
         try:
             attributes = client.get_state_attributes(entity_id)
         except (httpx.HTTPError, ValueError) as exc:
-            logger.info("ha_weather_rain_unit_unreadable", error=loggable_error(exc))
+            # F-28 review S1: an httpx error's text names the request URL, whose path is the
+            # entity id (``/api/states/<entity_id>``) — so only the type and the status are logged.
+            logger.info(
+                "ha_weather_rain_unit_unreadable",
+                error_type=type(exc).__name__,
+                status_code=exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None,
+            )
             return None
         return attributes if isinstance(attributes, dict) else None
 

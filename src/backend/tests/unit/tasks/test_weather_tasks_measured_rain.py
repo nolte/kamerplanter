@@ -53,6 +53,7 @@ TENANT = "t1"
 RAIN_TODAY = "sensor.rain_today"
 RAIN_YESTERDAY = "sensor.rain_yesterday"
 OUTSIDE = "sensor.outside"
+WEATHER = "weather.home"
 
 
 class _PublicForecast(WeatherAdapter):
@@ -88,6 +89,7 @@ class _Ha:
 
     def __init__(self, states: dict[str, dict] | None = None) -> None:
         self.states = states or {}
+        self.attributes: dict[str, dict] = {}
         self.down = False
         self.asked: list[str] = []
 
@@ -96,6 +98,13 @@ class _Ha:
         if self.down:
             raise httpx.ConnectError("down")
         return self.states.get(entity_id)
+
+    def get_state_attributes(self, entity_id: str) -> dict | None:
+        """A ``weather.*`` entity's attributes (mode A reads its ``forecast`` list)."""
+        self.asked.append(entity_id)
+        if self.down:
+            raise httpx.ConnectError("down")
+        return self.attributes.get(entity_id)
 
 
 @pytest.fixture(autouse=True)
@@ -113,14 +122,22 @@ class _World:
     def __init__(self) -> None:
         self.ha = _Ha()
         self.forecasts = InMemoryWeatherForecastRepo()
-        self.granted: set[str] = {RAIN_TODAY, RAIN_YESTERDAY, OUTSIDE}
+        self.granted: set[str] = {RAIN_TODAY, RAIN_YESTERDAY, OUTSIDE, WEATHER}
         self.configs: list[WeatherSourceConfig] = []
         self.sites: dict[str, Site] = {}
         self.status_repo = InMemoryWeatherFetchStatusRepo()
 
-    def add_site(self, key: str, config_sources: list[WeatherSourceEntry], *, site_type: str = "outdoor") -> None:
+    def add_site(
+        self,
+        key: str,
+        config_sources: list[WeatherSourceEntry],
+        *,
+        site_type: str = "outdoor",
+        timezone: str = "UTC",
+        gps: tuple[float, float] | None = (52.5, 13.4),
+    ) -> None:
         self.sites[key] = Site(
-            _key=key, tenant_key=TENANT, name=key, type=site_type, gps_coordinates=(52.5, 13.4), timezone="UTC"
+            _key=key, tenant_key=TENANT, name=key, type=site_type, gps_coordinates=gps, timezone=timezone
         )
         self.configs.append(WeatherSourceConfig(site_key=key, tenant_key=TENANT, sources=config_sources))
 
@@ -161,6 +178,15 @@ def _ha_entry(**mapping: str) -> WeatherSourceEntry:
         source_name="ha_weather",
         kind="home_assistant",
         config=WeatherSourceHaConfig(mode="sensor_mapping", sensor_mapping=HaSensorMapping(**mapping)),
+    )
+
+
+def _weather_entity_entry() -> WeatherSourceEntry:
+    """Home Assistant mode A: a ``weather.*`` entity — a forecast source, ``source="ha_weather"``."""
+    return WeatherSourceEntry(
+        source_name="ha_weather",
+        kind="home_assistant",
+        config=WeatherSourceHaConfig(mode="weather_entity", weather_entity_id=WEATHER),
     )
 
 
@@ -338,29 +364,33 @@ class TestMorningRead:
         self._site_with_both_helpers(state, with_temperature=True)
         today, yesterday = _today(), _today() - timedelta(days=1)
         old_read = datetime.now(UTC) - timedelta(hours=10)
-        state.forecasts.rows[(TENANT, "s1", yesterday, "ha_weather")] = WeatherForecast(
-            site_key="s1",
-            tenant_key=TENANT,
-            forecast_date=yesterday,
-            temp_max_c=21.0,
-            precipitation_mm=1.0,
-            precipitation_read_at=old_read,
-            source="ha_weather",
-            fetched_at=old_read,
-            data_kind="observed",
-            is_current_conditions=True,
+        state.forecasts.put(
+            WeatherForecast(
+                site_key="s1",
+                tenant_key=TENANT,
+                forecast_date=yesterday,
+                temp_max_c=21.0,
+                precipitation_mm=1.0,
+                precipitation_read_at=old_read,
+                source="ha_weather",
+                fetched_at=old_read,
+                data_kind="observed",
+                is_current_conditions=True,
+            )
         )
-        state.forecasts.rows[(TENANT, "s1", today, "ha_weather")] = WeatherForecast(
-            site_key="s1",
-            tenant_key=TENANT,
-            forecast_date=today,
-            temp_max_c=9.0,
-            precipitation_mm=0.0,
-            precipitation_read_at=old_read,
-            source="ha_weather",
-            fetched_at=old_read,
-            data_kind="observed",
-            is_current_conditions=True,
+        state.forecasts.put(
+            WeatherForecast(
+                site_key="s1",
+                tenant_key=TENANT,
+                forecast_date=today,
+                temp_max_c=9.0,
+                precipitation_mm=0.0,
+                precipitation_read_at=old_read,
+                source="ha_weather",
+                fetched_at=old_read,
+                data_kind="observed",
+                is_current_conditions=True,
+            )
         )
         state.ha.states[RAIN_YESTERDAY] = {"value": 6.5, "unit": "l/m²"}
         state.ha.states[RAIN_TODAY] = {"value": 0.8, "unit": "mm"}
@@ -412,7 +442,7 @@ class TestMorningRead:
             fetched_at=datetime.now(UTC) - timedelta(hours=12),
             data_kind="observed",
         )
-        state.forecasts.rows[(TENANT, "s1", yesterday, "ha_weather")] = kept
+        state.forecasts.put(kept)
         state.ha.states[RAIN_TODAY] = {"value": 0.5, "unit": "mm"}
 
         module.read_measured_rain()
@@ -433,7 +463,7 @@ class TestMorningRead:
             fetched_at=datetime.now(UTC) - timedelta(hours=12),
             data_kind="observed",
         )
-        state.forecasts.rows[(TENANT, "s1", yesterday, "ha_weather")] = kept
+        state.forecasts.put(kept)
         if failure == "down":
             state.ha.down = True
         elif failure == "no_value":
@@ -472,3 +502,194 @@ class TestMorningRead:
 
         assert result["written"] == 1
         assert RAIN_YESTERDAY not in state.ha.asked
+
+
+class TestWeatherEntityBesideSensorMapping:
+    """F-28 review H1: mode A (forecast) and mode B (observed) both write ``source="ha_weather"``.
+
+    The forecast of the day and its measurement are two records, each with its own kind,
+    temperatures, rain and read time — never one merged record.
+    """
+
+    def _arrange(self, state: _World) -> None:
+        state.add_site(
+            "s1", [_weather_entity_entry(), _ha_entry(precipitation_entity=RAIN_TODAY, temp_current_entity=OUTSIDE)]
+        )
+        state.ha.attributes[WEATHER] = {
+            "forecast": [
+                {
+                    "datetime": f"{_today().isoformat()}T00:00:00+00:00",
+                    "temperature": 25.0,
+                    "templow": 12.0,
+                    "precipitation": 8.0,
+                }
+            ]
+        }
+        state.ha.states[OUTSIDE] = {"value": 14.0, "unit": "°C"}
+        state.ha.states[RAIN_TODAY] = {"value": 3.0, "unit": "mm"}
+
+    def test_two_records_each_with_its_own_values(self, world) -> None:
+        module, state = world
+        self._arrange(state)
+
+        result = _run(module)
+
+        assert result["status"] == "ok"
+        forecast = state.forecasts.get(
+            site_key="s1", tenant_key=TENANT, day=_today(), source="ha_weather", data_kind="forecast"
+        )
+        observed = state.forecasts.get(
+            site_key="s1", tenant_key=TENANT, day=_today(), source="ha_weather", data_kind="observed"
+        )
+        assert forecast is not None and observed is not None
+        assert len(state.forecasts.find_by_site("s1", TENANT)) == 2
+        assert (forecast.temp_min_c, forecast.temp_max_c, forecast.precipitation_mm) == (12.0, 25.0, 8.0)
+        assert forecast.precipitation_read_at is None
+        assert forecast.is_current_conditions is False
+        assert (observed.temp_min_c, observed.temp_max_c, observed.precipitation_mm) == (None, 14.0, 3.0)
+        assert observed.precipitation_read_at == observed.fetched_at
+        assert observed.is_current_conditions is True
+
+    def test_a_failed_rain_read_keeps_the_measured_sum_and_never_stamps_forecast_rain(self, world) -> None:
+        module, state = world
+        self._arrange(state)
+        _run(module)
+        first = state.forecasts.get(
+            site_key="s1", tenant_key=TENANT, day=_today(), source="ha_weather", data_kind="observed"
+        )
+        assert first is not None
+        state.ha.states[OUTSIDE] = {"value": 15.0, "unit": "°C"}
+        state.ha.states[RAIN_TODAY] = {"value": None, "unit": "mm"}  # the rain read fails
+
+        _run(module)
+
+        observed = state.forecasts.get(
+            site_key="s1", tenant_key=TENANT, day=_today(), source="ha_weather", data_kind="observed"
+        )
+        forecast = state.forecasts.get(
+            site_key="s1", tenant_key=TENANT, day=_today(), source="ha_weather", data_kind="forecast"
+        )
+        assert observed is not None and forecast is not None
+        assert observed.temp_max_c == 15.0
+        assert observed.precipitation_mm == 3.0  # the measured sum, not the forecast's 8.0
+        assert observed.precipitation_read_at == first.precipitation_read_at
+        assert forecast.precipitation_mm == 8.0
+        assert forecast.precipitation_read_at is None  # forecast rain is never stamped as read
+        records = state.forecasts.find_by_site("s1", TENANT)
+        selected = select_daily_weather(
+            records, day=_today(), current_day=_today(), now=datetime.now(UTC), source_priority=["ha_weather"]
+        )
+        assert selected is not None
+        assert (selected.precipitation_data_kind, selected.weather.precipitation_mm) == ("observed", 3.0)
+        assert selected.weather.temp_max_c == 25.0  # the temperature of the forecast record
+
+    def test_the_morning_read_writes_into_the_observed_record_only(self, world) -> None:
+        module, state = world
+        self._arrange(state)
+        _run(module)
+        state.ha.states[RAIN_TODAY] = {"value": 4.5, "unit": "mm"}
+
+        module.read_measured_rain()
+
+        forecast = state.forecasts.get(
+            site_key="s1", tenant_key=TENANT, day=_today(), source="ha_weather", data_kind="forecast"
+        )
+        observed = state.forecasts.get(
+            site_key="s1", tenant_key=TENANT, day=_today(), source="ha_weather", data_kind="observed"
+        )
+        assert forecast is not None and observed is not None
+        assert (forecast.precipitation_mm, forecast.precipitation_read_at) == (8.0, None)
+        assert observed.precipitation_mm == 4.5
+
+
+class TestTheSiteTimezoneReachesTheAdapterAndTheReader:
+    """F-28 review M2: every production call site passes the site's zone, not the UTC default.
+
+    22:30 UTC on 6 July is 00:30 on 7 July in Berlin: the fetch's measurement and the morning
+    read's "Regen heute" belong to 7 July, "Regen gestern" to 6 July. Red if ``timezone=`` is
+    dropped anywhere between the resolver and the adapter, or the reader computes in UTC.
+    """
+
+    LATE_UTC = datetime(2026, 7, 6, 22, 30, tzinfo=UTC)
+
+    @pytest.fixture
+    def frozen(self, world, monkeypatch: pytest.MonkeyPatch):
+        module, state = world
+        late = self.LATE_UTC
+
+        class _Frozen(datetime):
+            @classmethod
+            def now(cls, tz=None):  # noqa: ANN001, ANN206 — datetime.now signature
+                return late if tz is not None else late.replace(tzinfo=None)
+
+        import app.data_access.external.home_assistant_weather_adapter as adapter_module
+
+        monkeypatch.setattr(adapter_module, "datetime", _Frozen)
+        monkeypatch.setattr(module, "now_utc", lambda: late)
+        state.add_site(
+            "s1",
+            [
+                _ha_entry(precipitation_entity=RAIN_TODAY, precipitation_yesterday_entity=RAIN_YESTERDAY),
+                _public(),
+            ],
+            timezone="Europe/Berlin",
+        )
+        return module, state
+
+    def test_the_fetch_writes_the_measurement_under_the_local_day(self, frozen) -> None:
+        module, state = frozen
+        state.ha.states[RAIN_TODAY] = {"value": 0.4, "unit": "mm"}
+
+        _run(module)
+
+        observed = [r for r in state.forecasts.find_by_site("s1", TENANT) if r.data_kind == "observed"]
+        assert [r.forecast_date for r in observed] == [date(2026, 7, 7)]
+
+    def test_the_morning_read_writes_today_and_yesterday_under_the_local_days(self, frozen) -> None:
+        module, state = frozen
+        state.ha.states[RAIN_TODAY] = {"value": 0.4, "unit": "mm"}
+        state.ha.states[RAIN_YESTERDAY] = {"value": 5.0, "unit": "mm"}
+
+        assert module.read_measured_rain()["written"] == 2
+
+        written = {w["forecast_date"] for w in state.forecasts.precipitation_writes}
+        assert written == {date(2026, 7, 7), date(2026, 7, 6)}
+        today = state.forecasts.get(site_key="s1", tenant_key=TENANT, day=date(2026, 7, 7), source="ha_weather")
+        yesterday = state.forecasts.get(site_key="s1", tenant_key=TENANT, day=date(2026, 7, 6), source="ha_weather")
+        assert today is not None and today.precipitation_mm == 0.4
+        assert yesterday is not None and yesterday.precipitation_mm == 5.0
+
+
+class TestUngrantedWeatherEntityAsTheOnlySource:
+    """F-28 review L3 — REQ-046 "jede HA-Bindung": a mode-A entry counts like a mapping."""
+
+    def test_the_site_counts_once_among_the_failed_sites(self, world) -> None:
+        module, state = world
+        state.granted = set()
+        state.add_site("s1", [_weather_entity_entry()])
+        state.add_site("s2", [_public()])
+
+        result = _run(module)
+
+        run = state.status_repo.get_status().last_run
+        assert (run.sites, run.sites_written, run.sites_failed) == (2, 1, 1)
+        assert result["errors"] == 1
+        assert WEATHER not in state.ha.asked
+        assert state.forecasts.find_by_site("s1", TENANT) == []
+
+
+class TestTheMorningReadServesTheFetchsSites:
+    """F-28 review L6: one site rule for the fetch and the morning read."""
+
+    def test_a_site_without_gps_is_skipped_by_both(self, world) -> None:
+        module, state = world
+        state.add_site("s1", [_ha_entry(precipitation_entity=RAIN_TODAY), _public()], gps=None)
+        state.ha.states[RAIN_TODAY] = {"value": 2.0, "unit": "mm"}
+
+        fetched = _run(module)
+        read = module.read_measured_rain()
+
+        assert fetched["skipped"] == 1
+        assert (read["sites"], read["skipped"], read["written"]) == (0, 1, 0)
+        assert state.forecasts.precipitation_writes == []
+        assert state.ha.asked == []

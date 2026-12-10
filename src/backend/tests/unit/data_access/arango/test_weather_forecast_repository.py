@@ -206,3 +206,74 @@ class TestSetPrecipitation:
             assert field not in created
         # The has_forecast edge, as on every first insert.
         assert coll.insert.call_count == 2
+
+
+class TestForecastAndObservedAreKeyedApart:
+    """F-28 review H1: ``data_kind`` is part of the record's identity.
+
+    A Home Assistant weather entity (mode A, ``forecast``) and a sensor mapping (mode B,
+    ``observed``) both write ``source="ha_weather"``; without the kind in the lookup the second
+    write of the day merged into the first. What the server makes of the filter (a document
+    without ``data_kind`` reading as ``forecast``) is measured in
+    ``tests/integration/test_weather_forecast_repository_data_kind.py``.
+    """
+
+    @pytest.mark.parametrize("data_kind", ["forecast", "observed"])
+    def test_the_lookup_binds_the_kind_of_the_written_record(self, repo, mock_db, data_kind):
+        mock_db.aql.execute.return_value = iter([])
+        mock_db.collection.return_value.insert.return_value = {"new": _doc(data_kind=data_kind)}
+
+        repo.upsert_daily(_model(source="ha_weather", data_kind=data_kind))
+
+        call = mock_db.aql.execute.call_args_list[0]
+        assert call.kwargs["bind_vars"]["data_kind"] == data_kind
+        assert call.kwargs["bind_vars"]["default_data_kind"] == "forecast"
+        assert "NOT_NULL(f.data_kind, @default_data_kind) == @data_kind" in call.args[0]
+
+    def test_the_morning_read_looks_up_only_the_observed_record(self, repo, mock_db):
+        mock_db.aql.execute.return_value = iter([])
+        mock_db.collection.return_value.insert.return_value = {"new": _doc(source="ha_weather")}
+
+        repo.set_precipitation(
+            site_key="site1",
+            tenant_key="tenantA",
+            forecast_date=date(2026, 7, 5),
+            source="ha_weather",
+            precipitation_mm=1.0,
+            read_at=datetime(2026, 7, 5, 5, 30, tzinfo=UTC),
+            is_current_conditions=True,
+        )
+
+        call = mock_db.aql.execute.call_args_list[0]
+        assert call.kwargs["bind_vars"]["data_kind"] == "observed"
+        assert "@data_kind" in call.args[0]
+
+
+class TestLegacyReadTimeFallback:
+    """F-28 review L2: a stored observed record from before ``precipitation_read_at`` existed."""
+
+    def test_the_carried_over_sum_keeps_the_stored_fetch_time_as_its_read_time(self, repo, mock_db):
+        legacy = _doc(
+            source="ha_weather",
+            data_kind="observed",
+            precipitation_mm=4.0,
+            fetched_at="2026-07-05T06:00:00+00:00",
+        )
+        assert "precipitation_read_at" not in legacy
+        mock_db.aql.execute.return_value = iter([legacy])
+        coll = mock_db.collection.return_value
+        coll.update.return_value = {"new": legacy}
+
+        repo.upsert_daily(
+            _model(
+                source="ha_weather",
+                data_kind="observed",
+                temp_max_c=19.0,
+                fetched_at=datetime(2026, 7, 5, 12, 0, tzinfo=UTC),
+            )
+        )
+
+        written = coll.update.call_args.args[0]
+        assert written["precipitation_mm"] == 4.0
+        # Not the new fetch's 12:00: the sum was read at the legacy record's fetch.
+        assert written["precipitation_read_at"].startswith("2026-07-05T06:00:00")

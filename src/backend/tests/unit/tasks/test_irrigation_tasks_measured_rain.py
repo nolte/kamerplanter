@@ -15,6 +15,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.domain.models.weather import WeatherForecast, WeatherSourceConfig, WeatherSourceEntry
+from app.domain.services.weather_settings_service import env_effective_weather_settings
 from tests.support.measured_rain_doubles import InMemoryWeatherForecastRepo
 
 #: 22:30 UTC on 6 July is 00:30 on 7 July in Berlin (CEST).
@@ -77,6 +78,7 @@ def task(monkeypatch: pytest.MonkeyPatch):
     config_repo = MagicMock()
     config_repo.get_by_site.side_effect = lambda *_: state.config
     deps.get_weather_source_config_repo = lambda: config_repo  # type: ignore[attr-defined]
+    deps._effective_weather_settings = env_effective_weather_settings  # type: ignore[attr-defined]  # open-meteo
     run_repo = MagicMock()
     run_repo.get_runs_at_site.return_value = [
         SimpleNamespace(key="run1", tenant_key="t1", current_phase_key="p1", location_key="loc1")
@@ -203,3 +205,51 @@ class TestLocalDayAroundMidnight:
 
         assert demand.effective_precipitation_mm == 0  # 7 July's weather, not the 30 mm of 6 July
         assert demand.demand_date == utc_day  # the stored day is still the UTC date
+
+
+class TestAMeasuredZeroIsAValue:
+    """F-28 review M3: a fresh measurement of 0.0 mm beats forecast rain — 0 is a value, not "none"."""
+
+    def test_no_rain_measured_means_no_rain_credited(self, task) -> None:
+        module, state = task
+        day = NOON_UTC.date()
+        state.forecasts = InMemoryWeatherForecastRepo(
+            [_forecast(day, rain=25.0), _observed(day, rain=0.0, read_at=NOON_UTC - timedelta(hours=1))]
+        )
+
+        assert _demand(module, state).effective_precipitation_mm == 0
+
+
+class TestTheDefaultPublicSourceCounts:
+    """F-28 review H2: the records the fetch writes from the default public source are chosen.
+
+    For an enabled configuration without an enabled entry the resolver fetches the default
+    public source (here the env default ``open-meteo``); before the fix the choice treated the
+    configuration as having no active source and the site lost its demand.
+    """
+
+    @pytest.mark.parametrize(
+        "sources",
+        [[], [WeatherSourceEntry(source_name="dwd", kind="public", enabled=False)]],
+        ids=["no-entries", "all-entries-disabled"],
+    )
+    def test_an_enabled_configuration_without_an_enabled_entry_keeps_its_demand(self, task, sources) -> None:
+        module, state = task
+        day = NOON_UTC.date()
+        state.config = WeatherSourceConfig(site_key="site1", tenant_key="t1", sources=sources)
+        state.forecasts = InMemoryWeatherForecastRepo([_forecast(day, rain=0.0, source="open-meteo")])
+
+        demand = _demand(module, state)
+
+        assert demand.weather_source == "open-meteo"
+
+    def test_a_disabled_configuration_has_no_demand(self, task) -> None:
+        module, state = task
+        day = NOON_UTC.date()
+        state.config = WeatherSourceConfig(site_key="site1", tenant_key="t1", enabled=False, sources=[])
+        state.forecasts = InMemoryWeatherForecastRepo([_forecast(day, rain=0.0, source="open-meteo")])
+
+        result = module.compute_irrigation_demand()
+
+        assert result["written"] == 0
+        assert state.demands == []

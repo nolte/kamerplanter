@@ -16,20 +16,29 @@ Pure, side-effect-free rules shared by every reader and writer of the measured d
   current local day, is at most 6 hours old), otherwise from the forecast; temperature, humidity
   and wind from the forecast record of the highest-priority enabled source; records of a source
   that is no longer active are never chosen.
+* :func:`active_source_entries` / :func:`active_source_priority` — which sources are active; the
+  fetch and the per-day choice both ask it.
+* :func:`rain_value_is_plausible` — a daily sum above :data:`MAX_PLAUSIBLE_DAILY_RAIN_MM` is no value.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Literal
 
 from app.common.datetimes import ensure_aware_utc
-from app.domain.models.weather import WeatherForecast, WeatherSourceConfig
+from app.domain.models.weather import WeatherForecast, WeatherSourceConfig, WeatherSourceEntry
 
 #: Units that count as millimetres of rain (F-28 acceptance-2), already normalised.
 MILLIMETRE_UNITS: frozenset[str] = frozenset({"mm", "l/m²", "l/m2"})
+
+#: The largest daily rain sum a helper may report and still be read (REQ-046 §3.5a). The highest
+#: rain ever measured in one day is about 1,800 mm (La Réunion, 1952); a larger value is a broken
+#: helper, not rain, and counts as no value.
+MAX_PLAUSIBLE_DAILY_RAIN_MM = 2000.0
 
 #: How old the current day's measured sum may be before the forecast takes over (operator
 #: decision A2 of 2026-11-27: fixed, not configurable).
@@ -76,17 +85,46 @@ def precipitation_is_fresh(record: WeatherForecast, now: datetime) -> bool:
     return moment - read_at <= PRECIPITATION_MAX_AGE
 
 
-def active_source_priority(config: WeatherSourceConfig | None) -> list[str] | None:
-    """The enabled source names of a site's configuration, highest priority first.
+def rain_value_is_plausible(value: float) -> bool:
+    """Whether a rain helper's daily sum can be a real one: finite, not negative, at most the ceiling.
+
+    A value above :data:`MAX_PLAUSIBLE_DAILY_RAIN_MM` is a broken helper (a counter that never
+    resets, a unit HA misreports), not rain; it counts as no value.
+    """
+    return math.isfinite(value) and 0 <= value <= MAX_PLAUSIBLE_DAILY_RAIN_MM
+
+
+def active_source_entries(
+    config: WeatherSourceConfig | None, *, default_public_source: str
+) -> list[WeatherSourceEntry]:
+    """The sources a site's weather comes from, highest priority first — the one place that decides it.
+
+    The fetch (``WeatherSourceResolver``) reads these entries and the per-day choice
+    (:func:`active_source_priority`) accepts records of exactly their names, so the two cannot
+    drift (F-28 review H2):
+
+    * a **disabled** configuration has no active source;
+    * an enabled configuration with enabled entries: those entries, in their order;
+    * no configuration, or an enabled one without any enabled entry: the instance's default
+      public source (REQ-046 §3.5, D5) — the fetch writes its records, so they count.
+    """
+    if config is not None and not config.enabled:
+        return []
+    entries = [entry for entry in config.sources if entry.enabled] if config is not None else []
+    return entries or [WeatherSourceEntry(source_name=default_public_source, kind="public", enabled=True)]
+
+
+def active_source_priority(config: WeatherSourceConfig | None, *, default_public_source: str) -> list[str] | None:
+    """The active source names of a site's configuration, highest priority first.
 
     ``None`` when the site has no configuration at all: nothing can have become inactive, so no
-    record is excluded (the legacy behaviour). A disabled configuration has no active source.
+    record is excluded (the legacy behaviour). Otherwise the names of
+    :func:`active_source_entries`: a disabled configuration has none, an enabled one without an
+    enabled entry has the default public source the fetch falls back to.
     """
     if config is None:
         return None
-    if not config.enabled:
-        return []
-    return [entry.source_name for entry in config.sources if entry.enabled]
+    return [entry.source_name for entry in active_source_entries(config, default_public_source=default_public_source)]
 
 
 @dataclass(frozen=True)

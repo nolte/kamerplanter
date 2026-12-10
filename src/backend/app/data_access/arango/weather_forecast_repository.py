@@ -9,6 +9,9 @@ from app.data_access.arango.base_repository import BaseArangoRepository
 from app.domain.interfaces.weather_forecast_repository import IWeatherForecastRepository
 from app.domain.models.weather import WeatherForecast
 
+#: What a stored document without ``data_kind`` (written before REQ-046) is: the model default.
+_LEGACY_DATA_KIND: str = WeatherForecast.model_fields["data_kind"].default
+
 
 class ArangoWeatherForecastRepository(BaseArangoRepository[WeatherForecast], IWeatherForecastRepository):
     """REQ-046 §2 — ``weather_forecasts`` repository (tenant-scoped)."""
@@ -20,7 +23,12 @@ class ArangoWeatherForecastRepository(BaseArangoRepository[WeatherForecast], IWe
         super().__init__(db, col.WEATHER_FORECASTS)
 
     def upsert_daily(self, forecast: WeatherForecast) -> WeatherForecast:
-        """Idempotent on ``(site_key, forecast_date, source)`` within a tenant.
+        """Idempotent on ``(site_key, forecast_date, source, data_kind)`` within a tenant.
+
+        ``data_kind`` is part of the identity (F-28 review H1): a Home Assistant weather entity
+        (mode A, ``forecast``) and a sensor mapping (mode B, ``observed``) both write
+        ``source="ha_weather"``, and the forecast of a day and its measurement are two records —
+        never one merged record whose temperatures, rain and read time come from both.
 
         On the first insert the ``has_forecast`` edge (site → forecast) is
         persisted; subsequent updates of the same record do not duplicate it.
@@ -58,6 +66,9 @@ class ArangoWeatherForecastRepository(BaseArangoRepository[WeatherForecast], IWe
         is_current_conditions: bool,
     ) -> WeatherForecast:
         """Write only the precipitation and its read time of one ``observed`` record (F-28 acceptance-8).
+
+        Only the ``observed`` record of the day is touched; a ``forecast`` record of the same
+        source (a Home Assistant weather entity) keeps its own rain (review H1).
 
         Every other field of an existing record (a temperature from a mapping with
         temperature, ``fetched_at``) stays as the last fetch wrote it — a partial
@@ -97,12 +108,20 @@ class ArangoWeatherForecastRepository(BaseArangoRepository[WeatherForecast], IWe
         return created
 
     def _find_existing(self, forecast: WeatherForecast) -> WeatherForecast | None:
+        """The stored record of the same ``(tenant, site, date, source, data_kind)``, or ``None``.
+
+        A document written before REQ-046 carries no ``data_kind``; it reads as the model default
+        ``forecast`` and is matched as one (``NOT_NULL``), so the next fetch updates it instead of
+        inserting a duplicate beside it. The existing ``(site_key, forecast_date, source)``
+        persistent index still narrows the scan to at most one record per kind.
+        """
         query = """
         FOR f IN @@collection
           FILTER f.site_key == @site_key
              AND f.forecast_date == @forecast_date
              AND f.source == @source
              AND f.tenant_key == @tenant_key
+             AND NOT_NULL(f.data_kind, @default_data_kind) == @data_kind
           LIMIT 1
           RETURN f
         """
@@ -114,6 +133,8 @@ class ArangoWeatherForecastRepository(BaseArangoRepository[WeatherForecast], IWe
                 "forecast_date": forecast.forecast_date.isoformat(),
                 "source": forecast.source,
                 "tenant_key": forecast.tenant_key,
+                "data_kind": forecast.data_kind,
+                "default_data_kind": _LEGACY_DATA_KIND,
             },
         )
         docs = [WeatherForecast(**self._from_doc(doc)) for doc in cursor]

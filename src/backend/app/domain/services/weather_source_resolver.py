@@ -2,9 +2,13 @@
 
 Walks a site's prioritised :class:`WeatherSourceConfig.sources` and returns the
 *forecast* of the first forecast source that yields data, degrading to the next
-source on unavailability (HA off, API 5xx/timeout, empty response). When a site has
-no configuration it falls back to the default public source
-(``settings.weather_default_public_source``, D5).
+source on unavailability (HA off, API 5xx/timeout, an answer that is no JSON, empty
+response). When a site has no configuration, or an enabled one without any enabled
+entry, it falls back to the default public source
+(``settings.weather_default_public_source``, D5); a disabled configuration resolves
+nothing. Which sources are active is decided in one place,
+:func:`~app.domain.engines.measured_rain_engine.active_source_entries`, which the
+per-day choice of the irrigation demand and the widget asks as well.
 
 **Measurement beside the forecast (F-28, REQ-046 §3.5a).** A Home Assistant sensor
 mapping (mode B) yields a *measurement* (``data_kind="observed"``), not a forecast:
@@ -39,6 +43,7 @@ import structlog
 
 from app.common.log_privacy import loggable_error
 from app.domain.engines.encryption_engine import SecretKeyMismatchError
+from app.domain.engines.measured_rain_engine import active_source_entries
 from app.domain.interfaces.weather_adapter import WeatherAdapter
 from app.domain.models.weather import (
     HaSensorMapping,
@@ -189,10 +194,6 @@ class WeatherSourceResolver:
             kwargs["api_key"] = api_key
         return adapter_cls(**kwargs)  # type: ignore[arg-type]
 
-    def _default_entries(self, effective: EffectiveWeatherSettings) -> list[WeatherSourceEntry]:
-        source_name = effective.default_public_source
-        return [WeatherSourceEntry(source_name=source_name, kind="public", enabled=True, config=None)]
-
     async def resolve_daily(self, site: Site, cfg: WeatherSourceConfig | None) -> list[WeatherForecast]:
         """The forecast of the first forecast source with data plus every mapping's measurement.
 
@@ -205,9 +206,11 @@ class WeatherSourceResolver:
         latitude, longitude = site.gps_coordinates
 
         effective = self._effective()
-        entries = [entry for entry in cfg.sources if entry.enabled] if cfg is not None else []
+        # The same decision the per-day choice makes (F-28 review H2): a disabled configuration
+        # has no source, an enabled one without an enabled entry the default public source.
+        entries = active_source_entries(cfg, default_public_source=effective.default_public_source)
         if not entries:
-            entries = self._default_entries(effective)
+            return []
 
         tenant_key = cfg.tenant_key if cfg is not None else ""
         forecasts: list[WeatherForecast] = []
@@ -255,6 +258,13 @@ class WeatherSourceResolver:
             return await adapter.fetch_daily(latitude=latitude, longitude=longitude, config=entry.config)
         except (httpx.HTTPError, httpx.TimeoutException) as exc:
             logger.warning("weather_source_fetch_failed", source=entry.source_name, error=loggable_error(exc))
+            return []
+        except ValueError as exc:
+            # An answer that is no JSON (a proxy's HTML page, a truncated body) is an unavailable
+            # source like a transport error: the other sources' records — the forecast beside a
+            # measurement — are still written (F-28 acceptance-5, review M1). Only the type is
+            # logged; a decode error's text quotes the body.
+            logger.warning("weather_source_answer_unreadable", source=entry.source_name, error_type=type(exc).__name__)
             return []
 
 

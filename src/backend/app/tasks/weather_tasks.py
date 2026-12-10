@@ -27,7 +27,7 @@ soft limit is handled: the run is recorded as failed and the lock released.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -49,6 +49,7 @@ from app.domain.services.weather_fetch_service import RUN_SOFT_TIME_LIMIT_SECOND
 from app.tasks import celery_app
 
 if TYPE_CHECKING:
+    from app.domain.models.site import Site
     from app.domain.models.weather import WeatherSourceConfig
 
 logger = structlog.get_logger(__name__)
@@ -202,23 +203,8 @@ def _fetch_all_sites() -> _FetchOutcome:
 
     outcome = _FetchOutcome()
     for config in _enabled_configs(config_repo):
-        site = site_repo.get_site_by_key(config.site_key)
-        if site is None or site.gps_coordinates is None:
-            outcome.skipped += 1
-            continue
-        # SEC-002: defense-in-depth — a config's tenant_key must match its site's.
-        # The API save-path guarantees this, but never write forecasts under a
-        # tenant the site does not belong to if some other path ever diverges.
-        if site.tenant_key != config.tenant_key:
-            logger.warning(
-                "weather_fetch_tenant_mismatch",
-                site_key=config.site_key,
-                config_tenant=log_tenant(config.tenant_key),
-                site_tenant=log_tenant(site.tenant_key),
-            )
-            outcome.skipped += 1
-            continue
-        if not tenant_is_active(site.tenant_key):
+        site = _site_to_serve(config, site_repo.get_site_by_key(config.site_key), tenant_is_active)
+        if site is None:
             outcome.skipped += 1
             continue
         outcome.sites += 1
@@ -280,9 +266,9 @@ def read_measured_rain(self: object) -> dict[str, Any]:  # noqa: ARG001 — Cele
     now = now_utc()
     sites = written = skipped = failed = 0
     for config in _enabled_configs(config_repo):
-        site = site_repo.get_site_by_key(config.site_key)
-        # SEC-002 as in the fetch: never write under a tenant the site does not belong to.
-        if site is None or site.tenant_key != config.tenant_key or not tenant_is_active(site.tenant_key):
+        # The fetch's own site rule (review L6): no read for a site the fetch skips.
+        site = _site_to_serve(config, site_repo.get_site_by_key(config.site_key), tenant_is_active)
+        if site is None:
             skipped += 1
             continue
         sites += 1
@@ -293,6 +279,32 @@ def read_measured_rain(self: object) -> dict[str, Any]:  # noqa: ARG001 — Cele
             failed += 1
     logger.info("measured_rain_read_complete", sites=sites, written=written, skipped=skipped, failed=failed)
     return {"status": "ok", "sites": sites, "written": written, "skipped": skipped, "failed": failed}
+
+
+def _site_to_serve(
+    config: WeatherSourceConfig, site: Site | None, tenant_is_active: Callable[[str], bool]
+) -> Site | None:
+    """The site a configuration's weather is fetched and its rain read for — ``None`` to skip it.
+
+    One rule for both steps (F-28 review L6), so the morning read never writes a record for a
+    site the fetch leaves alone: the site exists and has GPS coordinates, belongs to the
+    configuration's tenant (SEC-002: defense-in-depth — the API save path guarantees it, but
+    nothing is ever written under a tenant the site does not belong to if another path
+    diverges) and that tenant is ``active`` (REQ-056 §5.2).
+    """
+    if site is None or site.gps_coordinates is None:
+        return None
+    if site.tenant_key != config.tenant_key:
+        logger.warning(
+            "weather_fetch_tenant_mismatch",
+            site_key=config.site_key,
+            config_tenant=log_tenant(config.tenant_key),
+            site_tenant=log_tenant(site.tenant_key),
+        )
+        return None
+    if not tenant_is_active(site.tenant_key):
+        return None
+    return site
 
 
 def _enabled_configs(config_repo: Any) -> Iterator[WeatherSourceConfig]:

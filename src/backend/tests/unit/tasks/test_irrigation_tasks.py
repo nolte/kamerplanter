@@ -28,6 +28,8 @@ def task_module(monkeypatch):
         "get_tenant_repo",  # REQ-056 §5.2: a MagicMock tenant reads ``is_active``
         "get_weather_forecast_repo",
         "get_weather_source_config_repo",
+        # F-28 review H2: the default public source an enabled configuration without entries uses.
+        "_effective_weather_settings",
     ):
         setattr(mock_deps, name, MagicMock())
     # F-28: a site without a weather-source configuration restricts no source.

@@ -23,6 +23,7 @@ from app.domain.models.weather import WeatherForecast
 from app.domain.services.environment_snapshot_service import EnvironmentSnapshotService
 from app.domain.services.sensor_service import SensorService
 from tests.support.ha_entity_grants import EverythingGrantedTo
+from tests.support.measured_rain_doubles import InMemoryWeatherForecastRepo
 
 TENANT = "tenant-a"
 FOREIGN_TENANT = "tenant-b"
@@ -977,3 +978,46 @@ class TestRainOnlyMeasurementIsInert:
 
         assert with_rain.status is without.status
         assert with_rain.readings == without.readings
+
+
+class TestWeatherEntityForecastIsNoMeasurement:
+    """F-28 review H1: a Home Assistant weather entity's forecast and a sensor mapping's
+    rain-only measurement of the same day are two records, so the forecast's maximum never
+    becomes a measured outdoor temperature."""
+
+    def test_the_forecast_max_is_not_captured_as_the_current_temperature(self):
+        repo = InMemoryWeatherForecastRepo()
+        # The fetch writes the mode-A forecast first, then the mode-B measurement (resolver order).
+        repo.upsert_daily(
+            WeatherForecast(
+                tenant_key=TENANT,
+                site_key=SITE,
+                forecast_date=NOW.date(),
+                temp_min_c=12.0,
+                temp_max_c=31.0,
+                humidity_percent=40.0,
+                precipitation_mm=8.0,
+                source="ha_weather",
+                fetched_at=NOW - timedelta(minutes=5),
+                data_kind="forecast",
+                is_current_conditions=False,
+            )
+        )
+        repo.upsert_daily(
+            WeatherForecast(
+                tenant_key=TENANT,
+                site_key=SITE,
+                forecast_date=NOW.date(),
+                precipitation_mm=3.0,
+                precipitation_read_at=NOW - timedelta(minutes=5),
+                source="ha_weather",
+                fetched_at=NOW - timedelta(minutes=5),
+                data_kind="observed",
+                is_current_conditions=True,
+            )
+        )
+
+        snapshot = _build(weather=repo).capture_for_plant(PLANT, tenant_key=TENANT)
+
+        assert len(repo.find_by_site(SITE, TENANT)) == 2
+        assert [r for r in snapshot.readings if r.origin is DiaryEnvironmentOrigin.WEATHER] == []

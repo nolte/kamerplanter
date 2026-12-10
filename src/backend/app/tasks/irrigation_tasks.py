@@ -44,6 +44,7 @@ def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-ta
         return {"status": "skipped", "reason": "irrigation_demand_disabled"}
 
     from app.common.dependencies import (
+        _effective_weather_settings,
         get_irrigation_demand_repo,
         get_lifecycle_repo,
         get_planting_run_repo,
@@ -66,6 +67,9 @@ def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-ta
     calculator = EvapotranspirationCalculator()
     # REQ-056 §5.2 — no demand is materialised for a site whose tenant is not ``active``.
     tenant_is_active = ActiveTenants(get_tenant_repo())
+    # F-28 review H2: the source the fetch falls back to for an enabled configuration without an
+    # enabled entry — its records are the site's weather, so the choice must accept them.
+    default_public_source = _effective_weather_settings().default_public_source
 
     site_docs = site_repo.find_site_docs_by_types([t.value for t in WEATHER_RELEVANT_SITE_TYPES])
     now = datetime.now(UTC)
@@ -89,7 +93,9 @@ def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-ta
         try:
             forecast = _pick_weather(
                 forecast_repo.find_by_site(site.key, site.tenant_key),
-                source_priority=active_source_priority(config_repo.get_by_site(site.key, site.tenant_key)),
+                source_priority=active_source_priority(
+                    config_repo.get_by_site(site.key, site.tenant_key), default_public_source=default_public_source
+                ),
                 current_day=local_date(site.timezone, now=now),
                 now=now,
             )

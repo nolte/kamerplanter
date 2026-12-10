@@ -95,6 +95,18 @@ class TestUnitAtRead:
 
         assert await _fetch(adapter, _mapping_config(precipitation_entity="sensor.rain_today")) == []
 
+    @pytest.mark.parametrize("value", [2000.1, 1e300])
+    def test_an_implausibly_large_sum_counts_as_no_value(self, value: float) -> None:
+        """Review I2: above ``MAX_PLAUSIBLE_DAILY_RAIN_MM`` (2000 mm) the helper is broken, not wet."""
+        ha = _ha({"sensor.rain_today": {"value": value, "unit": "mm"}})
+
+        assert read_rain_helper_mm(ha, "sensor.rain_today", field="precipitation_entity") is None
+
+    def test_the_ceiling_itself_is_still_read(self) -> None:
+        ha = _ha({"sensor.rain_today": {"value": 2000.0, "unit": "mm"}})
+
+        assert read_rain_helper_mm(ha, "sensor.rain_today", field="precipitation_entity") == 2000.0
+
     def test_an_unreachable_home_assistant_propagates_to_the_caller(self) -> None:
         ha = MagicMock()
         ha.get_state.side_effect = httpx.ConnectError("down")

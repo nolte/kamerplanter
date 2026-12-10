@@ -31,7 +31,6 @@ import httpx
 import structlog
 
 from app.common.datetimes import local_date
-from app.common.log_privacy import loggable_error
 from app.data_access.external.home_assistant_weather_adapter import HomeAssistantWeatherAdapter, read_rain_helper_mm
 from app.domain.models.weather import HaSensorMapping, WeatherSourceConfig, WeatherSourceHaConfig
 
@@ -115,7 +114,14 @@ class MeasuredRainReader:
         try:
             value = read_rain_helper_mm(client, entity_id, field=field)
         except (httpx.HTTPError, ValueError) as exc:
-            logger.warning("measured_rain_helper_unreachable", field=field, error=loggable_error(exc))
+            # F-28 review S1: an httpx error's text names the request URL, whose path is the
+            # entity id (``/api/states/<entity_id>``) — so only the type and the status are logged.
+            logger.warning(
+                "measured_rain_helper_unreachable",
+                field=field,
+                error_type=type(exc).__name__,
+                status_code=exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None,
+            )
             return False
         if value is None:
             return False

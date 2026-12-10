@@ -19,9 +19,10 @@ from app.common.enums import SiteType
 from app.config.settings import settings
 from app.domain.engines.frost_warning_engine import evaluate_forecast_frost_warning
 from app.domain.models.site import Site
-from app.domain.models.weather import WeatherForecast
+from app.domain.models.weather import WeatherForecast, WeatherSourceConfig, WeatherSourceEntry
 from app.domain.services.season_signal_resolver import SeasonSignalResolver
 from app.domain.services.sensor_service import SensorService
+from app.domain.services.weather_source_service import WeatherSourceService
 from tests.support.measured_rain_doubles import InMemoryWeatherForecastRepo
 
 TODAY = datetime.now(UTC).date()
@@ -138,3 +139,40 @@ class TestForecastWidgetRows:
         (row,) = service.get_site_weather_forecast("s1", "t1")["forecasts"]
         assert row["temp_max_c"] is None
         assert row["precipitation_mm"] == 0.5
+
+
+class TestAMeasuredZeroInTheWidget:
+    """F-28 review M3: a fresh 0.0 mm measurement shows 0.0 with measured provenance."""
+
+    def test_the_row_shows_the_measured_zero(self, widget) -> None:
+        service, repo = widget
+        for record in [_forecast(TODAY, t_min=5.0, rain=9.0), _rain_only(TODAY, rain=0.0)]:
+            repo.upsert_daily(record)
+
+        (today,) = service.get_site_weather_forecast("s1", "t1")["forecasts"]
+
+        assert today["precipitation_mm"] == 0.0
+        assert (today["precipitation_source"], today["precipitation_data_kind"]) == ("ha_weather", "observed")
+
+
+class TestTheDefaultPublicSourceInTheWidget:
+    """F-28 review H2: the widget route asks the same active-source decision as the fetch."""
+
+    @pytest.mark.parametrize("sources", [[], "all-off"], ids=["no-entries", "all-entries-disabled"])
+    def test_rows_of_the_default_source_are_shown(self, widget, sources) -> None:
+        service, repo = widget
+        repo.upsert_daily(_forecast(TODAY, t_min=5.0, source="open-meteo"))
+        entries = [WeatherSourceEntry(source_name="dwd", kind="public", enabled=False)] if sources == "all-off" else []
+        config_repo = MagicMock()
+        config_repo.get_by_site.return_value = WeatherSourceConfig(site_key="s1", tenant_key="t1", sources=entries)
+        site_repo = MagicMock()
+        site_repo.get_site_by_key.return_value = Site(
+            _key="s1", tenant_key="t1", name="G", type=SiteType.OUTDOOR, gps_coordinates=(52.5, 13.4)
+        )
+        sources_service = WeatherSourceService(config_repo, site_repo, MagicMock(), lambda: None)
+
+        priority = sources_service.active_source_priority("s1", "t1")
+        rows = service.get_site_weather_forecast("s1", "t1", source_priority=priority)["forecasts"]
+
+        assert priority == ["open-meteo"]
+        assert [row["source"] for row in rows] == ["open-meteo"]

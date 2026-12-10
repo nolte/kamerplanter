@@ -14,12 +14,15 @@ import pytest
 
 from app.common.datetimes import local_date
 from app.domain.engines.measured_rain_engine import (
+    MAX_PLAUSIBLE_DAILY_RAIN_MM,
     PRECIPITATION_MAX_AGE,
+    active_source_entries,
     active_source_priority,
     demand_day,
     precipitation_is_fresh,
     rain_unit_counts_as_millimetre,
     rain_unit_verdict,
+    rain_value_is_plausible,
     select_daily_weather,
 )
 from app.domain.models.weather import WeatherForecast, WeatherSourceConfig, WeatherSourceEntry
@@ -27,6 +30,8 @@ from app.domain.models.weather import WeatherForecast, WeatherSourceConfig, Weat
 NOW = datetime(2026, 7, 6, 12, 0, tzinfo=UTC)
 DAY = date(2026, 7, 6)
 PRIORITY = ["open-meteo", "dwd", "ha_weather"]
+#: The instance's default public source in these tests (``EffectiveWeatherSettings.default_public_source``).
+DEFAULT = "open-meteo"
 
 
 def _forecast(source: str = "open-meteo", *, day: date = DAY, rain: float | None = 4.0, temp_max: float = 25.0):
@@ -257,7 +262,7 @@ class TestDemandDay:
 
 class TestActiveSourcePriority:
     def test_no_configuration_restricts_nothing(self) -> None:
-        assert active_source_priority(None) is None
+        assert active_source_priority(None, default_public_source=DEFAULT) is None
 
     def test_enabled_sources_in_order(self) -> None:
         config = WeatherSourceConfig(
@@ -268,18 +273,18 @@ class TestActiveSourcePriority:
                 WeatherSourceEntry(source_name="open-meteo", kind="public"),
             ],
         )
-        assert active_source_priority(config) == ["ha_weather", "open-meteo"]
+        assert active_source_priority(config, default_public_source=DEFAULT) == ["ha_weather", "open-meteo"]
 
     def test_a_disabled_configuration_has_no_active_source(self) -> None:
         config = WeatherSourceConfig(
             site_key="s1", enabled=False, sources=[WeatherSourceEntry(source_name="dwd", kind="public")]
         )
-        assert active_source_priority(config) == []
+        assert active_source_priority(config, default_public_source=DEFAULT) == []
 
     def test_without_a_configuration_every_stored_record_competes(self) -> None:
         """No configuration: nothing can have become inactive, so the stored records are chosen."""
         records = [_forecast("dwd"), _observed(rain=1.5)]
-        priority = active_source_priority(None)
+        priority = active_source_priority(None, default_public_source=DEFAULT)
 
         selected = _select(records, priority=priority)
 
@@ -299,7 +304,64 @@ class TestActiveSourcePriority:
             ],
         )
         records = [_forecast("open-meteo"), _observed(rain=1.5)]
-        priority = active_source_priority(config)
+        priority = active_source_priority(config, default_public_source=DEFAULT)
 
         assert _select(records, priority=priority) is None
         assert demand_day(records, current_day=DAY, source_priority=priority) is None
+
+
+class TestTheDefaultPublicSourceIsActive:
+    """F-28 review H2: the fetch and the choice share one decision about the active sources.
+
+    The resolver writes the default public source's records for an enabled configuration
+    without an enabled entry; the choice must accept them, or the site has no demand and no
+    widget rows. Only a disabled configuration has no active source.
+    """
+
+    @staticmethod
+    def _config(*, enabled: bool = True, sources: list[WeatherSourceEntry]) -> WeatherSourceConfig:
+        return WeatherSourceConfig(site_key="s1", enabled=enabled, sources=sources)
+
+    @pytest.mark.parametrize(
+        "sources",
+        [
+            [],
+            [
+                WeatherSourceEntry(source_name="dwd", kind="public", enabled=False),
+                WeatherSourceEntry(source_name="ha_weather", kind="home_assistant", enabled=False),
+            ],
+        ],
+        ids=["no-entries", "all-entries-disabled"],
+    )
+    def test_an_enabled_configuration_without_an_enabled_entry_has_the_default(self, sources) -> None:
+        config = self._config(sources=sources)
+
+        assert [e.source_name for e in active_source_entries(config, default_public_source=DEFAULT)] == [DEFAULT]
+        priority = active_source_priority(config, default_public_source=DEFAULT)
+        assert priority == [DEFAULT]
+        selected = _select([_forecast(DEFAULT)], priority=priority)
+        assert selected is not None
+        assert selected.weather.source == DEFAULT
+        assert demand_day([_forecast(DEFAULT)], current_day=DAY, source_priority=priority) == DAY
+
+    def test_a_disabled_configuration_has_no_source_even_without_entries(self) -> None:
+        config = self._config(enabled=False, sources=[])
+
+        assert active_source_entries(config, default_public_source=DEFAULT) == []
+        assert active_source_priority(config, default_public_source=DEFAULT) == []
+
+    def test_no_configuration_fetches_the_default_and_restricts_nothing(self) -> None:
+        assert [e.source_name for e in active_source_entries(None, default_public_source=DEFAULT)] == [DEFAULT]
+        assert active_source_priority(None, default_public_source=DEFAULT) is None
+
+
+class TestPlausibleRainValue:
+    """F-28 review I2: a daily sum above the ceiling is a broken helper, not rain."""
+
+    @pytest.mark.parametrize("value", [0.0, 12.5, MAX_PLAUSIBLE_DAILY_RAIN_MM])
+    def test_plausible(self, value: float) -> None:
+        assert rain_value_is_plausible(value)
+
+    @pytest.mark.parametrize("value", [-0.1, MAX_PLAUSIBLE_DAILY_RAIN_MM + 0.1, 1e300, float("inf"), float("nan")])
+    def test_implausible(self, value: float) -> None:
+        assert not rain_value_is_plausible(value)

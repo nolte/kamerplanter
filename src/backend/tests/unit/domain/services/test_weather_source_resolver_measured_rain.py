@@ -12,13 +12,15 @@ is a stub adapter. No HTTP, no database.
 
 from __future__ import annotations
 
+import ipaddress
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
 
+from app.data_access.external.ha_client import HomeAssistantClient
 from app.data_access.external.home_assistant_weather_adapter import HomeAssistantWeatherAdapter
 from app.domain.interfaces.weather_adapter import WeatherAdapter
 from app.domain.models.weather import (
@@ -176,3 +178,58 @@ class TestUngrantedBinding:
         records = await _resolver(_client(1.0, "in"), granted={RAIN}).resolve_daily(_site(), _config(with_public=False))
 
         assert records == []
+
+
+class TestAnAnswerThatIsNoJson:
+    """F-28 review M1: Home Assistant answers 200 with an HTML page (a proxy, a login wall).
+
+    ``resp.json()`` raises a ``ValueError``; before the fix it escaped ``resolve_daily`` and the
+    site lost the forecast already fetched beside the measurement (acceptance-5).
+    """
+
+    @pytest.fixture(autouse=True)
+    def _public_ha_address(self):
+        with patch("app.common.url_safety._resolved_addresses", return_value=[ipaddress.ip_address("93.184.216.34")]):
+            yield
+
+    @staticmethod
+    def _html_ha() -> HomeAssistantClient:
+        client = HomeAssistantClient("http://ha.local:8123", "llat-token", timeout=5)
+
+        def _get(url: str, *, timeout: float) -> httpx.Response:  # noqa: ARG001 — signature of the real one
+            return httpx.Response(200, text="<html><body>Sign in</body></html>", request=httpx.Request("GET", url))
+
+        client._get = _get  # type: ignore[method-assign]
+        return client
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("ha_first", [True, False])
+    async def test_the_forecast_is_still_returned(self, ha_first: bool) -> None:
+        records = await _resolver(self._html_ha()).resolve_daily(_site(), _config(ha_first=ha_first))
+
+        assert [(r.source, r.data_kind) for r in records] == [("open-meteo", "forecast")]
+        assert records[0].precipitation_mm == 5.0  # the forecast as the public source sent it
+
+
+class TestTheDefaultPublicSourceIsTheFallback:
+    """F-28 review H2: the resolver and the per-day choice ask the same ``active_source_entries``."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("all_off", [False, True], ids=["no-entries", "all-entries-disabled"])
+    async def test_an_enabled_configuration_without_an_enabled_entry_fetches_the_default(self, all_off: bool) -> None:
+        config = _config()
+        sources = [entry.model_copy(update={"enabled": False}) for entry in config.sources] if all_off else []
+        config = config.model_copy(update={"sources": sources})
+
+        records = await _resolver(_client()).resolve_daily(_site(), config)
+
+        assert [(r.source, r.data_kind) for r in records] == [("open-meteo", "forecast")]
+
+    @pytest.mark.asyncio
+    async def test_a_disabled_configuration_fetches_nothing(self) -> None:
+        client = _client()
+        config = _config().model_copy(update={"enabled": False})
+
+        assert await _resolver(client).resolve_daily(_site(), config) == []
+        assert _PublicForecast.calls == 0
+        client.get_state.assert_not_called()
