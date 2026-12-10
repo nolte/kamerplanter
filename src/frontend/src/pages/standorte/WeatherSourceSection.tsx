@@ -11,6 +11,7 @@ import Switch from '@mui/material/Switch';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import Alert from '@mui/material/Alert';
+import AlertTitle from '@mui/material/AlertTitle';
 import Divider from '@mui/material/Divider';
 import CircularProgress from '@mui/material/CircularProgress';
 import AddIcon from '@mui/icons-material/Add';
@@ -30,9 +31,11 @@ import { useTenantPermissions } from '@/hooks/useTenantPermissions';
 import * as weatherApi from '@/api/endpoints/weatherSources';
 import type {
   AvailableSourcesResponse,
+  HaSensorMapping,
   WeatherSourceConfigResponse,
   WeatherSourceEntryRequest,
   WeatherSourceEntryResponse,
+  WeatherSourceHint,
   WeatherTestResponse,
 } from '@/api/types';
 
@@ -44,6 +47,8 @@ interface WorkingEntry {
   entry: WeatherSourceEntryRequest;
   /** Whether this public source has a stored OWM key (server-side, AC-8). */
   apiKeySet: boolean;
+  /** F-28: HA fields whose bound entity is not granted to the tenant ("Freigabe fehlt"). */
+  ungrantedFields: string[];
 }
 
 interface TestState {
@@ -68,17 +73,35 @@ function toWorkingEntry(r: WeatherSourceEntryResponse): WorkingEntry {
         public_config: { api_key: '', units_hint: r.public_config?.units_hint ?? null },
       },
       apiKeySet: r.public_config?.api_key_set ?? false,
+      ungrantedFields: [],
     };
   }
+  // The grant status is a read-only view; it never travels back in the PUT body.
+  const { ungranted_fields: ungrantedFields = [], ...haConfig } = r.ha_config ?? { mode: 'weather_entity' };
   return {
     entry: {
       source_name: r.source_name,
       kind: 'home_assistant',
       enabled: r.enabled,
-      ha_config: r.ha_config ?? { mode: 'weather_entity' },
+      ha_config: haConfig,
     },
     apiKeySet: false,
+    ungrantedFields,
   };
+}
+
+/** The value a dotted field name (`sensor_mapping.x` / `weather_entity_id`) holds in an entry. */
+function boundValue(entry: WeatherSourceEntryRequest, field: string): string | null | undefined {
+  const [head, tail] = field.split('.');
+  if (head === 'sensor_mapping' && tail) return entry.ha_config?.sensor_mapping?.[tail as keyof HaSensorMapping];
+  if (head === 'weather_entity_id') return entry.ha_config?.weather_entity_id;
+  return undefined;
+}
+
+/** The localised label of a dotted HA field name. */
+function fieldLabelKey(field: string): string {
+  const tail = field.split('.').pop() ?? field;
+  return tail === 'weather_entity_id' ? 'pages.weatherSource.weatherEntity' : `pages.weatherSource.sensorField.${tail}`;
 }
 
 /**
@@ -106,11 +129,18 @@ export default function WeatherSourceSection({ siteKey }: Props) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editIndex, setEditIndex] = useState<number | null>(null);
   const [tests, setTests] = useState<Record<number, TestState>>({});
+  /** F-28: notes from the last save, keyed by entry index (cleared when the order changes). */
+  const [hints, setHints] = useState<Record<number, WeatherSourceHint[]>>({});
 
   const applyConfig = (config: WeatherSourceConfigResponse) => {
     setEnabled(config.enabled);
     setEntries(config.sources.map(toWorkingEntry));
     setTests({});
+    const byIndex: Record<number, WeatherSourceHint[]> = {};
+    for (const hint of config.hints ?? []) {
+      (byIndex[hint.source_index] ??= []).push(hint);
+    }
+    setHints(byIndex);
   };
 
   useEffect(() => {
@@ -144,6 +174,7 @@ export default function WeatherSourceSection({ siteKey }: Props) {
       return next;
     });
     setTests({});
+    setHints({});
   };
 
   const toggleEnabled = (index: number) => {
@@ -157,17 +188,25 @@ export default function WeatherSourceSection({ siteKey }: Props) {
   const remove = (index: number) => {
     setEntries((prev) => prev.filter((_, i) => i !== index));
     setTests({});
+    setHints({});
   };
 
   const handleDialogSave = (entry: WeatherSourceEntryRequest) => {
     const enteredKey = !!entry.public_config?.api_key;
     setEntries((prev) => {
       if (editIndex === null) {
-        return [...prev, { entry, apiKeySet: enteredKey }];
+        return [...prev, { entry, apiKeySet: enteredKey, ungrantedFields: [] }];
       }
       return prev.map((w, i) =>
         i === editIndex
-          ? { entry, apiKeySet: enteredKey || (entry.kind === 'public' && w.apiKeySet) }
+          ? {
+              entry,
+              apiKeySet: enteredKey || (entry.kind === 'public' && w.apiKeySet),
+              // A field keeps "grant missing" only while it still names the same entity.
+              ungrantedFields: w.ungrantedFields.filter(
+                (field) => boundValue(entry, field) === boundValue(w.entry, field),
+              ),
+            }
           : w,
       );
     });
@@ -325,6 +364,18 @@ export default function WeatherSourceSection({ siteKey }: Props) {
                         {w.entry.kind === 'public' && w.apiKeySet && (
                           <Chip size="small" color="success" variant="outlined" label={t('pages.weatherSource.keyStored')} />
                         )}
+                        {w.ungrantedFields.length > 0 && (
+                          <Tooltip title={t('pages.weatherSource.grantMissingHint')}>
+                            <Chip
+                              size="small"
+                              color="warning"
+                              variant="outlined"
+                              label={t('pages.weatherSource.grantMissing')}
+                              tabIndex={0}
+                              data-testid="weather-entry-grant-missing"
+                            />
+                          </Tooltip>
+                        )}
                       </Box>
                     </Box>
 
@@ -381,6 +432,31 @@ export default function WeatherSourceSection({ siteKey }: Props) {
                       </>
                     )}
                   </Box>
+
+                  {w.ungrantedFields.length > 0 && (
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ display: 'block', mt: 1 }}
+                      data-testid="weather-entry-grant-missing-fields"
+                    >
+                      {t('pages.weatherSource.grantMissingHint')}{' '}
+                      ({w.ungrantedFields.map((field) => t(fieldLabelKey(field))).join(', ')})
+                    </Typography>
+                  )}
+
+                  {(hints[index]?.length ?? 0) > 0 && (
+                    <Alert severity="warning" sx={{ mt: 1.5 }} data-testid="weather-entry-hints">
+                      <AlertTitle>{t('pages.weatherSource.hintsTitle')}</AlertTitle>
+                      <Stack component="ul" spacing={0.5} sx={{ m: 0, pl: 2 }}>
+                        {hints[index].map((hint) => (
+                          <li key={`${hint.field}-${hint.code}`} data-testid={`weather-hint-${hint.field}-${hint.code}`}>
+                            {t(`pages.weatherSource.hint.${hint.code}`, { field: t(fieldLabelKey(hint.field)) })}
+                          </li>
+                        ))}
+                      </Stack>
+                    </Alert>
+                  )}
 
                   {test?.result && (
                     <Box sx={{ mt: 1.5 }} data-testid={`weather-test-result-${index}`}>

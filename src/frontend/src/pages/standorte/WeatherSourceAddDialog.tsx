@@ -43,17 +43,22 @@ const MASKED_PLACEHOLDER = '••••';
 
 const HA_SOURCE_NAME = 'ha_weather';
 
-/** The eight mappable `:WeatherForecast` fields (REQ-046 §2.2). */
+/** The mappable `:WeatherForecast` fields (REQ-046 §2.2). */
 const SENSOR_FIELDS: (keyof HaSensorMapping)[] = [
   'temp_min_entity',
   'temp_max_entity',
   'temp_current_entity',
   'humidity_entity',
   'precipitation_entity',
+  'precipitation_yesterday_entity',
   'wind_speed_entity',
   'wind_gust_entity',
   'pressure_entity',
 ];
+
+/** F-28: the rain helpers — read only in millimetres; "yesterday" only beside "today". */
+const RAIN_TODAY: keyof HaSensorMapping = 'precipitation_entity';
+const RAIN_YESTERDAY: keyof HaSensorMapping = 'precipitation_yesterday_entity';
 
 /**
  * Groups the eight sensor-mapping fields under short, scannable subheadings
@@ -62,7 +67,7 @@ const SENSOR_FIELDS: (keyof HaSensorMapping)[] = [
  */
 const SENSOR_FIELD_GROUPS: { titleKey: string; fields: (keyof HaSensorMapping)[] }[] = [
   { titleKey: 'pages.weatherSource.sensorGroupTemperature', fields: ['temp_min_entity', 'temp_max_entity', 'temp_current_entity'] },
-  { titleKey: 'pages.weatherSource.sensorGroupPrecipitationWind', fields: ['precipitation_entity', 'wind_speed_entity', 'wind_gust_entity'] },
+  { titleKey: 'pages.weatherSource.sensorGroupPrecipitationWind', fields: ['precipitation_entity', 'precipitation_yesterday_entity', 'wind_speed_entity', 'wind_gust_entity'] },
   { titleKey: 'pages.weatherSource.sensorGroupOther', fields: ['humidity_entity', 'pressure_entity'] },
 ];
 
@@ -176,7 +181,12 @@ export default function WeatherSourceAddDialog({
   }, [open, kind, haTokenSet, canConfigureIntegrations, weatherEntities.length, sensorEntities.length]);
 
   const setMappingField = useCallback((field: keyof HaSensorMapping, value: string | null) => {
-    setSensorMapping((prev) => ({ ...prev, [field]: value }));
+    setSensorMapping((prev) => {
+      const next = { ...prev, [field]: value };
+      // "Rain yesterday" is never bound alone (the backend answers 422) — clearing today clears it.
+      if (field === RAIN_TODAY && !value) next[RAIN_YESTERDAY] = null;
+      return next;
+    });
   }, []);
 
   const canSave = useMemo(() => {
@@ -414,11 +424,21 @@ export default function WeatherSourceAddDialog({
                         <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1 }}>
                           {t(group.titleKey)}
                         </Typography>
+                        {group.fields.includes(RAIN_TODAY) && (
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            data-testid="ha-rain-helper-hint"
+                          >
+                            {t('pages.weatherSource.rainHelperHint')}
+                          </Typography>
+                        )}
                         {group.fields.map((field) => (
                           <Autocomplete
                             key={field}
                             options={sensorEntities}
                             loading={loadingEntities}
+                            disabled={field === RAIN_YESTERDAY && !sensorMapping[RAIN_TODAY]}
                             value={sensorEntities.find((e) => e.entity_id === sensorMapping[field]) ?? null}
                             getOptionLabel={entityLabel}
                             isOptionEqualToValue={(o, v) => o.entity_id === v.entity_id}
@@ -428,6 +448,11 @@ export default function WeatherSourceAddDialog({
                                 {...params}
                                 label={t(`pages.weatherSource.sensorField.${field}`)}
                                 data-testid={`ha-sensor-${field}`}
+                                helperText={
+                                  field === RAIN_YESTERDAY && !sensorMapping[RAIN_TODAY]
+                                    ? t('pages.weatherSource.yesterdayNeedsToday')
+                                    : undefined
+                                }
                               />
                             )}
                           />

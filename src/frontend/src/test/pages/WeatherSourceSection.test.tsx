@@ -41,6 +41,9 @@ interface Opts {
   config?: WeatherSourceConfigResponse;
   available?: AvailableSourcesResponse;
   testReachable?: boolean;
+  /** F-28: what the PUT answers (default: the loaded config). */
+  putResponse?: WeatherSourceConfigResponse;
+  sensorEntities?: { entity_id: string; friendly_name: string }[];
 }
 
 function setup(opts: Opts = {}, role: 'viewer' | 'grower' | 'lead' = 'lead') {
@@ -60,7 +63,7 @@ function setup(opts: Opts = {}, role: 'viewer' | 'grower' | 'lead' = 'lead') {
     ),
     http.put(`/api/v1/t/${T}/sites/${SITE}/weather-source`, async ({ request }) => {
       putBody = await request.json();
-      return HttpResponse.json(config);
+      return HttpResponse.json(opts.putResponse ?? config);
     }),
     http.post(`/api/v1/t/${T}/sites/${SITE}/weather-sources/test`, async ({ request }) => {
       testBody = await request.json();
@@ -91,9 +94,9 @@ function setup(opts: Opts = {}, role: 'viewer' | 'grower' | 'lead' = 'lead') {
       ]),
     ),
     http.get(`/api/v1/t/${T}/ha/sensor-entities`, () =>
-      HttpResponse.json([
-        { entity_id: 'sensor.outdoor_temp', friendly_name: 'Outdoor temperature' },
-      ]),
+      HttpResponse.json(
+        opts.sensorEntities ?? [{ entity_id: 'sensor.outdoor_temp', friendly_name: 'Outdoor temperature' }],
+      ),
     ),
   );
 
@@ -249,5 +252,123 @@ describe('WeatherSourceSection', () => {
     expect(screen.getByTestId('weather-save-button')).toBeInTheDocument();
     expect(screen.getByTestId('weather-test-0')).toBeInTheDocument();
     expect(screen.queryByTestId('weather-source-readonly-hint')).not.toBeInTheDocument();
+  });
+
+  // ── F-28: measured rain beside the forecast ───────────────────────────────
+
+  const RAIN_CONFIG: WeatherSourceConfigResponse = {
+    site_key: SITE,
+    enabled: true,
+    sources: [
+      {
+        source_name: 'ha_weather',
+        kind: 'home_assistant',
+        enabled: true,
+        ha_config: {
+          mode: 'sensor_mapping',
+          sensor_mapping: { precipitation_entity: 'sensor.rain_today' },
+          ungranted_fields: ['sensor_mapping.precipitation_entity'],
+        },
+      },
+      { source_name: 'open-meteo', kind: 'public', enabled: true, public_config: { api_key_set: false } },
+    ],
+  };
+
+  it('marks an imported binding without a grant as "Grant missing" with field names only', async () => {
+    setup({ config: RAIN_CONFIG }, 'viewer');
+    const first = within(await screen.findByTestId('weather-entry-0'));
+    expect(first.getByTestId('weather-entry-grant-missing')).toHaveTextContent('Grant missing');
+    expect(first.getByTestId('weather-entry-grant-missing-fields')).toHaveTextContent('Precipitation (mm)');
+    const second = within(screen.getByTestId('weather-entry-1'));
+    expect(second.queryByTestId('weather-entry-grant-missing')).not.toBeInTheDocument();
+    // A field name, not the entity id (the member reads names only in this hint).
+    expect(first.getByTestId('weather-entry-grant-missing-fields')).not.toHaveTextContent('sensor.rain_today');
+  });
+
+  it('does not send the grant status back when the lead saves', async () => {
+    const user = userEvent.setup();
+    const { getPutBody } = setup({ config: RAIN_CONFIG }, 'lead');
+    await screen.findByTestId('weather-entry-0');
+    await user.click(screen.getByTestId('weather-save-button'));
+    await waitFor(() => expect(getPutBody()).not.toBeNull());
+    const body = getPutBody() as { sources: { ha_config?: Record<string, unknown> }[] };
+    expect(body.sources[0].ha_config).not.toHaveProperty('ungranted_fields');
+    expect(body.sources[0].ha_config?.sensor_mapping).toEqual({ precipitation_entity: 'sensor.rain_today' });
+  });
+
+  it('shows the hints of the save beside the entry they concern', async () => {
+    const user = userEvent.setup();
+    setup(
+      {
+        config: RAIN_CONFIG,
+        putResponse: {
+          ...RAIN_CONFIG,
+          hints: [
+            { source_index: 0, field: 'sensor_mapping.precipitation_entity', code: 'unit_not_determinable' },
+            {
+              source_index: 0,
+              field: 'sensor_mapping.precipitation_yesterday_entity',
+              code: 'unit_missing_counts_as_millimetre',
+            },
+            { source_index: 0, field: 'sensor_mapping.precipitation_entity', code: 'device_class_not_precipitation' },
+          ],
+        },
+      },
+      'lead',
+    );
+    await screen.findByTestId('weather-entry-0');
+    expect(screen.queryByTestId('weather-entry-hints')).not.toBeInTheDocument();
+    await user.click(screen.getByTestId('weather-save-button'));
+    const hints = await within(screen.getByTestId('weather-entry-0')).findByTestId('weather-entry-hints');
+    expect(
+      within(hints).getByTestId('weather-hint-sensor_mapping.precipitation_entity-unit_not_determinable'),
+    ).toHaveTextContent(
+      /unit of "Precipitation \(mm\)" could not be checked.*read as millimetres.*another unit, no measurement is read/,
+    );
+    expect(
+      within(hints).getByTestId(
+        'weather-hint-sensor_mapping.precipitation_yesterday_entity-unit_missing_counts_as_millimetre',
+      ),
+    ).toHaveTextContent(
+      /reports no unit in Home Assistant.*counts as millimetres/,
+    );
+    expect(
+      within(hints).getByTestId('weather-hint-sensor_mapping.precipitation_entity-device_class_not_precipitation'),
+    ).toBeInTheDocument();
+    expect(within(screen.getByTestId('weather-entry-1')).queryByTestId('weather-entry-hints')).not.toBeInTheDocument();
+  });
+
+  it('offers "Rain yesterday" only together with "Precipitation" and says the helper is read in mm', async () => {
+    const user = userEvent.setup();
+    const { getPutBody } = setup({
+      sensorEntities: [
+        { entity_id: 'sensor.rain_today', friendly_name: 'Rain today' },
+        { entity_id: 'sensor.rain_yesterday', friendly_name: 'Rain yesterday' },
+      ],
+    });
+    await user.click(await screen.findByTestId('weather-add-source-button'));
+    await screen.findByTestId('weather-source-add-dialog');
+    await user.click(screen.getByTestId('weather-kind-ha'));
+    await user.click(await screen.findByTestId('ha-mode-sensor-mapping'));
+
+    expect(screen.getByTestId('ha-rain-helper-hint')).toHaveTextContent(/mm/);
+    const yesterday = within(screen.getByTestId('ha-sensor-precipitation_yesterday_entity')).getByRole('combobox');
+    expect(yesterday).toBeDisabled();
+
+    const today = within(screen.getByTestId('ha-sensor-precipitation_entity')).getByRole('combobox');
+    await user.click(today);
+    await user.click(await screen.findByRole('option', { name: /Rain today/ }));
+    await waitFor(() => expect(yesterday).not.toBeDisabled());
+    await user.click(yesterday);
+    await user.click(await screen.findByRole('option', { name: /Rain yesterday/ }));
+
+    await user.click(screen.getByTestId('weather-source-add-confirm'));
+    await user.click(await screen.findByTestId('weather-save-button'));
+    await waitFor(() => expect(getPutBody()).not.toBeNull());
+    const body = getPutBody() as { sources: { ha_config: { sensor_mapping: Record<string, string> } }[] };
+    expect(body.sources[0].ha_config.sensor_mapping).toMatchObject({
+      precipitation_entity: 'sensor.rain_today',
+      precipitation_yesterday_entity: 'sensor.rain_yesterday',
+    });
   });
 });

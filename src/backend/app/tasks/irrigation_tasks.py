@@ -2,7 +2,9 @@
 
 Queued by ``fetch_weather_forecasts`` after every successful weather fetch
 (#2934) and, as a safety net, by its daily beat at 06:40 UTC. For every **outdoor or greenhouse**
-site with GPS it takes the most relevant :class:`WeatherForecast`, computes the
+site with GPS it takes the weather of the site's local day (F-28: rain from a fresh
+measurement beside the forecast, temperature/humidity/wind from the forecast of the
+highest-priority active source — :func:`select_daily_weather`), computes the
 FAO-56 reference evapotranspiration ET₀ (Penman-Monteith when humidity+wind are
 present, Hargreaves otherwise) and, for each active planting run at the site,
 resolves the crop coefficient Kc (phase → species → category → global) and derives
@@ -20,12 +22,15 @@ from datetime import UTC, date, datetime
 
 import structlog
 
+from app.common.datetimes import local_date
 from app.common.enums import WEATHER_RELEVANT_SITE_TYPES
 from app.common.log_privacy import loggable_error
 from app.config.settings import settings
 from app.domain.calculators.crop_coefficient import resolve_kc
 from app.domain.calculators.evapotranspiration_calculator import EvapotranspirationCalculator
+from app.domain.engines.measured_rain_engine import active_source_priority, demand_day, select_daily_weather
 from app.domain.models.irrigation_demand import IrrigationDemand
+from app.domain.models.weather import WeatherForecast
 from app.domain.services.species_visibility import readable_species
 from app.tasks import celery_app
 
@@ -39,6 +44,7 @@ def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-ta
         return {"status": "skipped", "reason": "irrigation_demand_disabled"}
 
     from app.common.dependencies import (
+        _effective_weather_settings,
         get_irrigation_demand_repo,
         get_lifecycle_repo,
         get_planting_run_repo,
@@ -46,12 +52,14 @@ def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-ta
         get_species_repo,
         get_tenant_repo,
         get_weather_forecast_repo,
+        get_weather_source_config_repo,
     )
     from app.domain.models.site import Site
     from app.tasks.tenant_gate import ActiveTenants
 
     site_repo = get_site_repo()
     forecast_repo = get_weather_forecast_repo()
+    config_repo = get_weather_source_config_repo()
     run_repo = get_planting_run_repo()
     species_repo = get_species_repo()
     lifecycle_repo = get_lifecycle_repo()
@@ -59,9 +67,16 @@ def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-ta
     calculator = EvapotranspirationCalculator()
     # REQ-056 §5.2 — no demand is materialised for a site whose tenant is not ``active``.
     tenant_is_active = ActiveTenants(get_tenant_repo())
+    # F-28 review H2: the source the fetch falls back to for an enabled configuration without an
+    # enabled entry — its records are the site's weather, so the choice must accept them.
+    default_public_source = _effective_weather_settings().default_public_source
 
     site_docs = site_repo.find_site_docs_by_types([t.value for t in WEATHER_RELEVANT_SITE_TYPES])
-    today = datetime.now(UTC).date()
+    now = datetime.now(UTC)
+    # The day the demand row is stored under stays the UTC date (F-28 acceptance-3): its
+    # readers (irrigation zones, care reminders) compare against it. Which weather it uses
+    # is chosen per site by the site's local day below.
+    today = now.date()
     written = 0
     skipped = 0
     errors: list[dict] = []
@@ -76,7 +91,14 @@ def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-ta
             continue
 
         try:
-            forecast = _pick_forecast(forecast_repo.find_by_site(site.key, site.tenant_key), today)
+            forecast = _pick_weather(
+                forecast_repo.find_by_site(site.key, site.tenant_key),
+                source_priority=active_source_priority(
+                    config_repo.get_by_site(site.key, site.tenant_key), default_public_source=default_public_source
+                ),
+                current_day=local_date(site.timezone, now=now),
+                now=now,
+            )
             if forecast is None or forecast.temp_min_c is None or forecast.temp_max_c is None:
                 skipped += 1
                 continue
@@ -172,14 +194,24 @@ def _materialise_for_run(
     return 1
 
 
-def _pick_forecast(forecasts: list, reference: date):  # noqa: ANN001, ANN201
-    """Pick the forecast for ``reference`` day, else the nearest available one."""
-    if not forecasts:
+def _pick_weather(
+    records: list[WeatherForecast],
+    *,
+    source_priority: list[str] | None,
+    current_day: date,
+    now: datetime,
+) -> WeatherForecast | None:
+    """The weather of the site's local day, else of the nearest day (F-28 acceptance-3).
+
+    Rain from the measurement when it carries a value and (for the local day) is at most
+    6 hours old, otherwise from the forecast; temperature, humidity and wind from the forecast
+    of the highest-priority enabled source. Records of an inactive source are never chosen.
+    """
+    day = demand_day(records, current_day=current_day, source_priority=source_priority)
+    if day is None:
         return None
-    exact = [f for f in forecasts if f.forecast_date == reference]
-    if exact:
-        return exact[0]
-    return min(forecasts, key=lambda f: abs((f.forecast_date - reference).days))
+    selected = select_daily_weather(records, day=day, current_day=current_day, now=now, source_priority=source_priority)
+    return selected.weather if selected is not None else None
 
 
 def _resolve_phase_kc(run, lifecycle_repo) -> float | None:  # noqa: ANN001

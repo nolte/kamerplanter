@@ -6630,7 +6630,10 @@ export interface HaSensorMapping {
   temp_max_entity?: string | null;
   temp_current_entity?: string | null;
   humidity_entity?: string | null;
+  /** F-28: rain total of the current local day in mm (resets at local midnight). */
   precipitation_entity?: string | null;
+  /** F-28: optional rain total of the closed previous day in mm; only together with `precipitation_entity`. */
+  precipitation_yesterday_entity?: string | null;
   wind_speed_entity?: string | null;
   wind_gust_entity?: string | null;
   pressure_entity?: string | null;
@@ -6665,13 +6668,36 @@ export interface WeatherSourceEntryRequest {
   ha_config?: WeatherSourceHaConfig | null;
 }
 
+/** Home-Assistant source configuration in a response. */
+export interface WeatherSourceHaConfigResponse extends WeatherSourceHaConfig {
+  /**
+   * F-28: dotted field names (e.g. `sensor_mapping.precipitation_entity`) whose bound
+   * entity is not granted to the tenant ("Freigabe fehlt") — names only, never an id.
+   */
+  ungranted_fields?: string[];
+}
+
 /** One prioritised source entry in the response body (masked). */
 export interface WeatherSourceEntryResponse {
   source_name: string;
   kind: WeatherSourceKind;
   enabled: boolean;
   public_config?: WeatherSourcePublicConfigResponse | null;
-  ha_config?: WeatherSourceHaConfig | null;
+  ha_config?: WeatherSourceHaConfigResponse | null;
+}
+
+/** F-28: a non-blocking note on a saved rain helper (the binding was accepted). */
+export type WeatherSourceHintCode =
+  | 'unit_not_determinable'
+  | 'unit_missing_counts_as_millimetre'
+  | 'device_class_not_precipitation';
+
+export interface WeatherSourceHint {
+  /** Index of the entry in `sources`. */
+  source_index: number;
+  /** Dotted field name, e.g. `sensor_mapping.precipitation_entity`. */
+  field: string;
+  code: WeatherSourceHintCode;
 }
 
 /** PUT body — the full prioritised source list for a site. */
@@ -6687,6 +6713,8 @@ export interface WeatherSourceConfigResponse {
   sources: WeatherSourceEntryResponse[];
   updated_at?: string | null;
   updated_by?: string;
+  /** F-28: notes from the save just made (empty on GET). */
+  hints?: WeatherSourceHint[];
 }
 
 /** One selectable source advertised by the registry. */
@@ -6823,6 +6851,9 @@ export interface SiteWeatherForecastDay {
   weather_code?: string | null;
   source: string;
   data_kind: string;
+  /** F-28: where `precipitation_mm` comes from — a fresh measurement or the forecast. */
+  precipitation_source?: string | null;
+  precipitation_data_kind?: string | null;
 }
 
 /**

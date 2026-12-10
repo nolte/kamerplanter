@@ -58,7 +58,8 @@ nennen, beschreiben den Stand vor dem Start.
 Vor dem Start sind die Nacharbeiten zu F-28 als widerrufliche Festlegungen der
 Planung eingearbeitet (2026-12-10, Einzelheiten in der Feature-Datei):
 Einheitenprüfung bei jedem Lesen eines Regen-Helfers (ohne Millimeter-Einheit
-wird kein Niederschlag geschrieben; `acceptance-5`, `-9`), der lokale Tag des
+wird kein Niederschlag geschrieben; `acceptance-5`, `-9`; für einen Helfer
+ohne Einheit am 2026-12-10 vom Betreiber ersetzt: er zählt als Millimeter), der lokale Tag des
 Standorts als „heute“ des Bedarfs bei unverändertem UTC-Datum des
 Bedarfsdatensatzes (`acceptance-3`) und das Mapping mit Temperatur
 (`acceptance-7`, `-8`).
@@ -258,7 +259,7 @@ Vortags.
 - Vermerk und Zurückholen im Pflege-Widget (F-24, R-21) — F-24 ist `draft` und ohne Sprint.
 - Gießpause nach Prognose — wird nicht gebaut (Betreiberentscheidung 2026-12-10, fünfte Runde): Bloß vorhergesagter Regen verschiebt keine Erinnerung, weder über die Regel aus REQ-005 (mehr als 5 mm; Review-Befund G-010, wird dort gestrichen, F-30 `acceptance-3`) noch unmittelbar über die Bilanz. Einzige mittelbare Stütze bleibt die in F-30 `acceptance-3` und unter „Risks“ benannte Grenze: Ein Tag vor dem Vortag, den die Bilanz mangels Messwert mit der Prognose gefüllt hat, bleibt im Speicherstand.
 - Grenzen des Wertsatzes (vom Betreiber am 2026-12-10 angenommen): Düngegaben in Runs mit Gießplan werden nicht verschoben, nur reine Gießaufgaben (F-30 `acceptance-8`); Pflanzen ohne Run bekommen keinen Bedarfsdatensatz und damit keine Verschiebung; greift die Zeitgrenze der Morgen-Kette, geht der Versand ohne die Verschiebung des Tages hinaus (F-30 `acceptance-9`).
-- Regen-Helfer ohne Millimeter-Einheit — Festlegung der Planung vom 2026-12-10, widerruflich bis zum Start von F-28 `acceptance-5`: Ein Helfer, den Home Assistant ohne Einheit oder mit einer anderen als Millimeter liefert, lässt sich mit Hinweis binden, schreibt aber keinen Messwert; für ihn gibt es keine Verschiebung. Welche Einheit die Helfer des Betreibers tragen, ist nicht gemessen.
+- Regen-Helfer mit einer anderen Einheit als Millimeter — ein Helfer, den Home Assistant mit einer anderen, nicht leeren Einheit liefert (etwa `in`, `cm`, `mm/h`), wird beim Binden mit 422 abgelehnt; meldet eine bestehende Bindung später eine solche Einheit, schreibt kein Lesen ihren Messwert, und für sie gibt es keine Verschiebung (F-28 `acceptance-2`, `-5`). Ein Helfer ohne Einheit zählt als Millimeter (Betreiberentscheidung 2026-12-10) und fällt nicht unter diese Grenze. Welche Einheit die Helfer des Betreibers tragen, ist nicht gemessen.
 - Ein Bilanz-Widget auf dem Dashboard — F-31 baut nur das Widget der Standort-Detailseite.
 - Andere Regenquellen als Home Assistant und ein Summieren von Einzelmessungen in Kamerplanter.
 - Bodenwasser-Bilanz für erdlose Kultur.

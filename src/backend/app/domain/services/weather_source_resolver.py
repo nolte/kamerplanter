@@ -1,10 +1,23 @@
 """REQ-046 §3.5 — ``WeatherSourceResolver`` (public-vs-HA fallback chain).
 
 Walks a site's prioritised :class:`WeatherSourceConfig.sources` and returns the
-first source that yields data, degrading to the next source on unavailability
-(HA off, API 5xx/timeout, empty response). When a site has no configuration it
-falls back to the default public source (``settings.weather_default_public_source``,
-D5).
+*forecast* of the first forecast source that yields data, degrading to the next
+source on unavailability (HA off, API 5xx/timeout, an answer that is no JSON, empty
+response). When a site has no configuration, or an enabled one without any enabled
+entry, it falls back to the default public source
+(``settings.weather_default_public_source``, D5); a disabled configuration resolves
+nothing. Which sources are active is decided in one place,
+:func:`~app.domain.engines.measured_rain_engine.active_source_entries`, which the
+per-day choice of the irrigation demand and the widget asks as well.
+
+**Measurement beside the forecast (F-28, REQ-046 §3.5a).** A Home Assistant sensor
+mapping (mode B) yields a *measurement* (``data_kind="observed"``), not a forecast:
+it no longer wins the chain and displaces the public forecast. Every enabled mapping
+is read, and its record is returned **beside** the forecast of the first forecast
+source, so a day can carry both an ``observed`` and a ``forecast`` record. A mapping
+that is the site's only source and of which no entity is granted makes the site fail
+(:class:`HaWeatherEntitiesNotGrantedError`, acceptance-9); beside a public source it
+is skipped silently.
 
 Adapter construction is centralised here (not in the registry, which only holds
 classes) because different sources need different constructor dependencies:
@@ -22,6 +35,7 @@ classes) because different sources need different constructor dependencies:
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -30,6 +44,7 @@ import structlog
 
 from app.common.log_privacy import loggable_error
 from app.domain.engines.encryption_engine import SecretKeyMismatchError
+from app.domain.engines.measured_rain_engine import active_source_entries
 from app.domain.interfaces.weather_adapter import WeatherAdapter
 from app.domain.models.weather import (
     HaSensorMapping,
@@ -52,6 +67,18 @@ if TYPE_CHECKING:
     from app.domain.models.site import Site
 
 logger = structlog.get_logger(__name__)
+
+
+class HaWeatherEntitiesNotGrantedError(Exception):
+    """A site's only sources are Home Assistant entries none of whose entities is granted (F-28 acceptance-9).
+
+    The fetch counts the site once among the failed sites of the run. Value-free: neither
+    the entity ids nor the tenant are part of the message.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("No Home Assistant entity of the site's weather source is released for its tenant.")
+
 
 # Keyless public adapters built with just (base_url, timeout). ``nasa-power``
 # (REQ-041) joins them so the resolver injects the effective base URL/timeout
@@ -83,7 +110,9 @@ class WeatherSourceResolver:
             return self._weather_settings_provider()
         return env_effective_weather_settings()
 
-    def _build(self, entry: WeatherSourceEntry, effective: EffectiveWeatherSettings) -> WeatherAdapter | None:
+    def _build(
+        self, entry: WeatherSourceEntry, effective: EffectiveWeatherSettings, *, timezone: str = "UTC"
+    ) -> WeatherAdapter | None:
         adapter_cls = WeatherAdapterRegistry.get(entry.source_name)
         if adapter_cls is None:
             logger.warning("weather_source_unknown", source=entry.source_name)
@@ -112,7 +141,9 @@ class WeatherSourceResolver:
             if ha_client is None:
                 logger.info("weather_source_ha_unavailable", detail="no HA client — skipping ha_weather")
                 return None
-            return adapter_cls(ha_client)
+            # F-28 acceptance-4: a mode-B measurement counts for the site's local day.
+            # The registry types the class as the ABC; only the HA adapter takes the client and the zone.
+            return adapter_cls(ha_client, timezone=timezone)  # type: ignore[call-arg]
 
         # Any other registered public adapter (e.g. REQ-041 nasa-power) with a
         # zero-argument constructor.
@@ -164,42 +195,85 @@ class WeatherSourceResolver:
             kwargs["api_key"] = api_key
         return adapter_cls(**kwargs)  # type: ignore[arg-type]
 
-    def _default_entries(self, effective: EffectiveWeatherSettings) -> list[WeatherSourceEntry]:
-        source_name = effective.default_public_source
-        return [WeatherSourceEntry(source_name=source_name, kind="public", enabled=True, config=None)]
-
     async def resolve_daily(self, site: Site, cfg: WeatherSourceConfig | None) -> list[WeatherForecast]:
+        """The forecast of the first forecast source with data plus every mapping's measurement.
+
+        Raises:
+            HaWeatherEntitiesNotGrantedError: nothing was resolved, and every enabled source is
+                a Home Assistant entry of which no entity is granted to the site's tenant.
+        """
         if site.gps_coordinates is None:
             return []
         latitude, longitude = site.gps_coordinates
 
         effective = self._effective()
-        entries = [entry for entry in cfg.sources if entry.enabled] if cfg is not None else []
+        # The same decision the per-day choice makes (F-28 review H2): a disabled configuration
+        # has no source, an enabled one without an enabled entry the default public source.
+        entries = active_source_entries(cfg, default_public_source=effective.default_public_source)
         if not entries:
-            entries = self._default_entries(effective)
+            return []
 
         tenant_key = cfg.tenant_key if cfg is not None else ""
+        forecasts: list[WeatherForecast] = []
+        measurements: list[WeatherForecast] = []
+        refused_ha_entries = 0
         for entry in entries:
+            is_measurement = _is_measurement(entry)
+            if forecasts and not is_measurement:
+                continue  # the forecast is decided; only measurements are still read
             if entry.kind == "home_assistant":
                 granted_entry = self._only_granted_entities(entry, tenant_key)
                 if granted_entry is None:
+                    refused_ha_entries += 1
                     continue
                 entry = granted_entry
-            try:
-                adapter = self._build(entry, effective)
-            except SecretKeyMismatchError:
-                # The per-site key was encrypted with another FERNET_KEY (#1859).
-                # Skip this source loudly rather than abort the whole chain or
-                # fall back to the global key unseen.
-                logger.error("weather_source_key_undecryptable", source=entry.source_name)
-                continue
-            if adapter is None:
-                continue
-            try:
-                forecasts = await adapter.fetch_daily(latitude=latitude, longitude=longitude, config=entry.config)
-            except (httpx.HTTPError, httpx.TimeoutException) as exc:
-                logger.warning("weather_source_fetch_failed", source=entry.source_name, error=loggable_error(exc))
-                continue
-            if forecasts:
-                return forecasts
-        return []
+            records = await self._fetch(entry, effective, latitude, longitude, site.timezone)
+            if is_measurement:
+                measurements.extend(records)
+            elif records:
+                forecasts = records
+        if not forecasts and not measurements and refused_ha_entries and refused_ha_entries == len(entries):
+            raise HaWeatherEntitiesNotGrantedError
+        return [*forecasts, *measurements]
+
+    async def _fetch(
+        self,
+        entry: WeatherSourceEntry,
+        effective: EffectiveWeatherSettings,
+        latitude: float,
+        longitude: float,
+        timezone: str,
+    ) -> list[WeatherForecast]:
+        """One source's records; ``[]`` when it is unavailable (never raises for a provider error)."""
+        try:
+            adapter = self._build(entry, effective, timezone=timezone)
+        except SecretKeyMismatchError:
+            # The per-site key was encrypted with another FERNET_KEY (#1859).
+            # Skip this source loudly rather than abort the whole chain or
+            # fall back to the global key unseen.
+            logger.error("weather_source_key_undecryptable", source=entry.source_name)
+            return []
+        if adapter is None:
+            return []
+        try:
+            return await adapter.fetch_daily(latitude=latitude, longitude=longitude, config=entry.config)
+        except (httpx.HTTPError, httpx.TimeoutException) as exc:
+            logger.warning("weather_source_fetch_failed", source=entry.source_name, error=loggable_error(exc))
+            return []
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            # Only the two errors ``httpx.Response.json`` raises: any other ``ValueError`` (a
+            # ``pydantic.ValidationError`` from an adapter's own mapping) is a defect and stays loud.
+            # An answer that is no JSON (a proxy's HTML page, a truncated body) is an unavailable
+            # source like a transport error: the other sources' records — the forecast beside a
+            # measurement — are still written (F-28 acceptance-5, review M1). Only the type is
+            # logged; a decode error's text quotes the body.
+            logger.warning("weather_source_answer_unreadable", source=entry.source_name, error_type=type(exc).__name__)
+            return []
+
+
+def _is_measurement(entry: WeatherSourceEntry) -> bool:
+    """A Home Assistant sensor mapping (mode B): a measurement beside the forecast, not a forecast source."""
+    config = entry.config
+    return (
+        entry.kind == "home_assistant" and isinstance(config, WeatherSourceHaConfig) and config.mode == "sensor_mapping"
+    )

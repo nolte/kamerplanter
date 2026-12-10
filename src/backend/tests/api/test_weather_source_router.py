@@ -33,6 +33,7 @@ from app.domain.models.weather import (
 from app.domain.services.weather_source_service import (
     AvailableWeatherSource,
     AvailableWeatherSources,
+    SavedWeatherSourceConfig,
     WeatherSourceService,
     WeatherTestResult,
 )
@@ -110,7 +111,7 @@ def test_get_empty_config_returns_defaults():
 
 def test_put_round_trip_returns_masked():
     service = MagicMock()
-    service.save_config.return_value = _config_with_owm_cipher()
+    service.save_config.return_value = SavedWeatherSourceConfig(config=_config_with_owm_cipher())
     client = TestClient(_build_app(service))
 
     resp = client.put(
@@ -353,7 +354,8 @@ def test_site_weather_forecast_returns_payload():
     assert body["forecasts"][0]["data_kind"] == "forecast"
     assert body["forecast_frost_warning"] is True
     assert body["forecast_expected_date"] == "2026-07-06"
-    sensor_service.get_site_weather_forecast.assert_called_once_with(SITE_KEY, TENANT_KEY)
+    sensor_service.get_site_weather_forecast.assert_called_once()
+    assert sensor_service.get_site_weather_forecast.call_args.args == (SITE_KEY, TENANT_KEY)
 
 
 def test_site_weather_forecast_graceful_empty():

@@ -4876,7 +4876,8 @@
         "precipitation_entity": "Niederschlag (mm)",
         "wind_speed_entity": "Windgeschwindigkeit",
         "wind_gust_entity": "Windböen",
-        "pressure_entity": "Luftdruck"
+        "pressure_entity": "Luftdruck",
+        "precipitation_yesterday_entity": "Regen gestern (mm)"
       },
       "moveUp": "Priorität erhöhen",
       "moveDown": "Priorität verringern",
@@ -4892,7 +4893,17 @@
       "readOnlyHint": "Die Wetterquellen dieses Standorts legt die Leitung deines Gartens fest. Du siehst hier, welche Quellen in welcher Reihenfolge genutzt werden.",
       "readOnlyEmpty": "Für diesen Standort ist noch keine Wetterquelle eingerichtet. Die Leitung deines Gartens kann eine hinzufügen.",
       "gpsRequiredHint": "Für diesen Standort können Wetterquellen konfiguriert werden, sobald GPS-Koordinaten hinterlegt sind.",
-      "haEntitiesTechnicalOnly": "Home-Assistant-Entitäten auswählen können nur Mitglieder mit dem Recht „Technik“. Bitte eine Person mit diesem Recht, die Quelle einzurichten – eine bestehende Quelle bleibt unverändert."
+      "haEntitiesTechnicalOnly": "Home-Assistant-Entitäten auswählen können nur Mitglieder mit dem Recht „Technik“. Bitte eine Person mit diesem Recht, die Quelle einzurichten – eine bestehende Quelle bleibt unverändert.",
+      "rainHelperHint": "„Niederschlag“ ist die Regensumme des laufenden Tages: ein Helfer in Home Assistant mit der Einheit mm (oder l/m²), der um Mitternacht zurücksetzt. „Regen gestern“ ist optional und hält die Summe des abgeschlossenen Vortags; Kamerplanter liest ihn am Morgen. Meldet der Helfer keine Einheit, zählt sein Wert als Millimeter; meldet er eine andere Einheit, wird kein Messwert gelesen.",
+      "yesterdayNeedsToday": "„Regen gestern“ lässt sich nur zusammen mit „Niederschlag“ zuordnen.",
+      "hint": {
+        "unit_not_determinable": "Die Einheit von „{{field}}“ ließ sich nicht prüfen, weil Home Assistant gerade nicht antwortet oder den Helfer nicht kennt. Die Zuordnung ist gespeichert. Meldet der Helfer später mm, l/m² oder keine Einheit, wird sein Wert als Millimeter gelesen; meldet er eine andere Einheit, wird kein Messwert gelesen.",
+        "unit_missing_counts_as_millimetre": "„{{field}}“ meldet in Home Assistant keine Einheit. Die Zuordnung ist gespeichert und der Wert zählt als Millimeter – prüfe, ob der Helfer wirklich eine Regensumme in mm liefert.",
+        "device_class_not_precipitation": "„{{field}}“ hat in Home Assistant nicht die device_class „precipitation“. Die Zuordnung ist gespeichert – prüfe, ob der Helfer wirklich eine Regensumme in Millimetern liefert."
+      },
+      "hintsTitle": "Hinweise zur Regenmessung",
+      "grantMissing": "Freigabe fehlt",
+      "grantMissingHint": "Mindestens eine Home-Assistant-Entität dieser Quelle ist für diesen Garten nicht freigegeben. Die Zuordnung bleibt erhalten, wirkt aber nicht. Bitte den Plattform-Admin um die Freigabe – danach wirkt sie ohne erneutes Zuordnen."
     },
     "weatherProviders": {
       "title": "Wetterdienste",
@@ -9071,7 +9082,11 @@
         "tempRange": "min {{min}} °C / max {{max}} °C",
         "frostTitle": "Frost erwartet",
         "frostDetail": "Für den {{date}} wird Frost erwartet – Tiefstwerte um {{temp}} °C.",
-        "frostExplainer": "Frost (Temperaturen um oder unter 0 °C) kann frostempfindliche Pflanzen im Freien schädigen. Schütze oder räume sie rechtzeitig ein."
+        "frostExplainer": "Frost (Temperaturen um oder unter 0 °C) kann frostempfindliche Pflanzen im Freien schädigen. Schütze oder räume sie rechtzeitig ein.",
+        "rain": "{{value}} mm Regen",
+        "rainMeasured": "gemessen",
+        "rainForecast": "Prognose",
+        "rainMeasuredHint": "Gemessen von deinem Regenmesser in Home Assistant."
       },
       "onboarding_progress": {
         "label": "Einrichtungsfortschritt",

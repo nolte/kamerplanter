@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import structlog
 
+from app.common.datetimes import local_date
 from app.common.exceptions import NotFoundError
 from app.common.log_privacy import loggable_error
 from app.config.settings import settings
@@ -13,6 +14,7 @@ from app.domain.engines.frost_warning_engine import (
     pick_air_temperature,
 )
 from app.domain.engines.live_state import derive_single_value_view
+from app.domain.engines.measured_rain_engine import DailyWeather, select_daily_weather
 from app.domain.interfaces.observation_repository import IObservationRepository
 from app.domain.interfaces.sensor_repository import ISensorRepository
 from app.domain.interfaces.site_repository import ISiteRepository
@@ -432,15 +434,26 @@ class SensorService:
             "entity_id": entity_id,
         }
 
-    def get_site_weather_forecast(self, site_key: str, tenant_key: str) -> dict:
-        """Return the in-horizon daily forecast for a site plus the frost summary.
+    def get_site_weather_forecast(
+        self, site_key: str, tenant_key: str, *, source_priority: list[str] | None = None
+    ) -> dict:
+        """Return the in-horizon daily weather rows for a site plus the frost summary.
 
         Backs the dashboard/per-site ``WeatherForecastWidget`` (Issue #392, R7):
-        the in-horizon daily forecast rows (with ``source`` / ``data_kind``
-        provenance) and the proactive frost early-warning summary. Graceful: no
-        forecast repo, ``weather_enabled`` off, unknown/foreign site, no
-        coordinates, or no forecast records all yield an empty ``forecasts`` list
-        with ``None`` summary fields — never a 500.
+        one row per day (F-28 acceptance-7) with ``source`` / ``data_kind``
+        provenance and the proactive frost early-warning summary. A day with a
+        measurement beside the forecast is merged here, server-side, by the same
+        choice the irrigation demand makes (:func:`select_daily_weather`):
+        temperature from the forecast of the highest-priority active source (from
+        the measurement only when no forecast exists for the day), rain from the
+        measurement while it is fresh — with its own provenance in
+        ``precipitation_source`` / ``precipitation_data_kind``. The rows start at
+        the site's local day. ``source_priority`` is the site's enabled sources
+        (``None``: no configuration, nothing excluded).
+
+        Graceful: no forecast repo, ``weather_enabled`` off, unknown/foreign site,
+        no coordinates, or no forecast records all yield an empty ``forecasts``
+        list with ``None`` summary fields — never a 500.
         """
         empty: dict = {
             "site_key": site_key,
@@ -451,17 +464,31 @@ class SensorService:
             "forecast_source": None,
         }
         try:
-            forecasts = self._load_site_forecasts(site_key, tenant_key)
-            if forecasts is None:
+            loaded = self._load_site_forecasts(site_key, tenant_key)
+            if loaded is None:
                 return empty
+            forecasts, timezone = loaded
 
-            today = datetime.now(UTC).date()
+            now = datetime.now(UTC)
+            today = now.date()
             horizon_days = settings.frost_forecast_horizon_days
-            horizon_end = today + timedelta(days=horizon_days - 1)
-            in_horizon = sorted(
-                (record for record in forecasts if today <= record.forecast_date <= horizon_end),
-                key=lambda record: record.forecast_date,
+            local_today = local_date(timezone, now=now)
+            local_end = local_today + timedelta(days=horizon_days - 1)
+            days = sorted(
+                {record.forecast_date for record in forecasts if local_today <= record.forecast_date <= local_end}
             )
+            rows = [
+                self._forecast_day_dict(selected)
+                for day in days
+                if (
+                    selected := select_daily_weather(
+                        forecasts, day=day, current_day=local_today, now=now, source_priority=source_priority
+                    )
+                )
+                is not None
+            ]
+            # The frost summary reads only records with a minimum temperature; a
+            # rain-only measurement never changes it (F-28 acceptance-7).
             summary = evaluate_forecast_frost_warning(
                 forecasts,
                 settings.frost_forecast_threshold_celsius,
@@ -470,7 +497,7 @@ class SensorService:
             )
             return {
                 "site_key": site_key,
-                "forecasts": [self._forecast_day_dict(record) for record in in_horizon],
+                "forecasts": rows,
                 "forecast_frost_warning": summary["predicted"],
                 "forecast_min_temperature": summary["min_temp"],
                 "forecast_expected_date": summary["expected_date"],
@@ -481,12 +508,15 @@ class SensorService:
             return empty
 
     @staticmethod
-    def _forecast_day_dict(record: WeatherForecast) -> dict:
+    def _forecast_day_dict(selected: DailyWeather) -> dict:
+        record = selected.weather
         return {
             "forecast_date": record.forecast_date,
             "temp_min_c": record.temp_min_c,
             "temp_max_c": record.temp_max_c,
             "precipitation_mm": record.precipitation_mm,
+            "precipitation_source": selected.precipitation_source,
+            "precipitation_data_kind": selected.precipitation_data_kind,
             "wind_speed_kmh": record.wind_speed_kmh,
             "humidity_percent": record.humidity_percent,
             "weather_code": record.weather_code,
@@ -494,10 +524,10 @@ class SensorService:
             "data_kind": record.data_kind,
         }
 
-    def _load_site_forecasts(self, site_key: str | None, tenant_key: str) -> list[WeatherForecast] | None:
-        """Load the persisted daily forecasts for a site, or ``None`` when the
-        proactive path is unavailable (repo missing, weather disabled, no
-        ``site_key``, unknown/foreign site, or a site without coordinates).
+    def _load_site_forecasts(self, site_key: str | None, tenant_key: str) -> tuple[list[WeatherForecast], str] | None:
+        """Load the persisted daily records for a site plus its time zone, or ``None`` when
+        the proactive path is unavailable (repo missing, weather disabled, no ``site_key``,
+        unknown/foreign site, or a site without coordinates).
 
         Tenant isolation (R10): the forecast read is scoped by ``tenant_key``, and
         when the site repo is available the site's own ``tenant_key`` is verified
@@ -507,10 +537,12 @@ class SensorService:
         """
         if self._weather_forecast_repo is None or not settings.weather_enabled or not site_key:
             return None
+        timezone = "UTC"
         if self._site_repo is not None:
             site = self._site_repo.get_site_by_key(site_key)
             if site is None or site.gps_coordinates is None:
                 return None
             if site.tenant_key != tenant_key:
                 return None
-        return self._weather_forecast_repo.find_by_site(site_key, tenant_key)
+            timezone = site.timezone
+        return self._weather_forecast_repo.find_by_site(site_key, tenant_key), timezone
