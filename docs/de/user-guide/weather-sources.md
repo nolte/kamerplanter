@@ -54,10 +54,28 @@ Wähle anschließend eine der zwei Betriebsarten:
     Die einfachere Wahl, wenn deine Home-Assistant-Installation bereits eine fertige `weather.*`-Entität liefert (z. B. über die Met.no-Integration). Wähle die passende Entität aus der Liste — Kamerplanter übernimmt daraus Temperatur, Niederschlag und weitere Werte automatisch.
 
 === "Einzelne Sensoren zuordnen"
-    Ordne stattdessen einzelne `sensor.*`-Entitäten den passenden Wetterfeldern zu, gruppiert nach **Temperatur** (Minimum, Maximum, aktuell), **Niederschlag & Wind** (Niederschlag, Windgeschwindigkeit, Windböen) und **weitere Messwerte** (Luftfeuchte, Luftdruck). Du musst nicht jedes Feld zuordnen — mindestens ein zugeordneter Sensor genügt.
+    Ordne stattdessen einzelne `sensor.*`-Entitäten den passenden Wetterfeldern zu, gruppiert nach **Temperatur** (Minimum, Maximum, aktuell), **Niederschlag & Wind** (Niederschlag, Regen gestern, Windgeschwindigkeit, Windböen) und **weitere Messwerte** (Luftfeuchte, Luftdruck). Du musst nicht jedes Feld zuordnen — mindestens ein zugeordneter Sensor genügt.
 
 !!! tip "Wann welche Betriebsart?"
     Nutze **eine Wetter-Entität**, wenn du sie zur Verfügung hast — sie liefert eine fertige Tagesvorhersage mit einem Klick. Nutze **einzelne Sensoren**, wenn du eigene Wetterstation-Sensoren (z. B. eine private Wetterstation) einbinden möchtest, aber keine vorgefertigte `weather.*`-Entität hast.
+
+### Regenmesser neben der Prognose {#regenmesser-neben-der-prognose}
+
+Ordnest du im Modus **Einzelne Sensoren zuordnen** einen Regen-Helfer zu, liest Kamerplanter deinen gemessenen Regen **zusätzlich** zur Prognose deines öffentlichen Wetterdienstes — nicht statt ihr. Die Prognose liefert weiter Temperatur und Vorhersage, dein Regenmesser den Regen, der an deinem Standort tatsächlich gefallen ist. Für die Gießplanung zählt für den laufenden Tag der gemessene Regen, solange er höchstens 6 Stunden alt ist; danach gilt wieder die Prognose. Home Assistant ist dabei die einzige Quelle für gemessenen Regen. <!-- REQ-046 -->
+
+Die beiden Felder in der Gruppe **Niederschlag & Wind** erwarten je einen Helfer in Home Assistant, der eine **Tagessumme in Millimetern** liefert:
+
+| Feld | Was der Helfer in Home Assistant liefern muss |
+|------|----------------------------------------------|
+| **Niederschlag (mm)** | Die Regensumme des laufenden Tages. Der Helfer setzt um **Mitternacht deiner Zeitzone** auf 0 zurück (zum Beispiel ein Zähler-Helfer „Tagesverbrauch“, der täglich zurückgesetzt wird). |
+| **Regen gestern (mm)** | Optional. Die Summe des **abgeschlossenen Vortags** — also der Wert, den „Niederschlag“ kurz vor Mitternacht erreicht hatte. Damit zählt auch Regen, der nach dem letzten Abruf des Vortags gefallen ist. „Regen gestern“ lässt sich nur zusammen mit „Niederschlag“ zuordnen. |
+
+- **Einheit:** Kamerplanter liest nur Werte in `mm` oder `l/m²` (1 l/m² entspricht 1 mm). Meldet der Helfer eine andere Einheit (zum Beispiel `in`, `cm` oder `mm/h`), lehnt Kamerplanter die Zuordnung ab. Lässt sich die Einheit beim Speichern nicht feststellen — etwa weil Home Assistant gerade nicht erreichbar ist —, wird die Zuordnung gespeichert und du siehst einen Hinweis: Solange der Helfer keine Millimeter-Einheit meldet, liest Kamerplanter keinen Messwert.
+- **`device_class`:** Hat der Helfer in Home Assistant nicht die `device_class` `precipitation`, lehnt Kamerplanter ihn **nicht** ab, sondern zeigt nur einen Hinweis. Prüfe dann, ob der Helfer wirklich eine Regensumme in Millimetern liefert.
+- **Keine Freigabe:** Kamerplanter liest nur Home-Assistant-Entitäten, die der Plattform-Admin für deinen Garten freigegeben hat. Fehlt die Freigabe — etwa nach dem Import eines Gartens —, bleibt die Zuordnung erhalten, die Quelle zeigt **Freigabe fehlt** und es wird kein Regen gelesen. Sobald die Freigabe erteilt ist, wirkt die Zuordnung ohne erneutes Zuordnen.
+
+!!! warning "Noch nicht implementiert"
+    Das morgendliche Lesen von „Regen gestern“ wird Kamerplanter mit einem späteren Ausbau automatisch vor dem Versand der Pflegeaufgaben anstoßen. Bis dahin wird für den Vortag der Wert stehen bleiben, den der letzte Abruf des Vortags gelesen hat. Die Zuordnung kannst du schon jetzt anlegen.
 
 ### Schritt 4: Quelle testen {#quelle-testen}
 
@@ -70,7 +88,7 @@ Du kannst beliebig viele Quellen hinterlegen — zum Beispiel Open-Meteo als Hau
 **Priorität und Rückfallebene (Fallback) verstehen:** Kamerplanter versucht zuerst die Quelle mit der höchsten Priorität (#1). Ist sie gerade nicht erreichbar, springt automatisch die nächste aktive Quelle in der Liste ein — ohne dass du selbst eingreifen musst. Über den Schalter neben jedem Eintrag kannst du eine Quelle vorübergehend deaktivieren, ohne sie zu löschen.
 
 !!! example "Beispiel: Zwei Quellen als Absicherung"
-    Du trägst zuerst **Open-Meteo** ein (Priorität #1) und danach eine **Home-Assistant-Wetterstation** (Priorität #2). Läuft Open-Meteo normal, nutzt Kamerplanter dessen Vorhersage. Ist der Dienst einmal nicht erreichbar, greift automatisch deine Home-Assistant-Quelle.
+    Du trägst zuerst **Open-Meteo** ein (Priorität #1) und danach eine **Home-Assistant-Wetterstation** (Priorität #2). Läuft Open-Meteo normal, nutzt Kamerplanter dessen Vorhersage. Ist der Dienst einmal nicht erreichbar, greift automatisch deine Home-Assistant-Quelle. Ordnest du die Wetterstation über **Einzelne Sensoren zuordnen** zu, liest Kamerplanter ihre Messwerte immer **zusätzlich** zur Vorhersage — siehe [Regenmesser neben der Prognose](#regenmesser-neben-der-prognose).
 
 ### Schritt 6: Speichern
 
@@ -124,7 +142,7 @@ Der aus diesen Wetterdaten berechnete Bewässerungsbedarf (Verdunstung/ET₀, si
     Dann bleiben für diesen Zeitraum keine neuen Wetterdaten für den Standort verfügbar. Prüfe in diesem Fall über **Quelle testen**, welche Quelle den Fehler verursacht, und aktiviere bei Bedarf eine zusätzliche Rückfallquelle.
 
 ??? question "Wo sehe ich die eigentliche Wettervorhersage für meinen Standort?"
-    Im Dashboard-Widget „Wettervorhersage" (siehe [Dashboard](dashboard.md#wettervorhersage-und-frost-fruehwarnung)) — es zeigt die Tagesvorhersage (Minimal-/Maximaltemperatur, Herkunfts-Kennzeichnung) deines ersten Freiland-, Gewächshaus- oder Balkon-Standorts mit hinterlegten GPS-Koordinaten sowie eine Frost-Frühwarnung, sobald im Vorhersage-Zeitraum eine Frostnacht erwartet wird. Über **Quelle testen** bekommst du zusätzlich direkt bei der Einrichtung eine Vorschau der nächsten drei Tage.
+    Im Dashboard-Widget „Wettervorhersage" (siehe [Dashboard](dashboard.md#wettervorhersage-und-frost-fruehwarnung)) — es zeigt je Tag eine Zeile mit der Tagesvorhersage (Minimal-/Maximaltemperatur, Herkunfts-Kennzeichnung) und dem Regen; stammt der Regen von deinem Regenmesser, ist er mit **gemessen** gekennzeichnet. Angezeigt wird dein erster Freiland-, Gewächshaus- oder Balkon-Standort mit hinterlegten GPS-Koordinaten, dazu eine Frost-Frühwarnung, sobald im Vorhersage-Zeitraum eine Frostnacht erwartet wird. Über **Quelle testen** bekommst du zusätzlich direkt bei der Einrichtung eine Vorschau der nächsten drei Tage.
 
 ??? question "Kann ich denselben Wetterdienst zweimal hinzufügen?"
     Nein, jeder Anbieter lässt sich nur einmal je Standort hinzufügen. Möchtest du zwei unterschiedliche Perspektiven vergleichen, kombiniere stattdessen zum Beispiel einen öffentlichen Dienst mit deiner Home-Assistant-Quelle.

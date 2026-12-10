@@ -7,7 +7,7 @@ Kategorie: Monitoring / Integration
 Fokus: Beides
 Technologie: Python 3.14+, FastAPI, httpx, ArangoDB, Celery, Home Assistant REST API, React 19, TypeScript 5.9, MUI 7, Redux Toolkit
 Status: Entwurf
-Version: 1.4 (Abrufintervall, manueller Abruf, Frost und Bewässerung nach jedem erfolgreichen Abruf und täglich als Sicherheitsnetz; #2934); 1.3 (Quellenauswahl je Standort und Verbindungstest: Nur Leitung, REQ-049 §2.10; #2181); 1.2 (Abschnitt Autorisierung nach REQ-049 §3.3, gegen den Code gemessen; #2121); 1.1 (fremder Mandantenschlüssel → 404, #1871)
+Version: 1.5 (gemessener Regen neben der Prognose, zweiter Helfer „Regen gestern“, morgendliches Lesen; F-28); 1.4 (Abrufintervall, manueller Abruf, Frost und Bewässerung nach jedem erfolgreichen Abruf und täglich als Sicherheitsnetz; #2934); 1.3 (Quellenauswahl je Standort und Verbindungstest: Nur Leitung, REQ-049 §2.10; #2181); 1.2 (Abschnitt Autorisierung nach REQ-049 §3.3, gegen den Code gemessen; #2121); 1.1 (fremder Mandantenschlüssel → 404, #1871)
 Abhängigkeit: REQ-005 (Hybrid-Sensorik/Wetter — Basis-Datenmodell), REQ-002 (Standort), REQ-018 (HA-Aktorik/REST — geteilter HA-Client), REQ-023 (Secret-Storage für API-Keys), REQ-024 (Mandanten-Scoping), REQ-037 (ET — Konsument), REQ-039 (Winterhärte — Konsument), REQ-041 (NASA POWER — registriert Adapter hier)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-005 (Hybrid-Sensorik/Wetter — Basis-Datenmodell), REQ-002 (
 
 | Version | Datum | Änderung |
 |---------|-------|----------|
+| 1.5 | 2026-12-10 | **F-28 (Regenmesser neben der Prognose, Betreiberentscheidung D1 2026-11-17: REQ-046 erweitern statt zweiter Bindung):** Eine Mode-B-Bindung ist ein **Messwert neben der Prognose**, keine Prognosequelle mehr in der Kette: §3.5 „die erste erfolgreiche Quelle gewinnt“ gilt nur noch für die Prognose (§3.5, §3.5a). Home Assistant ist die einzige Quelle gemessenen Regens; `precipitation_entity` ist eine **Tagessumme in Millimetern** des laufenden lokalen Tages, neu ist der optionale zweite Helfer `precipitation_yesterday_entity` („Regen gestern“, nur zusammen mit dem ersten, sonst `422`) und das **morgendliche Lesen** als eigener, aufrufbarer Schritt (`read_measured_rain`, §3.5b; Verkettung und Takt baut F-30). Neues Feld `:WeatherForecast.precipitation_read_at` (Lesezeitpunkt, 6-Stunden-Regel). Einheitenregel beim Binden und bei jedem Lesen (`mm`, `l/m²`, `l/m2`), `device_class` nur Hinweis, Freigabe-Regeln beim Speichern (§4.1a). AC-4 angepasst, AC-19 bis AC-23 neu. |
 | 1.4 | 2026-11-22 | **#2934 (Betreiberentscheidungen 2026-11-17):** Neuer §3.6a. Der Abruf läuft nicht mehr fest um 06:00, sondern in einem **Abrufintervall** `fetch_interval_hours` (Plattform-Admin, DB vor `WEATHER_FETCH_INTERVAL_HOURS`, Minimum und Default 6 h, Maximum 168 h; kleinere Werte → `422`). Ein stündlicher Beat startet `fetch_weather_forecasts`, das selbst prüft, ob seit dem letzten **erfolgreichen** Abruf das Intervall vergangen ist; ein geändertes Intervall gilt ohne Neustart. Erfolg = kein Laufzeitfehler und mindestens ein Standort geschrieben (oder kein Standort zu holen). Nach jedem erfolgreichen Abruf laufen Frost-Frühwarnung und Bewässerungsbedarf (REQ-037); zusätzlich behalten beide ihren täglichen Beat (06:35/06:40 UTC) als Sicherheitsnetz (Betreiberentscheidung 2026-11-22 nach Security-Review). Nach drei fehlgeschlagenen Läufen in Folge ein `error`-Log `weather_fetch_outage`. Manueller Abruf `POST /api/v1/admin/weather-providers/fetch` (`202`; `409 WEATHER_FETCH_DISABLED` bei `WEATHER_ENABLED=false`, `409` während eines Laufs, `429` + `Retry-After` 10 Minuten nach dem letzten manuellen Abruf, `503` bei nicht erreichbarem Valkey oder Broker), Status `GET /api/v1/admin/weather-providers/fetch-status`. Laufzeitgrenzen des Tasks (40/48 Minuten) liegen unter der Sperrdauer (55 Minuten); je Standort gilt ein Zeitbudget von 6 Minuten. Die täglichen Termine liegen bei 06:35/06:40 UTC, fern vom stündlichen Abruf. |
 | 1.3 | 2026-10-09 | **#2181 (Entscheidung nach Spec-Hierarchie, keine Betreiberentscheidung — überstimmbar):** Die in v1.2 markierte Abweichung ist zugunsten von REQ-049 §2.10/§4.4 aufgelöst. `PUT /sites/{key}/weather-source` und `POST /sites/{key}/weather-sources/test` verlangen jetzt `lead` (`require_tenant_role(TenantRole.LEAD)`); Gärtner und Beobachter lesen die Auswahl weiter (`403` beim Schreiben). Der Verbindungstest folgt der Auswahl, weil er Teil des Auswählens ist und einen ausgehenden Abruf im Namen des Mandanten auslöst. Die Oberfläche zeigt Nicht-Leitungen die Liste schreibgeschützt. |
 | 1.2 | 2026-10-05 | **#2121 (MT-025):** Abschnitt „Autorisierung“ nach REQ-049 §3.3 ergänzt, gegen den Code gemessen. **Abweichung markiert:** die Quellenauswahl je Standort verlangt im Code `grower`, REQ-049 §2.10 sagt Leitung — Entscheidung offen (#2181). HA-Entitäten-Listen verlangen `technical` (#2112). |
@@ -90,7 +91,8 @@ Ein Eintrag der Prioritätsliste — je nach `kind` ein öffentlicher Dienst ode
 - `temp_max_entity: str | None` (bzw. Momentan-Temperatur, wenn kein Min/Max verfügbar)
 - `temp_current_entity: str | None`
 - `humidity_entity: str | None`
-- `precipitation_entity: str | None` (Regenmenge mm)
+- `precipitation_entity: str | None` — Regensumme des **laufenden lokalen Tages** in Millimetern (ein Helfer in Home Assistant, der um die lokale Mitternacht zurücksetzt; F-28, §3.5a)
+- `precipitation_yesterday_entity: str | None` — optional, Summe des **abgeschlossenen lokalen Vortags** in Millimetern („Regen gestern“); nur zusammen mit `precipitation_entity` bindbar (sonst `422`), gelesen nur vom morgendlichen Lesen (§3.5b; F-28)
 - `wind_speed_entity: str | None`
 - `wind_gust_entity: str | None`
 - `pressure_entity: str | None`
@@ -101,6 +103,7 @@ Die Ergebnisdaten aller Quellen landen weiterhin in der bestehenden Collection `
 
 - `data_kind: Literal['forecast', 'observed', 'reanalysis'] = 'forecast'` — Provenance-Klassifizierung (bereits von REQ-041 eingeführt; hier bekräftigt). HA-Einzel-Sensoren liefern **`'observed'`** (Ist-Werte, keine Vorhersage); HA-`weather.*` liefert `'forecast'`; NASA POWER `'reanalysis'`.
 - `is_current_conditions: bool = False` — kennzeichnet einen Momentan-/Ist-Datensatz (HA-Sensor-Ist-Werte) gegenüber einer Tages-Vorhersage.
+- `precipitation_read_at: datetime | None = None` (F-28) — Zeitpunkt, zu dem `precipitation_mm` eines `observed`-Datensatzes gelesen wurde. Bleibt eine früher gelesene Tagessumme stehen, weil ein späteres Lesen keinen Wert lieferte, behält sie ihren Lesezeitpunkt, auch wenn ein Mapping mit Temperatur den Datensatz neu schreibt. Altdaten ohne das Feld messen an `fetched_at`. Keine Migration nötig.
 
 Der bestehende `source`-Provenance-Enum (REQ-005) wird um den HA-Wetter-Herkunftswert erweitert:
 
@@ -354,37 +357,50 @@ class HomeAssistantWeatherAdapter(WeatherAdapter):
 
 ### 3.5 Quellen-Auflösung (`WeatherSourceResolver`)
 
-Der Service, der die konfigurierte Priorität durchläuft — die eigentliche „öffentlich vs. HA"-Fallback-Kette pro Standort.
+Der Service, der die konfigurierte Priorität durchläuft — die eigentliche „öffentlich vs. HA"-Fallback-Kette pro Standort, **für die Prognose**. Eine Home-Assistant-Quelle im Modus B (`sensor_mapping`) ist seit F-28 keine Prognosequelle in dieser Kette mehr, sondern ein **Messwert neben der Prognose** (§3.5a): Sie wird bei jedem Abruf gelesen, unabhängig davon, ob eine Prognosequelle davor geliefert hat.
 
 ```python
-# app/domain/services/weather_source_resolver.py  (NEU)
+# app/domain/services/weather_source_resolver.py
 class WeatherSourceResolver:
-    """Läuft Site.WeatherSourceConfig.sources (priorisiert) durch und liefert
-    die erste Quelle, die Daten liefert. Fällt bei Nichtverfügbarkeit
-    (HA aus, API 5xx/Timeout, leere Antwort) auf die nächste Quelle zurück.
-    """
-
     async def resolve_daily(self, site, cfg) -> list[WeatherForecast]:
+        forecasts, measurements = [], []
         for entry in [e for e in cfg.sources if e.enabled]:
-            adapter = self._build(entry)          # Registry.get(entry.source_name)
-            if adapter is None:
-                continue
-            try:
-                fcs = await adapter.fetch_daily(
-                    latitude=site.gps_coordinates[0],
-                    longitude=site.gps_coordinates[1],
-                    config=entry.config,
-                )
-                if fcs:
-                    return fcs                     # erste erfolgreiche Quelle gewinnt
-            except (HomeAssistantUnavailable, httpx.HTTPError, httpx.TimeoutException):
-                continue                           # → nächste priorisierte Quelle
-        return []                                  # keine Quelle lieferte Daten
+            if is_measurement(entry):              # HA mode B: immer lesen, neben der Prognose
+                measurements += await fetch(entry)  # nicht erreichbar / kein Wert → []
+            elif not forecasts:
+                forecasts = await fetch(entry)      # erste Prognosequelle mit Daten gewinnt
+        if nothing_resolved and every_ha_entry_refused_for_missing_grant:
+            raise HaWeatherEntitiesNotGrantedError  # Standort zählt als fehlgeschlagen (F-13)
+        return [*forecasts, *measurements]
 ```
+
+- **Prognose:** Die erste aktivierte Prognosequelle (öffentlicher Dienst, HA-`weather.*` im Modus A), die Daten liefert, gewinnt; ist sie nicht verfügbar (HA aus, API 5xx/Timeout, leere Antwort), springt die nächste ein — wie bisher.
+- **Messwert:** Ein Mode-B-Eintrag wird immer gelesen. Ist HA nicht erreichbar oder liefert ein Helfer keinen Zahlwert, wird für ihn nichts geschrieben; die Prognose wird unverändert geholt. Ein Datensatz ohne jeden Wert wird nicht geschrieben.
+- **Ohne Freigabe** (MT-015) wird eine Bindung nicht gelesen. Hat der Standort daneben eine Quelle, die liefert, zählt er nicht als fehlgeschlagen. Ist keine Quelle aufgelöst und jede HA-Bindung nur an der Freigabe gescheitert, zählt der Abruf den Standort einmal je Lauf unter den Standorten mit Fehler; die Erfolgsregel je Lauf aus §3.6a bleibt, wie sie ist.
+
+### 3.5a Gemessener Regen neben der Prognose (F-28)
+
+Home Assistant ist die **einzige Quelle gemessenen Regens**. Gebunden wird er über `precipitation_entity` (und optional `precipitation_yesterday_entity`) eines Mode-B-Mappings.
+
+- **Lokaler Tag:** Ein Messdatensatz trägt als `forecast_date` den lokalen Tag des Standorts (`Site.timezone`, unbekannte Zone → UTC), weil „Regen heute“ um die lokale Mitternacht zurücksetzt. Das Bewässerungsdatum (`demand_date`) bleibt UTC.
+- **Einheit beim Lesen:** Geschrieben wird der Niederschlag nur, wenn die Einheit, die Home Assistant mit dem Wert liefert, als Millimeter gilt — ohne Rücksicht auf Groß-/Kleinschreibung und umgebende Leerzeichen genau `mm`, `l/m²`, `l/m2`. Ohne Einheit oder mit einer anderen wird für diesen Helfer kein Niederschlag geschrieben; übrige Werte des Mappings bleiben.
+- **Stehende Summe:** Liefert ein späteres Lesen am selben Tag keinen Niederschlag, bleibt die früher gelesene Tagessumme mit ihrem Lesezeitpunkt (`precipitation_read_at`) stehen.
+- **Auswahl je Tag (`select_daily_weather`, `measured_rain_engine.py`):** Unter den Datensätzen der aktiven Quellen eines Tages liefert die höchstpriorisierte Prognose die Temperatur und die übrigen Werte; den Regen liefert ein `observed`-Datensatz mit Niederschlag, für den laufenden lokalen Tag nur, wenn er höchstens **6 Stunden** alt ist (gemessen an `precipitation_read_at`), sonst die Prognose. Ohne Prognose zählt der Messdatensatz mit seinen eigenen Werten. Diese Regel gilt für den Bewässerungsbedarf (REQ-037) und die Zeilen des Wetter-Widgets (§4.2).
+- **Andere Leser:** Frost-Frühwarnung, Saisonsignal und Umgebungs-Schnappschuss liefern mit einem zusätzlichen `observed`-Datensatz, der nur Regen trägt, dasselbe wie ohne ihn. Für ein Mapping mit Temperatur sagt F-28 dazu nichts zu.
+- **Logs:** Entitäts-IDs erscheinen in keinem Log und keinem Fehlertext; der Adapter nennt das Feld (`field=sensor_mapping.<name>`).
+
+### 3.5b Morgendliches Lesen (F-28)
+
+`read_measured_rain` (Celery-Task, `weather_tasks.py`) ist ein **eigener, aufrufbarer Schritt**, der je aktiviertem Standort mit Mode-B-Regenbindung beide Helfer liest (`MeasuredRainReader`):
+
+- „Regen gestern“ ersetzt den Niederschlag des `observed`-Datensatzes des lokalen Vortags (sodass Regen nach dem letzten Abruf des Vortags zählt); „Regen heute“ wird mitgelesen.
+- Der Schritt ändert an beiden Datensätzen nur `precipitation_mm` und `precipitation_read_at`; übrige Werte bleiben, wie der letzte Abruf sie geschrieben hat. Fehlt der Datensatz, entsteht er mit dem Niederschlag allein. Ohne zweiten Helfer bleibt für den Vortag der zuletzt gelesene Wert stehen.
+- Fehlt ein Wert, ist die Einheit nicht Millimeter, fehlt die Freigabe oder ist HA nicht erreichbar, schreibt der Schritt für diesen Helfer nichts. Eine Prognose holt er nicht.
+- Der Schritt prüft `ActiveTenants` und liest Freigaben über den Snapshot (MT-015). Er hat **keinen** Beat-Eintrag und wird von nichts verkettet: Dass der Versand der fälligen Pflegeaufgaben hinter ihm läuft, baut und prüft F-30.
 
 ### 3.6 Celery-Task-Einreihung
 
-- **`fetch_weather_forecasts`** (bestehend, REQ-005): wird so erweitert, dass je Outdoor-/Greenhouse-Site mit GPS **die konfigurierte `:WeatherSourceConfig`** über den `WeatherSourceResolver` durchlaufen wird (statt einer fest verdrahteten Quelle). Ergebnis-Records werden geschrieben; `source`/`data_kind` tragen die tatsächlich gezogene Quelle. HA-Sensor-Ist-Werte (`is_current_conditions=True`) triggern **keine** Vorhersage-Frühwarnungen (REQ-005), können aber die Gieß-Logik (REQ-022/037) mit Ist-Regenmenge speisen.
+- **`fetch_weather_forecasts`** (bestehend, REQ-005): wird so erweitert, dass je Outdoor-/Greenhouse-Site mit GPS **die konfigurierte `:WeatherSourceConfig`** über den `WeatherSourceResolver` durchlaufen wird (statt einer fest verdrahteten Quelle). Ergebnis-Records werden geschrieben; `source`/`data_kind` tragen die tatsächlich gezogene Quelle. HA-Sensor-Ist-Werte (`is_current_conditions=True`) triggern **keine** Vorhersage-Frühwarnungen (REQ-005); die gemessene Regenmenge speist die Gieß-Logik (REQ-022/037) nach der Auswahlregel aus §3.5a.
 - **`weather_source_health_probe`** (NEU, optional, stündlich): prüft je aktiver HA-Quelle, ob die konfigurierten Entitäten noch existieren/verfügbar sind, und markiert eine Quelle in der UI als „gestört", ohne den Fetch-Lauf zu blockieren.
 
 ### 3.6a Abrufintervall und manueller Abruf (#2934)
@@ -467,12 +483,21 @@ Neuer Abschnitt **„Wetterquelle"** im Standort-Detail (`SiteDetailPage.tsx`, R
   - **Home Assistant** → Modus-Umschaltung:
     - **Eine Wetter-Entität** (`mode='weather_entity'`): Auswahl-Dropdown aller `weather.*`-Entitäten der verbundenen HA-Instanz (geladen über den bestehenden HA-Entity-Picker, vgl. `SensorCreateDialog.tsx`).
     - **Einzelne Sensoren zuordnen** (`mode='sensor_mapping'`): pro Wetterfeld (Temp min/max/aktuell, Feuchte, Regen, Wind, Böen, Druck) je ein optionaler HA-`sensor.*`-Picker. Nicht zugeordnete Felder bleiben leer.
+    - **Regen-Helfer (F-28):** In der Gruppe „Niederschlag & Wind“ stehen „Niederschlag (mm)“ (Tagessumme des laufenden Tages) und „Regen gestern (mm)“; das zweite Feld ist erst wählbar, wenn das erste gebunden ist. Ein fester Hilfetext nennt die Millimeter-Einheit und das Zurücksetzen um Mitternacht.
   - HA-Optionen sind **deaktiviert mit Hinweis**, wenn kein HA-Token gesetzt ist (`useHaIntegration()`-Hook / `user.ha_token_set`, REQ-005) — mit Deep-Link zur HA-Kontoeinstellung.
 - **„Quelle testen"-Button** je Eintrag → ruft `POST /.../weather-sources/{id}/test` (health_check, §4.3) und zeigt Erreichbarkeit + eine Vorschau der zurückgelieferten Werte, **bevor** gespeichert wird.
+
+### 4.1a Regeln beim Speichern der Quellenliste (F-28)
+
+- **Binden** eines Regen-Helfers folgt den bestehenden Regeln: nur Leitung (REQ-049 §2.10), nur freigegebene Entitäten (sonst `422`; im Light-Modus wird die Entität beim Binden freigegeben, REQ-005 §4c), nur die Einheit Millimeter (§3.5a): jede andere nicht leere Einheit → `422 HA_RAIN_UNIT_NOT_MILLIMETRE`. Die Einheit wird **vor** einer Light-Modus-Freigabe geprüft, sodass eine abgelehnte Bindung keine Freigabe hinterlässt; dieselbe Reihenfolge gilt für den Probeabruf.
+- **Einheit nicht feststellbar** (HA nicht erreichbar, Entität unbekannt oder ohne Einheit): Die Bindung wird angenommen; die Antwort trägt einen Hinweis (`hints[]`: `source_index`, `field`, `code=unit_not_determinable`), den der Dialog anzeigt. Eine fehlende oder andere `device_class` als `precipitation` lehnt nicht ab, sondern erzeugt den Hinweis `device_class_not_precipitation`.
+- **Bestandsbindungen:** Dieselbe Einheitenprüfung gilt bei jedem Speichern auch für bereits gebundene, freigegebene Entitäten. Eine unverändert übernommene Bindung **ohne** Freigabe (etwa nach einem Import, REQ-056) wird im Full-Modus weder mit `422` abgelehnt noch auf ihre Einheit geprüft und bleibt wirkungslos; im Light-Modus gilt das Speichern für sie als Binden (erst Einheit, dann Freigabe). Eine neue oder geänderte Entitäts-ID wird wie beim Binden geprüft.
+- **„Freigabe fehlt“:** `GET /sites/{key}/weather-source` nennt je HA-Eintrag in `ha_config.ungranted_fields` die Feldnamen (nie Entitäts-IDs), deren Entität dem Mandanten nicht freigegeben ist; die Oberfläche zeigt daran „Freigabe fehlt“. Gibt ein Plattform-Admin die Entität frei, wirkt die Bindung ohne erneutes Binden.
 
 ### 4.2 Anzeige der Herkunft
 
 - Im **Wetter-Widget** (REQ-009 Dashboard) und in der Tageswert-Liste je Eintrag ein Quellen-Badge (`source`), plus ein `Ist-Wert`- bzw. `Reanalyse`-Label aus `data_kind`/`is_current_conditions`, damit gemessene HA-Ist-Werte sichtbar von Vorhersagen getrennt sind.
+- **Eine Zeile je Tag (F-28):** `GET /sites/{key}/weather-forecast` liefert je lokalem Tag genau eine Zeile nach der Auswahlregel aus §3.5a — Temperatur aus der Prognose, Regen aus dem Messwert, solange er frisch ist. `precipitation_source` und `precipitation_data_kind` nennen die Herkunft des Regens; das Widget markiert gemessenen Regen mit „gemessen“.
 - Ist die höchstpriorisierte Quelle gerade „gestört" (Health-Probe) und läuft ein Fallback, zeigt das Widget einen dezenten Hinweis *„Fallback aktiv: <Quelle>"*.
 
 ### 4.3 API-Endpunkte (tenant-scoped, REQ-024)
@@ -554,7 +579,7 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] **AC-1 (Registry als SSOT):** `WeatherAdapter`-ABC und `WeatherAdapterRegistry` existieren im Code unter `domain/interfaces/` bzw. `domain/services/`; `NasaPowerWeatherAdapter` (REQ-041) registriert sich nachweislich in **dieser** Registry (keine Zweit-Registry).
 - [ ] **AC-2 (Öffentliche Adapter):** `OpenMeteoWeatherAdapter`, `DwdWeatherAdapter` und `OpenWeatherMapWeatherAdapter` sind implementiert, registriert und schreiben `:WeatherForecast` mit korrektem `source` und `data_kind="forecast"`.
 - [ ] **AC-3 (HA-Modus A):** Bei `WeatherSourceHaConfig(mode='weather_entity')` liest der `HomeAssistantWeatherAdapter` die `forecast[]`-Attribute einer HA-`weather.*`-Entität und erzeugt daraus Tages-`:WeatherForecast`-Records mit `source="ha_weather"`, `data_kind="forecast"`.
-- [ ] **AC-4 (HA-Modus B):** Bei `mode='sensor_mapping'` liest der Adapter die gemappten `sensor.*`-Entitäten und erzeugt genau einen Ist-Datensatz (`is_current_conditions=True`, `data_kind="observed"`); nicht gemappte Felder und `unavailable`/`unknown`-States werden zu `None`.
+- [ ] **AC-4 (HA-Modus B):** Bei `mode='sensor_mapping'` liest der Adapter die gemappten `sensor.*`-Entitäten und erzeugt höchstens einen Ist-Datensatz (`is_current_conditions=True`, `data_kind="observed"`, `forecast_date` = lokaler Tag des Standorts); nicht gemappte Felder und `unavailable`/`unknown`-States werden zu `None`; ein Datensatz ohne jeden Wert wird nicht erzeugt (F-28).
 - [ ] **AC-5 (Nutzerwahl in UI):** Im Standort-Detail kann der Nutzer eine Quelle hinzufügen und dabei explizit zwischen „Öffentlicher Wetterdienst" und „Home Assistant" wählen; die HA-Option ist ohne gesetztes HA-Token deaktiviert und mit erklärendem Hinweis versehen.
 - [ ] **AC-6 (Priorität & Fallback):** Bei mehreren aktiven Quellen zieht `fetch_weather_forecasts` sie in konfigurierter Reihenfolge; ist die erste nicht verfügbar (HA aus / API 5xx / Timeout / leere Antwort), wird nahtlos die nächste gezogen — ohne Abbruch des Laufs.
 - [ ] **AC-7 (Verbindungstest):** Der „Quelle testen"-Endpunkt liefert für eine gültige Konfiguration Erreichbarkeit + Werte-Vorschau und für eine ungültige einen verständlichen Fehler — ohne die Konfiguration zu speichern.
@@ -568,5 +593,10 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] **AC-15 (Attribution):** DWD/Open-Meteo/OWM-Attributionen werden in der UI angezeigt und in der NOTICE-Datei geführt.
 - [x] **AC-16 (Abrufintervall, #2934):** Ein Plattform-Admin setzt `fetch_interval_hours` (≥ 6, sonst `422`); der stündliche Beat holt nur, wenn seit dem letzten erfolgreichen Abruf das Intervall vergangen ist; ein geänderter Wert gilt ohne Neustart; nach einem fehlgeschlagenen Abruf versucht es die nächste Stunde erneut.
 - [x] **AC-17 (Erfolg und Kopplung, #2934):** Nur ein erfolgreicher Abruf (kein Laufzeitfehler, ≥ 1 Standort geschrieben oder keiner zu holen) reiht Frost-Frühwarnung und Bewässerungsbedarf ein; beide laufen zusätzlich täglich (06:35/06:40 UTC). Drei fehlgeschlagene Läufe in Folge loggen `weather_fetch_outage` (`error`).
+- [x] **AC-19 (Messwert neben der Prognose, F-28):** Eine Mode-B-Bindung wird bei jedem Abruf neben der Prognose gelesen; die Prognose wird unverändert geholt. Für den laufenden Tag zählt gemessener Regen, solange er höchstens 6 Stunden alt ist, sonst die Prognose; die Temperatur kommt aus der Prognose.
+- [x] **AC-20 (Einheit, F-28):** Binden und jedes Lesen akzeptieren nur `mm`, `l/m²`, `l/m2`; andere Einheiten → `422` beim Binden bzw. kein Niederschlag beim Lesen; nicht feststellbare Einheit und abweichende `device_class` → Hinweis.
+- [x] **AC-21 (Regen gestern, F-28):** `precipitation_yesterday_entity` ist nur zusammen mit `precipitation_entity` bindbar (sonst `422`); das morgendliche Lesen ersetzt den Niederschlag des Vortags und ändert nur Niederschlag und Lesezeitpunkt.
+- [x] **AC-22 (Freigabe, F-28):** Ohne Freigabe wird nichts gelesen; der Standort zählt nur dann als fehlgeschlagen, wenn keine Quelle aufgelöst wurde und jede HA-Bindung an der Freigabe scheiterte; die Bindung zeigt „Freigabe fehlt“.
+- [x] **AC-23 (Andere Leser, F-28):** Frost-Frühwarnung, Saisonsignal und Umgebungs-Schnappschuss liefern mit einem zusätzlichen, nur Regen tragenden `observed`-Datensatz dasselbe wie ohne ihn.
 - [x] **AC-18 (Manueller Abruf, #2934):** `POST /admin/weather-providers/fetch` antwortet `202`; `409` bei abgeschalteter Wetterfunktion (`WEATHER_FETCH_DISABLED`) und während eines Laufs, `503` bei nicht erreichbarem Valkey oder Broker, `429` + `Retry-After` innerhalb von 10 Minuten nach dem letzten manuellen Abruf; `GET /admin/weather-providers/fetch-status` nennt letzten Lauf, letzten Erfolg und nächsten geplanten Abruf.
 ```

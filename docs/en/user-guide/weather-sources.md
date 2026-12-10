@@ -54,10 +54,28 @@ Then choose one of the two modes:
     The simpler choice if your Home Assistant installation already provides a ready-made `weather.*` entity (e.g. via the Met.no integration). Select the matching entity from the list — Kamerplanter automatically picks up temperature, precipitation, and other values from it.
 
 === "Map Individual Sensors"
-    Map individual `sensor.*` entities to the matching weather fields instead, grouped by **Temperature** (minimum, maximum, current), **Precipitation & Wind** (precipitation, wind speed, wind gusts), and **Other readings** (humidity, pressure). You don't need to map every field — at least one mapped sensor is enough.
+    Map individual `sensor.*` entities to the matching weather fields instead, grouped by **Temperature** (minimum, maximum, current), **Precipitation & Wind** (precipitation, rain yesterday, wind speed, wind gusts), and **Other readings** (humidity, pressure). You don't need to map every field — at least one mapped sensor is enough.
 
 !!! tip "Which mode to use?"
     Use **one weather entity** if you have one available — it delivers a ready-made daily forecast in one click. Use **individual sensors** if you want to integrate your own weather-station sensors (e.g. a private weather station) but don't have a ready-made `weather.*` entity.
+
+### Rain Gauge Beside the Forecast {#rain-gauge-beside-the-forecast}
+
+If you map a rain helper in the **Map Individual Sensors** mode, Kamerplanter reads your measured rain **in addition to** the forecast of your public weather service — not instead of it. The forecast keeps supplying temperature and outlook, your rain gauge the rain that actually fell at your site. For watering, the measured rain counts for the current day as long as it is at most 6 hours old; after that the forecast applies again. Home Assistant is the only source of measured rain. <!-- REQ-046 -->
+
+The two fields in the **Precipitation & Wind** group each expect a helper in Home Assistant that delivers a **daily total in millimetres**:
+
+| Field | What the helper in Home Assistant must deliver |
+|-------|-----------------------------------------------|
+| **Precipitation (mm)** | The rain total of the current day. The helper resets to 0 at **midnight in your time zone** (for example a utility-meter helper with a daily reset). |
+| **Rain yesterday (mm)** | Optional. The total of the **closed previous day** — the value "Precipitation" reached just before midnight. This way rain that fell after the previous day's last fetch also counts. "Rain yesterday" can only be mapped together with "Precipitation". |
+
+- **Unit:** Kamerplanter only reads values in `mm` or `l/m²` (1 l/m² equals 1 mm). If the helper reports another unit (for example `in`, `cm` or `mm/h`), Kamerplanter refuses the mapping. If the unit cannot be determined when saving — for example because Home Assistant is unreachable at that moment — the mapping is saved and you see a note: as long as the helper does not report a millimetre unit, Kamerplanter reads no measurement.
+- **`device_class`:** If the helper does not have the `device_class` `precipitation` in Home Assistant, Kamerplanter does **not** refuse it but only shows a note. Then check that the helper really delivers a rain total in millimetres.
+- **No grant:** Kamerplanter only reads Home Assistant entities the platform admin has released for your garden. If the grant is missing — for example after importing a garden — the mapping is kept, the source shows **Grant missing** and no rain is read. Once the grant is given, the mapping takes effect without mapping it again.
+
+!!! warning "Not yet implemented"
+    A later extension will have Kamerplanter trigger the morning read of "Rain yesterday" automatically before the care tasks are sent. Until then the previous day will keep the value the previous day's last fetch read. You can already set up the mapping now.
 
 ### Step 4: Test the Source {#test-the-source}
 
@@ -70,7 +88,7 @@ You can add as many sources as you like — for example, Open-Meteo as your prim
 **Understanding priority and fallback:** Kamerplanter always tries the highest-priority source (#1) first. If it's currently unreachable, the next active source in the list automatically takes over — without any action needed from you. Use the switch next to each entry to temporarily disable a source without deleting it.
 
 !!! example "Example: two sources as a safety net"
-    You first add **Open-Meteo** (priority #1) and then a **Home Assistant weather station** (priority #2). As long as Open-Meteo works normally, Kamerplanter uses its forecast. If the service is ever unreachable, your Home Assistant source automatically takes over.
+    You first add **Open-Meteo** (priority #1) and then a **Home Assistant weather station** (priority #2). As long as Open-Meteo works normally, Kamerplanter uses its forecast. If the service is ever unreachable, your Home Assistant source automatically takes over. If you map the weather station via **Map Individual Sensors**, Kamerplanter always reads its measurements **in addition to** the forecast — see [Rain gauge beside the forecast](#rain-gauge-beside-the-forecast).
 
 ### Step 6: Save
 
@@ -124,7 +142,7 @@ The irrigation demand calculated from this weather data (evapotranspiration/ET�
     Then no new weather data is available for the site for that period. In that case, use **Test Source** to check which source is causing the error, and add an additional fallback source if needed.
 
 ??? question "Where do I see the actual weather forecast for my site?"
-    In the "Weather forecast" dashboard widget (see [Dashboard](dashboard.md#weather-forecast-and-frost-early-warning)) — it shows the daily forecast (minimum/maximum temperature, provenance label) for your first outdoor, greenhouse, or balcony site with stored GPS coordinates, plus a frost early-warning whenever a frost night is expected within the forecast window. **Test Source** additionally gives you a preview of the next three days right on the setup page.
+    In the "Weather forecast" dashboard widget (see [Dashboard](dashboard.md#weather-forecast-and-frost-early-warning)) — it shows one row per day with the daily forecast (minimum/maximum temperature, provenance label) and the rain; if the rain comes from your rain gauge, it is marked **measured**. It shows your first outdoor, greenhouse, or balcony site with stored GPS coordinates, plus a frost early-warning whenever a frost night is expected within the forecast window. **Test Source** additionally gives you a preview of the next three days right on the setup page.
 
 ??? question "Can I add the same weather service twice?"
     No, each provider can only be added once per site. If you want to compare two different perspectives, combine a public service with your Home Assistant source instead.
