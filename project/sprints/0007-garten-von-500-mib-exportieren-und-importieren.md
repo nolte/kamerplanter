@@ -33,16 +33,15 @@ es unter `.github/workflows` nicht; der Lauf ist von Hand zu fahren. Der
 Import braucht eine zweite ArangoDB-Datenbank oder einen Quell-Garten ohne
 eigene Arten, weil ein Import neben dem Original an eigenen Arten scheitert.
 
-**Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-10**, nach der
-Vorgabe des Betreibers, ehrlich zu benennen, was der Handlauf belegt. Er
-sagt deshalb „exportieren, importieren, danach aktiv“ und nicht
+**Der Wertsatz ist vom Betreiber bestätigt (2026-12-10, dritte Runde)**, im
+Wortlaut des Planungsvorschlags vom selben Tag. Er benennt, was der Handlauf
+belegt, und sagt deshalb „exportieren, importieren, danach aktiv“ und nicht
 „vollständig wiederherstellen“: `acceptance-1` vergleicht den Inhalt nicht;
 die Vollständigkeit hat F-34 `acceptance-6` in Sprint 5 bei kleiner Größe
 nachgewiesen (Befund des Konsistenzlaufs vom 2026-12-10, zweiter Lauf).
 „Plattform-Admins“ und „Handlauf“ stehen nicht im Kriterium, sondern in
-seinem Hook (einmal über die Admin-Seite, nur von Hand, verpflichtend). Der
-Betreiber bestätigt oder ersetzt den Satz vor dem Start; danach ist er nicht
-mehr änderbar.
+seinem Hook (einmal über die Admin-Seite, nur von Hand, verpflichtend). Nach
+dem Start des Sprints ist der Satz nicht mehr änderbar.
 
 **Betreiberentscheidung vom 2026-12-10 (zweite Runde).** F-15 fährt nicht in
 Sprint 6 mit. Sprint 5 bleibt geschlossen; F-15 bekommt einen eigenen kleinen
@@ -91,12 +90,11 @@ bis dahin `in_progress`, und R-19 bleibt `active`.
 
 ## Risks
 
-- **Wertsatz unbestätigt.** Der Satz stammt von der Planung; der Betreiber hat nur vorgegeben, was er aussagen soll.
 - **F-15 `in_progress` in einem geplanten Sprint.** Kein wörtlicher Regelverstoß (die Regeln hängen am Übergang `ready → in_progress`, der in Sprint 5 lief), aber ein Zustand, den die Sprint-Spec nicht beschreibt.
 - **Der Sprint startet nicht von selbst.** Ohne ausdrücklichen Start über `sprint-execute` bleibt er `planned`, auch nach bestandenem Handlauf. Die Sprint-Spec beschreibt die Beförderung nur als Folge von `ready → in_progress` (`sprint/en.md:66`); einen Start für einen Sprint, dessen einziges Feature schon `in_progress` ist, beschreibt sie nicht (Readiness-Prüfung zu Sprint 6, zweiter Lauf, 2026-12-10). Wie dieser Sprint startet, ist vor dem Handlauf mit dem Betreiber zu klären.
 - **Abschluss erst nach Sprint 6.** Solange Sprint 6 `planned` oder `active` ist, kann dieser Sprint nicht `active` werden; R-19 bleibt so lange `active`.
 - **Der Handlauf kann scheitern.** Gemessen ist bisher mit synthetischen Archiven. Scheitert der Lauf, ist der Wertsatz nicht erfüllt; er darf nach dem Start nicht geändert werden, dann bleibt nur die Korrektur mit erneutem Lauf oder der Abbruch des Sprints.
-- **Der Hook zu F-15 `acceptance-8` nennt REQ-056 v1.9**, die Spec steht bei v1.18; AK-51 verlangt inzwischen auch die Datensatzprüfung (Befund des Konsistenzlaufs vom 2026-12-10 in der Feature-Datei).
+- **AK-51 verlangt seit REQ-056 v1.14 auch die Datensatzprüfung** beim Zurücklesen des Exports; F-15 `acceptance-9` und sein Risiko nennen nur Archivleser und Objektprüfung (Befund des Konsistenzlaufs vom 2026-12-10 in der Feature-Datei). Der Hook zu `acceptance-8` nennt seit dem 2026-12-10 den Stand v1.18; der Abgleich gehört in das offene Review zu `acceptance-8`.
 - **Hash im Browser.** Die Import-Seite berechnet den Hash des Archivs über die ganze Datei im Speicher; bei 500 MiB kann das auf schwachen Geräten scheitern. Der Handlauf prüft es einmal über die Oberfläche.
 
 ## Review notes
