@@ -185,6 +185,8 @@ ein Feature zu blockieren: ob die Grenze für `manifest.json` steigen soll
 
 F-15 (`tenant-archive-size-limits`) gehörte bis zum 2026-12-10 zu diesem Sprint und ist als offener Übertrag nach Sprint 6 gezogen (`in_progress`, offen: `acceptance-1` und `acceptance-8`).
 
+Nachtrag 2026-12-10 (zweite Runde, Betreiberentscheidung): F-15 fährt nicht in Sprint 6 mit, sondern liegt in einem eigenen Sprint 7 (`0007-garten-aus-500-mib-archiv-wiederherstellen.md`). Wo diese Datei „Sprint 6“ als Ziel von F-15 oder R-19 nennt, gilt Sprint 7.
+
 ## Out of scope
 
 - R-27 (gemessener Regen und Bewässerung, F-28 bis F-31) — kommt in Sprint 6.

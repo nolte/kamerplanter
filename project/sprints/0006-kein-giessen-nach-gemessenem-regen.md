@@ -3,11 +3,11 @@ number: 6
 status: planned
 started: null
 ended: null
-value_statement: Wer einen Regenmesser angebunden hat, wird nach gemessenem Regen, der den Wasserbedarf deckt, nicht mehr ans Gießen erinnert – auch wenn die Prognose trocken war; die Erinnerung ist mit Vermerk verschoben und lässt sich zurückholen.
+value_statement: Wer einen Regenmesser angebunden hat, wird nach gemessenem Regen, der den Wasserbedarf deckt, nicht mehr ans Gießen erinnert – auch wenn die Prognose trocken war; die Erinnerung ist mit Vermerk verschoben.
 artifact_ref: null
 last_commit: null
-roadmap_items: [R-27, R-19]
-features: [F-28, F-31, F-30, F-15]
+roadmap_items: [R-27]
+features: [F-28, F-31, F-30]
 ---
 
 ## Goal
@@ -21,10 +21,11 @@ die Standort-Detailseite zeigt Bilanz und gemessenen Regen (F-31), und eine
 Gießerinnerung wird nach deckendem, gemessenem Regen mit Vermerk verschoben
 statt ausgelöst; der Nutzer kann sie zurückholen (F-30) (R-27, Issue #3002).
 
-**Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-10.** Er ist aus dem
-bestätigten Text von R-27 abgeleitet und vom Betreiber noch nicht bestätigt.
-Vor dem Start des Sprints muss der Betreiber ihn bestätigen oder ersetzen;
-nach dem Start ist er nicht mehr änderbar.
+**Der Wertsatz ist vom Betreiber bestätigt (2026-12-10, zweite Runde).** Der
+Halbsatz „und lässt sich zurückholen“ des Planungsvorschlags ist gestrichen;
+das Zurückholen bleibt Abnahmekriterium von F-30 (`acceptance-2`) und Teil
+des Sprints, gehört aber nicht mehr zum Wertsatz. Nach dem Start ist der
+Satz nicht mehr änderbar.
 
 **F-29 fehlt in der Feature-Liste, und ohne F-29 liefert der Sprint seinen
 Wert nicht.** F-29 ist `draft` geblieben: Zwei Kriterien hängen an Antworten
@@ -74,19 +75,26 @@ Feature-Dateien eingearbeitet:
   Überfälligkeitsmeldungen werden erledigt, ohne die Stufe zurückzusetzen.
   Die Gießplan-Aufgaben der Runs gehören dazu.
 
-Betreiberentscheidungen vom 2026-12-10: Sprint 6 wird mit R-27 geplant und
-bleibt `planned`. F-15 (R-19) zieht als offener Übertrag aus Sprint 5 mit.
+Betreiberentscheidungen vom 2026-12-10 (erste Runde): Sprint 6 wird mit R-27
+geplant und bleibt `planned`. F-15 (R-19) zieht als offener Übertrag aus
+Sprint 5 mit — ersetzt durch die zweite Runde.
 
-**Übertrag F-15.** Sprint 5 ist geschlossen, ohne dass der Handlauf mit rund
-500 MiB gelaufen ist. F-15 bleibt `in_progress`; offen sind `acceptance-1`
-(Handlauf: Export und Import eines fotolastigen Gartens von rund 500 MiB
-gegen die Testinstallation, einmal über die Admin-Seite hochgeladen) und
-`acceptance-8` (Review von Runbook und Spec). Der Hook zu `acceptance-1`
-endet nur mit `passing`, nie mit `skipped` (Entscheidung vom 2026-11-28).
-F-15 trägt nichts zum Wertsatz dieses Sprints bei und hängt von keinem der
-R-27-Features ab; es ändert keinen Code mehr. Zwei Folgen: F-15 kann erst
-auf `done` gehen, wenn dieser Sprint `active` oder `review` ist, und dieser
-Sprint schließt nicht, solange F-15 offen in seiner Liste steht.
+Betreiberentscheidungen vom 2026-12-10 (zweite Runde):
+
+- **F-15 fährt nicht in Sprint 6 mit.** Es liegt in einem eigenen Sprint 7,
+  der nur F-15 enthält (`0007-garten-aus-500-mib-archiv-wiederherstellen.md`),
+  damit Sprint 6 nicht vom verschobenen Handlauf abhängt. F-15 und R-19 sind
+  aus den Listen dieses Sprints genommen; R-19 zielt auf Sprint 7.
+- **Der Wertsatz ist bestätigt**, ohne den Halbsatz zum Zurückholen (oben).
+- **F-29 folgt dem agrarbiologischen Review:** Kübel, Töpfe und Zelte stehen
+  im Rückfall (Tagesbilanz), nicht in der ersten Stufe; die Liste der
+  ausgeschlossenen Substrate ist die des Reviews, `coco` ist nicht
+  ausgeschlossen; ausgeschlossene Orte fallen auf die Tagesbilanz zurück; die
+  Parameter des Reviews, wie die Feature-Datei sie führt (einschließlich der
+  Schwelle 0,40), sind bestätigt. Ob die zwölf Kriterien geteilt werden, ist
+  nicht beantwortet; sie bleiben zusammen.
+- **R-28 / F-35 (vorzeitiges Schossen)** bekommen einen eigenen Sprint nach
+  Sprint 6 und gehören nicht in diesen.
 
 Festlegungen der Planung vom 2026-12-10, nicht vom Betreiber entschieden und
 vor dem Start des jeweiligen Features widerrufbar (Einzelheiten unter „Offene
@@ -102,12 +110,12 @@ Aufgabe am Zieltag (F-30 `acceptance-8`).
 - [F-28](../features/site-rain-sensor.md) — status: ready
 - [F-31](../features/water-balance-widget.md) — status: ready
 - [F-30](../features/rain-deferred-watering-reminder.md) — status: ready
-- [F-15](../features/tenant-archive-size-limits.md) — status: in_progress
 
 ## Out of scope
 
 - F-29 (Bodenwasser-Bilanz) — gehört in diesen Sprint, ist aber `draft` und deshalb nicht in der Liste (siehe „Goal“ und „Risks“).
-- F-35 / R-28 (vorzeitiges Schossen, Issue #3152) — eigener Roadmap-Eintrag, vom Betreiber noch nicht bestätigt, keinem Sprint zugeordnet.
+- F-35 / R-28 (vorzeitiges Schossen, Issue #3152) — vom Betreiber am 2026-12-10 bestätigt (`mvp: true`); eigener Sprint nach Sprint 6, noch nicht angelegt.
+- F-15 / R-19 (Handlauf mit rund 500 MiB) — eigener Sprint 7.
 - Kc-Tabelle (#3160) — danach.
 - Vermerk und Zurückholen im Pflege-Widget (F-24, R-21) — F-24 ist `draft` und ohne Sprint.
 - G-010 (Gießpause nach Prognoseregel aus REQ-005) — nicht gebaut; F-30 `acceptance-3` hält nur fest, dass ohne frischen Messwert nichts verschoben wird.

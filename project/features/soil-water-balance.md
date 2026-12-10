@@ -58,28 +58,30 @@ zehrt ihn auf. Bedarf entsteht erst, wenn der Speicher um einen festen Anteil
 seiner Kapazität geleert ist. Für den laufenden Tag gilt ein höchstens
 6 Stunden alter Messwert (F-28), für abgeschlossene Tage der letzte Messwert
 des Tages, sonst jeweils die Prognose; die Bilanz rechnet über den
-Prognosehorizont voraus. Unter Glas oder Dach zählt Regen nicht, und für
-erdlose Kultur entsteht keine Bilanz. Die Speicherfähigkeit kommt aus Substrat
-und Volumen, bei Beeten aus der belegten Bodenart, sonst aus einem
-Standardwert des Standorts; fehlt alles, rechnet Kamerplanter wie heute mit
-der Faustregel, ergänzt um den gemessenen Regen der letzten 24 Stunden. Modell
-und Parameter sind agrarbiologisch geprüft
-(`spec/analysis/agrobiology-soil-water-balance-review-3002.md`) und werden vor
-der Implementierung vom Betreiber bestätigt.
+Prognosehorizont voraus. Unter Glas oder Dach zählt Regen nicht. Die
+Speicherfähigkeit kommt bei Hochbeeten aus Substrat und Volumen, bei Beeten
+aus der belegten Bodenart, sonst aus einem Standardwert des Standorts; fehlt
+alles, rechnet Kamerplanter wie heute mit der Tagesbilanz und der Faustregel,
+ergänzt um den gemessenen Regen der letzten 24 Stunden. Auf dieselbe
+Tagesbilanz fallen Kübel, Töpfe und Zelte zurück und ebenso erdlose Kultur:
+Für sie führt Kamerplanter keinen Speicher. Modell und Parameter sind
+agrarbiologisch geprüft
+(`spec/analysis/agrobiology-soil-water-balance-review-3002.md`) und vom
+Betreiber am 2026-12-10 bestätigt.
 
 ## Acceptance criteria
 
 - [ ] **acceptance-1** Das Bilanzmodell und seine Parameter sind von `agrobiology-requirements-reviewer` geprüft, vom Betreiber bestätigt und in REQ-037 §3.1/§3.3 beschrieben, bevor Code entsteht. Ein Wert innerhalb der Spannen dreier unabhängiger Quellen gilt als belegt und ist als „aus Spannen“ gekennzeichnet. Die Faustregel bleibt dort nur als Rückfall ohne Kapazität; die Regel für den effektiven Niederschlag bei gemessenem Regen ist dabei geprüft und beschrieben, und das Akzeptanzkriterium zur Deckelung (§7) ist neu gefasst.
 - [ ] **acceptance-2** Regen über die Speicherkapazität hinaus senkt den Bedarf späterer Tage nicht; Regen darunter senkt ihn, bis ETc ihn aufgezehrt hat.
 - [ ] **acceptance-3** Für den laufenden Tag rechnet die Bilanz mit einem Messwert, der höchstens 6 Stunden alt ist, für abgeschlossene Tage mit dem letzten Messwert des Tages, sonst mit der Prognose; der Bedarfsdatensatz trägt die Herkunft je Tag.
-- [ ] **acceptance-4** Die Kapazität folgt der Kette Substrat × Volumen (Kübel, Hochbeet, Zelt; REQ-037 §3.3, REQ-053 GP-FR-113) → belegte Bodenart (R-008, E-10) → Standardwert des Standorts → Rückfall auf die Tagesbilanz mit Faustregel und gemessenem 24-h-Regen; der Bedarfsdatensatz nennt die verwendete Stufe. Kamerplanter liefert keinen eingebauten Kapazitätswert.
+- [ ] **acceptance-4** Die Kapazität folgt der Kette Substrat × Volumen (nur Hochbeete; REQ-037 §3.3) → belegte Bodenart (R-008, E-10) → Standardwert des Standorts → Rückfall auf die Tagesbilanz mit Faustregel und gemessenem 24-h-Regen; der Bedarfsdatensatz nennt die verwendete Stufe. Kübel, Töpfe und Zelte stehen immer im Rückfall und führen keinen Speicher, auch wenn Substrat und Volumen bekannt sind (Review §3 und §7, letzte Zeile); REQ-053 GP-FR-113 ist für die Stufe Substrat × Volumen auf Hochbeete eingeschränkt. Kamerplanter liefert keinen eingebauten Kapazitätswert.
 - [ ] **acceptance-5** Mehrere Neuberechnungen am selben Tag (F-13) starten vom Endstand des Vortags und zehren den Speicher nicht mehrfach auf.
 - [ ] **acceptance-6** In die Bilanz gehen gemessener Niederschlag und bestätigtes Gießen ein: Eine Gießbestätigung mit Menge füllt den Speicher um diese Menge, eine ohne Menge füllt ihn vollständig. Ein `rainfall`-Pflegeereignis ohne Menge zählt nicht (REQ-053 §32.6 Pkt. 11 und GP-FR-113 sind angeglichen).
 - [ ] **acceptance-7** Ein Freiland-Standort ohne Messwert und ohne Kapazität liefert denselben Bedarf wie heute (Regressionstest mit festen Zahlen). Zonenstatus und ET-Gießmenge folgen dem neuen Bedarf: Für je ein durchgerechnetes Beispiel mit Bedarf und ohne Bedarf stehen die erwarteten Werte im Test.
 - [ ] **acceptance-8** Die Leitung kann den Standardwert der Speicherkapazität am Standort setzen und löschen.
 - [ ] **acceptance-9** Bedarf entsteht erst, wenn der Speicher um den Anteil seiner Kapazität geleert ist, den das Review nennt (0,40 × Kapazität, Review §7 Nr. 4); darunter zeigt der Bedarfsdatensatz keinen Bedarf.
 - [ ] **acceptance-10** Unter Glas oder Dach zählt Regen nicht, weder gemessener noch vorhergesagter, weder im Speicher noch im Rückfall auf die Tagesbilanz: Die Vorgabe richtet sich nach dem Standorttyp (Freiland zählt; Gewächshaus und Balkon zählen nicht, Review §7 Nr. 9), und die Leitung kann sie je Ort überschreiben, etwa für ein Frühbeet im Freiland oder einen offenen Balkon.
-- [ ] **acceptance-11** Für erdlose Kultur entsteht keine Bodenwasser-Bilanz: Orte mit den Bewässerungssystemen `hydro`, `nft`, `ebb_flow` oder `mist` und Orte mit einem der im Review aufgezählten inerten oder flüssigen Substrate sind ausgeschlossen (Review §2 Nr. 10, §7 Nr. 10); der Bedarfsdatensatz nennt den Grund.
+- [ ] **acceptance-11** Für erdlose Kultur führt Kamerplanter keinen Speicher. Ausgeschlossen ist ein Ort, wenn eines gilt (Liste des Reviews, §2 Nr. 10): das Bewässerungssystem ist `hydro`, `nft`, `ebb_flow` oder `mist`; das Kulturmedium ist `mineral_substrate`; das Substrat ist `clay_pebbles`, `rockwool_slab`, `rockwool_plug`, `perlite`, `vermiculite`, `pon_mineral`, `hydro_solution` oder `none`; oder es ist `orchid_bark` oder `sphagnum`. `coco` ist nicht ausgeschlossen und zählt wie `soil`, `living_soil` und `peat`. Ein ausgeschlossener Ort fällt auf die Tagesbilanz zurück (wie die letzte Stufe aus acceptance-4); der Bedarfsdatensatz nennt den Grund.
 - [ ] **acceptance-12** Die Bilanz rechnet über den Prognosehorizont voraus (REQ-037 §3.3, drei Tage) und hält je Folgetag Speicherstand, Bedarf und Herkunft des Regens fest; daraus ergibt sich der erste Tag mit Bedarf.
 
 ## Test hooks
@@ -87,14 +89,14 @@ der Implementierung vom Betreiber bestätigt.
 - **acceptance-1** — spec diff of REQ-037 + recorded agrobiology review (`spec/analysis/agrobiology-soil-water-balance-review-3002.md`, §7) + the operator's recorded confirmation of the parameters — pending
 - **acceptance-2** — calculator unit tests over a multi-day series (fill, overflow, depletion) — pending
 - **acceptance-3** — unit tests: current-day fresh/stale, completed day last value, forecast only; provenance on the record — pending
-- **acceptance-4** — unit tests per capacity tier — pending
+- **acceptance-4** — unit tests per capacity tier (raised bed with substrate × volume; evidenced soil type; site default; fallback); containers, pots and tents land in the fallback although substrate and volume are known, the tier on the demand record; spec diff of REQ-053 GP-FR-113 (restricted to raised beds) — pending
 - **acceptance-5** — unit test: two recomputations on one day give the same result — pending
 - **acceptance-6** — unit tests: watering confirmation with a volume, without a volume (store full), quantity-less rainfall event ignored; spec diff of REQ-053 — pending
 - **acceptance-7** — regression test pinning today's single-day result; zone-status and watering-volume tests with written-out expected values for one case with and one without demand — pending
 - **acceptance-8** — API test (lead only) + vitest on the site form — pending
 - **acceptance-9** — calculator unit tests at, just below and just above the threshold — pending
 - **acceptance-10** — unit tests per site type (measured and forecast rain) and with a per-location override; API test of the override (lead only) — pending
-- **acceptance-11** — task-level tests: no soil-water balance for each excluded irrigation system and substrate type, the reason on the demand record — pending
+- **acceptance-11** — task-level tests: no store for each excluded irrigation system, growing-medium kind and substrate type of the written-out list; the excluded location gets the daily balance, the reason on the demand record; `coco` is balanced like `soil` — pending
 - **acceptance-12** — unit tests of the look-ahead (store level, demand and provenance per following day; first day with demand) — pending
 
 ## Consistency notes
@@ -335,14 +337,21 @@ Aus dem Kommentar des Betreibers in Issue #3002; das Review der 15 Parameter ist
 - **Erdlose Kultur ist ausgeschlossen** (acceptance-11).
 - **Ein Wert innerhalb der Spannen dreier unabhängiger Quellen gilt als belegt** und wird als „aus Spannen“ gekennzeichnet (acceptance-1).
 
-## Offene Punkte (Stand 2026-12-10)
+## Betreiberentscheidungen 2026-12-10 (zweite Runde)
 
-Die vier Vorab-Parameter (4, 7, 9, 10) und die Spannen-Regel sind entschieden. Die übrigen Zeilen der Entscheidungsvorlage (Review §7) bestätigt der Betreiber nach acceptance-1, bevor Code entsteht; bis dahin gilt der Vorschlag des Reviews nicht als bestätigt:
+Der Betreiber folgt dem agrarbiologischen Review (`spec/analysis/agrobiology-soil-water-balance-review-3002.md`):
 
-- **Parameter 1, 2, 3, 5, 6, 8, 11, 12, 13, 14, 15** (Wurzelraumtiefe, EAW statt `water_holding_capacity_percent`, nFK-Tabelle je Bodenart, Wegfall der 5-mm-/80-%-Regel im Speicher, Anfangsfüllstand und Lücken, Deckel der Empfehlung, Drainage/Steine/Mulch, Standardwert des Standorts, Rückfall ohne Doppelzählung, Prognosehorizont, Schwelle der Abweichung).
-- **Schwelle 0,40 oder 0,30 (acceptance-9).** Der Vorschlag des Reviews ist 0,40; die Spalte „Vom Betreiber zu bestätigen“ nennt beide Werte. Diese Datei schreibt 0,40.
-- **Balkon (acceptance-10).** Das Review schlägt „Balkon zählt nicht, bis die Leitung ihn freigibt“ vor; die Entscheidung nennt keine Standorttypen einzeln.
-- **Gießmenge in Millimetern (acceptance-6).** Die Umrechnung von Litern in Millimeter und ein Wirkungsgrad (Review §7 Nr. 7) stehen in keinem Kriterium.
-- **Ausgeschlossene Substrate (acceptance-11) — blockiert `ready`.** Ob `coco` zu den ausgeschlossenen Substraten gehört, lässt das Review offen. Offen ist auch, was für einen ausgeschlossenen Ort gilt: Das Review lässt ihn auf die Tagesbilanz von heute zurückfallen (`:376`); die Entscheidung sagt nur „ausgeschlossen“.
-- **Kübel, Töpfe und Zelte (acceptance-4) — blockiert `ready`.** Das Review will sie im Rückfall führen und die Stufe „Substrat × Volumen“ auf Hochbeete beschränken; acceptance-4 und GP-FR-113 nennen sie weiter in der ersten Stufe. Zelt-Standorte sieht der Task heute gar nicht (`GROW_TENT` fehlt in `WEATHER_RELEVANT_SITE_TYPES`, `enums.py:495`).
-- **Umfang.** Mit zwölf Kriterien ist F-29 größer, als die Feature-Regel empfiehlt (mehr als zehn legt eine Teilung nahe). Eine Teilung in „Speichermodell und Spec“ und „Geltungsbereich (Exposition, Ausschluss) und Vorausrechnung“ ist möglich.
+- **Kübel, Töpfe und Zelte stehen im Rückfall** (Tagesbilanz), nicht in der ersten Stufe; die Stufe Substrat × Volumen gilt nur für Hochbeete (acceptance-4, Review §3 und §7 letzte Zeile).
+- **Die Liste der ausgeschlossenen Substrate ist die des Reviews** (§2 Nr. 10); `coco` ist **nicht** ausgeschlossen (acceptance-11).
+- **Ausgeschlossene Orte fallen auf die Tagesbilanz zurück** (acceptance-11). Das präzisiert „Erdlose Kultur ist ausgeschlossen“ vom 2026-11-27: ausgeschlossen vom Speicher, nicht vom Gießbedarf.
+- **Die Parameter des Reviews sind bestätigt, wie diese Datei sie führt**, einschließlich der Schwelle 0,40 (acceptance-9). Die Planung liest das als Bestätigung der Vorschlagsspalte der Entscheidungsvorlage (Review §7) für die Parameter 1 bis 15, mit der einen Abweichung, die der Betreiber am 2026-11-27 selbst entschieden hat (Gießen ohne Menge füllt den Speicher vollständig, acceptance-6). Damit ist der Teil „vom Betreiber bestätigt“ aus acceptance-1 erbracht; offen bleibt dort der Spec-Text in REQ-037.
+- **Ob die zwölf Kriterien geteilt werden, ist nicht beantwortet.** Sie bleiben in einem Feature; die Frage steht unter „Offene Punkte“.
+
+## Offene Punkte (Stand 2026-12-10, nach der zweiten Runde)
+
+Keine offene Betreiberentscheidung blockiert `ready`. Die beiden Punkte, die F-29 auf `draft` hielten (Kübel, Töpfe und Zelte; ausgeschlossene Substrate), sind entschieden, ebenso die Schwelle 0,40, der Balkon-Standard (Parameter 9: zählt nicht, bis die Leitung ihn freigibt) und die übrigen Parameter des Reviews.
+
+- **Umfang.** Mit zwölf Kriterien ist F-29 größer, als die Feature-Regel empfiehlt (mehr als zehn legt eine Teilung nahe). Eine Teilung in „Speichermodell und Spec“ und „Geltungsbereich (Exposition, Ausschluss) und Vorausrechnung“ ist möglich. Vom Betreiber nicht beantwortet; die zwölf Kriterien bleiben zusammen.
+- **Gießmenge in Millimetern (acceptance-6).** Der Vorschlag des Reviews (Liter je Fläche × Wirkungsgrad der Zone, ohne Wirkungsgrad ungekürzt und gekennzeichnet, §7 Nr. 7) ist mit den Parametern bestätigt, steht aber in keinem Kriterium; er kommt mit acceptance-1 in REQ-037.
+- **Zelt-Standorte.** Standorte vom Typ `GROW_TENT` sieht der Task heute nicht (`GROW_TENT` fehlt in `WEATHER_RELEVANT_SITE_TYPES`); acceptance-4 ändert das nicht. Der Rückfall gilt für Zelt-Orte auf wetterrelevanten Standorten.
+- **Woran ein Kübel oder Topf erkannt wird.** Das Review nennt den Ortstyp `planter` und die Gefäßvolumen an Slot und Pflanze (§3); acceptance-4 legt das Merkmal nicht fest. Entwurfsarbeit der Umsetzung, im REQ-037-Text aus acceptance-1 festzuhalten.

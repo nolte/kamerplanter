@@ -123,13 +123,13 @@ Erster Lauf von `feature-consistency-reviewer@8ed73f4c1` am 2026-12-10 gegen den
 
 ## Open questions
 
-- **Roadmap-Eintrag.** F-35 hängt an R-28, einem Entwurf dieser Planung; der Betreiber hat ihn nicht bestätigt (Titel, Outcome O-2, `mvp`).
-- **Anforderungs-Gate.** Für #3152 gibt es kein eigenes Artefakt unter `project/requirements/`; `req003-lifecycle-engine.md` (R6) beschreibt die bisherige Regel, die F-35 ersetzt; der Betreiberkommentar vom 2026-11-28 nennt `requirements-elicit` / `feature-decompose`, die Vorgabe vom 2026-12-10 nur `feature-decompose`. Grundlage dieser Datei sind die Issue-Kommentare, das Review `spec/analysis/agrobiology-premature-bolting-review-3152.md` und die Entscheidungen vom 2026-11-27 und 2026-11-28. Der Betreiber bestätigt, dass das genügt, oder lässt das Interview nachholen.
-- **Ablehnen oder nur nicht markieren?** acceptance-5 lehnt den Wechsel nach „Schossen“ für nicht aufgenommene Arten und aus nicht genannten Phasen ab. Entschieden ist nur, dass der Dialog ihn dort nicht anbietet.
+_Stand 2026-12-10 (zweite Runde): Roadmap-Eintrag, Anforderungs-Gate und Sprint sind entschieden, siehe „Betreiberentscheidungen“. F-35 bleibt `draft`, bis die drei mit „blockiert `ready`“ gekennzeichneten Fragen beantwortet sind._
+
+- **Ablehnen oder nur nicht markieren? — blockiert `ready`.** acceptance-5 lehnt den Wechsel nach „Schossen“ für nicht aufgenommene Arten und aus nicht genannten Phasen ab. Entschieden ist nur, dass der Dialog ihn dort nicht anbietet.
 - **Steckbrief als Quelle.** acceptance-3 verlangt je Art einen Steckbrief-Abschnitt (Folgeschritt 1 des Reviews). Die Entscheidung vom 2026-11-27 sagt „die übrigen Fragen folgen dem Vorschlag des Reviews“; ob das die dreizehn Steckbrief-Änderungen einschließt, ist nicht ausdrücklich gesagt.
-- **Sequenz für Kohlrabi, Kopfkohl und Rucola.** Sollen sie vor F-35 an eine passende Sequenz gebunden werden, oder nennt ihre Angabe nur `vegetative` und die Erntephase der heutigen Sequenz?
-- **Pflanzen auf der alten Spinat-Phase.** acceptance-7 setzt sie auf die neue Phase um; nach den gemessenen Fakten bietet kein Dialog die alte Phase an, über die API ist sie aber erreichbar.
-- **Sprint.** F-35 ist keinem Sprint zugeordnet. Zum Wertsatz von Sprint 6 (gemessener Regen im Gießbedarf) gehört es nicht.
+- **Sequenz für Kohlrabi, Kopfkohl und Rucola — blockiert `ready`.** Sollen sie vor F-35 an eine passende Sequenz gebunden werden, oder nennt ihre Angabe nur `vegetative` und die Erntephase der heutigen Sequenz?
+- **Pflanzen auf der alten Spinat-Phase — blockiert `ready`.** acceptance-7 setzt sie auf die neue Phase um; nach den gemessenen Fakten bietet kein Dialog die alte Phase an, über die API ist sie aber erreichbar.
+- **Umfang.** Neun Kriterien über Spec, Modell, Seed, Engine, Dialog und Migration; ob das Feature geteilt wird, ist nicht entschieden (siehe „Risks“).
 
 ## References
 
@@ -137,9 +137,15 @@ Erster Lauf von `feature-consistency-reviewer@8ed73f4c1` am 2026-12-10 gegen den
 - `spec/analysis/agrobiology-premature-bolting-review-3152.md` (§1 Weg vom Seed zum Vorschlag, §4 Aufnahme-Tabelle, §8 Folgeschritte)
 - REQ-003 E5 / E6 und das Biennial-Template (D1, `:1457-1466`); F-19 (`failure-cause-class.md`, Vorschlag der Ursache `bolting`, #3151)
 - `project/requirements/req003-lifecycle-engine.md` (R6: die bisherige Regel `vegetative → bolting`)
+- **Anforderungs-Gate (`spec/project/requirements-elicitation/` § Consumer contract): Override des Betreibers vom 2026-12-10.** Für #3152 gibt es kein Artefakt unter `project/requirements/` und kein `U_gate`; der Betreiber hat das Gate ausdrücklich übersteuert: kein `requirements-elicit`, die Entscheidungen in Issue #3152 genügen (2026-11-27, 2026-11-28, 2026-12-10).
 
 ## Betreiberentscheidungen
 
 - **2026-11-27 (abends):** alle dreizehn Arten aus §4 des Reviews; nur Markierung, kein automatischer Auslöser; die Spinat-Regel wird zur Markierung und gilt auch aus `ripening`, die kritische Tageslänge 13 h bleibt am Lebenszyklus; kein Dill; Werte unter 3/3 bleiben `null`; kein Hitze- oder Trockenheits-Auslöser; fehlende Arten sind nicht Teil; der Text von REQ-003 E6 kommt vor dem Seed.
 - **2026-11-28:** Option B. Das vorzeitige Schossen zieht in das Phasensequenz-Modell: eine Phase `bolting` außerhalb des linearen Pfads, je Art die Ausgangsphasen, im Dialog nur für diese Arten, die Engine setzt `is_premature` aus dieser Liste. Die dreizehn Arten und „nur Markierung“ bleiben.
 - **2026-12-10:** #3152 wird jetzt als eigenes Feature geplant.
+- **2026-12-10 (zweite Runde):**
+  - **R-28 ist bestätigt**, mit `mvp: true`. Begründung: Der Schoss-Vorschlag aus F-19 ist seit seiner Auslieferung wirkungslos; das ist ein Defekt innerhalb des MVP-Umfangs.
+  - **Eigener Sprint nach Sprint 6.** F-35 gehört nicht in Sprint 6 und nicht in Sprint 7 (F-15). Die Sprint-Datei wird erst angelegt, wenn F-35 geplant wird; bis dahin bleibt `sprint: null`.
+  - **Anforderungs-Gate übersteuert.** Kein `requirements-elicit`; die Entscheidungen in Issue #3152 genügen (siehe „References“).
+  - **F-35 bleibt `draft`**, bis drei Fragen beantwortet sind: Ablehnen oder nur nicht markieren; Kohlrabi, Kopfkohl und Rucola auf `indoor_default`; Pflanzen auf der alten Spinat-Phase.

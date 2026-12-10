@@ -62,7 +62,7 @@ Standort-Detailseite; ein Dashboard-Widget ist es nicht.
 ## Acceptance criteria
 
 - [ ] **acceptance-1** Ein mandantengebundener Lese-Endpunkt liefert den Gießbedarf eines Standorts je Run und Tag; Mitglieder des Mandanten dürfen lesen, Fremde erhalten 404.
-- [ ] **acceptance-2** Das Widget auf der Standort-Detailseite wetterrelevanter Standorte (Outdoor, Gewächshaus, Balkon) zeigt für heute und die Folgetage der Vorausrechnung aus F-29 je Tag ET₀, ETc, Niederschlag, Speicherstand, Netto-Bedarf in mm und Litern sowie Methode und Qualität. Für einen Ort ohne Bilanz (erdlose Kultur, Rückfall ohne Kapazität) sagt es, warum kein Speicherstand erscheint; wo Regen nicht zählt (unter Glas oder Dach, F-29 acceptance-10), kennzeichnet es den Niederschlag als nicht angerechnet.
+- [ ] **acceptance-2** Das Widget auf der Standort-Detailseite wetterrelevanter Standorte (Outdoor, Gewächshaus, Balkon) zeigt für heute und die Folgetage der Vorausrechnung aus F-29 je Tag ET₀, ETc, Niederschlag, Speicherstand, Netto-Bedarf in mm und Litern sowie Methode und Qualität. Für einen Ort ohne Speicher (erdlose Kultur, Kübel, Töpfe und Zelte, Rückfall ohne Kapazität) sagt es, warum kein Speicherstand erscheint; wo Regen nicht zählt (unter Glas oder Dach, F-29 acceptance-10), kennzeichnet es den Niederschlag als nicht angerechnet.
 - [ ] **acceptance-3** Je Tag ist erkennbar, ob der Niederschlag gemessen oder vorhergesagt ist (gleiche Kennzeichnung wie `WeatherProvenanceBadge`).
 - [ ] **acceptance-4** Weichen Messung und Prognose an einem abgeschlossenen Tag um mindestens 10 mm voneinander ab (Review §7 Nr. 15, z. B. 0 mm gemessen gegen 20 mm vorhergesagt), zeigt das Widget einen Hinweis, sofern der Regen dort in die Bilanz eingeht; keiner der Werte wird automatisch korrigiert.
 - [ ] **acceptance-5** Leer-, Lade- und Fehlerzustand sind gestaltet; das Widget ist mobil ohne horizontales Scrollen lesbar; Beschriftungen DE + EN.
@@ -225,6 +225,7 @@ Keine Entscheidung blockiert F-31. Festzuhalten sind:
 
 Keine offene Betreiberentscheidung blockiert den Start von F-31.
 
-- **Schwelle 10 mm (acceptance-4).** Der Wert ist der Vorschlag des Reviews (§7 Nr. 15, dort als Festlegung des Betreibers geführt, ohne Quelle). Er wird mit den übrigen Parametern nach F-29 acceptance-1 bestätigt; ändert der Betreiber ihn, ändert sich acceptance-4.
+- **Schwelle 10 mm (acceptance-4) — bestätigt am 2026-12-10.** Der Wert ist der Vorschlag des Reviews (§7 Nr. 15, dort als Festlegung des Betreibers geführt, ohne Quelle). Der Betreiber hat die Parameter des Reviews am 2026-12-10 bestätigt (zweite Runde, siehe F-29); die Planung liest das als Bestätigung auch dieses Werts.
+- **Orte ohne Speicher (acceptance-2), nachgezogen am 2026-12-10.** Seit der Betreiberentscheidung zu F-29 stehen Kübel, Töpfe und Zelte im Rückfall und führen keinen Speicher; die Aufzählung in acceptance-2 nennt sie deshalb mit. Kein neues Verhalten des Widgets: Es zeigt weiter den Grund, den der Bedarfsdatensatz trägt.
 - **Ort des Widgets (acceptance-6).** REQ-037 nennt in der Definition of Done „Standort + Pflege-Dashboard“ (`:511`); diese Datei baut nur das Widget der Standort-Detailseite. Ob REQ-037 das Pflege-Dashboard streicht oder ein späteres Feature es liefert, ist nicht entschieden; acceptance-6 zieht die Spec nach dem nach, was gebaut ist.
 - **Bindung an F-29 (acceptance-2).** Aus der Reihenfolge F-28 → F-29 → F-31 → F-30 der Roadmap folgt, dass das Widget Speicherstand und Folgetage zeigt; die Variante „vor F-29 nur die Tagesbilanz von heute“ ist damit nicht gewählt.

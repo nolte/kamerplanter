@@ -170,7 +170,7 @@ id: R-19
 title: Mandanten-Export/-Import vollständig und in realistischer Größe
 detail: fine
 outcomes: [O-5, O-4]
-target_sprint: 6
+target_sprint: 7
 mvp: true
 status: active
 ```
@@ -200,6 +200,12 @@ verschoben, acceptance-1 und acceptance-8) und zieht als Übertrag in Sprint 6; 
 deshalb 6 (project/sprints/0006-kein-giessen-nach-gemessenem-regen.md). status bleibt active,
 bis F-15 done und sein Sprint geschlossen ist. Die Liste oben nennt die Reihenfolge aus
 Sprint 5. -->
+
+<!-- Betreiberentscheidung 2026-12-10 (zweite Runde, roadmap-plan retarget): F-15 fährt nicht
+in Sprint 6 mit. Es liegt in einem eigenen Sprint 7, der nur F-15 enthält
+(project/sprints/0007-garten-aus-500-mib-archiv-wiederherstellen.md, status planned);
+target_sprint deshalb 7 statt 6. Der Kommentar darüber gibt den Stand der ersten Runde wieder.
+status bleibt active, bis F-15 done und Sprint 7 closed ist. -->
 
 <!-- Sprint-Planung 2026-11-28 (sprint-plan): target_sprint 5, Sprint-Datei
 project/sprints/0005-garten-aus-archiv-vollstaendig-wiederherstellen.md. F-32 neu nach
@@ -480,7 +486,7 @@ title: Vorzeitiges Schossen als Markierung im Phasensequenz-Modell
 detail: fine
 outcomes: [O-2]
 target_sprint: null
-mvp: false
+mvp: true
 status: proposed
 ```
 
@@ -495,11 +501,18 @@ automatischen Auslöser; dreizehn Arten sind aufgenommen.
 
 - [ ] F-35 — Vorzeitiges Schossen im Phasensequenz-Modell (`premature-bolting-phase-sequence`)
 
-<!-- ENTWURF der Planung vom 2026-12-10 (feature-decompose für Issue #3152), vom Betreiber
-noch NICHT bestätigt: Titel, Outcome (O-2), mvp (Vorgabe false nach roadmap-plan; mit
-mvp: false kann F-35 vor der Stabilisierung des MVP nicht in_progress gehen) und
-target_sprint (null; nicht Sprint 6). Herkunft: Issue #3152, Betreiberentscheidungen vom
-2026-11-27 (13 Arten, nur Markierung) und 2026-11-28 (Option B). Kein Anforderungs-Artefakt
-unter project/requirements/; Grundlage sind die Issue-Kommentare und
-spec/analysis/agrobiology-premature-bolting-review-3152.md. Kein bestehender Eintrag passt:
-R-20 (Ausfälle, F-18/F-19) ist done. -->
+<!-- Betreiberentscheidung 2026-12-10 (zweite Runde): R-28 ist bestätigt (Titel, Outcome O-2).
+mvp: true (roadmap-plan mvp-flip false → true; zulässig, weil mvp_status in project/mission.md
+in_progress und nicht stabilised ist). Begründung des Betreibers: Der Schoss-Vorschlag aus F-19
+ist seit seiner Auslieferung wirkungslos; das ist ein Defekt innerhalb des MVP-Umfangs.
+Ziel: ein eigener Sprint NACH Sprint 6. Die Sprint-Datei ist noch nicht angelegt, und
+target_sprint darf nur auf eine vorhandene Sprint-Datei zeigen; es bleibt deshalb null, bis
+sprint-plan den Sprint anlegt. Sprint 7 ist der F-15-Sprint (R-19) und nicht dieser.
+Anforderungs-Gate: vom Betreiber ausdrücklich übersteuert (Override 2026-12-10) — kein
+requirements-elicit, kein Artefakt unter project/requirements/; die Entscheidungen in Issue #3152
+(2026-11-27: 13 Arten, nur Markierung; 2026-11-28: Option B) und
+spec/analysis/agrobiology-premature-bolting-review-3152.md genügen.
+F-35 bleibt draft, bis drei Fragen beantwortet sind (Ablehnen oder nur nicht markieren;
+Kohlrabi/Kopfkohl/Rucola auf indoor_default; Pflanzen auf der alten Spinat-Phase).
+Herkunft: Entwurf der Planung vom 2026-12-10 (feature-decompose für Issue #3152). Kein
+bestehender Eintrag passte: R-20 (Ausfälle, F-18/F-19) ist done. -->
