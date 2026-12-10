@@ -138,13 +138,19 @@ class MeasuredRainReader:
 
 
 def _rain_mapping(config: WeatherSourceConfig) -> HaSensorMapping | None:
-    """The sensor mapping of the first enabled Home Assistant mode-B entry, or ``None``."""
+    """The sensor mapping of the first enabled Home Assistant mode-B entry that binds a rain helper.
+
+    A configuration may hold several mode-B entries (one for temperature, one for rain); the fetch
+    reads every one of them, so the morning read must not stop at an entry without a rain helper.
+    """
     if not config.enabled:
         return None
     for entry in config.sources:
         if not entry.enabled or entry.kind != "home_assistant":
             continue
         ha = entry.config
-        if isinstance(ha, WeatherSourceHaConfig) and ha.mode == "sensor_mapping" and ha.sensor_mapping is not None:
+        if not isinstance(ha, WeatherSourceHaConfig) or ha.mode != "sensor_mapping":
+            continue
+        if ha.sensor_mapping is not None and ha.sensor_mapping.precipitation_entity:
             return ha.sensor_mapping
     return None

@@ -210,6 +210,20 @@ class TestAnAnswerThatIsNoJson:
         assert [(r.source, r.data_kind) for r in records] == [("open-meteo", "forecast")]
         assert records[0].precipitation_mm == 5.0  # the forecast as the public source sent it
 
+    @pytest.mark.asyncio
+    async def test_another_value_error_of_an_adapter_stays_loud(self) -> None:
+        """Only the two errors of ``Response.json`` are an unavailable source.
+
+        A ``pydantic.ValidationError`` is a ``ValueError`` too; swallowing it would turn a defect
+        in an adapter's own mapping into a silent fallback to the next source.
+        """
+
+        async def _broken(self, *, latitude, longitude, config=None):  # noqa: ARG001
+            raise ValueError("a defect in the adapter's mapping")
+
+        with patch.object(_PublicForecast, "fetch_daily", _broken), pytest.raises(ValueError, match="defect"):
+            await _resolver(_client()).resolve_daily(_site(), _config())
+
 
 class TestTheDefaultPublicSourceIsTheFallback:
     """F-28 review H2: the resolver and the per-day choice ask the same ``active_source_entries``."""

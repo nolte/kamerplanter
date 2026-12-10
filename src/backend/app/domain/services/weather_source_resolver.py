@@ -35,6 +35,7 @@ classes) because different sources need different constructor dependencies:
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -259,7 +260,9 @@ class WeatherSourceResolver:
         except (httpx.HTTPError, httpx.TimeoutException) as exc:
             logger.warning("weather_source_fetch_failed", source=entry.source_name, error=loggable_error(exc))
             return []
-        except ValueError as exc:
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            # Only the two errors ``httpx.Response.json`` raises: any other ``ValueError`` (a
+            # ``pydantic.ValidationError`` from an adapter's own mapping) is a defect and stays loud.
             # An answer that is no JSON (a proxy's HTML page, a truncated body) is an unavailable
             # source like a transport error: the other sources' records — the forecast beside a
             # measurement — are still written (F-28 acceptance-5, review M1). Only the type is
