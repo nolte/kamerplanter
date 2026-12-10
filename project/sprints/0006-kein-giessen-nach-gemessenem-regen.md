@@ -30,10 +30,13 @@ Satz nicht mehr änderbar.
 **F-29 ist seit dem 2026-12-10 `ready` und in der Liste.** Der Betreiber hat
 die beiden offenen Fragen in der zweiten Runde beantwortet (unten), die
 Kriterien sind angepasst, und der Konsistenzlauf gegen `3f4d5935f` ließ
-keinen Blocker. **Startbar ist der Sprint damit noch nicht:** Der
-Konsistenzlauf zu F-30 meldet, dass das Zieldatum der Verschiebung für Orte
-ohne Speicher und ohne Bedarfstag im Horizont nicht definiert ist (siehe
-„Risks“ und die zweite Readiness-Prüfung).
+keinen Blocker. **Nach den Regeln ist der Sprint damit startbar (zweite
+Readiness-Prüfung: GO), die Planung rät aber, vorher das Zieldatum zu
+klären:** Der Konsistenzlauf zu F-30 meldet, dass das Zieldatum der
+Verschiebung für Orte ohne Speicher und ohne Bedarfstag im Horizont nicht
+definiert ist. Mit dem Start friert der Wertsatz ein; ein Start von F-28
+über `sprint-execute` befördert den Sprint automatisch. Ob vorher geklärt
+wird, entscheidet der Betreiber (siehe „Risks“).
 
 Umsetzungsreihenfolge: **F-28 → F-29 → F-31 → F-30**, seriell. Begründung aus
 den Abhängigkeiten der Feature-Dateien:
@@ -124,13 +127,27 @@ Aufgabe am Zieltag (F-30 `acceptance-8`).
 ## Risks
 
 - **Zieldatum der Verschiebung nicht definiert (F-30, Blocker des Konsistenzlaufs vom 2026-12-10).** „Erster Tag mit Bedarf“ hat für Orte im Rückfall (Kübel, Töpfe, Zelte, erdlos, ohne Kapazität) und ohne Bedarfstag im Dreitage-Horizont kein festgelegtes Ergebnis; der Rückfall ist der Normalfall. Der Verifizierer F-30 `acceptance-1` ist so nur für einen Ort mit Speicher beweisbar. Zu regeln in F-29 `acceptance-12` oder F-30 `acceptance-1`/`-4`, danach erneuter Konsistenzlauf beider Features.
-- **Nacharbeit an Kriterien vor dem Start des jeweiligen Features.** Die Konsistenzläufe vom 2026-12-10 haben Edits an F-29 (`acceptance-4`, `-12`), F-28 (`acceptance-6`/`-7`), F-31 (`acceptance-2`, `-4`, `-6`) und F-30 (`acceptance-1`/`-2`, `-6`, `-8`) als `revisit-after` hinterlassen; sie stehen unter „Offene Punkte“ der Feature-Dateien. Jeder Edit am Kern eines Kriteriums verlangt einen weiteren Lauf.
+- **Nacharbeit an Kriterien vor dem Start des jeweiligen Features.** Die Konsistenzläufe vom 2026-12-10 haben Edits an F-29 (`acceptance-4`, `-10`, `-12`), F-28 (`acceptance-6`/`-7`), F-31 (`acceptance-1`, `-2`, `-4`, `-6`) und F-30 (`acceptance-1`/`-2`, `-6`, `-8`) als `revisit-after` hinterlassen; sie stehen unter „Offene Punkte“ der Feature-Dateien. Jeder Edit am Kern eines Kriteriums verlangt einen weiteren Lauf.
 - **Review-Parameter: Umfang der Bestätigung.** Der Betreiber hat die Parameter bestätigt, „wie die Feature-Datei sie führt“. Die Planung liest das für alle Parameter des Reviews einschließlich der Vorgabe für den Balkon und der 10 mm im Widget (F-31 `acceptance-4`); der Betreiber hat diese Lesart nicht eigens bestätigt.
 - **`device_class` des Helfers.** F-28 `acceptance-2` verlangt `device_class: precipitation`; welche Klasse der Tagessummen-Helfer des Betreibers trägt, ist nicht gemessen.
 - **Regen nach dem letzten Abruf des Tages.** Der Abruf läuft höchstens alle sechs Stunden; Regen zwischen dem letzten Abruf und Mitternacht geht mit einem Helfer, der um Mitternacht zurücksetzt, verloren (F-28, offener Punkt).
 - **Umfang.** F-29 hat zwölf Kriterien, F-30 neun über zwei Aufgaben-Erzeuger; eine Teilung ist nicht entschieden.
 
-### Readiness-Prüfung 2026-12-10
+### Readiness-Prüfung 2026-12-10 (zweiter Lauf)
+
+Lauf von `sprint-readiness-reviewer` (Version vom Agenten nicht benannt) gegen den Commit `8be4d8280`, nur lesend; den Git-Stand selbst konnte der Agent nicht prüfen. **Verdikt: GO für `planned → active`** — 0 Blocker, 5 Warnungen, 5 Hinweise. Der Agent nennt das GO das mechanische Ergebnis des Gates: Keine Regel der Sprint- oder Feature-Spec verbietet den Start. Er empfiehlt, die Zieldatum-Regel vor dem Start von F-28 zu klären, weil der Wertsatz mit der Aktivierung einfriert (`sprint/en.md:98`); das entscheidet der Betreiber. Nicht gelesen hat der Agent Quellcode, `spec/req/`, das Review, die Issues, `project/goals.md` und die Fundstellen der Konsistenzläufe.
+
+- **Sauber (gelesen).** Frontmatter und Abschnitte; Gleichlauf von `features`, Body-Liste und den Rückverweisen der vier Features (`ready`, R-27, Sprint 6); `roadmap_items` gegen `target_sprint`; das `ready`-Gate aller vier Features (jede Überschneidung `proceed` mit Begründung); genau ein Verifizierer (F-30 `acceptance-1`), der dem Wortlaut nach alle Teile des bestätigten Wertsatzes trägt.
+- **Warnung 1 — Zieldatum nicht definiert (F-30 `acceptance-1`/`-4`/`-8`, mit F-29 `acceptance-12`).** Verletzt den Kriterien-Vertrag (`feature/en.md:64`), aber keine Start-Regel. Fällt die Regel so aus, dass Orte im Rückfall nicht verschoben werden, gilt der eingefrorene Wertsatz nur für Orte mit Speicher; dann bliebe nur der Abbruch. Weg: `feature-decompose`.
+- **Warnung 2 — „nicht startbar“ stand nur in Prosa.** Alle vier Features sind `ready`, F-28 ist unabhängig. Im selben Change berichtigt: „Goal“ sagt jetzt, dass der Sprint nach den Regeln startbar ist und die Planung vom Start vor der Klärung abrät.
+- **Warnung 3 — der Verifizierer deckt den Wertsatz nur für einen Teil der Fälle.** Beweisbar nur für einen Ort mit Speicher und Bedarfstag im Horizont; Runs mit Gießplan deckt erst `acceptance-8`; regnet es nach dem Versand um 06:05 UTC, ist der Nutzer schon erinnert. Das Muster von Sprint 5. Vor dem Start hinnehmen und vermerken oder den Wertsatz eingrenzen — Betreiberentscheidung.
+- **Warnung 4 — der Abschnitt des ersten Laufs war nicht als überholt gekennzeichnet.** Im selben Change gekennzeichnet (unten).
+- **Warnung 5 — Sprint 7 hinter Sprint 6.** Keine Regel wörtlich verletzt. Sobald Sprint 6 aktiv ist, steht F-15 `in_progress` in einem nicht aktiven Sprint; F-15 kann erst `done` werden, wenn Sprint 7 aktiv ist. Den ausdrücklichen Start eines Sprints ohne `ready → in_progress` beschreibt die Sprint-Spec nicht (`sprint/en.md:66`); wie Sprint 7 startet, ist damit offen.
+- **Hinweise.** Nacharbeit aus den `revisit-after`-Befunden vor jedem Feature-Start (dazu gehören auch F-29 `acceptance-10` und F-31 `acceptance-1`); F-29 `acceptance-1` ist zum Teil ein Prozess-Gate (`feature/en.md:66`) und F-29 hat zwölf Kriterien; Form der Konsistenz-Historie wie im ersten Lauf; der Lauf zu F-29 lag vor dem Setzen von `ready`/`sprint: 6` (zulässig, `feature/en.md:81` greift erst ab `ready`); einzelne ältere Notizen in F-30 und im Roadmap-Kommentar zu R-19 tragen den Stand der ersten Runde und sind weiter unten in derselben Datei berichtigt.
+
+### Readiness-Prüfung 2026-12-10 (erster Lauf — überholt)
+
+_Stand vor der zweiten Betreiberrunde. Überholt: F-29 ist in der Liste, der Wertsatz ist bestätigt, F-15 liegt in Sprint 7. Weiter gültig: die automatische Beförderung über F-28 und die Teilabdeckung für Runs mit Gießplan._
 
 Lauf von `sprint-readiness-reviewer` (Version vom Agenten nicht benannt) am 2026-12-10 gegen den Arbeitsstand dieser Planung, nur lesend. **Verdikt: NO-GO für die Beförderung `planned → active`**; als `planned` kann die Datei so stehen. Ein Blocker, vier Warnungen, zwei Hinweise. Nicht geprüft hat der Agent Quellcode, `spec/req/`, die Fundstellen der Konsistenzläufe, die Issues und `project/goals.md`.
 

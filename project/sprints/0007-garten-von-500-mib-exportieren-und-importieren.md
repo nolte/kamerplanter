@@ -93,7 +93,7 @@ bis dahin `in_progress`, und R-19 bleibt `active`.
 
 - **Wertsatz unbestätigt.** Der Satz stammt von der Planung; der Betreiber hat nur vorgegeben, was er aussagen soll.
 - **F-15 `in_progress` in einem geplanten Sprint.** Kein wörtlicher Regelverstoß (die Regeln hängen am Übergang `ready → in_progress`, der in Sprint 5 lief), aber ein Zustand, den die Sprint-Spec nicht beschreibt.
-- **Der Sprint startet nicht von selbst.** Ohne ausdrücklichen Start über `sprint-execute` bleibt er `planned`, auch nach bestandenem Handlauf.
+- **Der Sprint startet nicht von selbst.** Ohne ausdrücklichen Start über `sprint-execute` bleibt er `planned`, auch nach bestandenem Handlauf. Die Sprint-Spec beschreibt die Beförderung nur als Folge von `ready → in_progress` (`sprint/en.md:66`); einen Start für einen Sprint, dessen einziges Feature schon `in_progress` ist, beschreibt sie nicht (Readiness-Prüfung zu Sprint 6, zweiter Lauf, 2026-12-10). Wie dieser Sprint startet, ist vor dem Handlauf mit dem Betreiber zu klären.
 - **Abschluss erst nach Sprint 6.** Solange Sprint 6 `planned` oder `active` ist, kann dieser Sprint nicht `active` werden; R-19 bleibt so lange `active`.
 - **Der Handlauf kann scheitern.** Gemessen ist bisher mit synthetischen Archiven. Scheitert der Lauf, ist der Wertsatz nicht erfüllt; er darf nach dem Start nicht geändert werden, dann bleibt nur die Korrektur mit erneutem Lauf oder der Abbruch des Sprints.
 - **Der Hook zu F-15 `acceptance-8` nennt REQ-056 v1.9**, die Spec steht bei v1.18; AK-51 verlangt inzwischen auch die Datensatzprüfung (Befund des Konsistenzlaufs vom 2026-12-10 in der Feature-Datei).
