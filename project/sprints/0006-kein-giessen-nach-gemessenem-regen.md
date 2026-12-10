@@ -232,7 +232,7 @@ Vortags.
 
 ## Out of scope
 
-- F-35 / R-28 (vorzeitiges Schossen, Issue #3152) — vom Betreiber am 2026-12-10 bestätigt (`mvp: true`); `ready`, eigener Sprint nach Sprint 6, noch nicht angelegt.
+- F-35 / R-28 (vorzeitiges Schossen, Issue #3152) — vom Betreiber am 2026-12-10 bestätigt (`mvp: true`); `ready`, in Sprint 8 geplant (`0008-vorzeitiges-schossen-als-phase-markieren.md`).
 - F-15 / R-19 (Handlauf mit rund 500 MiB) — eigener Sprint 7.
 - Die Kc-Tabelle selbst (PR #3253, Issue #3160) — eigener PR außerhalb dieses Sprints, gemergt (`20eb4e2a7`).
 - Regen nach dem morgendlichen Versand der Erinnerungen — bekannte Grenze (Betreiberentscheidung 2026-12-10, dritte Runde): Die Erinnerung des Tages ist dann schon versendet.
