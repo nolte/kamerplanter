@@ -237,7 +237,7 @@ Vortags.
 - Die Kc-Tabelle selbst (PR #3253, Issue #3160) — eigener PR außerhalb dieses Sprints, gemergt (`20eb4e2a7`).
 - Regen nach dem morgendlichen Versand der Erinnerungen — bekannte Grenze (Betreiberentscheidung 2026-12-10, dritte Runde): Die Erinnerung des Tages ist dann schon versendet.
 - Vermerk und Zurückholen im Pflege-Widget (F-24, R-21) — F-24 ist `draft` und ohne Sprint.
-- Gießpause nach Prognose — wird nicht gebaut (Betreiberentscheidung 2026-12-10, fünfte Runde): Bloß vorhergesagter Regen verschiebt keine Erinnerung, weder über die Regel aus REQ-005 (mehr als 5 mm; Review-Befund G-010, wird dort gestrichen, F-30 `acceptance-3`) noch über die Bilanz.
+- Gießpause nach Prognose — wird nicht gebaut (Betreiberentscheidung 2026-12-10, fünfte Runde): Bloß vorhergesagter Regen verschiebt keine Erinnerung, weder über die Regel aus REQ-005 (mehr als 5 mm; Review-Befund G-010, wird dort gestrichen, F-30 `acceptance-3`) noch unmittelbar über die Bilanz. Einzige mittelbare Stütze bleibt die in F-30 `acceptance-3` und unter „Risks“ benannte Grenze: Ein Tag vor dem Vortag, den die Bilanz mangels Messwert mit der Prognose gefüllt hat, bleibt im Speicherstand.
 - Grenzen des Wertsatzes (vom Betreiber am 2026-12-10 angenommen): Düngegaben in Runs mit Gießplan werden nicht verschoben, nur reine Gießaufgaben (F-30 `acceptance-8`); Pflanzen ohne Run bekommen keinen Bedarfsdatensatz und damit keine Verschiebung; greift die Zeitgrenze der Morgen-Kette, geht der Versand ohne die Verschiebung des Tages hinaus (F-30 `acceptance-9`).
 - Ein Bilanz-Widget auf dem Dashboard — F-31 baut nur das Widget der Standort-Detailseite.
 - Andere Regenquellen als Home Assistant und ein Summieren von Einzelmessungen in Kamerplanter.

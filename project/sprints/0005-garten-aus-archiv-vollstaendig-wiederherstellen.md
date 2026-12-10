@@ -4,7 +4,7 @@ status: closed
 started: 2026-11-28
 ended: 2026-12-10
 value_statement: Plattform-Admins stellen einen Garten aus seinem Archiv vollständig wieder her – samt Sensor-Historie im Rahmen der Aufbewahrungsfristen, nach einer Vorprüfung mit Mitgliederzuordnung per E-Mail und bis zu einer Archivgröße von etwa 500 MiB.
-artifact_ref: develop@4a4c84b8 (PR #3245)
+artifact_ref: "develop@4a4c84b8 (PR #3245)"
 last_commit: 4a4c84b8f118a90fe8502ba5b017255eb6d0dc96
 roadmap_items: [R-19]
 features: [F-32, F-17, F-33, F-16, F-34]
@@ -255,7 +255,7 @@ Sprint. `release-notes-curate` und `release-publish-trigger` wurden nicht
 angestoßen; über die Veröffentlichung (offener Draft `v0.6.0`) entscheidet der
 Betreiber gesondert.
 
-**Roadmap.** R-19 bleibt `active` und ist auf Sprint 6 umgezielt: F-32, F-17,
+**Roadmap.** (Stand der ersten Planungsrunde; seit der zweiten Runde vom 2026-12-10 liegt F-15 in Sprint 7 und R-19 zielt auf Sprint 7, siehe Nachtrag unter „Features“.) R-19 bleibt `active` und ist auf Sprint 6 umgezielt: F-32, F-17,
 F-33, F-16 und F-34 sind `done`, F-15 ist offen. R-19 geht erst auf `done`,
 wenn F-15 `done` ist und sein Sprint geschlossen ist.
 
