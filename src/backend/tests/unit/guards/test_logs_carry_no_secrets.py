@@ -51,9 +51,10 @@ under a harmless name (``token_hash=token``) is still reported.
 **Allow-list**: keyed ``path::enclosing_function::keyword`` (``<positional>`` for
 a positional argument), every entry with a reason read from the code, and every
 entry must name a live site (``test_allowlist_entries_still_exist``). An entry
-excused as debug-only is re-checked against the code
-(``test_debug_only_entries_are_debug_gated``): the key alone would keep matching
-if the ``settings.debug`` gate were removed.
+excused as dev-flag-only is re-checked against the code
+(``test_dev_flag_only_entries_are_dev_flag_gated``): the key alone would keep matching
+if the ``settings.allow_insecure_defaults`` gate were removed — or moved back to
+``settings.debug``, which changes logging only (#3246).
 
 **Spellings this guard cannot see** (named so nobody reads green as more than it is):
 
@@ -129,8 +130,9 @@ _POSITIONAL = "<positional>"
 #: ``path::enclosing_function::keyword`` -> reason a secret-referencing value may
 #: be logged there, read from the code.
 _CONSOLE_DEBUG_LINK = (
-    "logged only under settings.debug (the early return above handles every other case): the console "
-    "adapter's documented dev path, so a local operator can complete a registration/reset (#1795)"
+    "logged only under settings.allow_insecure_defaults (the early return above handles every other case): "
+    "the console adapter's documented dev path, so a local operator can complete a registration/reset "
+    "(#1795; the dev-only flag, not settings.debug, #3246)"
 )
 _TOKEN_CLAIMS = (
     "payload is the HMAC-verified claim set verify(token) decoded, not the token: tenant_key and aid are "
@@ -358,25 +360,31 @@ def test_allowlist_entries_still_exist() -> None:
     assert set(_ALLOWED) <= live, sorted(set(_ALLOWED) - live)
 
 
-def _is_debug_test(test: ast.expr, *, negated: bool) -> bool:
-    """``settings.debug`` (or ``not settings.debug`` when *negated*)."""
+#: The one setting that may gate a secret's way into the log (#3246): the dev-only flag.
+#: ``settings.debug`` is deliberately NOT a gate — a production instance is switched to it
+#: for diagnosis, and its log must not then carry reset links.
+_DEV_FLAG = "allow_insecure_defaults"
+
+
+def _is_dev_flag_test(test: ast.expr, *, negated: bool) -> bool:
+    """``settings.allow_insecure_defaults`` (or ``not settings.allow_insecure_defaults`` when *negated*)."""
     if negated:
         if not (isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not)):
             return False
         test = test.operand
     return (
         isinstance(test, ast.Attribute)
-        and test.attr == "debug"
+        and test.attr == _DEV_FLAG
         and isinstance(test.value, ast.Name)
         and test.value.id == "settings"
     )
 
 
-def _debug_gated_keywords(function: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[set[str], set[str]]:
-    """(keywords logged only under ``settings.debug``, keywords logged outside it) in *function*'s own body.
+def _dev_flag_gated_keywords(function: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[set[str], set[str]]:
+    """(keywords logged only under the dev flag, keywords logged outside it) in *function*'s own body.
 
-    Gated means: inside ``if settings.debug:``, or after a top-level
-    ``if not settings.debug: … return`` (or ``… raise``) guard.
+    Gated means: inside ``if settings.allow_insecure_defaults:``, or after a top-level
+    ``if not settings.allow_insecure_defaults: … return`` (or ``… raise``) guard.
     """
     gated: set[str] = set()
     ungated: set[str] = set()
@@ -390,32 +398,32 @@ def _debug_gated_keywords(function: ast.FunctionDef | ast.AsyncFunctionDef) -> t
             if kw.arg
         }
 
-    returned_outside_debug = False
+    returned_without_dev_flag = False
     for stmt in function.body:
-        if isinstance(stmt, ast.If) and _is_debug_test(stmt.test, negated=True):
+        if isinstance(stmt, ast.If) and _is_dev_flag_test(stmt.test, negated=True):
             ungated |= keywords(stmt)
             # ``return`` or ``raise`` — either leaves the function (the console step-up
-            # code refuses with EmailUndeliverableError outside debug, /code-review of #1862).
-            returned_outside_debug = bool(stmt.body) and isinstance(stmt.body[-1], ast.Return | ast.Raise)
-        elif isinstance(stmt, ast.If) and _is_debug_test(stmt.test, negated=False):
+            # code refuses with EmailUndeliverableError without the flag, /code-review of #1862).
+            returned_without_dev_flag = bool(stmt.body) and isinstance(stmt.body[-1], ast.Return | ast.Raise)
+        elif isinstance(stmt, ast.If) and _is_dev_flag_test(stmt.test, negated=False):
             gated |= set().union(*(keywords(s) for s in stmt.body))
             ungated |= set().union(*(keywords(s) for s in stmt.orelse))
-        elif returned_outside_debug:
+        elif returned_without_dev_flag:
             gated |= keywords(stmt)
         else:
             ungated |= keywords(stmt)
     return gated, ungated
 
 
-def test_debug_only_entries_are_debug_gated() -> None:
-    """An entry excused as "logged only under settings.debug" must still BE gated — else it excuses a leak.
+def test_dev_flag_only_entries_are_dev_flag_gated() -> None:
+    """An entry excused as "logged only under the dev flag" must still BE gated — else it excuses a leak.
 
     The allow-list is keyed by function and keyword, so removing the gate would
     leave the entry matching; this re-derives the gate from the code.
     """
-    debug_only = [site for site, reason in _ALLOWED.items() if reason is _CONSOLE_DEBUG_LINK]
-    assert debug_only, "no debug-only entry — this check would be vacuous"
-    for site in debug_only:
+    dev_flag_only = [site for site, reason in _ALLOWED.items() if reason is _CONSOLE_DEBUG_LINK]
+    assert dev_flag_only, "no dev-flag-only entry — this check would be vacuous"
+    for site in dev_flag_only:
         rel, qualname, keyword = site.split("::")
         tree = ast.parse((BACKEND_ROOT / rel).read_text(encoding="utf-8"))
         class_name, function_name = qualname.split(".")
@@ -423,8 +431,8 @@ def test_debug_only_entries_are_debug_gated() -> None:
         (function,) = [
             n for n in cls.body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and n.name == function_name
         ]
-        gated, ungated = _debug_gated_keywords(function)
-        assert keyword in gated and keyword not in ungated, f"{site}: {keyword}= is logged outside settings.debug"
+        gated, ungated = _dev_flag_gated_keywords(function)
+        assert keyword in gated and keyword not in ungated, f"{site}: {keyword}= is logged outside settings.{_DEV_FLAG}"
 
 
 _MOD = "app/data_access/external/probe_adapter.py"
@@ -557,14 +565,17 @@ def test_allowlist_is_keyed_by_enclosing_function_and_keyword() -> None:
 @pytest.mark.parametrize(
     ("test", "negated", "gated"),
     [
-        ("settings.debug", False, True),
-        ("not settings.debug", True, True),
-        ("request.debug", False, False),
-        ("not self.debug", True, False),
-        ("debug", False, False),
+        ("settings.allow_insecure_defaults", False, True),
+        ("not settings.allow_insecure_defaults", True, True),
+        # #3246: ``settings.debug`` is no gate for a secret — it changes logging only.
+        ("settings.debug", False, False),
+        ("not settings.debug", True, False),
+        ("request.allow_insecure_defaults", False, False),
+        ("not self.allow_insecure_defaults", True, False),
+        ("allow_insecure_defaults", False, False),
     ],
 )
-def test_only_settings_debug_counts_as_the_debug_gate(test: str, negated: bool, gated: bool) -> None:
-    """Review SEC-010: any ``.debug`` attribute used to pass as the gate."""
+def test_only_the_dev_flag_on_settings_counts_as_the_gate(test: str, negated: bool, gated: bool) -> None:
+    """Review SEC-010: any ``.debug`` attribute used to pass as the gate; #3246: ``settings.debug`` no longer does."""
     expr = ast.parse(test, mode="eval").body
-    assert _is_debug_test(expr, negated=negated) is gated
+    assert _is_dev_flag_test(expr, negated=negated) is gated

@@ -214,10 +214,14 @@ def test_a_mail_that_does_not_leave_is_reported_and_the_invitation_stays_usable(
     assert token == body["token"]
 
 
-def test_the_console_adapter_outside_debug_does_not_claim_delivery(db):
-    """The default adapter of an install without SMTP: nothing leaves, and the answer says so."""
+def test_the_console_adapter_without_the_dev_flag_does_not_claim_delivery(db):
+    """The default adapter of an install without SMTP: nothing leaves, and the answer says so.
+
+    #3246: also with ``DEBUG`` on — only ``ALLOW_INSECURE_DEFAULTS`` makes the adapter log the link.
+    """
     with patch("app.data_access.external.console_email_adapter.settings") as console_settings:
-        console_settings.debug = False
+        console_settings.debug = True
+        console_settings.allow_insecure_defaults = False
         created = _invite(db, ConsoleEmailAdapter())
 
     assert created.status_code == 201, created.text

@@ -2,8 +2,9 @@ from abc import ABC, abstractmethod
 
 
 class EmailUndeliverableError(Exception):
-    """The adapter cannot deliver this mail — it is configured not to (the console adapter outside
-    debug), or its delivery service refused it or could not be reached (the Resend adapter).
+    """The adapter cannot deliver this mail — it is configured not to (the console adapter
+    without the dev-only ``ALLOW_INSECURE_DEFAULTS``), or its delivery service refused it or could not be
+    reached (the Resend adapter).
 
     Raised instead of returning quietly where the caller's answer depends on the
     mail arriving: a step-up code that is never delivered must not be answered
@@ -46,7 +47,7 @@ class IEmailService(ABC):
         The link opens ``{frontend_url}/invitations/accept?token={token}``; whoever signs in there with
         the invited, proven address joins the tenant (#2115). The address was typed by the inviter and
         nobody has proven it, so the mail carries no requester-chosen text - not the tenant's name, not
-        the inviter's (#1856). The token joins a tenant: never logged outside a local debug setup (#1795).
+        the inviter's (#1856). The token joins a tenant: never logged outside a local development setup (#1795).
         Raises :class:`EmailUndeliverableError` (or ``OSError``) when the mail does not leave: the caller
         tells the inviter so instead of claiming it was sent.
         """
@@ -58,7 +59,7 @@ class IEmailService(ABC):
 
         The code confirms an irreversible act or a credential change of an account
         without a local password; it is valid for ten minutes and must never be
-        logged outside a local debug setup. *purpose* names the act the code is for
+        logged outside a local development setup. *purpose* names the act the code is for
         (fixed text from ``step_up_service.CODE_PURPOSES``, review SEC-003), so the
         owner sees what they — or someone in their session — is about to confirm.
         """

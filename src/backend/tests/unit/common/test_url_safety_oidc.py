@@ -37,12 +37,13 @@ ALWAYS_REFUSED = [
 
 
 @pytest.mark.parametrize("address", ALWAYS_REFUSED)
-@pytest.mark.parametrize("opt_in", ["allow_private", "trusted_host", "debug"])
+@pytest.mark.parametrize("opt_in", ["allow_private", "trusted_host", "debug", "allow_insecure_defaults"])
 def test_a_metadata_address_is_refused_whatever_is_opted_into(
     resolves_to, monkeypatch: pytest.MonkeyPatch, address: str, opt_in: str
 ) -> None:
     resolves_to(address)
     monkeypatch.setattr(settings, "debug", opt_in == "debug")
+    monkeypatch.setattr(settings, "allow_insecure_defaults", opt_in == "allow_insecure_defaults")
 
     with pytest.raises(ValidationError) as caught:
         validate_oidc_fetch_url(
@@ -64,6 +65,65 @@ def test_a_private_address_needs_an_opt_in(resolves_to, address: str) -> None:
     assert validate_oidc_fetch_url("https://idp.example/keys", trusted_host="IDP.example")
     with pytest.raises(ValidationError):
         validate_oidc_fetch_url("https://idp.example/keys", trusted_host="other.example")
+
+
+@pytest.mark.parametrize("address", ["10.0.0.5", "192.168.1.10", "127.0.0.1", "100.64.0.1", "fd12::1", "::1"])
+@pytest.mark.parametrize("switch", ["debug", "allow_insecure_defaults"])
+def test_no_setting_opens_a_private_address(
+    resolves_to, monkeypatch: pytest.MonkeyPatch, address: str, switch: str
+) -> None:
+    """#3246: ``DEBUG`` allowed every private address here, so a discovery document could point the
+    token endpoint (a POST carrying the client secret) at any RFC 1918 or cluster host. Neither it
+    nor the dev flag is an opt-in now; only the caller's ``allow_private`` / ``trusted_host`` are."""
+    resolves_to(address)
+    monkeypatch.setattr(settings, "debug", switch == "debug")
+    monkeypatch.setattr(settings, "allow_insecure_defaults", switch == "allow_insecure_defaults")
+
+    with pytest.raises(ValidationError) as caught:
+        validate_oidc_fetch_url("https://idp.example/token", trusted_host="other.example")
+
+    assert caught.value.details[0]["code"] == "URL_PRIVATE_ADDRESS"
+    assert validate_oidc_fetch_url("https://idp.example/token", trusted_host="idp.example")
+
+
+@pytest.mark.parametrize(
+    ("debug", "allow_insecure_defaults", "accepted"),
+    [(False, False, False), (True, False, False), (False, True, True), (True, True, True)],
+)
+@pytest.mark.parametrize("url", ["http://localhost:8080/realm", "http://127.0.0.1:8080/realm", "http://[::1]:8080/r"])
+def test_loopback_http_hangs_on_the_dev_flag_not_on_debug(
+    monkeypatch: pytest.MonkeyPatch, url: str, debug: bool, allow_insecure_defaults: bool, accepted: bool
+) -> None:
+    """#3246: the scheme relaxation is ``ALLOW_INSECURE_DEFAULTS``'s; ``DEBUG`` changes logging only."""
+    monkeypatch.setattr(settings, "debug", debug)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", allow_insecure_defaults)
+
+    assert (https_endpoint_problem(url) is None) is accepted
+
+
+def test_the_dev_flag_allows_http_to_loopback_names_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "allow_insecure_defaults", True)
+
+    assert https_endpoint_problem("http://idp.example/x") == "must use https"
+    assert https_endpoint_problem("http://10.0.0.5/x") == "must use https"
+    assert https_endpoint_problem("http://localhost.evil.example/x") == "must use https"
+
+
+@pytest.mark.parametrize("what", ["token_endpoint", "jwks_uri"])
+def test_debug_does_not_let_a_discovery_document_name_a_private_host(
+    resolves_to, monkeypatch: pytest.MonkeyPatch, what: str
+) -> None:
+    """#3246 on the login's own path (``_checked_fetch_url``, origin ``discovery``): the provider's
+    document names an endpoint on another host that resolves into the cluster."""
+    from app.domain.engines.oauth_engine import InsecureEndpointError, _checked_fetch_url
+
+    resolves_to("10.96.0.1")
+    monkeypatch.setattr(settings, "debug", True)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", False)
+
+    with pytest.raises(InsecureEndpointError):
+        _checked_fetch_url("https://internal.example/x", "discovery", what=what, issuer_url="https://idp.example/realm")
+    assert _checked_fetch_url("https://idp.example/x", "discovery", what=what, issuer_url="https://idp.example/realm")
 
 
 def test_a_public_address_needs_none(resolves_to) -> None:

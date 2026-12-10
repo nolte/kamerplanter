@@ -143,13 +143,19 @@ _LINK_MAILS = [
 
 
 class TestConsoleAdapterLinks:
-    """#1795: the link's token takes over the account; it is logged only in debug, the name never."""
+    """#1795: the link's token takes over the account; it is logged only under the dev flag, the name never.
 
+    #3246: the gate is ``ALLOW_INSECURE_DEFAULTS``, not ``DEBUG`` — debug logging on a production
+    instance must not write reset links into the log.
+    """
+
+    @pytest.mark.parametrize("debug", [False, True], ids=["debug-off", "debug-on"])
     @pytest.mark.parametrize(("send", "event", "url_field", "url"), _LINK_MAILS)
-    def test_outside_debug_the_link_is_not_logged(
-        self, monkeypatch: pytest.MonkeyPatch, send: Any, event: str, url_field: str, url: str
+    def test_without_the_dev_flag_the_link_is_not_logged_whatever_debug_says(
+        self, monkeypatch: pytest.MonkeyPatch, send: Any, event: str, url_field: str, url: str, debug: bool
     ) -> None:
-        monkeypatch.setattr(settings, "debug", False)
+        monkeypatch.setattr(settings, "debug", debug)
+        monkeypatch.setattr(settings, "allow_insecure_defaults", False)
 
         with structlog.testing.capture_logs() as logs:
             send(ConsoleEmailAdapter())
@@ -163,10 +169,11 @@ class TestConsoleAdapterLinks:
         assert DISPLAY_NAME not in repr(logs)
 
     @pytest.mark.parametrize(("send", "event", "url_field", "url"), _LINK_MAILS)
-    def test_in_debug_the_link_is_logged_for_the_local_operator(
+    def test_with_the_dev_flag_the_link_is_logged_for_the_local_operator(
         self, monkeypatch: pytest.MonkeyPatch, send: Any, event: str, url_field: str, url: str
     ) -> None:
-        monkeypatch.setattr(settings, "debug", True)
+        monkeypatch.setattr(settings, "debug", False)
+        monkeypatch.setattr(settings, "allow_insecure_defaults", True)
 
         with structlog.testing.capture_logs() as logs:
             send(ConsoleEmailAdapter())
@@ -179,12 +186,14 @@ class TestConsoleAdapterLinks:
 
 
 class TestConsoleAdapterInvitation:
-    """#2162: the invitation link joins a tenant - the #1795 rule, and outside debug no claim of delivery."""
+    """#2162: the invitation link joins a tenant - the #1795 rule, and without the dev flag no claim of delivery."""
 
-    def test_outside_debug_the_link_is_not_logged_and_the_mail_is_refused(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize("debug", [False, True], ids=["debug-off", "debug-on"])
+    def test_without_the_dev_flag_the_link_is_not_logged_and_the_mail_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch, debug: bool
     ) -> None:
-        monkeypatch.setattr(settings, "debug", False)
+        monkeypatch.setattr(settings, "debug", debug)
+        monkeypatch.setattr(settings, "allow_insecure_defaults", False)
 
         with structlog.testing.capture_logs() as logs, pytest.raises(EmailUndeliverableError):
             ConsoleEmailAdapter().send_invitation_email(RECIPIENT, TOKEN, "https://app.test")
@@ -195,8 +204,9 @@ class TestConsoleAdapterInvitation:
         assert TOKEN not in repr(logs)
         assert RECIPIENT not in repr(logs)
 
-    def test_in_debug_the_link_is_logged_for_the_local_operator(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(settings, "debug", True)
+    def test_with_the_dev_flag_the_link_is_logged_for_the_local_operator(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(settings, "debug", False)
+        monkeypatch.setattr(settings, "allow_insecure_defaults", True)
 
         with structlog.testing.capture_logs() as logs:
             ConsoleEmailAdapter().send_invitation_email(RECIPIENT, TOKEN, "https://app.test")
@@ -209,16 +219,25 @@ class TestConsoleAdapterInvitation:
 
 class TestConsoleAdapterStartupWarning:
     @pytest.mark.parametrize(
-        ("adapter", "debug", "warns"),
-        [("console", False, True), ("resend", False, False), ("console", True, False), ("smtp", False, False)],
+        ("adapter", "debug", "allow_insecure_defaults", "warns"),
+        [
+            ("console", False, False, True),
+            # #3246: ``DEBUG`` neither logs the links nor silences the warning that none is delivered.
+            ("console", True, False, True),
+            ("console", False, True, False),
+            ("console", True, True, False),
+            ("resend", False, False, False),
+            ("smtp", False, False, False),
+        ],
     )
-    def test_the_api_warns_when_mail_goes_to_the_console_outside_debug(
-        self, monkeypatch: pytest.MonkeyPatch, adapter: str, debug: bool, warns: bool
+    def test_the_api_warns_when_mail_goes_to_the_console_and_reaches_nobody(
+        self, monkeypatch: pytest.MonkeyPatch, adapter: str, debug: bool, allow_insecure_defaults: bool, warns: bool
     ) -> None:
         from app.main import warn_if_console_email_adapter
 
         monkeypatch.setattr(settings, "email_adapter", adapter)
         monkeypatch.setattr(settings, "debug", debug)
+        monkeypatch.setattr(settings, "allow_insecure_defaults", allow_insecure_defaults)
 
         with structlog.testing.capture_logs() as logs:
             warned = warn_if_console_email_adapter()
@@ -237,6 +256,7 @@ class TestConsoleAdapterStartupWarning:
 
         monkeypatch.setattr(settings, "email_adapter", "console")
         monkeypatch.setattr(settings, "debug", False)
+        monkeypatch.setattr(settings, "allow_insecure_defaults", False)
         monkeypatch.setattr(settings, "require_email_verification", required)
 
         with structlog.testing.capture_logs() as logs:

@@ -4019,7 +4019,7 @@ class TenantService:
         is the one who can still hand the link over, so a failure is **reported** (``False``, the
         route's ``delivered``) rather than raised or swallowed. What counts as "did not leave" is
         the step-up code's set (#1862): the adapter refused (:class:`EmailUndeliverableError` - the
-        console adapter outside debug, a refusing Resend), it cannot send this kind of mail
+        console adapter outside a development setup, a refusing Resend), it cannot send this kind of mail
         (``NotImplementedError``), or the transport failed (``OSError``: SMTP errors, connection
         failures; ``UnicodeError``: SMTP refuses a non-ASCII recipient). Logged by type only:
         ``SMTPRecipientsRefused`` names the address in its text.
