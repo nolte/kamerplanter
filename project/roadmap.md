@@ -454,7 +454,7 @@ detail: fine
 outcomes: [O-1, O-6]
 target_sprint: 6
 mvp: true
-status: proposed
+status: active
 ```
 
 Hat es geregnet, obwohl die Prognose trocken war, soll Kamerplanter nicht mehr
@@ -465,7 +465,7 @@ Vortage berücksichtigt; ohne frischen Messwert gilt die Prognose. Deckt der
 Regen den Bedarf, verschiebt Kamerplanter die Gießerinnerung mit Vermerk, und
 der Nutzer kann sie zurückholen.
 
-- [ ] F-28 — Gemessener Regen neben der Prognose (`site-rain-sensor`)
+- [ ] F-28 — Gemessener Regen neben der Prognose (`site-rain-sensor`) — `in_progress` seit 2026-12-10
 - [ ] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `ready`, in Sprint 6 gelistet; vor F-29; PR #3253 gemergt; offen und nicht blockierend: Hülsenfrucht-Variante (sperrt nur `legumes`)
 - [ ] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — agrarbiologisches Review liegt vor, Parameter bestätigt; setzt F-36 voraus
 - [ ] F-31 — Wasserbilanz-Widget mit gemessenem Regen (`water-balance-widget`)

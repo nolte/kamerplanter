@@ -1,7 +1,7 @@
 ---
 id: F-28
 title: Gemessener Regen neben der Prognose
-status: ready
+status: in_progress
 roadmap_item: R-27
 sprint: 6
 created: 2026-11-17
