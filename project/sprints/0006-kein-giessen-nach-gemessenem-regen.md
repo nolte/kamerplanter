@@ -1,7 +1,7 @@
 ---
 number: 6
-status: planned
-started: null
+status: active
+started: 2026-12-10
 ended: null
 value_statement: Wer einen Regenmesser angebunden hat, wird nach bis zum morgendlichen Versand gemessenem Regen, der den Wasserbedarf deckt, nicht mehr ans Gießen erinnert – auch wenn die Prognose trocken war; die Erinnerung ist mit Vermerk verschoben.
 artifact_ref: null
@@ -43,6 +43,25 @@ widerrufliche Festlegungen gefasst. PR #3253, die zweite Voraussetzung, ist
 seit dem 2026-12-10 gemergt (`20eb4e2a7`). Der Sprint bleibt `planned`; der
 erste Aufruf von `sprint-execute` für ein Feature befördert ihn und friert den
 Wertsatz ein.
+
+**Start am 2026-12-10 auf Anweisung des Betreibers („Sprint 6 mit F-28
+starten“).** `sprint-execute` hat F-28 auf `in_progress` gesetzt; das hat den
+Sprint auf `active` befördert und R-27 auf `active`. Der Wertsatz ist seitdem
+eingefroren. Zwei Festlegungen der Planung waren dem Betreiber vor dem Start
+genannt und sind ohne Widerspruch geblieben; sie gelten: Ein an einem Tag
+angerechneter Regenmesswert bleibt für die Verschiebung dieses Tages gültig
+(F-30 `acceptance-4`), und Mandanten ohne Wetterquelle bekommen die
+Morgen-Erinnerung am Ende der Kette, spätestens an der Zeitgrenze (F-30
+`acceptance-9`). Die Sätze weiter oben und unten, die den Sprint `planned`
+nennen, beschreiben den Stand vor dem Start.
+
+Vor dem Start sind die Nacharbeiten zu F-28 als widerrufliche Festlegungen der
+Planung eingearbeitet (2026-12-10, Einzelheiten in der Feature-Datei):
+Einheitenprüfung bei jedem Lesen eines Regen-Helfers (ohne Millimeter-Einheit
+wird kein Niederschlag geschrieben; `acceptance-5`, `-9`), der lokale Tag des
+Standorts als „heute“ des Bedarfs bei unverändertem UTC-Datum des
+Bedarfsdatensatzes (`acceptance-3`) und das Mapping mit Temperatur
+(`acceptance-7`, `-8`).
 
 Umsetzungsreihenfolge: **F-28 → F-36 → F-29 → F-31 → F-30**, seriell. Begründung aus den
 Abhängigkeiten der Feature-Dateien:
@@ -224,7 +243,7 @@ Vortags.
 
 ## Features
 
-- [F-28](../features/site-rain-sensor.md) — status: ready
+- [F-28](../features/site-rain-sensor.md) — status: in_progress
 - [F-36](../features/species-kc-plant-type-stage.md) — status: ready
 - [F-29](../features/soil-water-balance.md) — status: ready
 - [F-31](../features/water-balance-widget.md) — status: ready
@@ -239,6 +258,7 @@ Vortags.
 - Vermerk und Zurückholen im Pflege-Widget (F-24, R-21) — F-24 ist `draft` und ohne Sprint.
 - Gießpause nach Prognose — wird nicht gebaut (Betreiberentscheidung 2026-12-10, fünfte Runde): Bloß vorhergesagter Regen verschiebt keine Erinnerung, weder über die Regel aus REQ-005 (mehr als 5 mm; Review-Befund G-010, wird dort gestrichen, F-30 `acceptance-3`) noch unmittelbar über die Bilanz. Einzige mittelbare Stütze bleibt die in F-30 `acceptance-3` und unter „Risks“ benannte Grenze: Ein Tag vor dem Vortag, den die Bilanz mangels Messwert mit der Prognose gefüllt hat, bleibt im Speicherstand.
 - Grenzen des Wertsatzes (vom Betreiber am 2026-12-10 angenommen): Düngegaben in Runs mit Gießplan werden nicht verschoben, nur reine Gießaufgaben (F-30 `acceptance-8`); Pflanzen ohne Run bekommen keinen Bedarfsdatensatz und damit keine Verschiebung; greift die Zeitgrenze der Morgen-Kette, geht der Versand ohne die Verschiebung des Tages hinaus (F-30 `acceptance-9`).
+- Regen-Helfer ohne Millimeter-Einheit — Festlegung der Planung vom 2026-12-10, widerruflich bis zum Start von F-28 `acceptance-5`: Ein Helfer, den Home Assistant ohne Einheit oder mit einer anderen als Millimeter liefert, lässt sich mit Hinweis binden, schreibt aber keinen Messwert; für ihn gibt es keine Verschiebung. Welche Einheit die Helfer des Betreibers tragen, ist nicht gemessen.
 - Ein Bilanz-Widget auf dem Dashboard — F-31 baut nur das Widget der Standort-Detailseite.
 - Andere Regenquellen als Home Assistant und ein Summieren von Einzelmessungen in Kamerplanter.
 - Bodenwasser-Bilanz für erdlose Kultur.
@@ -253,6 +273,18 @@ Vortags.
 - **Der Verifizierer deckt den Wertsatz dem Wortlaut nach.** F-30 `acceptance-1` nennt alle Satzteile. Nicht gedeckt sind die drei Grenzen unter „Out of scope“.
 - **Gemeinsame Spec-Zeile.** F-31 und F-30 ändern beide die Zeile `irrigation_demands` im Abschnitt „Autorisierung“ von REQ-037; die serielle Reihenfolge fängt den Textkonflikt auf. REQ-037 schreiben F-36, F-29, F-31 und F-30 nacheinander.
 - **Umfang.** F-29 hat zwölf Kriterien (vom Betreiber bestätigt), F-28, F-30 und F-36 je neun; fünf Features in Serie.
+
+### Readiness-Prüfung 2026-12-10 (sechster Lauf, vor dem Start)
+
+Lauf von `sprint-readiness-reviewer` (Version vom Agenten nicht benannt) gegen den Arbeitsbaum des Commits `9c81e4212`, nur lesend; den Git-Stand konnte der Agent nicht prüfen. **Verdikt: GO für `planned → active` — 0 Blocker, 2 neue Warnungen, 3 Hinweise.** Der Start ist danach am selben Tag erfolgt (oben unter „Goal“).
+
+- **Sauber (gelesen).** Frontmatter und Abschnitte; kein anderer Sprint `active`, Sprint 6 der niedrigste `planned`; Gleichlauf von `features`, Body-Liste und den Feldern der fünf Features; genau ein Verifizierer (F-30 `acceptance-1`), der den Wertsatz dem Wortlaut nach trägt; das `ready`-Gate von F-28 nach den Edits (Block `@5ebcf686f`, vier Überschneidungen `proceed` mit Begründung, keine Duplikation); R-27 (`detail: fine`, `target_sprint: 6`, `mvp: true`). Kein geändertes Kriterium von F-28 widerspricht dem Wertsatz oder dem Verifizierer.
+- **Warnung 1 — F-28 `acceptance-5` und `-9` sind nach dem letzten Konsistenzlauf geändert** (Zählsatz, Lesezeitpunkt, „keine seiner gebundenen Entitäten freigegeben“). Kein Gate für `ready → in_progress`. Weg: `feature-decompose` mit einem Lauf, bevor die Arbeit an `acceptance-5` beginnt.
+- **Warnung 2 — die Einheitenprüfung beim Lesen ist eine vierte Grenze des Wertsatzes.** Wer einen Helfer ohne Millimeter-Einheit gebunden hat, bekommt keine Verschiebung; die Einheit der Helfer des Betreibers ist nicht gemessen. Der Verifizierer bleibt nur beweisbar, wenn der Stub im Hook zu F-30 `acceptance-1` die Einheit `mm` liefert. Im selben Change unter „Out of scope“ benannt; der Betreiber misst die Einheit oder nimmt die Grenze hin, die Festlegung ist bis zum Start von `acceptance-5` widerrufbar.
+- **Hinweise.** Die lokale Tagesauswahl bei UTC-Datum des Bedarfsdatensatzes widerspricht dem Verifizierer nicht; die Folge für F-29 `acceptance-5` gehört in den Lauf vor dem Start von F-29. Die Festlegungen vor dem Start fehlten in den Listen dieser Datei (im selben Change unter „Goal“ ergänzt). F-15 bleibt `in_progress` im geplanten Sprint 7 (entschieden).
+- **Warnungen des fünften Laufs.** Warnung 1 gilt weiter (Lauf vor dem Start von F-30 und von F-36). Warnung 2: der F-28-Teil ist bis auf die neue Warnung 1 erledigt, die Teile zu F-29 und F-30 gelten weiter.
+
+Nicht gelesen hat der Agent Quellcode, `spec/req/`, `spec/analysis/`, die Issues, `project/goals.md`, die Rümpfe von F-36, F-29 und F-31, die historischen Läufe in F-28, die Roadmap außerhalb des Blocks R-27 und die Sprint-Dateien 7 und 8 außer `number` und `status`.
 
 ### Readiness-Prüfung 2026-12-10 (fünfter Lauf)
 
