@@ -542,7 +542,17 @@ def _prepare_params(reading: SensorReading) -> dict:
 
 
 def _cancel_running_statement(conn: psycopg.Connection[Any]) -> None:
-    """Cancel the statement *conn* is running and wait until the server reports it ended (#3243 re-review B1)."""
+    """Cancel the statement *conn* is running and wait until the server reports it ended (#3243 re-review B1).
+
+    Residual: when the cancel itself fails (the cancel request cannot reach the server within its timeout, or *conn*
+    is lost while it waits), the failure is only logged — the statement may still run on the server. The caller's
+    exception travels on regardless, and the claiming transaction (``_process_pending``) then ends — the interruption
+    or the failure is committed, or the pool rolls it back —, which frees :data:`READINGS_WRITE_LOCK` under the still
+    running refresh. Holding the lock instead would mean keeping the claim open until a statement this client can no
+    longer reach has ended, which nothing here can observe; it is the same gap as the worker's death
+    (``_process_pending``): an import that takes the lock meanwhile may have that refresh build a bucket between two
+    of its pages — the case the lock exists for.
+    """
     try:
         conn.cancel_safe(timeout=10)
         pgconn = conn.pgconn
