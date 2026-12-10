@@ -466,7 +466,7 @@ Regen den Bedarf, verschiebt Kamerplanter die Gießerinnerung mit Vermerk, und
 der Nutzer kann sie zurückholen.
 
 - [ ] F-28 — Gemessener Regen neben der Prognose (`site-rain-sensor`)
-- [ ] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `draft`; vor F-29, nach PR #3253; Zuordnung Phase → Saisonstufe entschieden (vierte Runde), offen: Löschen des Pflanzentyps und Grundmenge der Steckbriefe
+- [ ] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `draft`; vor F-29; PR #3253 gemergt; Zuordnung Phase → Saisonstufe entschieden (vierte Runde), offen: Löschen des Pflanzentyps und Grundmenge der Steckbriefe
 - [ ] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — Modell vorab agrarbiologisch prüfen; setzt F-36 voraus
 - [ ] F-31 — Wasserbilanz-Widget mit gemessenem Regen (`water-balance-widget`)
 - [ ] F-30 — Gießerinnerung nach gemessenem Regen verschieben (`rain-deferred-watering-reminder`) — nach F-28, F-29 und F-31
@@ -497,7 +497,9 @@ Helfers, Import ohne Freigabe und der Prognosestand entschieden. Die Konsistenzl
 c84e729de lassen bei keinem der fünf Features einen Gate-Blocker. F-36 bleibt draft: Fünf
 Klauseln haben kein eindeutiges Soll, zwei davon brauchen den Betreiber (Löschen des
 Pflanzentyps und „keiner passt“; Grundmenge der Steckbriefe). F-36 steht deshalb weiter nicht
-in der Feature-Liste von Sprint 6, und der Sprint ist nicht startbar. PR #3253 ist offen. -->
+in der Feature-Liste von Sprint 6, und der Sprint ist nicht startbar. PR #3253 war bei den Läufen offen und ist danach
+am selben Tag gemergt worden (20eb4e2a7); der Branch ist darauf rebased, c84e729de ist der
+Stand vor dem Rebase. -->
 
 <!-- Herkunft: Issue #3002 (issue-backlog-partition 2026-11-17 → requirements-elicit →
 roadmap-plan, 2026-11-17). Anforderungs-Gate erfüllt:

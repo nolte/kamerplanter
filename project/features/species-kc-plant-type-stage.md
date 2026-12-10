@@ -266,7 +266,7 @@ _Stand 2026-12-10, nach der vierten Betreiberrunde: Die Zuordnung Phase → Sais
 
 ## References
 
-- Issue #3160 und PR #3253 (`fix/3160-kc-three-phase-table`, offen): Kc-Tabelle nach FAO-56 Tab. 12 in REQ-037 §2.1 v1.4 und in `src/backend/app/domain/calculators/crop_coefficient.py`
+- Issue #3160 und PR #3253 (`fix/3160-kc-three-phase-table`, am 2026-12-10 gemergt als `20eb4e2a7`, nach dem zweiten Konsistenzlauf): Kc-Tabelle nach FAO-56 Tab. 12 in REQ-037 §2.1 v1.4 und in `src/backend/app/domain/calculators/crop_coefficient.py`
 - Issue #3002, roadmap item R-27; REQ-037 §2.1, §3.2
 - `src/backend/app/domain/engines/phase_role_map.py` (`core_phase()`, `CORE_PHASES`, `_CORE_TO_EC_PHASE` als Vorlage)
 - F-29 (`soil-water-balance`) setzt dieses Feature voraus
