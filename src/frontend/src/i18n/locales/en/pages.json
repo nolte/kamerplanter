@@ -4876,7 +4876,8 @@
         "precipitation_entity": "Precipitation (mm)",
         "wind_speed_entity": "Wind speed",
         "wind_gust_entity": "Wind gusts",
-        "pressure_entity": "Air pressure"
+        "pressure_entity": "Air pressure",
+        "precipitation_yesterday_entity": "Rain yesterday (mm)"
       },
       "moveUp": "Increase priority",
       "moveDown": "Decrease priority",
@@ -4892,7 +4893,16 @@
       "readOnlyHint": "The weather sources of this location are chosen by your garden's lead. Here you can see which sources are used, in which order.",
       "readOnlyEmpty": "No weather source is set up for this location yet. Your garden's lead can add one.",
       "gpsRequiredHint": "Weather sources can be configured for this location once GPS coordinates are stored.",
-      "haEntitiesTechnicalOnly": "Only members with the “Technical” scope can pick Home Assistant entities. Ask someone with that scope to set up the source – an existing source stays unchanged."
+      "haEntitiesTechnicalOnly": "Only members with the “Technical” scope can pick Home Assistant entities. Ask someone with that scope to set up the source – an existing source stays unchanged.",
+      "rainHelperHint": "\"Precipitation\" is the rain total of the current day: a helper in Home Assistant with the unit mm (or l/m²) that resets at midnight. \"Rain yesterday\" is optional and holds the total of the closed previous day; Kamerplanter reads it in the morning. Without a millimetre unit no measurement is read.",
+      "yesterdayNeedsToday": "\"Rain yesterday\" can only be mapped together with \"Precipitation\".",
+      "hint": {
+        "unit_not_determinable": "The unit of \"{{field}}\" could not be determined. The mapping is saved, but as long as the helper does not report a millimetre unit (mm or l/m²), no measurement is read.",
+        "device_class_not_precipitation": "\"{{field}}\" does not have the device_class \"precipitation\" in Home Assistant. The mapping is saved – check that the helper really delivers a rain total in millimetres."
+      },
+      "hintsTitle": "Notes on the rain measurement",
+      "grantMissing": "Grant missing",
+      "grantMissingHint": "At least one Home Assistant entity of this source is not released for this garden. The mapping is kept but has no effect. Ask the platform admin to release it – it then takes effect without mapping it again."
     },
     "weatherProviders": {
       "title": "Weather Services",
@@ -9071,7 +9081,11 @@
         "tempRange": "min {{min}} °C / max {{max}} °C",
         "frostTitle": "Frost expected",
         "frostDetail": "Frost is expected on {{date}} — lows around {{temp}} °C.",
-        "frostExplainer": "Frost (temperatures around or below 0 °C) can damage frost-sensitive plants outdoors. Protect them or bring them in ahead of time."
+        "frostExplainer": "Frost (temperatures around or below 0 °C) can damage frost-sensitive plants outdoors. Protect them or bring them in ahead of time.",
+        "rain": "{{value}} mm rain",
+        "rainMeasured": "measured",
+        "rainForecast": "forecast",
+        "rainMeasuredHint": "Measured by your rain gauge in Home Assistant."
       },
       "onboarding_progress": {
         "label": "Setup progress",
