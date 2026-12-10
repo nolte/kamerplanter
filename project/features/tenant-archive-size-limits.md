@@ -536,6 +536,10 @@ Vierte Runde am selben Tag:
 
 Im selben Change, ohne Betreiber: Der Hook zu acceptance-8 nannte „REQ-056 v1.9“; die Spec steht bei v1.18 (`REQ-056:11`). Der Hook nennt jetzt den Stand v1.18. Kein Kriterium ist geändert; ein Konsistenzlauf ist dafür nicht nötig (Hook-Text, kein Kernwortlaut). Offen bleibt im Review zu acceptance-8, ob acceptance-9 und das Risiko „Rückleseprüfung“ die mit v1.14 erweiterte Datensatzprüfung nennen müssen.
 
+## Betreiberentscheidungen 2026-12-10 (vierte Runde)
+
+- **Start von Sprint 7.** Wenn der Handlauf terminiert ist, wird Sprint 7 von Hand auf `active` gesetzt, mit einem datierten Vermerk der Abweichung von der Sprint-Spec (sie kennt als Start nur `ready → in_progress`, und F-15 ist seit Sprint 5 `in_progress`). Das ist der vereinbarte Weg; Einzelheiten in der Sprint-Datei. Kein Kriterium ist geändert.
+
 ## Offene Punkte (Stand 2026-11-28)
 
 Keine offene Betreiberentscheidung blockiert F-15.

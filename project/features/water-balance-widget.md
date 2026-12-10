@@ -65,19 +65,19 @@ Standort-Detailseite; ein Dashboard-Widget ist es nicht.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Ein mandantengebundener Lese-Endpunkt liefert den Gießbedarf eines Standorts je Run und Tag mit den Angaben, die F-29 am Bedarfsdatensatz festhält (Kapazitätsstufe und Grund im Rückfall, Regenmenge mit Herkunft und ob sie angerechnet wurde, Speicherstand, Folgetage für Orte mit Speicher), und für den letzten abgeschlossenen Tag die gemessene und die vorhergesagte Regenmenge des Standorts; Mitglieder des Mandanten dürfen lesen, Fremde erhalten 404.
+- [ ] **acceptance-1** Ein mandantengebundener Lese-Endpunkt liefert den Gießbedarf eines Standorts je Run und Tag mit den Angaben, die F-29 am Bedarfsdatensatz festhält (Kapazitätsstufe und Grund im Rückfall, Regenmenge mit Herkunft und ob sie angerechnet wurde, Speicherstand, Folgetage für Orte mit Speicher), und für den letzten abgeschlossenen Tag die gemessene und die vorhergesagte Regenmenge des Standorts samt dem Zeitpunkt des Prognoseabrufs, aus dem der vorhergesagte Wert stammt; Mitglieder des Mandanten dürfen lesen, Fremde erhalten 404.
 - [ ] **acceptance-2** Das Widget auf der Standort-Detailseite wetterrelevanter Standorte (Outdoor, Gewächshaus, Balkon) zeigt für heute und die Folgetage der Vorausrechnung aus F-29 (acceptance-12) je Tag ET₀, ETc, Niederschlag, Speicherstand und Netto-Bedarf in mm und Litern, dazu Methode und Qualität der Berechnung. Für einen Ort ohne Speicher (erdlose Kultur, Kübel, Töpfe und Zelte, Rückfall ohne Kapazität) zeigt es nur den heutigen Tag und sagt mit dem Grund aus dem Bedarfsdatensatz (F-29 acceptance-4, acceptance-11), warum Speicherstand und Folgetage fehlen; wo Regen nicht zählt (unter Glas oder Dach, F-29 acceptance-10), kennzeichnet es den Niederschlag als nicht angerechnet.
 - [ ] **acceptance-3** Je Tag ist erkennbar, ob der Niederschlag gemessen oder vorhergesagt ist (gleiche Kennzeichnung wie `WeatherProvenanceBadge`).
-- [ ] **acceptance-4** Weichen Messung und Prognose am letzten abgeschlossenen Tag (gestern) um mindestens 10 mm voneinander ab (Review §7 Nr. 15, z. B. 0 mm gemessen gegen 20 mm vorhergesagt), zeigt das Widget einen Hinweis für den Standort mit beiden Werten; für den laufenden Tag und unter 10 mm erscheint keiner. Der Hinweis entfällt, wenn an keinem Ort des Standorts Regen angerechnet wird (F-29 acceptance-10). Keiner der Werte wird automatisch korrigiert.
+- [ ] **acceptance-4** Weichen Messung und Prognose am letzten abgeschlossenen Tag (gestern) um mindestens 10 mm voneinander ab (Review §7 Nr. 15, z. B. 0 mm gemessen gegen 20 mm vorhergesagt), zeigt das Widget einen Hinweis für den Standort mit beiden Werten; für den laufenden Tag und unter 10 mm erscheint keiner. Verglichen wird der gespeicherte Prognosestand des letzten Abrufs an diesem Tag, und der Hinweis nennt die Uhrzeit dieses Abrufs. Fehlt für gestern der Messwert oder der Prognosewert, erscheint kein Hinweis; „gestern“ ist der lokale Tag des Standorts (F-28 acceptance-4). Der Hinweis entfällt, wenn an keinem Ort des Standorts Regen angerechnet wird (F-29 acceptance-10). Keiner der Werte wird automatisch korrigiert.
 - [ ] **acceptance-5** Leer-, Lade- und Fehlerzustand sind gestaltet; das Widget ist mobil ohne horizontales Scrollen lesbar; Beschriftungen DE + EN.
 - [ ] **acceptance-6** REQ-037 beschreibt den Lese-Endpunkt (Abschnitt „Autorisierung“, bisher „kein eigener Endpunkt“), die Standorttypen einschließlich Balkon (§1, §2.2, §6 und die Definition of Done) sowie Inhalt und Ort des Widgets (§4: Speicherstand, Folgetage, Hinweis; Definition of Done) so, wie sie gebaut sind. §3.3 zieht F-29 acceptance-1 nach.
 
 ## Test hooks
 
-- **acceptance-1** — API tests: member read, foreign tenant 404; payload carries tier, fallback reason, rain amount with provenance and the "credited" flag, store level, the following days of a location with a store and none for a location in the fallback, and yesterday's measured and forecast rain of the site — pending
+- **acceptance-1** — API tests: member read, foreign tenant 404; payload carries tier, fallback reason, rain amount with provenance and the "credited" flag, store level, the following days of a location with a store and none for a location in the fallback, and yesterday's measured and forecast rain of the site with the time of the forecast fetch — pending
 - **acceptance-2** — vitest on the widget with a multi-day payload (today + look-ahead days); shown for outdoor, greenhouse and balcony sites, hidden for indoor sites; a location without a store shows today only with the reason text per reason (container, soilless, no capacity); rain marked as not credited under glass or roof — pending
 - **acceptance-3** — vitest: observed vs. forecast badge per day — pending
-- **acceptance-4** — vitest with diverging measured/forecast values: hint with both values at 10 mm for yesterday, none below it, none for the current day, none when no location of the site has rain credited — pending
+- **acceptance-4** — vitest with diverging measured/forecast values: hint with both values and the time of the last forecast fetch of that day at 10 mm for yesterday, none below it, none for the current day, none without a measured or without a forecast value, none when no location of the site has rain credited — pending
 - **acceptance-5** — vitest empty/loading/error + mobile breakpoint; i18n completeness check — pending
 - **acceptance-6** — spec diff review of REQ-037 (`:45`, `:204`, `:401`, `:442`, `:463`, `:509`, `:511`) — pending
 
@@ -329,7 +329,7 @@ consistency_check:
 ## Risks
 
 - Stufe, Grund, „angerechnet“, Speicherstand und Folgetage kommen aus F-29, das Wertepaar von gestern aus F-28; F-31 steht in der Reihenfolge nach beiden und ist vorher nicht baubar, auch der Lese-Endpunkt (acceptance-1) nicht.
-- Die „vorhergesagte Regenmenge von gestern“ (acceptance-4) ist heute der Stand des letzten Prognoseabrufs an diesem Tag, nicht die Morgenprognose (siehe „Offene Punkte“).
+- Die „vorhergesagte Regenmenge von gestern“ (acceptance-4) ist der Stand des letzten Prognoseabrufs an diesem Tag, nicht die Morgenprognose (Betreiberentscheidung 2026-12-10, vierte Runde). Der Hinweis erscheint deshalb seltener und vergleicht nicht mit der Prognose, auf die sich der Nutzer morgens verlassen hat; das Widget nennt dafür die Uhrzeit des Abrufs.
 
 ## References
 
@@ -359,11 +359,18 @@ Im selben Change ohne Betreiber nachgezogen (die drei Nacharbeiten des zweiten K
 
 Festlegung der Planung zu (b), nicht vom Betreiber entschieden und vor dem Start von acceptance-4 widerrufbar: Der Hinweis gilt je Standort und für den letzten abgeschlossenen Tag.
 
-## Offene Punkte (Stand 2026-12-10, nach der dritten Runde)
+## Betreiberentscheidungen 2026-12-10 (vierte Runde)
 
-Keine offene Betreiberentscheidung blockiert den Start von F-31; eine ist vor dem Start von acceptance-4 nötig.
+- **Prognosestand in acceptance-4.** Verglichen wird der gespeicherte Stand des letzten Abrufs des Tages; das Widget nennt dessen Uhrzeit. Ein zusätzlich festgehaltener Morgenwert wird nicht gebaut.
 
-- **Welcher Prognosestand zählt in acceptance-4 — offen, braucht den Betreiber.** Gespeichert ist je Tag nur der Stand des letzten Abrufs (dritter Konsistenzlauf). Entweder gilt dieser Stand (ohne Mehraufwand; der Hinweis erscheint seltener und vergleicht nicht mit der Prognose, auf die sich der Nutzer morgens verlassen hat) oder die Prognose vom Morgen (braucht einen zusätzlich festgehaltenen Wert). Mit der Antwort festzulegen: kein Hinweis ohne Mess- oder ohne Prognosewert, und „gestern“ als lokaler Tag des Standorts.
+Im selben Change ohne Betreiber festgelegt, wie in den offenen Punkten der dritten Runde angekündigt, und vor dem Start von acceptance-4 widerrufbar: kein Hinweis ohne Mess- oder ohne Prognosewert; „gestern“ ist der lokale Tag des Standorts. acceptance-1 liefert den Zeitpunkt des Abrufs mit.
+
+## Offene Punkte (Stand 2026-12-10, nach der vierten Runde)
+
+Keine offene Betreiberentscheidung blockiert den Start von F-31; die Frage nach dem Prognosestand ist entschieden.
+
+- **Herkunft des Kulturkoeffizienten im Widget (aus F-36) — offen, braucht den Betreiber, blockiert F-31 nicht.** F-36 hält am Bedarfsdatensatz fest, woher der Kc stammt und ob die Saisonstufe angenommen wurde. Ob das Widget das zeigt, ist nicht entschieden; bei „ja“ ändert sich acceptance-1/-2 hier und löst einen weiteren Lauf aus.
+- **Zwei Prognose-Datensätze nach einem Quellenwechsel (acceptance-4) — Entwurfsarbeit, ohne Betreiber.** Welcher der beiden als „letzter Abruf“ gilt, legt der REQ-037-Text fest (acceptance-6).
 - **Nacharbeit aus dem dritten Konsistenzlauf, ohne Betreiber, vor dem Start nachzuziehen (löst einen weiteren Lauf aus):** Speicherstand für heute und Methode/Qualität je Folgetag in F-29 acceptance-12 zusagen; festlegen, wie ein Run über mehrere Orte im Widget erscheint (Entwurfsarbeit, in F-29 oder acceptance-2); Entfall-Regel für Standorte ohne Run; ob das Widget drei oder vier Tage zeigt.
 
 - **Orte ohne Speicher (acceptance-2), nachgezogen am 2026-12-10.** Seit der Betreiberentscheidung zu F-29 stehen Kübel, Töpfe und Zelte im Rückfall und führen keinen Speicher; die Aufzählung in acceptance-2 nennt sie deshalb mit. Kein neues Verhalten des Widgets: Es zeigt den Grund für den fehlenden Speicherstand. Den Grund trägt der Bedarfsdatensatz seit der dritten Runde für jeden Ort im Rückfall (F-29 acceptance-4 und acceptance-11).

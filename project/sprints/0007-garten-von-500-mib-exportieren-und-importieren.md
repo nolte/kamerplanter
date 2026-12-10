@@ -65,8 +65,17 @@ Sprint 6) ist damit ersetzt.
   in_progress → done`, dazu `cancelled`).
 - **Beförderung nur auf ausdrücklichen Start.** Die automatische Beförderung
   hängt am Übergang `ready → in_progress` eines Features; F-15 hat ihn in
-  Sprint 5 hinter sich. Dieser Sprint startet deshalb nur, wenn der Betreiber
-  ihn über `sprint-execute` ausdrücklich startet.
+  Sprint 5 hinter sich. Dieser Sprint startet deshalb nur von Hand, auf dem
+  am 2026-12-10 vereinbarten Weg (unten).
+
+**Vereinbarter Start (Betreiberentscheidung vom 2026-12-10, vierte Runde).**
+Wenn der Handlauf terminiert ist, wird dieser Sprint von Hand auf `active`
+gesetzt, mit einem datierten Vermerk in dieser Datei, der die Abweichung von
+der Sprint-Spec benennt: Die Spec kennt als Start nur den Übergang
+`ready → in_progress` eines Features, und den hat F-15 in Sprint 5 hinter
+sich. Das ist der vereinbarte Weg; ein anderer Start ist für diesen Sprint
+nicht vorgesehen. Die übrigen Regeln bleiben: höchstens ein aktiver Sprint,
+und der Vermerk steht in der Datei, bevor der Status geschrieben wird.
 
 **Folge für die Reihenfolge.** Der Handlauf selbst kann jederzeit gefahren
 werden; er hängt an keinem Sprint. Förmlich schließen kann F-15 aber erst,
@@ -91,7 +100,7 @@ bis dahin `in_progress`, und R-19 bleibt `active`.
 ## Risks
 
 - **F-15 `in_progress` in einem geplanten Sprint.** Kein wörtlicher Regelverstoß (die Regeln hängen am Übergang `ready → in_progress`, der in Sprint 5 lief), aber ein Zustand, den die Sprint-Spec nicht beschreibt.
-- **Der Sprint startet nicht von selbst.** Ohne ausdrücklichen Start über `sprint-execute` bleibt er `planned`, auch nach bestandenem Handlauf. Die Sprint-Spec beschreibt die Beförderung nur als Folge von `ready → in_progress` (`sprint/en.md:66`); einen Start für einen Sprint, dessen einziges Feature schon `in_progress` ist, beschreibt sie nicht (Readiness-Prüfung zu Sprint 6, zweiter Lauf, 2026-12-10). Wie dieser Sprint startet, ist vor dem Handlauf mit dem Betreiber zu klären.
+- **Der Sprint startet nicht von selbst.** Ohne den Start von Hand bleibt er `planned`, auch nach bestandenem Handlauf. Die Sprint-Spec beschreibt die Beförderung nur als Folge von `ready → in_progress` (`sprint/en.md:66`); einen Start für einen Sprint, dessen einziges Feature schon `in_progress` ist, beschreibt sie nicht (Readiness-Prüfung zu Sprint 6, zweiter Lauf, 2026-12-10). Vereinbart am 2026-12-10 (vierte Runde): Start von Hand mit datiertem Vermerk der Abweichung, sobald der Handlauf terminiert ist. Das ist eine bewusste Abweichung von der Spec, kein Weg, den ein Gate prüft.
 - **Abschluss erst nach Sprint 6.** Solange Sprint 6 `planned` oder `active` ist, kann dieser Sprint nicht `active` werden; R-19 bleibt so lange `active`.
 - **Der Handlauf kann scheitern.** Gemessen ist bisher mit synthetischen Archiven. Scheitert der Lauf, ist der Wertsatz nicht erfüllt; er darf nach dem Start nicht geändert werden, dann bleibt nur die Korrektur mit erneutem Lauf oder der Abbruch des Sprints.
 - **AK-51 verlangt seit REQ-056 v1.14 auch die Datensatzprüfung** beim Zurücklesen des Exports; F-15 `acceptance-9` und sein Risiko nennen nur Archivleser und Objektprüfung (Befund des Konsistenzlaufs vom 2026-12-10 in der Feature-Datei). Der Hook zu `acceptance-8` nennt seit dem 2026-12-10 den Stand v1.18; der Abgleich gehört in das offene Review zu `acceptance-8`.
