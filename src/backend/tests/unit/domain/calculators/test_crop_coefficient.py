@@ -90,20 +90,32 @@ class TestResolveKcCascade:
 
     def test_explicit_plant_type_beats_category_fallback(self):
         kc, source = resolve_kc(plant_type=KcPlantType.TREE, plant_category=PlantCategory.OUTDOOR_VEGETABLE)
-        assert kc == 0.95
+        assert kc == KC_DEFAULTS[KcPlantType.TREE].mid == 1.20
         assert source == "plant_type_default"
 
-    def test_herb_category_resolves_through_the_plant_type_table(self):
+    def test_tree_reads_the_ground_cover_sub_row(self):
+        # Operator decision 2026-12-10: home-garden fruit trees stand on lawn or meadow.
+        profile = KC_DEFAULTS[KcPlantType.TREE]
+        assert (profile.initial, profile.mid, profile.late) == (0.50, 1.20, 0.95)
+        assert profile.fao56_row is not None
+        assert "active ground cover, killing frost" in profile.fao56_row
+
+    def test_herb_plant_type_resolves_through_the_table_when_passed(self):
+        kc, source = resolve_kc(plant_type=KcPlantType.HERB, stage=KcStage.INITIAL, plant_category=PlantCategory.HERB)
+        assert kc == KC_DEFAULTS[KcPlantType.HERB].initial == 0.50
+        assert source == "plant_type_default"
+
+    def test_herb_category_without_a_plant_type_uses_the_category_fallback(self):
+        # No category -> plant-type bridge: the category alone never reaches the plant-type table.
         kc, source = resolve_kc(plant_category=PlantCategory.HERB)
-        assert kc == KC_DEFAULTS[KcPlantType.HERB].mid == 0.95
-        assert source == "plant_type_default"
+        assert kc == KC_CATEGORY_FALLBACK[PlantCategory.HERB] == 0.9
+        assert source == "category_default"
 
-    def test_herb_category_honours_the_stage(self):
-        kc, _ = resolve_kc(plant_category=PlantCategory.HERB, stage=KcStage.INITIAL)
-        assert kc == 0.50
+    def test_every_category_has_a_fallback(self):
+        assert set(KC_CATEGORY_FALLBACK) == set(PlantCategory)
 
     @pytest.mark.parametrize("category", sorted(KC_CATEGORY_FALLBACK))
-    def test_other_categories_resolve_from_the_fallback(self, category):
+    def test_every_category_resolves_from_the_fallback(self, category):
         kc, source = resolve_kc(plant_category=category)
         assert kc == KC_CATEGORY_FALLBACK[category]
         assert source == "category_default"

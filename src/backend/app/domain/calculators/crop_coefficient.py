@@ -7,8 +7,9 @@ five-tier cascade so a precise value always wins over a coarse default:
 1. **Growth phase** — ``GrowthPhase.crop_coefficient_kc`` (source ``phase``).
 2. **Species** — ``Species.default_crop_coefficient_kc`` (source ``species``).
 3. **Plant-type table** — :data:`KC_DEFAULTS` at the season ``stage`` (source
-   ``plant_type_default``). The plant type is passed by the caller or, for the
-   category ``herb``, bridged through :data:`PLANT_TYPE_BY_CATEGORY`.
+   ``plant_type_default``). Reached only when the caller passes a plant type;
+   no production caller does yet, because species carry no plant type and no
+   growth-phase -> season-stage mapping is decided (planned with R-27 / F-29).
 4. **Plant-category fallback** — :data:`KC_CATEGORY_FALLBACK`, one value per
    category (source ``category_default``).
 5. **Global default** — :data:`GLOBAL_DEFAULT_KC` (0.8) (source ``global_default``).
@@ -67,7 +68,7 @@ KC_DEFAULTS: dict[KcPlantType, KcProfile] = {
     KcPlantType.BERRY: KcProfile(0.30, 1.05, 0.50, "m. Grapes and Berries: Berries (bushes)"),
     KcPlantType.SHRUB: KcProfile(0.50, 1.05, 0.85),
     KcPlantType.TREE: KcProfile(
-        0.45, 0.95, 0.70, "n. Fruit Trees: Apples, Cherries, Pears - no ground cover, killing frost"
+        0.50, 1.20, 0.95, "n. Fruit Trees: Apples, Cherries, Pears - active ground cover, killing frost"
     ),
     KcPlantType.LAWN: KcProfile(0.90, 0.95, 0.95, "j. Forages: Turf grass - cool season"),
     KcPlantType.GREEN_MANURE: KcProfile(0.90, 1.00, 0.95),
@@ -75,23 +76,18 @@ KC_DEFAULTS: dict[KcPlantType, KcProfile] = {
 
 #: Single mid-season Kc per plant category for species without a plant type
 #: (REQ-037 §2.1, "Rückfall je Pflanzenkategorie"). All values are unsourced
-#: defaults: FAO-56 has no such categories. ``herb`` is absent on purpose — it
-#: reads the ``herb`` row of :data:`KC_DEFAULTS` via :data:`PLANT_TYPE_BY_CATEGORY`.
+#: defaults: FAO-56 has no such categories. Every category has a value, so a
+#: species with a category never falls through to the global default.
 KC_CATEGORY_FALLBACK: dict[PlantCategory, float] = {
     PlantCategory.OUTDOOR_VEGETABLE: 1.05,
     PlantCategory.OUTDOOR_ORNAMENTAL: 0.9,
     PlantCategory.BALCONY_PLANT: 0.9,
+    PlantCategory.HERB: 0.9,
     PlantCategory.BULB_TUBER: 0.85,
     PlantCategory.TROPICAL_FOLIAGE: 0.8,
     PlantCategory.INDOOR_HOUSEPLANT: 0.75,
     PlantCategory.ORCHID: 0.7,
     PlantCategory.SUCCULENT_CACTUS: 0.4,
-}
-
-#: The only unambiguous category -> plant-type bridge. Other categories have no
-#: single plant type (``outdoor_vegetable`` spans leafy, fruit and root vegetables).
-PLANT_TYPE_BY_CATEGORY: dict[PlantCategory, KcPlantType] = {
-    PlantCategory.HERB: KcPlantType.HERB,
 }
 
 #: Valid Kc range (FAO-56): bare/dormant surfaces sit near the low end, dense
@@ -111,18 +107,16 @@ def resolve_kc(
     """Resolve the effective crop coefficient and its provenance.
 
     Applies the phase → species → plant type (at ``stage``) → category → global
-    cascade and clamps the result to the FAO-56 range ``[0.1, 1.5]``. An explicit
-    ``plant_type`` wins over the type bridged from ``plant_category``.
+    cascade and clamps the result to the FAO-56 range ``[0.1, 1.5]``. A
+    ``plant_type`` wins over ``plant_category``; ``stage`` only matters with a
+    ``plant_type``.
     """
     if phase_kc is not None:
         return _clamp(phase_kc), "phase"
     if species_kc is not None:
         return _clamp(species_kc), "species"
-    effective_type = plant_type
-    if effective_type is None and plant_category is not None:
-        effective_type = PLANT_TYPE_BY_CATEGORY.get(plant_category)
-    if effective_type is not None:
-        return _clamp(KC_DEFAULTS[effective_type].for_stage(stage)), "plant_type_default"
+    if plant_type is not None:
+        return _clamp(KC_DEFAULTS[plant_type].for_stage(stage)), "plant_type_default"
     if plant_category is not None and plant_category in KC_CATEGORY_FALLBACK:
         return _clamp(KC_CATEGORY_FALLBACK[plant_category]), "category_default"
     return GLOBAL_DEFAULT_KC, "global_default"

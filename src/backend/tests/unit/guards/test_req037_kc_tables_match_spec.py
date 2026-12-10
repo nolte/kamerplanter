@@ -8,7 +8,7 @@ The spec section "Kc-Default-Tabelle (`KC_DEFAULTS`)" is the contract:
   ``FAO-56 Tab. 12:`` is ``fao56_row``;
 * its header names the ``KcStage`` values in order, then ``Quelle``;
 * the category table is ``KC_CATEGORY_FALLBACK``, every row an unsourced default;
-* ``PLANT_TYPE_BY_CATEGORY`` and ``KC_CATEGORY_FALLBACK`` split ``PlantCategory`` between them.
+* ``KC_CATEGORY_FALLBACK`` covers every ``PlantCategory``, so no category falls through to the global default.
 
 The self-tests at the bottom run the same parsers over texts that disagree with the code, so a parser
 that stops matching cannot turn this module vacuously green.
@@ -22,11 +22,7 @@ from pathlib import Path
 import pytest
 
 from app.common.enums import KcPlantType, KcStage, PlantCategory
-from app.domain.calculators.crop_coefficient import (
-    KC_CATEGORY_FALLBACK,
-    KC_DEFAULTS,
-    PLANT_TYPE_BY_CATEGORY,
-)
+from app.domain.calculators.crop_coefficient import KC_CATEGORY_FALLBACK, KC_DEFAULTS
 from tests.support.repo_scripts import find_repo_root
 
 _REPO_ROOT = find_repo_root(Path(__file__).resolve())
@@ -42,7 +38,7 @@ _SEPARATOR_CELL = re.compile(r"^:?-+:?$")
 _UNSOURCED = "unbelegter Default"
 _SOURCE_HEADER = "Quelle"
 _MIN_PLANT_TYPE_ROWS = 10
-_MIN_CATEGORY_ROWS = 8
+_MIN_CATEGORY_ROWS = 9
 
 #: (initial, mid, late, fao56_row) — the shape both sides are compared in.
 type ProfileRow = tuple[float, float, float, str | None]
@@ -167,10 +163,9 @@ class TestKcTablesMatchTheSpec:
         sourced = {key: source for key, (_, source) in category_rows(section).items() if source != _UNSOURCED}
         assert not sourced, f"category rows that claim a source: {sourced}"
 
-    def test_the_category_mappings_split_every_category(self) -> None:
-        bridged, fallback = set(PLANT_TYPE_BY_CATEGORY), set(KC_CATEGORY_FALLBACK)
-        assert not bridged & fallback, f"categories in both mappings: {sorted(bridged & fallback)}"
-        assert bridged | fallback == set(PlantCategory), f"unmapped: {sorted(set(PlantCategory) - bridged - fallback)}"
+    def test_the_category_fallback_covers_every_category(self) -> None:
+        unmapped = set(PlantCategory) - set(KC_CATEGORY_FALLBACK)
+        assert not unmapped, f"categories without a fallback Kc: {sorted(unmapped)}"
 
 
 _SPEC_SAMPLE = """
@@ -185,7 +180,7 @@ _SPEC_SAMPLE = """
 | `cannabis` | 0.40 | 1.10 | 0.90 | unbelegter Default |
 | `berry` | 0.30 | 1.05 | 0.50 | FAO-56 Tab. 12: „m. Grapes and Berries: Berries (bushes)“ |
 | `shrub` | 0.50 | 1.05 | 0.85 | unbelegter Default |
-|`tree`|0.45|0.95|0.70|FAO-56 Tab. 12: „n. Fruit Trees: Apples, Cherries, Pears - no ground cover, killing frost“|
+|`tree`|0.50|1.20|0.95|FAO-56 Tab. 12: „n. Fruit Trees: Apples, Cherries, Pears - active ground cover, killing frost“|
 | `lawn` (Rasen) | 0.90 | 0.95 | 0.95 | FAO-56 Tab. 12: „j. Forages: Turf grass - cool season“ |
 | `green_manure` | 0.90 | 1.00 | 0.95 | unbelegter Default |
 
@@ -196,6 +191,7 @@ _SPEC_SAMPLE = """
 | `outdoor_vegetable` | 1.05 | unbelegter Default |
 | `outdoor_ornamental` | 0.90 | unbelegter Default |
 | `balcony_plant` | 0.90 | unbelegter Default |
+| `herb` | 0.90 | unbelegter Default |
 | `bulb_tuber` | 0.85 | unbelegter Default |
 | `tropical_foliage` | 0.80 | unbelegter Default |
 | `indoor_houseplant` | 0.75 | unbelegter Default |
@@ -221,6 +217,14 @@ class TestTheParsersDiscriminate:
         drifted = _SPEC_SAMPLE.replace("| `cannabis` | 0.40 | 1.10 | 0.90 |", "| `cannabis` | 0.40 | 1.15 | 0.90 |")
         assert drifted != _SPEC_SAMPLE
         assert plant_type_rows(kc_section(drifted))["cannabis"] != code_plant_type_rows()["cannabis"]
+
+    def test_a_changed_tree_sub_row_is_seen(self) -> None:
+        # The sub-row without ground cover (0.45 / 0.95 / 0.70) the table held up to REQ-037 v1.3.
+        drifted = _SPEC_SAMPLE.replace("|`tree`|0.50|1.20|0.95|", "|`tree`|0.45|0.95|0.70|").replace(
+            "Pears - active ground cover, killing frost", "Pears - no ground cover, killing frost"
+        )
+        assert drifted != _SPEC_SAMPLE
+        assert plant_type_rows(kc_section(drifted))["tree"] != code_plant_type_rows()["tree"]
 
     def test_a_changed_fao56_row_is_seen(self) -> None:
         drifted = _SPEC_SAMPLE.replace("„d. Roots and Tubers“", "„d. Roots and Tubers (beets)“")

@@ -137,8 +137,9 @@ class TestComputeIrrigationDemand:
         # positive demand on a dry day → some recommended volume
         assert demand.recommended_volume_liters > 0
 
-    def test_herb_species_without_phase_or_species_kc_reads_the_plant_type_table(self, task_module):
-        # REQ-037 §3.2: the category ``herb`` bridges to the plant type ``herb`` at stage ``mid``.
+    def test_herb_species_without_phase_or_species_kc_uses_the_category_fallback(self, task_module):
+        # REQ-037 §3.2: the task passes no plant type, so the plant-type tier is not reached and
+        # the category ``herb`` keeps its pre-#3160 Kc 0.9 from the category fallback.
         module, deps = task_module
         run = SimpleNamespace(key="run1", tenant_key="t1", current_phase_key=None, location_key="loc1")
         _site_repo, demand_repo = _wire_repos(deps, runs=[run])
@@ -149,8 +150,8 @@ class TestComputeIrrigationDemand:
         module.compute_irrigation_demand()
 
         demand = demand_repo.upsert.call_args[0][0]
-        assert demand.kc_used == 0.95
-        assert demand.kc_source == "plant_type_default"
+        assert demand.kc_used == 0.9
+        assert demand.kc_source == "category_default"
 
     def test_no_runs_skips_site(self, task_module):
         module, deps = task_module
