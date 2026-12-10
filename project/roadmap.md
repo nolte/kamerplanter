@@ -170,7 +170,7 @@ id: R-19
 title: Mandanten-Export/-Import vollständig und in realistischer Größe
 detail: fine
 outcomes: [O-5, O-4]
-target_sprint: 5
+target_sprint: 6
 mvp: true
 status: active
 ```
@@ -188,11 +188,18 @@ abgelehnt statt eingespielt.
 Umsetzungsreihenfolge (Sprint 5, Stand der Betreiberentscheidungen vom 2026-11-28):
 
 - [ ] F-15 — Archivgrößen bis ~500 MiB mit klarer Grenze (`tenant-archive-size-limits`)
-- [ ] F-32 — Dokumentprüfung beim Import gegen das Datenmodell (`tenant-import-document-validation`) — nach F-15
-- [ ] F-17 — Import-Vorprüfung mit E-Mail-Zuordnung und Start (`tenant-import-preflight`) — nach F-15
-- [ ] F-33 — Importliste und Ablauf vorgeprüfter Archive (`tenant-import-list`) — nach F-17, zeigt die Ergebnisse von F-32
-- [ ] F-16 — Rohwerte der Sensor-Historie beim Import wiederherstellen (`tenant-readings-import`) — nach F-17 und F-33
-- [ ] F-34 — Stunden- und Tageswerte der Sensor-Historie beim Import wiederherstellen (`tenant-readings-aggregates-import`) — nach F-16
+- [x] F-32 — Dokumentprüfung beim Import gegen das Datenmodell (`tenant-import-document-validation`) — nach F-15
+- [x] F-17 — Import-Vorprüfung mit E-Mail-Zuordnung und Start (`tenant-import-preflight`) — nach F-15
+- [x] F-33 — Importliste und Ablauf vorgeprüfter Archive (`tenant-import-list`) — nach F-17, zeigt die Ergebnisse von F-32
+- [x] F-16 — Rohwerte der Sensor-Historie beim Import wiederherstellen (`tenant-readings-import`) — nach F-17 und F-33
+- [x] F-34 — Stunden- und Tageswerte der Sensor-Historie beim Import wiederherstellen (`tenant-readings-aggregates-import`) — nach F-16
+
+<!-- Sprint-Abschluss 2026-12-10 (sprint-review, Betreiberentscheidung): Sprint 5 ist closed.
+F-32, F-17, F-33, F-16 und F-34 sind done. F-15 ist offen (Handlauf mit rund 500 MiB
+verschoben, acceptance-1 und acceptance-8) und zieht als Übertrag in Sprint 6; target_sprint
+deshalb 6 (project/sprints/0006-kein-giessen-nach-gemessenem-regen.md). status bleibt active,
+bis F-15 done und sein Sprint geschlossen ist. Die Liste oben nennt die Reihenfolge aus
+Sprint 5. -->
 
 <!-- Sprint-Planung 2026-11-28 (sprint-plan): target_sprint 5, Sprint-Datei
 project/sprints/0005-garten-aus-archiv-vollstaendig-wiederherstellen.md. F-32 neu nach

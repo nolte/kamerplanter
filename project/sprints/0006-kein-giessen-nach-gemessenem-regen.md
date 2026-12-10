@@ -6,8 +6,8 @@ ended: null
 value_statement: Wer einen Regenmesser angebunden hat, wird nach gemessenem Regen, der den Wasserbedarf deckt, nicht mehr ans Gießen erinnert – auch wenn die Prognose trocken war; die Erinnerung ist mit Vermerk verschoben und lässt sich zurückholen.
 artifact_ref: null
 last_commit: null
-roadmap_items: [R-27]
-features: [F-28, F-31, F-30]
+roadmap_items: [R-27, R-19]
+features: [F-28, F-31, F-30, F-15]
 ---
 
 ## Goal
@@ -74,8 +74,19 @@ Feature-Dateien eingearbeitet:
   Überfälligkeitsmeldungen werden erledigt, ohne die Stufe zurückzusetzen.
   Die Gießplan-Aufgaben der Runs gehören dazu.
 
-Betreiberentscheidung vom 2026-12-10: Sprint 6 wird mit R-27 geplant und
-bleibt `planned`.
+Betreiberentscheidungen vom 2026-12-10: Sprint 6 wird mit R-27 geplant und
+bleibt `planned`. F-15 (R-19) zieht als offener Übertrag aus Sprint 5 mit.
+
+**Übertrag F-15.** Sprint 5 ist geschlossen, ohne dass der Handlauf mit rund
+500 MiB gelaufen ist. F-15 bleibt `in_progress`; offen sind `acceptance-1`
+(Handlauf: Export und Import eines fotolastigen Gartens von rund 500 MiB
+gegen die Testinstallation, einmal über die Admin-Seite hochgeladen) und
+`acceptance-8` (Review von Runbook und Spec). Der Hook zu `acceptance-1`
+endet nur mit `passing`, nie mit `skipped` (Entscheidung vom 2026-11-28).
+F-15 trägt nichts zum Wertsatz dieses Sprints bei und hängt von keinem der
+R-27-Features ab; es ändert keinen Code mehr. Zwei Folgen: F-15 kann erst
+auf `done` gehen, wenn dieser Sprint `active` oder `review` ist, und dieser
+Sprint schließt nicht, solange F-15 offen in seiner Liste steht.
 
 Festlegungen der Planung vom 2026-12-10, nicht vom Betreiber entschieden und
 vor dem Start des jeweiligen Features widerrufbar (Einzelheiten unter „Offene
@@ -91,6 +102,7 @@ Aufgabe am Zieltag (F-30 `acceptance-8`).
 - [F-28](../features/site-rain-sensor.md) — status: ready
 - [F-31](../features/water-balance-widget.md) — status: ready
 - [F-30](../features/rain-deferred-watering-reminder.md) — status: ready
+- [F-15](../features/tenant-archive-size-limits.md) — status: in_progress
 
 ## Out of scope
 
@@ -106,6 +118,8 @@ Aufgabe am Zieltag (F-30 `acceptance-8`).
 ## Risks
 
 - **Nicht startbar ohne F-29.** Zwei Betreiberantworten fehlen (siehe „Goal“). Die Antworten und die offenen Punkte der übrigen Features stehen in den Feature-Dateien unter „Offene Punkte“.
+- **Übertrag F-15 in einem geplanten Sprint.** F-15 ist `in_progress`, während der Sprint `planned` ist; die Sprint-Spec befördert den Sprint spätestens, wenn eines seiner Features von `ready` auf `in_progress` geht, und kennt den Fall eines schon laufenden Übertrags nicht. Der Betreiber hat den Übertrag und `planned` am 2026-12-10 so bestimmt. Besteht der Handlauf vor dem Sprintstart, bleibt F-15 bis dahin `in_progress`.
+- **Der Handlauf bindet den Sprintabschluss.** Sprint 6 schließt erst, wenn der Handlauf mit rund 500 MiB bestanden ist oder der Betreiber F-15 erneut umzielt.
 - **Wertsatz unbestätigt.** Der Satz stammt von der Planung, nicht vom Betreiber.
 - **Parameter der Bilanz unbestätigt.** F-29 `acceptance-1` verlangt die Bestätigung der Review-Parameter vor dem ersten Code; die Schwelle von 10 mm im Widget (F-31 `acceptance-4`) ist ebenfalls ein Vorschlag.
 - **`device_class` des Helfers.** F-28 `acceptance-2` verlangt `device_class: precipitation`; welche Klasse der Tagessummen-Helfer des Betreibers trägt, ist nicht gemessen.
