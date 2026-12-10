@@ -1,0 +1,117 @@
+---
+number: 6
+status: planned
+started: null
+ended: null
+value_statement: Wer einen Regenmesser angebunden hat, wird nach gemessenem Regen, der den Wasserbedarf deckt, nicht mehr ans Gießen erinnert – auch wenn die Prognose trocken war; die Erinnerung ist mit Vermerk verschoben und lässt sich zurückholen.
+artifact_ref: null
+last_commit: null
+roadmap_items: [R-27]
+features: [F-28, F-31, F-30]
+---
+
+## Goal
+
+Hat es geregnet, obwohl die Prognose trocken war, rät Kamerplanter heute
+trotzdem zum Gießen: Der Gießbedarf kennt nur die Prognose und nur den
+laufenden Tag. Nach diesem Sprint liefert ein Regenmesser über Home Assistant
+die gemessene Tagessumme neben der Prognose (F-28), der Gießbedarf wird zu
+einer mehrtägigen Bodenwasser-Bilanz, die den Regen der Vortage kennt (F-29),
+die Standort-Detailseite zeigt Bilanz und gemessenen Regen (F-31), und eine
+Gießerinnerung wird nach deckendem, gemessenem Regen mit Vermerk verschoben
+statt ausgelöst; der Nutzer kann sie zurückholen (F-30) (R-27, Issue #3002).
+
+**Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-10.** Er ist aus dem
+bestätigten Text von R-27 abgeleitet und vom Betreiber noch nicht bestätigt.
+Vor dem Start des Sprints muss der Betreiber ihn bestätigen oder ersetzen;
+nach dem Start ist er nicht mehr änderbar.
+
+**F-29 fehlt in der Feature-Liste, und ohne F-29 liefert der Sprint seinen
+Wert nicht.** F-29 ist `draft` geblieben: Zwei Kriterien hängen an Antworten
+des Betreibers (Kübel, Töpfe und Zelte in der ersten Stufe oder im Rückfall;
+Liste der ausgeschlossenen Substrate samt `coco` und Verhalten
+ausgeschlossener Orte). Ein Entwurf, der das Gate nicht nimmt, wird nicht in
+den Sprint gezogen. Sobald die Antworten vorliegen, geht F-29 über
+`sprint-plan` auf `ready` und zwischen F-28 und F-31 in die Liste. Bis dahin
+ist Sprint 6 nicht startbar: F-31 `acceptance-2` und F-30 `acceptance-1`
+bauen auf der Bilanz aus F-29.
+
+Umsetzungsreihenfolge: **F-28 → F-29 → F-31 → F-30**, seriell. Begründung aus
+den Abhängigkeiten der Feature-Dateien:
+
+- F-28 hängt von keinem der anderen ab und liefert den gemessenen Regen als
+  eigenen Datensatz neben der Prognose sowie die Auswahl je Feld für den
+  heutigen Bedarf.
+- F-29 verwendet diese Auswahl in der mehrtägigen Bilanz weiter und liefert
+  Speicherstand, Vorausrechnung und Herkunft des Regens je Tag. Vor dem
+  ersten Code steht sein `acceptance-1`: Review, Bestätigung der Parameter
+  durch den Betreiber und der Spec-Text in REQ-037.
+- F-31 zeigt, was F-29 je Tag festhält, und braucht dessen Lese-Daten.
+- F-30 steht zuletzt: Es liest das Zieldatum aus der Bilanz und trägt die
+  ganze Kette.
+
+Der value-verifizierende Nachweis ist **F-30 `acceptance-1`**: Für einen
+Standort mit gebundenem Regenmesser, trockener Prognose und gemessenem Regen,
+der den Bedarf deckt, ist die Gießerinnerung nach dem Lauf der Kette
+(Home Assistant → gemessener Datensatz → Bilanz → Aufgabe) verschoben und
+trägt den Vermerk; Dashboard und Benachrichtigung melden sie nicht als
+fällig. Das Kriterium liegt im letzten Feature der Kette und ist nur prüfbar,
+wenn F-28 und F-29 im selben Sprint landen. Für Runs mit Gießplan weist erst
+F-30 `acceptance-8` dasselbe nach; das Zurückholen deckt `acceptance-2`.
+
+Betreiberentscheidungen vom 2026-11-27 (abends, Issue #3002), in den
+Feature-Dateien eingearbeitet:
+
+- **F-28:** Die Tagessumme bildet ein Helfer in Home Assistant; Kamerplanter
+  liest einen Tageswert und summiert nicht. Home Assistant ist die einzige
+  Regenquelle.
+- **F-29:** Gießen füllt den Speicher (nach Menge, ohne Menge vollständig).
+  Regen zählt unter Glas oder Dach nicht; die Vorgabe richtet sich nach dem
+  Standorttyp und ist je Ort überschreibbar. Die Schwelle ist ein Anteil der
+  Kapazität aus dem Review. Erdlose Kultur ist ausgeschlossen. Ein Wert
+  innerhalb der Spannen dreier Quellen gilt als belegt.
+- **F-30:** Dieselbe Aufgabe wird umterminiert. Schon gesendete
+  Überfälligkeitsmeldungen werden erledigt, ohne die Stufe zurückzusetzen.
+  Die Gießplan-Aufgaben der Runs gehören dazu.
+
+Betreiberentscheidung vom 2026-12-10: Sprint 6 wird mit R-27 geplant und
+bleibt `planned`.
+
+Festlegungen der Planung vom 2026-12-10, nicht vom Betreiber entschieden und
+vor dem Start des jeweiligen Features widerrufbar (Einzelheiten unter „Offene
+Punkte“ der Feature-Dateien): F-28 `acceptance-7` gilt für einen
+Messdatensatz, der nur Regen trägt; das Widget kennzeichnet Regen, der nicht
+zählt, als nicht angerechnet, und F-31 zieht REQ-037 nach (`acceptance-6`);
+Vermerk und Zurückholen im Pflege-Widget sind aus F-30 genommen und gehören
+in F-24; die Gießplan-Aufgabe eines Runs wird je Run verschoben, ohne zweite
+Aufgabe am Zieltag (F-30 `acceptance-8`).
+
+## Features
+
+- [F-28](../features/site-rain-sensor.md) — status: ready
+- [F-31](../features/water-balance-widget.md) — status: ready
+- [F-30](../features/rain-deferred-watering-reminder.md) — status: ready
+
+## Out of scope
+
+- F-29 (Bodenwasser-Bilanz) — gehört in diesen Sprint, ist aber `draft` und deshalb nicht in der Liste (siehe „Goal“ und „Risks“).
+- F-35 / R-28 (vorzeitiges Schossen, Issue #3152) — eigener Roadmap-Eintrag, vom Betreiber noch nicht bestätigt, keinem Sprint zugeordnet.
+- Kc-Tabelle (#3160) — danach.
+- Vermerk und Zurückholen im Pflege-Widget (F-24, R-21) — F-24 ist `draft` und ohne Sprint.
+- G-010 (Gießpause nach Prognoseregel aus REQ-005) — nicht gebaut; F-30 `acceptance-3` hält nur fest, dass ohne frischen Messwert nichts verschoben wird.
+- Ein Bilanz-Widget auf dem Dashboard — F-31 baut nur das Widget der Standort-Detailseite.
+- Andere Regenquellen als Home Assistant und ein Summieren von Einzelmessungen in Kamerplanter.
+- Bodenwasser-Bilanz für erdlose Kultur.
+
+## Risks
+
+- **Nicht startbar ohne F-29.** Zwei Betreiberantworten fehlen (siehe „Goal“). Die Antworten und die offenen Punkte der übrigen Features stehen in den Feature-Dateien unter „Offene Punkte“.
+- **Wertsatz unbestätigt.** Der Satz stammt von der Planung, nicht vom Betreiber.
+- **Parameter der Bilanz unbestätigt.** F-29 `acceptance-1` verlangt die Bestätigung der Review-Parameter vor dem ersten Code; die Schwelle von 10 mm im Widget (F-31 `acceptance-4`) ist ebenfalls ein Vorschlag.
+- **`device_class` des Helfers.** F-28 `acceptance-2` verlangt `device_class: precipitation`; welche Klasse der Tagessummen-Helfer des Betreibers trägt, ist nicht gemessen.
+- **Regen nach dem letzten Abruf des Tages.** Der Abruf läuft höchstens alle sechs Stunden; Regen zwischen dem letzten Abruf und Mitternacht geht mit einem Helfer, der um Mitternacht zurücksetzt, verloren (F-28, offener Punkt).
+- **Umfang.** F-29 hat zwölf Kriterien, F-30 neun über zwei Aufgaben-Erzeuger; eine Teilung ist nicht entschieden.
+
+## Review notes
+
+_Populated by `sprint-review` at closure._

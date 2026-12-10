@@ -1,48 +1,52 @@
 ---
 id: F-30
 title: Gießerinnerung nach gemessenem Regen verschieben
-status: draft
+status: ready
 roadmap_item: R-27
-sprint: null
+sprint: 6
 created: 2026-11-17
 ended: null
 verifies_sprint_value: acceptance-1
 consistency_check:
-  performed_at: 2026-11-27
-  agent_version: feature-consistency-reviewer@unknown
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@8ed73f4c1
   findings:
-    - kind: drift
-      target: src/backend/app/domain/services/care_reminder_service.py:852
-      resolution: revisit-after Betreiberentscheidung "Verschieben = Umterminieren (Stufe bleibt) oder neues Vorkommen (Stufe zurück)" + Edit acceptance-4
-      evidence: "_retime_care_task rechnet das Datum selbst über _compute_care_reschedule (:1028-1038, Anker letzte Bestätigung); es gibt keinen Weg, ein Zieldatum aus der Bilanz zu übergeben. RecurrenceEngine.next_occurrence(rule, after) (recurrence_engine.py:77) kennt kein DTSTART-Reseed."
-    - kind: drift
-      target: src/backend/app/domain/services/care_reminder_service.py:929
-      resolution: revisit-after Edit acceptance-5 (alle Umterminierer nennen)
-      evidence: "redetermine_open_care_task (only_if_changed) und update_profile (:751) rechnen den Termin aus der Bestätigung neu und würden eine Verschiebung zurücksetzen; der Verschiebe-Zustand ist nirgends gespeichert (Task-Modell task.py:132-207 ohne Feld für Vermerk oder Ursprungstermin)."
-    - kind: drift
-      target: src/backend/app/domain/services/care_reminder_service.py:1789
-      resolution: revisit-after Edit acceptance-1/-5
-      evidence: "_dashboard_entries leitet due_date und urgency aus der letzten Bestätigung ab, unabhängig von der Aufgabe; eine umterminierte Aufgabe bleibt im Pflege-Dashboard fällig. Hier sitzt auch die wirkungslose Unterdrückung (:1784)."
-    - kind: drift
-      target: spec/req/REQ-005_Hybrid-Sensorik.md:128
-      resolution: revisit-after Edit acceptance-3
-      evidence: "'Bei >5mm Regen in den nächsten 24h wird die Erinnerung unterdrückt' - im Care-Code gibt es keinen Prognose-Leser (Grep rain|precip|forecast in care_reminder_engine.py und care_reminder_service.py: nur der ET-Parameter). 'Bleibt unverändert' ist leer, der Test 'forecast rule unchanged' beweist nichts."
-    - kind: drift
-      target: src/backend/app/tasks/care_tasks.py:170
-      resolution: "revisit-after Betreiberentscheidung \"Geltungsbereich: auch Gießplan-Aufgaben?\""
-      evidence: "Pflanzen mit aktivem Gießplan bekommen keine Pflege-Gießaufgabe (plants_with_schedule :73); ihre Aufgaben erzeugt watering-generate-tasks-daily (tasks/__init__.py:501). Der Bedarf entsteht je Run (irrigation_tasks.py:100) - gerade Run-Pflanzen mit Gießplan erfasst F-30 nicht, Pflanzen ohne Run haben keinen Bedarf."
-    - kind: prior-art
-      target: src/backend/app/domain/services/watering_service.py:496
+    - kind: overlap
+      target: F-8
       resolution: proceed
-      evidence: "_latest_irrigation_demand_ml löst Pflanze -> Run -> neuester Bedarf auf (get_runs_for_plant, get_latest_for_run) - die Vorlage für die Zuordnung Erinnerung <-> Bedarf."
+      evidence: "F-8 acceptance-4 (unify-notification-propagation.md:56) verlangt, dass eine Engine-Neubestimmung die offene Aufgabe sofort umterminiert; F-30 acceptance-5 verlangt, dass redetermine_open_care_task (care_reminder_service.py:890-953) eine Verschiebung stehen lässt. Begründung in den Consistency notes."
+    - kind: overlap
+      target: F-24
+      resolution: revisit-after Edit acceptance-6 (Widget-Klausel nach F-24 verlegen)
+      evidence: "F-24 ist draft, R-21, sprint null (actionable-care-widgets.md:4-6); sein acceptance-2 (:67) kennt nur Bestätigen/Verschieben. Die Klausel 'Vermerk und Zurückholen im Pflege-Widget (F-24)' war in Sprint 6 nicht erfüllbar. Im selben Change aus acceptance-6 genommen."
+    - kind: drift
+      target: src/backend/app/tasks/watering_tasks.py:124
+      resolution: revisit-after Edit acceptance-8 (je Run, Zieltag, Benachrichtigungsweg)
+      evidence: "Gießplan-Aufgaben entstehen je Run und Tag (Name watering:{run}:{datum}, Dedup über den Namen :82-83/:124-125); eine umterminierte Aufgabe behält den alten Namen, am Zieltag legte der Erzeuger eine zweite an. escalate_overdue liest nur überfällige Gieß-Erinnerungen (notification_engine.py:327). Im selben Change nachgezogen."
     - kind: prior-art
-      target: src/backend/app/domain/services/notification_propagation_service.py:340
+      target: src/backend/app/domain/services/notification_propagation_service.py:359
       resolution: proceed
-      evidence: "sync_care_notification baut data mit festen Schlüsseln (plant_key, reminder_type, task_key, due_date, action_url); ein Vermerk in der Benachrichtigung braucht eine Erweiterung dieses einen Besitzers (Grenze 3)."
+      evidence: "Eskalationszeilen werden nur bei new_occurrence erledigt (:360-363), gekoppelt an _reset_escalation (:374-375). acceptance-4 braucht einen dritten Modus in diesem einen Besitzer."
     - kind: prior-art
-      target: scripts/check_recurrence_boundary.py:1
+      target: src/backend/app/domain/services/care_reminder_service.py:873
       resolution: proceed
-      evidence: "Der Scanner zu Gate (a) existiert (daneben check_notification_write_boundary.py, laut F-8 '0 offen'); der Test-Hook kann ihn nennen statt 'guard of F-10', das noch draft ist."
+      evidence: "_retime_care_task rechnet das Datum selbst, ohne Zieldatum-Parameter; Task (task.py:132-217) hat kein Feld für Vermerk, Ursprungstermin, Messtag. Von acceptance-4 und den Risiken gedeckt."
+    - kind: prior-art
+      target: scripts/check_recurrence_boundary.py:25
+      resolution: proceed
+      evidence: "Der Scanner zählt nur literale timedelta-Verschiebungen (:25-42); ein Zieldatum aus der Bilanz zählt er nie. 'Scanner green' beweist nichts, der Beleg ist der Service-Test. Hook im selben Change berichtigt."
+    - kind: prior-art
+      target: src/backend/app/tasks/weather_tasks.py:150
+      resolution: proceed
+      evidence: "_dispatch_followups (:150-166) kettet compute_irrigation_demand an; der Guard TENANT_WRITING_CHAINED_TASKS (:155-157) muss die neue Task kennen. Offen in acceptance-9: Verschiebung auch nach dem täglichen Sicherheitsnetz (tasks/__init__.py:770-772)."
+    - kind: drift
+      target: spec/req/REQ-037_Evapotranspiration-Bewaesserung.md:481
+      resolution: proceed
+      evidence: "acceptance-6 nannte nur §3.3 (:383) und §3.4 (:393, :397); das Szenario :481 ('wird unterdrückt') bliebe stehen. Im selben Change aufgenommen. G-010 steht in REQ-005 an :101, :130, :1946, :2053-2060."
+    - kind: drift
+      target: project/features/rain-deferred-watering-reminder.md:97
+      resolution: proceed
+      evidence: "Ältere Notizen (Prognoseregel 'stays as specified'; F-7-Reseed als Vertrag) widersprechen acceptance-3/-4; in diesem Abschnitt als überholt gekennzeichnet."
 ---
 
 ## Description
@@ -51,33 +55,38 @@ Hat es nachweislich geregnet, obwohl die Prognose trocken war, erinnert
 Kamerplanter heute trotzdem ans Gießen. Eine Unterdrückung bei gedecktem Bedarf
 ist zwar angelegt, bekommt aber nie Daten und wirkt deshalb nicht.
 
-Nach dieser Änderung verschiebt Kamerplanter eine fällige Gießerinnerung auf
-den ersten Tag, an dem die Bodenwasser-Bilanz (F-29) wieder Bedarf zeigt. Wegen
-gemessenem Regen geschieht das nur, wenn ein frischer Messwert (F-28) den
-Zeitraum abdeckt; die Verschiebung nach Prognose (REQ-005 G-010) bleibt
-unverändert. Die Erinnerung trägt einen Vermerk mit Menge und Quelle, und der
-Nutzer kann sie zurückholen. Die Verschiebung nutzt den Wiederholungsmechanismus
-der Pflegeerinnerungen und rechnet kein eigenes Datum.
+Nach dieser Änderung verschiebt Kamerplanter eine fällige Gießaufgabe auf den
+ersten Tag, an dem die Bodenwasser-Bilanz (F-29) wieder Bedarf zeigt, sobald
+ein frischer Messwert des Regenmessers (F-28) den Bedarf deckt. Verschoben wird
+dieselbe Aufgabe: Sie bekommt das neue Datum, behält ihre Eskalationsstufe, und
+bereits gesendete Überfällig-Hinweise werden erledigt. Das gilt für
+Pflege-Erinnerungen und für die Gießplan-Aufgaben der Runs. Die Aufgabe trägt
+einen Vermerk mit Menge und Quelle, und der Nutzer kann sie zurückholen. Die
+Verschiebung läuft im Anschluss an Wetterabruf und Bedarfsberechnung.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Nach gemessenem Regen, der den Bedarf deckt, ist die fällige Gießerinnerung auf den ersten Tag mit Bedarf verschoben, und ihr Vermerk nennt Menge und Quelle (z. B. „verschoben: 12 mm Regen, Netatmo“).
-- [ ] **acceptance-2** Der Nutzer kann eine verschobene Erinnerung zurückholen; sie ist danach wieder zum ursprünglichen Termin fällig und wird für denselben Regen nicht erneut verschoben.
-- [ ] **acceptance-3** Ohne frischen Messwert (F-29 acceptance-3) wird keine Erinnerung wegen gemessenem Regen verschoben; die Verschiebung nach Prognose (REQ-005 G-010) bleibt davon unberührt.
-- [ ] **acceptance-4** Die Verschiebung setzt die Wiederholung neu an wie das Schlummern in F-7 (neu gesetzte RRULE), rechnet kein eigenes Datum, benachrichtigt nur über `NotificationPropagationService`, ist nicht auf 7 Tage begrenzt und fließt nicht ins adaptive Lernen ein (ADR-008, REQ-022 §0).
-- [ ] **acceptance-5** Die bisher wirkungslose Unterdrückung (`care_reminder_engine.py:656`) ist durch die Verschiebung ersetzt; kein zweiter Pfad entscheidet über dieselbe Erinnerung.
-- [ ] **acceptance-6** REQ-037 §3.4 beschreibt Verschieben statt Unterdrücken; Beschriftungen (DE + EN) und Nutzerdoku beschreiben Verschieben und Zurückholen; Vermerk und Zurückholen erscheinen auch im Pflege-Widget (F-24).
+- [ ] **acceptance-1** Meldet der gebundene Regenmesser Regen, der den Bedarf deckt, obwohl die Prognose für den Tag keinen Regen nannte, ist die offene Gießaufgabe der betroffenen Pflanzen auf den ersten Tag mit Bedarf verschoben: Sie ist in der Aufgabenliste und im Pflege-Dashboard nicht mehr fällig, ihre Benachrichtigung trägt das neue Datum, und ihr Vermerk nennt Menge und Quelle (z. B. „verschoben: 12 mm Regen, Regenmesser“). Nachgewiesen ist das über die ganze Kette: vom Messwert aus Home Assistant über den `observed`-Datensatz (F-28) und die Bilanz (F-29) bis zur Aufgabe.
+- [ ] **acceptance-2** Der Nutzer kann eine verschobene Aufgabe zurückholen; sie ist danach wieder zum ursprünglichen Termin fällig und wird für den Regen desselben Messtags nicht erneut verschoben.
+- [ ] **acceptance-3** Ohne frischen Messwert (höchstens 6 Stunden alt, F-28 acceptance-3) wird keine Aufgabe wegen gemessenem Regen verschoben. Eine Verschiebung nach Prognose führt F-30 nicht ein; REQ-005 G-010 ist als nicht umgesetzt gekennzeichnet.
+- [ ] **acceptance-4** Die Verschiebung terminiert dieselbe Aufgabe um und legt kein neues Vorkommen an: Die Eskalationsstufe bleibt, bereits gesendete Überfällig-Hinweise werden erledigt, ohne die Stufe zurückzusetzen. Das Zieldatum kommt aus der Bilanz; benachrichtigt wird nur über `NotificationPropagationService`; die Verschiebung ist nicht auf 7 Tage begrenzt und fließt nicht ins adaptive Lernen ein (ADR-008, REQ-022 §0).
+- [ ] **acceptance-5** Kein zweiter Pfad entscheidet über dieselbe Aufgabe: Die bisher wirkungslose Unterdrückung im Pflege-Dashboard ist durch die Verschiebung ersetzt; eine Neuberechnung des Termins aus anderem Anlass (geändertes Pflegeprofil, Neubestimmung der offenen Aufgabe) hebt eine Verschiebung nicht auf, und das Pflege-Dashboard zeigt eine verschobene Aufgabe nicht als fällig.
+- [ ] **acceptance-6** REQ-037 beschreibt Verschieben statt Unterdrücken (§3.4 und das Szenario in §7), und der Verweis in §3.3 auf eine nicht vorhandene Funktion ist berichtigt; Beschriftungen (DE + EN) und Nutzerdoku beschreiben Verschieben und Zurückholen.
 - [ ] **acceptance-7** Eine wegen Regen übersprungene Zonen-Runde (GP-FR-117) und eine verschobene Beet-Erinnerung widersprechen sich nicht: Die verschobene Erinnerung bleibt verschoben, die Runde bleibt dokumentiert.
+- [ ] **acceptance-8** Auch die Gießplan-Aufgabe eines Runs wird verschoben und kann zurückgeholt werden: Nach deckendem, gemessenem Regen hat der Run bis zum ersten Tag mit Bedarf keine fällige Gießaufgabe, und am Zieltag steht die verschobene Aufgabe allein, ohne eine zweite daneben. Diese Aufgaben kennen keine Eskalationsstufe; der Teil von acceptance-4 dazu gilt für sie nicht.
+- [ ] **acceptance-9** Die Verschiebung läuft im Anschluss an Wetterabruf und Bedarfsberechnung und nicht erst im täglichen Pflege-Lauf; nach einem von Hand gestarteten Wetterabruf (F-13) ist sie sichtbar, ohne dass der Nutzer auf den nächsten Tag wartet.
 
 ## Test hooks
 
-- **acceptance-1** — service test: measured rain covers demand → reminder deferred with annotation; E2E on the reminder list — pending
-- **acceptance-2** — service + vitest: restore, no re-deferral for the same rainfall — pending
-- **acceptance-3** — service tests: stale / missing measurement → no measured deferral; forecast rule unchanged — pending
-- **acceptance-4** — unit test of the RRULE reseed; guard of F-10 gate (a) green; no ADAPTIVE_* write — pending
-- **acceptance-5** — guard/test: the engine's suppression input removed or fed by the deferral only — pending
-- **acceptance-6** — spec diff + i18n completeness + `mkdocs build --strict` + vitest on the care widget — pending
+- **acceptance-1** — integration test across F-28 to F-30: stubbed HA client reading → `observed` record → balance → retimed task whose `care.watering` notification carries the new date and which is no longer due in the care dashboard although the forecast said 0 mm; E2E on the task list — pending
+- **acceptance-2** — service + vitest: restore to the stored original date, no re-deferral for the same measurement day — pending
+- **acceptance-3** — service tests: stale / missing measurement → no deferral; spec diff of REQ-005 (G-010 marked as not built) — pending
+- **acceptance-4** — service tests: same task key before and after, escalation level unchanged, sent overdue rows settled without a level reset, target date taken from the balance, no ADAPTIVE_* write (the proof is the service test; `scripts/check_recurrence_boundary.py` counts literal timedelta shifts only and stays green either way) — pending
+- **acceptance-5** — service tests: `redetermine_open_care_task` and `update_profile` keep a deferral; `_dashboard_entries` does not list a deferred task as due; guard/test that the engine's suppression input is removed or fed by the deferral only — pending
+- **acceptance-6** — spec diff (REQ-037 §3.3, §3.4, scenario at `:481`) + i18n completeness + `mkdocs build --strict` — pending
 - **acceptance-7** — service test combining a skipped zone round and a deferred bed reminder — pending
+- **acceptance-8** — service tests on a run with an active watering plan (`watering_tasks.py`, task name `watering:{run}:{date}`): deferred, restored, not regenerated for the deferred period, and no second task on the target day — pending
+- **acceptance-9** — task-chain test: fetch → `compute_irrigation_demand` → deferral dispatched; manual fetch triggers the same chain — pending
 
 ## Consistency notes
 
@@ -208,9 +217,69 @@ A fits acceptance-2 (the same task, the original date restorable). B fails witho
 4. Word acceptance-1 as a proof of the chain.
 5. Name the trigger time.
 
+### Re-run 2026-12-10
+
+Lauf von `feature-consistency-reviewer@8ed73f4c1` gegen den Arbeitsstand auf `8ed73f4c1` (origin/develop) mit den ungespeicherten Planungsänderungen dieses Tages; ausgelöst von der Planungssitzung, nur lesend, kein Test gelaufen. Der Agent meldet, dass `spec/project/feature/` im Repository fehlt; er folgte dem Auftrag und seinem festen Vokabular. Fundstellen sind die des Agenten; „belegt“ heißt: vom Agenten an der genannten Stelle gelesen, „nicht belegt“: von ihm ausdrücklich nicht geprüft.
+
+Auslöser: Beschreibung, Kriterien (jetzt acceptance-1 bis -9) und Hooks sind am 2026-12-10 nach den Entscheidungen vom 2026-11-27 abends neu gefasst. **Verdikt des Agenten: zwei Blocker für `ready`, keine offene Betreiberentscheidung.** Beide sind in diesem Change behoben: die Begründung der Überschneidung mit F-8 (unten) und die Widget-Klausel, die an F-24 hing (aus acceptance-6 genommen).
+
+**Überholt.** Zwei ältere Absätze dieser Notizen gelten nicht mehr: „die Prognoseregel bleibt wie spezifiziert“ (G-010 ist nicht gebaut, acceptance-3) und der RRULE-Reseed aus F-7 als Vertrag der Verschiebung (entschieden ist das Umterminieren derselben Aufgabe, acceptance-4).
+
+**Überschneidung mit F-8 (proceed).** Belegt: F-8 acceptance-4 (`unify-notification-propagation.md:56`, `done`) verlangt, dass eine Neubestimmung durch die Engine die offene Aufgabe sofort umterminiert; `redetermine_open_care_task` steht in `care_reminder_service.py:890-953`. Begründung: F-30 hebt diese Regel nicht auf, sondern schränkt sie für eine Aufgabe ein, die wegen gemessenem Regen verschoben ist — sie bleibt verschoben, bis der Nutzer sie zurückholt oder der Zieltag erreicht ist (acceptance-5). Für jede andere Aufgabe gilt F-8 unverändert; der Test zu acceptance-5 hält beide Fälle fest.
+
+**Überschneidung mit F-24 (durch Edit erledigt).** Belegt: F-24 ist `draft`, R-21, ohne Sprint (`actionable-care-widgets.md:4-6`). Die Klausel zum Pflege-Widget steht jetzt unter „Offene Punkte“ und gehört in F-24.
+
+**Schicksal der acht Befunde vom 2026-11-27.** Kein Zieldatum (`:852`, jetzt `:843-888`): durch Entscheidung und acceptance-4 gelöst. Andere Umterminierer (`:929`): durch acceptance-5 gelöst; der dritte Aufrufer `:805` ist nicht eigens genannt. Pflege-Dashboard (`:1789`, jetzt `:1786-1853`, toter Parameter `:1822`): durch acceptance-1/-5 gelöst. G-010 (`REQ-005:128`, jetzt `:130`): durch acceptance-3 gelöst; bauen oder streichen bleibt offen. Gießplan-Aufgaben (`care_tasks.py:170`): entschieden (acceptance-8), ersetzt durch den Befund zu `watering_tasks.py:124`. `watering_service.py:496`: vom Agenten nicht erneut gelesen (nicht belegt). Ein Besitzer der Benachrichtigung (`:340-346`): gilt weiter. Scanner (`check_recurrence_boundary.py`): Hook berichtigt.
+
+**acceptance-1 und der Sprintwert.** Nach dem Agenten trägt acceptance-1 den Sprintwert für Pflege-Erinnerungen: Kette HA → `observed` → Bilanz → Aufgabe, trockene Prognose, Dashboard und Benachrichtigung sind genannt. Einschränkungen: prüfbar nur, wenn F-28 und F-29 im selben Sprint landen; Run-Pflanzen mit Gießplan deckt erst acceptance-8.
+
+**Vom Agenten nicht geprüft (nicht belegt).** `watering_service.py:496`, der Zonen-Service, `REQ-053:133/142`, der Volltext von ADR-008, die Doku-Inhalte, und ob im Frontend schon ein Pflege-Widget existiert.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-11-27
+  agent_version: feature-consistency-reviewer@unknown
+  findings:
+    - kind: drift
+      target: src/backend/app/domain/services/care_reminder_service.py:852
+      resolution: revisit-after Betreiberentscheidung "Verschieben = Umterminieren (Stufe bleibt) oder neues Vorkommen (Stufe zurück)" + Edit acceptance-4
+      evidence: "_retime_care_task rechnet das Datum selbst über _compute_care_reschedule (:1028-1038, Anker letzte Bestätigung); es gibt keinen Weg, ein Zieldatum aus der Bilanz zu übergeben. RecurrenceEngine.next_occurrence(rule, after) (recurrence_engine.py:77) kennt kein DTSTART-Reseed."
+    - kind: drift
+      target: src/backend/app/domain/services/care_reminder_service.py:929
+      resolution: revisit-after Edit acceptance-5 (alle Umterminierer nennen)
+      evidence: "redetermine_open_care_task (only_if_changed) und update_profile (:751) rechnen den Termin aus der Bestätigung neu und würden eine Verschiebung zurücksetzen; der Verschiebe-Zustand ist nirgends gespeichert (Task-Modell task.py:132-207 ohne Feld für Vermerk oder Ursprungstermin)."
+    - kind: drift
+      target: src/backend/app/domain/services/care_reminder_service.py:1789
+      resolution: revisit-after Edit acceptance-1/-5
+      evidence: "_dashboard_entries leitet due_date und urgency aus der letzten Bestätigung ab, unabhängig von der Aufgabe; eine umterminierte Aufgabe bleibt im Pflege-Dashboard fällig. Hier sitzt auch die wirkungslose Unterdrückung (:1784)."
+    - kind: drift
+      target: spec/req/REQ-005_Hybrid-Sensorik.md:128
+      resolution: revisit-after Edit acceptance-3
+      evidence: "'Bei >5mm Regen in den nächsten 24h wird die Erinnerung unterdrückt' - im Care-Code gibt es keinen Prognose-Leser (Grep rain|precip|forecast in care_reminder_engine.py und care_reminder_service.py: nur der ET-Parameter). 'Bleibt unverändert' ist leer, der Test 'forecast rule unchanged' beweist nichts."
+    - kind: drift
+      target: src/backend/app/tasks/care_tasks.py:170
+      resolution: "revisit-after Betreiberentscheidung \"Geltungsbereich: auch Gießplan-Aufgaben?\""
+      evidence: "Pflanzen mit aktivem Gießplan bekommen keine Pflege-Gießaufgabe (plants_with_schedule :73); ihre Aufgaben erzeugt watering-generate-tasks-daily (tasks/__init__.py:501). Der Bedarf entsteht je Run (irrigation_tasks.py:100) - gerade Run-Pflanzen mit Gießplan erfasst F-30 nicht, Pflanzen ohne Run haben keinen Bedarf."
+    - kind: prior-art
+      target: src/backend/app/domain/services/watering_service.py:496
+      resolution: proceed
+      evidence: "_latest_irrigation_demand_ml löst Pflanze -> Run -> neuester Bedarf auf (get_runs_for_plant, get_latest_for_run) - die Vorlage für die Zuordnung Erinnerung <-> Bedarf."
+    - kind: prior-art
+      target: src/backend/app/domain/services/notification_propagation_service.py:340
+      resolution: proceed
+      evidence: "sync_care_notification baut data mit festen Schlüsseln (plant_key, reminder_type, task_key, due_date, action_url); ein Vermerk in der Benachrichtigung braucht eine Erweiterung dieses einen Besitzers (Grenze 3)."
+    - kind: prior-art
+      target: scripts/check_recurrence_boundary.py:1
+      resolution: proceed
+      evidence: "Der Scanner zu Gate (a) existiert (daneben check_notification_write_boundary.py, laut F-8 '0 offen'); der Test-Hook kann ihn nennen statt 'guard of F-10', das noch draft ist."
+```
+
 ## Risks
 
-- Assumption A2: reuses the existing care-reminder scheduling (REQ-022) within the ADR-008 boundaries.
+- Nutzt die vorhandene Terminierung der Pflege-Erinnerungen (REQ-022) innerhalb der Grenzen von ADR-008; der Verschiebe-Zustand (Vermerk, ursprünglicher Termin, Messtag) braucht einen Platz an der Aufgabe, den es heute nicht gibt.
+- Mit den Gießplan-Aufgaben der Runs verschiebt F-30 einen zweiten Aufgaben-Erzeuger; der Umfang reicht über die Pflege-Erinnerungen hinaus.
 
 ## References
 
@@ -225,6 +294,8 @@ A fits acceptance-2 (the same task, the original date restorable). B fails witho
 
 ## Offene Betreiberentscheidungen (Re-run 2026-11-27)
 
+_Entschieden am 2026-11-27 abends; siehe „Betreiberentscheidungen 2026-11-27 (abends)“ am Ende dieser Datei. Der Text unten bleibt als Stand vor der Entscheidung stehen._
+
 F-30 ist auf beide Entscheidungen blockiert.
 
 - **(1) Verschieben = dieselbe Aufgabe umterminieren oder ein neues Vorkommen?** Heute gibt es beide Wege, aber keinen, der ein Zieldatum aus der Bilanz annimmt (`care_reminder_service.py:852`, `:1028-1038`); ein Verschiebe-Zustand wird nirgends gespeichert (`task.py:132-207`).
@@ -234,3 +305,20 @@ F-30 ist auf beide Entscheidungen blockiert.
 - **(2) Geltungsbereich: nur Pflege-Erinnerungen oder auch Gießplan-Aufgaben der Runs?** Heute bekommen Pflanzen mit aktivem Gießplan keine Pflege-Gießaufgabe (`care_tasks.py:73`, `:170`); ihre Aufgaben erzeugt `watering-generate-tasks-daily` (`tasks/__init__.py:501`). Der Bedarf entsteht je Run (`irrigation_tasks.py:100`).
   - **Nur Pflege-Erinnerungen:** Gerade Run-Pflanzen mit Gießplan erfasst F-30 nicht, und Pflanzen ohne Run haben keinen Bedarf — die Verschiebung träfe kaum eine Aufgabe.
   - **Auch Gießplan-Aufgaben:** F-30 muss einen zweiten Aufgaben-Erzeuger verschieben; der Umfang wächst über die Pflege-Erinnerungen (REQ-022) hinaus.
+
+## Betreiberentscheidungen 2026-11-27 (abends)
+
+Aus dem Kommentar des Betreibers in Issue #3002:
+
+- **Dieselbe Aufgabe wird umterminiert** (kein neues Vorkommen); die Eskalationsstufe bleibt (acceptance-4).
+- **Bereits gesendete Überfällig-Hinweise werden erledigt, ohne die Stufe zurückzusetzen** (acceptance-4).
+- **Gießplan-Aufgaben der Runs gehören dazu** (acceptance-8).
+
+## Offene Punkte (Stand 2026-12-10)
+
+Keine offene Betreiberentscheidung blockiert den Start von F-30; es setzt F-28 und F-29 voraus.
+
+- **G-010 (acceptance-3).** REQ-005 G-010 beschreibt eine Unterdrückung nach Prognose, die im Code nicht existiert. Diese Datei kennzeichnet sie als nicht umgesetzt und baut sie nicht. Ob sie gebaut oder gestrichen werden soll, ist nicht entschieden.
+- **Pflege-Widget (F-24).** Vermerk und Zurückholen im Pflege-Widget standen bis zum 2026-12-10 in acceptance-6. F-24 ist `draft` und keinem Sprint zugeordnet; die Klausel ist deshalb aus F-30 genommen und gehört in F-24, sobald es geplant wird.
+- **Tägliches Sicherheitsnetz (acceptance-9).** Ob die Verschiebung auch nach dem täglichen Lauf der Bedarfsberechnung (`tasks/__init__.py:770-772`) läuft, sagt das Kriterium nicht.
+- **Umfang.** Neun Kriterien über zwei Aufgaben-Erzeuger; eine Teilung in „Pflege-Erinnerungen“ und „Gießplan-Aufgaben“ ist möglich.

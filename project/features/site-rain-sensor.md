@@ -1,48 +1,52 @@
 ---
 id: F-28
 title: Gemessener Regen neben der Prognose
-status: draft
+status: ready
 roadmap_item: R-27
-sprint: null
+sprint: 6
 created: 2026-11-17
 ended: null
 verifies_sprint_value: null
 consistency_check:
-  performed_at: 2026-11-27
-  agent_version: feature-consistency-reviewer@unknown
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@8ed73f4c1
   findings:
     - kind: drift
-      target: src/backend/app/tasks/weather_tasks.py:233
-      resolution: revisit-after Betreiberentscheidung "Wo und wie oft wird die Roh-Entität gelesen" (nach der Messung der Entität)
-      evidence: "Die REQ-046-Bindung wird nur in resolve_daily beim Abruf gelesen (Intervall >= 6 h); der Adapter liest einen Momentanwert (adapter :133-136, get_state) und HaClient hat keine History-Methode (ha_client.py :90-178). Eine Tagessumme aus Stunden-/Momentanwerten ist so nicht bildbar."
+      target: src/backend/app/domain/services/environment_snapshot_service.py:496
+      resolution: revisit-after Edit acceptance-7
+      evidence: "Der Snapshot liest gezielt den frischesten is_current_conditions-Datensatz (:496-505), den nur HA-Modus B schreibt; Frost (frost_warning_engine.py:143-144) und Saison-Signal (season_signal_resolver.py:115) werten dessen temp_min_c mit. 'Dasselbe Ergebnis wie ohne ihn' gilt nur für einen reinen Regen-Datensatz. Im selben Change eingeengt."
+    - kind: drift
+      target: src/backend/app/data_access/external/home_assistant_weather_adapter.py:150
+      resolution: proceed
+      evidence: "forecast_date=today_utc() ist laut Kommentar :138-146 bewusst (#858); acceptance-4 verlangt 'festgelegt und dokumentiert' ohne beobachtbare Regel. Ein Abruf zwischen lokaler und UTC-Mitternacht ersetzte die Tagessumme per Upsert durch den zurückgesetzten Helferwert - Entwurfsarbeit der Umsetzung."
     - kind: prior-art
-      target: src/backend/app/tasks/sensor_ingestion_tasks.py:12
-      resolution: revisit-after dieselbe Entscheidung
-      evidence: "ingest_ha_readings liest alle 5 min jede Sensor-Entität mit Freigabe-Prüfung nach TimescaleDB (Beat tasks/__init__.py:628-632, nur bei timescaledb_enabled); Sensor.site_key bindet an den Standort (models/sensor.py:16). Zweiter vorhandener Bindungsweg neben weather_source_configs."
+      target: src/backend/app/domain/services/weather_source_resolver.py:203
+      resolution: proceed
+      evidence: "'if forecasts: return forecasts' - die erste nicht-leere Quelle gewinnt; Modus B liefert immer genau einen Datensatz (Adapter :147-163). Die Naht für acceptance-1/-5/-6."
     - kind: drift
-      target: src/backend/app/tasks/irrigation_tasks.py:80
-      resolution: revisit-after Edit acceptance-3 (Auswahl je Feld)
-      evidence: "forecast.temp_min_c is None -> skipped; ein Regen-only-observed-Datensatz neben der Prognose kann als exact[0] gewählt werden, dann entsteht für den Standort gar kein Bedarf."
+      target: src/backend/app/tasks/irrigation_tasks.py:181
+      resolution: proceed
+      evidence: "'return exact[0]' und der Skip bei temp_min_c None (:80) stehen unverändert; find_by_site filtert keine Quelle (weather_forecast_repository.py:60-66). acceptance-3 deckt alle drei Punkte."
+    - kind: prior-art
+      target: src/backend/app/domain/services/weather_source_service.py:263
+      resolution: revisit-after Messung der device_class des HA-Helfers
+      evidence: "_require_granted_ha_entities prüft nur die Freigabe; die Datei enthält kein device_class. ha_client.py:106/:158 liefert das Attribut, irrigation_zone_service.py:376-398 ist die Vorlage."
+    - kind: overlap
+      target: F-29
+      resolution: proceed
+      evidence: "soil-water-balance.md acceptance-3 wiederholt die 6-h-Regel von F-28 acceptance-3 und ergänzt abgeschlossene Tage; acceptance-10 nimmt Gewächshaus und Balkon vom Regen aus. Begründung in den Consistency notes."
+    - kind: overlap
+      target: F-13
+      resolution: proceed
+      evidence: "Intervall mindestens 6 h (weather-fetch-scheduling.md:79, done); der Bedarf wird direkt nach dem Abruf angestoßen (weather_tasks.py:166). Begründung in den Consistency notes."
     - kind: drift
-      target: src/backend/app/domain/services/sensor_service.py:461
-      resolution: revisit-after Edit (neues Kriterium zu den übrigen Lesern)
-      evidence: "get_site_weather_forecast gibt jeden Datensatz im Horizont aus; mit observed + forecast am selben Tag zeigt das WeatherForecastWidget zwei Zeilen. Weitere Leser: frost_forecast.py:44, season_signal_resolver.py:113, environment_snapshot_service.py:488."
-    - kind: drift
-      target: src/backend/app/domain/engines/tenant_export_engine.py:430
-      resolution: revisit-after Edit acceptance-5
-      evidence: "REDACTED_FIELDS['weather_source_configs'] = ('sources.config.api_key_ref',) - die HA-Entitäts-IDs des sensor_mapping reisen heute im Mandanten-Export mit; 'weiterhin weglassen' trifft nicht zu."
-    - kind: drift
-      target: src/backend/app/data_access/external/home_assistant_weather_adapter.py:131
-      resolution: revisit-after Edit acceptance-2
-      evidence: "logger.warning('ha_weather_invalid_sensor_id', entity_id=entity_id) (auch :88) - 'die Entitäts-ID erscheint in keinem Log' gilt heute nicht."
-    - kind: drift
-      target: project/features/site-rain-sensor.md:69
-      resolution: revisit-after Edit acceptance-1/-2/-3/-4
-      evidence: "acceptance-1 'ein späterer Messwert ersetzt den früheren' und Risiko A1 widersprechen der Entscheidung :117 (Summe selbst bilden); acceptance-3 verweist auf die 'Frischeregel von F-29', obwohl F-28 zuerst kommt und die 6 h fest sind (:118)."
-    - kind: drift
-      target: src/backend/app/common/enums.py:482
-      resolution: revisit-after Edit (Standorttypen)
-      evidence: "WEATHER_RELEVANT_SITE_TYPES = {OUTDOOR, GREENHOUSE, BALCONY}; das Feature nennt nur Outdoor und Gewächshaus."
+      target: spec/req/REQ-046_Wetterdienst-Datenquellen.md:379
+      resolution: proceed
+      evidence: "'erste erfolgreiche Quelle gewinnt' - acceptance-6 passt §3.5 an. :460 nennt für den Abschnitt 'Wetterquelle' nur outdoor/greenhouse; SiteDetailPage.tsx:121 und acceptance-1 kennen Balkon."
+    - kind: prior-art
+      target: src/backend/app/domain/models/garden_plan_import.py:31
+      resolution: proceed
+      evidence: "ALWAYS_DROPPED_FIELDS nennt keine Wetterfelder; der Plan-Export trägt die Wetterquelle gar nicht. acceptance-5 ist dort heute trivial erfüllt, der Test ist ein Pin."
 ---
 
 ## Description
@@ -55,28 +59,33 @@ greift der Gießbedarf zufällig einen davon.
 
 Nach dieser Änderung speichert Kamerplanter den gemessenen Regen **neben** der
 Prognose: Die öffentliche Quelle liefert weiter die Vorhersage, die gebundene
-HA-Entität den gemessenen Tageswert mit Herkunft. Der Gießbedarf wählt je Tag
-eindeutig zwischen gemessen und vorhergesagt. Die Rollen bleiben wie heute: Die
-Leitung setzt die Wetterquelle des Standorts, das Auflisten von HA-Entitäten
-braucht die Admin-Zuständigkeit `technical`.
+HA-Entität die gemessene Tagessumme mit Herkunft. Die Tagessumme bildet der
+Betreiber als Helfer in Home Assistant; Kamerplanter liest weiter einen
+Tageswert und summiert nicht selbst. Home Assistant ist die einzige
+Regenquelle. Der Gießbedarf wählt je Tag eindeutig: den Regen aus der Messung,
+Temperatur, Feuchte und Wind aus der Prognose. Die Rollen bleiben wie heute:
+Die Leitung setzt die Wetterquelle des Standorts, das Auflisten von
+HA-Entitäten braucht die Admin-Zuständigkeit `technical`.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Ist an einem Outdoor- oder Gewächshaus-Standort eine HA-Niederschlags-Entität gebunden und eine öffentliche Prognosequelle aktiv, liegen für einen Tag beide Datensätze vor (`observed` und `forecast`); ein späterer Messwert desselben Tages ersetzt den früheren.
-- [ ] **acceptance-2** Das Binden folgt den bestehenden Regeln: nur Leitung (REQ-049 §2.10), nur freigegebene Entitäten (sonst 422; im Light-Modus wird die Entität beim Binden freigegeben, REQ-005 §4c), nur `device_class: precipitation`; die Entitäts-ID erscheint in keinem Log.
-- [ ] **acceptance-3** Für einen Tag mit `observed`- und `forecast`-Datensatz liefert die Auswahl für den Gießbedarf deterministisch den Messwert, sofern er die Frischeregel von F-29 erfüllt, sonst die Prognose.
-- [ ] **acceptance-4** Die Tagesgrenze des gemessenen Werts ist festgelegt und dokumentiert (lokaler Tag des Standorts gegenüber UTC-Tagen der Prognose, §12a / #858).
-- [ ] **acceptance-5** Ist HA nicht erreichbar oder liefert die Entität keinen Zahlwert, wird kein Messwert geschrieben; die Prognose wird unverändert geholt. Plan- und Mandanten-Export lassen die Entitäts-ID weiterhin weg.
-- [ ] **acceptance-6** REQ-046 (Messwert neben Prognose) ist nachgezogen; die Nutzerdoku `weather-services.md` (DE + EN) beschreibt den Regenmesser neben der Prognose.
+- [ ] **acceptance-1** Ist an einem wetterrelevanten Standort (Outdoor, Gewächshaus, Balkon) eine HA-Niederschlags-Entität gebunden und eine öffentliche Prognosequelle aktiv, liegen für einen Tag beide Datensätze vor (`observed` und `forecast`). Der Messwert ist die Tagessumme, die die Entität liefert; ein späterer Abruf desselben Tages ersetzt den früheren. Kamerplanter summiert nicht selbst.
+- [ ] **acceptance-2** Das Binden folgt den bestehenden Regeln: nur Leitung (REQ-049 §2.10), nur freigegebene Entitäten (sonst 422; im Light-Modus wird die Entität beim Binden freigegeben, REQ-005 §4c), nur `device_class: precipitation` (sonst 422). Die Entitäts-ID erscheint in keinem Log, auch nicht in den Warnungen des Wetter-Adapters, die sie heute nennen.
+- [ ] **acceptance-3** Für einen Tag mit `observed`- und `forecast`-Datensatz nimmt der Gießbedarf den Niederschlag aus dem Messwert und Temperatur, Feuchte und Wind aus der Prognose. Für den laufenden Tag gilt der Messwert nur, wenn er höchstens 6 Stunden alt ist, sonst die Prognose. Ein Standort, dessen Messwert keine Temperatur trägt, verliert seinen Bedarf dadurch nicht; Datensätze einer nicht mehr aktiven Quelle werden nicht gewählt.
+- [ ] **acceptance-4** Der Messwert zählt für den lokalen Tag des Standorts (`Site.timezone`). Wie dieser Tag den UTC-Tagen der Prognose zugeordnet wird, ist festgelegt und dokumentiert (§12a / #858).
+- [ ] **acceptance-5** Ist HA nicht erreichbar oder liefert die Entität keinen Zahlwert, wird kein Messwert geschrieben; die Prognose wird unverändert geholt. Der Plan-Export lässt die Entitäts-ID weiterhin weg.
+- [ ] **acceptance-6** REQ-046 beschreibt den Messwert neben der Prognose (§3.5 „die erste erfolgreiche Quelle gewinnt“ ist angepasst) und Home Assistant als einzige Regenquelle; die Nutzerdoku zu den Wetterquellen (DE + EN) beschreibt den Regenmesser neben der Prognose und was der Tagessummen-Helfer in Home Assistant liefern muss (Millimeter, Rücksetzen um die lokale Mitternacht).
+- [ ] **acceptance-7** Die übrigen Leser der Wetterdaten zeigen je Tag weiter genau einen Wert je Größe: Das Vorhersage-Widget zeigt eine Zeile je Tag (den Regen mit seiner Herkunft), und Frostwarnung, Saison-Signal und Umgebungs-Snapshot liefern mit einem zusätzlichen `observed`-Datensatz, der nur Regen trägt, dasselbe Ergebnis wie ohne ihn.
 
 ## Test hooks
 
-- **acceptance-1** — repository/integration test: observed + forecast per (site, day), same-day overwrite — pending
-- **acceptance-2** — API tests: non-lead 403, ungranted 422, light-mode admit, wrong device_class 422, no entity id in logs — pending
-- **acceptance-3** — unit tests of the day selection (fresh observed, stale observed, forecast only) — pending
-- **acceptance-4** — unit test around local midnight vs. UTC — pending
-- **acceptance-5** — unit test: HA error / non-numeric state → no observed record, forecast still written — pending
+- **acceptance-1** — repository/integration test: observed + forecast per (site, day), same-day overwrite, all three weather-relevant site types; no summing code path — pending
+- **acceptance-2** — API tests: non-lead 403, ungranted 422, light-mode admit, wrong device_class 422; log capture: no entity id in any record of the weather adapter (`home_assistant_weather_adapter.py`) — pending
+- **acceptance-3** — unit tests of the day selection per field (fresh observed, stale observed, forecast only, rain-only observed record beside a forecast, record of an inactive source) — pending
+- **acceptance-4** — unit test around local midnight vs. UTC for a site with a non-UTC `timezone` — pending
+- **acceptance-5** — unit test: HA error / non-numeric state → no observed record, forecast still written; plan-export test — pending
 - **acceptance-6** — spec diff review + `mkdocs build --strict` — pending
+- **acceptance-7** — service/unit tests of the four readers with a rain-only observed record + forecast on one day; vitest on `WeatherForecastWidget` — pending
 
 ## Consistency notes
 
@@ -200,9 +209,67 @@ consistency_check:
 7. Site types.
 8. Delete risk A1.
 
+### Re-run 2026-12-10
+
+Lauf von `feature-consistency-reviewer@8ed73f4c1` gegen den Arbeitsstand auf `8ed73f4c1` (origin/develop) mit den ungespeicherten Planungsänderungen dieses Tages; ausgelöst von der Planungssitzung, nur lesend, kein Test gelaufen. Der Agent meldet, dass `spec/project/feature/` im Repository fehlt; er folgte dem Auftrag und seinem festen Vokabular. Fundstellen sind die des Agenten; „belegt“ heißt: vom Agenten an der genannten Stelle gelesen, „nicht belegt“: von ihm ausdrücklich nicht geprüft.
+
+Auslöser: Beschreibung, Kriterien (jetzt acceptance-1 bis -7) und Hooks sind am 2026-12-10 nach den Entscheidungen vom 2026-11-27 abends neu gefasst. **Verdikt des Agenten: keine Blocker für `ready`; kein Kriterium hängt an einer offenen Betreiberentscheidung.**
+
+**Schicksal der acht Befunde vom 2026-11-27.** Summierung (`weather_tasks.py:233`) und zweiter Bindungsweg (`sensor_ingestion_tasks.py:12`): überholt durch die Abendentscheidung (Helfer in Home Assistant, HA als einzige Quelle); die zweite Datei hat der Agent nicht erneut gelesen (nicht belegt). Auswahl je Feld (`irrigation_tasks.py:80`): im Kriterium gelöst (acceptance-3), Code unverändert. Übrige Leser (`sensor_service.py:461`, jetzt `:454-473`): durch acceptance-7 gelöst. Mandanten-Export (`tenant_export_engine.py:430`, jetzt `:438`): für das Kriterium gelöst, acceptance-5 nennt nur noch den Plan-Export; die Frage steht unter „Offene Punkte“. Log (Adapter `:131`): gelöst, acceptance-2 nennt die Warnungen; die Zeilen `:88` und `:131` stehen noch. Kriterien gegen die Entscheidung (`:69`): gelöst. Standorttypen (`enums.py:482`, jetzt `:495`): gelöst.
+
+**Überschneidung mit F-29 (proceed).** Belegt: F-29 acceptance-3 nennt dieselbe 6-Stunden-Regel für den laufenden Tag. Begründung: F-28 legt die Auswahl je Feld für den heutigen Bedarf fest und kommt zuerst; F-29 übernimmt die Regel in die mehrtägige Bilanz und ergänzt abgeschlossene Tage und die Herkunft je Tag. Die Regel wird einmal gebaut (F-28) und in F-29 wiederverwendet, nicht zweimal. Bis F-29 landet, mindert gemessener Regen den Bedarf auch unter Glas — ein Zwischenzustand innerhalb des Sprints, kein Widerspruch.
+
+**Überschneidung mit F-13 (proceed).** Belegt: F-13 ist `done`, das Abrufintervall beträgt mindestens 6 Stunden, und der Bedarf wird direkt nach dem Abruf angestoßen (`weather_tasks.py:166`). Begründung: F-28 ändert den Takt nicht; die Folge für den abgeschlossenen Tag steht als Risiko und offener Punkt in dieser Datei.
+
+**Im selben Change eingearbeitet.** acceptance-7 ist auf einen Messdatensatz eingeengt, der nur Regen trägt: Trägt das Mapping auch Temperatur oder Feuchte, ist es gewollt, dass Snapshot, Frost und Saison-Signal den gemessenen Wert sehen.
+
+**Vom Agenten nicht geprüft (nicht belegt).** Ob `HaClient.get_state` bei einem Nicht-Zahlwert `None` liefert (acceptance-5); der Inhalt der Nutzerdoku (nur `docs/de/user-guide/weather-sources.md` hat HA-Treffer, EN nicht gelesen); die Fundstelle „§12a“ aus acceptance-4 (kein Treffer in REQ-046); REQ-037 und REQ-049 nur per Suche; welche `device_class` der Helfer des Betreibers trägt.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-11-27
+  agent_version: feature-consistency-reviewer@unknown
+  findings:
+    - kind: drift
+      target: src/backend/app/tasks/weather_tasks.py:233
+      resolution: revisit-after Betreiberentscheidung "Wo und wie oft wird die Roh-Entität gelesen" (nach der Messung der Entität)
+      evidence: "Die REQ-046-Bindung wird nur in resolve_daily beim Abruf gelesen (Intervall >= 6 h); der Adapter liest einen Momentanwert (adapter :133-136, get_state) und HaClient hat keine History-Methode (ha_client.py :90-178). Eine Tagessumme aus Stunden-/Momentanwerten ist so nicht bildbar."
+    - kind: prior-art
+      target: src/backend/app/tasks/sensor_ingestion_tasks.py:12
+      resolution: revisit-after dieselbe Entscheidung
+      evidence: "ingest_ha_readings liest alle 5 min jede Sensor-Entität mit Freigabe-Prüfung nach TimescaleDB (Beat tasks/__init__.py:628-632, nur bei timescaledb_enabled); Sensor.site_key bindet an den Standort (models/sensor.py:16). Zweiter vorhandener Bindungsweg neben weather_source_configs."
+    - kind: drift
+      target: src/backend/app/tasks/irrigation_tasks.py:80
+      resolution: revisit-after Edit acceptance-3 (Auswahl je Feld)
+      evidence: "forecast.temp_min_c is None -> skipped; ein Regen-only-observed-Datensatz neben der Prognose kann als exact[0] gewählt werden, dann entsteht für den Standort gar kein Bedarf."
+    - kind: drift
+      target: src/backend/app/domain/services/sensor_service.py:461
+      resolution: revisit-after Edit (neues Kriterium zu den übrigen Lesern)
+      evidence: "get_site_weather_forecast gibt jeden Datensatz im Horizont aus; mit observed + forecast am selben Tag zeigt das WeatherForecastWidget zwei Zeilen. Weitere Leser: frost_forecast.py:44, season_signal_resolver.py:113, environment_snapshot_service.py:488."
+    - kind: drift
+      target: src/backend/app/domain/engines/tenant_export_engine.py:430
+      resolution: revisit-after Edit acceptance-5
+      evidence: "REDACTED_FIELDS['weather_source_configs'] = ('sources.config.api_key_ref',) - die HA-Entitäts-IDs des sensor_mapping reisen heute im Mandanten-Export mit; 'weiterhin weglassen' trifft nicht zu."
+    - kind: drift
+      target: src/backend/app/data_access/external/home_assistant_weather_adapter.py:131
+      resolution: revisit-after Edit acceptance-2
+      evidence: "logger.warning('ha_weather_invalid_sensor_id', entity_id=entity_id) (auch :88) - 'die Entitäts-ID erscheint in keinem Log' gilt heute nicht."
+    - kind: drift
+      target: project/features/site-rain-sensor.md:69
+      resolution: revisit-after Edit acceptance-1/-2/-3/-4
+      evidence: "acceptance-1 'ein späterer Messwert ersetzt den früheren' und Risiko A1 widersprechen der Entscheidung :117 (Summe selbst bilden); acceptance-3 verweist auf die 'Frischeregel von F-29', obwohl F-28 zuerst kommt und die 6 h fest sind (:118)."
+    - kind: drift
+      target: src/backend/app/common/enums.py:482
+      resolution: revisit-after Edit (Standorttypen)
+      evidence: "WEATHER_RELEVANT_SITE_TYPES = {OUTDOOR, GREENHOUSE, BALCONY}; das Feature nennt nur Outdoor und Gewächshaus."
+```
+
 ## Risks
 
-- Assumption A1: the Netatmo integration in HA exposes a daily cumulative rain sensor; a gauge with only hourly values needs a summation rule.
+- Die Tagessumme ist ein Helfer, den der Betreiber in Home Assistant baut; liefert er etwas anderes als eine um die lokale Mitternacht zurückgesetzte Summe in Millimetern, rechnet die Bilanz falsch, ohne dass Kamerplanter es erkennt.
+- Kamerplanter liest die Entität nur beim Wetterabruf (Intervall mindestens 6 Stunden). Der letzte Abruf eines Tages liegt vor Mitternacht; Regen danach bis zum Rücksetzen fehlt im Wert des abgeschlossenen Tages (siehe „Offene Punkte“).
 
 ## References
 
@@ -216,6 +283,8 @@ consistency_check:
 
 ## Offene Betreiberentscheidungen (Re-run 2026-11-27)
 
+_Entschieden am 2026-11-27 abends; siehe „Betreiberentscheidungen 2026-11-27 (abends)“ am Ende dieser Datei. Der Text unten bleibt als Stand vor der Entscheidung stehen._
+
 F-28 ist auf diese Entscheidung blockiert. Sie fällt, **nachdem gemessen ist**, was die Netatmo-Entität liefert (Art und Auflösung): ein steigender Zähler erlaubt grobes Abtasten (Tagessumme = Differenz, die Tagesgrenze verschmiert um das Abtastintervall), „Regen der letzten Stunde“ braucht stündliches Abtasten, eine Rate in mm/h braucht dichtes Abtasten und Integration.
 
 - **Wo und wie oft wird die Roh-Entität gelesen?** Heute liest die REQ-046-Bindung die Entität nur beim Wetterabruf (`weather_tasks.py:233`, Intervall mindestens 6 h) als Momentanwert (`home_assistant_weather_adapter.py:133-136`); `HaClient` kennt keine History-Abfrage (`ha_client.py:90-178`), und der Upsert je (Standort, Tag, Quelle) ersetzt den früheren Wert (`weather_forecast_repository.py:20`). Eine Tagessumme entsteht so nicht.
@@ -227,3 +296,18 @@ F-28 ist auf diese Entscheidung blockiert. Sie fällt, **nachdem gemessen ist**,
 - **Rangfolge der Regenquellen (aus Issue #3002, in keinem Kriterium).** Das Issue nennt die Fallback-Kette aus REQ-005 (eigener Sensor/MQTT → Home Assistant → Wetterdienst → Handeingabe). Die Entscheidung D1 vom 2026-11-17 bindet den Regen nur über die Home-Assistant-Zuordnung von REQ-046; ein MQTT-Regensensor nach REQ-005 hat keinen Weg in die Bilanz.
   - **Nur Home Assistant (heutiger Entwurf):** F-28 bleibt klein; ein MQTT-Regensensor wird nicht ausgewertet. Das Issue wird in diesem Punkt angepasst.
   - **Volle Kette nach REQ-005:** F-28 muss beide Bindungswege lesen und eine Rangfolge festlegen; das hängt an der Entscheidung, wo die Roh-Entität gelesen wird.
+
+## Betreiberentscheidungen 2026-11-27 (abends)
+
+Aus dem Kommentar des Betreibers in Issue #3002:
+
+- **Die Tagessumme bildet der Betreiber als Helfer in Home Assistant.** Kamerplanter liest weiter einen Tageswert; die Entscheidung „Summe selbst bilden“ vom selben Tag ist damit ersetzt, und die Frage, wo und wie oft die Roh-Entität gelesen wird, entfällt (acceptance-1).
+- **Home Assistant ist die einzige Regenquelle.** Ein MQTT-Regensensor nach REQ-005 wird nicht ausgewertet; die Fallback-Kette aus dem Issue gilt für den Regen nicht (acceptance-6).
+
+## Offene Punkte (Stand 2026-12-10)
+
+Keine offene Betreiberentscheidung blockiert den Start von F-28. Vor dem jeweiligen Kriterium zu klären:
+
+- **`device_class` des Helfers (acceptance-2).** Das Kriterium verlangt `precipitation`. Ob der Helfer des Betreibers diese Klasse trägt, ist nicht gemessen; der Wetterpfad prüft `device_class` heute nicht.
+- **Regen nach dem letzten Abruf des Tages (Risiko).** Mit einem Abruf alle 6 Stunden und einem Helfer, der um Mitternacht zurücksetzt, fehlt dem abgeschlossenen Tag der Regen zwischen letztem Abruf und Mitternacht. Wege: ein zweiter Helfer „Regen gestern“, den Kamerplanter zusätzlich liest; ein eigener Abruf kurz vor der lokalen Mitternacht; oder die Lücke hinnehmen. Nicht entschieden.
+- **Entitäts-ID im Mandanten-Export.** Der Mandanten-Export trägt die HA-Entitäts-IDs des `sensor_mapping` heute mit (`tenant_export_engine.py:430`). acceptance-5 nennt deshalb nur noch den Plan-Export. Ob der Mandanten-Export sie weglassen soll, berührt die vollständige Wiederherstellung aus R-19 und ist nicht entschieden.

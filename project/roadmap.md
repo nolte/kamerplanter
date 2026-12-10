@@ -435,7 +435,7 @@ id: R-27
 title: Gemessener Regen und Bodenwasser-Bilanz im Gießbedarf
 detail: fine
 outcomes: [O-1, O-6]
-target_sprint: null
+target_sprint: 6
 mvp: true
 status: proposed
 ```
@@ -452,6 +452,12 @@ der Nutzer kann sie zurückholen.
 - [ ] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — Modell vorab agrarbiologisch prüfen
 - [ ] F-31 — Wasserbilanz-Widget mit gemessenem Regen (`water-balance-widget`)
 - [ ] F-30 — Gießerinnerung nach gemessenem Regen verschieben (`rain-deferred-watering-reminder`) — nach F-28, F-29 und F-31
+
+<!-- Sprint-Planung 2026-12-10 (sprint-plan): target_sprint 6, Sprint-Datei
+project/sprints/0006-kein-giessen-nach-gemessenem-regen.md (status planned). F-28, F-31 und
+F-30 sind ready; F-29 bleibt draft, bis der Betreiber zwei Fragen beantwortet hat (Kübel/Töpfe/
+Zelte, ausgeschlossene Substrate), und steht deshalb noch nicht in der Feature-Liste des
+Sprints. status bleibt proposed, bis das erste Feature in_progress geht (sprint-execute). -->
 
 <!-- Herkunft: Issue #3002 (issue-backlog-partition 2026-11-17 → requirements-elicit →
 roadmap-plan, 2026-11-17). Anforderungs-Gate erfüllt:
