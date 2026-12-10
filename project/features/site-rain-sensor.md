@@ -9,68 +9,68 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@5ebcf686f
+  agent_version: feature-consistency-reviewer@444e5752b
   findings:
   - kind: overlap
     target: F-13
     resolution: proceed
-    evidence: 'weather-fetch-scheduling.md:81 (Erfolgsregel), :82 (Standorte mit Fehler); weather_fetch.py:68-76; weather_tasks.py:116, :248-250.'
-    rationale: F-13 (done) besitzt Takt und Erfolgsregel; F-28 baut nichts davon neu, sondern legt fest, wie ein Standort mit HA-Bindung gezählt wird (acceptance-5, acceptance-9). Zusammenlegen scheidet aus, F-13 ist abgeschlossen.
+    evidence: 'weather-fetch-scheduling.md:81 (Erfolg je Lauf), :82 (Standorte mit Fehler); weather_tasks.py:111 (is_successful_run), :120 (sites_failed), :238-245 (site_written).'
+    rationale: F-13 (done) besitzt Takt und Erfolgsregel je Lauf; F-28 baut nichts davon neu, sondern legt in acceptance-5 und -9 fest, wie ein Standort mit HA-Bindung in der vorhandenen Zählung steht. Zusammenlegen scheidet aus, F-13 ist abgeschlossen.
   - kind: overlap
     target: F-29
     resolution: proceed
-    evidence: 'soil-water-balance.md:78 (6-h-Regel), :79 (Regen gestern), :80 (Endstand des Vortags); F-28 acceptance-3 lässt demand_date auf UTC (irrigation_tasks.py:155).'
-    rationale: 'Lieferbeziehung: F-28 schreibt die beiden Tagessummen und baut Auswahl und 6-h-Regel einmal, F-29 liest sie. F-29 nennt für "laufender Tag" und "Vortag" weder UTC noch lokal, widerspricht also nicht; welcher Tag den Bedarfsdatensatz schlüsselt, gehört in den Lauf vor dem Start von F-29.'
+    evidence: 'soil-water-balance.md:78 (6-h-Regel), :79 (Regen gestern, F-28 acceptance-8), :80 (Endstand des Vortags); measured_rain_engine.py:124-171 (Auswahl einmal gebaut).'
+    rationale: 'Lieferbeziehung: F-28 schreibt die beiden Tagessummen und baut Auswahl, 6-h-Regel, lokalen Tag und Einheitenregel einmal; F-29 liest. Die Entscheidung "ohne Einheit = Millimeter" berührt kein Kriterium von F-29.'
   - kind: overlap
     target: F-30
     resolution: proceed
-    evidence: 'rain-deferred-watering-reminder.md:95 (Kette, Zeitgrenze); F-28 acceptance-8 und Hook "No chain or dispatch assertion here".'
-    rationale: Die Kette steht nur in F-30; F-28 liefert das erste Glied und ist vor F-30 abschließbar. Der Stub mit Einheit mm für F-30 acceptance-1 ist Folgearbeit dort.
+    evidence: 'rain-deferred-watering-reminder.md:95 (Kette, Zeitgrenze), :99 (Hook acceptance-1); weather_tasks.py:249-257 (read_measured_rain ohne Beat und ohne Dispatch).'
+    rationale: Die Kette steht nur in F-30; F-28 liefert das Lesen als eigenen Schritt und ist vor F-30 abschließbar.
   - kind: overlap
     target: F-31
     resolution: proceed
-    evidence: 'water-balance-widget.md:64 (lokaler Vortag, Datumsgleichheit, höchste Priorität) verweist auf F-28 acceptance-3/-4.'
-    rationale: F-31 liest zwei Auswahlregeln aus F-28 und baut sie nicht neu; "gestern = lokaler Tag" stimmt mit acceptance-3/-4 überein.
+    evidence: 'water-balance-widget.md:64 verweist auf Datumsgleichheit (F-28 acceptance-4) und höchste Priorität (acceptance-3); measured_rain_engine.py:145-146.'
+    rationale: F-31 liest zwei Auswahlregeln aus F-28 und baut sie nicht neu; "gestern = lokaler Tag" stimmt überein.
   - kind: drift
-    target: src/backend/app/tasks/weather_tasks.py:243-250
-    resolution: revisit-after Edit acceptance-5 (Zählsatz und Behauptung "ändert F-28 nicht")
-    evidence: 'site_written zählt jeden Datensatz, auch observed (:244-249); _from_sensor_mapping schreibt heute immer einen Datensatz, auch ohne Zahlwert (home_assistant_weather_adapter.py:147-163). Der geprüfte Wortlaut sagte "zählt als geschrieben, wenn seine Prognose geschrieben ist, und sonst weder ... noch". Der Edit ist im selben Change nach dem Lauf erfolgt und von keinem Lauf geprüft.'
-  - kind: drift
-    target: project/features/site-rain-sensor.md (acceptance-5, Lesezeitpunkt)
-    resolution: revisit-after Edit acceptance-5 (stehengebliebene Summe behält ihren Lesezeitpunkt)
-    evidence: 'acceptance-8 nennt den Lesezeitpunkt des Niederschlags als Basis der 6-h-Regel; der geprüfte Wortlaut von acceptance-5 sagte nur "bleibt stehen". Ein Mapping mit Temperatur schreibt den Datensatz neu (fetched_at, Adapter :159). Der Edit ist im selben Change nach dem Lauf erfolgt und von keinem Lauf geprüft.'
-  - kind: drift
-    target: project/features/site-rain-sensor.md (acceptance-2 gegen acceptance-5)
-    resolution: revisit-after Betreiberwort 'Helfer ohne Einheit' oder Messung der Einheit seiner Helfer
-    evidence: 'Aus dem ersten Lauf des Tages übernommen: acceptance-2 nimmt eine Bindung ohne feststellbare Einheit mit Hinweis an, acceptance-5 schreibt einen Wert ohne Einheit nie. Kein logischer Widerspruch; die Folge steht als widerrufliche Festlegung der Planung in der Datei.'
-  - kind: drift
-    target: src/backend/app/tasks/irrigation_tasks.py:64
+    target: project/features/site-rain-sensor.md (acceptance-2 gegen acceptance-5, Helfer ohne Einheit)
     resolution: proceed
-    evidence: 'acceptance-3 benennt jetzt lokalen Tag für die Auswahl und UTC für demand_date (:155); Hook prüft beides. Leser: irrigation_zone_service.py:452 (on_date = UTC-Datum).'
+    evidence: 'Durch die Betreiberentscheidung aufgelöst und nachgeprüft: measured_rain_engine.py:41-62; home_assistant_weather_adapter.py:225; weather_source_service.py:344-349; REQ-046 §3.5a; docs/de/user-guide/weather-sources.md:73.'
+    rationale: Binden und jedes Lesen fragen dieselbe Funktion; kein Satz der Datei sagt noch unwiderrufen "ohne Einheit kein Messwert".
+  - kind: drift
+    target: src/backend/app/tasks/weather_tasks.py:238
+    resolution: proceed
+    evidence: 'acceptance-5 Zählsatz erstmals geprüft: site_written zählt nur geschriebene Datensätze (:238-245); der Adapter liefert keinen Datensatz ohne Wert (home_assistant_weather_adapter.py:189-193).'
+    rationale: Wortlaut, Hook und Code stimmen überein; kein Widerspruch zu acceptance-9 oder F-13.
+  - kind: drift
+    target: src/backend/app/data_access/arango/weather_forecast_repository.py:33
+    resolution: proceed
+    evidence: 'acceptance-5 Lesezeitpunkt erstmals geprüft: upsert_daily übernimmt bei observed ohne Niederschlag precipitation_mm und precipitation_read_at des Bestands (:35-45); die 6-h-Regel misst daran (measured_rain_engine.py:65-76).'
+    rationale: Auch ein Mapping mit Temperatur, das den Datensatz neu schreibt, behält Summe und Lesezeitpunkt.
+  - kind: drift
+    target: src/backend/app/domain/services/weather_source_resolver.py:231
+    resolution: proceed
+    evidence: 'acceptance-9 Zusatz erstmals geprüft: ein Mapping ohne jede freigegebene Entität fällt weg (:171-172, :222-224), der Fehler entsteht nur, wenn nichts aufgelöst ist und jeder Eintrag so scheiterte (:231-232).'
+    rationale: 'Stimmt für Modus B. Der Code zählt auch eine nicht freigegebene weather.*-Entität (Modus A) als einzige Quelle unter die Fehler; REQ-046 sagt "jede HA-Bindung". Weiter als das Kriterium, kein Widerspruch.'
+  - kind: drift
+    target: spec/req/REQ-005_Hybrid-Sensorik.md:1868
+    resolution: revisit-after Edit REQ-005 §4c (Bestandsbindung ohne Freigabe; morgendlicher Lesepfad)
+    evidence: ':1868 und :1860 sagen, eine nicht freigegebene Bestandsentität blockiere das Speichern der Wetterquelle; acceptance-9 und weather_source_service.py:315-320 sagen das Gegenteil; :1865 kennt read_measured_rain nicht.'
+    rationale: Kein Kriterium von F-28 nennt REQ-005; Spec-Nacharbeit außerhalb der Kriterien.
+  - kind: drift
+    target: project/features/soil-water-balance.md:80
+    resolution: revisit-after Lauf vor dem Start von F-29 (welcher Tag den Bedarfsdatensatz schlüsselt)
+    evidence: 'F-28 wählt das Wetter nach dem lokalen Tag (irrigation_tasks.py:93) und speichert unter dem UTC-Datum (:75, :171). F-29 acceptance-5 "Endstand des Vortags" nennt keinen Tag.'
+    rationale: Kein Widerspruch im Wortlaut; in F-28 ist nichts zu ändern.
   - kind: drift
     target: project/features/rain-deferred-watering-reminder.md:99
-    resolution: revisit-after Edit des Hooks zu F-30 acceptance-1 (Stub liefert die Einheit mm)
-    evidence: 'Aus dem ersten Lauf des Tages übernommen: "stubbed HA client reading → observed record"; nach acceptance-5 schreibt ein Wert ohne Einheit nichts. Kein Widerspruch in den Kriterien von F-30.'
-  - kind: prior-art
-    target: src/backend/app/data_access/external/ha_flow_rate_sensor.py:90
     resolution: proceed
-    evidence: 'Aus dem ersten Lauf des Tages übernommen: Einheitentabelle beim Lesen, unbekannte Einheit liefert keinen Wert (:24-39, :90-93). Vorlage für acceptance-5; dort exakter Vergleich, acceptance-2 verlangt ohne Groß-/Kleinschreibung und Leerzeichen.'
-  - kind: prior-art
-    target: src/backend/app/domain/services/garden_plan_service.py:206
-    resolution: proceed
-    evidence: 'Aus dem ersten Lauf des Tages übernommen: ZoneInfo(site.timezone) ist die einzige Auswertung von Site.timezone (site.py:826, Default UTC); common/datetimes.py:47 kennt nur today_utc. F-28 baut den lokalen Tag des Standorts, F-31 acceptance-4 verwendet ihn.'
-  - kind: prior-art
-    target: src/backend/app/domain/models/weather.py:158
-    resolution: proceed
-    evidence: Aus früheren Läufen übernommen, nicht neu gelesen (Priorität = Listenposition).
-  - kind: prior-art
-    target: src/backend/app/domain/services/weather_source_service.py:349
-    resolution: proceed
-    evidence: Aus früheren Läufen übernommen, nicht neu gelesen (Naht "erst Einheit, dann Freigabe").
+    evidence: 'Der Hook gilt nach der Betreiberentscheidung für einen Stub mit mm, l/m² oder ohne Einheit (measured_rain_engine.py:56-62).'
+    rationale: Der frühere Befund "Stub muss die Einheit mm liefern" ist erledigt.
   - kind: drift
-    target: spec/req/REQ-046_Wetterdienst-Datenquellen.md:387
-    resolution: revisit-after eigenes Issue oder Betreiberentscheidung zur Frostwarnung aus Messwerten (außerhalb F-28)
-    evidence: 'Im ersten Lauf des Tages nachgelesen: "HA-Sensor-Ist-Werte … triggern keine Vorhersage-Frühwarnungen"; frost_warning_engine.py:139-145 schließt nur reanalysis aus. acceptance-7 und Risks grenzen den Fall aus.'
+    target: spec/req/REQ-046_Wetterdienst-Datenquellen.md:403
+    resolution: revisit-after Betreiberentscheidung zu Issue 3258 (Frostwarnung aus Messwerten, außerhalb F-28)
+    evidence: '"HA-Sensor-Ist-Werte … triggern keine Vorhersage-Frühwarnungen" gegen frost_warning_engine.py:139-145.'
+    rationale: acceptance-7 und Risks grenzen den Fall aus.
 ---
 
 ## Description
@@ -691,9 +691,82 @@ consistency_check:
     evidence: Aus früheren Läufen übernommen, in diesem Lauf nicht neu gelesen; das Ersetzen des ganzen Dokuments beim Upsert (base_repository.py:1195-1196) steht in keinem offenen Punkt für acceptance-8.
 ```
 
-### Nachtrag 2026-12-10 — Betreiberentscheidung „Helfer ohne Einheit“, kein Prüflauf
+### Nachtrag 2026-12-10 — Betreiberentscheidung „Helfer ohne Einheit“, kein Prüflauf (überholt)
+
+**Überholt** durch den Abschnitt „Re-run 2026-12-10, nach der Betreiberentscheidung (Baum 444e5752b)“ unten: Der Prüflauf, der hier aussteht, ist gelaufen; der Text bleibt als Verlauf unverändert stehen.
 
 acceptance-2, acceptance-5 und acceptance-9 sowie ihre Hooks sind nach der Betreiberentscheidung vom 2026-12-10 (Abschnitt „Betreiberentscheidung 2026-12-10 (Helfer ohne Einheit)“) umformuliert. Der `feature-consistency-reviewer` ist dafür **nicht gelaufen**: Die Umsetzungs-Lane konnte keinen Agenten starten. Der `consistency_check`-Block im Frontmatter ist deshalb unverändert und gibt den Stand vor dieser Änderung wieder; sein Befund „acceptance-2 gegen acceptance-5“ (`revisit-after Betreiberwort 'Helfer ohne Einheit'`) ist durch die Entscheidung inhaltlich beantwortet, aber nicht nachgeprüft. Ebenfalls weiter von keinem Lauf geprüft: in acceptance-5 der Zählsatz und der Lesezeitpunkt der stehengebliebenen Summe, in acceptance-9 der Zusatz „und keine seiner gebundenen Entitäten freigegeben“. Ein Lauf steht vor dem Abhaken der Kriterien aus.
+
+### Re-run 2026-12-10, nach der Betreiberentscheidung (Baum 444e5752b)
+
+Lauf des `feature-consistency-reviewer` gegen den Baum `444e5752b`, nach der Betreiberentscheidung „Helfer ohne Einheit“. Der Frontmatter-Block trägt seine Befunde. Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@5ebcf686f
+  findings:
+  - kind: overlap
+    target: F-13
+    resolution: proceed
+    evidence: 'weather-fetch-scheduling.md:81 (Erfolgsregel), :82 (Standorte mit Fehler); weather_fetch.py:68-76; weather_tasks.py:116, :248-250.'
+    rationale: F-13 (done) besitzt Takt und Erfolgsregel; F-28 baut nichts davon neu, sondern legt fest, wie ein Standort mit HA-Bindung gezählt wird (acceptance-5, acceptance-9). Zusammenlegen scheidet aus, F-13 ist abgeschlossen.
+  - kind: overlap
+    target: F-29
+    resolution: proceed
+    evidence: 'soil-water-balance.md:78 (6-h-Regel), :79 (Regen gestern), :80 (Endstand des Vortags); F-28 acceptance-3 lässt demand_date auf UTC (irrigation_tasks.py:155).'
+    rationale: 'Lieferbeziehung: F-28 schreibt die beiden Tagessummen und baut Auswahl und 6-h-Regel einmal, F-29 liest sie. F-29 nennt für "laufender Tag" und "Vortag" weder UTC noch lokal, widerspricht also nicht; welcher Tag den Bedarfsdatensatz schlüsselt, gehört in den Lauf vor dem Start von F-29.'
+  - kind: overlap
+    target: F-30
+    resolution: proceed
+    evidence: 'rain-deferred-watering-reminder.md:95 (Kette, Zeitgrenze); F-28 acceptance-8 und Hook "No chain or dispatch assertion here".'
+    rationale: Die Kette steht nur in F-30; F-28 liefert das erste Glied und ist vor F-30 abschließbar. Der Stub mit Einheit mm für F-30 acceptance-1 ist Folgearbeit dort.
+  - kind: overlap
+    target: F-31
+    resolution: proceed
+    evidence: 'water-balance-widget.md:64 (lokaler Vortag, Datumsgleichheit, höchste Priorität) verweist auf F-28 acceptance-3/-4.'
+    rationale: F-31 liest zwei Auswahlregeln aus F-28 und baut sie nicht neu; "gestern = lokaler Tag" stimmt mit acceptance-3/-4 überein.
+  - kind: drift
+    target: src/backend/app/tasks/weather_tasks.py:243-250
+    resolution: revisit-after Edit acceptance-5 (Zählsatz und Behauptung "ändert F-28 nicht")
+    evidence: 'site_written zählt jeden Datensatz, auch observed (:244-249); _from_sensor_mapping schreibt heute immer einen Datensatz, auch ohne Zahlwert (home_assistant_weather_adapter.py:147-163). Der geprüfte Wortlaut sagte "zählt als geschrieben, wenn seine Prognose geschrieben ist, und sonst weder ... noch". Der Edit ist im selben Change nach dem Lauf erfolgt und von keinem Lauf geprüft.'
+  - kind: drift
+    target: project/features/site-rain-sensor.md (acceptance-5, Lesezeitpunkt)
+    resolution: revisit-after Edit acceptance-5 (stehengebliebene Summe behält ihren Lesezeitpunkt)
+    evidence: 'acceptance-8 nennt den Lesezeitpunkt des Niederschlags als Basis der 6-h-Regel; der geprüfte Wortlaut von acceptance-5 sagte nur "bleibt stehen". Ein Mapping mit Temperatur schreibt den Datensatz neu (fetched_at, Adapter :159). Der Edit ist im selben Change nach dem Lauf erfolgt und von keinem Lauf geprüft.'
+  - kind: drift
+    target: project/features/site-rain-sensor.md (acceptance-2 gegen acceptance-5)
+    resolution: revisit-after Betreiberwort 'Helfer ohne Einheit' oder Messung der Einheit seiner Helfer
+    evidence: 'Aus dem ersten Lauf des Tages übernommen: acceptance-2 nimmt eine Bindung ohne feststellbare Einheit mit Hinweis an, acceptance-5 schreibt einen Wert ohne Einheit nie. Kein logischer Widerspruch; die Folge steht als widerrufliche Festlegung der Planung in der Datei.'
+  - kind: drift
+    target: src/backend/app/tasks/irrigation_tasks.py:64
+    resolution: proceed
+    evidence: 'acceptance-3 benennt jetzt lokalen Tag für die Auswahl und UTC für demand_date (:155); Hook prüft beides. Leser: irrigation_zone_service.py:452 (on_date = UTC-Datum).'
+  - kind: drift
+    target: project/features/rain-deferred-watering-reminder.md:99
+    resolution: revisit-after Edit des Hooks zu F-30 acceptance-1 (Stub liefert die Einheit mm)
+    evidence: 'Aus dem ersten Lauf des Tages übernommen: "stubbed HA client reading → observed record"; nach acceptance-5 schreibt ein Wert ohne Einheit nichts. Kein Widerspruch in den Kriterien von F-30.'
+  - kind: prior-art
+    target: src/backend/app/data_access/external/ha_flow_rate_sensor.py:90
+    resolution: proceed
+    evidence: 'Aus dem ersten Lauf des Tages übernommen: Einheitentabelle beim Lesen, unbekannte Einheit liefert keinen Wert (:24-39, :90-93). Vorlage für acceptance-5; dort exakter Vergleich, acceptance-2 verlangt ohne Groß-/Kleinschreibung und Leerzeichen.'
+  - kind: prior-art
+    target: src/backend/app/domain/services/garden_plan_service.py:206
+    resolution: proceed
+    evidence: 'Aus dem ersten Lauf des Tages übernommen: ZoneInfo(site.timezone) ist die einzige Auswertung von Site.timezone (site.py:826, Default UTC); common/datetimes.py:47 kennt nur today_utc. F-28 baut den lokalen Tag des Standorts, F-31 acceptance-4 verwendet ihn.'
+  - kind: prior-art
+    target: src/backend/app/domain/models/weather.py:158
+    resolution: proceed
+    evidence: Aus früheren Läufen übernommen, nicht neu gelesen (Priorität = Listenposition).
+  - kind: prior-art
+    target: src/backend/app/domain/services/weather_source_service.py:349
+    resolution: proceed
+    evidence: Aus früheren Läufen übernommen, nicht neu gelesen (Naht "erst Einheit, dann Freigabe").
+  - kind: drift
+    target: spec/req/REQ-046_Wetterdienst-Datenquellen.md:387
+    resolution: revisit-after eigenes Issue oder Betreiberentscheidung zur Frostwarnung aus Messwerten (außerhalb F-28)
+    evidence: 'Im ersten Lauf des Tages nachgelesen: "HA-Sensor-Ist-Werte … triggern keine Vorhersage-Frühwarnungen"; frost_warning_engine.py:139-145 schließt nur reanalysis aus. acceptance-7 und Risks grenzen den Fall aus.'
+```
 
 ## Risks
 
