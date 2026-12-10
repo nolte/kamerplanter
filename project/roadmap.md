@@ -462,7 +462,8 @@ Regen den Bedarf, verschiebt Kamerplanter die Gießerinnerung mit Vermerk, und
 der Nutzer kann sie zurückholen.
 
 - [ ] F-28 — Gemessener Regen neben der Prognose (`site-rain-sensor`)
-- [ ] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — Modell vorab agrarbiologisch prüfen
+- [ ] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `draft`; vor F-29, nach PR #3253 und dem agrarbiologischen Review der Zuordnung Phase → Saisonstufe
+- [ ] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — Modell vorab agrarbiologisch prüfen; setzt F-36 voraus
 - [ ] F-31 — Wasserbilanz-Widget mit gemessenem Regen (`water-balance-widget`)
 - [ ] F-30 — Gießerinnerung nach gemessenem Regen verschieben (`rain-deferred-watering-reminder`) — nach F-28, F-29 und F-31
 
@@ -473,6 +474,15 @@ F-30 sind ready. Nachtrag 2026-12-10 (zweite Betreiberrunde): Die beiden Fragen 
 Blocker; F-29 ist ready und steht in der Feature-Liste des Sprints. Der Lauf zu F-30 meldet
 einen Blocker (Zieldatum der Verschiebung ohne Speicher), der vor dem Start zu beheben ist.
 status bleibt proposed, bis das erste Feature in_progress geht (sprint-execute). -->
+
+<!-- Nachtrag 2026-12-10 (dritte Betreiberrunde): Der Blocker „Zieldatum“ ist entschieden (ohne
+Speicher oder ohne Bedarfstag im Horizont: morgen, tägliche Neubewertung). Der Wertsatz von
+Sprint 6 ist enger gefasst („bis zum morgendlichen Versand gemessen“). Neues Feature F-36 unter
+R-27 (Kc nach Pflanzentyp und Saisonstufe, Issue #3160, setzt PR #3253 voraus); F-29 setzt es
+voraus. F-36 ist draft (Zuordnung Phase → Saisonstufe offen, agrarbiologisches Review und
+Betreiberbestätigung nötig) und steht deshalb nicht in der Feature-Liste von Sprint 6; der
+Sprint ist nicht startbar, bis F-36 ready ist. Die Konsistenzläufe gegen fdd939915 lassen bei
+F-28, F-29, F-31 und F-30 keinen Gate-Blocker. -->
 
 <!-- Herkunft: Issue #3002 (issue-backlog-partition 2026-11-17 → requirements-elicit →
 roadmap-plan, 2026-11-17). Anforderungs-Gate erfüllt:
@@ -518,3 +528,11 @@ F-35 bleibt draft, bis drei Fragen beantwortet sind (Ablehnen oder nur nicht mar
 Kohlrabi/Kopfkohl/Rucola auf indoor_default; Pflanzen auf der alten Spinat-Phase).
 Herkunft: Entwurf der Planung vom 2026-12-10 (feature-decompose für Issue #3152). Kein
 bestehender Eintrag passte: R-20 (Ausfälle, F-18/F-19) ist done. -->
+
+<!-- Nachtrag 2026-12-10 (dritte Betreiberrunde): Die drei Fragen, die F-35 auf draft hielten,
+sind beantwortet (nicht ablehnen, nur nicht markieren; Sequenz-Bindung der Arten auf
+indoor_default zuerst, als Kriterium von F-35; Pflanzen auf der alten Spinat-Phase werden mit
+Markierung umgestellt, Verlaufseinträge bleiben). Der Konsistenzlauf gegen fdd939915 lässt
+keinen Gate-Blocker, wirft aber eine neue Frage auf, die ready blockiert: ob Bestandspflanzen
+der umgebundenen Arten in die neue Sequenz umgesetzt werden oder auf indoor_default stehen
+bleiben. F-35 bleibt draft, target_sprint bleibt null. -->
