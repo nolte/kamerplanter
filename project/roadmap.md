@@ -458,3 +458,35 @@ roadmap-plan, 2026-11-17). Anforderungs-Gate erfüllt:
 project/requirements/measured-rain-soil-water-balance.md (U_gate 0.8 = τ_high, Sättigung).
 Outcomes: O-1 (Pflege passend zur tatsächlichen Witterung), O-6 (Smart-Home-Sensor
 fließt in die Empfehlung). Abgespalten aus #2934 (R-18). -->
+
+### R-28 — Vorzeitiges Schossen als Markierung im Phasensequenz-Modell
+
+```yaml
+id: R-28
+title: Vorzeitiges Schossen als Markierung im Phasensequenz-Modell
+detail: fine
+outcomes: [O-2]
+target_sprint: null
+mvp: false
+status: proposed
+```
+
+Schosst ein Salat, ein Spinat oder ein Kohlrabi vorzeitig, ist das Erntefenster
+vorbei. Kamerplanter kann das heute nicht festhalten: Der Phasenwechsel-Dialog
+bietet „Schossen“ für keine Art an, und der Vorschlag der Ausfallursache
+„Schossen“ (F-19) erreicht deshalb keinen Nutzer. Künftig gehört das vorzeitige
+Schossen zum Phasensequenz-Modell: eine Phase außerhalb des linearen Pfads, je
+Art die Phasen, aus denen es beginnen kann, und im Dialog ein eigener Eintrag
+für genau diese Arten. Es bleibt eine Markierung des Handwechsels ohne
+automatischen Auslöser; dreizehn Arten sind aufgenommen.
+
+- [ ] F-35 — Vorzeitiges Schossen im Phasensequenz-Modell (`premature-bolting-phase-sequence`)
+
+<!-- ENTWURF der Planung vom 2026-12-10 (feature-decompose für Issue #3152), vom Betreiber
+noch NICHT bestätigt: Titel, Outcome (O-2), mvp (Vorgabe false nach roadmap-plan; mit
+mvp: false kann F-35 vor der Stabilisierung des MVP nicht in_progress gehen) und
+target_sprint (null; nicht Sprint 6). Herkunft: Issue #3152, Betreiberentscheidungen vom
+2026-11-27 (13 Arten, nur Markierung) und 2026-11-28 (Option B). Kein Anforderungs-Artefakt
+unter project/requirements/; Grundlage sind die Issue-Kommentare und
+spec/analysis/agrobiology-premature-bolting-review-3152.md. Kein bestehender Eintrag passt:
+R-20 (Ausfälle, F-18/F-19) ist done. -->
