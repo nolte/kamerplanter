@@ -122,6 +122,7 @@ BULK_TASKS: Final = frozenset(
 DEFAULT_TASKS: Final = frozenset(
     {
         "app.tasks.adjacency.adjacency_recompute",
+        "app.tasks.aggregate_refresh_tasks.catch_up_aggregate_refreshes",
         "app.tasks.auth_tasks.rotate_oidc_discovery",
         "app.tasks.auth_tasks.send_duplicate_registration_notice",
         "app.tasks.care_tasks.generate_due_care_reminders",
@@ -225,6 +226,8 @@ ACKS_LATE_TASKS: Final = frozenset(
         "app.tasks.actuator_tasks.expire_manual_overrides",
         # re-derives adjacent_to from the stored slots and writes only the difference (REQ-053 GP-NFR-016)
         "app.tasks.adjacency.adjacency_recompute",
+        # refreshes the outbox rows still pending and removes each once done (#3243); a re-run finds them gone
+        "app.tasks.aggregate_refresh_tasks.catch_up_aggregate_refreshes",
     }
 )
 

@@ -3,8 +3,12 @@
 ``delete_by_sensor`` and ``delete_by_tenant`` remove the raw rows and, directly from the materialisation tables,
 the hourly and daily buckets (#1793). Both deletes leave marks: the raw delete for ``sensor_hourly``, the direct
 delete of hourly buckets for ``sensor_daily`` (measured on 2.32.1). The data-access layer refreshes both levels over
-the deleted period at once — hourly only inside the raw retention, daily only inside the hourly retention — so
-nothing is left for a later refresh to rebuild other tenants' buckets from.
+the deleted period — hourly only inside the raw retention, daily only inside the hourly retention — so nothing is
+left for a later refresh to rebuild other tenants' buckets from.
+
+Since #3243 the delete records that refresh in the outbox (migration 004) and the catch-up runs it; the deletes here
+are therefore followed by one catch-up run (``_caught_up``) before the period is checked — the timing contract that
+changed, not the property. ``test_timescale_delete_refresh_outbox.py`` holds the outbox itself.
 
 Only a real TimescaleDB holds the marks; locally::
 
@@ -86,6 +90,13 @@ def recorded_refreshes(monkeypatch):
     return windows
 
 
+def _caught_up(repo: TimescaleObservationRepository, *, rows: int) -> None:
+    """One run of the catch-up (#3243): the delete recorded *rows* outbox rows, all refreshed, none left."""
+    result = repo.process_pending_refreshes(limit=10)
+    assert (result.refreshed, result.failed) == (rows, 0)
+    assert repo.process_pending_refreshes(limit=10).refreshed == 0
+
+
 def _rows(name: str, tenant: str, sensor: str | None = None) -> dict[str, int]:
     counts: dict[str, int] = {}
     with psycopg.connect(ts.conninfo(name)) as conn:
@@ -150,6 +161,7 @@ def test_deleting_a_tenant_refreshes_its_period_and_keeps_every_row_of_the_other
     assert any(b[0] < _day(-100) for b in _of(before, GONE)["sensor_hourly"])  # older than the raw retention
 
     removed = repo.delete_by_tenant(GONE, abandoned_import=False)
+    _caught_up(repo, rows=1)
 
     assert removed == 2 * 3 * 24 * 2
     assert _rows(name, GONE) == {"sensor_readings": 0, "sensor_hourly": 0, "sensor_daily": 0}
@@ -176,6 +188,7 @@ def test_deleting_a_sensor_refreshes_its_period_and_keeps_every_other_series(ins
     marks = ts.open_marks(name)
 
     removed = repo.delete_by_sensor(GONE_A, GONE)
+    _caught_up(repo, rows=1)
 
     assert removed == 3 * 24 * 2
     assert _rows(name, GONE, GONE_A) == {"sensor_readings": 0, "sensor_hourly": 0, "sensor_daily": 0}
@@ -195,6 +208,7 @@ def test_a_delete_of_nothing_refreshes_nothing(installation, recorded_refreshes)
     before = ts.aggregate_snapshot(name)
 
     assert repo.delete_by_tenant("ten-unknown", abandoned_import=False) == 0
+    _caught_up(repo, rows=0)
 
     assert recorded_refreshes == []
     assert ts.aggregate_snapshot(name) == before
@@ -264,6 +278,7 @@ def test_a_delete_does_not_refresh_daily_values_past_the_effective_hourly_retent
     assert [row[0] for row in kept_before] == [kept_day]
 
     assert repo.delete_by_tenant(GONE, abandoned_import=False) == 1  # its one raw row of two days ago, and every bucket
+    _caught_up(repo, rows=1)
 
     with psycopg.connect(ts.conninfo(name)) as conn:
         kept_after = conn.execute(
@@ -293,6 +308,7 @@ def test_a_delete_does_not_materialise_the_hour_and_day_still_filling(installati
             )
 
     repo.delete_by_sensor(GONE_A, GONE)
+    _caught_up(repo, rows=1)
 
     with psycopg.connect(ts.conninfo(name)) as conn:
         hour = conn.execute(

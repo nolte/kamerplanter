@@ -12,6 +12,7 @@ from app.domain.engines.tenant_readings_engine import (
     RawReadingsImport,
     imported_refresh_periods,
     layer_cutoffs,
+    policy_window_refresh_periods,
     readings_cutoff,
     retained_from,
     retention_cutoff,
@@ -523,6 +524,53 @@ class TestTheRefreshAfterTheImport:
         raw = self._raw(datetime(2026, 9, 10, 11, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC))
 
         assert imported_refresh_periods(raw, self._buckets(), raw_cut=None, daily_from=None) == (None, None)
+
+
+class TestThePolicyWindowsOnceMore:
+    """#3243 re-review S2 — the import's own data inside the policy windows, from the first whole bucket there."""
+
+    _reach = RefreshReach(hourly=NOW - timedelta(hours=3), daily=NOW - timedelta(days=3))
+
+    def test_the_rows_inside_the_windows_are_refreshed_from_the_reach_rounded_up(self) -> None:
+        raw = TestTheRefreshAfterTheImport()._raw(
+            datetime(2026, 12, 1, 3, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC)
+        )
+        buckets = TestTheRefreshAfterTheImport()._buckets(datetime(2026, 12, 7, 10, tzinfo=UTC))
+
+        hourly, daily = policy_window_refresh_periods(raw, buckets, reach=self._reach)
+
+        # NOW - 3 hours = 07:17 -> 08:00; NOW - 3 days = 2026-12-06 10:17 -> 2026-12-07.
+        assert hourly == (datetime(2026, 12, 9, 8, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC))
+        assert daily == (datetime(2026, 12, 7, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC))
+
+    def test_data_that_began_inside_a_window_is_refreshed_from_its_own_bucket(self) -> None:
+        raw = TestTheRefreshAfterTheImport()._raw(
+            datetime(2026, 12, 9, 8, 40, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC)
+        )
+
+        hourly, daily = policy_window_refresh_periods(raw, TestTheRefreshAfterTheImport()._buckets(), reach=self._reach)
+
+        assert hourly == (datetime(2026, 12, 9, 8, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC))
+        assert daily == (datetime(2026, 12, 9, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC))
+
+    def test_data_older_than_the_windows_refreshes_nothing(self) -> None:
+        raw = TestTheRefreshAfterTheImport()._raw(
+            datetime(2026, 11, 1, tzinfo=UTC), datetime(2026, 12, 6, 23, tzinfo=UTC)
+        )
+
+        assert policy_window_refresh_periods(raw, TestTheRefreshAfterTheImport()._buckets(), reach=self._reach) == (
+            None,
+            None,
+        )
+
+    def test_a_policy_without_a_start_offset_gets_no_extra_refresh(self) -> None:
+        raw = TestTheRefreshAfterTheImport()._raw(
+            datetime(2026, 12, 9, 8, 40, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC)
+        )
+
+        assert policy_window_refresh_periods(
+            raw, TestTheRefreshAfterTheImport()._buckets(), reach=RefreshReach(hourly=None, daily=None)
+        ) == (None, None)
 
 
 class TestTheRefreshPoliciesReach:

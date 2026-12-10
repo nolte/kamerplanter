@@ -677,6 +677,18 @@ def _young_history() -> list[tuple[datetime, str, str, float]]:
     return [(start + timedelta(minutes=10 * i), F34_GARDEN, f"{F34_GARDEN}-s1", 20.0 + i / 7) for i in range(count)]
 
 
+def _two_day_history() -> list[tuple[datetime, str, str, float]]:
+    """A garden whose first reading is two days old (#3243 re-review S2): two raw rows in each of two hours of the day
+    before yesterday, one row yesterday. Its raw cut-off is yesterday, so the import writes the hours of the day
+    before yesterday as archived buckets — and that day lies inside the daily policy's window."""
+    first = _day(-2) + timedelta(hours=10)
+    s1 = f"{F34_GARDEN}-s1"
+    rows = [
+        (first + timedelta(hours=h, minutes=m), F34_GARDEN, s1, 10.0 + 10 * h + m / 7) for h in (0, 1) for m in (5, 35)
+    ]
+    return [*rows, (_day(-1) + timedelta(hours=4), F34_GARDEN, s1, 50.0)]
+
+
 def _materialisation_table(conn: psycopg.Connection, view: str) -> sql.Composable:
     """The table TimescaleDB keeps *view*'s buckets in — read with the test's own query."""
     row = conn.execute(
@@ -708,7 +720,13 @@ def f34_source(request, arango_pair, tmp_path):
     pool = ts.open_pool(name)
     ensure_timescale_schema(pool)
     ts.stop_background_jobs(name)
-    history = _young_history() if request.param in ("young", "young_no_raw") else _f34_history()
+    history = (
+        _young_history()
+        if request.param in ("young", "young_no_raw")
+        else _two_day_history()
+        if request.param == "two_days"
+        else _f34_history()
+    )
     if request.param in ("no_hourly", "hourly_late"):
         history += [
             (_day(-35) + timedelta(hours=h, minutes=15), F34_GARDEN, f"{F34_GARDEN}-s1", 50.0 + h) for h in range(4)
@@ -1189,6 +1207,8 @@ def test_a_later_refresh_in_the_overlap_rebuilds_the_imported_values(f34_source,
     neighbour = _all_tables(name, only={NEIGHBOUR})
 
     repo.delete_by_sensor("o-sensor", OTHER_F34)
+    # #3243: the delete's refresh runs in the catch-up; it is the refresh this test means.
+    assert repo.process_pending_refreshes(limit=10).refreshed == 1
     now = now_utc()
     widest_hourly = (now - timedelta(days=90)).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
@@ -1359,6 +1379,9 @@ def test_a_daily_retention_policy_without_drop_after_does_not_block_a_delete(f34
     assert _rows(name, "raw", only={NEIGHBOUR})
 
     assert repo.delete_by_sensor("n-sensor", NEIGHBOUR) == 24
+    # #3243: the delete's refresh runs in the catch-up, which reads the same two policies — and completes too.
+    caught_up = repo.process_pending_refreshes(limit=10)
+    assert (caught_up.refreshed, caught_up.failed) == (1, 0)
 
     assert _all_tables(name, only={NEIGHBOUR}) == {"raw": [], "hourly": [], "daily": []}
 
@@ -1584,3 +1607,175 @@ def test_the_round_trip_restores_the_garden_with_its_sensor_history_inside_the_r
         }
         assert len(found) == sum(1 for row in rows_two if row["series"] == series)  # exactly once
         _assert_layers(layers[series], found)
+
+
+# ── #3243: a refresh the deletes left pending never runs while an import writes readings ──
+
+
+def _pending_refresh_over(name: str, first: datetime, end: datetime) -> None:
+    """Test-only: an outbox row as a delete of another tenant's readings over [first, end) would have left it."""
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO aggregate_refresh_outbox (hourly_start, hourly_end, daily_start, daily_end) "
+            "VALUES (%s, %s, %s, %s)",
+            (first, end, first, end),
+        )
+
+
+def _pending_rows(name: str) -> int:
+    with psycopg.connect(ts.conninfo(name)) as conn:
+        row = conn.execute("SELECT count(*) FROM aggregate_refresh_outbox").fetchone()
+    return int(row[0]) if row else 0
+
+
+def test_a_catch_up_during_the_import_waits_and_the_overlap_keeps_the_archived_hour(
+    f34_source, f34_target, arango_pair, tmp_path, monkeypatch
+) -> None:
+    """#3243 S2 — the import writes its raw rows page by page; the garden's first raw hour (day -40, 10:00: rows at
+    10:00 and 10:30) lies in the overlap, before the raw cut-off, where the import writes the archived hourly bucket
+    directly (``NOT EXISTS``) and never refreshes. A catch-up that ran between the page with 10:00 and the page with
+    10:30 built that hour from one raw row, the archived bucket was then skipped, and nothing rebuilt it (measured).
+    The import's readings phase now holds a lock the catch-up only tries: the catch-up is deferred and runs after the
+    import — delete, import, catch-up — and rebuilds the hour from both rows, the archive's own value."""
+    from app.domain.services import tenant_export_service
+
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    first_hour = _day(-40) + timedelta(hours=10)
+    archived = [
+        row
+        for row in _archive_rows(archive)
+        if row["series"] == "hourly" and row["sensor_key"] == f"{F34_GARDEN}-s1" and _when(row) == first_hour
+    ]
+    assert len(archived) == 1 and _bucket_values(archived[0])[3] == 2, "the fixture's first raw hour has two rows"
+    # A delete of another tenant over these days, its refresh still pending.
+    _pending_refresh_over(name, _day(-41), _day(-38))
+    monkeypatch.setattr(tenant_export_service, "READINGS_PAGE_SIZE", 1)  # one raw row per page: the hour is split
+    runs: list[tuple[int, int, bool]] = []
+    real_insert = repo.insert_batch
+
+    def insert_then_catch_up(rows):
+        written = real_insert(rows)
+        if any(row.time == first_hour for row in rows):
+            result = repo.process_pending_refreshes(limit=10)
+            runs.append((result.refreshed, result.failed, result.deferred))
+        return written
+
+    monkeypatch.setattr(repo, "insert_batch", insert_then_catch_up)
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+    assert runs == [(0, 0, True)]  # the catch-up found the import writing and left its row
+    assert _pending_rows(name) == 1
+    tenant = finished.target_tenant_key or ""
+    sensors = _sensor_map(arango_pair[1])
+    hourly = _imported(name, tenant, "hourly", sensors)
+    assert _close(hourly[(f"{F34_GARDEN}-s1", first_hour)], _bucket_values(archived[0]))
+    before = _all_tables(name, only={tenant})
+
+    caught_up = repo.process_pending_refreshes(limit=10)
+
+    # After the import the late refresh rebuilds the same values (delete -> import -> catch-up).
+    assert (caught_up.refreshed, caught_up.failed, caught_up.deferred) == (1, 0, False)
+    assert _pending_rows(name) == 0
+    _close_tables(_all_tables(name, only={tenant}), before)
+
+
+def _run_daily_policy_job(name: str) -> None:
+    """TimescaleDB's own daily refresh policy job, as its scheduler would run it."""
+    with psycopg.connect(ts.conninfo(name), autocommit=True) as conn:
+        row = conn.execute(
+            "SELECT job_id FROM timescaledb_information.jobs "
+            "WHERE proc_name = 'policy_refresh_continuous_aggregate' AND hypertable_name = 'sensor_daily'"
+        ).fetchone()
+        assert row is not None
+        conn.execute("CALL run_job(%s)", (row[0],))
+
+
+@pytest.mark.parametrize(("f34_source", "f34_target"), [("two_days", "aged")], indirect=True)
+def test_a_policy_job_between_two_pages_does_not_leave_a_partial_day(
+    f34_source, f34_target, arango_pair, tmp_path, monkeypatch
+) -> None:
+    """#3243 re-review S2 — the daily policy job takes no lock. Run between the pages of the two archived hours of
+    the day before yesterday, it builds that day from one hour; the import then skips the archived day (``NOT
+    EXISTS``), and the policy's next run may come after the day has left its window. The import rebuilds its data
+    inside the policy windows at its end: the day equals the archive's."""
+    from app.domain.services import tenant_export_service
+
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    day = _day(-2)
+    archived_day = [
+        row
+        for row in _archive_rows(archive)
+        if row["series"] == "daily" and row["sensor_key"] == f"{F34_GARDEN}-s1" and _when(row) == day
+    ]
+    assert len(archived_day) == 1 and _bucket_values(archived_day[0])[3] == 4
+    monkeypatch.setattr(tenant_export_service, "READINGS_PAGE_SIZE", 1)
+    real = repo.insert_archived_buckets
+    ran: list[datetime] = []
+
+    def write_then_policy(series, batch):
+        written = real(series, batch)
+        if series == "hourly" and any(bucket.bucket == day + timedelta(hours=10) for bucket in batch):
+            _run_daily_policy_job(name)
+            ran.append(day)
+        return written
+
+    monkeypatch.setattr(repo, "insert_archived_buckets", write_then_policy)
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+    assert ran == [day]
+    tenant = finished.target_tenant_key or ""
+    daily = _imported(name, tenant, "daily", _sensor_map(arango_pair[1]))
+    assert _close(daily[(f"{F34_GARDEN}-s1", day)], _bucket_values(archived_day[0]))
+
+
+def test_a_lost_readings_write_lock_fails_the_import_and_leaves_no_reading(
+    f34_source, f34_target, arango_pair, tmp_path, monkeypatch
+) -> None:
+    """#3243 re-review S4 — the lock's connection dies mid-import (an idle timeout, a pooler): the import notices it
+    at its next page and fails; the rollback removes what it wrote."""
+    from app.domain.services import tenant_export_service
+
+    archive, _src = f34_source
+    repo, name, _state = f34_target
+    monkeypatch.setattr(tenant_export_service, "READINGS_PAGE_SIZE", 50)
+    real = repo.insert_batch
+    killed: list[int] = []
+
+    def write_then_lose_the_lock(rows):
+        written = real(rows)
+        if not killed:
+            with psycopg.connect(ts.conninfo(name), autocommit=True) as admin:
+                pids = [
+                    row[0]
+                    for row in admin.execute(
+                        "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted"
+                    ).fetchall()
+                ]
+                for pid in pids:
+                    admin.execute("SELECT pg_terminate_backend(%s)", (pid,))
+                killed.extend(pids)
+        return written
+
+    monkeypatch.setattr(repo, "insert_batch", write_then_lose_the_lock)
+    before = _tenants_with_readings(name)
+
+    finished = _f34_import(arango_pair, tmp_path, repo, archive)
+
+    assert killed, "no backend held the write lock"
+    assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_FAILED")
+    assert _tenants_with_readings(name) == before
+
+
+def _tenants_with_readings(name: str) -> set[str]:
+    with psycopg.connect(ts.conninfo(name)) as conn:
+        return {
+            row[0]
+            for table in ("sensor_readings", "sensor_hourly", "sensor_daily")
+            for row in conn.execute(f"SELECT DISTINCT tenant_key FROM {table}").fetchall()  # noqa: S608 - fixed names
+        }

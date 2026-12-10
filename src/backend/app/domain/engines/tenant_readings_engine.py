@@ -528,3 +528,36 @@ def imported_refresh_periods(
         if last >= first:
             daily = (first, last)
     return hourly, daily
+
+
+def policy_window_refresh_periods(
+    raw: RawReadingsImport, buckets: ArchivedBucketsImport, *, reach: RefreshReach
+) -> tuple[Period | None, Period | None]:
+    """``(hourly, daily)``: the import's own data inside the refresh policies' windows, rebuilt once more (#3243).
+
+    TimescaleDB's own policy jobs cannot take the readings write lock: a run between two pages of the import builds a
+    bucket of its window from part of the rows below it, and the import then skips its archived bucket there (``NOT
+    EXISTS``) — measured for a garden whose first hourly bucket lay two days back, the daily job between two pages.
+    The policy's next run may come after the bucket has left its window. So the import, at its end, refreshes what a
+    policy run does: ``sensor_hourly`` over the raw rows it wrote from the hourly policy's reach on, ``sensor_daily``
+    over the raw rows and hourly buckets it wrote from the daily policy's reach on — each from the first bucket wholly
+    inside the reach (``ceil``, as a policy run rounds), so nothing beyond what the policy itself rebuilds. ``None``
+    for a level whose policy has no start offset (it reaches every bucket) or where the import wrote nothing there.
+    """
+    hourly: Period | None = None
+    if reach.hourly is not None and raw.first_written is not None and raw.last_written is not None:
+        start = max(floor_utc(raw.first_written, _HOUR), ceil_utc(reach.hourly, _HOUR))
+        if raw.last_written >= start:
+            hourly = (start, raw.last_written)
+    daily: Period | None = None
+    spans = [
+        (first, last)
+        for first, last in ((raw.first_written, raw.last_written), (buckets.first_hourly, buckets.last_hourly))
+        if first is not None and last is not None
+    ]
+    if reach.daily is not None and spans:
+        last = max(span[1] for span in spans)
+        start = max(floor_utc(min(span[0] for span in spans), _DAY), ceil_utc(reach.daily, _DAY))
+        if last >= start:
+            daily = (start, last)
+    return hourly, daily
