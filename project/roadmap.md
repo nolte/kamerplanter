@@ -521,7 +521,7 @@ id: R-28
 title: Vorzeitiges Schossen als Markierung im Phasensequenz-Modell
 detail: fine
 outcomes: [O-2]
-target_sprint: null
+target_sprint: 8
 mvp: true
 status: proposed
 ```
@@ -535,7 +535,7 @@ Art die Phasen, aus denen es beginnen kann, und im Dialog ein eigener Eintrag
 für genau diese Arten. Es bleibt eine Markierung des Handwechsels ohne
 automatischen Auslöser; dreizehn Arten sind aufgenommen.
 
-- [ ] F-35 — Vorzeitiges Schossen im Phasensequenz-Modell (`premature-bolting-phase-sequence`)
+- [ ] F-35 — Vorzeitiges Schossen im Phasensequenz-Modell (`premature-bolting-phase-sequence`) — `ready`, in Sprint 8 gelistet
 
 <!-- Betreiberentscheidung 2026-12-10 (zweite Runde): R-28 ist bestätigt (Titel, Outcome O-2).
 mvp: true (roadmap-plan mvp-flip false → true; zulässig, weil mvp_status in project/mission.md
@@ -572,3 +572,13 @@ F-35 bleibt draft, target_sprint bleibt null. -->
 abgeschlossen und ein neuer angelegt (bewusst anders als v0040). Keine Betreiberfrage
 blockiert mehr; F-35 ist ready, target_sprint bleibt null, ein Sprint ist noch nicht
 angelegt. -->
+
+<!-- Sprint-Planung 2026-12-10 (sprint-plan, Betreiberentscheidung vom selben Tag):
+target_sprint 8, Sprint-Datei project/sprints/0008-vorzeitiges-schossen-als-phase-markieren.md
+(status planned). Damit ist der Grund für target_sprint null aus den Vermerken oben erledigt:
+Die Sprint-Datei ist angelegt, F-35 trägt sprint: 8 und verifies_sprint_value: acceptance-4.
+Der Wertsatz ist vom Betreiber im Wortlaut vorgegeben. Sprint 8 folgt Sprint 6 (R-27) und
+Sprint 7 (F-15, R-19) der Nummer nach; der nächste Sprint ist immer der niedrigste geplante,
+Sprint 8 kann deshalb erst starten, wenn weder Sprint 6 noch Sprint 7 planned oder active ist
+(Sprint 7 wird von Hand gestartet, sobald der Handlauf terminiert ist). status bleibt
+proposed, bis F-35 in_progress geht (sprint-execute). -->

@@ -3,10 +3,10 @@ id: F-35
 title: Vorzeitiges Schossen im Phasensequenz-Modell
 status: ready
 roadmap_item: R-28
-sprint: null
+sprint: 8
 created: 2026-12-10
 ended: null
-verifies_sprint_value: null
+verifies_sprint_value: acceptance-4
 consistency_check:
   performed_at: 2026-12-10
   agent_version: feature-consistency-reviewer@955e146e9
