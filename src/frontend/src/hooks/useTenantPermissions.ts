@@ -26,6 +26,11 @@ interface TenantPermissions {
    * sees the selection but does not change it (REQ-049 §2.10 / §4.4, #2181).
    */
   canSelectWeatherSource: boolean;
+  /**
+   * Set and clear the soil-water settings — a site's capacity default and a location's rain override — lead
+   * only (REQ-037 v1.6 Autorisierung, F-29). A grower sees the values but does not change them.
+   */
+  canChangeSoilWaterSettings: boolean;
   /** Members, invitations, tenant settings — the `management` scope. */
   canManageMembers: boolean;
   /** The same scope: issuing an invitation is member management. */
@@ -41,6 +46,7 @@ const NO_PERMISSIONS: TenantPermissions = {
   canEdit: false,
   canDelete: false,
   canSelectWeatherSource: false,
+  canChangeSoilWaterSettings: false,
   canManageMembers: false,
   canInvite: false,
   canConfigureIntegrations: false,
@@ -65,6 +71,7 @@ export function useTenantPermissions(): TenantPermissions {
       canEdit: role === 'lead' || role === 'grower',
       canDelete: role === 'lead',
       canSelectWeatherSource: role === 'lead',
+      canChangeSoilWaterSettings: role === 'lead',
       canManageMembers: hasManagement,
       canInvite: hasManagement,
       canConfigureIntegrations: adminScopes.includes('technical'),

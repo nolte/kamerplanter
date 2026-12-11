@@ -82,6 +82,8 @@ export const siteFieldConfig: Record<string, FieldMeta> = {
   total_area_m2: { level: 'intermediate' },
   water_config: { level: 'intermediate' },
   // expert
+  // REQ-037 v1.6 (F-29): the site default of the soil-water store capacity (lead only).
+  soil_water_capacity_default: { level: 'expert' },
   timezone: { level: 'expert' },
 };
 

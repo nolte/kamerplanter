@@ -26,6 +26,7 @@ import { useAppDispatch } from '@/store/hooks';
 import { resetShowAllFields } from '@/store/slices/uiSlice';
 import { useResetShowAllFieldsOnClose } from '@/hooks/useResetShowAllFieldsOnClose';
 import { useNotification } from '@/hooks/useNotification';
+import { useTenantPermissions } from '@/hooks/useTenantPermissions';
 import { useApiError } from '@/hooks/useApiError';
 import { siteFieldConfig } from '@/config/fieldConfigs';
 import * as api from '@/api/endpoints/sites';
@@ -36,9 +37,11 @@ import {
   gpsToPayload,
   isWeatherRelevantSiteType,
   siteTypeOptions,
+  soilWaterDefaultToPayload,
   thresholdsToFields,
   type SiteFormData,
 } from './siteForm';
+import SoilWaterCapacityField from './SoilWaterCapacityField';
 
 // The garden-planning thresholds are not part of the create dialog: a new site starts with the defaults
 // (WP 8.24) and they are changed on the site page. They sit in the form values so the shared schema holds.
@@ -51,6 +54,8 @@ const DEFAULT_VALUES: SiteFormData = {
   total_area_m2: 0,
   timezone: 'UTC',
   ...thresholdsToFields(null),
+  // REQ-037 v1.6 (F-29): no preset (REQ-053 E-10).
+  soil_water_capacity_default_mm_per_dm: null,
 };
 
 interface Props {
@@ -68,6 +73,8 @@ export default function SiteCreateDialog({ open, onClose, onCreated }: Props) {
   const dispatch = useAppDispatch();
   const [saving, setSaving] = useState(false);
   const { showAllOverride, toggleShowAll, level } = useExpertiseLevel();
+  // REQ-037 v1.6 (F-29): only the lead may give the new site a soil-water capacity default.
+  const { canChangeSoilWaterSettings } = useTenantPermissions();
 
   useResetShowAllFieldsOnClose(open);
   const handleClose = useCallback(() => {
@@ -112,6 +119,7 @@ export default function SiteCreateDialog({ open, onClose, onCreated }: Props) {
         total_area_m2: data.total_area_m2,
         timezone: data.timezone,
         water_config: waterConfig,
+        ...soilWaterDefaultToPayload(data, canChangeSoilWaterSettings),
       });
       notification.success(t('common.create'));
       reset();
@@ -179,6 +187,9 @@ export default function SiteCreateDialog({ open, onClose, onCreated }: Props) {
             <WaterSourceSection value={waterConfig} onChange={setWaterConfig} />
           </ExpertiseFieldWrapper>
           {/* expert */}
+          <ExpertiseFieldWrapper minLevel={fc.soil_water_capacity_default.level}>
+            <SoilWaterCapacityField control={control} canChange={canChangeSoilWaterSettings} />
+          </ExpertiseFieldWrapper>
           <ExpertiseFieldWrapper minLevel={fc.timezone.level}>
             <FormTimezoneField name="timezone" control={control} label={t('pages.sites.timezone')} helperText={t('pages.sites.timezoneHelper')} required />
           </ExpertiseFieldWrapper>

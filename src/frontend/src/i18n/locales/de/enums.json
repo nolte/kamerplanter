@@ -391,6 +391,11 @@
       "exposed": "Außenbereich – frostexponiert",
       "protected": "Innen – geschützt"
     },
+    "rainExposure": {
+      "inherit": "Vorgabe des Standorttyps",
+      "counts": "Ja – Regen zählt",
+      "not_counted": "Nein – Regen zählt nicht"
+    },
     "irrigationSystem": {
       "manual": "Manuell",
       "drip": "Tropf",

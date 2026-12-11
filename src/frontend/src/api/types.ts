@@ -643,6 +643,11 @@ export interface Site {
   window_thresholds?: WindowThresholds;
   /** The garden plan's settings (REQ-053 §20.2); `null`/absent = a site without a garden plan. */
   plan?: SitePlanSettings | null;
+  /**
+   * REQ-037 v1.6 (F-29): the site default of the soil-water store capacity in mm per dm of root zone (1-30);
+   * `null` = none set. Absent from an older backend.
+   */
+  soil_water_capacity_default_mm_per_dm?: number | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -689,6 +694,11 @@ export interface SiteCreate {
   sun_class_thresholds?: SunClassThresholds | null;
   reach_thresholds?: ReachThresholds | null;
   window_thresholds?: WindowThresholds | null;
+  /**
+   * REQ-037 v1.6 (F-29), lead only: a number sets the default, `null` clears it, an omitted key keeps the stored
+   * value. A non-lead body that changes it answers 403.
+   */
+  soil_water_capacity_default_mm_per_dm?: number | null;
 }
 
 // Locations
@@ -709,6 +719,11 @@ export interface Location {
   lights_off: string | null;
   use_dynamic_sunrise: boolean;
   frost_exposed: boolean | null;
+  /**
+   * REQ-037 v1.6 (F-29): whether rain counts here in the irrigation demand; `null` = the default of the site
+   * type (outdoor counts, every other type does not). Absent from an older backend.
+   */
+  rain_exposed?: boolean | null;
   tank_key: string | null;
   /** W-016.8: the location's own neighbourhood factor; `null` = the site's applies. Absent from an older backend. */
   adjacency_factor?: number | null;
@@ -739,6 +754,8 @@ export interface LocationCreate {
   lights_off?: string | null;
   use_dynamic_sunrise?: boolean;
   frost_exposed?: boolean | null;
+  /** REQ-037 v1.6 (F-29), lead only: `null` = the site type's default; an omitted key keeps the stored value. */
+  rain_exposed?: boolean | null;
   tank_key?: string | null;
 }
 

@@ -36,6 +36,7 @@ import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
 import WaterDropIcon from '@mui/icons-material/WaterDrop';
 import LocationCreateDialog from './LocationCreateDialog';
+import RainExposureField, { RAIN_EXPOSURE_VALUES, rainExposureFromApi, rainExposureToPayload } from './RainExposureField';
 import SlotCreateDialog from './SlotCreateDialog';
 import SensorCreateDialog from './SensorCreateDialog';
 import WateringEventCreateDialog from './WateringEventCreateDialog';
@@ -54,7 +55,7 @@ import * as runApi from '@/api/endpoints/plantingRuns';
 import { listAllPlantInstancesAtLocation } from '@/api/endpoints/plantInstances';
 import HaPublishToggle from '@/components/ha/HaPublishToggle';
 import type { ChipProps } from '@mui/material/Chip';
-import type { Location, PlantInstance, PlantingRun, PlantingRunStatus, Sensor, Slot, Tank, WateringEvent, WateringStats } from '@/api/types';
+import type { Location, PlantInstance, PlantingRun, PlantingRunStatus, Sensor, SiteType, Slot, Tank, WateringEvent, WateringStats } from '@/api/types';
 import { getPlantDisplayName } from '@/utils/plantDisplay';
 import { getBedSummary } from '@/features/gardenPlanner/bed/bedApi';
 import TentRulesSection from '@/features/gardenPlanner/bed/TentRulesSection';
@@ -98,6 +99,8 @@ const schema = z.object({
   lights_off: z.string().regex(timeRegex).nullable().optional(),
   use_dynamic_sunrise: z.boolean(),
   frost_exposure: z.enum(['inherit', 'exposed', 'protected']),
+  // REQ-037 v1.6 (F-29): the rain exposure override, lead only.
+  rain_exposure: z.enum(RAIN_EXPOSURE_VALUES),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -128,7 +131,8 @@ export default function LocationDetailPage() {
   const notification = useNotification();
   // Deleting is lead-only backend-side (REQ-049 §2.3), so a grower must not be
   // offered a control that can only answer 403 (#1467).
-  const { canDelete, canEdit } = useTenantPermissions();
+  // The rain exposure override is lead only (REQ-037 v1.6 Autorisierung, F-29); a grower sees it read-only.
+  const { canDelete, canEdit, canChangeSoilWaterSettings } = useTenantPermissions();
   const online = useOnlineStatus();
   const { handleError } = useApiError();
   // Issue #587: sensor UI is gated behind the smart-home toggle.
@@ -150,6 +154,8 @@ export default function LocationDetailPage() {
   const [sublocationCreateOpen, setSublocationCreateOpen] = useState(false);
   const [ancestorChain, setAncestorChain] = useState<{ key: string; name: string }[]>([]);
   const [siteName, setSiteName] = useState<string>('');
+  // The site type names the default of the rain exposure (F-29); unknown while the site read failed.
+  const [siteType, setSiteType] = useState<SiteType | null>(null);
   // REQ-053 GP-API-012: the head data of a bed. It is kept with its key, so the summary of the
   // location we came from is never shown (or written to) under the one we navigated to.
   const [loadedSummary, setLoadedSummary] = useState<BedSummary | null>(null);
@@ -191,6 +197,7 @@ export default function LocationDetailPage() {
       lights_off: null,
       use_dynamic_sunrise: false,
       frost_exposure: 'inherit',
+      rain_exposure: 'inherit',
     },
   });
 
@@ -263,15 +270,19 @@ export default function LocationDetailPage() {
       setAncestorChain(ancestors);
       // Fetch site name for breadcrumb
       let fetchedSiteName = '';
+      let fetchedSiteType: SiteType | null = null;
       try {
-        fetchedSiteName = (await api.getSite(loc.site_key)).name;
+        const site = await api.getSite(loc.site_key);
+        fetchedSiteName = site.name;
+        fetchedSiteType = site.type;
       } catch (err) {
-        // Breadcrumb only: the site name stays blank.
+        // Breadcrumb and the named rain default only: the site name stays blank, the default unnamed.
         captureHandledError(err, { source: 'LocationDetailPage.siteName' });
         fetchedSiteName = '';
       }
       if (stale()) return;
       setSiteName(fetchedSiteName);
+      setSiteType(fetchedSiteType);
       reset({
         name: loc.name,
         site_key: loc.site_key,
@@ -282,6 +293,7 @@ export default function LocationDetailPage() {
         lights_off: loc.lights_off,
         use_dynamic_sunrise: loc.use_dynamic_sunrise,
         frost_exposure: frostExposureFromApi(loc.frost_exposed),
+        rain_exposure: rainExposureFromApi(loc.rain_exposed),
       });
       const [s, children] = await Promise.all([
         api.listSlots(key),
@@ -418,12 +430,14 @@ export default function LocationDetailPage() {
     if (!key) return;
     try {
       setSaving(true);
-      const { frost_exposure, ...rest } = data;
+      const { frost_exposure, rain_exposure, ...rest } = data;
       await api.updateLocation(key, {
         ...rest,
         lights_on: data.lights_on || undefined,
         lights_off: data.lights_off || undefined,
         frost_exposed: frostExposureToApi(frost_exposure),
+        // F-29: the lead sends the override; anyone else leaves the key out, which keeps the stored value.
+        ...rainExposureToPayload(rain_exposure, canChangeSoilWaterSettings),
       });
       notification.success(t('common.save'));
       load();
@@ -530,6 +544,12 @@ export default function LocationDetailPage() {
                 value: v,
                 label: t(`enums.frostExposure.${v}`),
               }))}
+            />
+            <RainExposureField
+              name="rain_exposure"
+              control={control}
+              canChange={canChangeSoilWaterSettings}
+              siteType={siteType}
             />
           </CardContent>
         </Card>
