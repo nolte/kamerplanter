@@ -196,7 +196,7 @@ class ArangoIrrigationZoneRepository(BaseArangoRepository[IrrigationZone], IIrri
                 bind_vars={"zones": f"{col.IRRIGATION_ZONES}/", "key": key, "tenant_key": tenant_key},
             ),
         )
-        row = next(cursor, None)
+        row: dict[str, Any] | None = next(cursor, None)
         return row.get("application_efficiency") if isinstance(row, dict) else None
 
     def get_zone_or_raise(self, key: IrrigationZoneKey, *, tenant_key: str) -> IrrigationZone:

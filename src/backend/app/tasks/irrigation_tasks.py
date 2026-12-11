@@ -70,8 +70,14 @@ from app.domain.engines.soil_water_balance_engine import (
     watering_depth_mm,
 )
 from app.domain.interfaces.care_event_repository import CareEventFilter, ICareEventRepository
+from app.domain.interfaces.irrigation_demand_repository import IIrrigationDemandRepository
 from app.domain.interfaces.irrigation_zone_repository import IIrrigationZoneRepository
+from app.domain.interfaces.phase_repository import IPhaseRepository
+from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
+from app.domain.interfaces.site_repository import ISiteRepository
+from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.interfaces.substrate_repository import ISubstrateRepository
+from app.domain.models.care_event import CareEvent
 from app.domain.models.irrigation_demand import IrrigationDemand, RainInput
 from app.domain.models.planting_run import PlantingRun
 from app.domain.models.site import Location, Site
@@ -95,15 +101,15 @@ FORECAST_MISSING_REASON = "forecast_missing: ET0, method and ETc of the previous
 class _Repos:
     """The repositories one run of the task reads and writes through."""
 
-    site: Any
-    run: Any
-    species: Any
-    lifecycle: Any
+    site: ISiteRepository
+    run: IPlantingRunRepository
+    species: ISpeciesRepository
+    lifecycle: IPhaseRepository
     phase_resolver: PhaseKeyResolver
-    demand: Any
-    substrate: Any
-    care_events: Any
-    zones: Any
+    demand: IIrrigationDemandRepository
+    substrate: ISubstrateRepository
+    care_events: ICareEventRepository
+    zones: IIrrigationZoneRepository
 
 
 @dataclass(frozen=True)
@@ -257,6 +263,9 @@ class _RunContext:
     """The resolved inputs of one run: Kc, location, area, capacity and rain exposure."""
 
     run: PlantingRun
+    #: The identity of the run's records, both keys present: ``(site_key, run_key)`` of every read and delete.
+    site_key: str
+    run_key: str
     location: Location | None
     demand_kc: DemandKc
     area_m2: float
@@ -273,6 +282,10 @@ def _materialise_for_run(
 ) -> int:
     """Resolve the run's inputs, compute its balance and upsert the records. Returns how many were written."""
     site = site_day.site
+    if not site.key or not run.key:
+        # A stored run always carries its key and the caller skips a site without one; a record keyed by neither
+        # could never be read back or replaced, so nothing is written for it.
+        return 0
     species = _run_species(run, repos.run, repos.species)
     location = repos.site.get_location_by_key(run.location_key) if run.location_key else None
     # The run's one location decides, whatever locations single plants of the run stand at.
@@ -290,6 +303,8 @@ def _materialise_for_run(
     )
     context = _RunContext(
         run=run,
+        site_key=site.key,
+        run_key=run.key,
         location=location,
         demand_kc=demand_kc,
         area_m2=float(location.area_m2) if location is not None and location.area_m2 else 1.0,
@@ -302,7 +317,7 @@ def _materialise_for_run(
         # A location that left the store keeps no following days (REQ-037 §3.3): they are deleted, not left
         # standing as if they were still valid. Today's record was just rewritten as an actual one.
         repos.demand.delete_stale_lookahead(
-            site.key, run.key, site.tenant_key, keep_from=site_day.today, keep_to=site_day.today
+            context.site_key, context.run_key, site.tenant_key, keep_from=site_day.today, keep_to=site_day.today
         )
         return 1
     return _store_path(site_day, context, calculator, repos)
@@ -451,14 +466,16 @@ def _store_path(
     site_day: _SiteDay, context: _RunContext, calculator: EvapotranspirationCalculator, repos: _Repos
 ) -> int:
     """Recompute yesterday's end level, then today and the following days (REQ-037 §3.1, §3.3)."""
-    site, run, today = site_day.site, context.run, site_day.today
+    site, today = site_day.site, site_day.today
     capacity_mm = float(context.capacity.capacity_mm or 0.0)
     yesterday = today - timedelta(days=1)
     waterings = _watering_depths(repos.care_events, context, site.tenant_key, first=yesterday, last=today)
     efficiency = _zone_efficiency(repos.zones, context.location, site.tenant_key)
     written = 0
 
-    previous = repos.demand.get_latest_actual_before(site.key, run.key, site.tenant_key, before=today)
+    previous: IrrigationDemand | None = repos.demand.get_latest_actual_before(
+        context.site_key, context.run_key, site.tenant_key, before=today
+    )
     if (
         previous is not None
         and previous.demand_date == yesterday
@@ -515,7 +532,11 @@ def _store_path(
     # Following days beyond the horizon, and following days whose date has passed without being computed as an
     # actual day (a site skipped since), are removed; today's record was just rewritten as an actual one.
     repos.demand.delete_stale_lookahead(
-        site.key, run.key, site.tenant_key, keep_from=today, keep_to=today + timedelta(days=site_day.horizon_days)
+        context.site_key,
+        context.run_key,
+        site.tenant_key,
+        keep_from=today,
+        keep_to=today + timedelta(days=site_day.horizon_days),
     )
     return written
 
@@ -638,7 +659,7 @@ def _watering_depths(
         )
     depths: dict[date, list[float | None]] = defaultdict(list)
     for row in rows:
-        event = row.event
+        event: CareEvent = row.event
         if event.category != TaskCategory.WATERING.value or event.voided_at is not None or event.superseded_by_key:
             continue
         day = event.performed_at.astimezone(UTC).date()
@@ -695,14 +716,16 @@ def _pick_weather(
     return select_daily_weather(records, day=day, current_day=current_day, now=now, source_priority=source_priority)
 
 
-def _resolve_phase_kc(run, lifecycle_repo) -> float | None:  # noqa: ANN001
+def _resolve_phase_kc(run: PlantingRun, lifecycle_repo: IPhaseRepository | None) -> float | None:
     if not run.current_phase_key or lifecycle_repo is None:
         return None
     phase = lifecycle_repo.get_phase_by_key(run.current_phase_key)
     return getattr(phase, "crop_coefficient_kc", None) if phase else None
 
 
-def _run_species(run, run_repo, species_repo):  # noqa: ANN001, ANN202
+def _run_species(
+    run: PlantingRun, run_repo: IPlantingRunRepository, species_repo: ISpeciesRepository
+) -> Species | None:
     """The run's first species, when the run's tenant may read it; ``None`` otherwise."""
     entries = run_repo.get_entries(run.key) if run.key else []
     if not entries:

@@ -235,6 +235,16 @@ def test_a_site_without_a_tenant_is_skipped_and_nothing_is_written(task) -> None
     state.run_repo.get_runs_at_site.assert_not_called()
 
 
+def test_a_run_without_a_key_writes_and_deletes_nothing(task) -> None:  # noqa: ANN001
+    module, state = task
+    state.run_repo.get_runs_at_site.return_value = [
+        PlantingRun(tenant_key="t1", name="Run", run_type=PlantingRunType.MONOCULTURE, location_key="loc1")
+    ]
+    result = _run(module, state)
+    assert result["written"] == 0
+    assert (state.demands.upserts, state.demands.deleted) == ([], [])
+
+
 # ── acceptance-12: look-ahead ────────────────────────────────────────────────────
 
 
