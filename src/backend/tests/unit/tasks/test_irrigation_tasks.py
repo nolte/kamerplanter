@@ -43,6 +43,10 @@ def task_module(monkeypatch):
         "get_weather_source_config_repo",
         # F-28 review H2: the default public source an enabled configuration without entries uses.
         "_effective_weather_settings",
+        # F-29: substrate (store capacity), care log (watering credit), zone (application efficiency).
+        "get_substrate_repo",
+        "get_care_event_repo",
+        "get_irrigation_zone_repo",
     ):
         setattr(mock_deps, name, MagicMock())
     # F-28: a site without a weather-source configuration restricts no source.

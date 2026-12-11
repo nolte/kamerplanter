@@ -91,7 +91,7 @@ The detail page also has an **"Analyze Runoff"** button that runs a runoff analy
 
 For plants with a growth phase set, Kamerplanter automatically suggests a watering volume — shown as a chip on the plant detail page and pre-filled when you confirm a due watering task. The suggestion takes into account:
 
-- for planting runs at an outdoor or greenhouse site with stored GPS coordinates, the daily calculated **irrigation demand**: Kamerplanter derives evapotranspiration (**ET₀** for short — how much water evaporates from soil and leaves due to sun, wind and temperature) from the weather data, weights it with a species-specific factor (**Kc**), and subtracts any rain that has already fallen. When this value is available, it replaces the phase-based amount below,
+- for planting runs at an outdoor or greenhouse site with stored GPS coordinates, the daily calculated **irrigation demand**: Kamerplanter derives evapotranspiration (**ET₀** for short — how much water evaporates from soil and leaves due to sun, wind and temperature) from the weather data, weights it with a species-specific factor (**Kc**), and sets against it the rain that counts at the location. For beds with a known storage capacity, Kamerplanter keeps a [soil-water balance](#soil-water-balance) over several days for this. When this value is available, it replaces the phase-based amount below,
 - otherwise the current **growth phase** (see [Watering Volume per Phase](growth-phases.md#watering-volume-per-phase)),
 - the plant species' **waterlogging tolerance** as an upper bound,
 - a **live soil-moisture sensor** configured at the location (see [Sensors](sensors.md)): if the soil is already wet, Kamerplanter automatically reduces the volume — even one already based on irrigation demand — and shows a hint about it.
@@ -99,7 +99,7 @@ For plants with a growth phase set, Kamerplanter automatically suggests a wateri
 The suggestion is non-binding — you can always enter a different volume when logging the watering.
 
 !!! tip "The suggested amount can drop to 0 on rainy days"
-    If the site has already had enough rain, the calculated irrigation demand for the day can drop to 0 — Kamerplanter then suggests no additional watering. This also affects the watering care reminder, see [Care Reminders: Why a Reminder Might Not Appear](care-reminders.md#why-a-reminder-might-not-appear).
+    If the location has already had enough rain (or the soil-water store still holds enough), the calculated irrigation demand for the day can drop to 0 — Kamerplanter then suggests no additional watering. This also affects the watering care reminder, see [Care Reminders: Why a Reminder Might Not Appear](care-reminders.md#why-a-reminder-might-not-appear).
 
 ### How the Kc factor is determined {#kc-by-plant-type}
 
@@ -139,6 +139,79 @@ Until now every species used one guide value of its category all year. With plan
 - Species without a plant type (for example houseplants, perennials, bulb flowers) keep calculating with their category's guide value.
 
 ---
+
+## Soil-Water Balance {#soil-water-balance}
+
+For beds whose soil has a known storage capacity, Kamerplanter no longer calculates the watering demand from scratch every day. It keeps a **soil-water store** over several days instead. Rain from the day before yesterday or your watering round from yesterday stay remembered, and a watering reminder only appears when the soil really needs water. <!-- REQ-037 -->
+
+### How the store works
+
+- **Filling:** Rain that counts at the location and confirmed watering fill the store. Whatever exceeds the storage capacity is overflow and is lost the same day; it does not lower the demand of later days.
+- **Drawing down:** The plants' evaporation (ET₀ weighted with Kc, see above) empties the store day by day.
+- **When watering demand arises:** Only once **40 %** of the storage capacity is depleted. The recommended demand is then the depletion, that is, the amount of water that fills the store again.
+- **Look-ahead:** Kamerplanter also calculates the next days ahead, **3** by default, based on the weather forecast. This shows you when the watering demand is expected to arise. The operator of your instance sets how many days that is, see [Environment Variables](../reference/environment-variables.md#irrigation-demand-et0).
+- **Start:** If there is no earlier state yet, Kamerplanter assumes the soil stands exactly at the watering threshold. The store only becomes full through rain or confirmed watering, never by a calendar rule.
+
+### Where the storage capacity comes from
+
+The storage capacity of a bed is the amount of water the root zone can keep available to the plants. Kamerplanter takes the first way that yields a value:
+
+1. **Raised bed with substrate and height:** If the bed has the type "raised bed", a height and a substrate with known easily available water, Kamerplanter calculates from these.
+2. **Soil texture of the bed:** If the bed's soil profile has a soil texture from the table below, its value applies.
+3. **Site default:** If a default is set at the site, it applies to all beds for which the first two ways give no value.
+
+The **root zone** is at most 30 cm deep in every calculation. If the species has no root depth of its own, 30 cm applies; for a raised bed, its height is an additional upper limit.
+
+<!-- Quelle: src/backend/app/domain/engines/soil_water_balance_engine.py (SOIL_TEXTURE_FIELD_CAPACITY) -->
+
+| Soil texture | Usable storage capacity in mm per dm of root zone |
+|--------------|---------------------------------------------------|
+| Sand | 5 |
+| Loamy sand | 8 |
+| Sandy loam | 12 |
+| Loam | 16 |
+| Silt loam | 17 |
+| Clay | 13 |
+| Clay loam | no value |
+| Unknown | no value |
+
+The values are **derived from ranges**: they lie within the ranges of several independent sources but are not a measurement of your soil. For "Clay loam" the sources contradict each other, and for "Unknown" there is nothing to derive; Kamerplanter then moves on to the next way. With a 30 cm root zone, sand gives a store of 15 mm and loam one of 48 mm, for example.
+
+### Where the daily calculation remains
+
+At some locations Kamerplanter keeps no store and recalculates the demand every day:
+
+- **Pots and vessels** (tubs, planters, shelves) as well as **tents** and locations under a tent,
+- **soilless culture** (for example hydroponics, mineral substrate, rockwool, clay pebbles, perlite),
+- **locations without a storage capacity**, because neither raised-bed substrate nor soil texture nor a site default gives a value.
+
+There, the measured rain of yesterday and the rain of today count together. A forecast rain for yesterday never counts.
+
+### When rain counts
+
+Rain only counts **outdoors**. At a greenhouse site and on a balcony it does not count, neither measured nor forecast. You can change this for individual locations, see [Setting soil water and rain](locations-substrates.md#setting-soil-water-and-rain). Rain comes only from your site's [weather source](weather-sources.md); a "rain" care event does not count, so that the same rain is not counted twice.
+
+### Watering fills the store
+
+A confirmed watering at the location of the planting run counts as inflow:
+
+- **With a quantity:** Kamerplanter converts the quantity to the area of the location and credits it, reduced by the efficiency of the irrigation zone. If the zone has no efficiency, the quantity counts uncut.
+- **Without a quantity:** The store counts as full at the end of the day.
+
+!!! tip "Enter the quantity"
+    If you confirm a watering with a quantity, the store matches reality better than with a confirmation without a quantity, which always fills the store completely.
+
+### The two settings
+
+Only the **lead** changes where Kamerplanter takes the storage capacity from and where rain counts:
+
+- **Soil water-holding capacity (default)** at the site, from 1 to 30 mm per dm. There is no preset: without a value, beds whose substrate and soil texture give nothing calculate with the daily balance.
+- **Rain counts here** at a location, to override the default of the site type.
+
+!!! note "Known limits"
+    - A **cold frame or greenhouse bed at an outdoor site** has rain credited until the lead sets **Rain counts here** at this location to **No – rain does not count**.
+    - On **days without a calculation**, the store keeps calculating with rain 0 and the evaporation of the last state.
+    - The **following days** of the look-ahead calculate with today's Kc and without planned watering.
 
 ## Frequently Asked Questions
 

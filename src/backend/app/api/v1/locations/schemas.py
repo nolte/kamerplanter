@@ -73,6 +73,16 @@ class LocationCreate(BaseModel):
     #: Frost exposure override (Issue #706). ``None`` inherits from the site
     #: type; ``True``/``False`` force frost-exposed / protected respectively.
     frost_exposed: bool | None = None
+    rain_exposed: bool | None = Field(
+        default=None,
+        strict=True,
+        description=(
+            "REQ-037 v1.6 (F-29): whether rain counts at this location in the irrigation demand. `null` = the default "
+            "of the site type (outdoor counts, greenhouse and balcony do not); `true`/`false` override it. **Lead "
+            "only**: setting, changing or clearing it without the lead role is 403; sending the stored value is not "
+            "refused. On `PUT`, leave the key out to keep the stored value."
+        ),
+    )
 
 
 class SoilProfileSchema(BaseModel):
@@ -134,6 +144,8 @@ class LocationResponse(BaseModel):
     tank_key: str | None = None
     #: Frost exposure override (Issue #706); ``None`` inherits from the site type.
     frost_exposed: bool | None = None
+    #: Rain exposure override (REQ-037 v1.6, F-29); ``None`` = the default of the site type.
+    rain_exposed: bool | None = None
     # ── Garden plan (REQ-053 §20.3, §10.1, WP 1.7) — read-only here; PATCH arrives with WP 1.9 ──
     description: str | None = None
     #: Stable identifier such as an allotment parcel number (GP-FR-176, #2759); `null` = none set.

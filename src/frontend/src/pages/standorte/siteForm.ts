@@ -71,6 +71,13 @@ const pathDistanceMetres = z.number().min(0).max(MAX_PATH_ACCESS_DISTANCE_M);
 export const MAX_WINDOW_SUGGESTION_RADIUS_M = 10;
 const windowRadiusMetres = z.number().gt(0).max(MAX_WINDOW_SUGGESTION_RADIUS_M);
 
+/**
+ * Bounds of the site default of the soil-water store capacity, mm per dm of root zone (REQ-037 v1.6 §3.1, F-29),
+ * as the backend models them (`MIN/MAX_SOIL_WATER_CAPACITY_MM_PER_DM`). There is no preset (REQ-053 E-10).
+ */
+export const MIN_SOIL_WATER_CAPACITY_MM_PER_DM = 1;
+export const MAX_SOIL_WATER_CAPACITY_MM_PER_DM = 30;
+
 export const siteFormSchema = z.object({
   name: z.string().min(1),
   type: z.enum(SITE_TYPE_VALUES),
@@ -95,6 +102,12 @@ export const siteFormSchema = z.object({
   window_thresholds: z.object({
     suggestion_radius_m: windowRadiusMetres,
   }),
+  // REQ-037 v1.6 (F-29): `null` = no default; the number field emits `null` when it is emptied.
+  soil_water_capacity_default_mm_per_dm: z
+    .number()
+    .min(MIN_SOIL_WATER_CAPACITY_MM_PER_DM)
+    .max(MAX_SOIL_WATER_CAPACITY_MM_PER_DM)
+    .nullable(),
 });
 
 export type SiteFormData = z.infer<typeof siteFormSchema>;
@@ -222,6 +235,19 @@ export function thresholdsToPayload(
     reach_thresholds: sameValues(data.reach_thresholds, before.reach_thresholds) ? null : data.reach_thresholds,
     window_thresholds: sameValues(data.window_thresholds, before.window_thresholds) ? null : data.window_thresholds,
   };
+}
+
+/**
+ * The soil-water capacity default as the request carries it (REQ-037 v1.6, F-29). Only a lead sends it — a number
+ * sets it, `null` clears it. Anyone else leaves the key out, which keeps the stored value: the field is read-only
+ * for them, and a body without the key can never be the change the server refuses with 403.
+ */
+export function soilWaterDefaultToPayload(
+  data: Pick<SiteFormData, 'soil_water_capacity_default_mm_per_dm'>,
+  canChange: boolean,
+): { soil_water_capacity_default_mm_per_dm?: number | null } {
+  if (!canChange) return {};
+  return { soil_water_capacity_default_mm_per_dm: data.soil_water_capacity_default_mm_per_dm ?? null };
 }
 
 /** Maps the two coordinate fields to the API `gps_coordinates` tuple (or null). */

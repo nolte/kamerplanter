@@ -17,7 +17,7 @@ from app.common.dependencies import (
     get_tank_service,
 )
 from app.common.enums import TenantRole
-from app.common.openapi_responses import CONFLICT_RESPONSE, NOT_FOUND_RESPONSE
+from app.common.openapi_responses import CONFLICT_RESPONSE, FORBIDDEN_RESPONSE, NOT_FOUND_RESPONSE
 from app.common.pagination import PaginationParams, get_pagination
 from app.core.permissions import Action, ResourceType
 from app.domain.models.hardiness_zone import HardinessZone
@@ -120,26 +120,34 @@ def get_site(
     return _site_response(s, service)
 
 
-@router.post("", response_model=SiteResponse, status_code=201)
+@router.post("", response_model=SiteResponse, status_code=201, responses=FORBIDDEN_RESPONSE)
 def create_site(
     body: SiteCreate,
     ctx: TenantContext = Depends(require_permission(ResourceType.SITE, Action.CREATE)),
     service: SiteService = Depends(get_site_service),
 ):
-    """Create a site for the tenant."""
+    """Create a site for the tenant.
+
+    `soil_water_capacity_default_mm_per_dm` set on create needs the lead role (403 otherwise; REQ-037 v1.6).
+    """
     site = Site(**body.model_dump(), tenant_key=ctx.tenant_key)
-    created = service.create_site(site)
+    created = service.create_site(site, role=ctx.role)
     return _site_response(created, service)
 
 
-@router.put("/{key}", response_model=SiteResponse)
+@router.put("/{key}", response_model=SiteResponse, responses=FORBIDDEN_RESPONSE)
 def update_site(
     key: Annotated[str, Path(description="Document key of the site.")],
     body: SiteCreate,
     ctx: TenantContext = Depends(require_permission(ResourceType.SITE, Action.UPDATE)),
     service: SiteService = Depends(get_site_service),
 ):
-    """Update a site, preserving its resolved hardiness zone unless overridden."""
+    """Update a site, preserving its resolved hardiness zone unless overridden.
+
+    `soil_water_capacity_default_mm_per_dm` (REQ-037 v1.6, F-29) is lead only: setting, changing or clearing it
+    (`null`) without the lead role is 403; the stored value sent back unchanged is not refused, and a body without
+    the key keeps it.
+    """
     existing = service.get_site(key, tenant_key=ctx.tenant_key)
     site = Site(**body.model_dump(), tenant_key=ctx.tenant_key)
     # REQ-039: ``SiteCreate`` carries no hardiness provenance fields. When the
@@ -153,7 +161,13 @@ def update_site(
         site.mean_annual_minimum_c = existing.mean_annual_minimum_c
     else:
         site.hardiness_zone_source = "manual"
-    updated = service.update_site(key, site, tenant_key=ctx.tenant_key)
+    updated = service.update_site(
+        key,
+        site,
+        tenant_key=ctx.tenant_key,
+        role=ctx.role,
+        keep_soil_water_capacity_default="soil_water_capacity_default_mm_per_dm" not in body.model_fields_set,
+    )
     return _site_response(updated, service)
 
 

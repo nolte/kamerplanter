@@ -975,6 +975,45 @@ class TestPatchingALocation:
         assert repo.field_updates == [] and repo.applied == [] and revision(site) == 5
 
 
+class TestTheRainOverride:
+    """F-29 acceptance-10 (REQ-037 v1.6 Autorisierung): ``rain_exposed`` through ``PATCH`` is the lead's."""
+
+    def test_a_lead_sets_and_clears_it(self, world) -> None:
+        service, repo, _ = world
+        patch_location(service, role=TenantRole.LEAD, rain_exposed=True)
+        assert repo.locations["bed"].rain_exposed is True
+        patch_location(service, role=TenantRole.LEAD, rain_exposed=None)
+        assert repo.field_updates[-1] == ("bed", {"rain_exposed": None})
+        assert repo.locations["bed"].rain_exposed is None
+
+    @pytest.mark.parametrize("value", [True, False])
+    def test_a_grower_who_changes_it_is_refused_and_nothing_is_written(self, world, value) -> None:
+        service, repo, _ = world
+        with pytest.raises(ForbiddenError, match="rain_exposed"):
+            patch_location(service, rain_exposed=value)
+        assert repo.field_updates == []
+
+    def test_a_grower_who_clears_a_set_value_is_refused(self, world) -> None:
+        service, repo, _ = world
+        patch_location(service, role=TenantRole.LEAD, rain_exposed=False)
+        with pytest.raises(ForbiddenError):
+            patch_location(service, rain_exposed=None)
+        assert repo.locations["bed"].rain_exposed is False
+
+    def test_a_grower_who_sends_the_stored_value_is_not_refused(self, world) -> None:
+        service, repo, _ = world
+        patch_location(service, role=TenantRole.LEAD, rain_exposed=False)
+        stored, _revision = patch_location(service, rain_exposed=False, notes="unchanged override")
+        assert (stored.rain_exposed, stored.notes) == (False, "unchanged override")
+
+    def test_a_grower_who_sends_the_stored_value_never_writes_the_column(self, world) -> None:
+        """Security review: the PATCH writes changed columns only, so the unchanged copy never reaches the store."""
+        service, repo, _ = world
+        patch_location(service, role=TenantRole.LEAD, rain_exposed=False)
+        patch_location(service, rain_exposed=False, notes="unchanged override")
+        assert repo.field_updates[-1] == ("bed", {"notes": "unchanged override"})
+
+
 class TestTheIrrigationZoneReference:
     """L1 of #2326: the zone is resolved under the caller's tenant and must belong to the location's site."""
 

@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Fokus: Beides
 Technologie: Python 3.14+, PyETo, FastAPI, ArangoDB, Celery, React, TypeScript, MUI
 Status: Entwurf
-Version: 1.5 (Pflanzentyp an der Art, Zuordnung Kernrolle → Saisonstufe, Rechenregel der Spätstufe, Geltungsbereich der Typ-Tabelle, `kc_source` und Vermerke am Bedarfsdatensatz; F-36, #3002); 1.4 (Kc-Tabelle nach FAO-56 Tab. 12 mit Fundstelle je Zeile, Code folgt der Tabelle; #3160); 1.3 (Bewässerungsbedarf nach jedem erfolgreichen Wetterabruf und täglich um 06:40; #2934); 1.2 (Abschnitt Autorisierung nach REQ-049 §3.3, gegen den Code gemessen; #2121); 1.1
+Version: 1.6 (Bodenwasser-Bilanz: Speicher je Run mit Kapazitätskette, Bedarfsschwelle, Regenexposition, Gießen als Zufluss, Vorausrechnung über den Prognosehorizont, Rückfall auf die Tagesbilanz mit gemessenem Regen; Szenario 4 neu gefasst; F-29, #3002); 1.5 (Pflanzentyp an der Art, Zuordnung Kernrolle → Saisonstufe, Rechenregel der Spätstufe, Geltungsbereich der Typ-Tabelle, `kc_source` und Vermerke am Bedarfsdatensatz; F-36, #3002); 1.4 (Kc-Tabelle nach FAO-56 Tab. 12 mit Fundstelle je Zeile, Code folgt der Tabelle; #3160); 1.3 (Bewässerungsbedarf nach jedem erfolgreichen Wetterabruf und täglich um 06:40; #2934); 1.2 (Abschnitt Autorisierung nach REQ-049 §3.3, gegen den Code gemessen; #2121); 1.1
 Abhängigkeit: REQ-004 (Dünge-Logik), REQ-005 (Hybrid-Sensorik/Wetter), REQ-022 (Pflegeerinnerungen), REQ-002 (Standort), REQ-019 (Substrat)
 ```
 
@@ -17,6 +17,7 @@ Abhängigkeit: REQ-004 (Dünge-Logik), REQ-005 (Hybrid-Sensorik/Wetter), REQ-022
 |---------|-------|----------|
 | 1.0 | 2026-06-19 | Initialer Entwurf — Integration von PyETo (awesome-agriculture). Berechnung der Referenz-Evapotranspiration ET₀ → ETc → Netto-Gießbedarf für Freiland- und Gewächshaus-Standorte. |
 | 1.1 | 2026-06-20 | Lizenz-Schärfung: aquacropeto (BSD-3) als Dependency, pyTSEB (GPL-3.0) als Dependency ausgeschlossen |
+| 1.6 | 2026-12-11 | **F-29 (#3002):** Der Gießbedarf ist eine mehrtägige Bodenwasser-Bilanz, wo der Ort des Runs eine Speicherkapazität hat; sonst bleibt die Tagesbilanz (Rückfall). Modell und Parameter nach dem agrarbiologischen Review `spec/analysis/agrobiology-soil-water-balance-review-3002.md` (§1, §6, §7), vom Betreiber am 2026-12-10 bestätigt. Neu in §3.1 („Bodenwasser-Bilanz“): Tagesschritt mit Überlauf, Wurzeltiefe (höchstens 30 cm; ohne Art-Wert 30 cm und `height_m` als Obergrenze der Fülltiefe eines Hochbeets, Betreiberentscheidungen 2026-12-11), Kapazitätskette Substrat × Fülltiefe (nur Hochbeete) → Bodenart (Tabelle der nutzbaren Feldkapazität, „aus Spannen“) → Standardwert des Standorts → Rückfall mit genau einem Grund, Bedarfsschwelle 0,40 × Kapazität, Regenexposition (Gewächshaus und Balkon zählen nicht, je Ort überschreibbar), Ausschluss erdloser Kultur, Gießen als Zufluss, Anfangsfüllstand und Lücken, Neuberechnung des Vortags-Endstands bei jeder Berechnung. Die Regel „über 5 mm zählen 80 %“ ist als **hauseigene Regel ohne Quelle** benannt (bisher fälschlich „FAO-Faustregel“; Review §7 Nr. 5 und Nr. 13) und gilt nur noch im Rückfall; im Speicher zählt Regen ungekürzt, der Überlauf begrenzt. Der Rückfall rechnet mit dem gemessenen Regen des Vortags plus dem Regen des laufenden Tages (Abweichung von Parameter 13 des Reviews, Betreiberentscheidung 2026-12-10). Neu in §2.2: Stufe, Rückfall-Grund, Kapazität, Wurzeltiefe, Speicherstand, Regen-Eingänge je Tag mit Herkunft, Gieß-Gutschrift, Vermerke, Folgetage (`is_lookahead`) und `first_demand_date`. Neu in §3.3: Vorausrechnung über `IRRIGATION_DEMAND_HORIZON_DAYS` (3) mit dem Kc des laufenden Tages, aufrufbarer Rechenschritt. Der Deckel der Einzelgabe durch `water_holding_capacity_mm` ist abgelöst; Szenario 4 (§7) ist neu gefasst, Szenarien 8 bis 13 sind neu. §6: REQ-019 liefert `easily_available_water_percent`, nicht `water_holding_capacity_percent`. Autorisierung: Standardwert der Speicherkapazität am Standort und Regen-Überschreibung je Ort nur Leitung. |
 | 1.5 | 2026-12-11 | **F-36 (#3002, #3160):** Die Stufe Pflanzentyp der Kaskade ist angebunden. Die Art trägt das optionale Feld `kc_plant_type` (§2.1); leer heißt „keiner passt“ ebenso wie „nicht gepflegt“. Drei neue Zeilen in der Kc-Tabelle, an FAO-56 Tabelle 12 abgelesen: `cucurbits` (Gruppenzeile c, 0.50 / 1.00 / 0.80), `legumes` (Zeile „Beans, green“, 0.50 / 1.05 / 0.90, Betreiberentscheidung 2026-12-11) und `strawberry` (Zeile „Strawberries“, 0.40 / 0.85 / 0.75). Neu in §2.1: die Zuordnung Kernrolle der Wachstumsphase → Saisonstufe als Vertragstabelle, Ruhephasen ohne Stufe, die Rechenregel der Spätstufe ((`mid` + `late`) / 2; die Tabelle behält den Endwert) und die Regel für fehlende oder unbekannte Phasen (`mid` mit Vermerk). Neu in §2.2: `kc_source` und das Vermerk-Feld `kc_notes` am Bedarfsdatensatz. Neu in §3.2: der Geltungsbereich der Typ-Tabelle (wetterrelevante Standorttypen, nicht an Zelt-Orten; Gefäße mit Vermerk). Kein Tabellenwert der Version 1.4 ist geändert; die Zeilen ohne Quelle bleiben unbelegt. Die Sätze der Version 1.4, nach denen der Task die Typ-Tabelle nicht erreicht, sind damit überholt. |
 | 1.4 | 2026-12-10 | **#3160:** Die Kc-Tabelle in §2.1 ist der Vertrag (Betreiberentscheidung 2026-11-27), der Code folgt ihr. Werte nach FAO-56 Tabelle 12, je Zeile mit Fundstelle; Zeilen ohne Fundstelle (`herb`, `cannabis`, `shrub`, `green_manure`) sind als unbelegter Default markiert. Geändert: `vegetable_root` `mid` 1.05 → 1.10, `berry` 0.5 / 1.05 / 0.85 → 0.30 / 1.05 / 0.50, `lawn` `mid` 1.00 → 0.95, `tree` 0.45 / 0.95 / 0.70 → 0.50 / 1.20 / 0.95 (Unterzeile mit Bodenbegrünung, Betreiberentscheidung 2026-12-10). Keine dieser Änderungen erreicht der Task heute: Die Stufe Pflanzentyp der Kaskade (§3.2) wird in der Produktion erst erreicht, wenn die Art einen Pflanzentyp trägt und die Zuordnung Wachstumsphase → Saisonstufe entschieden ist; diese Anbindung ist mit R-27 / F-29 (Bodenwasserbilanz) geplant. Die Kategorie `herb` rechnet unverändert mit dem Kategorie-Rückfall 0.90. Die Doppelzeilen `berry` / `shrub` und `lawn` / `green_manure` sind getrennt. Neu beschrieben: der Rückfall je `plant_category`, den der Code schon hatte, und in §3.2 die Saisonstufe als Parameter mit Default `mid` (Zuordnung Phase → Stufe nicht entschieden). |
 | 1.3 | 2026-11-22 | **#2934:** Der Wetterabruf (REQ-046 §3.6a) reiht `compute_irrigation_demand` nach jedem erfolgreichen Abruf ein — im Abrufintervall (Minimum 6 h) also bis zu viermal am Tag. Der tägliche Beat um 06:40 UTC bleibt als Sicherheitsnetz (Betreiberentscheidung 2026-11-22): `DEMAND_LOOKBACK_DAYS = 1` braucht für jeden Tag einen Wert, auch wenn das Intervall über 24 Stunden liegt oder die Dienste ausfallen. Der Upsert je Standort, Durchlauf und Tag hält das idempotent. |
@@ -30,7 +31,7 @@ Abhängigkeit: REQ-004 (Dünge-Logik), REQ-005 (Hybrid-Sensorik/Wetter), REQ-022
 - **Als Gewächshaus-Betreiber** möchte ich pro Kultur und Wachstumsphase einen realistischen Tageswasserbedarf (Liter pro m²) sehen, **damit** ich meine Bewässerung dimensionieren und Wasser sparen kann.
 - **Als ambitionierter Hobbygärtner** möchte ich eine Wasserbilanz pro Standort sehen (Verdunstung minus Niederschlag), **damit** ich verstehe, warum das System eine Gießerinnerung verschiebt oder verschärft.
 - **Als Experten-Nutzer** möchte ich den Kulturkoeffizienten (Kc) pro Art und Phase überschreiben können, **damit** die Berechnung zu meinen spezifischen Sorten und meinem Mikroklima passt.
-- **Als Sparsamer** möchte ich, dass der berechnete Gießbedarf durch die Wasserhaltefähigkeit meines Substrats gedeckelt wird, **damit** mir nicht mehr Wasser empfohlen wird, als der Boden überhaupt speichern kann.
+- **Als Sparsamer** möchte ich, dass mir höchstens so viel Wasser empfohlen wird, wie im Wurzelraum-Speicher meines Beets fehlt (die Entleerung des Speichers, nie mehr als seine Kapazität), und dass Regen und Gießen der letzten Tage dabei mitzählen, **damit** mir nicht mehr Wasser empfohlen wird, als der Boden überhaupt speichern kann.
 
 ### Was ist PyETo und welche Lücke schließt es?
 
@@ -40,7 +41,7 @@ Abhängigkeit: REQ-004 (Dünge-Logik), REQ-005 (Hybrid-Sensorik/Wetter), REQ-022
 - **Hargreaves** (Hargreaves & Samani, 1982/1985) — robuster Fallback, der nur Min-/Max-Temperatur und extraterrestrische Strahlung (aus Breitengrad + Tag des Jahres) benötigt.
 - **Thornthwaite** (1948) — rein temperaturbasiert, monatliche Auflösung (für unsere Zwecke nur als grober Notnagel relevant).
 
-Die **Evapotranspiration** ist die Summe aus Bodenverdunstung und Pflanzentranspiration — also der reale Wasserverlust eines Bestands an die Atmosphäre. Aus ET₀ wird über den **Kulturkoeffizienten Kc** (crop coefficient, pro Art und Wachstumsphase) die **kulturspezifische Evapotranspiration ETc = ET₀ × Kc** berechnet. Der **Netto-Gießbedarf** ergibt sich aus `ETc − effektiver Niederschlag`, begrenzt durch die Wasserhaltefähigkeit des Substrats.
+Die **Evapotranspiration** ist die Summe aus Bodenverdunstung und Pflanzentranspiration — also der reale Wasserverlust eines Bestands an die Atmosphäre. Aus ET₀ wird über den **Kulturkoeffizienten Kc** (crop coefficient, pro Art und Wachstumsphase) die **kulturspezifische Evapotranspiration ETc = ET₀ × Kc** berechnet. Der **Netto-Gießbedarf** ergibt sich seit Version 1.6 aus einer Bodenwasser-Bilanz über mehrere Tage (Speicher des Wurzelraums: Regen und Gießen füllen ihn bis zu seiner Kapazität, ETc zehrt ihn auf, §3.1); wo der Ort keine Speicherkapazität hat, bleibt die Tagesbilanz `ETc − effektiver Niederschlag`.
 
 **Geschlossene Lücke:** REQ-004 (Dünge-/Bewässerungs-Logik) und REQ-022 (Pflegeerinnerungen) arbeiten heute mit **festen Gießintervallen** (z. B. `watering_interval_days`) plus saisonalen Multiplikatoren und einer einfachen Regen-Unterdrückung aus REQ-005. Es fehlt eine **physikalisch fundierte Bedarfsberechnung** für Freiland- und Gewächshaus-Kulturen. REQ-037 schließt diese Lücke: Es nutzt die in REQ-005 bereits beschafften `weather_forecasts` als **Input** und speist die berechnete Wasserbilanz **zurück** in die adaptiven Gießerinnerungen (REQ-022) und die Aufgabenplanung (REQ-006).
 
@@ -255,15 +256,24 @@ class IrrigationDemand(BaseModel):
     )
     etc_mm: float = Field(ge=0, description="ETc = ET0 * Kc in mm/Tag.")
     effective_precipitation_mm: float = Field(
-        ge=0, description="Effektiver Niederschlag (aus weather_forecasts.precipitation_mm, abzgl. Abfluss/Interzeption)."
+        ge=0,
+        description=(
+            "Speicherpfad: angerechneter Regen des Bilanztags, ungekuerzt (0, wenn Regen am Ort nicht zaehlt). "
+            "Rueckfall: Summe der angerechneten Regenmengen nach der hauseigenen Regel (ueber 5 mm zaehlen 80 %)."
+        ),
     )
 
     # Wasserbilanz
     net_demand_mm: float = Field(
-        description="Netto-Gießbedarf = ETc - effektiver Niederschlag (kann negativ sein = Wasserüberschuss)."
+        description=(
+            "Speicherpfad: Entleerung D = Kapazitaet - Speicherstand am Tagesende, sobald D die Schwelle "
+            "0,40 x Kapazitaet erreicht, sonst 0. "
+            "Rueckfall: ETc - effektiver Niederschlag (kann negativ sein = Wasserueberschuss)."
+        )
     )
     net_demand_mm_capped: float = Field(
-        ge=0, description="Auf Substrat-Wasserhaltefaehigkeit begrenzter, nicht-negativer Netto-Bedarf."
+        ge=0,
+        description="Speicherpfad: gleich net_demand_mm. Rueckfall: nicht-negativer Netto-Bedarf max(0, net_demand_mm).",
     )
     recommended_volume_liters: Optional[float] = Field(
         default=None, ge=0,
@@ -277,7 +287,53 @@ class IrrigationDemand(BaseModel):
 
     weather_source: str                        # uebernommen aus weather_forecasts.source
     computed_at: datetime
+
+    # Bodenwasser-Bilanz (Version 1.6, §3.1); alle Felder optional oder mit Vorgabe
+    balance_tier: Optional[Literal["substrate_volume", "soil_texture", "site_default", "fallback"]] = None
+    fallback_reason: Optional[Literal["vessel", "soilless", "no_capacity"]] = None
+    capacity_mm: Optional[float] = Field(default=None, ge=0, description="Speicherkapazitaet C in mm; None im Rueckfall.")
+    root_depth_cm: Optional[float] = Field(default=None, ge=0, description="Wurzeltiefe Zr, mit der C gerechnet ist.")
+    store_start_mm: Optional[float] = Field(default=None, ge=0, description="Speicherstand am Tagesanfang.")
+    store_end_mm: Optional[float] = Field(default=None, ge=0, description="Speicherstand am Tagesende.")
+    rain_inputs: list[RainInput] = Field(default_factory=list)
+    watering_credit_mm: Optional[float] = Field(default=None, ge=0)
+    balance_notes: list[Literal["efficiency_unknown", "filled_without_volume"]] = Field(default_factory=list)
+    is_lookahead: bool = False
+    first_demand_date: Optional[date] = None
+
+
+class RainInput(BaseModel):
+    """Eine Regenmenge, die in die Bilanz eines Datensatzes eingeht."""
+
+    day: date                                  # Tag, an dem der Regen fiel oder fuer den er vorhergesagt ist
+    amount_mm: float = Field(ge=0)             # gemessene oder vorhergesagte Menge, ungekuerzt
+    origin: Literal["measured", "forecast", "gap"]
+    credited: bool                             # zaehlt Regen an diesem Ort (Regenexposition, §3.1)?
 ```
+
+**Felder der Bodenwasser-Bilanz (Version 1.6).** Gespeichert werden die englischen Schlüssel.
+
+| Feld | Bedeutung |
+|------|-----------|
+| `balance_tier` | Stufe der Kapazitätskette (§3.1), die den Datensatz bestimmt: `substrate_volume` (Substrat × Fülltiefe, nur Hochbeete), `soil_texture` (Bodenart), `site_default` (Standardwert des Standorts) oder `fallback` (Tagesbilanz ohne Speicher). |
+| `fallback_reason` | Nur bei `balance_tier = fallback`, genau ein Grund, der erste zutreffende in dieser Reihenfolge: `vessel` (Gefäß oder Zelt), `soilless` (erdlose Kultur), `no_capacity` (keine Stufe liefert eine Kapazität). Sonst `None`. |
+| `capacity_mm` | Speicherkapazität C des Wurzelraums in mm. Im Rückfall `None`. |
+| `root_depth_cm` | Wurzeltiefe Zr in cm, mit der C gerechnet ist (§3.1). Im Rückfall `None`. |
+| `store_start_mm`, `store_end_mm` | Speicherstand am Anfang und am Ende des Bilanztags in mm. Auch der heutige Datensatz trägt beide. Im Rückfall `None`: Dort führt Kamerplanter keinen Speicher. |
+| `rain_inputs` | Die Regenmengen, die in diesen Datensatz eingehen, je Eintrag mit Tag (`day`), Menge (`amount_mm`, ungekürzt), Herkunft (`origin`: `measured` = gemessen, `forecast` = vorhergesagt, `gap` = Tag einer Datenlücke, mit 0 mm fortgeschrieben) und `credited`. Im Speicherpfad ein Eintrag für den Bilanztag; im Rückfall bis zu zwei (Vortag und laufender Tag), ohne Messwert des Vortags nur einer. |
+| `credited` (je Regen-Eingang) | „Angerechnet“ heißt: Regen zählt an diesem Ort (Regenexposition, §3.1). Das Feld sagt nicht, wie viel davon im Speicher blieb: Regen über die Kapazität hinaus ist Überlauf, ändert das Kennzeichen nicht und zeigt sich im Speicherstand. Ebenso ändert die Kürzung der hauseigenen Regel im Rückfall das Kennzeichen nicht. |
+| `watering_credit_mm` | Gutschrift aus bestätigtem Gießen mit Menge an diesem Bilanztag in mm, nach dem Wirkungsgrad der Zone (§3.1). Eine Bestätigung ohne Menge steht nicht als Betrag hier, sondern als Vermerk `filled_without_volume`. Im Rückfall `None`. |
+| `balance_notes` | Vermerke zur Bilanz, festes Vokabular: `efficiency_unknown` (eine Gießmenge wurde ungekürzt gutgeschrieben, weil die Zone keinen Wirkungsgrad trägt oder der Ort keiner Zone angehört) und `filled_without_volume` (eine Gießbestätigung ohne Menge hat den Speicher gefüllt). Immer als Liste geschrieben, auch leer. |
+| `is_lookahead` | `true` für einen Folgetag der Vorausrechnung (§3.3), `false` für den laufenden Tag und für jeden vergangenen. |
+| `first_demand_date` | Nur am Datensatz des laufenden Tages: der erste Tag ab heute mit Bedarf (heute eingeschlossen), oder `None`, wenn im Horizont keiner liegt. Im Rückfall `None`. |
+
+**Der Task schreibt jedes dieser Felder bei jedem Lauf**, auch leer oder `None`: Der Upsert führt Felder zusammen, und ein ausgelassenes Feld ließe den Wert des vorigen Laufs stehen (wie bei `kc_notes`). Wechselt ein Ort etwa vom Speicher in den Rückfall, stehen Kapazität und Speicherstand danach auf `None`. Ein Datensatz aus der Zeit vor Version 1.6 hat die Felder nicht und liest sich unverändert: ohne Stufe, mit leeren Listen und `is_lookahead = false`.
+
+**Bestehende Felder im Speicherpfad.** `effective_precipitation_mm` ist der angerechnete Regen des Bilanztags, ungekürzt; die hauseigene Regel wirkt dort nicht, und den Überlauf zeigt der Speicherstand. `net_demand_mm` und `net_demand_mm_capped` sind gleich: die Entleerung D des Speichers am Tagesende, sobald sie die Schwelle erreicht, sonst 0. `recommended_volume_liters` ist D × Fläche, sonst 0. Im Rückfall behalten die drei Felder ihre bisherige Bedeutung (`net_demand_mm` kann negativ sein).
+
+**Bilanztag.** Der Bilanztag eines Datensatzes ist sein Datum (`target_date` im Modell oben, im Code `demand_date`), ein UTC-Kalendertag; der Schlüssel Standort, Run und Tag bleibt, wie er ist. **Folgetage sind eigene Datensätze** unter ihrem eigenen Datum mit `is_lookahead = true`. Wird ein Folgetag zum laufenden Tag, überschreibt ihn die Berechnung dieses Tages mit `is_lookahead = false`.
+
+**Herkunft des Regens.** `weather_source` nennt weiter die Quelle der Wetterwerte für ET₀. Ob ein Regenwert gemessen oder vorhergesagt ist, steht je Tag in `rain_inputs`.
 
 **Herkunft und Vermerke des Kc.** `kc_source` nennt die Stufe der Kaskade (§3.2), aus der `kc_used` stammt. `kc_notes` ist eine Liste aus einem festen Vokabular mit genau drei Einträgen; gespeichert werden die englischen Schlüssel, in dieser Reihenfolge:
 
@@ -395,22 +451,25 @@ class EvapotranspirationCalculator:
         et0_mm: float,
         kc: float,
         precipitation_mm: float,
-        water_holding_capacity_mm: Optional[float] = None,
         irrigated_area_m2: Optional[float] = None,
     ) -> dict:
-        """ETc, Netto-Bedarf und (optional) empfohlenes Volumen."""
+        """Tagesbilanz ohne Speicher: ETc, Netto-Bedarf und (optional) empfohlenes Volumen.
+
+        Seit Version 1.6 nur noch der Rueckfall fuer Orte ohne Speicherkapazitaet (siehe
+        "Bodenwasser-Bilanz"). precipitation_mm ist dort die Summe der angerechneten Regenmengen
+        (gemessener Vortag + laufender Tag).
+        """
         etc_mm = et0_mm * kc
 
-        # Effektiver Niederschlag: grobe FAO-Faustregel (Abfluss/Interzeption bei Starkregen).
+        # Effektiver Niederschlag: hauseigene Regel ohne Quelle (nicht FAO-56): bis 5 mm zaehlt
+        # alles, darueber zaehlen 80 % der gesamten Menge. Gilt nur in dieser Tagesbilanz.
         eff_precip = precipitation_mm * 0.8 if precipitation_mm > 5 else precipitation_mm
 
         net_mm = etc_mm - eff_precip
         net_capped = max(0.0, net_mm)
 
-        # Deckelung durch Substrat-Wasserhaltefaehigkeit (REQ-019): mehr Wasser kann der Boden
-        # ohnehin nicht halten (Rest versickert).
-        if water_holding_capacity_mm is not None:
-            net_capped = min(net_capped, water_holding_capacity_mm)
+        # Der fruehere Deckel der Einzelgabe (water_holding_capacity_mm, bis Version 1.5) ist
+        # abgeloest: Die Begrenzung leistet das Speichermodell (Empfehlung = Entleerung <= Kapazitaet).
 
         volume_l = (net_capped * irrigated_area_m2) if irrigated_area_m2 else None  # 1 mm = 1 L/m2
 
@@ -424,6 +483,123 @@ class EvapotranspirationCalculator:
 ```
 
 > **Hinweis zur API:** Die exakten Hilfsfunktionsnamen (`sol_dec`, `et_rad`, `fao56_penman_monteith`, `hargreaves`, `deg2rad` …) stammen aus der PyETo-/`aquacrop-eto`-API. Bei der Implementierung ist die Funktionssignatur gegen die installierte Version zu verifizieren; die Skizze zeigt den Datenfluss, nicht das letzte Argument-Detail.
+
+#### Bodenwasser-Bilanz (Speichermodell, Version 1.6)
+
+Seit Version 1.6 ist der Gießbedarf eines Runs eine **mehrtägige Bodenwasser-Bilanz** nach FAO-56 Kapitel 8 (Gl. 85, 86, 88), wo der Ort des Runs eine Speicherkapazität hat: Niederschlag und bestätigtes Gießen füllen den Wurzelraum-Speicher bis zu seiner Kapazität, der Überschuss geht verloren, ETc zehrt ihn auf. Überall sonst bleibt die Tagesbilanz ohne Gedächtnis (`calculate_water_balance`), ergänzt um den gemessenen Regen des Vortags und des laufenden Tages („Rückfall“). Modell und Parameter sind agrarbiologisch geprüft (`spec/analysis/agrobiology-soil-water-balance-review-3002.md`, im Folgenden „Review“; Modell §1.1, Minimalmodell §6, Entscheidungsvorlage §7) und vom Betreiber am 2026-12-10 bestätigt. Wo diese Spezifikation vom Vorschlag des Reviews abweicht, steht es bei der Regel.
+
+Die Bilanz ist eine reine Engine-Funktion ohne I/O (`app/domain/engines/soil_water_balance_engine.py`); der Task (§3.3) liest die Eingänge und schreibt die Datensätze. Ein Run liegt an höchstens einem Ort (`PlantingRun.location_key`); Stufe, Grund und Regenexposition eines Datensatzes folgen diesem Ort. Die Art ist die erste Art des Runs, wie bei der Kc-Auflösung (§3.2).
+
+**Tagesschritt.** Der Speicher hat den Füllstand S und die Kapazität C, beide in mm. Je Bilanztag gilt:
+
+```
+S_end = min(C, max(0, S_start + Regen + Gießen − ETc))
+D     = C − S_end                      # Entleerung
+```
+
+Was über C hinausgeht, ist Überlauf und geht am selben Tag verloren; er senkt den Bedarf späterer Tage nicht. Regen unter der Kapazität senkt den Bedarf, bis ETc ihn aufgezehrt hat. Abfluss, Kapillaraufstieg, Interzeption und ein Stresskoeffizient (Ks) werden nicht gerechnet (Review §1.2, §6); ohne Ks entleert sich der Speicher unterhalb der Schwelle eher zu schnell, also in die sichere Richtung.
+
+**Bedarfsschwelle.** Bedarf entsteht erst, wenn die Entleerung den Anteil 0,40 der Kapazität erreicht: `D ≥ 0,40 × C` (Review §7 Nr. 4, Belegklasse „aus Spannen“; vom Betreiber bestätigt). Dann ist `net_demand_mm = net_demand_mm_capped = D` und `recommended_volume_liters = D × Fläche`; darunter stehen alle drei auf 0. Die empfohlene Menge ist die Entleerung und damit nie größer als die Kapazität; eine eigene Untergrenze je Gabe gibt es nicht (Review §7 Nr. 8). Die Schwelle ist ein Wert für alle Kulturen. Sie gilt nur im Speicher; im Rückfall gibt es keinen.
+
+**Wurzeltiefe.** `Zr = min(Species.effective_root_depth_cm, 30 cm)`. Die 30 cm sind der Deckel des Reviews (§7 Nr. 1); eine Verschiebung für Jungphasen gibt es nicht. Zwei Betreiberentscheidungen vom 2026-12-11 schließen, was das Review offen ließ:
+
+- **Ohne Art-Wert 30 cm.** Trägt die Art des Runs kein `effective_root_depth_cm`, rechnet die Bilanz mit 30 cm.
+- **`height_m` als Obergrenze der Fülltiefe.** Für ein Hochbeet gilt zusätzlich `Zr = min(Zr, Location.height_m)`. Ein eigenes Feld für die Fülltiefe gibt es nicht. Ein Hochbeet ohne `height_m` hat keine Stufe Substrat × Fülltiefe und fällt auf die Stufe Bodenart.
+
+Der Datensatz trägt die verwendete Wurzeltiefe (`root_depth_cm`).
+
+**Kapazitätskette.** Gefäß und erdlose Kultur werden **zuerst** geprüft; trifft eines zu, steht der Ort im Rückfall, auch wenn eine der Stufen einen Wert lieferte. Danach gilt die erste Stufe, die einen Wert liefert:
+
+| Stufe (`balance_tier`) | Bedingung | Kapazität C |
+|------------------------|-----------|-------------|
+| `substrate_volume` | Ortstyp `raised_bed` (`RAISED_BED_LOCATION_TYPES = {"raised_bed"}`), `height_m` gesetzt, und `soil_profile.substrate_key` löst sich auf ein Substrat mit `easily_available_water_percent` (REQ-019) auf | `easily_available_water_percent / 100 × Zr [mm]` |
+| `soil_texture` | `soil_profile.soil_texture` des Orts hat einen Wert in der Tabelle unten | `nFK [mm/dm] × Zr [dm]` |
+| `site_default` | `Site.soil_water_capacity_default_mm_per_dm` ist gesetzt | `Standardwert [mm/dm] × Zr [dm]` |
+| `fallback` | keine der drei Stufen liefert einen Wert, oder Gefäß, oder erdlose Kultur | keine; Tagesbilanz |
+
+Die Stufe Substrat rechnet mit dem leicht verfügbaren Wasser, nie mit `water_holding_capacity_percent`: Die Gesamtkapazität schließt Wasser ein, das die Pflanze nicht aufnimmt (Review §7 Nr. 2). Die Stufe gilt nur für Hochbeete (Betreiberentscheidung 2026-12-10, zweite Runde; REQ-053 GP-FR-113 ist angeglichen).
+
+**Rückfall und sein Grund.** Im Rückfall führt Kamerplanter keinen Speicher; der Bedarf entsteht je Tag neu aus der Tagesbilanz (unten). Der Datensatz nennt **genau einen** Grund (`fallback_reason`), den ersten zutreffenden in dieser festen Reihenfolge:
+
+1. `vessel` — der Ort ist ein Zelt-Ort oder ein Gefäß nach den zwei benannten Mengen aus §3.2 (Zelt: Ortstyp `tent` oder ein Ort unter einem Zelt; Gefäß: `planter`, `shelf`, `container`). Kübel, Töpfe und Zelte stehen immer im Rückfall, auch wenn Substrat und Volumen bekannt sind (Review §3 und §7, letzte Zeile).
+2. `soilless` — erdlose Kultur (Liste unten).
+3. `no_capacity` — keine Stufe der Kette liefert einen Wert.
+
+Ein Ort, der zugleich Gefäß und erdlos ist, trägt `vessel`.
+
+**Nutzbare Feldkapazität je Bodenart (nFK).** Die Tabelle ist der Vertrag. Sie steht **fest im Code** und ist **keine Konfiguration**; im Code trägt jeder Wert seine Quelle (`from_ranges` mit dem Verweis auf das Review; REQ-053 E-10).
+
+| `soil_texture` | nFK in mm je dm | Quelle |
+|----------------|-----------------|--------|
+| `sand` | 5 | aus Spannen — Review §2 Parameter 3, §7 Nr. 3 |
+| `loamy_sand` | 8 | aus Spannen — Review §2 Parameter 3, §7 Nr. 3 |
+| `sandy_loam` | 12 | aus Spannen — Review §2 Parameter 3, §7 Nr. 3 |
+| `loam` | 16 | aus Spannen — Review §2 Parameter 3, §7 Nr. 3 |
+| `silt_loam` | 17 | aus Spannen — Review §2 Parameter 3, §7 Nr. 3 |
+| `clay` | 13 | aus Spannen — Review §2 Parameter 3, §7 Nr. 3 |
+| `clay_loam` | kein Wert | die Quellen widersprechen sich (Review §2 Parameter 3); nächste Stufe |
+| `unknown` | kein Wert | nächste Stufe |
+
+„Aus Spannen“ heißt: Der Wert liegt innerhalb der Spannen dreier unabhängiger Quellen und gilt damit als belegt (Betreiberentscheidung 2026-11-27); das Review nennt die Quellen je Zeile. Bei 30 cm Wurzeltiefe ergeben sich Kapazitäten von 15 mm (`sand`) bis 51 mm (`silt_loam`). Humus, Steingehalt, Drainage, Wasserregime und Mulch gehen nicht als Zahl ein (Review §6). **Außer dieser Tabelle liefert Kamerplanter keinen eingebauten Kapazitätswert.**
+
+**Standardwert des Standorts.** `Site.soil_water_capacity_default_mm_per_dm`: die nutzbare Feldkapazität in mm je dm Wurzelraum, zulässig 1 bis 30, **ohne Vorgabe** (leer, bis die Leitung ihn setzt; Review §7 Nr. 12). Ein Wert gilt für alle Beete des Standorts, deren Substrat und Bodenart keinen Wert liefern. Die Leitung kann ihn setzen und wieder löschen (Abschnitt „Autorisierung“). Der Hilfetext im Formular nennt keine Zahl.
+
+**Erdlose Kultur.** Für erdlose Kultur führt Kamerplanter keinen Speicher (Review §2 Parameter 10). Ausgeschlossen ist ein Ort, wenn eines gilt:
+
+- das Bewässerungssystem des Orts (`Location.irrigation_system`) ist `hydro`, `nft`, `ebb_flow` oder `mist`;
+- das Kulturmedium (`soil_profile.growing_medium_kind`) ist `mineral_substrate`;
+- der Typ des Substrats ist `clay_pebbles`, `rockwool_slab`, `rockwool_plug`, `perlite`, `vermiculite`, `pon_mineral`, `hydro_solution` oder `none`;
+- oder er ist `orchid_bark` oder `sphagnum`.
+
+`coco` ist nicht ausgeschlossen und zählt wie `soil`, `living_soil` und `peat` (Betreiberentscheidung 2026-12-10, zweite Runde). Ein ausgeschlossener Ort ist vom Speicher ausgeschlossen, nicht vom Gießbedarf: Er rechnet mit der Tagesbilanz, und der Datensatz nennt den Grund `soilless`.
+
+**Regenexposition.** Der Regenmesser misst am Standort, nicht am Beet. Unter Glas oder Dach zählt Regen nicht, weder gemessener noch vorhergesagter, weder im Speicher noch im Rückfall. Die Vorgabe richtet sich nach dem Standorttyp (Review §7 Nr. 9):
+
+| Standorttyp | Regen zählt |
+|-------------|-------------|
+| `outdoor` | ja |
+| `greenhouse` | nein |
+| `balcony` | nein |
+
+Die Leitung kann die Vorgabe je Ort überschreiben: `Location.rain_exposed` (`true`, `false` oder leer = Vorgabe des Standorttyps), etwa `false` für ein Frühbeet im Freiland oder `true` für einen offenen Balkon. Zählt Regen am Ort nicht, geht er mit 0 mm in die Rechnung ein; der Datensatz trägt die gemessene oder vorhergesagte Menge trotzdem, mit `credited = false`. **Bekannte Grenze:** Das Review setzt auch die Ortstypen `greenhouse_bed`, `cold_frame` und `tent` auf „zählt nicht“; diese Spezifikation leitet die Vorgabe nur aus dem Standorttyp ab, weil Ortstypen nutzererweiterbar sind. Ein Frühbeet oder Zelt-Ort an einem Freiland-Standort bekommt Regen angerechnet, bis die Leitung überschreibt. Für Gewächshaus und Balkon steigt der Bedarf gegenüber der Zeit vor Version 1.6, in der dort der vorhergesagte Regen abgezogen wurde; das ist gewollt.
+
+**Regen je Bilanztag.** Je Tag zählt **eine** Regenquelle: der gemessene Niederschlag der Wetterquelle des Standorts, sonst die Prognose. Bilanztag ist das UTC-Datum des Datensatzes (§2.2); Wetter und Bilanztag werden **nach Datumsgleichheit** gepaart. Welcher Wert gilt, bestimmt die Auswahl aus F-28 (`select_daily_weather`) gegen den lokalen Tag des Standorts:
+
+- **Laufender Tag** (das Datum ist der lokale Tag des Standorts): der Messwert, wenn er höchstens 6 Stunden alt ist, auch wenn die Prognose mehr Regen nennt; sonst die Prognose.
+- **Abgeschlossener Tag:** der letzte Messwert des Tages („Regen gestern“ oder der zuletzt gelesene Stand), sonst die Prognose dieses Tages.
+- **Folgetag:** die Prognose.
+
+Die Herkunft steht je Tag am Datensatz (`rain_inputs[].origin`). Im Speicherpfad kommen ET₀ und Regen eines Bilanztags aus dem Wetter desselben Datums (dieselbe Auswahl gegen den lokalen Tag, also nach der Regel für abgeschlossene Tage, wenn der Bilanztag lokal schon vorbei ist); nur ohne Wetter dieses Datums gilt für ET₀ die Wetterauswahl von F-28 (lokaler Tag des Standorts, sonst der nächstliegende), die der Rückfall unverändert nutzt. Ein `rainfall`-Pflegeereignis geht **nie** in die Bilanz ein, weder mit noch ohne Menge: Regen kommt allein aus dem Messwert oder der Prognose, sonst zählte er neben dem Regenmesser doppelt (REQ-053 GP-FR-113, §32.6 Pkt. 11).
+
+**Effektiver Niederschlag.** Die Regel „bis 5 mm zählt alles, darüber zählen 80 % der gesamten Menge“ ist eine **hauseigene Regel ohne Quelle**. Bis Version 1.5 hieß sie hier „FAO-Faustregel“; FAO-56 enthält weder die 5-mm-Schwelle noch den Faktor 0,8 (Review §2 Parameter 5, §7 Nr. 5 und Nr. 13). Sie gilt **nur im Rückfall** ohne Kapazität. Im Speicher zählt Regen, gemessen wie vorhergesagt, **ungekürzt**; den Verlust regelt der Überlauf über die Kapazität (Review §7 Nr. 5). Damit ist auch die Regel für den effektiven Niederschlag bei gemessenem Regen beschrieben: Ein gemessener Wert wird im Speicher nicht gekürzt und im Rückfall wie ein vorhergesagter behandelt.
+
+**„Angerechnet“ und Überlauf.** `credited` an einem Regen-Eingang sagt, ob Regen an diesem Ort zählt (Regenexposition). Regen, der über die Kapazität hinausgeht, gilt weiter als angerechnet; der Überlauf zeigt sich im Speicherstand (`store_end_mm = capacity_mm`), nicht im Kennzeichen.
+
+**Gießen als Zufluss.** In den Speicher geht bestätigtes Gießen ein: jedes nicht stornierte und nicht ersetzte Pflegeereignis (`care_events`) der Kategorie `watering` am Ort des Runs, dem Bilanztag zugeordnet nach dem UTC-Datum von `performed_at`.
+
+- **Mit Menge:** Gutschrift in mm = Menge in Litern / Fläche des Orts in m² × `application_efficiency` der Bewässerungszone des Orts (Review §7 Nr. 7). Trägt die Zone keinen Wirkungsgrad, zählt die Menge ungekürzt, und der Tag trägt den Vermerk `efficiency_unknown`. Die Gutschrift endet bei der Kapazität (Tagesschritt).
+- **Ohne Menge:** Der Speicher ist am Ende dieses Tages voll (`S_end = C`), und der Tag trägt den Vermerk `filled_without_volume`. **Das weicht vom Review ab** (§7 Nr. 7 und §6: „ohne Menge keine Gutschrift“); es gilt die Betreiberentscheidung vom 2026-11-27.
+
+Im Rückfall gibt es keinen Speicher, den das Gießen füllen könnte; die Tagesbilanz rechnet ohne Gießen wie bisher.
+
+**Anfangsfüllstand und Lücken.** Gibt es für den Run noch keinen Datensatz mit Speicher, beginnt der Speicher **genau an der Schwelle**: `S_start = C − 0,40 × C` (Review §7 Nr. 6). Voll wird er nur durch ein füllendes Ereignis (Regen oder Gießen), nie durch eine Kalenderregel. Fehlt der Datensatz des Vortags, setzt die Rechnung auf dem neuesten Datensatz davor auf, der einen Speicher trägt und kein Folgetag ist, und schreibt jeden fehlenden Tag mit Regen 0 und der ETc dieses Datensatzes fort; die Herkunft dieser Tage ist `gap`. Eine Höchstlänge der Lücke ist nicht festgelegt. Ändert sich die Kapazität (anderes Substrat, andere Bodenart, anderer Standardwert, andere Wurzeltiefe), wird der Füllstand auf die neue Kapazität begrenzt.
+
+**Kette und Idempotenz.** Der Bedarf wird am Tag mehrfach neu berechnet (§3.3). **Jede** Berechnung am Tag T rechnet zuerst den Endstand des Vortags T−1 neu, bevor der laufende Tag darauf aufsetzt:
+
+1. Eingänge des Vortags: sein gespeicherter Anfangsstand (`store_start_mm` am Datensatz von T−1), sein Regen nach der Regel für abgeschlossene Tage, das bestätigte Gießen von T−1 und die am Datensatz von T−1 gespeicherte ETc.
+2. Der neu gerechnete Endstand wird am Datensatz von T−1 festgehalten, zusammen mit dessen Regen-Eingang und Bedarfsfeldern.
+3. Der laufende Tag beginnt mit diesem Endstand (`store_start_mm` am Datensatz von T).
+
+Der Anfangsstand des laufenden Tages ist damit eine Funktion des gespeicherten Zustands eines abgeschlossenen Tages: Mehrere Berechnungen am selben Tag liefern dasselbe und zehren den Speicher nicht mehrfach auf. Zwei Fälle fängt die Neuberechnung ab: Der morgendliche Lesevorgang hat den gemessenen Regen des Vortags ersetzt (F-28), oder die letzte Berechnung des Vortags nahm noch die Prognose, obwohl inzwischen ein Messwert vorliegt. Die Neuberechnung ist nicht an „die erste Berechnung des Tages“ gebunden; das ist die engere Lesart, weil eine Berechnung zwischen Tageswechsel und Morgen-Lesung sonst die spätere Korrektur verhinderte.
+
+**Rückfall: Tagesbilanz mit gemessenem Regen.** Ohne Speicher bleibt die Tagesbilanz `ETc − effektiver Niederschlag` wie bisher (`calculate_water_balance`), die Wetterauswahl des laufenden Tages ist die von F-28, unverändert. Als Regen gehen zwei Mengen ein:
+
+- **Vortag, nur gemessen:** der gemessene Regen des abgeschlossenen Vortags („Regen gestern“ oder der zuletzt gelesene Stand). Ein vorhergesagter Wert für den Vortag zählt nie; ohne Messwert des Vortags zählt nur der laufende Tag, und der Datensatz trägt für den Vortag **keinen Eintrag**.
+- **Laufender Tag:** der Messwert allein, wenn er höchstens 6 Stunden alt ist, auch wenn die Prognose mehr Regen nennt (0 mm frisch gemessen neben 10 mm Prognose zählen als 0 mm); sonst die Prognose des laufenden Tages.
+
+Die hauseigene Regel wirkt auf die **Summe** beider Tage, nicht je Tag: 3 mm + 3 mm sind 6 mm und zählen als 4,8 mm. Der heutige Datensatz trägt beide Mengen getrennt in `rain_inputs`, je mit Tag, Herkunft und `credited`; `effective_precipitation_mm` ist die gekürzte Summe der angerechneten Mengen. Die Regel gilt für **jede** Berechnung des Tages, nicht nur für die am Morgen, damit eine Neuberechnung am Mittag den Bedarf nicht zurückbringt, den der Regen vom Vorabend gedeckt hat. Ein Freiland-Standort ohne Messwert und ohne Kapazität liefert damit denselben Bedarf wie vor Version 1.6.
+
+> **Abweichung vom Review.** Parameter 13 des Reviews schlägt für den Rückfall `R = max(gemessen 24 h, Prognose heute)` vor, „nie die Summe“. Diese Spezifikation rechnet stattdessen mit der Summe aus gemessenem Vortag und laufendem Tag, und ein frischer Messwert ersetzt die Prognose, statt mit ihr das Maximum zu bilden (Betreiberentscheidung 2026-12-10, vierte Runde; Festlegungen der Planung, fünfte Runde). **Das Review hat diese Regel nicht geprüft.** Bekannte Folge: Regen vom Vorabend zählt an zwei Tagen (am Tag, an dem er fiel, und am Folgetag), und spät am Tag stehen bis zu zwei Kalendertage Regen gegen die ETc eines Tages. Das ist hingenommen; der Rückfall führt keinen Speicher, der es ausgleichen könnte.
 
 ### 3.2 Kc-Auflösung (Service-Schicht)
 
@@ -460,43 +636,67 @@ Läuft **nach jedem erfolgreichen** Lauf des REQ-005-Tasks `fetch_weather_foreca
 ```python
 @celery_app.task(name="irrigation.compute_irrigation_demand")
 def compute_irrigation_demand() -> dict:
-    """Taeglich nach Wetter-Update: ET0/ETc/Wasserbilanz je Outdoor-/GH-Site & aktivem Run."""
+    """Nach jedem Wetter-Update und taeglich: ET0/ETc und Bodenwasser-Bilanz je Site und aktivem Run."""
     calc = EvapotranspirationCalculator()
+    today = utc_today()                       # Bilanztag T = UTC-Datum des Datensatzes
+    horizon = settings.irrigation_demand_horizon_days   # IRRIGATION_DEMAND_HORIZON_DAYS, Default 3
     written = 0
 
-    for site in irrigation_repo.iter_outdoor_and_greenhouse_sites():  # type in {'outdoor','greenhouse'}
+    # wetterrelevante Standorttypen (WEATHER_RELEVANT_SITE_TYPES)
+    for site in site_repo.find_by_types({"outdoor", "greenhouse", "balcony"}):
         if not site.gps_coordinates:
             continue  # ohne GPS keine ET0-Berechnung -> ueberspringen, Log-Hinweis
-        lat, lon = site.gps_coordinates
+        records = weather_repo.find_by_site(site.key, site.tenant_key)
+        local_day = local_date(site.timezone)
+        weather_today = pick_weather(records, current_day=local_day)     # F-28, unveraendert
+        if weather_today is None:
+            continue
+        et0, method, reason = calc.calculate_et0(latitude_deg=site.gps_coordinates[0], weather=weather_today)
 
-        for forecast in weather_repo.get_upcoming_forecasts(site.key, horizon_days=3):
-            et0, method, reason = calc.calculate_et0(
-                latitude_deg=lat,
-                target_date=forecast.forecast_date,
-                temp_min_c=forecast.temp_min_c,
-                temp_max_c=forecast.temp_max_c,
-                humidity_percent=forecast.humidity_percent,
-                wind_speed_m_s=(forecast.wind_speed_kmh / 3.6) if forecast.wind_speed_kmh else None,
-            )
-            for run in planting_run_repo.active_runs_for_site(site.key):
-                kc = kc_service.resolve_kc(run)
-                whc_mm = substrate_service.water_holding_capacity_mm(run)   # aus REQ-019
+        for run in planting_run_repo.active_runs_for_site(site.key):     # nur Runs mit Ort
+            location = site_repo.get_location(run.location_key)
+            kc = kc_service.resolve_demand_kc(run, location)             # §3.2
+            etc_today = et0 * kc.value
+            exposed = rain_exposed(site, location)                       # Standorttyp, Location.rain_exposed
+            capacity = resolve_capacity(site, location, species_of(run)) # Stufe, Grund, C, Zr (§3.1)
+
+            if capacity.tier == "fallback":
+                # Tagesbilanz wie bisher: gemessener Vortag + laufender Tag, hauseigene Regel auf die Summe
+                rain = fallback_rain_inputs(records, today=today, local_day=local_day, exposed=exposed)
                 balance = calc.calculate_water_balance(
-                    et0_mm=et0, kc=kc,
-                    precipitation_mm=forecast.precipitation_mm,
-                    water_holding_capacity_mm=whc_mm,
+                    et0_mm=et0, kc=kc.value,
+                    precipitation_mm=sum(r.amount_mm for r in rain if r.credited),
                     irrigated_area_m2=run.irrigated_area_m2,
                 )
-                irrigation_repo.upsert_demand(IrrigationDemand(
-                    demand_id=generate_key(), site_key=site.key, planting_run_key=run.key,
-                    target_date=forecast.forecast_date, et0_mm=round(et0, 2), kc_used=kc,
-                    etc_mm=balance["etc_mm"], effective_precipitation_mm=balance["effective_precipitation_mm"],
-                    net_demand_mm=balance["net_demand_mm"], net_demand_mm_capped=balance["net_demand_mm_capped"],
-                    recommended_volume_liters=balance["recommended_volume_liters"],
-                    et_method=method, method_reason=reason,
-                    quality="high" if method == "fao56_penman_monteith" else "medium",
-                    weather_source=forecast.source, computed_at=utcnow(),
+                demand_repo.upsert(fallback_record(site, run, today, balance, rain, capacity))
+                written += 1
+                continue                                                 # keine Folgetage im Rueckfall
+
+            # Speicherpfad: Endstand des Vortags bei JEDER Berechnung neu, dann heute, dann Folgetage
+            yesterday = recompute_previous_day(run, today, capacity, records, local_day, exposed)
+            demand_repo.upsert(yesterday.record)                         # Endstand, Regen, Bedarf von T-1
+            days = [
+                DayInput(day=today, etc_mm=etc_today,
+                         rain=rain_of_day(records, today, local_day, exposed),
+                         watering=watering_of_day(location, today)),
+            ]
+            for offset in range(1, horizon + 1):
+                day = today + timedelta(days=offset)
+                forecast = forecast_of_day(records, day)
+                days.append(DayInput(
+                    day=day,
+                    # Folgetag: ET0 aus der Prognose des Tages, Kc des laufenden Tages;
+                    # ohne Prognose: Regen 0 und die ETc des Vortags
+                    etc_mm=(calc.calculate_et0(..., weather=forecast)[0] * kc.value) if forecast else None,
+                    rain=forecast_rain(forecast, exposed) if forecast else RainInput(day=day, amount_mm=0, origin="gap", credited=exposed),
                 ))
+            result = run_store_balance(                                  # reine Engine-Funktion
+                store_start_mm=yesterday.store_end_mm, capacity_mm=capacity.capacity_mm,
+                threshold_fraction=0.40, days=days,
+            )
+            for step in result.days:                                     # heute + Folgetage (is_lookahead)
+                demand_repo.upsert(store_record(site, run, step, capacity, is_lookahead=step.day > today,
+                                                first_demand_date=result.first_demand_date if step.day == today else None))
                 written += 1
 
     # Feedback an REQ-022: Gieß-Erinnerungen anhand der heutigen Wasserbilanz schaerfen/lockern
@@ -504,17 +704,37 @@ def compute_irrigation_demand() -> dict:
     return {"demands_written": written}
 ```
 
-**Beat-Schedule (Sicherheitsnetz, #2934):** `irrigation-demand-compute-daily` um **06:40 UTC** bleibt, damit jeder Tag einen Bedarf erhält, auch ohne Abruf an diesem Tag. Zusammen mit den Läufen nach jedem erfolgreichen Abruf schreiben bis zu fünf Läufe am Tag je Standort, Durchlauf und Tag denselben Datensatz neu (Upsert).
+Der Pseudocode zeigt den Datenfluss, nicht die Signaturen. Ablauf je Standort und Run:
+
+1. **Geltungsbereich.** Der Task nimmt die wetterrelevanten Standorttypen `outdoor`, `greenhouse` und `balcony` (§3.2); ein Run ohne Ort erreicht ihn nicht.
+2. **ET₀ und Kc des laufenden Tages:** im Rückfall wie bisher das Wetter des lokalen Tages nach F-28; im Speicherpfad das Wetter des Bilanztags selbst (§3.1, „Regen je Bilanztag“), ohne solches das nach F-28. Kc nach §3.2.
+3. **Stufe bestimmen** (§3.1): Gefäß, erdlose Kultur, dann die Kapazitätskette.
+4. **Rückfall:** die Tagesbilanz mit dem gemessenen Regen des Vortags und dem Regen des laufenden Tages. Es entsteht **nur der Datensatz des laufenden Tages**; Orte im Rückfall bekommen keine Folgetage, ihr Bedarf entsteht je Tag neu. Ein Zieldatum aus einer Vorausrechnung gibt es für sie nicht (Betreiberentscheidung 2026-12-10, dritte Runde).
+5. **Speicherpfad:** Endstand des Vortags neu rechnen und festhalten, den laufenden Tag darauf aufsetzen, dann über den Horizont vorausrechnen.
+
+**Vorausrechnung (nur Orte mit Speicher).** Die Bilanz rechnet über `horizon_days` Folgetage voraus (`IRRIGATION_DEMAND_HORIZON_DAYS`, Default 3; Review §7 Nr. 14): die Tage T+1 bis T+3 als eigene Datensätze mit `is_lookahead = true`. Je Folgetag hält der Datensatz fest: ET₀ aus der Prognose dieses Tages mit Methode und Qualität seiner eigenen Berechnung, ETc, den Regen mit Herkunft, den Speicherstand (Anfang und Ende) und den Netto-Bedarf in mm und Litern.
+
+- **Kc der Folgetage.** Die Folgetage rechnen mit dem **Kc des laufenden Tages** (§3.2); eine Phase, die im Horizont wechselt, wird nicht vorweggenommen.
+- **Regen der Folgetage.** Vorhergesagter Regen füllt die Folgetage ungekürzt, mit der Herkunft `forecast`; jede Neuberechnung ersetzt ihn, sobald der Tag gemessen ist. Die Regenexposition gilt wie am laufenden Tag.
+- **Tag ohne Prognose.** Ein Folgetag ohne Prognose rechnet mit Regen 0 und der ETc des Vortags (Review §2 Parameter 14).
+- **Gießen.** Für Folgetage gibt es kein bestätigtes Gießen; die Vorausrechnung unterstellt auch keines. Der Speicher zehrt über den Horizont weiter.
+- **Erster Tag mit Bedarf.** Der Datensatz des laufenden Tages trägt `first_demand_date`: den ersten Tag ab dem laufenden Tag, an dem die Entleerung die Schwelle erreicht, oder `None`, wenn im Horizont keiner liegt.
+
+**Aufrufbarer Rechenschritt.** Der Rechenschritt ist eine reine Funktion: Er rechnet ab einem **vorgegebenen Speicherstand** mit **vorgegebenen Regenmengen** für Vortag, laufenden Tag und Folgetage und liefert je Tag Speicherstand und Bedarf sowie den ersten Tag mit Bedarf. Der Task ruft ihn mit den gewählten Wetterwerten auf. Andere Aufrufer geben eigene Regenmengen vor: F-30 (regenbedingt verschobene Gießerinnerung) rechnet so **ohne vorhergesagten Regen**, um zu prüfen, ob gemessener Regen allein den Bedarf deckt.
+
+**Leser von „neuester Bedarf“.** Weil Folgetage unter einem späteren Datum gespeichert sind, liest jeder Leser des neuesten Bedarfs **höchstens bis heute** (UTC): Die Abfragen für Run und Standort nehmen eine Obergrenze `on_or_before` (heute) und liefern nie einen Folgetag. Das betrifft die ET-Gießmenge des Gießdienstes (`WateringService`), die Pflegeerinnerungen (§3.4) und den Zonenstatus (REQ-053 GP-FR-113, der den Bedarf des heutigen Tages liest). Zonenstatus und ET-Gießmenge folgen damit dem neuen Bedarf: Unter der Schwelle ist er 0, ab der Schwelle die Entleerung.
+
+**Beat-Schedule (Sicherheitsnetz, #2934):** `irrigation-demand-compute-daily` um **06:40 UTC** bleibt, damit jeder Tag einen Bedarf erhält, auch ohne Abruf an diesem Tag. Zusammen mit den Läufen nach jedem erfolgreichen Abruf schreiben bis zu fünf Läufe am Tag je Standort, Durchlauf und Tag denselben Datensatz neu (Upsert). Im Speicherpfad schreibt jeder Lauf zusätzlich den Datensatz des Vortags (neu gerechneter Endstand) und die Folgetage; weil der laufende Tag vom gespeicherten Endstand des Vortags ausgeht, liefern alle Läufe eines Tages bei gleichen Eingängen dasselbe (§3.1 „Kette und Idempotenz“).
 
 ### 3.4 Service-Einbindung in REQ-022 (`CareReminderEngine`)
 
 Die `CareReminderEngine` (REQ-022) erhält einen optionalen Übersteuerungs-Pfad: Existiert für den Standort/Run eine aktuelle `IrrigationDemand`, ersetzt sie die rein intervallbasierte Fälligkeit:
 
-- `net_demand_mm_capped == 0` (genug Regen) → Gieß-Erinnerung **unterdrücken** (Hinweis: "Wasserbilanz gedeckt — heute kein Gießen nötig").
+- `net_demand_mm_capped == 0` → Gieß-Erinnerung **unterdrücken** (Hinweis: "Wasserbilanz gedeckt — heute kein Gießen nötig"). Im Rückfall heißt das wie bisher: Der effektive Niederschlag deckt die ETc des Tages. Im Speicherpfad (§3.1) heißt es: Die Entleerung des Speichers liegt unter der Schwelle 0,40 × Kapazität; es gibt keinen Bedarf, solange das so bleibt, auch an einem Tag ohne Regen.
 - `net_demand_mm_capped` hoch + Trockenheit → Erinnerung **vorziehen / Volumen-Hinweis** (`recommended_volume_liters`).
 - Indoor-Standorte ohne `IrrigationDemand` → unveränderte Intervall-Logik aus REQ-022 (`watering_interval_days`, `winter_watering_multiplier`).
 
-Dies ergänzt die bestehende, einfachere Regen-Unterdrückung aus REQ-005 (`>5mm Regen → Erinnerung verschieben`) um eine quantitative Bilanz.
+Gelesen wird der Datensatz des laufenden Tages, nie ein Folgetag (§3.3). Dies ergänzt die bestehende, einfachere Regen-Unterdrückung aus REQ-005 (`>5mm Regen → Erinnerung verschieben`) um eine quantitative Bilanz.
 
 ## 4. Frontend-Integration
 
@@ -546,10 +766,11 @@ fields.cropCoefficientKc                     // "Kulturkoeffizient (Kc)"
 - **Lizenz-Verträglichkeit:** `aquacropeto` ist BSD 3-Clause — permissiv, kompatibel mit der MIT-lizenzierten Kamerplanter-Codebasis; keine Copyleft-Verpflichtung. Fallback-Option `evapotranspiration` (PyPI, MIT, Beta 2020) ist ebenfalls permissiv. **`pyTSEB` ist verifiziert GPL-3.0-or-later (starkes Copyleft) und als Dependency tabu** — ein Import würde die öffentlich verteilte MIT-Codebasis auf GPL zwingen (Outbound-Inkompatibilität); zulässig nur als eigenständiger Nachbau oder prozessgetrennter Microservice. Verifizierte Bewertung: `spec/analysis/awesome-agriculture-lizenz-und-nutzungsanalyse.md`.
 - **Offline-Fähigkeit:** PyETo/`aquacropeto` ist **reine Berechnung** ohne Netzwerk-Calls. Alle Eingaben kommen aus `weather_forecasts` (REQ-005) und `Site`/`Substrate` (REQ-002/019). Damit kein zusätzlicher externer Dienst, kein API-Key, keine Rate-Limits, voll cluster-intern.
 - **Konfig-Defaults (Env):**
-  - `IRRIGATION_DEMAND_HORIZON_DAYS=3`
-  - `IRRIGATION_EFFECTIVE_PRECIP_RUNOFF_FACTOR=0.8` (Abfluss-Faktor bei >5 mm)
+  - `IRRIGATION_DEMAND_HORIZON_DAYS=3` — Zahl der Folgetage, über die die Bodenwasser-Bilanz vorausrechnet (§3.3). Wirkt nur an Orten mit Speicher; Orte im Rückfall bekommen keine Folgetage. Der Wert 3 ist die vorhandene Konfiguration, kein agronomischer Wert (Review §2 Parameter 14, §7 Nr. 14). Bis Version 1.5 war der Schalter hier genannt, aber im Code nicht angebunden; der Task schrieb nur den laufenden Tag.
+  - `IRRIGATION_EFFECTIVE_PRECIP_RUNOFF_FACTOR=0.8` (Faktor der hauseigenen Regel bei >5 mm) — gilt seit Version 1.6 nur noch im Rückfall (§3.1). Der Code liest diesen Schalter nicht; Schwelle (5 mm) und Faktor (0,8) stehen als Konstanten im Calculator.
   - `IRRIGATION_KC_GLOBAL_DEFAULT=0.8`
   - `IRRIGATION_DEMAND_ENABLED=true`
+  - **Keine Konfiguration** sind die Tabelle der nutzbaren Feldkapazität je Bodenart, die Bedarfsschwelle 0,40 und der Deckel der Wurzeltiefe von 30 cm (§3.1): Sie stehen fest im Code. Der Standardwert der Speicherkapazität ist kein Schalter, sondern ein Feld am Standort (`Site.soil_water_capacity_default_mm_per_dm`).
 - **DSGVO (REQ-025):** ET₀-Berechnung verarbeitet **keine Personendaten**. Einziger personenbezogener Aspekt: der **GPS-Standortbezug** der Site (Breitengrad als Eingabe). Dieser ist bereits in REQ-002 (`gps_coordinates`) erfasst und durch dessen Consent-/Retention-Regeln abgedeckt; REQ-037 führt keine neue Personendaten-Kategorie ein. `irrigation_demands` enthält nur abgeleitete physikalische Größen und referenziert die Site per Key.
 
 ## 6. Abhängigkeiten
@@ -560,9 +781,10 @@ fields.cropCoefficientKc                     // "Kulturkoeffizient (Kc)"
 | REQ-004 (Dünge-/Bewässerungs-Logik) | **erweitert** — ergänzt die Freiland-Bewässerung um physikalische Bedarfsberechnung; ergänzt `WaterMixCalculator`/area-based dosing um Volumen-Empfehlung | **HOCH** |
 | REQ-022 (Pflegeerinnerungen) | **erweitert / speist** — `CareReminderEngine` nutzt `IrrigationDemand` zur Schärfung/Unterdrückung der Gieß-Erinnerung (statt nur `watering_interval_days`) | **HOCH** |
 | REQ-002 (Standortverwaltung) | **benötigt** — `Site.type ∈ {outdoor, greenhouse}`, `gps_coordinates` (Breitengrad), `total_area_m2`/Slot-`area_m2`, `hemisphere` | **HOCH** |
-| REQ-019 (Substratverwaltung) | **benötigt** — `water_holding_capacity_percent` zur Deckelung des Netto-Bedarfs | **MITTEL** |
+| REQ-019 (Substratverwaltung) | **benötigt** — `easily_available_water_percent` (leicht verfügbares Wasser) für die Speicherkapazität eines Hochbeets (§3.1) und der Substrattyp für den Ausschluss erdloser Kultur; **nicht** `water_holding_capacity_percent` | **MITTEL** |
 | REQ-003 (Phasensteuerung) | **erweitert** — `GrowthPhase.crop_coefficient_kc` je Phase | **MITTEL** |
 | REQ-013 (Pflanzdurchlauf) | **nutzt** — `IrrigationDemand` optional je aktivem `PlantingRun` (`irrigated_area_m2`) | **MITTEL** |
+| REQ-053 (Garten-/Beetplanung) | **benötigt / speist** — `Location.height_m`, `soil_profile` (`substrate_key`, `soil_texture`, `growing_medium_kind`), `irrigation_system`, Bewässerungszone mit `application_efficiency`, bestätigtes Gießen als `care_events` der Kategorie `watering`; der Zonenstatus (GP-FR-113) liest den Bedarf des laufenden Tages | **HOCH** |
 | REQ-006 (Aufgaben) | **speist** — hoher Netto-Bedarf kann Gieß-Task hoher Priorität auslösen | **NIEDRIG** |
 | REQ-021 (UI-Erfahrungsstufen) | **nutzt** — Kc-Feld nur im Expertenmodus (`ExpertiseFieldWrapper`) | **NIEDRIG** |
 | REQ-025 (DSGVO) | **berührt** — nur indirekter GPS-Standortbezug, bereits durch REQ-002 abgedeckt; keine neue Datenkategorie | **NIEDRIG** |
@@ -580,7 +802,9 @@ adressierten Mandanten, sofern nicht anders angegeben.
 
 | Ressource | Lesen | Anlegen | Ändern | Löschen | Sonderaktionen |
 |-----------|-------|---------|--------|---------|----------------|
-| `irrigation_demands` (Wasserbilanz je Standort) | Alle Rollen — mittelbar über die Pflegeerinnerungen (REQ-022) | — (nur System) | — (nur System) | — (Mandantenlöschung) | **Kein eigener Endpunkt.** Geschrieben ausschließlich vom Celery-Task `compute_irrigation_demand` (Schalter `IRRIGATION_DEMAND_ENABLED`), gelesen vom `CareReminderEngine`; jede Zeile trägt den `tenant_key` ihres Standorts und fällt unter das Mandanten-Löschinventar. Das Widget „Wasserbilanz“ (§4) hat keine eigene Route |
+| `irrigation_demands` (Wasserbilanz je Standort, seit v1.6 mit Speicherstand, Stufe und Folgetagen) | Alle Rollen — mittelbar über die Pflegeerinnerungen (REQ-022) | — (nur System) | — (nur System) | — (Mandantenlöschung) | **Kein eigener Endpunkt.** Geschrieben ausschließlich vom Celery-Task `compute_irrigation_demand` (Schalter `IRRIGATION_DEMAND_ENABLED`), gelesen vom `CareReminderEngine`; jede Zeile trägt den `tenant_key` ihres Standorts und fällt unter das Mandanten-Löschinventar. Das Widget „Wasserbilanz“ (§4) hat keine eigene Route |
+| Standardwert der Speicherkapazität am Standort (`Site.soil_water_capacity_default_mm_per_dm`) | wie der Standort (REQ-002) | **Nur Leitung** (setzen) | **Nur Leitung** | **Nur Leitung** (löschen = Feld leeren) | Feld des Standorts, kein eigener Endpunkt. Ein Schreibzugriff ohne Leitungsrolle, der den Wert setzt, ändert oder leert, wird mit 403 abgelehnt; die übrigen Felder des Standorts folgen weiter REQ-002 |
+| Regen-Überschreibung je Ort (`Location.rain_exposed`) | wie der Ort (REQ-002) | **Nur Leitung** (setzen) | **Nur Leitung** | **Nur Leitung** (löschen = Feld leeren, es gilt wieder die Vorgabe des Standorttyps) | Feld des Orts, kein eigener Endpunkt. Ein Schreibzugriff ohne Leitungsrolle, der den Wert setzt, ändert oder leert, wird mit 403 abgelehnt; ein Schreibzugriff, der das Feld nicht ändert, folgt weiter REQ-002 |
 | Kulturkoeffizient `kc` an `GrowthPhase`/`Species` | wie die Trägerressource | wie die Trägerressource | wie die Trägerressource | wie die Trägerressource | Folgt REQ-001 bzw. REQ-003 §4 (globale Zeilen: Plattform-Admin) |
 
 ## 7. Akzeptanzkriterien
@@ -596,14 +820,14 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - **THEN** wird `et_method = 'hargreaves'`, `quality = 'medium'` gesetzt und `method_reason` erklärt den Fallback; es wird **keine** Exception geworfen.
 
 **Szenario 3 — Regen deckt Bedarf**
-- **GIVEN** `ETc = 3.5 mm` und `precipitation_mm = 12`
+- **GIVEN** ein Ort im Rückfall (ohne Speicherkapazität), `ETc = 3.5 mm` und `precipitation_mm = 12`
 - **WHEN** die Wasserbilanz berechnet wird
 - **THEN** ist `net_demand_mm < 0` und `net_demand_mm_capped == 0`; die REQ-022-Gieß-Erinnerung wird **unterdrückt**.
 
-**Szenario 4 — Deckelung durch Substrat**
-- **GIVEN** `net_demand_mm = 9` und `water_holding_capacity_mm = 6`
-- **WHEN** die Bilanz berechnet wird
-- **THEN** ist `net_demand_mm_capped == 6` (durch Wasserhaltefähigkeit begrenzt).
+**Szenario 4 — Empfehlung ist die Entleerung des Speichers, höchstens die Kapazität** (neu gefasst in Version 1.6; ersetzt „Deckelung durch Substrat“ mit `water_holding_capacity_mm`)
+- **GIVEN** ein Freiland-Beet mit der Bodenart `loam` und 30 cm Wurzeltiefe (`capacity_mm = 48`), dessen Speicher am Tagesanfang weniger enthält, als die ETc des Tages zehrt, ohne Regen und ohne Gießen
+- **WHEN** die Bodenwasser-Bilanz berechnet wird
+- **THEN** ist `store_end_mm == 0` (der Speicher fällt nicht unter 0) und `net_demand_mm == net_demand_mm_capped == 48`: Die Empfehlung ist die Entleerung und nie größer als `capacity_mm`, gleich wie hoch die ETc ist; `recommended_volume_liters` ist 48 × Fläche.
 
 **Szenario 5 — Kc-Prioritäts-Kaskade**
 - **GIVEN** eine `GrowthPhase` mit `crop_coefficient_kc = 1.1` und ein abweichender `KC_DEFAULTS`-Tabellenwert
@@ -620,6 +844,40 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - **WHEN** das Volumen berechnet wird
 - **THEN** ist `recommended_volume_liters == 20.0` (1 mm = 1 L/m²).
 
+**Szenario 8 — Überlauf: Regen über die Kapazität hinaus geht verloren**
+- **GIVEN** ein Freiland-Beet mit der Bodenart `sand` und 30 cm Wurzeltiefe (`capacity_mm = 15`), `store_start_mm = 9`, gemessener Regen 12 mm und `ETc = 3.5 mm`
+- **WHEN** die Bodenwasser-Bilanz berechnet wird
+- **THEN** ist `store_end_mm == 15` (9 + 12 − 3,5 = 17,5 wird auf die Kapazität begrenzt), `effective_precipitation_mm == 12` (ungekürzt, die hauseigene Regel wirkt nicht), der Regen-Eingang trägt `origin = measured` und `credited = true`, und es gibt keinen Bedarf. Der Folgetag beginnt bei 15 mm, nicht bei 17,5 mm.
+
+**Szenario 9 — Bedarf erst ab der Schwelle**
+- **GIVEN** `capacity_mm = 15` (Schwelle 0,40 × 15 = 6 mm Entleerung)
+- **WHEN** der Speicher am Tagesende bei 9,1 mm, bei 9 mm oder bei 8,9 mm steht
+- **THEN** ist bei 9,1 mm (Entleerung 5,9 mm) `net_demand_mm == net_demand_mm_capped == 0` und `recommended_volume_liters == 0`; bei 9 mm (Entleerung 6 mm) ist der Bedarf 6 mm; bei 8,9 mm ist er 6,1 mm.
+
+**Szenario 10 — Rückfall: gemessener Vortag und laufender Tag zählen zusammen**
+- **GIVEN** ein Freiland-Ort ohne Speicherkapazität (`balance_tier = fallback`, `fallback_reason = no_capacity`), gemessener Regen des Vortags 3 mm und ein höchstens 6 Stunden alter Messwert des laufenden Tages von 3 mm
+- **WHEN** die Tagesbilanz berechnet wird
+- **THEN** ist `effective_precipitation_mm == 4.8` (hauseigene Regel auf die Summe 6 mm), `rain_inputs` trägt zwei Einträge (Vortag und laufender Tag, beide `measured`, beide `credited = true`), und `capacity_mm`, `store_start_mm` und `store_end_mm` sind leer; es entsteht kein Folgetag.
+- **AND** ohne Messwert des Vortags trägt `rain_inputs` nur den Eintrag des laufenden Tages (ein vorhergesagter Wert für den Vortag zählt nicht); ein frischer Messwert von 0 mm neben einer Prognose von 10 mm zählt als 0 mm.
+
+**Szenario 11 — Regen unter Glas zählt nicht**
+- **GIVEN** ein Beet an einem Standort vom Typ `greenhouse`, `rain_exposed` nicht gesetzt, gemessener Regen 12 mm
+- **WHEN** der Bedarf berechnet wird
+- **THEN** trägt der Regen-Eingang `amount_mm = 12` und `credited = false`, `effective_precipitation_mm == 0`, und der Speicher steigt durch den Regen nicht; dasselbe gilt im Rückfall und für vorhergesagten Regen.
+- **AND** setzt die Leitung `rain_exposed = true` am Ort, zählt der Regen (`credited = true`).
+
+**Szenario 12 — Gießen ohne Menge füllt den Speicher**
+- **GIVEN** ein Ort mit Speicher und eine nicht stornierte Gießbestätigung (`care_events`, Kategorie `watering`) ohne Menge am Bilanztag
+- **WHEN** die Bodenwasser-Bilanz berechnet wird
+- **THEN** ist `store_end_mm == capacity_mm`, `balance_notes` enthält `filled_without_volume`, und es gibt keinen Bedarf.
+- **AND** ein `rainfall`-Pflegeereignis am selben Tag, mit oder ohne Menge, ändert die Bilanz nicht.
+
+**Szenario 13 — Zwei Berechnungen am selben Tag liefern dasselbe**
+- **GIVEN** ein Ort mit Speicher und ein Datensatz des Vortags
+- **WHEN** `compute_irrigation_demand` am selben Tag zweimal mit denselben Eingängen läuft
+- **THEN** tragen beide Läufe denselben `store_start_mm`, denselben `store_end_mm` und denselben Bedarf; der Speicher wird nicht zweimal aufgezehrt.
+- **AND** liegt beim zweiten Lauf für den Vortag ein Messwert vor, wo der erste noch die Prognose nahm, ist der Endstand des Vortags neu gerechnet und der laufende Tag setzt darauf auf.
+
 ### Definition of Done
 
 - [ ] `aquacropeto` (PyPI; Import `aquacrop_eto`) als pip-Dependency in `pyproject.toml`, Lizenz BSD-3-Clause dokumentiert; Python-3.14-Kompatibilität geprüft (sonst vendored mit erhaltener „Mark Richards"-Copyright-Notice).
@@ -629,5 +887,5 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] Celery-Task `compute_irrigation_demand` wird nach jedem erfolgreichen Wetterabruf eingereiht (REQ-046 §3.6a, #2934) und läuft täglich um 06:40 UTC, läuft nur für `outdoor`/`greenhouse` mit GPS.
 - [ ] `CareReminderEngine` (REQ-022) nutzt `IrrigationDemand` zur Unterdrückung/Schärfung der Gieß-Erinnerung.
 - [ ] Frontend: Wasserbilanz-Widget (Standort + Pflege-Dashboard), Kc-Feld im Expertenmodus, DE/EN-i18n vollständig.
-- [ ] Alle 7 Akzeptanz-Szenarien als Tests grün; ruff/ESLint/TypeScript clean.
+- [ ] Alle 13 Akzeptanz-Szenarien als Tests grün; ruff/ESLint/TypeScript clean.
 - [ ] Doku-Hinweis (REQ-005/022 Cross-Refs) ergänzt; Caveats (Kc-Beschaffung, Fallback-Genauigkeit, Indoor-Ausschluss) dokumentiert.

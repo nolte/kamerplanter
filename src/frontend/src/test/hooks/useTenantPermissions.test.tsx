@@ -74,6 +74,14 @@ describe('useTenantPermissions — axis 1 (domain role)', () => {
     expect(permissionsFor(tenant('viewer', [])).canSelectWeatherSource).toBe(false);
     expect(permissionsFor(null).canSelectWeatherSource).toBe(false);
   });
+
+  it('reserves the soil-water settings for the lead (REQ-037 v1.6 Autorisierung, F-29)', () => {
+    expect(permissionsFor(tenant('lead', [])).canChangeSoilWaterSettings).toBe(true);
+    // Neither administrative scope opens it: the gate is the domain role.
+    expect(permissionsFor(tenant('grower', ['management', 'technical'])).canChangeSoilWaterSettings).toBe(false);
+    expect(permissionsFor(tenant('viewer', [])).canChangeSoilWaterSettings).toBe(false);
+    expect(permissionsFor(null).canChangeSoilWaterSettings).toBe(false);
+  });
 });
 
 describe('useTenantPermissions — axis 2 (administrative scopes)', () => {

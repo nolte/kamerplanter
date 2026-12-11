@@ -680,6 +680,11 @@ class Settings(BaseSettings):
     # demand for outdoor/greenhouse sites. Gated additionally by ``weather_enabled``
     # (no forecasts → nothing to compute).
     irrigation_demand_enabled: bool = True
+    #: ``IRRIGATION_DEMAND_HORIZON_DAYS`` (REQ-037 v1.6 §3.3, §5; F-29): how many following days the soil-water
+    #: balance computes ahead, each as its own look-ahead record. Only locations with a store get them. 3 is the
+    #: existing configuration, not an agronomic value (review 3002 §7 Nr. 14); bounded by what a daily forecast
+    #: reaches (0 switches the look-ahead off).
+    irrigation_demand_horizon_days: int = Field(default=3, ge=0, le=14)
     #: Assumed effective root-zone depth (mm of soil) when converting a substrate's
     #: water-holding-capacity percentage into a millimetre cap on the net demand.
     irrigation_root_zone_depth_mm: float = 300.0

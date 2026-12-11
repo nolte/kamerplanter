@@ -419,6 +419,8 @@ Schlüssel der Datei werden nie übernommen: Jeder Standort, jedes Gartenobjekt 
 
 Die Frostexposition eines Beets (`frost_exposed` in `locations[]`) steht in der Datei und wird so übernommen, wie sie dort steht; `null` heißt „vom Standorttyp erben“. Fehlt das Feld (eine Datei aus einer älteren Version), leitet der Import es aus `site_conditions.microclimate.frost_risk` ab: `high` wird `true`, `low` wird `false`, alles andere erbt.
 
+Die Regen-Überschreibung eines Beets (`rain_exposed` in `locations[]`) steht ebenfalls in der Datei: `true` oder `false` wird übernommen, `null` heißt „Vorgabe des Standorttyps“. Fehlt das Feld (eine Datei aus einer älteren Version), folgt das Beet nach dem Import seinem Standorttyp. Der Standardwert der Speicherfähigkeit am Standort gehört nicht zur Sicherung.
+
 **Fehlercodes:**
 
 | HTTP-Status | Code | Bedeutung |
@@ -438,6 +440,17 @@ Die Frostexposition eines Beets (`frost_exposed` in `locations[]`) steht in der 
 | `429` | | Importbudget des Mandanten aufgebraucht; `Retry-After` nennt die Wartezeit |
 
 ---
+
+### Bodenwasser-Bilanz: Standardwert und Regen-Überschreibung (REQ-037)
+
+Zwei Felder steuern die Bodenwasser-Bilanz des Gießbedarfs; beide ändert nur die Rolle `lead`. Der Gießbedarf selbst hat keinen eigenen Endpunkt, er fließt über die Pflegeerinnerungen und den Gießmengen-Vorschlag ein.
+
+| Feld | Ressource | Werte | Bedeutung |
+|------|-----------|-------|-----------|
+| `soil_water_capacity_default_mm_per_dm` | Site (`PUT /api/v1/t/{slug}/sites/{key}`) | Zahl von 1 bis 30 (mm je dm Wurzelraum) oder `null` | Standardwert der nutzbaren Feldkapazität für Beete, deren Substrat und Bodenart keinen Wert liefern. Keine Vorgabe: `null`, bis ein Lead ihn setzt |
+| `rain_exposed` | Location | `true`, `false` oder `null` | `null` = es gilt die Vorgabe des Standorttyps (Freiland ja, Gewächshaus und Balkon nein) |
+
+Lässt du den Schlüssel im Body weg, behält die Ressource den gespeicherten Wert. `null` löscht ihn. Eine Anfrage ohne Lead-Rolle, die den Wert ändert, setzt oder löscht, antwortet mit `403`; sendest du den gespeicherten Wert unverändert zurück, bleibt sie erlaubt. Wert außerhalb von 1 bis 30 ist `422`.
 
 ### Beetliste aus CSV importieren
 

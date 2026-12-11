@@ -91,6 +91,10 @@ class ExportLocation(_ExportModel):
     #: forced ``False`` and "inherit". A file written before #2512 lacks the key; the import then derives it from
     #: the risk. An explicit ``null`` means "inherit from the site type".
     frost_exposed: bool | None = None
+    #: The rain exposure override of the soil-water balance (REQ-037 v1.6 §3.1, F-29), additive inside
+    #: ``schema_version "1"``: ``null`` = the default of the site type. A file written before lacks the key, and the
+    #: restored bed follows its site type. Only a lead imports (SR-010), and the override is the lead's setting.
+    rain_exposed: StrictBool | None = None
     irrigation_zone_key: str | None = None
     #: Provenance (WP 7.9): the bed template this bed was placed from. Additive inside ``schema_version "1"``.
     #: The import resolves it against the system templates and the target tenant's own, else drops it and reports

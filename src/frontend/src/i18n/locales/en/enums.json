@@ -391,6 +391,11 @@
       "exposed": "Outdoor – frost-exposed",
       "protected": "Indoor – protected"
     },
+    "rainExposure": {
+      "inherit": "Site type default",
+      "counts": "Yes – rain counts",
+      "not_counted": "No – rain does not count"
+    },
     "irrigationSystem": {
       "manual": "Manual",
       "drip": "Drip",

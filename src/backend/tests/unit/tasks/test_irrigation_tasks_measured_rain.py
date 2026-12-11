@@ -14,6 +14,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from app.domain.models.site import Location
 from app.domain.models.weather import WeatherForecast, WeatherSourceConfig, WeatherSourceEntry
 from app.domain.services.weather_settings_service import env_effective_weather_settings
 from tests.support.measured_rain_doubles import InMemoryWeatherForecastRepo
@@ -72,8 +73,10 @@ def task(monkeypatch: pytest.MonkeyPatch):
         }
     ]
     site_repo._from_doc.side_effect = lambda doc: doc
-    site_repo.get_location_by_key.return_value = SimpleNamespace(
-        area_m2=1.0, location_type_key=None, parent_location_key=None
+    # The real model: the soil-water balance (F-29) reads more of the location than the area, and a stand-in
+    # would answer only what the test wrote down. A bed without a soil profile has no store - the fallback.
+    site_repo.get_location_by_key.return_value = Location(
+        _key="loc1", name="Beet", site_key="site1", area_m2=1.0, location_type_key="bed"
     )
     deps.get_site_repo = lambda: site_repo  # type: ignore[attr-defined]
     deps.get_weather_forecast_repo = lambda: state.forecasts  # type: ignore[attr-defined]
@@ -96,6 +99,10 @@ def task(monkeypatch: pytest.MonkeyPatch):
     demand_repo.upsert.side_effect = state.demands.append
     deps.get_irrigation_demand_repo = lambda: demand_repo  # type: ignore[attr-defined]
     deps.get_tenant_repo = MagicMock()  # type: ignore[attr-defined]
+    # F-29: no store, so neither substrate, care log nor zone is read; present because the task wires them.
+    deps.get_substrate_repo = MagicMock()  # type: ignore[attr-defined]
+    deps.get_care_event_repo = MagicMock()  # type: ignore[attr-defined]
+    deps.get_irrigation_zone_repo = MagicMock()  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "app.common.dependencies", deps)
 
     import app.tasks.irrigation_tasks as module

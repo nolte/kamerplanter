@@ -202,6 +202,16 @@ A location's frost exposure determines both whether plants at that location rece
 !!! tip "Undoing an override at any time"
     When editing a location, you can switch freely between all three options at any time — including back to **"Inherit from site"**. This removes the override entirely; the location then automatically follows the parent site type's classification again.
 
+### Setting soil water and rain {#setting-soil-water-and-rain}
+
+Kamerplanter calculates the watering demand of outdoor beds with a soil-water store (see [Watering Log: Soil-Water Balance](watering-log.md#soil-water-balance)). Two settings control this, and **only the lead** can change them. All other members see them read-only.
+
+- **Soil water-holding capacity (default)** in the site form (when creating and on the detail page): the usable amount of water the soil keeps available to plants per decimetre of root depth, between 1 and 30 mm per dm. The value applies to all beds of the site for which neither substrate nor soil texture gives a value. There is **no preset**; without a value, Kamerplanter calculates the daily balance without a soil store there. You can clear the value again at any time.
+- **Rain counts here** in a location's form: whether measured and forecast rain lowers the watering demand of this location. The default follows the site type: rain counts outdoors, not in a greenhouse or on a balcony. The form shows you this default. If you choose **No – rain does not count**, rain does not count at this location, for example for a cold frame outdoors; if you choose **Yes – rain counts**, it does, for example for an open balcony without a roof. If you choose **Site type default** again, the override is removed.
+
+!!! tip "Cold frame outdoors"
+    A cold frame at an outdoor site has rain credited until the lead sets **Rain counts here** at this location to **No – rain does not count**.
+
 ### Adding a Slot Within a Location
 
 1. Open a location by clicking its name in the tree.

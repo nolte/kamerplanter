@@ -101,6 +101,7 @@ from app.domain.models.tent_hint import TentHint
 from app.domain.services.adjacency_service import AdjacencyDispatch, request_adjacency_recompute
 from app.domain.services.bed_list_labels import bed_assignee_names, irrigation_zone_names, require_bed_list_size
 from app.domain.services.garden_plan_service import GardenPlanService
+from app.domain.services.lead_only_settings import LOCATION_RAIN_EXPOSED, require_lead_to_change
 from app.domain.services.location_ancestry import location_ancestors
 from app.domain.services.location_ownership import (
     require_owned_site,
@@ -143,6 +144,8 @@ _PATCH_COLUMNS: tuple[str, ...] = (
     "rotation_enabled",
     "adjacency_factor",
     "lighting",
+    # REQ-037 v1.6 (F-29): lead only, gated in ``patch_location`` before anything is written.
+    "rain_exposed",
 )
 
 
@@ -475,6 +478,11 @@ class GardenResourceService:
         """
         location = self._owned_location(key, tenant_key=tenant_key)
         self._require_editor(role)
+        if "rain_exposed" in patch.model_fields_set:
+            # REQ-037 v1.6 Autorisierung (F-29): the rain override is the lead's; an unchanged value passes.
+            require_lead_to_change(
+                role, field=LOCATION_RAIN_EXPOSED, stored=location.rain_exposed, written=patch.rain_exposed
+            )
         target_status = self._status_target(location, patch, role)
         self._resolve_references(location, patch, tenant_key=tenant_key)
         self._check_rotation_switch(location, patch)

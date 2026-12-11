@@ -521,6 +521,13 @@ class TestPatch:
         assert response.status_code == 422 and response.json()["details"][0]["code"] == "geometry.outside_parent"
         assert repo.applied == []
 
+    @pytest.mark.parametrize("value", ["yes", 1, "true"], ids=["word", "int", "string-true"])
+    def test_a_lax_rain_override_is_422(self, client, repo, value) -> None:
+        """Security review: ``rain_exposed`` is strict - a lax ``"yes"`` or ``1`` is no silent ``true``."""
+        response = client(TenantRole.LEAD).patch(f"{_BASE}/locations/bed", json={"rain_exposed": value})
+        assert response.status_code == 422
+        assert repo.locations["bed"].rain_exposed is None
+
     def test_an_empty_body_and_an_unknown_field_are_422(self, client) -> None:
         assert client().patch(f"{_BASE}/locations/bed", json={}).status_code == 422
         assert client().patch(f"{_BASE}/locations/bed", json={"site_key": "site_foreign"}).status_code == 422

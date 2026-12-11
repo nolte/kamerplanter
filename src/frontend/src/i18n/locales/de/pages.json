@@ -1943,6 +1943,15 @@
       "timezone": "Zeitzone",
       "timezoneHelper": "Bestimmt Uhrzeiten für Aufgaben sowie Sonnenauf- und -untergang an diesem Standort. Zum Suchen tippen, z. B. nach einer naheliegenden Stadt.",
       "timezoneNoResults": "Keine passende Zeitzone gefunden",
+      "soilWater": {
+        "title": "Bodenwasser",
+        "intro": "Wie viel Wasser der Boden speichern kann, bestimmt, wie lange Regen und Gießen vorhalten. Kamerplanter führt damit für die Beete dieses Standorts eine Bodenwasser-Bilanz über mehrere Tage.",
+        "capacityDefault": "Speicherfähigkeit des Bodens (Standardwert)",
+        "capacityDefaultHelper": "Nutzbare Feldkapazität: wie viel Wasser der Boden je Dezimeter Wurzeltiefe für Pflanzen verfügbar hält. Gilt für alle Beete dieses Standorts, für die weder Substrat noch Bodenart einen Wert liefern. Ohne Wert rechnet Kamerplanter dort den Gießbedarf als Tagesbilanz ohne Bodenspeicher.",
+        "capacityDefaultEmpty": "Kein Wert gesetzt",
+        "unit": "mm/dm",
+        "leadOnlyHint": "Nur die Leitung kann diesen Wert setzen oder löschen."
+      },
       "water": {
         "waterConfig": "Wasserquelle",
         "hasRoSystem": "Osmoseanlage vorhanden",
@@ -2020,6 +2029,12 @@
       "useDynamicSunrise": "Dynamische Sonnenstandberechnung",
       "frostExposure": "Frostexposition",
       "frostExposureHelper": "Überschreibt die Überwinterungs-Einstellung des Standorts nur für diesen Bereich – z. B. bei einem frostexponierten Balkon in einer beheizten Wohnung.",
+      "rainExposure": "Regen zählt hier",
+      "rainExposureHelper": "Ob gemessener und vorhergesagter Regen den Gießbedarf dieses Bereichs senkt. Die Vorgabe richtet sich nach dem Standorttyp: Im Freiland zählt Regen, unter Glas oder Dach nicht. Überschreibe sie für Ausnahmen – etwa „Nein“ für ein Frühbeet im Freiland oder „Ja“ für einen offenen Balkon ohne Überdachung.",
+      "rainExposureInheritKnown": "Vorgabe des Standorttyps ({{siteType}}: {{effect}})",
+      "rainExposureEffectCounts": "Regen zählt",
+      "rainExposureEffectNotCounted": "Regen zählt nicht",
+      "rainExposureLeadOnlyHint": "Nur die Leitung kann diese Einstellung ändern.",
       "tank": "Tank",
       "assignedTank": "Zugewiesener Tank",
       "noTank": "Kein Tank zugewiesen",

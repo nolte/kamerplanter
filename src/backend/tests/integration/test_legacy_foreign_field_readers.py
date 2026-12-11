@@ -48,7 +48,7 @@ from app.domain.services.planting_run_service import PlantingRunService
 from app.domain.services.species_service import SpeciesService
 from app.migrations.support.legacy_foreign_fields import COUNT_QUERIES
 from app.migrations.versions.v0081_null_foreign_reference_fields import migration
-from app.tasks.irrigation_tasks import _resolve_species_kc
+from app.tasks.irrigation_tasks import _run_species
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 
 pytestmark = pytest.mark.usefixtures("arango_db")
@@ -257,9 +257,15 @@ def test_the_irrigation_task_reads_only_a_species_the_tenant_can_read(legacy) ->
     global_run = run_repo.get_by_key("runGlobal")
     granted_run = run_repo.get_by_key("runGranted")
 
-    assert _resolve_species_kc(foreign_run, run_repo, species_repo) == (None, None, None)
-    assert _resolve_species_kc(global_run, run_repo, species_repo)[0] == 0.8
-    assert _resolve_species_kc(granted_run, run_repo, species_repo)[0] == 0.7
+    # ``_run_species`` is the one species read of the demand task: Kc, plant type, category and capacity all
+    # come from the species it returns, so a refused species feeds none of them.
+    assert _run_species(foreign_run, run_repo, species_repo) is None
+    global_species = _run_species(global_run, run_repo, species_repo)
+    granted_species = _run_species(granted_run, run_repo, species_repo)
+    assert global_species is not None
+    assert global_species.default_crop_coefficient_kc == 0.8
+    assert granted_species is not None
+    assert granted_species.default_crop_coefficient_kc == 0.7
 
 
 # -- the fields no reader dereferences: v0081 restores field/edge agreement ------
