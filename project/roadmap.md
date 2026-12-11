@@ -466,7 +466,7 @@ Regen den Bedarf, verschiebt Kamerplanter die Gießerinnerung mit Vermerk, und
 der Nutzer kann sie zurückholen.
 
 - [x] F-28 — Gemessener Regen neben der Prognose (`site-rain-sensor`) — `done` seit 2026-12-10 (PR #3259)
-- [ ] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `in_progress` seit 2026-12-11, Sprint 6; vor F-29; FAO-56 Tabelle 12 an der Quelle abgelesen; offen und nicht blockierend: Hülsenfrucht-Variante (sperrt nur `legumes`)
+- [x] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `done` seit 2026-12-11 (PR #3262)
 - [ ] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — agrarbiologisches Review liegt vor, Parameter bestätigt; setzt F-36 voraus
 - [ ] F-31 — Wasserbilanz-Widget mit gemessenem Regen (`water-balance-widget`)
 - [ ] F-30 — Gießerinnerung nach gemessenem Regen verschieben (`rain-deferred-watering-reminder`) — nach F-28, F-29 und F-31
