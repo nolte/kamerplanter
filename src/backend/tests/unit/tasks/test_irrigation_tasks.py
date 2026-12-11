@@ -421,12 +421,13 @@ class TestKcSourceAndNotes:
         )
         assert (demand.kc_used, demand.kc_notes) == (1.15, [])
 
-    def test_the_notes_are_written_as_a_list_even_when_empty(self, task_module):
-        # The upsert merges: a field left out of the write would keep the previous run's notes.
+    def test_a_record_without_notes_still_writes_the_empty_list(self, task_module):
+        # The upsert merges the dumped document over the stored one. An empty list survives
+        # ``exclude_none``, so a run without a note replaces the notes of the run before it.
         module, deps = task_module
         demand = _demand(module, deps, species=_species(default_crop_coefficient_kc=0.7))
-        assert demand.kc_notes == []
-        assert demand.model_dump(exclude_none=True)["kc_notes"] == []
+        stored = {"kc_notes": ["stage_assumed"]} | demand.model_dump(exclude_none=True)
+        assert stored["kc_notes"] == []
 
 
 class TestScopeOfTheTypeTable:
@@ -452,7 +453,8 @@ class TestScopeOfTheTypeTable:
     def test_a_tent_location_carries_no_stage_note(self, task_module):
         module, deps = task_module
         demand = self._kc(module, deps, {"loc1": _location("tent")}, phase="my_own_phase")
-        assert "stage_assumed" not in demand.kc_notes
+        # The exact record, so that a task which never notes anything does not pass either.
+        assert (demand.kc_source, demand.kc_notes) == ("category_default", ["unsourced"])
 
     def test_a_planter_in_a_tent_skips_the_type_table(self, task_module):
         module, deps = task_module

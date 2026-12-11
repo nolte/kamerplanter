@@ -2,13 +2,15 @@
 
 **Why.** The irrigation demand resolves a crop coefficient by plant type and season stage, and the plant type is a
 field of the species (``kc_plant_type``). The Steckbrief row "Pflanzentyp" decides it per species and the seed carries
-exactly that value, but only ``species.yaml`` species are re-synced on every start; an installation that already holds
-the catalogue would keep an empty field for the others, and the demand would stay on the category fallback.
+exactly that value. The seed loaders run on every start and write a type the seed names onto the global species, so
+on most installations this migration finds little left to do; it makes the step explicit and recorded for an
+installation that already holds the catalogue, instead of leaving it to the order of the boot.
 
 **Step.** Every **global** species (``tenant_key`` empty) whose scientific name is in :attr:`PLANT_TYPES` and whose
 ``kc_plant_type`` is ``null`` or absent gets the frozen type. Nothing else is written:
 
-* a species that already carries a type keeps it (``kept_typed``) - a platform admin may have set it;
+* a species that already carries a type keeps it (``kept_typed``): the migration only fills gaps. For a global
+  species the Steckbrief leads all the same - the next seed run writes the Steckbrief's type over a differing one;
 * a tenant's own species is never touched, whatever its name: a catalogue value is not written onto a tenant's row
   (``skipped_tenant_species``);
 * a catalogue species not in the table stays empty - no row of the table fits it.

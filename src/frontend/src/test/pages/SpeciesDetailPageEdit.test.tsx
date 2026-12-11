@@ -248,7 +248,7 @@ describe('SpeciesDetailPage — edit form & actions', () => {
     expect(payload).not.toHaveProperty('common_names_i18n');
   });
 
-  it('carries the stored Kc plant type through an edit although no field edits it (REQ-037)', async () => {
+  it('does not name the Kc plant type on a save, so the server keeps the stored one (REQ-037)', async () => {
     const user = userEvent.setup();
     const stored = makeFullSpecies({ kc_plant_type: 'vegetable_fruit' });
     getSpecies.mockResolvedValue(stored);
@@ -263,7 +263,8 @@ describe('SpeciesDetailPage — edit form & actions', () => {
     await user.click(screen.getByTestId('form-submit-button'));
 
     await waitFor(() => expect(updateSpecies).toHaveBeenCalledOnce());
-    expect(updateSpecies.mock.calls[0][1].kc_plant_type).toBe('vegetable_fruit');
+    // Absent, not `null`: `null` would clear the type, a loaded value would overwrite a newer one.
+    expect(updateSpecies.mock.calls[0][1]).not.toHaveProperty('kc_plant_type');
   });
 
   it('keeps the growing periods of the stored species when the edit form is saved (#2902)', async () => {
@@ -331,7 +332,7 @@ describe('SpeciesDetailPage — edit form & actions', () => {
     const payload = updateSpecies.mock.calls[0][1];
     expect(payload.harvest_pattern).toBeNull();
     expect(payload.default_nutrient_plan_key).toBeNull();
-    expect(payload.kc_plant_type).toBeNull();
+    expect(payload).not.toHaveProperty('kc_plant_type');
   });
 
   it('retries a failed species load in place instead of navigating back (#3037)', async () => {
