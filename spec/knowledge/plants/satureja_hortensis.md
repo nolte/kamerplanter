@@ -18,6 +18,7 @@
 | Gattung | Satureja | `species.genus` |
 | Ordnung | Lamiales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `herb` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | annual | `lifecycle_configs.cycle_type` |
 | Photoperiode | day_neutral | `lifecycle_configs.photoperiod_type` |

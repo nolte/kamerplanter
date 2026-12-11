@@ -181,6 +181,7 @@ new_species:
     genus: Apium
     plant_category: outdoor_vegetable
     growth_habit: herb
+    kc_plant_type: vegetable_root
     root_type: tuberous
     harvest_pattern: single
     harvested_part: root

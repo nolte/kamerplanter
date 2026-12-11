@@ -18,6 +18,7 @@
 | Gattung | Aphelandra | `species.genus` |
 | Ordnung | Lamiales | `botanical_families.order` |
 | Wuchsform | shrub | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 | Blühstrategie (flowering strategy) | polycarpic (mehrjährig wiederholt blühend) | `lifecycle_configs.flowering_strategy` |

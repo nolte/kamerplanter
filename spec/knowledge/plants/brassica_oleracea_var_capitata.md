@@ -18,6 +18,7 @@
 | Gattung | Brassica | `species.genus` |
 | Ordnung | Brassicales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | biennial (Kopfbildung im 1. Jahr; Bluete/Samenbildung im 2. Jahr nach Vernalisation; wird ueberwiegend als einjaehrig kultiviert -- Kopf wird i.d.R. vor dem Schossen geerntet) | `lifecycle_configs.cycle_type` |
 | Blühstrategie (flowering strategy) | monocarpic (blüht einmal, dann Absterben) | `lifecycle_configs.flowering_strategy` |

@@ -18,6 +18,7 @@
 | Gattung | Cucurbita | `species.genus` |
 | Ordnung | Cucurbitales | `botanical_families.order` |
 | Wuchsform | vine | `species.growth_habit` |
+| Pflanzentyp | `cucurbits` | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Lebenszyklus | annual | `lifecycle_configs.cycle_type` |
 | Photoperiode | day_neutral (Tagesneutral -- Bluete weitgehend unabhaengig von der Taglaenge, primaer temperatur- und altersgesteuert) | `lifecycle_configs.photoperiod_type` |

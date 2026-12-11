@@ -50,6 +50,27 @@ Multiple Steckbriefe may map onto one seeded species (``spp.`` aggregates,
 cultivar sheets -- the intended 210->207 delta, audit §6); a Steckbrief whose
 scientific name has no seed counterpart is skipped, never a false positive.
 
+The plant type of the crop coefficient: the Steckbrief leads (F-36)
+-------------------------------------------------------------------
+``species.kc_plant_type`` (REQ-037 §2.1) runs in the **opposite direction** to the five attributes above:
+
+    **Steckbrief row "Pflanzentyp" = Source of Truth. The seed carries exactly that value.**
+
+The type is decided botanically per species and is not derived from another field, so the document a person
+reads and reviews holds it, and the seed follows. :func:`find_plant_type_drifts` therefore differs from
+:func:`find_drifts` in four ways:
+
+* **the row is mandatory** in every Steckbrief of the base set - a missing row is a drift;
+* **empty is a value**: ``—`` means "no type fits", and the seed must then carry none (both sides are always
+  compared, not only when both carry a value);
+* **every occurrence** of a species in the seed files is compared, not the first one;
+* **name pairs**: a Steckbrief pairs with the seed species of the same scientific name, plus the pairs listed
+  in :data:`EXPLICIT_NAME_PAIRS` (Steckbrief and seed spell the name differently there). The pairs apply to
+  the plant type only; the five lifecycle attributes keep pairing by name.
+
+The base set is every Steckbrief with a seed species. Collective and cultivar documents without a seed species
+of their name stay outside. Seed species without a Steckbrief are listed (``--verbose``), never a failure.
+
 Usage
 -----
 As a standalone gate (exit code != 0 on any non-allowlisted drift)::
@@ -66,7 +87,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -88,6 +109,47 @@ ATTR_ANCHORS: dict[str, str] = {
 }
 
 _SCIENTIFIC_NAME_ANCHOR = "species.scientific_name"
+
+#: KA-field anchor of the Steckbrief row "Pflanzentyp" (REQ-037 §2.1, F-36).
+KC_PLANT_TYPE_ATTRIBUTE = "kc_plant_type"
+KC_PLANT_TYPE_ANCHOR = "species.kc_plant_type"
+
+#: The values the row may carry - the rows of the crop-coefficient table. A literal copy of ``KcPlantType``
+#: because this module imports nothing from the app; ``tests/unit/migrations/test_steckbrief_seed_plant_type.py``
+#: keeps the two equal.
+KC_PLANT_TYPES: frozenset[str] = frozenset(
+    {
+        "vegetable_leafy",
+        "vegetable_fruit",
+        "vegetable_root",
+        "herb",
+        "cannabis",
+        "berry",
+        "shrub",
+        "tree",
+        "lawn",
+        "green_manure",
+        "cucurbits",
+        "legumes",
+        "strawberry",
+    }
+)
+
+#: Steckbrief file -> scientific name of its seed species, where the two spell the name differently
+#: (operator decision 2026-12-11, F-36 acceptance-4). A further name variant counts as a pair only once it is
+#: listed here. Used for the plant type only.
+EXPLICIT_NAME_PAIRS: dict[str, str] = {
+    "daucus_carota.md": "Daucus carota",
+    "foeniculum_vulgare.md": "Foeniculum vulgare",
+    "raphanus_sativus_var_sativus.md": "Raphanus sativus",
+    "mentha_x_piperita.md": "Mentha piperita",
+    "brassica_oleracea_var_capitata.md": "Brassica oleracea var. capitata",
+    "phalaenopsis_spp.md": "Phalaenopsis hybrida",
+}
+
+#: How a drift shows a side that carries no plant type / a Steckbrief without the row.
+NO_PLANT_TYPE = "(none)"
+ROW_MISSING = "(row missing)"
 
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
@@ -236,6 +298,10 @@ class CheckResult:
     allowlisted: list[Drift]
     unmatched_steckbriefe: list[str]
     obsolete_allowlist: list[AllowedDiscrepancy]
+    #: Seed species no Steckbrief pairs with (plant-type pairing, F-36). Listed, never a failure.
+    seed_without_steckbrief: list[str] = field(default_factory=list)
+    #: ``(Steckbrief file, seed scientific name)`` of every pair of the plant-type base set.
+    plant_type_pairs: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -524,6 +590,114 @@ def find_phase_photoperiod_drifts(root: Path) -> list[Drift]:
     return drifts
 
 
+# --------------------------------------------------------------------------- #
+# Plant type of the crop coefficient (F-36): the Steckbrief leads
+# --------------------------------------------------------------------------- #
+
+
+@dataclass
+class PlantTypeCheck:
+    """Outcome of the plant-type comparison."""
+
+    drifts: list[Drift]
+    #: ``(Steckbrief file, seed scientific name)`` - the base set.
+    pairs: list[tuple[str, str]]
+    seed_without_steckbrief: list[str]
+
+
+def steckbrief_plant_type(path: Path) -> tuple[bool, str | None]:
+    """``(row present, value)`` of the Steckbrief row anchored on ``species.kc_plant_type``.
+
+    ``value`` is ``None`` for an empty cell (``—``): no type fits. A Steckbrief with several such rows
+    (a collective document) answers its first.
+    """
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if f"`{KC_PLANT_TYPE_ANCHOR}`" not in line:
+            continue
+        cells = _row_cells(line)
+        if cells and len(cells) >= 2:
+            return True, _clean_value(cells[1])
+    return False, None
+
+
+def load_seed_plant_types(seed_dir: Path) -> dict[str, list[tuple[str, str | None, str]]]:
+    """``{normalized name: [(scientific name as written, plant type or None, source), ...]}``.
+
+    Every occurrence of a species is kept: a species seeded from two files must carry the type in both.
+    """
+    seed: dict[str, list[tuple[str, str | None, str]]] = {}
+    sources = [(seed_dir / "species.yaml", "species")]
+    sources += [(path, "new_species") for path in sorted(seed_dir.glob("plant_info*.yaml"))]
+    sources.append((seed_dir / "adventskalender.yaml", "new_species"))
+    for path, section in sources:
+        if not path.exists():
+            continue
+        for entry in _load_yaml(path).get(section, []) or []:
+            if not isinstance(entry, dict) or not entry.get("scientific_name"):
+                continue
+            name = str(entry["scientific_name"])
+            value = entry.get(KC_PLANT_TYPE_ATTRIBUTE)
+            seed.setdefault(_normalize_name(name), []).append(
+                (name, None if value is None else str(value).strip().lower(), f"{path.name}:{section}")
+            )
+    return seed
+
+
+def find_plant_type_drifts(root: Path) -> PlantTypeCheck:
+    """Compare the Steckbrief row "Pflanzentyp" with every seed occurrence of the paired species."""
+    seed = load_seed_plant_types(_seed_dir(root))
+    drifts: list[Drift] = []
+    pairs: list[tuple[str, str]] = []
+    paired: set[str] = set()
+
+    def drift(name: str, steckbrief_value: str, seed_value: str, file: str, source: str) -> None:
+        drifts.append(
+            Drift(
+                scientific_name=name,
+                attribute=KC_PLANT_TYPE_ATTRIBUTE,
+                steckbrief_value=steckbrief_value,
+                seed_value=seed_value,
+                steckbrief_file=file,
+                seed_source=source,
+            )
+        )
+
+    for path in sorted(_plants_dir(root).glob("*.md")):
+        explicit = EXPLICIT_NAME_PAIRS.get(path.name)
+        key = _normalize_name(explicit) if explicit else parse_steckbrief(path).get("scientific_name")
+        occurrences = seed.get(key) if key else None
+        if not occurrences:
+            if explicit:
+                # A listed pair whose seed species is gone is a broken pair, not a document outside the set.
+                drift(explicit, ROW_MISSING, "(no seed species of this name)", path.name, "seed files")
+            continue
+        assert key is not None
+        paired.add(key)
+        seed_name = occurrences[0][0]
+        pairs.append((path.name, seed_name))
+        present, value = steckbrief_plant_type(path)
+        if not present:
+            drift(seed_name, ROW_MISSING, occurrences[0][1] or NO_PLANT_TYPE, path.name, occurrences[0][2])
+            continue
+        if value is not None and value not in KC_PLANT_TYPES:
+            drift(seed_name, value, "(not a row of the Kc table)", path.name, "KC_PLANT_TYPES")
+            continue
+        for _, seed_value, source in occurrences:
+            if seed_value != value:
+                drift(seed_name, value or NO_PLANT_TYPE, seed_value or NO_PLANT_TYPE, path.name, source)
+
+    # A seed species no Steckbrief pairs with stays without a type: nothing decided it.
+    for key, occurrences in seed.items():
+        if key in paired:
+            continue
+        for name, seed_value, source in occurrences:
+            if seed_value is not None:
+                drift(name, "(no Steckbrief)", seed_value, "-", source)
+
+    without = sorted(occurrences[0][0] for key, occurrences in seed.items() if key not in paired)
+    return PlantTypeCheck(drifts=drifts, pairs=pairs, seed_without_steckbrief=without)
+
+
 def _allowlist_index() -> dict[tuple[str, str], AllowedDiscrepancy]:
     return {(_normalize_name(a.scientific_name), a.attribute): a for a in ALLOWED_DISCREPANCIES}
 
@@ -535,6 +709,8 @@ def check(root: Path | None = None) -> CheckResult:
     seed = load_seed_attributes(_seed_dir(root))
     drifts, unmatched = find_drifts(_plants_dir(root), seed)
     drifts += find_phase_photoperiod_drifts(root)
+    plant_types = find_plant_type_drifts(root)
+    drifts += plant_types.drifts
 
     allow = _allowlist_index()
     matched_keys: set[tuple[str, str]] = set()
@@ -563,6 +739,8 @@ def check(root: Path | None = None) -> CheckResult:
         allowlisted=sorted(allowlisted, key=lambda d: (d.attribute, d.scientific_name)),
         unmatched_steckbriefe=unmatched,
         obsolete_allowlist=obsolete,
+        seed_without_steckbrief=plant_types.seed_without_steckbrief,
+        plant_type_pairs=plant_types.pairs,
     )
 
 
@@ -577,6 +755,7 @@ def format_report(result: CheckResult, *, verbose: bool = False) -> str:
     lines: list[str] = []
     lines.append("Steckbrief <-> seed consistency (Issue #680)")
     lines.append("SSOT: seed YAML = source of truth, Steckbrief = documentation that follows it.")
+    lines.append(f"Exception [{KC_PLANT_TYPE_ATTRIBUTE}]: the Steckbrief row 'Pflanzentyp' leads, the seed follows it.")
     lines.append("")
 
     if result.violations:
@@ -587,8 +766,13 @@ def format_report(result: CheckResult, *, verbose: bool = False) -> str:
                 f"!= seed={d.seed_value!r} (seed: {d.seed_source}, doc: {d.steckbrief_file})"
             )
         lines.append("")
-        lines.append("Fix: align the Steckbrief to the seed value, or add a documented")
-        lines.append("ALLOWED_DISCREPANCIES entry in seed_steckbrief_consistency.py.")
+        if any(d.attribute != KC_PLANT_TYPE_ATTRIBUTE for d in result.violations):
+            lines.append("Fix: align the Steckbrief to the seed value, or add a documented")
+            lines.append("ALLOWED_DISCREPANCIES entry in seed_steckbrief_consistency.py.")
+        if any(d.attribute == KC_PLANT_TYPE_ATTRIBUTE for d in result.violations):
+            lines.append(f"Fix [{KC_PLANT_TYPE_ATTRIBUTE}]: the Steckbrief leads - give it the row")
+            lines.append(f"'| Pflanzentyp | <type or —> | `{KC_PLANT_TYPE_ANCHOR}` |' and set every seed entry of the")
+            lines.append("species to exactly that value (no key when the row is empty).")
     else:
         lines.append("OK -- no non-allowlisted drift.")
 
@@ -611,6 +795,14 @@ def format_report(result: CheckResult, *, verbose: bool = False) -> str:
         lines.append("")
         lines.append(f"Steckbriefe without a seed counterpart (expected -- spp./cultivar sheets) -- {count}:")
         for item in result.unmatched_steckbriefe:
+            lines.append(f"  {item}")
+
+    if verbose and result.seed_without_steckbrief:
+        lines.append("")
+        lines.append(
+            f"Seed species without a Steckbrief (listed, not a failure) -- {len(result.seed_without_steckbrief)}:"
+        )
+        for item in result.seed_without_steckbrief:
             lines.append(f"  {item}")
 
     return "\n".join(lines)

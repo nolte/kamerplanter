@@ -18,6 +18,7 @@
 | Gattung | Cichorium | `species.genus` |
 | Ordnung | Asterales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ (photosynthesis type) | c3 (Asteraceae-Blattkultur ohne C4-/CAM-Anatomie; eng verwandt mit Salat, der gesichert C3 ist) | `species.photosynthesis_type` |

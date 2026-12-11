@@ -18,6 +18,7 @@
 | Gattung | Eruca | `species.genus` |
 | Ordnung | Brassicales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | annual (in milden Wintern auch biennial moeglich) | `lifecycle_configs.cycle_type` |
 | Photoperiode | long_day (Schoessung durch lange Tage ausgeloest; schnell bolting in Sommerhitze) | `lifecycle_configs.photoperiod_type` |

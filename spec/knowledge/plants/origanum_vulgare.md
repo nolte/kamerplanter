@@ -18,6 +18,7 @@
 | Gattung | Origanum | `species.genus` |
 | Ordnung | Lamiales | `botanical_families.order` |
 | Wuchsform | subshrub <!-- KORREKTUR #680: an Seed-SSOT angeglichen (vorher herb) --> | `species.growth_habit` |
+| Pflanzentyp | `herb` | `species.kc_plant_type` |
 | Wurzeltyp | rhizomatous | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 <!-- Quelle: growing-phase-auditor (WP-10 flowering-strategy backfill #453) -->

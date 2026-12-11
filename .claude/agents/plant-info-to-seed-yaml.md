@@ -353,6 +353,8 @@ new_species:
     # ── Ernteverhalten (REQ-007) ──
     harvest_pattern: <single|continuous|perennial|null>
     harvested_part: <fruit|seed|leaf|root|tuber|bulb|flower_bud|flower|stem|whole_plant|null>
+    # ── Kc-Tabellenzeile (REQ-037 §2.1) — exakt der Wert der Steckbrief-Zeile „Pflanzentyp“; bei „—“ den Schlüssel WEGLASSEN ──
+    kc_plant_type: <vegetable_leafy|vegetable_fruit|vegetable_root|herb|cannabis|berry|shrub|tree|lawn|green_manure|cucurbits|legumes|strawberry>
     climacteric: <climacteric|non_climacteric|atypical|null>
     # ── Vermehrung (REQ-017) — strukturiert, EINE Config je Methode ──
     propagation_configs:

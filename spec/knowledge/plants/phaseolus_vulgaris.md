@@ -18,6 +18,7 @@
 | Gattung | Phaseolus | `species.genus` |
 | Ordnung | Fabales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `legumes` | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Lebenszyklus | annual | `lifecycle_configs.cycle_type` |
 | Photoperiode | day_neutral (die meisten modernen Sorten; einige tropische Landsorten sind kurztagsempfindlich) | `lifecycle_configs.photoperiod_type` |

@@ -18,6 +18,7 @@
 | Gattung | Philodendron | `species.genus` |
 | Ordnung | Alismatales | `botanical_families.order` |
 | Wuchsform | vine | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ | c3 | `species.photosynthesis_type` |
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->

@@ -18,6 +18,7 @@
 | Gattung | Cucumis | `species.genus` |
 | Ordnung | Cucurbitales | `botanical_families.order` |
 | Wuchsform | vine | `species.growth_habit` |
+| Pflanzentyp | `cucurbits` | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Lebenszyklus | annual | `lifecycle_configs.cycle_type` |
 | Photoperiode | day_neutral (fakultativ; die meisten modernen Sorten sind tagneutral; einige Landsorten kurztagsempfindlich) | `lifecycle_configs.photoperiod_type` |

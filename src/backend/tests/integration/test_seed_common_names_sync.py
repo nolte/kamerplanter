@@ -94,3 +94,35 @@ def test_a_global_row_gains_the_map_from_the_adventskalender(db: StandardDatabas
     assert rows[0]["common_names"] == seed["common_names"]
     assert rows[0]["common_names_i18n"] == seed["common_names_i18n"]
     assert rows[0]["common_names_i18n"]["de"][0] == "Porree"
+
+
+# ── F-36: the plant type of the crop-coefficient table travels the same sync ──
+
+
+def test_a_global_row_gains_the_kc_plant_type_the_seed_states(db: StandardDatabase) -> None:
+    typed = db.collection(col.SPECIES).insert(
+        {"scientific_name": "Cucumis sativus", "scientific_name_normalized": "cucumis sativus", "tenant_key": ""}
+    )
+    untyped = db.collection(col.SPECIES).insert(
+        {
+            "scientific_name": "Monstera deliciosa",
+            "scientific_name_normalized": "monstera deliciosa",
+            "tenant_key": "",
+            "kc_plant_type": "herb",
+        }
+    )
+
+    run_seed()
+    run_seed()
+
+    assert db.collection(col.SPECIES).get(typed["_key"])["kc_plant_type"] == "cucurbits"
+    # The seed states none for Monstera: a type set by hand stays (a withdrawn type needs a migration).
+    assert db.collection(col.SPECIES).get(untyped["_key"])["kc_plant_type"] == "herb"
+
+
+def test_a_tenants_own_species_gets_no_kc_plant_type_from_the_seed(db: StandardDatabase) -> None:
+    planted = db.collection(col.SPECIES).insert({"scientific_name": "Pisum sativum", "tenant_key": "t-grower"})
+
+    run_seed()
+
+    assert db.collection(col.SPECIES).get(planted["_key"]).get("kc_plant_type") is None

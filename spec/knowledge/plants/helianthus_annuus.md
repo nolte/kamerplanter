@@ -22,6 +22,7 @@
 | GDD-Basistemperatur (°C) | 6.7 (Wuchs-/Phänologie-Basis der Hauptwuchsphase; NDSU/NDAWN-Standard 44 °F. Modellierungsstudien verwenden 6 °C. Hinweis: §2.4 nennt zusätzlich 7.2 °C als alternativen USDA-Standard — beide liegen im belegten Bereich 6–7.2 °C; NICHT die Keim-Basistemperatur, die deutlich höher liegt) | `species.base_temp` |
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Wuchsform | `herb` (krautig, aufrecht; je nach Sorte 30–300 cm Höhe) | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | `taproot` (Pfahlwurzel mit kräftigem Seitenwurzelsystem; Wurzeltiefe bis 150–200 cm) | `species.root_type` |
 | Lebenszyklus | `annual` (einjährig — vollständiger Zyklus Aussaat bis Samenreife in einer Vegetationsperiode) | `lifecycle_configs.cycle_type` |
 | Photoperiode | `day_neutral` (kultivierte Sorten sind weitgehend tagneutral; Wildformen zeigen fakultative Kurztagsreaktion) | `lifecycle_configs.photoperiod_type` |

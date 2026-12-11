@@ -725,6 +725,12 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
     # shares the scientific name keeps the names its owner gave it.
     seed_name_fields = ("common_names", "common_names_i18n")
 
+    # The plant type of the crop-coefficient table (REQ-037 §2.1, F-36) follows the Steckbrief through the
+    # seed. It is synced only when the seed states one: the repository merges and drops a ``None``, so a
+    # stated-nothing seed would compare unequal to a stored type on every start and never change it.
+    # A type the Steckbrief withdraws reaches an existing installation through a migration.
+    seed_stated_fields = ("kc_plant_type",)
+
     species_key_map: dict[str, str] = {}
 
     for sp in species_list:
@@ -732,6 +738,8 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
         if existing_species:
             species_key_map[sp.scientific_name] = existing_species.key or ""
             synced_fields = seed_update_fields + (seed_name_fields if not existing_species.tenant_key else ())
+            if not existing_species.tenant_key:
+                synced_fields += tuple(field for field in seed_stated_fields if getattr(sp, field) is not None)
             # Update seed fields if they changed
             needs_update = False
             for field in synced_fields:

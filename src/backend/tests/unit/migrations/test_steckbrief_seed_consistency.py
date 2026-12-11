@@ -86,6 +86,7 @@ def _write_steckbrief(plants_dir: Path, name: str, scientific_name: str, growth_
             |------|------|---------|
             | Wissenschaftlicher Name | {scientific_name} | `species.scientific_name` |
             | Wuchsform | {growth_habit} | `species.growth_habit` |
+            | Pflanzentyp | — | `species.kc_plant_type` |
             """
         ),
         encoding="utf-8",
