@@ -18,6 +18,7 @@
 | Gattung | Adiantum | `species.genus` |
 | Ordnung | Polypodiales | `botanical_families.order` |
 | Wuchsform | fern | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | rhizomatous | `species.root_type` |
 | Photosynthese-Typ | c3 | `species.photosynthesis_type` <!-- Quelle: Steckbrief-Erweiterung 2026-06 --><!-- /Quelle: Steckbrief-Erweiterung 2026-06 --> |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |

@@ -18,6 +18,7 @@
 | Gattung | Vitis | `species.genus` |
 | Ordnung | Vitales | `botanical_families.order` |
 | Wuchsform | vine | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 <!-- Quelle: growing-phase-auditor (WP-10 flowering-strategy backfill #453) -->

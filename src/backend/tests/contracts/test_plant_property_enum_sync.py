@@ -41,6 +41,7 @@ from app.common.enums import (
     GrowthHabit,
     HarvestedPart,
     HarvestPattern,
+    KcPlantType,
     Orientation,
     PathogenConfirmationSource,
     PhotoperiodSource,
@@ -68,6 +69,8 @@ _ENUM_SYNC: list[tuple[type[StrEnum], str, str]] = [
     (FloweringStrategy, "flowering_strategy", "FloweringStrategy"),
     (RootType, "root_type", "RootType"),
     (CycleType, "cycle_type", "CycleType"),
+    # F-36: the plant type of the crop-coefficient table, set per species from its Steckbrief.
+    (KcPlantType, "kc_plant_type", "KcPlantType"),
 ]
 
 # (python enum, types.ts type name) — enums that exist in Python and TypeScript but
@@ -103,6 +106,7 @@ _I18N_ENUMS: list[tuple[type[StrEnum], str]] = [
     (CycleType, "cycleType"),
     (HarvestPattern, "harvestPattern"),
     (HarvestedPart, "harvestedPart"),
+    (KcPlantType, "kcPlantType"),
     (ClimactericClass, "climacteric"),
     (DtmReference, "dtmReference"),
     (Orientation, "orientation"),

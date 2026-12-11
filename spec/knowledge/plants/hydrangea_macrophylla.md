@@ -18,6 +18,7 @@
 | Gattung | Hydrangea | `species.genus` |
 | Ordnung | Cornales | `botanical_families.order` |
 | Wuchsform | shrub | `species.growth_habit` |
+| Pflanzentyp | `shrub` | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 <!-- Quelle: growing-phase-auditor (WP-10 flowering-strategy backfill #453) -->

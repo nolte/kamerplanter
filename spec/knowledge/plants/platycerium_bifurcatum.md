@@ -18,6 +18,7 @@
 | Gattung | Platycerium | `species.genus` |
 | Ordnung | Polypodiales | `botanical_families.order` |
 | Wuchsform | fern | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | aerial | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->

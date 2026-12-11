@@ -18,6 +18,7 @@
 | Gattung | Ficus | `species.genus` |
 | Ordnung | Rosales | `botanical_families.order` |
 | Wuchsform | tree | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Photosynthese-Typ | c3 | `species.photosynthesis_type` | <!-- Quelle: Steckbrief-Erweiterung 2026-06 --> <!-- alle untersuchten Ficus-Arten sind C3 (Sternberg-Lab) --> <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |

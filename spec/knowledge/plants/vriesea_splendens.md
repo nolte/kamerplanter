@@ -18,6 +18,7 @@
 | Gattung | Vriesea | `species.genus` |
 | Ordnung | Poales | `botanical_families.order` |
 | Wuchsform | epiphyte | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | aerial | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 | Blühstrategie (flowering strategy) | monocarpic (blüht einmal, dann Absterben) | `lifecycle_configs.flowering_strategy` |

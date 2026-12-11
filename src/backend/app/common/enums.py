@@ -40,6 +40,9 @@ class KcPlantType(StrEnum):
     TREE = "tree"
     LAWN = "lawn"
     GREEN_MANURE = "green_manure"
+    CUCURBITS = "cucurbits"
+    LEGUMES = "legumes"
+    STRAWBERRY = "strawberry"
 
 
 class KcStage(StrEnum):

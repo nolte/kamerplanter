@@ -18,6 +18,7 @@
 | Gattung | Kalanchoe | `species.genus` |
 | Ordnung | Saxifragales | `botanical_families.order` |
 | Wuchsform | succulent <!-- KORREKTUR #680: an Seed-SSOT angeglichen (vorher herb) --> | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ (photosynthesis type) | cam | `species.photosynthesis_type` |

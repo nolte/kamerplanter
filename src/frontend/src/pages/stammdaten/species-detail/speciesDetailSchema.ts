@@ -198,11 +198,17 @@ export function speciesToFormValues(current: Species): SpeciesFormData {
  * type lists every key of `SpeciesCreate`, so a field added there and forgotten here is
  * a compile error instead of a silent wipe on the next save.
  */
-export type SpeciesUpdateBody = { [K in keyof Required<SpeciesCreate>]: SpeciesCreate[K] };
+export type SpeciesUpdateBody = {
+  [K in keyof Required<Omit<SpeciesCreate, 'kc_plant_type'>>]: SpeciesCreate[K];
+};
 
 /**
  * The single source of a species update body: every field of the loaded species, as
  * stored. Callers override only what they edit (the edit form, the growing-periods tab).
+ *
+ * `kc_plant_type` is deliberately not sent either: no form edits it (REQ-037 §2.1), and
+ * the server keeps the stored type when the body does not name the field. Sending the
+ * loaded value would turn every save from a stale page into a write of that field.
  *
  * `common_names_i18n` is deliberately not sent: the server then keeps the stored map,
  * minus any name the edit removed from `common_names` (#2902). Sending the loaded map

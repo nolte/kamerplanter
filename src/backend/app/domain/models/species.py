@@ -12,6 +12,7 @@ from app.common.enums import (
     GrowthHabit,
     HarvestedPart,
     HarvestPattern,
+    KcPlantType,
     LightGermination,
     NutrientDemand,
     NutrientDemandLevel,
@@ -374,6 +375,11 @@ class Species(BaseModel):
     # REQ-037 — species-level default crop coefficient (Kc), the middle tier of the
     # resolve_kc cascade (below phase-level, above the plant-category default).
     default_crop_coefficient_kc: float | None = Field(default=None, ge=0.1, le=1.5)
+    #: REQ-037 §2.1 (F-36) - the row of the crop-coefficient table (``KC_DEFAULTS``) the species computes its
+    #: irrigation demand with. ``None`` stands for "no type fits" as well as for "not maintained"; the species
+    #: then falls back to the value of its plant category. The Steckbrief is the source (row "Pflanzentyp");
+    #: never derived from ``plant_category``, ``growth_habit`` or ``harvested_part``.
+    kc_plant_type: KcPlantType | None = None
     synonyms: list[str] = Field(default_factory=list)
     taxonomic_authority: str = ""
     taxonomic_status: str = ""

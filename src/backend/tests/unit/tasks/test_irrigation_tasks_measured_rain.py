@@ -72,7 +72,9 @@ def task(monkeypatch: pytest.MonkeyPatch):
         }
     ]
     site_repo._from_doc.side_effect = lambda doc: doc
-    site_repo.get_location_by_key.return_value = SimpleNamespace(area_m2=1.0)
+    site_repo.get_location_by_key.return_value = SimpleNamespace(
+        area_m2=1.0, location_type_key=None, parent_location_key=None
+    )
     deps.get_site_repo = lambda: site_repo  # type: ignore[attr-defined]
     deps.get_weather_forecast_repo = lambda: state.forecasts  # type: ignore[attr-defined]
     config_repo = MagicMock()
@@ -89,6 +91,7 @@ def task(monkeypatch: pytest.MonkeyPatch):
     lifecycle_repo = MagicMock()
     lifecycle_repo.get_phase_by_key.return_value = SimpleNamespace(crop_coefficient_kc=1.0)
     deps.get_lifecycle_repo = lambda: lifecycle_repo  # type: ignore[attr-defined]
+    deps.get_phase_sequence_repo = MagicMock()  # type: ignore[attr-defined]  # F-36: the phase name behind the Kc stage
     demand_repo = MagicMock()
     demand_repo.upsert.side_effect = state.demands.append
     deps.get_irrigation_demand_repo = lambda: demand_repo  # type: ignore[attr-defined]

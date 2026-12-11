@@ -1,14 +1,16 @@
 """REQ-037 §7 — Celery task that materialises the daily irrigation demand.
 
 Queued by ``fetch_weather_forecasts`` after every successful weather fetch
-(#2934) and, as a safety net, by its daily beat at 06:40 UTC. For every **outdoor or greenhouse**
-site with GPS it takes the weather of the site's local day (F-28: rain from a fresh
+(#2934) and, as a safety net, by its daily beat at 06:40 UTC. For every **weather-relevant**
+site (outdoor, greenhouse, balcony) with GPS it takes the weather of the site's local day (F-28: rain from a fresh
 measurement beside the forecast, temperature/humidity/wind from the forecast of the
 highest-priority active source — :func:`select_daily_weather`), computes the
 FAO-56 reference evapotranspiration ET₀ (Penman-Monteith when humidity+wind are
 present, Hargreaves otherwise) and, for each active planting run at the site,
-resolves the crop coefficient Kc (phase → species → category → global) and derives
-the net irrigation demand. One :class:`IrrigationDemand` per (site, run, day) is
+resolves the crop coefficient Kc (phase → species → plant type at the season stage of the
+run's phase → category → global; :func:`resolve_demand_kc`, F-36) and derives
+the net irrigation demand. The record names where the Kc came from (``kc_source``) and what is noted about it
+(``kc_notes``). One :class:`IrrigationDemand` per (site, run, day) is
 upserted (idempotent).
 
 Indoor sites are intentionally skipped — their watering stays interval-based
@@ -26,9 +28,10 @@ from app.common.datetimes import local_date
 from app.common.enums import WEATHER_RELEVANT_SITE_TYPES
 from app.common.log_privacy import loggable_error
 from app.config.settings import settings
-from app.domain.calculators.crop_coefficient import resolve_kc
 from app.domain.calculators.evapotranspiration_calculator import EvapotranspirationCalculator
+from app.domain.engines.demand_kc_engine import KcLocationScope, location_scope, resolve_demand_kc
 from app.domain.engines.measured_rain_engine import active_source_priority, demand_day, select_daily_weather
+from app.domain.engines.phase_key_resolver import PhaseKeyResolver
 from app.domain.models.irrigation_demand import IrrigationDemand
 from app.domain.models.weather import WeatherForecast
 from app.domain.services.species_visibility import readable_species
@@ -47,6 +50,7 @@ def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-ta
         _effective_weather_settings,
         get_irrigation_demand_repo,
         get_lifecycle_repo,
+        get_phase_sequence_repo,
         get_planting_run_repo,
         get_site_repo,
         get_species_repo,
@@ -63,6 +67,8 @@ def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-ta
     run_repo = get_planting_run_repo()
     species_repo = get_species_repo()
     lifecycle_repo = get_lifecycle_repo()
+    # F-36: the run's phase key lives in one of two key-spaces; the resolver reads both.
+    phase_resolver = PhaseKeyResolver(lifecycle_repo, get_phase_sequence_repo())
     demand_repo = get_irrigation_demand_repo()
     calculator = EvapotranspirationCalculator()
     # REQ-056 §5.2 — no demand is materialised for a site whose tenant is not ``active``.
@@ -128,6 +134,7 @@ def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-ta
                     calculator=calculator,
                     species_repo=species_repo,
                     lifecycle_repo=lifecycle_repo,
+                    phase_resolver=phase_resolver,
                     run_repo=run_repo,
                     site_repo=site_repo,
                     demand_repo=demand_repo,
@@ -151,6 +158,7 @@ def _materialise_for_run(
     calculator: EvapotranspirationCalculator,
     species_repo,  # noqa: ANN001
     lifecycle_repo,  # noqa: ANN001
+    phase_resolver: PhaseKeyResolver,
     run_repo,  # noqa: ANN001
     site_repo,  # noqa: ANN001
     demand_repo,  # noqa: ANN001
@@ -158,13 +166,26 @@ def _materialise_for_run(
 ) -> int:
     """Resolve Kc + area for one run, compute the balance and upsert. Returns 1."""
     phase_kc = _resolve_phase_kc(run, lifecycle_repo)
-    species_kc, plant_category = _resolve_species_kc(run, run_repo, species_repo)
-    kc, kc_source = resolve_kc(phase_kc=phase_kc, species_kc=species_kc, plant_category=plant_category)
+    species_kc, plant_category, plant_type = _resolve_species_kc(run, run_repo, species_repo)
+    location = site_repo.get_location_by_key(run.location_key) if run.location_key else None
+    demand_kc = resolve_demand_kc(
+        phase_kc=phase_kc,
+        species_kc=species_kc,
+        plant_type=plant_type,
+        # The season stage follows the run's current phase, resolved in both key-spaces (a sequence entry,
+        # else a legacy growth phase). No phase or one that resolves to nothing is "" - the stage is assumed.
+        phase_name=phase_resolver.resolve_name(run.current_phase_key) if plant_type is not None else None,
+        plant_category=plant_category,
+        # The run's one location decides, whatever locations single plants of the run stand at.
+        scope=(
+            location_scope(location, site_repo.get_location_by_key) if location is not None else KcLocationScope.OPEN
+        ),
+    )
 
-    area_m2 = _resolve_area_m2(run, site_repo)
+    area_m2 = float(location.area_m2) if location is not None and location.area_m2 else 1.0
     balance = calculator.calculate_water_balance(
         et0_mm=et0.et0_mm,
-        crop_coefficient_kc=kc,
+        crop_coefficient_kc=demand_kc.kc,
         precipitation_mm=forecast.precipitation_mm or 0.0,
         water_holding_capacity_mm=None,
         area_m2=area_m2,
@@ -181,7 +202,9 @@ def _materialise_for_run(
         quality=et0.quality,
         weather_source=forecast.source,
         kc_used=balance.kc_used,
-        kc_source=kc_source,
+        kc_source=demand_kc.source,
+        # Always the full list, empty included: the upsert merges, a field left out would keep old notes.
+        kc_notes=list(demand_kc.notes),
         etc_mm=balance.etc_mm,
         effective_precipitation_mm=balance.effective_precipitation_mm,
         net_demand_mm=balance.net_demand_mm,
@@ -222,23 +245,15 @@ def _resolve_phase_kc(run, lifecycle_repo) -> float | None:  # noqa: ANN001
 
 
 def _resolve_species_kc(run, run_repo, species_repo):  # noqa: ANN001, ANN201
-    """Return ``(species_default_kc, plant_category)`` for the run's first species."""
+    """Return ``(species_default_kc, plant_category, kc_plant_type)`` for the run's first species."""
     entries = run_repo.get_entries(run.key) if run.key else []
     if not entries:
-        return None, None
+        return None, None, None
     # The entry's key is a stored one, and rows written before #1876 may name another
     # tenant's private species: only a species the run's tenant may read feeds the demand (#1963).
     species = readable_species(species_repo, entries[0].species_key, run.tenant_key)
     if species is None:
-        return None, None
-    return getattr(species, "default_crop_coefficient_kc", None), getattr(species, "plant_category", None)
-
-
-def _resolve_area_m2(run, site_repo) -> float:  # noqa: ANN001
-    """Growing area for the run — the location area, defaulting to 1 m²."""
-    if not run.location_key:
-        return 1.0
-    location = site_repo.get_location_by_key(run.location_key)
-    if location is None or not location.area_m2:
-        return 1.0
-    return float(location.area_m2)
+        return None, None, None
+    # Read as attributes, not through ``getattr`` with a default: a species object that lacks one of them
+    # is a defect to hear about, not a silent "no value".
+    return species.default_crop_coefficient_kc, species.plant_category, species.kc_plant_type

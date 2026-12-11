@@ -197,6 +197,9 @@ def _build_species(data: dict[str, Any]) -> list[Species]:
                 allows_harvest=entry.get("allows_harvest", True),
                 harvest_pattern=entry.get("harvest_pattern"),
                 harvested_part=entry.get("harvested_part"),
+                # Row of the crop-coefficient table (REQ-037 §2.1, F-36), taken from the Steckbrief row
+                # "Pflanzentyp". Carried explicitly: this loader is whitelist-driven.
+                kc_plant_type=entry.get("kc_plant_type"),
                 climacteric=entry.get("climacteric"),
                 # ── Kulturfenster (REQ-015-A) ──
                 # A species with two genuine cultivation windows (summer vs winter

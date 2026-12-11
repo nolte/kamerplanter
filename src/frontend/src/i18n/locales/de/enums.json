@@ -272,6 +272,21 @@
       "stem": "Stängel/Trieb",
       "whole_plant": "Ganze Pflanze"
     },
+    "kcPlantType": {
+      "vegetable_leafy": "Blatt- und Kleingemüse",
+      "vegetable_fruit": "Fruchtgemüse (Nachtschattengewächse)",
+      "vegetable_root": "Wurzel- und Knollengemüse",
+      "herb": "Kräuter",
+      "cannabis": "Cannabis",
+      "berry": "Beerenstrauch",
+      "shrub": "Strauch",
+      "tree": "Obstbaum",
+      "lawn": "Rasen",
+      "green_manure": "Gründüngung",
+      "cucurbits": "Kürbisgewächse",
+      "legumes": "Hülsenfrüchte",
+      "strawberry": "Erdbeere"
+    },
     "climacteric": {
       "climacteric": "Klimakterisch (nachreifend)",
       "non_climacteric": "Nicht-klimakterisch",

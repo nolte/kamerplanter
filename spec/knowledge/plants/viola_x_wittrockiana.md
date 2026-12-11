@@ -18,6 +18,7 @@
 | Gattung | Viola | `species.genus` |
 | Ordnung | Malpighiales | `botanical_families.order` |
 | Wuchsform | `herb` | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ | `c3` (krautige Zweikeimblättrige der Violaceae; Familie weder in den C4- noch in den CAM-Familien gelistet) | `species.photosynthesis_type` |
 | GDD-Basistemperatur (°C) | 4.1 (Wuchs-/Blühentwicklung; aus Blanchard & Runkle 2011 für Viola, kältetolerante Bedding-Plant-Kategorie ≤ 3.9–4.4 °C. NICHT die Keim-Basistemperatur — diese liegt höher) | `species.base_temp` |

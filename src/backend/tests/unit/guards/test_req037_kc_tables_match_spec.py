@@ -8,11 +8,15 @@ The spec section "Kc-Default-Tabelle (`KC_DEFAULTS`)" is the contract:
   ``FAO-56 Tab. 12:`` is ``fao56_row``;
 * its header names the ``KcStage`` values in order, then ``Quelle``;
 * the category table is ``KC_CATEGORY_FALLBACK``, every row an unsourced default;
-* ``KC_CATEGORY_FALLBACK`` covers every ``PlantCategory``, so no category falls through to the global default.
+* ``KC_CATEGORY_FALLBACK`` covers every ``PlantCategory``, so no category falls through to the global default;
+* the table "Zuordnung Kernrolle -> Saisonstufe" is ``_CORE_TO_KC_STAGE`` (F-36 acceptance-5): the same core
+  phases, the same stage per plant type, ``keine`` for a rest phase, and no plant type outside ``KcPlantType``.
 
 The self-tests at the bottom run the same parsers over texts that disagree with the code, so a parser
 that stops matching cannot turn this module vacuously green.
 """
+
+# ruff: noqa: E501 - the spec sample holds markdown table rows, which cannot wrap.
 
 from __future__ import annotations
 
@@ -23,6 +27,7 @@ import pytest
 
 from app.common.enums import KcPlantType, KcStage, PlantCategory
 from app.domain.calculators.crop_coefficient import KC_CATEGORY_FALLBACK, KC_DEFAULTS
+from app.domain.engines.phase_role_map import CORE_PHASES, kc_stage
 from tests.support.repo_scripts import find_repo_root
 
 _REPO_ROOT = find_repo_root(Path(__file__).resolve())
@@ -37,7 +42,9 @@ _SEPARATOR_CELL = re.compile(r"^:?-+:?$")
 
 _UNSOURCED = "unbelegter Default"
 _SOURCE_HEADER = "Quelle"
-_MIN_PLANT_TYPE_ROWS = 10
+_MIN_PLANT_TYPE_ROWS = 13
+_NO_STAGE = "keine"
+_STAGE_GROUP = re.compile(r"^`([a-z]+)`: (.+)$")
 _MIN_CATEGORY_ROWS = 9
 
 #: (initial, mid, late, fao56_row) — the shape both sides are compared in.
@@ -122,6 +129,55 @@ def category_rows(section: str) -> dict[str, tuple[float, str]]:
     return rows
 
 
+#: Core phase -> stage per plant type (``None``: no stage) - the shape both sides are compared in.
+type StageRow = dict[str, str | None]
+
+
+def stage_rows(section: str) -> dict[str, StageRow]:
+    """Core phase -> {plant type: stage} as the spec table states it.
+
+    The stage cell is one backticked stage (every plant type), ``keine`` (a rest phase), or groups
+    ```late`: `a`, `b`; `mid`: `c```. A plant type named twice in a cell, or one outside ``KcPlantType``,
+    is rejected; a cell that names only some plant types yields a row with fewer keys, which the comparison sees.
+    """
+    _, body = markdown_tables(section)["core_phase"]
+    all_types = [plant_type.value for plant_type in KcPlantType]
+    rows: dict[str, StageRow] = {}
+    for key_cell, stage_cell, *_origin in body:
+        key = _FIRST_BACKTICKED.fullmatch(key_cell)
+        assert key is not None, f"stage row without a backticked core phase: {key_cell!r}"
+        if key.group(1) in rows:
+            raise AmbiguousSpecError(f"two rows for core phase {key.group(1)!r}")
+        row: StageRow = {}
+        if stage_cell == _NO_STAGE:
+            row = dict.fromkeys(all_types)
+        elif (single := _FIRST_BACKTICKED.fullmatch(stage_cell)) is not None:
+            row = dict.fromkeys(all_types, KcStage(single.group(1)).value)
+        else:
+            for group in stage_cell.split(";"):
+                match = _STAGE_GROUP.match(group.strip())
+                assert match is not None, f"unreadable stage cell: {stage_cell!r}"
+                stage = KcStage(match.group(1)).value
+                for name in _FIRST_BACKTICKED.findall(match.group(2)):
+                    if name in row:
+                        raise AmbiguousSpecError(f"plant type {name!r} twice in the row of {key.group(1)!r}")
+                    row[KcPlantType(name).value] = stage
+        rows[key.group(1)] = row
+    return rows
+
+
+def code_stage_rows() -> dict[str, StageRow]:
+    rows: dict[str, StageRow] = {}
+    for role in CORE_PHASES:
+        row: StageRow = {}
+        for plant_type in KcPlantType:
+            stage, assumed = kc_stage(role, plant_type)
+            assert not assumed, f"core phase {role!r} has no entry in the stage table"
+            row[plant_type.value] = stage.value if stage is not None else None
+        rows[role] = row
+    return rows
+
+
 def code_plant_type_rows() -> dict[str, ProfileRow]:
     return {
         plant_type.value: (profile.initial, profile.mid, profile.late, profile.fao56_row)
@@ -154,6 +210,17 @@ class TestKcTablesMatchTheSpec:
         divergent = [f"{key}: spec {spec.get(key)} <-> code {code[key]}" for key in code if spec.get(key) != code[key]]
         assert not divergent, "REQ-037 §2.1 plant-type table and KC_DEFAULTS disagree:\n  " + "\n  ".join(divergent)
 
+    def test_the_stage_table_is_the_code_table(self, section) -> None:
+        spec = stage_rows(section)
+        code = code_stage_rows()
+        assert set(spec) == set(CORE_PHASES), f"REQ-037 stage table rows {sorted(spec)} <-> CORE_PHASES"
+        divergent = [f"{role}: spec {spec[role]} <-> code {code[role]}" for role in code if spec[role] != code[role]]
+        assert not divergent, "REQ-037 §2.1 stage table and _CORE_TO_KC_STAGE disagree:\n  " + "\n  ".join(divergent)
+
+    def test_juvenile_is_named_beside_the_stage_table_not_as_a_row(self, section) -> None:
+        assert "juvenile" not in stage_rows(section)
+        assert "`juvenile`" in section
+
     def test_the_category_table_is_the_fallback(self, section) -> None:
         spec = {key: kc for key, (kc, _) in category_rows(section).items()}
         code = {category.value: kc for category, kc in KC_CATEGORY_FALLBACK.items()}
@@ -183,8 +250,33 @@ _SPEC_SAMPLE = """
 |`tree`|0.50|1.20|0.95|FAO-56 Tab. 12: „n. Fruit Trees: Apples, Cherries, Pears - active ground cover, killing frost“|
 | `lawn` (Rasen) | 0.90 | 0.95 | 0.95 | FAO-56 Tab. 12: „j. Forages: Turf grass - cool season“ |
 | `green_manure` | 0.90 | 1.00 | 0.95 | unbelegter Default |
+| `cucurbits` (Gurke) | 0.50 | 1.00 | 0.80 | FAO-56 Tab. 12: „c. Vegetables - Cucumber Family (Cucurbitaceae)“ |
+| `legumes` (Bohne) | 0.50 | 1.05 | 0.90 | FAO-56 Tab. 12: „e. Legumes (Leguminosae): Beans, green“ |
+| `strawberry` | 0.40 | 0.85 | 0.75 | FAO-56 Tab. 12: „f. Perennial Vegetables (with winter dormancy and initially bare or mulched soil): Strawberries“ |
 
 - note
+
+| `core_phase` | Saisonstufe | Herkunft |
+|--------------|-------------|----------|
+| `germination` | `initial` | x |
+| `seedling` | `initial` | x |
+| `rooting` | `initial` | x |
+| `hardening_off` | `initial` | x |
+| `acclimatization` | `initial` | x |
+| `repotting_recovery` | `initial` | x |
+| `bud_break` | `initial` | x |
+| `vegetative` | `mid` | x |
+| `active_growth` | `mid` | x |
+| `maintenance` | `mid` | x |
+| `bolting` | `mid` | x |
+| `flowering` | `mid` | x |
+| `fruit_development` | `mid` | x |
+| `senescence` | `late` | x |
+| `flushing` | `late` | x |
+| `ripening` | `late`: `vegetable_leafy`, `vegetable_fruit`, `vegetable_root`, `herb`, `cannabis`, `green_manure`, `cucurbits`, `legumes`; `mid`: `tree`, `berry`, `shrub`, `lawn`, `strawberry` | x |
+| `dormancy` | keine | x |
+
+- `juvenile` note
 
 | `plant_category` | Kc | Quelle |
 |------------------|----|--------|
@@ -239,6 +331,48 @@ class TestTheParsersDiscriminate:
         drifted = _SPEC_SAMPLE.replace("FAO-56 Tab. 12: „a. Small Vegetables“", "FAO-56: Small Vegetables")
         with pytest.raises(UnreadableSourceError):
             plant_type_rows(kc_section(drifted))
+
+    def test_the_sample_stage_table_agrees_with_the_code(self) -> None:
+        assert stage_rows(kc_section(_SPEC_SAMPLE)) == code_stage_rows()
+
+    def test_a_changed_stage_is_seen(self) -> None:
+        drifted = _SPEC_SAMPLE.replace("| `bolting` | `mid` | x |", "| `bolting` | `late` | x |")
+        assert drifted != _SPEC_SAMPLE
+        assert stage_rows(kc_section(drifted)) != code_stage_rows()
+
+    def test_a_plant_type_moved_between_the_ripening_groups_is_seen(self) -> None:
+        drifted = _SPEC_SAMPLE.replace(
+            "`cucurbits`, `legumes`; `mid`: `tree`,", "`cucurbits`; `mid`: `legumes`, `tree`,"
+        )
+        assert drifted != _SPEC_SAMPLE
+        assert stage_rows(kc_section(drifted))["ripening"] != code_stage_rows()["ripening"]
+
+    def test_a_plant_type_missing_from_ripening_is_seen(self) -> None:
+        drifted = _SPEC_SAMPLE.replace(", `strawberry` | x |", " | x |")
+        assert drifted != _SPEC_SAMPLE
+        assert stage_rows(kc_section(drifted))["ripening"] != code_stage_rows()["ripening"]
+
+    def test_a_rest_phase_given_a_stage_is_seen(self) -> None:
+        drifted = _SPEC_SAMPLE.replace("| `dormancy` | keine | x |", "| `dormancy` | `initial` | x |")
+        assert drifted != _SPEC_SAMPLE
+        assert stage_rows(kc_section(drifted)) != code_stage_rows()
+
+    def test_a_missing_core_phase_row_is_seen(self) -> None:
+        drifted = _SPEC_SAMPLE.replace("| `flushing` | `late` | x |\n", "")
+        assert drifted != _SPEC_SAMPLE
+        assert "flushing" not in stage_rows(kc_section(drifted))
+
+    def test_a_plant_type_outside_the_enum_is_rejected(self) -> None:
+        drifted = _SPEC_SAMPLE.replace("`mid`: `tree`,", "`mid`: `palm`, `tree`,")
+        assert drifted != _SPEC_SAMPLE
+        with pytest.raises(ValueError, match="palm"):
+            stage_rows(kc_section(drifted))
+
+    def test_a_plant_type_named_twice_is_rejected(self) -> None:
+        drifted = _SPEC_SAMPLE.replace("`mid`: `tree`,", "`mid`: `herb`, `tree`,")
+        assert drifted != _SPEC_SAMPLE
+        with pytest.raises(AmbiguousSpecError):
+            stage_rows(kc_section(drifted))
 
     def test_a_missing_plant_type_row_is_seen(self) -> None:
         drifted = _SPEC_SAMPLE.replace("| `shrub` | 0.50 | 1.05 | 0.85 | unbelegter Default |\n", "")

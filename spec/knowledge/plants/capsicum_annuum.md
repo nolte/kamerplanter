@@ -18,6 +18,7 @@
 | Gattung | Capsicum | `species.genus` |
 | Ordnung | Solanales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `vegetable_fruit` | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Lebenszyklus (botanisch) | perennial (zaertliche/kurzlebige, z.T. verholzende Staude -- "tender/woody perennial"; in Mitteleuropa wegen Frostempfindlichkeit einjaehrig kultiviert, siehe cultivation_cycle_type) | `lifecycle_configs.cycle_type` |
 <!-- Quelle: growing-phase-auditor 2026-07 -- Korrektur von 'annual' auf botanisch korrektes 'perennial'; 3/3 Quellen (RHS, NCSU Extension, Clemson HGIC) bestaetigen "tender/woody perennial, grown as annual"; siehe Quellen 9, 16, 23. -->

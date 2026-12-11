@@ -19,6 +19,7 @@
 | Gattung | Dypsis | `species.genus` |
 | Ordnung | Arecales | `botanical_families.order` |
 | Wuchsform | tree | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ | c3 | `species.photosynthesis_type` |

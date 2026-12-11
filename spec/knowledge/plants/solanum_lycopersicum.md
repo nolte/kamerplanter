@@ -18,6 +18,7 @@
 | Gattung | Solanum | `species.genus` |
 | Ordnung | Solanales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `vegetable_fruit` | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Lebenszyklus (botanisch) | perennial | `lifecycle_configs.cycle_type` |
 <!-- Quelle: growing-phase-auditor 2026-07 -- Korrektur von 'annual' auf botanisch korrektes 'perennial'; siehe Quellen 29-31 -->

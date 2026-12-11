@@ -14,6 +14,10 @@ no explicit flags.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
+from app.common.enums import KcPlantType, KcStage
+
 # Extended phase name -> core engine phase it behaves like (REQ-003 §D8 table).
 # Core phases map to themselves and are omitted for brevity (see CORE_PHASES).
 _EXTENDED_TO_CORE: dict[str, str] = {
@@ -122,11 +126,86 @@ _CORE_TO_EC_PHASE: dict[str, str] = {
 }
 
 
+#: Plant types whose crop ends with ripening: the canopy winds down, so ``ripening`` is the late season.
+_KC_ANNUAL_PLANT_TYPES: frozenset[KcPlantType] = frozenset(
+    {
+        KcPlantType.VEGETABLE_LEAFY,
+        KcPlantType.VEGETABLE_FRUIT,
+        KcPlantType.VEGETABLE_ROOT,
+        KcPlantType.HERB,
+        KcPlantType.CANNABIS,
+        KcPlantType.GREEN_MANURE,
+        KcPlantType.CUCURBITS,
+        KcPlantType.LEGUMES,
+    }
+)
+#: Plant types whose fruit ripens on a fully leafed stand that keeps transpiring: ``ripening`` stays mid-season.
+_KC_PERENNIAL_PLANT_TYPES: frozenset[KcPlantType] = frozenset(
+    {KcPlantType.TREE, KcPlantType.BERRY, KcPlantType.SHRUB, KcPlantType.LAWN, KcPlantType.STRAWBERRY}
+)
+
+#: What a core phase says about the season stage: one stage for every plant type, a stage per plant type
+#: (``ripening`` only), or ``None`` - a rest phase has no stage and no plant-type Kc.
+type KcStageRule = KcStage | Mapping[KcPlantType, KcStage] | None
+
+# Core engine phase -> season stage of the crop-coefficient table (REQ-037 §2.1, "Zuordnung Kernrolle ->
+# Saisonstufe"; F-36 acceptance-5). Keyed by the core role, not by phase names, so every extended name follows
+# through ``core_phase``. Every core phase is listed explicitly and the lookup has no default:
+# ``tests/unit/domain/engines/test_kc_stage_table.py`` fails when ``CORE_PHASES`` grows without an entry here,
+# and ``tests/unit/guards/test_req037_kc_tables_match_spec.py`` keeps the table equal to the spec.
+_CORE_TO_KC_STAGE: dict[str, KcStageRule] = {
+    # Establishment: little ground cover, evaporation from the soil dominates.
+    "germination": KcStage.INITIAL,
+    "seedling": KcStage.INITIAL,
+    "rooting": KcStage.INITIAL,
+    "hardening_off": KcStage.INITIAL,
+    "acclimatization": KcStage.INITIAL,
+    "repotting_recovery": KcStage.INITIAL,
+    "bud_break": KcStage.INITIAL,
+    # Growth and reproduction: the developed canopy.
+    "vegetative": KcStage.MID,
+    "active_growth": KcStage.MID,
+    "maintenance": KcStage.MID,
+    "bolting": KcStage.MID,
+    "flowering": KcStage.MID,
+    "fruit_development": KcStage.MID,
+    # Winding down.
+    "senescence": KcStage.LATE,
+    "flushing": KcStage.LATE,
+    "ripening": {
+        **dict.fromkeys(_KC_ANNUAL_PLANT_TYPES, KcStage.LATE),
+        **dict.fromkeys(_KC_PERENNIAL_PLANT_TYPES, KcStage.MID),
+    },
+    # Rest: no stage, the plant-type table does not apply.
+    "dormancy": None,
+}
+
+
 def core_phase(name: str) -> str:
     """Resolve an (extended or core) phase name to its core engine phase."""
     if name in CORE_PHASES:
         return name
     return _EXTENDED_TO_CORE.get(name, name)
+
+
+def kc_stage(phase_name: str | None, plant_type: KcPlantType) -> tuple[KcStage | None, bool]:
+    """The season stage of ``phase_name`` for ``plant_type`` and whether it was assumed (REQ-037 §2.1).
+
+    Returns ``(stage, assumed)``:
+
+    * a phase whose core role the table knows -> ``(its stage, False)``;
+    * a rest phase (core role ``dormancy``) -> ``(None, False)``: no stage, no plant-type Kc;
+    * no phase, an empty name (a key that resolved to nothing, a sequence entry without a definition) or a
+      name whose core role the table does not know (a self-made phase) -> ``(KcStage.MID, True)``. ``mid`` is
+      never below ``initial`` or ``late`` in a row, so the assumption cannot lower a recommendation.
+    """
+    role = core_phase(phase_name) if phase_name else ""
+    if role not in _CORE_TO_KC_STAGE:
+        return KcStage.MID, True
+    rule = _CORE_TO_KC_STAGE[role]
+    if rule is None or isinstance(rule, KcStage):
+        return rule, False
+    return rule[KcPlantType(plant_type)], False
 
 
 def ec_phase(name: str) -> str:

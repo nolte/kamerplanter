@@ -22,6 +22,7 @@
 | Photosynthese-Typ (photosynthesis type) | c3 (krautiger Korbblütler; nicht sukkulent, nicht C4/CAM) | `species.photosynthesis_type` |
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `herb` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | annual (Sommerannuelle); kann bei Herbstsaat ueberwintert werden (Winterannuelle) | `lifecycle_configs.cycle_type` |
 | Photoperiode | long_day | `lifecycle_configs.photoperiod_type` |

@@ -101,6 +101,43 @@ The suggestion is non-binding — you can always enter a different volume when l
 !!! tip "The suggested amount can drop to 0 on rainy days"
     If the site has already had enough rain, the calculated irrigation demand for the day can drop to 0 — Kamerplanter then suggests no additional watering. This also affects the watering care reminder, see [Care Reminders: Why a Reminder Might Not Appear](care-reminders.md#why-a-reminder-might-not-appear).
 
+### How the Kc factor is determined {#kc-by-plant-type}
+
+The **Kc** factor follows the **plant type** of the species and the **season stage** the plant is in. Kamerplanter knows thirteen plant types (for example leafy vegetables, fruiting vegetables, cucurbits, legumes, strawberry, berry bush, fruit tree) and three stages:
+
+| Season stage | When | Effect |
+|---|---|---|
+| Initial | Germination, seedling, sprouting | low Kc: little leaf area, little evaporation |
+| Mid-season | Growth, flowering, fruit set | highest Kc |
+| Late season | Ripening of annual crops, senescence | Kc falls again; the calculation uses the mean of the mid-season and the end value |
+
+The stage comes from the growth phase of the planting run. Kamerplanter walks through the sources in this order and takes the first value it finds:
+
+1. a Kc stored on the **growth phase**,
+2. a Kc stored on the **species**,
+3. the table value for **plant type and season stage**,
+4. a guide value for the species' **plant category** (for species without a plant type),
+5. the general guide value 0.8.
+
+For every daily demand Kamerplanter records which of these sources the Kc came from, plus up to three notes: that the season stage was **assumed** (a planting run without a phase or with a custom, unknown phase — mid-season then applies), that the value is **not backed by a source** (herbs, cannabis, ornamental shrubs, green manure, the category and the general guide value), and that an **open-field Kc** was applied to a vessel (planter, shelf, container — these usually lose more water than a bed).
+
+!!! warning "Not yet implemented"
+    Source and notes are stored but not yet shown in the interface.
+
+**Where the type table does not apply**
+
+- **Tent locations:** If the planting run stands in a tent or at a location below a tent (for example a planter inside the tent), Kamerplanter calculates without the type table — its values are meant for plants under the open sky. The phase Kc, the species Kc or the category guide value still apply.
+- **Rest phases:** During winter rest, dormancy or dry storage there is no type Kc.
+- **Indoor sites:** For room, windowsill and grow-tent sites Kamerplanter calculates no irrigation demand from the weather; the phase-based amount applies there.
+
+**What changes compared to before**
+
+Until now every species used one guide value of its category all year. With plant type and season stage the suggestion shifts mainly here:
+
+- **Berry bushes** (currant, raspberry, blueberry): clearly **less water at the start of the season**, while there is hardly any foliage.
+- **Fruit trees** (apple, pear, cherry, plum): **more water in mid-season**.
+- Species without a plant type (for example houseplants, perennials, bulb flowers) keep calculating with their category's guide value.
+
 ---
 
 ## Frequently Asked Questions

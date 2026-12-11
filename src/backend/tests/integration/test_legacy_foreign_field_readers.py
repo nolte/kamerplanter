@@ -257,7 +257,7 @@ def test_the_irrigation_task_reads_only_a_species_the_tenant_can_read(legacy) ->
     global_run = run_repo.get_by_key("runGlobal")
     granted_run = run_repo.get_by_key("runGranted")
 
-    assert _resolve_species_kc(foreign_run, run_repo, species_repo) == (None, None)
+    assert _resolve_species_kc(foreign_run, run_repo, species_repo) == (None, None, None)
     assert _resolve_species_kc(global_run, run_repo, species_repo)[0] == 0.8
     assert _resolve_species_kc(granted_run, run_repo, species_repo)[0] == 0.7
 

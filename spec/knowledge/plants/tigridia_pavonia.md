@@ -18,6 +18,7 @@
 | Gattung | Tigridia | `species.genus` |
 | Ordnung | Asparagales | `botanical_families.order` |
 | Wuchsform | bulb_geophyte | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | corm (Korm — solides Speicherorgan ohne Schalen; bildet jährlich Tochterkormen an der Basis; keine echte Zwiebel) | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 | Blühstrategie (flowering strategy) | polycarpic (mehrjährig wiederholt blühend) | `lifecycle_configs.flowering_strategy` |

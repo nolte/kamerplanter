@@ -20,6 +20,7 @@
 | Gattung | Yucca | `species.genus` |
 | Ordnung | Asparagales | `botanical_families.order` |
 | Wuchsform | tree | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ | cam (schwach/fakultativ ausgeprägt — weak/facultative CAM) | `species.photosynthesis_type` |
