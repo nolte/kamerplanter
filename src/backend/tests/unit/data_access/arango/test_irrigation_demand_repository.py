@@ -1,0 +1,128 @@
+"""F-29 — the reads and the delete of ``ArangoIrrigationDemandRepository`` (REQ-037 v1.6 §2.2, §3.3).
+
+The statements run against a recording fake (no database); what the AQL does on a server is the integration tier's.
+Pinned here, and mirrored by ``tests/support/soil_water_balance_doubles.py``:
+
+* "the latest demand" is bounded by ``on_or_before`` — a look-ahead day under a later date is never read;
+* the start of the balance skips look-ahead records and reads strictly before the day;
+* the look-ahead delete removes look-ahead records after a day only, with both edge collections, in one transaction;
+* the repository is full replace, so a ``None`` clears a stored value (a location leaving the store);
+* every read refuses the empty tenant.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from app.data_access.arango import collections as col
+from app.data_access.arango import irrigation_demand_repository as module
+from app.data_access.arango.irrigation_demand_repository import ArangoIrrigationDemandRepository
+
+DAY = date(2026, 7, 6)
+
+
+def _repo(rows: list[dict[str, Any]] | None = None) -> tuple[ArangoIrrigationDemandRepository, MagicMock]:
+    db = MagicMock()
+    db.aql.execute.return_value = iter(rows or [])
+    return ArangoIrrigationDemandRepository(db), db
+
+
+class TestReads:
+    def test_the_latest_for_a_run_is_bounded_by_the_day(self) -> None:
+        repo, db = _repo()
+        assert repo.get_latest_for_run("run1", "t1", on_or_before=DAY) is None
+        query, bind = db.aql.execute.call_args.args[0], db.aql.execute.call_args.kwargs["bind_vars"]
+        assert "d.demand_date <= @on_or_before" in query
+        assert "d.tenant_key == @tenant_key" in query
+        assert bind["on_or_before"] == "2026-07-06"
+
+    def test_the_start_skips_look_ahead_records(self) -> None:
+        repo, db = _repo()
+        repo.get_latest_actual_before("site1", "run1", "t1", before=DAY)
+        query, bind = db.aql.execute.call_args.args[0], db.aql.execute.call_args.kwargs["bind_vars"]
+        assert "d.demand_date < @before" in query
+        assert "d.is_lookahead != true" in query  # a record written before F-29 has no flag and counts
+        assert "SORT d.demand_date DESC" in query
+        assert (bind["tenant_key"], bind["site_key"], bind["run_key"], bind["before"]) == (
+            "t1",
+            "site1",
+            "run1",
+            "2026-07-06",
+        )
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda repo: repo.get_latest_for_run("run1", "", on_or_before=DAY),
+            lambda repo: repo.get_latest_actual_before("site1", "run1", "", before=DAY),
+            lambda repo: repo.delete_lookahead_after("site1", "run1", "", after=DAY),
+        ],
+        ids=["latest", "actual-before", "delete"],
+    )
+    def test_no_read_without_a_tenant(self, call) -> None:  # noqa: ANN001
+        repo, db = _repo()
+        with pytest.raises(ValueError, match="tenant"):
+            call(repo)
+        db.aql.execute.assert_not_called()
+
+    def test_the_repository_is_full_replace(self) -> None:
+        assert ArangoIrrigationDemandRepository._update_is_full_replace is True
+
+
+class _Txn:
+    def __init__(self, ids: list[str]) -> None:
+        self.ids = ids
+        self.statements: list[tuple[str, dict[str, Any]]] = []
+        self.aql = self
+
+    def execute(self, query: str, bind_vars: dict[str, Any] | None = None, **_: Any) -> Iterator[Any]:
+        self.statements.append((query, bind_vars or {}))
+        return iter(self.ids if "RETURN d._id" in query else ())
+
+
+@pytest.fixture
+def txn(monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
+    holder: dict[str, Any] = {}
+
+    def _factory(ids: list[str]) -> _Txn:
+        fake = _Txn(ids)
+
+        @contextmanager
+        def _stream(_db: Any, *, write: Any, entity: str, **__: Any) -> Iterator[_Txn]:
+            holder["write"], holder["entity"] = write, entity
+            yield fake
+
+        monkeypatch.setattr(module, "stream_transaction", _stream)
+        return fake
+
+    return _factory, holder
+
+
+class TestDeleteLookahead:
+    def test_removes_look_ahead_records_after_the_day_with_both_edges(self, txn) -> None:  # noqa: ANN001
+        factory, holder = txn
+        fake = factory(["irrigation_demands/a", "irrigation_demands/b"])
+        repo, _db = _repo()
+
+        assert repo.delete_lookahead_after("site1", "run1", "t1", after=DAY) == 2
+
+        select, edges_site, edges_run, remove = fake.statements
+        assert "d.demand_date > @after AND d.is_lookahead == true" in select[0]
+        assert select[1]["after"] == "2026-07-06"
+        assert (edges_site[1]["@edges"], edges_run[1]["@edges"]) == (col.HAS_IRRIGATION_DEMAND, col.DEMAND_FOR_RUN)
+        assert edges_site[1]["ids"] == ["irrigation_demands/a", "irrigation_demands/b"]
+        assert "REMOVE PARSE_IDENTIFIER(doc_id).key IN @@collection" in remove[0]
+        assert set(holder["write"]) == {col.IRRIGATION_DEMANDS, col.HAS_IRRIGATION_DEMAND, col.DEMAND_FOR_RUN}
+
+    def test_nothing_to_remove_writes_nothing(self, txn) -> None:  # noqa: ANN001
+        factory, _holder = txn
+        fake = factory([])
+        repo, _db = _repo()
+        assert repo.delete_lookahead_after("site1", "run1", "t1", after=DAY) == 0
+        assert len(fake.statements) == 1

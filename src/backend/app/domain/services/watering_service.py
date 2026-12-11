@@ -506,7 +506,7 @@ class WateringService:
         (#952): taking it from the record would make the demand lookup's tenant
         filter compare the record with itself.
         """
-        if self._irrigation_demand_repo is None or self._run_repo is None:
+        if self._irrigation_demand_repo is None or self._run_repo is None or not tenant_key:
             return None
         plant_key = plant.key if hasattr(plant, "key") else None
         if not plant_key:
@@ -519,7 +519,9 @@ class WateringService:
         for run in runs:
             if not run.key:
                 continue
-            demand = self._irrigation_demand_repo.get_latest_for_run(run.key, tenant_key)
+            # Up to today (UTC) only: the soil-water balance stores its look-ahead days under later dates
+            # (REQ-037 §3.3), and a following day is never "the latest demand".
+            demand = self._irrigation_demand_repo.get_latest_for_run(run.key, tenant_key, on_or_before=today_utc())
             if demand is None:
                 continue
             plants = self._run_repo.get_run_plants(run.key, include_detached=False)
