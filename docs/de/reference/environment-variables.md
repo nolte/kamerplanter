@@ -477,12 +477,13 @@ Diese Variable steuert die vierteljährliche Hintergrund-Aktualisierung der auto
 
 Diese Variablen steuern den Hintergrund-Task, der nach jedem erfolgreichen Wetterabruf und täglich aus den Wetterdaten eines Freiland- oder Gewächshaus-Standorts die Referenz-Evapotranspiration (FAO-56, ET₀) und daraus den Netto-Bewässerungsbedarf je Pflanzdurchlauf berechnet. Der Task benötigt zusätzlich `WEATHER_ENABLED=true` — ohne abgeholte Wetterdaten gibt es nichts zu berechnen. Ergebnis und Verhalten für Endnutzer sind unter [Gießprotokoll: Vorgeschlagene Gießmenge](../user-guide/watering-log.md#vorgeschlagene-giessmenge) und [Pflegeerinnerungen: Warum eine Erinnerung ausbleiben kann](../user-guide/care-reminders.md#warum-eine-erinnerung-ausbleiben-kann) beschrieben.
 
-<!-- Quelle: src/backend/app/config/settings.py (irrigation_demand_enabled, irrigation_root_zone_depth_mm) -->
+<!-- Quelle: src/backend/app/config/settings.py (irrigation_demand_enabled, irrigation_demand_horizon_days, irrigation_root_zone_depth_mm) -->
 
 | Variable | Standard | Pflicht | Beschreibung |
 |----------|---------|---------|-------------|
 | `IRRIGATION_DEMAND_ENABLED` | `true` | Nein | Eigener Kill-Switch für den `compute_irrigation_demand`-Task, der nach jedem erfolgreichen Wetterabruf (siehe `WEATHER_FETCH_INTERVAL_HOURS`) und zusätzlich täglich um 06:40 Uhr UTC läuft, unabhängig vom allgemeinen `WEATHER_ENABLED` — beide müssen aktiv sein, damit der Task läuft. |
-| `IRRIGATION_ROOT_ZONE_DEPTH_MM` | `300.0` | Nein | Angenommene effektive Wurzelzonentiefe in Millimeter Boden. Wird verwendet, um die Wasserhaltekapazität eines Substrats (in Prozent) in eine Millimeter-Obergrenze für den Netto-Bewässerungsbedarf umzurechnen — verhindert eine rechnerisch zu hohe Tagesempfehlung bei sehr trockenen Ausgangsbedingungen. |
+| `IRRIGATION_DEMAND_HORIZON_DAYS` | `3` | Nein | Zahl der Folgetage, die die Bodenwasser-Bilanz nach dem laufenden Tag vorausrechnet (Bereich 0 bis 14). `0` schaltet die Vorausrechnung ab. Wirkt nur an Orten mit Bodenspeicher; Orte, die mit der Tagesbilanz rechnen, bekommen keine Folgetage. Die 3 ist ein Konfigurationswert, kein agronomischer Wert. Verhalten für Endnutzer: [Gießprotokoll: Bodenwasser-Bilanz](../user-guide/watering-log.md#bodenwasser-bilanz). |
+| `IRRIGATION_ROOT_ZONE_DEPTH_MM` | `300.0` | Nein | Ohne Wirkung auf die Bodenwasser-Bilanz: Der Wert ist in den Einstellungen noch vorhanden, wird aber von der Berechnung nicht mehr gelesen. Die Wurzeltiefe kommt aus der Art (höchstens 30 cm), siehe [Gießprotokoll: Bodenwasser-Bilanz](../user-guide/watering-log.md#bodenwasser-bilanz). |
 
 !!! note "Nur Freiland- und Gewächshaus-Standorte, keine neuen REST-Endpunkte"
     Der Bewässerungsbedarf wird ausschließlich für Standorte vom Typ **Außenbereich** oder **Gewächshaus** mit hinterlegten GPS-Koordinaten berechnet — Innenraum-Standorte bleiben beim intervallbasierten Gießplan (REQ-022). Es gibt keinen eigenen REST-Endpunkt dafür; das Ergebnis fließt über den bestehenden Gießmengen-Vorschlag (`suggest_volume`) und die Pflegeerinnerungs-Engine in die Oberfläche ein.

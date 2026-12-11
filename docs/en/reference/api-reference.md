@@ -419,6 +419,8 @@ Keys of the file are never kept: every location, garden object and slot gets a n
 
 The frost exposure of a bed (`frost_exposed` in `locations[]`) is part of the file and is taken over as it stands there; `null` means "inherit from the site type". If the field is missing (a file from an older version), the import derives it from `site_conditions.microclimate.frost_risk`: `high` becomes `true`, `low` becomes `false`, everything else inherits.
 
+The rain override of a bed (`rain_exposed` in `locations[]`) is also in the file: `true` or `false` is taken over, `null` means "site type default". If the field is missing (a file from an older version), the bed follows its site type after the import. The site's default storage capacity is not part of the backup.
+
 **Error codes:**
 
 | HTTP status | Code | Meaning |
@@ -438,6 +440,17 @@ The frost exposure of a bed (`frost_exposed` in `locations[]`) is part of the fi
 | `429` | | Import budget of the tenant used up; `Retry-After` names the wait |
 
 ---
+
+### Soil-water balance: default and rain override (REQ-037)
+
+Two fields control the soil-water balance of the watering demand; only the `lead` role changes either. The watering demand itself has no endpoint of its own; it flows in through the care reminders and the suggested watering volume.
+
+| Field | Resource | Values | Meaning |
+|-------|----------|--------|---------|
+| `soil_water_capacity_default_mm_per_dm` | Site (`PUT /api/v1/t/{slug}/sites/{key}`) | number from 1 to 30 (mm per dm of root zone) or `null` | Default usable field capacity for beds whose substrate and soil texture give no value. No preset: `null` until a lead sets it |
+| `rain_exposed` | Location | `true`, `false` or `null` | `null` = the default of the site type applies (outdoor yes, greenhouse and balcony no) |
+
+If you leave the key out of the body, the resource keeps the stored value. `null` clears it. A request without the lead role that changes, sets or clears the value answers `403`; sending the stored value back unchanged stays allowed. A value outside 1 to 30 is `422`.
 
 ### Create beds from a CSV bed list
 
