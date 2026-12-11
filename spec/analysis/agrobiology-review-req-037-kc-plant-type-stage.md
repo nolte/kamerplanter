@@ -142,3 +142,23 @@ Das Netz (FAO-56 an der Quelle); REQ-037 außerhalb von Kopf, §2.1, §2.2 und �
 | F-11 | **Eingearbeitet:** Satz gestrichen. |
 
 Die Recherchepunkte R-001 bis R-005 sind nicht bearbeitet; kein Text in REQ-037 stützt sich auf eine der dort offenen Zahlen.
+
+## Nachtrag 2026-12-11: Prüfung der Tabellenzahlen an der Quelle
+
+Das Review selbst hatte kein Netz (siehe „Quellenlage“). Die Prüfung an der Quelle ist deshalb hier nachgetragen. Sie stammt nicht vom Reviewer, sondern aus dem Abschluss von F-36.
+
+Quelle: FAO Irrigation and Drainage Paper 56, Kapitel 6, Tabelle 12, roh geladen am 2026-12-11 von <https://www.fao.org/4/X0490E/x0490e0b.htm>. Gegen die geladene Seite gehalten sind alle neun Zeilen von `KC_DEFAULTS`, die eine Quellzeile nennen:
+
+| Pflanzentyp | Zeile in Tabelle 12 | Kc ini / mid / end der Quelle | Code und REQ-037 §2.1 |
+|---|---|---|---|
+| `vegetable_leafy` | a. Small Vegetables | 0,7 / 1,05 / 0,95 | gleich |
+| `vegetable_fruit` | b. Vegetables - Solanum Family (Solanaceae) | 0,6 / 1,15 / 0,80 | gleich |
+| `cucurbits` | c. Vegetables - Cucumber Family (Cucurbitaceae) | 0,5 / 1,00 / 0,80 | gleich |
+| `vegetable_root` | d. Roots and Tubers | 0,5 / 1,10 / 0,95 | gleich |
+| `legumes` | e. Legumes: Beans, green | 0,5 / 1,05 / 0,90 | gleich |
+| `strawberry` | Strawberries | 0,40 / 0,85 / 0,75 | gleich |
+| `berry` | m. Grapes and Berries: Berries (bushes) | 0,30 / 1,05 / 0,50 | gleich |
+| `tree` | n. Fruit Trees: Apples, Cherries, Pears - active ground cover, killing frost | 0,50 / 1,20 / 0,95 | gleich |
+| `lawn` | j. Forages: Turf grass - cool season | 0,90 / 0,95 / 0,95 | gleich |
+
+Nicht an der Quelle geprüft, weil Tabelle 12 keine Zeile dafür nennt: `herb`, `cannabis`, `shrub`, `green_manure`. REQ-037 führt diese vier als Werte ohne Quelle. Die Recherchepunkte R-001 bis R-005 bleiben offen.
