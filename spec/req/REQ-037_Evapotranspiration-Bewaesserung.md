@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Fokus: Beides
 Technologie: Python 3.14+, PyETo, FastAPI, ArangoDB, Celery, React, TypeScript, MUI
 Status: Entwurf
-Version: 1.4 (Kc-Tabelle nach FAO-56 Tab. 12 mit Fundstelle je Zeile, Code folgt der Tabelle; #3160); 1.3 (Bewässerungsbedarf nach jedem erfolgreichen Wetterabruf und täglich um 06:40; #2934); 1.2 (Abschnitt Autorisierung nach REQ-049 §3.3, gegen den Code gemessen; #2121); 1.1
+Version: 1.5 (Pflanzentyp an der Art, Zuordnung Kernrolle → Saisonstufe, Rechenregel der Spätstufe, Geltungsbereich der Typ-Tabelle, `kc_source` und Vermerke am Bedarfsdatensatz; F-36, #3002); 1.4 (Kc-Tabelle nach FAO-56 Tab. 12 mit Fundstelle je Zeile, Code folgt der Tabelle; #3160); 1.3 (Bewässerungsbedarf nach jedem erfolgreichen Wetterabruf und täglich um 06:40; #2934); 1.2 (Abschnitt Autorisierung nach REQ-049 §3.3, gegen den Code gemessen; #2121); 1.1
 Abhängigkeit: REQ-004 (Dünge-Logik), REQ-005 (Hybrid-Sensorik/Wetter), REQ-022 (Pflegeerinnerungen), REQ-002 (Standort), REQ-019 (Substrat)
 ```
 
@@ -17,6 +17,7 @@ Abhängigkeit: REQ-004 (Dünge-Logik), REQ-005 (Hybrid-Sensorik/Wetter), REQ-022
 |---------|-------|----------|
 | 1.0 | 2026-06-19 | Initialer Entwurf — Integration von PyETo (awesome-agriculture). Berechnung der Referenz-Evapotranspiration ET₀ → ETc → Netto-Gießbedarf für Freiland- und Gewächshaus-Standorte. |
 | 1.1 | 2026-06-20 | Lizenz-Schärfung: aquacropeto (BSD-3) als Dependency, pyTSEB (GPL-3.0) als Dependency ausgeschlossen |
+| 1.5 | 2026-12-11 | **F-36 (#3002, #3160):** Die Stufe Pflanzentyp der Kaskade ist angebunden. Die Art trägt das optionale Feld `kc_plant_type` (§2.1); leer heißt „keiner passt“ ebenso wie „nicht gepflegt“. Drei neue Zeilen in der Kc-Tabelle, an FAO-56 Tabelle 12 abgelesen: `cucurbits` (Gruppenzeile c, 0.50 / 1.00 / 0.80), `legumes` (Zeile „Beans, green“, 0.50 / 1.05 / 0.90, Betreiberentscheidung 2026-12-11) und `strawberry` (Zeile „Strawberries“, 0.40 / 0.85 / 0.75). Neu in §2.1: die Zuordnung Kernrolle der Wachstumsphase → Saisonstufe als Vertragstabelle, Ruhephasen ohne Stufe, die Rechenregel der Spätstufe ((`mid` + `late`) / 2; die Tabelle behält den Endwert) und die Regel für fehlende oder unbekannte Phasen (`mid` mit Vermerk). Neu in §2.2: `kc_source` und das Vermerk-Feld `kc_notes` am Bedarfsdatensatz. Neu in §3.2: der Geltungsbereich der Typ-Tabelle (wetterrelevante Standorttypen, nicht an Zelt-Orten; Gefäße mit Vermerk). Kein Tabellenwert der Version 1.4 ist geändert; die Zeilen ohne Quelle bleiben unbelegt. Die Sätze der Version 1.4, nach denen der Task die Typ-Tabelle nicht erreicht, sind damit überholt. |
 | 1.4 | 2026-12-10 | **#3160:** Die Kc-Tabelle in §2.1 ist der Vertrag (Betreiberentscheidung 2026-11-27), der Code folgt ihr. Werte nach FAO-56 Tabelle 12, je Zeile mit Fundstelle; Zeilen ohne Fundstelle (`herb`, `cannabis`, `shrub`, `green_manure`) sind als unbelegter Default markiert. Geändert: `vegetable_root` `mid` 1.05 → 1.10, `berry` 0.5 / 1.05 / 0.85 → 0.30 / 1.05 / 0.50, `lawn` `mid` 1.00 → 0.95, `tree` 0.45 / 0.95 / 0.70 → 0.50 / 1.20 / 0.95 (Unterzeile mit Bodenbegrünung, Betreiberentscheidung 2026-12-10). Keine dieser Änderungen erreicht der Task heute: Die Stufe Pflanzentyp der Kaskade (§3.2) wird in der Produktion erst erreicht, wenn die Art einen Pflanzentyp trägt und die Zuordnung Wachstumsphase → Saisonstufe entschieden ist; diese Anbindung ist mit R-27 / F-29 (Bodenwasserbilanz) geplant. Die Kategorie `herb` rechnet unverändert mit dem Kategorie-Rückfall 0.90. Die Doppelzeilen `berry` / `shrub` und `lawn` / `green_manure` sind getrennt. Neu beschrieben: der Rückfall je `plant_category`, den der Code schon hatte, und in §3.2 die Saisonstufe als Parameter mit Default `mid` (Zuordnung Phase → Stufe nicht entschieden). |
 | 1.3 | 2026-11-22 | **#2934:** Der Wetterabruf (REQ-046 §3.6a) reiht `compute_irrigation_demand` nach jedem erfolgreichen Abruf ein — im Abrufintervall (Minimum 6 h) also bis zu viermal am Tag. Der tägliche Beat um 06:40 UTC bleibt als Sicherheitsnetz (Betreiberentscheidung 2026-11-22): `DEMAND_LOOKBACK_DAYS = 1` braucht für jeden Tag einen Wert, auch wenn das Intervall über 24 Stunden liegt oder die Dienste ausfallen. Der Upsert je Standort, Durchlauf und Tag hält das idempotent. |
 | 1.2 | 2026-10-05 | **#2121 (MT-025):** Abschnitt „Autorisierung“ nach REQ-049 §3.3 ergänzt, gegen den Code gemessen: `irrigation_demands` hat keinen Endpunkt, schreibt nur der Celery-Task, gelesen wird über die Pflegeerinnerungen. |
@@ -124,7 +125,17 @@ class SpeciesEtExtension(BaseModel):
         default=None, ge=0.1, le=1.5,
         description="Art-weiter Kc-Default (mid-season). Niedrigere Prioritaet als GrowthPhase.crop_coefficient_kc.",
     )
+    kc_plant_type: Optional[KcPlantType] = Field(
+        default=None,
+        description=(
+            "Pflanzentyp der Kc-Tabelle (KC_DEFAULTS). Optional: leer steht fuer 'keiner passt' "
+            "ebenso wie fuer 'nicht gepflegt'; einen eigenen Wert dafuer gibt es nicht. "
+            "Ohne Pflanzentyp rechnet die Art mit dem Rueckfall ihrer Pflanzenkategorie."
+        ),
+    )
 ```
+
+**Pflanzentyp an der Art (`Species.kc_plant_type`).** Zulässig sind genau die dreizehn Schlüssel der Kc-Tabelle unten; einen zulässigen Wert ohne Tabellenzeile gibt es nicht. Das Feld ist optional und lässt sich über die Arten-API setzen und wieder leeren: Ein Aufruf, der es ausdrücklich leert (`null`), entfernt den Typ; ein Aufruf, der es nicht nennt, lässt ihn unverändert; ein unbekannter Wert wird mit 422 abgelehnt. Quelle des Werts ist der Steckbrief der Art (`spec/knowledge/plants/*.md`, Zeile „Pflanzentyp“, KA-Feld `species.kc_plant_type`); die Seed-Daten tragen genau diesen Wert. Der Pflanzentyp ist kein Ersatz für die orthogonalen Klassifikationsfelder der Art (`plant_category`, `growth_habit`, `harvested_part`): Er benennt allein die Zeile der Kc-Tabelle, mit der die Art rechnet, und wird aus keinem dieser Felder abgeleitet.
 
 **Kc-Default-Tabelle (`KC_DEFAULTS`)** — Richtwerte je Pflanzentyp (`KcPlantType`) und Saisonstufe (`KcStage`: `initial`, `mid`, `late`). Die Tabelle ist der Vertrag; `app/domain/calculators/crop_coefficient.py` bildet sie Zeile für Zeile ab, und ein Test hält beide gleich (#3160). Sie dient nur als Rückfall und soll je Art und Phase verfeinert werden.
 
@@ -142,20 +153,58 @@ Die Werte stammen aus FAO-56, Tabelle 12 (Allen, Pereira, Raes, Smith 1998, Kapi
 | `tree` (Kernobst, Kirsche) | 0.50 | 1.20 | 0.95 | FAO-56 Tab. 12: „n. Fruit Trees: Apples, Cherries, Pears - active ground cover, killing frost“ |
 | `lawn` (Rasen) | 0.90 | 0.95 | 0.95 | FAO-56 Tab. 12: „j. Forages: Turf grass - cool season“ |
 | `green_manure` (Gründüngung) | 0.90 | 1.00 | 0.95 | unbelegter Default |
+| `cucurbits` (Gurke, Zucchini, Kürbis, Melone) | 0.50 | 1.00 | 0.80 | FAO-56 Tab. 12: „c. Vegetables - Cucumber Family (Cucurbitaceae)“ |
+| `legumes` (Bohne, Erbse, Dicke Bohne) | 0.50 | 1.05 | 0.90 | FAO-56 Tab. 12: „e. Legumes (Leguminosae): Beans, green“ |
+| `strawberry` (Erdbeere) | 0.40 | 0.85 | 0.75 | FAO-56 Tab. 12: „f. Perennial Vegetables (with winter dormancy and initially bare or mulched soil): Strawberries“ |
 
 Hinweise zu einzelnen Zeilen:
 
 - **Gruppenzeile und Einzelkultur.** `vegetable_leafy`, `vegetable_fruit` und `vegetable_root` tragen die Werte der Gruppenzeile. Einzelne Kulturen weichen in Tabelle 12 davon ab: Salat und Spinat `mid` 1.00, Radies 0.90 / 0.85, Rote Bete und Pastinake `mid` 1.05, Kartoffel 1.15 / 0.75, Paprika und Aubergine `mid` 1.05 / `late` 0.90. Die Möhre steht in Tabelle 12 unter „a. Small Vegetables“ (0.70 / 1.05 / 0.95), nicht unter den Wurzelgemüsen; ihr Kc folgt damit der Zeile von `vegetable_leafy`, nicht der von `vegetable_root` (`initial` 0.50).
-- **Kürbisgewächse** (Gurke, Zucchini, Kürbis) haben in Tabelle 12 eine eigene Gruppenzeile („c. Vegetables - Cucumber Family“, 0.50 / 1.00 / 0.80). Sie ist hier kein Schlüssel; `vegetable_fruit` gilt für Nachtschattengewächse.
+- **`cucurbits`** trägt die Gruppenzeile der Kürbisgewächse, nicht eine Einzelzeile, wie `vegetable_leafy`, `vegetable_fruit` und `vegetable_root` ihre Gruppenzeilen tragen. Einzelne Kulturen weichen ab: Gurke für den Frischmarkt 0.60 / 1.00 / 0.75, Zucchini `mid` 0.95 / `late` 0.75, Wassermelone `initial` 0.40 / `late` 0.75, Cantaloupe-Melone `mid` 0.85 / `late` 0.60, Zuckermelone („Sweet Melons“) `mid` 1.05 / `late` 0.75. An Rankhilfen gezogene Gurken brauchen nach Fußnote 2 in der Hauptsaison 1.15 statt 1.00.
+- **`legumes`.** Die Gruppenzeile „e. Legumes (Leguminosae)“ (0.40 / 1.15 / 0.55) mittelt über Frisch- und Trockenernte. Im Hausgarten werden Bohnen, Erbsen und Dicke Bohnen frisch geerntet und stehen bis zur Ernte grün; die Zeile trägt deshalb die Variante „Beans, green“ (Betreiberentscheidung 2026-12-11). Frische Erbsen und Dicke Bohnen stehen in Tabelle 12 mit 0.50 / 1.15 / 1.10 höher; Trockenkulturen (Sojabohne `late` 0.50, Linse `late` 0.30, „Beans, dry and Pulses“ `late` 0.35) fallen am Ende stärker ab, als diese Zeile rechnet. An Stangen gezogene Bohnen brauchen nach Fußnote 2 in der Hauptsaison 1.15 statt 1.05, Erbsen 1.20; eine Korrektur nach Wuchshöhe ist hier nicht beschrieben. Abgrenzung (Festlegung der Planung, nicht FAO-56): `legumes` ist für Hülsenfrüchte bestimmt, die als Gemüse oder Körnerfrucht angebaut werden; Leguminosen, die als Gründüngung stehen (Klee, Lupine, Luzerne), tragen `green_manure`.
+- **`strawberry`** trägt die einzige Erdbeerzeile der Tabelle 12; sie steht in der Gruppe „f. Perennial Vegetables“, deren Gruppenzeile (0.50 / 1.00 / 0.80) nicht verwendet wird.
 - **`herb`.** Tabelle 12 hat keine Zeile für Kräuter als Gruppe. Die einzige Kräuterzeile ist Minze (0.60 / 1.15 / 1.10); sie ist nicht auf die Gruppe übertragen.
 - **`cannabis`.** Tabelle 12 hat keine Zeile; unter „g. Fibre Crops“ stehen Baumwolle, Flachs und Sisal, kein Hanf.
 - **`shrub` und `green_manure`** standen bis Version 1.3 mit `berry` und `lawn` in je einer Zeile. Die FAO-Zeilen gelten nur für Beerensträucher und für Rasen; `shrub` und `green_manure` behalten deshalb die bisherigen Werte als unbelegten Default.
 - **`tree`.** Die Zeile trägt die Werte der Unterzeile mit Bodenbegrünung („active ground cover, killing frost“). Bis Version 1.3 standen hier die Werte der Unterzeile ohne Bodenbegrünung („no ground cover, killing frost“, 0.45 / 0.95 / 0.70). Welche Unterzeile gilt, hat der Betreiber am 2026-12-10 entschieden: Obstbäume im Hausgarten stehen meist auf Rasen oder Wiese. Der `late`-Wert gilt vor dem Laubfall; danach nennt Fußnote 18 etwa 0.50 bis 0.80 bei aktiv wachsender Bodendecke und etwa 0.20 für kahlen, trockenen Boden oder abgestorbene Bodendecke.
-- **`berry`.** Die FAO-Zeile senkt `initial` (0.50 → 0.30) und `late` (0.85 → 0.50) gegenüber Version 1.3 deutlich, also in Richtung weniger Wasser. Wirksam wird das erst, wenn ein Aufrufer Pflanzentyp und Saisonstufe übergibt (§3.2).
+- **`berry`.** Die FAO-Zeile senkt `initial` (0.50 → 0.30) und `late` (0.85 → 0.50) gegenüber Version 1.3 deutlich, also in Richtung weniger Wasser. Wirksam ist das seit Version 1.5: Die Bedarfsberechnung übergibt Pflanzentyp und Saisonstufe (§3.2).
 - **`initial`.** Kc ini hängt nach Fußnote 1 der Tabelle 12 vom Benetzungsintervall ab; bei häufiger Benetzung (Beregnung in kurzen Abständen, täglicher Regen) kann er 1.0 bis 1.2 erreichen.
-- **`late`.** Tabelle 12 nennt Kc end, den Wert am **Ende** der Spätphase. FAO-56 (Kapitel 6, Gl. 66) lässt Kc in der Spätphase linear von `mid` auf diesen Wert fallen. Wer `late` über die ganze Spätphase konstant ansetzt, unterschätzt den Bedarf an ihrem Anfang; eine Interpolation ist hier nicht beschrieben.
+- **`late`.** Tabelle 12 nennt Kc end, den Wert am **Ende** der Spätphase. FAO-56 (Kapitel 6, Gl. 66) lässt Kc in der Spätphase linear von `mid` auf diesen Wert fallen. Wer `late` über die ganze Spätphase konstant ansetzt, unterschätzt den Bedarf an ihrem Anfang. Die Bedarfsberechnung setzt deshalb in der Spätstufe das Mittel aus `mid` und `late` an (siehe „Rechenregel der Spätstufe“ unten); eine Interpolation über die Dauer der Phase ist hier nicht beschrieben.
 
-**Rückfall je Pflanzenkategorie (`KC_CATEGORY_FALLBACK`)** — die Art (`Species`) trägt heute kein Feld für den Pflanzentyp, nur `plant_category`. Solange das so ist, greift für Arten ohne Pflanzentyp ein einzelner Wert je Kategorie (Stufe `mid`, keine Saisonstufen). Alle Werte sind unbelegte Defaults; FAO-56 kennt diese Kategorien nicht.
+**Zuordnung Kernrolle → Saisonstufe (`_CORE_TO_KC_STAGE`)** — die Saisonstufe folgt der Kernrolle der Wachstumsphase (`core_phase()` in `app/domain/engines/phase_role_map.py`, REQ-003 §D8), nicht dem Phasennamen. Die Tabelle ist der Vertrag; der Code bildet sie Zeile für Zeile ab, jede der 17 Kernrollen hat genau einen Eintrag, und ein Test hält beide gleich. FAO-56 (Kapitel 6) teilt die Saison in vier Abschnitte nach Bodenbedeckung (Anfang, Entwicklung, Mitte, Spät); welche Wachstumsphase von Kamerplanter in welchen Abschnitt fällt, steht dort nicht. Die Zuordnung ist eine Näherung über die typische Pflanzengröße einer Rolle, keine Ablesung aus FAO-56. Die Spalte „Herkunft“ nennt die Betreiberentscheidung A vom 2026-12-10, mit der die Zuordnung festgelegt wurde (geprüft im agrarbiologischen Review vom 2026-12-11, `spec/analysis/agrobiology-review-req-037-kc-plant-type-stage.md`), oder kennzeichnet den Eintrag als **Festlegung ohne Quelle**: Dort hat die Planung zugeordnet, und kein Abschnitt aus FAO-56 stützt die Zuordnung.
+
+| `core_phase` | Saisonstufe | Herkunft |
+|--------------|-------------|----------|
+| `germination` | `initial` | Entscheidung A, 2026-12-10 |
+| `seedling` | `initial` | Entscheidung A, 2026-12-10 |
+| `rooting` | `initial` | Entscheidung A, 2026-12-10 |
+| `hardening_off` | `initial` | Entscheidung A, 2026-12-10 |
+| `acclimatization` | `initial` | Entscheidung A, 2026-12-10 |
+| `repotting_recovery` | `initial` | Entscheidung A, 2026-12-10 |
+| `bud_break` | `initial` | Festlegung ohne Quelle |
+| `vegetative` | `mid` | Entscheidung A, 2026-12-10 |
+| `active_growth` | `mid` | Entscheidung A, 2026-12-10 |
+| `maintenance` | `mid` | Entscheidung A, 2026-12-10 |
+| `bolting` | `mid` | Festlegung ohne Quelle |
+| `flowering` | `mid` | Entscheidung A, 2026-12-10 |
+| `fruit_development` | `mid` | Entscheidung A, 2026-12-10 |
+| `senescence` | `late` | Entscheidung A, 2026-12-10 |
+| `flushing` | `late` | Festlegung ohne Quelle |
+| `ripening` | `late`: `vegetable_leafy`, `vegetable_fruit`, `vegetable_root`, `herb`, `cannabis`, `green_manure`, `cucurbits`, `legumes`; `mid`: `tree`, `berry`, `shrub`, `lawn`, `strawberry` | Entscheidung A, 2026-12-10, für die einjährigen Typen; Festlegung ohne Quelle für die mehrjährigen Typen |
+| `dormancy` | keine | Betreiberentscheidung B, 2026-12-10 |
+
+Regeln zur Zuordnung:
+
+- **Erweiterte Phasennamen** folgen der Stufe ihrer Kernrolle: `establishment` → `seedling` → `initial`, `sprouting` → `bud_break` → `initial`, `tuber_formation` → `fruit_development` → `mid`, `corm_ripening` → `senescence` → `late`. `juvenile` hat die Kernrolle `vegetative` und rechnet damit in `mid`; das ist eine **Festlegung ohne Quelle** und steht deshalb hier und nicht als Zeile in der Tabelle.
+- **`ripening`** ist die einzige Kernrolle, deren Stufe vom Pflanzentyp abhängt: Bei den einjährigen Typen ist die Reife das Ende der Kultur (`late`); bei den mehrjährigen Typen reift die Frucht an einem voll belaubten Bestand, der weiter verdunstet (`mid`). Die Zeile nennt jeden der dreizehn Pflanzentypen genau einmal. Bei Dauerernte (Tomate, Gurke, Zucchini, mehrfach beerntete Buschbohne) steht auch ein einjähriger Bestand in der Reife noch voll belaubt; die Spätstufe unterschätzt dort den Bedarf.
+- **Ruhephasen haben keine Stufe.** In einer Phase mit der Kernrolle `dormancy` (etwa `winter_rest`, `summer_rest`, `rest_phase`, `dry_storage`) gilt kein Typ-Kc; der Kc folgt dort der Kaskade ohne Typ-Tabelle (Phase, Art, Pflanzenkategorie, Standardwert, §3.2). **Bekannte Folge:** Der Wert der Pflanzenkategorie liegt in der Regel über dem `initial`-Wert des Typs (Beerenstrauch mit der Kategorie `outdoor_vegetable`: 1.05 statt `initial` 0.30). Das überschätzt den Bedarf in der Ruhe, in der der Bestand kaum verdunstet; für Obstbäume nennt FAO-56 Tabelle 12, Fußnote 18, nach dem Laubfall etwa 0.20 auf kahlem Boden. Für ausgegrabene, trocken gelagerte Knollen (`dry_storage`) entsteht ein Bedarf ohne Bezug zur Wasseraufnahme. Version 1.5 ändert daran nichts (Betreiberentscheidung B, 2026-12-10); ein Kc in der Ruhe, der nicht über `initial` liegt, ist ein offener Folgeschritt. Wer die Überschätzung vermeiden will, pflegt einen Kc an der Art.
+- **Rechenregel der Spätstufe.** In `initial` und `mid` rechnet die Bedarfsberechnung mit dem Tabellenwert. In `late` rechnet sie mit dem Mittel (`mid` + `late`) / 2 der Zeile. Die Tabelle behält den Endwert aus FAO-56 (Kc end). Fällt Kc über die Spätphase linear von `mid` auf den Endwert, ist das Mittel der Mittelwert der Phase; weil der Wert über die Phase konstant angesetzt wird, bleibt er an ihrem Anfang zu niedrig und an ihrem Ende zu hoch. Beispiel `legumes`: (1.05 + 0.90) / 2 = 0.975; `berry`: (1.05 + 0.50) / 2 = 0.775.
+- **Fehlende oder unbekannte Phase.** Hat ein Run keine Phase, einen Phasenschlüssel, der sich in keinem der beiden Schlüsselräume auflösen lässt (Phasensequenz-Eintrag, alte Wachstumsphase), einen Sequenz-Eintrag ohne Definition oder eine Phase, deren Kernrolle die Tabelle nicht kennt (selbst angelegte Phase), rechnet die Bedarfsberechnung mit `mid`, nie mit `initial` oder `late`, und vermerkt am Bedarfsdatensatz „Stufe angenommen“ (`stage_assumed`, §2.2). `mid` ist die Stufe mit dem höchsten Wert jeder Zeile (bei `lawn` gleichauf mit `late`); die Annahme führt nicht zu einer zu niedrigen Empfehlung, kann den Bedarf junger Pflanzen und besonders in Gefäßen aber überschätzen (Risiko von Staunässe). Der Vermerk macht den Fall sichtbar.
+- **Bekannte Grenze: `vegetative` = `mid` überschätzt den Bedarf im frühen Wachstum.** FAO-56 kennt zwischen Anfang und Hauptsaison eine Entwicklungsphase, in der Kc mit der Bodenbedeckung von `initial` auf `mid` steigt; `KcStage` hat drei Stufen und keine Entwicklungsstufe. Eine junge Pflanze in `vegetative` rechnet deshalb schon mit dem Wert des geschlossenen Bestands. Eine Interpolation ist ein späterer Schritt.
+- **Bekannte Grenze: Randphasen der mehrjährigen Typen.** Bei `tree`, `berry` und `shrub` fällt die Blüte vor die volle Belaubung, und zwischen Austrieb und Hauptsaison liegt eine lange Entwicklung; `flowering` und `active_growth` rechnen dort schon mit `mid` und überschätzen den Bedarf im Frühjahr. Im Herbst (`senescence`) rechnet die Spätstufe mit dem Wert vor dem Laubfall; danach gilt nach FAO-56 Tabelle 12, Fußnote 18, etwa 0.20 auf kahlem Boden und 0.50 bis 0.80 mit Bodenbegrünung. Auch `hardening_off`, `acclimatization` und `repotting_recovery` sind Näherungen: Für eine ausgewachsene Pflanze, etwa ein umgetopftes Gehölz, ist `initial` zu niedrig.
+- **Bekannte Grenze: Klima und Wuchshöhe.** Die Tabellenwerte gelten für subhumides Klima (RHmin ≈ 45 %, u2 ≈ 2 m/s). Die Korrektur nach Klima und Wuchshöhe (FAO-56 Gl. 62) wird nicht angewandt.
+
+**Rückfall je Pflanzenkategorie (`KC_CATEGORY_FALLBACK`)** — für eine Art ohne Pflanzentyp (`kc_plant_type` leer) greift ein einzelner Wert je Kategorie (Stufe `mid`, keine Saisonstufen). Alle Werte sind unbelegte Defaults; FAO-56 kennt diese Kategorien nicht.
 
 | `plant_category` | Kc | Quelle |
 |------------------|----|--------|
@@ -169,7 +218,9 @@ Hinweise zu einzelnen Zeilen:
 | `orchid` | 0.70 | unbelegter Default |
 | `succulent_cactus` | 0.40 | unbelegter Default |
 
-Jede Kategorie hat hier einen Wert; eine Art mit Kategorie fällt also nie auf den Globaldefault. Die Kategorie wird nicht auf einen Pflanzentyp abgebildet, auch `herb` nicht: Für die meisten Kategorien gibt es keine eindeutige Zuordnung (`outdoor_vegetable` umfasst Blatt-, Frucht- und Wurzelgemüse), und der Pflanzentyp soll von der Art kommen (§3.2).
+Jede Kategorie hat hier einen Wert; eine Art mit Kategorie fällt also nie auf den Globaldefault. Die Kategorie wird nicht auf einen Pflanzentyp abgebildet, auch `herb` nicht: Für die meisten Kategorien gibt es keine eindeutige Zuordnung (`outdoor_vegetable` umfasst Blatt-, Frucht- und Wurzelgemüse), und der Pflanzentyp kommt von der Art (`Species.kc_plant_type`).
+
+**Unbelegte Werte.** Ohne Quelle sind: die Typzeilen `herb`, `cannabis`, `shrub` und `green_manure`, jeder Wert je Pflanzenkategorie und der Globaldefault 0.8. Ihre Werte ändert Version 1.5 nicht. Ein Bedarfsdatensatz, dessen Kc aus einem dieser Werte stammt, trägt den Vermerk „unbelegt“ (`unsourced`, §2.2); ein Kc von Phase oder Art und ein Kc aus einer belegten Typzeile tragen ihn nicht.
 
 > **Caveat:** Kc-Werte sind klima-, sorten- und bestandsdichteabhängig. Die Tabelle ist ein bewusst grober Startpunkt; die zuverlässige Beschaffung präziser Kc-Werte pro Art bleibt eine fachliche Aufgabe (siehe §6/§7). Experten überschreiben pro Phase (`user_override`).
 
@@ -195,6 +246,13 @@ class IrrigationDemand(BaseModel):
     # Eingangsgroessen
     et0_mm: float = Field(ge=0, description="Referenz-Evapotranspiration ET0 in mm/Tag.")
     kc_used: float = Field(ge=0.1, le=1.5, description="Effektiv verwendeter Kulturkoeffizient.")
+    kc_source: Literal["phase", "species", "plant_type_default", "category_default", "global_default"] = Field(
+        description="Herkunft des Kc: die Stufe der Kaskade aus §3.2, die ihn geliefert hat."
+    )
+    kc_notes: list[Literal["stage_assumed", "unsourced", "open_field_kc"]] = Field(
+        default_factory=list,
+        description="Vermerke zum Kc, festes Vokabular; immer als Liste geschrieben, auch leer.",
+    )
     etc_mm: float = Field(ge=0, description="ETc = ET0 * Kc in mm/Tag.")
     effective_precipitation_mm: float = Field(
         ge=0, description="Effektiver Niederschlag (aus weather_forecasts.precipitation_mm, abzgl. Abfluss/Interzeption)."
@@ -220,6 +278,16 @@ class IrrigationDemand(BaseModel):
     weather_source: str                        # uebernommen aus weather_forecasts.source
     computed_at: datetime
 ```
+
+**Herkunft und Vermerke des Kc.** `kc_source` nennt die Stufe der Kaskade (§3.2), aus der `kc_used` stammt. `kc_notes` ist eine Liste aus einem festen Vokabular mit genau drei Einträgen; gespeichert werden die englischen Schlüssel, in dieser Reihenfolge:
+
+| Schlüssel | Bezeichnung | Gesetzt, wenn |
+|-----------|-------------|---------------|
+| `stage_assumed` | Stufe angenommen | der Kc aus der Typ-Tabelle stammt (`kc_source='plant_type_default'`) und die Stufe `mid` angenommen wurde, weil die Phase fehlt, sich nicht auflösen lässt oder ihre Kernrolle unbekannt ist (§2.1). Nicht bei einem Kc der Phase oder der Art und nicht an einem Zelt-Ort. |
+| `unsourced` | unbelegt | der Kc aus einem Wert ohne Quelle stammt: aus einer der Typzeilen `herb`, `cannabis`, `shrub`, `green_manure`, aus einem Wert je Pflanzenkategorie oder aus dem Globaldefault. |
+| `open_field_kc` | Freiland-Kc | der Kc aus der Typ-Tabelle stammt und der Run in einem Gefäß steht (§3.2). Die Tabellenwerte sind Freilandwerte für einen geschlossenen Bestand im gewachsenen Boden. |
+
+Die Liste wird bei jedem Lauf vollständig geschrieben, auch leer: Der Upsert führt Felder zusammen, und ein ausgelassenes Feld ließe die Vermerke des vorigen Laufs stehen. Ein Datensatz aus der Zeit vor Version 1.5 hat das Feld nicht und liest sich als leere Liste. Einen Endpunkt, der `kc_source` oder `kc_notes` ausgibt, beschreibt diese Version nicht; wo der Nutzer die Herkunft sieht, ist offen.
 
 **Edge** (named graph `kamerplanter_graph`):
 
@@ -363,15 +431,27 @@ Prioritäts-Kaskade für den effektiven Kc je Run/Phase:
 
 1. `GrowthPhase.crop_coefficient_kc` (`kc_source='phase'`)
 2. `Species.default_crop_coefficient_kc` (`kc_source='species'`)
-3. `KC_DEFAULTS[plant_type][stage]` (Tabelle aus §2.1, `kc_source='plant_type_default'`). Nur wenn der Aufrufer einen Pflanzentyp übergibt; in der Produktion heute nie erreicht (siehe unten).
+3. `KC_DEFAULTS[plant_type][stage]` (Tabelle aus §2.1, `kc_source='plant_type_default'`; in `late` das Mittel aus `mid` und `late`). Nur wenn die Art einen Pflanzentyp trägt, die Typ-Tabelle am Ort des Runs gilt und die Phase keine Ruhephase ist (siehe unten).
 4. `KC_CATEGORY_FALLBACK[plant_category]` (Tabelle aus §2.1, `kc_source='category_default'`)
 5. Konservativer Globaldefault `0.8` (`kc_source='global_default'`)
 
 `kc_source` meint hier die Herkunft im Ergebnis (`IrrigationDemand.kc_source`), nicht das gleichnamige Feld der `GrowthPhase` aus §2.1.
 
-**Saisonstufe.** `resolve_kc` nimmt die Stufe als Parameter `stage` entgegen; der Default ist `mid`. Welche Wachstumsphase (REQ-003) zu welcher Stufe gehört, ist **nicht entschieden**: Phasennamen sind je Lebenszyklus frei, und eine Zuordnung steht in keiner Spezifikation. Der Task `compute_irrigation_demand` übergibt deshalb keine Stufe.
+**Saisonstufe.** Die Bedarfsberechnung liest die aktuelle Phase des Runs (`PlantingRun.current_phase_key`), löst sie in beiden Schlüsselräumen auf einen Phasennamen auf (Eintrag einer Phasensequenz, sonst alte Wachstumsphase) und bestimmt aus dessen Kernrolle die Stufe nach der Tabelle in §2.1. Die Regeln für Ruhephasen, die Spätstufe und fehlende oder unbekannte Phasen stehen dort.
 
-**Pflanzentyp.** `resolve_kc` nimmt den Pflanzentyp als Parameter `plant_type` entgegen, aber kein Aufrufer in der Produktion übergibt ihn: Die Art trägt kein Feld dafür. Die Stufe 3 der Kaskade wird in der Produktion deshalb **nicht erreicht**, bis die Art einen Pflanzentyp trägt und die Zuordnung Wachstumsphase → Saisonstufe entschieden ist. Diese Anbindung ist mit R-27 / F-29 (Bodenwasserbilanz) geplant. Bis dahin rechnet jede Art ohne Kc in Phase und Art mit dem Rückfall ihrer Kategorie (`kc_source='category_default'`), auch die Kategorie `herb` (0.90).
+**Pflanzentyp.** Die Bedarfsberechnung liest `kc_plant_type` der ersten Art des Runs. Trägt die Art keinen, rechnet sie wie vor Version 1.5 mit dem Rückfall ihrer Kategorie (`kc_source='category_default'`), auch die Kategorie `herb` (0.90). Ein Kc an der Art (Stufe 2) geht dem Typ-Kc in jeder Phase vor, auch wenn er unter dem `mid`-Wert der Typzeile liegt.
+
+**Kc an der Phase (Stufe 1).** Der Zweig bleibt, wie er ist. Er liest `crop_coefficient_kc` der alten Wachstumsphase; ein Run auf einer Phasensequenz trägt den Schlüssel eines Sequenz-Eintrags, und weder `PhaseDefinition` noch `PhaseSequenceEntry` haben ein Kc-Feld. Für solche Runs ist die Stufe 1 deshalb wirkungslos. Version 1.5 stellt den Vorrang nicht her und entfernt ihn nicht (bekannte Lücke).
+
+**Geltungsbereich der Typ-Tabelle.** Die Bedarfsberechnung läuft für die wetterrelevanten Standorttypen `outdoor`, `greenhouse` und `balcony` (`WEATHER_RELEVANT_SITE_TYPES`); die Indoor-Standorttypen `indoor`, `windowsill` und `grow_tent` erreichen sie nicht, für sie entsteht kein Bedarfsdatensatz. Innerhalb dieses Bereichs entscheidet der Ortstyp (`Location.location_type_key`) des einen Orts, den der Run trägt (`PlantingRun.location_key`), auch wenn einzelne Pflanzen des Runs an einem anderen Ort stehen:
+
+| Ort des Runs | Typ-Tabelle | Vermerk |
+|--------------|-------------|---------|
+| Zelt-Ort: Ortstyp `tent` oder ein Ort, über dem in der Ortshierarchie (`parent_location_key`) ein Ort mit dem Ortstyp `tent` liegt | nein; Kaskade ohne Stufe 3 | keiner aus der Typ-Tabelle |
+| Gefäß: Ortstyp `planter`, `shelf` oder `container`, kein Zelt-Ort | ja | `open_field_kc` |
+| jeder andere Ortstyp, auch ein leerer (etwa `bed`, `room`, `building`) | ja | keiner |
+
+Ein Elternverweis auf einen Ort, den es nicht gibt, macht den Ort nicht zum Zelt-Ort. Ein Run ohne Ort oder mit einem Ort, den es nicht mehr gibt, erreicht die Bedarfsberechnung nicht. Die Zelt-Menge und die Gefäß-Menge sind zwei getrennte, benannte Mengen. **Bekannte Grenze:** Die Typ-Tabelle gilt damit auch im Gewächshaus und auf dem Balkon, obwohl ihre Werte Freilandwerte sind. Den Vermerk `open_field_kc` trägt nur das Gefäß (Bestand und Substrat weichen vom gewachsenen Boden ab); ein Beet im Gewächshaus trägt ihn nicht, obwohl Strahlung und Wind dort vom Freiland abweichen. Ein Ort mit dem Ortstyp `room` oder `building` an einem wetterrelevanten Standort rechnet ebenfalls mit der Typ-Tabelle und ohne Vermerk, obwohl ein Raum dem Außenwetter nicht folgt (widerrufbare Festlegung der Planung). Beides hat das agrarbiologische Review vom 2026-12-11 beanstandet (Befunde F-02, F-03); die Entscheidung darüber ist offen. Die übrigen Nennungen der Standorttypen in dieser Spezifikation (§1, §2.2, §6, Definition of Done) sprechen noch von `outdoor` und `greenhouse`; sie zieht F-31 nach.
 
 ### 3.3 Celery-Task `compute_irrigation_demand`
 
