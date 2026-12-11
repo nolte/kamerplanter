@@ -391,6 +391,29 @@ class TestReferencesAndFields:
         stored_risk = restored.site_conditions.microclimate.frost_risk if restored.site_conditions else None
         assert stored_risk == risk
 
+    @pytest.mark.parametrize("rain_exposed", [True, False, None])
+    def test_the_rain_override_survives_a_restore_from_its_own_backup(self, rig, repo, rain_exposed) -> None:
+        """REQ-037 v1.6 (F-29): ``rain_exposed`` is in the file and comes back from it, ``null`` included."""
+        repo.locations["b1"] = repo.locations["b1"].model_copy(update={"rain_exposed": rain_exposed})
+        document = rig.file()
+        exported = {loc["name"]: loc for loc in document["locations"]}["Beet 1"]
+        assert "rain_exposed" in exported and exported["rain_exposed"] is rain_exposed
+
+        report = rig.run(json.loads(json.dumps(document)))
+
+        assert report.applied
+        assert self._restored_beet_1(repo).rain_exposed is rain_exposed
+
+    def test_a_file_without_the_rain_override_restores_the_site_type_default(self, rig, repo) -> None:
+        """A file written before F-29 lacks the key: the restored bed follows its site type (``None``)."""
+        repo.locations["b1"] = repo.locations["b1"].model_copy(update={"rain_exposed": False})
+        document = rig.file()
+        for item in document["locations"]:
+            item.pop("rain_exposed", None)
+
+        assert rig.run(document).applied
+        assert self._restored_beet_1(repo).rain_exposed is None
+
     @pytest.mark.parametrize(
         ("exempt", "enabled"),
         [(False, None), (False, True), (False, False), (True, None)],
