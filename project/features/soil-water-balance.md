@@ -682,8 +682,9 @@ F-29 ist umgesetzt und als PR #3267 nach `develop` gemergt (`cc3b0d586`). Nach d
 
 **Nur durch Lesen belegt, nicht durch einen Lauf:**
 
-- **acceptance-1** ganz: der Spec-Text (REQ-037 v1.6, REQ-053 v1.64), das Review und die Bestätigungen. „Bevor Code entsteht“ ist an der Commit-Reihenfolge des Branches abgelesen (`fe8ae57ba` vor `434d87220`); der Squash-Merge bewahrt sie nur in der Commit-Liste von PR #3267. REQ-037 wurde danach im selben PR noch zweimal nachgezogen (ET₀ des Bilanztags aus dem Wetter desselben Datums).
+- **acceptance-1** ganz: der Spec-Text (REQ-037 v1.6, REQ-053 v1.64), das Review und die Bestätigungen. „Bevor Code entsteht“ ist an der Commit-Reihenfolge des Branches abgelesen (`fe8ae57ba` vor `434d87220`); der Squash-Merge bewahrt sie nur in der Commit-Liste von PR #3267. REQ-037 wurde danach im selben PR mit einem weiteren Commit (`d860a9086`) an zwei Stellen nachgezogen (ET₀ des Bilanztags aus dem Wetter desselben Datums).
 - Die Spec-Diffs zu REQ-053 in **acceptance-4** und **acceptance-6**.
+- **acceptance-12, „Folgetage rechnen mit dem Kc des laufenden Tages“:** Der Test prüft `kc_used == 1.0` an jedem Folgetag, der Kc ist in der Fixture aber durchgehend 1,0; ein Folgetag mit eigenem Kc ergäbe denselben Wert. Dass der Task den Kc des laufenden Tages weiterreicht, ist am Code abgelesen (`irrigation_tasks.py`, `context.demand_kc.kc`).
 - Die Oberfläche (Standardwert am Standort, „Regen zählt hier“ am Ort) ist per vitest geprüft, nicht im Browser und nicht gegen das laufende Backend.
 
 **Betreiberentscheidungen 2026-12-11 (Runde 10), weil das Review sie nicht deckt:**
@@ -709,4 +710,4 @@ F-29 ist umgesetzt und als PR #3267 nach `develop` gemergt (`cc3b0d586`). Nach d
 - An Tagen ohne Berechnung läuft der Speicher mit Regen 0 und der letzten ETc weiter, auch wenn für den Tag ein Messwert oder eine Gießbestätigung vorliegt (bestätigter Parameter des Reviews).
 - Die neuen Felder des Bedarfsdatensatzes gibt keine API aus; das Lese-Widget ist F-31.
 - Die Unterdrückung der Gießerinnerung über den Bedarf ist unabhängig von F-29 wirkungslos (#3266).
-- `IRRIGATION_ROOT_ZONE_DEPTH_MM` liest das Backend nicht mehr; ob die Variable entfällt, ist offen.
+- `IRRIGATION_ROOT_ZONE_DEPTH_MM` ist weiter als Einstellung definiert, aber kein Code liest sie mehr; ob die Variable entfällt, ist offen.
