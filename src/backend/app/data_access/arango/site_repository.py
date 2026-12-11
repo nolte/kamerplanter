@@ -342,15 +342,18 @@ class ArangoSiteRepository(BaseArangoRepository[Site], ISiteRepository):
     def create_site(self, site: Site) -> Site:
         return super().create(site)
 
-    def update_site(self, key: SiteKey, site: Site) -> Site:
-        """Merge *site* into the stored one; the soil-water capacity default is written as given, ``None`` included.
+    def update_site(self, key: SiteKey, site: Site, *, write_soil_water_capacity_default: bool = False) -> Site:
+        """Merge *site* into the stored one; the soil-water capacity default only when asked, then as given.
 
         The site view merges and drops a ``None`` (a body that does not know a field keeps it). The capacity default
-        of REQ-037 v1.6 (F-29) must be clearable, so it is written explicitly: the service has already decided its
-        final value (kept from the stored site when the body did not send it).
+        of REQ-037 v1.6 (F-29) must be clearable, so with ``write_soil_water_capacity_default`` it is written
+        explicitly, ``None`` included: the service has decided its value. Without it the column is left out of the
+        write (``untouched``), so the value the caller read is never written back over a parallel change.
         """
         if self._verify_references_on_update:
             self._verify_changed_owned_references(key, site)
+        if not write_soil_water_capacity_default:
+            return cast("Site", self._wrap(self._update_doc(key, site, untouched=(SOIL_WATER_CAPACITY_DEFAULT_FIELD,))))
         written = {SOIL_WATER_CAPACITY_DEFAULT_FIELD: site.soil_water_capacity_default_mm_per_dm}
         return cast("Site", self._wrap(self._update_doc(key, site, merged=written)))
 

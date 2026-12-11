@@ -224,10 +224,12 @@ class SiteService:
         The soil-water capacity default (REQ-037 v1.6 §3.1, F-29) is **lead only**: a write that sets, changes or
         clears it without the lead role is 403; a write that leaves it as stored is not refused
         (:func:`require_lead_to_change`). ``keep_soil_water_capacity_default`` says the body did not send the field
-        at all — then the stored value stays, so an older client never clears it. Sent as ``null`` it is cleared.
+        at all — then the field is not written (the stored value stays even when it changed since this read), so an
+        older client never clears it and never writes a stale copy back. Sent as ``null`` it is cleared.
         """
         existing = self.get_site(key, tenant_key=tenant_key)
         if keep_soil_water_capacity_default:
+            # Validated and answered with the value read, but not written: the repository leaves the column alone.
             site.soil_water_capacity_default_mm_per_dm = existing.soil_water_capacity_default_mm_per_dm
         require_lead_to_change(
             role,
@@ -248,7 +250,7 @@ class SiteService:
             # ``total_area_m2`` (default 0) the model cannot tell from a typed value, and the repository
             # merge would write it over the derived one on every ordinary site edit.
             site.total_area_m2 = existing.total_area_m2
-        return self._repo.update_site(key, site)
+        return self._repo.update_site(key, site, write_soil_water_capacity_default=not keep_soil_water_capacity_default)
 
     async def delete_site(self, key: SiteKey, *, tenant_key: str, user_key: str) -> bool:
         """Delete the tenant's site with its structure; the care and change history stays (#2513).
@@ -407,11 +409,12 @@ class SiteService:
 
         ``rain_exposed`` (REQ-037 v1.6 §3.1, F-29) is **lead only**: setting, changing or clearing it without the
         lead role is 403, sending the stored value is not. ``keep_rain_exposed`` says the body did not send it at
-        all — the stored value stays.
+        all — then it is not written, and the stored value stays even when it changed since this read.
         """
         existing = self.get_location(key, tenant_key=tenant_key)
         keep_stored_fields(location, existing, LOCATION_FIELDS_KEPT_ON_EDIT)
         if keep_rain_exposed:
+            # Validated with the value read, but left out of the write (``untouched`` below).
             location.rain_exposed = existing.rain_exposed
         require_lead_to_change(
             role, field=LOCATION_RAIN_EXPOSED, stored=existing.rain_exposed, written=location.rain_exposed
@@ -419,6 +422,9 @@ class SiteService:
         frost_risk = frost_risk_to_mirror(location, existing)
         location = Location.model_validate(location.model_dump(by_alias=True))
         untouched = LOCATION_FIELDS_KEPT_ON_EDIT
+        if keep_rain_exposed:
+            # A parallel change by the lead stays: a body without the key does not write the value it read back.
+            untouched = (*untouched, "rain_exposed")
         if existing.geometry is not None:
             untouched = (*untouched, "area_m2")
             if bed_axis(existing.geometry, 0.0) is not None:

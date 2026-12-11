@@ -302,7 +302,7 @@ class TestTheDerivedAreaSurvivesAnOrdinaryEdit:
             def get_site_or_raise(self, key):
                 return self.site
 
-            def update_site(self, key, site):
+            def update_site(self, key, site, **_write_options):
                 self.written = site
                 return site
 

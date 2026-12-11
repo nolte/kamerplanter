@@ -43,17 +43,26 @@ class _Repo(_SiteRepo):
         self.site_writes = 0
         self.location_writes = 0
 
-    def update_site(self, key, site):  # noqa: ANN001, ANN201
+    def update_site(self, key, site, *, write_soil_water_capacity_default=False):  # noqa: ANN001, ANN201
+        """Like ``ArangoSiteRepository.update_site``: without the flag the capacity default is not written."""
         self.site_writes += 1
-        return super().update_site(key, site)
+        before = self._sites.get(key)
+        stored = super().update_site(key, site, write_soil_water_capacity_default=write_soil_water_capacity_default)
+        if not write_soil_water_capacity_default and before is not None:
+            stored = stored.model_copy(update={_FIELD: before.soil_water_capacity_default_mm_per_dm})
+            self._sites[key] = stored
+        return stored
 
     def create_site(self, site):  # noqa: ANN001, ANN201
         self.site_writes += 1
         return super().create_site(site)
 
-    def update_location(self, key, location, **_write_options):  # noqa: ANN001, ANN201
+    def update_location(self, key, location, *, untouched=(), **_write_options):  # noqa: ANN001, ANN201
+        """Like ``ArangoSiteRepository.update_location``: an ``untouched`` column keeps its stored value."""
         self.location_writes += 1
-        stored = location.model_copy(update={"key": key})
+        before = self._locations.get(key)
+        kept = {name: getattr(before, name) for name in untouched} if before is not None else {}
+        stored = location.model_copy(update={"key": key, **kept})
         self._locations[key] = stored
         return stored
 

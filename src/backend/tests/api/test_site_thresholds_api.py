@@ -41,8 +41,8 @@ _CUSTOM_WINDOW = {"suggestion_radius_m": 2.5}
 class _Repo(_RecordingRepo):
     """Keeps the written site, as the merge-mode site repository would (a ``None`` is not written)."""
 
-    def update_site(self, key, site):
-        stored = super().update_site(key, site)
+    def update_site(self, key, site, **write_options):
+        stored = super().update_site(key, site, **write_options)
         self._sites[key] = stored
         return stored
 

@@ -51,7 +51,7 @@ class _Repo(_ReferencesRepo):
         self._locations["loc_child"] = child
         self._slots["slot_own"].currently_occupied = True
 
-    def update_site(self, key, site):
+    def update_site(self, key, site, **_write_options):
         self.written["site"] = site
         return site.model_copy(update={"key": key})
 
