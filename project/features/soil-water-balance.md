@@ -1,7 +1,7 @@
 ---
 id: F-29
 title: Bodenwasser-Bilanz im Gießbedarf
-status: ready
+status: in_progress
 roadmap_item: R-27
 sprint: 6
 created: 2026-11-17
@@ -660,3 +660,16 @@ Keine offene Betreiberentscheidung blockiert `ready` oder den Start.
 - **Aufrufbarer Rechenschritt (acceptance-12).** Mit vorgegebenem Speicherstand und vorgegebenen Regenmengen; F-30 braucht ihn für die Rechnung ohne vorhergesagten Regen.
 - **Run und Ort.** Ein Run liegt an höchstens einem Ort (`planting_run.py:124`), und ein Run ohne Ort erreicht die Bedarfsberechnung nicht (`planting_run_repository.py:381`); Stufe, Grund und Regenexposition des Datensatzes folgen diesem Ort. Eine Regel für mehrere Orte braucht es nicht.
 - **Zeilenangaben zu REQ-037.** Frontmatter und ältere Notizen nennen Zeilen vor v1.4 (`:303`, `:352`; jetzt `:336`, `:392`); beim Feature-Start nachziehen.
+
+## Start 2026-12-11
+
+Gestartet auf Anweisung des Betreibers („Setze F-29 um“). `sprint-execute` hat
+F-29 von `ready` auf `in_progress` gesetzt; Sprint 6 bleibt `active`, R-27
+bleibt `active`. F-28 und F-36 sind `done` und liegen auf `develop`
+(`07d4fc5aa`). Die Kriterien und Hooks sind unverändert. Die Nacharbeit aus dem
+fünften Konsistenzlauf (acceptance-5: Neuberechnung des Vortags-Endstands;
+acceptance-12: Rechenschritt und Speicherstand am Datensatz) und die drei
+Punkte des Nachtrags aus F-28 (Tagesschlüssel des Bedarfsdatensatzes, Herkunft
+des gemessenen Regens, Standort nur mit Home Assistant) sind Entwurfsarbeit der
+Umsetzung; der REQ-037-Text aus acceptance-1 hält ihre Lösung fest, bevor Code
+entsteht.

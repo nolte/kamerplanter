@@ -86,6 +86,12 @@ Namenspaare sind seit dem 2026-12-11 entschieden und umgesetzt; `room` und
 `building` bleiben widerrufbare Festlegung der Planung. Der Sprint bleibt
 `active`; als Nächstes steht F-29, das F-36 voraussetzt.
 
+**F-29 gestartet am 2026-12-11 auf Anweisung des Betreibers.** F-28 und F-36
+sind `done`. `sprint-execute` hat F-29 auf `in_progress` gesetzt; der Sprint
+bleibt `active`, der Wertsatz ist unverändert. Vor dem ersten Code steht der
+REQ-037-Text aus F-29 `acceptance-1`. Nach F-29 startet F-31 nur auf Anweisung
+des Betreibers.
+
 Umsetzungsreihenfolge: **F-28 → F-36 → F-29 → F-31 → F-30**, seriell. Begründung aus den
 Abhängigkeiten der Feature-Dateien:
 
@@ -268,7 +274,7 @@ Vortags.
 
 - [F-28](../features/site-rain-sensor.md) — status: done
 - [F-36](../features/species-kc-plant-type-stage.md) — status: done
-- [F-29](../features/soil-water-balance.md) — status: ready
+- [F-29](../features/soil-water-balance.md) — status: in_progress
 - [F-31](../features/water-balance-widget.md) — status: ready
 - [F-30](../features/rain-deferred-watering-reminder.md) — status: ready
 
