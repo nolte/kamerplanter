@@ -569,7 +569,7 @@ class ArangoSpeciesRepository(BaseArangoRepository[Species], ISpeciesRepository)
             if name not in declared:
                 raise AttributeError(f"Species has no field {name!r} to clear")
             if getattr(species, name) is not None:
-                raise ValueError(f"Species.{name} holds a value and cannot be cleared in the same write")
+                raise ValueError(f"Species field {name!r} holds a value and cannot be cleared in the same write")
         if self._verify_references_on_update:
             self._verify_changed_owned_references(key, species)
         merged = {declared[name].alias or name: None for name in cleared}
