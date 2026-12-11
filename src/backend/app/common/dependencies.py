@@ -2214,6 +2214,11 @@ def get_irrigation_demand_repo() -> ArangoIrrigationDemandRepository:
     return ArangoIrrigationDemandRepository(get_db())
 
 
+def get_irrigation_zone_repo() -> ArangoIrrigationZoneRepository:
+    """REQ-037 v1.6 (F-29) — the zone's ``application_efficiency`` for the watering credit of the soil-water balance."""
+    return ArangoIrrigationZoneRepository(get_db())
+
+
 def get_weather_settings_service() -> WeatherSettingsService:
     from app.domain.services.weather_settings_service import WeatherSettingsService
 
