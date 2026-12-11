@@ -520,8 +520,9 @@ class LocationPatch(_Strict):
     #: Lamp height, canopy distance, fixture footprint (W-016.2/3), replaced whole; ``null`` clears it.
     lighting: LocationLighting | None = None
     #: Rain exposure override (REQ-037 v1.6, F-29): ``true``/``false``, ``null`` back to the site type's default.
-    #: Lead only - a change without the lead role is 403; the stored value sent again is not refused.
-    rain_exposed: bool | None = None
+    #: Lead only - a change without the lead role is 403; the stored value sent again is not refused. Strict: a
+    #: lax ``"yes"`` or ``1`` is 422, not a silent ``true``.
+    rain_exposed: bool | None = Field(default=None, strict=True)
 
     @model_validator(mode="after")
     def _only_clearable_fields_take_null(self) -> Self:

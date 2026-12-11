@@ -37,6 +37,8 @@ class ArangoIrrigationDemandRepository(BaseArangoRepository[IrrigationDemand], I
         super().__init__(db, col.IRRIGATION_DEMANDS)
 
     def upsert(self, demand: IrrigationDemand) -> IrrigationDemand:
+        # The match below filters on the record's tenant; an empty one would find nothing and insert an ownerless row.
+        self._require_tenant_key(demand.tenant_key, "irrigation_demand_upsert")
         existing = self._find_existing(demand)
         if existing is not None and existing.key:
             return super().update(existing.key, demand)
@@ -57,6 +59,7 @@ class ArangoIrrigationDemandRepository(BaseArangoRepository[IrrigationDemand], I
         return created
 
     def _find_existing(self, demand: IrrigationDemand) -> IrrigationDemand | None:
+        self._require_tenant_key(demand.tenant_key, "irrigation_demand_find_existing")
         query = """
         FOR d IN @@collection
           FILTER d.site_key == @site_key

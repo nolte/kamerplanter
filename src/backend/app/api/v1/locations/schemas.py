@@ -75,6 +75,7 @@ class LocationCreate(BaseModel):
     frost_exposed: bool | None = None
     rain_exposed: bool | None = Field(
         default=None,
+        strict=True,
         description=(
             "REQ-037 v1.6 (F-29): whether rain counts at this location in the irrigation demand. `null` = the default "
             "of the site type (outdoor counts, greenhouse and balcony do not); `true`/`false` override it. **Lead "

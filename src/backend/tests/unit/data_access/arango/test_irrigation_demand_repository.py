@@ -29,6 +29,7 @@ import pytest
 from app.data_access.arango import collections as col
 from app.data_access.arango import irrigation_demand_repository as module
 from app.data_access.arango.irrigation_demand_repository import ArangoIrrigationDemandRepository
+from app.domain.models.irrigation_demand import IrrigationDemand
 
 DAY = date(2026, 7, 6)
 
@@ -84,6 +85,28 @@ class TestReads:
         with pytest.raises(ValueError, match="tenant"):
             call(repo)
         db.aql.execute.assert_not_called()
+
+    def test_no_upsert_without_a_tenant(self) -> None:
+        """Security review: an empty tenant neither matches an existing record nor inserts an ownerless one."""
+        repo, db = _repo()
+        demand = IrrigationDemand(
+            site_key="site1",
+            run_key="run1",
+            demand_date=DAY,
+            et0_mm=1.0,
+            et_method="hargreaves",
+            kc_used=1.0,
+            etc_mm=1.0,
+            net_demand_mm=0.0,
+            net_demand_mm_capped=0.0,
+            recommended_volume_liters=0.0,
+        )
+        with pytest.raises(ValueError, match="tenant"):
+            repo.upsert(demand)
+        with pytest.raises(ValueError, match="tenant"):
+            repo._find_existing(demand)  # noqa: SLF001 — the match is the second door to the same rows
+        db.aql.execute.assert_not_called()
+        db.collection.assert_not_called()
 
     def test_the_repository_is_full_replace(self) -> None:
         assert ArangoIrrigationDemandRepository._update_is_full_replace is True

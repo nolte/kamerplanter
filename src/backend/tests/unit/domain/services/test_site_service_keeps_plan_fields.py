@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.common.enums import BedStatus, FrostRisk, SlotRole, SunExposure, SunWindow
+from app.common.enums import BedStatus, FrostRisk, SlotRole, SunExposure, SunWindow, TenantRole
 from app.common.exceptions import PlanError
 from app.domain.models.site import Location, Site, Slot
 from app.domain.services.site_service import (
@@ -129,7 +129,9 @@ class TestUpdateLocation:
         repo = _Repo()
         body = Location(name="Hochbeet 3 (neu)", site_key="site_1", area_m2=99.0)
 
-        _service(repo).update_location("loc_1", body, tenant_key=TENANT)
+        # As the lead: below it ``rain_exposed`` is never written either (pinned in
+        # ``test_soil_water_settings_absent_key_not_written.py``); this test pins the plan fields only.
+        _service(repo).update_location("loc_1", body, tenant_key=TENANT, role=TenantRole.LEAD)
 
         # GP-FR-017 (#2894): the stored 2 x 1 m bed has a long axis, so its orientation is derived, never the body's.
         assert repo.location_write == {
@@ -162,7 +164,7 @@ class TestUpdateLocation:
         repo.location = repo.location.model_copy(update={"geometry": None, "bbox": None})
         body = Location(name="Beet", site_key="site_1", area_m2=4.5)
 
-        _service(repo).update_location("loc_1", body, tenant_key=TENANT)
+        _service(repo).update_location("loc_1", body, tenant_key=TENANT, role=TenantRole.LEAD)
 
         written = repo.written[0]
         assert isinstance(written, Location)

@@ -62,11 +62,29 @@ class TestSite:
         assert repo.update_site.call_args.kwargs == {"write_soil_water_capacity_default": True}
         assert repo.update_site.call_args.args[1].soil_water_capacity_default_mm_per_dm == value
 
+    @pytest.mark.parametrize("role", [TenantRole.GROWER, TenantRole.VIEWER, None], ids=["grower", "viewer", "none"])
+    def test_below_the_lead_the_sent_stored_value_is_never_written(
+        self, repo: MagicMock, role: TenantRole | None
+    ) -> None:
+        """Security review: the unchanged copy passes the gate, but writing it would revert a parallel lead change."""
+        body = Site(name="Garten 2", type="outdoor", **{_FIELD: 8.0})
+
+        SiteService(repo).update_site("s1", body, tenant_key=OWN, role=role)
+
+        assert repo.update_site.call_args.kwargs == {"write_soil_water_capacity_default": False}
+
 
 class TestLocation:
-    def _put(self, repo: MagicMock, *, keep: bool, rain_exposed: bool | None = None) -> None:
+    def _put(
+        self,
+        repo: MagicMock,
+        *,
+        keep: bool,
+        rain_exposed: bool | None = None,
+        role: TenantRole | None = TenantRole.LEAD,
+    ) -> None:
         body = Location(name="Beet", site_key="s1", area_m2=3.0, rain_exposed=rain_exposed)
-        SiteService(repo).update_location("loc1", body, tenant_key=OWN, role=TenantRole.LEAD, keep_rain_exposed=keep)
+        SiteService(repo).update_location("loc1", body, tenant_key=OWN, role=role, keep_rain_exposed=keep)
 
     def test_a_body_without_the_key_leaves_it_untouched(self, repo: MagicMock) -> None:
         self._put(repo, keep=True)
@@ -78,6 +96,15 @@ class TestLocation:
 
         assert "rain_exposed" not in repo.update_location.call_args.kwargs["untouched"]
         assert repo.update_location.call_args.args[1].rain_exposed is None
+
+    @pytest.mark.parametrize("role", [TenantRole.GROWER, TenantRole.VIEWER, None], ids=["grower", "viewer", "none"])
+    def test_below_the_lead_the_sent_stored_value_is_never_written(
+        self, repo: MagicMock, role: TenantRole | None
+    ) -> None:
+        """Security review: the unchanged copy passes the gate, but writing it would revert a parallel lead change."""
+        self._put(repo, keep=False, rain_exposed=True, role=role)
+
+        assert "rain_exposed" in repo.update_location.call_args.kwargs["untouched"]
 
 
 def test_the_repository_leaves_an_untouched_rain_override_out_of_the_written_document() -> None:

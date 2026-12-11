@@ -117,6 +117,7 @@ class SiteCreate(BaseModel):
         ge=MIN_SOIL_WATER_CAPACITY_MM_PER_DM,
         le=MAX_SOIL_WATER_CAPACITY_MM_PER_DM,
         allow_inf_nan=False,
+        strict=True,
         description=(
             "REQ-037 v1.6 (F-29): usable field capacity in mm per dm of root zone for every bed of the site whose "
             "substrate and soil texture give no value; 1 to 30, no preset. **Lead only**: a body that sets, changes "

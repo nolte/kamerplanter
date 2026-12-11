@@ -192,7 +192,9 @@ def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-ta
         if not site.key or site.gps_coordinates is None:
             skipped += 1
             continue
-        if site.tenant_key and not tenant_is_active(site.tenant_key):
+        # A site without a tenant has no owner to write a record for: every read and the upsert below are
+        # tenant-scoped and refuse the empty key, so it is skipped here rather than run into the fallback.
+        if not site.tenant_key or not tenant_is_active(site.tenant_key):
             skipped += 1
             continue
 
@@ -655,12 +657,20 @@ def _watering_depths(
 
 
 def _zone_efficiency(zones: IIrrigationZoneRepository, location: Location | None, tenant_key: str) -> float | None:
-    """The stored ``application_efficiency`` of the location's irrigation zone; ``None`` without zone or value."""
+    """The stored ``application_efficiency`` of the location's irrigation zone; ``None`` without zone or value.
+
+    Read as a projection, never as the zone model: a stored zone violating another field's pattern would raise a
+    ``ValidationError`` whose text carries the offending input (a Home Assistant entity id) into the site's error
+    log. A value that is not a number in ``(0, 1]`` is unreadable and counts as unknown.
+    """
     zone_key = location.irrigation_zone_key if location is not None else None
     if not zone_key or not tenant_key:
         return None
-    zone = zones.get_zone_by_key(zone_key, tenant_key=tenant_key)
-    return zone.application_efficiency if zone is not None else None
+    value = zones.zone_application_efficiency(zone_key, tenant_key=tenant_key)
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    efficiency = float(value)
+    return efficiency if 0.0 < efficiency <= 1.0 else None
 
 
 # ── Weather and species ─────────────────────────────────────────────────────────

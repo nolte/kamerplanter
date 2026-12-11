@@ -16,6 +16,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+import structlog.testing
 
 from app.common.enums import (
     GrowingMediumKind,
@@ -173,8 +174,20 @@ def task(monkeypatch: pytest.MonkeyPatch):
     deps.get_substrate_repo = lambda: substrate_repo  # type: ignore[attr-defined]
     deps.get_care_event_repo = lambda: state.care  # type: ignore[attr-defined]
     zone_repo = MagicMock()
+
+    def _zone_doc(key: str, tenant_key: str) -> dict[str, Any] | None:
+        """The stored zone document as the database holds it — a model, or a raw dict that need not validate."""
+        zone = state.zones.get(key)
+        doc = zone.model_dump(mode="json", by_alias=True) if isinstance(zone, IrrigationZone) else zone
+        return doc if doc is not None and doc.get("tenant_key") == tenant_key else None
+
+    # Like ``ArangoIrrigationZoneRepository``: the by-key read builds the model (and raises on a document that
+    # violates a field pattern), the projection hands back the one attribute unchecked.
     zone_repo.get_zone_by_key.side_effect = lambda key, *, tenant_key: (
-        zone if (zone := state.zones.get(key)) is not None and zone.tenant_key == tenant_key else None
+        IrrigationZone(**doc) if (doc := _zone_doc(key, tenant_key)) is not None else None
+    )
+    zone_repo.zone_application_efficiency.side_effect = lambda key, *, tenant_key: (
+        doc.get("application_efficiency") if (doc := _zone_doc(key, tenant_key)) is not None else None
     )
     deps.get_irrigation_zone_repo = lambda: zone_repo  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "app.common.dependencies", deps)
@@ -208,6 +221,18 @@ def _watering(day: date, **fields: Any) -> CareEvent:
         performed_at=datetime.combine(day, datetime.min.time(), tzinfo=UTC) + timedelta(hours=8),
         **fields,
     )
+
+
+# ── security review: a site without a tenant ─────────────────────────────────────
+
+
+def test_a_site_without_a_tenant_is_skipped_and_nothing_is_written(task) -> None:  # noqa: ANN001
+    module, state = task
+    state.site = {"type": "outdoor", "tenant_key": ""}
+    result = module.compute_irrigation_demand()
+    assert (result["errors"], result["written"], result["skipped"]) == (0, 0, 1)
+    assert (state.demands.upserts, state.demands.deleted) == ([], [])
+    state.run_repo.get_runs_at_site.assert_not_called()
 
 
 # ── acceptance-12: look-ahead ────────────────────────────────────────────────────
@@ -541,6 +566,51 @@ class TestWatering:
         today = state.demands.on(TODAY)
         assert (today.watering_credit_mm, today.balance_notes) == (4.5, [])
         assert today.store_end_mm == round(28.8 + 4.5 - today.etc_mm, 3)
+
+    def test_a_zone_with_an_invalid_entity_id_neither_aborts_the_run_nor_reaches_a_log(self, task) -> None:
+        """Security review: the efficiency is projected, so the zone's HA entity id never enters the task's path."""
+        module, state = task
+        entity_id = "sensor.Garden Flow Meter!"
+        state.zones = {
+            "z1": {
+                "_key": "z1",
+                "tenant_key": "t1",
+                "site_key": "site1",
+                "name": "Tropf",
+                "irrigation_type": IrrigationZoneType.DRIP.value,
+                "application_efficiency": 0.9,
+                "flow_rate_ha_entity_id": entity_id,
+            }
+        }
+        state.locations = {"loc1": _loam_bed(irrigation_zone_key="z1")}
+        state.care = InMemoryCareEvents([_watering(TODAY, quantity=10.0, unit="l")])
+        with structlog.testing.capture_logs() as logs:
+            result = module.compute_irrigation_demand()
+        assert result["errors"] == 0, result
+        assert state.demands.on(TODAY).watering_credit_mm == 4.5
+        assert logs, "the run logs its completion"
+        assert all(entity_id not in repr(entry) for entry in logs)
+
+    @pytest.mark.parametrize("stored", ["0.9", True, 1.5, 0, None], ids=["string", "bool", "above-1", "zero", "none"])
+    def test_an_unreadable_efficiency_counts_as_unknown(self, task, stored) -> None:  # noqa: ANN001
+        module, state = task
+        state.zones = {
+            "z1": {"_key": "z1", "tenant_key": "t1", "site_key": "site1", "application_efficiency": stored},
+        }
+        state.locations = {"loc1": _loam_bed(irrigation_zone_key="z1")}
+        state.care = InMemoryCareEvents([_watering(TODAY, quantity=5.0, unit="l_per_m2")])
+        _run(module, state)
+        today = state.demands.on(TODAY)
+        assert (today.watering_credit_mm, today.balance_notes) == (5.0, ["efficiency_unknown"])
+
+    def test_another_tenants_zone_counts_as_unknown(self, task) -> None:
+        module, state = task
+        state.zones = {"z1": {"_key": "z1", "tenant_key": "t2", "site_key": "site1", "application_efficiency": 0.5}}
+        state.locations = {"loc1": _loam_bed(irrigation_zone_key="z1")}
+        state.care = InMemoryCareEvents([_watering(TODAY, quantity=5.0, unit="l_per_m2")])
+        _run(module, state)
+        today = state.demands.on(TODAY)
+        assert (today.watering_credit_mm, today.balance_notes) == (5.0, ["efficiency_unknown"])
 
     def test_without_a_zone_the_depth_counts_uncut_and_is_noted(self, task) -> None:
         module, state = task

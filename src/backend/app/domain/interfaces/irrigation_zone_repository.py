@@ -27,6 +27,15 @@ class IIrrigationZoneRepository(ABC):
     def get_zone_by_key(self, key: IrrigationZoneKey, *, tenant_key: str) -> IrrigationZone | None: ...
 
     @abstractmethod
+    def zone_application_efficiency(self, key: IrrigationZoneKey, *, tenant_key: str) -> object:
+        """The raw stored ``application_efficiency`` of the tenant's zone; ``None`` when absent or foreign.
+
+        A projection of that one attribute (the soil-water balance needs nothing else): the zone document is not
+        validated, so none of its other fields — a Home Assistant entity id among them — reaches the caller or an
+        error text. The value is unchecked; the caller treats anything but a number in ``(0, 1]`` as unknown.
+        """
+
+    @abstractmethod
     def get_zone_or_raise(self, key: IrrigationZoneKey, *, tenant_key: str) -> IrrigationZone: ...
 
     @abstractmethod

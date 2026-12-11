@@ -181,6 +181,24 @@ class ArangoIrrigationZoneRepository(BaseArangoRepository[IrrigationZone], IIrri
         doc = next(cursor, None)
         return self._wrapped(doc) if doc is not None else None
 
+    def zone_application_efficiency(self, key: IrrigationZoneKey, *, tenant_key: str) -> object:
+        """The stored ``application_efficiency`` of the tenant's zone, projected; ``None`` when absent or foreign.
+
+        Only that one attribute leaves the database: the zone is never built as a model here, so a stored
+        document violating another field's pattern (``flow_rate_ha_entity_id``) cannot surface its value in a
+        ``ValidationError`` text. The value comes back unchecked — the caller decides what is readable.
+        """
+        self._require_tenant_key(tenant_key, "zone_application_efficiency")
+        cursor = cast(
+            "Cursor",
+            self._db.aql.execute(
+                f"{_ZONE_BY_KEY} RETURN {{ application_efficiency: z.application_efficiency }}",
+                bind_vars={"zones": f"{col.IRRIGATION_ZONES}/", "key": key, "tenant_key": tenant_key},
+            ),
+        )
+        row = next(cursor, None)
+        return row.get("application_efficiency") if isinstance(row, dict) else None
+
     def get_zone_or_raise(self, key: IrrigationZoneKey, *, tenant_key: str) -> IrrigationZone:
         zone = self.get_zone_by_key(key, tenant_key=tenant_key)
         if zone is None:

@@ -174,6 +174,16 @@ class TestSiteDefault:
     def test_outside_one_to_thirty_is_422(self, as_role, value) -> None:  # noqa: ANN001
         assert _put_site(as_role(TenantRole.LEAD), **{_FIELD: value}).status_code == 422
 
+    @pytest.mark.parametrize("value", ["12", True], ids=["string", "bool"])
+    def test_a_lax_number_is_422_and_nothing_is_written(self, as_role, repo: _Repo, value) -> None:  # noqa: ANN001
+        """Security review: the default is a strict number - no string, no bool coerced to one."""
+        lead = as_role(TenantRole.LEAD)
+        writes = repo.site_writes
+        assert _put_site(lead, **{_FIELD: value}).status_code == 422
+        refused = lead.post(f"{_BASE}/sites", json={"name": "Neu", "type": "outdoor", _FIELD: value})
+        assert refused.status_code == 422
+        assert repo.site_writes == writes
+
 
 # ── acceptance-10: the rain override of a location ───────────────────────────────
 
@@ -211,6 +221,27 @@ class TestRainOverride:
         grower = as_role(TenantRole.GROWER)
         assert _put_location(grower, area_m2=3.0, rain_exposed=False).status_code == 200
         assert _put_location(grower, area_m2=4.0).status_code == 200
+
+    @pytest.mark.parametrize("value", ["yes", 1, "true"], ids=["word", "int", "string-true"])
+    def test_a_lax_boolean_is_422_and_nothing_is_written(self, as_role, repo: _Repo, value) -> None:  # noqa: ANN001
+        """Security review: ``rain_exposed`` is strict - a lax ``"yes"`` or ``1`` is no silent ``true``."""
+        lead = as_role(TenantRole.LEAD)
+        writes = repo.location_writes
+        assert _put_location(lead, rain_exposed=value).status_code == 422
+        refused = lead.post(
+            f"{_BASE}/locations",
+            json={"name": "Frühbeet", "site_key": "site_own", "area_m2": 1.0, "rain_exposed": value},
+        )
+        assert refused.status_code == 422
+        assert repo.location_writes == writes
+
+    def test_a_grower_who_sends_the_stored_value_does_not_write_it(self, as_role, repo: _Repo) -> None:  # noqa: ANN001
+        """Security review: below the lead the unchanged copy is left out of the write (``untouched``)."""
+        _put_location(as_role(TenantRole.LEAD), rain_exposed=False)
+        stored = repo._locations["loc_own"]
+        repo._locations["loc_own"] = stored.model_copy(update={"rain_exposed": True})  # the lead's change since
+        _put_location(as_role(TenantRole.GROWER), area_m2=3.0, rain_exposed=True)
+        assert repo._locations["loc_own"].rain_exposed is True
 
     def test_a_grower_create_with_the_override_is_403(self, as_role) -> None:  # noqa: ANN001
         response = as_role(TenantRole.GROWER).post(

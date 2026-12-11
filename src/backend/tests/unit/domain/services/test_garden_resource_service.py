@@ -1006,6 +1006,13 @@ class TestTheRainOverride:
         stored, _revision = patch_location(service, rain_exposed=False, notes="unchanged override")
         assert (stored.rain_exposed, stored.notes) == (False, "unchanged override")
 
+    def test_a_grower_who_sends_the_stored_value_never_writes_the_column(self, world) -> None:
+        """Security review: the PATCH writes changed columns only, so the unchanged copy never reaches the store."""
+        service, repo, _ = world
+        patch_location(service, role=TenantRole.LEAD, rain_exposed=False)
+        patch_location(service, rain_exposed=False, notes="unchanged override")
+        assert repo.field_updates[-1] == ("bed", {"notes": "unchanged override"})
+
 
 class TestTheIrrigationZoneReference:
     """L1 of #2326: the zone is resolved under the caller's tenant and must belong to the location's site."""
