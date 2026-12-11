@@ -101,6 +101,43 @@ Der Vorschlag ist unverbindlich — du kannst beim Erfassen des Gießvorgangs je
 !!! tip "An Regentagen kann die Vorschlagsmenge auf 0 sinken"
     Hat es am Standort bereits ausreichend geregnet, kann der berechnete Bewässerungsbedarf für den Tag auf 0 fallen — Kamerplanter schlägt dann kein zusätzliches Gießen vor. Das wirkt sich auch auf die Gieß-Pflegeerinnerung aus, siehe [Pflegeerinnerungen: Warum eine Erinnerung ausbleiben kann](care-reminders.md#warum-eine-erinnerung-ausbleiben-kann).
 
+### Wie der Faktor Kc bestimmt wird {#kc-nach-pflanzentyp}
+
+Der Faktor **Kc** folgt dem **Pflanzentyp** der Art und der **Saisonstufe**, in der die Pflanze gerade steht. Kamerplanter kennt dreizehn Pflanzentypen (zum Beispiel Blattgemüse, Fruchtgemüse, Kürbisgewächse, Hülsenfrüchte, Erdbeere, Beerenstrauch, Obstbaum) und drei Stufen:
+
+| Saisonstufe | Wann | Wirkung |
+|---|---|---|
+| Anfang | Keimung, Sämling, Austrieb | niedriger Kc: wenig Blattfläche, wenig Verdunstung |
+| Hauptsaison | Wachstum, Blüte, Fruchtansatz | höchster Kc |
+| Spätsaison | Abreife einjähriger Kulturen, Seneszenz | Kc sinkt wieder; gerechnet wird mit dem Mittel aus Hauptsaison- und Endwert |
+
+Die Stufe ergibt sich aus der Wachstumsphase des Pflanzdurchlaufs. Kamerplanter geht die Quellen in dieser Reihenfolge durch und nimmt den ersten Wert, den es findet:
+
+1. ein Kc, der an der **Wachstumsphase** hinterlegt ist,
+2. ein Kc, der an der **Art** hinterlegt ist,
+3. der Tabellenwert für **Pflanzentyp und Saisonstufe**,
+4. ein Richtwert für die **Pflanzenkategorie** der Art (für Arten ohne Pflanzentyp),
+5. der allgemeine Richtwert 0,8.
+
+Zu jedem Tagesbedarf hält Kamerplanter fest, aus welcher dieser Quellen der Kc stammt, und vermerkt dazu bis zu drei Hinweise: dass die Saisonstufe **angenommen** wurde (Pflanzdurchlauf ohne Phase oder mit einer eigenen, unbekannten Phase — dann gilt die Hauptsaison), dass der Wert **nicht aus einer Quelle belegt** ist (Kräuter, Cannabis, Ziersträucher, Gründüngung, Kategorie- und allgemeiner Richtwert) und dass ein **Freiland-Kc** auf ein Gefäß angewendet wurde (Kübel, Regal, Container — dort verdunstet meist mehr als im Beet).
+
+!!! warning "Noch nicht implementiert"
+    Herkunft und Hinweise werden gespeichert, in der Oberfläche aber noch nicht angezeigt.
+
+**Wo die Typ-Tabelle nicht gilt**
+
+- **Zelt-Orte:** Steht der Pflanzdurchlauf in einem Zelt oder an einem Ort unterhalb eines Zelts (zum Beispiel ein Kübel im Zelt), rechnet Kamerplanter ohne die Typ-Tabelle — die Tabellenwerte gelten für Pflanzen unter freiem Himmel. Es bleibt bei Phasen-Kc, Art-Kc oder dem Kategorie-Richtwert.
+- **Ruhephasen:** In Winterruhe, Dormanz oder Trockenlagerung gibt es keinen Typ-Kc.
+- **Indoor-Standorte:** Für Zimmer, Fensterbank und Growzelt-Standorte berechnet Kamerplanter keinen Bewässerungsbedarf aus dem Wetter; dort gilt die phasenbasierte Menge.
+
+**Was sich gegenüber vorher ändert**
+
+Bisher rechnete jede Art das ganze Jahr mit einem einzigen Richtwert ihrer Kategorie. Mit Pflanzentyp und Saisonstufe verschiebt sich der Vorschlag vor allem hier:
+
+- **Beerensträucher** (Johannisbeere, Himbeere, Heidelbeere): deutlich **weniger Wasser am Anfang der Saison**, solange kaum Laub da ist.
+- **Obstbäume** (Apfel, Birne, Kirsche, Pflaume): **mehr Wasser in der Hauptsaison**.
+- Arten ohne Pflanzentyp (zum Beispiel Zimmerpflanzen, Stauden, Zwiebelblumen) rechnen unverändert mit dem Richtwert ihrer Kategorie.
+
 ---
 
 ## Häufige Fragen
