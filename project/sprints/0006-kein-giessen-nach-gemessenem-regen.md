@@ -5,7 +5,7 @@ started: 2026-12-10
 ended: null
 value_statement: Wer einen Regenmesser angebunden hat, wird nach bis zum morgendlichen Versand gemessenem Regen, der den Wasserbedarf deckt, nicht mehr ans Gießen erinnert – auch wenn die Prognose trocken war; die Erinnerung ist mit Vermerk verschoben.
 artifact_ref: null
-last_commit: dd3e0d9c04708cb7d06b54b212e3d9e078802e78
+last_commit: cc3b0d58686722ec0b3c91e90b7198509a050965
 roadmap_items: [R-27]
 features: [F-28, F-36, F-29, F-31, F-30]
 ---
@@ -91,6 +91,13 @@ sind `done`. `sprint-execute` hat F-29 auf `in_progress` gesetzt; der Sprint
 bleibt `active`, der Wertsatz ist unverändert. Vor dem ersten Code steht der
 REQ-037-Text aus F-29 `acceptance-1`. Nach F-29 startet F-31 nur auf Anweisung
 des Betreibers.
+
+**F-29 abgeschlossen am 2026-12-11.** Umgesetzt und als PR #3267 nach `develop`
+gemergt (`cc3b0d586`); alle zwölf Kriterien sind gegen diesen Baum belegt
+(Abschnitt „Abschluss 2026-12-11“ der Feature-Datei, mit den zwei
+Betreiberentscheidungen der Runde 10, den Lesarten der Umsetzung und dem, was
+nur durch Lesen belegt ist). Der Sprint bleibt `active`; F-31 startet nur auf
+Anweisung des Betreibers.
 
 Umsetzungsreihenfolge: **F-28 → F-36 → F-29 → F-31 → F-30**, seriell. Begründung aus den
 Abhängigkeiten der Feature-Dateien:
@@ -274,7 +281,7 @@ Vortags.
 
 - [F-28](../features/site-rain-sensor.md) — status: done
 - [F-36](../features/species-kc-plant-type-stage.md) — status: done
-- [F-29](../features/soil-water-balance.md) — status: in_progress
+- [F-29](../features/soil-water-balance.md) — status: done
 - [F-31](../features/water-balance-widget.md) — status: ready
 - [F-30](../features/rain-deferred-watering-reminder.md) — status: ready
 
