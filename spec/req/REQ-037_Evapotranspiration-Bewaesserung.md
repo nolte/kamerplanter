@@ -569,7 +569,7 @@ Die Leitung kann die Vorgabe je Ort überschreiben: `Location.rain_exposed` (`tr
 - **Abgeschlossener Tag:** der letzte Messwert des Tages („Regen gestern“ oder der zuletzt gelesene Stand), sonst die Prognose dieses Tages.
 - **Folgetag:** die Prognose.
 
-Die Herkunft steht je Tag am Datensatz (`rain_inputs[].origin`). ET₀ des laufenden Tages kommt unverändert aus der Wetterauswahl von F-28 (lokaler Tag des Standorts, sonst der nächstliegende). Ein `rainfall`-Pflegeereignis geht **nie** in die Bilanz ein, weder mit noch ohne Menge: Regen kommt allein aus dem Messwert oder der Prognose, sonst zählte er neben dem Regenmesser doppelt (REQ-053 GP-FR-113, §32.6 Pkt. 11).
+Die Herkunft steht je Tag am Datensatz (`rain_inputs[].origin`). Im Speicherpfad kommen ET₀ und Regen eines Bilanztags aus dem Wetter desselben Datums (dieselbe Auswahl gegen den lokalen Tag, also nach der Regel für abgeschlossene Tage, wenn der Bilanztag lokal schon vorbei ist); nur ohne Wetter dieses Datums gilt für ET₀ die Wetterauswahl von F-28 (lokaler Tag des Standorts, sonst der nächstliegende), die der Rückfall unverändert nutzt. Ein `rainfall`-Pflegeereignis geht **nie** in die Bilanz ein, weder mit noch ohne Menge: Regen kommt allein aus dem Messwert oder der Prognose, sonst zählte er neben dem Regenmesser doppelt (REQ-053 GP-FR-113, §32.6 Pkt. 11).
 
 **Effektiver Niederschlag.** Die Regel „bis 5 mm zählt alles, darüber zählen 80 % der gesamten Menge“ ist eine **hauseigene Regel ohne Quelle**. Bis Version 1.5 hieß sie hier „FAO-Faustregel“; FAO-56 enthält weder die 5-mm-Schwelle noch den Faktor 0,8 (Review §2 Parameter 5, §7 Nr. 5 und Nr. 13). Sie gilt **nur im Rückfall** ohne Kapazität. Im Speicher zählt Regen, gemessen wie vorhergesagt, **ungekürzt**; den Verlust regelt der Überlauf über die Kapazität (Review §7 Nr. 5). Damit ist auch die Regel für den effektiven Niederschlag bei gemessenem Regen beschrieben: Ein gemessener Wert wird im Speicher nicht gekürzt und im Rückfall wie ein vorhergesagter behandelt.
 
@@ -707,7 +707,7 @@ def compute_irrigation_demand() -> dict:
 Der Pseudocode zeigt den Datenfluss, nicht die Signaturen. Ablauf je Standort und Run:
 
 1. **Geltungsbereich.** Der Task nimmt die wetterrelevanten Standorttypen `outdoor`, `greenhouse` und `balcony` (§3.2); ein Run ohne Ort erreicht ihn nicht.
-2. **ET₀ und Kc des laufenden Tages** wie bisher: Wetter des lokalen Tages nach F-28, Kc nach §3.2.
+2. **ET₀ und Kc des laufenden Tages:** im Rückfall wie bisher das Wetter des lokalen Tages nach F-28; im Speicherpfad das Wetter des Bilanztags selbst (§3.1, „Regen je Bilanztag“), ohne solches das nach F-28. Kc nach §3.2.
 3. **Stufe bestimmen** (§3.1): Gefäß, erdlose Kultur, dann die Kapazitätskette.
 4. **Rückfall:** die Tagesbilanz mit dem gemessenen Regen des Vortags und dem Regen des laufenden Tages. Es entsteht **nur der Datensatz des laufenden Tages**; Orte im Rückfall bekommen keine Folgetage, ihr Bedarf entsteht je Tag neu. Ein Zieldatum aus einer Vorausrechnung gibt es für sie nicht (Betreiberentscheidung 2026-12-10, dritte Runde).
 5. **Speicherpfad:** Endstand des Vortags neu rechnen und festhalten, den laufenden Tag darauf aufsetzen, dann über den Horizont vorausrechnen.

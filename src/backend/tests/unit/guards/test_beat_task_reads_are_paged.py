@@ -69,6 +69,12 @@ _MCP_CAP = "MCP tool scan cap: the tool reports `truncated` to the agent when th
 #: window (bounded by construction), why only the newest rows are wanted, or why only
 #: the ``total`` is read.
 ALLOWED: dict[tuple[str, str], str] = {
+    # REQ-037 v1.6 (F-29): the soil-water balance reads the confirmed waterings of ONE location over two UTC days
+    # (yesterday and today) with ``_MAX_WATERINGS_READ`` (500) as the bound; a bed gets a handful a day. Reaching it
+    # is logged (``irrigation_demand_waterings_bound_reached``).
+    ("tasks/irrigation_tasks.py", "_watering_depths"): (
+        "two days of one location's watering confirmations, bounded at 500 rows; reaching the bound is logged"
+    ),
     # #3243: the aggregate-refresh catch-up takes at most CATCH_UP_BATCH outbox rows per run on purpose - each row
     # is a refresh that may take seconds - and leaves the rest to a later beat (5 minutes); a row it did not reach
     # stays in the outbox, nothing is dropped. The bound starves no row: never-tried rows are claimed first, then

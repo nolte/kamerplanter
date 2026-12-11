@@ -3,11 +3,17 @@
 The statements run against a recording fake (no database); what the AQL does on a server is the integration tier's.
 Pinned here, and mirrored by ``tests/support/soil_water_balance_doubles.py``:
 
-* "the latest demand" is bounded by ``on_or_before`` — a look-ahead day under a later date is never read;
+* "the latest demand" is bounded by ``on_or_before`` **and** skips look-ahead records — a following day that has
+  become today (before the day's computation, or while a site is skipped) is never read as the day's demand;
 * the start of the balance skips look-ahead records and reads strictly before the day;
-* the look-ahead delete removes look-ahead records after a day only, with both edge collections, in one transaction;
+* the look-ahead delete removes look-ahead records outside the kept days only (a following day whose date has
+  passed, a day beyond the horizon), with both edge collections, in one transaction;
 * the repository is full replace, so a ``None`` clears a stored value (a location leaving the store);
 * every read refuses the empty tenant.
+
+What the same AQL selects on a server — a look-ahead record dated today as the only or beside a real record of the
+day before, a record written before F-29 without the flag — is run in
+``tests/integration/test_irrigation_demand_lookahead_reads.py``.
 """
 
 from __future__ import annotations
@@ -42,6 +48,14 @@ class TestReads:
         assert "d.tenant_key == @tenant_key" in query
         assert bind["on_or_before"] == "2026-07-06"
 
+    def test_the_latest_for_a_run_skips_look_ahead_records(self) -> None:
+        """Review M1: a following day dated today must not be "today's demand"; a record without the flag counts."""
+        repo, db = _repo()
+        repo.get_latest_for_run("run1", "t1", on_or_before=DAY)
+        query = db.aql.execute.call_args.args[0]
+        filters = query[query.index("FILTER") : query.index("SORT")]
+        assert "d.is_lookahead != true" in filters  # ``!= true``: null (a pre-F-29 record) passes
+
     def test_the_start_skips_look_ahead_records(self) -> None:
         repo, db = _repo()
         repo.get_latest_actual_before("site1", "run1", "t1", before=DAY)
@@ -61,7 +75,7 @@ class TestReads:
         [
             lambda repo: repo.get_latest_for_run("run1", "", on_or_before=DAY),
             lambda repo: repo.get_latest_actual_before("site1", "run1", "", before=DAY),
-            lambda repo: repo.delete_lookahead_after("site1", "run1", "", after=DAY),
+            lambda repo: repo.delete_stale_lookahead("site1", "run1", "", keep_from=DAY, keep_to=DAY),
         ],
         ids=["latest", "actual-before", "delete"],
     )
@@ -105,16 +119,18 @@ def txn(monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
 
 
 class TestDeleteLookahead:
-    def test_removes_look_ahead_records_after_the_day_with_both_edges(self, txn) -> None:  # noqa: ANN001
+    def test_removes_look_ahead_records_outside_the_kept_days_with_both_edges(self, txn) -> None:  # noqa: ANN001
         factory, holder = txn
         fake = factory(["irrigation_demands/a", "irrigation_demands/b"])
         repo, _db = _repo()
 
-        assert repo.delete_lookahead_after("site1", "run1", "t1", after=DAY) == 2
+        assert repo.delete_stale_lookahead("site1", "run1", "t1", keep_from=DAY, keep_to=date(2026, 7, 9)) == 2
 
         select, edges_site, edges_run, remove = fake.statements
-        assert "d.demand_date > @after AND d.is_lookahead == true" in select[0]
-        assert select[1]["after"] == "2026-07-06"
+        assert "d.is_lookahead == true" in select[0]
+        # A past following day (review M1) and a day beyond the horizon both go; the kept days stay.
+        assert "(d.demand_date < @keep_from OR d.demand_date > @keep_to)" in select[0]
+        assert (select[1]["keep_from"], select[1]["keep_to"]) == ("2026-07-06", "2026-07-09")
         assert (edges_site[1]["@edges"], edges_run[1]["@edges"]) == (col.HAS_IRRIGATION_DEMAND, col.DEMAND_FOR_RUN)
         assert edges_site[1]["ids"] == ["irrigation_demands/a", "irrigation_demands/b"]
         assert "REMOVE PARSE_IDENTIFIER(doc_id).key IN @@collection" in remove[0]
@@ -124,5 +140,5 @@ class TestDeleteLookahead:
         factory, _holder = txn
         fake = factory([])
         repo, _db = _repo()
-        assert repo.delete_lookahead_after("site1", "run1", "t1", after=DAY) == 0
+        assert repo.delete_stale_lookahead("site1", "run1", "t1", keep_from=DAY, keep_to=DAY) == 0
         assert len(fake.statements) == 1

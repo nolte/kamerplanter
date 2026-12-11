@@ -295,10 +295,17 @@ def watering_depth_mm(
 ) -> float | None:
     """The depth in mm one watering confirmation applied, before the zone's efficiency; ``None`` = no usable amount.
 
-    ``quantity_total`` in litres when present, else ``quantity`` by its ``unit`` (litres and millilitres over the
-    location's area, ``l_per_m2`` directly as mm). A quantity in a unit that is no amount of water counts like a
-    confirmation without a quantity (``None``).
+    ``quantity`` by its ``unit`` first: an area dose (``l_per_m2``) is the depth itself (1 l/m² = 1 mm), so neither
+    the ``quantity_total`` the care log derived from it nor today's area of the location enters; litres and
+    millilitres go over the location's area. ``quantity_total`` in litres is only the fallback for a confirmation
+    whose own quantity is no amount of water. A confirmation with neither counts like one without a quantity
+    (``None``).
     """
+    if quantity is not None and unit is not None and math.isfinite(quantity):
+        if unit in _DEPTH_UNITS:
+            return max(0.0, quantity)
+        if unit in _LITRES_PER_UNIT:
+            return max(0.0, quantity * _LITRES_PER_UNIT[unit] / area_m2)
     if (
         quantity_total is not None
         and quantity_total_unit is not None
@@ -306,12 +313,6 @@ def watering_depth_mm(
         and math.isfinite(quantity_total)
     ):
         return max(0.0, quantity_total * _LITRES_PER_UNIT[quantity_total_unit] / area_m2)
-    if quantity is None or unit is None or not math.isfinite(quantity):
-        return None
-    if unit in _DEPTH_UNITS:
-        return max(0.0, quantity)
-    if unit in _LITRES_PER_UNIT:
-        return max(0.0, quantity * _LITRES_PER_UNIT[unit] / area_m2)
     return None
 
 

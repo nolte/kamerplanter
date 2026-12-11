@@ -519,8 +519,8 @@ class WateringService:
         for run in runs:
             if not run.key:
                 continue
-            # Up to today (UTC) only: the soil-water balance stores its look-ahead days under later dates
-            # (REQ-037 §3.3), and a following day is never "the latest demand".
+            # Up to today (UTC) only, and never a look-ahead record (REQ-037 §3.3): a following day is no
+            # "latest demand", not even once its date has become today and the day's computation has not run.
             demand = self._irrigation_demand_repo.get_latest_for_run(run.key, tenant_key, on_or_before=today_utc())
             if demand is None:
                 continue

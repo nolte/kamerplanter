@@ -90,6 +90,7 @@ class ArangoIrrigationDemandRepository(BaseArangoRepository[IrrigationDemand], I
                 """
             FOR d IN @@collection
               FILTER d.run_key == @run_key AND d.tenant_key == @tenant_key AND d.demand_date <= @on_or_before
+                 AND d.is_lookahead != true
               SORT d.demand_date DESC
               LIMIT 1
               RETURN d
@@ -132,7 +133,9 @@ class ArangoIrrigationDemandRepository(BaseArangoRepository[IrrigationDemand], I
         docs = [IrrigationDemand(**self._from_doc(doc)) for doc in cursor]
         return docs[0] if docs else None
 
-    def delete_lookahead_after(self, site_key: str, run_key: str, tenant_key: str, *, after: date) -> int:
+    def delete_stale_lookahead(
+        self, site_key: str, run_key: str, tenant_key: str, *, keep_from: date, keep_to: date
+    ) -> int:
         self._require_tenant_key(tenant_key, "irrigation_demand_delete_lookahead")
         with stream_transaction(self._db, write=_LOOKAHEAD_DELETE_WRITE, entity="irrigation_demand") as txn:
             ids = [
@@ -143,7 +146,8 @@ class ArangoIrrigationDemandRepository(BaseArangoRepository[IrrigationDemand], I
                         """
                         FOR d IN @@collection
                           FILTER d.tenant_key == @tenant_key AND d.site_key == @site_key AND d.run_key == @run_key
-                             AND d.demand_date > @after AND d.is_lookahead == true
+                             AND d.is_lookahead == true
+                             AND (d.demand_date < @keep_from OR d.demand_date > @keep_to)
                           RETURN d._id
                         """,
                         bind_vars={
@@ -151,7 +155,8 @@ class ArangoIrrigationDemandRepository(BaseArangoRepository[IrrigationDemand], I
                             "tenant_key": tenant_key,
                             "site_key": site_key,
                             "run_key": run_key,
-                            "after": after.isoformat(),
+                            "keep_from": keep_from.isoformat(),
+                            "keep_to": keep_to.isoformat(),
                         },
                     ),
                 )

@@ -70,7 +70,7 @@ _READERS: dict[str, tuple[str, str]] = {
     "app/domain/services/plant_instance_service.py:PlantInstanceService._spawn_pup": (_RESOLVES, ""),
     # create_plan and its dry run (preview_plan, MCP #2776) share the check.
     "app/domain/services/succession_plan_service.py:SuccessionPlanService._checked_new_plan": (_RESOLVES, ""),
-    "app/tasks/irrigation_tasks.py:_resolve_species_kc": (_RESOLVES, ""),
+    "app/tasks/irrigation_tasks.py:_run_species": (_RESOLVES, ""),
     "app/api/v1/overwintering_profiles/tenant_router.py:auto_generate_overwintering_profile": (_RESOLVES, ""),
     "app/api/v1/plant_instances/tenant_router.py:_to_response": (_RESOLVES, ""),
     "app/api/v1/planting_runs/tenant_router.py:get_phase_timeline": (_RESOLVES, ""),

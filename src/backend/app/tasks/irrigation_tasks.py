@@ -15,10 +15,13 @@ Then the run's location decides the path (REQ-037 §3.1, :mod:`app.domain.engine
 * **Store path** — the location has a store capacity (substrate × fill depth of a raised bed, soil texture, site
   default). Every computation first recomputes the end level of the previous UTC day from that day's stored start
   level, its completed-day rain, its confirmed watering and its stored ETc, writes it back, starts today from it,
-  and computes ``IRRIGATION_DEMAND_HORIZON_DAYS`` following days ahead as look-ahead records.
+  and computes ``IRRIGATION_DEMAND_HORIZON_DAYS`` following days ahead as look-ahead records. ET₀ and rain of
+  every balance day come from the weather of that day's own date (F-28's per-day choice against the local day).
 * **Fallback** — vessel, soilless culture or no capacity: today's single-day balance as before F-29, with the
   measured rain of the completed previous day added to today's rain and the house rule on the sum. Only today's
   record; look-ahead records a former store path left behind are deleted.
+
+Look-ahead records whose date has passed are deleted on every run; no reader takes one as a day's demand.
 
 The record of a day is keyed by its UTC date (``demand_date``). One failing site never aborts the cross-tenant run.
 Indoor sites are intentionally skipped — their watering stays interval-based (REQ-022). The read/write path is
@@ -115,7 +118,8 @@ class _SiteDay:
     #: The balance day: UTC today.
     today: date
     now: datetime
-    #: F-28's choice of the weather today's ET₀ is computed from (the site's local day, else the nearest).
+    #: F-28's choice of the weather of the site's local day, else of the nearest: the fallback's ET₀ and rain; the
+    #: store path uses it for today's ET₀ only when there is no weather of the balance day's own date.
     weather: DailyWeather
     et0: Et0Result
     horizon_days: int
@@ -294,8 +298,10 @@ def _materialise_for_run(
     if not context.capacity.has_store:
         repos.demand.upsert(_fallback_record(site_day, context, calculator))
         # A location that left the store keeps no following days (REQ-037 §3.3): they are deleted, not left
-        # standing as if they were still valid.
-        repos.demand.delete_lookahead_after(site.key, run.key, site.tenant_key, after=site_day.today)
+        # standing as if they were still valid. Today's record was just rewritten as an actual one.
+        repos.demand.delete_stale_lookahead(
+            site.key, run.key, site.tenant_key, keep_from=site_day.today, keep_to=site_day.today
+        )
         return 1
     return _store_path(site_day, context, calculator, repos)
 
@@ -307,8 +313,14 @@ def _capacity(
     species: Species | None,
     substrate_repo: ISubstrateRepository,
 ) -> CapacityResolution:
-    """The capacity chain of the run's location (REQ-037 §3.1) with the inputs read from the records."""
-    profile = location.soil_profile if location is not None else None
+    """The capacity chain of the run's location (REQ-037 §3.1) with the inputs read from the records.
+
+    A run without a location has no store: without a place there is neither an area nor a watering confirmation, so
+    the site default does not make one up — the run computes in the fallback with the reason ``no_capacity``.
+    """
+    if location is None:
+        return CapacityResolution(tier="fallback", fallback_reason="no_capacity")
+    profile = location.soil_profile
     substrate = (
         _visible_substrate(substrate_repo, profile.substrate_key, site.tenant_key)
         if profile is not None and profile.substrate_key
@@ -316,9 +328,9 @@ def _capacity(
     )
     return resolve_capacity(
         scope=scope,
-        location_type_key=location.location_type_key if location is not None else "",
-        height_m=location.height_m if location is not None else None,
-        irrigation_system=location.irrigation_system if location is not None else None,
+        location_type_key=location.location_type_key,
+        height_m=location.height_m,
+        irrigation_system=location.irrigation_system,
         growing_medium_kind=profile.growing_medium_kind if profile is not None else None,
         soil_texture=profile.soil_texture if profile is not None else None,
         substrate_type=substrate.type if substrate is not None else None,
@@ -498,8 +510,10 @@ def _store_path(
             )
         )
         written += 1
-    repos.demand.delete_lookahead_after(
-        site.key, run.key, site.tenant_key, after=today + timedelta(days=site_day.horizon_days)
+    # Following days beyond the horizon, and following days whose date has passed without being computed as an
+    # actual day (a site skipped since), are removed; today's record was just rewritten as an actual one.
+    repos.demand.delete_stale_lookahead(
+        site.key, run.key, site.tenant_key, keep_from=today, keep_to=today + timedelta(days=site_day.horizon_days)
     )
     return written
 
@@ -526,16 +540,26 @@ def _today_plan(
     waterings: dict[date, list[float | None]],
     efficiency: float | None,
 ) -> _DayPlan:
-    """Today: ET₀ from F-28's choice (unchanged), the rain of today's own date, today's watering."""
+    """Today, the balance day T (UTC): ET₀ and rain from the weather of date T, and today's watering.
+
+    ET₀ and rain of one balance day come from the same date (REQ-037 §3.1): the per-day choice of F-28 for T against
+    the site's local day, so a T the site has already finished locally (22:00 UTC in Europe/Berlin) takes the rule
+    for completed days. Only without weather for T, or without both temperatures, ET₀ stays F-28's choice for the
+    local day — the one the fallback computes with.
+    """
     today = site_day.today
-    etc = calculator.calculate_water_balance(et0_mm=site_day.et0.et0_mm, crop_coefficient_kc=context.demand_kc.kc)
-    rain = rain_input_of(site_day.daily(today), day=today, exposed=context.exposed) or gap_rain_input(
-        today, exposed=context.exposed
-    )
+    daily = site_day.daily(today)
+    weather = daily.weather if daily is not None else None
+    if weather is not None and weather.temp_min_c is not None and weather.temp_max_c is not None:
+        et0, source = _et0_of(calculator, site_day.latitude, weather), weather.source
+    else:
+        et0, source = site_day.et0, site_day.weather.weather.source
+    etc = calculator.calculate_water_balance(et0_mm=et0.et0_mm, crop_coefficient_kc=context.demand_kc.kc)
+    rain = rain_input_of(daily, day=today, exposed=context.exposed) or gap_rain_input(today, exposed=context.exposed)
     return _DayPlan(
         day=today,
-        et0=site_day.et0,
-        source=site_day.weather.weather.source,
+        et0=et0,
+        source=source,
         etc_mm=etc.etc_mm,
         rain=rain,
         credit=watering_credit(waterings.get(today, []), efficiency=efficiency),
@@ -605,6 +629,11 @@ def _watering_depths(
         offset=0,
         limit=_MAX_WATERINGS_READ,
     )
+    if len(rows) >= _MAX_WATERINGS_READ:
+        # Never reached by a bed in practice; said out loud rather than cut silently (NFR-007).
+        logger.warning(
+            "irrigation_demand_waterings_bound_reached", location_key=location.key, bound=_MAX_WATERINGS_READ
+        )
     depths: dict[date, list[float | None]] = defaultdict(list)
     for row in rows:
         event = row.event

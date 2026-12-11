@@ -2,9 +2,10 @@
 
 ``InMemoryIrrigationDemandRepo`` behaves like ``ArangoIrrigationDemandRepository``: one record per
 ``(tenant, site, run, demand_date)``, an upsert **replaces the whole record** (the repository is full replace, so a
-``None`` clears a stored value), ``get_latest_actual_before`` skips look-ahead records, and
-``delete_lookahead_after`` removes look-ahead records only. The AQL of each of those reads is pinned against the
-real class in ``tests/unit/data_access/arango/test_irrigation_demand_repository.py``.
+``None`` clears a stored value), ``get_latest_for_run`` and ``get_latest_actual_before`` skip look-ahead records, and
+``delete_stale_lookahead`` removes look-ahead records outside the kept window only. The AQL of each of those reads is
+pinned against the real class in ``tests/unit/data_access/arango/test_irrigation_demand_repository.py`` and run on
+ArangoDB in ``tests/integration/test_irrigation_demand_lookahead_reads.py``.
 
 ``InMemoryCareEvents`` answers ``list_events`` with the filter semantics of the care-event repository: location,
 category, the ``performed_at`` window (both ends inclusive), voided events left out on ``exclude_voided``,
@@ -44,7 +45,10 @@ class InMemoryIrrigationDemandRepo(IIrrigationDemandRepository):
         found = [
             d
             for d in self.rows.values()
-            if d.run_key == run_key and d.tenant_key == tenant_key and d.demand_date <= on_or_before
+            if d.run_key == run_key
+            and d.tenant_key == tenant_key
+            and d.demand_date <= on_or_before
+            and not d.is_lookahead
         ]
         return max(found, key=lambda d: d.demand_date, default=None)
 
@@ -60,12 +64,14 @@ class InMemoryIrrigationDemandRepo(IIrrigationDemandRepository):
         ]
         return max(found, key=lambda d: d.demand_date, default=None)
 
-    def delete_lookahead_after(self, site_key: str, run_key: str, tenant_key: str, *, after: date) -> int:
+    def delete_stale_lookahead(
+        self, site_key: str, run_key: str, tenant_key: str, *, keep_from: date, keep_to: date
+    ) -> int:
         gone = [
             key
             for key, d in self.rows.items()
             if (d.tenant_key, d.site_key, d.run_key) == (tenant_key, site_key, run_key)
-            and d.demand_date > after
+            and not keep_from <= d.demand_date <= keep_to
             and d.is_lookahead
         ]
         for key in gone:

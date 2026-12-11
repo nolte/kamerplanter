@@ -388,6 +388,7 @@ class ArangoIrrigationZoneRepository(BaseArangoRepository[IrrigationZone], IIrri
                 FOR d IN @@demands
                     FILTER d.tenant_key == @tenant_key AND d.site_key == @site_key
                         AND d.demand_date >= @from_date AND d.demand_date <= @on_date AND d.run_key != null
+                        AND d.is_lookahead != true
                     LET run = DOCUMENT(CONCAT(@runs, d.run_key))
                     FILTER run != null AND run.tenant_key == @tenant_key AND run.location_key IN @location_keys
                     RETURN {

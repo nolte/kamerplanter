@@ -424,8 +424,12 @@ class TestWatering:
     @pytest.mark.parametrize(
         ("quantity", "unit", "total", "total_unit", "area", "depth"),
         [
-            (None, None, 20.0, "l", 2.0, 10.0),  # quantity_total wins
             (5.0, "l_per_m2", None, None, 2.0, 5.0),  # 1 l/m² = 1 mm
+            # Review L5: an area dose is the depth itself — not the total the care log derived from it (over the
+            # area at write time, 3 m²) divided by today's area.
+            (5.0, "l_per_m2", 15.0, "l", 2.0, 5.0),
+            (None, None, 20.0, "l", 2.0, 10.0),  # quantity_total only as the fallback
+            (3.0, "kg", 20.0, "l", 2.0, 10.0),  # a quantity that is no water: the total in litres
             (10.0, "l", None, None, 2.0, 5.0),
             (2000.0, "ml", None, None, 1.0, 2.0),
             (3.0, "kg", None, None, 1.0, None),  # no amount of water: like no quantity

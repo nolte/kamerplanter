@@ -159,6 +159,7 @@ def task(monkeypatch: pytest.MonkeyPatch):
         )
     ]
     run_repo.get_entries.return_value = []
+    state.run_repo = run_repo
     deps.get_planting_run_repo = lambda: run_repo  # type: ignore[attr-defined]
     deps.get_species_repo = MagicMock()  # type: ignore[attr-defined]
     lifecycle_repo = MagicMock()
@@ -383,12 +384,26 @@ class TestPreviousDayAndIdempotency:
         assert state.demands.days()[0] == TODAY - timedelta(days=3)
         assert TODAY - timedelta(days=1) not in state.demands.days()
 
-    def test_a_past_look_ahead_record_is_not_a_start(self, task) -> None:
+    def test_a_past_look_ahead_record_is_not_a_start_and_is_deleted(self, task) -> None:
         module, state = task
         lookahead = _store(YESTERDAY, start=10.0, end=5.0, etc=5.0, is_lookahead=True)
         state.demands = InMemoryIrrigationDemandRepo([lookahead])
         _run(module, state)
         assert state.demands.on(TODAY).store_start_mm == 28.8
+        # Review M1: a following day whose date has passed was never computed as an actual day; it goes.
+        assert YESTERDAY not in state.demands.days()
+
+    def test_the_fallback_deletes_a_passed_look_ahead_record_too(self, task) -> None:
+        module, state = task
+        state.locations = {"loc1": _location()}
+        state.demands = InMemoryIrrigationDemandRepo(
+            [
+                _store(TODAY - timedelta(days=2), start=30.0, end=26.0, etc=4.0),
+                _store(YESTERDAY, start=10.0, end=5.0, etc=5.0, is_lookahead=True),
+            ]
+        )
+        _run(module, state)
+        assert state.demands.days() == [TODAY - timedelta(days=2), TODAY]  # the actual record stays
 
     def test_after_a_fallback_day_the_store_starts_at_the_threshold(self, task) -> None:
         module, state = task
@@ -559,17 +574,22 @@ class TestWatering:
         assert state.demands.on(TODAY).balance_notes == []
 
     def test_an_allocated_zone_round_counts_like_a_measured_one(self, task) -> None:
+        # What ``IrrigationZoneService.log_watering`` writes per bed: the bed's share in litres, no total.
+        module, state = task
+        state.care = InMemoryCareEvents([_watering(TODAY, quantity=4.0, unit="l", allocation="by_area")])
+        _run(module, state)
+        # 4 l / 2 m² = 2 mm, uncut without a zone efficiency.
+        today = state.demands.on(TODAY)
+        assert (today.watering_credit_mm, today.balance_notes) == (2.0, ["efficiency_unknown"])
+
+    def test_an_area_dose_counts_as_its_depth_whatever_the_area_today(self, task) -> None:
+        # The care log derived 15 l from 5 l/m² over the 3 m² the bed had then; it has 2 m² today. 5 l/m² = 5 mm.
         module, state = task
         state.care = InMemoryCareEvents(
-            [
-                _watering(
-                    TODAY, quantity=4.0, unit="l", quantity_total=12.0, quantity_total_unit="l", allocation="by_area"
-                )
-            ]
+            [_watering(TODAY, quantity=5.0, unit="l_per_m2", quantity_total=15.0, quantity_total_unit="l")]
         )
         _run(module, state)
-        # quantity_total in litres wins: 12 l / 2 m² = 6 mm.
-        assert state.demands.on(TODAY).watering_credit_mm == 6.0
+        assert state.demands.on(TODAY).watering_credit_mm == 5.0
 
     def test_yesterdays_watering_enters_yesterdays_recomputation(self, task) -> None:
         module, state = task
@@ -697,6 +717,89 @@ class TestSoillessAtTaskLevel:
         today = state.demands.on(TODAY)
         assert (today.balance_tier, today.capacity_mm) == ("substrate_volume", 60.0)
         assert len(state.demands.days()) == 4
+
+
+# ── review L7: a run without a location ──────────────────────────────────────────
+
+
+class TestARunWithoutALocation:
+    def test_it_computes_in_the_fallback_although_the_site_has_a_default(self, task) -> None:
+        # Without a place there is neither an area nor a watering confirmation: no store from the site default.
+        module, state = task
+        state.site = {"type": "outdoor", "soil_water_capacity_default_mm_per_dm": 10.0}
+        state.run_repo.get_runs_at_site.return_value = [
+            PlantingRun(
+                _key="run1", tenant_key="t1", name="Run", run_type=PlantingRunType.MONOCULTURE, current_phase_key="p1"
+            )
+        ]
+        result = _run(module, state)
+
+        assert result["written"] == 1
+        record = state.demands.on(TODAY)
+        assert (record.balance_tier, record.fallback_reason, record.capacity_mm) == ("fallback", "no_capacity", None)
+        assert state.demands.days() == [TODAY]
+
+
+# ── review L1: ET₀ of the balance day comes from its own date ────────────────────
+
+
+class TestTheBalanceDayTakesTheWeatherOfItsOwnDate:
+    """Europe/Berlin at 22:30 UTC: the site's local day is already T+1, the record is UTC day T.
+
+    F-28's choice for the local day is the weather of T+1. The store path computes record T from the weather of T —
+    ET₀ and rain of one balance day from one date —, and tomorrow's recomputation of T keeps exactly that ETc.
+    """
+
+    LATE = datetime(2026, 7, 6, 22, 30, tzinfo=UTC)
+
+    @staticmethod
+    def _et0(day: date) -> float:
+        offset = (day - TODAY).days
+        return (
+            EvapotranspirationCalculator()
+            .calculate_et0(
+                latitude_deg=52.5,
+                day_of_year=day.timetuple().tm_yday,
+                temp_min_c=14.0,
+                temp_max_c=24.0 + offset,
+                humidity_percent=60.0,
+                wind_speed_kmh=10.0,
+                solar_radiation_mj_m2=None,
+            )
+            .et0_mm
+        )
+
+    def test_record_t_carries_the_et0_of_t_and_the_recomputed_day_before_keeps_it(self, task) -> None:
+        module, state = task
+        state.site = {"type": "outdoor", "timezone": "Europe/Berlin"}
+        state.forecasts = InMemoryWeatherForecastRepo([*_week(), _forecast(TODAY + timedelta(days=4), temp_max=28.0)])
+        state.now = self.LATE
+        tomorrow = TODAY + timedelta(days=1)
+        assert self._et0(TODAY) != self._et0(tomorrow)  # the two dates are told apart
+
+        _run(module, state)
+        first = state.demands.on(TODAY)
+        assert (first.et0_mm, first.etc_mm) == (self._et0(TODAY), round(self._et0(TODAY), 3))
+        assert first.is_lookahead is False
+
+        state.now = self.LATE + timedelta(days=1)
+        _run(module, state)
+        recomputed, today = state.demands.on(TODAY), state.demands.on(tomorrow)
+        assert (recomputed.et0_mm, recomputed.etc_mm) == (first.et0_mm, first.etc_mm)
+        assert recomputed.store_end_mm == round(first.store_start_mm - first.etc_mm, 3)
+        assert (today.et0_mm, today.is_lookahead) == (self._et0(tomorrow), False)
+        assert today.store_start_mm == recomputed.store_end_mm
+
+    def test_without_weather_of_t_today_keeps_f28s_choice(self, task) -> None:
+        module, state = task
+        state.site = {"type": "outdoor", "timezone": "Europe/Berlin"}
+        state.forecasts = InMemoryWeatherForecastRepo([_forecast(TODAY + timedelta(days=offset)) for offset in (1, 2)])
+        state.now = self.LATE
+        _run(module, state)
+        record, f28 = state.demands.on(TODAY), state.demands.on(TODAY + timedelta(days=1))
+        # No record of T: T's ET₀ is the local day's (T+1) — the same calculation as the following day's own.
+        assert record.et0_mm == f28.et0_mm
+        assert record.rain_inputs == [RainInput(day=TODAY, amount_mm=0.0, origin="gap", credited=True)]
 
 
 # ── acceptance-7: the fallback result of today stays ─────────────────────────────

@@ -7,7 +7,12 @@ Two worked examples with a store of C = 48 mm (loam, 30 cm) on a 2 m² bed, each
 
 The zone reads ``net_demand_mm`` × ``area_m2`` per bed (``bed_demands`` → :func:`zone_demand`); the ET volume reads the
 run's ``recommended_volume_liters`` (``WateringService._latest_irrigation_demand_ml``) and splits it over the plants.
-A look-ahead record of tomorrow is never "the latest demand".
+
+These are the numbers. That a look-ahead record is never read as the day's demand — also one dated **today** —
+is decided by the statements of ``get_latest_for_run`` and ``bed_demands``; they are pinned in
+``tests/unit/data_access/arango/`` and run on ArangoDB, through ``IrrigationZoneService.zone_status`` and the
+``by_demand`` round, in ``tests/integration/test_irrigation_demand_lookahead_reads.py``. The in-memory double here
+mirrors that rule.
 """
 
 from __future__ import annotations
@@ -120,8 +125,12 @@ class TestEtWateringVolume:
     def test_the_runs_litres_split_over_its_two_plants(self, example, ml) -> None:  # noqa: ANN001
         assert _volume_ml(InMemoryIrrigationDemandRepo([_record(**example)])) == pytest.approx(ml)
 
-    def test_a_look_ahead_day_is_never_the_latest_demand(self) -> None:
+    def test_a_look_ahead_day_dated_today_is_never_the_latest_demand(self) -> None:
+        # Yesterday's following day carries today's date until today's computation runs.
         demands = InMemoryIrrigationDemandRepo(
-            [_record(**WITHOUT_DEMAND), _record(start=10.0, etc=5.0, day_offset=1, lookahead=True)]
+            [_record(**WITHOUT_DEMAND, day_offset=-1), _record(start=10.0, etc=5.0, lookahead=True)]
         )
         assert _volume_ml(demands) == 0.0
+
+    def test_a_look_ahead_day_dated_today_alone_gives_no_volume(self) -> None:
+        assert _volume_ml(InMemoryIrrigationDemandRepo([_record(start=10.0, etc=5.0, lookahead=True)])) is None

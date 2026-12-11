@@ -15,9 +15,11 @@ class IIrrigationDemandRepository(ABC):
 
     @abstractmethod
     def get_latest_for_run(self, run_key: str, tenant_key: str, *, on_or_before: date) -> IrrigationDemand | None:
-        """The most recent demand of a planting run dated *on_or_before* (UTC today), or ``None``.
+        """The most recent actual demand of a planting run dated *on_or_before* (UTC today), or ``None``.
 
-        The bound keeps a following day of the look-ahead (REQ-037 §3.3) out: it is stored under a later date.
+        A look-ahead record (REQ-037 §3.3, ``is_lookahead == true``) is never "the latest demand", whatever its date:
+        the bound keeps the following days out, the flag keeps out a following day that has become today before the
+        day's computation ran (or while a site is skipped). A record written before F-29 has no flag and is read.
         """
 
     @abstractmethod
@@ -30,8 +32,11 @@ class IIrrigationDemandRepository(ABC):
         """
 
     @abstractmethod
-    def delete_lookahead_after(self, site_key: str, run_key: str, tenant_key: str, *, after: date) -> int:
-        """Remove the run's look-ahead records dated after *after*, with their edges; returns how many went.
+    def delete_stale_lookahead(
+        self, site_key: str, run_key: str, tenant_key: str, *, keep_from: date, keep_to: date
+    ) -> int:
+        """Remove the run's look-ahead records dated before *keep_from* or after *keep_to*, with their edges.
 
-        A location that leaves the store keeps no following days, and a shorter horizon keeps none beyond it.
+        Returns how many went. A following day whose date has passed is stale (it was never computed as an actual
+        day); a location that leaves the store keeps no following days, and a shorter horizon keeps none beyond it.
         """
