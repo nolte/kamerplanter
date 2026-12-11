@@ -401,6 +401,19 @@ class TestKcSourceAndNotes:
         )
         assert (demand.kc_used, demand.kc_source, demand.kc_notes) == (0.5, "species", [])
 
+    def test_a_phase_kc_on_a_custom_phase_carries_no_stage_note(self, task_module):
+        # The stage of a self-made phase would be assumed, but the Kc is the phase's own: neither the
+        # "stage assumed" nor the "unsourced" note belongs on the record (the type row ``herb`` has no source).
+        module, deps = task_module
+        demand = _demand(
+            module,
+            deps,
+            runs=[_run(phase="gp1")],
+            growth_phases={"gp1": _legacy_phase("my_own_phase", 1.3)},
+            species=_species(kc_plant_type=KcPlantType.HERB),
+        )
+        assert (demand.kc_used, demand.kc_source, demand.kc_notes) == (1.3, "phase", [])
+
     def test_the_global_default_is_unsourced(self, task_module):
         module, deps = task_module
         demand = _demand(module, deps)

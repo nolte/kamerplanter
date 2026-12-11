@@ -5,7 +5,7 @@ started: 2026-12-10
 ended: null
 value_statement: Wer einen Regenmesser angebunden hat, wird nach bis zum morgendlichen Versand gemessenem Regen, der den Wasserbedarf deckt, nicht mehr ans Gießen erinnert – auch wenn die Prognose trocken war; die Erinnerung ist mit Vermerk verschoben.
 artifact_ref: null
-last_commit: 5c54324d9e665f49d99245ec22f9563f1d48ecaf
+last_commit: dd3e0d9c04708cb7d06b54b212e3d9e078802e78
 roadmap_items: [R-27]
 features: [F-28, F-36, F-29, F-31, F-30]
 ---
@@ -77,6 +77,14 @@ Betreiber und nicht blockierend: die Hülsenfrucht-Variante (sperrt nur
 Namensvarianten zwischen Steckbrief und Seed (sechs Arten, darunter Möhre und
 Weißkohl, blieben ohne Typ) und die Ortstypen `room` und `building`.
 Einzelheiten in der Feature-Datei.
+
+**F-36 abgeschlossen am 2026-12-11.** Umgesetzt und als PR #3262 nach `develop`
+gemergt (`dd3e0d9c0`); alle neun Kriterien sind gegen diesen Baum belegt
+(Abschnitt „Abschluss 2026-12-11“ der Feature-Datei, mit sechs festgehaltenen
+Ermessensurteilen). Die Hülsenfrucht-Variante („Beans, green“) und die sechs
+Namenspaare sind seit dem 2026-12-11 entschieden und umgesetzt; `room` und
+`building` bleiben widerrufbare Festlegung der Planung. Der Sprint bleibt
+`active`; als Nächstes steht F-29, das F-36 voraussetzt.
 
 Umsetzungsreihenfolge: **F-28 → F-36 → F-29 → F-31 → F-30**, seriell. Begründung aus den
 Abhängigkeiten der Feature-Dateien:
@@ -259,7 +267,7 @@ Vortags.
 ## Features
 
 - [F-28](../features/site-rain-sensor.md) — status: done
-- [F-36](../features/species-kc-plant-type-stage.md) — status: in_progress
+- [F-36](../features/species-kc-plant-type-stage.md) — status: done
 - [F-29](../features/soil-water-balance.md) — status: ready
 - [F-31](../features/water-balance-widget.md) — status: ready
 - [F-30](../features/rain-deferred-watering-reminder.md) — status: ready
