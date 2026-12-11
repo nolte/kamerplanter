@@ -4,7 +4,7 @@ from typing import Protocol
 
 import structlog
 
-from app.common.enums import FrostRisk
+from app.common.enums import FrostRisk, TenantRole
 from app.common.exceptions import NotFoundError, PlanError, ValidationError
 from app.common.log_privacy import log_tenant
 from app.common.tenant_guard import verify_tenant_ownership
@@ -16,6 +16,11 @@ from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.models.site import Location, Site, SiteConditions, SiteWaterConfig, Slot
 from app.domain.models.tank import Tank
 from app.domain.services.fields_kept_on_edit import keep_stored_fields
+from app.domain.services.lead_only_settings import (
+    LOCATION_RAIN_EXPOSED,
+    SITE_SOIL_WATER_CAPACITY_DEFAULT,
+    require_lead_to_change,
+)
 from app.domain.services.location_ownership import require_owned_site, resolve_owned_slot
 from app.domain.services.location_photo_service import LocationPhotoDiscard, release_location_photos
 
@@ -180,10 +185,29 @@ class SiteService:
         verify_tenant_ownership(site, tenant_key, "Site")
         return site
 
-    def create_site(self, site: Site) -> Site:
+    def create_site(self, site: Site, *, role: TenantRole | None = None) -> Site:
+        """Create a site; a soil-water capacity default on it needs the lead role (REQ-037 v1.6, F-29).
+
+        ``role`` is the caller's domain role; a caller without one (onboarding, MCP) creates the site without the
+        default, as every other caller does.
+        """
+        require_lead_to_change(
+            role,
+            field=SITE_SOIL_WATER_CAPACITY_DEFAULT,
+            stored=None,
+            written=site.soil_water_capacity_default_mm_per_dm,
+        )
         return self._repo.create_site(site)
 
-    def update_site(self, key: SiteKey, site: Site, *, tenant_key: str) -> Site:
+    def update_site(
+        self,
+        key: SiteKey,
+        site: Site,
+        *,
+        tenant_key: str,
+        role: TenantRole | None = None,
+        keep_soil_water_capacity_default: bool = False,
+    ) -> Site:
         """Rewrite a site of ``tenant_key``; ownership stays with it whatever the body says.
 
         ``weather_source_priority`` is the denormalized view of the site's
@@ -196,8 +220,21 @@ class SiteService:
         are optional in the edit body: a body that does not send them (``None``) keeps the stored ones, so a
         client that does not know them - the MCP tools, an older form - never resets a configured value. Sending
         the defaults is how they are reset.
+
+        The soil-water capacity default (REQ-037 v1.6 §3.1, F-29) is **lead only**: a write that sets, changes or
+        clears it without the lead role is 403; a write that leaves it as stored is not refused
+        (:func:`require_lead_to_change`). ``keep_soil_water_capacity_default`` says the body did not send the field
+        at all — then the stored value stays, so an older client never clears it. Sent as ``null`` it is cleared.
         """
         existing = self.get_site(key, tenant_key=tenant_key)
+        if keep_soil_water_capacity_default:
+            site.soil_water_capacity_default_mm_per_dm = existing.soil_water_capacity_default_mm_per_dm
+        require_lead_to_change(
+            role,
+            field=SITE_SOIL_WATER_CAPACITY_DEFAULT,
+            stored=existing.soil_water_capacity_default_mm_per_dm,
+            written=site.soil_water_capacity_default_mm_per_dm,
+        )
         site.tenant_key = tenant_key
         site.weather_source_priority = list(existing.weather_source_priority)
         if site.sun_class_thresholds is None:
@@ -284,7 +321,7 @@ class SiteService:
         require_owned_site(self._repo, location.site_key, tenant_key, "Location", key)
         return location
 
-    def create_location(self, location: Location, *, tenant_key: str) -> Location:
+    def create_location(self, location: Location, *, tenant_key: str, role: TenantRole | None = None) -> Location:
         """Create a location, nested under a parent of the same tenant (#1864 bundle, L1).
 
         The parent used to be resolved without a tenant and its ``site_key``
@@ -292,7 +329,10 @@ class SiteService:
         into another tenant's tree. Parent and site are both resolved under
         ``tenant_key`` now (keyword-only without a default); a foreign or unknown
         parent answers 404.
+
+        A rain-exposure override on the new location needs the lead role (REQ-037 v1.6, F-29).
         """
+        require_lead_to_change(role, field=LOCATION_RAIN_EXPOSED, stored=None, written=location.rain_exposed)
         self._checked_new_location(location, tenant_key=tenant_key)
         return self._repo.create_location(location)
 
@@ -330,7 +370,15 @@ class SiteService:
         """Derive ``depth`` and ``path`` from the parent — the fields no request body carries."""
         place_in_tree(location, parent)
 
-    def update_location(self, key: LocationKey, location: Location, *, tenant_key: str) -> Location:
+    def update_location(
+        self,
+        key: LocationKey,
+        location: Location,
+        *,
+        tenant_key: str,
+        role: TenantRole | None = None,
+        keep_rain_exposed: bool = False,
+    ) -> Location:
         """Update a location; the parent and the tank it names are resolved under the tenant (#1872 C4).
 
         The body's ``parent_location_key`` and ``tank_key`` were stored as given —
@@ -356,9 +404,18 @@ class SiteService:
         A changed ``frost_exposed`` is mirrored into ``site_conditions`` as the one
         sub-path ``microclimate.frost_risk`` (WP 3.9), merged into the stored value:
         the sun profile and every other part stay as stored.
+
+        ``rain_exposed`` (REQ-037 v1.6 §3.1, F-29) is **lead only**: setting, changing or clearing it without the
+        lead role is 403, sending the stored value is not. ``keep_rain_exposed`` says the body did not send it at
+        all — the stored value stays.
         """
         existing = self.get_location(key, tenant_key=tenant_key)
         keep_stored_fields(location, existing, LOCATION_FIELDS_KEPT_ON_EDIT)
+        if keep_rain_exposed:
+            location.rain_exposed = existing.rain_exposed
+        require_lead_to_change(
+            role, field=LOCATION_RAIN_EXPOSED, stored=existing.rain_exposed, written=location.rain_exposed
+        )
         frost_risk = frost_risk_to_mirror(location, existing)
         location = Location.model_validate(location.model_dump(by_alias=True))
         untouched = LOCATION_FIELDS_KEPT_ON_EDIT

@@ -20,6 +20,9 @@ from app.domain.interfaces.site_repository import ISiteRepository, SiteDeletion
 from app.domain.models.garden_plan import PlanAuditRecord
 from app.domain.models.site import Location, Site, Slot
 
+#: The one site column a ``None`` must clear (REQ-037 v1.6, F-29): written explicitly on every site update.
+SOIL_WATER_CAPACITY_DEFAULT_FIELD = "soil_water_capacity_default_mm_per_dm"
+
 logger = structlog.get_logger(__name__)
 
 _SITE_EDGES = edges_touching(col.SITES)
@@ -340,7 +343,16 @@ class ArangoSiteRepository(BaseArangoRepository[Site], ISiteRepository):
         return super().create(site)
 
     def update_site(self, key: SiteKey, site: Site) -> Site:
-        return super().update(key, site)
+        """Merge *site* into the stored one; the soil-water capacity default is written as given, ``None`` included.
+
+        The site view merges and drops a ``None`` (a body that does not know a field keeps it). The capacity default
+        of REQ-037 v1.6 (F-29) must be clearable, so it is written explicitly: the service has already decided its
+        final value (kept from the stored site when the body did not send it).
+        """
+        if self._verify_references_on_update:
+            self._verify_changed_owned_references(key, site)
+        written = {SOIL_WATER_CAPACITY_DEFAULT_FIELD: site.soil_water_capacity_default_mm_per_dm}
+        return cast("Site", self._wrap(self._update_doc(key, site, merged=written)))
 
     def delete_site(self, key: SiteKey, *, tenant_key: str, user_key: str) -> SiteDeletion:
         """Remove the site and everything that exists only for it, in one stream transaction (#2513).

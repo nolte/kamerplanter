@@ -487,7 +487,7 @@ class SiteConditionsPatch(SiteConditions):
 class LocationPatch(_Strict):
     """``PATCH /locations/{key}`` (GP-API-010): only the fields present are changed; an explicit ``null`` clears
     the ones that can be cleared (description, parcel label, notes, height, irrigation zone, soil profile, rotation
-    switch, adjacency factor, lighting)."""
+    switch, adjacency factor, lighting, rain exposure)."""
 
     name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=1000)
@@ -519,6 +519,9 @@ class LocationPatch(_Strict):
     )
     #: Lamp height, canopy distance, fixture footprint (W-016.2/3), replaced whole; ``null`` clears it.
     lighting: LocationLighting | None = None
+    #: Rain exposure override (REQ-037 v1.6, F-29): ``true``/``false``, ``null`` back to the site type's default.
+    #: Lead only - a change without the lead role is 403; the stored value sent again is not refused.
+    rain_exposed: bool | None = None
 
     @model_validator(mode="after")
     def _only_clearable_fields_take_null(self) -> Self:

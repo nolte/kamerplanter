@@ -4,7 +4,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.enums import SiteType
 from app.domain.models.geometry import Geometry
-from app.domain.models.site import HardinessZoneSource, ReachThresholds, SunClassThresholds, WindowThresholds
+from app.domain.models.site import (
+    MAX_SOIL_WATER_CAPACITY_MM_PER_DM,
+    MIN_SOIL_WATER_CAPACITY_MM_PER_DM,
+    HardinessZoneSource,
+    ReachThresholds,
+    SunClassThresholds,
+    WindowThresholds,
+)
 
 # ── Water config schemas ──────────────────────────────────────────────
 
@@ -105,6 +112,18 @@ class SiteCreate(BaseModel):
     reach_thresholds: ReachThresholdsIn | None = None
     # REQ-053 GP-FR-181 (WP 10.7): the radius around a window for the sun-window suggestion; same rules as above.
     window_thresholds: WindowThresholdsIn | None = None
+    soil_water_capacity_default_mm_per_dm: float | None = Field(
+        default=None,
+        ge=MIN_SOIL_WATER_CAPACITY_MM_PER_DM,
+        le=MAX_SOIL_WATER_CAPACITY_MM_PER_DM,
+        allow_inf_nan=False,
+        description=(
+            "REQ-037 v1.6 (F-29): usable field capacity in mm per dm of root zone for every bed of the site whose "
+            "substrate and soil texture give no value; 1 to 30, no preset. **Lead only**: a body that sets, changes "
+            "or clears it (`null`) without the lead role is 403; sending the stored value is not refused. Leave the "
+            "key out to keep the stored value."
+        ),
+    )
 
 
 class SiteResponse(BaseModel):
@@ -131,5 +150,7 @@ class SiteResponse(BaseModel):
     sun_class_thresholds: SunClassThresholds = Field(default_factory=SunClassThresholds)
     reach_thresholds: ReachThresholds = Field(default_factory=ReachThresholds)
     window_thresholds: WindowThresholds = Field(default_factory=WindowThresholds)
+    #: REQ-037 v1.6 (F-29): the site default of the soil-water store capacity in mm per dm; `null` = none set.
+    soil_water_capacity_default_mm_per_dm: float | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
