@@ -42,6 +42,21 @@ export type HarvestedPart =
   | 'stem'
   | 'whole_plant';
 export type ClimactericClass = 'climacteric' | 'non_climacteric' | 'atypical';
+/** Row of the crop-coefficient table the irrigation demand uses (REQ-037 §2.1). */
+export type KcPlantType =
+  | 'vegetable_leafy'
+  | 'vegetable_fruit'
+  | 'vegetable_root'
+  | 'herb'
+  | 'cannabis'
+  | 'berry'
+  | 'shrub'
+  | 'tree'
+  | 'lawn'
+  | 'green_manure'
+  | 'cucurbits'
+  | 'legumes'
+  | 'strawberry';
 export type DtmReference = 'direct_seed' | 'transplant' | 'from_flip';
 export type SeedType = 'open_pollinated' | 'f1_hybrid' | 'f2' | 'landrace' | 'clone';
 export type FloweringStrategy = 'monocarpic' | 'polycarpic';
@@ -358,6 +373,7 @@ export interface Species {
   bloom_from_year: number | null;
   frost_sensitivity: FrostTolerance | null;
   plant_category: string | null;
+  kc_plant_type: KcPlantType | null;
   harvest_pattern: HarvestPattern | null;
   harvested_part: HarvestedPart | null;
   climacteric: ClimactericClass | null;
@@ -471,6 +487,8 @@ export interface SpeciesCreate {
   bloom_from_year?: number | null;
   frost_sensitivity?: FrostTolerance | null;
   plant_category?: string | null;
+  /** On update: omit to keep the stored plant type, send `null` to clear it. */
+  kc_plant_type?: KcPlantType | null;
   harvest_pattern?: HarvestPattern | null;
   harvested_part?: HarvestedPart | null;
   climacteric?: ClimactericClass | null;

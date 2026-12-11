@@ -234,6 +234,8 @@ export function speciesToUpdatePayload(current: Species): SpeciesUpdateBody {
     bloom_from_year: current.bloom_from_year ?? null,
     frost_sensitivity: current.frost_sensitivity ?? null,
     plant_category: current.plant_category ?? null,
+    // Carried through as stored: no form edits it (REQ-037 §2.1), and a save must not clear it.
+    kc_plant_type: current.kc_plant_type ?? null,
     harvest_pattern: current.harvest_pattern ?? null,
     harvested_part: current.harvested_part ?? null,
     climacteric: current.climacteric ?? null,

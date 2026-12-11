@@ -115,6 +115,7 @@ function makeFullSpecies(overrides: Partial<Species> = {}): Species {
     bloom_from_year: 1,
     frost_sensitivity: 'sensitive',
     plant_category: 'outdoor_vegetable',
+    kc_plant_type: null,
     harvest_pattern: 'continuous',
     harvested_part: 'fruit',
     climacteric: 'climacteric',
@@ -247,6 +248,24 @@ describe('SpeciesDetailPage — edit form & actions', () => {
     expect(payload).not.toHaveProperty('common_names_i18n');
   });
 
+  it('carries the stored Kc plant type through an edit although no field edits it (REQ-037)', async () => {
+    const user = userEvent.setup();
+    const stored = makeFullSpecies({ kc_plant_type: 'vegetable_fruit' });
+    getSpecies.mockResolvedValue(stored);
+    renderWithProviders(<SpeciesDetailPage />, {
+      store: makeStore('expert', stored),
+      route: '/#edit',
+    });
+
+    await screen.findByTestId('form-field-scientific_name');
+    // No form field for it: the type is maintained from the Steckbrief, not in this form.
+    expect(screen.queryByTestId('form-field-kc_plant_type')).not.toBeInTheDocument();
+    await user.click(screen.getByTestId('form-submit-button'));
+
+    await waitFor(() => expect(updateSpecies).toHaveBeenCalledOnce());
+    expect(updateSpecies.mock.calls[0][1].kc_plant_type).toBe('vegetable_fruit');
+  });
+
   it('keeps the growing periods of the stored species when the edit form is saved (#2902)', async () => {
     const user = userEvent.setup();
     const period = {
@@ -312,6 +331,7 @@ describe('SpeciesDetailPage — edit form & actions', () => {
     const payload = updateSpecies.mock.calls[0][1];
     expect(payload.harvest_pattern).toBeNull();
     expect(payload.default_nutrient_plan_key).toBeNull();
+    expect(payload.kc_plant_type).toBeNull();
   });
 
   it('retries a failed species load in place instead of navigating back (#3037)', async () => {

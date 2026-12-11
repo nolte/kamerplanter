@@ -10,6 +10,13 @@ $defs:
     type: string
     enum: [herb, shrub, subshrub, tree, vine, groundcover, grass, succulent, bulb_geophyte, fern, aquatic, epiphyte]
 
+  # REQ-037 §2.1 (F-36): the rows of the crop-coefficient table. Kept equal to ``KcPlantType`` and the
+  # TypeScript union by tests/contracts/test_plant_property_enum_sync.py.
+  kc_plant_type:
+    type: string
+    enum: [vegetable_leafy, vegetable_fruit, vegetable_root, herb, cannabis, berry, shrub, tree, lawn, green_manure,
+           cucurbits, legumes, strawberry]
+
   root_type:
     type: string
     enum: [fibrous, taproot, tuberous, bulbous, corm]

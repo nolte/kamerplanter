@@ -7,15 +7,17 @@ five-tier cascade so a precise value always wins over a coarse default:
 1. **Growth phase** — ``GrowthPhase.crop_coefficient_kc`` (source ``phase``).
 2. **Species** — ``Species.default_crop_coefficient_kc`` (source ``species``).
 3. **Plant-type table** — :data:`KC_DEFAULTS` at the season ``stage`` (source
-   ``plant_type_default``). Reached only when the caller passes a plant type;
-   no production caller does yet, because species carry no plant type and no
-   growth-phase -> season-stage mapping is decided (planned with R-27 / F-29).
+   ``plant_type_default``). Reached only when the caller passes a plant type:
+   the species' ``kc_plant_type``, which the demand calculation passes on a
+   location where the type table applies and outside a rest phase
+   (:mod:`app.domain.engines.demand_kc_engine`, F-36). In ``late`` the cascade
+   answers the mean of ``mid`` and ``late``; the table keeps FAO-56's end value.
 4. **Plant-category fallback** — :data:`KC_CATEGORY_FALLBACK`, one value per
    category (source ``category_default``).
 5. **Global default** — :data:`GLOBAL_DEFAULT_KC` (0.8) (source ``global_default``).
 
-``stage`` defaults to ``mid`` because no caller can derive a season stage yet:
-which growth phase maps to which stage is not decided (REQ-037 §3.2).
+``stage`` defaults to ``mid``. The stage of a growth phase comes from its core
+role (:func:`app.domain.engines.phase_role_map.kc_stage`, REQ-037 §2.1).
 
 Every table value is either read from a row of FAO-56 Table 12 (named in
 :attr:`KcProfile.fao56_row`) or an unsourced default. The tables mirror the
@@ -26,13 +28,21 @@ keeps them equal.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, get_args
 
 from app.common.enums import KcPlantType, KcStage, PlantCategory
 from app.domain.calculators.evapotranspiration_calculator import GLOBAL_DEFAULT_KC
 
 #: Where a resolved Kc originated (surfaced to the API/UI).
 KcSource = Literal["phase", "species", "plant_type_default", "category_default", "global_default"]
+
+#: A note on the Kc of a demand record (REQ-037 §2.2, ``IrrigationDemand.kc_notes``). English keys are stored;
+#: the vocabulary is closed. ``stage_assumed``: the season stage was assumed (``mid``) for a plant-type Kc;
+#: ``unsourced``: the value has no source; ``open_field_kc``: a plant-type Kc used for a vessel.
+KcNote = Literal["stage_assumed", "unsourced", "open_field_kc"]
+
+#: The three notes in the order a record lists them.
+KC_NOTES: tuple[KcNote, ...] = get_args(KcNote)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +67,16 @@ class KcProfile:
         value: float = getattr(self, KcStage(stage).value)
         return value
 
+    def demand_kc(self, stage: KcStage) -> float:
+        """The Kc the demand calculation uses at ``stage`` (REQ-037 §2.1, "Rechenregel der Spätstufe").
+
+        ``initial`` and ``mid`` are the table values. ``late`` is the mean of ``mid`` and ``late``: the table
+        holds FAO-56's Kc end, the value at the *end* of the late season, and Kc falls towards it from ``mid``.
+        """
+        if KcStage(stage) is KcStage.LATE:
+            return round((self.mid + self.late) / 2, 4)  # 4 places: (1.05 + 0.90) / 2 is 0.975, not 0.97500…01
+        return self.for_stage(stage)
+
 
 #: Kc per plant type and season stage (REQ-037 §2.1, "Kc-Default-Tabelle").
 KC_DEFAULTS: dict[KcPlantType, KcProfile] = {
@@ -72,6 +92,14 @@ KC_DEFAULTS: dict[KcPlantType, KcProfile] = {
     ),
     KcPlantType.LAWN: KcProfile(0.90, 0.95, 0.95, "j. Forages: Turf grass - cool season"),
     KcPlantType.GREEN_MANURE: KcProfile(0.90, 1.00, 0.95),
+    KcPlantType.CUCURBITS: KcProfile(0.50, 1.00, 0.80, "c. Vegetables - Cucumber Family (Cucurbitaceae)"),
+    KcPlantType.LEGUMES: KcProfile(0.50, 1.05, 0.90, "e. Legumes (Leguminosae): Beans, green"),
+    KcPlantType.STRAWBERRY: KcProfile(
+        0.40,
+        0.85,
+        0.75,
+        "f. Perennial Vegetables (with winter dormancy and initially bare or mulched soil): Strawberries",
+    ),
 }
 
 #: Single mid-season Kc per plant category for species without a plant type
@@ -109,14 +137,15 @@ def resolve_kc(
     Applies the phase → species → plant type (at ``stage``) → category → global
     cascade and clamps the result to the FAO-56 range ``[0.1, 1.5]``. A
     ``plant_type`` wins over ``plant_category``; ``stage`` only matters with a
-    ``plant_type``.
+    ``plant_type``, and in ``late`` the plant-type value is the mean of the row's
+    ``mid`` and ``late`` (:meth:`KcProfile.demand_kc`).
     """
     if phase_kc is not None:
         return _clamp(phase_kc), "phase"
     if species_kc is not None:
         return _clamp(species_kc), "species"
     if plant_type is not None:
-        return _clamp(KC_DEFAULTS[plant_type].for_stage(stage)), "plant_type_default"
+        return _clamp(KC_DEFAULTS[plant_type].demand_kc(stage)), "plant_type_default"
     if plant_category is not None and plant_category in KC_CATEGORY_FALLBACK:
         return _clamp(KC_CATEGORY_FALLBACK[plant_category]), "category_default"
     return GLOBAL_DEFAULT_KC, "global_default"

@@ -218,6 +218,8 @@ def update_species(
         is_platform_admin=is_platform_admin,
         # An edit body without the language map keeps the stored one (#2902).
         keep_stored_common_names_i18n=body.common_names_i18n is None,
+        # F-36: a body that does not name the plant type leaves it; only an explicit null clears it.
+        keep_stored_kc_plant_type="kc_plant_type" not in body.model_fields_set,
     )
     return _species_response(updated, family_repo)
 

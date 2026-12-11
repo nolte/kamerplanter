@@ -272,6 +272,21 @@
       "stem": "Stem",
       "whole_plant": "Whole plant"
     },
+    "kcPlantType": {
+      "vegetable_leafy": "Leafy and small vegetables",
+      "vegetable_fruit": "Fruiting vegetables (nightshades)",
+      "vegetable_root": "Roots and tubers",
+      "herb": "Herbs",
+      "cannabis": "Cannabis",
+      "berry": "Berry bush",
+      "shrub": "Shrub",
+      "tree": "Fruit tree",
+      "lawn": "Lawn",
+      "green_manure": "Green manure",
+      "cucurbits": "Cucurbits",
+      "legumes": "Legumes",
+      "strawberry": "Strawberry"
+    },
     "climacteric": {
       "climacteric": "Climacteric (ripens after harvest)",
       "non_climacteric": "Non-climacteric",

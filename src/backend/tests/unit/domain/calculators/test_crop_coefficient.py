@@ -67,7 +67,7 @@ class TestResolveKcCascade:
 
     @pytest.mark.parametrize(
         ("stage", "expected"),
-        [(KcStage.INITIAL, 0.60), (KcStage.MID, 1.15), (KcStage.LATE, 0.80)],
+        [(KcStage.INITIAL, 0.60), (KcStage.MID, 1.15), (KcStage.LATE, 0.975)],
     )
     def test_plant_type_resolves_at_each_stage(self, stage, expected):
         kc, source = resolve_kc(plant_type=KcPlantType.VEGETABLE_FRUIT, stage=stage)
@@ -147,3 +147,54 @@ class TestResolveKcCascade:
         kc, source = resolve_kc(species_kc=2.0)
         assert kc == 1.5
         assert source == "species"
+
+
+class TestPlantTypeRowsOfF36:
+    """F-36 acceptance-2/-3: every plant type has a row; the three new rows; the late-stage rule."""
+
+    def test_every_plant_type_has_a_row(self) -> None:
+        assert set(KC_DEFAULTS) == set(KcPlantType)
+        assert len(KcPlantType) == 13
+
+    @pytest.mark.parametrize(
+        ("plant_type", "row", "fao56_row"),
+        [
+            ("cucurbits", (0.50, 1.00, 0.80), "c. Vegetables - Cucumber Family (Cucurbitaceae)"),
+            ("legumes", (0.50, 1.05, 0.90), "e. Legumes (Leguminosae): Beans, green"),
+            (
+                "strawberry",
+                (0.40, 0.85, 0.75),
+                "f. Perennial Vegetables (with winter dormancy and initially bare or mulched soil): Strawberries",
+            ),
+        ],
+    )
+    def test_the_new_rows(self, plant_type: str, row: tuple[float, float, float], fao56_row: str) -> None:
+        profile = KC_DEFAULTS[KcPlantType(plant_type)]
+        assert (profile.initial, profile.mid, profile.late) == row
+        assert profile.fao56_row == fao56_row
+
+    @pytest.mark.parametrize("plant_type", list(KcPlantType))
+    def test_late_is_the_mean_of_mid_and_late_and_the_table_keeps_the_end_value(self, plant_type) -> None:
+        profile = KC_DEFAULTS[plant_type]
+        kc, source = resolve_kc(
+            phase_kc=None, species_kc=None, plant_type=plant_type, stage=KcStage.LATE, plant_category=None
+        )
+        assert source == "plant_type_default"
+        assert kc == pytest.approx((profile.mid + profile.late) / 2, abs=5e-4)
+        assert profile.for_stage(KcStage.LATE) == profile.late
+
+    @pytest.mark.parametrize("stage", [KcStage.INITIAL, KcStage.MID])
+    def test_initial_and_mid_are_the_table_values(self, stage) -> None:
+        for plant_type, profile in KC_DEFAULTS.items():
+            kc, _ = resolve_kc(phase_kc=None, species_kc=None, plant_type=plant_type, stage=stage, plant_category=None)
+            assert kc == profile.for_stage(stage)
+
+    def test_mid_is_never_below_initial_or_the_late_value_used(self) -> None:
+        # The assumed stage (``mid``) must not lower a recommendation.
+        for profile in KC_DEFAULTS.values():
+            assert profile.mid >= profile.initial
+            assert profile.mid >= profile.demand_kc(KcStage.LATE)
+
+
+def test_the_late_stage_value_carries_no_float_noise() -> None:
+    assert KC_DEFAULTS[KcPlantType.LEGUMES].demand_kc(KcStage.LATE) == 0.975

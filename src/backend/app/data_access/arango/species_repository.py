@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from typing import Any, cast
 
 from arango.cursor import Cursor
@@ -552,6 +553,28 @@ class ArangoSpeciesRepository(BaseArangoRepository[Species], ISpeciesRepository)
 
     def delete_cultivar(self, key: CultivarKey) -> bool:
         return self._cultivars.delete(key)
+
+    def update(self, key: SpeciesKey, species: Species, *, cleared: Collection[str] = ()) -> Species:
+        """Merge ``species`` into the stored record, and null the fields named in ``cleared`` in the same write.
+
+        The base update dumps with ``exclude_none``, so a ``None`` never reaches the document and a stored
+        value survives it. An optional field that must be clearable (F-36: ``kc_plant_type``) is therefore
+        named here: its ``None`` is written as an explicit ``null`` through ``merged``, which the model reads
+        back as ``None``. One write, so no reader sees the edit without the clearing.
+        """
+        if not cleared:
+            return super().update(key, species)
+        declared = type(species).model_fields
+        for name in cleared:
+            if name not in declared:
+                raise AttributeError(f"Species has no field {name!r} to clear")
+            if getattr(species, name) is not None:
+                raise ValueError(f"Species.{name} holds a value and cannot be cleared in the same write")
+        if self._verify_references_on_update:
+            self._verify_changed_owned_references(key, species)
+        merged = {declared[name].alias or name: None for name in cleared}
+        updated: Species = self._wrap(self._update_doc(key, species, merged=merged))
+        return updated
 
     def update_field(self, key: SpeciesKey, field: str, value: Any) -> None:
         self.collection.update({"_key": key, field: value, "updated_at": self._now()})

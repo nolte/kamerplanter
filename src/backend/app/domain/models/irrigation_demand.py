@@ -20,6 +20,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
+from app.domain.calculators.crop_coefficient import KcNote
 from app.domain.calculators.evapotranspiration_calculator import Et0Method, Et0Quality
 
 
@@ -39,7 +40,13 @@ class IrrigationDemand(BaseModel):
     weather_source: str = ""
     # ── Crop water balance ──
     kc_used: float
+    #: The tier of the Kc cascade the value came from (REQ-037 §3.2): ``phase``, ``species``,
+    #: ``plant_type_default``, ``category_default`` or ``global_default``.
     kc_source: str = ""
+    #: Notes on the Kc from a closed vocabulary (REQ-037 §2.2, F-36). The task writes the list on every run,
+    #: empty included: the upsert merges, so a field left out would keep the previous run's notes. A record
+    #: written before the field reads as an empty list.
+    kc_notes: list[KcNote] = Field(default_factory=list)
     etc_mm: float
     effective_precipitation_mm: float = 0.0
     net_demand_mm: float

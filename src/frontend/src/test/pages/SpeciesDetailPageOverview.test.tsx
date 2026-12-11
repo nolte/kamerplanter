@@ -34,6 +34,7 @@ function makeSpecies(overrides: Partial<Species> = {}): Species {
     bloom_from_year: null,
     frost_sensitivity: 'sensitive',
     plant_category: null,
+    kc_plant_type: null,
     harvest_pattern: 'continuous',
     harvested_part: 'fruit',
     climacteric: null,
