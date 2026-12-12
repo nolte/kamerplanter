@@ -364,6 +364,23 @@ describe('SuccessionPlanListPage', () => {
       await waitFor(() => expect(nameField(dialog).value).toBe('Salat Staffelanbau'));
     });
 
+    it('keeps the table query on the way to a plan and back', async () => {
+      const user = userEvent.setup();
+      const { router } = renderRouted(`${LIST}?sort=name&dir=desc`);
+      await screen.findAllByText('Salat Staffelanbau');
+      const link = screen
+        .getAllByTestId('data-table-row-link')
+        .find((a) => a.getAttribute('href') === `${LIST}/sp-1?sort=name&dir=desc`);
+      expect(link).toBeDefined();
+      await user.click(link as HTMLElement);
+      const dialog = await screen.findByTestId('succession-plan-dialog');
+      expect(router.state.location.search).toBe('?sort=name&dir=desc');
+
+      await user.click(within(dialog).getByRole('button', { name: i18n.t('common.cancel') }));
+      await waitFor(() => expect(router.state.location.pathname).toBe(LIST));
+      expect(router.state.location.search).toBe('?sort=name&dir=desc');
+    });
+
     it('shows the list for a key no plan carries', async () => {
       renderRouted(`${LIST}/gone`);
       await screen.findAllByText('Salat Staffelanbau');

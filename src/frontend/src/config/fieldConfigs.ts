@@ -113,7 +113,9 @@ export const waterSourceFieldConfig: Record<string, FieldMeta> = {
 // `ModuleGuard` decides from it whether the page opens at all, and the sidebar
 // asks the guard's own question first (`isPathVisible`). A level here can
 // therefore only hide an entry *longer* than its module does (REQ-021 §3.3); a
-// level below the module's has no effect. Keep the two in step anyway, so this
+// level below the module's has no effect. One exception, by REQ-042 design: a
+// personal `enabled` override shows every entry of that module, whatever its
+// level here. Keep the two tables in step anyway, so this
 // table says what the sidebar shows: `Sidebar.test.tsx` opens every offered
 // entry through the guard at each level.
 export const navItemConfig: Record<string, ExperienceLevel> = {

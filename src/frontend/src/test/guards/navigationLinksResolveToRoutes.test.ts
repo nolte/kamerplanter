@@ -39,8 +39,16 @@ import { router } from '@/routes/AppRoutes';
  *   from another module in front of a suffix, a variable handed through props (`to={crumb.path}`,
  *   `to={item.path}`). The literal such a value is made from is read where it is written; only the
  *   composition is not followed.
- * - A relative link (`to=".."`, `to="?tab=x"`, `navigate(-1)`) and a location object
- *   (`navigate({ search })`).
+ * - A relative link (`to=".."`, `to="?tab=x"`, `navigate(-1)`) and a location object without a
+ *   `pathname` (`navigate({ search })`).
+ * - A path outside the registered first segments in a position this file does not name as a link
+ *   position: a `navigate` kept under another name (`const go = useNavigate(); go('/account')`).
+ * - A `${…}` glued to a word (`` `/aufgaben/queue${search}` ``) is read as a key and reported; write the
+ *   query as `?${…}` or use a location object.
+ * - The suffix behind a concatenated key (`'/ernte/batches/' + key + '/edit'`): only the literal that
+ *   starts the path is read.
+ * - The route table is the one of the mode the tests run in; a route that exists in one mode only
+ *   counts for all code.
  * - A URL the server sends (`tip.action_url`, a notification's `action_url`, `detail_url` of a diagnosis
  *   candidate, the `ui_link()` of the MCP server): it is data, not source.
  * - Whether the route's page can be *reached* — that a link exists somewhere. This guard only refuses
@@ -68,6 +76,12 @@ const LINK_CONTEXTS: ReadonlySet<string> = new Set([
   'prop:parent',
   'prop:listPath',
   'prop:target',
+  // A location object, a full-page navigation and a loader redirect name a path as well.
+  'prop:pathname',
+  'assign:href',
+  'call:open',
+  'call:assign',
+  'call:redirect',
 ]);
 
 interface ContextRule {
@@ -109,6 +123,10 @@ const IGNORED_CONTEXTS: Record<string, ContextRule> = {
   apiCall: {
     matches: (s) => /(^|\.)(client|apiClient|plainClient)\.(get|post|put|patch|delete)$/.test(s.callee),
     reason: 'a request path handed to the API client',
+  },
+  backendUrl: {
+    matches: (s) => s.context === 'assign:href' && s.text.startsWith('/api/'),
+    reason: 'a full-page navigation to the backend (the OAuth start), not an app path',
   },
   requestUrlTest: {
     matches: (s) => s.callee === 'url.includes' && s.file.endsWith('/auth/AuthProvider.tsx'),
@@ -161,12 +179,20 @@ function pathSegments(text: string): string[] {
   return segmentsOf(text.split(/[?#]/)[0]);
 }
 
+/**
+ * Route parameters that name one of a fixed set of words rather than a record's key. `:group` is the
+ * settings group (`/settings/display`); which words exist is pinned by `settingsLinksUseGroups.test.ts`.
+ */
+const WORD_PARAMETERS: ReadonlySet<string> = new Set([':group']);
+
 /** Whether one written segment may stand where the route has `routeSegment`. */
 function segmentMatches(written: string, routeSegment: string): boolean {
-  if (routeSegment.startsWith(':')) return true;
-  // A `${…}` (or a `:key` written into a module's navPath) is a key: it fits a parameter only.
-  if (written.includes(HOLE) || written.startsWith(':')) return false;
-  return written === routeSegment;
+  // A `${…}` (or a `:key` written into a module's navPath) is a key: it fits a parameter only. And a
+  // parameter takes a key only: a word written out where the route has `:key` (`/ernte/batches/new`)
+  // opens the detail page of a record that does not exist.
+  const isKey = written.includes(HOLE) || written.startsWith(':');
+  if (WORD_PARAMETERS.has(routeSegment)) return true;
+  return routeSegment.startsWith(':') ? isKey : !isKey && written === routeSegment;
 }
 
 export function matchesRoute(text: string, patterns: readonly string[], asPrefix = false): boolean {
@@ -253,6 +279,14 @@ function contextOf(node: ts.Node): { context: string; callee: string } {
       return { context: `var:${parent.name.text}`, callee: '' };
     }
     if (ts.isFunctionDeclaration(parent) && parent.name) return { context: `fn:${parent.name.text}`, callee: '' };
+    if (
+      ts.isBinaryExpression(parent) &&
+      parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      parent.right === child &&
+      ts.isPropertyAccessExpression(parent.left)
+    ) {
+      return { context: `assign:${parent.left.name.text}`, callee: '' };
+    }
     if (ts.isBinaryExpression(parent) && COMPARISONS.has(parent.operatorToken.kind)) {
       return { context: 'compare', callee: '' };
     }
@@ -404,6 +438,21 @@ describe('in-app paths resolve to a route (#3250)', () => {
       expect(dead("const href = '/ernte/' + key;")).toHaveLength(1);
       expect(dead("const config = { parent: '/aufgaben' };")).toHaveLength(1);
       expect(dead("const config = { listPath: '/aufgaben/list' };")).toHaveLength(1);
+    });
+
+    it('refuses a word written where the route takes a key', () => {
+      expect(dead("function f() { navigate('/ernte/batches/new'); }")).toHaveLength(1);
+      expect(dead('const a = <Link to="/aufgaben/tasks/create">x</Link>;')).toHaveLength(1);
+      expect(dead('const a = <Link to="/settings/display">x</Link>;')).toEqual([]);
+    });
+
+    it('reads a location object, a full-page navigation and a redirect', () => {
+      expect(dead("function f() { navigate({ pathname: '/account', hash: 'ha' }); }")).toHaveLength(1);
+      expect(dead("function f() { window.location.href = '/account'; }")).toHaveLength(1);
+      expect(dead("function f() { window.open('/account'); }")).toHaveLength(1);
+      expect(dead("const loader = () => redirect('/account');")).toHaveLength(1);
+      expect(dead("function f() { window.location.href = '/aufgaben/queue'; }")).toEqual([]);
+      expect(dead('function f() { window.location.href = `/api/v1/auth/oauth/${slug}`; }')).toEqual([]);
     });
 
     it('resolves a template that starts with a constant of the same file', () => {

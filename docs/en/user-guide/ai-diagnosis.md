@@ -37,7 +37,7 @@ AI Diagnosis is a **structured, symptom-based** path to an assessment — you de
 
 ## Getting Started
 
-In the navigation, click **AI diagnosis** in the **Plants** section — on a phone the section is behind **More**.
+In the navigation, click **AI Diagnosis** in the **Plants** section — on a phone the section is behind **More**.
 
 The assistant guides you through three steps: **Symptoms**, **Context**, and **Result**. A progress indicator at the top shows which step you're on.
 
@@ -97,7 +97,7 @@ If a diagnosis points to a known pest, you can go directly via the **View pest d
 ## Frequently Asked Questions
 
 ??? question "Why can't I find AI Diagnosis in the side menu?"
-    The **AI diagnosis** entry belongs to the **AI Assistant** module. It is missing when the AI features are switched off on your instance, or when you have hidden the module under [Modules & features](module-visibility.md).
+    The **AI Diagnosis** entry belongs to the **AI Assistant** module. It is missing when the AI features are switched off on your instance, or when you have hidden the module under [Modules & features](module-visibility.md).
 
 ??? question "Can I attach a photo to the diagnosis?"
     Not directly inside the assistant. The context step includes a link to the existing photo recognition features — use [Pest Detection by Photo](pest-detection.md) for pest detection, or [Identify Plant by Photo](plant-identification.md) for pure species identification.
