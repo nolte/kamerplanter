@@ -140,7 +140,8 @@ name: Security — Nuclei Post-Merge Scan
 #      below the 144 per second the slowest finished run got answered while
 #      it was piling up (49010431742: 90249 answered in 626 s; its capacity
 #      was not measured) and takes about fifteen minutes for the 109000
-#      requests, inside the 1200 s budget. Not yet measured at 120.
+#      requests, inside the 1200 s budget. Measured at 120 (run 49033205002):
+#      108814 requests, 0 errors, 15:17; liveness never above 0.40 s.
 #   2. Each scan runs under `scripts/security/run-nuclei-bounded.sh`, with a
 #      budget in seconds. A scan that overruns FAILS ITS STEP with a sentence
 #      saying how far it got; the `always()` steps still run, the artefacts are
@@ -290,7 +291,7 @@ jobs:
     #
     #     bring-up, pins, templates, install   3-3.5 min (measured 2:59-3:39)
     #     HTTP-surface scan                     8 min budget  (measured 2:50-3:00)
-    #     OpenAPI-surface scan, fast pass      20 min budget  (about 15 min at rate 120, not yet measured)
+    #     OpenAPI-surface scan, fast pass      20 min budget  (measured 15:17 at rate 120)
     #     OpenAPI-surface scan, time-based     10 min budget  (see the header)
     #     verdict, upload, teardown            ~1 min
     #

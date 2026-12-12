@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: Nuclei (ProjectDiscovery), GitHub Actions, SARIF, OpenAPI
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.8
+Version: 1.9
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, nuclei, vulnerability-scanning, cve, misconfiguration, exposures, ci-gate, sarif]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.9 | 2026-12-12 | §4.1/§4.3: Der erste Lauf mit `-rate-limit 120` ist eingetragen (49033205002): 108 814 Anfragen, keine Fehler, 15:17 Minuten; die Liveness-Probe antwortete durchgehend in höchstens 0,40 Sekunden (#3284). |
 | 1.8 | 2026-12-12 | §4.3: Der schnelle OpenAPI-Durchgang läuft mit `-rate-limit 120` statt 300. Die Aufzeichnung der Backend-Sicht (Lauf 49022853524) zeigt: Das Backend des Scan-Stacks ist die Grenze des Durchgangs (ein Prozess, ein Kern, rund 260 bis 277 bediente Anfragen pro Sekunde), die Rate von 300 wurde nie erreicht; ohne bindende Rate hält Nuclei früh im Durchgang mehr Anfragen offen, als das Backend in 10 Sekunden abarbeitet, und sie warten **vor** der Anwendung bis in das Timeout (3 394 bis 19 211 unbeantwortete Proben je Lauf). Ein fertiger Scan, bei dem mehr als 1 % der gezählten Anfragen Fehler waren, sagt das in einer Warnung. Die Aussage aus v1.7, die Zahl gleichzeitiger Anfragen erkläre die Timeouts nicht, ist zurückgenommen: Der lokale Stub war nie überlastet (#3284). |
 | 1.7 | 2026-12-12 | §4.3: Der schnelle OpenAPI-Durchgang zeichnet die **Sicht des Backends** auf (Liveness-Latenz, laufende Anfragen, Latenz-Histogramm je Route alle 30 Sekunden; dazu das Backend-Log mit Zeitstempeln) und archiviert sie mit dem Artefakt. Anlass: Im ersten Lauf mit `-no-mhe` (49010431742) lief etwa jede sechste Probe in das 10-Sekunden-Timeout, auf allen Routen und Templates, in den letzten drei Minuten keine mehr; das Scanner-Log zeigt nicht, warum. Der Scan-Stack öffnet dafür den Metrik-Listener des Backends auf Loopback (#3284). |
 | 1.6 | 2026-12-12 | §4.3: Die Untergrenze der OpenAPI-Durchgänge zählt **beantwortete** Anfragen (`requests` minus `errors` aus Nucleis Statistik, `--min-answered`) statt Nucleis Zähler `requests`, der auch gescheiterte und verworfene Anfragen enthält; beide Durchgänge laufen mit `-no-mhe`, damit Nuclei den eigenen Stack nicht zeitweise überspringt, und schreiben ein Fehlerprotokoll (`-error-log`) ins Artefakt (#3281). Anlass: Lauf 48985806950 war grün bei 109 002 gezählten Anfragen und 8 307 gezählten Fehlern, und der Meldung, der Host sei übersprungen worden. |
@@ -422,7 +423,7 @@ weiter, und der Lauf endet `failure` — nicht `cancelled`.
 |---|---|---|
 | Stack-Start, Pins, Templates, Installation | — | 2:59–3:39 min (vier Läufe, 2026-12-05 … 2026-12-11) |
 | HTTP-Fläche (§3.1, `-rate-limit 50`) | 480 s | 2:50–3:00 min (dieselben vier Läufe) |
-| OpenAPI-Fläche, schneller Durchgang (§4.3, `-rate-limit 120`) | 1200 s | bei `-rate-limit 300`: 7:50 und 8:31 min (Läufe 48965314175, 48970578162; damals noch mit allen 45 Templates), 10:26 und 6:58 min (49010431742, 49022853524). Bei 120 rechnerisch rund 15 min für 109 000 Anfragen; **noch nicht gemessen** |
+| OpenAPI-Fläche, schneller Durchgang (§4.3, `-rate-limit 120`) | 1200 s | bei `-rate-limit 300`: 7:50 und 8:31 min (Läufe 48965314175, 48970578162; damals noch mit allen 45 Templates), 10:26 und 6:58 min (49010431742, 49022853524). Bei 120: 15:17 min (Lauf 49033205002, 108 814 Anfragen, keine Fehler) |
 | OpenAPI-Fläche, zeitbasierter Durchgang (§4.3, `-rate-limit 25`) | 600 s | 323 s (Lauf 48985806950, 8 026 Anfragen, keine Fehler); gegen einen Stub ebenfalls 323 s |
 | Urteil, Upload, Teardown | — | unter 1 min |
 
@@ -715,8 +716,13 @@ Ergebnisdatei ist allen nachgelagerten Schritten bekannt.
 > die Antwort-Header, verteilt über 5 934 Eingaben und alle 44 Templates; nach
 > 7:30 von 10:26 Minuten kam keiner mehr hinzu.
 >
-> **Nicht gemessen** ist ein Lauf mit `-rate-limit 120` gegen den echten Stack
-> (#3284); die Herleitung der Rate steht oben. Und: Solange die
+> Der erste Lauf mit `-rate-limit 120` (49033205002) bestätigt die Herleitung
+> oben: Der schnelle Durchgang zählte 108 814 Anfragen in 15:17 Minuten ohne
+> einen Fehler, das Fehlerprotokoll ist leer, und die Liveness-Probe
+> antwortete in allen 31 Stichproben in höchstens 0,40 Sekunden bei höchstens
+> 13 laufenden Anfragen (#3284). Ein Lauf ist eine dünne Grundlage; die Warnung
+> ab 1 % Fehlern zeigt, wenn ein langsamerer Runner die Rate nicht trägt. Und:
+> Solange die
 > OpenAPI-Fixtures nicht gelesen werden (#3273), laufen beide Durchgänge
 > unauthentifiziert gegen Platzhalterpfade, die mit 401 antworten (im
 > schnellen Durchgang nach 0,4 bis 1,4 Sekunden). Ist #3273 behoben, erreichen die Anfragen Handler und Datenbank;
