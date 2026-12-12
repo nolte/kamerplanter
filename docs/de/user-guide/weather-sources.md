@@ -59,6 +59,9 @@ Wähle anschließend eine der zwei Betriebsarten:
 !!! tip "Wann welche Betriebsart?"
     Nutze **eine Wetter-Entität**, wenn du sie zur Verfügung hast — sie liefert eine fertige Tagesvorhersage mit einem Klick. Nutze **einzelne Sensoren**, wenn du eigene Wetterstation-Sensoren (z. B. eine private Wetterstation) einbinden möchtest, aber keine vorgefertigte `weather.*`-Entität hast.
 
+!!! note "Einzelne Sensoren lösen keine Frost-Frühwarnung aus"
+    Die [Frost-Frühwarnung](notifications.md#frost-fruehwarnung) wertet nur **Vorhersagen** aus. Ein Messwert aus der Betriebsart **Einzelne Sensoren zuordnen** ist ein Ist-Wert — eine Momentaufnahme, kein Tagesminimum der kommenden Nacht — und löst deshalb weder eine Frühwarnung aus noch gilt er als Entwarnung. Sind einzelne Sensoren die einzige Wetterquelle eines Standorts, erhältst du für ihn keine Frost-Frühwarnung, und das Dashboard-Widget zeigt keinen Frost-Hinweis — das heißt dann nicht „kein Frost erwartet“, sondern „keine Vorhersage vorhanden“. Hinterlege zusätzlich einen öffentlichen Wetterdienst oder eine Wetter-Entität, wenn du vorgewarnt werden möchtest. <!-- REQ-046 -->
+
 ### Regenmesser neben der Prognose {#regenmesser-neben-der-prognose}
 
 Ordnest du im Modus **Einzelne Sensoren zuordnen** einen Regen-Helfer zu, liest Kamerplanter deinen gemessenen Regen **zusätzlich** zur Prognose deines öffentlichen Wetterdienstes — nicht statt ihr. Die Prognose liefert weiter Temperatur und Vorhersage, dein Regenmesser den Regen, der an deinem Standort tatsächlich gefallen ist. Für die Gießplanung zählt für den laufenden Tag der gemessene Regen, solange er höchstens 6 Stunden alt ist; danach gilt wieder die Prognose. Home Assistant ist dabei die einzige Quelle für gemessenen Regen. <!-- REQ-046 -->

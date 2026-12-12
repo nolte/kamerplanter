@@ -59,6 +59,9 @@ Then choose one of the two modes:
 !!! tip "Which mode to use?"
     Use **one weather entity** if you have one available — it delivers a ready-made daily forecast in one click. Use **individual sensors** if you want to integrate your own weather-station sensors (e.g. a private weather station) but don't have a ready-made `weather.*` entity.
 
+!!! note "Individual sensors do not raise the frost early-warning"
+    The [frost early-warning](notifications.md#frost-early-warning) evaluates **forecasts** only. A reading from the mode **Map Individual Sensors** is a measured value — a snapshot, not the minimum of the coming night — so it neither raises an early warning nor counts as an all-clear. If individual sensors are the only weather source of a site, you get no frost early-warning for it, and the dashboard widget shows no frost notice — which then means "no forecast available", not "no frost expected". Add a public weather service or a weather entity as well if you want to be warned ahead. <!-- REQ-046 -->
+
 ### Rain Gauge Beside the Forecast {#rain-gauge-beside-the-forecast}
 
 If you map a rain helper in the **Map Individual Sensors** mode, Kamerplanter reads your measured rain **in addition to** the forecast of your public weather service — not instead of it. The forecast keeps supplying temperature and outlook, your rain gauge the rain that actually fell at your site. For watering, the measured rain counts for the current day as long as it is at most 6 hours old; after that the forecast applies again. Home Assistant is the only source of measured rain. <!-- REQ-046 -->

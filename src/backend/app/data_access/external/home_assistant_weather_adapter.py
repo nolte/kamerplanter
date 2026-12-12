@@ -158,16 +158,14 @@ class HomeAssistantWeatherAdapter(WeatherAdapter):
         # so the record's day is stamped here. Since F-28 it is the site's *local* day
         # (acceptance-4): the measured daily sum is reset by its helper at local midnight
         # and pairs with the forecast record of the same calendar date. Before F-28 this
-        # was the UTC day (#858), which let the frost warning see a temperature reading
-        # on the UTC ``today`` it filters by. Known consequence for a mapping that also
-        # binds temperature (F-28 acceptance-7 makes no promise for such a mapping): on a
-        # site west of UTC, from UTC midnight until local midnight the record's date is the
-        # UTC day before, so the readers that start their window at the UTC day — the frost
-        # summary (``sensor_service`` → ``evaluate_forecast_frost_warning``), the frost
-        # early warning and plant frost reason (``frost_forecast``), the season signal —
-        # do not see that evening's measured temperature; the widget rows (local day) do.
-        # East of UTC the record runs one day ahead of the UTC day for a few hours and is
-        # still inside a frost horizon of two or more days.
+        # was the UTC day (#858), chosen so that the frost warning would see a temperature
+        # reading on the UTC ``today`` it filters by. That reason is gone: a current reading
+        # never reaches the forecast frost verdict, whatever its date (REQ-046 AC-10, #3258 —
+        # ``frost_warning_engine._is_daily_forecast``). Known consequence that remains for a
+        # mapping that also binds temperature (F-28 acceptance-7 makes no promise for such a
+        # mapping): the season signal (``season_signal_resolver``) starts its window at the
+        # UTC day, so on a site west of UTC it does not see the measured temperature from
+        # UTC midnight until local midnight; the widget rows (local day) do.
         precipitation = read_rain_helper_mm(self._ha, mapping.precipitation_entity, field="precipitation_entity")
         record = WeatherForecast(
             site_key="",

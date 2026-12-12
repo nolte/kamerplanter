@@ -196,6 +196,7 @@ Für deine Freiland- und Gewächshaus-Standorte prüft Kamerplanter nach jedem A
 
 !!! note "Voraussetzungen"
     Die Frost-Frühwarnung setzt voraus, dass für den betroffenen Standort eine [Wetterquelle eingerichtet](weather-sources.md) ist und GPS-Koordinaten hinterlegt sind. Ohne diese Voraussetzungen bleibt die Warnung aus — dein bestehendes reaktives Frost-Signal aus der aktuell gemessenen Temperatur ist davon nicht betroffen.
+    Die Quelle muss eine **Vorhersage** liefern: ein öffentlicher Wetterdienst oder eine Wetter-Entität aus Home Assistant. Einzeln zugeordnete Home-Assistant-Sensoren liefern Ist-Werte und lösen keine Frühwarnung aus — siehe [Wetterquellen: Home Assistant als Quelle](weather-sources.md#schritt-3b-oder-home-assistant-als-quelle-nutzen). <!-- REQ-046 -->
 
 Denselben Vorhersage-Zeitraum und dieselbe Minimaltemperatur siehst du außerdem direkt im Dashboard — siehe [Dashboard: Wettervorhersage und Frost-Frühwarnung](dashboard.md#wettervorhersage-und-frost-fruehwarnung).
 

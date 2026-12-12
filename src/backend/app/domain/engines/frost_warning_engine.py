@@ -99,7 +99,8 @@ def evaluate_forecast_frost_warning(
     Scans the daily :class:`WeatherForecast` records for the location's site over
     the inclusive horizon ``today .. today + horizon_days - 1`` and reports whether
     a frost night is expected within it. Records outside the horizon — including
-    any stale record with ``forecast_date < today`` — are ignored.
+    any stale record with ``forecast_date < today`` — are ignored, and so is every
+    record that is not a forecast (a current reading, a reanalysis record).
 
     Args:
         forecasts: The daily forecast records for one site (any date range;
@@ -125,23 +126,18 @@ def evaluate_forecast_frost_warning(
           ``temp_min_c`` but none reaches the threshold. The other fields are
           ``None``.
         * ``predicted=None`` — no usable signal (no in-horizon record, or every
-          in-horizon record has ``temp_min_c = None``). Reported honestly as
+          in-horizon record has ``temp_min_c = None``, or the site only has
+          measured or reanalysis records, see :func:`_is_daily_forecast`). Reported honestly as
           "unknown" rather than a fabricated "no frost", mirroring
           :func:`evaluate_frost_warning`.
     """
     unknown: dict = {"predicted": None, "min_temp": None, "expected_date": None, "source": None}
 
     horizon_end = today + timedelta(days=horizon_days - 1)
-    # REQ-041 — reanalysis records (NASA POWER) describe the *past* and must never
-    # raise a proactive early-warning; only genuine forecasts do. They are past-
-    # dated and so already fall outside the horizon, but the explicit guard keeps
-    # a same-day reanalysis record from ever triggering a warning.
     usable = [
         record
         for record in forecasts
-        if record.temp_min_c is not None
-        and record.data_kind != "reanalysis"
-        and today <= record.forecast_date <= horizon_end
+        if record.temp_min_c is not None and _is_daily_forecast(record) and today <= record.forecast_date <= horizon_end
     ]
     if not usable:
         return unknown
@@ -159,6 +155,25 @@ def evaluate_forecast_frost_warning(
         "expected_date": earliest.forecast_date,
         "source": earliest.source,
     }
+
+
+def _is_daily_forecast(record: WeatherForecast) -> bool:
+    """Whether a stored weather record is a forecast of a day — the only kind that may warn.
+
+    The early warning claims a prediction, so nothing else raises or clears it:
+
+    * REQ-046 §3.6 / AC-10 (Issue #3258) — a current reading
+      (``is_current_conditions``, what a Home Assistant sensor mapping writes) is one
+      measured instant, not a daily minimum. Read at noon it would call a frost night
+      frost-free; read at night it would announce as "expected" what is already there.
+      The reactive :func:`evaluate_frost_warning` is the place for a measured temperature.
+    * REQ-041 — a reanalysis record (NASA POWER) describes the past.
+
+    The kind is an allow-list (``forecast`` only) rather than a list of the kinds known
+    today, so an ``observed`` record without the flag stays out as well. A site whose only
+    record is a measurement therefore has no usable forecast and reports "unknown".
+    """
+    return record.data_kind == "forecast" and not record.is_current_conditions
 
 
 def pick_air_temperature(readings: dict[str, dict]) -> tuple[float | None, str | None]:
