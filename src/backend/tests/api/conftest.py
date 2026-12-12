@@ -35,6 +35,26 @@ def no_adjacency_broker(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return sent
 
 
+@pytest.fixture(scope="module", autouse=True)
+def build_app_routes_before_freeze() -> None:
+    """Eagerly build FastAPI route schemas before module/function freeze_time runs (#3168).
+
+    FastAPI lazily constructs route dependants and Pydantic type adapters on
+    first use. If an API test module defines a function-scoped ``autouse=True``
+    ``freeze_time`` fixture (such as ``test_bed_rotation_api.py``), ``freezegun``
+    replaces ``datetime.date`` with ``FakeDate`` before the first request,
+    causing Pydantic schema generation for ``date`` query parameters to fail
+    when the file runs alone. Triggering ``app.openapi()`` at module start
+    builds all route dependants against the real ``datetime.date`` type.
+    """
+    from unittest.mock import patch
+
+    with patch("app.main.get_connection"), patch("app.main.ensure_collections"):
+        from app.main import app
+
+    app.openapi()
+
+
 @pytest.fixture(autouse=True)
 def restore_dependency_overrides() -> Iterator[None]:
     """Hand every API test the app's real dependency graph, and hand it back (#1402).
