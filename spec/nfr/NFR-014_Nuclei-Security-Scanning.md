@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: Nuclei (ProjectDiscovery), GitHub Actions, SARIF, OpenAPI
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.7
+Version: 1.8
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, nuclei, vulnerability-scanning, cve, misconfiguration, exposures, ci-gate, sarif]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.8 | 2026-12-12 | §4.3: Der schnelle OpenAPI-Durchgang läuft mit `-rate-limit 120` statt 300. Die Aufzeichnung der Backend-Sicht (Lauf 49022853524) zeigt: Das Backend des Scan-Stacks ist die Grenze des Durchgangs (ein Prozess, ein Kern, rund 260 bis 277 bediente Anfragen pro Sekunde), die Rate von 300 wurde nie erreicht; ohne bindende Rate hält Nuclei früh im Durchgang mehr Anfragen offen, als das Backend in 10 Sekunden abarbeitet, und sie warten **vor** der Anwendung bis in das Timeout (3 394 bis 19 211 unbeantwortete Proben je Lauf). Ein fertiger Scan, bei dem mehr als 1 % der gezählten Anfragen Fehler waren, sagt das in einer Warnung. Die Aussage aus v1.7, die Zahl gleichzeitiger Anfragen erkläre die Timeouts nicht, ist zurückgenommen: Der lokale Stub war nie überlastet (#3284). |
 | 1.7 | 2026-12-12 | §4.3: Der schnelle OpenAPI-Durchgang zeichnet die **Sicht des Backends** auf (Liveness-Latenz, laufende Anfragen, Latenz-Histogramm je Route alle 30 Sekunden; dazu das Backend-Log mit Zeitstempeln) und archiviert sie mit dem Artefakt. Anlass: Im ersten Lauf mit `-no-mhe` (49010431742) lief etwa jede sechste Probe in das 10-Sekunden-Timeout, auf allen Routen und Templates, in den letzten drei Minuten keine mehr; das Scanner-Log zeigt nicht, warum. Der Scan-Stack öffnet dafür den Metrik-Listener des Backends auf Loopback (#3284). |
 | 1.6 | 2026-12-12 | §4.3: Die Untergrenze der OpenAPI-Durchgänge zählt **beantwortete** Anfragen (`requests` minus `errors` aus Nucleis Statistik, `--min-answered`) statt Nucleis Zähler `requests`, der auch gescheiterte und verworfene Anfragen enthält; beide Durchgänge laufen mit `-no-mhe`, damit Nuclei den eigenen Stack nicht zeitweise überspringt, und schreiben ein Fehlerprotokoll (`-error-log`) ins Artefakt (#3281). Anlass: Lauf 48985806950 war grün bei 109 002 gezählten Anfragen und 8 307 gezählten Fehlern, und der Meldung, der Host sei übersprungen worden. |
 | 1.5 | 2026-12-12 | §4.1/§4.3: Der OpenAPI-Scan des Merge-Scans läuft in **zwei Durchgängen** nacheinander — alle Templates außer den zeitbasierten mit `-rate-limit 300`, die zeitbasierten (Antwortzeit als Orakel) allein mit `-rate-limit 25` und auf höchstens 25 gleichzeitige Anfragen eingestellt (Betreiberentscheidung 2026-12-12, #3269). Anlass: Die ersten beiden vollständigen Läufe endeten rot mit 100 bzw. 235 `time-based-sqli`-Treffern, die Latenz unter Last waren. Die Menge der zeitbasierten Templates wird je Lauf aus dem gepinnten Checkout abgeleitet (`scripts/security/list-nuclei-time-based-templates.py`). Drittes Ergebnispaar `openapi-time-results.*` mit eigener Code-Scanning-Kategorie; Job-Limit 40 → 55 Minuten; Untergrenze des schnellen Durchgangs 10 000 → 60 000 Anfragen; leere SARIF-Dateien nur bei `push`. Messwerte der ersten Läufe nachgetragen. |
@@ -421,7 +422,7 @@ weiter, und der Lauf endet `failure` — nicht `cancelled`.
 |---|---|---|
 | Stack-Start, Pins, Templates, Installation | — | 2:59–3:39 min (vier Läufe, 2026-12-05 … 2026-12-11) |
 | HTTP-Fläche (§3.1, `-rate-limit 50`) | 480 s | 2:50–3:00 min (dieselben vier Läufe) |
-| OpenAPI-Fläche, schneller Durchgang (§4.3, `-rate-limit 300`) | 1200 s | 7:50 und 8:31 min (Läufe 48965314175, 48970578162; damals noch mit allen 45 Templates) |
+| OpenAPI-Fläche, schneller Durchgang (§4.3, `-rate-limit 120`) | 1200 s | bei `-rate-limit 300`: 7:50 und 8:31 min (Läufe 48965314175, 48970578162; damals noch mit allen 45 Templates), 10:26 und 6:58 min (49010431742, 49022853524). Bei 120 rechnerisch rund 15 min für 109 000 Anfragen; **noch nicht gemessen** |
 | OpenAPI-Fläche, zeitbasierter Durchgang (§4.3, `-rate-limit 25`) | 600 s | 323 s (Lauf 48985806950, 8 026 Anfragen, keine Fehler); gegen einen Stub ebenfalls 323 s |
 | Urteil, Upload, Teardown | — | unter 1 min |
 
@@ -526,7 +527,7 @@ nuclei \
 ```
 
 **MUSS**: Der schnelle Durchgang des OpenAPI-Scans im Merge-Scan (die beiden
-Durchgänge stehen weiter unten) läuft mit `-rate-limit 300`, einem Zeitbudget
+Durchgänge stehen weiter unten) läuft mit `-rate-limit 120`, einem Zeitbudget
 von 1200 Sekunden und einer Untergrenze von 60 000 **beantworteten** Anfragen
 (`--min-answered`); ein Scan, der mit weniger „fertig“ wird, hat die Fläche
 nicht geprüft und gilt als gescheitert. Die Untergrenze ist rund die Hälfte
@@ -553,6 +554,13 @@ unter der Untergrenze oder als erschöpftes Zeitbudget. Jede gescheiterte
 Anfrage steht mit ihrer Ursache im Fehlerprotokoll des Durchgangs
 (`openapi-errors.jsonl`, `openapi-time-errors.jsonl`), das mit dem Artefakt
 archiviert wird.
+
+**MUSS**: Ein fertiger Scan, bei dem mehr als 1 % der gezählten Anfragen
+Fehler waren, sagt das in einer Warnung mit beiden Zahlen. Eine gescheiterte
+Probe wurde gesendet und nie beurteilt; die Untergrenze sieht das nicht, solange
+genug andere beantwortet wurden. Es bleibt eine Warnung und kein Fehlschlag: Ab
+welchem Anteil unbeantworteter Proben ein Scan nicht mehr als fertig gilt, ist
+hier nicht entschieden.
 
 **MUSS**: Während des schnellen OpenAPI-Durchgangs zeichnet die Lane die Sicht
 des Backends auf und archiviert sie mit dem Artefakt: alle 30 Sekunden die
@@ -582,9 +590,29 @@ Scan-Ziel gewinnt keinen Pfad.
 >
 > **Auf dem Runner gemessen (2026-12-12, Lauf 48965314175):** 119 586 Anfragen
 > in 470 s, 255 Anfragen/s, 3961 Fehler; der Folgelauf 48970578162 brauchte
-> 511 s. Das Budget von 1200 s trägt also. 300 bleibt eine Obergrenze, keine
-> Zusage: Der Stack beantwortet unter dieser Last nicht jede Anfrage zügig —
-> und genau daran scheitert ein Zeit-Orakel (nächster Absatz).
+> 511 s. Das Budget von 1200 s trägt also. Der Stack beantwortet unter dieser
+> Last nicht jede Anfrage zügig — und genau daran scheitert ein Zeit-Orakel
+> (nächster Absatz).
+>
+> **Warum 120 und nicht 300 (2026-12-12, Lauf 49022853524, #3284).** Das
+> Backend des Scan-Stacks ist ein einzelner Prozess. Es nutzte über den ganzen
+> Durchgang einen Kern voll aus, und sein eigenes Latenz-Histogramm zeigt rund
+> 260 bis 277 bediente Anfragen pro Sekunde bei 0,4 bis 1,4 Sekunden
+> Bearbeitungszeit je Anfrage (eine halbe Sekunde, solange Timeouts
+> auftraten). Nuclei schloss im selben Lauf 260 bis 278 Anfragen pro Sekunde
+> ab: Die Grenze war das Backend, die Rate von 300 wurde nie erreicht. Die
+> Liveness-Probe wartete früh im Durchgang bis zu 9,6 Sekunden, während die
+> Anwendung nur 107 laufende Anfragen meldete: Die Wartezeit entsteht **vor**
+> der Anwendung. Ohne eine Rate, die bindet, hält Nuclei offen, was seine
+> Templates verlangen — früh im Durchgang mehr, als das Backend in den 10
+> Sekunden bis zu Nucleis Timeout abarbeitet: 3 394 unbeantwortete Proben in
+> diesem Lauf, 19 211 im Lauf davor. Sie enden, sobald weniger Templates übrig
+> sind, bei unveränderter Bedienrate. Eine Rate **unter** der Bedienrate des
+> Backends lässt diese Schlange nicht entstehen; das ist eine Folgerung, kein
+> Messwert. 120 liegt unter den 144 Anfragen pro Sekunde, die der langsamste
+> fertige Lauf unter Stau beantwortet bekam (49010431742: 90 249 in 626 s;
+> seine Kapazität ist nicht gemessen), und braucht für die rund 109 000
+> Anfragen etwa fünfzehn Minuten.
 
 **MUSS**: Templates, die über die **Antwortzeit** entscheiden, laufen nicht im
 schnellen Durchgang. Der OpenAPI-Scan des Merge-Scans besteht aus zwei
@@ -592,7 +620,7 @@ Durchgängen, die **nacheinander** laufen, nie gleichzeitig:
 
 | Durchgang | Auswahl | Rate | Gleichzeitig | Budget | Untergrenze |
 |---|---|---|---|---|---|
-| schnell | alle außer den zeitbasierten (`-exclude-id`) | `-rate-limit 300` | Nuclei-Standard | 1200 s | 60 000 beantwortete Anfragen |
+| schnell | alle außer den zeitbasierten (`-exclude-id`) | `-rate-limit 120` | Nuclei-Standard | 1200 s | 60 000 beantwortete Anfragen |
 | zeitbasiert | genau die zeitbasierten (`-template-id`) | `-rate-limit 25` | `-c 1 -bulk-size 5 -payload-concurrency 5` (höchstens 25) | 600 s | 4 000 beantwortete Anfragen |
 
 - Die Menge der zeitbasierten Templates wird **je Lauf aus dem gepinnten
@@ -687,14 +715,11 @@ Ergebnisdatei ist allen nachgelagerten Schritten bekannt.
 > die Antwort-Header, verteilt über 5 934 Eingaben und alle 44 Templates; nach
 > 7:30 von 10:26 Minuten kam keiner mehr hinzu.
 >
-> **Nicht gemessen** ist, warum diese Proben nicht beantwortet werden (#3284).
-> Die Zahl gleichzeitiger Anfragen allein erklärt es nicht: Nuclei v3.11.1
-> hielt mit denselben Flaggen gegen einen lokalen Stub, der 150 Anfragen pro
-> Sekunde bedient, höchstens 553 Anfragen offen, und keine lief in das
-> Timeout. Die Aufzeichnung der Backend-Sicht soll es zeigen. Und: Solange die
+> **Nicht gemessen** ist ein Lauf mit `-rate-limit 120` gegen den echten Stack
+> (#3284); die Herleitung der Rate steht oben. Und: Solange die
 > OpenAPI-Fixtures nicht gelesen werden (#3273), laufen beide Durchgänge
-> unauthentifiziert gegen Platzhalterpfade, die in Millisekunden mit 401
-> antworten. Ist #3273 behoben, erreichen die Anfragen Handler und Datenbank;
+> unauthentifiziert gegen Platzhalterpfade, die mit 401 antworten (im
+> schnellen Durchgang nach 0,4 bis 1,4 Sekunden). Ist #3273 behoben, erreichen die Anfragen Handler und Datenbank;
 > Raten, Untergrenzen und Budgets **beider** Durchgänge sind dann neu zu messen.
 
 ### 4.4 Lokale Ausführung

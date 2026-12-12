@@ -5422,7 +5422,7 @@ unrecorded_invocations:
 - command: ./scripts/security/run-nuclei-bounded.sh --label "Nuclei OpenAPI-surface scan" --budget-seconds 1200 --min-answered
     60000 "${empty_sarif_args[@]}" --log "$GITHUB_WORKSPACE/openapi-run.log" --summary "$GITHUB_STEP_SUMMARY" -- nuclei -t
     ./nuclei-templates/dast -l openapi.json -input-mode openapi -skip-format-validation -dast -severity high,critical -exclude-id
-    "$TIME_BASED_IDS" -rate-limit 300 -no-mhe -error-log openapi-errors.jsonl -timeout 10 -no-color -stats -stats-json -stats-interval 30 -j -o openapi-results.jsonl
+    "$TIME_BASED_IDS" -rate-limit 120 -no-mhe -error-log openapi-errors.jsonl -timeout 10 -no-color -stats -stats-json -stats-interval 30 -j -o openapi-results.jsonl
     -sarif-export openapi-results.sarif "${suppress_args[@]}"
   reason: Runs nuclei's OpenAPI scan against the ephemeral stack under a wall-clock budget; it needs the running backend and
     the openapi.json fetched from it. Its only tracked input is the script itself (scripts/security/**, in the on:-level filter)
