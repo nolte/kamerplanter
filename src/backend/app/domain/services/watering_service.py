@@ -24,7 +24,7 @@ from app.domain.services.feeding_references import (
     require_readable_nutrient_plan,
 )
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
-from app.domain.services.species_visibility import readable_species
+from app.domain.services.species_visibility import readable_cultivar, readable_species
 from app.domain.services.watering_confirmation_scope import (
     own_run_plants,
     own_task_or_none,
@@ -396,8 +396,10 @@ class WateringService:
                 waterlogging_tolerance = getattr(species, "waterlogging_tolerance", None)
                 # Check cultivar override first
                 guide = None
-                if plant.cultivar_key and hasattr(self._species_repo, "get_cultivar_by_key"):
-                    cultivar = self._species_repo.get_cultivar_by_key(plant.cultivar_key)
+                if plant.cultivar_key:
+                    # A stored key is no proof of read access (#3254): the watering guide of another
+                    # tenant's private cultivar does not shape this tenant's suggestion.
+                    cultivar = readable_cultivar(self._species_repo, plant.cultivar_key, tenant_key)
                     if cultivar and cultivar.watering_guide_override:
                         guide = cultivar.watering_guide_override
                 if guide is None and species.watering_guide:

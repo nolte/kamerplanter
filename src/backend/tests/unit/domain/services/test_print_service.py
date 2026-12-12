@@ -17,6 +17,7 @@ from app.domain.models.nutrient_plan import (
 )
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.site import Location, Site
+from app.domain.models.species import Cultivar
 from app.domain.services.print_service import LOCATION_LABEL_QR_DEFAULT_MM, PrintService, location_label_url
 from tests.conftest import wire_get_or_raise
 
@@ -416,9 +417,10 @@ class TestGeneratePlantLabelsPdf:
         species.family_key = "fam1"
         mock_species_repo.get_by_key.return_value = species
 
-        cultivar = MagicMock()
-        cultivar.name = "San Marzano"
+        # The tenant's own cultivar: read through the visibility rule, no grant needed (#3254).
+        cultivar = Cultivar(_key="cv1", tenant_key="t1", name="San Marzano", species_key="sp1")
         mock_species_repo.get_cultivar_by_key.return_value = cultivar
+        mock_species_repo.is_cultivar_granted_to.return_value = False
 
         # The location name is read through the site anchor (#1397): the location's site belongs to t1.
         mock_site_repo.get_location_by_key.return_value = Location(
@@ -670,6 +672,33 @@ class TestPlantLabelsTenantIsolation:
         service.generate_plant_labels_pdf(tenant_key="t1", tenant_slug="slug", plant_keys=["p1"], fields=["location"])
 
         assert mock_print_engine.render_pdf.call_args[0][1]["cards"][0]["location"] == ""
+
+    @pytest.mark.parametrize(
+        ("owner", "granted", "printed"),
+        [
+            ("t2", False, ""),  # another tenant's private cultivar: a legacy reference, not a read grant
+            ("t2", True, "Geheimsorte"),  # shared with t1 (#1092)
+            ("", False, "Geheimsorte"),  # the global catalogue
+            ("t1", False, "Geheimsorte"),  # the tenant's own
+        ],
+    )
+    @patch("app.domain.services.print_service.PrintEngine.generate_qr_code_base64")
+    def test_a_cultivar_is_printed_only_when_the_tenant_may_read_it(
+        self, mock_qr, service, mock_plant_repo, mock_species_repo, mock_print_engine, owner, granted, printed
+    ):
+        """#3254: the plant is t1's, its stored ``cultivar_key`` is no proof t1 may read that cultivar."""
+        mock_qr.return_value = "data:image/png;base64,AAAA"
+        mock_plant_repo.get_by_key.return_value = _make_plant_instance().model_copy(update={"location_key": None})
+        mock_species_repo.get_by_key.return_value = None
+        mock_species_repo.get_cultivar_by_key.return_value = Cultivar(
+            _key="cv1", tenant_key=owner, name="Geheimsorte", species_key="sp1"
+        )
+        mock_species_repo.is_cultivar_granted_to.side_effect = lambda key, tenant: granted and tenant == "t1"
+        mock_plant_repo.resolve_phase_name.return_value = ""
+
+        service.generate_plant_labels_pdf(tenant_key="t1", tenant_slug="slug", plant_keys=["p1"], fields=["cultivar"])
+
+        assert mock_print_engine.render_pdf.call_args[0][1]["cards"][0]["cultivar"] == printed
 
 
 class _Types:

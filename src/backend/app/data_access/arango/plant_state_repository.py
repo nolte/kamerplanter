@@ -62,6 +62,11 @@ BED_KEYS_PER_STATEMENT = 500
 #: The stored species a row names, when its tenant may read it (own, global or granted), else ``null``.
 _READABLE_STORED_SPECIES = readable_or_null(doc_var="stored_species")
 
+#: The stored cultivar a row names, when its tenant may read it (own, global or granted), else ``null``. The row is
+#: the tenant's, the key on it is not proof of read access: a row written before the reference was verified (#948) may
+#: name another tenant's private cultivar (#3254).
+_READABLE_STORED_CULTIVAR = readable_or_null(doc_var="stored_cultivar")
+
 #: The bed's sown slots without a standing plant of the tenant, with the crop of their live reservation (W-015). A
 #: zone thinned into a target stand keeps ``sown_at`` and reports its ``thinned_at`` (§11.3 "Zonen-Bestand", #2862).
 #: A slot carries no tenant (E-01): the plants and the reserving run are filtered on it, the bed was resolved first.
@@ -96,8 +101,12 @@ FOR s IN @@slots
     LET species = """
     + _READABLE_STORED_SPECIES
     + """
-    LET cultivar = species == null OR entry == null OR entry.cultivar_key == null
+    // The entry's cultivar key is a stored reference as well (#3254): named only when the tenant may read it.
+    LET stored_cultivar = species == null OR entry == null OR entry.cultivar_key == null
         ? null : DOCUMENT(@cultivars, entry.cultivar_key)
+    LET cultivar = """
+    + _READABLE_STORED_CULTIVAR
+    + """
     RETURN {
         slot_key: s._key,
         slot_id: s.slot_id,
@@ -301,8 +310,12 @@ class ArangoPlantStateRepository(IPlantStateRepository):
                 LET species = """
                 + _READABLE_STORED_SPECIES
                 + """
-                LET cultivar = species == null OR p.cultivar_key == null
+                // The cultivar key is a stored reference as well (#3254): named only when readable.
+                LET stored_cultivar = species == null OR p.cultivar_key == null
                     ? null : DOCUMENT(@cultivars, p.cultivar_key)
+                LET cultivar = """
+                + _READABLE_STORED_CULTIVAR
+                + """
                 LET entry = p.current_phase_key == null ? null : DOCUMENT(@entries, p.current_phase_key)
                 LET definition = entry == null ? null : DOCUMENT(@definitions, entry.phase_definition_key)
                 LET legacy = (p.current_phase_key == null OR entry != null)
