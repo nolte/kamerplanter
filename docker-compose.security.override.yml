@@ -54,8 +54,16 @@ services:
       RATE_LIMIT_CALENDAR_FEED: "5000/minute"
       RATE_LIMIT_CALENDAR_FEED_PER_TOKEN: "5000/minute"
       RATE_LIMIT_HEALTH: "5000/minute"
+      # The backend's own Prometheus listener (NFR-007), on the scan stack only
+      # and on loopback only. The Nuclei lane reads the per-route request
+      # latency from it while its fast OpenAPI pass runs (#3284): the scanner's
+      # log says that a probe timed out, the backend's histogram says on which
+      # route. It is a second listener, not a route of the API on port 8000, so
+      # no scan target gains a path.
+      METRICS_PORT: "9090"
     ports:
       - "127.0.0.1:8000:8000"
+      - "127.0.0.1:9090:9090"
 
   frontend:
     ports:

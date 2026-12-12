@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: Nuclei (ProjectDiscovery), GitHub Actions, SARIF, OpenAPI
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.6
+Version: 1.7
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, nuclei, vulnerability-scanning, cve, misconfiguration, exposures, ci-gate, sarif]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.7 | 2026-12-12 | §4.3: Der schnelle OpenAPI-Durchgang zeichnet die **Sicht des Backends** auf (Liveness-Latenz, laufende Anfragen, Latenz-Histogramm je Route alle 30 Sekunden; dazu das Backend-Log mit Zeitstempeln) und archiviert sie mit dem Artefakt. Anlass: Im ersten Lauf mit `-no-mhe` (49010431742) lief etwa jede sechste Probe in das 10-Sekunden-Timeout, auf allen Routen und Templates, in den letzten drei Minuten keine mehr; das Scanner-Log zeigt nicht, warum. Der Scan-Stack öffnet dafür den Metrik-Listener des Backends auf Loopback (#3284). |
 | 1.6 | 2026-12-12 | §4.3: Die Untergrenze der OpenAPI-Durchgänge zählt **beantwortete** Anfragen (`requests` minus `errors` aus Nucleis Statistik, `--min-answered`) statt Nucleis Zähler `requests`, der auch gescheiterte und verworfene Anfragen enthält; beide Durchgänge laufen mit `-no-mhe`, damit Nuclei den eigenen Stack nicht zeitweise überspringt, und schreiben ein Fehlerprotokoll (`-error-log`) ins Artefakt (#3281). Anlass: Lauf 48985806950 war grün bei 109 002 gezählten Anfragen und 8 307 gezählten Fehlern, und der Meldung, der Host sei übersprungen worden. |
 | 1.5 | 2026-12-12 | §4.1/§4.3: Der OpenAPI-Scan des Merge-Scans läuft in **zwei Durchgängen** nacheinander — alle Templates außer den zeitbasierten mit `-rate-limit 300`, die zeitbasierten (Antwortzeit als Orakel) allein mit `-rate-limit 25` und auf höchstens 25 gleichzeitige Anfragen eingestellt (Betreiberentscheidung 2026-12-12, #3269). Anlass: Die ersten beiden vollständigen Läufe endeten rot mit 100 bzw. 235 `time-based-sqli`-Treffern, die Latenz unter Last waren. Die Menge der zeitbasierten Templates wird je Lauf aus dem gepinnten Checkout abgeleitet (`scripts/security/list-nuclei-time-based-templates.py`). Drittes Ergebnispaar `openapi-time-results.*` mit eigener Code-Scanning-Kategorie; Job-Limit 40 → 55 Minuten; Untergrenze des schnellen Durchgangs 10 000 → 60 000 Anfragen; leere SARIF-Dateien nur bei `push`. Messwerte der ersten Läufe nachgetragen. |
 | 1.4 | 2026-12-12 | §4.1/§4.3: Jeder Scan-Schritt des Merge-Scans trägt ein eigenes Zeitbudget im Schritt (`scripts/security/run-nuclei-bounded.sh`), der OpenAPI-Scan läuft mit `-rate-limit 300` statt 50, das Job-Limit steigt von 30 auf 40 Minuten und ist nur noch die letzte Grenze (#3269). Anlass: Seit dem 2026-08-07 endete kein einziger der 981 Push-Läufe erfolgreich (960 `cancelled`, 21 `failure`), weil der OpenAPI-Scan bei 50 Anfragen/s mindestens 40 Minuten braucht und der Job nur noch knapp 25 hatte. Die Angabe „16–19 Minuten, überwiegend Image-Build“ ist als historische Messung der Pull-Request-Lane gekennzeichnet. DoD um das Zeitbudget ergänzt. |
@@ -553,6 +554,18 @@ Anfrage steht mit ihrer Ursache im Fehlerprotokoll des Durchgangs
 (`openapi-errors.jsonl`, `openapi-time-errors.jsonl`), das mit dem Artefakt
 archiviert wird.
 
+**MUSS**: Während des schnellen OpenAPI-Durchgangs zeichnet die Lane die Sicht
+des Backends auf und archiviert sie mit dem Artefakt: alle 30 Sekunden die
+Antwortzeit der Liveness-Probe, die Zahl der laufenden Anfragen und das
+Latenz-Histogramm je Methode, Route und Status (`backend-latency/`), dazu nach
+den Durchgängen das Backend-Log mit Zeitstempeln (`backend.log.gz`). Das
+Fehlerprotokoll des Scanners sagt, **dass** eine Probe nicht beantwortet wurde;
+auf welcher Route und in welchem Zustand des Backends, steht nur dort. Die
+Aufzeichnung darf den Schritt nie rot machen: Das Urteil gehört dem Scan. Der
+Scan-Stack öffnet dafür den Metrik-Listener des Backends (NFR-007) auf
+`127.0.0.1:9090`; er ist ein eigener Listener und keine Route der API, das
+Scan-Ziel gewinnt keinen Pfad.
+
 > **Woher die Zahlen kommen (2026-12-12, Issue #3269).** Gemessen mit dem
 > gepinnten Nuclei v3.11.1, den gepinnten `dast`-Templates und dem
 > OpenAPI-Dokument dieses Repositorys (683 Pfade, 916 Operationen; Nuclei macht
@@ -667,10 +680,18 @@ Ergebnisdatei ist allen nachgelagerten Schritten bekannt.
 > grün: Der zeitbasierte Durchgang zählte 8 026 Anfragen in 323 Sekunden, ohne
 > Fehler und ohne Treffer; die Untergrenze von 4 000 ist die Hälfte davon.
 >
-> **Nicht gemessen** ist, was die Fehler des schnellen Durchgangs sind (8 307
-> auf 109 002 gezählte Anfragen in jenem Lauf) und wie sich `-no-mhe` gegen
-> den echten Stack verhält — das zeigen der erste Lauf danach und sein
-> Fehlerprotokoll (#3281). Und: Solange die
+> Der erste Lauf mit `-no-mhe` (49010431742) endete grün: Der schnelle
+> Durchgang zählte 109 460 Anfragen und 19 211 Fehler, also mindestens 90 249
+> beantwortete; der zeitbasierte 8 019 ohne Fehler. Das Fehlerprotokoll des
+> schnellen Durchgangs hat 18 980 Einträge, jeder ein Timeout beim Warten auf
+> die Antwort-Header, verteilt über 5 934 Eingaben und alle 44 Templates; nach
+> 7:30 von 10:26 Minuten kam keiner mehr hinzu.
+>
+> **Nicht gemessen** ist, warum diese Proben nicht beantwortet werden (#3284).
+> Die Zahl gleichzeitiger Anfragen allein erklärt es nicht: Nuclei v3.11.1
+> hielt mit denselben Flaggen gegen einen lokalen Stub, der 150 Anfragen pro
+> Sekunde bedient, höchstens 553 Anfragen offen, und keine lief in das
+> Timeout. Die Aufzeichnung der Backend-Sicht soll es zeigen. Und: Solange die
 > OpenAPI-Fixtures nicht gelesen werden (#3273), laufen beide Durchgänge
 > unauthentifiziert gegen Platzhalterpfade, die in Millisekunden mit 401
 > antworten. Ist #3273 behoben, erreichen die Anfragen Handler und Datenbank;
