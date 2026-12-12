@@ -28,6 +28,7 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import { Link as RouterLink } from 'react-router-dom';
 import * as weatherApi from '@/api/endpoints/weatherSources';
+import { settingsSectionPath } from '@/config/settingsGroups';
 import { useTenantPermissions } from '@/hooks/useTenantPermissions';
 import type {
   AvailableSourcesResponse,
@@ -280,7 +281,7 @@ export default function WeatherSourceAddDialog({
             <Alert severity="info" data-testid="ha-token-missing-hint">
               <AlertTitle>{t('pages.weatherSource.haDisabledTitle')}</AlertTitle>
               {t('pages.weatherSource.haDisabledHint')}{' '}
-              <Link component={RouterLink} to="/account#ha">
+              <Link component={RouterLink} to={settingsSectionPath('ha')}>
                 {t('pages.weatherSource.haSettingsLink')}
               </Link>
             </Alert>

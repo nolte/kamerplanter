@@ -3,7 +3,7 @@
 With AI Diagnosis you describe your plant's symptoms through a short, guided assistant — instead of writing a free-form chat question, you pick from a curated catalogue. You receive the **three most likely causes** with confidence, an explanation, and recommended actions, each linked to the matching entry in the [Pest Management (IPM)](pest-management.md) system.
 
 !!! note "Partially available"
-    AI Diagnosis is usable as its own page **AI Diagnosis** (`/diagnose`): you select symptoms from a curated catalogue, optionally add a note, and get an AI-generated top-3 assessment linked to the pest management system. Currently **not** implemented are a link to a specific plant or planting run, a photo upload directly inside the assistant, and a saved diagnosis history — every session is stateless and is not retained after the answer. There's also no dedicated menu entry yet. The following sections describe today's state in the present tense. <!-- REQ-036 -->
+    AI Diagnosis is usable as its own page **AI Diagnosis** (`/diagnose`): you select symptoms from a curated catalogue, optionally add a note, and get an AI-generated top-3 assessment linked to the pest management system. Currently **not** implemented are a link to a specific plant or planting run, a photo upload directly inside the assistant, and a saved diagnosis history — every session is stateless and is not retained after the answer. The following sections describe today's state in the present tense. <!-- REQ-036 -->
 
 !!! warning "An assessment — not a definitive diagnosis"
     Every answer is an AI-generated assessment based on the symptoms you selected, not a definitive diagnosis. Please verify the finding yourself before starting any treatment. AI Diagnosis **never** triggers a treatment automatically, and any existing pre-harvest interval gate (the legally required waiting period between treatment and harvest) remains active regardless.
@@ -37,7 +37,7 @@ AI Diagnosis is a **structured, symptom-based** path to an assessment — you de
 
 ## Getting Started
 
-You currently reach AI Diagnosis directly at the address `/diagnose` in your browser — there's no dedicated entry in the side menu yet.
+In the navigation, click **AI Diagnosis** in the **Plants** section — on a phone the section is behind **More**.
 
 The assistant guides you through three steps: **Symptoms**, **Context**, and **Result**. A progress indicator at the top shows which step you're on.
 
@@ -97,7 +97,7 @@ If a diagnosis points to a known pest, you can go directly via the **View pest d
 ## Frequently Asked Questions
 
 ??? question "Why can't I find AI Diagnosis in the side menu?"
-    The feature doesn't have its own menu entry yet. You reach it directly at the address `/diagnose`.
+    The **AI Diagnosis** entry belongs to the **AI Assistant** module. It is missing when the AI features are switched off on your instance, or when you have hidden the module under [Modules & features](module-visibility.md).
 
 ??? question "Can I attach a photo to the diagnosis?"
     Not directly inside the assistant. The context step includes a link to the existing photo recognition features — use [Pest Detection by Photo](pest-detection.md) for pest detection, or [Identify Plant by Photo](plant-identification.md) for pure species identification.

@@ -485,6 +485,12 @@ class TestNavigationTiering:
         assert expertise_page.is_nav_item_visible("/aufgaben/queue"), (
             "TC-REQ-021-008 FAIL: Expected '/aufgaben/queue' visible for beginner"
         )
+        # REQ-021 §3.3 / TC-021-054: the calendar belongs to the beginner set (module
+        # `calendar` is beginner, and the bottom navigation carries it at every level).
+        # This test asserted it hidden until #3250 aligned the sidebar.
+        assert expertise_page.is_nav_item_visible("/kalender"), (
+            "TC-REQ-021-008 FAIL: Expected '/kalender' visible for beginner"
+        )
 
         # Intermediate/expert items should be hidden. ``isNavVisible`` fails
         # *open* while the user-preferences fetch is in flight (``levelKnown``
@@ -492,9 +498,6 @@ class TestNavigationTiering:
         # poll for the settled hidden state instead (same race as TC-REQ-021-009).
         assert expertise_page.wait_for_nav_item_hidden("/standorte/sites"), (
             "TC-REQ-021-008 FAIL: Expected '/standorte/sites' hidden for beginner"
-        )
-        assert expertise_page.wait_for_nav_item_hidden("/kalender"), (
-            "TC-REQ-021-008 FAIL: Expected '/kalender' hidden for beginner"
         )
         assert expertise_page.wait_for_nav_item_hidden("/stammdaten/species"), (
             "TC-REQ-021-008 FAIL: Expected '/stammdaten/species' hidden for beginner"

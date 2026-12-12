@@ -51,6 +51,9 @@ import ContentCutIcon from '@mui/icons-material/ContentCut';
 import FileUploadIcon from '@mui/icons-material/FileUpload';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import AcUnitIcon from '@mui/icons-material/AcUnit';
+import TroubleshootIcon from '@mui/icons-material/Troubleshoot';
+import ShowerIcon from '@mui/icons-material/Shower';
+import EventNoteIcon from '@mui/icons-material/EventNote';
 import SetMealIcon from '@mui/icons-material/SetMeal';
 import { sidebarWidth } from '@/theme/tokens';
 import { useExpertiseLevel } from '@/hooks/useExpertiseLevel';
@@ -86,7 +89,7 @@ export default function Sidebar({ open }: SidebarProps) {
   const location = useLocation();
   const isSettingsPath = location.pathname === '/settings' || location.pathname.startsWith('/settings/');
   const { isNavVisible, level } = useExpertiseLevel();
-  const { findModuleByPath, overrides, isSmartHomeEnabled } = useModuleVisibility();
+  const { findModuleByPath, isPathVisible, overrides } = useModuleVisibility();
   // Issue #685 — cluster-wide AI feature flag. `null` = unknown (probe pending):
   // keep the entry visible until we positively learn AI is off.
   const aiAvailable = useAppSelector((s) => s.aiStatus.available);
@@ -108,19 +111,19 @@ export default function Sidebar({ open }: SidebarProps) {
   const isItemVisible = (path: string): boolean => {
     // REQ-042: personal module overrides take precedence over the level filter.
     const owner = findModuleByPath(path);
-    // Issue #685: the KI-Assistent entry reflects the server-side AI feature flag.
-    // Hide it only once the probe positively reports the feature is off, so a
+    // Issue #685: the entries of the `ai_assistant` module (KI-Assistent, and the
+    // REQ-036 diagnosis since #3250) reflect the server-side AI feature flag.
+    // Hide them only once the probe positively reports the feature is off, so a
     // pending/failed probe (available === null) never hides a working feature.
     // Glossar keeps its own module (decoupled from the AI flag, issue #684).
     if (owner?.key === 'ai_assistant' && aiAvailable === false) return false;
-    // Issue #587: the smart-home gate wins over override + level so sensor/actuator
-    // nav entries (e.g. Umgebungssteuerung) stay hidden until the user opts in.
-    if (owner?.requiresSmartHome && !isSmartHomeEnabled) return false;
-    if (owner && !owner.core) {
-      const ov = overrides[owner.key];
-      if (ov === 'disabled') return false;
-      if (ov === 'enabled') return true;
-    }
+    // #3250: the entry is asked the question `ModuleGuard` asks of its page. An
+    // entry the guard would refuse — smart-home gate (#587), a `disabled`
+    // override, a module default level above the user's — is never offered, so
+    // no click lands on the "module hidden" hint. `navItemConfig` below can only
+    // hide more than the module does (REQ-021 §3.3), never show more.
+    if (!isPathVisible(path)) return false;
+    if (owner && !owner.core && overrides[owner.key] === 'enabled') return true;
     const minLevel = navItemConfig[path];
     if (!minLevel) return true;
     return isNavVisible(minLevel);
@@ -177,6 +180,13 @@ export default function Sidebar({ open }: SidebarProps) {
           label: t('nav.plantIdentification'),
           path: '/pflanzen/identifikation',
           icon: <PhotoCameraIcon />,
+        },
+        {
+          // REQ-036 §5.4 — the symptom-based diagnosis wizard. Owned by the
+          // `ai_assistant` module, so it follows the AI feature flag below.
+          label: t('nav.aiDiagnosis'),
+          path: '/diagnose',
+          icon: <TroubleshootIcon />,
         },
         {
           label: t('nav.calculations'),
@@ -262,6 +272,11 @@ export default function Sidebar({ open }: SidebarProps) {
           path: '/standorte/tanks',
           icon: <WaterDropIcon />,
         },
+        {
+          label: t('nav.wateringEvents'),
+          path: '/standorte/watering-events',
+          icon: <ShowerIcon />,
+        },
       ],
     },
     {
@@ -310,6 +325,11 @@ export default function Sidebar({ open }: SidebarProps) {
           label: t('nav.nutrientPlans'),
           path: '/duengung/plans',
           icon: <ListAltIcon />,
+        },
+        {
+          label: t('nav.feedingEvents'),
+          path: '/duengung/feeding-events',
+          icon: <EventNoteIcon />,
         },
         {
           label: t('nav.nutrientCalculations'),

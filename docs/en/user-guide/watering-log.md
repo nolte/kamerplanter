@@ -16,8 +16,8 @@ Earlier versions of Kamerplanter used two separate models: `WateringEvent` (plai
 
 `WateringLog` replaces both models with a single entry type that covers plain irrigation as well as fertilization — depending on whether you enter fertilizers and measurements or not. It does **not aggregate** multiple individual events into a summary; every entry in the log is a standalone, immutable record of a single watering or feeding action.
 
-!!! note "Legacy feeding events view"
-    The old "Feeding Events" overview (`FeedingEvent`) remains reachable for backward compatibility but is no longer linked from the navigation — it only shows historical legacy entries. New entries are created exclusively in the Watering Log.
+!!! note "Legacy views: feeding events and watering events"
+    The old "Feeding Events" (`FeedingEvent`) and "Watering Events" (`WateringEvent`) overviews remain reachable for backward compatibility: at the "Expert" experience level you find **Feeding Events** in the **Fertilization** section and **Watering Events** in the **Locations** section of the navigation. For the running record the Watering Log is the right place — create new entries there.
 
 ---
 

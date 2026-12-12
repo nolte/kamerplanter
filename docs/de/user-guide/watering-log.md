@@ -16,8 +16,8 @@ Frühere Versionen von Kamerplanter unterschieden zwei getrennte Modelle: `Water
 
 Das `WateringLog` ersetzt beide Modelle durch einen einzigen Eintragstyp, der sowohl reine Bewässerung als auch Düngung abbildet — je nachdem, ob du Dünger und Messwerte einträgst oder nicht. Es **aggregiert nicht** mehrere Einzelereignisse zu einer Zusammenfassung; jeder Eintrag im Protokoll ist eine eigenständige, unveränderliche Aufzeichnung eines einzelnen Gieß- oder Düngevorgangs.
 
-!!! note "Legacy-Ansicht Düngeereignisse"
-    Die alte Übersicht „Düngeereignisse" (`FeedingEvent`) ist aus Kompatibilitätsgründen weiterhin erreichbar, aber nicht mehr in der Navigation verlinkt — sie zeigt nur historische Alteinträge. Neue Einträge legst du ausschließlich im Gießprotokoll an.
+!!! note "Legacy-Ansichten Düngeereignisse und Gießvorgänge"
+    Die alten Übersichten „Düngeereignisse" (`FeedingEvent`) und „Gießvorgänge" (`WateringEvent`) sind aus Kompatibilitätsgründen weiterhin erreichbar: auf der Erfahrungsstufe „Experte" findest du **Düngeereignisse** im Bereich **Düngung** und **Gießvorgänge** im Bereich **Standorte** der Navigation. Für das laufende Protokoll ist das Gießprotokoll der richtige Ort — neue Einträge legst du dort an.
 
 ---
 
