@@ -487,8 +487,9 @@ class SensorService:
                 )
                 is not None
             ]
-            # The frost summary reads only records with a minimum temperature; a
-            # rain-only measurement never changes it (F-28 acceptance-7).
+            # The frost summary reads forecast records only: a measurement — rain-only
+            # (F-28 acceptance-7) or a measured temperature (REQ-046 AC-10, #3258) —
+            # never changes it.
             summary = evaluate_forecast_frost_warning(
                 forecasts,
                 settings.frost_forecast_threshold_celsius,

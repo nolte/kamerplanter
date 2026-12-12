@@ -196,6 +196,7 @@ For your outdoor and greenhouse sites, Kamerplanter checks the current forecast 
 
 !!! note "Prerequisites"
     The frost early-warning requires a [configured weather source](weather-sources.md) for the affected site and stored GPS coordinates. Without these, the warning simply doesn't fire — your existing reactive frost signal based on the currently measured temperature is unaffected.
+    The source has to deliver a **forecast**: a public weather service or a weather entity from Home Assistant. Individually mapped Home Assistant sensors deliver measured values and raise no early warning — see [Weather sources: Home Assistant as a source](weather-sources.md#step-3b-or-use-home-assistant-as-a-source). <!-- REQ-046 -->
 
 You can see the same forecast window and minimum temperature directly on the dashboard as well — see [Dashboard: Weather Forecast and Frost Early-Warning](dashboard.md#weather-forecast-and-frost-early-warning).
 
