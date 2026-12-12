@@ -282,7 +282,7 @@ jobs:
     # The budgets add up to 38 minutes and `test_nuclei_scans_are_bounded.py`
     # demands ten more. The STEP limits behind the budgets add up to 48
     # (10 + 22 + 13 + 3 for the split), so 55 leaves seven for bring-up (3.5),
-    # verdict, upload and teardown even if every step runs to its backstop. NFR-014 §4.1 carries the
+    # verdict, upload and teardown even if every scan runs to its backstop. NFR-014 §4.1 carries the
     # same numbers. The "16-19 minutes, dominated by building the images" this
     # comment used to quote was measured on the pull-request lane before
     # 2026-08-07 and no longer describes anything: bring-up takes about three
@@ -533,18 +533,26 @@ jobs:
       # seeding, so that a split that fails (PyPI unreachable, an upstream
       # change this derivation does not understand) costs the OpenAPI surface
       # and not the HTTP surface, which has nothing to do with it.
+      #
+      # The suppression flags go into the proof as well: a suppressed id that
+      # is also time-based would leave the low-rate pass with nothing to load
+      # (`-template-id X -exclude-id X`), and that is said here, in words.
       - name: Install the template splitter's own dependency
+        timeout-minutes: 2
         run: python3 -m pip install --user 'PyYAML==6.0.4'
 
       - name: Split the dast templates by oracle
         id: time_based
         timeout-minutes: 3
+        env:
+          SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
         run: |
           set -euo pipefail
+          read -ra suppress_args <<< "$SUPPRESS_FLAGS"
           ids="$(python3 scripts/security/list-nuclei-time-based-templates.py ./nuclei-templates/dast)"
           count() {
-            nuclei -t ./nuclei-templates/dast -dast -severity high,critical -no-color -tl "$@" </dev/null \
-              | awk '/\.yaml$/ { n++ } END { print n + 0 }'
+            nuclei -t ./nuclei-templates/dast -dast -severity high,critical -no-color -tl "$@" "${suppress_args[@]}" </dev/null \
+              | awk '/\.(yaml|yml|json)$/ { n++ } END { print n + 0 }'
           }
           all="$(count)"
           fast="$(count -exclude-id "$ids")"
@@ -747,8 +755,9 @@ jobs:
       # deliberately: `-input-mode openapi` reports its coverage differently and
       # nothing has measured what a healthy run of it prints AGAINST THE STACK,
       # so a template/target assertion there would be written from a guess. What
-      # the OpenAPI step does carry since #3269 is cruder and says so: a floor
-      # on requests sent, an order of magnitude under a stub measurement.
+      # the OpenAPI passes do carry since #3269 is cruder and says so: a floor
+      # on requests sent, half of what one finished run (fast pass) and one
+      # stub run (time-based pass) measured.
       # Recorded here rather than left to be rediscovered.
       #
       # NO PARTIAL SARIF FOR A STOPPED SCAN EITHER (#3269). A scan stopped at its
@@ -786,7 +795,10 @@ jobs:
       # targets, so every assertion below passes, and which (measured) often
       # leaves no SARIF behind. So the flag is passed only when the scan step
       # itself succeeded; otherwise nothing is uploaded for the HTTP surface and
-      # its alerts stay as the last finished scan left them.
+      # its alerts stay as the last finished scan left them. And only on a
+      # push, for the reason given on the OpenAPI passes: a clean dispatched
+      # scan of a pull request must not close the alerts of the ref it was
+      # dispatched from.
       #
       # The template floor is 100, not the nightly's 1000, and the difference is
       # not an oversight. The nightly's 1000 is anchored on a measured 5902 for
@@ -800,10 +812,11 @@ jobs:
         if: always()
         env:
           HTTP_SCAN_OUTCOME: ${{ steps.http_scan.outcome }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           empty_sarif_args=()
-          if [[ "$HTTP_SCAN_OUTCOME" == "success" ]]; then
+          if [[ "$HTTP_SCAN_OUTCOME" == "success" && "$EVENT_NAME" == "push" ]]; then
             empty_sarif_args=(--write-empty-sarif "$GITHUB_WORKSPACE/results.sarif")
           fi
           ./scripts/security/assert-nuclei-coverage.sh \

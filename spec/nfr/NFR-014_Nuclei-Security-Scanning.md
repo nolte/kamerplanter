@@ -425,7 +425,7 @@ weiter, und der Lauf endet `failure` — nicht `cancelled`.
 
 **MUSS**: Das `timeout-minutes` des Jobs ist die **letzte** Grenze, nicht die
 erste: Es liegt mindestens zehn Minuten über der Summe der Scan-Budgets. Der
-Wert ist **55**: 38 Minuten Budgets, mindestens 48 gefordert; die Schritt-Limits hinter den Budgets summieren sich auf 48 Minuten (10 + 22 + 13, dazu 3 für die Template-Aufteilung), sodass auch dann sieben Minuten für Start, Urteil, Upload und Teardown bleiben, wenn jeder Schritt bis an sein Limit läuft. Ein `timeout-minutes` an einem
+Wert ist **55**: 38 Minuten Budgets, mindestens 48 gefordert; die Schritt-Limits hinter den Budgets summieren sich auf 48 Minuten (10 + 22 + 13, dazu 3 für die Template-Aufteilung), sodass auch dann sieben Minuten für Start, Urteil, Upload und Teardown bleiben, wenn jeder Scan bis an sein Limit läuft. Ein `timeout-minutes` an einem
 Scan-Schritt liegt mindestens eine Minute **hinter** dessen Budget. Beides hält
 `src/backend/tests/unit/guards/test_nuclei_scans_are_bounded.py`, ebenso, dass
 kein Nuclei-Scan in einem Workflow ohne Budget läuft (begründete Ausnahme: die
@@ -573,7 +573,8 @@ Durchgängen, die **nacheinander** laufen, nie gleichzeitig:
   oder `time_delay` nennt, scheitert der Lauf — eine leere oder unvollständige
   Ausschlussliste wäre wieder der eine Durchgang. Die Aufteilung steht hinter
   dem HTTP-Scan, damit ihr Scheitern nur die OpenAPI-Fläche kostet.
-- Derselbe Schritt **beweist die Vereinigung** mit `nuclei -tl`: Die Auswahl
+- Derselbe Schritt **beweist die Vereinigung** mit `nuclei -tl` (einschließlich
+  der Suppressions-Flags, die auch die Scans erhalten): Die Auswahl
   beider Durchgänge zusammen muss der Auswahl eines einzigen Durchgangs
   entsprechen, und der zeitbasierte Durchgang muss mindestens ein Template
   auswählen.
@@ -591,8 +592,8 @@ Durchgängen, die **nacheinander** laufen, nie gleichzeitig:
   nichts fand, bekommt deshalb vom Runner eine SARIF-Datei ohne Ergebnisse
   (`--empty-sarif`), damit seine Code-Scanning-Kategorie aufgefrischt wird und
   Alerts schließen, die der Scan nicht mehr reproduziert. Ein abgebrochener
-  oder unter der Untergrenze beendeter Durchgang bekommt keine. Das gilt **nur
-  bei `push`**: Ein per `workflow_dispatch` gestarteter Scan eines Pull
+  oder unter der Untergrenze beendeter Durchgang bekommt keine. Das gilt, wie
+  für die leere SARIF-Datei der HTTP-Fläche, **nur bei `push`**: Ein per `workflow_dispatch` gestarteter Scan eines Pull
   Requests lädt gegen die Ref hoch, von der er gestartet wurde, und ein
   sauberer Scan ungemergten Codes darf deren Alerts nicht schließen.
 - Am Orakel wird **nichts abgeschwächt**: kein Matcher geändert, kein

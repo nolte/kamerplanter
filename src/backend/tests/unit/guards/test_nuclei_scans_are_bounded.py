@@ -57,6 +57,8 @@ the spelling it matches:
   word anywhere reports the ``echo`` texts that mention it;
 * a scanner other than nuclei. ZAP has its own budget guard,
   ``test_zap_hooks_scan_budget.py``;
+* that the fast pass refuses an EMPTY id set, and that a zero-result SARIF is
+  written on a push only — both are shell inside the steps, held by reading;
 * whether the two passes really ADD UP to the single one. That needs the
   template checkout; the workflow step "Split the dast templates by oracle"
   proves it on every run with ``nuclei -tl``;

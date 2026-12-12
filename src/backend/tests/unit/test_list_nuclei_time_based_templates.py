@@ -203,7 +203,7 @@ def test_an_unparseable_file_is_skipped_with_a_warning(tmp_path: Path) -> None:
     result = run(root)
 
     assert (result.returncode, result.stdout) == (0, "time-based-sqli\n")
-    assert "broken.yaml: not parseable, skipped" in result.stderr
+    assert "'broken.yaml': not parseable, skipped" in result.stderr
 
 
 def test_an_unparseable_file_that_may_hold_a_timing_oracle_stops_the_split(tmp_path: Path) -> None:
@@ -213,7 +213,31 @@ def test_an_unparseable_file_that_may_hold_a_timing_oracle_stops_the_split(tmp_p
     result = run(root)
 
     assert (result.returncode, result.stdout) == (1, "")
-    assert "broken.yaml is not parseable" in result.stderr
+    assert "'broken.yaml' is not parseable" in result.stderr
+
+
+def test_a_time_based_template_whose_id_is_not_a_string_stops_the_split(tmp_path: Path) -> None:
+    """YAML reads `id: 1234` as a number; dropped, the template would run in the fast pass unseen."""
+    for index, spelling in enumerate(["1234", "yes", "[a, b]"]):
+        root = checkout(tmp_path / str(index), a=TIME_BASED_SQLI.replace("id: time-based-sqli", f"id: {spelling}"))
+        (root / "other.yaml").write_text(MIXED_MATCHERS, encoding="utf-8")
+
+        result = run(root)
+
+        assert (result.returncode, result.stdout) == (1, ""), spelling
+        assert "is not a plain string" in result.stderr
+
+
+def test_json_and_yml_templates_are_read_too(tmp_path: Path) -> None:
+    root = checkout(tmp_path, a=TIME_BASED_SQLI)
+    (root / "x.json").write_text(
+        '{"id": "json-timed", "http": [{"matchers": [{"type": "dsl", "dsl": ["duration>=6"]}]}]}', encoding="utf-8"
+    )
+    (root / "y.yml").write_text(TIME_BASED_SQLI.replace("id: time-based-sqli", "id: yml-timed"), encoding="utf-8")
+
+    result = run(root)
+
+    assert (result.returncode, result.stdout) == (0, "json-timed,time-based-sqli,yml-timed\n"), result.stderr
 
 
 def test_an_id_that_would_break_the_flag_is_refused(tmp_path: Path) -> None:

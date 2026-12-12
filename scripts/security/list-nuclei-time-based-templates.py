@@ -43,10 +43,12 @@ The two command-injection templates carry the tag ``fuzz``, which nuclei's
 default ignore list drops, so of the 45 templates the lane loads exactly one —
 ``time-based-sqli`` — is time-based today.
 
-A file PyYAML cannot read is skipped with a warning — unless its raw text
+Every ``*.yaml``, ``*.yml`` and ``*.json`` file is read (nuclei loads all
+three; JSON is YAML to the parser). A file PyYAML cannot read is skipped with a warning — unless its raw text
 mentions ``duration`` or ``time_delay``. Nuclei's own parser may still load
 such a file, and it would then run in the fast pass unseen; that is an error
-here (exit 1), not a warning.
+here (exit 1), not a warning. So is a time-based template whose ``id`` YAML
+does not read as a string (``id: 1234``).
 
 Output: the ids, sorted, comma-separated, on one line — the form
 ``nuclei -exclude-id`` and ``nuclei -template-id`` take. An empty set is an
@@ -72,6 +74,7 @@ _DURATION = re.compile(r"duration", re.IGNORECASE)
 _MAY_BE_TIME_BASED = re.compile(r"duration|time_delay", re.IGNORECASE)
 _STRING_LITERAL = re.compile(r"""'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*\"""")
 _TIME_ANALYZERS = frozenset({"time_delay"})
+_TEMPLATE_SUFFIXES = frozenset({".yaml", ".yml", ".json"})
 _SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
@@ -106,19 +109,30 @@ class UnreadableTemplateError(Exception):
 
 def time_based_ids(root: Path) -> list[str]:
     ids: set[str] = set()
-    for path in sorted(root.rglob("*.yaml")):
+    paths = sorted(p for p in root.rglob("*") if p.suffix in _TEMPLATE_SUFFIXES and p.is_file())
+    for path in paths:
+        # repr(): a file name is third-party content and must not start a workflow command of its own.
+        name = repr(path.name)
         raw = path.read_bytes().decode("utf-8", errors="replace")
         try:
             document = yaml.safe_load(raw)
-        except yaml.YAMLError as exc:
+            timed = isinstance(document, dict) and is_time_based(document)
+        except (yaml.YAMLError, ValueError, RecursionError) as exc:
             if _MAY_BE_TIME_BASED.search(raw):
                 raise UnreadableTemplateError(
-                    f"{path.name} is not parseable ({type(exc).__name__}) and mentions a response duration"
+                    f"{name} is not parseable ({type(exc).__name__}) and mentions a response duration"
                 ) from exc
-            print(f"::warning::{path.name}: not parseable, skipped ({type(exc).__name__})", file=sys.stderr)
+            print(f"::warning::{name}: not parseable, skipped ({type(exc).__name__})", file=sys.stderr)
             continue
-        if isinstance(document, dict) and isinstance(document.get("id"), str) and is_time_based(document):
-            ids.add(document["id"])
+        if timed:
+            template_id = document.get("id")
+            if not isinstance(template_id, str):
+                # `id: 1234` or `id: yes` — nuclei reads a string there, YAML a number or a bool, and the
+                # two spellings need not agree. Dropping it would leave the template in the fast pass.
+                raise UnreadableTemplateError(
+                    f"{name} is time-based and its id {template_id!r} is not a plain string this script can pass on"
+                )
+            ids.add(template_id)
     return sorted(ids)
 
 
@@ -135,7 +149,7 @@ def main(argv: list[str]) -> int:
     except UnreadableTemplateError as exc:
         print(
             f"::error::{exc}. Nuclei may still load it, and it would run in the fast pass unseen — "
-            "refusing to split the templates around a file that cannot be classified.",
+            "refusing to split the templates around a file that cannot be classified or named.",
             file=sys.stderr,
         )
         return 1
