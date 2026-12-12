@@ -127,10 +127,20 @@ name: Security — Nuclei Post-Merge Scan
 #
 # Three things follow, and all three are in this file:
 #
-#   1. The OpenAPI scan runs at `-rate-limit 300`. The limit is client-side
-#      politeness towards a target; this target is a stack the job itself
-#      started on 127.0.0.1 and throws away. At 300 one complete scan took
-#      6:54 against the stub; that is the floor, not a forecast.
+#   1. The OpenAPI scan's fast pass runs at `-rate-limit 120`. It ran at 300
+#      until #3284, and 300 was never reached: the backend of this stack is
+#      one process, used one core for the whole pass and served about 260 to
+#      277 requests per second (run 49022853524, backend-side histogram);
+#      nuclei completed 260 to 278. The backend was the limit, not the flag.
+#      Without a limit that binds, nuclei keeps open what its templates ask
+#      for: early in the pass more than the backend drains in 10 s, nuclei's
+#      timeout — 3394 unanswered probes in that run, 19211 in the one before.
+#      They stop when fewer templates are left, at the same served rate. A
+#      rate BELOW what the backend serves cannot build that queue. 120 is
+#      below the 144 per second the slowest finished run got answered while
+#      it was piling up (49010431742: 90249 answered in 626 s; its capacity
+#      was not measured) and takes about fifteen minutes for the 109000
+#      requests, inside the 1200 s budget. Not yet measured at 120.
 #   2. Each scan runs under `scripts/security/run-nuclei-bounded.sh`, with a
 #      budget in seconds. A scan that overruns FAILS ITS STEP with a sentence
 #      saying how far it got; the `always()` steps still run, the artefacts are
@@ -168,7 +178,7 @@ name: Security — Nuclei Post-Merge Scan
 #      (`scripts/security/list-nuclei-time-based-templates.py`: a `dsl` matcher
 #      that reads `duration`, or a `time_delay` analyzer) and proves with
 #      `nuclei -tl` that the two selections add up to the single one. The fast
-#      pass runs everything else at 300 (`-exclude-id`); the time-based pass
+#      pass runs everything else at 120 (`-exclude-id`); the time-based pass
 #      runs exactly that set (`-template-id`) at 25 requests per second,
 #      configured for at most 25 requests in flight, after the backend has answered its liveness
 #      probe quickly three times in a row. Its results are a third JSONL/SARIF
@@ -280,7 +290,7 @@ jobs:
     #
     #     bring-up, pins, templates, install   3-3.5 min (measured 2:59-3:39)
     #     HTTP-surface scan                     8 min budget  (measured 2:50-3:00)
-    #     OpenAPI-surface scan, fast pass      20 min budget  (measured 7:50, 8:31)
+    #     OpenAPI-surface scan, fast pass      20 min budget  (about 15 min at rate 120, not yet measured)
     #     OpenAPI-surface scan, time-based     10 min budget  (see the header)
     #     verdict, upload, teardown            ~1 min
     #
@@ -598,7 +608,7 @@ jobs:
         # `SUPPRESS_FLAGS` via env for the reason given on the HTTP-surface step.
         #
         # THIS IS THE STEP THAT NEVER FINISHED (#3269) — the header has the
-        # measurement. `-rate-limit 300`, a 1200 s budget and a floor on the
+        # measurement. `-rate-limit 120` (#3284, header), a 1200 s budget and a floor on the
         # requests that were ANSWERED (#3281): nuclei's `requests` minus its
         # `errors`, a lower bound — the runner has the measurement. Two finished
         # runs against the stack: 119586 requests / 3961 errors (48965314175,
@@ -615,8 +625,8 @@ jobs:
         # the lane's own stack it only means payloads that were never sent. With
         # the flag every request is sent, and a backend that is really down
         # shows as errors under the floor or as an exhausted budget.
-        # `-error-log` puts each failed request and its cause in the artefact:
-        # what the errors at this rate ARE has not been looked at yet.
+        # `-error-log` puts each failed request and its cause in the artefact.
+        # At rate 300 every one was a 10 s timeout (#3284).
         #
         # `--empty-sarif`: nuclei writes no SARIF for a scan without a match, and
         # a category nothing is uploaded to keeps its old alerts open. A pass
@@ -650,13 +660,19 @@ jobs:
           read -ra suppress_args <<< "$SUPPRESS_FLAGS"
           # THE BACKEND'S SIDE OF THE PASS (#3284). Run 49010431742 lost 19211
           # of 109460 probes to the 10 s timeout, on every route and template
-          # alike, and none in the last three minutes. Not the client's
-          # concurrency alone: nuclei v3.11.1 with these flags held at most
-          # 553 requests open against a local stub serving 150 per second, and
-          # none of them timed out. So the sampler records what the backend
-          # reports while the pass runs — liveness latency, requests in
-          # progress and the per-route latency histogram every 30 s. It cannot
-          # fail the step and is killed when the step's shell exits.
+          # alike, and none in the last three minutes. The scanner's log does
+          # not say why; the sampler records what the backend reports while
+          # the pass runs — liveness latency, requests in progress and the
+          # per-route latency histogram every 30 s. Its first run
+          # (49022853524, still at `-rate-limit 300`) is what the rate is set
+          # from: the liveness probe waited 9.6 s while the application
+          # reported 107 requests in progress and handled each in half a
+          # second, at about 260 to 277 served per second and one core in
+          # use throughout. The wait is in front of the application, and it
+          # ends when fewer templates are left to send, not when the served
+          # rate changes. The sampler stays: it is how a run at the new rate
+          # is told from one that only looks fine. It cannot fail the step and
+          # is killed when the step's shell exits.
           ./scripts/security/sample-backend-latency.sh \
             --metrics-url http://127.0.0.1:9090/metrics \
             --live-url http://127.0.0.1:8000/api/v1/health/live \
@@ -681,7 +697,7 @@ jobs:
             -dast \
             -severity high,critical \
             -exclude-id "$TIME_BASED_IDS" \
-            -rate-limit 300 \
+            -rate-limit 120 \
             -no-mhe \
             -error-log openapi-errors.jsonl \
             -timeout 10 \

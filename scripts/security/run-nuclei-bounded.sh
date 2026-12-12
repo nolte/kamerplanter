@@ -242,6 +242,22 @@ message="${label} finished in ${elapsed} of ${budget} seconds: ${progress}."
 echo "::notice title=${label} finished inside its budget::${message}"
 emit_summary "**${label}: finished.** ${message}"
 
+# UNANSWERED PROBES ARE SAID, NOT GATED (#3284). A probe that failed was sent
+# and never judged; the floor above only says that enough others were. More
+# than one in a hundred is a target that could not keep up with the scan (run
+# 49010431742: 19211 of 109460, every one a 10 s timeout against a backend
+# that was the limit of the scan) and is worth a line a reader sees. It is a warning and
+# not a failure: how many unanswered probes are too many is a decision NFR-014
+# has not taken, and one closed port costs the HTTP-surface scan ten errors.
+if [[ -n "$stats" ]]; then
+  unanswered="$(jq -r '((.requests | tonumber) as $r | ((.errors // "0") | tonumber) as $e | if $r > 0 and $e * 100 > $r then "\($e) of \($r)" else "" end)' <<<"$stats" 2>/dev/null)" || unanswered=""
+  if [[ -n "$unanswered" ]]; then
+    warning="${label}: ${unanswered} requests counted by nuclei ended in an error (more than 1 %). Those probes were not judged; where the scan writes an error log, it names them."
+    echo "::warning title=${label} left probes unanswered::${warning}"
+    emit_summary "**${label}: probes unanswered.** ${warning}"
+  fi
+fi
+
 if [[ -n "$empty_sarif" ]]; then
   if [[ -s "$empty_sarif" ]]; then
     echo "Nuclei wrote its own SARIF at '${empty_sarif}'; not synthesising one."

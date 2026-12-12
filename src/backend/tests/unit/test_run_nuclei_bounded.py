@@ -223,6 +223,40 @@ def test_the_floor_is_held_against_answers_not_against_nuclei_s_request_counter(
     assert "cannot be confirmed" in out
 
 
+def test_a_finished_scan_says_when_more_than_one_probe_in_a_hundred_went_unanswered(tmp_path: Path) -> None:
+    """#3284: run 49010431742 was green and said nothing about 19211 probes that timed out.
+
+    A failed probe was sent and never judged. The floor does not see it as long as
+    enough others were answered; the scan stays green and says so in a warning.
+    """
+    lossy = _STATS.format(duration="0:10:26", errors="19211", matched="0", percent="159", requests="109460")
+    rc, out, _log, summary = run(tmp_path, f"echo '{lossy}'", min_answered=60000)
+    assert rc == 0, out
+    assert "::warning title=selftest scan left probes unanswered::" in out
+    assert "19211 of 109460 requests counted by nuclei ended in an error" in out
+    assert "probes unanswered" in summary
+
+    # The counter-proof: the HTTP-surface scan's ten refused connections on 9105 requests are not worth a line.
+    quiet = _STATS.format(duration="0:02:53", errors="10", matched="0", percent="99", requests="9105")
+    # Its own directory: the summary file is appended to, and the run above wrote the warning into it.
+    (tmp_path / "quiet").mkdir()
+    rc, out, _log, summary = run(tmp_path / "quiet", f"echo '{quiet}'", min_answered=1)
+    assert rc == 0, out
+    assert "::warning" not in out
+    assert "probes unanswered" not in summary
+
+    # Exactly one in a hundred is not "more than".
+    edge = _STATS.format(duration="0:02:53", errors="100", matched="0", percent="99", requests="10000")
+    rc, out, _log, _summary = run(tmp_path, f"echo '{edge}'")
+    assert rc == 0, out
+    assert "::warning" not in out
+
+    # A failed scan keeps its one verdict: no warning on top of the error.
+    rc, out, _log, _summary = run(tmp_path, f"echo '{lossy}'", min_answered=100000)
+    assert rc == 125, out
+    assert "::warning" not in out
+
+
 def test_a_floor_without_a_progress_line_is_unconfirmed_not_passed(tmp_path: Path) -> None:
     rc, out, _log, _summary = run(tmp_path, "echo '[INF] Scan completed in 2ms. No results found.'", min_answered=1)
 
