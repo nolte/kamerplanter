@@ -648,6 +648,23 @@ jobs:
             empty_sarif_args=(--empty-sarif "$GITHUB_WORKSPACE/openapi-results.sarif")
           fi
           read -ra suppress_args <<< "$SUPPRESS_FLAGS"
+          # THE BACKEND'S SIDE OF THE PASS (#3284). Run 49010431742 lost 19211
+          # of 109460 probes to the 10 s timeout, on every route and template
+          # alike, and none in the last three minutes. Not the client's
+          # concurrency alone: nuclei v3.11.1 with these flags held at most
+          # 553 requests open against a local stub serving 150 per second, and
+          # none of them timed out. So the sampler records what the backend
+          # reports while the pass runs — liveness latency, requests in
+          # progress and the per-route latency histogram every 30 s. It cannot
+          # fail the step and is killed when the step's shell exits.
+          ./scripts/security/sample-backend-latency.sh \
+            --metrics-url http://127.0.0.1:9090/metrics \
+            --live-url http://127.0.0.1:8000/api/v1/health/live \
+            --out "$GITHUB_WORKSPACE/backend-latency" \
+            --interval 30 &
+          sampler=$!
+          # gate-integrity-ok: only the sampler's cleanup — a sampler that is already gone must not replace the scan's exit code.
+          trap 'kill "$sampler" 2>/dev/null || true' EXIT
           ./scripts/security/run-nuclei-bounded.sh \
             --label "Nuclei OpenAPI-surface scan" \
             --budget-seconds 1200 \
@@ -861,6 +878,20 @@ jobs:
             --json-out "$GITHUB_WORKSPACE/nuclei-coverage.json" \
             "${empty_sarif_args[@]}"
 
+      - name: Save the backend log
+        if: always()
+        # With timestamps, for the artefact (#3284): which requests the backend
+        # was serving when the fast pass's probes timed out. Before the
+        # teardown, which removes the container. Never fails the job — a log
+        # that cannot be read is a missing file, not a verdict.
+        env:
+          COMPOSE_PROJECT_NAME: kamerplanter-security
+        run: |
+          compose=(docker compose -f docker-compose.e2e.yml -f docker-compose.security.override.yml)
+          # gate-integrity-ok: this step decides nothing — it saves a log for
+          # the artefact, and the verdict steps above and below do not read it.
+          "${compose[@]}" logs --timestamps --no-color backend 2>&1 | gzip > backend.log.gz || true
+
       - name: Archive raw results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -879,6 +910,8 @@ jobs:
             openapi-time-run.log
             openapi-errors.jsonl
             openapi-time-errors.jsonl
+            backend-latency/
+            backend.log.gz
             nuclei-coverage.json
           retention-days: 90
 
