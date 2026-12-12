@@ -60,7 +60,7 @@ def run(
     budget: int = 10,
     kill_after: int = 1,
     summary: bool = True,
-    min_requests: int | None = None,
+    min_answered: int | None = None,
     empty_sarif: Path | None = None,
 ) -> tuple[int, str, str, str]:
     """Invoke the script the way the workflow does; return (rc, stdout, log, summary)."""
@@ -79,8 +79,8 @@ def run(
     ]
     if summary:
         argv += ["--summary", str(summary_file)]
-    if min_requests is not None:
-        argv += ["--min-requests", str(min_requests)]
+    if min_answered is not None:
+        argv += ["--min-answered", str(min_answered)]
     if empty_sarif is not None:
         argv += ["--empty-sarif", str(empty_sarif)]
     argv += ["--", "bash", "-c", command]
@@ -125,7 +125,10 @@ def test_the_progress_quoted_is_the_last_stats_line_not_a_finding(tmp_path: Path
     assert rc == 124
     # LATE, not EARLY, and nuclei's estimate quoted as an estimate: 110155 sent
     # against an announced 69186 is the measured shape, not a typo.
-    assert "110155 requests sent (nuclei estimated 69186), 8 matched, 2564 errors, at 0:06:20 of scan time" in out
+    assert (
+        "110155 requests counted by nuclei (it estimated 69186), 2564 errors, so at least 107591 answered; "
+        "8 matched, at 0:06:20 of scan time"
+    ) in out
     assert "5452 requests" not in out
 
 
@@ -138,7 +141,7 @@ def test_a_scan_that_ignores_sigint_is_killed_and_still_reported(tmp_path: Path)
 
     assert rc == 124, out
     assert "did not finish inside its 3-second budget" in out
-    assert "5452 requests sent" in out
+    assert "5452 requests counted by nuclei" in out
     assert elapsed < 15, f"the stubborn scan took {elapsed:.0f}s against a 3s budget + 1s grace"
 
 
@@ -168,18 +171,18 @@ def test_a_scan_without_stats_lines_still_gets_a_verdict(tmp_path: Path) -> None
     assert "nuclei printed no progress line" in out
 
 
-def test_a_scan_that_finishes_having_sent_almost_nothing_is_a_failure(tmp_path: Path) -> None:
+def test_a_scan_that_finishes_with_almost_nothing_answered_is_a_failure(tmp_path: Path) -> None:
     """Exit 0 after a handful of requests is what a dropped host looks like, not a clean surface."""
-    blind = f"echo '{EARLY}'"  # 5452 requests, then a normal exit
+    blind = f"echo '{EARLY}'"  # 5452 requests, 358 errors, then a normal exit
 
-    rc, out, _log, summary = run(tmp_path, blind, min_requests=10000)
+    rc, out, _log, summary = run(tmp_path, blind, min_answered=10000)
     assert rc == 125, out
-    assert "::error title=selftest scan finished below its request floor::" in out
-    assert "having sent only 5452 requests, below the floor of 10000" in out
-    assert "FAILED — below the request floor" in summary
+    assert "::error title=selftest scan finished below its answered-request floor::" in out
+    assert "with only 5094 requests confirmed as answered, below the floor of 10000" in out
+    assert "FAILED — below the answered-request floor" in summary
 
-    # The counter-proof, same floor: a scan that did send its requests passes.
-    rc, out, _log, _summary = run(tmp_path, f"echo '{EARLY}'; echo '{LATE}'", min_requests=10000)
+    # The counter-proof, same floor: a scan whose requests were answered passes.
+    rc, out, _log, _summary = run(tmp_path, f"echo '{EARLY}'; echo '{LATE}'", min_answered=10000)
     assert rc == 0, out
     assert "::error" not in out
 
@@ -188,25 +191,57 @@ def test_a_scan_that_finishes_having_sent_almost_nothing_is_a_failure(tmp_path: 
     assert rc == 0, out
 
 
+def test_the_floor_is_held_against_answers_not_against_nuclei_s_request_counter(tmp_path: Path) -> None:
+    """#3281: nuclei counts a failed request, and a payload it dropped, as a request AND as an error.
+
+    Run 48985806950 was green on 109002 `requests` and 8307 `errors`, while nuclei
+    had dropped the host for part of the scan. A floor held against `requests` cannot
+    see that; one held against `requests - errors` can.
+    """
+    # The same request count as LATE, well above the floor — but most of it never answered.
+    dropped = _STATS.format(duration="0:06:20", errors="60000", matched="0", percent="159", requests="110155")
+
+    rc, out, _log, summary = run(tmp_path, f"echo '{dropped}'", min_answered=60000)
+    assert rc == 125, out
+    assert "with only 50155 requests confirmed as answered, below the floor of 60000" in out
+    assert "FAILED — below the answered-request floor" in summary
+
+    # The counter-proof: same floor, same request count, 2564 errors.
+    rc, out, _log, _summary = run(tmp_path, f"echo '{LATE}'", min_answered=60000)
+    assert rc == 0, out
+
+    # More errors than requests (a failed request is counted twice) is zero answered, not a crash.
+    dead = _STATS.format(duration="0:00:20", errors="220310", matched="0", percent="159", requests="110155")
+    rc, out, _log, _summary = run(tmp_path, f"echo '{dead}'", min_answered=1)
+    assert rc == 125, out
+    assert "with only 0 requests confirmed as answered" in out
+
+    # An error count that is not a number leaves the floor unconfirmed.
+    odd = _STATS.format(duration="0:06:20", errors="n/a", matched="0", percent="159", requests="110155")
+    rc, out, _log, _summary = run(tmp_path, f"echo '{odd}'", min_answered=1)
+    assert rc == 125, out
+    assert "cannot be confirmed" in out
+
+
 def test_a_floor_without_a_progress_line_is_unconfirmed_not_passed(tmp_path: Path) -> None:
-    rc, out, _log, _summary = run(tmp_path, "echo '[INF] Scan completed in 2ms. No results found.'", min_requests=1)
+    rc, out, _log, _summary = run(tmp_path, "echo '[INF] Scan completed in 2ms. No results found.'", min_answered=1)
 
     assert rc == 125, out
-    assert "the floor of 1 requests cannot be confirmed" in out
+    assert "the floor of 1 answered requests cannot be confirmed" in out
 
 
 def test_a_clean_finished_scan_gets_a_zero_result_sarif(tmp_path: Path) -> None:
     """Nuclei writes no SARIF without a match; without one the category's old alerts never close."""
     sarif = tmp_path / "out.sarif"
 
-    rc, out, _log, _summary = run(tmp_path, f"echo '{LATE}'", min_requests=10000, empty_sarif=sarif)
+    rc, out, _log, _summary = run(tmp_path, f"echo '{LATE}'", min_answered=10000, empty_sarif=sarif)
 
     assert rc == 0, out
     document = json.loads(sarif.read_text())
     assert document["version"] == "2.1.0"
     assert document["runs"][0]["results"] == []
     assert document["runs"][0]["tool"]["driver"]["name"] == "nuclei"
-    assert document["runs"][0]["invocations"][0]["properties"] == {"requestsSent": "110155"}
+    assert document["runs"][0]["invocations"][0]["properties"] == {"requestsAnsweredAtLeast": "107591"}
 
 
 @pytest.mark.parametrize(
@@ -224,7 +259,7 @@ def test_no_other_verdict_may_tell_code_scanning_that_nothing_is_wrong(
     """The safety property: the empty SARIF exists only behind the full success verdict."""
     sarif = tmp_path / "out.sarif"
 
-    rc, out, _log, _summary = run(tmp_path, command, budget=budget, min_requests=10000, empty_sarif=sarif)
+    rc, out, _log, _summary = run(tmp_path, command, budget=budget, min_answered=10000, empty_sarif=sarif)
 
     assert rc == expected_rc, out
     assert not sarif.exists()
@@ -234,7 +269,7 @@ def test_nuclei_s_own_sarif_is_left_alone(tmp_path: Path) -> None:
     sarif = tmp_path / "out.sarif"
     sarif.write_text('{"runs":[{"results":[{"ruleId":"time-based-sqli"}]}]}')
 
-    rc, out, _log, _summary = run(tmp_path, f"echo '{LATE}'", min_requests=10000, empty_sarif=sarif)
+    rc, out, _log, _summary = run(tmp_path, f"echo '{LATE}'", min_answered=10000, empty_sarif=sarif)
 
     assert rc == 0, out
     assert "time-based-sqli" in sarif.read_text()
@@ -242,13 +277,13 @@ def test_nuclei_s_own_sarif_is_left_alone(tmp_path: Path) -> None:
 
 
 def test_an_empty_sarif_without_a_floor_is_a_usage_error(tmp_path: Path) -> None:
-    """Without --min-requests nothing confirmed the coverage the clean result would rest on."""
+    """Without --min-answered nothing confirmed the coverage the clean result would rest on."""
     sarif = tmp_path / "out.sarif"
 
     rc, out, _log, _summary = run(tmp_path, f"echo '{LATE}'", empty_sarif=sarif)
 
     assert rc == 2, out
-    assert "--empty-sarif needs --min-requests" in out
+    assert "--empty-sarif needs --min-answered" in out
     assert not sarif.exists()
 
 
@@ -264,7 +299,7 @@ def test_usage_errors_are_refused_before_anything_runs(tmp_path: Path) -> None:
         [str(SCRIPT), "--budget-seconds", "5", *command],  # no log
         [*base, "--budget-seconds", "5"],  # no command
         [*base, "--budget-seconds", "5", "--bogus", *command],
-        [*base, "--budget-seconds", "5", "--min-requests", "many", *command],
+        [*base, "--budget-seconds", "5", "--min-answered", "many", *command],
         [str(SCRIPT), "--budget-seconds", "5", "--log"],  # an option without its value
     ):
         proc = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=30)

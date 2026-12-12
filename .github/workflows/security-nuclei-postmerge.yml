@@ -178,10 +178,15 @@ name: Security — Nuclei Post-Merge Scan
 # filtered, nothing suppressed. If the low-rate pass still matches, the lane is
 # red and the evidence is worth reading.
 #
-# WHAT IS NOT YET MEASURED, stated rather than implied: the time-based pass
-# against the real stack. Against a stub it sends 8015-8060 requests; whether the backend's
-# latency at 25 requests per second stays far enough below seven seconds is
-# what the first run of this file shows. And #3273 changes the cost of every
+# The first run of the two passes (48985806950) finished green: the time-based
+# pass sent 8026 requests in 323 s without an error or a match. The fast pass
+# of the same run counted 109002 requests and 8307 errors, and dropped the
+# host for a while (#3281) — hence `-no-mhe` on both OpenAPI passes, a floor
+# held against ANSWERED requests, and an error log in the artefact.
+#
+# WHAT IS NOT YET MEASURED, stated rather than implied: what those errors are,
+# and a run with `-no-mhe` against the real stack — the first run of this file
+# shows both. And #3273 changes the cost of every
 # request: the fixtures are not read today, so all of this runs unauthenticated
 # against placeholder paths that answer 401 in a few milliseconds. Once that is
 # repaired, requests reach handlers and the database — rates, floors and
@@ -594,15 +599,24 @@ jobs:
         #
         # THIS IS THE STEP THAT NEVER FINISHED (#3269) — the header has the
         # measurement. `-rate-limit 300`, a 1200 s budget and a floor on the
-        # requests actually sent: a complete scan measured 120,000-145,000
-        # against a stub and 119586 against the stack (run 48965314175, all 45
-        # templates; about 8000 of those requests now belong to the time-based
-        # pass). A scan that "finishes" far below that did not scan the surface:
-        # nuclei skips a host after 30 errors by default (`-max-host-error` —
-        # that run logged the skip three times and went on), and a scan with
-        # nothing left to scan exits 0. The floor is 60000, roughly half of
-        # what one finished run sent; one run is a thin basis, so it is half
-        # and not nine tenths.
+        # requests that were ANSWERED (#3281): nuclei's `requests` minus its
+        # `errors`, a lower bound — the runner has the measurement. Two finished
+        # runs against the stack: 119586 requests / 3961 errors (48965314175,
+        # all 45 templates; about 8000 of those requests now belong to the
+        # time-based pass) and 109002 / 8307 (48985806950), so at least 115625
+        # and 100695 answered. The floor is 60000, roughly half; two runs are a
+        # thin basis, so it is half and not nine tenths.
+        #
+        # `-no-mhe` (#3281): by default nuclei flags a host after 30 errors in a
+        # row and drops payloads until an in-flight answer clears the flag —
+        # both runs logged `Skipped 127.0.0.1:8000 from target list as found
+        # unresponsive 30 times` and went on, counting the dropped payloads as
+        # requests. That saves time against a foreign host that is down; against
+        # the lane's own stack it only means payloads that were never sent. With
+        # the flag every request is sent, and a backend that is really down
+        # shows as errors under the floor or as an exhausted budget.
+        # `-error-log` puts each failed request and its cause in the artefact:
+        # what the errors at this rate ARE has not been looked at yet.
         #
         # `--empty-sarif`: nuclei writes no SARIF for a scan without a match, and
         # a category nothing is uploaded to keeps its old alerts open. A pass
@@ -637,7 +651,7 @@ jobs:
           ./scripts/security/run-nuclei-bounded.sh \
             --label "Nuclei OpenAPI-surface scan" \
             --budget-seconds 1200 \
-            --min-requests 60000 \
+            --min-answered 60000 \
             "${empty_sarif_args[@]}" \
             --log "$GITHUB_WORKSPACE/openapi-run.log" \
             --summary "$GITHUB_STEP_SUMMARY" \
@@ -651,6 +665,8 @@ jobs:
             -severity high,critical \
             -exclude-id "$TIME_BASED_IDS" \
             -rate-limit 300 \
+            -no-mhe \
+            -error-log openapi-errors.jsonl \
             -timeout 10 \
             -no-color \
             -stats -stats-json -stats-interval 30 \
@@ -683,15 +699,16 @@ jobs:
         #     than measure sleep payloads against a backend that is slow
         #     already. The probe shows that the backlog is gone, not that
         #     latency stays low under the scan — that is what the rate is for.
-        # These are the design; whether they are ENOUGH on a hosted runner is
-        # what the first run of this step shows.
+        # These are the design. The first run on a hosted runner (48985806950)
+        # finished without an error or a match; one run, not a proof.
         #
         # Budget 600 s: against a stub with 100 ms of latency the pass sends
         # 8017 requests in 323 s at these settings (without `-c 1`, one
         # template), no match; against a stub that sleeps 8 s on SLEEP(7)
         # payloads in one path range it reports 7 matches, all of them there.
-        # Floor 4000: half of the stub figure. Both numbers are stub
-        # measurements; the first run against the stack replaces them.
+        # Against the stack the first run counted 8026 requests in 323 s, no
+        # error (48985806950). Floor 4000: half of that, held against answered
+        # requests like the fast pass's (#3281).
         #
         # Step limit 13 min = 60 s settle + 600 s budget + 30 s kill grace +
         # a minute, so that the runner's verdict always comes first.
@@ -737,7 +754,7 @@ jobs:
           ./scripts/security/run-nuclei-bounded.sh \
             --label "Nuclei OpenAPI-surface scan (time-based templates)" \
             --budget-seconds 600 \
-            --min-requests 4000 \
+            --min-answered 4000 \
             "${empty_sarif_args[@]}" \
             --log "$GITHUB_WORKSPACE/openapi-time-run.log" \
             --summary "$GITHUB_STEP_SUMMARY" \
@@ -754,6 +771,8 @@ jobs:
             -c 1 \
             -bulk-size 5 \
             -payload-concurrency 5 \
+            -no-mhe \
+            -error-log openapi-time-errors.jsonl \
             -timeout 10 \
             -no-color \
             -stats -stats-json -stats-interval 30 \
@@ -767,8 +786,8 @@ jobs:
       # nothing has measured what a healthy run of it prints AGAINST THE STACK,
       # so a template/target assertion there would be written from a guess. What
       # the OpenAPI passes do carry since #3269 is cruder and says so: a floor
-      # on requests sent, half of what one finished run (fast pass) and one
-      # stub run (time-based pass) measured.
+      # on answered requests (#3281), about half of what the finished runs
+      # measured for each pass.
       # Recorded here rather than left to be rediscovered.
       #
       # NO PARTIAL SARIF FOR A STOPPED SCAN EITHER (#3269). A scan stopped at its
@@ -858,6 +877,8 @@ jobs:
             nuclei-run.log
             openapi-run.log
             openapi-time-run.log
+            openapi-errors.jsonl
+            openapi-time-errors.jsonl
             nuclei-coverage.json
           retention-days: 90
 
