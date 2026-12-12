@@ -301,6 +301,8 @@ class TestGenerateDueCareReminders:
         assert gen_kwargs["frost_sensitivity"] == "sensitive"
         # The species is resolved under the plant's tenant, never unscoped (#2082).
         assert service._resolve_species.call_args.args[2] == "tenant_1"
+        # So is the cultivar whose traits gate the reminder (#3254).
+        assert service._resolve_cultivar_traits.call_args.args[2] == "tenant_1"
         due_kwargs = service._engine.calculate_due_date.call_args.kwargs
         assert due_kwargs["overwintering_profile"] is sentinel_owp
 

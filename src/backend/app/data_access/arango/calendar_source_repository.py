@@ -24,7 +24,13 @@ from arango.database import StandardDatabase
 
 from app.data_access.arango import collections as col
 from app.data_access.arango.fertilizer_repository import visible_fertilizer_labels
+from app.data_access.arango.tenant_scope import readable_or_null
 from app.domain.interfaces.calendar_source_repository import ICalendarSourceRepository
+
+#: The stored cultivar a plant names, when its tenant may read it (own, global or granted), else ``null``. The plant
+#: is the tenant's, the key on it is not proof of read access: a row written before the reference was verified (#948)
+#: may name another tenant's private cultivar, whose watering overrides must not shape this tenant's forecast (#3254).
+_READABLE_STORED_CULTIVAR = readable_or_null(doc_var="stored_cultivar")
 
 
 class ArangoCalendarSourceRepository(ICalendarSourceRepository):
@@ -170,7 +176,9 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
               FILTER ph.plant_instance_key == pi._key
               RETURN ph
           )
-          LET cultivar = pi.cultivar_key != null ? DOCUMENT(CONCAT("{col.CULTIVARS}/", pi.cultivar_key)) : null
+          LET stored_cultivar = pi.cultivar_key != null
+            ? DOCUMENT(CONCAT("{col.CULTIVARS}/", pi.cultivar_key)) : null
+          LET cultivar = {_READABLE_STORED_CULTIVAR}
           LET plan_edge = FIRST(
             FOR e IN {col.FOLLOWS_PLAN}
               FILTER e._from == pi._id

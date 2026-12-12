@@ -54,7 +54,7 @@ from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import SiteAnchorSource, find_owned_location
 from app.domain.services.notification_propagation_service import NotificationPropagationService
 from app.domain.services.plant_hemisphere import Hemisphere, HemisphereCache, hemisphere_of_plant
-from app.domain.services.species_visibility import readable_species
+from app.domain.services.species_visibility import readable_cultivar, readable_species
 
 logger = structlog.get_logger()
 
@@ -476,7 +476,9 @@ class CareReminderService:
             if plant is not None:
                 species = self._resolve_species(plant.species_key, self._species_cache, plant.tenant_key)
                 if plant.cultivar_key:
-                    cultivar = self._species_repo.get_cultivar_by_key(plant.cultivar_key)
+                    # A stored cultivar key is no proof of read access either (#3254): the watering guide
+                    # override and the traits of another tenant's private cultivar stay out of the preset.
+                    cultivar = readable_cultivar(self._species_repo, plant.cultivar_key, plant.tenant_key)
         return resolve_care_inputs(species, cultivar, resolve_family_name=self._family_name)
 
     # ── the tenant predicate (#2107, MT-010) ───────────────────────────────────
@@ -1894,7 +1896,7 @@ class CareReminderService:
         # The service's own cache, not a local one: the preset resolution reads the
         # same species again for every unprofiled plant in this listing (SCR-009).
         species_cache = self._species_cache
-        cultivar_traits_cache: dict[str, list[str]] = {}
+        cultivar_traits_cache: dict[tuple[str, str], list[str]] = {}
         site_hemispheres: HemisphereCache = {}
         plant_data: list[dict] = []
 
@@ -1924,7 +1926,9 @@ class CareReminderService:
                     "has_nutrient_plan": self._has_nutrient_plan(plant_key, plant.tenant_key),
                     # REQ-022 §3.2 winter-reminder gating context (B1).
                     "frost_sensitivity": (species.frost_sensitivity if species else None),
-                    "cultivar_traits": self._resolve_cultivar_traits(plant.cultivar_key, cultivar_traits_cache),
+                    "cultivar_traits": self._resolve_cultivar_traits(
+                        plant.cultivar_key, cultivar_traits_cache, tenant_key
+                    ),
                     _ROW_HEMISPHERE: self._hemisphere_of(plant, site_hemispheres),
                 }
             )
@@ -1948,14 +1952,22 @@ class CareReminderService:
             cache[cache_key] = readable_species(self._species_repo, species_key, tenant_key)
         return cache[cache_key]
 
-    def _resolve_cultivar_traits(self, cultivar_key: str | None, cache: dict[str, list[str]]) -> list[str] | None:
-        """Resolve a cultivar's traits as strings (drives the deadheading guard, B1)."""
+    def _resolve_cultivar_traits(
+        self, cultivar_key: str | None, cache: dict[tuple[str, str], list[str]], tenant_key: str
+    ) -> list[str] | None:
+        """Resolve the traits (as strings) of a cultivar ``tenant_key`` may read (deadheading guard, B1).
+
+        The stored ``cultivar_key`` of a plant is no proof its tenant may read that cultivar (#3254): a
+        legacy row can name another tenant's private one. An unreadable cultivar resolves like an unknown
+        one (no traits), and the cache is keyed by tenant so one tenant's answer never serves another.
+        """
         if not cultivar_key or self._species_repo is None:
             return None
-        if cultivar_key not in cache:
-            cultivar = self._species_repo.get_cultivar_by_key(cultivar_key)
-            cache[cultivar_key] = [t.value for t in cultivar.traits] if cultivar else []
-        return cache[cultivar_key]
+        cache_key = (tenant_key, cultivar_key)
+        if cache_key not in cache:
+            cultivar = readable_cultivar(self._species_repo, cultivar_key, tenant_key)
+            cache[cache_key] = [t.value for t in cultivar.traits] if cultivar else []
+        return cache[cache_key]
 
     def resolve_overwintering_profile(self, plant_key: str) -> OverwinteringProfile | None:
         """Public accessor for the per-instance/shared-template overwintering profile.
@@ -1994,7 +2006,7 @@ class CareReminderService:
         overwintering_profile = self._resolve_overwintering_profile(plant_key)
         species = self._resolve_species(plant.species_key, self._species_cache, plant.tenant_key)
         frost_sensitivity = species.frost_sensitivity if species else None
-        cultivar_traits = self._resolve_cultivar_traits(plant.cultivar_key, {})
+        cultivar_traits = self._resolve_cultivar_traits(plant.cultivar_key, {}, plant.tenant_key)
 
         created: list[Task] = []
         for reminder_type in reminder_types:

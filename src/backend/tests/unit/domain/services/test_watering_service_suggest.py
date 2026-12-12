@@ -31,7 +31,8 @@ class _PlantRepo:
 
 
 class _SpeciesRepo:
-    """No get_cultivar_by_key attr → cultivar branch is skipped."""
+    """Species only: these plants carry no ``cultivar_key`` (the cultivar branch is pinned in
+    ``test_cultivar_readers_tenant_scope.py``)."""
 
     def __init__(self, species) -> None:
         self._species = species

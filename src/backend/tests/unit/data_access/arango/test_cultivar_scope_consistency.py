@@ -56,9 +56,13 @@ to catch.
 
 :class:`TestNoUndeclaredModuleReadsCultivarsThroughTheApi` adds the missing
 signal: an AST scan for calls to the reader API, against a second inventory whose
-entries must classify themselves as *scoped*, *anchored dereference*, or *known
-gap*. The claim above is now backed by both scans together; neither alone
-supports it.
+entries must classify themselves as *scoped* or *known gap* (a third label,
+*anchored dereference*, was retired by #3254). The claim above is now backed by
+both scans together; neither alone supports it.
+
+:class:`TestEveryCultivarJoinIsReadUnderTheRowsTenant` adds a third signal for the
+shape neither inventory sees: an AQL ``DOCUMENT()`` join that follows a row's
+stored ``cultivar_key`` (#3254).
 
 Delimitation: the *behaviour* of the one narrowing path (both #324 directions,
 the anonymous ``""`` caller, the bound-not-interpolated tenant value) is pinned in
@@ -222,14 +226,14 @@ _MODULES_TOUCHING_CULTIVARS: dict[str, str] = {
         "(C-9). It verifies a single supplied key, it does not list."
     ),
     "data_access/arango/plant_instance_repository.py": (
-        "``DOCUMENT()`` dereference of a plant's *already tenant-filtered* "
-        "``cultivar_key`` to render its name. System context by analysis decision — "
-        "the anchor row carries the tenant, the cultivar is only resolved."
+        "scoped join — ``DOCUMENT()`` follows a tenant-filtered plant's stored ``cultivar_key`` and names the cultivar "
+        "only through ``readable_or_null`` (own, global or granted). It also declares the write-path reference guard "
+        "on the same field: that guard verifies new writes (#948), the gate on the join covers the rows stored "
+        "before it."
     ),
     "data_access/arango/plant_state_repository.py": (
-        "``DOCUMENT()`` dereference of a plant's *already tenant-filtered* ``cultivar_key`` to show its name in the "
-        "plant info (REQ-053 WP 3.7). System context: the plant row carries the tenant, the cultivar is only resolved; "
-        "nothing is listed or searched."
+        "scoped join — the cultivar name of a bed's plants and of its sown slots (REQ-053 WP 3.7), each through "
+        "``readable_or_null`` on the stored key of a tenant-filtered row (#3254). Nothing is listed or searched."
     ),
     "data_access/arango/succession_plan_repository.py": (
         "Write-path reference guard (SEC-006, #1112): declares ``cultivar_key`` as an "
@@ -254,8 +258,8 @@ _MODULES_TOUCHING_CULTIVARS: dict[str, str] = {
         "(SEC-006, #1112), for the same reason and with the same single-key shape."
     ),
     "data_access/arango/calendar_source_repository.py": (
-        "Same ``DOCUMENT()`` dereference of an already-anchored ``cultivar_key``, system context by the same "
-        "decision. Moved here verbatim from ``domain/engines/calendar_aggregation_engine.py`` (#1638)."
+        "scoped join — the watering forecast reads a plant's cultivar phase overrides through ``readable_or_null`` on "
+        "the stored key (#3254). The query itself came from ``domain/engines/calendar_aggregation_engine.py`` (#1638)."
     ),
 }
 
@@ -712,40 +716,40 @@ _CULTIVAR_READER_METHODS: frozenset[str] = frozenset(
 
 #: ``{relative module path: why this caller is allowed to read cultivars}``.
 #:
-#: Three classifications appear, and the distinction is the point of the
+#: Two classifications appear, and the distinction is the point of the
 #: inventory — an entry that cannot say which one it is has not been reviewed:
 #:
 #: * **scoped** — passes a real ``tenant_key`` through to the narrowing path;
-#: * **anchored dereference** — resolves a key that a row *already* filtered by
-#:   tenant handed it, so the anchor carries the tenancy and the cultivar is only
-#:   being named;
-#: * **known gap** — neither, and tracked. No entry is in this state today. The
+#: * **known gap** — not scoped, and tracked. No entry is in this state today. The
 #:   category stays because the inventory's whole value is forcing the question,
 #:   and an entry that cannot answer it must be able to say so rather than reach
 #:   for the nearest comfortable label. (It was used once, wrongly: ``tenant_key=""``
 #:   in the MCP tools was read as "sees everything" when it means the opposite.
 #:   Global-*only* is narrower than the HTTP catalogue, not wider.)
+#:
+#: A third classification existed until #3254 and is **retired**: *anchored
+#: dereference* — "resolves a key that a row already filtered by tenant handed
+#: it, so the anchor carries the tenancy". The anchor carries the tenancy of the
+#: *row*, not a read grant on what the row's key names: a ``cultivar_key`` stored
+#: before the write path verified it (#948) can name another tenant's private
+#: cultivar. Five readers were recorded that way; they now resolve the key through
+#: ``readable_cultivar`` (and so no longer call the reader API themselves) or pass
+#: the acting tenant. A reader that returns cultivar data to a tenant is scoped or
+#: it is a known gap — :meth:`test_no_reader_is_recorded_as_an_anchored_dereference`
+#: refuses the label.
 _DECLARED_CULTIVAR_READERS: dict[str, str] = {
     "api/v1/cultivars/router.py": (
         "scoped — the tenant-facing catalogue; both reads pass the resolved ``tenant_key`` into the narrowing path."
     ),
     "domain/services/species_service.py": "Owns the reader API these entries call; the surface itself is pinned above.",
-    "domain/services/care_reminder_service.py": (
-        "anchored dereference — resolves the ``cultivar_key`` of an already tenant-scoped plant."
-    ),
-    "domain/services/print_service.py": (
-        "anchored dereference — renders the cultivar name of a plant already selected under the caller's tenant."
-    ),
     "domain/services/species_visibility.py": (
         "scoped by its own predicate — ``readable_cultivar`` (F-21) reads by key and returns the cultivar only when it "
-        "is global, the tenant's own or granted to it; a foreign cultivar counts as none."
-    ),
-    "domain/services/watering_service.py": (
-        "anchored dereference — resolves ``plant.cultivar_key`` while building a watering plan for that plant."
+        "is global, the tenant's own or granted to it; a foreign cultivar counts as none. The care reminders, the "
+        "plant labels and the watering suggestion read a plant's stored ``cultivar_key`` through it (#3254)."
     ),
     "mcp_server/tools/diary.py": (
-        "anchored dereference — ``_cultivar_name`` names the cultivar of a diary "
-        "entry's plant, which the tool resolved under the acting tenant."
+        "scoped — ``_cultivar_name`` names the cultivar of a diary entry's plant through "
+        "``SpeciesService.get_cultivar`` with the acting tenant (#3254), as ``_species_name`` does for the species."
     ),
     "mcp_server/tools/species.py": (
         'scoped, deliberately to global-only — passes ``tenant_key=""``, which '
@@ -813,9 +817,27 @@ class TestNoUndeclaredModuleReadsCultivarsThroughTheApi:
             f"Callers of the cultivar reader API changed: detected {sorted(callers)}, "
             f"declared {sorted(_DECLARED_CULTIVAR_READERS)}. A module reading cultivars through "
             "the service/repository API names no collection and is invisible to the scan above "
-            "(#1111) — so it must be recorded here as scoped, as an anchored dereference, or as a "
+            "(#1111) — so it must be recorded here as scoped or as a "
             "tracked gap. A new *tenant-facing* reader that passes no tenant is the #324 shape. "
             "Rationales: " + "; ".join(f"{path}: {why}" for path, why in _DECLARED_CULTIVAR_READERS.items())
+        )
+
+    def test_no_reader_is_recorded_as_an_anchored_dereference(self):
+        """#3254: the label that let five unscoped readers pass review is not available any more.
+
+        Both inventories, because the AQL joins carried the same rationale in other words ("system
+        context", "only resolved"): an entry that names the retired classification, or argues from the
+        anchor row's tenancy, describes a reader that follows a stored key without asking who may read it.
+        """
+        retired = re.compile(r"anchored dereference|already[- ]anchored|anchor row carries", re.IGNORECASE)
+        entries = {**_MODULES_TOUCHING_CULTIVARS, **_DECLARED_CULTIVAR_READERS}
+
+        offending = {path: why for path, why in entries.items() if retired.search(why)}
+
+        assert offending == {}, (
+            f"Inventory entries justify a cultivar read by the tenancy of its anchor row: {offending}. A stored "
+            "``cultivar_key`` is no read grant (#3254) — scope the reader (``readable_cultivar`` / "
+            "``readable_or_null``) or record it as a known gap with its issue."
         )
 
 
@@ -855,3 +877,153 @@ class TestTheReaderScannerItselfDetectsDrift:
         api_only = set(_DECLARED_CULTIVAR_READERS) - set(_MODULES_TOUCHING_CULTIVARS)
 
         assert api_only, "no caller reaches cultivars by API alone — has the reader surface moved?"
+
+
+# ── #3254: a cultivar joined onto a tenant's row is joined under that tenant ──
+#
+# The two inventories above record *who* reaches cultivar documents. Neither sees *how* an AQL
+# join treats the document it follows a stored key to: ``DOCUMENT(@cultivars, p.cultivar_key)``
+# names the collection through a bind variable and calls no reader method, and four such joins
+# handed the joined name (or watering overrides) to the row's tenant whoever owned the cultivar.
+# This scan pins the shape that closes it — the join lands in ``stored_cultivar`` and the query
+# reads it only through ``readable_or_null`` — so a fifth join written the old way fails here.
+
+#: ``LET <name> = … DOCUMENT(<arguments>`` up to the end of the line the call starts on; the LET is the nearest one
+#: before the call. ``LET`` is matched case-sensitively so an English "let" in an AQL comment cannot hide a join.
+_DOCUMENT_JOIN = re.compile(
+    r"\bLET\s+(?P<target>\w+)\s*=(?:(?!\bLET\b).)*?\bDOCUMENT\((?P<arguments>[^\n]*)",
+    re.DOTALL,
+)
+
+#: A loop over the cultivar collection — the join spelled without ``DOCUMENT()``. Never gated, always reported.
+#: The AQL keywords are matched in upper case, as this code base writes them: Python's ``for c in cultivars`` is none.
+_CULTIVAR_LOOP = re.compile(r"\bFOR\s+\w+\s+IN\s+[@{\w.]*(?i:cultivar)")
+
+#: The one variable a cultivar join may land in, and the expression that must then gate it.
+_STORED_CULTIVAR = "stored_cultivar"
+_READABLE_CULTIVAR_GATE = re.compile(r"readable_or_null\(\s*doc_var\s*=\s*[\"']stored_cultivar[\"']")
+
+#: A read of the ungated join. The gate itself reads ``stored_cultivar.tenant_key``, but it is built by
+#: ``readable_or_null`` and enters a query as a name, so the module's own text never spells a field of it.
+_STORED_CULTIVAR_FIELD = re.compile(r"\bstored_cultivar\s*[.\[]")
+
+
+def _cultivar_join_targets(source: str) -> list[str]:
+    """The variable each cultivar ``DOCUMENT()`` join in ``source`` is assigned to, in order.
+
+    A join counts as a cultivar join when its arguments mention a cultivar at all — the collection
+    (``@cultivars``, ``col.CULTIVARS``) *or* the key followed (``p.cultivar_key``), so a collection bound under
+    another name (``DOCUMENT(@cv, p.cultivar_key)``) is still seen. A join that merely takes its key *from* a
+    cultivar (``DOCUMENT(@species, cultivar.species_key)``) reads no cultivar document and is left out.
+    """
+    return [
+        match.group("target")
+        for match in _DOCUMENT_JOIN.finditer(source)
+        if re.search(r"cultivar", re.sub(r"\bcultivar\.\w+", "", match.group("arguments")), re.IGNORECASE)
+    ]
+
+
+def _ungated_cultivar_joins(source: str) -> list[str]:
+    """What is wrong with the cultivar joins of ``source``; empty when every one is gated."""
+    targets = _cultivar_join_targets(source)
+    problems = [f"join assigned to ``{target}``" for target in targets if target != _STORED_CULTIVAR]
+    if targets and not _READABLE_CULTIVAR_GATE.search(source):
+        problems.append('no ``readable_or_null(doc_var="stored_cultivar")`` in the module')
+    if _STORED_CULTIVAR_FIELD.search(source):
+        problems.append("``stored_cultivar`` is read past its gate")
+    if _CULTIVAR_LOOP.search(source):
+        problems.append("loop over the cultivar collection")
+    return problems
+
+
+class TestEveryCultivarJoinIsReadUnderTheRowsTenant:
+    """A ``DOCUMENT()`` join onto a cultivar goes through ``readable_or_null`` (#3254)."""
+
+    @pytest.fixture
+    def joining(self) -> dict[str, list[str]]:
+        return {
+            path.relative_to(_APP_ROOT).as_posix(): targets
+            for path in _app_modules()
+            if (targets := _cultivar_join_targets(path.read_text(encoding="utf-8")))
+        }
+
+    def test_the_scan_finds_the_known_joins(self, joining):
+        """T3: the count is pinned so a scan that stopped matching cannot pass as "nothing to gate"."""
+        assert {path: len(targets) for path, targets in joining.items()} == {
+            "data_access/arango/calendar_source_repository.py": 1,
+            "data_access/arango/plant_instance_repository.py": 1,
+            "data_access/arango/plant_state_repository.py": 2,
+        }
+
+    def test_every_join_is_gated(self):
+        """Every module, not only the ones the DOCUMENT scan found: a loop over the collection names no join.
+
+        The species repository is left out — it *is* the catalogue, loops over its own collection by design, and
+        its scoping is what the classes above pin.
+        """
+        problems = {
+            relative: found
+            for path in _app_modules()
+            if (relative := path.relative_to(_APP_ROOT).as_posix()) != "data_access/arango/species_repository.py"
+            and (found := _ungated_cultivar_joins(path.read_text(encoding="utf-8")))
+        }
+
+        assert problems == {}, (
+            f"Cultivar joins that hand the joined document to the row's tenant unchecked: {problems}. Assign the "
+            'join to ``stored_cultivar`` and read it through ``readable_or_null(doc_var="stored_cultivar")`` — '
+            "a stored ``cultivar_key`` is no proof the row's tenant may read that cultivar (#3254)."
+        )
+
+    @pytest.mark.parametrize(
+        ("join", "problem"),
+        [
+            # The three spellings the four joins used before #3254.
+            ("LET cultivar = p.cultivar_key != null ? DOCUMENT(@cultivar_col, p.cultivar_key) : null", "cultivar"),
+            (
+                "LET cultivar = species == null OR p.cultivar_key == null\n  ? null : DOCUMENT(@cultivars, p.k)",
+                "cultivar",
+            ),
+            ('LET cv = DOCUMENT(CONCAT("cultivars/", pi.cultivar_key))', "cv"),
+            # A collection bound under a name that does not say what it is: the followed key gives it away.
+            ("LET cv = DOCUMENT(@cv_col, p.cultivar_key)", "cv"),
+            ('LET cv = DOCUMENT(CONCAT(@prefix, "/", p.cultivar_key))', "cv"),
+            # An English "let" in a comment between the LET and the call must not hide the join.
+            ("LET cv = // let the name through\n  DOCUMENT(@cultivars, p.cultivar_key)", "cv"),
+        ],
+    )
+    def test_a_join_assigned_past_the_gate_is_reported_even_in_a_module_that_has_one(self, join: str, problem: str):
+        gate = 'GATE = readable_or_null(doc_var="stored_cultivar")\n'
+
+        assert _ungated_cultivar_joins(f"{gate}FOR p IN plants\n  {join}\n  RETURN 1") == [
+            f"join assigned to ``{problem}``"
+        ]
+
+    def test_a_join_named_right_but_never_gated_is_reported(self):
+        source = "LET stored_cultivar = DOCUMENT(@cultivars, p.cultivar_key)\nRETURN 1"
+
+        assert _ungated_cultivar_joins(source) == ['no ``readable_or_null(doc_var="stored_cultivar")`` in the module']
+
+    def test_a_query_that_reads_the_join_past_its_gate_is_reported(self):
+        """The gate is checked per module; what keeps a second query honest is that nothing reads the raw join."""
+        source = (
+            'GATE = readable_or_null(doc_var="stored_cultivar")\n'
+            "LET stored_cultivar = DOCUMENT(@cultivars, p.cultivar_key)\nRETURN stored_cultivar.name"
+        )
+
+        assert _ungated_cultivar_joins(source) == ["``stored_cultivar`` is read past its gate"]
+
+    def test_a_loop_over_the_collection_is_reported(self):
+        source = "FOR c IN @@cultivars FILTER c._key == p.cultivar_key RETURN c.name"
+
+        assert _ungated_cultivar_joins(source) == ["loop over the cultivar collection"]
+
+    def test_a_gated_join_and_a_join_onto_another_collection_are_clean(self):
+        gated = (
+            'GATE = readable_or_null(doc_var="stored_cultivar")\n'
+            "LET stored_cultivar = DOCUMENT(@cultivars, p.cultivar_key)\nLET cultivar = GATE"
+        )
+        # The cultivar is the *source* of the key here, not the collection joined: no cultivar document is read.
+        other = "LET species = DOCUMENT(@species, cultivar.species_key)"
+
+        assert _ungated_cultivar_joins(gated) == []
+        assert _ungated_cultivar_joins(other) == []
