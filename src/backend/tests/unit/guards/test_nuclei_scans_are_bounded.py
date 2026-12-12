@@ -30,6 +30,23 @@ minutes at the configured rate limit and had less than 25.
    ``if: always()`` — the bound is only worth having if what the scan wrote
    survives it.
 
+5. A ``-dast`` scan does not run timing oracles at the surface rate (#3269,
+   second half). The first two runs that finished ended red on 100 and 235
+   ``time-based-sqli`` matches that were latency under 255 requests per second.
+   So every ``-dast`` scan either excludes the time-based templates
+   (``-exclude-id "$VAR"``) or runs exactly them (``-template-id "$VAR"``); an
+   excluding pass is followed, in the same job, by the pass that runs the same
+   set; ``$VAR`` is the output of a step that derives the set with
+   ``scripts/security/list-nuclei-time-based-templates.py`` — never a literal
+   list, which a template-pin bump would silently outdate; and the time-based
+   pass stays at or below :data:`TIME_BASED_RATE_CEILING` requests per second
+   and :data:`TIME_BASED_IN_FLIGHT_CEILING` requests in flight.
+6. Every result file a bounded scan writes is known to everything that reads
+   result files: the artefact upload lists it; each step that reads one scan's
+   JSONL reads them all; each SARIF is removed when its scan did not finish
+   and has a ``hashFiles()``-guarded upload. A third scan whose findings never
+   reach the verdict step is a scan that cannot fail.
+
 WHAT THIS GUARD DOES NOT SEE. Named here because a sweep is only as complete as
 the spelling it matches:
 
@@ -40,6 +57,12 @@ the spelling it matches:
   word anywhere reports the ``echo`` texts that mention it;
 * a scanner other than nuclei. ZAP has its own budget guard,
   ``test_zap_hooks_scan_budget.py``;
+* whether the two passes really ADD UP to the single one. That needs the
+  template checkout; the workflow step "Split the dast templates by oracle"
+  proves it on every run with ``nuclei -tl``;
+* whether the derivation script recognises every spelling of a timing oracle —
+  its own docstring names what it matches, ``test_list_nuclei_time_based_templates.py``
+  holds those spellings;
 * whether a budget is ENOUGH. That is a measurement on a runner, and the
   bounded runner prints it into every run's summary.
 """
@@ -65,6 +88,17 @@ BOUNDED_RUNNER = "scripts/security/run-nuclei-bounded.sh"
 #: last; ten leaves room for a cold image build.
 HEADROOM_MINUTES = 10
 
+SPLITTER = "scripts/security/list-nuclei-time-based-templates.py"
+
+#: Requests per second a time-based pass may start. The HTTP-surface scan sends
+#: the same stack 50 per second with 10 errors in 9105 requests (run
+#: 48965314175); the false positives appeared at 255.
+TIME_BASED_RATE_CEILING = 50
+
+#: ``-bulk-size`` x ``-payload-concurrency``: the requests a stalling backend has
+#: to hold at once. nuclei's defaults are 25 x 25.
+TIME_BASED_IN_FLIGHT_CEILING = 50
+
 #: ``(workflow file, job id, step name) -> why this scan may run unbounded``.
 #: An entry is an argued exception with a measurement in it, not a parser
 #: work-around; one that matches no unbounded scan any more is stale and fails.
@@ -79,7 +113,7 @@ _EXEMPT: dict[tuple[str, str, str], str] = {
 }
 
 #: Flags that make a ``nuclei`` command something other than a scan.
-_NOT_A_SCAN = frozenset({"-validate", "-version", "-ut", "-update-templates", "-h", "-help"})
+_NOT_A_SCAN = frozenset({"-validate", "-version", "-ut", "-update-templates", "-h", "-help", "-tl", "-template-list"})
 
 
 @dataclass(frozen=True)
@@ -90,6 +124,15 @@ class Scan:
     step_index: int
     budget_seconds: int | None  # None: not under the bounded runner
     step_timeout_minutes: int | None
+    command: tuple[str, ...] = ()  # the nuclei command itself, `nuclei` first
+    env: tuple[tuple[str, str], ...] = ()  # the step's `env:`
+    log: str | None = None  # the bounded runner's `--log`, basename
+
+    def flag(self, name: str) -> str | None:
+        """The token after ``name``, or None. ``-o`` and ``-sarif-export`` values keep their quotes."""
+        if name not in self.command[:-1]:
+            return None
+        return self.command[self.command.index(name) + 1]
 
 
 def _logical_lines(script: str) -> list[list[str]]:
@@ -104,8 +147,8 @@ def _logical_lines(script: str) -> list[list[str]]:
     return lines
 
 
-def _scan_budget(tokens: list[str]) -> tuple[bool, int | None]:
-    """``(is a nuclei scan, its budget in seconds or None)`` for one command.
+def _scan_budget(tokens: list[str]) -> tuple[bool, int | None, list[str]]:
+    """``(is a nuclei scan, its budget in seconds or None, the nuclei command)`` for one command.
 
     ``nuclei`` must be the COMMAND WORD — the first token, or the first token
     after the bounded runner's ``--``. The word also occurs in ``echo`` texts
@@ -117,13 +160,13 @@ def _scan_budget(tokens: list[str]) -> tuple[bool, int | None]:
         split = tokens.index("--")
         head, command = tokens[:split], tokens[split + 1 :]
     if not command or command[0] != "nuclei":
-        return False, None
+        return False, None, []
     if len(command) == 1 or _NOT_A_SCAN.intersection(command[1:]):
-        return False, None  # a bare word, or `nuclei -validate` / `nuclei -version`
+        return False, None, []  # a bare word, or `nuclei -validate` / `nuclei -version`
     if "--budget-seconds" not in head[:-1]:
-        return True, None
+        return True, None, command
     value = head[head.index("--budget-seconds") + 1]
-    return True, int(value) if value.isdigit() and int(value) > 0 else None
+    return True, int(value) if value.isdigit() and int(value) > 0 else None, command
 
 
 def scans_of(workflow: str, document: dict[str, Any]) -> list[Scan]:
@@ -135,9 +178,10 @@ def scans_of(workflow: str, document: dict[str, Any]) -> list[Scan]:
             if not isinstance(step, dict) or not isinstance(step.get("run"), str):
                 continue
             for tokens in _logical_lines(step["run"]):
-                is_scan, budget = _scan_budget(tokens)
+                is_scan, budget, command = _scan_budget(tokens)
                 if is_scan:
                     timeout = step.get("timeout-minutes")
+                    env = step.get("env") if isinstance(step.get("env"), dict) else {}
                     found.append(
                         Scan(
                             workflow=workflow,
@@ -146,6 +190,9 @@ def scans_of(workflow: str, document: dict[str, Any]) -> list[Scan]:
                             step_index=index,
                             budget_seconds=budget,
                             step_timeout_minutes=timeout if isinstance(timeout, int) else None,
+                            command=tuple(command),
+                            env=tuple((str(k), str(v)) for k, v in env.items()),
+                            log=_basename(tokens[tokens.index("--log") + 1]) if "--log" in tokens[:-1] else None,
                         )
                     )
     return found
@@ -198,6 +245,153 @@ def findings_of(workflow: str, document: dict[str, Any], exempt: dict[tuple[str,
                 f"{workflow}: job {job_id!r} has no `if: always()` upload-artifact step after its last nuclei "
                 f"scan — a scan that fails at its budget would leave nothing behind"
             )
+    findings.extend(_timing_oracle_findings(workflow, document, scans))
+    findings.extend(_result_file_findings(workflow, document, scans))
+    return findings
+
+
+_VARIABLE = re.compile(r'^"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?"$')
+_STEP_OUTPUT = re.compile(r"^\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.[A-Za-z0-9_-]+\s*\}\}$")
+
+
+def _derived_by_the_splitter(scan: Scan, token: str, job: dict[str, Any]) -> bool:
+    """``token`` is ``"$VAR"`` and ``VAR`` is the output of a step that runs the splitter."""
+    variable = _VARIABLE.match(token)
+    if not variable:
+        return False
+    source = _STEP_OUTPUT.match(dict(scan.env).get(variable.group(1), ""))
+    if not source:
+        return False
+    return any(
+        isinstance(step, dict)
+        and step.get("id") == source.group(1)
+        and any(SPLITTER in " ".join(tokens) for tokens in _logical_lines(str(step.get("run", ""))))
+        for step in job.get("steps") or []
+    )
+
+
+def _int_flag(scan: Scan, name: str) -> int | None:
+    value = scan.flag(name)
+    return int(value) if value is not None and value.isdigit() else None
+
+
+def _timing_oracle_findings(workflow: str, document: dict[str, Any], scans: list[Scan]) -> list[str]:
+    findings: list[str] = []
+    jobs = document.get("jobs") or {}
+    for scan in scans:
+        if "-dast" not in scan.command:
+            continue
+        where = f"{scan.workflow}: job {scan.job!r}, step {scan.step!r}"
+        excluded, selected = scan.flag("-exclude-id"), scan.flag("-template-id")
+        if (excluded is None) == (selected is None):
+            findings.append(
+                f"{where} is a -dast scan that neither excludes the time-based templates (-exclude-id) nor runs "
+                f"exactly them (-template-id) — at the surface rate a timing oracle matches on latency (#3269: 100 "
+                f"and 235 false `time-based-sqli` criticals)"
+            )
+            continue
+        token = excluded if excluded is not None else selected
+        assert token is not None
+        if not _derived_by_the_splitter(scan, token, jobs[scan.job]):
+            findings.append(
+                f"{where} takes its time-based template set from {token}, which is not the output of a step that "
+                f"runs {SPLITTER} — a hand-kept list goes stale with the next template-pin bump"
+            )
+        siblings = [other for other in scans if other.job == scan.job and "-dast" in other.command]
+        if excluded is not None:
+            if not any(o.step_index > scan.step_index and o.flag("-template-id") == excluded for o in siblings):
+                findings.append(
+                    f"{where} excludes {excluded} and no later step of the job runs that set (-template-id "
+                    f"{excluded}) — the excluded templates would run nowhere"
+                )
+            continue
+        if not any(o.step_index < scan.step_index and o.flag("-exclude-id") == selected for o in siblings):
+            findings.append(
+                f"{where} runs {selected} and no earlier step of the job excludes that set — the templates would "
+                f"run twice, once at the surface rate"
+            )
+        rate = _int_flag(scan, "-rate-limit")
+        if rate is None or rate > TIME_BASED_RATE_CEILING:
+            findings.append(
+                f"{where} is the time-based pass and has -rate-limit {scan.flag('-rate-limit')} — it needs an "
+                f"explicit rate of at most {TIME_BASED_RATE_CEILING} per second (nuclei's default is 150)"
+            )
+        bulk, payload = _int_flag(scan, "-bulk-size"), _int_flag(scan, "-payload-concurrency")
+        if bulk is None or payload is None or bulk * payload > TIME_BASED_IN_FLIGHT_CEILING:
+            findings.append(
+                f"{where} is the time-based pass and has -bulk-size {scan.flag('-bulk-size')} x "
+                f"-payload-concurrency {scan.flag('-payload-concurrency')} — both must be set and their product at "
+                f"most {TIME_BASED_IN_FLIGHT_CEILING}, or a stalling backend holds nuclei's default 25 x 25 requests"
+            )
+    return findings
+
+
+def _basename(token: str | None) -> str | None:
+    return token.strip("\"'").rsplit("/", 1)[-1] if token else None
+
+
+def _bodies(document: dict[str, Any]) -> list[tuple[str, str, int, dict[str, Any], str]]:
+    """``(job id, step name, step index, step, executable text)`` for every step with a ``run`` or a ``script``."""
+    out = []
+    for job_id, job in (document.get("jobs") or {}).items():
+        if not isinstance(job, dict):
+            continue
+        for index, step in enumerate(job.get("steps") or []):
+            if not isinstance(step, dict):
+                continue
+            run = "\n".join(" ".join(tokens) for tokens in _logical_lines(str(step.get("run", ""))))
+            script = str((step.get("with") or {}).get("script", "")) if isinstance(step.get("with"), dict) else ""
+            out.append((str(job_id), str(step.get("name", f"steps[{index}]")), index, step, run + "\n" + script))
+    return out
+
+
+def _result_file_findings(workflow: str, document: dict[str, Any], scans: list[Scan]) -> list[str]:
+    findings: list[str] = []
+    bounded = [scan for scan in scans if scan.budget_seconds is not None]
+    bodies = _bodies(document)
+    for job_id in sorted({scan.job for scan in bounded}):
+        mine = [scan for scan in bounded if scan.job == job_id]
+        jsonl = [name for name in (_basename(scan.flag("-o")) for scan in mine) if name]
+        uploads = "\n".join(
+            str((step.get("with") or {}).get("path", ""))
+            for job, _name, _index, step, _text in bodies
+            if job == job_id and str(step.get("uses", "")).startswith("actions/upload-artifact@")
+        ).split()
+        for scan in mine:
+            where = f"{workflow}: job {job_id!r}, step {scan.step!r}"
+            for name in (_basename(scan.flag("-o")), _basename(scan.flag("-sarif-export"))):
+                if name and name not in uploads:
+                    findings.append(f"{where} writes {name}, which the job's upload-artifact step does not list")
+            sarif = _basename(scan.flag("-sarif-export"))
+            if not sarif:
+                continue
+            dropped = any(
+                job == job_id and index > scan.step_index and re.search(rf"\brm\b[^\n]*{re.escape(sarif)}", text)
+                for job, _name, index, _step, text in bodies
+            )
+            if not dropped:
+                findings.append(
+                    f"{where} exports {sarif} and no later step removes it when the scan did not finish — a "
+                    f"partial SARIF would close the alerts the stopped scan never reached"
+                )
+            guard = f"hashFiles('{sarif}')"
+            if not any(guard in str(step.get("if", "")) for _job, _name, _index, step, _text in bodies):
+                findings.append(f"{where} exports {sarif} and no step uploads it under `{guard} != ''`")
+        for job, name, _index, _step, text in bodies:
+            mentioned = [f for f in jsonl if re.search(rf"(?<![\w-]){re.escape(f)}", text)]
+            writers = {scan.step for scan in mine}
+            # A step that reads one scan's JSONL TOGETHER WITH that scan's run log is
+            # about that scan alone (the coverage assertion). Everything else that
+            # reads a result file is a consumer of findings and must read them all.
+            about_one_scan = len(mentioned) == 1 and any(
+                _basename(scan.flag("-o")) == mentioned[0] and scan.log and scan.log in text for scan in mine
+            )
+            if mentioned and name not in writers and not about_one_scan and len(mentioned) != len(jsonl):
+                missing = sorted(set(jsonl) - set(mentioned))
+                findings.append(
+                    f"{workflow}: job {job!r}, step {name!r} reads {sorted(mentioned)} but not {missing} — the "
+                    f"findings of that scan would never reach it"
+                )
     return findings
 
 
@@ -233,8 +427,21 @@ class TestTheRepository:
             for name in ("security-nuclei-postmerge.yml", "security-nuclei-nightly.yml")
         }
         postmerge = by_workflow["security-nuclei-postmerge.yml"]
-        assert [scan.step for scan in postmerge] == ["Run Nuclei (HTTP surface)", "Run Nuclei (OpenAPI surface)"]
+        assert [scan.step for scan in postmerge] == [
+            "Run Nuclei (HTTP surface)",
+            "Run Nuclei (OpenAPI surface)",
+            "Run Nuclei (OpenAPI surface, time-based templates)",
+        ]
         assert all(scan.budget_seconds for scan in postmerge), postmerge
+        # Rule 5 has something to hold: one excluding pass, one selecting pass, same set.
+        fast, slow = postmerge[1], postmerge[2]
+        assert fast.flag("-exclude-id") == slow.flag("-template-id") == '"$TIME_BASED_IDS"'
+        # Rule 6 has something to hold: three result pairs.
+        assert [scan.flag("-o") for scan in postmerge] == [
+            '"$GITHUB_WORKSPACE/results.jsonl"',
+            "openapi-results.jsonl",
+            "openapi-time-results.jsonl",
+        ]
         assert [scan.step for scan in by_workflow["security-nuclei-nightly.yml"]] == ["Run Nuclei (full profile)"]
         # `nuclei -validate` in security-nuclei-templates.yml is not a scan.
         assert not [scan for scan in scans if scan.workflow == "security-nuclei-templates.yml"]
@@ -257,7 +464,7 @@ _BOUNDED = (
     "./scripts/security/run-nuclei-bounded.sh \\\n"
     "  --label x --budget-seconds {budget} --log run.log \\\n"
     "  -- \\\n"
-    "  nuclei -l openapi.json -input-mode openapi -dast\n"
+    "  nuclei -u http://127.0.0.1:8000 -tags exposure\n"
 )
 # The pre-#3269 shape of the step, verbatim in structure.
 _UNBOUNDED = (
@@ -323,5 +530,191 @@ class TestTheRules:
         assert len(findings) == 1
         assert "whose only clock is the job limit" in findings[0]
 
+    def test_listing_templates_is_not_a_scan(self) -> None:
+        """`nuclei -tl` prints what the filters select and sends nothing — the split step's proof."""
+        assert scans_of("w.yml", _job(limit=30, scan="nuclei -t ./t/dast -dast -duc -tl </dev/null\n")) == []
+
     def test_a_commented_out_scan_is_not_a_scan(self) -> None:
         assert scans_of("w.yml", _job(limit=30, scan="# nuclei -u http://127.0.0.1:8000\necho done\n")) == []
+
+
+_RUNNER = "./scripts/security/run-nuclei-bounded.sh --label x --budget-seconds 600 --log run.log -- "
+_FAST = (
+    _RUNNER
+    + 'nuclei -l openapi.json -dast -exclude-id "$IDS" -rate-limit 300 -j -o fast.jsonl -sarif-export fast.sarif'
+)
+_SLOW = _RUNNER + (
+    'nuclei -l openapi.json -dast -template-id "$IDS" -rate-limit 25 -bulk-size 5 -payload-concurrency 5 '
+    "-j -o slow.jsonl -sarif-export slow.sarif"
+)
+_IDS_ENV = {"IDS": "${{ steps.split.outputs.ids }}"}
+
+
+def _two_pass(
+    *,
+    fast: str | None = _FAST,
+    slow: str | None = _SLOW,
+    split_run: str = 'ids="$(python3 scripts/security/list-nuclei-time-based-templates.py ./t/dast)"',
+    env: dict[str, str] | None = None,
+    drop: str = 'rm -f "$GITHUB_WORKSPACE/fast.sarif"\nrm -f "$GITHUB_WORKSPACE/slow.sarif"',
+    paths: str = "fast.jsonl\nfast.sarif\nslow.jsonl\nslow.sarif",
+    verdict: str = "for f in fast.jsonl slow.jsonl; do jq . $f; done",
+    report_sarif: tuple[str, ...] = ("fast.sarif", "slow.sarif"),
+    script: str = "const files = ['fast.jsonl', 'slow.jsonl'];",
+) -> dict[str, Any]:
+    env = _IDS_ENV if env is None else env
+    steps: list[dict[str, Any]] = [{"id": "split", "run": split_run}]
+    if fast is not None:
+        steps.append({"name": "Fast", "env": env, "run": fast})
+    if slow is not None:
+        steps.append({"name": "Slow", "env": env, "run": slow})
+    steps += [
+        {"name": "Drop", "if": "always()", "run": drop},
+        {"name": "Archive", "if": "always()", "uses": "actions/upload-artifact@0123", "with": {"path": paths}},
+        {"name": "Verdict", "if": "always()", "run": verdict},
+    ]
+    report = [{"name": f"Upload {n}", "if": f"always() && hashFiles('{n}') != ''"} for n in report_sarif]
+    report.append({"name": "Issue", "uses": "actions/github-script@0123", "with": {"script": script}})
+    return {"jobs": {"scan": {"timeout-minutes": 60, "steps": steps}, "report": {"steps": report}}}
+
+
+class TestTimingOraclesGetTheirOwnPass:
+    """Rule 5. The planted shapes are the ones the post-merge lane had, or nearly had."""
+
+    def test_the_two_pass_shape_is_clean(self) -> None:
+        assert findings_of("w.yml", _two_pass(), {}) == []
+
+    def test_the_single_pass_that_produced_the_false_positives_is_a_finding(self) -> None:
+        """develop before this change: one -dast scan at 300, no exclusion."""
+        single = _RUNNER + "nuclei -l openapi.json -dast -rate-limit 300 -j -o fast.jsonl -sarif-export fast.sarif"
+        document = _two_pass(
+            fast=single,
+            slow=None,
+            drop='rm -f "$GITHUB_WORKSPACE/fast.sarif"',
+            paths="fast.jsonl fast.sarif",
+            verdict="jq . fast.jsonl",
+            report_sarif=("fast.sarif",),
+            script="['fast.jsonl']",
+        )
+        findings = findings_of("w.yml", document, {})
+        assert len(findings) == 1, findings
+        assert "neither excludes the time-based templates" in findings[0]
+
+    def test_excluding_without_a_pass_that_runs_the_set_is_a_finding(self) -> None:
+        document = _two_pass(
+            slow=None,
+            drop='rm -f "$GITHUB_WORKSPACE/fast.sarif"',
+            paths="fast.jsonl fast.sarif",
+            verdict="jq . fast.jsonl",
+            report_sarif=("fast.sarif",),
+            script="['fast.jsonl']",
+        )
+        findings = findings_of("w.yml", document, {})
+        assert len(findings) == 1, findings
+        assert "the excluded templates would run nowhere" in findings[0]
+
+    def test_the_two_passes_must_name_the_same_set(self) -> None:
+        findings = findings_of("w.yml", _two_pass(slow=_SLOW.replace('"$IDS"', '"$OTHER"')), {})
+        assert any("would run nowhere" in f for f in findings), findings
+        assert any("no earlier step of the job excludes that set" in f for f in findings), findings
+
+    def test_the_time_based_pass_must_come_after_the_fast_one(self) -> None:
+        document = _two_pass()
+        steps = document["jobs"]["scan"]["steps"]
+        steps[1], steps[2] = steps[2], steps[1]
+        findings = findings_of("w.yml", document, {})
+        assert any("no later step of the job runs that set" in f for f in findings), findings
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            pytest.param({"IDS": "time-based-sqli"}, id="a literal in env"),
+            pytest.param({}, id="no env at all"),
+            pytest.param({"IDS": "${{ steps.other.outputs.ids }}"}, id="another step's output"),
+        ],
+    )
+    def test_the_set_must_be_derived_by_the_splitter(self, source: dict[str, str]) -> None:
+        findings = findings_of("w.yml", _two_pass(env=source), {})
+        assert len(findings) == 2, findings  # once per pass
+        assert all("a hand-kept list goes stale" in f for f in findings)
+
+    def test_a_literal_id_list_on_the_command_line_is_a_finding(self) -> None:
+        document = _two_pass(
+            fast=_FAST.replace('"$IDS"', "time-based-sqli"), slow=_SLOW.replace('"$IDS"', "time-based-sqli")
+        )
+        assert sum("a hand-kept list goes stale" in f for f in findings_of("w.yml", document, {})) == 2
+
+    def test_a_step_that_only_mentions_the_splitter_in_a_comment_does_not_derive_anything(self) -> None:
+        document = _two_pass(split_run="# python3 scripts/security/list-nuclei-time-based-templates.py\nids=x")
+        assert sum("a hand-kept list goes stale" in f for f in findings_of("w.yml", document, {})) == 2
+
+    @pytest.mark.parametrize(("rate", "red"), [("50", False), ("51", True), ('"$RATE"', True)])
+    def test_the_time_based_pass_has_a_low_explicit_rate(self, rate: str, red: bool) -> None:
+        findings = findings_of("w.yml", _two_pass(slow=_SLOW.replace("-rate-limit 25", f"-rate-limit {rate}")), {})
+        assert bool(findings) is red, findings
+
+    def test_a_time_based_pass_without_a_rate_runs_at_nuclei_s_default(self) -> None:
+        findings = findings_of("w.yml", _two_pass(slow=_SLOW.replace("-rate-limit 25 ", "")), {})
+        assert len(findings) == 1
+        assert "explicit rate of at most 50" in findings[0]
+
+    @pytest.mark.parametrize(
+        ("flags", "red"),
+        [
+            ("-bulk-size 5 -payload-concurrency 10", False),
+            ("-bulk-size 5 -payload-concurrency 11", True),
+            ("-bulk-size 5", True),
+            ("", True),
+        ],
+    )
+    def test_the_time_based_pass_bounds_what_is_in_flight(self, flags: str, red: bool) -> None:
+        slow = _SLOW.replace("-bulk-size 5 -payload-concurrency 5", flags)
+        findings = findings_of("w.yml", _two_pass(slow=slow), {})
+        assert bool(findings) is red, findings
+
+
+class TestEveryResultFileIsKnownDownstream:
+    """Rule 6. Each test removes the new file from ONE consumer."""
+
+    def test_the_upload_must_list_both_files_of_every_scan(self) -> None:
+        findings = findings_of("w.yml", _two_pass(paths="fast.jsonl\nfast.sarif\nslow.jsonl"), {})
+        assert findings == [
+            "w.yml: job 'scan', step 'Slow' writes slow.sarif, which the job's upload-artifact step does not list"
+        ]
+
+    def test_the_sarif_of_an_unfinished_scan_must_be_dropped(self) -> None:
+        findings = findings_of("w.yml", _two_pass(drop='rm -f "$GITHUB_WORKSPACE/fast.sarif"'), {})
+        assert len(findings) == 1
+        assert "exports slow.sarif and no later step removes it" in findings[0]
+
+    def test_a_name_that_merely_ends_like_the_file_is_not_its_removal(self) -> None:
+        """`rm -f very-slow.sarif` must not count for slow.sarif — and fast.sarif is not openapi-fast.sarif."""
+        document = _two_pass(drop='rm -f "$GITHUB_WORKSPACE/fast.sarif"\necho slow.sarif stays')
+        assert any("no later step removes it" in f for f in findings_of("w.yml", document, {}))
+
+    def test_every_sarif_needs_a_guarded_upload(self) -> None:
+        findings = findings_of("w.yml", _two_pass(report_sarif=("fast.sarif",)), {})
+        assert findings == [
+            "w.yml: job 'scan', step 'Slow' exports slow.sarif and no step uploads it under "
+            "`hashFiles('slow.sarif') != ''`"
+        ]
+
+    def test_the_verdict_step_must_read_every_jsonl(self) -> None:
+        findings = findings_of("w.yml", _two_pass(verdict="for f in fast.jsonl; do jq . $f; done"), {})
+        assert len(findings) == 1
+        assert "step 'Verdict' reads ['fast.jsonl'] but not ['slow.jsonl']" in findings[0]
+
+    def test_a_step_about_one_scan_and_its_own_log_is_not_a_consumer_of_findings(self) -> None:
+        """The coverage assertion reads results.jsonl and nuclei-run.log of ONE scan, by design."""
+        document = _two_pass(fast=_FAST.replace("--log run.log", "--log fast-run.log"))
+        document["jobs"]["scan"]["steps"].append(
+            {"name": "Assert", "run": "assert.sh --log fast-run.log --results fast.jsonl"}
+        )
+        assert findings_of("w.yml", document, {}) == []
+        document["jobs"]["scan"]["steps"][-1]["run"] = "assert.sh --results fast.jsonl"
+        assert len(findings_of("w.yml", document, {})) == 1
+
+    def test_the_issue_script_in_another_job_must_read_every_jsonl(self) -> None:
+        findings = findings_of("w.yml", _two_pass(script="const files = ['fast.jsonl'];"), {})
+        assert len(findings) == 1
+        assert "job 'report', step 'Issue' reads ['fast.jsonl'] but not ['slow.jsonl']" in findings[0]
