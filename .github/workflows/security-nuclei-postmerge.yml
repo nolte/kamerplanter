@@ -474,6 +474,7 @@ jobs:
           cat required_openapi_params.yaml
 
       - name: Run Nuclei (OpenAPI surface)
+        id: openapi_scan
         if: always()
         # OpenAPI input-mode in nuclei v3 runs DAST-flavoured templates
         # against the deserialised spec (fuzzing / payload injection per
@@ -531,6 +532,29 @@ jobs:
       # on requests sent, an order of magnitude under a stub measurement.
       # Recorded here rather than left to be rediscovered.
       #
+      # NO PARTIAL SARIF FOR A STOPPED SCAN EITHER (#3269). A scan stopped at its
+      # budget can leave a SARIF that covers only the templates it reached.
+      # Uploaded, Code Scanning would read every alert the partial scan did not
+      # reach as fixed — the same wrong all-clear as the synthesised empty file,
+      # by another road. So the SARIF of a scan step that did not succeed is
+      # removed before anything can upload it; the JSONL and the run log stay
+      # in the artefact for diagnosis.
+      - name: Drop the SARIF of an unfinished scan
+        if: always()
+        env:
+          HTTP_SCAN_OUTCOME: ${{ steps.http_scan.outcome }}
+          OPENAPI_SCAN_OUTCOME: ${{ steps.openapi_scan.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ "$HTTP_SCAN_OUTCOME" != "success" ]]; then
+            rm -f "$GITHUB_WORKSPACE/results.sarif"
+            echo "::notice::HTTP-surface scan did not finish ($HTTP_SCAN_OUTCOME): its SARIF is not published."
+          fi
+          if [[ "$OPENAPI_SCAN_OUTCOME" != "success" ]]; then
+            rm -f "$GITHUB_WORKSPACE/openapi-results.sarif"
+            echo "::notice::OpenAPI-surface scan did not finish ($OPENAPI_SCAN_OUTCOME): its SARIF is not published."
+          fi
+
       # NO EMPTY SARIF FOR A STOPPED SCAN (#3269). `--write-empty-sarif` turns
       # "nuclei wrote no SARIF" into a zero-result upload, which CLOSES the open
       # alerts of this category. That is right for a scan that finished and
