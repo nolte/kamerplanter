@@ -280,7 +280,7 @@ jobs:
     #     verdict, upload, teardown            ~1 min
     #
     # The budgets add up to 38 minutes and `test_nuclei_scans_are_bounded.py`
-    # demands ten more. The STEP limits behind the budgets add up to 48
+    # demands ten more. The STEP limits behind the budgets add up to 45
     # (10 + 22 + 13), with the split and its install 50 (+ 3 + 2), so 55 leaves
     # five for bring-up (3.5), verdict, upload and teardown even if every one
     # of them runs to its backstop. NFR-014 §4.1 carries the
