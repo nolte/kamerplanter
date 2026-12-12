@@ -5,7 +5,9 @@ lane the ids its fast pass excludes and its low-rate pass runs. If it misses a
 spelling, a timing oracle runs at 300 requests per second again and matches on
 latency — the 100 and 235 false ``time-based-sqli`` criticals of runs
 48965314175 and 48970578162. So the spellings are held here, one template per
-spelling, each shaped like the upstream template it was taken from.
+spelling. The first four are reduced from upstream templates of the pinned
+checkout; the multi-request, analyzer and prefixed spellings are not in that
+checkout and are held because nuclei accepts them.
 
 The script runs as a subprocess, the way the workflow runs it: what the lane
 consumes is its stdout line and its exit code.
@@ -108,7 +110,7 @@ http:
 """
 
 # The csp-bypass templates: `max-duration` is a headless wait, not an oracle,
-# and `duration` appears in prose.
+# and `duration` appears in prose and inside a string literal.
 DURATION_AS_A_WORD_ELSEWHERE = """\
 id: duration-elsewhere
 info:
@@ -121,7 +123,20 @@ headless:
           max-duration: 5s
     matchers:
       - type: dsl
-        dsl: ["contains(body, 'duration')", "session_duration_ms > 5"]
+        dsl: ["contains(body, 'duration')"]
+"""
+
+# nuclei also exposes the clock under a prefix (`http_duration`, `<request-id>_duration`).
+# Any identifier containing the word counts: wrongly slow is cheap, wrongly fast is a false critical.
+PREFIXED_DURATION = """\
+id: prefixed-duration
+info:
+  severity: high
+http:
+  - id: probe
+    matchers:
+      - type: dsl
+        dsl: ["probe_duration >= 6"]
 """
 
 
@@ -147,12 +162,15 @@ def test_every_recognised_spelling_is_listed_and_nothing_else(tmp_path: Path) ->
         d=ANALYZER,
         e=DELAY_PAYLOAD_OUTPUT_MATCHER,
         f=DURATION_AS_A_WORD_ELSEWHERE,
+        g=PREFIXED_DURATION,
     )
 
     result = run(root)
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout == "analyzer-time-delay,second-request-duration,time-based-sqli,unix-command-injection\n"
+    assert result.stdout == (
+        "analyzer-time-delay,prefixed-duration,second-request-duration,time-based-sqli,unix-command-injection\n"
+    )
 
 
 def test_each_spelling_alone_is_enough(tmp_path: Path) -> None:
@@ -163,6 +181,7 @@ def test_each_spelling_alone_is_enough(tmp_path: Path) -> None:
             (MIXED_MATCHERS, "unix-command-injection"),
             (MULTI_REQUEST, "second-request-duration"),
             (ANALYZER, "analyzer-time-delay"),
+            (PREFIXED_DURATION, "prefixed-duration"),
         ]
     ):
         result = run(checkout(tmp_path / str(index), only=body))
@@ -185,6 +204,16 @@ def test_an_unparseable_file_is_skipped_with_a_warning(tmp_path: Path) -> None:
 
     assert (result.returncode, result.stdout) == (0, "time-based-sqli\n")
     assert "broken.yaml: not parseable, skipped" in result.stderr
+
+
+def test_an_unparseable_file_that_may_hold_a_timing_oracle_stops_the_split(tmp_path: Path) -> None:
+    """Nuclei's parser may still load it, and it would then run in the fast pass unseen."""
+    root = checkout(tmp_path, a=TIME_BASED_SQLI, broken="id: [unclosed\n  dsl: ['duration>=7'")
+
+    result = run(root)
+
+    assert (result.returncode, result.stdout) == (1, "")
+    assert "broken.yaml is not parseable" in result.stderr
 
 
 def test_an_id_that_would_break_the_flag_is_refused(tmp_path: Path) -> None:

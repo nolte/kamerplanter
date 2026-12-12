@@ -69,6 +69,7 @@ the spelling it matches:
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -90,13 +91,15 @@ HEADROOM_MINUTES = 10
 
 SPLITTER = "scripts/security/list-nuclei-time-based-templates.py"
 
-#: Requests per second a time-based pass may start. The HTTP-surface scan sends
-#: the same stack 50 per second with 10 errors in 9105 requests (run
-#: 48965314175); the false positives appeared at 255.
+#: Requests per second a time-based pass may start. The only rate this stack is
+#: known to carry without latency is the HTTP-surface scan's 50 per second (10
+#: errors in 9105 requests, run 48965314175, other templates); the false
+#: positives appeared at 255. Nothing in between is measured, so the ceiling is
+#: the known-good figure and not a tuned one.
 TIME_BASED_RATE_CEILING = 50
 
-#: ``-bulk-size`` x ``-payload-concurrency``: the requests a stalling backend has
-#: to hold at once. nuclei's defaults are 25 x 25.
+#: ``-c`` x ``-bulk-size`` x ``-payload-concurrency``: the requests a stalling
+#: backend has to hold at once. nuclei's defaults are 25 x 25 x 25.
 TIME_BASED_IN_FLIGHT_CEILING = 50
 
 #: ``(workflow file, job id, step name) -> why this scan may run unbounded``.
@@ -255,7 +258,10 @@ _STEP_OUTPUT = re.compile(r"^\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.[A-Za-z0
 
 
 def _derived_by_the_splitter(scan: Scan, token: str, job: dict[str, Any]) -> bool:
-    """``token`` is ``"$VAR"`` and ``VAR`` is the output of a step that runs the splitter."""
+    """``token`` is ``"$VAR"`` and ``VAR`` is an output of an EARLIER step that runs the splitter.
+
+    Which output it is, and that the step writes the splitter's line into it, is not checked.
+    """
     variable = _VARIABLE.match(token)
     if not variable:
         return False
@@ -264,9 +270,10 @@ def _derived_by_the_splitter(scan: Scan, token: str, job: dict[str, Any]) -> boo
         return False
     return any(
         isinstance(step, dict)
+        and index < scan.step_index
         and step.get("id") == source.group(1)
         and any(SPLITTER in " ".join(tokens) for tokens in _logical_lines(str(step.get("run", ""))))
-        for step in job.get("steps") or []
+        for index, step in enumerate(job.get("steps") or [])
     )
 
 
@@ -295,7 +302,7 @@ def _timing_oracle_findings(workflow: str, document: dict[str, Any], scans: list
         if not _derived_by_the_splitter(scan, token, jobs[scan.job]):
             findings.append(
                 f"{where} takes its time-based template set from {token}, which is not the output of a step that "
-                f"runs {SPLITTER} — a hand-kept list goes stale with the next template-pin bump"
+                f"runs {SPLITTER} before it — a hand-kept list goes stale with the next template-pin bump"
             )
         siblings = [other for other in scans if other.job == scan.job and "-dast" in other.command]
         if excluded is not None:
@@ -316,12 +323,13 @@ def _timing_oracle_findings(workflow: str, document: dict[str, Any], scans: list
                 f"{where} is the time-based pass and has -rate-limit {scan.flag('-rate-limit')} — it needs an "
                 f"explicit rate of at most {TIME_BASED_RATE_CEILING} per second (nuclei's default is 150)"
             )
-        bulk, payload = _int_flag(scan, "-bulk-size"), _int_flag(scan, "-payload-concurrency")
-        if bulk is None or payload is None or bulk * payload > TIME_BASED_IN_FLIGHT_CEILING:
+        in_flight = [_int_flag(scan, name) for name in ("-c", "-bulk-size", "-payload-concurrency")]
+        if None in in_flight or math.prod(n for n in in_flight if n is not None) > TIME_BASED_IN_FLIGHT_CEILING:
             findings.append(
-                f"{where} is the time-based pass and has -bulk-size {scan.flag('-bulk-size')} x "
-                f"-payload-concurrency {scan.flag('-payload-concurrency')} — both must be set and their product at "
-                f"most {TIME_BASED_IN_FLIGHT_CEILING}, or a stalling backend holds nuclei's default 25 x 25 requests"
+                f"{where} is the time-based pass and has -c {scan.flag('-c')} x -bulk-size "
+                f"{scan.flag('-bulk-size')} x -payload-concurrency {scan.flag('-payload-concurrency')} — all three "
+                f"must be set and their product at most {TIME_BASED_IN_FLIGHT_CEILING}, or a stalling backend holds "
+                f"nuclei's default 25 x 25 x 25 requests"
             )
     return findings
 
@@ -366,7 +374,9 @@ def _result_file_findings(workflow: str, document: dict[str, Any], scans: list[S
             if not sarif:
                 continue
             dropped = any(
-                job == job_id and index > scan.step_index and re.search(rf"\brm\b[^\n]*{re.escape(sarif)}", text)
+                job == job_id
+                and index > scan.step_index
+                and re.search(rf"\brm\b[^\n]*(?<![A-Za-z0-9._-]){re.escape(sarif)}", text)
                 for job, _name, index, _step, text in bodies
             )
             if not dropped:
@@ -544,7 +554,7 @@ _FAST = (
     + 'nuclei -l openapi.json -dast -exclude-id "$IDS" -rate-limit 300 -j -o fast.jsonl -sarif-export fast.sarif'
 )
 _SLOW = _RUNNER + (
-    'nuclei -l openapi.json -dast -template-id "$IDS" -rate-limit 25 -bulk-size 5 -payload-concurrency 5 '
+    'nuclei -l openapi.json -dast -template-id "$IDS" -rate-limit 25 -c 1 -bulk-size 5 -payload-concurrency 5 '
     "-j -o slow.jsonl -sarif-export slow.sarif"
 )
 _IDS_ENV = {"IDS": "${{ steps.split.outputs.ids }}"}
@@ -638,6 +648,12 @@ class TestTimingOraclesGetTheirOwnPass:
         assert len(findings) == 2, findings  # once per pass
         assert all("a hand-kept list goes stale" in f for f in findings)
 
+    def test_a_splitter_step_behind_the_scans_derives_nothing_for_them(self) -> None:
+        document = _two_pass()
+        steps = document["jobs"]["scan"]["steps"]
+        steps.append(steps.pop(0))
+        assert sum("a hand-kept list goes stale" in f for f in findings_of("w.yml", document, {})) == 2
+
     def test_a_literal_id_list_on_the_command_line_is_a_finding(self) -> None:
         document = _two_pass(
             fast=_FAST.replace('"$IDS"', "time-based-sqli"), slow=_SLOW.replace('"$IDS"', "time-based-sqli")
@@ -661,14 +677,17 @@ class TestTimingOraclesGetTheirOwnPass:
     @pytest.mark.parametrize(
         ("flags", "red"),
         [
-            ("-bulk-size 5 -payload-concurrency 10", False),
-            ("-bulk-size 5 -payload-concurrency 11", True),
-            ("-bulk-size 5", True),
+            ("-c 1 -bulk-size 5 -payload-concurrency 10", False),
+            ("-c 1 -bulk-size 5 -payload-concurrency 11", True),
+            ("-c 2 -bulk-size 5 -payload-concurrency 5", False),
+            ("-c 3 -bulk-size 5 -payload-concurrency 5", True),
+            ("-bulk-size 5 -payload-concurrency 5", True),
+            ("-c 1 -bulk-size 5", True),
             ("", True),
         ],
     )
     def test_the_time_based_pass_bounds_what_is_in_flight(self, flags: str, red: bool) -> None:
-        slow = _SLOW.replace("-bulk-size 5 -payload-concurrency 5", flags)
+        slow = _SLOW.replace("-c 1 -bulk-size 5 -payload-concurrency 5", flags)
         findings = findings_of("w.yml", _two_pass(slow=slow), {})
         assert bool(findings) is red, findings
 
@@ -688,7 +707,13 @@ class TestEveryResultFileIsKnownDownstream:
         assert "exports slow.sarif and no later step removes it" in findings[0]
 
     def test_a_name_that_merely_ends_like_the_file_is_not_its_removal(self) -> None:
-        """`rm -f very-slow.sarif` must not count for slow.sarif — and fast.sarif is not openapi-fast.sarif."""
+        """`results.sarif` is the tail of `openapi-results.sarif`: removing the longer one is not removing it."""
+        document = _two_pass(drop='rm -f "$GITHUB_WORKSPACE/fast.sarif" very-slow.sarif')
+        findings = findings_of("w.yml", document, {})
+        assert len(findings) == 1
+        assert "exports slow.sarif and no later step removes it" in findings[0]
+
+    def test_a_mention_outside_the_rm_line_is_not_its_removal(self) -> None:
         document = _two_pass(drop='rm -f "$GITHUB_WORKSPACE/fast.sarif"\necho slow.sarif stays')
         assert any("no later step removes it" in f for f in findings_of("w.yml", document, {}))
 
