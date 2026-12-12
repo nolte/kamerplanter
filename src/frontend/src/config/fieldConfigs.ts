@@ -107,24 +107,38 @@ export const waterSourceFieldConfig: Record<string, FieldMeta> = {
 
 
 
-// Navigation items: which minimum level is required
+// Navigation items: which minimum level is required.
+//
+// #3250: the module's default level (`moduleCatalog`, REQ-042) is the authority —
+// `ModuleGuard` decides from it whether the page opens at all, and the sidebar
+// asks the guard's own question first (`isPathVisible`). A level here can
+// therefore only hide an entry *longer* than its module does (REQ-021 §3.3); a
+// level below the module's has no effect. Keep the two in step anyway, so this
+// table says what the sidebar shows: `Sidebar.test.tsx` opens every offered
+// entry through the guard at each level.
 export const navItemConfig: Record<string, ExperienceLevel> = {
   // beginner (5 items + onboarding)
   '/onboarding': 'beginner',
   '/dashboard': 'beginner',
   '/pflege': 'beginner',
   '/pflanzen/plant-instances': 'beginner',
-  '/pflanzen/identifikation': 'beginner',
   '/aufgaben/queue': 'beginner',
+  // REQ-015 — module `calendar` is beginner and the bottom navigation carries
+  // the calendar at every level (UI-NFR-005 R-024), so the drawer does too.
+  '/kalender': 'beginner',
   // REQ-051 §6.2 / REQ-021 §3.3 — the tenant-wide diary overview is part of
   // the beginner set. Spelling it out instead of relying on the "absent = always
   // visible" default records the REQ-021 assignment where the other beginner
   // paths live; switching it off is the REQ-042 module's job (`diary`), not the
   // experience level's.
   '/tagebuch': 'beginner',
-  '/ueberwinterung/profile': 'intermediate',
-  '/kalender': 'intermediate',
+  // REQ-036 — the symptom-based diagnosis, module `ai_assistant` (beginner).
+  '/diagnose': 'beginner',
   // intermediate adds
+  '/ueberwinterung/profile': 'intermediate',
+  // Module `ai` (REQ-042 §1.3) is intermediate: photo identification opens from
+  // that level on. The former `beginner` led a beginner onto the guard (#3250).
+  '/pflanzen/identifikation': 'intermediate',
   '/standorte/sites': 'intermediate',
   '/duengung/fertilizers': 'intermediate',
   '/duengung/plans': 'intermediate',
@@ -147,8 +161,11 @@ export const navItemConfig: Record<string, ExperienceLevel> = {
   '/ernte/batches': 'expert',
   '/aufgaben/workflows': 'expert',
   '/durchlaeufe/planting-runs': 'expert',
-  // REQ-013 §2 Staffelanbau — useful for hobby/outdoor growers, so intermediate.
-  '/durchlaeufe/succession-plans': 'intermediate',
+  // REQ-013 §2 Staffelanbau — module `runs` is expert, and so is this entry: the
+  // former `intermediate` only led an intermediate user onto the guard (#3250).
+  '/durchlaeufe/succession-plans': 'expert',
+  // REQ-017 — module `propagation` is expert.
+  '/vermehrung': 'expert',
   '/phasen/definitionen': 'expert',
   '/phasen/ablaeufe': 'expert',
 };
@@ -164,7 +181,6 @@ export const navSectionConfig: Record<string, ExperienceLevel> = {
   ernte: 'expert',
   aufgaben: 'beginner',
   phasen: 'expert',
-  // Lowered to intermediate so the succession-plan item (REQ-013) is reachable;
-  // the planting-runs item stays expert-gated at item level.
-  durchlaeufe: 'intermediate',
+  // Both entries belong to the expert module `runs` (#3250).
+  durchlaeufe: 'expert',
 };

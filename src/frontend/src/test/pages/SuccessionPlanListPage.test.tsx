@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import i18n from 'i18next';
+import { Route, Routes } from 'react-router-dom';
 import SuccessionPlanListPage from '@/pages/durchlaeufe/SuccessionPlanListPage';
 import { renderWithProviders } from '../helpers';
 import { server } from '../mocks/server';
@@ -301,6 +302,72 @@ describe('SuccessionPlanListPage', () => {
       });
       await user.click(deleteButtons[0]);
       expect(await screen.findByTestId('confirm-dialog')).toBeTruthy();
+    });
+
+  });
+
+  /**
+   * #3250 — `/durchlaeufe/succession-plans/:key` was routed (and handed out by the MCP server as
+   * the address of a plan) but rendered the bare list and nothing linked to it. Rendered under the
+   * two real route patterns, so `:key` reaches the page the way it does in the app.
+   */
+  describe('the address of one plan', () => {
+    const LIST = '/durchlaeufe/succession-plans';
+
+    beforeEach(() => usePlans(mockSuccessionPlans));
+
+    function renderRouted(route: string) {
+      const page = <SuccessionPlanListPage />;
+      return renderWithProviders(
+        <Routes>
+          <Route path="durchlaeufe/succession-plans" element={page} />
+          <Route path="durchlaeufe/succession-plans/:key" element={page} />
+        </Routes>,
+        { route },
+      );
+    }
+
+    function nameField(dialog: HTMLElement): HTMLInputElement {
+      return within(dialog).getByRole('textbox', { name: new RegExp(i18n.t('pages.successionPlans.name')) }) as HTMLInputElement;
+    }
+
+    it('links each row to the address of its plan', async () => {
+      renderRouted(LIST);
+      await screen.findAllByText('Salat Staffelanbau');
+      const hrefs = screen.getAllByTestId('data-table-row-link').map((a) => a.getAttribute('href'));
+      expect(hrefs).toEqual(expect.arrayContaining([`${LIST}/sp-1`, `${LIST}/sp-2`]));
+    });
+
+    it('opens that plan when the address names it, and returns to the list on close', async () => {
+      const user = userEvent.setup();
+      const { router } = renderRouted(`${LIST}/sp-2`);
+      const dialog = await screen.findByTestId('succession-plan-dialog');
+      await waitFor(() => expect(nameField(dialog).value).toBe('Radieschen Sukzession'));
+
+      await user.click(within(dialog).getByRole('button', { name: i18n.t('common.cancel') }));
+      await waitFor(() => expect(screen.queryByTestId('succession-plan-dialog')).toBeNull());
+      expect(router.state.location.pathname).toBe(LIST);
+    });
+
+    it('follows a row link to the plan it names', async () => {
+      const user = userEvent.setup();
+      const { router } = renderRouted(LIST);
+      await screen.findAllByText('Salat Staffelanbau');
+      const link = screen
+        .getAllByTestId('data-table-row-link')
+        .find((a) => a.getAttribute('href') === `${LIST}/sp-1`);
+      expect(link).toBeDefined();
+      await user.click(link as HTMLElement);
+
+      const dialog = await screen.findByTestId('succession-plan-dialog');
+      expect(router.state.location.pathname).toBe(`${LIST}/sp-1`);
+      await waitFor(() => expect(nameField(dialog).value).toBe('Salat Staffelanbau'));
+    });
+
+    it('shows the list for a key no plan carries', async () => {
+      renderRouted(`${LIST}/gone`);
+      await screen.findAllByText('Salat Staffelanbau');
+      expect(screen.queryByTestId('succession-plan-dialog')).toBeNull();
     });
   });
 });

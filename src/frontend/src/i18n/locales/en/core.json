@@ -152,7 +152,7 @@
     },
     "ai_assistant": {
       "label": "AI Assistant",
-      "description": "Chat assistant for plant-care questions, with answers clearly labelled as AI-generated."
+      "description": "Chat assistant for plant-care questions and symptom-based AI diagnosis, with answers clearly labelled as AI-generated."
     },
     "glossary": {
       "label": "Glossary",
@@ -327,6 +327,7 @@
     "pflanzen": "Plants",
     "plantInstances": "Plant Instances",
     "plantIdentification": "Identify Plant",
+    "aiDiagnosis": "AI diagnosis",
     "calculations": "Calculations",
     "durchlaeufe": "Planting Runs",
     "overwintering": "Overwintering",

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useCatalogue } from '@/hooks/useCatalogue';
 import CatalogueLoadError from '@/components/common/CatalogueLoadError';
 import { useTranslation } from 'react-i18next';
+import { useNavigate, useParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
@@ -53,6 +54,9 @@ const statusColor: Record<SuccessionPlanStatus, ChipProps['color']> = {
   cancelled: 'error',
 };
 
+/** The list; `${SUCCESSION_PLANS_PATH}/<key>` is the same page opened on one plan. */
+const SUCCESSION_PLANS_PATH = '/durchlaeufe/succession-plans';
+
 /** A plan date in the UI language; an unparseable value is shown as sent. */
 function planDate(value: string | null): string {
   if (!value) return '—';
@@ -70,6 +74,13 @@ export default function SuccessionPlanListPage() {
   // `require_permission(SUCCESSION_PLAN, DELETE)` is lead-only (REQ-049 §2.3) (#1467).
   const { canDelete } = useTenantPermissions();
   const { plans, loading } = useAppSelector((s) => s.successionPlans);
+  // `/durchlaeufe/succession-plans/:key` (#3250): the address of one plan — a row
+  // leads there, and so does the link the MCP server hands out for a plan. A plan
+  // has no page of its own; the route opens the list with that plan's dialog on
+  // top. A key no loaded plan carries (deleted, another tenant) shows the list.
+  const { key: routeKey } = useParams<{ key: string }>();
+  const navigate = useNavigate();
+  const routePlan = routeKey ? (plans.find((p) => p.key === routeKey) ?? null) : null;
   const tableState = useTableUrlState({ defaultSort: { column: 'name', direction: 'asc' } });
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -106,6 +117,12 @@ export default function SuccessionPlanListPage() {
 
   const reload = () => {
     dispatch(fetchSuccessionPlans({}));
+  };
+
+  /** Closes the plan dialog; a dialog opened by the address goes back to the list's address. */
+  const closeDialog = () => {
+    setDialogOpen(false);
+    if (routeKey) navigate(SUCCESSION_PLANS_PATH, { replace: true });
   };
 
   const handleCreate = () => {
@@ -285,6 +302,7 @@ export default function SuccessionPlanListPage() {
         rows={plans}
         loading={loading}
         getRowKey={(p) => p.key}
+        getRowHref={(p) => `${SUCCESSION_PLANS_PATH}/${p.key}`}
         emptyActionLabel={t('pages.successionPlans.create')}
         onEmptyAction={handleCreate}
         emptyMessage={t('pages.successionPlans.empty')}
@@ -368,11 +386,11 @@ export default function SuccessionPlanListPage() {
       />
 
       <SuccessionPlanDialog
-        open={dialogOpen}
-        plan={editPlan}
-        onClose={() => setDialogOpen(false)}
+        open={dialogOpen || routePlan !== null}
+        plan={routePlan ?? editPlan}
+        onClose={closeDialog}
         onSaved={() => {
-          setDialogOpen(false);
+          closeDialog();
           reload();
         }}
       />
