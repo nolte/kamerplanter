@@ -425,7 +425,7 @@ weiter, und der Lauf endet `failure` — nicht `cancelled`.
 
 **MUSS**: Das `timeout-minutes` des Jobs ist die **letzte** Grenze, nicht die
 erste: Es liegt mindestens zehn Minuten über der Summe der Scan-Budgets. Der
-Wert ist **55**: 38 Minuten Budgets, mindestens 48 gefordert; die Schritt-Limits hinter den Budgets summieren sich auf 48 Minuten (10 + 22 + 13, dazu 3 für die Template-Aufteilung), sodass auch dann sieben Minuten für Start, Urteil, Upload und Teardown bleiben, wenn jeder Scan bis an sein Limit läuft. Ein `timeout-minutes` an einem
+Wert ist **55**: 38 Minuten Budgets, mindestens 48 gefordert; die Schritt-Limits hinter den Budgets summieren sich auf 45 Minuten (10 + 22 + 13), mit der Template-Aufteilung und ihrer Installation auf 50 (+ 3 + 2), sodass auch dann fünf Minuten für Start (gemessen rund 3,5), Urteil, Upload und Teardown bleiben, wenn jeder dieser Schritte bis an sein Limit läuft. Ein `timeout-minutes` an einem
 Scan-Schritt liegt mindestens eine Minute **hinter** dessen Budget. Beides hält
 `src/backend/tests/unit/guards/test_nuclei_scans_are_bounded.py`, ebenso, dass
 kein Nuclei-Scan in einem Workflow ohne Budget läuft (begründete Ausnahme: die
@@ -569,15 +569,20 @@ Durchgängen, die **nacheinander** laufen, nie gleichzeitig:
   `<id>_duration`), oder ein Analyzer `time_delay` gesetzt ist. Die Erkennung
   ist absichtlich weit: ein fälschlich langsames Template kostet Zeit, ein
   fälschlich schnelles meldet Latenz als kritischen Befund. Findet die
-  Ableitung nichts, oder ist eine Datei nicht lesbar, deren Text `duration`
-  oder `time_delay` nennt, scheitert der Lauf — eine leere oder unvollständige
+  Ableitung nichts, ist eine Datei nicht lesbar, deren Text `duration`
+  oder `time_delay` nennt, oder trägt ein zeitbasiertes Template eine `id`,
+  die YAML nicht als Zeichenkette liest (`id: 1234`), scheitert der Lauf — eine leere oder unvollständige
   Ausschlussliste wäre wieder der eine Durchgang. Die Aufteilung steht hinter
   dem HTTP-Scan, damit ihr Scheitern nur die OpenAPI-Fläche kostet.
-- Derselbe Schritt **beweist die Vereinigung** mit `nuclei -tl` (einschließlich
-  der Suppressions-Flags, die auch die Scans erhalten): Die Auswahl
+- Derselbe Schritt **beweist die Vereinigung** mit `nuclei -tl`: Die Auswahl
   beider Durchgänge zusammen muss der Auswahl eines einzigen Durchgangs
   entsprechen, und der zeitbasierte Durchgang muss mindestens ein Template
-  auswählen.
+  auswählen. Der Beweis läuft ohne die Suppressions-Flags. Schließt
+  `nuclei-suppressions.yaml` **jedes** zeitbasierte Template aus, das der
+  langsame Durchgang laden würde, scheitert dieser mit einem Satz, der die
+  Suppression nennt; der schnelle Durchgang läuft trotzdem. **Offen**: ob ein
+  Durchgang, der nichts zu prüfen hat, als beendet gelten darf — bis zu einer
+  Entscheidung ist er rot.
 - Vor dem zeitbasierten Durchgang muss der Liveness-Endpunkt des Backends
   dreimal hintereinander in unter 0,5 s mit 200 antworten (höchstens 60
   Sekunden Wartezeit, an der Uhr gemessen); sonst scheitert der Schritt, statt Sleep-Payloads gegen ein

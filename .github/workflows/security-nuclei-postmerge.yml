@@ -281,8 +281,9 @@ jobs:
     #
     # The budgets add up to 38 minutes and `test_nuclei_scans_are_bounded.py`
     # demands ten more. The STEP limits behind the budgets add up to 48
-    # (10 + 22 + 13 + 3 for the split), so 55 leaves seven for bring-up (3.5),
-    # verdict, upload and teardown even if every scan runs to its backstop. NFR-014 §4.1 carries the
+    # (10 + 22 + 13), with the split and its install 50 (+ 3 + 2), so 55 leaves
+    # five for bring-up (3.5), verdict, upload and teardown even if every one
+    # of them runs to its backstop. NFR-014 §4.1 carries the
     # same numbers. The "16-19 minutes, dominated by building the images" this
     # comment used to quote was measured on the pull-request lane before
     # 2026-08-07 and no longer describes anything: bring-up takes about three
@@ -534,9 +535,12 @@ jobs:
       # change this derivation does not understand) costs the OpenAPI surface
       # and not the HTTP surface, which has nothing to do with it.
       #
-      # The suppression flags go into the proof as well: a suppressed id that
-      # is also time-based would leave the low-rate pass with nothing to load
-      # (`-template-id X -exclude-id X`), and that is said here, in words.
+      # The proof is taken WITHOUT the suppression flags — it is about the
+      # split, and a split that is right must hand the fast pass its exclusion
+      # whatever is suppressed. `runnable` is the second count, WITH them: a
+      # suppressed id that is also time-based leaves the low-rate pass with
+      # nothing to load (`-template-id X -exclude-id X`). That pass then refuses
+      # in words, naming the suppression; the fast pass still runs.
       - name: Install the template splitter's own dependency
         timeout-minutes: 2
         run: python3 -m pip install --user 'PyYAML==6.0.4'
@@ -551,14 +555,15 @@ jobs:
           read -ra suppress_args <<< "$SUPPRESS_FLAGS"
           ids="$(python3 scripts/security/list-nuclei-time-based-templates.py ./nuclei-templates/dast)"
           count() {
-            nuclei -t ./nuclei-templates/dast -dast -severity high,critical -no-color -tl "$@" "${suppress_args[@]}" </dev/null \
-              | awk '/\.(yaml|yml|json)$/ { n++ } END { print n + 0 }'
+            nuclei -t ./nuclei-templates/dast -dast -severity high,critical -no-color -tl "$@" </dev/null \
+              | awk 'tolower($0) ~ /\.(yaml|yml|json)$/ { n++ } END { print n + 0 }'
           }
           all="$(count)"
           fast="$(count -exclude-id "$ids")"
           slow="$(count -template-id "$ids")"
+          runnable="$(count -template-id "$ids" "${suppress_args[@]}")"
           echo "Time-based template ids: $ids"
-          echo "Selected by the lane's filters: $all — fast pass $fast, time-based pass $slow."
+          echo "Selected by the lane's filters: $all — fast pass $fast, time-based pass $slow ($runnable after suppressions)."
           if (( slow < 1 )); then
             echo "::error::None of the time-based templates ($ids) is selected by the lane's filters — the time-based pass would scan nothing."
             exit 1
@@ -571,6 +576,7 @@ jobs:
             echo "ids=$ids"
             echo "fast=$fast"
             echo "slow=$slow"
+            echo "runnable=$runnable"
           } >> "$GITHUB_OUTPUT"
           echo "**Nuclei OpenAPI template split:** $all selected — fast pass $fast, time-based pass $slow (\`$ids\`)." >> "$GITHUB_STEP_SUMMARY"
 
@@ -693,6 +699,7 @@ jobs:
         env:
           SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
           TIME_BASED_IDS: ${{ steps.time_based.outputs.ids }}
+          TIME_BASED_RUNNABLE: ${{ steps.time_based.outputs.runnable }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
@@ -700,6 +707,10 @@ jobs:
           ls -l required_openapi_params.yaml openapi.json
           if [[ -z "$TIME_BASED_IDS" ]]; then
             echo "::error::No time-based template ids — the split step did not finish, so there is nothing this pass could be told to run."
+            exit 1
+          fi
+          if [[ "$TIME_BASED_RUNNABLE" == "0" ]]; then
+            echo "::error title=Every time-based template is suppressed::tests/security/nuclei-suppressions.yaml excludes every time-based template this pass would load ($TIME_BASED_IDS), so it has nothing to scan. Whether a pass that scans nothing may count as finished is a decision NFR-014 §4.3 has not taken; until then it fails here rather than report a surface it did not cover."
             exit 1
           fi
           quick=0

@@ -216,6 +216,18 @@ def test_an_unparseable_file_that_may_hold_a_timing_oracle_stops_the_split(tmp_p
     assert "'broken.yaml' is not parseable" in result.stderr
 
 
+def test_a_file_the_parser_chokes_on_outside_its_own_error_type_is_handled_the_same(tmp_path: Path) -> None:
+    """An impossible timestamp raises ValueError, not YAMLError: a sentence, not a traceback."""
+    harmless = run(checkout(tmp_path / "a", a=TIME_BASED_SQLI, odd="id: odd\nwhen: 2026-99-99\n"))
+    timed = run(checkout(tmp_path / "b", a=TIME_BASED_SQLI, odd="id: odd\nwhen: 2026-99-99\ndsl: ['duration>=7']\n"))
+
+    assert (harmless.returncode, harmless.stdout) == (0, "time-based-sqli\n"), harmless.stderr
+    assert "'odd.yaml': not parseable, skipped (ValueError)" in harmless.stderr
+    assert (timed.returncode, timed.stdout) == (1, "")
+    assert "'odd.yaml' is not parseable (ValueError)" in timed.stderr
+    assert "Traceback" not in timed.stderr
+
+
 def test_a_time_based_template_whose_id_is_not_a_string_stops_the_split(tmp_path: Path) -> None:
     """YAML reads `id: 1234` as a number; dropped, the template would run in the fast pass unseen."""
     for index, spelling in enumerate(["1234", "yes", "[a, b]"]):
@@ -233,7 +245,7 @@ def test_json_and_yml_templates_are_read_too(tmp_path: Path) -> None:
     (root / "x.json").write_text(
         '{"id": "json-timed", "http": [{"matchers": [{"type": "dsl", "dsl": ["duration>=6"]}]}]}', encoding="utf-8"
     )
-    (root / "y.yml").write_text(TIME_BASED_SQLI.replace("id: time-based-sqli", "id: yml-timed"), encoding="utf-8")
+    (root / "y.YML").write_text(TIME_BASED_SQLI.replace("id: time-based-sqli", "id: yml-timed"), encoding="utf-8")
 
     result = run(root)
 

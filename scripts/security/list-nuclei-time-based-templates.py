@@ -43,9 +43,11 @@ The two command-injection templates carry the tag ``fuzz``, which nuclei's
 default ignore list drops, so of the 45 templates the lane loads exactly one —
 ``time-based-sqli`` — is time-based today.
 
-Every ``*.yaml``, ``*.yml`` and ``*.json`` file is read (nuclei loads all
-three; JSON is YAML to the parser). A file PyYAML cannot read is skipped with a warning — unless its raw text
-mentions ``duration`` or ``time_delay``. Nuclei's own parser may still load
+Every ``*.yaml``, ``*.yml`` and ``*.json`` file is read, whatever the case of
+its suffix (``.yaml`` and ``.json`` are what nuclei loads; ``.yml`` is read in
+case it does). JSON is read with the YAML parser, which rejects tab-indented
+JSON — such a file is then "not parseable" below. A file PyYAML cannot read is
+skipped with a warning — unless its raw text mentions ``duration`` or ``time_delay``. Nuclei's own parser may still load
 such a file, and it would then run in the fast pass unseen; that is an error
 here (exit 1), not a warning. So is a time-based template whose ``id`` YAML
 does not read as a string (``id: 1234``).
@@ -109,7 +111,7 @@ class UnreadableTemplateError(Exception):
 
 def time_based_ids(root: Path) -> list[str]:
     ids: set[str] = set()
-    paths = sorted(p for p in root.rglob("*") if p.suffix in _TEMPLATE_SUFFIXES and p.is_file())
+    paths = sorted(p for p in root.rglob("*") if p.suffix.lower() in _TEMPLATE_SUFFIXES and p.is_file())
     for path in paths:
         # repr(): a file name is third-party content and must not start a workflow command of its own.
         name = repr(path.name)
