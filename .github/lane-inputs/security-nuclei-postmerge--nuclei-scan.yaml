@@ -5406,14 +5406,30 @@ reads:
 - tests/security/nuclei-templates/kamerplanter-source-map.yaml
 - tests/security/nuclei-templates/kamerplanter-tenant-leak.yaml
 unrecorded_invocations:
+- command: ./scripts/security/run-nuclei-bounded.sh --label "Nuclei HTTP-surface scan" --budget-seconds 480 --log "$GITHUB_WORKSPACE/nuclei-run.log"
+    --summary "$GITHUB_STEP_SUMMARY" -- nuclei -t tests/security/nuclei-templates -t ./nuclei-templates -u http://127.0.0.1:8000
+    -u http://127.0.0.1:5173 -tags exposure,misconfig,default-login,token-spray,kamerplanter -severity medium,high,critical
+    -rate-limit 50 -timeout 10 -no-color -stats -stats-json -stats-interval 30 -j -o "$GITHUB_WORKSPACE/results.jsonl" -sarif-export
+    "$GITHUB_WORKSPACE/results.sarif" "${suppress_args[@]}"
+  reason: Runs nuclei against the ephemeral stack under a wall-clock budget; there is nothing to scan on a recording runner.
+    Its tracked inputs are the script itself (scripts/security/**, in the on:-level filter, not in `reads`) and the in-repo
+    templates (tests/security/nuclei-templates/**, in the filter and in `reads` through `nuclei -validate`); the community
+    templates are a clone outside the tree.
 - command: python3 scripts/security/seed-nuclei-openapi-fixtures.py
   reason: Logs in to the running stack and seeds resources over the REST API; it imports no backend module and reads no tracked
     file (its output, required_openapi_params.yaml, is written to the workspace). scripts/security/** is in the on:-level
     filter.
+- command: ./scripts/security/run-nuclei-bounded.sh --label "Nuclei OpenAPI-surface scan" --budget-seconds 1200 --min-requests
+    10000 --log "$GITHUB_WORKSPACE/openapi-run.log" --summary "$GITHUB_STEP_SUMMARY" -- nuclei -t ./nuclei-templates/dast
+    -l openapi.json -input-mode openapi -skip-format-validation -dast -severity high,critical -rate-limit 300 -timeout 10
+    -no-color -stats -stats-json -stats-interval 30 -j -o openapi-results.jsonl -sarif-export openapi-results.sarif "${suppress_args[@]}"
+  reason: Runs nuclei's OpenAPI scan against the ephemeral stack under a wall-clock budget; it needs the running backend and
+    the openapi.json fetched from it. Its only tracked input is the script itself (scripts/security/**, in the on:-level filter)
+    — the templates it loads are the community clone and the spec is a workspace file.
 - command: ./scripts/security/assert-nuclei-coverage.sh --label "Nuclei Scan (fast profile) — HTTP surface" --log "$GITHUB_WORKSPACE/nuclei-run.log"
     --results "$GITHUB_WORKSPACE/results.jsonl" --sarif "$GITHUB_WORKSPACE/results.sarif" --expect-targets 2 --targets "http://127.0.0.1:8000
     http://127.0.0.1:5173" --min-templates 100 --summary "$GITHUB_STEP_SUMMARY" --json-out "$GITHUB_WORKSPACE/nuclei-coverage.json"
-    --write-empty-sarif "$GITHUB_WORKSPACE/results.sarif"
+    "${empty_sarif_args[@]}"
   reason: Asserts over the scan's own run log and results, which exist only after nuclei ran against the stack; its tracked
     inputs are the script itself (scripts/security/**, in the filter) — the template count it checks comes from the log, not
     from the tree.
