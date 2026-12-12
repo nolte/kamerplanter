@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: Nuclei (ProjectDiscovery), GitHub Actions, SARIF, OpenAPI
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.5
+Version: 1.6
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, nuclei, vulnerability-scanning, cve, misconfiguration, exposures, ci-gate, sarif]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.6 | 2026-12-12 | §4.3: Die Untergrenze der OpenAPI-Durchgänge zählt **beantwortete** Anfragen (`requests` minus `errors` aus Nucleis Statistik, `--min-answered`) statt Nucleis Zähler `requests`, der auch gescheiterte und verworfene Anfragen enthält; beide Durchgänge laufen mit `-no-mhe`, damit Nuclei den eigenen Stack nicht zeitweise überspringt, und schreiben ein Fehlerprotokoll (`-error-log`) ins Artefakt (#3281). Anlass: Lauf 48985806950 war grün bei 109 002 gezählten Anfragen und 8 307 gezählten Fehlern, und der Meldung, der Host sei übersprungen worden. |
 | 1.5 | 2026-12-12 | §4.1/§4.3: Der OpenAPI-Scan des Merge-Scans läuft in **zwei Durchgängen** nacheinander — alle Templates außer den zeitbasierten mit `-rate-limit 300`, die zeitbasierten (Antwortzeit als Orakel) allein mit `-rate-limit 25` und auf höchstens 25 gleichzeitige Anfragen eingestellt (Betreiberentscheidung 2026-12-12, #3269). Anlass: Die ersten beiden vollständigen Läufe endeten rot mit 100 bzw. 235 `time-based-sqli`-Treffern, die Latenz unter Last waren. Die Menge der zeitbasierten Templates wird je Lauf aus dem gepinnten Checkout abgeleitet (`scripts/security/list-nuclei-time-based-templates.py`). Drittes Ergebnispaar `openapi-time-results.*` mit eigener Code-Scanning-Kategorie; Job-Limit 40 → 55 Minuten; Untergrenze des schnellen Durchgangs 10 000 → 60 000 Anfragen; leere SARIF-Dateien nur bei `push`. Messwerte der ersten Läufe nachgetragen. |
 | 1.4 | 2026-12-12 | §4.1/§4.3: Jeder Scan-Schritt des Merge-Scans trägt ein eigenes Zeitbudget im Schritt (`scripts/security/run-nuclei-bounded.sh`), der OpenAPI-Scan läuft mit `-rate-limit 300` statt 50, das Job-Limit steigt von 30 auf 40 Minuten und ist nur noch die letzte Grenze (#3269). Anlass: Seit dem 2026-08-07 endete kein einziger der 981 Push-Läufe erfolgreich (960 `cancelled`, 21 `failure`), weil der OpenAPI-Scan bei 50 Anfragen/s mindestens 40 Minuten braucht und der Job nur noch knapp 25 hatte. Die Angabe „16–19 Minuten, überwiegend Image-Build“ ist als historische Messung der Pull-Request-Lane gekennzeichnet. DoD um das Zeitbudget ergänzt. |
 | 1.3 | 2026-10-12 | §4.2: Hinweis auf die angehobenen Rate-Limits im gemeinsamen Scan-Stack (#2248, NFR-015 §4.2). `RATE_LIMIT_DEVICE_PAIRING_REDEEM` bleibt bewusst auf Produktionswert, weil das Template `kamerplanter-device-pairing-bruteforce` dessen 429 auf diesem Stack prüft. |
@@ -420,7 +421,7 @@ weiter, und der Lauf endet `failure` — nicht `cancelled`.
 | Stack-Start, Pins, Templates, Installation | — | 2:59–3:39 min (vier Läufe, 2026-12-05 … 2026-12-11) |
 | HTTP-Fläche (§3.1, `-rate-limit 50`) | 480 s | 2:50–3:00 min (dieselben vier Läufe) |
 | OpenAPI-Fläche, schneller Durchgang (§4.3, `-rate-limit 300`) | 1200 s | 7:50 und 8:31 min (Läufe 48965314175, 48970578162; damals noch mit allen 45 Templates) |
-| OpenAPI-Fläche, zeitbasierter Durchgang (§4.3, `-rate-limit 25`) | 600 s | auf dem Runner **noch nicht gemessen**; gegen einen Stub 323 s |
+| OpenAPI-Fläche, zeitbasierter Durchgang (§4.3, `-rate-limit 25`) | 600 s | 323 s (Lauf 48985806950, 8 026 Anfragen, keine Fehler); gegen einen Stub ebenfalls 323 s |
 | Urteil, Upload, Teardown | — | unter 1 min |
 
 **MUSS**: Das `timeout-minutes` des Jobs ist die **letzte** Grenze, nicht die
@@ -525,12 +526,32 @@ nuclei \
 
 **MUSS**: Der schnelle Durchgang des OpenAPI-Scans im Merge-Scan (die beiden
 Durchgänge stehen weiter unten) läuft mit `-rate-limit 300`, einem Zeitbudget
-von 1200 Sekunden und einer Untergrenze von 60 000 gesendeten Anfragen
-(`--min-requests`); ein Scan, der mit weniger „fertig“ wird, hat die Fläche
+von 1200 Sekunden und einer Untergrenze von 60 000 **beantworteten** Anfragen
+(`--min-answered`); ein Scan, der mit weniger „fertig“ wird, hat die Fläche
 nicht geprüft und gilt als gescheitert. Die Untergrenze ist rund die Hälfte
-dessen, was der eine vollständig gemessene Lauf sendete (119 586, davon rund
-8 000 für die zeitbasierten Templates) — ein einzelner Lauf ist eine dünne
-Grundlage, deshalb die Hälfte und nicht neun Zehntel.
+dessen, was die beiden vollständig gemessenen Läufe mindestens beantwortet
+bekamen (115 625 mit allen 45 Templates, 100 695 ohne die zeitbasierten) —
+zwei Läufe sind eine dünne Grundlage, deshalb die Hälfte und nicht neun Zehntel.
+
+**MUSS**: Die Untergrenze der OpenAPI-Durchgänge wird gegen **beantwortete**
+Anfragen gehalten, nicht gegen Nucleis Zähler `requests`. Dieser Zähler ist
+nicht „gesendet“: Nuclei zählt eine gescheiterte Anfrage mit und ebenso die
+Payloads, die es verwirft, solange es einen Host als nicht erreichbar führt;
+beide stehen zusätzlich in `errors`. Der Runner rechnet deshalb
+`requests − errors` und nennt das Ergebnis im Urteil „mindestens N
+beantwortet“. Das ist eine untere Schranke: In fünf Messungen gegen einen
+Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
+über `requests − errors`, nie darunter.
+
+**MUSS**: Beide OpenAPI-Durchgänge laufen mit `-no-mhe`. Ohne die Flagge
+überspringt Nuclei einen Host nach 30 Fehlern in Folge, bis eine noch
+laufende Anfrage beantwortet wird; gegen fremde, ausgefallene Hosts spart das
+Zeit, gegen den eigenen Stack der Lane bedeutet es nur Payloads, die nie
+gesendet wurden. Fällt das Backend wirklich aus, zeigt sich das als Fehler
+unter der Untergrenze oder als erschöpftes Zeitbudget. Jede gescheiterte
+Anfrage steht mit ihrer Ursache im Fehlerprotokoll des Durchgangs
+(`openapi-errors.jsonl`, `openapi-time-errors.jsonl`), das mit dem Artefakt
+archiviert wird.
 
 > **Woher die Zahlen kommen (2026-12-12, Issue #3269).** Gemessen mit dem
 > gepinnten Nuclei v3.11.1, den gepinnten `dast`-Templates und dem
@@ -558,8 +579,8 @@ Durchgängen, die **nacheinander** laufen, nie gleichzeitig:
 
 | Durchgang | Auswahl | Rate | Gleichzeitig | Budget | Untergrenze |
 |---|---|---|---|---|---|
-| schnell | alle außer den zeitbasierten (`-exclude-id`) | `-rate-limit 300` | Nuclei-Standard | 1200 s | 60 000 Anfragen |
-| zeitbasiert | genau die zeitbasierten (`-template-id`) | `-rate-limit 25` | `-c 1 -bulk-size 5 -payload-concurrency 5` (höchstens 25) | 600 s | 4 000 Anfragen |
+| schnell | alle außer den zeitbasierten (`-exclude-id`) | `-rate-limit 300` | Nuclei-Standard | 1200 s | 60 000 beantwortete Anfragen |
+| zeitbasiert | genau die zeitbasierten (`-template-id`) | `-rate-limit 25` | `-c 1 -bulk-size 5 -payload-concurrency 5` (höchstens 25) | 600 s | 4 000 beantwortete Anfragen |
 
 - Die Menge der zeitbasierten Templates wird **je Lauf aus dem gepinnten
   Template-Checkout abgeleitet** (`scripts/security/list-nuclei-time-based-templates.py`),
@@ -642,10 +663,14 @@ Ergebnisdatei ist allen nachgelagerten Schritten bekannt.
 > dessen, was der HTTP-Scan demselben Stack mit 10 Fehlern auf 9105 Anfragen
 > zumutet, und ein Zehntel der Rate, bei der die Fehltreffer entstanden.
 >
-> **Nicht gemessen** ist der zeitbasierte Durchgang gegen den echten Stack auf
-> einem gehosteten Runner — das zeigt der erste Lauf. Rate, Parallelität und
-> Settle-Probe sind die Auslegung; dass sie dort **ausreichen**, ist bis dahin
-> eine Annahme, und die Untergrenze von 4 000 ist die Hälfte eines Stub-Werts. Und: Solange die
+> Der erste Lauf beider Durchgänge gegen den echten Stack (48985806950) endete
+> grün: Der zeitbasierte Durchgang zählte 8 026 Anfragen in 323 Sekunden, ohne
+> Fehler und ohne Treffer; die Untergrenze von 4 000 ist die Hälfte davon.
+>
+> **Nicht gemessen** ist, was die Fehler des schnellen Durchgangs sind (8 307
+> auf 109 002 gezählte Anfragen in jenem Lauf) und wie sich `-no-mhe` gegen
+> den echten Stack verhält — das zeigen der erste Lauf danach und sein
+> Fehlerprotokoll (#3281). Und: Solange die
 > OpenAPI-Fixtures nicht gelesen werden (#3273), laufen beide Durchgänge
 > unauthentifiziert gegen Platzhalterpfade, die in Millisekunden mit 401
 > antworten. Ist #3273 behoben, erreichen die Anfragen Handler und Datenbank;

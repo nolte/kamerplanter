@@ -46,6 +46,11 @@ minutes at the configured rate limit and had less than 25.
    JSONL reads them all; each SARIF is removed when its scan did not finish
    and has a ``hashFiles()``-guarded upload. A third scan whose findings never
    reach the verdict step is a scan that cannot fail.
+7. A ``-dast`` scan carries ``-no-mhe`` (#3281). Without it nuclei flags the
+   host after 30 errors in a row and drops payloads until an in-flight answer
+   clears the flag, counting each dropped payload as a request. Run 48985806950
+   logged that skip in the fast pass and was green. The stack is the lane's
+   own; a payload it was never sent is coverage the run only claims.
 
 WHAT THIS GUARD DOES NOT SEE. Named here because a sweep is only as complete as
 the spelling it matches:
@@ -55,6 +60,8 @@ the spelling it matches:
 * a scan that is not the command word of its line — ``sudo nuclei …``,
   ``cd x && nuclei …``, ``time nuclei …``. None exists today; matching the
   word anywhere reports the ``echo`` texts that mention it;
+* the short spelling ``-nmhe`` of rule 7's flag — it is reported as missing,
+  which is the safe side;
 * a scanner other than nuclei. ZAP has its own budget guard,
   ``test_zap_hooks_scan_budget.py``;
 * that the fast pass refuses an EMPTY id set, and that a zero-result SARIF is
@@ -291,6 +298,11 @@ def _timing_oracle_findings(workflow: str, document: dict[str, Any], scans: list
         if "-dast" not in scan.command:
             continue
         where = f"{scan.workflow}: job {scan.job!r}, step {scan.step!r}"
+        if "-no-mhe" not in scan.command:
+            findings.append(
+                f"{where} is a -dast scan without -no-mhe — nuclei would skip the lane's own stack after 30 "
+                f"errors in a row and count the payloads it dropped as requests (#3281)"
+            )
         excluded, selected = scan.flag("-exclude-id"), scan.flag("-template-id")
         if (excluded is None) == (selected is None):
             findings.append(
@@ -552,12 +564,12 @@ class TestTheRules:
 
 _RUNNER = "./scripts/security/run-nuclei-bounded.sh --label x --budget-seconds 600 --log run.log -- "
 _FAST = (
-    _RUNNER
-    + 'nuclei -l openapi.json -dast -exclude-id "$IDS" -rate-limit 300 -j -o fast.jsonl -sarif-export fast.sarif'
+    _RUNNER + 'nuclei -l openapi.json -dast -exclude-id "$IDS" -rate-limit 300 -no-mhe -j -o fast.jsonl '
+    "-sarif-export fast.sarif"
 )
 _SLOW = _RUNNER + (
     'nuclei -l openapi.json -dast -template-id "$IDS" -rate-limit 25 -c 1 -bulk-size 5 -payload-concurrency 5 '
-    "-j -o slow.jsonl -sarif-export slow.sarif"
+    "-no-mhe -j -o slow.jsonl -sarif-export slow.sarif"
 )
 _IDS_ENV = {"IDS": "${{ steps.split.outputs.ids }}"}
 
@@ -596,9 +608,21 @@ class TestTimingOraclesGetTheirOwnPass:
     def test_the_two_pass_shape_is_clean(self) -> None:
         assert findings_of("w.yml", _two_pass(), {}) == []
 
+    @pytest.mark.parametrize("which", ["fast", "slow"])
+    def test_a_dast_scan_that_may_drop_its_own_host_is_a_finding(self, which: str) -> None:
+        """Rule 7, #3281: both passes of develop before this change."""
+        passes = {"fast": _FAST, "slow": _SLOW}
+        passes[which] = passes[which].replace(" -no-mhe", "")
+        findings = findings_of("w.yml", _two_pass(**passes), {})
+        assert len(findings) == 1, findings
+        assert "is a -dast scan without -no-mhe" in findings[0]
+        assert f"step {which.capitalize()!r}" in findings[0]
+
     def test_the_single_pass_that_produced_the_false_positives_is_a_finding(self) -> None:
         """develop before this change: one -dast scan at 300, no exclusion."""
-        single = _RUNNER + "nuclei -l openapi.json -dast -rate-limit 300 -j -o fast.jsonl -sarif-export fast.sarif"
+        single = (
+            _RUNNER + "nuclei -l openapi.json -dast -rate-limit 300 -no-mhe -j -o fast.jsonl -sarif-export fast.sarif"
+        )
         document = _two_pass(
             fast=single,
             slow=None,
