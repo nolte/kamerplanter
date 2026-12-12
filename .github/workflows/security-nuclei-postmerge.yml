@@ -95,6 +95,63 @@ name: Security — Nuclei Post-Merge Scan
 #     gh run list --workflow security-nuclei-postmerge.yml --event push --limit 20
 #
 # and compare against `git log origin/develop --oneline -20`.
+#
+# EVERY SCAN CARRIES ITS OWN CLOCK, INSIDE ITS STEP (#3269, 2026-12-12).
+#
+# Moving the lane behind the merge removed what cancelled it from OUTSIDE. It
+# did not make it finish. Measured over the lane's whole post-merge life,
+# 2026-08-07 .. 2026-12-11: 981 push runs, 960 cancelled, 21 failed, 0 succeeded
+# — each cancelled one 35 minutes after its job started (the 30-minute job
+# limit plus GitHub's cancellation grace). The step timings of the runs that
+# still had them (48876585817, 48751961921, 48148999850, 47536726869) agree to
+# the minute: everything up to and including the HTTP-surface scan is done after
+# about six and a half minutes (5:50-6:39), "Run Nuclei (OpenAPI surface)" starts, and nothing after it ever
+# executes — not the coverage verdict, not the artefact upload, not the
+# teardown, although each carries `if: always()`. The HTTP results that existed
+# by the seventh minute of the run were lost with it, and the report job then failed
+# on "No results file produced".
+#
+# The cause is arithmetic, not a hang. Measured 2026-12-12 with the pinned
+# nuclei v3.11.1, the pinned `dast` templates and this repository's OpenAPI
+# document (683 paths, 916 operations, which nuclei expands to 887 targets and
+# 45 high/critical templates), against a stub that answers every request at
+# once: a COMPLETE scan is in the order of 120,000-145,000 requests (two runs:
+# the stats counter read 121,830 requests at the last line of the first, and
+# nuclei's closing lines were "HTTP connections: 124905 total" and "145385
+# total" — connections, a neighbouring count, quoted as what it is). At the
+# `-rate-limit 50` this step used to carry that is at least 40 minutes on an
+# infinitely fast backend — inside a job that had less than 25 minutes left
+# when the step began. Nuclei's stats line announces `total: 69186` for the
+# same scan and was at 176 % of it in its last line, so the tool's own estimate hides the size
+# as well.
+#
+# Three things follow, and all three are in this file:
+#
+#   1. The OpenAPI scan runs at `-rate-limit 300`. The limit is client-side
+#      politeness towards a target; this target is a stack the job itself
+#      started on 127.0.0.1 and throws away. At 300 one complete scan took
+#      6:54 against the stub; that is the floor, not a forecast.
+#   2. Each scan runs under `scripts/security/run-nuclei-bounded.sh`, with a
+#      budget in seconds. A scan that overruns FAILS ITS STEP with a sentence
+#      saying how far it got; the `always()` steps still run, the artefacts are
+#      uploaded, the HTTP-surface SARIF still reaches Code Scanning, and the run
+#      ends `failure` — never again `cancelled`, which is what a superseded run
+#      looks like. One consequence is accepted, not overlooked: when the HTTP
+#      scan fails, the fixture seeding after it (no `always()`) is skipped and
+#      the OpenAPI step then stops at its `ls` — the run is red for the HTTP
+#      scan's stated reason, and the OpenAPI surface is not scanned on top.
+#      A stopped HTTP scan also gets no synthesised empty SARIF (see the
+#      verdict step): an unfinished scan must not close alerts.
+#   3. The job limit is the LAST clock, not the first: the budgets plus ten
+#      minutes of bring-up and reporting must fit under it. That arithmetic is
+#      held by `tests/unit/guards/test_nuclei_scans_are_bounded.py`, which also
+#      refuses a nuclei scan step that is not under the bounded runner.
+#
+# WHAT IS NOT YET MEASURED, stated rather than implied: how many requests per
+# second the backend on a hosted runner actually answers. 300 is a ceiling, not
+# a promise. If the stack answers fewer than roughly 110-130 requests per second
+# the OpenAPI scan will exceed its 20-minute budget and say so in red; that message carries
+# the request count, which is the measurement the next adjustment needs.
 
 on:
   push:
@@ -117,7 +174,7 @@ on:
       # gate-integrity-ok: docs/security/nuclei-triage.md is QUOTED, not read —
       # it is a link in the body of the issue this lane opens on a High/Critical
       # finding, and no step ever opens the file. Adding it here would spend a
-      # 16-to-19-minute scan of an ephemeral stack on a documentation edit, for
+      # multi-minute scan of an ephemeral stack on a documentation edit, for
       # a document whose contents cannot change what the scan finds. The
       # reference must therefore stay uncovered; this is the decision, recorded
       # where the filter it declines to widen lives (#1313).
@@ -176,12 +233,24 @@ jobs:
       # The report job downloads this run's artefact by name; the name is
       # derived from the COMMIT THAT WAS SCANNED, not from `github.sha`.
       label: ${{ steps.target.outputs.label }}
-    # NFR-014 §4.1 used to budget 15 minutes. The measured run is 16-19,
-    # dominated by building the backend and frontend images from source rather
-    # than by scanning (§3.1 budgets the scan itself at < 5 min). The budget
-    # line is amended in the spec rather than left silently broken; 30 keeps a
-    # hung scan from occupying a runner indefinitely.
-    timeout-minutes: 30
+    # THE LAST CLOCK, NOT THE FIRST (#3269). Each scan step below has its own
+    # budget and fails in words when it runs out; this limit only exists for
+    # what those budgets cannot see (a bring-up that hangs, a runner that
+    # stalls), and reaching it still ends the run `cancelled` with nothing
+    # uploaded. So it must stay ABOVE the sum of the step budgets:
+    #
+    #     bring-up, pins, templates, install   3-3.5 min (measured 2:59-3:39)
+    #     HTTP-surface scan                     8 min budget  (measured 2:50-3:00)
+    #     OpenAPI-surface scan                 20 min budget  (see the header)
+    #     verdict, upload, teardown            ~1 min
+    #
+    # 40 leaves twelve minutes over the two budgets (28) for everything else;
+    # `test_nuclei_scans_are_bounded.py` demands at least ten. NFR-014 §4.1 carries the
+    # same numbers. The "16-19 minutes, dominated by building the images" this
+    # comment used to quote was measured on the pull-request lane before
+    # 2026-08-07 and no longer describes anything: bring-up takes about three
+    # minutes today, and no post-merge run had ever completed.
+    timeout-minutes: 40
 
     steps:
       - name: Log in to Docker Hub
@@ -345,6 +414,7 @@ jobs:
           version: ${{ steps.nuclei_pin.outputs.version }}
 
       - name: Run Nuclei (HTTP surface)
+        id: http_scan
         # `flags` reaches the script through the environment, not through
         # `${{ }}`. It is built from tests/security/nuclei-suppressions.yaml —
         # a repository file, and therefore contributor-controlled on a fork
@@ -358,13 +428,25 @@ jobs:
         # findings" further down refuses a MISSING results file, but measured on
         # v3.11.1 nuclei writes that file at zero bytes even when every target
         # was unreachable — so file presence alone cannot tell a clean scan from
-        # a blind one, in this lane just as in the nightly.
+        # a blind one, in this lane just as in the nightly. The bounded runner
+        # writes that log (`--log`) in place of the former `| tee`.
+        #
+        # Budget 480 s against a measured 2:50-3:00 (four runs, 2026-12-05 ..
+        # 2026-12-11). The step's own `timeout-minutes` is a backstop two
+        # minutes behind it and must stay behind it: a step timeout also fails
+        # the step, but without the sentence.
+        timeout-minutes: 10
         env:
           SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
         run: |
-          set -o pipefail
           read -ra suppress_args <<< "$SUPPRESS_FLAGS"
-          nuclei \
+          ./scripts/security/run-nuclei-bounded.sh \
+            --label "Nuclei HTTP-surface scan" \
+            --budget-seconds 480 \
+            --log "$GITHUB_WORKSPACE/nuclei-run.log" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            -- \
+            nuclei \
             -t tests/security/nuclei-templates \
             -t ./nuclei-templates \
             -u http://127.0.0.1:8000 \
@@ -374,9 +456,10 @@ jobs:
             -rate-limit 50 \
             -timeout 10 \
             -no-color \
+            -stats -stats-json -stats-interval 30 \
             -j -o "$GITHUB_WORKSPACE/results.jsonl" \
             -sarif-export "$GITHUB_WORKSPACE/results.sarif" \
-            "${suppress_args[@]}" 2>&1 | tee "$GITHUB_WORKSPACE/nuclei-run.log"
+            "${suppress_args[@]}"
 
       - name: Seed Nuclei OpenAPI fixtures (tenant + resources)
         # The Kamerplanter REST API places nearly every endpoint under
@@ -400,21 +483,41 @@ jobs:
         # `required_openapi_params.yaml` is read automatically from the
         # CWD; running from $GITHUB_WORKSPACE keeps that contract.
         # `SUPPRESS_FLAGS` via env for the reason given on the HTTP-surface step.
+        #
+        # THIS IS THE STEP THAT NEVER FINISHED (#3269) — the header has the
+        # measurement. `-rate-limit 300`, a 1200 s budget and a floor on the
+        # requests actually sent: a complete scan measured 120,000-145,000
+        # against a stub, so one that "finishes" below 10,000 did not scan the
+        # surface (nuclei skips a host after 30 errors by default,
+        # `-max-host-error`, and a scan with nothing left to scan exits 0). The
+        # floor is deliberately an order of magnitude under the measurement —
+        # it has never been taken against the real stack. Raise it once a
+        # completed run reports its figure.
+        timeout-minutes: 22
         env:
           SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
         run: |
           cd "$GITHUB_WORKSPACE"
           ls -l required_openapi_params.yaml openapi.json
           read -ra suppress_args <<< "$SUPPRESS_FLAGS"
-          nuclei \
+          ./scripts/security/run-nuclei-bounded.sh \
+            --label "Nuclei OpenAPI-surface scan" \
+            --budget-seconds 1200 \
+            --min-requests 10000 \
+            --log "$GITHUB_WORKSPACE/openapi-run.log" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            -- \
+            nuclei \
             -t ./nuclei-templates/dast \
             -l openapi.json \
             -input-mode openapi \
             -skip-format-validation \
             -dast \
             -severity high,critical \
-            -rate-limit 50 \
+            -rate-limit 300 \
             -timeout 10 \
+            -no-color \
+            -stats -stats-json -stats-interval 30 \
             -j -o openapi-results.jsonl \
             -sarif-export openapi-results.sarif \
             "${suppress_args[@]}"
@@ -422,9 +525,20 @@ jobs:
       # Same verdict step as the nightly carries, for the same reason and
       # against the same measurement (#1308). Left off the OPENAPI scan
       # deliberately: `-input-mode openapi` reports its coverage differently and
-      # nothing has measured what a healthy run of it prints, so an assertion
-      # there would be written from a guess. Recorded here rather than left to
-      # be rediscovered.
+      # nothing has measured what a healthy run of it prints AGAINST THE STACK,
+      # so a template/target assertion there would be written from a guess. What
+      # the OpenAPI step does carry since #3269 is cruder and says so: a floor
+      # on requests sent, an order of magnitude under a stub measurement.
+      # Recorded here rather than left to be rediscovered.
+      #
+      # NO EMPTY SARIF FOR A STOPPED SCAN (#3269). `--write-empty-sarif` turns
+      # "nuclei wrote no SARIF" into a zero-result upload, which CLOSES the open
+      # alerts of this category. That is right for a scan that finished and
+      # wrong for one stopped at its budget — which has logged its templates and
+      # targets, so every assertion below passes, and which (measured) often
+      # leaves no SARIF behind. So the flag is passed only when the scan step
+      # itself succeeded; otherwise nothing is uploaded for the HTTP surface and
+      # its alerts stay as the last finished scan left them.
       #
       # The template floor is 100, not the nightly's 1000, and the difference is
       # not an oversight. The nightly's 1000 is anchored on a measured 5902 for
@@ -436,8 +550,14 @@ jobs:
       # Raise it once a completed run measures the real figure.
       - name: Assert scan coverage and publish the verdict
         if: always()
+        env:
+          HTTP_SCAN_OUTCOME: ${{ steps.http_scan.outcome }}
         run: |
           set -euo pipefail
+          empty_sarif_args=()
+          if [[ "$HTTP_SCAN_OUTCOME" == "success" ]]; then
+            empty_sarif_args=(--write-empty-sarif "$GITHUB_WORKSPACE/results.sarif")
+          fi
           ./scripts/security/assert-nuclei-coverage.sh \
             --label "Nuclei Scan (fast profile) — HTTP surface" \
             --log "$GITHUB_WORKSPACE/nuclei-run.log" \
@@ -448,7 +568,7 @@ jobs:
             --min-templates 100 \
             --summary "$GITHUB_STEP_SUMMARY" \
             --json-out "$GITHUB_WORKSPACE/nuclei-coverage.json" \
-            --write-empty-sarif "$GITHUB_WORKSPACE/results.sarif"
+            "${empty_sarif_args[@]}"
 
       - name: Archive raw results
         if: always()
@@ -462,6 +582,7 @@ jobs:
             openapi-results.sarif
             openapi.json
             nuclei-run.log
+            openapi-run.log
             nuclei-coverage.json
           retention-days: 90
 

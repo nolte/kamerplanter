@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: Nuclei (ProjectDiscovery), GitHub Actions, SARIF, OpenAPI
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.3
+Version: 1.4
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, nuclei, vulnerability-scanning, cve, misconfiguration, exposures, ci-gate, sarif]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.4 | 2026-12-12 | §4.1/§4.3: Jeder Scan-Schritt des Merge-Scans trägt ein eigenes Zeitbudget im Schritt (`scripts/security/run-nuclei-bounded.sh`), der OpenAPI-Scan läuft mit `-rate-limit 300` statt 50, das Job-Limit steigt von 30 auf 40 Minuten und ist nur noch die letzte Grenze (#3269). Anlass: Seit dem 2026-08-07 endete kein einziger der 981 Push-Läufe erfolgreich (960 `cancelled`, 21 `failure`), weil der OpenAPI-Scan bei 50 Anfragen/s mindestens 40 Minuten braucht und der Job nur noch knapp 25 hatte. Die Angabe „16–19 Minuten, überwiegend Image-Build“ ist als historische Messung der Pull-Request-Lane gekennzeichnet. DoD um das Zeitbudget ergänzt. |
 | 1.3 | 2026-10-12 | §4.2: Hinweis auf die angehobenen Rate-Limits im gemeinsamen Scan-Stack (#2248, NFR-015 §4.2). `RATE_LIMIT_DEVICE_PAIRING_REDEEM` bleibt bewusst auf Produktionswert, weil das Template `kamerplanter-device-pairing-bruteforce` dessen 429 auf diesem Stack prüft. |
 | 1.2 | 2026-09-19 | §3.3 auf den Ist-Zustand gebracht (#1543): Der operative Pin ist der Commit-Digest `nuclei_templates_commit` in `.github/renovate-pins.yaml`, das Tag `nuclei_templates_version` ist nur noch sein Label; der Renovate-Custom-Manager fängt beide in einem Match. Die Tag-Auflösungs-Zusicherung entfällt in allen drei Scan-Lanes (unter einem Digest-Pin nur noch Fehlalarm) und wird auf der Pull-Request-Lane durch die Existenzprüfung des Digests ersetzt. Die frühere Beschreibung über eine Repository-Variable `vars.NUCLEI_TEMPLATES_SHA` entsprach der Implementierung nie. |
 | 1.1 | 2026-04-28 | Spec-Followup nach PR-#115-Review: Pinning-Logik in §3.3 auf `git clone` + `git checkout SHA` korrigiert (vorher bestand das `.git`-Verzeichnis bei `-update-templates` nicht zuverlässig). Nightly-Cron in §4.2 von `0 1 * * *` auf `0 0 * * *` vorgezogen, damit das schnellere Tool zuerst gegen Staging läuft (ZAP folgt 60 Min später). Frontend-Storage-Check in `kamerplanter-jwt-leak.yaml` (§3.2) ergänzt. |
@@ -358,7 +359,7 @@ jobs:
   nuclei-scan:
     name: Nuclei Scan (fast profile)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     permissions:
       contents: read
       security-events: write
@@ -406,15 +407,41 @@ jobs:
             || echo "No High/Critical findings."
 ```
 
-**MUSS**: Der Merge-Scan-Job trägt ein `timeout-minutes`, das den gemessenen Lauf
-nicht wesentlich überschreitet. Der Wert ist **30**, nicht die früher hier
-geforderten 15: gemessen dauert ein vollständiger Lauf 16–19 Minuten, und der
-Löwenanteil entfällt auf das Bauen der Backend- und Frontend-Images aus der
-Quelle, nicht auf das Scannen (§3.1 budgetiert nur den Scan mit < 5 min). Die 15
-Minuten stammen aus der ursprünglichen Fassung, die gegen eine Staging-Umgebung
-geschrieben war, in der keine Images gebaut werden mussten. Eine Zahl, die der
-Workflow strukturell nicht einhalten kann, ist keine Anforderung, sondern ein
-stiller Dauerverstoß.
+**MUSS**: Jeder Scan-Schritt des Merge-Scans trägt ein **eigenes Zeitbudget im
+Schritt** und läuft dazu unter `scripts/security/run-nuclei-bounded.sh
+--budget-seconds <n>`. Läuft ein Scan über sein Budget, scheitert der **Schritt**
+mit einem Satz, der sagt, wie weit der Scan gekommen ist; die nachfolgenden
+`if: always()`-Schritte (Abdeckungs-Urteil, Artefakt-Upload, Teardown) laufen
+weiter, und der Lauf endet `failure` — nicht `cancelled`.
+
+| Schritt | Budget | Gemessen |
+|---|---|---|
+| Stack-Start, Pins, Templates, Installation | — | 2:59–3:39 min (vier Läufe, 2026-12-05 … 2026-12-11) |
+| HTTP-Fläche (§3.1, `-rate-limit 50`) | 480 s | 2:50–3:00 min (dieselben vier Läufe) |
+| OpenAPI-Fläche (§4.3, `-rate-limit 300`) | 1200 s | auf dem Runner **noch nicht gemessen**, siehe §4.3 |
+| Urteil, Upload, Teardown | — | unter 1 min |
+
+**MUSS**: Das `timeout-minutes` des Jobs ist die **letzte** Grenze, nicht die
+erste: Es liegt mindestens zehn Minuten über der Summe der Scan-Budgets. Der
+Wert ist **40** (28 Minuten Budgets, mindestens 38 gefordert). Ein `timeout-minutes` an einem
+Scan-Schritt liegt mindestens eine Minute **hinter** dessen Budget. Beides hält
+`src/backend/tests/unit/guards/test_nuclei_scans_are_bounded.py`, ebenso, dass
+kein Nuclei-Scan in einem Workflow ohne Budget läuft (begründete Ausnahme: die
+Nightly aus §4.2, gemessen rund 8,5 Minuten unter einem 60-Minuten-Limit).
+
+> **Warum ein Job-Limit allein kein Urteil ist (2026-12-12, Issue #3269).** Bis
+> dahin war das Job-Limit von 30 Minuten die einzige Uhr des Merge-Scans. Über
+> die gesamte Zeit seit der Umstellung auf den Merge-Trigger gemessen
+> (2026-08-07 … 2026-12-11): **981 Push-Läufe, 960 `cancelled`, 21 `failure`,
+> 0 erfolgreich.** In jedem Lauf, dessen Schrittzeiten noch abrufbar waren, war
+> alles bis einschließlich des HTTP-Scans nach rund sechseinhalb Minuten fertig;
+> danach lief der OpenAPI-Scan bis zum Job-Limit, und **kein** Schritt dahinter
+> wurde ausgeführt — auch die `if: always()`-Schritte nicht. Die HTTP-Ergebnisse,
+> die nach gut sechs Minuten vorlagen, gingen mit dem Job verloren, und `cancelled`
+> liest sich wie „von einem neueren Lauf verdrängt“. Die früher hier genannten
+> „16–19 Minuten, überwiegend Image-Build“ waren eine Messung der
+> Pull-Request-Lane vor dem 2026-08-07 und beschreiben den Merge-Scan nicht: Der
+> Stack-Start dauert heute rund drei Minuten.
 
 ### 4.2 Nightly Full-Scan
 
@@ -493,6 +520,32 @@ nuclei \
   -severity "high,critical" \
   -j -o openapi-results.jsonl
 ```
+
+**MUSS**: Der OpenAPI-Scan des Merge-Scans läuft mit `-rate-limit 300`, einem
+Zeitbudget von 1200 Sekunden und einer Untergrenze von 10 000 gesendeten
+Anfragen (`--min-requests`); ein Scan, der mit weniger „fertig“ wird, hat die
+Fläche nicht geprüft und gilt als gescheitert.
+
+> **Woher die Zahlen kommen (2026-12-12, Issue #3269).** Gemessen mit dem
+> gepinnten Nuclei v3.11.1, den gepinnten `dast`-Templates und dem
+> OpenAPI-Dokument dieses Repositorys (683 Pfade, 916 Operationen; Nuclei macht
+> daraus 887 Ziele und lädt 45 Templates der Stufen High/Critical) gegen einen
+> Stub, der jede Anfrage sofort beantwortet: Ein **vollständiger** Scan sendet
+> **in der Größenordnung von 120 000 bis 145 000 Anfragen** (zwei Läufe:
+> Statistikzähler 121 830 Anfragen in der letzten Zeile des einen, Nucleis
+> Schlusszeilen „HTTP connections: 124905 total“ und „145385 total“). Bei den
+> früheren 50 Anfragen/s sind das mindestens 40 Minuten — unabhängig davon, wie schnell das Backend antwortet. Nuclei selbst
+> kündigt für denselben Scan `total: 69186` an und steht in der letzten Statistikzeile bei 176 % davon; die
+> Schätzung des Werkzeugs taugt also nicht als Budgetgrundlage. Das Rate-Limit
+> ist Rücksicht gegenüber einem Ziel; das Ziel ist hier ein Stack, den der Job
+> selbst auf `127.0.0.1` startet und wieder verwirft.
+>
+> **Nicht gemessen** ist, wie viele Anfragen pro Sekunde das Backend auf einem
+> gehosteten Runner tatsächlich beantwortet. 300 ist eine Obergrenze, keine
+> Zusage (gegen den Stub lief derselbe Scan bei 300 in 6:54 min durch): Unter
+> etwa 110 bis 130 Anfragen/s reicht das Budget nicht, und der Lauf sagt
+> das dann in Rot, mit der Zahl der gesendeten Anfragen. Budget und Untergrenze
+> sind nach dem ersten vollständigen Lauf an dessen Messwert anzupassen.
 
 ### 4.4 Lokale Ausführung
 
@@ -662,6 +715,7 @@ suppressions:
     - [ ] `.github/workflows/security-nuclei-nightly.yml` läuft täglich gegen einen selbst gestarteten ephemeren Stack (§4.2)
     - [ ] Ein Nightly-Lauf hat nachweislich einen Scan **ausgeführt** — nicht nur grün oder rot gemeldet: `results.jsonl` liegt als Artefakt vor
     - [ ] OpenAPI-Scan ist Teil des Merge-Scan-Workflows
+    - [ ] Jeder Scan-Schritt des Merge-Scans läuft unter einem eigenen Zeitbudget; ein überzogener Scan endet `failure` mit hochgeladenen Artefakten, und das Job-Limit liegt mindestens zehn Minuten über der Summe der Budgets (§4.1, `test_nuclei_scans_are_bounded.py`)
     - [ ] Der Merge-Scan scheitert bei High/Critical-Findings **und** wenn gar keine Ergebnisdatei entstanden ist
 - [ ] **Reporting**
     - [ ] SARIF-Reports werden in GitHub Code Scanning hochgeladen
