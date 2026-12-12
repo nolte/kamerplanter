@@ -24,9 +24,12 @@ same command, the same script, only the budget differs.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import time
 from pathlib import Path
+
+import pytest
 
 SCRIPT = Path(__file__).resolve().parents[4] / "scripts" / "security" / "run-nuclei-bounded.sh"
 
@@ -58,6 +61,7 @@ def run(
     kill_after: int = 1,
     summary: bool = True,
     min_requests: int | None = None,
+    empty_sarif: Path | None = None,
 ) -> tuple[int, str, str, str]:
     """Invoke the script the way the workflow does; return (rc, stdout, log, summary)."""
     log = tmp_path / "run.log"
@@ -77,6 +81,8 @@ def run(
         argv += ["--summary", str(summary_file)]
     if min_requests is not None:
         argv += ["--min-requests", str(min_requests)]
+    if empty_sarif is not None:
+        argv += ["--empty-sarif", str(empty_sarif)]
     argv += ["--", "bash", "-c", command]
     proc = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=60)
     return (
@@ -187,6 +193,63 @@ def test_a_floor_without_a_progress_line_is_unconfirmed_not_passed(tmp_path: Pat
 
     assert rc == 125, out
     assert "the floor of 1 requests cannot be confirmed" in out
+
+
+def test_a_clean_finished_scan_gets_a_zero_result_sarif(tmp_path: Path) -> None:
+    """Nuclei writes no SARIF without a match; without one the category's old alerts never close."""
+    sarif = tmp_path / "out.sarif"
+
+    rc, out, _log, _summary = run(tmp_path, f"echo '{LATE}'", min_requests=10000, empty_sarif=sarif)
+
+    assert rc == 0, out
+    document = json.loads(sarif.read_text())
+    assert document["version"] == "2.1.0"
+    assert document["runs"][0]["results"] == []
+    assert document["runs"][0]["tool"]["driver"]["name"] == "nuclei"
+    assert document["runs"][0]["invocations"][0]["properties"] == {"requestsSent": "110155"}
+
+
+@pytest.mark.parametrize(
+    ("command", "budget", "expected_rc"),
+    [
+        pytest.param(f"echo '{LATE}'; sleep 8", 3, 124, id="stopped at its budget"),
+        pytest.param(f"echo '{EARLY}'", 10, 125, id="finished below the floor"),
+        pytest.param("echo no stats", 10, 125, id="finished without a progress line"),
+        pytest.param(f"echo '{LATE}'; exit 3", 10, 3, id="nuclei failed"),
+    ],
+)
+def test_no_other_verdict_may_tell_code_scanning_that_nothing_is_wrong(
+    tmp_path: Path, command: str, budget: int, expected_rc: int
+) -> None:
+    """The safety property: the empty SARIF exists only behind the full success verdict."""
+    sarif = tmp_path / "out.sarif"
+
+    rc, out, _log, _summary = run(tmp_path, command, budget=budget, min_requests=10000, empty_sarif=sarif)
+
+    assert rc == expected_rc, out
+    assert not sarif.exists()
+
+
+def test_nuclei_s_own_sarif_is_left_alone(tmp_path: Path) -> None:
+    sarif = tmp_path / "out.sarif"
+    sarif.write_text('{"runs":[{"results":[{"ruleId":"time-based-sqli"}]}]}')
+
+    rc, out, _log, _summary = run(tmp_path, f"echo '{LATE}'", min_requests=10000, empty_sarif=sarif)
+
+    assert rc == 0, out
+    assert "time-based-sqli" in sarif.read_text()
+    assert "not synthesising one" in out
+
+
+def test_an_empty_sarif_without_a_floor_is_a_usage_error(tmp_path: Path) -> None:
+    """Without --min-requests nothing confirmed the coverage the clean result would rest on."""
+    sarif = tmp_path / "out.sarif"
+
+    rc, out, _log, _summary = run(tmp_path, f"echo '{LATE}'", empty_sarif=sarif)
+
+    assert rc == 2, out
+    assert "--empty-sarif needs --min-requests" in out
+    assert not sarif.exists()
 
 
 def test_usage_errors_are_refused_before_anything_runs(tmp_path: Path) -> None:

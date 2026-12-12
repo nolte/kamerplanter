@@ -5420,12 +5420,21 @@ unrecorded_invocations:
     file (its output, required_openapi_params.yaml, is written to the workspace). scripts/security/** is in the on:-level
     filter.
 - command: ./scripts/security/run-nuclei-bounded.sh --label "Nuclei OpenAPI-surface scan" --budget-seconds 1200 --min-requests
-    10000 --log "$GITHUB_WORKSPACE/openapi-run.log" --summary "$GITHUB_STEP_SUMMARY" -- nuclei -t ./nuclei-templates/dast
-    -l openapi.json -input-mode openapi -skip-format-validation -dast -severity high,critical -rate-limit 300 -timeout 10
-    -no-color -stats -stats-json -stats-interval 30 -j -o openapi-results.jsonl -sarif-export openapi-results.sarif "${suppress_args[@]}"
+    60000 "${empty_sarif_args[@]}" --log "$GITHUB_WORKSPACE/openapi-run.log" --summary "$GITHUB_STEP_SUMMARY" -- nuclei -t
+    ./nuclei-templates/dast -l openapi.json -input-mode openapi -skip-format-validation -dast -severity high,critical -exclude-id
+    "$TIME_BASED_IDS" -rate-limit 300 -timeout 10 -no-color -stats -stats-json -stats-interval 30 -j -o openapi-results.jsonl
+    -sarif-export openapi-results.sarif "${suppress_args[@]}"
   reason: Runs nuclei's OpenAPI scan against the ephemeral stack under a wall-clock budget; it needs the running backend and
     the openapi.json fetched from it. Its only tracked input is the script itself (scripts/security/**, in the on:-level filter)
     — the templates it loads are the community clone and the spec is a workspace file.
+- command: ./scripts/security/run-nuclei-bounded.sh --label "Nuclei OpenAPI-surface scan (time-based templates)" --budget-seconds
+    600 --min-requests 4000 "${empty_sarif_args[@]}" --log "$GITHUB_WORKSPACE/openapi-time-run.log" --summary "$GITHUB_STEP_SUMMARY"
+    -- nuclei -t ./nuclei-templates/dast -l openapi.json -input-mode openapi -skip-format-validation -dast -severity high,critical
+    -template-id "$TIME_BASED_IDS" -rate-limit 25 -c 1 -bulk-size 5 -payload-concurrency 5 -timeout 10 -no-color -stats -stats-json
+    -stats-interval 30 -j -o openapi-time-results.jsonl -sarif-export openapi-time-results.sarif "${suppress_args[@]}"
+  reason: The low-rate pass over the time-based templates of the OpenAPI surface (#3269). Like the fast pass it scans the
+    ephemeral stack, which a recording runner does not have. Its tracked inputs are the bounded runner (scripts/security/**,
+    in the on:-level filter); the templates and the id set it is given come from the community checkout outside the tree.
 - command: ./scripts/security/assert-nuclei-coverage.sh --label "Nuclei Scan (fast profile) — HTTP surface" --log "$GITHUB_WORKSPACE/nuclei-run.log"
     --results "$GITHUB_WORKSPACE/results.jsonl" --sarif "$GITHUB_WORKSPACE/results.sarif" --expect-targets 2 --targets "http://127.0.0.1:8000
     http://127.0.0.1:5173" --min-templates 100 --summary "$GITHUB_STEP_SUMMARY" --json-out "$GITHUB_WORKSPACE/nuclei-coverage.json"

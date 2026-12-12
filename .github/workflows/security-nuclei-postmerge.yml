@@ -147,11 +147,45 @@ name: Security — Nuclei Post-Merge Scan
 #      held by `tests/unit/guards/test_nuclei_scans_are_bounded.py`, which also
 #      refuses a nuclei scan step that is not under the bounded runner.
 #
-# WHAT IS NOT YET MEASURED, stated rather than implied: how many requests per
-# second the backend on a hosted runner actually answers. 300 is a ceiling, not
-# a promise. If the stack answers fewer than roughly 110-130 requests per second
-# the OpenAPI scan will exceed its 20-minute budget and say so in red; that message carries
-# the request count, which is the measurement the next adjustment needs.
+# MEASURED SINCE, on the first two runs that finished (2026-12-12): run
+# 48965314175 — HTTP surface 178 s, 9105 requests; OpenAPI surface 470 s,
+# 119586 requests at 255 per second, 3961 errors. Run 48970578162 — OpenAPI
+# surface 511 s. So the stack keeps up well enough for the budget, and badly
+# enough for something else:
+#
+# A TIMING ORACLE DOES NOT SURVIVE THAT LOAD, SO IT GETS ITS OWN PASS (#3269,
+# operator decision 2026-12-12). Both runs ended red on `time-based-sqli`
+# (critical): 100 matches in the first, 235 in the second, on about fifty
+# unrelated endpoints, every matched response an `HTTP/1.1 401`, the payloads
+# MySQL `SLEEP(7)` against an ArangoDB backend. The template matches when a
+# response takes 7 to 16 seconds; at 255 requests per second some responses do,
+# whatever the payload. The count changing between two runs of nearly the same
+# code is the signature of load, not of a finding.
+#
+#   4. The OpenAPI surface is therefore scanned in TWO passes, one after the
+#      other, never at once. "Split the dast templates by oracle" derives the
+#      time-based template ids from the pinned checkout itself
+#      (`scripts/security/list-nuclei-time-based-templates.py`: a `dsl` matcher
+#      that reads `duration`, or a `time_delay` analyzer) and proves with
+#      `nuclei -tl` that the two selections add up to the single one. The fast
+#      pass runs everything else at 300 (`-exclude-id`); the time-based pass
+#      runs exactly that set (`-template-id`) at 25 requests per second,
+#      configured for at most 25 requests in flight, after the backend has answered its liveness
+#      probe quickly three times in a row. Its results are a third JSONL/SARIF
+#      pair with a Code Scanning category of its own.
+#
+# Nothing about the oracle is weakened: no matcher is edited, no status code
+# filtered, nothing suppressed. If the low-rate pass still matches, the lane is
+# red and the evidence is worth reading.
+#
+# WHAT IS NOT YET MEASURED, stated rather than implied: the time-based pass
+# against the real stack. Against a stub it sends 8015-8060 requests; whether the backend's
+# latency at 25 requests per second stays far enough below seven seconds is
+# what the first run of this file shows. And #3273 changes the cost of every
+# request: the fixtures are not read today, so all of this runs unauthenticated
+# against placeholder paths that answer 401 in a few milliseconds. Once that is
+# repaired, requests reach handlers and the database — rates, floors and
+# budgets of BOTH passes have to be measured again.
 
 on:
   push:
@@ -241,16 +275,20 @@ jobs:
     #
     #     bring-up, pins, templates, install   3-3.5 min (measured 2:59-3:39)
     #     HTTP-surface scan                     8 min budget  (measured 2:50-3:00)
-    #     OpenAPI-surface scan                 20 min budget  (see the header)
+    #     OpenAPI-surface scan, fast pass      20 min budget  (measured 7:50, 8:31)
+    #     OpenAPI-surface scan, time-based     10 min budget  (see the header)
     #     verdict, upload, teardown            ~1 min
     #
-    # 40 leaves twelve minutes over the two budgets (28) for everything else;
-    # `test_nuclei_scans_are_bounded.py` demands at least ten. NFR-014 §4.1 carries the
+    # The budgets add up to 38 minutes and `test_nuclei_scans_are_bounded.py`
+    # demands ten more. The STEP limits behind the budgets add up to 45
+    # (10 + 22 + 13), with the split and its install 50 (+ 3 + 2), so 55 leaves
+    # five for bring-up (3.5), verdict, upload and teardown even if every one
+    # of them runs to its backstop. NFR-014 §4.1 carries the
     # same numbers. The "16-19 minutes, dominated by building the images" this
     # comment used to quote was measured on the pull-request lane before
     # 2026-08-07 and no longer describes anything: bring-up takes about three
     # minutes today, and no post-merge run had ever completed.
-    timeout-minutes: 40
+    timeout-minutes: 55
 
     steps:
       - name: Log in to Docker Hub
@@ -473,6 +511,75 @@ jobs:
           echo "--- required_openapi_params.yaml ---"
           cat required_openapi_params.yaml
 
+      # WHICH TEMPLATES DECIDE ON RESPONSE TIME (#3269) — derived, not listed.
+      # The ids come from the pinned checkout, so a template-pin bump that adds
+      # a time-based template moves it into the low-rate pass by itself. They
+      # reach the scan steps through the environment and never through `${{ }}`
+      # in a script: the checkout is third-party content.
+      #
+      # The second half is the proof that two passes cover what one did:
+      # `nuclei -tl` lists what the lane's own filters select — all of it, all
+      # of it without the set, and the set alone. If the two parts do not add
+      # up to the whole, or the set selects nothing, the split is wrong and the
+      # job stops here, before a scan can report a surface it did not cover.
+      # On the pinned checkout `-tl` selects 46, 45 without the set and 1 with
+      # it; the scans load one fewer ("Templates loaded: 45" for the single
+      # pass) because `-tl` also lists a headless template the OpenAPI scan
+      # does not run. The counts are a property of the checkout and of nuclei's
+      # ignore list, which is why they are compared with each other and not
+      # with a number. `</dev/null` is load-bearing: nuclei waits on an
+      # inherited stdin.
+      #
+      # The two steps stand HERE, behind the HTTP-surface scan and the fixture
+      # seeding, so that a split that fails (PyPI unreachable, an upstream
+      # change this derivation does not understand) costs the OpenAPI surface
+      # and not the HTTP surface, which has nothing to do with it.
+      #
+      # The proof is taken WITHOUT the suppression flags — it is about the
+      # split, and a split that is right must hand the fast pass its exclusion
+      # whatever is suppressed. `runnable` is the second count, WITH them: a
+      # suppressed id that is also time-based leaves the low-rate pass with
+      # nothing to load (`-template-id X -exclude-id X`). That pass then refuses
+      # in words, naming the suppression; the fast pass still runs.
+      - name: Install the template splitter's own dependency
+        timeout-minutes: 2
+        run: python3 -m pip install --user 'PyYAML==6.0.4'
+
+      - name: Split the dast templates by oracle
+        id: time_based
+        timeout-minutes: 3
+        env:
+          SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
+        run: |
+          set -euo pipefail
+          read -ra suppress_args <<< "$SUPPRESS_FLAGS"
+          ids="$(python3 scripts/security/list-nuclei-time-based-templates.py ./nuclei-templates/dast)"
+          count() {
+            nuclei -t ./nuclei-templates/dast -dast -severity high,critical -no-color -tl "$@" </dev/null \
+              | awk 'tolower($0) ~ /\.(yaml|yml|json)$/ { n++ } END { print n + 0 }'
+          }
+          all="$(count)"
+          fast="$(count -exclude-id "$ids")"
+          slow="$(count -template-id "$ids")"
+          runnable="$(count -template-id "$ids" "${suppress_args[@]}")"
+          echo "Time-based template ids: $ids"
+          echo "Selected by the lane's filters: $all — fast pass $fast, time-based pass $slow ($runnable after suppressions)."
+          if (( slow < 1 )); then
+            echo "::error::None of the time-based templates ($ids) is selected by the lane's filters — the time-based pass would scan nothing."
+            exit 1
+          fi
+          if (( fast + slow != all )); then
+            echo "::error::The two passes select $fast + $slow templates, a single pass selects $all — the split loses or duplicates coverage."
+            exit 1
+          fi
+          {
+            echo "ids=$ids"
+            echo "fast=$fast"
+            echo "slow=$slow"
+            echo "runnable=$runnable"
+          } >> "$GITHUB_OUTPUT"
+          echo "**Nuclei OpenAPI template split:** $all selected — fast pass $fast, time-based pass $slow (\`$ids\`)." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Run Nuclei (OpenAPI surface)
         id: openapi_scan
         if: always()
@@ -488,23 +595,50 @@ jobs:
         # THIS IS THE STEP THAT NEVER FINISHED (#3269) — the header has the
         # measurement. `-rate-limit 300`, a 1200 s budget and a floor on the
         # requests actually sent: a complete scan measured 120,000-145,000
-        # against a stub, so one that "finishes" below 10,000 did not scan the
-        # surface (nuclei skips a host after 30 errors by default,
-        # `-max-host-error`, and a scan with nothing left to scan exits 0). The
-        # floor is deliberately an order of magnitude under the measurement —
-        # it has never been taken against the real stack. Raise it once a
-        # completed run reports its figure.
+        # against a stub and 119586 against the stack (run 48965314175, all 45
+        # templates; about 8000 of those requests now belong to the time-based
+        # pass). A scan that "finishes" far below that did not scan the surface:
+        # nuclei skips a host after 30 errors by default (`-max-host-error` —
+        # that run logged the skip three times and went on), and a scan with
+        # nothing left to scan exits 0. The floor is 60000, roughly half of
+        # what one finished run sent; one run is a thin basis, so it is half
+        # and not nine tenths.
+        #
+        # `--empty-sarif`: nuclei writes no SARIF for a scan without a match, and
+        # a category nothing is uploaded to keeps its old alerts open. A pass
+        # that FINISHED (exit 0, in budget, floor met) and matched nothing
+        # therefore uploads a zero-result SARIF — which is also what closes the
+        # false `time-based-sqli` alerts the single pass left under
+        # `nuclei-pr-openapi`. A stopped pass gets none; see the runner. ONLY
+        # ON A PUSH: a dispatched scan of a pull request uploads against the
+        # ref it was dispatched from, and a clean scan of unmerged code must
+        # not close alerts of the branch that does not have that code yet.
+        #
+        # THE FAST PASS (#3269): everything except the time-based templates,
+        # which `-exclude-id` leaves to the step below. An empty id set would
+        # make this the single pass again, so it is refused in words.
         timeout-minutes: 22
         env:
           SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
+          TIME_BASED_IDS: ${{ steps.time_based.outputs.ids }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           cd "$GITHUB_WORKSPACE"
           ls -l required_openapi_params.yaml openapi.json
+          if [[ -z "$TIME_BASED_IDS" ]]; then
+            echo "::error::No time-based template ids — the split step did not finish. Without an exclusion this would be the single pass that matches on latency; it is not run."
+            exit 1
+          fi
+          empty_sarif_args=()
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            empty_sarif_args=(--empty-sarif "$GITHUB_WORKSPACE/openapi-results.sarif")
+          fi
           read -ra suppress_args <<< "$SUPPRESS_FLAGS"
           ./scripts/security/run-nuclei-bounded.sh \
             --label "Nuclei OpenAPI-surface scan" \
             --budget-seconds 1200 \
-            --min-requests 10000 \
+            --min-requests 60000 \
+            "${empty_sarif_args[@]}" \
             --log "$GITHUB_WORKSPACE/openapi-run.log" \
             --summary "$GITHUB_STEP_SUMMARY" \
             -- \
@@ -515,6 +649,7 @@ jobs:
             -skip-format-validation \
             -dast \
             -severity high,critical \
+            -exclude-id "$TIME_BASED_IDS" \
             -rate-limit 300 \
             -timeout 10 \
             -no-color \
@@ -523,13 +658,117 @@ jobs:
             -sarif-export openapi-results.sarif \
             "${suppress_args[@]}"
 
+      - name: Run Nuclei (OpenAPI surface, time-based templates)
+        id: time_based_scan
+        if: always()
+        # THE LOW-RATE PASS (#3269). Exactly the templates the fast pass
+        # excludes, after it and never beside it — two steps of one job.
+        #
+        # A timing oracle is valid only while an ordinary response is far
+        # quicker than its threshold (7 s for `time-based-sqli`, 4 s for the two
+        # command-injection templates). Three things keep it there:
+        #   * `-rate-limit 25` — half of what the HTTP-surface scan sends this
+        #     same stack with 10 errors in 9105 requests, a tenth of the rate at
+        #     which the false positives appeared;
+        #   * `-c 1 -bulk-size 5 -payload-concurrency 5` — at most 25 requests
+        #     in flight even if the backend stalls, instead of nuclei's default
+        #     25 x 25 x 25. The rate limit bounds requests STARTED per second;
+        #     only these three bound how many a slow backend has to hold at
+        #     once. `-c 1` is idle today (one template loads) and is there for
+        #     the pin bump that adds a second;
+        #   * the settle loop — the fast pass has only just let go of the
+        #     backend. The scan starts once the liveness endpoint has answered
+        #     200 in under half a second three times in a row; if it does not
+        #     within 60 seconds of wall clock, the step fails in words rather
+        #     than measure sleep payloads against a backend that is slow
+        #     already. The probe shows that the backlog is gone, not that
+        #     latency stays low under the scan — that is what the rate is for.
+        # These are the design; whether they are ENOUGH on a hosted runner is
+        # what the first run of this step shows.
+        #
+        # Budget 600 s: against a stub with 100 ms of latency the pass sends
+        # 8017 requests in 323 s at these settings (without `-c 1`, one
+        # template), no match; against a stub that sleeps 8 s on SLEEP(7)
+        # payloads in one path range it reports 7 matches, all of them there.
+        # Floor 4000: half of the stub figure. Both numbers are stub
+        # measurements; the first run against the stack replaces them.
+        #
+        # Step limit 13 min = 60 s settle + 600 s budget + 30 s kill grace +
+        # a minute, so that the runner's verdict always comes first.
+        timeout-minutes: 13
+        env:
+          SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
+          TIME_BASED_IDS: ${{ steps.time_based.outputs.ids }}
+          TIME_BASED_RUNNABLE: ${{ steps.time_based.outputs.runnable }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          ls -l required_openapi_params.yaml openapi.json
+          if [[ -z "$TIME_BASED_IDS" ]]; then
+            echo "::error::No time-based template ids — the split step did not finish, so there is nothing this pass could be told to run."
+            exit 1
+          fi
+          if [[ "$TIME_BASED_RUNNABLE" == "0" ]]; then
+            echo "::error title=Every time-based template is suppressed::tests/security/nuclei-suppressions.yaml excludes every time-based template this pass would load ($TIME_BASED_IDS), so it has nothing to scan. Whether a pass that scans nothing may count as finished is a decision NFR-014 §4.3 has not taken; until then it fails here rather than report a surface it did not cover."
+            exit 1
+          fi
+          quick=0
+          deadline=$((SECONDS + 60))
+          while (( quick < 3 && SECONDS < deadline )); do
+            if seconds="$(curl -f -o /dev/null -sS -m 2 -w '%{time_total}' http://127.0.0.1:8000/api/v1/health/live)" \
+              && awk -v t="$seconds" 'BEGIN { exit !(t < 0.5) }'; then
+              quick=$((quick + 1))
+            else
+              quick=0
+            fi
+            echo "settle probe: $seconds s (quick in a row: $quick)"
+            if (( quick < 3 )); then sleep 1; fi
+          done
+          if (( quick < 3 )); then
+            echo "::error title=Backend did not settle after the fast pass::The liveness endpoint did not answer 200 in under 0.5 s three times in a row within 60 seconds. A timing oracle cannot be judged against a backend that is slow before the first payload; the time-based pass is not run."
+            exit 1
+          fi
+          empty_sarif_args=()
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            empty_sarif_args=(--empty-sarif "$GITHUB_WORKSPACE/openapi-time-results.sarif")
+          fi
+          read -ra suppress_args <<< "$SUPPRESS_FLAGS"
+          ./scripts/security/run-nuclei-bounded.sh \
+            --label "Nuclei OpenAPI-surface scan (time-based templates)" \
+            --budget-seconds 600 \
+            --min-requests 4000 \
+            "${empty_sarif_args[@]}" \
+            --log "$GITHUB_WORKSPACE/openapi-time-run.log" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            -- \
+            nuclei \
+            -t ./nuclei-templates/dast \
+            -l openapi.json \
+            -input-mode openapi \
+            -skip-format-validation \
+            -dast \
+            -severity high,critical \
+            -template-id "$TIME_BASED_IDS" \
+            -rate-limit 25 \
+            -c 1 \
+            -bulk-size 5 \
+            -payload-concurrency 5 \
+            -timeout 10 \
+            -no-color \
+            -stats -stats-json -stats-interval 30 \
+            -j -o openapi-time-results.jsonl \
+            -sarif-export openapi-time-results.sarif \
+            "${suppress_args[@]}"
+
       # Same verdict step as the nightly carries, for the same reason and
       # against the same measurement (#1308). Left off the OPENAPI scan
       # deliberately: `-input-mode openapi` reports its coverage differently and
       # nothing has measured what a healthy run of it prints AGAINST THE STACK,
       # so a template/target assertion there would be written from a guess. What
-      # the OpenAPI step does carry since #3269 is cruder and says so: a floor
-      # on requests sent, an order of magnitude under a stub measurement.
+      # the OpenAPI passes do carry since #3269 is cruder and says so: a floor
+      # on requests sent, half of what one finished run (fast pass) and one
+      # stub run (time-based pass) measured.
       # Recorded here rather than left to be rediscovered.
       #
       # NO PARTIAL SARIF FOR A STOPPED SCAN EITHER (#3269). A scan stopped at its
@@ -544,6 +783,7 @@ jobs:
         env:
           HTTP_SCAN_OUTCOME: ${{ steps.http_scan.outcome }}
           OPENAPI_SCAN_OUTCOME: ${{ steps.openapi_scan.outcome }}
+          TIME_BASED_SCAN_OUTCOME: ${{ steps.time_based_scan.outcome }}
         run: |
           set -euo pipefail
           if [[ "$HTTP_SCAN_OUTCOME" != "success" ]]; then
@@ -554,6 +794,10 @@ jobs:
             rm -f "$GITHUB_WORKSPACE/openapi-results.sarif"
             echo "::notice::OpenAPI-surface scan did not finish ($OPENAPI_SCAN_OUTCOME): its SARIF is not published."
           fi
+          if [[ "$TIME_BASED_SCAN_OUTCOME" != "success" ]]; then
+            rm -f "$GITHUB_WORKSPACE/openapi-time-results.sarif"
+            echo "::notice::OpenAPI-surface time-based scan did not finish ($TIME_BASED_SCAN_OUTCOME): its SARIF is not published."
+          fi
 
       # NO EMPTY SARIF FOR A STOPPED SCAN (#3269). `--write-empty-sarif` turns
       # "nuclei wrote no SARIF" into a zero-result upload, which CLOSES the open
@@ -562,7 +806,10 @@ jobs:
       # targets, so every assertion below passes, and which (measured) often
       # leaves no SARIF behind. So the flag is passed only when the scan step
       # itself succeeded; otherwise nothing is uploaded for the HTTP surface and
-      # its alerts stay as the last finished scan left them.
+      # its alerts stay as the last finished scan left them. And only on a
+      # push, for the reason given on the OpenAPI passes: a clean dispatched
+      # scan of a pull request must not close the alerts of the ref it was
+      # dispatched from.
       #
       # The template floor is 100, not the nightly's 1000, and the difference is
       # not an oversight. The nightly's 1000 is anchored on a measured 5902 for
@@ -576,10 +823,11 @@ jobs:
         if: always()
         env:
           HTTP_SCAN_OUTCOME: ${{ steps.http_scan.outcome }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           empty_sarif_args=()
-          if [[ "$HTTP_SCAN_OUTCOME" == "success" ]]; then
+          if [[ "$HTTP_SCAN_OUTCOME" == "success" && "$EVENT_NAME" == "push" ]]; then
             empty_sarif_args=(--write-empty-sarif "$GITHUB_WORKSPACE/results.sarif")
           fi
           ./scripts/security/assert-nuclei-coverage.sh \
@@ -604,9 +852,12 @@ jobs:
             results.sarif
             openapi-results.jsonl
             openapi-results.sarif
+            openapi-time-results.jsonl
+            openapi-time-results.sarif
             openapi.json
             nuclei-run.log
             openapi-run.log
+            openapi-time-run.log
             nuclei-coverage.json
           retention-days: 90
 
@@ -627,12 +878,12 @@ jobs:
           # failure and not a clean result (NFR-018 §2: an empty input is not a
           # passing test). The predecessor of this step skipped every missing
           # file and exited 0, so a stack that never came up reported green.
-          if [[ ! -f results.jsonl && ! -f openapi-results.jsonl ]]; then
-            echo "::error::Neither results.jsonl nor openapi-results.jsonl exists — the scan produced nothing. Refusing to report a clean result for a scan that did not run."
+          if [[ ! -f results.jsonl && ! -f openapi-results.jsonl && ! -f openapi-time-results.jsonl ]]; then
+            echo "::error::None of results.jsonl, openapi-results.jsonl and openapi-time-results.jsonl exists — the scan produced nothing. Refusing to report a clean result for a scan that did not run."
             exit 1
           fi
           fail=0
-          for f in results.jsonl openapi-results.jsonl; do
+          for f in results.jsonl openapi-results.jsonl openapi-time-results.jsonl; do
             [[ -f "$f" ]] || continue
             # gate-integrity-ok: grep -c exits 1 when the count is zero, which is
             # the clean case. The verdict is the `$hits -gt 0` comparison below
@@ -720,6 +971,18 @@ jobs:
           sarif_file: openapi-results.sarif
           category: nuclei-pr-openapi
 
+      # A category of its own, new with the pass (#3269): one category holds
+      # one SARIF, and a second upload under `nuclei-pr-openapi` would replace
+      # the fast pass's. The `time-based-sqli` alerts the single pass opened
+      # under `nuclei-pr-openapi` close with the first fast-pass upload, which
+      # no longer runs that template — correctly: they are re-decided here.
+      - name: Upload SARIF (OpenAPI scan, time-based templates) to Code Scanning
+        if: always() && hashFiles('openapi-time-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: openapi-time-results.sarif
+          category: nuclei-pr-openapi-time
+
       # The consumer of the signal. Without this the only channel for a
       # post-merge finding is a red run in the Actions tab — precisely the alarm
       # that failed unnoticed for the nightly for months (see the header of
@@ -737,7 +1000,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const files = ['results.jsonl', 'openapi-results.jsonl'].filter(f => fs.existsSync(f));
+            const files = ['results.jsonl', 'openapi-results.jsonl', 'openapi-time-results.jsonl'].filter(f => fs.existsSync(f));
             if (files.length === 0) {
               core.setFailed('No results file produced — the scan did not run. This is a failure, not a clean result.');
               return;

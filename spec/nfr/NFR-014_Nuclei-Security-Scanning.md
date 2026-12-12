@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: Nuclei (ProjectDiscovery), GitHub Actions, SARIF, OpenAPI
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.4
+Version: 1.5
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, nuclei, vulnerability-scanning, cve, misconfiguration, exposures, ci-gate, sarif]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.5 | 2026-12-12 | §4.1/§4.3: Der OpenAPI-Scan des Merge-Scans läuft in **zwei Durchgängen** nacheinander — alle Templates außer den zeitbasierten mit `-rate-limit 300`, die zeitbasierten (Antwortzeit als Orakel) allein mit `-rate-limit 25` und auf höchstens 25 gleichzeitige Anfragen eingestellt (Betreiberentscheidung 2026-12-12, #3269). Anlass: Die ersten beiden vollständigen Läufe endeten rot mit 100 bzw. 235 `time-based-sqli`-Treffern, die Latenz unter Last waren. Die Menge der zeitbasierten Templates wird je Lauf aus dem gepinnten Checkout abgeleitet (`scripts/security/list-nuclei-time-based-templates.py`). Drittes Ergebnispaar `openapi-time-results.*` mit eigener Code-Scanning-Kategorie; Job-Limit 40 → 55 Minuten; Untergrenze des schnellen Durchgangs 10 000 → 60 000 Anfragen; leere SARIF-Dateien nur bei `push`. Messwerte der ersten Läufe nachgetragen. |
 | 1.4 | 2026-12-12 | §4.1/§4.3: Jeder Scan-Schritt des Merge-Scans trägt ein eigenes Zeitbudget im Schritt (`scripts/security/run-nuclei-bounded.sh`), der OpenAPI-Scan läuft mit `-rate-limit 300` statt 50, das Job-Limit steigt von 30 auf 40 Minuten und ist nur noch die letzte Grenze (#3269). Anlass: Seit dem 2026-08-07 endete kein einziger der 981 Push-Läufe erfolgreich (960 `cancelled`, 21 `failure`), weil der OpenAPI-Scan bei 50 Anfragen/s mindestens 40 Minuten braucht und der Job nur noch knapp 25 hatte. Die Angabe „16–19 Minuten, überwiegend Image-Build“ ist als historische Messung der Pull-Request-Lane gekennzeichnet. DoD um das Zeitbudget ergänzt. |
 | 1.3 | 2026-10-12 | §4.2: Hinweis auf die angehobenen Rate-Limits im gemeinsamen Scan-Stack (#2248, NFR-015 §4.2). `RATE_LIMIT_DEVICE_PAIRING_REDEEM` bleibt bewusst auf Produktionswert, weil das Template `kamerplanter-device-pairing-bruteforce` dessen 429 auf diesem Stack prüft. |
 | 1.2 | 2026-09-19 | §3.3 auf den Ist-Zustand gebracht (#1543): Der operative Pin ist der Commit-Digest `nuclei_templates_commit` in `.github/renovate-pins.yaml`, das Tag `nuclei_templates_version` ist nur noch sein Label; der Renovate-Custom-Manager fängt beide in einem Match. Die Tag-Auflösungs-Zusicherung entfällt in allen drei Scan-Lanes (unter einem Digest-Pin nur noch Fehlalarm) und wird auf der Pull-Request-Lane durch die Existenzprüfung des Digests ersetzt. Die frühere Beschreibung über eine Repository-Variable `vars.NUCLEI_TEMPLATES_SHA` entsprach der Implementierung nie. |
@@ -359,7 +360,7 @@ jobs:
   nuclei-scan:
     name: Nuclei Scan (fast profile)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     permissions:
       contents: read
       security-events: write
@@ -418,12 +419,13 @@ weiter, und der Lauf endet `failure` — nicht `cancelled`.
 |---|---|---|
 | Stack-Start, Pins, Templates, Installation | — | 2:59–3:39 min (vier Läufe, 2026-12-05 … 2026-12-11) |
 | HTTP-Fläche (§3.1, `-rate-limit 50`) | 480 s | 2:50–3:00 min (dieselben vier Läufe) |
-| OpenAPI-Fläche (§4.3, `-rate-limit 300`) | 1200 s | auf dem Runner **noch nicht gemessen**, siehe §4.3 |
+| OpenAPI-Fläche, schneller Durchgang (§4.3, `-rate-limit 300`) | 1200 s | 7:50 und 8:31 min (Läufe 48965314175, 48970578162; damals noch mit allen 45 Templates) |
+| OpenAPI-Fläche, zeitbasierter Durchgang (§4.3, `-rate-limit 25`) | 600 s | auf dem Runner **noch nicht gemessen**; gegen einen Stub 323 s |
 | Urteil, Upload, Teardown | — | unter 1 min |
 
 **MUSS**: Das `timeout-minutes` des Jobs ist die **letzte** Grenze, nicht die
 erste: Es liegt mindestens zehn Minuten über der Summe der Scan-Budgets. Der
-Wert ist **40** (28 Minuten Budgets, mindestens 38 gefordert). Ein `timeout-minutes` an einem
+Wert ist **55**: 38 Minuten Budgets, mindestens 48 gefordert; die Schritt-Limits hinter den Budgets summieren sich auf 45 Minuten (10 + 22 + 13), mit der Template-Aufteilung und ihrer Installation auf 50 (+ 3 + 2), sodass auch dann fünf Minuten für Start (gemessen rund 3,5), Urteil, Upload und Teardown bleiben, wenn jeder dieser Schritte bis an sein Limit läuft. Ein `timeout-minutes` an einem
 Scan-Schritt liegt mindestens eine Minute **hinter** dessen Budget. Beides hält
 `src/backend/tests/unit/guards/test_nuclei_scans_are_bounded.py`, ebenso, dass
 kein Nuclei-Scan in einem Workflow ohne Budget läuft (begründete Ausnahme: die
@@ -521,10 +523,14 @@ nuclei \
   -j -o openapi-results.jsonl
 ```
 
-**MUSS**: Der OpenAPI-Scan des Merge-Scans läuft mit `-rate-limit 300`, einem
-Zeitbudget von 1200 Sekunden und einer Untergrenze von 10 000 gesendeten
-Anfragen (`--min-requests`); ein Scan, der mit weniger „fertig“ wird, hat die
-Fläche nicht geprüft und gilt als gescheitert.
+**MUSS**: Der schnelle Durchgang des OpenAPI-Scans im Merge-Scan (die beiden
+Durchgänge stehen weiter unten) läuft mit `-rate-limit 300`, einem Zeitbudget
+von 1200 Sekunden und einer Untergrenze von 60 000 gesendeten Anfragen
+(`--min-requests`); ein Scan, der mit weniger „fertig“ wird, hat die Fläche
+nicht geprüft und gilt als gescheitert. Die Untergrenze ist rund die Hälfte
+dessen, was der eine vollständig gemessene Lauf sendete (119 586, davon rund
+8 000 für die zeitbasierten Templates) — ein einzelner Lauf ist eine dünne
+Grundlage, deshalb die Hälfte und nicht neun Zehntel.
 
 > **Woher die Zahlen kommen (2026-12-12, Issue #3269).** Gemessen mit dem
 > gepinnten Nuclei v3.11.1, den gepinnten `dast`-Templates und dem
@@ -540,12 +546,110 @@ Fläche nicht geprüft und gilt als gescheitert.
 > ist Rücksicht gegenüber einem Ziel; das Ziel ist hier ein Stack, den der Job
 > selbst auf `127.0.0.1` startet und wieder verwirft.
 >
-> **Nicht gemessen** ist, wie viele Anfragen pro Sekunde das Backend auf einem
-> gehosteten Runner tatsächlich beantwortet. 300 ist eine Obergrenze, keine
-> Zusage (gegen den Stub lief derselbe Scan bei 300 in 6:54 min durch): Unter
-> etwa 110 bis 130 Anfragen/s reicht das Budget nicht, und der Lauf sagt
-> das dann in Rot, mit der Zahl der gesendeten Anfragen. Budget und Untergrenze
-> sind nach dem ersten vollständigen Lauf an dessen Messwert anzupassen.
+> **Auf dem Runner gemessen (2026-12-12, Lauf 48965314175):** 119 586 Anfragen
+> in 470 s, 255 Anfragen/s, 3961 Fehler; der Folgelauf 48970578162 brauchte
+> 511 s. Das Budget von 1200 s trägt also. 300 bleibt eine Obergrenze, keine
+> Zusage: Der Stack beantwortet unter dieser Last nicht jede Anfrage zügig —
+> und genau daran scheitert ein Zeit-Orakel (nächster Absatz).
+
+**MUSS**: Templates, die über die **Antwortzeit** entscheiden, laufen nicht im
+schnellen Durchgang. Der OpenAPI-Scan des Merge-Scans besteht aus zwei
+Durchgängen, die **nacheinander** laufen, nie gleichzeitig:
+
+| Durchgang | Auswahl | Rate | Gleichzeitig | Budget | Untergrenze |
+|---|---|---|---|---|---|
+| schnell | alle außer den zeitbasierten (`-exclude-id`) | `-rate-limit 300` | Nuclei-Standard | 1200 s | 60 000 Anfragen |
+| zeitbasiert | genau die zeitbasierten (`-template-id`) | `-rate-limit 25` | `-c 1 -bulk-size 5 -payload-concurrency 5` (höchstens 25) | 600 s | 4 000 Anfragen |
+
+- Die Menge der zeitbasierten Templates wird **je Lauf aus dem gepinnten
+  Template-Checkout abgeleitet** (`scripts/security/list-nuclei-time-based-templates.py`),
+  nicht als Liste gepflegt: ein Template gilt als zeitbasiert, wenn ein
+  `dsl`-Matcher außerhalb eines String-Literals einen Bezeichner verwendet,
+  der `duration` enthält (`duration`, `duration_<n>`, `http_duration`,
+  `<id>_duration`), oder ein Analyzer `time_delay` gesetzt ist. Die Erkennung
+  ist absichtlich weit: ein fälschlich langsames Template kostet Zeit, ein
+  fälschlich schnelles meldet Latenz als kritischen Befund. Findet die
+  Ableitung nichts, ist eine Datei nicht lesbar, deren Text `duration`
+  oder `time_delay` nennt, oder trägt ein zeitbasiertes Template eine `id`,
+  die YAML nicht als Zeichenkette liest (`id: 1234`), scheitert der Lauf — eine leere oder unvollständige
+  Ausschlussliste wäre wieder der eine Durchgang. Die Aufteilung steht hinter
+  dem HTTP-Scan, damit ihr Scheitern nur die OpenAPI-Fläche kostet.
+- Derselbe Schritt **beweist die Vereinigung** mit `nuclei -tl`: Die Auswahl
+  beider Durchgänge zusammen muss der Auswahl eines einzigen Durchgangs
+  entsprechen, und der zeitbasierte Durchgang muss mindestens ein Template
+  auswählen. Der Beweis läuft ohne die Suppressions-Flags. Schließt
+  `nuclei-suppressions.yaml` **jedes** zeitbasierte Template aus, das der
+  langsame Durchgang laden würde, scheitert dieser mit einem Satz, der die
+  Suppression nennt; der schnelle Durchgang läuft trotzdem. **Offen**: ob ein
+  Durchgang, der nichts zu prüfen hat, als beendet gelten darf — bis zu einer
+  Entscheidung ist er rot.
+- Vor dem zeitbasierten Durchgang muss der Liveness-Endpunkt des Backends
+  dreimal hintereinander in unter 0,5 s mit 200 antworten (höchstens 60
+  Sekunden Wartezeit, an der Uhr gemessen); sonst scheitert der Schritt, statt Sleep-Payloads gegen ein
+  bereits langsames Backend zu messen.
+- Der zeitbasierte Durchgang schreibt ein **eigenes Ergebnispaar**
+  (`openapi-time-results.jsonl` / `.sarif`, Code-Scanning-Kategorie
+  `nuclei-pr-openapi-time`). Urteil, Artefakt-Upload, Issue-Erstellung und
+  das Verwerfen der SARIF-Datei eines nicht beendeten Scans kennen alle drei
+  Paare.
+- Nuclei schreibt für einen Scan **ohne Treffer keine SARIF-Datei** (gemessen).
+  Ein Durchgang, der fertig wurde (Exit 0, im Budget, Untergrenze erreicht) und
+  nichts fand, bekommt deshalb vom Runner eine SARIF-Datei ohne Ergebnisse
+  (`--empty-sarif`), damit seine Code-Scanning-Kategorie aufgefrischt wird und
+  Alerts schließen, die der Scan nicht mehr reproduziert. Ein abgebrochener
+  oder unter der Untergrenze beendeter Durchgang bekommt keine. Das gilt, wie
+  für die leere SARIF-Datei der HTTP-Fläche, **nur bei `push`**: Ein per `workflow_dispatch` gestarteter Scan eines Pull
+  Requests lädt gegen die Ref hoch, von der er gestartet wurde, und ein
+  sauberer Scan ungemergten Codes darf deren Alerts nicht schließen.
+- Am Orakel wird **nichts abgeschwächt**: kein Matcher geändert, kein
+  Statuscode gefiltert, kein Eintrag in `nuclei-suppressions.yaml`. Meldet der
+  langsame Durchgang weiterhin Treffer, ist der Lauf rot — dann mit Befunden,
+  die eine Triage verdienen.
+
+`test_nuclei_scans_are_bounded.py` hält die Form: jeder `-dast`-Scan schließt
+die zeitbasierte Menge aus oder führt genau sie aus, beide Durchgänge beziehen
+dieselbe, vom Ableitungsskript erzeugte Menge, der zeitbasierte liegt bei
+höchstens 50 Anfragen/s und höchstens 50 gleichzeitigen Anfragen
+(`-c` × `-bulk-size` × `-payload-concurrency`), und jede
+Ergebnisdatei ist allen nachgelagerten Schritten bekannt.
+
+> **Warum zwei Durchgänge (2026-12-12, Issue #3269).** Die ersten beiden
+> Läufe, die überhaupt fertig wurden, endeten rot: 100 Treffer von
+> `time-based-sqli` (Critical) im Lauf 48965314175, 235 im Lauf 48970578162.
+> Jede getroffene Antwort war ein `HTTP/1.1 401`, die Payloads waren
+> MySQL-`SLEEP(7)` gegen ein ArangoDB-Backend, die Treffer verteilten sich auf
+> rund 50 fachfremde Endpunkte, und ihre Zahl schwankte zwischen zwei Läufen
+> fast gleichen Codes. Das Template meldet einen Treffer, wenn eine Antwort 7
+> bis 16 Sekunden braucht; bei 255 Anfragen/s tun das einige Antworten ohnehin.
+> Ein Zeit-Orakel ist nur gültig, solange die normale Antwortzeit weit unter
+> seiner Schwelle liegt.
+>
+> **Welche Templates das sind.** Im gepinnten Checkout (Commit `e7a2f7f026`,
+> 251 Templates unter `dast/`) erkennt die Ableitung drei: `time-based-sqli`,
+> `unix-command-injection`, `windows-command-injection`. Die beiden
+> Command-Injection-Templates tragen den Tag `fuzz`, den Nucleis
+> Standard-Ignore-Liste ausschließt; von den 45 geladenen Templates ist heute
+> also genau eines zeitbasiert. `nuclei -tl` wählt mit den Filtern des Lanes
+> 46 Templates aus, 45 ohne die Menge und 1 mit ihr; die Scans laden je eines
+> weniger als die Liste, weil sie ein Headless-Template mitzählt, das der
+> OpenAPI-Scan nicht ausführt.
+>
+> **Woher Rate und Budget kommen.** Gegen einen Stub sendet der zeitbasierte
+> Durchgang 8015 bis 8060 Anfragen und braucht bei 25 Anfragen/s und 100 ms künstlicher
+> Antwortzeit 323 s (8017 Anfragen), ohne Treffer. Mit einem Stub, der nur bei
+> `SLEEP(7)`-Payloads auf einem Pfadbereich 8 s schläft, meldet derselbe
+> Durchgang 7 Treffer, alle in diesem Bereich (Positivkontrolle). 25 Anfragen/s ist die Hälfte
+> dessen, was der HTTP-Scan demselben Stack mit 10 Fehlern auf 9105 Anfragen
+> zumutet, und ein Zehntel der Rate, bei der die Fehltreffer entstanden.
+>
+> **Nicht gemessen** ist der zeitbasierte Durchgang gegen den echten Stack auf
+> einem gehosteten Runner — das zeigt der erste Lauf. Rate, Parallelität und
+> Settle-Probe sind die Auslegung; dass sie dort **ausreichen**, ist bis dahin
+> eine Annahme, und die Untergrenze von 4 000 ist die Hälfte eines Stub-Werts. Und: Solange die
+> OpenAPI-Fixtures nicht gelesen werden (#3273), laufen beide Durchgänge
+> unauthentifiziert gegen Platzhalterpfade, die in Millisekunden mit 401
+> antworten. Ist #3273 behoben, erreichen die Anfragen Handler und Datenbank;
+> Raten, Untergrenzen und Budgets **beider** Durchgänge sind dann neu zu messen.
 
 ### 4.4 Lokale Ausführung
 
@@ -716,6 +820,7 @@ suppressions:
     - [ ] Ein Nightly-Lauf hat nachweislich einen Scan **ausgeführt** — nicht nur grün oder rot gemeldet: `results.jsonl` liegt als Artefakt vor
     - [ ] OpenAPI-Scan ist Teil des Merge-Scan-Workflows
     - [ ] Jeder Scan-Schritt des Merge-Scans läuft unter einem eigenen Zeitbudget; ein überzogener Scan endet `failure` mit hochgeladenen Artefakten, und das Job-Limit liegt mindestens zehn Minuten über der Summe der Budgets (§4.1, `test_nuclei_scans_are_bounded.py`)
+    - [ ] Zeitbasierte Templates laufen im Merge-Scan nur im eigenen Durchgang mit niedriger Rate; die Menge wird aus dem Template-Checkout abgeleitet, die Vereinigung beider Durchgänge je Lauf bewiesen (§4.3)
     - [ ] Der Merge-Scan scheitert bei High/Critical-Findings **und** wenn gar keine Ergebnisdatei entstanden ist
 - [ ] **Reporting**
     - [ ] SARIF-Reports werden in GitHub Code Scanning hochgeladen

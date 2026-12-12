@@ -51,6 +51,19 @@
 # into a failure. It needs the stats flags: without a progress line the floor
 # cannot be confirmed, and unconfirmed is a failure, not a pass.
 #
+# A CLEAN SCAN LEAVES NO SARIF, AND THAT KEEPS OLD ALERTS OPEN. Nuclei writes
+# no `-sarif-export` file for a scan without a match (measured again
+# 2026-12-12: 8015 requests, 0 matches, no file). With nothing to upload, the
+# Code Scanning category is never refreshed and the alerts of an earlier run
+# stay open, looking current — which is what would have happened to the 100
+# and 235 false `time-based-sqli` alerts of runs 48965314175 and 48970578162
+# once the fast pass stopped running that template. `--empty-sarif FILE`
+# writes a zero-result SARIF there, and ONLY on the full success verdict: the
+# scan exited 0 inside its budget AND met --min-requests. It therefore refuses
+# to be used without --min-requests — a scan whose coverage nothing confirmed
+# must not be able to tell Code Scanning that nothing is wrong. An existing,
+# non-empty FILE is nuclei's own and is left alone.
+#
 # EXIT CODES
 #   0    the scan finished inside the budget, exited 0, and met --min-requests
 #   124  the budget ran out — a FAILED scan, not a clean one
@@ -65,7 +78,7 @@ usage() {
   cat >&2 <<'USAGE'
 Usage: run-nuclei-bounded.sh --budget-seconds N --log FILE [--label TEXT]
                              [--summary FILE] [--min-requests N]
-                             [--kill-after-seconds N]
+                             [--empty-sarif FILE] [--kill-after-seconds N]
                              -- COMMAND [ARG ...]
 
   --budget-seconds      wall-clock budget for COMMAND, a positive integer.
@@ -77,6 +90,9 @@ Usage: run-nuclei-bounded.sh --budget-seconds N --log FILE [--label TEXT]
   --min-requests        fail a scan that finished having sent fewer requests
                         than this, per nuclei's last stats line. Needs
                         `-stats -stats-json` in COMMAND.
+  --empty-sarif         write a zero-result SARIF at FILE when the scan
+                        succeeded (exit 0, in budget, floor met) and nuclei
+                        wrote none there. Requires --min-requests.
   --kill-after-seconds  grace between SIGINT and SIGKILL (default 30).
 USAGE
 }
@@ -87,10 +103,11 @@ label="Nuclei scan"
 summary=""
 kill_after=30
 min_requests=""
+empty_sarif=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --budget-seconds|--log|--label|--summary|--kill-after-seconds|--min-requests)
+    --budget-seconds|--log|--label|--summary|--kill-after-seconds|--min-requests|--empty-sarif)
       if [[ $# -lt 2 ]]; then
         echo "::error::run-nuclei-bounded.sh: $1 needs a value" >&2
         exit 2
@@ -102,6 +119,7 @@ while [[ $# -gt 0 ]]; do
     --summary) summary="${2:-}"; shift 2 ;;
     --kill-after-seconds) kill_after="${2:-}"; shift 2 ;;
     --min-requests) min_requests="${2:-}"; shift 2 ;;
+    --empty-sarif) empty_sarif="${2:-}"; shift 2 ;;
     --help|-h) usage; exit 0 ;;
     --) shift; break ;;
     *) echo "::error::run-nuclei-bounded.sh: unknown argument '$1'" >&2; usage; exit 2 ;;
@@ -118,6 +136,10 @@ if [[ ! "$kill_after" =~ ^[1-9][0-9]*$ ]]; then
 fi
 if [[ -n "$min_requests" && ! "$min_requests" =~ ^[1-9][0-9]*$ ]]; then
   echo "::error::run-nuclei-bounded.sh: --min-requests must be a positive integer, got '${min_requests}'" >&2
+  exit 2
+fi
+if [[ -n "$empty_sarif" && -z "$min_requests" ]]; then
+  echo "::error::run-nuclei-bounded.sh: --empty-sarif needs --min-requests — a clean result must rest on confirmed coverage" >&2
   exit 2
 fi
 if [[ -z "$log" ]]; then
@@ -195,3 +217,24 @@ fi
 message="${label} finished in ${elapsed} of ${budget} seconds: ${progress}."
 echo "::notice title=${label} finished inside its budget::${message}"
 emit_summary "**${label}: finished.** ${message}"
+
+if [[ -n "$empty_sarif" ]]; then
+  if [[ -s "$empty_sarif" ]]; then
+    echo "Nuclei wrote its own SARIF at '${empty_sarif}'; not synthesising one."
+  else
+    jq -n --arg requests "$requests_sent" '{
+        "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+        version: "2.1.0",
+        runs: [{
+          tool: {driver: {name: "nuclei", informationUri: "https://github.com/projectdiscovery/nuclei", rules: []}},
+          invocations: [{
+            executionSuccessful: true,
+            workingDirectory: {uri: "file:///"},
+            properties: {requestsSent: $requests}
+          }],
+          results: []
+        }]
+      }' > "$empty_sarif"
+    echo "Wrote a zero-result SARIF to '${empty_sarif}' (finished scan, ${requests_sent} requests sent, no match)."
+  fi
+fi
