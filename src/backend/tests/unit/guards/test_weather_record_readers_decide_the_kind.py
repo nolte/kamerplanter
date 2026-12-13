@@ -16,7 +16,14 @@ matches an undecided reader fails, so the list cannot outlive what it excused.
 
 A second clause keeps the population honest: the collection is reached through the repository only. Any
 other module that names ``WEATHER_FORECASTS`` or queries ``weather_forecasts`` would be a reader this walk
-cannot see, so it must be on :data:`COLLECTION_NAMERS` with its reason.
+cannot see, so it must be on :data:`COLLECTION_NAMERS` with its reason. A third clause keeps the receiver
+match honest: every name the repository is held under (a parameter annotated ``IWeatherForecastRepository``,
+a target of ``get_weather_forecast_repo()``, an attribute such a parameter is stored in) must itself name
+``weather`` or ``forecast``. A loader that only returns what it read is a pass-through: its callers are the
+readers, not the loader.
+
+Known limit: "decides" means the function names the predicate or calls a delegate somewhere in its body; a
+second, unfiltered use of the same records beside it is not detected (pinned in the detector test below).
 """
 
 from __future__ import annotations
@@ -30,6 +37,8 @@ APP = Path(__file__).resolve().parents[3] / "app"
 REPOSITORY = "data_access/arango/weather_forecast_repository.py"
 PREDICATE = "is_daily_forecast"
 _RECEIVER = re.compile(r"weather|forecast", re.IGNORECASE)
+#: Read methods of the repository (the interface's ``find_by_site`` and the generic base-repository reads).
+READ_METHODS = frozenset({"find_by_site", "get_all", "get_by_key", "find_by_field", "iter_for_tenants", "list_window"})
 _AQL_COLLECTION = re.compile(r"\b(?:IN|INTO)\s+weather_forecasts\b")
 
 #: Functions that decide the kind for their caller. Each one is verified below, not trusted.
@@ -41,14 +50,11 @@ DECIDED: dict[tuple[str, str], str] = {
         "Reads the current conditions on purpose (is_current_conditions): the diary snapshot records what was "
         "measured at the time of the entry, not a forecast."
     ),
-    ("domain/services/sensor_service.py", "SensorService._load_site_forecasts"): (
-        "The weather widget shows every record kind with its data_kind provenance badge (REQ-046 §4.2 / AC-10); "
-        "the rows claim no prediction."
-    ),
     ("tasks/irrigation_tasks.py", "compute_irrigation_demand"): (
         "F-28 per-day selection in measured_rain_engine.select_daily_weather: rain from a fresh measurement on "
-        "purpose, temperature/ET0 from the forecast-kind record, a reanalysis record counts as the base there "
-        "(noted in #3275's class sweep, not this class)."
+        "purpose; temperature/ET0 from the highest-priority record whose data_kind is not 'observed' (a reanalysis "
+        "record counts there), else from the measurement itself. A demand computation, no frost or season "
+        "prediction (noted in #3275's class sweep, not this class)."
     ),
 }
 
@@ -86,29 +92,77 @@ def _is_record_read(node: ast.AST) -> bool:
     return (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "find_by_site"
+        and node.func.attr in READ_METHODS
         and bool(_RECEIVER.search(ast.unparse(node.func.value)))
     )
 
 
-def _readers(source: str) -> list[tuple[str, bool]]:
-    """``(function name, decides the kind)`` for each function that reads the stored weather records."""
-    tree = ast.parse(textwrap.dedent(source))
-    found: list[tuple[str, bool]] = []
+def _is_pass_through(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Whether the function returns the records it read (directly or in a tuple) — a loader, not a reader."""
+    for node in ast.walk(function):
+        if isinstance(node, ast.Return) and node.value is not None:
+            values = node.value.elts if isinstance(node.value, ast.Tuple) else [node.value]
+            if any(_is_record_read(value) for value in values):
+                return True
+    return False
+
+
+def _functions(tree: ast.AST) -> list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
+    found: list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]] = []
 
     def visit(node: ast.AST, scope: tuple[str, ...]) -> None:
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.ClassDef):
                 visit(child, (*scope, child.name))
             elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
-                nodes = list(ast.walk(child))
-                if any(_is_record_read(n) for n in nodes):
-                    found.append((".".join((*scope, child.name)), _decides(nodes)))
+                found.append((".".join((*scope, child.name)), child))
                 visit(child, (*scope, child.name))
             else:
                 visit(child, scope)
 
     visit(tree, ())
+    return found
+
+
+def _readers(source: str) -> list[tuple[str, bool]]:
+    """``(function name, decides the kind)`` for each function that reads the stored weather records.
+
+    A pass-through loader (it returns what it read) is replaced by the functions of the same module that call
+    it: they are the ones that use the records. A loader no function of its module calls stays in the
+    population as an undecided reader, so it cannot drop out of sight.
+    """
+    tree = ast.parse(textwrap.dedent(source))
+    functions = _functions(tree)
+    found: list[tuple[str, bool]] = []
+    loaders: set[str] = set()
+    for name, function in functions:
+        nodes = list(ast.walk(function))
+        if not any(_is_record_read(n) for n in nodes):
+            continue
+        if _is_pass_through(function) and not _decides(nodes):
+            loaders.add(function.name)
+        else:
+            found.append((name, _decides(nodes)))
+    qualified = {function.name: name for name, function in functions}
+    while loaders:
+        callers: set[str] = set()
+        called: set[str] = set()
+        for name, function in functions:
+            if function.name in loaders:
+                continue
+            nodes = list(ast.walk(function))
+            hits = {n for n in loaders if any(_called_name(node) == n for node in nodes)}
+            if not hits:
+                continue
+            called |= hits
+            if _is_pass_through_of(function, loaders) and not _decides(nodes):
+                callers.add(function.name)
+            elif (name, _decides(nodes)) not in found:
+                found.append((name, _decides(nodes)))
+        # A loader nobody in its module calls stays a reader itself: its users are out of sight.
+        found.extend((qualified[n], False) for n in sorted(loaders - called))
+        loaders = callers
+
     outside = [
         n
         for stmt in tree.body
@@ -118,6 +172,37 @@ def _readers(source: str) -> list[tuple[str, bool]]:
     if any(_is_record_read(n) for n in outside):
         found.append(("<module>", _decides(outside)))
     return found
+
+
+def _is_pass_through_of(function: ast.FunctionDef | ast.AsyncFunctionDef, loaders: set[str]) -> bool:
+    for node in ast.walk(function):
+        if isinstance(node, ast.Return) and node.value is not None:
+            values = node.value.elts if isinstance(node.value, ast.Tuple) else [node.value]
+            if any(_called_name(value) in loaders for value in values):
+                return True
+    return False
+
+
+def _misnamed_holders(source: str) -> list[str]:
+    """Names a weather-forecast repository is held under that the receiver match would not see."""
+    tree = ast.parse(textwrap.dedent(source))
+    holders: list[str] = []
+    typed_params: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.arg) and node.annotation is not None:
+            if "IWeatherForecastRepository" in ast.unparse(node.annotation):
+                typed_params.add(node.arg)
+                holders.append(node.arg)
+        elif isinstance(node, ast.AnnAssign) and "IWeatherForecastRepository" in ast.unparse(node.annotation):
+            holders.append(ast.unparse(node.target))
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign):
+            continue
+        from_factory = _called_name(node.value) == "get_weather_forecast_repo"
+        from_param = isinstance(node.value, ast.Name) and node.value.id in typed_params
+        if from_factory or from_param:
+            holders.extend(ast.unparse(target) for target in node.targets)
+    return sorted({holder for holder in holders if not _RECEIVER.search(holder)})
 
 
 def _app_modules() -> list[tuple[str, str]]:
@@ -230,6 +315,41 @@ def test_only_the_repository_and_decided_modules_name_the_collection() -> None:
     assert REPOSITORY in namers, "the repository no longer names the collection; the detector is broken"
 
 
+def test_every_repository_holder_is_named_so_the_receiver_match_sees_it() -> None:
+    misnamed = sorted((relative, holder) for relative, source in _app_modules() for holder in _misnamed_holders(source))
+    assert not misnamed, (
+        f"a weather-forecast repository is held under a name the reader guard cannot see: {misnamed}. Name it "
+        "after what it holds (weather_forecast_repo, forecast_repo, forecasts) so its reads are found."
+    )
+
+
+def test_the_holder_detector_sees_a_neutral_name() -> None:
+    assert _misnamed_holders("def f(repo: IWeatherForecastRepository): pass\n") == ["repo"]
+    assert _misnamed_holders("store = get_weather_forecast_repo()\n") == ["store"]
+    assert _misnamed_holders(
+        "class S:\n    def __init__(self, forecast_repo: IWeatherForecastRepository):\n"
+        "        self._store = forecast_repo\n"
+    ) == ["self._store"]
+    assert _misnamed_holders("forecast_repo = get_weather_forecast_repo()\n") == []
+
+
+def test_a_loader_hands_its_callers_to_the_population() -> None:
+    loader = """
+    class S:
+        def _load(self, key):
+            return self._weather_repo.find_by_site(key, "t"), "UTC"
+
+        def widget(self, key):
+            records, _tz = self._load(key)
+            return [r.temp_min_c for r in records]
+
+        def verdict(self, key):
+            records, _tz = self._load(key)
+            return evaluate_forecast_frost_warning(records)
+    """
+    assert sorted(_readers(loader)) == [("S.verdict", True), ("S.widget", False)]
+
+
 def test_the_detector_tells_a_deciding_reader_from_a_blind_one() -> None:
     blind = """
     class R:
@@ -259,6 +379,14 @@ def test_the_detector_tells_a_deciding_reader_from_a_blind_one() -> None:
     assert _readers(delegating) == [("read", True)]
     assert _readers(docstring_only) == [("read", False)]
     assert _readers(other_repo) == []
+    # Known limit (module docstring): a delegate call beside an unfiltered use still counts as deciding.
+    beside = """
+    def read(forecast_repo, key):
+        records = forecast_repo.find_by_site(key, "t")
+        site_frost_verdict(records)
+        return min(r.temp_min_c for r in records)
+    """
+    assert _readers(beside) == [("read", True)]
 
 
 def test_the_collection_detector_ignores_prose_and_task_names() -> None:
