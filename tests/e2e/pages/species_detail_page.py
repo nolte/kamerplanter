@@ -419,6 +419,12 @@ class SpeciesDetailPage(BasePage):
         aria-label" -- the latter is position-dependent and, in the mobile card
         layout, would pick whatever button the card happens to render first.
 
+        On the desktop table the action sits inside the row. In the mobile card
+        layout it sits beside the linked card, in the row's actions container
+        ``[data-row-actions-for='<key>']`` (#3276: a control inside a
+        ``role="link"`` card is nested interactive content), so both places
+        are searched.
+
         Clicked coordinate-free for the same reason as
         :meth:`delete_phase_at_index`: the row itself is clickable, so a
         coordinate dispatch that misses the IconButton silently activates the
@@ -429,7 +435,15 @@ class SpeciesDetailPage(BasePage):
             raise ValueError(
                 f"Cultivar row {index} requested, but only {len(rows)} rows are listed"
             )
-        buttons = rows[index].find_elements(*self.CULTIVAR_DELETE_ACTION)
+        row = rows[index]
+        buttons = row.find_elements(*self.CULTIVAR_DELETE_ACTION)
+        if not buttons:
+            row_key = row.get_attribute("data-row-key")
+            actions = self.driver.find_elements(
+                By.CSS_SELECTOR, f"[data-row-actions-for='{row_key}']"
+            )
+            if actions:
+                buttons = actions[0].find_elements(*self.CULTIVAR_DELETE_ACTION)
         if not buttons:
             raise ValueError(f"No cultivar-delete action found in cultivar row {index}")
         self.click_coordinate_free(buttons[0])
