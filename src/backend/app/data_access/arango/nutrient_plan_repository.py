@@ -13,6 +13,23 @@ from app.domain.interfaces.nutrient_plan_repository import INutrientPlanReposito
 from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
 
 
+def readable_plan_or_null(*, doc_var: str, bind_name: str = "tenant_key") -> str:
+    """AQL expression: the plan document ``doc_var`` when the tenant may read it, else ``null`` (#3274).
+
+    For a query that follows a stored reference to a plan (a plant's ``follows_plan`` edge): the edge is the
+    tenant's, its target is not proof of read access - an edge written before #950 may point at another tenant's
+    private plan. The rule is :meth:`ArangoNutrientPlanRepository.get_readable_or_raise`'s - the tenant's own plan or
+    a global one (empty ``tenant_key``), no grants arm - built from the shared
+    :func:`~app.data_access.arango.tenant_scope.tenant_union_predicate`, which also admits a ``null`` tenant (no plan
+    create path writes one). The caller binds ``@<bind_name>`` itself and writes::
+
+        LET stored_plan = plan_edge != null ? DOCUMENT(plan_edge._to) : null
+        LET plan = <readable_plan_or_null(doc_var="stored_plan")>
+    """
+    predicate, _ = tenant_union_predicate("", doc_var=doc_var, bind_name=bind_name)
+    return f"({doc_var} != null AND {predicate} ? {doc_var} : null)"
+
+
 class ArangoNutrientPlanRepository(BaseArangoRepository[NutrientPlan], INutrientPlanRepository):
     is_tenant_scoped = True
     _model_cls = NutrientPlan
