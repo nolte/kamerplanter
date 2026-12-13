@@ -56,6 +56,7 @@ BEFORE = {
 class Backend:
     metrics: str = ""
     probe_status: int = 200
+    tenants: str = "[]"
     seen_auth: list[str | None] = field(default_factory=list)
     url: str = ""
 
@@ -71,6 +72,8 @@ def backend() -> Iterator[Backend]:
             elif self.path == PROBE:
                 state.seen_auth.append(self.headers.get("Authorization"))
                 body, status = b"[]", state.probe_status
+            elif self.path == "/api/v1/tenants/":
+                body, status = state.tenants.encode(), 200
             else:
                 body, status = b"", 404
             self.send_response(status)
@@ -425,3 +428,34 @@ def test_redact_without_a_token_is_an_input_error(tmp_path: Path) -> None:
     )
 
     assert result.returncode == 2
+
+
+# --- a 403 after the pass names what took the tenant away (#3273) ---------------
+
+
+def test_a_renamed_fixture_tenant_is_named_as_the_cause(tmp_path: Path, backend: Backend) -> None:
+    """Run 49163006923: the fuzzer's PATCH /tenants/{slug} renamed the tenant, the slug moved, the probe got 403."""
+    backend.probe_status = 403
+    backend.tenants = '[{"slug": "string-3", "tenant_type": "organization", "role": "lead"}]'
+
+    result = run(tmp_path, backend, REACHED, min_2xx=1)
+
+    assert result.returncode == 1
+    assert "answered 403" in result.stdout
+    assert "renamed" in result.stdout and "string-3" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("status", "tenants", "says"),
+    [
+        (403, [{"slug": "nuclei-scanner", "tenant_type": "personal"}], "left or was removed"),
+        (403, [{"slug": "other", "tenant_type": "organization"}], "renamed"),
+        (403, [{"slug": "nuclei-fixture", "tenant_type": "organization"}], "still a member"),
+        (403, None, "could not be read"),
+        (401, None, "expired"),
+        (0, None, "no longer answers"),
+    ],
+    ids=["membership-gone", "renamed", "still-member", "no-list", "token", "backend-down"],
+)
+def test_the_cause_of_a_failed_probe(reach: ModuleType, status: int, tenants: object, says: str) -> None:
+    assert says in reach.probe_cause(status, tenants, "nuclei-fixture")

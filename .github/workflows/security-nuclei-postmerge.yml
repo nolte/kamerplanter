@@ -244,7 +244,7 @@ name: Security — Nuclei Post-Merge Scan
 #      (`scripts/security/list-nuclei-time-based-templates.py`: a `dsl` matcher
 #      that reads `duration`, or a `time_delay` analyzer) and proves with
 #      `nuclei -tl` that the two selections add up to the single one. The fast
-#      pass runs everything else at 120 (`-exclude-id`); the time-based pass
+#      pass runs everything else at 75 (`-exclude-id`); the time-based pass
 #      runs exactly that set (`-template-id`) at 25 requests per second,
 #      configured for at most 25 requests in flight, after the backend has answered its liveness
 #      probe quickly three times in a row. Its results are a third JSONL/SARIF
@@ -260,13 +260,15 @@ name: Security — Nuclei Post-Merge Scan
 # host for a while (#3281) — hence `-no-mhe` on both OpenAPI passes, a floor
 # held against ANSWERED requests, and an error log in the artefact.
 #
-# WHAT IS NOT YET MEASURED, stated rather than implied: what those errors are,
-# and a run with `-no-mhe` against the real stack — the first run of this file
-# shows both. And #3273 changes the cost of every
-# request: the fixtures are not read today, so all of this runs unauthenticated
-# against placeholder paths that answer 401 in a few milliseconds. Once that is
-# repaired, requests reach handlers and the database — rates, floors and
-# budgets of BOTH passes have to be measured again.
+# AUTHENTICATED SINCE #3273, and measured again: the fixtures are read and the
+# passes carry a token, so requests reach handlers and the database. Two runs
+# at 120 (49154676008, 49158461390) reached the tenant handlers but queued the
+# backend again (5.2 % errors, then an overrun budget); at 75 (49163006923) the
+# fast pass took 1462 s with no error and no queue. That run also showed the
+# scanning user must not administer the fixture tenant: as its lead it renamed
+# the tenant through the fuzzer and lost it. It now joins as grower without an
+# admin scope (seed script, NFR-014 §4.3); the next verification run confirms
+# that model and the reach floors, which were measured under the lead model.
 
 on:
   push:
@@ -678,6 +680,14 @@ jobs:
         # Until #3273 it was a flat map, which nuclei v3.11.1 ignores without a
         # word: every pass probed the placeholder tenant `string`.
         #
+        # THE FIXTURE USER IS A GROWER (#3273, operator decision 2026-12-13). As
+        # the tenant's lead it was renamed out of its own tenant by the fuzzer's
+        # PATCH /tenants/{slug} (run 49163006923). A second user owns the
+        # organisation `nuclei-fixture` and its resources; the scanning user
+        # joins it through a single-use invitation as `grower` without an admin
+        # scope, and the script stops if the standing it reads back is anything
+        # else. Management and lead-only routes are probed only as refusals.
+        #
         # THE FIXTURE USER'S TOKEN (#3273). nuclei v3.11.1 does not put the
         # document's `BearerAuth` scheme on the wire (the parameter it derives
         # has no schema and is skipped), so both OpenAPI passes send the token
@@ -971,7 +981,8 @@ jobs:
         # Step limit 13 min = 60 s settle + 600 s budget + 30 s kill grace +
         # a minute, so that the runner's verdict always comes first. The reach
         # check (#3273) takes from that minute: two metrics reads and a probe of
-        # at most 10 s each, the probe retried twice after 2 s — under 50 s.
+        # at most 10 s each, the probe retried twice after 2 s, and on a failed
+        # probe one tenant-list read of at most 4 s — about 58 s at worst.
         timeout-minutes: 13
         env:
           SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}

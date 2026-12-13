@@ -8,10 +8,14 @@ business endpoint under ``/api/v1/t/{tenant_slug}/...`` and adds a
 second layer of resource keys (``{species_key}``, ``{location_key}``,
 ``{run_key}`` etc.), so the unresolved set is large.
 
-This script registers (or logs in as) a dedicated fixture user, ensures
-one resource of each commonly referenced kind exists in the running
-stack, and writes a ``required_openapi_params.yaml`` file that nuclei
-reads from its working directory to substitute those keys. The file's
+This script registers (or logs in as) three users: an owner who founds the
+organisation tenant ``nuclei-fixture`` and its resources, the scanning user,
+who joins that tenant as ``grower`` without an admin scope (#3273, see
+:func:`join_as_grower`), and the holder of nuclei's placeholder slug
+(:func:`reserve_placeholder_slug`). It ensures one resource of each commonly
+referenced kind exists in the running stack, and writes a
+``required_openapi_params.yaml`` file that nuclei reads from its working
+directory to substitute those keys. The file's
 form is nuclei's ``var:`` list of ``name=value`` strings (#3273); see
 :func:`render_params_yaml`.
 
@@ -38,7 +42,22 @@ BASE = os.environ.get("KP_API_BASE", "http://127.0.0.1:8000")
 # not exist after a vanilla `docker compose up`.
 EMAIL = os.environ.get("KP_FIXTURE_EMAIL", "nuclei-fixture@kamerplanter.example")
 PASSWORD = os.environ.get("KP_FIXTURE_PASSWORD", "nuclei-fixture-pwd-2026")
-DISPLAY_NAME = os.environ.get("KP_FIXTURE_DISPLAY_NAME", "Nuclei Fixture")
+# The scanning user's personal tenant takes its slug from this name, so it must
+# not derive to the fixture tenant's slug: the scanner is the lead of its
+# personal tenant, and that is exactly the standing the fixture tenant must not
+# grant it.
+DISPLAY_NAME = os.environ.get("KP_FIXTURE_DISPLAY_NAME", "Nuclei Scanner")
+# The owner founds the fixture tenant and holds lead + management in it.
+OWNER_EMAIL = os.environ.get(
+    "KP_FIXTURE_OWNER_EMAIL", "nuclei-owner@kamerplanter.example"
+)
+OWNER_DISPLAY_NAME = "Nuclei Fixture Owner"
+#: The organisation every fixture lives in; its slug is derived from the name.
+FIXTURE_TENANT_NAME = "Nuclei Fixture"
+#: The scanning user's standing in the fixture tenant (#3273, operator decision
+#: 2026-12-13 "Grower statt Lead"): it writes domain data, it deletes nothing,
+#: and it administers nothing.
+SCANNER_ROLE = "grower"
 OUT_PARAMS = Path(
     os.environ.get("KP_FIXTURES_PARAMS_OUT", "required_openapi_params.yaml")
 )
@@ -206,26 +225,99 @@ def reserve_placeholder_slug() -> None:
     print(f"placeholder slug '{PLACEHOLDER_SLUG}': held by {PLACEHOLDER_HOLDER_EMAIL}")
 
 
+def found_fixture_tenant(owner_token: str) -> str:
+    """The slug of the owner's fixture organisation, founded on the first run."""
+    tenants = call("GET", "/api/v1/tenants/", token=owner_token)
+    for tenant in tenants if isinstance(tenants, list) else []:
+        if (
+            tenant.get("name") == FIXTURE_TENANT_NAME
+            and tenant.get("tenant_type") == "organization"
+            and tenant.get("role") == "lead"
+        ):
+            return str(tenant["slug"])
+    created = call(
+        "POST", "/api/v1/tenants", token=owner_token, body={"name": FIXTURE_TENANT_NAME}
+    )
+    assert isinstance(created, dict)
+    return str(created["slug"])
+
+
+def scanner_standing(tenants: object, slug: str) -> tuple[str, list[str]] | None:
+    """``(role, admin_scopes)`` of the membership a ``GET /api/v1/tenants/`` answer lists for *slug*."""
+    for tenant in tenants if isinstance(tenants, list) else []:
+        if isinstance(tenant, dict) and tenant.get("slug") == slug:
+            return str(tenant.get("role")), list(tenant.get("admin_scopes") or [])
+    return None
+
+
+def join_as_grower(owner_token: str, scanner_token: str, slug: str) -> None:
+    """Make the scanning user a ``grower`` without admin scopes in *slug* (#3273).
+
+    Run 49163006923 scanned as the tenant's lead with the management scope: about
+    nine seconds in, the fuzzer's ``PATCH /api/v1/tenants/{tenant_slug}`` answered
+    200, renamed the tenant, and the rename re-derived its slug. Every later
+    request on ``/t/nuclei-fixture/…`` was a 403 for an unknown slug — 9 tenant 2xx
+    in a pass that reached 2632 the run before. A grower is refused on every
+    route that can take the tenant away from it: rename and deletion, member
+    roles and removal, invitations, tenant exports and erasure need the
+    management scope, deletes of domain resources the lead role. Domain reads and
+    writes stay open to it. The accepted loss (operator decision 2026-12-13):
+    those management and lead-only routes are probed only as refusals.
+
+    The membership is made the way a person gets one: the owner creates a
+    single-use invitation link for ``grower`` (no scope can be granted through
+    an invitation), the scanning user accepts it. Then the standing is read back
+    and anything other than ``grower`` without scopes stops the seeding.
+    """
+    standing = scanner_standing(
+        call("GET", "/api/v1/tenants/", token=scanner_token), slug
+    )
+    if standing is None:
+        link = call(
+            "POST",
+            f"/api/v1/tenants/{slug}/invitations/link",
+            token=owner_token,
+            body={"role": SCANNER_ROLE, "max_uses": 1},
+        )
+        assert isinstance(link, dict)
+        mask_in_actions_log(str(link["token"]))
+        call(
+            "POST",
+            "/api/v1/tenants/invitations/accept",
+            token=scanner_token,
+            body={"token": link["token"]},
+        )
+        standing = scanner_standing(
+            call("GET", "/api/v1/tenants/", token=scanner_token), slug
+        )
+    if standing != (SCANNER_ROLE, []):
+        raise SystemExit(
+            f"::error::The scanning user's standing in {slug} is {standing}, not ('{SCANNER_ROLE}', []): "
+            "a scan with the management scope can rename the tenant and lose it (#3273)."
+        )
+
+
 def main() -> int:
     print(f"target: {BASE}")
 
     reserve_placeholder_slug()
-    token = register_or_login()
-    mask_in_actions_log(token)
-    print("login: ok")
+
+    # 1. The owner founds the fixture tenant; it creates every fixture below.
+    owner_token = register_or_login(OWNER_EMAIL, OWNER_DISPLAY_NAME)
+    mask_in_actions_log(owner_token)
+    tenant_slug = found_fixture_tenant(owner_token)
+    print(f"tenant_slug: {tenant_slug}")
+
+    # 2. The scanning user joins it as grower; only its token goes to nuclei.
+    scanner_token = register_or_login()
+    mask_in_actions_log(scanner_token)
+    join_as_grower(owner_token, scanner_token, tenant_slug)
+    print(f"fixture user: {SCANNER_ROLE} in {tenant_slug} (owner: {OWNER_EMAIL})")
     if OUT_AUTH_HEADER:
-        write_auth_header(Path(OUT_AUTH_HEADER), token)
+        write_auth_header(Path(OUT_AUTH_HEADER), scanner_token)
         print(f"auth header: written to {OUT_AUTH_HEADER}")
 
-    # 2. Tenant slug — first non-platform membership the demo user has.
-    tenants = call("GET", "/api/v1/tenants/", token=token)
-    assert isinstance(tenants, list)
-    candidates = [t for t in tenants if not t.get("is_platform") and t.get("slug")]
-    if not candidates:
-        print("::error::No non-platform tenant found for demo user", file=sys.stderr)
-        return 1
-    tenant_slug = candidates[0]["slug"]
-    print(f"tenant_slug: {tenant_slug}")
+    token = owner_token
 
     # 3. Species — seeded; take the first.
     species_list = call("GET", "/api/v1/species/", token=token)

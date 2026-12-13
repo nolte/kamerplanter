@@ -41,6 +41,7 @@ Spec: spec/nfr/NFR-014_Nuclei-Security-Scanning.md §4.3
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import time
@@ -171,6 +172,46 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
     return 0
 
 
+def probe_cause(status: int, tenants: object, slug: str) -> str:
+    """Why the post-pass probe did not answer 200, as far as the caller's own tenant list tells.
+
+    *tenants* is the scanning user's ``GET /api/v1/tenants/`` answer after the
+    pass (``None`` when that did not answer 200 either). Run 49163006923 showed
+    the 403 case: the fuzzer renamed the fixture tenant, its slug was re-derived,
+    and ``/t/<old slug>/…`` answered 403 like any unknown slug (#3273).
+    """
+    if status == 0:
+        return "The backend no longer answers."
+    if status == 401:
+        return (
+            "The token is no longer accepted: it expired (ACCESS_TOKEN_EXPIRE_MINUTES in "
+            "docker-compose.security.override.yml) or the scan revoked it (logout-all, a password change)."
+        )
+    if status != 403:
+        return "The probe route itself failed."
+    if not isinstance(tenants, list):
+        return (
+            "The tenant is refused, and the user's tenant list could not be read to say why: the fixture "
+            "tenant was renamed or deleted, or the scanning user lost its membership."
+        )
+    rows = [t for t in tenants if isinstance(t, dict)]
+    if any(t.get("slug") == slug for t in rows):
+        return f"The user is still a member of {slug}; the 403 comes from the route, not the membership."
+    others = sorted(
+        str(t.get("slug")) for t in rows if t.get("tenant_type") == "organization"
+    )
+    if others:
+        return (
+            f"The user is no longer a member of a tenant {slug}, but of {', '.join(others)}: the fixture tenant "
+            "was most likely renamed, and its slug re-derived (#3273). Check its role — a scanning user that "
+            "can rename the tenant has more than the grower role."
+        )
+    return (
+        f"The user is a member of no tenant {slug} any more: it left or was removed, or the fixture tenant "
+        "was deleted."
+    )
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     summary = Path(args.summary) if args.summary else None
     before_path = Path(args.before)
@@ -195,6 +236,17 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(f"::error title={args.label}: no auth header::{exc}")
         return 2
     probe_status = probe(args.base_url.rstrip("/") + args.probe_path, headers)
+    cause = ""
+    if probe_status != 200:
+        listed_status, listed = fetch(
+            args.base_url.rstrip("/") + "/api/v1/tenants/", headers, timeout=4.0
+        )
+        try:
+            tenants = json.loads(listed) if listed_status == 200 else None
+        except ValueError:
+            tenants = None
+        slug = re.match(r"/api/v1/t/([^/]+)/", args.probe_path)
+        cause = probe_cause(probe_status, tenants, slug.group(1) if slug else "")
 
     failed = False
     lines = [
@@ -211,16 +263,17 @@ def cmd_check(args: argparse.Namespace) -> int:
             f"{ok} answers 2xx on /api/v1/t/{{tenant_slug}}/… routes during the pass, floor {args.min_tenant_2xx} "
             f"({unauthorised} of {total} answered 401). The scan probed the 401 gate or a placeholder tenant, "
             "not the handlers — check that required_openapi_params.yaml is in nuclei's var: form and that the "
-            "pass carries -H with the fixture user's header file."
+            "pass carries -H with the fixture user's header file. If the token line below fails too, the pass "
+            "lost the fixture tenant early (renamed, deleted, or the membership gone) and every later request "
+            "was refused."
         )
     if probe_status != 200:
         failed = True
         lines.append(
             f"::error title={args.label} ended without a working token::"
             f"The fixture user's token answered {probe_status or 'nothing (3 attempts)'} on "
-            f"{args.probe_path} after the pass (expected 200). The token expired, or the scan revoked it "
-            "or removed the fixture tenant, so part of the pass ran without credentials — or the backend "
-            "no longer answers."
+            f"{args.probe_path} after the pass (expected 200), so part of the pass ran without a working "
+            f"standing in the fixture tenant. {cause}"
         )
     if not failed:
         lines.append(

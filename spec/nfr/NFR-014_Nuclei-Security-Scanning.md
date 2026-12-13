@@ -19,7 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
-| 1.13 | 2026-12-13 | §2.3/§4.1/§4.3: Der OpenAPI-Scan des Merge-Scans liest seine Fixtures und läuft **authentifiziert** (Betreiberentscheidung 2026-12-13, #3273). `required_openapi_params.yaml` steht in Nucleis `var:`-Form (`name=value`); die flache Map davor las Nuclei v3.11.1 kommentarlos als nichts, jeder Durchgang prüfte den Platzhalter-Tenant `string`. Das Token des Fixture-Nutzers geht per `-H <datei>` mit, weil Nuclei aus dem `BearerAuth`-Schema des Dokuments keinen Header erzeugt; der Scan-Stack stellt Zugriffstoken auf 60 Minuten. Positivkontrolle je Durchgang: 2xx-Antworten auf Tenant-Routen aus dem Request-Zähler des Backends und ein nach dem Durchgang noch gültiges Token. Seeding-Schritt mit eigenem Limit, das Token wird aus allen archivierten Ausgaben geschwärzt, Nucleis Platzhalter-Tenant `string` gehört vor dem Scan einem zweiten Nutzer; Messwerte der ersten authentifizierten Läufe (49154676008, 49158461390): Der schnelle Durchgang erreichte 2 632 bzw. 2 610 Tenant-2xx bei null 401, der zeitbasierte 271 bzw. 296; die Token-Probe antwortete beide Male 200. Bei `-rate-limit 120` staute sich das Backend jedoch wieder (5,2 % Fehler im ersten Lauf, Budgetüberschreitung im zweiten). Daher läuft der schnelle Durchgang jetzt mit `-rate-limit 75` und einem Budget von 1800 s (Schritt-Limit 22 → 32 Minuten); das Job-Limit steigt von 55 auf 69 Minuten. Die Reach-Untergrenzen liegen bei 1 300 (schnell) und 135 (zeitbasiert). Rate und Budget sind aus den beiden Läufen abgeleitet; ein Verifikationslauf muss sie noch bestätigen. |
+| 1.13 | 2026-12-13 | §2.3/§4.1/§4.3: Der OpenAPI-Scan des Merge-Scans liest seine Fixtures und läuft **authentifiziert** (Betreiberentscheidung 2026-12-13, #3273). `required_openapi_params.yaml` steht in Nucleis `var:`-Form (`name=value`); die flache Map davor las Nuclei v3.11.1 kommentarlos als nichts, jeder Durchgang prüfte den Platzhalter-Tenant `string`. Das Token des Fixture-Nutzers geht per `-H <datei>` mit, weil Nuclei aus dem `BearerAuth`-Schema des Dokuments keinen Header erzeugt; der Scan-Stack stellt Zugriffstoken auf 60 Minuten. Positivkontrolle je Durchgang: 2xx-Antworten auf Tenant-Routen aus dem Request-Zähler des Backends und ein nach dem Durchgang noch gültiges Token. Seeding-Schritt mit eigenem Limit, das Token wird aus allen archivierten Ausgaben geschwärzt, Nucleis Platzhalter-Tenant `string` gehört vor dem Scan einem zweiten Nutzer; Messwerte der ersten authentifizierten Läufe (49154676008, 49158461390): Der schnelle Durchgang erreichte 2 632 bzw. 2 610 Tenant-2xx bei null 401, der zeitbasierte 271 bzw. 296; die Token-Probe antwortete beide Male 200. Bei `-rate-limit 120` staute sich das Backend jedoch wieder (5,2 % Fehler im ersten Lauf, Budgetüberschreitung im zweiten). Daher läuft der schnelle Durchgang jetzt mit `-rate-limit 75` und einem Budget von 1800 s (Schritt-Limit 22 → 32 Minuten); das Job-Limit steigt von 55 auf 69 Minuten. Die Reach-Untergrenzen liegen bei 1 300 (schnell) und 135 (zeitbasiert). Der Verifikationslauf 49163006923 misst Rate und Budget: 1 462 s, keine Fehler, keine Schlange. Er zeigt aber auch, dass der Fuzzer den Tenant eines Leads per `PATCH /tenants/{slug}` umbenennt und ihn damit verliert (9 Tenant-2xx, Probe 403). Daher scannt der Fixture-Nutzer jetzt als `grower` ohne Admin-Scope in einer Organisation, die ein zweiter Nutzer besitzt (Betreiberentscheidung „Grower statt Lead“). Verwaltungs- und Lead-Routen prüft der Scan nur noch als Abweisung. Eine 403 der Probe nennt jetzt ihre Ursache. Die Reach-Untergrenzen bestätigt der nächste Lauf. |
 | 1.12 | 2026-12-13 | §4.1: Die Vorbedingung für den Einweg-Branch eines Fork-Scans ist genauer gefasst: `gh cache list --ref <ref>` zeigt vor dem Dispatch höchstens Einträge der Push-Läufe mit dem Code von `develop`, nicht „nichts“. Der Lauf von `backend-guards.yml`, den das Anlegen des Branches startet, kann einen setup-uv-Eintrag speichern, wenn der von `develop` verdrängt wurde; die alte Formulierung hätte einen korrekt vorbereiteten Branch als unbrauchbar erscheinen lassen (Nachtrag aus dem Review von #3291, #3273). |
 | 1.11 | 2026-12-13 | §4.1: Ein Dispatch-Scan mit Pull-Request-Nummer läuft nicht mehr auf `develop` oder einem Tag: Job-`if:` plus sichtbarer Abbruch, Aufruf mit `--ref <branch>` statt `--ref develop` (Betreiberentscheidung 2026-12-13, #3289). Bis dahin konnte Code aus dem Pull Request über das Cache-Token des Jobs Einträge im Actions-Cache-Scope von `develop` hinterlegen, die Veröffentlichungs- und Testläufe wiederherstellen — abgeleitet aus der dokumentierten Plattformregel, nicht gemessen. Veröffentlichung (`docker-publish.yml`, `release-publish.yml`) ohne Actions-Cache; Guard-Regeln `untrusted-checkout-default-branch-cache` und `publishing-job-restores-actions-cache`. |
 | 1.10 | 2026-12-13 | §4.1/§4.3: Ein per `workflow_dispatch` mit Pull-Request-Nummer gestarteter Scan lädt **kein SARIF** mehr nach Code Scanning hoch — `report-findings` läuft nur bei `push` —, meldet sich bei Docker Hub nicht an und lehnt eine Nummer ab, die nicht nur aus Ziffern besteht (Betreiberentscheidung 2026-12-13, #3282). Bis dahin ersetzte der Upload die Analyse der Start-Ref (`develop`) mit SARIF, das Code aus dem Pull Request geschrieben hatte. Restpfad über das weiterhin referenzierte `DOCKERHUB_TOKEN` dokumentiert und akzeptiert. Die Aussage aus v1.5, die leeren SARIF-Dateien „nur bei `push`“ schützten die Alerts der Start-Ref, ist zurückgenommen: Die Prüfung läuft in Skripten aus dem Pull Request. |
@@ -136,7 +136,7 @@ Praktisches Beispiel:
 ### 2.3 Was wird ausdrücklich NICHT durch NFR-014 abgedeckt
 
 - **Tiefes Fuzzing** und Active-Scan von Parametern → siehe NFR-015 (ZAP Full-Scan).
-- **Authentifizierte Business-Logic-Tests** (z. B. Tenant-Isolation, AuthZ-Matrix) → siehe NFR-015 + dedizierte Selenium-Tests aus NFR-008a. Der OpenAPI-Scan aus §4.3 läuft zwar mit dem Token **eines** Fixture-Nutzers, damit seine Payloads die Handler erreichen statt des 401-Gates; Rollen, mehrere Tenants und deren Grenzen prüft er nicht.
+- **Authentifizierte Business-Logic-Tests** (z. B. Tenant-Isolation, AuthZ-Matrix) → siehe NFR-015 + dedizierte Selenium-Tests aus NFR-008a. Der OpenAPI-Scan aus §4.3 läuft zwar mit dem Token **eines** Fixture-Nutzers (Rolle `grower` ohne Admin-Scope im Fixture-Tenant), damit seine Payloads die Handler erreichen statt des 401-Gates; Rollen, mehrere Tenants und deren Grenzen prüft er nicht.
 - **CVE-Scanning der Dependencies vor Deployment** → siehe NFR-009.
 - **SAST / Source-Code-Analyse** → außerhalb des Scopes dieses NFR (eigenes Backlog).
 
@@ -650,8 +650,13 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
 **MUSS**: Der OpenAPI-Scan liest seine Fixtures und läuft **authentifiziert**
 (Betreiberentscheidung 2026-12-13, #3273). Gemessen an Nuclei v3.11.1:
 
-- `scripts/security/seed-nuclei-openapi-fixtures.py` legt einen Fixture-Nutzer
-  mit Tenant, Standort, Fläche und Durchlauf an und schreibt
+- `scripts/security/seed-nuclei-openapi-fixtures.py` legt einen Eigentümer an,
+  der die Organisation `nuclei-fixture` gründet und darin Standort, Fläche und
+  Durchlauf anlegt. Der scannende Fixture-Nutzer tritt ihr über einen
+  Einmal-Einladungslink als **`grower` ohne Admin-Scope** bei
+  (Betreiberentscheidung 2026-12-13 „Grower statt Lead“, siehe unten). Das
+  Skript liest die Mitgliedschaft danach zurück und bricht ab, wenn sie etwas
+  anderes ist. Dann schreibt es
   `required_openapi_params.yaml` in Nucleis Form: eine Liste `var:` aus
   `name=value`-Zeichenketten. Nuclei liest die Datei aus seinem
   Arbeitsverzeichnis (`pkg/input/formats/formats.go`, `OpenAPIParamsCfgFile`)
@@ -678,7 +683,7 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   (`ACCESS_TOKEN_EXPIRE_MINUTES` in `docker-compose.security.override.yml`);
   die 15 Minuten der Produktion sind kürzer als der schnelle Durchgang allein.
   Die Summe der Schritt-Limits vom Seeding bis zum letzten OpenAPI-Durchgang
-  liegt darunter (heute 43 Minuten).
+  liegt darunter (heute 53 Minuten).
 - **Positivkontrolle je Durchgang:** Vor dem Durchgang wird der Request-Zähler
   des Backends (`http_requests_total` je Methode, Routenmuster und Status,
   NFR-007) gesichert, danach prüft `scripts/security/assert-nuclei-openapi-reach.py`
@@ -701,7 +706,10 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
 - Untergrenze der 2xx-Antworten auf Tenant-Routen: schneller Durchgang
   **1 300**, zeitbasierter Durchgang **135**, jeweils rund die Hälfte des
   kleineren der beiden gemessenen Werte (schnell 2 632 und 2 610, zeitbasiert
-  271 und 296; Läufe 49154676008 und 49158461390). Beide Läufe zählten null
+  271 und 296; Läufe 49154676008 und 49158461390). Gemessen wurden sie, als
+  der Fixture-Nutzer noch Lead war; als Grower bekommt er auf den
+  Verwaltungs- und Lead-Routen 403 statt 2xx. Der nächste Verifikationslauf
+  bestätigt die Untergrenzen oder setzt sie neu. Beide Läufe zählten null
   401 auf Tenant-Routen; von den Anfragen auf Tenant-Routen (73 188 bzw. 73 322
   schnell, 5 626 bzw. 5 579 zeitbasiert) antwortete der Rest mit 4xx auf die
   gefuzzten Eingaben. Auch der zeitbasierte Durchgang erreicht also Handler.
@@ -720,8 +728,40 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   (`logout-all`, Löschungen). Vorab wird **nichts** aus dem Dokument gefiltert
   (Betreiberentscheidung 2026-12-13); die Token-Probe nach dem Durchgang zeigt,
   ob das Token den Durchgang überlebt hat. In beiden ersten Läufen antwortete
-  die Probe nach jedem Durchgang mit 200; keine Operation hat das Token
-  entwertet.
+  die Probe nach jedem Durchgang mit 200. Im dritten Lauf (49163006923) nahm
+  der Fuzzer dem Lead den Tenant weg: `PATCH /api/v1/tenants/{tenant_slug}`
+  antwortete etwa neun Sekunden nach dem Start mit 200 und benannte den Tenant
+  um. Die Umbenennung leitet den Slug neu ab
+  (`TenantService.update_tenant`), und jede weitere Anfrage auf
+  `/t/nuclei-fixture/…` bekam 403 wie ein unbekannter Slug
+  (`get_current_tenant`). Antwortet die Probe mit 403, liest die Reach-Prüfung
+  die Tenant-Liste des Nutzers und nennt die Ursache: Tenant umbenannt,
+  Mitgliedschaft weg, oder ein 403 der Route selbst.
+- **Grower statt Lead (Betreiberentscheidung 2026-12-13).** Der scannende
+  Nutzer ist im Fixture-Tenant `grower` ohne `admin_scopes`; Eigentümer und
+  Lead ist ein zweiter Nutzer, dessen Token nirgends gespeichert wird. Mit dem
+  Management-Scope weisen diese Routen den Scanner ab: Umbenennen und Löschen
+  des Tenants, Rollenwechsel und Entfernen von Mitgliedern, Einladungen,
+  Tenant-Exporte und Löschaufträge. Löschen von Fachdaten bleibt Leads
+  vorbehalten. Lesen und Schreiben der Fachdaten bleibt ihm offen.
+  **Bewusst in Kauf genommen:** Verwaltungs-, Lösch- und Lead-Routen prüft der
+  Scan nur noch als Abweisung (403), nicht ihre Handler-Logik.
+  Verbleibendes Risiko: `POST /api/v1/tenants/{tenant_slug}/leave` steht jedem
+  Mitglied ohne Management-Scope offen, also auch dem Grower, und würde die
+  Mitgliedschaft beenden. In den drei Läufen bisher schickte Nuclei an diese
+  Route keine POST-Anfrage, nur zweimal GET (405). Sie hat keinen Body und
+  keinen Query-Parameter, an dem die DAST-Templates ansetzen. Fällt die Probe
+  mit „Mitgliedschaft weg“ aus, ist diese Route der erste Verdacht.
+- Selbstschädigende Kontorouten ohne Step-up sind geprüft. `PATCH
+  /users/me` ändert nur Anzeigename, Avatar, Sprache und Zeitzone.
+  `/privacy/restrict` und `/privacy/object` legen nur Einträge an, die der
+  Privacy-Dienst liest; der Tenant-Zugriff fragt sie nicht ab. Kontolöschung
+  (`DELETE /users/me`, `POST /privacy/erasure`), Passwort- und
+  E-Mail-Wechsel verlangen einen Step-up. `logout`/`logout-all` verlangen das
+  CSRF-Cookie samt Header. Eine einzelne Sitzung zu widerrufen braucht ihren
+  Schlüssel, den Nuclei nicht kennt. Gemessen im dritten Lauf:
+  `PATCH /users/me` 23× 200, `/privacy/restrict` und `/privacy/object` mit
+  201, ohne dass das Token oder der Tenant-Zugriff verloren ging.
 
 **MUSS**: Beide OpenAPI-Durchgänge laufen mit `-no-mhe`. Ohne die Flagge
 überspringt Nuclei einen Host nach 30 Fehlern in Folge, bis eine noch
@@ -939,9 +979,22 @@ Ergebnisdatei ist allen nachgelagerten Schritten bekannt.
 > Tokenlaufzeit von 60 Minuten deckt die Schritt-Limits vom Seeding bis zum
 > zeitbasierten Durchgang (53 Minuten) weiterhin. Die Untergrenzen von 60 000
 > bzw. 4 000 beantworteten Anfragen bleiben; der zeitbasierte Durchgang lief
-> in beiden Läufen fehlerfrei und mit unveränderter Dauer. Rate und Budget
-> sind aus diesen zwei Läufen abgeleitet, nicht gemessen; ein Verifikationslauf
-> mit Rate 75 bestätigt sie oder korrigiert sie.
+> in beiden Läufen fehlerfrei und mit unveränderter Dauer.
+>
+> **Verifikationslauf bei 75 (49163006923, rot).** Die Rate trägt: Der
+> schnelle Durchgang brauchte 1 462 von 1 800 s für 108 811 Anfragen ohne
+> einen Fehler. Die Liveness-Probe lag in keiner der 49 Stichproben bei 5 s
+> oder darüber, und es waren höchstens 13 Anfragen gleichzeitig in
+> Bearbeitung, also keine Schlange. Der zeitbasierte Durchgang brauchte 322 s
+> für 8 020 Anfragen ohne Fehler. **Rate 75 und Budget 1800 s sind damit
+> gemessen.** Die Reach-Prüfung brach dagegen ein: 9 Tenant-2xx im schnellen
+> Durchgang (Untergrenze 1 300), 0 im zeitbasierten, und die Probe bekam nach
+> beiden 403. Ursache laut `backend.log`: Um 21:05:09,5, etwa neun Sekunden
+> nach dem Start, antwortete `PATCH /api/v1/tenants/{tenant_slug}` mit 200
+> und benannte den Fixture-Tenant um. Bei 120 war diese Anfrage nie
+> durchgegangen, deshalb zeigten die ersten beiden Läufe das nicht. Folge ist
+> das Grower-Modell oben. Die Untergrenzen 1 300 und 135 stammen aus dem
+> Lead-Modell; erst der nächste Verifikationslauf bestätigt sie.
 
 ### 4.4 Lokale Ausführung
 

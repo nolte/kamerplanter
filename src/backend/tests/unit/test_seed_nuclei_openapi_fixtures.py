@@ -28,6 +28,7 @@ map → ``/api/v1/t/string/sites/string``; ``var:`` list →
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -201,3 +202,165 @@ def test_a_header_file_that_is_a_symlink_is_not_followed(seed: ModuleType, tmp_p
         seed.write_auth_header(link, "eyJ.token.sig")
 
     assert elsewhere.read_text() == "untouched\n"
+
+
+# --- the scanning user is a grower in a tenant someone else owns (#3273) --------
+
+
+class FakeApi:
+    """The REST calls the seed makes, answered like the backend answers them.
+
+    Enough of the backend to run ``main()``: accounts with one personal tenant
+    each, organisation founding, single-use invitation links and their
+    acceptance, and the fixture resources. Every call is recorded, so a test can
+    ask what the seed asked for and with whose token.
+    """
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, str | None, dict | None]] = []
+        self.accounts: dict[str, str] = {}  # email -> display name
+        self.tokens: dict[str, str] = {}  # token -> email
+        self.memberships: dict[str, list[dict]] = {}  # email -> tenant rows
+        self.invitations: dict[str, tuple[str, str]] = {}  # token -> (slug, role)
+
+    def _slug(self, name: str) -> str:
+        taken = {row["slug"] for rows in self.memberships.values() for row in rows}
+        base = name.lower().replace(" ", "-")
+        slug, n = base, 1
+        while slug in taken:
+            n += 1
+            slug = f"{base}-{n}"
+        return slug
+
+    def __call__(self, method: str, path: str, token: str | None = None, body: dict | None = None) -> dict | list:
+        self.calls.append((method, path, token, body))
+        who = self.tokens.get(token or "")
+        if (method, path) == ("POST", "/api/v1/auth/register"):
+            assert body is not None
+            self.accounts[body["email"]] = body["display_name"]
+            self.memberships[body["email"]] = [
+                {
+                    "slug": self._slug(body["display_name"]),
+                    "tenant_type": "personal",
+                    "role": "lead",
+                    "admin_scopes": ["management", "technical"],
+                    "name": body["display_name"],
+                }
+            ]
+            return {}
+        if (method, path) == ("POST", "/api/v1/auth/login"):
+            assert body is not None
+            minted = f"tok-{body['email']}"
+            self.tokens[minted] = body["email"]
+            return {"access_token": minted}
+        assert who is not None, f"{method} {path} without a valid token"
+        if (method, path) == ("GET", "/api/v1/tenants/"):
+            return self.memberships[who]
+        if (method, path) == ("POST", "/api/v1/tenants"):
+            assert body is not None
+            row = {
+                "slug": self._slug(body["name"]),
+                "tenant_type": "organization",
+                "role": "lead",
+                "admin_scopes": ["management", "technical"],
+                "name": body["name"],
+            }
+            self.memberships[who].append(row)
+            return {"slug": row["slug"]}
+        if method == "POST" and path.endswith("/invitations/link"):
+            slug = path.split("/")[4]
+            mine = [r for r in self.memberships[who] if r["slug"] == slug and "management" in r["admin_scopes"]]
+            assert mine, "only management may invite"
+            assert body is not None
+            self.invitations[f"inv-{slug}"] = (slug, body["role"])
+            return {"token": f"inv-{slug}"}
+        if (method, path) == ("POST", "/api/v1/tenants/invitations/accept"):
+            assert body is not None
+            slug, role = self.invitations.pop(body["token"])
+            self.memberships[who].append(
+                {
+                    "slug": slug,
+                    "tenant_type": "organization",
+                    "role": role,
+                    "admin_scopes": [],
+                    "name": "Nuclei Fixture",
+                }
+            )
+            return {}
+        if method == "GET" and path.startswith("/api/v1/species"):
+            return {"items": [{"key": "sp1"}]} if path == "/api/v1/species/" else [{"key": "cv1"}]
+        if method == "GET" and path == "/api/v1/location-types":
+            return [{"key": "lt1"}]
+        if method == "GET":
+            return []
+        if method == "POST":
+            return {"key": f"new-{path.rsplit('/', 1)[-1]}"}
+        raise AssertionError(f"unexpected {method} {path}")
+
+
+@pytest.fixture
+def seeded(seed: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[FakeApi, Path, Path]:
+    api = FakeApi()
+    header = tmp_path / "auth-header.txt"
+    fixtures_json = tmp_path / "fixtures.json"
+    monkeypatch.setattr(seed, "call", api)
+    monkeypatch.setattr(seed, "OUT_AUTH_HEADER", str(header))
+    monkeypatch.setattr(seed, "OUT_JSON", fixtures_json)
+    monkeypatch.setattr(seed, "OUT_PARAMS", tmp_path / "required_openapi_params.yaml")
+
+    assert seed.main() == 0
+    return api, header, fixtures_json
+
+
+def test_the_scanner_is_invited_as_grower_without_scopes(seed: ModuleType, seeded: tuple[FakeApi, Path, Path]) -> None:
+    api, _, fixtures_json = seeded
+    slug = json.loads(fixtures_json.read_text())["tenant_slug"]
+
+    invitations = [(token, body) for method, path, token, body in api.calls if path.endswith("/invitations/link")]
+    assert invitations == [(f"tok-{seed.OWNER_EMAIL}", {"role": "grower", "max_uses": 1})]
+    assert slug == "nuclei-fixture"
+    standing = [r for r in api.memberships[seed.EMAIL] if r["slug"] == slug]
+    assert standing == [
+        {"slug": slug, "tenant_type": "organization", "role": "grower", "admin_scopes": [], "name": "Nuclei Fixture"}
+    ]
+
+
+def test_the_header_file_carries_the_growers_token(seed: ModuleType, seeded: tuple[FakeApi, Path, Path]) -> None:
+    _, header, _ = seeded
+
+    assert header.read_text() == f"Authorization: Bearer tok-{seed.EMAIL}\n"
+
+
+def test_the_fixture_tenant_is_founded_by_the_owner(seed: ModuleType, seeded: tuple[FakeApi, Path, Path]) -> None:
+    """The owner, not the scanner, is lead + management there; the scanner's personal tenant is elsewhere."""
+    api, _, fixtures_json = seeded
+    slug = json.loads(fixtures_json.read_text())["tenant_slug"]
+
+    owner_rows = [r for r in api.memberships[seed.OWNER_EMAIL] if r["slug"] == slug]
+    assert owner_rows and owner_rows[0]["role"] == "lead"
+    assert "management" in owner_rows[0]["admin_scopes"]
+    scanner_personal = [r["slug"] for r in api.memberships[seed.EMAIL] if r["tenant_type"] == "personal"]
+    assert scanner_personal and slug not in scanner_personal
+
+
+def test_a_scanner_that_ends_up_with_a_scope_stops_the_seeding(
+    seed: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = [{"slug": "nuclei-fixture", "role": "grower", "admin_scopes": ["management"]}]
+    monkeypatch.setattr(seed, "call", lambda method, path, token=None, body=None: rows)
+
+    with pytest.raises(SystemExit, match="standing"):
+        seed.join_as_grower("owner", "scanner", "nuclei-fixture")
+
+
+def test_the_log_states_the_role(
+    seed: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = FakeApi()
+    monkeypatch.setattr(seed, "call", api)
+    monkeypatch.setattr(seed, "OUT_AUTH_HEADER", "")
+    monkeypatch.setattr(seed, "OUT_JSON", tmp_path / "f.json")
+    monkeypatch.setattr(seed, "OUT_PARAMS", tmp_path / "p.yaml")
+    assert seed.main() == 0
+    out = capsys.readouterr().out
+    assert f"fixture user: grower in nuclei-fixture (owner: {seed.OWNER_EMAIL})" in out
