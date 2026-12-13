@@ -7,7 +7,7 @@ Kategorie: Pflege & Erinnerungen / Automatisierung
 Fokus: Beides
 Technologie: Python 3.14+, FastAPI, ArangoDB, Celery, React 19, TypeScript 5.9, MUI 7, Redux Toolkit
 Status: Umgesetzt (Kern PR #406/#410; Vertiefungen §§3.7–3.10 teils als Ausbaustufe „noch nicht implementiert" markiert)
-Version: 1.6
+Version: 1.7
 Abhängigkeit: REQ-022 (Pflegeerinnerungen/OverwinteringProfile/CareProfile — erweitert), REQ-039 (Winterhärte-Ampel + Frost-Defaults), REQ-005 (Wetter-/Frost-Livedaten), REQ-046 (Wetterquellen-Auflösung), REQ-041 (Klimanormale als Saison-Fallback), REQ-002 (Standort — Innen/Außen, GPS, Hemisphäre), REQ-001 (frost_sensitivity), REQ-003 (dormancy-Phase, Invariante D5, §D8 Rollen-Map, §D14 Sequenz-Resolver), REQ-006 (Task-Erzeugung), REQ-013 (Run/Dual-Support), REQ-024 (Mandanten-Scoping)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-022 (Pflegeerinnerungen/OverwinteringProfile/CareProfile — 
 
 | Version | Datum | Änderung |
 |---------|-------|----------|
+| 1.7 | 2026-12-13 | **#3275 (Betreiberentscheidung 2026-12-13, „Nur Prognosen“):** Die Live-Stufe liest ausschließlich Tagesvorhersagen — dasselbe Prädikat wie die Frost-Frühwarnung (REQ-046 §3.6/AC-10, #3258): `data_kind="forecast"` und `is_current_conditions=False`. Gemessene Ist-Werte (Home-Assistant-Sensor-Mapping, Modus B) und Reanalyse-Datensätze (REQ-041) speisen die Live-Stufe nicht mehr; ein Standort mit nur solchen Datensätzen fällt auf Stufe 2/3 zurück. Die „Außen-Sensorik“ entfällt aus Stufe 1 (§1, §3.1, §3.2); neues AC-30. |
 | 1.6 | 2026-11-22 | **#2934:** Die tägliche Saison-Auswertung ist nicht mehr an einen Wetterabruf um 06:00 gekoppelt — der Abruf läuft im Abrufintervall (REQ-046 §3.6a). `evaluate_season_states` behält seinen täglichen Termin (06:30 UTC) und liest die zuletzt gespeicherte Vorhersage. |
 | 1.5 | 2026-07-19 | **Dormanz-Kopplung der feingetypten Rest-Phasen bestätigt (#611 WS1, Audit #576/#586 → #616):** Klarstellung, wie die von #616 eingeführten Rest-Phasen (`winter_rest`, `summer_rest`, `rest_phase`, `dry_storage`, `winter_hull_change`) an die Überwinterungs-Automatik koppeln (neuer §3.5.1). **(a) Pflege-Kopplung — vollständig:** Der `DormancyCareActivator` schaltet den `dormancy_care_mode` **phasennamen-agnostisch** je Instanz (Pfad A ODER B) beim SeasonState-Übergang → `winter_dormancy`; die feingetypten Rest-Phasen sind über die REQ-003 §D8 Rollen-Map (`phase_role_map.is_rest_phase` → alle fünf → `dormancy`-Rolle) korrekt als Ruhe erkannt (Düngung aus, `dormancy_watering`). **(b) Wachstumsphasen-Kopplung — Lücke dokumentiert:** Der `SeasonPhaseCoupler.enter_dormancy` sucht die Zielphase per **literalem** Namen `dormancy` (`find_phase_key_by_name(species_key, "dormancy")`) und erkennt die abweichend benannten Rest-Phasen daher **nicht** — eine `cam_succulent_rest`-Sukkulente (Terminalphase `winter_rest`) wird vom Standort-Wintersignal nicht aktiv in ihre Ruhe beschleunigt (sie erreicht `winter_rest` nur über die eigene, zeitgetriebene Sequenz-Transition; `restart_cycle` funktioniert dagegen über `cycle_restart_entry_order` korrekt). Remediation-Vorschlag im Master-Data-Capture-Audit (`spec/analysis/master-data-capture-audit-2026-07.md`, Finding NCT-2): `enter_dormancy` gegen die Rollen-Map (`is_rest_phase`/`find_phase_key_by_role`) statt gegen den Literalnamen auflösen. Reine Spec-Klarstellung, keine Code-Änderung in dieser Version. |
 | 1.4 | 2026-07-13 | **ADR-006 E1/E3 per-Instanz-Gating (Epic #565 Phase 2):** Das E3-Instanz-Gating des `SeasonPhaseCoupler` liest jetzt die zentrale `resolve_effective_cycle`-Kaskade (REQ-003 v2.13) statt die konservative Inline-Auflösung. Damit gilt der neue **per-Instanz-Override** `PlantInstance.cultivation_cycle_type` auch für die Saison-Kopplung: eine als `annual` geführte Instanz an einem mehrjährigen Standort wird **nicht** in `dormancy`/Neustart getrieben (der einjährige Nutzer-Wille schlägt das Standort-Signal), während eine als `perennial` geführte Instanz einer ansonsten einjährigen Art in Dormanz/Neustart läuft. Der Season-State bleibt der klima-/kalendergetriebene Taktgeber; die Instanz-Kaskade bleibt die Wahrheit über die Zyklus-Natur. |
@@ -46,9 +47,11 @@ Das bisherige Überwinterungs-Management (REQ-022) hat zwei Schwächen, die dies
 
 | Stufe | Datenquelle | Wann aktiv | Charakter |
 |-------|-------------|-----------|-----------|
-| 1 — Live | `:WeatherForecast` (Frost-/Min-Temp-Vorhersage, REQ-005/046) und/oder Außen-Sensorik (REQ-005) | Standort hat aufgelöste Wetterquelle oder Außentemperatur-Sensor | Reagiert tagesaktuell auf die reale Wetterlage |
+| 1 — Live | `:WeatherForecast`-Tagesvorhersagen (Frost-/Min-Temp-Vorhersage, REQ-005/046) — nur Datensätze mit `data_kind="forecast"` und `is_current_conditions=False` | Standort hat eine aufgelöste Wetterquelle, die Tagesvorhersagen liefert | Reagiert tagesaktuell auf die vorhergesagte Wetterlage |
 | 2 — Klimatologisch | Standort-Durchschnittsfrostdaten (`first/last_frost_date_avg`, `eisheilige_date`, REQ-002/015-A) + `HardinessZone.typical_first/last_frost_md` (REQ-039). *Ausbaupfad (noch nicht implementiert):* `:ClimateNormal.monthly_temp_min_c` / `coldest_month_min_c` (REQ-041) — Modell vorhanden, von der Season-Engine noch nicht konsumiert. | Standort hat GPS bzw. Frost-Richtwerte, aber keine Livedaten | Standortgenaue, aber statische Saison-Schätzung |
 | 3 — Kalender | `Site.hemisphere` + Preset-Monate (REQ-022) | weder Livedaten noch Klimanormale | Grober Hemisphären-Fallback (heutiges Verhalten) |
+
+**Nur Vorhersagen (v1.7, #3275):** Die Live-Stufe liest ausschließlich Tagesvorhersagen — dasselbe Prädikat wie die Frost-Frühwarnung (REQ-046 §3.6/AC-10, #3258). Ein gemessener Ist-Wert (z. B. ein Home-Assistant-Sensor-Mapping, Modus B: `data_kind="observed"`, `is_current_conditions=True`) ist ein Momentwert, kein Tagesminimum und keine Vorhersage; ein Reanalyse-Datensatz (REQ-041, `data_kind="reanalysis"`) beschreibt die Vergangenheit. Beide speisen die Live-Stufe nicht. Hat ein Standort nur solche Datensätze, gilt die Live-Stufe als nicht verfügbar und der Resolver fällt auf Stufe 2/3 zurück.
 
 Die Engine ist ausdrücklich so gebaut, dass sie **auf jeder Stufe** einen brauchbaren Zustand liefert (Graceful Degradation) und sich automatisch hochstuft, sobald eine bessere Quelle verfügbar wird.
 
@@ -204,9 +207,9 @@ class SeasonSignalResolver:
     """Liefert für einen Standort das bestmögliche Saison-Signal.
 
     Kaskade (erste liefernde Stufe gewinnt):
-      1. LIVE  — :WeatherForecast (Frost-/Min-Temp-Vorhersage, REQ-005/046)
-                 und/oder Außentemperatur-Sensor (REQ-005). Bevorzugt, weil
-                 tagesaktuell und standortnah.
+      1. LIVE  — :WeatherForecast-Tagesvorhersagen (Frost-/Min-Temp-Vorhersage,
+                 REQ-005/046); gemessene Ist-Werte und Reanalyse zählen nicht.
+                 Bevorzugt, weil tagesaktuell und standortnah.
       2. CLIMATOLOGICAL — Standort-Durchschnittsfrostdaten (first/last_frost_date_avg,
                  eisheilige_date, REQ-002/015-A) + HardinessZone.typical_first/last_frost_md
                  (REQ-039). Ausbaupfad (noch nicht implementiert): :ClimateNormal (REQ-041).
@@ -223,10 +226,11 @@ class SeasonSignalResolver:
         return self._calendar_fallback(site, on_date)
 
     async def _try_live(self, site, on_date) -> Optional[SeasonSignal]:
-        """Nutzt die 7-Tage-Frost-/Min-Temp-Vorhersage (REQ-005/046) bzw. den
-        aktuellen Außentemperatur-Sensorwert. Gibt None zurück, wenn der Standort
-        weder eine aufgelöste Wetterquelle noch einen Außentemp-Sensor hat oder
-        keine frischen Daten vorliegen (data_freshness CRITICAL, REQ-005)."""
+        """Nutzt die Frost-/Min-Temp-Tagesvorhersage (REQ-005/046) im Fenster
+        SEASON_LIVE_FORECAST_WINDOW_DAYS. Es zählen nur Datensätze mit
+        data_kind='forecast' und is_current_conditions=False (dasselbe Prädikat
+        wie die Frost-Frühwarnung). Gibt None zurück, wenn keine solche Vorhersage
+        im Fenster liegt."""
         ...
 
     async def _try_climatological(self, site, on_date) -> Optional[SeasonSignal]:
@@ -254,7 +258,7 @@ class SeasonSignalResolver:
 
 ```python
 # Schwellwerte (Env-überschreibbar, §5). Werte in °C.
-SEASON_PRE_WINTER_TEMP_C = 5.0    # erste Nacht < 5 °C (vorhergesagt/gemessen) → pre_winter
+SEASON_PRE_WINTER_TEMP_C = 5.0    # erste Nacht < 5 °C (vorhergesagt) → pre_winter
 SEASON_FROST_TEMP_C      = 2.0    # < 2 °C → Frostgefahr → winter_dormancy (deckt sich
                                   #          mit der REQ-005-Frostwarnschwelle < 2 °C)
 SEASON_SPRING_TEMP_C     = 10.0   # 7-Tage-Mittel-Min stabil > 10 °C → pre_spring
@@ -728,3 +732,4 @@ Alle Strings DE (Default/Fallback) + EN. Namespaces: `pages.season.*` (Widget/As
 - [ ] **AC-27 (Hochstufung/Degradation):** Wird mitten in der Saison eine Wetterquelle verfügbar, übernimmt der nächste Lauf die Live-Stufe (`trigger_tier='live'`), **ohne** einen erreichten Zustand zurückzudrehen; ein Live-Datenausfall degradiert auf Stufe 2/3 ohne Zustandssprung.
 - [ ] **AC-28 (Mehrjahres-Hysterese):** `season_year` wird beim Übergang `pre_spring → growing` freigegeben und für jede Folgesaison sauber neu vergeben; ein Standort bleibt über den Jahreswechsel nicht in `pre_spring` hängen, wenn der Frühling ausbleibt oder der nächste Herbst beginnt.
 - [ ] **AC-29 (Monokarpisch / zweijährig):** Für eine Pflanze, deren Lebenszyklus die Blüh-/Seneszenzphase eines monokarpischen bzw. zweijährigen Zyklus bereits durchlaufen hat (REQ-003), materialisiert der nächste `pre_winter`-Übergang **kein** neues Überwinterungsprofil.
+- [ ] **AC-30 (Nur Vorhersagen, #3275):** Ein gemessener Ist-Wert (`is_current_conditions=True` bzw. `data_kind="observed"`) und ein Reanalyse-Datensatz (`data_kind="reanalysis"`) ändern das Saison-Signal nicht: Ein Standort mit nur solchen Datensätzen erhält ein Signal der Stufe 2/3; neben einer Tagesvorhersage liefert er dasselbe Signal wie ohne sie. `forecast_first_frost_date` und der Grund `frostForecast` stammen ausschließlich aus einer Vorhersage.
