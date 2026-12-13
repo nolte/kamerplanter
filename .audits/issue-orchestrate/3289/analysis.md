@@ -1,0 +1,139 @@
+---
+artifact-type: issue-orchestration-analysis
+repo: "nolte/kamerplanter"
+issue: "3289"
+classification: "security"
+secondary-classes: ["infra"]
+route: "direct"
+status: draft
+created: "2026-12-13"
+---
+
+# Issue Orchestration — Pre-analysis
+
+## Issue metadata
+
+- **Repository**: nolte/kamerplanter
+- **Issue**: #3289 — ci(security): check whether a dispatched post-merge scan can poison the develop Actions cache
+- **URL**: https://github.com/nolte/kamerplanter/issues/3289
+- **Labels**: cicd
+- **Author**: `nolte` (repo owner, trusted). 0 comments.
+- **Linked items**: #3282 (closed by #3288, merged 865117f04), #3288
+- **Prior art checked**: `gh pr list --search 3289 --state all` → none. #3288 removed Docker Hub login + SARIF upload from the dispatch-with-PR path; no cache handling (`grep -n "type=gha\|enable-cache\|actions/cache"` over both post-merge workflows and `.github/actions/*/action.yml` → no hits).
+- **Working copy**: /home/nolte/repos/.worktrees/kamerplanter/3289-dispatch-cache-scope (branch `fix/3289-dispatch-cache-scope`, off origin/develop 865117f04, created by the partition run); `git check-ignore -q` on this path: not ignored.
+- **Lane**: backlog partition 2026-12-13, `--lane`; analysis up to the single gate only.
+
+## Classification
+
+- **Primary class**: security
+- **Secondary class(es)**: infra
+- **Rationale**: integrity of develop-scoped build caches that feed published images, reachable by untrusted PR code (supply chain), not a red-run triage.
+- **Asserted cause verified**: issue left it unestablished; confirmed here from documented platform behaviour + workflow code, not measured (no dispatch run, by design).
+
+## Established answer
+
+Yes — PR code in a `workflow_dispatch -f pull_request=<n>` run started on `develop` can write entries into `develop`'s cache scope. Strength: high for "can write" (docs + code; primary path needs no platform trick); medium for "a given consumer restores a poisoned entry".
+
+1. Run attributed to dispatch ref: `GITHUB_REF` = "Branch or tag that received dispatch" — https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows. Documented invocation uses `--ref develop`: NFR-014:297, NFR-015:358, `.github/settings.yml:386`.
+2. "Only these workflow triggers can create or overwrite caches in the default branch's scope" includes `workflow_dispatch`; "Workflow runs can restore caches created in either the current branch or the default branch" — https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching. Default branch = develop (`gh api repos/nolte/kamerplanter --jq .default_branch`).
+3. After checkout of `refs/pull/<n>/merge` (nuclei:393-399, zap:288-294) the job runs `uses: ./.github/actions/ephemeral-stack` from the PR tree (nuclei:488, zap:318); a PR can add `actions/cache/save` or any JS action there, which receives the runtime token + cache URL. `permissions:` has no cache scope (derived, not measured).
+4. Secondary: `run:` steps can dump `ACTIONS_RUNTIME_TOKEN` from runner memory on hosted Linux (passwordless sudo); since 2025-01 writes only during the job — https://adnanthekhan.com/2024/05/06/the-monsters-in-your-build-cache-github-actions-cache-poisoning/
+5. Limits: entries immutable ("You cannot change the contents of an existing cache"), 10 GB LRU, 7-day idle eviction → key pre-emption or forced eviction. setup-uv key derives from `uv.lock` hash → predictable for a PR that changes the lockfile. BuildKit `type=gha` key scheme: unestablished (settle by reading the BuildKit gha backend source).
+
+Consumers of develop scope (`grep -n "type=gha\|enable-cache" .github/workflows/*.yml`):
+
+| Consumer | Restoring refs | Impact |
+|---|---|---|
+| `docker-publish.yml` 247-248, 332-333, 417-418, 502-503, 587-588, 672-673, 758-759, 843-844 | push develop, tags `v*`, dispatch | published images |
+| `release-publish.yml:99` (setup-uv enable-cache) | dispatch on develop | release path (not named in issue) |
+| `backend.yml:350,549`, `api-docs.yml:54`, `side-services.yml:111,162,213` | push develop + all PRs | CI verdicts |
+| `backend-guards.yml:250,684`, `lane-inputs.yml:190,388` | push/schedule/dispatch | guard verdicts |
+| `docker-lint-build.yml` (same gha scopes) | PRs | PR build verdicts |
+
+Precondition: `actions: write` to dispatch — but the path exists to scan untrusted PR code. Consequence: AC branch "if it can" applies.
+
+## Scope
+
+- **In scope**: dispatch-with-PR path cannot write a scope restored by publish/release/develop/PR caches; guard rule; NFR-014/015 + documented invocation; corpus grep `pull_request=<`.
+- **Out of scope**: accepted `DOCKERHUB_TOKEN` residual path (#3282); workflows without PR checkout; upstream BuildKit/setup-uv; cache purge (operator action).
+
+## Route
+
+- **Decision**: direct
+- **Rationale**: one outcome, one PR strand, no roadmap item.
+
+## Options
+
+| Option | Change | Closes AC? | Trade-off |
+|---|---|---|---|
+| A (core) | job-level `if:` conjunct `(github.event.inputs.pull_request == '' \|\| (startsWith(github.ref, 'refs/heads/') && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)))`; invocation `--ref <non-default branch>` | yes | dispatch uses that ref's workflow file; same-repo PR `--ref <head-branch>`; fork PR via dedicated `scan/dispatch` branch kept at develop (never push fork code to a repo branch: `backend-guards.yml` `push:` all branches has secrets) |
+| B (defence in depth) | no `type=gha` in docker-publish, no `enable-cache` in release-publish | partially (artefacts only) | cold builds, time not measured; matches "no caching in release builds"/SLSA L3 |
+| E | drop `pull_request` input | yes | reverses #1607/#3282 decision |
+| F | separate job without cache reach | not possible | runtime token per job, no permission key |
+
+Recommendation: A + B (A alone meets the AC).
+
+## Work packages
+
+### P1 — Restrict dispatch-with-PR to a non-default branch ref
+- **Problem statement**: dispatched PR scan runs on develop and can write develop cache via the PR tree's composite action.
+- **Acceptance criteria**: Option A `if:` on every PR-ref-resolving job in both workflows; push path unchanged; validate step `::error` on PR number with default branch or tag; actionlint green; P2 reports 0 findings.
+- **Touched files / artifacts**: `.github/workflows/security-nuclei-postmerge.yml`, `.github/workflows/security-zap-postmerge.yml`, `.github/settings.yml:386`, comments nuclei:74,1070, zap:60.
+- **Specialist**: `nolte-shared:cicd-pipeline-design`
+- **Depends on**: none
+
+### P2 — Guard rule 5 `untrusted-checkout-default-branch-cache`
+- **Problem statement**: property must hold mechanically.
+- **Acceptance criteria**: rule 5 requires, for a job resolving an explicit PR ref from dispatch input P, a job-level top-level conjunct `P == '' || <ref is refs/heads/* and not default>` (allow-listed shapes); other ref sources always findings unless in a no-growth exception set; red test per rejected shape, green per accepted shape; falsification on pre-P1 workflows flags both scan jobs; docstring documents #3289 with sources; hook green.
+- **Touched files / artifacts**: `scripts/check_untrusted_checkout_permissions.py`, `src/backend/tests/unit/test_untrusted_checkout_permissions_check.py`
+- **Specialist**: project `.claude/agents/fullstack-developer` (alt. `nolte-engineering:fullstack-developer`)
+- **Depends on**: P1
+
+### P3 — (Option B only) no gha cache in publish/release
+- **Problem statement**: published images and release run restore develop-scope caches.
+- **Acceptance criteria**: no `type=gha` in docker-publish; no `enable-cache: true` in release-publish; comment cites #3289 + docs; optional guard decided at gate.
+- **Touched files / artifacts**: `.github/workflows/docker-publish.yml`, `.github/workflows/release-publish.yml`
+- **Specialist**: `nolte-shared:cicd-pipeline-design`
+- **Depends on**: none
+
+### P4 — Spec and documented invocation
+- **Problem statement**: NFRs document `--ref develop`; cache path undocumented.
+- **Acceptance criteria**: NFR-014 §4.1/§4.3 (v1.11) and NFR-015 §4.1 (v1.5) record finding + sources, new invocation (same-repo/fork), gate + rule 5, P3 if approved; `docs/security/nuclei-triage.md:9` updated; corpus grep `pull_request=<` clean; `test_workflow_documented_invocation_check.py` green.
+- **Touched files / artifacts**: `spec/nfr/NFR-014_Nuclei-Security-Scanning.md`, `spec/nfr/NFR-015_OWASP-ZAP-Security-Scanning.md`, `docs/security/nuclei-triage.md`
+- **Specialist**: `nolte-shared:spec`; docs: project `mkdocs-documentation`
+- **Depends on**: P1, P2 (P3)
+
+## Existing installations / upgrade / rollback
+
+P1–P4: not applicable — touches no persisted state, consumer configuration key, invocation name or artifact path (CI, guard, spec only).
+
+## Dependency ordering
+
+P1 → P2 → P4 ; P3 independent (option B).
+
+## Risks
+
+- Develop scope may already be poisoned by past dispatch scans → one-off purge (operator).
+- Fork procedure could tempt pushing fork code to a repo branch → NFR forbids it, `scan/dispatch` procedure.
+- Guard parser handles conjuncts only → allow-list of exact disjunction shapes.
+- Security-sensitive path: `nolte-engineering:code-security-reviewer` scoping + security-briefed independent diff review before committed-locally.
+
+## Open questions
+
+1. Option A / A+B / E (recommendation A+B).
+2. `if:` only or also `::error` (recommendation both).
+3. Exclude tags (recommendation yes).
+4. One-off develop cache purge.
+5. Requirements-gate override (issue AC as source) and confirmation of `security` class.
+
+## Findings
+
+| Finding | Source | Outcome | Reproduction | Issue |
+|---|---|---|---|---|
+| Documented invocation targets `--ref develop` | acquire | in scope P1/P4 | `grep -rn "pull_request=<"` | #3289 |
+| `release-publish.yml:99` restores develop uv cache | acquire | in scope P3 | `grep -n enable-cache .github/workflows/*.yml` | #3289 |
+| Cache write without memdump via PR composite action | analysis | established (docs + code) | nuclei:488, zap:318 | #3289 |
+
+## Dispatch log
+
+(empty — lane stops before the single gate)
