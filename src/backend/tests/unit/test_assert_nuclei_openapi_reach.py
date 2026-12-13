@@ -308,3 +308,120 @@ def test_a_counter_that_restarted_counts_from_zero(reach: ModuleType) -> None:
     key = ("GET", "/api/v1/t/{tenant_slug}/x", "200")
 
     assert reach.delta({key: 100.0}, {key: 4.0}) == {key: 4.0}
+
+
+def test_a_backend_that_does_not_answer_is_said_in_words(tmp_path: Path) -> None:
+    """A refused connection is an input error with a sentence, not a traceback."""
+    header = tmp_path / "h.txt"
+    header.write_text(f"Authorization: Bearer {TOKEN}\n")
+    before = tmp_path / "before.prom"
+    before.write_text(exposition(BEFORE))
+    closed = "http://127.0.0.1:9"  # discard port: nothing listens on loopback
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "check",
+            "--metrics-url",
+            f"{closed}/metrics",
+            "--before",
+            str(before),
+            "--min-tenant-2xx",
+            "1",
+            "--auth-header-file",
+            str(header),
+            "--base-url",
+            closed,
+            "--probe-path",
+            PROBE,
+            "--label",
+            "pass",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 2
+    assert "no metrics after the pass" in result.stdout
+    assert "Traceback" not in result.stderr
+
+
+def test_a_probe_that_gets_no_answer_is_retried(reach: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    answers = iter([(0, "TimeoutError: timed out"), (0, "TimeoutError: timed out"), (200, "[]")])
+    monkeypatch.setattr(reach, "fetch", lambda url, headers=None, timeout=10.0: next(answers))
+    monkeypatch.setattr(reach.time, "sleep", lambda seconds: None)
+
+    assert reach.probe("http://x/p", {}) == 200
+
+
+def test_a_401_from_the_probe_is_not_retried(reach: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    def fetch(url: str, headers: object = None, timeout: float = 10.0) -> tuple[int, str]:
+        calls.append(url)
+        return 401, ""
+
+    monkeypatch.setattr(reach, "fetch", fetch)
+
+    assert reach.probe("http://x/p", {}) == 401
+    assert len(calls) == 1
+
+
+# --- the token leaves no trace in what the artefact archives --------------------
+
+
+def test_redact_replaces_the_token_in_every_output_file(tmp_path: Path) -> None:
+    header = tmp_path / "h.txt"
+    header.write_text(f"Authorization: Bearer {TOKEN}\n")
+    jsonl = tmp_path / "openapi-results.jsonl"
+    jsonl.write_text(
+        '{"template-id":"x","request":"GET /api/v1/t/nuclei-fixture/sites HTTP/1.1\\r\\n'
+        f'Authorization: Bearer {TOKEN}\\r\\n"}}\n'
+    )
+    sarif = tmp_path / "openapi-results.sarif"
+    sarif.write_text(f'{{"help":"Authorization: Bearer {TOKEN} and again {TOKEN}"}}')
+    untouched = tmp_path / "openapi-errors.jsonl"
+    untouched.write_text('{"error":"timeout"}\n')
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "redact",
+            "--auth-header-file",
+            str(header),
+            str(jsonl),
+            str(sarif),
+            str(untouched),
+            str(tmp_path / "absent.jsonl"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    for path in (jsonl, sarif, untouched):
+        assert TOKEN not in path.read_text()
+    assert "Authorization: Bearer <redacted>" in jsonl.read_text()
+    assert sarif.read_text().count("<redacted>") == 2
+    assert untouched.read_text() == '{"error":"timeout"}\n'
+    assert TOKEN not in result.stdout + result.stderr
+
+
+def test_redact_without_a_token_is_an_input_error(tmp_path: Path) -> None:
+    header = tmp_path / "h.txt"
+    header.write_text("X-Other: 1\n")
+    target = tmp_path / "f.jsonl"
+    target.write_text("x")
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "redact", "--auth-header-file", str(header), str(target)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 2

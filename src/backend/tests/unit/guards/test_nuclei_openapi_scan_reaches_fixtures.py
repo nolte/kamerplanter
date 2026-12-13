@@ -24,6 +24,12 @@ no header from the document's ``BearerAuth`` scheme). Every probe hit
    step limits from the seeding step to the last OpenAPI scan step. A step limit
    raised past it would let the second half of the last pass run anonymously —
    the check would catch that on the runner; this catches it at the edit.
+5. One step after the last OpenAPI scan and before any upload replaces the token
+   in every file those scans write (``assert-nuclei-openapi-reach.py redact``):
+   nuclei copies the ``-H`` header into the raw request of each match.
+
+Commands are compared with their continuation lines joined, so a flag counts only
+on the command it belongs to, and an exit code counts only if it is kept.
 
 **Not held here:** that the fixture file is in nuclei's form
 (``test_seed_nuclei_openapi_fixtures.py``), what the reach check computes
@@ -61,6 +67,12 @@ class Step:
     run: str
     env: dict[str, str]
     timeout_minutes: int | None
+    uses: str = ""
+
+    @property
+    def lines(self) -> list[str]:
+        """The ``run:`` text with continuation lines joined: one shell command per line."""
+        return [line.strip() for line in re.sub(r"\\\n\s*", " ", self.run).splitlines() if line.strip()]
 
 
 def _steps() -> list[Step]:
@@ -78,6 +90,7 @@ def _steps() -> list[Step]:
                         run=str(step.get("run") or ""),
                         env={str(k): str(v) for k, v in (step.get("env") or {}).items()},
                         timeout_minutes=step.get("timeout-minutes"),
+                        uses=str(step.get("uses") or ""),
                     )
                 )
     return steps
@@ -89,6 +102,21 @@ OPENAPI_SCANS = [s for s in STEPS if re.search(r"(?m)^\s*nuclei\b", s.run) and "
 
 def _id(step: Step) -> str:
     return f"{step.workflow}:{step.job}:{step.name}"
+
+
+def _command(step: Step, marker: str) -> tuple[int, str]:
+    """The index and text of the one joined command line in *step* that contains *marker*."""
+    hits = [(i, line) for i, line in enumerate(step.lines) if marker in line and not line.startswith("echo ")]
+    assert len(hits) == 1, f"{_id(step)}: expected one command containing {marker!r}, found {len(hits)}"
+    return hits[0]
+
+
+def _outputs(scan: Step) -> set[str]:
+    """The files a scan step's nuclei command and its bounded runner write."""
+    _, command = _command(scan, "-input-mode openapi")
+    names = re.findall(r"(?:-o|-sarif-export|-error-log)\s+(\S+)", command)
+    names += re.findall(r'--log\s+"\$GITHUB_WORKSPACE/([^"]+)"', command)
+    return {Path(name.strip('"')).name for name in names}
 
 
 def _seed_step(scan: Step) -> Step | None:
@@ -103,7 +131,8 @@ def test_the_inventory_finds_the_openapi_scans() -> None:
 
 @pytest.mark.parametrize("scan", OPENAPI_SCANS, ids=_id)
 def test_the_scan_sends_the_header_file_from_runner_temp(scan: Step) -> None:
-    assert f'-H "${HEADER_ENV}"' in scan.run, f'{_id(scan)}: no -H "${HEADER_ENV}" on the nuclei command'
+    _, command = _command(scan, "-input-mode openapi")
+    assert f'-H "${HEADER_ENV}"' in command, f'{_id(scan)}: no -H "${HEADER_ENV}" on the nuclei command itself'
     assert RUNNER_TEMP.match(scan.env.get(HEADER_ENV, "")), (
         f"{_id(scan)}: {HEADER_ENV} must name a file under ${{{{ runner.temp }}}} — outside the workspace the "
         f"artefact upload reads; got {scan.env.get(HEADER_ENV)!r}"
@@ -128,25 +157,53 @@ def test_the_same_job_writes_that_header_file_first(scan: Step) -> None:
 
 @pytest.mark.parametrize("scan", OPENAPI_SCANS, ids=_id)
 def test_the_scan_is_held_to_its_reach(scan: Step) -> None:
-    snapshot = scan.run.find(f"{REACH_SCRIPT} snapshot")
-    scan_at = re.search(r"(?m)^\s*nuclei\b", scan.run)
-    check = scan.run.find(f"{REACH_SCRIPT} check")
+    """Baseline, scan, check — and neither exit code is swallowed.
 
-    assert snapshot != -1, f"{_id(scan)}: no metrics baseline before the scan"
-    assert scan_at is not None
-    assert check != -1, f"{_id(scan)}: no reach check after the scan"
-    assert snapshot < scan_at.start() < check, f"{_id(scan)}: baseline, scan and check are out of order"
+    The scan's and the check's commands each end in ``|| <name>_rc=$?``; the step
+    then exits with the scan's code if it failed and with the check's otherwise,
+    as its last two commands. ``… check … || true`` followed by ``reach_rc=0``
+    would pass a test that only looked for the names.
+    """
+    snapshot_at, _ = _command(scan, f"{REACH_SCRIPT} snapshot")
+    scan_at, scan_command = _command(scan, "-input-mode openapi")
+    check_at, check_command = _command(scan, f"{REACH_SCRIPT} check")
 
-    check_text = scan.run[check:]
-    floor = re.search(r"--min-tenant-2xx\s+(\d+)", check_text)
+    assert snapshot_at < scan_at < check_at, f"{_id(scan)}: baseline, scan and check are out of order"
+    assert re.search(r"\|\|\s*scan_rc=\$\?$", scan_command), f"{_id(scan)}: the scan's exit code is not kept"
+    assert re.search(r"\|\|\s*reach_rc=\$\?$", check_command), f"{_id(scan)}: the check's exit code is not kept"
+    floor = re.search(r"--min-tenant-2xx\s+(\d+)", check_command)
     assert floor is not None, f"{_id(scan)}: the reach check has no --min-tenant-2xx"
     assert int(floor.group(1)) >= 1, f"{_id(scan)}: a floor below 1 cannot fail"
-    assert f'--auth-header-file "${HEADER_ENV}"' in check_text, (
+    assert f'--auth-header-file "${HEADER_ENV}"' in check_command, (
         f"{_id(scan)}: the reach check must probe with the header file the scan sent"
     )
-    assert "reach_rc" in check_text and 'exit "$reach_rc"' in check_text, (
-        f"{_id(scan)}: the reach check's verdict must decide the step when the scan itself succeeded"
+    assert scan.lines[-2:] == ['if (( scan_rc != 0 )); then exit "$scan_rc"; fi', 'exit "$reach_rc"'], (
+        f"{_id(scan)}: the step must end by exiting with the scan's code if it failed, else the check's; "
+        f"it ends with {scan.lines[-2:]}"
     )
+    between = scan.lines[check_at + 1 : -2]
+    assert not any("reach_rc=" in line or "scan_rc=" in line for line in between), (
+        f"{_id(scan)}: an exit code is overwritten between the check and the exit: {between}"
+    )
+
+
+@pytest.mark.parametrize("job", sorted({(s.workflow, s.job) for s in OPENAPI_SCANS}), ids=lambda j: f"{j[0]}:{j[1]}")
+def test_the_token_is_redacted_before_anything_is_archived(job: tuple[str, str]) -> None:
+    """nuclei copies the ``-H`` header into the raw request of every match it writes."""
+    scans = [s for s in OPENAPI_SCANS if (s.workflow, s.job) == job]
+    job_steps = [s for s in STEPS if (s.workflow, s.job) == job]
+    last_scan = max(s.index for s in scans)
+    uploads = [s.index for s in job_steps if s.uses.startswith(("actions/upload-artifact", "github/codeql-action"))]
+    redactions = [s for s in job_steps if f"{REACH_SCRIPT} redact" in s.run]
+
+    assert len(redactions) == 1, f"{job}: expected one redaction step, found {[s.name for s in redactions]}"
+    redaction = redactions[0]
+    assert redaction.index > last_scan, f"{job}: the redaction runs before the last OpenAPI scan"
+    assert all(redaction.index < u for u in uploads), f"{job}: something is uploaded before the redaction"
+    assert redaction.env.get(HEADER_ENV) == scans[0].env.get(HEADER_ENV), f"{job}: it redacts another token file"
+    _, command = _command(redaction, f"{REACH_SCRIPT} redact")
+    missing = set().union(*(_outputs(s) for s in scans)) - set(command.split())
+    assert not missing, f"{job}: the redaction skips files an OpenAPI scan writes: {sorted(missing)}"
 
 
 def _token_minutes() -> int:

@@ -388,15 +388,15 @@ jobs:
     # The budgets add up to 38 minutes and `test_nuclei_scans_are_bounded.py`
     # demands ten more. The STEP limits behind the budgets add up to 45
     # (10 + 22 + 13), with the split and its install 50 (+ 3 + 2) and the
-    # fixture seeding 53 (+ 3, #3273 — it got a limit because the token it
-    # mints has to outlive the steps after it), so 58 leaves five for bring-up
-    # (3.5), verdict, upload and teardown even if every one of them runs to its
-    # backstop. NFR-014 §4.1 carries the
+    # fixture seeding and the token redaction 54 (+ 3 + 1, #3273 — the seeding
+    # got a limit because the token it mints has to outlive the steps after
+    # it), so 59 leaves five for bring-up (3.5), verdict, upload and teardown
+    # even if every one of them runs to its backstop. NFR-014 §4.1 carries the
     # same numbers. The "16-19 minutes, dominated by building the images" this
     # comment used to quote was measured on the pull-request lane before
     # 2026-08-07 and no longer describes anything: bring-up takes about three
     # minutes today, and no post-merge run had ever completed.
-    timeout-minutes: 58
+    timeout-minutes: 59
 
     steps:
       # FIRST, BEFORE ANYTHING READS THE INPUT AS A REF (#3282). The dispatch
@@ -673,12 +673,16 @@ jobs:
         # has no schema and is skipped), so both OpenAPI passes send the token
         # with `-H <file>`. The script masks it and writes the one header line to
         # `$RUNNER_TEMP` — outside the workspace, so the artefact upload cannot
-        # pick it up — with mode 0600. The token belongs to a user of the
-        # throwaway stack, signed with the stack's test secret; it lives
+        # pick it up — with mode 0600. nuclei still copies the header into the
+        # raw request of every match it writes; "Redact the fixture token" below
+        # takes it out of every file the artefact archives. The token belongs to
+        # a user of the throwaway stack, signed with the stack's committed test
+        # secret, and dies with the stack; it lives
         # `ACCESS_TOKEN_EXPIRE_MINUTES` (60, docker-compose.security.override.yml),
         # which must cover this step to the end of the time-based pass —
         # test_nuclei_openapi_scan_reaches_fixtures.py adds up the step limits,
-        # which is why this step has one: about ten REST calls, 15 s each at most.
+        # which is why this step has one. Its REST calls give up after 15 s each;
+        # against a stack that answers, the step takes seconds.
         timeout-minutes: 3
         env:
           KP_FIXTURES_AUTH_HEADER_OUT: ${{ runner.temp }}/nuclei-auth-header.txt
@@ -950,7 +954,9 @@ jobs:
         # requests like the fast pass's (#3281).
         #
         # Step limit 13 min = 60 s settle + 600 s budget + 30 s kill grace +
-        # a minute, so that the runner's verdict always comes first.
+        # a minute, so that the runner's verdict always comes first. The reach
+        # check (#3273) takes from that minute: two metrics reads and a probe of
+        # at most 10 s each, the probe retried twice after 2 s — under 50 s.
         timeout-minutes: 13
         env:
           SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
@@ -962,15 +968,15 @@ jobs:
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
           ls -l required_openapi_params.yaml openapi.json
+          if [[ -z "$TIME_BASED_IDS" ]]; then
+            echo "::error::No time-based template ids — the split step did not finish, so there is nothing this pass could be told to run."
+            exit 1
+          fi
           if [[ ! -s "$NUCLEI_AUTH_HEADER_FILE" ]]; then
             echo "::error::No auth header file from the seeding step — the pass would run without credentials and reach only the 401 gate (#3273); it is not run."
             exit 1
           fi
           tenant_slug="$(jq -er '.tenant_slug' nuclei-openapi-fixtures.json)"
-          if [[ -z "$TIME_BASED_IDS" ]]; then
-            echo "::error::No time-based template ids — the split step did not finish, so there is nothing this pass could be told to run."
-            exit 1
-          fi
           if [[ "$TIME_BASED_RUNNABLE" == "0" ]]; then
             echo "::error title=Every time-based template is suppressed::tests/security/nuclei-suppressions.yaml excludes every time-based template this pass would load ($TIME_BASED_IDS), so it has nothing to scan. Whether a pass that scans nothing may count as finished is a decision NFR-014 §4.3 has not taken; until then it fails here rather than report a surface it did not cover."
             exit 1
@@ -1045,6 +1051,33 @@ jobs:
             --summary "$GITHUB_STEP_SUMMARY" || reach_rc=$?
           if (( scan_rc != 0 )); then exit "$scan_rc"; fi
           exit "$reach_rc"
+
+      # THE FIXTURE TOKEN LEAVES NO TRACE IN THE ARTEFACT (#3273). nuclei writes
+      # the raw request of every match into its JSONL — with `-H`, including the
+      # `Authorization` line — and the SARIF and logs can quote it. The token is
+      # worthless outside this job's stack, but the lane says none reaches the
+      # artefact, so this step replaces it in every file the OpenAPI passes
+      # write, before anything archives or uploads them — and in the HTTP
+      # scan's results too, which never carry it, because every step that reads
+      # one scan's findings reads all of them (test_nuclei_scans_are_bounded.py).
+      # A pass that did not run leaves files that do not exist; they are skipped.
+      - name: Redact the fixture token from the OpenAPI outputs
+        if: always()
+        timeout-minutes: 1
+        env:
+          NUCLEI_AUTH_HEADER_FILE: ${{ runner.temp }}/nuclei-auth-header.txt
+        run: |
+          set -euo pipefail
+          if [[ ! -s "$NUCLEI_AUTH_HEADER_FILE" ]]; then
+            echo "No auth header file: no pass ran with a token, nothing to redact."
+            exit 0
+          fi
+          cd "$GITHUB_WORKSPACE"
+          python3 scripts/security/assert-nuclei-openapi-reach.py redact \
+            --auth-header-file "$NUCLEI_AUTH_HEADER_FILE" \
+            results.jsonl results.sarif \
+            openapi-results.jsonl openapi-results.sarif openapi-errors.jsonl openapi-run.log \
+            openapi-time-results.jsonl openapi-time-results.sarif openapi-time-errors.jsonl openapi-time-run.log
 
       # Same verdict step as the nightly carries, for the same reason and
       # against the same measurement (#1308). Left off the OPENAPI scan

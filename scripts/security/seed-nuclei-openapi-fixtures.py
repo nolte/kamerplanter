@@ -131,7 +131,7 @@ def write_auth_header(path: Path, token: str) -> None:
     """
     if not token or "\r" in token or "\n" in token:
         raise ValueError("access token is empty or spans more than one line")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     os.fchmod(fd, 0o600)
     with os.fdopen(fd, "w") as handle:
         handle.write(f"Authorization: Bearer {token}\n")
@@ -143,31 +143,73 @@ def first_key(items: list[dict]) -> str | None:
     return items[0].get("_key") or items[0].get("key")
 
 
-def register_or_login() -> str:
-    """Idempotent: register the fixture user if it does not exist, then log in."""
+def register_or_login(email: str = EMAIL, display_name: str = DISPLAY_NAME) -> str:
+    """Idempotent: register the user if it does not exist, then log in."""
     try:
         call(
             "POST",
             "/api/v1/auth/register",
-            body={"email": EMAIL, "password": PASSWORD, "display_name": DISPLAY_NAME},
+            body={"email": email, "password": PASSWORD, "display_name": display_name},
         )
-        print(f"register: created {EMAIL}")
+        print(f"register: created {email}")
     except error.HTTPError as exc:
         if exc.code in (400, 409):
-            print(f"register: {EMAIL} already exists (HTTP {exc.code}) — continuing")
+            print(f"register: {email} already exists (HTTP {exc.code}) — continuing")
         else:
             raise
 
     tokens = call(
-        "POST", "/api/v1/auth/login", body={"email": EMAIL, "password": PASSWORD}
+        "POST", "/api/v1/auth/login", body={"email": email, "password": PASSWORD}
     )
     assert isinstance(tokens, dict)
     return tokens["access_token"]
 
 
+#: What nuclei v3.11.1 puts into a string path parameter it has no value for.
+PLACEHOLDER_SLUG = "string"
+PLACEHOLDER_HOLDER_EMAIL = os.environ.get(
+    "KP_PLACEHOLDER_HOLDER_EMAIL", "nuclei-placeholder@kamerplanter.example"
+)
+
+
+def holds_slug(tenants: object, slug: str) -> bool:
+    """Whether a ``GET /api/v1/tenants/`` answer lists a tenant with exactly *slug*."""
+    return isinstance(tenants, list) and any(
+        isinstance(t, dict) and t.get("slug") == slug for t in tenants
+    )
+
+
+def reserve_placeholder_slug() -> None:
+    """Make nuclei's placeholder tenant ``string`` belong to someone else (#3273 review, M-1).
+
+    The lane holds each OpenAPI pass to its answers 2xx on ``/api/v1/t/{tenant_slug}/…``
+    routes. With a valid token the fuzzer can also FOUND a tenant: ``POST
+    /api/v1/tenants`` with nuclei's example body names it ``string``, the slug is
+    derived from the name, and the fixture user becomes its lead. From then on
+    nuclei's placeholder paths ``/api/v1/t/string/…`` answer 2xx too, and a pass
+    that ignored the fixture file would still meet the floor.
+
+    A second user, registered with the display name ``string``, takes that slug
+    for its personal tenant before the scan starts. The slug is unique, so a tenant
+    the fuzzer founds or renames to ``string`` gets ``string-2``; the placeholder
+    paths stay foreign to the fixture user and answer 403. The pass's 2xx then come
+    from the fixture tenant only. The token of this user is never written anywhere.
+    """
+    holder_token = register_or_login(PLACEHOLDER_HOLDER_EMAIL, PLACEHOLDER_SLUG)
+    mask_in_actions_log(holder_token)
+    tenants = call("GET", "/api/v1/tenants/", token=holder_token)
+    if not holds_slug(tenants, PLACEHOLDER_SLUG):
+        raise SystemExit(
+            f"::error::The placeholder tenant slug '{PLACEHOLDER_SLUG}' is not held by "
+            f"{PLACEHOLDER_HOLDER_EMAIL}; the reach check could count nuclei's placeholder paths as reached."
+        )
+    print(f"placeholder slug '{PLACEHOLDER_SLUG}': held by {PLACEHOLDER_HOLDER_EMAIL}")
+
+
 def main() -> int:
     print(f"target: {BASE}")
 
+    reserve_placeholder_slug()
     token = register_or_login()
     mask_in_actions_log(token)
     print("login: ok")

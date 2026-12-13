@@ -19,7 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
-| 1.13 | 2026-12-13 | §2.3/§4.1/§4.3: Der OpenAPI-Scan des Merge-Scans liest seine Fixtures und läuft **authentifiziert** (Betreiberentscheidung 2026-12-13, #3273). `required_openapi_params.yaml` steht in Nucleis `var:`-Form (`name=value`); die flache Map davor las Nuclei v3.11.1 kommentarlos als nichts, jeder Durchgang prüfte den Platzhalter-Tenant `string`. Das Token des Fixture-Nutzers geht per `-H <datei>` mit, weil Nuclei aus dem `BearerAuth`-Schema des Dokuments keinen Header erzeugt; der Scan-Stack stellt Zugriffstoken auf 60 Minuten. Positivkontrolle je Durchgang: 2xx-Antworten auf Tenant-Routen aus dem Request-Zähler des Backends und ein nach dem Durchgang noch gültiges Token. Seeding-Schritt mit eigenem Limit, Job-Limit 55 → 58 Minuten. Messwerte der ersten authentifizierten Läufe: <<MEASURED: Läufe und Kernzahlen>>. |
+| 1.13 | 2026-12-13 | §2.3/§4.1/§4.3: Der OpenAPI-Scan des Merge-Scans liest seine Fixtures und läuft **authentifiziert** (Betreiberentscheidung 2026-12-13, #3273). `required_openapi_params.yaml` steht in Nucleis `var:`-Form (`name=value`); die flache Map davor las Nuclei v3.11.1 kommentarlos als nichts, jeder Durchgang prüfte den Platzhalter-Tenant `string`. Das Token des Fixture-Nutzers geht per `-H <datei>` mit, weil Nuclei aus dem `BearerAuth`-Schema des Dokuments keinen Header erzeugt; der Scan-Stack stellt Zugriffstoken auf 60 Minuten. Positivkontrolle je Durchgang: 2xx-Antworten auf Tenant-Routen aus dem Request-Zähler des Backends und ein nach dem Durchgang noch gültiges Token. Seeding-Schritt mit eigenem Limit, das Token wird aus allen archivierten Ausgaben geschwärzt, Nucleis Platzhalter-Tenant `string` gehört vor dem Scan einem zweiten Nutzer; Job-Limit 55 → 59 Minuten. Messwerte der ersten authentifizierten Läufe: <<MEASURED: Läufe und Kernzahlen>>. |
 | 1.12 | 2026-12-13 | §4.1: Die Vorbedingung für den Einweg-Branch eines Fork-Scans ist genauer gefasst: `gh cache list --ref <ref>` zeigt vor dem Dispatch höchstens Einträge der Push-Läufe mit dem Code von `develop`, nicht „nichts“. Der Lauf von `backend-guards.yml`, den das Anlegen des Branches startet, kann einen setup-uv-Eintrag speichern, wenn der von `develop` verdrängt wurde; die alte Formulierung hätte einen korrekt vorbereiteten Branch als unbrauchbar erscheinen lassen (Nachtrag aus dem Review von #3291, #3273). |
 | 1.11 | 2026-12-13 | §4.1: Ein Dispatch-Scan mit Pull-Request-Nummer läuft nicht mehr auf `develop` oder einem Tag: Job-`if:` plus sichtbarer Abbruch, Aufruf mit `--ref <branch>` statt `--ref develop` (Betreiberentscheidung 2026-12-13, #3289). Bis dahin konnte Code aus dem Pull Request über das Cache-Token des Jobs Einträge im Actions-Cache-Scope von `develop` hinterlegen, die Veröffentlichungs- und Testläufe wiederherstellen — abgeleitet aus der dokumentierten Plattformregel, nicht gemessen. Veröffentlichung (`docker-publish.yml`, `release-publish.yml`) ohne Actions-Cache; Guard-Regeln `untrusted-checkout-default-branch-cache` und `publishing-job-restores-actions-cache`. |
 | 1.10 | 2026-12-13 | §4.1/§4.3: Ein per `workflow_dispatch` mit Pull-Request-Nummer gestarteter Scan lädt **kein SARIF** mehr nach Code Scanning hoch — `report-findings` läuft nur bei `push` —, meldet sich bei Docker Hub nicht an und lehnt eine Nummer ab, die nicht nur aus Ziffern besteht (Betreiberentscheidung 2026-12-13, #3282). Bis dahin ersetzte der Upload die Analyse der Start-Ref (`develop`) mit SARIF, das Code aus dem Pull Request geschrieben hatte. Restpfad über das weiterhin referenzierte `DOCKERHUB_TOKEN` dokumentiert und akzeptiert. Die Aussage aus v1.5, die leeren SARIF-Dateien „nur bei `push`“ schützten die Alerts der Start-Ref, ist zurückgenommen: Die Prüfung läuft in Skripten aus dem Pull Request. |
@@ -462,7 +462,7 @@ jobs:
   nuclei-scan:
     name: Nuclei Scan (fast profile)
     runs-on: ubuntu-latest
-    timeout-minutes: 58
+    timeout-minutes: 59
     permissions:
       contents: read
       security-events: write
@@ -527,7 +527,7 @@ weiter, und der Lauf endet `failure` — nicht `cancelled`.
 
 **MUSS**: Das `timeout-minutes` des Jobs ist die **letzte** Grenze, nicht die
 erste: Es liegt mindestens zehn Minuten über der Summe der Scan-Budgets. Der
-Wert ist **58**: 38 Minuten Budgets, mindestens 48 gefordert; die Schritt-Limits hinter den Budgets summieren sich auf 45 Minuten (10 + 22 + 13), mit der Template-Aufteilung und ihrer Installation auf 50 (+ 3 + 2) und mit dem Fixture-Seeding auf 53 (+ 3, #3273 — es hat ein Limit, weil das Token, das es ausstellt, die Schritte danach überdauern muss, §4.3), sodass auch dann fünf Minuten für Start (gemessen rund 3,5), Urteil, Upload und Teardown bleiben, wenn jeder dieser Schritte bis an sein Limit läuft. Ein `timeout-minutes` an einem
+Wert ist **59**: 38 Minuten Budgets, mindestens 48 gefordert; die Schritt-Limits hinter den Budgets summieren sich auf 45 Minuten (10 + 22 + 13), mit der Template-Aufteilung und ihrer Installation auf 50 (+ 3 + 2) und mit Fixture-Seeding und Token-Schwärzung auf 54 (+ 3 + 1, #3273 — das Seeding hat ein Limit, weil das Token, das es ausstellt, die Schritte danach überdauern muss, §4.3), sodass auch dann fünf Minuten für Start (gemessen rund 3,5), Urteil, Upload und Teardown bleiben, wenn jeder dieser Schritte bis an sein Limit läuft. Ein `timeout-minutes` an einem
 Scan-Schritt liegt mindestens eine Minute **hinter** dessen Budget. Beides hält
 `src/backend/tests/unit/guards/test_nuclei_scans_are_bounded.py`, ebenso, dass
 kein Nuclei-Scan in einem Workflow ohne Budget läuft (begründete Ausnahme: die
@@ -665,7 +665,12 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   liegt unter `$RUNNER_TEMP`, außerhalb des Arbeitsbereichs, den der
   Artefakt-Upload liest, mit Modus 0600; das Token wird im Log maskiert. Fehlt
   die Datei, startet der Durchgang nicht: Nuclei hielte den Pfad sonst für
-  einen Header-Wert und scannte anonym.
+  einen Header-Wert und scannte anonym. Nuclei schreibt die Rohanfrage jedes
+  Treffers samt `Authorization`-Zeile in seine JSONL-Datei; ein eigener Schritt
+  ersetzt das Token in allen Ausgaben der OpenAPI-Durchgänge (Ergebnisse,
+  SARIF, Fehlerprotokolle, Logs), bevor etwas archiviert oder hochgeladen wird.
+  Wert hätte es ohnehin nicht: Es ist mit dem eingecheckten Test-Secret des
+  Stacks signiert und endet mit ihm.
 - Zugriffstoken leben im Scan-Stack **60 Minuten**
   (`ACCESS_TOKEN_EXPIRE_MINUTES` in `docker-compose.security.override.yml`);
   die 15 Minuten der Produktion sind kürzer als der schnelle Durchgang allein.
@@ -678,7 +683,14 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   erreichen die Untergrenze, und das Token antwortet danach auf
   `/api/v1/t/<fixture-tenant>/sites` noch mit 200. Eine 2xx-Antwort dort setzt
   ein gültiges Token **und** einen Tenant voraus, dem der Nutzer angehört — ein
-  Durchgang ohne Token oder auf dem Platzhalter zählt null. Die Kontrolle misst
+  Durchgang ohne Token oder auf dem Platzhalter zählt null. Dafür muss der
+  Platzhalter-Tenant `string`, den Nuclei für einen unaufgelösten
+  Zeichenketten-Pfadparameter einsetzt, **einem anderen** gehören: Mit gültigem
+  Token könnte der Fuzzer über `POST /api/v1/tenants` sonst selbst einen Tenant
+  `string` gründen, und jeder Platzhalterpfad antwortete 2xx. Das Seed-Skript
+  registriert deshalb vor dem Scan einen zweiten Nutzer mit dem Anzeigenamen
+  `string`, dessen persönlicher Tenant den Slug belegt, und bricht ab, wenn er
+  ihn nicht hält; eine spätere Gründung oder Umbenennung erhält `string-2`. Die Kontrolle misst
   auf der Seite des Backends und hängt nicht davon ab, **warum** Nuclei eine
   Eingabe verwirft. Verfehlt ein Durchgang eines von beiden, scheitert sein
   Schritt mit einem Satz, der es sagt, und seine SARIF-Datei wird wie die eines
@@ -693,6 +705,11 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   ein früherer Schritt desselben Jobs schreibt, ist von Basislinie und
   Reach-Prüfung eingerahmt (Untergrenze mindestens 1), und die Tokenlaufzeit
   deckt die Schritt-Limits.
+- Bekannte Lücke: Die Alias-Fixtures `key` (= Durchlauf-Key) und `tenant_key`
+  (= Tenant-Slug) setzen den Wert auch dort ein, wo ein anderer Ressourcentyp
+  gemeint ist; solche Routen antworten 404 oder 403, ihre Handler-Logik bleibt
+  unerreicht. <<MEASURED: 2xx je Routenmuster aus der Reach-Prüfung — welche
+  Tenant-Routen erreicht wurden und welche nicht>>
 - Ein Fuzzer mit gültigem Token kann zustandsändernde Operationen treffen
   (`logout-all`, Löschungen). Vorab wird **nichts** aus dem Dokument gefiltert
   (Betreiberentscheidung 2026-12-13); die Token-Probe nach dem Durchgang zeigt,

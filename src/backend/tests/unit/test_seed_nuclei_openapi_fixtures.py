@@ -167,3 +167,37 @@ def test_the_token_is_masked_only_inside_actions(
     seed.mask_in_actions_log("other")
 
     assert capsys.readouterr().out == "::add-mask::eyJ.token.sig\n"
+
+
+# --- nuclei's placeholder tenant belongs to someone else ------------------------
+
+
+def test_the_placeholder_slug_is_what_nuclei_puts_into_a_string_path(seed: ModuleType) -> None:
+    """Measured 2026-12-13 with nuclei v3.11.1: an unresolved string path parameter becomes ``string``."""
+    assert seed.PLACEHOLDER_SLUG == "string"
+
+
+@pytest.mark.parametrize(
+    ("tenants", "held"),
+    [
+        ([{"slug": "string", "name": "string"}], True),
+        ([{"slug": "string-2"}, {"slug": "nuclei-fixture"}], False),
+        ([], False),
+        ({"slug": "string"}, False),
+    ],
+    ids=["held", "suffixed-only", "none", "not-a-list"],
+)
+def test_the_reservation_is_checked_by_exact_slug(seed: ModuleType, tenants: object, held: bool) -> None:
+    assert seed.holds_slug(tenants, "string") is held
+
+
+def test_a_header_file_that_is_a_symlink_is_not_followed(seed: ModuleType, tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("untouched\n")
+    link = tmp_path / "auth-header.txt"
+    link.symlink_to(elsewhere)
+
+    with pytest.raises(OSError):
+        seed.write_auth_header(link, "eyJ.token.sig")
+
+    assert elsewhere.read_text() == "untouched\n"

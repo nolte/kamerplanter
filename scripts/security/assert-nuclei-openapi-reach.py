@@ -15,7 +15,13 @@ listener — before a pass (``snapshot``) and after it (``check``):
 * **reach** — the 2xx answers on routes under ``/api/v1/t/{tenant_slug}/``
   between the two snapshots must reach ``--min-tenant-2xx``. Such an answer
   needs a token the backend accepts AND a tenant slug the caller belongs to, so
-  an unauthenticated pass and a pass on a placeholder slug both count zero.
+  an unauthenticated pass and a pass on a placeholder slug both count zero —
+  provided nuclei's placeholder slug ``string`` belongs to someone else. The
+  seed script makes sure of that before the scan (``reserve_placeholder_slug``):
+  a fuzzer with a valid token could otherwise found a tenant named ``string``
+  and turn every placeholder path into a 2xx. The baseline of the time-based
+  pass is taken after its settle loop; answers the backend still owed the fast
+  pass after that would count for the time-based pass.
   Measured on the backend side, it does not depend on WHY nuclei dropped an
   input — a later nuclei that ignores the file or the header in a new way fails
   here as well.
@@ -37,6 +43,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import time
 from collections.abc import Iterable
 from pathlib import Path
 from urllib import error, request
@@ -112,12 +119,34 @@ def read_header_file(path: Path) -> dict[str, str]:
 def fetch(
     url: str, headers: dict[str, str] | None = None, timeout: float = 10.0
 ) -> tuple[int, str]:
+    """``(status, body)``; ``(0, reason)`` when no HTTP answer came (refused, timed out, reset)."""
     req = request.Request(url, headers=headers or {}, method="GET")
     try:
         with request.urlopen(req, timeout=timeout) as resp:
             return resp.status, resp.read().decode(errors="replace")
     except error.HTTPError as exc:
         return exc.code, ""
+    except (error.URLError, OSError) as exc:
+        return 0, f"{type(exc).__name__}: {getattr(exc, 'reason', exc)}"
+
+
+def probe(
+    url: str, headers: dict[str, str], attempts: int = 3, pause: float = 2.0
+) -> int:
+    """The probe's status, retried while no HTTP answer comes.
+
+    Right after the fast pass the backend may still be working off a queue (#3284
+    measured 9.6 s in front of the application); one timeout is not a revoked
+    token. A 401 or 403 is an answer and is not retried.
+    """
+    status = 0
+    for attempt in range(attempts):
+        status, _ = fetch(url, headers)
+        if status != 0:
+            return status
+        if attempt + 1 < attempts:
+            time.sleep(pause)
+    return status
 
 
 def _say(lines: Iterable[str], summary: Path | None) -> None:
@@ -134,7 +163,7 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
     status, body = fetch(args.metrics_url)
     if status != 200:
         print(
-            f"::error title={args.label}: no metrics baseline::{args.metrics_url} answered {status}."
+            f"::error title={args.label}: no metrics baseline::{args.metrics_url} answered {status or body}."
         )
         return 2
     Path(args.out).write_text(body)
@@ -153,7 +182,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     status, body = fetch(args.metrics_url)
     if status != 200:
         print(
-            f"::error title={args.label}: no metrics after the pass::{args.metrics_url} answered {status}."
+            f"::error title={args.label}: no metrics after the pass::{args.metrics_url} answered {status or body}."
         )
         return 2
     ok, unauthorised, total = tenant_counts(
@@ -165,7 +194,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         print(f"::error title={args.label}: no auth header::{exc}")
         return 2
-    probe_status, _ = fetch(args.base_url.rstrip("/") + args.probe_path, headers)
+    probe_status = probe(args.base_url.rstrip("/") + args.probe_path, headers)
 
     failed = False
     lines = [
@@ -188,9 +217,10 @@ def cmd_check(args: argparse.Namespace) -> int:
         failed = True
         lines.append(
             f"::error title={args.label} ended without a working token::"
-            f"The fixture user's token answered {probe_status} on {args.probe_path} after the pass "
-            "(expected 200). The token expired, or the scan revoked it or removed the fixture tenant, so part "
-            "of the pass ran without credentials."
+            f"The fixture user's token answered {probe_status or 'nothing (3 attempts)'} on "
+            f"{args.probe_path} after the pass (expected 200). The token expired, or the scan revoked it "
+            "or removed the fixture tenant, so part of the pass ran without credentials — or the backend "
+            "no longer answers."
         )
     if not failed:
         lines.append(
@@ -198,6 +228,50 @@ def cmd_check(args: argparse.Namespace) -> int:
         )
     _say(lines, summary)
     return 1 if failed else 0
+
+
+def redact_files(token: str, paths: Iterable[Path]) -> dict[Path, int]:
+    """Replace *token* in each existing file; ``path -> replacements``. Missing files are skipped."""
+    if not token:
+        raise ValueError("empty token")
+    needle = token.encode()
+    done: dict[Path, int] = {}
+    for path in paths:
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        count = data.count(needle)
+        if count:
+            path.write_bytes(data.replace(needle, b"<redacted>"))
+        done[path] = count
+    return done
+
+
+def cmd_redact(args: argparse.Namespace) -> int:
+    """Take the fixture user's token out of what the scan wrote (#3273 review, L-1).
+
+    nuclei puts the raw request of every match into its JSONL, and with ``-H`` that
+    request carries the ``Authorization`` line. The token is worthless outside the
+    stack (it is signed with the stack's committed test secret, and the stack is
+    gone when the job ends), but the lane says no token reaches the artefact, so
+    that has to be true of every file the artefact archives.
+    """
+    try:
+        headers = read_header_file(Path(args.auth_header_file))
+    except (OSError, ValueError) as exc:
+        print(f"::error title=Token redaction: no auth header::{exc}")
+        return 2
+    value = headers.get("Authorization", "")
+    token = value.split(" ", 1)[1].strip() if " " in value else value.strip()
+    if not token:
+        print(
+            "::error title=Token redaction: no token::The header file holds no Authorization value."
+        )
+        return 2
+    done = redact_files(token, [Path(p) for p in args.files])
+    for path, count in done.items():
+        print(f"redact: {path} — {count} occurrence(s) replaced")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -220,6 +294,11 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--label", required=True)
     check.add_argument("--summary")
     check.set_defaults(func=cmd_check)
+
+    red = sub.add_parser("redact", help="replace the token in the scan's output files")
+    red.add_argument("--auth-header-file", required=True)
+    red.add_argument("files", nargs="+")
+    red.set_defaults(func=cmd_redact)
 
     args = parser.parse_args(argv)
     if getattr(args, "min_tenant_2xx", 1) < 1:
