@@ -40,6 +40,13 @@ checker = load_repo_script("check_untrusted_checkout_permissions")
 
 WRITE_RULE = "untrusted-checkout-write-permission"
 CREDENTIAL_RULE = "untrusted-checkout-persists-credentials"
+SECRET_RULE = "untrusted-checkout-secret"
+SARIF_RULE = "untrusted-checkout-sarif-upload"
+
+#: The ref expression both post-merge scan workflows use (#3282).
+DISPATCH_REF = (
+    "${{ github.event.inputs.pull_request && format('refs/pull/{0}/merge', github.event.inputs.pull_request) || '' }}"  # noqa: E501
+)
 
 
 @pytest.fixture
@@ -418,6 +425,432 @@ class TestTheRatchet:
         live = {(site.workflow, site.job, scope) for site in checker.survey(scan_root) for scope in site.write_scopes}
         stale = sorted(key for key in checker.KNOWN_EXCEPTIONS if key not in live)
         assert stale == [], f"KNOWN_EXCEPTIONS entries with no matching site: {stale}"
+
+    def test_every_recorded_secret_exception_names_a_reference_that_still_exists(self) -> None:
+        scan_root = checker.REPO_ROOT / checker.DEFAULT_SCAN_ROOT
+        if not scan_root.is_dir():  # pragma: no cover - outside a full checkout
+            pytest.skip("no .github/workflows in this checkout")
+        live = {(site.workflow, site.job, name) for site in checker.survey(scan_root) for name in site.ungated_secrets}
+        stale = sorted(key for key in checker.KNOWN_SECRET_EXCEPTIONS if key not in live)
+        assert stale == [], f"KNOWN_SECRET_EXCEPTIONS entries with no matching reference: {stale}"
+
+
+#: #3282's shape: a secret step, then a checkout of a pull-request ref. `__IF__` is
+#: replaced by the login step's `if:` line (or nothing), `__REF__` by the ref.
+SECRET_WORKFLOW = """\
+name: Scan
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        type: string
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Log in to Docker Hub
+__IF__        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: actions/checkout@v7
+        with:
+          ref: __REF__
+          persist-credentials: false
+      - run: ./scripts/scan.sh
+"""
+
+
+def _secret_workflow(login_if: str | None, *, ref: str = DISPATCH_REF) -> str:
+    gate = f"        if: {login_if}\n" if login_if is not None else ""
+    return SECRET_WORKFLOW.replace("__IF__", gate).replace("__REF__", ref)
+
+
+#: The ref spellings no `if:` can separate from the pull-request case.
+INSEPARABLE_REFS = [
+    pytest.param("${{ github.head_ref }}", id="head_ref"),
+    pytest.param("${{ github.event.pull_request.head.sha }}", id="pull_request.head.sha"),
+    pytest.param("refs/pull/7/merge", id="literal-refs-pull"),
+    pytest.param(
+        "${{ format('refs/pull/{0}/merge', github.event.pull_request.number) }}",
+        id="refs-pull-from-event-number",
+    ),
+    pytest.param(
+        "${{ github.event.inputs.pull_request && format('refs/pull/{0}/merge', "
+        "github.event.inputs.pull_request) || github.head_ref }}",
+        id="input-with-head_ref-fallback",
+    ),
+]
+
+
+class TestTheSecretRule:
+    """Rule 3: a secret in a job that checks out an explicit pull-request ref (#3282)."""
+
+    def test_the_literal_shape_from_3282(self, build_workflows: Callable[..., Path]) -> None:
+        """The fork gate is constant-true on a workflow with no `pull_request` trigger."""
+        root = build_workflows(scan=_secret_workflow("github.event.pull_request.head.repo.fork != true"))
+        findings = checker.collect(root)
+        assert [f.rule for f in findings] == [SECRET_RULE]
+        text = (root / "scan.yml").read_text(encoding="utf-8").splitlines()
+        assert "secrets.DOCKERHUB_TOKEN" in text[findings[0].line - 1]
+        assert "github.event.inputs.pull_request == ''" in findings[0].message
+
+    def test_an_ungated_secret_step(self, build_workflows: Callable[..., Path]) -> None:
+        root = build_workflows(scan=_secret_workflow(None))
+        assert _rules(root) == [SECRET_RULE]
+
+    @pytest.mark.parametrize(
+        "gate",
+        [
+            "github.event.inputs.pull_request == ''",
+            "${{ github.event.inputs.pull_request == '' }}",
+            # A bare `!` or `'` would open a YAML tag or string, so GitHub (and
+            # this test) need the `${{ }}` wrapper for these spellings.
+            "${{ '' == github.event.inputs.pull_request }}",
+            "${{ !github.event.inputs.pull_request }}",
+            "${{ ! github.event.inputs.pull_request }}",
+            "inputs.pull_request == ''",
+            "${{ !inputs.pull_request }}",
+            "${{ !(github.event.inputs.pull_request) }}",
+            "always() && github.event.inputs.pull_request == ''",
+            "(github.event.inputs.pull_request == '' && success())",
+            "GitHub.Event.Inputs.Pull_Request == ''",
+        ],
+    )
+    def test_a_step_gated_on_the_input_being_empty(self, build_workflows: Callable[..., Path], gate: str) -> None:
+        """The repaired shape: the login runs only when no pull-request ref is checked out."""
+        root = build_workflows(scan=_secret_workflow(gate))
+        assert _rules(root) == []
+
+    @pytest.mark.parametrize(
+        "gate",
+        [
+            pytest.param("github.event.inputs.pull_request != ''", id="selects-the-dangerous-case"),
+            pytest.param("github.event.inputs.pull_request", id="truthy-input"),
+            pytest.param("github.event.inputs.pull_request == '' || always()", id="disjunction"),
+            pytest.param("always() || github.event.inputs.pull_request == ''", id="disjunction-reversed"),
+            pytest.param("github.event.inputs.other == ''", id="a-different-input"),
+            pytest.param("github.event.inputs.pull_request_number == ''", id="a-longer-name"),
+            pytest.param("contains(github.event.inputs.pull_request, '')", id="mentions-it-in-a-call"),
+            pytest.param("github.event_name == 'push'", id="event-gate-is-not-rule-3s-gate"),
+        ],
+    )
+    def test_a_gate_that_mentions_the_input_but_does_not_require_it_empty(
+        self, build_workflows: Callable[..., Path], gate: str
+    ) -> None:
+        root = build_workflows(scan=_secret_workflow(gate))
+        assert _rules(root) == [SECRET_RULE]
+
+    @pytest.mark.parametrize("ref", INSEPARABLE_REFS)
+    def test_a_ref_no_if_can_separate_is_always_red(self, build_workflows: Callable[..., Path], ref: str) -> None:
+        """The input gate is in place, but the ref is not (only) built from the input."""
+        root = build_workflows(scan=_secret_workflow("github.event.inputs.pull_request == ''", ref=ref))
+        assert _rules(root) == [SECRET_RULE]
+        assert "no `if:` can separate" in _messages(root)
+
+    def test_a_run_block_that_fetches_the_pull_request_is_inseparable(
+        self, build_workflows: Callable[..., Path]
+    ) -> None:
+        root = build_workflows(
+            lane="""
+            name: Lane
+            on:
+              workflow_dispatch:
+                inputs:
+                  pull_request:
+                    type: string
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                permissions:
+                  contents: read
+                steps:
+                  - run: gh pr checkout "$PR"
+                    env:
+                      PR: ${{ github.event.inputs.pull_request }}
+                  - if: github.event.inputs.pull_request == ''
+                    run: ./publish.sh
+                    env:
+                      TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+            """
+        )
+        assert _rules(root) == [SECRET_RULE]
+
+    def test_a_secret_step_after_the_checkout_is_no_better(self, build_workflows: Callable[..., Path]) -> None:
+        root = build_workflows(
+            scan=SECRET_WORKFLOW.replace("__IF__", "        if: github.event.inputs.pull_request == ''\n")
+            .replace("__REF__", DISPATCH_REF)
+            .replace(
+                "      - run: ./scripts/scan.sh\n",
+                "      - run: ./scripts/scan.sh\n        env:\n          API_KEY: ${{ secrets.SCAN_KEY }}\n",
+            )
+        )
+        assert _rules(root) == [SECRET_RULE]
+        assert "`secrets.SCAN_KEY`" in _messages(root)
+        assert "DOCKERHUB_TOKEN" not in _messages(root)
+
+    @pytest.mark.parametrize(
+        "reference",
+        [
+            pytest.param('echo "${{ secrets.TOKEN }}" | docker login --password-stdin', id="in-run-text"),
+            pytest.param("# ${{ secrets.TOKEN }} is substituted even in a comment", id="in-a-shell-comment"),
+            pytest.param("echo '${{ secrets['TOKEN'] }}'", id="index-spelling"),
+            pytest.param("echo '${{ toJSON(secrets) }}'", id="whole-context"),
+        ],
+    )
+    def test_every_spelling_of_the_secret_context(self, build_workflows: Callable[..., Path], reference: str) -> None:
+        root = build_workflows(
+            scan=_secret_workflow("github.event.inputs.pull_request == ''").replace(
+                "      - run: ./scripts/scan.sh\n", f"      - run: |\n          {reference}\n"
+            )
+        )
+        assert _rules(root) == [SECRET_RULE]
+
+    @pytest.mark.parametrize(
+        "block",
+        [
+            pytest.param("    env:\n      TOKEN: ${{ secrets.TOKEN }}\n", id="job-env"),
+            pytest.param(
+                "    services:\n      db:\n        image: private/db\n        credentials:\n"
+                "          username: me\n          password: ${{ secrets.REGISTRY }}\n",
+                id="service-credentials",
+            ),
+            pytest.param("    secrets: inherit\n", id="secrets-inherit"),
+        ],
+    )
+    def test_a_job_level_secret_cannot_be_gated_per_step(
+        self, build_workflows: Callable[..., Path], block: str
+    ) -> None:
+        workflow = _secret_workflow("github.event.inputs.pull_request == ''").replace(
+            "    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n" + block
+        )
+        root = build_workflows(scan=workflow)
+        assert _rules(root) == [SECRET_RULE]
+        assert "job-level" in _messages(root)
+
+    def test_a_workflow_level_env_secret(self, build_workflows: Callable[..., Path]) -> None:
+        workflow = _secret_workflow("github.event.inputs.pull_request == ''").replace(
+            "permissions:\n  contents: read\njobs:",
+            "env:\n  TOKEN: ${{ secrets.TOKEN }}\npermissions:\n  contents: read\njobs:",
+        )
+        root = build_workflows(scan=workflow)
+        assert _rules(root) == [SECRET_RULE]
+        assert "workflow-level" in _messages(root)
+
+    def test_a_job_gated_as_a_whole_may_read_secrets(self, build_workflows: Callable[..., Path]) -> None:
+        """A job whose `if:` requires the input empty never checks out the pull request."""
+        workflow = _secret_workflow(None).replace(
+            "    runs-on: ubuntu-latest\n",
+            "    if: github.event.inputs.pull_request == ''\n    runs-on: ubuntu-latest\n"
+            "    env:\n      TOKEN: ${{ secrets.TOKEN }}\n",
+        )
+        root = build_workflows(scan=workflow)
+        assert _rules(root) == []
+
+    def test_a_secret_in_a_job_without_the_checkout(self, build_workflows: Callable[..., Path]) -> None:
+        """The report job reads the secret; the scan job, which holds the tree, does not."""
+        workflow = _secret_workflow("github.event.inputs.pull_request == ''") + (
+            "  report:\n    needs: scan\n    runs-on: ubuntu-latest\n    steps:\n"
+            "      - run: ./notify.sh\n        env:\n          HOOK: ${{ secrets.HOOK }}\n"
+        )
+        root = build_workflows(scan=workflow)
+        assert _rules(root) == []
+
+    @pytest.mark.parametrize(
+        "run",
+        [
+            pytest.param('echo "decrypt secrets.yaml"', id="prose-outside-an-expression"),
+            pytest.param("echo '${{ format('secrets.{0}', 'x') }}'", id="inside-a-string-literal"),
+            pytest.param("echo '${{ github.secrets_dir }}'", id="a-longer-identifier"),
+        ],
+    )
+    def test_text_that_only_looks_like_a_secret(self, build_workflows: Callable[..., Path], run: str) -> None:
+        root = build_workflows(
+            scan=_secret_workflow("github.event.inputs.pull_request == ''").replace(
+                "      - run: ./scripts/scan.sh\n", f"      - run: |\n          {run}\n"
+            )
+        )
+        assert _rules(root) == []
+
+    def test_a_pull_request_trigger_checkout_is_not_rule_3s_shape(self, build_workflows: Callable[..., Path]) -> None:
+        """Without an explicit ref the platform withholds secrets from forks itself."""
+        root = build_workflows(
+            lane="""
+            name: Lane
+            on:
+              pull_request:
+            permissions:
+              contents: read
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - if: github.event.pull_request.head.repo.fork != true
+                    uses: docker/login-action@v4
+                    with:
+                      password: ${{ secrets.DOCKERHUB_TOKEN }}
+                  - uses: actions/checkout@v7
+            """
+        )
+        assert _rules(root) == []
+
+    def test_an_exception_silences_exactly_its_own_secret(
+        self, build_workflows: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setitem(checker.KNOWN_SECRET_EXCEPTIONS, ("scan.yml", "scan", "DOCKERHUB_TOKEN"), "measured")
+        root = build_workflows(scan=_secret_workflow(None))
+        assert _rules(root) == []
+        root = build_workflows(
+            scan=_secret_workflow(None).replace(
+                "      - run: ./scripts/scan.sh\n",
+                "      - run: ./scripts/scan.sh\n        env:\n          KEY: ${{ secrets.OTHER }}\n",
+            )
+        )
+        assert _rules(root) == [SECRET_RULE]
+        assert "`secrets.OTHER`" in _messages(root)
+
+    def test_list_names_the_ungated_secret(
+        self, build_workflows: Callable[..., Path], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = build_workflows(scan=_secret_workflow(None))
+        assert checker.main(["--scan-root", str(root), "--list"]) == checker.EXIT_FINDINGS
+        assert "scan.yml: job `scan` [explicit-ref] — no write scope; ungated secret(s): DOCKERHUB_TOKEN" in (
+            capsys.readouterr().out
+        )
+
+
+#: A scan job that checks out the pull request, and a report job that uploads
+#: SARIF. `__JOB_IF__` / `__STEP_IF__` are the report job's and the upload's gates.
+SARIF_WORKFLOW = """\
+name: Scan
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        type: string
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: __REF__
+          persist-credentials: false
+      - run: ./scripts/scan.sh > results.sarif
+  report-findings:
+    needs: scan
+    if: __JOB_IF__
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Upload SARIF to Code Scanning
+        if: __STEP_IF__
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: results.sarif
+"""
+
+
+def _sarif_workflow(*, job_if: str = "always()", step_if: str = "always()", ref: str = DISPATCH_REF) -> str:
+    return SARIF_WORKFLOW.replace("__JOB_IF__", job_if).replace("__STEP_IF__", step_if).replace("__REF__", ref)
+
+
+class TestTheSarifRule:
+    """Rule 4: a Code Scanning upload in a workflow that checks out pull-request code (#3282)."""
+
+    def test_the_literal_shape_from_3282(self, build_workflows: Callable[..., Path]) -> None:
+        root = build_workflows(scan=_sarif_workflow(step_if="always() && hashFiles('results.sarif') != ''"))
+        findings = checker.collect(root)
+        assert [f.rule for f in findings] == [SARIF_RULE]
+        text = (root / "scan.yml").read_text(encoding="utf-8").splitlines()
+        assert "upload-sarif" in text[findings[0].line - 1]
+
+    @pytest.mark.parametrize(
+        ("job_if", "step_if"),
+        [
+            pytest.param("always() && github.event_name == 'push'", "always()", id="job-gate"),
+            pytest.param("always()", "github.event_name == 'push' && hashFiles('results.sarif') != ''", id="step-gate"),
+            pytest.param("always()", "${{ 'push' == github.event_name }}", id="reversed-spelling"),
+            pytest.param("${{ always() && github.event_name == 'push' }}", "always()", id="wrapped"),
+        ],
+    )
+    def test_an_upload_gated_on_push(self, build_workflows: Callable[..., Path], job_if: str, step_if: str) -> None:
+        root = build_workflows(scan=_sarif_workflow(job_if=job_if, step_if=step_if))
+        assert _rules(root) == []
+
+    def test_an_upload_gated_on_the_input_being_empty(self, build_workflows: Callable[..., Path]) -> None:
+        """No pull request named: the run scanned the dispatch ref's own code."""
+        root = build_workflows(scan=_sarif_workflow(step_if="always() && github.event.inputs.pull_request == ''"))
+        assert _rules(root) == []
+
+    @pytest.mark.parametrize("ref", INSEPARABLE_REFS)
+    def test_the_input_gate_does_not_help_an_inseparable_ref(
+        self, build_workflows: Callable[..., Path], ref: str
+    ) -> None:
+        root = build_workflows(scan=_sarif_workflow(step_if="github.event.inputs.pull_request == ''", ref=ref))
+        assert _rules(root) == [SARIF_RULE]
+        root = build_workflows(scan=_sarif_workflow(step_if="github.event_name == 'push'", ref=ref))
+        assert _rules(root) == []
+
+    @pytest.mark.parametrize(
+        "step_if",
+        [
+            pytest.param("github.event_name != 'pull_request'", id="excludes-another-event"),
+            pytest.param("always() || github.event_name == 'push'", id="disjunction"),
+            pytest.param(
+                "github.event_name == 'push' || github.event_name == 'workflow_dispatch'", id="push-or-dispatch"
+            ),
+            pytest.param("contains(github.event_name, 'push')", id="contains"),
+            pytest.param("github.event.inputs.pull_request != ''", id="input-not-empty"),
+            pytest.param("github.ref == 'refs/heads/develop'", id="ref-gate-a-dispatch-passes"),
+        ],
+    )
+    def test_a_gate_that_does_not_require_push(self, build_workflows: Callable[..., Path], step_if: str) -> None:
+        root = build_workflows(scan=_sarif_workflow(step_if=step_if))
+        assert _rules(root) == [SARIF_RULE]
+
+    def test_a_workflow_without_a_pull_request_checkout_may_upload(self, build_workflows: Callable[..., Path]) -> None:
+        """The nightly scans what it was dispatched on; its upload is its own ref's analysis."""
+        root = build_workflows(scan=_sarif_workflow(ref="${{ github.sha }}"))
+        assert _rules(root) == []
+
+    def test_analyze_uploads_unless_told_not_to(self, build_workflows: Callable[..., Path]) -> None:
+        analyze = _sarif_workflow().replace("github/codeql-action/upload-sarif@v4", "github/codeql-action/analyze@v4")
+        assert _rules(build_workflows(scan=analyze)) == [SARIF_RULE]
+        quiet = analyze.replace("          sarif_file: results.sarif\n", "          upload: never\n")
+        assert _rules(build_workflows(scan=quiet)) == []
+
+    def test_a_composite_action_that_uploads_on_the_jobs_behalf(
+        self, build_workflows: Callable[..., Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        action_dir = tmp_path / ".github" / "actions" / "publish"
+        action_dir.mkdir(parents=True)
+        (action_dir / "action.yml").write_text(
+            "name: Publish\nruns:\n  using: composite\n  steps:\n"
+            "    - uses: github/codeql-action/upload-sarif@v4\n      with:\n        sarif_file: results.sarif\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(checker, "REPO_ROOT", tmp_path)
+        workflow = _sarif_workflow().replace(
+            "        uses: github/codeql-action/upload-sarif@v4\n        with:\n          sarif_file: results.sarif\n",
+            "        uses: ./.github/actions/publish\n",
+        )
+        root = build_workflows(scan=workflow)
+        assert _rules(root) == [SARIF_RULE]
 
 
 class TestTheSurveyIsNotVacuous:

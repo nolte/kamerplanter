@@ -115,5 +115,16 @@ P1 → P2 → P3, then the security-briefed diff review.
 | Finding | Source | Outcome | Reproduction | Issue |
 |---|---|---|---|---|
 | ZAP post-merge has the same login-before-pull-request-checkout shape | acquire (class sweep, `git grep refs/pull/`) | in plan (P3) | `security-zap-postmerge.yml:210-223` | #3282 |
+| H1 wider: PR-tree scripts write the SARIF files, so a dispatch can close or fabricate develop alerts without a real match | P1 (`cicd-pipeline-reviewer`) | in plan (P3, same repair) | `security-nuclei-postmerge.yml:497,685,788,886` run from the PR tree; uploads `:1031-1055` | none |
+| `report-findings` should be job-gated on `push` (as ZAP `:418`), not three step gates | P1 | fixed directly (P3) | `security-nuclei-postmerge.yml:1003` `if: always()`; ZAP `:418` | none |
+| existing required guard `scripts/check_untrusted_checkout_permissions.py` has no secret rule; P2 extends it instead of a new test file | P1 | fixed directly (P2, touched file changed) | `scripts/check_untrusted_checkout_permissions.py:15-30`, rules 1-2 only | none |
+| comments claim "only on a push" for gates that run inside the PR-controlled scan job | P1 | fixed directly (P3) | `security-nuclei-postmerge.yml:637-640, 862-865` | none |
+| `pull_request` dispatch input unvalidated (newline into `GITHUB_OUTPUT`) | P1 | fixed directly (P3, `^[0-9]+$` check) | `security-nuclei-postmerge.yml:323,343`; `security-zap-postmerge.yml:223,242` | none |
+| skipped login step still references the secret, so the runner receives it; criterion 2 literally needs the PR scan in a job without the reference | P1 (derived, not measured) | operator decision 2026-12-13: accept and document the residual path; the guard requires the login to be skipped when the input is set | `security-nuclei-postmerge.yml:315`, `security-zap-postmerge.yml:215` | none |
+| constant-true fork gate in nightly/lane workflows without a `pull_request` trigger | P1 | dismissed (suggestion; no PR code runs there) | `security-nuclei-nightly.yml:49` etc. | none |
+| `pull_request` trigger + Docker token in `docker-lint-build.yml`, `e2e-smoke.yml` | P1 | dismissed (platform withholds secrets from forks; fork gate effective) | `docker-lint-build.yml:206`, `e2e-smoke.yml:183` | none |
 
 ## Dispatch log
+
+- 2026-12-13 P1 dispatched to nolte-shared:cicd-pipeline-reviewer — H1 and H2 confirmed in both workflows; only N:323 and Z:223 check out an input-derived ref (13-file sweep); 2 critical, 3 warning, 4 suggestion; one finding needs an operator decision.
+- 2026-12-13 P2 dispatched to fullstack-developer (project agent; plan named unit-test-generator for a new test file, P1 moved the guard into the existing script, so a code-writing specialist) — rules 3 `untrusted-checkout-secret` and 4 `untrusted-checkout-sarif-upload` added to `scripts/check_untrusted_checkout_permissions.py`; red on exactly 5 sites at the unchanged workflows (N:315, N:1033/1040/1052, Z:215), green on a simulated repair; 81 tests pass; mutation probe 30/14/27 failures. Deviation accepted: rule 4 also accepts the input-empty gate when every explicit ref is input-built.
