@@ -401,12 +401,17 @@ und Compose-Dateien. Deshalb gilt für ihn:
   Push-Läufe mit Secrets (`backend-guards.yml` läuft auf jedem Branch). Für den
   Aufruf heißt das: `<branch>` ist der Head-Branch des Pull Requests, wenn er
   in diesem Repository liegt (sein Autor bestimmt dort ohnehin, was läuft).
-  Für einen Fork ist es ein **frischer Einweg-Branch** `scan/pr-<nummer>` von
-  `develop`: einmal dispatchen, danach Branch und seine Caches löschen
-  (`gh cache delete` je Eintrag der Ref), nie wieder darauf pushen. Code aus
+  Für einen Fork ist es ein **frischer Einweg-Branch** `scan/pr-<nummer>-<suffix>`
+  von `develop`, mit neuem Suffix je Scan (`gh cache list --ref <ref>` ist vor
+  dem Dispatch leer). Das Anlegen ist ein Push und startet `backend-guards.yml`
+  und `build-static-tests.yaml` mit dem Code von `develop`: erst dispatchen,
+  wenn diese Läufe beendet sind, danach keinen Lauf auf dem Branch erneut
+  starten; am Ende zuerst die Caches löschen
+  (`gh cache delete --all --ref refs/heads/<branch>`), dann den Branch.
+  Nuclei und ZAP dürfen auf demselben Branch dispatcht werden. Code aus
   einem Fork **darf nicht** auf einen Branch dieses Repositorys geschoben
   werden. Der Dispatch verwendet die Workflow-Datei von `<branch>`: Ein Branch
-  von vor #3289 und jeder Tag tragen das Gate nicht — dieser Restpfad
+  oder Tag von vor #3289 trägt das Gate nicht — dieser Restpfad
   (Bedienfehler mit `actions: write`) ist dokumentiert, nicht technisch
   geschlossen.
   `scripts/check_untrusted_checkout_permissions.py` (Regel

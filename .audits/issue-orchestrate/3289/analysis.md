@@ -66,7 +66,7 @@ Precondition: `actions: write` to dispatch — but the path exists to scan untru
 
 | Option | Change | Closes AC? | Trade-off |
 |---|---|---|---|
-| A (core) | job-level `if:` conjunct `(github.event.inputs.pull_request == '' \|\| (startsWith(github.ref, 'refs/heads/') && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)))`; invocation `--ref <non-default branch>` | yes | dispatch uses that ref's workflow file; same-repo PR `--ref <head-branch>`; fork PR via dedicated `scan/dispatch` branch kept at develop (never push fork code to a repo branch: `backend-guards.yml` `push:` all branches has secrets) |
+| A (core) | job-level `if:` conjunct `(github.event.inputs.pull_request == '' \|\| (startsWith(github.ref, 'refs/heads/') && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)))`; invocation `--ref <non-default branch>` | yes | dispatch uses that ref's workflow file; same-repo PR `--ref <head-branch>`; fork PR via a single-use `scan/pr-<n>` branch (dispatch once, then delete branch and its caches; changed after diff review F1) (never push fork code to a repo branch: `backend-guards.yml` `push:` all branches has secrets) |
 | B (defence in depth) | no `type=gha` in docker-publish, no `enable-cache` in release-publish | partially (artefacts only) | cold builds, time not measured; matches "no caching in release builds"/SLSA L3 |
 | E | drop `pull_request` input | yes | reverses #1607/#3282 decision |
 | F | separate job without cache reach | not possible | runtime token per job, no permission key |
@@ -114,7 +114,7 @@ P1 → P2 → P4 ; P3 independent (option B).
 ## Risks
 
 - Develop scope may already be poisoned by past dispatch scans → one-off purge (operator).
-- Fork procedure could tempt pushing fork code to a repo branch → NFR forbids it, `scan/dispatch` procedure.
+- Fork procedure could tempt pushing fork code to a repo branch → NFR forbids it, single-use `scan/pr-<n>` procedure (F1).
 - Guard parser handles conjuncts only → allow-list of exact disjunction shapes.
 - Security-sensitive path: `nolte-engineering:code-security-reviewer` scoping + security-briefed independent diff review before committed-locally.
 
@@ -126,14 +126,37 @@ P1 → P2 → P4 ; P3 independent (option B).
 4. One-off develop cache purge.
 5. Requirements-gate override (issue AC as source) and confirmation of `security` class.
 
+## Gate decision (operator, 2026-12-13)
+
+Option A + B approved; visible `::error` and tag exclusion as recommended; requirements-elicit override (issue AC as source); class `security` confirmed; one-off develop cache purge after merge is an operator action run by the main session.
+
 ## Findings
 
 | Finding | Source | Outcome | Reproduction | Issue |
 |---|---|---|---|---|
-| Documented invocation targets `--ref develop` | acquire | in scope P1/P4 | `grep -rn "pull_request=<"` | #3289 |
-| `release-publish.yml:99` restores develop uv cache | acquire | in scope P3 | `grep -n enable-cache .github/workflows/*.yml` | #3289 |
-| Cache write without memdump via PR composite action | analysis | established (docs + code) | nuclei:488, zap:318 | #3289 |
+| Documented invocation targets `--ref develop` | acquire | fixed directly (P1/P4) | `grep -rn "pull_request=<"` | #3289 |
+| `release-publish.yml:99` restored develop uv cache; setup-uv default `enable-cache: auto` | acquire | fixed directly (P3, explicit `false`) | `grep -n enable-cache .github/workflows/*.yml` | #3289 |
+| Cache write without memdump via PR composite action | analysis | fixed directly (P1 gate, P2 rule 5) | nuclei:488, zap:318 | #3289 |
+| e2e-nightly `e2e` (`checks: write`) restores gha via compose overlay | P2 specialist | rule 6 limited to publishing scopes; integrity scopes left out (defence in depth) | `--list` | #3289 |
+| Stale lane-inputs `job_spec_sha256` (nuclei-scan, zap-scan, docker-publish build jobs) | verify | dismissed for this PR — pre-existing on develop for nuclei-scan, weekly drift lane re-records | `job_spec_hash` vs manifest | — |
+| diff review @ a51f550fa F1 long-lived `scan/dispatch` branch | diff review | fixed directly (f2651b86e: single-use `scan/pr-<n>`) | review | #3289 |
+| diff review @ a51f550fa F2 deny-list vs allow-list gate | diff review | deferred (contradicts approved option A) — Risk notes | review | — |
+| diff review @ a51f550fa F3 existing develop-scope entries / re-run of old docker-publish runs | diff review | operator action after merge (purge; no re-run of pre-#3289 runs) — Risk notes | review | — |
+| diff review @ a51f550fa F4 integrity scopes excluded from rule 6 | diff review | rationale corrected (f2651b86e); follow-up issue (medium) | review | (filed at closeout) |
+| diff review @ a51f550fa F5 old branch/tag workflow file has no gate | diff review | fixed directly (documented residual path) | review | #3289 |
+| diff review @ a51f550fa F6 rule-6 blind spots (reusable workflow, buildx cache-binary, setup-node v5) | diff review | docs note fixed; buildx dismissed (no `version:` set, docker-publish.yml:188ff); reusable unestablished | review | — |
+| diff review @ a51f550fa F7/F8 imprecise cache claim, stale SARIF sentence | diff review | fixed directly (f2651b86e) | review | #3289 |
+| diff review @ a51f550fa F9 `<branch>` not bound to the PR | diff review | deferred — Risk notes | review | — |
+| diff review @ f2651b86e (delta a51f550fa..f2651b86e) L1 push runs started by creating the fork branch, order rule missing | diff review | fixed directly (main, doc) | review; `git diff a51f550fa f2651b86e -- .github/workflows scripts` has only comment lines | #3289 |
+| diff review @ f2651b86e L2 reuse of `scan/pr-<n>` | diff review | fixed directly (unique suffix, empty `gh cache list` before dispatch) | review | #3289 |
+| diff review @ f2651b86e L3 nuclei-triage.md lacks fork procedure | diff review | fixed directly | review | #3289 |
+| diff review @ f2651b86e I1 tag wording, I2 stale "no reusable workflows" docstring, I3 release claim covers reusable job | diff review | fixed directly; `gh cache delete --all --ref` syntax corrected (`gh cache delete --help`) | review | #3289 |
 
 ## Dispatch log
 
-(empty — lane stops before the single gate)
+2026-12-13 P1 applied inline per `nolte-shared:cicd-pipeline-design` scope — d2914728a, actionlint + guards green
+2026-12-13 P2 dispatched to fullstack-developer (project agent) — rules 5/6 + tests, falsified 2 + 9 findings on origin/develop; lane narrowed rule 6 to publishing scopes — 2ef44340c
+2026-12-13 P3 applied inline per `nolte-shared:cicd-pipeline-design` scope — 898cae355
+2026-12-13 P4 applied inline per `nolte-shared:spec` / docs scope — a51f550fa
+2026-12-13 diff review @ a51f550fa by nolte-engineering:code-security-reviewer — 12 findings, fixes in f2651b86e
+2026-12-13 delta review @ f2651b86e by nolte-engineering:code-security-reviewer — 0 blocking/medium, 3 low + 4 info, doc fixes by main

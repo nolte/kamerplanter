@@ -74,16 +74,20 @@ name: Security — Nuclei Post-Merge Scan
 #       -f pull_request=<number>
 #
 # `<branch>` is ANY BRANCH BUT `develop` (#3289), and the dispatch runs ITS
-# workflow file — a branch older than #3289 has no gate at all; neither has a
-# tag. The pull request's code writes Actions cache entries into `<branch>`'s
+# workflow file — a branch or tag older than #3289 has no gate at all. The pull request's code writes Actions cache entries into `<branch>`'s
 # scope, which every later run ON THAT BRANCH restores, including push runs
 # that hold secrets (`backend-guards.yml` runs on every branch). So:
 #   * same-repository pull request: its own head branch — its author already
 #     controls what runs there;
-#   * fork pull request: a FRESH single-use branch `scan/pr-<number>` from
-#     `develop`, dispatched once, then deleted together with its caches
-#     (`gh cache delete --ref refs/heads/scan/pr-<number>` per entry) and
-#     never pushed to again. Never push the fork's code to a branch here.
+#   * fork pull request: a FRESH single-use branch `scan/pr-<number>-<suffix>`
+#     from `develop` (a new suffix per scan; `gh cache list --ref <ref>` is
+#     empty before the dispatch). Creating it is a push that starts
+#     `backend-guards.yml` and `build-static-tests.yaml` on develop's code:
+#     dispatch only after those runs finished, never re-run a run on that
+#     branch after the dispatch, and when done delete its caches first
+#     (`gh cache delete --all --ref refs/heads/<branch>`), then the branch.
+#     Nuclei and ZAP may both be dispatched on the same branch. Never push the
+#     fork's code to a branch here.
 #
 # WHAT SUCH A DISPATCH DOES NOT DO (#3282, operator decision 2026-12-13). The
 # scan job then builds and runs code from the pull request, so nothing it

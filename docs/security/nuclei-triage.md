@@ -6,7 +6,7 @@ This page is the operational playbook for findings produced by the Nuclei DAST s
 
 | Source | Trigger | First responder |
 |---|---|---|
-| Post-merge workflow (`security-nuclei-postmerge.yml`) | Push to `develop`; on demand per `workflow_dispatch -f pull_request=<n>` from any branch but `develop` | Author of the merged change |
+| Post-merge workflow (`security-nuclei-postmerge.yml`) | Push to `develop`; on demand per `workflow_dispatch -f pull_request=<n>` from any branch but `develop`, by the procedure in the workflow header (fork pull requests: a fresh single-use branch) | Author of the merged change |
 | Nightly workflow (Phase 2B) | Cron `0 0 * * *` against staging | Rotating security owner |
 | Local run via `scripts/security/nuclei-local.sh` | Manual | Whoever invoked it |
 

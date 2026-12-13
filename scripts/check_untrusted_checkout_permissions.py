@@ -219,8 +219,9 @@ in its own right, because a tree cannot know what that default is.
 **Known limits, stated rather than hidden.**
 
 * A REUSABLE workflow (``uses: owner/repo/.github/workflows/x.yml@ref``)
-  carries its own permissions and is not followed. There are none in this
-  tree; ``--list`` would show the caller job with no checkout.
+  carries its own permissions and is not followed. The tree has several
+  such caller jobs (release, docs delivery, automerge, static tests);
+  ``--list`` shows each with no checkout.
 * A third-party action that fetches pull-request code inside its own
   implementation is invisible here — only local composite actions are read.
 * A job whose ``if:`` happens to exclude the pull-request event in a workflow
