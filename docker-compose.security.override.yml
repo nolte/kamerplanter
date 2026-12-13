@@ -26,8 +26,9 @@ services:
       # The Nuclei OpenAPI passes send the fixture user's access token on every
       # request (#3273). It is minted once, by the seeding step, and has to
       # outlive both passes: the production lifetime of 15 minutes is shorter
-      # than the fast pass alone (1200 s budget, measured 15:17). 60 minutes
-      # covers the seeding step to the end of the time-based pass;
+      # than the fast pass alone (1800 s budget at rate 75, #3273). 60 minutes
+      # covers the seeding step to the end of the time-based pass (step
+      # limits 53 minutes);
       # test_nuclei_openapi_scan_reaches_fixtures.py holds the step limits
       # after the seeding step below this value. Test stack only — the
       # setting's default and the chart stay at 15.

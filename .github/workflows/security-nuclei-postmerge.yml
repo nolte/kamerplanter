@@ -181,7 +181,8 @@ name: Security — Nuclei Post-Merge Scan
 #
 # Three things follow, and all three are in this file:
 #
-#   1. The OpenAPI scan's fast pass runs at `-rate-limit 120`. It ran at 300
+#   1. The OpenAPI scan's fast pass runs at `-rate-limit 75` (#3273; 120 from
+#      #3284 until the pass was authenticated, see the end of this item). It ran at 300
 #      until #3284, and 300 was never reached: the backend of this stack is
 #      one process, used one core for the whole pass and served about 260 to
 #      277 requests per second (run 49022853524, backend-side histogram);
@@ -195,7 +196,16 @@ name: Security — Nuclei Post-Merge Scan
 #      it was piling up (49010431742: 90249 answered in 626 s; its capacity
 #      was not measured) and takes about fifteen minutes for the 109000
 #      requests, inside the 1200 s budget. Measured at 120 (run 49033205002):
-#      108814 requests, 0 errors, 15:17; liveness never above 0.40 s.
+#      108814 requests, 0 errors, 15:17; liveness never above 0.40 s — but
+#      unauthenticated: every answer was a 401 from the auth gate. Since #3273
+#      the requests reach handlers and the database, and at 120 the queue came
+#      back: run 49154676008 finished in 942 s with 5719 errors of 108971
+#      (5.2 %, peak 383 requests in progress), run 49158461390 ran out of the
+#      1200 s budget with 12899 errors of 107404 and 94505 answered — about 81
+#      per second served while it was queuing, 110 in the faster run. 75 is
+#      below the lower of the two and takes about 24 minutes (1453 s) for the
+#      109000 requests, inside a 1800 s budget. Derived from those two runs,
+#      to be confirmed by the verification run (NFR-014 §4.3).
 #   2. Each scan runs under `scripts/security/run-nuclei-bounded.sh`, with a
 #      budget in seconds. A scan that overruns FAILS ITS STEP with a sentence
 #      saying how far it got; the `always()` steps still run, the artefacts are
@@ -381,22 +391,22 @@ jobs:
     #
     #     bring-up, pins, templates, install   3-3.5 min (measured 2:59-3:39)
     #     HTTP-surface scan                     8 min budget  (measured 2:50-3:00)
-    #     OpenAPI-surface scan, fast pass      20 min budget  (measured 15:17 at rate 120)
+    #     OpenAPI-surface scan, fast pass      30 min budget  (rate 75: ~24 min for 109000 requests, #3273)
     #     OpenAPI-surface scan, time-based     10 min budget  (see the header)
     #     verdict, upload, teardown            ~1 min
     #
-    # The budgets add up to 38 minutes and `test_nuclei_scans_are_bounded.py`
-    # demands ten more. The STEP limits behind the budgets add up to 45
-    # (10 + 22 + 13), with the split and its install 50 (+ 3 + 2) and the
-    # fixture seeding and the token redaction 54 (+ 3 + 1, #3273 — the seeding
+    # The budgets add up to 48 minutes and `test_nuclei_scans_are_bounded.py`
+    # demands ten more. The STEP limits behind the budgets add up to 55
+    # (10 + 32 + 13), with the split and its install 60 (+ 3 + 2) and the
+    # fixture seeding and the token redaction 64 (+ 3 + 1, #3273 — the seeding
     # got a limit because the token it mints has to outlive the steps after
-    # it), so 59 leaves five for bring-up (3.5), verdict, upload and teardown
+    # it), so 69 leaves five for bring-up (3.5), verdict, upload and teardown
     # even if every one of them runs to its backstop. NFR-014 §4.1 carries the
     # same numbers. The "16-19 minutes, dominated by building the images" this
     # comment used to quote was measured on the pull-request lane before
     # 2026-08-07 and no longer describes anything: bring-up takes about three
     # minutes today, and no post-merge run had ever completed.
-    timeout-minutes: 59
+    timeout-minutes: 69
 
     steps:
       # FIRST, BEFORE ANYTHING READS THE INPUT AS A REF (#3282). The dispatch
@@ -778,20 +788,23 @@ jobs:
         # `/api/v1/t/{tenant_slug}/…` routes and a token that still works. Before
         # #3273 every answer of this pass was a 401 and the lane was green; a pass
         # that misses either now fails the step, so the SARIF step below drops its
-        # SARIF like that of an unfinished pass. The floor of 1 is provisional:
-        # it fails the 401-only shape, and is to be raised to about half of what
-        # the first authenticated runs measure (NFR-014 §4.3).
+        # SARIF like that of an unfinished pass. The floor is 1300 tenant 2xx:
+        # about half of the smaller of the two authenticated runs (2632 in
+        # 49154676008, 2610 in 49158461390; NFR-014 §4.3).
         # `SUPPRESS_FLAGS` via env for the reason given on the HTTP-surface step.
         #
         # THIS IS THE STEP THAT NEVER FINISHED (#3269) — the header has the
-        # measurement. `-rate-limit 120` (#3284, header), a 1200 s budget and a floor on the
+        # measurement. `-rate-limit 75` (#3273, header), a 1800 s budget and a floor on the
         # requests that were ANSWERED (#3281): nuclei's `requests` minus its
         # `errors`, a lower bound — the runner has the measurement. Two finished
         # runs against the stack: 119586 requests / 3961 errors (48965314175,
         # all 45 templates; about 8000 of those requests now belong to the
         # time-based pass) and 109002 / 8307 (48985806950), so at least 115625
         # and 100695 answered. The floor is 60000, roughly half; two runs are a
-        # thin basis, so it is half and not nine tenths.
+        # thin basis, so it is half and not nine tenths. Authenticated (#3273)
+        # the pass answered at least 103252 (49154676008) and 94505 in the run
+        # that ran out of budget (49158461390); 60000 stays until a run at
+        # rate 75 has been measured.
         #
         # `-no-mhe` (#3281): by default nuclei flags a host after 30 errors in a
         # row and drops payloads until an in-flight answer clears the flag —
@@ -824,7 +837,7 @@ jobs:
         # THE FAST PASS (#3269): everything except the time-based templates,
         # which `-exclude-id` leaves to the step below. An empty id set would
         # make this the single pass again, so it is refused in words.
-        timeout-minutes: 22
+        timeout-minutes: 32
         env:
           SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
           TIME_BASED_IDS: ${{ steps.time_based.outputs.ids }}
@@ -879,7 +892,7 @@ jobs:
           scan_rc=0
           ./scripts/security/run-nuclei-bounded.sh \
             --label "Nuclei OpenAPI-surface scan" \
-            --budget-seconds 1200 \
+            --budget-seconds 1800 \
             --min-answered 60000 \
             "${empty_sarif_args[@]}" \
             --log "$GITHUB_WORKSPACE/openapi-run.log" \
@@ -894,7 +907,7 @@ jobs:
             -severity high,critical \
             -exclude-id "$TIME_BASED_IDS" \
             -H "$NUCLEI_AUTH_HEADER_FILE" \
-            -rate-limit 120 \
+            -rate-limit 75 \
             -no-mhe \
             -error-log openapi-errors.jsonl \
             -timeout 10 \
@@ -908,7 +921,7 @@ jobs:
           python3 scripts/security/assert-nuclei-openapi-reach.py check \
             --metrics-url http://127.0.0.1:9090/metrics \
             --before "$GITHUB_WORKSPACE/openapi-reach-before.prom" \
-            --min-tenant-2xx 1 \
+            --min-tenant-2xx 1300 \
             --auth-header-file "$NUCLEI_AUTH_HEADER_FILE" \
             --base-url http://127.0.0.1:8000 \
             --probe-path "/api/v1/t/${tenant_slug}/sites" \
@@ -951,7 +964,9 @@ jobs:
         # payloads in one path range it reports 7 matches, all of them there.
         # Against the stack the first run counted 8026 requests in 323 s, no
         # error (48985806950). Floor 4000: half of that, held against answered
-        # requests like the fast pass's (#3281).
+        # requests like the fast pass's (#3281). Authenticated (#3273): 323 s,
+        # 8022 requests, no error, 271 tenant 2xx (49154676008); 329 s, 8017,
+        # no error, 296 (49158461390). Reach floor 135: half of the smaller.
         #
         # Step limit 13 min = 60 s settle + 600 s budget + 30 s kill grace +
         # a minute, so that the runner's verdict always comes first. The reach
@@ -1043,7 +1058,7 @@ jobs:
           python3 scripts/security/assert-nuclei-openapi-reach.py check \
             --metrics-url http://127.0.0.1:9090/metrics \
             --before "$GITHUB_WORKSPACE/openapi-time-reach-before.prom" \
-            --min-tenant-2xx 1 \
+            --min-tenant-2xx 135 \
             --auth-header-file "$NUCLEI_AUTH_HEADER_FILE" \
             --base-url http://127.0.0.1:8000 \
             --probe-path "/api/v1/t/${tenant_slug}/sites" \

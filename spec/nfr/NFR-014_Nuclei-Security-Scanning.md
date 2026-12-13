@@ -19,7 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
-| 1.13 | 2026-12-13 | §2.3/§4.1/§4.3: Der OpenAPI-Scan des Merge-Scans liest seine Fixtures und läuft **authentifiziert** (Betreiberentscheidung 2026-12-13, #3273). `required_openapi_params.yaml` steht in Nucleis `var:`-Form (`name=value`); die flache Map davor las Nuclei v3.11.1 kommentarlos als nichts, jeder Durchgang prüfte den Platzhalter-Tenant `string`. Das Token des Fixture-Nutzers geht per `-H <datei>` mit, weil Nuclei aus dem `BearerAuth`-Schema des Dokuments keinen Header erzeugt; der Scan-Stack stellt Zugriffstoken auf 60 Minuten. Positivkontrolle je Durchgang: 2xx-Antworten auf Tenant-Routen aus dem Request-Zähler des Backends und ein nach dem Durchgang noch gültiges Token. Seeding-Schritt mit eigenem Limit, das Token wird aus allen archivierten Ausgaben geschwärzt, Nucleis Platzhalter-Tenant `string` gehört vor dem Scan einem zweiten Nutzer; Job-Limit 55 → 59 Minuten. Messwerte der ersten authentifizierten Läufe: <<MEASURED: Läufe und Kernzahlen>>. |
+| 1.13 | 2026-12-13 | §2.3/§4.1/§4.3: Der OpenAPI-Scan des Merge-Scans liest seine Fixtures und läuft **authentifiziert** (Betreiberentscheidung 2026-12-13, #3273). `required_openapi_params.yaml` steht in Nucleis `var:`-Form (`name=value`); die flache Map davor las Nuclei v3.11.1 kommentarlos als nichts, jeder Durchgang prüfte den Platzhalter-Tenant `string`. Das Token des Fixture-Nutzers geht per `-H <datei>` mit, weil Nuclei aus dem `BearerAuth`-Schema des Dokuments keinen Header erzeugt; der Scan-Stack stellt Zugriffstoken auf 60 Minuten. Positivkontrolle je Durchgang: 2xx-Antworten auf Tenant-Routen aus dem Request-Zähler des Backends und ein nach dem Durchgang noch gültiges Token. Seeding-Schritt mit eigenem Limit, das Token wird aus allen archivierten Ausgaben geschwärzt, Nucleis Platzhalter-Tenant `string` gehört vor dem Scan einem zweiten Nutzer; Messwerte der ersten authentifizierten Läufe (49154676008, 49158461390): Der schnelle Durchgang erreichte 2 632 bzw. 2 610 Tenant-2xx bei null 401, der zeitbasierte 271 bzw. 296; die Token-Probe antwortete beide Male 200. Bei `-rate-limit 120` staute sich das Backend jedoch wieder (5,2 % Fehler im ersten Lauf, Budgetüberschreitung im zweiten). Daher läuft der schnelle Durchgang jetzt mit `-rate-limit 75` und einem Budget von 1800 s (Schritt-Limit 22 → 32 Minuten); das Job-Limit steigt von 55 auf 69 Minuten. Die Reach-Untergrenzen liegen bei 1 300 (schnell) und 135 (zeitbasiert). Rate und Budget sind aus den beiden Läufen abgeleitet; ein Verifikationslauf muss sie noch bestätigen. |
 | 1.12 | 2026-12-13 | §4.1: Die Vorbedingung für den Einweg-Branch eines Fork-Scans ist genauer gefasst: `gh cache list --ref <ref>` zeigt vor dem Dispatch höchstens Einträge der Push-Läufe mit dem Code von `develop`, nicht „nichts“. Der Lauf von `backend-guards.yml`, den das Anlegen des Branches startet, kann einen setup-uv-Eintrag speichern, wenn der von `develop` verdrängt wurde; die alte Formulierung hätte einen korrekt vorbereiteten Branch als unbrauchbar erscheinen lassen (Nachtrag aus dem Review von #3291, #3273). |
 | 1.11 | 2026-12-13 | §4.1: Ein Dispatch-Scan mit Pull-Request-Nummer läuft nicht mehr auf `develop` oder einem Tag: Job-`if:` plus sichtbarer Abbruch, Aufruf mit `--ref <branch>` statt `--ref develop` (Betreiberentscheidung 2026-12-13, #3289). Bis dahin konnte Code aus dem Pull Request über das Cache-Token des Jobs Einträge im Actions-Cache-Scope von `develop` hinterlegen, die Veröffentlichungs- und Testläufe wiederherstellen — abgeleitet aus der dokumentierten Plattformregel, nicht gemessen. Veröffentlichung (`docker-publish.yml`, `release-publish.yml`) ohne Actions-Cache; Guard-Regeln `untrusted-checkout-default-branch-cache` und `publishing-job-restores-actions-cache`. |
 | 1.10 | 2026-12-13 | §4.1/§4.3: Ein per `workflow_dispatch` mit Pull-Request-Nummer gestarteter Scan lädt **kein SARIF** mehr nach Code Scanning hoch — `report-findings` läuft nur bei `push` —, meldet sich bei Docker Hub nicht an und lehnt eine Nummer ab, die nicht nur aus Ziffern besteht (Betreiberentscheidung 2026-12-13, #3282). Bis dahin ersetzte der Upload die Analyse der Start-Ref (`develop`) mit SARIF, das Code aus dem Pull Request geschrieben hatte. Restpfad über das weiterhin referenzierte `DOCKERHUB_TOKEN` dokumentiert und akzeptiert. Die Aussage aus v1.5, die leeren SARIF-Dateien „nur bei `push`“ schützten die Alerts der Start-Ref, ist zurückgenommen: Die Prüfung läuft in Skripten aus dem Pull Request. |
@@ -462,7 +462,7 @@ jobs:
   nuclei-scan:
     name: Nuclei Scan (fast profile)
     runs-on: ubuntu-latest
-    timeout-minutes: 59
+    timeout-minutes: 69
     permissions:
       contents: read
       security-events: write
@@ -521,13 +521,13 @@ weiter, und der Lauf endet `failure` — nicht `cancelled`.
 |---|---|---|
 | Stack-Start, Pins, Templates, Installation | — | 2:59–3:39 min (vier Läufe, 2026-12-05 … 2026-12-11) |
 | HTTP-Fläche (§3.1, `-rate-limit 50`) | 480 s | 2:50–3:00 min (dieselben vier Läufe) |
-| OpenAPI-Fläche, schneller Durchgang (§4.3, `-rate-limit 120`) | 1200 s | bei `-rate-limit 300`: 7:50 und 8:31 min (Läufe 48965314175, 48970578162; damals noch mit allen 45 Templates), 10:26 und 6:58 min (49010431742, 49022853524). Bei 120: 15:17 min (Lauf 49033205002, 108 814 Anfragen, keine Fehler) — alle unauthentifiziert. Authentifiziert (#3273): <<MEASURED: Dauer, Anfragen, Fehler je Lauf (Lauf-IDs)>> |
-| OpenAPI-Fläche, zeitbasierter Durchgang (§4.3, `-rate-limit 25`) | 600 s | 323 s (Lauf 48985806950, 8 026 Anfragen, keine Fehler); gegen einen Stub ebenfalls 323 s — unauthentifiziert. Authentifiziert (#3273): <<MEASURED: Dauer, Anfragen, Fehler je Lauf (Lauf-IDs)>> |
+| OpenAPI-Fläche, schneller Durchgang (§4.3, `-rate-limit 75`) | 1800 s | bei `-rate-limit 300`: 7:50 und 8:31 min (Läufe 48965314175, 48970578162; damals noch mit allen 45 Templates), 10:26 und 6:58 min (49010431742, 49022853524). Bei 120: 15:17 min (Lauf 49033205002, 108 814 Anfragen, keine Fehler) — alle unauthentifiziert. Authentifiziert (#3273), noch bei 120: 942 s, 108 971 Anfragen, 5 719 Fehler (5,2 %; Lauf 49154676008) und Budget von 1200 s überschritten bei 107 404 Anfragen und 12 899 Fehlern (49158461390). Bei 75 sind für rund 109 000 Anfragen etwa 24 Minuten (1 453 s) zu erwarten; der Verifikationslauf steht aus. |
+| OpenAPI-Fläche, zeitbasierter Durchgang (§4.3, `-rate-limit 25`) | 600 s | 323 s (Lauf 48985806950, 8 026 Anfragen, keine Fehler); gegen einen Stub ebenfalls 323 s — unauthentifiziert. Authentifiziert (#3273): 323 s, 8 022 Anfragen, keine Fehler (49154676008); 329 s, 8 017 Anfragen, keine Fehler (49158461390). |
 | Urteil, Upload, Teardown | — | unter 1 min |
 
 **MUSS**: Das `timeout-minutes` des Jobs ist die **letzte** Grenze, nicht die
 erste: Es liegt mindestens zehn Minuten über der Summe der Scan-Budgets. Der
-Wert ist **59**: 38 Minuten Budgets, mindestens 48 gefordert; die Schritt-Limits hinter den Budgets summieren sich auf 45 Minuten (10 + 22 + 13), mit der Template-Aufteilung und ihrer Installation auf 50 (+ 3 + 2) und mit Fixture-Seeding und Token-Schwärzung auf 54 (+ 3 + 1, #3273 — das Seeding hat ein Limit, weil das Token, das es ausstellt, die Schritte danach überdauern muss, §4.3), sodass auch dann fünf Minuten für Start (gemessen rund 3,5), Urteil, Upload und Teardown bleiben, wenn jeder dieser Schritte bis an sein Limit läuft. Ein `timeout-minutes` an einem
+Wert ist **69**: 48 Minuten Budgets, mindestens 58 gefordert; die Schritt-Limits hinter den Budgets summieren sich auf 55 Minuten (10 + 32 + 13), mit der Template-Aufteilung und ihrer Installation auf 60 (+ 3 + 2) und mit Fixture-Seeding und Token-Schwärzung auf 64 (+ 3 + 1, #3273 — das Seeding hat ein Limit, weil das Token, das es ausstellt, die Schritte danach überdauern muss, §4.3), sodass auch dann fünf Minuten für Start (gemessen rund 3,5), Urteil, Upload und Teardown bleiben, wenn jeder dieser Schritte bis an sein Limit läuft. Ein `timeout-minutes` an einem
 Scan-Schritt liegt mindestens eine Minute **hinter** dessen Budget. Beides hält
 `src/backend/tests/unit/guards/test_nuclei_scans_are_bounded.py`, ebenso, dass
 kein Nuclei-Scan in einem Workflow ohne Budget läuft (begründete Ausnahme: die
@@ -626,13 +626,16 @@ nuclei \
 ```
 
 **MUSS**: Der schnelle Durchgang des OpenAPI-Scans im Merge-Scan (die beiden
-Durchgänge stehen weiter unten) läuft mit `-rate-limit 120`, einem Zeitbudget
-von 1200 Sekunden und einer Untergrenze von 60 000 **beantworteten** Anfragen
+Durchgänge stehen weiter unten) läuft mit `-rate-limit 75`, einem Zeitbudget
+von 1800 Sekunden und einer Untergrenze von 60 000 **beantworteten** Anfragen
 (`--min-answered`); ein Scan, der mit weniger „fertig“ wird, hat die Fläche
 nicht geprüft und gilt als gescheitert. Die Untergrenze ist rund die Hälfte
 dessen, was die beiden vollständig gemessenen Läufe mindestens beantwortet
 bekamen (115 625 mit allen 45 Templates, 100 695 ohne die zeitbasierten) —
 zwei Läufe sind eine dünne Grundlage, deshalb die Hälfte und nicht neun Zehntel.
+Authentifiziert bekam der Durchgang mindestens 103 252 (49154676008) und, im
+Lauf mit überschrittenem Budget, 94 505 (49158461390) beantwortet. Die
+Untergrenze bleibt bei 60 000, bis ein Lauf mit Rate 75 gemessen ist.
 
 **MUSS**: Die Untergrenze der OpenAPI-Durchgänge wird gegen **beantwortete**
 Anfragen gehalten, nicht gegen Nucleis Zähler `requests`. Dieser Zähler ist
@@ -696,10 +699,12 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   Schritt mit einem Satz, der es sagt, und seine SARIF-Datei wird wie die eines
   nicht beendeten Durchgangs verworfen.
 - Untergrenze der 2xx-Antworten auf Tenant-Routen: schneller Durchgang
-  <<MEASURED: rund die Hälfte des kleinsten gemessenen Werts>>, zeitbasierter
-  Durchgang <<MEASURED: rund die Hälfte des kleinsten gemessenen Werts>>. Bis
-  zur Messung steht sie in beiden Durchgängen auf 1: Das trennt den Zustand vor
-  #3273 (null) von einem erreichten Handler, nicht mehr.
+  **1 300**, zeitbasierter Durchgang **135**, jeweils rund die Hälfte des
+  kleineren der beiden gemessenen Werte (schnell 2 632 und 2 610, zeitbasiert
+  271 und 296; Läufe 49154676008 und 49158461390). Beide Läufe zählten null
+  401 auf Tenant-Routen; von den Anfragen auf Tenant-Routen (73 188 bzw. 73 322
+  schnell, 5 626 bzw. 5 579 zeitbasiert) antwortete der Rest mit 4xx auf die
+  gefuzzten Eingaben. Auch der zeitbasierte Durchgang erreicht also Handler.
 - `test_nuclei_openapi_scan_reaches_fixtures.py` hält die Verdrahtung: jeder
   `-input-mode openapi`-Scan sendet `-H` mit der Datei aus `$RUNNER_TEMP`, die
   ein früherer Schritt desselben Jobs schreibt, ist von Basislinie und
@@ -708,13 +713,15 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
 - Bekannte Lücke: Die Alias-Fixtures `key` (= Durchlauf-Key) und `tenant_key`
   (= Tenant-Slug) setzen den Wert auch dort ein, wo ein anderer Ressourcentyp
   gemeint ist; solche Routen antworten 404 oder 403, ihre Handler-Logik bleibt
-  unerreicht. <<MEASURED: 2xx je Routenmuster aus der Reach-Prüfung — welche
-  Tenant-Routen erreicht wurden und welche nicht>>
+  unerreicht. Die Aliase bleiben: Die Tenant-2xx sind da, und eine
+  Aufschlüsselung je Routenmuster wurde nicht erhoben. Sie steht aus, bevor
+  die Aliase entfernt oder ersetzt werden.
 - Ein Fuzzer mit gültigem Token kann zustandsändernde Operationen treffen
   (`logout-all`, Löschungen). Vorab wird **nichts** aus dem Dokument gefiltert
   (Betreiberentscheidung 2026-12-13); die Token-Probe nach dem Durchgang zeigt,
-  ob das Token den Durchgang überlebt hat. <<MEASURED: Ergebnis der Token-Probe
-  in den ersten Läufen; bei Entwertung die verursachende Operation>>
+  ob das Token den Durchgang überlebt hat. In beiden ersten Läufen antwortete
+  die Probe nach jedem Durchgang mit 200; keine Operation hat das Token
+  entwertet.
 
 **MUSS**: Beide OpenAPI-Durchgänge laufen mit `-no-mhe`. Ohne die Flagge
 überspringt Nuclei einen Host nach 30 Fehlern in Folge, bis eine noch
@@ -791,7 +798,7 @@ Durchgängen, die **nacheinander** laufen, nie gleichzeitig:
 
 | Durchgang | Auswahl | Rate | Gleichzeitig | Budget | Untergrenze |
 |---|---|---|---|---|---|
-| schnell | alle außer den zeitbasierten (`-exclude-id`) | `-rate-limit 120` | Nuclei-Standard | 1200 s | 60 000 beantwortete Anfragen |
+| schnell | alle außer den zeitbasierten (`-exclude-id`) | `-rate-limit 75` | Nuclei-Standard | 1800 s | 60 000 beantwortete Anfragen |
 | zeitbasiert | genau die zeitbasierten (`-template-id`) | `-rate-limit 25` | `-c 1 -bulk-size 5 -payload-concurrency 5` (höchstens 25) | 600 s | 4 000 beantwortete Anfragen |
 
 - Die Menge der zeitbasierten Templates wird **je Lauf aus dem gepinnten
@@ -899,17 +906,42 @@ Ergebnisdatei ist allen nachgelagerten Schritten bekannt.
 > bis hierher genannten Läufe waren unauthentifiziert gegen Platzhalterpfade,
 > die mit 401 antworteten (im schnellen Durchgang nach 0,4 bis 1,4 Sekunden).
 >
-> **Authentifiziert gemessen (#3273).** Seit #3273 erreichen die Anfragen
-> Handler und Datenbank. <<MEASURED: je Lauf (Lauf-ID) und Durchgang —
-> Dauer, Nucleis `requests` und `errors` (also mindestens beantwortet),
-> 2xx-/401-/Gesamtzahl auf Tenant-Routen aus der Reach-Prüfung, Ergebnis der
-> Token-Probe, Spitzenwert der laufenden Anfragen und Antwortzeit der
-> Liveness-Probe aus `backend-latency/`, Anteil der 429-Antworten>>.
-> <<MEASURED: daraus abgeleitet — ob `-rate-limit 120` und 1200 s den
-> schnellen Durchgang tragen (sonst neue Rate und neues Budget samt
-> Begründung), ob die Untergrenzen 60 000 / 4 000 beantworteter Anfragen
-> bleiben, die Reach-Untergrenzen beider Durchgänge, und ob das Job-Limit
-> von 58 Minuten reicht>>.
+> **Authentifiziert gemessen (#3273, 2026-12-13).** Seit #3273 erreichen die
+> Anfragen Handler und Datenbank. Zwei Läufe, beide noch mit `-rate-limit 120`
+> und 1200 s:
+>
+> | Lauf | Durchgang | Dauer | Anfragen / Fehler | mind. beantwortet | Tenant-2xx / 401 / gesamt | Token-Probe |
+> |---|---|---|---|---|---|---|
+> | 49154676008 (grün) | schnell | 942 s | 108 971 / 5 719 (5,2 %) | 103 252 | 2 632 / 0 / 73 188 | 200 |
+> | 49154676008 | zeitbasiert | 323 s | 8 022 / 0 | 8 022 | 271 / 0 / 5 626 | 200 |
+> | 49158461390 (**rot**) | schnell | Budget überschritten (Exit 124, bei 19:30) | 107 404 / 12 899 | 94 505 | 2 610 / 0 / 73 322 | 200 |
+> | 49158461390 | zeitbasiert | 329 s | 8 017 / 0 | 8 017 | 296 / 0 / 5 579 | 200 |
+>
+> Die Backend-Seite (`backend-latency/live.tsv`): Im ersten Lauf lagen 7 von
+> 29 Stichproben der Liveness-Probe bei 5 s oder mehr, eine lief in den
+> Timeout, und es waren höchstens 383 Anfragen gleichzeitig in Bearbeitung.
+> Im zweiten Lauf lagen 11 von 36 Stichproben bei 5 s oder mehr, 4 waren
+> nicht 200, und es waren bis zu 463 Anfragen in Bearbeitung. 429-Antworten
+> zählte der erste Lauf im Delta rund 329, ein vernachlässigbarer Anteil. Der
+> Platzhalter-Tenant `string` gehörte in beiden Läufen dem zweiten Nutzer, und
+> das Artefakt enthielt kein Token (Schwärzung: 0 Fundstellen; `grep "Bearer
+> ey"` einschließlich `backend.log.gz`: 0).
+>
+> Daraus folgt: Authentifizierte Anfragen kosten das Backend mehr als die
+> 401-Antworten davor. Bei 120 entsteht die Schlange aus #3284 wieder; der
+> Durchgang bleibt weder unter 1 % Fehlern noch zuverlässig im Budget.
+> Beantwortet wurden etwa 110 Anfragen pro Sekunde im grünen Lauf (mit
+> Fehlern) und etwa 81 im roten, während sich die Schlange bildete. Die neue
+> Rate von **75** liegt unter dem kleineren der beiden Werte. Für die rund
+> 109 000 Anfragen braucht der Durchgang damit etwa 1 453 s, also gut 24
+> Minuten. Das Budget steigt auf **1800 s** (rund 24 % Reserve), das
+> Schritt-Limit auf 32 Minuten und das Job-Limit auf **69** Minuten. Die
+> Tokenlaufzeit von 60 Minuten deckt die Schritt-Limits vom Seeding bis zum
+> zeitbasierten Durchgang (53 Minuten) weiterhin. Die Untergrenzen von 60 000
+> bzw. 4 000 beantworteten Anfragen bleiben; der zeitbasierte Durchgang lief
+> in beiden Läufen fehlerfrei und mit unveränderter Dauer. Rate und Budget
+> sind aus diesen zwei Läufen abgeleitet, nicht gemessen; ein Verifikationslauf
+> mit Rate 75 bestätigt sie oder korrigiert sie.
 
 ### 4.4 Lokale Ausführung
 
@@ -1079,7 +1111,7 @@ suppressions:
     - [ ] `.github/workflows/security-nuclei-nightly.yml` läuft täglich gegen einen selbst gestarteten ephemeren Stack (§4.2)
     - [ ] Ein Nightly-Lauf hat nachweislich einen Scan **ausgeführt** — nicht nur grün oder rot gemeldet: `results.jsonl` liegt als Artefakt vor
     - [ ] OpenAPI-Scan ist Teil des Merge-Scan-Workflows
-    - [ ] Der OpenAPI-Scan liest seine Fixtures und läuft authentifiziert; jeder Durchgang belegt mit der Reach-Prüfung (2xx auf Tenant-Routen, Token danach gültig), dass er die Handler erreicht hat (§4.3, #3273)
+    - [x] Der OpenAPI-Scan liest seine Fixtures und läuft authentifiziert; jeder Durchgang belegt mit der Reach-Prüfung (2xx auf Tenant-Routen, Token danach gültig), dass er die Handler erreicht hat (§4.3, #3273)
     - [ ] Jeder Scan-Schritt des Merge-Scans läuft unter einem eigenen Zeitbudget; ein überzogener Scan endet `failure` mit hochgeladenen Artefakten, und das Job-Limit liegt mindestens zehn Minuten über der Summe der Budgets (§4.1, `test_nuclei_scans_are_bounded.py`)
     - [ ] Zeitbasierte Templates laufen im Merge-Scan nur im eigenen Durchgang mit niedriger Rate; die Menge wird aus dem Template-Checkout abgeleitet, die Vereinigung beider Durchgänge je Lauf bewiesen (§4.3)
     - [ ] Der Merge-Scan scheitert bei High/Critical-Findings **und** wenn gar keine Ergebnisdatei entstanden ist
