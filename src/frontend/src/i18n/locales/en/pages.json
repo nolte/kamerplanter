@@ -1327,7 +1327,7 @@
       },
       "trigger": {
         "frostForecast": "Frost in the forecast",
-        "liveTemp": "Based on measured outdoor temperature",
+        "liveTemp": "Based on the forecast minimum temperature",
         "climateEstimate": "Based on long-term climate values",
         "calendar": "Based on the season (calendar)",
         "unknown": "Determined automatically"

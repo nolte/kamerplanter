@@ -1327,7 +1327,7 @@
       },
       "trigger": {
         "frostForecast": "Frost in der Vorhersage",
-        "liveTemp": "Nach gemessener Außentemperatur",
+        "liveTemp": "Nach vorhergesagter Tiefsttemperatur",
         "climateEstimate": "Nach langjährigen Klimawerten",
         "calendar": "Nach Jahreszeit (Kalender)",
         "unknown": "Automatisch bestimmt"
