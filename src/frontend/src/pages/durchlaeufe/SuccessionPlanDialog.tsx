@@ -124,7 +124,7 @@ export default function SuccessionPlanDialog({ open, onClose, onSaved, plan }: P
   // site_key backfill in edit mode) does not wipe a pre-selected location.
   const skipLocationReset = useRef(true);
 
-  const { control, handleSubmit, reset, setValue } = useDialogForm<FormData>({
+  const { control, handleSubmit, reset, setValue, getValues } = useDialogForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: defaultsFor(plan),
   });
@@ -165,19 +165,30 @@ export default function SuccessionPlanDialog({ open, onClose, onSaved, plan }: P
     reset(defaultsFor(current));
     // In edit mode the plan carries only location_key. Resolve its parent
     // site so LocationTreeSelect can display and preserve the assignment.
-    if (current?.location_key) {
-      sitesApi
-        .getLocation(current.location_key)
-        .then((loc) => {
-          skipLocationReset.current = true;
-          setValue('site_key', loc.site_key);
-        })
-        .catch((err: unknown) => {
-          // Edit pre-fill only: the stored location stays; only its site is not pre-selected.
-          captureHandledError(err, { source: 'SuccessionPlanDialog.planLocation' });
-        });
-    }
-  }, [open, planKey, reset, setValue]);
+    if (!current?.location_key) return;
+    // The answer can arrive after this reset is over — the dialog closed or
+    // shows another plan — and must not write that plan's site then (#3276).
+    let stale = false;
+    sitesApi
+      .getLocation(current.location_key)
+      .then((loc) => {
+        // Pre-fill only the empty site the reset left behind: a site the user
+        // picked while the read was in flight is theirs, not the pre-fill's.
+        // The reset always leaves the site empty, so "still empty" is "untouched
+        // since the reset" — without relying on `getFieldState(...).isDirty`,
+        // which react-hook-form only keeps current under a dirty-state subscription.
+        if (stale || getValues('site_key')) return;
+        skipLocationReset.current = true;
+        setValue('site_key', loc.site_key);
+      })
+      .catch((err: unknown) => {
+        // Edit pre-fill only: the stored location stays; only its site is not pre-selected.
+        captureHandledError(err, { source: 'SuccessionPlanDialog.planLocation' });
+      });
+    return () => {
+      stale = true;
+    };
+  }, [open, planKey, reset, setValue, getValues]);
 
   // Load cultivars whenever the selected species changes.
   const loadCultivars = useCallback(

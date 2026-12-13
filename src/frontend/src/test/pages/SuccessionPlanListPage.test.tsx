@@ -453,6 +453,11 @@ describe('SuccessionPlanListPage', () => {
       const replacedBefore = store.getState().successionPlans.plans[1];
       releaseFetch();
       await waitFor(() => expect(store.getState().successionPlans.plans[1]).not.toBe(replacedBefore));
+      // The store holds the new plans, but the page may not have rendered them and the dialog's
+      // effects may not have run yet — reading the field now could see the input only because the
+      // reset is still pending. Flush the render and its effects first, so the assertion below
+      // observes the state *after* the dialog received the reloaded plan.
+      await act(async () => {});
 
       expect(store.getState().successionPlans.plans[1].key).toBe('sp-2');
       expect(nameField(screen.getByTestId('succession-plan-dialog')).value).toBe('Typed meanwhile');
