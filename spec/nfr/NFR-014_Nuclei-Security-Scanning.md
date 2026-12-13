@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: Nuclei (ProjectDiscovery), GitHub Actions, SARIF, OpenAPI
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.11
+Version: 1.12
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, nuclei, vulnerability-scanning, cve, misconfiguration, exposures, ci-gate, sarif]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.12 | 2026-12-13 | §4.1: Die Vorbedingung für den Einweg-Branch eines Fork-Scans ist genauer gefasst: `gh cache list --ref <ref>` zeigt vor dem Dispatch höchstens Einträge der Push-Läufe mit dem Code von `develop`, nicht „nichts“. Der Lauf von `backend-guards.yml`, den das Anlegen des Branches startet, kann einen setup-uv-Eintrag speichern, wenn der von `develop` verdrängt wurde; die alte Formulierung hätte einen korrekt vorbereiteten Branch als unbrauchbar erscheinen lassen (Nachtrag aus dem Review von #3291, #3273). |
 | 1.11 | 2026-12-13 | §4.1: Ein Dispatch-Scan mit Pull-Request-Nummer läuft nicht mehr auf `develop` oder einem Tag: Job-`if:` plus sichtbarer Abbruch, Aufruf mit `--ref <branch>` statt `--ref develop` (Betreiberentscheidung 2026-12-13, #3289). Bis dahin konnte Code aus dem Pull Request über das Cache-Token des Jobs Einträge im Actions-Cache-Scope von `develop` hinterlegen, die Veröffentlichungs- und Testläufe wiederherstellen — abgeleitet aus der dokumentierten Plattformregel, nicht gemessen. Veröffentlichung (`docker-publish.yml`, `release-publish.yml`) ohne Actions-Cache; Guard-Regeln `untrusted-checkout-default-branch-cache` und `publishing-job-restores-actions-cache`. |
 | 1.10 | 2026-12-13 | §4.1/§4.3: Ein per `workflow_dispatch` mit Pull-Request-Nummer gestarteter Scan lädt **kein SARIF** mehr nach Code Scanning hoch — `report-findings` läuft nur bei `push` —, meldet sich bei Docker Hub nicht an und lehnt eine Nummer ab, die nicht nur aus Ziffern besteht (Betreiberentscheidung 2026-12-13, #3282). Bis dahin ersetzte der Upload die Analyse der Start-Ref (`develop`) mit SARIF, das Code aus dem Pull Request geschrieben hatte. Restpfad über das weiterhin referenzierte `DOCKERHUB_TOKEN` dokumentiert und akzeptiert. Die Aussage aus v1.5, die leeren SARIF-Dateien „nur bei `push`“ schützten die Alerts der Start-Ref, ist zurückgenommen: Die Prüfung läuft in Skripten aus dem Pull Request. |
 | 1.9 | 2026-12-12 | §4.1/§4.3: Der erste Lauf mit `-rate-limit 120` ist eingetragen (49033205002): 108 814 Anfragen, keine Fehler, 15:17 Minuten; die Liveness-Probe antwortete durchgehend in höchstens 0,40 Sekunden (#3284). |
@@ -345,8 +346,11 @@ Compose-Dateien. Deshalb gilt für ihn:
   Aufruf heißt das: `<branch>` ist der Head-Branch des Pull Requests, wenn er
   in diesem Repository liegt (sein Autor bestimmt dort ohnehin, was läuft).
   Für einen Fork ist es ein **frischer Einweg-Branch** `scan/pr-<nummer>-<suffix>`
-  von `develop`, mit neuem Suffix je Scan (`gh cache list --ref <ref>` ist vor
-  dem Dispatch leer). Das Anlegen ist ein Push und startet `backend-guards.yml`
+  von `develop`, mit neuem Suffix je Scan (`gh cache list --ref <ref>` zeigt vor
+  dem Dispatch höchstens Einträge der Push-Läufe mit dem Code von `develop` —
+  der Lauf von `backend-guards.yml`, den das Anlegen startet, kann einen
+  setup-uv-Eintrag speichern, wenn der von `develop` verdrängt wurde). Das
+  Anlegen ist ein Push und startet `backend-guards.yml`
   und `build-static-tests.yaml` mit dem Code von `develop`: erst dispatchen,
   wenn diese Läufe beendet sind, danach keinen Lauf auf dem Branch erneut
   starten; am Ende zuerst die Caches löschen

@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: OWASP ZAP, ZAP Action (Baseline / Full / API), AjaxSpider, GitHub Actions, SARIF
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.5
+Version: 1.6
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, zap, owasp, ajax-spider, active-scan, passive-scan, api-scan, authenticated-scan, sarif, ci-gate]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows, tests/se
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.6 | 2026-12-13 | §4.1: Die Vorbedingung für den Einweg-Branch eines Fork-Scans ist genauer gefasst: `gh cache list --ref <ref>` zeigt vor dem Dispatch höchstens Einträge der Push-Läufe mit dem Code von `develop`, nicht „nichts“ — der Lauf von `backend-guards.yml`, den das Anlegen startet, kann einen setup-uv-Eintrag speichern, wenn der von `develop` verdrängt wurde (Nachtrag aus dem Review von #3291, #3273). |
 | 1.5 | 2026-12-13 | §4.1: Ein Dispatch-Scan mit Pull-Request-Nummer läuft nicht mehr auf `develop` oder einem Tag: Job-`if:` plus sichtbarer Abbruch, Aufruf mit `--ref <branch>` statt `--ref develop` (Betreiberentscheidung 2026-12-13, #3289). Bis dahin konnte Code aus dem Pull Request über das Cache-Token des Jobs Einträge im Actions-Cache-Scope von `develop` hinterlegen — abgeleitet, nicht gemessen. Veröffentlichung ohne Actions-Cache (NFR-014 §4.1). |
 | 1.4 | 2026-12-13 | §4.1: Ein per `workflow_dispatch` mit Pull-Request-Nummer gestarteter Scan meldet sich nicht mehr bei Docker Hub an — der Login-Schritt war mit `github.event.pull_request.head.repo.fork != true` gegated, in diesem Workflow ohne `pull_request`-Trigger immer wahr — und lehnt eine Nummer ab, die nicht nur aus Ziffern besteht (Betreiberentscheidung 2026-12-13, #3282). Festgehalten, dass diese Lane kein SARIF hochlädt und ein Dispatch-Scan kein Issue öffnet; Restpfad über das weiterhin referenzierte `DOCKERHUB_TOKEN` dokumentiert und akzeptiert. |
 | 1.3 | 2026-10-12 | §4.2: Rate-Limits im Scan-Stack (#2248). Der Merge-Scan lief gegen den `backend`-Dienst mit den Produktions-Budgets, und ZAP erschöpfte sie: der Wechsel zwischen der Antwort des Handlers und 429 mitten in einer Probe-Serie erzeugte ein falsches „SQL Injection“ (Regel 40018) auf `/privacy/email-change/revert`. `docker-compose.security.override.yml` hebt jetzt die Budgets der Routen an, die der anonyme Scan vor dem Limiter erreicht; die Anwendung und der Chart behalten ihre Werte. Klassifizierung jedes Limits durch `src/backend/tests/unit/guards/test_scan_stack_rate_limits.py`. |
@@ -402,8 +403,11 @@ und Compose-Dateien. Deshalb gilt für ihn:
   Aufruf heißt das: `<branch>` ist der Head-Branch des Pull Requests, wenn er
   in diesem Repository liegt (sein Autor bestimmt dort ohnehin, was läuft).
   Für einen Fork ist es ein **frischer Einweg-Branch** `scan/pr-<nummer>-<suffix>`
-  von `develop`, mit neuem Suffix je Scan (`gh cache list --ref <ref>` ist vor
-  dem Dispatch leer). Das Anlegen ist ein Push und startet `backend-guards.yml`
+  von `develop`, mit neuem Suffix je Scan (`gh cache list --ref <ref>` zeigt vor
+  dem Dispatch höchstens Einträge der Push-Läufe mit dem Code von `develop` —
+  der Lauf von `backend-guards.yml`, den das Anlegen startet, kann einen
+  setup-uv-Eintrag speichern, wenn der von `develop` verdrängt wurde). Das
+  Anlegen ist ein Push und startet `backend-guards.yml`
   und `build-static-tests.yaml` mit dem Code von `develop`: erst dispatchen,
   wenn diese Läufe beendet sind, danach keinen Lauf auf dem Branch erneut
   starten; am Ende zuerst die Caches löschen

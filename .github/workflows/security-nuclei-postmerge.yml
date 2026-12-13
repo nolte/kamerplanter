@@ -80,8 +80,11 @@ name: Security — Nuclei Post-Merge Scan
 #   * same-repository pull request: its own head branch — its author already
 #     controls what runs there;
 #   * fork pull request: a FRESH single-use branch `scan/pr-<number>-<suffix>`
-#     from `develop` (a new suffix per scan; `gh cache list --ref <ref>` is
-#     empty before the dispatch). Creating it is a push that starts
+#     from `develop` (a new suffix per scan; before the dispatch,
+#     `gh cache list --ref <ref>` is empty apart from entries of the push
+#     runs of develop's code — the branch-creation run of
+#     `backend-guards.yml` may save a setup-uv entry when develop's own was
+#     evicted). Creating it is a push that starts
 #     `backend-guards.yml` and `build-static-tests.yaml` on develop's code:
 #     dispatch only after those runs finished, never re-run a run on that
 #     branch after the dispatch, and when done delete its caches first
