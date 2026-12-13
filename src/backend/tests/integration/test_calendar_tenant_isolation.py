@@ -69,7 +69,9 @@ _DOCUMENT_COLLECTIONS = (
     col.FERTILIZERS,
     col.CALENDAR_FEEDS,
 )
-_EDGE_COLLECTIONS = (col.RUN_CONTAINS, col.HAS_LIFECYCLE, col.CONSISTS_OF, col.FOLLOWS_PLAN)
+#: ``tenant_has_access`` is read by the stored species/cultivar gates of both plant queries (#3254, #3274); without
+#: it the server rejects the query, and the service degrades the forecast to nothing instead of failing.
+_EDGE_COLLECTIONS = (col.RUN_CONTAINS, col.HAS_LIFECYCLE, col.CONSISTS_OF, col.FOLLOWS_PLAN, col.TENANT_HAS_ACCESS)
 
 #: Per tenant, the id each source's event carries and a name only that tenant owns.
 _SEED = {

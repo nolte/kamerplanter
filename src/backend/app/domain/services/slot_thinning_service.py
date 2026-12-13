@@ -353,6 +353,14 @@ class SlotThinningService:
         species = readable_species(self._species, entry.species_key, tenant_key)
         if species is None:
             raise NotFoundError("Species", entry.species_key)
+        # The same for the cultivar the plants are stamped with (#3274): an entry written before #948 verified it may
+        # name another tenant's private cultivar. The rule is the create path's (own or global), checked against the
+        # caller's tenant - not the entry's, which a legacy entry may lack, and a tenantless row is not verified.
+        if entry.cultivar_key:
+            try:
+                self._runs.verify_entry_references(entry.model_copy(update={"tenant_key": tenant_key}))
+            except NotFoundError:
+                raise NotFoundError("Cultivar", entry.cultivar_key) from None
         return run, entry, species
 
     @staticmethod

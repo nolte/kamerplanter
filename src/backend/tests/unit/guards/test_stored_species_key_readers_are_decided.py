@@ -20,7 +20,9 @@ reads a ``species_key`` (attribute or dict key) **and** follows it through a spe
 What this does not see: a reader that reaches the species by a name not in :data:`_LOOKUPS`
 (a new repository method), or that receives an already-loaded species. The behaviour of the
 two routes that carry the exposure is held by
-``tests/integration/test_run_plants_species_name_tenant_scope.py``.
+``tests/integration/test_run_plants_species_name_tenant_scope.py``. Nor does it see AQL: a stored species key
+followed in a query (``DOCUMENT(@species, p.species_key)``, a ``has_lifecycle`` walk from it) is
+``test_stored_species_joins_are_read_under_the_rows_tenant.py``'s (#3274).
 """
 
 from __future__ import annotations

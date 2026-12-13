@@ -398,3 +398,45 @@ class TestSowing:
     def test_a_viewer_may_not_sow(self) -> None:
         with pytest.raises(ForbiddenError):
             sown_world().thinning.mark_sown("row1", tenant_key=TENANT, role=TenantRole.VIEWER, sown_at=today_utc())
+
+
+class TestTheEntrysCultivarIsVerified:
+    """#3274: the plants stamped with the entry's ``cultivar_key`` must be allowed to name it.
+
+    The entry is the tenant's; the cultivar key on it is not proof the tenant may reference the cultivar - an entry
+    written before #948 verified it may name another tenant's private one. Thinning refuses it the way it refuses an
+    unreadable species (404, the key's existence not disclosed), on the plan read and on the write, before anything is
+    written. The rule is the create path's: the tenant's own cultivar or a global one.
+    """
+
+    @pytest.mark.parametrize("entry_tenant_key", [TENANT, ""], ids=["stamped-entry", "legacy-tenantless-entry"])
+    def test_a_foreign_cultivar_is_not_found_and_nothing_is_written(self, entry_tenant_key: str) -> None:
+        world = sown_world(cultivar_key="cv_foreign", entry_tenant_key=entry_tenant_key)
+
+        with pytest.raises(NotFoundError) as caught:
+            thin(world)
+
+        # Q1 (#3274): the shape of the unreadable species - a 404 naming the cultivar, never a 403 or a 422.
+        assert (caught.value.status_code, caught.value.message) == (404, "Cultivar with key 'cv_foreign' not found.")
+        assert world.repo.thinning_writes == []
+        assert world.plan.care_events == []
+
+    @pytest.mark.parametrize("entry_tenant_key", [TENANT, ""], ids=["stamped-entry", "legacy-tenantless-entry"])
+    def test_the_plan_refuses_a_foreign_cultivar_too(self, entry_tenant_key: str) -> None:
+        world = sown_world(cultivar_key="cv_foreign", entry_tenant_key=entry_tenant_key)
+
+        with pytest.raises(NotFoundError):
+            world.thinning.plan_thinning("row1", tenant_key=TENANT)
+
+    def test_a_cultivar_unknown_to_the_catalogue_is_not_found(self) -> None:
+        with pytest.raises(NotFoundError):
+            thin(sown_world(cultivar_key="cv_gone"))
+
+    @pytest.mark.parametrize("cultivar_key", ["cv_own", "cv_global", None])
+    def test_an_own_a_global_and_no_cultivar_still_thin(self, cultivar_key: str | None) -> None:
+        world = sown_world(cultivar_key=cultivar_key)
+
+        assert world.thinning.plan_thinning("row1", tenant_key=TENANT).cultivar_key == cultivar_key
+        assert len(thin(world).plant_keys) == 24
+        (write,) = world.repo.thinning_writes
+        assert {item.plant.cultivar_key for item in write.plants} == {cultivar_key}

@@ -261,6 +261,11 @@ _MODULES_TOUCHING_CULTIVARS: dict[str, str] = {
         "scoped join — the watering forecast reads a plant's cultivar phase overrides through ``readable_or_null`` on "
         "the stored key (#3254). The query itself came from ``domain/engines/calendar_aggregation_engine.py`` (#1638)."
     ),
+    "data_access/arango/planting_reservation_repository.py": (
+        "Write-path reference guard: ``_insert_plants`` (thinning, quick planting) checks each plant draft's "
+        "``cultivar_key`` with ``verify_entities_ownership`` before the raw transactional insert (#3274). The check "
+        "raises or passes; it hands no cultivar document out."
+    ),
 }
 
 #: ``app/migrations/`` is excluded from the module scan: migrations are one-off
@@ -887,6 +892,9 @@ class TestTheReaderScannerItselfDetectsDrift:
 # handed the joined name (or watering overrides) to the row's tenant whoever owned the cultivar.
 # This scan pins the shape that closes it — the join lands in ``stored_cultivar`` and the query
 # reads it only through ``readable_or_null`` — so a fifth join written the old way fails here.
+# The same shape for a stored *species* key and for the plan behind a ``follows_plan`` edge, and raw transactional
+# writes of rows with owned references, are pinned in
+# ``tests/unit/guards/test_stored_species_joins_are_read_under_the_rows_tenant.py`` (#3274).
 
 #: ``LET <name> = … DOCUMENT(<arguments>`` up to the end of the line the call starts on; the LET is the nearest one
 #: before the call. ``LET`` is matched case-sensitively so an English "let" in an AQL comment cannot hide a join.
