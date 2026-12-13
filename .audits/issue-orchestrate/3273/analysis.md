@@ -95,6 +95,36 @@ Class: *input handed to a scanner is silently ignored, and the scan stays green.
 | Q4 | Authorise the WP-4 dispatch runs | Yes, by the main session after the draft PR opens |
 | Q5 | May the fast-pass rate drop and the job budget grow if the measurement demands it? | Yes, within `test_nuclei_scans_are_bounded.py`, measurement recorded in NFR-014 |
 
+## Gate decision (operator, 2026-12-13)
+
+Q1 authenticate; Q2 `ACCESS_TOKEN_EXPIRE_MINUTES: "60"` on the scan stack; Q3 no up-front filter, the post-pass token probe decides; Q4 dispatch runs by the main session after the draft PR opens; Q5 rate may drop and the job budget may grow within `test_nuclei_scans_are_bounded.py`. Requirements override; class `bug`.
+
 ## Findings
 
-_(filled at verify: independent diff review with head SHA)_
+Review 1 — head cf8fcf306 (nolte-shared:cicd-pipeline-reviewer, security-briefed, read-only): mergeable after M-1; no critical/high.
+
+| ID | Severity | Finding | Disposition |
+|---|---|---|---|
+| M-1 | medium | With a valid token the fuzzer can found tenant `string` (POST /api/v1/tenants), so nuclei's placeholder paths `/t/string/…` answer 2xx and the reach floor passes for a pass that ignored the fixture file | Fixed in 545312e3e: the seed reserves slug `string` for a second user before the scan and stops if it does not hold it |
+| L-1 | low | nuclei JSONL/SARIF carry the Bearer token of matches into the 90-day artefact | Fixed in 545312e3e: redaction step (`assert-nuclei-openapi-reach.py redact`) over every OpenAPI output before upload; job limit 58 → 59 |
+| L-2 | low | `fetch()` raised on URLError/timeout → traceback | Fixed in 545312e3e |
+| L-3 | low | Floor 1 on the time-based pass may be falsely red | Open — decided by the dispatch measurement |
+| L-4 | low | Structural guard matched substrings only | Fixed in 545312e3e |
+| L-5 | low | Alias fixtures `key`/`tenant_key` misfire on many routes | Documented as known gap in NFR-014 §4.3; measured in the dispatch runs |
+| N-1..N-4 | nit | comment math, time-pass baseline, O_NOFOLLOW, jq order | N-1/N-3/N-4 fixed; N-2 documented |
+
+Review 2 — delta cf8fcf306..545312e3e (nolte-shared:cicd-pipeline-reviewer, security-briefed, read-only): 0 blocking, 0 medium; M-1, L-1, L-2, L-4 closed.
+
+| ID | Severity | Finding | Disposition |
+|---|---|---|---|
+| L-A | low | The archive uploaded on `always()` even when the redaction failed, timed out or was cancelled | Fixed in 807c7a5e5 (main session): `id: redact`, archive on `always() && steps.redact.outcome == 'success'` |
+| L-B | low | The guard did not pin `always()` on the redaction nor the upload's dependency on it | Fixed in 807c7a5e5: `test_nothing_is_uploaded_unless_the_redaction_succeeded`; red on each mutation (gate removed; `always()` removed), 10 passed restored |
+| I-1 | info | `backend.log.gz`, `openapi.json`, sampler/prom/coverage files not redacted | Accepted: none carries the token by code reading; checked on the dispatch artefact (`grep -c "Bearer ey"`) |
+| I-2 | info | Time-reserve comment says under 50 s, worst case 54 s | Accepted (step limit holds ~33 s slack) |
+| I-3 | info | `IncompleteRead`/`HTTPException` → traceback; 429/5xx probe not retried | Accepted: only false-red, never false-green |
+| I-4 | info | `… \|\| true \|\| reach_rc=$?` would pass; rc init not pinned | Accepted (correct today) |
+| I-5 | info | On a PR dispatch the PR's code brings its own redaction | Accepted: token signed with the checked-in test secret, dies with the stack |
+
+Proof: pytest proof set 550 passed / 6 deselected (lane, 545312e3e); guard + bounded + gate-integrity 85 passed (main, after 807c7a5e5); `pre-commit run --from-ref origin/develop --to-ref HEAD` rc=0 incl. actionlint (lane); the commit hooks of 807c7a5e5 passed.
+
+Class sweep: `git grep -n -e "-input-mode openapi" -- .github scripts` → 2 scans (postmerge fast + time-based), both repaired; nightly 0; nuclei `-var` 0. Guard: runtime reach check + `src/backend/tests/unit/guards/test_nuclei_openapi_scan_reaches_fixtures.py` + format/pin tripwire. Remainder: lane-inputs manifest (re-recorded by the lane-inputs bot), stale NFR-014 §4.3 example block (out of scope).
