@@ -10,7 +10,7 @@ This page is the operational playbook for findings produced by the Nuclei DAST s
 | Nightly workflow (Phase 2B) | Cron `0 0 * * *` against staging | Rotating security owner |
 | Local run via `scripts/security/nuclei-local.sh` | Manual | Whoever invoked it |
 
-Only push runs upload SARIF to GitHub Code Scanning. A dispatched scan of a pull request uploads none: its verdict is the run's own red/green and its `nuclei-scan-results-<label>` artefact (#3282). The nightly workflow additionally opens a GitHub Issue per `High` / `Critical` finding with the labels `security`, `nuclei`, and `severity-{critical,high,medium,low}`.
+The post-merge workflow uploads SARIF only on push runs. A dispatched scan of a pull request uploads none: its verdict is the run's own red/green and its `nuclei-scan-results-<label>` artefact (#3282). The nightly workflow additionally opens a GitHub Issue per `High` / `Critical` finding with the labels `security`, `nuclei`, and `severity-{critical,high,medium,low}`.
 
 ## Severity matrix
 

@@ -334,7 +334,7 @@ Compose-Dateien. Deshalb gilt für ihn:
 > hat. Ihn zu schließen hieße, den Pull-Request-Scan in einen Job zu legen,
 > der gar kein Secret referenziert — das wurde abgelehnt.
 > `scripts/check_untrusted_checkout_permissions.py` erzwingt das Überspringen
-> und das Push-Gate der Uploads.
+> und, dass kein Upload in einem Lauf mit Pull-Request-Checkout laufen kann.
 
 > **Warum kein Label-Trigger mehr (2026-09-20, Issue #1607).** Bis dahin stand
 > hier „Label `security-scan`". Das Label existierte in diesem Repository

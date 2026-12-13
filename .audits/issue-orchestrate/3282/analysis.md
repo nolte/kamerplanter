@@ -127,9 +127,17 @@ P1 → P2 → P3, then the security-briefed diff review.
 | `docs/security/nuclei-triage.md` claims PR-diff Code Scanning annotations from a PR gate | P3 corpus grep | fixed directly (main) | `docs/security/nuclei-triage.md:9,13` | none |
 | `zap-scan` lane-inputs manifest stale after the edit | P3 | dismissed (by design: weekly bot PR re-records, #1794) | `lane-inputs.yml:64-76` | none |
 | NFR-015 DoD "SARIF wird in Code Scanning hochgeladen" not met by the ZAP post-merge lane | P3 | dismissed for this run (pre-existing, needs operator decision; named in NFR-015 §4.1) | NFR-015 ~775 | none |
+| W-1 guard false-green on bracket/bare-context refs beside an input | diff review @ 5808f07a2 | fixed directly (P2 specialist; fail-closed ref reader) | `check_untrusted_checkout_permissions.py:357-367`; test `test_a_bracket_fallback_beside_the_input_is_not_hidden` | none |
+| W-2 rule 4 push gate accepted for literal / run-fetch refs | diff review @ 5808f07a2 | fixed directly (P2 specialist) | `:762`; tests `test_the_push_gate_does_not_separate_*` | none |
+| W-3 partial `${{ }}` wrapper in `if:` accepted as gate | diff review @ 5808f07a2 | fixed directly (P2 specialist) | `_conjuncts` `:410-484`; `test_a_partial_expression_wrapper_is_opaque` | none |
+| W-4 no-growth ratchets stated, not held | diff review @ 5808f07a2 | fixed directly (P2 specialist) | `test_the_ratchets_are_empty` | none |
+| D-1 triage page "only push runs upload SARIF" ignores the nightly | diff review @ 5808f07a2 | fixed directly | `docs/security/nuclei-triage.md:13`; `security-nuclei-nightly.yml:315` | none |
+| D-2 NFR-014 overstates what rule 4 holds | diff review @ 5808f07a2 | fixed directly | `NFR-014:336-337` | none |
+| W-5 dispatch on ref develop runs PR code in develop's Actions-cache scope; develop restores gha caches | diff review @ 5808f07a2 (suspected) | filed after green gate | `docker-publish.yml:247-248` `cache-from/to: type=gha`; `setup-uv enable-cache` in 3 workflows | pending |
 
 ## Dispatch log
 
 - 2026-12-13 P1 dispatched to nolte-shared:cicd-pipeline-reviewer — H1 and H2 confirmed in both workflows; only N:323 and Z:223 check out an input-derived ref (13-file sweep); 2 critical, 3 warning, 4 suggestion; one finding needs an operator decision.
 - 2026-12-13 P2 dispatched to fullstack-developer (project agent; plan named unit-test-generator for a new test file, P1 moved the guard into the existing script, so a code-writing specialist) — rules 3 `untrusted-checkout-secret` and 4 `untrusted-checkout-sarif-upload` added to `scripts/check_untrusted_checkout_permissions.py`; red on exactly 5 sites at the unchanged workflows (N:315, N:1033/1040/1052, Z:215), green on a simulated repair; 81 tests pass; mutation probe 30/14/27 failures. Deviation accepted: rule 4 also accepts the input-empty gate when every explicit ref is input-built.
 - 2026-12-13 P3 dispatched to fullstack-developer — input validation as first step, login gated on empty input, `report-findings` job-gated on push, comments + NFR-014 v1.10 / NFR-015 v1.4; guard rc=0 over 29 jobs; 982 tests passed; actionlint-docker passed.
+- 2026-12-13 review follow-up W-1..W-4, D-1, D-2 to fullstack-developer (P2 agent resumed) — fixed; guard rc=0 over 29 jobs; 112 tests; mutation probe M1-M4 kill 2/2/7/3.

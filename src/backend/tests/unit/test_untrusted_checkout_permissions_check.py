@@ -417,6 +417,11 @@ class TestTheRatchet:
         assert "`issues: write`" in _messages(root)
         assert "`checks: write`" not in _messages(root)
 
+    def test_the_ratchets_are_empty(self) -> None:
+        """No-growth enforced, not stated: an entry needs this assertion changed in review."""
+        assert checker.KNOWN_EXCEPTIONS == {}
+        assert checker.KNOWN_SECRET_EXCEPTIONS == {}
+
     def test_every_recorded_exception_names_a_site_that_still_exists(self) -> None:
         """A stale entry is a silenced rule nobody can see any more."""
         scan_root = checker.REPO_ROOT / checker.DEFAULT_SCAN_ROOT
@@ -473,10 +478,11 @@ def _secret_workflow(login_if: str | None, *, ref: str = DISPATCH_REF) -> str:
 
 
 #: The ref spellings no `if:` can separate from the pull-request case.
-INSEPARABLE_REFS = [
+#: Built from the pull-request event payload: empty on a push, so a push run
+#: checks out its own commit and a push gate separates the two (rule 4).
+EVENT_REFS = [
     pytest.param("${{ github.head_ref }}", id="head_ref"),
     pytest.param("${{ github.event.pull_request.head.sha }}", id="pull_request.head.sha"),
-    pytest.param("refs/pull/7/merge", id="literal-refs-pull"),
     pytest.param(
         "${{ format('refs/pull/{0}/merge', github.event.pull_request.number) }}",
         id="refs-pull-from-event-number",
@@ -487,6 +493,33 @@ INSEPARABLE_REFS = [
         id="input-with-head_ref-fallback",
     ),
 ]
+
+#: A literal, or a ref the reader cannot follow (#3282 review W-1): it may name
+#: the pull request on a push as well, so not even a push gate separates it.
+UNREADABLE_REFS = [
+    pytest.param("refs/pull/7/merge", id="literal-refs-pull"),
+    pytest.param(
+        "${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || "
+        "format('refs/pull/{0}/merge', github['event']['number']) }}",
+        id="input-with-bracket-fallback",
+    ),
+    pytest.param(
+        "${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || fromJSON(toJSON(github)).head_ref }}",
+        id="input-with-bare-context-root",
+    ),
+    pytest.param(
+        "${{ format('refs/pull/{0}/merge', fromJSON(toJSON(inputs)).pr) }}",
+        id="bare-inputs-root",
+    ),
+    pytest.param("${{ format('refs/pull/{0}/merge', inputs.pr || env.PR) }}", id="input-or-env"),
+    pytest.param("${{ format('refs/pull/{0}/merge', vars.PR) }}", id="from-vars"),
+    # Every context-reading index starts with an identifier the reader already
+    # refuses; an index into an input's value is what only the `[` refusal sees.
+    # Failing closed there costs a false red, never a false green.
+    pytest.param("${{ format('refs/pull/{0}/merge', fromJSON(inputs.cfg)['pr']) }}", id="index-into-an-input"),
+]
+
+INSEPARABLE_REFS = EVENT_REFS + UNREADABLE_REFS
 
 
 class TestTheSecretRule:
@@ -540,6 +573,10 @@ class TestTheSecretRule:
             pytest.param("github.event.inputs.pull_request_number == ''", id="a-longer-name"),
             pytest.param("contains(github.event.inputs.pull_request, '')", id="mentions-it-in-a-call"),
             pytest.param("github.event_name == 'push'", id="event-gate-is-not-rule-3s-gate"),
+            pytest.param(
+                "${{ github.event.inputs.pull_request == '' }} && always()", id="partial-wrapper-is-always-true"
+            ),
+            pytest.param("${{ always() }} && ${{ github.event.inputs.pull_request == '' }}", id="two-partial-wrappers"),
         ],
     )
     def test_a_gate_that_mentions_the_input_but_does_not_require_it_empty(
@@ -552,6 +589,20 @@ class TestTheSecretRule:
     def test_a_ref_no_if_can_separate_is_always_red(self, build_workflows: Callable[..., Path], ref: str) -> None:
         """The input gate is in place, but the ref is not (only) built from the input."""
         root = build_workflows(scan=_secret_workflow("github.event.inputs.pull_request == ''", ref=ref))
+        assert _rules(root) == [SECRET_RULE]
+        assert "no `if:` can separate" in _messages(root)
+
+    def test_a_bracket_fallback_beside_the_input_is_not_hidden(self, build_workflows: Callable[..., Path]) -> None:
+        """#3282 review W-1: on `pull_request_target` the input is empty and the
+        bracket branch names the pull request — the input gate passes there."""
+        ref = (
+            "${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || "
+            "format('refs/pull/{0}/merge', github['event']['number']) }}"
+        )
+        workflow = _secret_workflow("inputs.pr == ''", ref=ref).replace(
+            "on:\n  push:\n", "on:\n  pull_request_target:\n  push:\n"
+        )
+        root = build_workflows(scan=workflow)
         assert _rules(root) == [SECRET_RULE]
         assert "no `if:` can separate" in _messages(root)
 
@@ -805,8 +856,44 @@ class TestTheSarifRule:
     ) -> None:
         root = build_workflows(scan=_sarif_workflow(step_if="github.event.inputs.pull_request == ''", ref=ref))
         assert _rules(root) == [SARIF_RULE]
+
+    @pytest.mark.parametrize("ref", EVENT_REFS)
+    def test_the_push_gate_separates_a_ref_that_is_empty_on_push(
+        self, build_workflows: Callable[..., Path], ref: str
+    ) -> None:
         root = build_workflows(scan=_sarif_workflow(step_if="github.event_name == 'push'", ref=ref))
         assert _rules(root) == []
+
+    @pytest.mark.parametrize("ref", UNREADABLE_REFS)
+    def test_the_push_gate_does_not_separate_a_ref_present_on_push(
+        self, build_workflows: Callable[..., Path], ref: str
+    ) -> None:
+        """#3282 review W-2: a literal ref checks out the pull request on the push itself."""
+        root = build_workflows(scan=_sarif_workflow(job_if="github.event_name == 'push'", ref=ref))
+        assert _rules(root) == [SARIF_RULE]
+        assert "no `if:` separates the upload" in _messages(root)
+
+    def test_the_push_gate_does_not_separate_a_run_fetch(self, build_workflows: Callable[..., Path]) -> None:
+        workflow = _sarif_workflow(job_if="github.event_name == 'push'").replace(
+            "      - uses: actions/checkout@v7\n        with:\n          ref: " + DISPATCH_REF + "\n"
+            "          persist-credentials: false\n",
+            "      - run: gh pr checkout 7\n",
+        )
+        root = build_workflows(scan=workflow)
+        assert _rules(root) == [SARIF_RULE]
+
+    @pytest.mark.parametrize(
+        "job_if",
+        [
+            pytest.param("${{ github.event_name == 'push' }} && always()", id="wrapper-then-and"),
+            pytest.param("always() && ${{ github.event_name == 'push' }}", id="and-then-wrapper"),
+            pytest.param("${{ always() }} && ${{ github.event_name == 'push' }}", id="two-wrappers"),
+        ],
+    )
+    def test_a_partial_expression_wrapper_is_opaque(self, build_workflows: Callable[..., Path], job_if: str) -> None:
+        """#3282 review W-3: GitHub reads such an `if:` as a non-empty string — always true."""
+        root = build_workflows(scan=_sarif_workflow(job_if=job_if))
+        assert _rules(root) == [SARIF_RULE]
 
     @pytest.mark.parametrize(
         "step_if",

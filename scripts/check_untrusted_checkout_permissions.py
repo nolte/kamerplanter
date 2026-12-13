@@ -87,10 +87,15 @@ same time: a writable ``GITHUB_TOKEN`` (rules 1 and 2), a repository secret
    ``github/codeql-action/analyze`` unless ``upload:`` is ``never``/``false``)
    must be gated so it cannot run on the event that triggers the untrusted
    checkout: its job's ``if:`` or its own requires ``github.event_name ==
-   'push'`` (or ``'push' == github.event_name``) as a top-level conjunct. When
-   every explicit ref in the workflow is built from dispatch inputs only, a
-   gate that requires all of those inputs to be empty is accepted too — the
-   run then scanned the dispatch ref's own code. The reason is not the token:
+   'push'`` (or ``'push' == github.event_name``) as a top-level conjunct. The
+   push gate counts only when every explicit ref in the workflow is empty on a
+   push — built only from dispatch inputs, ``github.head_ref`` or
+   ``github.event.pull_request.*``; a literal ``refs/pull/7/merge``, a ``run:``
+   fetch or a composite action checks out the pull request on a push too, and
+   then no ``if:`` separates the upload from it. When every explicit ref in
+   the workflow is built from dispatch inputs only, a gate that requires all
+   of those inputs to be empty is accepted too — the run then scanned the
+   dispatch ref's own code. The reason is not the token:
    the SARIF content was produced by scripts from the pull-request tree, and an
    upload REPLACES the Code Scanning analysis of the ref the run was started
    from. ``gh workflow run … --ref develop -f pull_request=<n>`` would let a
@@ -145,11 +150,21 @@ in its own right, because a tree cannot know what that default is.
   explicit names (such a job has no steps and therefore no checkout; only
   ``secrets: inherit`` on a site job is reported), nor the job's own
   ``github.token``, which is rule 1's and rule 2's concern.
-* The gate parser accepts only the spellings listed under rule 3 and 4. An
-  equivalent but different spelling — ``github.event.inputs['pull_request']
-  == ''``, ``format('{0}', inputs.x) == ''``, ``contains(...)`` — is reported
-  as ungated. That is the safe direction: the check goes red on a correct
-  workflow, never green on a wrong one.
+* Both parsers fail closed. The gate parser accepts only the spellings
+  listed under rule 3 and 4 as top-level ``&&`` terms; an equivalent but
+  different spelling — ``github.event.inputs['pull_request'] == ''``,
+  ``format('{0}', inputs.x) == ''``, ``contains(...)`` — is reported as
+  ungated, and an ``if:`` with a ``${{ }}`` that does not wrap the whole
+  condition (GitHub reads it as an always-true string) is opaque. The ref
+  reader treats any ``[`` index, bare context root (``toJSON(github)``) or
+  unknown identifier as a ref no ``if:`` can separate. A spelling either
+  parser does not know therefore turns the check red on a correct workflow,
+  not green on a wrong one. That claim covers the gate and the ref only;
+  what rules 3 and 4 do not see at all is listed in this section.
+* ``github.event.pull_request.number`` counts as empty on a push although
+  ``format('refs/pull/{0}/merge', …)`` then renders ``refs/pull//merge``: that
+  ref does not resolve, so the checkout fails rather than fetching a pull
+  request.
 * Rule 4 does not see a SARIF uploaded by a ``run:`` block through ``gh api
   …/code-scanning/sarifs``, nor by a third-party action; only the two
   ``codeql-action`` entry points and local composite actions that use them.
@@ -229,6 +244,32 @@ _SECRET_REF = re.compile(r"(?<![\w.-])secrets\b(?:\s*\.\s*([A-Za-z_][\w-]*))?", 
 #: A dotted context path such as `github.event.inputs.pull_request`.
 _CONTEXT_PATH = re.compile(r"(?<![\w.-])[A-Za-z_][\w-]*(?:\.[A-Za-z_*][\w-]*)+")
 
+#: Any identifier left in a ref expression once its dotted paths are removed.
+_IDENTIFIER = re.compile(r"[A-Za-z_][\w-]*")
+
+#: What may remain in a ref expression besides dotted paths: the expression
+#: language's functions and literals. Anything else — a bare context root such
+#: as `github` in `toJSON(github)` — makes the ref unreadable, hence inseparable.
+_EXPRESSION_WORDS = frozenset(
+    {
+        "format",
+        "contains",
+        "startswith",
+        "endswith",
+        "join",
+        "tojson",
+        "fromjson",
+        "true",
+        "false",
+        "null",
+        "nan",
+        "infinity",
+    }
+)
+
+#: Pull-request event payload paths: empty (or absent) on a `push`.
+_PULL_REQUEST_PAYLOAD = re.compile(r"github\.(?:head_ref|event\.pull_request(?:\.[\w-]+)*)", re.IGNORECASE)
+
 #: A context path that names a dispatch input.
 _INPUT_PATH = re.compile(r"(?:github\.event\.)?inputs\.([A-Za-z_][\w-]*)", re.IGNORECASE)
 
@@ -272,6 +313,10 @@ class Checkout:
     #: an `if:` that requires all of them empty excludes the untrusted case. None
     #: when no `if:` can separate the two (rule 3).
     gate_inputs: frozenset[str] | None = None
+    #: Whether a `push` run checks out its own commit here rather than the pull
+    #: request — the condition for a push gate to separate the two (rule 4).
+    #: False for a literal ref, a `run:` fetch and a composite action.
+    empty_on_push: bool = False
 
 
 def _triggers(parsed: dict) -> list[str]:
@@ -345,26 +390,64 @@ def _blank_literals(expression: str) -> str:
     return _STRING_LITERAL.sub("''", expression)
 
 
+def _ref_context_paths(ref: str) -> list[str] | None:
+    """The dotted context paths an explicit *ref* reads, or None if it cannot be read that far.
+
+    Fails closed. None when the ref has no expression at all
+    (`refs/pull/7/merge` is always the pull request), when an expression
+    indexes with `[` (`github['event']['number']` — a path the dotted reading
+    cannot see), or when anything but a known function name or a literal
+    remains once the dotted paths are taken out (`toJSON(github)`, a bare
+    `inputs`, an undotted context root).
+    """
+    expressions = _EXPRESSION.findall(ref)
+    if not expressions:
+        return None
+    paths: list[str] = []
+    for expression in expressions:
+        blanked = _blank_literals(expression)
+        if "[" in blanked:
+            return None
+        paths.extend(_CONTEXT_PATH.findall(blanked))
+        rest = _CONTEXT_PATH.sub(" ", blanked)
+        for identifier in _IDENTIFIER.findall(rest):
+            if identifier.lower() not in _EXPRESSION_WORDS:
+                return None
+    return paths or None
+
+
 def _ref_gate_inputs(ref: str) -> frozenset[str] | None:
     """Dispatch inputs an explicit *ref* is built from, or None if it reads anything else.
 
     Every context path inside the ref's expressions must name a dispatch input;
     one that does not — `github.head_ref`, `github.event.pull_request.number` —
     is a value no `if:` can test for "this run is not the pull-request case".
-    A ref with no expression at all (`refs/pull/7/merge`) is the same: it is
-    always the pull request.
     """
-    expressions = _EXPRESSION.findall(ref)
-    if not expressions:
+    paths = _ref_context_paths(ref)
+    if paths is None:
         return None
     names: set[str] = set()
-    for expression in expressions:
-        for path in _CONTEXT_PATH.findall(_blank_literals(expression)):
-            match = _INPUT_PATH.fullmatch(path)
-            if match is None:
-                return None
-            names.add(match.group(1).lower())
-    return frozenset(names) or None
+    for path in paths:
+        match = _INPUT_PATH.fullmatch(path)
+        if match is None:
+            return None
+        names.add(match.group(1).lower())
+    return frozenset(names)
+
+
+def _ref_empty_on_push(ref: str) -> bool:
+    """Whether *ref* can only name pull-request code on an event other than `push`.
+
+    True when every context path it reads is a dispatch input or a part of the
+    pull-request event payload (`github.head_ref`, `github.event.pull_request.*`)
+    — all absent on a push, so a push run checks out its own commit. A literal
+    `refs/pull/7/merge`, or anything `_ref_context_paths` cannot read, checks
+    out the pull request on a push too.
+    """
+    paths = _ref_context_paths(ref)
+    return paths is not None and all(
+        _INPUT_PATH.fullmatch(path) or _PULL_REQUEST_PAYLOAD.fullmatch(path) for path in paths
+    )
 
 
 def _strings_in(node: object, *, skip: tuple[str, ...] = ()) -> list[str]:
@@ -410,6 +493,8 @@ def _secret_refs(strings: list[str]) -> list[SecretRef]:
 def _strip_wrapper(condition: str) -> str:
     text = condition.strip()
     match = re.fullmatch(r"\$\{\{(.*)\}\}", text, re.DOTALL)
+    # `${{ a }} && ${{ b }}` matches the pattern too; its inner text still holds
+    # a `}}`/`${{`, which the caller reads as opaque.
     return match.group(1).strip() if match else text
 
 
@@ -474,6 +559,11 @@ def _conjuncts(condition: object) -> list[str]:
     if not isinstance(condition, str):
         return []
     expression = _strip_wrapper(condition)
+    if "${{" in expression or "}}" in expression:
+        # A `${{ }}` that does not wrap the whole condition makes GitHub read the
+        # value as a string after substitution — always truthy. Opaque, so no
+        # part of it counts as a gate.
+        return [" ".join(expression.split())]
     while _wrapped_in_parentheses(expression):
         expression = expression[1:-1].strip()
     if len(_split_top_level(expression, "||")) > 1:
@@ -568,6 +658,7 @@ def _scan_steps(
                         # ACTION's input, which no workflow `if:` names; the
                         # mapping is not followed, so the ref is inseparable.
                         gate_inputs=_ref_gate_inputs(ref) if explicit and top_level else None,
+                        empty_on_push=explicit and top_level and _ref_empty_on_push(ref),
                     )
                 )
 
@@ -746,6 +837,9 @@ def _sarif_findings(workflow: _Workflow, sites: list[Site], scan_root: Path) -> 
     if not explicit:
         return []
     gate_inputs = _job_gate_inputs(explicit)
+    # A push gate separates only when no explicit ref names pull-request code
+    # on a push itself; a literal `refs/pull/7/merge` or a `run:` fetch does.
+    push_separates = all(c.empty_on_push for c in explicit)
     rel = f"{DEFAULT_SCAN_ROOT}/{workflow.name}"
     findings: list[Finding] = []
     for job_id, job in _jobs_of(workflow.parsed).items():
@@ -759,16 +853,23 @@ def _sarif_findings(workflow: _Workflow, sites: list[Site], scan_root: Path) -> 
             line = _line_of(workflow.text, uses, after=cursor) if uses else 0
             cursor = line + 1 if line else cursor
             conditions = (job.get("if"), step.get("if"))
-            if _requires_push(*conditions) or _excludes_untrusted(gate_inputs, *conditions):
+            if (push_separates and _requires_push(*conditions)) or _excludes_untrusted(gate_inputs, *conditions):
                 continue
+            if push_separates:
+                why = "neither the job's `if:` nor the step's requires `github.event_name == 'push'`"
+            else:
+                why = (
+                    "a pull-request ref in this workflow is checked out on a push as well "
+                    "(a literal ref, a `run:` fetch or a composite action), so no `if:` "
+                    "separates the upload from it — move the checkout or the upload out"
+                )
             findings.append(
                 Finding(
                     rel,
                     line,
                     RULE_SARIF,
                     f"job `{job_id}` uploads SARIF to Code Scanning in a workflow that checks "
-                    f"out pull-request code, and neither the job's `if:` nor the step's "
-                    f"requires `github.event_name == 'push'`. The SARIF was written by "
+                    f"out pull-request code, and {why}. The SARIF was written by "
                     f"pull-request code, and the upload replaces the analysis of the ref the "
                     f"run was started from (#3282).",
                 )
@@ -870,7 +971,7 @@ def report(findings: list[Finding], *, list_all: bool, as_json: bool, sites: lis
             f"check_untrusted_checkout_permissions: {len(sites)} job(s) put "
             f"pull-request code on a runner; none of them holds an unexcepted write "
             f"scope or an ungated secret, every explicit pull-request checkout drops its "
-            f"credential, and no SARIF upload beside one can run on anything but a push."
+            f"credential, and no SARIF upload can run in a run that holds pull-request code."
         )
         if list_all:
             _print_sites(sites)
