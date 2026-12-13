@@ -39,11 +39,19 @@ BASE = os.environ.get("KP_API_BASE", "http://127.0.0.1:8000")
 EMAIL = os.environ.get("KP_FIXTURE_EMAIL", "nuclei-fixture@kamerplanter.example")
 PASSWORD = os.environ.get("KP_FIXTURE_PASSWORD", "nuclei-fixture-pwd-2026")
 DISPLAY_NAME = os.environ.get("KP_FIXTURE_DISPLAY_NAME", "Nuclei Fixture")
-OUT_PARAMS = Path(os.environ.get("KP_FIXTURES_PARAMS_OUT", "required_openapi_params.yaml"))
+OUT_PARAMS = Path(
+    os.environ.get("KP_FIXTURES_PARAMS_OUT", "required_openapi_params.yaml")
+)
 OUT_JSON = Path(os.environ.get("KP_FIXTURES_JSON_OUT", "nuclei-openapi-fixtures.json"))
+# Where the fixture user's `Authorization` header goes, for nuclei's `-H <file>`
+# (#3273). Unset: no header file is written. The lane points it OUTSIDE the
+# workspace (`$RUNNER_TEMP`), which the artefact upload does not reach.
+OUT_AUTH_HEADER = os.environ.get("KP_FIXTURES_AUTH_HEADER_OUT", "")
 
 
-def call(method: str, path: str, token: str | None = None, body: dict | None = None) -> dict | list:
+def call(
+    method: str, path: str, token: str | None = None, body: dict | None = None
+) -> dict | list:
     url = urljoin(BASE, path)
     data = json.dumps(body).encode() if body is not None else None
     headers: dict[str, str] = {}
@@ -58,7 +66,9 @@ def call(method: str, path: str, token: str | None = None, body: dict | None = N
             return json.loads(payload) if payload else {}
     except error.HTTPError as exc:
         body_text = exc.read().decode(errors="replace")
-        print(f"::error::{method} {path} -> HTTP {exc.code}: {body_text}", file=sys.stderr)
+        print(
+            f"::error::{method} {path} -> HTTP {exc.code}: {body_text}", file=sys.stderr
+        )
         raise
 
 
@@ -87,11 +97,44 @@ def render_params_yaml(fixtures: dict[str, str | None]) -> str:
         if value is None:
             continue
         if not name or "=" in name:
-            raise ValueError(f"fixture name {name!r} cannot be passed to nuclei as name=value")
+            raise ValueError(
+                f"fixture name {name!r} cannot be passed to nuclei as name=value"
+            )
         if value == "":
-            raise ValueError(f"fixture {name!r} has an empty value; nuclei drops entries that end in '='")
+            raise ValueError(
+                f"fixture {name!r} has an empty value; nuclei drops entries that end in '='"
+            )
         lines.append(f"  - {json.dumps(f'{name}={value}')}")
     return "\n".join(lines) + "\n"
+
+
+def mask_in_actions_log(secret: str) -> None:
+    """Ask the Actions runner to mask ``secret`` in every later log line of the job."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::add-mask::{secret}", flush=True)
+
+
+def write_auth_header(path: Path, token: str) -> None:
+    """Write the one header line nuclei's ``-H <file>`` sends on every request (#3273).
+
+    nuclei v3.11.1 does not authenticate an OpenAPI scan from the document's
+    security scheme: it turns ``BearerAuth`` into a header parameter without a
+    schema and then skips every parameter without one
+    (``pkg/input/formats/openapi/generator.go``), so neither the fixture file nor
+    ``-var Authorization=…`` puts a header on the wire (measured 2026-12-13).
+    ``-H`` does: it is applied to every request, fuzzed ones included
+    (``setCustomHeaders`` in ``pkg/protocols/http/request.go``), and it reads a
+    file when given a path, which keeps the token out of the command line.
+
+    The file is created ``0600``. A token with a line break would add a header
+    line of its own choosing, so it is refused.
+    """
+    if not token or "\r" in token or "\n" in token:
+        raise ValueError("access token is empty or spans more than one line")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write(f"Authorization: Bearer {token}\n")
 
 
 def first_key(items: list[dict]) -> str | None:
@@ -115,7 +158,9 @@ def register_or_login() -> str:
         else:
             raise
 
-    tokens = call("POST", "/api/v1/auth/login", body={"email": EMAIL, "password": PASSWORD})
+    tokens = call(
+        "POST", "/api/v1/auth/login", body={"email": EMAIL, "password": PASSWORD}
+    )
     assert isinstance(tokens, dict)
     return tokens["access_token"]
 
@@ -124,7 +169,11 @@ def main() -> int:
     print(f"target: {BASE}")
 
     token = register_or_login()
+    mask_in_actions_log(token)
     print("login: ok")
+    if OUT_AUTH_HEADER:
+        write_auth_header(Path(OUT_AUTH_HEADER), token)
+        print(f"auth header: written to {OUT_AUTH_HEADER}")
 
     # 2. Tenant slug — first non-platform membership the demo user has.
     tenants = call("GET", "/api/v1/tenants/", token=token)

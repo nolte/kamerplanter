@@ -123,3 +123,47 @@ def test_the_form_was_verified_against_the_pinned_nuclei() -> None:
         "(pkg/input/formats/formats.go) and NewInputProvider (pkg/input/provider/interface.go) at the new "
         "tag, then move VERIFIED_AGAINST_NUCLEI."
     )
+
+
+# --- the fixture user's token, for nuclei's `-H <file>` -----------------------
+
+
+def test_the_header_file_holds_exactly_the_bearer_line(seed: ModuleType, tmp_path: Path) -> None:
+    target = tmp_path / "auth-header.txt"
+
+    seed.write_auth_header(target, "eyJ.token.sig")
+
+    assert target.read_text() == "Authorization: Bearer eyJ.token.sig\n"
+    assert target.stat().st_mode & 0o777 == 0o600
+
+
+def test_an_existing_header_file_is_narrowed_to_its_owner(seed: ModuleType, tmp_path: Path) -> None:
+    target = tmp_path / "auth-header.txt"
+    target.write_text("stale\n")
+    target.chmod(0o644)
+
+    seed.write_auth_header(target, "eyJ.token.sig")
+
+    assert target.read_text() == "Authorization: Bearer eyJ.token.sig\n"
+    assert target.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("token", ["", "abc\nX-Injected: 1", "abc\r"], ids=["empty", "lf", "cr"])
+def test_a_token_that_is_not_one_line_is_refused(seed: ModuleType, tmp_path: Path, token: str) -> None:
+    target = tmp_path / "auth-header.txt"
+
+    with pytest.raises(ValueError):
+        seed.write_auth_header(target, token)
+
+    assert not target.exists()
+
+
+def test_the_token_is_masked_only_inside_actions(
+    seed: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    seed.mask_in_actions_log("eyJ.token.sig")
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    seed.mask_in_actions_log("other")
+
+    assert capsys.readouterr().out == "::add-mask::eyJ.token.sig\n"
