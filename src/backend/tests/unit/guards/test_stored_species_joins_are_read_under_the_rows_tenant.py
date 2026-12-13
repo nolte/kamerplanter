@@ -1,24 +1,26 @@
 """#3274 — a stored species or plan reference followed in AQL, and a raw write of an owned reference, is decided.
 
 A tenant's row carries keys into catalogues: ``species_key`` on a plant, ``planned_species_key`` on a reservation
-edge, a ``follows_plan`` edge from a plant to a nutrient plan, ``cultivar_key`` on a plant draft. The row is the
-tenant's; the key on it is not proof the tenant may read, or reference, the target — a row written before the
-reference was verified (#948, #950, #1963) may name another tenant's private catalogue entry. Three guards, one per
-spelling of that class that the existing guards do not see:
+edge, a ``follows_plan`` edge or a ``nutrient_plan_key`` pointing at a nutrient plan, ``cultivar_key`` on a plant
+draft. The row is the tenant's; the key on it is not proof the tenant may read, or reference, the target — a row
+written before the reference was verified (#948, #950, #1963) may name another tenant's private catalogue entry. Three
+guards, one per spelling of that class that the existing guards do not see:
 
 * **Guard A — stored species key followed in AQL.** Every AQL spelling under ``app/`` that turns a stored
   ``<var>.species_key`` / ``<var>.planned_species_key`` into a species handle —
   ``DOCUMENT(<species>, <var>.species_key)``, ``DOCUMENT(CONCAT(<species>…, <var>.species_key))``, and
   ``CONCAT(<species>…, <var>.species_key)`` used *as* a handle (traversal start, ``_from ==`` / ``_to ==``
   comparison, anything but the argument of ``DOCUMENT``). The species collection is recognised as
-  ``{col.SPECIES}``, ``"species/"`` / ``'species/'`` and ``@species…``. The
-  shape that passes: the join is a ``DOCUMENT()`` assigned to ``stored_species`` (or ``stored_sp``), the module calls
-  ``readable_or_null(doc_var=<that name>)``, no AQL of the module reads the raw ``stored_*`` past its gate, and no
-  traversal or edge comparison starts from a stored key (it starts from the gated document). Listed with its reason:
-  :data:`_LISTED_SPECIES_JOINS`.
-* **Guard B — the plan behind a ``follows_plan`` edge.** Every ``DOCUMENT(<edge>._to)`` of a ``follows_plan`` /
-  ``run_follows_plan`` edge lands in ``stored_plan``, the module builds a plan gate on ``doc_var="stored_plan"``, and
-  nothing reads ``stored_plan`` past it — or the site is listed (:data:`_LISTED_PLAN_DEREFS`).
+  ``{col.SPECIES}``, ``"species/"`` / ``'species/'`` and ``@species…``. The shape that passes: the join is a
+  ``DOCUMENT()`` assigned to ``stored_species`` (or ``stored_sp``), **the same query** reads it through a gate built by
+  ``readable_or_null(doc_var=<that name>)`` placed after the join, and no query reads the raw ``stored_*`` anywhere
+  but in its own ``LET … =``. No traversal or edge comparison starts from a stored key (it starts from the gated
+  document). Listed with its reason: :data:`_LISTED_SPECIES_JOINS`.
+* **Guard B — a stored plan reference followed in AQL.** Every ``DOCUMENT(<edge>._to)`` of a ``follows_plan`` /
+  ``run_follows_plan`` edge, and every ``DOCUMENT`` of a stored ``<var>.plan_key`` / ``<var>.nutrient_plan_key``
+  (collection ``{col.NUTRIENT_PLANS}``, ``"nutrient_plans/"`` or a ``@…plan…`` bind variable), lands in
+  ``stored_plan`` and the same query reads it through a plan gate on ``doc_var="stored_plan"`` placed after it;
+  nothing reads ``stored_plan`` raw — or the site is listed (:data:`_LISTED_PLAN_DEREFS`).
 * **Guard C — raw writes of rows with owned references.** ``BaseArangoRepository`` verifies
   ``_owned_reference_fields`` on its own create/update path. A raw ``.insert(`` / ``.update(`` through
   ``<db or txn>.collection(col.X)`` — directly or through a local variable — on a collection whose repository
@@ -28,16 +30,21 @@ spelling of that class that the existing guards do not see:
 
 **How the source is read (#1456).** Every module is parsed with :mod:`ast`; the AQL scanned is the module's string
 literals — constants and f-strings, a placeholder rendered as ``{<expression>}`` — never its comments or docstrings,
-so prose explaining a former defect can neither satisfy nor falsify a guard. The gate calls are found as
-:class:`ast.Call` nodes.
+so prose explaining a former defect can neither satisfy nor falsify a guard. A *gate* is a name assigned from a gate
+call (``readable_or_null``, ``readable_plan_or_null``, ``tenant_union_predicate``,
+``tenant_union_with_grants_predicate``) with a constant ``doc_var`` — or an f-string built from such a name — found as
+:class:`ast.Assign` nodes; the f-string that *defines* a gate is not a query and is not scanned for raw reads. A query
+reads a join through its gate when the gate appears in the same literal as a ``{placeholder}`` after the join.
 
 What this does not see: a species handle built through a bind variable whose name does not say ``species`` from a
-key not named ``species_key`` / ``planned_species_key``; an AQL string assembled by ``+`` across a stored-key
-boundary; a plan edge dereferenced through a traversal (``OUTBOUND p follows_plan``) rather than ``DOCUMENT``; a raw
-write whose collection handle crosses a function boundary. The Python-API species lookups are
-``test_stored_species_key_readers_are_decided.py``'s; the cultivar joins are
-``test_cultivar_scope_consistency.py::TestEveryCultivarJoinIsReadUnderTheRowsTenant``'s. The behaviour of the sites
-fixed in #3274 is held by ``tests/integration/test_stored_species_and_plan_tenant_scope.py``,
+key not named ``species_key`` / ``planned_species_key`` (likewise a plan key not named ``plan_key`` /
+``nutrient_plan_key``); a query assembled across function calls or by ``+`` with something other than literals and
+names (a ``"…" + GATE + "…"`` chain is read as one query); a gate placeholder that is
+present but whose result the query then ignores; a plan edge dereferenced through a traversal
+(``OUTBOUND p follows_plan``) rather than ``DOCUMENT``; a raw write whose collection handle crosses a function
+boundary. The Python-API species lookups are ``test_stored_species_key_readers_are_decided.py``'s; the cultivar joins
+are ``test_cultivar_scope_consistency.py::TestEveryCultivarJoinIsReadUnderTheRowsTenant``'s. The behaviour of the
+sites fixed in #3274 is held by ``tests/integration/test_stored_species_and_plan_tenant_scope.py``,
 ``tests/integration/test_location_tent_rules.py`` and ``tests/integration/test_slot_thinning_flow.py``.
 """
 
@@ -73,6 +80,11 @@ def _app_modules() -> tuple[tuple[str, ast.Module], ...]:
 
 # ── the AQL of a module: its string literals, never its prose ────────────────────────────────────────────────────
 
+#: The calls that build a read gate on a joined document; ``doc_var`` names the document they gate.
+_GATE_FUNCTIONS = frozenset(
+    {"readable_or_null", "readable_plan_or_null", "tenant_union_predicate", "tenant_union_with_grants_predicate"}
+)
+
 
 def _render(node: ast.JoinedStr) -> str:
     parts = []
@@ -84,40 +96,166 @@ def _render(node: ast.JoinedStr) -> str:
     return "".join(parts)
 
 
+def _gate_call_var(node: ast.AST) -> str | None:
+    """``doc_var`` of a gate call ``node``, or ``None`` when it is not one."""
+    if not isinstance(node, ast.Call):
+        return None
+    function = node.func
+    name = function.id if isinstance(function, ast.Name) else getattr(function, "attr", None)
+    if name not in _GATE_FUNCTIONS:
+        return None
+    for keyword in node.keywords:
+        if keyword.arg == "doc_var" and isinstance(keyword.value, ast.Constant):
+            return str(keyword.value.value)
+    return None
+
+
+def _assigned_names(target: ast.AST) -> list[str]:
+    """``x`` of ``x = …``; the first element of ``x, _ = …`` (what ``tenant_union_predicate`` returns first)."""
+    if isinstance(target, ast.Name):
+        return [target.id]
+    if isinstance(target, ast.Tuple) and target.elts and isinstance(target.elts[0], ast.Name):
+        return [target.elts[0].id]
+    return []
+
+
+#: A query, as opposed to an expression: an f-string with a statement keyword is never a gate definition.
+_AQL_STATEMENT = re.compile(r"\b(?:FOR|LET|RETURN|FILTER|SORT|LIMIT|COLLECT)\b")
+
+
 @cache
-def _literals(tree: ast.AST) -> tuple[str, ...]:
-    """Every string literal of ``tree`` that is a value — f-strings rendered — and no docstring or bare string."""
-    skipped: set[int] = set()
+def _gates(tree: ast.AST) -> tuple[dict[str, frozenset[str]], frozenset[int]]:
+    """``({gate name: its doc_vars}, ids of the f-strings that define a gate)`` of ``tree``.
+
+    A gate is a name assigned from a gate call, or from an f-string that interpolates a gate (the ``? doc : null``
+    wrapper around a ``tenant_union_predicate`` fragment). Resolved to a fixpoint, so the order of definition does not
+    matter. One name may gate several documents (a local ``predicate`` reused per function): its doc_vars are a set,
+    which only grows, so the fixpoint terminates.
+    """
+    assigns = [node for node in ast.walk(tree) if isinstance(node, ast.Assign)]
+    gates: dict[str, set[str]] = {}
+    definitions: set[int] = set()
+    changed = True
+    while changed:
+        changed = False
+        for node in assigns:
+            doc_vars: set[str] = set()
+            if (doc_var := _gate_call_var(node.value)) is not None:
+                doc_vars.add(doc_var)
+            elif isinstance(node.value, ast.JoinedStr) and not _AQL_STATEMENT.search(_render(node.value)):
+                # An expression that wraps a gate (``(doc != null AND {pred} ? doc : null)``), not a query using it.
+                for value in node.value.values:
+                    if (
+                        isinstance(value, ast.FormattedValue)
+                        and isinstance(value.value, ast.Name)
+                        and value.value.id in gates
+                    ):
+                        doc_vars |= gates[value.value.id]
+                if doc_vars:
+                    definitions.add(id(node.value))
+            for name in _assigned_names(node.targets[0]):
+                known = gates.setdefault(name, set())
+                if not doc_vars <= known:
+                    known |= doc_vars
+                    changed = True
+    return {name: frozenset(found) for name, found in gates.items() if found}, frozenset(definitions)
+
+
+def _is_text(node: ast.AST) -> bool:
+    return isinstance(node, ast.JoinedStr) or (isinstance(node, ast.Constant) and isinstance(node.value, str))
+
+
+def _concatenated(node: ast.BinOp) -> list[ast.AST]:
+    """The operands of a ``a + b + c`` chain, left to right."""
+    operands: list[ast.AST] = []
+    for side in (node.left, node.right):
+        if isinstance(side, ast.BinOp) and isinstance(side.op, ast.Add):
+            operands.extend(_concatenated(side))
+        else:
+            operands.append(side)
+    return operands
+
+
+def _text_of(node: ast.AST) -> str:
+    if isinstance(node, ast.JoinedStr):
+        return _render(node)
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return "{" + ast.unparse(node) + "}"
+
+
+@cache
+def _aql(tree: ast.AST) -> tuple[str, ...]:
+    """Every string value of ``tree`` — f-strings rendered — and no docstring, bare string, gate or ``doc_var``.
+
+    A ``"…" + NAME + "…"`` chain is one query: it is rendered as one text, the non-literal operands as
+    ``{placeholder}``, so a gate spliced in by ``+`` reads like one interpolated into an f-string.
+    """
+    _, definitions = _gates(tree)
+    skipped: set[int] = set(definitions)
+    chains: list[ast.BinOp] = []
+    inner: set[int] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Expr) and isinstance(node.value, (ast.Constant, ast.JoinedStr)):
+        if isinstance(node, ast.Expr) and _is_text(node.value):
             skipped.add(id(node.value))
         if isinstance(node, ast.JoinedStr):
             skipped.update(id(value) for value in node.values)
+        if isinstance(node, ast.keyword) and node.arg == "doc_var":
+            skipped.add(id(node.value))  # the name a gate is built on, not a query
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            chains.append(node)
+            inner.update(id(side) for side in (node.left, node.right) if isinstance(side, ast.BinOp))
     texts = []
-    for node in ast.walk(tree):
-        if id(node) in skipped:
+    for chain in chains:
+        if id(chain) in inner or id(chain) in skipped:
             continue
-        if isinstance(node, ast.JoinedStr):
-            texts.append(_render(node))
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            texts.append(node.value)
+        operands = _concatenated(chain)
+        if any(_is_text(operand) for operand in operands):
+            texts.append("".join(_text_of(operand) for operand in operands))
+            skipped.update(id(operand) for operand in operands)
+    for node in ast.walk(tree):
+        if id(node) not in skipped and _is_text(node):
+            texts.append(_text_of(node))
     return tuple(texts)
 
 
-def _gate_calls(tree: ast.AST, *names: str) -> set[str]:
-    """The ``doc_var`` of every call to one of ``names`` in ``tree``."""
-    found: set[str] = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
+_PLACEHOLDER = re.compile(r"\{(?P<expression>[^{}]+)\}")
+
+
+def _gate_placeholders(text: str, gates: dict[str, frozenset[str]]) -> list[tuple[int, int, str]]:
+    """``(start, end, doc_var)`` of every gate placeholder in ``text`` - a gate name or an inline gate call."""
+    found = []
+    for match in _PLACEHOLDER.finditer(text):
+        expression = match.group("expression").strip()
+        if expression in gates:
+            found.extend((match.start(), match.end(), doc_var) for doc_var in gates[expression])
             continue
-        function = node.func
-        name = function.id if isinstance(function, ast.Name) else getattr(function, "attr", None)
-        if name not in names:
+        try:
+            parsed = ast.parse(expression, mode="eval").body
+        except SyntaxError:
             continue
-        for keyword in node.keywords:
-            if keyword.arg == "doc_var" and isinstance(keyword.value, ast.Constant):
-                found.add(str(keyword.value.value))
+        if (doc_var := _gate_call_var(parsed)) is not None:
+            found.append((match.start(), match.end(), doc_var))
     return found
+
+
+def _gated_after(text: str, position: int, doc_var: str, gates: dict[str, frozenset[str]]) -> bool:
+    """Whether a gate on ``doc_var`` appears in ``text`` after ``position``."""
+    return any(start > position and var == doc_var for start, _end, var in _gate_placeholders(text, gates))
+
+
+def _raw_reads(text: str, names: Sequence[str], gates: dict[str, frozenset[str]]) -> list[str]:
+    """Every read of one of ``names`` in ``text`` but its own ``LET … =`` and the gate placeholders."""
+    stripped = text
+    for start, end, _var in sorted(set(_gate_placeholders(text, gates)), reverse=True):
+        stripped = stripped[:start] + " " * (end - start) + stripped[end:]
+    reads = []
+    for name in names:
+        for match in re.finditer(rf"\b{re.escape(name)}\b", stripped):
+            if re.search(r"\bLET\s+$", stripped[: match.start()]) and re.match(r"\s*=", stripped[match.end() :]):
+                continue
+            reads.append(f"{name}: {stripped[max(0, match.start() - 25) : match.end() + 25].strip()!r}")
+    return reads
 
 
 def _call_arguments(text: str, open_paren: int) -> str:
@@ -146,13 +284,13 @@ _SPECIES_COLLECTION = re.compile(r"\{col\.SPECIES\}|[\"']species/?[\"']|@species
 #: A key read from a stored row, not a bind variable: ``p.species_key``, ``edge.planned_species_key``.
 _STORED_SPECIES_KEY = re.compile(r"\b\w+\.(?:planned_)?species_key\b")
 _GATED_SPECIES_TARGETS = ("stored_species", "stored_sp")
-_RAW_STORED_SPECIES = re.compile(r"\bstored_(?:species|sp)\s*[.\[]")
 
 
 @dataclass(frozen=True)
 class _SpeciesSite:
     kind: str  # "join" (a DOCUMENT) or "handle" (a CONCAT used as a vertex/id)
     target: str | None  # the LET a join is assigned to
+    position: int  # where the site starts in its literal
     context: str  # the AQL around the site, for the failure message
 
 
@@ -166,34 +304,40 @@ def _species_sites(text: str) -> list[_SpeciesSite]:
     for match in re.finditer(r"\bDOCUMENT\s*\(", text):
         arguments = _call_arguments(text, match.end() - 1)
         if _names_a_stored_species(arguments):
-            sites.append(_SpeciesSite("join", _nearest_let(text, match.start()), arguments.strip()))
+            sites.append(_SpeciesSite("join", _nearest_let(text, match.start()), match.start(), arguments.strip()))
     for match in re.finditer(r"\bCONCAT\s*\(", text):
         if re.search(r"\bDOCUMENT\s*\(\s*$", text[: match.start()]):
             continue  # the argument of a DOCUMENT join, counted above
         arguments = _call_arguments(text, match.end() - 1)
         if _names_a_stored_species(arguments):
             lead = text[max(0, match.start() - 30) : match.start()]
-            sites.append(_SpeciesSite("handle", None, f"{lead}CONCAT({arguments})".strip()))
+            sites.append(_SpeciesSite("handle", None, match.start(), f"{lead}CONCAT({arguments})".strip()))
     return sites
 
 
 def _species_problems(relative: str, tree: ast.AST) -> list[str]:
-    texts = _literals(tree)
-    sites = [site for text in texts for site in _species_sites(text)]
-    gates = _gate_calls(tree, "readable_or_null")
+    gates, _ = _gates(tree)
     listed = _LISTED_SPECIES_JOINS.get(relative, {})
     problems = []
-    for site in sites:
-        if site.kind == "handle":
-            problems.append(f"a stored species key is used as a vertex/id without a DOCUMENT gate: {site.context!r}")
-        elif site.target in listed:
-            continue
-        elif site.target not in _GATED_SPECIES_TARGETS:
-            problems.append(f"join assigned to ``{site.target}``: {site.context!r}")
-        elif site.target not in gates:
-            problems.append(f'no ``readable_or_null(doc_var="{site.target}")`` in the module')
-    if sites and any(_RAW_STORED_SPECIES.search(text) for text in texts):
-        problems.append("the raw ``stored_species`` / ``stored_sp`` is read past its gate")
+    for text in _aql(tree):
+        for site in _species_sites(text):
+            if site.kind == "handle":
+                problems.append(
+                    f"a stored species key is used as a vertex/id without a DOCUMENT gate: {site.context!r}"
+                )
+            elif site.target in listed:
+                continue
+            elif site.target not in _GATED_SPECIES_TARGETS:
+                problems.append(f"join assigned to ``{site.target}``: {site.context!r}")
+            elif not _gated_after(text, site.position, site.target, gates):
+                problems.append(
+                    f'``{site.target}`` is not read through ``readable_or_null(doc_var="{site.target}")`` in the '
+                    f"same query: {site.context!r}"
+                )
+        problems.extend(
+            f"the raw stored species is read past its gate - {read}"
+            for read in _raw_reads(text, _GATED_SPECIES_TARGETS, gates)
+        )
     return problems
 
 
@@ -201,7 +345,7 @@ def _species_population(modules: Sequence[tuple[str, ast.Module]]) -> dict[str, 
     return {
         relative: count
         for relative, tree in modules
-        if (count := sum(len(_species_sites(text)) for text in _literals(tree)))
+        if (count := sum(len(_species_sites(text)) for text in _aql(tree)))
     }
 
 
@@ -238,24 +382,31 @@ class TestGuardA:
 
         assert problems == {}, (
             f"AQL that follows a stored species key unchecked: {problems}. Resolve it as "
-            '`LET stored_species = DOCUMENT(...)`, `LET species = <readable_or_null(doc_var="stored_species")>` and '
-            "start every lifecycle walk from `species`, never from the key - a stored species_key is no proof the "
-            "row's tenant may read that species (#3274)."
+            '`LET stored_species = DOCUMENT(...)`, `LET species = <readable_or_null(doc_var="stored_species")>` in '
+            "the same query and start every lifecycle walk from `species`, never from the key or the raw "
+            "`stored_species` - a stored species_key is no proof the row's tenant may read that species (#3274)."
         )
 
     def test_the_listed_joins_are_still_there_and_still_gated_their_way(self, modules) -> None:
         by_module = dict(modules)
         for relative, listed in _LISTED_SPECIES_JOINS.items():
             tree = by_module[relative]
-            targets = {site.target for text in _literals(tree) for site in _species_sites(text)}
+            gates, _ = _gates(tree)
+            for text in _aql(tree):
+                for site in _species_sites(text):
+                    if site.target in listed:
+                        assert _gated_after(text, site.position, site.target, gates), (
+                            f"{relative}: the listed join ``{site.target}`` lost the predicate its listing relies on"
+                        )
+            targets = {site.target for text in _aql(tree) for site in _species_sites(text)}
             assert set(listed) <= targets, f"{relative}: a listed join is gone - drop it from the list"
-            assert set(listed) <= _gate_calls(tree, "tenant_union_with_grants_predicate"), (
-                f"{relative}: the listed join lost the predicate its listing relies on"
-            )
 
 
 def _species_problems_of(source: str) -> list[str]:
     return _species_problems("selftest.py", ast.parse(source))
+
+
+_SPECIES_GATE = 'G = readable_or_null(doc_var="stored_species")\n'
 
 
 class TestGuardASelftest:
@@ -289,14 +440,41 @@ class TestGuardASelftest:
             ),
             pytest.param(
                 'Q = """LET stored_species = DOCUMENT(@species, p.species_key)"""',
-                'no ``readable_or_null(doc_var="stored_species")``',
+                "not read through",
                 id="named-right-never-gated",
             ),
             pytest.param(
-                'G = readable_or_null(doc_var="stored_species")\n'
-                'Q = """LET stored_species = DOCUMENT(@species, p.species_key) RETURN stored_species.name"""',
+                _SPECIES_GATE + 'Q = f"""LET species = {G}\nLET stored_species = DOCUMENT(@species, p.species_key)"""',
+                "not read through",
+                id="gate-before-the-join",
+            ),
+            # F-2 (#3274 review): every read of the raw join, not only a field access.
+            pytest.param(
+                _SPECIES_GATE
+                + 'Q = f"""LET stored_species = DOCUMENT(@species, p.species_key) LET species = {G}\n'
+                + 'RETURN stored_species.name"""',
                 "read past its gate",
-                id="raw-read-past-gate",
+                id="raw-field-read",
+            ),
+            pytest.param(
+                _SPECIES_GATE
+                + 'Q = f"""LET stored_species = DOCUMENT(@species, p.species_key) LET species = {G}\n'
+                + 'FOR lc IN 1..1 OUTBOUND stored_species @@has_lifecycle RETURN lc"""',
+                "read past its gate",
+                id="raw-traversal-start",
+            ),
+            pytest.param(
+                _SPECIES_GATE
+                + 'Q = f"""LET stored_species = DOCUMENT(@species, p.species_key) LET species = {G}\n'
+                + 'LET name = stored_species"""',
+                "read past its gate",
+                id="raw-reassignment",
+            ),
+            pytest.param(
+                'S = readable_or_null(doc_var="stored_sp")\n'
+                'Q = f"""LET stored_sp = DOCUMENT(@species, p.species_key) LET sp = {S} RETURN stored_sp"""',
+                "read past its gate",
+                id="raw-return-stored-sp",
             ),
         ],
     )
@@ -315,6 +493,40 @@ class TestGuardASelftest:
 
         assert _species_problems_of(source) == []
 
+    def test_an_inline_gate_call_counts(self) -> None:
+        source = (
+            'Q = f"""LET stored_species = DOCUMENT(@species, p.species_key)\n'
+            'LET species = {readable_or_null(doc_var="stored_species")} RETURN species"""'
+        )
+
+        assert _species_problems_of(source) == []
+
+    def test_a_module_with_one_gated_and_one_ungated_query_is_reported(self) -> None:
+        """F-3 (#3274 review): the gate is decided per query, not by its presence somewhere in the module."""
+        source = (
+            _SPECIES_GATE
+            + 'GATED = f"""LET stored_species = DOCUMENT(@species, p.species_key) LET species = {G} RETURN species"""\n'
+            + 'UNGATED = """LET stored_species = DOCUMENT(@species, q.species_key) RETURN 1"""\n'
+        )
+
+        problems = _species_problems_of(source)
+
+        assert len(problems) == 1 and "not read through" in problems[0] and "q.species_key" in problems[0], problems
+
+    def test_a_gate_spliced_in_by_concatenation_counts_and_its_doc_var_is_no_query(self) -> None:
+        """``"…" + GATE + "…"`` is one query; the ``doc_var="stored_species"`` constant itself is not a raw read."""
+        source = (
+            _SPECIES_GATE
+            + 'Q = """LET stored_species = DOCUMENT(@species, p.species_key)\nLET species = """ + G + """ RETURN 1"""\n'
+        )
+
+        assert _species_problems_of(source) == []
+
+    def test_a_query_using_a_gate_is_not_mistaken_for_a_gate_definition(self) -> None:
+        source = _SPECIES_GATE + 'Q = f"""LET stored_species = DOCUMENT(@species, p.species_key) RETURN {G}.x"""\n'
+
+        assert _species_population([("x.py", ast.parse(source))]) == {"x.py": 1}
+
     def test_prose_neither_creates_nor_hides_a_site(self) -> None:
         """A docstring or comment spelling the old join is not AQL; the parse tree never shows it as a literal."""
         source = (
@@ -331,23 +543,31 @@ class TestGuardASelftest:
         assert _species_problems_of(source) == []
 
 
-# ── Guard B: the plan behind a follows_plan edge ─────────────────────────────────────────────────────────────────
+# ── Guard B: a stored plan reference followed in AQL ─────────────────────────────────────────────────────────────
 
 _PLAN_EDGE_LOOP = re.compile(
     r"\bFOR\s+(?P<edge>\w+)\s+IN\s+(?:\{col\.(?:RUN_)?FOLLOWS_PLAN\}|(?:run_)?follows_plan\b|@@(?:run_)?follows_plan\w*)"
 )
-_PLAN_GATES = (
-    "readable_plan_or_null",
-    "readable_or_null",
-    "tenant_union_predicate",
-    "tenant_union_with_grants_predicate",
-)
-_RAW_STORED_PLAN = re.compile(r"\bstored_plan\s*[.\[]")
+#: The plan collection as an AQL query spells it; a ``@…plan…`` bind variable, but not a bound key (``@plan_key``).
+_PLAN_COLLECTION = re.compile(r"\{col\.NUTRIENT_PLANS\}|[\"']nutrient_plans/?[\"']|@@?(?!\w*_key\b)\w*plan\w*")
+#: A plan key read from a stored row: ``entry.plan_key``, ``run.nutrient_plan_key``.
+_STORED_PLAN_KEY = re.compile(r"\b\w+\.(?:nutrient_)?plan_key\b")
 
 
-def _plan_derefs(text: str) -> list[tuple[str | None, str]]:
-    """``(LET target, edge variable)`` of every ``DOCUMENT(<plan edge>._to)`` in ``text``."""
-    found: list[tuple[str | None, str]] = []
+@dataclass(frozen=True)
+class _PlanSite:
+    target: str | None  # the LET the plan is assigned to
+    source: str  # the edge variable or the stored key it was followed from
+    position: int
+
+
+def _plan_derefs(text: str) -> list[_PlanSite]:
+    """Every ``DOCUMENT`` of a plan reached through a stored reference in ``text``.
+
+    ``DOCUMENT(<edge>._to)`` of a ``follows_plan`` / ``run_follows_plan`` edge, and ``DOCUMENT`` of the plan
+    collection with a stored ``plan_key`` / ``nutrient_plan_key`` (directly or through ``CONCAT``).
+    """
+    found: list[_PlanSite] = []
     for loop in _PLAN_EDGE_LOOP.finditer(text):
         edge = loop.group("edge")
         # The loop's own body, up to its RETURN: a dereference of the loop variable there is of the plan edge.
@@ -360,26 +580,40 @@ def _plan_derefs(text: str) -> list[tuple[str | None, str]]:
             handles[wrapper.group(1)] = (body_end, len(text))
         for handle, (start, end) in handles.items():
             for deref in re.finditer(rf"\bDOCUMENT\s*\(\s*{re.escape(handle)}\._to\s*\)", text[start:end]):
-                found.append((_nearest_let(text, start + deref.start()), handle))
+                position = start + deref.start()
+                found.append(_PlanSite(_nearest_let(text, position), f"{handle}._to", position))
+    for match in re.finditer(r"\bDOCUMENT\s*\(", text):
+        arguments = _call_arguments(text, match.end() - 1)
+        key = _STORED_PLAN_KEY.search(arguments)
+        if key and _PLAN_COLLECTION.search(arguments):
+            found.append(_PlanSite(_nearest_let(text, match.start()), key.group(0), match.start()))
     return found
 
 
 def _plan_problems(relative: str, tree: ast.AST) -> list[str]:
-    texts = _literals(tree)
-    derefs = [deref for text in texts for deref in _plan_derefs(text)]
+    gates, _ = _gates(tree)
     listed = _LISTED_PLAN_DEREFS.get(relative, {})
     problems = []
-    for target, edge in derefs:
-        if target in listed:
-            continue
-        if target != "stored_plan":
-            problems.append(f"the plan behind ``{edge}`` is assigned to ``{target}``")
-        elif "stored_plan" not in _gate_calls(tree, *_PLAN_GATES):
-            problems.append('no plan gate on ``doc_var="stored_plan"`` in the module')
-    if derefs and any(_RAW_STORED_PLAN.search(text) for text in texts):
-        problems.append("the raw ``stored_plan`` is read past its gate")
+    for text in _aql(tree):
+        for site in _plan_derefs(text):
+            if site.target in listed:
+                continue
+            if site.target != "stored_plan":
+                problems.append(f"the plan behind ``{site.source}`` is assigned to ``{site.target}``")
+            elif not _gated_after(text, site.position, "stored_plan", gates):
+                problems.append(
+                    f"``stored_plan`` (from ``{site.source}``) is not read through a plan gate on "
+                    'doc_var="stored_plan" in the same query'
+                )
+        problems.extend(
+            f"the raw stored plan is read past its gate - {read}" for read in _raw_reads(text, ("stored_plan",), gates)
+        )
     return problems
 
+
+_RUN_PLAN_KEY_REMAINDER = (
+    "stored run.nutrient_plan_key resolved without the plan gate — open remainder of #3274, to be filed as follow-up"
+)
 
 #: ``{module: {LET target: reason}}``.
 _LISTED_PLAN_DEREFS: dict[str, dict[str, str]] = {
@@ -389,6 +623,16 @@ _LISTED_PLAN_DEREFS: dict[str, dict[str, str]] = {
             "sweep is the open remainder of #3274"
         ),
     },
+    "data_access/arango/fertilizer_repository.py": {
+        "plan": (
+            "get_nutrient_plan_usage filters the join itself - `FILTER plan != null AND {plan_scope}` with"
+            ' `plan_scope` built by tenant_union_predicate(tenant_key, doc_var="plan"), own ∪ global (#2099)'
+        ),
+    },
+    # get_active_nutrient_plans, reached through GET /t/{slug}/tanks/{key}/active-nutrient-plans.
+    "data_access/arango/tank_repository.py": {"plan": _RUN_PLAN_KEY_REMAINDER},
+    # get_active_runs_with_schedule and get_plant_keys_with_active_schedule (system context).
+    "data_access/arango/planting_run_repository.py": {"plan": _RUN_PLAN_KEY_REMAINDER},
 }
 
 
@@ -399,30 +643,48 @@ class TestGuardB:
 
     def test_the_scan_finds_the_known_derefs(self, modules) -> None:
         population = {
-            relative: count
+            relative: sorted(site.source for text in _aql(tree) for site in _plan_derefs(text))
             for relative, tree in modules
-            if (count := sum(len(_plan_derefs(text)) for text in _literals(tree)))
+            if any(_plan_derefs(text) for text in _aql(tree))
         }
 
         assert population == {
-            "data_access/arango/calendar_source_repository.py": 1,
-            "data_access/arango/nutrient_plan_repository.py": 1,
+            "data_access/arango/calendar_source_repository.py": ["plan_edge._to"],
+            "data_access/arango/fertilizer_repository.py": ["entry.plan_key"],
+            "data_access/arango/nutrient_plan_repository.py": ["e._to"],
+            "data_access/arango/planting_run_repository.py": ["run.nutrient_plan_key", "run.nutrient_plan_key"],
+            "data_access/arango/tank_repository.py": ["run.nutrient_plan_key"],
         }
 
-    def test_every_plan_behind_a_follows_plan_edge_is_read_under_the_rows_tenant(self, modules) -> None:
+    def test_every_stored_plan_reference_is_read_under_the_rows_tenant(self, modules) -> None:
         problems = {relative: found for relative, tree in modules if (found := _plan_problems(relative, tree))}
 
         assert problems == {}, (
-            f"AQL that dereferences a follows_plan edge unchecked: {problems}. Assign it to `stored_plan` and read "
-            'it through a gate built on doc_var="stored_plan" (own or global, the rule of get_readable_or_raise) - '
-            "an edge written before #950 may point at another tenant's plan (#3274)."
+            f"AQL that follows a stored plan reference unchecked: {problems}. Assign it to `stored_plan` and read it "
+            'through a gate built on doc_var="stored_plan" in the same query (own or global, the rule of '
+            "get_readable_or_raise, readable_plan_or_null) - a reference written before #950 may point at another "
+            "tenant's plan (#3274)."
         )
 
     def test_the_listed_derefs_are_still_there(self, modules) -> None:
         by_module = dict(modules)
         for relative, listed in _LISTED_PLAN_DEREFS.items():
-            targets = {target for text in _literals(by_module[relative]) for target, _edge in _plan_derefs(text)}
+            targets = {site.target for text in _aql(by_module[relative]) for site in _plan_derefs(text)}
             assert set(listed) <= targets, f"{relative}: a listed dereference is gone - drop it from the list"
+
+    def test_the_listed_fertilizer_join_still_filters_on_its_predicate(self, modules) -> None:
+        tree = dict(modules)["data_access/arango/fertilizer_repository.py"]
+        gates, _ = _gates(tree)
+        sites = [(text, site) for text in _aql(tree) for site in _plan_derefs(text)]
+
+        assert sites and all(_gated_after(text, site.position, "plan", gates) for text, site in sites)
+
+
+def _plan_problems_of(source: str) -> list[str]:
+    return _plan_problems("x.py", ast.parse(source))
+
+
+_PLAN_GATE = 'P = readable_plan_or_null(doc_var="stored_plan")\n'
 
 
 class TestGuardBSelftest:
@@ -432,31 +694,90 @@ class TestGuardBSelftest:
             'LET plan = plan_edge != null ? DOCUMENT(plan_edge._to) : null"""'
         )
 
-        assert _plan_problems("x.py", ast.parse(source)) == ["the plan behind ``plan_edge`` is assigned to ``plan``"]
+        assert _plan_problems_of(source) == ["the plan behind ``plan_edge._to`` is assigned to ``plan``"]
 
     def test_an_ungated_deref_in_the_loop_body_is_reported(self) -> None:
         source = 'Q = """FOR e IN follows_plan FILTER e._from == @pid LET plan = DOCUMENT(e._to) RETURN plan"""'
 
-        assert _plan_problems("x.py", ast.parse(source)) == ["the plan behind ``e`` is assigned to ``plan``"]
+        assert _plan_problems_of(source) == ["the plan behind ``e._to`` is assigned to ``plan``"]
 
-    def test_a_named_but_ungated_and_a_raw_read_are_reported(self) -> None:
-        named = 'Q = """FOR e IN follows_plan LET stored_plan = DOCUMENT(e._to) RETURN stored_plan.name"""'
+    @pytest.mark.parametrize(
+        ("source", "key"),
+        [
+            pytest.param(
+                'Q = f"""LET plan = DOCUMENT(CONCAT(\'{col.NUTRIENT_PLANS}/\', run.nutrient_plan_key))"""',
+                "run.nutrient_plan_key",
+                id="document-concat-placeholder",
+            ),
+            pytest.param(
+                'Q = """LET plan = DOCUMENT(CONCAT(@nutrient_plans, \'/\', run.nutrient_plan_key))"""',
+                "run.nutrient_plan_key",
+                id="document-concat-bind",
+            ),
+            pytest.param(
+                'Q = """LET plan = DOCUMENT(@plans_col, entry.plan_key)"""',
+                "entry.plan_key",
+                id="document-bind-collection",
+            ),
+        ],
+    )
+    def test_a_stored_plan_key_followed_ungated_is_reported(self, source: str, key: str) -> None:
+        """F-4 (#3274 review): a stored plan key is the same reference as the edge."""
+        assert _plan_problems_of(source) == [f"the plan behind ``{key}`` is assigned to ``plan``"]
 
-        assert _plan_problems("x.py", ast.parse(named)) == [
-            'no plan gate on ``doc_var="stored_plan"`` in the module',
-            "the raw ``stored_plan`` is read past its gate",
-        ]
+    def test_a_bound_plan_key_is_not_a_stored_one(self) -> None:
+        source = 'Q = """LET plan = DOCUMENT(@@plans, @plan_key) RETURN plan"""'
 
-    def test_a_gated_deref_and_another_edge_are_clean(self) -> None:
+        assert _plan_problems_of(source) == []
+
+    def test_a_named_but_ungated_join_is_reported(self) -> None:
+        named = 'Q = """FOR e IN follows_plan LET stored_plan = DOCUMENT(e._to) RETURN 1"""'
+
+        assert len(problems := _plan_problems_of(named)) == 1 and "not read through" in problems[0], problems
+
+    @pytest.mark.parametrize(
+        "tail",
+        [
+            pytest.param("RETURN stored_plan.name", id="field"),
+            pytest.param("RETURN stored_plan", id="return"),
+            pytest.param("RETURN MERGE(stored_plan, {{x: 1}})", id="merge"),
+            pytest.param("LET other = stored_plan", id="reassignment"),
+        ],
+    )
+    def test_each_raw_read_past_the_gate_is_reported(self, tail: str) -> None:
+        """F-2 (#3274 review): every read of the raw join, not only a field access."""
+        source = (
+            _PLAN_GATE
+            + 'Q = f"""FOR e IN follows_plan LET stored_plan = DOCUMENT(e._to) LET plan = {P}\n'
+            + tail
+            + '"""'
+        )
+
+        assert len(problems := _plan_problems_of(source)) == 1 and "read past its gate" in problems[0], problems
+
+    def test_a_module_with_one_gated_and_one_ungated_query_is_reported(self) -> None:
+        """F-3 (#3274 review): the gate is decided per query."""
+        source = (
+            _PLAN_GATE
+            + 'GATED = f"""FOR e IN follows_plan LET stored_plan = DOCUMENT(e._to) LET plan = {P} RETURN plan"""\n'
+            + 'UNGATED = """LET stored_plan = DOCUMENT(@nutrient_plans, run.nutrient_plan_key) RETURN 1"""\n'
+        )
+
+        problems = _plan_problems_of(source)
+
+        assert len(problems) == 1 and "run.nutrient_plan_key" in problems[0], problems
+
+    def test_a_gated_deref_a_composite_gate_and_another_edge_are_clean(self) -> None:
         gated = (
             '_P, _ = tenant_union_predicate("", doc_var="stored_plan")\n'
+            '_GATE = f"(stored_plan != null AND {_P} ? stored_plan : null)"\n'
             'Q = f"""LET plan_edge = FIRST(FOR e IN {col.FOLLOWS_PLAN} FILTER e._from == pi._id RETURN e)\n'
             "LET stored_plan = plan_edge != null ? DOCUMENT(plan_edge._to) : null\n"
             "LET plan = {_GATE}\n"
             'FOR e IN {col.CONSISTS_OF} LET gp = DOCUMENT(e._to) RETURN gp"""'
         )
 
-        assert _plan_problems("x.py", ast.parse(gated)) == []
+        assert _plan_problems_of(gated) == []
 
 
 # ── Guard C: raw writes of rows that carry owned references ──────────────────────────────────────────────────────
