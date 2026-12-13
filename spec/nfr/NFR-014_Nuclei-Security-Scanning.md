@@ -734,13 +734,15 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   um. Die Umbenennung leitet den Slug neu ab
   (`TenantService.update_tenant`), und jede weitere Anfrage auf
   `/t/nuclei-fixture/…` bekam 403 wie ein unbekannter Slug
-  (`get_current_tenant`). Antwortet die Probe mit 403, liest die Reach-Prüfung
-  die Tenant-Liste des Nutzers und nennt die Ursache: Tenant umbenannt,
-  Mitgliedschaft weg, oder ein 403 der Route selbst.
+  (`get_current_tenant`). Antwortet die Probe nicht mit 200, liest die
+  Reach-Prüfung die Tenant-Liste des Nutzers (`GET /api/v1/tenants`) und nennt
+  die Ursache. Bei 403 unterscheidet sie: Tenant umbenannt, Mitgliedschaft
+  weg, oder ein 403 der Route selbst. Bei 401 ist das Token abgelaufen oder
+  widerrufen, ohne Antwort ist das Backend weg.
 - **Grower statt Lead (Betreiberentscheidung 2026-12-13).** Der scannende
   Nutzer ist im Fixture-Tenant `grower` ohne `admin_scopes`; Eigentümer und
-  Lead ist ein zweiter Nutzer, dessen Token nirgends gespeichert wird. Mit dem
-  Management-Scope weisen diese Routen den Scanner ab: Umbenennen und Löschen
+  Lead ist ein zweiter Nutzer, dessen Token nirgends gespeichert wird. Weil sie
+  den Management-Scope verlangen, weisen diese Routen den Scanner ab: Umbenennen und Löschen
   des Tenants, Rollenwechsel und Entfernen von Mitgliedern, Einladungen,
   Tenant-Exporte und Löschaufträge. Löschen von Fachdaten bleibt Leads
   vorbehalten. Lesen und Schreiben der Fachdaten bleibt ihm offen.
@@ -748,10 +750,18 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   Scan nur noch als Abweisung (403), nicht ihre Handler-Logik.
   Verbleibendes Risiko: `POST /api/v1/tenants/{tenant_slug}/leave` steht jedem
   Mitglied ohne Management-Scope offen, also auch dem Grower, und würde die
-  Mitgliedschaft beenden. In den drei Läufen bisher schickte Nuclei an diese
-  Route keine POST-Anfrage, nur zweimal GET (405). Sie hat keinen Body und
-  keinen Query-Parameter, an dem die DAST-Templates ansetzen. Fällt die Probe
-  mit „Mitgliedschaft weg“ aus, ist diese Route der erste Verdacht.
+  Mitgliedschaft beenden. Dass sie bisher unberührt blieb, ist **beobachtet,
+  nicht gesichert**: In den drei Läufen bisher schickte Nuclei an diese Route
+  keine POST-Anfrage, nur zweimal GET (405). Sie hat keinen Body und keinen
+  Query-Parameter, an dem die DAST-Templates ansetzen. Das hängt am Pin der
+  Templates. Ein Template, das Header variiert, ließe den Pfad unverändert,
+  und `-H` gibt jeder solchen Anfrage das gültige Token mit. Ein neuer Pin
+  kann die Route also treffen. Fällt die Probe mit „Mitgliedschaft weg“ aus,
+  ist diese Route der erste Verdacht. Die Diagnose trennt das von einer
+  Umbenennung über die Rolle: Eine Organisation, in der der Scanner `lead`
+  ist, hat der Fuzzer mit seinem Token gegründet (`string-2`, `string-3` …);
+  sie wird als solche genannt und gilt nicht als umbenannter Fixture-Tenant.
+  Als umbenannt gilt nur eine Organisation, in der er Nicht-Lead-Mitglied ist.
 - Selbstschädigende Kontorouten ohne Step-up sind geprüft. `PATCH
   /users/me` ändert nur Anzeigename, Avatar, Sprache und Zeitzone.
   `/privacy/restrict` und `/privacy/object` legen nur Einträge an, die der

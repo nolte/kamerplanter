@@ -254,7 +254,7 @@ class FakeApi:
             self.tokens[minted] = body["email"]
             return {"access_token": minted}
         assert who is not None, f"{method} {path} without a valid token"
-        if (method, path) == ("GET", "/api/v1/tenants/"):
+        if (method, path) == ("GET", "/api/v1/tenants"):
             return self.memberships[who]
         if (method, path) == ("POST", "/api/v1/tenants"):
             assert body is not None
@@ -364,3 +364,18 @@ def test_the_log_states_the_role(
     assert seed.main() == 0
     out = capsys.readouterr().out
     assert f"fixture user: grower in nuclei-fixture (owner: {seed.OWNER_EMAIL})" in out
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"slug": "nuclei-fixture", "role": "grower"},
+        {"slug": "nuclei-fixture", "admin_scopes": []},
+        {"slug": "nuclei-fixture", "role": "grower", "admin_scopes": None},
+    ],
+    ids=["no-admin-scopes", "no-role", "scopes-null"],
+)
+def test_a_row_without_role_or_scopes_is_not_read_as_a_grower(seed: ModuleType, row: dict) -> None:
+    """Schema drift must not pass as 'no scopes' (#3273 review L1)."""
+    with pytest.raises(SystemExit, match="without a role or admin_scopes"):
+        seed.scanner_standing([row], "nuclei-fixture")

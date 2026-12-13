@@ -192,7 +192,7 @@ PLACEHOLDER_HOLDER_EMAIL = os.environ.get(
 
 
 def holds_slug(tenants: object, slug: str) -> bool:
-    """Whether a ``GET /api/v1/tenants/`` answer lists a tenant with exactly *slug*."""
+    """Whether a ``GET /api/v1/tenants`` answer lists a tenant with exactly *slug*."""
     return isinstance(tenants, list) and any(
         isinstance(t, dict) and t.get("slug") == slug for t in tenants
     )
@@ -216,7 +216,7 @@ def reserve_placeholder_slug() -> None:
     """
     holder_token = register_or_login(PLACEHOLDER_HOLDER_EMAIL, PLACEHOLDER_SLUG)
     mask_in_actions_log(holder_token)
-    tenants = call("GET", "/api/v1/tenants/", token=holder_token)
+    tenants = call("GET", "/api/v1/tenants", token=holder_token)
     if not holds_slug(tenants, PLACEHOLDER_SLUG):
         raise SystemExit(
             f"::error::The placeholder tenant slug '{PLACEHOLDER_SLUG}' is not held by "
@@ -227,7 +227,7 @@ def reserve_placeholder_slug() -> None:
 
 def found_fixture_tenant(owner_token: str) -> str:
     """The slug of the owner's fixture organisation, founded on the first run."""
-    tenants = call("GET", "/api/v1/tenants/", token=owner_token)
+    tenants = call("GET", "/api/v1/tenants", token=owner_token)
     for tenant in tenants if isinstance(tenants, list) else []:
         if (
             tenant.get("name") == FIXTURE_TENANT_NAME
@@ -243,10 +243,20 @@ def found_fixture_tenant(owner_token: str) -> str:
 
 
 def scanner_standing(tenants: object, slug: str) -> tuple[str, list[str]] | None:
-    """``(role, admin_scopes)`` of the membership a ``GET /api/v1/tenants/`` answer lists for *slug*."""
+    """``(role, admin_scopes)`` of the membership a ``GET /api/v1/tenants`` answer lists for *slug*.
+
+    A row without ``role`` or ``admin_scopes`` is refused rather than read as
+    "no scopes": an answer whose shape drifted must not pass as a grower.
+    """
     for tenant in tenants if isinstance(tenants, list) else []:
         if isinstance(tenant, dict) and tenant.get("slug") == slug:
-            return str(tenant.get("role")), list(tenant.get("admin_scopes") or [])
+            role, scopes = tenant.get("role"), tenant.get("admin_scopes")
+            if not isinstance(role, str) or not isinstance(scopes, list):
+                raise SystemExit(
+                    f"::error::The tenant list names {slug} without a role or admin_scopes ({sorted(tenant)}); "
+                    "the scanning user's standing cannot be told."
+                )
+            return role, list(scopes)
     return None
 
 
@@ -270,7 +280,7 @@ def join_as_grower(owner_token: str, scanner_token: str, slug: str) -> None:
     and anything other than ``grower`` without scopes stops the seeding.
     """
     standing = scanner_standing(
-        call("GET", "/api/v1/tenants/", token=scanner_token), slug
+        call("GET", "/api/v1/tenants", token=scanner_token), slug
     )
     if standing is None:
         link = call(
@@ -288,7 +298,7 @@ def join_as_grower(owner_token: str, scanner_token: str, slug: str) -> None:
             body={"token": link["token"]},
         )
         standing = scanner_standing(
-            call("GET", "/api/v1/tenants/", token=scanner_token), slug
+            call("GET", "/api/v1/tenants", token=scanner_token), slug
         )
     if standing != (SCANNER_ROLE, []):
         raise SystemExit(

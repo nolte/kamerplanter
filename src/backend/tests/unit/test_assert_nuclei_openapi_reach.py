@@ -72,7 +72,7 @@ def backend() -> Iterator[Backend]:
             elif self.path == PROBE:
                 state.seen_auth.append(self.headers.get("Authorization"))
                 body, status = b"[]", state.probe_status
-            elif self.path == "/api/v1/tenants/":
+            elif self.path == "/api/v1/tenants":
                 body, status = state.tenants.encode(), 200
             else:
                 body, status = b"", 404
@@ -436,26 +436,44 @@ def test_redact_without_a_token_is_an_input_error(tmp_path: Path) -> None:
 def test_a_renamed_fixture_tenant_is_named_as_the_cause(tmp_path: Path, backend: Backend) -> None:
     """Run 49163006923: the fuzzer's PATCH /tenants/{slug} renamed the tenant, the slug moved, the probe got 403."""
     backend.probe_status = 403
-    backend.tenants = '[{"slug": "string-3", "tenant_type": "organization", "role": "lead"}]'
+    backend.tenants = '[{"slug": "nuclei-fixture-x", "tenant_type": "organization", "role": "grower"}]'
 
     result = run(tmp_path, backend, REACHED, min_2xx=1)
 
     assert result.returncode == 1
     assert "answered 403" in result.stdout
-    assert "renamed" in result.stdout and "string-3" in result.stdout
+    assert "renamed" in result.stdout and "nuclei-fixture-x" in result.stdout
+
+
+def test_the_403_diagnosis_never_prints_the_token(tmp_path: Path, backend: Backend) -> None:
+    backend.probe_status = 403
+    backend.tenants = f'[{{"slug": "{TOKEN}-is-not-a-slug", "tenant_type": "personal", "role": "lead"}}]'
+
+    result = run(tmp_path, backend, REACHED, min_2xx=1)
+
+    assert "left or was removed" in result.stdout
+    assert TOKEN not in result.stdout + result.stderr + result.summary  # type: ignore[attr-defined]
 
 
 @pytest.mark.parametrize(
     ("status", "tenants", "says"),
     [
         (403, [{"slug": "nuclei-scanner", "tenant_type": "personal"}], "left or was removed"),
-        (403, [{"slug": "other", "tenant_type": "organization"}], "renamed"),
+        (403, [{"slug": "other", "tenant_type": "organization", "role": "grower"}], "renamed"),
+        (
+            403,
+            [
+                {"slug": "string-2", "tenant_type": "organization", "role": "lead"},
+                {"slug": "nuclei-scanner", "tenant_type": "personal", "role": "lead"},
+            ],
+            "left or was removed",
+        ),
         (403, [{"slug": "nuclei-fixture", "tenant_type": "organization"}], "still a member"),
         (403, None, "could not be read"),
         (401, None, "expired"),
         (0, None, "no longer answers"),
     ],
-    ids=["membership-gone", "renamed", "still-member", "no-list", "token", "backend-down"],
+    ids=["membership-gone", "renamed", "fuzzer-org-only", "still-member", "no-list", "token", "backend-down"],
 )
 def test_the_cause_of_a_failed_probe(reach: ModuleType, status: int, tenants: object, says: str) -> None:
     assert says in reach.probe_cause(status, tenants, "nuclei-fixture")

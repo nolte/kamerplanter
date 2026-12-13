@@ -41,6 +41,7 @@ Spec: spec/nfr/NFR-014_Nuclei-Security-Scanning.md §4.3
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import re
 import sys
@@ -127,7 +128,7 @@ def fetch(
             return resp.status, resp.read().decode(errors="replace")
     except error.HTTPError as exc:
         return exc.code, ""
-    except (error.URLError, OSError) as exc:
+    except (error.URLError, OSError, http.client.HTTPException) as exc:
         return 0, f"{type(exc).__name__}: {getattr(exc, 'reason', exc)}"
 
 
@@ -175,7 +176,7 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
 def probe_cause(status: int, tenants: object, slug: str) -> str:
     """Why the post-pass probe did not answer 200, as far as the caller's own tenant list tells.
 
-    *tenants* is the scanning user's ``GET /api/v1/tenants/`` answer after the
+    *tenants* is the scanning user's ``GET /api/v1/tenants`` answer after the
     pass (``None`` when that did not answer 200 either). Run 49163006923 showed
     the 403 case: the fuzzer renamed the fixture tenant, its slug was re-derived,
     and ``/t/<old slug>/…`` answered 403 like any unknown slug (#3273).
@@ -197,18 +198,26 @@ def probe_cause(status: int, tenants: object, slug: str) -> str:
     rows = [t for t in tenants if isinstance(t, dict)]
     if any(t.get("slug") == slug for t in rows):
         return f"The user is still a member of {slug}; the 403 comes from the route, not the membership."
-    others = sorted(
-        str(t.get("slug")) for t in rows if t.get("tenant_type") == "organization"
+    orgs = [t for t in rows if t.get("tenant_type") == "organization"]
+    # The scanner holds the fixture tenant as a grower; an organisation it LEADS
+    # is one the fuzzer founded with its token (POST /api/v1/tenants, slugs
+    # `string-2`, `string-3`, …), not the fixture tenant under a new name.
+    moved = sorted(str(t.get("slug")) for t in orgs if t.get("role") != "lead")
+    founded = sorted(str(t.get("slug")) for t in orgs if t.get("role") == "lead")
+    also = (
+        f" (organisations the fuzzer founded with its token: {', '.join(founded)})"
+        if founded
+        else ""
     )
-    if others:
+    if moved:
         return (
-            f"The user is no longer a member of a tenant {slug}, but of {', '.join(others)}: the fixture tenant "
-            "was most likely renamed, and its slug re-derived (#3273). Check its role — a scanning user that "
-            "can rename the tenant has more than the grower role."
+            f"The user is no longer a member of a tenant {slug}, but a non-lead member of {', '.join(moved)}: "
+            "the fixture tenant was most likely renamed, and its slug re-derived (#3273) — by someone with the "
+            f"management scope, which the scanning user should not hold{also}."
         )
     return (
         f"The user is a member of no tenant {slug} any more: it left or was removed, or the fixture tenant "
-        "was deleted."
+        f"was deleted{also}."
     )
 
 
@@ -239,7 +248,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     cause = ""
     if probe_status != 200:
         listed_status, listed = fetch(
-            args.base_url.rstrip("/") + "/api/v1/tenants/", headers, timeout=4.0
+            args.base_url.rstrip("/") + "/api/v1/tenants", headers, timeout=4.0
         )
         try:
             tenants = json.loads(listed) if listed_status == 200 else None
