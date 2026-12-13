@@ -204,8 +204,8 @@ name: Security — Nuclei Post-Merge Scan
 #      1200 s budget with 12899 errors of 107404 and 94505 answered — about 81
 #      per second served while it was queuing, 110 in the faster run. 75 is
 #      below the lower of the two and takes about 24 minutes (1453 s) for the
-#      109000 requests, inside a 1800 s budget. Derived from those two runs,
-#      to be confirmed by the verification run (NFR-014 §4.3).
+#      109000 requests, inside a 1800 s budget. Measured since: 1462 s and
+#      1478 s with 0 and 2 errors and no queue (49163006923, 49171961340).
 #   2. Each scan runs under `scripts/security/run-nuclei-bounded.sh`, with a
 #      budget in seconds. A scan that overruns FAILS ITS STEP with a sentence
 #      saying how far it got; the `always()` steps still run, the artefacts are
@@ -267,8 +267,9 @@ name: Security — Nuclei Post-Merge Scan
 # fast pass took 1462 s with no error and no queue. That run also showed the
 # scanning user must not administer the fixture tenant: as its lead it renamed
 # the tenant through the fuzzer and lost it. It now joins as grower without an
-# admin scope (seed script, NFR-014 §4.3); the next verification run confirms
-# that model and the reach floors, which were measured under the lead model.
+# admin scope (seed script, NFR-014 §4.3). Run 49171961340 confirmed it: 2597
+# and 260 tenant 2xx (floors 1300 and 135), the probe answered 200 after both
+# passes, and the fuzzer's DELETE /tenants/{slug} got 403.
 
 on:
   push:

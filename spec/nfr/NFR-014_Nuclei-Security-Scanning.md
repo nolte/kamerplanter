@@ -708,8 +708,9 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   kleineren der beiden gemessenen Werte (schnell 2 632 und 2 610, zeitbasiert
   271 und 296; Läufe 49154676008 und 49158461390). Gemessen wurden sie, als
   der Fixture-Nutzer noch Lead war; als Grower bekommt er auf den
-  Verwaltungs- und Lead-Routen 403 statt 2xx. Der nächste Verifikationslauf
-  bestätigt die Untergrenzen oder setzt sie neu. Beide Läufe zählten null
+  Verwaltungs- und Lead-Routen 403 statt 2xx. Der Lauf 49171961340 mit dem
+  Grower zählte 2 597 bzw. 260 Tenant-2xx; die Untergrenzen bleiben damit
+  bei rund der Hälfte. Beide Lead-Läufe zählten null
   401 auf Tenant-Routen; von den Anfragen auf Tenant-Routen (73 188 bzw. 73 322
   schnell, 5 626 bzw. 5 579 zeitbasiert) antwortete der Rest mit 4xx auf die
   gefuzzten Eingaben. Auch der zeitbasierte Durchgang erreicht also Handler.
@@ -1003,8 +1004,20 @@ Ergebnisdatei ist allen nachgelagerten Schritten bekannt.
 > nach dem Start, antwortete `PATCH /api/v1/tenants/{tenant_slug}` mit 200
 > und benannte den Fixture-Tenant um. Bei 120 war diese Anfrage nie
 > durchgegangen, deshalb zeigten die ersten beiden Läufe das nicht. Folge ist
-> das Grower-Modell oben. Die Untergrenzen 1 300 und 135 stammen aus dem
-> Lead-Modell; erst der nächste Verifikationslauf bestätigt sie.
+> das Grower-Modell oben.
+>
+> **Verifikationslauf mit Grower (49171961340, grün):** Der Seed meldete
+> `fixture user: grower in nuclei-fixture (owner: nuclei-owner@kamerplanter.example)`.
+> Der schnelle Durchgang brauchte 1 478 von 1 800 s für 108 838 Anfragen mit
+> 2 Fehlern; 2 597 Tenant-2xx (Untergrenze 1 300), null 401 von 73 091
+> Anfragen auf Tenant-Routen. Der zeitbasierte Durchgang brauchte 344 s für
+> 8 024 Anfragen ohne Fehler; 260 Tenant-2xx (Untergrenze 135), null 401 von
+> 5 529. Die Probe bekam nach beiden Durchgängen 200. Keine der 48
+> Liveness-Stichproben lag bei 5 s oder darüber, höchstens 44 Anfragen waren
+> gleichzeitig in Bearbeitung. `backend.log` zählt dreimal
+> `DELETE /api/v1/tenants/{tenant_slug}` mit 403, kein erfolgreiches
+> `PATCH` darauf und kein `POST …/leave`. Im Artefakt kommt kein Token vor.
+> Damit sind Grower-Modell und Untergrenzen gemessen.
 
 ### 4.4 Lokale Ausführung
 
