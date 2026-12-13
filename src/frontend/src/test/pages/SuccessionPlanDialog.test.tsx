@@ -1,12 +1,14 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import i18n from 'i18next';
 import SuccessionPlanDialog from '@/pages/durchlaeufe/SuccessionPlanDialog';
+import * as sitesApi from '@/api/endpoints/sites';
 import { renderWithProviders } from '../helpers';
 import { server } from '../mocks/server';
-import type { SuccessionPlan } from '@/api/types';
+import type { Location, SuccessionPlan } from '@/api/types';
 
 const existingPlan: SuccessionPlan = {
   key: 'sp-1',
@@ -315,5 +317,156 @@ describe('SuccessionPlanDialog', () => {
       expect(field.querySelector('input')?.disabled).toBe(false);
     });
     expect(field.textContent).not.toContain(i18n.t('common.loading'));
+  });
+
+  /**
+   * #3276 F-4 — opening a plan with a location starts a read of that location to pre-select
+   * its site. The answer can arrive after the dialog moved on: to another plan, or after the
+   * user picked a site. It must not land then. The location read is held by a spy so the
+   * test decides when it answers, and awaits that answer before asserting.
+   */
+  describe('the site pre-fill of a plan with a location', () => {
+    const secondSite = {
+      key: 'site-2',
+      name: 'Raised Beds',
+      type: 'outdoor',
+      gps_coordinates: null,
+      climate_zone: '8b',
+      total_area_m2: 20,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: null,
+    };
+
+    function locationOn(key: string, siteKey: string): Location {
+      return {
+        key,
+        site_key: siteKey,
+        name: key,
+        location_type_key: 'lt-bed',
+        parent_location_key: null,
+        depth: 0,
+        path: key,
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: null,
+      } as unknown as Location;
+    }
+
+    /** Holds the location read until the test answers it with `loc-1` on `site-1`. */
+    function holdFirstLocation(): { answer: () => Promise<void> } {
+      let resolveHeld: (loc: Location) => void = () => {};
+      const held = new Promise<Location>((resolve) => {
+        resolveHeld = resolve;
+      });
+      vi.spyOn(sitesApi, 'getLocation').mockReturnValue(held);
+      return {
+        answer: async () => {
+          resolveHeld(locationOn('loc-1', 'site-1'));
+          // The dialog's `.then` was chained onto `held` before this await, so it has run
+          // by the time the await returns.
+          await act(async () => {
+            await held;
+          });
+        },
+      };
+    }
+
+    function siteValue(): string | undefined {
+      return screen.getByTestId('form-field-site_key').querySelector('input')?.value;
+    }
+
+    beforeEach(() => {
+      server.use(
+        http.get('/api/v1/t/:tenant/sites', () =>
+          HttpResponse.json([
+            {
+              key: 'site-1',
+              name: 'Main Greenhouse',
+              type: 'greenhouse',
+              gps_coordinates: null,
+              climate_zone: '8b',
+              total_area_m2: 50,
+              created_at: '2024-01-01T00:00:00Z',
+              updated_at: null,
+            },
+            secondSite,
+          ]),
+        ),
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('does not write the previous plan’s site once the dialog shows another plan', async () => {
+      const first = holdFirstLocation();
+      const planA: SuccessionPlan = { ...existingPlan, location_key: 'loc-1' };
+      // Without a location of its own, plan B leaves the site empty — so only the staleness
+      // of A's answer, not the "site already chosen" rule, can keep A's site out.
+      const planB: SuccessionPlan = {
+        ...existingPlan,
+        key: 'sp-2',
+        name: 'Radieschen Sukzession',
+        location_key: null,
+      };
+      let showPlan: (plan: SuccessionPlan) => void = () => {};
+      function Harness() {
+        const [plan, setPlan] = useState<SuccessionPlan>(planA);
+        showPlan = setPlan;
+        return <SuccessionPlanDialog open plan={plan} onClose={() => {}} onSaved={() => {}} />;
+      }
+      renderWithProviders(<Harness />);
+      await screen.findByText('Staffelanbau bearbeiten');
+      await waitFor(() => expect(sitesApi.getLocation).toHaveBeenCalledWith('loc-1'));
+
+      act(() => showPlan(planB));
+      const nameInput = screen.getByTestId('form-field-name').querySelector('input')!;
+      await waitFor(() => expect(nameInput.value).toBe('Radieschen Sukzession'));
+
+      await first.answer();
+
+      expect(siteValue()).toBe('');
+    });
+
+    it('does not overwrite a site the user picked before the pre-fill arrived', async () => {
+      const first = holdFirstLocation();
+      const user = userEvent.setup();
+      renderWithProviders(
+        <SuccessionPlanDialog
+          open
+          plan={{ ...existingPlan, location_key: 'loc-1' }}
+          onClose={() => {}}
+          onSaved={() => {}}
+        />,
+      );
+      await screen.findByText('Staffelanbau bearbeiten');
+      await waitFor(() => expect(sitesApi.getLocation).toHaveBeenCalledWith('loc-1'));
+
+      await user.click(within(screen.getByTestId('form-field-site_key')).getByRole('combobox'));
+      await user.click(await screen.findByTestId('form-option-site_key-site-2'));
+      await waitFor(() => expect(siteValue()).toBe('site-2'));
+
+      await first.answer();
+
+      expect(siteValue()).toBe('site-2');
+    });
+
+    it('still pre-selects the site of the plan’s location', async () => {
+      const first = holdFirstLocation();
+      renderWithProviders(
+        <SuccessionPlanDialog
+          open
+          plan={{ ...existingPlan, location_key: 'loc-1' }}
+          onClose={() => {}}
+          onSaved={() => {}}
+        />,
+      );
+      await screen.findByText('Staffelanbau bearbeiten');
+      await waitFor(() => expect(sitesApi.getLocation).toHaveBeenCalledWith('loc-1'));
+
+      await first.answer();
+
+      expect(siteValue()).toBe('site-1');
+    });
   });
 });

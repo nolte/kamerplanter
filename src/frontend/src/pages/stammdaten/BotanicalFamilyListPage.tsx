@@ -82,6 +82,9 @@ export default function BotanicalFamilyListPage() {
         <Link
           component={RouterLink}
           to={`/stammdaten/species?family=${r.key}`}
+          // A deep link that is part of the card's species-count field, not a row action (#3276):
+          // the linked mobile card may hold it (see DataTable `mobileCardRenderer`).
+          data-card-content-link="true"
           onClick={(e: React.MouseEvent) => e.stopPropagation()}
           onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}
           aria-label={t('pages.botanicalFamilies.showAllSpeciesFilteredFor', {

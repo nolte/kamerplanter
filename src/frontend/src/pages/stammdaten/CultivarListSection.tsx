@@ -180,9 +180,11 @@ export default function CultivarListSection({ speciesKey }: Props) {
                 ? [{ id: 'maturity', label: t('pages.cultivars.daysToMaturity'), value: r.days_to_maturity }]
                 : undefined
             }
-            trailing={renderRowActions(r)}
           />
         )}
+        // Beside the card, not in its `trailing` slot: the card is the link to the cultivar, and a
+        // button inside a link is invalid nested interactive content (#3276).
+        mobileCardActions={renderRowActions}
       />
 
       <CultivarCreateDialog

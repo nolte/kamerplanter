@@ -152,6 +152,42 @@ describe('PlantInstanceDetailPage — task cards at mobile width', () => {
     );
   });
 
+  it('keeps the start/complete/skip actions outside the active task card link (#3276)', async () => {
+    seed([makeTask({ key: 'active-1', name: 'Water basil', status: 'pending' })]);
+
+    renderWithProviders(<PlantInstanceDetailPage />, { route: TASKS_ROUTE });
+
+    const section = await screen.findByTestId('plant-tasks-active-section', {}, QUERY_TIMEOUT);
+    const card = within(section).getAllByTestId('data-table-row')[0];
+    expect(card).toHaveAttribute('role', 'link');
+    // The actions exist (with their stable hooks) but sit beside the card, not inside the link.
+    for (const id of ['task-start-active-1', 'task-complete-active-1', 'task-skip-active-1']) {
+      const action = within(section).getByTestId(id);
+      expect(card).not.toContainElement(action);
+    }
+    expect(card.querySelector('button')).toBeNull();
+    // The card link's accessible name is the task's card content alone; no action label is folded in.
+    // (The icon buttons are named by aria-label, which textContent never showed — so assert the name.)
+    // The relative due date moves with the clock, so it is read from the card's own subtitle.
+    const expectedName = [
+      'Water basil',
+      within(card).getByTestId('card-subtitle').textContent,
+      i18n.t('enums.taskStatus.pending'),
+      i18n.t('enums.taskCategory.care_reminder'),
+      // MobileCard renders a field's label and value as adjacent inline spans: no space between them.
+      `${i18n.t('pages.tasks.priority')}${i18n.t('enums.taskPriority.medium')}`,
+    ].join(' ');
+    expect(within(section).getByRole('link', { name: expectedName })).toBe(card);
+
+    // The actions are a group named by their card, so "complete" is announced with its task.
+    const group = within(section).getByRole('group', { name: expectedName });
+    const complete = within(section).getByTestId('task-complete-active-1');
+    expect(group).toContainElement(complete);
+    // On mobile each button is a 48px touch target (UI-NFR-001 R-011). (The breakpoint-scoped gap
+    // between them sits in an @media rule, which jsdom does not apply; it is not asserted here.)
+    expect(complete).toHaveStyle({ minWidth: '48px', minHeight: '48px' });
+  });
+
   it('keys the status chip of an archived task card as well', async () => {
     seed([
       makeTask({

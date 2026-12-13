@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
+import { resolveDeclaration } from './astScope';
 
 /**
  * #3047 (N-18) — something that only takes the user somewhere is a link, not a click handler.
@@ -109,39 +110,6 @@ function navigateNames(source: ts.SourceFile): Set<string> {
   };
   visit(source);
   return names;
-}
-
-/** The function-valued declaration `name` binds in the statement list `statements`, if any. */
-function declarationIn(statements: ts.NodeArray<ts.Statement>, name: string): ts.Node | undefined {
-  for (const statement of statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement;
-    if (ts.isVariableStatement(statement)) {
-      for (const declaration of statement.declarationList.declarations) {
-        if (ts.isIdentifier(declaration.name) && declaration.name.text === name && declaration.initializer) {
-          return declaration.initializer;
-        }
-      }
-    }
-  }
-  return undefined;
-}
-
-/**
- * The declaration `name` resolves to as seen from `from`: the innermost enclosing block (the
- * component's body first), then outward to the file. A parameter of that name shadows anything
- * outside it and is unknown here.
- */
-function resolveDeclaration(name: string, from: ts.Node): ts.Node | undefined {
-  for (let node: ts.Node | undefined = from.parent; node; node = node.parent) {
-    if (ts.isFunctionLike(node) && node.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === name)) {
-      return undefined;
-    }
-    if (ts.isBlock(node) || ts.isSourceFile(node) || ts.isModuleBlock(node)) {
-      const found = declarationIn(node.statements, name);
-      if (found) return found;
-    }
-  }
-  return undefined;
 }
 
 function callsNavigate(node: ts.Node, names: Set<string>): boolean {

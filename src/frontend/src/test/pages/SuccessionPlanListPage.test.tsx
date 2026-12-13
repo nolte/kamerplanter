@@ -1,11 +1,13 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import i18n from 'i18next';
 import { Route, Routes } from 'react-router-dom';
 import SuccessionPlanListPage from '@/pages/durchlaeufe/SuccessionPlanListPage';
-import { renderWithProviders } from '../helpers';
+import type { SuccessionPlan } from '@/api/types';
+import { fetchSuccessionPlans } from '@/store/slices/successionPlansSlice';
+import { defaultRenderStore, renderWithProviders, type TestStore } from '../helpers';
 import { server } from '../mocks/server';
 import { mockSuccessionPlans } from '../mocks/handlers';
 
@@ -304,6 +306,38 @@ describe('SuccessionPlanListPage', () => {
       expect(await screen.findByTestId('confirm-dialog')).toBeTruthy();
     });
 
+    it('keeps the row actions outside the card link (#3276)', async () => {
+      renderWithProviders(<SuccessionPlanListPage />);
+      await screen.findAllByText('Salat Staffelanbau');
+
+      const links = screen.getAllByRole('link');
+      expect(links.length).toBeGreaterThan(0);
+      // No card link holds a button: a control nested in a link is invalid and unreachable by name.
+      expect(links.filter((link) => link.querySelector('button') !== null)).toEqual([]);
+      // The card link is named by the plan, not by the action labels folded into it.
+      const actionLabels = [
+        i18n.t('pages.successionPlans.generateRuns'),
+        i18n.t('common.edit'),
+        i18n.t('common.delete'),
+      ];
+      for (const link of links) {
+        const name = link.textContent ?? '';
+        for (const label of actionLabels) expect(name).not.toContain(label);
+      }
+      // The actions still exist, one set beside each card.
+      const firstCard = screen.getAllByTestId('data-table-row')[0];
+      const key = firstCard.getAttribute('data-row-key');
+      const generate = screen.getByTestId(`generate-runs-mobile-${key}`);
+      expect(firstCard).not.toContainElement(generate);
+      // Each mobile action has its own hook; the edit action is keyed like the generate action.
+      const edit = screen.getByTestId(`edit-plan-mobile-${key}`);
+      expect(edit).toHaveTextContent(i18n.t('common.edit'));
+      expect(firstCard).not.toContainElement(edit);
+      // The actions are a group named by their plan's card, so each row's "Edit" is told apart.
+      const group = screen.getAllByRole('group').find((g) => g.contains(edit));
+      expect(group).toHaveAttribute('aria-labelledby', firstCard.id);
+      expect(firstCard.id).not.toBe('');
+    });
   });
 
   /**
@@ -316,15 +350,20 @@ describe('SuccessionPlanListPage', () => {
 
     beforeEach(() => usePlans(mockSuccessionPlans));
 
-    function renderRouted(route: string) {
+    function renderRouted(route: string, store: TestStore = defaultRenderStore()) {
       const page = <SuccessionPlanListPage />;
       return renderWithProviders(
         <Routes>
           <Route path="durchlaeufe/succession-plans" element={page} />
           <Route path="durchlaeufe/succession-plans/:key" element={page} />
         </Routes>,
-        { route },
+        { route, store },
       );
+    }
+
+    /** A fresh copy of the plans: same content, new object identities — what a re-fetch delivers. */
+    function freshPlans(): SuccessionPlan[] {
+      return structuredClone(mockSuccessionPlans) as SuccessionPlan[];
     }
 
     function nameField(dialog: HTMLElement): HTMLInputElement {
@@ -379,6 +418,83 @@ describe('SuccessionPlanListPage', () => {
       await user.click(within(dialog).getByRole('button', { name: i18n.t('common.cancel') }));
       await waitFor(() => expect(router.state.location.pathname).toBe(LIST));
       expect(router.state.location.search).toBe('?sort=name&dir=desc');
+    });
+
+    /**
+     * #3276 — the page looks the addressed plan up in the store list on every render, so a
+     * re-fetch hands the dialog a new object for the same plan. The dialog reset its form on
+     * that new identity and threw away what the user had typed meanwhile.
+     */
+    it('keeps what was typed when the plan list reloads underneath the dialog (#3276)', async () => {
+      let releaseFetch: () => void = () => {};
+      const fetchHeld = new Promise<void>((resolve) => {
+        releaseFetch = resolve;
+      });
+      let fetches = 0;
+      server.use(
+        http.get('/api/v1/t/:tenant/succession-plans', async () => {
+          fetches += 1;
+          await fetchHeld;
+          return HttpResponse.json(freshPlans());
+        }),
+      );
+      // The plans are already in the store, as after arriving by an in-app link.
+      const store = defaultRenderStore();
+      store.dispatch(fetchSuccessionPlans.fulfilled(freshPlans(), 'seed', {}));
+      const user = userEvent.setup();
+      renderRouted(`${LIST}/sp-2`, store);
+
+      const dialog = await screen.findByTestId('succession-plan-dialog');
+      await waitFor(() => expect(nameField(dialog).value).toBe('Radieschen Sukzession'));
+      await user.clear(nameField(dialog));
+      await user.type(nameField(dialog), 'Typed meanwhile');
+      expect(fetches).toBe(1);
+
+      const replacedBefore = store.getState().successionPlans.plans[1];
+      releaseFetch();
+      await waitFor(() => expect(store.getState().successionPlans.plans[1]).not.toBe(replacedBefore));
+      // The store holds the new plans, but the page may not have rendered them and the dialog's
+      // effects may not have run yet — reading the field now could see the input only because the
+      // reset is still pending. Flush the render and its effects first, so the assertion below
+      // observes the state *after* the dialog received the reloaded plan.
+      await act(async () => {});
+
+      expect(store.getState().successionPlans.plans[1].key).toBe('sp-2');
+      expect(nameField(screen.getByTestId('succession-plan-dialog')).value).toBe('Typed meanwhile');
+    });
+
+    it('shows the other plan when the address moves to a different plan', async () => {
+      const { router } = renderRouted(`${LIST}/sp-1`);
+      const dialog = await screen.findByTestId('succession-plan-dialog');
+      await waitFor(() => expect(nameField(dialog).value).toBe('Salat Staffelanbau'));
+
+      await act(async () => {
+        await router.navigate(`${LIST}/sp-2`);
+      });
+
+      await waitFor(() =>
+        expect(nameField(screen.getByTestId('succession-plan-dialog')).value).toBe('Radieschen Sukzession'),
+      );
+    });
+
+    it('reopens a plan from its saved values, not from input discarded on close', async () => {
+      const user = userEvent.setup();
+      renderRouted(LIST);
+      await screen.findAllByText('Salat Staffelanbau');
+
+      await user.click(screen.getByTestId('edit-plan-sp-2'));
+      let dialog = await screen.findByTestId('succession-plan-dialog');
+      await waitFor(() => expect(nameField(dialog).value).toBe('Radieschen Sukzession'));
+      await user.clear(nameField(dialog));
+      await user.type(nameField(dialog), 'Discarded input');
+
+      await user.click(within(dialog).getByTestId('form-cancel-button'));
+      await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+      await waitFor(() => expect(screen.queryByTestId('succession-plan-dialog')).toBeNull());
+
+      await user.click(screen.getByTestId('edit-plan-sp-2'));
+      dialog = await screen.findByTestId('succession-plan-dialog');
+      await waitFor(() => expect(nameField(dialog).value).toBe('Radieschen Sukzession'));
     });
 
     it('shows the list for a key no plan carries', async () => {
