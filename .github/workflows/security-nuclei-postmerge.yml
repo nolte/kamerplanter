@@ -70,8 +70,14 @@ name: Security — Nuclei Post-Merge Scan
 # selection. The checkout step resolves `refs/pull/<n>/merge`, so the code
 # scanned is the pre-merge code:
 #
-#     gh workflow run security-nuclei-postmerge.yml --ref develop \
+#     gh workflow run security-nuclei-postmerge.yml --ref <branch> \
 #       -f pull_request=<number>
+#
+# `<branch>` is ANY BRANCH BUT `develop` (#3289): the pull request's own head
+# branch when it lives in this repository, otherwise `scan/dispatch` kept at
+# `develop`'s tip. Never push a fork's code to a branch here to scan it — a
+# branch push runs `backend-guards.yml`, which reads secrets. The dispatch runs
+# the workflow file of `<branch>`.
 #
 # WHAT SUCH A DISPATCH DOES NOT DO (#3282, operator decision 2026-12-13). The
 # scan job then builds and runs code from the pull request, so nothing it
@@ -91,6 +97,20 @@ name: Security — Nuclei Post-Merge Scan
 #     what that costs and for the path that stays open.
 #   * NO INPUT THAT IS NOT A NUMBER. The first step refuses anything but digits
 #     before the checkout turns the input into a ref.
+#   * NO RUN ON `develop` OR A TAG (#3289, operator decision 2026-12-13). A run
+#     writes Actions cache entries into the scope of the ref it was started
+#     from, `workflow_dispatch` may write the DEFAULT branch's scope, and every
+#     ref restores that scope. The pull request's composite action
+#     (`./.github/actions/ephemeral-stack`, loaded from the checked-out tree)
+#     can add `actions/cache/save` or any JavaScript action, which receives the
+#     job's cache token — so a dispatch on `develop` let the pull request plant
+#     entries that `docker-publish.yml`, `release-publish.yml` and every
+#     `setup-uv enable-cache` on `develop` and on pull requests restore. A
+#     cache written from another branch is restored by that branch's runs
+#     only. The scan job's `if:` holds this; `refuse-default-branch-dispatch`
+#     turns the skip into a red run. Sources: docs.github.com
+#     …/workflows-and-actions/dependency-caching ("Restrictions for accessing a
+#     cache", "Cache access for low-trust workflow triggers").
 #
 # The `security-scan` label now exists and is declared in `.github/settings.yml`,
 # but it is a TRIAGE MARKER ONLY and triggers nothing — see the matching
@@ -277,16 +297,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # THE SCAN JOB'S `if:` SKIPS A PULL-REQUEST DISPATCH ON `develop` OR A TAG
+  # (#3289); a skipped job is green, and a green run for a scan that never ran
+  # is the untruth NFR-018 §1 is about. This job makes the refusal visible. It
+  # reads no tree and no secret and holds no permission.
+  refuse-default-branch-dispatch:
+    name: Refuse a pull-request scan on the default branch or a tag
+    if: >-
+      github.event.inputs.pull_request != '' &&
+      !(startsWith(github.ref, 'refs/heads/') &&
+      github.ref != format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Refuse
+        run: |
+          echo "::error title=Pull-request scan on the default branch or a tag::A dispatch that names a pull request runs that pull request's code, which can write Actions cache entries into the scope of the dispatch ref. Dispatch on another branch (see the workflow header, #3289). Nothing was checked out."
+          exit 1
+
   nuclei-scan:
     # Renamed from "Nuclei PR-Scan (fast)": the lane no longer runs per push on
     # every pull request, and a check whose name says otherwise is the kind of
     # small untruth this whole change is about. The SARIF *categories* below
     # keep their historic names on purpose — see the comment there.
     name: Nuclei Scan (fast profile)
-    # No `if:` any more. It existed to undo `types: [labeled]` firing for ANY
-    # label; with the trigger gone every remaining event — a push to `develop`
-    # or an explicit dispatch — is one this job should run for, and a condition
-    # that can never be false is a gate that cannot fail (NFR-018 §2).
+    # THE CACHE GATE (#3289). Until then this job had no `if:`; the one it had
+    # before undid `types: [labeled]`. Now: when a pull request is named, the
+    # run must have been started from a branch other than the default one —
+    # not `develop`, not a tag — because this job runs the pull request's code
+    # and a run writes Actions cache entries into its own ref's scope, which
+    # `develop`'s publishing and test runs restore. A push carries no input
+    # (`null`, which compares equal to `''`) and runs as before.
+    # `scripts/check_untrusted_checkout_permissions.py` (rule
+    # `untrusted-checkout-default-branch-cache`) holds this conjunct.
+    if: >-
+      github.event.inputs.pull_request == '' ||
+      (startsWith(github.ref, 'refs/heads/') &&
+      github.ref != format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-latest
     # NO WRITE SCOPE HERE — AND THAT IS THE POINT (#1614).
     # This job checks out `refs/pull/<n>/merge` on a dispatch, which is
@@ -1067,9 +1115,9 @@ jobs:
   # scan job, and on a dispatch that names a pull request the scan job runs
   # that pull request's scripts. An upload replaces the Code Scanning analysis
   # of the ref the run was started from — `refs/heads/develop` for the
-  # documented `gh workflow run … --ref develop -f pull_request=<n>` — so the
-  # three uploads below, gated only on `always() && hashFiles(...)`, let a
-  # pull request close or fabricate `develop`'s alerts. The gate sits on the
+  # `gh workflow run … --ref develop -f pull_request=<n>` documented until
+  # #3289 — so the three uploads below, gated only on `always() &&
+  # hashFiles(...)`, let a pull request close or fabricate `develop`'s alerts. The gate sits on the
   # JOB and on no step, so a step added later cannot be forgotten.
   #
   # Consequence: a dispatched scan publishes its verdict through the run's own
