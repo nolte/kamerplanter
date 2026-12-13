@@ -8,7 +8,7 @@ temperature of every stored record, so a measured noon reading answered "no fros
 measured night reading was reported as the predicted frost.
 
 The population is derived, not listed: every function under ``app/`` (migrations and the repository itself
-excluded) that calls ``<receiver>.find_by_site(...)`` on a receiver whose source names ``weather`` or
+excluded) that calls a read method (:data:`READ_METHODS`) on a receiver whose source names ``weather`` or
 ``forecast``. A reader passes when it names ``is_daily_forecast``, when it hands the records to a verified
 delegate (:data:`DELEGATES` — each delegate's own body must name the predicate or call another delegate), or
 when it is on :data:`DECIDED` with the reason it claims no prediction. A :data:`DECIDED` entry that no longer
@@ -23,7 +23,8 @@ a target of ``get_weather_forecast_repo()``, an attribute such a parameter is st
 readers, not the loader.
 
 Known limit: "decides" means the function names the predicate or calls a delegate somewhere in its body; a
-second, unfiltered use of the same records beside it is not detected (pinned in the detector test below).
+second, unfiltered use of the same records beside it is not detected (pinned in the detector test below) —
+except a hand-over to a use in :data:`MIXED_KIND_USES`, which makes the reader undecided whatever else it calls.
 """
 
 from __future__ import annotations
@@ -43,12 +44,22 @@ _AQL_COLLECTION = re.compile(r"\b(?:IN|INTO)\s+weather_forecasts\b")
 
 #: Functions that decide the kind for their caller. Each one is verified below, not trusted.
 DELEGATES = frozenset({"site_frost_verdict", "evaluate_forecast_frost_warning"})
+#: Uses that mix the record kinds on purpose (the F-28 per-day choice takes reanalysis or a measurement when no
+#: forecast exists). A reader that hands its records to one of them is undecided even when it also calls a
+#: delegate, so that use must be on DECIDED with its reason.
+MIXED_KIND_USES = frozenset({"select_daily_weather"})
 
 #: (relative path, function) -> why reading the stored records without the predicate claims no prediction.
 DECIDED: dict[tuple[str, str], str] = {
     ("domain/services/environment_snapshot_service.py", "EnvironmentSnapshotService._read_weather_level"): (
         "Reads the current conditions on purpose (is_current_conditions): the diary snapshot records what was "
         "measured at the time of the entry, not a forecast."
+    ),
+    ("domain/services/sensor_service.py", "SensorService.get_site_weather_forecast"): (
+        "The site weather widget: each row is the F-28 per-day choice (select_daily_weather) and carries its "
+        "data_kind, so the UI shows a measured or reanalysis day as such; the frost verdict beside it goes "
+        "through evaluate_forecast_frost_warning. A display with provenance, no prediction claimed from a "
+        "non-forecast record."
     ),
     ("tasks/irrigation_tasks.py", "compute_irrigation_demand"): (
         "F-28 per-day selection in measured_rain_engine.select_daily_weather: rain from a fresh measurement on "
@@ -85,6 +96,8 @@ def _names_predicate(node: ast.AST) -> bool:
 
 
 def _decides(nodes: list[ast.AST]) -> bool:
+    if any(_called_name(n) in MIXED_KIND_USES for n in nodes):
+        return False
     return any(_names_predicate(n) or _calls_delegate(n) for n in nodes)
 
 
@@ -258,7 +271,7 @@ def _names_collection(source: str) -> bool:
 def test_every_weather_record_reader_decides_the_kind_or_is_decided() -> None:
     missing = sorted(key for key, decides in _population().items() if not decides and key not in DECIDED)
     assert not missing, (
-        f"these functions read the stored weather records (find_by_site) without deciding the record kind: "
+        f"these functions read the stored weather records ({sorted(READ_METHODS)}) without deciding the record kind: "
         f"{missing}. The collection also holds measured readings (observed / is_current_conditions) and reanalysis. "
         "Use WeatherForecast.is_daily_forecast before claiming a prediction, hand the records to one of "
         f"{sorted(DELEGATES)}, or add (file, function) to DECIDED with the reason the reader claims no prediction."
@@ -283,6 +296,20 @@ def test_the_derived_population_is_not_vacuous() -> None:
     # Readers that pass through a delegate.
     assert population[("domain/services/frost_forecast.py", "read_site_frost_verdict")] is True
     assert population[("tasks/frost_forecast_tasks.py", "evaluate_forecast_frost_warnings")] is True
+    # Reached through the pass-through loader _load_site_forecasts, and undecided because its widget rows
+    # are the mixed-kind F-28 choice (its DECIDED entry says why).
+    assert population[("domain/services/sensor_service.py", "SensorService.get_site_weather_forecast")] is False
+
+
+def test_a_mixed_kind_use_beside_a_delegate_leaves_the_reader_undecided() -> None:
+    source = """
+    def reader(repo_weather, site_key):
+        records = repo_weather.find_by_site(site_key)
+        verdict = evaluate_forecast_frost_warning(records)
+        rows = [select_daily_weather(records, day=d) for d in days]
+        return verdict, rows
+    """
+    assert _readers(source) == [("reader", False)]
 
 
 def test_every_delegate_decides_the_kind_itself() -> None:

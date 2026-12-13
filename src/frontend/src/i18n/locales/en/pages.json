@@ -1322,7 +1322,7 @@
       },
       "triggerHelp": {
         "live": "This assessment is based on the weather forecast for your site.",
-        "climatological": "Estimated from your site's long-term climate values, without live weather data.",
+        "climatological": "Estimated from your site's long-term climate values, without a current weather forecast.",
         "calendar": "Rough estimate by season and hemisphere – without site-specific data."
       },
       "trigger": {

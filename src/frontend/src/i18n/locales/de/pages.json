@@ -1322,7 +1322,7 @@
       },
       "triggerHelp": {
         "live": "Diese Einschätzung beruht auf der Wettervorhersage für deinen Standort.",
-        "climatological": "Ohne Live-Wetterdaten geschätzt aus den langjährigen Klimawerten deines Standorts.",
+        "climatological": "Ohne aktuelle Wettervorhersage geschätzt aus den langjährigen Klimawerten deines Standorts.",
         "calendar": "Grobe Schätzung nach Jahreszeit und Erdhalbkugel – ohne standortgenaue Daten."
       },
       "trigger": {
