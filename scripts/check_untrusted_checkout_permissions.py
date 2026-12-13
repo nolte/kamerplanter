@@ -359,13 +359,20 @@ RULE_SARIF = "untrusted-checkout-sarif-upload"
 RULE_CACHE_SCOPE = "untrusted-checkout-default-branch-cache"
 RULE_PUBLISH_CACHE = "publishing-job-restores-actions-cache"
 
-#: The write scopes that let a job PUBLISH something other refs or users consume
-#: (rule 6). A reporting scope — ``checks``, ``statuses``, ``issues``,
-#: ``pull-requests``, ``security-events``, ``discussions``, ``actions`` — writes
-#: about a build, not the artefact a build ships; `e2e-nightly.yml`'s `e2e` job
-#: (``checks: write`` for its JUnit report, gha layer cache via the compose
-#: overlay) is the case this boundary was drawn on. ``write-all`` includes them
-#: all and counts.
+#: The write scopes that let a job PUBLISH an artefact other refs or users
+#: consume (rule 6): what the operator decision of 2026-12-13 (#3289) covers.
+#: The remaining scopes — ``checks``, ``statuses``, ``issues``,
+#: ``pull-requests``, ``security-events``, ``discussions``, ``actions`` — are
+#: NOT harmless beside a poisoned cache: ``checks``/``statuses`` can report a
+#: required context green, ``security-events`` can close alerts (#3282),
+#: ``actions`` can dispatch runs and delete caches. They are left out because
+#: rule 5 removes the known untrusted writer of the default branch's scope, so
+#: a cache there is written by code that already runs with the same trust; the
+#: rule is defence in depth for shipped artefacts, not for these. The boundary
+#: is drawn on `e2e-nightly.yml`'s `e2e` job (``checks: write`` for its JUnit
+#: report beside the gha layer cache of the compose overlay); widening the rule
+#: to integrity scopes means splitting that reporter into its own job first.
+#: ``write-all`` includes the publishing scopes and counts.
 PUBLISHING_SCOPES = frozenset({"contents", "packages", "attestations", "id-token", "deployments", "pages", "write-all"})
 
 #: The one trigger whose run writes only a cache scope nothing else restores.

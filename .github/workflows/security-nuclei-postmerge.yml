@@ -73,11 +73,17 @@ name: Security — Nuclei Post-Merge Scan
 #     gh workflow run security-nuclei-postmerge.yml --ref <branch> \
 #       -f pull_request=<number>
 #
-# `<branch>` is ANY BRANCH BUT `develop` (#3289): the pull request's own head
-# branch when it lives in this repository, otherwise `scan/dispatch` kept at
-# `develop`'s tip. Never push a fork's code to a branch here to scan it — a
-# branch push runs `backend-guards.yml`, which reads secrets. The dispatch runs
-# the workflow file of `<branch>`.
+# `<branch>` is ANY BRANCH BUT `develop` (#3289), and the dispatch runs ITS
+# workflow file — a branch older than #3289 has no gate at all; neither has a
+# tag. The pull request's code writes Actions cache entries into `<branch>`'s
+# scope, which every later run ON THAT BRANCH restores, including push runs
+# that hold secrets (`backend-guards.yml` runs on every branch). So:
+#   * same-repository pull request: its own head branch — its author already
+#     controls what runs there;
+#   * fork pull request: a FRESH single-use branch `scan/pr-<number>` from
+#     `develop`, dispatched once, then deleted together with its caches
+#     (`gh cache delete --ref refs/heads/scan/pr-<number>` per entry) and
+#     never pushed to again. Never push the fork's code to a branch here.
 #
 # WHAT SUCH A DISPATCH DOES NOT DO (#3282, operator decision 2026-12-13). The
 # scan job then builds and runs code from the pull request, so nothing it
@@ -86,7 +92,8 @@ name: Security — Nuclei Post-Merge Scan
 #
 #   * NO SARIF REACHES CODE SCANNING. `report-findings` runs on a push only. An
 #     upload replaces the analysis of the ref the run was started from — for
-#     the invocation above that is `refs/heads/develop` — and the SARIF was
+#     the `--ref develop` invocation documented until #3289 that was
+#     `refs/heads/develop` — and the SARIF was
 #     written by scripts from the pull-request tree, so a pull request could
 #     close or fabricate `develop`'s alerts. Until #3282 the three uploads ran
 #     on a dispatch too. A dispatched scan publishes its verdict through the
@@ -106,8 +113,9 @@ name: Security — Nuclei Post-Merge Scan
 #     job's cache token — so a dispatch on `develop` let the pull request plant
 #     entries that `docker-publish.yml`, `release-publish.yml` and every
 #     `setup-uv enable-cache` on `develop` and on pull requests restore. A
-#     cache written from another branch is restored by that branch's runs
-#     only. The scan job's `if:` holds this; `refuse-default-branch-dispatch`
+#     cache written from another branch is restored only by that branch's
+#     runs and by pull requests based on it — see the `<branch>` rules above
+#     for what that obliges. The scan job's `if:` holds this; `refuse-default-branch-dispatch`
 #     turns the skip into a red run. Sources: docs.github.com
 #     …/workflows-and-actions/dependency-caching ("Restrictions for accessing a
 #     cache", "Cache access for low-trust workflow triggers").

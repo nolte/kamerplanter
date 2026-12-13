@@ -340,12 +340,18 @@ Compose-Dateien. Deshalb gilt für ihn:
   genannten Pull Request nur auf einem anderen Branch als dem Default-Branch
   zulässt; der Job `refuse-default-branch-dispatch` macht den Abbruch als roten
   Lauf sichtbar. Einen Cache, den ein anderer Branch schreibt, lesen nur Läufe
-  dieses Branches. Für den Aufruf heißt das: `<branch>` ist der Head-Branch des
-  Pull Requests, wenn er in diesem Repository liegt, sonst ein Branch
-  `scan/dispatch` auf dem Stand von `develop`. Code aus einem Fork **darf nicht**
-  auf einen Branch dieses Repositorys geschoben werden, um ihn zu scannen: Ein
-  Branch-Push startet `backend-guards.yml`, das Secrets liest. Der Dispatch
-  verwendet die Workflow-Datei von `<branch>`.
+  dieses Branches und Pull Requests mit ihm als Basis — darunter aber auch
+  Push-Läufe mit Secrets (`backend-guards.yml` läuft auf jedem Branch). Für den
+  Aufruf heißt das: `<branch>` ist der Head-Branch des Pull Requests, wenn er
+  in diesem Repository liegt (sein Autor bestimmt dort ohnehin, was läuft).
+  Für einen Fork ist es ein **frischer Einweg-Branch** `scan/pr-<nummer>` von
+  `develop`: einmal dispatchen, danach Branch und seine Caches löschen
+  (`gh cache delete` je Eintrag der Ref), nie wieder darauf pushen. Code aus
+  einem Fork **darf nicht** auf einen Branch dieses Repositorys geschoben
+  werden. Der Dispatch verwendet die Workflow-Datei von `<branch>`: Ein Branch
+  von vor #3289 und jeder Tag tragen das Gate nicht — dieser Restpfad
+  (Bedienfehler mit `actions: write`) ist dokumentiert, nicht technisch
+  geschlossen.
   `scripts/check_untrusted_checkout_permissions.py` (Regel
   `untrusted-checkout-default-branch-cache`) erzwingt das Job-`if:`.
 

@@ -59,11 +59,17 @@ name: Security — ZAP Post-Merge Scans
 ##     gh workflow run security-zap-postmerge.yml --ref <branch> \
 ##       -f pull_request=<number>
 ##
-## `<branch>` is ANY BRANCH BUT `develop` (#3289): the pull request's own head
-## branch when it lives in this repository, otherwise `scan/dispatch` kept at
-## `develop`'s tip. Never push a fork's code to a branch here to scan it — a
-## branch push runs `backend-guards.yml`, which reads secrets. The dispatch runs
-## the workflow file of `<branch>`.
+## `<branch>` is ANY BRANCH BUT `develop` (#3289), and the dispatch runs ITS
+## workflow file — a branch older than #3289 has no gate at all; neither has a
+## tag. The pull request's code writes Actions cache entries into `<branch>`'s
+## scope, which every later run ON THAT BRANCH restores, including push runs
+## that hold secrets (`backend-guards.yml` runs on every branch). So:
+##   * same-repository pull request: its own head branch — its author already
+##     controls what runs there;
+##   * fork pull request: a FRESH single-use branch `scan/pr-<number>` from
+##     `develop`, dispatched once, then deleted together with its caches
+##     (`gh cache delete --ref refs/heads/scan/pr-<number>` per entry) and
+##     never pushed to again. Never push the fork's code to a branch here.
 ##
 ## WHAT SUCH A DISPATCH DOES NOT DO (#3282, operator decision 2026-12-13). The
 ## scan job then runs code from the pull request — its composite action, its
@@ -90,7 +96,8 @@ name: Security — ZAP Post-Merge Scans
 ##     the pull request plant entries that `docker-publish.yml`,
 ##     `release-publish.yml` and every `setup-uv enable-cache` on `develop` and
 ##     on pull requests restore. A cache written from another branch is
-##     restored by that branch's runs only. The scan job's `if:` holds this;
+##     restored only by that branch's runs and by pull requests based on it —
+##     see the `<branch>` rules above. The scan job's `if:` holds this;
 ##     `refuse-default-branch-dispatch` turns the skip into a red run. Source:
 ##     docs.github.com …/workflows-and-actions/dependency-caching
 ##     ("Restrictions for accessing a cache", "Cache access for low-trust
