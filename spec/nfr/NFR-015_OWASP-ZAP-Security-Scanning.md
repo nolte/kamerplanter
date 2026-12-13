@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: OWASP ZAP, ZAP Action (Baseline / Full / API), AjaxSpider, GitHub Actions, SARIF
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.4
+Version: 1.5
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, zap, owasp, ajax-spider, active-scan, passive-scan, api-scan, authenticated-scan, sarif, ci-gate]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows, tests/se
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.5 | 2026-12-13 | §4.1: Ein Dispatch-Scan mit Pull-Request-Nummer läuft nicht mehr auf `develop` oder einem Tag: Job-`if:` plus sichtbarer Abbruch, Aufruf mit `--ref <branch>` statt `--ref develop` (Betreiberentscheidung 2026-12-13, #3289). Bis dahin konnte Code aus dem Pull Request über das Cache-Token des Jobs Einträge im Actions-Cache-Scope von `develop` hinterlegen — abgeleitet, nicht gemessen. Veröffentlichung ohne Actions-Cache (NFR-014 §4.1). |
 | 1.4 | 2026-12-13 | §4.1: Ein per `workflow_dispatch` mit Pull-Request-Nummer gestarteter Scan meldet sich nicht mehr bei Docker Hub an — der Login-Schritt war mit `github.event.pull_request.head.repo.fork != true` gegated, in diesem Workflow ohne `pull_request`-Trigger immer wahr — und lehnt eine Nummer ab, die nicht nur aus Ziffern besteht (Betreiberentscheidung 2026-12-13, #3282). Festgehalten, dass diese Lane kein SARIF hochlädt und ein Dispatch-Scan kein Issue öffnet; Restpfad über das weiterhin referenzierte `DOCKERHUB_TOKEN` dokumentiert und akzeptiert. |
 | 1.3 | 2026-10-12 | §4.2: Rate-Limits im Scan-Stack (#2248). Der Merge-Scan lief gegen den `backend`-Dienst mit den Produktions-Budgets, und ZAP erschöpfte sie: der Wechsel zwischen der Antwort des Handlers und 429 mitten in einer Probe-Serie erzeugte ein falsches „SQL Injection“ (Regel 40018) auf `/privacy/email-change/revert`. `docker-compose.security.override.yml` hebt jetzt die Budgets der Routen an, die der anonyme Scan vor dem Limiter erreicht; die Anwendung und der Chart behalten ihre Werte. Klassifizierung jedes Limits durch `src/backend/tests/unit/guards/test_scan_stack_rate_limits.py`. |
 | 1.2 | 2026-09-03 | §4.3/§5.3: Scan-Budget der Nightly korrigiert. Das Beispiel trug `-T 60`, doch `-T` begrenzt in `zap-full-scan.py` nur den ZAP-Start und das Warten auf den Passiv-Scan — Spider und Active Scan liefen unbegrenzt, und 4 von 8 Nächten (2026-08-27 bis 09-02) endeten mit totem Runner statt Report. Jetzt: `-m 15` für beide Spider, `-T 15` für Start und Passiv-Scan-Wartezeit, Active-Scan-Grenze 60 min über `zap_hooks.py` (einziger Ort, an dem sie gesetzt werden kann), Job-Timeout (240 min, nicht 6 h — §5.3 korrigiert) bleibt das Ceiling; der Hook meldet nach den Scans den Active-Scan-Fortschritt, damit ein gekappter Scan nicht wie ein vollständiger aussieht. |
@@ -355,7 +356,7 @@ Checkout-Schritt löst daraus `refs/pull/<n>/merge` auf, gescannt wird also der
 Pre-Merge-Stand:
 
 ```bash
-gh workflow run security-zap-postmerge.yml --ref develop -f pull_request=<nummer>
+gh workflow run security-zap-postmerge.yml --ref <branch> -f pull_request=<nummer>
 ```
 
 **MUSS** (Betreiberentscheidung 2026-12-13, #3282): Ein so gestarteter Scan
@@ -380,6 +381,41 @@ und Compose-Dateien. Deshalb gilt für ihn:
 - **Nur Ziffern als Nummer.** Der erste Schritt des Jobs lehnt eine nicht leere
   Eingabe ab, die nicht `^[0-9]+$` entspricht, bevor der Checkout daraus eine
   Ref baut.
+- **Nicht auf `develop` und nicht auf einem Tag** (Betreiberentscheidung
+  2026-12-13, #3289). Ein Lauf schreibt Actions-Cache-Einträge in den Scope der
+  Ref, von der er gestartet wurde; `workflow_dispatch` darf den Scope des
+  Default-Branch schreiben, und jede Ref liest diesen Scope (GitHub-Doku
+  „Dependency caching“, Abschnitte „Restrictions for accessing a cache“ und
+  „Cache access for low-trust workflow triggers“). Die Composite Action
+  `./.github/actions/ephemeral-stack` kommt aus dem ausgecheckten Pull Request
+  und kann jede Action einbinden, die das Cache-Token des Jobs erhält — etwa
+  `actions/cache/save`. Bei `--ref develop` konnte ein Pull Request so Einträge
+  hinterlegen, die `docker-publish.yml`, `release-publish.yml` und jedes
+  `setup-uv` mit Cache auf `develop` und in Pull Requests wiederherstellten.
+  Gemessen wurde das nicht; es folgt aus der dokumentierten Plattformregel und
+  dem Workflow-Code. Der Scan-Job trägt deshalb ein Job-`if:`, das einen
+  genannten Pull Request nur auf einem anderen Branch als dem Default-Branch
+  zulässt; der Job `refuse-default-branch-dispatch` macht den Abbruch als roten
+  Lauf sichtbar. Einen Cache, den ein anderer Branch schreibt, lesen nur Läufe
+  dieses Branches und Pull Requests mit ihm als Basis — darunter aber auch
+  Push-Läufe mit Secrets (`backend-guards.yml` läuft auf jedem Branch). Für den
+  Aufruf heißt das: `<branch>` ist der Head-Branch des Pull Requests, wenn er
+  in diesem Repository liegt (sein Autor bestimmt dort ohnehin, was läuft).
+  Für einen Fork ist es ein **frischer Einweg-Branch** `scan/pr-<nummer>-<suffix>`
+  von `develop`, mit neuem Suffix je Scan (`gh cache list --ref <ref>` ist vor
+  dem Dispatch leer). Das Anlegen ist ein Push und startet `backend-guards.yml`
+  und `build-static-tests.yaml` mit dem Code von `develop`: erst dispatchen,
+  wenn diese Läufe beendet sind, danach keinen Lauf auf dem Branch erneut
+  starten; am Ende zuerst die Caches löschen
+  (`gh cache delete --all --ref refs/heads/<branch>`), dann den Branch.
+  Nuclei und ZAP dürfen auf demselben Branch dispatcht werden. Code aus
+  einem Fork **darf nicht** auf einen Branch dieses Repositorys geschoben
+  werden. Der Dispatch verwendet die Workflow-Datei von `<branch>`: Ein Branch
+  oder Tag von vor #3289 trägt das Gate nicht — dieser Restpfad
+  (Bedienfehler mit `actions: write`) ist dokumentiert, nicht technisch
+  geschlossen.
+  `scripts/check_untrusted_checkout_permissions.py` (Regel
+  `untrusted-checkout-default-branch-cache`) erzwingt das Job-`if:`.
 
 > **Restpfad, bewusst akzeptiert (Betreiberentscheidung 2026-12-13, #3282) —
 > abgeleitet, nicht gemessen.** Das Überspringen des Login-Schritts entfernt,

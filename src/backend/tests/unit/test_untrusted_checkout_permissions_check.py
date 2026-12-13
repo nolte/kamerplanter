@@ -42,6 +42,8 @@ WRITE_RULE = "untrusted-checkout-write-permission"
 CREDENTIAL_RULE = "untrusted-checkout-persists-credentials"
 SECRET_RULE = "untrusted-checkout-secret"
 SARIF_RULE = "untrusted-checkout-sarif-upload"
+CACHE_SCOPE_RULE = "untrusted-checkout-default-branch-cache"
+PUBLISH_CACHE_RULE = "publishing-job-restores-actions-cache"
 
 #: The ref expression both post-merge scan workflows use (#3282).
 DISPATCH_REF = (
@@ -63,12 +65,23 @@ def build_workflows(tmp_path: Path) -> Callable[..., Path]:
     return _build
 
 
+#: Rules 5 and 6 (#3289) are asserted by their own test classes. The fixtures of
+#: rules 1-4 are dispatch workflows without the job-level cache gate, so rule 5
+#: would fire on nearly all of them; `_rules` leaves it out so those assertions
+#: keep stating exactly what they were written to state.
+_LATER_RULES = frozenset({CACHE_SCOPE_RULE, PUBLISH_CACHE_RULE})
+
+
 def _rules(root: Path) -> list[str]:
+    return sorted(finding.rule for finding in checker.collect(root) if finding.rule not in _LATER_RULES)
+
+
+def _all_rules(root: Path) -> list[str]:
     return sorted(finding.rule for finding in checker.collect(root))
 
 
 def _messages(root: Path) -> str:
-    return "\n".join(finding.message for finding in checker.collect(root))
+    return "\n".join(finding.message for finding in checker.collect(root) if finding.rule not in _LATER_RULES)
 
 
 class TestItCanFail:
@@ -421,6 +434,8 @@ class TestTheRatchet:
         """No-growth enforced, not stated: an entry needs this assertion changed in review."""
         assert checker.KNOWN_EXCEPTIONS == {}
         assert checker.KNOWN_SECRET_EXCEPTIONS == {}
+        assert checker.KNOWN_CACHE_EXCEPTIONS == {}
+        assert checker.KNOWN_PUBLISH_CACHE_EXCEPTIONS == {}
 
     def test_every_recorded_exception_names_a_site_that_still_exists(self) -> None:
         """A stale entry is a silenced rule nobody can see any more."""
@@ -547,7 +562,7 @@ class TestTheSecretRule:
     def test_the_literal_shape_from_3282(self, build_workflows: Callable[..., Path]) -> None:
         """The fork gate is constant-true on a workflow with no `pull_request` trigger."""
         root = build_workflows(scan=_secret_workflow("github.event.pull_request.head.repo.fork != true"))
-        findings = checker.collect(root)
+        findings = [f for f in checker.collect(root) if f.rule not in _LATER_RULES]
         assert [f.rule for f in findings] == [SECRET_RULE]
         text = (root / "scan.yml").read_text(encoding="utf-8").splitlines()
         # prose-permeable: asserts the reported line number points at the intended step of this test's own fixture
@@ -868,7 +883,7 @@ class TestTheSarifRule:
 
     def test_the_literal_shape_from_3282(self, build_workflows: Callable[..., Path]) -> None:
         root = build_workflows(scan=_sarif_workflow(step_if="always() && hashFiles('results.sarif') != ''"))
-        findings = checker.collect(root)
+        findings = [f for f in checker.collect(root) if f.rule not in _LATER_RULES]
         assert [f.rule for f in findings] == [SARIF_RULE]
         text = (root / "scan.yml").read_text(encoding="utf-8").splitlines()
         # prose-permeable: asserts the reported line number points at the intended step of this test's own fixture
@@ -982,6 +997,469 @@ class TestTheSarifRule:
         )
         root = build_workflows(scan=workflow)
         assert _rules(root) == [SARIF_RULE]
+
+
+#: The job-level gate commit d2914728a added to both post-merge scan jobs (#3289).
+CACHE_GATE = (
+    "github.event.inputs.pull_request == '' || "
+    "(startsWith(github.ref, 'refs/heads/') && "
+    "github.ref != format('refs/heads/{0}', github.event.repository.default_branch))"
+)
+
+#: A dispatchable scan job that checks out the pull request. `__JOB_IF__` and
+#: `__STEP_IF__` become `if:` lines (or nothing); `>-` folds the expression so
+#: any quoting in it stays YAML-safe.
+CACHE_WORKFLOW = """\
+name: Scan
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        type: string
+permissions:
+  contents: read
+jobs:
+  scan:
+__JOB_IF__    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+__STEP_IF__        uses: actions/checkout@v7
+        with:
+          ref: __REF__
+          persist-credentials: false
+"""
+
+
+def _cache_workflow(job_if: str | None, *, step_if: str | None = None, ref: str = DISPATCH_REF) -> str:
+    job_gate = f"    if: >-\n      {job_if}\n" if job_if is not None else ""
+    step_gate = f"        if: >-\n          {step_if}\n" if step_if is not None else ""
+    return CACHE_WORKFLOW.replace("__JOB_IF__", job_gate).replace("__STEP_IF__", step_gate).replace("__REF__", ref)
+
+
+def _cache_rules(root: Path) -> list[str]:
+    return sorted(f.rule for f in checker.collect(root) if f.rule == CACHE_SCOPE_RULE)
+
+
+class TestTheDefaultBranchCacheRule:
+    """Rule 5: a pull-request checkout in a run that may write the default branch's cache (#3289)."""
+
+    def test_the_pre_3289_shape(self, build_workflows: Callable[..., Path]) -> None:
+        """No job-level `if:` at all — what both scan jobs looked like before d2914728a."""
+        root = build_workflows(scan=_cache_workflow(None))
+        findings = [f for f in checker.collect(root) if f.rule == CACHE_SCOPE_RULE]
+        assert len(findings) == 1
+        text = (root / "scan.yml").read_text(encoding="utf-8").splitlines()
+        assert text[findings[0].line - 1].strip() == "scan:"
+        message = findings[0].message
+        assert "job `scan`" in message
+        assert f"line {findings[0].line}" in message
+        assert "job-level `if:`" in message
+        assert "develop" in message
+
+    def test_the_gate_only_on_the_step(self, build_workflows: Callable[..., Path]) -> None:
+        """The cache token is the job's: a skipped step leaves the job's other steps running."""
+        root = build_workflows(scan=_cache_workflow(None, step_if=CACHE_GATE))
+        assert _cache_rules(root) == [CACHE_SCOPE_RULE]
+
+    @pytest.mark.parametrize(
+        "job_if",
+        [
+            pytest.param("github.event.inputs.pull_request != ''", id="input-not-empty"),
+            pytest.param(
+                "github.event.inputs.pull_request == '' || "
+                "github.ref != format('refs/heads/{0}', github.event.repository.default_branch)",
+                id="no-startswith-tags-pass",
+            ),
+            pytest.param(
+                "github.event.inputs.pull_request == '' || "
+                "(startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main')",
+                id="excludes-the-wrong-branch",
+            ),
+            pytest.param(CACHE_GATE + " || always()", id="a-third-disjunct"),
+            pytest.param("github.event.inputs.pull_request == '' || always()", id="input-or-always"),
+            pytest.param(
+                "always() || (startsWith(github.ref, 'refs/heads/') && "
+                "github.ref != format('refs/heads/{0}', github.event.repository.default_branch))",
+                id="always-or-branch-guard",
+            ),
+            pytest.param(
+                "github.event.inputs.other == '' || (startsWith(github.ref, 'refs/heads/') && "
+                "github.ref != format('refs/heads/{0}', github.event.repository.default_branch))",
+                id="empty-side-names-another-input",
+            ),
+            pytest.param(
+                "github.event.inputs.pull_request == '' || (startsWith(github.ref, 'refs/heads/') || "
+                "github.ref != format('refs/heads/{0}', github.event.repository.default_branch))",
+                id="branch-guard-is-a-disjunction",
+            ),
+            pytest.param(
+                "github.event.inputs.pull_request == '' || "
+                "(startsWith(github.ref, 'refs/heads/') && github.ref_name != 'develop')",
+                id="ref_name-spelling",
+            ),
+            pytest.param(
+                "(startsWith(github.ref, 'refs/heads/') && "
+                "github.ref != format('refs/heads/{0}', github.event.repository.default_branch))",
+                id="branch-guard-alone",
+            ),
+            pytest.param(
+                "github.event.inputs.pull_request == '' || (startsWith(github.ref, 'refs/heads/') && "
+                "github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && always())",
+                id="branch-guard-with-a-third-conjunct",
+            ),
+            pytest.param("${{ " + CACHE_GATE + " }} && always()", id="partial-wrapper-is-always-true"),
+        ],
+    )
+    def test_a_job_gate_that_does_not_exclude_the_default_branch(
+        self, build_workflows: Callable[..., Path], job_if: str
+    ) -> None:
+        root = build_workflows(scan=_cache_workflow(job_if))
+        assert _cache_rules(root) == [CACHE_SCOPE_RULE]
+
+    @pytest.mark.parametrize("ref", INSEPARABLE_REFS)
+    def test_a_ref_no_job_gate_can_tie_to_the_input(self, build_workflows: Callable[..., Path], ref: str) -> None:
+        """A literal ref, an event path or a fallback: the d2914728a gate does not separate it."""
+        root = build_workflows(scan=_cache_workflow(CACHE_GATE, ref=ref))
+        assert _cache_rules(root) == [CACHE_SCOPE_RULE]
+        assert "KNOWN_CACHE_EXCEPTIONS" in "\n".join(f.message for f in checker.collect(root))
+
+    def test_a_run_fetch_in_a_dispatch_workflow(self, build_workflows: Callable[..., Path]) -> None:
+        workflow = _cache_workflow(CACHE_GATE).replace(
+            "        uses: actions/checkout@v7\n        with:\n          ref: " + DISPATCH_REF + "\n"
+            "          persist-credentials: false\n",
+            "        run: gh pr checkout 7\n",
+        )
+        root = build_workflows(scan=workflow)
+        assert _cache_rules(root) == [CACHE_SCOPE_RULE]
+
+    @pytest.mark.parametrize(
+        "trigger",
+        [
+            pytest.param("  schedule:\n    - cron: '0 3 * * *'\n", id="schedule"),
+            pytest.param("  workflow_call:\n", id="workflow_call"),
+            pytest.param("  pull_request_target:\n", id="pull_request_target"),
+        ],
+    )
+    def test_every_trigger_but_pull_request_is_in_scope(
+        self, build_workflows: Callable[..., Path], trigger: str
+    ) -> None:
+        workflow = _cache_workflow(None, ref="refs/pull/7/merge").replace(
+            "on:\n  push:\n    branches: [develop]\n  workflow_dispatch:\n    inputs:\n"
+            "      pull_request:\n        type: string\n",
+            "on:\n" + trigger,
+        )
+        root = build_workflows(scan=workflow)
+        assert _cache_rules(root) == [CACHE_SCOPE_RULE]
+
+    @pytest.mark.parametrize(
+        "job_if",
+        [
+            pytest.param(CACHE_GATE, id="the-d2914728a-expression"),
+            pytest.param(
+                "github.event.inputs.pull_request == '' || "
+                "(startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/develop')",
+                id="literal-default-branch",
+            ),
+            pytest.param(
+                "(startsWith(github.ref, 'refs/heads/') && 'refs/heads/develop' != github.ref) || "
+                "'' == github.event.inputs.pull_request",
+                id="reversed-operands-and-terms",
+            ),
+            pytest.param(
+                "${{ !inputs.pull_request || (format('refs/heads/{0}', github.event.repository.default_branch) "
+                "!= github.ref && startsWith(github.ref, 'refs/heads/')) }}",
+                id="wrapped-negation-format-reversed",
+            ),
+            pytest.param("(" + CACHE_GATE + ")", id="outer-parentheses"),
+            pytest.param("always() && (" + CACHE_GATE + ")", id="a-conjunct-of-the-job-if"),
+            pytest.param(
+                "github.event.inputs.pull_request == '' || ((startsWith(github.ref, 'refs/heads/')) && "
+                "(github.ref != 'refs/heads/develop'))",
+                id="parenthesised-guard-terms",
+            ),
+            pytest.param(
+                "GitHub.Event.Inputs.Pull_Request == '' || (StartsWith(GitHub.Ref, 'refs/heads/') && "
+                "GitHub.Ref != 'refs/heads/DEVELOP')",
+                id="case-insensitive",
+            ),
+            pytest.param("github.event.inputs.pull_request == ''", id="never-runs-the-pull-request"),
+            pytest.param("always() && github.event.inputs.pull_request == ''", id="input-empty-as-a-conjunct"),
+        ],
+    )
+    def test_an_accepted_job_gate(self, build_workflows: Callable[..., Path], job_if: str) -> None:
+        root = build_workflows(scan=_cache_workflow(job_if))
+        assert _all_rules(root) == []
+
+    def test_a_pull_request_only_workflow_is_not_in_scope(self, build_workflows: Callable[..., Path]) -> None:
+        """A `pull_request` run writes only its own merge-ref scope, which nothing else restores."""
+        root = build_workflows(
+            lane="""
+            name: Lane
+            on:
+              pull_request:
+            permissions:
+              contents: read
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: actions/checkout@v7
+                    with:
+                      ref: ${{ github.event.pull_request.head.sha }}
+                      persist-credentials: false
+            """
+        )
+        assert _all_rules(root) == []
+
+    def test_a_job_without_a_pull_request_checkout_needs_no_gate(self, build_workflows: Callable[..., Path]) -> None:
+        root = build_workflows(scan=_cache_workflow(None, ref="${{ github.sha }}"))
+        assert _all_rules(root) == []
+
+    def test_the_default_branch_comes_from_settings_yml_when_it_declares_one(
+        self, build_workflows: Callable[..., Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / ".github").mkdir()
+        (tmp_path / ".github" / "settings.yml").write_text(
+            "repository:\n  name: x\n  default_branch: main\n", encoding="utf-8"
+        )
+        monkeypatch.setattr(checker, "REPO_ROOT", tmp_path)
+        assert checker.default_branch() == "main"
+        guard = "(startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/{0}')"
+        main_gate = "github.event.inputs.pull_request == '' || " + guard.format("main")
+        develop_gate = "github.event.inputs.pull_request == '' || " + guard.format("develop")
+        assert _cache_rules(build_workflows(scan=_cache_workflow(main_gate))) == []
+        assert _cache_rules(build_workflows(scan=_cache_workflow(develop_gate))) == [CACHE_SCOPE_RULE]
+
+    def test_the_constant_is_used_when_settings_yml_is_silent(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / ".github").mkdir()
+        (tmp_path / ".github" / "settings.yml").write_text("repository:\n  name: x\n", encoding="utf-8")
+        monkeypatch.setattr(checker, "REPO_ROOT", tmp_path)
+        assert checker.default_branch() == checker.DEFAULT_BRANCH == "develop"
+
+    def test_the_real_settings_yml_does_not_contradict_the_constant(self) -> None:
+        """The constant is a fallback, not a second source that may drift from the first."""
+        assert checker.default_branch() == checker.DEFAULT_BRANCH
+
+    def test_an_exception_silences_exactly_its_own_job(
+        self, build_workflows: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setitem(checker.KNOWN_CACHE_EXCEPTIONS, ("scan.yml", "scan"), "measured")
+        assert _cache_rules(build_workflows(scan=_cache_workflow(None))) == []
+        assert _cache_rules(build_workflows(other=_cache_workflow(None))) == [CACHE_SCOPE_RULE]
+
+    def test_list_names_the_missing_cache_gate(
+        self, build_workflows: Callable[..., Path], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = build_workflows(scan=_cache_workflow(None))
+        assert checker.main(["--scan-root", str(root), "--list"]) == checker.EXIT_FINDINGS
+        assert "scan.yml: job `scan` [explicit-ref] — no write scope; default-branch cache gate missing" in (
+            capsys.readouterr().out
+        )
+
+    def test_json_carries_the_rule(
+        self, build_workflows: Callable[..., Path], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = build_workflows(scan=_cache_workflow(None))
+        assert checker.main(["--scan-root", str(root), "--json"]) == checker.EXIT_FINDINGS
+        assert f'"rule": "{CACHE_SCOPE_RULE}"' in capsys.readouterr().out
+
+
+#: A publishing job; `__PERMISSIONS__` is its permission block, `__STEP__` one more step.
+PUBLISH_WORKFLOW = """\
+name: Publish
+on:
+  push:
+    branches: [develop]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+__PERMISSIONS__    steps:
+      - uses: actions/checkout@v7
+__STEP__"""
+
+_WRITE_PERMISSIONS = "    permissions:\n      contents: read\n      packages: write\n"
+
+
+def _publish_workflow(step: str, *, permissions: str = _WRITE_PERMISSIONS) -> str:
+    return PUBLISH_WORKFLOW.replace("__PERMISSIONS__", permissions).replace(
+        "__STEP__", textwrap.indent(textwrap.dedent(step).strip("\n"), "      ") + "\n"
+    )
+
+
+_BUILD_PUSH_GHA_FROM = """\
+- uses: docker/build-push-action@v7
+  with:
+    push: true
+    cache-from: type=gha,scope=backend
+"""
+
+_SETUP_UV_PLAIN = """\
+- uses: astral-sh/setup-uv@v7
+"""
+
+
+class TestThePublishingCacheRule:
+    """Rule 6: a job that can publish must not restore the shared Actions cache (#3289)."""
+
+    @pytest.mark.parametrize(
+        "step",
+        [
+            pytest.param(_BUILD_PUSH_GHA_FROM, id="build-push-cache-from-gha"),
+            pytest.param(
+                "- uses: docker/build-push-action@v7\n  with:\n    cache-to: type=gha,mode=max\n",
+                id="build-push-cache-to-gha",
+            ),
+            pytest.param(
+                "- uses: docker/bake-action@v7\n  with:\n    set: |\n      *.cache-from=type=gha\n",
+                id="bake-set-cache-from-gha",
+            ),
+            pytest.param("- uses: astral-sh/setup-uv@v7\n  with:\n    enable-cache: true\n", id="setup-uv-enabled"),
+            pytest.param(_SETUP_UV_PLAIN, id="setup-uv-default-is-auto"),
+            pytest.param("- uses: astral-sh/setup-uv@v7\n  with:\n    enable-cache: auto\n", id="setup-uv-auto"),
+            pytest.param(
+                "- uses: actions/cache/restore@v5\n  with:\n    path: ~/.cache\n    key: k\n", id="cache-restore"
+            ),
+            pytest.param("- uses: actions/cache@v5\n  with:\n    path: ~/.cache\n    key: k\n", id="cache"),
+            pytest.param("- uses: actions/setup-go@v6\n  with:\n    go-version: '1.25'\n", id="setup-go-default"),
+            pytest.param("- uses: actions/setup-go@v6\n  with:\n    cache: true\n", id="setup-go-cache-true"),
+            pytest.param("- uses: actions/setup-python@v6\n  with:\n    cache: pip\n", id="setup-python-cache"),
+            pytest.param("- uses: actions/setup-node@v6\n  with:\n    cache: npm\n", id="setup-node-cache"),
+            pytest.param("- uses: actions/setup-java@v5\n  with:\n    cache: maven\n", id="setup-java-cache"),
+            pytest.param("- uses: actions/setup-dotnet@v5\n  with:\n    cache: true\n", id="setup-dotnet-cache"),
+            pytest.param("- uses: crazy-max/ghaction-github-runtime@v3\n", id="runtime-token-exported"),
+        ],
+    )
+    def test_a_write_job_that_restores_the_cache(self, build_workflows: Callable[..., Path], step: str) -> None:
+        root = build_workflows(publish=_publish_workflow(step))
+        findings = checker.collect(root)
+        assert [f.rule for f in findings] == [PUBLISH_CACHE_RULE]
+        text = (root / "publish.yml").read_text(encoding="utf-8").splitlines()
+        reported = text[findings[0].line - 1]
+        # prose-permeable: asserts the reported line number points at the cache step of this test's own fixture
+        assert "uses:" in reported and "checkout" not in reported
+        assert "job `build`" in findings[0].message
+        assert "`packages: write`" in findings[0].message
+
+    def test_a_write_scope_inherited_from_the_workflow_level(self, build_workflows: Callable[..., Path]) -> None:
+        workflow = _publish_workflow(_BUILD_PUSH_GHA_FROM, permissions="").replace(
+            "permissions:\n  contents: read\n", "permissions:\n  contents: read\n  packages: write\n"
+        )
+        root = build_workflows(publish=workflow)
+        assert _all_rules(root) == [PUBLISH_CACHE_RULE]
+
+    def test_write_all_is_a_write_scope(self, build_workflows: Callable[..., Path]) -> None:
+        root = build_workflows(publish=_publish_workflow(_SETUP_UV_PLAIN, permissions="    permissions: write-all\n"))
+        assert _all_rules(root) == [PUBLISH_CACHE_RULE]
+
+    def test_the_repository_default_counts_as_write(self, build_workflows: Callable[..., Path]) -> None:
+        """No `permissions:` anywhere: the tree cannot see the default, so it fails closed."""
+        workflow = _publish_workflow(_SETUP_UV_PLAIN, permissions="").replace("permissions:\n  contents: read\n", "")
+        root = build_workflows(publish=workflow)
+        assert _all_rules(root) == [PUBLISH_CACHE_RULE]
+        assert "repository default" in "\n".join(f.message for f in checker.collect(root))
+
+    def test_a_composite_action_that_restores_on_the_jobs_behalf(
+        self, build_workflows: Callable[..., Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        action_dir = tmp_path / ".github" / "actions" / "warm"
+        action_dir.mkdir(parents=True)
+        (action_dir / "action.yml").write_text(
+            "name: Warm\nruns:\n  using: composite\n  steps:\n"
+            "    - uses: actions/cache@v5\n      with:\n        path: ~/.cache\n        key: k\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(checker, "REPO_ROOT", tmp_path)
+        root = build_workflows(publish=_publish_workflow("- uses: ./.github/actions/warm\n"))
+        findings = checker.collect(root)
+        assert [f.rule for f in findings] == [PUBLISH_CACHE_RULE]
+        assert ".github/actions/warm" in findings[0].message
+
+    @pytest.mark.parametrize(
+        "step",
+        [
+            pytest.param("- uses: astral-sh/setup-uv@v7\n  with:\n    enable-cache: false\n", id="setup-uv-off"),
+            pytest.param(
+                "- uses: astral-sh/setup-uv@v7\n  with:\n    enable-cache: 'false'\n", id="setup-uv-off-quoted"
+            ),
+            pytest.param(
+                "- uses: astral-sh/setup-uv@v7\n  with:\n    restore-cache: false\n", id="setup-uv-no-restore"
+            ),
+            pytest.param("- uses: actions/setup-go@v6\n  with:\n    cache: false\n", id="setup-go-off"),
+            pytest.param("- uses: actions/setup-python@v6\n  with:\n    python-version: '3.14'\n", id="setup-python"),
+            pytest.param("- uses: actions/setup-node@v6\n  with:\n    cache: ''\n", id="setup-node-empty-cache"),
+            pytest.param(
+                "- uses: docker/build-push-action@v7\n  with:\n    push: true\n"
+                "    cache-from: type=registry,ref=example/cache\n",
+                id="build-push-registry-cache",
+            ),
+            pytest.param("- run: echo 'type=gha is prose in a run block'\n", id="type-gha-in-run-text"),
+        ],
+    )
+    def test_a_write_job_without_the_actions_cache(self, build_workflows: Callable[..., Path], step: str) -> None:
+        root = build_workflows(publish=_publish_workflow(step))
+        assert _all_rules(root) == []
+
+    @pytest.mark.parametrize("step", [_BUILD_PUSH_GHA_FROM, _SETUP_UV_PLAIN])
+    def test_a_read_only_job_may_restore_the_cache(self, build_workflows: Callable[..., Path], step: str) -> None:
+        root = build_workflows(publish=_publish_workflow(step, permissions="    permissions:\n      contents: read\n"))
+        assert _all_rules(root) == []
+
+    @pytest.mark.parametrize("scope", ["checks", "statuses", "issues", "pull-requests", "security-events"])
+    @pytest.mark.parametrize("step", [_BUILD_PUSH_GHA_FROM, "- uses: crazy-max/ghaction-github-runtime@v3\n"])
+    def test_a_reporting_scope_is_not_a_publishing_scope(
+        self, build_workflows: Callable[..., Path], scope: str, step: str
+    ) -> None:
+        # `e2e-nightly.yml`'s `e2e` job: `checks: write` for its JUnit report beside the gha layer cache.
+        permissions = f"    permissions:\n      contents: read\n      {scope}: write\n"
+        root = build_workflows(publish=_publish_workflow(step, permissions=permissions))
+        assert _all_rules(root) == []
+
+    @pytest.mark.parametrize("scope", ["contents", "packages", "attestations", "id-token", "deployments", "pages"])
+    def test_every_publishing_scope_counts(self, build_workflows: Callable[..., Path], scope: str) -> None:
+        permissions = f"    permissions:\n      {scope}: write\n"
+        root = build_workflows(publish=_publish_workflow(_SETUP_UV_PLAIN, permissions=permissions))
+        assert [f.rule for f in checker.collect(root)] == [PUBLISH_CACHE_RULE]
+
+    def test_a_reusable_workflow_job_is_not_inspected(self, build_workflows: Callable[..., Path]) -> None:
+        root = build_workflows(
+            publish="""
+            name: Publish
+            on:
+              push:
+            permissions:
+              contents: read
+            jobs:
+              release:
+                permissions:
+                  contents: write
+                uses: ./.github/workflows/reusable-release.yml
+            """
+        )
+        assert _all_rules(root) == []
+
+    def test_an_exception_silences_exactly_its_own_job(
+        self, build_workflows: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setitem(checker.KNOWN_PUBLISH_CACHE_EXCEPTIONS, ("publish.yml", "build"), "measured")
+        assert _all_rules(build_workflows(publish=_publish_workflow(_SETUP_UV_PLAIN))) == []
+        assert _all_rules(build_workflows(other=_publish_workflow(_SETUP_UV_PLAIN))) == [PUBLISH_CACHE_RULE]
+
+    def test_list_counts_the_publishing_jobs(
+        self, build_workflows: Callable[..., Path], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = build_workflows(publish=_publish_workflow("- run: echo build\n"))
+        assert checker.main(["--scan-root", str(root), "--list"]) == checker.EXIT_OK
+        out = capsys.readouterr().out
+        assert "publish.yml: job `build` holds packages — restores no Actions cache" in out
+        assert "1 job(s) hold a publishing write scope" in out
 
 
 class TestTheSurveyIsNotVacuous:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuse a workflow job that holds a write permission, a secret or a SARIF upload beside pull-request code.
+"""Refuse a workflow job that holds a write permission, a secret, a SARIF upload or a cache beside pull-request code.
 
 Runs as a repo-local pre-commit hook in the required ``static`` lane, and can be
 invoked directly::
@@ -7,11 +7,15 @@ invoked directly::
     python3 scripts/check_untrusted_checkout_permissions.py
     python3 scripts/check_untrusted_checkout_permissions.py --list
     python3 scripts/check_untrusted_checkout_permissions.py --json
+    python3 scripts/check_untrusted_checkout_permissions.py --scan-root <dir>
 
-**What it enforces.** Four properties of one construction — a runner on which
+**What it enforces.** Five properties of one construction — a runner on which
 code from a pull request and something worth stealing or forging exist at the
 same time: a writable ``GITHUB_TOKEN`` (rules 1 and 2), a repository secret
-(rule 3), or the right to replace a ref's Code Scanning analysis (rule 4):
+(rule 3), the right to replace a ref's Code Scanning analysis (rule 4), or the
+right to write Actions cache entries the default branch restores (rule 5) —
+and one property of the other end of that last channel: a job that can
+publish does not read the shared Actions cache at all (rule 6):
 
 1. ``untrusted-checkout-write-permission`` — a job that checks out
    pull-request code may not hold a ``write`` scope, whether the scope is
@@ -107,6 +111,86 @@ same time: a writable ``GITHUB_TOKEN`` (rules 1 and 2), a repository secret
    in ``security-nuclei-postmerge.yml``'s ``report-findings`` job gated only
    on ``always() && hashFiles(...)``).
 
+5. ``untrusted-checkout-default-branch-cache`` — in a workflow whose triggers
+   include anything other than ``pull_request`` (``workflow_dispatch``,
+   ``push``, ``schedule``, ``workflow_call``, ``pull_request_target``, …),
+   every job that resolves an EXPLICIT pull-request ref (rule 2's predicate)
+   must carry, as a top-level conjunct of its JOB-level ``if:``, a gate that
+   excludes the default branch and tags whenever that ref is non-empty. A
+   step-level ``if:`` does not count: the cache token is the job's, and any
+   other step of the job — or the pull request's own composite action — can
+   use it. The source, docs.github.com/en/actions/reference/workflows-and-actions/
+   dependency-caching, sections "Restrictions for accessing a cache" and
+   "Cache access for low-trust workflow triggers": a run writes cache entries
+   into the scope of the ref it runs on, a ``workflow_dispatch`` may run on
+   (and therefore write) the DEFAULT branch, and every ref restores the
+   default branch's entries. Only a ``pull_request`` run is confined to its own
+   ``refs/pull/<n>/merge`` scope, which nothing else restores.
+
+   What counts as the gate depends on what the ref is built from (rule 3's
+   allow-list of shapes):
+
+   * from dispatch input(s) P: a conjunct ``P == ''`` (or any other empty form
+     rule 3 accepts) — the job never runs the pull request — or a conjunct that
+     is a disjunction of exactly two terms, one P-empty form and one branch
+     guard. The branch guard is, after stripping parentheses, a ``&&`` of
+     exactly ``startsWith(github.ref, 'refs/heads/')`` and a default-branch
+     exclusion: ``github.ref != format('refs/heads/{0}',
+     github.event.repository.default_branch)`` or ``github.ref !=
+     'refs/heads/<default>'``, either operand order. ``<default>`` is
+     ``.github/settings.yml``'s ``repository.default_branch`` when that file
+     declares one, else ``DEFAULT_BRANCH`` (see there). ``github.ref_name``
+     spellings, a third disjunct, a third conjunct in the guard and every
+     other shape are refused: an allow-list, not boolean evaluation;
+   * from anything else — a literal ref, ``github.head_ref``, the event
+     payload, a constant fallback, a ``run:`` fetch, a composite action that
+     checks out: always a finding, since no job ``if:`` ties such a ref to a
+     non-default branch. Only ``KNOWN_CACHE_EXCEPTIONS`` admits one.
+
+   #3289 is the worked example: ``security-nuclei-postmerge.yml`` and
+   ``security-zap-postmerge.yml`` check out ``refs/pull/<n>/merge`` from the
+   dispatch input ``pull_request`` and then run the PR tree's
+   ``./.github/actions/ephemeral-stack``, which can add any cache-capable
+   action. ``gh workflow run … --ref develop -f pull_request=<n>`` would have
+   let that pull request plant ``develop``-scope cache entries for publishing
+   jobs to restore. Commit d2914728a added the gate::
+
+       github.event.inputs.pull_request == '' ||
+       (startsWith(github.ref, 'refs/heads/') &&
+       github.ref != format('refs/heads/{0}', github.event.repository.default_branch))
+
+6. ``publishing-job-restores-actions-cache`` — repo-wide, independent of any
+   pull-request checkout: a job that holds a PUBLISHING ``write`` scope
+   (``PUBLISHING_SCOPES``: contents, packages, attestations, id-token,
+   deployments, pages; reporting scopes such as ``checks`` do not count —
+   declared on the job, inherited from the workflow, ``write-all``, or — failing closed — the
+   undeclared repository default) must not RESTORE an Actions cache (operator
+   decision 2026-12-13, #3289: published artefacts are not built from the
+   shared cache). Rule 5 keeps pull-request code out of the default branch's
+   scope; rule 6 makes the remaining writers of that scope — every branch push
+   and dispatch — irrelevant to what gets published. A step restores when:
+
+   * it uses ``actions/cache`` or ``actions/cache/restore`` (any ref);
+   * any of its ``with:`` values names the ``type=gha`` cache backend —
+     ``cache-from`` of ``docker/build-push-action``, a ``set:`` line of
+     ``docker/bake-action``; ``cache-to: type=gha`` is reported too, since
+     writing the default branch's scope from a publishing job keeps the
+     pattern alive for nothing;
+   * it uses ``astral-sh/setup-uv`` and neither ``enable-cache`` nor
+     ``restore-cache`` is literally ``false``. The default of
+     ``enable-cache`` at the pinned v10.4.2 is ``"auto"``, which enables the
+     cache on GitHub-hosted runners (verified from its ``action.yml`` at
+     36300bab3f61b84e19f32b6bd26b7897f3c7e951) — an ABSENT ``enable-cache``
+     restores;
+   * it uses ``actions/setup-python``/``setup-node``/``setup-java``/
+     ``setup-dotnet`` with a non-empty ``cache:``, or ``actions/setup-go``
+     unless ``cache:`` is literally ``false`` (its default is ``true``);
+   * it uses ``crazy-max/ghaction-github-runtime``, which exports the cache
+     runtime token to every later ``run:`` step of the job;
+   * it is a local composite action (``uses: ./…``) one of whose steps does.
+
+   Only ``KNOWN_PUBLISH_CACHE_EXCEPTIONS`` admits one.
+
 **Why rule 2 is narrower than rule 1, measured rather than assumed.** Under a
 plain ``pull_request`` trigger the persisted token carries exactly the
 permissions the workflow declares, so on a read-only floor there is nothing to
@@ -135,8 +219,9 @@ in its own right, because a tree cannot know what that default is.
 **Known limits, stated rather than hidden.**
 
 * A REUSABLE workflow (``uses: owner/repo/.github/workflows/x.yml@ref``)
-  carries its own permissions and is not followed. There are none in this
-  tree; ``--list`` would show the caller job with no checkout.
+  carries its own permissions and is not followed. The tree has several
+  such caller jobs (release, docs delivery, automerge, static tests);
+  ``--list`` shows each with no checkout.
 * A third-party action that fetches pull-request code inside its own
   implementation is invisible here — only local composite actions are read.
 * A job whose ``if:`` happens to exclude the pull-request event in a workflow
@@ -179,12 +264,28 @@ in its own right, because a tree cannot know what that default is.
 * Rule 4 does not see a SARIF uploaded by a ``run:`` block through ``gh api
   …/code-scanning/sarifs``, nor by a third-party action; only the two
   ``codeql-action`` entry points and local composite actions that use them.
+* Rule 5 binds the explicit-ref shape only, like rules 2-4. Whether a job
+  that never touches pull-request code but runs on a branch somebody else can
+  push writes the default branch's scope is not its concern — such a run is
+  attributed to that branch, and rule 6 makes it irrelevant to publishing.
+* Rule 6 cannot inspect a REUSABLE-workflow job (job-level ``uses:``): it has
+  no steps here, and the called workflow declares its own caches. Such jobs
+  are skipped, not reported. Nor does it see a cache a third-party action
+  restores by itself without one of the inputs listed above, or a ``run:``
+  step that reaches the cache API with a runtime token exported by anything
+  other than ``crazy-max/ghaction-github-runtime``.
+* Rule 6 does not establish HOW BuildKit's ``type=gha`` backend keys its
+  entries (scope, key scheme, what a restore matches) — that is unestablished
+  here, so any ``type=gha`` in a publishing job is a finding regardless of its
+  ``scope=``. Nor does it flag ``actions/cache/save`` on its own: saving
+  restores nothing.
 
-**Exceptions are data, not prose.** ``KNOWN_EXCEPTIONS`` (rule 1) and
-``KNOWN_SECRET_EXCEPTIONS`` (rule 3) below are no-growth ratchets: each entry
-names the workflow, the job, the scope or secret, the measurement that makes it
-tolerable and the issue that closes it. A comment in a workflow cannot silence
-this check.
+**Exceptions are data, not prose.** ``KNOWN_EXCEPTIONS`` (rule 1),
+``KNOWN_SECRET_EXCEPTIONS`` (rule 3), ``KNOWN_CACHE_EXCEPTIONS`` (rule 5) and
+``KNOWN_PUBLISH_CACHE_EXCEPTIONS`` (rule 6) below are no-growth ratchets: each
+entry names the workflow, the job, the scope or secret where it applies, the
+measurement that makes it tolerable and the issue that closes it. A comment in
+a workflow cannot silence this check.
 """
 
 from __future__ import annotations
@@ -234,10 +335,75 @@ KNOWN_EXCEPTIONS: dict[tuple[str, str, str], str] = {}
 #: `secrets` context (`toJSON(secrets)`, `secrets: inherit`). Empty since #3282.
 KNOWN_SECRET_EXCEPTIONS: dict[tuple[str, str, str], str] = {}
 
+#: Measured exceptions to `untrusted-checkout-default-branch-cache`. NO-GROWTH
+#: RATCHET, same terms as above. `(workflow file, job id)`. Empty since #3289.
+KNOWN_CACHE_EXCEPTIONS: dict[tuple[str, str], str] = {}
+
+#: Measured exceptions to `publishing-job-restores-actions-cache`. NO-GROWTH
+#: RATCHET, same terms as above. `(workflow file, job id)`. Empty since #3289.
+KNOWN_PUBLISH_CACHE_EXCEPTIONS: dict[tuple[str, str], str] = {}
+
+#: The repository's default branch, for rule 5's literal spelling
+#: `github.ref != 'refs/heads/<branch>'`. A constant because the guard runs
+#: offline — in pre-commit, without an API token to ask GitHub. `default_branch()`
+#: reads `.github/settings.yml` first and lets its `repository.default_branch`
+#: win; that file does not declare it today (the value would come from its
+#: `_extends:` base in another repository, which this tree cannot read), so the
+#: constant decides. A test pins that the two never disagree.
+DEFAULT_BRANCH = "develop"
+SETTINGS_FILE = ".github/settings.yml"
+
 RULE_WRITE = "untrusted-checkout-write-permission"
 RULE_CREDENTIAL = "untrusted-checkout-persists-credentials"
 RULE_SECRET = "untrusted-checkout-secret"
 RULE_SARIF = "untrusted-checkout-sarif-upload"
+RULE_CACHE_SCOPE = "untrusted-checkout-default-branch-cache"
+RULE_PUBLISH_CACHE = "publishing-job-restores-actions-cache"
+
+#: The write scopes that let a job PUBLISH an artefact other refs or users
+#: consume (rule 6): what the operator decision of 2026-12-13 (#3289) covers.
+#: The remaining scopes — ``checks``, ``statuses``, ``issues``,
+#: ``pull-requests``, ``security-events``, ``discussions``, ``actions`` — are
+#: NOT harmless beside a poisoned cache: ``checks``/``statuses`` can report a
+#: required context green, ``security-events`` can close alerts (#3282),
+#: ``actions`` can dispatch runs and delete caches. They are left out because
+#: rule 5 removes the known untrusted writer of the default branch's scope, so
+#: a cache there is written by code that already runs with the same trust; the
+#: rule is defence in depth for shipped artefacts, not for these. The boundary
+#: is drawn on `e2e-nightly.yml`'s `e2e` job (``checks: write`` for its JUnit
+#: report beside the gha layer cache of the compose overlay); widening the rule
+#: to integrity scopes means splitting that reporter into its own job first.
+#: ``write-all`` includes the publishing scopes and counts.
+PUBLISHING_SCOPES = frozenset({"contents", "packages", "attestations", "id-token", "deployments", "pages", "write-all"})
+
+#: The one trigger whose run writes only a cache scope nothing else restores.
+_PRIVATE_CACHE_SCOPE_TRIGGER = "pull_request"
+
+#: Rule 5's branch guard: `startsWith(github.ref, 'refs/heads/')` keeps tags out.
+_STARTS_WITH_HEADS = re.compile(r"startsWith\s*\(\s*github\.ref\s*,\s*'refs/heads/'\s*\)", re.IGNORECASE)
+_DEFAULT_BRANCH_FORMAT = r"format\s*\(\s*'refs/heads/\{0\}'\s*,\s*github\.event\.repository\.default_branch\s*\)"
+_NOT_DEFAULT_BRANCH_FORMAT = (
+    re.compile(r"github\.ref\s*!=\s*" + _DEFAULT_BRANCH_FORMAT, re.IGNORECASE),
+    re.compile(_DEFAULT_BRANCH_FORMAT + r"\s*!=\s*github\.ref", re.IGNORECASE),
+)
+#: `github.ref != 'refs/heads/<branch>'`; `<branch>` must be the default branch.
+_NOT_LITERAL_BRANCH = (
+    re.compile(r"github\.ref\s*!=\s*'refs/heads/((?:[^']|'')+)'", re.IGNORECASE),
+    re.compile(r"'refs/heads/((?:[^']|'')+)'\s*!=\s*github\.ref", re.IGNORECASE),
+)
+
+#: BuildKit's GitHub Actions cache backend, in any `with:` value (rule 6).
+_GHA_CACHE_BACKEND = re.compile(r"\btype\s*=\s*gha\b", re.IGNORECASE)
+_CACHE_ACTIONS = ("actions/cache", "actions/cache/restore")
+#: Setup actions whose cache is off unless `cache:` names a package manager.
+_SETUP_ACTIONS_CACHE_OPT_IN = (
+    "actions/setup-python",
+    "actions/setup-node",
+    "actions/setup-java",
+    "actions/setup-dotnet",
+)
+#: Exports ACTIONS_RUNTIME_TOKEN / the cache URL to every later `run:` step.
+_RUNTIME_TOKEN_EXPORTERS = ("crazy-max/ghaction-github-runtime",)
 
 #: One `${{ … }}` expression; non-greedy so two on a line stay two.
 _EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
@@ -703,6 +869,100 @@ class Site:
     #: before `KNOWN_SECRET_EXCEPTIONS` is applied. Empty for a site without an
     #: explicit pull-request ref.
     ungated_secrets: tuple[str, ...] = ()
+    #: Rule 5's verdict on the job-level `if:`: `None` when the rule does not
+    #: apply (no explicit ref, or a `pull_request`-only workflow), else one of
+    #: `CACHE_GATE_HELD`, `CACHE_GATE_MISSING`, `CACHE_GATE_INSEPARABLE`.
+    cache_gate: str | None = None
+
+
+CACHE_GATE_HELD = "held"
+CACHE_GATE_MISSING = "missing"
+CACHE_GATE_INSEPARABLE = "inseparable"
+
+
+def default_branch() -> str:
+    """The default branch rule 5 compares a literal `refs/heads/<x>` against.
+
+    `.github/settings.yml`'s `repository.default_branch` when that file declares
+    one, else `DEFAULT_BRANCH`. An unreadable file falls back to the constant
+    rather than stopping the hook: the constant is what the file says today.
+    """
+    path = REPO_ROOT / SETTINGS_FILE
+    if path.is_file():
+        try:
+            parsed = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError:  # pragma: no cover - the settings lane reports it
+            return DEFAULT_BRANCH
+        repository = parsed.get("repository") if isinstance(parsed, dict) else None
+        value = repository.get("default_branch") if isinstance(repository, dict) else None
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return DEFAULT_BRANCH
+
+
+def _bare(term: str) -> str:
+    """*term* with wrapping parentheses removed and whitespace normalised."""
+    text = term.strip()
+    while _wrapped_in_parentheses(text):
+        text = text[1:-1].strip()
+    return " ".join(text.split())
+
+
+def _excludes_default_branch(term: str, branch: str) -> bool:
+    text = _bare(term)
+    if any(pattern.fullmatch(text) for pattern in _NOT_DEFAULT_BRANCH_FORMAT):
+        return True
+    for pattern in _NOT_LITERAL_BRANCH:
+        match = pattern.fullmatch(text)
+        if match:
+            # Expression string comparison is case-insensitive on GitHub.
+            return match.group(1).replace("''", "'").lower() == branch.lower()
+    return False
+
+
+def _is_branch_guard(term: str, branch: str) -> bool:
+    """`startsWith(github.ref, 'refs/heads/') && <default-branch exclusion>`, either order, nothing else."""
+    text = _bare(term)
+    if len(_split_top_level(text, "||")) > 1:
+        return False
+    parts = [_bare(part) for part in _split_top_level(text, "&&")]
+    if len(parts) != 2:
+        return False
+    first, second = parts
+    return any(
+        _STARTS_WITH_HEADS.fullmatch(a) is not None and _excludes_default_branch(b, branch)
+        for a, b in ((first, second), (second, first))
+    )
+
+
+def _cache_gate_holds(job_if: object, gate_inputs: frozenset[str], branch: str) -> bool:
+    """Rule 5: does the job's `if:` keep the pull-request run off the default branch and tags?"""
+    if _excludes_untrusted(gate_inputs, job_if):
+        return True  # The job never runs with the ref non-empty.
+    for term in _conjuncts(job_if):
+        if "${{" in term or "}}" in term:
+            continue  # A partial wrapper: GitHub reads the whole value as a truthy string.
+        sides = _split_top_level(_bare(term), "||")
+        if len(sides) != 2:
+            continue
+        for empty_side, guard in (sides, sides[::-1]):
+            if gate_inputs <= _inputs_required_empty(empty_side) and _is_branch_guard(guard, branch):
+                return True
+    return False
+
+
+def _cache_scope_triggers(parsed: dict) -> list[str]:
+    """Triggers whose run can write a cache scope that other runs restore."""
+    return [str(t) for t in _triggers(parsed) if str(t) != _PRIVATE_CACHE_SCOPE_TRIGGER]
+
+
+def _cache_gate(parsed: dict, job: dict, checkouts: tuple[Checkout, ...]) -> str | None:
+    if not any(c.explicit_ref for c in checkouts) or not _cache_scope_triggers(parsed):
+        return None
+    gate_inputs = _job_gate_inputs(checkouts)
+    if gate_inputs is None:
+        return CACHE_GATE_INSEPARABLE
+    return CACHE_GATE_HELD if _cache_gate_holds(job.get("if"), gate_inputs, default_branch()) else CACHE_GATE_MISSING
 
 
 @dataclass(frozen=True)
@@ -815,6 +1075,7 @@ def _sites_in(workflow: _Workflow, scan_root: Path) -> list[Site]:
                 write_scopes=tuple(sorted(scopes or ())),
                 inherits_default=scopes is None,
                 ungated_secrets=tuple(sorted({name for u in ungated for name in u.names})),
+                cache_gate=_cache_gate(parsed, job, checkouts),
             )
         )
     return sites
@@ -871,6 +1132,164 @@ def _sarif_findings(workflow: _Workflow, sites: list[Site], scan_root: Path) -> 
     return findings
 
 
+def _cache_scope_findings(workflow: _Workflow, sites: list[Site]) -> list[Finding]:
+    """Rule 5 for one workflow."""
+    rel = f"{DEFAULT_SCAN_ROOT}/{workflow.name}"
+    triggers = ", ".join(f"`{t}`" for t in _cache_scope_triggers(workflow.parsed))
+    branch = default_branch()
+    findings: list[Finding] = []
+    for site in sites:
+        if site.cache_gate in (None, CACHE_GATE_HELD):
+            continue
+        if (site.workflow, site.job) in KNOWN_CACHE_EXCEPTIONS:
+            continue
+        line = _job_line(workflow.text, site.job)
+        lead = (
+            f"job `{site.job}` (line {line}) checks out pull-request code in a workflow that also "
+            f"runs on {triggers}; such a run writes Actions cache entries into the scope of its "
+            f"ref, `workflow_dispatch` may run on the default branch `{branch}`, and every ref "
+            f"restores `{branch}`'s entries."
+        )
+        if site.cache_gate == CACHE_GATE_INSEPARABLE:
+            why = (
+                " Its pull-request ref is not built from dispatch inputs alone (a literal ref, an "
+                "event path, a fallback, a `run:` fetch or a composite action), so no job-level "
+                "`if:` can tie the checkout to a non-default branch. Move the checkout into a "
+                "workflow triggered by `pull_request` only, or record the measurement in "
+                "KNOWN_CACHE_EXCEPTIONS (#3289)."
+            )
+        else:
+            inputs = sorted(_job_gate_inputs(site.checkouts) or ())
+            empty = " && ".join(f"github.event.inputs.{name} == ''" for name in inputs)
+            if len(inputs) > 1:
+                empty = f"({empty})"
+            wanted = (
+                f"{empty} || (startsWith(github.ref, 'refs/heads/') && github.ref != "
+                f"format('refs/heads/{{0}}', github.event.repository.default_branch))"
+            )
+            why = (
+                f" Its job-level `if:` is missing a conjunct that excludes `{branch}` and tags while "
+                f"the ref is non-empty — add `{wanted}` to the JOB (a step-level `if:` does not "
+                f"count: the cache token is the job's) (#3289)."
+            )
+        findings.append(Finding(rel, line, RULE_CACHE_SCOPE, lead + why))
+    return findings
+
+
+def _literal(value: object) -> str:
+    """A `with:` value as the action reads it: booleans as `true`/`false`, absent as ``."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value).strip().lower()
+
+
+def _cache_restores(step: dict, scan_root: Path, seen: set[Path]) -> list[str]:
+    """Why *step* restores (or, for `cache-to`, writes) an Actions cache; empty if it does not."""
+    uses = str(step.get("uses", "")).strip()
+    name = uses.split("@", 1)[0].strip().lower()
+    with_block = step.get("with") if isinstance(step.get("with"), dict) else {}
+    reasons: list[str] = []
+    if name in _CACHE_ACTIONS:
+        reasons.append(f"`{uses}` restores an Actions cache")
+    gha = sorted(str(key) for key, value in with_block.items() if _GHA_CACHE_BACKEND.search(str(value)))
+    if gha:
+        reasons.append(f"`{uses}` uses the `type=gha` Actions cache backend in `{'`, `'.join(gha)}`")
+    if name == "astral-sh/setup-uv":
+        enable = _literal(with_block.get("enable-cache", "auto"))
+        restore = _literal(with_block.get("restore-cache", "true"))
+        if "false" not in (enable, restore):
+            reasons.append(
+                f"`{uses}` restores its cache (`enable-cache: {enable}`; the default `auto` is on "
+                f"for GitHub-hosted runners) — set `enable-cache: false`"
+            )
+    if name in _SETUP_ACTIONS_CACHE_OPT_IN and _literal(with_block.get("cache")) not in ("", "false"):
+        reasons.append(f"`{uses}` restores its package cache (`cache: {with_block.get('cache')}`)")
+    if name == "actions/setup-go" and _literal(with_block.get("cache", True)) != "false":
+        reasons.append(f"`{uses}` restores its module cache (`cache:` defaults to true) — set `cache: false`")
+    if name in _RUNTIME_TOKEN_EXPORTERS:
+        reasons.append(f"`{uses}` exports the Actions cache token to every later step")
+    action_path = _local_action(step, scan_root)
+    if action_path is not None and action_path not in seen:
+        seen.add(action_path)
+        action = yaml.safe_load(action_path.read_text(encoding="utf-8")) or {}
+        for inner in _steps_of(action.get("runs") if isinstance(action, dict) else None):
+            reasons.extend(f"`{uses}` → {reason}" for reason in _cache_restores(inner, scan_root, seen))
+    return reasons
+
+
+@dataclass(frozen=True)
+class Publisher:
+    """A job that holds a write scope, for rule 6."""
+
+    workflow: str
+    job: str
+    #: Write scopes; `("repository default",)` when nothing is declared.
+    write_scopes: tuple[str, ...]
+    #: `(line, reasons)` per step that restores an Actions cache.
+    restoring_steps: tuple[tuple[int, tuple[str, ...]], ...]
+
+
+def _publishers_in(workflow: _Workflow, scan_root: Path) -> list[Publisher]:
+    """Every job of *workflow* that holds a write scope. Reusable-workflow jobs are skipped."""
+    workflow_permissions = workflow.parsed.get("permissions")
+    found: list[Publisher] = []
+    for job_id, job in _jobs_of(workflow.parsed).items():
+        if not isinstance(job, dict) or "uses" in job:
+            continue  # A reusable workflow declares its own steps and caches; not read.
+        scopes = _write_scopes(job.get("permissions", workflow_permissions))
+        if scopes is not None:
+            scopes = {scope for scope in scopes if scope in PUBLISHING_SCOPES}
+            if not scopes:
+                continue
+        labels = tuple(sorted(scopes)) if scopes is not None else ("repository default",)
+        cursor = _job_line(workflow.text, str(job_id))
+        restoring: list[tuple[int, tuple[str, ...]]] = []
+        for step in _steps_of(job):
+            uses = str(step.get("uses", ""))
+            line = _line_of(workflow.text, uses, after=cursor) if uses else 0
+            cursor = line + 1 if line else cursor
+            reasons = _cache_restores(step, scan_root, set())
+            if reasons:
+                restoring.append((line, tuple(reasons)))
+        found.append(Publisher(workflow.name, str(job_id), labels, tuple(restoring)))
+    return found
+
+
+def publishers(scan_root: Path) -> list[Publisher]:
+    """Every job in the tree that holds a write scope (rule 6's population)."""
+    return [p for workflow in _workflows(scan_root) for p in _publishers_in(workflow, scan_root)]
+
+
+def _publish_cache_findings(workflow: _Workflow, scan_root: Path) -> list[Finding]:
+    """Rule 6 for one workflow."""
+    rel = f"{DEFAULT_SCAN_ROOT}/{workflow.name}"
+    findings: list[Finding] = []
+    for publisher in _publishers_in(workflow, scan_root):
+        if (publisher.workflow, publisher.job) in KNOWN_PUBLISH_CACHE_EXCEPTIONS:
+            continue
+        if publisher.write_scopes == ("repository default",):
+            held = "the repository default token scope (no `permissions:` declared; it may be write)"
+        else:
+            held = ", ".join("`write-all`" if s == "write-all" else f"`{s}: write`" for s in publisher.write_scopes)
+        for line, reasons in publisher.restoring_steps:
+            findings.append(
+                Finding(
+                    rel,
+                    line,
+                    RULE_PUBLISH_CACHE,
+                    f"job `{publisher.job}` holds {held} and {'; '.join(reasons)}. Published "
+                    f"artefacts must not be built from the shared Actions cache: any branch run — "
+                    f"including a dispatch that checks out pull-request code — can write the "
+                    f"default branch's scope, which every ref restores (operator decision "
+                    f"2026-12-13, #3289). Drop the cache from this job, or record the measurement "
+                    f"in KNOWN_PUBLISH_CACHE_EXCEPTIONS.",
+                )
+            )
+    return findings
+
+
 def collect(scan_root: Path) -> list[Finding]:
     findings: list[Finding] = []
     for workflow in _workflows(scan_root):
@@ -878,6 +1297,8 @@ def collect(scan_root: Path) -> list[Finding]:
         for site in sites:
             findings.extend(_site_findings(workflow, site))
         findings.extend(_sarif_findings(workflow, sites, scan_root))
+        findings.extend(_cache_scope_findings(workflow, sites))
+        findings.extend(_publish_cache_findings(workflow, scan_root))
     return findings
 
 
@@ -955,26 +1376,40 @@ def _site_findings(workflow: _Workflow, site: Site) -> list[Finding]:
     return findings
 
 
-def report(findings: list[Finding], *, list_all: bool, as_json: bool, sites: list[Site]) -> int:
+def report(
+    findings: list[Finding],
+    *,
+    list_all: bool,
+    as_json: bool,
+    sites: list[Site],
+    publishing_jobs: list[Publisher] | None = None,
+) -> int:
     if as_json:
         print(json.dumps([f.as_dict() for f in findings], indent=2))
         return EXIT_FINDINGS if findings else EXIT_OK
 
+    jobs = publishing_jobs or []
     if not findings:
+        gated = sum(1 for site in sites if site.cache_gate is not None)
         print(
             f"check_untrusted_checkout_permissions: {len(sites)} job(s) put "
             f"pull-request code on a runner; none of them holds an unexcepted write "
             f"scope or an ungated secret, every explicit pull-request checkout drops its "
-            f"credential, and no SARIF upload can run in a run that holds pull-request code."
+            f"credential, no SARIF upload can run in a run that holds pull-request code, "
+            f"the {gated} pull-request checkout job(s) in a run that can write the default "
+            f"branch's cache are gated off it on the job, and none of the {len(jobs)} job(s) "
+            f"holding a publishing write scope restores the Actions cache."
         )
         if list_all:
             _print_sites(sites)
+            _print_publishers(jobs)
         return EXIT_OK
 
     print(
         "check_untrusted_checkout_permissions: pull-request code shares a runner or a "
-        "workflow with a writable token, a secret or a Code Scanning upload "
-        "(#1614, #3282).\n",
+        "workflow with a writable token, a secret, a Code Scanning upload or the default "
+        "branch's Actions cache, or a publishing job restores that cache "
+        "(#1614, #3282, #3289).\n",
         file=sys.stderr,
     )
     for finding in findings:
@@ -982,13 +1417,23 @@ def report(findings: list[Finding], *, list_all: bool, as_json: bool, sites: lis
         print(f"  [{finding.rule}] {where}\n      {finding.message}", file=sys.stderr)
     print(
         f"\n{len(findings)} finding(s). Move the write or the secret into a job of its "
-        f"own, gate the step as the finding says, or record the measurement in "
-        f"KNOWN_EXCEPTIONS / KNOWN_SECRET_EXCEPTIONS with the issue that closes it.",
+        f"own, gate the step or the job as the finding says, drop the cache from the "
+        f"publishing job, or record the measurement in KNOWN_EXCEPTIONS / "
+        f"KNOWN_SECRET_EXCEPTIONS / KNOWN_CACHE_EXCEPTIONS / KNOWN_PUBLISH_CACHE_EXCEPTIONS "
+        f"with the issue that closes it.",
         file=sys.stderr,
     )
     if list_all:
         _print_sites(sites)
+        _print_publishers(jobs)
     return EXIT_FINDINGS
+
+
+_CACHE_GATE_LABELS = {
+    CACHE_GATE_HELD: "default-branch cache gate held",
+    CACHE_GATE_MISSING: "default-branch cache gate missing",
+    CACHE_GATE_INSEPARABLE: "default-branch cache gate impossible (ref not from dispatch inputs)",
+}
 
 
 def _print_sites(sites: list[Site]) -> None:
@@ -999,8 +1444,22 @@ def _print_sites(sites: list[Site]) -> None:
             scopes = "repository default (undeclared)"
         if site.ungated_secrets:
             scopes += f"; ungated secret(s): {', '.join(site.ungated_secrets)}"
+        if site.cache_gate is not None:
+            scopes += f"; {_CACHE_GATE_LABELS[site.cache_gate]}"
         print(f"  {site.workflow}: job `{site.job}` [{shapes}] — {scopes}")
     print(f"  {len(sites)} checked site(s).")
+
+
+def _print_publishers(jobs: list[Publisher]) -> None:
+    for job in jobs:
+        cache = (
+            f"restores the Actions cache in {len(job.restoring_steps)} step(s)"
+            if job.restoring_steps
+            else "restores no Actions cache"
+        )
+        print(f"  {job.workflow}: job `{job.job}` holds {', '.join(job.write_scopes)} — {cache}")
+    restoring = sum(1 for job in jobs if job.restoring_steps)
+    print(f"  {len(jobs)} job(s) hold a publishing write scope; {restoring} of them restore the Actions cache.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1015,12 +1474,13 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         sites = survey(scan_root)
+        publishing_jobs = publishers(scan_root)
         findings = collect(scan_root)
     except UntrustedCheckoutCheckError as exc:
         print(f"check_untrusted_checkout_permissions: {exc}", file=sys.stderr)
         return EXIT_USAGE
 
-    return report(findings, list_all=args.list_all, as_json=args.json, sites=sites)
+    return report(findings, list_all=args.list_all, as_json=args.json, sites=sites, publishing_jobs=publishing_jobs)
 
 
 if __name__ == "__main__":
