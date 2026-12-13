@@ -15,6 +15,7 @@ script, only the counter values differ.
 
 from __future__ import annotations
 
+import http.client
 import importlib.util
 import subprocess
 import sys
@@ -477,3 +478,25 @@ def test_the_403_diagnosis_never_prints_the_token(tmp_path: Path, backend: Backe
 )
 def test_the_cause_of_a_failed_probe(reach: ModuleType, status: int, tenants: object, says: str) -> None:
     assert says in reach.probe_cause(status, tenants, "nuclei-fixture")
+
+
+def test_a_fuzzer_founded_organisation_is_named_as_such(reach: ModuleType) -> None:
+    tenants = [{"slug": "string-2", "tenant_type": "organization", "role": "lead"}]
+    cause = reach.probe_cause(403, tenants, "nuclei-fixture")
+    assert "string-2" in cause
+    assert "founded" in cause
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [http.client.IncompleteRead(b""), http.client.BadStatusLine("garbage")],
+    ids=["incomplete-read", "bad-status-line"],
+)
+def test_a_broken_http_answer_is_no_answer(reach: ModuleType, monkeypatch: pytest.MonkeyPatch, exc: Exception) -> None:
+    def broken(*_args: object, **_kwargs: object) -> object:
+        raise exc
+
+    monkeypatch.setattr(reach.request, "urlopen", broken)
+    status, reason = reach.fetch("http://127.0.0.1:1/x")
+    assert status == 0
+    assert type(exc).__name__ in reason

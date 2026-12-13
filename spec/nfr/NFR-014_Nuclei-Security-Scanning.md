@@ -738,7 +738,7 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   (`get_current_tenant`). Antwortet die Probe nicht mit 200, liest die
   Reach-Prüfung die Tenant-Liste des Nutzers (`GET /api/v1/tenants`) und nennt
   die Ursache. Bei 403 unterscheidet sie: Tenant umbenannt, Mitgliedschaft
-  weg, oder ein 403 der Route selbst. Bei 401 ist das Token abgelaufen oder
+  weg oder ein 403 der Route selbst; ist die Liste nicht lesbar, sagt sie das. Bei 401 ist das Token abgelaufen oder
   widerrufen, ohne Antwort ist das Backend weg.
 - **Grower statt Lead (Betreiberentscheidung 2026-12-13).** Der scannende
   Nutzer ist im Fixture-Tenant `grower` ohne `admin_scopes`; Eigentümer und
@@ -746,14 +746,15 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   den Management-Scope verlangen, weisen diese Routen den Scanner ab: Umbenennen und Löschen
   des Tenants, Rollenwechsel und Entfernen von Mitgliedern, Einladungen,
   Tenant-Exporte und Löschaufträge. Löschen von Fachdaten bleibt Leads
-  vorbehalten. Lesen und Schreiben der Fachdaten bleibt ihm offen.
+  vorbehalten. Lesen und Schreiben der Fachdaten bleibt dem Scanner offen.
   **Bewusst in Kauf genommen:** Verwaltungs-, Lösch- und Lead-Routen prüft der
   Scan nur noch als Abweisung (403), nicht ihre Handler-Logik.
   Verbleibendes Risiko: `POST /api/v1/tenants/{tenant_slug}/leave` steht jedem
   Mitglied ohne Management-Scope offen, also auch dem Grower, und würde die
   Mitgliedschaft beenden. Dass sie bisher unberührt blieb, ist **beobachtet,
-  nicht gesichert**: In den drei Läufen bisher schickte Nuclei an diese Route
-  keine POST-Anfrage, nur zweimal GET (405). Sie hat keinen Body und keinen
+  nicht gesichert**: In den vier authentifizierten Läufen bisher (49154676008,
+  49158461390, 49163006923, 49171961340) schickte Nuclei an diese Route keine
+  POST-Anfrage, nur GET (405). Sie hat keinen Body und keinen
   Query-Parameter, an dem die DAST-Templates ansetzen. Das hängt am Pin der
   Templates. Ein Template, das Header variiert, ließe den Pfad unverändert,
   und `-H` gibt jeder solchen Anfrage das gültige Token mit. Ein neuer Pin
@@ -1014,7 +1015,7 @@ Ergebnisdatei ist allen nachgelagerten Schritten bekannt.
 > 8 024 Anfragen ohne Fehler; 260 Tenant-2xx (Untergrenze 135), null 401 von
 > 5 529. Die Probe bekam nach beiden Durchgängen 200. Keine der 48
 > Liveness-Stichproben lag bei 5 s oder darüber, höchstens 44 Anfragen waren
-> gleichzeitig in Bearbeitung. `backend.log` zählt dreimal
+> gleichzeitig in Bearbeitung. In `backend.log` steht dreimal
 > `DELETE /api/v1/tenants/{tenant_slug}` mit 403, kein erfolgreiches
 > `PATCH` darauf und kein `POST …/leave`. Im Artefakt kommt kein Token vor.
 > Damit sind Grower-Modell und Untergrenzen gemessen.
