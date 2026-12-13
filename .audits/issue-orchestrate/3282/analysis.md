@@ -134,6 +134,8 @@ P1 → P2 → P3, then the security-briefed diff review.
 | D-1 triage page "only push runs upload SARIF" ignores the nightly | diff review @ 5808f07a2 | fixed directly | `docs/security/nuclei-triage.md:13`; `security-nuclei-nightly.yml:315` | none |
 | D-2 NFR-014 overstates what rule 4 holds | diff review @ 5808f07a2 | fixed directly | `NFR-014:336-337` | none |
 | W-5 dispatch on ref develop runs PR code in develop's Actions-cache scope; develop restores gha caches | diff review @ 5808f07a2 (suspected) | filed after green gate | `docker-publish.yml:247-248` `cache-from/to: type=gha`; `setup-uv enable-cache` in 3 workflows | pending |
+| N-1 constant fallback in ref makes rules 3/4 false-green | diff review @ bcdce84ab | fixed directly (P2 specialist; allow-list of three ref shapes) | `test_a_constant_fallback_is_not_separated_by_the_input_gate` | none |
+| N-2 `with.repository:` not evaluated | diff review @ bcdce84ab | fixed directly (docstring Known limits) | docstring | none |
 
 ## Dispatch log
 
@@ -141,3 +143,4 @@ P1 → P2 → P3, then the security-briefed diff review.
 - 2026-12-13 P2 dispatched to fullstack-developer (project agent; plan named unit-test-generator for a new test file, P1 moved the guard into the existing script, so a code-writing specialist) — rules 3 `untrusted-checkout-secret` and 4 `untrusted-checkout-sarif-upload` added to `scripts/check_untrusted_checkout_permissions.py`; red on exactly 5 sites at the unchanged workflows (N:315, N:1033/1040/1052, Z:215), green on a simulated repair; 81 tests pass; mutation probe 30/14/27 failures. Deviation accepted: rule 4 also accepts the input-empty gate when every explicit ref is input-built.
 - 2026-12-13 P3 dispatched to fullstack-developer — input validation as first step, login gated on empty input, `report-findings` job-gated on push, comments + NFR-014 v1.10 / NFR-015 v1.4; guard rc=0 over 29 jobs; 982 tests passed; actionlint-docker passed.
 - 2026-12-13 review follow-up W-1..W-4, D-1, D-2 to fullstack-developer (P2 agent resumed) — fixed; guard rc=0 over 29 jobs; 112 tests; mutation probe M1-M4 kill 2/2/7/3.
+- 2026-12-13 review follow-up N-1/N-2 to fullstack-developer — allow-list `_REF_SHAPES`; guard rc=0; 139 tests; mutation probe 5/2/26/1.

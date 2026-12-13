@@ -41,9 +41,10 @@ same time: a writable ``GITHUB_TOKEN`` (rules 1 and 2), a repository secret
 
    What counts as the gate depends on what the ref is built from:
 
-   * from a dispatch input only (``github.event.inputs.<name>`` or
-     ``inputs.<name>``, e.g. ``format('refs/pull/{0}/merge',
-     github.event.inputs.pull_request)``): the step's ``if:`` — or the job's —
+   * from one dispatch input, in one of the allowed shapes (``${{ P }}``,
+     ``${{ format('refs/pull/{0}/merge', P) }}``, ``${{ P &&
+     format('refs/pull/{0}/merge', P) || '' }}``, also ``/head``; P is
+     ``github.event.inputs.<name>`` or ``inputs.<name>``): the step's ``if:`` — or the job's —
      must REQUIRE that input to be empty, as a top-level conjunct:
      ``github.event.inputs.<name> == ''``, ``'' ==
      github.event.inputs.<name>``, ``!github.event.inputs.<name>``, and the
@@ -51,7 +52,9 @@ same time: a writable ``GITHUB_TOKEN`` (rules 1 and 2), a repository secret
      ``github.event.inputs.pull_request != ''`` selects exactly the dangerous
      case, and ``a == '' || b`` requires nothing;
    * from anything else — ``github.head_ref``, ``github.event.pull_request.*``,
-     a literal ``refs/pull/7/merge``, a ``run:`` block that fetches the pull
+     a literal ``refs/pull/7/merge``, a constant fallback (``inputs.pr ||
+     'refs/pull/7/merge'``, ``format(…, inputs.pr || 7)``), text outside the
+     single ``${{ }}``, any shape not on the list, a ``run:`` block that fetches the pull
      request, a local composite action that checks out on the job's behalf:
      no ``if:`` can separate the trusted case from the untrusted one, so every
      secret reference in the job is a finding. Only ``KNOWN_SECRET_EXCEPTIONS``
@@ -89,11 +92,12 @@ same time: a writable ``GITHUB_TOKEN`` (rules 1 and 2), a repository secret
    checkout: its job's ``if:`` or its own requires ``github.event_name ==
    'push'`` (or ``'push' == github.event_name``) as a top-level conjunct. The
    push gate counts only when every explicit ref in the workflow is empty on a
-   push — built only from dispatch inputs, ``github.head_ref`` or
-   ``github.event.pull_request.*``; a literal ``refs/pull/7/merge``, a ``run:``
-   fetch or a composite action checks out the pull request on a push too, and
-   then no ``if:`` separates the upload from it. When every explicit ref in
-   the workflow is built from dispatch inputs only, a gate that requires all
+   push — one of the allowed shapes above, with P a dispatch input,
+   ``github.head_ref`` or ``github.event.pull_request.*``; a literal
+   ``refs/pull/7/merge``, a constant fallback, any other shape, a ``run:``
+   fetch or a composite action may check out the pull request on a push too,
+   and then no ``if:`` separates the upload from it. When every explicit ref
+   in the workflow is built from dispatch inputs only, a gate that requires all
    of those inputs to be empty is accepted too — the run then scanned the
    dispatch ref's own code. The reason is not the token:
    the SARIF content was produced by scripts from the pull-request tree, and an
@@ -156,15 +160,22 @@ in its own right, because a tree cannot know what that default is.
   ``format('{0}', inputs.x) == ''``, ``contains(...)`` — is reported as
   ungated, and an ``if:`` with a ``${{ }}`` that does not wrap the whole
   condition (GitHub reads it as an always-true string) is opaque. The ref
-  reader treats any ``[`` index, bare context root (``toJSON(github)``) or
-  unknown identifier as a ref no ``if:`` can separate. A spelling either
-  parser does not know therefore turns the check red on a correct workflow,
-  not green on a wrong one. That claim covers the gate and the ref only;
-  what rules 3 and 4 do not see at all is listed in this section.
-* ``github.event.pull_request.number`` counts as empty on a push although
-  ``format('refs/pull/{0}/merge', …)`` then renders ``refs/pull//merge``: that
-  ref does not resolve, so the checkout fails rather than fetching a pull
-  request.
+  reader is an allow-list of three whole-value shapes over one path (rule 3);
+  every other ref — a fallback, an index, ``toJSON(github)``, a second path —
+  is one no ``if:`` can separate and that is not empty on a push. A spelling
+  either parser does not know therefore turns the check red on a correct
+  workflow, not green on a wrong one. That claim covers the gate and the ref
+  only; what rules 3 and 4 do not see at all is listed in this section.
+* An empty P counts as "no pull request" although
+  ``format('refs/pull/{0}/merge', P)`` then renders ``refs/pull//merge``: that
+  ref does not resolve, so the checkout is expected to fail rather than fetch
+  a pull request. Read from the ref grammar, not measured with a run.
+* ``with.repository:`` of ``actions/checkout`` is not evaluated. A checkout of
+  a FOREIGN repository — a fork, say — whose ``ref:`` carries none of the
+  pull-request markers is invisible to all four rules.
+* A ``ref:`` that is ``${{ inputs.x }}`` alone carries no pull-request marker
+  either, so a dispatch that passes ``refs/pull/7/merge`` as the input value
+  is not a site; only refs whose text names the pull request are.
 * Rule 4 does not see a SARIF uploaded by a ``run:`` block through ``gh api
   …/code-scanning/sarifs``, nor by a third-party action; only the two
   ``codeql-action`` entry points and local composite actions that use them.
@@ -241,37 +252,27 @@ _SECRET_INDEX = re.compile(r"(?<![\w.])secrets\s*\[\s*'([^']*)'\s*\]", re.IGNORE
 #: character, so `github.secrets_x` or `my_secrets` are not it.
 _SECRET_REF = re.compile(r"(?<![\w.-])secrets\b(?:\s*\.\s*([A-Za-z_][\w-]*))?", re.IGNORECASE)
 
-#: A dotted context path such as `github.event.inputs.pull_request`.
-_CONTEXT_PATH = re.compile(r"(?<![\w.-])[A-Za-z_][\w-]*(?:\.[A-Za-z_*][\w-]*)+")
-
-#: Any identifier left in a ref expression once its dotted paths are removed.
-_IDENTIFIER = re.compile(r"[A-Za-z_][\w-]*")
-
-#: What may remain in a ref expression besides dotted paths: the expression
-#: language's functions and literals. Anything else — a bare context root such
-#: as `github` in `toJSON(github)` — makes the ref unreadable, hence inseparable.
-_EXPRESSION_WORDS = frozenset(
-    {
-        "format",
-        "contains",
-        "startswith",
-        "endswith",
-        "join",
-        "tojson",
-        "fromjson",
-        "true",
-        "false",
-        "null",
-        "nan",
-        "infinity",
-    }
-)
-
-#: Pull-request event payload paths: empty (or absent) on a `push`.
-_PULL_REQUEST_PAYLOAD = re.compile(r"github\.(?:head_ref|event\.pull_request(?:\.[\w-]+)*)", re.IGNORECASE)
-
 #: A context path that names a dispatch input.
 _INPUT_PATH = re.compile(r"(?:github\.event\.)?inputs\.([A-Za-z_][\w-]*)", re.IGNORECASE)
+
+#: The one path an allowed ref shape may read: a dispatch input, or a part of
+#: the pull-request event payload — both absent on a `push`.
+_REF_PATH = (
+    r"((?:github\.event\.)?inputs\.[A-Za-z_][\w-]*"
+    r"|github\.head_ref"
+    r"|github\.event\.pull_request(?:\.[A-Za-z_][\w-]*)+)"
+)
+_PULL_REF_FORMAT = r"format\s*\(\s*'refs/pull/\{0\}/(?:merge|head)'\s*,\s*" + _REF_PATH + r"\s*\)"
+
+#: The allow-list of explicit-ref shapes `_ref_source` reads; whole `ref:` value.
+_REF_SHAPES = tuple(
+    re.compile(r"\$\{\{\s*" + body + r"\s*\}\}", re.IGNORECASE)
+    for body in (
+        _REF_PATH,
+        _PULL_REF_FORMAT,
+        _REF_PATH + r"\s*&&\s*" + _PULL_REF_FORMAT + r"\s*\|\|\s*''",
+    )
+)
 
 _INPUT_EMPTY = (
     re.compile(r"(?:github\.event\.)?inputs\.([A-Za-z_][\w-]*)\s*==\s*''", re.IGNORECASE),
@@ -390,64 +391,57 @@ def _blank_literals(expression: str) -> str:
     return _STRING_LITERAL.sub("''", expression)
 
 
-def _ref_context_paths(ref: str) -> list[str] | None:
-    """The dotted context paths an explicit *ref* reads, or None if it cannot be read that far.
+def _ref_source(ref: str) -> str | None:
+    """The one path an explicit *ref* is built from, if the ref has an allowed shape.
 
-    Fails closed. None when the ref has no expression at all
-    (`refs/pull/7/merge` is always the pull request), when an expression
-    indexes with `[` (`github['event']['number']` — a path the dotted reading
-    cannot see), or when anything but a known function name or a literal
-    remains once the dotted paths are taken out (`toJSON(github)`, a bare
-    `inputs`, an undotted context root).
+    An ALLOW-LIST, failing closed (#3282 review N-1). Reading arbitrary
+    expressions for "which paths does it use" misses what a constant adds: in
+    `inputs.pr || 'refs/pull/7/merge'` or `format(…, inputs.pr || 7)` the input
+    being empty does NOT mean no pull request is checked out. So only these
+    shapes are read, as the WHOLE `ref:` value — nothing before or after the
+    single `${{ }}`:
+
+    * ``${{ P }}``
+    * ``${{ format('refs/pull/{0}/merge', P) }}`` (or ``/head``)
+    * ``${{ P && format('refs/pull/{0}/merge', P) || '' }}`` (or ``/head``),
+      the same P twice
+
+    where P is a dispatch input or a pull-request event payload path. Every
+    other ref — a literal, a fallback, a second path, an index, a function of a
+    context root — returns None: no `if:` separates it and it is not empty on a
+    push.
     """
-    expressions = _EXPRESSION.findall(ref)
-    if not expressions:
-        return None
-    paths: list[str] = []
-    for expression in expressions:
-        blanked = _blank_literals(expression)
-        if "[" in blanked:
-            return None
-        paths.extend(_CONTEXT_PATH.findall(blanked))
-        rest = _CONTEXT_PATH.sub(" ", blanked)
-        for identifier in _IDENTIFIER.findall(rest):
-            if identifier.lower() not in _EXPRESSION_WORDS:
-                return None
-    return paths or None
+    for shape in _REF_SHAPES:
+        match = shape.fullmatch(ref.strip())
+        if match is None:
+            continue
+        paths = {p.lower() for p in match.groups() if p is not None}
+        if len(paths) == 1:
+            return paths.pop()
+    return None
 
 
 def _ref_gate_inputs(ref: str) -> frozenset[str] | None:
-    """Dispatch inputs an explicit *ref* is built from, or None if it reads anything else.
+    """The dispatch input an explicit *ref* is built from, or None if it is anything else.
 
-    Every context path inside the ref's expressions must name a dispatch input;
-    one that does not — `github.head_ref`, `github.event.pull_request.number` —
-    is a value no `if:` can test for "this run is not the pull-request case".
+    `github.head_ref` or `github.event.pull_request.*` is a value no `if:` can
+    test for "this run is not the pull-request case".
     """
-    paths = _ref_context_paths(ref)
-    if paths is None:
-        return None
-    names: set[str] = set()
-    for path in paths:
-        match = _INPUT_PATH.fullmatch(path)
-        if match is None:
-            return None
-        names.add(match.group(1).lower())
-    return frozenset(names)
+    source = _ref_source(ref)
+    match = _INPUT_PATH.fullmatch(source) if source is not None else None
+    return frozenset({match.group(1)}) if match else None
 
 
 def _ref_empty_on_push(ref: str) -> bool:
     """Whether *ref* can only name pull-request code on an event other than `push`.
 
-    True when every context path it reads is a dispatch input or a part of the
-    pull-request event payload (`github.head_ref`, `github.event.pull_request.*`)
-    — all absent on a push, so a push run checks out its own commit. A literal
-    `refs/pull/7/merge`, or anything `_ref_context_paths` cannot read, checks
-    out the pull request on a push too.
+    True for the allowed shapes of `_ref_source`: a dispatch input and the
+    pull-request event payload are absent on a push, so a push run checks out
+    its own commit (or a `refs/pull//merge` that does not resolve). A literal
+    `refs/pull/7/merge`, or anything outside the allow-list, may check out the
+    pull request on a push too.
     """
-    paths = _ref_context_paths(ref)
-    return paths is not None and all(
-        _INPUT_PATH.fullmatch(path) or _PULL_REQUEST_PAYLOAD.fullmatch(path) for path in paths
-    )
+    return _ref_source(ref) is not None
 
 
 def _strings_in(node: object, *, skip: tuple[str, ...] = ()) -> list[str]:

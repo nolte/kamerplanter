@@ -487,17 +487,37 @@ EVENT_REFS = [
         "${{ format('refs/pull/{0}/merge', github.event.pull_request.number) }}",
         id="refs-pull-from-event-number",
     ),
+    pytest.param("${{ format('refs/pull/{0}/head', github.head_ref) }}", id="head-shape"),
+]
+
+#: #3282 review N-1: a constant fallback, or text outside the single `${{ }}`,
+#: makes "empty input / push => no pull request" false. Reading the paths alone
+#: called all four separable and empty on a push.
+CONSTANT_FALLBACK_REFS = [
+    pytest.param("${{ inputs.pr || 'refs/pull/7/merge' }}", id="input-or-literal-ref"),
+    pytest.param("${{ format('refs/pull/{0}/merge', inputs.pr || 7) }}", id="input-or-constant-number"),
+    pytest.param(
+        "${{ format('refs/pull/{0}/merge', github.event.pull_request.number || 7) }}",
+        id="event-number-or-constant",
+    ),
+    pytest.param("refs/pull/7/merge${{ inputs.pr }}", id="text-outside-the-expression"),
+]
+
+#: A literal, or a ref outside the allow-list of `_ref_source` (#3282 review
+#: W-1, N-1): it may name the pull request on a push as well, so not even a
+#: push gate separates it.
+UNREADABLE_REFS = CONSTANT_FALLBACK_REFS + [
+    pytest.param("refs/pull/7/merge", id="literal-refs-pull"),
     pytest.param(
         "${{ github.event.inputs.pull_request && format('refs/pull/{0}/merge', "
         "github.event.inputs.pull_request) || github.head_ref }}",
         id="input-with-head_ref-fallback",
     ),
-]
-
-#: A literal, or a ref the reader cannot follow (#3282 review W-1): it may name
-#: the pull request on a push as well, so not even a push gate separates it.
-UNREADABLE_REFS = [
-    pytest.param("refs/pull/7/merge", id="literal-refs-pull"),
+    pytest.param(
+        "${{ inputs.pr && format('refs/pull/{0}/merge', inputs.other) || '' }}",
+        id="two-different-inputs",
+    ),
+    pytest.param("${{ format('refs/pull/{0}/merge', inputs.pr) }}-x", id="suffix-after-the-expression"),
     pytest.param(
         "${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || "
         "format('refs/pull/{0}/merge', github['event']['number']) }}",
@@ -513,9 +533,8 @@ UNREADABLE_REFS = [
     ),
     pytest.param("${{ format('refs/pull/{0}/merge', inputs.pr || env.PR) }}", id="input-or-env"),
     pytest.param("${{ format('refs/pull/{0}/merge', vars.PR) }}", id="from-vars"),
-    # Every context-reading index starts with an identifier the reader already
-    # refuses; an index into an input's value is what only the `[` refusal sees.
-    # Failing closed there costs a false red, never a false green.
+    # An index into an input's value is separable in fact; outside the
+    # allow-list it is refused anyway — a false red, never a false green.
     pytest.param("${{ format('refs/pull/{0}/merge', fromJSON(inputs.cfg)['pr']) }}", id="index-into-an-input"),
 ]
 
@@ -605,6 +624,29 @@ class TestTheSecretRule:
         root = build_workflows(scan=workflow)
         assert _rules(root) == [SECRET_RULE]
         assert "no `if:` can separate" in _messages(root)
+
+    @pytest.mark.parametrize("ref", CONSTANT_FALLBACK_REFS)
+    def test_a_constant_fallback_is_not_separated_by_the_input_gate(
+        self, build_workflows: Callable[..., Path], ref: str
+    ) -> None:
+        """#3282 review N-1: `inputs.pr == ''` holds and the ref is still a pull request."""
+        root = build_workflows(scan=_secret_workflow("inputs.pr == ''", ref=ref))
+        assert _rules(root) == [SECRET_RULE]
+        assert "no `if:` can separate" in _messages(root)
+
+    @pytest.mark.parametrize(
+        "ref",
+        [
+            pytest.param("${{ format('refs/pull/{0}/head', inputs.pull_request) }}", id="format-head"),
+            pytest.param(
+                "${{ Inputs.Pull_Request && FORMAT( 'refs/pull/{0}/merge' , inputs.pull_request ) || '' }}",
+                id="case-and-whitespace",
+            ),
+        ],
+    )
+    def test_the_allowed_input_shapes_are_separable(self, build_workflows: Callable[..., Path], ref: str) -> None:
+        root = build_workflows(scan=_secret_workflow("github.event.inputs.pull_request == ''", ref=ref))
+        assert _rules(root) == []
 
     def test_a_run_block_that_fetches_the_pull_request_is_inseparable(
         self, build_workflows: Callable[..., Path]
