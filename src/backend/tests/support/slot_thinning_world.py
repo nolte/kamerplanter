@@ -17,10 +17,13 @@ from app.domain.services.care_event_service import CareEventService
 from app.domain.services.slot_thinning_service import SlotThinningService
 from tests.support.care_event_fakes import FakeAttachmentRepo, FakeAttachmentService, FakeFertilizers, FakeMemberships
 from tests.support.fake_species_repo import FakeSpeciesRepo
-from tests.support.garden_plan_fakes import TENANT
+from tests.support.garden_plan_fakes import OTHER_TENANT, TENANT
 from tests.support.planting_reservation_fakes import build_world
 
 USER = "u_sabine"
+#: The cultivars the run repository knows and their owners (#3274): one of the tenant's, one global, one of another
+#: tenant that the tenant may not reference.
+CULTIVAR_OWNERS = {"cv_own": TENANT, "cv_global": "", "cv_foreign": OTHER_TENANT}
 #: 1.20 m of row.
 ROW = {"kind": "polyline", "points": [[0.0, 0.5], [1.2, 0.5]], "width_m": 0.05}
 #: 0.5 m² of broadcast zone.
@@ -37,8 +40,11 @@ def sown_world(
     geometry: dict | None = None,
     run_status: PlantingRunStatus = PlantingRunStatus.PLANNED,
     reserved: bool = True,
+    cultivar_key: str | None = None,
+    entry_tenant_key: str = TENANT,
 ) -> SimpleNamespace:
     world = build_world()
+    world.runs.cultivar_owners = dict(CULTIVAR_OWNERS)
     run = world.runs.create(
         PlantingRun(
             tenant_key=TENANT,
@@ -51,8 +57,9 @@ def sown_world(
     entry = world.runs.create_entry(
         PlantingRunEntry(
             run_key=run.key or "",
-            tenant_key=TENANT,
+            tenant_key=entry_tenant_key,
             species_key="sp_carrot",
+            cultivar_key=cultivar_key,
             quantity=1,
             id_prefix="DAU",
             thinning_to_cm=thinning_to_cm,

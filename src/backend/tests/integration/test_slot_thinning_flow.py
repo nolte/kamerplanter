@@ -9,6 +9,7 @@ event names them. Another tenant reaches neither the slot nor the sown state (40
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
@@ -30,7 +31,13 @@ from app.data_access.arango.site_repository import ArangoSiteRepository
 from app.data_access.arango.species_repository import ArangoSpeciesRepository
 from app.domain.engines.planting_run_engine import PlantingRunEngine
 from app.domain.models.care_event import CareEvent
-from app.domain.models.planting_reservation import ClearBedWrite, SlotThinningInput, SlotThinningWrite
+from app.domain.models.plant_instance import PlantInstance
+from app.domain.models.planting_reservation import (
+    ClearBedWrite,
+    QuickPlantedPlant,
+    SlotThinningInput,
+    SlotThinningWrite,
+)
 from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
 from app.domain.services.care_event_service import CareEventService
 from app.domain.services.plant_state_service import PlantStateService
@@ -519,3 +526,89 @@ def test_clearing_under_a_foreign_tenant_leaves_the_zone_stand(world) -> None:
     assert slot["thinned_at"] == today_utc().isoformat()
     assert slot.get("archived_at") is None
     assert [s.stand for s in world.reservation_repo.active_plants_in(["row1"], tenant_key=A)] == [True]
+
+
+# ── #3274: the entry's cultivar is verified before plants are stamped with it ──────────────────────────────────────
+
+
+def _entry_names_cultivar(world, cultivar_key: str, owner: str) -> None:
+    """The run entry names ``cultivar_key`` of ``owner`` - written raw, as an entry from before #948 would be."""
+    world.db.collection(col.CULTIVARS).insert(
+        {"_key": cultivar_key, "tenant_key": owner, "species_key": "sp_carrot", "name": cultivar_key}
+    )
+    world.db.aql.execute(
+        "FOR e IN @@entries UPDATE e WITH {cultivar_key: @cultivar} IN @@entries",
+        bind_vars={"@entries": col.PLANTING_RUN_ENTRIES, "cultivar": cultivar_key},
+    )
+
+
+def _nothing_was_thinned(world) -> None:
+    assert list(world.db.collection(col.PLANT_INSTANCES).all()) == []
+    assert list(world.db.collection(col.PLACED_IN).all()) == []
+    assert list(world.db.collection(col.RUN_CONTAINS).all()) == []
+    assert list(world.db.collection(col.PHASE_HISTORIES).all()) == []
+    assert [e for e in world.db.collection(col.CARE_EVENTS).all() if e["category"] == "thinning"] == []
+    assert world.db.collection(col.SLOTS).get("row1")["sown_at"] is not None
+
+
+def test_an_entry_naming_a_foreign_private_cultivar_thins_nothing(world) -> None:
+    _entry_names_cultivar(world, "cv_secret", B)
+    sow(world)
+
+    with pytest.raises(NotFoundError) as caught:
+        world.thinning.plan_thinning("row1", tenant_key=A)
+    assert caught.value.message == "Cultivar with key 'cv_secret' not found."
+    with pytest.raises(NotFoundError) as caught:
+        world.thinning.thin_slot(
+            "row1", tenant_key=A, user_key=USER, role=TenantRole.GROWER, request=SlotThinningInput()
+        )
+    assert caught.value.message == "Cultivar with key 'cv_secret' not found."
+
+    _nothing_was_thinned(world)
+
+
+@pytest.mark.parametrize("owner", [A, ""], ids=["own", "global"])
+def test_an_entry_naming_an_own_or_a_global_cultivar_still_thins(world, owner) -> None:
+    _entry_names_cultivar(world, "cv_ok", owner)
+    sow(world)
+
+    outcome = world.thinning.thin_slot(
+        "row1", tenant_key=A, user_key=USER, role=TenantRole.GROWER, request=SlotThinningInput()
+    )
+
+    assert len(outcome.plant_keys) == 24
+    assert {world.db.collection(col.PLANT_INSTANCES).get(key)["cultivar_key"] for key in outcome.plant_keys} == {
+        "cv_ok"
+    }
+
+
+def test_the_repository_inserts_no_plant_naming_a_foreign_cultivar(world) -> None:
+    """Defence by construction: the raw transactional insert verifies the drafts' cultivar itself.
+
+    ``_insert_plants`` is shared by thinning and quick planting and writes past
+    ``PlantInstanceRepository``'s owned-reference check; a service that forgets the check must still not get a plant
+    naming another tenant's private cultivar stored. The transaction aborts, so nothing of the write remains.
+    """
+    world.db.collection(col.CULTIVARS).insert(
+        {"_key": "cv_secret", "tenant_key": B, "species_key": "sp_carrot", "name": "secret"}
+    )
+    sow(world)
+    entry_key = world.db.collection(col.RUN_PLANNED_AT).all().next()["entry_key"]
+    draft = QuickPlantedPlant(
+        plant=PlantInstance(
+            tenant_key=A,
+            instance_id="DAU-99",
+            species_key="sp_carrot",
+            cultivar_key="cv_secret",
+            location_key="bed",
+            planted_on=today_utc(),
+        ),
+        slot_index=0,
+        history=None,
+    )
+    write = _thinning_write(world, tenant_key=A, run_key=world.run_key, entry_key=entry_key)
+
+    with pytest.raises(NotFoundError):
+        world.reservation_repo.thin_sown_slot(replace(write, plants=[draft]))
+
+    _nothing_was_thinned(world)

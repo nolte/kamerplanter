@@ -261,6 +261,11 @@ _MODULES_TOUCHING_CULTIVARS: dict[str, str] = {
         "scoped join — the watering forecast reads a plant's cultivar phase overrides through ``readable_or_null`` on "
         "the stored key (#3254). The query itself came from ``domain/engines/calendar_aggregation_engine.py`` (#1638)."
     ),
+    "data_access/arango/planting_reservation_repository.py": (
+        "Write-path reference guard: ``_insert_plants`` (thinning, quick planting) checks each plant draft's "
+        "``cultivar_key`` with ``verify_entities_ownership`` before the raw transactional insert (#3274). The check "
+        "raises or passes; it hands no cultivar document out."
+    ),
 }
 
 #: ``app/migrations/`` is excluded from the module scan: migrations are one-off

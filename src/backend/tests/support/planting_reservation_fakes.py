@@ -303,10 +303,26 @@ class FakeRunRepo:
         self.entries: dict[str, PlantingRunEntry] = {}
         self.plant_links: list[tuple[str, str]] = []
         self.deleted: list[str] = []
+        #: ``{cultivar key: owning tenant}`` (``""`` = global). ``None`` leaves the owned-reference check unmodelled,
+        #: as every caller had it before #3274; a catalogue makes :meth:`verify_entry_references` apply the real rule.
+        self.cultivar_owners: dict[str, str] | None = None
+        #: Every entry :meth:`verify_entry_references` was asked about, in call order.
+        self.verified_entries: list[PlantingRunEntry] = []
         self._next = 0
 
     def verify_entry_references(self, entry) -> None:
-        return None
+        """The rule of ``BaseArangoRepository._verify_owned_references`` for the entry's ``cultivar_key``.
+
+        Checked against the **entry's own** ``tenant_key``, a tenantless entry skipped, a missing or foreign cultivar
+        refused with ``NotFoundError`` - exactly what the repository does, so a caller that forgets to stamp its
+        tenant on a legacy entry is not verified here either.
+        """
+        self.verified_entries.append(entry)
+        if self.cultivar_owners is None or not entry.cultivar_key or not entry.tenant_key:
+            return
+        owner = self.cultivar_owners.get(entry.cultivar_key)
+        if owner is None or owner not in ("", entry.tenant_key):
+            raise NotFoundError("Cultivar", entry.cultivar_key)
 
     def create(self, run: PlantingRun) -> PlantingRun:
         self._next += 1
