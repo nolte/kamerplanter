@@ -892,6 +892,9 @@ class TestTheReaderScannerItselfDetectsDrift:
 # handed the joined name (or watering overrides) to the row's tenant whoever owned the cultivar.
 # This scan pins the shape that closes it — the join lands in ``stored_cultivar`` and the query
 # reads it only through ``readable_or_null`` — so a fifth join written the old way fails here.
+# The same shape for a stored *species* key and for the plan behind a ``follows_plan`` edge, and raw transactional
+# writes of rows with owned references, are pinned in
+# ``tests/unit/guards/test_stored_species_joins_are_read_under_the_rows_tenant.py`` (#3274).
 
 #: ``LET <name> = … DOCUMENT(<arguments>`` up to the end of the line the call starts on; the LET is the nearest one
 #: before the call. ``LET`` is matched case-sensitively so an English "let" in an AQL comment cannot hide a join.
