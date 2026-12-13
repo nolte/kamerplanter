@@ -146,26 +146,38 @@ export default function SuccessionPlanDialog({ open, onClose, onSaved, plan }: P
     [startDate, endDate],
   );
 
+  // The form is reset from the plan when the dialog opens or a *different* plan
+  // arrives — keyed on `plan.key`, not on the object. A caller may hand over a
+  // new object for the same plan at any time (the list page looks the addressed
+  // plan up in the store on every render, and a re-fetch replaces the plans):
+  // resetting on that identity threw away what the user had typed (#3276). The
+  // plan itself is read through a ref, so it is the latest one at reset time.
+  const planKey = plan?.key ?? null;
+  const planRef = useRef(plan);
   useEffect(() => {
-    if (open) {
-      skipLocationReset.current = true;
-      reset(defaultsFor(plan));
-      // In edit mode the plan carries only location_key. Resolve its parent
-      // site so LocationTreeSelect can display and preserve the assignment.
-      if (plan?.location_key) {
-        sitesApi
-          .getLocation(plan.location_key)
-          .then((loc) => {
-            skipLocationReset.current = true;
-            setValue('site_key', loc.site_key);
-          })
-          .catch((err: unknown) => {
-            // Edit pre-fill only: the stored location stays; only its site is not pre-selected.
-            captureHandledError(err, { source: 'SuccessionPlanDialog.planLocation' });
-          });
-      }
+    planRef.current = plan;
+  }, [plan]);
+
+  useEffect(() => {
+    if (!open) return;
+    const current = planRef.current;
+    skipLocationReset.current = true;
+    reset(defaultsFor(current));
+    // In edit mode the plan carries only location_key. Resolve its parent
+    // site so LocationTreeSelect can display and preserve the assignment.
+    if (current?.location_key) {
+      sitesApi
+        .getLocation(current.location_key)
+        .then((loc) => {
+          skipLocationReset.current = true;
+          setValue('site_key', loc.site_key);
+        })
+        .catch((err: unknown) => {
+          // Edit pre-fill only: the stored location stays; only its site is not pre-selected.
+          captureHandledError(err, { source: 'SuccessionPlanDialog.planLocation' });
+        });
     }
-  }, [open, plan, reset, setValue]);
+  }, [open, planKey, reset, setValue]);
 
   // Load cultivars whenever the selected species changes.
   const loadCultivars = useCallback(
