@@ -8,10 +8,12 @@ business endpoint under ``/api/v1/t/{tenant_slug}/...`` and adds a
 second layer of resource keys (``{species_key}``, ``{location_key}``,
 ``{run_key}`` etc.), so the unresolved set is large.
 
-This script logs in as the seeded demo user, ensures one resource of
-each commonly referenced kind exists in the running stack, and writes a
-``required_openapi_params.yaml`` file that nuclei consumes to substitute
-those keys.
+This script registers (or logs in as) a dedicated fixture user, ensures
+one resource of each commonly referenced kind exists in the running
+stack, and writes a ``required_openapi_params.yaml`` file that nuclei
+reads from its working directory to substitute those keys. The file's
+form is nuclei's ``var:`` list of ``name=value`` strings (#3273); see
+:func:`render_params_yaml`.
 
 It targets the public REST API only; no backend Python module is
 imported, so the script is safe to run from any CI runner that can reach
@@ -58,6 +60,38 @@ def call(method: str, path: str, token: str | None = None, body: dict | None = N
         body_text = exc.read().decode(errors="replace")
         print(f"::error::{method} {path} -> HTTP {exc.code}: {body_text}", file=sys.stderr)
         raise
+
+
+def render_params_yaml(fixtures: dict[str, str | None]) -> str:
+    """Render the fixtures in the form nuclei reads ``required_openapi_params.yaml``.
+
+    nuclei v3.11.1 unmarshals the file into ``OpenAPIParamsCfgFile{Var []string
+    `yaml:"var"`}`` (``pkg/input/formats/formats.go``) and splits every entry at
+    the first ``=`` (``pkg/input/provider/interface.go``, ``NewInputProvider``).
+    Any other top-level key is ignored without a word — the flat ``name: value``
+    map this script wrote until #3273 was read as nothing, and the scan probed
+    nuclei's placeholder ``string`` in every path.
+
+    A fixture without a value (``None``) is left out: nuclei then generates its
+    own placeholder for that parameter, as before. An empty value or a name with
+    ``=`` in it is refused — nuclei drops entries that end in ``=`` and would
+    split such a name in the wrong place.
+
+    Each entry is written as a JSON string, which is a valid YAML double-quoted
+    scalar, so a value with ``:``, ``#`` or quotes survives. The test
+    ``test_seed_nuclei_openapi_fixtures.py`` reads the result the way nuclei does
+    and pins the form to the nuclei version it was verified against.
+    """
+    lines = ["var:"]
+    for name, value in fixtures.items():
+        if value is None:
+            continue
+        if not name or "=" in name:
+            raise ValueError(f"fixture name {name!r} cannot be passed to nuclei as name=value")
+        if value == "":
+            raise ValueError(f"fixture {name!r} has an empty value; nuclei drops entries that end in '='")
+        lines.append(f"  - {json.dumps(f'{name}={value}')}")
+    return "\n".join(lines) + "\n"
 
 
 def first_key(items: list[dict]) -> str | None:
@@ -193,13 +227,9 @@ def main() -> int:
 
     OUT_JSON.write_text(json.dumps(fixtures, indent=2, default=str))
 
-    # nuclei reads required_openapi_params as a YAML map of param-name to
-    # concrete value. We hand-render the YAML to avoid pulling pyyaml in
-    # for two dozen lines of output.
-    yaml_lines = [
-        f'{k}: "{v}"' for k, v in fixtures.items() if v is not None
-    ]
-    OUT_PARAMS.write_text("\n".join(yaml_lines) + "\n")
+    # nuclei reads `var:` as a list of `name=value` strings — see
+    # render_params_yaml. Hand-rendered to keep the script free of pyyaml.
+    OUT_PARAMS.write_text(render_params_yaml(fixtures))
 
     print("\nfixtures:")
     print(json.dumps(fixtures, indent=2, default=str))
