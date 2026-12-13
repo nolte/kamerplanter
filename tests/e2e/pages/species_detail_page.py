@@ -439,6 +439,8 @@ class SpeciesDetailPage(BasePage):
         buttons = row.find_elements(*self.CULTIVAR_DELETE_ACTION)
         if not buttons:
             row_key = row.get_attribute("data-row-key")
+            if not row_key:
+                raise ValueError(f"Cultivar row {index} carries no data-row-key")
             actions = self.driver.find_elements(
                 By.CSS_SELECTOR, f"[data-row-actions-for='{row_key}']"
             )
