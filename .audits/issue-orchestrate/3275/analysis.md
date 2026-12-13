@@ -83,6 +83,17 @@ Reviewer: nolte-engineering:python-code-reviewer (read-only, did not write the c
 | SCR-007 | info (suspected) | HA mode A reads `attributes.forecast`, which newer HA may no longer provide | out of scope, unverified | operator question; issue only after verification |
 | SCR-008 | info | `_try_live` does not catch repository read errors | pre-existing | no package |
 
+Delta review of 32e07fe90 / 4a11a1482 (nolte-engineering:python-code-reviewer, read-only; branch head at review c02b416d5, audit-only commit after 4a11a1482): no blocking.
+
+| ID | Severity | Finding | Triage | Resolution |
+|---|---|---|---|---|
+| W-1 | warning | `SensorService.get_site_weather_forecast` passed the guard only by calling the frost delegate while its widget rows take the mixed-kind F-28 choice (`select_daily_weather`) — the documented limit was live in the real tree | in scope, confirmed | fixed 035236aaa (main session): a hand-over to `MIXED_KIND_USES` leaves a reader undecided; widget on DECIDED with its reason; population pinned; detector test; falsified (rule removed → 3 failed) |
+| S-3 | suggestion | docstring/error message still name only `find_by_site` | in scope | fixed 035236aaa |
+| S-4 | suggestion | `triggerHelp.climatological` says "without live weather data", but a site with fresh measured readings and no forecast now reaches tier 2 | in scope | fixed 035236aaa ("ohne aktuelle Wettervorhersage" / "without a current weather forecast") |
+| S-1 | suggestion | `READ_METHODS` misses some generic base-repository reads | low; readers typed on the interface only see `find_by_site` | open |
+| S-2 | suggestion | holder clause misses concrete-type annotations, direct construction, BoolOp/IfExp assignment, unannotated params | low; every real holder is named today | open |
+| I-1 / I-2 | info | loader resolution by bare name; receiver regex may match a future weather-source-config read | no current case | open |
+
 ## Verification
 
 - pytest (backend venv): WP-2 set 142 passed; `tests/unit -k "season or frost or weather or measured_rain or irrigation or environment_snapshot or sensor_service"` 1316 passed (head 46a749ef6); guard file 10 passed (head 4a11a1482). Full `tests/unit/guards` at 4a11a1482: not established locally (run killed by memory pressure) — CI on the PR.
