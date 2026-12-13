@@ -12,12 +12,15 @@
  *   middle click there opens it in a new tab.
  * - Mobile card: the card is the link (`role="link"`, Enter follows it, a modified click opens a new tab).
  *   It holds no controls: row actions go through DataTable's `mobileCardActions`, beside the card (#3276).
+ *   A link to *another* page that is part of the card's content (a plant chip, a deep link behind a field
+ *   value) carries `data-card-content-link="true"` on the link element itself — never a row action.
  */
-import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { Link as RouterLink, useHref, useNavigate } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import TableRow from '@mui/material/TableRow';
+import { INTERACTIVE_DESCENDANT, useNestedControlReport } from './nestedControlReport';
 
 const focusRing = {
   outline: '2px solid',
@@ -29,10 +32,6 @@ const focusRing = {
 function wantsNewTab(e: MouseEvent<HTMLElement>): boolean {
   return e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1;
 }
-
-/** Anything inside a row or card that handles its own activation (links, buttons, form fields). */
-const INTERACTIVE_DESCENDANT =
-  'a[href],button,input,select,textarea,[role="button"],[role="link"],[data-row-link="true"]';
 
 /**
  * True when the event started on an interactive element nested inside the row or card — the row's own
@@ -113,45 +112,21 @@ export function LinkedTableRow({ href, rowKey, children }: LinkedTableRowProps) 
 interface LinkedCardProps {
   href: string;
   rowKey: string;
+  /** DOM id of the card, so the actions beside it can take the card as their accessible name. */
+  id?: string;
   children: ReactNode;
 }
 
 /**
- * What turns a linked card's content into nested interactive content: the selectors of
- * {@link INTERACTIVE_DESCENDANT} plus anything else in the tab order (DataTable's `NESTED_FOCUSABLE`).
+ * A mobile card that is itself the link to `href`.
+ *
+ * Its content holds no controls (#3276): row actions go through DataTable's `mobileCardActions`. The one
+ * exception is a link to *another* page that is part of what the card shows; that link element carries
+ * `data-card-content-link="true"` (see `CARD_CONTENT_LINK_ATTRIBUTE`). A nested control without the
+ * marker is reported in development and tests (`useNestedControlReport`) and fails the static guard
+ * `linkedCardsHoldNoControls`.
  */
-const NESTED_CONTROL = `${INTERACTIVE_DESCENDANT},[tabindex]:not([tabindex="-1"])`;
-
-/** Outside a production build, a linked card that holds a control is reported (#3276). */
-const REPORT_NESTED_CONTROLS = import.meta.env.DEV || import.meta.env.MODE === 'test';
-
-/**
- * Reports, once per card, a control rendered inside the card's `role="link"` (#3276). The click
- * handling above copes with one (see {@link startedOnNestedControl}), but the markup is still invalid:
- * a screen reader reads the button labels as part of the link's name, and the button is a control
- * nested in a link. The static guard `linkedCardsHoldNoControls` sees same-file renderers; this
- * catches what it cannot resolve (imported components). Checked after every render, because a
- * renderer may add its controls late (a permission that loads after the rows).
- */
-function useNestedControlReport(rowKey: string) {
-  const ref = useRef<HTMLDivElement>(null);
-  const reported = useRef(false);
-  useEffect(() => {
-    if (!REPORT_NESTED_CONTROLS || reported.current || !ref.current) return;
-    const nested = ref.current.querySelector(NESTED_CONTROL);
-    if (!nested) return;
-    reported.current = true;
-    console.error(
-      `[DataTable] the linked mobile card of row "${rowKey}" holds a <${nested.tagName.toLowerCase()}> ` +
-        'inside its role="link" (nested interactive content). Render row actions through the ' +
-        "DataTable's mobileCardActions prop, which places them beside the card (#3276).",
-    );
-  });
-  return ref;
-}
-
-/** A mobile card that is itself the link to `href`. */
-export function LinkedCard({ href, rowKey, children }: LinkedCardProps) {
+export function LinkedCard({ href, rowKey, id, children }: LinkedCardProps) {
   const { follow, navigate, absoluteHref } = useRowFollow(href);
   const cardRef = useNestedControlReport(rowKey);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
@@ -168,6 +143,7 @@ export function LinkedCard({ href, rowKey, children }: LinkedCardProps) {
   return (
     <Box
       ref={cardRef}
+      id={id}
       role="link"
       tabIndex={0}
       onClick={follow}

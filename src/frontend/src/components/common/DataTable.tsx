@@ -1,4 +1,16 @@
-import { type KeyboardEvent, type ReactNode, useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import {
+  Children,
+  Fragment,
+  isValidElement,
+  type KeyboardEvent,
+  type ReactNode,
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+  useId,
+  useMemo,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import Box from '@mui/material/Box';
 import Table from '@mui/material/Table';
@@ -95,17 +107,29 @@ interface DataTableProps<T> {
    */
   sectionTestId?: string;
   stickyHeader?: boolean;
+  /**
+   * The mobile card of a row. With `getRowHref` the card is itself a `role="link"`, so its content holds
+   * no controls (#3276): row actions go to `mobileCardActions`. A link to *another* page that is part of
+   * the card's content (a plant chip, a deep link behind a field value) is the one exception; it carries
+   * `data-card-content-link="true"` on the link element itself. Never use that marker for a row action.
+   */
   mobileCardRenderer?: (row: T) => ReactNode;
   /**
-   * The row's actions (buttons, toggles) in the mobile card layout (#3276). They render right below
-   * the card as its SIBLING, never inside it: a card with `getRowHref` is itself a `role="link"`, and a
-   * button inside a link is invalid nested interactive content whose label a screen reader folds into
-   * the link's name. Keep `mobileCardRenderer` free of controls and put them here instead.
+   * The row's actions (buttons, icon buttons, toggle buttons) in the mobile card layout (#3276). They
+   * render right below the card as its SIBLING, never inside it: a card with `getRowHref` is itself a
+   * `role="link"`, and a button inside a link is invalid nested interactive content whose label a screen
+   * reader folds into the link's name. Keep `mobileCardRenderer` free of controls and put them here instead.
    *
    * Applies to every card, linked or not — an `onRowClick` card then stays a plain `button` instead
    * of turning into a `group`. Ignored in the desktop table, where the actions stay a column.
-   * The container lays the actions out in a wrapping row and gives each one a 48px touch target
-   * (UI-NFR-001 R-011). Without this prop the card DOM is unchanged.
+   * The actions container is a `role="group"` named by its card (`aria-labelledby` on the card's id), so a
+   * screen reader tells one row's "Delete" from the next. It lays the actions out in a wrapping row, gives
+   * each `Button`, `IconButton` and `ToggleButton` a 48px touch target (UI-NFR-001 R-011), and the card
+   * list spaces card+actions units wider apart than a card from its own actions.
+   *
+   * Return `null` (or `false`, an empty fragment, an empty array) for a row without actions: no
+   * container renders then. A component that renders nothing cannot be seen from here — return `null`
+   * instead of such a component. Without this prop the card DOM and spacing are unchanged.
    */
   mobileCardActions?: (row: T) => ReactNode;
   mobileBreakpoint?: 'sm' | 'md';
@@ -193,7 +217,11 @@ function assignActionCardRole(el: HTMLElement | null): void {
   el.setAttribute('role', el.querySelector(NESTED_FOCUSABLE) ? 'group' : 'button');
 }
 
-/** Row actions below a mobile card: a wrapping row, every control a 48px touch target (UI-NFR-001 R-011). */
+/**
+ * Row actions below a mobile card: a wrapping row right under its card (`mt: 0.5`, while the card list
+ * spaces whole units by `gap: 2`). Every `Button`, `IconButton` and `ToggleButton` in it gets a 48px
+ * touch target (UI-NFR-001 R-011); other controls bring their own.
+ */
 const MOBILE_CARD_ACTIONS_SX = {
   display: 'flex',
   flexWrap: 'wrap',
@@ -201,8 +229,20 @@ const MOBILE_CARD_ACTIONS_SX = {
   gap: 1,
   mt: 0.5,
   '& .MuiButton-root': { minHeight: 48 },
-  '& .MuiIconButton-root': { minWidth: 48, minHeight: 48 },
+  '& .MuiIconButton-root, & .MuiToggleButton-root': { minWidth: 48, minHeight: 48 },
 } as const;
+
+/**
+ * Whether `mobileCardActions` returned something to render. `Children.toArray` drops `null`, `undefined`
+ * and booleans but keeps a fragment as one child, so a fragment is judged by its own children.
+ */
+function hasActions(node: ReactNode): boolean {
+  return Children.toArray(node).some((child) =>
+    isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment
+      ? hasActions(child.props.children)
+      : child !== '',
+  );
+}
 
 export default function DataTable<T>({
   columns,
@@ -235,6 +275,8 @@ export default function DataTable<T>({
 }: DataTableProps<T>) {
   const { t } = useTranslation();
   const theme = useTheme();
+  // Prefix of the mobile card ids that name their actions groups (`aria-labelledby`).
+  const cardIdPrefix = useId();
   const isMobile = useMediaQuery(theme.breakpoints.down(mobileBreakpoint));
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollShadow, setScrollShadow] = useState<'none' | 'left' | 'right' | 'both'>('none');
@@ -479,19 +521,25 @@ export default function DataTable<T>({
       {/* Mobile card view */}
       {isMobile && mobileCardRenderer ? (
         <Box
-          sx={{ display: 'flex', flexDirection: 'column', gap: 1, p: 1 }}
+          // With actions below each card, a card+actions unit is spaced wider apart (2) than a card from
+          // its own actions (0.5), so the actions read as part of their card, not of the next one.
+          sx={{ display: 'flex', flexDirection: 'column', gap: mobileCardActions ? 2 : 1, p: 1 }}
           data-testid="data-table-cards"
         >
-          {displayRows.map((row) => {
+          {displayRows.map((row, index) => {
             const href = getRowHref?.(row) ?? null;
             const rowKey = getRowKey(row);
+            // Only a card with actions beside it needs an id. The row index keeps it unique and a valid
+            // IDREF whatever characters the row key holds; it only has to hold for the current render.
+            const cardId = mobileCardActions ? `${cardIdPrefix}-card-${index}` : undefined;
             const card = href !== null ? (
-              <LinkedCard key={rowKey} href={href} rowKey={rowKey}>
+              <LinkedCard key={rowKey} href={href} rowKey={rowKey} id={cardId}>
                 {mobileCardRenderer(row)}
               </LinkedCard>
             ) : (
             <Box
               key={rowKey}
+              id={cardId}
               onClick={() => onRowClick?.(row)}
               onKeyDown={
                 onRowClick ? (e) => activateRowOnKey(e, () => onRowClick(row)) : undefined
@@ -518,12 +566,15 @@ export default function DataTable<T>({
             const actions = mobileCardActions(row);
             // The actions are the card's sibling, outside its role="link" / role="button" (#3276).
             // Neither the wrapper nor the actions carry `data-row-key`: that attribute marks the one
-            // row element per row that tests and E2E readers count.
+            // row element per row that tests and E2E readers count. The group takes its card as its
+            // name, so a screen reader announces "<card>, group" before that row's "Delete".
             return (
               <Box key={rowKey}>
                 {card}
-                {actions !== null && actions !== undefined && actions !== false && (
+                {hasActions(actions) && (
                   <Box
+                    role="group"
+                    aria-labelledby={cardId}
                     data-testid="data-table-row-actions"
                     data-row-actions-for={rowKey}
                     sx={MOBILE_CARD_ACTIONS_SX}

@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DataTable from '@/components/common/DataTable';
+import { resetNestedControlReports } from '@/components/common/nestedControlReport';
 import { expectNoA11yViolations } from '../a11y/expectNoA11yViolations';
 
 interface Row {
@@ -27,6 +28,11 @@ const rows: Row[] = [
   { id: '1', name: 'Alice', value: 30 },
   { id: '2', name: 'Bob', value: 10 },
 ];
+
+// The nested-control report fires once per page and tag; every case here renders on "/list".
+afterEach(() => {
+  resetNestedControlReports();
+});
 
 function Where() {
   return <div data-testid="where">{useLocation().pathname}</div>;
@@ -263,19 +269,96 @@ describe('a linked mobile card holds no controls (#3276)', () => {
     </button>
   );
 
-  it('reports a control rendered inside the card, naming the row and the way out', () => {
+  it('reports a control rendered inside the card once per shape, naming a row and the way out', () => {
     const report = vi.spyOn(console, 'error').mockImplementation(() => {});
     renderCards({ renderer: (r) => <span>card-{r.name} {editButton(r)}</span> });
-    expect(report).toHaveBeenCalledTimes(2);
+    // Two cards hold the same <button>: one report, not one per card.
+    expect(report).toHaveBeenCalledTimes(1);
     expect(report.mock.calls[0][0]).toContain('row "1"');
     expect(report.mock.calls[0][0]).toContain('<button>');
     expect(report.mock.calls[0][0]).toContain('mobileCardActions');
+  });
+
+  it('reports a different nested tag on the same page as its own shape', () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderCards({
+      renderer: (r) =>
+        r.id === '1' ? (
+          <span>card-{r.name} {editButton(r)}</span>
+        ) : (
+          <span>card-{r.name} <input aria-label="x" /></span>
+        ),
+    });
+    expect(report).toHaveBeenCalledTimes(2);
   });
 
   it('stays silent for a card without controls', () => {
     const report = vi.spyOn(console, 'error').mockImplementation(() => {});
     renderCards({ renderer: (r) => <span>card-{r.name}</span> });
     expect(report).not.toHaveBeenCalled();
+  });
+
+  it('stays silent for a content link to another page marked data-card-content-link', () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderCards({
+      renderer: (r) => (
+        <span>
+          card-{r.name}{' '}
+          <a href={`/other/${r.id}`} data-card-content-link="true">
+            other-{r.name}
+          </a>
+        </span>
+      ),
+    });
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('still reports a control beside a marked content link — the marker excuses only its own element', () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderCards({
+      renderer: (r) => (
+        <span>
+          card-{r.name}{' '}
+          <a href={`/other/${r.id}`} data-card-content-link="true">
+            other-{r.name}
+          </a>
+          {editButton(r)}
+        </span>
+      ),
+    });
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report.mock.calls[0][0]).toContain('<button>');
+  });
+
+  it('names each actions group by its own card, so equal action labels stay distinguishable', () => {
+    renderCards({ renderer: (r) => <span>card-{r.name}</span>, actions: editButton });
+    const alice = screen.getByRole('group', { name: 'card-Alice' });
+    const bob = screen.getByRole('group', { name: 'card-Bob' });
+    expect(alice).toContainElement(screen.getByRole('button', { name: 'edit-Alice' }));
+    expect(bob).toContainElement(screen.getByRole('button', { name: 'edit-Bob' }));
+    // The name points at the card element itself, the row's link.
+    const labelledBy = alice.getAttribute('aria-labelledby') ?? '';
+    expect(document.getElementById(labelledBy)).toBe(screen.getByRole('link', { name: 'card-Alice' }));
+  });
+
+  it('spaces card units apart wider than a card from its own actions', () => {
+    renderCards({ renderer: (r) => <span>card-{r.name}</span>, actions: editButton });
+    expect(screen.getByTestId('data-table-cards')).toHaveStyle({ gap: '16px' });
+    expect(screen.getAllByTestId('data-table-row-actions')[0]).toHaveStyle({ marginTop: '4px' });
+  });
+
+  it('keeps the card list spacing of a table without mobileCardActions', () => {
+    renderCards({ renderer: (r) => <span>card-{r.name}</span> });
+    expect(screen.getByTestId('data-table-cards')).toHaveStyle({ gap: '8px' });
+  });
+
+  it.each([
+    ['an empty fragment', () => <></>],
+    ['an empty array', () => []],
+    ['a fragment of falsy children', () => <>{false}{null}</>],
+  ])('renders no actions container for %s', (_label, actions: () => ReactNode) => {
+    renderCards({ renderer: (r) => <span>card-{r.name}</span>, actions });
+    expect(screen.queryByTestId('data-table-row-actions')).toBeNull();
   });
 
   it('renders mobileCardActions beside the card, outside its link, and stays silent', async () => {

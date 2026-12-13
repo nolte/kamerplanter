@@ -355,7 +355,7 @@ export default function SuccessionPlanListPage() {
         )}
         // The row actions sit beside the card, not inside it: the card itself is the link that opens
         // the plan, and a button inside a link is invalid nested interactive content (#3276).
-        // UI-NFR-001 R-011: 48x48px minimum touch target on mobile.
+        // The DataTable actions container gives each Button its 48px touch target (UI-NFR-001 R-011).
         mobileCardActions={(p) => (
           <>
             <Button
@@ -363,14 +363,13 @@ export default function SuccessionPlanListPage() {
               onClick={() => handleGenerate(p)}
               disabled={generating === p.key}
               data-testid={`generate-runs-mobile-${p.key}`}
-              sx={{ minHeight: 48 }}
             >
               {t('pages.successionPlans.generateRuns')}
             </Button>
             <Button
               startIcon={<EditIcon />}
               onClick={() => handleEdit(p)}
-              sx={{ minHeight: 48 }}
+              data-testid={`edit-plan-mobile-${p.key}`}
             >
               {t('common.edit')}
             </Button>
@@ -379,7 +378,6 @@ export default function SuccessionPlanListPage() {
                 color="error"
                 startIcon={<DeleteIcon />}
                 onClick={() => setDeleteKey(p.key)}
-                sx={{ minHeight: 48 }}
                 data-testid="succession-plan-card-delete-button"
               >
                 {t('common.delete')}

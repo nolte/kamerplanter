@@ -170,6 +170,16 @@ const FORM_MAX_WIDTH = 1280;
 /** Reading-column max width for prose textareas (UI-NFR-008 R-054, ~70-80 chars). */
 const READING_COL_MAX = 760;
 
+/**
+ * A task action button (start / complete / skip): a 48px touch target below `sm`, where the active tasks
+ * table shows cards with the actions beside them (UI-NFR-001 R-011); 40px in the dense desktop column.
+ * Set on the button itself, not left to the actions container's selector specificity (#3276).
+ */
+const TASK_ACTION_BUTTON_SX = {
+  minWidth: { xs: 48, sm: 40 },
+  minHeight: { xs: 48, sm: 40 },
+} as const;
+
 
 export default function PlantInstanceDetailPage() {
   const { key } = useParams<{ key: string }>();
@@ -1252,7 +1262,10 @@ export default function PlantInstanceDetailPage() {
   };
 
   // Per-row action trio for the active tasks table + beside the mobile cards
-  // (``mobileCardActions``, which also raises each to a 48px touch target). Gated by status
+  // (``mobileCardActions``). Below the table's mobile breakpoint (``sm``, the DataTable default)
+  // each button is a 48px touch target and the three are spaced apart, so a tap meant for
+  // "complete" cannot land on "skip" (UI-NFR-001 R-011); the desktop column keeps its dense
+  // 40px buttons without a gap. Gated by status
   // exactly like the task queue (``isActionable``): start ▶ only for a pending row;
   // complete ✓ and skip ⏭ for any active (pending / in_progress) row. Archived rows
   // (completed / skipped / cancelled) are non-actionable and render no actions.
@@ -1265,7 +1278,7 @@ export default function PlantInstanceDetailPage() {
     const isLoading = taskActionLoading === row.key;
     return (
       <Box
-        sx={{ display: 'flex', alignItems: 'center', gap: 0 }}
+        sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 0 } }}
         onClick={(e) => e.stopPropagation()}
       >
         {isPending && (
@@ -1277,7 +1290,7 @@ export default function PlantInstanceDetailPage() {
                 disabled={isLoading}
                 aria-label={t('pages.tasks.startTask')}
                 data-testid={`task-start-${row.key}`}
-                sx={{ minWidth: 40, minHeight: 40 }}
+                sx={TASK_ACTION_BUTTON_SX}
               >
                 {isLoading ? <CircularProgress size={16} color="inherit" /> : <PlayArrowIcon fontSize="small" />}
               </IconButton>
@@ -1293,7 +1306,7 @@ export default function PlantInstanceDetailPage() {
               disabled={isLoading}
               aria-label={t('pages.tasks.completeTask')}
               data-testid={`task-complete-${row.key}`}
-              sx={{ minWidth: 40, minHeight: 40 }}
+              sx={TASK_ACTION_BUTTON_SX}
             >
               {isLoading
                 ? <CircularProgress size={16} color="inherit" data-testid={`task-complete-${row.key}-spinner`} />
@@ -1309,7 +1322,7 @@ export default function PlantInstanceDetailPage() {
               disabled={isLoading}
               aria-label={t('pages.tasks.skipTask')}
               data-testid={`task-skip-${row.key}`}
-              sx={{ minWidth: 40, minHeight: 40 }}
+              sx={TASK_ACTION_BUTTON_SX}
             >
               {isLoading ? <CircularProgress size={16} color="inherit" /> : <SkipNextIcon fontSize="small" />}
             </IconButton>

@@ -166,11 +166,26 @@ describe('PlantInstanceDetailPage — task cards at mobile width', () => {
       expect(card).not.toContainElement(action);
     }
     expect(card.querySelector('button')).toBeNull();
-    // The card link's name is the task, not the action labels.
-    const name = card.textContent ?? '';
-    for (const key of ['pages.tasks.startTask', 'pages.tasks.completeTask', 'pages.tasks.skipTask']) {
-      expect(name).not.toContain(i18n.t(key));
-    }
+    // The card link's accessible name is the task's card content alone; no action label is folded in.
+    // (The icon buttons are named by aria-label, which textContent never showed — so assert the name.)
+    // The relative due date moves with the clock, so it is read from the card's own subtitle.
+    const expectedName = [
+      'Water basil',
+      within(card).getByTestId('card-subtitle').textContent,
+      i18n.t('enums.taskStatus.pending'),
+      i18n.t('enums.taskCategory.care_reminder'),
+      // MobileCard renders a field's label and value as adjacent inline spans: no space between them.
+      `${i18n.t('pages.tasks.priority')}${i18n.t('enums.taskPriority.medium')}`,
+    ].join(' ');
+    expect(within(section).getByRole('link', { name: expectedName })).toBe(card);
+
+    // The actions are a group named by their card, so "complete" is announced with its task.
+    const group = within(section).getByRole('group', { name: expectedName });
+    const complete = within(section).getByTestId('task-complete-active-1');
+    expect(group).toContainElement(complete);
+    // On mobile each button is a 48px touch target (UI-NFR-001 R-011). (The breakpoint-scoped gap
+    // between them sits in an @media rule, which jsdom does not apply; it is not asserted here.)
+    expect(complete).toHaveStyle({ minWidth: '48px', minHeight: '48px' });
   });
 
   it('keys the status chip of an archived task card as well', async () => {

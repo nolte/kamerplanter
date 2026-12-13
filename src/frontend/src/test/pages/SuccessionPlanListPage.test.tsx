@@ -326,8 +326,17 @@ describe('SuccessionPlanListPage', () => {
       }
       // The actions still exist, one set beside each card.
       const firstCard = screen.getAllByTestId('data-table-row')[0];
-      const generate = screen.getByTestId(`generate-runs-mobile-${firstCard.getAttribute('data-row-key')}`);
+      const key = firstCard.getAttribute('data-row-key');
+      const generate = screen.getByTestId(`generate-runs-mobile-${key}`);
       expect(firstCard).not.toContainElement(generate);
+      // Each mobile action has its own hook; the edit action is keyed like the generate action.
+      const edit = screen.getByTestId(`edit-plan-mobile-${key}`);
+      expect(edit).toHaveTextContent(i18n.t('common.edit'));
+      expect(firstCard).not.toContainElement(edit);
+      // The actions are a group named by their plan's card, so each row's "Edit" is told apart.
+      const group = screen.getAllByRole('group').find((g) => g.contains(edit));
+      expect(group).toHaveAttribute('aria-labelledby', firstCard.id);
+      expect(firstCard.id).not.toBe('');
     });
   });
 
