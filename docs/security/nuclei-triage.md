@@ -6,11 +6,11 @@ This page is the operational playbook for findings produced by the Nuclei DAST s
 
 | Source | Trigger | First responder |
 |---|---|---|
-| Post-merge workflow (`security-nuclei-postmerge.yml`) | Push to `develop`; on demand per `workflow_dispatch -f pull_request=<n>` | Author of the merged change |
+| Post-merge workflow (`security-nuclei-postmerge.yml`) | Push to `develop`; on demand per `workflow_dispatch -f pull_request=<n>` from any branch but `develop` | Author of the merged change |
 | Nightly workflow (Phase 2B) | Cron `0 0 * * *` against staging | Rotating security owner |
 | Local run via `scripts/security/nuclei-local.sh` | Manual | Whoever invoked it |
 
-The post-merge workflow uploads SARIF only on push runs. A dispatched scan of a pull request uploads none: its verdict is the run's own red/green and its `nuclei-scan-results-<label>` artefact (#3282). The nightly workflow additionally opens a GitHub Issue per `High` / `Critical` finding with the labels `security`, `nuclei`, and `severity-{critical,high,medium,low}`.
+The post-merge workflow uploads SARIF only on push runs. A dispatched scan of a pull request uploads none: its verdict is the run's own red/green and its `nuclei-scan-results-<label>` artefact (#3282). A dispatch that names a pull request on `develop` or a tag is refused with a red run: the pull request's code would run with write access to `develop`'s Actions cache (#3289). The nightly workflow additionally opens a GitHub Issue per `High` / `Critical` finding with the labels `security`, `nuclei`, and `severity-{critical,high,medium,low}`.
 
 ## Severity matrix
 

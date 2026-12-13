@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: Nuclei (ProjectDiscovery), GitHub Actions, SARIF, OpenAPI
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.10
+Version: 1.11
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, nuclei, vulnerability-scanning, cve, misconfiguration, exposures, ci-gate, sarif]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.11 | 2026-12-13 | §4.1: Ein Dispatch-Scan mit Pull-Request-Nummer läuft nicht mehr auf `develop` oder einem Tag: Job-`if:` plus sichtbarer Abbruch, Aufruf mit `--ref <branch>` statt `--ref develop` (Betreiberentscheidung 2026-12-13, #3289). Bis dahin konnte Code aus dem Pull Request über das Cache-Token des Jobs Einträge im Actions-Cache-Scope von `develop` hinterlegen, die Veröffentlichungs- und Testläufe wiederherstellen — abgeleitet aus der dokumentierten Plattformregel, nicht gemessen. Veröffentlichung (`docker-publish.yml`, `release-publish.yml`) ohne Actions-Cache; Guard-Regeln `untrusted-checkout-default-branch-cache` und `publishing-job-restores-actions-cache`. |
 | 1.10 | 2026-12-13 | §4.1/§4.3: Ein per `workflow_dispatch` mit Pull-Request-Nummer gestarteter Scan lädt **kein SARIF** mehr nach Code Scanning hoch — `report-findings` läuft nur bei `push` —, meldet sich bei Docker Hub nicht an und lehnt eine Nummer ab, die nicht nur aus Ziffern besteht (Betreiberentscheidung 2026-12-13, #3282). Bis dahin ersetzte der Upload die Analyse der Start-Ref (`develop`) mit SARIF, das Code aus dem Pull Request geschrieben hatte. Restpfad über das weiterhin referenzierte `DOCKERHUB_TOKEN` dokumentiert und akzeptiert. Die Aussage aus v1.5, die leeren SARIF-Dateien „nur bei `push`“ schützten die Alerts der Start-Ref, ist zurückgenommen: Die Prüfung läuft in Skripten aus dem Pull Request. |
 | 1.9 | 2026-12-12 | §4.1/§4.3: Der erste Lauf mit `-rate-limit 120` ist eingetragen (49033205002): 108 814 Anfragen, keine Fehler, 15:17 Minuten; die Liveness-Probe antwortete durchgehend in höchstens 0,40 Sekunden (#3284). |
 | 1.8 | 2026-12-12 | §4.3: Der schnelle OpenAPI-Durchgang läuft mit `-rate-limit 120` statt 300. Die Aufzeichnung der Backend-Sicht (Lauf 49022853524) zeigt: Das Backend des Scan-Stacks ist die Grenze des Durchgangs (ein Prozess, ein Kern, rund 260 bis 277 bediente Anfragen pro Sekunde), die Rate von 300 wurde nie erreicht; ohne bindende Rate hält Nuclei früh im Durchgang mehr Anfragen offen, als das Backend in 10 Sekunden abarbeitet, und sie warten **vor** der Anwendung bis in das Timeout (3 394 bis 19 211 unbeantwortete Proben je Lauf). Ein fertiger Scan, bei dem mehr als 1 % der gezählten Anfragen Fehler waren, sagt das in einer Warnung. Die Aussage aus v1.7, die Zahl gleichzeitiger Anfragen erkläre die Timeouts nicht, ist zurückgenommen: Der lokale Stub war nie überlastet (#3284). |
@@ -294,7 +295,7 @@ löst einen Nuclei-Scan mit dem schnellen Profil aus
 Checkout-Schritt löst daraus `refs/pull/<n>/merge` auf:
 
 ```bash
-gh workflow run security-nuclei-postmerge.yml --ref develop -f pull_request=<nummer>
+gh workflow run security-nuclei-postmerge.yml --ref <branch> -f pull_request=<nummer>
 ```
 
 Das ist der vorgesehene Weg für Änderungen an genau der Oberfläche, die die
@@ -308,7 +309,8 @@ Compose-Dateien. Deshalb gilt für ihn:
 - **Kein SARIF-Upload.** Der Job `report-findings` läuft nur bei `push`
   (`if: always() && github.event_name == 'push'` auf Job-Ebene). Ein Upload
   ersetzt die Code-Scanning-Analyse der Ref, von der der Lauf gestartet wurde
-  — beim Aufruf oben also `refs/heads/develop` —, und die SARIF-Dateien hat
+  — beim bis #3289 dokumentierten Aufruf mit `--ref develop` also
+  `refs/heads/develop` —, und die SARIF-Dateien hat
   Code aus dem Pull Request geschrieben. Bis #3282 lief der Upload auch beim
   Dispatch; ein Pull Request konnte so die Alerts von `develop` schließen oder
   erfinden. Sein Urteil zeigt ein Dispatch-Scan jetzt nur noch über Rot/Grün
@@ -322,6 +324,44 @@ Compose-Dateien. Deshalb gilt für ihn:
 - **Nur Ziffern als Nummer.** Der erste Schritt des Jobs lehnt eine nicht leere
   Eingabe ab, die nicht `^[0-9]+$` entspricht, bevor der Checkout daraus eine
   Ref baut.
+- **Nicht auf `develop` und nicht auf einem Tag** (Betreiberentscheidung
+  2026-12-13, #3289). Ein Lauf schreibt Actions-Cache-Einträge in den Scope der
+  Ref, von der er gestartet wurde; `workflow_dispatch` darf den Scope des
+  Default-Branch schreiben, und jede Ref liest diesen Scope (GitHub-Doku
+  „Dependency caching“, Abschnitte „Restrictions for accessing a cache“ und
+  „Cache access for low-trust workflow triggers“). Die Composite Action
+  `./.github/actions/ephemeral-stack` kommt aus dem ausgecheckten Pull Request
+  und kann jede Action einbinden, die das Cache-Token des Jobs erhält — etwa
+  `actions/cache/save`. Bei `--ref develop` konnte ein Pull Request so Einträge
+  hinterlegen, die `docker-publish.yml`, `release-publish.yml` und jedes
+  `setup-uv` mit Cache auf `develop` und in Pull Requests wiederherstellten.
+  Gemessen wurde das nicht; es folgt aus der dokumentierten Plattformregel und
+  dem Workflow-Code. Der Scan-Job trägt deshalb ein Job-`if:`, das einen
+  genannten Pull Request nur auf einem anderen Branch als dem Default-Branch
+  zulässt; der Job `refuse-default-branch-dispatch` macht den Abbruch als roten
+  Lauf sichtbar. Einen Cache, den ein anderer Branch schreibt, lesen nur Läufe
+  dieses Branches. Für den Aufruf heißt das: `<branch>` ist der Head-Branch des
+  Pull Requests, wenn er in diesem Repository liegt, sonst ein Branch
+  `scan/dispatch` auf dem Stand von `develop`. Code aus einem Fork **darf nicht**
+  auf einen Branch dieses Repositorys geschoben werden, um ihn zu scannen: Ein
+  Branch-Push startet `backend-guards.yml`, das Secrets liest. Der Dispatch
+  verwendet die Workflow-Datei von `<branch>`.
+  `scripts/check_untrusted_checkout_permissions.py` (Regel
+  `untrusted-checkout-default-branch-cache`) erzwingt das Job-`if:`.
+
+> **Kein Actions-Cache beim Veröffentlichen (Betreiberentscheidung 2026-12-13,
+> #3289).** Unabhängig vom Dispatch-Pfad kann jeder Code, der in einem Lauf auf
+> `develop` läuft, Einträge im Cache-Scope von `develop` hinterlegen. Die acht
+> Image-Builds in `docker-publish.yml` und der Release-Lauf in
+> `release-publish.yml` nutzen deshalb keinen Actions-Cache mehr (`type=gha`
+> entfernt, `setup-uv` mit `enable-cache: false` — der Standard `auto` cacht auf
+> GitHub-gehosteten Runnern auch bei `workflow_dispatch`). Kosten: kalte Builds,
+> Dauer nicht gemessen. Die Regel `publishing-job-restores-actions-cache` in
+> `scripts/check_untrusted_checkout_permissions.py` lehnt einen Cache in jedem
+> Job ab, der etwas veröffentlichen darf (Schreibrecht auf `contents`,
+> `packages`, `attestations`, `id-token`, `deployments` oder `pages`; ein
+> Berichtsrecht wie `checks: write` zählt nicht). Nicht erreichbar für die
+> Prüfung: wiederverwendbare Workflows (`uses:` auf Job-Ebene).
 
 > **Restpfad, bewusst akzeptiert (Betreiberentscheidung 2026-12-13, #3282) —
 > abgeleitet, nicht gemessen.** Das Überspringen des Login-Schritts entfernt,
