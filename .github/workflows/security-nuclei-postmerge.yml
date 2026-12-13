@@ -73,6 +73,25 @@ name: Security — Nuclei Post-Merge Scan
 #     gh workflow run security-nuclei-postmerge.yml --ref develop \
 #       -f pull_request=<number>
 #
+# WHAT SUCH A DISPATCH DOES NOT DO (#3282, operator decision 2026-12-13). The
+# scan job then builds and runs code from the pull request, so nothing it
+# produces and nothing it can reach may carry the trust of the ref the dispatch
+# was started from:
+#
+#   * NO SARIF REACHES CODE SCANNING. `report-findings` runs on a push only. An
+#     upload replaces the analysis of the ref the run was started from — for
+#     the invocation above that is `refs/heads/develop` — and the SARIF was
+#     written by scripts from the pull-request tree, so a pull request could
+#     close or fabricate `develop`'s alerts. Until #3282 the three uploads ran
+#     on a dispatch too. A dispatched scan publishes its verdict through the
+#     run's own red or green ("Fail on High/Critical findings") and its
+#     artefact `nuclei-scan-results-pr<n>-<sha>`, and through nothing else.
+#   * NO DOCKER HUB LOGIN. The login step runs only when no pull request is
+#     named; the dispatched scan pulls its images anonymously. See the step for
+#     what that costs and for the path that stays open.
+#   * NO INPUT THAT IS NOT A NUMBER. The first step refuses anything but digits
+#     before the checkout turns the input into a ref.
+#
 # The `security-scan` label now exists and is declared in `.github/settings.yml`,
 # but it is a TRIAGE MARKER ONLY and triggers nothing — see the matching
 # paragraph in `security-zap-postmerge.yml` for why the invocation belongs
@@ -145,7 +164,8 @@ name: Security — Nuclei Post-Merge Scan
 #   2. Each scan runs under `scripts/security/run-nuclei-bounded.sh`, with a
 #      budget in seconds. A scan that overruns FAILS ITS STEP with a sentence
 #      saying how far it got; the `always()` steps still run, the artefacts are
-#      uploaded, the HTTP-surface SARIF still reaches Code Scanning, and the run
+#      uploaded, the HTTP-surface SARIF still reaches Code Scanning (on a push;
+#      a dispatch uploads none, #3282), and the run
 #      ends `failure` — never again `cancelled`, which is what a superseded run
 #      looks like. One consequence is accepted, not overlooked: when the HTTP
 #      scan fails, the fixture seeding after it (no `always()`) is skipped and
@@ -276,7 +296,14 @@ jobs:
     # `if:` on a single step was the whole distance between the untrusted tree
     # and a writable token. Both writes now live in `report-findings` below,
     # which checks out this workflow's own trusted ref and never the pull
-    # request's, so the permissions and the tree never share a runner.
+    # request's, so the permissions and the tree never share a runner. And
+    # since #3282 that job does not run on a dispatch at all: separating the
+    # token from the tree was not enough, because the SARIF it uploaded was
+    # written by the tree.
+    #
+    # One credential is still referenced here: `secrets.DOCKERHUB_TOKEN`, in
+    # the login step, which runs only when no pull request is named. Its
+    # comment states what that gate does and does not close.
     permissions:
       contents: read
     outputs:
@@ -307,8 +334,57 @@ jobs:
     timeout-minutes: 55
 
     steps:
+      # FIRST, BEFORE ANYTHING READS THE INPUT AS A REF (#3282). The dispatch
+      # input is free text. Unchecked it went into the checkout's `ref:`
+      # (`format('refs/pull/{0}/merge', …)`), into `$GITHUB_OUTPUT` through the
+      # scan-target step — where a newline would set further outputs — and
+      # into the artefact name. Checking it in the scan-target step would come
+      # too late: that step runs after the checkout has already resolved the
+      # raw value. So this step comes first and is the only one that reads the
+      # input before it is known to be digits. It reads no secret and no tree.
+      # The value is never echoed back: a refused input is not printed into
+      # the log, where a `::` line would be read as a workflow command.
+      #
+      # What it cannot reach: the workflow-level `concurrency.group` is
+      # evaluated before any step and still embeds the raw input. That is a
+      # queue key, not a ref or an output; a malformed one can only serialise
+      # or not serialise two runs, and this step then fails the run anyway.
+      - name: Refuse a pull-request input that is not a number
+        env:
+          PR_NUMBER: ${{ github.event.inputs.pull_request }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$PR_NUMBER" && ! "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error title=Invalid pull_request input::The dispatch input pull_request must be a pull-request number (digits only) or empty. Nothing was checked out."
+            exit 1
+          fi
+
+      # NOT ON A DISPATCH THAT NAMES A PULL REQUEST (#3282, operator decision
+      # 2026-12-13). This step used to carry `if:
+      # github.event.pull_request.head.repo.fork != true` — constantly true in
+      # a workflow without a `pull_request` trigger, so the credential was
+      # written into the runner's Docker config and the job then checked out
+      # `refs/pull/<n>/merge` and ran that tree's composite action and scripts
+      # beside it. On a push the input is null, which compares equal to `''`,
+      # so push runs still log in.
+      #
+      # Consequence: a dispatched pull-request scan pulls its images from Docker
+      # Hub ANONYMOUSLY and may run into Docker Hub's anonymous pull limit. Not
+      # measured; a dispatch that fails on a pull is the symptom to look for.
+      #
+      # RESIDUAL PATH, ACCEPTED (operator decision 2026-12-13, #3282) — derived,
+      # not measured. Skipping the step removes what it would leave behind, the
+      # Docker config entry. It does not remove the reference: the job still
+      # names `secrets.DOCKERHUB_TOKEN`, and the runner may receive the value of
+      # every secret its job references before any step is evaluated. Code from
+      # the pull request runs on that runner with passwordless sudo and could in
+      # principle read the value out of the runner process. Triggering the path
+      # needs `actions: write`. Closing it would mean a scan job that references
+      # no secret at all; that was declined.
+      # `scripts/check_untrusted_checkout_permissions.py` enforces the skip and
+      # says the same in its docstring.
       - name: Log in to Docker Hub
-        if: github.event.pull_request.head.repo.fork != true
+        if: github.event.inputs.pull_request == ''
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
@@ -336,7 +412,8 @@ jobs:
           PR_NUMBER: ${{ github.event.inputs.pull_request }}
         # The artefact used to be named after `github.sha`, which on a dispatch
         # is the tip of the ref the dispatch started from — NOT the commit that
-        # was scanned. Resolve it from the checkout instead.
+        # was scanned. Resolve it from the checkout instead. `PR_NUMBER` is
+        # digits or empty here — the first step refused anything else (#3282).
         run: |
           set -euo pipefail
           sha="$(git rev-parse HEAD)"
@@ -634,10 +711,17 @@ jobs:
         # that FINISHED (exit 0, in budget, floor met) and matched nothing
         # therefore uploads a zero-result SARIF — which is also what closes the
         # false `time-based-sqli` alerts the single pass left under
-        # `nuclei-pr-openapi`. A stopped pass gets none; see the runner. ONLY
-        # ON A PUSH: a dispatched scan of a pull request uploads against the
-        # ref it was dispatched from, and a clean scan of unmerged code must
-        # not close alerts of the branch that does not have that code yet.
+        # `nuclei-pr-openapi`. A stopped pass gets none; see the runner.
+        #
+        # The `EVENT_NAME == push` test below is NOT the security boundary,
+        # and must not be read as one. On a dispatch that names a pull request
+        # this step runs scripts from the pull-request tree, which can write any
+        # SARIF they like whatever arguments they are handed. What keeps a
+        # dispatched scan's SARIF out of Code Scanning is the job gate on
+        # `report-findings` (push only, #3282): on a dispatch nothing uploads.
+        # The test here only keeps a push run's semantics explicit — the
+        # synthesised zero-result file exists for a push, whose upload closes
+        # the alerts of the commit that was really scanned.
         #
         # THE FAST PASS (#3269): everything except the time-based templates,
         # which `-exclude-id` leaves to the step below. An empty id set would
@@ -860,9 +944,10 @@ jobs:
       # leaves no SARIF behind. So the flag is passed only when the scan step
       # itself succeeded; otherwise nothing is uploaded for the HTTP surface and
       # its alerts stay as the last finished scan left them. And only on a
-      # push, for the reason given on the OpenAPI passes: a clean dispatched
-      # scan of a pull request must not close the alerts of the ref it was
-      # dispatched from.
+      # push — which, as on the OpenAPI passes, keeps a push run's semantics
+      # and is no security boundary: on a dispatch the script comes from the
+      # pull-request tree. That no dispatched SARIF reaches Code Scanning is
+      # held by the job gate on `report-findings` (#3282).
       #
       # The template floor is 100, not the nightly's 1000, and the difference is
       # not an oversight. The nightly's 1000 is anchored on a measured 5902 for
@@ -972,9 +1057,28 @@ jobs:
 
   # ── The writes live here, and nothing untrusted does (#1614) ───────────
   # This job holds `security-events: write` and `issues: write`. Its only
-  # checkout is this workflow's OWN ref — the branch the push landed on, or
-  # the ref the dispatch was started from — never `refs/pull/<n>/merge`. The
-  # pull-request tree the scan job resolved does not exist on this runner.
+  # checkout is this workflow's OWN ref — the branch the push landed on — never
+  # `refs/pull/<n>/merge`. The pull-request tree the scan job resolved does not
+  # exist on this runner.
+  #
+  # PUSH ONLY, AT THE JOB (#3282, operator decision 2026-12-13), mirroring
+  # `report-findings` in `security-zap-postmerge.yml`. Keeping the tree off
+  # this runner was not enough: the SARIF this job uploads was WRITTEN by the
+  # scan job, and on a dispatch that names a pull request the scan job runs
+  # that pull request's scripts. An upload replaces the Code Scanning analysis
+  # of the ref the run was started from — `refs/heads/develop` for the
+  # documented `gh workflow run … --ref develop -f pull_request=<n>` — so the
+  # three uploads below, gated only on `always() && hashFiles(...)`, let a
+  # pull request close or fabricate `develop`'s alerts. The gate sits on the
+  # JOB and on no step, so a step added later cannot be forgotten.
+  #
+  # Consequence: a dispatched scan publishes its verdict through the run's own
+  # red or green and its artefact `nuclei-scan-results-<label>`, no longer
+  # through Code Scanning. Nothing else depended on this job on a dispatch:
+  # no job `needs` it, and its issue step was push-only already. A dispatch
+  # WITHOUT a pull request scans the dispatch ref's own code and loses its
+  # upload too — accepted for one gate that cannot be misread; Code Scanning
+  # for `develop` is fed by its push runs.
   #
   # Why it checks out at all: `github/codeql-action/upload-sarif` resolves a
   # source root from the workspace. The Nuclei SARIF describes URLs on the
@@ -1000,7 +1104,7 @@ jobs:
   report-findings:
     name: Publish SARIF and open issues
     needs: nuclei-scan
-    if: always()
+    if: always() && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

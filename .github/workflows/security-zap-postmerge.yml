@@ -59,6 +59,22 @@ name: Security — ZAP Post-Merge Scans
 ##     gh workflow run security-zap-postmerge.yml --ref develop \
 ##       -f pull_request=<number>
 ##
+## WHAT SUCH A DISPATCH DOES NOT DO (#3282, operator decision 2026-12-13). The
+## scan job then runs code from the pull request — its composite action, its
+## `zap_gate.py`, its compose files — so:
+##
+##   * it uploads NO SARIF. This lane never has; the sentence is here because
+##     the Nuclei sibling did until #3282, on a dispatch, under the ref the
+##     dispatch started from.
+##   * it opens NO issue. `report-findings` runs on a push only. The verdict of
+##     a dispatched scan is the run's own red or green and its artefact
+##     `zap-scan-reports-pr<n>-<sha>`.
+##   * it does NOT log in to Docker Hub. The login step runs only when no pull
+##     request is named; the images are pulled anonymously. See the step for
+##     what that costs and for the path that stays open.
+##   * it accepts NO input that is not a number. The first step refuses
+##     anything but digits before the checkout turns the input into a ref.
+##
 ## The `security-scan` label now exists and is declared in `.github/settings.yml`,
 ## but it is a TRIAGE MARKER ONLY: it records that a pull request was scanned or
 ## wants scanning, and it triggers nothing. Deliberately so — applying a label
@@ -170,6 +186,10 @@ jobs:
     # token. The write now lives in `report-findings` below, which never
     # checks out pull-request code, so the permission and the tree no longer
     # share a runner at all.
+    #
+    # One credential is still referenced here: `secrets.DOCKERHUB_TOKEN`, in
+    # the login step, which since #3282 runs only when no pull request is
+    # named. Its comment states what that gate does and does not close.
     permissions:
       contents: read
     outputs:
@@ -207,8 +227,59 @@ jobs:
       # renovate: datasource=docker depName=curlimages/curl
       CURL_IMAGE: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
     steps:
+      # FIRST, BEFORE ANYTHING READS THE INPUT AS A REF (#3282). The dispatch
+      # input is free text. Unchecked it went into the checkout's `ref:`
+      # (`format('refs/pull/{0}/merge', …)`), into `$GITHUB_OUTPUT` through the
+      # scan-target step — where a newline would set further outputs — and
+      # into the artefact name. Checking it in the scan-target step would come
+      # too late: that step runs after the checkout has already resolved the
+      # raw value. So this step comes first and is the only one that reads the
+      # input before it is known to be digits. It reads no secret and no tree.
+      # The value is never echoed back: a refused input is not printed into
+      # the log, where a `::` line would be read as a workflow command.
+      #
+      # What it cannot reach: the workflow-level `concurrency.group` is
+      # evaluated before any step and still embeds the raw input. That is a
+      # queue key, not a ref or an output; a malformed one can only serialise
+      # or not serialise two runs, and this step then fails the run anyway.
+      - name: Refuse a pull-request input that is not a number
+        env:
+          PR_NUMBER: ${{ github.event.inputs.pull_request }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$PR_NUMBER" && ! "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error title=Invalid pull_request input::The dispatch input pull_request must be a pull-request number (digits only) or empty. Nothing was checked out."
+            exit 1
+          fi
+
+      # NOT ON A DISPATCH THAT NAMES A PULL REQUEST (#3282, operator decision
+      # 2026-12-13). This step used to carry `if:
+      # github.event.pull_request.head.repo.fork != true` — constantly true in
+      # a workflow without a `pull_request` trigger, so the credential was
+      # written into the runner's Docker config and the job then checked out
+      # `refs/pull/<n>/merge` and ran that tree's composite action and scripts
+      # beside it. On a push the input is null, which compares equal to `''`,
+      # so push runs still log in.
+      #
+      # Consequence: a dispatched pull-request scan pulls its images from Docker
+      # Hub ANONYMOUSLY and may run into Docker Hub's anonymous pull limit. Not
+      # measured; a dispatch that fails on a pull is the symptom to look for.
+      # `ZAP_IMAGE` comes from GHCR and is not affected; `CURL_IMAGE` has no
+      # registry prefix and therefore resolves to Docker Hub.
+      #
+      # RESIDUAL PATH, ACCEPTED (operator decision 2026-12-13, #3282) — derived,
+      # not measured. Skipping the step removes what it would leave behind, the
+      # Docker config entry. It does not remove the reference: the job still
+      # names `secrets.DOCKERHUB_TOKEN`, and the runner may receive the value of
+      # every secret its job references before any step is evaluated. Code from
+      # the pull request runs on that runner with passwordless sudo and could in
+      # principle read the value out of the runner process. Triggering the path
+      # needs `actions: write`. Closing it would mean a scan job that references
+      # no secret at all; that was declined.
+      # `scripts/check_untrusted_checkout_permissions.py` enforces the skip and
+      # says the same in its docstring.
       - name: Log in to Docker Hub
-        if: github.event.pull_request.head.repo.fork != true
+        if: github.event.inputs.pull_request == ''
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
@@ -235,7 +306,8 @@ jobs:
           PR_NUMBER: ${{ github.event.inputs.pull_request }}
         # The artefact used to be named after `github.sha`, which on a dispatch
         # is the tip of the ref the dispatch started from — NOT the commit that
-        # was scanned. Resolve it from the checkout instead.
+        # was scanned. Resolve it from the checkout instead. `PR_NUMBER` is
+        # digits or empty here — the first step refused anything else (#3282).
         run: |
           set -euo pipefail
           sha="$(git rev-parse HEAD)"
@@ -414,7 +486,10 @@ jobs:
     needs: zap-scan
     # Same gate as the step carried before the split, unchanged: only the
     # post-merge (push) lane files issues. On a dispatch the failing scan job
-    # IS the channel.
+    # IS the channel. It is also what keeps this job's token away from
+    # anything a dispatched scan of a pull request produced: on a dispatch the
+    # artefact holds verdicts written by that pull request's `zap_gate.py`.
+    # `security-nuclei-postmerge.yml` adopted the same job gate in #3282.
     if: always() && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
