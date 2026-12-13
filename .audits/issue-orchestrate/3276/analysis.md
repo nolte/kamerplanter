@@ -122,14 +122,32 @@ P2 ; P3 (voneinander unabhängig, sequenziell dispatchen — gemeinsamer Tree) �
 
 1. **§1 (blockiert P1):** UI-NFR-005 R-024/R-026 und der Vermerk „Beabsichtigt — nicht reparieren (Review #3018)" verlangen ausdrücklich, dass die vier festen Ziele die Modul-Sichtbarkeit ignorieren; die Diagnose in #3276 widerspricht dieser Spec. **A** — Spec gilt, §1 als by-design begründen (kein Code); **B** — Spec ändern (R-024/R-026 + Vermerk), dann filtern. Bei B: bleibt die Lücke leer (3 Ziele + „Mehr") oder rückt ein Ersatz nach?
 
+## Gate decision (operator, 2026-12-13)
+
+§1 variant A (spec holds, by design, no code); §2 and §3 approved; §4–§6 stay open in the issue (PR uses `Refs #3276`); requirements-elicit override; class `bug`.
+
 ## Findings
 
 | Finding | Source | Outcome | Reproduction | Issue |
 |---|---|---|---|---|
-| §1 widerspricht UI-NFR-005 R-024/R-026 (by design) | acquire / measurement | open question 1 | `spec/ui-nfr/UI-NFR-005_Navigation.md:87,89,99-100` | #3276 |
-| Zweite Instanz der §2-Klasse: aktive Aufgaben in PlantInstanceDetailPage | class sweep | in P2 aufgenommen | `PlantInstanceDetailPage.tsx:2787-2797,1260` | #3276 |
-| §3 reproduziert (vorher vermutet) | component test | in P3 | Scratchpad-Repro: 1 failed / Gegenprobe 1 passed | #3276 |
+| §1 contradicts UI-NFR-005 R-024/R-026 | acquire | by design (gate 2026-12-13, variant A) | `spec/ui-nfr/UI-NFR-005_Navigation.md:87,89,99-100` | #3276 |
+| CultivarListSection: delete IconButton inside the linked card | class sweep (P2) | fixed directly | guard hit `CultivarListSection.tsx:131`; falsification red | none |
+| Task actions 40px on mobile | P2 specialist | fixed directly | `PlantInstanceDetailPage.tsx` ~:1278 `minHeight: 40` | none |
+| WateringLogListPage:57 / BotanicalFamilyListPage:82 content links inside the linked card | class sweep (P2) | accepted (marker `data-card-content-link`), named in the closeout | guard hits before marker | none |
+| E2E `delete_cultivar_at_index` addresses the mobile button wrongly | P2 specialist | fixed directly (eef8d7339, 8e9dd0cfe) | `tests/e2e/pages/species_detail_page.py:414` | none |
+| F-1, F-3, F-6, F-7/8, F-9, F-10, F-13, F-14 + UI review (spacing, task icons, JSDoc) | diff review @ eef8d7339 / UI review | fixed directly (a6daca4d0) | tests red before fix | none |
+| F-2 runtime check does not enforce | diff review @ eef8d7339 | dismissed (comment corrected; the static guard enforces) | — | none |
+| F-4 stale location backfill / F-11 test wait condition | diff review @ eef8d7339 | fixed directly (d4acd09a7) | 2 failed before fix | none |
+| F-5 skipLocationReset sticks | diff review @ eef8d7339 | dismissed (first later change is null→site, the clear branch does not apply) | code reading SuccessionPlanDialog.tsx | none |
+| R-1..R-7 (low/nit) | diff review @ d4acd09a7 | open, not reproduced (finding-triage (c)) | asserted | — |
+| MobileCard label/value without a space in the link name | P2 specialist | out of scope (a), low; named in the #3276 closeout comment | Testing Library name "…PrioritätMittel" | — |
 
 ## Dispatch log
 
-<!-- leer — Analysephase; Dispatch erst nach dem Gate. -->
+2026-12-13 P1 dropped — gate: variant A (by design, UI-NFR-005 R-024/R-026)
+2026-12-13 P2 dispatched to fullstack-developer — efeb28b03; 5 hits, 3 repaired, guard static + runtime, falsified
+2026-12-13 P3 dispatched to fullstack-developer — fix + tests verified by the lane (red/green), committed as d759c1c06
+2026-12-13 P2 review fixes dispatched to fullstack-developer — a6daca4d0
+2026-12-13 P3 review fixes dispatched to fullstack-developer — d4acd09a7
+2026-12-13 E2E helper + changelog inline — eef8d7339, 8e9dd0cfe, c4f3cd0c8, 358b3e149
+2026-12-13 P4: tsc/eslint/vitest (59 files, 908 tests)/pre-commit green; diff review @ eef8d7339 and @ d4acd09a7 (nolte-engineering:frontend-code-reviewer); UI review (frontend-usability-optimizer)
