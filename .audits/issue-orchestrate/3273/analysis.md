@@ -128,3 +128,22 @@ Review 2 — delta cf8fcf306..545312e3e (nolte-shared:cicd-pipeline-reviewer, se
 Proof: pytest proof set 550 passed / 6 deselected (lane, 545312e3e); guard + bounded + gate-integrity 85 passed (main, after 807c7a5e5); `pre-commit run --from-ref origin/develop --to-ref HEAD` rc=0 incl. actionlint (lane); the commit hooks of 807c7a5e5 passed.
 
 Class sweep: `git grep -n -e "-input-mode openapi" -- .github scripts` → 2 scans (postmerge fast + time-based), both repaired; nightly 0; nuclei `-var` 0. Guard: runtime reach check + `src/backend/tests/unit/guards/test_nuclei_openapi_scan_reaches_fixtures.py` + format/pin tripwire. Remainder: lane-inputs manifest (re-recorded by the lane-inputs bot), stale NFR-014 §4.3 example block (out of scope).
+
+### Measurement and later reviews (main session)
+
+Dispatch runs of `security-nuclei-postmerge.yml` on the branch (`pull_request=3295`):
+
+| Run | Head | Result | Fast pass | Time-based pass |
+|---|---|---|---|---|
+| 49154676008 | b9cf20273 | green | rate 120: 942/1200 s, 108971 req, 5719 err; 2632 tenant 2xx, probe 200 | 323 s, 0 err; 271 tenant 2xx |
+| 49158461390 | b9cf20273 | red | rate 120: budget overrun (107404 req, 12899 err); 2610 tenant 2xx | 329 s; 296 tenant 2xx |
+| 49163006923 | 85387215d | red | rate 75: 1462/1800 s, 0 err; 9 tenant 2xx, probe 403 — fuzzer `PATCH /tenants/{slug}` 200 renamed the fixture tenant (slug re-derived, tenant_service.py:641) | 0 tenant 2xx, probe 403 |
+| 49171961340 | 0e5974e4c | green | grower model: 1478/1800 s, 2 err; 2597 tenant 2xx, probe 200; DELETE /tenants 3×403 | 344 s, 0 err; 260 tenant 2xx, probe 200 |
+
+Operator decision 2026-12-13 after run 3: scan as `grower` in a tenant owned by a separate user (accepted loss: management/lead routes probed as refusals; residual `POST /tenants/{slug}/leave`, observed not secured).
+
+| Reviewed head | Reviewer | Findings | Resolution |
+|---|---|---|---|
+| 85387215d | nolte-shared:cicd-pipeline-reviewer | 0 blocking; M NFR "43 min" stale; L workflow header 120, not-yet-measured block; L step-timeout rule gap (pre-existing) | text fixed in 0e5974e4c; rule gap left (step limits hold with 18–35 s margin) |
+| 0e5974e4c | nolte-shared:cicd-pipeline-reviewer | 0 blocking; M1 probe_cause misdiagnosed leave as rename; M2 leave residual confirmed; L1 fail-open scopes; L3 trailing slash; L4 HTTPException; L5–L7 wording | all fixed in b5d95d89e (M1 falsified: 1–3 red); M2 recorded in NFR-014 |
+| 52e2f5f91 (delta b5d95d89e, 52e2f5f91) | nolte-shared:cicd-pipeline-reviewer | 0 blocking, 0 medium; L L4 untested; L founded-naming unasserted; L NFR run count; L/I wording; I `/api/v1/species/` slash in seed | fixed in 79f9b9759 (L4 falsified: 2 red); species slash left (works via 307 on GET, unchanged since the lane's seed) |
