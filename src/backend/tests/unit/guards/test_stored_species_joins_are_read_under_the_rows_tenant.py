@@ -33,8 +33,11 @@ literals — constants and f-strings, a placeholder rendered as ``{<expression>}
 so prose explaining a former defect can neither satisfy nor falsify a guard. A *gate* is a name assigned from a gate
 call (``readable_or_null``, ``readable_plan_or_null``, ``tenant_union_predicate``,
 ``tenant_union_with_grants_predicate``) with a constant ``doc_var`` — or an f-string built from such a name — found as
-:class:`ast.Assign` nodes; the f-string that *defines* a gate is not a query and is not scanned for raw reads. A query
-reads a join through its gate when the gate appears in the same literal as a ``{placeholder}`` after the join.
+:class:`ast.Assign` nodes. The f-string that *defines* a gate is still scanned: only the gate's own
+``(<doc> != null AND {gate} ? <doc> : null)`` form is exempt from the raw-read check. A query reads a join through its
+gate when the gate appears in the same literal as a ``{placeholder}`` after the join's ``LET``, inside the same
+parenthesised scope (subquery) and before the next ``LET`` of that name - one gate covers one join. AQL keywords are
+matched case-insensitively. A listed site is bound to the function holding its query and to a count of dereferences.
 
 What this does not see: a species handle built through a bind variable whose name does not say ``species`` from a
 key not named ``species_key`` / ``planned_species_key`` (likewise a plan key not named ``plan_key`` /
@@ -119,22 +122,24 @@ def _assigned_names(target: ast.AST) -> list[str]:
     return []
 
 
-#: A query, as opposed to an expression: an f-string with a statement keyword is never a gate definition.
-_AQL_STATEMENT = re.compile(r"\b(?:FOR|LET|RETURN|FILTER|SORT|LIMIT|COLLECT)\b")
+#: A query, as opposed to an expression: an f-string with a statement keyword is never a gate definition. AQL
+#: keywords are case-insensitive, so every keyword this guard matches is too.
+_AQL_STATEMENT = re.compile(r"\b(?:FOR|LET|RETURN|FILTER|SORT|LIMIT|COLLECT)\b", re.IGNORECASE)
 
 
 @cache
-def _gates(tree: ast.AST) -> tuple[dict[str, frozenset[str]], frozenset[int]]:
-    """``({gate name: its doc_vars}, ids of the f-strings that define a gate)`` of ``tree``.
+def _gates(tree: ast.AST) -> dict[str, frozenset[str]]:
+    """``{gate name: its doc_vars}`` of ``tree``.
 
-    A gate is a name assigned from a gate call, or from an f-string that interpolates a gate (the ``? doc : null``
-    wrapper around a ``tenant_union_predicate`` fragment). Resolved to a fixpoint, so the order of definition does not
-    matter. One name may gate several documents (a local ``predicate`` reused per function): its doc_vars are a set,
-    which only grows, so the fixpoint terminates.
+    A gate is a name assigned from a gate call, or from an f-string without a statement keyword that interpolates a
+    gate (the ``? doc : null`` wrapper around a ``tenant_union_predicate`` fragment). Resolved to a fixpoint, so the
+    order of definition does not matter. One name may gate several documents (a local ``predicate`` reused per
+    function): its doc_vars are a set, which only grows, so the fixpoint terminates. The text of a gate definition
+    stays a scanned literal: only the gate's own ``(<doc> != null AND {gate} ? <doc> : null)`` form is exempt from the
+    raw-read check (:func:`_raw_reads`), so a definition cannot carry a raw read past the guard.
     """
     assigns = [node for node in ast.walk(tree) if isinstance(node, ast.Assign)]
     gates: dict[str, set[str]] = {}
-    definitions: set[int] = set()
     changed = True
     while changed:
         changed = False
@@ -151,14 +156,12 @@ def _gates(tree: ast.AST) -> tuple[dict[str, frozenset[str]], frozenset[int]]:
                         and value.value.id in gates
                     ):
                         doc_vars |= gates[value.value.id]
-                if doc_vars:
-                    definitions.add(id(node.value))
             for name in _assigned_names(node.targets[0]):
                 known = gates.setdefault(name, set())
                 if not doc_vars <= known:
                     known |= doc_vars
                     changed = True
-    return {name: frozenset(found) for name, found in gates.items() if found}, frozenset(definitions)
+    return {name: frozenset(found) for name, found in gates.items() if found}
 
 
 def _is_text(node: ast.AST) -> bool:
@@ -184,15 +187,37 @@ def _text_of(node: ast.AST) -> str:
     return "{" + ast.unparse(node) + "}"
 
 
+def _owners(tree: ast.AST) -> dict[int, str]:
+    """``{id(node): qualname of the function or class enclosing it}``; ``<module>`` at module level."""
+    owners: dict[int, str] = {}
+
+    def visit(node: ast.AST, scope: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            inner = scope
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                inner = child.name if scope == "<module>" else f"{scope}.{child.name}"
+            owners[id(child)] = inner
+            visit(child, inner)
+
+    visit(tree, "<module>")
+    return owners
+
+
+@dataclass(frozen=True)
+class _Query:
+    owner: str  # qualname of the function holding the literal, ``<module>`` at module level
+    text: str
+
+
 @cache
-def _aql(tree: ast.AST) -> tuple[str, ...]:
-    """Every string value of ``tree`` — f-strings rendered — and no docstring, bare string, gate or ``doc_var``.
+def _queries(tree: ast.AST) -> tuple[_Query, ...]:
+    """Every string value of ``tree`` — f-strings rendered — and no docstring, bare string or ``doc_var``.
 
     A ``"…" + NAME + "…"`` chain is one query: it is rendered as one text, the non-literal operands as
     ``{placeholder}``, so a gate spliced in by ``+`` reads like one interpolated into an f-string.
     """
-    _, definitions = _gates(tree)
-    skipped: set[int] = set(definitions)
+    owners = _owners(tree)
+    skipped: set[int] = set()
     chains: list[ast.BinOp] = []
     inner: set[int] = set()
     for node in ast.walk(tree):
@@ -205,18 +230,23 @@ def _aql(tree: ast.AST) -> tuple[str, ...]:
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
             chains.append(node)
             inner.update(id(side) for side in (node.left, node.right) if isinstance(side, ast.BinOp))
-    texts = []
+    queries = []
     for chain in chains:
         if id(chain) in inner or id(chain) in skipped:
             continue
         operands = _concatenated(chain)
         if any(_is_text(operand) for operand in operands):
-            texts.append("".join(_text_of(operand) for operand in operands))
+            queries.append(_Query(owners[id(chain)], "".join(_text_of(operand) for operand in operands)))
             skipped.update(id(operand) for operand in operands)
     for node in ast.walk(tree):
         if id(node) not in skipped and _is_text(node):
-            texts.append(_text_of(node))
-    return tuple(texts)
+            queries.append(_Query(owners[id(node)], _text_of(node)))
+    return tuple(queries)
+
+
+def _aql(tree: ast.AST) -> tuple[str, ...]:
+    """The texts of :func:`_queries`."""
+    return tuple(query.text for query in _queries(tree))
 
 
 _PLACEHOLDER = re.compile(r"\{(?P<expression>[^{}]+)\}")
@@ -239,20 +269,75 @@ def _gate_placeholders(text: str, gates: dict[str, frozenset[str]]) -> list[tupl
     return found
 
 
-def _gated_after(text: str, position: int, doc_var: str, gates: dict[str, frozenset[str]]) -> bool:
-    """Whether a gate on ``doc_var`` appears in ``text`` after ``position``."""
-    return any(start > position and var == doc_var for start, _end, var in _gate_placeholders(text, gates))
+def _blank(text: str, spans: Sequence[tuple[int, int]]) -> str:
+    """``text`` with every ``(start, end)`` span overwritten by spaces - positions stay where they were."""
+    for start, end in sorted(set(spans), reverse=True):
+        text = text[:start] + " " * (end - start) + text[end:]
+    return text
+
+
+def _let_of(name: str) -> re.Pattern[str]:
+    return re.compile(rf"\bLET\s+{re.escape(name)}\s*=", re.IGNORECASE)
+
+
+def _scope_end(text: str, position: int) -> int:
+    """Where the parenthesised scope (subquery) holding ``position`` closes; the end of ``text`` at top level.
+
+    Placeholders are blanked first, so an inline gate call's own parentheses do not count.
+    """
+    blanked = _blank(text, [match.span() for match in _PLACEHOLDER.finditer(text)])
+    depth = 0
+    for index in range(position, len(blanked)):
+        if blanked[index] == "(":
+            depth += 1
+        elif blanked[index] == ")":
+            depth -= 1
+            if depth < 0:
+                return index
+    return len(blanked)
+
+
+def _gated_in_scope(text: str, position: int, doc_var: str, gates: dict[str, frozenset[str]]) -> bool:
+    """Whether a gate on ``doc_var`` reads the join at ``position`` - after it, in its own scope, before a rebind.
+
+    The join is anchored at its ``LET <doc_var> =`` (the last one before ``position``; ``position`` itself when there
+    is none). The gate must follow that anchor inside the same parenthesised scope and before the next
+    ``LET <doc_var> =``, so one gate cannot cover the join of a sibling subquery or of a later rebind.
+    """
+    lets = [match for match in _let_of(doc_var).finditer(text) if match.start() < position]
+    anchor = lets[-1].start() if lets else position
+    end = _scope_end(text, anchor)
+    rebind = _let_of(doc_var).search(text, position)
+    if rebind and rebind.start() < end:
+        end = rebind.start()
+    return any(anchor < start < end and var == doc_var for start, _end, var in _gate_placeholders(text, gates))
+
+
+#: The gate's own form, ``(<doc> != null AND {<gate>} ? <doc> : null)`` - its two reads of ``<doc>`` are the gate's.
+_GATE_FORM = re.compile(
+    r"\(\s*(?P<doc>\w+)\s*!=\s*null\s+AND\s+\{[^{}]+\}\s*\?\s*(?P=doc)\s*:\s*null\s*\)", re.IGNORECASE
+)
 
 
 def _raw_reads(text: str, names: Sequence[str], gates: dict[str, frozenset[str]]) -> list[str]:
-    """Every read of one of ``names`` in ``text`` but its own ``LET … =`` and the gate placeholders."""
-    stripped = text
-    for start, end, _var in sorted(set(_gate_placeholders(text, gates)), reverse=True):
-        stripped = stripped[:start] + " " * (end - start) + stripped[end:]
+    """Every read of one of ``names`` in ``text`` but its own ``LET … =``, the gate placeholders and gate forms.
+
+    A gate form counts only when the placeholder inside it is a gate on the very document it wraps.
+    """
+    placeholders = _gate_placeholders(text, gates)
+    spans = [(start, end) for start, end, _var in placeholders]
+    for form in _GATE_FORM.finditer(text):
+        if any(
+            form.start() < start and end < form.end() and var == form.group("doc") for start, end, var in placeholders
+        ):
+            spans.append(form.span())
+    stripped = _blank(text, spans)
     reads = []
     for name in names:
         for match in re.finditer(rf"\b{re.escape(name)}\b", stripped):
-            if re.search(r"\bLET\s+$", stripped[: match.start()]) and re.match(r"\s*=", stripped[match.end() :]):
+            if re.search(r"\bLET\s+$", stripped[: match.start()], re.IGNORECASE) and re.match(
+                r"\s*=", stripped[match.end() :]
+            ):
                 continue
             reads.append(f"{name}: {stripped[max(0, match.start() - 25) : match.end() + 25].strip()!r}")
     return reads
@@ -273,7 +358,7 @@ def _call_arguments(text: str, open_paren: int) -> str:
 
 def _nearest_let(text: str, position: int) -> str | None:
     """The variable of the last ``LET <name> =`` before ``position``, or ``None``."""
-    targets = re.findall(r"\bLET\s+(\w+)\s*=", text[:position])
+    targets = re.findall(r"\bLET\s+(\w+)\s*=", text[:position], re.IGNORECASE)
     return targets[-1] if targets else None
 
 
@@ -301,12 +386,12 @@ def _names_a_stored_species(arguments: str) -> bool:
 def _species_sites(text: str) -> list[_SpeciesSite]:
     """Every place ``text`` turns a stored species key into a species handle."""
     sites: list[_SpeciesSite] = []
-    for match in re.finditer(r"\bDOCUMENT\s*\(", text):
+    for match in re.finditer(r"\bDOCUMENT\s*\(", text, re.IGNORECASE):
         arguments = _call_arguments(text, match.end() - 1)
         if _names_a_stored_species(arguments):
             sites.append(_SpeciesSite("join", _nearest_let(text, match.start()), match.start(), arguments.strip()))
-    for match in re.finditer(r"\bCONCAT\s*\(", text):
-        if re.search(r"\bDOCUMENT\s*\(\s*$", text[: match.start()]):
+    for match in re.finditer(r"\bCONCAT\s*\(", text, re.IGNORECASE):
+        if re.search(r"\bDOCUMENT\s*\(\s*$", text[: match.start()], re.IGNORECASE):
             continue  # the argument of a DOCUMENT join, counted above
         arguments = _call_arguments(text, match.end() - 1)
         if _names_a_stored_species(arguments):
@@ -316,7 +401,7 @@ def _species_sites(text: str) -> list[_SpeciesSite]:
 
 
 def _species_problems(relative: str, tree: ast.AST) -> list[str]:
-    gates, _ = _gates(tree)
+    gates = _gates(tree)
     listed = _LISTED_SPECIES_JOINS.get(relative, {})
     problems = []
     for text in _aql(tree):
@@ -329,7 +414,7 @@ def _species_problems(relative: str, tree: ast.AST) -> list[str]:
                 continue
             elif site.target not in _GATED_SPECIES_TARGETS:
                 problems.append(f"join assigned to ``{site.target}``: {site.context!r}")
-            elif not _gated_after(text, site.position, site.target, gates):
+            elif not _gated_in_scope(text, site.position, site.target, gates):
                 problems.append(
                     f'``{site.target}`` is not read through ``readable_or_null(doc_var="{site.target}")`` in the '
                     f"same query: {site.context!r}"
@@ -391,11 +476,11 @@ class TestGuardA:
         by_module = dict(modules)
         for relative, listed in _LISTED_SPECIES_JOINS.items():
             tree = by_module[relative]
-            gates, _ = _gates(tree)
+            gates = _gates(tree)
             for text in _aql(tree):
                 for site in _species_sites(text):
                     if site.target in listed:
-                        assert _gated_after(text, site.position, site.target, gates), (
+                        assert _gated_in_scope(text, site.position, site.target, gates), (
                             f"{relative}: the listed join ``{site.target}`` lost the predicate its listing relies on"
                         )
             targets = {site.target for text in _aql(tree) for site in _species_sites(text)}
@@ -543,10 +628,79 @@ class TestGuardASelftest:
         assert _species_problems_of(source) == []
 
 
+class TestGuardADeltaReview:
+    """Blind spots of the per-query gate found in the delta review of b86ed7380 (#3274)."""
+
+    def test_a_gate_definition_does_not_hide_a_raw_read(self) -> None:
+        """Finding 1: an f-string interpolating a gate is exempt only for the gate's own ``? doc : null`` form."""
+        source = _SPECIES_GATE + 'X = f"stored_species.name, {G}"\n'
+
+        problems = _species_problems_of(source)
+
+        assert len(problems) == 1 and "read past its gate" in problems[0], problems
+
+    def test_the_canonical_gate_form_stays_exempt(self) -> None:
+        source = (
+            '_P, _ = tenant_union_predicate("", doc_var="stored_species")\n'
+            '_GATE = f"(stored_species != null AND {_P} ? stored_species : null)"\n'
+        )
+
+        assert _species_problems_of(source) == []
+
+    @pytest.mark.parametrize(
+        ("source", "expected"),
+        [
+            pytest.param(
+                'Q = """for e in has_lifecycle filter e._from == concat(@species, "/", p.species_key) return e"""',
+                "vertex/id",
+                id="lowercase-edge-from-concat",
+            ),
+            pytest.param(
+                'Q = """let sp = document(@species, p.species_key) return sp"""',
+                "join assigned to ``sp``",
+                id="lowercase-document-join",
+            ),
+            pytest.param(
+                _SPECIES_GATE + 'Q = f"""let stored_species = document(@species, p.species_key) return {G}"""',
+                None,
+                id="lowercase-gated-join-is-clean",
+            ),
+            pytest.param(
+                _SPECIES_GATE
+                + 'Q = f"""let stored_species = document(@species, p.species_key) let species = {G}\n'
+                + 'for lc in 1..1 outbound stored_species has_lifecycle return lc"""',
+                "read past its gate",
+                id="lowercase-query-is-no-gate-definition",
+            ),
+        ],
+    )
+    def test_keywords_are_matched_case_insensitively(self, source: str, expected: str | None) -> None:
+        """Finding 2: AQL keywords are case-insensitive, so the guard's are too."""
+        problems = _species_problems_of(source)
+
+        if expected is None:
+            assert problems == []
+        else:
+            assert len(problems) == 1 and expected in problems[0], problems
+
+    def test_a_gate_covers_only_its_own_join(self) -> None:
+        """Finding 3: two subqueries, only the second gated - the first join is reported."""
+        source = _SPECIES_GATE + (
+            'Q = f"""LET a = (FOR p IN plants LET stored_species = DOCUMENT(@species, p.species_key) RETURN 1)\n'
+            "LET b = (FOR q IN plants LET stored_species = DOCUMENT(@species, q.species_key)\n"
+            '  LET species = {G} RETURN species)"""'
+        )
+
+        problems = _species_problems_of(source)
+
+        assert len(problems) == 1 and "p.species_key" in problems[0], problems
+
+
 # ── Guard B: a stored plan reference followed in AQL ─────────────────────────────────────────────────────────────
 
 _PLAN_EDGE_LOOP = re.compile(
-    r"\bFOR\s+(?P<edge>\w+)\s+IN\s+(?:\{col\.(?:RUN_)?FOLLOWS_PLAN\}|(?:run_)?follows_plan\b|@@(?:run_)?follows_plan\w*)"
+    r"\bFOR\s+(?P<edge>\w+)\s+IN\s+(?:\{col\.(?:RUN_)?FOLLOWS_PLAN\}|(?:run_)?follows_plan\b|@@(?:run_)?follows_plan\w*)",
+    re.IGNORECASE,
 )
 #: The plan collection as an AQL query spells it; a ``@…plan…`` bind variable, but not a bound key (``@plan_key``).
 _PLAN_COLLECTION = re.compile(r"\{col\.NUTRIENT_PLANS\}|[\"']nutrient_plans/?[\"']|@@?(?!\w*_key\b)\w*plan\w*")
@@ -571,18 +725,20 @@ def _plan_derefs(text: str) -> list[_PlanSite]:
     for loop in _PLAN_EDGE_LOOP.finditer(text):
         edge = loop.group("edge")
         # The loop's own body, up to its RETURN: a dereference of the loop variable there is of the plan edge.
-        returned = re.search(r"\bRETURN\b", text[loop.end() :])
+        returned = re.search(r"\bRETURN\b", text[loop.end() :], re.IGNORECASE)
         body_end = loop.end() + returned.start() if returned else len(text)
         handles = {edge: (loop.end(), body_end)}
         # The LET that wraps the loop (``LET plan_edge = FIRST(FOR e IN follows_plan …)``) holds the edge after it.
-        wrapper = re.search(r"\bLET\s+(\w+)\s*=\s*(?:FIRST\s*\(\s*)?\(?\s*$", text[: loop.start()])
+        wrapper = re.search(r"\bLET\s+(\w+)\s*=\s*(?:FIRST\s*\(\s*)?\(?\s*$", text[: loop.start()], re.IGNORECASE)
         if wrapper:
             handles[wrapper.group(1)] = (body_end, len(text))
         for handle, (start, end) in handles.items():
-            for deref in re.finditer(rf"\bDOCUMENT\s*\(\s*{re.escape(handle)}\._to\s*\)", text[start:end]):
+            for deref in re.finditer(
+                rf"\bDOCUMENT\s*\(\s*{re.escape(handle)}\._to\s*\)", text[start:end], re.IGNORECASE
+            ):
                 position = start + deref.start()
                 found.append(_PlanSite(_nearest_let(text, position), f"{handle}._to", position))
-    for match in re.finditer(r"\bDOCUMENT\s*\(", text):
+    for match in re.finditer(r"\bDOCUMENT\s*\(", text, re.IGNORECASE):
         arguments = _call_arguments(text, match.end() - 1)
         key = _STORED_PLAN_KEY.search(arguments)
         if key and _PLAN_COLLECTION.search(arguments):
@@ -591,16 +747,19 @@ def _plan_derefs(text: str) -> list[_PlanSite]:
 
 
 def _plan_problems(relative: str, tree: ast.AST) -> list[str]:
-    gates, _ = _gates(tree)
+    gates = _gates(tree)
     listed = _LISTED_PLAN_DEREFS.get(relative, {})
+    excused: dict[str, int] = {}
     problems = []
-    for text in _aql(tree):
+    for owner, text in ((query.owner, query.text) for query in _queries(tree)):
         for site in _plan_derefs(text):
-            if site.target in listed:
+            listing = listed.get(owner)
+            if listing and site.target == listing.target and excused.get(owner, 0) < listing.count:
+                excused[owner] = excused.get(owner, 0) + 1
                 continue
             if site.target != "stored_plan":
                 problems.append(f"the plan behind ``{site.source}`` is assigned to ``{site.target}``")
-            elif not _gated_after(text, site.position, "stored_plan", gates):
+            elif not _gated_in_scope(text, site.position, "stored_plan", gates):
                 problems.append(
                     f"``stored_plan`` (from ``{site.source}``) is not read through a plan gate on "
                     'doc_var="stored_plan" in the same query'
@@ -611,28 +770,45 @@ def _plan_problems(relative: str, tree: ast.AST) -> list[str]:
     return problems
 
 
-_RUN_PLAN_KEY_REMAINDER = (
-    "stored run.nutrient_plan_key resolved without the plan gate — open remainder of #3274, to be filed as follow-up"
-)
+_RUN_PLAN_KEY_REMAINDER = "stored run.nutrient_plan_key resolved without the plan gate — open remainder, #3293"
 
-#: ``{module: {LET target: reason}}``.
-_LISTED_PLAN_DEREFS: dict[str, dict[str, str]] = {
+
+@dataclass(frozen=True)
+class _PlanListing:
+    target: str  # the LET the listed dereference is assigned to
+    count: int  # how many dereferences of that target the function holds - one more is not excused
+    reason: str
+
+
+#: ``{module: {qualname of the function holding the query: listing}}`` - a listing excuses its own query only.
+_LISTED_PLAN_DEREFS: dict[str, dict[str, _PlanListing]] = {
     "data_access/arango/nutrient_plan_repository.py": {
-        "plan": (
-            "get_plant_plan is plant-anchored by design; the plan side is its callers' duty (#950) - the caller "
-            "sweep is the open remainder of #3274"
+        "ArangoNutrientPlanRepository.get_plant_plan": _PlanListing(
+            "plan",
+            1,
+            "plant-anchored by design; the plan side is its callers' duty (#950) - the caller sweep is the open "
+            "remainder of #3274",
         ),
     },
     "data_access/arango/fertilizer_repository.py": {
-        "plan": (
-            "get_nutrient_plan_usage filters the join itself - `FILTER plan != null AND {plan_scope}` with"
-            ' `plan_scope` built by tenant_union_predicate(tenant_key, doc_var="plan"), own ∪ global (#2099)'
+        "ArangoFertilizerRepository.get_nutrient_plan_usage": _PlanListing(
+            "plan",
+            1,
+            "filters the join itself - `FILTER plan != null AND {plan_scope}` with `plan_scope` built by"
+            ' tenant_union_predicate(tenant_key, doc_var="plan"), own ∪ global (#2099)',
         ),
     },
-    # get_active_nutrient_plans, reached through GET /t/{slug}/tanks/{key}/active-nutrient-plans.
-    "data_access/arango/tank_repository.py": {"plan": _RUN_PLAN_KEY_REMAINDER},
-    # get_active_runs_with_schedule and get_plant_keys_with_active_schedule (system context).
-    "data_access/arango/planting_run_repository.py": {"plan": _RUN_PLAN_KEY_REMAINDER},
+    "data_access/arango/tank_repository.py": {
+        # Reached through GET /t/{slug}/tanks/{key}/active-nutrient-plans; the run is pinned to the tank's tenant.
+        "ArangoTankRepository.get_active_nutrient_plans": _PlanListing("plan", 1, _RUN_PLAN_KEY_REMAINDER),
+    },
+    "data_access/arango/planting_run_repository.py": {
+        # System context (watering schedule tasks); each row carries the run's tenant_key for its consumer.
+        "ArangoPlantingRunRepository.get_active_runs_with_schedule": _PlanListing("plan", 1, _RUN_PLAN_KEY_REMAINDER),
+        "ArangoPlantingRunRepository.get_plant_keys_with_active_schedule": _PlanListing(
+            "plan", 1, _RUN_PLAN_KEY_REMAINDER
+        ),
+    },
 }
 
 
@@ -666,18 +842,49 @@ class TestGuardB:
             "tenant's plan (#3274)."
         )
 
-    def test_the_listed_derefs_are_still_there(self, modules) -> None:
+    def test_the_listed_derefs_are_still_there_in_their_functions(self, modules) -> None:
         by_module = dict(modules)
         for relative, listed in _LISTED_PLAN_DEREFS.items():
-            targets = {site.target for text in _aql(by_module[relative]) for site in _plan_derefs(text)}
-            assert set(listed) <= targets, f"{relative}: a listed dereference is gone - drop it from the list"
+            for owner, listing in listed.items():
+                found = [
+                    site.target
+                    for query in _queries(by_module[relative])
+                    if query.owner == owner
+                    for site in _plan_derefs(query.text)
+                ]
+                assert found.count(listing.target) == listing.count, (
+                    f"{relative}::{owner}: expected {listing.count} listed ``{listing.target}`` dereference(s), "
+                    f"found {found} - update or drop the listing"
+                )
 
     def test_the_listed_fertilizer_join_still_filters_on_its_predicate(self, modules) -> None:
         tree = dict(modules)["data_access/arango/fertilizer_repository.py"]
-        gates, _ = _gates(tree)
+        gates = _gates(tree)
         sites = [(text, site) for text in _aql(tree) for site in _plan_derefs(text)]
 
-        assert sites and all(_gated_after(text, site.position, "plan", gates) for text, site in sites)
+        assert sites and all(_gated_in_scope(text, site.position, "plan", gates) for text, site in sites)
+
+    def test_the_listed_tank_join_still_pins_the_run_to_the_tanks_tenant(self, modules) -> None:
+        """The #3293 remainder is bounded by this filter: the run is the tank's tenant's, only its plan key is not."""
+        tree = dict(modules)["data_access/arango/tank_repository.py"]
+        texts = [
+            query.text
+            for query in _queries(tree)
+            if query.owner == "ArangoTankRepository.get_active_nutrient_plans" and _plan_derefs(query.text)
+        ]
+
+        assert texts and all(re.search(r"\brun\.tenant_key\s*==\s*tank\.tenant_key\b", text) for text in texts)
+
+    def test_the_listed_schedule_joins_still_hand_out_the_runs_tenant(self, modules) -> None:
+        """The system-context remainder of #3293 tells its consumer whose run it is."""
+        tree = dict(modules)["data_access/arango/planting_run_repository.py"]
+        texts = [
+            query.text
+            for query in _queries(tree)
+            if query.owner == "ArangoPlantingRunRepository.get_active_runs_with_schedule" and _plan_derefs(query.text)
+        ]
+
+        assert texts and all(re.search(r"\btenant_key:\s*run\.tenant_key\b", text) for text in texts)
 
 
 def _plan_problems_of(source: str) -> list[str]:
@@ -778,6 +985,47 @@ class TestGuardBSelftest:
         )
 
         assert _plan_problems_of(gated) == []
+
+
+class TestGuardBDeltaReview:
+    """Blind spots of Guard B found in the delta review of b86ed7380 (#3274)."""
+
+    def test_a_gate_definition_does_not_hide_a_raw_plan_read(self) -> None:
+        source = _PLAN_GATE + 'X = f"MERGE(stored_plan, {{}}) {P}"\n'
+
+        problems = _plan_problems_of(source)
+
+        assert len(problems) == 1 and "read past its gate" in problems[0], problems
+
+    def test_a_lowercase_follows_plan_deref_is_reported(self) -> None:
+        source = 'Q = """for e in follows_plan filter e._from == @pid let plan = document(e._to) return plan"""'
+
+        assert _plan_problems_of(source) == ["the plan behind ``e._to`` is assigned to ``plan``"]
+
+    def test_a_plan_gate_covers_only_its_own_join(self) -> None:
+        source = _PLAN_GATE + (
+            'Q = f"""LET a = (FOR r IN runs LET stored_plan = DOCUMENT(@plans_col, r.plan_key) RETURN 1)\n'
+            "LET b = (FOR s IN runs LET stored_plan = DOCUMENT(@plans_col, s.plan_key)\n"
+            '  LET plan = {P} RETURN plan)"""'
+        )
+
+        problems = _plan_problems_of(source)
+
+        assert len(problems) == 1 and "r.plan_key" in problems[0], problems
+
+    def test_a_listed_remainder_excuses_only_its_own_query(self) -> None:
+        """Finding 4: a listing names the function holding the query, not just the module and the LET target."""
+        source = (
+            "class ArangoTankRepository:\n"
+            "    def get_active_nutrient_plans(self):\n"
+            '        return """LET plan = DOCUMENT(CONCAT(@nutrient_plans, "/", run.nutrient_plan_key))"""\n'
+            "    def a_new_reader(self):\n"
+            '        return """LET plan = DOCUMENT(CONCAT(@nutrient_plans, "/", other.nutrient_plan_key))"""\n'
+        )
+
+        problems = _plan_problems("data_access/arango/tank_repository.py", ast.parse(source))
+
+        assert problems == ["the plan behind ``other.nutrient_plan_key`` is assigned to ``plan``"], problems
 
 
 # ── Guard C: raw writes of rows that carry owned references ──────────────────────────────────────────────────────
