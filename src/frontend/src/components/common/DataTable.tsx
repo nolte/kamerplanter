@@ -96,6 +96,18 @@ interface DataTableProps<T> {
   sectionTestId?: string;
   stickyHeader?: boolean;
   mobileCardRenderer?: (row: T) => ReactNode;
+  /**
+   * The row's actions (buttons, toggles) in the mobile card layout (#3276). They render right below
+   * the card as its SIBLING, never inside it: a card with `getRowHref` is itself a `role="link"`, and a
+   * button inside a link is invalid nested interactive content whose label a screen reader folds into
+   * the link's name. Keep `mobileCardRenderer` free of controls and put them here instead.
+   *
+   * Applies to every card, linked or not — an `onRowClick` card then stays a plain `button` instead
+   * of turning into a `group`. Ignored in the desktop table, where the actions stay a column.
+   * The container lays the actions out in a wrapping row and gives each one a 48px touch target
+   * (UI-NFR-001 R-011). Without this prop the card DOM is unchanged.
+   */
+  mobileCardActions?: (row: T) => ReactNode;
   mobileBreakpoint?: 'sm' | 'md';
   /**
    * When `true` the DataTable knows that external column-filters are active and
@@ -181,6 +193,17 @@ function assignActionCardRole(el: HTMLElement | null): void {
   el.setAttribute('role', el.querySelector(NESTED_FOCUSABLE) ? 'group' : 'button');
 }
 
+/** Row actions below a mobile card: a wrapping row, every control a 48px touch target (UI-NFR-001 R-011). */
+const MOBILE_CARD_ACTIONS_SX = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 1,
+  mt: 0.5,
+  '& .MuiButton-root': { minHeight: 48 },
+  '& .MuiIconButton-root': { minWidth: 48, minHeight: 48 },
+} as const;
+
 export default function DataTable<T>({
   columns,
   rows,
@@ -205,6 +228,7 @@ export default function DataTable<T>({
   sectionTestId,
   stickyHeader = true,
   mobileCardRenderer,
+  mobileCardActions,
   mobileBreakpoint = 'sm',
   hasActiveColumnFilters = false,
   onResetColumnFilters,
@@ -460,13 +484,14 @@ export default function DataTable<T>({
         >
           {displayRows.map((row) => {
             const href = getRowHref?.(row) ?? null;
-            return href !== null ? (
-              <LinkedCard key={getRowKey(row)} href={href} rowKey={getRowKey(row)}>
+            const rowKey = getRowKey(row);
+            const card = href !== null ? (
+              <LinkedCard key={rowKey} href={href} rowKey={rowKey}>
                 {mobileCardRenderer(row)}
               </LinkedCard>
             ) : (
             <Box
-              key={getRowKey(row)}
+              key={rowKey}
               onClick={() => onRowClick?.(row)}
               onKeyDown={
                 onRowClick ? (e) => activateRowOnKey(e, () => onRowClick(row)) : undefined
@@ -484,10 +509,29 @@ export default function DataTable<T>({
                 }),
               }}
               data-testid="data-table-row"
-              data-row-key={getRowKey(row)}
+              data-row-key={rowKey}
             >
               {mobileCardRenderer(row)}
             </Box>
+            );
+            if (!mobileCardActions) return card;
+            const actions = mobileCardActions(row);
+            // The actions are the card's sibling, outside its role="link" / role="button" (#3276).
+            // Neither the wrapper nor the actions carry `data-row-key`: that attribute marks the one
+            // row element per row that tests and E2E readers count.
+            return (
+              <Box key={rowKey}>
+                {card}
+                {actions !== null && actions !== undefined && actions !== false && (
+                  <Box
+                    data-testid="data-table-row-actions"
+                    data-row-actions-for={rowKey}
+                    sx={MOBILE_CARD_ACTIONS_SX}
+                  >
+                    {actions}
+                  </Box>
+                )}
+              </Box>
             );
           })}
         </Box>

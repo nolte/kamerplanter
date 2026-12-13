@@ -1251,7 +1251,8 @@ export default function PlantInstanceDetailPage() {
     return null;
   };
 
-  // Per-row action trio for the active tasks table + mobile cards. Gated by status
+  // Per-row action trio for the active tasks table + beside the mobile cards
+  // (``mobileCardActions``, which also raises each to a 48px touch target). Gated by status
   // exactly like the task queue (``isActionable``): start ▶ only for a pending row;
   // complete ✓ and skip ⏭ for any active (pending / in_progress) row. Archived rows
   // (completed / skipped / cancelled) are non-actionable and render no actions.
@@ -2789,11 +2790,13 @@ export default function PlantInstanceDetailPage() {
                     ariaLabel={t('pages.plantInstances.taskTabActiveSection')}
                     sectionTestId="plant-tasks-active"
                     searchable
+                    // The actions sit beside the card, not in its `trailing` slot: the card is the link
+                    // to the task, and a button inside a link is invalid nested interactive content (#3276).
+                    mobileCardActions={(row) => renderTaskActions(row)}
                     mobileCardRenderer={(row) => (
                       <MobileCard
                         title={row.name}
                         subtitle={formatRelativeDueDate(row.due_date)}
-                        trailing={renderTaskActions(row)}
                         chips={[
                           {
                             id: 'status',

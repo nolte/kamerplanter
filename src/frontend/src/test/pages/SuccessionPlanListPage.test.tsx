@@ -304,6 +304,29 @@ describe('SuccessionPlanListPage', () => {
       expect(await screen.findByTestId('confirm-dialog')).toBeTruthy();
     });
 
+    it('keeps the row actions outside the card link (#3276)', async () => {
+      renderWithProviders(<SuccessionPlanListPage />);
+      await screen.findAllByText('Salat Staffelanbau');
+
+      const links = screen.getAllByRole('link');
+      expect(links.length).toBeGreaterThan(0);
+      // No card link holds a button: a control nested in a link is invalid and unreachable by name.
+      expect(links.filter((link) => link.querySelector('button') !== null)).toEqual([]);
+      // The card link is named by the plan, not by the action labels folded into it.
+      const actionLabels = [
+        i18n.t('pages.successionPlans.generateRuns'),
+        i18n.t('common.edit'),
+        i18n.t('common.delete'),
+      ];
+      for (const link of links) {
+        const name = link.textContent ?? '';
+        for (const label of actionLabels) expect(name).not.toContain(label);
+      }
+      // The actions still exist, one set beside each card.
+      const firstCard = screen.getAllByTestId('data-table-row')[0];
+      const generate = screen.getByTestId(`generate-runs-mobile-${firstCard.getAttribute('data-row-key')}`);
+      expect(firstCard).not.toContainElement(generate);
+    });
   });
 
   /**

@@ -313,78 +313,79 @@ export default function SuccessionPlanListPage() {
         tableState={tableState}
         ariaLabel={t('pages.successionPlans.title')}
         mobileCardRenderer={(p) => (
-          <Box>
-            <MobileCard
-              title={p.name}
-              titleId="name"
-              subtitle={speciesLabel(p)}
-              subtitleId="species"
-              chips={[
-                {
-                  id: 'status',
-                  content: (
-                    <Tooltip title={statusHelpText(p.status)}>
-                      <Chip
-                        label={t(`enums.successionPlanStatus.${p.status}`)}
-                        size="small"
-                        color={statusColor[p.status] ?? 'default'}
-                      />
-                    </Tooltip>
-                  ),
-                },
-                {
-                  id: 'interval',
-                  content: (
+          <MobileCard
+            title={p.name}
+            titleId="name"
+            subtitle={speciesLabel(p)}
+            subtitleId="species"
+            chips={[
+              {
+                id: 'status',
+                content: (
+                  <Tooltip title={statusHelpText(p.status)}>
                     <Chip
-                      label={t('pages.successionPlans.everyNDays', { count: p.interval_days })}
+                      label={t(`enums.successionPlanStatus.${p.status}`)}
                       size="small"
-                      variant="outlined"
+                      color={statusColor[p.status] ?? 'default'}
                     />
-                  ),
-                },
-              ]}
-              fields={[
-                { id: 'batches', label: t('pages.successionPlans.batches'), value: batchProgress(p) },
-                { id: 'plantsPerBatch', label: t('pages.successionPlans.plantsPerBatch'), value: String(p.plants_per_batch) },
-                {
-                  id: 'window',
-                  label: t('pages.successionPlans.window'),
-                  value: `${planDate(p.start_date)} – ${planDate(p.end_date)}`,
-                },
-              ]}
-            />
-            {/* UI-NFR-001 R-011: 48x48px minimum touch target on mobile — these are the
-                row actions; the card itself opens the plan. */}
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 0.5, mb: 1 }}>
+                  </Tooltip>
+                ),
+              },
+              {
+                id: 'interval',
+                content: (
+                  <Chip
+                    label={t('pages.successionPlans.everyNDays', { count: p.interval_days })}
+                    size="small"
+                    variant="outlined"
+                  />
+                ),
+              },
+            ]}
+            fields={[
+              { id: 'batches', label: t('pages.successionPlans.batches'), value: batchProgress(p) },
+              { id: 'plantsPerBatch', label: t('pages.successionPlans.plantsPerBatch'), value: String(p.plants_per_batch) },
+              {
+                id: 'window',
+                label: t('pages.successionPlans.window'),
+                value: `${planDate(p.start_date)} – ${planDate(p.end_date)}`,
+              },
+            ]}
+          />
+        )}
+        // The row actions sit beside the card, not inside it: the card itself is the link that opens
+        // the plan, and a button inside a link is invalid nested interactive content (#3276).
+        // UI-NFR-001 R-011: 48x48px minimum touch target on mobile.
+        mobileCardActions={(p) => (
+          <>
+            <Button
+              startIcon={<PlaylistAddIcon />}
+              onClick={() => handleGenerate(p)}
+              disabled={generating === p.key}
+              data-testid={`generate-runs-mobile-${p.key}`}
+              sx={{ minHeight: 48 }}
+            >
+              {t('pages.successionPlans.generateRuns')}
+            </Button>
+            <Button
+              startIcon={<EditIcon />}
+              onClick={() => handleEdit(p)}
+              sx={{ minHeight: 48 }}
+            >
+              {t('common.edit')}
+            </Button>
+            {canDelete && (
               <Button
-                startIcon={<PlaylistAddIcon />}
-                onClick={() => handleGenerate(p)}
-                disabled={generating === p.key}
-                data-testid={`generate-runs-mobile-${p.key}`}
+                color="error"
+                startIcon={<DeleteIcon />}
+                onClick={() => setDeleteKey(p.key)}
                 sx={{ minHeight: 48 }}
+                data-testid="succession-plan-card-delete-button"
               >
-                {t('pages.successionPlans.generateRuns')}
+                {t('common.delete')}
               </Button>
-              <Button
-                startIcon={<EditIcon />}
-                onClick={() => handleEdit(p)}
-                sx={{ minHeight: 48 }}
-              >
-                {t('common.edit')}
-              </Button>
-              {canDelete && (
-                <Button
-                  color="error"
-                  startIcon={<DeleteIcon />}
-                  onClick={() => setDeleteKey(p.key)}
-                  sx={{ minHeight: 48 }}
-                  data-testid="succession-plan-card-delete-button"
-                >
-                  {t('common.delete')}
-                </Button>
-              )}
-            </Box>
-          </Box>
+            )}
+          </>
         )}
       />
 

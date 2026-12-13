@@ -152,6 +152,27 @@ describe('PlantInstanceDetailPage — task cards at mobile width', () => {
     );
   });
 
+  it('keeps the start/complete/skip actions outside the active task card link (#3276)', async () => {
+    seed([makeTask({ key: 'active-1', name: 'Water basil', status: 'pending' })]);
+
+    renderWithProviders(<PlantInstanceDetailPage />, { route: TASKS_ROUTE });
+
+    const section = await screen.findByTestId('plant-tasks-active-section', {}, QUERY_TIMEOUT);
+    const card = within(section).getAllByTestId('data-table-row')[0];
+    expect(card).toHaveAttribute('role', 'link');
+    // The actions exist (with their stable hooks) but sit beside the card, not inside the link.
+    for (const id of ['task-start-active-1', 'task-complete-active-1', 'task-skip-active-1']) {
+      const action = within(section).getByTestId(id);
+      expect(card).not.toContainElement(action);
+    }
+    expect(card.querySelector('button')).toBeNull();
+    // The card link's name is the task, not the action labels.
+    const name = card.textContent ?? '';
+    for (const key of ['pages.tasks.startTask', 'pages.tasks.completeTask', 'pages.tasks.skipTask']) {
+      expect(name).not.toContain(i18n.t(key));
+    }
+  });
+
   it('keys the status chip of an archived task card as well', async () => {
     seed([
       makeTask({
