@@ -498,6 +498,7 @@ class TestTheSecretRule:
         findings = checker.collect(root)
         assert [f.rule for f in findings] == [SECRET_RULE]
         text = (root / "scan.yml").read_text(encoding="utf-8").splitlines()
+        # prose-permeable: asserts the reported line number points at the intended step of this test's own fixture
         assert "secrets.DOCKERHUB_TOKEN" in text[findings[0].line - 1]
         assert "github.event.inputs.pull_request == ''" in findings[0].message
 
@@ -777,6 +778,7 @@ class TestTheSarifRule:
         findings = checker.collect(root)
         assert [f.rule for f in findings] == [SARIF_RULE]
         text = (root / "scan.yml").read_text(encoding="utf-8").splitlines()
+        # prose-permeable: asserts the reported line number points at the intended step of this test's own fixture
         assert "upload-sarif" in text[findings[0].line - 1]
 
     @pytest.mark.parametrize(

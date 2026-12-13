@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: Nuclei (ProjectDiscovery), GitHub Actions, SARIF, OpenAPI
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.9
+Version: 1.10
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, nuclei, vulnerability-scanning, cve, misconfiguration, exposures, ci-gate, sarif]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.10 | 2026-12-13 | §4.1/§4.3: Ein per `workflow_dispatch` mit Pull-Request-Nummer gestarteter Scan lädt **kein SARIF** mehr nach Code Scanning hoch — `report-findings` läuft nur bei `push` —, meldet sich bei Docker Hub nicht an und lehnt eine Nummer ab, die nicht nur aus Ziffern besteht (Betreiberentscheidung 2026-12-13, #3282). Bis dahin ersetzte der Upload die Analyse der Start-Ref (`develop`) mit SARIF, das Code aus dem Pull Request geschrieben hatte. Restpfad über das weiterhin referenzierte `DOCKERHUB_TOKEN` dokumentiert und akzeptiert. Die Aussage aus v1.5, die leeren SARIF-Dateien „nur bei `push`“ schützten die Alerts der Start-Ref, ist zurückgenommen: Die Prüfung läuft in Skripten aus dem Pull Request. |
 | 1.9 | 2026-12-12 | §4.1/§4.3: Der erste Lauf mit `-rate-limit 120` ist eingetragen (49033205002): 108 814 Anfragen, keine Fehler, 15:17 Minuten; die Liveness-Probe antwortete durchgehend in höchstens 0,40 Sekunden (#3284). |
 | 1.8 | 2026-12-12 | §4.3: Der schnelle OpenAPI-Durchgang läuft mit `-rate-limit 120` statt 300. Die Aufzeichnung der Backend-Sicht (Lauf 49022853524) zeigt: Das Backend des Scan-Stacks ist die Grenze des Durchgangs (ein Prozess, ein Kern, rund 260 bis 277 bediente Anfragen pro Sekunde), die Rate von 300 wurde nie erreicht; ohne bindende Rate hält Nuclei früh im Durchgang mehr Anfragen offen, als das Backend in 10 Sekunden abarbeitet, und sie warten **vor** der Anwendung bis in das Timeout (3 394 bis 19 211 unbeantwortete Proben je Lauf). Ein fertiger Scan, bei dem mehr als 1 % der gezählten Anfragen Fehler waren, sagt das in einer Warnung. Die Aussage aus v1.7, die Zahl gleichzeitiger Anfragen erkläre die Timeouts nicht, ist zurückgenommen: Der lokale Stub war nie überlastet (#3284). |
 | 1.7 | 2026-12-12 | §4.3: Der schnelle OpenAPI-Durchgang zeichnet die **Sicht des Backends** auf (Liveness-Latenz, laufende Anfragen, Latenz-Histogramm je Route alle 30 Sekunden; dazu das Backend-Log mit Zeitstempeln) und archiviert sie mit dem Artefakt. Anlass: Im ersten Lauf mit `-no-mhe` (49010431742) lief etwa jede sechste Probe in das 10-Sekunden-Timeout, auf allen Routen und Templates, in den letzten drei Minuten keine mehr; das Scanner-Log zeigt nicht, warum. Der Scan-Stack öffnet dafür den Metrik-Listener des Backends auf Loopback (#3284). |
@@ -300,6 +301,41 @@ Das ist der vorgesehene Weg für Änderungen an genau der Oberfläche, die die
 eigenen Templates aus §3.2 beobachten: Security-Header, CORS, Fehlerkörper,
 Debug-Endpunkte, Frontend-Bundle.
 
+**MUSS** (Betreiberentscheidung 2026-12-13, #3282): Ein so gestarteter Scan
+führt Code aus dem Pull Request aus — dessen Composite Action, Skripte und
+Compose-Dateien. Deshalb gilt für ihn:
+
+- **Kein SARIF-Upload.** Der Job `report-findings` läuft nur bei `push`
+  (`if: always() && github.event_name == 'push'` auf Job-Ebene). Ein Upload
+  ersetzt die Code-Scanning-Analyse der Ref, von der der Lauf gestartet wurde
+  — beim Aufruf oben also `refs/heads/develop` —, und die SARIF-Dateien hat
+  Code aus dem Pull Request geschrieben. Bis #3282 lief der Upload auch beim
+  Dispatch; ein Pull Request konnte so die Alerts von `develop` schließen oder
+  erfinden. Sein Urteil zeigt ein Dispatch-Scan jetzt nur noch über Rot/Grün
+  des Laufs (Schritt „Fail on High/Critical findings") und das Artefakt
+  `nuclei-scan-results-pr<n>-<sha>`.
+- **Kein Docker-Hub-Login.** Der Login-Schritt läuft nur, wenn keine
+  Pull-Request-Nummer übergeben wurde (`if: github.event.inputs.pull_request
+  == ''`; bei `push` ist der Input `null` und gilt als leer). Der Scan zieht
+  seine Images dann anonym — möglicherweise ins anonyme Pull-Limit von Docker
+  Hub laufend; nicht gemessen.
+- **Nur Ziffern als Nummer.** Der erste Schritt des Jobs lehnt eine nicht leere
+  Eingabe ab, die nicht `^[0-9]+$` entspricht, bevor der Checkout daraus eine
+  Ref baut.
+
+> **Restpfad, bewusst akzeptiert (Betreiberentscheidung 2026-12-13, #3282) —
+> abgeleitet, nicht gemessen.** Das Überspringen des Login-Schritts entfernt,
+> was er hinterlassen hätte: den Eintrag in der Docker-Konfiguration des
+> Runners. Der Job referenziert `secrets.DOCKERHUB_TOKEN` aber weiterhin, und
+> der Runner kann den Wert jedes Secrets, das sein Job referenziert, erhalten,
+> bevor ein Schritt ausgewertet wird. Code aus dem Pull Request läuft auf
+> diesem Runner mit passwortlosem `sudo` und könnte den Wert grundsätzlich aus
+> dem Runner-Prozess lesen. Auslösen kann den Pfad nur, wer `actions: write`
+> hat. Ihn zu schließen hieße, den Pull-Request-Scan in einen Job zu legen,
+> der gar kein Secret referenziert — das wurde abgelehnt.
+> `scripts/check_untrusted_checkout_permissions.py` erzwingt das Überspringen
+> und das Push-Gate der Uploads.
+
 > **Warum kein Label-Trigger mehr (2026-09-20, Issue #1607).** Bis dahin stand
 > hier „Label `security-scan`". Das Label existierte in diesem Repository
 > **nicht** — die dokumentierte Aufrufform rief nichts auf, die Lane war nie
@@ -345,6 +381,11 @@ Debug-Endpunkte, Frontend-Bundle.
 > blockierte nichts und meldete nichts. Was bleibt, ist ein Fenster von einem
 > Merge Breite; §4.2 fängt es spätestens nachts auf, allerdings **ohne** die
 > OpenAPI-Fläche aus §4.3, die die Nightly nicht abdeckt.
+
+Der folgende Entwurf zeigt nur die Form des Scans. Er hält **nicht** fest,
+wie der Workflow die Rechte trennt: Dort hat der Scan-Job nur `contents:
+read`, der SARIF-Upload liegt im Job `report-findings` (#1614) und läuft nur
+bei `push` (#3282, siehe oben).
 
 ```yaml
 # .github/workflows/security-nuclei-postmerge.yml
@@ -660,10 +701,14 @@ Durchgängen, die **nacheinander** laufen, nie gleichzeitig:
   nichts fand, bekommt deshalb vom Runner eine SARIF-Datei ohne Ergebnisse
   (`--empty-sarif`), damit seine Code-Scanning-Kategorie aufgefrischt wird und
   Alerts schließen, die der Scan nicht mehr reproduziert. Ein abgebrochener
-  oder unter der Untergrenze beendeter Durchgang bekommt keine. Das gilt, wie
-  für die leere SARIF-Datei der HTTP-Fläche, **nur bei `push`**: Ein per `workflow_dispatch` gestarteter Scan eines Pull
-  Requests lädt gegen die Ref hoch, von der er gestartet wurde, und ein
-  sauberer Scan ungemergten Codes darf deren Alerts nicht schließen.
+  oder unter der Untergrenze beendeter Durchgang bekommt keine. Der Scan-Job
+  erzeugt die leeren Dateien, wie die der HTTP-Fläche, nur bei `push`. Eine
+  Sicherheitsgrenze ist diese Prüfung **nicht**: Bei einem per
+  `workflow_dispatch` gestarteten Scan eines Pull Requests stammen die
+  Skripte, denen sie Argumente übergibt, aus dem Pull Request. Dass ein
+  solcher Scan keine Alerts schließt oder öffnet, hält das Push-Gate auf dem
+  Job `report-findings` (§4.1, #3282): Bei einem Dispatch wird gar nichts
+  hochgeladen.
 - Am Orakel wird **nichts abgeschwächt**: kein Matcher geändert, kein
   Statuscode gefiltert, kein Eintrag in `nuclei-suppressions.yaml`. Meldet der
   langsame Durchgang weiterhin Treffer, ist der Lauf rot — dann mit Befunden,
