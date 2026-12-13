@@ -68,6 +68,8 @@ class Step:
     env: dict[str, str]
     timeout_minutes: int | None
     uses: str = ""
+    step_id: str = ""
+    condition: str = ""
 
     @property
     def lines(self) -> list[str]:
@@ -91,6 +93,8 @@ def _steps() -> list[Step]:
                         env={str(k): str(v) for k, v in (step.get("env") or {}).items()},
                         timeout_minutes=step.get("timeout-minutes"),
                         uses=str(step.get("uses") or ""),
+                        step_id=str(step.get("id") or ""),
+                        condition=str(step.get("if") or ""),
                     )
                 )
     return steps
@@ -204,6 +208,24 @@ def test_the_token_is_redacted_before_anything_is_archived(job: tuple[str, str])
     _, command = _command(redaction, f"{REACH_SCRIPT} redact")
     missing = set().union(*(_outputs(s) for s in scans)) - set(command.split())
     assert not missing, f"{job}: the redaction skips files an OpenAPI scan writes: {sorted(missing)}"
+
+
+@pytest.mark.parametrize("job", sorted({(s.workflow, s.job) for s in OPENAPI_SCANS}), ids=lambda j: f"{j[0]}:{j[1]}")
+def test_nothing_is_uploaded_unless_the_redaction_succeeded(job: tuple[str, str]) -> None:
+    """A red scan must still be redacted, and a failed redaction must upload nothing (fail closed)."""
+    job_steps = [s for s in STEPS if (s.workflow, s.job) == job]
+    redaction = next(s for s in job_steps if f"{REACH_SCRIPT} redact" in s.run)
+    assert re.search(r"\balways\(\)", redaction.condition), (
+        f"{job}: the redaction does not run with `if: always()` — a red scan would skip it while the archive uploads"
+    )
+    assert redaction.step_id, f"{job}: the redaction has no `id:`, so no upload can depend on its outcome"
+    gate = re.compile(rf"steps\.{re.escape(redaction.step_id)}\.outcome\s*==\s*'success'")
+    ungated = [
+        s.name
+        for s in job_steps
+        if s.index > redaction.index and s.uses.startswith("actions/upload-artifact") and not gate.search(s.condition)
+    ]
+    assert not ungated, f"{job}: uploads that do not wait for a successful redaction: {ungated}"
 
 
 def _token_minutes() -> int:

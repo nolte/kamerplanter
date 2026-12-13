@@ -1061,7 +1061,10 @@ jobs:
       # scan's results too, which never carry it, because every step that reads
       # one scan's findings reads all of them (test_nuclei_scans_are_bounded.py).
       # A pass that did not run leaves files that do not exist; they are skipped.
+      # Fail closed: the archive below uploads only when this step succeeded, so a
+      # redaction that errors, times out or is cancelled mid-write uploads nothing.
       - name: Redact the fixture token from the OpenAPI outputs
+        id: redact
         if: always()
         timeout-minutes: 1
         env:
@@ -1176,7 +1179,7 @@ jobs:
           "${compose[@]}" logs --timestamps --no-color backend 2>&1 | gzip > backend.log.gz || true
 
       - name: Archive raw results
-        if: always()
+        if: always() && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nuclei-scan-results-${{ steps.target.outputs.label }}
