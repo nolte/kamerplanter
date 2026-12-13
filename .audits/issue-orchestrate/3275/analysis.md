@@ -64,7 +64,39 @@ WP-3. Shared predicate (WP-2) removes the copy; the guard refuses a new stored-w
 - Q5 no migration of advanced SeasonStates: recommend yes, note in Risk / rollout.
 - Q6 REQ-046 §3.5a cross-reference: recommend yes.
 
+## Gate decision (operator, 2026-12-13)
+
+Plan approved as proposed (WP-1..WP-5; Q2 model property `WeatherForecast.is_daily_forecast`; Q3 keep key `liveTemp`, change text only; Q4 irrigation note in PR only; Q5 no migration, note in risk; Q6 REQ-046 cross-ref). Class bug (secondary spec-change).
+
 ## Findings
-(filled at verify: reviewer, head SHA, finding, triage)
+
+Reviewer: nolte-engineering:python-code-reviewer (read-only, did not write the change). Reviewed head: 46a749ef6.
+
+| ID | Severity | Finding | Triage | Resolution |
+|---|---|---|---|---|
+| SCR-001 | warning | `pages.season.triggerHelp.live` still says "forecast or sensor" | in scope, reproduced | fixed 4a11a1482 |
+| SCR-002 | warning | guard sees the pass-through loader `_load_site_forecasts`, not its callers | in scope | fixed 32e07fe90 |
+| SCR-003 | suggestion | receiver match by variable name and `find_by_site` only | in scope | fixed 32e07fe90 (holder-name clause, READ_METHODS) |
+| SCR-004 | suggestion | delegate call beside an unfiltered use counts as deciding | in scope | documented as known limit, pinned in detector test (32e07fe90) |
+| SCR-005 | suggestion | irrigation DECIDED reason imprecise | in scope | reason corrected (32e07fe90) |
+| SCR-006 | info | REQ-047 calls ClimateNormal "noch nicht implementiert" while `_try_climate_normal` exists | pre-existing, out of scope | remainder |
+| SCR-007 | info (suspected) | HA mode A reads `attributes.forecast`, which newer HA may no longer provide | out of scope, unverified | operator question; issue only after verification |
+| SCR-008 | info | `_try_live` does not catch repository read errors | pre-existing | no package |
+
+## Verification
+
+- pytest (backend venv): WP-2 set 142 passed; `tests/unit -k "season or frost or weather or measured_rain or irrigation or environment_snapshot or sensor_service"` 1316 passed (head 46a749ef6); guard file 10 passed (head 4a11a1482). Full `tests/unit/guards` at 4a11a1482: not established locally (run killed by memory pressure) — CI on the PR.
+- ruff clean; `pre-commit run --from-ref origin/develop --to-ref HEAD` exit 0 at 4a11a1482.
+- i18n: pages.json DE/EN key parity true; vitest not run locally.
+- Falsification: resolver filter reverted by hand → guard tests `…decides_the_kind_or_is_decided` and `…population_is_not_vacuous` red (also after the review fixes), caller tests red; restored → green.
 
 ## Dispatch log
+
+| WP | Specialist | Result | Commit |
+|---|---|---|---|
+| WP-1 | inline (lane) — `nolte-shared:spec` targets the multilingual `spec/<topic>/<lang>.md` layout; REQ files are single-language German | REQ-047 v1.7; REQ-046 §3.5a cross-reference | 41f4cc680 |
+| WP-2 | project agent `fullstack-developer` (tests first, red 4/5) | `WeatherForecast.is_daily_forecast` single owner; frost engine + `_try_live` use it | 3024a6603 |
+| WP-4 | project agent `fullstack-developer` | `liveTemp` DE/EN text | 5a46368b1 |
+| WP-3 | project agent `fullstack-developer`; falsified by the lane | guard `test_weather_record_readers_decide_the_kind.py` | 09599e8d5 |
+| WP-5 | project agent `mkdocs-documentation` | season-automation.md + weather-sources.md DE/EN, changelog | 46a749ef6 |
+| review fixes | lane (small, in scope) | SCR-001..005 | 32e07fe90, 4a11a1482 |
