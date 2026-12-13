@@ -1,0 +1,178 @@
+"""#3273 — a Nuclei OpenAPI scan is authenticated, and proves it reached the handlers.
+
+**The class this file refuses.** An input handed to the scanner that the scanner
+silently drops, while the lane stays green. The post-merge OpenAPI scan ran like
+that from its introduction to #3273: ``required_openapi_params.yaml`` was a flat
+map nuclei v3.11.1 does not read, and no request carried a token (nuclei derives
+no header from the document's ``BearerAuth`` scheme). Every probe hit
+``/api/v1/t/string/…`` and was answered 401 before a handler ran.
+
+**What is held, for every workflow step that runs ``nuclei … -input-mode openapi``.**
+
+1. It sends the fixture user's token with ``-H "$NUCLEI_AUTH_HEADER_FILE"``, and
+   that variable names a file under ``${{ runner.temp }}`` — outside the
+   workspace the artefact upload reads.
+2. A step of the same job writes that very file: its ``KP_FIXTURES_AUTH_HEADER_OUT``
+   is the same path, and it runs the seed script before the scan.
+3. The step takes a metrics baseline with ``assert-nuclei-openapi-reach.py
+   snapshot`` BEFORE the scan and runs ``… check`` AFTER it, with a
+   ``--min-tenant-2xx`` of at least 1 and the same header file. That check is the
+   runtime control: it fails a pass whose answers on tenant-scoped routes were
+   not 2xx — whatever made nuclei drop the token or the fixtures.
+4. The token outlives the scans: ``ACCESS_TOKEN_EXPIRE_MINUTES`` of the scan
+   stack (``docker-compose.security.override.yml``) is at least the sum of the
+   step limits from the seeding step to the last OpenAPI scan step. A step limit
+   raised past it would let the second half of the last pass run anonymously —
+   the check would catch that on the runner; this catches it at the edit.
+
+**Not held here:** that the fixture file is in nuclei's form
+(``test_seed_nuclei_openapi_fixtures.py``), what the reach check computes
+(``test_assert_nuclei_openapi_reach.py``), and whether the floor is HIGH enough —
+a measurement on a runner, recorded in NFR-014 §4.3.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[5]
+WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
+SCAN_STACK_OVERRIDE = REPO_ROOT / "docker-compose.security.override.yml"
+
+SEED_SCRIPT = "scripts/security/seed-nuclei-openapi-fixtures.py"
+REACH_SCRIPT = "scripts/security/assert-nuclei-openapi-reach.py"
+HEADER_ENV = "NUCLEI_AUTH_HEADER_FILE"
+SEED_HEADER_ENV = "KP_FIXTURES_AUTH_HEADER_OUT"
+RUNNER_TEMP = re.compile(r"^\$\{\{\s*runner\.temp\s*\}\}/\S+$")
+
+
+@dataclass(frozen=True)
+class Step:
+    workflow: str
+    job: str
+    index: int
+    name: str
+    run: str
+    env: dict[str, str]
+    timeout_minutes: int | None
+
+
+def _steps() -> list[Step]:
+    steps: list[Step] = []
+    for path in sorted(WORKFLOW_DIR.glob("*.y*ml")):
+        document: dict[str, Any] = yaml.safe_load(path.read_text()) or {}
+        for job_id, job in (document.get("jobs") or {}).items():
+            for index, step in enumerate(job.get("steps") or []):
+                steps.append(
+                    Step(
+                        workflow=path.name,
+                        job=str(job_id),
+                        index=index,
+                        name=str(step.get("name", f"#{index}")),
+                        run=str(step.get("run") or ""),
+                        env={str(k): str(v) for k, v in (step.get("env") or {}).items()},
+                        timeout_minutes=step.get("timeout-minutes"),
+                    )
+                )
+    return steps
+
+
+STEPS = _steps()
+OPENAPI_SCANS = [s for s in STEPS if re.search(r"(?m)^\s*nuclei\b", s.run) and "-input-mode openapi" in s.run]
+
+
+def _id(step: Step) -> str:
+    return f"{step.workflow}:{step.job}:{step.name}"
+
+
+def _seed_step(scan: Step) -> Step | None:
+    seeds = [s for s in STEPS if (s.workflow, s.job) == (scan.workflow, scan.job) and SEED_SCRIPT in s.run]
+    return seeds[0] if seeds else None
+
+
+def test_the_inventory_finds_the_openapi_scans() -> None:
+    """Two passes on the post-merge lane today; an empty list would make every test below vacuous."""
+    assert len(OPENAPI_SCANS) >= 2, [_id(s) for s in OPENAPI_SCANS]
+
+
+@pytest.mark.parametrize("scan", OPENAPI_SCANS, ids=_id)
+def test_the_scan_sends_the_header_file_from_runner_temp(scan: Step) -> None:
+    assert f'-H "${HEADER_ENV}"' in scan.run, f'{_id(scan)}: no -H "${HEADER_ENV}" on the nuclei command'
+    assert RUNNER_TEMP.match(scan.env.get(HEADER_ENV, "")), (
+        f"{_id(scan)}: {HEADER_ENV} must name a file under ${{{{ runner.temp }}}} — outside the workspace the "
+        f"artefact upload reads; got {scan.env.get(HEADER_ENV)!r}"
+    )
+    assert f'-s "${HEADER_ENV}"' in scan.run, (
+        f"{_id(scan)}: the step must refuse to scan when the header file is missing or empty — nuclei takes a "
+        "missing path for a header value and scans anonymously"
+    )
+
+
+@pytest.mark.parametrize("scan", OPENAPI_SCANS, ids=_id)
+def test_the_same_job_writes_that_header_file_first(scan: Step) -> None:
+    seed = _seed_step(scan)
+
+    assert seed is not None, f"{_id(scan)}: no step of the job runs {SEED_SCRIPT}"
+    assert seed.index < scan.index, f"{_id(scan)}: the seeding step runs after the scan"
+    assert seed.env.get(SEED_HEADER_ENV) == scan.env.get(HEADER_ENV), (
+        f"{_id(scan)}: the seeding step writes {seed.env.get(SEED_HEADER_ENV)!r}, the scan reads "
+        f"{scan.env.get(HEADER_ENV)!r}"
+    )
+
+
+@pytest.mark.parametrize("scan", OPENAPI_SCANS, ids=_id)
+def test_the_scan_is_held_to_its_reach(scan: Step) -> None:
+    snapshot = scan.run.find(f"{REACH_SCRIPT} snapshot")
+    scan_at = re.search(r"(?m)^\s*nuclei\b", scan.run)
+    check = scan.run.find(f"{REACH_SCRIPT} check")
+
+    assert snapshot != -1, f"{_id(scan)}: no metrics baseline before the scan"
+    assert scan_at is not None
+    assert check != -1, f"{_id(scan)}: no reach check after the scan"
+    assert snapshot < scan_at.start() < check, f"{_id(scan)}: baseline, scan and check are out of order"
+
+    check_text = scan.run[check:]
+    floor = re.search(r"--min-tenant-2xx\s+(\d+)", check_text)
+    assert floor is not None, f"{_id(scan)}: the reach check has no --min-tenant-2xx"
+    assert int(floor.group(1)) >= 1, f"{_id(scan)}: a floor below 1 cannot fail"
+    assert f'--auth-header-file "${HEADER_ENV}"' in check_text, (
+        f"{_id(scan)}: the reach check must probe with the header file the scan sent"
+    )
+    assert "reach_rc" in check_text and 'exit "$reach_rc"' in check_text, (
+        f"{_id(scan)}: the reach check's verdict must decide the step when the scan itself succeeded"
+    )
+
+
+def _token_minutes() -> int:
+    document = yaml.safe_load(SCAN_STACK_OVERRIDE.read_text())
+    environment = document["services"]["backend"].get("environment") or {}
+    value = environment.get("ACCESS_TOKEN_EXPIRE_MINUTES")
+    assert value is not None, (
+        f"{SCAN_STACK_OVERRIDE.name}: no ACCESS_TOKEN_EXPIRE_MINUTES — the production 15 minutes is shorter "
+        "than the fast OpenAPI pass alone"
+    )
+    return int(value)
+
+
+@pytest.mark.parametrize("job", sorted({(s.workflow, s.job) for s in OPENAPI_SCANS}), ids=lambda j: f"{j[0]}:{j[1]}")
+def test_the_token_outlives_the_last_scan(job: tuple[str, str]) -> None:
+    scans = [s for s in OPENAPI_SCANS if (s.workflow, s.job) == job]
+    seed = _seed_step(scans[0])
+    assert seed is not None
+    last = max(s.index for s in scans)
+    window = [s for s in STEPS if (s.workflow, s.job) == job and seed.index <= s.index <= last]
+    unbounded = [s.name for s in window if s.timeout_minutes is None]
+    assert not unbounded, f"{job}: steps without a timeout-minutes between seeding and the last scan: {unbounded}"
+    minutes = sum(int(s.timeout_minutes or 0) for s in window)
+
+    assert minutes <= _token_minutes(), (
+        f"{job}: the steps from seeding to the last OpenAPI scan may take {minutes} minutes, the token lives "
+        f"{_token_minutes()} (ACCESS_TOKEN_EXPIRE_MINUTES in {SCAN_STACK_OVERRIDE.name}) — raise the lifetime "
+        "with the step limits"
+    )

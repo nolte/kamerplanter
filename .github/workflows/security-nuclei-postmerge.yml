@@ -384,14 +384,16 @@ jobs:
     #
     # The budgets add up to 38 minutes and `test_nuclei_scans_are_bounded.py`
     # demands ten more. The STEP limits behind the budgets add up to 45
-    # (10 + 22 + 13), with the split and its install 50 (+ 3 + 2), so 55 leaves
-    # five for bring-up (3.5), verdict, upload and teardown even if every one
-    # of them runs to its backstop. NFR-014 §4.1 carries the
+    # (10 + 22 + 13), with the split and its install 50 (+ 3 + 2) and the
+    # fixture seeding 53 (+ 3, #3273 — it got a limit because the token it
+    # mints has to outlive the steps after it), so 58 leaves five for bring-up
+    # (3.5), verdict, upload and teardown even if every one of them runs to its
+    # backstop. NFR-014 §4.1 carries the
     # same numbers. The "16-19 minutes, dominated by building the images" this
     # comment used to quote was measured on the pull-request lane before
     # 2026-08-07 and no longer describes anything: bring-up takes about three
     # minutes today, and no post-merge run had ever completed.
-    timeout-minutes: 55
+    timeout-minutes: 58
 
     steps:
       # FIRST, BEFORE ANYTHING READS THE INPUT AS A REF (#3282). The dispatch
@@ -658,7 +660,25 @@ jobs:
         # `{species_key}` and `{run_key}`. Without resolved values nuclei
         # would either drop most requests or refuse to run. This step
         # creates one resource of each kind via the public REST API and
-        # writes a `required_openapi_params.yaml` that nuclei consumes.
+        # writes a `required_openapi_params.yaml` that nuclei reads from its
+        # working directory — as nuclei's `var:` list of `name=value` strings.
+        # Until #3273 it was a flat map, which nuclei v3.11.1 ignores without a
+        # word: every pass probed the placeholder tenant `string`.
+        #
+        # THE FIXTURE USER'S TOKEN (#3273). nuclei v3.11.1 does not put the
+        # document's `BearerAuth` scheme on the wire (the parameter it derives
+        # has no schema and is skipped), so both OpenAPI passes send the token
+        # with `-H <file>`. The script masks it and writes the one header line to
+        # `$RUNNER_TEMP` — outside the workspace, so the artefact upload cannot
+        # pick it up — with mode 0600. The token belongs to a user of the
+        # throwaway stack, signed with the stack's test secret; it lives
+        # `ACCESS_TOKEN_EXPIRE_MINUTES` (60, docker-compose.security.override.yml),
+        # which must cover this step to the end of the time-based pass —
+        # test_nuclei_openapi_scan_reaches_fixtures.py adds up the step limits,
+        # which is why this step has one: about ten REST calls, 15 s each at most.
+        timeout-minutes: 3
+        env:
+          KP_FIXTURES_AUTH_HEADER_OUT: ${{ runner.temp }}/nuclei-auth-header.txt
         run: |
           python3 scripts/security/seed-nuclei-openapi-fixtures.py
           echo "--- required_openapi_params.yaml ---"
@@ -743,6 +763,17 @@ jobs:
         # `dast` template directory below select that category.
         # `required_openapi_params.yaml` is read automatically from the
         # CWD; running from $GITHUB_WORKSPACE keeps that contract.
+        #
+        # AUTHENTICATED AND HELD TO IT (#3273). `-H` sends the fixture user's
+        # token (see the seeding step) on every request, fuzzed ones included.
+        # Before the pass the backend's request counter is saved; after it,
+        # `assert-nuclei-openapi-reach.py` demands answers 2xx on
+        # `/api/v1/t/{tenant_slug}/…` routes and a token that still works. Before
+        # #3273 every answer of this pass was a 401 and the lane was green; a pass
+        # that misses either now fails the step, so the SARIF step below drops its
+        # SARIF like that of an unfinished pass. The floor of 1 is provisional:
+        # it fails the 401-only shape, and is to be raised to about half of what
+        # the first authenticated runs measure (NFR-014 §4.3).
         # `SUPPRESS_FLAGS` via env for the reason given on the HTTP-surface step.
         #
         # THIS IS THE STEP THAT NEVER FINISHED (#3269) — the header has the
@@ -791,6 +822,7 @@ jobs:
           SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
           TIME_BASED_IDS: ${{ steps.time_based.outputs.ids }}
           EVENT_NAME: ${{ github.event_name }}
+          NUCLEI_AUTH_HEADER_FILE: ${{ runner.temp }}/nuclei-auth-header.txt
         run: |
           cd "$GITHUB_WORKSPACE"
           ls -l required_openapi_params.yaml openapi.json
@@ -798,6 +830,17 @@ jobs:
             echo "::error::No time-based template ids — the split step did not finish. Without an exclusion this would be the single pass that matches on latency; it is not run."
             exit 1
           fi
+          # nuclei reads `-H <path>` as a file only if it exists; otherwise the
+          # path itself becomes a malformed header and the pass runs anonymously.
+          if [[ ! -s "$NUCLEI_AUTH_HEADER_FILE" ]]; then
+            echo "::error::No auth header file from the seeding step — the pass would run without credentials and reach only the 401 gate (#3273); it is not run."
+            exit 1
+          fi
+          tenant_slug="$(jq -er '.tenant_slug' nuclei-openapi-fixtures.json)"
+          python3 scripts/security/assert-nuclei-openapi-reach.py snapshot \
+            --metrics-url http://127.0.0.1:9090/metrics \
+            --out "$GITHUB_WORKSPACE/openapi-reach-before.prom" \
+            --label "Nuclei OpenAPI-surface scan" || exit 1
           empty_sarif_args=()
           if [[ "$EVENT_NAME" == "push" ]]; then
             empty_sarif_args=(--empty-sarif "$GITHUB_WORKSPACE/openapi-results.sarif")
@@ -826,6 +869,7 @@ jobs:
           sampler=$!
           # gate-integrity-ok: only the sampler's cleanup — a sampler that is already gone must not replace the scan's exit code.
           trap 'kill "$sampler" 2>/dev/null || true' EXIT
+          scan_rc=0
           ./scripts/security/run-nuclei-bounded.sh \
             --label "Nuclei OpenAPI-surface scan" \
             --budget-seconds 1200 \
@@ -842,6 +886,7 @@ jobs:
             -dast \
             -severity high,critical \
             -exclude-id "$TIME_BASED_IDS" \
+            -H "$NUCLEI_AUTH_HEADER_FILE" \
             -rate-limit 120 \
             -no-mhe \
             -error-log openapi-errors.jsonl \
@@ -850,7 +895,20 @@ jobs:
             -stats -stats-json -stats-interval 30 \
             -j -o openapi-results.jsonl \
             -sarif-export openapi-results.sarif \
-            "${suppress_args[@]}"
+            "${suppress_args[@]}" || scan_rc=$?
+          # gate-integrity-ok: both verdicts are kept — the scan's exit code wins, the reach check's decides otherwise.
+          reach_rc=0
+          python3 scripts/security/assert-nuclei-openapi-reach.py check \
+            --metrics-url http://127.0.0.1:9090/metrics \
+            --before "$GITHUB_WORKSPACE/openapi-reach-before.prom" \
+            --min-tenant-2xx 1 \
+            --auth-header-file "$NUCLEI_AUTH_HEADER_FILE" \
+            --base-url http://127.0.0.1:8000 \
+            --probe-path "/api/v1/t/${tenant_slug}/sites" \
+            --label "Nuclei OpenAPI-surface scan" \
+            --summary "$GITHUB_STEP_SUMMARY" || reach_rc=$?
+          if (( scan_rc != 0 )); then exit "$scan_rc"; fi
+          exit "$reach_rc"
 
       - name: Run Nuclei (OpenAPI surface, time-based templates)
         id: time_based_scan
@@ -896,10 +954,16 @@ jobs:
           TIME_BASED_IDS: ${{ steps.time_based.outputs.ids }}
           TIME_BASED_RUNNABLE: ${{ steps.time_based.outputs.runnable }}
           EVENT_NAME: ${{ github.event_name }}
+          NUCLEI_AUTH_HEADER_FILE: ${{ runner.temp }}/nuclei-auth-header.txt
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
           ls -l required_openapi_params.yaml openapi.json
+          if [[ ! -s "$NUCLEI_AUTH_HEADER_FILE" ]]; then
+            echo "::error::No auth header file from the seeding step — the pass would run without credentials and reach only the 401 gate (#3273); it is not run."
+            exit 1
+          fi
+          tenant_slug="$(jq -er '.tenant_slug' nuclei-openapi-fixtures.json)"
           if [[ -z "$TIME_BASED_IDS" ]]; then
             echo "::error::No time-based template ids — the split step did not finish, so there is nothing this pass could be told to run."
             exit 1
@@ -929,6 +993,13 @@ jobs:
             empty_sarif_args=(--empty-sarif "$GITHUB_WORKSPACE/openapi-time-results.sarif")
           fi
           read -ra suppress_args <<< "$SUPPRESS_FLAGS"
+          # Same reach control as the fast pass (#3273), baseline taken after
+          # the settle loop so the fast pass's tail does not count here.
+          python3 scripts/security/assert-nuclei-openapi-reach.py snapshot \
+            --metrics-url http://127.0.0.1:9090/metrics \
+            --out "$GITHUB_WORKSPACE/openapi-time-reach-before.prom" \
+            --label "Nuclei OpenAPI-surface scan (time-based templates)"
+          scan_rc=0
           ./scripts/security/run-nuclei-bounded.sh \
             --label "Nuclei OpenAPI-surface scan (time-based templates)" \
             --budget-seconds 600 \
@@ -945,6 +1016,7 @@ jobs:
             -dast \
             -severity high,critical \
             -template-id "$TIME_BASED_IDS" \
+            -H "$NUCLEI_AUTH_HEADER_FILE" \
             -rate-limit 25 \
             -c 1 \
             -bulk-size 5 \
@@ -956,7 +1028,20 @@ jobs:
             -stats -stats-json -stats-interval 30 \
             -j -o openapi-time-results.jsonl \
             -sarif-export openapi-time-results.sarif \
-            "${suppress_args[@]}"
+            "${suppress_args[@]}" || scan_rc=$?
+          # gate-integrity-ok: both verdicts are kept — the scan's exit code wins, the reach check's decides otherwise.
+          reach_rc=0
+          python3 scripts/security/assert-nuclei-openapi-reach.py check \
+            --metrics-url http://127.0.0.1:9090/metrics \
+            --before "$GITHUB_WORKSPACE/openapi-time-reach-before.prom" \
+            --min-tenant-2xx 1 \
+            --auth-header-file "$NUCLEI_AUTH_HEADER_FILE" \
+            --base-url http://127.0.0.1:8000 \
+            --probe-path "/api/v1/t/${tenant_slug}/sites" \
+            --label "Nuclei OpenAPI-surface scan (time-based templates)" \
+            --summary "$GITHUB_STEP_SUMMARY" || reach_rc=$?
+          if (( scan_rc != 0 )); then exit "$scan_rc"; fi
+          exit "$reach_rc"
 
       # Same verdict step as the nightly carries, for the same reason and
       # against the same measurement (#1308). Left off the OPENAPI scan
@@ -1072,6 +1157,8 @@ jobs:
             openapi-time-run.log
             openapi-errors.jsonl
             openapi-time-errors.jsonl
+            openapi-reach-before.prom
+            openapi-time-reach-before.prom
             backend-latency/
             backend.log.gz
             nuclei-coverage.json
