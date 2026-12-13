@@ -139,6 +139,7 @@ Dispatch runs of `security-nuclei-postmerge.yml` on the branch (`pull_request=32
 | 49158461390 | b9cf20273 | red | rate 120: budget overrun (107404 req, 12899 err); 2610 tenant 2xx | 329 s; 296 tenant 2xx |
 | 49163006923 | 85387215d | red | rate 75: 1462/1800 s, 0 err; 9 tenant 2xx, probe 403 — fuzzer `PATCH /tenants/{slug}` 200 renamed the fixture tenant (slug re-derived, tenant_service.py:641) | 0 tenant 2xx, probe 403 |
 | 49171961340 | 0e5974e4c | green | grower model: 1478/1800 s, 2 err; 2597 tenant 2xx, probe 200; DELETE /tenants 3×403 | 344 s, 0 err; 260 tenant 2xx, probe 200 |
+| 49176339708 | 52e2f5f91 | green | grower model after review fixes: 1463/1800 s, 0 err; 2581 tenant 2xx, probe 200; no token in artefact | 322 s, 0 err; 264 tenant 2xx, probe 200 |
 
 Operator decision 2026-12-13 after run 3: scan as `grower` in a tenant owned by a separate user (accepted loss: management/lead routes probed as refusals; residual `POST /tenants/{slug}/leave`, observed not secured).
 
