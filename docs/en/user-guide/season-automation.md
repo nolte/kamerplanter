@@ -48,7 +48,7 @@ Kamerplanter automatically uses the best available source for each site. This so
 
 | Badge | Data Source | When Active |
 |-------|-------------|-------------|
-| **Live weather** | Your configured [weather source](weather-sources.md) (public service or Home Assistant) provides a frost/minimum-temperature forecast. | As soon as your site has a working weather source. |
+| **Live weather** | Your configured [weather source](weather-sources.md) (public service or Home Assistant) provides a frost/minimum-temperature forecast. Only a **forecast** counts: a measured value from an individually mapped Home Assistant sensor does not feed this tier. | As soon as your site has a working weather source that delivers a forecast (public service or Home Assistant weather entity). |
 | **Climate estimate** | The site's stored average frost dates (last frost in spring, first frost in autumn) — or, if those are missing, dates automatically derived from your site's [climate normals](weather-sources.md#climate-at-the-site). | Without live weather data, but with stored frost dates or fetched climate normals for your site. |
 | **Calendar** | A rough estimate based on the season and hemisphere (northern or southern hemisphere of your site). | Without live weather data and without stored frost dates or climate normals. |
 <!-- REQ-047 -->
@@ -118,7 +118,7 @@ When a site reaches the "spring reactivation" phase, a **"Remove winter protecti
     In that case, Kamerplanter automatically falls back to the next-best source — your site's stored frost dates, or, failing that, the rough calendar estimate. Season automation stays functional in every case, even without any weather connection at all.
 
 ??? question "Why do I see the calendar estimate instead of live weather for a site?"
-    Either you haven't set up a [weather source](weather-sources.md) for this site yet, or no average frost dates are stored. Set up a weather source to get more accurate, day-fresh estimates.
+    Either you haven't set up a [weather source](weather-sources.md) for this site yet, or no average frost dates are stored. This is also the case if the only weather source of the site is an individually mapped Home Assistant sensor: such a sensor only measures the current value and delivers no forecast, so Kamerplanter uses the climate estimate or the calendar. Set up a public weather service or a Home Assistant weather entity to get more accurate, day-fresh estimates. The reason shown for the live tier reads "Based on the forecast minimum temperature".
 
 ??? question "Does season automation also affect winter-hardy plants?"
     No. For plants considered hardy at your site (green traffic light), Kamerplanter deliberately does not create an overwintering plan or a winter-protection reminder — they don't need protection. See [Overwintering](overwintering.md) for details.
