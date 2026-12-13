@@ -96,8 +96,12 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version-file: src/backend/pyproject.toml
-          enable-cache: true
-          cache-dependency-glob: src/backend/uv.lock
+          # NO ACTIONS CACHE ON THE RELEASE PATH (#3289, operator decision
+          # 2026-12-13). This run is dispatched on `develop` and would restore
+          # `develop`'s uv cache, which any `develop`-attributed run can write.
+          # `false`, not absent: setup-uv's default is `auto`, which caches on
+          # GitHub-hosted runners for a `workflow_dispatch`.
+          enable-cache: false
 
       - name: Install dependencies
         # Hash-verified lock via `uv sync --locked` — same install truth as api-docs.yml.
