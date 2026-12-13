@@ -150,7 +150,24 @@ P1 ; P2 ; P3 (independent; one writing specialist at a time on the shared tree) 
 | Forecast follows `follows_plan` target unchecked; plan name/dosages reach metadata | acquire (code reading) | in scope as P1 | `calendar_source_repository.py:182-194`, `_resolve_dosage_metadata` | #3274 |
 | Register marks `PlantInstance.cultivar_key` verified though `_insert_plants` bypasses the check | acquire | in scope as P3 | `test_tenant_reference_keys_are_resolved.py:388`, `planting_reservation_repository.py:1201-1228` | #3274 |
 | Partition record named `planting_reservation_repository.py:525/550` as the write | acquire | corrected (reads; write is `_insert_plants`) | file:line above | — |
+| Gate decision (operator 2026-12-13): foreign cultivar on thinning → 404; plan released; requirements override; class `security` | gate | recorded | — | — |
+| diff review @ 9c6a64bec — F-1 `tank_repository.py:417/455` `get_active_nutrient_plans` resolves `run.nutrient_plan_key` without plan gate (+ unfiltered fertilizers) | nolte-engineering:code-security-reviewer | filed, listed in Guard B | `GET /t/{slug}/tanks/{key}/active-nutrient-plans` | #3293 |
+| F-5 `planting_run_repository.py:466/509` system-context plan deref | nolte-engineering:code-security-reviewer | filed (same follow-up), listed in Guard B | suspected, consumer not read | #3293 |
+| F-2/F-3/F-4 guard blind spots (raw read forms, module-level gate, stored plan-key fields) | nolte-engineering:code-security-reviewer | fixed directly in b86ed7380 | selftests per form | #3274 |
+| I-1..I-5 (granted cultivar refused on thinning = #948 create rule; null-tenant plan gate; guard C collection match; test gaps; check order) | nolte-engineering:code-security-reviewer | dismissed, residual risk noted | — | — |
+| delta review @ b86ed7380 — gate-definition exemption hides raw reads; lowercase AQL skipped; one gate covers several joins; remainder keyed by module+LET | general-purpose read-only reviewer | fixed directly in 1f22cb420 | red-before measured by delta review @ 1f22cb420: 9 of 11 new selftests red against b86ed7380 logic (2 are legitimate negative/clean controls) | #3274 |
+| delta review @ 1f22cb420 — `_scope_end` ignores parentheses in AQL strings/comments; f-string wrapper of a gate counts as a gate; `_LISTED_SPECIES_JOINS` keyed by module+target; anchor tests match text only | general-purpose read-only reviewer | open (low, guard-internal; no current site affected) | probes P5/P7/P8 | — |
+| `care_reminder_repository` ~:371 `_verify_owned_references` without declared fields (inert) | implementer | open remainder (Class sweep) | read | — |
+| `test_calendar_tenant_isolation` fixture lacked `tenant_has_access`; forecast silently empty since #3254 | implementer | fixed directly (fixture) | `CalendarService` logs forecast errors as warning | #3274 |
+| Process: lane wrote this artifact via shell heredoc after the harness refused Write (82b37d322) | main session | recorded; content reviewed by main, no repeat | — | — |
 
 ## Dispatch log
 
-<!-- not dispatched: analysis phase only; dispatch waits for the operator's single gate -->
+2026-12-13 P1 dispatched to fullstack-developer — 2a350a26d, integration red 4 failed → green
+2026-12-13 P2 dispatched to fullstack-developer — d14361db0, red 1 failed → green
+2026-12-13 P3 dispatched to fullstack-developer — bdd545d7f, unit 5 + integration 2 red → green
+2026-12-13 P4 dispatched to fullstack-developer — 9c6a64bec, guards A/B/C, falsified (3 repaired modules reverted → 5 failed)
+2026-12-13 P5 nolte-engineering:code-security-reviewer @ 9c6a64bec — no in-diff vuln; F-2..F-4 fixed in b86ed7380; F-1/F-5 → #3293
+2026-12-13 delta review @ b86ed7380 → fixes 1f22cb420 (116 passed; falsification 5 failed / 55 passed)
+2026-12-13 delta review @ 1f22cb420 — all four closed, no blocker; red-before 9/11
+2026-12-13 quality gate: pre-commit range green except the uv-version env failure of mypy-ratchet-backend; check_mypy_ratchet.py via backend venv GREEN
