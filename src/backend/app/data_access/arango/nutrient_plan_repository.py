@@ -13,7 +13,7 @@ from app.domain.interfaces.nutrient_plan_repository import INutrientPlanReposito
 from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
 
 
-def readable_plan_or_null(*, doc_var: str, bind_name: str = "tenant_key") -> str:
+def readable_plan_or_null(*, doc_var: str, bind_name: str = "tenant_key", tenant_expr: str | None = None) -> str:
     """AQL expression: the plan document ``doc_var`` when the tenant may read it, else ``null`` (#3274).
 
     For a query that follows a stored reference to a plan (a plant's ``follows_plan`` edge): the edge is the
@@ -25,8 +25,14 @@ def readable_plan_or_null(*, doc_var: str, bind_name: str = "tenant_key") -> str
 
         LET stored_plan = plan_edge != null ? DOCUMENT(plan_edge._to) : null
         LET plan = <readable_plan_or_null(doc_var="stored_plan")>
+
+    A system-context query has no caller tenant: each row carries its own. ``tenant_expr`` names that row's tenant as
+    an AQL expression (``"run.tenant_key"``) and replaces ``@<bind_name>``, so the plan is read under the tenant of
+    the row that references it (#3293).
     """
     predicate, _ = tenant_union_predicate("", doc_var=doc_var, bind_name=bind_name)
+    if tenant_expr is not None:
+        predicate = predicate.replace(f"@{bind_name}", tenant_expr)
     return f"({doc_var} != null AND {predicate} ? {doc_var} : null)"
 
 

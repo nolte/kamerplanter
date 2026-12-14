@@ -8,9 +8,14 @@ from app.common.types import LocationKey, PlantID, PlantingRunEntryKey, Planting
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.document_reads import get_document
+from app.data_access.arango.nutrient_plan_repository import readable_plan_or_null
 from app.data_access.arango.query_builder import aql_field
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
+
+#: A run's stored plan, read under the run's own tenant (own or global) - the system-context schedule reads carry no
+#: caller tenant, and a run written before #950/#2107 may name another tenant's private plan (#3293).
+_RUN_READABLE_STORED_PLAN = readable_plan_or_null(doc_var="stored_plan", tenant_expr="run.tenant_key")
 
 
 class _PlantingRunEntryRepository(BaseArangoRepository[PlantingRunEntry]):
@@ -463,7 +468,9 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         FOR run IN {col.PLANTING_RUNS}
           FILTER run.status == 'active'
           FILTER run.nutrient_plan_key != null
-          LET plan = DOCUMENT(CONCAT('{col.NUTRIENT_PLANS}/', run.nutrient_plan_key))
+          // System context: the plan is read under the run's own tenant, never unchecked (#3293).
+          LET stored_plan = DOCUMENT(CONCAT('{col.NUTRIENT_PLANS}/', run.nutrient_plan_key))
+          LET plan = {_RUN_READABLE_STORED_PLAN}
           FILTER plan != null
           FILTER plan.watering_schedule != null
           RETURN {{
@@ -506,7 +513,9 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         FOR run IN {col.PLANTING_RUNS}
           FILTER run.status == 'active'
           FILTER run.nutrient_plan_key != null
-          LET plan = DOCUMENT(CONCAT('{col.NUTRIENT_PLANS}/', run.nutrient_plan_key))
+          // System context: the plan is read under the run's own tenant, never unchecked (#3293).
+          LET stored_plan = DOCUMENT(CONCAT('{col.NUTRIENT_PLANS}/', run.nutrient_plan_key))
+          LET plan = {_RUN_READABLE_STORED_PLAN}
           FILTER plan != null
           FILTER plan.watering_schedule != null
           FOR e IN {col.RUN_CONTAINS}

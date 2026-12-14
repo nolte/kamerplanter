@@ -369,8 +369,7 @@ def get_active_nutrient_plans(
     service: TankService = Depends(get_tank_service),
 ):
     """List the nutrient plans currently fed by a tank."""
-    service.get_tank(key, tenant_key=ctx.tenant_key)
-    results = service.get_active_nutrient_plans(key)
+    results = service.get_active_nutrient_plans(key, tenant_key=ctx.tenant_key)
     return [
         ActiveNutrientPlanResponse(
             run_key=r["run_key"],

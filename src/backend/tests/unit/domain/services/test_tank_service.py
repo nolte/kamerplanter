@@ -24,7 +24,7 @@ def service(mock_repo, mock_engine):
 
 class TestGetActiveNutrientPlans:
     def test_returns_plans(self, service, mock_repo):
-        mock_repo.get_by_key.return_value = MagicMock(key="t1")
+        mock_repo.get_by_key.return_value = MagicMock(key="t1", tenant_key="ten_a")
         mock_repo.get_active_nutrient_plans.return_value = [
             {
                 "run_key": "run1",
@@ -55,7 +55,7 @@ class TestGetActiveNutrientPlans:
             },
         ]
 
-        result = service.get_active_nutrient_plans("t1")
+        result = service.get_active_nutrient_plans("t1", tenant_key="ten_a")
 
         assert len(result) == 1
         assert result[0]["run_key"] == "run1"
@@ -63,13 +63,13 @@ class TestGetActiveNutrientPlans:
         assert result[0]["current_phase"] == "vegetative"
         assert len(result[0]["fertilizers"]) == 1
         assert result[0]["fertilizers"][0]["product_name"] == "Terra Grow"
-        mock_repo.get_active_nutrient_plans.assert_called_once_with("t1")
+        mock_repo.get_active_nutrient_plans.assert_called_once_with("t1", tenant_key="ten_a")
 
     def test_empty_when_no_runs(self, service, mock_repo):
-        mock_repo.get_by_key.return_value = MagicMock(key="t1")
+        mock_repo.get_by_key.return_value = MagicMock(key="t1", tenant_key="ten_a")
         mock_repo.get_active_nutrient_plans.return_value = []
 
-        result = service.get_active_nutrient_plans("t1")
+        result = service.get_active_nutrient_plans("t1", tenant_key="ten_a")
 
         assert result == []
 
@@ -77,10 +77,10 @@ class TestGetActiveNutrientPlans:
         mock_repo.get_by_key.return_value = None
 
         with pytest.raises(NotFoundError):
-            service.get_active_nutrient_plans("nonexistent")
+            service.get_active_nutrient_plans("nonexistent", tenant_key="ten_a")
 
     def test_multiple_runs(self, service, mock_repo):
-        mock_repo.get_by_key.return_value = MagicMock(key="t1")
+        mock_repo.get_by_key.return_value = MagicMock(key="t1", tenant_key="ten_a")
         mock_repo.get_active_nutrient_plans.return_value = [
             {
                 "run_key": "run1",
@@ -104,11 +104,20 @@ class TestGetActiveNutrientPlans:
             },
         ]
 
-        result = service.get_active_nutrient_plans("t1")
+        result = service.get_active_nutrient_plans("t1", tenant_key="ten_a")
 
         assert len(result) == 2
         assert result[0]["run_name"] == "Tomato Run"
         assert result[1]["run_name"] == "Basil Run"
+
+    def test_another_tenants_tank_is_not_found_and_not_read(self, service, mock_repo):
+        """#3293: the service checks the tank's tenant itself and hands it to the read, never a router pre-check."""
+        mock_repo.get_by_key.return_value = MagicMock(key="t1", tenant_key="ten_b")
+
+        with pytest.raises(NotFoundError):
+            service.get_active_nutrient_plans("t1", tenant_key="ten_a")
+
+        mock_repo.get_active_nutrient_plans.assert_not_called()
 
 
 class TestGetAllDueMaintenancesTenantScope:
