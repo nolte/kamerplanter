@@ -880,8 +880,21 @@ class TestGuardB:
         assert texts and all(
             re.search(r"\btank\.tenant_key\s*==\s*@tenant_key\b", text)
             and re.search(r"\brun\.tenant_key\s*==\s*tank\.tenant_key\b", text)
+            # The plan's fertilizers: own or global under the same bound tenant (review SEC-002).
+            and re.search(
+                r"LET\s+f\s*=\s*DOCUMENT\([^)]*fk\)\)(?:\s*//[^\n]*)*\s*FILTER\s+f\s*!=\s*null\s+AND\s+\{fertilizer_scope\}",
+                text,
+            )
             for text in texts
         )
+        assigned = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Assign)
+            and "fertilizer_scope" in _assigned_names(node.targets[0])
+            and _gate_call_var(node.value) == "f"
+        ]
+        assert assigned, 'fertilizer_scope must be built by tenant_union_predicate(tenant_key, doc_var="f")'
 
 
 def _plan_problems_of(source: str) -> list[str]:

@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -11,6 +12,9 @@ from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.tenant_scope import tenant_union_predicate
 from app.domain.interfaces.nutrient_plan_repository import INutrientPlanRepository
 from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
+
+#: ``run.tenant_key`` - the only shape ``readable_plan_or_null(tenant_expr=...)`` splices into AQL.
+_AQL_ATTRIBUTE_PATH = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+")
 
 
 def readable_plan_or_null(*, doc_var: str, bind_name: str = "tenant_key", tenant_expr: str | None = None) -> str:
@@ -32,6 +36,9 @@ def readable_plan_or_null(*, doc_var: str, bind_name: str = "tenant_key", tenant
     """
     predicate, _ = tenant_union_predicate("", doc_var=doc_var, bind_name=bind_name)
     if tenant_expr is not None:
+        # A code constant naming an attribute path, never a runtime value: AQL is spliced, not bound.
+        if not _AQL_ATTRIBUTE_PATH.fullmatch(tenant_expr):
+            raise ValueError(f"tenant_expr must be an AQL attribute path, got {tenant_expr!r}")
         predicate = predicate.replace(f"@{bind_name}", tenant_expr)
     return f"({doc_var} != null AND {predicate} ? {doc_var} : null)"
 
