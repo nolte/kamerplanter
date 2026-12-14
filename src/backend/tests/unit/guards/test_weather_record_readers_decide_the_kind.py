@@ -25,6 +25,8 @@ readers, not the loader.
 Known limit: "decides" means the function names the predicate or calls a delegate somewhere in its body; a
 second, unfiltered use of the same records beside it is not detected (pinned in the detector test below) —
 except a hand-over to a use in :data:`MIXED_KIND_USES`, which makes the reader undecided whatever else it calls.
+That rule sees direct calls only: a module wrapper around such a use (``_pick_weather`` in the irrigation
+task) or an aliased import is not followed, so a DECIDED entry for such a reader keeps its reason in prose.
 """
 
 from __future__ import annotations
