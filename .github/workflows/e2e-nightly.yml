@@ -53,8 +53,11 @@ on:
 # WORKFLOW-LEVEL FLOOR IS READ-ONLY (#3290). The one write this workflow needs,
 # `checks: write` for the per-profile check runs, sits on the `report` job,
 # which restores no Actions cache: the `e2e` job builds through the gha layer
-# cache, and a verdict reported from a job that restored a cache entry could
-# rest on an entry any run on `develop` was able to write.
+# cache, so code built from an entry any run on `develop` was able to write
+# runs there, and it must not hold a token that can create a check run (on any
+# name and any commit). What the split does NOT give: the report's CONTENT is
+# still the JUnit XML that job produced — the check run is only as trustworthy
+# as the `e2e` job's inputs.
 # `scripts/check_untrusted_checkout_permissions.py` (rule 6) enumerates the class.
 permissions:
   contents: read
@@ -288,6 +291,10 @@ jobs:
         profile: ${{ fromJSON(needs.matrix.outputs.profiles) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing later needs git credentials, and this job runs containers
+          # built through the gha layer cache (#3290).
+          persist-credentials: false
 
       # Layer caching: compose delegates builds to buildx bake (COMPOSE_BAKE)
       # on a container builder, so the gha cache backend declared in the

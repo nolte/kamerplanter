@@ -1415,16 +1415,33 @@ class TestThePublishingCacheRule:
     @pytest.mark.parametrize("scope", ["checks", "statuses", "security-events", "actions"])
     @pytest.mark.parametrize("step", [_BUILD_PUSH_GHA_FROM, "- uses: crazy-max/ghaction-github-runtime@v3\n"])
     def test_every_integrity_scope_counts(self, build_workflows: Callable[..., Path], scope: str, step: str) -> None:
-        """A verdict reported from a restored cache is as untrustworthy as an artefact built from it (#3290).
-
-        The shape `e2e-nightly.yml`'s `e2e` job had before #3290: `checks: write` for its JUnit
-        report beside the gha layer cache.
-        """
+        """A job that restores the cache must not hold a token that reports a verdict (#3290)."""
         permissions = f"    permissions:\n      contents: read\n      {scope}: write\n"
         root = build_workflows(publish=_publish_workflow(step, permissions=permissions))
         findings = checker.collect(root)
         assert [f.rule for f in findings] == [PUBLISH_CACHE_RULE]
         assert f"`{scope}: write`" in findings[0].message
+
+    @pytest.mark.parametrize("scope", ["checks", "statuses", "security-events", "actions"])
+    def test_an_integrity_scope_inherited_from_the_workflow_level(
+        self, build_workflows: Callable[..., Path], scope: str
+    ) -> None:
+        """The shape `e2e-nightly.yml`'s `e2e` job had before #3290: workflow-level `checks: write`."""
+        workflow = _publish_workflow("- uses: crazy-max/ghaction-github-runtime@v3\n", permissions="").replace(
+            "permissions:\n  contents: read\n", f"permissions:\n  contents: read\n  {scope}: write\n"
+        )
+        root = build_workflows(publish=workflow)
+        findings = checker.collect(root)
+        assert [f.rule for f in findings] == [PUBLISH_CACHE_RULE]
+        assert f"`{scope}: write`" in findings[0].message
+
+    def test_a_job_block_replaces_a_workflow_level_integrity_scope(self, build_workflows: Callable[..., Path]) -> None:
+        workflow = _publish_workflow(
+            "- uses: crazy-max/ghaction-github-runtime@v3\n", permissions="    permissions:\n      contents: read\n"
+        ).replace("permissions:\n  contents: read\n", "permissions:\n  contents: read\n  checks: write\n", 1)
+        root = build_workflows(publish=workflow)
+        assert _all_rules(root) == []
+        assert checker.publishers(root) == []
 
     @pytest.mark.parametrize("scope", ["issues", "pull-requests", "discussions"])
     @pytest.mark.parametrize("step", [_BUILD_PUSH_GHA_FROM, "- uses: crazy-max/ghaction-github-runtime@v3\n"])

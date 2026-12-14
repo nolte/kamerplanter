@@ -168,9 +168,9 @@ publish does not read the shared Actions cache at all (rule 6):
    inherited from the workflow, ``write-all``, or — failing closed — the
    undeclared repository default) must not RESTORE an Actions cache (operator
    decision 2026-12-13, #3289: published artefacts are not built from the
-   shared cache; widened by #3290: nor is a reported verdict — a check run, a
-   commit status, a SARIF upload, a cache deletion or a dispatch — computed
-   from it). Rule 5 keeps pull-request code out of the default branch's
+   shared cache; widened by #3290: nor does a job that restores it hold the
+   token to report a verdict — a check run, a commit status, a SARIF upload, a
+   cache deletion or a dispatch). Rule 5 keeps pull-request code out of the default branch's
    scope; rule 6 makes the remaining writers of that scope — every branch push
    and dispatch — irrelevant to what gets published or reported. A step
    restores when:
@@ -280,6 +280,11 @@ in its own right, because a tree cannot know what that default is.
   restores by itself without one of the inputs listed above, or a ``run:``
   step that reaches the cache API with a runtime token exported by anything
   other than ``crazy-max/ghaction-github-runtime``.
+* Rule 6 is local to one job: it follows no artifact, ``needs`` output or
+  downloaded file. A cache-free reporting job that renders what a
+  cache-restoring job produced (``e2e-nightly.yml``/``e2e-smoke.yml``
+  ``report``) keeps the token away from cache-built code, but its verdict's
+  CONTENT is only as trustworthy as that producing job's inputs.
 * Rule 6 does not establish HOW BuildKit's ``type=gha`` backend keys its
   entries (scope, key scheme, what a restore matches) — that is unestablished
   here, so any ``type=gha`` in a rule-6 job is a finding regardless of its
@@ -374,9 +379,10 @@ PUBLISHING_SCOPES = frozenset({"contents", "packages", "attestations", "id-token
 #: The write scopes that let a job REPORT a verdict other refs or people rely
 #: on (rule 6, #3290): ``checks``/``statuses`` can turn a required context
 #: green, ``security-events`` can upload a SARIF that closes alerts (#3282),
-#: ``actions`` can delete caches and dispatch runs. A verdict computed from a
-#: restored — possibly planted — cache entry is as untrustworthy as an artefact
-#: built from it, so these count beside the publishing scopes. They could be
+#: ``actions`` can delete caches and dispatch runs. Code built or run from a
+#: restored — possibly planted — cache entry must not hold such a token, so
+#: these count beside the publishing scopes. (A verdict another job renders
+#: from that code's output is not covered: rule 6 follows no artifact.) They could be
 #: added only after `e2e-nightly.yml` moved its ``checks: write`` JUnit report
 #: out of the `e2e` job (which restores the compose overlay's gha layer cache)
 #: into a cache-free `report` job.
