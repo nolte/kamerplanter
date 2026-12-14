@@ -438,7 +438,7 @@ jobs:
         # service of THIS job and not a second job, so the required context
         # `Integration tests (ArangoDB)` keeps one runner slot and one queue
         # wait (see the relevance step below).
-        image: timescale/timescaledb:2.32.2-pg16@sha256:6f3411aa5a369291e3962b5cfc0d17eafb2da95d4f14ee15bdea09c570845f58
+        image: timescale/timescaledb:2.32.3-pg16@sha256:753531ae62fe50d3c9c0820b495521fac46652da6b6f21de634ab081114a8f7b
         credentials:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
