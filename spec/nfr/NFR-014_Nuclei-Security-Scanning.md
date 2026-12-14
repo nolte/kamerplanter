@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: Nuclei (ProjectDiscovery), GitHub Actions, SARIF, OpenAPI
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.13
+Version: 1.14
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, nuclei, vulnerability-scanning, cve, misconfiguration, exposures, ci-gate, sarif]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.14 | 2026-12-14 | §4.1: Die Regel `publishing-job-restores-actions-cache` erfasst auch Jobs mit Schreibrecht auf `checks`, `statuses`, `security-events` oder `actions` (#3290): Ein Urteil — Check-Run, Commit-Status, SARIF, Cache-Löschung oder Dispatch —, das aus einem womöglich untergeschobenen Cache-Eintrag berechnet wird, ist so wenig vertrauenswürdig wie ein daraus gebautes Artefakt. Dafür meldet in `e2e-nightly.yml` ein eigener `report`-Job ohne Cache die Check-Runs `E2E nightly — <profile>`; der Job `e2e` ist nur noch lesend. `issues`, `pull-requests` und `discussions` zählen weiterhin nicht. |
 | 1.13 | 2026-12-13 | §2.3/§4.1/§4.3: Der OpenAPI-Scan des Merge-Scans liest seine Fixtures und läuft **authentifiziert** (Betreiberentscheidung 2026-12-13, #3273). `required_openapi_params.yaml` steht in Nucleis `var:`-Form (`name=value`); die flache Map davor las Nuclei v3.11.1 kommentarlos als nichts, jeder Durchgang prüfte den Platzhalter-Tenant `string`. Das Token des Fixture-Nutzers geht per `-H <datei>` mit, weil Nuclei aus dem `BearerAuth`-Schema des Dokuments keinen Header erzeugt; der Scan-Stack stellt Zugriffstoken auf 60 Minuten. Positivkontrolle je Durchgang: 2xx-Antworten auf Tenant-Routen aus dem Request-Zähler des Backends und ein nach dem Durchgang noch gültiges Token. Seeding-Schritt mit eigenem Limit, das Token wird aus allen archivierten Ausgaben geschwärzt, Nucleis Platzhalter-Tenant `string` gehört vor dem Scan einem zweiten Nutzer; Messwerte der ersten authentifizierten Läufe (49154676008, 49158461390): Der schnelle Durchgang erreichte 2 632 bzw. 2 610 Tenant-2xx bei null 401, der zeitbasierte 271 bzw. 296; die Token-Probe antwortete beide Male 200. Bei `-rate-limit 120` staute sich das Backend jedoch wieder (5,2 % Fehler im ersten Lauf, Budgetüberschreitung im zweiten). Daher läuft der schnelle Durchgang jetzt mit `-rate-limit 75` und einem Budget von 1800 s (Schritt-Limit 22 → 32 Minuten); das Job-Limit steigt von 55 auf 69 Minuten. Die Reach-Untergrenzen liegen bei 1 300 (schnell) und 135 (zeitbasiert). Der Verifikationslauf 49163006923 misst Rate und Budget: 1 462 s, keine Fehler, keine Schlange. Er zeigt aber auch, dass der Fuzzer den Tenant eines Leads per `PATCH /tenants/{slug}` umbenennt und ihn damit verliert (9 Tenant-2xx, Probe 403). Daher scannt der Fixture-Nutzer jetzt als `grower` ohne Admin-Scope in einer Organisation, die ein zweiter Nutzer besitzt (Betreiberentscheidung „Grower statt Lead“). Verwaltungs- und Lead-Routen prüft der Scan nur noch als Abweisung. Eine 403 der Probe nennt jetzt ihre Ursache. Die Reach-Untergrenzen bestätigt der nächste Lauf. |
 | 1.12 | 2026-12-13 | §4.1: Die Vorbedingung für den Einweg-Branch eines Fork-Scans ist genauer gefasst: `gh cache list --ref <ref>` zeigt vor dem Dispatch höchstens Einträge der Push-Läufe mit dem Code von `develop`, nicht „nichts“. Der Lauf von `backend-guards.yml`, den das Anlegen des Branches startet, kann einen setup-uv-Eintrag speichern, wenn der von `develop` verdrängt wurde; die alte Formulierung hätte einen korrekt vorbereiteten Branch als unbrauchbar erscheinen lassen (Nachtrag aus dem Review von #3291, #3273). |
 | 1.11 | 2026-12-13 | §4.1: Ein Dispatch-Scan mit Pull-Request-Nummer läuft nicht mehr auf `develop` oder einem Tag: Job-`if:` plus sichtbarer Abbruch, Aufruf mit `--ref <branch>` statt `--ref develop` (Betreiberentscheidung 2026-12-13, #3289). Bis dahin konnte Code aus dem Pull Request über das Cache-Token des Jobs Einträge im Actions-Cache-Scope von `develop` hinterlegen, die Veröffentlichungs- und Testläufe wiederherstellen — abgeleitet aus der dokumentierten Plattformregel, nicht gemessen. Veröffentlichung (`docker-publish.yml`, `release-publish.yml`) ohne Actions-Cache; Guard-Regeln `untrusted-checkout-default-branch-cache` und `publishing-job-restores-actions-cache`. |
@@ -376,9 +377,12 @@ Compose-Dateien. Deshalb gilt für ihn:
 > Dauer nicht gemessen. Die Regel `publishing-job-restores-actions-cache` in
 > `scripts/check_untrusted_checkout_permissions.py` lehnt einen Cache in jedem
 > Job ab, der etwas veröffentlichen darf (Schreibrecht auf `contents`,
-> `packages`, `attestations`, `id-token`, `deployments` oder `pages`; ein
-> Berichtsrecht wie `checks: write` zählt nicht). Nicht erreichbar für die
-> Prüfung: wiederverwendbare Workflows (`uses:` auf Job-Ebene).
+> `packages`, `attestations`, `id-token`, `deployments` oder `pages`) oder ein
+> Urteil melden darf (Schreibrecht auf `checks`, `statuses`, `security-events`
+> oder `actions`, #3290 — der Bericht von `e2e-nightly.yml` läuft dafür in einem
+> eigenen `report`-Job ohne Cache). `issues`, `pull-requests` und
+> `discussions` zählen nicht. Nicht erreichbar für die Prüfung:
+> wiederverwendbare Workflows (`uses:` auf Job-Ebene).
 
 > **Restpfad, bewusst akzeptiert (Betreiberentscheidung 2026-12-13, #3282) —
 > abgeleitet, nicht gemessen.** Das Überspringen des Login-Schritts entfernt,
