@@ -9,9 +9,9 @@ job: guards
 gate:
   kind: unfiltered
 status: measured
-measured_on: '2026-12-08'
-measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
-replay_seconds: 1819
+measured_on: '2026-12-14'
+measured_at_commit: 3da286cfce63b82ff2d88ee26e4369e9323d788d
+replay_seconds: 1842
 job_spec_sha256: db74e95b0851fe34db9e2fcd95c155bb838efefa6124fa86adbc1b8e19fe46c1
 invocations:
 - command: pytest tests/unit/api tests/unit/guards tests/unit/test_seed_catalogue_page_size_check.py tests/unit/entrypoints
@@ -25,11 +25,12 @@ invocations:
   exit_code: 0
   env:
   - KAMERPLANTER_MODE=full
-  untracked_reads_dropped: 7548
+  untracked_reads_dropped: 7574
 subprocesses:
 - awk
 - bash
 - cat
+- cc1
 - collect2
 - cut
 - diff
@@ -62,6 +63,7 @@ subprocesses:
 - uname
 - uv
 - writing-pre-commit
+- x86_64-linux-gnu-as
 - xargs
 accepted_gaps: []
 reads:
@@ -761,6 +763,7 @@ reads:
 - project/features/plant-photo-upload.md
 - project/features/plant-timeline-tab.md
 - project/features/platform-settings-in-admin.md
+- project/features/premature-bolting-phase-sequence.md
 - project/features/rain-deferred-watering-reminder.md
 - project/features/recurrence-propagation-inventory-baseline.md
 - project/features/settings-grouped-navigation.md
@@ -768,6 +771,7 @@ reads:
 - project/features/soil-aware-replant-hint.md
 - project/features/soil-hazard-knowledge.md
 - project/features/soil-water-balance.md
+- project/features/species-kc-plant-type-stage.md
 - project/features/species-tenant-aware-read.md
 - project/features/species-tenant-key-and-cutover.md
 - project/features/tenant-archive-size-limits.md
@@ -859,6 +863,9 @@ reads:
 - project/sprints/0003-einstellungen-gruppiert-wetterabruf.md
 - project/sprints/0004-gezielte-warnung-bodengefahren.md
 - project/sprints/0005-garten-aus-archiv-vollstaendig-wiederherstellen.md
+- project/sprints/0006-kein-giessen-nach-gemessenem-regen.md
+- project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md
+- project/sprints/0008-vorzeitiges-schossen-als-phase-markieren.md
 - renovate.json5
 - scripts/
 - scripts/arango_repository_bindings.py
@@ -960,10 +967,14 @@ reads:
 - scripts/run-e2e.sh
 - scripts/security/
 - scripts/security/assert-nuclei-coverage.sh
+- scripts/security/assert-nuclei-openapi-reach.py
 - scripts/security/build-nuclei-flags.sh
+- scripts/security/list-nuclei-time-based-templates.py
 - scripts/security/npm_audit_gate.py
 - scripts/security/nuclei-local.sh
 - scripts/security/nuclei_validate_hook.sh
+- scripts/security/run-nuclei-bounded.sh
+- scripts/security/sample-backend-latency.sh
 - scripts/security/seed-nuclei-openapi-fixtures.py
 - scripts/security/zap_auth_bypass.py
 - scripts/security/zap_gate.py
@@ -978,6 +989,7 @@ reads:
 - spec/analysis/agrobiology-nutrient-materials-2026-11-14.md
 - spec/analysis/agrobiology-premature-bolting-review-3152.md
 - spec/analysis/agrobiology-req-053-wave8-ec.md
+- spec/analysis/agrobiology-review-req-037-kc-plant-type-stage.md
 - spec/analysis/agrobiology-review-req-053.md
 - spec/analysis/agrobiology-review-req-054.md
 - spec/analysis/agrobiology-seed-data-review.md
@@ -2134,6 +2146,7 @@ reads:
 - src/backend/app/common/datetimes.py
 - src/backend/app/common/decoys.py
 - src/backend/app/common/dependencies.py
+- src/backend/app/common/dev_flag.py
 - src/backend/app/common/enums.py
 - src/backend/app/common/error_handlers.py
 - src/backend/app/common/error_ids.py
@@ -2354,6 +2367,7 @@ reads:
 - src/backend/app/data_access/timescale/migrations/001_create_hypertable.sql
 - src/backend/app/data_access/timescale/migrations/002_continuous_aggregates.sql
 - src/backend/app/data_access/timescale/migrations/003_retention_policies.sql
+- src/backend/app/data_access/timescale/migrations/004_aggregate_refresh_outbox.sql
 - src/backend/app/data_access/timescale/null_observation_repository.py
 - src/backend/app/data_access/timescale/observation_repository.py
 - src/backend/app/data_access/timescale/personal_time_series_repository.py
@@ -2424,6 +2438,7 @@ reads:
 - src/backend/app/domain/engines/cyclic_lifecycle_engine.py
 - src/backend/app/domain/engines/data_export_engine.py
 - src/backend/app/domain/engines/delivery_channel_engine.py
+- src/backend/app/domain/engines/demand_kc_engine.py
 - src/backend/app/domain/engines/dependency_resolver.py
 - src/backend/app/domain/engines/diagnosis_analysis_engine.py
 - src/backend/app/domain/engines/dormancy_trigger.py
@@ -2451,6 +2466,7 @@ reads:
 - src/backend/app/domain/engines/lineage_engine.py
 - src/backend/app/domain/engines/live_state.py
 - src/backend/app/domain/engines/login_throttle_engine.py
+- src/backend/app/domain/engines/measured_rain_engine.py
 - src/backend/app/domain/engines/membership_engine.py
 - src/backend/app/domain/engines/notification_channel_registry.py
 - src/backend/app/domain/engines/notification_engine.py
@@ -2495,6 +2511,7 @@ reads:
 - src/backend/app/domain/engines/soil_hazard_knowledge_engine.py
 - src/backend/app/domain/engines/soil_hazard_planting_engine.py
 - src/backend/app/domain/engines/soil_salinity_hint.py
+- src/backend/app/domain/engines/soil_water_balance_engine.py
 - src/backend/app/domain/engines/sowing_calendar_engine.py
 - src/backend/app/domain/engines/storage/
 - src/backend/app/domain/engines/storage/__init__.py
@@ -2516,6 +2533,7 @@ reads:
 - src/backend/app/domain/engines/tenant_erasure_engine.py
 - src/backend/app/domain/engines/tenant_export_engine.py
 - src/backend/app/domain/engines/tenant_import_engine.py
+- src/backend/app/domain/engines/tenant_readings_engine.py
 - src/backend/app/domain/engines/tent_rules_engine.py
 - src/backend/app/domain/engines/token_engine.py
 - src/backend/app/domain/engines/transition_trigger_evaluator.py
@@ -2818,11 +2836,13 @@ reads:
 - src/backend/app/domain/services/ipm_service.py
 - src/backend/app/domain/services/irrigation_zone_service.py
 - src/backend/app/domain/services/ki_assistent_service.py
+- src/backend/app/domain/services/lead_only_settings.py
 - src/backend/app/domain/services/legacy_reading_cleanup.py
 - src/backend/app/domain/services/location_ancestry.py
 - src/backend/app/domain/services/location_ownership.py
 - src/backend/app/domain/services/location_photo_service.py
 - src/backend/app/domain/services/location_type_service.py
+- src/backend/app/domain/services/measured_rain_reader.py
 - src/backend/app/domain/services/mode_switch_service.py
 - src/backend/app/domain/services/notification_propagation_service.py
 - src/backend/app/domain/services/notification_service.py
@@ -2843,6 +2863,7 @@ reads:
 - src/backend/app/domain/services/phase_service.py
 - src/backend/app/domain/services/plan_service.py
 - src/backend/app/domain/services/plant_diary_service.py
+- src/backend/app/domain/services/plant_hemisphere.py
 - src/backend/app/domain/services/plant_instance_service.py
 - src/backend/app/domain/services/plant_photo_service.py
 - src/backend/app/domain/services/plant_state_inputs.py
@@ -3178,6 +3199,7 @@ reads:
 - src/backend/app/migrations/versions/v0112_placed_in_backfill.py
 - src/backend/app/migrations/versions/v0113_photoperiod_unspecified.py
 - src/backend/app/migrations/versions/v0114_rooting_protocol_author_key.py
+- src/backend/app/migrations/versions/v0115_species_kc_plant_type.py
 - src/backend/app/migrations/yaml_loader.py
 - src/backend/app/observability/
 - src/backend/app/observability/__init__.py
@@ -3191,6 +3213,7 @@ reads:
 - src/backend/app/tasks/__init__.py
 - src/backend/app/tasks/actuator_tasks.py
 - src/backend/app/tasks/adjacency.py
+- src/backend/app/tasks/aggregate_refresh_tasks.py
 - src/backend/app/tasks/ai_tasks.py
 - src/backend/app/tasks/auth_tasks.py
 - src/backend/app/tasks/care_events_consistency.py
@@ -3450,9 +3473,11 @@ reads:
 - src/backend/tests/api/test_slot_rotation_bed_switch_api.py
 - src/backend/tests/api/test_slot_thinning_api.py
 - src/backend/tests/api/test_soil_analyses_api.py
+- src/backend/tests/api/test_soil_water_balance_settings_api.py
 - src/backend/tests/api/test_species_authorization_api.py
 - src/backend/tests/api/test_species_common_names_i18n_api.py
 - src/backend/tests/api/test_species_grants.py
+- src/backend/tests/api/test_species_kc_plant_type_api.py
 - src/backend/tests/api/test_species_names_follow_accept_language.py
 - src/backend/tests/api/test_species_tenant_scope_api.py
 - src/backend/tests/api/test_substrate_batch_slot_assignment_api.py
@@ -3476,6 +3501,7 @@ reads:
 - src/backend/tests/api/test_user_preferences_module_visibility.py
 - src/backend/tests/api/test_users_profile_update_display_name.py
 - src/backend/tests/api/test_watering_logs_tenant_router.py
+- src/backend/tests/api/test_weather_source_measured_rain_api.py
 - src/backend/tests/api/test_weather_source_router.py
 - src/backend/tests/conftest.py
 - src/backend/tests/contracts/
@@ -3522,6 +3548,7 @@ reads:
 - src/backend/tests/integration/test_companion_traversal_visibility_reach.py
 - src/backend/tests/integration/test_credential_tokens_at_rest.py
 - src/backend/tests/integration/test_cross_tenant_equipment_actuators_print.py
+- src/backend/tests/integration/test_cultivar_join_tenant_scope.py
 - src/backend/tests/integration/test_derived_read_scope_tenant_isolation.py
 - src/backend/tests/integration/test_diary_overview_query.py
 - src/backend/tests/integration/test_document_reads.py
@@ -3553,6 +3580,7 @@ reads:
 - src/backend/tests/integration/test_invitation_link_max_uses_reach.py
 - src/backend/tests/integration/test_ipm_disease_names_update.py
 - src/backend/tests/integration/test_ipm_pest_names_update.py
+- src/backend/tests/integration/test_irrigation_demand_lookahead_reads.py
 - src/backend/tests/integration/test_irrigation_zone_repository.py
 - src/backend/tests/integration/test_irrigation_zone_wave7.py
 - src/backend/tests/integration/test_legacy_foreign_field_readers.py
@@ -3646,8 +3674,10 @@ reads:
 - src/backend/tests/integration/test_slot_update_moves_has_slot_edge.py
 - src/backend/tests/integration/test_soil_analysis.py
 - src/backend/tests/integration/test_species_display_names_aql.py
+- src/backend/tests/integration/test_species_kc_plant_type_clear.py
 - src/backend/tests/integration/test_storage_reconciliation.py
 - src/backend/tests/integration/test_storage_release_retry_repository.py
+- src/backend/tests/integration/test_stored_species_and_plan_tenant_scope.py
 - src/backend/tests/integration/test_substrate_delete.py
 - src/backend/tests/integration/test_succession_slot_reservation.py
 - src/backend/tests/integration/test_tank_active_plans_tenant_scope.py
@@ -3664,9 +3694,12 @@ reads:
 - src/backend/tests/integration/test_tenant_export_readings_timescale.py
 - src/backend/tests/integration/test_tenant_export_roundtrip.py
 - src/backend/tests/integration/test_tenant_founding_atomicity_reach.py
+- src/backend/tests/integration/test_tenant_import_list_and_expiry.py
 - src/backend/tests/integration/test_tenant_walk_query.py
 - src/backend/tests/integration/test_time_domain_comparisons.py
 - src/backend/tests/integration/test_timescale_aggregate_erasure.py
+- src/backend/tests/integration/test_timescale_delete_refresh_outbox.py
+- src/backend/tests/integration/test_timescale_delete_refreshes_its_period.py
 - src/backend/tests/integration/test_undated_records_held_count.py
 - src/backend/tests/integration/test_unverified_cleanup_spares_demoted_accounts.py
 - src/backend/tests/integration/test_v0045_care_task_dedup_migration.py
@@ -3719,7 +3752,9 @@ reads:
 - src/backend/tests/integration/test_v0112_placed_in_backfill.py
 - src/backend/tests/integration/test_v0113_photoperiod_unspecified.py
 - src/backend/tests/integration/test_v0114_rooting_protocol_author_key.py
+- src/backend/tests/integration/test_v0115_species_kc_plant_type.py
 - src/backend/tests/integration/test_weather_fetch_status_repository.py
+- src/backend/tests/integration/test_weather_forecast_repository_data_kind.py
 - src/backend/tests/integration/test_window_instant_comparisons.py
 - src/backend/tests/integration/test_workflow_template_tenant_writes.py
 - src/backend/tests/support/
@@ -3747,6 +3782,7 @@ reads:
 - src/backend/tests/support/irrigation_zone_fakes.py
 - src/backend/tests/support/light_mode_routes.py
 - src/backend/tests/support/location_photo_fakes.py
+- src/backend/tests/support/measured_rain_doubles.py
 - src/backend/tests/support/oidc_admin.py
 - src/backend/tests/support/oidc_idp.py
 - src/backend/tests/support/onboarding_wiring.py
@@ -3761,6 +3797,7 @@ reads:
 - src/backend/tests/support/seed_boot.py
 - src/backend/tests/support/single_plant_fakes.py
 - src/backend/tests/support/slot_thinning_world.py
+- src/backend/tests/support/soil_water_balance_doubles.py
 - src/backend/tests/support/step_up.py
 - src/backend/tests/support/task_completion_fakes.py
 - src/backend/tests/support/template_task_fakes.py
@@ -3784,6 +3821,7 @@ reads:
 - src/backend/tests/unit/adapters/test_ha_client.py
 - src/backend/tests/unit/adapters/test_ha_client_async.py
 - src/backend/tests/unit/adapters/test_home_assistant_weather_adapter.py
+- src/backend/tests/unit/adapters/test_home_assistant_weather_adapter_measured_rain.py
 - src/backend/tests/unit/adapters/test_inference_client_auth.py
 - src/backend/tests/unit/adapters/test_knowledge_service_client.py
 - src/backend/tests/unit/adapters/test_local_embedding_adapter.py
@@ -3908,8 +3946,10 @@ reads:
 - src/backend/tests/unit/common/test_validation_error_handler_point_index.py
 - src/backend/tests/unit/config/
 - src/backend/tests/unit/config/test_adapter_selectors_refuse_unknown_keys.py
+- src/backend/tests/unit/config/test_allow_insecure_defaults_setting.py
 - src/backend/tests/unit/config/test_app_base_url.py
 - src/backend/tests/unit/config/test_arangodb_scheme.py
+- src/backend/tests/unit/config/test_cors_origins.py
 - src/backend/tests/unit/config/test_rate_limit_storage_url.py
 - src/backend/tests/unit/config/test_retention_ceilings.py
 - src/backend/tests/unit/conftest.py
@@ -3950,6 +3990,9 @@ reads:
 - src/backend/tests/unit/data_access/arango/test_harvest_repository_batch_id.py
 - src/backend/tests/unit/data_access/arango/test_invitation_repository.py
 - src/backend/tests/unit/data_access/arango/test_ipm_repository_ownership.py
+- src/backend/tests/unit/data_access/arango/test_irrigation_demand_repository.py
+- src/backend/tests/unit/data_access/arango/test_irrigation_zone_repository_bed_demands.py
+- src/backend/tests/unit/data_access/arango/test_irrigation_zone_repository_efficiency.py
 - src/backend/tests/unit/data_access/arango/test_iter_for_tenants.py
 - src/backend/tests/unit/data_access/arango/test_lifecycle_active_phase_histories.py
 - src/backend/tests/unit/data_access/arango/test_lifecycle_delete_phase_edges.py
@@ -3982,6 +4025,7 @@ reads:
 - src/backend/tests/unit/data_access/arango/test_site_repository_location_update_null_reset.py
 - src/backend/tests/unit/data_access/arango/test_site_repository_location_update_untouched.py
 - src/backend/tests/unit/data_access/arango/test_site_repository_slot_update_untouched.py
+- src/backend/tests/unit/data_access/arango/test_site_repository_soil_water_default.py
 - src/backend/tests/unit/data_access/arango/test_slot_delete_edges_repo.py
 - src/backend/tests/unit/data_access/arango/test_slot_write_queries_anchor_the_tenant.py
 - src/backend/tests/unit/data_access/arango/test_species_normalized_index.py
@@ -4139,6 +4183,7 @@ reads:
 - src/backend/tests/unit/domain/engines/test_cyclic_lifecycle_engine.py
 - src/backend/tests/unit/domain/engines/test_data_export_channel_secrets.py
 - src/backend/tests/unit/domain/engines/test_delivery_channel_engine.py
+- src/backend/tests/unit/domain/engines/test_demand_kc_engine.py
 - src/backend/tests/unit/domain/engines/test_dependency_resolver.py
 - src/backend/tests/unit/domain/engines/test_dormancy_trigger.py
 - src/backend/tests/unit/domain/engines/test_dosage_calculation_engine.py
@@ -4169,11 +4214,13 @@ reads:
 - src/backend/tests/unit/domain/engines/test_inspection_scheduler.py
 - src/backend/tests/unit/domain/engines/test_inventree_sync_engine.py
 - src/backend/tests/unit/domain/engines/test_invitation_engine.py
+- src/backend/tests/unit/domain/engines/test_kc_stage_table.py
 - src/backend/tests/unit/domain/engines/test_lifecycle_engine_core.py
 - src/backend/tests/unit/domain/engines/test_light_auth_provider.py
 - src/backend/tests/unit/domain/engines/test_lineage_engine.py
 - src/backend/tests/unit/domain/engines/test_live_state.py
 - src/backend/tests/unit/domain/engines/test_login_throttle_engine.py
+- src/backend/tests/unit/domain/engines/test_measured_rain_engine.py
 - src/backend/tests/unit/domain/engines/test_membership_engine.py
 - src/backend/tests/unit/domain/engines/test_notification_engine.py
 - src/backend/tests/unit/domain/engines/test_nutrient_engine.py
@@ -4217,6 +4264,7 @@ reads:
 - src/backend/tests/unit/domain/engines/test_soil_analysis_engine.py
 - src/backend/tests/unit/domain/engines/test_soil_hazard_planting_engine.py
 - src/backend/tests/unit/domain/engines/test_soil_salinity_hint.py
+- src/backend/tests/unit/domain/engines/test_soil_water_balance_engine.py
 - src/backend/tests/unit/domain/engines/test_sowing_calendar_engine.py
 - src/backend/tests/unit/domain/engines/test_substrate_ec_adapter.py
 - src/backend/tests/unit/domain/engines/test_substrate_lifecycle_manager.py
@@ -4226,8 +4274,10 @@ reads:
 - src/backend/tests/unit/domain/engines/test_tank_engine.py
 - src/backend/tests/unit/domain/engines/test_task_completion_engine.py
 - src/backend/tests/unit/domain/engines/test_tenant_engine.py
+- src/backend/tests/unit/domain/engines/test_tenant_export_measured_rain.py
 - src/backend/tests/unit/domain/engines/test_tenant_import_engine.py
 - src/backend/tests/unit/domain/engines/test_tenant_import_hardening.py
+- src/backend/tests/unit/domain/engines/test_tenant_readings_engine.py
 - src/backend/tests/unit/domain/engines/test_tent_rules_engine.py
 - src/backend/tests/unit/domain/engines/test_tent_rules_photoperiod_type.py
 - src/backend/tests/unit/domain/engines/test_token_engine.py
@@ -4255,8 +4305,10 @@ reads:
 - src/backend/tests/unit/domain/models/test_fertilizer.py
 - src/backend/tests/unit/domain/models/test_garden_object.py
 - src/backend/tests/unit/domain/models/test_garden_plan_export.py
+- src/backend/tests/unit/domain/models/test_garden_plan_export_has_no_rain_binding.py
 - src/backend/tests/unit/domain/models/test_geometry.py
 - src/backend/tests/unit/domain/models/test_harvest_batch.py
+- src/backend/tests/unit/domain/models/test_irrigation_demand_kc_notes.py
 - src/backend/tests/unit/domain/models/test_lifecycle.py
 - src/backend/tests/unit/domain/models/test_location_type.py
 - src/backend/tests/unit/domain/models/test_location_type_bed_flags.py
@@ -4335,6 +4387,7 @@ reads:
 - src/backend/tests/unit/domain/services/test_care_dashboard_for_tenant.py
 - src/backend/tests/unit/domain/services/test_care_event_consistency_service.py
 - src/backend/tests/unit/domain/services/test_care_event_service.py
+- src/backend/tests/unit/domain/services/test_care_hemisphere_from_site.py
 - src/backend/tests/unit/domain/services/test_care_log_amendment_feeding.py
 - src/backend/tests/unit/domain/services/test_care_notification_read_state.py
 - src/backend/tests/unit/domain/services/test_care_profile_bootstrap.py
@@ -4359,6 +4412,7 @@ reads:
 - src/backend/tests/unit/domain/services/test_climate_normal_fetcher.py
 - src/backend/tests/unit/domain/services/test_companion_overlay_service.py
 - src/backend/tests/unit/domain/services/test_consent_retention.py
+- src/backend/tests/unit/domain/services/test_cultivar_readers_tenant_scope.py
 - src/backend/tests/unit/domain/services/test_cultivar_species_path_binding.py
 - src/backend/tests/unit/domain/services/test_cultivar_tenant_scope.py
 - src/backend/tests/unit/domain/services/test_cultivar_write_scope.py
@@ -4436,6 +4490,9 @@ reads:
 - src/backend/tests/unit/domain/services/test_location_photo_service.py
 - src/backend/tests/unit/domain/services/test_location_tent_rules.py
 - src/backend/tests/unit/domain/services/test_location_type_service.py
+- src/backend/tests/unit/domain/services/test_measured_rain_log_privacy.py
+- src/backend/tests/unit/domain/services/test_measured_rain_reader_mapping.py
+- src/backend/tests/unit/domain/services/test_measured_rain_readers.py
 - src/backend/tests/unit/domain/services/test_member_limit_is_enforced.py
 - src/backend/tests/unit/domain/services/test_membership_changes_write_the_security_audit.py
 - src/backend/tests/unit/domain/services/test_membership_end_clears_task_assignments.py
@@ -4543,6 +4600,8 @@ reads:
 - src/backend/tests/unit/domain/services/test_site_service_refuses_active_plants.py
 - src/backend/tests/unit/domain/services/test_site_service_writes_resolve_the_tenant.py
 - src/backend/tests/unit/domain/services/test_slot_thinning_service.py
+- src/backend/tests/unit/domain/services/test_soil_water_balance_consumers.py
+- src/backend/tests/unit/domain/services/test_soil_water_settings_absent_key_not_written.py
 - src/backend/tests/unit/domain/services/test_sowing_calendar_site_scope.py
 - src/backend/tests/unit/domain/services/test_species_display_name_readers.py
 - src/backend/tests/unit/domain/services/test_species_service.py
@@ -4602,6 +4661,7 @@ reads:
 - src/backend/tests/unit/domain/services/test_weather_fetch_service.py
 - src/backend/tests/unit/domain/services/test_weather_settings_service.py
 - src/backend/tests/unit/domain/services/test_weather_source_resolver.py
+- src/backend/tests/unit/domain/services/test_weather_source_resolver_measured_rain.py
 - src/backend/tests/unit/domain/services/test_weather_source_service.py
 - src/backend/tests/unit/domain/test_attachment_get_many_default.py
 - src/backend/tests/unit/domain/test_email_channel_confirmed_recipient.py
@@ -4654,6 +4714,7 @@ reads:
 - src/backend/tests/unit/guards/test_consent_texts_are_versioned.py
 - src/backend/tests/unit/guards/test_credential_changes_go_through_the_step_up.py
 - src/backend/tests/unit/guards/test_database_connections_come_from_the_provider.py
+- src/backend/tests/unit/guards/test_debug_changes_logging_only.py
 - src/backend/tests/unit/guards/test_deletes_reach_their_derived_edges.py
 - src/backend/tests/unit/guards/test_dependency_providers_declare_their_return_type.py
 - src/backend/tests/unit/guards/test_docker_build_cache_scopes.py
@@ -4677,8 +4738,10 @@ reads:
 - src/backend/tests/unit/guards/test_hybrid_catalogue_writes_decide_the_global_arm.py
 - src/backend/tests/unit/guards/test_image_decodes_go_through_the_pixel_ceiling.py
 - src/backend/tests/unit/guards/test_inference_flag_parity.py
+- src/backend/tests/unit/guards/test_insecure_defaults_flag_stays_in_dev.py
 - src/backend/tests/unit/guards/test_integration_databases_are_run_scoped.py
 - src/backend/tests/unit/guards/test_integration_tier_gate.py
+- src/backend/tests/unit/guards/test_internal_service_clients_forbid_redirects.py
 - src/backend/tests/unit/guards/test_issued_api_links_reach_a_route.py
 - src/backend/tests/unit/guards/test_joins_and_invitations_ask_the_erasure_freeze.py
 - src/backend/tests/unit/guards/test_keyed_service_writes_take_the_tenant.py
@@ -4720,10 +4783,13 @@ reads:
 - src/backend/tests/unit/guards/test_nginx_security_headers_parity.py
 - src/backend/tests/unit/guards/test_nginx_service_worker_no_store.py
 - src/backend/tests/unit/guards/test_no_bare_module_level_executor.py
+- src/backend/tests/unit/guards/test_no_caller_chooses_the_hemisphere.py
 - src/backend/tests/unit/guards/test_no_committed_credential_shapes.py
 - src/backend/tests/unit/guards/test_no_committed_fernet_key.py
 - src/backend/tests/unit/guards/test_no_dead_unscoped_repository_reads.py
 - src/backend/tests/unit/guards/test_no_renovate_pin_in_taskfiles.py
+- src/backend/tests/unit/guards/test_nuclei_openapi_scan_reaches_fixtures.py
+- src/backend/tests/unit/guards/test_nuclei_scans_are_bounded.py
 - src/backend/tests/unit/guards/test_nuclei_templates_digest_pin.py
 - src/backend/tests/unit/guards/test_one_permission_source.py
 - src/backend/tests/unit/guards/test_openapi_refs_resolve.py
@@ -4753,6 +4819,7 @@ reads:
 - src/backend/tests/unit/guards/test_renovate_dashboard_parser.py
 - src/backend/tests/unit/guards/test_renovate_templated_group_names.py
 - src/backend/tests/unit/guards/test_req003_e5_failure_cause_matches_spec.py
+- src/backend/tests/unit/guards/test_req037_kc_tables_match_spec.py
 - src/backend/tests/unit/guards/test_req053_acceptance_matrix.py
 - src/backend/tests/unit/guards/test_request_bodies_accept_no_system_flag.py
 - src/backend/tests/unit/guards/test_required_contexts_are_unfiltered.py
@@ -4774,6 +4841,7 @@ reads:
 - src/backend/tests/unit/guards/test_species_response_serves_the_client_type.py
 - src/backend/tests/unit/guards/test_step_up_targets_are_bound.py
 - src/backend/tests/unit/guards/test_stored_object_deletes_ask_for_other_holders.py
+- src/backend/tests/unit/guards/test_stored_species_joins_are_read_under_the_rows_tenant.py
 - src/backend/tests/unit/guards/test_stored_species_key_readers_are_decided.py
 - src/backend/tests/unit/guards/test_tenant_bearing_repositories_declare_their_scope.py
 - src/backend/tests/unit/guards/test_tenant_erasure_inventory_is_complete.py
@@ -4896,6 +4964,7 @@ reads:
 - src/backend/tests/unit/migrations/test_soil_hazards_seed.py
 - src/backend/tests/unit/migrations/test_steckbrief_phase_photoperiods.py
 - src/backend/tests/unit/migrations/test_steckbrief_seed_consistency.py
+- src/backend/tests/unit/migrations/test_steckbrief_seed_plant_type.py
 - src/backend/tests/unit/migrations/test_substrate_invariants.py
 - src/backend/tests/unit/migrations/test_tender_perennial_seed_convergence.py
 - src/backend/tests/unit/migrations/versions/
@@ -4979,6 +5048,7 @@ reads:
 - src/backend/tests/unit/migrations/versions/test_v0112_placed_in_backfill.py
 - src/backend/tests/unit/migrations/versions/test_v0113_photoperiod_unspecified.py
 - src/backend/tests/unit/migrations/versions/test_v0114_rooting_protocol_author_key.py
+- src/backend/tests/unit/migrations/versions/test_v0115_species_kc_plant_type.py
 - src/backend/tests/unit/migrations/versions/test_versions_smoke.py
 - src/backend/tests/unit/models/
 - src/backend/tests/unit/models/test_overwintering_profile_template.py
@@ -5000,6 +5070,7 @@ reads:
 - src/backend/tests/unit/tasks/__init__.py
 - src/backend/tests/unit/tasks/test_adjacency_dispatch_wiring.py
 - src/backend/tests/unit/tasks/test_adjacency_tasks.py
+- src/backend/tests/unit/tasks/test_aggregate_refresh_tasks.py
 - src/backend/tests/unit/tasks/test_auto_transitions_reads_per_page.py
 - src/backend/tests/unit/tasks/test_beat_tasks_visit_every_row.py
 - src/backend/tests/unit/tasks/test_beats_skip_inactive_tenants.py
@@ -5021,6 +5092,8 @@ reads:
 - src/backend/tests/unit/tasks/test_ip_anonymization.py
 - src/backend/tests/unit/tasks/test_ip_anonymization_task.py
 - src/backend/tests/unit/tasks/test_irrigation_tasks.py
+- src/backend/tests/unit/tasks/test_irrigation_tasks_measured_rain.py
+- src/backend/tests/unit/tasks/test_irrigation_tasks_soil_water_balance.py
 - src/backend/tests/unit/tasks/test_location_photo_orphan_sweep.py
 - src/backend/tests/unit/tasks/test_notification_beats_select_in_store.py
 - src/backend/tests/unit/tasks/test_notification_recipients_are_members.py
@@ -5052,6 +5125,8 @@ reads:
 - src/backend/tests/unit/tasks/test_vernalization_updates.py
 - src/backend/tests/unit/tasks/test_watering_tasks.py
 - src/backend/tests/unit/tasks/test_weather_tasks.py
+- src/backend/tests/unit/tasks/test_weather_tasks_measured_rain.py
+- src/backend/tests/unit/tasks/test_worker_default_credentials_fail_fast.py
 - src/backend/tests/unit/tasks/test_worker_error_tracking.py
 - src/backend/tests/unit/tasks/test_worker_fernet_fail_fast.py
 - src/backend/tests/unit/tasks/test_worker_log_salt_fail_fast.py
@@ -5062,6 +5137,7 @@ reads:
 - src/backend/tests/unit/test_ai_context_builder.py
 - src/backend/tests/unit/test_ai_tip_engine.py
 - src/backend/tests/unit/test_assert_nuclei_coverage.py
+- src/backend/tests/unit/test_assert_nuclei_openapi_reach.py
 - src/backend/tests/unit/test_attest_registry_credentials_check.py
 - src/backend/tests/unit/test_audit_care_profiles.py
 - src/backend/tests/unit/test_audit_oauth_links.py
@@ -5095,6 +5171,7 @@ reads:
 - src/backend/tests/unit/test_knowledge_service_adapter.py
 - src/backend/tests/unit/test_lane_inputs_recorder.py
 - src/backend/tests/unit/test_layer_imports_check.py
+- src/backend/tests/unit/test_list_nuclei_time_based_templates.py
 - src/backend/tests/unit/test_mcp_migration.py
 - src/backend/tests/unit/test_mdns.py
 - src/backend/tests/unit/test_measure_tenant_archive.py
@@ -5125,9 +5202,11 @@ reads:
 - src/backend/tests/unit/test_retention_period_settings.py
 - src/backend/tests/unit/test_route_consumers_check.py
 - src/backend/tests/unit/test_route_role_guards_check.py
+- src/backend/tests/unit/test_run_nuclei_bounded.py
 - src/backend/tests/unit/test_schema_example_ratchet.py
 - src/backend/tests/unit/test_seed_catalogue_page_size_check.py
 - src/backend/tests/unit/test_seed_harvest_integrity_check.py
+- src/backend/tests/unit/test_seed_nuclei_openapi_fixtures.py
 - src/backend/tests/unit/test_settings_identification_defaults.py
 - src/backend/tests/unit/test_skill_plugin_shadowing_check.py
 - src/backend/tests/unit/test_stale_image_upstreams_check.py
@@ -5259,7 +5338,6 @@ reads:
 - src/frontend/src/api/index.ts
 - src/frontend/src/api/offlineReadRequest.ts
 - src/frontend/src/api/paginate.ts
-- src/frontend/src/api/requestLimiter.ts
 - src/frontend/src/api/types.ts
 - src/frontend/src/assets/
 - src/frontend/src/assets/brand/
@@ -5341,6 +5419,7 @@ reads:
 - src/frontend/src/components/admin/PestRecognitionAdminCard.tsx
 - src/frontend/src/components/admin/PlanFormDialog.tsx
 - src/frontend/src/components/admin/RecognitionStatusCard.tsx
+- src/frontend/src/components/admin/TenantImportList.tsx
 - src/frontend/src/components/admin/TenantImportPreflight.tsx
 - src/frontend/src/components/admin/TenantImportStatusCard.tsx
 - src/frontend/src/components/admin/TenantPlanCard.tsx
@@ -5390,6 +5469,7 @@ reads:
 - src/frontend/src/components/common/TaskOriginBadge.tsx
 - src/frontend/src/components/common/TaskTimer.tsx
 - src/frontend/src/components/common/UpdateBanner.tsx
+- src/frontend/src/components/common/nestedControlReport.ts
 - src/frontend/src/components/dashboard/
 - src/frontend/src/components/dashboard/DashboardDataContext.tsx
 - src/frontend/src/components/dashboard/DashboardEditGrid.tsx
@@ -6543,6 +6623,7 @@ reads:
 - src/frontend/src/pages/standorte/LocationTreeSection.tsx
 - src/frontend/src/pages/standorte/MaintenanceLogDialog.tsx
 - src/frontend/src/pages/standorte/MaintenanceScheduleDialog.tsx
+- src/frontend/src/pages/standorte/RainExposureField.tsx
 - src/frontend/src/pages/standorte/SensorCreateDialog.tsx
 - src/frontend/src/pages/standorte/SiteClimateSection.tsx
 - src/frontend/src/pages/standorte/SiteCreateDialog.tsx
@@ -6552,6 +6633,7 @@ reads:
 - src/frontend/src/pages/standorte/SiteThresholdsSection.tsx
 - src/frontend/src/pages/standorte/SlotCreateDialog.tsx
 - src/frontend/src/pages/standorte/SlotDetailPage.tsx
+- src/frontend/src/pages/standorte/SoilWaterCapacityField.tsx
 - src/frontend/src/pages/standorte/SubstrateCreateDialog.tsx
 - src/frontend/src/pages/standorte/SubstrateDetailPage.tsx
 - src/frontend/src/pages/standorte/SubstrateListPage.tsx
@@ -6727,7 +6809,6 @@ reads:
 - src/frontend/src/test/api/liveStateFixture.ts
 - src/frontend/src/test/api/paginate.test.ts
 - src/frontend/src/test/api/propagation.test.ts
-- src/frontend/src/test/api/requestLimiter.test.ts
 - src/frontend/src/test/auth/
 - src/frontend/src/test/auth/AuthProvider.test.tsx
 - src/frontend/src/test/auth/loginReturn.test.tsx
@@ -6877,6 +6958,7 @@ reads:
 - src/frontend/src/test/gardenPlanFixtures.ts
 - src/frontend/src/test/gardenPlanVectors.ts
 - src/frontend/src/test/guards/
+- src/frontend/src/test/guards/astScope.ts
 - src/frontend/src/test/guards/calendarDayHasOneHelper.test.ts
 - src/frontend/src/test/guards/commonNamesDisplayedInUiLanguage.test.ts
 - src/frontend/src/test/guards/deleteControlsRoleGated.test.ts
@@ -6889,9 +6971,11 @@ reads:
 - src/frontend/src/test/guards/helpTermsExistInGlossary.test.ts
 - src/frontend/src/test/guards/initialBundleExclusions.test.ts
 - src/frontend/src/test/guards/jsxScan.ts
+- src/frontend/src/test/guards/linkedCardsHoldNoControls.test.ts
 - src/frontend/src/test/guards/listReadsLoadEveryPage.test.ts
 - src/frontend/src/test/guards/localeFormattingHasOneHome.test.ts
 - src/frontend/src/test/guards/navigationIsALink.test.ts
+- src/frontend/src/test/guards/navigationLinksResolveToRoutes.test.ts
 - src/frontend/src/test/guards/offlineDataClearedOnSessionChange.test.ts
 - src/frontend/src/test/guards/offlineReadsBypassHttpCache.test.ts
 - src/frontend/src/test/guards/perParentReadsAreNotFannedOut.test.ts
@@ -7094,6 +7178,7 @@ reads:
 - src/frontend/src/test/pages/LocationCreateDialog.test.tsx
 - src/frontend/src/test/pages/LocationDetailPage.test.tsx
 - src/frontend/src/test/pages/LocationDetailPageOffline.test.tsx
+- src/frontend/src/test/pages/LocationRainExposure.test.tsx
 - src/frontend/src/test/pages/LoginPage.test.tsx
 - src/frontend/src/test/pages/ModulesSettingsTab.test.tsx
 - src/frontend/src/test/pages/NotFoundPage.test.tsx
@@ -7165,6 +7250,7 @@ reads:
 - src/frontend/src/test/pages/SiteListPage.test.tsx
 - src/frontend/src/test/pages/SiteListPageOffline.test.tsx
 - src/frontend/src/test/pages/SiteRunsSection.test.tsx
+- src/frontend/src/test/pages/SiteSoilWaterCapacity.test.tsx
 - src/frontend/src/test/pages/SliderNumberField.test.tsx
 - src/frontend/src/test/pages/SlotDetailPage.test.tsx
 - src/frontend/src/test/pages/SowingCalendarView.test.tsx
@@ -7885,6 +7971,7 @@ test_modules:
 - src/backend/tests/unit/guards/test_consent_texts_are_versioned.py
 - src/backend/tests/unit/guards/test_credential_changes_go_through_the_step_up.py
 - src/backend/tests/unit/guards/test_database_connections_come_from_the_provider.py
+- src/backend/tests/unit/guards/test_debug_changes_logging_only.py
 - src/backend/tests/unit/guards/test_deletes_reach_their_derived_edges.py
 - src/backend/tests/unit/guards/test_dependency_providers_declare_their_return_type.py
 - src/backend/tests/unit/guards/test_docker_build_cache_scopes.py
@@ -7908,8 +7995,10 @@ test_modules:
 - src/backend/tests/unit/guards/test_hybrid_catalogue_writes_decide_the_global_arm.py
 - src/backend/tests/unit/guards/test_image_decodes_go_through_the_pixel_ceiling.py
 - src/backend/tests/unit/guards/test_inference_flag_parity.py
+- src/backend/tests/unit/guards/test_insecure_defaults_flag_stays_in_dev.py
 - src/backend/tests/unit/guards/test_integration_databases_are_run_scoped.py
 - src/backend/tests/unit/guards/test_integration_tier_gate.py
+- src/backend/tests/unit/guards/test_internal_service_clients_forbid_redirects.py
 - src/backend/tests/unit/guards/test_issued_api_links_reach_a_route.py
 - src/backend/tests/unit/guards/test_joins_and_invitations_ask_the_erasure_freeze.py
 - src/backend/tests/unit/guards/test_keyed_service_writes_take_the_tenant.py
@@ -7950,10 +8039,13 @@ test_modules:
 - src/backend/tests/unit/guards/test_nginx_security_headers_parity.py
 - src/backend/tests/unit/guards/test_nginx_service_worker_no_store.py
 - src/backend/tests/unit/guards/test_no_bare_module_level_executor.py
+- src/backend/tests/unit/guards/test_no_caller_chooses_the_hemisphere.py
 - src/backend/tests/unit/guards/test_no_committed_credential_shapes.py
 - src/backend/tests/unit/guards/test_no_committed_fernet_key.py
 - src/backend/tests/unit/guards/test_no_dead_unscoped_repository_reads.py
 - src/backend/tests/unit/guards/test_no_renovate_pin_in_taskfiles.py
+- src/backend/tests/unit/guards/test_nuclei_openapi_scan_reaches_fixtures.py
+- src/backend/tests/unit/guards/test_nuclei_scans_are_bounded.py
 - src/backend/tests/unit/guards/test_nuclei_templates_digest_pin.py
 - src/backend/tests/unit/guards/test_one_permission_source.py
 - src/backend/tests/unit/guards/test_openapi_refs_resolve.py
@@ -7983,6 +8075,7 @@ test_modules:
 - src/backend/tests/unit/guards/test_renovate_dashboard_parser.py
 - src/backend/tests/unit/guards/test_renovate_templated_group_names.py
 - src/backend/tests/unit/guards/test_req003_e5_failure_cause_matches_spec.py
+- src/backend/tests/unit/guards/test_req037_kc_tables_match_spec.py
 - src/backend/tests/unit/guards/test_req053_acceptance_matrix.py
 - src/backend/tests/unit/guards/test_request_bodies_accept_no_system_flag.py
 - src/backend/tests/unit/guards/test_required_contexts_are_unfiltered.py
@@ -8004,6 +8097,7 @@ test_modules:
 - src/backend/tests/unit/guards/test_species_response_serves_the_client_type.py
 - src/backend/tests/unit/guards/test_step_up_targets_are_bound.py
 - src/backend/tests/unit/guards/test_stored_object_deletes_ask_for_other_holders.py
+- src/backend/tests/unit/guards/test_stored_species_joins_are_read_under_the_rows_tenant.py
 - src/backend/tests/unit/guards/test_stored_species_key_readers_are_decided.py
 - src/backend/tests/unit/guards/test_tenant_bearing_repositories_declare_their_scope.py
 - src/backend/tests/unit/guards/test_tenant_erasure_inventory_is_complete.py
