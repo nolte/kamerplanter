@@ -554,7 +554,8 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     );
     const heading = await screen.findByTestId('tenant-import-status-title');
     expect(heading).not.toHaveFocus();
-    await userEvent.click(screen.getByTestId('child-focus'));
+    // The heading renders while loading; the children only once the data arrived.
+    await userEvent.click(await screen.findByTestId('child-focus'));
     expect(heading).toHaveFocus();
   });
 });
