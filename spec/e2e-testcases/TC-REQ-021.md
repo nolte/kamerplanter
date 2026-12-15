@@ -183,7 +183,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 - Kein Bestätigungs-Dialog
 - Button "Experte" sofort aktiv markiert
 - Snackbar "Gespeichert" erscheint
-- In der Seitenleiste erscheinen alle Expert-Menüabschnitte: "Pflanzenschutz", "Ernte", "Durchläufe" sowie alle Einzelpunkte wie "Substrate", "Tanks", "Gießvorgänge", "Düngeereignisse", "Nährstoff-Berechnungen", "Workflows"
+- In der Seitenleiste erscheinen alle Expert-Menüabschnitte: "Pflanzenschutz", "Ernte", "Durchläufe" sowie alle Einzelpunkte wie "Substrate", "Tanks", "Tank-Gießvorgänge", "Düngeereignisse", "Nährstoff-Berechnungen", "Workflows"
 
 **Nachbedingungen**:
 - Erfahrungsstufe auf `expert` gespeichert
@@ -410,7 +410,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 
 **Erwartete Ergebnisse**:
 - Alle Menüabschnitte sind sichtbar: Pflanzen, Stammdaten, Standorte, Düngung, Pflanzenschutz, Ernte, Aufgaben, Durchläufe
-- Unterhalb der Abschnitte sind alle Einzelpunkte sichtbar, darunter: "Substrate", "Tanks", "Gießvorgänge", "Nährstoff-Berechnungen", "Düngeereignisse", "Schädlinge", "Krankheiten", "Behandlungen", "Erntechargen", "Pflanzdurchläufe", "Workflows", "Mischkultur", "Fruchtfolge", "Import"
+- Unterhalb der Abschnitte sind alle Einzelpunkte sichtbar, darunter: "Substrate", "Tanks", "Tank-Gießvorgänge", "Nährstoff-Berechnungen", "Düngeereignisse", "Schädlinge", "Krankheiten", "Behandlungen", "Erntechargen", "Pflanzdurchläufe", "Workflows", "Mischkultur", "Fruchtfolge", "Import"
 
 **Nachbedingungen**:
 - Keine Änderung

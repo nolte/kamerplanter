@@ -136,12 +136,15 @@ export const navItemConfig: Record<string, ExperienceLevel> = {
   '/tagebuch': 'beginner',
   // REQ-036 — the symptom-based diagnosis, module `ai_assistant` (beginner).
   '/diagnose': 'beginner',
+  // REQ-021 §3.3 — sites are basic infrastructure: without a site a beginner has
+  // no complete plant workflow (#3276). The other `standorte` entries (substrates,
+  // tanks, watering events) stay expert.
+  '/standorte/sites': 'beginner',
   // intermediate adds
   '/ueberwinterung/profile': 'intermediate',
   // Module `ai` (REQ-042 §1.3) is intermediate: photo identification opens from
   // that level on. The former `beginner` led a beginner onto the guard (#3250).
   '/pflanzen/identifikation': 'intermediate',
-  '/standorte/sites': 'intermediate',
   '/duengung/fertilizers': 'intermediate',
   '/duengung/plans': 'intermediate',
   '/stammdaten/botanical-families': 'intermediate',
@@ -149,6 +152,9 @@ export const navItemConfig: Record<string, ExperienceLevel> = {
   // expert (all others)
   '/stammdaten/companion-planting': 'expert',
   '/stammdaten/crop-rotation': 'expert',
+  // REQ-021 §3.3: activities and import are expert master data (#3276).
+  '/stammdaten/activities': 'expert',
+  '/stammdaten/import': 'expert',
   '/standorte/substrates': 'expert',
   '/standorte/tanks': 'expert',
   '/aquaponik': 'expert',
@@ -175,7 +181,8 @@ export const navItemConfig: Record<string, ExperienceLevel> = {
 // Section headers: the minimum level where the section appears
 export const navSectionConfig: Record<string, ExperienceLevel> = {
   stammdaten: 'intermediate',
-  standorte: 'intermediate',
+  // REQ-021 §3.3 — the section carries the beginner entry `/standorte/sites` (#3276).
+  standorte: 'beginner',
   pflanzen: 'beginner',
   duengung: 'intermediate',
   pflanzenschutz: 'expert',

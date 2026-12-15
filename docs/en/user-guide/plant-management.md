@@ -259,7 +259,7 @@ Besides botanical master data, Kamerplanter also maintains **Activities** as the
 
 ### Where to find them
 
-Navigate to **Master Data → Activities**. Built-in system activities can be edited but not deleted.
+Navigate to **Master Data → Activities** — the menu entry appears from the **Expert** experience level. Built-in system activities can be edited but not deleted.
 
 ### Creating an Activity
 

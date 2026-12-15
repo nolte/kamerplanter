@@ -7,7 +7,7 @@ Kategorie: Benutzerführung
 Fokus: Beides (Frontend-Schwerpunkt, additive Backend-Erweiterung)
 Technologie: React, TypeScript, MUI, Redux Toolkit, FastAPI, ArangoDB
 Status: Entwurf
-Version: 1.3 (Modul `garden_planner` registriert)
+Version: 1.4 (Navigationspfade der Standorte-Module an den Code angeglichen)
 Abhängigkeit: REQ-020 (UserPreference-API), REQ-021 (Erfahrungsstufen), REQ-009 (Dashboard-Widgets), REQ-027 (Light-Modus), REQ-024 (Abgrenzung RBAC), REQ-030 (Benachrichtigungen, optional), REQ-050 (Tagebuch-Übersicht — Modul `diary`), REQ-053 (Garten-/Beetplanung — Modul `garden_planner`), UI-NFR-001 (Mobile-First)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-020 (UserPreference-API), REQ-021 (Erfahrungsstufen), REQ-009
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.4 | 2026-12-15 | Katalog § 1.3 für die Module der Sektion Standorte und für `runs` an `moduleCatalog.ts` angeglichen (#3276): `locations` besitzt nur `/standorte/sites`, `/standorte/locations`, `/standorte/slots` und `/standorte/historie` statt des ganzen Präfixes `/standorte`; `tanks` → `/standorte/tanks`, `substrates` → `/standorte/substrates`; `watering` besitzt zusätzlich die Legacy-Liste `/standorte/watering-events` (Menüpunkt „Tank-Gießvorgänge“); `runs` nennt Staffelanbau `/durchlaeufe/succession-plans` unter seinem Präfix. Default-Level und Core-Status unverändert. Die Sektion Standorte ist jetzt für Einsteiger sichtbar (REQ-021 v1.5); Substrate, Tanks und Tank-Gießvorgänge bleiben über ihre Module Experte. Weitere Abweichungen des Katalogs zum Code (u. a. `care`, `sensors`, `smart_home`, `social` ohne Code-Eintrag; `aquaponics`, `overwintering`, `phases`, `inventory`, `ai_assistant`, `glossary` ohne Spec-Zeile) sind nicht Teil dieser Änderung. |
 | 1.3 | 2026-10-15 | Modul `garden_planner` („Gartenplan") im Katalog § 1.3 registriert — Kategorie „Pflege & Planung", Default-Level `beginner`, `core: false`, Route `/standorte/sites/:key/plan`. Quelle: REQ-053 v1.4 §21.8 (Betreiberentscheidung O-15), Anhang A Issue 41/67. Der Plan ist **kein eigener Hauptmenüpunkt**, sondern ein Unterpunkt der Site innerhalb des Kern-Moduls `locations` (REQ-021 § 3.3); das Modul steuert den Einstieg („Plan"-Tab/-Schaltfläche an der Site, Feldmodus, Dashboard-Widgets des Plans) und wird an der Site-Detailseite über `isModuleVisible('garden_planner')` geprüft — nicht über das Pfad-Präfix, weil die Route im Pfadraum des Kern-Moduls liegt (§ 4.3). Im Light-Modus (REQ-027) verfügbar. `ModuleKey` um `'garden_planner'` ergänzt. Gemessen (2026-10-15): `moduleCatalog.ts` führt 25 Keys — `social` (v1.2) fehlt dort noch, `aquaponics` ist im Code, aber nicht in § 1.3 registriert (offener Spec-Gap, nicht Teil dieser Änderung). |
 | 1.2 | 2026-10-04 | Modul `social` („Pflanzen-Posts: Mastodon & Co.") im Katalog § 1.3 registriert — Kategorie „Pflege & Planung", Default-Level `intermediate`, `core: false`, Navigationspfad `/social`. Quelle: REQ-055 v1.3 PS-UX-001. Das Modul steuert **nur** den Veröffentlichungsteil (Tab „Veröffentlicht", `/social`, Mastodon-Spalte in „Was soll {Name} erzählen?", Verknüpfen); die Tabs „Profil" und „Verlauf" an der Pflanzeninstanz folgen dem Kern-Modul `plants` und sind für alle Erfahrungsstufen sichtbar (Betreiberentscheidung zur Casual-User-Review, REQ-055 §25.2). Ist das Feature instanzweit aus (`SOCIAL_ENABLED=false`), blendet die UI den Eintrag unabhängig von der Präferenz aus. `ModuleKey` um `'diary'` (seit v1.1 fehlend, Spec-Gap) und `'social'` ergänzt. |
 | 1.1 | 2026-08-05 | Modul `diary` (Tagebuch) im Katalog § 1.3 registriert — Kategorie „Pflege & Planung", Default-Level `beginner`, `core: false`, Navigationspfad `/tagebuch`. Entscheidung O-07 aus REQ-050 v1.1 § 9; ohne diesen Eintrag wäre die Tagebuch-Übersicht die einzige Seite ohne Sichtbarkeitssteuerung (REQ-050 AK-31). Keine Änderung am Datenmodell, an der API oder an der Tri-State-Logik. |
@@ -89,22 +90,22 @@ Die folgende Taxonomie leitet sich aus der Navigationsstruktur (REQ-021 § 3.3 `
 |-----------|-------|-----------|---------------|:----:|---------------------------|
 | `dashboard` | Dashboard | Kern | beginner | ✓ | `/dashboard` |
 | `plants` | Meine Pflanzen | Kern | beginner | ✓ | `/pflanzen` |
-| `locations` | Standorte | Kern | beginner | ✓ | `/standorte` |
+| `locations` | Standorte | Kern | beginner | ✓ | `/standorte/sites`, `/standorte/locations`, `/standorte/slots`, `/standorte/historie` (nicht das ganze Präfix `/standorte` — Substrate, Tanks und Tank-Gießvorgänge gehören anderen Modulen) |
 | `settings` | Einstellungen | Kern | beginner | ✓ | `/einstellungen` |
 | `onboarding` | Onboarding | Kern | beginner | ✓ | `/onboarding` |
 | `care` | Pflege & Erinnerungen | Pflege & Planung | beginner | | `/pflege`, `/pflege-dashboard` |
 | `calendar` | Kalender | Pflege & Planung | beginner | | `/kalender` |
 | `diary` | Tagebuch | Pflege & Planung | beginner | | `/tagebuch` |
-| `watering` | Gießprotokoll | Pflege & Planung | beginner | | `/giessprotokoll` |
+| `watering` | Gießprotokoll | Pflege & Planung | beginner | | `/giessprotokoll`, `/standorte/watering-events` (Legacy-Liste „Tank-Gießvorgänge“, Menüpunkt erst ab Experte, REQ-021 § 3.3) |
 | `tasks` | Aufgaben & Workflows | Pflege & Planung | beginner | | `/aufgaben`, `/workflows` |
 | `nutrition` | Düngung & Nährstoffpläne | Düngung & Wasser | intermediate | | `/duengung/*` |
-| `tanks` | **Tankmanagement** | Düngung & Wasser | expert | | `/tanks` |
-| `substrates` | Substrate | Düngung & Wasser | expert | | `/substrate` |
+| `tanks` | **Tankmanagement** | Düngung & Wasser | expert | | `/standorte/tanks` |
+| `substrates` | Substrate | Düngung & Wasser | expert | | `/standorte/substrates` |
 | `calculators` | Kalkulatoren (VPD/GDD/EC) | Düngung & Wasser | expert | | `/kalkulatoren/*` |
 | `ipm` | Pflanzenschutz (IPM) | Pflanzenschutz | expert | | `/pflanzenschutz/*` |
 | `harvest` | **Ernte & Erntechargen** | Ernte | expert | | `/ernte`, `/ernte/batches` |
 | `post_harvest` | Post-Harvest | Ernte | expert | | `/post-harvest` |
-| `runs` | Pflanzdurchläufe | Anbau | expert | | `/durchlaeufe` |
+| `runs` | Pflanzdurchläufe | Anbau | expert | | `/durchlaeufe` (Präfix: `/durchlaeufe/planting-runs`, `/durchlaeufe/succession-plans` — Staffelanbau, REQ-013) |
 | `propagation` | Vermehrung | Anbau | expert | | `/vermehrung` |
 | `master_data` | Stammdaten (Arten/Familien/Import) | Stammdaten | intermediate | | `/stammdaten/*` |
 | `companion` | Mischkultur & Fruchtfolge | Stammdaten | expert | | `/mischkultur`, `/fruchtfolge` |

@@ -3275,6 +3275,7 @@
     },
     "wateringEvents": {
       "title": "Watering Events",
+      "listTitle": "Tank Watering Events",
       "create": "Create Watering Event",
       "wateredAt": "Watered At",
       "applicationMethod": "Application Method",
