@@ -9,6 +9,7 @@ With the master data import, you don't have to create plant species, cultivars, 
 ## Prerequisites
 
 - You are logged in — the import is available to any authenticated account; no special role is required.
+- The **Master Data → Import** menu entry appears from the **Expert** experience level. On a lower level, switch it in the settings or open the page directly by its address.
 - Your file is in **CSV format** (comma-, semicolon-, or tab-separated), encoded as UTF-8 or Latin-1.
 
 ## Supported Data Types

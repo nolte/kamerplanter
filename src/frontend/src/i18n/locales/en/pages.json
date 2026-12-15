@@ -3274,7 +3274,8 @@
       "editIntro": "Edit the data for this feeding event. Measurements and runoff data can be updated after creation."
     },
     "wateringEvents": {
-      "title": "Tank Watering Events",
+      "title": "Watering Events",
+      "listTitle": "Tank Watering Events",
       "create": "Create Watering Event",
       "wateredAt": "Watered At",
       "applicationMethod": "Application Method",

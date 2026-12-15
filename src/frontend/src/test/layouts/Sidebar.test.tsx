@@ -109,6 +109,22 @@ describe('Sidebar — Standorte for a beginner (#3276, REQ-021 §3.3)', () => {
   });
 });
 
+describe('Sidebar — expert master data (#3276, REQ-021 §3.3)', () => {
+  it('hides activities and import from an intermediate user', () => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise('intermediate') });
+    // The section is open at this level, so the hidden entries are hidden by their own level.
+    expect(screen.getByTestId('nav-/stammdaten/species')).toBeInTheDocument();
+    expect(screen.queryByTestId('nav-/stammdaten/activities')).toBeNull();
+    expect(screen.queryByTestId('nav-/stammdaten/import')).toBeNull();
+  });
+
+  it('offers activities and import to an expert', () => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise('expert') });
+    expect(screen.getByTestId('nav-/stammdaten/activities')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-/stammdaten/import')).toBeInTheDocument();
+  });
+});
+
 describe('Sidebar ↔ moduleCatalog sync (REQ-042 root-cause guard)', () => {
   it('owns every navigable sidebar entry with a catalog module', () => {
     // Render the whole sidebar with every non-core module enabled so no entry is

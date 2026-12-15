@@ -492,13 +492,6 @@ class TestNavigationTiering:
             "TC-REQ-021-008 FAIL: Expected '/kalender' visible for beginner"
         )
 
-        # REQ-021 §3.3 / TC-021-053: sites are basic infrastructure and belong to
-        # the beginner set. This test asserted them hidden until #3276 aligned the
-        # code with the spec.
-        assert expertise_page.wait_for_nav_item_visible("/standorte/sites"), (
-            "TC-REQ-021-008 FAIL: Expected '/standorte/sites' visible for beginner"
-        )
-
         # Intermediate/expert items should be hidden. ``isNavVisible`` fails
         # *open* while the user-preferences fetch is in flight (``levelKnown``
         # false), so a single-shot check can catch that transient window --
@@ -524,6 +517,17 @@ class TestNavigationTiering:
         )
         assert expertise_page.wait_for_nav_item_hidden("/durchlaeufe/planting-runs"), (
             "TC-REQ-021-008 FAIL: Expected '/durchlaeufe/planting-runs' hidden for beginner"
+        )
+        assert expertise_page.wait_for_nav_item_hidden("/standorte/watering-events"), (
+            "TC-REQ-021-008 FAIL: Expected '/standorte/watering-events' hidden for beginner"
+        )
+
+        # REQ-021 §3.3 / TC-021-053: sites are basic infrastructure and belong to
+        # the beginner set (#3276). Checked after the hidden chain above has
+        # settled the level: while ``levelKnown`` is false every item shows, so an
+        # earlier check would pass even with sites at intermediate.
+        assert expertise_page.is_nav_item_visible("/standorte/sites"), (
+            "TC-REQ-021-008 FAIL: Expected '/standorte/sites' visible for beginner"
         )
 
     @pytest.mark.core_crud
@@ -592,6 +596,13 @@ class TestNavigationTiering:
         )
         assert not expertise_page.is_nav_item_visible("/standorte/tanks"), (
             "TC-REQ-021-009 FAIL: Expected '/standorte/tanks' hidden for intermediate"
+        )
+        # REQ-021 §3.3: activities and import are expert master data (#3276).
+        assert expertise_page.wait_for_nav_item_hidden("/stammdaten/activities"), (
+            "TC-REQ-021-009 FAIL: Expected '/stammdaten/activities' hidden for intermediate"
+        )
+        assert expertise_page.wait_for_nav_item_hidden("/stammdaten/import"), (
+            "TC-REQ-021-009 FAIL: Expected '/stammdaten/import' hidden for intermediate"
         )
 
     @pytest.mark.core_crud
