@@ -165,6 +165,9 @@ class ITankRepository(ABC):
     def get_active_auto_create_schedules(self) -> list[MaintenanceSchedule]: ...
 
     @abstractmethod
-    def get_active_nutrient_plans(self, tank_key: TankKey) -> list[dict]:
-        """Resolve Tank → Location → active PlantingRuns → NutrientPlan + current PhaseEntries."""
+    def get_active_nutrient_plans(self, tank_key: TankKey, *, tenant_key: str) -> list[dict]:
+        """Resolve Tank → Location → active PlantingRuns → NutrientPlan + current PhaseEntries.
+
+        Read under ``tenant_key``: a run's stored plan and the plan's fertilizers only when that tenant may read them.
+        """
         ...

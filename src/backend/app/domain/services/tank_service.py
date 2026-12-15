@@ -404,10 +404,10 @@ class TankService:
 
     # ── Active Nutrient Plans ─────────────────────────────────────────
 
-    def get_active_nutrient_plans(self, tank_key: TankKey) -> list[dict]:
-        """Resolve nutrient plans for active planting runs at this tank's location."""
-        self.get_tank(tank_key)
-        return self._repo.get_active_nutrient_plans(tank_key)
+    def get_active_nutrient_plans(self, tank_key: TankKey, *, tenant_key: str) -> list[dict]:
+        """Resolve nutrient plans for active planting runs at this tank's location, read under ``tenant_key``."""
+        self._owned_tank(tank_key, tenant_key=tenant_key)
+        return self._repo.get_active_nutrient_plans(tank_key, tenant_key=tenant_key)
 
     def link_feeds_from(self, tank_key: TankKey, source_tank_key: TankKey, *, tenant_key: str) -> None:
         # Both tanks under the tenant (#1871 B5): the source used to be resolved

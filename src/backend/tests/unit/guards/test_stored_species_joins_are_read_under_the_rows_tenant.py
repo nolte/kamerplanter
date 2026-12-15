@@ -770,9 +770,6 @@ def _plan_problems(relative: str, tree: ast.AST) -> list[str]:
     return problems
 
 
-_RUN_PLAN_KEY_REMAINDER = "stored run.nutrient_plan_key resolved without the plan gate — open remainder, #3293"
-
-
 @dataclass(frozen=True)
 class _PlanListing:
     target: str  # the LET the listed dereference is assigned to
@@ -796,17 +793,6 @@ _LISTED_PLAN_DEREFS: dict[str, dict[str, _PlanListing]] = {
             1,
             "filters the join itself - `FILTER plan != null AND {plan_scope}` with `plan_scope` built by"
             ' tenant_union_predicate(tenant_key, doc_var="plan"), own ∪ global (#2099)',
-        ),
-    },
-    "data_access/arango/tank_repository.py": {
-        # Reached through GET /t/{slug}/tanks/{key}/active-nutrient-plans; the run is pinned to the tank's tenant.
-        "ArangoTankRepository.get_active_nutrient_plans": _PlanListing("plan", 1, _RUN_PLAN_KEY_REMAINDER),
-    },
-    "data_access/arango/planting_run_repository.py": {
-        # System context (watering schedule tasks); each row carries the run's tenant_key for its consumer.
-        "ArangoPlantingRunRepository.get_active_runs_with_schedule": _PlanListing("plan", 1, _RUN_PLAN_KEY_REMAINDER),
-        "ArangoPlantingRunRepository.get_plant_keys_with_active_schedule": _PlanListing(
-            "plan", 1, _RUN_PLAN_KEY_REMAINDER
         ),
     },
 }
@@ -864,8 +850,26 @@ class TestGuardB:
 
         assert sites and all(_gated_in_scope(text, site.position, "plan", gates) for text, site in sites)
 
-    def test_the_listed_tank_join_still_pins_the_run_to_the_tanks_tenant(self, modules) -> None:
-        """The #3293 remainder is bounded by this filter: the run is the tank's tenant's, only its plan key is not."""
+    def test_the_system_context_plan_gate_reads_under_the_runs_tenant(self, modules) -> None:
+        """#3293: the schedule reads have no caller tenant, so their gate names the run's - not a bind, not another row.
+
+        Guard B only sees *that* a ``stored_plan`` gate is there; which tenant it compares against is pinned here.
+        """
+        tree = dict(modules)["data_access/arango/planting_run_repository.py"]
+        calls = [
+            node for node in ast.walk(tree) if isinstance(node, ast.Call) and _gate_call_var(node) == "stored_plan"
+        ]
+
+        assert calls and all(
+            any(
+                k.arg == "tenant_expr" and isinstance(k.value, ast.Constant) and k.value.value == "run.tenant_key"
+                for k in call.keywords
+            )
+            for call in calls
+        )
+
+    def test_the_tank_plan_read_binds_the_tanks_tenant(self, modules) -> None:
+        """#3293: the tank's run, plan and fertilizers are read under the bound caller tenant the tank is pinned to."""
         tree = dict(modules)["data_access/arango/tank_repository.py"]
         texts = [
             query.text
@@ -873,18 +877,24 @@ class TestGuardB:
             if query.owner == "ArangoTankRepository.get_active_nutrient_plans" and _plan_derefs(query.text)
         ]
 
-        assert texts and all(re.search(r"\brun\.tenant_key\s*==\s*tank\.tenant_key\b", text) for text in texts)
-
-    def test_the_listed_schedule_joins_still_hand_out_the_runs_tenant(self, modules) -> None:
-        """The system-context remainder of #3293 tells its consumer whose run it is."""
-        tree = dict(modules)["data_access/arango/planting_run_repository.py"]
-        texts = [
-            query.text
-            for query in _queries(tree)
-            if query.owner == "ArangoPlantingRunRepository.get_active_runs_with_schedule" and _plan_derefs(query.text)
+        assert texts and all(
+            re.search(r"\btank\.tenant_key\s*==\s*@tenant_key\b", text)
+            and re.search(r"\brun\.tenant_key\s*==\s*tank\.tenant_key\b", text)
+            # The plan's fertilizers: own or global under the same bound tenant (review SEC-002).
+            and re.search(
+                r"LET\s+f\s*=\s*DOCUMENT\([^)]*fk\)\)(?:\s*//[^\n]*)*\s*FILTER\s+f\s*!=\s*null\s+AND\s+\{fertilizer_scope\}",
+                text,
+            )
+            for text in texts
+        )
+        assigned = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Assign)
+            and "fertilizer_scope" in _assigned_names(node.targets[0])
+            and _gate_call_var(node.value) == "f"
         ]
-
-        assert texts and all(re.search(r"\btenant_key:\s*run\.tenant_key\b", text) for text in texts)
+        assert assigned, 'fertilizer_scope must be built by tenant_union_predicate(tenant_key, doc_var="f")'
 
 
 def _plan_problems_of(source: str) -> list[str]:
@@ -1016,14 +1026,14 @@ class TestGuardBDeltaReview:
     def test_a_listed_remainder_excuses_only_its_own_query(self) -> None:
         """Finding 4: a listing names the function holding the query, not just the module and the LET target."""
         source = (
-            "class ArangoTankRepository:\n"
-            "    def get_active_nutrient_plans(self):\n"
+            "class ArangoNutrientPlanRepository:\n"
+            "    def get_plant_plan(self):\n"
             '        return """LET plan = DOCUMENT(CONCAT(@nutrient_plans, "/", run.nutrient_plan_key))"""\n'
             "    def a_new_reader(self):\n"
             '        return """LET plan = DOCUMENT(CONCAT(@nutrient_plans, "/", other.nutrient_plan_key))"""\n'
         )
 
-        problems = _plan_problems("data_access/arango/tank_repository.py", ast.parse(source))
+        problems = _plan_problems("data_access/arango/nutrient_plan_repository.py", ast.parse(source))
 
         assert problems == ["the plan behind ``other.nutrient_plan_key`` is assigned to ``plan``"], problems
 
