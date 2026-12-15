@@ -200,7 +200,7 @@ def test_plant_instances_list_resolves_each_shared_label_once():
     assert all(r["species"]["scientific_name"] == "Ocimum basilicum" for r in rows)
     assert all(r["cultivar"] == {"name": "Genovese"} for r in rows)
     service.resolve_species.assert_called_once_with("basil", tenant_key=TENANT_KEY)
-    service.resolve_cultivar.assert_called_once_with("genovese")
+    service.resolve_cultivar.assert_called_once_with("genovese", tenant_key=TENANT_KEY)
     service.resolve_phase_name.assert_called_once_with("phase-veg")
 
 
@@ -319,6 +319,42 @@ def test_run_plants_list_foreign_private_species_is_null():
     assert all(r["cultivar"] == {"name": "Genovese"} for r in rows)
     assert species_repo.get_by_key.call_count == 1
     species_repo.is_granted_to.assert_called_once_with("basil", TENANT_KEY)
+
+
+def test_run_plants_list_foreign_private_cultivar_is_null():
+    """#3015: another tenant's private cultivar resolves to null, as its species does - once per request."""
+    run_service = MagicMock()
+    run_service.get_plants.return_value = _run_rows()
+    foreign = _cultivar()
+    foreign.tenant_key = "t-other"
+    species_repo = MagicMock()
+    species_repo.get_by_key.return_value = _species()
+    species_repo.get_cultivar_by_key.return_value = foreign
+    species_repo.is_cultivar_granted_to.return_value = False
+
+    rows = _run_client(run_service, species_repo).get("/api/v1/t/test-slug/planting-runs/run-1/plants").json()
+
+    assert all(r["cultivar"] is None for r in rows)
+    # The species of the same rows is the tenant's to read: the null is the cultivar's, not a blind resolver.
+    assert all(r["species"]["scientific_name"] == "Ocimum basilicum" for r in rows)
+    assert species_repo.get_cultivar_by_key.call_count == 1
+    species_repo.is_cultivar_granted_to.assert_called_once_with("genovese", TENANT_KEY)
+
+
+def test_run_plants_list_names_the_tenants_own_cultivar():
+    """The same resolver names a cultivar the tenant owns: the null above is the foreign row's."""
+    run_service = MagicMock()
+    run_service.get_plants.return_value = _run_rows()
+    own = _cultivar()
+    own.tenant_key = TENANT_KEY
+    species_repo = MagicMock()
+    species_repo.get_by_key.return_value = _species()
+    species_repo.get_cultivar_by_key.return_value = own
+    species_repo.is_cultivar_granted_to.return_value = False
+
+    rows = _run_client(run_service, species_repo).get("/api/v1/t/test-slug/planting-runs/run-1/plants").json()
+
+    assert all(r["cultivar"] == {"name": "Genovese"} for r in rows)
 
 
 def test_run_plants_list_builds_a_fresh_memo_per_request():

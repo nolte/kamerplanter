@@ -17,6 +17,7 @@ from app.api.v1.plant_instances.schemas import (
     PlantRunSummaryResponse,
     RemovePlantRequest,
     RemovePlantResponse,
+    SlotSummary,
     SoilHazardFollowUpResponse,
     SurvivalStatsResponse,
     TerminationOptionsResponse,
@@ -48,7 +49,7 @@ def _row_labels(service: PlantInstanceService, tenant_key: str) -> PlantRowLabel
     """Per-request label memo resolving through the service under ``tenant_key`` (#3032)."""
     return PlantRowLabels(
         resolve_species=lambda species_key: service.resolve_species(species_key, tenant_key=tenant_key),
-        resolve_cultivar=service.resolve_cultivar,
+        resolve_cultivar=lambda cultivar_key: service.resolve_cultivar(cultivar_key, tenant_key=tenant_key),
         resolve_phase_name=service.resolve_phase_name,
     )
 
@@ -59,13 +60,14 @@ def _to_response(
     tenant_key: str,
     labels: PlantRowLabels | None = None,
     planting_runs: list[PlantRunSummaryResponse] | None = None,
+    slot: SlotSummary | None = None,
 ) -> PlantResponse:
     """Convert PlantInstance to PlantResponse, resolving phase name and
     denormalized species/cultivar labels from their keys.
 
     A list route passes one shared ``labels`` memo for all its rows (#3032); a
-    single-plant route gets a fresh one. ``planting_runs`` is resolved by the list
-    route only (#3015); every other route leaves it ``None``.
+    single-plant route gets a fresh one. ``planting_runs`` and ``slot`` are resolved by
+    the list route only (#3015); every other route leaves them ``None``.
     """
     if labels is None:
         labels = _row_labels(service, tenant_key)
@@ -76,6 +78,7 @@ def _to_response(
         species=labels.species(p.species_key),
         cultivar=labels.cultivar(p.cultivar_key),
         planting_runs=planting_runs,
+        slot=slot,
     )
 
 
@@ -115,7 +118,8 @@ def list_plants(
     """List the tenant's plant instances (paginated; ``?after=<key>`` pages by keyset, MT-035).
 
     Every row carries ``planting_runs``, the runs it is attached to (#3015), resolved for the whole page in one read:
-    the list view used to read the plants of every run of the tenant to label its rows.
+    the list view used to read the plants of every run of the tenant to label its rows. ``slot`` is resolved the
+    same way: the view used to read every slot on its own.
     """
     items = service.list_plants_window(
         tenant_key=ctx.tenant_key,
@@ -126,6 +130,7 @@ def list_plants(
     )
     labels = _row_labels(service, ctx.tenant_key)
     run_refs = service.run_refs_for_plants([p.key for p in items if p.key], tenant_key=ctx.tenant_key)
+    slot_refs = service.slot_refs_for_plants([p.slot_key for p in items if p.slot_key], tenant_key=ctx.tenant_key)
     return [
         _to_response(
             p,
@@ -133,6 +138,7 @@ def list_plants(
             ctx.tenant_key,
             labels,
             planting_runs=[PlantRunSummaryResponse(**ref) for ref in run_refs.get(p.key or "", [])],
+            slot=SlotSummary(**slot_refs[p.slot_key]) if p.slot_key in slot_refs else None,
         )
         for p in items
     ]

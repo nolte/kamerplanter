@@ -18,6 +18,7 @@
 | Gattung | Asplenium | `species.genus` |
 | Ordnung | Polypodiales | `botanical_families.order` |
 | Wuchsform | fern | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Photosynthese-Typ (photosynthesis pathway) | c3 | `species.photosynthesis_type` | <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | GDD-Basistemperatur (base temp, °C) | <!-- DATEN FEHLEN --> kein publizierter GDD-Basiswert für *Asplenium nidus*; als wärmeliebende Tropenpflanze (Wachstumsstopp < 13–15°C) läge die Basis deutlich oberhalb der ~10°C wärmeliebender Freilandkulturen, jedoch ohne belastbare Quelle nicht belegbar | `species.base_temp` | <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->

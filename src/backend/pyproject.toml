@@ -44,7 +44,7 @@ dependencies = [
     # in a deployment is enough to enable reporting; with no DSN the SDK is never
     # initialised and the process is unchanged. The [fastapi] extra pulls the
     # Starlette/FastAPI integration that installs the global exception handler.
-    "sentry-sdk[fastapi]>=3.0.2,<3.1.0",
+    "sentry-sdk[fastapi]>=3.1.0,<3.2.0",
     # #2129 (MT-033) — Prometheus exposition for the NFR-007 SLOs. The official
     # client only (Apache-2.0 + a bundled BSD-2-Clause `decorator`, no transitive
     # dependencies); the HTTP histogram is recorded by our own ASGI middleware
@@ -155,7 +155,7 @@ target-version = ["py315"]
 # five pyproject files, five Dockerfiles, seven workflow steps — into one
 # `uv toolchain` pull request. Contributors: `uv self update`, or run the
 # Taskfile targets through `uvx --from 'uv==<this version>' uv …`.
-required-version = "==0.13.13"
+required-version = "==0.13.15"
 # Two runtime dependencies ship as sdists only (aquacropeto, http-ece via
 # pywebpush), so `uv sync` builds them. Without this their `[build-system]`
 # requires would be fetched unpinned at every image build — the floating input

@@ -4,7 +4,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import i18n from 'i18next';
 import PlantInstanceListPage from '@/pages/pflanzen/PlantInstanceListPage';
-import { ENRICHMENT_CONCURRENCY } from '@/api/requestLimiter';
 import { renderWithProviders } from '../helpers';
 import { server } from '../mocks/server';
 
@@ -27,7 +26,9 @@ const richPlant = {
   current_phase_started_at: null,
   container_volume_liters: null,
   substrate_type_override: null,
-  // The run comes with the row (#3015); the page no longer reads the plants of every run.
+  // Slot, cultivar and run come with the row (#3015); the page reads none of them per key.
+  slot: { slot_id: 'A1', location_key: 'loc-1' },
+  cultivar: { name: 'San Marzano' },
   planting_runs: [{ key: 'run-1', name: 'Spring Batch', status: 'active' }],
   created_at: '2024-04-01T00:00:00Z',
   updated_at: null,
@@ -37,10 +38,6 @@ function seedRichPlants() {
   server.use(
     http.get('/api/v1/t/:tenant/plant-instances', () => HttpResponse.json([richPlant])),
     http.get('/api/v1/plant-instances', () => HttpResponse.json([richPlant])),
-    // species with the cultivar the plant references
-    http.get('/api/v1/species/:key/cultivars', () =>
-      HttpResponse.json([{ key: 'cv-1', species_key: 'sp-1', name: 'San Marzano', created_at: null, updated_at: null }]),
-    ),
   );
 }
 
@@ -378,85 +375,82 @@ describe('PlantInstanceListPage', () => {
     });
   });
 
-  describe('slot enrichment fan-out (#3032)', () => {
+  describe('slot and cultivar labels (#3015)', () => {
     const SLOT_COUNT = 12;
+    const SPECIES_COUNT = 3;
 
-    /** Plants that each sit in their own slot, so the page resolves SLOT_COUNT slots. */
-    const slottedPlants = Array.from({ length: SLOT_COUNT }, (_, i) => ({
+    /**
+     * Plants that each sit in a slot of their own and name a cultivar, spread over SPECIES_COUNT species. The rows
+     * carry `slot` and `cultivar` as `GET /plant-instances` sends them; no species is in the catalogue mock, so the
+     * name is built from the row alone.
+     */
+    const labelledPlants = Array.from({ length: SLOT_COUNT }, (_, i) => ({
       ...richPlant,
       key: `slotted-${i}`,
       instance_id: `SLOT-${i}`,
-      plant_name: `Slotted ${i}`,
-      cultivar_key: null,
-      slot_key: `slot-${i}`,
+      plant_name: null,
+      species_key: `sp-own-${i % SPECIES_COUNT}`,
+      species: { scientific_name: 'Solanum lycopersicum', common_names: ['Tomate'], common_names_i18n: {} },
+      cultivar_key: `cv-${i}`,
+      cultivar: { name: `Sorte ${i}` },
+      slot_key: `slot-own-${i}`,
+      slot: { slot_id: `A-${i}`, location_key: 'loc-1' },
+      location_key: null,
+      site_key: null,
       removed_on: null,
     }));
 
-    /** Holds every slot read until the test releases it, recording how many ran at once. */
-    function gateSlotReads() {
-      const stats = { started: 0, inFlight: 0, maxInFlight: 0 };
-      let release!: () => void;
-      const released = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const slotResponse = async ({ params }: { params: Record<string, string | readonly string[] | undefined> }) => {
-        stats.started += 1;
-        stats.inFlight += 1;
-        stats.maxInFlight = Math.max(stats.maxInFlight, stats.inFlight);
-        await released;
-        stats.inFlight -= 1;
+    function countEnrichmentReads() {
+      const counts = { plantPages: 0, slotReads: 0, cultivarReads: 0 };
+      const slotRead = ({ params }: { params: Record<string, string | readonly string[] | undefined> }) => {
+        counts.slotReads += 1;
         return HttpResponse.json({ key: params.key, location_key: 'loc-1', slot_id: String(params.key) });
       };
+      const cultivarRead = () => {
+        counts.cultivarReads += 1;
+        return HttpResponse.json([]);
+      };
+      const plantPage = () => {
+        counts.plantPages += 1;
+        return HttpResponse.json(labelledPlants);
+      };
       server.use(
-        http.get('/api/v1/t/:tenant/plant-instances', () => HttpResponse.json(slottedPlants)),
-        http.get('/api/v1/plant-instances', () => HttpResponse.json(slottedPlants)),
-        http.get('/api/v1/t/:tenant/slots/:key', slotResponse),
-        http.get('/api/v1/slots/:key', slotResponse),
+        http.get('/api/v1/t/:tenant/plant-instances', plantPage),
+        http.get('/api/v1/plant-instances', plantPage),
+        http.get('/api/v1/t/:tenant/slots/:key', slotRead),
+        http.get('/api/v1/slots/:key', slotRead),
+        http.get('/api/v1/t/:tenant/species/:key/cultivars', cultivarRead),
+        http.get('/api/v1/species/:key/cultivars', cultivarRead),
       );
-      return { stats, release };
+      return counts;
     }
 
-    it('never holds more than ENRICHMENT_CONCURRENCY slot reads at once', async () => {
-      const { stats, release } = gateSlotReads();
-      try {
-        renderWithProviders(<PlantInstanceListPage />);
-        await screen.findByText('SLOT-0');
-        await waitFor(() => expect(stats.started).toBeGreaterThan(0));
-        // Give a fan-out that ignores the limit every chance to fire the rest.
-        await new Promise((resolve) => setTimeout(resolve, 50));
+    it('labels every row from the list response, with no read per slot or per species', async () => {
+      const counts = countEnrichmentReads();
+      renderWithProviders(<PlantInstanceListPage />);
 
-        expect(stats.maxInFlight).toBeLessThanOrEqual(ENRICHMENT_CONCURRENCY);
-        expect(stats.started).toBeLessThan(SLOT_COUNT);
+      // The cultivar name and the slot's location both come with the row.
+      expect((await screen.findAllByText('Tomate – Sorte 11')).length).toBeGreaterThan(0);
+      await waitFor(() => expect(screen.getAllByText('Zone A').length).toBe(SLOT_COUNT));
+      // Give a fan-out every chance to fire before it is counted.
+      await new Promise((resolve) => setTimeout(resolve, 100));
 
-        release();
-        await waitFor(() => expect(stats.started).toBe(SLOT_COUNT));
-        // A second fan-out over the same slots would only show after the first one is through.
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        expect(stats.started).toBe(SLOT_COUNT);
-        expect(stats.maxInFlight).toBeLessThanOrEqual(ENRICHMENT_CONCURRENCY);
-      } finally {
-        release();
-      }
+      expect(counts).toEqual({ plantPages: 1, slotReads: 0, cultivarReads: 0 });
     });
 
-    it('starts no queued slot read once the page has unmounted', async () => {
-      const { stats, release } = gateSlotReads();
-      try {
-        const { unmount } = renderWithProviders(<PlantInstanceListPage />);
-        await screen.findByText('SLOT-0');
-        await waitFor(() => expect(stats.started).toBeGreaterThan(0));
-        const startedBeforeUnmount = stats.started;
-        // Some reads are still queued, so the unmount has something to drop.
-        expect(startedBeforeUnmount).toBeLessThan(SLOT_COUNT);
+    it('leaves the location of a row without a resolved slot on its own location key', async () => {
+      const [first, ...rest] = labelledPlants;
+      // `slot: null` with a `slot_key`: the server did not name the slot (not a slot of the tenant).
+      const unresolved = { ...first, slot: null, location_key: 'loc-1' };
+      const bare = { ...rest[0], slot: null };
+      server.use(
+        http.get('/api/v1/t/:tenant/plant-instances', () => HttpResponse.json([unresolved, bare])),
+        http.get('/api/v1/plant-instances', () => HttpResponse.json([unresolved, bare])),
+      );
+      renderWithProviders(<PlantInstanceListPage />);
 
-        unmount();
-        release();
-        await new Promise((resolve) => setTimeout(resolve, 50));
-
-        expect(stats.started).toBe(startedBeforeUnmount);
-      } finally {
-        release();
-      }
+      await screen.findAllByText('Tomate – Sorte 0');
+      await waitFor(() => expect(screen.getAllByText('Zone A').length).toBe(1));
     });
   });
 

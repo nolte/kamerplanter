@@ -162,6 +162,7 @@ from app.domain.engines.tenant_readings_engine import (
     RawReadingsImport,
     imported_refresh_periods,
     layer_cutoffs,
+    policy_window_refresh_periods,
     readings_cutoff,
     retained_from,
 )
@@ -2088,55 +2089,75 @@ class TenantExportService:
         # An archive without hourly and daily rows writes none, so it does not depend on that layout.
         if readings.hourly_rows or readings.daily_rows:
             self._readings.require_aggregate_layout()
-        now = self._now()
-        # The daily retention only for daily rows: an unreadable daily policy fails no other import (F-34 review 2).
-        retentions = self._readings.retentions(now=now, with_daily=readings.daily_rows > 0)
-        cutoffs = layer_cutoffs(readings.first_raw, readings.first_hourly, retentions=retentions, now=now)
-        raw_cut = (
-            cutoffs.raw
-            if cutoffs is not None
-            else readings_cutoff(readings.first_raw, raw_retention=retentions.raw, now=now)
-            if readings.first_raw is not None
-            else None
-        )
-        sensors = engine.mapping.get("sensors", {})
-        plan = RawReadingsImport(
-            target_tenant_key=engine.target_tenant_key,
-            sensor_keys=sensors,
-            cutoff=retained_from(retentions.raw, timedelta(hours=1), now=now),
-            now=now,
-        )
-        buckets = ArchivedBucketsImport(
-            target_tenant_key=engine.target_tenant_key,
-            sensor_keys=sensors,
-            cutoffs=cutoffs,
-            reach=self._readings.refresh_reach(now=now),
-            now=now,
-        )
-        with closing(
-            iter_archive_readings(source, page_size=READINGS_PAGE_SIZE, page_bytes=READINGS_PAGE_BYTES)
-        ) as pages:
-            for page in pages:
-                rows_to_write = plan.rows_to_write(page)
-                buckets_to_write = buckets.buckets_to_write(page)
-                # The heartbeat is the ownership check (SEC-001): a run the stale sweep took over stops here, before
-                # it writes rows under a tenant the sweep is erasing — not after. Before every write.
+        # #3243: no other refresh runs from the first page to the import's own refreshes — not a refresh a delete left
+        # pending, not another import's own. One between two pages builds an hour (or day) from part of its rows, and
+        # the archived bucket of it is then skipped (measured). The lock is exclusive: readings phases of imports run
+        # one after another; waiting for it keeps the heartbeat going. A refresh after the import is harmless.
+        with self._readings.writing_readings(beat=beat) as lock:
+            # The run's now, the retentions, the cut-offs and the policies' reach are read once the lock is held: the
+            # wait for it may last up to an hour, and a reach read before it would leave buckets the policies can no
+            # longer cover skipped as ``in_refresh_window`` — nothing would build them (#3243 review).
+            now = self._now()
+            # The daily retention only for daily rows: an unreadable daily policy fails no other import (F-34 review 2).
+            retentions = self._readings.retentions(now=now, with_daily=readings.daily_rows > 0)
+            cutoffs = layer_cutoffs(readings.first_raw, readings.first_hourly, retentions=retentions, now=now)
+            raw_cut = (
+                cutoffs.raw
+                if cutoffs is not None
+                else readings_cutoff(readings.first_raw, raw_retention=retentions.raw, now=now)
+                if readings.first_raw is not None
+                else None
+            )
+            sensors = engine.mapping.get("sensors", {})
+            plan = RawReadingsImport(
+                target_tenant_key=engine.target_tenant_key,
+                sensor_keys=sensors,
+                cutoff=retained_from(retentions.raw, timedelta(hours=1), now=now),
+                now=now,
+            )
+            reach = self._readings.refresh_reach(now=now)
+            buckets = ArchivedBucketsImport(
+                target_tenant_key=engine.target_tenant_key,
+                sensor_keys=sensors,
+                cutoffs=cutoffs,
+                reach=reach,
+                now=now,
+            )
+
+            def held() -> None:
+                # The heartbeat (SEC-001), and the lock still held: its idle connection may have died unnoticed.
                 beat()
-                if rows_to_write:
-                    self._readings.insert_batch(rows_to_write)
-                for series, batch in buckets_to_write.items():
-                    if batch:
-                        beat()
-                        buckets.record_written(
-                            series, len(batch), self._readings.insert_archived_buckets(series, batch)
-                        )
-        hourly, daily = imported_refresh_periods(
-            plan, buckets, raw_cut=raw_cut, daily_from=cutoffs.daily_built_from if cutoffs is not None else raw_cut
-        )
-        if hourly is not None or daily is not None:
-            beat()
-            self._readings.refresh_imported_periods(hourly=hourly, daily=daily)
-            beat()
+                lock.verify()
+
+            with closing(
+                iter_archive_readings(source, page_size=READINGS_PAGE_SIZE, page_bytes=READINGS_PAGE_BYTES)
+            ) as pages:
+                for page in pages:
+                    rows_to_write = plan.rows_to_write(page)
+                    buckets_to_write = buckets.buckets_to_write(page)
+                    # The heartbeat is the ownership check (SEC-001): a run the stale sweep took over stops here,
+                    # before it writes rows under a tenant the sweep is erasing — not after. Before every write.
+                    held()
+                    if rows_to_write:
+                        self._readings.insert_batch(rows_to_write)
+                    for series, batch in buckets_to_write.items():
+                        if batch:
+                            held()
+                            buckets.record_written(
+                                series, len(batch), self._readings.insert_archived_buckets(series, batch)
+                            )
+            hourly, daily = imported_refresh_periods(
+                plan, buckets, raw_cut=raw_cut, daily_from=cutoffs.daily_built_from if cutoffs is not None else raw_cut
+            )
+            if hourly is not None or daily is not None:
+                held()
+                self._readings.refresh_imported_periods(hourly=hourly, daily=daily)
+            # TimescaleDB's own policy jobs take no lock: rebuild what they may have built between two pages.
+            policy_hourly, policy_daily = policy_window_refresh_periods(plan, buckets, reach=reach)
+            if policy_hourly is not None or policy_daily is not None:
+                held()
+                self._readings.refresh_imported_periods(hourly=policy_hourly, daily=policy_daily)
+            held()
         report = {**plan.report(), **buckets.report()}
         logger.info(
             "tenant_import.readings_written",

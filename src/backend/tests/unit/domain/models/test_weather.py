@@ -58,6 +58,45 @@ class TestWeatherForecast:
         assert WeatherForecast(key="wf2", **{k: v for k, v in fc.model_dump().items() if k != "key"}).key == "wf2"
 
 
+class TestIsDailyForecast:
+    """Issue #3275 / #3258 — the one predicate for "this stored record is a forecast of a day"."""
+
+    @staticmethod
+    def _record(data_kind: str, *, current: bool = False) -> WeatherForecast:
+        return WeatherForecast(
+            site_key="site1",
+            forecast_date=date(2026, 7, 5),
+            source="ha_weather",
+            fetched_at=datetime(2026, 7, 5, 6, 0, 0),
+            data_kind=data_kind,
+            is_current_conditions=current,
+        )
+
+    def test_a_daily_forecast_is_one(self):
+        assert self._record("forecast").is_daily_forecast is True
+
+    def test_a_current_reading_is_none(self):
+        assert self._record("observed", current=True).is_daily_forecast is False
+
+    def test_an_observed_record_without_the_flag_is_none(self):
+        assert self._record("observed").is_daily_forecast is False
+
+    def test_a_reanalysis_record_is_none(self):
+        assert self._record("reanalysis").is_daily_forecast is False
+
+    def test_a_forecast_kind_flagged_current_is_none(self):
+        assert self._record("forecast", current=True).is_daily_forecast is False
+
+    def test_a_legacy_record_without_a_kind_is_one(self):
+        legacy = WeatherForecast(
+            site_key="site1", forecast_date=date(2026, 7, 5), source="dwd", fetched_at=datetime(2026, 7, 5, 6)
+        )
+        assert legacy.is_daily_forecast is True
+
+    def test_the_predicate_is_not_persisted(self):
+        assert "is_daily_forecast" not in self._record("forecast").model_dump()
+
+
 class TestWeatherSourceConfig:
     def test_mixed_public_and_ha_sources(self):
         cfg = WeatherSourceConfig(

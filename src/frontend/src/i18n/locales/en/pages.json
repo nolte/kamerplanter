@@ -1321,13 +1321,13 @@
         "pre_spring": "Spring reactivation: time to uncover, pre-sprout and gradually harden off before moving plants back outside."
       },
       "triggerHelp": {
-        "live": "This assessment is based on real weather data (forecast or sensor) for your site.",
-        "climatological": "Estimated from your site's long-term climate values, without live weather data.",
+        "live": "This assessment is based on the weather forecast for your site.",
+        "climatological": "Estimated from your site's long-term climate values, without a current weather forecast.",
         "calendar": "Rough estimate by season and hemisphere – without site-specific data."
       },
       "trigger": {
         "frostForecast": "Frost in the forecast",
-        "liveTemp": "Based on measured outdoor temperature",
+        "liveTemp": "Based on the forecast minimum temperature",
         "climateEstimate": "Based on long-term climate values",
         "calendar": "Based on the season (calendar)",
         "unknown": "Determined automatically"
@@ -1943,6 +1943,15 @@
       "timezone": "Timezone",
       "timezoneHelper": "Determines task timings and sunrise/sunset for this site. Type to search, e.g. for a nearby city.",
       "timezoneNoResults": "No matching timezone found",
+      "soilWater": {
+        "title": "Soil water",
+        "intro": "How much water the soil can hold decides how long rain and watering last. With it, Kamerplanter keeps a soil-water balance over several days for the beds of this site.",
+        "capacityDefault": "Soil water-holding capacity (default)",
+        "capacityDefaultHelper": "Usable field capacity: how much water the soil holds available to plants per decimetre of root depth. Applies to every bed of this site for which neither the substrate nor the soil texture gives a value. Without a value, Kamerplanter calculates the watering demand there as a daily balance without a soil store.",
+        "capacityDefaultEmpty": "No value set",
+        "unit": "mm/dm",
+        "leadOnlyHint": "Only the lead can set or clear this value."
+      },
       "water": {
         "waterConfig": "Water Source",
         "hasRoSystem": "RO system available",
@@ -2020,6 +2029,12 @@
       "useDynamicSunrise": "Dynamic sunrise calculation",
       "frostExposure": "Frost exposure",
       "frostExposureHelper": "Overrides the site's overwintering setting for this location only – e.g. a frost-exposed balcony inside a heated apartment.",
+      "rainExposure": "Rain counts here",
+      "rainExposureHelper": "Whether measured and forecast rain lowers the watering demand of this location. The default follows the site type: rain counts outdoors, not under glass or a roof. Override it for exceptions – e.g. \"No\" for a cold frame outdoors or \"Yes\" for an open balcony without a roof.",
+      "rainExposureInheritKnown": "Site type default ({{siteType}}: {{effect}})",
+      "rainExposureEffectCounts": "rain counts",
+      "rainExposureEffectNotCounted": "rain does not count",
+      "rainExposureLeadOnlyHint": "Only the lead can change this setting.",
       "tank": "Tank",
       "assignedTank": "Assigned Tank",
       "noTank": "No tank assigned",
@@ -4876,7 +4891,8 @@
         "precipitation_entity": "Precipitation (mm)",
         "wind_speed_entity": "Wind speed",
         "wind_gust_entity": "Wind gusts",
-        "pressure_entity": "Air pressure"
+        "pressure_entity": "Air pressure",
+        "precipitation_yesterday_entity": "Rain yesterday (mm)"
       },
       "moveUp": "Increase priority",
       "moveDown": "Decrease priority",
@@ -4892,7 +4908,17 @@
       "readOnlyHint": "The weather sources of this location are chosen by your garden's lead. Here you can see which sources are used, in which order.",
       "readOnlyEmpty": "No weather source is set up for this location yet. Your garden's lead can add one.",
       "gpsRequiredHint": "Weather sources can be configured for this location once GPS coordinates are stored.",
-      "haEntitiesTechnicalOnly": "Only members with the “Technical” scope can pick Home Assistant entities. Ask someone with that scope to set up the source – an existing source stays unchanged."
+      "haEntitiesTechnicalOnly": "Only members with the “Technical” scope can pick Home Assistant entities. Ask someone with that scope to set up the source – an existing source stays unchanged.",
+      "rainHelperHint": "\"Precipitation\" is the rain total of the current day: a helper in Home Assistant with the unit mm (or l/m²) that resets at midnight. \"Rain yesterday\" is optional and holds the total of the closed previous day; Kamerplanter reads it in the morning. If the helper reports no unit, its value counts as millimetres; if it reports another unit, no measurement is read.",
+      "yesterdayNeedsToday": "\"Rain yesterday\" can only be mapped together with \"Precipitation\".",
+      "hint": {
+        "unit_not_determinable": "The unit of \"{{field}}\" could not be checked because Home Assistant is not answering or does not know the helper. The mapping is saved. If the helper later reports mm, l/m² or no unit, its value is read as millimetres; if it reports another unit, no measurement is read.",
+        "unit_missing_counts_as_millimetre": "\"{{field}}\" reports no unit in Home Assistant. The mapping is saved and its value counts as millimetres – check that the helper really delivers a rain total in mm.",
+        "device_class_not_precipitation": "\"{{field}}\" does not have the device_class \"precipitation\" in Home Assistant. The mapping is saved – check that the helper really delivers a rain total in millimetres."
+      },
+      "hintsTitle": "Notes on the rain measurement",
+      "grantMissing": "Grant missing",
+      "grantMissingHint": "At least one Home Assistant entity of this source is not released for this garden. The mapping is kept but has no effect. Ask the platform admin to release it – it then takes effect without mapping it again."
     },
     "weatherProviders": {
       "title": "Weather Services",
@@ -9071,7 +9097,11 @@
         "tempRange": "min {{min}} °C / max {{max}} °C",
         "frostTitle": "Frost expected",
         "frostDetail": "Frost is expected on {{date}} — lows around {{temp}} °C.",
-        "frostExplainer": "Frost (temperatures around or below 0 °C) can damage frost-sensitive plants outdoors. Protect them or bring them in ahead of time."
+        "frostExplainer": "Frost (temperatures around or below 0 °C) can damage frost-sensitive plants outdoors. Protect them or bring them in ahead of time.",
+        "rain": "{{value}} mm rain",
+        "rainMeasured": "measured",
+        "rainForecast": "forecast",
+        "rainMeasuredHint": "Measured by your rain gauge in Home Assistant."
       },
       "onboarding_progress": {
         "label": "Setup progress",

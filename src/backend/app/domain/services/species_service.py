@@ -541,8 +541,13 @@ class SpeciesService:
         caller_role: TenantRole,
         is_platform_admin: bool,
         keep_stored_common_names_i18n: bool = False,
+        keep_stored_kc_plant_type: bool = False,
     ) -> Species:
         """Full-replace update of a species master record.
+
+        ``keep_stored_kc_plant_type`` is set when the edit body did not name ``kc_plant_type`` (F-36): the
+        stored plant type is kept. A body that names it sets it, and an explicit ``None`` clears it - the
+        repository merges and drops a ``None``, so the clearing is passed to it by name (``cleared``).
 
         ``keep_stored_common_names_i18n`` is set when the edit body did not carry
         ``common_names_i18n`` (an edit form that predates the field, #2902): the stored
@@ -575,6 +580,12 @@ class SpeciesService:
         species.tenant_key = existing.tenant_key
         if species.default_nutrient_plan_key != existing.default_nutrient_plan_key:
             self._require_usable_nutrient_plan(species.default_nutrient_plan_key, existing.tenant_key)
+        if keep_stored_kc_plant_type:
+            species.kc_plant_type = existing.kc_plant_type
+        elif species.kc_plant_type is None and existing.kc_plant_type is not None:
+            # An explicit clear of a stored type. Only then is the keyword passed, so the plain merge
+            # stays the write for every other edit.
+            return self._repo.update(key, species, cleared=("kc_plant_type",))
         return self._repo.update(key, species)
 
     # ── explicit masterdata grants (#1092) ──────────────────────────────────

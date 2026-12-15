@@ -75,7 +75,7 @@ from app.domain.services.plant_diary_service import PlantDiaryService
 from app.domain.services.plant_instance_service import PlantInstanceService
 from app.domain.services.planting_reservation_service import PlantingReservationService
 from app.domain.services.planting_run_service import PlantingRunService
-from app.domain.services.species_visibility import readable_species
+from app.domain.services.species_visibility import readable_cultivar, readable_species
 
 router = APIRouter(prefix="/planting-runs", tags=["planting-runs"], responses=NOT_FOUND_RESPONSE)
 
@@ -449,11 +449,12 @@ def list_plants(
 
     # Resolve denormalized species/cultivar labels once per distinct key (#3032).
     # #2082: a legacy plant may carry another tenant's private species key — it
-    # resolves to None through ``readable_species``. Phase names are not resolved
+    # resolves to None through ``readable_species``, and a private cultivar key
+    # likewise through ``readable_cultivar`` (#3015). Phase names are not resolved
     # here; ``current_phase`` comes from the run's plant rows as before.
     labels = PlantRowLabels(
         resolve_species=lambda species_key: readable_species(species_repo, species_key, ctx.tenant_key),
-        resolve_cultivar=lambda cultivar_key: species_repo.get_cultivar_by_key(cultivar_key),
+        resolve_cultivar=lambda cultivar_key: readable_cultivar(species_repo, cultivar_key, ctx.tenant_key),
     )
 
     return [

@@ -42,6 +42,21 @@ export type HarvestedPart =
   | 'stem'
   | 'whole_plant';
 export type ClimactericClass = 'climacteric' | 'non_climacteric' | 'atypical';
+/** Row of the crop-coefficient table the irrigation demand uses (REQ-037 §2.1). */
+export type KcPlantType =
+  | 'vegetable_leafy'
+  | 'vegetable_fruit'
+  | 'vegetable_root'
+  | 'herb'
+  | 'cannabis'
+  | 'berry'
+  | 'shrub'
+  | 'tree'
+  | 'lawn'
+  | 'green_manure'
+  | 'cucurbits'
+  | 'legumes'
+  | 'strawberry';
 export type DtmReference = 'direct_seed' | 'transplant' | 'from_flip';
 export type SeedType = 'open_pollinated' | 'f1_hybrid' | 'f2' | 'landrace' | 'clone';
 export type FloweringStrategy = 'monocarpic' | 'polycarpic';
@@ -358,6 +373,7 @@ export interface Species {
   bloom_from_year: number | null;
   frost_sensitivity: FrostTolerance | null;
   plant_category: string | null;
+  kc_plant_type: KcPlantType | null;
   harvest_pattern: HarvestPattern | null;
   harvested_part: HarvestedPart | null;
   climacteric: ClimactericClass | null;
@@ -471,6 +487,8 @@ export interface SpeciesCreate {
   bloom_from_year?: number | null;
   frost_sensitivity?: FrostTolerance | null;
   plant_category?: string | null;
+  /** On update: omit to keep the stored plant type, send `null` to clear it. */
+  kc_plant_type?: KcPlantType | null;
   harvest_pattern?: HarvestPattern | null;
   harvested_part?: HarvestedPart | null;
   climacteric?: ClimactericClass | null;
@@ -625,6 +643,11 @@ export interface Site {
   window_thresholds?: WindowThresholds;
   /** The garden plan's settings (REQ-053 §20.2); `null`/absent = a site without a garden plan. */
   plan?: SitePlanSettings | null;
+  /**
+   * REQ-037 v1.6 (F-29): the site default of the soil-water store capacity in mm per dm of root zone (1-30);
+   * `null` = none set. Absent from an older backend.
+   */
+  soil_water_capacity_default_mm_per_dm?: number | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -671,6 +694,11 @@ export interface SiteCreate {
   sun_class_thresholds?: SunClassThresholds | null;
   reach_thresholds?: ReachThresholds | null;
   window_thresholds?: WindowThresholds | null;
+  /**
+   * REQ-037 v1.6 (F-29), lead only: a number sets the default, `null` clears it, an omitted key keeps the stored
+   * value. A non-lead body that changes it answers 403.
+   */
+  soil_water_capacity_default_mm_per_dm?: number | null;
 }
 
 // Locations
@@ -691,6 +719,11 @@ export interface Location {
   lights_off: string | null;
   use_dynamic_sunrise: boolean;
   frost_exposed: boolean | null;
+  /**
+   * REQ-037 v1.6 (F-29): whether rain counts here in the irrigation demand; `null` = the default of the site
+   * type (outdoor counts, every other type does not). Absent from an older backend.
+   */
+  rain_exposed?: boolean | null;
   tank_key: string | null;
   /** W-016.8: the location's own neighbourhood factor; `null` = the site's applies. Absent from an older backend. */
   adjacency_factor?: number | null;
@@ -721,6 +754,8 @@ export interface LocationCreate {
   lights_off?: string | null;
   use_dynamic_sunrise?: boolean;
   frost_exposed?: boolean | null;
+  /** REQ-037 v1.6 (F-29), lead only: `null` = the site type's default; an omitted key keeps the stored value. */
+  rain_exposed?: boolean | null;
   tank_key?: string | null;
 }
 
@@ -886,6 +921,12 @@ export interface PlantCultivarSummary {
   name: string;
 }
 
+/** The slot fields a plant row is labelled with (`SlotSummary`, #3015). */
+export interface PlantSlotSummary {
+  slot_id: string;
+  location_key: string;
+}
+
 export interface PlantInstance {
   key: string;
   instance_id: string;
@@ -924,6 +965,11 @@ export interface PlantInstance {
   cultivar: PlantCultivarSummary | null;
   /** Key of the mother instance this pup descended from via clonal continuation (D10, REQ-017). */
   mother_key: string | null;
+  /**
+   * The slot `slot_key` names (#3015). Sent by the list route only, for a slot of the tenant; `null` or absent
+   * means "no slot, or not resolved here" - `getSlot` answers it for one plant.
+   */
+  slot?: PlantSlotSummary | null;
   /**
    * The planting runs the plant is attached to, newest first (#3015). Sent by the list route only; `null` or
    * absent elsewhere means "not resolved here", not "no run".
@@ -6619,7 +6665,10 @@ export interface HaSensorMapping {
   temp_max_entity?: string | null;
   temp_current_entity?: string | null;
   humidity_entity?: string | null;
+  /** F-28: rain total of the current local day in mm (resets at local midnight). */
   precipitation_entity?: string | null;
+  /** F-28: optional rain total of the closed previous day in mm; only together with `precipitation_entity`. */
+  precipitation_yesterday_entity?: string | null;
   wind_speed_entity?: string | null;
   wind_gust_entity?: string | null;
   pressure_entity?: string | null;
@@ -6654,13 +6703,36 @@ export interface WeatherSourceEntryRequest {
   ha_config?: WeatherSourceHaConfig | null;
 }
 
+/** Home-Assistant source configuration in a response. */
+export interface WeatherSourceHaConfigResponse extends WeatherSourceHaConfig {
+  /**
+   * F-28: dotted field names (e.g. `sensor_mapping.precipitation_entity`) whose bound
+   * entity is not granted to the tenant ("Freigabe fehlt") — names only, never an id.
+   */
+  ungranted_fields?: string[];
+}
+
 /** One prioritised source entry in the response body (masked). */
 export interface WeatherSourceEntryResponse {
   source_name: string;
   kind: WeatherSourceKind;
   enabled: boolean;
   public_config?: WeatherSourcePublicConfigResponse | null;
-  ha_config?: WeatherSourceHaConfig | null;
+  ha_config?: WeatherSourceHaConfigResponse | null;
+}
+
+/** F-28: a non-blocking note on a saved rain helper (the binding was accepted). */
+export type WeatherSourceHintCode =
+  | 'unit_not_determinable'
+  | 'unit_missing_counts_as_millimetre'
+  | 'device_class_not_precipitation';
+
+export interface WeatherSourceHint {
+  /** Index of the entry in `sources`. */
+  source_index: number;
+  /** Dotted field name, e.g. `sensor_mapping.precipitation_entity`. */
+  field: string;
+  code: WeatherSourceHintCode;
 }
 
 /** PUT body — the full prioritised source list for a site. */
@@ -6676,6 +6748,8 @@ export interface WeatherSourceConfigResponse {
   sources: WeatherSourceEntryResponse[];
   updated_at?: string | null;
   updated_by?: string;
+  /** F-28: notes from the save just made (empty on GET). */
+  hints?: WeatherSourceHint[];
 }
 
 /** One selectable source advertised by the registry. */
@@ -6812,6 +6886,9 @@ export interface SiteWeatherForecastDay {
   weather_code?: string | null;
   source: string;
   data_kind: string;
+  /** F-28: where `precipitation_mm` comes from — a fresh measurement or the forecast. */
+  precipitation_source?: string | null;
+  precipitation_data_kind?: string | null;
 }
 
 /**

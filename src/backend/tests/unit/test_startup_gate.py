@@ -207,3 +207,43 @@ def test_gate_with_the_flag_warns_once_naming_the_defaults_never_their_values(se
     assert warning["fields"] == ["jwt_secret_key", "arangodb_password", "fernet_key"]
     assert "change-me-in-production" not in repr(logs)
     assert "rootpassword" not in repr(logs)
+
+
+@pytest.mark.parametrize("debug", [False, True], ids=["debug-off", "debug-on"])
+def test_a_set_dev_flag_is_named_at_start_even_with_real_secrets(secure_settings, monkeypatch, debug):
+    """#3246 review: the flag also opens the console adapter's links and loopback OIDC — with real
+    secrets the gate has nothing to name, so a flag left behind would act without a line saying so."""
+    from app.common.dev_flag import warn_if_dev_conveniences_enabled
+
+    monkeypatch.setattr(settings, "debug", debug)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", True)
+
+    with structlog.testing.capture_logs() as logs:
+        assert main.enforce_default_secret_gate() == []
+        assert warn_if_dev_conveniences_enabled() is True
+
+    assert [(entry["event"], entry["log_level"]) for entry in logs] == [
+        ("insecure_dev_conveniences_enabled", "warning")
+    ]
+
+
+@pytest.mark.parametrize("debug", [False, True], ids=["debug-off", "debug-on"])
+def test_without_the_dev_flag_nothing_is_named(secure_settings, monkeypatch, debug):
+    from app.common.dev_flag import warn_if_dev_conveniences_enabled
+
+    monkeypatch.setattr(settings, "debug", debug)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", False)
+
+    with structlog.testing.capture_logs() as logs:
+        assert warn_if_dev_conveniences_enabled() is False
+
+    assert logs == []
+
+
+async def test_the_lifespan_names_a_set_dev_flag(secure_settings, lifespan_up_to_the_database, monkeypatch):
+    monkeypatch.setattr(settings, "allow_insecure_defaults", True)
+
+    with structlog.testing.capture_logs() as logs, pytest.raises(_ReachedTheDatabaseError):
+        await _run_lifespan()
+
+    assert "insecure_dev_conveniences_enabled" in [entry["event"] for entry in logs]

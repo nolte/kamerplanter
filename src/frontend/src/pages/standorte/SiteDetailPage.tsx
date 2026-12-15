@@ -61,10 +61,12 @@ import {
   isWeatherRelevantSiteType,
   siteTypeOptions,
   thresholdsToFields,
+  soilWaterDefaultToPayload,
   thresholdsToPayload,
   type SiteFormData,
 } from './siteForm';
 import SiteThresholdsSection from './SiteThresholdsSection';
+import SoilWaterCapacityField from './SoilWaterCapacityField';
 
 const DEFAULT_VALUES: SiteFormData = {
   name: '',
@@ -75,6 +77,7 @@ const DEFAULT_VALUES: SiteFormData = {
   total_area_m2: 0,
   timezone: 'UTC',
   ...thresholdsToFields(null),
+  soil_water_capacity_default_mm_per_dm: null,
 };
 
 export default function SiteDetailPage() {
@@ -88,7 +91,8 @@ export default function SiteDetailPage() {
   const { isSmartHomeEnabled } = useSmartHomeEnabled();
   // Deleting is lead-only backend-side (`require_permission(SITE|SENSOR, DELETE)`),
   // so a grower must not be offered a control that can only answer 403 (#1467).
-  const { canDelete } = useTenantPermissions();
+  // REQ-037 v1.6 (F-29): the soil-water capacity default is lead only; a grower sees it read-only.
+  const { canDelete, canChangeSoilWaterSettings } = useTenantPermissions();
   // REQ-042 §4.3: the plan lies in the path space of the core `locations` module, so its entry point
   // is gated here by module key, not by path prefix.
   const { isModuleVisible } = useModuleVisibility();
@@ -174,6 +178,7 @@ export default function SiteDetailPage() {
         total_area_m2: current.total_area_m2,
         timezone: current.timezone ?? 'UTC',
         ...thresholdsToFields(current),
+        soil_water_capacity_default_mm_per_dm: current.soil_water_capacity_default_mm_per_dm ?? null,
       });
       const wc = current.water_config;
       setWaterConfig({
@@ -211,6 +216,8 @@ export default function SiteDetailPage() {
         water_config: waterConfig,
         // REQ-053 WP 8.24: only a changed part goes out; `null` keeps what is stored.
         ...thresholdsToPayload(data, current),
+        // REQ-037 v1.6 (F-29): the lead sends the value (`null` clears it); anyone else leaves the key out.
+        ...soilWaterDefaultToPayload(data, canChangeSoilWaterSettings),
       });
       notification.success(t('common.save'));
       dispatch(fetchSite(key));
@@ -377,6 +384,18 @@ export default function SiteDetailPage() {
             }}
           />
         )}
+
+        <Card variant="outlined" data-testid="site-soil-water-section">
+          <CardContent component="fieldset" sx={{ border: 'none', p: 0, m: 0, '&:last-child': { pb: 2 }, px: 2, pt: 2 }}>
+            <Typography component="legend" variant="h6" sx={{ pt: 1.5, mb: 0.5 }}>
+              {t('pages.sites.soilWater.title')}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              {t('pages.sites.soilWater.intro')}
+            </Typography>
+            <SoilWaterCapacityField control={control} canChange={canChangeSoilWaterSettings} />
+          </CardContent>
+        </Card>
 
         <Card variant="outlined">
           <CardContent>

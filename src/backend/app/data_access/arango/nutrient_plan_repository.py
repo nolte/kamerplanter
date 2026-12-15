@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -11,6 +12,35 @@ from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.tenant_scope import tenant_union_predicate
 from app.domain.interfaces.nutrient_plan_repository import INutrientPlanRepository
 from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
+
+#: ``run.tenant_key`` - the only shape ``readable_plan_or_null(tenant_expr=...)`` splices into AQL.
+_AQL_ATTRIBUTE_PATH = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+")
+
+
+def readable_plan_or_null(*, doc_var: str, bind_name: str = "tenant_key", tenant_expr: str | None = None) -> str:
+    """AQL expression: the plan document ``doc_var`` when the tenant may read it, else ``null`` (#3274).
+
+    For a query that follows a stored reference to a plan (a plant's ``follows_plan`` edge): the edge is the
+    tenant's, its target is not proof of read access - an edge written before #950 may point at another tenant's
+    private plan. The rule is :meth:`ArangoNutrientPlanRepository.get_readable_or_raise`'s - the tenant's own plan or
+    a global one (empty ``tenant_key``), no grants arm - built from the shared
+    :func:`~app.data_access.arango.tenant_scope.tenant_union_predicate`, which also admits a ``null`` tenant (no plan
+    create path writes one). The caller binds ``@<bind_name>`` itself and writes::
+
+        LET stored_plan = plan_edge != null ? DOCUMENT(plan_edge._to) : null
+        LET plan = <readable_plan_or_null(doc_var="stored_plan")>
+
+    A system-context query has no caller tenant: each row carries its own. ``tenant_expr`` names that row's tenant as
+    an AQL expression (``"run.tenant_key"``) and replaces ``@<bind_name>``, so the plan is read under the tenant of
+    the row that references it (#3293).
+    """
+    predicate, _ = tenant_union_predicate("", doc_var=doc_var, bind_name=bind_name)
+    if tenant_expr is not None:
+        # A code constant naming an attribute path, never a runtime value: AQL is spliced, not bound.
+        if not _AQL_ATTRIBUTE_PATH.fullmatch(tenant_expr):
+            raise ValueError(f"tenant_expr must be an AQL attribute path, got {tenant_expr!r}")
+        predicate = predicate.replace(f"@{bind_name}", tenant_expr)
+    return f"({doc_var} != null AND {predicate} ? {doc_var} : null)"
 
 
 class ArangoNutrientPlanRepository(BaseArangoRepository[NutrientPlan], INutrientPlanRepository):

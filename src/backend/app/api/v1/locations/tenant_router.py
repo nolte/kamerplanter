@@ -332,28 +332,41 @@ def list_location_children(
     return [to_response(loc, LocationResponse) for loc in items]
 
 
-@router.post("", response_model=LocationResponse, status_code=201)
+@router.post("", response_model=LocationResponse, status_code=201, responses=FORBIDDEN_RESPONSE)
 def create_location(
     body: LocationCreate,
     ctx: TenantContext = Depends(require_permission(ResourceType.LOCATION, Action.CREATE)),
     service: SiteService = Depends(get_site_service),
 ):
-    """Create a location within a site."""
+    """Create a location within a site.
+
+    `rain_exposed` set on create needs the lead role (403 otherwise; REQ-037 v1.6, F-29).
+    """
     location = Location(**body.model_dump())
-    created = service.create_location(location, tenant_key=ctx.tenant_key)
+    created = service.create_location(location, tenant_key=ctx.tenant_key, role=ctx.role)
     return to_response(created, LocationResponse)
 
 
-@router.put("/{key}", response_model=LocationResponse)
+@router.put("/{key}", response_model=LocationResponse, responses=FORBIDDEN_RESPONSE)
 def update_location(
     key: Annotated[str, Path(description="Document key of the location.")],
     body: LocationCreate,
     ctx: TenantContext = Depends(require_permission(ResourceType.LOCATION, Action.UPDATE)),
     service: SiteService = Depends(get_site_service),
 ):
-    """Update a location."""
+    """Update a location.
+
+    `rain_exposed` (REQ-037 v1.6, F-29) is lead only: setting, changing or clearing it (`null`) without the lead role
+    is 403; the stored value sent back unchanged is not refused, and a body without the key keeps it.
+    """
     location = Location(**body.model_dump())
-    updated = service.update_location(key, location, tenant_key=ctx.tenant_key)
+    updated = service.update_location(
+        key,
+        location,
+        tenant_key=ctx.tenant_key,
+        role=ctx.role,
+        keep_rain_exposed="rain_exposed" not in body.model_fields_set,
+    )
     return to_response(updated, LocationResponse)
 
 

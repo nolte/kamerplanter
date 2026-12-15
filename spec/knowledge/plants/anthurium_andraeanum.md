@@ -18,6 +18,7 @@
 | Gattung | Anthurium | `species.genus` |
 | Ordnung | Alismatales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | aerial | `species.root_type` |
 | Wurzelanpassungen | aerial, epiphytic | `species.root_adaptations` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->

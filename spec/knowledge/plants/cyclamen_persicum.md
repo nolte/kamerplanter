@@ -18,6 +18,7 @@
 | Gattung | Cyclamen | `species.genus` |
 | Ordnung | Ericales | `botanical_families.order` |
 | Wuchsform | bulb_geophyte | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | tuberous | `species.root_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ | c3 | `species.photosynthesis_type` |

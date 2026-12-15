@@ -24,7 +24,7 @@ from app.domain.services.feeding_references import (
     require_readable_nutrient_plan,
 )
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
-from app.domain.services.species_visibility import readable_species
+from app.domain.services.species_visibility import readable_cultivar, readable_species
 from app.domain.services.watering_confirmation_scope import (
     own_run_plants,
     own_task_or_none,
@@ -396,8 +396,10 @@ class WateringService:
                 waterlogging_tolerance = getattr(species, "waterlogging_tolerance", None)
                 # Check cultivar override first
                 guide = None
-                if plant.cultivar_key and hasattr(self._species_repo, "get_cultivar_by_key"):
-                    cultivar = self._species_repo.get_cultivar_by_key(plant.cultivar_key)
+                if plant.cultivar_key:
+                    # A stored key is no proof of read access (#3254): the watering guide of another
+                    # tenant's private cultivar does not shape this tenant's suggestion.
+                    cultivar = readable_cultivar(self._species_repo, plant.cultivar_key, tenant_key)
                     if cultivar and cultivar.watering_guide_override:
                         guide = cultivar.watering_guide_override
                 if guide is None and species.watering_guide:
@@ -506,7 +508,7 @@ class WateringService:
         (#952): taking it from the record would make the demand lookup's tenant
         filter compare the record with itself.
         """
-        if self._irrigation_demand_repo is None or self._run_repo is None:
+        if self._irrigation_demand_repo is None or self._run_repo is None or not tenant_key:
             return None
         plant_key = plant.key if hasattr(plant, "key") else None
         if not plant_key:
@@ -519,7 +521,9 @@ class WateringService:
         for run in runs:
             if not run.key:
                 continue
-            demand = self._irrigation_demand_repo.get_latest_for_run(run.key, tenant_key)
+            # Up to today (UTC) only, and never a look-ahead record (REQ-037 §3.3): a following day is no
+            # "latest demand", not even once its date has become today and the day's computation has not run.
+            demand = self._irrigation_demand_repo.get_latest_for_run(run.key, tenant_key, on_or_before=today_utc())
             if demand is None:
                 continue
             plants = self._run_repo.get_run_plants(run.key, include_detached=False)

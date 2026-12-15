@@ -290,7 +290,7 @@ export default function WorkflowDetailPage() {
   useEffect(() => {
     if (!workflow) return;
     const crumbs: { label: string; path?: string }[] = [
-      { label: 'nav.aufgaben', path: '/aufgaben' },
+      { label: 'nav.aufgaben', path: '/aufgaben/queue' },
       { label: 'nav.workflows', path: '/aufgaben/workflows' },
     ];
     if (crumbSpecies && workflow.species_key === crumbSpecies.key) {

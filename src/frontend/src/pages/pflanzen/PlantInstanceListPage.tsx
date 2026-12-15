@@ -22,9 +22,8 @@ import DataTable, { type Column } from '@/components/common/DataTable';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchAllPlantInstances } from '@/store/slices/plantInstancesSlice';
 import { useTableUrlState } from '@/hooks/useTableState';
-import type { PlantInstance, Species, Cultivar, Site, LocationOption, Slot } from '@/api/types';
-import { listCultivars } from '@/api/endpoints/species';
-import { listAllSites, listAllLocationOptions, getSlot } from '@/api/endpoints/sites';
+import type { PlantInstance, Species, Site, LocationOption } from '@/api/types';
+import { listAllSites, listAllLocationOptions } from '@/api/endpoints/sites';
 import MobileCard from '@/components/common/MobileCard';
 import PlantInstanceCreateDialog, { type PlantInstanceDuplicateData } from './PlantInstanceCreateDialog';
 import SurvivalStatsPanel from './SurvivalStatsPanel';
@@ -33,17 +32,7 @@ import { kamiPlants } from '@/assets/brand/illustrations';
 import { getLocalizedCommonName, getPlantDisplayName } from '@/utils/plantDisplay';
 import PlantCoverPreview from './photos/PlantCoverPreview';
 import { captureHandledError } from '@/observability/errorTracking';
-import { createRequestLimiter, ENRICHMENT_CONCURRENCY, RequestDroppedError } from '@/api/requestLimiter';
 import { formatDate } from '@/utils/formatting';
-
-/**
- * A read the limiter dropped because the page moved on is not a failure; every other
- * rejection of an enrichment read is logged, so a row without its label has a trace.
- */
-function logEnrichmentFailure(err: unknown, source: string): void {
-  if (err instanceof RequestDroppedError) return;
-  captureHandledError(err, { source });
-}
 
 export default function PlantInstanceListPage() {
   const { t, i18n } = useTranslation();
@@ -66,12 +55,12 @@ export default function PlantInstanceListPage() {
     for (const s of speciesCatalogue.items) map.set(s.key, s);
     return map;
   }, [speciesCatalogue.items]);
-  const [cultivarMap, setCultivarMap] = useState<Map<string, Cultivar>>(new Map());
   const [siteMap, setSiteMap] = useState<Map<string, Site>>(new Map());
   const [locationMap, setLocationMap] = useState<Map<string, LocationOption>>(new Map());
-  const [slotMap, setSlotMap] = useState<Map<string, Slot>>(new Map());
-  // Each row's run comes with the row (#3015): the list route resolves `planting_runs` for a whole page in one
-  // read. The page used to read the plants of every run of the tenant — one request per run — to build this map.
+  // Each row's run, slot and cultivar come with the row (#3015): the list route resolves `planting_runs`, `slot`
+  // and `cultivar` for a whole page. The page used to read the plants of every run of the tenant, every slot
+  // (`GET /slots/{key}` per plant) and the cultivars of every species to label its rows — hundreds of requests
+  // on a large tenant, which the browser queued the route chunk of a row click behind (#3032).
   // The newest attached run labels the row, as the run detail is where the full membership is shown.
   const plantRunMap = useMemo(() => {
     const map = new Map<string, { runKey: string; runName: string }>();
@@ -88,14 +77,6 @@ export default function PlantInstanceListPage() {
   // page and would refetch the stats once per page.
   const { stats: survivalStats, loading: survivalStatsLoading } = useSurvivalStats(loadedGeneration);
 
-  // Every enrichment read below goes through one limiter per page (#3032): the
-  // per-key fan-out (a slot per plant, a cultivar list per species; until #3015 also
-  // the plants of every run and the locations of every site) used to fire all at
-  // once — hundreds of requests on a large tenant — and the browser queued the route chunk of a row click behind them, so the
-  // detail page could not render for as long as the queue took. Each effect aborts
-  // its queued reads when it re-runs or the page unmounts.
-  const [enrichmentLimiter] = useState(() => createRequestLimiter(ENRICHMENT_CONCURRENCY));
-
   useEffect(() => {
     dispatch(fetchAllPlantInstances());
     const controller = new AbortController();
@@ -111,77 +92,17 @@ export default function PlantInstanceListPage() {
       // Display enrichment only: the site part of the location column stays empty; the plants come from the store.
       captureHandledError(err, { source: 'PlantInstanceListPage.siteNames' });
     });
-    enrichmentLimiter.run(() => listAllLocationOptions(), signal).then((locations) => {
+    listAllLocationOptions().then((locations) => {
       if (signal.aborted) return;
       const lm = new Map<string, LocationOption>();
       for (const l of locations) lm.set(l.key, l);
       setLocationMap(lm);
     }).catch((err: unknown) => {
-      // Display enrichment only: the location column shows no name; a read dropped on unmount is no failure.
-      logEnrichmentFailure(err, 'PlantInstanceListPage.locationNames');
+      // Display enrichment only: the location column shows no name.
+      captureHandledError(err, { source: 'PlantInstanceListPage.locationNames' });
     });
     return () => controller.abort();
-  }, [dispatch, enrichmentLimiter]);
-
-  // Load cultivars for species that have instances with cultivar_key. Both
-  // enrichments wait for the complete list: while pages still arrive, `items`
-  // changes once per page, and re-resolving every slot on each of them would
-  // multiply the requests by the page count (#3032).
-  useEffect(() => {
-    if (loadingMore || items.length === 0 || speciesMap.size === 0) return;
-    const speciesKeysWithCultivars = new Set(
-      items.filter((p) => p.cultivar_key).map((p) => p.species_key),
-    );
-    if (speciesKeysWithCultivars.size === 0) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const promises = [...speciesKeysWithCultivars].map((sk) =>
-      enrichmentLimiter
-        .run(() => listCultivars(sk), signal)
-        .catch((err: unknown): Cultivar[] => {
-          // Cultivar names only label rows; the list is complete without them.
-          logEnrichmentFailure(err, 'PlantInstanceListPage.cultivars');
-          return [];
-        }),
-    );
-    Promise.all(promises).then((results) => {
-      if (signal.aborted) return;
-      const map = new Map<string, Cultivar>();
-      for (const cultivars of results) {
-        for (const c of cultivars) map.set(c.key, c);
-      }
-      setCultivarMap(map);
-    });
-    return () => controller.abort();
-  }, [items, speciesMap, loadingMore, enrichmentLimiter]);
-
-  // Load slots for instances that have slot_key
-  useEffect(() => {
-    if (loadingMore || items.length === 0) return;
-    const slotKeys = new Set(items.map((p) => p.slot_key).filter(Boolean) as string[]);
-    if (slotKeys.size === 0) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    Promise.all(
-      [...slotKeys].map((sk) =>
-        enrichmentLimiter
-          .run(() => getSlot(sk), signal)
-          .catch((err: unknown) => {
-            // Slot names only label rows; the list is complete without them.
-            logEnrichmentFailure(err, 'PlantInstanceListPage.slots');
-            return null;
-          }),
-      ),
-    ).then((results) => {
-      if (signal.aborted) return;
-      const map = new Map<string, Slot>();
-      for (const s of results) {
-        if (s) map.set(s.key, s);
-      }
-      setSlotMap(map);
-    });
-    return () => controller.abort();
-  }, [items, loadingMore, enrichmentLimiter]);
+  }, [dispatch]);
 
   const filteredItems = useMemo(
     () => (hideRemoved ? items.filter((p) => !p.removed_on) : items),
@@ -196,9 +117,9 @@ export default function PlantInstanceListPage() {
   const labelPlantNames = useMemo(
     () =>
       Object.fromEntries(
-        filteredItems.map((p) => [p.key, getPlantDisplayName(p, i18n.language, speciesMap.get(p.species_key), p.cultivar_key ? cultivarMap.get(p.cultivar_key) : null)]),
+        filteredItems.map((p) => [p.key, getPlantDisplayName(p, i18n.language, speciesMap.get(p.species_key))]),
       ),
-    [filteredItems, speciesMap, cultivarMap, i18n.language],
+    [filteredItems, speciesMap, i18n.language],
   );
 
   const columns: Column<PlantInstance>[] = [
@@ -215,8 +136,8 @@ export default function PlantInstanceListPage() {
       label: t('pages.plantInstances.plantName'),
       render: (r) => {
         const species = speciesMap.get(r.species_key);
-        const cultivar = r.cultivar_key ? cultivarMap.get(r.cultivar_key) : null;
-        const displayName = getPlantDisplayName(r, i18n.language, species, cultivar);
+        const cultivar = r.cultivar;
+        const displayName = getPlantDisplayName(r, i18n.language, species);
         // The instance_id already has its own column — avoid showing it twice.
         const shown = displayName === r.instance_id ? '—' : displayName;
         if (!species) return shown;
@@ -243,14 +164,14 @@ export default function PlantInstanceListPage() {
           </Tooltip>
         );
       },
-      searchValue: (r) => getPlantDisplayName(r, i18n.language, speciesMap.get(r.species_key), r.cultivar_key ? cultivarMap.get(r.cultivar_key) : null),
+      searchValue: (r) => getPlantDisplayName(r, i18n.language, speciesMap.get(r.species_key)),
     },
     {
       id: 'location',
       label: t('entities.location'),
       render: (r) => {
         if (r.slot_key) {
-          const slot = slotMap.get(r.slot_key);
+          const slot = r.slot;
           if (slot) {
             const location = locationMap.get(slot.location_key);
             if (!location) return slot.slot_id;
@@ -284,10 +205,11 @@ export default function PlantInstanceListPage() {
       },
       searchValue: (r) => {
         if (r.slot_key) {
-          const slot = slotMap.get(r.slot_key);
+          const slot = r.slot;
           if (slot) {
             const location = locationMap.get(slot.location_key);
-            if (!location) return '';
+            // What the cell shows without the location's name (see `render`).
+            if (!location) return slot.slot_id;
             const site = siteMap.get(location.site_key);
             return [site?.name, location.name, slot.slot_id].filter(Boolean).join(' ');
           }
@@ -395,14 +317,14 @@ export default function PlantInstanceListPage() {
 
   const renderMobileCard = useCallback((r: PlantInstance) => {
     const species = speciesMap.get(r.species_key);
-    const cultivar = r.cultivar_key ? cultivarMap.get(r.cultivar_key) : null;
-    const slot = r.slot_key ? slotMap.get(r.slot_key) : null;
-    const location = slot ? locationMap.get(slot.location_key) : (r.location_key ? locationMap.get(r.location_key) : null);
+    const slot = r.slot_key ? r.slot : null;
+    const location = (slot ? locationMap.get(slot.location_key) : null)
+      ?? (r.location_key ? locationMap.get(r.location_key) : null);
     const runInfo = plantRunMap.get(r.key);
     const phaseColorMap: Record<string, 'default' | 'primary' | 'secondary' | 'success' | 'warning' | 'info' | 'error'> = {
       germination: 'info', seedling: 'success', vegetative: 'primary', flowering: 'warning', harvest: 'secondary',
     };
-    const displayName = getPlantDisplayName(r, i18n.language, species, cultivar);
+    const displayName = getPlantDisplayName(r, i18n.language, species);
     return (
       <MobileCard
         leading={<PlantCoverPreview plantInstanceKey={r.key} size={48} />}
@@ -443,7 +365,7 @@ export default function PlantInstanceListPage() {
         ]}
       />
     );
-  }, [speciesMap, cultivarMap, slotMap, locationMap, plantRunMap, t, i18n.language]);
+  }, [speciesMap, locationMap, plantRunMap, t, i18n.language]);
 
   return (
     <Box data-testid="plant-instance-list-page">

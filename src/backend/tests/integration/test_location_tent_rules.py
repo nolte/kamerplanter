@@ -335,6 +335,63 @@ class TestPhotoperiodRead:
             repo.load_location_photoperiods("tent", tenant_key="")
 
 
+class TestPhotoperiodReadFollowsOnlyAReadableSpecies:
+    """#3274: the stored ``species_key`` is not proof of read access.
+
+    A legacy plant of tenant ``B`` may name tenant ``A``'s private species. Its lifecycle's photoperiod type and
+    critical day length, and the requirement profile of the growth phase its sequence entry bridges to, must not reach
+    ``B``'s tent rules; ``B``'s row reads like a plant whose species has no lifecycle. ``A``'s own plant on the same
+    species, through the same call, is the positive control.
+    """
+
+    @pytest.fixture
+    def private_species(self, db) -> None:
+        db.collection(col.LOCATIONS).insert(_location("tent_b", "site_b", "tent"))
+        db.collection(col.SPECIES).insert({"_key": "sp_private", "tenant_key": A, "scientific_name": "Privata"})
+        db.collection(col.LIFECYCLE_CONFIGS).insert(
+            {
+                "_key": "lc_private",
+                "species_key": "sp_private",
+                "photoperiod_type": "short_day",
+                "critical_day_length_hours": 12.75,
+            }
+        )
+        db.collection(col.HAS_LIFECYCLE).insert(
+            {"_from": f"{col.SPECIES}/sp_private", "_to": f"{col.LIFECYCLE_CONFIGS}/lc_private"}
+        )
+        _phase(db, "gp_private_flower", "flowering", "lc_private", hours=13.25)
+
+    def test_b_reads_nothing_of_a_private_species_its_plant_names(self, db, repo, private_species) -> None:
+        _plant(db, "p_b_foreign", phase="pse_flowering", tenant=B, location="tent_b", species_key="sp_private")
+
+        (row,) = repo.load_location_photoperiods("tent_b", tenant_key=B)
+
+        assert (row.photoperiod_type, row.critical_day_length_hours, row.photoperiod_hours) == (None, None, None)
+
+    def test_the_owner_still_reads_its_private_species(self, db, repo, private_species) -> None:
+        _plant(db, "p_a_own", phase="pse_flowering", species_key="sp_private")
+
+        (row,) = repo.load_location_photoperiods("tent", tenant_key=A)
+
+        assert (row.photoperiod_type, row.critical_day_length_hours, row.photoperiod_hours) == (
+            PhotoperiodType.SHORT_DAY,
+            12.75,
+            13.25,
+        )
+
+    def test_b_still_reads_a_species_granted_to_it(self, db, repo, private_species) -> None:
+        db.collection(col.TENANT_HAS_ACCESS).insert({"_from": f"{col.TENANTS}/{B}", "_to": f"{col.SPECIES}/sp_private"})
+        _plant(db, "p_b_granted", phase="pse_flowering", tenant=B, location="tent_b", species_key="sp_private")
+
+        (row,) = repo.load_location_photoperiods("tent_b", tenant_key=B)
+
+        assert (row.photoperiod_type, row.critical_day_length_hours, row.photoperiod_hours) == (
+            PhotoperiodType.SHORT_DAY,
+            12.75,
+            13.25,
+        )
+
+
 class TestSummaryHint:
     def test_the_conflict_appears_and_disappears(self, db, service) -> None:
         _plant(db, "p1", phase="gp_veg")

@@ -15,6 +15,8 @@ Jeder Befund ist mehrquellig verifiziert (RHS, USDA/ARS, DWD, University Extensi
 ### Das Kernprinzip: orthogonale Dimensionen
 
 > **Die wichtigste Designentscheidung dieses Dokuments: Die vier Hauptdimensionen sind voneinander unabhängig (orthogonal) und müssen als getrennte Felder modelliert werden — niemals als ein einziges „Pflanzentyp"-Feld.**
+>
+> **Abgrenzung (REQ-037 §2.1):** Die Steckbrief-Zeile „Pflanzentyp“ (`species.kc_plant_type`) ist kein solches Sammelfeld und ersetzt keine der vier Dimensionen. Sie nennt allein die Zeile der Kc-Tabelle, nach der der Gießbedarf einer Art gerechnet wird, und bleibt leer, wo keine Zeile passt. Für diese Zeile führt der Steckbrief; die Seed-Daten übernehmen seinen Wert.
 
 Eine Tomate ist *gleichzeitig*:
 

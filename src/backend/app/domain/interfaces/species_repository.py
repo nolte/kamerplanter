@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Collection
 from typing import Any
 
 from app.common.types import CultivarKey, FamilyKey, SpeciesKey
@@ -90,7 +91,12 @@ class ISpeciesRepository(ABC):
     def create(self, species: Species) -> Species: ...
 
     @abstractmethod
-    def update(self, key: SpeciesKey, species: Species) -> Species: ...
+    def update(self, key: SpeciesKey, species: Species, *, cleared: Collection[str] = ()) -> Species:
+        """Write ``species`` over the stored record; ``None`` fields are left as stored.
+
+        ``cleared`` names fields whose ``None`` on ``species`` is meant: they are removed from the stored
+        record (F-36, ``kc_plant_type``). A name the model lacks or a field that holds a value is refused.
+        """
 
     @abstractmethod
     def delete(self, key: SpeciesKey) -> bool: ...

@@ -103,7 +103,12 @@ export const moduleCatalog: Record<ModuleKey, ModuleDefinition> = {
 
   // ── Care & planning ──
   calendar: def('calendar', 'care_planning', 'beginner', false, ['/kalender']),
-  watering: def('watering', 'care_planning', 'beginner', false, ['/giessprotokoll']),
+  watering: def('watering', 'care_planning', 'beginner', false, [
+    '/giessprotokoll',
+    // The former watering events list the unified log replaced; an expert
+    // sidebar entry since #3250, which had no owning module before.
+    '/standorte/watering-events',
+  ]),
   tasks: def('tasks', 'care_planning', 'beginner', false, [
     '/aufgaben/queue',
     '/aufgaben/workflows',
@@ -190,7 +195,11 @@ export const moduleCatalog: Record<ModuleKey, ModuleDefinition> = {
     '/pflanzen/identifikation',
     '/pflanzenschutz/erkennung',
   ]),
-  ai_assistant: def('ai_assistant', 'ai', 'beginner', false, ['/ki-assistent']),
+  // `/diagnose` — REQ-036, the symptom-based diagnosis wizard (#3250: the page had
+  // neither an owner nor an entry). It is text-based and runs on the assistant's
+  // language-model stack behind the same `AI_FEATURES_ENABLED` flag, so it belongs
+  // here and not to the image-based `ai` module.
+  ai_assistant: def('ai_assistant', 'ai', 'beginner', false, ['/ki-assistent', '/diagnose']),
 
   // ── Knowledge & reference ──
   glossary: def('glossary', 'knowledge', 'beginner', false, ['/glossar']),

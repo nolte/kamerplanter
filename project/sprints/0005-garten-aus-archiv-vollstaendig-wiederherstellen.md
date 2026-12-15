@@ -1,13 +1,13 @@
 ---
 number: 5
-status: active
+status: closed
 started: 2026-11-28
-ended: null
+ended: 2026-12-10
 value_statement: Plattform-Admins stellen einen Garten aus seinem Archiv vollständig wieder her – samt Sensor-Historie im Rahmen der Aufbewahrungsfristen, nach einer Vorprüfung mit Mitgliederzuordnung per E-Mail und bis zu einer Archivgröße von etwa 500 MiB.
-artifact_ref: null
+artifact_ref: "develop@4a4c84b8 (PR #3245)"
 last_commit: 4a4c84b8f118a90fe8502ba5b017255eb6d0dc96
 roadmap_items: [R-19]
-features: [F-15, F-32, F-17, F-33, F-16, F-34]
+features: [F-32, F-17, F-33, F-16, F-34]
 ---
 
 ## Goal
@@ -72,6 +72,17 @@ Archivs, einmal über die Admin-Seite hochgeladen. Der Import braucht eine
 zweite ArangoDB-Datenbank oder einen Quell-Garten ohne eigene Arten, weil ein
 Import neben dem Original an eigenen Arten scheitert. Dieselbe Voraussetzung
 (zwei ArangoDB-Datenbanken) gilt für den Wertnachweis F-34 `acceptance-6`.
+
+**Nachtrag 2026-12-10 (Betreiberentscheidung).** Der Betreiber schließt den
+Sprint, obwohl der Handlauf nicht gelaufen ist: Er hat ihn verschoben. F-15
+ist deshalb am 2026-12-10 aus der Feature-Liste dieses Sprints genommen und
+zieht als offener Übertrag in Sprint 6; es bleibt `in_progress` und schließt
+weiter nur mit `passing`. Der Satz „Der Sprint schließt nicht ohne
+bestandenen Handlauf“ (Entscheidung vom 2026-11-28) ist damit für den
+Sprintabschluss ersetzt. Der Teil „bis zu einer Archivgröße von etwa
+500 MiB“ des Wertsatzes ist nicht nachgewiesen (siehe „Review notes“). Wo
+dieser Abschnitt F-15 als Teil des Sprints beschreibt, gibt er den Stand
+der Planung vom 2026-11-28 wieder.
 
 Betreiberentscheidungen vom 2026-11-27:
 
@@ -166,12 +177,15 @@ ein Feature zu blockieren: ob die Grenze für `manifest.json` steigen soll
 
 ## Features
 
-- [F-15](../features/tenant-archive-size-limits.md) — status: in_progress
 - [F-32](../features/tenant-import-document-validation.md) — status: done
 - [F-17](../features/tenant-import-preflight.md) — status: done
 - [F-33](../features/tenant-import-list.md) — status: done
 - [F-16](../features/tenant-readings-import.md) — status: done
 - [F-34](../features/tenant-readings-aggregates-import.md) — status: done
+
+F-15 (`tenant-archive-size-limits`) gehörte bis zum 2026-12-10 zu diesem Sprint und ist als offener Übertrag nach Sprint 6 gezogen (`in_progress`, offen: `acceptance-1` und `acceptance-8`).
+
+Nachtrag 2026-12-10 (zweite Runde, Betreiberentscheidung): F-15 fährt nicht in Sprint 6 mit, sondern liegt in einem eigenen Sprint 7 (`0007-garten-von-500-mib-exportieren-und-importieren.md`). Wo diese Datei „Sprint 6“ als Ziel von F-15 oder R-19 nennt, gilt Sprint 7.
 
 ## Out of scope
 
@@ -186,4 +200,72 @@ ein Feature zu blockieren: ob die Grenze für `manifest.json` steigen soll
 
 ## Review notes
 
-_Populated by `sprint-review` at closure._
+**Abschluss (sprint-review, 2026-12-10): `closed`, mit nur teilweise nachgewiesenem Wertsatz.**
+Entscheidung des Betreibers vom 2026-12-10: Sprint 5 wird geschlossen, obwohl
+F-15 nicht fertig ist. Der Übergang lief über `review` nach `closed`.
+
+**Der Wertsatz ist nur zum Teil nachgewiesen.** Nicht nachgewiesen ist der
+Teil „bis zu einer Archivgröße von etwa 500 MiB“: Der Handlauf zu F-15
+`acceptance-1` (Export und Import eines fotolastigen Gartens von rund 500 MiB
+gegen die Testinstallation) ist nicht gelaufen, sein Hook steht auf `pending`.
+Bis er besteht, ist nur belegt, was die automatischen Tests von F-15 zeigen
+(Grenzen, Ablehnung, Größenwerte), nicht, dass ein Archiv dieser Größe
+tatsächlich durchkommt. Ebenfalls offen ist F-15 `acceptance-8` (Review von
+Runbook und Spec). Einen `workflow_dispatch`-Workflow für den Handlauf gibt
+es unter `.github/workflows` nicht; der Lauf ist von Hand zu fahren.
+
+**Abweichung von der Regel und ihr Weg.** `sprint-review` schließt keinen
+Sprint, solange ein Feature seiner Liste nicht `done` ist. Der Betreiber hat
+F-15 verschoben und als Übertrag bestimmt; F-15 ist deshalb vor dem Abschluss
+aus der Liste dieses Sprints genommen und Sprint 6 zugeordnet (die Sprint-Spec
+erlaubt das Entfernen eines Features aus einem aktiven Sprint, die
+Roadmap-Spec verlangt für ein nicht aufgenommenes Feature das Umzielen). Der
+Wertsatz blieb unverändert, wie es die Spec nach dem Start verlangt; er nennt
+deshalb weiter die 500 MiB, die dieser Sprint nicht nachgewiesen hat. Die
+Entscheidung vom 2026-11-28 („Der Sprint schließt nicht ohne bestandenen
+Handlauf“) hat der Betreiber am 2026-12-10 für den Sprintabschluss ersetzt;
+für F-15 gilt sie weiter: Der Hook zu `acceptance-1` endet nur mit `passing`,
+nie mit `skipped`, und F-15 wird weder als fertig noch als übersprungen
+geführt.
+
+**Artefakt-Validierung (Schritt 3).** Projekttyp `python-application` (Override
+`.github/release-skill-layer.yml`); self-hosted Anwendung mit kontinuierlichem
+Deploy aus `develop`, kein Release-Cut pro Sprint. Artefakt-Konvention wie in den
+Sprints 1 bis 4 (`develop@<sha> (PR #N)`).
+- `artifact_ref: develop@4a4c84b8 (PR #3245)` ist der Squash-Merge des letzten
+  Sprint-Codes (F-34).
+- `git rev-parse 4a4c84b8f` löst auf `4a4c84b8f118a90fe8502ba5b017255eb6d0dc96`
+  auf, gleich `last_commit`; `git merge-base --is-ancestor 4a4c84b8f origin/develop`
+  liefert Exit 0 (**REACHABLE**), geprüft am 2026-12-10 gegen `8ed73f4c1`.
+
+**Mehrwert-Verifizierer (Schritt 4).** Genau ein `verifies_sprint_value` über die
+fünf verbliebenen Features: **F-34 (`features/tenant-readings-aggregates-import.md`)
+`acceptance-6`**, der Rundlauf Export → Vorprüfung → Zuordnung per E-Mail →
+Import → erneuter Export mit denselben Daten einschließlich der Sensor-Historie
+im Rahmen der Aufbewahrungsfristen. Der Bullet ist `[x]`. Geprüft wurde hier der
+Stand der Feature-Dateien, kein Test ist in dieser Sitzung gelaufen. Das
+Kriterium weist die Vollständigkeit nach, nicht die Größe; das sagt schon der
+Abschnitt „Goal“. Die fünf Features sind `done` (F-32 #3205, F-17 #3208,
+F-33 #3240, F-16 #3242, F-34 #3245), ohne offene Kriterien und ohne `pending`-
+oder `failing`-Hooks.
+
+**Release-Verkettung (Schritt 5): übersprungen.** Grund: self-hosted Anwendung
+mit kontinuierlichem Deploy aus `develop` und ohne eigenen Release-Cut pro
+Sprint. `release-notes-curate` und `release-publish-trigger` wurden nicht
+angestoßen; über die Veröffentlichung (offener Draft `v0.6.0`) entscheidet der
+Betreiber gesondert.
+
+**Roadmap.** (Stand der ersten Planungsrunde; seit der zweiten Runde vom 2026-12-10 liegt F-15 in Sprint 7 und R-19 zielt auf Sprint 7, siehe Nachtrag unter „Features“.) R-19 bleibt `active` und ist auf Sprint 6 umgezielt: F-32, F-17,
+F-33, F-16 und F-34 sind `done`, F-15 ist offen. R-19 geht erst auf `done`,
+wenn F-15 `done` ist und sein Sprint geschlossen ist.
+
+**Offen über den Sprint hinaus.**
+- F-15 `acceptance-1` (Handlauf mit rund 500 MiB) und `acceptance-8`, jetzt in
+  Sprint 6. F-15 kann erst auf `done` gehen, wenn Sprint 6 `active` oder
+  `review` ist; Sprint 6 schließt nicht, solange F-15 in seiner Liste offen ist.
+- Der Hook zu F-15 `acceptance-8` nennt REQ-056 v1.9, die Spec steht bei v1.18;
+  AK-51 verlangt inzwischen auch die Datensatzprüfung (Befund des
+  Konsistenzlaufs vom 2026-12-10 in der Feature-Datei).
+- Ob die Grenze für `manifest.json` steigen soll (F-15, offen für den Betreiber).
+
+**Blog-Trigger-Deferrals.** Keine offenen (`project/blog-triggers/` nicht vorhanden).

@@ -192,7 +192,7 @@ def validate_server_side_url(url: str, *, field: str = "url") -> str:
 
 
 #: Hosts that name this machine — the only ``http`` an OIDC endpoint may have, and
-#: only while the application runs in ``settings.debug`` (#1987).
+#: only under the dev-only ``settings.allow_insecure_defaults`` (#1987, #3246).
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
@@ -203,8 +203,10 @@ def https_endpoint_problem(url: object) -> str | None:
     the answer into a 422) and by the login (which refuses to dial the URL). The rule is
     the scheme: an OIDC endpoint carries the discovery document, the authorization code
     and the client secret, or the signing keys, and over ``http`` whoever sits on the
-    path answers it. ``http`` to a loopback host is accepted only when
-    ``settings.debug`` is on — the existing development switch, not a new one.
+    path answers it. ``http`` to a loopback host is accepted only under
+    ``settings.allow_insecure_defaults`` — the dev-only switch (``ALLOW_INSECURE_DEFAULTS``),
+    never ``settings.debug`` (#3246): a production instance switched to debug logging must
+    keep the scheme rule.
 
     The host check is on the parsed hostname, never a prefix: ``http://localhost.evil``
     is not loopback.
@@ -223,7 +225,7 @@ def https_endpoint_problem(url: object) -> str | None:
         return "must not carry credentials"
     if parts.scheme == "https":
         return None
-    if parts.scheme == "http" and settings.debug and host.lower() in _LOOPBACK_HOSTS:
+    if parts.scheme == "http" and settings.allow_insecure_defaults and host.lower() in _LOOPBACK_HOSTS:
         return None
     return "must use https"
 
@@ -250,7 +252,7 @@ def validate_oidc_fetch_url(
     cloud-metadata / reserved / multicast / unspecified address is **always** refused
     (:func:`_is_metadata_or_link_local` plus the extra metadata addresses of the Apprise
     validator, an IPv4 address carried in IPv6 judged as itself — never opt-in-able). A private
-    or loopback address is refused too unless one of three things holds:
+    or loopback address is refused too unless one of two things holds:
 
     * ``allow_private`` — the URL was typed by the platform admin behind a step-up
       (an explicitly configured ``jwks_url``), which is the same trust the admin already
@@ -262,8 +264,13 @@ def validate_oidc_fetch_url(
       it). A self-hosted IdP
       on the LAN publishes a key set on its own host, and that is the one case where the
       provider-supplied ``jwks_uri`` of a discovery document is allowed a private address;
-      a key endpoint on *another* private host is exactly the SSRF this exists to stop;
-    * ``settings.debug`` — development against a local provider.
+      a key endpoint on *another* private host is exactly the SSRF this exists to stop.
+
+    No setting opens the address rule (#3246): ``settings.debug`` used to allow every private
+    address here, so on an instance switched to debug logging a provider's discovery document
+    could point the token endpoint — a POST carrying the client secret and the code — at any
+    RFC 1918 or cluster address. A development provider on ``localhost`` needs no such switch:
+    its endpoints are on the issuer's own host (*trusted_host*).
 
     Raises:
         ValidationError: not acceptable; the ``code`` in the details says which rule.
@@ -282,7 +289,7 @@ def validate_oidc_fetch_url(
             f"{field} host could not be resolved.",
             details=[{"field": field, "reason": "Host does not resolve.", "code": "URL_UNRESOLVABLE"}],
         ) from None
-    private_ok = allow_private or settings.debug or (trusted_host is not None and host.lower() == trusted_host.lower())
+    private_ok = allow_private or (trusted_host is not None and host.lower() == trusted_host.lower())
     for resolved in addresses:
         # Judged by the IPv4 address an IPv6 one carries (mapped, NAT64, 6to4), and against the
         # metadata addresses the stdlib files under "private" or "global" (Alibaba's

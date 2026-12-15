@@ -47,7 +47,8 @@ _DOCUMENT_COLLECTIONS = (
     col.NUTRIENT_PLAN_PHASE_ENTRIES,
     col.FERTILIZERS,
 )
-_EDGE_COLLECTIONS = (col.RUN_CONTAINS, col.HAS_LIFECYCLE, col.CONSISTS_OF, col.FOLLOWS_PLAN)
+# ``tenant_has_access``: the watering forecast reads a plant's cultivar under the #1092 grants (#3254).
+_EDGE_COLLECTIONS = (col.RUN_CONTAINS, col.HAS_LIFECYCLE, col.CONSISTS_OF, col.FOLLOWS_PLAN, col.TENANT_HAS_ACCESS)
 
 
 @pytest.fixture(scope="module")

@@ -624,6 +624,8 @@ class DataExportEngine:
                 "site_conditions",
                 # #2512: the legacy frost override is part of the plan backup, so it is disclosed here too.
                 "frost_exposed",
+                # REQ-037 v1.6 (F-29): the rain exposure override, part of the plan backup like ``frost_exposed``.
+                "rain_exposed",
                 "notes",
                 "locked",
                 "z_order",

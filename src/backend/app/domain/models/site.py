@@ -80,6 +80,10 @@ MAX_ADJACENCY_FACTOR = 10.0
 #: default is that same assumption, written down once more because the migration
 #: support module must not be imported by a domain model.
 DEFAULT_PITCH_M = 0.30
+#: Allowed range of ``Site.soil_water_capacity_default_mm_per_dm`` in mm per dm (REQ-037 v1.6 §3.1; review 3002
+#: §7 Nr. 12). A bound of the input, not a value: the field has no preset.
+MIN_SOIL_WATER_CAPACITY_MM_PER_DM = 1.0
+MAX_SOIL_WATER_CAPACITY_MM_PER_DM = 30.0
 #: Geometry kinds a site boundary may take (REQ-053 §9.5: rect, polygon).
 BOUNDARY_KINDS: frozenset[GeometryKind] = frozenset({GeometryKind.RECT, GeometryKind.POLYGON})
 #: Geometry kind each slot role requires (REQ-053 §20.5): a position is a point, a row a
@@ -665,6 +669,10 @@ class Location(BaseModel):
     #: type (current behaviour, no backfill); ``True`` forces the location to be
     #: treated as frost-exposed; ``False`` forces it as protected/indoor.
     frost_exposed: bool | None = None
+    #: Rain exposure override (REQ-037 v1.6 §3.1, F-29): ``None`` = the default of the site type (open land
+    #: counts, greenhouse and balcony do not); ``True`` / ``False`` force it, e.g. a cold frame on open land or an
+    #: open balcony. Lead only (REQ-037 Autorisierung).
+    rain_exposed: bool | None = None
     # ── Garden plan (REQ-053 §20.3, §10.1) ──
     description: str | None = Field(default=None, max_length=1000)
     #: A stable, user-editable identifier such as an allotment parcel number (GP-FR-176, #2759): the parcel list's
@@ -849,6 +857,11 @@ class Site(BaseModel):
     reach_thresholds: ReachThresholds | None = None
     #: GP-FR-181 (WP 10.7) - ``None`` = the 1.5 m default.
     window_thresholds: WindowThresholds | None = None
+    #: Usable field capacity in mm per dm of root zone for every bed of the site whose substrate and soil texture
+    #: give no value (REQ-037 v1.6 §3.1, F-29). **No preset** — empty until the lead sets it; 1 to 30.
+    soil_water_capacity_default_mm_per_dm: float | None = Field(
+        default=None, ge=MIN_SOIL_WATER_CAPACITY_MM_PER_DM, le=MAX_SOIL_WATER_CAPACITY_MM_PER_DM, allow_inf_nan=False
+    )
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

@@ -18,6 +18,7 @@
 | Gattung | Pyrus | `species.genus` |
 | Ordnung | Rosales | `botanical_families.order` |
 | Wuchsform | tree | `species.growth_habit` |
+| Pflanzentyp | `tree` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 <!-- Quelle: growing-phase-auditor (WP-10 flowering-strategy backfill #453) -->

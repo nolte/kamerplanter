@@ -382,8 +382,9 @@ branches:
 # reports that only in its own log (#1632: the first version of this block
 # carried 193 and the label never appeared). The limit is held by
 # src/backend/tests/unit/guards/test_settings_labels_fit_api.py. The label
-# triggers nothing; the scan it marks is run with
-#   gh workflow run security-zap-postmerge.yml --ref develop -f pull_request=<number>
+# triggers nothing; the scan it marks is run from any branch but `develop`
+# (#3289, see the workflow header) with
+#   gh workflow run security-zap-postmerge.yml --ref <branch> -f pull_request=<number>
 labels:
   - name: security-scan
     color: "#b60205"

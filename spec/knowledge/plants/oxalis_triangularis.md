@@ -18,6 +18,7 @@
 | Gattung | Oxalis | `species.genus` |
 | Ordnung | Oxalidales | `botanical_families.order` |
 | Wuchsform | bulb_geophyte | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | bulbous | `species.root_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ (photosynthesis type) | c3 | `species.photosynthesis_type` |

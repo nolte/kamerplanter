@@ -138,6 +138,61 @@ describe('WeatherForecastWidget', () => {
   });
 });
 
+describe('WeatherForecastWidget — F-28 measured rain', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockListSites.mockResolvedValue([site]);
+  });
+
+  it('shows one row per day: forecast temperature, measured rain marked as measured', async () => {
+    mockGetForecast.mockResolvedValue(
+      forecast({
+        forecasts: [
+          {
+            forecast_date: '2026-07-06',
+            temp_min_c: 8.5,
+            temp_max_c: 21.0,
+            precipitation_mm: 1.2,
+            source: 'open-meteo',
+            data_kind: 'forecast',
+            precipitation_source: 'ha_weather',
+            precipitation_data_kind: 'observed',
+          },
+          {
+            forecast_date: '2026-07-07',
+            temp_min_c: 6.0,
+            temp_max_c: 19.5,
+            precipitation_mm: 4,
+            source: 'open-meteo',
+            data_kind: 'forecast',
+            precipitation_source: 'open-meteo',
+            precipitation_data_kind: 'forecast',
+          },
+        ],
+      }),
+    );
+
+    renderWithProviders(<WeatherForecastWidget />);
+
+    const rows = await screen.findByTestId('weather-forecast-rows');
+    expect(rows.children).toHaveLength(2);
+    expect(screen.getByTestId('weather-forecast-row-2026-07-06')).toHaveTextContent('21.0');
+    expect(screen.getByTestId('weather-forecast-rain-2026-07-06')).toHaveTextContent('1.2 mm rain');
+    expect(screen.getByTestId('weather-forecast-rain-measured-2026-07-06')).toHaveTextContent('measured');
+    expect(screen.getByTestId('weather-forecast-rain-2026-07-07')).toHaveTextContent('4 mm rain');
+    expect(screen.queryByTestId('weather-forecast-rain-measured-2026-07-07')).not.toBeInTheDocument();
+  });
+
+  it('shows no rain line for a day without a rain value', async () => {
+    mockGetForecast.mockResolvedValue(forecast());
+
+    renderWithProviders(<WeatherForecastWidget />);
+
+    await screen.findByTestId('weather-forecast-rows');
+    expect(screen.queryByTestId('weather-forecast-rain-2026-07-06')).not.toBeInTheDocument();
+  });
+});
+
 describe('WeatherProvenanceBadge', () => {
   it('labels a forecast record with source + forecast kind', () => {
     renderWithProviders(<WeatherProvenanceBadge source="open-meteo" dataKind="forecast" />);

@@ -11,11 +11,11 @@ this file pins the order of effects, the record and the refusals around it.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 
-from app.common.enums import TenantRole
+from app.common.enums import TenantRole, TenantStatus
 from app.common.exceptions import (
     ExternalSourceError,
     FeatureNotConfiguredError,
@@ -27,6 +27,7 @@ from app.common.exceptions import (
 from app.common.log_privacy import log_tenant_record_key
 from app.domain.engines.erasure_engine import ErasureEngine
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
+from app.domain.services.tenant_service import TenantService
 from tests.support.step_up import STEP_UP_PASSED
 from tests.support.tenant_erasure_doubles import (
     SALT,
@@ -51,8 +52,29 @@ def _configured_log_pseudonym_salt(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_settings, "log_pseudonym_salt", "log-pseudonym-test-salt-not-a-secret-01234")
 
 
+SECOND_KEY = "t-2"
+SECOND_RECORD = TenantErasureEngine.record_key(SECOND_KEY)
+
+
+class _TimeLimitError(Exception):
+    """Stand-in for the worker's soft time limit (``SoftTimeLimitExceeded``), handed in as ``stop_on``."""
+
+
 def _record(repo: FakeTenantErasureRepository) -> dict:
     return repo.records[RECORD]
+
+
+def _due_open_record(tenant_key: str) -> dict:
+    """An open deletion after one failed attempt whose backoff has passed — what the beat retries."""
+    return {
+        "tenant_key": tenant_key,
+        "tenant_type": "organization",
+        "origin": "tenant_management",
+        "status": "partially_completed",
+        "attempt_count": 1,
+        "next_attempt_at": (NOW - timedelta(minutes=1)).isoformat(),
+        "updated_at": (NOW - timedelta(days=1)).isoformat(),
+    }
 
 
 class TestTheDeletionRunsTheInventory:
@@ -118,7 +140,7 @@ class TestTheDeletionRunsTheInventory:
             tenant_service_for_deletion(record_repo=repo, observation_repo=readings), KEY, **authorized(KEY), now=NOW
         )
 
-        readings.delete_by_tenant.assert_called_once_with(KEY, abandoned_import=False)
+        readings.delete_by_tenant.assert_called_once_with(KEY, abandoned_import=False, stop_on=())
         assert _record(repo)["timeseries_rows_removed"] == 12
 
     def test_the_record_names_no_tenant_name_slug_or_owner(self) -> None:
@@ -158,6 +180,147 @@ class TestCompletionDependsOnWhatWasRemoved:
         assert executor.plans == []
         assert _record(repo)["status"] == "partially_completed"
         assert _record(repo)["error_message"].startswith("Attempt 1 failed (ExternalSourceError)")
+
+    def test_the_time_limit_is_handed_to_the_readings_purge_recorded_and_re_raised(self) -> None:
+        """#3243 — the task's soft time limit reaches ``delete_by_tenant`` (whose drain counts it as an interruption).
+
+        When it comes back, the deletion is recorded as an open attempt — the readings are committed gone, the next
+        run completes — and the limit travels on to the task instead of being returned as an ordinary failure.
+        """
+
+        class TimeLimitError(Exception):
+            pass
+
+        repo = FakeTenantErasureRepository()
+        readings = MagicMock()
+        readings.delete_by_tenant.side_effect = TimeLimitError
+        service = tenant_service_for_deletion(record_repo=repo, observation_repo=readings)
+        service.delete_tenant(KEY, **authorized(KEY), now=NOW)
+
+        with pytest.raises(TimeLimitError):
+            service.run_tenant_erasure_task(RECORD, NOW, stop_on=(TimeLimitError,))
+
+        readings.delete_by_tenant.assert_called_once_with(KEY, abandoned_import=False, stop_on=(TimeLimitError,))
+        record = _record(repo)
+        assert record["status"] == "partially_completed"
+        assert record["attempt_count"] == 1
+        assert record["error_message"].startswith("Attempt 1 failed (TimeLimitError)")
+
+    def test_the_beat_ends_at_the_time_limit_and_leaves_the_next_deletion_for_its_next_run(self) -> None:
+        """#3243 — two deletions are due; the limit arrives in the first one's readings purge.
+
+        The first is recorded as an open attempt; the second is not claimed, not run and not touched — it waits
+        for the next beat with the state it had.
+        """
+        repo = FakeTenantErasureRepository()
+        repo.records[RECORD] = _due_open_record(KEY)
+        repo.records[SECOND_RECORD] = _due_open_record(SECOND_KEY)
+        second_before = dict(repo.records[SECOND_RECORD])
+        executor = RecordingTenantErasureExecutor()
+        readings = MagicMock()
+        readings.delete_by_tenant.side_effect = _TimeLimitError
+        service = tenant_service_for_deletion(executor=executor, record_repo=repo, observation_repo=readings)
+
+        with pytest.raises(_TimeLimitError):
+            service.resume_tenant_erasures(NOW, stop_on=(_TimeLimitError,))
+
+        first = _record(repo)
+        assert first["status"] == "partially_completed"
+        assert first["attempt_count"] == 2
+        assert first["error_message"].startswith("Attempt 2 failed (_TimeLimitError)")
+        # The second deletion was never attempted: not purged, not run, its record exactly as it was.
+        readings.delete_by_tenant.assert_called_once_with(KEY, abandoned_import=False, stop_on=(_TimeLimitError,))
+        assert [plan.tenant_key for plan in executor.plans] == [KEY]
+        assert repo.records[SECOND_RECORD] == second_before
+        assert repo.records[SECOND_RECORD]["status"] == "partially_completed"
+        assert repo.records[SECOND_RECORD]["attempt_count"] == 1
+
+    @pytest.mark.parametrize("entry", ["beat", "task"])
+    def test_an_abandoned_imports_retry_hands_the_time_limit_to_the_outbox_draining_delete(self, entry) -> None:
+        """#3243 — only the delete of an abandoned import drains an outbox row; the limit must reach that one.
+
+        The record is opened the way production opens it — ``erase_abandoned_import`` on an ``importing`` tenant,
+        whose first run fails in the readings purge — and then retried by the beat or the task with the time limit.
+        """
+        repo = FakeTenantErasureRepository()
+        readings = MagicMock()
+        readings.delete_by_tenant.side_effect = [RuntimeError("timescale down"), _TimeLimitError()]
+        service = tenant_service_for_deletion(
+            existing=tenant(KEY).model_copy(update={"status": TenantStatus.IMPORTING}),
+            record_repo=repo,
+            observation_repo=readings,
+        )
+        assert service.erase_abandoned_import(KEY, now=NOW) is True
+        assert _record(repo)["origin"] == "abandoned_import"
+        assert _record(repo)["status"] == "partially_completed"
+        assert _record(repo)["attempt_count"] == 1
+        retry_at = NOW + timedelta(days=2)
+
+        with pytest.raises(_TimeLimitError):
+            if entry == "beat":
+                service.resume_tenant_erasures(retry_at, stop_on=(_TimeLimitError,))
+            else:
+                service.run_tenant_erasure_task(RECORD, retry_at, stop_on=(_TimeLimitError,))
+
+        assert readings.delete_by_tenant.call_args_list == [
+            call(KEY, abandoned_import=True, stop_on=()),
+            call(KEY, abandoned_import=True, stop_on=(_TimeLimitError,)),
+        ]
+        record = _record(repo)
+        assert record["status"] == "partially_completed"
+        assert record["attempt_count"] == 2
+        assert record["error_message"].startswith("Attempt 2 failed (_TimeLimitError)")
+
+
+class TestTheTimeLimitWhenTheClaimIsLost:
+    """#3243 — the limit arrives, and recording the failure finds the record claimed by another run.
+
+    The other run's state is not ours to overwrite either way; what differs is whether the limit travels on.
+    """
+
+    OTHER_CLAIM = (NOW + timedelta(hours=7)).isoformat()
+
+    def _service_whose_claim_is_taken_during_the_purge(
+        self, repo: FakeTenantErasureRepository, raised: Exception
+    ) -> TenantService:
+        repo.records[RECORD] = _due_open_record(KEY)
+
+        def another_run_claims_it_then_the_purge_fails(_key: str, **_kw: object) -> int:
+            repo.records[RECORD].update(
+                status="in_progress", last_attempt_at=self.OTHER_CLAIM, updated_at=self.OTHER_CLAIM
+            )
+            raise raised
+
+        readings = MagicMock()
+        readings.delete_by_tenant.side_effect = another_run_claims_it_then_the_purge_fails
+        return tenant_service_for_deletion(record_repo=repo, observation_repo=readings)
+
+    def test_the_limit_still_travels_on_and_the_other_runs_record_is_left_alone(self) -> None:
+        repo = FakeTenantErasureRepository()
+        service = self._service_whose_claim_is_taken_during_the_purge(repo, _TimeLimitError())
+
+        with pytest.raises(_TimeLimitError):
+            service.run_tenant_erasure_task(RECORD, NOW, stop_on=(_TimeLimitError,))
+
+        record = _record(repo)
+        assert record["last_attempt_at"] == self.OTHER_CLAIM
+        assert record["status"] == "in_progress"
+        assert record["attempt_count"] == 1
+        assert "error_message" not in record
+
+    def test_without_a_time_limit_the_same_failure_returns_quietly_as_before(self) -> None:
+        repo = FakeTenantErasureRepository()
+        service = self._service_whose_claim_is_taken_during_the_purge(repo, _TimeLimitError())
+
+        result = service.run_tenant_erasure_task(RECORD, NOW, stop_on=())
+
+        # Not a ``stop_on`` exception: an ordinary failed step whose record is another run's now.
+        assert result == {"record_key": log_tenant_record_key(RECORD), "outcome": "in_progress"}
+        record = _record(repo)
+        assert record["last_attempt_at"] == self.OTHER_CLAIM
+        assert record["status"] == "in_progress"
+        assert record["attempt_count"] == 1
+        assert "error_message" not in record
 
 
 class TestRefusalsBeforeAnythingChanges:

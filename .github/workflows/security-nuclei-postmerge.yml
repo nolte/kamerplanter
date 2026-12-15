@@ -70,8 +70,62 @@ name: Security — Nuclei Post-Merge Scan
 # selection. The checkout step resolves `refs/pull/<n>/merge`, so the code
 # scanned is the pre-merge code:
 #
-#     gh workflow run security-nuclei-postmerge.yml --ref develop \
+#     gh workflow run security-nuclei-postmerge.yml --ref <branch> \
 #       -f pull_request=<number>
+#
+# `<branch>` is ANY BRANCH BUT `develop` (#3289), and the dispatch runs ITS
+# workflow file — a branch or tag older than #3289 has no gate at all. The pull request's code writes Actions cache entries into `<branch>`'s
+# scope, which every later run ON THAT BRANCH restores, including push runs
+# that hold secrets (`backend-guards.yml` runs on every branch). So:
+#   * same-repository pull request: its own head branch — its author already
+#     controls what runs there;
+#   * fork pull request: a FRESH single-use branch `scan/pr-<number>-<suffix>`
+#     from `develop` (a new suffix per scan; before the dispatch,
+#     `gh cache list --ref <ref>` is empty apart from entries of the push
+#     runs of develop's code — the branch-creation run of
+#     `backend-guards.yml` may save a setup-uv entry when develop's own was
+#     evicted). Creating it is a push that starts
+#     `backend-guards.yml` and `build-static-tests.yaml` on develop's code:
+#     dispatch only after those runs finished, never re-run a run on that
+#     branch after the dispatch, and when done delete its caches first
+#     (`gh cache delete --all --ref refs/heads/<branch>`), then the branch.
+#     Nuclei and ZAP may both be dispatched on the same branch. Never push the
+#     fork's code to a branch here.
+#
+# WHAT SUCH A DISPATCH DOES NOT DO (#3282, operator decision 2026-12-13). The
+# scan job then builds and runs code from the pull request, so nothing it
+# produces and nothing it can reach may carry the trust of the ref the dispatch
+# was started from:
+#
+#   * NO SARIF REACHES CODE SCANNING. `report-findings` runs on a push only. An
+#     upload replaces the analysis of the ref the run was started from — for
+#     the `--ref develop` invocation documented until #3289 that was
+#     `refs/heads/develop` — and the SARIF was
+#     written by scripts from the pull-request tree, so a pull request could
+#     close or fabricate `develop`'s alerts. Until #3282 the three uploads ran
+#     on a dispatch too. A dispatched scan publishes its verdict through the
+#     run's own red or green ("Fail on High/Critical findings") and its
+#     artefact `nuclei-scan-results-pr<n>-<sha>`, and through nothing else.
+#   * NO DOCKER HUB LOGIN. The login step runs only when no pull request is
+#     named; the dispatched scan pulls its images anonymously. See the step for
+#     what that costs and for the path that stays open.
+#   * NO INPUT THAT IS NOT A NUMBER. The first step refuses anything but digits
+#     before the checkout turns the input into a ref.
+#   * NO RUN ON `develop` OR A TAG (#3289, operator decision 2026-12-13). A run
+#     writes Actions cache entries into the scope of the ref it was started
+#     from, `workflow_dispatch` may write the DEFAULT branch's scope, and every
+#     ref restores that scope. The pull request's composite action
+#     (`./.github/actions/ephemeral-stack`, loaded from the checked-out tree)
+#     can add `actions/cache/save` or any JavaScript action, which receives the
+#     job's cache token — so a dispatch on `develop` let the pull request plant
+#     entries that `docker-publish.yml`, `release-publish.yml` and every
+#     `setup-uv enable-cache` on `develop` and on pull requests restore. A
+#     cache written from another branch is restored only by that branch's
+#     runs and by pull requests based on it — see the `<branch>` rules above
+#     for what that obliges. The scan job's `if:` holds this; `refuse-default-branch-dispatch`
+#     turns the skip into a red run. Sources: docs.github.com
+#     …/workflows-and-actions/dependency-caching ("Restrictions for accessing a
+#     cache", "Cache access for low-trust workflow triggers").
 #
 # The `security-scan` label now exists and is declared in `.github/settings.yml`,
 # but it is a TRIAGE MARKER ONLY and triggers nothing — see the matching
@@ -95,6 +149,127 @@ name: Security — Nuclei Post-Merge Scan
 #     gh run list --workflow security-nuclei-postmerge.yml --event push --limit 20
 #
 # and compare against `git log origin/develop --oneline -20`.
+#
+# EVERY SCAN CARRIES ITS OWN CLOCK, INSIDE ITS STEP (#3269, 2026-12-12).
+#
+# Moving the lane behind the merge removed what cancelled it from OUTSIDE. It
+# did not make it finish. Measured over the lane's whole post-merge life,
+# 2026-08-07 .. 2026-12-11: 981 push runs, 960 cancelled, 21 failed, 0 succeeded
+# — each cancelled one 35 minutes after its job started (the 30-minute job
+# limit plus GitHub's cancellation grace). The step timings of the runs that
+# still had them (48876585817, 48751961921, 48148999850, 47536726869) agree to
+# the minute: everything up to and including the HTTP-surface scan is done after
+# about six and a half minutes (5:50-6:39), "Run Nuclei (OpenAPI surface)" starts, and nothing after it ever
+# executes — not the coverage verdict, not the artefact upload, not the
+# teardown, although each carries `if: always()`. The HTTP results that existed
+# by the seventh minute of the run were lost with it, and the report job then failed
+# on "No results file produced".
+#
+# The cause is arithmetic, not a hang. Measured 2026-12-12 with the pinned
+# nuclei v3.11.1, the pinned `dast` templates and this repository's OpenAPI
+# document (683 paths, 916 operations, which nuclei expands to 887 targets and
+# 45 high/critical templates), against a stub that answers every request at
+# once: a COMPLETE scan is in the order of 120,000-145,000 requests (two runs:
+# the stats counter read 121,830 requests at the last line of the first, and
+# nuclei's closing lines were "HTTP connections: 124905 total" and "145385
+# total" — connections, a neighbouring count, quoted as what it is). At the
+# `-rate-limit 50` this step used to carry that is at least 40 minutes on an
+# infinitely fast backend — inside a job that had less than 25 minutes left
+# when the step began. Nuclei's stats line announces `total: 69186` for the
+# same scan and was at 176 % of it in its last line, so the tool's own estimate hides the size
+# as well.
+#
+# Three things follow, and all three are in this file:
+#
+#   1. The OpenAPI scan's fast pass runs at `-rate-limit 75` (#3273; 120 from
+#      #3284 until the pass was authenticated, see the end of this item). It ran at 300
+#      until #3284, and 300 was never reached: the backend of this stack is
+#      one process, used one core for the whole pass and served about 260 to
+#      277 requests per second (run 49022853524, backend-side histogram);
+#      nuclei completed 260 to 278. The backend was the limit, not the flag.
+#      Without a limit that binds, nuclei keeps open what its templates ask
+#      for: early in the pass more than the backend drains in 10 s, nuclei's
+#      timeout — 3394 unanswered probes in that run, 19211 in the one before.
+#      They stop when fewer templates are left, at the same served rate. A
+#      rate BELOW what the backend serves cannot build that queue. 120 is
+#      below the 144 per second the slowest finished run got answered while
+#      it was piling up (49010431742: 90249 answered in 626 s; its capacity
+#      was not measured) and takes about fifteen minutes for the 109000
+#      requests, inside the 1200 s budget. Measured at 120 (run 49033205002):
+#      108814 requests, 0 errors, 15:17; liveness never above 0.40 s — but
+#      unauthenticated: every answer was a 401 from the auth gate. Since #3273
+#      the requests reach handlers and the database, and at 120 the queue came
+#      back: run 49154676008 finished in 942 s with 5719 errors of 108971
+#      (5.2 %, peak 383 requests in progress), run 49158461390 ran out of the
+#      1200 s budget with 12899 errors of 107404 and 94505 answered — about 81
+#      per second served while it was queuing, 110 in the faster run. 75 is
+#      below the lower of the two and takes about 24 minutes (1453 s) for the
+#      109000 requests, inside a 1800 s budget. Measured since: 1462 s and
+#      1478 s with 0 and 2 errors and no queue (49163006923, 49171961340).
+#   2. Each scan runs under `scripts/security/run-nuclei-bounded.sh`, with a
+#      budget in seconds. A scan that overruns FAILS ITS STEP with a sentence
+#      saying how far it got; the `always()` steps still run, the artefacts are
+#      uploaded, the HTTP-surface SARIF still reaches Code Scanning (on a push;
+#      a dispatch uploads none, #3282), and the run
+#      ends `failure` — never again `cancelled`, which is what a superseded run
+#      looks like. One consequence is accepted, not overlooked: when the HTTP
+#      scan fails, the fixture seeding after it (no `always()`) is skipped and
+#      the OpenAPI step then stops at its `ls` — the run is red for the HTTP
+#      scan's stated reason, and the OpenAPI surface is not scanned on top.
+#      A stopped HTTP scan also gets no synthesised empty SARIF (see the
+#      verdict step): an unfinished scan must not close alerts.
+#   3. The job limit is the LAST clock, not the first: the budgets plus ten
+#      minutes of bring-up and reporting must fit under it. That arithmetic is
+#      held by `tests/unit/guards/test_nuclei_scans_are_bounded.py`, which also
+#      refuses a nuclei scan step that is not under the bounded runner.
+#
+# MEASURED SINCE, on the first two runs that finished (2026-12-12): run
+# 48965314175 — HTTP surface 178 s, 9105 requests; OpenAPI surface 470 s,
+# 119586 requests at 255 per second, 3961 errors. Run 48970578162 — OpenAPI
+# surface 511 s. So the stack keeps up well enough for the budget, and badly
+# enough for something else:
+#
+# A TIMING ORACLE DOES NOT SURVIVE THAT LOAD, SO IT GETS ITS OWN PASS (#3269,
+# operator decision 2026-12-12). Both runs ended red on `time-based-sqli`
+# (critical): 100 matches in the first, 235 in the second, on about fifty
+# unrelated endpoints, every matched response an `HTTP/1.1 401`, the payloads
+# MySQL `SLEEP(7)` against an ArangoDB backend. The template matches when a
+# response takes 7 to 16 seconds; at 255 requests per second some responses do,
+# whatever the payload. The count changing between two runs of nearly the same
+# code is the signature of load, not of a finding.
+#
+#   4. The OpenAPI surface is therefore scanned in TWO passes, one after the
+#      other, never at once. "Split the dast templates by oracle" derives the
+#      time-based template ids from the pinned checkout itself
+#      (`scripts/security/list-nuclei-time-based-templates.py`: a `dsl` matcher
+#      that reads `duration`, or a `time_delay` analyzer) and proves with
+#      `nuclei -tl` that the two selections add up to the single one. The fast
+#      pass runs everything else at 75 (`-exclude-id`); the time-based pass
+#      runs exactly that set (`-template-id`) at 25 requests per second,
+#      configured for at most 25 requests in flight, after the backend has answered its liveness
+#      probe quickly three times in a row. Its results are a third JSONL/SARIF
+#      pair with a Code Scanning category of its own.
+#
+# Nothing about the oracle is weakened: no matcher is edited, no status code
+# filtered, nothing suppressed. If the low-rate pass still matches, the lane is
+# red and the evidence is worth reading.
+#
+# The first run of the two passes (48985806950) finished green: the time-based
+# pass sent 8026 requests in 323 s without an error or a match. The fast pass
+# of the same run counted 109002 requests and 8307 errors, and dropped the
+# host for a while (#3281) — hence `-no-mhe` on both OpenAPI passes, a floor
+# held against ANSWERED requests, and an error log in the artefact.
+#
+# AUTHENTICATED SINCE #3273, and measured again: the fixtures are read and the
+# passes carry a token, so requests reach handlers and the database. Two runs
+# at 120 (49154676008, 49158461390) reached the tenant handlers but queued the
+# backend again (5.2 % errors, then an overrun budget); at 75 (49163006923) the
+# fast pass took 1462 s with no error and no queue. That run also showed the
+# scanning user must not administer the fixture tenant: as its lead it renamed
+# the tenant through the fuzzer and lost it. It now joins as grower without an
+# admin scope (seed script, NFR-014 §4.3). Run 49171961340 confirmed it: 2597
+# and 260 tenant 2xx (floors 1300 and 135), the probe answered 200 after both
+# passes, and the fuzzer's DELETE /tenants/{slug} got 403.
 
 on:
   push:
@@ -117,7 +292,7 @@ on:
       # gate-integrity-ok: docs/security/nuclei-triage.md is QUOTED, not read —
       # it is a link in the body of the issue this lane opens on a High/Critical
       # finding, and no step ever opens the file. Adding it here would spend a
-      # 16-to-19-minute scan of an ephemeral stack on a documentation edit, for
+      # multi-minute scan of an ephemeral stack on a documentation edit, for
       # a document whose contents cannot change what the scan finds. The
       # reference must therefore stay uncovered; this is the decision, recorded
       # where the filter it declines to widen lives (#1313).
@@ -150,16 +325,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # THE SCAN JOB'S `if:` SKIPS A PULL-REQUEST DISPATCH ON `develop` OR A TAG
+  # (#3289); a skipped job is green, and a green run for a scan that never ran
+  # is the untruth NFR-018 §1 is about. This job makes the refusal visible. It
+  # reads no tree and no secret and holds no permission.
+  refuse-default-branch-dispatch:
+    name: Refuse a pull-request scan on the default branch or a tag
+    if: >-
+      github.event.inputs.pull_request != '' &&
+      !(startsWith(github.ref, 'refs/heads/') &&
+      github.ref != format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Refuse
+        run: |
+          echo "::error title=Pull-request scan on the default branch or a tag::A dispatch that names a pull request runs that pull request's code, which can write Actions cache entries into the scope of the dispatch ref. Dispatch on another branch (see the workflow header, #3289). Nothing was checked out."
+          exit 1
+
   nuclei-scan:
     # Renamed from "Nuclei PR-Scan (fast)": the lane no longer runs per push on
     # every pull request, and a check whose name says otherwise is the kind of
     # small untruth this whole change is about. The SARIF *categories* below
     # keep their historic names on purpose — see the comment there.
     name: Nuclei Scan (fast profile)
-    # No `if:` any more. It existed to undo `types: [labeled]` firing for ANY
-    # label; with the trigger gone every remaining event — a push to `develop`
-    # or an explicit dispatch — is one this job should run for, and a condition
-    # that can never be false is a gate that cannot fail (NFR-018 §2).
+    # THE CACHE GATE (#3289). Until then this job had no `if:`; the one it had
+    # before undid `types: [labeled]`. Now: when a pull request is named, the
+    # run must have been started from a branch other than the default one —
+    # not `develop`, not a tag — because this job runs the pull request's code
+    # and a run writes Actions cache entries into its own ref's scope, which
+    # `develop`'s publishing and test runs restore. A push carries no input
+    # (`null`, which compares equal to `''`) and runs as before.
+    # `scripts/check_untrusted_checkout_permissions.py` (rule
+    # `untrusted-checkout-default-branch-cache`) holds this conjunct.
+    if: >-
+      github.event.inputs.pull_request == '' ||
+      (startsWith(github.ref, 'refs/heads/') &&
+      github.ref != format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-latest
     # NO WRITE SCOPE HERE — AND THAT IS THE POINT (#1614).
     # This job checks out `refs/pull/<n>/merge` on a dispatch, which is
@@ -169,23 +372,97 @@ jobs:
     # `if:` on a single step was the whole distance between the untrusted tree
     # and a writable token. Both writes now live in `report-findings` below,
     # which checks out this workflow's own trusted ref and never the pull
-    # request's, so the permissions and the tree never share a runner.
+    # request's, so the permissions and the tree never share a runner. And
+    # since #3282 that job does not run on a dispatch at all: separating the
+    # token from the tree was not enough, because the SARIF it uploaded was
+    # written by the tree.
+    #
+    # One credential is still referenced here: `secrets.DOCKERHUB_TOKEN`, in
+    # the login step, which runs only when no pull request is named. Its
+    # comment states what that gate does and does not close.
     permissions:
       contents: read
     outputs:
       # The report job downloads this run's artefact by name; the name is
       # derived from the COMMIT THAT WAS SCANNED, not from `github.sha`.
       label: ${{ steps.target.outputs.label }}
-    # NFR-014 §4.1 used to budget 15 minutes. The measured run is 16-19,
-    # dominated by building the backend and frontend images from source rather
-    # than by scanning (§3.1 budgets the scan itself at < 5 min). The budget
-    # line is amended in the spec rather than left silently broken; 30 keeps a
-    # hung scan from occupying a runner indefinitely.
-    timeout-minutes: 30
+    # THE LAST CLOCK, NOT THE FIRST (#3269). Each scan step below has its own
+    # budget and fails in words when it runs out; this limit only exists for
+    # what those budgets cannot see (a bring-up that hangs, a runner that
+    # stalls), and reaching it still ends the run `cancelled` with nothing
+    # uploaded. So it must stay ABOVE the sum of the step budgets:
+    #
+    #     bring-up, pins, templates, install   3-3.5 min (measured 2:59-3:39)
+    #     HTTP-surface scan                     8 min budget  (measured 2:50-3:00)
+    #     OpenAPI-surface scan, fast pass      30 min budget  (rate 75: ~24 min for 109000 requests, #3273)
+    #     OpenAPI-surface scan, time-based     10 min budget  (see the header)
+    #     verdict, upload, teardown            ~1 min
+    #
+    # The budgets add up to 48 minutes and `test_nuclei_scans_are_bounded.py`
+    # demands ten more. The STEP limits behind the budgets add up to 55
+    # (10 + 32 + 13), with the split and its install 60 (+ 3 + 2) and the
+    # fixture seeding and the token redaction 64 (+ 3 + 1, #3273 — the seeding
+    # got a limit because the token it mints has to outlive the steps after
+    # it), so 69 leaves five for bring-up (3.5), verdict, upload and teardown
+    # even if every one of them runs to its backstop. NFR-014 §4.1 carries the
+    # same numbers. The "16-19 minutes, dominated by building the images" this
+    # comment used to quote was measured on the pull-request lane before
+    # 2026-08-07 and no longer describes anything: bring-up takes about three
+    # minutes today, and no post-merge run had ever completed.
+    timeout-minutes: 69
 
     steps:
+      # FIRST, BEFORE ANYTHING READS THE INPUT AS A REF (#3282). The dispatch
+      # input is free text. Unchecked it went into the checkout's `ref:`
+      # (`format('refs/pull/{0}/merge', …)`), into `$GITHUB_OUTPUT` through the
+      # scan-target step — where a newline would set further outputs — and
+      # into the artefact name. Checking it in the scan-target step would come
+      # too late: that step runs after the checkout has already resolved the
+      # raw value. So this step comes first and is the only one that reads the
+      # input before it is known to be digits. It reads no secret and no tree.
+      # The value is never echoed back: a refused input is not printed into
+      # the log, where a `::` line would be read as a workflow command.
+      #
+      # What it cannot reach: the workflow-level `concurrency.group` is
+      # evaluated before any step and still embeds the raw input. That is a
+      # queue key, not a ref or an output; a malformed one can only serialise
+      # or not serialise two runs, and this step then fails the run anyway.
+      - name: Refuse a pull-request input that is not a number
+        env:
+          PR_NUMBER: ${{ github.event.inputs.pull_request }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$PR_NUMBER" && ! "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error title=Invalid pull_request input::The dispatch input pull_request must be a pull-request number (digits only) or empty. Nothing was checked out."
+            exit 1
+          fi
+
+      # NOT ON A DISPATCH THAT NAMES A PULL REQUEST (#3282, operator decision
+      # 2026-12-13). This step used to carry `if:
+      # github.event.pull_request.head.repo.fork != true` — constantly true in
+      # a workflow without a `pull_request` trigger, so the credential was
+      # written into the runner's Docker config and the job then checked out
+      # `refs/pull/<n>/merge` and ran that tree's composite action and scripts
+      # beside it. On a push the input is null, which compares equal to `''`,
+      # so push runs still log in.
+      #
+      # Consequence: a dispatched pull-request scan pulls its images from Docker
+      # Hub ANONYMOUSLY and may run into Docker Hub's anonymous pull limit. Not
+      # measured; a dispatch that fails on a pull is the symptom to look for.
+      #
+      # RESIDUAL PATH, ACCEPTED (operator decision 2026-12-13, #3282) — derived,
+      # not measured. Skipping the step removes what it would leave behind, the
+      # Docker config entry. It does not remove the reference: the job still
+      # names `secrets.DOCKERHUB_TOKEN`, and the runner may receive the value of
+      # every secret its job references before any step is evaluated. Code from
+      # the pull request runs on that runner with passwordless sudo and could in
+      # principle read the value out of the runner process. Triggering the path
+      # needs `actions: write`. Closing it would mean a scan job that references
+      # no secret at all; that was declined.
+      # `scripts/check_untrusted_checkout_permissions.py` enforces the skip and
+      # says the same in its docstring.
       - name: Log in to Docker Hub
-        if: github.event.pull_request.head.repo.fork != true
+        if: github.event.inputs.pull_request == ''
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
@@ -213,7 +490,8 @@ jobs:
           PR_NUMBER: ${{ github.event.inputs.pull_request }}
         # The artefact used to be named after `github.sha`, which on a dispatch
         # is the tip of the ref the dispatch started from — NOT the commit that
-        # was scanned. Resolve it from the checkout instead.
+        # was scanned. Resolve it from the checkout instead. `PR_NUMBER` is
+        # digits or empty here — the first step refused anything else (#3282).
         run: |
           set -euo pipefail
           sha="$(git rev-parse HEAD)"
@@ -345,6 +623,7 @@ jobs:
           version: ${{ steps.nuclei_pin.outputs.version }}
 
       - name: Run Nuclei (HTTP surface)
+        id: http_scan
         # `flags` reaches the script through the environment, not through
         # `${{ }}`. It is built from tests/security/nuclei-suppressions.yaml —
         # a repository file, and therefore contributor-controlled on a fork
@@ -358,13 +637,25 @@ jobs:
         # findings" further down refuses a MISSING results file, but measured on
         # v3.11.1 nuclei writes that file at zero bytes even when every target
         # was unreachable — so file presence alone cannot tell a clean scan from
-        # a blind one, in this lane just as in the nightly.
+        # a blind one, in this lane just as in the nightly. The bounded runner
+        # writes that log (`--log`) in place of the former `| tee`.
+        #
+        # Budget 480 s against a measured 2:50-3:00 (four runs, 2026-12-05 ..
+        # 2026-12-11). The step's own `timeout-minutes` is a backstop two
+        # minutes behind it and must stay behind it: a step timeout also fails
+        # the step, but without the sentence.
+        timeout-minutes: 10
         env:
           SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
         run: |
-          set -o pipefail
           read -ra suppress_args <<< "$SUPPRESS_FLAGS"
-          nuclei \
+          ./scripts/security/run-nuclei-bounded.sh \
+            --label "Nuclei HTTP-surface scan" \
+            --budget-seconds 480 \
+            --log "$GITHUB_WORKSPACE/nuclei-run.log" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            -- \
+            nuclei \
             -t tests/security/nuclei-templates \
             -t ./nuclei-templates \
             -u http://127.0.0.1:8000 \
@@ -374,9 +665,10 @@ jobs:
             -rate-limit 50 \
             -timeout 10 \
             -no-color \
+            -stats -stats-json -stats-interval 30 \
             -j -o "$GITHUB_WORKSPACE/results.jsonl" \
             -sarif-export "$GITHUB_WORKSPACE/results.sarif" \
-            "${suppress_args[@]}" 2>&1 | tee "$GITHUB_WORKSPACE/nuclei-run.log"
+            "${suppress_args[@]}"
 
       - name: Seed Nuclei OpenAPI fixtures (tenant + resources)
         # The Kamerplanter REST API places nearly every endpoint under
@@ -384,13 +676,113 @@ jobs:
         # `{species_key}` and `{run_key}`. Without resolved values nuclei
         # would either drop most requests or refuse to run. This step
         # creates one resource of each kind via the public REST API and
-        # writes a `required_openapi_params.yaml` that nuclei consumes.
+        # writes a `required_openapi_params.yaml` that nuclei reads from its
+        # working directory — as nuclei's `var:` list of `name=value` strings.
+        # Until #3273 it was a flat map, which nuclei v3.11.1 ignores without a
+        # word: every pass probed the placeholder tenant `string`.
+        #
+        # THE FIXTURE USER IS A GROWER (#3273, operator decision 2026-12-13). As
+        # the tenant's lead it was renamed out of its own tenant by the fuzzer's
+        # PATCH /tenants/{slug} (run 49163006923). A second user owns the
+        # organisation `nuclei-fixture` and its resources; the scanning user
+        # joins it through a single-use invitation as `grower` without an admin
+        # scope, and the script stops if the standing it reads back is anything
+        # else. Management and lead-only routes are probed only as refusals.
+        #
+        # THE FIXTURE USER'S TOKEN (#3273). nuclei v3.11.1 does not put the
+        # document's `BearerAuth` scheme on the wire (the parameter it derives
+        # has no schema and is skipped), so both OpenAPI passes send the token
+        # with `-H <file>`. The script masks it and writes the one header line to
+        # `$RUNNER_TEMP` — outside the workspace, so the artefact upload cannot
+        # pick it up — with mode 0600. nuclei still copies the header into the
+        # raw request of every match it writes; "Redact the fixture token" below
+        # takes it out of every file the artefact archives. The token belongs to
+        # a user of the throwaway stack, signed with the stack's committed test
+        # secret, and dies with the stack; it lives
+        # `ACCESS_TOKEN_EXPIRE_MINUTES` (60, docker-compose.security.override.yml),
+        # which must cover this step to the end of the time-based pass —
+        # test_nuclei_openapi_scan_reaches_fixtures.py adds up the step limits,
+        # which is why this step has one. Its REST calls give up after 15 s each;
+        # against a stack that answers, the step takes seconds.
+        timeout-minutes: 3
+        env:
+          KP_FIXTURES_AUTH_HEADER_OUT: ${{ runner.temp }}/nuclei-auth-header.txt
         run: |
           python3 scripts/security/seed-nuclei-openapi-fixtures.py
           echo "--- required_openapi_params.yaml ---"
           cat required_openapi_params.yaml
 
+      # WHICH TEMPLATES DECIDE ON RESPONSE TIME (#3269) — derived, not listed.
+      # The ids come from the pinned checkout, so a template-pin bump that adds
+      # a time-based template moves it into the low-rate pass by itself. They
+      # reach the scan steps through the environment and never through `${{ }}`
+      # in a script: the checkout is third-party content.
+      #
+      # The second half is the proof that two passes cover what one did:
+      # `nuclei -tl` lists what the lane's own filters select — all of it, all
+      # of it without the set, and the set alone. If the two parts do not add
+      # up to the whole, or the set selects nothing, the split is wrong and the
+      # job stops here, before a scan can report a surface it did not cover.
+      # On the pinned checkout `-tl` selects 46, 45 without the set and 1 with
+      # it; the scans load one fewer ("Templates loaded: 45" for the single
+      # pass) because `-tl` also lists a headless template the OpenAPI scan
+      # does not run. The counts are a property of the checkout and of nuclei's
+      # ignore list, which is why they are compared with each other and not
+      # with a number. `</dev/null` is load-bearing: nuclei waits on an
+      # inherited stdin.
+      #
+      # The two steps stand HERE, behind the HTTP-surface scan and the fixture
+      # seeding, so that a split that fails (PyPI unreachable, an upstream
+      # change this derivation does not understand) costs the OpenAPI surface
+      # and not the HTTP surface, which has nothing to do with it.
+      #
+      # The proof is taken WITHOUT the suppression flags — it is about the
+      # split, and a split that is right must hand the fast pass its exclusion
+      # whatever is suppressed. `runnable` is the second count, WITH them: a
+      # suppressed id that is also time-based leaves the low-rate pass with
+      # nothing to load (`-template-id X -exclude-id X`). That pass then refuses
+      # in words, naming the suppression; the fast pass still runs.
+      - name: Install the template splitter's own dependency
+        timeout-minutes: 2
+        run: python3 -m pip install --user 'PyYAML==6.0.4'
+
+      - name: Split the dast templates by oracle
+        id: time_based
+        timeout-minutes: 3
+        env:
+          SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
+        run: |
+          set -euo pipefail
+          read -ra suppress_args <<< "$SUPPRESS_FLAGS"
+          ids="$(python3 scripts/security/list-nuclei-time-based-templates.py ./nuclei-templates/dast)"
+          count() {
+            nuclei -t ./nuclei-templates/dast -dast -severity high,critical -no-color -tl "$@" </dev/null \
+              | awk 'tolower($0) ~ /\.(yaml|yml|json)$/ { n++ } END { print n + 0 }'
+          }
+          all="$(count)"
+          fast="$(count -exclude-id "$ids")"
+          slow="$(count -template-id "$ids")"
+          runnable="$(count -template-id "$ids" "${suppress_args[@]}")"
+          echo "Time-based template ids: $ids"
+          echo "Selected by the lane's filters: $all — fast pass $fast, time-based pass $slow ($runnable after suppressions)."
+          if (( slow < 1 )); then
+            echo "::error::None of the time-based templates ($ids) is selected by the lane's filters — the time-based pass would scan nothing."
+            exit 1
+          fi
+          if (( fast + slow != all )); then
+            echo "::error::The two passes select $fast + $slow templates, a single pass selects $all — the split loses or duplicates coverage."
+            exit 1
+          fi
+          {
+            echo "ids=$ids"
+            echo "fast=$fast"
+            echo "slow=$slow"
+            echo "runnable=$runnable"
+          } >> "$GITHUB_OUTPUT"
+          echo "**Nuclei OpenAPI template split:** $all selected — fast pass $fast, time-based pass $slow (\`$ids\`)." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Run Nuclei (OpenAPI surface)
+        id: openapi_scan
         if: always()
         # OpenAPI input-mode in nuclei v3 runs DAST-flavoured templates
         # against the deserialised spec (fuzzing / payload injection per
@@ -399,32 +791,376 @@ jobs:
         # `dast` template directory below select that category.
         # `required_openapi_params.yaml` is read automatically from the
         # CWD; running from $GITHUB_WORKSPACE keeps that contract.
+        #
+        # AUTHENTICATED AND HELD TO IT (#3273). `-H` sends the fixture user's
+        # token (see the seeding step) on every request, fuzzed ones included.
+        # Before the pass the backend's request counter is saved; after it,
+        # `assert-nuclei-openapi-reach.py` demands answers 2xx on
+        # `/api/v1/t/{tenant_slug}/…` routes and a token that still works. Before
+        # #3273 every answer of this pass was a 401 and the lane was green; a pass
+        # that misses either now fails the step, so the SARIF step below drops its
+        # SARIF like that of an unfinished pass. The floor is 1300 tenant 2xx:
+        # about half of the smaller of the two authenticated runs (2632 in
+        # 49154676008, 2610 in 49158461390; NFR-014 §4.3).
         # `SUPPRESS_FLAGS` via env for the reason given on the HTTP-surface step.
+        #
+        # THIS IS THE STEP THAT NEVER FINISHED (#3269) — the header has the
+        # measurement. `-rate-limit 75` (#3273, header), a 1800 s budget and a floor on the
+        # requests that were ANSWERED (#3281): nuclei's `requests` minus its
+        # `errors`, a lower bound — the runner has the measurement. Two finished
+        # runs against the stack: 119586 requests / 3961 errors (48965314175,
+        # all 45 templates; about 8000 of those requests now belong to the
+        # time-based pass) and 109002 / 8307 (48985806950), so at least 115625
+        # and 100695 answered. The floor is 60000, roughly half; two runs are a
+        # thin basis, so it is half and not nine tenths. Authenticated (#3273)
+        # the pass answered at least 103252 (49154676008) and 94505 in the run
+        # that ran out of budget (49158461390); 60000 stays until a run at
+        # rate 75 has been measured.
+        #
+        # `-no-mhe` (#3281): by default nuclei flags a host after 30 errors in a
+        # row and drops payloads until an in-flight answer clears the flag —
+        # both runs logged `Skipped 127.0.0.1:8000 from target list as found
+        # unresponsive 30 times` and went on, counting the dropped payloads as
+        # requests. That saves time against a foreign host that is down; against
+        # the lane's own stack it only means payloads that were never sent. With
+        # the flag every request is sent, and a backend that is really down
+        # shows as errors under the floor or as an exhausted budget.
+        # `-error-log` puts each failed request and its cause in the artefact.
+        # At rate 300 every one was a 10 s timeout (#3284).
+        #
+        # `--empty-sarif`: nuclei writes no SARIF for a scan without a match, and
+        # a category nothing is uploaded to keeps its old alerts open. A pass
+        # that FINISHED (exit 0, in budget, floor met) and matched nothing
+        # therefore uploads a zero-result SARIF — which is also what closes the
+        # false `time-based-sqli` alerts the single pass left under
+        # `nuclei-pr-openapi`. A stopped pass gets none; see the runner.
+        #
+        # The `EVENT_NAME == push` test below is NOT the security boundary,
+        # and must not be read as one. On a dispatch that names a pull request
+        # this step runs scripts from the pull-request tree, which can write any
+        # SARIF they like whatever arguments they are handed. What keeps a
+        # dispatched scan's SARIF out of Code Scanning is the job gate on
+        # `report-findings` (push only, #3282): on a dispatch nothing uploads.
+        # The test here only keeps a push run's semantics explicit — the
+        # synthesised zero-result file exists for a push, whose upload closes
+        # the alerts of the commit that was really scanned.
+        #
+        # THE FAST PASS (#3269): everything except the time-based templates,
+        # which `-exclude-id` leaves to the step below. An empty id set would
+        # make this the single pass again, so it is refused in words.
+        timeout-minutes: 32
         env:
           SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
+          TIME_BASED_IDS: ${{ steps.time_based.outputs.ids }}
+          EVENT_NAME: ${{ github.event_name }}
+          NUCLEI_AUTH_HEADER_FILE: ${{ runner.temp }}/nuclei-auth-header.txt
         run: |
           cd "$GITHUB_WORKSPACE"
           ls -l required_openapi_params.yaml openapi.json
+          if [[ -z "$TIME_BASED_IDS" ]]; then
+            echo "::error::No time-based template ids — the split step did not finish. Without an exclusion this would be the single pass that matches on latency; it is not run."
+            exit 1
+          fi
+          # nuclei reads `-H <path>` as a file only if it exists; otherwise the
+          # path itself becomes a malformed header and the pass runs anonymously.
+          if [[ ! -s "$NUCLEI_AUTH_HEADER_FILE" ]]; then
+            echo "::error::No auth header file from the seeding step — the pass would run without credentials and reach only the 401 gate (#3273); it is not run."
+            exit 1
+          fi
+          tenant_slug="$(jq -er '.tenant_slug' nuclei-openapi-fixtures.json)"
+          python3 scripts/security/assert-nuclei-openapi-reach.py snapshot \
+            --metrics-url http://127.0.0.1:9090/metrics \
+            --out "$GITHUB_WORKSPACE/openapi-reach-before.prom" \
+            --label "Nuclei OpenAPI-surface scan" || exit 1
+          empty_sarif_args=()
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            empty_sarif_args=(--empty-sarif "$GITHUB_WORKSPACE/openapi-results.sarif")
+          fi
           read -ra suppress_args <<< "$SUPPRESS_FLAGS"
-          nuclei \
+          # THE BACKEND'S SIDE OF THE PASS (#3284). Run 49010431742 lost 19211
+          # of 109460 probes to the 10 s timeout, on every route and template
+          # alike, and none in the last three minutes. The scanner's log does
+          # not say why; the sampler records what the backend reports while
+          # the pass runs — liveness latency, requests in progress and the
+          # per-route latency histogram every 30 s. Its first run
+          # (49022853524, still at `-rate-limit 300`) is what the rate is set
+          # from: the liveness probe waited 9.6 s while the application
+          # reported 107 requests in progress and handled each in half a
+          # second, at about 260 to 277 served per second and one core in
+          # use throughout. The wait is in front of the application, and it
+          # ends when fewer templates are left to send, not when the served
+          # rate changes. The sampler stays: it is how a run at the new rate
+          # is told from one that only looks fine. It cannot fail the step and
+          # is killed when the step's shell exits.
+          ./scripts/security/sample-backend-latency.sh \
+            --metrics-url http://127.0.0.1:9090/metrics \
+            --live-url http://127.0.0.1:8000/api/v1/health/live \
+            --out "$GITHUB_WORKSPACE/backend-latency" \
+            --interval 30 &
+          sampler=$!
+          # gate-integrity-ok: only the sampler's cleanup — a sampler that is already gone must not replace the scan's exit code.
+          trap 'kill "$sampler" 2>/dev/null || true' EXIT
+          scan_rc=0
+          ./scripts/security/run-nuclei-bounded.sh \
+            --label "Nuclei OpenAPI-surface scan" \
+            --budget-seconds 1800 \
+            --min-answered 60000 \
+            "${empty_sarif_args[@]}" \
+            --log "$GITHUB_WORKSPACE/openapi-run.log" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            -- \
+            nuclei \
             -t ./nuclei-templates/dast \
             -l openapi.json \
             -input-mode openapi \
             -skip-format-validation \
             -dast \
             -severity high,critical \
-            -rate-limit 50 \
+            -exclude-id "$TIME_BASED_IDS" \
+            -H "$NUCLEI_AUTH_HEADER_FILE" \
+            -rate-limit 75 \
+            -no-mhe \
+            -error-log openapi-errors.jsonl \
             -timeout 10 \
+            -no-color \
+            -stats -stats-json -stats-interval 30 \
             -j -o openapi-results.jsonl \
             -sarif-export openapi-results.sarif \
-            "${suppress_args[@]}"
+            "${suppress_args[@]}" || scan_rc=$?
+          # gate-integrity-ok: both verdicts are kept — the scan's exit code wins, the reach check's decides otherwise.
+          reach_rc=0
+          python3 scripts/security/assert-nuclei-openapi-reach.py check \
+            --metrics-url http://127.0.0.1:9090/metrics \
+            --before "$GITHUB_WORKSPACE/openapi-reach-before.prom" \
+            --min-tenant-2xx 1300 \
+            --auth-header-file "$NUCLEI_AUTH_HEADER_FILE" \
+            --base-url http://127.0.0.1:8000 \
+            --probe-path "/api/v1/t/${tenant_slug}/sites" \
+            --label "Nuclei OpenAPI-surface scan" \
+            --summary "$GITHUB_STEP_SUMMARY" || reach_rc=$?
+          if (( scan_rc != 0 )); then exit "$scan_rc"; fi
+          exit "$reach_rc"
+
+      - name: Run Nuclei (OpenAPI surface, time-based templates)
+        id: time_based_scan
+        if: always()
+        # THE LOW-RATE PASS (#3269). Exactly the templates the fast pass
+        # excludes, after it and never beside it — two steps of one job.
+        #
+        # A timing oracle is valid only while an ordinary response is far
+        # quicker than its threshold (7 s for `time-based-sqli`, 4 s for the two
+        # command-injection templates). Three things keep it there:
+        #   * `-rate-limit 25` — half of what the HTTP-surface scan sends this
+        #     same stack with 10 errors in 9105 requests, a tenth of the rate at
+        #     which the false positives appeared;
+        #   * `-c 1 -bulk-size 5 -payload-concurrency 5` — at most 25 requests
+        #     in flight even if the backend stalls, instead of nuclei's default
+        #     25 x 25 x 25. The rate limit bounds requests STARTED per second;
+        #     only these three bound how many a slow backend has to hold at
+        #     once. `-c 1` is idle today (one template loads) and is there for
+        #     the pin bump that adds a second;
+        #   * the settle loop — the fast pass has only just let go of the
+        #     backend. The scan starts once the liveness endpoint has answered
+        #     200 in under half a second three times in a row; if it does not
+        #     within 60 seconds of wall clock, the step fails in words rather
+        #     than measure sleep payloads against a backend that is slow
+        #     already. The probe shows that the backlog is gone, not that
+        #     latency stays low under the scan — that is what the rate is for.
+        # These are the design. The first run on a hosted runner (48985806950)
+        # finished without an error or a match; one run, not a proof.
+        #
+        # Budget 600 s: against a stub with 100 ms of latency the pass sends
+        # 8017 requests in 323 s at these settings (without `-c 1`, one
+        # template), no match; against a stub that sleeps 8 s on SLEEP(7)
+        # payloads in one path range it reports 7 matches, all of them there.
+        # Against the stack the first run counted 8026 requests in 323 s, no
+        # error (48985806950). Floor 4000: half of that, held against answered
+        # requests like the fast pass's (#3281). Authenticated (#3273): 323 s,
+        # 8022 requests, no error, 271 tenant 2xx (49154676008); 329 s, 8017,
+        # no error, 296 (49158461390). Reach floor 135: half of the smaller.
+        #
+        # Step limit 13 min = 60 s settle + 600 s budget + 30 s kill grace +
+        # a minute, so that the runner's verdict always comes first. The reach
+        # check (#3273) takes from that minute: two metrics reads of at most 10 s
+        # (20 s), the probe at most three times 10 s with two 2 s pauses (34 s),
+        # and, when the probe did not answer 200, one read of /api/v1/tenants of
+        # at most 4 s (asked without a trailing slash, so no redirect adds a
+        # second request) — 58 s at worst.
+        timeout-minutes: 13
+        env:
+          SUPPRESS_FLAGS: ${{ steps.suppress.outputs.flags }}
+          TIME_BASED_IDS: ${{ steps.time_based.outputs.ids }}
+          TIME_BASED_RUNNABLE: ${{ steps.time_based.outputs.runnable }}
+          EVENT_NAME: ${{ github.event_name }}
+          NUCLEI_AUTH_HEADER_FILE: ${{ runner.temp }}/nuclei-auth-header.txt
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          ls -l required_openapi_params.yaml openapi.json
+          if [[ -z "$TIME_BASED_IDS" ]]; then
+            echo "::error::No time-based template ids — the split step did not finish, so there is nothing this pass could be told to run."
+            exit 1
+          fi
+          if [[ ! -s "$NUCLEI_AUTH_HEADER_FILE" ]]; then
+            echo "::error::No auth header file from the seeding step — the pass would run without credentials and reach only the 401 gate (#3273); it is not run."
+            exit 1
+          fi
+          tenant_slug="$(jq -er '.tenant_slug' nuclei-openapi-fixtures.json)"
+          if [[ "$TIME_BASED_RUNNABLE" == "0" ]]; then
+            echo "::error title=Every time-based template is suppressed::tests/security/nuclei-suppressions.yaml excludes every time-based template this pass would load ($TIME_BASED_IDS), so it has nothing to scan. Whether a pass that scans nothing may count as finished is a decision NFR-014 §4.3 has not taken; until then it fails here rather than report a surface it did not cover."
+            exit 1
+          fi
+          quick=0
+          deadline=$((SECONDS + 60))
+          while (( quick < 3 && SECONDS < deadline )); do
+            if seconds="$(curl -f -o /dev/null -sS -m 2 -w '%{time_total}' http://127.0.0.1:8000/api/v1/health/live)" \
+              && awk -v t="$seconds" 'BEGIN { exit !(t < 0.5) }'; then
+              quick=$((quick + 1))
+            else
+              quick=0
+            fi
+            echo "settle probe: $seconds s (quick in a row: $quick)"
+            if (( quick < 3 )); then sleep 1; fi
+          done
+          if (( quick < 3 )); then
+            echo "::error title=Backend did not settle after the fast pass::The liveness endpoint did not answer 200 in under 0.5 s three times in a row within 60 seconds. A timing oracle cannot be judged against a backend that is slow before the first payload; the time-based pass is not run."
+            exit 1
+          fi
+          empty_sarif_args=()
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            empty_sarif_args=(--empty-sarif "$GITHUB_WORKSPACE/openapi-time-results.sarif")
+          fi
+          read -ra suppress_args <<< "$SUPPRESS_FLAGS"
+          # Same reach control as the fast pass (#3273), baseline taken after
+          # the settle loop so the fast pass's tail does not count here.
+          python3 scripts/security/assert-nuclei-openapi-reach.py snapshot \
+            --metrics-url http://127.0.0.1:9090/metrics \
+            --out "$GITHUB_WORKSPACE/openapi-time-reach-before.prom" \
+            --label "Nuclei OpenAPI-surface scan (time-based templates)"
+          scan_rc=0
+          ./scripts/security/run-nuclei-bounded.sh \
+            --label "Nuclei OpenAPI-surface scan (time-based templates)" \
+            --budget-seconds 600 \
+            --min-answered 4000 \
+            "${empty_sarif_args[@]}" \
+            --log "$GITHUB_WORKSPACE/openapi-time-run.log" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            -- \
+            nuclei \
+            -t ./nuclei-templates/dast \
+            -l openapi.json \
+            -input-mode openapi \
+            -skip-format-validation \
+            -dast \
+            -severity high,critical \
+            -template-id "$TIME_BASED_IDS" \
+            -H "$NUCLEI_AUTH_HEADER_FILE" \
+            -rate-limit 25 \
+            -c 1 \
+            -bulk-size 5 \
+            -payload-concurrency 5 \
+            -no-mhe \
+            -error-log openapi-time-errors.jsonl \
+            -timeout 10 \
+            -no-color \
+            -stats -stats-json -stats-interval 30 \
+            -j -o openapi-time-results.jsonl \
+            -sarif-export openapi-time-results.sarif \
+            "${suppress_args[@]}" || scan_rc=$?
+          # gate-integrity-ok: both verdicts are kept — the scan's exit code wins, the reach check's decides otherwise.
+          reach_rc=0
+          python3 scripts/security/assert-nuclei-openapi-reach.py check \
+            --metrics-url http://127.0.0.1:9090/metrics \
+            --before "$GITHUB_WORKSPACE/openapi-time-reach-before.prom" \
+            --min-tenant-2xx 135 \
+            --auth-header-file "$NUCLEI_AUTH_HEADER_FILE" \
+            --base-url http://127.0.0.1:8000 \
+            --probe-path "/api/v1/t/${tenant_slug}/sites" \
+            --label "Nuclei OpenAPI-surface scan (time-based templates)" \
+            --summary "$GITHUB_STEP_SUMMARY" || reach_rc=$?
+          if (( scan_rc != 0 )); then exit "$scan_rc"; fi
+          exit "$reach_rc"
+
+      # THE FIXTURE TOKEN LEAVES NO TRACE IN THE ARTEFACT (#3273). nuclei writes
+      # the raw request of every match into its JSONL — with `-H`, including the
+      # `Authorization` line — and the SARIF and logs can quote it. The token is
+      # worthless outside this job's stack, but the lane says none reaches the
+      # artefact, so this step replaces it in every file the OpenAPI passes
+      # write, before anything archives or uploads them — and in the HTTP
+      # scan's results too, which never carry it, because every step that reads
+      # one scan's findings reads all of them (test_nuclei_scans_are_bounded.py).
+      # A pass that did not run leaves files that do not exist; they are skipped.
+      # Fail closed: the archive below uploads only when this step succeeded, so a
+      # redaction that errors, times out or is cancelled mid-write uploads nothing.
+      - name: Redact the fixture token from the OpenAPI outputs
+        id: redact
+        if: always()
+        timeout-minutes: 1
+        env:
+          NUCLEI_AUTH_HEADER_FILE: ${{ runner.temp }}/nuclei-auth-header.txt
+        run: |
+          set -euo pipefail
+          if [[ ! -s "$NUCLEI_AUTH_HEADER_FILE" ]]; then
+            echo "No auth header file: no pass ran with a token, nothing to redact."
+            exit 0
+          fi
+          cd "$GITHUB_WORKSPACE"
+          python3 scripts/security/assert-nuclei-openapi-reach.py redact \
+            --auth-header-file "$NUCLEI_AUTH_HEADER_FILE" \
+            results.jsonl results.sarif \
+            openapi-results.jsonl openapi-results.sarif openapi-errors.jsonl openapi-run.log \
+            openapi-time-results.jsonl openapi-time-results.sarif openapi-time-errors.jsonl openapi-time-run.log
 
       # Same verdict step as the nightly carries, for the same reason and
       # against the same measurement (#1308). Left off the OPENAPI scan
       # deliberately: `-input-mode openapi` reports its coverage differently and
-      # nothing has measured what a healthy run of it prints, so an assertion
-      # there would be written from a guess. Recorded here rather than left to
-      # be rediscovered.
+      # nothing has measured what a healthy run of it prints AGAINST THE STACK,
+      # so a template/target assertion there would be written from a guess. What
+      # the OpenAPI passes do carry since #3269 is cruder and says so: a floor
+      # on answered requests (#3281), about half of what the finished runs
+      # measured for each pass.
+      # Recorded here rather than left to be rediscovered.
+      #
+      # NO PARTIAL SARIF FOR A STOPPED SCAN EITHER (#3269). A scan stopped at its
+      # budget can leave a SARIF that covers only the templates it reached.
+      # Uploaded, Code Scanning would read every alert the partial scan did not
+      # reach as fixed — the same wrong all-clear as the synthesised empty file,
+      # by another road. So the SARIF of a scan step that did not succeed is
+      # removed before anything can upload it; the JSONL and the run log stay
+      # in the artefact for diagnosis.
+      - name: Drop the SARIF of an unfinished scan
+        if: always()
+        env:
+          HTTP_SCAN_OUTCOME: ${{ steps.http_scan.outcome }}
+          OPENAPI_SCAN_OUTCOME: ${{ steps.openapi_scan.outcome }}
+          TIME_BASED_SCAN_OUTCOME: ${{ steps.time_based_scan.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ "$HTTP_SCAN_OUTCOME" != "success" ]]; then
+            rm -f "$GITHUB_WORKSPACE/results.sarif"
+            echo "::notice::HTTP-surface scan did not finish ($HTTP_SCAN_OUTCOME): its SARIF is not published."
+          fi
+          if [[ "$OPENAPI_SCAN_OUTCOME" != "success" ]]; then
+            rm -f "$GITHUB_WORKSPACE/openapi-results.sarif"
+            echo "::notice::OpenAPI-surface scan did not finish ($OPENAPI_SCAN_OUTCOME): its SARIF is not published."
+          fi
+          if [[ "$TIME_BASED_SCAN_OUTCOME" != "success" ]]; then
+            rm -f "$GITHUB_WORKSPACE/openapi-time-results.sarif"
+            echo "::notice::OpenAPI-surface time-based scan did not finish ($TIME_BASED_SCAN_OUTCOME): its SARIF is not published."
+          fi
+
+      # NO EMPTY SARIF FOR A STOPPED SCAN (#3269). `--write-empty-sarif` turns
+      # "nuclei wrote no SARIF" into a zero-result upload, which CLOSES the open
+      # alerts of this category. That is right for a scan that finished and
+      # wrong for one stopped at its budget — which has logged its templates and
+      # targets, so every assertion below passes, and which (measured) often
+      # leaves no SARIF behind. So the flag is passed only when the scan step
+      # itself succeeded; otherwise nothing is uploaded for the HTTP surface and
+      # its alerts stay as the last finished scan left them. And only on a
+      # push — which, as on the OpenAPI passes, keeps a push run's semantics
+      # and is no security boundary: on a dispatch the script comes from the
+      # pull-request tree. That no dispatched SARIF reaches Code Scanning is
+      # held by the job gate on `report-findings` (#3282).
       #
       # The template floor is 100, not the nightly's 1000, and the difference is
       # not an oversight. The nightly's 1000 is anchored on a measured 5902 for
@@ -436,8 +1172,15 @@ jobs:
       # Raise it once a completed run measures the real figure.
       - name: Assert scan coverage and publish the verdict
         if: always()
+        env:
+          HTTP_SCAN_OUTCOME: ${{ steps.http_scan.outcome }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          empty_sarif_args=()
+          if [[ "$HTTP_SCAN_OUTCOME" == "success" && "$EVENT_NAME" == "push" ]]; then
+            empty_sarif_args=(--write-empty-sarif "$GITHUB_WORKSPACE/results.sarif")
+          fi
           ./scripts/security/assert-nuclei-coverage.sh \
             --label "Nuclei Scan (fast profile) — HTTP surface" \
             --log "$GITHUB_WORKSPACE/nuclei-run.log" \
@@ -448,10 +1191,24 @@ jobs:
             --min-templates 100 \
             --summary "$GITHUB_STEP_SUMMARY" \
             --json-out "$GITHUB_WORKSPACE/nuclei-coverage.json" \
-            --write-empty-sarif "$GITHUB_WORKSPACE/results.sarif"
+            "${empty_sarif_args[@]}"
+
+      - name: Save the backend log
+        if: always()
+        # With timestamps, for the artefact (#3284): which requests the backend
+        # was serving when the fast pass's probes timed out. Before the
+        # teardown, which removes the container. Never fails the job — a log
+        # that cannot be read is a missing file, not a verdict.
+        env:
+          COMPOSE_PROJECT_NAME: kamerplanter-security
+        run: |
+          compose=(docker compose -f docker-compose.e2e.yml -f docker-compose.security.override.yml)
+          # gate-integrity-ok: this step decides nothing — it saves a log for
+          # the artefact, and the verdict steps above and below do not read it.
+          "${compose[@]}" logs --timestamps --no-color backend 2>&1 | gzip > backend.log.gz || true
 
       - name: Archive raw results
-        if: always()
+        if: always() && steps.redact.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nuclei-scan-results-${{ steps.target.outputs.label }}
@@ -460,8 +1217,18 @@ jobs:
             results.sarif
             openapi-results.jsonl
             openapi-results.sarif
+            openapi-time-results.jsonl
+            openapi-time-results.sarif
             openapi.json
             nuclei-run.log
+            openapi-run.log
+            openapi-time-run.log
+            openapi-errors.jsonl
+            openapi-time-errors.jsonl
+            openapi-reach-before.prom
+            openapi-time-reach-before.prom
+            backend-latency/
+            backend.log.gz
             nuclei-coverage.json
           retention-days: 90
 
@@ -482,12 +1249,12 @@ jobs:
           # failure and not a clean result (NFR-018 §2: an empty input is not a
           # passing test). The predecessor of this step skipped every missing
           # file and exited 0, so a stack that never came up reported green.
-          if [[ ! -f results.jsonl && ! -f openapi-results.jsonl ]]; then
-            echo "::error::Neither results.jsonl nor openapi-results.jsonl exists — the scan produced nothing. Refusing to report a clean result for a scan that did not run."
+          if [[ ! -f results.jsonl && ! -f openapi-results.jsonl && ! -f openapi-time-results.jsonl ]]; then
+            echo "::error::None of results.jsonl, openapi-results.jsonl and openapi-time-results.jsonl exists — the scan produced nothing. Refusing to report a clean result for a scan that did not run."
             exit 1
           fi
           fail=0
-          for f in results.jsonl openapi-results.jsonl; do
+          for f in results.jsonl openapi-results.jsonl openapi-time-results.jsonl; do
             [[ -f "$f" ]] || continue
             # gate-integrity-ok: grep -c exits 1 when the count is zero, which is
             # the clean case. The verdict is the `$hits -gt 0` comparison below
@@ -505,9 +1272,28 @@ jobs:
 
   # ── The writes live here, and nothing untrusted does (#1614) ───────────
   # This job holds `security-events: write` and `issues: write`. Its only
-  # checkout is this workflow's OWN ref — the branch the push landed on, or
-  # the ref the dispatch was started from — never `refs/pull/<n>/merge`. The
-  # pull-request tree the scan job resolved does not exist on this runner.
+  # checkout is this workflow's OWN ref — the branch the push landed on — never
+  # `refs/pull/<n>/merge`. The pull-request tree the scan job resolved does not
+  # exist on this runner.
+  #
+  # PUSH ONLY, AT THE JOB (#3282, operator decision 2026-12-13), mirroring
+  # `report-findings` in `security-zap-postmerge.yml`. Keeping the tree off
+  # this runner was not enough: the SARIF this job uploads was WRITTEN by the
+  # scan job, and on a dispatch that names a pull request the scan job runs
+  # that pull request's scripts. An upload replaces the Code Scanning analysis
+  # of the ref the run was started from — `refs/heads/develop` for the
+  # `gh workflow run … --ref develop -f pull_request=<n>` documented until
+  # #3289 — so the three uploads below, gated only on `always() &&
+  # hashFiles(...)`, let a pull request close or fabricate `develop`'s alerts. The gate sits on the
+  # JOB and on no step, so a step added later cannot be forgotten.
+  #
+  # Consequence: a dispatched scan publishes its verdict through the run's own
+  # red or green and its artefact `nuclei-scan-results-<label>`, no longer
+  # through Code Scanning. Nothing else depended on this job on a dispatch:
+  # no job `needs` it, and its issue step was push-only already. A dispatch
+  # WITHOUT a pull request scans the dispatch ref's own code and loses its
+  # upload too — accepted for one gate that cannot be misread; Code Scanning
+  # for `develop` is fed by its push runs.
   #
   # Why it checks out at all: `github/codeql-action/upload-sarif` resolves a
   # source root from the workspace. The Nuclei SARIF describes URLs on the
@@ -533,7 +1319,7 @@ jobs:
   report-findings:
     name: Publish SARIF and open issues
     needs: nuclei-scan
-    if: always()
+    if: always() && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -563,17 +1349,29 @@ jobs:
       # NFR-018 §1 catalogues.
       - name: Upload SARIF (HTTP scan) to Code Scanning
         if: always() && hashFiles('results.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: results.sarif
           category: nuclei-pr-http
 
       - name: Upload SARIF (OpenAPI scan) to Code Scanning
         if: always() && hashFiles('openapi-results.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: openapi-results.sarif
           category: nuclei-pr-openapi
+
+      # A category of its own, new with the pass (#3269): one category holds
+      # one SARIF, and a second upload under `nuclei-pr-openapi` would replace
+      # the fast pass's. The `time-based-sqli` alerts the single pass opened
+      # under `nuclei-pr-openapi` close with the first fast-pass upload, which
+      # no longer runs that template — correctly: they are re-decided here.
+      - name: Upload SARIF (OpenAPI scan, time-based templates) to Code Scanning
+        if: always() && hashFiles('openapi-time-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: openapi-time-results.sarif
+          category: nuclei-pr-openapi-time
 
       # The consumer of the signal. Without this the only channel for a
       # post-merge finding is a red run in the Actions tab — precisely the alarm
@@ -592,7 +1390,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const files = ['results.jsonl', 'openapi-results.jsonl'].filter(f => fs.existsSync(f));
+            const files = ['results.jsonl', 'openapi-results.jsonl', 'openapi-time-results.jsonl'].filter(f => fs.existsSync(f));
             if (files.length === 0) {
               core.setFailed('No results file produced — the scan did not run. This is a failure, not a clean result.');
               return;

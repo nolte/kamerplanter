@@ -18,6 +18,7 @@
 | Gattung | Thymus | `species.genus` |
 | Ordnung | Lamiales | `botanical_families.order` |
 | Wuchsform | subshrub <!-- KORREKTUR #680: an Seed-SSOT angeglichen (vorher shrub) --> | `species.growth_habit` |
+| Pflanzentyp | `herb` | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 | Blühstrategie (flowering strategy) | polycarpic (mehrjährig wiederholt blühend) | `lifecycle_configs.flowering_strategy` |

@@ -18,6 +18,7 @@
 | Gattung | Verbena | `species.genus` |
 | Ordnung | Lamiales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Lebenszyklus | perennial (botanisch kurzlebige/frostzarte Staude); in Mitteleuropa einjährig kultiviert | `lifecycle_configs.cycle_type` |
 | Blühstrategie (flowering strategy) | polycarpic (mehrjährig wiederholt blühend) | `lifecycle_configs.flowering_strategy` |

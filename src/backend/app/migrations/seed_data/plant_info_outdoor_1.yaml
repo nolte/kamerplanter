@@ -137,6 +137,7 @@ new_species:
     genus: Allium
     plant_category: outdoor_vegetable
     growth_habit: bulb_geophyte
+    kc_plant_type: vegetable_leafy
     root_type: bulbous
     harvest_pattern: single
     harvested_part: bulb
@@ -206,6 +207,7 @@ new_species:
     genus: Allium
     plant_category: outdoor_vegetable
     growth_habit: bulb_geophyte
+    kc_plant_type: vegetable_leafy
     root_type: bulbous
     harvest_pattern: single
     harvested_part: bulb
@@ -467,6 +469,7 @@ new_species:
     genus: Brassica
     plant_category: outdoor_vegetable
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: leaf
@@ -527,6 +530,7 @@ new_species:
     genus: Buxus
     plant_category: outdoor_ornamental
     growth_habit: shrub
+    kc_plant_type: shrub
     root_type: fibrous
     native_habitat: "Suedwesteuropa, Nordafrika, Westasien"
     hardiness_zones: ["5a", "5b", "6a", "6b", "7a", "7b", "8a", "8b", "9a"]
@@ -595,6 +599,7 @@ new_species:
     genus: Calendula
     plant_category: herb
     growth_habit: herb
+    kc_plant_type: herb
     root_type: taproot
     harvest_pattern: continuous
     harvested_part: flower
@@ -722,6 +727,7 @@ new_species:
     genus: Cornus
     plant_category: outdoor_ornamental
     growth_habit: shrub
+    kc_plant_type: shrub
     root_type: fibrous
     harvest_pattern: perennial
     harvested_part: fruit

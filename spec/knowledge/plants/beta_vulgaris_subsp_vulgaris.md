@@ -18,6 +18,7 @@
 | Gattung | Beta | `species.genus` |
 | Ordnung | Caryophyllales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `vegetable_root` | `species.kc_plant_type` |
 | Wurzeltyp | taproot (Ruebe = verdickte Pfahlwurzel + Hypokotyl) | `species.root_type` |
 | Lebenszyklus | biennial (wird als Einjaehrige kultiviert; Bluete im 2. Jahr nach Vernalisation) | `lifecycle_configs.cycle_type` |
 <!-- Quelle: growing-phase-auditor 2026-07 -->

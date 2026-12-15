@@ -18,6 +18,11 @@ from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_v
 #: The stored species a plant names, when its tenant may read it (own, global or granted), else ``null``.
 _READABLE_STORED_SPECIES = readable_or_null(doc_var="stored_species")
 
+#: The stored cultivar a row names, when its tenant may read it (own, global or granted), else ``null``. The row is
+#: the tenant's, the key on it is not proof of read access: a row written before the reference was verified (#948) may
+#: name another tenant's private cultivar (#3254).
+_READABLE_STORED_CULTIVAR = readable_or_null(doc_var="stored_cultivar")
+
 
 #: Every named-graph edge that can end at a plant — derived, so a relation registered later goes with the plant (#2560).
 _PLANT_EDGES = edges_touching(col.PLANT_INSTANCES)
@@ -487,8 +492,9 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
         up-front, so neither the list nor the task marker can ever span tenants (SEC-B4).
         The plant's ``species_key`` is a stored reference, not proof of read access: a row
         written before the reference was verified may name another tenant's private species
-        (#2082). Species and cultivar names are therefore joined only for a species the tenant
-        may read (:func:`~app.data_access.arango.tenant_scope.readable_or_null`); the location
+        (#2082), and its ``cultivar_key`` another tenant's private cultivar (#3254). Each name is
+        therefore joined only for a document the tenant may read
+        (:func:`~app.data_access.arango.tenant_scope.readable_or_null`); the location
         label is additionally gated on the same ``tenant_key`` (defence in
         depth), mirroring ``list_active_in_phase_definition``. ``@limit`` is a bound
         integer, never interpolated.
@@ -506,7 +512,12 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
           LET species = """
             + _READABLE_STORED_SPECIES
             + """
-          LET cultivar = species != null AND p.cultivar_key != null ? DOCUMENT(@cultivar_col, p.cultivar_key) : null
+          // The cultivar key is a stored reference as well (#3254): its name is joined only for a readable one.
+          LET stored_cultivar = species != null AND p.cultivar_key != null
+            ? DOCUMENT(@cultivar_col, p.cultivar_key) : null
+          LET cultivar = """
+            + _READABLE_STORED_CULTIVAR
+            + """
           LET phase = p.current_phase_key != null ? DOCUMENT(@phase_col, p.current_phase_key) : null
           // #488 FIX-02 (R5): resolve the phase-definition key for the card's phase
           // deep link. ``current_phase_key`` points at a ``PhaseSequenceEntry`` on the

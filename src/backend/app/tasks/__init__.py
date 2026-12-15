@@ -17,6 +17,7 @@ from celery.signals import (
     worker_shutting_down,
 )
 
+from app.common.dev_flag import warn_if_dev_conveniences_enabled
 from app.common.log_privacy import loggable_path, redact_text_in_flight
 from app.common.request_context import TELEMETRY_KEYS, current_request
 from app.config.constants import (
@@ -152,6 +153,8 @@ def _warn_worker_start_on_insecure_defaults(**_kwargs: object) -> None:
     """
     if not settings.allow_insecure_defaults:
         return
+    # #3246: the flag also opens the console adapter's links and loopback OIDC — with real secrets too.
+    warn_if_dev_conveniences_enabled()
     insecure = _worker_insecure_defaults()
     if insecure:
         structlog.get_logger().warning(
@@ -440,6 +443,7 @@ celery_app.conf.update(
     include=[
         "app.tasks.actuator_tasks",
         "app.tasks.adjacency",
+        "app.tasks.aggregate_refresh_tasks",
         "app.tasks.ai_tasks",
         "app.tasks.auth_tasks",
         "app.tasks.care_events_consistency",
@@ -716,6 +720,12 @@ if settings.inventree_enabled:
 if settings.timescaledb_enabled:
     celery_app.conf.beat_schedule["sensor-ingest-ha-5min"] = {
         "task": "app.tasks.sensor_ingestion_tasks.ingest_ha_readings",
+        "schedule": 300,
+    }
+    # #3243 — the aggregate refreshes a delete of readings recorded in the outbox (migration 004). A delete does
+    # not wait for its refresh; this catches it up, and retries one that failed. Idempotent per row.
+    celery_app.conf.beat_schedule["aggregate-refresh-catch-up-5min"] = {
+        "task": "app.tasks.aggregate_refresh_tasks.catch_up_aggregate_refreshes",
         "schedule": 300,
     }
 

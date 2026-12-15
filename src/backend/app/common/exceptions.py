@@ -778,7 +778,7 @@ class StepUpCodeUndeliverableError(KamerplanterError):
 
     The code was withdrawn and its issuance given back, so a retry after the
     operator fixed the mail setup is not held by the one-minute wait or the
-    hourly budget. Typically the console e-mail adapter outside ``debug`` or an
+    hourly budget. Typically the console e-mail adapter outside a development setup or an
     SMTP outage; the requester can only ask the operator.
     """
 

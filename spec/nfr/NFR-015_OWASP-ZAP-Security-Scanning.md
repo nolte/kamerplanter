@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: OWASP ZAP, ZAP Action (Baseline / Full / API), AjaxSpider, GitHub Actions, SARIF
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.3
+Version: 1.6
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, zap, owasp, ajax-spider, active-scan, passive-scan, api-scan, authenticated-scan, sarif, ci-gate]
@@ -19,6 +19,9 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows, tests/se
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.6 | 2026-12-13 | §4.1: Die Vorbedingung für den Einweg-Branch eines Fork-Scans ist genauer gefasst: `gh cache list --ref <ref>` zeigt vor dem Dispatch höchstens Einträge der Push-Läufe mit dem Code von `develop`, nicht „nichts“ — der Lauf von `backend-guards.yml`, den das Anlegen startet, kann einen setup-uv-Eintrag speichern, wenn der von `develop` verdrängt wurde (Nachtrag aus dem Review von #3291, #3273). |
+| 1.5 | 2026-12-13 | §4.1: Ein Dispatch-Scan mit Pull-Request-Nummer läuft nicht mehr auf `develop` oder einem Tag: Job-`if:` plus sichtbarer Abbruch, Aufruf mit `--ref <branch>` statt `--ref develop` (Betreiberentscheidung 2026-12-13, #3289). Bis dahin konnte Code aus dem Pull Request über das Cache-Token des Jobs Einträge im Actions-Cache-Scope von `develop` hinterlegen — abgeleitet, nicht gemessen. Veröffentlichung ohne Actions-Cache (NFR-014 §4.1). |
+| 1.4 | 2026-12-13 | §4.1: Ein per `workflow_dispatch` mit Pull-Request-Nummer gestarteter Scan meldet sich nicht mehr bei Docker Hub an — der Login-Schritt war mit `github.event.pull_request.head.repo.fork != true` gegated, in diesem Workflow ohne `pull_request`-Trigger immer wahr — und lehnt eine Nummer ab, die nicht nur aus Ziffern besteht (Betreiberentscheidung 2026-12-13, #3282). Festgehalten, dass diese Lane kein SARIF hochlädt und ein Dispatch-Scan kein Issue öffnet; Restpfad über das weiterhin referenzierte `DOCKERHUB_TOKEN` dokumentiert und akzeptiert. |
 | 1.3 | 2026-10-12 | §4.2: Rate-Limits im Scan-Stack (#2248). Der Merge-Scan lief gegen den `backend`-Dienst mit den Produktions-Budgets, und ZAP erschöpfte sie: der Wechsel zwischen der Antwort des Handlers und 429 mitten in einer Probe-Serie erzeugte ein falsches „SQL Injection“ (Regel 40018) auf `/privacy/email-change/revert`. `docker-compose.security.override.yml` hebt jetzt die Budgets der Routen an, die der anonyme Scan vor dem Limiter erreicht; die Anwendung und der Chart behalten ihre Werte. Klassifizierung jedes Limits durch `src/backend/tests/unit/guards/test_scan_stack_rate_limits.py`. |
 | 1.2 | 2026-09-03 | §4.3/§5.3: Scan-Budget der Nightly korrigiert. Das Beispiel trug `-T 60`, doch `-T` begrenzt in `zap-full-scan.py` nur den ZAP-Start und das Warten auf den Passiv-Scan — Spider und Active Scan liefen unbegrenzt, und 4 von 8 Nächten (2026-08-27 bis 09-02) endeten mit totem Runner statt Report. Jetzt: `-m 15` für beide Spider, `-T 15` für Start und Passiv-Scan-Wartezeit, Active-Scan-Grenze 60 min über `zap_hooks.py` (einziger Ort, an dem sie gesetzt werden kann), Job-Timeout (240 min, nicht 6 h — §5.3 korrigiert) bleibt das Ceiling; der Hook meldet nach den Scans den Active-Scan-Fortschritt, damit ein gekappter Scan nicht wie ein vollständiger aussieht. |
 | 1.1 | 2026-04-29 | Spec-Followup nach PR-#115-Review: §3.2 von einem klassischen Authentication-Script auf ein **HttpSender-Script** umgestellt (Bearer-Header für ALLE Folgerequests, JWT-Refresh bei 401). §3.3 um konkretes **Passive-Rule-Script-Skelett** für Cross-Tenant-Detection erweitert (extrahiert Tenant aus URL und JWT-Payload, raised High-Alert bei Mismatch). §5.1 Severity-Mapping auf striktes 1:1-Mapping ZAP→NFR-Modell mit expliziter Critical-Eskalations-Regel für Cross-Tenant. §4.1 Beschreibung: Baseline-Profil aktiviert AjaxSpider explizit auch passive (nicht erst im Full). §4.3 Replacer-Konfig in `zap-context.xml` zentralisiert statt CLI-Override. Drei Test-Identitäten als Pflicht-Pre-Deploy-Check ergänzt (dürfen nicht in Prod-DB-Snapshots auftauchen). §3.1 Domain-Korrektur: `@kamerplanter.test` (von Pydantic abgelehnt) → `@zap.kamerplanter.example`; Setup-Tooling unter `tests/security/zap-setup/` statt im Backend-Code; Pre-Deploy-Check als AQL-Daten-Prüfung formuliert. PR-#117-Review-Followup: §4.2 um zwei Pässe (auth + anonym) für Auth-Bypass-Detection erweitert (Findings-Logik-Tabelle, Out-of-Scope-Routen referenziert §3.4). §3.2 dokumentiert die Limitation, dass ZAP einen 401-Request nicht automatisch nach `refreshToken()` replay-t — Mitigation über erhöhte Test-Token-Lifetime und Pre-Auth via Setup-Skript. |
@@ -354,8 +357,81 @@ Checkout-Schritt löst daraus `refs/pull/<n>/merge` auf, gescannt wird also der
 Pre-Merge-Stand:
 
 ```bash
-gh workflow run security-zap-postmerge.yml --ref develop -f pull_request=<nummer>
+gh workflow run security-zap-postmerge.yml --ref <branch> -f pull_request=<nummer>
 ```
+
+**MUSS** (Betreiberentscheidung 2026-12-13, #3282): Ein so gestarteter Scan
+führt Code aus dem Pull Request aus — dessen Composite Action, `zap_gate.py`
+und Compose-Dateien. Deshalb gilt für ihn:
+
+- **Kein SARIF-Upload und kein Issue.** Diese Lane lädt kein SARIF hoch, auch
+  nicht bei `push` (die Entwürfe in §4.1 und §4.2 zeigen einen Upload, den der Workflow
+  nicht hat). Der Job `report-findings`, der Issues öffnet, läuft nur bei
+  `push`. Ein Dispatch-Scan zeigt sein Urteil über Rot/Grün des Laufs und das
+  Artefakt `zap-scan-reports-pr<n>-<sha>`. Die Nuclei-Schwester lud bis #3282
+  bei einem Dispatch SARIF hoch und ersetzte damit die Analyse von `develop`
+  (NFR-014 §4.1).
+- **Kein Docker-Hub-Login.** Der Login-Schritt läuft nur, wenn keine
+  Pull-Request-Nummer übergeben wurde (`if: github.event.inputs.pull_request
+  == ''`; bei `push` ist der Input `null` und gilt als leer). Vorher stand dort
+  `github.event.pull_request.head.repo.fork != true` — in einem Workflow ohne
+  `pull_request`-Trigger immer wahr, der Login lief also auch vor dem Checkout
+  des Pull Requests. Der Scan zieht seine Docker-Hub-Images jetzt anonym
+  (u. a. `curlimages/curl`; der ZAP-Scanner kommt von GHCR) — möglicherweise
+  ins anonyme Pull-Limit von Docker Hub laufend; nicht gemessen.
+- **Nur Ziffern als Nummer.** Der erste Schritt des Jobs lehnt eine nicht leere
+  Eingabe ab, die nicht `^[0-9]+$` entspricht, bevor der Checkout daraus eine
+  Ref baut.
+- **Nicht auf `develop` und nicht auf einem Tag** (Betreiberentscheidung
+  2026-12-13, #3289). Ein Lauf schreibt Actions-Cache-Einträge in den Scope der
+  Ref, von der er gestartet wurde; `workflow_dispatch` darf den Scope des
+  Default-Branch schreiben, und jede Ref liest diesen Scope (GitHub-Doku
+  „Dependency caching“, Abschnitte „Restrictions for accessing a cache“ und
+  „Cache access for low-trust workflow triggers“). Die Composite Action
+  `./.github/actions/ephemeral-stack` kommt aus dem ausgecheckten Pull Request
+  und kann jede Action einbinden, die das Cache-Token des Jobs erhält — etwa
+  `actions/cache/save`. Bei `--ref develop` konnte ein Pull Request so Einträge
+  hinterlegen, die `docker-publish.yml`, `release-publish.yml` und jedes
+  `setup-uv` mit Cache auf `develop` und in Pull Requests wiederherstellten.
+  Gemessen wurde das nicht; es folgt aus der dokumentierten Plattformregel und
+  dem Workflow-Code. Der Scan-Job trägt deshalb ein Job-`if:`, das einen
+  genannten Pull Request nur auf einem anderen Branch als dem Default-Branch
+  zulässt; der Job `refuse-default-branch-dispatch` macht den Abbruch als roten
+  Lauf sichtbar. Einen Cache, den ein anderer Branch schreibt, lesen nur Läufe
+  dieses Branches und Pull Requests mit ihm als Basis — darunter aber auch
+  Push-Läufe mit Secrets (`backend-guards.yml` läuft auf jedem Branch). Für den
+  Aufruf heißt das: `<branch>` ist der Head-Branch des Pull Requests, wenn er
+  in diesem Repository liegt (sein Autor bestimmt dort ohnehin, was läuft).
+  Für einen Fork ist es ein **frischer Einweg-Branch** `scan/pr-<nummer>-<suffix>`
+  von `develop`, mit neuem Suffix je Scan (`gh cache list --ref <ref>` zeigt vor
+  dem Dispatch höchstens Einträge der Push-Läufe mit dem Code von `develop` —
+  der Lauf von `backend-guards.yml`, den das Anlegen startet, kann einen
+  setup-uv-Eintrag speichern, wenn der von `develop` verdrängt wurde). Das
+  Anlegen ist ein Push und startet `backend-guards.yml`
+  und `build-static-tests.yaml` mit dem Code von `develop`: erst dispatchen,
+  wenn diese Läufe beendet sind, danach keinen Lauf auf dem Branch erneut
+  starten; am Ende zuerst die Caches löschen
+  (`gh cache delete --all --ref refs/heads/<branch>`), dann den Branch.
+  Nuclei und ZAP dürfen auf demselben Branch dispatcht werden. Code aus
+  einem Fork **darf nicht** auf einen Branch dieses Repositorys geschoben
+  werden. Der Dispatch verwendet die Workflow-Datei von `<branch>`: Ein Branch
+  oder Tag von vor #3289 trägt das Gate nicht — dieser Restpfad
+  (Bedienfehler mit `actions: write`) ist dokumentiert, nicht technisch
+  geschlossen.
+  `scripts/check_untrusted_checkout_permissions.py` (Regel
+  `untrusted-checkout-default-branch-cache`) erzwingt das Job-`if:`.
+
+> **Restpfad, bewusst akzeptiert (Betreiberentscheidung 2026-12-13, #3282) —
+> abgeleitet, nicht gemessen.** Das Überspringen des Login-Schritts entfernt,
+> was er hinterlassen hätte: den Eintrag in der Docker-Konfiguration des
+> Runners. Der Job referenziert `secrets.DOCKERHUB_TOKEN` aber weiterhin, und
+> der Runner kann den Wert jedes Secrets, das sein Job referenziert, erhalten,
+> bevor ein Schritt ausgewertet wird. Code aus dem Pull Request läuft auf
+> diesem Runner mit passwortlosem `sudo` und könnte den Wert grundsätzlich aus
+> dem Runner-Prozess lesen. Auslösen kann den Pfad nur, wer `actions: write`
+> hat. Ihn zu schließen hieße, den Pull-Request-Scan in einen Job zu legen,
+> der gar kein Secret referenziert — das wurde abgelehnt.
+> `scripts/check_untrusted_checkout_permissions.py` erzwingt das Überspringen.
 
 > **Warum kein Label-Trigger mehr (2026-09-20, Issue #1607).** Bis dahin stand
 > hier „Label `security-scan`". Das Label existierte in diesem Repository

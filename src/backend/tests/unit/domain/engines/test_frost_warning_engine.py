@@ -181,6 +181,57 @@ class TestEvaluateForecastFrostWarning:
         assert result["expected_date"] == TODAY + timedelta(days=1)
         assert result["source"] == "open-meteo"
 
+    # ── Issue #3258 / REQ-046 AC-10: only a forecast raises the early warning ──
+
+    @staticmethod
+    def _current_reading(day_offset: int, temp_min_c: float) -> WeatherForecast:
+        """A record as Home Assistant mode B (sensor mapping) stores it: one measured instant."""
+        return WeatherForecast(
+            site_key="site-1",
+            forecast_date=TODAY + timedelta(days=day_offset),
+            temp_min_c=temp_min_c,
+            source="ha_weather",
+            fetched_at=_FETCHED_AT,
+            data_kind="observed",
+            is_current_conditions=True,
+        )
+
+    def test_current_reading_below_threshold_never_predicts_frost(self):
+        # An instantaneous reading is not a daily minimum and the warning claims a forecast.
+        result = self._run([self._current_reading(0, -4.0)])
+        assert result["predicted"] is None
+
+    def test_site_with_only_a_current_reading_is_unknown_not_frost_free(self):
+        # A mild reading is no forecast either: the site has no forecast at all, so the honest
+        # answer is "unknown" — never "no frost expected".
+        result = self._run([self._current_reading(0, 12.0)])
+        assert result == {"predicted": None, "min_temp": None, "expected_date": None, "source": None}
+
+    def test_current_reading_one_day_ahead_is_ignored_too(self):
+        # East of UTC the local day of the reading runs ahead of the UTC ``today`` for a few hours.
+        result = self._run([self._current_reading(1, -4.0)])
+        assert result["predicted"] is None
+
+    def test_current_reading_does_not_outvote_a_mild_forecast(self):
+        result = self._run([self._current_reading(0, -4.0), _forecast(0, 6.0), _forecast(1, 7.0)])
+        assert result["predicted"] is False
+
+    def test_forecast_frost_still_wins_beside_a_mild_current_reading(self):
+        result = self._run([self._current_reading(0, 9.0), _forecast(1, -2.0)])
+        assert result["predicted"] is True
+        assert result["expected_date"] == TODAY + timedelta(days=1)
+        assert result["source"] == "open-meteo"
+
+    def test_current_flag_alone_excludes_a_record(self):
+        # The flag is what REQ-046 names; a record carrying it is excluded whatever its kind says.
+        flagged = _forecast(0, -4.0).model_copy(update={"is_current_conditions": True})
+        assert self._run([flagged])["predicted"] is None
+
+    def test_observed_kind_alone_excludes_a_record(self):
+        # ``observed`` is a measurement by definition — no forecast even without the flag.
+        observed = _forecast(0, -4.0).model_copy(update={"data_kind": "observed"})
+        assert self._run([observed])["predicted"] is None
+
 
 def _reading(metric_type: str, value, entity_id: str, **extra) -> dict:
     """One entry of the sensor-keyed live-state ``readings`` map."""

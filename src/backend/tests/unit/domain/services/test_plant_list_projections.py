@@ -13,9 +13,13 @@ import pytest
 from app.domain.services.plant_instance_service import PlantInstanceService
 
 
-def _service(run_repo: MagicMock | None = None) -> tuple[PlantInstanceService, MagicMock]:
+def _service(
+    run_repo: MagicMock | None = None, site_repo: MagicMock | None = None
+) -> tuple[PlantInstanceService, MagicMock]:
     plant_repo = MagicMock()
-    service = PlantInstanceService(plant_repo, MagicMock(), MagicMock(), MagicMock(), planting_run_repo=run_repo)
+    service = PlantInstanceService(
+        plant_repo, site_repo or MagicMock(), MagicMock(), MagicMock(), planting_run_repo=run_repo
+    )
     return service, plant_repo
 
 
@@ -58,3 +62,22 @@ def test_run_refs_without_a_run_repository_or_plants_are_empty() -> None:
     assert _service()[0].run_refs_for_plants(["p-1"], tenant_key="t-1") == {}
     assert service.run_refs_for_plants([], tenant_key="t-1") == {}
     run_repo.get_run_refs_for_plants.assert_not_called()
+
+
+def test_slot_refs_are_one_read_for_the_distinct_slots_of_the_page() -> None:
+    site_repo = MagicMock()
+    site_repo.get_slot_refs.return_value = {"s-1": {"slot_id": "A-01", "location_key": "loc-1"}}
+    service, _ = _service(site_repo=site_repo)
+
+    refs = service.slot_refs_for_plants(["s-2", "s-1", "s-1"], tenant_key="t-1")
+
+    assert refs == {"s-1": {"slot_id": "A-01", "location_key": "loc-1"}}
+    site_repo.get_slot_refs.assert_called_once_with(["s-1", "s-2"], tenant_key="t-1")
+
+
+def test_slot_refs_of_a_page_without_slots_read_nothing() -> None:
+    site_repo = MagicMock()
+    service, _ = _service(site_repo=site_repo)
+
+    assert service.slot_refs_for_plants([], tenant_key="t-1") == {}
+    site_repo.get_slot_refs.assert_not_called()

@@ -18,6 +18,7 @@
 | Gattung | Hedera | `species.genus` |
 | Ordnung | Apiales | `botanical_families.order` |
 | Wuchsform | vine | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Photosynthese-Typ (photosynthesis type) | c3 | `species.photosynthesis_type` | <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |

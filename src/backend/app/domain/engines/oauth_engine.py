@@ -318,7 +318,7 @@ def _checked_fetch_url(url: str, origin: str, *, what: str, issuer_url: str) -> 
     * ``"configured"`` — typed by the platform admin behind a step-up: the metadata / link-local
       rule only, a private address is theirs to choose (the same trust as ``issuer_url``);
     * ``"discovery"`` — the provider's own discovery document: a private address only on the
-      issuer's own host (or with ``DEBUG``), never the metadata address;
+      issuer's own host (no setting widens that, #3246), never the metadata address;
     * ``"known"`` — the built-in table of this module, constants nobody outside the code can
       change: the scheme rule only, no lookup.
 

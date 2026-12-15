@@ -536,7 +536,7 @@ export default function TaskDetailPage() {
       setActionLoading(true);
       const cloned = await taskApi.cloneTask(key);
       notification.success(t('pages.tasks.taskCloned'));
-      navigate(`/aufgaben/${cloned.key}`);
+      navigate(`/aufgaben/tasks/${cloned.key}`);
     } catch (err) {
       handleError(err);
     } finally {

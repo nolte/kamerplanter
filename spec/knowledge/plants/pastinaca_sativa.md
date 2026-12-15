@@ -18,6 +18,7 @@
 | Gattung | Pastinaca | `species.genus` |
 | Ordnung | Apiales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `vegetable_root` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | biennial | `lifecycle_configs.cycle_type` |
 <!-- Quelle: growing-phase-auditor 2026-07 -->

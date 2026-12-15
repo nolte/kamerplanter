@@ -18,6 +18,7 @@
 | Gattung | Brassica | `species.genus` |
 | Ordnung | Brassicales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ | c3 (Brassicaceae sind C3-Pflanzen) | `species.photosynthesis_type` |

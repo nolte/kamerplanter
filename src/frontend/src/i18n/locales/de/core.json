@@ -152,7 +152,7 @@
     },
     "ai_assistant": {
       "label": "KI-Assistent",
-      "description": "Chat-Assistent für Wissensfragen zur Pflanzenpflege, mit klar als KI gekennzeichneten Antworten."
+      "description": "Chat-Assistent für Wissensfragen zur Pflanzenpflege und symptombasierte KI-Diagnose, mit klar als KI gekennzeichneten Antworten."
     },
     "glossary": {
       "label": "Glossar",
@@ -327,6 +327,7 @@
     "pflanzen": "Pflanzen",
     "plantInstances": "Pflanzeninstanzen",
     "plantIdentification": "Pflanze erkennen",
+    "aiDiagnosis": "KI-Diagnose",
     "calculations": "Berechnungen",
     "durchlaeufe": "Durchläufe",
     "overwintering": "Überwinterung",

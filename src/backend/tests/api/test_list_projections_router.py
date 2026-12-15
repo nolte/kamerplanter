@@ -33,7 +33,7 @@ def _ctx() -> TenantContext:
     return TenantContext(tenant_key=TENANT_KEY, tenant_slug="own", user_key="u-1", role=TenantRole.VIEWER)
 
 
-def _plant(key: str) -> PlantInstance:
+def _plant(key: str, slot_key: str | None = None) -> PlantInstance:
     return PlantInstance(
         _key=key,
         instance_id=key.upper(),
@@ -41,6 +41,7 @@ def _plant(key: str) -> PlantInstance:
         planted_on=date(2026, 3, 1),
         tenant_key=TENANT_KEY,
         location_key="loc-1",
+        slot_key=slot_key,
     )
 
 
@@ -68,13 +69,14 @@ def _provide(double: MagicMock):
     return provider
 
 
-def _plant_service(*plants: PlantInstance, run_refs: dict | None = None) -> MagicMock:
+def _plant_service(*plants: PlantInstance, run_refs: dict | None = None, slot_refs: dict | None = None) -> MagicMock:
     service = MagicMock()
     service.list_plants_window.return_value = list(plants)
     service.resolve_phase_name.return_value = ""
     service.resolve_species.return_value = None
     service.resolve_cultivar.return_value = None
     service.run_refs_for_plants.return_value = run_refs or {}
+    service.slot_refs_for_plants.return_value = slot_refs or {}
     return service
 
 
@@ -117,6 +119,50 @@ class TestPlantListCarriesItsRuns:
 
         assert body["planting_runs"] is None
         service.run_refs_for_plants.assert_not_called()
+
+
+class TestPlantListCarriesItsSlots:
+    def test_each_row_names_its_slot_from_one_read_per_page(self) -> None:
+        service = _plant_service(
+            _plant("p-1", slot_key="s-1"),
+            _plant("p-2"),
+            _plant("p-3", slot_key="s-foreign"),
+            _plant("p-4", slot_key="s-1"),
+            # The service answers the tenant's slots only: the foreign key is absent from its answer.
+            slot_refs={"s-1": {"slot_id": "A-01", "location_key": "loc-9"}},
+        )
+
+        response = _client(plants=service).get(f"{PREFIX}/plant-instances")
+
+        assert response.status_code == 200, response.text
+        slots = {row["key"]: row["slot"] for row in response.json()}
+        assert slots == {
+            "p-1": {"slot_id": "A-01", "location_key": "loc-9"},
+            "p-2": None,
+            # A slot key the tenant's read does not answer labels as nothing; the key itself stays on the row.
+            "p-3": None,
+            "p-4": {"slot_id": "A-01", "location_key": "loc-9"},
+        }
+        # One resolution for the page, whatever the number of slots - the property the frontend relies on.
+        service.slot_refs_for_plants.assert_called_once_with(["s-1", "s-foreign", "s-1"], tenant_key=TENANT_KEY)
+
+    def test_the_cultivar_label_is_resolved_under_the_tenant(self) -> None:
+        plant = _plant("p-1")
+        plant.cultivar_key = "cv-1"
+        service = _plant_service(plant)
+
+        _client(plants=service).get(f"{PREFIX}/plant-instances")
+
+        service.resolve_cultivar.assert_called_once_with("cv-1", tenant_key=TENANT_KEY)
+
+    def test_the_single_plant_route_leaves_the_slot_unresolved(self) -> None:
+        service = _plant_service()
+        service.get_plant.return_value = _plant("p-1", slot_key="s-1")
+
+        body = _client(plants=service).get(f"{PREFIX}/plant-instances/p-1").json()
+
+        assert body["slot"] is None
+        service.slot_refs_for_plants.assert_not_called()
 
 
 class TestLocationFilters:

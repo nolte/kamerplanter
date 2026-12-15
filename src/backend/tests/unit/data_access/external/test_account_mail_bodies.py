@@ -105,11 +105,15 @@ def test_a_link_is_escaped_inside_its_attribute(smtp: SmtpEmailAdapter) -> None:
     assert "&quot;&gt;&lt;script&gt;" in html
 
 
-def test_the_console_adapter_logs_the_email_change_link_only_under_debug(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "debug", False)
+def test_the_console_adapter_logs_the_email_change_link_only_under_the_dev_flag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "debug", True)  # #3246: debug alone logs no link
+    monkeypatch.setattr(settings, "allow_insecure_defaults", False)
     with structlog.testing.capture_logs() as quiet:
         ConsoleEmailAdapter().send_email_change_email(RECIPIENT, TOKEN, FRONTEND)
-    monkeypatch.setattr(settings, "debug", True)
+    monkeypatch.setattr(settings, "debug", False)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", True)
     with structlog.testing.capture_logs() as loud:
         ConsoleEmailAdapter().send_email_change_email(RECIPIENT, TOKEN, FRONTEND)
 

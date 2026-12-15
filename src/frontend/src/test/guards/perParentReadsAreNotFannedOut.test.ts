@@ -10,6 +10,11 @@ import { describe, it, expect } from 'vitest';
  * site pages, three pickers read the locations of every site. Each was O(parents) requests for a set the server
  * answers in one paged read — `planting_runs` on the plant rows, `GET /locations/options`.
  *
+ * **Reads by key are the same class (#3015 remainder).** The plant list read `getSlot` once per slotted plant and
+ * `listCultivars` once per species to label rows that the list response can label itself (`slot`, `cultivar`). The
+ * single-entity readers of the entities a list row names (`getSlot`, `getSpecies`, `getCultivar`) are therefore on
+ * the list as well: a loop over rows that reads one of them per row is O(rows) requests.
+ *
  * **The rule.** Outside `src/api/`, a call of a per-parent reader inside an iteration — the callback of `.map(`,
  * `.forEach(` or `.flatMap(`, or the body of a `for`/`while` loop — is a finding. A loop that is bounded on purpose
  * goes on {@link BOUNDED_FAN_OUTS} with the reason.
@@ -37,6 +42,12 @@ const PER_PARENT_READERS: Record<string, string> = {
   listRunPlants: '`planting_runs` on the plant list rows (`GET /plant-instances`)',
   listBeds: '`listAllLocationOptions({ isBed: true })` (`GET /locations/options?is_bed=true`)',
   listLocations: '`listAllLocationOptions()` (`GET /locations/options`)',
+  // #3015 remainder: the plant list read one slot per slotted plant and the cultivars of every species. A read by
+  // key in a loop over rows is the same class as a read by parent in a loop over parents.
+  getSlot: '`slot` on the plant list rows (`GET /plant-instances`)',
+  listCultivars: '`cultivar` on the plant list rows (`GET /plant-instances`)',
+  getCultivar: '`cultivar` on the plant rows, or one `listCultivars(speciesKey)` for the species',
+  getSpecies: "`useCatalogue('species')`, or the `species` summary on the plant rows",
 };
 
 /** Fan-outs that stay, by file (path below `/src/`) and reader, each with why it is bounded. */
@@ -45,6 +56,18 @@ const BOUNDED_FAN_OUTS: Record<string, Record<string, string>> = {
     listRunPlants:
       "The plant count of each run assigned to this one location (a handful). A run's plants may stand at other " +
       'locations, so the count cannot come from the location-filtered plant list.',
+  },
+  'pages/durchlaeufe/PlantingRunDetailPage.tsx': {
+    getSpecies:
+      'One read per distinct species among the entries of this one run. The detail card shows fields of the full ' +
+      'species that no summary on the entry carries.',
+    getCultivar:
+      'One read per entry of this one run that names a cultivar. The detail card shows fields of the full cultivar.',
+  },
+  'features/gardenPlanner/planting/BedPlantingTab.tsx': {
+    getSpecies:
+      'One read per distinct species planted in this one bed, for its display name; the bed tab loads no ' +
+      'species catalogue.',
   },
 };
 
@@ -102,6 +125,9 @@ describe('per-parent reads are not fanned out (#3015 slice B)', () => {
       'await Promise.all(activeRuns.map(async (run) => { const p = await plantingRunApi.listRunPlants(run.key); }))',
       // historyApi: the beds of every site.
       'const perSite = await Promise.all(sites.map((site) => listBeds(site.key)));',
+      // PlantInstanceListPage (#3015 remainder): a slot per plant, the cultivars of every species.
+      '[...slotKeys].map((sk) => enrichmentLimiter.run(() => getSlot(sk), signal).catch(() => null))',
+      'const promises = [...speciesKeys].map((sk) => enrichmentLimiter.run(() => listCultivars(sk), signal));',
       // a loop body
       'for (const site of sites) { all.push(...(await siteApi.listLocations(site.key))); }',
       'sites.forEach((s) => { void listLocations(s.key); });',
@@ -114,6 +140,8 @@ describe('per-parent reads are not fanned out (#3015 slice B)', () => {
       "const s = '.map(listLocations(x))';",
       '// sites.map((s) => listLocations(s.key))',
       'readThrough(entry, () => listBeds(siteKey))',
+      // One slot beside another read is a single read, not a loop.
+      'Promise.all([getSlot(slotKey), listBedSlots(bedKey)])',
     ];
     for (const snippet of fine) expect(fanOutCalls(snippet)).toEqual([]);
   });

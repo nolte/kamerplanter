@@ -111,6 +111,10 @@ TENANT_AGNOSTIC_BEATS: dict[str, str] = {
     "ai.cleanup_expired_audit_log": _RETENTION,
     "ai.cleanup_expired_conversations": _RETENTION,
     "ai.knowledge_service_ingest": _GLOBAL + " (the shared knowledge base)",
+    "app.tasks.aggregate_refresh_tasks.catch_up_aggregate_refreshes": (
+        "rebuilds time ranges of the sensor aggregates for every tenant at once, never one tenant's rows; it "
+        "finishes deletes (#3243), which must complete in any tenant state"
+    ),
     "app.tasks.actuator_tasks.expire_manual_overrides": (
         "a deadline, not processing: an override past its expiry is over in every state, so a "
         "reactivated tenant does not get back an override its user set to end"

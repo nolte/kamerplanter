@@ -55,7 +55,7 @@ from app.data_access.arango.slot_rules_fence import (
     require_fence,
     take_slot_rules,
 )
-from app.data_access.arango.tenant_scope import tenant_union_with_grants_predicate
+from app.data_access.arango.tenant_scope import readable_or_null, tenant_union_with_grants_predicate
 from app.data_access.arango.transactions import StreamTransaction, TransactionCollection, stream_transaction
 from app.data_access.arango.watering_queries import last_waterings
 from app.domain.calculators.overdue_calculator import start_of_utc_day
@@ -135,6 +135,11 @@ def _slot_read_binds(
         "slot_keys": sorted(set(slot_keys)) if slot_keys is not None else None,
     }
 
+
+#: The stored species a plant names, when its tenant may read it (own, global or granted), else ``null`` (#3274). A
+#: legacy plant may name another tenant's private species; its lifecycle's photoperiod type and critical day length and
+#: its phases' requirement profiles must not reach this tenant's tent rules. The query binds ``@tenant_key`` itself.
+_READABLE_STORED_SPECIES = readable_or_null(doc_var="stored_species")
 
 _OPEN_TASK_STATUSES = ("pending", "in_progress")
 
@@ -888,7 +893,7 @@ class ArangoGardenPlanRepository(IGardenPlanRepository):
         cursor = cast(
             "Cursor",
             self._db.aql.execute(
-                """
+                f"""
                 LET location_slots = (
                     FOR s IN @@slots
                         FILTER s.location_key == @location
@@ -911,8 +916,14 @@ class ArangoGardenPlanRepository(IGardenPlanRepository):
                     // A legacy growth phase is the plant's own key: the id wins. A sequence entry carries no growth
                     // phase id, only its definition's name - bridged to the growth phase of that name in the
                     // species' lifecycle, and only when exactly one matches. Two or none: unknown, never guessed.
-                    LET candidates = (legacy != null OR phase_code == null) ? [] : (
-                        FOR lifecycle IN 1..1 OUTBOUND CONCAT(@species, "/", p.species_key) @@has_lifecycle
+                    // The stored species key is not proof of read access (#3274): a legacy plant may name another
+                    // tenant's private species. Both lifecycle walks start from the gated document, never the key.
+                    LET stored_species = (p.species_key == null OR p.species_key == "")
+                        ? null
+                        : DOCUMENT(@species, p.species_key)
+                    LET species = {_READABLE_STORED_SPECIES}
+                    LET candidates = (legacy != null OR phase_code == null OR species == null) ? [] : (
+                        FOR lifecycle IN 1..1 OUTBOUND species @@has_lifecycle
                             FOR candidate IN 1..1 OUTBOUND lifecycle @@consists_of
                                 FILTER candidate.name == phase_code
                                 LIMIT 2
@@ -921,8 +932,8 @@ class ArangoGardenPlanRepository(IGardenPlanRepository):
                     LET growth_phase = legacy != null ? legacy : (LENGTH(candidates) == 1 ? candidates[0] : null)
                     // The species' photoperiod type (#2857): day-neutral plants leave the conflict, short-day ones
                     // in flowering are checked for a long-day profile.
-                    LET species_lifecycle = (p.species_key == null OR p.species_key == "") ? null : FIRST(
-                        FOR lc IN 1..1 OUTBOUND CONCAT(@species, "/", p.species_key) @@has_lifecycle
+                    LET species_lifecycle = species == null ? null : FIRST(
+                        FOR lc IN 1..1 OUTBOUND species @@has_lifecycle
                             SORT lc._key ASC
                             LIMIT 1
                             RETURN lc
@@ -933,7 +944,7 @@ class ArangoGardenPlanRepository(IGardenPlanRepository):
                             LIMIT 1
                             RETURN requirement
                     )
-                    RETURN {
+                    RETURN {{
                         plant_key: p._key,
                         display_name: p.plant_name || p.instance_id || p._key,
                         phase_code: phase_code,
@@ -954,7 +965,7 @@ class ArangoGardenPlanRepository(IGardenPlanRepository):
                         critical_day_length_hours: species_lifecycle == null
                             ? null
                             : species_lifecycle.critical_day_length_hours
-                    }
+                    }}
                 """,
                 bind_vars=bind_vars,
             ),

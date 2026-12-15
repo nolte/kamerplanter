@@ -418,7 +418,7 @@ def create_email_invitation(
 
     **Delivery is reported, not assumed (#2162).** The invitation is stored first; ``delivered`` says
     whether the mail left. ``false`` (no mail adapter that delivers, the console adapter outside
-    debug, a refusing or unreachable mail service) still answers 201: the invitation exists and
+    a development setup, a refusing or unreachable mail service) still answers 201: the invitation exists and
     ``accept_url`` is what the inviter passes on themselves - only the invited, proven address can
     accept it (#2115).
 

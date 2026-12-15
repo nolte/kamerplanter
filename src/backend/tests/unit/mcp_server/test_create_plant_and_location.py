@@ -167,7 +167,13 @@ def test_create_location_takes_what_the_rest_create_body_takes():
     """Besides the plan fields of the geometry path (#2776), the tool is ``POST /locations``: no field more."""
     call_fields = {"tenant", "dry_run", "idempotency_key"}
     plan_fields = {"geometry", "height_m", "description", "sun_exposure"}
-    assert set(CreateLocation.Input.model_fields) - call_fields - plan_fields == set(LocationCreate.model_fields)
+    # ``rain_exposed`` is a lead-only setting (REQ-037 v1.6, F-29): the tool calls the service without a role, so
+    # the lead gate (``require_lead_to_change``) would refuse any value it set. The tool deliberately does not take it.
+    lead_only_fields = {"rain_exposed"}
+    assert "rain_exposed" not in CreateLocation.Input.model_fields
+    assert set(CreateLocation.Input.model_fields) - call_fields - plan_fields == (
+        set(LocationCreate.model_fields) - lead_only_fields
+    )
 
 
 # ── create_location ───────────────────────────────────────────────────────────

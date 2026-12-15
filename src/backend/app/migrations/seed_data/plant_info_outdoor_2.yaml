@@ -364,6 +364,7 @@ new_species:
     genus: Forsythia
     plant_category: outdoor_ornamental
     growth_habit: shrub
+    kc_plant_type: shrub
     root_type: fibrous
     hardiness_zones: [4a, 4b, 5a, 5b, 6a, 6b, 7a, 7b, 8a, 8b]
     native_habitat: "Hybride (F. suspensa x F. viridissima); Ostasien"
@@ -634,6 +635,7 @@ new_species:
     genus: Hydrangea
     plant_category: outdoor_ornamental
     growth_habit: shrub
+    kc_plant_type: shrub
     root_type: fibrous
     hardiness_zones: [5b, 6a, 6b, 7a, 7b, 8a, 8b, 9a]
     native_habitat: "Japan"
@@ -686,6 +688,7 @@ new_species:
     genus: Ligustrum
     plant_category: outdoor_ornamental
     growth_habit: shrub
+    kc_plant_type: shrub
     root_type: fibrous
     hardiness_zones: [4a, 4b, 5a, 5b, 6a, 6b, 7a, 7b, 8a, 8b]
     native_habitat: "Europa, Nordafrika, Westasien"
@@ -843,6 +846,7 @@ new_species:
     genus: Rhododendron
     plant_category: outdoor_ornamental
     growth_habit: shrub
+    kc_plant_type: shrub
     root_type: fibrous
     hardiness_zones: [4a, 4b, 5a, 5b, 6a, 6b, 7a, 7b, 8a, 8b]
     native_habitat: "Asien (Himalaya, China), Amerika, Europa"
@@ -899,6 +903,7 @@ new_species:
     genus: Rosa
     plant_category: outdoor_ornamental
     growth_habit: shrub
+    kc_plant_type: shrub
     root_type: fibrous
     hardiness_zones: [3a, 3b, 4a, 4b, 5a, 5b, 6a, 6b, 7a, 7b, 8a, 8b, 9a, 9b]
     native_habitat: "Nordhalbkugel (Europa, Asien, Nordamerika)"
@@ -958,6 +963,7 @@ new_species:
     genus: Syringa
     plant_category: outdoor_ornamental
     growth_habit: shrub
+    kc_plant_type: shrub
     root_type: fibrous
     hardiness_zones: [3a, 3b, 4a, 4b, 5a, 5b, 6a, 6b, 7a, 7b]
     native_habitat: "Balkanhalbinsel (Suedosteuropa)"
@@ -1014,6 +1020,7 @@ new_species:
     genus: Viburnum
     plant_category: outdoor_ornamental
     growth_habit: shrub
+    kc_plant_type: shrub
     root_type: fibrous
     hardiness_zones: [3a, 3b, 4a, 4b, 5a, 5b, 6a, 6b, 7a, 7b, 8a, 8b]
     native_habitat: "Europa, Nordafrika, Zentralasien"
@@ -1066,6 +1073,7 @@ new_species:
     genus: Weigela
     plant_category: outdoor_ornamental
     growth_habit: shrub
+    kc_plant_type: shrub
     root_type: fibrous
     hardiness_zones: [4a, 4b, 5a, 5b, 6a, 6b, 7a, 7b, 8a, 8b, 9a, 9b]
     native_habitat: "China, Korea, Japan"
@@ -1117,6 +1125,7 @@ new_species:
     genus: Malus
     plant_category: outdoor_vegetable
     growth_habit: tree
+    kc_plant_type: tree
     root_type: fibrous
     harvest_pattern: perennial
     harvested_part: fruit
@@ -1172,6 +1181,7 @@ new_species:
     genus: Prunus
     plant_category: outdoor_vegetable
     growth_habit: tree
+    kc_plant_type: tree
     root_type: taproot
     harvest_pattern: perennial
     harvested_part: fruit
@@ -1226,6 +1236,7 @@ new_species:
     genus: Prunus
     plant_category: outdoor_vegetable
     growth_habit: tree
+    kc_plant_type: tree
     root_type: fibrous
     harvest_pattern: perennial
     harvested_part: fruit
@@ -1281,6 +1292,7 @@ new_species:
     genus: Pyrus
     plant_category: outdoor_vegetable
     growth_habit: tree
+    kc_plant_type: tree
     root_type: taproot
     harvest_pattern: perennial
     harvested_part: fruit
@@ -1341,6 +1353,7 @@ new_species:
     genus: Ribes
     plant_category: outdoor_vegetable
     growth_habit: shrub
+    kc_plant_type: berry
     root_type: fibrous
     harvest_pattern: perennial
     harvested_part: fruit
@@ -1398,6 +1411,7 @@ new_species:
     genus: Ribes
     plant_category: outdoor_vegetable
     growth_habit: shrub
+    kc_plant_type: berry
     root_type: fibrous
     harvest_pattern: perennial
     harvested_part: fruit
@@ -1454,6 +1468,7 @@ new_species:
     genus: Rubus
     plant_category: outdoor_vegetable
     growth_habit: shrub
+    kc_plant_type: berry
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: fruit
@@ -1512,6 +1527,7 @@ new_species:
     genus: Rubus
     plant_category: outdoor_vegetable
     growth_habit: shrub
+    kc_plant_type: berry
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: fruit
@@ -1566,6 +1582,7 @@ new_species:
     genus: Sambucus
     plant_category: outdoor_vegetable
     growth_habit: shrub
+    kc_plant_type: berry
     root_type: fibrous
     harvest_pattern: perennial
     harvested_part: fruit
@@ -1622,6 +1639,7 @@ new_species:
     genus: Vaccinium
     plant_category: outdoor_vegetable
     growth_habit: shrub
+    kc_plant_type: berry
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: fruit
@@ -1750,6 +1768,7 @@ new_species:
     genus: Levisticum
     plant_category: herb
     growth_habit: herb
+    kc_plant_type: herb
     root_type: taproot
     harvest_pattern: continuous
     harvested_part: leaf
@@ -1821,6 +1840,7 @@ new_species:
     genus: Melissa
     plant_category: herb
     growth_habit: herb
+    kc_plant_type: herb
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: leaf
@@ -1890,6 +1910,7 @@ new_species:
     genus: Origanum
     plant_category: herb
     growth_habit: subshrub
+    kc_plant_type: herb
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: leaf
@@ -1955,6 +1976,7 @@ new_species:
     genus: Satureja
     plant_category: herb
     growth_habit: herb
+    kc_plant_type: herb
     root_type: taproot
     harvest_pattern: continuous
     harvested_part: leaf
@@ -2020,6 +2042,7 @@ new_species:
     genus: Pastinaca
     plant_category: outdoor_vegetable
     growth_habit: herb
+    kc_plant_type: vegetable_root
     root_type: taproot
     harvest_pattern: single
     harvested_part: root
@@ -2149,6 +2172,7 @@ new_species:
     genus: Spinacia
     plant_category: outdoor_vegetable
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: taproot
     harvest_pattern: single
     harvested_part: leaf
@@ -2221,6 +2245,7 @@ new_species:
     genus: Lupinus
     plant_category: outdoor_vegetable
     growth_habit: herb
+    kc_plant_type: green_manure
     root_type: taproot
     hardiness_zones: [3a, 3b, 4a, 4b, 5a, 5b, 6a, 6b, 7a, 7b, 8a]
     native_habitat: "Westliches Nordamerika"
@@ -2283,6 +2308,7 @@ new_species:
     genus: Medicago
     plant_category: outdoor_vegetable
     growth_habit: herb
+    kc_plant_type: green_manure
     root_type: taproot
     hardiness_zones: [3a, 3b, 4a, 4b, 5a, 5b, 6a, 6b, 7a, 7b, 8a, 8b, 9a, 9b]
     native_habitat: "Vorderasien, Kaukasus"
@@ -2346,6 +2372,7 @@ new_species:
     genus: Phacelia
     plant_category: outdoor_vegetable
     growth_habit: herb
+    kc_plant_type: green_manure
     root_type: fibrous
     hardiness_zones: [2a, 2b, 3a, 3b, 4a, 4b, 5a, 5b, 6a, 6b, 7a, 7b, 8a, 8b, 9a, 9b]
     native_habitat: "Suedwestliches Nordamerika (Kalifornien, Mexiko)"
@@ -2402,6 +2429,7 @@ new_species:
     genus: Sinapis
     plant_category: outdoor_vegetable
     growth_habit: herb
+    kc_plant_type: green_manure
     root_type: taproot
     hardiness_zones: [2a, 2b, 3a, 3b, 4a, 4b, 5a, 5b, 6a, 6b, 7a, 7b, 8a, 8b, 9a, 9b]
     native_habitat: "Mittelmeer, Vorderasien"
@@ -2524,6 +2552,7 @@ new_species:
     genus: Tropaeolum
     plant_category: herb
     growth_habit: herb
+    kc_plant_type: herb
     root_type: fibrous
     # A1 backfill (#453 WP-10): edible herb, daily cut-and-come-again harvest of
     # leaves/flowers/buds over the season (Steckbrief §Ernte: "Blüten, Knospen, Blätter täglich").

@@ -495,6 +495,10 @@ class EnvironmentSnapshotService:
         for record in records:
             if not record.is_current_conditions:
                 continue
+            # F-28 acceptance-7: a measurement that carries only rain says nothing about
+            # temperature or humidity and must not outrank a record that does.
+            if record.temp_max_c is None and record.temp_min_c is None and record.humidity_percent is None:
+                continue
             fetched = ensure_aware_utc(record.fetched_at)
             if fetched is None or now - fetched > max_age:
                 continue

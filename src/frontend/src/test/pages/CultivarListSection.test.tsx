@@ -1,6 +1,6 @@
 import { screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import i18n from 'i18next';
 import CultivarListSection from '@/pages/stammdaten/CultivarListSection';
@@ -221,6 +221,37 @@ describe('CultivarListSection', () => {
       await screen.findByText('Sungold');
       expect(screen.getByText(i18n.t('common.actions'))).toBeInTheDocument();
       expect(screen.getByTestId('cultivar-delete-cv-1')).toBeInTheDocument();
+    });
+
+    it('puts the mobile delete action beside the card link, not inside it (#3276)', async () => {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockReturnValue({
+          matches: true,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+        } as unknown as MediaQueryList),
+      );
+      try {
+        server.use(
+          http.get(CULTIVARS_URL, () =>
+            HttpResponse.json([makeCultivar({ key: 'cv-1', name: 'Sungold' })]),
+          ),
+        );
+        renderWithProviders(<CultivarListSection speciesKey="sp-1" />, {
+          store: storeWithRole('lead'),
+        });
+
+        const card = (await screen.findByText('Sungold')).closest('[data-testid="data-table-row"]') as HTMLElement;
+        expect(card).toHaveAttribute('role', 'link');
+        const remove = screen.getByTestId('cultivar-delete-cv-1');
+        expect(card).not.toContainElement(remove);
+        expect(card.querySelector('button')).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 

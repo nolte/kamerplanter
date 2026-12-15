@@ -85,7 +85,7 @@ def test_the_stored_invitation_is_mailed_with_its_own_link() -> None:
 @pytest.mark.parametrize(
     "failure",
     [
-        EmailUndeliverableError("console outside debug"),
+        EmailUndeliverableError("console without the dev flag"),
         NotImplementedError(),
         OSError("smtp down"),
         # Review S-1: smtplib refuses a non-ASCII recipient with a UnicodeEncodeError, not an OSError.

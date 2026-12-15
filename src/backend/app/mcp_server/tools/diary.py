@@ -227,7 +227,8 @@ def _cultivar_name(ctx: ToolContext, cultivar_key: str | None) -> str | None:
     if not cultivar_key:
         return None
     try:
-        return getattr(ctx.species_service.get_cultivar(cultivar_key), "name", None)
+        # Under the acting tenant, as the species name above: a stored key is no proof of read access (#3254).
+        return getattr(ctx.species_service.get_cultivar(cultivar_key, tenant_key=ctx.tenant_key), "name", None)
     except KamerplanterError:
         return None
 

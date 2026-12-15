@@ -113,3 +113,20 @@ class RefreshReach(BaseModel):
 
     hourly: datetime | None
     daily: datetime | None
+
+
+class PendingRefreshRun(BaseModel):
+    """What one catch-up run did with the aggregate refreshes deletes left pending (#3243).
+
+    ``refreshed``: rows whose hourly and daily windows were both refreshed and which are gone now. ``failed``: rows
+    a refresh failed on — kept with their windows, one more attempt and the error, for the next run. A row another
+    worker holds is neither: that worker reports it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    refreshed: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    #: The run stopped because the readings write lock was taken — a tenant import was writing readings, or another
+    #: worker was refreshing a row of the outbox; the rows it did not reach wait for the next run.
+    deferred: bool = False

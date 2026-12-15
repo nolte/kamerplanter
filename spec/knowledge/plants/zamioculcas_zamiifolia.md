@@ -18,6 +18,7 @@
 | Gattung | Zamioculcas | `species.genus` |
 | Ordnung | Alismatales | `botanical_families.order` |
 | Wuchsform | succulent | `species.growth_habit` | <!-- A4 (#453 WP-10): CAM-Sukkulente mit sukkulenten Rhizomen/Knollen, war zuvor `herb` -->
+| Pflanzentyp | — | `species.kc_plant_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ (photosynthesis type) | cam (fakultatives, schwaches CAM — bei Trockenstress hochreguliert) | `species.photosynthesis_type` |
 | GDD-Basistemperatur (base temp, °C) | 10 (wärmeliebende tropische Art; Wachstumsstillstand und Kälteschäden unterhalb ~10 °C / 50 °F) | `species.base_temp` |

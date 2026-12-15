@@ -18,6 +18,7 @@
 | Gattung | Allium | `species.genus` |
 | Ordnung | Asparagales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Lebenszyklus | biennial (wird als Einjaehrige kultiviert; Bluete im 2. Jahr nach Vernalisation) | `lifecycle_configs.cycle_type` |
 | Photoperiode | day_neutral (tagneutral -- das Schaft-/Blattwachstum ist nicht tageslaengenabhaengig; der Tageslaengeneinfluss auf das Schossen ist nur quantitativ: Langtage NACH der Vernalisation foerdern die Bluete im 2. Jahr) | `lifecycle_configs.photoperiod_type` |

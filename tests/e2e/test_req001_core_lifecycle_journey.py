@@ -214,7 +214,12 @@ class TestCoreJourneyEditPlantInstance:
             "Plant instance edit tab with new display name",
         )
         plant_detail.submit_edit()
-        plant_detail.wait_for_loading_complete()
+        # The save re-fetches the plant and re-renders the title from the
+        # server's value: seeing the new name proves the PUT landed. Reloading
+        # earlier raced the request and could GET the old name.
+        plant_detail.wait_for_display_name(
+            new_name, f"TC-REQ-001-J081 after save for plant '{instance_id}'"
+        )
 
         # Reload the detail page to prove the change persisted server-side.
         plant_detail.open(key)
@@ -222,7 +227,8 @@ class TestCoreJourneyEditPlantInstance:
             "TC-REQ-001-J081_after-reload",
             "Plant instance detail page after reload showing new name",
         )
-        assert new_name in plant_detail.get_body_text(), (
-            f"TC-REQ-001-J081 FAIL: Expected display name '{new_name}' to persist "
-            f"after reload for plant '{instance_id}'"
+        plant_detail.wait_for_display_name(
+            new_name,
+            f"TC-REQ-001-J081 FAIL: display name did not persist after reload "
+            f"for plant '{instance_id}'",
         )

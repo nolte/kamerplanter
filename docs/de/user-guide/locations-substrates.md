@@ -210,6 +210,16 @@ Die Frostexposition einer Location bestimmt sowohl, ob Pflanzen an dieser Locati
 !!! tip "Übersteuerung jederzeit rückgängig machen"
     Du kannst beim Bearbeiten einer Location jederzeit zwischen allen drei Optionen wechseln — auch zurück auf **„Vom Standort erben"**. Das entfernt die Übersteuerung vollständig; die Location übernimmt danach wieder automatisch die Einstufung des übergeordneten Site-Typs.
 
+### Bodenwasser und Regen einstellen {#bodenwasser-und-regen-einstellen}
+
+Kamerplanter rechnet den Gießbedarf von Freiland-Beeten über einen Bodenwasser-Speicher (siehe [Gießprotokoll: Bodenwasser-Bilanz](watering-log.md#bodenwasser-bilanz)). Zwei Einstellungen steuern das, und **nur die Leitung** kann sie ändern. Alle anderen Mitglieder sehen sie nur lesend.
+
+- **Speicherfähigkeit des Bodens (Standardwert)** im Formular des Standorts (beim Anlegen und auf der Detailseite): die nutzbare Wassermenge, die der Boden je Dezimeter Wurzeltiefe für Pflanzen verfügbar hält, zwischen 1 und 30 mm je dm. Der Wert gilt für alle Beete des Standorts, für die weder Substrat noch Bodenart einen Wert liefern. Es gibt **keine Vorgabe**; ohne Wert rechnet Kamerplanter dort die Tagesbilanz ohne Bodenspeicher. Du kannst den Wert jederzeit wieder leeren.
+- **Regen zählt hier** im Formular eines Orts: Ob gemessener und vorhergesagter Regen den Gießbedarf dieses Orts senkt. Die Vorgabe richtet sich nach dem Standorttyp: Im Freiland zählt Regen, im Gewächshaus und auf dem Balkon nicht. Das Formular zeigt dir diese Vorgabe an. Wählst du **Nein – Regen zählt nicht**, zählt Regen an diesem Ort nicht, etwa für ein Frühbeet im Freiland; wählst du **Ja – Regen zählt**, zählt er, etwa für einen offenen Balkon ohne Dach. Wählst du wieder **Vorgabe des Standorttyps**, entfällt die Überschreibung.
+
+!!! tip "Frühbeet im Freiland"
+    Ein Frühbeet auf einem Freiland-Standort bekommt Regen angerechnet, bis die Leitung bei diesem Ort **Regen zählt hier** auf **Nein – Regen zählt nicht** stellt.
+
 ### Slot innerhalb einer Location anlegen
 
 1. Öffne eine Location durch Klick auf ihren Namen im Baum.

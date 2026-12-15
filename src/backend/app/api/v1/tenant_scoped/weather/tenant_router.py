@@ -26,6 +26,7 @@ from app.api.v1.tenant_scoped.weather.schemas import (
     WeatherSourceEntryRequest,
     WeatherSourceEntryResponse,
     WeatherSourceHaConfigResponse,
+    WeatherSourceHintResponse,
     WeatherSourcePublicConfigResponse,
     WeatherTestPreviewItem,
     WeatherTestResponse,
@@ -47,6 +48,7 @@ from app.domain.models.weather import (
 from app.domain.services.sensor_service import SensorService
 from app.domain.services.weather_source_service import (
     AvailableWeatherSources,
+    WeatherSourceHint,
     WeatherSourceService,
     WeatherTestResult,
 )
@@ -57,7 +59,7 @@ router = APIRouter(tags=["weather"], responses=NOT_FOUND_RESPONSE)
 # ── Response mapping (masking happens here — no secret ever leaves) ────────
 
 
-def _entry_response(entry: WeatherSourceEntry) -> WeatherSourceEntryResponse:
+def _entry_response(entry: WeatherSourceEntry, ungranted_fields: list[str] | None = None) -> WeatherSourceEntryResponse:
     public_config = None
     ha_config = None
     if isinstance(entry.config, WeatherSourcePublicConfig):
@@ -73,6 +75,7 @@ def _entry_response(entry: WeatherSourceEntry) -> WeatherSourceEntryResponse:
             mode=entry.config.mode,
             weather_entity_id=entry.config.weather_entity_id,
             sensor_mapping=mapping,
+            ungranted_fields=ungranted_fields or [],
         )
     return WeatherSourceEntryResponse(
         source_name=entry.source_name,
@@ -83,15 +86,26 @@ def _entry_response(entry: WeatherSourceEntry) -> WeatherSourceEntryResponse:
     )
 
 
-def _config_response(site_key: str, config: WeatherSourceConfig | None) -> WeatherSourceConfigResponse:
+def _config_response(
+    site_key: str,
+    config: WeatherSourceConfig | None,
+    *,
+    ungranted: list[list[str]] | None = None,
+    hints: list[WeatherSourceHint] | None = None,
+) -> WeatherSourceConfigResponse:
     if config is None:
         return WeatherSourceConfigResponse(site_key=site_key, enabled=True, sources=[])
+    per_entry = ungranted or []
     return WeatherSourceConfigResponse(
         site_key=config.site_key,
         enabled=config.enabled,
-        sources=[_entry_response(entry) for entry in config.sources],
+        sources=[
+            _entry_response(entry, per_entry[index] if index < len(per_entry) else None)
+            for index, entry in enumerate(config.sources)
+        ],
         updated_at=config.updated_at,
         updated_by=config.updated_by,
+        hints=[WeatherSourceHintResponse(**hint.model_dump()) for hint in hints or []],
     )
 
 
@@ -136,9 +150,13 @@ def get_weather_source(
     ctx: TenantContext = Depends(get_current_tenant),
     service: WeatherSourceService = Depends(get_weather_source_service),
 ):
-    """Read the site's weather-source configuration (masked, AC-8)."""
+    """Read the site's weather-source configuration (masked, AC-8).
+
+    Each Home Assistant entry names its bound fields without a grant (``ungranted_fields``,
+    "Freigabe fehlt", F-28 acceptance-9).
+    """
     config = service.get_config(site_key, ctx.tenant_key)
-    return _config_response(site_key, config)
+    return _config_response(site_key, config, ungranted=service.ungranted_ha_fields(config))
 
 
 @router.put("/sites/{site_key}/weather-source", response_model=WeatherSourceConfigResponse)
@@ -154,7 +172,9 @@ def put_weather_source(
     it but do not change it (REQ-049 §2.10, #2181).
     """
     saved = service.save_config(site_key, ctx.tenant_key, ctx.user_key, body)
-    return _config_response(site_key, saved)
+    return _config_response(
+        site_key, saved.config, ungranted=service.ungranted_ha_fields(saved.config), hints=saved.hints
+    )
 
 
 @router.get("/sites/{site_key}/weather-forecast", response_model=SiteWeatherForecastResponse)
@@ -176,7 +196,9 @@ def get_site_weather_forecast(
     endpoints — defense-in-depth on top of the tenant-scoped service read (R10).
     """
     service.verify_site_owned(site_key, ctx.tenant_key)
-    result = sensor_service.get_site_weather_forecast(site_key, ctx.tenant_key)
+    # F-28: one row per day, chosen along the site's enabled sources.
+    source_priority = service.active_source_priority(site_key, ctx.tenant_key)
+    result = sensor_service.get_site_weather_forecast(site_key, ctx.tenant_key, source_priority=source_priority)
     return SiteWeatherForecastResponse(**result)
 
 

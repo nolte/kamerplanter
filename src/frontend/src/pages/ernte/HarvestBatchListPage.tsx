@@ -158,7 +158,7 @@ export default function HarvestBatchListPage() {
         columns={columns}
         rows={batches}
         loading={loading}
-        getRowHref={(r) => `/ernte/${r.key}`}
+        getRowHref={(r) => `/ernte/batches/${r.key}`}
         getRowKey={(r) => r.key}
         emptyActionLabel={t('pages.harvest.create')}
         onEmptyAction={() => setCreateOpen(true)}

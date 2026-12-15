@@ -153,6 +153,9 @@ class FakeForecasts(IWeatherForecastRepository):
         self.calls.append((site_key, tenant_key))
         return self.forecasts
 
+    def set_precipitation(self, **_kwargs: object) -> WeatherForecast:
+        raise AssertionError("read only")
+
 
 def _frost_night(temp_min: float | None = -2.0, *, days_ahead: int = 0) -> WeatherForecast:
     return WeatherForecast(

@@ -122,11 +122,12 @@ def test_the_schedule_read_covers_the_flagged_beats_too() -> None:
     assert {
         "inventree.sync_stock_levels",
         "app.tasks.sensor_ingestion_tasks.ingest_ha_readings",
+        "app.tasks.aggregate_refresh_tasks.catch_up_aggregate_refreshes",
         "app.tasks.weather_tasks.fetch_weather_forecasts",
         "app.tasks.actuator_tasks.evaluate_control_rules",
         "app.tasks.season_tasks.evaluate_quarter_climate",
     } <= scheduled
-    assert len(scheduled) == len(TENANT_WRITING_BEATS) + len(TENANT_AGNOSTIC_BEATS) == 55
+    assert len(scheduled) == len(TENANT_WRITING_BEATS) + len(TENANT_AGNOSTIC_BEATS) == 56
 
 
 def test_every_tenant_writing_beat_asks_the_tenant_state() -> None:

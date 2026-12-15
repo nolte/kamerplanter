@@ -834,6 +834,8 @@ class GardenPlanImportService:
             "soil_profile": soil,
             "site_conditions": site_conditions,
             "frost_exposed": _imported_frost_exposed(item, site_conditions),
+            # Lead-only (REQ-037 Autorisierung); the import itself is lead-only (SR-010, ``import_plan`` step 3).
+            "rain_exposed": item.rain_exposed,
             "irrigation_zone_key": zone_key,
             "template_key": template_key,
             "locked": item.locked,

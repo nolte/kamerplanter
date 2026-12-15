@@ -19,9 +19,11 @@ import FormSwitchField from '@/components/form/FormSwitchField';
 import FormActions from '@/components/form/FormActions';
 import FormRow from '@/components/form/FormRow';
 import { useNotification } from '@/hooks/useNotification';
+import { useTenantPermissions } from '@/hooks/useTenantPermissions';
 import { useApiError } from '@/hooks/useApiError';
 import * as api from '@/api/endpoints/sites';
 import type { LocationType } from '@/api/types';
+import RainExposureField, { RAIN_EXPOSURE_VALUES, rainExposureToPayload } from './RainExposureField';
 
 const timeRegex = /^\d{2}:\d{2}$/;
 
@@ -37,6 +39,8 @@ const schema = z.object({
   lights_off: timeOrEmpty,
   use_dynamic_sunrise: z.boolean(),
   frost_exposure: z.enum(['inherit', 'exposed', 'protected']),
+  // REQ-037 v1.6 (F-29): the rain exposure override, lead only.
+  rain_exposure: z.enum(RAIN_EXPOSURE_VALUES),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -68,6 +72,8 @@ export default function LocationCreateDialog({ siteKey, parentLocationKey, paren
   const { handleError } = useApiError();
   const [saving, setSaving] = useState(false);
   const [locationTypes, setLocationTypes] = useState<LocationType[]>([]);
+  // The rain exposure override is lead only (REQ-037 v1.6 Autorisierung, F-29).
+  const { canChangeSoilWaterSettings } = useTenantPermissions();
 
   const { control, handleSubmit, reset } = useDialogForm<FormData>({
     resolver: zodResolver(schema),
@@ -81,6 +87,7 @@ export default function LocationCreateDialog({ siteKey, parentLocationKey, paren
       lights_off: null,
       use_dynamic_sunrise: false,
       frost_exposure: 'inherit',
+      rain_exposure: 'inherit',
     },
   });
   const applyFieldViolation = useFormFieldViolations(control);
@@ -109,7 +116,7 @@ export default function LocationCreateDialog({ siteKey, parentLocationKey, paren
   const onSubmit = async (data: FormData) => {
     try {
       setSaving(true);
-      const { frost_exposure, ...rest } = data;
+      const { frost_exposure, rain_exposure, ...rest } = data;
       await api.createLocation({
         ...rest,
         site_key: siteKey,
@@ -117,6 +124,7 @@ export default function LocationCreateDialog({ siteKey, parentLocationKey, paren
         lights_on: data.lights_on || undefined,
         lights_off: data.lights_off || undefined,
         frost_exposed: frostExposureToApi(frost_exposure),
+        ...rainExposureToPayload(rain_exposure, canChangeSoilWaterSettings),
       });
       notification.success(t('common.create'));
       reset();
@@ -161,6 +169,7 @@ export default function LocationCreateDialog({ siteKey, parentLocationKey, paren
               label: t(`enums.frostExposure.${v}`),
             }))}
           />
+          <RainExposureField name="rain_exposure" control={control} canChange={canChangeSoilWaterSettings} />
           <FormNumberField name="area_m2" control={control} label={t('pages.locations.area')} helperText={t('pages.locations.areaHelper')} min={0} />
           <FormSelectField
             name="light_type"

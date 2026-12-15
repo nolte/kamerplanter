@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from contextlib import suppress
 
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.remote.webelement import WebElement
@@ -550,3 +551,24 @@ class PlantInstanceDetailExt(BasePage):
         profile, run 20260725_113337).
         """
         self.wait_and_click_coordinate_free(self.EDIT_SUBMIT)
+
+    def wait_for_display_name(self, name: str, what: str, timeout: int = 15) -> None:
+        """Wait until the page body renders *name*, failing with the text read back.
+
+        The page title is derived from the server's ``plant_name``, and a
+        successful save re-fetches the plant (``load()`` after ``updatePlantInstance``).
+        The new name appearing in the rendered text therefore proves the PUT has
+        landed -- unlike ``wait_for_loading_complete``, which proves nothing --
+        and, after a fresh ``open()``, that the server persisted it. Form input
+        values are not part of ``body.text``, so the edit field cannot satisfy
+        this by itself.
+        """
+        try:
+            self.poll(timeout).until(lambda _d: name in self.get_body_text())
+        except TimeoutException:
+            raise AssertionError(
+                f"{what}: display name {name!r} not rendered within {timeout}s; "
+                f"page text reads {self.get_body_text()[:300]!r} "
+                f"(url {self.driver.current_url}). Most likely the save did not "
+                f"land (or was rejected) before the read."
+            ) from None

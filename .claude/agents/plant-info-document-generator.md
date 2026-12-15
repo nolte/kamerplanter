@@ -191,6 +191,7 @@ Jedes Pflanzendokument MUSS exakt diese Struktur haben. Alle Felder orientieren 
 | Gattung | {z.B. Solanum} | `species.genus` |
 | Ordnung | {z.B. Solanales} | `botanical_families.order` |
 | Wuchsform | {herb/shrub/subshrub/tree/vine/groundcover/grass/succulent/bulb_geophyte/fern/aquatic/epiphyte} | `species.growth_habit` |
+| Pflanzentyp | {vegetable_leafy/vegetable_fruit/vegetable_root/herb/cannabis/berry/shrub/tree/lawn/green_manure/cucurbits/legumes/strawberry oder — wenn keine Zeile der Kc-Tabelle passt (REQ-037 §2.1)} | `species.kc_plant_type` |
 | Wurzeltyp | {fibrous/taproot/tuberous/bulbous/corm} | `species.root_type` |
 | Basistemperatur GDD (°C) | {z.B. 10 — Schwellentemperatur für Growing-Degree-Days} | `species.base_temp` |
 | Pflanzenkategorie | {indoor_houseplant/outdoor_ornamental/outdoor_vegetable/balcony_plant/succulent_cactus/tropical_foliage/orchid/herb/bulb_tuber} | `species.plant_category` |

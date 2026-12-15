@@ -19,10 +19,20 @@
 services:
   backend:
     # Auth endpoints (/api/v1/auth/*) are only mounted in full-mode; the
-    # OpenAPI fixture seeder logs in as the demo user, which only exists
-    # under that mode.
+    # OpenAPI fixture seeder registers and logs in its own fixture user,
+    # which only works under that mode.
     environment:
       KAMERPLANTER_MODE: full
+      # The Nuclei OpenAPI passes send the fixture user's access token on every
+      # request (#3273). It is minted once, by the seeding step, and has to
+      # outlive both passes: the production lifetime of 15 minutes is shorter
+      # than the fast pass alone (1800 s budget at rate 75, #3273). 60 minutes
+      # covers the seeding step to the end of the time-based pass (step
+      # limits 53 minutes);
+      # test_nuclei_openapi_scan_reaches_fixtures.py holds the step limits
+      # after the seeding step below this value. Test stack only — the
+      # setting's default and the chart stay at 15.
+      ACCESS_TOKEN_EXPIRE_MINUTES: "60"
       # Per-IP budgets on the routes the ANONYMOUS merge scan reaches before the
       # limiter (#2248). Production sizes them for one human per address; ZAP is
       # one address sending hundreds of payloads per route and minute (measured
@@ -54,8 +64,16 @@ services:
       RATE_LIMIT_CALENDAR_FEED: "5000/minute"
       RATE_LIMIT_CALENDAR_FEED_PER_TOKEN: "5000/minute"
       RATE_LIMIT_HEALTH: "5000/minute"
+      # The backend's own Prometheus listener (NFR-007), on the scan stack only
+      # and on loopback only. The Nuclei lane reads the per-route request
+      # latency from it while its fast OpenAPI pass runs (#3284): the scanner's
+      # log says that a probe timed out, the backend's histogram says on which
+      # route. It is a second listener, not a route of the API on port 8000, so
+      # no scan target gains a path.
+      METRICS_PORT: "9090"
     ports:
       - "127.0.0.1:8000:8000"
+      - "127.0.0.1:9090:9090"
 
   frontend:
     ports:

@@ -26,6 +26,7 @@ from app.common.dependencies import (
     get_ha_entity_grant_service,
     get_soil_hazard_knowledge_source,
 )
+from app.common.dev_flag import warn_if_dev_conveniences_enabled
 from app.common.error_handlers import (
     app_error_handler,
     unhandled_error_handler,
@@ -156,20 +157,21 @@ def enforce_default_secret_gate() -> list[str]:
 
 
 def warn_if_console_email_adapter() -> bool:
-    """Warn once when account e-mails go to the console adapter outside debug (#1795).
+    """Warn once when account e-mails go to the console adapter and reach nobody (#1795).
 
     ``EMAIL_ADAPTER`` defaults to ``console`` and the Helm chart sets none, so an
     installation without SMTP sends no verification or password-reset mail at
-    all. The console adapter no longer logs the link outside debug (its token
-    takes over the account), which makes the gap invisible unless it is named
-    here. Deliberately a warning, not a refusal to start: refusing would break
+    all. The console adapter logs the link only under the dev-only
+    ``ALLOW_INSECURE_DEFAULTS`` (its token takes over the account), which makes
+    the gap invisible unless it is named here. ``DEBUG`` neither logs the link nor
+    silences this warning (#3246). Deliberately a warning, not a refusal to start: refusing would break
     every Helm install that has not configured SMTP. Returns whether it warned.
 
     Since #1948 ``REQUIRE_EMAIL_VERIFICATION`` defaults to ``true``, so on such an
     installation a self-registered account cannot sign in until it confirms a
     mail that never arrives. The warning then names the second way out too.
     """
-    if settings.email_adapter != "console" or settings.debug:
+    if settings.email_adapter != "console" or settings.allow_insecure_defaults:
         return False
     detail = "verification and password-reset e-mails are not delivered; set EMAIL_ADAPTER=smtp or resend"
     if settings.require_email_verification:
@@ -221,6 +223,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("startup", app=settings.app_name, version=settings.app_version)
     warn_if_console_email_adapter()
     warn_if_email_channel_without_verification()
+    warn_if_dev_conveniences_enabled()
 
     enforce_default_secret_gate()
 

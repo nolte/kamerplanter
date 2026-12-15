@@ -10,6 +10,8 @@ import Alert from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
 import Typography from '@mui/material/Typography';
 import Skeleton from '@mui/material/Skeleton';
+import Chip from '@mui/material/Chip';
+import Tooltip from '@mui/material/Tooltip';
 import CloudIcon from '@mui/icons-material/Cloud';
 import AcUnitIcon from '@mui/icons-material/AcUnit';
 import WeatherProvenanceBadge from '@/components/weather/WeatherProvenanceBadge';
@@ -19,6 +21,8 @@ import { formatDate, formatNumber } from '@/utils/formatting';
 
 /** Temperatures render with a fixed single decimal so rows stay visually aligned. */
 const TEMP_FORMAT = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+/** Rain totals: at most one decimal, no trailing zero. */
+const RAIN_FORMAT = { maximumFractionDigits: 1 };
 
 /**
  * REQ-046 §4.2 / Issue #392 (R7) — dashboard weather-forecast widget.
@@ -26,7 +30,9 @@ const TEMP_FORMAT = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
  * Renders the per-site daily forecast (date + min/max °C + provenance badge)
  * delivered by `GET /sites/{siteKey}/weather-forecast`, topped by a prominent
  * frost early-warning badge when the backend reports an in-horizon frost
- * (`forecast_frost_warning === true`). Falls back to the REQ-046 configure
+ * (`forecast_frost_warning === true`). F-28: one row per day — the temperature of
+ * the forecast and, when a fresh measurement exists, the measured rain marked
+ * "gemessen" (`precipitation_data_kind === 'observed'`). Falls back to the REQ-046 configure
  * empty state when no site / no source is available, and degrades gracefully to
  * a friendly hint (never a crash) when the read endpoint errors.
  */
@@ -154,7 +160,7 @@ export default function WeatherForecastWidget() {
       <Stack spacing={1} data-testid="weather-forecast-rows">
         {days.map((day) => (
           <Box
-            key={`${day.forecast_date}-${day.source}`}
+            key={day.forecast_date}
             data-testid={`weather-forecast-row-${day.forecast_date}`}
             sx={{
               display: 'flex',
@@ -174,6 +180,30 @@ export default function WeatherForecastWidget() {
                   max: formatNumber(day.temp_max_c, TEMP_FORMAT),
                 })}
               </Typography>
+              {day.precipitation_mm != null && (
+                <Box
+                  sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}
+                  data-testid={`weather-forecast-rain-${day.forecast_date}`}
+                >
+                  <Typography variant="body2" color="text.secondary">
+                    {t('dashboard.widgets.weather_forecast.rain', {
+                      value: formatNumber(day.precipitation_mm, RAIN_FORMAT),
+                    })}
+                  </Typography>
+                  {day.precipitation_data_kind === 'observed' && (
+                    <Tooltip title={t('dashboard.widgets.weather_forecast.rainMeasuredHint')}>
+                      <Chip
+                        size="small"
+                        color="success"
+                        variant="outlined"
+                        tabIndex={0}
+                        label={t('dashboard.widgets.weather_forecast.rainMeasured')}
+                        data-testid={`weather-forecast-rain-measured-${day.forecast_date}`}
+                      />
+                    </Tooltip>
+                  )}
+                </Box>
+              )}
             </Box>
             <WeatherProvenanceBadge source={day.source} dataKind={day.data_kind} />
           </Box>

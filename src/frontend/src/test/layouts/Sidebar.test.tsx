@@ -3,6 +3,8 @@ import { screen } from '@testing-library/react';
 import type { ModuleVisibilityState } from '@/api/types';
 
 import Sidebar from '@/layouts/Sidebar';
+import { BOTTOM_NAV_DESTINATIONS } from '@/components/layout/MobileBottomNav';
+import ModuleGuard from '@/components/common/ModuleGuard';
 import { findModuleByPath, moduleCatalog, type ModuleKey } from '@/config/moduleCatalog';
 import { fetchAiStatus } from '@/store/slices/aiStatusSlice';
 import {
@@ -11,6 +13,9 @@ import {
   renderWithProviders,
   type TestStore,
 } from '../helpers';
+
+type ExpertiseLevel = Parameters<typeof createStoreWithExpertise>[0];
+const LEVELS: readonly ExpertiseLevel[] = ['beginner', 'intermediate', 'expert'];
 
 /** Every non-core module explicitly enabled — surfaces the full sidebar. */
 const ALL_MODULES_ENABLED: Record<string, ModuleVisibilityState> = Object.fromEntries(
@@ -111,6 +116,65 @@ describe('Sidebar ↔ moduleCatalog sync (REQ-042 root-cause guard)', () => {
       .filter((key) => !ENTRY_ON_DETAIL_PAGE.has(key))
       .filter((key) => !owningKeys.has(key));
     expect(phantomModules).toEqual([]);
+  });
+});
+
+/**
+ * #3250 — the sidebar decided from `navItemConfig` / `navSectionConfig`, the guard from the module's
+ * default level, and the two tables disagreed: `/vermehrung` and `/pflanzen/identifikation` were shown
+ * to a beginner and `/durchlaeufe/succession-plans` to an intermediate user, each of whom landed on the
+ * "module hidden" hint. The rule is asked of the two components themselves, not of the tables: every
+ * entry the rendered sidebar offers is opened through the real `ModuleGuard` at the same level.
+ */
+describe('Sidebar never offers an entry the module guard refuses (#3250, REQ-042 §4.3)', () => {
+  /** What `ModuleGuard` does with a page at `path` for the user of `store`. */
+  function guardLetsThrough(path: string, store: TestStore): boolean {
+    const { unmount } = renderWithProviders(
+      <ModuleGuard>
+        <div data-testid="guarded-page" />
+      </ModuleGuard>,
+      { store, route: path },
+    );
+    const through = screen.queryByTestId('guarded-page') !== null;
+    unmount();
+    return through;
+  }
+
+  function offeredPaths(store: TestStore): string[] {
+    const { unmount } = renderWithProviders(<Sidebar open />, { store });
+    const paths = renderedSidebarPaths();
+    unmount();
+    return paths;
+  }
+
+  it.each(LEVELS)('at %s, every offered entry opens its page', (level) => {
+    // smart home on, so the smart-home-gated entry is part of the comparison too.
+    const store = () => createStoreWithExpertise(level, true);
+    const paths = offeredPaths(store());
+    // An empty sidebar would satisfy the comparison below.
+    expect(paths).toContain('/dashboard');
+    expect(paths.filter((path) => !guardLetsThrough(path, store()))).toEqual([]);
+  });
+
+  it('holds when a module is hidden by a personal override or by the smart-home gate', () => {
+    const overridden = () => createStoreWithModuleOverrides('expert', { harvest: 'disabled', ai: 'disabled' }, false);
+    const paths = offeredPaths(overridden());
+    expect(paths).toContain('/dashboard');
+    expect(paths.filter((path) => !guardLetsThrough(path, overridden()))).toEqual([]);
+  });
+
+  it('the guard refuses what a level must not open — the comparison is not vacuous', () => {
+    expect(guardLetsThrough('/vermehrung', createStoreWithExpertise('beginner'))).toBe(false);
+    expect(guardLetsThrough('/vermehrung', createStoreWithExpertise('expert'))).toBe(true);
+    expect(guardLetsThrough('/durchlaeufe/succession-plans', createStoreWithExpertise('intermediate'))).toBe(false);
+  });
+
+  it.each(LEVELS)('at %s, every bottom-navigation destination is in the sidebar as well', (level) => {
+    // UI-NFR-005 R-024/R-026: the bar shows the same four destinations at every level and "Mehr" opens
+    // this sidebar as the drawer. `/kalender` was in the bar for a beginner but not in the drawer.
+    const paths = offeredPaths(createStoreWithExpertise(level));
+    expect(BOTTOM_NAV_DESTINATIONS.length).toBe(4);
+    for (const destination of BOTTOM_NAV_DESTINATIONS) expect(paths).toContain(destination.path);
   });
 });
 

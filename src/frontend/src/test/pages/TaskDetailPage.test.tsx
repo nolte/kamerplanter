@@ -338,7 +338,8 @@ describe('TaskDetailPage — status actions', () => {
 
     await user.click(screen.getByTestId('clone-task-button'));
     await waitFor(() => expect(spy.cloned).toBe(true));
-    expect(mockNavigate).toHaveBeenCalledWith('/aufgaben/task-2');
+    // #3250: the route is `aufgaben/tasks/:key`; this assertion pinned the dead `/aufgaben/task-2`.
+    expect(mockNavigate).toHaveBeenCalledWith('/aufgaben/tasks/task-2');
   });
 
   it('reopens a completed task', async () => {

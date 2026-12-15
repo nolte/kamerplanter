@@ -20,6 +20,7 @@ from app.data_access.arango import collections as col
 from app.data_access.arango.garden_plan_repository import ArangoGardenPlanRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
+from app.data_access.arango.site_repository import ArangoSiteRepository
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 
 pytestmark = pytest.mark.usefixtures("arango_db")
@@ -58,7 +59,7 @@ def db():
         system.delete_database(TEST_DATABASE)
     system.create_database(TEST_DATABASE)
     database = client.db(TEST_DATABASE, username=ARANGO_USERNAME, password=ARANGO_PASSWORD)
-    for name in (col.PLANT_INSTANCES, col.PLANTING_RUNS, col.SITES, col.LOCATIONS, col.LOCATION_TYPES):
+    for name in (col.PLANT_INSTANCES, col.PLANTING_RUNS, col.SITES, col.LOCATIONS, col.LOCATION_TYPES, col.SLOTS):
         database.create_collection(name)
     database.create_collection(col.RUN_CONTAINS, edge=True)
     database.create_collection(col.CONTAINS, edge=True)
@@ -126,6 +127,26 @@ def db():
         [
             {"_from": f"{col.SITES}/site_a1", "_to": f"{col.LOCATIONS}/legacy_a"},
             {"_from": f"{col.SITES}/site_b", "_to": f"{col.LOCATIONS}/legacy_b"},
+        ]
+    )
+    database.collection(col.SLOTS).insert_many(
+        [
+            {"_key": "slot_a1", "slot_id": "C-01", "location_key": "bed_c"},
+            {"_key": "slot_a2", "slot_id": "A-01", "location_key": "bed_a"},
+            # Another tenant's slot: its location's site is B's. A slot carries no tenant_key of its own (#2107).
+            {"_key": "slot_foreign", "slot_id": "SECRET-01", "location_key": "bed_foreign"},
+            # A stale tenant_key on the slot itself decides nothing: the site does.
+            {"_key": "slot_claims_a", "slot_id": "SECRET-02", "location_key": "bed_foreign", "tenant_key": A},
+            # Not answered by ``GET /slots/{key}`` either: no location, an unknown one, an unsited one.
+            {"_key": "slot_loose", "slot_id": "L-01", "location_key": ""},
+            {"_key": "slot_dangling", "slot_id": "D-01", "location_key": "no_such_location"},
+            {"_key": "slot_unsited", "slot_id": "U-01", "location_key": "legacy_orphan"},
+            # The tenant's own slots whose stored label is unusable: left out instead of failing the page.
+            {"_key": "slot_unnamed", "location_key": "bed_c"},
+            {"_key": "slot_numbered", "slot_id": 7, "location_key": "bed_c"},
+            # A full document id where a key belongs does not reach the document it spells out.
+            {"_key": "slot_full_id", "slot_id": "F-01", "location_key": f"{col.LOCATIONS}/bed_c"},
+            {"_key": "slot_site_as_location", "slot_id": "F-02", "location_key": f"{col.SITES}/site_a1"},
         ]
     )
     yield database
@@ -209,3 +230,60 @@ def test_location_options_name_an_unsited_legacy_root_by_the_site_whose_edge_rea
 def test_location_options_refuse_an_empty_tenant(db) -> None:
     with pytest.raises(ValueError):
         ArangoGardenPlanRepository(db).list_location_options(tenant_key="", offset=0, limit=50)
+
+
+_EVERY_SLOT = [
+    "slot_a1",
+    "slot_a2",
+    "slot_foreign",
+    "slot_claims_a",
+    "slot_loose",
+    "slot_dangling",
+    "slot_unsited",
+    "slot_unnamed",
+    "slot_numbered",
+    "slot_full_id",
+    "slot_site_as_location",
+]
+
+
+def test_slot_refs_label_the_slots_of_the_tenant_in_one_read(db) -> None:
+    refs = ArangoSiteRepository(db).get_slot_refs([*_EVERY_SLOT, "slot_a1", "no_such_slot"], tenant_key=A)
+
+    assert refs == {
+        "slot_a1": {"slot_id": "C-01", "location_key": "bed_c"},
+        "slot_a2": {"slot_id": "A-01", "location_key": "bed_a"},
+    }
+
+
+def test_slot_refs_of_the_other_tenant_are_its_own(db) -> None:
+    refs = ArangoSiteRepository(db).get_slot_refs(_EVERY_SLOT, tenant_key=B)
+
+    # The same call that left them out for A names them for B, so A's empty answer is not a blind reader.
+    assert refs == {
+        "slot_foreign": {"slot_id": "SECRET-01", "location_key": "bed_foreign"},
+        "slot_claims_a": {"slot_id": "SECRET-02", "location_key": "bed_foreign"},
+    }
+
+
+def test_slot_refs_refuse_an_empty_tenant(db) -> None:
+    with pytest.raises(ValueError, match="tenant_key"):
+        ArangoSiteRepository(db).get_slot_refs(["slot_a1"], tenant_key="")
+
+
+def test_slot_refs_without_keys_read_nothing(db) -> None:
+    assert ArangoSiteRepository(db).get_slot_refs([], tenant_key=A) == {}
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["../sites/site_b", "sites/site_b", "slots/slot_foreign", "slot_foreign/../slot_a1", "", " "],
+)
+def test_slot_refs_do_not_follow_a_key_that_spells_a_path(db, key) -> None:
+    repo = ArangoSiteRepository(db)
+
+    # Beside a key of the tenant, so an answer of nothing at all would fail too.
+    assert repo.get_slot_refs([key, "slot_a1"], tenant_key=A) == {
+        "slot_a1": {"slot_id": "C-01", "location_key": "bed_c"}
+    }
+    assert repo.get_slot_refs([key], tenant_key=B) == {}

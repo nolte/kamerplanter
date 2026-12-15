@@ -18,6 +18,7 @@
 | Gattung | Beaucarnea | `species.genus` |
 | Ordnung | Asparagales | `botanical_families.order` |
 | Wuchsform | succulent | `species.growth_habit` | <!-- A4 (#453 WP-10): caudiciformer Sukkulent (Wasserspeicher-Caudex), war zuvor `tree` -->
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | tuberous | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 | Blühstrategie (flowering strategy) | polycarpic (mehrjährig wiederholt blühend) | `lifecycle_configs.flowering_strategy` |

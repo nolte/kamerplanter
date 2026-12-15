@@ -24,16 +24,20 @@ Keeps the tenant-scoped router thin. Owns:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import httpx
 import structlog
 from pydantic import BaseModel, Field
 
+from app.common.exceptions import ValidationError
 from app.common.log_privacy import loggable_error
 from app.config.settings import settings
+from app.domain.engines.measured_rain_engine import active_source_priority, rain_unit_verdict
 from app.domain.models.weather import (
+    RAIN_HELPER_FIELDS,
     HaSensorMapping,
     WeatherForecast,
     WeatherSourceConfig,
@@ -49,6 +53,7 @@ from app.domain.services.ha_entity_grant_service import (
 )
 from app.domain.services.location_ownership import require_owned_site
 from app.domain.services.weather_adapter_registry import WeatherAdapterRegistry
+from app.domain.services.weather_settings_service import env_effective_weather_settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -95,6 +100,34 @@ class AvailableWeatherSources(BaseModel):
 
     sources: list[AvailableWeatherSource] = Field(default_factory=list)
     ha_token_set: bool = False
+
+
+class WeatherSourceHint(BaseModel):
+    """A non-blocking finding about one bound rain helper of a save (F-28 acceptance-2)."""
+
+    source_index: int
+    field: str
+    code: str
+
+
+class SavedWeatherSourceConfig(BaseModel):
+    """Result of :meth:`WeatherSourceService.save_config`: the stored config plus the hints of the save."""
+
+    config: WeatherSourceConfig
+    hints: list[WeatherSourceHint] = Field(default_factory=list)
+
+
+#: The rain helper's unit could not be checked (Home Assistant unreachable, entity unknown or no
+#: client). The binding is saved; a later read writes the value as millimetres when the helper then
+#: reports a millimetre unit or no unit, and nothing when it reports another unit.
+HINT_UNIT_NOT_DETERMINABLE = "unit_not_determinable"
+#: Home Assistant delivers the rain helper without any unit; its value counts as millimetres
+#: (operator decision of 2026-12-10, F-28 acceptance-2).
+HINT_UNIT_MISSING = "unit_missing_counts_as_millimetre"
+#: The rain helper has no or another ``device_class`` than ``precipitation`` (accepted, F-28 acceptance-2).
+HINT_DEVICE_CLASS = "device_class_not_precipitation"
+#: The 422 code of a rain helper whose unit is not millimetres.
+HA_RAIN_UNIT_NOT_MILLIMETRE = "HA_RAIN_UNIT_NOT_MILLIMETRE"
 
 
 class WeatherTestResult(BaseModel):
@@ -163,6 +196,22 @@ class WeatherSourceService:
         self._load_owned_site(site_key, tenant_key)
         return self._config_repo.get_by_site(site_key, tenant_key)
 
+    def active_source_priority(self, site_key: str, tenant_key: str) -> list[str] | None:
+        """The site's active source names, highest priority first; ``None`` without a configuration.
+
+        The order the per-day weather choice follows (F-28 acceptance-3/-7). An enabled
+        configuration without an enabled entry has the default public source the fetch falls
+        back to (:func:`~app.domain.engines.measured_rain_engine.active_source_entries`).
+        """
+        effective = (
+            self._weather_settings_provider()
+            if self._weather_settings_provider is not None
+            else env_effective_weather_settings()
+        )
+        return active_source_priority(
+            self.get_config(site_key, tenant_key), default_public_source=effective.default_public_source
+        )
+
     def get_climate_normals(self, site_key: str, tenant_key: str) -> list[ClimateNormal]:
         """REQ-041 — the site's long-term climate normals (one per source).
 
@@ -184,12 +233,23 @@ class WeatherSourceService:
         tenant_key: str,
         user_key: str,
         request: WeatherSourceConfigRequest,
-    ) -> WeatherSourceConfig:
+    ) -> SavedWeatherSourceConfig:
+        """Store the site's prioritised source list.
+
+        Home Assistant bindings (MT-015, F-28 acceptance-2/-9): a new or changed entity id
+        must be granted (422); in light mode binding grants it, after the unit check. A rain
+        helper must not report a unit other than millimetres (another unit: 422; no unit: accepted
+        as millimetres with a hint; unit not checkable: accepted with a hint). An unchanged binding
+        whose grant is missing (an imported one) does not block the save in full mode and is
+        neither refused nor unit-checked: it stays without effect until a platform admin grants it.
+        """
         site = self._load_owned_site(site_key, tenant_key)
-        for req_entry in request.sources:
-            if req_entry.kind == "home_assistant":
-                self._require_granted_ha_entities(tenant_key, req_entry.ha_config)
         existing = self._config_repo.get_by_site(site_key, tenant_key)
+        stored = _stored_ha_references(existing)
+        hints: list[WeatherSourceHint] = []
+        for index, req_entry in enumerate(request.sources):
+            if req_entry.kind == "home_assistant":
+                hints.extend(self._admit_ha_binding(tenant_key, req_entry.ha_config, index=index, stored=stored))
         existing_key_refs = self._existing_key_refs(existing)
 
         entries = [
@@ -218,7 +278,118 @@ class WeatherSourceService:
         site.weather_source_priority = [entry.source_name for entry in entries if entry.enabled]
         if site.key:
             self._site_repo.update_site(site.key, site)
-        return saved
+        return SavedWeatherSourceConfig(config=saved, hints=hints)
+
+    def ungranted_ha_fields(self, config: WeatherSourceConfig | None) -> list[list[str]]:
+        """Per source entry, the bound Home Assistant fields not released for the config's tenant.
+
+        F-28 acceptance-9 ("Freigabe fehlt"): an imported binding without a grant is kept but
+        has no effect. Field names only, so the answer reveals nothing about an entity beyond
+        the ids the configuration response already carries.
+        """
+        if config is None:
+            return []
+        result: list[list[str]] = []
+        for entry in config.sources:
+            fields: list[str] = []
+            if isinstance(entry.config, WeatherSourceHaConfig):
+                for field, entity_id in _ha_references(entry.config).items():
+                    if entity_id and not self._ha_entity_gate.is_granted(config.tenant_key, entity_id):
+                        fields.append(field)
+            result.append(fields)
+        return result
+
+    def _admit_ha_binding(
+        self,
+        tenant_key: str,
+        ha_request: WeatherSourceHaConfigRequest | WeatherSourceHaConfig | None,
+        *,
+        index: int,
+        stored: frozenset[tuple[str, str]] = frozenset(),
+    ) -> list[WeatherSourceHint]:
+        """Grant and unit rules of one Home Assistant binding; returns the hints (F-28 acceptance-2/-9).
+
+        Light mode binds by granting, so the unit is checked **first** — a refused binding
+        leaves no grant behind. In full mode the grant is checked first (an ungranted entity is
+        never asked of Home Assistant on the tenant's behalf); an unchanged binding that is
+        still not granted is skipped entirely.
+        """
+        if ha_request is None:
+            return []
+        references = _ha_references(ha_request)
+        gate = self._ha_entity_gate
+        if tenant_key and gate.admits_on_use():
+            hints = self._check_rain_units(references, index=index)
+            require_granted(gate, tenant_key, references)
+            return hints
+        checked = {
+            field: entity_id
+            for field, entity_id in references.items()
+            if entity_id and not ((field, entity_id) in stored and not gate.is_granted(tenant_key, entity_id))
+        }
+        require_granted(gate, tenant_key, checked)
+        return self._check_rain_units(checked, index=index)
+
+    def _check_rain_units(self, references: Mapping[str, str | None], *, index: int) -> list[WeatherSourceHint]:
+        """Refuse a rain helper with a unit other than millimetres (422); hint on a missing or unchecked unit.
+
+        Operator decision of 2026-12-10: (a) Home Assistant answers and the helper carries no
+        ``unit_of_measurement`` → accepted, its value counts as millimetres (hint
+        :data:`HINT_UNIT_MISSING`); (b) the attributes cannot be read at all (no client, Home
+        Assistant unreachable, entity unknown) → accepted, the unit is not checked (hint
+        :data:`HINT_UNIT_NOT_DETERMINABLE`); a later read with another unit writes nothing.
+        A ``device_class`` other than ``precipitation`` is a hint only.
+        """
+        hints: list[WeatherSourceHint] = []
+        refused: list[str] = []
+        for helper in RAIN_HELPER_FIELDS:
+            field = f"sensor_mapping.{helper}"
+            entity_id = references.get(field)
+            if not entity_id:
+                continue
+            attributes = self._ha_entity_attributes(entity_id)
+            if attributes is None:
+                hints.append(WeatherSourceHint(source_index=index, field=field, code=HINT_UNIT_NOT_DETERMINABLE))
+                continue
+            verdict = rain_unit_verdict(attributes.get("unit_of_measurement"))
+            if verdict == "other":
+                refused.append(field)
+                continue
+            if verdict == "missing":
+                hints.append(WeatherSourceHint(source_index=index, field=field, code=HINT_UNIT_MISSING))
+            if attributes.get("device_class") != "precipitation":
+                hints.append(WeatherSourceHint(source_index=index, field=field, code=HINT_DEVICE_CLASS))
+        if refused:
+            raise ValidationError(
+                "A rain helper must report millimetres (mm or l/m²).",
+                details=[
+                    {
+                        "field": field,
+                        "reason": "The rain helper reports a unit other than millimetres (mm, l/m², l/m2).",
+                        "code": HA_RAIN_UNIT_NOT_MILLIMETRE,
+                    }
+                    for field in refused
+                ],
+            )
+        return hints
+
+    def _ha_entity_attributes(self, entity_id: str) -> dict[str, Any] | None:
+        """The entity's attributes in Home Assistant, or ``None`` when they cannot be read."""
+        client = self._ha_client_factory()
+        if client is None:
+            return None
+        try:
+            attributes = client.get_state_attributes(entity_id)
+        except (httpx.HTTPError, ValueError) as exc:
+            # F-28 review S1: an httpx error's text names the request URL, whose path is the
+            # entity id (``/api/states/<entity_id>``) — so only the type and the status are logged.
+            logger.info(
+                "ha_weather_rain_unit_unreadable",
+                error_type=type(exc).__name__,
+                status_code=exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None,
+            )
+            return None
+        return attributes if isinstance(attributes, dict) else None
 
     @staticmethod
     def _existing_key_refs(existing: WeatherSourceConfig | None) -> dict[str, str]:
@@ -259,16 +430,6 @@ class WeatherSourceService:
         if new_plaintext and new_plaintext != _MASKED_SECRET:
             return self._encryption.encrypt(new_plaintext)
         return existing_key_refs.get(source_name)
-
-    def _require_granted_ha_entities(self, tenant_key: str, ha_request: WeatherSourceHaConfigRequest | None) -> None:
-        """Refuse a Home Assistant weather configuration naming an ungranted entity (422)."""
-        if ha_request is None:
-            return
-        references: dict[str, str | None] = {"weather_entity_id": ha_request.weather_entity_id}
-        if ha_request.sensor_mapping is not None:
-            for field, entity_id in ha_request.sensor_mapping.model_dump().items():
-                references[f"sensor_mapping.{field}"] = entity_id
-        require_granted(self._ha_entity_gate, tenant_key, references)
 
     @staticmethod
     def _to_stored_ha_config(
@@ -345,8 +506,9 @@ class WeatherSourceService:
         config: object | None = None
         if entry.kind == "home_assistant":
             # An unsaved configuration reads Home Assistant just like a saved one,
-            # so it is held to the same allowlist (MT-015, #2112).
-            self._require_granted_ha_entities(tenant_key, entry.ha_config)
+            # so it is held to the same allowlist (MT-015, #2112) and, in light mode,
+            # to the same order: the rain unit first, then the grant (F-28 acceptance-2).
+            self._admit_ha_binding(tenant_key, entry.ha_config, index=0)
             ha_client = self._ha_client_factory()
             if ha_client is None:
                 return WeatherTestResult(
@@ -409,3 +571,23 @@ class WeatherSourceService:
         except (httpx.HTTPError, httpx.TimeoutException) as exc:
             logger.warning("ha_weather_entities_failed", error=loggable_error(exc))
             return []
+
+
+def _ha_references(ha_config: WeatherSourceHaConfigRequest | WeatherSourceHaConfig) -> dict[str, str | None]:
+    """``field -> entity id`` of a Home Assistant configuration (request or stored)."""
+    references: dict[str, str | None] = {"weather_entity_id": ha_config.weather_entity_id}
+    if ha_config.sensor_mapping is not None:
+        for field, entity_id in ha_config.sensor_mapping.model_dump().items():
+            references[f"sensor_mapping.{field}"] = entity_id
+    return references
+
+
+def _stored_ha_references(existing: WeatherSourceConfig | None) -> frozenset[tuple[str, str]]:
+    """The ``(field, entity id)`` pairs every stored Home Assistant entry binds."""
+    if existing is None:
+        return frozenset()
+    pairs: set[tuple[str, str]] = set()
+    for entry in existing.sources:
+        if isinstance(entry.config, WeatherSourceHaConfig):
+            pairs.update((field, entity_id) for field, entity_id in _ha_references(entry.config).items() if entity_id)
+    return frozenset(pairs)

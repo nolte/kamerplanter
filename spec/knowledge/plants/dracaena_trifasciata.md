@@ -18,6 +18,7 @@
 | Gattung | Dracaena | `species.genus` |
 | Ordnung | Asparagales | `botanical_families.order` |
 | Wuchsform | succulent <!-- KORREKTUR #680: an Seed-SSOT angeglichen (vorher herb) --> | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | rhizomatous | `species.root_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ | cam | `species.photosynthesis_type` |
