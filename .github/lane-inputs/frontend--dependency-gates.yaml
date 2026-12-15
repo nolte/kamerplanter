@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: measured
-measured_on: '2026-12-08'
-measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
-replay_seconds: 10
+measured_on: '2026-12-14'
+measured_at_commit: 3da286cfce63b82ff2d88ee26e4369e9323d788d
+replay_seconds: 7
 job_spec_sha256: b7f4365be5f8bc214f0ae4353763495465bd04cc030f689e7f9aee18d336ea76
 invocations:
 - command: python3 ../../scripts/security/npm_audit_gate.py --omit-dev

@@ -9,9 +9,9 @@ job: openapi-export-lint
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-08'
-measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
-replay_seconds: 44
+measured_on: '2026-12-14'
+measured_at_commit: 3da286cfce63b82ff2d88ee26e4369e9323d788d
+replay_seconds: 49
 job_spec_sha256: f1e131a7c1a3d703664ca95c9a95e050c3732097fcae30f507e17a48dc432095
 invocations:
 - command: python -m scripts.export_openapi --out /tmp/lane-inputs-scratch/openapi.json
@@ -19,7 +19,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 3477
+  untracked_reads_dropped: 3483
 - command: npx --yes @stoplight/spectral-cli@6.16.3 lint --ruleset ../../.spectral.yaml --fail-severity error /tmp/lane-inputs-scratch/openapi.json
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -442,6 +442,7 @@ reads:
 - src/backend/app/common/datetimes.py
 - src/backend/app/common/decoys.py
 - src/backend/app/common/dependencies.py
+- src/backend/app/common/dev_flag.py
 - src/backend/app/common/enums.py
 - src/backend/app/common/error_handlers.py
 - src/backend/app/common/error_ids.py
@@ -597,6 +598,7 @@ reads:
 - src/backend/app/domain/calculators/area_dose_calculator.py
 - src/backend/app/domain/calculators/bed_row_placement_calculator.py
 - src/backend/app/domain/calculators/container_volume_calculator.py
+- src/backend/app/domain/calculators/crop_coefficient.py
 - src/backend/app/domain/calculators/drying_calculator.py
 - src/backend/app/domain/calculators/evapotranspiration_calculator.py
 - src/backend/app/domain/calculators/gdd_calculator.py
@@ -674,6 +676,7 @@ reads:
 - src/backend/app/domain/engines/lineage_engine.py
 - src/backend/app/domain/engines/live_state.py
 - src/backend/app/domain/engines/login_throttle_engine.py
+- src/backend/app/domain/engines/measured_rain_engine.py
 - src/backend/app/domain/engines/membership_engine.py
 - src/backend/app/domain/engines/notification_channel_registry.py
 - src/backend/app/domain/engines/notification_engine.py
@@ -734,6 +737,7 @@ reads:
 - src/backend/app/domain/engines/tenant_erasure_engine.py
 - src/backend/app/domain/engines/tenant_export_engine.py
 - src/backend/app/domain/engines/tenant_import_engine.py
+- src/backend/app/domain/engines/tenant_readings_engine.py
 - src/backend/app/domain/engines/tent_rules_engine.py
 - src/backend/app/domain/engines/token_engine.py
 - src/backend/app/domain/engines/water_mix_engine.py
@@ -1020,6 +1024,7 @@ reads:
 - src/backend/app/domain/services/inventree_service.py
 - src/backend/app/domain/services/ipm_service.py
 - src/backend/app/domain/services/irrigation_zone_service.py
+- src/backend/app/domain/services/lead_only_settings.py
 - src/backend/app/domain/services/location_ancestry.py
 - src/backend/app/domain/services/location_ownership.py
 - src/backend/app/domain/services/location_photo_service.py
@@ -1041,6 +1046,7 @@ reads:
 - src/backend/app/domain/services/phase_service.py
 - src/backend/app/domain/services/plan_service.py
 - src/backend/app/domain/services/plant_diary_service.py
+- src/backend/app/domain/services/plant_hemisphere.py
 - src/backend/app/domain/services/plant_instance_service.py
 - src/backend/app/domain/services/plant_photo_service.py
 - src/backend/app/domain/services/plant_state_inputs.py

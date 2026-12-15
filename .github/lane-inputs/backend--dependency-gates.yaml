@@ -9,9 +9,9 @@ job: dependency-gates
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-08'
-measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
-replay_seconds: 11
+measured_on: '2026-12-14'
+measured_at_commit: 3da286cfce63b82ff2d88ee26e4369e9323d788d
+replay_seconds: 13
 job_spec_sha256: efc7cf381436e553775c9cbcc2532662a434ba84982b45143d1b5a572fe1cff3
 invocations:
 - command: task deps:check
@@ -34,7 +34,7 @@ invocations:
   exit_code: 0
   env:
   - UV_PROJECT_ENVIRONMENT=/tmp/lane-inputs-scratch/depsenv
-  untracked_reads_dropped: 161
+  untracked_reads_dropped: 163
 - command: uv export --locked --no-emit-project --format requirements.txt -o /tmp/lane-inputs-scratch/requirements.txt
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -77,6 +77,7 @@ reads:
 - src/backend/app/common/__init__.py
 - src/backend/app/common/datetimes.py
 - src/backend/app/common/decoys.py
+- src/backend/app/common/dev_flag.py
 - src/backend/app/common/enums.py
 - src/backend/app/common/error_ids.py
 - src/backend/app/common/exceptions.py
@@ -143,6 +144,7 @@ reads:
 - src/backend/app/domain/engines/encryption_engine.py
 - src/backend/app/domain/engines/erasure_engine.py
 - src/backend/app/domain/engines/garden_plan_engine.py
+- src/backend/app/domain/engines/measured_rain_engine.py
 - src/backend/app/domain/engines/membership_engine.py
 - src/backend/app/domain/engines/storage/
 - src/backend/app/domain/engines/storage/__init__.py
