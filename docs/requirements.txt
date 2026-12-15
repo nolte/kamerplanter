@@ -234,9 +234,9 @@ griffelib==2.4.1 \
 htmlmin2==0.1.13 \
     --hash=sha256:75609f2a42e64f7ce57dbff28a39890363bde9e7e5885db633317efbdf8c79a2
     # via mkdocs-minify-plugin
-idna==3.21 \
-    --hash=sha256:13c8b14853c5c336eaab526f3390817e9c8fcd8fa175abdd1a7480a5c94f99cb \
-    --hash=sha256:387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7
+idna==3.22 \
+    --hash=sha256:136575f565152762663bf6bd8c7f11b78fc2e31c9b7bc2305c5a7bc61b7788ed \
+    --hash=sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4
     # via requests
 inversion==1.0.1 \
     --hash=sha256:39b0d99da7924bcb21fc3e96ef2ac85dc83346461f74dd6a758ecaff3c75bb8e \
@@ -461,9 +461,9 @@ mkdocs-get-deps==0.2.2 \
     --hash=sha256:8ee8d5f316cdbbb2834bc1df6e69c08fe769a83e040060de26d3c19fad3599a1 \
     --hash=sha256:e7878cbeac04860b8b5e0ca31d3abad3df9411a75a32cde82f8e44b6c16ff650
     # via mkdocs
-mkdocs-git-revision-date-localized-plugin==1.7.4 \
-    --hash=sha256:c80ef8628a5913790625c125f380458c33c86eedec58455fe0313787bd8af8dd \
-    --hash=sha256:f36be80eb1eb2d22c1adeb139285afdc4b4b7f90893f5ffd01763505f65bb1a8
+mkdocs-git-revision-date-localized-plugin==1.8.0 \
+    --hash=sha256:b923a2d4fea712ab0eac8d0d1ab15facfab0dc05fba4efcff292743edb8da39e \
+    --hash=sha256:d2737b8a268977c9cb9b8ea9ddf4d3bdf1fb161c46f1cbf5641cb7fea9a3ead3
     # via -r docs/requirements.in
 mkdocs-literate-nav==0.6.3 \
     --hash=sha256:2c421561280fa9184f88cbf399bebbd4cc17ee507e978a31ce11fd6f3aabf233 \
@@ -520,9 +520,9 @@ pathspec==1.1.1 \
     # via
     #   mkdocs
     #   properdocs
-platformdirs==4.14.9 \
-    --hash=sha256:c6b188e03ffd4dfe1bf8c4bcb47cd94711af244a9852dbff60297bd753684d5d \
-    --hash=sha256:d0d3a23e7ff282cfa94b77f5a22b81030dcb68ba0430f90c74f4bd8d090782ea
+platformdirs==4.14.10 \
+    --hash=sha256:07e98f10d92bf06a67da3ed7c0ddaf972b44d2325294e42e63bf7ac56eb98207 \
+    --hash=sha256:4c3da89ceb5c706064290a7c1e38bda618f8efeeecb10b738312a35ed6d9e2f0
     # via
     #   mkdocs-get-deps
     #   properdocs
