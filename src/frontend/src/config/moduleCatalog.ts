@@ -168,7 +168,10 @@ export const moduleCatalog: Record<ModuleKey, ModuleDefinition> = {
   phases: def('phases', 'cultivation', 'expert', false, ['/phasen']),
 
   // ── Inventory & equipment ──
-  inventory: def('inventory', 'inventory', 'beginner', false, ['/inventree']),
+  // REQ-016 InvenTree integration — an external system a beginner neither runs nor
+  // needs, so the entry opens from `expert` (#3315, REQ-021 §3.3). A personal
+  // override (REQ-042) still enables it at any level.
+  inventory: def('inventory', 'inventory', 'expert', false, ['/inventree']),
 
   // ── Master data ──
   master_data: def('master_data', 'master_data', 'intermediate', false, [

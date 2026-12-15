@@ -119,10 +119,10 @@ export const waterSourceFieldConfig: Record<string, FieldMeta> = {
 // table says what the sidebar shows: `Sidebar.test.tsx` opens every offered
 // entry through the guard at each level.
 export const navItemConfig: Record<string, ExperienceLevel> = {
-  // beginner (5 items + onboarding)
+  // beginner. `/pflege` is gone (#3315): it is only a redirect to the task queue,
+  // never a sidebar entry, so it has no level to carry.
   '/onboarding': 'beginner',
   '/dashboard': 'beginner',
-  '/pflege': 'beginner',
   '/pflanzen/plant-instances': 'beginner',
   '/aufgaben/queue': 'beginner',
   // REQ-015 — module `calendar` is beginner and the bottom navigation carries

@@ -96,9 +96,6 @@ export const breadcrumbMap: Record<string, BreadcrumbConfig> = {
   // REQ-051 §6.2 Tagebuch-Übersicht (mandantenweit)
   '/tagebuch': { label: 'nav.diary', parent: '/dashboard' },
 
-  // REQ-022 Pflege
-  '/pflege': { label: 'nav.pflege', parent: '/dashboard' },
-
   // REQ-015 Kalender
   '/kalender': { label: 'nav.calendar', parent: '/dashboard' },
 

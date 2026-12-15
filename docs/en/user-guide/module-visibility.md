@@ -128,7 +128,7 @@ The table below lists all modules you can show or hide, along with the default v
 | Propagation | Cultivation | Expert |
 | Overwintering | Cultivation | Intermediate |
 | Phases (Definitions & Sequences) | Cultivation | Expert |
-| Equipment & Inventory | Inventory & Equipment | Beginner |
+| Equipment & Inventory | Inventory & Equipment | Expert |
 | Master Data (Species/Families/Import) | Master Data | Intermediate |
 | Companion Planting & Crop Rotation | Master Data | Expert |
 | Environment Control & Actuators | Automation | Beginner |
@@ -137,7 +137,7 @@ The table below lists all modules you can show or hide, along with the default v
 | Glossary | Knowledge & Reference | Beginner |
 
 !!! note "About the 'Default from level' column"
-    This column shows from which experience level a module is visible by default, without any manual override. On the "Beginner" level, for example, the core modules plus Calendar, Watering Log, Tasks & Workflows, Diary, Environment Control & Actuators, Equipment & Inventory, AI Assistant, and Glossary are already shown by default. You can manually override any module at any time.
+    This column shows from which experience level a module is visible by default, without any manual override. On the "Beginner" level, for example, the core modules plus Calendar, Watering Log, Tasks & Workflows, Diary, Environment Control & Actuators (only with the smart home switch turned on), AI Assistant, and Glossary are already shown by default. **Equipment & Inventory** (InvenTree) appears from the "Expert" level — set the module to **Always show** if you want to use it earlier. You can manually override any module at any time.
 
 ---
 

@@ -128,7 +128,7 @@ Die folgende Tabelle zeigt alle Module, die du ein- oder ausblenden kannst, mit 
 | Vermehrung | Anbau | Experte |
 | Überwinterung | Anbau | Mittelstufe |
 | Phasen (Definitionen & Abläufe) | Anbau | Experte |
-| Betriebsmittel & Inventar | Inventar & Ausrüstung | Einsteiger |
+| Betriebsmittel & Inventar | Inventar & Ausrüstung | Experte |
 | Stammdaten (Arten/Familien/Import) | Stammdaten | Mittelstufe |
 | Mischkultur & Fruchtfolge | Stammdaten | Experte |
 | Umgebungssteuerung & Aktorik | Automation | Einsteiger |
@@ -137,7 +137,7 @@ Die folgende Tabelle zeigt alle Module, die du ein- oder ausblenden kannst, mit 
 | Glossar | Wissen & Referenz | Einsteiger |
 
 !!! note "Hinweis zur Erfahrungsstufe"
-    Der Spalte „Standard ab Stufe" entnimmst du, ab welcher Erfahrungsstufe ein Modul ohne manuelle Übersteuerung sichtbar ist. Auf Stufe „Einsteiger" sind neben den Kern-Modulen zum Beispiel bereits Kalender, Gießprotokoll, Aufgaben & Workflows, Tagebuch, Umgebungssteuerung & Aktorik, Betriebsmittel & Inventar, KI-Assistent und Glossar standardmäßig eingeblendet. Du kannst jedes dieser Module jederzeit manuell übersteuern.
+    Der Spalte „Standard ab Stufe" entnimmst du, ab welcher Erfahrungsstufe ein Modul ohne manuelle Übersteuerung sichtbar ist. Auf Stufe „Einsteiger" sind neben den Kern-Modulen zum Beispiel bereits Kalender, Gießprotokoll, Aufgaben & Workflows, Tagebuch, Umgebungssteuerung & Aktorik (nur mit eingeschaltetem Smart-Home-Schalter), KI-Assistent und Glossar standardmäßig eingeblendet. **Betriebsmittel & Inventar** (InvenTree) erscheint erst ab Stufe „Experte" — stell das Modul auf **Immer einblenden**, wenn du es schon vorher nutzen möchtest. Du kannst jedes dieser Module jederzeit manuell übersteuern.
 
 ---
 

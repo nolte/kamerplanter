@@ -521,6 +521,10 @@ class TestNavigationTiering:
         assert expertise_page.wait_for_nav_item_hidden("/standorte/watering-events"), (
             "TC-REQ-021-008 FAIL: Expected '/standorte/watering-events' hidden for beginner"
         )
+        # REQ-021 §3.3 / REQ-042: module `inventory` (InvenTree) is expert (#3315).
+        assert expertise_page.wait_for_nav_item_hidden("/inventree"), (
+            "TC-REQ-021-008 FAIL: Expected '/inventree' hidden for beginner"
+        )
 
         # REQ-021 §3.3 / TC-021-053: sites are basic infrastructure and belong to
         # the beginner set (#3276). Checked after the hidden chain above has
@@ -604,6 +608,10 @@ class TestNavigationTiering:
         assert expertise_page.wait_for_nav_item_hidden("/stammdaten/import"), (
             "TC-REQ-021-009 FAIL: Expected '/stammdaten/import' hidden for intermediate"
         )
+        # REQ-021 §3.3 / REQ-042: module `inventory` (InvenTree) is expert (#3315).
+        assert expertise_page.wait_for_nav_item_hidden("/inventree"), (
+            "TC-REQ-021-009 FAIL: Expected '/inventree' hidden for intermediate"
+        )
 
     @pytest.mark.core_crud
     def test_expert_navigation_shows_all(
@@ -653,6 +661,9 @@ class TestNavigationTiering:
         )
         assert expertise_page.is_nav_item_visible("/stammdaten/crop-rotation"), (
             "TC-REQ-021-010 FAIL: Expected '/stammdaten/crop-rotation' visible for expert"
+        )
+        assert expertise_page.is_nav_item_visible("/inventree"), (
+            "TC-REQ-021-010 FAIL: Expected '/inventree' visible for expert"
         )
 
     @pytest.mark.core_crud

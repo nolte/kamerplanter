@@ -125,6 +125,32 @@ describe('Sidebar — expert master data (#3276, REQ-021 §3.3)', () => {
   });
 });
 
+/**
+ * #3315 (E3) — the InvenTree integration is an external system a beginner neither runs nor needs: the
+ * `inventory` module opens from `expert`. Neither the entry nor its section carries a level, so the
+ * module alone decides — and a personal override still brings the entry back at any level.
+ */
+describe('Sidebar — Inventar is an expert module (#3315, REQ-021 §3.3)', () => {
+  it.each(['beginner', 'intermediate'] as const)('hides the InvenTree entry at %s', (level) => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise(level) });
+    // The level is known and applied: the beginner-set entry is there, the expert one is not.
+    expect(screen.getByTestId('nav-/dashboard')).toBeInTheDocument();
+    expect(screen.queryByTestId('nav-/inventree')).toBeNull();
+  });
+
+  it('offers the InvenTree entry to an expert', () => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise('expert') });
+    expect(screen.getByTestId('nav-/inventree')).toBeInTheDocument();
+  });
+
+  it('offers the InvenTree entry to a beginner who switched the module on', () => {
+    renderWithProviders(<Sidebar open />, {
+      store: createStoreWithModuleOverrides('beginner', { inventory: 'enabled' }),
+    });
+    expect(screen.getByTestId('nav-/inventree')).toBeInTheDocument();
+  });
+});
+
 describe('Sidebar ↔ moduleCatalog sync (REQ-042 root-cause guard)', () => {
   it('owns every navigable sidebar entry with a catalog module', () => {
     // Render the whole sidebar with every non-core module enabled so no entry is
