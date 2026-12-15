@@ -160,21 +160,26 @@ publish does not read the shared Actions cache at all (rule 6):
        github.ref != format('refs/heads/{0}', github.event.repository.default_branch))
 
 6. ``publishing-job-restores-actions-cache`` — repo-wide, independent of any
-   pull-request checkout: a job that holds a PUBLISHING ``write`` scope
-   (``PUBLISHING_SCOPES``: contents, packages, attestations, id-token,
-   deployments, pages; reporting scopes such as ``checks`` do not count —
-   declared on the job, inherited from the workflow, ``write-all``, or — failing closed — the
+   pull-request checkout: a job that holds a PUBLISHING or an INTEGRITY
+   ``write`` scope (``CACHE_FREE_SCOPES``: ``PUBLISHING_SCOPES`` contents,
+   packages, attestations, id-token, deployments, pages, plus
+   ``INTEGRITY_SCOPES`` checks, statuses, security-events, actions; ``issues``,
+   ``pull-requests`` and ``discussions`` do not count — declared on the job,
+   inherited from the workflow, ``write-all``, or — failing closed — the
    undeclared repository default) must not RESTORE an Actions cache (operator
    decision 2026-12-13, #3289: published artefacts are not built from the
-   shared cache). Rule 5 keeps pull-request code out of the default branch's
+   shared cache; widened by #3290: nor does a job that restores it hold the
+   token to report a verdict — a check run, a commit status, a SARIF upload, a
+   cache deletion or a dispatch). Rule 5 keeps pull-request code out of the default branch's
    scope; rule 6 makes the remaining writers of that scope — every branch push
-   and dispatch — irrelevant to what gets published. A step restores when:
+   and dispatch — irrelevant to what gets published or reported. A step
+   restores when:
 
    * it uses ``actions/cache`` or ``actions/cache/restore`` (any ref);
    * any of its ``with:`` values names the ``type=gha`` cache backend —
      ``cache-from`` of ``docker/build-push-action``, a ``set:`` line of
      ``docker/bake-action``; ``cache-to: type=gha`` is reported too, since
-     writing the default branch's scope from a publishing job keeps the
+     writing the default branch's scope from a rule-6 job keeps the
      pattern alive for nothing;
    * it uses ``astral-sh/setup-uv`` and neither ``enable-cache`` nor
      ``restore-cache`` is literally ``false``. The default of
@@ -267,16 +272,22 @@ in its own right, because a tree cannot know what that default is.
 * Rule 5 binds the explicit-ref shape only, like rules 2-4. Whether a job
   that never touches pull-request code but runs on a branch somebody else can
   push writes the default branch's scope is not its concern — such a run is
-  attributed to that branch, and rule 6 makes it irrelevant to publishing.
+  attributed to that branch, and rule 6 makes it irrelevant to publishing
+  and to reported verdicts.
 * Rule 6 cannot inspect a REUSABLE-workflow job (job-level ``uses:``): it has
   no steps here, and the called workflow declares its own caches. Such jobs
   are skipped, not reported. Nor does it see a cache a third-party action
   restores by itself without one of the inputs listed above, or a ``run:``
   step that reaches the cache API with a runtime token exported by anything
   other than ``crazy-max/ghaction-github-runtime``.
+* Rule 6 is local to one job: it follows no artifact, ``needs`` output or
+  downloaded file. A cache-free reporting job that renders what a
+  cache-restoring job produced (``e2e-nightly.yml``/``e2e-smoke.yml``
+  ``report``) keeps the token away from cache-built code, but its verdict's
+  CONTENT is only as trustworthy as that producing job's inputs.
 * Rule 6 does not establish HOW BuildKit's ``type=gha`` backend keys its
   entries (scope, key scheme, what a restore matches) — that is unestablished
-  here, so any ``type=gha`` in a publishing job is a finding regardless of its
+  here, so any ``type=gha`` in a rule-6 job is a finding regardless of its
   ``scope=``. Nor does it flag ``actions/cache/save`` on its own: saving
   restores nothing.
 
@@ -362,19 +373,26 @@ RULE_PUBLISH_CACHE = "publishing-job-restores-actions-cache"
 
 #: The write scopes that let a job PUBLISH an artefact other refs or users
 #: consume (rule 6): what the operator decision of 2026-12-13 (#3289) covers.
-#: The remaining scopes — ``checks``, ``statuses``, ``issues``,
-#: ``pull-requests``, ``security-events``, ``discussions``, ``actions`` — are
-#: NOT harmless beside a poisoned cache: ``checks``/``statuses`` can report a
-#: required context green, ``security-events`` can close alerts (#3282),
-#: ``actions`` can dispatch runs and delete caches. They are left out because
-#: rule 5 removes the known untrusted writer of the default branch's scope, so
-#: a cache there is written by code that already runs with the same trust; the
-#: rule is defence in depth for shipped artefacts, not for these. The boundary
-#: is drawn on `e2e-nightly.yml`'s `e2e` job (``checks: write`` for its JUnit
-#: report beside the gha layer cache of the compose overlay); widening the rule
-#: to integrity scopes means splitting that reporter into its own job first.
-#: ``write-all`` includes the publishing scopes and counts.
+#: ``write-all`` includes them and counts.
 PUBLISHING_SCOPES = frozenset({"contents", "packages", "attestations", "id-token", "deployments", "pages", "write-all"})
+
+#: The write scopes that let a job REPORT a verdict other refs or people rely
+#: on (rule 6, #3290): ``checks``/``statuses`` can turn a required context
+#: green, ``security-events`` can upload a SARIF that closes alerts (#3282),
+#: ``actions`` can delete caches and dispatch runs. Code built or run from a
+#: restored — possibly planted — cache entry must not hold such a token, so
+#: these count beside the publishing scopes. (A verdict another job renders
+#: from that code's output is not covered: rule 6 follows no artifact.) They could be
+#: added only after `e2e-nightly.yml` moved its ``checks: write`` JUnit report
+#: out of the `e2e` job (which restores the compose overlay's gha layer cache)
+#: into a cache-free `report` job.
+INTEGRITY_SCOPES = frozenset({"checks", "statuses", "security-events", "actions"})
+
+#: Rule 6's population: a job holding any of these must not restore the Actions
+#: cache. ``issues``, ``pull-requests`` and ``discussions`` stay outside: they
+#: post conversation, not an artefact or a verdict a gate or a ref consumes, and
+#: the operator decision of #3290 does not cover them.
+CACHE_FREE_SCOPES = PUBLISHING_SCOPES | INTEGRITY_SCOPES
 
 #: The one trigger whose run writes only a cache scope nothing else restores.
 _PRIVATE_CACHE_SCOPE_TRIGGER = "pull_request"
@@ -1232,7 +1250,7 @@ class Publisher:
 
 
 def _publishers_in(workflow: _Workflow, scan_root: Path) -> list[Publisher]:
-    """Every job of *workflow* that holds a write scope. Reusable-workflow jobs are skipped."""
+    """Every job of *workflow* that holds a rule-6 write scope. Reusable-workflow jobs are skipped."""
     workflow_permissions = workflow.parsed.get("permissions")
     found: list[Publisher] = []
     for job_id, job in _jobs_of(workflow.parsed).items():
@@ -1240,7 +1258,7 @@ def _publishers_in(workflow: _Workflow, scan_root: Path) -> list[Publisher]:
             continue  # A reusable workflow declares its own steps and caches; not read.
         scopes = _write_scopes(job.get("permissions", workflow_permissions))
         if scopes is not None:
-            scopes = {scope for scope in scopes if scope in PUBLISHING_SCOPES}
+            scopes = {scope for scope in scopes if scope in CACHE_FREE_SCOPES}
             if not scopes:
                 continue
         labels = tuple(sorted(scopes)) if scopes is not None else ("repository default",)
@@ -1258,7 +1276,7 @@ def _publishers_in(workflow: _Workflow, scan_root: Path) -> list[Publisher]:
 
 
 def publishers(scan_root: Path) -> list[Publisher]:
-    """Every job in the tree that holds a write scope (rule 6's population)."""
+    """Every job in the tree that holds a `CACHE_FREE_SCOPES` write scope (rule 6's population)."""
     return [p for workflow in _workflows(scan_root) for p in _publishers_in(workflow, scan_root)]
 
 
@@ -1279,12 +1297,14 @@ def _publish_cache_findings(workflow: _Workflow, scan_root: Path) -> list[Findin
                     rel,
                     line,
                     RULE_PUBLISH_CACHE,
-                    f"job `{publisher.job}` holds {held} and {'; '.join(reasons)}. Published "
-                    f"artefacts must not be built from the shared Actions cache: any branch run — "
-                    f"including a dispatch that checks out pull-request code — can write the "
-                    f"default branch's scope, which every ref restores (operator decision "
-                    f"2026-12-13, #3289). Drop the cache from this job, or record the measurement "
-                    f"in KNOWN_PUBLISH_CACHE_EXCEPTIONS.",
+                    f"job `{publisher.job}` holds {held} and {'; '.join(reasons)}. Neither a "
+                    f"published artefact nor a reported verdict (check run, commit status, SARIF, "
+                    f"cache deletion or dispatch) may be computed from the shared Actions cache: "
+                    f"any branch run — including a dispatch that checks out pull-request code — "
+                    f"can write the default branch's scope, which every ref restores (operator "
+                    f"decisions 2026-12-13, #3289, and #3290). Drop the cache from this job, move "
+                    f"the write into a cache-free job of its own, or record the measurement in "
+                    f"KNOWN_PUBLISH_CACHE_EXCEPTIONS.",
                 )
             )
     return findings
@@ -1398,7 +1418,7 @@ def report(
             f"credential, no SARIF upload can run in a run that holds pull-request code, "
             f"the {gated} pull-request checkout job(s) in a run that can write the default "
             f"branch's cache are gated off it on the job, and none of the {len(jobs)} job(s) "
-            f"holding a publishing write scope restores the Actions cache."
+            f"holding a publishing or integrity write scope restores the Actions cache."
         )
         if list_all:
             _print_sites(sites)
@@ -1408,8 +1428,8 @@ def report(
     print(
         "check_untrusted_checkout_permissions: pull-request code shares a runner or a "
         "workflow with a writable token, a secret, a Code Scanning upload or the default "
-        "branch's Actions cache, or a publishing job restores that cache "
-        "(#1614, #3282, #3289).\n",
+        "branch's Actions cache, or a publishing or reporting job restores that cache "
+        "(#1614, #3282, #3289, #3290).\n",
         file=sys.stderr,
     )
     for finding in findings:
@@ -1418,7 +1438,7 @@ def report(
     print(
         f"\n{len(findings)} finding(s). Move the write or the secret into a job of its "
         f"own, gate the step or the job as the finding says, drop the cache from the "
-        f"publishing job, or record the measurement in KNOWN_EXCEPTIONS / "
+        f"publishing or reporting job, or record the measurement in KNOWN_EXCEPTIONS / "
         f"KNOWN_SECRET_EXCEPTIONS / KNOWN_CACHE_EXCEPTIONS / KNOWN_PUBLISH_CACHE_EXCEPTIONS "
         f"with the issue that closes it.",
         file=sys.stderr,
@@ -1459,7 +1479,10 @@ def _print_publishers(jobs: list[Publisher]) -> None:
         )
         print(f"  {job.workflow}: job `{job.job}` holds {', '.join(job.write_scopes)} — {cache}")
     restoring = sum(1 for job in jobs if job.restoring_steps)
-    print(f"  {len(jobs)} job(s) hold a publishing write scope; {restoring} of them restore the Actions cache.")
+    print(
+        f"  {len(jobs)} job(s) hold a publishing or integrity write scope; "
+        f"{restoring} of them restore the Actions cache."
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

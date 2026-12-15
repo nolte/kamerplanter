@@ -1307,7 +1307,7 @@ _SETUP_UV_PLAIN = """\
 
 
 class TestThePublishingCacheRule:
-    """Rule 6: a job that can publish must not restore the shared Actions cache (#3289)."""
+    """Rule 6: a job that can publish or report a verdict must not restore the shared Actions cache (#3289, #3290)."""
 
     @pytest.mark.parametrize(
         "step",
@@ -1412,15 +1412,47 @@ class TestThePublishingCacheRule:
         root = build_workflows(publish=_publish_workflow(step, permissions="    permissions:\n      contents: read\n"))
         assert _all_rules(root) == []
 
-    @pytest.mark.parametrize("scope", ["checks", "statuses", "issues", "pull-requests", "security-events"])
+    @pytest.mark.parametrize("scope", ["checks", "statuses", "security-events", "actions"])
     @pytest.mark.parametrize("step", [_BUILD_PUSH_GHA_FROM, "- uses: crazy-max/ghaction-github-runtime@v3\n"])
-    def test_a_reporting_scope_is_not_a_publishing_scope(
+    def test_every_integrity_scope_counts(self, build_workflows: Callable[..., Path], scope: str, step: str) -> None:
+        """A job that restores the cache must not hold a token that reports a verdict (#3290)."""
+        permissions = f"    permissions:\n      contents: read\n      {scope}: write\n"
+        root = build_workflows(publish=_publish_workflow(step, permissions=permissions))
+        findings = checker.collect(root)
+        assert [f.rule for f in findings] == [PUBLISH_CACHE_RULE]
+        assert f"`{scope}: write`" in findings[0].message
+
+    @pytest.mark.parametrize("scope", ["checks", "statuses", "security-events", "actions"])
+    def test_an_integrity_scope_inherited_from_the_workflow_level(
+        self, build_workflows: Callable[..., Path], scope: str
+    ) -> None:
+        """The shape `e2e-nightly.yml`'s `e2e` job had before #3290: workflow-level `checks: write`."""
+        workflow = _publish_workflow("- uses: crazy-max/ghaction-github-runtime@v3\n", permissions="").replace(
+            "permissions:\n  contents: read\n", f"permissions:\n  contents: read\n  {scope}: write\n"
+        )
+        root = build_workflows(publish=workflow)
+        findings = checker.collect(root)
+        assert [f.rule for f in findings] == [PUBLISH_CACHE_RULE]
+        assert f"`{scope}: write`" in findings[0].message
+
+    def test_a_job_block_replaces_a_workflow_level_integrity_scope(self, build_workflows: Callable[..., Path]) -> None:
+        workflow = _publish_workflow(
+            "- uses: crazy-max/ghaction-github-runtime@v3\n", permissions="    permissions:\n      contents: read\n"
+        ).replace("permissions:\n  contents: read\n", "permissions:\n  contents: read\n  checks: write\n", 1)
+        root = build_workflows(publish=workflow)
+        assert _all_rules(root) == []
+        assert checker.publishers(root) == []
+
+    @pytest.mark.parametrize("scope", ["issues", "pull-requests", "discussions"])
+    @pytest.mark.parametrize("step", [_BUILD_PUSH_GHA_FROM, "- uses: crazy-max/ghaction-github-runtime@v3\n"])
+    def test_a_conversation_scope_does_not_count(
         self, build_workflows: Callable[..., Path], scope: str, step: str
     ) -> None:
-        # `e2e-nightly.yml`'s `e2e` job: `checks: write` for its JUnit report beside the gha layer cache.
+        """`issues`, `pull-requests`, `discussions` stay outside rule 6's population (#3290)."""
         permissions = f"    permissions:\n      contents: read\n      {scope}: write\n"
         root = build_workflows(publish=_publish_workflow(step, permissions=permissions))
         assert _all_rules(root) == []
+        assert checker.publishers(root) == []
 
     @pytest.mark.parametrize("scope", ["contents", "packages", "attestations", "id-token", "deployments", "pages"])
     def test_every_publishing_scope_counts(self, build_workflows: Callable[..., Path], scope: str) -> None:
@@ -1459,7 +1491,7 @@ class TestThePublishingCacheRule:
         assert checker.main(["--scan-root", str(root), "--list"]) == checker.EXIT_OK
         out = capsys.readouterr().out
         assert "publish.yml: job `build` holds packages — restores no Actions cache" in out
-        assert "1 job(s) hold a publishing write scope" in out
+        assert "1 job(s) hold a publishing or integrity write scope" in out
 
 
 class TestTheSurveyIsNotVacuous:
