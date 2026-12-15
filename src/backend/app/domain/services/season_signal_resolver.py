@@ -4,7 +4,10 @@ Resolves, for one outdoor/greenhouse site and a reference date, the best
 available cold/warm :class:`SeasonSignal`:
 
 1. **live** — :class:`WeatherForecast` frost / min-temperature forecast
-   (REQ-005/046). Preferred: day-fresh and site-near.
+   (REQ-005/046). Preferred: day-fresh and site-near. Only daily forecasts count
+   (:attr:`WeatherForecast.is_daily_forecast`); measured readings and reanalysis
+   records do not, so a site with only such records falls through to tier 2/3
+   (REQ-047 §1 / AC-30, #3275).
 2. **climatological** — the site's own average frost dates
    (``first_frost_date_avg`` / ``last_frost_date_avg`` / ``eisheilige_date``,
    REQ-002/015). Static, but site-specific.
@@ -105,14 +108,23 @@ class SeasonSignalResolver:
     def _try_live(self, site: Site, on_date: date) -> SeasonSignal | None:
         """Use the frost/min-temperature forecast for the next few days.
 
-        Returns ``None`` when the site has no fresh forecast covering the
-        look-ahead window (graceful degradation to tier 2/3).
+        Only daily forecasts count (:attr:`WeatherForecast.is_daily_forecast`,
+        the predicate the frost early warning reads too): a measured reading is one
+        instant, a reanalysis record describes the past (REQ-047 §1 / AC-30, #3275).
+
+        Returns ``None`` when the site has no fresh daily forecast covering the
+        look-ahead window — also when it only has measured or reanalysis records
+        (graceful degradation to tier 2/3).
         """
         if not site.key:
             return None
         forecasts = self._weather_repo.find_by_site(site.key, site.tenant_key)
         window_end = date.fromordinal(on_date.toordinal() + settings.season_live_forecast_window_days)
-        fresh = [fc for fc in forecasts if fc.temp_min_c is not None and on_date <= fc.forecast_date <= window_end]
+        fresh = [
+            fc
+            for fc in forecasts
+            if fc.temp_min_c is not None and fc.is_daily_forecast and on_date <= fc.forecast_date <= window_end
+        ]
         if not fresh:
             return None
 

@@ -1321,13 +1321,13 @@
         "pre_spring": "Frühjahrs-Rückholung: Zeit zum Abhäufeln, Vorziehen und schrittweisen Abhärten, bevor die Pflanzen wieder ganz nach draußen kommen."
       },
       "triggerHelp": {
-        "live": "Diese Einschätzung beruht auf echten Wetterdaten (Vorhersage oder Sensor) für deinen Standort.",
-        "climatological": "Ohne Live-Wetterdaten geschätzt aus den langjährigen Klimawerten deines Standorts.",
+        "live": "Diese Einschätzung beruht auf der Wettervorhersage für deinen Standort.",
+        "climatological": "Ohne aktuelle Wettervorhersage geschätzt aus den langjährigen Klimawerten deines Standorts.",
         "calendar": "Grobe Schätzung nach Jahreszeit und Erdhalbkugel – ohne standortgenaue Daten."
       },
       "trigger": {
         "frostForecast": "Frost in der Vorhersage",
-        "liveTemp": "Nach gemessener Außentemperatur",
+        "liveTemp": "Nach vorhergesagter Tiefsttemperatur",
         "climateEstimate": "Nach langjährigen Klimawerten",
         "calendar": "Nach Jahreszeit (Kalender)",
         "unknown": "Automatisch bestimmt"

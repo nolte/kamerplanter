@@ -161,11 +161,8 @@ class HomeAssistantWeatherAdapter(WeatherAdapter):
         # was the UTC day (#858), chosen so that the frost warning would see a temperature
         # reading on the UTC ``today`` it filters by. That reason is gone: a current reading
         # never reaches the forecast frost verdict, whatever its date (REQ-046 AC-10, #3258 —
-        # ``frost_warning_engine._is_daily_forecast``). Known consequence that remains for a
-        # mapping that also binds temperature (F-28 acceptance-7 makes no promise for such a
-        # mapping): the season signal (``season_signal_resolver``) starts its window at the
-        # UTC day, so on a site west of UTC it does not see the measured temperature from
-        # UTC midnight until local midnight; the widget rows (local day) do.
+        # ``WeatherForecast.is_daily_forecast``), and neither does it reach the season
+        # signal's live tier (REQ-047 AC-30, #3275), which reads the same predicate.
         precipitation = read_rain_helper_mm(self._ha, mapping.precipitation_entity, field="precipitation_entity")
         record = WeatherForecast(
             site_key="",

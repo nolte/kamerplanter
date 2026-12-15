@@ -66,6 +66,27 @@ class WeatherForecast(BaseModel):
 
     model_config = {"populate_by_name": True}
 
+    @property
+    def is_daily_forecast(self) -> bool:
+        """Whether this stored record is a forecast of a day — the only kind a prediction may read.
+
+        A plain property (not a computed field), so it is never persisted or dumped.
+        Both consumers that claim a prediction read this one predicate:
+
+        * REQ-046 §3.6 / AC-10 (Issue #3258) — the proactive frost early warning. A
+          current reading (``is_current_conditions``, what a Home Assistant sensor
+          mapping writes) is one measured instant, not a daily minimum. Read at noon it
+          would call a frost night frost-free; read at night it would announce as
+          "expected" what is already there. The reactive frost warning is the place for
+          a measured temperature.
+        * REQ-047 §1 / AC-30 (Issue #3275) — the live tier of the season signal.
+
+        A reanalysis record (REQ-041, NASA POWER) describes the past and is no forecast
+        either. The kind is an allow-list (``forecast`` only) rather than a list of the
+        kinds known today, so an ``observed`` record without the flag stays out as well.
+        """
+        return self.data_kind == "forecast" and not self.is_current_conditions
+
 
 class ClimateNormal(BaseModel):
     """Long-term monthly climate normals for a site (REQ-041 §2.2).

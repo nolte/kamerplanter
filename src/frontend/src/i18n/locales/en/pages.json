@@ -1321,13 +1321,13 @@
         "pre_spring": "Spring reactivation: time to uncover, pre-sprout and gradually harden off before moving plants back outside."
       },
       "triggerHelp": {
-        "live": "This assessment is based on real weather data (forecast or sensor) for your site.",
-        "climatological": "Estimated from your site's long-term climate values, without live weather data.",
+        "live": "This assessment is based on the weather forecast for your site.",
+        "climatological": "Estimated from your site's long-term climate values, without a current weather forecast.",
         "calendar": "Rough estimate by season and hemisphere – without site-specific data."
       },
       "trigger": {
         "frostForecast": "Frost in the forecast",
-        "liveTemp": "Based on measured outdoor temperature",
+        "liveTemp": "Based on the forecast minimum temperature",
         "climateEstimate": "Based on long-term climate values",
         "calendar": "Based on the season (calendar)",
         "unknown": "Determined automatically"
