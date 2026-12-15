@@ -7,13 +7,14 @@ Kategorie: Benutzerführung
 Fokus: Frontend
 Technologie: React, TypeScript, MUI, Redux Toolkit
 Status: Entwurf
-Version: 1.5 (Navigations-Referenztabelle an den Code angeglichen)
+Version: 1.6 (Referenztabelle zeigt die effektive Sichtbarkeit in der Seitenleiste)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.6 | 2026-12-15 | Navigations-Tiering § 3.3 auf die **effektive Sichtbarkeit** umgestellt (#3315, #3316, Betreiberentscheidungen E1–E4 vom 2026-12-15). Die drei Stufenspalten der Referenztabelle zeigen jetzt, was die Seitenleiste tatsächlich anzeigt: die strengste der drei Stufen aus eigenem Level (`navItemConfig`), Sektions-Level (`navSectionConfig`) und Default-Level des Moduls (REQ-042, `moduleCatalog.ts`); die Spalte „Ausschlaggebend / Anmerkung" nennt die entscheidende Quelle. Menüpunkte hinter dem Smart-Home-Schalter stehen als „Sichtbar¹", die dem KI-Feature-Flag folgenden Punkte sind in der Anmerkung gekennzeichnet. Damit stimmen u. a. `/ernte/nachernte` (vorher „Sichtbar" für Einsteiger, tatsächlich erst Experte) und `/umgebungssteuerung` (vorher ohne Hinweis auf den Schalter). Die Fußbereich-Einträge Einrichtung (`/onboarding`) und Einstellungen (`/settings`) stehen als eigene Zeilen in der Tabelle. **E1:** `/pflege` ist kein Menüpunkt, sondern nur eine Weiterleitung auf `/aufgaben/queue` für alte Lesezeichen — Zeile, `navItemConfig`- und Breadcrumb-Eintrag entfernt, die Weiterleitung bleibt; Designprinzip und Einsteiger-Übersicht nennen „Aufgaben" statt „Pflege-Dashboard". **E2:** Feste Anzahlen („9 Kernmenüpunkte", „9 Einsteiger / 12 Fortgeschritten") entfernt; Business Case und Akzeptanzkriterium verweisen auf die Referenztabelle. Die Übersichtslisten über der Tabelle sind korrigiert (Einsteiger um KI-Assistent, Glossar und Diagnose ergänzt). **E3:** Das Modul `inventory` (InvenTree, `/inventree`) hat jetzt das Default-Level Experte (vorher Einsteiger); über die persönliche Modul-Einstellung (REQ-042) bleibt es auf jeder Stufe einschaltbar. Der Guard-Test rendert die Seitenleiste pro Stufe und vergleicht sie in beide Richtungen mit der Tabelle. |
 | 1.5 | 2026-12-15 | Navigations-Tiering § 3.3 mit dem Code abgeglichen (#3276, Betreiberentscheidung 2026-12-15). Code folgt der Spezifikation: `/standorte/sites` und die Sektion Standorte sind Einsteiger (vorher im Code Fortgeschritten); Substrate, Tanks und Tank-Gießvorgänge der Sektion bleiben Experte. Spezifikation folgt dem Code: Die Referenztabelle führt jetzt jeden Pfad aus `navItemConfig` mit dessen Level, darunter Staffelanbau `/durchlaeufe/succession-plans` (Experte, Modul `runs`), die Legacy-Listen `/standorte/watering-events` und `/duengung/feeding-events` (Experte), `/aquaponik`, `/vermehrung`, `/phasen/*`, `/ueberwinterung/profile`, `/pflanzen/identifikation`, `/diagnose`, `/pflanzenschutz/erkennung` und `/onboarding`; Pfade ohne eigenes Level (`/giessprotokoll`, `/ki-assistent`, `/glossar`, `/umgebungssteuerung`, `/inventree`, `/ernte/nachernte`) stehen auf jeder Stufe als „Sichtbar". Code folgt der Spezifikation auch bei `/stammdaten/activities` und `/stammdaten/import`: beide waren im Code ohne eigenes Level (ab Fortgeschritten sichtbar) und sind jetzt Experte. Sektionstabelle um die Spalte „Schlüssel" und die Sektionen Aquaponik, Phasen, Umgebungssteuerung und Inventar ergänzt. Menüpunkt `/standorte/watering-events` heißt jetzt „Tank-Gießvorgänge" (Verwechslung mit dem Gießprotokoll). Aufzählungen über der Tabelle entsprechend angepasst (Durchläufe um Staffelanbau ergänzt) und als Übersicht gekennzeichnet. Neuer Guard-Test hält Tabelle und `navItemConfig`/`navSectionConfig` deckungsgleich. |
 | 1.4 | 2026-08-05 | Navigations-Zuordnung § 3.3 um die Tagebuch-Übersicht `/tagebuch` erweitert (Einsteiger-Set, REQ-050 § 2.5.2 / Entscheidung O-07). Das Modul ist über REQ-042 v1.1 (`diary`, `core: false`) ausblendbar — die Einordnung als Einsteiger-Punkt macht es sichtbar, nicht unabschaltbar. Kein Eingriff in Feld-Konfigurationen oder Redux-State. |
 | 1.3 | 2026-07-12 | Plan WP-6f/WP-9: Neues `SeedType`-Enum für das Cultivar-Feld `seed_type` (`open_pollinated`, `f1_hybrid`, `f2`, `landrace`, `clone`) — ein fortgeschrittenes/experten-nahes botanisches Attribut analog zu `dtm_reference`/`flowering_strategy`. i18n `enums.seedType.*` (de/en) ergänzt; ein CI-Gate erzwingt den 3-Wege-Enum-Sync und die i18n-Vollständigkeit der Pflanzen-Eigenschaften-Enums (`SeedType`, `GrowthHabit`, `RootType`, …). Reine Modell-/Sync-Härtung, kein neues Formularfeld. |
@@ -45,7 +46,7 @@ Jedes Formularfeld wird im Frontend mit einem `expertiseLevel`-Attribut annotier
 Ausgeblendete Felder verschwinden nicht endgültig — ein "Mehr anzeigen"-Link unterhalb jedes Formulars erlaubt temporäres Einblenden aller Felder, ohne den Modus zu wechseln.
 
 **Navigation-Tiering:**
-Die Seitenleisten-Navigation wird abhängig vom Modus reduziert. Einsteiger sehen 9 Kernmenüpunkte (inkl. Standorte, Kalender, Pflege, Gießprotokoll und Tagebuch für einen vollständigen Pflanzen-Workflow), Fortgeschrittene zusätzlich Düngung und Stammdaten, Experten alle Menüpunkte (siehe § 3.3 Referenztabelle).
+Die Seitenleisten-Navigation wird abhängig vom Modus reduziert. Einsteiger sehen die Kernmenüpunkte für einen vollständigen Pflanzen-Workflow (u. a. Pflanzen, Standorte, Kalender, Aufgaben, Gießprotokoll und Tagebuch), Fortgeschrittene zusätzlich u. a. Düngung und Stammdaten, Experten alle Menüpunkte. Welcher Menüpunkt auf welcher Stufe erscheint, legt allein die Referenztabelle in § 3.3 fest.
 
 **Intelligente Defaults:**
 Im Einsteiger-Modus werden ausgeblendete Felder mit sinnvollen Standardwerten befüllt (aus Species-Seed-Daten oder berechneten Defaults), sodass keine Information verloren geht. Species-abhängige Felder (z.B. `root_type`, `base_temp`, `allelopathy_score`) werden per Lookup aus den Species-Seed-Daten befüllt; statische Fallbacks greifen nur, wenn keine Species ausgewählt ist.
@@ -151,85 +152,95 @@ type FieldConfig<T extends string> = Record<T, FieldMeta>;
 
 ### 3.3 Navigations-Tiering
 
-> **Designprinzip:** Auch Einsteiger müssen ihre Pflanzen verorten (Standorte), pflegen (Pflege-Dashboard, Gießprotokoll) und zeitlich planen (Kalender) können. Ein Nutzer, der keinen Standort anlegen kann, hat keinen vollständigen Workflow — deshalb gehören Standorte, Pflege-Dashboard, Gießprotokoll und Kalender zum Beginner-Set.
+> **Designprinzip:** Auch Einsteiger müssen ihre Pflanzen verorten (Standorte), pflegen (Aufgaben, Gießprotokoll) und zeitlich planen (Kalender) können. Ein Nutzer, der keinen Standort anlegen kann, hat keinen vollständigen Workflow — deshalb gehören Standorte, Aufgaben, Gießprotokoll und Kalender zum Beginner-Set.
 
-**Einsteiger (9 Menüpunkte + Einrichtung & Einstellungen):**
-1. Dashboard
-2. Kalender
-3. Gießprotokoll
-4. Pflege-Dashboard
-5. Meine Pflanzen (PlantInstances)
-6. Tagebuch (mandantenweite Übersicht, REQ-051 § 6.2)
-7. Aufgaben (Queue)
-8. Standorte (Sites)
-9. Einrichtung (Onboarding)
-10. Einstellungen
+**Einsteiger (Übersicht):**
+- Dashboard, Kalender, Gießprotokoll, Tagebuch (mandantenweite Übersicht, REQ-051 § 6.2)
+- KI-Assistent und Diagnose (nur bei eingeschaltetem KI-Feature-Flag), Glossar
+- Meine Pflanzen (PlantInstances)
+- Aufgaben (Queue)
+- Standorte (Sites)
+- Umgebungssteuerung (nur mit Smart-Home-Schalter)
+- im Fußbereich: Einrichtung (Onboarding) und Einstellungen
 
 **Fortgeschritten (zusätzlich zu Einsteiger):**
-11. Düngung (Düngemittel, Nährstoffpläne)
-12. Stammdaten (Familien, Arten)
+- Pflanzen-Identifikation (Foto), Überwinterungsprofile
+- Düngung (Düngemittel, Nährstoffpläne)
+- Stammdaten (Familien, Arten)
 
 **Experte (alle Menüpunkte — zusätzlich zu Fortgeschritten):**
-13. Durchläufe (Pflanzdurchläufe, Staffelanbau)
-14. Workflows
-15. Substrate
-16. Tanks
-17. Kalkulatoren (Nährstoff, VPD, GDD)
-18. Stammdaten erweitert (Mischkultur, Fruchtfolge)
-19. IPM / Pflanzenschutz (Schädlinge, Krankheiten, Behandlungen)
-20. Ernte
+- Kalkulatoren (Pflanzen: VPD, GDD; Nährstoffe), Vermehrung
+- Workflows
+- Stammdaten erweitert (Mischkultur, Fruchtfolge, Aktivitäten, Import)
+- Substrate, Tanks, Tank-Gießvorgänge, Aquaponik
+- Inventar (InvenTree)
+- Düngeereignisse (Legacy-Liste)
+- Pflanzenschutz (Schädlingserkennung, Schädlinge, Krankheiten, Behandlungen)
+- Ernte (Ernte, Nachernte), Phasen (Definitionen, Abläufe)
+- Durchläufe (Pflanzdurchläufe, Staffelanbau)
 
-> Die Aufzählungen oben sind eine Übersicht. Maßgeblich sind die beiden Tabellen unten — sie spiegeln `navItemConfig` und `navSectionConfig` (`src/frontend/src/config/fieldConfigs.ts`) Zeile für Zeile; ein Guard-Test (`src/frontend/src/test/guards/navLevelsMatchReq021.test.ts`) schlägt fehl, sobald Tabelle und Code auseinanderlaufen.
+> Die Aufzählungen oben sind eine Übersicht. Maßgeblich ist die Referenztabelle unten — sie zeigt Zeile für Zeile, was die Seitenleiste auf jeder Stufe tatsächlich anzeigt. Ein Guard-Test (`src/frontend/src/test/guards/navLevelsMatchReq021.test.ts`) rendert die Seitenleiste pro Stufe und schlägt fehl, sobald Tabelle und angezeigte Menüpunkte auseinanderlaufen.
 
-**Referenztabelle — Pfade und minimales Level:**
+**Referenztabelle — effektive Sichtbarkeit in der Seitenleiste:**
 
-Die Tabelle nennt das **eigene Level des Menüpunkts** (Eintrag in `navItemConfig`). Ein Pfad ohne eigenes Level ist auf jeder Stufe „Sichtbar" — die Seitenleiste blendet ihn nicht über die Erfahrungsstufe aus. Tatsächlich angezeigt wird ein Menüpunkt nur, wenn zusätzlich (a) seine Sektion für die Stufe sichtbar ist (Sektionstabelle unten) und (b) sein Modul nach REQ-042 sichtbar ist (Default-Level, persönliche Übersteuerung, Smart-Home-Schalter, KI-Feature-Flag). Ein Level in dieser Tabelle kann einen Menüpunkt nur länger verbergen als sein Modul, nie früher zeigen.
+Die drei Stufenspalten zeigen die **effektive Sichtbarkeit**: ob der Menüpunkt in der Seitenleiste erscheint, wenn der Nutzer keine persönliche Modul-Übersteuerung (REQ-042) gesetzt hat. Sie ergibt sich als die **strengste** von drei Stufen:
 
-| Pfad | Einsteiger | Fortgeschritten | Experte | Begründung |
+1. **Eigenes Level** des Menüpunkts (`navItemConfig` in `src/frontend/src/config/fieldConfigs.ts`; ohne Eintrag: keine Einschränkung),
+2. **Sektions-Level** der Sektion, in der er steht (`navSectionConfig`, Sektionstabelle unten; ohne Eintrag: keine Einschränkung),
+3. **Default-Level seines Moduls** nach REQ-042 (`src/frontend/src/config/moduleCatalog.ts`; Kernmodule schränken nie ein).
+
+Die Spalte „Ausschlaggebend / Anmerkung" nennt die Quelle, die die Stufe festlegt („Eigenes Level", „Sektion `…`", „Modul `…`"). Zwei Schalter wirken zusätzlich und unabhängig von der Stufe:
+
+- **Smart-Home-Schalter** (Einstellungen, #587): Ein Menüpunkt mit „Sichtbar¹" erscheint nur bei eingeschaltetem Schalter — ¹ nur mit Smart-Home-Schalter; ohne Schalter auf keiner Stufe.
+- **KI-Feature-Flag** (serverseitig, #685): Menüpunkte, deren Anmerkung „folgt dem KI-Feature-Flag" sagt, verschwinden auf jeder Stufe, sobald der Server die KI-Funktionen als abgeschaltet meldet.
+
+Eine persönliche Modul-Übersteuerung (REQ-042) kann einen Menüpunkt auf jeder Stufe einblenden (`enabled`) oder ausblenden (`disabled`); der Smart-Home-Schalter und das KI-Feature-Flag gehen ihr vor, und Menüpunkte von Kernmodulen lassen sich nicht ausblenden. Der Eintrag „Plattform-Verwaltung" im Fußbereich hängt nicht von der Stufe ab, sondern davon, ob der Nutzer Plattform-Admin ist (#2935), und steht deshalb nicht in der Tabelle.
+
+| Pfad | Einsteiger | Fortgeschritten | Experte | Ausschlaggebend / Anmerkung |
 |------|:----------:|:---------------:|:-------:|------------|
-| `/onboarding` | Sichtbar | Sichtbar | Sichtbar | Einrichtungsassistent |
-| `/dashboard` | Sichtbar | Sichtbar | Sichtbar | Einstiegsseite |
+| `/dashboard` | Sichtbar | Sichtbar | Sichtbar | Einstiegsseite; Modul `dashboard` (Kern) |
 | `/kalender` | Sichtbar | Sichtbar | Sichtbar | Zeitplanung ist Grundfunktion; Modul `calendar` (Einsteiger), die untere Navigation führt den Kalender auf jeder Stufe (UI-NFR-005 R-024) |
 | `/giessprotokoll` | Sichtbar | Sichtbar | Sichtbar | Gieß-Tracking ist Kernbedürfnis; kein eigenes Level, Modul `watering` (Einsteiger) |
-| `/pflege` | Sichtbar | Sichtbar | Sichtbar | Pflege-Dashboard (REQ-022) |
-| `/tagebuch` | Sichtbar | Sichtbar | Sichtbar | Tagebuch-Übersicht (REQ-051 § 6.2) — Notiz plus Foto ist die niedrigschwelligste Funktion; Modul `diary` (REQ-042 § 1.3), ausblendbar |
-| `/ki-assistent` | Sichtbar | Sichtbar | Sichtbar | Kein eigenes Level; Modul `ai_assistant` (Einsteiger), folgt dem serverseitigen KI-Feature-Flag |
-| `/glossar` | Sichtbar | Sichtbar | Sichtbar | Kein eigenes Level; Modul `glossary` (Einsteiger, REQ-035) |
-| `/pflanzen/plant-instances` | Sichtbar | Sichtbar | Sichtbar | "Meine Pflanzen" — Kernfunktion |
-| `/pflanzen/identifikation` | — | Sichtbar | Sichtbar | Foto-Identifikation; Modul `ai` (Fortgeschritten) |
-| `/diagnose` | Sichtbar | Sichtbar | Sichtbar | Symptom-Diagnose (REQ-036); Modul `ai_assistant` (Einsteiger), folgt dem KI-Feature-Flag |
-| `/pflanzen/calculations` | — | — | Sichtbar | VPD/GDD/Slot-Kalkulatoren |
-| `/ueberwinterung/profile` | — | Sichtbar | Sichtbar | Überwinterungsprofile (REQ-047); Modul `overwintering` (Fortgeschritten) |
-| `/vermehrung` | — | — | Sichtbar | Vermehrung (REQ-017); Modul `propagation` (Experte) |
-| `/aufgaben/queue` | Sichtbar | Sichtbar | Sichtbar | Anstehende Aufgaben |
-| `/aufgaben/workflows` | — | — | Sichtbar | Workflow-Templates |
-| `/stammdaten/botanical-families` | — | Sichtbar | Sichtbar | Pflanzenfamilien |
-| `/stammdaten/species` | — | Sichtbar | Sichtbar | Artenverwaltung |
-| `/stammdaten/companion-planting` | — | — | Sichtbar | Mischkultur |
-| `/stammdaten/crop-rotation` | — | — | Sichtbar | Fruchtfolge |
-| `/stammdaten/activities` | — | — | Sichtbar | Aktivitäten-Stammdaten |
-| `/stammdaten/import` | — | — | Sichtbar | Datenimport |
-| `/standorte/sites` | Sichtbar | Sichtbar | Sichtbar | Standorte sind Grundinfrastruktur |
-| `/standorte/substrates` | — | — | Sichtbar | Substratverwaltung |
-| `/standorte/tanks` | — | — | Sichtbar | Tankmanagement |
-| `/standorte/watering-events` | — | — | Sichtbar | Legacy-Liste der Tank-Gießvorgänge (REQ-014), abgelöst durch das Gießprotokoll; Menüpunkt „Tank-Gießvorgänge", damit er nicht mit dem Gießprotokoll verwechselt wird |
-| `/aquaponik` | — | — | Sichtbar | Aquaponik-Systeme; Modul `aquaponics` (Experte) |
-| `/umgebungssteuerung` | Sichtbar | Sichtbar | Sichtbar | Kein eigenes Level; Modul `automation`, zusätzlich hinter dem Smart-Home-Schalter (REQ-018) |
-| `/inventree` | Sichtbar | Sichtbar | Sichtbar | Kein eigenes Level; Modul `inventory` (Einsteiger) |
-| `/duengung/fertilizers` | — | Sichtbar | Sichtbar | Düngemittelverwaltung |
-| `/duengung/plans` | — | Sichtbar | Sichtbar | Nährstoffpläne |
-| `/duengung/feeding-events` | — | — | Sichtbar | Legacy-Liste der Düngeereignisse, abgelöst durch das Gießprotokoll |
-| `/duengung/calculations` | — | — | Sichtbar | Nährstoff-Kalkulatoren |
-| `/pflanzenschutz/erkennung` | — | — | Sichtbar | Schädlingserkennung per Foto; Modul `ai` |
-| `/pflanzenschutz/pests` | — | — | Sichtbar | Schädlinge |
-| `/pflanzenschutz/diseases` | — | — | Sichtbar | Krankheiten |
-| `/pflanzenschutz/treatments` | — | — | Sichtbar | Behandlungen |
-| `/ernte/batches` | — | — | Sichtbar | Ernteverwaltung |
-| `/ernte/nachernte` | Sichtbar | Sichtbar | Sichtbar | Nachernte; kein eigenes Level — sichtbar ab Experte über die Sektion Ernte und das Modul `post_harvest` (Experte) |
-| `/phasen/definitionen` | — | — | Sichtbar | Phasendefinitionen; Modul `phases` (Experte) |
-| `/phasen/ablaeufe` | — | — | Sichtbar | Phasenabläufe; Modul `phases` (Experte) |
-| `/durchlaeufe/planting-runs` | — | — | Sichtbar | Fortgeschrittenes Gruppenmanagement |
-| `/durchlaeufe/succession-plans` | — | — | Sichtbar | Staffelanbau; Modul `runs` (Experte), REQ-013 |
+| `/tagebuch` | Sichtbar | Sichtbar | Sichtbar | Tagebuch-Übersicht (REQ-051 § 6.2) — Notiz plus Foto ist die niedrigschwelligste Funktion; Modul `diary` (Einsteiger, REQ-042 § 1.3), ausblendbar |
+| `/ki-assistent` | Sichtbar | Sichtbar | Sichtbar | Kein eigenes Level; Modul `ai_assistant` (Einsteiger); folgt dem KI-Feature-Flag |
+| `/glossar` | Sichtbar | Sichtbar | Sichtbar | Kein eigenes Level; Modul `glossary` (Einsteiger, REQ-035), vom KI-Schalter entkoppelt (#684) |
+| `/pflanzen/plant-instances` | Sichtbar | Sichtbar | Sichtbar | „Meine Pflanzen" — Kernfunktion; Modul `plants` (Kern) |
+| `/pflanzen/identifikation` | — | Sichtbar | Sichtbar | Eigenes Level und Modul `ai` (beide Fortgeschritten); Foto-Identifikation |
+| `/diagnose` | Sichtbar | Sichtbar | Sichtbar | Symptom-Diagnose (REQ-036); Modul `ai_assistant` (Einsteiger); folgt dem KI-Feature-Flag |
+| `/pflanzen/calculations` | — | — | Sichtbar | Eigenes Level und Modul `calculators` (beide Experte); VPD/GDD/Slot-Kalkulatoren |
+| `/ueberwinterung/profile` | — | Sichtbar | Sichtbar | Eigenes Level und Modul `overwintering` (beide Fortgeschritten); Überwinterungsprofile (REQ-047) |
+| `/vermehrung` | — | — | Sichtbar | Eigenes Level und Modul `propagation` (beide Experte); Vermehrung (REQ-017) |
+| `/aufgaben/queue` | Sichtbar | Sichtbar | Sichtbar | Anstehende Aufgaben; Modul `tasks` (Einsteiger) |
+| `/aufgaben/workflows` | — | — | Sichtbar | Eigenes Level (Experte); Modul `tasks` und Sektion wären Einsteiger; Workflow-Templates |
+| `/stammdaten/botanical-families` | — | Sichtbar | Sichtbar | Eigenes Level, Sektion `stammdaten` und Modul `master_data` (alle Fortgeschritten); Pflanzenfamilien |
+| `/stammdaten/species` | — | Sichtbar | Sichtbar | Eigenes Level, Sektion `stammdaten` und Modul `master_data` (alle Fortgeschritten); Artenverwaltung |
+| `/stammdaten/companion-planting` | — | — | Sichtbar | Eigenes Level und Modul `companion` (beide Experte); Mischkultur |
+| `/stammdaten/crop-rotation` | — | — | Sichtbar | Eigenes Level und Modul `companion` (beide Experte); Fruchtfolge |
+| `/stammdaten/activities` | — | — | Sichtbar | Eigenes Level (Experte); Sektion `stammdaten` und Modul `master_data` wären Fortgeschritten; Aktivitäten-Stammdaten |
+| `/stammdaten/import` | — | — | Sichtbar | Eigenes Level (Experte); Sektion `stammdaten` und Modul `master_data` wären Fortgeschritten; Datenimport |
+| `/standorte/sites` | Sichtbar | Sichtbar | Sichtbar | Standorte sind Grundinfrastruktur; Modul `locations` (Kern) |
+| `/standorte/substrates` | — | — | Sichtbar | Eigenes Level und Modul `substrates` (beide Experte); Substratverwaltung |
+| `/standorte/tanks` | — | — | Sichtbar | Eigenes Level und Modul `tanks` (beide Experte); Tankmanagement |
+| `/standorte/watering-events` | — | — | Sichtbar | Eigenes Level (Experte); Modul `watering` wäre Einsteiger. Legacy-Liste der Tank-Gießvorgänge (REQ-014), abgelöst durch das Gießprotokoll; Menüpunkt „Tank-Gießvorgänge", damit er nicht mit dem Gießprotokoll verwechselt wird |
+| `/aquaponik` | — | — | Sichtbar | Eigenes Level, Sektion `aquaponik` und Modul `aquaponics` (alle Experte); Aquaponik-Systeme |
+| `/umgebungssteuerung` | Sichtbar¹ | Sichtbar¹ | Sichtbar¹ | Kein eigenes Level, kein Sektions-Level; Modul `automation` (Einsteiger); nur mit Smart-Home-Schalter (REQ-018) |
+| `/inventree` | — | — | Sichtbar | Modul `inventory` (Experte); kein eigenes Level, kein Sektions-Level. InvenTree-Anbindung (REQ-016); über die persönliche Modul-Einstellung (REQ-042) auf jeder Stufe einschaltbar |
+| `/duengung/fertilizers` | — | Sichtbar | Sichtbar | Eigenes Level, Sektion `duengung` und Modul `nutrition` (alle Fortgeschritten); Düngemittelverwaltung |
+| `/duengung/plans` | — | Sichtbar | Sichtbar | Eigenes Level, Sektion `duengung` und Modul `nutrition` (alle Fortgeschritten); Nährstoffpläne |
+| `/duengung/feeding-events` | — | — | Sichtbar | Eigenes Level (Experte); Sektion `duengung` und Modul `nutrition` wären Fortgeschritten. Legacy-Liste der Düngeereignisse, abgelöst durch das Gießprotokoll |
+| `/duengung/calculations` | — | — | Sichtbar | Eigenes Level und Modul `calculators` (beide Experte); Nährstoff-Kalkulatoren |
+| `/pflanzenschutz/erkennung` | — | — | Sichtbar | Eigenes Level und Sektion `pflanzenschutz` (beide Experte); Modul `ai` wäre Fortgeschritten. Schädlingserkennung per Foto |
+| `/pflanzenschutz/pests` | — | — | Sichtbar | Eigenes Level, Sektion `pflanzenschutz` und Modul `ipm` (alle Experte); Schädlinge |
+| `/pflanzenschutz/diseases` | — | — | Sichtbar | Eigenes Level, Sektion `pflanzenschutz` und Modul `ipm` (alle Experte); Krankheiten |
+| `/pflanzenschutz/treatments` | — | — | Sichtbar | Eigenes Level, Sektion `pflanzenschutz` und Modul `ipm` (alle Experte); Behandlungen |
+| `/ernte/batches` | — | — | Sichtbar | Eigenes Level, Sektion `ernte` und Modul `harvest` (alle Experte); Ernteverwaltung |
+| `/ernte/nachernte` | — | — | Sichtbar | Sektion `ernte` und Modul `post_harvest` (beide Experte); kein eigenes Level. Nachernte |
+| `/phasen/definitionen` | — | — | Sichtbar | Eigenes Level, Sektion `phasen` und Modul `phases` (alle Experte); Phasendefinitionen |
+| `/phasen/ablaeufe` | — | — | Sichtbar | Eigenes Level, Sektion `phasen` und Modul `phases` (alle Experte); Phasenabläufe |
+| `/durchlaeufe/planting-runs` | — | — | Sichtbar | Eigenes Level, Sektion `durchlaeufe` und Modul `runs` (alle Experte); Gruppenmanagement |
+| `/durchlaeufe/succession-plans` | — | — | Sichtbar | Eigenes Level, Sektion `durchlaeufe` und Modul `runs` (alle Experte); Staffelanbau (REQ-013) |
+| `/onboarding` | Sichtbar | Sichtbar | Sichtbar | Fußbereich der Seitenleiste; Modul `onboarding` (Kern). Einrichtungsassistent |
+| `/settings` | Sichtbar | Sichtbar | Sichtbar | Fußbereich der Seitenleiste; Modul `settings` (Kern). Einstellungen |
 
 **Sektions-Sichtbarkeit:**
 
@@ -241,7 +252,7 @@ Eine Sektion ohne Eintrag in `navSectionConfig` ist auf jeder Stufe sichtbar (�
 | Aufgaben | `aufgaben` | Einsteiger | Kernfunktion |
 | Standorte | `standorte` | Einsteiger | Grundinfrastruktur — ohne Standort kein vollständiger Pflanzen-Workflow |
 | Umgebungssteuerung | `umgebungssteuerung` | Einsteiger | Kein Sektions-Level; Modul `automation` und Smart-Home-Schalter entscheiden |
-| Inventar | `inventree` | Einsteiger | Kein Sektions-Level; Modul `inventory` entscheidet |
+| Inventar | `inventree` | Einsteiger | Kein Sektions-Level; Modul `inventory` (Experte) entscheidet |
 | Düngung | `duengung` | Fortgeschritten | Erfordert Fachwissen (EC, pH, NPK) |
 | Stammdaten | `stammdaten` | Fortgeschritten | Taxonomie-Verwaltung |
 | Durchläufe | `durchlaeufe` | Experte | Fortgeschrittenes Batch-Management; beide Einträge gehören zum Modul `runs` (Experte) |
@@ -500,7 +511,7 @@ pages.quickAdd.laterHint                → "Du kannst den botanischen Namen sp�
 - [ ] Ausgeblendete Felder erhalten sinnvolle Default-Werte (aus Seed-Daten oder feste Defaults)
 - [ ] Ein "Mehr anzeigen"-Link erlaubt temporäres Einblenden aller Felder ohne Modus-Wechsel
 - [ ] "Mehr anzeigen"-Zustand ist nicht persistiert (nur für aktuelle Dialog-Instanz)
-- [ ] Navigation wird auf Basis des Modus reduziert (9 Einsteiger / 12 Fortgeschritten / alle Menüpunkte gemäß § 3.3 Referenztabelle)
+- [ ] Navigation wird auf Basis des Modus reduziert: Die Seitenleiste zeigt auf jeder Stufe genau die Menüpunkte, die die § 3.3 Referenztabelle für diese Stufe als sichtbar führt (Experte: alle Menüpunkte)
 - [ ] Einsteiger-Dünge-Ansicht zeigt Alltagssprache statt EC/pH-Werte
 - [ ] Bei Modus-Downgrade erscheint Warnung: "Einige Felder werden ausgeblendet, keine Daten gehen verloren"
 - [ ] Bei Modus-Upgrade werden sofort alle zusätzlichen Felder sichtbar

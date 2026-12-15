@@ -9,6 +9,7 @@ Auf dieser Seite verwaltest du deine **Betriebsmittel** — Pumpen, Messgeräte,
 
 ## Voraussetzungen
 
+- Der Menüpunkt **Inventar → Betriebsmittel** erscheint ab der Erfahrungsstufe **Experte**. Auf den Stufen Einsteiger und Fortgeschritten schaltest du ihn in den Einstellungen unter [Module & Funktionen](module-visibility.md) ein: Stell das Modul **Betriebsmittel & Inventar** auf **Immer einblenden**. Rufst du die Seite ohne freigeschaltetes Modul direkt per Adresse auf, zeigt Kamerplanter einen Hinweis, wie du das Modul einblendest.
 - Zugriff auf **Inventar → Betriebsmittel** in der Navigation — jedes Tenant-Mitglied kann Betriebsmittel ansehen, die Tenant-Rolle **Gärtner** oder **Admin** wird zum Anlegen und Bearbeiten benötigt, **Admin** zusätzlich zum Löschen
 - Für die InvenTree-Verknüpfung zusätzlich: eine erreichbare InvenTree-Instanz mit einem gültigen API-Token sowie die Tenant-Rolle **Admin**, um die Verbindung einzurichten (siehe [Für technische Nutzer / Self-Hoster](#fuer-technische-nutzer-self-hoster))
 

@@ -9,6 +9,7 @@ On this page you manage your **equipment** — pumps, meters, tools, lighting, f
 
 ## Prerequisites
 
+- The **Inventory → Equipment** menu entry appears from the **Expert** experience level. On the Beginner and Intermediate levels, turn it on in the settings under [Modules & features](module-visibility.md): set the **Equipment & Inventory** module to **Always show**. If you open the page directly by its address while the module is hidden, Kamerplanter shows a hint on how to show the module.
 - Access to **Inventory → Equipment** in the navigation — any tenant member can view equipment, the tenant role **Grower** or **Admin** is required to create and edit it, and **Admin** is additionally required to delete it
 - For the InvenTree link, additionally: a reachable InvenTree instance with a valid API token, and the tenant role **Admin** to set up the connection (see [For Technical Users / Self-Hosters](#for-technical-users-self-hosters))
 
