@@ -194,7 +194,7 @@ Die Spalte „Ausschlaggebend / Anmerkung" nennt die Quelle, die die Stufe festl
 - **Smart-Home-Schalter** (Einstellungen, #587): Ein Menüpunkt mit „Sichtbar¹" erscheint nur bei eingeschaltetem Schalter — ¹ nur mit Smart-Home-Schalter; ohne Schalter auf keiner Stufe.
 - **KI-Feature-Flag** (serverseitig, #685): Menüpunkte, deren Anmerkung „folgt dem KI-Feature-Flag" sagt, verschwinden auf jeder Stufe, sobald der Server die KI-Funktionen als abgeschaltet meldet.
 
-Eine persönliche Modul-Übersteuerung (REQ-042) kann einen Menüpunkt auf jeder Stufe einblenden (`enabled`) oder ausblenden (`disabled`); der Smart-Home-Schalter geht ihr vor. Der Eintrag „Plattform-Verwaltung" im Fußbereich hängt nicht von der Stufe ab, sondern davon, ob der Nutzer Plattform-Admin ist (#2935), und steht deshalb nicht in der Tabelle.
+Eine persönliche Modul-Übersteuerung (REQ-042) kann einen Menüpunkt auf jeder Stufe einblenden (`enabled`) oder ausblenden (`disabled`); der Smart-Home-Schalter und das KI-Feature-Flag gehen ihr vor, und Menüpunkte von Kernmodulen lassen sich nicht ausblenden. Der Eintrag „Plattform-Verwaltung" im Fußbereich hängt nicht von der Stufe ab, sondern davon, ob der Nutzer Plattform-Admin ist (#2935), und steht deshalb nicht in der Tabelle.
 
 | Pfad | Einsteiger | Fortgeschritten | Experte | Ausschlaggebend / Anmerkung |
 |------|:----------:|:---------------:|:-------:|------------|

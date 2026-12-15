@@ -158,7 +158,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 - Es erscheint **keine** Bestätigungs-Dialog-Box (kein `window.confirm`)
 - Der Button "Fortgeschritten" ist sofort als aktiv markiert
 - Eine Erfolgsmeldung (Snackbar) "Gespeichert" erscheint kurz
-- Die Seitenleisten-Navigation ändert sich sofort: Zusätzlich zu den bereits für Einsteiger sichtbaren Punkten erscheinen "Düngung" (mit "Düngemittel" und "Nährstoffpläne") und "Stammdaten" (mit "Botanische Familien" und "Arten") — "Standorte", "Kalender", "Gießprotokoll" und "Pflege-Dashboard" waren bereits im Einsteiger-Modus sichtbar
+- Die Seitenleisten-Navigation ändert sich sofort: Zusätzlich zu den bereits für Einsteiger sichtbaren Punkten erscheinen "Düngung" (mit "Düngemittel" und "Nährstoffpläne") und "Stammdaten" (mit "Botanische Familien" und "Arten") — "Standorte", "Kalender", "Gießprotokoll" und "Aufgaben" waren bereits im Einsteiger-Modus sichtbar
 
 **Nachbedingungen**:
 - Erfahrungsstufe ist auf `intermediate` gespeichert (serverseitig via PATCH /api/v1/user-preferences)
@@ -304,7 +304,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 2. Nutzer beobachtet die Seitenleisten-Navigation nach dem Redirect auf `/dashboard`
 
 **Erwartete Ergebnisse**:
-- Die Seitenleiste zeigt sofort alle Intermediate-Menüpunkte: Alle 8 Beginner-Punkte sind sichtbar (inkl. "Standorte", "Kalender", "Gießprotokoll", "Pflege-Dashboard") sowie zusätzlich "Düngung" (mit Düngemittel und Nährstoffpläne) und "Stammdaten" (mit Botanische Familien und Arten)
+- Die Seitenleiste zeigt sofort alle Intermediate-Menüpunkte: Alle Einsteiger-Punkte der REQ-021-§-3.3-Referenztabelle sind sichtbar (inkl. "Standorte", "Kalender", "Gießprotokoll", "Aufgaben") sowie zusätzlich "Düngung" (mit Düngemittel und Nährstoffpläne) und "Stammdaten" (mit Botanische Familien und Arten)
 - Expert-exklusive Menüpunkte ("Pflanzenschutz", "Ernte", "Durchläufe", "Tanks", "Substrate") sind **nicht** sichtbar
 - Im Tab "Erfahrungsstufe" der Kontoeinstellungen ist "Fortgeschritten" als aktiv markiert
 
@@ -387,9 +387,9 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 2. Nutzer liest alle sichtbaren Menüeinträge
 
 **Erwartete Ergebnisse**:
-- Alle 8 Beginner-Punkte sind sichtbar (Dashboard, Kalender, Gießprotokoll, Pflege-Dashboard, Meine Pflanzen, Aufgaben, Standorte, Einrichtung)
+- Alle Einsteiger-Punkte der REQ-021-§-3.3-Referenztabelle sind sichtbar (u. a. Dashboard, Kalender, Gießprotokoll, Tagebuch, KI-Assistent, Glossar, Meine Pflanzen, Diagnose, Aufgaben, Standorte, Einrichtung, Einstellungen)
 - Zusätzlich sichtbar: Abschnitt "Stammdaten" mit Einträgen "Botanische Familien" (`/stammdaten/botanical-families`) und "Arten" (`/stammdaten/species`); Abschnitt "Düngung" mit "Düngemittel" (`/duengung/fertilizers`) und "Nährstoffpläne" (`/duengung/plans`)
-- Folgende Expert-Punkte sind **nicht** sichtbar: "Pflanzenschutz", "Ernte", "Durchläufe", "Substrate", "Tanks", "Nährstoff-Berechnungen", "Mischkultur", "Fruchtfolge", "Import", "Workflows"
+- Folgende Expert-Punkte sind **nicht** sichtbar: "Pflanzenschutz", "Ernte", "Durchläufe", "Substrate", "Tanks", "Nährstoff-Berechnungen", "Mischkultur", "Fruchtfolge", "Import", "Workflows", "Inventar" (`/inventree`)
 
 **Nachbedingungen**:
 - Keine Änderung
@@ -566,7 +566,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 
 ### TC-021-058: Vollständige Navigations-Matrix — 19 Pfade, 3 Stufen (§ 3.3 Referenztabelle)
 
-**Requirement**: REQ-021 § 3.3 v1.2 — Referenztabelle "Pfade und minimales Level"
+**Requirement**: REQ-021 § 3.3 v1.6 — Referenztabelle (effektive Sichtbarkeit pro Stufe)
 **Priority**: High
 **Category**: Listenansicht
 **Vorbedingungen**:

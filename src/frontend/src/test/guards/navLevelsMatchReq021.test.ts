@@ -381,7 +381,7 @@ describe('the REQ-021 table guard is not vacuous', () => {
     expect(sourcesOf('/ernte/nachernte', 'ernte')).toContainEqual({ name: 'Sektion `ernte`', level: 'expert' });
   });
 
-  it('reports a differing level, a missing row and a gated row the code does not know', () => {
+  it('reports section drift: a differing level, a missing row and a row the code does not know', () => {
     const sections = new Map<string, ExperienceLevel>([
       ['a', 'beginner'],
       ['b', 'intermediate'],
