@@ -492,12 +492,23 @@ class TestNavigationTiering:
             "TC-REQ-021-008 FAIL: Expected '/kalender' visible for beginner"
         )
 
+        # REQ-021 §3.3 / TC-021-053: sites are basic infrastructure and belong to
+        # the beginner set. This test asserted them hidden until #3276 aligned the
+        # code with the spec.
+        assert expertise_page.wait_for_nav_item_visible("/standorte/sites"), (
+            "TC-REQ-021-008 FAIL: Expected '/standorte/sites' visible for beginner"
+        )
+
         # Intermediate/expert items should be hidden. ``isNavVisible`` fails
         # *open* while the user-preferences fetch is in flight (``levelKnown``
         # false), so a single-shot check can catch that transient window --
         # poll for the settled hidden state instead (same race as TC-REQ-021-009).
-        assert expertise_page.wait_for_nav_item_hidden("/standorte/sites"), (
-            "TC-REQ-021-008 FAIL: Expected '/standorte/sites' hidden for beginner"
+        # The rest of the Standorte section stays expert (#3276).
+        assert expertise_page.wait_for_nav_item_hidden("/standorte/substrates"), (
+            "TC-REQ-021-008 FAIL: Expected '/standorte/substrates' hidden for beginner"
+        )
+        assert expertise_page.wait_for_nav_item_hidden("/standorte/tanks"), (
+            "TC-REQ-021-008 FAIL: Expected '/standorte/tanks' hidden for beginner"
         )
         assert expertise_page.wait_for_nav_item_hidden("/stammdaten/species"), (
             "TC-REQ-021-008 FAIL: Expected '/stammdaten/species' hidden for beginner"

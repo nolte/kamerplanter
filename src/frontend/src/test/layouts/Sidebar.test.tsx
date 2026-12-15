@@ -74,6 +74,41 @@ describe('Sidebar — REQ-042 module overrides vs. experience level', () => {
   });
 });
 
+/**
+ * #3276 — REQ-021 §3.3: sites are basic infrastructure, so a beginner sees the Standorte section with
+ * the sites entry. The section's other entries (substrates, tanks, the legacy watering events list)
+ * stay expert, so opening the section to a beginner must not reveal them.
+ */
+describe('Sidebar — Standorte for a beginner (#3276, REQ-021 §3.3)', () => {
+  it('shows the sites entry to a beginner', () => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise('beginner') });
+    expect(screen.getByTestId('nav-/standorte/sites')).toBeInTheDocument();
+  });
+
+  it.each(['beginner', 'intermediate'] as const)(
+    'keeps substrates, tanks and the watering events list hidden at %s',
+    (level) => {
+      renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise(level) });
+      expect(screen.getByTestId('nav-/standorte/sites')).toBeInTheDocument();
+      expect(screen.queryByTestId('nav-/standorte/substrates')).toBeNull();
+      expect(screen.queryByTestId('nav-/standorte/tanks')).toBeNull();
+      expect(screen.queryByTestId('nav-/standorte/watering-events')).toBeNull();
+    },
+  );
+
+  it('offers all Standorte entries to an expert', () => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise('expert') });
+    for (const path of [
+      '/standorte/sites',
+      '/standorte/substrates',
+      '/standorte/tanks',
+      '/standorte/watering-events',
+    ]) {
+      expect(screen.getByTestId(`nav-${path}`)).toBeInTheDocument();
+    }
+  });
+});
+
 describe('Sidebar ↔ moduleCatalog sync (REQ-042 root-cause guard)', () => {
   it('owns every navigable sidebar entry with a catalog module', () => {
     // Render the whole sidebar with every non-core module enabled so no entry is

@@ -7,13 +7,14 @@ Kategorie: Benutzerführung
 Fokus: Frontend
 Technologie: React, TypeScript, MUI, Redux Toolkit
 Status: Entwurf
-Version: 1.4 (Tagebuch-Übersicht im Einsteiger-Set)
+Version: 1.5 (Navigations-Referenztabelle an den Code angeglichen)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.5 | 2026-12-15 | Navigations-Tiering § 3.3 mit dem Code abgeglichen (#3276, Betreiberentscheidung 2026-12-15). Code folgt der Spezifikation: `/standorte/sites` und die Sektion Standorte sind Einsteiger (vorher im Code Fortgeschritten); Substrate, Tanks und Tank-Gießvorgänge der Sektion bleiben Experte. Spezifikation folgt dem Code: Die Referenztabelle führt jetzt jeden Pfad aus `navItemConfig` mit dessen Level, darunter Staffelanbau `/durchlaeufe/succession-plans` (Experte, Modul `runs`), die Legacy-Listen `/standorte/watering-events` und `/duengung/feeding-events` (Experte), `/aquaponik`, `/vermehrung`, `/phasen/*`, `/ueberwinterung/profile`, `/pflanzen/identifikation`, `/diagnose`, `/pflanzenschutz/erkennung` und `/onboarding`; Pfade ohne eigenes Level (`/giessprotokoll`, `/ki-assistent`, `/glossar`, `/umgebungssteuerung`, `/inventree`, `/ernte/nachernte`) stehen auf jeder Stufe als „Sichtbar". Code folgt der Spezifikation auch bei `/stammdaten/activities` und `/stammdaten/import`: beide waren im Code ohne eigenes Level (ab Fortgeschritten sichtbar) und sind jetzt Experte. Sektionstabelle um die Spalte „Schlüssel" und die Sektionen Aquaponik, Phasen, Umgebungssteuerung und Inventar ergänzt. Menüpunkt `/standorte/watering-events` heißt jetzt „Tank-Gießvorgänge" (Verwechslung mit dem Gießprotokoll). Aufzählungen über der Tabelle entsprechend angepasst (Durchläufe um Staffelanbau ergänzt) und als Übersicht gekennzeichnet. Neuer Guard-Test hält Tabelle und `navItemConfig`/`navSectionConfig` deckungsgleich. |
 | 1.4 | 2026-08-05 | Navigations-Zuordnung § 3.3 um die Tagebuch-Übersicht `/tagebuch` erweitert (Einsteiger-Set, REQ-050 § 2.5.2 / Entscheidung O-07). Das Modul ist über REQ-042 v1.1 (`diary`, `core: false`) ausblendbar — die Einordnung als Einsteiger-Punkt macht es sichtbar, nicht unabschaltbar. Kein Eingriff in Feld-Konfigurationen oder Redux-State. |
 | 1.3 | 2026-07-12 | Plan WP-6f/WP-9: Neues `SeedType`-Enum für das Cultivar-Feld `seed_type` (`open_pollinated`, `f1_hybrid`, `f2`, `landrace`, `clone`) — ein fortgeschrittenes/experten-nahes botanisches Attribut analog zu `dtm_reference`/`flowering_strategy`. i18n `enums.seedType.*` (de/en) ergänzt; ein CI-Gate erzwingt den 3-Wege-Enum-Sync und die i18n-Vollständigkeit der Pflanzen-Eigenschaften-Enums (`SeedType`, `GrowthHabit`, `RootType`, …). Reine Modell-/Sync-Härtung, kein neues Formularfeld. |
 | 1.2 | 2026-04-02 | Navigations-Tiering überarbeitet: Beginner-Set erweitert um Standorte, Kalender, Gießprotokoll und Pflege-Dashboard (vorher 5, jetzt 8 Menüpunkte). Designprinzip ergänzt: vollständiger Pflanzen-Workflow auch für Einsteiger. § 3.3 enthält jetzt Referenztabelle mit allen Pfaden/Levels und Sektions-Sichtbarkeit. Akzeptanzkriterium angepasst. |
@@ -169,58 +170,85 @@ type FieldConfig<T extends string> = Record<T, FieldMeta>;
 12. Stammdaten (Familien, Arten)
 
 **Experte (alle Menüpunkte — zusätzlich zu Fortgeschritten):**
-13. Durchläufe (PlantingRuns)
+13. Durchläufe (Pflanzdurchläufe, Staffelanbau)
 14. Workflows
 15. Substrate
 16. Tanks
 17. Kalkulatoren (Nährstoff, VPD, GDD)
-18. Stammdaten erweitert (Mischkultur, Fruchtfolge, Aktivitäten, Import)
+18. Stammdaten erweitert (Mischkultur, Fruchtfolge)
 19. IPM / Pflanzenschutz (Schädlinge, Krankheiten, Behandlungen)
 20. Ernte
 
+> Die Aufzählungen oben sind eine Übersicht. Maßgeblich sind die beiden Tabellen unten — sie spiegeln `navItemConfig` und `navSectionConfig` (`src/frontend/src/config/fieldConfigs.ts`) Zeile für Zeile; ein Guard-Test (`src/frontend/src/test/guards/navLevelsMatchReq021.test.ts`) schlägt fehl, sobald Tabelle und Code auseinanderlaufen.
+
 **Referenztabelle — Pfade und minimales Level:**
+
+Die Tabelle nennt das **eigene Level des Menüpunkts** (Eintrag in `navItemConfig`). Ein Pfad ohne eigenes Level ist auf jeder Stufe „Sichtbar" — die Seitenleiste blendet ihn nicht über die Erfahrungsstufe aus. Tatsächlich angezeigt wird ein Menüpunkt nur, wenn zusätzlich (a) seine Sektion für die Stufe sichtbar ist (Sektionstabelle unten) und (b) sein Modul nach REQ-042 sichtbar ist (Default-Level, persönliche Übersteuerung, Smart-Home-Schalter, KI-Feature-Flag). Ein Level in dieser Tabelle kann einen Menüpunkt nur länger verbergen als sein Modul, nie früher zeigen.
 
 | Pfad | Einsteiger | Fortgeschritten | Experte | Begründung |
 |------|:----------:|:---------------:|:-------:|------------|
+| `/onboarding` | Sichtbar | Sichtbar | Sichtbar | Einrichtungsassistent |
 | `/dashboard` | Sichtbar | Sichtbar | Sichtbar | Einstiegsseite |
-| `/kalender` | Sichtbar | Sichtbar | Sichtbar | Zeitplanung ist Grundfunktion |
-| `/giessprotokoll` | Sichtbar | Sichtbar | Sichtbar | Gieß-Tracking ist Kernbedürfnis |
+| `/kalender` | Sichtbar | Sichtbar | Sichtbar | Zeitplanung ist Grundfunktion; Modul `calendar` (Einsteiger), die untere Navigation führt den Kalender auf jeder Stufe (UI-NFR-005 R-024) |
+| `/giessprotokoll` | Sichtbar | Sichtbar | Sichtbar | Gieß-Tracking ist Kernbedürfnis; kein eigenes Level, Modul `watering` (Einsteiger) |
 | `/pflege` | Sichtbar | Sichtbar | Sichtbar | Pflege-Dashboard (REQ-022) |
-| `/pflanzen/plant-instances` | Sichtbar | Sichtbar | Sichtbar | "Meine Pflanzen" — Kernfunktion |
 | `/tagebuch` | Sichtbar | Sichtbar | Sichtbar | Tagebuch-Übersicht (REQ-051 § 6.2) — Notiz plus Foto ist die niedrigschwelligste Funktion; Modul `diary` (REQ-042 § 1.3), ausblendbar |
+| `/ki-assistent` | Sichtbar | Sichtbar | Sichtbar | Kein eigenes Level; Modul `ai_assistant` (Einsteiger), folgt dem serverseitigen KI-Feature-Flag |
+| `/glossar` | Sichtbar | Sichtbar | Sichtbar | Kein eigenes Level; Modul `glossary` (Einsteiger, REQ-035) |
+| `/pflanzen/plant-instances` | Sichtbar | Sichtbar | Sichtbar | "Meine Pflanzen" — Kernfunktion |
+| `/pflanzen/identifikation` | — | Sichtbar | Sichtbar | Foto-Identifikation; Modul `ai` (Fortgeschritten) |
+| `/diagnose` | Sichtbar | Sichtbar | Sichtbar | Symptom-Diagnose (REQ-036); Modul `ai_assistant` (Einsteiger), folgt dem KI-Feature-Flag |
+| `/pflanzen/calculations` | — | — | Sichtbar | VPD/GDD/Slot-Kalkulatoren |
+| `/ueberwinterung/profile` | — | Sichtbar | Sichtbar | Überwinterungsprofile (REQ-047); Modul `overwintering` (Fortgeschritten) |
+| `/vermehrung` | — | — | Sichtbar | Vermehrung (REQ-017); Modul `propagation` (Experte) |
 | `/aufgaben/queue` | Sichtbar | Sichtbar | Sichtbar | Anstehende Aufgaben |
-| `/standorte/sites` | Sichtbar | Sichtbar | Sichtbar | Standorte sind Grundinfrastruktur |
-| `/duengung/fertilizers` | — | Sichtbar | Sichtbar | Düngemittelverwaltung |
-| `/duengung/plans` | — | Sichtbar | Sichtbar | Nährstoffpläne |
+| `/aufgaben/workflows` | — | — | Sichtbar | Workflow-Templates |
 | `/stammdaten/botanical-families` | — | Sichtbar | Sichtbar | Pflanzenfamilien |
 | `/stammdaten/species` | — | Sichtbar | Sichtbar | Artenverwaltung |
-| `/durchlaeufe/planting-runs` | — | — | Sichtbar | Fortgeschrittenes Gruppenmanagement |
-| `/aufgaben/workflows` | — | — | Sichtbar | Workflow-Templates |
-| `/standorte/substrates` | — | — | Sichtbar | Substratverwaltung |
-| `/standorte/tanks` | — | — | Sichtbar | Tankmanagement |
-| `/pflanzen/calculations` | — | — | Sichtbar | VPD/GDD/Slot-Kalkulatoren |
-| `/duengung/calculations` | — | — | Sichtbar | Nährstoff-Kalkulatoren |
 | `/stammdaten/companion-planting` | — | — | Sichtbar | Mischkultur |
 | `/stammdaten/crop-rotation` | — | — | Sichtbar | Fruchtfolge |
 | `/stammdaten/activities` | — | — | Sichtbar | Aktivitäten-Stammdaten |
 | `/stammdaten/import` | — | — | Sichtbar | Datenimport |
+| `/standorte/sites` | Sichtbar | Sichtbar | Sichtbar | Standorte sind Grundinfrastruktur |
+| `/standorte/substrates` | — | — | Sichtbar | Substratverwaltung |
+| `/standorte/tanks` | — | — | Sichtbar | Tankmanagement |
+| `/standorte/watering-events` | — | — | Sichtbar | Legacy-Liste der Tank-Gießvorgänge (REQ-014), abgelöst durch das Gießprotokoll; Menüpunkt „Tank-Gießvorgänge", damit er nicht mit dem Gießprotokoll verwechselt wird |
+| `/aquaponik` | — | — | Sichtbar | Aquaponik-Systeme; Modul `aquaponics` (Experte) |
+| `/umgebungssteuerung` | Sichtbar | Sichtbar | Sichtbar | Kein eigenes Level; Modul `automation`, zusätzlich hinter dem Smart-Home-Schalter (REQ-018) |
+| `/inventree` | Sichtbar | Sichtbar | Sichtbar | Kein eigenes Level; Modul `inventory` (Einsteiger) |
+| `/duengung/fertilizers` | — | Sichtbar | Sichtbar | Düngemittelverwaltung |
+| `/duengung/plans` | — | Sichtbar | Sichtbar | Nährstoffpläne |
+| `/duengung/feeding-events` | — | — | Sichtbar | Legacy-Liste der Düngeereignisse, abgelöst durch das Gießprotokoll |
+| `/duengung/calculations` | — | — | Sichtbar | Nährstoff-Kalkulatoren |
+| `/pflanzenschutz/erkennung` | — | — | Sichtbar | Schädlingserkennung per Foto; Modul `ai` |
 | `/pflanzenschutz/pests` | — | — | Sichtbar | Schädlinge |
 | `/pflanzenschutz/diseases` | — | — | Sichtbar | Krankheiten |
 | `/pflanzenschutz/treatments` | — | — | Sichtbar | Behandlungen |
 | `/ernte/batches` | — | — | Sichtbar | Ernteverwaltung |
+| `/ernte/nachernte` | Sichtbar | Sichtbar | Sichtbar | Nachernte; kein eigenes Level — sichtbar ab Experte über die Sektion Ernte und das Modul `post_harvest` (Experte) |
+| `/phasen/definitionen` | — | — | Sichtbar | Phasendefinitionen; Modul `phases` (Experte) |
+| `/phasen/ablaeufe` | — | — | Sichtbar | Phasenabläufe; Modul `phases` (Experte) |
+| `/durchlaeufe/planting-runs` | — | — | Sichtbar | Fortgeschrittenes Gruppenmanagement |
+| `/durchlaeufe/succession-plans` | — | — | Sichtbar | Staffelanbau; Modul `runs` (Experte), REQ-013 |
 
 **Sektions-Sichtbarkeit:**
 
-| Sektion | Minimum-Level | Begründung |
-|---------|:------------:|------------|
-| Pflanzen | Einsteiger | Kernfunktion |
-| Aufgaben | Einsteiger | Kernfunktion |
-| Standorte | Einsteiger | Grundinfrastruktur — ohne Standort kein vollständiger Pflanzen-Workflow |
-| Düngung | Fortgeschritten | Erfordert Fachwissen (EC, pH, NPK) |
-| Stammdaten | Fortgeschritten | Taxonomie-Verwaltung |
-| Durchläufe | Experte | Fortgeschrittenes Batch-Management |
-| Pflanzenschutz | Experte | IPM-System mit Fachbegriffen |
-| Ernte | Experte | Erntemanagement mit Qualitätsbewertung |
+Eine Sektion ohne Eintrag in `navSectionConfig` ist auf jeder Stufe sichtbar („Einsteiger"); ihre Menüpunkte regeln dann allein Level und Modul.
+
+| Sektion | Schlüssel | Minimum-Level | Begründung |
+|---------|-----------|:------------:|------------|
+| Pflanzen | `pflanzen` | Einsteiger | Kernfunktion |
+| Aufgaben | `aufgaben` | Einsteiger | Kernfunktion |
+| Standorte | `standorte` | Einsteiger | Grundinfrastruktur — ohne Standort kein vollständiger Pflanzen-Workflow |
+| Umgebungssteuerung | `umgebungssteuerung` | Einsteiger | Kein Sektions-Level; Modul `automation` und Smart-Home-Schalter entscheiden |
+| Inventar | `inventree` | Einsteiger | Kein Sektions-Level; Modul `inventory` entscheidet |
+| Düngung | `duengung` | Fortgeschritten | Erfordert Fachwissen (EC, pH, NPK) |
+| Stammdaten | `stammdaten` | Fortgeschritten | Taxonomie-Verwaltung |
+| Durchläufe | `durchlaeufe` | Experte | Fortgeschrittenes Batch-Management; beide Einträge gehören zum Modul `runs` (Experte) |
+| Pflanzenschutz | `pflanzenschutz` | Experte | IPM-System mit Fachbegriffen |
+| Aquaponik | `aquaponik` | Experte | Spezialanbau |
+| Ernte | `ernte` | Experte | Erntemanagement mit Qualitätsbewertung |
+| Phasen | `phasen` | Experte | Phasendefinitionen und -abläufe |
 
 ### 3.4 Shared Components
 

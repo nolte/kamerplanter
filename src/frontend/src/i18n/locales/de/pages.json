@@ -3274,7 +3274,7 @@
       "editIntro": "Bearbeite die Daten dieses Düngeereignisses. Messwerte und Ablaufdaten können nachträglich aktualisiert werden."
     },
     "wateringEvents": {
-      "title": "Gießvorgänge",
+      "title": "Tank-Gießvorgänge",
       "create": "Gießvorgang erstellen",
       "wateredAt": "Zeitpunkt",
       "applicationMethod": "Anwendungsart",
