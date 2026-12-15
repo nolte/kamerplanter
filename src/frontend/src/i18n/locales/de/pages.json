@@ -3275,6 +3275,7 @@
     },
     "wateringEvents": {
       "title": "Gießvorgänge",
+      "listTitle": "Tank-Gießvorgänge",
       "create": "Gießvorgang erstellen",
       "wateredAt": "Zeitpunkt",
       "applicationMethod": "Anwendungsart",

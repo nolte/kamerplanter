@@ -387,7 +387,7 @@ export default function WateringEventListPage() {
   return (
     <Box data-testid="watering-event-list-page">
       <PageTitle
-        title={t('pages.wateringEvents.title')}
+        title={t('pages.wateringEvents.listTitle')}
         action={
           <Button
             variant="contained"
@@ -409,7 +409,7 @@ export default function WateringEventListPage() {
         onEmptyAction={() => setCreateOpen(true)}
         emptyIllustration={kamiTanks}
         tableState={tableState}
-        ariaLabel={t('pages.wateringEvents.title')}
+        ariaLabel={t('pages.wateringEvents.listTitle')}
         mobileCardRenderer={(r) => {
           const plants = getPlantsForEvent(r);
           const ecPhParts: string[] = [];

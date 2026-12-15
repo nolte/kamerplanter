@@ -259,7 +259,7 @@ Neben den botanischen Stammdaten pflegt Kamerplanter auch **Aktivitäten** (Tät
 
 ### Wo du sie findest
 
-Navigiere zu **Stammdaten → Tätigkeiten**. System-Tätigkeiten (bereits mitgeliefert) lassen sich bearbeiten, aber nicht löschen.
+Navigiere zu **Stammdaten → Tätigkeiten** — der Menüpunkt erscheint ab der Erfahrungsstufe **Experte**. System-Tätigkeiten (bereits mitgeliefert) lassen sich bearbeiten, aber nicht löschen.
 
 ### Tätigkeit anlegen
 
