@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: measured
-measured_on: '2026-12-08'
-measured_at_commit: 8ea856d4f941b41b6c054c996d16d3144fa7cc7c
-replay_seconds: 2688
+measured_on: '2026-12-16'
+measured_at_commit: 1873cb0606d9550562f0faa519d41b092e0c4096
+replay_seconds: 1635
 job_spec_sha256: dea3dab0150382768ac981b6323314c4afa6539cccfc3e9de83790f6f8695587
 invocations:
 - command: task typecheck
@@ -20,25 +20,25 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 2631
+  untracked_reads_dropped: 2619
 - command: task lint:frontend
   cwd: src/frontend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 1355
+  untracked_reads_dropped: 1354
 - command: task coverage:frontend
   cwd: src/frontend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 19573
+  untracked_reads_dropped: 18663
 - command: task build:frontend
   cwd: src/frontend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 8046
+  untracked_reads_dropped: 7084
 subprocesses:
 - eslint
 - node
@@ -65,6 +65,7 @@ reads:
 - Taskfile.yaml
 - helm/kamerplanter/values.yaml
 - spec/e2e-testcases/fixtures/garden-plan-vectors.json
+- spec/req/REQ-021_UI-Erfahrungsstufen.md
 - src/backend/app/common/cache_control.py
 - src/frontend/
 - src/frontend/docker-entrypoint.d/
@@ -162,7 +163,6 @@ reads:
 - src/frontend/src/api/index.ts
 - src/frontend/src/api/offlineReadRequest.ts
 - src/frontend/src/api/paginate.ts
-- src/frontend/src/api/requestLimiter.ts
 - src/frontend/src/api/types.ts
 - src/frontend/src/assets/
 - src/frontend/src/assets/brand/
@@ -244,6 +244,7 @@ reads:
 - src/frontend/src/components/admin/PestRecognitionAdminCard.tsx
 - src/frontend/src/components/admin/PlanFormDialog.tsx
 - src/frontend/src/components/admin/RecognitionStatusCard.tsx
+- src/frontend/src/components/admin/TenantImportList.tsx
 - src/frontend/src/components/admin/TenantImportPreflight.tsx
 - src/frontend/src/components/admin/TenantImportStatusCard.tsx
 - src/frontend/src/components/admin/TenantPlanCard.tsx
@@ -293,6 +294,7 @@ reads:
 - src/frontend/src/components/common/TaskOriginBadge.tsx
 - src/frontend/src/components/common/TaskTimer.tsx
 - src/frontend/src/components/common/UpdateBanner.tsx
+- src/frontend/src/components/common/nestedControlReport.ts
 - src/frontend/src/components/dashboard/
 - src/frontend/src/components/dashboard/DashboardDataContext.tsx
 - src/frontend/src/components/dashboard/DashboardEditGrid.tsx
@@ -1446,6 +1448,7 @@ reads:
 - src/frontend/src/pages/standorte/LocationTreeSection.tsx
 - src/frontend/src/pages/standorte/MaintenanceLogDialog.tsx
 - src/frontend/src/pages/standorte/MaintenanceScheduleDialog.tsx
+- src/frontend/src/pages/standorte/RainExposureField.tsx
 - src/frontend/src/pages/standorte/SensorCreateDialog.tsx
 - src/frontend/src/pages/standorte/SiteClimateSection.tsx
 - src/frontend/src/pages/standorte/SiteCreateDialog.tsx
@@ -1455,6 +1458,7 @@ reads:
 - src/frontend/src/pages/standorte/SiteThresholdsSection.tsx
 - src/frontend/src/pages/standorte/SlotCreateDialog.tsx
 - src/frontend/src/pages/standorte/SlotDetailPage.tsx
+- src/frontend/src/pages/standorte/SoilWaterCapacityField.tsx
 - src/frontend/src/pages/standorte/SubstrateCreateDialog.tsx
 - src/frontend/src/pages/standorte/SubstrateDetailPage.tsx
 - src/frontend/src/pages/standorte/SubstrateListPage.tsx
@@ -1630,7 +1634,6 @@ reads:
 - src/frontend/src/test/api/liveStateFixture.ts
 - src/frontend/src/test/api/paginate.test.ts
 - src/frontend/src/test/api/propagation.test.ts
-- src/frontend/src/test/api/requestLimiter.test.ts
 - src/frontend/src/test/auth/
 - src/frontend/src/test/auth/AuthProvider.test.tsx
 - src/frontend/src/test/auth/loginReturn.test.tsx
@@ -1780,6 +1783,7 @@ reads:
 - src/frontend/src/test/gardenPlanFixtures.ts
 - src/frontend/src/test/gardenPlanVectors.ts
 - src/frontend/src/test/guards/
+- src/frontend/src/test/guards/astScope.ts
 - src/frontend/src/test/guards/calendarDayHasOneHelper.test.ts
 - src/frontend/src/test/guards/commonNamesDisplayedInUiLanguage.test.ts
 - src/frontend/src/test/guards/deleteControlsRoleGated.test.ts
@@ -1792,9 +1796,12 @@ reads:
 - src/frontend/src/test/guards/helpTermsExistInGlossary.test.ts
 - src/frontend/src/test/guards/initialBundleExclusions.test.ts
 - src/frontend/src/test/guards/jsxScan.ts
+- src/frontend/src/test/guards/linkedCardsHoldNoControls.test.ts
 - src/frontend/src/test/guards/listReadsLoadEveryPage.test.ts
 - src/frontend/src/test/guards/localeFormattingHasOneHome.test.ts
+- src/frontend/src/test/guards/navLevelsMatchReq021.test.ts
 - src/frontend/src/test/guards/navigationIsALink.test.ts
+- src/frontend/src/test/guards/navigationLinksResolveToRoutes.test.ts
 - src/frontend/src/test/guards/offlineDataClearedOnSessionChange.test.ts
 - src/frontend/src/test/guards/offlineReadsBypassHttpCache.test.ts
 - src/frontend/src/test/guards/perParentReadsAreNotFannedOut.test.ts
@@ -1997,6 +2004,7 @@ reads:
 - src/frontend/src/test/pages/LocationCreateDialog.test.tsx
 - src/frontend/src/test/pages/LocationDetailPage.test.tsx
 - src/frontend/src/test/pages/LocationDetailPageOffline.test.tsx
+- src/frontend/src/test/pages/LocationRainExposure.test.tsx
 - src/frontend/src/test/pages/LoginPage.test.tsx
 - src/frontend/src/test/pages/ModulesSettingsTab.test.tsx
 - src/frontend/src/test/pages/NotFoundPage.test.tsx
@@ -2068,6 +2076,7 @@ reads:
 - src/frontend/src/test/pages/SiteListPage.test.tsx
 - src/frontend/src/test/pages/SiteListPageOffline.test.tsx
 - src/frontend/src/test/pages/SiteRunsSection.test.tsx
+- src/frontend/src/test/pages/SiteSoilWaterCapacity.test.tsx
 - src/frontend/src/test/pages/SliderNumberField.test.tsx
 - src/frontend/src/test/pages/SlotDetailPage.test.tsx
 - src/frontend/src/test/pages/SowingCalendarView.test.tsx

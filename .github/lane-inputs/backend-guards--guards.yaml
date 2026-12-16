@@ -9,9 +9,9 @@ job: guards
 gate:
   kind: unfiltered
 status: measured
-measured_on: '2026-12-14'
-measured_at_commit: 3da286cfce63b82ff2d88ee26e4369e9323d788d
-replay_seconds: 1842
+measured_on: '2026-12-16'
+measured_at_commit: 1873cb0606d9550562f0faa519d41b092e0c4096
+replay_seconds: 1950
 job_spec_sha256: db74e95b0851fe34db9e2fcd95c155bb838efefa6124fa86adbc1b8e19fe46c1
 invocations:
 - command: pytest tests/unit/api tests/unit/guards tests/unit/test_seed_catalogue_page_size_check.py tests/unit/entrypoints
@@ -25,7 +25,7 @@ invocations:
   exit_code: 0
   env:
   - KAMERPLANTER_MODE=full
-  untracked_reads_dropped: 7574
+  untracked_reads_dropped: 7584
 subprocesses:
 - awk
 - bash
@@ -3645,6 +3645,7 @@ reads:
 - src/backend/tests/integration/test_retired_index_catalogue.py
 - src/backend/tests/integration/test_rotation_history.py
 - src/backend/tests/integration/test_run_plants_species_name_tenant_scope.py
+- src/backend/tests/integration/test_run_stored_plan_tenant_scope.py
 - src/backend/tests/integration/test_runs_at_site_tenant_scope.py
 - src/backend/tests/integration/test_security_audit_log_reach.py
 - src/backend/tests/integration/test_seed_catalogue_loaders_ownership.py
@@ -4017,6 +4018,7 @@ reads:
 - src/backend/tests/unit/data_access/arango/test_processing_restriction_repository.py
 - src/backend/tests/unit/data_access/arango/test_propagation_repository.py
 - src/backend/tests/unit/data_access/arango/test_query_builder.py
+- src/backend/tests/unit/data_access/arango/test_readable_plan_or_null.py
 - src/backend/tests/unit/data_access/arango/test_remove_plant_plan_is_anchored_on_the_plant.py
 - src/backend/tests/unit/data_access/arango/test_season_state_repository.py
 - src/backend/tests/unit/data_access/arango/test_sensor_repository.py
@@ -4587,6 +4589,7 @@ reads:
 - src/backend/tests/unit/domain/services/test_season_dormancy_redetermines_open_care_task.py
 - src/backend/tests/unit/domain/services/test_season_phase_coupler.py
 - src/backend/tests/unit/domain/services/test_season_phase_coupling_wiring.py
+- src/backend/tests/unit/domain/services/test_season_signal_reads_forecasts_only.py
 - src/backend/tests/unit/domain/services/test_season_signal_resolver.py
 - src/backend/tests/unit/domain/services/test_season_state_service.py
 - src/backend/tests/unit/domain/services/test_season_winter_task_wiring.py
@@ -4858,6 +4861,7 @@ reads:
 - src/backend/tests/unit/guards/test_uncaught_exceptions_are_redacted.py
 - src/backend/tests/unit/guards/test_uv_pin_is_single.py
 - src/backend/tests/unit/guards/test_uv_pin_manager_covers_every_pin.py
+- src/backend/tests/unit/guards/test_weather_record_readers_decide_the_kind.py
 - src/backend/tests/unit/guards/test_winter_month_rule_has_one_owner.py
 - src/backend/tests/unit/guards/test_workflow_install_bounds.py
 - src/backend/tests/unit/guards/test_write_conflict_is_caught_with_duplicate.py
@@ -6974,6 +6978,7 @@ reads:
 - src/frontend/src/test/guards/linkedCardsHoldNoControls.test.ts
 - src/frontend/src/test/guards/listReadsLoadEveryPage.test.ts
 - src/frontend/src/test/guards/localeFormattingHasOneHome.test.ts
+- src/frontend/src/test/guards/navLevelsMatchReq021.test.ts
 - src/frontend/src/test/guards/navigationIsALink.test.ts
 - src/frontend/src/test/guards/navigationLinksResolveToRoutes.test.ts
 - src/frontend/src/test/guards/offlineDataClearedOnSessionChange.test.ts
@@ -8114,6 +8119,7 @@ test_modules:
 - src/backend/tests/unit/guards/test_uncaught_exceptions_are_redacted.py
 - src/backend/tests/unit/guards/test_uv_pin_is_single.py
 - src/backend/tests/unit/guards/test_uv_pin_manager_covers_every_pin.py
+- src/backend/tests/unit/guards/test_weather_record_readers_decide_the_kind.py
 - src/backend/tests/unit/guards/test_winter_month_rule_has_one_owner.py
 - src/backend/tests/unit/guards/test_workflow_install_bounds.py
 - src/backend/tests/unit/guards/test_write_conflict_is_caught_with_duplicate.py
