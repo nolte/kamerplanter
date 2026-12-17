@@ -10,10 +10,10 @@ gate:
   kind: paths-filter
   filter: integration
 status: measured
-measured_on: '2026-12-14'
-measured_at_commit: 3da286cfce63b82ff2d88ee26e4369e9323d788d
-replay_seconds: 2796
-job_spec_sha256: 9c7396d68f0e5b42c70ac03f4f5b3ce36bfc7caedcaca219f8dd767f29c13cd7
+measured_on: '2026-12-16'
+measured_at_commit: 1873cb0606d9550562f0faa519d41b092e0c4096
+replay_seconds: 4237
+job_spec_sha256: 22a3205b700bc88d7ff8feea989892c3c2ce3c00c627ebb3f1b61d684e89a763
 invocations:
 - command: task test:backend:integration
   cwd: src/backend
@@ -28,7 +28,7 @@ invocations:
   - TIMESCALEDB_PASSWORD=changeme
   - TIMESCALEDB_PORT=5432
   - TIMESCALEDB_USERNAME=postgres
-  untracked_reads_dropped: 5534
+  untracked_reads_dropped: 5541
 - command: task deps:sync
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -1715,6 +1715,7 @@ reads:
 - src/backend/tests/integration/test_retired_index_catalogue.py
 - src/backend/tests/integration/test_rotation_history.py
 - src/backend/tests/integration/test_run_plants_species_name_tenant_scope.py
+- src/backend/tests/integration/test_run_stored_plan_tenant_scope.py
 - src/backend/tests/integration/test_runs_at_site_tenant_scope.py
 - src/backend/tests/integration/test_security_audit_log_reach.py
 - src/backend/tests/integration/test_seed_catalogue_loaders_ownership.py
@@ -1980,6 +1981,7 @@ test_modules:
 - src/backend/tests/integration/test_retired_index_catalogue.py
 - src/backend/tests/integration/test_rotation_history.py
 - src/backend/tests/integration/test_run_plants_species_name_tenant_scope.py
+- src/backend/tests/integration/test_run_stored_plan_tenant_scope.py
 - src/backend/tests/integration/test_runs_at_site_tenant_scope.py
 - src/backend/tests/integration/test_security_audit_log_reach.py
 - src/backend/tests/integration/test_seed_catalogue_loaders_ownership.py
