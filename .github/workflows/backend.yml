@@ -44,7 +44,9 @@ on:
   # test_notification_channels_contract.py) and tests/api/test_notification_act_role_gate.py;
   # since lane-inputs run 46437853861 also test_termination_options_fixture.py
   # (a frontend fixture) and test_stale_image_upstreams_check.py (walks the
-  # whole checkout).
+  # whole checkout); since lane-inputs run 49916369933 also
+  # test_seed_nuclei_openapi_fixtures.py (.github/renovate-pins.yaml) and
+  # test_untrusted_checkout_permissions_check.py (.github/settings.yml).
   # The required `Write-route and tree guards` lane (backend-guards.yml, no
   # filter, `--max-skipped 0`) names each of them in its own invocation, so a
   # frontend change still runs them — in a required check, which this lane is
