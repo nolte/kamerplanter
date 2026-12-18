@@ -9,9 +9,9 @@ job: lint-test
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-16'
-measured_at_commit: 1873cb0606d9550562f0faa519d41b092e0c4096
-replay_seconds: 2676
+measured_on: '2026-12-18'
+measured_at_commit: c314589dc116caf9eef5996ca3993f4fc1ff6581
+replay_seconds: 4033
 job_spec_sha256: d2498dbdd03e78951269f789630330a4791b58c1a1067b93ce3648b55f5cf470
 invocations:
 - command: task lint:backend
@@ -554,8 +554,10 @@ reads:
 - .github/lane-inputs/frontend--lint-test-build.yaml
 - .github/lane-inputs/frontend--npm-audit-dev.yaml
 - .github/lane-inputs/security-nuclei-postmerge--nuclei-scan.yaml
+- .github/lane-inputs/security-nuclei-postmerge--refuse-default-branch-dispatch.yaml
 - .github/lane-inputs/security-nuclei-postmerge--report-findings.yaml
 - .github/lane-inputs/security-nuclei-templates--validate.yaml
+- .github/lane-inputs/security-zap-postmerge--refuse-default-branch-dispatch.yaml
 - .github/lane-inputs/security-zap-postmerge--report-findings.yaml
 - .github/lane-inputs/security-zap-postmerge--zap-scan.yaml
 - .github/lane-inputs/side-services--inference-service.yaml
@@ -12685,7 +12687,6 @@ readers:
   - docker/reranker-service/
   - docker/reranker-service/Dockerfile
   - docker/reranker-service/golden/
-  - docker/reranker-service/limits.py
   - docker/reranker-service/main.py
   - docker/vectordb/
   - docker/vectordb/Dockerfile

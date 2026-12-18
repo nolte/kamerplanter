@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: knowledge-service
 status: derived
-measured_on: '2026-12-16'
-measured_at_commit: 1873cb0606d9550562f0faa519d41b092e0c4096
-replay_seconds: 2
+measured_on: '2026-12-18'
+measured_at_commit: c314589dc116caf9eef5996ca3993f4fc1ff6581
+replay_seconds: 1
 job_spec_sha256: 091db64ed8f9911d559953039170b0aa1f12e2649272f8d681128b4937b971ea
 invocations:
 - command: derive-docker --context src/knowledge-service --dockerfile src/knowledge-service/Dockerfile
