@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: derived
-measured_on: '2026-12-16'
-measured_at_commit: 1873cb0606d9550562f0faa519d41b092e0c4096
-replay_seconds: 3
+measured_on: '2026-12-18'
+measured_at_commit: c314589dc116caf9eef5996ca3993f4fc1ff6581
+replay_seconds: 5
 job_spec_sha256: 9746b8712819eed0ca5b4102669aca886f7bf138246f65b6c90bea4261465f3a
 invocations:
 - command: derive-docker --context src/frontend --dockerfile src/frontend/Dockerfile
