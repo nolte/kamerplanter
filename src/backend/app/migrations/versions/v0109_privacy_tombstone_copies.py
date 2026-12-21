@@ -219,7 +219,7 @@ class TombstoneCopyStore:
         """``(count, up to MAX_SAMPLES_PER_BUCKET row keys)`` of the tenant's rows step *bucket* would change."""
         collection, match, _update = _STEPS[bucket]
         query = _HITS.format(match=match)
-        binds = _used_binds(query, _binds(collection, tenant_key)) | {"limit": MAX_SAMPLES_PER_BUCKET}
+        binds: dict[str, Any] = _used_binds(query, _binds(collection, tenant_key)) | {"limit": MAX_SAMPLES_PER_BUCKET}
         row = next(iter(cast(Cursor, self._db.aql.execute(query, bind_vars=binds))), None) or {}
         return int(row.get("n", 0)), [str(key) for key in row.get("sample", [])]
 
