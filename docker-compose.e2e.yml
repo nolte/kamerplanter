@@ -36,7 +36,7 @@
 services:
   # ── ArangoDB ──────────────────────────────────────────────
   arangodb:
-    image: arangodb:3.12@sha256:c9e1107262f21ebc3b09ac9b3b3dcf70ad99a29f65a3b88ec087bd5d886a2cec
+    image: arangodb:3.12@sha256:057850a585157fb7d70817a39ee42242155780379573e5d8638d1f2ce593b38e
     environment:
       ARANGO_ROOT_PASSWORD: e2e-test-password
     healthcheck:
