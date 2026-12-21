@@ -9,9 +9,9 @@ job: changes
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-16'
-measured_at_commit: 1873cb0606d9550562f0faa519d41b092e0c4096
-replay_seconds: 2
+measured_on: '2026-12-21'
+measured_at_commit: eccd7a7470c6016ea89797968517e820ba6771f1
+replay_seconds: 1
 job_spec_sha256: 8601892c2f41d278f6aea87c7d8d6eae1a2f69a8510bce5d3f9ec84c8583960f
 invocations:
 - command: hadolint src/backend/Dockerfile

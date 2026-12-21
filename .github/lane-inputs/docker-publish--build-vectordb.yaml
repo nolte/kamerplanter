@@ -10,8 +10,8 @@ gate:
   kind: paths-filter
   filter: vectordb
 status: derived
-measured_on: '2026-12-16'
-measured_at_commit: 1873cb0606d9550562f0faa519d41b092e0c4096
+measured_on: '2026-12-21'
+measured_at_commit: eccd7a7470c6016ea89797968517e820ba6771f1
 replay_seconds: 1
 job_spec_sha256: 4b5efceb2f704503a406ded92e13b9e259a30e84579bf696fe140be82049f847
 invocations:

@@ -9,9 +9,9 @@ job: inference-service
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-16'
-measured_at_commit: 1873cb0606d9550562f0faa519d41b092e0c4096
-replay_seconds: 13
+measured_on: '2026-12-21'
+measured_at_commit: eccd7a7470c6016ea89797968517e820ba6771f1
+replay_seconds: 12
 job_spec_sha256: 389cb2b83565365d6d683550d65978eff6b112470a929266e47fad572c3ad28b
 invocations:
 - command: task deps:sync:inference-service
@@ -19,7 +19,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 221
+  untracked_reads_dropped: 220
 - command: task test:inference-service
   cwd: .
   recorder: strace -ff -y -z
@@ -29,6 +29,7 @@ invocations:
 subprocesses:
 - ld-linux-x86-64.so.2
 - python
+- python3
 - python3.14
 - task
 - uv

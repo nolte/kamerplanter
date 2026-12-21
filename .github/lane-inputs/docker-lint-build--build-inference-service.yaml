@@ -10,8 +10,8 @@ gate:
   kind: paths-filter
   filter: inference-service
 status: derived
-measured_on: '2026-12-16'
-measured_at_commit: 1873cb0606d9550562f0faa519d41b092e0c4096
+measured_on: '2026-12-21'
+measured_at_commit: eccd7a7470c6016ea89797968517e820ba6771f1
 replay_seconds: 1
 job_spec_sha256: 1d6c919b029350f77ce932c56ec2db533a8edceafb6bacc4490287be0e8e2f18
 invocations:
