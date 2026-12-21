@@ -463,7 +463,7 @@ jobs:
       - name: Install the gate's own dependency
         if: ${{ !cancelled() }}
         working-directory: .
-        run: python3 -m pip install --user 'PyYAML==6.0.4'
+        run: python3 -m pip install --user 'PyYAML==6.0.5'
 
       - name: Audit shipped dependencies
         if: ${{ !cancelled() }}
@@ -510,6 +510,6 @@ jobs:
       - run: npm ci
       - name: Install the gate's own dependency
         working-directory: .
-        run: python3 -m pip install --user 'PyYAML==6.0.4'
+        run: python3 -m pip install --user 'PyYAML==6.0.5'
       - name: Audit the full dependency tree
         run: python3 ../../scripts/security/npm_audit_gate.py
