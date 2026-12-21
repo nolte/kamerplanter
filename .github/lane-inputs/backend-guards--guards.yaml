@@ -9,9 +9,9 @@ job: guards
 gate:
   kind: unfiltered
 status: measured
-measured_on: '2026-12-18'
-measured_at_commit: c314589dc116caf9eef5996ca3993f4fc1ff6581
-replay_seconds: 1860
+measured_on: '2026-12-21'
+measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
+replay_seconds: 1663
 job_spec_sha256: 6079aacf47964ee947aaa99f228ee2b10b18d07f4cf8102c2cc6b9505022f583
 invocations:
 - command: pytest tests/unit/api tests/unit/guards tests/unit/test_seed_catalogue_page_size_check.py tests/unit/entrypoints
@@ -26,7 +26,7 @@ invocations:
   exit_code: 0
   env:
   - KAMERPLANTER_MODE=full
-  untracked_reads_dropped: 7584
+  untracked_reads_dropped: 7588
 subprocesses:
 - awk
 - bash
@@ -8138,6 +8138,8 @@ test_modules:
 - src/backend/tests/unit/test_reach_garden_plan_helpers.py
 - src/backend/tests/unit/test_route_role_guards_check.py
 - src/backend/tests/unit/test_seed_catalogue_page_size_check.py
+- src/backend/tests/unit/test_seed_nuclei_openapi_fixtures.py
 - src/backend/tests/unit/test_stale_image_upstreams_check.py
+- src/backend/tests/unit/test_untrusted_checkout_permissions_check.py
 readers: {}
 readers_scope_sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

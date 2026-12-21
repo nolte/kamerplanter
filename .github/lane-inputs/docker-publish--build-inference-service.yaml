@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: inference-service
 status: derived
-measured_on: '2026-12-18'
-measured_at_commit: c314589dc116caf9eef5996ca3993f4fc1ff6581
-replay_seconds: 5
+measured_on: '2026-12-21'
+measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
+replay_seconds: 1
 job_spec_sha256: 59229e1bd54fe45fffa494e13db536296e2e9feec7350b8b03c838feca1e0df5
 invocations:
 - command: derive-docker --context src/inference-service --dockerfile src/inference-service/Dockerfile
