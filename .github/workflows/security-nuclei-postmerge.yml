@@ -744,7 +744,7 @@ jobs:
       # in words, naming the suppression; the fast pass still runs.
       - name: Install the template splitter's own dependency
         timeout-minutes: 2
-        run: python3 -m pip install --user 'PyYAML==6.0.4'
+        run: python3 -m pip install --user 'PyYAML==6.0.5'
 
       - name: Split the dast templates by oracle
         id: time_based
