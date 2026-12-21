@@ -1209,7 +1209,7 @@ controllers:
       main:
         image:
           repository: arangodb
-          tag: "3.12.14"
+          tag: "3.12.15"
           pullPolicy: IfNotPresent
         securityContext:
           allowPrivilegeEscalation: false
