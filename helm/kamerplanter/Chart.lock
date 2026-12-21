@@ -7,6 +7,6 @@ dependencies:
   version: 1.1.1
 - name: ollama
   repository: https://otwld.github.io/ollama-helm/
-  version: 1.96.0
-digest: sha256:2a785435e18a721c10314c97ae7fe94b1d5d06cde6bab97e2966ad8d225ad390
-generated: "2026-12-14T19:18:28.789300071Z"
+  version: 1.98.0
+digest: sha256:a6ccc39671f8305e78130e17eea7add6da5aacdd4d3078e4ecc5bf0bc53ddb4d
+generated: "2026-12-21T22:47:52.288422588Z"
