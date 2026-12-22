@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: measured
-measured_on: '2026-12-21'
-measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
-replay_seconds: 2729
+measured_on: '2026-12-22'
+measured_at_commit: 3eadcbcd3619d2ceccc6c6ca967fa20ff082a575
+replay_seconds: 2661
 job_spec_sha256: dea3dab0150382768ac981b6323314c4afa6539cccfc3e9de83790f6f8695587
 invocations:
 - command: task typecheck
@@ -26,19 +26,19 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 1354
+  untracked_reads_dropped: 1353
 - command: task coverage:frontend
   cwd: src/frontend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 18663
+  untracked_reads_dropped: 18659
 - command: task build:frontend
   cwd: src/frontend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 7084
+  untracked_reads_dropped: 6898
 subprocesses:
 - eslint
 - node

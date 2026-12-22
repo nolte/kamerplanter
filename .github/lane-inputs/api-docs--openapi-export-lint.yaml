@@ -9,9 +9,9 @@ job: openapi-export-lint
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-21'
-measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
-replay_seconds: 49
+measured_on: '2026-12-22'
+measured_at_commit: 3eadcbcd3619d2ceccc6c6ca967fa20ff082a575
+replay_seconds: 41
 job_spec_sha256: f1e131a7c1a3d703664ca95c9a95e050c3732097fcae30f507e17a48dc432095
 invocations:
 - command: python -m scripts.export_openapi --out /tmp/lane-inputs-scratch/openapi.json
@@ -19,7 +19,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 3483
+  untracked_reads_dropped: 3469
 - command: npx --yes @stoplight/spectral-cli@6.16.3 lint --ruleset ../../.spectral.yaml --fail-severity error /tmp/lane-inputs-scratch/openapi.json
   cwd: src/backend
   recorder: strace -ff -y -z

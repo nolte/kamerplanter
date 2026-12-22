@@ -9,9 +9,9 @@ job: dependency-gates
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-21'
-measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
-replay_seconds: 13
+measured_on: '2026-12-22'
+measured_at_commit: 3eadcbcd3619d2ceccc6c6ca967fa20ff082a575
+replay_seconds: 12
 job_spec_sha256: 4cf0e77ff85e39181e48fb52621941df2ce4723081faeaed27deaeebf40e9b95
 invocations:
 - command: task deps:check

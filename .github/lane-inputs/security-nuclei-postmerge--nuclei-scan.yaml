@@ -9,9 +9,9 @@ job: nuclei-scan
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-21'
-measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
-replay_seconds: 7
+measured_on: '2026-12-22'
+measured_at_commit: 3eadcbcd3619d2ceccc6c6ca967fa20ff082a575
+replay_seconds: 121
 job_spec_sha256: e785a9d83844eeeee973e43bfe6d7509a5a2d3ecc342eff4a63b937c64f6571f
 invocations:
 - command: docker compose -f docker-compose.e2e.yml -f docker-compose.security.override.yml config --quiet

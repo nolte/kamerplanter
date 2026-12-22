@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: measured
-measured_on: '2026-12-21'
-measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
-replay_seconds: 6
+measured_on: '2026-12-22'
+measured_at_commit: 3eadcbcd3619d2ceccc6c6ca967fa20ff082a575
+replay_seconds: 9
 job_spec_sha256: fcca1cb9ed54684e4e7a400850bb91fde4a8b510d89a5f58b9443d463f4eb002
 invocations:
 - command: python3 ../../scripts/security/npm_audit_gate.py --omit-dev
@@ -27,7 +27,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 1931
+  untracked_reads_dropped: 1933
 subprocesses:
 - license-checker-rseidelsohn
 - node

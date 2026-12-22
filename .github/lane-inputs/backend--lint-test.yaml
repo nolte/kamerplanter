@@ -9,9 +9,9 @@ job: lint-test
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-21'
-measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
-replay_seconds: 2880
+measured_on: '2026-12-22'
+measured_at_commit: 3eadcbcd3619d2ceccc6c6ca967fa20ff082a575
+replay_seconds: 2410
 job_spec_sha256: d2498dbdd03e78951269f789630330a4791b58c1a1067b93ce3648b55f5cf470
 invocations:
 - command: task lint:backend
@@ -37,19 +37,19 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 3506
+  untracked_reads_dropped: 3496
 - command: task test:backend:api -- --cov=app --cov-append --cov-report=
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 4470
+  untracked_reads_dropped: 4480
 - command: task test:backend:unit -- --cov=app --cov-report=
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 8542
+  untracked_reads_dropped: 8547
 - command: task deps:sync
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -61,12 +61,11 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 1641
+  untracked_reads_dropped: 1642
 subprocesses:
 - awk
 - bash
 - cat
-- cc1
 - collect2
 - cut
 - diff
@@ -108,7 +107,6 @@ subprocesses:
 - uname
 - uv
 - writing-pre-commit
-- x86_64-linux-gnu-as
 - xargs
 accepted_gaps:
 - pattern: .audits/**
@@ -12687,6 +12685,7 @@ readers:
   - docker/reranker-service/
   - docker/reranker-service/Dockerfile
   - docker/reranker-service/golden/
+  - docker/reranker-service/limits.py
   - docker/reranker-service/main.py
   - docker/vectordb/
   - docker/vectordb/Dockerfile
