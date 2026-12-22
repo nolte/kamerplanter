@@ -9,9 +9,13 @@ permissions:
 
 jobs:
   publish_docs:
-    uses: nolte/gh-plumbing/.github/workflows/reusable-mkdocs.yaml@a4655795b1c9927947db97467d30d9e7c5868384 # v2.4.0
+    uses: nolte/gh-plumbing/.github/workflows/reusable-mkdocs.yaml@e8f19ca0dcab1b259c645cc18895efe5c2f51495 # v3.0.0
     with:
       requirements: docs/requirements.txt
+      # Stated, not inherited: docs/requirements.txt is hash-locked for
+      # `--python-version 3.14` (task docs:lock, docs-requirements.yml), and
+      # gh-plumbing v3.0.0 moved this workflow's default to 3.15.
+      python-version: '3.14'
       # Regenerate the gitignored Claude skill/agent catalog before the
       # build. Without this the deployed nav links to de/skills, de/agents
       # and de/tags, which never exist in a fresh CI checkout -> 404.

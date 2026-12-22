@@ -1,6 +1,6 @@
 {
   extends: [
-    'github>nolte/gh-plumbing//renovate-configs/common#v2.4.0',
+    'github>nolte/gh-plumbing//renovate-configs/common#v3.0.0',
     'helpers:pinGitHubActionDigests',
   ],
   mode: 'full',
