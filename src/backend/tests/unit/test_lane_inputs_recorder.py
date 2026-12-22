@@ -558,6 +558,9 @@ class TestBootstrap:
                     " tests/unit/test_reach_garden_plan_helpers.py"
                     # The whole-checkout image inventory (#3060) and the frontend termination fixture.
                     " tests/unit/test_stale_image_upstreams_check.py"
+                    # The `.github/` readers of #3295 and #3291 (lane-inputs run 49916369933).
+                    " tests/unit/test_seed_nuclei_openapi_fixtures.py"
+                    " tests/unit/test_untrusted_checkout_permissions_check.py"
                     " tests/contracts/test_plant_property_enum_sync.py"
                     " tests/contracts/test_dashboard_widgets_contract.py"
                     " tests/contracts/test_notification_channels_contract.py"

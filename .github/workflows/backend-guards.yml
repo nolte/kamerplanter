@@ -326,6 +326,17 @@ jobs:
         # fixture src/frontend/src/test/fixtures/terminationOptions.json, which a
         # frontend-only pull request changes without starting backend.yml (#1741).
         # Together about fifteen seconds, no service, no skip.
+        #
+        # Two more readers of `.github/` for the same reason (lane-inputs run
+        # 49916369933): tests/unit/test_seed_nuclei_openapi_fixtures.py (#3295)
+        # reads .github/renovate-pins.yaml, and
+        # tests/unit/test_untrusted_checkout_permissions_check.py (#3291, #3305)
+        # reads .github/settings.yml. backend.yml's filter leaves `.github/**` to
+        # this lane (covered_by in .github/lane-inputs/backend--lint-test.yaml),
+        # and selecting the two files there instead would judge a Renovate pin
+        # bump or a branch-protection change only in the advisory full suite —
+        # never in a required check — and start that ~13-minute suite for each
+        # pin bump. Together about seven seconds, no service, no skip.
         run: >-
           pytest tests/unit/api tests/unit/guards
           tests/unit/test_seed_catalogue_page_size_check.py
@@ -338,6 +349,8 @@ jobs:
           tests/unit/test_gherkin_line_classification.py
           tests/unit/test_reach_garden_plan_helpers.py
           tests/unit/test_stale_image_upstreams_check.py
+          tests/unit/test_seed_nuclei_openapi_fixtures.py
+          tests/unit/test_untrusted_checkout_permissions_check.py
           tests/contracts/test_plant_property_enum_sync.py
           tests/contracts/test_dashboard_widgets_contract.py
           tests/contracts/test_notification_channels_contract.py
