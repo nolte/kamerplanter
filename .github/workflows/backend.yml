@@ -635,7 +635,22 @@ jobs:
         # audited; --desc prints each advisory description; --no-deps audits the
         # precise pinned versions of the full exported lock without re-resolving
         # from PyPI, so the audit matches what the image ships. PR-blocking.
-        run: pip-audit --strict --desc --no-deps --requirement /tmp/requirements.txt
+        #
+        # ONE ACCEPTED ADVISORY, BOUNDED (#3335): CVE-2026-137940 in pillow 13.0.0
+        # — ImageMath's integer divide/modulo traps on INT32_MIN / -1 from a
+        # crafted mode-`I` TIFF. No fixed release exists (13.0.0 is the newest),
+        # and the application never evaluates an ImageMath expression
+        # (`git grep ImageMath -- src` is empty). NFR-009 §4.1 asks for a reason
+        # AND an expiry for an accepted advisory, so the expiry is enforced here
+        # instead of trusted to memory: after 2027-01-31 this step fails until
+        # the acceptance is re-assessed or removed. Remove both the date check
+        # and `--ignore-vuln` (here and in the weekly dev step) with the pin bump.
+        run: |
+          if [ "$(date -u +%F)" \> "2027-01-31" ]; then
+            echo "::error::The acceptance of CVE-2026-137940 (pillow, #3335) expired on 2027-01-31. Re-assess it, or remove --ignore-vuln once a fixed Pillow is locked." >&2
+            exit 1
+          fi
+          pip-audit --strict --desc --no-deps --requirement /tmp/requirements.txt --ignore-vuln CVE-2026-137940
 
       - name: Dependency CVE audit — audit dev-tool dependencies for known CVEs (weekly)
         # `!cancelled()` composed with the step's own schedule gate — two `if:`
@@ -647,7 +662,10 @@ jobs:
         # CVEs on the nightly/weekly signal (NFR-009 §4.1). No continue-on-error:
         # a scheduled run is not a PR check, so a real finding fails the scheduled
         # workflow (visible) without gating any pull request.
-        run: pip-audit --strict --desc --no-deps --requirement /tmp/requirements-dev.txt
+        # `--ignore-vuln`: the dev export contains the runtime set, so the
+        # bounded acceptance of the step above (#3335) applies here too; its
+        # expiry is enforced there, and that step runs on the schedule as well.
+        run: pip-audit --strict --desc --no-deps --requirement /tmp/requirements-dev.txt --ignore-vuln CVE-2026-137940
 
       - name: License allowlist gate — install dependencies and pip-licenses
         if: ${{ !cancelled() }}
