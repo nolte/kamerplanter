@@ -29,7 +29,7 @@
 # the meaning of "validated" changed under an unchanged repository. No waiting
 # period for this pin (operator decision 2026-10-30, #2581; see renovate.json5).
 # renovate: datasource=docker depName=renovate/renovate
-RENOVATE_IMAGE: renovate/renovate:45.35.2@sha256:180e4b004327273361388434e62b916fc8555e8041ff5ec1a997df9b2a9cccdb
+RENOVATE_IMAGE: renovate/renovate:45.47.6@sha256:27fd76c9de571e778aee533bef10a561904bd03aa0399b1ca4c4dfcc1668e7bc
 
 # hadolint for `lint:docker`. Keep in sync with HADOLINT_IMAGE in
 # .github/workflows/docker-lint-build.yml and .github/workflows/lane-inputs.yml
