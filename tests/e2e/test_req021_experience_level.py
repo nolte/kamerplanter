@@ -421,18 +421,25 @@ class TestExperienceLevelPersistence:
         # Reload the page to simulate a new session
         expertise_page.navigate("/dashboard")
         expertise_page.wait_for_element(expertise_page.SIDEBAR)
+        # The nav fails open until the preferences fetch lands: every item is
+        # rendered meanwhile, so the reads below prove a tier only after this.
+        assert expertise_page.wait_for_level_settled("intermediate"), (
+            "TC-REQ-021-007 FAIL: Sidebar never settled on the intermediate level after reload "
+            f"({expertise_page.describe_level_signal()})"
+        )
 
         screenshot(
             "TC-REQ-021-007_after-reload-intermediate",
             "Dashboard after reload, intermediate nav expected",
         )
 
-        # Single-shot checks race the same async user-preferences fetch as
-        # TC-REQ-021-008/009 -- poll for the settled state instead.
-        assert expertise_page.wait_for_nav_item_visible("/standorte/sites"), (
-            "TC-REQ-021-007 FAIL: Expected '/standorte/sites' visible after reload with intermediate"
+        # An intermediate-only item, not a beginner one: '/standorte/sites' is in
+        # the beginner set since #3276 and would not tell the two levels apart.
+        assert expertise_page.is_nav_item_visible("/stammdaten/species"), (
+            "TC-REQ-021-007 FAIL: Expected '/stammdaten/species' visible after reload "
+            "with intermediate"
         )
-        assert expertise_page.wait_for_nav_item_hidden("/pflanzenschutz/pests"), (
+        assert not expertise_page.is_nav_item_visible("/pflanzenschutz/pests"), (
             "TC-REQ-021-007 FAIL: Expected '/pflanzenschutz/pests' hidden for intermediate"
         )
 
@@ -470,6 +477,14 @@ class TestNavigationTiering:
 
         expertise_page.navigate("/dashboard")
         expertise_page.wait_for_element(expertise_page.SIDEBAR)
+        # ``isNavVisible`` fails *open* while the user-preferences fetch is in
+        # flight (``levelKnown`` false): every item is rendered, so a "visible"
+        # read taken then passes for an item of any tier. Nothing below is read
+        # before the level is proven loaded (#3317).
+        assert expertise_page.wait_for_level_settled("beginner"), (
+            "TC-REQ-021-008 FAIL: Sidebar never settled on the beginner level "
+            f"({expertise_page.describe_level_signal()})"
+        )
         screenshot(
             "TC-REQ-021-008_beginner-sidebar",
             "Sidebar in beginner mode with minimal nav items",
@@ -492,10 +507,7 @@ class TestNavigationTiering:
             "TC-REQ-021-008 FAIL: Expected '/kalender' visible for beginner"
         )
 
-        # Intermediate/expert items should be hidden. ``isNavVisible`` fails
-        # *open* while the user-preferences fetch is in flight (``levelKnown``
-        # false), so a single-shot check can catch that transient window --
-        # poll for the settled hidden state instead (same race as TC-REQ-021-009).
+        # Intermediate/expert items should be hidden.
         # The rest of the Standorte section stays expert (#3276).
         assert expertise_page.wait_for_nav_item_hidden("/standorte/substrates"), (
             "TC-REQ-021-008 FAIL: Expected '/standorte/substrates' hidden for beginner"
@@ -527,9 +539,7 @@ class TestNavigationTiering:
         )
 
         # REQ-021 §3.3 / TC-021-053: sites are basic infrastructure and belong to
-        # the beginner set (#3276). Checked after the hidden chain above has
-        # settled the level: while ``levelKnown`` is false every item shows, so an
-        # earlier check would pass even with sites at intermediate.
+        # the beginner set (#3276).
         assert expertise_page.is_nav_item_visible("/standorte/sites"), (
             "TC-REQ-021-008 FAIL: Expected '/standorte/sites' visible for beginner"
         )
@@ -552,14 +562,18 @@ class TestNavigationTiering:
 
         expertise_page.navigate("/dashboard")
         expertise_page.wait_for_element(expertise_page.SIDEBAR)
+        # See test_beginner_navigation_minimal: while the preferences fetch is in
+        # flight the nav fails open, so the "visible" reads would pass for expert
+        # items too and the "hidden" reads would fail spuriously.
+        assert expertise_page.wait_for_level_settled("intermediate"), (
+            "TC-REQ-021-009 FAIL: Sidebar never settled on the intermediate level "
+            f"({expertise_page.describe_level_signal()})"
+        )
         screenshot(
             "TC-REQ-021-009_intermediate-sidebar",
             "Sidebar in intermediate mode with additional sections",
         )
 
-        # Flaky as single-shot checks: the sidebar briefly renders the beginner
-        # tier while ``useExpertiseLevel``'s user-preferences fetch is still in
-        # flight (levelKnown == false). Poll instead of sampling once.
         assert expertise_page.wait_for_nav_item_visible("/dashboard"), (
             "TC-REQ-021-009 FAIL: Expected '/dashboard' visible for intermediate"
         )
@@ -616,6 +630,7 @@ class TestNavigationTiering:
     @pytest.mark.core_crud
     def test_expert_navigation_shows_all(
         self,
+        pristine_user_session: object,
         expertise_page: ExpertiseLevelPage,
         screenshot: Callable[..., Path],
     ) -> None:
@@ -623,10 +638,22 @@ class TestNavigationTiering:
 
         Spec: TC-021-015 -- Experten-Navigation zeigt alle Menuepunkte.
         """
+        # As in the two tests above. Here the override is the more damaging of
+        # the two: an 'enabled' override shows a module's items at *every* level
+        # (``Sidebar.isItemVisible``), so with it in place this test would pass
+        # for a beginner as well.
+        expertise_page.clear_module_overrides()
         _set_experience_level(expertise_page, "expert")
 
         expertise_page.navigate("/dashboard")
         expertise_page.wait_for_element(expertise_page.SIDEBAR)
+        # Expert hides nothing, so no hidden item can prove the level loaded. The
+        # signal is the beginner hint leaving the sidebar: it is rendered for the
+        # 'beginner' fallback an unloaded level reports (see ``is_level_settled``).
+        assert expertise_page.wait_for_level_settled("expert"), (
+            "TC-REQ-021-010 FAIL: Sidebar never settled on the expert level "
+            f"({expertise_page.describe_level_signal()})"
+        )
         screenshot(
             "TC-REQ-021-010_expert-sidebar",
             "Sidebar in expert mode with all nav items visible",
