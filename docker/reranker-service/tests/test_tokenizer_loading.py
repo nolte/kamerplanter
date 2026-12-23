@@ -76,6 +76,25 @@ def test_the_longer_side_of_a_pair_is_truncated(tmp_path: Path) -> None:
     assert encoding.ids == [1, 4, 2, *[5] * (MAX_LENGTH - 4), 2]
 
 
+@pytest.mark.parametrize(
+    ("query_words", "document_words", "query_kept", "document_kept"),
+    [(400, 600, 254, 255), (600, 400, 255, 254), (300, 300, 254, 255)],
+)
+def test_two_long_sides_share_the_window_the_same_way_on_every_version(
+    tmp_path: Path, query_words: int, document_words: int, query_kept: int, document_kept: int
+) -> None:
+    """`longest_first` with both sides over the window: the split and its tie-break.
+
+    Measured identical on 0.23.3 and 1.0.0; a query may be 4096 characters, so
+    this is a reachable input, not only the short-query case above.
+    """
+    pair = ("tomato " * query_words, "water " * document_words)
+    encoding = _load_tokenizer(_model_dir(tmp_path)).encode_batch([pair])[0]
+
+    assert encoding.ids == [1, *[4] * query_kept, 2, *[5] * document_kept, 2]
+    assert len(encoding.ids) == MAX_LENGTH
+
+
 def test_a_pad_token_outside_the_vocabulary_fails_loud(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="'<pad>' is not in the vocabulary"):
         _load_tokenizer(_model_dir(tmp_path, pad_token="<pad>"))

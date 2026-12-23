@@ -7,8 +7,9 @@ spec and lost ``token_to_id``, ``enable_truncation``, ``enable_padding``,
 preload thread on the first missing method and never became ready.
 
 ``tokenizers`` is not a backend dependency, so the services' own load functions
-run here against stand-ins holding exactly the members each version offers — a
-call the real class does not have is an ``AttributeError`` here too. The same
+run here against stand-ins holding only members each version offers (the ones
+the load functions touch, not ``encode``) — a call the real class does not have
+is an ``AttributeError`` here too. The same
 functions run against the REAL library in
 ``docker/{embedding,reranker}-service/tests/test_tokenizer_loading.py``.
 
@@ -139,7 +140,8 @@ def load_tokenizer(request: pytest.FixtureRequest, library: int, monkeypatch: py
     if request.param == "embedding-service":
         return _load(service / "tokenization.py", "_sidecar_tokenization").load_tokenizer
     # The reranker keeps the function in main.py; onnxruntime is no backend
-    # dependency and is only touched when a graph is loaded.
+    # dependency and is only touched when a graph is loaded. main.py also
+    # imports numpy, which the backend has only transitively.
     monkeypatch.setitem(sys.modules, "onnxruntime", ModuleType("onnxruntime"))
     monkeypatch.setitem(sys.modules, "limits", _load(service / "limits.py", "_sidecar_limits"))
     return _load(service / "main.py", "_sidecar_reranker_main")._load_tokenizer
