@@ -24,13 +24,19 @@ import { moduleCatalog } from '@/config/moduleCatalog';
 
 const SPEC_PATH = join('spec', 'req', 'REQ-042_Modulare-Feature-Sichtbarkeit.md');
 const LEVELS: readonly ExperienceLevel[] = ['beginner', 'intermediate', 'expert'];
-const KEY_HEADER = 'Modul-Key';
-const PATHS_HEADER = 'Navigationspfade';
-const COLUMN_COUNT = 6;
+/** Cells are read by position, so the whole header is pinned, not only the path column. */
+const HEADER_CELLS = ['Modul-Key', 'Label', 'Kategorie', 'Default-Level', 'Core', 'Navigationspfade'];
+const KEY_HEADER = HEADER_CELLS[0];
+const COLUMN_COUNT = HEADER_CELLS.length;
 const CORE_MARK = '✓';
 const SMART_HOME_MARK = '¹';
-/** Both parts must be in the label for a row to count as specified but not implemented yet. */
-const PLANNED_MARKERS = ['geplant (', 'noch nicht im Code'];
+/** The label of a row that is specified but not implemented yet; it must name its REQ. */
+const PLANNED_MARKER = /geplant \(REQ-\d{3}\), noch nicht im Code/;
+/**
+ * The rows that carry the marker today. `social` (REQ-055) stays in the table by decision (#3318 D3);
+ * when the module is registered, its marker goes and this list shrinks with it.
+ */
+const PLANNED_TODAY = ['social'];
 
 /** Walk up from this file to the checkout root; a missing spec throws instead of skipping. */
 function readFromCheckoutRoot(relative: string): string {
@@ -58,18 +64,29 @@ function cells(row: string): string[] {
   return row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 }
 
-/** The table whose first header cell is `Modul-Key`; prose and tables around it are not read. */
-function moduleTable(text: string): { header: string[]; rows: string[][] } {
+/**
+ * The table whose first header cell is `Modul-Key`. Prose around it is not read, but a table line
+ * that follows the table's end in §1.3 is `stray`: a module row behind a blank line, or a second
+ * module table, would read as part of the catalog and be compared with nothing.
+ */
+function moduleTable(text: string): { header: string[]; rows: string[][]; stray: string[] } {
   const lines = text.split('\n');
   const at = lines.findIndex((line) => line.trim().startsWith('|') && cells(line)[0] === KEY_HEADER);
   if (at < 0) throw new Error(`REQ-042 §1.3 has no table with a "${KEY_HEADER}" header`);
   const rows: string[][] = [];
+  const stray: string[] = [];
+  let inTable = true;
   for (const line of lines.slice(at + 1)) {
-    if (!line.trim().startsWith('|')) break;
-    const row = cells(line);
-    if (!row.every((c) => /^:?-+:?$/.test(c))) rows.push(row);
+    if (!line.trim().startsWith('|')) {
+      inTable = false;
+    } else if (!inTable) {
+      stray.push(line.trim());
+    } else {
+      const row = cells(line);
+      if (!row.every((c) => /^:?-+:?$/.test(c))) rows.push(row);
+    }
   }
-  return { header: cells(lines[at] ?? ''), rows };
+  return { header: cells(lines[at] ?? ''), rows, stray };
 }
 
 interface ModuleRow {
@@ -91,8 +108,8 @@ interface ParsedCatalog {
 
 /** Parse the §1.3 table; malformed cells are reported in `problems`, never silently skipped. */
 function parseReq042Catalog(markdown: string): ParsedCatalog {
-  const { header, rows: rawRows } = moduleTable(section13(markdown));
-  const problems: string[] = [];
+  const { header, rows: rawRows, stray } = moduleTable(section13(markdown));
+  const problems = stray.map((line) => `table line after the end of the module table: "${line}"`);
   const rows: ModuleRow[] = [];
 
   for (const raw of rawRows) {
@@ -129,7 +146,7 @@ function parseReq042Catalog(markdown: string): ParsedCatalog {
       core: coreCell === CORE_MARK,
       smartHome,
       navPaths,
-      planned: PLANNED_MARKERS.every((marker) => label.includes(marker)),
+      planned: PLANNED_MARKER.test(label),
     });
   }
 
@@ -189,8 +206,13 @@ describe('REQ-042 §1.3 module table matches moduleCatalog.ts (#3318)', () => {
     expect(parsed.rows.filter((row) => !row.planned).length).toBeGreaterThanOrEqual(25);
   });
 
-  it('names the last column as the paths themselves, not as examples', () => {
-    expect(parsed.header[parsed.header.length - 1]).toBe(PATHS_HEADER);
+  it('has the six columns the rows are read by, the last one the paths themselves, not examples', () => {
+    expect(parsed.header).toEqual(HEADER_CELLS);
+  });
+
+  it('marks exactly the known rows as planned', () => {
+    // A marker on any other row would exempt it from every comparison below.
+    expect(parsed.rows.filter((row) => row.planned).map((row) => row.key)).toEqual(PLANNED_TODAY);
   });
 
   it('has the same modules with the same level, core flag, smart-home gate and paths', () => {
@@ -218,8 +240,6 @@ describe('the REQ-042 table guard is not vacuous', () => {
         '',
         'Prose with `/a/path` in backticks.',
         '',
-        '| `after` | A | K | expert | | `/after` |',
-        '',
         '## 2 Next',
         ...HEADER,
         '| `outside` | O | K | expert | | `/outside` |',
@@ -237,7 +257,7 @@ describe('the REQ-042 table guard is not vacuous', () => {
 
   it('reads every column of the module table and nothing around it', () => {
     expect(sample.problems).toEqual([]);
-    expect(sample.header[sample.header.length - 1]).toBe(PATHS_HEADER);
+    expect(sample.header).toEqual(HEADER_CELLS);
     expect(sample.rows).toEqual([
       { key: 'a', level: 'beginner', core: true, smartHome: false, navPaths: ['/a', '/a2'], planned: false },
       { key: 'b', level: 'expert', core: false, smartHome: true, navPaths: ['/b'], planned: false },
@@ -287,9 +307,20 @@ describe('the REQ-042 table guard is not vacuous', () => {
     expect(catalogDrift(rows, { b })).toEqual(['b: REQ-042 §1.3 repeats /b']);
   });
 
-  it('does not take half a marker for a planned row', () => {
-    const { rows } = parseRows('| `p` | P — geplant (REQ-999) | K | expert | | `/p` |');
+  it.each([
+    ['half a marker', 'P — geplant (REQ-999)'],
+    ['the other half', 'P — noch nicht im Code'],
+    ['a marker without its REQ', 'P — geplant (irgendwann), noch nicht im Code'],
+  ])('does not take %s for a planned row', (_name, label) => {
+    const { rows } = parseRows(`| \`p\` | ${label} | K | expert | | \`/p\` |`);
     expect(catalogDrift(rows, {})).toEqual(['p: row in REQ-042 §1.3, not in moduleCatalog']);
+  });
+
+  it('reports a module row detached from the table instead of ignoring it', () => {
+    const detached = '| `late` | L | K | expert | | `/late` |';
+    const { rows, problems } = parseRows('| `a` | A | K | beginner | ✓ | `/a` |', '', detached);
+    expect(rows.map((row) => row.key)).toEqual(['a']);
+    expect(problems).toEqual([`table line after the end of the module table: "${detached}"`]);
   });
 
   it.each([

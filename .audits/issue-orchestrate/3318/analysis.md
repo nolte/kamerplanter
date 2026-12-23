@@ -79,5 +79,21 @@ P1 → P2
 
 | Finding | Source | Outcome | Reproduction | Issue |
 |---|---|---|---|---|
+| F1 §1.3 said both `ai` and `ai_assistant` follow the AI feature flag; only `ai_assistant` does | diff review @ 3b7607045 (nolte-engineering:frontend-code-reviewer) | fixed directly | `Sidebar.tsx:118` | — |
+| F2 `ai` label "KI-Erkennung" (D5) vs UI label "KI-Bilderkennung" (`de/core.json`, user guide) | diff review @ 3b7607045 | reported to the coordinator as an operator question; spec follows D5 | `modules.ai.label` | — |
+| G1 module rows after the table's end were ignored | diff review @ 3b7607045 | fixed directly (stray table lines are problems) | mutation M1 red | — |
+| G2 planned marker matched without a REQ id; removing `social` stayed green | diff review @ 3b7607045 | fixed directly (regex + `PLANNED_TODAY`) | mutations M2, M3 red | — |
+| G3 only the last header cell was pinned | diff review @ 3b7607045 | fixed directly (full header) | mutation M4 red | — |
+| G4 label and category are not compared | diff review @ 3b7607045 | dismissed for this change (not in D6; documented in the guard header) | — | — |
+| G5 "derzeit allein `automation`" duplicates the `¹` column | diff review @ 3b7607045 | fixed directly | — | — |
+| C1 §5 listed "Smart-Home" as a module chip | diff review @ 3b7607045 | fixed directly | `OnboardingWizard.tsx:335` | — |
+| C2 §4.3 sidebar order / "logisches UND" contradicts `Sidebar.tsx` | diff review @ 3b7607045 | fixed directly | `Sidebar.tsx:124-128` | — |
+| C3 smart-home gate missing in §4.3 ModuleGuard, §4.4, §6 | diff review @ 3b7607045 | fixed directly | `ModuleGuard.tsx:50`, `ModulesSettingsTab.tsx:226` | — |
+| C4 §4.2 snippet `?? {}` defeats the memo | diff review @ 3b7607045 | fixed directly | `useModuleVisibility.ts:15` | — |
+| O1 backend `KNOWN_MODULE_KEYS` still holds the old catalog (`care`, `sensors`, `smart_home`; lacks 7 code keys) — false `unknown_module_visibility_keys` warning only | diff review @ 3b7607045 | not fixed (outside the lane's touch surface); reported to the coordinator, severity low | `user_preference_service.py:43-71,140` | — |
 
 ## Dispatch log
+
+2026-12-23 P1 generalist remediation — REQ-042 v1.6 written
+2026-12-23 P2 dispatched to fullstack-developer — guard written, red on v1.5 (3 failed), green on v1.6
+2026-12-23 diff review dispatched to nolte-engineering:frontend-code-reviewer @ 3b7607045 — 1 medium factual error, 3 guard holes, 4 leftover contradictions; all fixed except F2 (question) and O1 (out of scope)
