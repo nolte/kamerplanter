@@ -41,10 +41,14 @@ class ExpertiseLevelPage(BasePage):
     #: preferences are not loaded. So after a full page load the hint is there
     #: until a level other than beginner has arrived from the server.
     NAV_BEGINNER_HINT = (By.CSS_SELECTOR, "[data-testid='nav-beginner-hint']")
-    #: A nav item only the expert tier renders (module ``ipm`` is ``expert`` in
+    #: A nav item only the expert tier renders (module ``phases`` is ``expert`` in
     #: ``moduleCatalog.ts``). Rendered while the level is unknown too, because
     #: ``isNavVisible`` fails open -- which is what makes it a settle sentinel.
-    LEVEL_SENTINEL_PATH = "/pflanzenschutz/pests"
+    #: Its module must stay out of ``conftest._E2E_TOGGLEABLE_MODULES``: the
+    #: force-enable override renders an item at *every* level, and the field
+    #: tests run with that override (#3345). Both halves are pinned by
+    #: ``tests/e2e_selftest/test_level_settled.py``.
+    LEVEL_SENTINEL_PATH = "/phasen/definitionen"
     LEVELS = ("beginner", "intermediate", "expert")
 
     # ── Snackbar ─────────────────────────────────────────────────────
@@ -240,7 +244,7 @@ class ExpertiseLevelPage(BasePage):
         return not self.is_nav_item_visible(path)
 
     def is_level_settled(self, level: str) -> bool:
-        """Return whether the sidebar shows *level* as loaded, not as a fallback.
+        """Return whether *level* is loaded, not a fallback -- read off the sidebar.
 
         One instantaneous, non-throwing read of two DOM facts that
         ``Sidebar.tsx`` derives from the same ``useExpertiseLevel()`` call the
@@ -283,12 +287,16 @@ class ExpertiseLevelPage(BasePage):
         content in the DOM while closed -- so this neither needs the drawer open
         nor mistakes a closed drawer for a tier.
 
-        Precondition: the E2E force-enable override is gone
-        (:meth:`clear_module_overrides`, and in full mode a user without
-        server-side overrides). An ``enabled`` override renders the sentinel at
-        every level. Beginner and intermediate then never read as settled -- a
-        loud timeout. Expert is the silent direction: a loaded intermediate with
-        the override reads as expert, so an expert test must drop it as well.
+        The E2E force-enable override does not disturb the signal: the
+        sentinel's module is not in ``conftest._E2E_TOGGLEABLE_MODULES``, so the
+        level alone decides whether it is rendered. A user who enables that
+        module by hand would break it -- beginner and intermediate then time
+        out loudly, while a loaded intermediate reads as expert.
+
+        That the level is loaded says nothing about the *nav items* under the
+        override, which stay visible at every level: a nav-tiering test still
+        needs :meth:`clear_module_overrides` (and in full mode a user without
+        server-side overrides).
         """
         if level not in self.LEVELS:
             raise ValueError(f"unknown experience level {level!r}; expected one of {self.LEVELS}")
@@ -308,8 +316,8 @@ class ExpertiseLevelPage(BasePage):
         """The raw facts :meth:`is_level_settled` reads, for a failure message.
 
         "Never settled" alone does not say whether the preferences fetch failed
-        (hint and sentinel both present), an override is active, the level is a
-        different one, or the shell never mounted.
+        (hint and sentinel both present), the level is a different one, or the
+        shell never mounted.
         """
         sentinel = (By.CSS_SELECTOR, f"[data-testid='nav-{self.LEVEL_SENTINEL_PATH}']")
         facts = {
@@ -320,12 +328,14 @@ class ExpertiseLevelPage(BasePage):
         return ", ".join(f"{k}: {'present' if v else 'absent'}" for k, v in facts.items())
 
     def wait_for_level_settled(self, level: str, timeout: int = DEFAULT_TIMEOUT) -> bool:
-        """Poll until the sidebar tiers on the *loaded* level; ``False`` on timeout.
+        """Poll until the app tiers on the *loaded* level; ``False`` on timeout.
 
-        Call this after every full page load and **before** any nav-visibility
-        read. ``isNavVisible`` fails open while ``levelKnown`` is false, so until
-        this returns ``True`` every nav item is rendered and a "visible at level
-        X" assertion passes whether or not the item belongs to that tier (#3317).
+        Call this after every full page load and **before** any read of nav or
+        form-field visibility. Until it returns ``True`` both are vacuous, in
+        opposite directions: ``isNavVisible`` fails *open*, so every nav item is
+        rendered and "visible at level X" passes for an item of any tier
+        (#3317); ``isFieldVisible`` falls back to *beginner*, so every tiered
+        field is absent and "hidden at level X" passes likewise (#3345).
         See :meth:`is_level_settled` for the signal and its limits.
 
         The ordering is pinned by
@@ -475,6 +485,9 @@ class ExpertiseLevelPage(BasePage):
         Uses the ``data-testid='form-field-{field_name}'`` pattern.
         ExpertiseFieldWrapper returns null (removes element from DOM) when field
         is hidden, so we check element existence AND visibility.
+
+        ``False`` proves a tier only once the level is loaded: before that every
+        tiered field is absent. Call :meth:`wait_for_level_settled` first.
         """
         import time
 
@@ -489,11 +502,8 @@ class ExpertiseLevelPage(BasePage):
     def wait_for_form_field_visible(self, field_name: str, timeout: int = DEFAULT_TIMEOUT) -> bool:
         """Poll until a form field becomes visible, then return True (or False on timeout).
 
-        Expertise-gated fields are hidden during the async user-preferences fetch
-        that runs on every full-reload navigation (``useExpertiseLevel`` falls back
-        to the beginner view while ``levelKnown`` is false), so a field that a
-        higher-tier user *will* see can be momentarily absent right after the
-        dialog opens. Polling waits out that load window instead of sampling once.
+        Rides out a render in progress. It does not prove which level is loaded;
+        call :meth:`wait_for_level_settled` first, as for every field read.
         """
         import time
 

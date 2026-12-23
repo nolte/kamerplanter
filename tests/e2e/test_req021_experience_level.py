@@ -738,6 +738,14 @@ class TestSpeciesFieldVisibility:
         _set_experience_level(expertise_page, "beginner")
 
         expertise_page.open_species_list()
+        # ``isFieldVisible`` falls back to *beginner* while the preferences fetch
+        # is in flight: every tiered field is hidden, so a "hidden" read taken
+        # then passes for a field of any tier. The page load above restarted
+        # that fetch; nothing below is read before the level is loaded (#3345).
+        assert expertise_page.wait_for_level_settled("beginner"), (
+            "TC-REQ-021-012 FAIL: Level never settled on beginner before the field reads "
+            f"({expertise_page.describe_level_signal()})"
+        )
         expertise_page.open_species_create_dialog()
         screenshot(
             "TC-REQ-021-012_beginner-species-dialog",
@@ -775,14 +783,16 @@ class TestSpeciesFieldVisibility:
         _set_experience_level(expertise_page, "intermediate")
 
         expertise_page.open_species_list()
+        assert expertise_page.wait_for_level_settled("intermediate"), (
+            "TC-REQ-021-013 FAIL: Level never settled on intermediate before the field reads "
+            f"({expertise_page.describe_level_signal()})"
+        )
         expertise_page.open_species_create_dialog()
         screenshot(
             "TC-REQ-021-013_intermediate-species-dialog",
             "Species create dialog as intermediate -- intermediate fields visible",
         )
 
-        # Flaky as single-shot checks (same async user-preferences race as
-        # TC-REQ-021-009) -- poll instead of sampling once.
         assert expertise_page.wait_for_form_field_visible("scientific_name"), (
             "TC-REQ-021-013 FAIL: Expected 'scientific_name' visible for intermediate"
         )
@@ -820,14 +830,16 @@ class TestSpeciesFieldVisibility:
         _set_experience_level(expertise_page, "expert")
 
         expertise_page.open_species_list()
+        assert expertise_page.wait_for_level_settled("expert"), (
+            "TC-REQ-021-014 FAIL: Level never settled on expert before the field reads "
+            f"({expertise_page.describe_level_signal()})"
+        )
         expertise_page.open_species_create_dialog()
         screenshot(
             "TC-REQ-021-014_expert-species-dialog",
             "Species create dialog as expert -- all fields visible",
         )
 
-        # Flaky as single-shot checks (same async user-preferences race as
-        # TC-REQ-021-009) -- poll instead of sampling once.
         assert expertise_page.wait_for_form_field_visible("scientific_name"), (
             "TC-REQ-021-014 FAIL: Expected 'scientific_name' visible for expert"
         )
@@ -863,6 +875,10 @@ class TestShowAllFieldsToggle:
         _set_experience_level(expertise_page, "beginner")
 
         expertise_page.open_species_list()
+        assert expertise_page.wait_for_level_settled("beginner"), (
+            "TC-REQ-021-015 FAIL: Level never settled on beginner before the field reads "
+            f"({expertise_page.describe_level_signal()})"
+        )
         expertise_page.open_species_create_dialog()
         expertise_page.wait_for_loading_complete()
 
@@ -910,6 +926,10 @@ class TestShowAllFieldsToggle:
         _set_experience_level(expertise_page, "beginner")
 
         expertise_page.open_species_list()
+        assert expertise_page.wait_for_level_settled("beginner"), (
+            "TC-REQ-021-016 FAIL: Level never settled on beginner before the field reads "
+            f"({expertise_page.describe_level_signal()})"
+        )
         expertise_page.open_species_create_dialog()
         expertise_page.wait_for_loading_complete()
 
@@ -956,6 +976,10 @@ class TestShowAllFieldsToggle:
         _set_experience_level(expertise_page, "beginner")
 
         expertise_page.open_planting_run_list()
+        assert expertise_page.wait_for_level_settled("beginner"), (
+            "TC-REQ-021-017 FAIL: Level never settled on beginner before the field reads "
+            f"({expertise_page.describe_level_signal()})"
+        )
         expertise_page.open_planting_run_create_dialog()
         expertise_page.wait_for_loading_complete()
 
@@ -1014,6 +1038,10 @@ class TestPlantingRunFieldVisibility:
         _set_experience_level(expertise_page, "beginner")
 
         expertise_page.open_planting_run_list()
+        assert expertise_page.wait_for_level_settled("beginner"), (
+            "TC-REQ-021-018 FAIL: Level never settled on beginner before the field reads "
+            f"({expertise_page.describe_level_signal()})"
+        )
         expertise_page.open_planting_run_create_dialog()
         screenshot(
             "TC-REQ-021-018_beginner-planting-run-dialog",
@@ -1051,6 +1079,10 @@ class TestPlantingRunFieldVisibility:
         _set_experience_level(expertise_page, "intermediate")
 
         expertise_page.open_planting_run_list()
+        assert expertise_page.wait_for_level_settled("intermediate"), (
+            "TC-REQ-021-019 FAIL: Level never settled on intermediate before the field reads "
+            f"({expertise_page.describe_level_signal()})"
+        )
         expertise_page.open_planting_run_create_dialog()
         screenshot(
             "TC-REQ-021-019_intermediate-planting-run-dialog",
@@ -1082,6 +1114,10 @@ class TestPlantingRunFieldVisibility:
         _set_experience_level(expertise_page, "expert")
 
         expertise_page.open_planting_run_list()
+        assert expertise_page.wait_for_level_settled("expert"), (
+            "TC-REQ-021-020 FAIL: Level never settled on expert before the field reads "
+            f"({expertise_page.describe_level_signal()})"
+        )
         expertise_page.open_planting_run_create_dialog()
         screenshot(
             "TC-REQ-021-020_expert-planting-run-dialog",
