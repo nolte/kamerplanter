@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act } from '@testing-library/react';
+import { act, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '../../helpers';
 import DashboardEditGrid from '@/components/dashboard/DashboardEditGrid';
 import { packByReadingOrder } from '@/lib/dashboardLayoutOps';
@@ -17,7 +17,7 @@ import type { DashboardLayout, DashboardWidgetInstance } from '@/api/types';
  *     dashboardLayout.test.ts; here we only smoke-render md to prove no crash.
  */
 
-// react-grid-layout (v2 legacy) and the measurement hook both need a
+// react-grid-layout's width hook and the content measurement hook both need a
 // ResizeObserver. Capture every instance so the test can synthesise a resize on
 // exactly the observer that watches the widget content wrappers.
 interface RecordedObserver {
@@ -180,5 +180,55 @@ describe('DashboardEditGrid — P2 md re-pack', () => {
     // The rendered md placements match the shared re-pack helper's output.
     const expected = packByReadingOrder(placementsForBreakpoint(LAYOUT, 'md'), 8);
     for (const p of expected) expect(p.x + p.w).toBeLessThanOrEqual(8);
+  });
+});
+
+describe('DashboardEditGrid — pointer handles', () => {
+  it('renders one east resize handle per tile and keeps it out of the tab order', () => {
+    const { container } = renderWithProviders(
+      <DashboardEditGrid layout={LAYOUT} breakpoint="lg" onChange={vi.fn()} widgetProps={noopWidgetProps} />,
+    );
+    const handles = Array.from(container.querySelectorAll('.react-resizable-handle'));
+    expect(handles.length).toBe(2);
+    for (const handle of handles) {
+      expect(handle).toHaveClass('react-resizable-handle-e');
+      // REQ-045 U-001: react-grid-layout v3's default handle is a focusable
+      // slider with an untranslated label — keyboard parity is the kebab menu.
+      expect(handle).not.toHaveAttribute('tabindex', '0');
+      expect(handle).not.toHaveAttribute('role');
+      expect(handle).not.toHaveAttribute('aria-label');
+    }
+  });
+
+  it('reports a drag without a movement threshold and persists the stored heights', () => {
+    const onChange = vi.fn();
+    const { container } = renderWithProviders(
+      <DashboardEditGrid layout={LAYOUT} breakpoint="lg" onChange={onChange} widgetProps={noopWidgetProps} />,
+    );
+    const item = container.querySelector('.react-grid-item') as HTMLElement;
+    // jsdom has no layout, so it never reports an offsetParent; the library
+    // ignores a drag start without one.
+    Object.defineProperty(item, 'offsetParent', { configurable: true, value: item.parentElement });
+    const surface = item.querySelector('.widget-drag-handle') as HTMLElement;
+
+    fireEvent.mouseDown(surface, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.mouseUp(document, { clientX: 10, clientY: 10 });
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const placements = onChange.mock.calls[0][0] as { instance_id: string; h: number }[];
+    expect(placements.map((p) => [p.instance_id, p.h])).toEqual([
+      ['a', 4],
+      ['b', 3], // rendered at the row height 4, stored intent stays 3
+    ]);
+  });
+
+  it('disables dragging and hides the resize handles on the sm breakpoint', () => {
+    const { container } = renderWithProviders(
+      <DashboardEditGrid layout={LAYOUT} breakpoint="sm" onChange={vi.fn()} widgetProps={noopWidgetProps} />,
+    );
+    for (const item of container.querySelectorAll('.react-grid-item')) {
+      expect(item).not.toHaveClass('react-draggable');
+      expect(item).toHaveClass('react-resizable-hide');
+    }
   });
 });

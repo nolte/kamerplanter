@@ -14,8 +14,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tokenizers import Tokenizer
+
+if TYPE_CHECKING:
+    from tokenizers import CompiledTokenizer  # tokenizers >= 1.0
 
 #: The file a sentence-transformers model publishes its truncation window in.
 SENTENCE_BERT_CONFIG = "sentence_bert_config.json"
@@ -85,7 +89,7 @@ def pad_token(model_dir: Path) -> str:
     return pad
 
 
-def load_tokenizer(model_dir: Path) -> Tokenizer:
+def load_tokenizer(model_dir: Path) -> Tokenizer | CompiledTokenizer:
     """Load the fast tokenizer straight from ``tokenizer.json`` (#1752).
 
     THIS REPLACES ``transformers.AutoTokenizer``, AND THE CONFIGURATION BELOW
@@ -132,9 +136,23 @@ def load_tokenizer(model_dir: Path) -> Tokenizer:
     window = max_seq_length(model_dir)
     tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
     pad = pad_token(model_dir)
-    pad_id = tokenizer.token_to_id(pad)
+    # tokenizers 1.0 split the class in two: `Tokenizer` is only the editable spec,
+    # and `compile()` returns the immutable `CompiledTokenizer` that looks tokens
+    # up and encodes (`token_to_id`, `encode`, `encode_batch`). Up to 0.23 one
+    # object did both and there is no `compile`. The pad id is part of the spec,
+    # so it is read off a first compile before the configured spec is compiled.
+    compiles = hasattr(tokenizer, "compile")
+    pad_id = (tokenizer.compile() if compiles else tokenizer).token_to_id(pad)
     if pad_id is None:
         raise ValueError(f"pad_token {pad!r} is not in the vocabulary of {model_dir / 'tokenizer.json'}")
+    if compiles:
+        # Exported since 1.0 only, hence not a module-level import. The defaults
+        # are those of the 0.x calls below: `longest_first`, right, batch-longest.
+        from tokenizers import Padding, Truncation
+
+        tokenizer.truncation = Truncation(max_length=window)
+        tokenizer.padding = Padding(pad_id=pad_id, pad_token=pad)
+        return tokenizer.compile()
     tokenizer.enable_truncation(max_length=window)
     tokenizer.enable_padding(pad_id=pad_id, pad_token=pad)
     return tokenizer

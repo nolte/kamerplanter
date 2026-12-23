@@ -1,11 +1,16 @@
-import { useMemo } from 'react';
+import { useMemo, type Ref } from 'react';
 import Box from '@mui/material/Box';
 import GlobalStyles from '@mui/material/GlobalStyles';
 import useMediaQuery from '@mui/material/useMediaQuery';
-// react-grid-layout v2 dropped WidthProvider and the old flat `Layout` item type
-// from the main entry; the `/legacy` subpath keeps the v1-compatible HOC API and
-// re-exports Layout (now `readonly LayoutItem[]`) that this component relies on.
-import GridLayout, { WidthProvider, type Layout } from 'react-grid-layout/legacy';
+// Only entry points and options that exist in both react-grid-layout v2 and v3
+// are used here: v3 removed the `/legacy` subpath and its `WidthProvider` HOC.
+import GridLayout, {
+  useContainerWidth,
+  verticalCompactor,
+  type Layout,
+  type ResizeHandleAxis,
+} from 'react-grid-layout';
+import { absoluteStrategy, transformStrategy } from 'react-grid-layout/core';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 import WidgetFrame from '@/components/dashboard/WidgetFrame';
@@ -24,15 +29,23 @@ import {
 import { useContentRowFloors } from '@/hooks/useContentRowFloors';
 import type { DashboardLayout, DashboardWidgetInstance, WidgetPlacement } from '@/api/types';
 
-const ResponsiveGrid = WidthProvider(GridLayout);
+/**
+ * Plain, non-focusable resize handle (REQ-045 §3.8, U-001). react-grid-layout
+ * v3's default handle is a focusable `role="slider"` with a hard-coded English
+ * label; keyboard resizing lives in the WidgetFrame kebab menu instead, so the
+ * handle stays pointer-only and out of the tab order.
+ */
+function renderResizeHandle(axis: ResizeHandleAxis, ref: Ref<HTMLElement>) {
+  return <span ref={ref} className={`react-resizable-handle react-resizable-handle-${axis}`} />;
+}
 
 /**
  * REQ-045 §3.8 — the drag-and-drop / resize surface. Lazy-loaded (this module
  * is the only static importer of react-grid-layout, UI-NFR-003 K-001) and
  * mounted only when the user enters edit mode. Drag/resize handles are not
- * focusable (draggableCancel + tabIndex handling); keyboard parity lives in the
- * WidgetFrame kebab menu (UI-NFR-002 U-001). Motion is disabled under
- * prefers-reduced-motion (O-003).
+ * keyboard-focusable (`tabIndex={-1}` on the drag surface, `renderResizeHandle`
+ * for the resize handle); keyboard parity lives in the WidgetFrame kebab menu
+ * (UI-NFR-002 U-001). Motion is disabled under prefers-reduced-motion (O-003).
  *
  * Two layout concerns are handled here that the read-only grid gets "for free"
  * from CSS:
@@ -48,7 +61,7 @@ const ResponsiveGrid = WidthProvider(GridLayout);
  *  - **md/sm re-pack.** A breakpoint without its own placements is derived from
  *    the 12-column `lg` layout; its `x/w` are re-packed into the active column
  *    count (`deriveBreakpointPlacements`) instead of leaving scattered gaps and
- *    overflows. `compactType="vertical"` then keeps rows gap-free.
+ *    overflows. `verticalCompactor` then keeps rows gap-free.
  */
 export default function DashboardEditGrid({
   layout,
@@ -74,6 +87,28 @@ export default function DashboardEditGrid({
   const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const cols = GRID_COLS_BY_BREAKPOINT[breakpoint];
   const draggable = breakpoint !== 'sm'; // Mobile: no DnD (UI-NFR-001)
+
+  // Measures the grid element itself (passed as `innerRef` below).
+  const { width, containerRef } = useContainerWidth();
+  const gridConfig = useMemo(
+    () => ({ cols, rowHeight: ROW_HEIGHT, margin: [GRID_MARGIN, GRID_MARGIN] as const }),
+    [cols],
+  );
+  const dragConfig = useMemo(
+    // `threshold: 0` starts the drag on pointer-down; the library default is 3px.
+    () => ({ enabled: draggable, handle: '.widget-drag-handle', threshold: 0 }),
+    [draggable],
+  );
+  const resizeConfig = useMemo(
+    () => ({
+      enabled: draggable,
+      // Height follows content (see gridLayout below), so only the east edge
+      // resizes width/columns — a vertical resize would just snap back.
+      handles: ['e'] as const,
+      handleComponent: renderResizeHandle,
+    }),
+    [draggable],
+  );
 
   const { floors, getContentRef } = useContentRowFloors(ROW_HEIGHT, GRID_MARGIN);
 
@@ -111,7 +146,7 @@ export default function DashboardEditGrid({
     //    `h` — so mixed-height content in one row produced ragged bottoms and a
     //    zig-zag next row. Rows share `y` because both derived placements
     //    (`packByReadingOrder`) and persisted drag results are vertically
-    //    compacted, so grouping by `y` matches the rendered rows. `compactType`
+    //    compacted, so grouping by `y` matches the rendered rows. `verticalCompactor`
     //    then keeps the equalised rows gap-free; the tallest tile fills exactly and
     //    the row below always starts on one line.
     const rowMaxH = new Map<number, number>();
@@ -150,7 +185,7 @@ export default function DashboardEditGrid({
     // Persist the *stored* `h`, not the rendered one. The rendered `h` is
     // content-driven and row-equalised (see gridLayout above), so writing it back
     // would let a short tile inherit a tall neighbour's height and creep upward on
-    // every drag. Vertical resize is disabled (`resizeHandles={['e']}`), so the
+    // every drag. Vertical resize is disabled (`handles: ['e']`), so the
     // user never changes `h` directly — the stored value is always the intent.
     const storedH = new Map(placements.map((p) => [p.instance_id, p.h]));
     onChange(next.map((l) => ({ instance_id: l.i, x: l.x, y: l.y, w: l.w, h: storedH.get(l.i) ?? l.h })));
@@ -191,23 +226,18 @@ export default function DashboardEditGrid({
           },
         }}
       />
-      <ResponsiveGrid
+      <GridLayout
+        innerRef={containerRef}
+        width={width}
         className="layout"
         layout={gridLayout}
-        cols={cols}
-        rowHeight={ROW_HEIGHT}
-        compactType="vertical"
-        isDraggable={draggable}
-        isResizable={draggable}
-        // Height follows content (see gridLayout above), so only the east edge
-        // resizes width/columns — a vertical resize would just snap back.
-        resizeHandles={['e']}
-        draggableHandle=".widget-drag-handle"
-        transformScale={1}
-        useCSSTransforms={!prefersReducedMotion}
+        gridConfig={gridConfig}
+        dragConfig={dragConfig}
+        resizeConfig={resizeConfig}
+        compactor={verticalCompactor}
+        positionStrategy={prefersReducedMotion ? absoluteStrategy : transformStrategy}
         onDragStop={handleChange}
         onResizeStop={handleChange}
-        margin={[GRID_MARGIN, GRID_MARGIN]}
       >
         {orderedInstances.map((widget) => (
           // `overflow: hidden` on the grid item is the hard no-overlap guarantee.
@@ -239,7 +269,7 @@ export default function DashboardEditGrid({
             </Box>
           </div>
         ))}
-      </ResponsiveGrid>
+      </GridLayout>
     </Box>
   );
 }
