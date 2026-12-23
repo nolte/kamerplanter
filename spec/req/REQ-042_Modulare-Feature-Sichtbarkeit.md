@@ -7,7 +7,7 @@ Kategorie: Benutzerführung
 Fokus: Beides (Frontend-Schwerpunkt, additive Backend-Erweiterung)
 Technologie: React, TypeScript, MUI, Redux Toolkit, FastAPI, ArangoDB
 Status: Entwurf
-Version: 1.5 (Modul `inventory` hat das Default-Level Experte)
+Version: 1.6 (Katalog § 1.3 vollständig an `moduleCatalog.ts` angeglichen, Guard)
 Abhängigkeit: REQ-020 (UserPreference-API), REQ-021 (Erfahrungsstufen), REQ-009 (Dashboard-Widgets), REQ-027 (Light-Modus), REQ-024 (Abgrenzung RBAC), REQ-030 (Benachrichtigungen, optional), REQ-050 (Tagebuch-Übersicht — Modul `diary`), REQ-053 (Garten-/Beetplanung — Modul `garden_planner`), UI-NFR-001 (Mobile-First)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-020 (UserPreference-API), REQ-021 (Erfahrungsstufen), REQ-009
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.6 | 2026-12-23 | Katalog § 1.3 vollständig an `src/frontend/src/config/moduleCatalog.ts` angeglichen (#3318, Betreiberentscheidungen D1–D6 vom 2026-12-15). **Entfernt:** `care` (kein Modul im Code; `/pflege` ist eine Weiterleitung, #3315 E1), `sensors` und `smart_home` (kein Modul im Code; der Smart-Home-Schalter ist eine eigene Sperre, siehe § 1.3 „Smart-Home-Schalter“). **Geändert:** `automation` hat das Default-Level `beginner` und hängt am Smart-Home-Schalter (`beginner¹`); `ai` heißt „KI-Erkennung“ (der Assistent ist ein eigenes Modul). **Ergänzt:** `aquaponics` (expert), `overwintering` (intermediate), `phases` (expert), `inventory` (expert), `ai_assistant` (beginner; `/ki-assistent`, `/diagnose`), `glossary` (beginner). **`social`** bleibt, markiert als „geplant (REQ-055), noch nicht im Code“. Die Spalte „Beispiel-Navigationspfade“ heißt jetzt **„Navigationspfade“** und führt genau die `navPaths` des Codes; Erläuterungen stehen unter der Tabelle. § 1.1 (Formel), § 4.1 (Typ, Beispiel) und § 4.3 (längstes Präfix statt erstem Treffer) folgen dem Code. Neuer Guard `src/frontend/src/test/guards/moduleCatalogMatchesReq042.test.ts` vergleicht Key, Default-Level, Core-Status, Navigationspfade und Smart-Home-Sperre in beide Richtungen. Keine Verhaltensänderung im Code. |
 | 1.5 | 2026-12-15 | Modul `inventory` (InvenTree-Anbindung, `/inventree`, REQ-016) hat das Default-Level **Experte** statt Einsteiger (#3315, Betreiberentscheidung E3 vom 2026-12-15; REQ-021 v1.6). Ein Einsteiger betreibt keine externe InvenTree-Instanz; der Menüpunkt erscheint deshalb erst ab Experte, ein Direktaufruf zeigt den Hinweis „Modul ausgeblendet", und die persönliche Übersteuerung (`enabled`) blendet ihn auf jeder Stufe ein. Der Katalog § 1.3 führt für `inventory` weiterhin keine eigene Zeile; der vollständige Abgleich des Katalogs mit `moduleCatalog.ts` folgt separat (#3318). |
 | 1.4 | 2026-12-15 | Katalog § 1.3 für die Module der Sektion Standorte und für `runs` an `moduleCatalog.ts` angeglichen (#3276): `locations` besitzt nur `/standorte/sites`, `/standorte/locations`, `/standorte/slots` und `/standorte/historie` statt des ganzen Präfixes `/standorte`; `tanks` → `/standorte/tanks`, `substrates` → `/standorte/substrates`; `watering` besitzt zusätzlich die Legacy-Liste `/standorte/watering-events` (Menüpunkt „Tank-Gießvorgänge“); `runs` nennt Staffelanbau `/durchlaeufe/succession-plans` unter seinem Präfix. Default-Level und Core-Status unverändert. Die Sektion Standorte ist jetzt für Einsteiger sichtbar (REQ-021 v1.5); Substrate, Tanks und Tank-Gießvorgänge bleiben über ihre Module Experte. Weitere Abweichungen des Katalogs zum Code (u. a. `care`, `sensors`, `smart_home`, `social` ohne Code-Eintrag; `aquaponics`, `overwintering`, `phases`, `inventory`, `ai_assistant`, `glossary` ohne Spec-Zeile) sind nicht Teil dieser Änderung. |
 | 1.3 | 2026-10-15 | Modul `garden_planner` („Gartenplan") im Katalog § 1.3 registriert — Kategorie „Pflege & Planung", Default-Level `beginner`, `core: false`, Route `/standorte/sites/:key/plan`. Quelle: REQ-053 v1.4 §21.8 (Betreiberentscheidung O-15), Anhang A Issue 41/67. Der Plan ist **kein eigener Hauptmenüpunkt**, sondern ein Unterpunkt der Site innerhalb des Kern-Moduls `locations` (REQ-021 § 3.3); das Modul steuert den Einstieg („Plan"-Tab/-Schaltfläche an der Site, Feldmodus, Dashboard-Widgets des Plans) und wird an der Site-Detailseite über `isModuleVisible('garden_planner')` geprüft — nicht über das Pfad-Präfix, weil die Route im Pfadraum des Kern-Moduls liegt (§ 4.3). Im Light-Modus (REQ-027) verfügbar. `ModuleKey` um `'garden_planner'` ergänzt. Gemessen (2026-10-15): `moduleCatalog.ts` führt 25 Keys — `social` (v1.2) fehlt dort noch, `aquaponics` ist im Code, aber nicht in § 1.3 registriert (offener Spec-Gap, nicht Teil dieser Änderung). |
@@ -59,7 +60,9 @@ Gespeichert werden **nur die Übersteuerungen** (`enabled` / `disabled`). Module
 **Effektive Sichtbarkeit:**
 ```
 isModuleVisible(modul) =
-    if modul.core:                      true        // Kern-Module nie ausblendbar
+    if modul.requiresSmartHome
+       and not smart_home_enabled:      false       // Smart-Home-Schalter, siehe § 1.3
+    elif modul.core:                    true        // Kern-Module nie ausblendbar
     elif override[modul] == 'disabled': false
     elif override[modul] == 'enabled':  true
     else:                               experienceLevelDefault(modul)   // REQ-021
@@ -87,35 +90,54 @@ Module mit `core: true` (Dashboard, Meine Pflanzen, Standorte, Einstellungen, On
 
 Die folgende Taxonomie leitet sich aus der Navigationsstruktur (REQ-021 § 3.3 `navSectionConfig`/`navItemConfig`) ab. `Default-Level` gibt an, ab welcher Erfahrungsstufe das Modul ohne Übersteuerung sichtbar ist. Kern-Module sind unabhängig vom Level immer sichtbar.
 
-| Modul-Key | Label | Kategorie | Default-Level | Core | Beispiel-Navigationspfade |
-|-----------|-------|-----------|---------------|:----:|---------------------------|
+| Modul-Key | Label | Kategorie | Default-Level | Core | Navigationspfade |
+|-----------|-------|-----------|---------------|:----:|------------------|
 | `dashboard` | Dashboard | Kern | beginner | ✓ | `/dashboard` |
-| `plants` | Meine Pflanzen | Kern | beginner | ✓ | `/pflanzen` |
-| `locations` | Standorte | Kern | beginner | ✓ | `/standorte/sites`, `/standorte/locations`, `/standorte/slots`, `/standorte/historie` (nicht das ganze Präfix `/standorte` — Substrate, Tanks und Tank-Gießvorgänge gehören anderen Modulen) |
-| `settings` | Einstellungen | Kern | beginner | ✓ | `/einstellungen` |
+| `plants` | Meine Pflanzen | Kern | beginner | ✓ | `/pflanzen/plant-instances` |
+| `locations` | Standorte | Kern | beginner | ✓ | `/standorte/sites`, `/standorte/locations`, `/standorte/slots`, `/standorte/historie` |
+| `settings` | Einstellungen | Kern | beginner | ✓ | `/settings` |
 | `onboarding` | Onboarding | Kern | beginner | ✓ | `/onboarding` |
-| `care` | Pflege & Erinnerungen | Pflege & Planung | beginner | | `/pflege`, `/pflege-dashboard` |
 | `calendar` | Kalender | Pflege & Planung | beginner | | `/kalender` |
+| `watering` | Gießprotokoll | Pflege & Planung | beginner | | `/giessprotokoll`, `/standorte/watering-events` |
+| `tasks` | Aufgaben & Workflows | Pflege & Planung | beginner | | `/aufgaben/queue`, `/aufgaben/workflows`, `/aufgaben/tasks` |
 | `diary` | Tagebuch | Pflege & Planung | beginner | | `/tagebuch` |
-| `watering` | Gießprotokoll | Pflege & Planung | beginner | | `/giessprotokoll`, `/standorte/watering-events` (Legacy-Liste „Tank-Gießvorgänge“, Menüpunkt erst ab Experte, REQ-021 § 3.3) |
-| `tasks` | Aufgaben & Workflows | Pflege & Planung | beginner | | `/aufgaben`, `/workflows` |
-| `nutrition` | Düngung & Nährstoffpläne | Düngung & Wasser | intermediate | | `/duengung/*` |
+| `garden_planner` | Gartenplan | Pflege & Planung | beginner | | `/standorte/sites/:key/plan` |
+| `social` | Pflanzen-Posts (Mastodon & Co.) — geplant (REQ-055), noch nicht im Code | Pflege & Planung | intermediate | | `/social` |
+| `nutrition` | Düngung & Nährstoffpläne | Düngung & Wasser | intermediate | | `/duengung/fertilizers`, `/duengung/plans`, `/duengung/feeding-events` |
 | `tanks` | **Tankmanagement** | Düngung & Wasser | expert | | `/standorte/tanks` |
+| `aquaponics` | Aquaponik | Düngung & Wasser | expert | | `/aquaponik` |
 | `substrates` | Substrate | Düngung & Wasser | expert | | `/standorte/substrates` |
-| `calculators` | Kalkulatoren (VPD/GDD/EC) | Düngung & Wasser | expert | | `/kalkulatoren/*` |
-| `ipm` | Pflanzenschutz (IPM) | Pflanzenschutz | expert | | `/pflanzenschutz/*` |
-| `harvest` | **Ernte & Erntechargen** | Ernte | expert | | `/ernte`, `/ernte/batches` |
-| `post_harvest` | Post-Harvest | Ernte | expert | | `/post-harvest` |
-| `runs` | Pflanzdurchläufe | Anbau | expert | | `/durchlaeufe` (Präfix: `/durchlaeufe/planting-runs`, `/durchlaeufe/succession-plans` — Staffelanbau, REQ-013) |
+| `calculators` | Kalkulatoren (VPD/GDD/EC) | Düngung & Wasser | expert | | `/pflanzen/calculations`, `/duengung/calculations` |
+| `ipm` | Pflanzenschutz (IPM) | Pflanzenschutz | expert | | `/pflanzenschutz` |
+| `harvest` | **Ernte & Erntechargen** | Ernte | expert | | `/ernte` |
+| `post_harvest` | Post-Harvest | Ernte | expert | | `/ernte/nachernte` |
+| `runs` | Pflanzdurchläufe | Anbau | expert | | `/durchlaeufe` |
 | `propagation` | Vermehrung | Anbau | expert | | `/vermehrung` |
-| `master_data` | Stammdaten (Arten/Familien/Import) | Stammdaten | intermediate | | `/stammdaten/*` |
-| `companion` | Mischkultur & Fruchtfolge | Stammdaten | expert | | `/mischkultur`, `/fruchtfolge` |
-| `sensors` | Sensorik & Monitoring | Automation | expert | | `/sensorik` |
-| `automation` | Umgebungssteuerung & Aktorik | Automation | expert | | `/umgebung` |
-| `smart_home` | Smart-Home / Home Assistant | Automation | expert | | `/smart-home` |
-| `ai` | KI-Funktionen (Erkennung/Assistent) | KI | intermediate | | `/ki/*` |
-| `social` | Pflanzen-Posts (Mastodon & Co.) | Pflege & Planung | intermediate | | `/social` |
-| `garden_planner` | Gartenplan | Pflege & Planung | beginner | | `/standorte/sites/:key/plan` (Unterpunkt der Site, kein Hauptmenüpunkt) |
+| `overwintering` | Überwinterung | Anbau | intermediate | | `/ueberwinterung` |
+| `phases` | Phasen (Definitionen & Abläufe) | Anbau | expert | | `/phasen` |
+| `inventory` | Betriebsmittel & Inventar | Inventar & Ausrüstung | expert | | `/inventree` |
+| `master_data` | Stammdaten (Arten/Familien/Import) | Stammdaten | intermediate | | `/stammdaten/botanical-families`, `/stammdaten/species`, `/stammdaten/activities`, `/stammdaten/import` |
+| `companion` | Mischkultur & Fruchtfolge | Stammdaten | expert | | `/stammdaten/companion-planting`, `/stammdaten/crop-rotation` |
+| `automation` | Umgebungssteuerung & Aktorik | Automation | beginner¹ | | `/umgebungssteuerung` |
+| `ai` | KI-Erkennung | KI | intermediate | | `/pflanzen/identifikation`, `/pflanzenschutz/erkennung` |
+| `ai_assistant` | KI-Assistent | KI | beginner | | `/ki-assistent`, `/diagnose` |
+| `glossary` | Glossar | Wissen & Referenz | beginner | | `/glossar` |
+
+¹ Nur mit eingeschaltetem Smart-Home-Schalter sichtbar (siehe „Smart-Home-Schalter“ unten).
+
+**Lesart der Tabelle (verbindlich, per Guard geprüft):** Jede Zeile entspricht genau einem Eintrag in `moduleCatalog.ts` — Modul-Key, Default-Level, Core-Status, Smart-Home-Sperre (`¹`) und die Menge der Navigationspfade stimmen überein, und jeder Eintrag im Code hat eine Zeile. Die Spalte „Navigationspfade“ führt ausschließlich die `navPaths` des Codes, keine Beispiele und keine Erläuterungen. Ausgenommen sind Zeilen, deren Label den Vermerk „geplant (REQ-…), noch nicht im Code“ trägt: Sie beschreiben ein spezifiziertes, noch nicht umgesetztes Modul und dürfen im Code **nicht** vorkommen — sobald das Modul im Code registriert ist, entfällt der Vermerk. Der Guard `src/frontend/src/test/guards/moduleCatalogMatchesReq042.test.ts` schlägt bei jeder Abweichung in einer der beiden Richtungen fehl.
+
+**Navigationspfade sind Präfixe:** Ein Pfad gehört einem Modul, wenn er einem seiner Navigationspfade gleicht oder darunter liegt (`/ernte` besitzt auch `/ernte/batches`, `/durchlaeufe` auch `/durchlaeufe/planting-runs` und den Staffelanbau `/durchlaeufe/succession-plans`, REQ-013). Passen mehrere Präfixe, gewinnt der **längste**: `/ernte/nachernte` gehört `post_harvest` und nicht `harvest`, `/pflanzenschutz/erkennung` gehört `ai` und nicht `ipm`. Daraus folgt:
+
+- `locations` besitzt nicht das ganze Präfix `/standorte`, sondern vier Unterpfade — Substrate (`substrates`), Tanks (`tanks`) und die Legacy-Liste „Tank-Gießvorgänge“ `/standorte/watering-events` (`watering`, Menüpunkt erst ab Experte, REQ-021 § 3.3) gehören anderen Modulen.
+- `garden_planner` führt eine parametrisierte Route; sie wird nicht über das Präfix, sondern am Einstiegspunkt gesteuert (Unterpunkt der Site, kein Hauptmenüpunkt, siehe unten und § 4.3).
+- Pfade ohne besitzendes Modul (z. B. `/pflege`, eine Weiterleitung in die Aufgaben-Warteschlange, #3315) sind immer sichtbar; ein eigenes Modul `care` gibt es nicht.
+
+**Smart-Home-Schalter (eigene Sperre, kein Modul):** Sensorik und Smart-Home sind **keine** Module des Katalogs — es gibt weder `sensors` noch `smart_home`. Stattdessen trägt ein Modul, das Sensor- oder Aktor-Oberflächen zeigt, im Katalog das Merkmal `requiresSmartHome` (Tabelle: `¹`); derzeit ist das allein `automation`. Solange der nutzerbezogene Schalter `smart_home_enabled` (`UserPreference`, REQ-020 v1.6, Default `false`) aus ist, ist ein solches Modul **zwingend ausgeblendet** — unabhängig von der Erfahrungsstufe und auch dann, wenn eine persönliche Übersteuerung `enabled` gesetzt ist. Die Sperre wird vor Core-Status, Übersteuerung und Erfahrungsstufe geprüft (§ 1.1). Ist der Schalter an, gilt die normale Auflösung; `automation` ist dann ab `beginner` sichtbar, weil die Sektion „Umgebungssteuerung“ in der Navigation kein eigenes Level trägt (REQ-021 § 3.3). Ein Direktaufruf einer so gesperrten Route zeigt den Reaktivierungs-Hinweis mit Verweis auf den Smart-Home-Schalter statt auf die Modul-Einstellungen. Wie die Modul-Sichtbarkeit ist auch diese Sperre eine reine Darstellungsentscheidung; das Backend liefert weiterhin alle Daten.
+
+**Zu `ai` und `ai_assistant`:** `ai` („KI-Erkennung“) umfasst die bildbasierten Funktionen Pflanzenidentifikation und Schädlingserkennung. Der textbasierte KI-Assistent samt Diagnose-Assistent (`/diagnose`, REQ-036) ist das eigene Modul `ai_assistant` mit Default-Level `beginner`. Beide folgen zusätzlich dem serverseitigen KI-Feature-Flag (REQ-021 § 3.3).
+
+**Zu `social` (REQ-055, geplant):** Das Modul steuert nur den Veröffentlichungsteil (Changelog v1.2). Es ist spezifiziert, aber im Code noch nicht registriert; bis dahin gibt es weder Katalogeintrag noch Schalter in den Einstellungen.
 
 > Der Katalog ist erweiterbar. Neue REQs registrieren ihr Modul durch einen Eintrag; das Sichtbarkeitssystem greift automatisch. Die kanonische Quelle der Wahrheit ist `moduleCatalog.ts` (§ 4.1).
 
@@ -184,13 +206,15 @@ import type { ExperienceLevel } from '../api/types';
 
 export type ModuleKey =
   | 'dashboard' | 'plants' | 'locations' | 'settings' | 'onboarding'
-  | 'care' | 'calendar' | 'watering' | 'tasks'
-  | 'nutrition' | 'tanks' | 'substrates' | 'calculators'
+  | 'calendar' | 'watering' | 'tasks' | 'diary' | 'garden_planner'
+  | 'nutrition' | 'tanks' | 'aquaponics' | 'substrates' | 'calculators'
   | 'ipm' | 'harvest' | 'post_harvest'
-  | 'runs' | 'propagation'
+  | 'runs' | 'propagation' | 'overwintering' | 'phases'
+  | 'inventory'
   | 'master_data' | 'companion'
-  | 'sensors' | 'automation' | 'smart_home' | 'ai'
-  | 'diary' | 'social' | 'garden_planner';
+  | 'automation' | 'ai' | 'ai_assistant'
+  | 'glossary';
+// 'social' (REQ-055) ist geplant und noch nicht registriert (§ 1.3).
 
 export interface ModuleDefinition {
   key: ModuleKey;
@@ -198,14 +222,16 @@ export interface ModuleDefinition {
   labelKey: string;
   /** i18n-Key für die erklärende Beschreibung im Einstellungsdialog */
   descriptionKey: string;
-  /** Gruppierung im Einstellungsdialog, z.B. 'duengung_wasser' */
+  /** Gruppierung im Einstellungsdialog, z.B. 'nutrition_water' */
   category: string;
   /** Default-Sichtbarkeit ohne Übersteuerung (folgt REQ-021) */
   defaultLevel: ExperienceLevel;
   /** Kern-Modul: niemals ausblendbar */
   core: boolean;
-  /** Navigationspfade, die mit diesem Modul ein-/ausgeblendet werden */
+  /** Navigationspfade (Präfixe), die mit diesem Modul ein-/ausgeblendet werden */
   navPaths: string[];
+  /** Smart-Home-Sperre (§ 1.3): ausgeblendet, solange `smart_home_enabled` aus ist */
+  requiresSmartHome?: boolean;
 }
 
 export const moduleCatalog: Record<ModuleKey, ModuleDefinition> = {
@@ -213,19 +239,20 @@ export const moduleCatalog: Record<ModuleKey, ModuleDefinition> = {
     key: 'tanks',
     labelKey: 'modules.tanks.label',
     descriptionKey: 'modules.tanks.description',
-    category: 'duengung_wasser',
+    category: 'nutrition_water',
     defaultLevel: 'expert',
     core: false,
-    navPaths: ['/tanks'],
+    navPaths: ['/standorte/tanks'],
   },
-  harvest: {
-    key: 'harvest',
-    labelKey: 'modules.harvest.label',
-    descriptionKey: 'modules.harvest.description',
-    category: 'ernte',
-    defaultLevel: 'expert',
+  automation: {
+    key: 'automation',
+    labelKey: 'modules.automation.label',
+    descriptionKey: 'modules.automation.description',
+    category: 'automation',
+    defaultLevel: 'beginner',
     core: false,
-    navPaths: ['/ernte', '/ernte/batches'],
+    navPaths: ['/umgebungssteuerung'],
+    requiresSmartHome: true,
   },
   // ... übrige Module gemäß § 1.3 ...
 };
@@ -239,6 +266,7 @@ Kombiniert die Erfahrungsstufe (REQ-021 `useExpertiseLevel`) mit den persönlich
 // src/hooks/useModuleVisibility.ts
 export function useModuleVisibility() {
   const { isNavVisible } = useExpertiseLevel();           // REQ-021
+  const { isSmartHomeEnabled } = useSmartHomeEnabled();   // REQ-020 `smart_home_enabled`
   const overrides = useAppSelector(
     (s) => s.userPreferences.preferences.module_visibility ?? {},
   );
@@ -246,6 +274,7 @@ export function useModuleVisibility() {
   return useMemo(() => {
     const isModuleVisible = (key: ModuleKey): boolean => {
       const def = moduleCatalog[key];
+      if (def.requiresSmartHome && !isSmartHomeEnabled) return false;  // Smart-Home-Sperre (§ 1.3)
       if (def.core) return true;                           // Kern immer sichtbar
       const override = overrides[key];
       if (override === 'disabled') return false;
@@ -254,14 +283,12 @@ export function useModuleVisibility() {
     };
 
     const isPathVisible = (path: string): boolean => {
-      const owner = Object.values(moduleCatalog).find((m) =>
-        m.navPaths.some((p) => path === p || path.startsWith(p + '/')),
-      );
+      const owner = findModuleByPath(path);                // längstes passendes Präfix (§ 1.3)
       return owner ? isModuleVisible(owner.key) : true;    // unbekannte Pfade sichtbar
     };
 
     return { isModuleVisible, isPathVisible, overrides };
-  }, [overrides, isNavVisible]);
+  }, [overrides, isNavVisible, isSmartHomeEnabled]);
 }
 ```
 
@@ -271,7 +298,7 @@ export function useModuleVisibility() {
 - **Dashboard (`REQ-009`):** Jedes modulgebundene Widget prüft `isModuleVisible(moduleKey)` vor dem Rendern. Ausgeblendete Module erzeugen keine leeren Platzhalter.
 - **Quick-Actions / Schnellzugriffe:** Aktionen, die zu einem ausgeblendeten Modul führen, werden entfernt.
 - **Deep-Link-Guard (`ModuleGuard`):** Route-Wrapper. Wird eine Route eines ausgeblendeten Moduls direkt per URL aufgerufen, wird die Seite **nicht** mit 404 abgewiesen, sondern zeigt einen Hinweis „Dieses Modul ist ausgeblendet" mit Button „In Einstellungen aktivieren". So gehen geteilte/gespeicherte Links nicht verloren.
-- **Unterpunkte im Pfadraum eines Kern-Moduls (`garden_planner`, REQ-053):** `isPathVisible` findet den **ersten** Katalog-Eintrag, dessen `navPaths` als Präfix passen. Eine Route wie `/standorte/sites/:key/plan` liegt unter dem Präfix des Kern-Moduls `locations` und würde dadurch immer als sichtbar gelten. Solche Module werden deshalb **nicht** über das Pfad-Präfix, sondern an ihrem Einstiegspunkt gesteuert: Die Site-Detailseite rendert den „Plan"-Einstieg nur bei `isModuleVisible('garden_planner')`, und die Plan-Route trägt den `ModuleGuard` mit explizitem Modul-Key. Der Katalogeintrag führt die Route trotzdem (Dokumentation, Dashboard-Widgets), parametrisierte Segmente (`:key`) werden beim Präfix-Vergleich nicht ausgewertet.
+- **Unterpunkte im Pfadraum eines Kern-Moduls (`garden_planner`, REQ-053):** `isPathVisible` findet den Katalog-Eintrag mit dem **längsten** passenden `navPaths`-Präfix (§ 1.3). Eine konkrete Route wie `/standorte/sites/abc/plan` passt nur auf das Präfix `/standorte/sites` des Kern-Moduls `locations` — das parametrisierte `/standorte/sites/:key/plan` gleicht keinem echten Pfad — und würde dadurch immer als sichtbar gelten. Solche Module werden deshalb **nicht** über das Pfad-Präfix, sondern an ihrem Einstiegspunkt gesteuert: Die Site-Detailseite rendert den „Plan"-Einstieg nur bei `isModuleVisible('garden_planner')`, und die Plan-Route trägt den `ModuleGuard` mit explizitem Modul-Key. Der Katalogeintrag führt die Route trotzdem (Dokumentation, Dashboard-Widgets), parametrisierte Segmente (`:key`) werden beim Präfix-Vergleich nicht ausgewertet.
 
 ### 4.4 Einstellungen: Abschnitt „Module & Funktionen"
 
