@@ -209,7 +209,10 @@ class DashboardPage(BasePage):
             previous.append(boxes)
             return still
 
-        self.poll(timeout).until(_settled)
+        self.poll(timeout).until(
+            _settled,
+            message="dashboard edit grid did not settle: a tile was still animating or moving",
+        )
 
     def measure_resize_handles(self) -> list[dict[str, Any]]:
         """Return size, rotation, hit-test and kebab overlap of every resize handle.

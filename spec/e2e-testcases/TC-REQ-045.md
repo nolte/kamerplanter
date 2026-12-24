@@ -36,14 +36,13 @@ Breakpoints, Tastaturbedienung) haben noch keine Testfälle.
 1. Nutzer öffnet `/dashboard`
 2. Nutzer wählt "Bearbeiten"
 3. Nutzer wartet, bis die Kacheln ihre Position eingenommen haben
-4. Nutzer tippt am rechten Rand einer Kachel auf den Griff zum Ändern der Breite
+4. Nutzer wählt "Abbrechen"
 
 **Expected Results**:
-- Jede Kachel hat am rechten Rand einen Griff zum Ändern der Breite
+- Im Bearbeitungsmodus haben die Kacheln am rechten Rand einen Griff zum Ändern der Breite
 - Der Griff nimmt Berührungen auf einer achsenparallelen Fläche von mindestens 48 × 48 px an, auch in deren Ecken
 - Die Fläche des Griffs überschneidet sich nicht mit dem Menü-Knopf (⋮) derselben Kachel
-- Nach "Abbrechen" ist das Dashboard unverändert
 
-**Postconditions**: Das gespeicherte Layout ist unverändert
+**Postconditions**: Der Bearbeitungsmodus ist verlassen; es wurde nichts gespeichert (der Testfall ändert keine Kachel)
 
 **Tags**: [req-045, dashboard, edit-mode, touch-target, resize]
