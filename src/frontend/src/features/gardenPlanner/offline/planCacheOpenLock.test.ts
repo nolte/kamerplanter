@@ -321,4 +321,30 @@ describe('without Web Locks, every open of the plan cache runs behind the open c
     expect(await readCached(planEntry(ALICE, 'site_1'))).toMatchObject({ data: PLAN });
     expect(opens).toHaveLength(1);
   });
+
+  it('a live page closes the channel once the open it abandoned comes through', async () => {
+    // Another document holds an old connection; a deletion waits for it, this page's open waits behind the deletion.
+    const other = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open(PLAN_CACHE_DB_NAME, 20);
+      request.onupgradeneeded = () => request.result.createObjectStore('plans');
+      request.onsuccess = () => resolve(request.result);
+    });
+    opens = [];
+    expect(await deleteDatabase()).toBe('blocked');
+
+    try {
+      const write = writeCached(planEntry(ALICE, 'site_1'), PLAN, Date.now());
+      await settle();
+      expect(opens).toHaveLength(1);
+      hidePage();
+      await write;
+      expect(FakeBroadcastChannel.held(OPEN_CHANNEL)).toHaveLength(1);
+    } finally {
+      // The other document lets go: the deletion runs, the queued open comes through and is undone at once.
+      other.close();
+    }
+    await settle(100);
+    expect(opens[0].readyState).toBe('done');
+    expect(FakeBroadcastChannel.held(OPEN_CHANNEL)).toEqual([]);
+  });
 });

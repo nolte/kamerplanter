@@ -167,11 +167,15 @@ function nativeOpensSettled(db: PlanCacheDatabase): Promise<void> {
  * until that request settled. A document whose open settled holds no channel and is left alone; a live one ignores
  * the message.
  *
+ * One limit remains: the message is posted once, before the open. A document of another tab that is still live at
+ * that moment and freezes afterwards, with its upgrade pending, is not evicted by it; the waiting open stays queued
+ * until the next document of the origin opens the cache and posts (not measured in a browser).
+ *
  * Without BroadcastChannel as well, the database is opened as it is.
  */
 function openBehindChannel(db: PlanCacheDatabase, open: () => Promise<boolean>): Promise<boolean> {
   if (typeof BroadcastChannel === 'undefined') return open();
-  let channel: BroadcastChannel;
+  let channel: BroadcastChannel | undefined;
   try {
     channel = new BroadcastChannel(PLAN_CACHE_OPEN_CHANNEL);
     channel.onmessage = () => undefined;
@@ -181,11 +185,13 @@ function openBehindChannel(db: PlanCacheDatabase, open: () => Promise<boolean>):
   } catch (error) {
     // An opaque origin has no channels: no eviction, the cache itself still works.
     console.debug('plan cache: open channel not available', error);
+    channel?.close();
     return open();
   }
+  const held = channel;
   const opened = open();
   // Held until the browser answered every open of this connection — in a frozen document, until evicted.
-  void opened.then(() => nativeOpensSettled(db)).then(() => channel.close());
+  void opened.then(() => nativeOpensSettled(db)).then(() => held.close());
   return opened;
 }
 

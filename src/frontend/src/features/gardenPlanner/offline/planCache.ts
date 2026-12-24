@@ -293,8 +293,9 @@ function mayOpen(): boolean {
 }
 
 /**
- * This tab's open connection, or `null`. The open runs under the plan cache's open lock (`db.ts`,
- * `openPlanCacheDatabase`, #3082), so a document frozen with an open in flight is evicted by the next one that opens.
+ * This tab's open connection, or `null`. The open runs under the plan cache's open lock, or behind its open channel
+ * where the document has no Web Locks (`db.ts`, `openPlanCacheDatabase`, #3082), so a document frozen with an open in
+ * flight is evicted by the next one that opens.
  */
 async function database(): Promise<PlanCacheDatabase | null> {
   if (restoring) await restoring;
