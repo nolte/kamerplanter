@@ -54,6 +54,12 @@ export class PlanCacheDatabase extends Dexie {
  */
 export const PLAN_CACHE_OPEN_LOCK = 'kp-plan-cache-open';
 
+/**
+ * The BroadcastChannel that stands in for {@link PLAN_CACHE_OPEN_LOCK} where the document has no Web Locks API — an
+ * insecure context, i.e. a deployment served over plain HTTP (#3082). See {@link openBehindChannel}.
+ */
+export const PLAN_CACHE_OPEN_CHANNEL = 'kp-plan-cache-open';
+
 /** A native open request and the promise that resolves once it settled (`success` or `error`). */
 type OpenRequests = Map<IDBOpenDBRequest, Promise<void>>;
 
@@ -149,6 +155,41 @@ function nativeOpensSettled(db: PlanCacheDatabase): Promise<void> {
 }
 
 /**
+ * The open of a document without the Web Locks API (#3082, nightlies 51003705324 and 51538541219). `navigator.locks`
+ * exists only in a secure context, so over plain HTTP the lock of {@link openPlanCacheDatabase} never was there and a
+ * document frozen with its upgrade pending held every later open as before.
+ *
+ * A BroadcastChannel does there what the lock does: Chrome evicts a back/forward-cached document as soon as a channel
+ * it holds receives a message, and the eviction ends its upgrade (measured in Chrome 161 on an insecure origin: the
+ * next document's open stays pending without the message and settles within milliseconds with it; holding the channel
+ * alone changes nothing). So every document posts on {@link PLAN_CACHE_OPEN_CHANNEL} before it opens, and holds a
+ * channel of that name — with a listener, a channel nobody listens on receives nothing — from before the native open
+ * until that request settled. A document whose open settled holds no channel and is left alone; a live one ignores
+ * the message.
+ *
+ * Without BroadcastChannel as well, the database is opened as it is.
+ */
+function openBehindChannel(db: PlanCacheDatabase, open: () => Promise<boolean>): Promise<boolean> {
+  if (typeof BroadcastChannel === 'undefined') return open();
+  let channel: BroadcastChannel;
+  try {
+    channel = new BroadcastChannel(PLAN_CACHE_OPEN_CHANNEL);
+    channel.onmessage = () => undefined;
+    // Node's channel (unit tests) would keep the process alive while an open never settles; a browser has no `unref`.
+    (channel as BroadcastChannel & { unref?: () => void }).unref?.();
+    channel.postMessage('open');
+  } catch (error) {
+    // An opaque origin has no channels: no eviction, the cache itself still works.
+    console.debug('plan cache: open channel not available', error);
+    return open();
+  }
+  const opened = open();
+  // Held until the browser answered every open of this connection — in a frozen document, until evicted.
+  void opened.then(() => nativeOpensSettled(db)).then(() => channel.close());
+  return opened;
+}
+
+/**
  * Open `db` — the connection {@link planCacheDatabase} returned — under {@link PLAN_CACHE_OPEN_LOCK}; `true` once it
  * is open, `false` when it was not opened (`mayOpen()` refused when the lock came, `db` is no longer this tab's
  * connection, or the open failed or was cancelled by a close).
@@ -162,7 +203,7 @@ function nativeOpensSettled(db: PlanCacheDatabase): Promise<void> {
  * once while the native request goes on — and every document asks for the lock before it opens. A live document holds
  * it only for the open itself.
  *
- * Where the browser has no Web Locks API, the database is opened without it.
+ * Where the document has no Web Locks API, {@link openBehindChannel} takes the lock's place.
  */
 export function openPlanCacheDatabase(db: PlanCacheDatabase, mayOpen: () => boolean): Promise<boolean> {
   if (db.isOpen()) return Promise.resolve(instance === db);
@@ -172,7 +213,7 @@ export function openPlanCacheDatabase(db: PlanCacheDatabase, mayOpen: () => bool
   const open = (): Promise<boolean> =>
     instance === db && mayOpen() ? db.open().then(() => db.isOpen(), () => db.isOpen()) : Promise.resolve(false);
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-  if (!locks || typeof locks.request !== 'function') return open();
+  if (!locks || typeof locks.request !== 'function') return openBehindChannel(db, open);
   return new Promise<boolean>((resolve) => {
     try {
       locks

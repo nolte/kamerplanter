@@ -34,7 +34,9 @@ Deviations from the issue text, each with its reason:
 Browsers: the service-worker cases (084, 085, 090) carry ``secure_context``: the stack serves http://frontend:8080,
 where Chrome hides service workers and Cache Storage, so their browser starts with
 ``--unsafely-treat-insecure-origin-as-secure`` (``conftest.secure_context_args``). The IndexedDB cases (086-089)
-need no secure context and run with the suite's normal browser. Offline is CDP ``Network.emulateNetworkConditions``
+need no secure context and run with the suite's normal browser - where ``navigator.locks`` does not exist, so the
+plan cache opens behind its BroadcastChannel instead of the Web Lock (``offline/db.ts`` ``openBehindChannel``,
+#3082: nightlies 51003705324 and 51538541219 failed 088/089 while that path had no eviction). Offline is CDP ``Network.emulateNetworkConditions``
 on the page (``_offline_helpers.set_network_offline``, verified on ``navigator.onLine``). Field-mode cases run on a
 phone viewport (390 x 844 on desktop, the emulated 393 x 852 on ``mobile``), the others on the desktop.
 
