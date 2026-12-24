@@ -22,6 +22,7 @@ import { planEntry, readCached, resetPlanCacheForTests, writeCached, type CacheS
  */
 
 const OPEN_LOCK = 'kp-plan-cache-open';
+const OPEN_CHANNEL = 'kp-plan-cache-open';
 const ALICE: CacheScope = { userKey: 'alice', tenantKey: 'tenant_a' };
 const PLAN = { site: { key: 'site_1', name: 'Garten' }, locations: [] };
 
@@ -201,5 +202,149 @@ describe('every open of the plan cache runs under the open lock (#3082)', () => 
 
     await writeCached(planEntry(ALICE, 'site_1'), PLAN, Date.now());
     expect(await readCached(planEntry(ALICE, 'site_1'))).toMatchObject({ data: PLAN });
+  });
+});
+
+/**
+ * A BroadcastChannel for tests: same-name channels of the "origin" deliver to each other synchronously, never to the
+ * sender. What it does NOT model is the browser's side: Chrome evicts a back/forward-cached document as soon as a
+ * channel it holds receives a message.
+ */
+class FakeBroadcastChannel {
+  static all: FakeBroadcastChannel[] = [];
+  static posts: string[] = [];
+  closed = false;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  received: unknown[] = [];
+
+  constructor(readonly name: string) {
+    FakeBroadcastChannel.all.push(this);
+  }
+
+  postMessage(data: unknown): void {
+    FakeBroadcastChannel.posts.push(this.name);
+    FakeBroadcastChannel.all
+      .filter((other) => other !== this && !other.closed && other.name === this.name)
+      .forEach((other) => {
+        // A channel nobody listens on receives nothing.
+        if (other.onmessage === null) return;
+        other.received.push(data);
+        other.onmessage({ data } as MessageEvent);
+      });
+  }
+
+  close(): void {
+    this.closed = true;
+  }
+
+  static held(name: string): FakeBroadcastChannel[] {
+    return FakeBroadcastChannel.all.filter((channel) => channel.name === name && !channel.closed);
+  }
+}
+
+/**
+ * Nightlies 51003705324 (2026-12-22, TC-053-088) and 51538541219 (2026-12-24, TC-053-089): the same frozen `/login`
+ * open as above, after the lock had been merged — the E2E origin is plain HTTP, an insecure context, and
+ * `navigator.locks` does not exist there. So the lock never was requested and the plan document's open queued behind
+ * the frozen upgrade as before. Where there are no Web Locks, a BroadcastChannel takes the lock's place: Chrome
+ * evicts a back/forward-cached document when a channel it holds receives a message.
+ */
+describe('without Web Locks, every open of the plan cache runs behind the open channel (#3082)', () => {
+  beforeEach(() => {
+    restoreLocks();
+    restoreLocks = () => undefined;
+    expect('locks' in navigator).toBe(false);
+    FakeBroadcastChannel.all = [];
+    FakeBroadcastChannel.posts = [];
+    vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('a page hidden before its open was answered keeps holding the channel, so the next document evicts it', async () => {
+    const issued = new Promise<void>((resolve) => {
+      openPlanCache = () => {
+        resolve();
+        return frozenOpenRequest();
+      };
+    });
+
+    const write = writeCached(planEntry(ALICE, 'site_1'), PLAN, Date.now());
+    await issued;
+    hidePage();
+    await write;
+    await settle();
+
+    expect(opens).toHaveLength(1);
+    const held = FakeBroadcastChannel.held(OPEN_CHANNEL);
+    expect(held).toHaveLength(1);
+
+    // The next document announces its open: the frozen one's channel receives it — what makes Chrome evict it.
+    const next = new FakeBroadcastChannel(OPEN_CHANNEL);
+    next.postMessage('open');
+    expect(held[0].received).toEqual(['open']);
+  });
+
+  it('a document posts on the channel before it opens, where a frozen document of the origin receives it', async () => {
+    const frozen = new FakeBroadcastChannel(OPEN_CHANNEL);
+    frozen.onmessage = () => undefined;
+    const postsBeforeOpen: number[] = [];
+    const nativeOpen = openPlanCache;
+    openPlanCache = (name, version) => {
+      postsBeforeOpen.push(FakeBroadcastChannel.posts.filter((posted) => posted === OPEN_CHANNEL).length);
+      return nativeOpen(name, version);
+    };
+
+    await writeCached(planEntry(ALICE, 'site_1'), PLAN, Date.now());
+
+    expect(postsBeforeOpen).toEqual([1]);
+    expect(frozen.received).toHaveLength(1);
+    expect(await readCached(planEntry(ALICE, 'site_1'))).toMatchObject({ data: PLAN });
+  });
+
+  it('holds the channel while the native open runs and closes it once the connection is open', async () => {
+    const heldWhileOpening: number[] = [];
+    const nativeOpen = openPlanCache;
+    openPlanCache = (name, version) => {
+      heldWhileOpening.push(FakeBroadcastChannel.held(OPEN_CHANNEL).length);
+      return nativeOpen(name, version);
+    };
+
+    await writeCached(planEntry(ALICE, 'site_1'), PLAN, Date.now());
+
+    expect(heldWhileOpening).toEqual([1]);
+    await settle();
+    // A document whose open settled holds nothing: the next document's message does not evict it.
+    expect(FakeBroadcastChannel.held(OPEN_CHANNEL)).toEqual([]);
+    expect(await readCached(planEntry(ALICE, 'site_1'))).toMatchObject({ data: PLAN });
+    expect(opens).toHaveLength(1);
+  });
+
+  it('a live page closes the channel once the open it abandoned comes through', async () => {
+    // Another document holds an old connection; a deletion waits for it, this page's open waits behind the deletion.
+    const other = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open(PLAN_CACHE_DB_NAME, 20);
+      request.onupgradeneeded = () => request.result.createObjectStore('plans');
+      request.onsuccess = () => resolve(request.result);
+    });
+    opens = [];
+    expect(await deleteDatabase()).toBe('blocked');
+
+    try {
+      const write = writeCached(planEntry(ALICE, 'site_1'), PLAN, Date.now());
+      await settle();
+      expect(opens).toHaveLength(1);
+      hidePage();
+      await write;
+      expect(FakeBroadcastChannel.held(OPEN_CHANNEL)).toHaveLength(1);
+    } finally {
+      // The other document lets go: the deletion runs, the queued open comes through and is undone at once.
+      other.close();
+    }
+    await settle(100);
+    expect(opens[0].readyState).toBe('done');
+    expect(FakeBroadcastChannel.held(OPEN_CHANNEL)).toEqual([]);
   });
 });
