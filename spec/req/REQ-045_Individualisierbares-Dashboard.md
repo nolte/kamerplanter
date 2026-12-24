@@ -444,7 +444,11 @@ analog `ModulesSettingsTab.tsx`):
   react-grid-layout-`transitionDuration` auf 0 gesetzt.
 - Auf Mobile (< 600 px, UI-NFR-001) ist Drag-and-Drop deaktiviert; die Anordnung des `sm`-Breakpoints
   erfolgt über die Reihenfolge-/Größen-Buttons (Settings). Ohne eigenes `sm`-Placement stapelt das Grid
-  einspaltig nach der `lg`-Reihenfolge (`y`, dann `x`).
+  einspaltig nach der `lg`-Reihenfolge (`y`, dann `x`). Der Bearbeiten-Modus wird unter 600 px nicht
+  angeboten; stattdessen verweist ein Hinweis auf die Settings (Betreiberentscheidung 2026-12-24, #3360).
+  Fällt der Viewport während einer Bearbeitung unter 600 px, endet eine Sitzung ohne Änderungen; eine
+  Sitzung mit ungespeicherten Änderungen wird pausiert (schreibgeschützte Vorschau, Speichern/Abbrechen),
+  nichts wird stillschweigend gespeichert oder verworfen.
 
 Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[breakpoint]`) und rufen
 `saveDashboardLayout`.

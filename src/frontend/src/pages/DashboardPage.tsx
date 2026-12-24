@@ -34,6 +34,7 @@ import { useDashboardLayout } from '@/hooks/useDashboardLayout';
 import { useRequestLanguage } from '@/hooks/useRequestLanguage';
 import {
   dashboardWidgetCatalog,
+  GRID_COLS_BY_BREAKPOINT,
   placementsForBreakpoint,
   type WidgetKey,
 } from '@/config/dashboardWidgetCatalog';
@@ -42,6 +43,7 @@ import {
   resizeWidget,
   removeWidget,
   setBreakpointPlacements,
+  deriveBreakpointPlacements,
   copyPlacementsToAllBreakpoints,
   setWidgetConfig,
   sortByReadingOrder,
@@ -206,7 +208,24 @@ export default function DashboardPage() {
   };
 
   const handleGridChange = (placements: WidgetPlacement[]) => {
-    mutate(setBreakpointPlacements(working ?? layout, breakpoint, placements));
+    const base = working ?? layout;
+    // react-grid-layout reports a drag stop for a plain click on a tile too.
+    // Placements equal to what the grid was handed are no change: they must not
+    // mark the session dirty, or a mere click would pause it on a phone (#3360).
+    const shown = new Map(
+      deriveBreakpointPlacements(base, breakpoint, GRID_COLS_BY_BREAKPOINT[breakpoint]).map((p) => [
+        p.instance_id,
+        p,
+      ]),
+    );
+    const unchanged =
+      placements.length === shown.size &&
+      placements.every((p) => {
+        const s = shown.get(p.instance_id);
+        return s !== undefined && s.x === p.x && s.y === p.y && s.w === p.w && s.h === p.h;
+      });
+    if (unchanged) return;
+    mutate(setBreakpointPlacements(base, breakpoint, placements));
   };
 
   const handleConfigSave = (config: Record<string, unknown>) => {

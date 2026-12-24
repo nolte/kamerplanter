@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
-import type { DashboardLayout, DashboardWidgetInstance } from '@/api/types';
+import type { DashboardLayout, DashboardWidgetInstance, WidgetPlacement } from '@/api/types';
 import { resizeViewport, restoreViewport, stubViewport } from '@/test/viewport';
 
 /**
@@ -17,6 +17,7 @@ import { resizeViewport, restoreViewport, stubViewport } from '@/test/viewport';
 
 interface EditGridStub {
   layout: DashboardLayout;
+  onChange: (placements: WidgetPlacement[]) => void;
   widgetProps: (instance: DashboardWidgetInstance) => {
     hasConfig: boolean;
     onRemove: () => void;
@@ -25,8 +26,18 @@ interface EditGridStub {
 }
 
 vi.mock('@/components/dashboard/DashboardEditGrid', () => ({
-  default: ({ layout, widgetProps }: EditGridStub) => (
+  default: ({ layout, widgetProps, onChange }: EditGridStub) => (
     <div data-testid="edit-grid-stub">
+      {/* What react-grid-layout reports on a drag stop: every tile's placement. */}
+      <button data-testid="grid-click-without-move" onClick={() => onChange(layout.placements.lg ?? [])}>
+        click
+      </button>
+      <button
+        data-testid="grid-drag"
+        onClick={() => onChange((layout.placements.lg ?? []).map((p, i) => (i === 0 ? { ...p, x: p.x + 1 } : p)))}
+      >
+        drag
+      </button>
       {layout.widgets.map((w) => {
         const p = widgetProps(w);
         return (
@@ -156,6 +167,31 @@ describe('DashboardPage — viewport shrinks below 600px during an edit session 
     shrinkTo(1024);
     expect(screen.queryByTestId('edit-grid-stub')).not.toBeInTheDocument();
     expect(screen.getByTestId('dashboard-edit-toggle')).toBeInTheDocument();
+  });
+
+  it('ends a session in which a tile was only clicked, not moved', async () => {
+    const user = userEvent.setup();
+    stubViewport({ width: 1024 });
+    renderWithProviders(<DashboardPage />, { store: storeWithLayout(LAYOUT) });
+    await user.click(await screen.findByTestId('dashboard-edit-toggle'));
+    await user.click(await screen.findByTestId('grid-click-without-move'));
+
+    shrinkTo(PHONE);
+
+    expect(screen.queryByTestId('dashboard-edit-paused')).not.toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-edit-phone-hint')).toBeInTheDocument();
+  });
+
+  it('pauses a session in which a tile was dragged', async () => {
+    const user = userEvent.setup();
+    stubViewport({ width: 1024 });
+    renderWithProviders(<DashboardPage />, { store: storeWithLayout(LAYOUT) });
+    await user.click(await screen.findByTestId('dashboard-edit-toggle'));
+    await user.click(await screen.findByTestId('grid-drag'));
+
+    shrinkTo(PHONE);
+
+    expect(screen.getByTestId('dashboard-edit-paused')).toBeInTheDocument();
   });
 
   it('keeps unsaved changes and lets the user save them', async () => {

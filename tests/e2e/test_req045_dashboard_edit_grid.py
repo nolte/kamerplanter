@@ -64,9 +64,9 @@ class TestDashboardEditGridResizeHandle:
         neither library stylesheet -- hence the reading is taken here, in the
         built app.
 
-        Scope: the default layout, whose tiles are all wider than the handle. A
-        tile narrower than 48 px (a two-column tile on a phone-wide ``lg`` grid)
-        clips its handle; that limit is not what this case pins.
+        Scope: the default layout, whose tiles are all wider than the handle.
+        The edit mode is not offered below 600 px (#3360), so a tile narrower
+        than the handle does not occur.
 
         Nothing is saved: edit mode works on a copy and is cancelled at the end.
         """
