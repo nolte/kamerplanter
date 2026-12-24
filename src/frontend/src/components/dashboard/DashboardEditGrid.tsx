@@ -30,6 +30,16 @@ import { useContentRowFloors } from '@/hooks/useContentRowFloors';
 import type { DashboardLayout, DashboardWidgetInstance, WidgetPlacement } from '@/api/types';
 
 /**
+ * Selector for the grid's resize handles. One class more than the library's own
+ * `.react-grid-item > .react-resizable-handle`, so overrides built on it win on
+ * specificity instead of on stylesheet order (#3352). The overrides built on it
+ * are complete for the east axis only — the one `resizeConfig` enables; another
+ * axis would get the size but keep the library's 20px-calibrated offset and
+ * rotation.
+ */
+const GRID_HANDLE_SELECTOR = '.react-grid-layout .react-grid-item > .react-resizable-handle';
+
+/**
  * Plain, non-focusable resize handle (REQ-045 §3.8, U-001). react-grid-layout
  * v3's default handle is a focusable `role="slider"` with a hard-coded English
  * label; keyboard resizing lives in the WidgetFrame kebab menu instead, so the
@@ -195,29 +205,50 @@ export default function DashboardEditGrid({
     <Box data-testid="dashboard-edit-grid">
       <GlobalStyles
         styles={{
-          // U-006 — enlarge the resize-handle touch target to ≥48px while
-          // keeping the visible icon small (padded hit-area, like MUI IconButton).
-          '.react-resizable-handle': {
+          // U-006 / R-011 (#3352) — enlarge the resize-handle touch target to
+          // ≥48px. Every handle selector below carries the `.react-grid-layout` root
+          // class in front of the library's own selector, so it is strictly more
+          // specific than the rule it overrides and wins regardless of the order
+          // in which the two stylesheets and this <style> tag land in the
+          // document. A bare `.react-resizable-handle` (0,1,0) loses against
+          // react-grid-layout's `.react-grid-item > .react-resizable-handle`
+          // (0,2,0, `width/height: 20px`): the handle stayed 20px.
+          //
+          // The visible glyph stays small: react-resizable's corner
+          // background-image is dropped (react-grid-layout draws its own chevron
+          // in `::after`), and with it the padding that only inset that image.
+          [GRID_HANDLE_SELECTOR]: {
             width: `${RESIZE_HANDLE_SIZE}px`,
             height: `${RESIZE_HANDLE_SIZE}px`,
-            padding: '0 14px 14px 0',
+            padding: 0,
+            backgroundImage: 'none',
           },
-          // DASH-1 (#487) — react-resizable positions the east handle at
-          // `top: 50%; margin-top: -10px`; that -10px is calibrated for its
-          // original 20px handle. The U-006 enlargement above grows the handle
-          // to 48px but leaves the -10px, so on a minimum-height (h=2 → 104px)
-          // tile the hit area reached up to `H/2 - 10 = 42px` — into the kebab's
-          // 4…52px band (~10px overlap), letting a corner tap start a
-          // width-resize instead of opening the widget menu. Re-centre the
-          // enlarged handle on the tile's vertical middle (`margin-top: 0` → top
-          // edge at `H/2` = 52px on an h=2 tile, level with the kebab's 52px
-          // bottom edge) so the two hit areas never overlap on any tile ≥ h=2,
-          // while keeping the full 48px ew-resize target and the #480
-          // row-equalisation untouched. The selector mirrors react-grid-layout's
-          // own `.react-grid-item > … .react-resizable-handle-e` specificity so
-          // this override wins deterministically over the library rule.
-          '.react-grid-item > .react-resizable-handle.react-resizable-handle-e': {
+          // DASH-1 (#487) — the library positions the east handle at
+          // `top: 50%; margin-top: -10px` (calibrated for its 20px handle) and
+          // rotates the whole element by 315deg to turn the corner glyph into an
+          // east-pointing chevron. On a 48px handle both would break the hit
+          // area: the -10px lifts it into the kebab's 4…52px band on a
+          // minimum-height (h=2 → 104px) tile, and the rotation turns the square
+          // into a diamond that is only ~34px wide where it is 34px tall, pokes
+          // ~10px above and below its own box, and is clipped at the tile edge.
+          // So the handle itself is left unrotated with `margin-top: 0`: an
+          // axis-aligned 48×48 box whose top edge sits on the tile's vertical
+          // middle (`H/2` = 52px on an h=2 tile, level with the kebab's bottom
+          // edge) — exactly the band `eastResizeHandleVerticalBand` models. The
+          // #480 row-equalisation is untouched.
+          [`${GRID_HANDLE_SELECTOR}.react-resizable-handle-e`]: {
             marginTop: `${RESIZE_HANDLE_MARGIN_TOP}px`,
+            transform: 'none',
+          },
+          // …and only the glyph is rotated instead, centred on the handle's
+          // right edge. The glyph box is 5px overall: the library's 5px
+          // width/height include its 2px border, because CssBaseline lets
+          // pseudo-elements inherit the handle's `border-box`.
+          [`${GRID_HANDLE_SELECTOR}.react-resizable-handle-e::after`]: {
+            top: '50%',
+            bottom: 'auto',
+            marginTop: '-2.5px',
+            transform: 'rotate(315deg)',
           },
           // O-003 — respect reduced motion by dropping the grid transition.
           '@media (prefers-reduced-motion: reduce)': {
