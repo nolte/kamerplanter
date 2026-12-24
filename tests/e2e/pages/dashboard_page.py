@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webdriver import WebDriver
 
@@ -72,6 +73,38 @@ return out;
 """
 
 
+#: Reads how visible every resize handle is, in the browser, where the library
+#: stylesheet that hides it is really loaded (#3359: react-grid-layout ships
+#: ``opacity: 0`` and restores it on ``:hover`` / ``:focus`` only -- a touch
+#: device has neither).
+#:
+#: * ``tileHovered`` -- whether the pointer is over the handle's tile. A reading
+#:   on a hovered tile proves nothing: there the library shows the handle itself.
+#: * ``opacity`` -- the handle's computed opacity, the cascade's verdict.
+#: * ``glyphColor`` / ``color`` -- the chevron is the handle's ``::after`` border.
+#:   The library paints it ``rgba(0, 0, 0, 0.4)`` regardless of the colour scheme;
+#:   the app makes it follow the handle's own (theme) text colour.
+#: * ``glyphWidth`` -- the border the chevron consists of; 0 would be no glyph.
+_MEASURE_RESIZE_HANDLE_VISIBILITY_JS = """
+const out = [];
+for (const handle of document.querySelectorAll(arguments[0])) {
+  const style = getComputedStyle(handle);
+  const glyph = getComputedStyle(handle, '::after');
+  const tile = handle.closest('.react-grid-item');
+  out.push({
+    axis: handle.className,
+    tileHovered: tile !== null && tile.matches(':hover'),
+    opacity: parseFloat(style.opacity),
+    visibility: style.visibility,
+    color: style.color,
+    glyphColor: glyph.borderRightColor,
+    glyphWidth: parseFloat(glyph.borderRightWidth),
+  });
+}
+return out;
+"""
+
+
 #: One reading of "is the edit grid still moving": the box of every tile plus the
 #: number of animations running on the tiles themselves (not on their content: a
 #: widget's skeleton pulses forever). react-grid-layout
@@ -127,6 +160,11 @@ class DashboardPage(BasePage):
     RESIZE_HANDLES_CSS = "[data-testid='dashboard-edit-grid'] .react-resizable-handle"
     RESIZE_HANDLES = (By.CSS_SELECTOR, RESIZE_HANDLES_CSS)
     EDIT_GRID_TILES_CSS = "[data-testid='dashboard-edit-grid'] .react-grid-item"
+    #: #3360 -- below 600 px the edit toggle is not rendered; this hint, which
+    #: points to the order/size controls in the settings, takes its place.
+    EDIT_PHONE_HINT = (By.CSS_SELECTOR, "[data-testid='dashboard-edit-phone-hint']")
+    MANAGE_LINK = (By.CSS_SELECTOR, "[data-testid='dashboard-manage-link']")
+    PAGE_TITLE = (By.CSS_SELECTOR, "[data-testid='dashboard-page'] [data-testid='page-title']")
 
     def __init__(self, driver: WebDriver, base_url: str) -> None:
         super().__init__(driver, base_url)
@@ -222,3 +260,36 @@ class DashboardPage(BasePage):
         """
         self.wait_for_edit_grid_settled()
         return self.driver.execute_script(_MEASURE_RESIZE_HANDLES_JS, self.RESIZE_HANDLES_CSS)
+
+    def measure_resize_handle_visibility(self) -> list[dict[str, Any]]:
+        """Return opacity and glyph colour of every resize handle, pointer off the tiles.
+
+        The pointer is parked on the page title first, so no tile is hovered --
+        the state a touch device is always in. Each reading still reports
+        ``tileHovered``, so a caller can tell a reading that proves nothing.
+        See :data:`_MEASURE_RESIZE_HANDLE_VISIBILITY_JS`.
+        """
+        self.wait_for_edit_grid_settled()
+        title = self.wait_for_element_visible(self.PAGE_TITLE)
+        ActionChains(self.driver).move_to_element(title).perform()
+        return self.driver.execute_script(
+            _MEASURE_RESIZE_HANDLE_VISIBILITY_JS, self.RESIZE_HANDLES_CSS
+        )
+
+    def get_edit_phone_hint(self, timeout: int = DEFAULT_TIMEOUT) -> str:
+        """Return the text of the hint shown in place of the edit toggle below 600 px."""
+        return self.wait_for_element_visible(self.EDIT_PHONE_HINT, timeout=timeout).text
+
+    def is_edit_toggle_offered(self) -> bool:
+        """Whether the "Bearbeiten" entry point is in the document at all.
+
+        A plain read: the caller first waits for whichever element the viewport
+        renders in the toggle's place (:meth:`get_edit_phone_hint`), which lands
+        in the same commit.
+        """
+        return bool(self.driver.find_elements(*self.EDIT_TOGGLE))
+
+    def measure_manage_link(self) -> dict[str, Any]:
+        """Return whether the "Widgets verwalten" link is shown, and its box size."""
+        link = self.wait_for_element_visible(self.MANAGE_LINK)
+        return {"displayed": link.is_displayed(), **link.size}

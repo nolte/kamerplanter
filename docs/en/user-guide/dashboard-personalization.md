@@ -82,8 +82,10 @@ Click **"Edit"** at the top right of the dashboard page.
 
 Every widget also has a **menu icon (⋮)** with the same actions available in the settings tab: move up/down, larger/smaller, configure, remove. This menu is the full keyboard alternative to dragging with the mouse.
 
-!!! note "No drag-and-drop on smartphones"
-    On small screens (below 600 pixels wide) dragging with your finger is disabled. Use the menu icon on each widget instead, or adjust the mobile arrangement in the settings tab.
+!!! note "No edit mode on smartphones"
+    On small screens (below 600 pixels wide) there is no edit mode – the **"Edit"** button is not shown there, and a hint points to the settings. On a phone you change the order and size of the widgets in the settings tab, which you reach via the gear icon **"Manage widgets"**.
+
+    If the window becomes narrower than 600 pixels while you are editing (for example because you rotate the device), your changes are not lost: the dashboard shows them as a preview, and you decide with **"Save"** or **"Cancel"**. Widen the window again and you continue where you left off.
 
 ### Step 3: Save or discard
 
