@@ -61,9 +61,9 @@ hat:
   (`rain-deferred-watering-reminder.md:102`); landet es vorher, steht die Stelle
   begründet am Ort oder im Register.
 
-**Storniert am 2026-12-25 (Betreiberentscheidung, Issue #1061, fünfte Runde): in F-7 aufgegangen.** Der Konsistenzlauf vom selben Tag fand: `test_the_register_retires_itself_when_the_debt_is_gone` (`src/backend/tests/unit/test_recurrence_boundary_check.py:492-507`) wird rot, sobald das Register leer ist, und verlangt im selben Zug Löschen und Hook — F-7s letzter Change müsste acceptance-2 dieses Features ohnehin erledigen. acceptance-3 war zudem schon geliefert (`scripts/check_recurrence_boundary.py:64-82`, `MIN_JUSTIFICATION_CHARS` `:153`). acceptance-1 und -4 sind als acceptance-6 und -7 nach F-7 gewandert. Das Feature hatte den Status `draft` nie verlassen; ein Konsistenzlauf ist nicht eingetragen.
-
 ## Risks
+
+**Storniert am 2026-12-25 (Betreiberentscheidung, Issue #1061, fünfte Runde): in F-7 aufgegangen.** Der Konsistenzlauf vom selben Tag fand: `test_the_register_retires_itself_when_the_debt_is_gone` (`src/backend/tests/unit/test_recurrence_boundary_check.py:492-507`) wird rot, sobald das Register leer ist, und verlangt im selben Zug Löschen und Hook — F-7s letzter Change müsste acceptance-2 dieses Features ohnehin erledigen. acceptance-3 war zudem schon geliefert (`scripts/check_recurrence_boundary.py:64-82`, `MIN_JUSTIFICATION_CHARS` `:153`). acceptance-1 und -4 sind als acceptance-6 und -7 nach F-7 gewandert. Das Feature hatte den Status `draft` nie verlassen; ein Konsistenzlauf ist nicht eingetragen.
 
 - Das Feature ist bis zum Abschluss von F-7 nicht umsetzbar; F-7 ist seinerseits
   durch eine offene Betreiberfrage blockiert.
