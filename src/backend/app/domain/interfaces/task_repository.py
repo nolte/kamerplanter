@@ -159,6 +159,15 @@ class ITaskRepository(ABC):
         ...
 
     @abstractmethod
+    def has_recurrence_follow_up(self, parent_key: TaskKey, *, tenant_key: str) -> bool:
+        """Whether the tenant holds a task spawned as the next occurrence of ``parent_key`` (#3367).
+
+        Matches ``parent_recurring_task_key`` in any status: an occurrence that is done, skipped or reassigned is
+        still the one the parent spawned. Anchored on ``tenant_key``.
+        """
+        ...
+
+    @abstractmethod
     def find_tasks_by_completion_client_event_ids(self, client_event_ids: list[str], *, tenant_key: str) -> list[Task]:
         """The tenant's tasks buffered completions with one of ``client_event_ids`` closed (REQ-053 WP 9.3)."""
         ...

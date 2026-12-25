@@ -108,7 +108,7 @@ Das System bietet dem Nutzer vollständige Kontrolle über einzelne Aufgaben —
 - `recurrence_rule: Optional[str]` — **iCal-`RRULE` (RFC 5545)** für automatische Wiedererzeugung (z.B. `"FREQ=WEEKLY;BYDAY=MO;BYHOUR=8;BYMINUTE=0"` = jeden Montag 08:00). Bis v3.4 war hier eine Cron-Expression (`"0 8 * * 1"`) spezifiziert; `RecurrenceEngine` parst RRULE bereits kanonisch (`recurrence_engine.py:51`) und hält bis zur Migration M5 einen croniter-Fallback (`:57`).
 - `recurrence_end_date: Optional[date]` — Optionales Ende der Wiederholung
 - `parent_recurring_task_key: Optional[str]` — Referenz auf die "Eltern-Aufgabe" die die Wiederholung definiert
-- Bei Completion einer wiederkehrenden Task wird automatisch die nächste Instanz erzeugt
+- Bei Completion einer wiederkehrenden Task wird automatisch die nächste Instanz erzeugt — höchstens eine je Task: Existiert bereits eine Instanz mit `parent_recurring_task_key` = dieser Task (in beliebigem Status), erzeugt eine erneute Completion nach einem Reopen keine zweite (Betreiberentscheidung 2026-12-25, #3367)
 - Nutzer können die Wiederholung jederzeit stoppen, ändern oder pausieren
 - Celery-Beat prüft täglich offene Recurring-Rules und erzeugt fällige Instanzen
 
@@ -134,6 +134,7 @@ Das System bietet dem Nutzer vollständige Kontrolle über einzelne Aufgaben —
 - Nur möglich für Status `completed`, `skipped`
 - Setzt `completed_at`, `actual_duration_minutes`, `completion_notes` zurück
 - Behält `photo_refs`, `tags`, `checklist` bei
+- Lässt die bereits erzeugte nächste Instanz einer wiederkehrenden Task unverändert bestehen (sie kann inzwischen bearbeitet, zugewiesen oder erledigt sein); sie wird beim Reopen nicht gelöscht (#3367)
 - Audit-Trail: `reopened_at: datetime`, `reopened_from_status: str`
 
 **Task-Neuzuweisung (Reassign):**
