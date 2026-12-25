@@ -72,9 +72,12 @@ class TestDashboardEditGridResizeHandle:
         """
         dashboard.open()
         dashboard.enter_edit_mode()
+        # Viewport only: the full-page capture narrows the viewport for a moment,
+        # and an edit session without changes ends below 600 px (#3360).
         screenshot(
             "TC-REQ-045-001_dashboard-edit-mode",
             "Dashboard in edit mode — tiles with kebab menu and east resize handle",
+            full_page=False,
         )
 
         try:
@@ -138,9 +141,14 @@ class TestDashboardEditGridResizeHandle:
 
         try:
             handles = dashboard.measure_resize_handle_visibility()
+            # Viewport only, for the reason given in TC-045-001: the full-page
+            # capture ended this edit session, so the nightly run showed a
+            # read-only dashboard here and then failed on the cancel button
+            # (run 51751052795, all profiles).
             screenshot(
                 "TC-REQ-045-002_resize-handles-without-hover",
                 "Dashboard in edit mode, pointer off the tiles — every tile shows its resize glyph",
+                full_page=False,
             )
 
             assert handles, "TC-REQ-045-002 FAIL: edit mode rendered no resize handle"

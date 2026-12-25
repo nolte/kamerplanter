@@ -1809,6 +1809,10 @@ def screenshot(
             dashboard.open()
             screenshot("001_dashboard-overview", "Dashboard after initial load")
 
+    ``full_page=False`` captures the viewport only. Use it for a state the page
+    leaves when its viewport narrows for a moment, which the full-page capture
+    causes (e.g. the dashboard's edit mode, which ends below 600 px).
+
     Usage in tests — legacy style (still supported)::
 
         def test_tank_list(self, request, tank_list):
@@ -1816,17 +1820,27 @@ def screenshot(
             capture("req014_001_tank_list")
     """
 
-    def _capture(name: str, description: str = "") -> Path:
+    def _capture(name: str, description: str = "", *, full_page: bool = True) -> Path:
         filename = f"{name}.png"
         filepath = screenshot_dir / filename
-        _cdp_full_page_screenshot(browser, filepath)
+        if full_page:
+            _cdp_full_page_screenshot(browser, filepath)
 
-        # A second, viewport-only image per checkpoint (#778 H1). The full-page
-        # one above cannot answer any vertical question, and a reviewer looking
-        # at a single image has no way to know that. Written next to it as
-        # `<name>.viewport.png` so the pair is obvious in the folder listing.
-        viewport_name = f"{name}.viewport.png"
-        _cdp_viewport_screenshot(browser, screenshot_dir / viewport_name)
+            # A second, viewport-only image per checkpoint (#778 H1). The full-page
+            # one above cannot answer any vertical question, and a reviewer looking
+            # at a single image has no way to know that. Written next to it as
+            # `<name>.viewport.png` so the pair is obvious in the folder listing.
+            viewport_name = f"{name}.viewport.png"
+            _cdp_viewport_screenshot(browser, screenshot_dir / viewport_name)
+        else:
+            # ``full_page=False``: the viewport only, and nothing else. The
+            # full-page capture is not passive -- it collapses the viewport for
+            # a few milliseconds and every ``(min-width: …)`` query flips and
+            # flips back (see the block comment above
+            # ``_cdp_full_page_screenshot``). A page that *acts* on such a flip
+            # is in another state afterwards; the checkpoint would then change
+            # what the test goes on to do. Such a state is captured this way.
+            _cdp_viewport_screenshot(browser, filepath)
 
         # Register with protocol plugin for report generation
         screenshots_list = getattr(request.node, "_protocol_screenshots", [])
