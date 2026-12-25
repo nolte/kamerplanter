@@ -17,11 +17,10 @@ from urllib.parse import urlencode, urlsplit
 
 import httpx
 import structlog
-from authlib.jose import JsonWebKey, JsonWebToken, KeySet
-from authlib.jose.errors import JoseError
 
 from app.common.enums import AuthProviderType, OidcProviderType
 from app.common.exceptions import ValidationError
+from app.common.jose import JoseError, JwkSet, import_jwk, jwk_set, jwt_codec
 from app.common.url_safety import https_endpoint_problem, validate_oidc_fetch_url
 from app.domain.engines import jwks_cache
 from app.domain.engines.jwks_cache import JwksFetchError
@@ -354,7 +353,7 @@ def _unverified_kid(token: str) -> str | None:
     return kid if isinstance(kid, str) else None
 
 
-def _import_key_set(document: Any) -> tuple[KeySet, int]:
+def _import_key_set(document: Any) -> tuple[JwkSet, int]:
     """The usable keys of a JWKS document, and how many entries were skipped (#1987).
 
     One key the library cannot import — an unknown ``kty``, a malformed modulus, an entry that
@@ -373,7 +372,7 @@ def _import_key_set(document: Any) -> tuple[KeySet, int]:
     skipped = 0
     for entry in entries:
         try:
-            key = JsonWebKey.import_key(entry)
+            key = import_jwk(entry)
             usable = isinstance(entry, dict) and entry.get("kty") in _ASYMMETRIC_KEY_TYPES
         except JoseError, ValueError, KeyError, TypeError, AttributeError:
             usable = False
@@ -383,7 +382,7 @@ def _import_key_set(document: Any) -> tuple[KeySet, int]:
             skipped += 1
     if not keys:
         raise ValueError("The JWKS document holds no usable key.")
-    return KeySet(keys), skipped
+    return jwk_set(keys), skipped
 
 
 #: The JWK key types an ID token signature can be verified with here (RFC 7518 6, RFC 8037).
@@ -1000,7 +999,7 @@ class OAuthEngine:
         """
         key_set = self._load_jwks(config, kid=_unverified_kid(id_token))
         try:
-            claims = dict(JsonWebToken(_LOGIN_ID_TOKEN_ALGORITHMS).decode(id_token, key_set))
+            claims = dict(jwt_codec(_LOGIN_ID_TOKEN_ALGORITHMS).decode(id_token, key_set))
         except (JoseError, ValueError, KeyError, TypeError) as exc:
             raise LoginIdentityRejectedError("signature") from exc
 
@@ -1059,7 +1058,7 @@ class OAuthEngine:
         except JwksFetchError as exc:
             raise LoginIdentityRejectedError("jwks_unavailable") from exc
 
-    def _fetch_key_set(self, config: OidcProviderConfig) -> tuple[KeySet, frozenset[str]]:
+    def _fetch_key_set(self, config: OidcProviderConfig) -> tuple[JwkSet, frozenset[str]]:
         """Resolve where *config*'s keys live, check that URL, and read the set — bounded.
 
         Raises:
@@ -1075,7 +1074,7 @@ class OAuthEngine:
             raise JwksFetchError(type(exc).__name__) from exc
         return key_set, frozenset(str(key.kid) for key in key_set.keys if key.kid)
 
-    def _fetch_key_set_detailed(self, config: OidcProviderConfig) -> tuple[KeySet, int, str]:
+    def _fetch_key_set_detailed(self, config: OidcProviderConfig) -> tuple[JwkSet, int, str]:
         """:meth:`_fetch_key_set` without the translation: the set, the skipped count and the URL used."""
         url, origin = self._resolve_jwks_source(config)
         # An explicitly configured URL is the admin's, behind a step-up — as trusted as the issuer

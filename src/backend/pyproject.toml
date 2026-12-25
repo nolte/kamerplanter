@@ -116,6 +116,14 @@ plugins = ["pydantic.mypy"]
 module = ["celery", "celery.*"]
 ignore_missing_imports = true
 
+# authlib up to 1.9.x ships no py.typed marker; 1.10.0 does. The override keeps
+# the one importer (app/common/jose.py) clean under both, so the upgrade is not
+# coupled to this file. It is inert from 1.10.0 on and can go once the lock is
+# past it.
+[[tool.mypy.overrides]]
+module = ["authlib", "authlib.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
