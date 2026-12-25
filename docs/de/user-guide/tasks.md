@@ -222,7 +222,7 @@ In der Aufgaben-Übersicht stehen folgende Filter zur Verfügung:
     Nur für **Gieß-Erinnerungen**: Bleibt eine Gieß-Erinnerung unbestätigt, erhöht das System die Dringlichkeit der Benachrichtigung 2 Tage nach dem Fälligkeitstag auf „Hoch" und nach 4 Tagen auf „Kritisch"; nach 7 Tagen folgt eine letzte Warnung. Für andere Aufgabentypen gibt es keine automatische Eskalation — die rote Überfällig-Markierung ist hier nur ein visueller Hinweis.
 
 ??? question "Kann ich wiederkehrende Aufgaben anlegen?"
-    Ja, direkt beim Erstellen einer Aufgabe über das Feld **Wiederholung** (täglich/wöchentlich/zweiwöchentlich/monatlich) — sichtbar ab der Erfahrungsstufe „Fortgeschritten". Sobald du eine wiederkehrende Aufgabe abschließt, legt Kamerplanter automatisch die nächste Instanz an.
+    Ja, direkt beim Erstellen einer Aufgabe über das Feld **Wiederholung** (täglich/wöchentlich/zweiwöchentlich/monatlich) — sichtbar ab der Erfahrungsstufe „Fortgeschritten". Sobald du eine wiederkehrende Aufgabe abschließt, legt Kamerplanter automatisch die nächste Instanz an. Öffnest du die erledigte Aufgabe wieder und schließt sie erneut ab, bleibt es bei dieser einen Folgeaufgabe.
 
 ??? question "Kann ich Aufgaben an andere Mitglieder meines Mandanten zuweisen?"
     Ja, wenn du in einem Gemeinschaftsgarten (mit mehreren Mitgliedern) arbeitest. Öffne die Aufgabe und trage im Feld **Zugewiesen an** den entsprechenden Nutzer ein (sichtbar ab Erfahrungsstufe „Fortgeschritten").

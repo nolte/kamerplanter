@@ -222,7 +222,7 @@ The task overview provides these filters:
     Only for **watering reminders**: if a watering reminder remains unconfirmed, the system raises the notification urgency to "High" 2 days after the due day and to "Critical" after 4 days; a final warning follows after 7 days. There is no automatic escalation for other task types — the red overdue marking is purely a visual indicator there.
 
 ??? question "Can I create recurring tasks?"
-    Yes, directly when creating a task via the **Recurrence** field (daily/weekly/biweekly/monthly) — visible from the "Intermediate" experience level onward. As soon as you complete a recurring task, Kamerplanter automatically creates the next instance.
+    Yes, directly when creating a task via the **Recurrence** field (daily/weekly/biweekly/monthly) — visible from the "Intermediate" experience level onward. As soon as you complete a recurring task, Kamerplanter automatically creates the next instance. If you reopen the completed task and complete it again, that one follow-up task stays the only one.
 
 ??? question "Can I assign tasks to other members of my tenant?"
     Yes, if you are working in a shared garden (with multiple members). Open the task and enter the appropriate user in the **Assigned To** field (visible from the "Intermediate" experience level).

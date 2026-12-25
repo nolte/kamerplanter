@@ -291,6 +291,8 @@ class TestUndo:
 
         task = db.collection(col.TASKS).get("t1")
         assert task["status"] == "pending" and "completed_at" not in task and "completion_notes" not in task
+        # The recurrence guard of #3367 reads this stamp on the next completion.
+        assert task["reopened_at"] == NOW.isoformat()
         voided = db.collection(col.CARE_EVENTS).get(event_key)
         assert (voided["voided_by"], voided["void_reason"]) == (USER, "undo")
         assert voided["voided_at"] == NOW.isoformat()
