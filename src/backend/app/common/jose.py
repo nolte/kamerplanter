@@ -1,4 +1,4 @@
-"""Typed boundary around ``authlib.jose`` — the one module that imports it.
+"""Typed boundary around ``authlib.jose`` — the one module under ``app/`` that imports it.
 
 authlib's JOSE classes carry no annotations. Since 1.10.0 the package ships a
 ``py.typed`` marker, so mypy reads it and reports every call into it as a call
@@ -11,7 +11,7 @@ A ``cast`` asserts and does not check. What keeps the protocols honest is
 the installed library.
 """
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Protocol, cast
 
 from authlib.jose import JsonWebKey as _JsonWebKey
@@ -49,7 +49,7 @@ class JwkSet(Protocol):
 class JwtClaims(Protocol):
     """The decoded payload: a mapping whose registered claims are checked by :meth:`validate`."""
 
-    def validate(self, now: int | None = None, leeway: int = 0) -> None: ...
+    def validate(self) -> None: ...
 
     def get(self, key: str, default: Any = None, /) -> Any: ...
 
@@ -61,7 +61,8 @@ class JwtClaims(Protocol):
 class JwtCodec(Protocol):
     """Encodes and decodes compact JWTs for the algorithms it was created with — and no other."""
 
-    def encode(self, header: Mapping[str, Any], payload: Mapping[str, Any], key: str) -> bytes: ...
+    # ``dict``, not ``Mapping``: authlib writes into both (``typ``, ``kid``, datetime claims).
+    def encode(self, header: dict[str, Any], payload: dict[str, Any], key: str) -> bytes: ...
 
     def decode(self, s: str, key: str | JwkSet) -> JwtClaims: ...
 
@@ -77,7 +78,12 @@ def jwt_codec(algorithms: Sequence[str]) -> JwtCodec:
 
 
 def import_jwk(entry: Any) -> Jwk:
-    """Import one JWK (a ``dict`` from a JWKS document). Raises on anything that is no usable key."""
+    """Import one JWK (a ``dict`` from a JWKS document).
+
+    Raises on an unknown ``kty`` or missing required fields. Key material may be parsed only on
+    first use, and symmetric (``oct``) keys import too — a caller that must not accept them
+    filters on ``kty`` itself.
+    """
     return _import_key(entry)
 
 

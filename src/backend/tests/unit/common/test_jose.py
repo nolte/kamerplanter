@@ -28,6 +28,7 @@ def test_codec_encodes_to_bytes_and_decodes_to_validatable_claims() -> None:
     assert claims["sub"] == "u1"
     assert claims.get("missing") is None
     assert claims.get("missing", 7) == 7
+    assert set(claims.keys()) == {"sub", "exp"}
     assert dict(claims) == {"sub": "u1", "exp": now + 60}
 
 
