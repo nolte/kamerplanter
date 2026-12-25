@@ -48,6 +48,15 @@ export const WIDGET_KEBAB_INSET = 4;
  */
 export const WIDGET_KEBAB_SIZE = 48;
 
+/**
+ * Class that keeps an element inside a tile from starting a drag (#3362). The
+ * whole tile content is the drag handle, and react-draggable calls
+ * `preventDefault()` on a `touchstart` it takes for a drag — after which the
+ * browser sends no click for that touch. WidgetFrame puts the class on the
+ * kebab, DashboardEditGrid hands it to the grid as `dragConfig.cancel`.
+ */
+export const WIDGET_DRAG_CANCEL_CLASS = 'widget-drag-cancel';
+
 /** Rendered pixel height of a tile that spans `h` grid rows. */
 export function tilePixelHeight(h: number): number {
   return h * EDIT_GRID_ROW_HEIGHT + (h - 1) * EDIT_GRID_MARGIN;

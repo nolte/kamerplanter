@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlparse
 
 from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.actions import interaction
+from selenium.webdriver.common.actions.action_builder import ActionBuilder
+from selenium.webdriver.common.actions.pointer_input import PointerInput
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.remote.webdriver import WebDriver
 
 from .base_page import DEFAULT_TIMEOUT, BasePage
@@ -127,6 +133,36 @@ return { running: running, boxes: boxes.join('|') };
 """
 
 
+#: Arms a one-shot probe for the next ``touchstart`` in the document (#3362).
+#:
+#: The listener sits on ``window`` in the bubble phase, so it runs after
+#: react-draggable's own listener on the tile and reads that listener's verdict:
+#: ``prevented`` is ``true`` when the touch was taken for a drag, and a browser
+#: then sends no click for it. ``seen`` separates "the menu opened" from "the
+#: driver never delivered a touch at all" -- without it a mouse-driven tap would
+#: pass the case without testing anything.
+_ARM_TOUCH_PROBE_JS = """
+window.__kpTouchProbe = { seen: false, prevented: null, target: null };
+window.addEventListener(
+  'touchstart',
+  (event) => {
+    window.__kpTouchProbe = {
+      seen: true,
+      prevented: event.defaultPrevented,
+      target: event.target instanceof Element
+        ? event.target.closest("[data-testid^='widget-menu-']")?.dataset.testid ?? event.target.tagName
+        : null,
+    };
+  },
+  { once: true },
+);
+"""
+
+_READ_TOUCH_PROBE_JS = (
+    "return window.__kpTouchProbe || { seen: false, prevented: null, target: null };"
+)
+
+
 class DashboardPage(BasePage):
     """Interact with the Dashboard page (``/dashboard``)."""
 
@@ -160,6 +196,19 @@ class DashboardPage(BasePage):
     RESIZE_HANDLES_CSS = "[data-testid='dashboard-edit-grid'] .react-resizable-handle"
     RESIZE_HANDLES = (By.CSS_SELECTOR, RESIZE_HANDLES_CSS)
     EDIT_GRID_TILES_CSS = "[data-testid='dashboard-edit-grid'] .react-grid-item"
+    #: The per-tile kebab (WidgetFrame); its test id carries the widget key.
+    WIDGET_MENU_BUTTONS = (
+        By.CSS_SELECTOR,
+        "[data-testid='dashboard-edit-grid'] [data-testid^='widget-menu-']",
+    )
+    FIRST_TILE_BODY = (
+        By.CSS_SELECTOR,
+        "[data-testid='dashboard-edit-grid'] .react-grid-item .widget-drag-handle",
+    )
+    CONFIRM_DIALOG = (By.CSS_SELECTOR, "[data-testid='confirm-dialog']")
+    CONFIRM_DIALOG_CANCEL = (By.CSS_SELECTOR, "[data-testid='confirm-dialog-cancel']")
+    #: The opened tile menu. MUI renders it in a portal, outside the grid.
+    WIDGET_MENU = (By.CSS_SELECTOR, "[role='menu']")
     #: #3360 -- below 600 px the edit toggle is not rendered; this hint, which
     #: points to the order/size controls in the settings, takes its place.
     EDIT_PHONE_HINT = (By.CSS_SELECTOR, "[data-testid='dashboard-edit-phone-hint']")
@@ -250,6 +299,97 @@ class DashboardPage(BasePage):
         self.poll(timeout).until(
             _settled,
             message="dashboard edit grid did not settle: a tile was still animating or moving",
+        )
+
+    def tap_first_widget_menu(self) -> dict[str, Any]:
+        """Tap the first tile's kebab with a touch pointer and return the touch probe.
+
+        A W3C *touch* pointer, not a click: the browser derives the click from
+        the touch itself, which is exactly the step a drag start cancels (#3362).
+        The returned probe (see :data:`_ARM_TOUCH_PROBE_JS`) says whether a touch
+        reached the page and whether a listener claimed it. Taken on a settled
+        grid, with the button scrolled clear of the sticky app bar.
+        """
+        self.wait_for_edit_grid_settled()
+        kebab = self.wait_for_element_visible(self.WIDGET_MENU_BUTTONS)
+        self.driver.execute_script(
+            "arguments[0].scrollIntoView({ block: 'center', inline: 'nearest' });", kebab
+        )
+        self.wait_for_edit_grid_settled()
+        self.driver.execute_script(_ARM_TOUCH_PROBE_JS)
+        finger = PointerInput(interaction.POINTER_TOUCH, "finger")
+        tap = ActionBuilder(self.driver, mouse=finger)
+        tap.pointer_action.move_to(kebab).pointer_down().pause(0.05).pointer_up()
+        tap.perform()
+        return self.driver.execute_script(_READ_TOUCH_PROBE_JS)
+
+    def is_widget_menu_open(self, timeout: int = DEFAULT_TIMEOUT) -> bool:
+        """Whether a tile menu opened within *timeout*."""
+        try:
+            self.wait_for_element_visible(self.WIDGET_MENU, timeout=timeout)
+        except TimeoutException:
+            return False
+        return True
+
+    def close_widget_menu(self, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Close an open tile menu with Escape; a no-op when none is open.
+
+        The menu is modal: while it is open its backdrop covers "Abbrechen".
+        """
+        menus = self.driver.find_elements(*self.WIDGET_MENU)
+        if not menus:
+            return
+        menus[0].send_keys(Keys.ESCAPE)
+        self.poll(timeout).until(
+            lambda d: not d.find_elements(*self.WIDGET_MENU),
+            message="the tile menu did not close on Escape",
+        )
+
+    def click_first_tile_body(self) -> None:
+        """Click the first tile's content with the mouse, away from kebab and resize handle.
+
+        A click that moves nothing: with the grid's zero drag threshold it is a
+        drag start and stop in place. The left quarter of the tile is clear of
+        the kebab (top right) and the east resize handle.
+        """
+        self.wait_for_edit_grid_settled()
+        tile = self.wait_for_element_visible(self.FIRST_TILE_BODY)
+        self.driver.execute_script(
+            "arguments[0].scrollIntoView({ block: 'center', inline: 'nearest' });", tile
+        )
+        self.wait_for_edit_grid_settled()
+        offset_x = -int(tile.size["width"] / 4)
+        ActionChains(self.driver).move_to_element_with_offset(tile, offset_x, 0).click().perform()
+
+    def leave_through_manage_link(self, timeout: int = DEFAULT_TIMEOUT) -> str:
+        """Click "Widgets verwalten" and return how the navigation ended.
+
+        ``"left"`` when the browser is off the dashboard, ``"asked"`` when the
+        unsaved-changes dialog stopped it. Both are named outcomes; the wait
+        ends on whichever comes first.
+        """
+        self.wait_and_click(self.MANAGE_LINK, timeout=timeout)
+
+        def _outcome(driver: WebDriver) -> str | bool:
+            if driver.find_elements(*self.CONFIRM_DIALOG):
+                return "asked"
+            if not urlparse(driver.current_url).path.rstrip("/").endswith(self.PATH):
+                return "left"
+            return False
+
+        return self.poll(timeout).until(
+            _outcome,
+            message="clicking 'Widgets verwalten' neither left the dashboard nor asked",
+        )
+
+    def stay_on_page(self, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Answer the unsaved-changes dialog with "stay"; a no-op when none is open."""
+        if not self.driver.find_elements(*self.CONFIRM_DIALOG):
+            return
+        self.wait_and_click(self.CONFIRM_DIALOG_CANCEL, timeout=timeout)
+        self.poll(timeout).until(
+            lambda d: not d.find_elements(*self.CONFIRM_DIALOG),
+            message="the unsaved-changes dialog did not close",
         )
 
     def measure_resize_handles(self) -> list[dict[str, Any]]:

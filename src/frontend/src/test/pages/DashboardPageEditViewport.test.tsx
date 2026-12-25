@@ -305,3 +305,90 @@ describe('DashboardPage — viewport shrinks below 600px during an edit session 
     await waitFor(() => expect(storedLocation()).toBe('Hamburg'));
   });
 });
+
+describe('DashboardPage — leaving an edit session with unsaved changes at 600px and above (#3363)', () => {
+  // UI-NFR-008 R-007. The gear is a real in-page navigation (`useNavigate`),
+  // the same router transition a sidebar link triggers.
+  const SETTINGS_HASH = '#dashboard';
+
+  async function openDirtySession(width: number) {
+    const user = userEvent.setup();
+    stubViewport({ width });
+    const store = storeWithLayout(LAYOUT);
+    const { router } = renderWithProviders(<DashboardPage />, { store });
+    await user.click(await screen.findByTestId('dashboard-edit-toggle'));
+    await user.click(await screen.findByTestId('grid-drag'));
+    return { user, router, store };
+  }
+
+  it.each([TABLET, 1024])('asks before a navigation drops the changes (%ipx)', async (width) => {
+    const { user, router } = await openDirtySession(width);
+
+    await user.click(screen.getByTestId('dashboard-manage-link'));
+
+    expect(await screen.findByTestId('confirm-dialog')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+    // Staying keeps the session and its working copy.
+    await user.click(screen.getByTestId('confirm-dialog-cancel'));
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.getByTestId('edit-grid-stub')).toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-edit-save')).toBeInTheDocument();
+    // This is an edit session in progress, not one paused below 600px.
+    expect(screen.queryByTestId('dashboard-edit-paused')).not.toBeInTheDocument();
+  });
+
+  it('leaves once the user confirms, without asking a second time', async () => {
+    const { user, router } = await openDirtySession(1024);
+
+    await user.click(screen.getByTestId('dashboard-manage-link'));
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => expect(router.state.location.hash).toBe(SETTINGS_HASH));
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument());
+  });
+
+  it('does not ask for a navigation that stays on the dashboard', async () => {
+    const { router } = await openDirtySession(1024);
+
+    // The sidebar's dashboard entry while the dashboard is open: same page.
+    await act(() => router.navigate('/#top'));
+
+    expect(router.state.location.hash).toBe('#top');
+    expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('edit-grid-stub')).toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-edit-save')).toBeInTheDocument();
+  });
+
+  it('does not ask after the changes were saved', async () => {
+    const { user, router } = await openDirtySession(1024);
+
+    await user.click(screen.getByTestId('dashboard-edit-save'));
+    await user.click(screen.getByTestId('dashboard-manage-link'));
+
+    await waitFor(() => expect(router.state.location.hash).toBe(SETTINGS_HASH));
+    expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
+  });
+
+  it('does not ask after the changes were discarded', async () => {
+    const { user, router } = await openDirtySession(1024);
+
+    await user.click(screen.getByTestId('dashboard-edit-cancel'));
+    await user.click(screen.getByTestId('dashboard-manage-link'));
+
+    await waitFor(() => expect(router.state.location.hash).toBe(SETTINGS_HASH));
+    expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
+  });
+
+  it('does not ask when the session holds no changes', async () => {
+    const user = userEvent.setup();
+    stubViewport({ width: 1024 });
+    const { router } = renderWithProviders(<DashboardPage />, { store: storeWithLayout(LAYOUT) });
+    await user.click(await screen.findByTestId('dashboard-edit-toggle'));
+    await user.click(await screen.findByTestId('grid-click-without-move'));
+
+    await user.click(screen.getByTestId('dashboard-manage-link'));
+
+    await waitFor(() => expect(router.state.location.hash).toBe(SETTINGS_HASH));
+    expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
+  });
+});

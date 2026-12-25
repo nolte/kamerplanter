@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, fireEvent } from '@testing-library/react';
+import { act, fireEvent, within } from '@testing-library/react';
 import { renderWithProviders } from '../../helpers';
 import DashboardEditGrid from '@/components/dashboard/DashboardEditGrid';
 import { packByReadingOrder } from '@/lib/dashboardLayoutOps';
@@ -230,5 +230,38 @@ describe('DashboardEditGrid — pointer handles', () => {
       expect(item).not.toHaveClass('react-draggable');
       expect(item).toHaveClass('react-resizable-hide');
     }
+  });
+});
+
+describe('DashboardEditGrid — touch on the tile menu (#3362)', () => {
+  // react-draggable listens for `touchstart` natively on the grid item and
+  // calls `preventDefault()` once a drag starts. A browser then sends no click
+  // for that touch — jsdom never derives one, so the observable here is the
+  // event's own `defaultPrevented`, which `fireEvent` reports as `false`.
+  const touchStart = (el: Element) =>
+    fireEvent.touchStart(el, {
+      targetTouches: [{ identifier: 1, target: el, clientX: 10, clientY: 10 }],
+      changedTouches: [{ identifier: 1, target: el, clientX: 10, clientY: 10 }],
+    });
+
+  it('leaves a touch on the kebab to the browser, so the tap still clicks it', () => {
+    const { container } = renderWithProviders(
+      <DashboardEditGrid layout={LAYOUT} breakpoint="lg" onChange={vi.fn()} widgetProps={noopWidgetProps} />,
+    );
+    const item = container.querySelector('.react-grid-item') as HTMLElement;
+    Object.defineProperty(item, 'offsetParent', { configurable: true, value: item.parentElement });
+
+    // Control: the listener is live — a touch on the tile body is taken for a drag.
+    const body = within(item).getByTestId('stub-widget');
+    expect(touchStart(body)).toBe(false);
+    fireEvent.touchEnd(document, {
+      changedTouches: [{ identifier: 1, target: body, clientX: 10, clientY: 10 }],
+    });
+
+    // The kebab sits inside the drag handle and must not start one.
+    const kebab = within(item).getByTestId('widget-menu-winter_protection');
+    expect(touchStart(kebab)).toBe(true);
+    // Its icon is the element a finger actually lands on.
+    expect(touchStart(kebab.querySelector('svg') as SVGElement)).toBe(true);
   });
 });

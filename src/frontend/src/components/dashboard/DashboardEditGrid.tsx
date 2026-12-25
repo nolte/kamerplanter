@@ -8,6 +8,7 @@ import GridLayout, {
   useContainerWidth,
   verticalCompactor,
   type Layout,
+  type LayoutItem,
   type ResizeHandleAxis,
 } from 'react-grid-layout';
 import { absoluteStrategy, transformStrategy } from 'react-grid-layout/core';
@@ -25,6 +26,7 @@ import {
   EDIT_GRID_ROW_HEIGHT as ROW_HEIGHT,
   RESIZE_HANDLE_MARGIN_TOP,
   RESIZE_HANDLE_SIZE,
+  WIDGET_DRAG_CANCEL_CLASS,
 } from '@/lib/dashboardEditGridGeometry';
 import { useContentRowFloors } from '@/hooks/useContentRowFloors';
 import type { DashboardLayout, DashboardWidgetInstance, WidgetPlacement } from '@/api/types';
@@ -106,7 +108,14 @@ export default function DashboardEditGrid({
   );
   const dragConfig = useMemo(
     // `threshold: 0` starts the drag on pointer-down; the library default is 3px.
-    () => ({ enabled: draggable, handle: '.widget-drag-handle', threshold: 0 }),
+    // `cancel` exempts the kebab, which sits inside the handle: a drag start
+    // swallows the touch, and the tile menu would never open on a tablet (#3362).
+    () => ({
+      enabled: draggable,
+      handle: '.widget-drag-handle',
+      cancel: `.${WIDGET_DRAG_CANCEL_CLASS}`,
+      threshold: 0,
+    }),
     [draggable],
   );
   const resizeConfig = useMemo(
@@ -191,7 +200,22 @@ export default function DashboardEditGrid({
     [placements, byId],
   );
 
-  const handleChange = (next: Layout) => {
+  const handleChange = (next: Layout, before: LayoutItem | null, after: LayoutItem | null) => {
+    // With `threshold: 0` a plain click on a tile is a drag that goes nowhere.
+    // The grid still reports its layout — whose `y` values are the rendered,
+    // content-driven rows, not the stored ones — so comparing that report with
+    // the stored placements would take the click for a change. The gesture's
+    // own item says whether anything moved or was resized.
+    if (
+      before !== null &&
+      after !== null &&
+      before.x === after.x &&
+      before.y === after.y &&
+      before.w === after.w &&
+      before.h === after.h
+    ) {
+      return;
+    }
     // Persist the *stored* `h`, not the rendered one. The rendered `h` is
     // content-driven and row-equalised (see gridLayout above), so writing it back
     // would let a short tile inherit a tall neighbour's height and creep upward on
