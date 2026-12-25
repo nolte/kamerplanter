@@ -91,7 +91,7 @@ Self-consistency (k=2) diverged on the core motivation (four readings → Q1), o
   - _dimension_: `actors` · _status_: `confirmed` · _source_: revisit decision 5
 - **R23** — Dashboards SHALL be excluded from the tenant archive, deleted on tenant erasure and when the membership ends, and included in the user's GDPR export.
   - _dimension_: `constraints` · _status_: `confirmed` · _source_: revisit decision 6
-- **R24** — The settings tab SHALL become a link "edit dashboards"; management happens only on the dashboard; F-11 precedes F-23, which then owns `dashboard-personalization.md`.
+- **R24** — The settings tab SHALL become a link "edit dashboards"; management happens only on the dashboard; F-11 precedes F-23, which then owns `dashboard-personalization.md`. *Amended 2026-12-25 (operator decisions in issue #2502): this holds from 600 px width up; below 600 px the settings section stays the place to add, remove and arrange widgets of the view it was opened from (F-23 acceptance-9), because REQ-045 §3.8 offers no edit mode there (#3360).*
   - _dimension_: `scope_boundaries` · _status_: `confirmed` · _source_: revisit decision 7
 - **R25** — An unknown or deleted `/dashboard/<d>/<v>` SHALL show the 404 page with a link to the default dashboard (UI-NFR-005 R-018).
   - _dimension_: `edge_cases` · _status_: `confirmed` · _source_: revisit decision 8

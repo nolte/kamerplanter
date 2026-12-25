@@ -709,6 +709,8 @@ F-30 setzt F-28 und F-29 voraus. Keine offene Betreiberentscheidung blockiert `r
 - **„Am Tag des Zurückholens“ (acceptance-2):** Der Kalender (UTC oder Zeitzone des Standorts) ist nicht genannt; hängt an F-28 acceptance-4.
 - **Pflanzen ohne Run** bekommen keinen Bedarfsdatensatz (`irrigation_tasks.py:95-98`) und damit keine Verschiebung; Grenze des Wertsatzes, in der Sprint-Datei unter „Out of scope“.
 - **Pflege-Widget (F-24).** Vermerk und Zurückholen im Pflege-Widget gehören in F-24, sobald es geplant wird.
+  **Nachtrag 2026-12-25:** Entschieden (Betreiber, Issue #2502) — das Pflege-Widget (F-24 `acceptance-2`) blendet regenverschobene Gießaufgaben nur aus; Vermerk und Zurückholen bleiben in der Aufgabenliste. Die Zeile oben und die gleichlautenden Sätze weiter oben in dieser Datei und im Frontmatter sind damit überholt; Description und Kriterien von F-30 sind nicht berührt.
+- **Nachtrag 2026-12-25 (R-15, Issues #1061 und #3266).** Zwei später geplante Features berühren F-30, ohne seine Kriterien zu ändern: (1) F-37 `acceptance-3` — schlummert ein Nutzer eine von F-30 verschobene Gießaufgabe, ersetzt das die Verschiebung (Betreiberentscheidung); Vermerk und Ursprungstermin entfallen, und F-30 lässt die Aufgabe bis zum Schlummer-Datum in Ruhe. (2) F-9 `acceptance-1` — auch das Abhaken in der Aufgabenliste lernt künftig das Gießintervall; die Lernsperre aus `acceptance-4` gilt dann auf jedem Weg, den Test trägt F-9. Beide landen nach F-30.
 - **Umfang.** Neun Kriterien über zwei Aufgaben-Erzeuger; eine Teilung in „Pflege-Erinnerungen“ und „Gießplan-Aufgaben“ ist möglich.
 
 **Nachtrag 2026-12-10, aus dem Abschluss von F-28 (PR #3259, `5c54324d9`); beim Start von F-30 zu klären, kein Kriterium geändert:**
