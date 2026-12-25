@@ -3,9 +3,7 @@ import secrets
 import time
 import uuid
 
-from authlib.jose import JsonWebToken
-from authlib.jose.errors import ExpiredTokenError, JoseError
-
+from app.common.jose import ExpiredTokenError, JoseError, jwt_codec
 from app.domain.models.auth import TokenPair, TokenPayload
 
 
@@ -19,7 +17,7 @@ class TokenEngine:
         # instance rejects any token whose header ``alg`` is not the configured
         # one (e.g. ``none`` / a swapped asymmetric alg), closing the
         # algorithm-confusion surface instead of trusting the token header.
-        self._jwt = JsonWebToken([algorithm])
+        self._jwt = jwt_codec([algorithm])
 
     def create_access_token(
         self,

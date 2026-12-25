@@ -2,7 +2,7 @@
   "format": 1,
   "comment": "mypy ratchet baseline for src/backend/app (#2169), written by scripts/check_mypy_ratchet.py. Do not raise a count by hand without saying why in the pull request.",
   "mypy_version": "2.4.1",
-  "total": 3360,
+  "total": 3356,
   "files": {
     "app/api/v1/activities/router.py": {
       "type-arg": 1
@@ -873,7 +873,6 @@
       "type-arg": 1
     },
     "app/domain/engines/oauth_engine.py": {
-      "import-untyped": 2,
       "operator": 6,
       "type-arg": 13
     },
@@ -924,9 +923,6 @@
     },
     "app/domain/engines/tank_engine.py": {
       "type-arg": 14
-    },
-    "app/domain/engines/token_engine.py": {
-      "import-untyped": 2
     },
     "app/domain/engines/vision_engine.py": {
       "type-arg": 1
