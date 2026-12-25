@@ -74,8 +74,8 @@ id: R-15
 title: ADR-008 — Tasks/Care/Notifications auf eine Recurrence-Engine & einen Propagationspfad konsolidieren
 detail: fine
 outcomes: [O-8]
-target_sprint: null
-mvp: false
+target_sprint: 11
+mvp: true
 status: proposed
 ```
 
@@ -97,6 +97,39 @@ Promotion coarse→fine am 2026-08-10: requirements-elicit abgeschlossen
 und in F-6..F-10 dekomponiert (feature-decompose, consistency-checked).
 Phase-0-Baseline ist computed (NFR-018 §2.1). ADR-008-Acceptance ist die
 Go/No-Go-Entscheidung dieses Outcomes. -->
+
+<!-- Betreiberentscheidung 2026-12-25: R-15 ist wieder aufgenommen (Issue #1061, Label on-hold
+entfernt) und zum MVP erklärt (roadmap-plan mvp-flip false → true; zulässig, weil mvp_status in
+project/mission.md in_progress und nicht stabilised ist). Der Absatz oben ist in einem Punkt
+überholt: ADR-008 steht seit 2026-10-15 auf Accepted
+(spec/decisions/ADR-008-task-care-notification-consolidation.md:5), und Phase 0 ist seit
+2026-09-01 erledigt. Der Konsistenzlauf vom 2026-12-25 gegen a4e1dca56 zeigt, dass F-6 bis F-10
+neu zugeschnitten werden müssen; bis dahin bleiben sie draft und target_sprint bleibt null. -->
+
+<!-- Zuschnitt 2026-12-25 (Betreiberentscheidungen in Issue #1061, dritte Runde):
+- F-6 (`recurrence-propagation-inventory-baseline`) — cancelled: alle vier Kriterien sind seit
+  2026-09-01 auf develop erfüllt, geliefert außerhalb des Lebenszyklus (kein draft → done).
+- F-7 (`unify-recurrence-engine`) — draft; „am Abschluss verankert" nur für Intervall-Regeln,
+  das iCal-Kriterium ist gestrichen; eine offene Frage blockiert ready.
+- F-8 (`unify-notification-propagation`) — draft; zugeschnitten auf Phasenübergang und adaptive
+  Anpassung.
+- F-9 (`atomic-completion-transition`) — draft; erweitert den vorhandenen Aufgaben-Abschluss
+  statt eines neuen Dienstes.
+- F-10 (`freeze-recurrence-propagation-boundaries`) — draft; nur der jetzt schaltbare Teil.
+- F-37 (`propagate-moved-due-dates`) — draft, neu: drei Stellen, die einen Termin ohne
+  Benachrichtigung verschieben oder anlegen (aus F-8 herausgelöst).
+- F-38 (`freeze-recurrence-boundary`) — draft, neu: das Wiederholungs-Gate nach F-7 (aus F-10
+  herausgelöst). Nachtrag 2026-12-25 (fünfte Runde, Issue #1061): F-38 ist storniert und in F-7 aufgegangen
+(acceptance-6, -7); F-37 hat sein Kriterium zu abhängigen Aufgaben verloren, weil die App keine
+Aufgaben-Abhängigkeiten anlegt. -->
+
+<!-- Sprint-Planung 2026-12-25 (sprint-plan, Betreiberentscheidungen in Issue #1061): target_sprint 11,
+Sprint-Dateien project/sprints/0011-benachrichtigung-folgt-dem-verschobenen-pflegetermin.md
+(F-8, F-37, F-10; verifies_sprint_value: F-8 acceptance-4) und
+project/sprints/0012-abhaken-ohne-halben-stand.md (F-9; verifies_sprint_value: F-9 acceptance-2),
+beide status planned. target_sprint nennt den ersten der beiden Sprints. Die vier Features sind nach
+drei Konsistenzläufen vom selben Tag ready; F-7 (in das F-38 aufgegangen ist) bleibt draft und ohne
+Sprint, F-6 und F-38 sind storniert. status bleibt proposed, bis ein Feature in_progress geht. -->
 
 ### R-17 — Einstellungsseite in Gruppen mit Seitennavigation umbauen
 
@@ -268,7 +301,7 @@ id: R-21
 title: Mehrere Dashboards mit Ansichten und handlungsfähige Pflege-Widgets
 detail: fine
 outcomes: [O-1, O-2]
-target_sprint: null
+target_sprint: 9
 mvp: true
 status: proposed
 ```
@@ -291,6 +324,12 @@ roadmap-plan, 2026-11-17). Anforderungs-Gate erfüllt: project/requirements/mult
 (U_gate 0.8 = τ_high, Sättigung). Erstes Release = Kern A (Dashboards/Ansichten) + B
 (Pflege-Widgets); Vorlagen in R-22, Teilen/Tenant-Default (REQ-045 Phase 2) und
 Sensor-/HA-Widgets später. -->
+
+<!-- Sprint-Planung 2026-12-25 (sprint-plan, Betreiberentscheidungen vom selben Tag in den
+Issues #2502, #2140, #1061): target_sprint 9, Sprint-Datei project/sprints/0009-eigene-dashboards-mit-ansichten-und-pflege-widgets.md
+(status planned). Features F-22, F-23, F-24 (verifies_sprint_value: F-23 acceptance-2)
+sind nach den Konsistenzläufen gegen a4e1dca56 und den Nachläufen ready. Der Wertsatz ist vom
+Betreiber freigegeben. status bleibt proposed, bis ein Feature in_progress geht. -->
 
 ## Phase 3 — Erweiterung & Intelligenz
 
@@ -369,7 +408,7 @@ id: R-23
 title: Plant Social Welle 1 — Ereignisindex und Pflanzen-Timeline
 detail: fine
 outcomes: [O-1, O-2]
-target_sprint: null
+target_sprint: 10
 mvp: true
 status: proposed
 ```
@@ -384,12 +423,18 @@ Mastodon (R-25). Grundlage: REQ-055 v1.5 §10, §11, §37 Welle 1.
 
 - [ ] F-25 — Ereignis-Recorder und Anbindungs-Inventar (`plant-event-recorder`)
 - [ ] F-26 — Nachtragen und Abgleich des Ereignisindex (`plant-event-backfill`)
-- [ ] F-27 — Timeline-Tab an der Pflanze (`plant-timeline-tab`)
+- [ ] F-27 — Verlauf-Tab an der Pflanze (`plant-timeline-tab`)
 
 <!-- Herkunft: #2140/#2141 (MT-047/MT-048) → Betreiberentscheid 2026-11-16 „mit REQ-055
 umsetzen"; roadmap-plan 2026-11-17. Anforderungs-Gate: Operator-Override 2026-11-17 —
 Grundlage ist REQ-055 v1.5 (alle offenen Punkte O-01…O-20 entschieden, Security- und
 Casual-User-Review eingearbeitet); kein project/requirements-Artefakt. -->
+
+<!-- Sprint-Planung 2026-12-25 (sprint-plan, Betreiberentscheidungen vom selben Tag in den
+Issues #2502, #2140, #1061): target_sprint 10, Sprint-Datei project/sprints/0010-verlauf-an-der-pflanze.md
+(status planned). Features F-25, F-27, F-26 in dieser Reihenfolge (verifies_sprint_value: F-27 acceptance-1)
+sind nach den Konsistenzläufen gegen a4e1dca56 und den Nachläufen ready. Der Wertsatz ist vom
+Betreiber freigegeben. status bleibt proposed, bis ein Feature in_progress geht. -->
 
 ### R-24 — Plant Social Welle 2: öffentliches Pflanzenprofil und Link
 
