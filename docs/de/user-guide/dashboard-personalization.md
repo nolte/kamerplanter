@@ -82,8 +82,10 @@ Klicke auf der Dashboard-Seite oben rechts auf **„Bearbeiten"**.
 
 Jedes Widget hat außerdem ein **Menü-Symbol (⋮)** mit denselben Aktionen wie im Einstellungen-Tab: Nach oben/unten, Größer/Kleiner, Konfigurieren, Entfernen. Dieses Menü ist die vollständige Tastaturalternative zum Ziehen mit der Maus.
 
-!!! note "Auf dem Smartphone kein Drag-and-Drop"
-    Auf kleinen Bildschirmen (unter 600 Pixel Breite) ist das Ziehen mit dem Finger deaktiviert. Nutze stattdessen das Menü-Symbol an jedem Widget oder passe die mobile Anordnung im Einstellungen-Tab an.
+!!! note "Auf dem Smartphone kein Bearbeiten-Modus"
+    Auf kleinen Bildschirmen (unter 600 Pixel Breite) gibt es den Bearbeiten-Modus nicht – der Knopf **„Bearbeiten"** fehlt dort, und ein Hinweis verweist auf die Einstellungen. Reihenfolge und Größe der Widgets änderst du auf dem Smartphone im Einstellungen-Tab, den du über das Zahnrad-Symbol **„Widgets verwalten"** erreichst.
+
+    Wird das Fenster schmaler als 600 Pixel, während du gerade bearbeitest (zum Beispiel, weil du das Gerät drehst), gehen deine Änderungen nicht verloren: Das Dashboard zeigt sie als Vorschau, und du entscheidest mit **„Speichern"** oder **„Abbrechen"**. Machst du das Fenster wieder breiter, arbeitest du dort weiter, wo du warst.
 
 ### Schritt 3: Speichern oder verwerfen
 

@@ -8996,7 +8996,9 @@
       "tablet": "Tablet",
       "mobile": "Mobil",
       "applyToAll": "Aktuelle Anordnung für alle Breakpoints übernehmen",
-      "applyToAllShort": "Für alle übernehmen"
+      "applyToAllShort": "Für alle übernehmen",
+      "phoneHint": "Reihenfolge und Größe deiner Widgets änderst du auf dem Smartphone in den Einstellungen – über „Widgets verwalten“ (Zahnrad-Symbol). Das Anordnen per Ziehen gibt es ab 600 px Bildschirmbreite.",
+      "pausedOnPhone": "Auf diesem schmalen Bildschirm kannst du das Dashboard nicht bearbeiten. Deine Änderungen sind noch nicht gespeichert: Speichere oder verwirf sie – oder mach das Fenster breiter, um weiterzuarbeiten."
     },
     "config": {
       "title": "{{widget}} konfigurieren",

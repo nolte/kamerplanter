@@ -204,7 +204,7 @@ export default function DashboardEditGrid({
   return (
     <Box data-testid="dashboard-edit-grid">
       <GlobalStyles
-        styles={{
+        styles={(theme) => ({
           // U-006 / R-011 (#3352) — enlarge the resize-handle touch target to
           // ≥48px. Every handle selector below carries the `.react-grid-layout` root
           // class in front of the library's own selector, so it is strictly more
@@ -222,6 +222,19 @@ export default function DashboardEditGrid({
             height: `${RESIZE_HANDLE_SIZE}px`,
             padding: 0,
             backgroundImage: 'none',
+            // #3359 — the library hides the handle (`opacity: 0`) and shows it on
+            // `:hover` / `:focus` only. A touch tablet has no hover and the handle
+            // is not focusable (U-001), so there it never appeared. In edit mode
+            // the glyph is always visible; this component is mounted in edit mode
+            // only. `color` feeds the glyph below.
+            opacity: 1,
+            color: theme.palette.text.secondary,
+          },
+          // #3359 — the library draws the chevron in a fixed `rgba(0, 0, 0, 0.4)`,
+          // which disappears on a dark surface. It follows the theme's secondary
+          // text colour instead, in both colour schemes.
+          [`${GRID_HANDLE_SELECTOR}::after`]: {
+            borderColor: 'currentColor',
           },
           // DASH-1 (#487) — the library positions the east handle at
           // `top: 50%; margin-top: -10px` (calibrated for its 20px handle) and
@@ -255,7 +268,7 @@ export default function DashboardEditGrid({
             '.react-grid-item.cssTransforms': { transition: 'none !important' },
             '.react-grid-item': { transition: 'none !important' },
           },
-        }}
+        })}
       />
       <GridLayout
         innerRef={containerRef}

@@ -11,6 +11,8 @@ import Alert from '@mui/material/Alert';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Skeleton from '@mui/material/Skeleton';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { useTheme } from '@mui/material/styles';
 import { visuallyHidden } from '@mui/utils';
 import EditIcon from '@mui/icons-material/Edit';
 import CloseIcon from '@mui/icons-material/Close';
@@ -20,6 +22,7 @@ import TabletIcon from '@mui/icons-material/Tablet';
 import SmartphoneIcon from '@mui/icons-material/Smartphone';
 import DashboardCustomizeIcon from '@mui/icons-material/DashboardCustomize';
 import LoadingStatus from '@/components/common/LoadingStatus';
+import UnsavedChangesGuard from '@/components/form/UnsavedChangesGuard';
 import PageTitle from '@/components/layout/PageTitle';
 import { kamiStateDashboardWelcome } from '@/assets/brand/illustrations';
 import DashboardReadonlyGrid from '@/components/dashboard/DashboardReadonlyGrid';
@@ -31,6 +34,7 @@ import { useDashboardLayout } from '@/hooks/useDashboardLayout';
 import { useRequestLanguage } from '@/hooks/useRequestLanguage';
 import {
   dashboardWidgetCatalog,
+  GRID_COLS_BY_BREAKPOINT,
   placementsForBreakpoint,
   type WidgetKey,
 } from '@/config/dashboardWidgetCatalog';
@@ -39,6 +43,7 @@ import {
   resizeWidget,
   removeWidget,
   setBreakpointPlacements,
+  deriveBreakpointPlacements,
   copyPlacementsToAllBreakpoints,
   setWidgetConfig,
   sortByReadingOrder,
@@ -89,7 +94,14 @@ export default function DashboardPage() {
   // with different durations, and the widget placeholders wait for this one.
   const aggregatedLoading = useAppSelector((s) => s.dashboard.aggregatedLoading);
 
+  // REQ-045 §3.8 / UI-NFR-001 — below 600px the edit grid cannot work: its tiles
+  // get narrower than the 48px resize handle and dragging is off anyway (#3360).
+  const theme = useTheme();
+  const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
+
   const [editMode, setEditMode] = useState(false);
+  // Whether the working copy differs from what `enterEdit` cloned.
+  const [dirty, setDirty] = useState(false);
   const [breakpoint, setBreakpoint] = useState<Breakpoint>('lg');
   const [working, setWorking] = useState<DashboardLayout | null>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -110,24 +122,43 @@ export default function DashboardPage() {
     if (activeWidgetKeys.length) void dispatch(fetchAggregated(activeWidgetKeys));
   }, [dispatch, activeWidgetKeys.join(','), requestLanguage]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // #3360 — an edit session that is open when the viewport drops below 600px
+  // (a rotated phone, a narrowed window). Without unsaved changes it simply
+  // ends, here during render, so no frame shows an edit surface on a phone.
+  // With unsaved changes it is *paused* instead: the working copy stays, the
+  // grid falls back to the read-only preview of it, and Save / Cancel remain —
+  // the user decides, nothing is written or dropped on their behalf. An open
+  // config dialog keeps the session too: its Save stages into the working
+  // copy, and must not turn into an immediate write because the window shrank.
+  if (editMode && isPhone && !dirty && configTarget === null) {
+    setEditMode(false);
+    setWorking(null);
+  }
+  const gridEditable = editMode && !isPhone;
+  const editPaused = editMode && isPhone && dirty;
+
   const effectiveLayout = editMode && working ? working : layout;
 
   const enterEdit = () => {
     setWorking(structuredClone(layout));
+    setDirty(false);
     setEditMode(true);
   };
   const cancelEdit = () => {
     setEditMode(false);
     setWorking(null);
+    setDirty(false);
   };
   const saveEdit = () => {
     if (working) persist(working);
     setEditMode(false);
     setWorking(null);
+    setDirty(false);
   };
 
   const mutate = (next: DashboardLayout, announce?: string) => {
     setWorking(next);
+    setDirty(true);
     if (announce) setAnnouncement(announce);
   };
 
@@ -177,14 +208,31 @@ export default function DashboardPage() {
   };
 
   const handleGridChange = (placements: WidgetPlacement[]) => {
-    mutate(setBreakpointPlacements(working ?? layout, breakpoint, placements));
+    const base = working ?? layout;
+    // react-grid-layout reports a drag stop for a plain click on a tile too.
+    // Placements equal to what the grid was handed are no change: they must not
+    // mark the session dirty, or a mere click would pause it on a phone (#3360).
+    const shown = new Map(
+      deriveBreakpointPlacements(base, breakpoint, GRID_COLS_BY_BREAKPOINT[breakpoint]).map((p) => [
+        p.instance_id,
+        p,
+      ]),
+    );
+    const unchanged =
+      placements.length === shown.size &&
+      placements.every((p) => {
+        const s = shown.get(p.instance_id);
+        return s !== undefined && s.x === p.x && s.y === p.y && s.w === p.w && s.h === p.h;
+      });
+    if (unchanged) return;
+    mutate(setBreakpointPlacements(base, breakpoint, placements));
   };
 
   const handleConfigSave = (config: Record<string, unknown>) => {
     if (!configTarget) return;
     const base = working ?? layout;
     const next = setWidgetConfig(base, configTarget.instance_id, config);
-    if (editMode) setWorking(next);
+    if (editMode) mutate(next);
     else persist(next);
   };
 
@@ -197,6 +245,12 @@ export default function DashboardPage() {
 
   return (
     <Box data-testid="dashboard-page">
+      {/*
+        #3360 — the paused preview is the read-only grid, whose tiles are links
+        again (#439). Leaving the page through one of them, or through the gear
+        the phone hint points to, would drop the working copy without a word.
+      */}
+      <UnsavedChangesGuard dirty={editPaused} />
       <Box
         sx={{
           display: 'flex',
@@ -208,7 +262,7 @@ export default function DashboardPage() {
       >
         <PageTitle title={t('pages.dashboard.title')} />
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          {editMode && (
+          {gridEditable && (
             <ToggleButtonGroup
               size="small"
               exclusive
@@ -239,7 +293,7 @@ export default function DashboardPage() {
               </ToggleButton>
             </ToggleButtonGroup>
           )}
-          {editMode && (
+          {gridEditable && (
             <Tooltip title={t('dashboard.edit.applyToAll')}>
               <Button
                 size="small"
@@ -282,20 +336,41 @@ export default function DashboardPage() {
               </Button>
             </>
           ) : (
-            <Button
-              variant="outlined"
-              startIcon={<EditIcon />}
-              onClick={enterEdit}
-              sx={{ minHeight: 48 }}
-              data-testid="dashboard-edit-toggle"
-            >
-              {t('dashboard.edit.enter')}
-            </Button>
+            // #3360 — not offered below 600px; the hint below says where to go.
+            !isPhone && (
+              <Button
+                variant="outlined"
+                startIcon={<EditIcon />}
+                onClick={enterEdit}
+                sx={{ minHeight: 48 }}
+                data-testid="dashboard-edit-toggle"
+              >
+                {t('dashboard.edit.enter')}
+              </Button>
+            )
           )}
         </Stack>
       </Box>
 
-      {!editMode && !hintDismissed && (
+      {!editMode && isPhone && (
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          sx={{ mb: 2 }}
+          data-testid="dashboard-edit-phone-hint"
+        >
+          {t('dashboard.edit.phoneHint')}
+        </Typography>
+      )}
+
+      {editPaused && (
+        <Alert severity="warning" sx={{ mb: 2 }} data-testid="dashboard-edit-paused">
+          {t('dashboard.edit.pausedOnPhone')}
+        </Alert>
+      )}
+
+      {/* The first-use coachmark advertises "Edit"; the phone hint replaces it. */}
+      {!editMode && !isPhone && !hintDismissed && (
         <Alert
           severity="info"
           action={
@@ -385,7 +460,7 @@ export default function DashboardPage() {
             purpose; see the note in `DashboardDataContext`.
           */}
           <DashboardLoadingAnnouncement />
-          {editMode ? (
+          {gridEditable ? (
             <Suspense fallback={<Skeleton variant="rounded" height={400} />}>
               <DashboardEditGrid
                 layout={effectiveLayout}
