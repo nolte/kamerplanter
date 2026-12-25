@@ -20,7 +20,7 @@ import structlog
 
 from app.common.enums import AuthProviderType, OidcProviderType
 from app.common.exceptions import ValidationError
-from app.common.jose import JoseError, Jwk, JwkSet, import_jwk, jwk_set, jwt_codec
+from app.common.jose import JoseError, JwkSet, import_jwk, jwk_set, jwt_codec
 from app.common.url_safety import https_endpoint_problem, validate_oidc_fetch_url
 from app.domain.engines import jwks_cache
 from app.domain.engines.jwks_cache import JwksFetchError
@@ -368,7 +368,7 @@ def _import_key_set(document: Any) -> tuple[JwkSet, int]:
     entries = document.get("keys") if isinstance(document, dict) else None
     if not isinstance(entries, list):
         raise ValueError("The JWKS document has no key list.")
-    keys: list[Jwk] = []
+    keys = []
     skipped = 0
     for entry in entries:
         try:
