@@ -478,7 +478,7 @@ These variables control the background task that, after every successful weather
 
 | Variable | Default | Required | Description |
 |----------|---------|---------|-------------|
-| `IRRIGATION_DEMAND_ENABLED` | `true` | No | Dedicated kill switch for the `compute_irrigation_demand` task, which runs after every successful weather fetch (see `WEATHER_FETCH_INTERVAL_HOURS`) and additionally daily at 06:40 UTC, independent of the general `WEATHER_ENABLED` — both must be active for the task to run. |
+| `IRRIGATION_DEMAND_ENABLED` | `true` | No | Dedicated kill switch for the `compute_irrigation_demand` task, which runs after every successful weather fetch (see `WEATHER_FETCH_INTERVAL_HOURS`) and additionally daily at 06:40 UTC and in the morning before the care reminders are sent (from 06:05 UTC), independent of the general `WEATHER_ENABLED` — both must be active for the task to run. |
 | `IRRIGATION_DEMAND_HORIZON_DAYS` | `3` | No | Number of following days the soil-water balance calculates ahead after the current day (range 0 to 14). `0` switches the look-ahead off. Only affects locations with a soil store; locations that use the daily balance get no following days. The 3 is a configuration value, not an agronomic one. End-user behaviour: [Watering Log: Soil-Water Balance](../user-guide/watering-log.md#soil-water-balance). |
 | `IRRIGATION_ROOT_ZONE_DEPTH_MM` | `300.0` | No | Has no effect on the soil-water balance: the value still exists in the settings but the calculation no longer reads it. The root depth comes from the species (at most 30 cm), see [Watering Log: Soil-Water Balance](../user-guide/watering-log.md#soil-water-balance). |
 

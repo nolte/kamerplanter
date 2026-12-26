@@ -289,7 +289,7 @@ Vortags.
 - [F-36](../features/species-kc-plant-type-stage.md) — status: done
 - [F-29](../features/soil-water-balance.md) — status: done
 - [F-31](../features/water-balance-widget.md) — status: done
-- [F-30](../features/rain-deferred-watering-reminder.md) — status: ready
+- [F-30](../features/rain-deferred-watering-reminder.md) — status: in_progress (Pflege-Erinnerungen umgesetzt am 2026-12-26; `acceptance-8` offen, wartet auf eine Betreiberentscheidung)
 
 ## Out of scope
 

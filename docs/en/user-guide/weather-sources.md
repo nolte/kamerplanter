@@ -77,8 +77,7 @@ The two fields in the **Precipitation & Wind** group each expect a helper in Hom
 - **`device_class`:** If the helper does not have the `device_class` `precipitation` in Home Assistant, Kamerplanter does **not** refuse it but only shows a note. Then check that the helper really delivers a rain total in millimetres.
 - **No grant:** Kamerplanter only reads Home Assistant entities the platform admin has released for your garden. If the grant is missing — for example after importing a garden — the mapping is kept, the source shows **Grant missing** and no rain is read. Once the grant is given, the mapping takes effect without mapping it again.
 
-!!! warning "Not yet implemented"
-    A later extension will have Kamerplanter trigger the morning read of "Rain yesterday" automatically before the care tasks are sent. Until then the previous day will keep the value the previous day's last fetch read. You can already set up the mapping now.
+Every morning, shortly before the reminders for due care tasks are sent, Kamerplanter reads both helpers once more. If the measured rain covers the demand, the watering reminder is [postponed](care-reminders.md#giess-erinnerung-nach-regen). Without "Rain yesterday", the previous day counts with the value its last fetch read.
 
 ### Step 4: Test the Source {#test-the-source}
 

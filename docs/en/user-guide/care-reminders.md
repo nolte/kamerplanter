@@ -50,6 +50,23 @@ This requires the **Auto-create watering tasks** switch to be enabled in the car
 !!! note "Changed behaviour"
     Up to this version the chain ended here: the follow-up task was not created and only appeared with the nightly planning run. For the rest of that day no open watering task was left in the queue — most noticeably when completing the task straight from the task queue. The care card itself was unaffected, as it follows the timestamp of your last confirmation. <!-- REQ-022 -->
 
+### Watering Reminder After Rain {#giess-erinnerung-nach-regen}
+
+For plants in a planting run at an outdoor, greenhouse or balcony site with GPS coordinates, Kamerplanter checks whether the soil needs water at all (see [Watering Log: Soil-Water Balance](watering-log.md#soil-water-balance)). If it does not, the due watering reminder is **postponed**:
+
+- **To when:** to the first day on which the soil needs water again. If Kamerplanter does not know the soil's storage capacity, or that day is further away, it is the next day, and the check is repeated then.
+- **What counts:** rain measured by your [rain gauge](weather-sources.md) and watering you have confirmed. **Forecast rain postpones nothing.** Rain only counts where it reaches the soil, so not in a greenhouse.
+- **What you see:** the task overview shows the reason on the reminder, for example "Postponed: 12 mm of rain on 06/14/2026, rain gauge" or "Postponed: soil still moist enough".
+- **Bring back:** if you want to water anyway, choose **Bring back**. The reminder is due on its original date again, and Kamerplanter does not postpone it a second time that day (UTC). A due date you enter yourself also stays in place for that day.
+
+Adaptive learning is not affected: an interval that became longer because of the postponement does not change your watering interval.
+
+!!! info "Rain after the morning reminder"
+    Kamerplanter checks in the morning before the reminders are sent and after every weather fetch. If it only rains after that, you have already received the day's reminder; in the task overview it is postponed after the next fetch.
+
+!!! warning "Not yet implemented"
+    Watering tasks created from a planting run's watering schedule will be postponed as well later on. Until then they stay due after rain.
+
 ### A Confirmation Only Closes Due Care Tasks
 
 A confirmation only ever closes a care task that is due **today or earlier**. A follow-up task already scheduled for a later day stays open and only becomes due on its own date.
@@ -109,7 +126,7 @@ Automatically created care tasks start with priority "Medium"; if a reminder is 
 The most common reason for a "missing" reminder is one of the following:
 
 - **Active watering schedule**: If the plant already has an active automatic watering schedule via a planting run, Kamerplanter suppresses additional manual watering and fertilizing reminders for that plant.
-- **Irrigation demand already covered (rain)**: For outdoor and greenhouse sites with stored GPS coordinates, Kamerplanter calculates the daily irrigation demand from evapotranspiration (**ET₀** for short) minus the rain that counts at the location; where the soil has a known storage capacity, Kamerplanter keeps a soil-water store over several days for this (see [Watering Log: Soil-Water Balance](watering-log.md#soil-water-balance)). If the remaining demand for the day is 0, the watering reminder is skipped — regardless of the otherwise calculated interval. See [Watering Log: Suggested Watering Volume](watering-log.md#suggested-watering-volume) for details on the calculation.
+- **Soil still moist enough**: If it has rained or you have already watered, Kamerplanter postpones the watering reminder — see [Watering Reminder After Rain](#giess-erinnerung-nach-regen).
 - **Nutrient plan requirement**: Fertilizing reminders only occur if a nutrient plan is assigned to the plant — regardless of care style.
 - **Dormant phase**: If the plant is in a dormant phase (winter dormancy, senescence, hardening-off, acclimatization, repotting recovery), all reminders except pest check are suppressed.
 - **Active months**: If the current month is outside the care style's active months (e.g. November–February for most houseplants), no fertilizing reminder is generated.

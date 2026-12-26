@@ -481,7 +481,7 @@ Diese Variablen steuern den Hintergrund-Task, der nach jedem erfolgreichen Wette
 
 | Variable | Standard | Pflicht | Beschreibung |
 |----------|---------|---------|-------------|
-| `IRRIGATION_DEMAND_ENABLED` | `true` | Nein | Eigener Kill-Switch für den `compute_irrigation_demand`-Task, der nach jedem erfolgreichen Wetterabruf (siehe `WEATHER_FETCH_INTERVAL_HOURS`) und zusätzlich täglich um 06:40 Uhr UTC läuft, unabhängig vom allgemeinen `WEATHER_ENABLED` — beide müssen aktiv sein, damit der Task läuft. |
+| `IRRIGATION_DEMAND_ENABLED` | `true` | Nein | Eigener Kill-Switch für den `compute_irrigation_demand`-Task, der nach jedem erfolgreichen Wetterabruf (siehe `WEATHER_FETCH_INTERVAL_HOURS`) und zusätzlich täglich um 06:40 Uhr UTC sowie morgens vor dem Versand der Pflegeerinnerungen (ab 06:05 Uhr UTC) läuft, unabhängig vom allgemeinen `WEATHER_ENABLED` — beide müssen aktiv sein, damit der Task läuft. |
 | `IRRIGATION_DEMAND_HORIZON_DAYS` | `3` | Nein | Zahl der Folgetage, die die Bodenwasser-Bilanz nach dem laufenden Tag vorausrechnet (Bereich 0 bis 14). `0` schaltet die Vorausrechnung ab. Wirkt nur an Orten mit Bodenspeicher; Orte, die mit der Tagesbilanz rechnen, bekommen keine Folgetage. Die 3 ist ein Konfigurationswert, kein agronomischer Wert. Verhalten für Endnutzer: [Gießprotokoll: Bodenwasser-Bilanz](../user-guide/watering-log.md#bodenwasser-bilanz). |
 | `IRRIGATION_ROOT_ZONE_DEPTH_MM` | `300.0` | Nein | Ohne Wirkung auf die Bodenwasser-Bilanz: Der Wert ist in den Einstellungen noch vorhanden, wird aber von der Berechnung nicht mehr gelesen. Die Wurzeltiefe kommt aus der Art (höchstens 30 cm), siehe [Gießprotokoll: Bodenwasser-Bilanz](../user-guide/watering-log.md#bodenwasser-bilanz). |
 
