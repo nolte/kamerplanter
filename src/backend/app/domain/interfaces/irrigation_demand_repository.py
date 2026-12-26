@@ -32,6 +32,13 @@ class IIrrigationDemandRepository(ABC):
         """
 
     @abstractmethod
+    def list_for_site_from(self, site_key: str, *, tenant_key: str, from_day: date) -> list[IrrigationDemand]:
+        """Every record of the site dated *from_day* or later, look-ahead days included, by run and then by day.
+
+        Bounded by the data model: one record per run and day, and no day beyond the look-ahead horizon.
+        """
+
+    @abstractmethod
     def delete_stale_lookahead(
         self, site_key: str, run_key: str, tenant_key: str, *, keep_from: date, keep_to: date
     ) -> int:

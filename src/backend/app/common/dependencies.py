@@ -285,6 +285,7 @@ if TYPE_CHECKING:
     from app.domain.services.task_entity_guard import TaskEntityGuard
     from app.domain.services.tenant_export_service import TenantExportService
     from app.domain.services.user_preference_service import UserPreferenceService
+    from app.domain.services.water_balance_service import WaterBalanceService
     from app.domain.services.weather_fetch_service import WeatherFetchService
     from app.domain.services.weather_settings_service import EffectiveWeatherSettings, WeatherSettingsService
     from app.domain.services.weather_source_service import WeatherSourceService
@@ -2263,6 +2264,19 @@ def get_weather_source_service() -> WeatherSourceService:
         climate_normal_repo=get_climate_normal_repo(),
         # MT-015 (#2112): HA weather entities must be granted to the site's tenant.
         ha_entity_grants=get_ha_entity_grant_service(),
+    )
+
+
+def get_water_balance_service() -> WaterBalanceService:
+    """REQ-037 — read side of the irrigation demand for the site detail page."""
+    from app.domain.services.water_balance_service import WaterBalanceService
+
+    return WaterBalanceService(
+        demand_repo=get_irrigation_demand_repo(),
+        run_repo=get_planting_run_repo(),
+        site_repo=get_site_repo(),
+        weather_forecast_repo=get_weather_forecast_repo(),
+        weather_sources=get_weather_source_service(),
     )
 
 

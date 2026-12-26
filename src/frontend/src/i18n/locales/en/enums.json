@@ -1090,6 +1090,25 @@
       "weather_entity": "Single weather entity",
       "sensor_mapping": "Individual sensors"
     },
+    "etMethod": {
+      "fao56_penman_monteith": "Penman-Monteith",
+      "hargreaves": "Hargreaves"
+    },
+    "etQuality": {
+      "high": "High quality",
+      "medium": "Medium quality",
+      "low": "Low quality"
+    },
+    "etQualityHint": {
+      "high": "Computed with temperature, humidity, wind and solar radiation.",
+      "medium": "Estimated because not all weather values are available.",
+      "low": "Rough estimate: there is no complete forecast for this day."
+    },
+    "waterBalanceFallbackReason": {
+      "vessel": "You only see today here: Kamerplanter keeps no water store for containers, pots and tents, so there is no store level and there are no following days.",
+      "soilless": "You only see today here: in soilless culture no soil stores the water, so there is no store level and there are no following days.",
+      "no_capacity": "You only see today here: it is not known how much water the soil stores. Enter a soil texture on the area, or have the lead set a default on the site, and the store level and following days will appear."
+    },
     "weatherDataKind": {
       "forecast": "Forecast",
       "observed": "Current",

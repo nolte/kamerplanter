@@ -6938,6 +6938,70 @@ export interface SiteClimateResponse {
   normals: ClimateNormal[];
 }
 
+// ── REQ-037 §4 Wasserbilanz ─────────────────────────────────────────
+
+export type EtMethod = 'fao56_penman_monteith' | 'hargreaves';
+export type EtQuality = 'high' | 'medium' | 'low';
+export type WaterBalanceTier = 'substrate_volume' | 'soil_texture' | 'site_default' | 'fallback';
+export type WaterBalanceFallbackReason = 'vessel' | 'soilless' | 'no_capacity';
+export type RainOrigin = 'measured' | 'forecast' | 'gap';
+
+/** One rain amount that went into a day's balance, uncut; `credited` = rain counts at the run's location. */
+export interface WaterBalanceRainInput {
+  day: string;
+  amount_mm: number;
+  origin: RainOrigin;
+  credited: boolean;
+}
+
+/** The balance of one run on one (UTC) day; both store levels are `null` for a location without a store. */
+export interface WaterBalanceDay {
+  demand_date: string;
+  is_lookahead: boolean;
+  et0_mm: number;
+  etc_mm: number;
+  et_method: EtMethod;
+  quality: EtQuality;
+  rain_inputs: WaterBalanceRainInput[];
+  store_start_mm: number | null;
+  store_end_mm: number | null;
+  net_demand_mm: number;
+  recommended_volume_liters: number;
+  computed_at: string | null;
+}
+
+/** The balance of one planting run: today first, then the following days of the look-ahead. */
+export interface RunWaterBalance {
+  run_key: string;
+  run_name: string;
+  run_status: PlantingRunStatus;
+  location_key: string | null;
+  location_name: string | null;
+  balance_tier: WaterBalanceTier | null;
+  fallback_reason: WaterBalanceFallbackReason | null;
+  capacity_mm: number | null;
+  days: WaterBalanceDay[];
+}
+
+/** Measured and forecast rain of the site's last completed local day; a missing value is `null`. */
+export interface PreviousDayRain {
+  day: string;
+  measured_mm: number | null;
+  measured_source: string | null;
+  forecast_mm: number | null;
+  forecast_source: string | null;
+  forecast_fetched_at: string | null;
+}
+
+/** `GET /sites/{siteKey}/water-balance`. `runs` is empty when no run has a demand record of today. */
+export interface SiteWaterBalanceResponse {
+  site_key: string;
+  timezone: string;
+  today: string;
+  runs: RunWaterBalance[];
+  previous_day: PreviousDayRain;
+}
+
 /** One HA entity offered by the HA entity pickers. */
 export interface HaEntityItem {
   entity_id: string;

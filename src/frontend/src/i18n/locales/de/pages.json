@@ -1880,6 +1880,36 @@
       "zehrerMedium": "Mittelzehrer: mittlerer Nährstoffbedarf (z. B. Zwiebeln, Möhren, Salat).",
       "zehrerLight": "Schwachzehrer: geringer Nährstoffbedarf (z. B. Kräuter, Hülsenfrüchte)."
     },
+    "irrigation": {
+      "waterBalance": {
+        "title": "Wasserbilanz",
+        "description": "Warum Kamerplanter zum Gießen rät oder nicht: je Pflanzdurchlauf, was heute verdunstet, was geregnet hat und wie viel Wasser fehlt – und, wo der Boden Wasser speichert, die nächsten Tage dazu.",
+        "loading": "Wasserbilanz wird geladen",
+        "loadError": "Die Wasserbilanz konnte gerade nicht geladen werden.",
+        "emptyTitle": "Noch keine Wasserbilanz für heute",
+        "empty": "Die Bilanz entsteht nach jedem Wetterabruf, spätestens morgens. Dafür braucht der Standort GPS-Koordinaten, Wetterdaten und mindestens einen Pflanzdurchlauf an einem seiner Bereiche.",
+        "today": "Heute, {{date}}",
+        "et0": "Verdunstung (ET₀)",
+        "etc": "Pflanzenbedarf (ETc)",
+        "rain": "Niederschlag",
+        "rainOnDay": "Niederschlag am {{date}}",
+        "rainNoValue": "kein Wetterwert, mit 0 mm gerechnet",
+        "rainUnknown": "keine Angabe",
+        "notCredited": "nicht angerechnet",
+        "notCreditedHint": "Regen zählt an diesem Ort nicht, zum Beispiel unter Glas oder Dach. Die Leitung kann das am Bereich umstellen.",
+        "store": "Speicherstand am Tagesende",
+        "storeValue": "{{level}} von {{capacity}} mm",
+        "netDemand": "Netto-Gießbedarf",
+        "netDemandValue": "{{mm}} mm · {{liters}} l",
+        "method": "Berechnung",
+        "completedRun": "abgeschlossen",
+        "showCompleted_one": "{{count}} abgeschlossenen Durchlauf anzeigen",
+        "showCompleted_other": "{{count}} abgeschlossene Durchläufe anzeigen",
+        "hideCompleted": "Abgeschlossene Durchläufe ausblenden",
+        "divergenceTitle": "Gestern kam es anders als vorhergesagt",
+        "divergence": "Am {{day}} wurden {{measured}} mm Regen gemessen, vorhergesagt waren {{forecast}} mm (Vorhersage abgerufen am {{fetchedAt}}, Ortszeit des Standorts). Kamerplanter korrigiert keinen der beiden Werte. Prüfe bei Zweifeln deinen Regenmesser."
+      }
+    },
     "siteDetail": {
       "climate": {
         "title": "Klima am Standort",

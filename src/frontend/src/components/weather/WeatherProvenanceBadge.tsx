@@ -19,7 +19,8 @@ const DATA_KIND_COLOR: Record<string, ChipProps['color']> = {
 };
 
 interface Props {
-  source: string;
+  /** Registry key of the source; without it only the `data_kind` chip is shown. */
+  source?: string;
   dataKind: string;
   isCurrentConditions?: boolean;
   size?: ChipProps['size'];
@@ -39,12 +40,14 @@ export default function WeatherProvenanceBadge({
 
   return (
     <Box sx={{ display: 'inline-flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap' }}>
-      <Chip
-        label={t(`enums.weatherSource.${source}`, { defaultValue: source })}
-        size={size}
-        variant="outlined"
-        color="default"
-      />
+      {source && (
+        <Chip
+          label={t(`enums.weatherSource.${source}`, { defaultValue: source })}
+          size={size}
+          variant="outlined"
+          color="default"
+        />
+      )}
       <Tooltip title={t(`enums.weatherDataKindHint.${kindKey}`, { defaultValue: '' })} arrow enterDelay={300}>
         <Chip
           label={t(`enums.weatherDataKind.${kindKey}`, { defaultValue: kindKey })}

@@ -401,6 +401,23 @@ export const handlers = [
   http.get('/api/v1/sites', () => {
     return HttpResponse.json(mockSites);
   }),
+  // REQ-037 §4: a site without a demand record — the widget's empty state.
+  http.get('/api/v1/t/:tenant/sites/:key/water-balance', ({ params }) =>
+    HttpResponse.json({
+      site_key: params.key,
+      timezone: 'UTC',
+      today: '2024-01-02',
+      runs: [],
+      previous_day: {
+        day: '2024-01-01',
+        measured_mm: null,
+        measured_source: null,
+        forecast_mm: null,
+        forecast_source: null,
+        forecast_fetched_at: null,
+      },
+    }),
+  ),
   http.get('/api/v1/t/:tenant/sites/:key', ({ params }) => {
     const site = mockSites.find((s) => s.key === params.key);
     if (!site) return HttpResponse.json({ error_id: 'err_1', error_code: 'ENTITY_NOT_FOUND', message: 'Not found', details: [], timestamp: '', path: '', method: '' }, { status: 404 });
