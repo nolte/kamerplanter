@@ -1,39 +1,56 @@
 ---
 id: F-7
 title: Jede Wiederholung durch die eine RecurrenceEngine — abschluss-verankert
-status: draft
+status: ready
 roadmap_item: R-15
-sprint: null
+sprint: 13
 created: 2026-08-10
 ended: null
-verifies_sprint_value: null
+verifies_sprint_value: acceptance-1
 consistency_check:
-  performed_at: 2026-12-25
-  agent_version: feature-consistency-reviewer@a4e1dca56
+  performed_at: 2026-12-26
+  agent_version: feature-consistency-reviewer@5db593b53
   findings:
-    - kind: drift
-      target: src/backend/app/domain/engines/recurrence_engine.py:42
+    - kind: overlap
+      target: F-9
       resolution: proceed
-      evidence: "yearly_rule_on pinnt Monat und Tag, 'so a task completed late still falls due on the same day next year instead of drifting with its completion' (:45-47), genutzt in task_service.py:1175 (REQ-053 GP-FR-087). acceptance-3 und R5 verlangten 'einheitlich abschluss-verankert'."
-      rationale: "Aufgelöst durch Betreiberentscheidung 2026-12-25: acceptance-3 gilt nur für Intervall-Regeln; jährliche Regeln bleiben am Kalendertag."
-    - kind: drift
-      target: src/backend/app/domain/services/ical_generator.py:62
-      resolution: proceed
-      evidence: "Unter src/backend/app trägt keine *ical*/*calendar*-Datei eine RRULE-Ausgabe (einziger Treffer ist ein Kommentar); 'exportierte RRULE-Serien behalten ihre Form' zertifiziert nichts."
-      rationale: "Aufgelöst durch Betreiberentscheidung 2026-12-25: acceptance-4 gestrichen."
-    - kind: drift
-      target: .audits/adr-008-phase-0-inventory/2026-09-01-inventory.md:218
-      resolution: revisit-after Betreiberentscheidung, ob Poll-und-Vergleich-Kadenzen unter Grenze 1 fallen
-      evidence: "§4.3 nennt zwei Kadenzen ohne Datumsarithmetik (watering_schedule_engine.is_watering_due, actuator_control_engine._evaluate_schedule) und sagt: 'eine Entscheidung, die Phase 1 treffen muss'. Kein Kriterium von F-7 trifft sie; acceptance-1 bindet nur an die Zählung, die beide nicht sieht."
+      evidence: "atomic-completion-transition.md:88 (acceptance-4) schreibt die nächste Fälligkeit beim Abschluss abschluss-verankert über die RecurrenceEngine fort; F-7 acceptance-2/-3 treffen dieselbe Fortschreibung."
+      rationale: "Verschiedene Arbeit an derselben Stelle: F-9 Ort und Atomarität, F-7 die Rechnung. Reihenfolge F-9 vor F-7. Absatz in '## Consistency notes'."
     - kind: overlap
       target: F-30
       resolution: proceed
-      evidence: "F-30 (ready, Sprint 6) baut ein Umterminieren mit Zieldatum in _retime_care_task/_compute_care_reschedule (care_reminder_service.py:845-890, :1035-1078), denselben Funktionen, die F-7 acceptance-2 umbaut; der F-7-Reseed als Vertrag ist in F-30 als überholt gekennzeichnet (rain-deferred-watering-reminder.md:244)."
-      rationale: "Verschiedene Arbeit an derselben Stelle; Reihenfolge F-30 vor F-7. Absatz in '## Consistency notes'."
-    - kind: prior-art
-      target: spec/req/REQ-022_Pflegeerinnerungen.md:1006
+      evidence: "F-30 ist done und hat eine Wache (care_reminder_service.py:881) und einen eigenen Pfad (watering_deferral_engine.py:71-106, watering_deferral_service.py) gebaut, kein Umterminieren in _retime_care_task/_compute_care_reschedule."
+      rationale: "Die Überschneidung schrumpft auf die Paritätswache (acceptance-5). Absatz in '## Consistency notes'."
+    - kind: overlap
+      target: F-37
       resolution: proceed
-      evidence: "REQ-022 v3.0 nennt 'ein eigenes timedelta(days=interval) im Service ist ein Defekt' und verweist die Care-Vorschübe an den ADR-008-Strang (:1011). F-7 setzt eine inzwischen normierte Grenze durch."
+      evidence: "propagate-moved-due-dates.md:74 (acceptance-3) legt das Schlummer-Datum fest; F-7 acceptance-2 ersetzt die Rechnung dahinter (care_reminder_engine.py:601)."
+      rationale: "F-37 besitzt das sichtbare Verhalten, F-7 den Rechenweg; F-37 landet zuerst. Absatz in '## Consistency notes'."
+    - kind: overlap
+      target: F-10
+      resolution: proceed
+      evidence: "freeze-recurrence-propagation-boundaries.md:83, :85, :169: F-10 schaltet Grenze (b) und legt den BACKEND.md-Abschnitt an; F-7 acceptance-6/-7 schalten Grenze (a) und ergänzen einen Satz."
+      rationale: "Verschiedene Grenzen, Reihenfolge F-10 vor F-7. Absatz in '## Consistency notes'."
+    - kind: drift
+      target: src/backend/app/domain/engines/recurrence_engine.py:77
+      resolution: proceed
+      evidence: "next_occurrence(rule, after) setzt dtstart=after und liefert strikt danach (:90-99); eine Regel, deren erster Termin das Ziel selbst ist (Schlummern, Gießplan-Vorschau, erster Sukzessionssatz), kann die heutige Signatur nicht ausdrücken."
+      rationale: "Umsetzungsfrage: F-7 erweitert die Engine, die als Besitzer vom Scan ausgenommen ist. acceptance-2 ist auf die beobachtbare Form umgestellt; Eintrag in '## Risks'."
+    - kind: drift
+      target: src/backend/app/domain/services/weather_fetch_service.py:121
+      resolution: proceed
+      evidence: "_due_at rechnet 'last_success.started_at + interval - DUE_TOLERANCE'; der Scanner sieht es nicht, weil die Dauer hinter einem Namen steht."
+      rationale: "Takt eines Systemjobs, keine der in ADR-008:123-124 genannten Kadenzen; bleibt außerhalb. Absatz in '## Consistency notes'."
+    - kind: prior-art
+      target: src/backend/app/domain/engines/watering_deferral_engine.py:91
+      resolution: proceed
+      evidence: "'following_day = today + timedelta(days=1)' als Ausweichziel einer Verschiebung; REQ-022:1013: 'kein Schlummern', 'Das Intervall bleibt unberührt'."
+      rationale: "Einmaliges Umdatieren, keine Kadenz; bleibt außerhalb."
+    - kind: prior-art
+      target: spec/req/REQ-022_Pflegeerinnerungen.md:1008
+      resolution: proceed
+      evidence: "'ein eigenes timedelta(days=interval) im Service ist ein Defekt'; ebenso REQ-006:116 und ADR-008:216-219."
+      rationale: "F-7 setzt eine normierte Grenze durch."
 ---
 
 ## Description
@@ -56,8 +73,8 @@ gefundenen Nebenpfade (Inspektion, Tank) erfasst sind.
 ## Acceptance criteria
 
 - [ ] **acceptance-1** Die F-6-Zählung (a) — Next-Occurrence-Berechnungen außerhalb der `RecurrenceEngine` — steht auf null; jeder Kadenz-Pfad (inkl. Sukzession, Inspektion, Tank-Wartung) bezieht Termine aus der Engine.
-- [ ] **acceptance-2** Die Care-Engine bestimmt Intervalle (Saison/Phase/adaptiv) und drückt sie als `RRULE` aus; sie enthält keine eigene Datumsarithmetik mehr — Snooze ist eine neu geseedete Regel mit `DTSTART` = Snooze-Ziel, die dokumentierte Alt-Ausnahme ist abgelöst.
-- [ ] **acceptance-3** Die Fortschreibung von Regeln ohne BY-Teil ist einheitlich abschluss-verankert (R5 rev. 2026-08-10): ein verspäteter Abschluss verschiebt die nächste Fälligkeit (fällig Mo, erledigt Mi, Intervall 6 → Di), für Care-Reminders und generische Tasks gleichermaßen, per Test gepinnt; Regeln mit BY-Teil (Wochentag, Monatstag, jährlich) bleiben am Kalenderraster (eine spät erledigte Jahresaufgabe ist im nächsten Jahr am selben Tag fällig).
+- [ ] **acceptance-2** Die Care-Engine bestimmt Intervalle (Saison/Phase/adaptiv) und enthält keine eigene Datumsarithmetik mehr: Jedes Fälligkeitsdatum einer Pflegeerinnerung, auch nach dem Schlummern, berechnet die `RecurrenceEngine`; die dokumentierte Alt-Ausnahme ist abgelöst. Das Schlummer-Datum bleibt das nach F-37 geltende (`max(heute, Fälligkeit) + N`).
+- [ ] **acceptance-3** Die Fortschreibung von Regeln ohne BY-Teil ist einheitlich abschluss-verankert (R5 rev. 2026-08-10): ein verspäteter Abschluss verschiebt die nächste Fälligkeit (fällig Mo, erledigt Mi, Intervall 6 → Di), für Care-Reminders und generische Tasks gleichermaßen, per Test gepinnt; Regeln mit BY-Teil (Wochentag, Monatstag, jährlich) bleiben am Kalenderraster (eine spät erledigte Jahresaufgabe ist im nächsten Jahr am selben Tag fällig). Der Anker bleibt je Pfad, wie er ist: Aufgaben am Zeitpunkt des Abschlusses, Pflegeerinnerungen am Datum des Abschlusses (Betreiberentscheidung 2026-12-26).
 - ~~**acceptance-4**~~ Gestrichen am 2026-12-25 (Betreiberentscheidung): Der Kalender-Export schreibt keine RRULE, das Kriterium hätte nichts belegt. Die Nummer wird nicht neu vergeben.
 - [ ] **acceptance-5** Verhaltensparität: die bestehenden Task- und Care-Recurrence-Suiten bleiben grün; kein Nutzer sieht andere Termine als vor der Konsolidierung.
 - [ ] **acceptance-6** Der Scanner für Termin-Berechnungen (Grenze a) läuft im Zero-Threshold-Modus als Hook im bestehenden required Job `static / Static CI Tests`; ein synthetischer Verstoß (neue Datumsberechnung einer nächsten Fälligkeit außerhalb der `RecurrenceEngine`) macht den Hook rot; das Register der offenen Stellen ist entfernt (aus F-38 übernommen, 2026-12-25).
@@ -66,10 +83,10 @@ gefundenen Nebenpfade (Inspektion, Tank) erfasst sind.
 ## Test hooks
 
 - **acceptance-1** — F-6-Scanner im Count-Modus: (a) == 0; Ratchet-Test-Obsoleszenz greift — pending
-- **acceptance-2** — Unit-Tests Care-Engine (RRULE-Ausgabe; Snooze als Neuaufsetzung; kein timedelta-Vorschub) — pending
+- **acceptance-2** — Unit-Tests Care-Engine (kein timedelta-Vorschub; Schlummern über die Engine mit dem Datum aus F-37); die Bestandstests zu `calculate_due_date` bleiben grün — pending
 - **acceptance-3** — Unit-Test Anker-Semantik (Mo/Mi/6→Di) für beide Pfade; Test, dass eine Jahresregel (`yearly_rule_on`) nach spätem Abschluss am Kalendertag bleibt; Test, dass eine Regel mit `BYDAY` am Wochentag bleibt; Gegenprobe per Mutation, weil beide Hälften vorhandenes Verhalten beschreiben — pending
 - **acceptance-4** — entfällt, Kriterium am 2026-12-25 gestrichen (der Export schreibt keine RRULE) — skipped
-- **acceptance-5** — Bestehende Recurrence-Suiten (`test_task_service`-Recurrence, Care-Suiten) einschließlich der Tests zu F-30s Umterminieren mit Zieldatum — pending
+- **acceptance-5** — Bestehende Recurrence-Suiten (`test_task_service`-Recurrence, Care-Suiten) einschließlich der Suiten zu F-30 (`tests/integration/test_rain_deferral_chain.py`, `tests/unit/domain/engines/test_watering_deferral_engine.py`, `tests/unit/domain/services/test_watering_deferral_service.py`, `tests/unit/domain/services/test_watering_deferral_plan_tasks.py`, `tests/api/test_restore_deferral_api.py`) sowie der Tests von F-37 und F-9 — pending
 - **acceptance-6** — pre-commit-Hook-Lauf für `scripts/check_recurrence_boundary.py` im required Job + Selbsttest Zero-Threshold (synthetische Drift → rot); `_KNOWN_OPEN` in `src/backend/tests/unit/test_recurrence_boundary_check.py` entfernt, im selben Change wie der letzte Registereintrag — pending
 - **acceptance-7** — Review-Check des BACKEND.md-Abschnitts — pending
 
@@ -151,6 +168,66 @@ consistency_check:
 
 **Stand.** F-7 bleibt `draft`: Die Kriterien haben sich am 2026-12-25 dreimal geändert (acceptance-3, -6, -7), ein Lauf über den Endstand und ein Wertsatz für den eigenen Sprint stehen aus.
 
+### Re-run 2026-12-26
+
+Lauf von `feature-consistency-reviewer` gegen `develop` (`5db593b53`), nur lesend; kein Test, kein Scanner und kein Build ist gelaufen, Zählungen sind Hand-Nachzählungen per Suche. Auslöser: die Kriterien-Edits vom 2026-12-25, die Entscheidung vom 2026-12-26 und F-30 auf `develop`.
+
+**Verdikt: nichts blockiert `ready`**, sobald die Überschneidung mit F-9 begründet ist (dieser Abschnitt).
+
+**Register.** `_KNOWN_OPEN` (`test_recurrence_boundary_check.py:390-443`) trägt weiter 9 Einträge mit 11 Stellen, an denselben Zeilen wie am 2026-12-25. F-30 hat keine Stelle hinzugefügt und keine bewegt. Nicht belegt ist, ob der Scanner darüber hinaus eine Stelle meldet, die nur über den Funktionsnamen zählt.
+
+**Überschneidung mit F-9 (proceed).** F-9 `acceptance-4` schreibt die nächste Fälligkeit beim Abschluss über die `RecurrenceEngine` fort (`atomic-completion-transition.md:88`). Es ist verschiedene Arbeit an derselben Stelle: F-9 (Sprint 12) zieht den Folgetermin in die Transaktion und nutzt die Rechnung, die dann gilt; F-7 tauscht danach nur die Rechnung und trägt F-9s Tests in der Paritätswache. F-9 stellt die zwei Stellen in `care_reminder_engine.py:601-602` nicht um; sonst erzwänge der Obsoleszenz-Test den Registereintrag schon in Sprint 12. Zusammenlegen wäre schlechter, weil F-9 den Wertsatz seines Sprints trägt.
+
+**Überschneidung mit F-30 (proceed), berichtigt.** Der Absatz vom 2026-12-25 beschreibt den geplanten Bau. Geliefert hat F-30 kein Umterminieren in `_retime_care_task`, sondern eine Wache (`care_reminder_service.py:881`: eine verschobene Aufgabe bleibt stehen), die Übersichts-Regel (`:1801-1809`, `:1863-1864`) und einen eigenen Pfad (`watering_deferral_engine.py`, `watering_deferral_service.py`). F-7 übernimmt deshalb nichts in acceptance-2; es muss Wache und Übersichts-Regel beim Umbau erhalten (acceptance-5, Suiten dort benannt).
+
+**Überschneidung mit F-37 (proceed).** Unverändert gegenüber dem 2026-12-25; F-37 besitzt das Schlummer-Datum, F-7 den Rechenweg.
+
+**Überschneidung mit F-10 (proceed).** F-10 (Sprint 11) schaltet das Gate für Benachrichtigungs-Writes und legt den Abschnitt in `BACKEND.md` an; F-7 schaltet das Gate für Termin-Berechnungen (acceptance-6) und ergänzt einen Satz (acceptance-7). Reihenfolge F-10 vor F-7. Drei Stellen nennen noch F-10 als das Feature, das den Hook für Grenze (a) verdrahtet, und sind bei der Umsetzung zu berichtigen: `test_recurrence_boundary_check.py:497, :505`, `scripts/check_recurrence_boundary.py:118`, `.taskfiles/checks.yaml:150-151`.
+
+**Engine-Erweiterung (drift, proceed).** `next_occurrence` liefert strikt nach `after` (`recurrence_engine.py:90-99`). Drei Fälle brauchen einen ersten Termin auf dem Ziel selbst: Schlummern, die Gießplan-Vorschau (`get_next_watering_dates` liefert `from_date` mit) und der erste Sukzessionssatz (Versatz 0; `fixed_interval_rule(0)` liefert `None`). F-7 erweitert dafür die Engine. acceptance-2 nennt deshalb nicht mehr die Form „`DTSTART` = Snooze-Ziel“, sondern das beobachtbare Ergebnis.
+
+**Außerhalb der Grenze, benannt.** `weather_fetch_service.py:121` (`_due_at`) rechnet den Takt eines Systemjobs; `watering_deferral_engine.py:91` datiert einmalig um. Beide sind keine Kadenzen im Sinn von ADR-008 und bleiben außerhalb der `RecurrenceEngine`. Wer `following_day` dort umbenennt, kann den Hook aus acceptance-6 auslösen und braucht dann einen Marker wie in `ical_generator.py:60`.
+
+**Verschobene Zeilenanker.** `task_service.py:2103` → `:2135`; `:2093-2103` → `:2114-2137`; `:1175` → `:1192`. `care_reminder_service.py:2310-2348` → `:2338-2388`; `:2326-2331` → `:2354-2359`; `:2350-2360` → `:2378-2388`; `:2343-2348` → `:2371-2376`; `:845-890` → `:850-898`; `:1035-1078` → `:1044-1087`. `REQ-022:1006` → `:1008`; `:1011` → `:1015`. `REQ-006:190` → `:191`. Die älteren Absätze nennen den Stand ihres Laufs.
+
+**Testbarkeit.** acceptance-1: die Zählung ist mechanisch, „jeder Pfad bezieht Termine aus der Engine“ braucht je Pfad einen Test, weil null auch über Marker erreichbar ist. acceptance-3: einen Test „Mo/Mi/6 → Di“ für beide Pfade hat der Lauf per Namenssuche nicht gefunden. acceptance-6: Der Scanner ist heute kein Hook (`.taskfiles/checks.yaml:148`). acceptance-7 ist nur per Review prüfbar und hängt an F-10.
+
+**Vom Lauf nicht geprüft.** Scanner- und Testlauf; `watering_task_purity.py` und die F-30-Testdateien (nur Existenz); ob Saison- und Winteraufgaben vollständig über `calculate_due_date` laufen; Bestandstests für Sukzession, Inspektion, Tank und Gießplan-Vorschau.
+
+**Stand.** F-7 ist `ready` und für Sprint 13 geplant (`verifies_sprint_value: acceptance-1`). Die offene Frage zum Anker ist am 2026-12-26 entschieden.
+
+Der Block, der bis zu diesem Lauf im Frontmatter stand, unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-25
+  agent_version: feature-consistency-reviewer@a4e1dca56
+  findings:
+    - kind: drift
+      target: src/backend/app/domain/engines/recurrence_engine.py:42
+      resolution: proceed
+      evidence: "yearly_rule_on pinnt Monat und Tag, 'so a task completed late still falls due on the same day next year instead of drifting with its completion' (:45-47), genutzt in task_service.py:1175 (REQ-053 GP-FR-087). acceptance-3 und R5 verlangten 'einheitlich abschluss-verankert'."
+      rationale: "Aufgelöst durch Betreiberentscheidung 2026-12-25: acceptance-3 gilt nur für Intervall-Regeln; jährliche Regeln bleiben am Kalendertag."
+    - kind: drift
+      target: src/backend/app/domain/services/ical_generator.py:62
+      resolution: proceed
+      evidence: "Unter src/backend/app trägt keine *ical*/*calendar*-Datei eine RRULE-Ausgabe (einziger Treffer ist ein Kommentar); 'exportierte RRULE-Serien behalten ihre Form' zertifiziert nichts."
+      rationale: "Aufgelöst durch Betreiberentscheidung 2026-12-25: acceptance-4 gestrichen."
+    - kind: drift
+      target: .audits/adr-008-phase-0-inventory/2026-09-01-inventory.md:218
+      resolution: revisit-after Betreiberentscheidung, ob Poll-und-Vergleich-Kadenzen unter Grenze 1 fallen
+      evidence: "§4.3 nennt zwei Kadenzen ohne Datumsarithmetik (watering_schedule_engine.is_watering_due, actuator_control_engine._evaluate_schedule) und sagt: 'eine Entscheidung, die Phase 1 treffen muss'. Kein Kriterium von F-7 trifft sie; acceptance-1 bindet nur an die Zählung, die beide nicht sieht."
+    - kind: overlap
+      target: F-30
+      resolution: proceed
+      evidence: "F-30 (ready, Sprint 6) baut ein Umterminieren mit Zieldatum in _retime_care_task/_compute_care_reschedule (care_reminder_service.py:845-890, :1035-1078), denselben Funktionen, die F-7 acceptance-2 umbaut; der F-7-Reseed als Vertrag ist in F-30 als überholt gekennzeichnet (rain-deferred-watering-reminder.md:244)."
+      rationale: "Verschiedene Arbeit an derselben Stelle; Reihenfolge F-30 vor F-7. Absatz in '## Consistency notes'."
+    - kind: prior-art
+      target: spec/req/REQ-022_Pflegeerinnerungen.md:1006
+      resolution: proceed
+      evidence: "REQ-022 v3.0 nennt 'ein eigenes timedelta(days=interval) im Service ist ein Defekt' und verweist die Care-Vorschübe an den ADR-008-Strang (:1011). F-7 setzt eine inzwischen normierte Grenze durch."
+```
+
 ## Risks
 
 - Die Snooze-Ablösung berührt dokumentiertes Verhalten — der bestehende
@@ -158,8 +235,12 @@ consistency_check:
   sonst widersprechen Code-Kommentar und Implementierung.
 - Verhaltensparität (acceptance-5) ist die Wache gegen stille Semantikwechsel;
   schlägt eine Bestandssuite an, ist das ein Befund, keine anzupassende Suite.
+- Die `RecurrenceEngine` kann heute keinen ersten Termin auf dem Ziel selbst
+  liefern (`recurrence_engine.py:90-99`); F-7 erweitert sie dafür. Ein Umweg
+  über `from_date - timedelta(days=1)` am Aufrufort wäre wieder eine Stelle,
+  die der Scanner zählt.
 
 ## Open questions
 
 - **Beantwortet (Betreiberentscheidung 2026-12-25, vierte Runde, Issue #1061):** Poll-und-Vergleich-Kadenzen ohne Datumsarithmetik fallen nicht unter Grenze 1. `watering_schedule_engine.is_watering_due` und `actuator_control_engine._evaluate_schedule` (Phase-0-Inventar `.audits/adr-008-phase-0-inventory/2026-09-01-inventory.md:218`, §4.3) bleiben außerhalb der `RecurrenceEngine`, weil sie gegen einen Zeitplan vergleichen und keinen Folgetermin berechnen. Die Frage blockiert `ready` nicht mehr.
-- Soll „einheitlich“ in acceptance-3 auch den Anker vereinheitlichen (Zeitpunkt im Task-Pfad, Datum um Mitternacht im Care-Pfad)?
+- **Beantwortet (Betreiberentscheidung 2026-12-26, Issue #1061):** Der Anker wird nicht vereinheitlicht. Der Task-Pfad verankert weiter am Zeitpunkt des Abschlusses, der Care-Pfad am Datum um Mitternacht; keine Verhaltensänderung, keine Migration.

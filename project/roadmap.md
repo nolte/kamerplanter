@@ -91,7 +91,7 @@ shippbare Phasen (0 Inventar-Baseline → 1 Recurrence → 2 Propagation → 3
 Completion-Transition → 4 Freeze); ADR-008 wird dabei von `Proposed` auf
 `Accepted` gehoben.
 
-- [ ] F-7 — Jede Wiederholung durch die eine RecurrenceEngine — abschluss-verankert (`unify-recurrence-engine`) — `draft`, ohne Sprint
+- [ ] F-7 — Jede Wiederholung durch die eine RecurrenceEngine — abschluss-verankert (`unify-recurrence-engine`) — Sprint 13
 - [ ] F-8 — Jeder Propagations-Write durch den einen NotificationPropagationService (`unify-notification-propagation`) — Sprint 11
 - [ ] F-37 — Verschobene und neu angelegte Termine ziehen ihre Benachrichtigung nach (`propagate-moved-due-dates`) — Sprint 11
 - [ ] F-10 — Grenzen einfrieren — Gate für Benachrichtigungs-Writes, BACKEND.md, ADR-008 in der Doku (`freeze-recurrence-propagation-boundaries`) — Sprint 11
@@ -136,6 +136,11 @@ project/sprints/0012-abhaken-ohne-halben-stand.md (F-9; verifies_sprint_value: F
 beide status planned. target_sprint nennt den ersten der beiden Sprints. Die vier Features sind nach
 drei Konsistenzläufen vom selben Tag ready; F-7 (in das F-38 aufgegangen ist) bleibt draft und ohne
 Sprint, F-6 und F-38 sind storniert. status bleibt proposed, bis ein Feature in_progress geht. -->
+
+<!-- Sprint-Planung 2026-12-26 (Betreiberentscheidungen in Issue #1061): F-7 ist nach dem
+Konsistenzlauf gegen 5db593b53 ready und liegt in
+project/sprints/0013-folgetermine-aus-einer-stelle.md (status planned; verifies_sprint_value:
+F-7 acceptance-1). Der Anker wird nicht vereinheitlicht. Reihenfolge der drei Sprints: 11, 12, 13. -->
 
 ### R-17 — Einstellungsseite in Gruppen mit Seitennavigation umbauen
 

@@ -20,7 +20,9 @@ consistency_check:
       target: src/backend/app/domain/interfaces/task_completion_repository.py:35
       resolution: proceed
       evidence: "ADR-008:42-55 und REQ-006:2594 benennen TaskService.complete_task / batch / reopen als 'den einen Übergang', umgesetzt in #2413 mit ITaskCompletionRepository. acceptance-1 verlangte einen neuen CompletionTransitionService als ausschließlichen Besitzer; für die Task-Seite wäre das eine zweite Implementierung."
-      rationale: "Aufgelöst durch Betreiberentscheidung 2026-12-25: den vorhandenen Übergang erweitern, kein neuer Dienst. Absatz in '## Consistency notes'."
+      rationale: "Aufgelöst durch Betreiberentscheidung 2026-12-25: den vorhandenen Übergang erweitern, kein neuer Dienst. Absatz in '## Consistency notes'.**Abgrenzung zu F-7 (Nachtrag 2026-12-26).** acceptance-4 und F-7 `acceptance-2`/`-3` treffen dieselbe Fortschreibung des Folgetermins. F-9 zieht sie in die Transaktion und nutzt die Rechnung, die beim Start gilt (Gießen über die `RecurrenceEngine`, die übrigen Erinnerungsarten über `calculate_due_date`); die zwei Stellen in `care_reminder_engine.py:601-602` stellt F-9 nicht um, das ist F-7 (Sprint 13). „Abschluss-verankert“ gilt nur für Regeln ohne BY-Teil (Betreiberentscheidung 2026-12-25 zu F-7).
+
+"
     - kind: drift
       target: src/backend/app/domain/services/task_service.py:2014
       resolution: proceed
