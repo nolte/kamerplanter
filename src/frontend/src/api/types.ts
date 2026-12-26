@@ -4280,7 +4280,7 @@ export interface TaskItem {
   /** Kind of the linked entity; {@link PLANT_INSTANCE_ENTITY_TYPE} for a plant. */
   entity_type: string | null;
   due_date: string | null;
-  /** Set on a watering reminder that was deferred because the soil is still moist enough. */
+  /** Set on a watering reminder or plain-water plan task that was deferred because the soil is still moist enough. */
   watering_deferral?: WateringDeferral | null;
   scheduled_time: string | null;
   status: string;

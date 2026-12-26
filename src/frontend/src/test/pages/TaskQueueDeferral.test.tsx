@@ -62,6 +62,35 @@ describe('TaskQueuePage — deferred watering reminder (F-30)', () => {
     );
   });
 
+  it('shows the note and brings back a task from the watering plan of a run (acceptance-8)', async () => {
+    const planTask: Partial<TaskItem> = {
+      ...reminder(noonIn(2), rain),
+      key: 'plan-1',
+      name: 'watering:run1:tap:2026-06-14',
+      name_de: '',
+      category: 'feeding',
+      entity_key: null,
+    };
+    queue = [planTask];
+    let restored = 0;
+    server.use(
+      http.post(`${TASKS}/plan-1/restore-deferral`, () => {
+        restored += 1;
+        queue = [{ ...planTask, due_date: noonIn(0), watering_deferral: null }];
+        return HttpResponse.json(queue[0]);
+      }),
+    );
+    renderWithProviders(<TaskQueuePage />, { route: '/aufgaben/queue' });
+
+    expect(await screen.findByTestId('task-deferral-plan-1')).toHaveTextContent(
+      'Verschoben: 12 mm Regen bis 14.06.2026, Regenmesser',
+    );
+    await userEvent.click(screen.getByTestId('restore-deferral-plan-1'));
+
+    await waitFor(() => expect(screen.queryByTestId('task-deferral-plan-1')).not.toBeInTheDocument());
+    expect(restored).toBe(1);
+  });
+
   it('says the soil is moist when no measured rain contributed', async () => {
     queue = [reminder(noonIn(2), { ...rain, rain_mm: null, rain_day: null })];
     renderWithProviders(<TaskQueuePage />, { route: '/aufgaben/queue' });
