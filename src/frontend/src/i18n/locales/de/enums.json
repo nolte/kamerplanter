@@ -1090,14 +1090,35 @@
       "weather_entity": "Eine Wetter-Entität",
       "sensor_mapping": "Einzelne Sensoren"
     },
+    "etMethod": {
+      "fao56_penman_monteith": "Penman-Monteith",
+      "hargreaves": "Hargreaves"
+    },
+    "etQuality": {
+      "high": "Qualität hoch",
+      "medium": "Qualität mittel",
+      "low": "Qualität niedrig"
+    },
+    "etQualityHint": {
+      "high": "Berechnet mit Temperatur, Luftfeuchte, Wind und Sonneneinstrahlung.",
+      "medium": "Geschätzt, weil nicht alle Wetterwerte vorliegen.",
+      "low": "Grobe Schätzung: Für diesen Tag fehlt eine vollständige Vorhersage."
+    },
+    "waterBalanceFallbackReason": {
+      "vessel": "Hier siehst du nur den heutigen Tag: Für Kübel, Töpfe und Zelte führt Kamerplanter keinen Wasserspeicher. Speicherstand und Folgetage gibt es deshalb nicht.",
+      "soilless": "Hier siehst du nur den heutigen Tag: Bei erdloser Kultur speichert kein Boden das Wasser. Speicherstand und Folgetage gibt es deshalb nicht.",
+      "no_capacity": "Hier siehst du nur den heutigen Tag: Es ist nicht bekannt, wie viel Wasser der Boden speichert. Trage am Bereich eine Bodenart ein oder lass die Leitung am Standort einen Standardwert setzen, dann erscheinen Speicherstand und Folgetage."
+    },
     "weatherDataKind": {
       "forecast": "Vorhersage",
-      "observed": "Ist-Wert",
+      "observed": "Gemessen",
+      "current": "Ist-Wert",
       "reanalysis": "Reanalyse"
     },
     "weatherDataKindHint": {
-      "forecast": "Vorhersage – ein berechneter Erwartungswert für ein zukünftiges Datum, noch keine Messung.",
-      "observed": "Ist-Wert – ein tatsächlich gemessener Wert (z. B. von einem Home-Assistant-Sensor), kein berechneter Schätzwert.",
+      "forecast": "Vorhersage – eine berechnete Erwartung, keine Messung.",
+      "observed": "Gemessen – ein tatsächlich gemessener Wert (z. B. von einem Home-Assistant-Sensor), kein berechneter Schätzwert.",
+      "current": "Ist-Wert – der aktuell gemessene Wert (z. B. von einem Home-Assistant-Sensor), kein berechneter Schätzwert.",
       "reanalysis": "Reanalyse – historische, aus Modellen abgeleitete Wetterdaten der Vergangenheit, keine Live-Messung und keine Vorhersage."
     },
     "benefitReason": {

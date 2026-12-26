@@ -212,6 +212,27 @@ Kamerplanter calculates the watering demand of outdoor beds with a soil-water st
 !!! tip "Cold frame outdoors"
     A cold frame at an outdoor site has rain credited until the lead sets **Rain counts here** at this location to **No – rain does not count**.
 
+### Reading the Water Balance {#reading-the-water-balance}
+
+On the detail page of an outdoor, greenhouse or balcony site, the **Water balance** section shows you why Kamerplanter advises watering or not. Every member of your garden can see it. For each planting run you find one card per day: <!-- REQ-037 -->
+
+| Value | Meaning |
+|--------|-----------|
+| **Net irrigation demand** | The amount of water that is missing, in mm and in litres for the area of the location. 0 means: no watering needed today. |
+| **Precipitation** | The amount of rain of the day. **Measured** marks a measured value, **Forecast** means expected by the weather service. **not credited** appears where rain does not count, for example under glass or a roof. |
+| **Water store at the end of the day** | How much water the soil still holds at the end of the day and how much it can hold. |
+| **Evapotranspiration (ET₀)** and **Crop demand (ETc)** | What weather and plant use up on that day. The section explains both values under **What do the values mean?**. |
+| **Calculation** | The calculation method and its quality. The quality is lower when weather values are missing. |
+
+- **Today and the next days:** If Kamerplanter knows the storage capacity of the soil, you see the following days of the [look-ahead](watering-log.md#soil-water-balance) beside today.
+- **Today only:** For containers, pots, tents, soilless culture and locations without a known storage capacity there is no store level and there are no following days. The section tells you the reason and shows the rain of yesterday and today separately. For yesterday, only a measured value appears.
+- **Completed runs** are shown with the button below the current runs.
+
+**When measurement and forecast are far apart:** If the measured and the forecast rain of yesterday differ by at least 10 mm, the section shows a notice with both values. It also says when the forecast was last fetched, in the local time of the site. This last state is compared, not the forecast of the morning. Kamerplanter changes neither value; if in doubt, check your [rain gauge](weather-sources.md#rain-gauge-beside-the-forecast).
+
+!!! tip "The section is empty?"
+    The balance is computed after every weather fetch and in the morning at the latest. It needs GPS coordinates at the site, weather data and at least one planting run at a location of the site. The section stays empty until the first computation of the day.
+
 ### Adding a Slot Within a Location
 
 1. Open a location by clicking its name in the tree.

@@ -41,6 +41,7 @@ import HardinessZoneDetectButton from './HardinessZoneDetectButton';
 import LocationTreeSection from './LocationTreeSection';
 import SiteRunsSection from './SiteRunsSection';
 import WeatherSourceSection from './WeatherSourceSection';
+import SiteWaterBalanceSection from './SiteWaterBalanceSection';
 import SiteClimateSection from './SiteClimateSection';
 import SensorCreateDialog from './SensorCreateDialog';
 import { useNotification } from '@/hooks/useNotification';
@@ -511,6 +512,8 @@ export default function SiteDetailPage() {
 
       {key && <LocationTreeSection siteKey={key} />}
       {key && <SiteRunsSection siteKey={key} />}
+      {/* REQ-037 §4 — the water balance per run; its empty state names the missing GPS coordinates. */}
+      {key && current && isWeatherRelevantSiteType(current.type) && <SiteWaterBalanceSection key={key} siteKey={key} />}
       {key && current && isWeatherRelevantSiteType(current.type) && (
         current.gps_coordinates != null ? (
           <>

@@ -71,14 +71,24 @@ class TestReads:
             "2026-07-06",
         )
 
+    def test_the_site_list_is_bound_to_tenant_and_site_and_keeps_look_ahead_days(self) -> None:
+        """F-31: the water balance reads today and the following days, so the flag is not filtered here."""
+        repo, db = _repo()
+        assert repo.list_for_site_from("site1", tenant_key="t1", from_day=DAY) == []
+        query, bind = db.aql.execute.call_args.args[0], db.aql.execute.call_args.kwargs["bind_vars"]
+        assert "d.tenant_key == @tenant_key AND d.site_key == @site_key AND d.demand_date >= @from_day" in query
+        assert "is_lookahead" not in query
+        assert (bind["tenant_key"], bind["site_key"], bind["from_day"]) == ("t1", "site1", "2026-07-06")
+
     @pytest.mark.parametrize(
         "call",
         [
             lambda repo: repo.get_latest_for_run("run1", "", on_or_before=DAY),
             lambda repo: repo.get_latest_actual_before("site1", "run1", "", before=DAY),
+            lambda repo: repo.list_for_site_from("site1", tenant_key="", from_day=DAY),
             lambda repo: repo.delete_stale_lookahead("site1", "run1", "", keep_from=DAY, keep_to=DAY),
         ],
-        ids=["latest", "actual-before", "delete"],
+        ids=["latest", "actual-before", "site-list", "delete"],
     )
     def test_no_read_without_a_tenant(self, call) -> None:  # noqa: ANN001
         repo, db = _repo()

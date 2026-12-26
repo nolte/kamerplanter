@@ -45,7 +45,7 @@ READ_METHODS = frozenset({"find_by_site", "get_all", "get_by_key", "find_by_fiel
 _AQL_COLLECTION = re.compile(r"\b(?:IN|INTO)\s+weather_forecasts\b")
 
 #: Functions that decide the kind for their caller. Each one is verified below, not trusted.
-DELEGATES = frozenset({"site_frost_verdict", "evaluate_forecast_frost_warning"})
+DELEGATES = frozenset({"site_frost_verdict", "evaluate_forecast_frost_warning", "rain_of_completed_day"})
 #: Uses that mix the record kinds on purpose (the F-28 per-day choice takes reanalysis or a measurement when no
 #: forecast exists). A reader that hands its records to one of them is undecided even when it also calls a
 #: delegate, so that use must be on DECIDED with its reason.

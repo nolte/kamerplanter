@@ -208,6 +208,12 @@ describe('WeatherProvenanceBadge', () => {
     expect(screen.getByText('Current')).toBeInTheDocument();
   });
 
+  it('labels a plain observed value as measured, not as current', () => {
+    renderWithProviders(<WeatherProvenanceBadge dataKind="observed" />);
+    expect(screen.getByText('Measured')).toBeInTheDocument();
+    expect(screen.queryByText('Current')).toBeNull();
+  });
+
   it('labels a reanalysis record distinctly', () => {
     renderWithProviders(<WeatherProvenanceBadge source="nasa-power" dataKind="reanalysis" />);
     expect(screen.getByText('Reanalysis')).toBeInTheDocument();

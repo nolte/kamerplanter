@@ -196,6 +196,30 @@ class TestTheLatestDemandOfARun:
         assert latest is not None and (latest.demand_date, latest.net_demand_mm) == (_today(), 5.0)
 
 
+class TestTheSiteList:
+    def test_today_and_the_following_days_of_the_own_site_only(self, db) -> None:
+        """F-31: what ``GET /sites/{key}/water-balance`` reads - by run, then by day; nothing before today."""
+        today = _today()
+        _store(
+            db,
+            _demand("run_2", today, 1.0, lookahead=False),
+            _demand("run_1", today + timedelta(days=1), 30.0, lookahead=True),
+            _demand("run_1", today, 3.0, lookahead=False),
+            _demand("run_1", today - timedelta(days=1), 2.0, lookahead=False),
+        )
+        repo = ArangoIrrigationDemandRepository(db)
+
+        found = repo.list_for_site_from("site_a", tenant_key=A, from_day=today)
+
+        assert [(d.run_key, d.demand_date, d.is_lookahead) for d in found] == [
+            ("run_1", today, False),
+            ("run_1", today + timedelta(days=1), True),
+            ("run_2", today, False),
+        ]
+        assert repo.list_for_site_from("site_a", tenant_key="ten_b", from_day=today) == []
+        assert repo.list_for_site_from("site_b", tenant_key=A, from_day=today) == []
+
+
 class TestTheZoneReads:
     def test_a_look_ahead_record_dated_today_is_no_demand_of_the_day(self, db) -> None:
         zone = _zone(db)

@@ -61,6 +61,7 @@ from app.api.v1.tanks.tenant_router import router as tenant_tanks_router
 from app.api.v1.tasks.photo_router import router as tenant_task_photos_router
 from app.api.v1.tasks.tenant_router import router as tenant_tasks_router
 from app.api.v1.tenant_scoped.cv_diagnosis.tenant_router import router as tenant_cv_diagnosis_router
+from app.api.v1.tenant_scoped.water_balance.tenant_router import router as tenant_water_balance_router
 from app.api.v1.tenant_scoped.weather.tenant_router import router as tenant_weather_router
 from app.api.v1.user_preferences.tenant_router import router as tenant_user_preferences_router
 from app.api.v1.watering_events.tenant_router import router as tenant_watering_events_router
@@ -152,6 +153,8 @@ tenant_scoped_router.include_router(tenant_print_router)
 tenant_scoped_router.include_router(tenant_recognition_router)
 tenant_scoped_router.include_router(tenant_attachments_router)
 tenant_scoped_router.include_router(tenant_weather_router)
+# REQ-037 Water balance of a site (read only)
+tenant_scoped_router.include_router(tenant_water_balance_router)
 tenant_scoped_router.include_router(tenant_cv_diagnosis_router)
 # REQ-026 Aquaponics
 tenant_scoped_router.include_router(tenant_aquaponics_router)

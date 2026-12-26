@@ -64,6 +64,14 @@ class InMemoryIrrigationDemandRepo(IIrrigationDemandRepository):
         ]
         return max(found, key=lambda d: d.demand_date, default=None)
 
+    def list_for_site_from(self, site_key: str, *, tenant_key: str, from_day: date) -> list[IrrigationDemand]:
+        found = [
+            d
+            for d in self.rows.values()
+            if (d.tenant_key, d.site_key) == (tenant_key, site_key) and d.demand_date >= from_day
+        ]
+        return sorted(found, key=lambda d: (d.run_key or "", d.demand_date))
+
     def delete_stale_lookahead(
         self, site_key: str, run_key: str, tenant_key: str, *, keep_from: date, keep_to: date
     ) -> int:

@@ -105,8 +105,9 @@ For every value, Kamerplanter shows you how it came about:
 
 | Label | Meaning |
 |---------------|-----------|
-| **Forecast** | A computed expected value for a future date — not yet a measurement. |
-| **Observed** | An actually measured value, for example from a Home Assistant sensor — not an estimate. |
+| **Forecast** | A computed expected value — not a measurement. |
+| **Current** | The value measured right now, for example by a Home Assistant sensor — not an estimate. |
+| **Measured** | A measured value of a completed period, for example yesterday's rainfall — not an estimate. |
 | **Reanalysis** | Historical data derived from weather models — neither a live measurement nor a forecast. |
 
 !!! tip "Why this matters"

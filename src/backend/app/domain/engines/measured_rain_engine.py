@@ -16,6 +16,8 @@ Pure, side-effect-free rules shared by every reader and writer of the measured d
   current local day, is at most 6 hours old), otherwise from the forecast; temperature, humidity
   and wind from the forecast record of the highest-priority enabled source; records of a source
   that is no longer active are never chosen.
+* :func:`rain_of_completed_day` — the measured **and** the forecast rain of one completed day side by side,
+  for the comparison the water-balance widget shows (F-31); it corrects neither value.
 * :func:`active_source_entries` / :func:`active_source_priority` — which sources are active; the
   fetch and the per-day choice both ask it.
 * :func:`rain_value_is_plausible` — a daily sum above :data:`MAX_PLAUSIBLE_DAILY_RAIN_MM` is no value.
@@ -30,6 +32,7 @@ from datetime import date, datetime, timedelta
 from typing import Literal
 
 from app.common.datetimes import ensure_aware_utc
+from app.domain.models.water_balance import CompletedDayRain
 from app.domain.models.weather import WeatherForecast, WeatherSourceConfig, WeatherSourceEntry
 
 #: Units that count as millimetres of rain (F-28 acceptance-2), already normalised.
@@ -206,6 +209,36 @@ def select_daily_weather(
         weather=base.model_copy(update={"precipitation_mm": precipitation}),
         precipitation_source=rain_record.source if rain_record is not None else None,
         precipitation_data_kind=rain_record.data_kind if rain_record is not None else None,
+    )
+
+
+def rain_of_completed_day(
+    records: Sequence[WeatherForecast], *, day: date, source_priority: Sequence[str] | None
+) -> CompletedDayRain:
+    """The measured and the forecast rain stored for the completed *day*, each from the highest-priority source.
+
+    The forecast is the record dated *day* (date equality) in its last stored state, whenever that was written: a
+    source whose fetch window starts at the UTC day (DWD) may have overwritten it after the local midnight, and
+    then that state and its later ``fetched_at`` count (operator decision 2026-12-10). Records of a source that is
+    not active and reanalysis records are no forecast. The source is chosen by priority before its amount is read,
+    as in :func:`select_daily_weather`: a chosen forecast without an amount is "no forecast value", not a reason to
+    fall back to a source further down.
+    """
+    of_day = [record for record in _eligible(records, source_priority) if record.forecast_date == day]
+    measured = _pick(
+        [record for record in of_day if record.data_kind == "observed" and record.precipitation_mm is not None],
+        source_priority,
+    )
+    forecast = _pick([record for record in of_day if record.is_daily_forecast], source_priority)
+    if forecast is not None and forecast.precipitation_mm is None:
+        forecast = None
+    return CompletedDayRain(
+        day=day,
+        measured_mm=measured.precipitation_mm if measured is not None else None,
+        measured_source=measured.source if measured is not None else None,
+        forecast_mm=forecast.precipitation_mm if forecast is not None else None,
+        forecast_source=forecast.source if forecast is not None else None,
+        forecast_fetched_at=ensure_aware_utc(forecast.fetched_at) if forecast is not None else None,
     )
 
 

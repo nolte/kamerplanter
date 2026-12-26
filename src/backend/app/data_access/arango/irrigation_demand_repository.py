@@ -136,6 +136,27 @@ class ArangoIrrigationDemandRepository(BaseArangoRepository[IrrigationDemand], I
         docs = [IrrigationDemand(**self._from_doc(doc)) for doc in cursor]
         return docs[0] if docs else None
 
+    def list_for_site_from(self, site_key: str, *, tenant_key: str, from_day: date) -> list[IrrigationDemand]:
+        self._require_tenant_key(tenant_key, "irrigation_demand_list_for_site")
+        cursor = cast(
+            "Cursor",
+            self._db.aql.execute(
+                """
+            FOR d IN @@collection
+              FILTER d.tenant_key == @tenant_key AND d.site_key == @site_key AND d.demand_date >= @from_day
+              SORT d.run_key, d.demand_date
+              RETURN d
+            """,
+                bind_vars={
+                    "@collection": col.IRRIGATION_DEMANDS,
+                    "tenant_key": tenant_key,
+                    "site_key": site_key,
+                    "from_day": from_day.isoformat(),
+                },
+            ),
+        )
+        return [IrrigationDemand(**self._from_doc(doc)) for doc in cursor]
+
     def delete_stale_lookahead(
         self, site_key: str, run_key: str, tenant_key: str, *, keep_from: date, keep_to: date
     ) -> int:

@@ -220,6 +220,27 @@ Kamerplanter rechnet den Gießbedarf von Freiland-Beeten über einen Bodenwasser
 !!! tip "Frühbeet im Freiland"
     Ein Frühbeet auf einem Freiland-Standort bekommt Regen angerechnet, bis die Leitung bei diesem Ort **Regen zählt hier** auf **Nein – Regen zählt nicht** stellt.
 
+### Wasserbilanz ablesen {#wasserbilanz-ablesen}
+
+Auf der Detailseite eines Standorts vom Typ Außenbereich, Gewächshaus oder Balkon zeigt dir der Abschnitt **Wasserbilanz**, warum Kamerplanter zum Gießen rät oder nicht. Alle Mitglieder deines Gartens sehen ihn. Für jeden Pflanzdurchlauf findest du eine Karte je Tag: <!-- REQ-037 -->
+
+| Angabe | Bedeutung |
+|--------|-----------|
+| **Netto-Gießbedarf** | Die Wassermenge, die fehlt, in mm und in Litern für die Fläche des Orts. 0 heißt: heute kein Gießen nötig. |
+| **Niederschlag** | Die Regenmenge des Tages. **Gemessen** steht an einem Messwert, **Vorhersage** heißt vom Wetterdienst erwartet. **nicht angerechnet** steht dort, wo Regen nicht zählt, zum Beispiel unter Glas oder Dach. |
+| **Speicherstand am Tagesende** | Wie viel Wasser der Boden am Ende des Tages noch enthält und wie viel er fassen kann. |
+| **Verdunstung (ET₀)** und **Pflanzenbedarf (ETc)** | Was Wetter und Pflanze an dem Tag verbrauchen. Was die beiden Werte genau heißen, liest du im Abschnitt unter **Was bedeuten die Werte?**. |
+| **Berechnung** | Das Rechenverfahren und seine Qualität. Fehlen Wetterwerte, ist die Qualität niedriger. |
+
+- **Heute und die nächsten Tage:** Kennt Kamerplanter die Speicherfähigkeit des Bodens, siehst du neben heute auch die Folgetage der [Vorausrechnung](watering-log.md#bodenwasser-bilanz).
+- **Nur heute:** Für Kübel, Töpfe, Zelte, erdlose Kultur und Orte ohne bekannte Speicherfähigkeit gibt es keinen Speicherstand und keine Folgetage. Der Abschnitt nennt dir den Grund und zeigt den Regen von gestern und heute getrennt. Für gestern erscheint nur ein gemessener Wert.
+- **Abgeschlossene Durchläufe** blendest du über die Schaltfläche unter den laufenden Durchläufen ein.
+
+**Wenn Messung und Vorhersage weit auseinanderliegen:** Weichen der gemessene und der vorhergesagte Regen von gestern um mindestens 10 mm voneinander ab, zeigt dir der Abschnitt einen Hinweis mit beiden Werten. Er nennt auch, wann die Vorhersage zuletzt abgerufen wurde, in der Ortszeit des Standorts. Verglichen wird dieser letzte Stand, nicht die Vorhersage vom Morgen. Kamerplanter ändert keinen der Werte; prüfe bei Zweifeln deinen [Regenmesser](weather-sources.md#regenmesser-neben-der-prognose).
+
+!!! tip "Der Abschnitt ist leer?"
+    Die Bilanz entsteht nach jedem Wetterabruf und spätestens am Morgen. Sie braucht GPS-Koordinaten am Standort, Wetterdaten und mindestens einen Pflanzdurchlauf an einem Ort des Standorts. Bis zur ersten Berechnung des Tages bleibt der Abschnitt leer.
+
 ### Slot innerhalb einer Location anlegen
 
 1. Öffne eine Location durch Klick auf ihren Namen im Baum.

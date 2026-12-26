@@ -1880,6 +1880,38 @@
       "zehrerMedium": "Medium feeder: moderate nutrient demand (e.g. onions, carrots, lettuce).",
       "zehrerLight": "Light feeder: low nutrient demand (e.g. herbs, legumes)."
     },
+    "irrigation": {
+      "waterBalance": {
+        "title": "Water balance",
+        "description": "Why Kamerplanter advises watering or not: for each planting run, what evaporates today, how much it rained and how much water is missing – plus the next days where the soil stores water.",
+        "loading": "Loading the water balance",
+        "loadError": "The water balance could not be loaded right now.",
+        "emptyTitle": "No water balance for today yet",
+        "empty": "The balance is computed after every weather fetch, in the morning at the latest. The site needs GPS coordinates, weather data and at least one planting run in one of its areas.",
+        "today": "Today, {{date}}",
+        "et0": "Evapotranspiration (ET₀)",
+        "etc": "Crop demand (ETc)",
+        "rain": "Precipitation",
+        "rainOnDay": "Precipitation on {{date}}",
+        "rainNoValue": "no weather value, computed with 0 mm",
+        "rainUnknown": "not recorded",
+        "notCredited": "not credited",
+        "notCreditedHint": "Rain does not count at this place, for example under glass or a roof. The lead can change this on the area.",
+        "store": "Water store at the end of the day",
+        "storeValue": "{{level}} of {{capacity}} mm",
+        "netDemand": "Net irrigation demand",
+        "netDemandValue": "{{mm}} mm · {{liters}} l",
+        "method": "Calculation",
+        "completedRun": "completed",
+        "completedRuns": "Completed runs ({{count}})",
+        "helpTitle": "What do the values mean?",
+        "et0Help": "How much water evaporates from a reference lawn in this weather.",
+        "etcHelp": "How much water your crop needs in this weather – more or less than the lawn, depending on the crop.",
+        "notAdditive": "Do not add up the demand of the following days: each day shows how much water would refill the soil store if nobody waters until then.",
+        "divergenceTitle": "Yesterday turned out differently than forecast",
+        "divergence": "On {{day}}, {{measured}} mm of rain were measured while {{forecast}} mm were forecast (forecast fetched on {{fetchedAt}}, local time of the site). Kamerplanter corrects neither value. If in doubt, check your rain gauge."
+      }
+    },
     "siteDetail": {
       "climate": {
         "title": "Climate at this site",

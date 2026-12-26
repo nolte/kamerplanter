@@ -131,6 +131,7 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "tenants", "description": "Tenant and membership management (REQ-024)."},
     {"name": "user-preferences", "description": "Per-user UI preferences (REQ-021)."},
     {"name": "users", "description": "User account management (REQ-023)."},
+    {"name": "water-balance", "description": "Water balance of a site per planting run and day (REQ-037)."},
     {"name": "watering-events", "description": "Watering events per plant and location (REQ-004)."},
     {"name": "watering-logs", "description": "Watering log history (REQ-004)."},
     {"name": "weather", "description": "Weather data and forecasts per site (REQ-046)."},

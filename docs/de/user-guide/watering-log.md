@@ -149,7 +149,7 @@ Für Beete, deren Boden eine bekannte Speicherfähigkeit hat, rechnet Kamerplant
 - **Füllen:** Regen, der am Ort zählt, und bestätigtes Gießen füllen den Speicher. Was über die Speicherfähigkeit hinausgeht, ist Überlauf und geht am selben Tag verloren; es senkt den Bedarf späterer Tage nicht.
 - **Zehren:** Die Verdunstung der Pflanzen (ET₀ gewichtet mit Kc, siehe oben) leert den Speicher Tag für Tag.
 - **Wann Gießbedarf entsteht:** Erst wenn **40 %** der Speicherfähigkeit entleert sind. Der empfohlene Bedarf ist dann die Entleerung, also die Wassermenge, die den Speicher wieder füllt.
-- **Vorausrechnung:** Kamerplanter rechnet zusätzlich die nächsten Tage voraus, nach Standard **3**, auf Grundlage der Wettervorhersage. So siehst du, wann der Gießbedarf voraussichtlich entsteht. Wie viele Tage es sind, stellt der Betreiber deiner Instanz ein, siehe [Umgebungsvariablen](../reference/environment-variables.md#bewaesserungsbedarf-et0).
+- **Vorausrechnung:** Kamerplanter rechnet zusätzlich die nächsten Tage voraus, nach Standard **3**, auf Grundlage der Wettervorhersage. So siehst du auf der Detailseite deines Standorts, wann der Gießbedarf voraussichtlich entsteht, siehe [Wasserbilanz ablesen](locations-substrates.md#wasserbilanz-ablesen). Wie viele Tage es sind, stellt der Betreiber deiner Instanz ein, siehe [Umgebungsvariablen](../reference/environment-variables.md#bewaesserungsbedarf-et0).
 - **Start:** Gibt es noch keinen früheren Stand, nimmt Kamerplanter an, dass der Boden genau an der Gießschwelle steht. Voll wird der Speicher erst durch Regen oder bestätigtes Gießen, nie nach einer Kalenderregel.
 
 ### Woher die Speicherfähigkeit kommt
