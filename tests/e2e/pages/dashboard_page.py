@@ -163,6 +163,23 @@ _READ_TOUCH_PROBE_JS = (
 )
 
 
+#: What lies ``arguments[1]`` x ``arguments[2]`` px into the element ``arguments[0]``: whether the
+#: topmost element there belongs to it, and whether that element or an ancestor up to it is a control.
+_TILE_SPOT_PROBE_JS = """
+const [tile, dx, dy] = arguments;
+const box = tile.getBoundingClientRect();
+const top = document.elementFromPoint(box.left + dx, box.top + dy);
+const inside = top !== null && tile.contains(top);
+let interactive = false;
+for (let el = top; inside && el && el !== tile; el = el.parentElement) {
+  if (el.matches('a, button, input, select, textarea, [role="button"], [role="link"], [tabindex]:not([tabindex="-1"])')) {
+    interactive = true;
+  }
+}
+return { inside, interactive, tag: top ? top.tagName : null, text: top ? (top.textContent || '').slice(0, 40) : null };
+"""
+
+
 class DashboardPage(BasePage):
     """Interact with the Dashboard page (``/dashboard``)."""
 
@@ -346,11 +363,19 @@ class DashboardPage(BasePage):
         )
 
     def click_first_tile_body(self) -> None:
-        """Click the first tile's content with the mouse, away from kebab and resize handle.
+        """Click the first tile's content with the mouse, on a spot that does nothing by itself.
 
         A click that moves nothing: with the grid's zero drag threshold it is a
-        drag start and stop in place. The left quarter of the tile is clear of
-        the kebab (top right) and the east resize handle.
+        drag start and stop in place. The spot is the tile's top-left corner,
+        on its heading: clear of the kebab (top right) and the east resize
+        handle, and not on a control of the widget. A widget's own controls
+        stay live in edit mode -- the quick-access tile's buttons are links --
+        so a click on one would leave the page instead of ending in place
+        (the first nightly run of TC-045-005 clicked "Arten" that way).
+
+        Raises:
+            AssertionError: the spot is an interactive element, or the click
+                left the dashboard.
         """
         self.wait_for_edit_grid_settled()
         tile = self.wait_for_element_visible(self.FIRST_TILE_BODY)
@@ -358,8 +383,18 @@ class DashboardPage(BasePage):
             "arguments[0].scrollIntoView({ block: 'center', inline: 'nearest' });", tile
         )
         self.wait_for_edit_grid_settled()
-        offset_x = -int(tile.size["width"] / 4)
-        ActionChains(self.driver).move_to_element_with_offset(tile, offset_x, 0).click().perform()
+        inset_x, inset_y = 40, 30
+        hit = self.driver.execute_script(_TILE_SPOT_PROBE_JS, tile, inset_x, inset_y)
+        assert hit["inside"] and not hit["interactive"], (
+            f"the click spot {inset_x}x{inset_y} px into the first tile is not plain tile content: {hit}"
+        )
+        offset_x = inset_x - int(tile.size["width"] / 2)
+        offset_y = inset_y - int(tile.size["height"] / 2)
+        ActionChains(self.driver).move_to_element_with_offset(
+            tile, offset_x, offset_y
+        ).click().perform()
+        path = urlparse(self.driver.current_url).path.rstrip("/")
+        assert path.endswith(self.PATH), f"the click on the tile left the dashboard for {path!r}"
 
     def leave_through_manage_link(self, timeout: int = DEFAULT_TIMEOUT) -> str:
         """Click "Widgets verwalten" and return how the navigation ended.

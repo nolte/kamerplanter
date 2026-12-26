@@ -139,7 +139,7 @@ Testfälle.
 1. Nutzer öffnet `/dashboard`
 2. Nutzer wählt "Bearbeiten"
 3. Nutzer wartet, bis die Kacheln ihre Position eingenommen haben
-4. Nutzer klickt auf den Inhalt einer Kachel, ohne sie zu bewegen
+4. Nutzer klickt auf die Überschrift einer Kachel, ohne sie zu bewegen (nicht auf eine Schaltfläche oder einen Link im Widget: die bleiben im Bearbeiten-Modus bedienbar)
 5. Nutzer wählt "Widgets verwalten" (Zahnrad-Symbol)
 
 **Expected Results**:
