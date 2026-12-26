@@ -23,6 +23,7 @@ from app.domain.models.task import (
     TaskAuditEntry,
     TaskComment,
     TaskTemplate,
+    WateringDeferral,
     WorkflowExecution,
     WorkflowPhase,
     WorkflowTemplate,
@@ -1157,6 +1158,98 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         }
         cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
         return [Task(**self._from_doc(doc)) for doc in cursor]
+
+    #: The name suffix that carries the reminder type of a care task (audit P5, see :meth:`find_open_care_task`).
+    _WATERING_NAME_SUFFIX = f"— {ReminderType.WATERING.value}"
+
+    def _read_watering_reminders(self, condition: str, tenant_key: str, bind_vars: dict[str, Any]) -> list[Task]:
+        """Open watering reminders of one tenant under *condition* (a constant of this class, never request input).
+
+        Bounded like :meth:`list_open_care_reminders_due`: the dedup index admits one open row per plant.
+        """
+        query = f"""
+        FOR doc IN @@col
+            FILTER doc.tenant_key == @tenant_key
+            FILTER doc.category == @care_category
+            FILTER doc.entity_type == 'plant_instance' AND doc.entity_key != null
+            FILTER doc.name != null AND RIGHT(doc.name, LENGTH(@name_suffix)) == @name_suffix
+            {condition}
+            SORT doc._key
+            RETURN doc
+        """
+        binds: dict[str, Any] = {
+            "@col": self._collection_name,
+            "tenant_key": tenant_key,
+            "care_category": self._CARE_CATEGORY,
+            "name_suffix": self._WATERING_NAME_SUFFIX,
+            **bind_vars,
+        }
+        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=binds))
+        return [Task(**self._from_doc(doc)) for doc in cursor]
+
+    def list_deferrable_watering_tasks(self, *, tenant_key: str, due_until: datetime) -> list[Task]:
+        self._require_tenant_key(tenant_key, "list_deferrable_watering_tasks")
+        return self._read_watering_reminders(
+            """FILTER doc.status == @pending
+            LET due = DATE_TIMESTAMP(doc.due_date)
+            FILTER due != null
+            FILTER due <= DATE_TIMESTAMP(@due_until) OR doc.watering_deferral != null""",
+            tenant_key,
+            {"pending": TaskStatus.PENDING.value, "due_until": due_until.isoformat()},
+        )
+
+    def list_deferred_watering_tasks(self, *, tenant_key: str) -> list[Task]:
+        self._require_tenant_key(tenant_key, "list_deferred_watering_tasks")
+        return self._read_watering_reminders(
+            "FILTER doc.status IN @open_statuses AND doc.watering_deferral != null",
+            tenant_key,
+            {"open_statuses": self._CARE_OPEN_STATUSES},
+        )
+
+    def write_watering_deferral(
+        self,
+        task: Task,
+        *,
+        tenant_key: str,
+        due_date: datetime,
+        deferral: WateringDeferral | None,
+        restored_on: date | None,
+    ) -> Task | None:
+        self._require_tenant_key(tenant_key, "write_watering_deferral")
+        # Serialised (and validated) by the house helper, so the stored instants have the shape every reader knows.
+        serialised = self._to_doc(
+            task.model_copy(
+                update={"due_date": due_date, "watering_deferral": deferral, "deferral_restored_on": restored_on}
+            ),
+            exclude_none=False,
+        )
+        query = """
+        FOR doc IN @@col
+            FILTER doc._key == @key AND doc.tenant_key == @tenant_key AND doc.status == @pending
+            FILTER DATE_TIMESTAMP(doc.due_date) == DATE_TIMESTAMP(@expected_due)
+            FILTER doc.deferral_restored_on == @expected_restored_on
+            UPDATE doc WITH MERGE(@changes, { updated_at: @now }) IN @@col
+            OPTIONS { keepNull: true, mergeObjects: false }
+            RETURN NEW
+        """
+        bind_vars: dict[str, Any] = {
+            "@col": self._collection_name,
+            "key": task.key,
+            "tenant_key": tenant_key,
+            "pending": TaskStatus.PENDING.value,
+            "expected_due": task.due_date.isoformat() if task.due_date is not None else None,
+            "expected_restored_on": task.deferral_restored_on.isoformat() if task.deferral_restored_on else None,
+            "changes": {name: serialised[name] for name in ("due_date", "watering_deferral", "deferral_restored_on")},
+            "now": self._now(),
+        }
+        try:
+            cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+        except AQLQueryExecuteError as exc:
+            if exc.error_code == 1200:  # write-write conflict: the other writer of the task wins
+                return None
+            raise
+        doc = next(iter(cursor), None)
+        return Task(**self._from_doc(doc)) if doc else None
 
     def find_open_care_task(
         self,

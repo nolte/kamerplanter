@@ -175,6 +175,10 @@ _REVIEWED: dict[str, str] = {
         "completion_notes, difficulty_rating and quality_rating; ArangoTaskRepository is "
         "full-replace."
     ),
+    "task_service::update_task": (
+        "SAFE (F-30) — a due date the user sets clears watering_deferral; ArangoTaskRepository is full-replace. "
+        "Measured on ArangoDB in tests/integration/test_rain_deferral_chain.py."
+    ),
     "phase_service::delete_phase_history": (
         "REPAIRED (#1516) — reopening the previous phase clears exited_at/actual_duration_days; "
         "_PhaseHistoryRepository is full-replace. Its sibling clears on the PlantInstance "
@@ -246,6 +250,7 @@ _SITE_REPOSITORY: dict[str, str | None] = {
     "privacy_service::grant_consent": "consent_repository.ArangoConsentRepository",
     "privacy_service::revert_email_change": "user_repository.ArangoUserRepository",
     "task_service::reopen_task": "task_repository.ArangoTaskRepository",
+    "task_service::update_task": "task_repository.ArangoTaskRepository",
     "phase_service::delete_phase_history": "lifecycle_repository._PhaseHistoryRepository",
     "phase_service::update_phase_history_dates": "lifecycle_repository._PhaseHistoryRepository",
     "planting_run_service::batch_update_phase_dates": "lifecycle_repository._PhaseHistoryRepository",

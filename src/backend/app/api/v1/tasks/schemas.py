@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -301,6 +301,25 @@ class TaskUpdate(BaseModel):
     trigger_phase_override: str | None = None
 
 
+class WateringDeferralResponse(BaseModel):
+    """Why and from when a watering reminder was deferred (REQ-037 §3.4, F-30)."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [{"original_due_date": "2026-06-14T00:00:00Z", "rain_mm": 12.0, "rain_day": "2026-06-14"}]
+        }
+    )
+
+    original_due_date: datetime = Field(description="Due date before the first deferral; a restore goes back to it.")
+    rain_mm: float | None = Field(
+        default=None,
+        description="Measured rain that contributed, in mm; null when the soil is moist for another reason.",
+    )
+    rain_day: date | None = Field(
+        default=None, description="Latest day that rain was measured on; null with `rain_mm`."
+    )
+
+
 class TaskResponse(BaseModel):
     key: str
     name: str
@@ -323,6 +342,10 @@ class TaskResponse(BaseModel):
     suggested: bool = False
     suggestion_reason: str | None = None
     due_date: datetime | None = None
+    watering_deferral: WateringDeferralResponse | None = Field(
+        default=None,
+        description="Set on a watering reminder that was deferred because the soil is still moist enough (REQ-037).",
+    )
     scheduled_time: str | None = None
     status: str
     priority: str

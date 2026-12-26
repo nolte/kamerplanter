@@ -9,6 +9,7 @@ import structlog
 from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 
+from app.common.datetimes import today_utc
 from app.common.enums import AttachmentCategory, TaskCategory, TaskOrigin, TaskStatus, TenantRole, WorkflowTargetType
 from app.common.exceptions import (
     ClientEventDeletedError,
@@ -1394,6 +1395,15 @@ class TaskService:
         if task.assigned_to_user_key != prev_assignee:
             self._require_member_assignee(task.assigned_to_user_key, task.tenant_key)
         rule_changed = previous is None or task.recurrence_rule != previous.recurrence_rule
+        if (
+            previous is not None
+            and task.watering_deferral is not None
+            and _as_aware_utc(task.due_date) != _as_aware_utc(previous.due_date)
+        ):
+            # F-30: the user's own date replaces the deferral, and the balance leaves it alone for the day —
+            # the same outcome as taking the task back.
+            task.watering_deferral = None
+            task.deferral_restored_on = today_utc()
         updated = self._repo.update_task(key, task)
         if rule_changed and task.recurrence_rule:
             # #2411 item 4: a new RRULE answers the question the migration parked (v0097 kept the unconvertible

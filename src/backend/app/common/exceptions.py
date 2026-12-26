@@ -254,6 +254,18 @@ class TaskAlreadyClosedError(PlanError):
         )
 
 
+class TaskNotDeferredError(PlanError):
+    """409 ``task.not_deferred``: the task to take back carries no deferral (any more) — F-30 acceptance-2."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "task.not_deferred",
+            "The task is not deferred, or it was changed at the same time.",
+            status_code=409,
+            field="watering_deferral",
+        )
+
+
 class TaskMissingError(NotFoundError):
     """404 ``task.missing``: the task to complete is gone - deleted, or never the caller's tenant's (WP 9.3).
 

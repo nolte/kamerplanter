@@ -35,6 +35,7 @@ from app.domain.services.watering_confirmation_scope import (
     readable_run_plan,
     require_confirmable_run,
 )
+from app.domain.services.watering_deferral_service import answers_deferred_reminder
 
 if TYPE_CHECKING:
     from app.domain.services.care_reminder_service import CareReminderService
@@ -145,6 +146,9 @@ class WateringLogService:
                     action=ConfirmAction.CONFIRMED,
                     confirmed_at=now,
                     watering_log_key=created.key,
+                    closes_deferred_task=answers_deferred_reminder(
+                        self._task_repo, plant_key, ReminderType.WATERING, tenant_key=log.tenant_key
+                    ),
                 )
                 saved = self._care_repo.create_confirmation(confirmation)
                 if saved.key and profile.key:
@@ -461,6 +465,9 @@ class WateringLogService:
                     confirmed_at=now,
                     task_key=own_task_key,
                     watering_log_key=created_log.key,
+                    closes_deferred_task=answers_deferred_reminder(
+                        self._task_repo, plant_key, ReminderType.WATERING, tenant_key=tenant_key
+                    ),
                 )
                 self._care_repo.create_confirmation(confirmation)
 
