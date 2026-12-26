@@ -543,7 +543,11 @@ class TenantExportEngine:
         "lifecycle_key": _global("lifecycle_configs"),
         "phase_sequence_key": _global("phase_sequences"),
         "phase_definition_key": _global("phase_definitions"),
-        "current_phase_key": _global("growth_phases", "phase_definitions"),
+        # A plant's phase is an entry of its species' phase sequence wherever the species has one
+        # (PlantInstanceService._resolve_initial_phase_key prefers it); a growth phase of the lifecycle
+        # config is the fallback, a bare phase definition the legacy shape. Without the first target no
+        # garden with a plant of a sequenced species could be exported (v0.6.0, found by the F-15 manual run).
+        "current_phase_key": _global("phase_sequence_entries", "growth_phases", "phase_definitions"),
         "indicator_key": _global("harvest_indicators"),
         "treatment_key": _global("treatments"),
         "pest_key": _global("pests"),
@@ -601,7 +605,7 @@ class TenantExportEngine:
         "bed_templates": {"recurring_task_templates": _internal("task_templates")},
         "overwintering_profiles": {"source_template_key": _global("overwintering_profile_templates")},
         "fish_stocks": {"species_key": _global("fish_species")},
-        "phase_histories": {"phase_key": _global("growth_phases", "phase_definitions")},
+        "phase_histories": {"phase_key": _global("phase_sequence_entries", "growth_phases", "phase_definitions")},
         "quality_assessments": {"batch_key": _internal("harvest_batches")},
         "yield_metrics": {"batch_key": _internal("harvest_batches")},
         "drying_progress": {"batch_key": _internal("post_harvest_batches")},
