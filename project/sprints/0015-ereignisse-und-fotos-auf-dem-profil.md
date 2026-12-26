@@ -22,7 +22,7 @@ verschoben).
 
 Der Sprint enthält zwei Features in dieser Reihenfolge:
 [F-44](../features/profile-event-visibility.md) und
-[F-45](../features/profile-extras.md). Alle Features stehen auf `draft`; ihre Konsistenzläufe stehen aus. Der Sprint kann erst starten, wenn sie `ready` sind.
+[F-45](../features/profile-extras.md). Alle Features sind nach den Konsistenzläufen vom 2026-12-26 `ready`.
 
 **Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-26** und vom Betreiber noch nicht im Wortlaut bestätigt. Bis zum Start des Sprints ist er änderbar, danach nicht mehr.
 
@@ -37,8 +37,8 @@ abgeschlossen ist; F-44 braucht außerdem den Verlauf-Tab aus Sprint 10
 
 ## Features
 
-- [F-44](../features/profile-event-visibility.md) — status: draft
-- [F-45](../features/profile-extras.md) — status: draft
+- [F-44](../features/profile-event-visibility.md) — status: ready
+- [F-45](../features/profile-extras.md) — status: ready
 
 ## Out of scope
 

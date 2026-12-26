@@ -1,13 +1,56 @@
 ---
 id: F-54
 title: Tank-Übersicht auf dem Dashboard
-status: draft
+status: ready
 roadmap_item: R-22
-sprint: null
+sprint: 19
 created: 2026-12-26
 ended: null
 verifies_sprint_value: null
-consistency_check: null
+consistency_check:
+  performed_at: 2026-12-26
+  agent_version: feature-consistency-reviewer@083ee9665
+  findings:
+    - kind: overlap
+      target: "F-22"
+      resolution: proceed
+      evidence: "dashboard-model-v3.md:62 acceptance-3: one catalogue fixes module binding and config schema, server 422 for invalid config, FE == BE; F-54 acceptance-4 (422) and acceptance-6 (one availability rule) fix the same two things for tank_status"
+      rationale: "F-22 builds the mechanism, F-54 supplies one widget's content (rule, schema). Paragraph in Consistency notes."
+    - kind: drift
+      target: "spec/req/REQ-042_Modulare-Feature-Sichtbarkeit.md:62"
+      resolution: proceed
+      evidence: "REQ-045:598 binds tank_status to requiredModule=tanks only; REQ-009 and REQ-045 contain no smart-home rule; the widget-level requiresSmartHome exists only in code (dashboardWidgetCatalog.ts:53-57, :130; useDashboardLayout.ts:73), the backend has no counterpart (dashboard_widget_catalog.py:86, :121)"
+      rationale: "Operator decision 2026-12-26: the module Tanks alone decides; acceptance-6 is worded accordingly."
+    - kind: drift
+      target: "spec/req/REQ-009_Dashboard.md:156"
+      resolution: proceed
+      evidence: "REQ-009 §1.5 :156 files tank_status under Sensor-Live with 30 s polling, §1.6 :185 puts it into the expert set; REQ-014:1992 expects the widget to show alerts and due maintenance"
+      rationale: "acceptance-7 names both sections; alerts are out of scope by operator decision 2026-12-26."
+    - kind: drift
+      target: "project/features/tank-status-widget.md acceptance-1/-2"
+      resolution: proceed
+      evidence: "tank_repository.py:386-392 uses the latest state carrying fill_level_percent; both fill fields are optional (tank.py:49-50); a newer litres-only state beside an older percent state would show values of different age"
+      rationale: "Criteria now take fill level and the low marking from the latest state carrying percent and show litres with their own time."
+    - kind: drift
+      target: "src/backend/app/domain/engines/tank_engine.py:493"
+      resolution: proceed
+      evidence: "Without a log next_due = now (:493-495), days_until = 0, status DUE_SOON (:499-502): a never-performed step is never overdue and its due time moves with every request"
+      rationale: "Operator decision 2026-12-26: shown as never performed and counted as conspicuous; the engine changes."
+    - kind: prior-art
+      target: "F-7"
+      resolution: proceed
+      evidence: "unify-recurrence-engine.md (ready, sprint 13) moves the next-occurrence computation of tank maintenance (tank_engine.py:492) into the RecurrenceEngine; the hook of acceptance-3 pins next_due/status of that computation"
+      rationale: "No shared criterion; F-54 builds on the state F-7 leaves."
+    - kind: prior-art
+      target: "src/backend/app/data_access/arango/tank_repository.py:368"
+      resolution: proceed
+      evidence: "count_below_threshold (:368-407) implements the low rule in one tenant-filtered query with the 20 % default (tank.py:35); get_all_due_maintenances (tank_service.py:236-246) yields every active schedule as N+1"
+      rationale: "The new read endpoint reuses the rule and should not copy the N+1 shape."
+    - kind: prior-art
+      target: "src/backend/tests/unit/guards/test_list_routes_are_bounded.py:11"
+      resolution: proceed
+      evidence: "A new route answering a list must reach get_pagination or be classified in _CLASSIFIED (:11-19); a new repository read over tanks/tank_states must take tenant_key keyword-only without default (test_tenant_scoped_reads_are_derived.py:26-31); the keyed-service-write guard concerns writes only"
+      rationale: "Two guards bind the new endpoint; hooks name them."
 ---
 
 ## Description
@@ -49,27 +92,39 @@ in die Hydrokultur-Vorlage setzt.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Das Widget zeigt jeden Tank des aktuellen Gartens mit Namen und dem zuletzt gemessenen Füllstand – in Prozent, in Litern oder beidem, je nachdem, was gemessen wurde, mit dem Zeitpunkt der Messung; ein Tank ohne Füllstand-Messung zeigt „kein Messwert“; ein Tipp auf den Tank öffnet dessen Seite, und Tanks anderer Gärten erscheinen nie.
-- [ ] **acceptance-2** Ein Tank, dessen letzter Füllstand in Prozent unter seiner Schwelle liegt, ist als „niedrig“ gekennzeichnet – erkennbar auch ohne Farbe; ein Tank ohne Prozent-Messwert wird nie als niedrig gekennzeichnet.
-- [ ] **acceptance-3** Je Tank zeigt das Widget den nächsten fälligen Wartungsschritt mit Art und Fälligkeit; Überfälliges ist hervorgehoben, und ein Tank ohne Wartungsplan zeigt das statt eines Termins.
-- [ ] **acceptance-4** Die Einstellung „nur auffällige Tanks“ beschränkt die Anzeige auf Tanks mit niedrigem Füllstand oder überfälliger Wartung; sind keine auffällig, sagt das Widget das; zwei Instanzen mit unterschiedlicher Einstellung zeigen jeweils ihre eigene Auswahl, und eine ungültige Einstellung lehnt der Server mit 422 ab.
+- [ ] **acceptance-1** Das Widget zeigt die Tanks des aktuellen Gartens – bis zu einer festen Höchstzahl, darüber mit Hinweis und Link zur Tank-Seite – mit Namen und dem zuletzt gemessenen Füllstand in Prozent samt Zeitpunkt der Messung; eine Angabe in Litern steht mit ihrem eigenen Zeitpunkt daneben. Ein Tank ohne Füllstand-Messung zeigt „kein Messwert“; ein Tipp auf den Tank öffnet dessen Seite, und Tanks anderer Gärten erscheinen nie.
+- [ ] **acceptance-2** Ein Tank, dessen jüngster Messwert mit Prozent-Angabe unter seiner Schwelle liegt, ist als „niedrig“ gekennzeichnet – erkennbar auch ohne Farbe; ein Tank ohne Prozent-Messwert wird nie als niedrig gekennzeichnet.
+- [ ] **acceptance-3** Je Tank zeigt das Widget den nächsten fälligen Wartungsschritt mit Art und Fälligkeit; Überfälliges ist hervorgehoben, ein noch nie ausgeführter Schritt zeigt „noch nie ausgeführt“ statt eines Termins, und ein Tank ohne Wartungsplan zeigt das statt eines Termins (Betreiberentscheidung 2026-12-26).
+- [ ] **acceptance-4** Die Einstellung „nur auffällige Tanks“ beschränkt die Anzeige auf Tanks mit niedrigem Füllstand, überfälliger oder noch nie ausgeführter Wartung; sind keine auffällig, sagt das Widget das; zwei Instanzen mit unterschiedlicher Einstellung zeigen jeweils ihre eigene Auswahl, und eine ungültige Einstellung lehnt der Server mit 422 ab.
 - [ ] **acceptance-5** Das Widget hat einen Lade-, einen Leer- und einen Fehlerzustand: Ohne Tanks führt es zum Anlegen eines Tanks, und ein Ladefehler lässt sich erneut versuchen, ohne dass der Rest des Dashboards betroffen ist.
-- [ ] **acceptance-6** Ob das Widget verfügbar ist, entscheidet eine Regel, die in Oberfläche und Server gleich ist: Es ist verfügbar, sobald das Modul „Tanks“ sichtbar ist, auch wenn Smart Home ausgeschaltet ist (Empfehlung der Planung zur offenen Frage 1; vom Betreiber nicht entschieden).
-- [ ] **acceptance-7** Die Nutzerdoku (DE + EN) beschreibt die Tank-Übersicht, und REQ-009 beschreibt, was `tank_status` zeigt.
+- [ ] **acceptance-6** Mit sichtbarem Modul „Tanks“ wird das Widget angeboten und angezeigt, auch wenn Smart Home ausgeschaltet ist; mit ausgeblendetem Modul nicht (Betreiberentscheidung 2026-12-26).
+- [ ] **acceptance-7** Die Nutzerdoku (DE + EN) beschreibt die Tank-Übersicht, und REQ-009 beschreibt in §1.5 und §1.6, was `tank_status` zeigt.
 
 ## Test hooks
 
-- **acceptance-1** — backend test of the new read endpoint (per tank: name, latest fill reading with `recorded_at`, tenant A never sees tenant B's tanks, a tank without a fill reading yields nulls) + vitest on the new `TankStatusWidget` (percent, litres, both, "kein Messwert", row link, links inert in edit mode) — pending
+- **acceptance-1** — backend test of the new read endpoint (per tank: name, latest fill reading with `recorded_at`, tenant A never sees tenant B's tanks, a tank without a fill reading yields nulls, litres with their own `recorded_at`, the list is bounded: route reaches `get_pagination` or is classified in `test_list_routes_are_bounded.py`, the repository read takes `*, tenant_key` per `test_tenant_scoped_reads_are_derived.py`) + vitest on the new `TankStatusWidget` (percent, litres, both, "kein Messwert", row link, links inert in edit mode) — pending
 - **acceptance-2** — backend test: "low" uses the latest state carrying `fill_level_percent` and the tank's `low_threshold_percent`, and agrees with `count_below_threshold` for the same data; vitest: the low marking has a text or icon with an accessible name — pending
-- **acceptance-3** — backend test: next step = the earliest `next_due` over the tank's active schedules, status `overdue` / `due_soon` / `ok`, no schedule → none; vitest rendering incl. "kein Wartungsplan" — pending
-- **acceptance-4** — vitest: two instances with different settings fetch and show different lists, "nichts auffällig" state; contract test on the shared catalogue (config schema of `tank_status` FE == BE); backend 422 for an invalid config — pending
+- **acceptance-3** — backend test: next step = the earliest `next_due` over the tank's active schedules, status `overdue` / `due_soon` / `ok`, a schedule without any log → "never performed" with no moving due time (change in `tank_engine.py:493-502`), no schedule → none; to be re-checked against F-7; vitest rendering incl. "kein Wartungsplan" — pending
+- **acceptance-4** — vitest: two instances with different settings fetch and show different lists, "nichts auffällig" state, never-performed maintenance counts as conspicuous; contract test on the shared catalogue (config schema of `tank_status` FE == BE); backend 422 for an invalid config — pending
 - **acceptance-5** — vitest: loading (registered via `usePendingWidget`), empty with link to `/standorte/tanks`, error with retry — pending
-- **acceptance-6** — catalogue contract test (availability rule of `tank_status` FE == BE) + vitest: module `tanks` visible and smart home off → widget offered and rendered; module hidden → not available — pending
-- **acceptance-7** — `mkdocs build --strict`; spec diff review of REQ-009 — pending
+- **acceptance-6** — catalogue contract test (availability rule of `tank_status` FE == BE, no smart-home condition on either side) + vitest: module `tanks` visible and smart home off → widget offered and rendered; module hidden → not available — pending
+- **acceptance-7** — `mkdocs build --strict`; spec diff review of REQ-009 §1.5 (`:156`, class "Sensor-Live", 30 s) and §1.6 (`:185`) — pending
 
 ## Consistency notes
 
-Konsistenzlauf steht aus.
+**Konsistenzlauf 2026-12-26** (`feature-consistency-reviewer`, nur lesend, kein Test). **Verdikt: nichts blockiert `ready`.** Eine Überschneidung:
+
+**Überlappung mit F-22 `acceptance-3` (proceed).** F-22 baut den gemeinsamen Katalog, der je Widget Modul-Bindung und Einstellungsschema trägt, und die Prüfung, die ungültige Einstellungen mit 422 ablehnt. F-54 legt für genau ein Widget fest, was in diesem Katalog steht: die Regel für die Verfügbarkeit von `tank_status` und das Schema der Einstellung „nur auffällige Tanks“. Die 422 in `acceptance-4` ist die Prüfung aus F-22, angewandt auf dieses Schema; F-54 baut sie nicht ein zweites Mal. Die Features bleiben getrennt, weil F-22 zu R-21 (Sprint 9, MVP) gehört und ohne Tank-Ausbau vollständig ist. Ein Zusammenlegen wäre schlechter: F-22 ist `ready` und eingeplant, sein Umfang wüchse um ein Widget außerhalb des MVP. F-54 setzt auf dem Stand auf, den F-22 hinterlässt, und darf dessen Regel nicht für andere Widgets ändern.
+
+**Betreiberentscheidungen 2026-12-26 (zweite Runde, Issue #3141).** (1) Die Tank-Übersicht ist mit dem Modul „Tanks“ allein verfügbar, ohne Smart Home; die Sperre am Widget gab es nur im Code (#587), nicht in REQ-045 (`:598`). (2) Eine noch nie ausgeführte Wartung zeigt „noch nie ausgeführt“ und gilt als auffällig; heute rechnet `tank_engine.py:493-502` sie als „bald fällig“ mit einem Termin, der bei jedem Abruf mitwandert. Das ändert die Engine. (3) Tank-Alarme, die REQ-014 (`:1992`) fürs Dashboard nennt, sind nicht Teil dieses Features; Folgepunkt.
+
+**Welcher Messwert gilt.** Füllstand und „niedrig“ kommen aus demselben Messwert: dem jüngsten, der eine Prozent-Angabe trägt. So stimmt das Widget mit `count_below_threshold` überein. Litern stehen mit eigenem Zeitpunkt daneben, weil beide Felder optional sind und ein neuerer Messwert nur Liter tragen kann.
+
+**Prüftests für den neuen Endpunkt.** `test_list_routes_are_bounded.py:11-19` (Listen-Route braucht Paginierung oder eine Einstufung; `/tanks/maintenance/due` steht dort als „computed“) und `test_tenant_scoped_reads_are_derived.py:26-31` (`tenant_key` nur als Schlüsselwort, ohne Standard). Der Prüftest für Schreibpfade greift nicht. Nicht zu kopieren ist das Muster der vorhandenen Lesewege, die den Mandanten im Router prüfen und im Service ohne `tenant_key` laden (`tank_service.py:188-190`, `:220-221`), und die N+1-Form von `get_all_due_maintenances` (`:236-246`).
+
+**Bezug zu F-7.** F-7 (Sprint 13) verlegt die Berechnung des nächsten Wartungstermins in die `RecurrenceEngine`. Der Test zu `acceptance-3` pinnt Termin und Status dieser Berechnung und ist gegen den Stand nach F-7 zu schreiben.
+
+**Vom Lauf nicht geprüft.** `spec/style-guides/FRONTEND.md`; REQ-014 und REQ-042 außerhalb der Trefferzeilen; der light-Modus; ob ein Sweep über Router-Gates neue GET-Routen registriert sehen will; die Tank-Seiten im Frontend.
 
 **Gelesen bei der Planung (2026-12-26, kein Testlauf).**
 
@@ -90,24 +145,22 @@ Konsistenzlauf steht aus.
 ## Risks
 
 - **Fundament nicht gebaut.** Der gemeinsame Katalog und das Einstellungsschema kommen aus F-22 (`ready`, Sprint 9, nicht gebaut). Der Konsistenzlauf ist nach dem Abschluss von Sprint 9 zu wiederholen.
-- **Sichtbarkeit nicht entschieden.** `acceptance-6` folgt der Empfehlung der Planung. Entscheidet der Betreiber anders, ändert sich das Kriterium, und mit ihm, wer aus der Hydrokultur-Vorlage eine Tank-Übersicht bekommt.
-- **„Experte“ als Hürde.** Das Modul „Tanks“ ist nach dem heutigen Frontend erst ab der Stufe „Experte“ sichtbar. Ein Einsteiger, der die Hydrokultur-Vorlage wählt, bekäme das Widget dann nicht (F-53 `acceptance-4` nennt es ihm). Ob das so bleibt, hängt an F-22 `acceptance-3`.
+- **„Experte“ als Hürde.** Das Modul „Tanks“ ist nach dem heutigen Frontend erst ab der Stufe „Experte“ sichtbar. Außerhalb einer Vorlage bleibt das so. Aus der Hydrokultur-Vorlage bekommt auch ein Einsteiger das Widget (Betreiberentscheidung 2026-12-26, F-53 `acceptance-4`). Bei unbekannter Stufe ist alles sichtbar (`useExpertiseLevel.ts:33-34`).
 - **Schwelle nicht einstellbar.** Alle über die API angelegten Tanks gelten unter 20 % als niedrig. Das Widget macht die Schwelle sichtbar wirksam, ohne dass man sie ändern kann.
+- **Engine-Änderung.** „Noch nie ausgeführt“ ändert `tank_engine.py` und damit, was `GET /maintenance/due` und die Tank-Seite für solche Schritte zeigen.
 - **Neuer Endpunkt.** Der lesende Endpunkt ist eine Festlegung der Planung. Die Alternative – eine Liste plus je Tank ein Aufruf – braucht keinen neuen Endpunkt, kennt aber die Schwelle nicht und wächst mit der Zahl der Tanks.
 - **Kein MVP.** R-22 ist `mvp: false`; das Feature kann nicht nach `in_progress` gehen, solange `project/mission.md` nicht `mvp_status: stabilised` führt.
 
 ## Open questions
 
-1. **Wann ist die Tank-Übersicht verfügbar?** Heute verlangt nur das Frontend zusätzlich Smart Home; F-22 `acceptance-3` verlangt eine Regel, nennt sie aber nicht.
-   - **A – nur Modul „Tanks“ (Empfehlung).** Füllstand und Wartung lassen sich von Hand erfassen; das Widget zeigt keine Sensordaten im engeren Sinn, und das Modul „Tanks“ selbst hängt nicht an Smart Home.
-   - **B – Modul „Tanks“ und Smart Home.** Wie heute im Frontend (#587). Dann fehlt das Widget allen, die Tanks von Hand führen, und die Hydrokultur-Vorlage ist für sie ohne Tank-Übersicht.
-   - **C – Modul „Tanks“; Smart Home nur für Live-Sensorwerte.** Erst sinnvoll, wenn das Widget Live-Werte zeigt; das tut es nach diesem Feature nicht.
-2. **Soll die Schwelle je Tank einstellbar werden?** Nicht Teil dieses Features. Empfehlung: eigenes Issue, wenn gewünscht.
-3. **Was heißt „auffällig“?** `acceptance-4` liest es als „Füllstand niedrig oder Wartung überfällig“ (Lesart der Planung, widerruflich). Eine bald fällige Wartung (`due_soon`) zählt nicht dazu.
+1. **Beantwortet (Betreiberentscheidung 2026-12-26):** Die Tank-Übersicht ist mit dem Modul „Tanks“ allein verfügbar; Smart Home ist keine Bedingung.
+2. **Soll die Schwelle je Tank einstellbar werden?** Nicht Teil dieses Features. Empfehlung: eigenes Issue, wenn gewünscht. Nicht blockierend.
+3. **Beantwortet (Betreiberentscheidung 2026-12-26):** „Auffällig“ heißt Füllstand niedrig, Wartung überfällig oder noch nie ausgeführt. Eine bald fällige Wartung (`due_soon`) zählt nicht dazu.
+4. **Folgepunkt:** Tank-Alarme im Widget (REQ-014 `:1992`) sind nicht Teil dieses Features.
 
 ## References
 
 - Issue #3141, Roadmap-Eintrag R-22
 - `project/requirements/dashboard-templates.md` (R12, R19)
-- Betreiberentscheidung 2026-12-26 an Issue #3141 (Tank-Widget ausbauen)
+- Betreiberentscheidungen 2026-12-26 an Issue #3141 (Tank-Widget ausbauen; zweite Runde: ohne Smart Home, nie ausgeführte Wartung, keine Alarme)
 - Nach F-22 (Sprint 9); vor F-53

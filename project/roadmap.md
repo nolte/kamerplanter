@@ -456,8 +456,11 @@ wurde nicht gefragt. Folge laut Feature- und Mission-Spec: F-53 und F-54 können
 in_progress gehen, wenn project/mission.md mvp_status: stabilised führt (heute in_progress);
 der Eintrag kann vorher nicht active werden. target_sprint 19, Sprint-Datei
 project/sprints/0019-neues-dashboard-aus-vorlage.md (status planned, F-54 → F-53,
-verifies_sprint_value: F-53 acceptance-2). F-53 und F-54 sind draft, bis ihre Konsistenzläufe
-(feature-consistency-reviewer) gelaufen sind; ihr Feld sprint bleibt bis dahin null. Der
+verifies_sprint_value: F-53 acceptance-2). F-53 und F-54 sind nach den Konsistenzläufen vom 2026-12-26
+(feature-consistency-reviewer) ready und tragen sprint: 19. Betreiberentscheidungen der zweiten
+Runde vom selben Tag (Issue #3141): Tank-Übersicht ohne Smart Home, Vorlagen-Widgets unabhängig
+von der Erfahrungsstufe (Änderung an REQ-042 mit F-53), nie ausgeführte Wartung gilt als
+auffällig, keine Tank-Alarme in F-54. Der
 Wertsatz ist ein Vorschlag der Planung und vom Betreiber noch nicht im Wortlaut bestätigt.
 Sprint 19 setzt den Abschluss von Sprint 9 (R-21) voraus; die Konsistenzläufe sind danach zu
 wiederholen. status bleibt proposed. -->
@@ -480,7 +483,7 @@ Ernte — mit Herkunftskennzeichen (Mensch, Kamerplanter, Sensor, Import …).
 Ein Ereignisindex sammelt die Ereignisse aus ihren Quellen, ohne einen
 zweiten Erfassungsweg; der Bestand wird nachgetragen. Die Timeline ist ohne
 jede Social-Funktion nützlich und die Grundlage für Profil (R-24) und
-Mastodon (R-25). Grundlage: REQ-055 v1.5 §10, §11, §37 Welle 1.
+Mastodon (R-25). Grundlage: REQ-055 §10, §11, §37 Welle 1 (bei der Planung v1.5, seit 2026-12-26 v1.6).
 
 - [ ] F-25 — Ereignis-Recorder und Anbindungs-Inventar (`plant-event-recorder`)
 - [ ] F-26 — Nachtragen und Abgleich des Ereignisindex (`plant-event-backfill`)
@@ -566,8 +569,9 @@ Grundlage ist REQ-055 (jetzt v1.6); kein project/requirements-Artefakt. -->
 verifies_sprint_value: F-43 acceptance-1) und Sprint 15
 (project/sprints/0015-ereignisse-und-fotos-auf-dem-profil.md, F-44 → F-45,
 verifies_sprint_value: F-44 acceptance-1), beide status planned. Die Features F-39 bis F-45
-sind draft, bis ihre Konsistenzläufe (feature-consistency-reviewer) gelaufen sind; ihr Feld
-sprint bleibt bis dahin null. Die Wertsätze sind Vorschläge der Planung und vom Betreiber
+sind nach den Konsistenzläufen vom 2026-12-26 (feature-consistency-reviewer) und den
+Betreiberentscheidungen der zweiten Runde vom selben Tag (Issues #2140/#2141) ready und
+tragen ihren Sprint. Die Wertsätze sind Vorschläge der Planung und vom Betreiber
 noch nicht im Wortlaut bestätigt. Sprint 14 setzt den Abschluss von Sprint 10 (R-23) voraus.
 status bleibt proposed, bis ein Feature in_progress geht. -->
 
@@ -644,8 +648,12 @@ verifies_sprint_value: F-48 acceptance-1), Sprint 17
 verifies_sprint_value: F-50 acceptance-1) und Sprint 18
 (project/sprints/0018-entwurf-freigeben-und-auf-mastodon.md, F-51 → F-52,
 verifies_sprint_value: F-52 acceptance-1), alle status planned. Die Features F-46 bis F-52
-sind draft, bis ihre Konsistenzläufe (feature-consistency-reviewer) gelaufen sind; ihr Feld
-sprint bleibt bis dahin null. Die Wertsätze sind Vorschläge der Planung und vom Betreiber
+sind nach den Konsistenzläufen vom 2026-12-26 (feature-consistency-reviewer) ready und
+tragen ihren Sprint. Betreiberentscheidung der zweiten Runde vom selben Tag: Plant Social
+bleibt abgeschaltet (SOCIAL_ENABLED), bis Sprint 18 geschlossen ist, weil das Veröffentlichen
+von Hand (F-50) vor der Freigabe-Regel (F-51) landet. Das Security-Review der Welle und der
+volle Lauf der req055-Browser-Fälle sind Abschlussprüfung von Sprint 18, kein Kriterium von
+F-52. Die Wertsätze sind Vorschläge der Planung und vom Betreiber
 noch nicht im Wortlaut bestätigt. Jeder Sprint setzt den Abschluss seines Vorgängers voraus.
 status bleibt proposed, bis ein Feature in_progress geht. -->
 

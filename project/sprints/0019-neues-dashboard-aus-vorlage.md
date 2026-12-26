@@ -25,8 +25,8 @@ Der Sprint enthält zwei Features in dieser Reihenfolge:
 [F-54](../features/tank-status-widget.md) zuerst (Tank-Übersicht mit Füllstand
 und nächstem Wartungsschritt je Tank), danach
 [F-53](../features/dashboard-templates.md) (die fünf Vorlagen im
-Anlegen-Dialog). Beide Features stehen auf `draft`; ihre Konsistenzläufe stehen
-aus. Der Sprint kann erst starten, wenn sie `ready` sind.
+Anlegen-Dialog). Beide Features sind nach den Konsistenzläufen vom 2026-12-26
+`ready`; die Läufe sind nach dem Abschluss von Sprint 9 zu wiederholen.
 
 **Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-26** und vom Betreiber
 noch nicht im Wortlaut bestätigt. Bis zum Start des Sprints ist er änderbar,
@@ -60,8 +60,8 @@ geschlossen sind.
 
 ## Features
 
-- [F-54](../features/tank-status-widget.md) — status: draft
-- [F-53](../features/dashboard-templates.md) — status: draft
+- [F-54](../features/tank-status-widget.md) — status: ready
+- [F-53](../features/dashboard-templates.md) — status: ready
 
 ## Out of scope
 
@@ -76,8 +76,9 @@ geschlossen sind.
 ## Risks
 
 - **Geplant auf einem Fundament, das nicht gebaut ist.** F-22, F-23 und F-24 sind `ready` und nicht gebaut. Dialog, Modell, gemeinsamer Katalog, Einstellungsschema und die Einstellungen der Pflege-Widgets, auf denen beide Features aufsetzen, existieren nur als Beschreibung. Die Konsistenzläufe von F-53 und F-54 sind nach dem Abschluss von Sprint 9 zu wiederholen, auch wenn sie vorher schon gelaufen sind.
-- **Der Katalog entscheidet, für wen die Vorlagen Balkon, Gewächshaus und Hydrokultur vollständig sind.** Frontend und Backend binden `winter_protection` und `care_reminders` heute an verschiedene Module, und nur das Frontend bindet `tank_status` an Smart Home und rechnet die Erfahrungsstufe ein. Nach heutigem Frontend bekäme ein Einsteiger aus „Balkon“ und „Gewächshaus“ kein `winter_protection` und aus „Hydrokultur“ keine Tank-Übersicht. Die eine Regel legt F-22 `acceptance-3` fest; für `tank_status` führt F-54 die Frage als offen (Empfehlung: nur Modul „Tanks“).
-- **Zweite Änderung an REQ-045 nach F-22.** F-22 `acceptance-6` schreibt REQ-045 auf v2 um; F-53 `acceptance-7` ändert die Spec danach ein weiteres Mal. F-54 `acceptance-7` ändert REQ-009.
+- **Sichtbarkeit: entschieden, aber gegen den heutigen Code.** Frontend und Backend binden `winter_protection` und `care_reminders` heute an verschiedene Module, und nur das Frontend bindet `tank_status` an Smart Home und rechnet die Erfahrungsstufe ein; ein Einsteiger bekäme danach aus „Balkon“, „Gemüsegarten“ und „Gewächshaus“ kein `winter_protection` und aus „Hydrokultur“ keine Tank-Übersicht. Betreiberentscheidungen 2026-12-26 (zweite Runde): Widgets einer gewählten Vorlage erscheinen unabhängig von der Erfahrungsstufe, und die Tank-Übersicht braucht kein Smart Home. F-22 `acceptance-3` legt die Regel nicht fest; F-53 und F-54 müssen sie in beiden Katalogen setzen.
+- **Zweite Änderung an REQ-045 nach F-22.** F-22 `acceptance-6` schreibt REQ-045 auf v2 um; F-53 `acceptance-7` ändert die Spec danach ein weiteres Mal. F-54 `acceptance-7` ändert REQ-009, F-53 außerdem REQ-042 (Erfahrungsstufe bei Vorlagen-Widgets).
+- **Engine-Änderung in F-54.** „Noch nie ausgeführt“ statt eines mitwandernden Termins ändert `tank_engine.py` (Betreiberentscheidung 2026-12-26).
 - **Der Verifizierer deckt den Wertsatz nicht allein.** F-53 `acceptance-2` weist nach, dass aus einer Vorlage ein eigenes, frei änderbares Dashboard entsteht. „Eine von fünf Vorlagen“ steht in F-53 `acceptance-1`, „mit echten Daten“ in F-53 `acceptance-3` und für die Hydrokultur in F-54 `acceptance-1` bis `-3`. Beim Schließen sind sie erfüllt, weil beide Features für `done` alle Kriterien brauchen; das trägt nur, solange kein Feature aus dem Sprint genommen wird.
 - **Zwei Vorlagen, ein Inhalt.** Gemüsegarten und Gewächshaus bestehen aus denselben sechs Widgets in anderer Reihenfolge und mit anderen Voreinstellungen.
 - **Anforderungen nicht im Interview erhoben.** `project/requirements/dashboard-templates.md` beruht auf vier Auswahl-Antworten des Betreibers und auf Festlegungen der Planung; sein `U_gate` liegt bei 0.55 und damit unter der Schwelle von 0.8. Die Zusammensetzung der Vorlagen hat der Betreiber nicht im Einzelnen gesehen.

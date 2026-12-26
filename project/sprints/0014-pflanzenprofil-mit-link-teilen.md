@@ -25,7 +25,7 @@ Positivliste), [F-41](../features/public-media-delivery.md) (Bilder ohne
 Aufnahmedaten), [F-42](../features/public-plant-profile.md) (öffentliche
 Seite, Sperren, „Problem melden“) und
 [F-43](../features/plant-profile-tab.md) (Tab „Profil“).
-Alle Features stehen auf `draft`; ihre Konsistenzläufe stehen aus. Der Sprint kann erst starten, wenn sie `ready` sind.
+Alle Features sind nach den Konsistenzläufen vom 2026-12-26 `ready`.
 
 **Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-26** und vom Betreiber noch nicht im Wortlaut bestätigt. Bis zum Start des Sprints ist er änderbar, danach nicht mehr.
 
@@ -46,11 +46,11 @@ dem Ereignisindex aus F-25 auf — und wenn kein anderer Sprint `active` ist.
 
 ## Features
 
-- [F-39](../features/plant-identity.md) — status: draft
-- [F-40](../features/public-projection-engine.md) — status: draft
-- [F-41](../features/public-media-delivery.md) — status: draft
-- [F-42](../features/public-plant-profile.md) — status: draft
-- [F-43](../features/plant-profile-tab.md) — status: draft
+- [F-39](../features/plant-identity.md) — status: ready
+- [F-40](../features/public-projection-engine.md) — status: ready
+- [F-41](../features/public-media-delivery.md) — status: ready
+- [F-42](../features/public-plant-profile.md) — status: ready
+- [F-43](../features/plant-profile-tab.md) — status: ready
 
 ## Out of scope
 

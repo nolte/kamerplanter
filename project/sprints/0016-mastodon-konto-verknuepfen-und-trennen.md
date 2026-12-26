@@ -23,7 +23,7 @@ Der Sprint enthält drei Features in dieser Reihenfolge:
 [F-46](../features/social-credential-store.md) (Aufbewahrung der
 Zugangsdaten, setzt #2140 vollständig um),
 [F-47](../features/mastodon-connect.md) (Ablauf im Hintergrund) und
-[F-48](../features/mastodon-connect-ui.md) (Bildschirme). Alle Features stehen auf `draft`; ihre Konsistenzläufe stehen aus. Der Sprint kann erst starten, wenn sie `ready` sind.
+[F-48](../features/mastodon-connect-ui.md) (Bildschirme). Alle Features sind nach den Konsistenzläufen vom 2026-12-26 `ready`.
 
 **Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-26** und vom Betreiber noch nicht im Wortlaut bestätigt. Bis zum Start des Sprints ist er änderbar, danach nicht mehr.
 
@@ -43,9 +43,9 @@ abgeschlossen ist; ein Konto für eine Pflanze hängt an ihrem Profil (F-39).
 
 ## Features
 
-- [F-46](../features/social-credential-store.md) — status: draft
-- [F-47](../features/mastodon-connect.md) — status: draft
-- [F-48](../features/mastodon-connect-ui.md) — status: draft
+- [F-46](../features/social-credential-store.md) — status: ready
+- [F-47](../features/mastodon-connect.md) — status: ready
+- [F-48](../features/mastodon-connect-ui.md) — status: ready
 
 ## Out of scope
 

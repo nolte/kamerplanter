@@ -22,7 +22,7 @@ ausschließt (R-25, REQ-055 Welle 3, Issue #2141 Teil Budget und Guard).
 
 Der Sprint enthält zwei Features in dieser Reihenfolge:
 [F-49](../features/outbound-budget-and-kill-switch.md) und
-[F-50](../features/manual-post-publishing.md). Alle Features stehen auf `draft`; ihre Konsistenzläufe stehen aus. Der Sprint kann erst starten, wenn sie `ready` sind.
+[F-50](../features/manual-post-publishing.md). Alle Features sind nach den Konsistenzläufen vom 2026-12-26 `ready`.
 
 **Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-26** und vom Betreiber noch nicht im Wortlaut bestätigt. Bis zum Start des Sprints ist er änderbar, danach nicht mehr.
 
@@ -33,10 +33,12 @@ unter „Veröffentlicht“ mit Link sehen.
 **Reihenfolge der Sprints.** Sprint 17 kann erst starten, wenn Sprint 16
 abgeschlossen ist. Innerhalb des Sprints kommt F-49 zwingend vor F-50.
 
+**Abgeschaltet bis Ende Sprint 18 (Betreiberentscheidung 2026-12-26, zweite Runde).** Plant Social bleibt nach diesem Sprint abgeschaltet (`SOCIAL_ENABLED`), weil das Veröffentlichen von Hand vor der Freigabe-Regel des Gartens (F-51, Sprint 18) landet.
+
 ## Features
 
-- [F-49](../features/outbound-budget-and-kill-switch.md) — status: draft
-- [F-50](../features/manual-post-publishing.md) — status: draft
+- [F-49](../features/outbound-budget-and-kill-switch.md) — status: ready
+- [F-50](../features/manual-post-publishing.md) — status: ready
 
 ## Out of scope
 
@@ -50,7 +52,7 @@ abgeschlossen ist. Innerhalb des Sprints kommt F-49 zwingend vor F-50.
 ## Risks
 
 - **Stoppbedingungen vor der Umsetzung (Go des Betreibers nötig).** Dieser Sprint führt neue schreibende Betreiberaktionen ein (Veröffentlichen anhalten, Server sperren) und erweitert die Rechte der RBAC-Ressource um das Veröffentlichen und Löschen von Beiträgen, abhängig davon, wem ein Konto gehört (`src/backend/app/core/permissions.py`). Neue Step-up-Aktionen (`src/backend/app/domain/services/step_up_service.py`) kommen hier nicht hinzu; die Routen ohne Anmeldung und die einmalige Adresse aus Sprint 14 gelten fort. Diese Punkte ändern Auth- und RBAC-Semantik; ohne ausdrückliches Go des Betreibers beginnt die Umsetzung nicht.
-- **Freigabe-Lücke bis Sprint 18.** Die Freigabe-Regel des Gartens kommt erst mit F-51. Bis dahin kann in einem Gemeinschaftsgarten jeder Gärtner von Hand veröffentlichen, auch über ein Konto des ganzen Gartens. Die Funktion ist je Installation abgeschaltet, bis der Betreiber sie einschaltet (`SOCIAL_ENABLED`); sie sollte es bis zum Abschluss von Sprint 18 bleiben. Offene Frage an den Betreiber in F-50.
+- **Freigabe-Lücke bis Sprint 18.** Die Freigabe-Regel des Gartens kommt erst mit F-51. Bis dahin kann in einem Gemeinschaftsgarten jeder Gärtner von Hand veröffentlichen, auch über ein Konto des ganzen Gartens. Deshalb bleibt Plant Social abgeschaltet (`SOCIAL_ENABLED`), bis Sprint 18 geschlossen ist (Betreiberentscheidung 2026-12-26, zweite Runde). Dieser Sprint wird gegen den nachgebauten Server und eine Testinstallation abgenommen, nicht durch Einschalten im Betrieb.
 - **Lücke gegenüber der Spec.** Der nur lesende Plattform-Betrachter fehlt (#2179); den Betreiber-Bereich sieht nur, wer ihn auch ändern darf (F-49).
 - **Der Prüftest gegen direkte Aufrufe** erkennt nur Schreibweisen, die er kennt; er braucht eine Gegenprobe.
 - **Nicht rückholbar.** Was bei Mastodon steht, lässt sich nicht sicher löschen; andere Server können Kopien behalten.
