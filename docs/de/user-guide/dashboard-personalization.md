@@ -82,6 +82,8 @@ Klicke auf der Dashboard-Seite oben rechts auf **„Bearbeiten"**.
 
 Jedes Widget hat außerdem ein **Menü-Symbol (⋮)** mit denselben Aktionen wie im Einstellungen-Tab: Nach oben/unten, Größer/Kleiner, Konfigurieren, Entfernen. Dieses Menü ist die vollständige Tastaturalternative zum Ziehen mit der Maus.
 
+Die Schaltflächen und Links im Inneren eines Widgets sind im Bearbeiten-Modus abgeschaltet. Du kannst ein Widget also überall anfassen, auch auf einer seiner Schaltflächen, ohne versehentlich eine andere Seite zu öffnen.
+
 !!! note "Auf dem Smartphone kein Bearbeiten-Modus"
     Auf kleinen Bildschirmen (unter 600 Pixel Breite) gibt es den Bearbeiten-Modus nicht – der Knopf **„Bearbeiten"** fehlt dort, und ein Hinweis verweist auf die Einstellungen. Reihenfolge und Größe der Widgets änderst du auf dem Smartphone im Einstellungen-Tab, den du über das Zahnrad-Symbol **„Widgets verwalten"** erreichst.
 
@@ -90,6 +92,8 @@ Jedes Widget hat außerdem ein **Menü-Symbol (⋮)** mit denselben Aktionen wie
 ### Schritt 3: Speichern oder verwerfen
 
 Klicke auf **„Speichern"**, um deine Änderungen zu übernehmen, oder auf **„Abbrechen"**, um sie zu verwerfen und zum zuletzt gespeicherten Zustand zurückzukehren.
+
+Der Bearbeiten-Modus endet erst, wenn deine Anordnung gespeichert ist. Klappt das Speichern nicht, zum Beispiel ohne Internetverbindung, siehst du eine Fehlermeldung und deine Änderungen bleiben erhalten: Versuch es noch einmal oder verwirf sie mit **„Abbrechen"**.
 
 Verlässt du das Dashboard, solange noch ungespeicherte Änderungen offen sind, fragt Kamerplanter vorher nach. So geht eine neue Anordnung nicht verloren, nur weil du versehentlich einen Menüpunkt antippst.
 

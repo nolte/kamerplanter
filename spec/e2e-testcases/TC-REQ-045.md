@@ -2,15 +2,16 @@
 req_id: REQ-045
 title: Dashboard-Personalisierung
 category: Visualisierung
-test_count: 5
+test_count: 6
 coverage_areas:
   - Bearbeiten-Modus — Resize-Handle als Touch-Ziel
   - Bearbeiten-Modus — Sichtbarkeit des Resize-Handles ohne Hover
   - Bearbeiten-Modus — nicht angeboten unter 600 px
   - Bearbeiten-Modus — Kachel-Menü per Touch
   - Bearbeiten-Modus — Klick ohne Verschieben ist keine Änderung
-generated: 2026-12-25
-version: "1.2"
+  - Bearbeiten-Modus — Schaltflächen im Widget sind nicht bedienbar
+generated: 2026-12-26
+version: "1.3"
 ---
 
 # TC-REQ-045 — Dashboard-Personalisierung
@@ -19,8 +20,8 @@ version: "1.2"
 > HTTP-Statuscodes oder Datenbankoperationen werden in Testschritten erwähnt.
 > Erwartete Ergebnisse beschreiben ausschliesslich sichtbare UI-Zustände.
 
-Diese Datei deckt bisher nur die Fälle ab, die mit #3352, #3359, #3360, #3362
-und #3363 entstanden sind. Die übrigen Bereiche von REQ-045 (Widgets hinzufügen,
+Diese Datei deckt bisher nur die Fälle ab, die mit #3352, #3359, #3360, #3362,
+#3363, #3371 und #3375 entstanden sind. Die übrigen Bereiche von REQ-045 (Widgets hinzufügen,
 verschieben, entfernen, Breakpoints, Tastaturbedienung) haben noch keine
 Testfälle.
 
@@ -139,7 +140,7 @@ Testfälle.
 1. Nutzer öffnet `/dashboard`
 2. Nutzer wählt "Bearbeiten"
 3. Nutzer wartet, bis die Kacheln ihre Position eingenommen haben
-4. Nutzer klickt auf die Überschrift einer Kachel, ohne sie zu bewegen (nicht auf eine Schaltfläche oder einen Link im Widget: die bleiben im Bearbeiten-Modus bedienbar)
+4. Nutzer klickt auf die Überschrift einer Kachel, ohne sie zu bewegen
 5. Nutzer wählt "Widgets verwalten" (Zahnrad-Symbol)
 
 **Expected Results**:
@@ -149,6 +150,32 @@ Testfälle.
 **Postconditions**: Das Dashboard ist verlassen; es wurde nichts gespeichert
 
 **Tags**: [req-045, dashboard, edit-mode, unsaved-changes]
+
+### TC-045-006: Schaltflächen im Widget sind im Bearbeiten-Modus nicht bedienbar
+
+**Requirement**: REQ-045 §3.8 — „Widget-Inhalt ist inert": eigene Schaltflächen und Links eines Widgets sind im Bearbeiten-Modus weder anklickbar noch per Tab erreichbar; Kebab-Menü und Größen-Griff bleiben bedienbar
+**Priority**: High
+**Category**: Bedienbarkeit
+**Preconditions**:
+- Nutzer ist eingeloggt
+- Das Dashboard zeigt das Standard-Layout mit dem Widget "Schnellzugriff"
+- Die Bildschirmbreite beträgt mindestens 600 px (darunter gibt es keinen Bearbeiten-Modus, siehe TC-045-003)
+
+**Test Steps**:
+1. Nutzer öffnet `/dashboard`
+2. Nutzer wählt "Bearbeiten"
+3. Nutzer wartet, bis die Kacheln ihre Position eingenommen haben
+4. Nutzer klickt im Widget "Schnellzugriff" auf eine der Schaltflächen (zum Beispiel "Arten"), ohne die Kachel zu bewegen
+5. Nutzer wählt "Abbrechen"
+
+**Expected Results**:
+- Die Anwendung bleibt auf dem Dashboard; die Liste hinter der Schaltfläche öffnet sich nicht
+- Der Bearbeitungsmodus ist weiterhin aktiv ("Speichern" und "Abbrechen" sind sichtbar)
+- Die Schaltfläche lässt sich auch mit der Tastatur nicht ansteuern
+
+**Postconditions**: Der Bearbeitungsmodus ist verlassen; es wurde nichts gespeichert (der Testfall ändert keine Kachel)
+
+**Tags**: [req-045, dashboard, edit-mode, inert, navigation]
 
 > **Nicht als E2E-Fall abgedeckt (Komponententest):** Verkleinert sich das Fenster
 > während einer laufenden Bearbeitung unter 600 px, endet eine Sitzung ohne
@@ -163,3 +190,11 @@ Testfälle.
 > Nach "Speichern" oder "Abbrechen", in einer Sitzung ohne Änderungen und bei
 > einer Navigation, die auf dem Dashboard bleibt, fragt sie nicht
 > (`DashboardPageEditViewport.test.tsx`).
+>
+> **Ebenfalls Komponententest:** Schlägt "Speichern" fehl (keine Verbindung,
+> Serverfehler, abgelaufene Sitzung), bleibt der Bearbeitungsmodus mit allen
+> Änderungen offen, eine Fehlermeldung erscheint, und beim Verlassen fragt die
+> Anwendung weiter nach; ein zweiter Versuch speichert dieselben Änderungen
+> (UI-NFR-008 R-009, #3371). Solange das Speichern läuft, nehmen "Speichern" und
+> "Abbrechen" keinen Klick an, und die Kacheln lassen sich nicht ändern. Ein fehlgeschlagenes Speichern lässt sich im E2E-Lauf
+> nicht herbeiführen, ohne den Server zu stören (`DashboardPageEditSave.test.tsx`).

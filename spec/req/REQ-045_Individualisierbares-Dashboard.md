@@ -7,7 +7,7 @@ Kategorie: Visualisierung / Benutzerführung
 Fokus: Frontend (mit Backend-Persistenz)
 Technologie: FastAPI, React 19, ArangoDB, react-grid-layout (lazy), MUI 7, Redux Toolkit, TanStack Query
 Status: Entwurf
-Version: 1.4 („Eigentümer (self)" durch Rolle + Service-Prädikat ersetzt)
+Version: 1.5 (Bearbeiten-Modus: Widget-Inhalt inert, Sitzung endet erst nach erfolgreichem Speichern)
 Abhängigkeit: REQ-009 (Dashboard-Widget-Katalog & Datenquellen — SSOT), REQ-021 (Erfahrungsstufen), REQ-042 (Modulare Feature-Sichtbarkeit), REQ-024 (Multi-Tenant/Permission-Matrix), REQ-027 (Light-Modus), REQ-020 (Onboarding), REQ-022 (Pflegeerinnerungen), REQ-031 (KI-Daily-Tip), UI-NFR-001 (Responsive), UI-NFR-002 (Barrierefreiheit), UI-NFR-003 (Bundle-Budget), UI-NFR-012 (PWA-Offline), UI-NFR-019 (Kiosk-Modus), NFR-007 (Performance)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-009 (Dashboard-Widget-Katalog & Datenquellen — SSOT), REQ-0
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.5 | 2026-12-26 | **Bearbeiten-Modus: Sitzung endet nur durch den Nutzer oder nach erfolgreichem Speichern (§3.8).** Der Widget-Inhalt ist im Bearbeiten-Modus inert — eigene Schaltflächen und Links eines Widgets sind weder anklickbar noch per Tab erreichbar; Kebab-Menü und Größen-Griff bleiben bedienbar (Betreiberentscheidung 2026-12-26, #3375). „Speichern" beendet die Sitzung erst, wenn das Layout gespeichert ist; schlägt das Speichern fehl, bleiben Arbeitskopie und ungespeicherter Zustand erhalten, eine Fehlermeldung erscheint, und der optimistisch gesetzte Store-Wert wird zurückgenommen (UI-NFR-008 R-009, #3371). |
 | 1.2 | 2026-07-04 | **Scope-Erweiterung + Review-Nachschärfung.** Pro-Breakpoint-Layouts (getrennt Desktop/Tablet/Mobile) von Phase 2 nach **v1** gezogen → Datenmodell auf `schema_version 2` umgestellt: `widgets` (welche + Config, breakpoint-unabhängig) getrennt von `placements` pro Breakpoint (`lg`/`md`/`sm`). Discoverability-Findings U-004 (Deep-Link von `/dashboard` → Einstellungen) + U-005 (First-Use-Coachmark) in v1 aufgenommen. Neue UI-NFR-Regeln referenziert: UI-NFR-002 R-024..R-027 (Drag-and-Drop-Alternativen / Meaningful Sequence dynamischer Grids), UI-NFR-003 R-028 (route-spezifisches Bundle-Budget). |
 | 1.1 | 2026-07-04 | **Frontend-Design-Review eingearbeitet** (`spec/analysis/req-045-frontend-design-review.md`): K-001 Read-Only-Rendering von `react-grid-layout` entkoppelt (reines CSS-Grid; DnD-Library erst im Bearbeiten-Modus lazy) — löst den Bundle-Budget-Selbstwiderspruch. K-002 Touch-Targets auf **48 px** (UI-NFR-001 R-011) korrigiert. Neu: DOM-Order-Regel `(y, x)` (U-002), Empty-State bei 0 Widgets (U-003), tastaturbedienbares Kebab-Menü im Bearbeiten-Modus (U-001), Resize-Handle-Hit-Area 48 px (U-006), `prefers-reduced-motion` (O-003). Offen (Issue #368): U-004/U-005 Discoverability, O-001 Parallel-Load, neue UI-NFR-Regeln. |
 | 1.0 | 2026-07-04 | Erstfassung. Realisiert die in **REQ-009 v2.1 §6 als „Phase 2" geparkten** Punkte *Drag-and-Drop-Widget-Anordnung* und *per-User-Layout* als eigene Personalisierungs-Schicht. REQ-009 bleibt Single Source of Truth für Widget-Datenquellen, Polling-Intervalle und Aggregation; REQ-045 ergänzt jeden Widget-Typ um Layout-Metadaten und spezifiziert die nutzerindividuelle Konfiguration in den Einstellungen. |
@@ -432,6 +433,20 @@ analog `ModulesSettingsTab.tsx`):
 - Toggle „Bearbeiten"; darunter wird `react-grid-layout` (als `ResponsiveReactGridLayout`) **erst jetzt**
   per `React.lazy()` nachgeladen; Drag-and-Drop + Resize innerhalb `min/maxSize` wirken auf den im
   Breakpoint-Umschalter gewählten Breakpoint; „Speichern"/„Abbrechen".
+- **Widget-Inhalt ist inert (Betreiberentscheidung 2026-12-26, #3375):** Solange das Layout bearbeitet
+  wird, ist der Inhalt jedes Widgets inert — seine eigenen Schaltflächen und Links sind weder anklickbar
+  noch per Tab erreichbar. Das Kebab-Menü und der Größen-Griff bleiben bedienbar. Die ganze Kachel ist
+  der Zieh-Griff; ein Tippen auf eine Schaltfläche im Widget verlässt die Seite deshalb nicht, sondern
+  greift die Kachel.
+- **Speichern beendet die Sitzung erst bei Erfolg (UI-NFR-008 R-009, #3371):** „Speichern" wartet auf die
+  Antwort; währenddessen nehmen „Speichern" und „Abbrechen" keinen weiteren Klick an, und die
+  Bearbeitungsfläche nimmt keine Änderung an (sie ginge mit dem Ende der Sitzung verloren). Erst nach
+  erfolgreichem Speichern endet der Bearbeiten-Modus und der ungespeicherte Zustand wird zurückgesetzt.
+  Schlägt das Speichern fehl, bleiben Bearbeiten-Modus, Arbeitskopie und ungespeicherter Zustand
+  erhalten (die Rückfrage beim Verlassen greift weiter), eine Fehlermeldung erscheint, und der Store
+  zeigt wieder das zuletzt gespeicherte Layout. Eine Aktion, die nichts ändert („Größer" an der
+  Maximalgröße, „Kleiner" an der Minimalgröße, unverändert gespeicherter Konfigurations-Dialog), ist
+  keine ungespeicherte Änderung.
 - **Tastatur-Parität im Bearbeiten-Modus (UI-NFR-002, U-001):** Jedes Widget trägt ein fokussierbares
   Kebab-Menü (`⋮`) mit „Nach oben/unten", „Kleiner/Größer" und (falls `hasConfig`) „Konfigurieren". Die
   react-grid-layout-Drag-/Resize-Handles erhalten `tabIndex={-1}` (nicht fokussierbar, nur Maus/Touch),

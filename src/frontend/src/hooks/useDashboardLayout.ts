@@ -50,6 +50,22 @@ export function useDashboardLayout() {
     [dispatch],
   );
 
+  /**
+   * Saves now and tells the caller how it went: the promise rejects when the
+   * write fails (#3371). `persist` stays fire-and-forget for callers that have
+   * nothing to keep open; the store rolls a failed write back either way.
+   */
+  const save = useCallback(
+    async (layout: DashboardLayout | null): Promise<void> => {
+      if (timer.current) {
+        clearTimeout(timer.current);
+        timer.current = null;
+      }
+      await dispatch(saveDashboardLayout(layout)).unwrap();
+    },
+    [dispatch],
+  );
+
   const reset = useCallback(() => persist(null), [persist]);
 
   return useMemo(() => {
@@ -87,7 +103,8 @@ export function useDashboardLayout() {
       isWidgetRenderable,
       activeWidgets,
       persist,
+      save,
       reset,
     };
-  }, [stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, reset]);
+  }, [stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, save, reset]);
 }

@@ -9036,7 +9036,8 @@
       "applyToAll": "Apply the current arrangement to all breakpoints",
       "applyToAllShort": "Apply to all",
       "phoneHint": "On a phone you change the order and size of your widgets in the settings – via “Manage widgets” (gear icon). Arranging by dragging is available from a screen width of 600 px.",
-      "pausedOnPhone": "You cannot edit the dashboard on this narrow screen. Your changes are not saved yet: save or discard them – or widen the window to continue."
+      "pausedOnPhone": "You cannot edit the dashboard on this narrow screen. Your changes are not saved yet: save or discard them – or widen the window to continue.",
+      "saveFailed": "Your layout could not be saved. Your changes are still here: try again, or discard them with “Cancel”."
     },
     "config": {
       "title": "Configure {{widget}}",

@@ -6,6 +6,7 @@ Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-045.md):
   TC-REQ-045-003  ->  TC-045-003  Unter 600 px wird der Bearbeiten-Modus nicht angeboten
   TC-REQ-045-004  ->  TC-045-004  Kachel-Menü öffnet sich per Touch
   TC-REQ-045-005  ->  TC-045-005  Ein Klick auf eine Kachel ist keine ungespeicherte Änderung
+  TC-REQ-045-006  ->  TC-045-006  Schaltflächen im Widget sind im Bearbeiten-Modus nicht bedienbar
 """
 
 from __future__ import annotations
@@ -280,6 +281,63 @@ class TestDashboardEditGridTileMenu:
         assert outcome == "left", (
             "TC-REQ-045-005 FAIL: leaving the dashboard asked about unsaved changes "
             "although the tile was only clicked, not moved"
+        )
+
+    def test_widget_controls_are_inert_in_edit_mode(
+        self,
+        edit_capable_viewport: None,
+        dashboard: DashboardPage,
+        screenshot: Callable[..., Path],
+    ) -> None:
+        """TC-045-006: a click on a quick-access button in edit mode stays on the dashboard.
+
+        Spec: TC-045-006 -- Schaltflächen im Widget sind im Bearbeiten-Modus nicht bedienbar.
+
+        #3375: the whole tile is the grid's drag handle, and a widget's own
+        controls stayed live inside it. The quick-access tile's buttons are
+        links, so a tap on one while arranging tiles left the page and ended
+        the edit session (nightly run 51875994155 landed on the species list).
+        The widget body is inert in edit mode (operator decision 2026-12-26):
+        no click, no focus. The tile menu stays operable (TC-045-004).
+
+        Only a browser acts on ``inert``; jsdom carries the attribute and
+        ignores it, so the click itself is read here.
+
+        Nothing is saved: the click changes nothing and the edit mode is cancelled.
+        """
+        dashboard.open()
+        dashboard.enter_edit_mode()
+
+        probe = dashboard.click_widget_control_in_edit_mode()
+        stayed = dashboard.is_on_dashboard()
+        session_open = dashboard.is_edit_session_open()
+        # Viewport only, for the reason given in TC-045-001.
+        screenshot(
+            "TC-REQ-045-006_edit-mode-after-click-on-widget-button",
+            "Dashboard in edit mode after a click on a quick-access button — still the dashboard",
+            full_page=False,
+        )
+        if stayed and session_open:
+            dashboard.cancel_edit_mode()
+
+        assert stayed, (
+            f"TC-REQ-045-006 FAIL: a click on the quick-access button {probe['label']!r} in "
+            "edit mode left the dashboard"
+        )
+        assert session_open, (
+            "TC-REQ-045-006 FAIL: the edit session ended after a click on a widget's own button"
+        )
+        assert probe["inert"], (
+            f"TC-REQ-045-006 FAIL: the quick-access button {probe['label']!r} is not inside an "
+            "inert widget body"
+        )
+        assert not probe["hit"], (
+            f"TC-REQ-045-006 FAIL: the quick-access button {probe['label']!r} still receives "
+            "the pointer in edit mode"
+        )
+        assert not probe["focused"], (
+            f"TC-REQ-045-006 FAIL: the quick-access button {probe['label']!r} still takes the "
+            "keyboard focus in edit mode"
         )
 
 

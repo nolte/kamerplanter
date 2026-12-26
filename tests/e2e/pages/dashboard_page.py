@@ -180,6 +180,25 @@ return { inside, interactive, tag: top ? top.tagName : null, text: top ? (top.te
 """
 
 
+#: What the page says about the control ``arguments[0]`` before a pointer goes to it: whether it
+#: lies in an inert subtree, whether it takes the focus when asked, and whether the topmost
+#: element at its centre is the control itself (or a part of it).
+_INERT_CONTROL_PROBE_JS = """
+const control = arguments[0];
+const box = control.getBoundingClientRect();
+const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+control.focus();
+const focused = document.activeElement === control;
+if (focused) control.blur();
+return {
+  inert: control.closest('[inert]') !== null,
+  focused,
+  hit: top !== null && control.contains(top),
+  label: (control.textContent || '').trim().slice(0, 40),
+};
+"""
+
+
 class DashboardPage(BasePage):
     """Interact with the Dashboard page (``/dashboard``)."""
 
@@ -221,6 +240,12 @@ class DashboardPage(BasePage):
     FIRST_TILE_BODY = (
         By.CSS_SELECTOR,
         "[data-testid='dashboard-edit-grid'] .react-grid-item .widget-drag-handle",
+    )
+    #: A control of a widget's own inside the edit grid: the quick-access tile's
+    #: buttons are links (#3375).
+    EDIT_GRID_QUICK_ACTION_LINKS = (
+        By.CSS_SELECTOR,
+        "[data-testid='dashboard-edit-grid'] [data-testid^='quick-action-'] a",
     )
     CONFIRM_DIALOG = (By.CSS_SELECTOR, "[data-testid='confirm-dialog']")
     CONFIRM_DIALOG_CANCEL = (By.CSS_SELECTOR, "[data-testid='confirm-dialog-cancel']")
@@ -368,10 +393,10 @@ class DashboardPage(BasePage):
         A click that moves nothing: with the grid's zero drag threshold it is a
         drag start and stop in place. The spot is the tile's top-left corner,
         on its heading: clear of the kebab (top right) and the east resize
-        handle, and not on a control of the widget. A widget's own controls
-        stay live in edit mode -- the quick-access tile's buttons are links --
-        so a click on one would leave the page instead of ending in place
-        (the first nightly run of TC-045-005 clicked "Arten" that way).
+        handle, and not on a control of the widget. The first nightly run of
+        TC-045-005 clicked the quick-access button "Arten" and left the page;
+        a widget's own controls are inert in edit mode since #3375, which
+        :meth:`click_widget_control_in_edit_mode` covers.
 
         Raises:
             AssertionError: the spot is an interactive element, or the click
@@ -395,6 +420,35 @@ class DashboardPage(BasePage):
         ).click().perform()
         path = urlparse(self.driver.current_url).path.rstrip("/")
         assert path.endswith(self.PATH), f"the click on the tile left the dashboard for {path!r}"
+
+    def click_widget_control_in_edit_mode(self) -> dict[str, Any]:
+        """Click a quick-access button inside the edit grid with the mouse; return the probe.
+
+        A pointer at the button's centre, not ``WebElement.click()``: WebDriver
+        refuses to click an element that would not receive the click, and that
+        is exactly the outcome under test. The probe (see
+        :data:`_INERT_CONTROL_PROBE_JS`) is read before the click, on a settled
+        grid with the button scrolled clear of the sticky app bar.
+        """
+        self.wait_for_edit_grid_settled()
+        control = self.wait_for_element(self.EDIT_GRID_QUICK_ACTION_LINKS)
+        self.driver.execute_script(
+            "arguments[0].scrollIntoView({ block: 'center', inline: 'nearest' });", control
+        )
+        self.wait_for_edit_grid_settled()
+        probe = self.driver.execute_script(_INERT_CONTROL_PROBE_JS, control)
+        ActionChains(self.driver).move_to_element(control).click().perform()
+        return probe
+
+    def is_on_dashboard(self) -> bool:
+        """Whether the browser is still on the dashboard route."""
+        return urlparse(self.driver.current_url).path.rstrip("/").endswith(self.PATH)
+
+    def is_edit_session_open(self) -> bool:
+        """Whether the edit grid and its "Abbrechen" button are rendered."""
+        return bool(self.driver.find_elements(*self.EDIT_GRID)) and bool(
+            self.driver.find_elements(*self.EDIT_CANCEL)
+        )
 
     def leave_through_manage_link(self, timeout: int = DEFAULT_TIMEOUT) -> str:
         """Click "Widgets verwalten" and return how the navigation ended.

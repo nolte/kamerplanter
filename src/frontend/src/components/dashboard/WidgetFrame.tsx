@@ -64,6 +64,11 @@ interface WidgetFrameProps {
  * edit mode it also carries a keyboard-accessible kebab menu (UI-NFR-002 U-001)
  * as the full keyboard parity for drag/resize — the drag handle itself is not
  * focusable.
+ *
+ * In edit mode the widget body is inert (REQ-045 §3.8, #3375): its own buttons
+ * and links take no click and no focus, so arranging tiles never leaves the
+ * page. The kebab menu is a sibling of the body, and the grid's resize handle a
+ * sibling of the whole frame; both stay operable.
  */
 export default function WidgetFrame({
   instance,
@@ -95,8 +100,8 @@ export default function WidgetFrame({
         instanceId: instance.instance_id,
         widgetKey: instance.widget_key,
         config: instance.config,
-        // Entity-list widgets (#461) render row/tile deep links; they must stay
-        // inert in edit mode so drag/resize and the kebab menu are never hijacked.
+        // Entity-list widgets (#461) render row/tile deep links and drop them in
+        // edit mode. The body wrapper below is what makes every widget inert.
         editMode,
       })
     : null;
@@ -309,16 +314,22 @@ export default function WidgetFrame({
         </Box>
       )}
 
-      <ErrorBoundary
-        title={t('dashboard.widgetError.title')}
-        hint={t('dashboard.widgetError.hint')}
-        retryLabel={t('common.retry')}
-        testId={`widget-error-${instance.widget_key}`}
-      >
-        <Suspense fallback={<Skeleton variant="rounded" height="100%" sx={{ minHeight: 120 }} />}>
-          {body}
-        </Suspense>
-      </ErrorBoundary>
+      {/* `inert` takes the body out of hit-testing, the tab order and the
+          accessibility tree in one step. A pointer-down on it lands on this
+          frame instead, which lies inside the grid's drag handle — so a tile
+          can still be grabbed anywhere, also on one of its buttons. */}
+      <Box inert={editMode} sx={{ height: '100%' }} data-testid={`widget-body-${instance.widget_key}`}>
+        <ErrorBoundary
+          title={t('dashboard.widgetError.title')}
+          hint={t('dashboard.widgetError.hint')}
+          retryLabel={t('common.retry')}
+          testId={`widget-error-${instance.widget_key}`}
+        >
+          <Suspense fallback={<Skeleton variant="rounded" height="100%" sx={{ minHeight: 120 }} />}>
+            {body}
+          </Suspense>
+        </ErrorBoundary>
+      </Box>
     </Box>
   );
 }
