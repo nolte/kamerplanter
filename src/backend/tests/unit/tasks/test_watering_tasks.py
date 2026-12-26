@@ -308,3 +308,89 @@ class TestFindLastCompletedDate:
         # The history lookup must query by planting_run_key — a changed field
         # would silently match the wrong tasks.
         task_repo.find_by_field.assert_called_once_with("planting_run_key", "run_1")
+
+
+class TestDeferredTask:
+    """F-30 acceptance-8: no second task beside a deferred one, and a new one is held against today's balance."""
+
+    @staticmethod
+    def _generate(deps, *tasks, channel="tap", enabled=True, monkeypatch=None):
+        from types import SimpleNamespace
+
+        from app.tasks import watering_tasks
+
+        monkeypatch.setattr(watering_tasks, "morning_chain_enabled", lambda: enabled)
+        entries = []
+        if channel is not None:
+            schedule = SimpleNamespace(preferred_time="07:30")
+            method = SimpleNamespace(value="drench")
+            row = SimpleNamespace(
+                channel_id=channel, enabled=True, label="", schedule=schedule, application_method=method
+            )
+            entries = [SimpleNamespace(delivery_channels=[row])]
+        deps.get_planting_run_repo.return_value.get_active_runs_with_schedule.return_value = [
+            _legacy_run(plan_key="plan_1")
+        ]
+        deps.get_nutrient_plan_repo.return_value.get_phase_entries.return_value = entries
+        deps.get_task_repo.return_value.find_by_field.side_effect = lambda field, _value: (
+            list(tasks) if field == "planting_run_key" else []
+        )
+        with patch("app.domain.engines.watering_schedule_engine.WateringScheduleEngine") as engine_cls:
+            engine_cls.return_value.is_watering_due.return_value = True
+            return watering_tasks.generate_watering_tasks()["created"]
+
+    @staticmethod
+    def _task(channel="tap", **fields):
+        from datetime import UTC, datetime, timedelta
+
+        from app.common.enums import TaskCategory
+        from app.domain.models.task import Task, WateringDeferral
+
+        now = datetime.now(UTC)
+        original = now - timedelta(days=2)
+        middle = "" if channel is None else f"{channel}:"
+        values = {
+            "name": f"watering:run_1:{middle}{original.date().isoformat()}",
+            "category": TaskCategory.FEEDING,
+            "planting_run_key": "run_1",
+            "due_date": now,
+            "watering_deferral": WateringDeferral(original_due_date=original),
+        }
+        return Task(**(values | fields))
+
+    @pytest.mark.parametrize("channel", ["tap", None], ids=["channel", "run without channels"])
+    def test_an_open_deferred_task_stands_alone(self, _mock_dependencies, monkeypatch, channel):
+        task = self._task(channel)
+
+        assert self._generate(_mock_dependencies, task, channel=channel, monkeypatch=monkeypatch) == 0
+
+    def test_another_channel_still_gets_its_task(self, _mock_dependencies, monkeypatch):
+        assert self._generate(_mock_dependencies, self._task("feed"), monkeypatch=monkeypatch) == 1
+
+    @pytest.mark.parametrize(("days_ago", "created"), [(0, 0), (1, 1)], ids=["today", "yesterday"])
+    @pytest.mark.parametrize("status", ["completed", "skipped"])
+    def test_closed_it_stands_for_the_day_it_was_closed(
+        self, _mock_dependencies, monkeypatch, status, days_ago, created
+    ):
+        from datetime import UTC, datetime, timedelta
+
+        task = self._task(status=status, completed_at=datetime.now(UTC) - timedelta(days=days_ago))
+
+        assert self._generate(_mock_dependencies, task, monkeypatch=monkeypatch) == created
+
+    @pytest.mark.parametrize(("days_ago", "created"), [(0, 0), (1, 1)], ids=["today", "yesterday"])
+    def test_taken_back_it_stands_for_that_day(self, _mock_dependencies, monkeypatch, days_ago, created):
+        from datetime import UTC, datetime, timedelta
+
+        restored_on = (datetime.now(UTC) - timedelta(days=days_ago)).date()
+        task = self._task(watering_deferral=None, deferral_restored_on=restored_on)
+
+        assert self._generate(_mock_dependencies, task, monkeypatch=monkeypatch) == created
+
+    @pytest.mark.parametrize(("enabled", "queued"), [(True, 1), (False, 0)])
+    def test_a_new_task_is_held_against_the_balance_at_once(
+        self, _mock_dependencies, monkeypatch, sent_tasks, enabled, queued
+    ):
+        self._generate(_mock_dependencies, enabled=enabled, monkeypatch=monkeypatch)
+
+        assert [m.name for m in sent_tasks] == ["app.tasks.watering_deferral_tasks.defer_watering_tasks"] * queued

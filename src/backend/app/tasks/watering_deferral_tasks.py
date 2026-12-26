@@ -1,8 +1,9 @@
 """F-30 — defer the watering reminders the soil-water balance covers, after every demand computation (REQ-037 §3.4).
 
 Queued by ``compute_irrigation_demand`` at its end, whoever started that run: a weather fetch (scheduled or by hand),
-the 06:40 safety net or the morning chain. Idempotent: a second pass over the same records moves nothing. It has no
-beat of its own, because without a new demand record there is nothing to decide.
+the 06:40 safety net or the morning chain. ``generate_watering_tasks`` queues it as well when it created a task.
+Idempotent: a second pass over the same records moves nothing. It has no beat of its own, because without a new demand
+record or a new task there is nothing to decide.
 
 In the morning chain (``chain_day`` set) it queues the dispatch of the due reminders once every tenant is done.
 """
@@ -25,7 +26,7 @@ logger = structlog.get_logger(__name__)
 
 @celery_app.task(name="app.tasks.watering_deferral_tasks.defer_watering_tasks")  # type: ignore[untyped-decorator]
 def defer_watering_tasks(chain_day: str | None = None) -> dict[str, Any]:
-    """Defer, re-target or pull forward the open watering reminders of every active tenant."""
+    """Defer, re-target or pull forward the watering reminders and plain-water plan tasks of every active tenant."""
     if not settings.weather_enabled or not settings.irrigation_demand_enabled:
         return {"status": "skipped", "reason": "irrigation_demand_disabled"}
 

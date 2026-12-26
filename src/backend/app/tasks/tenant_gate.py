@@ -103,8 +103,8 @@ TENANT_WRITING_CHAINED_TASKS: frozenset[str] = frozenset(
     }
 )
 
-#: Tenant-writing tasks without a beat, queued behind every run of ``compute_irrigation_demand`` (F-30): the same
-#: gate applies. The guard derives the set from ``irrigation_tasks._dispatch_deferral``.
+#: Tenant-writing tasks without a beat, queued behind every run of ``compute_irrigation_demand`` and by the
+#: watering-task generator (F-30): the same gate applies. The guard derives the set from their ``_dispatch_deferral``.
 TENANT_WRITING_FOLLOW_UP_TASKS: frozenset[str] = frozenset({"app.tasks.watering_deferral_tasks.defer_watering_tasks"})
 
 _RETENTION = "retention or erasure: NFR-011 periods run out during a suspension as well (REQ-056 §5.2)"
