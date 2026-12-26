@@ -372,9 +372,13 @@ class TestTheRouteOperand:
         +1 (2026-12-09): the list of tenant imports (F-33, #3140): ``GET /admin/platform/tenant-imports``. Consumed
         in the same change by ``listTenantImports`` (``api/endpoints/adminTenantImports.ts``) from the import list
         of the admin import page.
+
+        +1 (2026-12-26): the water balance of a site (F-31, #3002): ``GET /t/{slug}/sites/{key}/water-balance``.
+        Consumed in the same change by ``getSiteWaterBalance`` (``api/endpoints/waterBalance.ts``) from the water
+        balance section of the site detail page.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 918
+        assert len(checker.collect_operations(app)) == 919
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.
