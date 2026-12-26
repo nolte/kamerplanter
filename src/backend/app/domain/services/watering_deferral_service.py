@@ -159,7 +159,10 @@ class WateringDeferralService:
         """
         plant_key = task.entity_key or ""
         plant = self._plants.get_by_key(plant_key)
-        label = (plant.plant_name or plant.instance_id) if plant is not None else None
+        # The same predicate as in ``_move``: a task that points at another tenant's plant must not reveal its name.
+        label = None
+        if plant is not None and plant.tenant_key == tenant_key:
+            label = plant.plant_name or plant.instance_id
         try:
             self._notifications.sync_care_notification(
                 tenant_key=tenant_key,

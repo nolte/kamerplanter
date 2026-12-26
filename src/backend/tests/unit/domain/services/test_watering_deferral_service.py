@@ -14,9 +14,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.common.enums import ConfirmAction, ReminderType, TaskStatus
+from app.common.enums import ConfirmAction, ReminderType, TaskOrigin, TaskStatus
 from app.common.exceptions import NotFoundError, TaskNotDeferredError
 from app.domain.engines.care_reminder_engine import CareReminderEngine
+from app.domain.engines.dependency_resolver import DependencyResolver
 from app.domain.models.care_reminder import CareConfirmation
 from app.domain.models.irrigation_demand import IrrigationDemand, RainInput
 from app.domain.models.notification import WATERING_ESCALATION_TYPE, Notification, NotificationStatus
@@ -226,6 +227,16 @@ class TestRestore:
         with pytest.raises(TaskNotDeferredError):
             _World(task).service.restore("task-due", tenant_key=TENANT)
 
+    def test_the_name_of_another_tenants_plant_does_not_reach_the_notification(self) -> None:
+        world = _World(_deferred_task())
+        world.plant.tenant_key = "tenant-B"
+        world.service._notifications = MagicMock()
+
+        world.service.restore("task-due", tenant_key=TENANT)
+
+        (call,) = world.service._notifications.sync_care_notification.call_args_list
+        assert call.kwargs["plant_label"] == PLANT_KEY
+
 
 def _confirmation(service: Any) -> CareConfirmation:
     """The one confirmation the care service wrote, whichever of the two repository methods it used."""
@@ -336,6 +347,39 @@ def test_the_users_own_due_date_replaces_the_deferral() -> None:
     updated = service.update_task("task-due", edited, previous=previous, actor_user_key=USER)
 
     assert (updated.watering_deferral, updated.deferral_restored_on) == (None, TODAY)
+
+
+def test_a_producer_that_posts_a_new_due_date_replaces_the_deferral() -> None:
+    tasks = FakeTaskRepo([_deferred_task(origin=TaskOrigin.PIPELINE, source="ha", external_ref="r1")])
+    tasks.find_task_by_external_ref = lambda **_k: tasks.get_task("task-due")  # type: ignore[attr-defined]
+    service = TaskService(tasks, MagicMock(), MagicMock())  # type: ignore[arg-type]
+    stored = tasks.store[0]
+
+    unchanged, _ = service.create_task_idempotent(stored.model_copy(update={"watering_deferral": None}))
+    moved, _ = service.create_task_idempotent(stored.model_copy(update={"due_date": DUE + timedelta(days=4)}))
+
+    assert unchanged.watering_deferral is not None  # the same date again is no new date
+    assert (moved.watering_deferral, moved.deferral_restored_on) == (None, TODAY)
+    assert moved.due_date == DUE + timedelta(days=4)
+
+
+def test_a_dependent_task_moved_by_a_late_completion_loses_the_deferral() -> None:
+    first = _due_watering_task().model_copy(
+        update={"key": "first", "name": "Umtopfen", "category": "maintenance", "due_date": DUE - timedelta(days=3)}
+    )
+    dependent = _deferred_task()
+    tasks = FakeTaskRepo([first, dependent])
+    tasks.get_tasks_for_entity = lambda *_a: list(tasks.store)  # type: ignore[attr-defined]
+    tasks.get_blocking_tasks = lambda _key: [{"key": "task-due"}]  # type: ignore[attr-defined]
+    tasks.get_task_by_key = tasks.get_task  # type: ignore[attr-defined]
+    service = TaskService(tasks, MagicMock(), DependencyResolver())  # type: ignore[arg-type]
+
+    service._reschedule_dependents("first", first.model_copy(update={"completed_at": DUE}))
+
+    moved = tasks.get_task("task-due")
+    assert moved is not None and moved.due_date is not None and dependent.due_date is not None
+    assert moved.due_date > dependent.due_date
+    assert (moved.watering_deferral, moved.deferral_restored_on) == (None, TODAY)
 
 
 def test_the_inert_suppression_of_the_reminder_engine_is_gone() -> None:

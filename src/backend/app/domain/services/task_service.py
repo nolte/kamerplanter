@@ -267,6 +267,22 @@ def _as_aware_utc(value: datetime | None) -> datetime | None:
     return value
 
 
+def _redate(task: Task, due_date: datetime | None, *, previous_due: datetime | None) -> None:
+    """Give *task* a due date set by something other than the soil-water balance.
+
+    F-30: a date that differs from *previous_due* replaces a watering deferral, and the balance leaves the task alone
+    for the day - the same outcome as taking the task back. A note left standing would name rain as the reason for a
+    date it did not cause, and the next balance run would move the task again.
+
+    The caller writes the task with ``ITaskRepository.update_task``, a full replace, so the cleared note is stored
+    (measured in ``tests/integration/test_rain_deferral_chain.py``).
+    """
+    task.due_date = due_date
+    if task.watering_deferral is not None and _as_aware_utc(due_date) != _as_aware_utc(previous_due):
+        task.watering_deferral = None
+        task.deferral_restored_on = today_utc()
+
+
 class CareTaskMirror(Protocol):
     """The care-state bridge of a care-reminder task (REQ-022, ``CareReminderService``): confirmation, care event and
     the next occurrence. Every path that completes or skips a task reaches it through :class:`TaskService` (#2960)."""
@@ -1372,7 +1388,9 @@ class TaskService:
         existing.category = incoming.category
         existing.priority = incoming.priority
         existing.tags = incoming.tags
-        for field in ("due_date", "scheduled_time", "source_run_ref"):
+        if incoming.due_date is not None:
+            _redate(existing, incoming.due_date, previous_due=existing.due_date)
+        for field in ("scheduled_time", "source_run_ref"):
             value = getattr(incoming, field)
             if value is not None:
                 setattr(existing, field, value)
@@ -1395,15 +1413,8 @@ class TaskService:
         if task.assigned_to_user_key != prev_assignee:
             self._require_member_assignee(task.assigned_to_user_key, task.tenant_key)
         rule_changed = previous is None or task.recurrence_rule != previous.recurrence_rule
-        if (
-            previous is not None
-            and task.watering_deferral is not None
-            and _as_aware_utc(task.due_date) != _as_aware_utc(previous.due_date)
-        ):
-            # F-30: the user's own date replaces the deferral, and the balance leaves it alone for the day —
-            # the same outcome as taking the task back.
-            task.watering_deferral = None
-            task.deferral_restored_on = today_utc()
+        if previous is not None:
+            _redate(task, task.due_date, previous_due=previous.due_date)
         updated = self._repo.update_task(key, task)
         if rule_changed and task.recurrence_rule:
             # #2411 item 4: a new RRULE answers the question the migration parked (v0097 kept the unconvertible
@@ -2097,7 +2108,7 @@ class TaskService:
         for r in rescheduled:
             dep_task = self._repo.get_task_by_key(r["task_key"])
             if dep_task:
-                dep_task.due_date = datetime.fromisoformat(r["new_due_date"])
+                _redate(dep_task, datetime.fromisoformat(r["new_due_date"]), previous_due=dep_task.due_date)
                 self._repo.update_task(r["task_key"], dep_task)
 
     def _create_next_recurring_task(self, completed_task: Task, *, tenant_key: str) -> Task | None:
