@@ -898,6 +898,24 @@ class TestAPlantsPhaseMayBeASequenceEntry:
 
         assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
 
+    def test_a_history_row_of_such_a_phase_is_not_missing_either(self, world, monkeypatch) -> None:
+        """``phase_histories.phase_key`` holds the same key the transition wrote to the plant."""
+        store = _CatalogueStore("species/sp-known", "phase_sequence_entries/pse-1")
+        service = world.build(store=store)
+        monkeypatch.setattr(service, "import_archive", _imported)
+        history = {
+            "_key": "h1",
+            "tenant_key": "t-src",
+            "plant_instance_key": "p1",
+            "phase_key": "pse-1",
+            "phase_name": "seedling",
+            "entered_at": "2026-03-01T00:00:00Z",
+        }
+
+        finished = _run(service, _archive_bytes(plants=[_plant_row("p1")], collections={"phase_histories": [history]}))
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+
     def test_a_phase_no_catalogue_has_still_refuses(self, world) -> None:
         store = _CatalogueStore("species/sp-known")
         finished = _run(world.build(store=store), _archive_bytes(plants=[_plant_row("p1", current_phase_key="gone")]))
