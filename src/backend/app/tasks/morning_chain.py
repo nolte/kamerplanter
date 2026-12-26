@@ -5,14 +5,18 @@
 after the deferral and not after a gap between two clock times. The links hand on ``chain_day``, the UTC day the chain
 started on; a run without it (after a weather fetch, the 06:40 safety net) computes and defers but sends nothing.
 
-**Start 06:05 UTC**, the slot of the dispatch without a chain: after the care tasks of the day are generated (06:00)
-and after the default quiet hours have ended in every season (07:00 Europe/Berlin is 06:00 UTC in winter; a reminder
-sent inside them is parked instead of delivered). **Deadline 06:25 / 06:30 UTC**: the dispatch and the summary keep a
-beat of their own that sends when the chain has not. The time limits of the links before the dispatch add up to less
-than the time to the deadline, so a hanging link is killed before the deadline beat needs its worker slot.
+**Start 06:05 UTC**, the slot of the dispatch without a chain: after the default quiet hours have ended in every season
+(07:00 Europe/Berlin is 06:00 UTC in winter; a reminder sent inside them is parked instead of delivered). The start is
+**not** tied to the generation of the care tasks, which runs on a 24 h interval and at no fixed time: a reminder
+generated after the chain ran is neither deferred nor sent by that morning's chain.
+
+**Deadline 06:25 / 06:30 UTC**: the dispatch and the summary keep a beat of their own that sends when the chain has
+not. The time limits of the links before the dispatch add up to less than the time to the deadline, so a hanging link
+is killed before the deadline beat needs its worker slot.
 
 Chain and deadline both take the :class:`~app.domain.interfaces.morning_claims.IMorningClaimRepository` claim of the
-day before they send; whoever comes second sends nothing.
+day before they send; whoever comes second sends nothing. The claim also records that its send ran to the end; a
+deadline beat that finds one without that mark logs ``morning_send_unfinished`` and does not send again.
 """
 
 from __future__ import annotations

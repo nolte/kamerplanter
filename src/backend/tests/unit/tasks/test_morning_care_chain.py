@@ -18,6 +18,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from celery.exceptions import SoftTimeLimitExceeded
+from structlog.testing import capture_logs
 
 from app.common.enums import TaskCategory, TenantStatus, TenantType
 from app.config.settings import settings
@@ -44,6 +45,7 @@ CHAIN_DAY = TODAY.isoformat()
 class _Claims(IMorningClaimRepository):
     def __init__(self) -> None:
         self.days: dict[MorningSend, date] = {}
+        self.finished: dict[MorningSend, date] = {}
 
     def claim(self, kind: MorningSend, day: date) -> bool:
         if kind in self.days and self.days[kind] >= day:
@@ -55,13 +57,23 @@ class _Claims(IMorningClaimRepository):
         if self.days.get(kind) == day:
             del self.days[kind]
 
+    def finish(self, kind: MorningSend, day: date) -> None:
+        if self.days.get(kind) == day:
+            self.finished[kind] = day
+
+    def is_finished(self, kind: MorningSend, day: date) -> bool:
+        return self.finished.get(kind) == day
+
 
 class _NotificationService:
     def __init__(self) -> None:
         self.dispatched: list[str] = []
         self.summaries = 0
+        self.failure: Exception | None = None
 
     async def send_care_notifications(self, tenant_key: str, tasks: list[Any]) -> dict[str, int]:  # noqa: ARG002
+        if self.failure is not None:
+            raise self.failure
         self.dispatched += [row["plant_key"] for row in tasks]
         return {"users_notified": 1, "total_sent": len(tasks)}
 
@@ -260,6 +272,64 @@ class TestOncePerMorning:
 
         assert notification_tasks.dispatch_due_care_notifications()["status"] != "skipped"
         assert state.notified.dispatched == ["p1"]
+
+    @pytest.mark.parametrize("broken", ["send", "read"])
+    def test_when_every_tenant_fails_the_deadline_still_sends(self, morning, monkeypatch, broken: str) -> None:  # noqa: ANN001
+        """The loop skips a failing tenant; when none is left, the morning counts as not sent."""
+        _module, state = morning
+        with monkeypatch.context() as patch:
+            if broken == "send":
+                patch.setattr(state.notified, "failure", RuntimeError("smtp"))
+            else:
+                patch.setattr(state.tasks, "list_open_care_reminders_due", MagicMock(side_effect=RuntimeError("db")))
+            with pytest.raises(RuntimeError, match="all 1 tenants"):
+                notification_tasks.dispatch_due_care_notifications(chain_day=CHAIN_DAY)
+        assert state.claims.days == {}
+
+        assert notification_tasks.dispatch_due_care_notifications()["status"] == "complete"
+        assert state.notified.dispatched == ["p1"]
+
+    def test_one_tenant_that_was_sent_keeps_the_claim(self, morning) -> None:  # noqa: ANN001
+        """Sending again would repeat the reminders of the tenant that worked."""
+        _module, state = morning
+        tenants = sys.modules["app.common.dependencies"].get_tenant_repo()
+        broken = tenants.get_by_key("t1").model_copy(update={"key": "t0"})
+        rows = [broken, tenants.get_by_key("t1")]
+        tenants.get_all.side_effect = lambda offset=0, limit=1000, **_k: (rows[offset : offset + limit], 2)
+        read = state.tasks.list_open_care_reminders_due
+
+        def _read(**window: Any) -> list[Any]:
+            if window["tenant_key"] == "t0":
+                raise RuntimeError("db")
+            return read(**window)
+
+        state.tasks.list_open_care_reminders_due = _read
+
+        assert notification_tasks.dispatch_due_care_notifications(chain_day=CHAIN_DAY)["status"] == "complete"
+        assert state.claims.is_finished("dispatch_due_care", TODAY)
+        assert state.notified.dispatched == ["p1"]
+
+    def test_a_send_that_was_cut_off_is_reported_and_not_repeated(self, morning) -> None:  # noqa: ANN001
+        _module, state = morning
+        state.notified.failure = SoftTimeLimitExceeded()
+        with pytest.raises(SoftTimeLimitExceeded):
+            notification_tasks.dispatch_due_care_notifications(chain_day=CHAIN_DAY)
+        state.notified.failure = None
+
+        with capture_logs() as logs:
+            assert notification_tasks.dispatch_due_care_notifications()["reason"] == "already_sent"
+
+        errors = [(e["event"], e["kind"], e["day"]) for e in logs if e["log_level"] == "error"]
+        assert errors == [("morning_send_unfinished", "dispatch_due_care", CHAIN_DAY)]
+        assert state.notified.dispatched == []
+
+    def test_a_finished_send_is_no_error_at_the_deadline(self, morning) -> None:  # noqa: ANN001
+        notification_tasks.dispatch_due_care_notifications(chain_day=CHAIN_DAY)
+
+        with capture_logs() as logs:
+            notification_tasks.dispatch_due_care_notifications()
+
+        assert [e for e in logs if e["log_level"] == "error"] == []
 
     def test_without_a_chain_nothing_is_claimed_or_queued(self, morning, sent_tasks, monkeypatch) -> None:  # noqa: ANN001
         _module, state = morning

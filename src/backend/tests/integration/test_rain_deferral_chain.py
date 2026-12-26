@@ -368,6 +368,26 @@ def test_without_measured_rain_nothing_moves(db) -> None:  # noqa: ANN001
     _run_chain()
 
     assert [_task(db, key) for key in ("t_loam", "t_unknown")] == before
+    # Both runs were computed and show demand; an empty balance would leave the tasks alone as well.
+    demands = {row["run_key"]: row["deferral_net_demand_mm"] for row in _demands_of(db, today_utc())}
+    assert set(demands) == {"run_loam", "run_unknown"}
+    assert all(net > 0 for net in demands.values())
+
+
+def test_the_claim_knows_whether_its_send_ran_to_the_end(db) -> None:  # noqa: ANN001
+    claims, today = ArangoMorningClaimRepository(db), today_utc()
+    yesterday = today - timedelta(days=1)
+
+    assert claims.is_finished("dispatch_due_care", today) is False
+    assert claims.claim("dispatch_due_care", yesterday) is True
+    claims.finish("dispatch_due_care", yesterday)
+    assert claims.is_finished("dispatch_due_care", yesterday) is True
+
+    assert claims.claim("dispatch_due_care", today) is True
+    assert claims.is_finished("dispatch_due_care", today) is False
+    claims.finish("dispatch_due_care", today)
+    assert claims.is_finished("dispatch_due_care", today) is True
+    assert claims.is_finished("daily_summary", today) is False
 
 
 def test_taken_back_it_is_due_again_and_stays_so_today(db) -> None:  # noqa: ANN001

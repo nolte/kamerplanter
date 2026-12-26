@@ -22,3 +22,13 @@ class IMorningClaimRepository(ABC):
     def release(self, kind: MorningSend, day: date) -> None:
         """Give back a claim whose send failed before it could finish, so the deadline beat still sends."""
         ...
+
+    @abstractmethod
+    def finish(self, kind: MorningSend, day: date) -> None:
+        """Record on the claim of *day* that its send ran to the end."""
+        ...
+
+    @abstractmethod
+    def is_finished(self, kind: MorningSend, day: date) -> bool:
+        """Whether the send of *kind* for *day* ran to the end; ``False`` while it runs or after it was cut off."""
+        ...

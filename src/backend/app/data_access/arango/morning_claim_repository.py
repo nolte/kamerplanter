@@ -1,6 +1,7 @@
 """F-30 acceptance-9 — the morning send claims in ``system_settings``.
 
-One document per kind (``morning_claim_<kind>``) holding the newest claimed UTC day, next to the weather fetch status
+One document per kind (``morning_claim_<kind>``) holding the newest claimed UTC day (``day``) and
+the newest one whose send ran to the end (``finished_day``), next to the weather fetch status
 and never inside the ``default`` settings singleton (the admin PUT rewrites that one whole). A fixed number of
 documents, so nothing accumulates. ArangoDB and not Valkey: the dispatch needs ArangoDB anyway, and a claim store that
 can be down on its own would allow a second dispatch.
@@ -33,6 +34,18 @@ FOR doc IN @@collection
   UPDATE doc WITH { day: null, updated_at: @now } IN @@collection OPTIONS { keepNull: true }
 """
 
+_FINISH_QUERY = """
+FOR doc IN @@collection
+  FILTER doc._key == @key AND doc.day == @day
+  UPDATE doc WITH { finished_day: @day, updated_at: @now } IN @@collection
+"""
+
+_IS_FINISHED_QUERY = """
+FOR doc IN @@collection
+  FILTER doc._key == @key
+  RETURN doc.finished_day == @day
+"""
+
 
 class ArangoMorningClaimRepository(IMorningClaimRepository):
     def __init__(self, db: StandardDatabase) -> None:
@@ -49,6 +62,14 @@ class ArangoMorningClaimRepository(IMorningClaimRepository):
 
     def release(self, kind: MorningSend, day: date) -> None:
         self._db.aql.execute(_RELEASE_QUERY, bind_vars=self._binds(kind, day))
+
+    def finish(self, kind: MorningSend, day: date) -> None:
+        self._db.aql.execute(_FINISH_QUERY, bind_vars=self._binds(kind, day))
+
+    def is_finished(self, kind: MorningSend, day: date) -> bool:
+        binds = {name: value for name, value in self._binds(kind, day).items() if name != "now"}
+        cursor = cast(Cursor, self._db.aql.execute(_IS_FINISHED_QUERY, bind_vars=binds))
+        return bool(next(iter(cursor), False))
 
     @staticmethod
     def _binds(kind: MorningSend, day: date) -> dict[str, Any]:

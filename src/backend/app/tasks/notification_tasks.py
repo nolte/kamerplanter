@@ -170,8 +170,7 @@ def _due_care_entries(
 def dispatch_due_care_notifications(chain_day: str | None = None) -> dict:
     """Dispatch notifications for due care tasks, once per morning.
 
-    Without weather fetch or irrigation demand: daily at 06:05 UTC (5 min after REQ-022
-    care reminder generation). With both: as a link of the morning chain, once the
+    Without weather fetch or irrigation demand: daily at 06:05 UTC. With both: as a link of the morning chain, once the
     deferral of the watering reminders is done, and at the latest from its own beat at
     06:25 UTC (F-30 acceptance-9, :mod:`app.tasks.morning_chain`); the daily summary is
     then queued behind it.
@@ -197,7 +196,8 @@ def _once_per_morning(kind: MorningSend, chain_day: str | None, send: Callable[[
 
     An installation without a chain has one starter and no claim: *send* runs as it always did. A *send* that
     raises gives its claim back, so the deadline beat still sends; one that ran out of time keeps it, because
-    part of the reminders may be out already.
+    part of the reminders may be out already. A claim whose send never finished (out of time, worker killed) is
+    not sent again for the same reason; the deadline beat reports it as an error.
     """
     if not morning_chain_enabled():
         return send()
@@ -210,21 +210,31 @@ def _once_per_morning(kind: MorningSend, chain_day: str | None, send: Callable[[
 
     claims = get_morning_claim_repo()
     if not claims.claim(kind, today):
+        if chain_day is None and not claims.is_finished(kind, today):
+            logger.error("morning_send_unfinished", kind=kind, day=today.isoformat())
         logger.info("morning_send_already_done", kind=kind, from_chain=chain_day is not None)
         return {"status": "skipped", "reason": "already_sent"}
     if chain_day is None:
         logger.warning("morning_chain_deadline_reached", kind=kind)
     try:
-        return send()
+        result = send()
     except SoftTimeLimitExceeded:
         raise
     except Exception:
         claims.release(kind, today)
         raise
+    # Outside the ``try``: the reminders are out, so a marker that cannot be written must not give the claim back.
+    claims.finish(kind, today)
+    return result
 
 
 def _dispatch_due_care() -> dict[str, Any]:
-    """The dispatch itself, whoever started it."""
+    """The dispatch itself, whoever started it.
+
+    Raises:
+        RuntimeError: at least one tenant failed and no tenant's reminders were sent; nothing reached a tenant as a
+            whole, so the caller may start the dispatch again.
+    """
     from app.common.dependencies import get_membership_repo, get_notification_service, get_task_repo, get_tenant_repo
 
     task_repo = get_task_repo()
@@ -235,6 +245,8 @@ def _dispatch_due_care() -> dict[str, Any]:
 
     tasks_found = 0
     tenants_processed = 0
+    tenants_sent = 0
+    tenants_failed = 0
     total_users_notified = 0
     total_sent = 0
 
@@ -243,7 +255,10 @@ def _dispatch_due_care() -> dict[str, Any]:
         # not suppress the reminders of every tenant after it.
         try:
             tenant_tasks = _due_care_entries(task_repo, tenant_key, is_active_member, today_start, today_end)
+        except SoftTimeLimitExceeded:
+            raise  # an ``Exception`` too: the run is out of time, not this tenant broken
         except Exception:
+            tenants_failed += 1
             logger.exception("notification_dispatch_tenant_read_failed", tenant=log_tenant(tenant_key))
             continue
         if not tenant_tasks:
@@ -254,11 +269,19 @@ def _dispatch_due_care() -> dict[str, Any]:
             result = asyncio.run(service.send_care_notifications(tenant_key, tenant_tasks))
             total_users_notified += result.get("users_notified", 0)
             total_sent += result.get("total_sent", 0)
+            tenants_sent += 1
+        except SoftTimeLimitExceeded:
+            raise
         except Exception:
+            tenants_failed += 1
             logger.exception(
                 "notification_dispatch_tenant_failed",
                 tenant=log_tenant(tenant_key),
             )
+
+    if tenants_failed and not tenants_sent:
+        # A tenant with nothing due counts as neither: it must not hide that every send failed.
+        raise RuntimeError(f"care reminder dispatch failed for all {tenants_failed} tenants it tried")
 
     if not tasks_found:
         logger.info("notification_dispatch_no_due_tasks")
@@ -268,6 +291,7 @@ def _dispatch_due_care() -> dict[str, Any]:
         "notification_dispatch_complete",
         tasks_found=tasks_found,
         tenants_processed=tenants_processed,
+        tenants_failed=tenants_failed,
         users_notified=total_users_notified,
         total_sent=total_sent,
     )

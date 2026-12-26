@@ -11,7 +11,7 @@ logger = structlog.get_logger()
 def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
     """Generate Task objects for due care reminders.
 
-    Daily at 06:00 UTC. Idempotent: checks if a task already exists
+    Every 24 h, at no fixed time (an interval beat). Idempotent: checks if a task already exists
     for plant + reminder_type + date before creating.
 
     For profiles with auto_create_watering_task=True, ensures exactly
