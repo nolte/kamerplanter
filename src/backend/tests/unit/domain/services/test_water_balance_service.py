@@ -102,6 +102,8 @@ def _service(
     records: list[WeatherForecast] | None = None,
     config: WeatherSourceConfig | None = None,
     timezone: str = "Europe/Berlin",
+    weather_sources: Any = None,
+    forecast_repo: Any = None,
 ) -> WaterBalanceService:
     site_repo = MagicMock()
     site_repo.get_site_by_key.side_effect = lambda key: (
@@ -113,7 +115,7 @@ def _service(
     run_repo.get_runs_at_site.side_effect = lambda site_key, *, tenant_key: (
         list(runs or []) if (site_key, tenant_key) == (SITE, T) else []
     )
-    forecast_repo = MagicMock()
+    forecast_repo = forecast_repo if forecast_repo is not None else MagicMock()
     forecast_repo.find_by_site.side_effect = lambda site_key, tenant_key: (
         list(records or []) if (site_key, tenant_key) == (SITE, T) else []
     )
@@ -124,7 +126,8 @@ def _service(
         run_repo=run_repo,
         site_repo=site_repo,
         weather_forecast_repo=forecast_repo,
-        weather_sources=WeatherSourceService(
+        weather_sources=weather_sources
+        or WeatherSourceService(
             weather_source_config_repo=config_repo,
             site_repo=site_repo,
             encryption_engine=EncryptionEngine(Fernet.generate_key().decode()),
@@ -188,6 +191,25 @@ class TestRuns:
         with pytest.raises(NotFoundError) as refused:
             service.get_site_balance(site, tenant_key=tenant, now=NOW)
         assert site in str(refused.value)
+
+    @pytest.mark.parametrize("tenant", ["other", ""])
+    def test_the_service_itself_refuses_a_foreign_site_before_any_read(self, tenant: str) -> None:
+        """The source service checks ownership too and raises the same error; with it out of the way, the
+        refusal is the balance service's own, and it comes before the first read."""
+        sources, forecasts = MagicMock(), MagicMock()
+        sources.active_source_priority.return_value = None
+        service = _service(
+            demands=[_demand("r1", TODAY)],
+            runs=[_run("r1", "Tomaten")],
+            weather_sources=sources,
+            forecast_repo=forecasts,
+        )
+
+        with pytest.raises(NotFoundError):
+            service.get_site_balance(SITE, tenant_key=tenant, now=NOW)
+
+        forecasts.find_by_site.assert_not_called()
+        sources.active_source_priority.assert_not_called()
 
 
 class TestPreviousDayRain:
