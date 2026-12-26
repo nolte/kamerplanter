@@ -48,8 +48,8 @@ bis 9 weder `planned` noch `active` sind.
 
 ## Out of scope
 
-- Öffentliches Pflanzenprofil, teilbarer Link, Allowlist-Projektion und die Sichtbarkeit je Ereignis (R-24, Issue #2141) — bleibt grob, kein MVP (Betreiberentscheidung 2026-12-25).
-- Mastodon-Anbindung, Credential-Store und Outbound-Budget (R-25, Issues #2140, #2141) — ebenso.
+- Öffentliches Pflanzenprofil, teilbarer Link, Allowlist-Projektion und die Sichtbarkeit je Ereignis (R-24, Issue #2141) — R-24, geplant als Sprints 14 und 15, MVP (Betreiberentscheidung 2026-12-26, löst die vom 2026-12-25 ab).
+- Mastodon-Anbindung, Credential-Store und Outbound-Budget (R-25, Issues #2140, #2141) — geplant als Sprints 16 bis 18, MVP (Betreiberentscheidung 2026-12-26).
 - Sensor-Ereignisse, KI-Texte und weitere Wellen (R-26).
 - Ein neuer Ereignistyp für das vorzeitige Schossen — nicht nötig; ein Wechsel nach „Schossen“ (F-35, Sprint 8) ist ein gewöhnlicher Phasenwechsel.
 - Der Ereignisindex im Mandanten-Archiv — ausgeschlossen, Neuaufbau nach Import über F-26 (Betreiberentscheidung 2026-11-17).

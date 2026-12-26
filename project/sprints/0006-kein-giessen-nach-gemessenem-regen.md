@@ -1,11 +1,11 @@
 ---
 number: 6
-status: active
+status: closed
 started: 2026-12-10
-ended: null
+ended: 2026-12-26
 value_statement: Wer einen Regenmesser angebunden hat, wird nach bis zum morgendlichen Versand gemessenem Regen, der den Wasserbedarf deckt, nicht mehr ans Gießen erinnert – auch wenn die Prognose trocken war; die Erinnerung ist mit Vermerk verschoben.
-artifact_ref: null
-last_commit: cc3b0d58686722ec0b3c91e90b7198509a050965
+artifact_ref: "develop@5db593b5 (PR #3379)"
+last_commit: 5db593b53e01656838b681f825b4375fea8a606d
 roadmap_items: [R-27]
 features: [F-28, F-36, F-29, F-31, F-30]
 ---
@@ -410,4 +410,37 @@ Lauf von `sprint-readiness-reviewer` (Version vom Agenten nicht benannt) am 2026
 
 ## Review notes
 
-_Populated by `sprint-review` at closure._
+**Abschluss (sprint-review, 2026-12-26): `closed`.** Entscheidung des Betreibers
+vom 2026-12-26: Sprint 6 wird geschlossen, R-27 geht auf `done`. Der Übergang
+lief über `review` nach `closed`.
+
+**Stand der Features.** Alle fünf sind `done`: F-28 (PR #3259), F-36
+(PR #3262), F-29 (PR #3267), F-31 (PR #3374, `daaee057c`), F-30 in zwei Teilen
+(PR #3378, `b80fbc923`, Kriterien 1–7 und 9; PR #3379, `5db593b53`,
+Kriterium 8). Kein Feature wurde während des Sprints aus der Liste genommen;
+es gibt keinen Übertrag.
+
+**Wertnachweis.** `features/rain-deferred-watering-reminder.md`,
+`acceptance-1` (abgehakt). Belegt ist das Kriterium durch Unit- und
+Integrationstests; einen E2E-Test dafür gibt es nicht.
+
+**Artefakt.** `develop@5db593b5 (PR #3379)`, in der Form der Sprints 3 bis 5.
+Geprüft: `git rev-parse 5db593b53` → `5db593b53e01656838b681f825b4375fea8a606d`;
+`git merge-base --is-ancestor cc3b0d58 5db593b53` → Exit 0 (der beim Start
+vermerkte Commit ist Vorfahre). `artifact_ref` und `last_commit` hat dieses
+Review nachgetragen; beim Öffnen standen `null` und der Start-Commit.
+Die Pflichtchecks des PR #3379 waren grün; der volle E2E-Lauf
+(`e2e-nightly`, Profil `light`, Lauf 51939270058) lief grün auf dem Stand vor
+dem letzten Commit, der nur eine Typannotation ergänzt.
+
+**Release-Kette.** Skipped: release-notes-curate / release-publish-trigger;
+reason: der Betreiber hat für diesen Lauf festgelegt, kein Release auszulösen;
+er stößt die Veröffentlichung selbst an.
+
+**Bekannte Grenzen, die offen bleiben.** Die Pflegeaufgaben-Generierung läuft
+im 24-Stunden-Intervall: Eine Erinnerung, die erst nach der Morgenkette
+entsteht, wird an dem Morgen weder verschoben noch versendet. Regen nach dem
+Versand erreicht die Erinnerung des Tages nicht (im Wertsatz ausgenommen).
+
+**Blog-Trigger.** Keine unverbrauchten Zurückstellungen
+(`project/blog-triggers/` gibt es nicht).
