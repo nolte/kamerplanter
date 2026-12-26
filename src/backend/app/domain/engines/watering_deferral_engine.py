@@ -48,6 +48,12 @@ def _usable(demands: Sequence[IrrigationDemand], today: date) -> list[Irrigation
     ]
 
 
+def is_covered_today(demands: Sequence[IrrigationDemand], *, today: date) -> bool:
+    """Whether today's records say that the soil needs no water; without a usable record nothing is said."""
+    usable = _usable(demands, today)
+    return bool(usable) and not any((demand.deferral_net_demand_mm or 0.0) > 0 for demand in usable)
+
+
 def _rain_note(demand: IrrigationDemand, current: WateringDeferral | None) -> tuple[float | None, date | None]:
     """The amount and day the note names: the credited measured rain of yesterday and today, on its latest day.
 
@@ -77,7 +83,7 @@ def decide_deferral(task: Task, demands: Sequence[IrrigationDemand], *, today: d
     current = task.watering_deferral
     original = current.original_due_date if current is not None else task.due_date
 
-    if any((demand.deferral_net_demand_mm or 0.0) > 0 for demand in usable):
+    if not is_covered_today(demands, today=today):
         if current is None:
             return None
         target, deferral = today, current

@@ -28,7 +28,7 @@ from app.common.datetimes import today_utc
 from app.common.enums import ReminderType
 from app.common.exceptions import TaskNotDeferredError
 from app.common.tenant_guard import verify_tenant_ownership
-from app.domain.engines.watering_deferral_engine import DeferralDecision, decide_deferral
+from app.domain.engines.watering_deferral_engine import DeferralDecision, decide_deferral, is_covered_today
 from app.domain.engines.watering_task_purity import is_plain_watering, plan_task_channel
 from app.domain.interfaces.irrigation_demand_repository import IIrrigationDemandRepository
 from app.domain.interfaces.nutrient_plan_repository import INutrientPlanRepository
@@ -186,30 +186,32 @@ class WateringDeferralService:
         """Apply today's balance to the open tasks of one channel; the number of tasks moved (0 or 1).
 
         The generator adds a task per due day, so several missed ones can be open at once. They ask for the same
-        watering: the oldest one carries the deferral, and the others are closed as ``skipped`` when it is deferred
-        for the first time, so it stands alone on its target day. A task the user reopens later is left alone.
+        watering: the oldest one carries the deferral, and the others are closed as ``skipped``, so it stands alone on
+        its target day. That holds on every pass without demand, not only on the one that moves the carrier: a pass
+        may have ended in between, a close may have lost to another write, or the generator may have added a task at
+        the same moment. A task the user reopened is left alone.
         """
         if any(task.deferral_restored_on == today for task in tasks):
             return 0  # the user took this watering back today
         carrier = next((task for task in tasks if task.watering_deferral is not None), tasks[0])
         decision = decide_deferral(carrier, [demand], today=today)
-        if decision is None:
-            return 0
-        moved = self._tasks.write_watering_deferral(
-            carrier,
-            tenant_key=tenant_key,
-            due_date=decision.due_date,
-            deferral=decision.deferral,
-            restored_on=carrier.deferral_restored_on,
-        )
-        if moved is None:
-            return 0  # completed, restored or edited since the read: that change wins
-        self._follow(moved, tenant_key=tenant_key)
-        if carrier.watering_deferral is None:
-            for superseded in tasks:
-                if superseded.key != carrier.key:
-                    self._skip_superseded(superseded, tenant_key=tenant_key)
-        return 1
+        if decision is not None:
+            moved = self._tasks.write_watering_deferral(
+                carrier,
+                tenant_key=tenant_key,
+                due_date=decision.due_date,
+                deferral=decision.deferral,
+                restored_on=carrier.deferral_restored_on,
+            )
+            if moved is None:
+                return 0  # completed, restored or edited since the read: that change wins
+            self._follow(moved, tenant_key=tenant_key)
+        # Without demand the carrier is deferred here: by this pass, or by an earlier one that left it in place.
+        if is_covered_today([demand], today=today):
+            for sibling in tasks:
+                if sibling.key != carrier.key and sibling.reopened_at is None:
+                    self._skip_superseded(sibling, tenant_key=tenant_key)
+        return 0 if decision is None else 1
 
     def _skip_superseded(self, task: Task, *, tenant_key: str) -> None:
         closed = self._tasks.skip_superseded_watering_task(task, tenant_key=tenant_key)

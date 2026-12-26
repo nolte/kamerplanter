@@ -77,11 +77,11 @@ class _World:
         self.plans = MagicMock()
         self.plans.get_readable_or_raise.return_value = SimpleNamespace(watering_schedule=None)
         self.plans.get_phase_entries.return_value = _MIXED if entries is None else entries
-        demands = InMemoryIrrigationDemandRepo([demand or _demand(first=TARGET, tenant_key=TENANT)])
+        self.demands = InMemoryIrrigationDemandRepo([demand or _demand(first=TARGET, tenant_key=TENANT)])
         self.service = WateringDeferralService(
             self.tasks,  # type: ignore[arg-type]
             self.runs,
-            demands,
+            self.demands,
             MagicMock(),
             NotificationPropagationService(self.notifications),  # type: ignore[arg-type]
             self.plans,
@@ -166,10 +166,37 @@ def test_missed_tasks_of_the_same_channel_do_not_stand_beside_the_deferred_one()
 def test_a_task_reopened_beside_the_deferred_one_is_left_to_the_user() -> None:
     world = _World(_plan_task("new"), _plan_task("old", days=-2))
     world.defer()
-    world.tasks.store[0] = world["new"].model_copy(update={"status": TaskStatus.PENDING, "completed_at": None})
+    reopened = {"status": TaskStatus.PENDING, "completed_at": None, "reopened_at": datetime.now(UTC)}
+    world.tasks.store[0] = world["new"].model_copy(update=reopened)
 
     assert world.defer() == 0
     assert world["new"].status == TaskStatus.PENDING
+
+
+@pytest.mark.parametrize("on_target", [True, False], ids=["carrier stays", "carrier moves again"])
+def test_a_sibling_left_open_beside_the_deferred_one_is_closed_by_the_next_pass(on_target: bool) -> None:
+    """The pass that moved the carrier died, lost the write, or ran while the generator added the task."""
+    world = _World(_plan_task("old", days=-2), _plan_task("feed", channel="feed"))
+    world.defer()
+    world.tasks.store.append(_plan_task("new"))
+    if not on_target:
+        world.demands.upsert(_demand(first=TARGET + timedelta(days=1), tenant_key=TENANT))
+
+    assert world.defer() == (0 if on_target else 1)
+
+    assert world["new"].status == TaskStatus.SKIPPED
+    assert (world["old"].status, world["old"].watering_deferral is not None) == (TaskStatus.PENDING, True)
+    assert world["feed"].status == TaskStatus.PENDING
+
+
+def test_with_demand_today_a_sibling_stays_open() -> None:
+    world = _World(_plan_task("old", days=-2))
+    world.defer()
+    world.tasks.store.append(_plan_task("new"))
+    world.demands.upsert(_demand(5.0, tenant_key=TENANT))
+
+    assert world.defer() == 1
+    assert (_day(world["old"]), world["new"].status) == (TODAY, TaskStatus.PENDING)
 
 
 def test_taken_back_it_stays_due_today_and_its_own_notification_follows() -> None:
