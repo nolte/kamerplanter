@@ -124,7 +124,7 @@ describe('TaskQueuePage — deferred watering reminder (F-30)', () => {
     await waitFor(() => expect(screen.queryByTestId('task-deferral-rem-1')).not.toBeInTheDocument());
     expect(restored).toBe(1);
     expect(
-      await screen.findByText('Aufgabe zurückgeholt. Sie ist wieder zum ursprünglichen Termin fällig.'),
+      await screen.findByText('Aufgabe zurückgeholt. Der ursprüngliche Termin gilt wieder.'),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('task-card-rem-1')).toHaveFocus());
     await waitFor(() => expect(overdueReads).toBe(2)); // on mount and after the restore

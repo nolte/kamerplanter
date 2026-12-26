@@ -3569,7 +3569,7 @@
       "restoreDeferral": "Zurückholen",
       "restoreDeferralFor": "Verschobene Aufgabe zurückholen: {{name}}",
       "restoreDeferralHint": "Setzt die Aufgabe auf ihren ursprünglichen Termin zurück. Heute verschiebt Kamerplanter sie nicht noch einmal.",
-      "deferralRestored": "Aufgabe zurückgeholt. Sie ist wieder zum ursprünglichen Termin fällig.",
+      "deferralRestored": "Aufgabe zurückgeholt. Der ursprüngliche Termin gilt wieder.",
       "deleteNotSupported": "Löschen wird für Aufgaben nicht unterstützt.",
       "generateReminders": "Erinnerungen generieren",
       "careRemindersGenerated": "{{count}} Pflege-Aufgabe(n) erstellt.",
