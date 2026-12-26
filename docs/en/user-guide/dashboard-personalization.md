@@ -82,6 +82,8 @@ Click **"Edit"** at the top right of the dashboard page.
 
 Every widget also has a **menu icon (⋮)** with the same actions available in the settings tab: move up/down, larger/smaller, configure, remove. This menu is the full keyboard alternative to dragging with the mouse.
 
+The buttons and links inside a widget are switched off in edit mode. You can grab a widget anywhere, also on one of its buttons, without opening another page by accident.
+
 !!! note "No edit mode on smartphones"
     On small screens (below 600 pixels wide) there is no edit mode – the **"Edit"** button is not shown there, and a hint points to the settings. On a phone you change the order and size of the widgets in the settings tab, which you reach via the gear icon **"Manage widgets"**.
 
@@ -90,6 +92,8 @@ Every widget also has a **menu icon (⋮)** with the same actions available in t
 ### Step 3: Save or discard
 
 Click **"Save"** to apply your changes, or **"Cancel"** to discard them and return to the last saved state.
+
+Edit mode ends only once your arrangement is saved. If saving fails, for example without an internet connection, you see an error message and your changes stay: try again, or discard them with **"Cancel"**.
 
 If you leave the dashboard while changes are still unsaved, Kamerplanter asks first. That way a new arrangement is not lost just because you tapped a menu item by accident.
 

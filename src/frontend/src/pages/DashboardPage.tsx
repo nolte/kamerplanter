@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, lazy, Suspense } from 'react';
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, type Location } from 'react-router-dom';
 import Box from '@mui/material/Box';
@@ -90,7 +90,7 @@ export default function DashboardPage() {
   const dispatch = useAppDispatch();
   // The plant grid's species names are worded by the server in the UI language: reload on a switch (#2902).
   const requestLanguage = useRequestLanguage();
-  const { layout, activeWidgets, isWidgetRenderable, catalogLoaded, persist, reset } =
+  const { layout, activeWidgets, isWidgetRenderable, catalogLoaded, persist, save, reset } =
     useDashboardLayout();
   const aggregated = useAppSelector((s) => s.dashboard.aggregated);
   // The *aggregate* flag, not the catalogue one. They are different requests
@@ -110,6 +110,12 @@ export default function DashboardPage() {
   const [announcement, setAnnouncement] = useState('');
   const [hintDismissed, setHintDismissed] = useState(isPersonalizationHintDismissed());
   const [configTarget, setConfigTarget] = useState<DashboardWidgetInstance | null>(null);
+  // #3371 — the write of "Save" is in flight / the last one failed.
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  // The state above arrives a render late; the ref stops a second "Save" at once.
+  const savingRef = useRef(false);
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
 
   // Parallel initial load (O-001): catalog + aggregated fire independently of
   // the globally-loaded user preferences. The catalog is availability metadata
@@ -145,21 +151,55 @@ export default function DashboardPage() {
   const enterEdit = () => {
     setWorking(structuredClone(layout));
     setDirty(false);
+    setSaveFailed(false);
     setEditMode(true);
   };
   const cancelEdit = () => {
     setEditMode(false);
     setWorking(null);
     setDirty(false);
+    setSaveFailed(false);
   };
-  const saveEdit = () => {
-    if (working) persist(working);
-    setEditMode(false);
-    setWorking(null);
-    setDirty(false);
+  // UI-NFR-008 R-009 (#3371) — the session ends, and the unsaved-changes guard
+  // lets go, only once the layout is stored. A failed write keeps the working
+  // copy and the dirty state and says so; the store has rolled its optimistic
+  // value back by then.
+  const saveEdit = async () => {
+    if (savingRef.current) return;
+    if (!working) {
+      cancelEdit();
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      await save(working);
+      cancelEdit();
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
+  // The browser drops focus from "Save" while it is disabled. After a failed
+  // write, hand it back so a keyboard user can retry from where they were.
+  useEffect(() => {
+    if (saveFailed && !saving && document.activeElement === document.body) {
+      saveButtonRef.current?.focus();
+    }
+  }, [saveFailed, saving]);
+
   const mutate = (next: DashboardLayout, announce?: string) => {
+    // The copy being written is the one the session ends with: a change made
+    // while "Save" is in flight would be dropped with it, unasked.
+    if (savingRef.current) return;
+    // "Larger" at the maximum size, "Smaller" at the minimum and a config dialog
+    // saved unchanged produce the layout the session already holds: no change,
+    // nothing to announce, nothing to ask about when leaving (#3371).
+    if (JSON.stringify(next) === JSON.stringify(working ?? layout)) return;
     setWorking(next);
     setDirty(true);
     if (announce) setAnnouncement(announce);
@@ -206,7 +246,11 @@ export default function DashboardPage() {
           removeWidget(working ?? layout, instance.instance_id),
           t('dashboard.edit.removed', { widget: label }),
         ),
-      onConfigure: () => setConfigTarget(instance),
+      onConfigure: () => {
+        // Not while "Save" is in flight: the dialog would outlive the session,
+        // and its own save would then write at once instead of staging.
+        if (!savingRef.current) setConfigTarget(instance);
+      },
     };
   };
 
@@ -304,6 +348,7 @@ export default function DashboardPage() {
               <Button
                 size="small"
                 startIcon={<DashboardCustomizeIcon />}
+                disabled={saving}
                 onClick={() =>
                   mutate(copyPlacementsToAllBreakpoints(working ?? layout, breakpoint))
                 }
@@ -327,14 +372,17 @@ export default function DashboardPage() {
             <>
               <Button
                 onClick={cancelEdit}
+                disabled={saving}
                 sx={{ minHeight: 48 }}
                 data-testid="dashboard-edit-cancel"
               >
                 {t('common.cancel')}
               </Button>
               <Button
+                ref={saveButtonRef}
                 variant="contained"
-                onClick={saveEdit}
+                onClick={() => void saveEdit()}
+                loading={saving}
                 sx={{ minHeight: 48 }}
                 data-testid="dashboard-edit-save"
               >
@@ -347,6 +395,9 @@ export default function DashboardPage() {
               <Button
                 variant="outlined"
                 startIcon={<EditIcon />}
+                // A save that outlived its session (#3360 ends a session without
+                // changes below 600px) must not close the next one when it lands.
+                disabled={saving}
                 onClick={enterEdit}
                 sx={{ minHeight: 48 }}
                 data-testid="dashboard-edit-toggle"
@@ -372,6 +423,12 @@ export default function DashboardPage() {
       {editPaused && (
         <Alert severity="warning" sx={{ mb: 2 }} data-testid="dashboard-edit-paused">
           {t('dashboard.edit.pausedOnPhone')}
+        </Alert>
+      )}
+
+      {editMode && saveFailed && (
+        <Alert severity="error" sx={{ mb: 2 }} data-testid="dashboard-edit-save-failed">
+          {t('dashboard.edit.saveFailed')}
         </Alert>
       )}
 
@@ -467,14 +524,17 @@ export default function DashboardPage() {
           */}
           <DashboardLoadingAnnouncement />
           {gridEditable ? (
-            <Suspense fallback={<Skeleton variant="rounded" height={400} />}>
-              <DashboardEditGrid
-                layout={effectiveLayout}
-                breakpoint={breakpoint}
-                onChange={handleGridChange}
-                widgetProps={widgetProps}
-              />
-            </Suspense>
+            // Inert while "Save" is in flight (#3371): no drag, no tile menu.
+            <Box inert={saving} data-testid="dashboard-edit-surface">
+              <Suspense fallback={<Skeleton variant="rounded" height={400} />}>
+                <DashboardEditGrid
+                  layout={effectiveLayout}
+                  breakpoint={breakpoint}
+                  onChange={handleGridChange}
+                  widgetProps={widgetProps}
+                />
+              </Suspense>
+            </Box>
           ) : (
             <DashboardReadonlyGrid layout={effectiveLayout} renderableKeys={isWidgetRenderable} />
           )}
