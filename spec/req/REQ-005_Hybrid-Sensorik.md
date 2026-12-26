@@ -7,13 +7,14 @@ Kategorie: Monitoring
 Fokus: Beides
 Technologie: Python, Home Assistant API, MQTT, TimescaleDB
 Status: Entwurf
-Version: 2.13 (#3243: Neuberechnen nach dem Löschen dauerhaft vorgemerkt und im Hintergrund nachgeholt); 2.12 (#3140 / F-16: Löschen von Messwerten berechnet seinen Zeitraum in den Stunden- und Tageswerten neu); 2.11 (#2934: Wetterabruf im Abrufintervall, Frost und Bewässerung nach jedem erfolgreichen Abruf und täglich); 2.10 (#2112 / MT-015: Single-Household-Instanz, HA-Entity-Freigaben je Mandant); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 2.14 (F-30: die Prognoseregel für Gieß-Erinnerungen ist gestrichen, gemessener Regen wirkt über REQ-037 §3.4); 2.13 (#3243: Neuberechnen nach dem Löschen dauerhaft vorgemerkt und im Hintergrund nachgeholt); 2.12 (#3140 / F-16: Löschen von Messwerten berechnet seinen Zeitraum in den Stunden- und Tageswerten neu); 2.11 (#2934: Wetterabruf im Abrufintervall, Frost und Bewässerung nach jedem erfolgreichen Abruf und täglich); 2.10 (#2112 / MT-015: Single-Household-Instanz, HA-Entity-Freigaben je Mandant); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.14 | 2026-12-26 | **F-30 (#3266, Betreiberentscheidung 2026-12-10: nur gemessener Regen verschiebt):** Die Regel „mehr als 5 mm Regen vorhergesagt → Gieß-Erinnerung unterdrücken oder verschieben“ ist gestrichen, mit dem Task `adjust_watering_reminders`, dem Hinweis „Es regnet — Gießen wahrscheinlich nicht nötig“ und Szenario 9. Sie war nie gebaut. An ihre Stelle tritt das Verschieben nach der Bodenwasser-Bilanz (REQ-037 §3.4). |
 | 2.13 | 2026-12-09 | **#3243 (Betreiberentscheidung: Outbox in TimescaleDB):** Das Löschen von Messwerten schreibt die Neuberechnungs-Fenster in derselben Transaktion in die Tabelle `aggregate_refresh_outbox` (Migration 004); der Beat `catch_up_aggregate_refreshes` (alle 5 Minuten) holt sie nach und wiederholt ein gescheitertes Neuberechnen. Ersetzt die Grenze aus v2.12 „Zeitraum geht bei gescheitertem Neuberechnen verloren“; Sensor-Löschen und Mandantenlöschung warten nicht mehr auf das Neuberechnen. Rollback und Aufräumlauf eines Imports berechnen weiterhin vor der Rückkehr neu. Eine Rohwert- oder Stundenwert-Policy ohne lesbares `drop_after` blockiert das Löschen nicht mehr (außer beim Import-Rollback), sondern das Nachholen. Nach dem Review: Reihenfolge „nie versucht, dann am längsten nicht versucht“ (scheiternde Zeilen halten neuere nicht auf), Warnung `aggregate_refresh_pending_stuck` ab dem fünften Fehlversuch, keine Dead-Letter-Ablage, Zeitlimit zählt keinen Fehlversuch; Advisory-Lock zwischen der Messwert-Phase eines Imports und jedem Nachholen (gemessen: ein Nachholen zwischen zwei Seiten des Imports hinterließ einen falschen Stundenwert in der Überlappung); Migration 004 nur beim Start der API. Nach dem zweiten Review: Sperre exklusiv (Importe schreiben ihre Messwerte nacheinander), Warten mit Heartbeat und Obergrenze, Prüfung der Sperrverbindung je Seite, das weiche Zeitlimit bricht das laufende Statement ab und zählt eine Unterbrechung (`interrupted_count`), Neuberechnen der Policy-Fenster am Ende des Imports. Nach dem dritten Review: Das weiche Zeitlimit einer Mandantenlöschung (`resume_tenant_erasures`, `run_tenant_erasure`) unterbricht das sofortige Neuberechnen eines gescheiterten Imports wie das Nachholen (Unterbrechung statt Fehlversuch, der Task endet); Zeitpunkt, Fristen, Stichtage und Policy-Reichweite liest der Import erst, wenn er die Sperre hält. |
 | 2.12 | 2026-12-09 | **#3140 / F-16 (Betreiberentscheidung F, 2026-11-28):** Neuer Abschnitt „Löschen von Messwerten“ in §3: Das Löschen der Messwerte eines Sensors oder eines Mandanten entfernt Rohwerte, Stunden- und Tageswerte und berechnet danach den gelöschten Zeitraum an **einer** Stelle im Datenzugriff gezielt neu, Stundenwerte nur innerhalb der Rohwert-, Tageswerte nur innerhalb der Stundenwert-Aufbewahrung. Vorher blieb der Zeitraum in TimescaleDB vorgemerkt; ein späteres Neuberechnen darüber hätte Stunden- und Tageswerte anderer Mandanten löschen können. Gilt auch für Rollback und Aufräumlauf eines Mandanten-Imports (REQ-056 §8.4 Schritt 7). Nach dem Review von PR #3242: Fensterende an der Grenze der Refresh-Policy, unlesbare Retention-Policy als Fehler, ehrliche Grenzen der Zusage bei gescheitertem Neuberechnen, `metadata` der Erfassung höchstens 131072 Zeichen und 32 Ebenen (`422`, Verhaltensänderung für API-Nutzer). |
 | 2.11 | 2026-11-22 | **#2934:** `fetch_weather_forecasts` läuft nicht mehr täglich um 06:00, sondern im Abrufintervall `fetch_interval_hours` (Minimum und Default 6 h, stündliche Fälligkeitsprüfung) und auf Anstoß des Plattform-Admins; Frost-Frühwarnung und Bewässerungsbedarf folgen jedem erfolgreichen Abruf und laufen zusätzlich täglich als Sicherheitsnetz. Maßgeblich ist REQ-046 §3.6a. |
@@ -98,7 +99,6 @@ Neben den Indoor-Sensoren (Home Assistant, MQTT) unterstützt das System eine **
 |---------|---------|--------|-------------|
 | **Frostwarnung** | Nachttemperatur < 2°C vorhergesagt | Push: "Frost heute Nacht! 7 frostempfindliche Pflanzen schützen!" | REQ-022 OverwinteringProfile, REQ-001 `frost_sensitivity`, **REQ-047 SeasonState** (Live-Winter-Trigger `growing→pre_winter→winter_dormancy`) |
 | **Hitzewellenwarnung** | Tagesmax > 35°C für ≥3 Tage | Push: "Hitzewelle! Morgens/abends gießen, Salat schattieren" | REQ-022 Gießerinnerungen |
-| **Regenvorhersage** | >5mm Regen in nächsten 24h | Gieß-Erinnerung verschieben/unterdrücken | REQ-022 Adaptive Watering |
 | **Trockenperiode** | <2mm Regen in letzten 7 Tagen | Push: "Trockenperiode — Gießbedarf erhöht" | REQ-022 |
 | **Starkwind** | Böen >60 km/h | Push: "Sturm erwartet — Tomaten-Stützen prüfen, Folien sichern" | REQ-006 Tasks |
 | **Hagel** | Hagelwarnung | Push: "Hagel möglich — Schutznetze über empfindliche Kulturen" | REQ-006 Tasks |
@@ -123,11 +123,10 @@ Neben den Indoor-Sensoren (Home Assistant, MQTT) unterstützt das System eine **
 **Celery-Tasks:**
 - `fetch_weather_forecasts`: Im Abrufintervall `fetch_interval_hours` (Minimum und Default 6 h; ein stündlicher Beat prüft die Fälligkeit) sowie auf manuellen Anstoß des Plattform-Admins, für alle Outdoor-Sites mit GPS-Koordinaten — Details REQ-046 §3.6a (#2934)
 - `check_frost_warnings`: Nach jedem **erfolgreichen** Wetterabruf und zusätzlich täglich um 06:35 UTC (Sicherheitsnetz bei langem Intervall oder Ausfall) — prüft alle Sites auf Frost und generiert Warnungen (umgesetzt als `evaluate_forecast_frost_warnings`, #392)
-- `adjust_watering_reminders`: Nach Wetter-Update — verschiebt Gieß-Erinnerungen bei Regen
 
 **Integration mit bestehenden Modulen:**
 - **REQ-002 (Sites):** Nur Sites mit `type: 'outdoor'` oder `type: 'greenhouse'` erhalten Wetterdaten. GPS-Koordinaten (`gps_coordinates`) werden für den API-Call verwendet.
-- **REQ-022 (Pflegeerinnerungen):** `CareReminderEngine` prüft vor Gieß-Erinnerung die Wettervorhersage. Bei >5mm Regen in den nächsten 24h wird die Erinnerung unterdrückt oder mit Hinweis "Es regnet — Gießen wahrscheinlich nicht nötig" angezeigt.
+- **REQ-022 (Pflegeerinnerungen):** Die Gieß-Erinnerung folgt der Bodenwasser-Bilanz aus REQ-037: Gemessener Regen, der den Bedarf deckt, verschiebt sie (REQ-037 §3.4); eine bloße Vorhersage ändert sie nicht.
 - **REQ-006 (Aufgaben):** Frostwarnung generiert automatisch einen Task "Frostschutz anbringen" mit hoher Priorität.
 - **REQ-047 (Saison-/Überwinterungs-Automatik):** Die `SeasonSignalResolver`-Kaskade konsumiert die `:WeatherForecast`-Frost-/Min-Temp-Vorhersage (`temp_min_c`, Frostschwelle < 2°C) und die Außentemperatur-Sensorik als **Live-Stufe** (Stufe 1) der Saison-Zustandserkennung. Fehlen frische Livedaten (`data_freshness` CRITICAL), degradiert REQ-047 auf die klimatologische Stufe (Ist-Stand: Standort-Durchschnittsfrostdaten REQ-002/015-A + Zonen-Frosttermine REQ-039; ClimateNormal REQ-041 als Ausbaupfad) bzw. den Kalender-Fallback.
 - **Dashboard (REQ-009):** Wetter-Widget zeigt 3-Tages-Vorhersage für aktive Outdoor-Sites.
@@ -1895,7 +1894,7 @@ Geprüft wird immer gegen den Mandanten des **Elternobjekts** (Tank, Standort, L
 - REQ-009 (Dashboard): Real-Time-Daten für Widgets, Wetter-Widget für Outdoor-Sites <!-- G-010 -->
 - REQ-010 (IPM): Klimadaten für Schädlings-Risiko-Modelle
 - REQ-014 (Tankmanagement): **MITTEL** — Tank-Sensoren für automatische Zustandserfassung (pH, EC, Füllstand, Wassertemperatur)
-- REQ-022 (Pflegeerinnerungen): Wetter-Daten für adaptive Gieß-Erinnerungen <!-- G-010 -->
+- REQ-022 (Pflegeerinnerungen): Wetter-Daten für die Gieß-Erinnerung, mittelbar über die Bodenwasser-Bilanz (REQ-037 §3.4) <!-- G-010 -->
 
 **Python-Bibliotheken:**
 - `requests` - HTTP für HA REST API
@@ -1943,7 +1942,6 @@ Geprüft wird immer gegen den Mandanten des **Elternobjekts** (Tank, Standort, L
 - [ ] **Wetter-Adapter-Registry:** Erweiterbar über Adapter-Pattern analog REQ-011 <!-- G-010 -->
 - [ ] **WeatherForecast-Collection:** `weather_forecasts` mit täglicher Aktualisierung für Outdoor/Greenhouse-Sites <!-- G-010 -->
 - [ ] **Frostwarnung:** Automatische Push-Benachrichtigung bei Nachttemperatur < 2°C <!-- G-010 -->
-- [ ] **Regen-adaptive Gieß-Erinnerungen:** REQ-022-Integration unterdrückt/verschiebt Gießen bei >5mm Regen <!-- G-010 -->
 - [ ] **Wetter-basierte Task-Generierung:** Frost → "Frostschutz anbringen", Sturm → "Stützen prüfen" (REQ-006) <!-- G-010 -->
 - [ ] **Wetter-Widget:** 3-Tages-Vorhersage für Outdoor-Sites im Dashboard (REQ-009) <!-- G-010 -->
 
@@ -2050,18 +2048,7 @@ THEN:
   - Betroffene Pflanzen im Task verknüpft
 ```
 
-**Szenario 9: Regen unterdrückt Gieß-Erinnerung**
-```
-GIVEN: Site "Balkonkasten" (type='outdoor')
-  - CareReminder "Gießen" fällig morgen 08:00
-  - Wettervorhersage: 12mm Regen morgen
-WHEN: adjust_watering_reminders läuft nach Wetter-Update
-THEN:
-  - Gieß-Erinnerung wird NICHT unterdrückt, sondern mit Hinweis ergänzt:
-    "Es regnet — Gießen wahrscheinlich nicht nötig"
-  - Nutzer entscheidet selbst (kein automatisches Löschen von Erinnerungen)
-  - quality_score der Wetter-Daten: 0.7 (weather_api, nicht standortexakt)
-```
+**Szenario 9:** entfallen (Version 2.14). Vorhergesagter Regen ändert keine Gieß-Erinnerung; gemessener Regen verschiebt sie über die Bodenwasser-Bilanz (REQ-037 §3.4 und Szenario 3).
 
 ---
 
