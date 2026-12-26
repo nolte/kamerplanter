@@ -31,6 +31,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 from app.tasks.tenant_gate import (
     TENANT_AGNOSTIC_BEATS,
     TENANT_WRITING_BEATS,
@@ -189,10 +191,11 @@ def test_the_tasks_the_weather_fetch_chains_are_classified_scheduled_and_gated()
     assert sorted(name for name in TENANT_WRITING_CHAINED_TASKS if not _asks_the_tenant_state(*index[name])) == []
 
 
-def test_the_deferral_behind_the_demand_computation_is_classified_and_gated() -> None:
+@pytest.mark.parametrize("module", ["irrigation_tasks", "watering_tasks"])
+def test_the_deferral_behind_the_demand_computation_is_classified_and_gated(module: str) -> None:
     """F-30: the deferral writes tasks into tenants and has no beat, so the sweep above does not reach it."""
     index = _task_index()
-    queued = _tasks_queued_by("irrigation_tasks", "_dispatch_deferral")
+    queued = _tasks_queued_by(module, "_dispatch_deferral")
 
     assert queued == {"app.tasks.watering_deferral_tasks.defer_watering_tasks"}
     assert queued == TENANT_WRITING_FOLLOW_UP_TASKS

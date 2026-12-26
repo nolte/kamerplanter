@@ -308,3 +308,124 @@ class TestFindLastCompletedDate:
         # The history lookup must query by planting_run_key — a changed field
         # would silently match the wrong tasks.
         task_repo.find_by_field.assert_called_once_with("planting_run_key", "run_1")
+
+
+class TestDeferredTask:
+    """F-30 acceptance-8: no second task beside a deferred one, and a new one is held against today's balance."""
+
+    @staticmethod
+    def _generate(deps, *tasks, channel="tap", enabled=True, monkeypatch=None, readable=True, dosages=(), **entry):
+        from app.common.enums import ApplicationMethod, PhaseName
+        from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry
+        from app.tasks import watering_tasks
+
+        monkeypatch.setattr(watering_tasks, "morning_chain_enabled", lambda: enabled)
+        channels = []
+        if channel is not None:
+            schedule = {"schedule_mode": "interval", "interval_days": 1, "preferred_time": "07:30"}
+            channels = [
+                DeliveryChannel(
+                    channel_id=channel,
+                    application_method=ApplicationMethod.DRENCH,
+                    schedule=schedule,
+                    fertilizer_dosages=list(dosages),
+                )
+            ]
+        span = {"sequence_order": 1, "week_start": 1, "week_end": 4}
+        entries = [
+            NutrientPlanPhaseEntry(
+                plan_key="plan_1", phase_name=PhaseName.VEGETATIVE, delivery_channels=channels, **span, **entry
+            )
+        ]
+        deps.get_planting_run_repo.return_value.get_active_runs_with_schedule.return_value = [
+            _legacy_run(plan_key="plan_1")
+        ]
+        read = deps.get_nutrient_plan_repo.return_value.get_phase_entries
+        read.return_value, read.side_effect = entries, None if readable else RuntimeError("unreadable")
+        deps.get_task_repo.return_value.find_by_field.side_effect = lambda field, _value: (
+            list(tasks) if field == "planting_run_key" else []
+        )
+        with patch("app.domain.engines.watering_schedule_engine.WateringScheduleEngine") as engine_cls:
+            engine_cls.return_value.is_watering_due.return_value = True
+            return watering_tasks.generate_watering_tasks()["created"]
+
+    @staticmethod
+    def _task(channel="tap", **fields):
+        from datetime import UTC, datetime, timedelta
+
+        from app.common.enums import TaskCategory
+        from app.domain.models.task import Task, WateringDeferral
+
+        now = datetime.now(UTC)
+        original = now - timedelta(days=2)
+        middle = "" if channel is None else f"{channel}:"
+        values = {
+            "name": f"watering:run_1:{middle}{original.date().isoformat()}",
+            "category": TaskCategory.FEEDING,
+            "planting_run_key": "run_1",
+            "tenant_key": "tenant_1",
+            "due_date": now,
+            "watering_deferral": WateringDeferral(original_due_date=original),
+        }
+        return Task(**(values | fields))
+
+    @pytest.mark.parametrize("channel", ["tap", None], ids=["channel", "run without channels"])
+    def test_an_open_deferred_task_stands_alone(self, _mock_dependencies, monkeypatch, channel):
+        task = self._task(channel)
+
+        assert self._generate(_mock_dependencies, task, channel=channel, monkeypatch=monkeypatch) == 0
+
+    @pytest.mark.parametrize("state", ["pending", "in_progress", "completed"])
+    @pytest.mark.parametrize(
+        ("channel", "feeds"),
+        [
+            ("tap", {"dosages": [{"fertilizer_key": "base_a", "ml_per_liter": 2.0}]}),
+            ("tap", {"npk_ratio": (3, 1, 2)}),
+            (None, {"npk_ratio": (3, 1, 2)}),
+            (None, {"readable": False}),
+        ],
+        ids=["dosage", "target", "run without channels", "plan unreadable"],
+    )
+    def test_a_channel_that_feeds_by_now_gets_its_task(self, _mock_dependencies, monkeypatch, channel, feeds, state):
+        from datetime import UTC, datetime
+
+        closed = {"completed_at": datetime.now(UTC)} if state == "completed" else {}
+        task = self._task(channel, status=state, **closed)
+
+        assert self._generate(_mock_dependencies, task, channel=channel, monkeypatch=monkeypatch, **feeds) == 1
+
+    def test_another_tenants_deferred_task_on_the_same_run_key_answers_nothing(self, _mock_dependencies, monkeypatch):
+        foreign = self._task(tenant_key="tenant_2")
+
+        assert self._generate(_mock_dependencies, foreign, monkeypatch=monkeypatch) == 1
+
+    def test_another_channel_still_gets_its_task(self, _mock_dependencies, monkeypatch):
+        assert self._generate(_mock_dependencies, self._task("feed"), monkeypatch=monkeypatch) == 1
+
+    @pytest.mark.parametrize(("days_ago", "created"), [(0, 0), (1, 1)], ids=["today", "yesterday"])
+    @pytest.mark.parametrize("status", ["completed", "skipped"])
+    def test_closed_it_stands_for_the_day_it_was_closed(
+        self, _mock_dependencies, monkeypatch, status, days_ago, created
+    ):
+        from datetime import UTC, datetime, timedelta
+
+        task = self._task(status=status, completed_at=datetime.now(UTC) - timedelta(days=days_ago))
+
+        assert self._generate(_mock_dependencies, task, monkeypatch=monkeypatch) == created
+
+    @pytest.mark.parametrize(("days_ago", "created"), [(0, 0), (1, 1)], ids=["today", "yesterday"])
+    def test_taken_back_it_stands_for_that_day(self, _mock_dependencies, monkeypatch, days_ago, created):
+        from datetime import UTC, datetime, timedelta
+
+        restored_on = (datetime.now(UTC) - timedelta(days=days_ago)).date()
+        task = self._task(watering_deferral=None, deferral_restored_on=restored_on)
+
+        assert self._generate(_mock_dependencies, task, monkeypatch=monkeypatch) == created
+
+    @pytest.mark.parametrize(("enabled", "queued"), [(True, 1), (False, 0)])
+    def test_a_new_task_is_held_against_the_balance_at_once(
+        self, _mock_dependencies, monkeypatch, sent_tasks, enabled, queued
+    ):
+        self._generate(_mock_dependencies, enabled=enabled, monkeypatch=monkeypatch)
+
+        assert [m.name for m in sent_tasks] == ["app.tasks.watering_deferral_tasks.defer_watering_tasks"] * queued

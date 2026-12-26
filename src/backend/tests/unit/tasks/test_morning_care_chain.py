@@ -140,6 +140,7 @@ def morning(task, monkeypatch: pytest.MonkeyPatch):  # noqa: ANN001, ANN201, F81
         state.demands,
         plants,
         NotificationPropagationService(FakeNotificationRepo()),  # type: ignore[arg-type]
+        MagicMock(),
     )
     for name, value in {
         "get_watering_deferral_service": lambda: service,

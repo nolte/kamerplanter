@@ -64,8 +64,15 @@ Das adaptive Lernen bleibt davon unberührt: Ein Abstand, der sich durch das Ver
 !!! info "Regen nach der Morgen-Erinnerung"
     Kamerplanter prüft morgens vor dem Versand und nach jedem Wetterabruf. Regnet es erst nach dem Versand, hast du die Erinnerung des Tages schon bekommen; in der Aufgaben-Übersicht wird sie nach dem nächsten Abruf verschoben.
 
-!!! warning "Noch nicht implementiert"
-    Gießaufgaben, die aus dem Gießplan eines Pflanzdurchlaufs entstehen, werden später ebenfalls verschoben. Bis dahin bleiben sie nach Regen fällig.
+#### Gießaufgaben aus dem Gießplan {#giessaufgaben-aus-dem-giessplan}
+
+Auch die Aufgaben aus dem Gießplan eines Pflanzdurchlaufs werden verschoben, aber nur, wenn sie **reine Wassergaben** sind. Vermerk und **Zurückholen** funktionieren genauso.
+
+- **Dünger läuft wie geplant:** Trägt ein Kanal in irgendeiner Phase des Nährstoffplans eine Düngerdosis oder ein eigenes EC-Ziel, bleibt seine Aufgabe fällig. Das gilt auch für Blattdüngung und Aufstreuen.
+- **CalMag zählt als Dünger:** Hat eine Phase ein EC-Ziel und ein Ziel für Calcium oder Magnesium, gibt Kamerplanter bei der Dosierung bei Bedarf CalMag zu, auch in einem Kanal ohne eigene Dünger. Dieser Kanal gilt deshalb nicht als reine Wassergabe.
+- **Ziel ohne Rezept zählt als Dünger:** Hat eine Phase ein Nährstoffziel (NPK, EC oder eine Angabe in ppm), aber noch keinen Kanal mit einer Düngerdosis, bleiben die Aufgaben ihrer Kanäle fällig. Trägst du die Dünger in einem Kanal ein, gilt ein anderer Kanal mit klarem Wasser wieder als reine Wassergabe.
+- **Mehrere Kanäle:** Kamerplanter entscheidet je Kanal. Der Kanal mit klarem Wasser wird verschoben, der mit Dünger nicht.
+- **Kein Stapel:** Sind für den Kanal schon mehrere Gießaufgaben offen, wird die älteste verschoben. Die übrigen schließt Kamerplanter als **übersprungen**, damit am neuen Termin nur eine Aufgabe steht. Du kannst sie wieder öffnen.
 
 ### Eine Bestätigung schließt nur fällige Pflegeaufgaben
 

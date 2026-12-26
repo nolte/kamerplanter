@@ -195,7 +195,7 @@ Automatically generated watering, fertilizing, and other care reminders are not 
 
 When you complete a watering reminder here in the queue, Kamerplanter creates the next watering task right away — see [The next watering task is created immediately](care-reminders.md#naechste-giess-aufgabe).
 
-If the soil does not need water yet after rain, Kamerplanter postpones the watering reminder and names the reason on the task. **Bring back** undoes this — see [Watering Reminder After Rain](care-reminders.md#giess-erinnerung-nach-regen).
+If the soil does not need water yet after rain, Kamerplanter postpones the watering reminder or the plain-water task from the watering schedule and names the reason on the task. **Bring back** undoes this — see [Watering Reminder After Rain](care-reminders.md#giess-erinnerung-nach-regen).
 
 ---
 

@@ -1,4 +1,4 @@
-"""F-30 — measured rain defers the watering reminder, end to end on ArangoDB (#3266, acceptance-1, -2, -7, -9).
+"""F-30 — measured rain defers the watering reminder, end to end on ArangoDB (#3266, acceptance-1, -2, -7, -8, -9).
 
 The real tasks (``compute_irrigation_demand`` → ``defer_watering_tasks``) over the real repositories: a measured rain
 in ``weather_forecasts`` has to reach the stored task and its stored notification. The unit tier runs the same chain
@@ -33,6 +33,7 @@ from app.domain.services.irrigation_zone_service import IrrigationZoneService
 from app.tasks import celery_app
 from app.tasks.irrigation_tasks import compute_irrigation_demand
 from app.tasks.watering_deferral_tasks import defer_watering_tasks
+from app.tasks.watering_tasks import generate_watering_tasks
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 from tests.support.ha_entity_grants import grant_service
 
@@ -64,6 +65,9 @@ _TOUCHED = (
     col.CONTAINS,
     col.LOCATION_TYPES,
     col.USERS,
+    col.NUTRIENT_PLANS,
+    col.NUTRIENT_PLAN_PHASE_ENTRIES,
+    col.RUN_FOLLOWS_PLAN,
 )
 
 
@@ -419,6 +423,171 @@ def test_a_due_date_the_user_sets_replaces_the_deferral_in_the_store(db) -> None
     assert (stored.watering_deferral, stored.deferral_restored_on, stored.due_date) == (None, today_utc(), chosen)
 
 
+_DAILY = {"schedule_mode": "interval", "interval_days": 1, "preferred_time": "08:00"}
+_BASE = [{"fertilizer_key": "base_a", "ml_per_liter": 2.0}]
+_CALMAG = [{"fertilizer_key": "calmag", "ml_per_liter": 0.5}]
+
+
+def _plan(db: Any, *channels: dict[str, Any], tenant_key: str = T, run_key: str = "run_loam", **entry: Any) -> None:
+    """A nutrient plan with one phase entry, followed by the run on loam."""
+    plan_key = f"plan_{run_key}"
+    db.collection(col.NUTRIENT_PLANS).insert(
+        {"_key": plan_key, "tenant_key": tenant_key, "name": "Plan", "watering_schedule": _DAILY}
+    )
+    db.collection(col.NUTRIENT_PLAN_PHASE_ENTRIES).insert(
+        {
+            "plan_key": plan_key,
+            "phase_name": "vegetative",
+            "sequence_order": 1,
+            "week_start": 1,
+            "week_end": 4,
+            "delivery_channels": [
+                {"application_method": "drench", "enabled": True, "schedule": _DAILY, **channel} for channel in channels
+            ],
+            **entry,
+        }
+    )
+    deps.get_planting_run_repo().assign_nutrient_plan(run_key, plan_key, "u1")
+
+
+def _plan_days(db: Any) -> dict[str, tuple[str, str, bool]]:
+    """Channel (or ``-``) → day, status and deferral of every task the generator created."""
+    rows = [row for row in db.collection(col.TASKS).all() if row["category"] == "feeding"]
+    return {
+        (row["name"].split(":")[2] if row["name"].count(":") == 3 else "-"): (
+            row["due_date"][:16],
+            row["status"],
+            row.get("watering_deferral") is not None,
+        )
+        for row in rows
+    }
+
+
+class TestWateringPlanTasks:
+    """acceptance-8: the generator's own tasks, the run's own plan, the real chain."""
+
+    @staticmethod
+    def _at_eight(offset: int) -> str:
+        return f"{(today_utc() + timedelta(days=offset)).isoformat()}T08:00"
+
+    def test_of_a_mixed_plan_only_the_plain_water_task_moves(self, db) -> None:  # noqa: ANN001
+        _plan(
+            db,
+            {"channel_id": "tap"},
+            {"channel_id": "calmag", "fertilizer_dosages": _CALMAG},
+            {"channel_id": "base", "fertilizer_dosages": _BASE},
+            reference_ec_ms=1.2,
+        )
+        assert generate_watering_tasks()["created"] == 3
+        _measured(db, 0, 45.0)
+
+        _run_chain()
+
+        tasks = _plan_days(db)
+        due = (self._at_eight(0), "pending", False)
+        assert (tasks["calmag"], tasks["base"]) == (due, due)
+        day, status, deferred = tasks["tap"]
+        assert (day > self._at_eight(0), day[-5:], status, deferred) == (True, "08:00", "pending", True)
+
+    @pytest.mark.parametrize(
+        ("targets", "moves"),
+        [
+            ({}, True),
+            ({"reference_ec_ms": 1.2}, False),
+            ({"iron_ppm": 2.0}, False),
+            ({"reference_ec_ms": 1.2, "target_calcium_ppm": 120.0}, False),
+        ],
+        ids=["no target", "EC target, no recipe yet", "iron target, no recipe yet", "CalMag doses"],
+    )
+    def test_a_channel_whose_phase_has_a_nutrient_target_runs(self, db, targets, moves: bool) -> None:  # noqa: ANN001
+        _plan(db, {"channel_id": "tap"}, **targets)
+        generate_watering_tasks()
+        _measured(db, 0, 45.0)
+
+        _run_chain()
+
+        assert _plan_days(db)["tap"][2] is moves
+
+    @pytest.mark.parametrize(("npk", "moves"), [([0, 0, 0], True), ([3, 1, 2], False)], ids=["water", "feeds"])
+    def test_the_one_task_of_a_run_without_channels(self, db, npk: list[int], moves: bool) -> None:  # noqa: ANN001
+        _plan(db, npk_ratio=npk)
+        generate_watering_tasks()
+        _measured(db, 0, 45.0)
+
+        _run_chain()
+
+        assert _plan_days(db)["-"][2] is moves
+
+    def test_without_measured_rain_or_without_a_demand_record_it_stays_due(self, db) -> None:  # noqa: ANN001
+        _plan(db, {"channel_id": "tap"})
+        generate_watering_tasks()
+        due = {"tap": (self._at_eight(0), "pending", False)}
+
+        assert defer_watering_tasks()["failed"] == 0  # no demand record yet
+        assert _plan_days(db) == due
+        _run_chain()
+        assert _plan_days(db) == due
+
+    def test_another_tenants_task_and_plan_are_not_touched(self, db) -> None:  # noqa: ANN001
+        """A task naming a foreign run, and a run whose stored plan is another tenant's."""
+        _plan(db, {"channel_id": "tap"}, tenant_key="")  # a global plan: tenant B may read it as well
+        generate_watering_tasks()
+        (own,) = [row for row in db.collection(col.TASKS).all() if row["category"] == "feeding"]
+        foreign = {k: v for k, v in own.items() if k not in ("_id", "_rev")} | {
+            "_key": "foreign",
+            "tenant_key": "ten_b",
+        }
+        db.collection(col.TASKS).insert(foreign)
+        db.collection(col.TENANTS).insert(
+            {"_key": "ten_b", "name": "B", "slug": "b", "tenant_type": "personal", "owner_user_key": "u2"}
+            | {"status": "active"}
+        )
+        # Tenant B has a balance without demand for the run key, so only the owner of the run keeps its task in place.
+        ArangoIrrigationDemandRepository(db).upsert(_no_demand("ten_b"))
+        _measured(db, 0, 45.0)
+
+        _run_chain()
+
+        assert _task(db, own["_key"])["watering_deferral"] is not None
+        assert _task(db, "foreign").get("watering_deferral") is None
+        assert _task(db, "foreign")["due_date"] == own["due_date"]
+
+        deps.get_watering_deferral_service().restore(own["_key"], tenant_key=T)
+        db.collection(col.TASKS).update({"_key": own["_key"], "deferral_restored_on": None})
+        db.collection(col.NUTRIENT_PLANS).update({"_key": "plan_run_loam", "tenant_key": "ten_b"})
+        assert defer_watering_tasks()["failed"] == 0
+        assert _task(db, own["_key"])["due_date"] == own["due_date"]
+
+    def test_deferred_it_stands_alone_and_taken_back_it_stays_due(self, db) -> None:  # noqa: ANN001
+        _plan(db, {"channel_id": "tap"})
+        generate_watering_tasks()
+        (task,) = [row for row in db.collection(col.TASKS).all() if row["category"] == "feeding"]
+        # Missed two days ago, so today's due day would create a second one; one more is open from yesterday.
+        for key, offset in ((task["_key"], -2), ("yesterday", -1)):
+            day = today_utc() + timedelta(days=offset)
+            fields = {"name": f"watering:run_loam:tap:{day.isoformat()}", "due_date": f"{self._at_eight(offset)}:00Z"}
+            row = {k: v for k, v in task.items() if k not in ("_id", "_rev")} | fields | {"_key": key}
+            db.collection(col.TASKS).insert(row, overwrite=True)
+        _measured(db, 0, 45.0)
+
+        _run_chain()
+        assert generate_watering_tasks()["created"] == 0
+        _run_chain()
+
+        assert _task(db, task["_key"])["due_date"][:16] > self._at_eight(0)
+        assert (_task(db, "yesterday")["status"], _task(db, "yesterday")["completed_at"] is not None) == (
+            "skipped",
+            True,
+        )
+
+        deps.get_watering_deferral_service().restore(task["_key"], tenant_key=T)
+        assert generate_watering_tasks()["created"] == 0
+        _run_chain()
+        restored = _task(db, task["_key"])
+        assert (restored["due_date"][:16], restored["watering_deferral"]) == (self._at_eight(-2), None)
+        assert restored["deferral_restored_on"] == today_utc().isoformat()
+
+
 class TestTheStatements:
     def test_the_selection(self, db) -> None:  # noqa: ANN001
         today = today_utc()
@@ -506,6 +675,24 @@ class TestTheStatements:
         (row,) = db.collection(col.IRRIGATION_DEMANDS).all()
         assert row["net_demand_mm"] == 3.0
         assert db.collection(col.DEMAND_FOR_RUN).count() == 1
+
+
+def _no_demand(tenant_key: str) -> IrrigationDemand:
+    return IrrigationDemand(
+        tenant_key=tenant_key,
+        site_key="s1",
+        run_key="run_loam",
+        demand_date=today_utc(),
+        et0_mm=4.0,
+        et_method="hargreaves",
+        weather_source="open-meteo",
+        kc_used=1.0,
+        etc_mm=4.0,
+        net_demand_mm=0.0,
+        net_demand_mm_capped=0.0,
+        recommended_volume_liters=0.0,
+        deferral_net_demand_mm=0.0,
+    )
 
 
 def _first_none(answers: Any, find: Any, demand: IrrigationDemand) -> IrrigationDemand | None:

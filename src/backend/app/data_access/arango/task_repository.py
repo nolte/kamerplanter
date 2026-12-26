@@ -1206,6 +1206,37 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             {"open_statuses": self._CARE_OPEN_STATUSES},
         )
 
+    def list_deferrable_plan_watering_tasks(self, *, tenant_key: str, due_until: datetime) -> list[Task]:
+        self._require_tenant_key(tenant_key, "list_deferrable_plan_watering_tasks")
+        query = """
+        FOR doc IN @@col
+            FILTER doc.tenant_key == @tenant_key
+            FILTER doc.category == @category AND doc.status == @pending
+            FILTER doc.planting_run_key != null AND doc.name != null
+            FILTER STARTS_WITH(doc.name, CONCAT('watering:', doc.planting_run_key, ':'))
+            LET due = DATE_TIMESTAMP(doc.due_date)
+            FILTER due != null
+            FILTER due <= DATE_TIMESTAMP(@due_until) OR doc.watering_deferral != null
+            SORT due, doc._key
+            RETURN doc
+        """
+        bind_vars: dict[str, Any] = {
+            "@col": self._collection_name,
+            "tenant_key": tenant_key,
+            "category": TaskCategory.FEEDING.value,
+            "pending": TaskStatus.PENDING.value,
+            "due_until": due_until.isoformat(),
+        }
+        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+        return [Task(**self._from_doc(doc)) for doc in cursor]
+
+    def skip_superseded_watering_task(self, task: Task, *, tenant_key: str) -> Task | None:
+        self._require_tenant_key(tenant_key, "skip_superseded_watering_task")
+        now = self._now()
+        return self._write_while_pending(
+            task, tenant_key=tenant_key, changes={"status": TaskStatus.SKIPPED.value, "completed_at": now}, now=now
+        )
+
     def write_watering_deferral(
         self,
         task: Task,
@@ -1223,6 +1254,15 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             ),
             exclude_none=False,
         )
+        return self._write_while_pending(
+            task,
+            tenant_key=tenant_key,
+            changes={name: serialised[name] for name in ("due_date", "watering_deferral", "deferral_restored_on")},
+            now=self._now(),
+        )
+
+    def _write_while_pending(self, task: Task, *, tenant_key: str, changes: dict[str, Any], now: str) -> Task | None:
+        """Write *changes* while the stored task is pending and stands where *task* was read; else ``None``."""
         query = """
         FOR doc IN @@col
             FILTER doc._key == @key AND doc.tenant_key == @tenant_key AND doc.status == @pending
@@ -1239,8 +1279,8 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             "pending": TaskStatus.PENDING.value,
             "expected_due": task.due_date.isoformat() if task.due_date is not None else None,
             "expected_restored_on": task.deferral_restored_on.isoformat() if task.deferral_restored_on else None,
-            "changes": {name: serialised[name] for name in ("due_date", "watering_deferral", "deferral_restored_on")},
-            "now": self._now(),
+            "changes": changes,
+            "now": now,
         }
         try:
             cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))

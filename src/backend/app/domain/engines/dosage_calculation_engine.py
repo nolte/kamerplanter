@@ -28,7 +28,7 @@ from app.domain.engines.water_mix_engine import (
     WaterMixCalculator,
 )
 from app.domain.models.fertilizer import DEFAULT_MIXING_PRIORITY, Fertilizer
-from app.domain.models.nutrient_plan import NutrientPlanPhaseEntry, TopDressParams
+from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry, TopDressParams
 from app.domain.models.site import RoWaterProfile, TapWaterProfile
 
 logger = structlog.get_logger()
@@ -341,6 +341,17 @@ class DosageCalculationEngine:
             reference_ec_ms=ref_ec,
             substrate_correction_applied=substrate_corrected,
         )
+
+    def may_dose(self, entry: NutrientPlanPhaseEntry, channel: DeliveryChannel) -> bool:
+        """Whether :meth:`calculate` can put any product into this channel's water in this phase entry.
+
+        Asked without a water profile or substrate (F-30 acceptance-8), so it answers for the worst case: with an EC
+        target and a calcium or magnesium target the CalMag correction doses as soon as the water falls short of it.
+        """
+        if channel.fertilizer_dosages:
+            return True
+        target_ec, _, _ = self._resolve_target_ec(entry, channel)
+        return target_ec > 0 and ((entry.target_calcium_ppm or 0.0) > 0 or (entry.target_magnesium_ppm or 0.0) > 0)
 
     # ── Private helpers ───────────────────────────────────────────────
 

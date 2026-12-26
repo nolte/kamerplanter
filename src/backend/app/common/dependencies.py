@@ -2027,6 +2027,7 @@ def get_watering_deferral_service() -> WateringDeferralService:
         get_irrigation_demand_repo(),
         get_plant_repo(),
         get_notification_propagation_service(),
+        get_nutrient_plan_repo(),
     )
 
 
