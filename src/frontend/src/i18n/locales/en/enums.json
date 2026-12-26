@@ -1111,12 +1111,14 @@
     },
     "weatherDataKind": {
       "forecast": "Forecast",
-      "observed": "Current",
+      "observed": "Measured",
+      "current": "Current",
       "reanalysis": "Reanalysis"
     },
     "weatherDataKindHint": {
-      "forecast": "Forecast – a calculated expectation for a future date, not yet a measurement.",
-      "observed": "Current – an actually measured value (e.g. from a Home Assistant sensor), not an estimate.",
+      "forecast": "Forecast – a calculated expectation, not a measurement.",
+      "observed": "Measured – an actually measured value (e.g. from a Home Assistant sensor), not an estimate.",
+      "current": "Current – the value measured right now (e.g. by a Home Assistant sensor), not an estimate.",
       "reanalysis": "Reanalysis – historical weather data derived from models, neither a live reading nor a forecast."
     },
     "benefitReason": {

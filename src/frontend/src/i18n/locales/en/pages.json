@@ -1903,9 +1903,11 @@
         "netDemandValue": "{{mm}} mm · {{liters}} l",
         "method": "Calculation",
         "completedRun": "completed",
-        "showCompleted_one": "Show {{count}} completed run",
-        "showCompleted_other": "Show {{count}} completed runs",
-        "hideCompleted": "Hide completed runs",
+        "completedRuns": "Completed runs ({{count}})",
+        "helpTitle": "What do the values mean?",
+        "et0Help": "How much water evaporates from a reference lawn in this weather.",
+        "etcHelp": "How much water your crop needs in this weather – more or less than the lawn, depending on the crop.",
+        "notAdditive": "Do not add up the demand of the following days: each day shows how much water would refill the soil store if nobody waters until then.",
         "divergenceTitle": "Yesterday turned out differently than forecast",
         "divergence": "On {{day}}, {{measured}} mm of rain were measured while {{forecast}} mm were forecast (forecast fetched on {{fetchedAt}}, local time of the site). Kamerplanter corrects neither value. If in doubt, check your rain gauge."
       }

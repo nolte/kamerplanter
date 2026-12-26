@@ -214,7 +214,7 @@ describe('SiteWaterBalanceSection', () => {
       );
       expect(yesterday).toHaveTextContent('Niederschlag am 05.07.2026');
       expect(yesterday).toHaveTextContent('3,1 mm');
-      expect(within(yesterday).getByText('Ist-Wert')).toBeInTheDocument();
+      expect(within(yesterday).getByText('Gemessen')).toBeInTheDocument();
       const current = screen.getByTestId(`water-balance-day-run-pot-${TODAY}-rain-${TODAY}`);
       expect(current).toHaveTextContent('Niederschlag am 06.07.2026');
       expect(current).toHaveTextContent('0,5 mm');
@@ -240,10 +240,24 @@ describe('SiteWaterBalanceSection', () => {
       renderWidget();
 
       const button = await screen.findByTestId('water-balance-completed-button');
-      expect(button).toHaveTextContent('1 abgeschlossenen Durchlauf anzeigen');
+      expect(button).toHaveAccessibleName('Abgeschlossene Durchläufe (1)');
+      expect(button).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByTestId('water-balance-run-run-pot')).toBeNull();
       await user.click(button);
-      expect(screen.getByTestId('water-balance-run-run-pot')).toHaveTextContent('abgeschlossen');
+      const completed = screen.getByTestId('water-balance-run-run-pot');
+      expect(completed).toHaveTextContent('abgeschlossen');
+      expect(button).toHaveAccessibleName('Abgeschlossene Durchläufe (1)');
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+      expect(document.getElementById(button.getAttribute('aria-controls') ?? '')).toContainElement(
+        completed,
+      );
+      // Between the current runs and the ones it reveals.
+      const { DOCUMENT_POSITION_FOLLOWING: follows } = Node;
+      const current = screen.getByTestId('water-balance-run-run-1');
+      expect(current.compareDocumentPosition(button) & follows).toBeTruthy();
+      expect(button.compareDocumentPosition(completed) & follows).toBeTruthy();
+      await user.click(button);
+      expect(screen.queryByTestId('water-balance-run-run-pot')).toBeNull();
     });
 
     it('shows completed runs at once when there are no others', async () => {
@@ -255,6 +269,53 @@ describe('SiteWaterBalanceSection', () => {
     });
   });
 
+  it('keeps the visible text of the chips as their name, the hint only describes them', async () => {
+    answer();
+    renderWidget();
+    await screen.findByTestId('water-balance-run-run-1');
+
+    const quality = screen.getByText('Qualität mittel').closest('.MuiChip-root');
+    expect(quality).not.toHaveAttribute('aria-label');
+    const badge = screen.getByText('Gemessen').closest('.MuiChip-root');
+    expect(badge).not.toHaveAttribute('aria-label');
+  });
+
+  describe('explanations as visible text', () => {
+    it('explains ET₀ and ETc behind a button that works with the keyboard', async () => {
+      const user = userEvent.setup();
+      answer();
+      renderWidget();
+
+      const button = await screen.findByRole('button', { name: 'Was bedeuten die Werte?' });
+      const help = screen.getByTestId('water-balance-help');
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(button).toHaveAttribute('aria-controls', help.id);
+      expect(help).not.toBeVisible();
+
+      button.focus();
+      await user.keyboard('{Enter}');
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+      expect(help).toBeVisible();
+      expect(help).toHaveTextContent('Verdunstung (ET₀): So viel Wasser verdunstet');
+      expect(help).toHaveTextContent('Pflanzenbedarf (ETc): So viel Wasser braucht deine Pflanze');
+    });
+
+    it('says that the demand of the following days does not add up', async () => {
+      answer();
+      renderWidget();
+      expect(await screen.findByTestId('water-balance-not-additive')).toHaveTextContent(
+        'Zähl den Gießbedarf der Folgetage nicht zusammen',
+      );
+    });
+
+    it('leaves that sentence out where only today is shown', async () => {
+      answer({ runs: [fallbackRun()] });
+      renderWidget();
+      await screen.findByTestId('water-balance-run-run-pot');
+      expect(screen.queryByTestId('water-balance-not-additive')).toBeNull();
+    });
+  });
+
   it('tells measured from forecast rain on every day (acceptance-3)', async () => {
     answer();
     renderWidget();
@@ -262,28 +323,29 @@ describe('SiteWaterBalanceSection', () => {
 
     const rain = (date: string) =>
       screen.getByTestId(`water-balance-day-run-1-${date}-rain-${date}`);
-    expect(within(rain(TODAY)).getByText('Ist-Wert')).toBeInTheDocument();
+    expect(within(rain(TODAY)).getByText('Gemessen')).toBeInTheDocument();
     expect(within(rain(TODAY)).queryByText('Vorhersage')).toBeNull();
     for (const date of ['2026-07-07', '2026-07-08']) {
       expect(within(rain(date)).getByText('Vorhersage')).toBeInTheDocument();
-      expect(within(rain(date)).queryByText('Ist-Wert')).toBeNull();
+      expect(within(rain(date)).queryByText('Gemessen')).toBeNull();
     }
     // A day without any weather value is neither.
     expect(rain('2026-07-09')).toHaveTextContent('kein Wetterwert');
-    expect(within(rain('2026-07-09')).queryByText(/Ist-Wert|Vorhersage/)).toBeNull();
+    expect(within(rain('2026-07-09')).queryByText(/Gemessen|Ist-Wert|Vorhersage/)).toBeNull();
   });
 
   describe('measured against forecast rain of yesterday (acceptance-4)', () => {
     it.each([
       [0, 20],
       [0, 10],
-      [16.1, 6.1], // 10.000000000000002 or 9.99…: the rounding decides, not the float noise
+      [16.4, 6.4], // 9.999999999999998 in floating point: only the rounding makes it 10
       [25, 3.5],
     ])('points out %s mm measured against %s mm forecast', async (measured, forecast) => {
       answer({ previous_day: pair(measured, forecast) });
       renderWidget();
 
       const hint = await screen.findByTestId('water-balance-divergence');
+      expect(hint).toHaveAttribute('role', 'status'); // information, it must not interrupt
       const mm = (value: number) => value.toFixed(1).replace('.', ',');
       expect(hint).toHaveTextContent(`Am 05.07.2026 wurden ${mm(measured)} mm Regen gemessen`);
       expect(hint).toHaveTextContent(`vorhergesagt waren ${mm(forecast)} mm`);
@@ -368,7 +430,10 @@ describe('SiteWaterBalanceSection', () => {
         }),
       );
       renderWidget();
-      expect(screen.getByRole('status', { name: 'Wasserbilanz wird geladen' })).toBeInTheDocument();
+      const status = screen.getByRole('status', { name: 'Wasserbilanz wird geladen' });
+      // A live region announces its content, not its name.
+      expect(status).toHaveTextContent('Wasserbilanz wird geladen');
+      expect(screen.getByTestId('water-balance-loading-skeleton')).toContainElement(status);
       expect(screen.queryByTestId('water-balance-empty')).toBeNull();
     });
 
@@ -384,6 +449,7 @@ describe('SiteWaterBalanceSection', () => {
 
       const error = await screen.findByTestId('water-balance-error');
       expect(error).toHaveTextContent('konnte gerade nicht geladen werden');
+      expect(error).toHaveAttribute('role', 'alert');
       expect(screen.queryByTestId('water-balance-empty')).toBeNull();
 
       answer();
@@ -411,6 +477,9 @@ describe('SiteWaterBalanceSection', () => {
       expect(await screen.findByRole('heading', { name: 'Water balance' })).toBeInTheDocument();
       expect(await screen.findByText('Net irrigation demand')).toBeInTheDocument();
       expect(screen.getAllByText('not credited')).toHaveLength(2);
+      const yesterday = screen.getByTestId(`water-balance-day-run-pot-${TODAY}-rain-2026-07-05`);
+      expect(within(yesterday).getByText('Measured')).toBeInTheDocument();
+      expect(within(yesterday).queryByText('Current')).toBeNull();
     });
 
     it('has no critical a11y violations', async () => {

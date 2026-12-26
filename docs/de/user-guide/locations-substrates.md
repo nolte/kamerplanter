@@ -227,14 +227,14 @@ Auf der Detailseite eines Standorts vom Typ Außenbereich, Gewächshaus oder Bal
 | Angabe | Bedeutung |
 |--------|-----------|
 | **Netto-Gießbedarf** | Die Wassermenge, die fehlt, in mm und in Litern für die Fläche des Orts. 0 heißt: heute kein Gießen nötig. |
-| **Niederschlag** | Die Regenmenge des Tages. **Ist-Wert** heißt gemessen, **Vorhersage** heißt vom Wetterdienst erwartet. **nicht angerechnet** steht dort, wo Regen nicht zählt, zum Beispiel unter Glas oder Dach. |
+| **Niederschlag** | Die Regenmenge des Tages. **Gemessen** steht an einem Messwert, **Vorhersage** heißt vom Wetterdienst erwartet. **nicht angerechnet** steht dort, wo Regen nicht zählt, zum Beispiel unter Glas oder Dach. |
 | **Speicherstand am Tagesende** | Wie viel Wasser der Boden am Ende des Tages noch enthält und wie viel er fassen kann. |
-| **Verdunstung (ET₀)** und **Pflanzenbedarf (ETc)** | Was Wetter und Pflanze an dem Tag verbrauchen. |
+| **Verdunstung (ET₀)** und **Pflanzenbedarf (ETc)** | Was Wetter und Pflanze an dem Tag verbrauchen. Was die beiden Werte genau heißen, liest du im Abschnitt unter **Was bedeuten die Werte?**. |
 | **Berechnung** | Das Rechenverfahren und seine Qualität. Fehlen Wetterwerte, ist die Qualität niedriger. |
 
 - **Heute und die nächsten Tage:** Kennt Kamerplanter die Speicherfähigkeit des Bodens, siehst du neben heute auch die Folgetage der [Vorausrechnung](watering-log.md#bodenwasser-bilanz).
 - **Nur heute:** Für Kübel, Töpfe, Zelte, erdlose Kultur und Orte ohne bekannte Speicherfähigkeit gibt es keinen Speicherstand und keine Folgetage. Der Abschnitt nennt dir den Grund und zeigt den Regen von gestern und heute getrennt. Für gestern erscheint nur ein gemessener Wert.
-- **Abgeschlossene Durchläufe** blendest du über die Schaltfläche am Ende des Abschnitts ein.
+- **Abgeschlossene Durchläufe** blendest du über die Schaltfläche unter den laufenden Durchläufen ein.
 
 **Wenn Messung und Vorhersage weit auseinanderliegen:** Weichen der gemessene und der vorhergesagte Regen von gestern um mindestens 10 mm voneinander ab, zeigt dir der Abschnitt einen Hinweis mit beiden Werten. Er nennt auch, wann die Vorhersage zuletzt abgerufen wurde, in der Ortszeit des Standorts. Verglichen wird dieser letzte Stand, nicht die Vorhersage vom Morgen. Kamerplanter ändert keinen der Werte; prüfe bei Zweifeln deinen [Regenmesser](weather-sources.md#regenmesser-neben-der-prognose).
 

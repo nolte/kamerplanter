@@ -1111,12 +1111,14 @@
     },
     "weatherDataKind": {
       "forecast": "Vorhersage",
-      "observed": "Ist-Wert",
+      "observed": "Gemessen",
+      "current": "Ist-Wert",
       "reanalysis": "Reanalyse"
     },
     "weatherDataKindHint": {
-      "forecast": "Vorhersage – ein berechneter Erwartungswert für ein zukünftiges Datum, noch keine Messung.",
-      "observed": "Ist-Wert – ein tatsächlich gemessener Wert (z. B. von einem Home-Assistant-Sensor), kein berechneter Schätzwert.",
+      "forecast": "Vorhersage – eine berechnete Erwartung, keine Messung.",
+      "observed": "Gemessen – ein tatsächlich gemessener Wert (z. B. von einem Home-Assistant-Sensor), kein berechneter Schätzwert.",
+      "current": "Ist-Wert – der aktuell gemessene Wert (z. B. von einem Home-Assistant-Sensor), kein berechneter Schätzwert.",
       "reanalysis": "Reanalyse – historische, aus Modellen abgeleitete Wetterdaten der Vergangenheit, keine Live-Messung und keine Vorhersage."
     },
     "benefitReason": {

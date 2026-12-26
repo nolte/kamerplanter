@@ -1903,9 +1903,11 @@
         "netDemandValue": "{{mm}} mm · {{liters}} l",
         "method": "Berechnung",
         "completedRun": "abgeschlossen",
-        "showCompleted_one": "{{count}} abgeschlossenen Durchlauf anzeigen",
-        "showCompleted_other": "{{count}} abgeschlossene Durchläufe anzeigen",
-        "hideCompleted": "Abgeschlossene Durchläufe ausblenden",
+        "completedRuns": "Abgeschlossene Durchläufe ({{count}})",
+        "helpTitle": "Was bedeuten die Werte?",
+        "et0Help": "So viel Wasser verdunstet bei diesem Wetter über einer Rasenfläche, die als Vergleich dient.",
+        "etcHelp": "So viel Wasser braucht deine Pflanze bei diesem Wetter – je nach Kultur mehr oder weniger als der Rasen.",
+        "notAdditive": "Zähl den Gießbedarf der Folgetage nicht zusammen: Jeder Tag zeigt, wie viel Wasser den Bodenspeicher wieder auffüllt, wenn bis dahin niemand gießt.",
         "divergenceTitle": "Gestern kam es anders als vorhergesagt",
         "divergence": "Am {{day}} wurden {{measured}} mm Regen gemessen, vorhergesagt waren {{forecast}} mm (Vorhersage abgerufen am {{fetchedAt}}, Ortszeit des Standorts). Kamerplanter korrigiert keinen der beiden Werte. Prüfe bei Zweifeln deinen Regenmesser."
       }

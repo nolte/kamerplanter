@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Alert from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
@@ -7,6 +7,7 @@ import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
+import Collapse from '@mui/material/Collapse';
 import type { ChipProps } from '@mui/material/Chip';
 import Grid from '@mui/material/Grid';
 import LinearProgress from '@mui/material/LinearProgress';
@@ -14,7 +15,10 @@ import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import EmptyState from '@/components/common/EmptyState';
+import LoadingStatus from '@/components/common/LoadingStatus';
 import WeatherProvenanceBadge from '@/components/weather/WeatherProvenanceBadge';
 import { useSiteWaterBalance } from '@/hooks/useSiteWaterBalance';
 import type {
@@ -152,7 +156,13 @@ function Day({ run, day, today }: { run: RunWaterBalance; day: WaterBalanceDay; 
           <Value label={t(`${T}.method`)} testId={`${testId}-method`}>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
               <span>{t(`enums.etMethod.${day.et_method}`, { defaultValue: day.et_method })}</span>
-              <Tooltip title={t(`enums.etQualityHint.${day.quality}`)} arrow enterDelay={300}>
+              {/* `describeChild`: as a name the hint would replace the chip's visible text (WCAG 2.5.3). */}
+              <Tooltip
+                title={t(`enums.etQualityHint.${day.quality}`)}
+                describeChild
+                arrow
+                enterDelay={300}
+              >
                 <Chip
                   label={t(`enums.etQuality.${day.quality}`)}
                   size="small"
@@ -221,6 +231,64 @@ function Run({ run, today }: { run: RunWaterBalance; today: string }) {
   );
 }
 
+/** A text button that opens and closes the region *controls*; the label stays, `aria-expanded` tells the state. */
+function DisclosureButton({
+  expanded,
+  controls,
+  onToggle,
+  testId,
+  children,
+}: {
+  expanded: boolean;
+  controls: string;
+  onToggle: () => void;
+  testId: string;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      size="small"
+      onClick={onToggle}
+      aria-expanded={expanded}
+      aria-controls={controls}
+      endIcon={expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+      sx={{ minHeight: 48, textAlign: 'left' }}
+      data-testid={testId}
+    >
+      {children}
+    </Button>
+  );
+}
+
+/** What ET₀ and ETc mean, as visible text: a tooltip is hard to reach on a phone. */
+function ValuesHelp() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const id = useId();
+
+  return (
+    <Box>
+      <DisclosureButton
+        expanded={open}
+        controls={id}
+        onToggle={() => setOpen((shown) => !shown)}
+        testId="water-balance-help-button"
+      >
+        {t(`${T}.helpTitle`)}
+      </DisclosureButton>
+      <Collapse in={open} id={id} data-testid="water-balance-help">
+        <Stack spacing={1} sx={{ pt: 1 }}>
+          {(['et0', 'etc'] as const).map((value) => (
+            <Typography key={value} variant="body2">
+              <strong>{t(`${T}.${value}`)}:</strong> {t(`${T}.${value}Help`)}
+            </Typography>
+          ))}
+        </Stack>
+      </Collapse>
+    </Box>
+  );
+}
+
 interface Props {
   siteKey: string;
 }
@@ -234,6 +302,7 @@ export default function SiteWaterBalanceSection({ siteKey }: Props) {
   const { t } = useTranslation();
   const { loading, error, balance, refetch } = useSiteWaterBalance(siteKey);
   const [showCompleted, setShowCompleted] = useState(false);
+  const completedId = useId();
 
   const { current, completed } = useMemo(() => {
     const runs = balance?.runs ?? [];
@@ -246,7 +315,9 @@ export default function SiteWaterBalanceSection({ siteKey }: Props) {
 
   // With nothing but completed runs there is nothing to tidy away behind the button.
   const canToggle = current.length > 0 && completed.length > 0;
-  const visible = showCompleted || !canToggle ? [...current, ...completed] : current;
+  const completedVisible = showCompleted || !canToggle;
+  const visible = completedVisible ? [...current, ...completed] : current;
+  const hasFollowingDays = visible.some((run) => run.days.some((day) => day.is_lookahead));
 
   return (
     <Card variant="outlined" sx={{ mt: 4 }} data-testid="water-balance-widget">
@@ -259,11 +330,8 @@ export default function SiteWaterBalanceSection({ siteKey }: Props) {
         </Typography>
 
         {loading && (
-          <Box
-            role="status"
-            aria-label={t(`${T}.loading`)}
-            data-testid="water-balance-loading-skeleton"
-          >
+          <Box aria-busy="true" data-testid="water-balance-loading-skeleton">
+            <LoadingStatus label={t(`${T}.loading`)} />
             <Skeleton variant="rectangular" height={180} sx={{ borderRadius: 1 }} />
           </Box>
         )}
@@ -296,7 +364,8 @@ export default function SiteWaterBalanceSection({ siteKey }: Props) {
         {balance && balance.runs.length > 0 && (
           <Stack spacing={3}>
             {divergence && (
-              <Alert severity="info" data-testid="water-balance-divergence">
+              // Information, not an emergency: `status` does not interrupt a screen reader as `alert` would.
+              <Alert severity="info" role="status" data-testid="water-balance-divergence">
                 <AlertTitle>{t(`${T}.divergenceTitle`)}</AlertTitle>
                 {t(`${T}.divergence`, {
                   day: formatDate(divergence.day),
@@ -306,21 +375,40 @@ export default function SiteWaterBalanceSection({ siteKey }: Props) {
                 })}
               </Alert>
             )}
-            {visible.map((run) => (
+            <Box>
+              {hasFollowingDays && (
+                <Typography variant="body2" data-testid="water-balance-not-additive">
+                  {t(`${T}.notAdditive`)}
+                </Typography>
+              )}
+              <ValuesHelp />
+            </Box>
+            {current.map((run) => (
               <Run key={run.run_key} run={run} today={balance.today} />
             ))}
             {canToggle && (
-              <Button
-                size="small"
-                onClick={() => setShowCompleted((shown) => !shown)}
-                aria-expanded={showCompleted}
-                sx={{ alignSelf: 'flex-start' }}
-                data-testid="water-balance-completed-button"
-              >
-                {showCompleted
-                  ? t(`${T}.hideCompleted`)
-                  : t(`${T}.showCompleted`, { count: completed.length })}
-              </Button>
+              <Box>
+                <DisclosureButton
+                  expanded={showCompleted}
+                  controls={completedId}
+                  onToggle={() => setShowCompleted((shown) => !shown)}
+                  testId="water-balance-completed-button"
+                >
+                  {t(`${T}.completedRuns`, { count: completed.length })}
+                </DisclosureButton>
+              </Box>
+            )}
+            {completed.length > 0 && (
+              // Always there, so that `aria-controls` points at an element while the runs are hidden.
+              <Box id={completedId} hidden={!completedVisible}>
+                {completedVisible && (
+                  <Stack spacing={3}>
+                    {completed.map((run) => (
+                      <Run key={run.run_key} run={run} today={balance.today} />
+                    ))}
+                  </Stack>
+                )}
+              </Box>
             )}
           </Stack>
         )}

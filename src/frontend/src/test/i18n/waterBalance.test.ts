@@ -17,6 +17,12 @@ describe.each([
   ],
   ['enums.etMethod', deEnums.enums.etMethod, enEnums.enums.etMethod],
   ['enums.etQuality', deEnums.enums.etQuality, enEnums.enums.etQuality],
+  ['enums.weatherDataKind', deEnums.enums.weatherDataKind, enEnums.enums.weatherDataKind],
+  [
+    'enums.weatherDataKindHint',
+    deEnums.enums.weatherDataKindHint,
+    enEnums.enums.weatherDataKindHint,
+  ],
   ['enums.etQualityHint', deEnums.enums.etQualityHint, enEnums.enums.etQualityHint],
   [
     'enums.waterBalanceFallbackReason',
