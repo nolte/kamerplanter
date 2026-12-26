@@ -44,7 +44,12 @@ from app.api.v1.tasks.schemas import (
     WorkflowTemplateUpdate,
 )
 from app.common.auth import get_current_tenant, get_current_user, require_permission
-from app.common.dependencies import get_species_service, get_task_entity_guard, get_task_service
+from app.common.dependencies import (
+    get_species_service,
+    get_task_entity_guard,
+    get_task_service,
+    get_watering_deferral_service,
+)
 from app.common.enums import TaskCategory, TaskOrigin, TaskStatus
 from app.common.exceptions import ValidationError
 from app.common.locale import get_request_locale
@@ -60,6 +65,7 @@ from app.domain.models.user import User
 from app.domain.services.species_service import SpeciesService
 from app.domain.services.task_entity_guard import TaskEntityGuard
 from app.domain.services.task_service import TaskService
+from app.domain.services.watering_deferral_service import WateringDeferralService
 
 router = APIRouter(prefix="/tasks", tags=["tasks"], responses=NOT_FOUND_RESPONSE)
 
@@ -902,6 +908,20 @@ def reopen_task(
             actor=CompletionActor(user_key=ctx.user_key, role=ctx.role),
         )
     )
+
+
+@router.post("/{key}/restore-deferral", response_model=TaskResponse)
+def restore_deferral(
+    key: Annotated[str, Path(description="Document key of the deferred watering reminder.")],
+    ctx: TenantContext = Depends(require_permission(ResourceType.TASK, Action.UPDATE)),
+    service: WateringDeferralService = Depends(get_watering_deferral_service),
+) -> TaskResponse:
+    """Take a deferred watering reminder back (REQ-037 §3.4): it is due on its original date again.
+
+    It is not deferred again on the current UTC day. An unknown or foreign key is a 404; a task that is not deferred
+    (any more) is a 409 `task.not_deferred`. Grower and above.
+    """
+    return _task_response(service.restore(key, tenant_key=ctx.tenant_key))
 
 
 @router.post("/{key}/accept-suggestion", response_model=TaskResponse)

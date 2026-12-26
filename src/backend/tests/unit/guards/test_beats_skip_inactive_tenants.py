@@ -31,7 +31,12 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from app.tasks.tenant_gate import TENANT_AGNOSTIC_BEATS, TENANT_WRITING_BEATS, TENANT_WRITING_CHAINED_TASKS
+from app.tasks.tenant_gate import (
+    TENANT_AGNOSTIC_BEATS,
+    TENANT_WRITING_BEATS,
+    TENANT_WRITING_CHAINED_TASKS,
+    TENANT_WRITING_FOLLOW_UP_TASKS,
+)
 
 TASKS = Path(__file__).resolve().parents[3] / "app" / "tasks"
 
@@ -127,7 +132,7 @@ def test_the_schedule_read_covers_the_flagged_beats_too() -> None:
         "app.tasks.actuator_tasks.evaluate_control_rules",
         "app.tasks.season_tasks.evaluate_quarter_climate",
     } <= scheduled
-    assert len(scheduled) == len(TENANT_WRITING_BEATS) + len(TENANT_AGNOSTIC_BEATS) == 56
+    assert len(scheduled) == len(TENANT_WRITING_BEATS) + len(TENANT_AGNOSTIC_BEATS) == 57
 
 
 def test_every_tenant_writing_beat_asks_the_tenant_state() -> None:
@@ -140,21 +145,21 @@ def test_every_tenant_writing_beat_asks_the_tenant_state() -> None:
     assert ungated == [], "a tenant-writing beat that never asks ActiveTenants (REQ-056 §5.2)"
 
 
-def _tasks_the_weather_fetch_chains() -> set[str]:
-    """The Celery names ``weather_tasks._dispatch_followups`` queues — read from the source.
+def _tasks_queued_by(module: str, function: str) -> set[str]:
+    """The Celery names *function* of ``app/tasks/<module>.py`` queues — read from the source.
 
-    Every ``send_task("<name>")`` inside the function is a task the fetch queues after
-    a successful run. Any other way of dispatching in there (``.delay``,
-    ``.apply_async``, a non-literal name) fails, so the read cannot quietly miss one.
+    Every ``send_task("<name>")`` inside the function is a task queued behind the run.
+    Any other way of dispatching in there (``.delay``, ``.apply_async``, a non-literal
+    name) fails, so the read cannot quietly miss one.
     """
-    tree = ast.parse((TASKS / "weather_tasks.py").read_text(encoding="utf-8"))
-    (func,) = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_dispatch_followups"]
+    tree = ast.parse((TASKS / f"{module}.py").read_text(encoding="utf-8"))
+    (func,) = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == function]
     names: set[str] = set()
     for node in ast.walk(func):
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
             continue
         assert node.func.attr not in {"delay", "apply_async", "s", "si", "signature"}, (
-            f"_dispatch_followups dispatches via .{node.func.attr}; this read only follows send_task literals"
+            f"{function} dispatches via .{node.func.attr}; this read only follows send_task literals"
         )
         if node.func.attr == "send_task":
             assert node.args and isinstance(node.args[0], ast.Constant), "send_task without a literal task name"
@@ -171,7 +176,7 @@ def test_the_tasks_the_weather_fetch_chains_are_classified_scheduled_and_gated()
     sweep above holds it to ``ActiveTenants`` on both paths.
     """
     index = _task_index()
-    chained = _tasks_the_weather_fetch_chains()
+    chained = _tasks_queued_by("weather_tasks", "_dispatch_followups")
 
     assert chained == {
         "app.tasks.frost_forecast_tasks.evaluate_forecast_frost_warnings",
@@ -182,6 +187,17 @@ def test_the_tasks_the_weather_fetch_chains_are_classified_scheduled_and_gated()
     assert _scheduled_task_names() >= TENANT_WRITING_CHAINED_TASKS, "a chained task lost its daily safety-net beat"
     assert sorted(TENANT_WRITING_CHAINED_TASKS - set(index)) == []
     assert sorted(name for name in TENANT_WRITING_CHAINED_TASKS if not _asks_the_tenant_state(*index[name])) == []
+
+
+def test_the_deferral_behind_the_demand_computation_is_classified_and_gated() -> None:
+    """F-30: the deferral writes tasks into tenants and has no beat, so the sweep above does not reach it."""
+    index = _task_index()
+    queued = _tasks_queued_by("irrigation_tasks", "_dispatch_deferral")
+
+    assert queued == {"app.tasks.watering_deferral_tasks.defer_watering_tasks"}
+    assert queued == TENANT_WRITING_FOLLOW_UP_TASKS
+    assert sorted(queued - set(index)) == []
+    assert sorted(name for name in queued if not _asks_the_tenant_state(*index[name])) == []
 
 
 def test_the_predicate_tells_an_ungated_beat_from_a_gated_one() -> None:

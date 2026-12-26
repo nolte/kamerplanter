@@ -1,11 +1,14 @@
 """REQ-037 — ArangoDB repository for ``:IrrigationDemand`` records."""
 
+import hashlib
 from datetime import date
-from typing import cast
+from typing import Any, cast
 
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
+from arango.exceptions import DocumentInsertError
 
+from app.common.exceptions import DuplicateError, WriteConflictError
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.graph_edges import remove_edges
@@ -27,6 +30,10 @@ class ArangoIrrigationDemandRepository(BaseArangoRepository[IrrigationDemand], I
     **Full replace** (REQ-037 v1.6 §2.2): the task writes every field on every run, and a ``None`` must clear the
     stored value — a location that leaves the store has no capacity and no store level any more. In merge mode a
     ``None`` would be dropped and the previous run's values would stay.
+
+    A new record's ``_key`` is derived from that identity: two computations that overlap (the one behind a weather
+    fetch and the morning chain's, F-30) both find nothing and both insert, and the second insert is refused instead
+    of storing the day twice. Records from before keep the key they have; they are found by the query.
     """
 
     _model_cls = IrrigationDemand
@@ -43,7 +50,13 @@ class ArangoIrrigationDemandRepository(BaseArangoRepository[IrrigationDemand], I
         if existing is not None and existing.key:
             return super().update(existing.key, demand)
 
-        created = super().create(demand)
+        try:
+            created = self._insert(demand)
+        except (DuplicateError, WriteConflictError) as lost_race:
+            existing = self._find_existing(demand)
+            if existing is None or not existing.key:
+                raise lost_race
+            return super().update(existing.key, demand)
         if demand.site_key and created.key:
             self.create_edge(
                 col.HAS_IRRIGATION_DEMAND,
@@ -57,6 +70,21 @@ class ArangoIrrigationDemandRepository(BaseArangoRepository[IrrigationDemand], I
                 f"{col.IRRIGATION_DEMANDS}/{created.key}",
             )
         return created
+
+    def _insert(self, demand: IrrigationDemand) -> IrrigationDemand:
+        """Insert under the key of the record's identity (the base insert lets the server choose one)."""
+        identity = "\x1f".join(
+            (demand.tenant_key, demand.site_key, demand.run_key or "", demand.demand_date.isoformat())
+        )
+        data = {**self._insert_payload(demand), "_key": hashlib.sha256(identity.encode()).hexdigest()[:32]}
+        try:
+            result = cast("dict[str, Any]", self.collection.insert(data, return_new=True))
+        except DocumentInsertError as exc:
+            mapped = self._mapped_insert_error(exc, self._collection_name, data)
+            if mapped is not None:
+                raise mapped from exc
+            raise
+        return IrrigationDemand(**self._from_doc(result["new"]))
 
     def _find_existing(self, demand: IrrigationDemand) -> IrrigationDemand | None:
         self._require_tenant_key(demand.tenant_key, "irrigation_demand_find_existing")

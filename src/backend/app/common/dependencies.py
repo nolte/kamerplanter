@@ -183,6 +183,7 @@ if TYPE_CHECKING:
     from app.data_access.arango.location_type_repository import ArangoLocationTypeRepository
     from app.data_access.arango.mcp_repository import ArangoMcpAuditRepository, ArangoMcpIdempotencyRepository
     from app.data_access.arango.mode_switch_repository import ArangoModeSwitchRepository
+    from app.data_access.arango.morning_claim_repository import ArangoMorningClaimRepository
     from app.data_access.arango.notification_preference_repository import ArangoNotificationPreferenceRepository
     from app.data_access.arango.notification_repository import ArangoNotificationRepository
     from app.data_access.arango.onboarding_state_repository import ArangoOnboardingStateRepository
@@ -286,6 +287,7 @@ if TYPE_CHECKING:
     from app.domain.services.tenant_export_service import TenantExportService
     from app.domain.services.user_preference_service import UserPreferenceService
     from app.domain.services.water_balance_service import WaterBalanceService
+    from app.domain.services.watering_deferral_service import WateringDeferralService
     from app.domain.services.weather_fetch_service import WeatherFetchService
     from app.domain.services.weather_settings_service import EffectiveWeatherSettings, WeatherSettingsService
     from app.domain.services.weather_source_service import WeatherSourceService
@@ -2005,6 +2007,26 @@ def get_care_reminder_service() -> CareReminderService:
         family_name_resolver=get_family_name_resolver(),
         fertilizer_repo=get_fertilizer_repo(),
         site_repo=get_site_repo(),
+    )
+
+
+def get_morning_claim_repo() -> ArangoMorningClaimRepository:
+    """F-30 acceptance-9 — one dispatch and one daily summary per morning, chain or deadline."""
+    from app.data_access.arango.morning_claim_repository import ArangoMorningClaimRepository
+
+    return ArangoMorningClaimRepository(get_db())
+
+
+def get_watering_deferral_service() -> WateringDeferralService:
+    """F-30 — defers watering reminders the soil-water balance covers, and takes a deferral back."""
+    from app.domain.services.watering_deferral_service import WateringDeferralService
+
+    return WateringDeferralService(
+        get_task_repo(),
+        get_planting_run_repo(),
+        get_irrigation_demand_repo(),
+        get_plant_repo(),
+        get_notification_propagation_service(),
     )
 
 

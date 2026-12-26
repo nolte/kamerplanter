@@ -20,8 +20,10 @@ Downstream consumers:
   record up to today (never a following day) to drive the REQ-037 ET override of the
   suggested watering volume.
 * the REQ-053 zone status reads the record of today's date per bed.
-* the REQ-022 care-reminder logic suppresses the watering reminder when
-  ``net_demand_mm_capped == 0`` (the balance covers the demand).
+* :class:`~app.domain.services.watering_deferral_service.WateringDeferralService` (F-30) defers
+  the open watering reminder of the run's plants while the ``deferral_*`` fields show no demand.
+  Those hold the same balance computed **without forecast rain**; ``net_demand_mm_capped``
+  decides no reminder, because a forecast may be part of it.
 """
 
 from __future__ import annotations
@@ -113,5 +115,14 @@ class IrrigationDemand(BaseModel):
     is_lookahead: bool = False
     #: Only on the current day's record in the store path: the first day from today on with demand, or ``None``.
     first_demand_date: date | None = None
+    # ── The balance without forecast rain (REQ-037 §3.4, F-30) — only on the current day's record ──
+    #: Today's net demand when only measured rain (and, in the store path, confirmed watering) counts from the
+    #: start of yesterday on; ``None`` on every other record and on one written before F-30.
+    deferral_net_demand_mm: float | None = Field(default=None, ge=0)
+    #: The first day from today on with demand in that computation, or ``None`` when none lies in the horizon.
+    #: In the fallback it is today or ``None``: there is no look-ahead.
+    deferral_first_demand_date: date | None = None
+    #: The measured amounts of yesterday and today that went into that computation, whatever the age of the reading.
+    deferral_rain_inputs: list[RainInput] = Field(default_factory=list)
 
     model_config = {"populate_by_name": True}

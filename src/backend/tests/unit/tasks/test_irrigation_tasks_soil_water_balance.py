@@ -17,6 +17,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import structlog.testing
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.common.enums import (
     GrowingMediumKind,
@@ -910,3 +911,131 @@ class TestFallbackRegression:
             pre_f29.net_demand_mm,
             pre_f29.recommended_volume_liters,
         )
+
+
+class TestTheBalanceWithoutAForecast:
+    """F-30: ``deferral_*`` — what the reminder deferral decides on. A forecast never closes demand there."""
+
+    def test_measured_rain_of_today_closes_the_demand(self, task) -> None:  # noqa: ANN001
+        module, state = task
+        state.forecasts.put(_observed(TODAY, 40.0, NOW - timedelta(hours=1)))
+        _run(module, state)
+
+        record = state.demands.on(TODAY)
+        assert record.deferral_net_demand_mm == 0
+        assert record.deferral_first_demand_date is None or record.deferral_first_demand_date > TODAY
+        assert [(i.day, i.amount_mm) for i in record.deferral_rain_inputs] == [(TODAY, 40.0)]
+
+    def test_forecast_rain_covers_the_day_but_leaves_the_deferral_demand(self, task) -> None:  # noqa: ANN001
+        """acceptance-3: 2 mm measured in the evening, 40 mm announced for the day."""
+        module, state = task
+        state.forecasts = type(state.forecasts)(_week(dm1=40.0, d0=40.0, d1=40.0))
+        state.forecasts.put(_observed(TODAY, 2.0, NOW - timedelta(hours=7)))  # stale: the day itself uses the forecast
+        _run(module, state)
+
+        record = state.demands.on(TODAY)
+        assert record.net_demand_mm == 0
+        assert record.deferral_net_demand_mm is not None and record.deferral_net_demand_mm > 0
+        assert record.deferral_first_demand_date == TODAY
+
+    def test_yesterdays_measured_rain_counts_beside_a_dry_today(self, task) -> None:  # noqa: ANN001
+        module, state = task
+        yesterday = TODAY - timedelta(days=1)
+        state.demands.upsert(_store(yesterday, start=10.0, end=6.0, etc=4.0))
+        state.forecasts.put(_observed(yesterday, 40.0, NOW - timedelta(hours=1)))
+        state.forecasts.put(_observed(TODAY, 0.0, NOW - timedelta(hours=1)))
+        _run(module, state)
+
+        record = state.demands.on(TODAY)
+        assert record.deferral_net_demand_mm == 0
+        assert [(i.day, i.amount_mm) for i in record.deferral_rain_inputs] == [(yesterday, 40.0), (TODAY, 0.0)]
+
+    def test_yesterdays_forecast_rain_is_taken_out_again(self, task) -> None:  # noqa: ANN001
+        """Yesterday's record was filled by an announced rain; its start level counts, its end level does not."""
+        module, state = task
+        yesterday = TODAY - timedelta(days=1)
+        state.demands.upsert(_store(yesterday, start=10.0, end=46.0, etc=4.0))
+        state.forecasts = type(state.forecasts)(_week(dm1=40.0))
+        _run(module, state)
+
+        record = state.demands.on(TODAY)
+        assert record.net_demand_mm == 0
+        assert record.deferral_net_demand_mm is not None and record.deferral_net_demand_mm > 0
+
+    def test_a_confirmed_watering_counts(self, task) -> None:  # noqa: ANN001
+        module, state = task
+        state.care.events.append(_watering(TODAY))
+        _run(module, state)
+
+        record = state.demands.on(TODAY)
+        assert record.deferral_net_demand_mm == 0
+        assert record.deferral_rain_inputs == []
+
+    def test_an_announced_rain_does_not_push_the_target_day_back(self, task) -> None:  # noqa: ANN001
+        module, state = task
+        state.forecasts.put(_observed(TODAY, 40.0, NOW - timedelta(hours=1)))
+        _run(module, state)
+        dry = state.demands.on(TODAY).deferral_first_demand_date
+        for record in _week(d1=40.0, d2=40.0, d3=40.0)[2:]:
+            state.forecasts.put(record)
+        _run(module, state)
+
+        assert state.demands.on(TODAY).deferral_first_demand_date == dry
+
+    def test_only_todays_record_carries_it(self, task) -> None:  # noqa: ANN001
+        module, state = task
+        _run(module, state)
+
+        following = [d for d in state.demands.rows.values() if d.is_lookahead]
+        assert following and all(d.deferral_net_demand_mm is None for d in following)
+
+    @pytest.mark.parametrize(
+        ("offset", "read_ago"), [(0, 1), (0, 9), (-1, 1)], ids=["today", "stale today", "yesterday"]
+    )
+    def test_the_fallback_takes_measured_rain_of_both_days(self, task, offset: int, read_ago: int) -> None:  # noqa: ANN001
+        module, state = task
+        state.locations["loc1"] = _location()
+        state.forecasts.put(_observed(TODAY + timedelta(days=offset), 12.0, NOW - timedelta(hours=read_ago)))
+        _run(module, state)
+
+        record = state.demands.on(TODAY)
+        assert record.balance_tier == "fallback"
+        assert (record.deferral_net_demand_mm, record.deferral_first_demand_date) == (0, None)
+
+    def test_the_fallback_ignores_announced_rain(self, task) -> None:  # noqa: ANN001
+        module, state = task
+        state.locations["loc1"] = _location()
+        state.forecasts = type(state.forecasts)(_week(dm1=30.0, d0=30.0))
+        _run(module, state)
+
+        record = state.demands.on(TODAY)
+        assert record.net_demand_mm_capped == 0
+        assert record.deferral_net_demand_mm is not None and record.deferral_net_demand_mm > 0
+
+    def test_rain_that_does_not_reach_the_bed_is_not_credited(self, task) -> None:  # noqa: ANN001
+        module, state = task
+        state.site = {"type": "greenhouse"}
+        state.forecasts.put(_observed(TODAY, 40.0, NOW - timedelta(hours=1)))
+        _run(module, state)
+
+        record = state.demands.on(TODAY)
+        assert record.deferral_net_demand_mm is not None and record.deferral_net_demand_mm > 0
+        assert [i.credited for i in record.deferral_rain_inputs] == [False]
+
+
+class TestTheDeferralIsQueued:
+    def test_behind_every_computation_with_the_chain_day_handed_on(self, task, sent_tasks) -> None:  # noqa: ANN001
+        module, _state = task
+        module.compute_irrigation_demand()
+        module.compute_irrigation_demand(chain_day="2026-07-06")
+
+        name = "app.tasks.watering_deferral_tasks.defer_watering_tasks"
+        assert [(m.name, m.kwargs) for m in sent_tasks] == [(name, {}), (name, {"chain_day": "2026-07-06"})]
+
+    def test_a_run_out_of_time_queues_nothing(self, task, sent_tasks, monkeypatch) -> None:  # noqa: ANN001
+        module, _state = task
+        monkeypatch.setattr(module, "_materialise_for_run", MagicMock(side_effect=SoftTimeLimitExceeded()))
+
+        with pytest.raises(SoftTimeLimitExceeded):
+            module.compute_irrigation_demand(chain_day="2026-07-06")
+        assert sent_tasks == []

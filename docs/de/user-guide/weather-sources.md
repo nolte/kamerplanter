@@ -77,8 +77,7 @@ Die beiden Felder in der Gruppe **Niederschlag & Wind** erwarten je einen Helfer
 - **`device_class`:** Hat der Helfer in Home Assistant nicht die `device_class` `precipitation`, lehnt Kamerplanter ihn **nicht** ab, sondern zeigt nur einen Hinweis. Prüfe dann, ob der Helfer wirklich eine Regensumme in Millimetern liefert.
 - **Keine Freigabe:** Kamerplanter liest nur Home-Assistant-Entitäten, die der Plattform-Admin für deinen Garten freigegeben hat. Fehlt die Freigabe — etwa nach dem Import eines Gartens —, bleibt die Zuordnung erhalten, die Quelle zeigt **Freigabe fehlt** und es wird kein Regen gelesen. Sobald die Freigabe erteilt ist, wirkt die Zuordnung ohne erneutes Zuordnen.
 
-!!! warning "Noch nicht implementiert"
-    Das morgendliche Lesen von „Regen gestern“ wird Kamerplanter mit einem späteren Ausbau automatisch vor dem Versand der Pflegeaufgaben anstoßen. Bis dahin wird für den Vortag der Wert stehen bleiben, den der letzte Abruf des Vortags gelesen hat. Die Zuordnung kannst du schon jetzt anlegen.
+Jeden Morgen, kurz bevor die Erinnerungen an fällige Pflegeaufgaben verschickt werden, liest Kamerplanter beide Helfer noch einmal. Deckt der gemessene Regen den Bedarf, wird die Gieß-Erinnerung [verschoben](care-reminders.md#giess-erinnerung-nach-regen). Ohne „Regen gestern“ zählt für den Vortag der Wert, den der letzte Abruf des Vortags gelesen hat.
 
 ### Schritt 4: Quelle testen {#quelle-testen}
 

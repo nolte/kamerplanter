@@ -31,6 +31,7 @@ from app.domain.services.watering_confirmation_scope import (
     readable_run_plan,
     require_confirmable_run,
 )
+from app.domain.services.watering_deferral_service import answers_deferred_reminder
 
 logger = structlog.get_logger(__name__)
 
@@ -320,6 +321,9 @@ class WateringService:
                         action=ConfirmAction.CONFIRMED,
                         confirmed_at=now,
                         task_key=own_task_key,
+                        closes_deferred_task=answers_deferred_reminder(
+                            self._task_repo, plant_key, ReminderType.WATERING, tenant_key=tenant_key
+                        ),
                     )
                     self._care_repo.create_confirmation(confirmation)
 

@@ -16,6 +16,8 @@ Pure, side-effect-free rules shared by every reader and writer of the measured d
   current local day, is at most 6 hours old), otherwise from the forecast; temperature, humidity
   and wind from the forecast record of the highest-priority enabled source; records of a source
   that is no longer active are never chosen.
+* :func:`measured_rain_of_day` — the measured rain of one day whatever the age of its reading; the deferral of
+  a watering reminder decides on it (F-30).
 * :func:`rain_of_completed_day` — the measured **and** the forecast rain of one completed day side by side,
   for the comparison the water-balance widget shows (F-31); it corrects neither value.
 * :func:`active_source_entries` / :func:`active_source_priority` — which sources are active; the
@@ -212,6 +214,30 @@ def select_daily_weather(
     )
 
 
+def _measured_record(
+    of_day: Sequence[WeatherForecast], source_priority: Sequence[str] | None
+) -> WeatherForecast | None:
+    """The measurement among one day's eligible records: observed, with an amount, highest-priority source."""
+    return _pick(
+        [record for record in of_day if record.data_kind == "observed" and record.precipitation_mm is not None],
+        source_priority,
+    )
+
+
+def measured_rain_of_day(
+    records: Sequence[WeatherForecast], *, day: date, source_priority: Sequence[str] | None
+) -> float | None:
+    """The measured rain of *day* in mm, or ``None`` without a measurement (F-30 acceptance-3/-4).
+
+    Unlike :func:`select_daily_weather` it never falls back to the forecast, and the 6-hour rule does not apply: rain
+    that fell stays fallen, so a reading credited earlier today still counts for the deferral when it has aged.
+    """
+    record = _measured_record(
+        [record for record in _eligible(records, source_priority) if record.forecast_date == day], source_priority
+    )
+    return record.precipitation_mm if record is not None else None
+
+
 def rain_of_completed_day(
     records: Sequence[WeatherForecast], *, day: date, source_priority: Sequence[str] | None
 ) -> CompletedDayRain:
@@ -225,10 +251,7 @@ def rain_of_completed_day(
     fall back to a source further down.
     """
     of_day = [record for record in _eligible(records, source_priority) if record.forecast_date == day]
-    measured = _pick(
-        [record for record in of_day if record.data_kind == "observed" and record.precipitation_mm is not None],
-        source_priority,
-    )
+    measured = _measured_record(of_day, source_priority)
     forecast = _pick([record for record in of_day if record.is_daily_forecast], source_priority)
     if forecast is not None and forecast.precipitation_mm is None:
         forecast = None

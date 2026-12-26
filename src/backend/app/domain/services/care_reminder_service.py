@@ -1,7 +1,7 @@
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import structlog
@@ -55,6 +55,7 @@ from app.domain.services.location_ownership import SiteAnchorSource, find_owned_
 from app.domain.services.notification_propagation_service import NotificationPropagationService
 from app.domain.services.plant_hemisphere import Hemisphere, HemisphereCache, hemisphere_of_plant
 from app.domain.services.species_visibility import readable_cultivar, readable_species
+from app.domain.services.watering_deferral_service import answers_deferred_reminder
 
 logger = structlog.get_logger()
 
@@ -158,13 +159,17 @@ def _watering_guide_of(species: Species | None, cultivar: Cultivar | None) -> Wa
     return species.watering_guide if species is not None else None
 
 
-def _is_due(due_date: datetime | None) -> bool:
+def _is_due(task: Task) -> bool:
     """Return whether a care task is due today or overdue (#768).
+
+    A deferred watering reminder (F-30) counts by its **original** due date: the deferral moved the reminder, not
+    the occurrence, so a watering confirmed in the meantime serves it.
 
     A task without a ``due_date`` counts as due — it carries no schedule that
     could postpone it. Comparison is on the calendar day in UTC, matching the
     ``LEFT(completed_at, 10)`` day granularity the dedup helper uses.
     """
+    due_date = task.watering_deferral.original_due_date if task.watering_deferral else task.due_date
     if due_date is None:
         return True
     return due_date.date() <= datetime.now(UTC).date()
@@ -859,6 +864,9 @@ class CareReminderService:
         caller can retime the one and forget the other.
 
         Args:
+            task: The pending task. One that carries a deferral (F-30) is left where it is, note included: a cadence
+                that changed for another reason does not lift a deferral (acceptance-5); only the soil-water
+                balance or the user moves it.
             only_if_changed: Skip both writes when the recomputed due date equals
                 the stored one. The comparison is on the date only: the
                 instruction text is built differently by the producer
@@ -870,7 +878,7 @@ class CareReminderService:
         Returns:
             Whether the task was retimed.
         """
-        if self._task_repo is None:
+        if self._task_repo is None or task.watering_deferral is not None:
             return False
         due_dt, instruction = self._compute_care_reschedule(profile, reminder_type, profile.plant_key)
         if due_dt is None:
@@ -907,8 +915,9 @@ class CareReminderService:
         the engine answers, and the open task and its note follow in the same pass.
 
         Only a ``PENDING`` task is moved (an ``IN_PROGRESS`` one is being worked
-        on). The notification is retimed in place and keeps its recipient and read
-        state; with no existing note there is nothing to follow and none is created.
+        on), and never one the soil-water balance deferred (F-30 acceptance-5). The notification is retimed in
+        place and keeps its recipient and read state; with no existing note there is nothing to follow and none is
+        created.
 
         Two watering outcomes are not a retiming (operator decision 2026-11-27, #1061):
 
@@ -1238,6 +1247,9 @@ class CareReminderService:
             watering_log_key=watering_log_key,
             notes=notes,
             interval_at_time=self._get_current_interval(profile, reminder_type),
+            closes_deferred_task=answers_deferred_reminder(
+                self._task_repo, plant_key, reminder_type, tenant_key=tenant_key
+            ),
         )
         created = self._repo.create_confirmation_logged(
             confirmation,
@@ -1253,8 +1265,8 @@ class CareReminderService:
             ),
         )
 
-        # Apply adaptive learning
-        if profile.adaptive_learning_enabled:
+        # Apply adaptive learning — never from the confirmation of a deferred task (F-30 acceptance-4).
+        if profile.adaptive_learning_enabled and not confirmation.closes_deferred_task:
             history = self._repo.get_confirmations_by_plant(plant_key, reminder_type, limit=10)
             learned = self._engine.apply_adaptive_learning(profile, reminder_type, history)
             if learned is not None:
@@ -1524,6 +1536,7 @@ class CareReminderService:
                 profile, reminder_type, self._hemisphere_for_plant_key(plant_key)
             ),
             completion_client_event_id=completion_id,
+            closes_deferred_task=task.was_deferred,
         )
         try:
             self._repo.create_confirmation_logged(
@@ -1681,7 +1694,7 @@ class CareReminderService:
             tenant_key,
             include_completed_today=False,
         )
-        if task is None or not _is_due(task.due_date):
+        if task is None or not _is_due(task):
             return None
         task.status = TaskStatus.COMPLETED.value
         task.completed_at = datetime.now(UTC)
@@ -1783,15 +1796,29 @@ class CareReminderService:
             plant = self._owned_plant(row["plant_key"], tenant_key)
             if plant is not None:
                 owned.append({**row, _ROW_HEMISPHERE: self._hemisphere_of(plant, site_hemispheres)})
-        return self._dashboard_entries(owned)
+        return self._dashboard_entries(owned, tenant_key=tenant_key)
 
-    def _dashboard_entries(self, plant_data: list[dict[str, Any]]) -> list[CareDashboardEntry]:
+    def _deferred_watering_dates(self, tenant_key: str) -> dict[str, date]:
+        """Plant key → the date its deferred watering reminder stands at (F-30), in one read for the tenant."""
+        if self._task_repo is None or not tenant_key:
+            return {}
+        return {
+            task.entity_key: task.due_date.date()
+            for task in self._task_repo.list_deferred_watering_tasks(tenant_key=tenant_key)
+            if task.entity_key and task.due_date is not None
+        }
+
+    def _dashboard_entries(self, plant_data: list[dict[str, Any]], *, tenant_key: str) -> list[CareDashboardEntry]:
         """The dashboard rows of plants the caller has already verified for its tenant.
 
         Each row carries the hemisphere of its plant's site under ``_ROW_HEMISPHERE``,
         stamped by the two builders in this service (REQ-022, #3201).
+
+        A deferred watering reminder (F-30 acceptance-5) is listed at the date its task carries, not at the one the
+        cadence yields: the task decides, so the dashboard cannot call due what the balance deferred.
         """
         entries: list[CareDashboardEntry] = []
+        deferred_watering = self._deferred_watering_dates(tenant_key) if plant_data else {}
 
         for plant in plant_data:
             plant_key = plant["plant_key"]
@@ -1821,7 +1848,6 @@ class CareReminderService:
                     overwintering_profile=overwintering_profile,
                     frost_sensitivity=frost_sensitivity,
                     cultivar_traits=cultivar_traits,
-                    irrigation_demand_capped_mm=plant.get("irrigation_demand_capped_mm"),
                 ):
                     continue
 
@@ -1834,6 +1860,8 @@ class CareReminderService:
                     hemisphere,
                     overwintering_profile=overwintering_profile,
                 )
+                if rt == ReminderType.WATERING:
+                    due_date = deferred_watering.get(plant_key, due_date)
                 urgency = self._engine.calculate_urgency(due_date)
 
                 if urgency in ("overdue", "due_today", "upcoming"):
@@ -1876,7 +1904,7 @@ class CareReminderService:
         lists nothing (:meth:`_build_plant_data_for_tenant`).
         """
         plant_data = self._build_plant_data_for_tenant(tenant_key, language=language)
-        return self._dashboard_entries(plant_data)
+        return self._dashboard_entries(plant_data, tenant_key=tenant_key)
 
     def _build_plant_data_for_tenant(self, tenant_key: str, *, language: str = CANONICAL_NAME_LANGUAGE) -> list[dict]:
         """Assemble ``plant_data`` dicts for the tenant's active plants.

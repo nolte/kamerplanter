@@ -394,6 +394,21 @@ export const handlers = [
   }),
 
   // Sites (tenant-scoped)
+  // A deferred watering reminder taken back (F-30): due on its original date again, without the note.
+  http.post('/api/v1/t/:tenant/tasks/:key/restore-deferral', ({ params }) =>
+    HttpResponse.json({
+      key: params.key,
+      name: 'Tomate — watering',
+      category: 'care_reminder',
+      status: 'pending',
+      priority: 'medium',
+      origin: 'system',
+      due_date: '2026-06-14T00:00:00Z',
+      watering_deferral: null,
+      deferral_restored_on: '2026-06-14',
+    }),
+  ),
+
   http.get('/api/v1/t/:tenant/sites', () => {
     return HttpResponse.json(mockSites);
   }),

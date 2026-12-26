@@ -352,6 +352,12 @@ export async function skipTask(key: string): Promise<TaskItem> {
   return data;
 }
 
+/** Take a deferred watering reminder back: due on its original date again, not deferred again today (F-30). */
+export async function restoreDeferral(key: string): Promise<TaskItem> {
+  const { data } = await client.post<TaskItem>(`${BASE}/${key}/restore-deferral`);
+  return data;
+}
+
 // -- Specialized queries --
 
 /**

@@ -70,6 +70,9 @@ class _Tasks:
     def update_fields(self, key: str, fields: dict) -> None:
         self.updated.append(key)
 
+    def find_open_care_task(self, *_args, **_kwargs) -> None:
+        """No plant of these tests has an open watering reminder of its own."""
+
 
 class _Store:
     def create(self, item):

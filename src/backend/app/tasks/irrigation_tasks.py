@@ -1,7 +1,8 @@
 """REQ-037 §3.3 — Celery task that materialises the irrigation demand (soil-water balance since v1.6, F-29).
 
 Queued by ``fetch_weather_forecasts`` after every successful weather fetch
-(#2934) and, as a safety net, by its daily beat at 06:40 UTC. For every **weather-relevant**
+(#2934), by the morning chain (F-30, :mod:`app.tasks.morning_chain`) and, as a safety net, by its daily beat at
+06:40 UTC; every run queues the deferral of the watering reminders behind it. For every **weather-relevant**
 site (outdoor, greenhouse, balcony) with GPS it takes the weather of the site's local day (F-28: rain from a fresh
 measurement beside the forecast, temperature/humidity/wind from the forecast of the
 highest-priority active source — :func:`select_daily_weather`), computes the
@@ -32,11 +33,12 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import structlog
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.common.datetimes import local_date
 from app.common.enums import WEATHER_RELEVANT_SITE_TYPES, TaskCategory
@@ -48,6 +50,7 @@ from app.domain.engines.measured_rain_engine import (
     DailyWeather,
     active_source_priority,
     demand_day,
+    measured_rain_of_day,
     select_daily_weather,
 )
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver
@@ -60,6 +63,7 @@ from app.domain.engines.soil_water_balance_engine import (
     credited_rain_mm,
     fallback_rain_inputs,
     gap_rain_input,
+    measured_rain_input,
     rain_counts,
     rain_input_of,
     resolve_capacity,
@@ -86,6 +90,7 @@ from app.domain.models.substrate import Substrate
 from app.domain.models.weather import WeatherForecast
 from app.domain.services.species_visibility import readable_species
 from app.tasks import celery_app
+from app.tasks.morning_chain import DEFERRAL_LIMITS
 
 logger = structlog.get_logger(__name__)
 
@@ -136,10 +141,18 @@ class _SiteDay:
             self.records, day=day, current_day=self.local_day, now=self.now, source_priority=self.source_priority
         )
 
+    def measured_rain(self, day: date, *, exposed: bool) -> RainInput:
+        """The measured rain of *day* whatever its age, else 0 mm: never a forecast (F-30)."""
+        amount = measured_rain_of_day(self.records, day=day, source_priority=self.source_priority)
+        return measured_rain_input(amount, day=day, exposed=exposed)
+
 
 @celery_app.task(bind=True, max_retries=3, default_retry_delay=60)
-def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-task self
-    """Compute and upsert the irrigation demand for every eligible site/run."""
+def compute_irrigation_demand(self, chain_day: str | None = None) -> dict:  # noqa: ANN001 — Celery bound-task self
+    """Compute and upsert the irrigation demand for every eligible site/run, then queue the reminder deferral (F-30).
+
+    ``chain_day`` marks a run of the morning chain (:mod:`app.tasks.morning_chain`) and is handed on.
+    """
     if not settings.weather_enabled or not settings.irrigation_demand_enabled:
         return {"status": "skipped", "reason": "irrigation_demand_disabled"}
 
@@ -236,13 +249,32 @@ def compute_irrigation_demand(self) -> dict:  # noqa: ANN001 — Celery bound-ta
             )
             for run in runs:
                 written += _materialise_for_run(site_day=site_day, run=run, calculator=calculator, repos=repos)
+        except SoftTimeLimitExceeded:
+            raise  # the run's time is up: abort it, do not count it as one bad site
         except Exception as exc:  # noqa: BLE001 — per-site isolation: one failure never aborts the run
             logger.warning("irrigation_demand_site_failed", site_key=site.key, error=loggable_error(exc))
             errors.append({"site_key": site.key, "error": loggable_error(exc)})
             continue
 
     logger.info("irrigation_demand_complete", written=written, skipped=skipped, errors=len(errors))
+    _dispatch_deferral(chain_day)
     return {"status": "ok", "written": written, "skipped": skipped, "errors": len(errors)}
+
+
+def _dispatch_deferral(chain_day: str | None) -> None:
+    """Queue the deferral of the watering reminders behind every computation (F-30 acceptance-9).
+
+    ``send_task`` with a literal name, like ``weather_tasks._dispatch_followups``;
+    ``tests/unit/guards/test_beats_skip_inactive_tenants.py`` reads the name from here.
+    """
+    if chain_day is None:
+        celery_app.send_task("app.tasks.watering_deferral_tasks.defer_watering_tasks")
+    else:
+        celery_app.send_task(
+            "app.tasks.watering_deferral_tasks.defer_watering_tasks",
+            kwargs={"chain_day": chain_day},
+            **DEFERRAL_LIMITS,
+        )
 
 
 def _et0_of(calculator: EvapotranspirationCalculator, latitude: float, weather: WeatherForecast) -> Et0Result:
@@ -395,6 +427,15 @@ def _fallback_record(
         water_holding_capacity_mm=None,
         area_m2=context.area_m2,
     )
+    # F-30: the same balance over the same two days without a forecast — what the reminder deferral decides on.
+    measured = [site_day.measured_rain(day, exposed=context.exposed) for day in (previous_day, site_day.local_day)]
+    measured_balance = calculator.calculate_water_balance(
+        et0_mm=site_day.et0.et0_mm,
+        crop_coefficient_kc=context.demand_kc.kc,
+        precipitation_mm=credited_rain_mm(measured),
+        water_holding_capacity_mm=None,
+        area_m2=context.area_m2,
+    )
     return IrrigationDemand(
         **_head(site_day, context, day=site_day.today, et0=site_day.et0, source=site_day.weather.weather.source),
         kc_used=balance.kc_used,
@@ -415,6 +456,9 @@ def _fallback_record(
         balance_notes=[],
         is_lookahead=False,
         first_demand_date=None,
+        deferral_net_demand_mm=measured_balance.net_demand_mm_capped,
+        deferral_first_demand_date=site_day.today if measured_balance.net_demand_mm_capped > 0 else None,
+        deferral_rain_inputs=[item for item in measured if item.origin == "measured"],
     )
 
 
@@ -472,6 +516,8 @@ def _store_path(
     waterings = _watering_depths(repos.care_events, context, site.tenant_key, first=yesterday, last=today)
     efficiency = _zone_efficiency(repos.zones, context.location, site.tenant_key)
     written = 0
+    # F-30: yesterday computed a second time from the same start level with measured rain only, when it is recomputed.
+    measured_yesterday: tuple[StoreStep, RainInput] | None = None
 
     previous: IrrigationDemand | None = repos.demand.get_latest_actual_before(
         context.site_key, context.run_key, site.tenant_key, before=today
@@ -492,6 +538,11 @@ def _store_path(
         repos.demand.upsert(previous.model_copy(update=_store_fields(step, plan, previous.area_m2)))
         written += 1
         start = step.store_end_mm
+        measured_plan = replace(plan, rain=site_day.measured_rain(yesterday, exposed=context.exposed))
+        measured_yesterday = (
+            step_store(previous.store_start_mm, previous.capacity_mm, measured_plan.store_day()),
+            measured_plan.rain,
+        )
     elif previous is not None and previous.store_end_mm is not None and previous.capacity_mm is not None:
         # A gap: the newest record before it carries a store; each missing day with rain 0 and its ETc.
         start = advance_through_gap(
@@ -512,6 +563,7 @@ def _store_path(
         days=[plan.store_day() for plan in plans],
         first_demand_from=today,
     )
+    deferral = _deferral_fields(site_day, context, plans, start=start, yesterday=measured_yesterday)
     for plan, step in zip(plans, balance.steps, strict=True):
         is_today = plan.day == today
         repos.demand.upsert(
@@ -526,6 +578,7 @@ def _store_path(
                 root_depth_cm=context.capacity.root_depth_cm,
                 is_lookahead=not is_today,
                 first_demand_date=balance.first_demand_date if is_today else None,
+                **(deferral if is_today else {}),
             )
         )
         written += 1
@@ -539,6 +592,44 @@ def _store_path(
         keep_to=today + timedelta(days=site_day.horizon_days),
     )
     return written
+
+
+def _deferral_fields(
+    site_day: _SiteDay,
+    context: _RunContext,
+    plans: Sequence[_DayPlan],
+    *,
+    start: float,
+    yesterday: tuple[StoreStep, RainInput] | None,
+) -> dict[str, Any]:
+    """The balance without forecast rain, for today's record (REQ-037 §3.4, F-30 acceptance-3).
+
+    It starts from the store level at the start of yesterday as the balance keeps it and takes the days' own ETc and
+    confirmed watering; every rain that is not measured is 0 mm. Without a store level for yesterday (first day, gap,
+    a former fallback day) it starts from today's start level, the one the balance itself uses. A forecast-filled day
+    before yesterday stays in the start level (named limit).
+    """
+    today = site_day.today
+    rain_inputs: list[RainInput] = []
+    if yesterday is not None:
+        step, rain = yesterday
+        start = step.store_end_mm
+        rain_inputs.append(rain)
+    today_rain = site_day.measured_rain(today, exposed=context.exposed)
+    rain_inputs.append(today_rain)
+    days = [replace(plans[0], rain=today_rain)]
+    days.extend(replace(plan, rain=gap_rain_input(plan.day, exposed=context.exposed)) for plan in plans[1:])
+    balance = run_store_balance(
+        store_start_mm=start,
+        capacity_mm=float(context.capacity.capacity_mm or 0.0),
+        days=[plan.store_day() for plan in days],
+        first_demand_from=today,
+    )
+    return {
+        "deferral_net_demand_mm": balance.steps[0].net_demand_mm,
+        "deferral_first_demand_date": balance.first_demand_date,
+        "deferral_rain_inputs": [item for item in rain_inputs if item.origin == "measured"],
+    }
 
 
 def _store_fields(step: StoreStep, plan: _DayPlan, area_m2: float) -> dict[str, Any]:

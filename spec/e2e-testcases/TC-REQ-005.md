@@ -1159,29 +1159,29 @@ REQ-005 beschreibt einen Hybrid-Ansatz mit vier Datenquellen: automatisch (HA/MQ
 
 ---
 
-### TC-REQ-005-043: Gieß-Erinnerung zeigt Regen-Hinweis bei >5mm Vorhersage
+### TC-REQ-005-043: Verschobene Gieß-Erinnerung zeigt den gemessenen Regen und lässt sich zurückholen
 
-**Requirement**: REQ-005 §1 Wetter-Integration (G-010) — Szenario 9 Regen unterdrückt Gieß-Erinnerung
+**Requirement**: REQ-037 §3.4 (F-30); ersetzt den gestrichenen Hinweis bei mehr als 5 mm vorhergesagtem Regen (REQ-005 v2.14)
 **Priority**: High
-**Category**: Fehlermeldung / Detailansicht
+**Category**: Listenansicht / Zustandswechsel
 **Preconditions**:
-- Ein Outdoor-Standort `Balkonkasten` ist konfiguriert
-- Eine Gieß-Erinnerung ist fuer morgen 08:00 Uhr faellig
-- Wettervorhersage zeigt 12mm Regen fuer morgen
+- Ein Outdoor-Standort mit GPS-Koordinaten und zugeordnetem Regenmesser
+- Eine Pflanze in einem aktiven Pflanzdurchlauf an diesem Standort hat eine heute fällige Gieß-Erinnerung
+- Der Regenmesser hat heute 12 mm gemeldet, der Bedarf ist damit gedeckt; Bedarfsberechnung und Verschiebung sind gelaufen
 
 **Testschritte**:
-1. Nutzer oeffnet die Aufgaben- oder Pflegeliste und findet die Gieß-Erinnerung
-2. Nutzer betrachtet die Details der Erinnerung
+1. Nutzer öffnet die Aufgabenliste
+2. Nutzer betrachtet die Gieß-Erinnerung der Pflanze
+3. Nutzer wählt „Zurückholen“
 
 **Erwartete Ergebnisse**:
-- Die Gieß-Erinnerung ist **weiterhin sichtbar** (nicht automatisch geloescht)
-- Ein Zusatzhinweis erscheint: "Es regnet — Gießen wahrscheinlich nicht nötig"
-- Der Nutzer kann selbst entscheiden, ob er die Aufgabe abschliesst oder ueberspringt
+- Nach Schritt 2: Die Erinnerung steht nicht unter „Heute“ oder „Überfällig“ und trägt den Vermerk „Verschoben: 12 mm Regen bis <Messtag>, Regenmesser“
+- Nach Schritt 3: Die Erinnerung ist wieder heute fällig, Vermerk und Aktion sind verschwunden
 
 **Nachbedingungen**:
-- Gieß-Erinnerung ist unveraendert (nicht geloescht)
+- Eine weitere Bedarfsberechnung am selben Tag (UTC) verschiebt die Erinnerung nicht erneut
 
-**Tags**: [req-005, rain-forecast, watering-reminder, hint-added, not-deleted, scenario-9, req-022-integration]
+**Tags**: [req-005, req-037, req-022-integration, measured-rain, watering-reminder, deferral]
 
 ---
 
@@ -1558,7 +1558,7 @@ REQ-005 beschreibt einen Hybrid-Ansatz mit vier Datenquellen: automatisch (HA/MQ
 | §1 Business Case — Drei Betriebsmodi | TC-REQ-005-001, TC-REQ-005-004 |
 | §1 Business Case — Ueberwachte Parameter (Klima, Substrat, Licht, Hydro) | TC-REQ-005-019 bis TC-REQ-005-022, TC-REQ-005-046 bis TC-REQ-005-048 |
 | §1 Wetter-Integration (G-010) — Frostwarnung | TC-REQ-005-042 |
-| §1 Wetter-Integration (G-010) — Regen-adaptive Giesserinnerung | TC-REQ-005-043 |
+| REQ-037 §3.4 — Verschobene Gieß-Erinnerung nach gemessenem Regen | TC-REQ-005-043 |
 | §1 Wetter-Integration (G-010) — Wetter-Widget Dashboard | TC-REQ-005-041 |
 | §1 Wetter-Integration (G-010) — Indoor ohne Wetter | TC-REQ-005-044, TC-REQ-005-057 |
 | §3 SensorDefinition (CRUD) | TC-REQ-005-010 bis TC-REQ-005-016 |
@@ -1596,7 +1596,6 @@ REQ-005 beschreibt einen Hybrid-Ansatz mit vier Datenquellen: automatisch (HA/MQ
 | §6 Szenario 6 — Interpolation gestrichelte Linie | TC-REQ-005-036 |
 | §6 Szenario 7 — Anomalie-Erkennung | TC-REQ-005-035 |
 | §6 Szenario 8 — Frostwarnung mit Task | TC-REQ-005-042 |
-| §6 Szenario 9 — Regen-Hinweis bei Giesserinnerung | TC-REQ-005-043 |
 | UI-Temperatureinheit (°C/°F) | TC-REQ-005-051 |
 | Onboarding-Wizard Smart-Home-Toggle | TC-REQ-005-004 |
 | Leerzustand Sensor-Liste | TC-REQ-005-049 |

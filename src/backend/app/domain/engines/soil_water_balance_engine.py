@@ -251,6 +251,13 @@ def gap_rain_input(day: date, *, exposed: bool) -> RainInput:
     return RainInput(day=day, amount_mm=0.0, origin="gap", credited=exposed)
 
 
+def measured_rain_input(amount_mm: float | None, *, day: date, exposed: bool) -> RainInput:
+    """The rain of *day* for the computation without a forecast (F-30): the measured amount, else a 0 mm gap."""
+    if amount_mm is None:
+        return gap_rain_input(day, exposed=exposed)
+    return RainInput(day=day, amount_mm=max(0.0, float(amount_mm)), origin="measured", credited=exposed)
+
+
 def credited_rain_mm(inputs: Iterable[RainInput]) -> float:
     """The sum of the amounts that count at the location (``credited``); uncut."""
     return sum(item.amount_mm for item in inputs if item.credited)

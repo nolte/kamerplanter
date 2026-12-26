@@ -27,6 +27,7 @@ soft limit is handled: the run is recorded as failed and the lock released.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -47,10 +48,12 @@ from app.domain.models.weather_fetch import (
 )
 from app.domain.services.weather_fetch_service import RUN_SOFT_TIME_LIMIT_SECONDS, RUN_TIME_LIMIT_SECONDS
 from app.tasks import celery_app
+from app.tasks.morning_chain import DEMAND_LIMITS
 
 if TYPE_CHECKING:
     from app.domain.models.site import Site
     from app.domain.models.weather import WeatherSourceConfig
+    from app.domain.services.weather_fetch_service import WeatherFetchService
 
 logger = structlog.get_logger(__name__)
 
@@ -233,18 +236,61 @@ def _fetch_all_sites() -> _FetchOutcome:
 
 
 @celery_app.task(bind=True, max_retries=0)  # type: ignore[untyped-decorator]
-def read_measured_rain(self: object) -> dict[str, Any]:  # noqa: ARG001 — Celery bound-task self
+def read_measured_rain(self: object, morning_chain: bool = False) -> dict[str, Any]:  # noqa: ARG001 — bound task
     """F-28 acceptance-8 — the morning read of every site's Home Assistant rain helpers.
 
     A step of its own: it reads "Regen gestern" and "Regen heute" and writes only their
-    precipitation and its read time (:class:`MeasuredRainReader`). It fetches no forecast and
-    starts nothing after it. No beat entry and no dispatch on purpose — the morning chain that
-    calls it (rain read → demand → deferral → dispatch, with a time limit) is F-30's
-    (acceptance-9); until then it is started by hand or by that chain.
+    precipitation and its read time (:class:`MeasuredRainReader`). It fetches no forecast.
+
+    First link of the morning chain (F-30 acceptance-9, :mod:`app.tasks.morning_chain`): its beat
+    passes ``morning_chain=True`` and the read queues the demand computation behind it, whether
+    or not a weather fetch is due. Started by hand without the flag, it starts nothing after it.
+
+    It holds the fetch's run lock while it writes: fetch and read both look a day's record up and
+    then write it, so side by side they could lose an update or store the day twice. A fetch that
+    is still running after :data:`_LOCK_WAIT_SECONDS` reads the same helpers itself, so the read
+    is left out then and the chain goes on.
     """
     if not settings.weather_enabled:
         return {"status": "skipped", "reason": "weather_disabled"}
 
+    from app.common.dependencies import get_weather_fetch_service
+
+    chain_day = now_utc().date().isoformat()
+    fetch_service = get_weather_fetch_service()
+    token = _wait_for_run_lock(fetch_service)
+    if token is None:
+        logger.warning("measured_rain_read_left_to_running_fetch")
+        result: dict[str, Any] = {"status": "skipped", "reason": "fetch_running"}
+    else:
+        try:
+            result = _read_measured_rain_of_every_site()
+        finally:
+            fetch_service.release_run_lock(token)
+    if morning_chain and settings.irrigation_demand_enabled:
+        celery_app.send_task(
+            "app.tasks.irrigation_tasks.compute_irrigation_demand", kwargs={"chain_day": chain_day}, **DEMAND_LIMITS
+        )
+    return result
+
+
+#: How long the morning read waits for a running fetch, and how often it asks. Well inside the read's time limit.
+_LOCK_WAIT_SECONDS = 120
+_LOCK_POLL_SECONDS = 5
+
+
+def _wait_for_run_lock(fetch_service: WeatherFetchService) -> str | None:
+    """The fetch's run lock, waited for at most :data:`_LOCK_WAIT_SECONDS`; ``None`` when a fetch still holds it."""
+    for _attempt in range(_LOCK_WAIT_SECONDS // _LOCK_POLL_SECONDS):
+        token = fetch_service.acquire_run_lock()
+        if token is not None:
+            return token
+        time.sleep(_LOCK_POLL_SECONDS)
+    return fetch_service.acquire_run_lock()
+
+
+def _read_measured_rain_of_every_site() -> dict[str, Any]:
+    """One pass of :class:`MeasuredRainReader` over every site the fetch serves; the caller holds the run lock."""
     from app.common.dependencies import (
         get_ha_client,
         get_ha_entity_grant_service,
@@ -274,6 +320,8 @@ def read_measured_rain(self: object) -> dict[str, Any]:  # noqa: ARG001 — Cele
         sites += 1
         try:
             written += reader.read_morning(site, config, now=now).written
+        except SoftTimeLimitExceeded:
+            raise  # the run's time is up: abort it, do not count it as one bad site
         except Exception as exc:  # noqa: BLE001 — one bad site must not abort the read
             logger.warning("measured_rain_read_site_failed", site_key=config.site_key, error=loggable_error(exc))
             failed += 1

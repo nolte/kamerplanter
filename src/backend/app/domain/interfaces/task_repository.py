@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from app.common.enums import ReminderType
@@ -10,6 +10,7 @@ from app.domain.models.task import (
     TaskAuditEntry,
     TaskComment,
     TaskTemplate,
+    WateringDeferral,
     WorkflowExecution,
     WorkflowPhase,
     WorkflowTemplate,
@@ -300,6 +301,34 @@ class ITaskRepository(ABC):
         """Insert ``tasks`` with their ``has_task`` edges in ONE transaction: all of them, or none (#2462).
 
         Every task must carry ``tenant_key``; a task of another tenant raises ``ValueError`` and writes nothing.
+        """
+        ...
+
+    @abstractmethod
+    def list_deferrable_watering_tasks(self, *, tenant_key: str, due_until: datetime) -> list[Task]:
+        """The pending watering reminders of one tenant due by *due_until*, plus every pending deferred one (F-30)."""
+        ...
+
+    @abstractmethod
+    def list_deferred_watering_tasks(self, *, tenant_key: str) -> list[Task]:
+        """The open watering reminders of one tenant that carry a deferral (F-30)."""
+        ...
+
+    @abstractmethod
+    def write_watering_deferral(
+        self,
+        task: Task,
+        *,
+        tenant_key: str,
+        due_date: datetime,
+        deferral: WateringDeferral | None,
+        restored_on: date | None,
+    ) -> Task | None:
+        """Move *task* and store its deferral state in ONE conditional statement (F-30).
+
+        Writes only while the stored task is still *tenant_key*'s, pending, on the due date and with the
+        ``deferral_restored_on`` it was read with; otherwise nothing is written and ``None`` is returned.
+        Only the due date and the two deferral fields change.
         """
         ...
 

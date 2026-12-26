@@ -302,6 +302,7 @@ class NotificationPropagationService:
         due_date: datetime | None,
         task_key: str | None = None,
         reset_read: bool = False,
+        settle_escalations: bool = False,
     ) -> None:
         """Upsert the plant's single ``care.<type>`` notification with the new due.
 
@@ -332,6 +333,9 @@ class NotificationPropagationService:
                 different task than ``task_key``, the call announces a new occurrence
                 whatever the caller passed — a retiming of a task the row never
                 announced is the first announcement of that task.
+            settle_escalations: Mark the "Overdue" rows already sent for this occurrence done **without** starting a
+                new cycle (F-30 acceptance-4): the soil needs no water, so they describe nothing open, while the
+                row keeps its read state and its escalation level.
         """
         if not tenant_key or not plant_key:
             return
@@ -357,9 +361,9 @@ class NotificationPropagationService:
         existing = [row for row in group if not is_watering_escalation(row)]
         announced_task = existing[0].data.get("task_key") if existing else None
         new_occurrence = reset_read or bool(task_key and announced_task and announced_task != task_key)
-        if new_occurrence:
-            # A new occurrence ends the previous one's escalation cycle (#3135): its
-            # "Overdue" rows no longer describe anything open.
+        if new_occurrence or settle_escalations:
+            # A new occurrence ends the previous one's escalation cycle (#3135), and a deferral (F-30) settles the
+            # rows of the running one: either way its "Overdue" rows no longer describe anything open.
             self._mark_group_done(escalations)
         if existing:
             self._update_single(
