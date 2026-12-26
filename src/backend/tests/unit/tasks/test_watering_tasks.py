@@ -314,24 +314,34 @@ class TestDeferredTask:
     """F-30 acceptance-8: no second task beside a deferred one, and a new one is held against today's balance."""
 
     @staticmethod
-    def _generate(deps, *tasks, channel="tap", enabled=True, monkeypatch=None):
-        from types import SimpleNamespace
-
+    def _generate(deps, *tasks, channel="tap", enabled=True, monkeypatch=None, readable=True, dosages=(), **entry):
+        from app.common.enums import ApplicationMethod, PhaseName
+        from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry
         from app.tasks import watering_tasks
 
         monkeypatch.setattr(watering_tasks, "morning_chain_enabled", lambda: enabled)
-        entries = []
+        channels = []
         if channel is not None:
-            schedule = SimpleNamespace(preferred_time="07:30")
-            method = SimpleNamespace(value="drench")
-            row = SimpleNamespace(
-                channel_id=channel, enabled=True, label="", schedule=schedule, application_method=method
+            schedule = {"schedule_mode": "interval", "interval_days": 1, "preferred_time": "07:30"}
+            channels = [
+                DeliveryChannel(
+                    channel_id=channel,
+                    application_method=ApplicationMethod.DRENCH,
+                    schedule=schedule,
+                    fertilizer_dosages=list(dosages),
+                )
+            ]
+        span = {"sequence_order": 1, "week_start": 1, "week_end": 4}
+        entries = [
+            NutrientPlanPhaseEntry(
+                plan_key="plan_1", phase_name=PhaseName.VEGETATIVE, delivery_channels=channels, **span, **entry
             )
-            entries = [SimpleNamespace(delivery_channels=[row])]
+        ]
         deps.get_planting_run_repo.return_value.get_active_runs_with_schedule.return_value = [
             _legacy_run(plan_key="plan_1")
         ]
-        deps.get_nutrient_plan_repo.return_value.get_phase_entries.return_value = entries
+        read = deps.get_nutrient_plan_repo.return_value.get_phase_entries
+        read.return_value, read.side_effect = entries, None if readable else RuntimeError("unreadable")
         deps.get_task_repo.return_value.find_by_field.side_effect = lambda field, _value: (
             list(tasks) if field == "planting_run_key" else []
         )
@@ -353,6 +363,7 @@ class TestDeferredTask:
             "name": f"watering:run_1:{middle}{original.date().isoformat()}",
             "category": TaskCategory.FEEDING,
             "planting_run_key": "run_1",
+            "tenant_key": "tenant_1",
             "due_date": now,
             "watering_deferral": WateringDeferral(original_due_date=original),
         }
@@ -363,6 +374,30 @@ class TestDeferredTask:
         task = self._task(channel)
 
         assert self._generate(_mock_dependencies, task, channel=channel, monkeypatch=monkeypatch) == 0
+
+    @pytest.mark.parametrize("state", ["pending", "in_progress", "completed"])
+    @pytest.mark.parametrize(
+        ("channel", "feeds"),
+        [
+            ("tap", {"dosages": [{"fertilizer_key": "base_a", "ml_per_liter": 2.0}]}),
+            ("tap", {"npk_ratio": (3, 1, 2)}),
+            (None, {"npk_ratio": (3, 1, 2)}),
+            (None, {"readable": False}),
+        ],
+        ids=["dosage", "target", "run without channels", "plan unreadable"],
+    )
+    def test_a_channel_that_feeds_by_now_gets_its_task(self, _mock_dependencies, monkeypatch, channel, feeds, state):
+        from datetime import UTC, datetime
+
+        closed = {"completed_at": datetime.now(UTC)} if state == "completed" else {}
+        task = self._task(channel, status=state, **closed)
+
+        assert self._generate(_mock_dependencies, task, channel=channel, monkeypatch=monkeypatch, **feeds) == 1
+
+    def test_another_tenants_deferred_task_on_the_same_run_key_answers_nothing(self, _mock_dependencies, monkeypatch):
+        foreign = self._task(tenant_key="tenant_2")
+
+        assert self._generate(_mock_dependencies, foreign, monkeypatch=monkeypatch) == 1
 
     def test_another_channel_still_gets_its_task(self, _mock_dependencies, monkeypatch):
         assert self._generate(_mock_dependencies, self._task("feed"), monkeypatch=monkeypatch) == 1
