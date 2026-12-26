@@ -5,18 +5,23 @@ async NotificationService by using asyncio.run() for async operations.
 """
 
 import asyncio
+from collections.abc import Callable
 from datetime import UTC, date, datetime
+from typing import Any
 
 import structlog
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.common.datetimes import today_utc
 from app.common.enums import TenantStatus
 from app.common.log_privacy import log_subject, log_tenant
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.interfaces.membership_repository import IMembershipRepository
+from app.domain.interfaces.morning_claims import MorningSend
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.tenant_repository import ITenantRepository
 from app.tasks import celery_app
+from app.tasks.morning_chain import is_stale, morning_chain_enabled
 from app.tasks.tenant_gate import ActiveTenants
 
 logger = structlog.get_logger()
@@ -162,10 +167,14 @@ def _due_care_entries(
 
 
 @celery_app.task(name="notifications.dispatch_due_care")
-def dispatch_due_care_notifications() -> dict:
-    """Dispatch notifications for due care tasks.
+def dispatch_due_care_notifications(chain_day: str | None = None) -> dict:
+    """Dispatch notifications for due care tasks, once per morning.
 
-    Runs daily at 06:05 UTC (5 min after REQ-022 care reminder generation).
+    Without weather fetch or irrigation demand: daily at 06:05 UTC (5 min after REQ-022
+    care reminder generation). With both: as a link of the morning chain, once the
+    deferral of the watering reminders is done, and at the latest from its own beat at
+    06:25 UTC (F-30 acceptance-9, :mod:`app.tasks.morning_chain`); the daily summary is
+    then queued behind it.
 
     Logic, tenant by tenant (MT-032, #2128):
     1. Read the tenant's open care reminders due today — selected in AQL
@@ -177,6 +186,45 @@ def dispatch_due_care_notifications() -> dict:
     The worker holds one tenant's due reminders at a time, so its memory no
     longer grows with the installation's total task count.
     """
+    result = _once_per_morning("dispatch_due_care", chain_day, _dispatch_due_care)
+    if morning_chain_enabled() and result["status"] != "skipped":
+        celery_app.send_task("notifications.send_daily_summary", kwargs={"chain_day": today_utc().isoformat()})
+    return result
+
+
+def _once_per_morning(kind: MorningSend, chain_day: str | None, send: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """Run *send* unless the chain or the deadline beat has done so this morning (F-30 acceptance-9).
+
+    An installation without a chain has one starter and no claim: *send* runs as it always did. A *send* that
+    raises gives its claim back, so the deadline beat still sends; one that ran out of time keeps it, because
+    part of the reminders may be out already.
+    """
+    if not morning_chain_enabled():
+        return send()
+    today = today_utc()
+    if is_stale(chain_day, today):
+        logger.warning("morning_chain_link_stale", kind=kind, chain_day=chain_day)
+        return {"status": "skipped", "reason": "stale_chain"}
+
+    from app.common.dependencies import get_morning_claim_repo
+
+    claims = get_morning_claim_repo()
+    if not claims.claim(kind, today):
+        logger.info("morning_send_already_done", kind=kind, from_chain=chain_day is not None)
+        return {"status": "skipped", "reason": "already_sent"}
+    if chain_day is None:
+        logger.warning("morning_chain_deadline_reached", kind=kind)
+    try:
+        return send()
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
+        claims.release(kind, today)
+        raise
+
+
+def _dispatch_due_care() -> dict[str, Any]:
+    """The dispatch itself, whoever started it."""
     from app.common.dependencies import get_membership_repo, get_notification_service, get_task_repo, get_tenant_repo
 
     task_repo = get_task_repo()
@@ -300,17 +348,23 @@ def escalate_overdue_notifications() -> dict:
 
 
 @celery_app.task(name="notifications.send_daily_summary")
-def send_daily_summary() -> dict:
-    """Send daily care summary notification.
+def send_daily_summary(chain_day: str | None = None) -> dict:
+    """Send daily care summary notification, once per morning.
 
-    Runs daily at 06:30 UTC. Aggregates today's due tasks, overdue items,
-    and weather hints into a single summary notification per user.
+    Runs behind the dispatch of the due reminders where the installation has a morning
+    chain (F-30 acceptance-9), and at 06:30 UTC otherwise or as the deadline. Aggregates today's
+    due tasks, overdue items, and weather hints into a single summary notification per user.
 
     Tenant by tenant (MT-032, #2128): the open care reminders due up to the end
     of today are selected in AQL (:meth:`ITaskRepository.list_open_care_reminders_due`
     without a lower bound, so the overdue ones are included); the worker never
     reads the tenant's other tasks, nor another tenant's while it summarises one.
     """
+    return _once_per_morning("daily_summary", chain_day, _send_daily_summary)
+
+
+def _send_daily_summary() -> dict[str, Any]:
+    """The summary itself, whoever started it."""
     from app.common.dependencies import get_membership_repo, get_notification_service, get_task_repo, get_tenant_repo
     from app.domain.models.notification import NotificationUrgency
 

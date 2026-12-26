@@ -79,6 +79,7 @@ TENANT_WRITING_BEATS: frozenset[str] = frozenset(
         "app.tasks.tank_maintenance_tasks.sync_tank_states_from_ha",
         "app.tasks.watering_tasks.generate_watering_tasks",
         "app.tasks.weather_tasks.fetch_weather_forecasts",
+        "app.tasks.weather_tasks.read_measured_rain",
         "care_events.consistency",
         "inventree.push_pending_transactions",
         "inventree.sync_stock_levels",
@@ -101,6 +102,10 @@ TENANT_WRITING_CHAINED_TASKS: frozenset[str] = frozenset(
         "app.tasks.irrigation_tasks.compute_irrigation_demand",
     }
 )
+
+#: Tenant-writing tasks without a beat, queued behind every run of ``compute_irrigation_demand`` (F-30): the same
+#: gate applies. The guard derives the set from ``irrigation_tasks._dispatch_deferral``.
+TENANT_WRITING_FOLLOW_UP_TASKS: frozenset[str] = frozenset({"app.tasks.watering_deferral_tasks.defer_watering_tasks"})
 
 _RETENTION = "retention or erasure: NFR-011 periods run out during a suspension as well (REQ-056 §5.2)"
 _GLOBAL = "global, no tenant data: runs regardless of any tenant's state"

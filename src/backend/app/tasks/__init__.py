@@ -34,6 +34,7 @@ from app.config.settings import settings
 from app.data_access.external.registration import register_external_adapters
 from app.domain.engines.encryption_engine import is_usable_fernet_key
 from app.observability.error_tracking import init_error_tracking, resolve_release
+from app.tasks.morning_chain import CHAIN_START_UTC, DISPATCH_DEADLINE_UTC, READ_LIMITS, SUMMARY_DEADLINE_UTC
 from app.tasks.routing import celery_queue_config
 
 # The Celery worker/beat boot via ``celery -A app.tasks`` and never import
@@ -473,6 +474,7 @@ celery_app.conf.update(
         "app.tasks.tenant_export_tasks",
         "app.tasks.tenant_tasks",
         "app.tasks.vernalization_updates",
+        "app.tasks.watering_deferral_tasks",
         "app.tasks.watering_tasks",
         "app.tasks.weather_tasks",
     ],
@@ -774,6 +776,23 @@ if settings.weather_enabled:
         celery_app.conf.beat_schedule["irrigation-demand-compute-daily"] = {
             "task": "app.tasks.irrigation_tasks.compute_irrigation_demand",
             "schedule": crontab(hour=6, minute=40),
+        }
+        # F-30 acceptance-9 — the morning chain: rain read → demand → deferral → dispatch → summary. It starts in the
+        # slot of the dispatch, whether or not a fetch is due; the two sends keep their own beats as the deadline
+        # (app/tasks/morning_chain.py). Without weather or demand there is no chain and both keep their times above.
+        celery_app.conf.beat_schedule["morning-care-chain-daily"] = {
+            "task": "app.tasks.weather_tasks.read_measured_rain",
+            "schedule": crontab(hour=CHAIN_START_UTC[0], minute=CHAIN_START_UTC[1]),
+            "kwargs": {"morning_chain": True},
+            "options": dict(READ_LIMITS),
+        }
+        celery_app.conf.beat_schedule["notifications-dispatch-care-daily"] = {
+            "task": "notifications.dispatch_due_care",
+            "schedule": crontab(hour=DISPATCH_DEADLINE_UTC[0], minute=DISPATCH_DEADLINE_UTC[1]),
+        }
+        celery_app.conf.beat_schedule["notifications-daily-summary"] = {
+            "task": "notifications.send_daily_summary",
+            "schedule": crontab(hour=SUMMARY_DEADLINE_UTC[0], minute=SUMMARY_DEADLINE_UTC[1]),
         }
 
 # REQ-018 environment-control loop (opt-in kill-switch)
