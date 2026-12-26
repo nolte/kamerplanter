@@ -3564,7 +3564,7 @@
       "taskStarted": "Aufgabe gestartet.",
       "taskCompleted": "Aufgabe abgeschlossen.",
       "taskSkipped": "Aufgabe übersprungen.",
-      "deferredByRain": "Verschoben: {{amount}} mm Regen am {{day}}, Regenmesser",
+      "deferredByRain": "Verschoben: {{amount}} mm Regen bis {{day}}, Regenmesser",
       "deferredSoilMoist": "Verschoben: Boden noch ausreichend feucht",
       "restoreDeferral": "Zurückholen",
       "restoreDeferralFor": "Verschobene Aufgabe zurückholen: {{name}}",

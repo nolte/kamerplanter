@@ -3564,7 +3564,7 @@
       "taskStarted": "Task started.",
       "taskCompleted": "Task completed.",
       "taskSkipped": "Task skipped.",
-      "deferredByRain": "Postponed: {{amount}} mm of rain on {{day}}, rain gauge",
+      "deferredByRain": "Postponed: {{amount}} mm of rain up to {{day}}, rain gauge",
       "deferredSoilMoist": "Postponed: soil still moist enough",
       "restoreDeferral": "Bring back",
       "restoreDeferralFor": "Bring back the postponed task: {{name}}",

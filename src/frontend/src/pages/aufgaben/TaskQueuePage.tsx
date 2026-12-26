@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from 'react';
+import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { localizedText } from '@/utils/localizedText';
@@ -123,6 +123,9 @@ interface UnifiedItem {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
+
+const taskCardId = (key: string) => `task-card-${key}`;
+const deferralNoteId = (key: string) => `task-deferral-note-${key}`;
 
 function getTaskUrgency(task: TaskItem, now: Date): UrgencyGroup {
   if (!task.due_date) return 'future';
@@ -456,23 +459,40 @@ export default function TaskQueuePage() {
     [dispatch, reloadQueue, notification, handleError, t],
   );
 
+  // The task whose card takes the focus once its restored row is on screen: the button that had it is gone by then.
+  const focusCardAfterRestore = useRef<string | null>(null);
+
   const handleRestoreDeferral = useCallback(
     async (key: string) => {
       try {
         setActionLoading(key);
         await taskApi.restoreDeferral(key);
         notification.success(t('pages.tasks.deferralRestored'));
+        focusCardAfterRestore.current = key;
       } catch (err) {
         handleError(err);
       } finally {
-        setActionLoading(null);
-        // Also after a refusal: a 409 says the list is out of date.
-        reloadQueue();
         dispatch(fetchDashboard());
+        // The kiosk start screen counts this slice.
+        dispatch(fetchOverdueTasks());
+        // Also after a refusal: a 409 says the list is out of date. Awaited, so the button stays
+        // disabled until the row it belongs to has been replaced.
+        await dispatch(fetchTaskQueue());
+        setActionLoading(null);
       }
     },
-    [dispatch, reloadQueue, notification, handleError, t],
+    [dispatch, notification, handleError, t],
   );
+
+  useEffect(() => {
+    const key = focusCardAfterRestore.current;
+    if (actionLoading !== null || key === null) return;
+    focusCardAfterRestore.current = null;
+    // Only a lost focus is moved: the user may have gone on to another control during the reload.
+    if (document.activeElement === null || document.activeElement === document.body) {
+      document.getElementById(taskCardId(key))?.focus();
+    }
+  }, [actionLoading]);
 
   // ── Care actions ─────────────────────────────────────────────────────
 
@@ -938,6 +958,8 @@ export default function TaskQueuePage() {
                 {...(bulkMode
                   ? { onClick: () => toggleSelection(task.key) }
                   : { component: RouterLink, to: `/aufgaben/tasks/${task.key}` })}
+                id={taskCardId(task.key)}
+                aria-describedby={deferral ? deferralNoteId(task.key) : undefined}
                 data-testid={`task-card-${task.key}`}
                 sx={{ minHeight: 56 }}
               >
@@ -1059,7 +1081,12 @@ export default function TaskQueuePage() {
                   data-testid={`task-deferral-${task.key}`}
                 >
                   <OpacityIcon aria-hidden="true" color="info" sx={{ fontSize: 16 }} />
-                  <Typography variant="caption" color="text.secondary" sx={{ flex: '1 1 200px' }}>
+                  <Typography
+                    id={deferralNoteId(task.key)}
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ flex: '1 1 200px' }}
+                  >
                     {deferral.rain_mm != null && deferral.rain_day
                       ? t('pages.tasks.deferredByRain', {
                           amount: formatNumber(deferral.rain_mm, { maximumFractionDigits: 1 }),
@@ -1075,6 +1102,7 @@ export default function TaskQueuePage() {
                           onClick={() => handleRestoreDeferral(task.key)}
                           disabled={isLoading}
                           aria-label={t('pages.tasks.restoreDeferralFor', { name: displayName })}
+                          aria-describedby={deferralNoteId(task.key)}
                           data-testid={`restore-deferral-${task.key}`}
                           sx={{ minHeight: 48 }}
                         >

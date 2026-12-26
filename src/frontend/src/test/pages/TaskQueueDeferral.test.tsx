@@ -1,12 +1,12 @@
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { TaskItem, WateringDeferral } from '@/api/types';
 import TaskQueuePage from '@/pages/aufgaben/TaskQueuePage';
-import { renderWithProviders } from '../helpers';
+import { createStoreWithTenantRole, renderWithProviders } from '../helpers';
 import { server } from '../mocks/server';
 
 const TASKS = '/api/v1/t/:tenant/tasks';
@@ -58,7 +58,7 @@ describe('TaskQueuePage — deferred watering reminder (F-30)', () => {
     renderWithProviders(<TaskQueuePage />, { route: '/aufgaben/queue' });
 
     expect(await screen.findByTestId('task-deferral-rem-1')).toHaveTextContent(
-      'Verschoben: 12 mm Regen am 14.06.2026, Regenmesser',
+      'Verschoben: 12 mm Regen bis 14.06.2026, Regenmesser',
     );
   });
 
@@ -80,10 +80,35 @@ describe('TaskQueuePage — deferred watering reminder (F-30)', () => {
     expect(screen.queryByTestId('task-deferral-rem-1')).not.toBeInTheDocument();
   });
 
-  it('brings the task back and reloads the list', async () => {
+  it('shows a viewer the note without the way back', async () => {
+    queue = [reminder(noonIn(2), rain)];
+    renderWithProviders(<TaskQueuePage />, {
+      route: '/aufgaben/queue',
+      store: createStoreWithTenantRole('viewer'),
+    });
+
+    const note = await screen.findByTestId('task-deferral-rem-1');
+    expect(within(note).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('describes the card link and the action with the note', async () => {
+    queue = [reminder(noonIn(2), rain)];
+    renderWithProviders(<TaskQueuePage />, { route: '/aufgaben/queue' });
+
+    const reason = 'Verschoben: 12 mm Regen bis 14.06.2026, Regenmesser';
+    expect(await screen.findByTestId('task-card-rem-1')).toHaveAccessibleDescription(reason);
+    expect(screen.getByTestId('restore-deferral-rem-1')).toHaveAccessibleDescription(reason);
+  });
+
+  it('brings the task back, reloads the lists and keeps the focus on the task', async () => {
     queue = [reminder(noonIn(2), rain)];
     let restored = 0;
+    let overdueReads = 0;
     server.use(
+      http.get(`${TASKS}/overdue`, () => {
+        overdueReads += 1;
+        return HttpResponse.json([]);
+      }),
       http.post(`${TASKS}/rem-1/restore-deferral`, () => {
         restored += 1;
         queue = [reminder(noonIn(0), null)];
@@ -98,7 +123,36 @@ describe('TaskQueuePage — deferred watering reminder (F-30)', () => {
 
     await waitFor(() => expect(screen.queryByTestId('task-deferral-rem-1')).not.toBeInTheDocument());
     expect(restored).toBe(1);
-    expect(screen.getByTestId('task-card-rem-1')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Aufgabe zurückgeholt. Sie ist wieder zum ursprünglichen Termin fällig.'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('task-card-rem-1')).toHaveFocus());
+    await waitFor(() => expect(overdueReads).toBe(2)); // on mount and after the restore
+  });
+
+  it('keeps the action disabled until the reloaded list has arrived', async () => {
+    queue = [reminder(noonIn(2), rain)];
+    let answerReload = () => {};
+    const reload = new Promise<void>((resolve) => { answerReload = resolve; });
+    renderWithProviders(<TaskQueuePage />, { route: '/aufgaben/queue' });
+    const button = await screen.findByTestId('restore-deferral-rem-1');
+    let reloading = false;
+    server.use(
+      http.get(`${TASKS}/queue`, async () => {
+        reloading = true;
+        await reload;
+        return HttpResponse.json([reminder(noonIn(0), null)]);
+      }),
+    );
+
+    await userEvent.click(button);
+    await waitFor(() => expect(reloading).toBe(true));
+    await delay(50);
+    expect(screen.getByTestId('restore-deferral-rem-1')).toBeDisabled();
+
+    answerReload();
+    await waitFor(() => expect(screen.queryByTestId('restore-deferral-rem-1')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('complete-task-rem-1')).toBeEnabled());
   });
 
   it('reloads the list when the server refuses because the task has changed', async () => {
@@ -114,5 +168,8 @@ describe('TaskQueuePage — deferred watering reminder (F-30)', () => {
     await userEvent.click(await screen.findByTestId('restore-deferral-rem-1'));
 
     await waitFor(() => expect(screen.queryByTestId('task-card-rem-1')).not.toBeInTheDocument());
+    expect(
+      await screen.findByText('Konflikt: Die Ressource wurde zwischenzeitlich geändert.'),
+    ).toBeInTheDocument();
   });
 });
