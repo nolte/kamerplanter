@@ -452,38 +452,152 @@ Betreiber freigegeben. status bleibt proposed, bis ein Feature in_progress geht.
 ```yaml
 id: R-24
 title: Plant Social Welle 2 — öffentliches Pflanzenprofil und Link
-detail: coarse
+detail: fine
 outcomes: [O-1, O-7]
-target_sprint: null
-mvp: false
+target_sprint: 14
+mvp: true
 status: proposed
 ```
 
-Pflanzen erhalten eine optionale Identität mit öffentlichem Profil unter
-`/p/{slug}` bzw. einem teilbaren Link — ohne Provider; enthält die
-Allowlist-Projektion aus #2141 (MT-048), opake Medien-URLs mit EXIF-Invariante
-und die Änderung der Sichtbarkeit je Ereignis (PS-EVT-005, aus R-23 verschoben) (REQ-055 §37 Welle 2; die feldgenaue DSGVO-Einbindung der Ereignisse ist nach R-23 vorgezogen).
+Eine Pflanze bekommt auf Wunsch ein Profil und eine Adresse: In drei
+Schritten entsteht ein Link, unter dem andere Name, Art, „Seit …“,
+Beschreibung und Profilbild sehen — ohne Anmeldung und ohne fremden Dienst.
+Was dort erscheint, entsteht aus einer Positivliste; Standort, Sensorwerte
+und Namen von Personen können nicht hineingeraten. Der Gärtner bestimmt je
+Ereignis und je Art von Ereignis, was auf dem Profil erscheint. Grundlage:
+REQ-055 v1.6 §9, §17, §23.6, §25, §37 Welle 2.
 
-<!-- Herkunft: REQ-055 §37 Welle 2; #2141 Teil Projektion. Promotion auf fine via roadmap-refine. -->
+**Enthalten.** Profil mit Adresse, Rollenregeln, Archiv und Löschung (F-39);
+die Projektion aus Positivliste mit Vergleichstest je Stufe — der
+Projektions-Teil von #2141 / MT-048 (F-40); Bildadressen ohne Hinweis auf
+Garten oder Speicher und Bilder ohne Aufnahmedaten — der Bild-Teil von #2141
+(F-41); die öffentliche Seite unter `/p/{slug}` mit geheimem Link,
+gleichlautender Antwort für alles nicht Sichtbare, Link-Vorschau und dem
+Schalter des Betreibers (F-42); der Tab „Profil“ (F-43); die Sichtbarkeit je
+Ereignis (PS-EVT-005, aus R-23 verschoben) und „Was soll {Name} erzählen?“
+(F-44); „Foto zum Profil“, Aufrufzähler, Jahresrückblick, Vorher/Nachher
+(F-45).
+
+**Aus Welle 3 vorgezogen (Betreiberentscheidung 2026-12-26).** Das Sperren
+eines einzelnen Profils durch den Plattform-Admin und „Problem melden“ liegen
+in F-42. REQ-055 §37 führte beides bis v1.5 in Welle 3; die Spec ist in v1.6
+angeglichen.
+
+**Garten-Archiv (Betreiberentscheidung 2026-12-26).** Profile werden
+exportiert und als „Nur ich und mein Haushalt“ mit frisch geprüfter Adresse
+importiert (F-39). Verknüpfte Konten, Beiträge und das Protokoll bleiben aus
+dem Archiv.
+
+**Ausdrücklich nicht enthalten.** Alles mit Mastodon (R-25). Die
+Garten-Einstellung „wer darf Beiträge freigeben“ — vollständig R-25
+(Betreiberentscheidung 2026-12-26; REQ-055 §37 führte das Feld bis v1.5 in
+Welle 2). Der Wochenrückblick für Gießvorgänge — R-25; R-24 hält einzelne
+Gießvorgänge nur vom Profil fern (Festlegung der Planung, widerruflich). Das
+Feld `regulatory_class` an der Art — Folgeschritt; die Cannabis-Sperre greift
+über die Gattung (Festlegung der Planung, widerruflich).
+
+**MVP-Flip (Operator-Entscheid 2026-12-26):** `mvp: false → true`. Erlaubt, weil `mvp_status` (mission.md) noch `in_progress` ist; gleiches Vorgehen wie bei R-14, R-17 und R-18. Löst die Festlegung „bleibt grob, kein MVP“ vom 2026-12-25 ab (Sprint 0010, „Out of scope“).
+
+- [ ] F-39 — Pflanzenprofil anlegen und verwalten (`plant-identity`) — Sprint 14
+- [ ] F-40 — Öffentliche Projektion aus Positivliste (`public-projection-engine`) — Sprint 14
+- [ ] F-41 — Öffentliche Bilder ohne Aufnahmedaten (`public-media-delivery`) — Sprint 14
+- [ ] F-42 — Öffentliches Profil unter /p/{slug} (`public-plant-profile`) — Sprint 14
+- [ ] F-43 — Tab „Profil“ und Profil in drei Schritten (`plant-profile-tab`) — Sprint 14
+- [ ] F-44 — Was auf dem Profil erscheint (`profile-event-visibility`) — Sprint 15
+- [ ] F-45 — Profil-Extras: Foto zum Profil, Aufrufe, Jahresrückblick, Vorher/Nachher (`profile-extras`) — Sprint 15
+
+<!-- Herkunft: REQ-055 §37 Welle 2; #2141 Teil Projektion und Bilder (MT-048). Promotion
+coarse → fine am 2026-12-26 (Betreiberentscheidung vom selben Tag: R-24 und R-25 jetzt im
+Detail planen, beide MVP). Anforderungs-Gate wie bei R-23: Operator-Override 2026-11-17,
+Grundlage ist REQ-055 (jetzt v1.6); kein project/requirements-Artefakt. -->
+
+<!-- Planung 2026-12-26: target_sprint nennt den ersten der beiden Sprints. Sprint 14
+(project/sprints/0014-pflanzenprofil-mit-link-teilen.md, F-39 → F-40 → F-41 → F-42 → F-43,
+verifies_sprint_value: F-43 acceptance-1) und Sprint 15
+(project/sprints/0015-ereignisse-und-fotos-auf-dem-profil.md, F-44 → F-45,
+verifies_sprint_value: F-44 acceptance-1), beide status planned. Die Features F-39 bis F-45
+sind draft, bis ihre Konsistenzläufe (feature-consistency-reviewer) gelaufen sind; ihr Feld
+sprint bleibt bis dahin null. Die Wertsätze sind Vorschläge der Planung und vom Betreiber
+noch nicht im Wortlaut bestätigt. Sprint 14 setzt den Abschluss von Sprint 10 (R-23) voraus.
+status bleibt proposed, bis ein Feature in_progress geht. -->
 
 ### R-25 — Plant Social Welle 3: Mastodon (MVP komplett)
 
 ```yaml
 id: R-25
 title: Plant Social Welle 3 — Mastodon-Anbindung (MVP komplett)
-detail: coarse
+detail: fine
 outcomes: [O-1, O-7]
-target_sprint: null
-mvp: false
+target_sprint: 16
+mvp: true
 status: proposed
 ```
 
-Verknüpfung mit Mastodon (OAuth mit Sitzungsbindung), manuelle und
-automatische Posts aus Ereignissen mit Freigabe, Limits und Kill-Switch;
-enthält den mandanteneigenen Credential-Store aus #2140 (MT-047) sowie
-Outbound-Budget und Guard aus #2141 (MT-048) (REQ-055 §37 Welle 3).
+Eine Pflanze mit Profil bekommt ein verknüpftes Mastodon-Konto: Der Gärtner
+verknüpft es, bestätigt Konto und Server und kann es jederzeit trennen. Er
+veröffentlicht von Hand Beiträge mit Foto und Bildbeschreibung; danach
+erzählt die Pflanze von selbst — ein festgehaltenes neues Blatt wartet als
+fertiger Entwurf auf das OK. Obergrenzen und ein Schalter des Betreibers
+schützen fremde Server. Grundlage: REQ-055 v1.6 §12, §13, §18, §21, §37
+Welle 3.
 
-<!-- Herkunft: REQ-055 §37 Welle 3; #2140, #2141 Teil Budget/Guard. Promotion auf fine via roadmap-refine. -->
+**Enthalten.** Die Aufbewahrung der Zugangsdaten je Garten und Pflanze,
+verschlüsselt, mit Berechtigung nach REQ-055 §21 — setzt #2140 / MT-047
+vollständig um (F-46); das Verknüpfen mit Sitzungsbindung und Bestätigung
+(F-47) und seine Bildschirme (F-48); Obergrenzen je Garten, Konto, Pflanze
+und Zielserver, das Anhalten durch den Betreiber und der Prüftest gegen
+Aufrufe an den Grenzen vorbei — der Budget- und Guard-Teil von #2141 / MT-048
+(F-49); Beiträge von Hand mit Wiederholung ohne Doppelsendung (F-50); was die
+Pflanze von selbst erzählt, Zeitfenster, Wochenrückblick und die
+Garten-Einstellung „wer darf Beiträge freigeben“ (F-51); die Liste „Wartet
+auf dein OK“ (F-52).
+
+**Berechtigung (Betreiberentscheidung 2026-11-27, Issue #2140).** Ein Konto
+für eine Pflanze verknüpfen Gärtner und Leitung, ein Konto für den ganzen
+Garten nur die Leitung mit erneuter Anmeldebestätigung — nicht der
+Verwaltungsbereich „Technik“, anders als bei der InvenTree-Anbindung und
+anders als in MT-047 vorgeschlagen.
+
+**Freigabe-Regel des Gartens (Betreiberentscheidung 2026-12-26).** Einstellung
+und Durchsetzung liegen zusammen in F-51. REQ-055 §37 teilte bis v1.5 das
+Feld (Welle 2) und die Durchsetzung (Welle 3); die Spec ist in v1.6
+angeglichen.
+
+**Ausdrücklich nicht enthalten.** Das Sperren eines einzelnen Profils und
+„Problem melden“ — nach R-24 vorgezogen (Betreiberentscheidung 2026-12-26).
+Verknüpfte Konten und Beiträge im Garten-Archiv — bleiben draußen
+(Betreiberentscheidung 2026-12-26). Obergrenzen je Tarif — sie gelten je
+Installation (Festlegung der Planung, widerruflich). Der nur lesende
+Plattform-Betrachter im Betreiber-Bereich — spezifiziert, nicht umgesetzt
+(#2179). KI-Texte, Sensor-Meilensteine, weitere Dienste, Profil nach Mastodon
+übertragen — R-26.
+
+**MVP-Flip (Operator-Entscheid 2026-12-26):** `mvp: false → true`. Erlaubt, weil `mvp_status` (mission.md) noch `in_progress` ist; gleiches Vorgehen wie bei R-14, R-17 und R-18. Löst die Festlegung „bleibt grob, kein MVP“ vom 2026-12-25 ab (Sprint 0010, „Out of scope“).
+
+- [ ] F-46 — Zugangsdaten für verknüpfte Konten (`social-credential-store`) — Sprint 16
+- [ ] F-47 — Mastodon-Konto verknüpfen (`mastodon-connect`) — Sprint 16
+- [ ] F-48 — Mastodon-Konto in der Oberfläche verknüpfen und trennen (`mastodon-connect-ui`) — Sprint 16
+- [ ] F-49 — Obergrenzen für Beiträge und Anhalten durch den Betreiber (`outbound-budget-and-kill-switch`) — Sprint 17
+- [ ] F-50 — Beitrag von Hand veröffentlichen (`manual-post-publishing`) — Sprint 17
+- [ ] F-51 — Was die Pflanze von selbst erzählt (`event-publishing-policy`) — Sprint 18
+- [ ] F-52 — Entwürfe freigeben — „Wartet auf dein OK“ (`post-review-queue`) — Sprint 18
+
+<!-- Herkunft: REQ-055 §37 Welle 3; #2140 (MT-047), #2141 Teil Budget/Guard (MT-048).
+Promotion coarse → fine am 2026-12-26 (Betreiberentscheidung vom selben Tag: R-24 und R-25
+jetzt im Detail planen, beide MVP). Anforderungs-Gate wie bei R-23: Operator-Override
+2026-11-17, Grundlage ist REQ-055 (jetzt v1.6); kein project/requirements-Artefakt. -->
+
+<!-- Planung 2026-12-26: target_sprint nennt den ersten der drei Sprints. Sprint 16
+(project/sprints/0016-mastodon-konto-verknuepfen-und-trennen.md, F-46 → F-47 → F-48,
+verifies_sprint_value: F-48 acceptance-1), Sprint 17
+(project/sprints/0017-beitrag-von-hand-veroeffentlichen.md, F-49 → F-50,
+verifies_sprint_value: F-50 acceptance-1) und Sprint 18
+(project/sprints/0018-entwurf-freigeben-und-auf-mastodon.md, F-51 → F-52,
+verifies_sprint_value: F-52 acceptance-1), alle status planned. Die Features F-46 bis F-52
+sind draft, bis ihre Konsistenzläufe (feature-consistency-reviewer) gelaufen sind; ihr Feld
+sprint bleibt bis dahin null. Die Wertsätze sind Vorschläge der Planung und vom Betreiber
+noch nicht im Wortlaut bestätigt. Jeder Sprint setzt den Abschluss seines Vorgängers voraus.
+status bleibt proposed, bis ein Feature in_progress geht. -->
 
 ### R-26 — Plant Social Wellen 3b–6: Komfort, Sensoren, KI, Ausbau
 
