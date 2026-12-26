@@ -119,11 +119,12 @@ storage:
 # It is also the upper bound of every EXPORT (REQ-056 §8.3 v1.9, #3140): an
 # export stops with failed/too_large at the smaller of the tenant's storage
 # quota + 10 % and this limit, and ends failed/not_importable when the import's
-# reader would refuse the finished archive (e.g. manifest.json above 1 MiB —
-# the number of files is the second limit beside the size). The export runs in
-# the worker, so TENANT_IMPORT_MAX_UPLOAD_MB and UPLOAD_SPOOL_BUDGET_MB are set
-# on the backend AND the worker from the same expressions
-# (scripts/ci/assert_chart_contracts.sh, #3140 block).
+# reader, record, object or document check (v1.14) would refuse the finished
+# archive (e.g. manifest.json above 1 MiB — the number of files is the second
+# limit beside the size — or a stored row the data model no longer reads). The
+# export runs in the worker, so TENANT_IMPORT_MAX_UPLOAD_MB and
+# UPLOAD_SPOOL_BUDGET_MB are set on the backend AND the worker from the same
+# expressions (scripts/ci/assert_chart_contracts.sh, #3140 block).
 #
 # THE /tmp BUDGET (docs: tenant-export-import.md, "Archivgröße und /tmp").
 # FastAPI spools the upload into the backend's /tmp before the route runs; the
