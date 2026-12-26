@@ -505,7 +505,7 @@ detail: fine
 outcomes: [O-1, O-6]
 target_sprint: 6
 mvp: true
-status: active
+status: done
 ```
 
 Hat es geregnet, obwohl die Prognose trocken war, soll Kamerplanter nicht mehr
