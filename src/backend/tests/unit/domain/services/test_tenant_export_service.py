@@ -881,6 +881,31 @@ class _CatalogueStore(_Store):
         return {key for key in keys if f"{collection}/{key}" in self.rows}
 
 
+class TestAPlantsPhaseMayBeASequenceEntry:
+    """A new plant's ``current_phase_key`` is a ``phase_sequence_entries`` key when its species has a sequence.
+
+    ``PlantInstanceService._resolve_initial_phase_key`` prefers the species' phase sequence and returns the key
+    of its first entry. The reference table named only ``growth_phases`` and ``phase_definitions`` for the field,
+    so the read-back of every such garden failed with ``IMPORT_MISSING_CATALOG_ENTRIES`` (``growth_phases/<key>``).
+    """
+
+    def test_a_phase_the_target_has_as_a_sequence_entry_is_not_missing(self, world, monkeypatch) -> None:
+        store = _CatalogueStore("species/sp-known", "phase_sequence_entries/pse-1")
+        service = world.build(store=store)
+        monkeypatch.setattr(service, "import_archive", _imported)
+
+        finished = _run(service, _archive_bytes(plants=[_plant_row("p1", current_phase_key="pse-1")]))
+
+        assert finished.status == "completed", (finished.failure_reason, finished.failure_entries)
+
+    def test_a_phase_no_catalogue_has_still_refuses(self, world) -> None:
+        store = _CatalogueStore("species/sp-known")
+        finished = _run(world.build(store=store), _archive_bytes(plants=[_plant_row("p1", current_phase_key="gone")]))
+
+        assert finished.failure_reason == "IMPORT_MISSING_CATALOG_ENTRIES"
+        assert finished.failure_entries == ["phase_sequence_entries/gone"]
+
+
 class TestProvenanceReferencesNeverRefuse:
     """#2528: a bed's missing template or substrate does not refuse the archive; a missing species still does."""
 
