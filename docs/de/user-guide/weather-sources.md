@@ -105,8 +105,9 @@ Bei jedem Wert zeigt dir Kamerplanter, wie dieser zustande gekommen ist:
 
 | Kennzeichnung | Bedeutung |
 |---------------|-----------|
-| **Vorhersage** | Ein berechneter Erwartungswert für ein zukünftiges Datum — noch keine Messung. |
-| **Ist-Wert** | Ein tatsächlich gemessener Wert, zum Beispiel von einem Home-Assistant-Sensor — kein Schätzwert. |
+| **Vorhersage** | Ein berechneter Erwartungswert — keine Messung. |
+| **Ist-Wert** | Der aktuell gemessene Wert, zum Beispiel von einem Home-Assistant-Sensor — kein Schätzwert. |
+| **Gemessen** | Ein gemessener Wert eines abgeschlossenen Zeitraums, zum Beispiel die Regenmenge von gestern — kein Schätzwert. |
 | **Reanalyse** | Historische, aus Wettermodellen abgeleitete Daten der Vergangenheit — weder eine Live-Messung noch eine Vorhersage. |
 
 !!! tip "Warum das wichtig ist"
