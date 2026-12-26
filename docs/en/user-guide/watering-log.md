@@ -149,7 +149,7 @@ For beds whose soil has a known storage capacity, Kamerplanter no longer calcula
 - **Filling:** Rain that counts at the location and confirmed watering fill the store. Whatever exceeds the storage capacity is overflow and is lost the same day; it does not lower the demand of later days.
 - **Drawing down:** The plants' evaporation (ET₀ weighted with Kc, see above) empties the store day by day.
 - **When watering demand arises:** Only once **40 %** of the storage capacity is depleted. The recommended demand is then the depletion, that is, the amount of water that fills the store again.
-- **Look-ahead:** Kamerplanter also calculates the next days ahead, **3** by default, based on the weather forecast. This shows you when the watering demand is expected to arise. The operator of your instance sets how many days that is, see [Environment Variables](../reference/environment-variables.md#irrigation-demand-et0).
+- **Look-ahead:** Kamerplanter also calculates the next days ahead, **3** by default, based on the weather forecast. The detail page of your site shows you when the watering demand is expected to arise, see [Reading the Water Balance](locations-substrates.md#reading-the-water-balance). The operator of your instance sets how many days that is, see [Environment Variables](../reference/environment-variables.md#irrigation-demand-et0).
 - **Start:** If there is no earlier state yet, Kamerplanter assumes the soil stands exactly at the watering threshold. The store only becomes full through rain or confirmed watering, never by a calendar rule.
 
 ### Where the storage capacity comes from

@@ -790,6 +790,31 @@ GET /api/v1/t/{tenant_slug}/locations/{key}/frost-warning
 
 ---
 
+## Wasserbilanz eines Standorts <!-- REQ-037 / Issue #3002 -->
+
+Liefert den gespeicherten Gießbedarf eines Standorts je Pflanzdurchlauf und Tag und den Regen des letzten abgeschlossenen Tages. Speist den Abschnitt „Wasserbilanz“ der Standort-Detailseite. Jedes aktive Mandanten-Mitglied (auch die Rolle **Beobachter**) darf lesen; ein unbekannter Standort und der eines anderen Mandanten antworten gleich mit `404`.
+
+```
+GET /api/v1/t/{tenant_slug}/sites/{site_key}/water-balance
+```
+
+**Response (200):** `SiteWaterBalanceResponse`
+
+| Feld | Typ | Bedeutung |
+|------|-----|----------|
+| `timezone` | string | Zeitzone des Standorts (IANA) |
+| `today` | string | Bilanztag, ein UTC-Kalendertag |
+| `runs[]` | Liste | Je Durchlauf mit einer Berechnung von heute: `run_key`, `run_name`, `run_status`, `location_key`, `location_name`, `balance_tier`, `fallback_reason`, `capacity_mm`, `days[]`. Leer ohne Durchlauf oder solange heute nicht gerechnet ist |
+| `balance_tier` | string \| null | `substrate_volume`, `soil_texture`, `site_default` oder `fallback` (kein Speicher) |
+| `fallback_reason` | string \| null | Nur bei `fallback`: `vessel`, `soilless` oder `no_capacity` |
+| `days[]` | Liste | Heute zuerst, dann die Folgetage (`is_lookahead: true`); bei `fallback` nur heute. Je Tag `demand_date`, `et0_mm`, `etc_mm`, `et_method`, `quality`, `rain_inputs[]`, `store_start_mm`, `store_end_mm`, `net_demand_mm`, `recommended_volume_liters`, `computed_at` |
+| `rain_inputs[]` | Liste | `day`, `amount_mm`, `origin` (`measured`, `forecast` oder `gap` = ohne Wetterwert, 0 mm) und `credited` (zählt Regen an diesem Ort) |
+| `previous_day` | Objekt | Der lokale Vortag des Standorts, auch ohne Durchlauf: `day`, `measured_mm`, `measured_source`, `forecast_mm`, `forecast_source`, `forecast_fetched_at` (UTC). Ein fehlender Wert ist `null` |
+
+Der Vorhersagewert des Vortags ist der zuletzt gespeicherte Stand der aktiven Quelle mit der höchsten Priorität; Reanalyse-Daten zählen nicht.
+
+---
+
 ## Live-Sensorwerte eines Standorts, einer Site oder eines Tanks <!-- REQ-005 / Issue #977 -->
 
 Liest die aktuellen Zustände aller Home-Assistant-Sensoren, die an dem jeweiligen Element hängen — ohne dabei etwas zu speichern. Die Endpunkte liegen unter dem mandantenspezifischen Pfad `/api/v1/t/{tenant_slug}/` und erfordern ein gültiges JWT-Token; jedes aktive Mandanten-Mitglied (auch die Rolle **Beobachter**) darf lesen.

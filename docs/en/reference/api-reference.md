@@ -790,6 +790,31 @@ GET /api/v1/t/{tenant_slug}/locations/{key}/frost-warning
 
 ---
 
+## Water Balance of a Site <!-- REQ-037 / Issue #3002 -->
+
+Returns the stored irrigation demand of a site per planting run and day, and the rain of the last completed day. Backs the "Water balance" section of the site detail page. Any active tenant member (including the **Viewer** role) may read; an unknown site and a site of another tenant both answer `404`.
+
+```
+GET /api/v1/t/{tenant_slug}/sites/{site_key}/water-balance
+```
+
+**Response (200):** `SiteWaterBalanceResponse`
+
+| Field | Type | Meaning |
+|------|-----|----------|
+| `timezone` | string | Time zone of the site (IANA) |
+| `today` | string | Balance day, a UTC calendar day |
+| `runs[]` | list | Per run with a computation of today: `run_key`, `run_name`, `run_status`, `location_key`, `location_name`, `balance_tier`, `fallback_reason`, `capacity_mm`, `days[]`. Empty without a run or as long as today is not computed |
+| `balance_tier` | string \| null | `substrate_volume`, `soil_texture`, `site_default` or `fallback` (no store) |
+| `fallback_reason` | string \| null | Only with `fallback`: `vessel`, `soilless` or `no_capacity` |
+| `days[]` | list | Today first, then the following days (`is_lookahead: true`); with `fallback` today only. Per day `demand_date`, `et0_mm`, `etc_mm`, `et_method`, `quality`, `rain_inputs[]`, `store_start_mm`, `store_end_mm`, `net_demand_mm`, `recommended_volume_liters`, `computed_at` |
+| `rain_inputs[]` | list | `day`, `amount_mm`, `origin` (`measured`, `forecast` or `gap` = no weather value, 0 mm) and `credited` (rain counts at this location) |
+| `previous_day` | object | The site's previous local day, also without a run: `day`, `measured_mm`, `measured_source`, `forecast_mm`, `forecast_source`, `forecast_fetched_at` (UTC). A missing value is `null` |
+
+The forecast value of the previous day is the last stored state of the active source with the highest priority; reanalysis data does not count.
+
+---
+
 ## Live Sensor Readings of a Location, Site or Tank <!-- REQ-005 / Issue #977 -->
 
 Reads the current states of every Home Assistant sensor attached to the element — storing nothing in the process. The endpoints live under the tenant-specific path `/api/v1/t/{tenant_slug}/` and require a valid JWT token; any active tenant member (including the **Viewer** role) may read.

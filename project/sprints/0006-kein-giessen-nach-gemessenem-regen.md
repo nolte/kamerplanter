@@ -99,6 +99,12 @@ Betreiberentscheidungen der Runde 10, den Lesarten der Umsetzung und dem, was
 nur durch Lesen belegt ist). Der Sprint bleibt `active`; F-31 startet nur auf
 Anweisung des Betreibers.
 
+**F-31 gestartet und abgeschlossen am 2026-12-26** (Backlog-Lauf). Umgesetzt auf dem Branch `feat/water-balance-widget`, der PR steht
+noch aus; alle sechs Kriterien sind belegt (Abschnitt „Abschluss 2026-12-26“ der
+Feature-Datei, mit den Lesarten der Umsetzung und dem, was nur durch Lesen belegt
+ist oder erst in der CI läuft). Der Sprint bleibt `active`; als Nächstes steht
+F-30.
+
 Umsetzungsreihenfolge: **F-28 → F-36 → F-29 → F-31 → F-30**, seriell. Begründung aus den
 Abhängigkeiten der Feature-Dateien:
 
@@ -282,7 +288,7 @@ Vortags.
 - [F-28](../features/site-rain-sensor.md) — status: done
 - [F-36](../features/species-kc-plant-type-stage.md) — status: done
 - [F-29](../features/soil-water-balance.md) — status: done
-- [F-31](../features/water-balance-widget.md) — status: ready
+- [F-31](../features/water-balance-widget.md) — status: done
 - [F-30](../features/rain-deferred-watering-reminder.md) — status: ready
 
 ## Out of scope
