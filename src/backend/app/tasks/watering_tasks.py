@@ -216,7 +216,7 @@ def _answered_by_deferred_task(
     return False
 
 
-def _find_last_completed_date(task_repo, run_key: str, task_prefix: str):
+def _find_last_completed_date(task_repo: ArangoTaskRepository, run_key: str, task_prefix: str) -> date | None:
     """Find the most recent completed watering date for a run/channel prefix."""
     from datetime import UTC, datetime
 
