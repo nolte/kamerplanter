@@ -19,7 +19,14 @@ from app.common.body_limit import (
     request_body_limit_bytes,
 )
 from app.common.cache_control import API_DEFAULT_CACHE_CONTROL
-from app.common.dependencies import close_connection, get_connection, get_ha_client, get_ha_entity_grant_service
+from app.common.dependencies import (
+    close_connection,
+    get_connection,
+    get_ha_client,
+    get_ha_entity_grant_service,
+    get_soil_hazard_knowledge_source,
+)
+from app.common.dev_flag import warn_if_dev_conveniences_enabled
 from app.common.error_handlers import (
     app_error_handler,
     unhandled_error_handler,
@@ -30,7 +37,13 @@ from app.common.gc_policy import freeze_startup_heap
 from app.common.log_privacy import loggable_path, redact_text_in_flight, register_route_source
 from app.common.middleware import request_id_middleware
 from app.common.rate_limit import rate_limit_exceeded_with_retry_after
-from app.config.constants import MIN_LOG_PSEUDONYM_SALT_LENGTH, MIN_TOMBSTONE_SALT_LENGTH
+from app.config.constants import (
+    DEFAULT_ARANGODB_PASSWORD,
+    DEFAULT_JWT_SECRET_KEY,
+    DEFAULT_TIMESCALEDB_PASSWORD,
+    MIN_LOG_PSEUDONYM_SALT_LENGTH,
+    MIN_TOMBSTONE_SALT_LENGTH,
+)
 from app.config.logging import setup_logging
 from app.config.settings import settings
 from app.data_access.arango.collections import ensure_collections
@@ -82,11 +95,11 @@ def insecure_default_secrets() -> list[str]:
     ``settings`` singleton.
     """
     insecure: list[str] = []
-    if settings.jwt_secret_key == "change-me-in-production-use-openssl-rand-hex-32":
+    if settings.jwt_secret_key == DEFAULT_JWT_SECRET_KEY:
         insecure.append("jwt_secret_key")
-    if settings.arangodb_password == "rootpassword":
+    if settings.arangodb_password == DEFAULT_ARANGODB_PASSWORD:
         insecure.append("arangodb_password")
-    if settings.timescaledb_enabled and settings.timescaledb_password == "changeme":
+    if settings.timescaledb_enabled and settings.timescaledb_password == DEFAULT_TIMESCALEDB_PASSWORD:
         insecure.append("timescaledb_password")
     # INF-S5: OIDC provider-secret encryption key (Fernet). Must be provisioned.
     # A malformed key is as unusable as a missing one (#1859): ``Fernet(key)``
@@ -110,21 +123,55 @@ def insecure_default_secrets() -> list[str]:
     return insecure
 
 
+def enforce_default_secret_gate() -> list[str]:
+    """Refuse to start on default or missing secrets unless explicitly allowed (AP-4, #3239).
+
+    Only ``ALLOW_INSECURE_DEFAULTS`` relaxes the gate — deliberately not
+    ``DEBUG``: a production instance switched to debug logging would otherwise
+    start on the publicly known placeholder ``JWT_SECRET_KEY``, and anyone could
+    forge an access token for any account. With the flag set the start goes on
+    and one warning names the defaulted secrets (never their values).
+
+    Returns:
+        The names of the secrets that are still defaults (empty when none are).
+
+    Raises:
+        SystemExit: A secret is a default and the flag is off. ``SystemExit``, not
+            an ``Exception``, so the server process ends instead of serving.
+    """
+    insecure = insecure_default_secrets()
+    if not insecure:
+        return insecure
+    if settings.allow_insecure_defaults:
+        logger.warning(
+            "insecure_defaults_allowed",
+            fields=insecure,
+            detail="ALLOW_INSECURE_DEFAULTS is set: starting on default or missing secrets; dev and CI only",
+        )
+        return insecure
+    logger.critical("insecure_defaults", fields=insecure)
+    raise SystemExit(
+        f"FATAL: Default secrets detected for: {', '.join(insecure)}. Set proper values via environment "
+        "variables (ALLOW_INSECURE_DEFAULTS=true is for development and CI only)."
+    )
+
+
 def warn_if_console_email_adapter() -> bool:
-    """Warn once when account e-mails go to the console adapter outside debug (#1795).
+    """Warn once when account e-mails go to the console adapter and reach nobody (#1795).
 
     ``EMAIL_ADAPTER`` defaults to ``console`` and the Helm chart sets none, so an
     installation without SMTP sends no verification or password-reset mail at
-    all. The console adapter no longer logs the link outside debug (its token
-    takes over the account), which makes the gap invisible unless it is named
-    here. Deliberately a warning, not a refusal to start: refusing would break
+    all. The console adapter logs the link only under the dev-only
+    ``ALLOW_INSECURE_DEFAULTS`` (its token takes over the account), which makes
+    the gap invisible unless it is named here. ``DEBUG`` neither logs the link nor
+    silences this warning (#3246). Deliberately a warning, not a refusal to start: refusing would break
     every Helm install that has not configured SMTP. Returns whether it warned.
 
     Since #1948 ``REQUIRE_EMAIL_VERIFICATION`` defaults to ``true``, so on such an
     installation a self-registered account cannot sign in until it confirms a
     mail that never arrives. The warning then names the second way out too.
     """
-    if settings.email_adapter != "console" or settings.debug:
+    if settings.email_adapter != "console" or settings.allow_insecure_defaults:
         return False
     detail = "verification and password-reset e-mails are not delivered; set EMAIL_ADAPTER=smtp or resend"
     if settings.require_email_verification:
@@ -176,19 +223,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("startup", app=settings.app_name, version=settings.app_version)
     warn_if_console_email_adapter()
     warn_if_email_channel_without_verification()
+    warn_if_dev_conveniences_enabled()
 
-    # Check for default secrets in production
-    if not settings.debug:
-        _insecure = insecure_default_secrets()
-        if _insecure:
-            msg = (
-                "FATAL: Default secrets detected for: "
-                f"{', '.join(_insecure)}. "
-                "Set proper values via environment variables "
-                "before running in production."
-            )
-            logger.critical("insecure_defaults", fields=_insecure)
-            raise SystemExit(msg)
+    enforce_default_secret_gate()
 
     conn = get_connection()
     db = conn.connect()
@@ -209,6 +246,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     run_pending_migrations(db)
     run_seeds(db)
+
+    # REQ-054 §5.2a (#2888 F-20): the soil-hazard knowledge table is read once per process. Reading it here makes a
+    # corrupt or schema-violating seed file fail the boot (fatal, like a migration) instead of the first request
+    # that shows a bed's soil hazards.
+    get_soil_hazard_knowledge_source().get_table()
 
     if settings.kamerplanter_mode == "light":
         logger.info("light_mode_active")
@@ -422,12 +464,16 @@ def _route_body_ceilings() -> tuple[RouteBodyCeiling, ...]:
     if settings.kamerplanter_mode != "full":
         return ()
     from app.api.v1.tenant_exports.router import TENANT_IMPORT_PATH
+    from app.common.auth import bearer_token_claims_platform_admin
 
     return (
         RouteBodyCeiling(
             method="POST",
             path=TENANT_IMPORT_PATH,
             max_body_bytes=request_body_limit_bytes(settings.tenant_import_max_upload_mb),
+            # SEC-001 (#3140 review): the large ceiling only for a platform admin's access token; a pre-filter,
+            # the route's ``require_platform_admin`` stays the gate.
+            admits=bearer_token_claims_platform_admin,
         ),
     )
 
@@ -504,8 +550,9 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_credentials=True,
     # The garden-plan exports report their scale and an A3 suggestion in headers (REQ-053 WP 5.2); a cross-origin
-    # SPA reads response headers only when they are exposed.
-    expose_headers=["Content-Disposition", "X-Plan-Scale", "X-Plan-Suggested-Paper"],
+    # SPA reads response headers only when they are exposed. ``Retry-After`` tells a refused manual weather fetch
+    # (429) when a new one is possible (REQ-046 §3.6a, #2934); it is not a CORS-safelisted response header.
+    expose_headers=["Content-Disposition", "X-Plan-Scale", "X-Plan-Suggested-Paper", "Retry-After"],
     allow_methods=["*"],
     allow_headers=["*"],
 )

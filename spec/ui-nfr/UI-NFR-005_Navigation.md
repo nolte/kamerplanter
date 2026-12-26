@@ -6,7 +6,7 @@ Kategorie: UI-Verhalten Unterkategorie: Navigation, Routing, URL-Design
 Technologie: React, TypeScript, React Router, Flutter
 Status: Entwurf
 Priorität: Hoch
-Version: 1.3
+Version: 1.6
 Autor: Business Analyst - Agrotech
 Datum: 2026-02-28
 Tags: [navigation, routing, breadcrumb, deep-linking, browser-history, url-design]
@@ -54,6 +54,8 @@ Navigation ist die Grundlage jeder Anwendung. Fehlerhafte oder unvorhersehbare N
 | R-003 | Filter- und Suchparameter SOLLEN in der URL als Query-Parameter abgebildet werden, damit gefilterte Ansichten teilbar sind. | SOLL |
 | R-004 | URLs MÜSSEN stabil sein — Änderungen an der URL-Struktur erfordern Weiterleitungen (301) von alten auf neue URLs. | MUSS |
 
+> **Ausnahme zu R-004 — Tab-Fragmente der Einstellungsseite (F-11, #2935):** Die frühere Einstellungsseite adressierte ihre Tabs über das URL-Fragment (`/settings#<tab>`). Ein Fragment erreicht den Server nicht, eine 301-Weiterleitung ist dafür technisch unmöglich; eine clientseitige Umschlüsselung der alten Tab-Namen hat der Betreiber am 2026-11-17 abgelehnt. Alte Lesezeichen öffnen deshalb `/settings`: auf dem Desktop die erste sichtbare Einstellungsgruppe, auf dem Smartphone die Gruppenliste (Betreiberentscheidung 2026-11-23); alle Links innerhalb der App zeigen auf die neue Form `/settings/<gruppe>#<abschnitt>`. Für Pfade gilt R-018 unverändert: eine unbekannte Gruppe (`/settings/<unbekannt>`) zeigt die 404-Seite.
+
 ### 2.2 Browser-History
 
 | # | Regel | Stufe |
@@ -81,15 +83,22 @@ Navigation ist die Grundlage jeder Anwendung. Fehlerhafte oder unvorhersehbare N
 
 | # | Regel | Stufe |
 |---|-------|-------|
-| R-023 | Auf Viewports ≤ 768px MUSS eine fixierte Bottom-Navigation (`MuiBottomNavigation`) angezeigt werden. Die Desktop-Sidebar MUSS auf diesem Breakpoint ausgeblendet sein. | MUSS |
-| R-024 | Die Bottom-Navigation MUSS erfahrungsstufenabhängig sein (REQ-021): **Einsteiger** 4 Tabs, **Fortgeschritten** 4 Tabs + Overflow-Menü, **Experte** 5 Tabs. | MUSS |
-| R-025 | Einsteiger-Tabs (4): Start (Dashboard), Pflanzen (Instanzen-Liste), Aufgaben (Task-Queue), Einstellungen (Account). | MUSS |
-| R-026 | Experten-Tabs (5): Start, Pflanzen, Aufgaben, Düngung, Mehr (Overflow mit allen weiteren Bereichen). | MUSS |
+| R-023 | Auf Viewports < 768px (unterhalb des Breakpoints `md`) MUSS eine fixierte Bottom-Navigation (`MuiBottomNavigation`) angezeigt werden. Die Desktop-Sidebar MUSS auf diesem Breakpoint ausgeblendet sein. | MUSS |
+| R-024 | Die Bottom-Navigation MUSS für **alle Erfahrungsstufen gleich** sein: vier feste Ziele plus „Mehr“. Sie ist NICHT erfahrungsstufenabhängig (Betreiberentscheidung 2026-11-22, #3018; ersetzt die Stufen-Tabs aus Version 1.3 — siehe Hinweis unter der Tabelle). | MUSS |
+| R-025 | Die vier festen Ziele sind in dieser Reihenfolge: Start (Dashboard), Pflanzen (Instanzen-Liste), Aufgaben (Task-Queue), Kalender. | MUSS |
+| R-026 | Der fünfte Eintrag „Mehr“ MUSS die Seitenleiste als Drawer öffnen. Sie enthält alle weiteren Bereiche in derselben Auswahl wie die Desktop-Sidebar (Erfahrungsstufe und Modul-Sichtbarkeit wirken dort, nicht in der Bottom-Navigation). „Mehr“ ist kein Navigationsziel und wird nicht als aktiver Tab hervorgehoben. | MUSS |
 | R-027 | Touch-Targets in der Bottom-Navigation MÜSSEN mindestens 48×48px betragen, empfohlen 56×48px. | MUSS |
 | R-028 | Die Bottom-Navigation MUSS den aktuell aktiven Tab visuell hervorheben (Icon-Farbe + Label). | MUSS |
 | R-029 | Doppel-Tap auf den aktiven Tab SOLL zum Seitenanfang scrollen (Scroll-to-Top). | SOLL |
 | R-030 | Die Bottom-Navigation DARF NICHT bei Scroll-Down ausgeblendet werden — sie MUSS permanent fixiert bleiben (`position: fixed; bottom: 0`). | MUSS |
 | R-031 | Der Seiteninhalt MUSS ausreichend Bottom-Padding erhalten, damit der letzte Inhalt nicht von der Bottom-Navigation verdeckt wird (mindestens Höhe der Navigation + 8px). | MUSS |
+
+!!! note "Abweichung von Version 1.3 (Betreiberentscheidung 2026-11-22, #3018)"
+    Bis Version 1.3 verlangten R-024 bis R-026 eigene Tabs je Erfahrungsstufe (Einsteiger: Start, Pflanzen, Aufgaben, Einstellungen; Fortgeschritten: vier Tabs plus Overflow; Experte: Start, Pflanzen, Aufgaben, Düngung, Mehr). Der Betreiber hat am 2026-11-22 entschieden, dass die Bottom-Navigation für alle Stufen dieselben vier Ziele plus „Mehr“ zeigt: Die Leiste bleibt beim Wechsel der Stufe an ihrem Platz, und jeder weitere Bereich ist über „Mehr“ erreichbar. Die Einstellungen und die Düngung liegen damit hinter „Mehr“.
+
+!!! note "Beabsichtigt — nicht „reparieren“ (Review #3018)"
+    - Die vier festen Ziele ignorieren Erfahrungsstufe **und** Modul-Sichtbarkeit (R-024, R-026). Ist das Modul eines Ziels ausgeblendet, führt der Tap trotzdem auf die Seite, und dort erscheint der Hinweis zum Wiedereinblenden des Moduls (`ModuleGuard`); das Ziel verschwindet nicht aus der Leiste.
+    - Die Leiste erscheint auf jeder Seite der Hauptoberfläche (R-010), auch im Onboarding-Assistenten. Sie fehlt nur dort, wo die Oberfläche keine Navigation hat: Anmelde- und Registrierungsseiten sowie der Kiosk-Modus, dessen eigene Leiste sie nicht verdoppelt.
 
 ### 2.4 Breadcrumb-Navigation
 
@@ -105,7 +114,7 @@ Navigation ist die Grundlage jeder Anwendung. Fehlerhafte oder unvorhersehbare N
 
 | # | Regel | Stufe |
 |---|-------|-------|
-| R-018 | Ungültige URLs MÜSSEN eine 404-Fehlerseite anzeigen mit Navigation zur Startseite und Suchfunktion. | MUSS |
+| R-018 | Ungültige URLs MÜSSEN eine 404-Fehlerseite anzeigen mit Navigation zur Startseite. Eine Suchfunktion gehört nicht dazu: Die Anwendung hat keine globale Suche (Betreiberentscheidung 2026-11-27, #3150). | MUSS |
 | R-019 | Die 404-Seite MUSS dem Design-System der Anwendung entsprechen (keine generische Browser-Fehlerseite). | MUSS |
 
 ### 2.6 Seitentitel
@@ -154,7 +163,7 @@ Navigation ist die Grundlage jeder Anwendung. Fehlerhafte oder unvorhersehbare N
 <!-- Quelle: Frontend-Design-Review K-001 (Massentauglichkeit 2026-02-28) -->
 ### 3.2 Mobile-Navigation (Bottom-Navigation, R-023 bis R-031)
 
-**Einsteiger-Modus (4 Tabs):**
+**Alle Erfahrungsstufen (4 Ziele + „Mehr“):**
 ```
 ┌──────────────────────────────────────┐
 │  Kamerplanter          Seitentitel   │  ← AppBar (kein Hamburger)
@@ -167,22 +176,10 @@ Navigation ist die Grundlage jeder Anwendung. Fehlerhafte oder unvorhersehbare N
 │                                      │
 │                   padding-bottom: 64px│
 ├──────────────────────────────────────┤
-│  🏠       🌱       ✅       ⚙      │  ← Bottom Navigation (fixiert)
-│  Start   Pflanzen  Aufgaben  Einst.  │
-│  ↑ aktiv                             │
+│  🏠     🌱      ✅      📅     ⋯   │  ← Bottom Navigation (fixiert)
+│  Start Pflanzen Aufg.  Kalender Mehr │
+│  ↑ aktiv                 Mehr → Drawer│
 │       min. 48×48px Touch-Target      │
-└──────────────────────────────────────┘
-```
-
-**Experten-Modus (5 Tabs):**
-```
-┌──────────────────────────────────────┐
-│  Kamerplanter          Seitentitel   │
-├──────────────────────────────────────┤
-│  ...                                 │
-├──────────────────────────────────────┤
-│  🏠     🌱     ✅     🧪     ⋯    │
-│  Start Pflanzen Aufg. Düngung Mehr   │
 └──────────────────────────────────────┘
 ```
 
@@ -193,14 +190,14 @@ Navigation ist die Grundlage jeder Anwendung. Fehlerhafte oder unvorhersehbare N
 │  Logo   Navigation              👤  │
 ├──────────────────────────────────────┤
 │                                      │
-│              🔍                      │
+│              ❓                      │
 │                                      │
 │     Seite nicht gefunden (404)       │
 │                                      │
 │  Die angeforderte Seite existiert    │
 │  nicht oder wurde verschoben.        │
 │                                      │
-│  [ Zur Startseite ]  [ Suche ]       │
+│        [ Zur Startseite ]            │
 │                                      │
 └──────────────────────────────────────┘
 ```
@@ -225,10 +222,10 @@ Navigation ist die Grundlage jeder Anwendung. Fehlerhafte oder unvorhersehbare N
     - [ ] Navigationsstruktur ist konsistent
     - [ ] Alle Navigations-Links rendern native `<a>`-Elemente (Ctrl+Klick, Mittelklick, Rechtsklick → neuer Tab funktionieren)
 - [ ] **Bottom-Navigation (Mobile)**
-    - [ ] Bottom-Navigation ist auf Viewports ≤ 768px sichtbar und fixiert
-    - [ ] Desktop-Sidebar ist auf ≤ 768px ausgeblendet
-    - [ ] Einsteiger: 4 Tabs (Start, Pflanzen, Aufgaben, Einstellungen)
-    - [ ] Experte: 5 Tabs (Start, Pflanzen, Aufgaben, Düngung, Mehr)
+    - [ ] Bottom-Navigation ist auf Viewports < 768px sichtbar und fixiert
+    - [ ] Desktop-Sidebar ist auf < 768px ausgeblendet
+    - [ ] Alle Erfahrungsstufen: dieselben 4 Ziele (Start, Pflanzen, Aufgaben, Kalender) plus „Mehr“
+    - [ ] „Mehr“ öffnet die Seitenleiste als Drawer und ist nie der aktive Tab
     - [ ] Touch-Targets ≥ 48×48px
     - [ ] Aktiver Tab visuell hervorgehoben
     - [ ] Seiteninhalt hat ausreichend Bottom-Padding
@@ -265,8 +262,13 @@ Navigation ist die Grundlage jeder Anwendung. Fehlerhafte oder unvorhersehbare N
 
 **Dokumenten-Ende**
 
-**Version**: 1.3
+**Version**: 1.6
 **Status**: Entwurf
-**Letzte Aktualisierung**: 2026-02-28
+**Letzte Aktualisierung**: 2026-11-27
+**Changelog**:
+- 1.6 (2026-11-27): R-018 verlangt auf der 404-Seite keine Suchfunktion mehr; die Anwendung hat keine globale Suche, und eine Suche nur für die Fehlerseite steht in keinem Verhältnis (Betreiberentscheidung 2026-11-27, #3150). Wireframe in §3.3 angepasst.
+- 1.5 (2026-11-27): Wortlaut korrigiert: R-023 und die Checkliste nennen „< 768px“ statt „≤ 768px“ — der Breakpoint `md` liegt bei 768px, bei genau 768px gilt wie für die Seitenleiste das Desktop-Layout. Hinweis ergänzt, dass die festen Ziele Modul-Sichtbarkeit ignorieren und die Leiste auch im Onboarding erscheint (Review #3018). Inhaltlich keine neue Anforderung.
+- 1.4 (2026-11-26): R-024 bis R-026 auf vier feste Ziele plus „Mehr“ für alle Erfahrungsstufen umgestellt (Betreiberentscheidung 2026-11-22, #3018).
+- 1.3 (2026-02-28): Vorherige Fassung.
 **Review**: Pending
 **Genehmigung**: Pending

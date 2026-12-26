@@ -101,6 +101,7 @@
       "commandQueued": "Device is not directly reachable — the command was queued as a manual task instead.",
       "emergencyStop": "Emergency stop",
       "emergencyConfirm": "All powered devices will be switched off (fire scenario). This action cannot be undone. Continue?",
+      "offlineWarning": "The connection may be down. Switching on and off is locked. The emergency stop stays available; if it cannot reach the server, you see an error message.",
       "emergencyDone": "Emergency stop executed: {{count}} actuator(s) switched off.",
       "emergencyPartialFailure": "Emergency stop partially executed: {{stoppedCount}} actuator(s) switched off, {{failedCount}} actuator(s) could NOT be switched off ({{failedNames}}). Please check and disconnect these devices manually right away.",
       "summary": "{{total}} actuator(s), {{online}} online.",
@@ -693,6 +694,11 @@
         "manualSubmit": "Release"
       }
     },
+    "adminPlatform": {
+      "title": "Platform administration",
+      "intro": "Manage everything here that applies to the whole installation, not just to your garden. Your personal settings stay under \"Settings\".",
+      "back": "Back to platform administration"
+    },
     "privacy": {
       "title": "Privacy & Data Subject Rights",
       "tabsAriaLabel": "Privacy sections",
@@ -759,7 +765,8 @@
       "consentRevokeAria": "Revoke consent “{{label}}”",
       "consentRevokeFailed": "The consent could not be revoked. Please try again.",
       "consentRevokedStatus": "Consent revoked.",
-      "consentPurposeUnnamed": "Processing purpose without a name"
+      "consentPurposeUnnamed": "Processing purpose without a name",
+      "consentOutdatedVersion": "Granted for an earlier version"
     },
     "activities": {
       "title": "Activities",
@@ -865,23 +872,7 @@
       "newPassword": "Set New Password",
       "setNewPassword": "Save Password",
       "passwordResetSuccess": "Password successfully reset",
-      "accountSettings": "Account Settings",
       "privacySettings": "Privacy",
-      "tabProfile": "Profile",
-      "tabSecurity": "Security",
-      "tabSessions": "Sessions",
-      "tabExperience": "Experience",
-      "tabKiosk": "Kiosk mode",
-      "tabConnect": "Connect app",
-      "tabModules": "Modules & Features",
-      "tabPlatform": "Platform Mode",
-      "tabAdmin": "Administration",
-      "tabNotifications": "Notifications",
-      "tabIntegrations": "Integrations",
-      "tabHaPublish": "HA Publishing",
-      "tabStorage": "Storage",
-      "tabWeatherProviders": "Weather Services",
-      "tabAccount": "Account",
       "smartHome": {
         "title": "Smart Home & Sensors",
         "description": "Enable this option if you want to use smart home devices, sensors or actuators with Kamerplanter.",
@@ -1046,7 +1037,6 @@
       "rememberMeTooltip": "Only enable on private devices. Your session will stay active for up to 30 days.",
       "sessionPersistent": "Persistent",
       "sessionTemporary": "Session",
-      "tabApiKeys": "API Keys",
       "timezone": "Timezone",
       "setPassword": "Set Password",
       "setPasswordButton": "Set Password",
@@ -1088,7 +1078,6 @@
       "emailReadOnly": "Your email address cannot be changed here.",
       "unlinkProvider": "Unlink provider",
       "deleteAccountDescription": "Your account is closed immediately; your data is permanently deleted once the deletion period has passed. This action cannot be undone.",
-      "tabDashboard": "Dashboard",
       "stepUpLocked": "Too many failed confirmations. Try again in {{minutes}} minutes.",
       "stepUpCodeUndeliverable": "The confirmation code cannot be delivered by e-mail. Please contact the operator.",
       "stepUpLockedNoMinutes": "Too many failed confirmations. Try again later.",
@@ -1243,11 +1232,13 @@
         "completedNoExpiryInfo": "Ready. You can download the archive now.",
         "expiredInfo": "Expired: the archive was deleted after 72 hours. Request a new export if you need one.",
         "failureReason": {
-          "too_large": "Failed: the archive would be larger than the storage this garden may use.",
+          "too_large": "Failed: the archive would be larger than the export limit – the storage this garden may use (plus 10 %), but at most the size an import of this installation accepts.",
+          "not_importable": "Failed: the import of this installation would refuse the archive, for example because the garden has very many files. The violated limit is shown below; contact your operator.",
           "tenant_not_exportable": "Failed: the garden could not be exported in its current state.",
           "storage_unavailable": "Failed: the file storage was unreachable. Request the export again later.",
           "internal_error": "Failed: an error occurred while creating the archive. Request the export again."
         },
+        "failureDetail": "Limit: {{detail}}",
         "download": "Download",
         "downloadExpired": "This archive has expired and is no longer available. Request a new export if you need one.",
         "downloadFailed": "The archive could not be downloaded: {{reason}}"
@@ -1280,9 +1271,10 @@
       "badge": "Kiosk",
       "home": "Home",
       "exit": "Exit kiosk",
+      "exitHoldHint": "Hold for {{seconds}} seconds to leave",
       "startTitle": "What would you like to do?",
       "actions": {
-        "scanPlant": "Scan plant",
+        "identifyPlant": "Identify plant",
         "logWatering": "Log watering",
         "startRound": "Start round",
         "reportProblem": "Report problem"
@@ -1297,7 +1289,8 @@
       "timeout": {
         "title": "Still there?",
         "countdown": "Returning to the start page in {{seconds}} seconds",
-        "continue": "Keep working"
+        "continue": "Keep working",
+        "unsavedWarning": "Unsaved input will then be discarded."
       },
       "settings": {
         "title": "Kiosk mode",
@@ -1307,7 +1300,16 @@
         "highContrastTitle": "High-contrast display",
         "highContrastDescription": "Pure black-and-white display with very high contrast – usable independently of kiosk mode, for example in direct sunlight on the balcony.",
         "highContrastToggle": "Use high-contrast design",
-        "highContrastKioskHint": "In kiosk mode the high-contrast display is enabled by default."
+        "highContrastKioskHint": "In kiosk mode the high-contrast display is enabled by default.",
+        "turnOff": "Turn off kiosk mode"
+      },
+      "longPress": {
+        "hint": "Hold for {{seconds}} seconds to confirm",
+        "keyboardHint": "With the keyboard, confirm with Enter or Space."
+      },
+      "quickSelect": {
+        "groupLabel": "Quick select for {{field}}",
+        "manual": "Manual"
       }
     },
     "season": {
@@ -1319,13 +1321,13 @@
         "pre_spring": "Spring reactivation: time to uncover, pre-sprout and gradually harden off before moving plants back outside."
       },
       "triggerHelp": {
-        "live": "This assessment is based on real weather data (forecast or sensor) for your site.",
-        "climatological": "Estimated from your site's long-term climate values, without live weather data.",
+        "live": "This assessment is based on the weather forecast for your site.",
+        "climatological": "Estimated from your site's long-term climate values, without a current weather forecast.",
         "calendar": "Rough estimate by season and hemisphere – without site-specific data."
       },
       "trigger": {
         "frostForecast": "Frost in the forecast",
-        "liveTemp": "Based on measured outdoor temperature",
+        "liveTemp": "Based on the forecast minimum temperature",
         "climateEstimate": "Based on long-term climate values",
         "calendar": "Based on the season (calendar)",
         "unknown": "Determined automatically"
@@ -1878,6 +1880,38 @@
       "zehrerMedium": "Medium feeder: moderate nutrient demand (e.g. onions, carrots, lettuce).",
       "zehrerLight": "Light feeder: low nutrient demand (e.g. herbs, legumes)."
     },
+    "irrigation": {
+      "waterBalance": {
+        "title": "Water balance",
+        "description": "Why Kamerplanter advises watering or not: for each planting run, what evaporates today, how much it rained and how much water is missing – plus the next days where the soil stores water.",
+        "loading": "Loading the water balance",
+        "loadError": "The water balance could not be loaded right now.",
+        "emptyTitle": "No water balance for today yet",
+        "empty": "The balance is computed after every weather fetch, in the morning at the latest. The site needs GPS coordinates, weather data and at least one planting run in one of its areas.",
+        "today": "Today, {{date}}",
+        "et0": "Evapotranspiration (ET₀)",
+        "etc": "Crop demand (ETc)",
+        "rain": "Precipitation",
+        "rainOnDay": "Precipitation on {{date}}",
+        "rainNoValue": "no weather value, computed with 0 mm",
+        "rainUnknown": "not recorded",
+        "notCredited": "not credited",
+        "notCreditedHint": "Rain does not count at this place, for example under glass or a roof. The lead can change this on the area.",
+        "store": "Water store at the end of the day",
+        "storeValue": "{{level}} of {{capacity}} mm",
+        "netDemand": "Net irrigation demand",
+        "netDemandValue": "{{mm}} mm · {{liters}} l",
+        "method": "Calculation",
+        "completedRun": "completed",
+        "completedRuns": "Completed runs ({{count}})",
+        "helpTitle": "What do the values mean?",
+        "et0Help": "How much water evaporates from a reference lawn in this weather.",
+        "etcHelp": "How much water your crop needs in this weather – more or less than the lawn, depending on the crop.",
+        "notAdditive": "Do not add up the demand of the following days: each day shows how much water would refill the soil store if nobody waters until then.",
+        "divergenceTitle": "Yesterday turned out differently than forecast",
+        "divergence": "On {{day}}, {{measured}} mm of rain were measured while {{forecast}} mm were forecast (forecast fetched on {{fetchedAt}}, local time of the site). Kamerplanter corrects neither value. If in doubt, check your rain gauge."
+      }
+    },
     "siteDetail": {
       "climate": {
         "title": "Climate at this site",
@@ -1941,6 +1975,15 @@
       "timezone": "Timezone",
       "timezoneHelper": "Determines task timings and sunrise/sunset for this site. Type to search, e.g. for a nearby city.",
       "timezoneNoResults": "No matching timezone found",
+      "soilWater": {
+        "title": "Soil water",
+        "intro": "How much water the soil can hold decides how long rain and watering last. With it, Kamerplanter keeps a soil-water balance over several days for the beds of this site.",
+        "capacityDefault": "Soil water-holding capacity (default)",
+        "capacityDefaultHelper": "Usable field capacity: how much water the soil holds available to plants per decimetre of root depth. Applies to every bed of this site for which neither the substrate nor the soil texture gives a value. Without a value, Kamerplanter calculates the watering demand there as a daily balance without a soil store.",
+        "capacityDefaultEmpty": "No value set",
+        "unit": "mm/dm",
+        "leadOnlyHint": "Only the lead can set or clear this value."
+      },
       "water": {
         "waterConfig": "Water Source",
         "hasRoSystem": "RO system available",
@@ -2018,6 +2061,12 @@
       "useDynamicSunrise": "Dynamic sunrise calculation",
       "frostExposure": "Frost exposure",
       "frostExposureHelper": "Overrides the site's overwintering setting for this location only – e.g. a frost-exposed balcony inside a heated apartment.",
+      "rainExposure": "Rain counts here",
+      "rainExposureHelper": "Whether measured and forecast rain lowers the watering demand of this location. The default follows the site type: rain counts outdoors, not under glass or a roof. Override it for exceptions – e.g. \"No\" for a cold frame outdoors or \"Yes\" for an open balcony without a roof.",
+      "rainExposureInheritKnown": "Site type default ({{siteType}}: {{effect}})",
+      "rainExposureEffectCounts": "rain counts",
+      "rainExposureEffectNotCounted": "rain does not count",
+      "rainExposureLeadOnlyHint": "Only the lead can change this setting.",
       "tank": "Tank",
       "assignedTank": "Assigned Tank",
       "noTank": "No tank assigned",
@@ -2387,7 +2436,28 @@
         "causeHelper": "What did the plant die from? Feeds the failure-cause analysis.",
         "causeExplainer": "On a loss the current growth phase is \"frozen\" so the analysis can tell which phase failures occur in.",
         "irreversibleNote": "The plant will be marked as removed. This cannot be undone afterwards.",
-        "confirmDisabledHint": "Please select a loss cause first."
+        "confirmDisabledHint": "Please select a loss cause first.",
+        "classLabel": "Where did the cause sit?",
+        "classHelperRequired": "Required: did the cause sit on the leaves and shoots, or in the soil? If unsure, choose \"soil\" — the app then warns you when you replant.",
+        "classPrefilled": "Cause class: {{label}} — pre-filled from the cause.",
+        "classRecorded": "Cause class: {{label}}.",
+        "classPickerHelper": "Pre-filled from the cause; change it if you know more.",
+        "wiltQuestion": "Did the plant wilt despite moist soil, or were the vessels in the stem or the roots brown?",
+        "wiltHelper": "A soil-borne disease such as Verticillium wilt can be behind it.",
+        "wiltYes": "Yes",
+        "wiltNo": "No",
+        "wiltYesResult": "Recorded as a soil-borne disease.",
+        "boltingSuggested": "The plant bolted prematurely, so \"Bolting\" is pre-filled.",
+        "pathogenLabel": "Pathogen (optional)",
+        "pathogenNone": "No pathogen named",
+        "pathogenHelper": "Only from the soil-hazard list. This does not add a soil hazard to the bed.",
+        "confirmedLabel": "The pathogen is confirmed",
+        "sourceLabel": "Who confirmed it?",
+        "sourceRequiredHint": "Please choose who confirmed the pathogen.",
+        "classRequiredHint": "Please choose whether the cause sat on the leaves or in the soil.",
+        "optionsLoading": "Loading causes …",
+        "optionsError": "The causes could not be loaded.",
+        "optionsRetry": "Try again"
       },
       "survival": {
         "title": "Survival rate & failure causes",
@@ -3237,6 +3307,7 @@
     },
     "wateringEvents": {
       "title": "Watering Events",
+      "listTitle": "Tank Watering Events",
       "create": "Create Watering Event",
       "wateredAt": "Watered At",
       "applicationMethod": "Application Method",
@@ -3493,6 +3564,12 @@
       "taskStarted": "Task started.",
       "taskCompleted": "Task completed.",
       "taskSkipped": "Task skipped.",
+      "deferredByRain": "Postponed: {{amount}} mm of rain up to {{day}}, rain gauge",
+      "deferredSoilMoist": "Postponed: soil still moist enough",
+      "restoreDeferral": "Bring back",
+      "restoreDeferralFor": "Bring back the postponed task: {{name}}",
+      "restoreDeferralHint": "Puts the task back on its original date. Kamerplanter will not postpone it again today.",
+      "deferralRestored": "Task brought back. It is due on its original date again.",
       "deleteNotSupported": "Deletion is not supported for tasks.",
       "generateReminders": "Generate reminders",
       "careRemindersGenerated": "{{count}} care task(s) created.",
@@ -4132,9 +4209,12 @@
       "empty": "No notifications",
       "loadMore": "Load more",
       "justNow": "Just now",
-      "minutesAgo": "{{count}} min ago",
-      "hoursAgo": "{{count}} hr ago",
-      "daysAgo": "{{count}} days ago",
+      "minutesAgo_one": "{{count}} min ago",
+      "minutesAgo_other": "{{count}} min ago",
+      "hoursAgo_one": "{{count}} hr ago",
+      "hoursAgo_other": "{{count}} hr ago",
+      "daysAgo_one": "{{count}} day ago",
+      "daysAgo_other": "{{count}} days ago",
       "settings": {
         "title": "Notifications",
         "channels": "Channels",
@@ -4850,7 +4930,8 @@
         "precipitation_entity": "Precipitation (mm)",
         "wind_speed_entity": "Wind speed",
         "wind_gust_entity": "Wind gusts",
-        "pressure_entity": "Air pressure"
+        "pressure_entity": "Air pressure",
+        "precipitation_yesterday_entity": "Rain yesterday (mm)"
       },
       "moveUp": "Increase priority",
       "moveDown": "Decrease priority",
@@ -4866,7 +4947,17 @@
       "readOnlyHint": "The weather sources of this location are chosen by your garden's lead. Here you can see which sources are used, in which order.",
       "readOnlyEmpty": "No weather source is set up for this location yet. Your garden's lead can add one.",
       "gpsRequiredHint": "Weather sources can be configured for this location once GPS coordinates are stored.",
-      "haEntitiesTechnicalOnly": "Only members with the “Technical” scope can pick Home Assistant entities. Ask someone with that scope to set up the source – an existing source stays unchanged."
+      "haEntitiesTechnicalOnly": "Only members with the “Technical” scope can pick Home Assistant entities. Ask someone with that scope to set up the source – an existing source stays unchanged.",
+      "rainHelperHint": "\"Precipitation\" is the rain total of the current day: a helper in Home Assistant with the unit mm (or l/m²) that resets at midnight. \"Rain yesterday\" is optional and holds the total of the closed previous day; Kamerplanter reads it in the morning. If the helper reports no unit, its value counts as millimetres; if it reports another unit, no measurement is read.",
+      "yesterdayNeedsToday": "\"Rain yesterday\" can only be mapped together with \"Precipitation\".",
+      "hint": {
+        "unit_not_determinable": "The unit of \"{{field}}\" could not be checked because Home Assistant is not answering or does not know the helper. The mapping is saved. If the helper later reports mm, l/m² or no unit, its value is read as millimetres; if it reports another unit, no measurement is read.",
+        "unit_missing_counts_as_millimetre": "\"{{field}}\" reports no unit in Home Assistant. The mapping is saved and its value counts as millimetres – check that the helper really delivers a rain total in mm.",
+        "device_class_not_precipitation": "\"{{field}}\" does not have the device_class \"precipitation\" in Home Assistant. The mapping is saved – check that the helper really delivers a rain total in millimetres."
+      },
+      "hintsTitle": "Notes on the rain measurement",
+      "grantMissing": "Grant missing",
+      "grantMissingHint": "At least one Home Assistant entity of this source is not released for this garden. The mapping is kept but has no effect. Ask the platform admin to release it – it then takes effect without mapping it again."
     },
     "weatherProviders": {
       "title": "Weather Services",
@@ -4890,14 +4981,60 @@
       "globalKeyUnset": "No key",
       "toggleKeyVisibility": "Toggle key visibility",
       "fetchTitle": "Fetch settings",
-      "fetchDesc": "Timeout for weather requests and the preferred default public source.",
-      "fetchTimeout": "Timeout",
-      "fetchTimeoutHelper": "Maximum wait per weather request in seconds (1–120).",
+      "fetchDesc": "How often Kamerplanter fetches the weather data of all sites, how long it waits for a weather service at most, and which public source it suggests.",
+      "fetchInterval": "Fetch interval",
+      "fetchIntervalHelper": "Hours between two fetches of the weather data of all sites (6–168). Shorter than 6 hours is not possible; this spares the weather services’ quota.",
+      "fetchIntervalError": "Enter a whole number from {{min}} to {{max}} hours.",
+      "fetchIntervalUnit": "h",
+      "fetchTimeout": "Timeout per request",
+      "fetchTimeoutHelper": "How long Kamerplanter waits at most for one weather service to answer, in seconds (1–120). How often data is fetched is set by the fetch interval, not by this field.",
+      "fetchTimeoutError": "Enter a whole number from {{min}} to {{max}} seconds.",
       "defaultSource": "Default source",
       "defaultSourceHelper": "Preferred public weather source when a location does not define its own order.",
       "saveSuccess": "Weather services saved.",
       "saveError": "The weather services could not be saved.",
-      "loadError": "The weather services could not be loaded."
+      "loadError": "The weather services could not be loaded.",
+      "fetchStatus": {
+        "title": "Fetch status",
+        "refresh": "Refresh fetch status",
+        "loadError": "The fetch status could not be loaded.",
+        "lastSuccess": "Last successful fetch",
+        "lastSuccessNone": "No successful fetch yet",
+        "lastSuccessDetail": "{{time}} ({{trigger}}), {{written}} of {{sites}} sites updated",
+        "nextScheduled": "Next scheduled fetch",
+        "nextScheduledDisabled": "None, the weather fetch is switched off on this installation.",
+        "interval": "Effective fetch interval",
+        "intervalValue": "every {{hours}} hours",
+        "lastFailed": "The last attempt at {{time}} failed: {{failed}} of {{sites}} sites with an error.",
+        "triggerManual": "manual",
+        "triggerScheduled": "scheduled"
+      },
+      "fetchNow": {
+        "button": "Fetch now",
+        "helper": "Fetches the weather data of all sites right away. Afterwards Kamerplanter recalculates the frost early warning and the irrigation demand.",
+        "reasonLoading": "Loading the fetch status …",
+        "reasonRunning": "A fetch is running. Wait until it has finished.",
+        "reasonUnknown": "Whether a fetch is running cannot be checked right now. Refresh the fetch status in a few minutes.",
+        "progressLabel": "Weather fetch progress",
+        "starting": "Starting the fetch …",
+        "running": "Fetch running. Kamerplanter is fetching the weather data of all sites; this can take a few minutes.",
+        "successTitle": "Fetch finished",
+        "successDetail": "{{written}} of {{sites}} sites have new weather data, {{forecasts}} forecast days stored.",
+        "successNoSites": "There is no site with GPS coordinates and a weather source, so there was nothing to fetch.",
+        "successFailedSites": "Sites with an error: {{failed}}. They are retried with the next fetch.",
+        "failedTitle": "Fetch failed",
+        "failedDetail": "No site received weather data ({{failed}} of {{sites}} with an error). Kamerplanter retries with the next scheduled fetch; the fetch status shows when that is.",
+        "failedAborted": "The fetch was aborted by an internal error. Kamerplanter retries with the next scheduled fetch; the fetch status shows when that is.",
+        "originScheduledInstead": "A scheduled fetch started just before yours, so no fetch of your own ran; this is the result of the scheduled one.",
+        "originAlreadyRunning": "A fetch was already running, so no further one was started. This is its result.",
+        "timedOut": "The fetch takes longer than usual and keeps running in the background. The result appears in the fetch status once it has finished.",
+        "refusedTitle": "Fetch not started",
+        "cooldown": "After a manual fetch you have to wait 10 minutes. A new fetch is possible from {{time}}.",
+        "cooldownUnknown": "After a manual fetch you have to wait 10 minutes. Try again in a few minutes.",
+        "disabled": "The weather fetch is switched off on this installation (environment variable WEATHER_ENABLED). While it is off, there are neither scheduled nor manual fetches.",
+        "unavailable": "The fetch cannot be started right now because a background service is unreachable. Try again in a few minutes.",
+        "error": "The fetch could not be started. Check your connection and try again."
+      }
     },
     "plantDiary": {
       "tabTitle": "Diary",
@@ -5110,7 +5247,7 @@
       "intro": "A plan sets an organization's quotas: how many members and service accounts, how much storage, how many photos per plant and how many AI calls a day. Every organization has exactly one plan; new organizations get the default plan. Organizations cannot choose their plan themselves – you assign it on the organization's page.",
       "valueLegend": "How to read the values: an empty value (“same as instance setting”) follows the installation's environment variable. “Unlimited” and “budget off” stand for the value 0 – it lifts the limit and never means “nothing allowed”. A lower limit removes nothing; only the next creation is refused.",
       "add": "Create plan",
-      "back": "Back to the platform settings",
+      "back": "Back to platform administration",
       "emptyTitle": "No plans yet",
       "emptyDescription": "Create a plan to give organizations other quotas than the instance settings.",
       "navCardTitle": "Plans and quotas",
@@ -5243,10 +5380,10 @@
     },
     "tenantImports": {
       "title": "Import a garden",
-      "back": "Back to the platform settings",
+      "back": "Back to platform administration",
       "intro": "Bring the archive of a garden export back as a new garden — from this or another installation. An import never merges into an existing garden: every record gets a new id, and the new garden only becomes reachable once its last record is written.",
-      "rules": "How members are taken over: only the people you map to an existing account below become members of the new garden — with the role and additional permissions you set, never those in the archive. Unmapped members are dropped; their entries (e.g. \"created by\") are anonymised.",
-      "resumed": "You signed in again. Choose the archive and the mapping once more and start the import within five minutes — the confirmation only holds for exactly this file.",
+      "rules": "How members are taken over: after the check, the preview lists the archive's members. Only the people you map there to an existing account become members of the new garden — with the role and additional permissions you confirm at the start; the archive's values are only pre-selected. Unmapped members are dropped; their entries (e.g. \"created by\") are pseudonymised.",
+      "resumed": "You signed in again. Choose the archive once more and upload it within five minutes — the confirmation only holds for exactly this file.",
       "archive": {
         "title": "Archive",
         "description": "Choose the ZIP file a garden export produced (format kamerplanter-tenant-export/1). Do not change the file: checksums and signature are checked on import.",
@@ -5265,42 +5402,42 @@
       },
       "members": {
         "title": "Map members",
-        "description": "For every member you want to take over, enter their key from the archive (field user_key in members.jsonl) and the e-mail address of an existing, active account of this installation. Each account may appear only once.",
-        "ownerHint": "The owner of the new garden is a mapped account with the management permission — without one it is you until you hand over the responsibility.",
-        "empty": "No mapping yet. Without a mapping the garden is created without its former members.",
-        "rowTitle": "Member {{number}}",
-        "add": "Map a member",
-        "remove": "Remove mapping {{number}}"
+        "description": "For every member you want to take over, enter the e-mail address of an existing, active account of this installation. Role and additional permissions are pre-selected from the archive; only what you confirm at the start is granted. Each account may appear only once.",
+        "ownerHint": "The owner of the new garden is a mapped account with the lead role and the management permission — without one it is you until you hand over the responsibility.",
+        "empty": "The archive holds no members. The garden is created without former members, and you become its owner.",
+        "noDisplayName": "Member without a display name",
+        "previous": "Previously: {{role}}",
+        "archiveKey": "Key in the archive: {{key}}",
+        "mapped": "Will be taken over",
+        "pseudonymised": "Will be pseudonymised"
       },
       "form": {
         "plan": "Plan",
         "planDefault": "The installation's default plan",
         "planIsDefault": "{{name}} (default)",
-        "planHelper": "The archive must fit this plan's quotas (members, storage, photos per plant), or the server refuses the import.",
+        "planHelper": "The server checks the number of members at the start, storage and photos per plant afterwards in the background. If something does not fit, no garden is created and you can start again with another plan.",
         "planLoadFailed": "The plans could not be loaded; the import then uses the default plan.",
-        "archiveKey": "Key in the archive",
-        "archiveKeyHelper": "The member's user_key from members.jsonl",
-        "archiveKeyTooLong": "The key is too long (at most 256 characters).",
-        "archiveKeyDuplicate": "This key is already mapped.",
-        "email": "E-mail address of the account",
-        "emailHelper": "An existing, active account of this installation",
+        "emailHelper": "An existing, active account of this installation. Leave empty if the member is not taken over — their entries are then pseudonymised.",
         "emailInvalid": "Enter a valid e-mail address.",
         "role": "Role in the new garden",
         "managementHelper": "May manage the garden's members, settings and export.",
         "technicalHelper": "May set up integrations such as Home Assistant and service accounts.",
-        "memberRefused": "The server could not resolve this mapping — check the key, the address and the role.",
-        "tooManyMembers": "At most {{max}} members can be mapped."
+        "tooManyMembers": "At most {{max}} members can be mapped.",
+        "emailFor": "E-mail for {{name}}",
+        "emailDuplicate": "This account is already mapped to another member.",
+        "roleHelper": "Pre-selected from the archive — what you confirm here is granted.",
+        "memberRefusedAtStart": "There is no active account with this address, the account is mapped twice, or the role or permission is invalid."
       },
-      "startHint": "When you start, you confirm the import with your password (or a code or a fresh sign-in). The server checks the whole archive and the quotas before it writes anything.",
+      "uploadHint": "When you upload, you confirm with your password (or a code or a fresh sign-in). The server then checks the archive in the background; no garden is created yet. Once the check is done, the preview with origin and members appears above, and you start the import from there.",
+      "upload": "Upload and check",
       "start": "Start import",
-      "dialogTitle": "Import the garden?",
-      "dialogDescription_one": "The archive \"{{file}}\" ({{size}}) is uploaded and brought in as a new garden with {{count}} mapped member. The confirmation only holds for exactly this file.",
-      "dialogDescription_other": "The archive \"{{file}}\" ({{size}}) is uploaded and brought in as a new garden with {{count}} mapped members. The confirmation only holds for exactly this file.",
-      "dialogConfirm": "Import",
+      "dialogTitle": "Upload the archive?",
+      "dialogDescription": "The archive \"{{file}}\" ({{size}}) is uploaded and checked in the background; a garden is only created when you start the import afterwards. Your confirmation holds for one hour and only for exactly this file.",
+      "dialogConfirm": "Upload",
       "uploadProgress": "Uploaded: {{percent}} %",
       "uploadProgressLabel": "Upload progress",
-      "verifying": "The server is checking the archive. For a large archive this can take a few minutes.",
-      "accepted": "Import accepted. Its progress appears above.",
+      "verifying": "The server is taking the archive in. It is checked afterwards in the background; the status card shows how far it got.",
+      "accepted": "Archive uploaded. It is being checked now; the preview appears above.",
       "refusalTitle": "Import refused — nothing was written",
       "refusal": {
         "IMPORT_FORMAT_UNSUPPORTED": "The archive has an unknown format, is damaged, comes from a newer installation or contains records that do not belong to the exported garden. Check that you chose the unchanged ZIP file of an export, and update this installation if the archive comes from a newer one.",
@@ -5308,7 +5445,7 @@
         "IMPORT_UNDECLARED_REFERENCE": "The archive contains references this installation does not know. It usually comes from another program version — update this installation and try again.",
         "IMPORT_MISSING_CATALOG_ENTRIES": "The archive points at catalogue entries (e.g. species or cultivars) this installation does not have. Create the entries listed below or import the catalogue, then try again.",
         "IMPORT_MEMBER_NOT_FOUND": "At least one member mapping does not fit: the key belongs to no member of the archive, the e-mail address to no active account, an account is mapped twice or the role is invalid. The affected rows are marked.",
-        "MEMBER_LIMIT_REACHED": "The chosen plan admits fewer members than you map (the owner counts too). Choose a plan with more members or map fewer members.",
+        "MEMBER_LIMIT_REACHED": "The chosen plan admits fewer members than you map (the owner counts too). Choose a plan with more members or map fewer members, then start again.",
         "STORAGE_QUOTA_EXCEEDED": "The archive's attachments need more storage than the chosen plan allows. Choose a plan with more storage.",
         "PHOTO_QUOTA_EXCEEDED": "At least one plant in the archive has more gallery photos than the chosen plan allows per plant. Choose a plan with a higher photo limit.",
         "PAYLOAD_TOO_LARGE": "The archive is larger than the limit the server accepts for imports ({{limit}} MB, setting TENANT_IMPORT_MAX_UPLOAD_MB). Ask your operator to raise the limit.",
@@ -5316,7 +5453,11 @@
         "tooLargeNoLimit": "The server or a proxy in front of it refused the archive as too large (HTTP 413). Ask your operator to raise the upload limits (TENANT_IMPORT_MAX_UPLOAD_MB, STORAGE_MAX_FILE_SIZE_MB and the ingress limit).",
         "UPLOAD_CAPACITY_EXHAUSTED": "Too many uploads are running at the same time. Try again in a few minutes.",
         "RATE_LIMIT_EXCEEDED": "You requested too many imports in a short time. Wait a while, then try again.",
-        "VALIDATION_ERROR": "The server refused the request: the plan does not exist (any more), the mapping is invalid or the installation has no object storage for the archive. Check your entries. (Server message: {{message}})",
+        "VALIDATION_ERROR": "The server refused the request: the plan does not exist (any more), or the installation has no object storage for the archive. Check your entries. (Server message: {{message}})",
+        "IMPORT_NOT_STARTABLE": "This import is not (or no longer) waiting for its start: it was started already, it is completed, or its pre-check expired and the archive was deleted. The current state is shown above; upload the archive again if needed.",
+        "IMPORT_CONFIRMATION_REQUIRED": "Your confirmation of this archive is missing or older than one hour. Confirm the archive again, then you can start.",
+        "IMPORT_DISPATCH_FAILED": "The server could not hand the import to the background job just now. Nothing was created, and the import waits for its start again — try again in a few minutes.",
+        "IMPORT_STORAGE": "The object storage did not accept the archive just now. Nothing was taken over and no import was created — upload the archive again in a few minutes.",
         "NETWORK": "The upload stopped before the server answered (connection lost or timed out). Check your connection and try again.",
         "UNKNOWN": "The import was refused ({{code}}). Server message: {{message}}"
       },
@@ -5324,14 +5465,17 @@
         "IMPORT_FORMAT_UNSUPPORTED": "While reading it, the archive turned out to be invalid (format, migration level or foreign records). Nothing was taken over.",
         "IMPORT_CHECKSUM_MISMATCH": "The checksums of the stored archive did not match. Nothing was taken over; upload the archive again.",
         "IMPORT_UNDECLARED_REFERENCE": "The archive contained references this installation does not know. Nothing was taken over.",
-        "IMPORT_MISSING_CATALOG_ENTRIES": "Catalogue entries the archive points at are missing now (listed below). Nothing was taken over.",
-        "IMPORT_MEMBER_NOT_FOUND": "A mapped account was no longer active or no longer unique during the import. Nothing was taken over.",
+        "IMPORT_MISSING_CATALOG_ENTRIES": "The archive points at catalogue entries this installation does not have (listed below). Nothing was taken over; create the entries and upload the archive again.",
+        "IMPORT_MEMBER_NOT_FOUND": "A mapped account was no longer active during the import, or a mapping names a key that is no member of the archive (listed below). Nothing was taken over; correct the mapping.",
+        "IMPORT_DOCUMENT_INVALID": "Records of the archive do not match this installation's data model, or the details of the garden itself (name, short name, description, settings) are missing or have the wrong type. Listed below for each affected record: area (collection), key and field; the refused value is not shown. Nothing was taken over. Usually the archive was edited by hand or is damaged; it may also come from an older version or carry data that was already invalid at the source — export the garden again and import the unchanged ZIP file.",
         "MEMBER_LIMIT_REACHED": "During the import the plan admitted fewer members than were mapped. Nothing was taken over.",
         "STORAGE_QUOTA_EXCEEDED": "During the import the plan allowed less storage than the attachments need. Nothing was taken over.",
         "PHOTO_QUOTA_EXCEEDED": "During the import the plan allowed fewer photos per plant than the archive holds. Nothing was taken over.",
         "IMPORT_STORAGE": "The uploaded archive could no longer be read from object storage. Nothing was taken over; try again.",
-        "IMPORT_ABANDONED": "The import stopped reporting for too long and was ended; whatever it had written was removed.",
+        "IMPORT_ABANDONED": "The import was ended because nothing happened for six hours — a running import or a pre-check stopped reporting. Whatever it had written was removed and the uploaded archive deleted. Upload the archive again.",
         "IMPORT_FAILED": "The import failed part-way; everything it had written was removed again. Try again or check the server log.",
+        "IMPORT_DISPATCH_FAILED": "The start could not be handed to a background job. Nothing was created; start the import again.",
+        "FORBIDDEN": "Whoever started the import is no longer an active platform admin. Nothing was created; confirm the archive yourself and start the import again.",
         "UNKNOWN": "The import failed ({{code}})."
       },
       "status": {
@@ -5341,13 +5485,17 @@
         "loadFailed": "The state of the import could not be loaded.",
         "progressLabel": "Import running",
         "activeInfo": {
-          "pending": "The import is waiting for a background job to pick it up.",
-          "validating": "The archive is being checked completely once more.",
+          "pending": "The archive is waiting for a background job to check it. No garden is created yet.",
+          "validating": "The archive is being checked completely. If a fault turns up, the pre-check ends here without anything being created.",
+          "queued": "The import has been started and is waiting for a background job to pick it up.",
           "running": "The records are being written. The new garden becomes reachable afterwards."
         },
         "verified": "Signed by this installation",
         "unverified": "Not verified",
         "unverifiedHint": "The archive carries no valid signature of this installation — it comes from another installation, is unsigned or was changed. It is imported anyway; check the new garden afterwards.",
+        "verificationPending": "Signature not checked yet",
+        "verificationSkipped": "Signature not checked",
+        "origin": "Origin: {{name}} (short name {{slug}})",
         "plan": "Plan: {{plan}}",
         "requestedAt": "Requested on {{date}}",
         "completedAt": "completed on {{date}}",
@@ -5358,8 +5506,65 @@
         "failedTitle": "Import failed",
         "cleanupPendingTitle": "Import failed — clean-up pending",
         "cleanupPendingInfo": "Part of the garden could not be removed right away. It stays unreachable for everyone and is deleted by the hourly clean-up job.",
+        "lastRunFailedTitle": "The last start failed — no garden was created",
+        "lastRunFailedInfo": "The uploaded archive is still there. Adjust the mapping or the plan below and start the import again, without uploading the archive again.",
+        "failureEntriesTitle_one": "Affected entry:",
+        "failureEntriesTitle_other": "Affected entries ({{count}}):",
         "reportTitle": "Records written per collection",
-        "dismiss": "Hide"
+        "dismiss": "Hide",
+        "phase": "Now: {{phase}}",
+        "expiredTitle": "Pre-check expired",
+        "expiredInfo": "Nobody started the import within 24 hours of the upload. The uploaded archive and the member list are deleted; no garden was created. Upload the archive again if you want to import it."
+      },
+      "preflight": {
+        "title": "Preview and start",
+        "intro": "The check is done. No garden has been created yet — it is only created when you start the import.",
+        "memberCount_one": "The archive holds {{count}} member.",
+        "memberCount_other": "The archive holds {{count}} members.",
+        "confirmNeeded": "You only see the members' names once you have confirmed this archive yourself. Your confirmation holds for one hour and only for you; then you map the members and start the import.",
+        "confirmOpen": "Confirm archive",
+        "confirmTitle": "Confirm the archive",
+        "confirmDescription": "Confirm the archive \"{{origin}}\" with your password, an e-mailed code or a fresh sign-in. You then see the members for one hour and can start the import. The confirmation holds only for you and only for this archive.",
+        "confirmExpired": "Your confirmation of this archive has expired — it holds for one hour. If you confirm here with your password or a code, the import starts with your entries afterwards.",
+        "confirmLeavesPage": "If you confirm by signing in again at your identity provider, you leave this page: your mapping is not saved, the import does not start by itself, and you enter the e-mail addresses again afterwards.",
+        "confirmResumed": "You signed in again. Confirm the archive now. Your mapping was not saved when you left the page — enter the e-mail addresses again afterwards and start the import.",
+        "confirmButton": "Confirm",
+        "confirmedUntil": "Your confirmation holds until {{date}}. Until then you start the import without confirming again.",
+        "summary_one": "Taken over: {{mapped}} of {{count}} member, pseudonymised: {{pseudonymised}}.",
+        "summary_other": "Taken over: {{mapped}} of {{count}} members, pseudonymised: {{pseudonymised}}.",
+        "startHint": "At the start the server checks your confirmation, the mapping, the plan and the number of members, then storage and photos in the background. If something fails, no garden is created and you can start again.",
+        "refusalTitle": "Start refused — no garden was created",
+        "started": "Import started. Its progress appears above.",
+        "dismissTitle": "Hide the import?",
+        "dismissMessage": "Your mapping has not been started and is lost when you hide the import. The import itself stays on the server.",
+        "dismissConfirm": "Hide"
+      },
+      "list": {
+        "title": "Previous pre-checks and imports",
+        "intro": "Every uploaded archive is listed here with its source, target garden, the admins involved, its state and its failure — you only see the names of the archive's members in the preview above, after your own confirmation. A pre-checked archive stays startable for 24 hours from its upload; after that it is deleted and the entry shows as expired. Every entry disappears 30 days after it ended. Refused uploads (missing role, too large, failed confirmation) are not listed here, only in the security log.",
+        "date": "Uploaded",
+        "source": "Source",
+        "target": "Target garden",
+        "admins": "Admins",
+        "status": "State",
+        "failure": "Failure",
+        "actions": "Actions",
+        "uploadedBy": "Uploaded by {{name}}",
+        "startedBy": "Started by {{name}}",
+        "adminUnknown": "unknown account",
+        "phase": {
+          "validating": "Phase: checking the archive",
+          "writing": "Phase: writing records",
+          "readings": "Phase: readings"
+        },
+        "lastRun": "Failure of the last start",
+        "moreEntries_one": "+{{count}} more entry",
+        "moreEntries_other": "+{{count}} more entries",
+        "open": "Open",
+        "openLabel": "Open the import of {{date}}",
+        "empty": "No pre-checks or imports yet.",
+        "more": "Load older entries",
+        "loadFailed": "The list of imports could not be loaded."
       },
       "navCardTitle": "Import a garden",
       "navCardDescription": "Bring the archive of a garden export back as a new garden and map its members to existing accounts.",
@@ -6973,7 +7178,9 @@
               "not_found": "not found",
               "not_in_site": "belongs to another site",
               "always_dropped": "links to devices are never carried over",
-              "outside_file": "is not in the file and may not be resolved here"
+              "outside_file": "is not in the file and may not be resolved here",
+              "container": "a planter, tent, shelf or container group carries no soil hazards",
+              "not_a_bed": "a location without a bed type only takes juglone"
             }
           },
           "mode": "How should the backup be restored?",
@@ -7667,6 +7874,9 @@
         "ecHelper": "Shows how many dissolved nutrient salts the soil holds.",
         "humus": "Humus content",
         "humusHelper": "Share of organic matter in percent.",
+        "substrateReplacedOn": "Substrate renewed on",
+        "substrateReplacedOnHelper": "The day you replaced the soil of the bed (not just topped it up). Soil hazards such as clubroot confirmed before this day no longer warn – the pathogen left with the old soil. Juglone (walnut) is not lifted by this date: the tree keeps releasing it into the new soil through its roots. Leave empty if the soil was never replaced.",
+        "substrateReplacedOnFuture": "The day cannot lie in the future.",
         "notes": "Notes",
         "saved": "Soil profile saved.",
         "rotation": {
@@ -7949,6 +8159,7 @@
           "back": "Back",
           "submit": "Complete {{count}} tasks",
           "partial": "{{done}} completed, {{failed}} could not be completed.",
+          "undoPartial": "{{done}} reopened, {{failed}} could not be undone.",
           "findFailed": "Some beds could not be read; the tasks of the others are listed.",
           "findFailedAll": "The tasks could not be read. Try again in a moment.",
           "findFailedNone": "No open {{category}} tasks were found on the beds that could be read; other beds could not be read.",
@@ -8312,9 +8523,32 @@
           },
           "pestRisk": "High pest risk with the family {{family}}, which stood here recently.",
           "pestRiskUnnamed": "High pest risk with a family that stood here recently.",
-          "replantAfterDisease": "The plant you are replacing here died from a disease this year. If the pathogen sits in the soil, the new plant of the same family can fail the same way. Replace the soil or choose another family. If you still want the same family, note the reason briefly.",
-          "replantAfterPest": "The plant you are replacing here died from pests this year. If the pests live in the soil, the new plant of the same family can fail the same way. Replace the soil or choose another family. If you still want the same family, note the reason briefly.",
-          "replantCauseUnknown": "Note: the plant you are replacing here died this year; the cause is not recorded. If it was the soil, the new plant of the same family can fail the same way. You can still plant; when in doubt, fresh soil or another family helps.",
+          "replantAfterDisease": "The plant you are replacing here died from a disease this season. If the pathogen sits in the soil, the new plant of the same family can fail the same way. Replace the soil or choose another family. If you still want the same family, note the reason briefly.",
+          "replantAfterPest": "The plant you are replacing here died from pests this season. If the pests live in the soil, the new plant of the same family can fail the same way. Replace the soil or choose another family. If you still want the same family, note the reason briefly.",
+          "replantCauseUnknown": "Note: the plant you are replacing here died this season; the cause is not recorded. If it was the soil, the new plant of the same family can fail the same way. You can still plant; when in doubt, fresh soil or another family helps.",
+          "replantFoliarDisease": "Note: the plant you are replacing here died from a leaf disease. The pathogen sits in its leaves, not in the soil. Take its remains out of the bed and keep them off the garden compost – only hot composting kills it reliably. You can plant without a reason.",
+          "replantSoilBorneDisease": "The plant you are replacing here died from a soil-borne disease, and the pathogen is not confirmed. The new plant of the same family can fail the same way. Replace the soil or choose another family. If you still want the same family, note the reason briefly.",
+          "replantSoilBornePest": "The plant you are replacing here died from pests in the soil (at the roots, for example), and the cause is not confirmed. The new plant of the same family can fail the same way. Replace the soil or choose another family. If you still want the same family, note the reason briefly.",
+          "notApplicableSoilStill": "The crop rotation check is off for this bed. Soil hazards still apply, because they belong to the soil, not to the rotation:",
+          "soilHazard": {
+            "unnamed": "A soil pathogen",
+            "hostUnnamed": "this plant",
+            "whereBed": "in this bed",
+            "whereAbove": "at “{{name}}” above this bed",
+            "host": {
+              "family": "family {{name}}",
+              "genus": "genus {{name}}",
+              "species": "species {{name}}"
+            },
+            "pause": "{{hazard}} was confirmed {{where}} on {{confirmed}}, and this plant is a host ({{host}}). The pathogen survives in the soil: expert sources advise keeping host plants out of this bed until {{year}}. Better choose another bed or renew the substrate. If you still want to plant, note the reason briefly.",
+            "noEvidencedPause": "{{hazard}} was confirmed {{where}} on {{confirmed}}, and this plant is a host ({{host}}). How long to pause with host plants is not reliably known – the pathogen can survive in the soil for a long time. Better choose another bed or renew the substrate. If you still want to plant, note the reason briefly.",
+            "residualUntil": "Note: {{hazard}} was confirmed {{where}} on {{confirmed}}; this plant is a host ({{host}}). The advised cultivation pause is over. It is evidenced that the pathogen can survive in the soil at least until {{year}}; after that, Kamerplanter no longer reports it. Watch for first signs. You can plant without a reason.",
+            "residualOpen": "Note: {{hazard}} was confirmed {{where}} on {{confirmed}}; this plant is a host ({{host}}). The advised cultivation pause is over. How long the pathogen survives in the soil is not known – the residual risk stays until a lead removes the soil hazard from the bed. You can plant without a reason.",
+            "soft": "Note: {{hazard}} was confirmed {{where}} on {{confirmed}}. This pathogen attacks almost every vegetable, this one too ({{host}}). A warning would therefore hit almost every bed – watch for sick plants instead and remove them early. You can plant without a reason.",
+            "uncertainHost": "Note: {{hazard}} was confirmed {{where}} on {{confirmed}}. Whether it attacks this plant ({{host}}) is not reliably known. Watch for first signs. You can plant without a reason.",
+            "jugloneWarning": "{{hazard}} was recorded {{where}} on {{confirmed}}, and this plant is sensitive to it ({{host}}). Juglone comes from the roots and leaves of the walnut tree and keeps reaching the soil – fresh soil too. The warning stays until a lead removes the entry. Better choose another bed or a spot out of the tree's reach. If you still want to plant, note the reason briefly.",
+            "jugloneUncertainHost": "Note: {{hazard}} was recorded {{where}} on {{confirmed}}. Whether this plant ({{host}}) is sensitive to juglone from the walnut tree's roots is not reliably known. Watch for first signs such as wilting leaves. You can plant without a reason."
+          },
           "noFamily": "This species has no family on record. Crop rotation cannot be checked.",
           "noHistory": "No history is recorded for this bed. Crop rotation cannot be checked.",
           "incompatibleNeighbour": "Unfavourable neighbour in the bed: {{name}}.",
@@ -8544,7 +8778,72 @@
           "dataError_other": "{{count}} short-day plants are flowering, but their phase profiles state {{groups}}. That is above their critical day length, and short-day plants only flower when days are short. Most likely the light duration in the phase profile or the photoperiod type of the species is entered wrongly. Check both. For an autoflower variety (day-neutral) the value can be right. The plants are not counted when the light durations are compared."
         }
       },
-      "siteLoadFailed": "The site data could not be loaded. Until then, the defaults for a garden apply – for an indoor site, weather and frost hints and the grid are then wrong."
+      "siteLoadFailed": "The site data could not be loaded. Until then, the defaults for a garden apply – for an indoor site, weather and frost hints and the grid are then wrong.",
+      "soilHazards": {
+        "title": "Soil hazards",
+        "intro": "A confirmed soil pathogen stays in the soil for years – whatever grows in the bed right now. Here you see which plants it endangers.",
+        "introArea": "On an area that is no bed – a garden, zone, orchard meadow or greenhouse soil – you record juglone: a walnut tree releases it into the soil through its roots and leaves. The entry also counts for every bed on this area; the planting dialog there then warns for sensitive plants such as tomato or potato.",
+        "emptyArea": "No soil hazard is recorded for this area.",
+        "hazardHelperArea": "An area that is no bed only takes juglone (walnut tree). Record soil pathogens at the bed.",
+        "empty": "No soil hazard is recorded for this bed.",
+        "unavailable": {
+          "container": "In a planter, tent, shelf or container group you replace the substrate – so there are no soil hazards here.",
+          "hydroponic": "Hydroponics has no soil and therefore no soil hazards. After a soil-borne loss, clean and disinfect the system."
+        },
+        "confirmed": "Confirmed on {{date}} · {{source}}",
+        "hosts": "Endangered plants",
+        "nonHosts": "Named as not affected",
+        "soft": "The pathogen attacks almost every vegetable – so it is only kept as a hint.",
+        "evidenceNote": "“evidenced” means three independent sources agree. Anything with weaker evidence – named as endangered or as not affected – is shown for your information only.",
+        "evidence": {
+          "evidenced": "evidenced",
+          "insufficient": "insufficient evidence",
+          "contradictory": "contradictory",
+          "not_found": "no evidence"
+        },
+        "level": {
+          "family": "family",
+          "genus": "genus",
+          "species": "species"
+        },
+        "add": "Record soil hazard",
+        "remove": "Remove soil hazard {{hazard}}",
+        "removeTitle": "Remove soil hazard?",
+        "removeMessage": "{{hazard}} will be removed from “{{bed}}”. Only remove it if the infestation is gone or was recorded by mistake. The garden plan's change log records that you removed it, with the date and the hazard's confirmation date.",
+        "removeConfirm": "Remove",
+        "removed": "{{hazard}} was removed.",
+        "recorded": "{{hazard}} is now recorded as a soil hazard.",
+        "dialogTitle": "Record a soil hazard for “{{name}}”",
+        "dialogIntro": "Only record a confirmed infestation – by a lab test, plant protection advice or unmistakable symptoms.",
+        "hazard": "Soil hazard",
+        "hazardHelper": "Which pathogen was confirmed in the bed?",
+        "hazardMissing": "Choose the soil hazard.",
+        "confirmedAt": "Confirmed on",
+        "confirmedAtHelper": "The day the infestation was confirmed.",
+        "confirmedAtJuglone": "For juglone: if the walnut tree was felled, the felling date; if it still stands, the day you noticed it.",
+        "confirmedAtInvalid": "Enter a date between 1900 and today.",
+        "source": "Confirmed by",
+        "sourceHelper": "How was the infestation confirmed? No person is stored.",
+        "sourceMissing": "Choose how the infestation was confirmed.",
+        "save": "Record",
+        "refusal": {
+          "container": "A planter, tent, shelf or container group has no soil hazards.",
+          "not_a_bed": "An area that is no bed only takes juglone. Record soil pathogens at the bed.",
+          "hydroponic": "A hydroponic location has no soil and therefore no soil hazards.",
+          "confirmed_in_future": "The date lies in the future. Enter the day of the confirmation.",
+          "confirmed_too_early": "The date lies before 1900. Enter the day of the confirmation."
+        },
+        "followUp": {
+          "offerTitle": "Take the soil hazard into the bed?",
+          "offerMessage": "{{plant}} died of {{hazard}}, confirmed by {{source}}. Should the bed carry this soil hazard from {{date}}? It then applies for years – whatever grows there later.",
+          "offerConfirm": "Take into the bed",
+          "accepted": "{{hazard}} is now recorded as a soil hazard of the bed.",
+          "cleanTitle": "Clean and disinfect the system",
+          "cleanMessage": "{{plant}} died of a soil-borne cause. Hydroponics has no soil hazard – clean and disinfect the system before you replant.",
+          "cleanOk": "Got it"
+        },
+        "unchanged": "{{hazard}} is already recorded with a later or the same confirmation date – nothing was changed. An earlier date does not replace it; only the lead can remove the entry."
+      }
     },
     "rotationMatrix": {
       "title": "Crop rotation matrix",
@@ -8628,6 +8927,649 @@
     "runs": {
       "plantCount": "Plants",
       "standalonePlants": "Standalone plants (no run)"
+    },
+    "settings": {
+      "title": "Settings",
+      "navLabel": "Settings groups",
+      "backToGroups": "Back to the settings overview",
+      "operatorHeading": "Operation",
+      "integrationsInstallationHint": "The Home Assistant connection, the Pl@ntNet key and recognition for the whole installation are set in the group",
+      "groups": {
+        "account": {
+          "title": "Profile & account",
+          "description": "Your name, language and time zone, your email address and deleting your account."
+        },
+        "display": {
+          "title": "Display & behaviour",
+          "description": "Experience level, kiosk mode, visible modules and your dashboard."
+        },
+        "notifications": {
+          "title": "Notifications",
+          "description": "Which channels Kamerplanter uses to notify you, and when."
+        },
+        "security": {
+          "title": "Security & access",
+          "description": "Password and sign-in methods, active sessions, devices and API keys."
+        },
+        "integrations": {
+          "title": "Integrations",
+          "description": "Smart home features and what Kamerplanter reports to Home Assistant."
+        },
+        "installation": {
+          "title": "Installation",
+          "description": "Applies to the whole installation and every user: storage, weather services, the Home Assistant connection, Pl@ntNet and recognition."
+        }
+      },
+      "sections": {
+        "profile": "Profile",
+        "account": "Account",
+        "experience": "Experience level",
+        "kiosk": "Kiosk mode",
+        "modules": "Modules & features",
+        "dashboard": "Dashboard",
+        "notifications": "Notification channels",
+        "security": "Password & sign-in methods",
+        "sessions": "Sessions",
+        "apikeys": "API keys",
+        "connect": "Connect app",
+        "ha": "Smart home",
+        "haPublish": "HA publishing",
+        "storage": "Storage",
+        "weatherProviders": "Weather services",
+        "haConnection": "Home Assistant connection",
+        "plantIdentification": "Plant identification (Pl@ntNet)",
+        "recognition": "Plant and pest recognition"
+      }
+    }
+  },
+  "dashboard": {
+    "manageWidgets": "Manage widgets",
+    "coachmark": "You can personalize your dashboard: add, arrange and resize widgets — via “Edit” or in the settings.",
+    "loading": {
+      "announcement": "Dashboard is loading..."
+    },
+    "empty": {
+      "title": "Your dashboard is empty",
+      "hint": "Add widgets from the catalog to build your start page.",
+      "chooseWidgets": "Choose widgets",
+      "restoreDefault": "Restore default"
+    },
+    "widgetError": {
+      "title": "Widget could not be loaded",
+      "hint": "An error occurred while loading this widget."
+    },
+    "manage": "Manage widgets",
+    "gate": {
+      "moduleHidden": "Module hidden",
+      "lightMode": "Not available in Light mode",
+      "aiDisabled": "AI feature — available after registration"
+    },
+    "categories": {
+      "essentials": "Essentials",
+      "insights": "Insights",
+      "cultivation": "Cultivation",
+      "monitoring": "Monitoring"
+    },
+    "edit": {
+      "enter": "Edit",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "moveUpOf": "Move {{widget}} up",
+      "moveDownOf": "Move {{widget}} down",
+      "movedUp": "{{widget}} moved up",
+      "movedDown": "{{widget}} moved down",
+      "removed": "{{widget}} removed",
+      "grew": "{{widget}} enlarged",
+      "shrank": "{{widget}} shrunk",
+      "grow": "Larger",
+      "shrink": "Smaller",
+      "growOf": "Enlarge {{widget}}",
+      "shrinkOf": "Shrink {{widget}}",
+      "configureOf": "Configure {{widget}}",
+      "configure": "Configure",
+      "remove": "Remove",
+      "widgetMenu": "Menu for {{widget}}",
+      "breakpointSwitcher": "Select breakpoint",
+      "desktop": "Desktop",
+      "tablet": "Tablet",
+      "mobile": "Mobile",
+      "applyToAll": "Apply the current arrangement to all breakpoints",
+      "applyToAllShort": "Apply to all",
+      "phoneHint": "On a phone you change the order and size of your widgets in the settings – via “Manage widgets” (gear icon). Arranging by dragging is available from a screen width of 600 px.",
+      "pausedOnPhone": "You cannot edit the dashboard on this narrow screen. Your changes are not saved yet: save or discard them – or widen the window to continue.",
+      "saveFailed": "Your layout could not be saved. Your changes are still here: try again, or discard them with “Cancel”."
+    },
+    "config": {
+      "title": "Configure {{widget}}",
+      "noOptions": "No options available",
+      "fields": {
+        "location": "Location",
+        "timeframe_days": "Timeframe (days)"
+      }
+    },
+    "settings": {
+      "title": "Dashboard widgets",
+      "subtitle": "Choose which widgets appear on your start page, arrange them and adjust their size.",
+      "reset": "Restore default",
+      "arrange": "Arrange & size",
+      "noActive": "No active widgets. Enable widgets from the catalog below.",
+      "inactiveModuleHidden": "inactive (module hidden)"
+    },
+    "events": {
+      "none": "Nothing scheduled in the next 7 days.",
+      "untitled": "Untitled task"
+    },
+    "plantGrid": {
+      "unnamed": "Unnamed plant",
+      "empty": "No active plants yet.",
+      "noMatches": "No plants match the filters.",
+      "format": {
+        "label": "Card format",
+        "detailed": "Detailed",
+        "compact": "Compact"
+      },
+      "filters": {
+        "phase": "Phase",
+        "location": "Location",
+        "task": "Tasks"
+      },
+      "filterValues": {
+        "noPhase": "No phase",
+        "noLocation": "No location",
+        "hasTask": "With open task",
+        "noTask": "Without open task"
+      },
+      "card": {
+        "phase": "Phase",
+        "nextDue": "Due: {{date}}",
+        "openTask": "Open task",
+        "openTaskAria": "has an open task",
+        "reference": "No. {{id}}"
+      }
+    },
+    "nav": {
+      "openWidget": "Open {{widget}}",
+      "openListNamed": "Open {{widget}} list",
+      "openTask": "Open task: {{task}}",
+      "openPlant": "Open plant: {{plant}}",
+      "openSpecies": "Open species: {{species}}",
+      "openLocation": "Open location: {{location}}",
+      "openPhase": "Open phase: {{phase}}"
+    },
+    "widgets": {
+      "comingSoon": "In preparation",
+      "quick_actions": {
+        "label": "Quick actions",
+        "description": "Direct tiles to frequently used areas."
+      },
+      "active_plants_summary": {
+        "label": "Active plants",
+        "description": "Overview of your active plants.",
+        "metrics": {
+          "plants_total": "Plants total",
+          "plants_active": "Active"
+        }
+      },
+      "tasks_today": {
+        "label": "Tasks today",
+        "description": "Tasks due and overdue today.",
+        "metrics": {
+          "open_tasks_today": "Due today",
+          "overdue_tasks": "Overdue"
+        }
+      },
+      "care_reminders": {
+        "label": "Care reminders",
+        "description": "Upcoming care reminders.",
+        "metrics": {
+          "care_reminders_due": "Reminders due"
+        }
+      },
+      "daily_tip": {
+        "label": "Tip of the day",
+        "description": "Daily AI care tip for your plants."
+      },
+      "weather_forecast": {
+        "label": "Weather forecast",
+        "description": "Weather for your outdoor locations.",
+        "emptyHint": "Weather data appears here once you have configured a weather source for an outdoor or greenhouse location.",
+        "configureCta": "Open locations",
+        "loadError": "The weather forecast could not be loaded right now. Please try again later — your other metrics are unaffected.",
+        "siteHeader": "Location: {{name}}",
+        "tempRange": "min {{min}} °C / max {{max}} °C",
+        "frostTitle": "Frost expected",
+        "frostDetail": "Frost is expected on {{date}} — lows around {{temp}} °C.",
+        "frostExplainer": "Frost (temperatures around or below 0 °C) can damage frost-sensitive plants outdoors. Protect them or bring them in ahead of time.",
+        "rain": "{{value}} mm rain",
+        "rainMeasured": "measured",
+        "rainForecast": "forecast",
+        "rainMeasuredHint": "Measured by your rain gauge in Home Assistant."
+      },
+      "onboarding_progress": {
+        "label": "Setup progress",
+        "description": "Your progress through initial setup."
+      },
+      "winter_protection": {
+        "label": "Winter protection",
+        "description": "Winter-hardiness traffic light of your plants."
+      },
+      "ipm_alerts": {
+        "label": "Plant-protection alerts",
+        "description": "Current pest and disease alerts."
+      },
+      "harvest_forecast": {
+        "label": "Harvest forecast",
+        "description": "Expected harvest dates."
+      },
+      "next_calendar_events": {
+        "label": "Next events",
+        "description": "Your next calendar entries."
+      },
+      "community_activity": {
+        "label": "Community activity",
+        "description": "Activity from your community gardens."
+      },
+      "tank_status": {
+        "label": "Tank status",
+        "description": "Fill levels of your nutrient tanks.",
+        "metrics": {
+          "tanks_low": "Tanks low"
+        }
+      },
+      "phase_timeline": {
+        "label": "Phase timeline",
+        "description": "Growth phases of your plants over time."
+      },
+      "plant_grid": {
+        "label": "Plant grid",
+        "description": "Tile overview of all your plants."
+      }
+    }
+  },
+  "storageSettings": {
+    "title": "Storage",
+    "intro": "Choose where Kamerplanter stores binary data (photos, imports, exports). This selection applies to the whole instance and takes effect immediately after saving.",
+    "targetRegion": "Data storage location (GDPR §6.5): {{region}}",
+    "targetRegionHelp": "The geographic location where files are stored. GDPR §6.5 requires this to be transparent to users.",
+    "regionLocal": "Local volume in the cluster",
+    "regionUnknown": "not specified",
+    "backendLabel": "Storage backend",
+    "backendDesc": "Choose how files are stored. Local filesystem is easy to set up; S3-compatible is suited for scalable or external object storage (AWS S3, MinIO, Backblaze B2, etc.).",
+    "backendLocalFs": "Local filesystem",
+    "backendLocalFsDesc": "Files are written directly to a disk within the cluster. Suitable for single-node installations.",
+    "backendS3": "S3-compatible (AWS S3, MinIO, Backblaze B2 …)",
+    "backendS3Desc": "Files are stored in an object storage service. Scalable and recommended for distributed installations.",
+    "localFsRoot": "Storage path",
+    "localFsRootHelper": "Absolute path to the directory inside the container where files are written (e.g. /data/attachments). The directory must exist and be writable by the backend process.",
+    "localFsPublicBaseUrl": "Public base URL",
+    "localFsPublicBaseUrlHelper": "Optional URL under which the stored files are publicly accessible (e.g. https://media.my-domain.com). Leave empty if files are served exclusively through the backend.",
+    "s3SectionBasic": "Connection",
+    "s3SectionBasicDesc": "Endpoint, region and bucket uniquely identify where files are stored.",
+    "s3SectionAdvanced": "Advanced options",
+    "s3SectionAdvancedDesc": "Path-style and TLS are correctly pre-configured by default in most cloud environments. Only change these if your provider explicitly requires it.",
+    "s3EndpointUrl": "Endpoint URL",
+    "s3EndpointUrlHelper": "The API URL of the S3 service, e.g. https://s3.eu-central-1.amazonaws.com (AWS) or https://play.min.io (MinIO). For AWS S3 this field can be left empty.",
+    "s3Region": "Region",
+    "s3RegionHelper": "Required — even for MinIO. Example: eu-central-1 (AWS Frankfurt) or us-east-1. Determines the data storage location (GDPR-relevant).",
+    "s3Bucket": "Bucket name",
+    "s3BucketHelper": "Name of the bucket where Kamerplanter stores files. The bucket must already exist and be accessible to the configured credentials.",
+    "s3KmsKeyId": "KMS key ID (optional)",
+    "s3KmsKeyIdHelper": "Amazon Resource Name (ARN) or alias of an AWS KMS customer-managed key for server-side encryption (SSE-KMS). Leave empty to use the provider's default encryption (recommended to start with).",
+    "s3UsePathStyleLabel": "Use path-style URLs",
+    "s3UsePathStyleHelper": "Path-style: bucket name is part of the URL path (https://endpoint/bucket/object). Virtual-hosted style (default for AWS S3): bucket is a subdomain (https://bucket.endpoint/object). Path-style is required for MinIO and most non-AWS providers.",
+    "s3ForceTlsLabel": "Force TLS",
+    "s3ForceTlsHelper": "Rejects unencrypted HTTP connections to the storage backend. Should always be enabled in production. Only disable for local development with self-signed certificates.",
+    "credentialsSectionTitle": "Credentials",
+    "credentialsSectionDesc": "S3 access key ID and secret access key are not entered or stored in this interface for security reasons. They must be provided as environment variables (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY) or via the External Secrets Operator.",
+    "credentialsConfigured": "Both credentials (access key ID and secret) are configured via the environment. The connection can be tested.",
+    "credentialsMissing": "No S3 credentials found. Please provide AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY as environment variables or via the External Secrets Operator.",
+    "credentialsWhyNotHere": "Why is there no password field here?",
+    "credentialsWhyNotHereExplain": "Storing secrets in the database carries security risks (leaks via API, backups, logs). Kamerplanter reads credentials exclusively from the environment, where they are protected by the cluster secrets manager.",
+    "sourceDb": "Configured here",
+    "sourceEnv": "From environment",
+    "testButton": "Test connection",
+    "testingButton": "Testing…",
+    "saveButton": "Save",
+    "saveSuccess": "Storage settings saved.",
+    "saveError": "Could not save storage settings.",
+    "testError": "Could not run the connection test.",
+    "testResultSuccess": "Connection successful",
+    "testResultFailed": "Connection failed",
+    "loadError": "Could not load storage settings."
+  },
+  "print": {
+    "downloadPdf": "Download as PDF",
+    "printing": "Generating PDF...",
+    "success": "PDF downloaded successfully",
+    "error": "Could not generate PDF. Please try again.",
+    "nutrientPlan": "Download nutrient plan as PDF",
+    "careChecklist": "Download care checklist as PDF",
+    "plantLabels": "Plant info cards",
+    "plantLabelsTitle": "Print plant info cards",
+    "plantLabelsIntro": "Creates print-ready PDF cards for your plants. Each card includes a QR code that opens the plant directly in the app — handy for labelling pots, beds or shelves.",
+    "plantLabelsCount_one": "1 plant selected",
+    "plantLabelsCount_other": "{{count}} plants selected",
+    "plantLabelsNone": "No plants available. Please add plants first.",
+    "fieldsLabel": "Displayed fields",
+    "fieldsIntro": "Choose which information should appear on each card.",
+    "fieldName": "Plant name",
+    "fieldScientificName": "Scientific name",
+    "fieldFamily": "Family",
+    "fieldPlantedDate": "Planted date",
+    "fieldCurrentPhase": "Current growth phase",
+    "fieldLocation": "Location",
+    "fieldCultivar": "Cultivar / Variety",
+    "fieldNote": "Short note",
+    "fieldQrCode": "QR code (always included)",
+    "fieldQrCodeHelper": "Scanning the QR code opens the plant page directly in the app — ideal for quick on-site access.",
+    "layoutLabel": "Print layout",
+    "layoutIntro": "Determines how many cards are printed per A4 page.",
+    "layoutSingle": "Single card (A6, one card per page)",
+    "layoutSingleHelper": "Large and detailed — ideal for individual specimen plants.",
+    "layoutGrid2x4": "Grid 2×4 (8 cards per page)",
+    "layoutGrid2x4Helper": "Compact — great for labelling in the greenhouse.",
+    "layoutGrid3x3": "Grid 3×3 (9 cards per page)",
+    "layoutGrid3x3Helper": "Very compact — best for labelling many plants at once.",
+    "printLabels": "Print info cards",
+    "printLabelsShort": "Labels",
+    "bedLabel": "Print label",
+    "bedLabelTitle": "Print bed label",
+    "bedLabelIntro": "Creates a print-ready PDF label for “{{name}}” with site, type, area and a QR code. Scanning the code opens this bed in field mode – without a session it goes through the sign-in first and comes back here.",
+    "bedLabelOffline": "A label cannot be created without a connection.",
+    "qrSizeLabel": "QR code size",
+    "qrSizeIntro": "Larger codes scan more reliably from standing height and in poor light.",
+    "qrSizeSmall": "Small (25 mm)",
+    "qrSizeMedium": "Medium (40 mm)",
+    "qrSizeLarge": "Large (60 mm)"
+  },
+  "diagnose": {
+    "title": "AI diagnosis",
+    "subtitle": "Describe the symptoms you observe and get the three most likely causes – linked to matching pests and treatments. This is a structured assistant, not a confirmed diagnosis.",
+    "stepperAriaLabel": "AI diagnosis progress",
+    "stepIndicator": "Step {{current}} of {{total}}: {{label}}",
+    "status": {
+      "analyzing": "Running diagnosis…"
+    },
+    "symptoms": {
+      "causeHintLabel": "Show possible causes for \"{{label}}\""
+    },
+    "steps": {
+      "symptoms": "Symptoms",
+      "context": "Context",
+      "results": "Result",
+      "symptomsHelp": "Select all applicable symptoms. The more precise your selection, the better the diagnosis.",
+      "contextHelp": "Optional: add notes or use the photo diagnosis for image recognition."
+    },
+    "categories": {
+      "leaf_color_change": "Leaf discolouration",
+      "leaf_shape_change": "Changed leaf shape",
+      "growth_anomaly": "Growth anomaly",
+      "pest_visible": "Visible pests",
+      "disease_visible": "Visible disease",
+      "flowering_issue": "Flowering or fruiting issue",
+      "environmental": "Environmental stress"
+    },
+    "context": {
+      "notesLabel": "Notes (optional)",
+      "notesHelp": "For privacy your notes are not passed verbatim to the AI – only the hint that you added notes.",
+      "photoHint": "For an image-based diagnosis the photo recognition is available.",
+      "photoLink": "Go to photo diagnosis"
+    },
+    "actions": {
+      "analyze": "Start diagnosis",
+      "restart": "New diagnosis"
+    },
+    "results": {
+      "intro": "The three most likely causes, ordered by descending confidence:",
+      "rank": "#{{rank}}",
+      "confidence": "{{percent}}% confidence",
+      "actions": "Recommended actions",
+      "pestLink": "View pest details",
+      "treatments": "Possible treatments",
+      "treatmentKarenz": "{{name}} (waiting period {{days}} days)"
+    },
+    "errors": {
+      "loadSymptoms": "The symptom catalogue could not be loaded.",
+      "analyze": "The diagnosis could not be run. Please try again.",
+      "serviceUnavailable": "The knowledge assistant is temporarily unavailable. Please try again later.",
+      "invalidOutput": "The AI could not produce a usable result. Please try again.",
+      "noResult": "No diagnosis could be determined for the selected symptoms."
+    }
+  },
+  "tankAlerts": {
+    "ph_out_of_range": "pH {{value}} out of acceptable range ({{limit_min}}–{{limit_max}})",
+    "ph_drift": "pH drift of {{value}} since last water change (max. {{limit}})",
+    "ec_high": "EC {{value}} mS/cm exceeds limit (max. {{limit}} mS/cm)",
+    "ec_deviation_alarm": "EC {{value}} mS/cm deviates significantly from target {{limit}} mS/cm",
+    "ec_deviation_warning": "EC {{value}} mS/cm deviates from target {{limit}} mS/cm",
+    "temperature_warm_critical": "Water temp {{value}}°C — critically warm (max. {{limit}}°C)",
+    "temperature_warm_warning": "Water temp {{value}}°C — too warm (max. {{limit}}°C)",
+    "temperature_cold_critical": "Water temp {{value}}°C — critically cold (min. {{limit}}°C)",
+    "temperature_cold_warning": "Water temp {{value}}°C — too cold (min. {{limit}}°C)",
+    "do_critical": "Dissolved oxygen {{value}} mg/L — critically low (min. {{limit}} mg/L)",
+    "do_suboptimal": "Dissolved oxygen {{value}} mg/L — suboptimal (min. {{limit}} mg/L)",
+    "compound_temp_do": "Warm water ({{value}}°C) + low oxygen — root rot risk",
+    "orp_pathogen_risk": "ORP {{value}} mV — pathogen risk (min. {{limit}} mV)",
+    "orp_sterilization_low": "ORP {{value}} mV — sterilization insufficient (min. {{limit}} mV)",
+    "fill_level_low": "Fill level {{value}}% — refill needed (min. {{limit}}%)",
+    "algae_risk": "Algae risk ({{value}} risk factors)",
+    "algae_risk_title": "Algae risk — the following factors promote algae growth:",
+    "algae_factor_not_light_proof": "Tank is not light-proof — light promotes algae growth",
+    "algae_factor_no_lid": "No lid — open surface allows spore entry",
+    "algae_factor_warm_water": "Water temperature {{temp}}°C — above 22°C accelerates algae growth",
+    "algae_factor_nutrient_rich": "Nutrient solution in tank — nutrients feed algae",
+    "solution_age": "Solution age {{value}} days — water change recommended",
+    "chlorine_warning": "Chlorine {{value}} ppm — may harm microorganisms",
+    "chloramine_warning": "Chloramine {{value}} ppm — activated carbon treatment required",
+    "biofilm_risk": "Biofilm risk — solution {{value}} days old without sterilization"
+  },
+  "haPublish": {
+    "sectionTitle": "Home Assistant",
+    "label": "Publish as Home Assistant sensor",
+    "helper": "When enabled, this item is sent to Home Assistant and shown there as a sensor. By default nothing is published.",
+    "enabled": "Publishing to Home Assistant enabled",
+    "disabled": "Publishing to Home Assistant disabled",
+    "loadError": "Could not load the publishing status.",
+    "saveError": "Could not save the publishing status.",
+    "loadingAriaLabel": "Loading…",
+    "manage": {
+      "title": "Published entities",
+      "intro": "Choose which plants, tanks and locations are sent to Home Assistant. By default nothing is published.",
+      "tabPlants": "Plants",
+      "tabTanks": "Tanks",
+      "tabLocations": "Locations",
+      "colName": "Name",
+      "colPublished": "Published",
+      "publishedCount": "{{count}} of {{total}} published",
+      "toggleAria": "Publish {{name}} to Home Assistant",
+      "noEntities": "No entities available.",
+      "searchPlaceholder": "Search…",
+      "searchAriaLabel": "Filter entries",
+      "noSearchResults": "No entries found.",
+      "clearSearch": "Clear search",
+      "tableAriaLabel": "Home Assistant publishing status",
+      "subTabsAriaLabel": "Select entity type",
+      "linkTitle": "Open detail page",
+      "selectAllAria": "Select all visible entries",
+      "selectRowAria": "Select {{name}}",
+      "bulkBarAria": "Actions for selected entries",
+      "bulkSelected": "{{count}} selected",
+      "bulkEnable": "Publish",
+      "bulkDisable": "Don't publish",
+      "bulkClear": "Clear selection",
+      "bulkEnabled": "Selected entities will be published.",
+      "bulkDisabled": "Selected entities will no longer be published.",
+      "filterAriaLabel": "Filter visibility",
+      "filterActiveOnly": "Active only",
+      "filterShowAll": "Show all",
+      "inactiveChip": "Inactive",
+      "removedOn": "Removed on {{date}}",
+      "noActiveEntities": "No active entries available."
+    }
+  },
+  "ai": {
+    "badge": {
+      "label": "AI-generated",
+      "tooltipUnknown": "AI-generated answer"
+    },
+    "tenantData": {
+      "label": "Uses your plant data",
+      "tooltip": "This answer was generated from your plant's master values (species, phase, substrate, EC/pH). No names or free-text notes are transmitted.",
+      "link": "Open privacy settings"
+    },
+    "cloud": {
+      "label": "Cloud processing",
+      "tooltip": "This request is processed via a cloud provider ({{provider}}) — possibly a third-country data transfer."
+    },
+    "confidence": {
+      "lowLabel": "General information",
+      "lowTooltip": "This answer is based on general data for {{species}}, not on your specific cultivar \"{{cultivar}}\". Tenant-owned cultivars have no dedicated knowledge base.",
+      "genericSpecies": "the plant genus",
+      "yourCultivar": "your cultivar"
+    },
+    "languageMismatch": "Answer in German — the English knowledge base is still being built.",
+    "sources": {
+      "title": "Sources ({{count}})",
+      "score": "relevance {{score}}"
+    },
+    "disclaimer": "AI answers may be incorrect. Please check the sources for critical decisions.",
+    "dailyTip": {
+      "heading": "Tip of the day",
+      "dismiss": "Dismiss tip of the day",
+      "empty": "No tip has been generated for today yet.",
+      "generate": "Generate today's tip"
+    },
+    "tips": {
+      "heading": "AI care tips",
+      "refresh": "Refresh",
+      "learnMore": "Learn more",
+      "empty": "No AI care tips generated yet. “Generate tips” asks the knowledge service for advice on this plant.",
+      "generate": "Generate tips"
+    },
+    "why": {
+      "tooltip": "Why?",
+      "title": "Why this recommendation?",
+      "thinking": "AI is thinking …",
+      "error": "The explanation could not be loaded. Please try again.",
+      "follow": "Follow this recommendation",
+      "retry": "Try again"
+    },
+    "chat": {
+      "title": "AI chat",
+      "empty": "Ask a question about your plants — the assistant knows their current phase and readings.",
+      "placeholder": "Your question …",
+      "inputLabel": "Message",
+      "send": "Send",
+      "cancel": "Cancel answer",
+      "aborted": "Answer cancelled.",
+      "thinking": "AI is thinking …",
+      "error": "The answer could not be loaded.",
+      "retry": "Try again"
+    },
+    "errors": {
+      "disabled": "The AI features are currently disabled for this garden. An administrator can enable them in the tenant settings.",
+      "notEnabled": "AI features are not switched on for this installation. The operator can enable them.",
+      "consentRequired": "This AI feature requires your consent to use your plant data. You can grant it in the privacy settings.",
+      "consentRequiredLink": "Go to privacy settings",
+      "budgetUserExceeded": "You have used up your daily AI request quota in this garden. You can ask again after midnight (UTC).",
+      "budgetTenantExceeded": "This garden's daily AI request quota is used up. It becomes available again after midnight (UTC).",
+      "budgetUnavailable": "The AI quota cannot be checked right now. Try again in a few minutes.",
+      "tooManyRequests": "Too many AI requests in a short time. Wait a minute, then try again.",
+      "generateFailed": "The explanation could not be generated.",
+      "tipsGenerateFailed": "The tips could not be generated.",
+      "dailyTipGenerateFailed": "Today's tip could not be generated.",
+      "dailyTipGenerateEmpty": "No tip could be generated right now. Please try again later.",
+      "retry": "Try again"
+    }
+  },
+  "components": {
+    "plantInstancePicker": {
+      "searchHelper": "Search by plant name or ID",
+      "noResults": "No plant found",
+      "loading": "Loading plants…"
+    },
+    "lightModeTakeover": {
+      "title": "Take over the data from light mode?",
+      "intro": "Kamerplanter used to run in light mode without sign-in. The garden “{{name}}” from that time is still here:",
+      "counts": {
+        "plants_one": "{{count}} plant",
+        "plants_other": "{{count}} plants",
+        "sites_one": "{{count}} site",
+        "sites_other": "{{count}} sites",
+        "planting_runs_one": "{{count}} planting run",
+        "planting_runs_other": "{{count}} planting runs",
+        "nutrient_plans_one": "{{count}} own nutrient plan",
+        "nutrient_plans_other": "{{count}} own nutrient plans",
+        "tasks_one": "{{count}} task",
+        "tasks_other": "{{count}} tasks"
+      },
+      "acceptExplanation": "If you take it over, the garden is yours: you become its lead and can invite others. Your data stay exactly as they are.",
+      "declineExplanation": "If you decline, you start with your own empty garden. The old garden is kept and can be found in the admin area.",
+      "accept": "Yes, take it over",
+      "decline": "No, start fresh",
+      "later": "Decide later",
+      "confirm": {
+        "accept": {
+          "title": "Confirm the take-over",
+          "description": "The garden “{{name}}” becomes yours: you become its lead and – as long as there is none yet – platform admin. Confirm this with your password.",
+          "label": "Take the garden over"
+        },
+        "decline": {
+          "title": "Confirm declining",
+          "description": "The garden “{{name}}” is kept and can be found in the admin area. As long as there is none yet, you become platform admin. Confirm this with your password.",
+          "label": "Decline"
+        }
+      }
+    }
+  },
+  "consent": {
+    "banner": {
+      "aria_label": "Consent: error reports from the browser",
+      "title": "Error reports from the browser?",
+      "intro": "Necessary storage for sign-in, language and garden selection is always active. Optionally your browser may send a report to the operator's error tracker when an error occurs.",
+      "scope_device": "You are not signed in: your decision applies to this browser only. A grant does not apply to an account – after you sign in we ask you there once more. A decline applies here to everyone who signs in to this browser.",
+      "scope_account": "Your consent is stored in your account and applies to this browser until you sign out. On every further device and after a new sign-in we ask you once whether it may send from there too.",
+      "settings": "Settings",
+      "necessary": "Necessary only",
+      "accept_all": "Accept all",
+      "save": "Save selection",
+      "retry": "Try again",
+      "grant_failed": "Your consent could not be stored in your account. Until that works, this browser sends no error reports.",
+      "revoke_pending": "Your decline applies in this browser at once but is not stored in your account yet. We will try again on the next sync.",
+      "category": {
+        "browser_error_reports": {
+          "label": "Error reports from the browser",
+          "description": "When an error occurs in your browser, it sends a report to the error tracker the operator of this installation has set up ({{host}}). The report contains the error message with its stack trace, the page you were on – garden short name, record keys, search terms and other address parameters replaced by placeholders –, browser, operating system and app version, and the steps before it (clicks on controls without their labels, page changes, console messages, address and status of requests to the server). It contains no form or search input, no request contents, no cookies, no e-mail address and no pseudonym of your account. If an error or console message itself names a value, such as the name of a plant, that value is included. On receipt the tracker sees the IP address of your connection.",
+          "host_unknown": "address from the operator's configuration"
+        }
+      },
+      "summary": "A report contains the error message, the page with placeholders instead of identifiers, browser and app version and the steps before it – no form or search input and no pseudonym of your account. It goes to {{host}}; the recipient sees your IP address.",
+      "change_hint_device": "You can change it at any time with “Change this browser's decision on error reports” at the bottom of the sign-in page.",
+      "change_hint_account": "You can change it at any time under Privacy → Consents.",
+      "text_outdated": "The text of this consent has changed. Please reload the page and decide then.",
+      "reload": "Reload page",
+      "confirm_title": "Error reports from this device too?",
+      "confirm_body": "You agreed to error reports in your account. Should they be sent from this device too?",
+      "confirm_yes": "Yes, from this device",
+      "confirm_no": "No, not from this device"
+    },
+    "settings": {
+      "heading": "Error reports from the browser",
+      "account_switch": "Allow for my account",
+      "status_sending": "This browser is currently sending error reports.",
+      "status_not_sending": "This browser is currently not sending error reports.",
+      "loading": "Your setting is being synced with the server …",
+      "device_granted": "This browser agreed. Reports are only sent if your account agreed as well. A grant given here while signed in ends when you sign out.",
+      "device_denied": "This browser declined. It sends no reports, not even with your consent in the account.",
+      "device_reset": "Reset this browser's decision",
+      "sync_failed": "Your setting could not be synced with the server. Until that works, this browser sends no error reports.",
+      "revoke_pending": "Your revocation applies in this browser but has not reached the server yet. It will be sent on the next sync.",
+      "write_failed": "The change could not be saved. Please try again.",
+      "retry": "Try again",
+      "text_outdated": "The text of this consent has changed. Please reload the page and decide then.",
+      "reload": "Reload page",
+      "device_switch": "Send from this browser",
+      "device_undecided": "This browser has not decided yet. With your consent in the account we ask here once."
     }
   }
 }

@@ -195,6 +195,8 @@ Automatisch generierte Gieß-, Dünge- und weitere Pflegeerinnerungen sind kein 
 
 Schließt du eine Gieß-Erinnerung hier in der Warteschlange ab, legt Kamerplanter die nächste Gieß-Aufgabe sofort mit an — siehe [Die nächste Gieß-Aufgabe entsteht sofort](care-reminders.md#naechste-giess-aufgabe).
 
+Braucht der Boden nach Regen noch kein Wasser, verschiebt Kamerplanter die Gieß-Erinnerung oder die reine Gießaufgabe aus dem Gießplan und nennt den Grund an der Aufgabe. Mit **Zurückholen** machst du das rückgängig — siehe [Gieß-Erinnerung nach Regen](care-reminders.md#giess-erinnerung-nach-regen).
+
 ---
 
 ## Aufgaben filtern
@@ -219,10 +221,10 @@ In der Aufgaben-Übersicht stehen folgende Filter zur Verfügung:
     Wenn du eine Pflanze entfernst, werden ihre noch offenen Aufgaben (ausstehend, in Bearbeitung, ruhend) automatisch aus der Warteschlange entfernt. Bereits erledigte, übersprungene oder fehlgeschlagene Aufgaben bleiben als Verlauf erhalten. Für entfernte Pflanzen werden außerdem keine neuen automatischen Pflegeerinnerungen mehr erzeugt.
 
 ??? question "Eskaliert Kamerplanter überfällige Aufgaben automatisch?"
-    Nur für **Gieß-Erinnerungen**: Bleibt eine Gieß-Erinnerung unbestätigt, erhöht das System die Dringlichkeit der Benachrichtigung nach 2 Tagen auf „Hoch" und nach 4 Tagen auf „Kritisch"; nach 7 Tagen folgt eine letzte Warnung. Für andere Aufgabentypen gibt es keine automatische Eskalation — die rote Überfällig-Markierung ist hier nur ein visueller Hinweis.
+    Nur für **Gieß-Erinnerungen**: Bleibt eine Gieß-Erinnerung unbestätigt, erhöht das System die Dringlichkeit der Benachrichtigung 2 Tage nach dem Fälligkeitstag auf „Hoch" und nach 4 Tagen auf „Kritisch"; nach 7 Tagen folgt eine letzte Warnung. Für andere Aufgabentypen gibt es keine automatische Eskalation — die rote Überfällig-Markierung ist hier nur ein visueller Hinweis.
 
 ??? question "Kann ich wiederkehrende Aufgaben anlegen?"
-    Ja, direkt beim Erstellen einer Aufgabe über das Feld **Wiederholung** (täglich/wöchentlich/zweiwöchentlich/monatlich) — sichtbar ab der Erfahrungsstufe „Fortgeschritten". Sobald du eine wiederkehrende Aufgabe abschließt, legt Kamerplanter automatisch die nächste Instanz an.
+    Ja, direkt beim Erstellen einer Aufgabe über das Feld **Wiederholung** (täglich/wöchentlich/zweiwöchentlich/monatlich) — sichtbar ab der Erfahrungsstufe „Fortgeschritten". Sobald du eine wiederkehrende Aufgabe abschließt, legt Kamerplanter automatisch die nächste Instanz an. Öffnest du die erledigte Aufgabe wieder und schließt sie erneut ab, bleibt es bei dieser einen Folgeaufgabe.
 
 ??? question "Kann ich Aufgaben an andere Mitglieder meines Mandanten zuweisen?"
     Ja, wenn du in einem Gemeinschaftsgarten (mit mehreren Mitgliedern) arbeitest. Öffne die Aufgabe und trage im Feld **Zugewiesen an** den entsprechenden Nutzer ein (sichtbar ab Erfahrungsstufe „Fortgeschritten").

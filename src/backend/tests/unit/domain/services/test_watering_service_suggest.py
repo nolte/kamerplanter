@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.common.datetimes import today_utc
 from app.common.enums import IrrigationStrategy, SubstrateType, WaterRetention
 from app.common.exceptions import NotFoundError
 from app.domain.engines.watering_engine import WateringEngine
@@ -30,7 +31,8 @@ class _PlantRepo:
 
 
 class _SpeciesRepo:
-    """No get_cultivar_by_key attr → cultivar branch is skipped."""
+    """Species only: these plants carry no ``cultivar_key`` (the cultivar branch is pinned in
+    ``test_cultivar_readers_tenant_scope.py``)."""
 
     def __init__(self, species) -> None:
         self._species = species
@@ -190,10 +192,12 @@ class _DemandRepo:
     def __init__(self, recommended_volume_liters: float | None) -> None:
         self._liters = recommended_volume_liters
 
-    def get_latest_for_run(self, run_key, tenant_key):  # noqa: ARG002
+    def get_latest_for_run(self, run_key, tenant_key, *, on_or_before):  # noqa: ARG002
         # The demand read is tenant-scoped; #952 requires the *caller's* tenant
         # to arrive here, not one read back off the plant record.
         assert tenant_key == TENANT_KEY
+        # F-29: never a look-ahead day — the read is bounded by today (UTC).
+        assert on_or_before == today_utc()
         if self._liters is None:
             return None
         return SimpleNamespace(recommended_volume_liters=self._liters)

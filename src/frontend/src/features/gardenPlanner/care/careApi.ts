@@ -1,5 +1,6 @@
 import { tenantClient } from '@/api/client';
 import { listTasks } from '@/api/endpoints/tasks';
+import { fetchAllPages } from '@/api/paginate';
 import type { TaskItem } from '@/api/types';
 import type {
   BatchResult,
@@ -42,8 +43,12 @@ interface PlantingRow {
 
 /** GP-API-024: the plants standing in the bed, to name the plant tasks. Informational only. */
 export async function listActivePlants(bedKey: string): Promise<BedPlantRef[]> {
-  const { data } = await tenantClient.get<PlantingRow[]>(`/locations/${bedKey}/plantings`, {
-    params: { state: 'active', limit: 200 },
+  // Every page (#3015): a bed past one page would leave its later plants without a name.
+  const data = await fetchAllPages(async (offset, limit) => {
+    const response = await tenantClient.get<PlantingRow[]>(`/locations/${bedKey}/plantings`, {
+      params: { state: 'active', offset, limit },
+    });
+    return response.data;
   });
   return data.flatMap((row) =>
     row.plant_key ? [{ plantKey: row.plant_key, instanceId: row.instance_id ?? row.plant_key }] : [],
@@ -98,6 +103,15 @@ export async function dismissSuggestion(key: string, reason?: string): Promise<C
 /** GP-FR-149: reopen and void the task's care line in the same transaction. */
 export async function reopenWithUndo(key: string): Promise<TaskItem> {
   const { data } = await tenantClient.post<TaskItem>(`${TASKS}/${key}/reopen`, { undo: true });
+  return data;
+}
+
+/**
+ * GP-FR-149 for a whole batch (#3015): reopen every task and void its care line, one request. Each task is decided
+ * like `reopenWithUndo`; the refused ones come back in `failed`, the rest is reopened.
+ */
+export async function reopenTasksWithUndo(keys: readonly string[]): Promise<BatchResult> {
+  const { data } = await tenantClient.post<BatchResult>('/tasks/batch/reopen', { task_keys: keys, undo: true });
   return data;
 }
 

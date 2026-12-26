@@ -258,18 +258,37 @@ Im Tab **Pflanzung** der Beetansicht gilt für Reihen und Flächen, die du direk
 !!! note "Teilweise verfügbar: Säen"
     Gesäte Reihen und Flächen erscheinen im Tab **Pflanzung**, im Pflanzenzustand und in der Legende, aber noch nicht als Linie oder Fläche auf der Zeichenfläche und nicht im PDF oder in der SVG. <!-- REQ-053 W-015 -->
 
-**Fruchtfolge-Hinweis beim Nachpflanzen.** Der Dialog weiß, welche Pflanze du ersetzt, und hält dir deren Familie nicht als „stand dieses Jahr schon hier" vor. Stattdessen richtet sich ein Resthinweis nach der Ursache, die du beim Entfernen erfasst hast:
+**Fruchtfolge-Hinweis beim Nachpflanzen.** Der Dialog weiß, welche Pflanze du ersetzt, und hält sie dir nicht als Vorkultur vor, solange du in ihrer Saison nachpflanzt. Die Saison ist das Anbaufenster der ersetzten Pflanze: ihr Pflanzdatum plus die Kulturdauer ihrer Sorte (Tage bis zur Reife). So zählt ein im Herbst gesteckter Knoblauch, den du im März ersetzt, weder für dieses noch für das letzte Jahr. Ganz ausgelassen wird die ersetzte Pflanze aber nur, wenn sie höchstens eine Saison stand (gepflanzt höchstens 365 Tage vor ihrem Ausfall). Stand sie länger, gilt dieselbe Regel wie für mehrjährige Kulturen unten: Pflanzt du noch im Jahr des Ausfalls nach, zählt nur dieses Jahr nicht; pflanzt du erst in einem späteren Jahr nach, zählt sie voll. Beispiel: eine Sorte mit langer Kulturdauer, gepflanzt im April 2024, ausgefallen im September 2025, nachgepflanzt im Mai 2026 – sie zählt für 2024 und 2025. <!-- REQ-053 §11.3a Nr. 3, D-S4 --> Hat die Pflanze keine Sorte mit Kulturdauer, gilt das Kalenderjahr ihres Ausfalls. Stand sie länger als ihr Anbaufenster – eine mehrjährige Kultur wie Erdbeeren –, zählt nur das Jahr des Ausfalls nicht; die Jahre davor zählen weiter. Pflanzt du erst nach dem Anbaufenster nach, zählt die ersetzte Pflanze wie jede andere Vorkultur.
+
+Pflanzt du dieselbe Familie nach, richtet sich ein Resthinweis danach, wo die Ursache saß, die du beim Entfernen erfasst hast (siehe [Ursachenklasse beim Entfernen](growth-phases.md#ursache-wo)):
 
 | Erfasste Ursache | Hinweis im Dialog |
 |------------------|-------------------|
-| Krankheit oder Schädlinge | Warnung: Sitzt der Erreger oder Schädling im Boden, kann die neue Pflanze derselben Familie genauso ausfallen. **Trotzdem pflanzen** verlangt einen kurzen Grund; gesperrt wird nie. |
-| Ursache unbekannt oder nicht erfasst | Leiser Info-Hinweis mit derselben Überlegung. |
-| Frost, Hitze, Trockenheit, Staunässe, Vernachlässigung oder mechanischer Schaden | Kein Hinweis. |
+| Krankheit oder Schädlinge im Boden, Erreger nicht bestätigt | Warnung: Die neue Pflanze derselben Familie kann genauso ausfallen. **Trotzdem pflanzen** verlangt einen kurzen Grund; gesperrt wird nie. |
+| Krankheit oder Schädlinge im Boden, Erreger bestätigt und als Bodengefahr im Beet | Kein eigener Hinweis – die Bodengefahr meldet sich selbst (siehe unten). |
+| Blattkrankheit | Hinweis: Nimm die Reste der Pflanze aus dem Beet und gib sie nicht auf den Gartenkompost; nur eine heiße Rotte tötet den Erreger sicher ab. |
+| Blattschädlinge, abiotische Ursache (Frost, Hitze, Trockenheit, Staunässe, Vernachlässigung, Schossen) oder mechanischer Schaden | Kein Hinweis. |
+| Ursache unbekannt | Leiser Hinweis. |
 
-Andere Pflanzen im Beet und frühere Jahre zählen wie bisher. Hast du am Beet einen Bodenwechsel erfasst, entfällt der Hinweis ganz.
+Bei einer Pflanze, die vor der Ursachenklasse erfasst wurde oder mit **Beet räumen** endete, zählt wie bisher nur die Ursache: Krankheit oder Schädlinge ergeben die Warnung, keine oder eine unbekannte Ursache einen leisen Hinweis. Hast du am Beet einen Bodenwechsel nach dem Ausfall erfasst oder das Substrat nach dem Ausfall erneuert (Feld **Substrat erneuert am** im [Bodenprofil](locations-substrates.md#bodenprofil-pflegen)), entfällt die Warnung. Andere Pflanzen im Beet, die Rotationsmatrix und der Zeitstrahl bleiben unverändert.
 
 !!! tip "Tipp"
-    Erfasse die Ursache, wenn du eine Pflanze als „eingegangen“ markierst. Ohne Ursache siehst du den Info-Hinweis, obwohl vielleicht Frost der Grund war. <!-- REQ-053 §11.3, GP-FR-131, #2888 -->
+    Erfasse die Ursache, wenn du eine Pflanze als „eingegangen“ markierst. Ohne Ursache siehst du den Info-Hinweis, obwohl vielleicht Frost der Grund war. <!-- REQ-053 §11.3, §11.3a Nr. 3–4, GP-FR-131, #2888 -->
+
+### Bodengefahren beim Bepflanzen {#bodengefahren-beim-bepflanzen}
+
+Hat das Beet eine bestätigte [Bodengefahr](locations-substrates.md#bodengefahren-am-beet) – etwa Kohlhernie – und ist die Art, die du pflanzen willst, ein Wirt dieses Erregers, zeigt der Bepflanzen-Dialog das in den Hinweisen. Wie stark, hängt davon ab, wie lange der Erreger laut Fachquellen im Boden bleibt:
+
+| Lage | Hinweis im Dialog |
+|------|-------------------|
+| Innerhalb der empfohlenen Anbaupause | Warnung mit Jahr („Wirtspflanzen bis 2029 nicht in dieses Beet“). **Trotzdem pflanzen** verlangt einen kurzen Grund. |
+| Keine Anbaupause sicher belegt | Warnung ohne Jahresangabe – bis zur belegten längsten Überdauerung, sonst so lange, bis die Leitung die Bodengefahr am Beet entfernt. |
+| Nach der Anbaupause | Leiser Hinweis auf das Restrisiko, mit Jahr, wenn die Überdauerung belegt ist, sonst ohne Ende. |
+| Nach der belegten längsten Überdauerung | Nichts mehr. |
+
+Eine Zeitangabe nennt Kamerplanter nur, wenn drei unabhängige Quellen den Wert tragen. **Wurzelgallennematoden** und **Sklerotinia** befallen fast jedes Gemüse; sie ergeben deshalb immer nur einen leisen Hinweis. Ebenso bleibt es beim Hinweis, wenn nicht sicher belegt ist, dass der Erreger deine Art befällt (etwa Tomaten bei Verticillium-Welke). Gesperrt wird nie.
+
+Die Prüfung hängt am Boden, nicht an der Fruchtfolge: Sie läuft auch bei Dauerkulturen und bei Beeten, deren Fruchtfolge-Prüfung ausgeschaltet ist. Sie zählt auch die Bodengefahren der Flächen, in denen das Beet liegt – etwa [Juglon an einer Fläche](locations-substrates.md#juglon-an-einer-flaeche) mit einem Walnussbaum. Kübel, Zelte, Regale, Topfgruppen und Standorte mit eigener Hydrokultur prüft sie nicht. Ein Erdbeet in einem Hydrokultur-Gewächshaus prüft sie dagegen mit allen Gefahren, auch denen der Flächen über dem Gewächshaus. Hast du im Bodenprofil **Substrat erneuert am** mit einem Tag nach der Bestätigung eingetragen, warnt die Bodengefahr nicht mehr. Der Bepflanzen-Dialog und der Dialog **Pflanze setzen** zeigen dasselbe Ergebnis, denn beide fragen dieselbe Prüfung ab. <!-- REQ-053 §11.3a Nr. 6–7, GP-FR-193, #2888 -->
 
 ## Beetliste im Gartenplan {#beetliste-im-gartenplan}
 
@@ -339,6 +358,12 @@ Ohne Verbindung zeigt Kamerplanter dir den zuletzt geladenen Stand dieser Seiten
 Ein Banner sagt dir, von wann die Daten sind: „Ohne Verbindung: Du siehst den Stand von 14:05." Gemerkt wird ein Stand höchstens 15 Minuten lang. Hast du eine Seite in dieser Zeit nicht mit Verbindung geöffnet, zeigt Kamerplanter einen Hinweis statt der Daten, zum Beispiel „Dieser Plan ist ohne Verbindung nicht verfügbar". Öffne die Seite dann einmal mit Verbindung.
 
 Ohne Verbindung kannst du den Plan nur ansehen: Zeichnen, Verschieben und Umsetzen sind gesperrt, ungespeicherte Änderungen bleiben erhalten. Am Beet sind Status, Sonne, Boden, Fruchtfolge und Fotos gesperrt, bis die Verbindung zurück ist.
+
+### Gesperrt ohne Netz
+
+Manche Aktionen prüft der Server, bevor er sie annimmt. Ohne Verbindung sind ihre Schaltflächen deshalb gesperrt, und der Hinweis „Netzwerkverbindung erforderlich" sagt dir, warum: der Phasenwechsel einer Pflanze oder eines Durchlaufs, das Anlegen einer Ernte, das Abschließen einer Ernte (auch in der Rückfrage, wenn die Verbindung abreißt, während sie offen ist) und das Ein- und Ausschalten von Aktoren. Verlierst du die Verbindung oder bekommst du sie zurück, meldet Kamerplanter das zusätzlich kurz unten am Bildschirm.
+
+Die **Notabschaltung** bleibt immer verfügbar. Der Browser hält sich manchmal für offline, obwohl der Server erreichbar ist, etwa wenn Kamerplanter auf demselben Rechner läuft. Ohne Verbindung warnt die Seite **Umgebungssteuerung**, dass die Verbindung unterbrochen sein kann; erreicht die Notabschaltung den Server nicht, siehst du eine Fehlermeldung.
 
 ### Erfassen ohne Netz
 
@@ -507,7 +532,7 @@ Auf der Gartenplan-Seite öffnen **Plan exportieren …** und **Sicherung einspi
 
 Im PDF und in der SVG zeigt jede Pflanze ihren Zustand wie im Plan: die Scheibe in der Farbe ihrer Wachstumsphase, einen Ring für ihren Stand (ein dicker Ring heißt *in Ernte*) und höchstens ein Zeichen für das Dringendste, etwa ein Dreieck für einen offenen Befund oder einen Tropfen, wenn Gießen fällig ist. Die Legende listet die Wachstumsphasen, Ringe und Zeichen, die auf dem Plan vorkommen. Von den Wachstumsphasen nennt sie höchstens die sechs mit den meisten Pflanzen; gibt es mehr, fasst ein Eintrag wie „+3 weitere Phasen“ den Rest zusammen, damit der Plan im gewählten Maßstab auf die Seite passt. Ein langer Phasenname wird mit „…“ gekürzt. Pflanzen einer Art mit eigener Phasenfolge tragen dieselbe Farbe wie im Plan. Ab 2 000 Pflanzen zeigt jedes Beet stattdessen nur die Zahl seiner Pflanzen. <!-- REQ-053 GP-UX-005, GP-UX-059, GP-UX-060 -->
 
-Die **Sicherung** enthält Beete, Gartenobjekte, Pflanzplätze, Bewässerungszonen, Bodenprofile, Standortmerkmale und die Gartengrenze, aber keine Pflanzen und keine Aufgaben. Hast du im Plan Beete oder Gartenobjekte ausgewählt, kannst du die Sicherung auf **Nur die Auswahl** oder auf **Auswahl mit allem darunter** beschränken. Eine solche Teil-Sicherung enthält keine Gartengrenze; Verweise auf Dinge, die nicht in der Datei stehen, entfallen. Lesen darf sie jede Rolle.
+Die **Sicherung** enthält Beete, Gartenobjekte, Pflanzplätze, Bewässerungszonen, Bodenprofile, [Bodengefahren](locations-substrates.md#bodengefahren-am-beet), Standortmerkmale und die Gartengrenze, aber keine Pflanzen und keine Aufgaben. Steht in der Datei eine Bodengefahr an einem Kübel, Zelt, Regal oder einem Standort, der hier kein Beet ist, übernimmt der Import den Standort ohne sie und nennt das im Prüfbericht. Hast du im Plan Beete oder Gartenobjekte ausgewählt, kannst du die Sicherung auf **Nur die Auswahl** oder auf **Auswahl mit allem darunter** beschränken. Eine solche Teil-Sicherung enthält keine Gartengrenze; Verweise auf Dinge, die nicht in der Datei stehen, entfallen. Lesen darf sie jede Rolle.
 
 **Sicherung einspielen** führt in drei Schritten durch den Import. Das darf nur die Leitung.
 

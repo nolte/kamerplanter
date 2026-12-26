@@ -22,7 +22,7 @@ from app.domain.models.species_names import localized_common_name
 from app.domain.services.care_reminder_service import CareReminderService
 from app.domain.services.location_ownership import find_owned_location, require_owned_site
 from app.domain.services.nutrient_plan_service import NutrientPlanService
-from app.domain.services.species_visibility import readable_species
+from app.domain.services.species_visibility import readable_cultivar, readable_species
 
 logger = structlog.get_logger(__name__)
 
@@ -226,7 +226,7 @@ class PrintService:
             )
 
         # Get care dashboard entries
-        entries = self._care_reminder_service.get_care_dashboard(plant_data, hemisphere="north", tenant_key=tenant_key)
+        entries = self._care_reminder_service.get_care_dashboard(plant_data, tenant_key=tenant_key)
 
         # Filter by date if provided
         if date:
@@ -321,7 +321,8 @@ class PrintService:
             cultivar_name = ""
             if plant.cultivar_key:
                 if plant.cultivar_key not in cultivar_cache:
-                    cultivar = self._species_repo.get_cultivar_by_key(plant.cultivar_key)
+                    # A stored key is no proof of read access (#3254): a foreign private cultivar prints no name.
+                    cultivar = readable_cultivar(self._species_repo, plant.cultivar_key, tenant_key)
                     cultivar_cache[plant.cultivar_key] = cultivar.name if cultivar else ""
                 cultivar_name = cultivar_cache[plant.cultivar_key]
 

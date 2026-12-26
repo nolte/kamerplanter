@@ -648,10 +648,22 @@ repos:
   # carrying its measurement; a comment in a workflow cannot silence it.
   # `--list` names every checked site so a green run is distinguishable from
   # a vacuous one.
+  #
+  # #3282 added two rules to the same class. A job that checks out an
+  # EXPLICIT pull-request ref may not read a secret in a step whose `if:` does
+  # not require the dispatch input the ref is built from to be empty (the
+  # post-merge scans logged in to Docker Hub before checking out
+  # `refs/pull/<n>/merge`); a ref built from `github.head_ref` or
+  # `pull_request.head.*` admits no gate at all. And a workflow holding such a
+  # job may not upload SARIF to Code Scanning in a run that can hold the pull
+  # request — a `push` gate counts only where the ref is empty on a push: the
+  # SARIF is written by pull-request code and replaces the analysis of the ref
+  # the run was started from. Residual path, accepted 2026-12-13: a skipped
+  # step still references the secret, so the runner may receive the value.
   - repo: local
     hooks:
       - id: untrusted-checkout-permissions
-        name: no write permission on a job holding pull-request code (#1614)
+        name: no write permission, ungated secret or SARIF upload beside pull-request code (#1614, #3282)
         entry: python3 scripts/check_untrusted_checkout_permissions.py
         language: python
         additional_dependencies: ['PyYAML>=6.0,<7.0.0']
@@ -757,7 +769,7 @@ repos:
         name: actionlint + bundled shellcheck over .github/workflows/ (#1295)
 
   - repo: https://github.com/koalaman/shellcheck-precommit
-    rev: v0.11.0
+    rev: v0.12.0
     hooks:
       - id: shellcheck
         args: ['--severity=warning']

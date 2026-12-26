@@ -194,6 +194,35 @@ SELECT add_retention_policy('sensor_daily',    INTERVAL '5 years');
     that arrives only after the deletion (for example from a device that is still sending) is
     rejected and does not start a new time series.
 
+!!! danger "Never recompute hourly and daily averages beyond the raw-data retention"
+    A `CALL refresh_continuous_aggregate(...)` recomputes the averages of its time range from
+    the level below. Where that level has no rows any more because the retention deleted them,
+    it deletes the averages — for **every tenant**, not just one. TimescaleDB remembers the
+    range of every dropped raw-data chunk; any later refresh that touches it removes the hourly
+    averages there. Through the daily averages the same happens one level up. A "repair" call
+    such as `CALL refresh_continuous_aggregate('sensor_hourly', NULL, NULL);` therefore deletes
+    the entire hourly history older than 90 days, and above it the daily history older than
+    2 years. You only get it back from a backup.
+
+    Only a range inside the retention of the source level is safe:
+
+    | Aggregate | computed from | earliest safe start |
+    |-----------|---------------|---------------------|
+    | `sensor_hourly` | `sensor_readings` (raw data, 90 days) | the first full hour after "now minus 90 days" |
+    | `sensor_daily` | `sensor_hourly` (hourly averages, 2 years) | the first full day (UTC) after "now minus 730 days" |
+
+    So always give a fixed start, never `NULL`, and recompute the hourly averages first, then
+    the daily ones:
+
+    ```sql
+    CALL refresh_continuous_aggregate('sensor_hourly', now() - INTERVAL '89 days', now() - INTERVAL '1 hour');
+    CALL refresh_continuous_aggregate('sensor_daily',  now() - INTERVAL '729 days', now() - INTERVAL '1 day');
+    ```
+
+    The call does not run inside a transaction block (`BEGIN … COMMIT`). Kamerplanter itself
+    recomputes only through a single place that moves the start onto these limits and refuses
+    an open start. <!-- Issue #3172 -->
+
 ---
 
 ## Statutory Minimum Retention Periods

@@ -9,6 +9,7 @@ Mit dem Stammdaten-Import legst du Pflanzenarten, Sorten und botanische Familien
 ## Voraussetzungen
 
 - Du bist angemeldet — der Import steht jedem eingeloggten Benutzerkonto zur Verfügung, es ist keine besondere Rolle erforderlich.
+- Der Menüpunkt **Stammdaten → Import** erscheint ab der Erfahrungsstufe **Experte**. Als Fortgeschrittene:r erreichst du die Seite auch direkt über ihre Adresse; sonst stellst du deine Erfahrungsstufe in den Einstellungen um.
 - Deine Datei liegt im **CSV-Format** vor (Komma-, Semikolon- oder Tab-getrennt), UTF-8 oder Latin-1 kodiert.
 
 ## Unterstützte Datentypen

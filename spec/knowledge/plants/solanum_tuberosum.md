@@ -18,6 +18,7 @@
 | Gattung | Solanum | `species.genus` |
 | Ordnung | Solanales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `vegetable_root` | `species.kc_plant_type` |
 | Wurzeltyp | tuberous | `species.root_type` |
 | Lebenszyklus | annual | `lifecycle_configs.cycle_type` |
 <!-- Quelle: growing-phase-auditor (WP-10 flowering-strategy backfill #453) -->

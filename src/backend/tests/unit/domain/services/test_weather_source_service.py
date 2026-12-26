@@ -97,7 +97,7 @@ class TestSaveConfig:
         service, config_repo, _, engine = _build_service()
         request = WeatherSourceConfigRequest(sources=[_public_entry_request(api_key="plain-secret")])
 
-        saved = service.save_config(SITE_KEY, TENANT_KEY, "user-1", request)
+        saved = service.save_config(SITE_KEY, TENANT_KEY, "user-1", request).config
 
         stored = saved.sources[0].config
         assert isinstance(stored, WeatherSourcePublicConfig)
@@ -121,7 +121,7 @@ class TestSaveConfig:
         service, _, _, _ = _build_service(existing=existing)
         request = WeatherSourceConfigRequest(sources=[_public_entry_request(api_key=_MASKED_SECRET)])
 
-        saved = service.save_config(SITE_KEY, TENANT_KEY, "user-1", request)
+        saved = service.save_config(SITE_KEY, TENANT_KEY, "user-1", request).config
 
         assert saved.sources[0].config.api_key_ref == "stored-cipher"
 
@@ -140,7 +140,7 @@ class TestSaveConfig:
         service, _, _, _ = _build_service(existing=existing)
         request = WeatherSourceConfigRequest(sources=[_public_entry_request(api_key=None)])
 
-        saved = service.save_config(SITE_KEY, TENANT_KEY, "user-1", request)
+        saved = service.save_config(SITE_KEY, TENANT_KEY, "user-1", request).config
 
         assert saved.sources[0].config.api_key_ref == "stored-cipher"
 
@@ -174,7 +174,7 @@ class TestSaveConfig:
             ]
         )
 
-        saved = service.save_config(SITE_KEY, TENANT_KEY, "user-1", request)
+        saved = service.save_config(SITE_KEY, TENANT_KEY, "user-1", request).config
 
         stored = saved.sources[0].config
         assert isinstance(stored, WeatherSourceHaConfig)

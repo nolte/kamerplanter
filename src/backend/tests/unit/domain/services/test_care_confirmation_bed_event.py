@@ -34,6 +34,7 @@ def _plant(tenant: str = OWN, location_key: str | None = "L1", slot_key: str | N
         tenant_key=tenant,
         plant_name="Basil",
         instance_id="PI-1",
+        site_key=None,
         slot_key=slot_key,
         location_key=location_key,
         current_phase_key=None,

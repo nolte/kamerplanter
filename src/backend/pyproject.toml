@@ -24,7 +24,7 @@ dependencies = [
     "authlib>=1.3.0,<2.0.0",
     "bcrypt>=4.0,<6.0.0",
     "slowapi>=0.1.9,<1.0.0",
-    "cryptography>=50,<50.1",
+    "cryptography>=51,<51.1",
     "python-multipart>=0.0.9,<1.0.0",
     "pyyaml>=6.0,<7.0.0",
     "python-dateutil>=2.9,<3.0.0",
@@ -44,7 +44,7 @@ dependencies = [
     # in a deployment is enough to enable reporting; with no DSN the SDK is never
     # initialised and the process is unchanged. The [fastapi] extra pulls the
     # Starlette/FastAPI integration that installs the global exception handler.
-    "sentry-sdk[fastapi]>=2.20.0,<3.0.0",
+    "sentry-sdk[fastapi]>=3.1.0,<3.2.0",
     # #2129 (MT-033) — Prometheus exposition for the NFR-007 SLOs. The official
     # client only (Apache-2.0 + a bundled BSD-2-Clause `decorator`, no transitive
     # dependencies); the HTTP histogram is recorded by our own ASGI middleware
@@ -108,6 +108,22 @@ warn_return_any = true
 warn_unused_configs = true
 plugins = ["pydantic.mypy"]
 
+# Celery ships neither stubs nor a py.typed marker. One override instead of a
+# per-import ``# type: ignore[import-untyped]`` (weather_tasks.py had one,
+# glossary_tasks.py and tasks/__init__.py carried the same finding in the ratchet
+# baseline instead — #2934 review). Imports stay ``Any``-typed either way.
+[[tool.mypy.overrides]]
+module = ["celery", "celery.*"]
+ignore_missing_imports = true
+
+# authlib up to 1.9.x ships no py.typed marker; 1.10.0 does. The override keeps
+# the one importer (app/common/jose.py) clean under both, so the upgrade is not
+# coupled to this file. It is inert from 1.10.0 on and can go once the lock is
+# past it.
+[[tool.mypy.overrides]]
+module = ["authlib", "authlib.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
@@ -147,7 +163,7 @@ target-version = ["py315"]
 # five pyproject files, five Dockerfiles, seven workflow steps — into one
 # `uv toolchain` pull request. Contributors: `uv self update`, or run the
 # Taskfile targets through `uvx --from 'uv==<this version>' uv …`.
-required-version = "==0.13.8"
+required-version = "==0.14.0"
 # Two runtime dependencies ship as sdists only (aquacropeto, http-ece via
 # pywebpush), so `uv sync` builds them. Without this their `[build-system]`
 # requires would be fetched unpinned at every image build — the floating input

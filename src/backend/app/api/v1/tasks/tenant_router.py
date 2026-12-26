@@ -8,6 +8,7 @@ from app.api.v1.auth.router import limiter, user_rate_limit_key
 from app.api.v1.tasks.schemas import (
     BatchAssignRequest,
     BatchDeleteRequest,
+    BatchReopenRequest,
     BatchResponse,
     BatchResultItem,
     BatchStatusRequest,
@@ -43,7 +44,12 @@ from app.api.v1.tasks.schemas import (
     WorkflowTemplateUpdate,
 )
 from app.common.auth import get_current_tenant, get_current_user, require_permission
-from app.common.dependencies import get_species_service, get_task_entity_guard, get_task_service
+from app.common.dependencies import (
+    get_species_service,
+    get_task_entity_guard,
+    get_task_service,
+    get_watering_deferral_service,
+)
 from app.common.enums import TaskCategory, TaskOrigin, TaskStatus
 from app.common.exceptions import ValidationError
 from app.common.locale import get_request_locale
@@ -59,6 +65,7 @@ from app.domain.models.user import User
 from app.domain.services.species_service import SpeciesService
 from app.domain.services.task_entity_guard import TaskEntityGuard
 from app.domain.services.task_service import TaskService
+from app.domain.services.watering_deferral_service import WateringDeferralService
 
 router = APIRouter(prefix="/tasks", tags=["tasks"], responses=NOT_FOUND_RESPONSE)
 
@@ -674,6 +681,33 @@ def batch_status_change(
     )
 
 
+@router.post("/batch/reopen", response_model=BatchResponse)
+@limiter.limit(settings.rate_limit_task_completion, key_func=user_rate_limit_key)
+def batch_reopen(
+    request: Request,
+    body: BatchReopenRequest,
+    ctx: TenantContext = Depends(require_permission(ResourceType.TASK, Action.UPDATE)),
+    service: TaskService = Depends(get_task_service),
+) -> BatchResponse:
+    """Reopen a batch of completed or skipped tasks (#3015), at most 200.
+
+    The batch form of `POST /tasks/{key}/reopen`, under the same permission and rate limit: each task is reopened as
+    the single route would, so `{"undo": true}` voids its care-log line under the same rule (the author within ten
+    minutes, a lead any time). A task that cannot be reopened - unknown or foreign key, still open, a void the caller
+    may not make - is listed in `failed` with its code; the others are reopened.
+    """
+    succeeded, failed = service.batch_reopen(
+        body.task_keys,
+        tenant_key=ctx.tenant_key,
+        undo=body.undo,
+        actor=CompletionActor(user_key=ctx.user_key, role=ctx.role),
+    )
+    return BatchResponse(
+        succeeded=succeeded,
+        failed=[BatchResultItem(key=f["key"], error=f["error"], code=f["code"]) for f in failed],
+    )
+
+
 @router.post("/batch/delete", response_model=BatchResponse)
 def batch_delete(
     body: BatchDeleteRequest,
@@ -874,6 +908,20 @@ def reopen_task(
             actor=CompletionActor(user_key=ctx.user_key, role=ctx.role),
         )
     )
+
+
+@router.post("/{key}/restore-deferral", response_model=TaskResponse)
+def restore_deferral(
+    key: Annotated[str, Path(description="Document key of the deferred watering reminder or plan task.")],
+    ctx: TenantContext = Depends(require_permission(ResourceType.TASK, Action.UPDATE)),
+    service: WateringDeferralService = Depends(get_watering_deferral_service),
+) -> TaskResponse:
+    """Take a deferred watering reminder or plan task back (REQ-037 §3.4): it is due on its original date again.
+
+    It is not deferred again on the current UTC day. An unknown or foreign key is a 404; a task that is not deferred
+    (any more) is a 409 `task.not_deferred`. Grower and above.
+    """
+    return _task_response(service.restore(key, tenant_key=ctx.tenant_key))
 
 
 @router.post("/{key}/accept-suggestion", response_model=TaskResponse)

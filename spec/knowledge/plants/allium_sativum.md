@@ -18,6 +18,7 @@
 | Gattung | Allium | `species.genus` |
 | Ordnung | Asparagales | `botanical_families.order` |
 | Wuchsform | bulb_geophyte <!-- KORREKTUR #680: an Seed-SSOT angeglichen (vorher herb) --> | `species.growth_habit` |
+| Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | bulbous | `species.root_type` |
 | Lebenszyklus | perennial (als Gemüse einjährig kultiviert) | `lifecycle_configs.cycle_type` |
 | Blühstrategie (flowering strategy) | polycarpic (mehrjährig wiederholt blühend) | `lifecycle_configs.flowering_strategy` |

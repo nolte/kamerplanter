@@ -254,6 +254,18 @@ class TaskAlreadyClosedError(PlanError):
         )
 
 
+class TaskNotDeferredError(PlanError):
+    """409 ``task.not_deferred``: the task to take back carries no deferral (any more) — F-30 acceptance-2."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "task.not_deferred",
+            "The task is not deferred, or it was changed at the same time.",
+            status_code=409,
+            field="watering_deferral",
+        )
+
+
 class TaskMissingError(NotFoundError):
     """404 ``task.missing``: the task to complete is gone - deleted, or never the caller's tenant's (WP 9.3).
 
@@ -778,7 +790,7 @@ class StepUpCodeUndeliverableError(KamerplanterError):
 
     The code was withdrawn and its issuance given back, so a retry after the
     operator fixed the mail setup is not held by the one-minute wait or the
-    hourly budget. Typically the console e-mail adapter outside ``debug`` or an
+    hourly budget. Typically the console e-mail adapter outside a development setup or an
     SMTP outage; the requester can only ask the operator.
     """
 
@@ -968,8 +980,9 @@ class TenantImportRefusedError(KamerplanterError):
     """REQ-056 §8.4 (#2138) — the archive cannot be imported; nothing was written (422).
 
     ``error_code`` is the import code (``IMPORT_FORMAT_UNSUPPORTED``, ``IMPORT_CHECKSUM_MISMATCH``,
-    ``IMPORT_UNDECLARED_REFERENCE``, ``IMPORT_MISSING_CATALOG_ENTRIES``, ``IMPORT_MEMBER_NOT_FOUND``); the
-    details list the offending entries (collection/key, part name, archive user key), never a stack trace.
+    ``IMPORT_UNDECLARED_REFERENCE``, ``IMPORT_MISSING_CATALOG_ENTRIES``, ``IMPORT_MEMBER_NOT_FOUND``,
+    ``IMPORT_DOCUMENT_INVALID``); the details list the offending entries (collection/key, part name, archive user
+    key, ``<collection>/<key>: <field path>``), never a stack trace and never a refused value.
     """
 
     def __init__(self, code: str, message: str, entries: list[str] | None = None) -> None:
@@ -980,6 +993,76 @@ class TenantImportRefusedError(KamerplanterError):
             status_code=422,
             details=[{"field": "archive", "reason": entry, "code": code} for entry in listed]
             or [{"field": "archive", "reason": message, "code": code}],
+        )
+
+
+class ImportConfirmationRequiredError(KamerplanterError):
+    """F-17 (D2, #3140) — the admin has no own confirmation of this archive younger than one hour (401).
+
+    The step-up refusal of the start route: the start carries no factors of its own; the admin confirms first with
+    ``POST /admin/platform/tenant-imports/{import_key}/confirm`` (the uploader's upload counts as their confirmation).
+    Its own code, so a client opens the confirmation instead of reading it as a wrong password.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="Confirm this archive with your step-up first; a confirmation is valid for one hour.",
+            error_code="IMPORT_CONFIRMATION_REQUIRED",
+            status_code=401,
+            details=[
+                {
+                    "field": "step_up",
+                    "reason": "Confirm the archive (POST /api/v1/admin/platform/tenant-imports/{import_key}/confirm).",
+                    "code": "IMPORT_CONFIRMATION_REQUIRED",
+                }
+            ],
+        )
+
+
+class ImportNotStartableError(KamerplanterError):
+    """F-17 (#3140) — the import is not waiting for its start (409).
+
+    Its pre-check still runs or failed, it was started already, it completed, its half tenant is still being erased
+    (``cleanup_pending``), or the stale sweep ended it and deleted the upload.
+    """
+
+    def __init__(self, status: str) -> None:
+        super().__init__(
+            message="This import is not waiting for its start.",
+            error_code="IMPORT_NOT_STARTABLE",
+            status_code=409,
+            details=[{"field": "status", "reason": status, "code": "IMPORT_NOT_STARTABLE"}],
+        )
+
+
+class ImportDispatchFailedError(KamerplanterError):
+    """F-17 review SEC-004 (#3140) — the started import could not be handed to the worker (503).
+
+    Nothing ran and nothing was founded: the record waits for its start again (``failure_reason``
+    ``IMPORT_DISPATCH_FAILED``), its upload kept, so the admin can start it once more.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="The import could not be queued. It waits for its start again; try again shortly.",
+            error_code="IMPORT_DISPATCH_FAILED",
+            status_code=503,
+        )
+
+
+class ImportStorageUnavailableError(KamerplanterError):
+    """F-17 review SCR-001 (#3140) — the object storage did not take the uploaded archive (503).
+
+    Nothing waits: the import record ends ``failed``/``IMPORT_STORAGE`` (audited with the archive's hash), so no
+    admin can confirm or start an import whose archive was never stored. The admin uploads again once the storage
+    is back.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="The archive could not be stored. Nothing was imported; upload it again shortly.",
+            error_code="IMPORT_STORAGE",
+            status_code=503,
         )
 
 
@@ -1106,6 +1189,32 @@ class ConsentRequiredError(KamerplanterError):
                     "reason": f"Grant consent for '{purpose}' to use this feature.",
                     "code": "CONSENT_REQUIRED",
                     "purpose": purpose,
+                }
+            ],
+        )
+
+
+class ConsentTextOutdatedError(KamerplanterError):
+    """REQ-025 v1.42 — a grant refers to a different text version than the server's current one (409).
+
+    The person agreed to the wording their page showed; when that is not the
+    wording the server now holds (an outdated bundle, a cached page), recording
+    the grant would stamp a version they never saw. Nothing is written.
+    """
+
+    def __init__(self, purpose: str, *, shown: str | None, current: str) -> None:
+        super().__init__(
+            message=f"The text of '{purpose}' has changed; reload the page and decide again.",
+            error_code="CONSENT_TEXT_OUTDATED",
+            status_code=409,
+            details=[
+                {
+                    "field": "purpose_version",
+                    "reason": "The consent text shown is not the current one.",
+                    "code": "CONSENT_TEXT_OUTDATED",
+                    "purpose": purpose,
+                    "shown_version": shown or "",
+                    "current_version": current,
                 }
             ],
         )
@@ -1459,4 +1568,67 @@ class DiaryAnalysisLeaseExpiredError(ContractError):
             "The analysis lease for this diary entry is no longer valid.",
             status_code=409,
             details={"entry_key": entry_key},
+        )
+
+
+class WeatherFetchRunningError(KamerplanterError):
+    """REQ-046 §3.6a (#2934) — a manual fetch while a fetch runs (HTTP 409, NFR-006)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="A weather fetch is already running. Try again when it has finished.",
+            error_code="WEATHER_FETCH_RUNNING",
+            status_code=409,
+            details=[{"field": "weather_fetch", "reason": "A fetch is running.", "code": "WEATHER_FETCH_RUNNING"}],
+        )
+
+
+class WeatherFetchDisabledError(KamerplanterError):
+    """REQ-046 §3.6a (#2934) — a manual fetch while the weather fetch is switched off (HTTP 409)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="The weather fetch is switched off on this instance (WEATHER_ENABLED).",
+            error_code="WEATHER_FETCH_DISABLED",
+            status_code=409,
+            details=[{"field": "weather_fetch", "reason": "Weather is disabled.", "code": "WEATHER_FETCH_DISABLED"}],
+        )
+
+
+class WeatherFetchCooldownError(RateLimitError):
+    """REQ-046 §3.6a (#2934) — a manual fetch inside the cooldown (HTTP 429 + ``Retry-After``, NFR-007).
+
+    ``retry_after`` is the number of seconds until the cooldown after the previous
+    manual fetch ends; the error handler sends it as ``Retry-After``.
+    """
+
+    def __init__(self, retry_after: int) -> None:
+        KamerplanterError.__init__(
+            self,
+            message=f"A manual weather fetch was started recently. Retry after {retry_after}s.",
+            error_code="WEATHER_FETCH_COOLDOWN",
+            status_code=429,
+            details=[
+                {
+                    "field": "weather_fetch",
+                    "reason": "The cooldown after the previous manual fetch is running.",
+                    "code": "WEATHER_FETCH_COOLDOWN",
+                }
+            ],
+        )
+        self.retry_after = retry_after
+
+
+class WeatherFetchUnavailableError(KamerplanterError):
+    """REQ-046 §3.6a (#2934) — the fetch lock cannot be checked (HTTP 503).
+
+    Lock and cooldown live in Valkey. Without them a manual fetch could run next
+    to another one or skip the cooldown, so the trigger fails closed.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="The weather fetch cannot be started right now. Try again shortly.",
+            error_code="WEATHER_FETCH_UNAVAILABLE",
+            status_code=503,
         )

@@ -49,30 +49,28 @@ class NotificationCenterPage(BasePage):
         return self
 
     def close_drawer(self) -> None:
-        """Close the drawer and wait for it to hide.
+        """Click the drawer's close button like a user and wait for the drawer to hide.
 
-        The close button sits in the top-right of the drawer header, where the
-        AppBar user avatar overlaps its hit-point, so a plain ``.click()`` can be
-        intercepted. Fall back to the keyboard: a MUI temporary Drawer closes on
-        ``Escape``. This keeps the close robust without touching the layout.
+        Until #3157 this fell back to ``Escape`` whenever the click was
+        intercepted -- and it always was on the full profiles: the drawer's
+        header lay under the app bar (the bar is stacked above every drawer), so
+        the press landed on the bar's toolbar or the account avatar and the
+        keyboard closed a drawer a pointer user could not close (nightly
+        46027854891: four tests x three profiles). The app now starts the drawer
+        below the bar (``NotificationDrawer.tsx``, ``belowAppBar``), so the
+        button is clicked through the guarded helper, which fails naming the
+        cover should anything lie on it again. A drawer that stays open after
+        the click is a failure, not a reason to press ``Escape``.
         """
-        from selenium.common.exceptions import (
-            ElementClickInterceptedException,
-            TimeoutException,
-        )
-        from selenium.webdriver.common.keys import Keys
+        from selenium.common.exceptions import TimeoutException
 
-        try:
-            self.wait_for_element_clickable(self.DRAWER_CLOSE).click()
-        except ElementClickInterceptedException, TimeoutException:
-            self.driver.switch_to.active_element.send_keys(Keys.ESCAPE)
+        self.wait_and_click(self.DRAWER_CLOSE)
         try:
             self.wait_for_element_hidden(self.DRAWER)
-        except TimeoutException:
-            # A late-arriving interception may have swallowed the first attempt —
-            # send Escape once more and require the drawer to be gone.
-            self.driver.switch_to.active_element.send_keys(Keys.ESCAPE)
-            self.wait_for_element_hidden(self.DRAWER)
+        except TimeoutException as exc:
+            raise AssertionError(
+                "the notification drawer's close button was clicked but the drawer stayed open"
+            ) from exc
 
     def is_drawer_open(self) -> bool:
         """Return True if the notification drawer is currently visible."""

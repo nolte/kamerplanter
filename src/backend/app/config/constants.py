@@ -10,8 +10,10 @@ seed_data/substrate_defaults.yaml.
 # Default rotation window in years
 DEFAULT_ROTATION_WINDOW_YEARS: int = 3
 
-# REQ-053 GP-FR-131 (K-004): the fallback window and any per-family pause stop at 8 years; longer lock-out periods
-# after an infestation (club root, potato cyst nematodes) belong to ``soil_hazards`` (REQ-054 H-10), not here.
+# REQ-053 GP-FR-131 (K-004): the fallback window and any per-family pause stop at 8 years. Lock-outs after an
+# infestation depend on the confirmed infestation, not on the family (club root: pause 7 y, residual risk at least
+# 15 y), so they live in the bed's ``soil_hazards`` and the soil-hazard knowledge table (REQ-054 §5.2a, H-10), not
+# here. Potato cyst nematodes (Globodera) are quarantine pests and in neither.
 MAX_ROTATION_WINDOW_YEARS: int = 8
 
 # REQ-053 GP-API-039: the look-back of ``GET /locations/{key}/rotation`` is at least this many years by default, at
@@ -35,6 +37,15 @@ MIN_TOMBSTONE_SALT_LENGTH: int = 32
 # Same floor as the tombstone salt; read by both start-up gates, by
 # ``ErasureEngine.log_subject`` and by ``app.common.decoys.email_digest``.
 MIN_LOG_PSEUDONYM_SALT_LENGTH: int = 32
+
+# AP-4 / #3239: the publicly known defaults ``Settings`` ships for these secrets.
+# Both start-up gates (``app.main.insecure_default_secrets``, the ``celeryd_init``
+# receivers in ``app.tasks``) refuse them; ``ALLOW_INSECURE_DEFAULTS`` alone lets a
+# dev/CI process start on them. ``test_worker_default_credentials_fail_fast`` pins
+# them to the ``Settings`` defaults.
+DEFAULT_JWT_SECRET_KEY: str = "change-me-in-production-use-openssl-rand-hex-32"
+DEFAULT_ARANGODB_PASSWORD: str = "rootpassword"
+DEFAULT_TIMESCALEDB_PASSWORD: str = "changeme"
 
 # #2154: how long a Celery worker that reports readiness (WORKER_READY_FILE set)
 # keeps trying to open ArangoDB before it refuses to start, and how long it waits

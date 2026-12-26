@@ -4,7 +4,7 @@
 #   dev  (built by skaffold):      docker build --target dev .
 
 # ── Shared node base: install dependencies once ──
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS base
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS base
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -47,7 +47,7 @@ RUN npm run build
 # Upstream publishes this image as `nginx/nginx-unprivileged`. The former
 # `nginxinc/nginx-unprivileged` repository still resolves but stopped receiving
 # tags at 1.31.7, so a pin on it never gets a security release.
-FROM nginx/nginx-unprivileged:1.31-alpine@sha256:60214a103e6f38e953ff957f34b1f2e97a9db801ab2df3821da955d0fe6cadd6 AS prod
+FROM nginx/nginx-unprivileged:1.31-alpine@sha256:7ed6972cf804e680256d3dabe6e60e74eb47ea5ca385e9bb82e49d534cc9d6c5 AS prod
 
 LABEL org.opencontainers.image.title="kamerplanter-frontend" \
       org.opencontainers.image.description="Kamerplanter web UI (React single-page app served by nginx) for managing plants, locations, tasks and dashboards" \
@@ -65,7 +65,11 @@ COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY nginx-security-headers.inc /etc/nginx/conf.d/nginx-security-headers.inc
 COPY docker-entrypoint.d/ /docker-entrypoint.d/
-RUN chown -R 101:101 /usr/share/nginx/html /etc/nginx/conf.d
+# /etc/nginx/runtime holds what an entrypoint script derives at start for the
+# nginx configuration (#3025: the error tracker's CSP origin, included by the
+# `map` in default.conf). The chart mounts an emptyDir there instead.
+RUN mkdir -p /etc/nginx/runtime \
+    && chown -R 101:101 /usr/share/nginx/html /etc/nginx/conf.d /etc/nginx/runtime
 USER 101
 
 EXPOSE 8080

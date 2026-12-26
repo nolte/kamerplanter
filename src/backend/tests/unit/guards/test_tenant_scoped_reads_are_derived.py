@@ -254,6 +254,11 @@ ANCHOR_TARGETS: dict[str, str | None] = {
     # REQ-056 §13.5 (#2138) — a platform admin's import request: the admin account, the tenant the run
     # founds (a tenant id, not a document of one) and the uploaded archive's object key.
     "requested_by_user_key": None,
+    # F-17 (#3140): the admin who started the import and the admins whose step-up confirmed its archive.
+    "started_by_user_key": None,
+    "confirmed_by_user_key": None,
+    # F-33 (#3140): the owner of an archived personal tenant, the anchor the account erasure empties the origin by.
+    "source_owner_user_key": None,
     "target_tenant_key": None,
     "upload_storage_key": None,
     "default_tenant_key": None,  # a tenant id, not a document of one
@@ -1032,9 +1037,6 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
         "system",
         "every tenant's Home Assistant entity grants, read once by the cross-tenant ingest/control/weather "
         "beat tasks so each row is checked against its own tenant's allowlist (MT-015, #2112)",
-    ),
-    ("ArangoNotificationRepository", "find_overdue_watering"): Exclusion(
-        "system", "the escalation Celery task re-notifies every overdue watering reminder"
     ),
     ("ArangoFertilizerRepository", "get_global_fertilizers"): Exclusion(
         "system",

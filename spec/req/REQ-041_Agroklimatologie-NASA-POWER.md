@@ -274,7 +274,7 @@ Reiht sich in die bestehenden REQ-005-Tasks ein, ohne sie zu ersetzen:
 
 - **`fetch_weather_forecasts`** (bestehend, REQ-005): wird so erweitert, dass je Outdoor-Site die **konfigurierte Quellen-Priorität** (`Site.weather_source_priority`, s. §5) durchlaufen wird. NASA POWER wird als Quelle nur gezogen, wenn priorisiert oder wenn höher priorisierte Quellen keine Daten liefern (Fallback/Backfill). POWER-Records werden mit `data_kind="reanalysis"` geschrieben und triggern **keine** Frühwarnungen.
 - **`fetch_climate_normals`** (NEU): seltener Beat — **monatlich** (z.B. 1. des Monats, 04:00) bzw. einmalig **on-demand bei Anlage einer Outdoor-Site mit GPS**. Holt/aktualisiert `:ClimateNormal` je Site. Idempotent: vorhandene Normale werden nur bei abgelaufener Caching-Frist (§5) neu abgerufen.
-- **`check_frost_warnings`** / **`adjust_watering_reminders`** (bestehend, REQ-005): unverändert — sie filtern bereits implizit auf `data_kind="forecast"`, da POWER-Records nicht als Vorhersage gelten.
+- **`check_frost_warnings`** (bestehend, REQ-005): unverändert — der Task filtert bereits implizit auf `data_kind="forecast"`, da POWER-Records nicht als Vorhersage gelten.
 
 ### 3.5 Caching & Rate-Limiting
 
@@ -314,7 +314,7 @@ Reiht sich in die bestehenden REQ-005-Tasks ein, ohne sie zu ersetzen:
 ## 6. Abhängigkeiten
 
 - **REQ-046 (Wetterdienst-Datenquellen):** SSOT für das `WeatherAdapter`-ABC und die `WeatherAdapterRegistry`, in die sich `NasaPowerWeatherAdapter` registriert, sowie für die Quellen-Priorisierung (`:WeatherSourceConfig`, löst `Site.weather_source_priority` ab) und die additiven `:WeatherForecast`-Felder (`data_kind`, `is_current_conditions`). **Harte Abhängigkeit** (Registry-Ownership von REQ-005 hierher umgehängt).
-- **REQ-005 (Hybrid-Sensorik/Wetter):** Liefert das `:WeatherForecast`-Basismodell, die `has_forecast`-Edge, den `source`-Provenance-Enum und die Celery-Tasks (`fetch_weather_forecasts`, `check_frost_warnings`, `adjust_watering_reminders`), in die sich dieser Adapter einreiht. **Harte Abhängigkeit.**
+- **REQ-005 (Hybrid-Sensorik/Wetter):** Liefert das `:WeatherForecast`-Basismodell, die `has_forecast`-Edge, den `source`-Provenance-Enum und die Celery-Tasks (`fetch_weather_forecasts`, `check_frost_warnings`), in die sich dieser Adapter einreiht. **Harte Abhängigkeit.**
 - **REQ-002 (Standortverwaltung):** Liefert `Site.gps_coordinates`, `Site.type` (`outdoor`/`greenhouse`/`indoor`) und `hemisphere`. Die Quellen-Priorität je Standort wird über REQ-046 (`:WeatherSourceConfig`) konfiguriert. **Harte Abhängigkeit.**
 - **REQ-037 (Evapotranspiration):** Konsument des neuen Feldes `solar_radiation_mj_m2` als Strahlungseingang der ET₀-Berechnung. **Konsumierende Abhängigkeit** (REQ-041 liefert den Eingang).
 - **REQ-039 (Klimazonen):** Konsument von `:ClimateNormal` (insb. `coldest_month_min_c`, `monthly_*`) für die Hardiness-/Köppen-Zonen-Ableitung. **Konsumierende Abhängigkeit.**

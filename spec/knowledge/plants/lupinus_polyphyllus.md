@@ -18,6 +18,7 @@
 | Gattung | Lupinus | `species.genus` |
 | Ordnung | Fabales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `green_manure` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 <!-- Quelle: growing-phase-auditor (WP-10 flowering-strategy backfill #453) -->

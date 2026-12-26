@@ -1,7 +1,6 @@
 import { Route, Navigate, createBrowserRouter, createRoutesFromElements } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import MainLayout from '@/layouts/MainLayout';
-import KioskLayout from '@/layouts/KioskLayout';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import ModuleGuard from '@/components/common/ModuleGuard';
 import ProtectedRoute from '@/auth/ProtectedRoute';
@@ -15,6 +14,7 @@ import RequireRole from '@/auth/RequireRole';
 import RequirePlatformAdmin from '@/auth/RequirePlatformAdmin';
 import RouterErrorPage from '@/pages/RouterErrorPage';
 import { isLightMode } from '@/config/mode';
+import { loadKioskLayout, loadKioskStartPage } from '@/kiosk/kioskChunks';
 
 // Auth pages
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
@@ -137,14 +137,17 @@ const CalendarPage = lazy(() => import('@/pages/kalender/CalendarPage'));
 const OnboardingWizard = lazy(() => import('@/pages/onboarding/OnboardingWizard'));
 
 // Admin
+const AdminPlatformPage = lazy(() => import('@/pages/admin/AdminPlatformPage'));
 const AdminEditTenantPage = lazy(() => import('@/pages/admin/AdminEditTenantPage'));
 const AdminEditUserPage = lazy(() => import('@/pages/admin/AdminEditUserPage'));
 const AdminOidcProvidersPage = lazy(() => import('@/pages/admin/AdminOidcProvidersPage'));
 const AdminPlansPage = lazy(() => import('@/pages/admin/AdminPlansPage'));
 const AdminTenantImportsPage = lazy(() => import('@/pages/admin/AdminTenantImportsPage'));
 
-// UI-NFR-019 Kiosk mode
-const KioskStartPage = lazy(() => import('@/pages/kiosk/KioskStartPage'));
+// UI-NFR-019 Kiosk mode — the shell as well as the start page: neither belongs in the first paint.
+// The loaders are shared with the kiosk shell's preload (offline kiosk, #3025 M16 review S1).
+const KioskLayout = lazy(loadKioskLayout);
+const KioskStartPage = lazy(loadKioskStartPage);
 
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 
@@ -274,10 +277,38 @@ export const router = createBrowserRouter(
         </Route>
       )}
 
+      {/* #3025 L-14 — light mode has no accounts, so none of the account pages above exist there. A bookmark,
+          an old link or a typed /login used to land on the 404 page; it now leads to the dashboard, which is
+          where a light-mode session starts anyway (the auth bootstrap signs the system user in). */}
+      {isLightMode && (
+        <>
+          <Route path="login" element={<Navigate to="/dashboard" replace />} />
+          <Route path="register" element={<Navigate to="/dashboard" replace />} />
+          <Route path="verify-email/:token" element={<Navigate to="/dashboard" replace />} />
+          <Route path="resend-verification" element={<Navigate to="/dashboard" replace />} />
+          <Route path="password-reset" element={<Navigate to="/dashboard" replace />} />
+          <Route path="password-reset/:token" element={<Navigate to="/dashboard" replace />} />
+          <Route path="auth/callback" element={<Navigate to="/dashboard" replace />} />
+          <Route path="auth/step-up/callback" element={<Navigate to="/dashboard" replace />} />
+          <Route path="email-change/:token" element={<Navigate to="/dashboard" replace />} />
+          <Route path="email-change/revert/:token" element={<Navigate to="/dashboard" replace />} />
+          <Route path="privacy" element={<Navigate to="/dashboard" replace />} />
+        </>
+      )}
+
       {/* Protected routes (require authentication) */}
       <Route element={<ProtectedRoute />}>
-        {/* UI-NFR-019 Kiosk mode — dedicated shell (no sidebar/breadcrumb) */}
-        <Route path="kiosk" element={<KioskLayout />}>
+        {/* UI-NFR-019 Kiosk mode — dedicated shell (no sidebar/breadcrumb). The pages its tiles
+            lead to stay under MainLayout, which renders them into the same kiosk shell while
+            kiosk mode is on (#3025 N-37). */}
+        <Route
+          path="kiosk"
+          element={
+            <Suspense fallback={<LoadingSkeleton variant="card" />}>
+              <KioskLayout />
+            </Suspense>
+          }
+        >
           <Route
             index
             element={
@@ -303,9 +334,12 @@ export const router = createBrowserRouter(
               }
             />
 
-            {/* Account Settings */}
+            {/* Settings (F-11, #2935): `/settings` and `/settings/<group>#<section>`.
+                One route with an optional segment, so moving between groups keeps
+                the page mounted. The page itself answers an unknown group with the
+                404 page and an invisible one with the first group the user sees. */}
             <Route
-              path="settings"
+              path="settings/:group?"
               element={
                 <Suspense fallback={<LoadingSkeleton variant="form" />}>
                   <AccountSettingsPage />
@@ -325,6 +359,22 @@ export const router = createBrowserRouter(
                 }
               />
             )}
+
+            {/* F-12 (#2935): the platform admin's hub — the former platform tab of the
+                settings page and the way into every admin page. Mounted in both
+                modes: in light mode the sole operator is the platform admin
+                (REQ-027) and keeps the pest-contribution moderation card here; the
+                full-mode-only admin reads are skipped by the page itself. */}
+            <Route
+              path="admin/platform"
+              element={
+                <RequirePlatformAdmin>
+                  <Suspense fallback={<LoadingSkeleton variant="card" />}>
+                    <AdminPlatformPage />
+                  </Suspense>
+                </RequirePlatformAdmin>
+              }
+            />
 
             {/* Admin: Edit tenant/user, OIDC providers — full mode only.
                 REQ-049 §2.4 / #1336: the platform-admin axis, guarded by its own

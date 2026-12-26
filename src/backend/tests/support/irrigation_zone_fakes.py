@@ -55,6 +55,10 @@ class FakeZones(IIrrigationZoneRepository):
     def get_zone_by_key(self, key, *, tenant_key):
         return self._owned(self.zones.get(key), tenant_key)
 
+    def zone_application_efficiency(self, key, *, tenant_key):
+        zone = self.get_zone_by_key(key, tenant_key=tenant_key)
+        return zone.application_efficiency if zone is not None else None
+
     def get_zone_or_raise(self, key, *, tenant_key):
         zone = self.get_zone_by_key(key, tenant_key=tenant_key)
         if zone is None:

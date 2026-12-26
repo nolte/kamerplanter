@@ -18,7 +18,9 @@ built by the real ``ensure_collections`` (unique indexes included):
   personal tenant of the reaped registration;
 * a slug squatted under the old ``anonymized-<key>`` rule no longer blocks the
   rename of a tenant a late joiner keeps, and a tip dismissed for the tenant
-  stays dismissed.
+  stays dismissed;
+* a tenant import started with the subject mapped, and one refused naming the
+  subject's archive key, keep neither key (#3229).
 
 Runs against a real ArangoDB (see ``tests/integration/conftest.py``).
 """
@@ -26,6 +28,8 @@ Runs against a real ArangoDB (see ``tests/integration/conftest.py``).
 from __future__ import annotations
 
 import asyncio
+import json
+from datetime import UTC, datetime
 
 import pytest
 from arango import ArangoClient
@@ -37,6 +41,7 @@ from app.data_access.arango import collections as col
 from app.data_access.arango.calendar_feed_repository import ArangoCalendarFeedRepository
 from app.data_access.arango.location_assignment_repository import ArangoLocationAssignmentRepository
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
+from app.data_access.arango.tenant_export_store import ArangoTenantImportRequestRepository
 from app.data_access.arango.tenant_repository import ArangoTenantRepository
 from app.data_access.arango.user_repository import ArangoUserRepository
 from app.domain.engines.erasure_engine import ANONYMIZED_KEY_PREFIX, ANONYMIZED_MARKER, ErasureEngine
@@ -48,6 +53,7 @@ from app.domain.engines.token_engine import TokenEngine
 from app.domain.models.calendar import CalendarFeed
 from app.domain.models.location_assignment import LocationAssignment
 from app.domain.models.membership import Membership
+from app.domain.models.tenant_export import TenantImportMemberGrant, TenantImportRequest, stored_member_grants
 from app.domain.models.user import User
 from app.domain.services.calendar_service import CalendarService
 from app.domain.services.tenant_service import TenantService
@@ -298,6 +304,86 @@ class TestADismissedTipStaysDismissedForTheTenant:
         assert after is not None, "the tip is the tenant's; deleting it re-shows it to the other members"
         assert after["dismissed_at"] == "2026-09-24T06:00:00+00:00"
         assert after["dismissed_by"] == ANONYMIZED_MARKER
+
+
+class TestAnImportRecordNamesAnErasedMemberNoMore:
+    """#3229 — a started import's grants and a refused import's entries carried the erased account's key.
+
+    The records are written the way the service writes them: inserted through the repository and started through
+    its ``transition`` with the grants of :func:`stored_member_grants`, refused with the archive key in
+    ``failure_entries``. The erasure is the production one (``PrivacyService.erase_account`` over the executor).
+    """
+
+    @staticmethod
+    def _record(database, *, status: str, fields: dict) -> str:
+        repo = ArangoTenantImportRequestRepository(database)
+        created = repo.create(
+            TenantImportRequest(
+                requested_by_user_key="import-admin",
+                status="awaiting_start",
+                source_format="kamerplanter-tenant-export/1",
+                requested_at=datetime(2026, 12, 9, 8, 0, tzinfo=UTC),
+            )
+        )
+        key = created.key or ""
+        moved = repo.transition(key, from_statuses={"awaiting_start"}, fields={"status": status, **fields})
+        assert moved is not None
+        return key
+
+    def test_neither_the_grants_nor_the_failure_entries_keep_the_key(self, database):
+        subject = "import-member"
+        _insert_user(database, subject)
+        _insert_user(database, "import-bystander")
+        grants = {
+            subject: TenantImportMemberGrant(account_key=subject, role=TenantRole.LEAD),
+            "import-bystander": TenantImportMemberGrant(account_key="import-bystander", role=TenantRole.GROWER),
+        }
+        queued = self._record(
+            database,
+            status="queued",
+            fields={"member_grants": stored_member_grants(grants), "started_by_user_key": "import-admin"},
+        )
+        refused = self._record(
+            database,
+            status="awaiting_start",
+            fields={
+                "failure_reason": "IMPORT_MEMBER_NOT_FOUND",
+                "failure_entries": [subject, "import-bystander"],
+            },
+        )
+
+        _erase(database, subject)
+
+        repo = ArangoTenantImportRequestRepository(database)
+        started = repo.get(queued)
+        assert started is not None and started.status == "queued"
+        assert [(g.archive_key, g.account_key, g.role) for g in started.member_grants] == [
+            (ANONYMIZED_MARKER, ANONYMIZED_MARKER, TenantRole.LEAD),
+            ("import-bystander", "import-bystander", TenantRole.GROWER),
+        ]
+        returned = repo.get(refused)
+        assert returned is not None
+        assert returned.failure_entries == [ANONYMIZED_MARKER, "import-bystander"]
+        for key in (queued, refused):
+            stored = database.collection(col.TENANT_IMPORT_REQUESTS).get(key)
+            assert subject not in json.dumps(stored), stored
+
+    def test_a_record_started_before_the_list_shape_is_left_as_it_is(self, database):
+        """#3229 — a record still holding ``{archive key: grant}`` (started before the update) does not stop the
+        erasure, and the list rules do not touch it: it ends with its run (residual window, inventory SPEC-02)."""
+        subject = "legacy-member"
+        _insert_user(database, subject)
+        legacy = {subject: {"account_key": subject, "role": "lead", "admin_scopes": ["management"]}}
+        key = self._record(database, status="queued", fields={"started_by_user_key": "import-admin"})
+        database.collection(col.TENANT_IMPORT_REQUESTS).update({"_key": key, "member_grants": legacy})
+        before = database.collection(col.TENANT_IMPORT_REQUESTS).get(key)
+
+        _erase(database, subject)
+
+        after = database.collection(col.TENANT_IMPORT_REQUESTS).get(key)
+        assert after == before
+        read = ArangoTenantImportRequestRepository(database).get(key)
+        assert read is not None and read.grants_by_archive_key()[subject].account_key == subject
 
 
 class TestUnverifiedCleanupErasesThePersonalTenant:

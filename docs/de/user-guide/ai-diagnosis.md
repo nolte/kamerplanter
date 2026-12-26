@@ -3,7 +3,7 @@
 Mit der KI-Diagnose beschreibst du Symptome deiner Pflanze über einen kurzen, geführten Assistenten — statt eine freie Chat-Frage zu formulieren, wählst du aus einem kuratierten Katalog aus. Du erhältst die **drei wahrscheinlichsten Ursachen** mit Konfidenz, Begründung und empfohlenen Maßnahmen, jeweils verknüpft mit dem passenden Eintrag im [Pflanzenschutz (IPM)](pest-management.md)-System.
 
 !!! note "Teilweise verfügbar"
-    Die KI-Diagnose ist als eigenständige Seite **KI-Diagnose** (`/diagnose`) nutzbar: Du wählst Symptome aus einem kuratierten Katalog, ergänzst optional eine Anmerkung und erhältst eine KI-gestützte Top-3-Einschätzung mit Verknüpfung zum Pflanzenschutz-System. Aktuell **nicht** umgesetzt sind eine Verknüpfung mit einer konkreten Pflanze oder Pflanzdurchlauf, ein Foto-Upload direkt im Assistenten sowie eine gespeicherte Diagnose-Historie — jede Sitzung ist zustandslos und wird nach der Antwort nicht aufbewahrt. Auch einen eigenen Menüpunkt im Seitenmenü gibt es noch nicht. Die folgenden Abschnitte beschreiben den heutigen Stand im Präsens. <!-- REQ-036 -->
+    Die KI-Diagnose ist als eigenständige Seite **KI-Diagnose** (`/diagnose`) nutzbar: Du wählst Symptome aus einem kuratierten Katalog, ergänzst optional eine Anmerkung und erhältst eine KI-gestützte Top-3-Einschätzung mit Verknüpfung zum Pflanzenschutz-System. Aktuell **nicht** umgesetzt sind eine Verknüpfung mit einer konkreten Pflanze oder Pflanzdurchlauf, ein Foto-Upload direkt im Assistenten sowie eine gespeicherte Diagnose-Historie — jede Sitzung ist zustandslos und wird nach der Antwort nicht aufbewahrt. Die folgenden Abschnitte beschreiben den heutigen Stand im Präsens. <!-- REQ-036 -->
 
 !!! warning "Einschätzung — keine sichere Diagnose"
     Jede Antwort ist eine KI-gestützte Einschätzung auf Basis der von dir ausgewählten Symptome, keine gesicherte Diagnose. Bitte prüfe den Befund selbst, bevor du eine Behandlung startest. Die KI-Diagnose löst **niemals** automatisch eine Behandlung aus, und ein bestehendes Karenz-Gate (gesetzliche Wartefrist zwischen Behandlung und Ernte) bleibt in jedem Fall aktiv.
@@ -37,7 +37,7 @@ Die KI-Diagnose ist ein **strukturierter, symptombasierter** Weg zu einer Einsch
 
 ## So startest du
 
-Du erreichst die KI-Diagnose aktuell direkt über die Adresse `/diagnose` in deinem Browser — im Seitenmenü gibt es dafür noch keinen eigenen Eintrag.
+Klicke in der Navigation im Bereich **Pflanzen** auf **KI-Diagnose** — auf dem Smartphone findest du den Bereich hinter **Mehr**.
 
 Der Assistent führt dich in drei Schritten durch die Diagnose: **Symptome**, **Kontext** und **Ergebnis**. Eine Fortschrittsanzeige oben zeigt, in welchem Schritt du dich befindest.
 
@@ -97,7 +97,7 @@ Verweist eine Diagnose auf einen bekannten Schädling, kannst du direkt über de
 ## Häufige Fragen
 
 ??? question "Warum finde ich die KI-Diagnose nicht im Seitenmenü?"
-    Die Funktion hat aktuell noch keinen eigenen Eintrag im Seitenmenü. Du erreichst sie direkt über die Adresse `/diagnose`.
+    Der Eintrag **KI-Diagnose** gehört zum Modul **KI-Assistent**. Er fehlt, wenn die KI-Funktionen auf deiner Instanz abgeschaltet sind oder wenn du das Modul unter [Module & Funktionen](module-visibility.md) ausgeblendet hast.
 
 ??? question "Kann ich der Diagnose ein Foto beifügen?"
     Nicht direkt im Assistenten. Im Kontext-Schritt findest du einen Link zur bestehenden Foto-Erkennung — für eine Schädlingserkennung nutzt du die [Schädlingserkennung per Foto](pest-detection.md), für eine reine Artbestimmung die [Pflanzenbestimmung per Foto](plant-identification.md).

@@ -64,6 +64,9 @@ function PlantLinkChips({ plants, testId }: PlantLinkChipsProps) {
           onClick={(e) => e.stopPropagation()}
           component={RouterLink}
           to={`/pflanzen/plant-instances/${p.key}`}
+          // A link to another page that is part of the card's content, not a row action (#3276):
+          // the linked mobile card may hold it (see DataTable `mobileCardRenderer`).
+          data-card-content-link="true"
           data-testid={`plant-link-${p.key}`}
         />
       ))}

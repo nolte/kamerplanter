@@ -91,3 +91,30 @@ class TestEnrichmentCarry:
     def test_enrichment_leaves_an_absent_field_absent(self) -> None:
         enrichment = _build_enrichment({"species_enrichment": {"Allium porrum": {"genus": "Allium"}}})
         assert "growing_periods" not in enrichment["Allium porrum"]
+
+
+class TestKcPlantTypeCarry:
+    """F-36: the Steckbrief's plant type reaches the model through every loader (whitelist-driven ones included)."""
+
+    _ENTRY = {**_TWO_WINDOW_ENTRY, "kc_plant_type": "vegetable_leafy"}
+
+    def test_every_loader_carries_the_plant_type(self) -> None:
+        for build in (_build_species, _build_species_extended, _build_species_adventskalender):
+            (species,) = build({"new_species": [self._ENTRY]})
+
+            assert species.kc_plant_type == "vegetable_leafy", build.__module__
+
+    def test_an_entry_without_one_stays_empty(self) -> None:
+        for build in (_build_species, _build_species_extended, _build_species_adventskalender):
+            (species,) = build({"new_species": [_TWO_WINDOW_ENTRY]})
+
+            assert species.kc_plant_type is None, build.__module__
+
+    def test_the_core_seed_loads_the_types_species_yaml_states(self) -> None:
+        from app.migrations.seed_data import _load_species
+
+        by_name = {species.scientific_name: species.kc_plant_type for species in _load_species()}
+
+        assert by_name["Solanum lycopersicum"] == "vegetable_fruit"
+        assert by_name["Cucumis sativus"] == "cucurbits"
+        assert by_name["Monstera deliciosa"] is None

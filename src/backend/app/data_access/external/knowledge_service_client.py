@@ -49,6 +49,7 @@ class KnowledgeServiceClient:
 
         response = httpx.get(
             f"{self._base_url}/search",
+            follow_redirects=False,  # SEC-003: never chase a 3xx to an internal/metadata target
             params=params,
             headers=self._auth_headers(),
             timeout=_TIMEOUT_SECONDS,
@@ -60,6 +61,7 @@ class KnowledgeServiceClient:
         """Classify a question type via the knowledge service."""
         response = httpx.post(
             f"{self._base_url}/classify",
+            follow_redirects=False,
             json={"question": question},
             headers=self._auth_headers(),
             timeout=30.0,
@@ -70,7 +72,7 @@ class KnowledgeServiceClient:
     def health(self) -> bool:
         """Check if the knowledge service is healthy."""
         try:
-            response = httpx.get(f"{self._base_url}/health", timeout=5.0)
+            response = httpx.get(f"{self._base_url}/health", timeout=5.0, follow_redirects=False)
             return response.status_code == 200 and response.json().get("ready", False)
         except Exception:
             return False

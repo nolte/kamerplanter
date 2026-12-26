@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from app.common.enums import ReminderType
@@ -10,6 +10,7 @@ from app.domain.models.task import (
     TaskAuditEntry,
     TaskComment,
     TaskTemplate,
+    WateringDeferral,
     WorkflowExecution,
     WorkflowPhase,
     WorkflowTemplate,
@@ -159,6 +160,15 @@ class ITaskRepository(ABC):
         ...
 
     @abstractmethod
+    def has_recurrence_follow_up(self, parent_key: TaskKey, *, tenant_key: str) -> bool:
+        """Whether the tenant holds a task spawned as the next occurrence of ``parent_key`` (#3367).
+
+        Matches ``parent_recurring_task_key`` in any status: an occurrence that is done, skipped or reassigned is
+        still the one the parent spawned. Anchored on ``tenant_key``.
+        """
+        ...
+
+    @abstractmethod
     def find_tasks_by_completion_client_event_ids(self, client_event_ids: list[str], *, tenant_key: str) -> list[Task]:
         """The tenant's tasks buffered completions with one of ``client_event_ids`` closed (REQ-053 WP 9.3)."""
         ...
@@ -291,6 +301,49 @@ class ITaskRepository(ABC):
         """Insert ``tasks`` with their ``has_task`` edges in ONE transaction: all of them, or none (#2462).
 
         Every task must carry ``tenant_key``; a task of another tenant raises ``ValueError`` and writes nothing.
+        """
+        ...
+
+    @abstractmethod
+    def list_deferrable_watering_tasks(self, *, tenant_key: str, due_until: datetime) -> list[Task]:
+        """The pending watering reminders of one tenant due by *due_until*, plus every pending deferred one (F-30)."""
+        ...
+
+    @abstractmethod
+    def list_deferred_watering_tasks(self, *, tenant_key: str) -> list[Task]:
+        """The open watering reminders of one tenant that carry a deferral (F-30)."""
+        ...
+
+    @abstractmethod
+    def list_deferrable_plan_watering_tasks(self, *, tenant_key: str, due_until: datetime) -> list[Task]:
+        """The pending tasks from the watering plans of one tenant's runs due by *due_until*, plus every pending
+        deferred one (F-30 acceptance-8); whether one is a plain water application is for the caller to decide."""
+        ...
+
+    @abstractmethod
+    def skip_superseded_watering_task(self, task: Task, *, tenant_key: str) -> Task | None:
+        """Close *task* as ``skipped`` in ONE conditional statement (F-30 acceptance-8).
+
+        Writes only while the stored task is still *tenant_key*'s, pending and on the due date it was read with;
+        otherwise nothing is written and ``None`` is returned.
+        """
+        ...
+
+    @abstractmethod
+    def write_watering_deferral(
+        self,
+        task: Task,
+        *,
+        tenant_key: str,
+        due_date: datetime,
+        deferral: WateringDeferral | None,
+        restored_on: date | None,
+    ) -> Task | None:
+        """Move *task* and store its deferral state in ONE conditional statement (F-30).
+
+        Writes only while the stored task is still *tenant_key*'s, pending, on the due date and with the
+        ``deferral_restored_on`` it was read with; otherwise nothing is written and ``None`` is returned.
+        Only the due date and the two deferral fields change.
         """
         ...
 

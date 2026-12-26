@@ -8,7 +8,7 @@ export reads exactly what the deletion of the tenant would reach.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from datetime import datetime
 from typing import Any, cast
 
@@ -387,7 +387,7 @@ class ArangoTenantExportRequestRepository(BaseArangoRepository[TenantExportReque
 
 
 class ArangoTenantImportRequestRepository(BaseArangoRepository[TenantImportRequest], ITenantImportRequestRepository):
-    """``tenant_import_requests`` — global; read by key only."""
+    """``tenant_import_requests`` — global; read by key, by the sweeps, and as the platform admin's list (F-33)."""
 
     _model_cls = TenantImportRequest
 
@@ -421,23 +421,92 @@ class ArangoTenantImportRequestRepository(BaseArangoRepository[TenantImportReque
           UPDATE doc WITH @fields IN @@collection OPTIONS { keepNull: false, mergeObjects: false }
           RETURN NEW
         """
-        docs = list(
-            cast(
-                Cursor,
-                self._db.aql.execute(
-                    query,
-                    bind_vars={"@collection": col.TENANT_IMPORT_REQUESTS, "key": key, "fields": _serialisable(fields)},
-                ),
+        return self._one(
+            self._db.aql.execute(
+                query,
+                bind_vars={"@collection": col.TENANT_IMPORT_REQUESTS, "key": key, "fields": _serialisable(fields)},
             )
         )
+
+    def transition(
+        self,
+        key: str,
+        *,
+        from_statuses: Collection[str],
+        fields: dict[str, Any],
+        stale_before: datetime | None = None,
+    ) -> TenantImportRequest | None:
+        query = """
+        FOR doc IN @@collection
+          FILTER doc._key == @key AND doc.status IN @from
+            AND (@before == null OR DATE_TIMESTAMP(doc.updated_at || doc.requested_at) <= DATE_TIMESTAMP(@before))
+          UPDATE doc WITH @fields IN @@collection OPTIONS { keepNull: false, mergeObjects: false }
+          RETURN NEW
+        """
+        return self._one(
+            self._db.aql.execute(
+                query,
+                bind_vars={
+                    "@collection": col.TENANT_IMPORT_REQUESTS,
+                    "key": key,
+                    "from": sorted(from_statuses),
+                    "before": stale_before.isoformat() if stale_before is not None else None,
+                    "fields": _serialisable(fields),
+                },
+            )
+        )
+
+    def add_confirmation(
+        self,
+        key: str,
+        *,
+        user_key: str,
+        confirmed_at: datetime,
+        valid_after: datetime,
+        statuses: Collection[str],
+    ) -> TenantImportRequest | None:
+        # One write: two admins confirming at once each keep their own entry (no read-modify-write in Python).
+        # ``updated_at`` stays: a confirmation is no activity of the import (F-17 review SEC-005).
+        query = """
+        FOR doc IN @@collection
+          FILTER doc._key == @key AND doc.status IN @statuses
+          LET kept = (
+            FOR entry IN (IS_ARRAY(doc.confirmations) ? doc.confirmations : [])
+              FILTER entry.confirmed_by_user_key != @user
+                AND DATE_TIMESTAMP(entry.confirmed_at) > DATE_TIMESTAMP(@valid_after)
+              RETURN entry
+          )
+          UPDATE doc WITH {
+            confirmations: APPEND(kept, [{ confirmed_by_user_key: @user, confirmed_at: @at }])
+          } IN @@collection OPTIONS { mergeObjects: false }
+          RETURN NEW
+        """
+        return self._one(
+            self._db.aql.execute(
+                query,
+                bind_vars={
+                    "@collection": col.TENANT_IMPORT_REQUESTS,
+                    "key": key,
+                    "statuses": sorted(statuses),
+                    "user": user_key,
+                    "at": confirmed_at.isoformat(),
+                    "valid_after": valid_after.isoformat(),
+                },
+            )
+        )
+
+    def _one(self, cursor: Any) -> TenantImportRequest | None:
+        """The single document an atomic ``… RETURN NEW`` wrote, or ``None`` when its filter matched nothing."""
+        docs = list(cast(Cursor, cursor))
         return TenantImportRequest(**self._from_doc(docs[0])) if docs else None
 
     def list_stale_active(self, before: datetime) -> list[TenantImportRequest]:
-        # ``cleanup_pending`` at any age: its tenant is known to hold rows the next sweep must erase.
+        # ``cleanup_pending`` at any age: its tenant is known to hold rows the next sweep must erase. A pre-check
+        # waiting for its start is no run: it waits 24 hours from its upload (``list_expiry_due``, F-33).
         query = """
         FOR doc IN @@collection
           FILTER doc.status == "cleanup_pending"
-            OR (doc.status IN ["pending", "validating", "running"]
+            OR (doc.status IN ["pending", "validating", "queued", "running"]
                 AND DATE_TIMESTAMP(doc.updated_at || doc.requested_at) <= DATE_TIMESTAMP(@before))
           SORT DATE_TIMESTAMP(doc.updated_at || doc.requested_at), doc._key
           LIMIT 100
@@ -451,10 +520,45 @@ class ArangoTenantImportRequestRepository(BaseArangoRepository[TenantImportReque
         )
         return [TenantImportRequest(**self._from_doc(doc)) for doc in cursor]
 
-    def delete_finished_before(self, before: datetime) -> int:
+    def list_expiry_due(self, uploaded_before: datetime) -> list[TenantImportRequest]:
+        # Pre-checks that are due come first, so retries of a failed deletion never crowd them out of the page.
+        # The deadline counts from the upload (``requested_at``, never rewritten), not from activity: a failed run
+        # that returned the record to its start does not lengthen it (F-33 acceptance-4).
         query = """
         FOR doc IN @@collection
-          FILTER doc.status IN ["completed", "failed"]
+          FILTER (doc.status == "awaiting_start" AND doc.requested_at != null
+                  AND DATE_TIMESTAMP(doc.requested_at) <= DATE_TIMESTAMP(@before))
+            OR (doc.status == "expired" AND doc.upload_storage_key != null)
+          SORT doc.status == "awaiting_start" ? 0 : 1, DATE_TIMESTAMP(doc.requested_at), doc._key
+          LIMIT 100
+          RETURN doc
+        """
+        cursor = cast(
+            Cursor,
+            self._db.aql.execute(
+                query, bind_vars={"@collection": col.TENANT_IMPORT_REQUESTS, "before": uploaded_before.isoformat()}
+            ),
+        )
+        return [TenantImportRequest(**self._from_doc(doc)) for doc in cursor]
+
+    def list_recent(self, *, offset: int, limit: int) -> list[TenantImportRequest]:
+        query = """
+        FOR doc IN @@collection
+          SORT DATE_TIMESTAMP(doc.requested_at) DESC, doc._key DESC
+          LIMIT @offset, @limit
+          RETURN doc
+        """
+        bind_vars: dict[str, Any] = {"@collection": col.TENANT_IMPORT_REQUESTS, "offset": offset, "limit": limit}
+        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+        return [TenantImportRequest(**self._from_doc(doc)) for doc in cursor]
+
+    def delete_finished_before(self, before: datetime) -> int:
+        # ``updated_at`` of an ended record is its end: completion, the failure, the expiry (F-33 acceptance-5). An
+        # expired record whose upload could not be deleted yet stays: it is the only pointer to the stored object.
+        query = """
+        FOR doc IN @@collection
+          FILTER doc.status IN ["completed", "failed", "expired"]
+            AND (doc.status != "expired" OR doc.upload_storage_key == null)
             AND DATE_TIMESTAMP(doc.updated_at || doc.requested_at) <= DATE_TIMESTAMP(@before)
           REMOVE doc IN @@collection
           COLLECT WITH COUNT INTO n

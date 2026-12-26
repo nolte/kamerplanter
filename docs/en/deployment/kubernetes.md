@@ -107,7 +107,7 @@ helm pull oci://ghcr.io/nolte/charts/kamerplanter --version 0.2.0
 ### 2. Create the mandatory secrets
 
 !!! danger "No backend pod starts without this secret"
-    Before installing the chart, the Kubernetes secret `kamerplanter-secrets` must exist. The backend container reads `ARANGODB_PASSWORD`, `ARANGO_ROOT_PASSWORD`, `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` and `LOG_PSEUDONYM_SALT` exclusively via `envFrom` from this secret — **not** from `values.yaml`. If any of the last four values is missing (or `ARANGODB_PASSWORD` is left at the literal `rootpassword`), the backend start-up aborts with `SystemExit` as soon as `DEBUG=false` is set (fail-fast gate, `src/backend/app/main.py`). The Celery worker pod draws from the same secret and checks `LOG_PSEUDONYM_SALT` at start-up just as strictly; it aborts with `SystemExit` if the value is missing or shorter than 32 characters.
+    Before installing the chart, the Kubernetes secret `kamerplanter-secrets` must exist. The backend container reads `ARANGODB_PASSWORD`, `ARANGO_ROOT_PASSWORD`, `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` and `LOG_PSEUDONYM_SALT` exclusively via `envFrom` from this secret — **not** from `values.yaml`. If any of the last four values is missing (or `ARANGODB_PASSWORD` is left at the literal `rootpassword`), the backend start-up aborts with `SystemExit` — also with `DEBUG=true`; only `ALLOW_INSECURE_DEFAULTS=true` (development/CI, never in production) lifts that (fail-fast gate, `src/backend/app/main.py`). The Celery worker pod draws from the same secret and checks `LOG_PSEUDONYM_SALT` at start-up just as strictly; it aborts with `SystemExit` if the value is missing or shorter than 32 characters.
 
 ```bash
 kubectl create namespace kamerplanter

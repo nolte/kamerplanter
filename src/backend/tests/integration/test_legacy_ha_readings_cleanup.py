@@ -312,6 +312,6 @@ def test_the_repository_erasures_still_do_not_reach_an_empty_tenant_key(world: W
     with pytest.raises(ValueError, match="tenant key"):
         repo.delete_by_sensor(DEAD, "")
     with pytest.raises(ValueError, match="tenant key"):
-        repo.delete_by_tenant("")
+        repo.delete_by_tenant("", abandoned_import=False)
 
     assert world.counts(DEAD).raw == READINGS

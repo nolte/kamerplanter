@@ -36,6 +36,7 @@ import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
 import WaterDropIcon from '@mui/icons-material/WaterDrop';
 import LocationCreateDialog from './LocationCreateDialog';
+import RainExposureField, { RAIN_EXPOSURE_VALUES, rainExposureFromApi, rainExposureToPayload } from './RainExposureField';
 import SlotCreateDialog from './SlotCreateDialog';
 import SensorCreateDialog from './SensorCreateDialog';
 import WateringEventCreateDialog from './WateringEventCreateDialog';
@@ -45,29 +46,38 @@ import { useApiError } from '@/hooks/useApiError';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
 import { useSmartHomeEnabled } from '@/hooks/useSmartHomeEnabled';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { useAppDispatch } from '@/store/hooks';
+import { useAppDispatch, useAppStore } from '@/store/hooks';
 import { setBreadcrumbs } from '@/store/slices/uiSlice';
 import * as api from '@/api/endpoints/sites';
 import * as tankApi from '@/api/endpoints/tanks';
 import * as wateringApi from '@/api/endpoints/watering-events';
 import * as runApi from '@/api/endpoints/plantingRuns';
-import { listAllPlantInstances } from '@/api/endpoints/plantInstances';
+import { listAllPlantInstancesAtLocation } from '@/api/endpoints/plantInstances';
 import HaPublishToggle from '@/components/ha/HaPublishToggle';
 import type { ChipProps } from '@mui/material/Chip';
-import type { Location, PlantInstance, PlantingRun, PlantingRunStatus, Sensor, Slot, Tank, WateringEvent, WateringStats } from '@/api/types';
+import type { Location, PlantInstance, PlantingRun, PlantingRunStatus, Sensor, SiteType, Slot, Tank, WateringEvent, WateringStats } from '@/api/types';
 import { getPlantDisplayName } from '@/utils/plantDisplay';
 import { getBedSummary } from '@/features/gardenPlanner/bed/bedApi';
 import TentRulesSection from '@/features/gardenPlanner/bed/TentRulesSection';
 import type { BedSummary } from '@/features/gardenPlanner/bed/types';
 import OfflineCacheMiss from '@/features/gardenPlanner/offline/OfflineCacheMiss';
-import { bedSummaryEntry, isOfflineCacheMiss, readThrough } from '@/features/gardenPlanner/offline/planCache';
-import { useCacheScope } from '@/features/gardenPlanner/offline/useCacheScope';
+import {
+  bedSummaryEntry,
+  isOfflineCacheMiss,
+  readThrough,
+  scopeFromState,
+  sessionFromState,
+} from '@/features/gardenPlanner/offline/planCache';
 import { useReloadOnReconnect } from '@/features/gardenPlanner/offline/useReloadOnReconnect';
 import { errorKey } from '@/api/errors';
 import { captureHandledError } from '@/observability/errorTracking';
+import { formatDate, formatDateTime } from '@/utils/formatting';
 
 // The bed view (REQ-053 WP 3.5) and its renderer only load for a bed.
 const BedView = lazy(() => import('@/features/gardenPlanner/bed/BedView'));
+// The soil hazards of an area that is no bed (#2888 O3: juglone at a garden, zone or greenhouse soil); a bed shows them
+// in its soil tab. Loaded only where the section appears.
+const SoilHazardsSection = lazy(() => import('@/features/gardenPlanner/bed/SoilHazardsSection'));
 
 const runStatusColor: Record<PlantingRunStatus, ChipProps['color']> = {
   planned: 'default',
@@ -89,6 +99,8 @@ const schema = z.object({
   lights_off: z.string().regex(timeRegex).nullable().optional(),
   use_dynamic_sunrise: z.boolean(),
   frost_exposure: z.enum(['inherit', 'exposed', 'protected']),
+  // REQ-037 v1.6 (F-29): the rain exposure override, lead only.
+  rain_exposure: z.enum(RAIN_EXPOSURE_VALUES),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -119,7 +131,8 @@ export default function LocationDetailPage() {
   const notification = useNotification();
   // Deleting is lead-only backend-side (REQ-049 §2.3), so a grower must not be
   // offered a control that can only answer 403 (#1467).
-  const { canDelete, canEdit } = useTenantPermissions();
+  // The rain exposure override is lead only (REQ-037 v1.6 Autorisierung, F-29); a grower sees it read-only.
+  const { canDelete, canEdit, canChangeSoilWaterSettings } = useTenantPermissions();
   const online = useOnlineStatus();
   const { handleError } = useApiError();
   // Issue #587: sensor UI is gated behind the smart-home toggle.
@@ -141,12 +154,16 @@ export default function LocationDetailPage() {
   const [sublocationCreateOpen, setSublocationCreateOpen] = useState(false);
   const [ancestorChain, setAncestorChain] = useState<{ key: string; name: string }[]>([]);
   const [siteName, setSiteName] = useState<string>('');
+  // The site type names the default of the rain exposure (F-29); unknown while the site read failed.
+  const [siteType, setSiteType] = useState<SiteType | null>(null);
   // REQ-053 GP-API-012: the head data of a bed. It is kept with its key, so the summary of the
   // location we came from is never shown (or written to) under the one we navigated to.
   const [loadedSummary, setLoadedSummary] = useState<BedSummary | null>(null);
   const bedSummary = loadedSummary !== null && loadedSummary.key === key ? loadedSummary : null;
   // REQ-053 WP 9.2: offline the summary comes from the plan cache; `cachedAt` is the online read it was stored by.
-  const cacheScope = useCacheScope();
+  // The scope is read from the store when the read needs it, not from the render that started the load (#3082): the
+  // page load runs once per key, possibly before the profile and the tenant are known.
+  const store = useAppStore();
   const [summaryRead, setSummaryRead] = useState<{ key: string; cachedAt: number | null; offlineMiss: boolean } | null>(
     null,
   );
@@ -180,6 +197,7 @@ export default function LocationDetailPage() {
       lights_off: null,
       use_dynamic_sunrise: false,
       frost_exposure: 'inherit',
+      rain_exposure: 'inherit',
     },
   });
 
@@ -192,7 +210,14 @@ export default function LocationDetailPage() {
   const readBedSummary = useCallback(async (isCurrent: () => boolean) => {
     if (!key) return;
     try {
-      const read = await readThrough(cacheScope ? bedSummaryEntry(cacheScope, key) : null, () => getBedSummary(key));
+      const read = await readThrough(
+        {
+          scope: () => scopeFromState(store.getState()),
+          entry: (scope) => bedSummaryEntry(scope, key),
+          session: () => sessionFromState(store.getState()),
+        },
+        () => getBedSummary(key),
+      );
       if (!isCurrent()) return;
       setLoadedSummary(read.data);
       setSummaryRead({ key, cachedAt: read.cachedAt, offlineMiss: false });
@@ -201,7 +226,7 @@ export default function LocationDetailPage() {
       setLoadedSummary(null);
       setSummaryRead({ key, cachedAt: null, offlineMiss: isOfflineCacheMiss(err) });
     }
-  }, [key, cacheScope]);
+  }, [key, store]);
   const loadBedSummary = useCallback(() => readBedSummary(() => true), [readBedSummary]);
 
   // A child-location link reuses this page instance: a late answer for the previous key must not land (#3014).
@@ -245,15 +270,19 @@ export default function LocationDetailPage() {
       setAncestorChain(ancestors);
       // Fetch site name for breadcrumb
       let fetchedSiteName = '';
+      let fetchedSiteType: SiteType | null = null;
       try {
-        fetchedSiteName = (await api.getSite(loc.site_key)).name;
+        const site = await api.getSite(loc.site_key);
+        fetchedSiteName = site.name;
+        fetchedSiteType = site.type;
       } catch (err) {
-        // Breadcrumb only: the site name stays blank.
+        // Breadcrumb and the named rain default only: the site name stays blank, the default unnamed.
         captureHandledError(err, { source: 'LocationDetailPage.siteName' });
         fetchedSiteName = '';
       }
       if (stale()) return;
       setSiteName(fetchedSiteName);
+      setSiteType(fetchedSiteType);
       reset({
         name: loc.name,
         site_key: loc.site_key,
@@ -264,6 +293,7 @@ export default function LocationDetailPage() {
         lights_off: loc.lights_off,
         use_dynamic_sunrise: loc.use_dynamic_sunrise,
         frost_exposure: frostExposureFromApi(loc.frost_exposed),
+        rain_exposure: rainExposureFromApi(loc.rain_exposed),
       });
       const [s, children] = await Promise.all([
         api.listSlots(key),
@@ -287,8 +317,8 @@ export default function LocationDetailPage() {
         }
       } else {
         try {
-          const allTanks = await tankApi.listTanks(0, 200);
-          const match = allTanks.find((t) => t.location_key === key);
+          // Filtered by the server (#3015): the tenant's whole tank list used to be read and searched here.
+          const [match] = await tankApi.listAllTanksAtLocation(key);
           if (stale()) return;
           setAssignedTank(match ?? null);
         } catch (err) {
@@ -319,18 +349,18 @@ export default function LocationDetailPage() {
       }
       // Load assigned planting runs + plant instances for this location
       try {
-        const runs = await runApi.listPlantingRuns(0, 200, undefined, undefined, key);
+        const runs = await runApi.listAllPlantingRuns(undefined, undefined, key);
         if (stale()) return;
         setAssignedRuns(runs);
-        // Load plant counts per run
+        // Load plant counts per run. Bounded by the runs of this one location; a run's plants may stand
+        // elsewhere, so the count cannot be taken from the plants listed below.
         const counts = new Map<string, number>();
-        const runInstanceKeys = new Set<string>();
+        const runKeys = new Set(runs.map((r) => r.key));
         await Promise.all(
           runs.map(async (r) => {
             try {
               const plants = await runApi.listRunPlants(r.key);
               counts.set(r.key, plants.length);
-              for (const p of plants) runInstanceKeys.add(p.key);
             } catch (err) {
               // Display enrichment only: the run's own planned quantity stands in for the count.
               captureHandledError(err, { source: 'LocationDetailPage.runPlantCount' });
@@ -340,12 +370,14 @@ export default function LocationDetailPage() {
         );
         if (stale()) return;
         setRunPlantCounts(counts);
-        // Load all plant instances at this location and find standalone ones
+        // The plants at this location, filtered by the server (#3015) — the tenant's whole plant list used to be
+        // read and filtered here. A plant is standalone unless one of its runs is a run of this location.
         try {
-          const allInstances = await listAllPlantInstances();
+          const locationInstances = await listAllPlantInstancesAtLocation(key);
           if (stale()) return;
-          const locationInstances = allInstances.filter((i) => i.location_key === key);
-          setStandaloneInstances(locationInstances.filter((i) => !runInstanceKeys.has(i.key)));
+          setStandaloneInstances(
+            locationInstances.filter((i) => !(i.planting_runs ?? []).some((run) => runKeys.has(run.key))),
+          );
         } catch (err) {
           if (stale()) return;
           sectionFailed('plants', err);
@@ -398,12 +430,14 @@ export default function LocationDetailPage() {
     if (!key) return;
     try {
       setSaving(true);
-      const { frost_exposure, ...rest } = data;
+      const { frost_exposure, rain_exposure, ...rest } = data;
       await api.updateLocation(key, {
         ...rest,
         lights_on: data.lights_on || undefined,
         lights_off: data.lights_off || undefined,
         frost_exposed: frostExposureToApi(frost_exposure),
+        // F-29: the lead sends the override; anyone else leaves the key out, which keeps the stored value.
+        ...rainExposureToPayload(rain_exposure, canChangeSoilWaterSettings),
       });
       notification.success(t('common.save'));
       load();
@@ -511,6 +545,12 @@ export default function LocationDetailPage() {
                 label: t(`enums.frostExposure.${v}`),
               }))}
             />
+            <RainExposureField
+              name="rain_exposure"
+              control={control}
+              canChange={canChangeSoilWaterSettings}
+              siteType={siteType}
+            />
           </CardContent>
         </Card>
 
@@ -584,6 +624,25 @@ export default function LocationDetailPage() {
           onSaved={() => void loadBedSummary()}
         />
       )}
+
+      {/* #2888 O3 (REQ-053 §11.3a Nr. 5 v1.60): an area that is no bed takes juglone, and its entry counts for the beds
+          in it. Shown where the server says the location takes it, or where one is recorded already. */}
+      {key && bedSummary && !bedSummary.is_bed &&
+        (bedSummary.soil_hazard_scope === 'juglone_only' || (bedSummary.soil_hazards?.length ?? 0) > 0) && (
+          <Box sx={{ maxWidth: 1280 }} data-testid="location-soil-hazards">
+            <Suspense fallback={<LoadingSkeleton variant="card" />}>
+              <SoilHazardsSection
+                bedKey={key}
+                bedName={bedSummary.name}
+                scope={bedSummary.soil_hazard_scope}
+                hazards={bedSummary.soil_hazards ?? []}
+                canEdit={canEdit && online && summaryCachedAt === null}
+                canDelete={canDelete}
+                onChanged={loadBedSummary}
+              />
+            </Suspense>
+          </Box>
+        )}
 
       {/* Assigned Tank */}
       <Box sx={{ mt: 3, maxWidth: 600 }}>
@@ -689,7 +748,7 @@ export default function LocationDetailPage() {
                     { id: 'current_phase', label: t('pages.plantInstances.currentPhase'), render: (r) => (
                       <Chip label={t(`enums.phaseName.${r.current_phase}`)} size="small" variant="outlined" />
                     ), searchValue: (r) => t(`enums.phaseName.${r.current_phase}`) },
-                    { id: 'planted_on', label: t('pages.plantInstances.plantedOn'), render: (r) => r.planted_on ? new Date(r.planted_on).toLocaleDateString() : '—' },
+                    { id: 'planted_on', label: t('pages.plantInstances.plantedOn'), render: (r) => r.planted_on ? formatDate(r.planted_on) : '—' },
                   ]}
                   rows={standaloneInstances}
                   getRowKey={(r) => r.key}
@@ -716,7 +775,7 @@ export default function LocationDetailPage() {
                               ]
                             : []
                         }
-                        fields={r.planted_on ? [{ id: 'planted_on', label: t('pages.plantInstances.plantedOn'), value: new Date(r.planted_on).toLocaleDateString() }] : []}
+                        fields={r.planted_on ? [{ id: 'planted_on', label: t('pages.plantInstances.plantedOn'), value: formatDate(r.planted_on) }] : []}
                       />
                     );
                   }}
@@ -870,8 +929,8 @@ export default function LocationDetailPage() {
             {
               id: 'wateredAt',
               label: t('pages.wateringEvents.wateredAt'),
-              render: (r) => r.watered_at ? new Date(r.watered_at).toLocaleString() : '—',
-              searchValue: (r) => r.watered_at ? new Date(r.watered_at).toLocaleString() : '',
+              render: (r) => r.watered_at ? formatDateTime(r.watered_at) : '—',
+              searchValue: (r) => r.watered_at ? formatDateTime(r.watered_at) : '',
             },
             {
               id: 'applicationMethod',
@@ -903,7 +962,7 @@ export default function LocationDetailPage() {
           ariaLabel={t('pages.wateringEvents.title')}
           mobileCardRenderer={(r) => (
             <MobileCard
-              title={r.watered_at ? new Date(r.watered_at).toLocaleString() : '—'}
+              title={r.watered_at ? formatDateTime(r.watered_at) : '—'}
               titleId="wateredAt"
               chips={[
                 {

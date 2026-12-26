@@ -10,7 +10,9 @@ that drive the outdoor irrigation logic:
 * ``calculate_water_balance`` — turns ET₀ into a crop-specific net irrigation
   demand: ETc = ET₀ × Kc, minus effective precipitation, clamped to the
   substrate water-holding capacity, expressed as both millimetres and litres
-  (1 mm = 1 L/m²).
+  (1 mm = 1 L/m²). Since REQ-037 v1.6 this single-day balance is the fallback
+  for a location without a store capacity; the multi-day soil-water balance is
+  :mod:`app.domain.engines.soil_water_balance_engine`.
 
 The FAO-56 equations are provided by :mod:`aquacropeto` (BSD-3-Clause, a maintained
 fork of PyETo). The library reproduces FAO-56 Example 18 (Uccle, Belgium) to
@@ -35,8 +37,11 @@ Et0Quality = Literal["high", "medium", "low"]
 #: FAO-56 reference albedo of the hypothetical grass reference crop.
 _REFERENCE_ALBEDO = 0.23
 
-#: FAO-56 rule-of-thumb precipitation threshold (mm): below it a shower largely
-#: evaporates without recharging the root zone; above it 80 % is counted effective.
+#: Effective precipitation of the single-day balance: up to 5 mm everything counts, above it
+#: 80 % of the whole amount. A **house rule without a source** — FAO-56 contains neither the
+#: 5 mm threshold nor the factor 0.8 (REQ-037 v1.6 §3.1; review 3002 §2 Parameter 5, §7 Nr. 5
+#: and Nr. 13). Since v1.6 it applies only in the fallback without a store capacity; the
+#: soil-water balance counts rain uncut and loses the excess as overflow.
 _EFFECTIVE_PRECIP_THRESHOLD_MM = 5.0
 _EFFECTIVE_PRECIP_FACTOR = 0.8
 
@@ -247,8 +252,11 @@ class EvapotranspirationCalculator:
         """Derive the crop water balance from ET₀ and a crop coefficient.
 
         * ``ETc = ET₀ × Kc`` — crop evapotranspiration.
-        * Effective precipitation: 80 % of rainfall above the FAO-56 threshold of
-          5 mm, otherwise the full (small) amount.
+        * Effective precipitation: 80 % of the whole amount above 5 mm, otherwise the
+          full (small) amount — a house rule without a source, not FAO-56. Since
+          REQ-037 v1.6 this single-day balance is the fallback for a location without
+          a store capacity, and ``precipitation_mm`` is the sum of the credited rain of
+          the completed previous day (measured only) and the current day.
         * ``net_demand_mm = ETc − effective_precipitation`` — may be **negative**
           when rain covers the demand.
         * ``net_demand_mm_capped`` clamps that to ``[0, water_holding_capacity_mm]``:

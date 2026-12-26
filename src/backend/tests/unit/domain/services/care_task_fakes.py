@@ -34,6 +34,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from app.common.enums import ReminderType, TaskCategory, TaskStatus
+from app.common.exceptions import NotFoundError
 from app.domain.models.task import Task
 
 #: Sort floor for tasks without a due date (mirrors AQL's null-last ordering).
@@ -100,6 +101,71 @@ class FakeTaskRepo:
         # The repository materialises a fresh model per document; returning a copy
         # keeps a caller's in-place mutation invisible until ``update_task`` runs.
         return newest.model_copy(deep=True)
+
+    # ── the watering deferral (F-30) — measured on ArangoDB in tests/integration/test_rain_deferral_chain.py ──
+    def _watering(self, tenant_key: str) -> list[Task]:
+        return [t for t in self.open_care_tasks(ReminderType.WATERING) if t.tenant_key == tenant_key]
+
+    def list_deferrable_watering_tasks(self, *, tenant_key: str, due_until: datetime) -> list[Task]:
+        return [
+            t.model_copy(deep=True)
+            for t in self._watering(tenant_key)
+            if t.status == TaskStatus.PENDING
+            and t.due_date is not None
+            and (_as_aware_utc(t.due_date) <= due_until or t.watering_deferral is not None)
+        ]
+
+    def list_deferred_watering_tasks(self, *, tenant_key: str) -> list[Task]:
+        return [t.model_copy(deep=True) for t in self._watering(tenant_key) if t.watering_deferral is not None]
+
+    def list_deferrable_plan_watering_tasks(self, *, tenant_key: str, due_until: datetime) -> list[Task]:
+        return sorted(
+            (
+                t.model_copy(deep=True)
+                for t in self.store
+                if t.tenant_key == tenant_key
+                and t.category == TaskCategory.FEEDING
+                and t.status == TaskStatus.PENDING
+                and t.planting_run_key
+                and t.name.startswith(f"watering:{t.planting_run_key}:")
+                and t.due_date is not None
+                and (_as_aware_utc(t.due_date) <= due_until or t.watering_deferral is not None)
+            ),
+            key=lambda t: (_as_aware_utc(t.due_date), t.key or ""),
+        )
+
+    def skip_superseded_watering_task(self, task: Task, *, tenant_key: str) -> Task | None:
+        return self._write_while_pending(
+            task, tenant_key, {"status": TaskStatus.SKIPPED, "completed_at": datetime.now(UTC)}
+        )
+
+    def write_watering_deferral(  # noqa: ANN201
+        self, task: Task, *, tenant_key: str, due_date: datetime, deferral, restored_on
+    ):
+        return self._write_while_pending(
+            task,
+            tenant_key,
+            {"due_date": due_date, "watering_deferral": deferral, "deferral_restored_on": restored_on},
+        )
+
+    def _write_while_pending(self, task: Task, tenant_key: str, changes: dict) -> Task | None:
+        for index, stored in enumerate(self.store):
+            if (
+                stored.key == task.key
+                and stored.tenant_key == tenant_key
+                and stored.status == TaskStatus.PENDING
+                and _as_aware_utc(stored.due_date) == _as_aware_utc(task.due_date)
+                and stored.deferral_restored_on == task.deferral_restored_on
+            ):
+                self.store[index] = stored.model_copy(update=changes)
+                return self.store[index].model_copy(deep=True)
+        return None
+
+    def get_task_or_raise(self, key: str) -> Task:
+        task = self.get_task(key)
+        if task is None:
+            raise NotFoundError("Task", key)
+        return task
 
     # ── writes ──
     def create_task(self, task: Task) -> Task:

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useId } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useId } from 'react';
 import { useCatalogue } from '@/hooks/useCatalogue';
 import CatalogueLoadError from '@/components/common/CatalogueLoadError';
 import { useTabUrl } from '@/hooks/useTabUrl';
@@ -6,6 +6,7 @@ import TipCardsPanel from '@/components/ai/TipCardsPanel';
 import { isLightMode } from '@/config/mode';
 import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { localizedText } from '@/utils/localizedText';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
@@ -70,6 +71,7 @@ import QrCode2Icon from '@mui/icons-material/QrCode2';
 import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import PhaseTransitionDialog from './PhaseTransitionDialog';
 import TerminationDialog from './TerminationDialog';
+import type { SoilHazardFollowUp } from '@/features/gardenPlanner/bed/soilHazardTypes';
 import PlantTagDialog from './PlantTagDialog';
 import { PlantLabelDialog } from '@/components/print/PlantLabelDialog';
 import PlantPhaseTimeline from './PlantPhaseTimeline';
@@ -115,6 +117,10 @@ import PlantCoverPreview from './photos/PlantCoverPreview';
 import PlantDiaryTab from './diary/PlantDiaryTab';
 import TaskCreateDialog from '@/pages/aufgaben/TaskCreateDialog';
 import { captureHandledError } from '@/observability/errorTracking';
+import { formatDate, formatDateTime, formatDateWith } from '@/utils/formatting';
+
+// #2888 F-20: the offer after a soil-borne loss loads only when a loss proposes one.
+const SoilHazardFollowUpDialog = lazy(() => import('@/features/gardenPlanner/bed/SoilHazardFollowUpDialog'));
 
 const editSchema = z.object({
   plant_name: z.string().nullable(),
@@ -163,6 +169,16 @@ function resolveLoadErrorKey(error: unknown): string {
 const FORM_MAX_WIDTH = 1280;
 /** Reading-column max width for prose textareas (UI-NFR-008 R-054, ~70-80 chars). */
 const READING_COL_MAX = 760;
+
+/**
+ * A task action button (start / complete / skip): a 48px touch target below `sm`, where the active tasks
+ * table shows cards with the actions beside them (UI-NFR-001 R-011); 40px in the dense desktop column.
+ * Set on the button itself, not left to the actions container's selector specificity (#3276).
+ */
+const TASK_ACTION_BUTTON_SX = {
+  minWidth: { xs: 48, sm: 40 },
+  minHeight: { xs: 48, sm: 40 },
+} as const;
 
 
 export default function PlantInstanceDetailPage() {
@@ -237,7 +253,7 @@ export default function PlantInstanceDetailPage() {
   const [recommendedRoMap, setRecommendedRoMap] = useState<Map<number, number>>(new Map());
 
   // Slot picker cascade state
-  const loadSites = useCallback((): Promise<Site[]> => sitesApi.listSites(0, 200), []);
+  const loadSites = useCallback((): Promise<Site[]> => sitesApi.listAllSites(), []);
   const sitesLoad = useAsyncOptions(loadSites, { enabled: tab === 7 });
   const sitesList = sitesLoad.options;
   const [slotsList, setSlotsList] = useState<Slot[]>([]);
@@ -364,94 +380,223 @@ export default function PlantInstanceDetailPage() {
         setMotherInstance(null);
         setMotherLoading(false);
       }
-      let loadedSpecies: Species | null = null;
-      if (p.species_key) {
-        try {
-          loadedSpecies = await speciesApi.getSpecies(p.species_key);
-          if (isCancelled()) return;
-          setSpecies(loadedSpecies);
-        } catch (err) {
-          reportSectionFailure('species', err);
-          if (isCancelled()) return;
-          setSpecies(null);
-        }
+      // The reads below depend on the plant only, not on one another, so they run as
+      // one stage (#3015, A-11): each section writes its own state and reports its own
+      // failure, exactly as the serial chain did. Only two real dependencies remain
+      // and stay chained inside their section: the location waits for the slot when
+      // it is derived from it, and the species' default plan waits for the species.
+      // ``getSlot`` is read once and serves both the location fallback and the slot
+      // label (it used to be read twice).
+      const slotRead: Promise<Slot | null> | null = p.slot_key ? sitesApi.getSlot(p.slot_key) : null;
+
+      const loadSpecies = async (): Promise<Species | null> => {
+        if (!p.species_key) return null;
         speciesApi.listCultivars(p.species_key)
           .then((c) => { if (!isCancelled()) setCultivarList(c); })
           .catch((err: unknown) => {
             reportSectionFailure('cultivars', err);
             if (!isCancelled()) setCultivarList([]);
           });
-      }
-      // Resolve site_key: prefer stored value, fall back to location → site derivation
-      let resolvedSiteKey: string | null = p.site_key ?? null;
-      let resolvedLocationKey: string | null = p.location_key;
-      // If no location_key but slot exists, reverse-resolve from slot
-      if (!resolvedLocationKey && p.slot_key) {
         try {
-          const slot = await sitesApi.getSlot(p.slot_key);
-          resolvedLocationKey = slot.location_key;
+          const loaded = await speciesApi.getSpecies(p.species_key);
+          if (!isCancelled()) setSpecies(loaded);
+          return loaded;
         } catch (err) {
-          // Without the slot the location stays unresolved; flagged, not passed off as "no location".
-          reportSectionFailure('slotLocation', err);
+          reportSectionFailure('species', err);
+          if (!isCancelled()) setSpecies(null);
+          return null;
         }
-        if (isCancelled()) return;
-      }
-      // Resolve location → site + display (also backfill site_key if not stored)
-      if (resolvedLocationKey) {
+      };
+      const speciesLoaded = loadSpecies();
+
+      const loadSlotLabel = async (): Promise<void> => {
+        if (!slotRead) {
+          setAssignedSlot(null);
+          return;
+        }
         try {
-          const loc = await sitesApi.getLocation(resolvedLocationKey);
-          if (isCancelled()) return;
-          setAssignedLocation(loc);
-          if (!resolvedSiteKey) resolvedSiteKey = loc.site_key;
+          const sl = await slotRead;
+          if (!isCancelled()) setAssignedSlot(sl);
         } catch (err) {
-          reportSectionFailure('location', err);
+          // One read, one report: the location fallback below does not report it a second time.
+          reportSectionFailure('slot', err);
+          if (!isCancelled()) setAssignedSlot(null);
+        }
+      };
+
+      const loadPlacement = async (): Promise<void> => {
+        // Resolve site_key: prefer stored value, fall back to location → site derivation
+        let resolvedSiteKey: string | null = p.site_key ?? null;
+        let resolvedLocationKey: string | null = p.location_key;
+        // If no location_key but slot exists, reverse-resolve from slot. A failed slot
+        // read leaves the location unresolved; `loadSlotLabel` flags it.
+        if (!resolvedLocationKey && slotRead) {
+          try {
+            resolvedLocationKey = (await slotRead)?.location_key ?? null;
+          } catch {
+            resolvedLocationKey = null;
+          }
           if (isCancelled()) return;
+        }
+        // Resolve location → site + display (also backfill site_key if not stored)
+        if (resolvedLocationKey) {
+          try {
+            const loc = await sitesApi.getLocation(resolvedLocationKey);
+            if (isCancelled()) return;
+            setAssignedLocation(loc);
+            if (!resolvedSiteKey) resolvedSiteKey = loc.site_key;
+          } catch (err) {
+            reportSectionFailure('location', err);
+            if (isCancelled()) return;
+            setAssignedLocation(null);
+          }
+        } else {
           setAssignedLocation(null);
         }
-      } else {
-        setAssignedLocation(null);
-      }
-      // A section retry must not swap the slot list under an edited location.
-      const slotsLocationKey = reuse ? (getValues('location_key') ?? null) : resolvedLocationKey;
-      if (slotsLocationKey) {
-        sitesApi.listSlots(slotsLocationKey)
-          .then((sl) => {
-            if (isCancelled()) return;
-            setSlotsList(sl);
-            setSlotsLoadError(false);
-          })
-          .catch((err: unknown) => {
-            reportSectionFailure('slots', err);
-            if (isCancelled()) return;
-            setSlotsList([]);
-            setSlotsLoadError(true);
+        // A section retry must not swap the slot list under an edited location.
+        const slotsLocationKey = reuse ? (getValues('location_key') ?? null) : resolvedLocationKey;
+        if (slotsLocationKey) {
+          sitesApi.listSlots(slotsLocationKey)
+            .then((sl) => {
+              if (isCancelled()) return;
+              setSlotsList(sl);
+              setSlotsLoadError(false);
+            })
+            .catch((err: unknown) => {
+              reportSectionFailure('slots', err);
+              if (isCancelled()) return;
+              setSlotsList([]);
+              setSlotsLoadError(true);
+            });
+        }
+        if (!reuse) {
+          skipLocationReset.current = true;
+          skipSlotReset.current = true;
+          reset({
+            plant_name: p.plant_name,
+            cultivar_key: p.cultivar_key,
+            site_key: resolvedSiteKey,
+            location_key: resolvedLocationKey,
+            slot_key: p.slot_key,
+            substrate_key: p.substrate_key || (p.substrate_type_override ? `_type_${p.substrate_type_override}` : null),
+            planted_on: p.planted_on,
+            container_volume_liters: p.container_volume_liters,
           });
-      }
-      // Resolve slot display
-      if (p.slot_key) {
-        sitesApi.getSlot(p.slot_key)
-          .then((sl) => { if (!isCancelled()) setAssignedSlot(sl); })
-          .catch((err: unknown) => {
-            reportSectionFailure('slot', err);
-            if (!isCancelled()) setAssignedSlot(null);
-          });
-      } else {
-        setAssignedSlot(null);
-      }
-      if (!reuse) {
-        skipLocationReset.current = true;
-        skipSlotReset.current = true;
-        reset({
-          plant_name: p.plant_name,
-          cultivar_key: p.cultivar_key,
-          site_key: resolvedSiteKey,
-          location_key: resolvedLocationKey,
-          slot_key: p.slot_key,
-          substrate_key: p.substrate_key || (p.substrate_type_override ? `_type_${p.substrate_type_override}` : null),
-          planted_on: p.planted_on,
-          container_volume_liters: p.container_volume_liters,
-        });
-      }
+        }
+      };
+
+      const loadCurrentPhase = async (): Promise<void> => {
+        try {
+          const cp = await phasesApi.getCurrentPhase(key);
+          if (!isCancelled()) setCurrentPhase(cp);
+        } catch (err) {
+          // Phase control may not be configured (404); never keep the previous plant's phase.
+          reportSectionFailure('currentPhase', err, true);
+          if (!isCancelled()) setCurrentPhase(null);
+        }
+      };
+
+      const loadPhaseHistory = async (): Promise<void> => {
+        try {
+          const h = await phasesApi.getPhaseHistory(key);
+          if (!isCancelled()) setHistory(h);
+        } catch (err) {
+          // Never keep the previous plant's history.
+          reportSectionFailure('phaseHistory', err);
+          if (!isCancelled()) setHistory([]);
+        }
+      };
+
+      const loadLastWatering = async (): Promise<void> => {
+        try {
+          const hist = await careApi.getHistory(key, 'watering');
+          if (!isCancelled()) setLastWatering(hist.length > 0 ? hist[0] : null);
+        } catch (err) {
+          reportSectionFailure('lastWatering', err);
+          if (!isCancelled()) setLastWatering(null);
+        }
+      };
+
+      const loadNextWatering = async (): Promise<void> => {
+        try {
+          const tasks = await taskApi.listTasks(0, 50, { entity_type: 'plant_instance', entity_key: key, category: 'care_reminder', status: 'pending' });
+          if (isCancelled()) return;
+          const wateringTask = tasks.find((t) => t.name.endsWith('— watering'));
+          setNextWateringTask(wateringTask ?? null);
+        } catch (err) {
+          reportSectionFailure('nextWatering', err);
+          if (!isCancelled()) setNextWateringTask(null);
+        }
+      };
+
+      const loadWateringLogs = async (): Promise<void> => {
+        try {
+          const wl = await wateringLogApi.getPlantWateringHistory(key);
+          if (!isCancelled()) setWateringLogs(wl);
+        } catch (err) {
+          // Never keep the previous plant's log.
+          reportSectionFailure('wateringLogs', err);
+          if (!isCancelled()) setWateringLogs([]);
+        }
+      };
+
+      const loadGrowthPhases = async (): Promise<void> => {
+        // Load lifecycle growth phases for projected timeline
+        try {
+          const lc = await phasesApi.getLifecycleConfig(p.species_key);
+          if (isCancelled()) return;
+          setLifecycleKey(lc.key);
+          const gp = await phasesApi.listGrowthPhases(lc.key);
+          if (isCancelled()) return;
+          setGrowthPhases(gp.sort((a, b) => a.sequence_order - b.sequence_order));
+        } catch (err) {
+          // A species without a lifecycle config answers 404: no projected timeline, not a failure.
+          reportSectionFailure('growthPhases', err, true);
+          if (!isCancelled()) setGrowthPhases([]);
+        }
+      };
+
+      const loadPlan = async (): Promise<void> => {
+        // Load assigned nutrient plan + Gantt data
+        // Falls back to species' default nutrient plan if no plant-specific plan assigned
+        let ap: NutrientPlan | null = null;
+        let planFailed = false;
+        try {
+          ap = await planApi.getPlantPlan(key);
+        } catch (err) {
+          // Not "no plan assigned": flagged, and the species default is not offered in its place.
+          reportSectionFailure('plan', err);
+          planFailed = true;
+        }
+        const loadedSpecies = await speciesLoaded;
+        if (!ap && !planFailed && loadedSpecies?.default_nutrient_plan_key) {
+          try {
+            ap = await planApi.fetchNutrientPlan(loadedSpecies.default_nutrient_plan_key);
+          } catch (err) {
+            // The species' default plan may have been deleted (404): then there is no plan to show.
+            reportSectionFailure('defaultPlan', err, true);
+          }
+        }
+        if (isCancelled()) return;
+        setAssignedPlan(ap);
+        setPlanLoadFailed(planFailed);
+        if (ap) {
+          const [pe, f] = await Promise.all([
+            planApi.fetchPhaseEntries(ap.key),
+            // The complete catalogue (#1560). Left as a direct loader call rather
+            // than the shared reader because it is one leg of an imperative
+            // sequence that already owns the surrounding loading and error state.
+            fertApi.fetchAllFertilizers(),
+          ]);
+          if (isCancelled()) return;
+          setPlanEntries(pe);
+          setFertilizers(f);
+        } else {
+          setPlanEntries([]);
+          setFertilizers([]);
+        }
+      };
+
       // Load planting runs for this plant
       plantApi.getPlantRuns(key)
         .then((r) => { if (!isCancelled()) setPlantRuns(r); })
@@ -459,109 +604,25 @@ export default function PlantInstanceDetailPage() {
           reportSectionFailure('runs', err);
           if (!isCancelled()) setPlantRuns([]);
         });
-      try {
-        const cp = await phasesApi.getCurrentPhase(key);
-        if (isCancelled()) return;
-        setCurrentPhase(cp);
-      } catch (err) {
-        // Phase control may not be configured (404); never keep the previous plant's phase.
-        reportSectionFailure('currentPhase', err, true);
-        if (isCancelled()) return;
-        setCurrentPhase(null);
-      }
-      try {
-        const h = await phasesApi.getPhaseHistory(key);
-        if (isCancelled()) return;
-        setHistory(h);
-      } catch (err) {
-        // Never keep the previous plant's history.
-        reportSectionFailure('phaseHistory', err);
-        if (isCancelled()) return;
-        setHistory([]);
-      }
-      // Load last watering confirmation
-      try {
-        const hist = await careApi.getHistory(key, 'watering');
-        if (isCancelled()) return;
-        setLastWatering(hist.length > 0 ? hist[0] : null);
-      } catch (err) {
-        reportSectionFailure('lastWatering', err);
-        if (isCancelled()) return;
-        setLastWatering(null);
-      }
-      // Load next pending watering task
-      try {
-        const tasks = await taskApi.listTasks(0, 50, { entity_type: 'plant_instance', entity_key: key, category: 'care_reminder', status: 'pending' });
-        if (isCancelled()) return;
-        const wateringTask = tasks.find((t) => t.name.endsWith('— watering'));
-        setNextWateringTask(wateringTask ?? null);
-      } catch (err) {
-        reportSectionFailure('nextWatering', err);
-        if (isCancelled()) return;
-        setNextWateringTask(null);
-      }
-      // Load watering log history
-      try {
-        const wl = await wateringLogApi.getPlantWateringHistory(key);
-        if (isCancelled()) return;
-        setWateringLogs(wl);
-      } catch (err) {
-        // Never keep the previous plant's log.
-        reportSectionFailure('wateringLogs', err);
-        if (isCancelled()) return;
-        setWateringLogs([]);
-      }
-      // Load lifecycle growth phases for projected timeline
-      try {
-        const lc = await phasesApi.getLifecycleConfig(p.species_key);
-        if (isCancelled()) return;
-        setLifecycleKey(lc.key);
-        const gp = await phasesApi.listGrowthPhases(lc.key);
-        if (isCancelled()) return;
-        setGrowthPhases(gp.sort((a, b) => a.sequence_order - b.sequence_order));
-      } catch (err) {
-        // A species without a lifecycle config answers 404: no projected timeline, not a failure.
-        reportSectionFailure('growthPhases', err, true);
-        if (isCancelled()) return;
-        setGrowthPhases([]);
-      }
-      // Load assigned nutrient plan + Gantt data
-      // Falls back to species' default nutrient plan if no plant-specific plan assigned
-      let ap: NutrientPlan | null = null;
-      let planFailed = false;
-      try {
-        ap = await planApi.getPlantPlan(key);
-      } catch (err) {
-        // Not "no plan assigned": flagged, and the species default is not offered in its place.
-        reportSectionFailure('plan', err);
-        planFailed = true;
-      }
-      if (!ap && !planFailed && loadedSpecies?.default_nutrient_plan_key) {
-        try {
-          ap = await planApi.fetchNutrientPlan(loadedSpecies.default_nutrient_plan_key);
-        } catch (err) {
-          // The species' default plan may have been deleted (404): then there is no plan to show.
-          reportSectionFailure('defaultPlan', err, true);
-        }
-      }
-      if (isCancelled()) return;
-      setAssignedPlan(ap);
-      setPlanLoadFailed(planFailed);
-      if (ap) {
-        const [pe, f] = await Promise.all([
-          planApi.fetchPhaseEntries(ap.key),
-          // The complete catalogue (#1560). Left as a direct loader call rather
-          // than the shared reader because it is one leg of an imperative
-          // sequence that already owns the surrounding loading and error state.
-          fertApi.fetchAllFertilizers(),
-        ]);
-        if (isCancelled()) return;
-        setPlanEntries(pe);
-        setFertilizers(f);
-      } else {
-        setPlanEntries([]);
-        setFertilizers([]);
-      }
+
+      // Every section catches its own failure except the plan's entries/fertilizers
+      // read, which fails the page as before. `allSettled` lets every section land
+      // first, so that failure is reported only once the stage is complete — as it
+      // was when it came last in the serial chain.
+      const outcomes = await Promise.allSettled([
+        speciesLoaded,
+        loadSlotLabel(),
+        loadPlacement(),
+        loadCurrentPhase(),
+        loadPhaseHistory(),
+        loadLastWatering(),
+        loadNextWatering(),
+        loadWateringLogs(),
+        loadGrowthPhases(),
+        loadPlan(),
+      ]);
+      const rejected = outcomes.find((o): o is PromiseRejectedResult => o.status === 'rejected');
+      if (rejected) throw rejected.reason;
     } catch (err) {
       if (isCancelled()) return;
       // On a section retry the page is already on screen: flag the section, keep the page.
@@ -750,14 +811,19 @@ export default function PlantInstanceDetailPage() {
   };
 
   const [removing, setRemoving] = useState(false);
+  const [soilHazardFollowUp, setSoilHazardFollowUp] = useState<SoilHazardFollowUp | null>(null);
   const onRemove = async (body: import('@/api/types').RemovePlantRequest) => {
-    if (!key) return;
+    // An ended plant is not removed twice: a second click while the dialog animates out would only earn a 422 toast
+    // after the success toast (#2888 F-19).
+    if (!key || plant?.removed_on) return;
     try {
       setRemoving(true);
-      const updated = await plantApi.removePlantInstance(key, body);
+      const { soil_hazard_follow_up: followUp, ...updated } = await plantApi.removePlantInstance(key, body);
       setPlant(updated);
       notification.success(t('pages.plantInstances.remove'));
       setRemoveOpen(false);
+      // #2888 F-20: after a soil-borne loss, the offer to take the pathogen into the bed or the clean-system hint.
+      setSoilHazardFollowUp(followUp ?? null);
     } catch (err) {
       handleError(err);
     } finally {
@@ -899,7 +965,7 @@ export default function PlantInstanceDetailPage() {
   }, [plant?.planted_on, actualPhase, planEntries]);
 
   const monthName = (m: number) =>
-    new Date(2024, m - 1).toLocaleString(i18n.language, { month: 'short' });
+    formatDateWith(new Date(2024, m - 1), { month: 'short' });
 
   const frostChipColor = (sensitivity: string | null): 'success' | 'warning' | 'error' | 'default' => {
     if (!sensitivity) return 'default';
@@ -1195,7 +1261,11 @@ export default function PlantInstanceDetailPage() {
     return null;
   };
 
-  // Per-row action trio for the active tasks table + mobile cards. Gated by status
+  // Per-row action trio for the active tasks table + beside the mobile cards
+  // (``mobileCardActions``). Below the table's mobile breakpoint (``sm``, the DataTable default)
+  // each button is a 48px touch target and the three are spaced apart, so a tap meant for
+  // "complete" cannot land on "skip" (UI-NFR-001 R-011); the desktop column keeps its dense
+  // 40px buttons without a gap. Gated by status
   // exactly like the task queue (``isActionable``): start ▶ only for a pending row;
   // complete ✓ and skip ⏭ for any active (pending / in_progress) row. Archived rows
   // (completed / skipped / cancelled) are non-actionable and render no actions.
@@ -1208,7 +1278,7 @@ export default function PlantInstanceDetailPage() {
     const isLoading = taskActionLoading === row.key;
     return (
       <Box
-        sx={{ display: 'flex', alignItems: 'center', gap: 0 }}
+        sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 0 } }}
         onClick={(e) => e.stopPropagation()}
       >
         {isPending && (
@@ -1220,7 +1290,7 @@ export default function PlantInstanceDetailPage() {
                 disabled={isLoading}
                 aria-label={t('pages.tasks.startTask')}
                 data-testid={`task-start-${row.key}`}
-                sx={{ minWidth: 40, minHeight: 40 }}
+                sx={TASK_ACTION_BUTTON_SX}
               >
                 {isLoading ? <CircularProgress size={16} color="inherit" /> : <PlayArrowIcon fontSize="small" />}
               </IconButton>
@@ -1236,7 +1306,7 @@ export default function PlantInstanceDetailPage() {
               disabled={isLoading}
               aria-label={t('pages.tasks.completeTask')}
               data-testid={`task-complete-${row.key}`}
-              sx={{ minWidth: 40, minHeight: 40 }}
+              sx={TASK_ACTION_BUTTON_SX}
             >
               {isLoading
                 ? <CircularProgress size={16} color="inherit" data-testid={`task-complete-${row.key}-spinner`} />
@@ -1252,7 +1322,7 @@ export default function PlantInstanceDetailPage() {
               disabled={isLoading}
               aria-label={t('pages.tasks.skipTask')}
               data-testid={`task-skip-${row.key}`}
-              sx={{ minWidth: 40, minHeight: 40 }}
+              sx={TASK_ACTION_BUTTON_SX}
             >
               {isLoading ? <CircularProgress size={16} color="inherit" /> : <SkipNextIcon fontSize="small" />}
             </IconButton>
@@ -1419,7 +1489,7 @@ export default function PlantInstanceDetailPage() {
                   {t('pages.plantInstances.plantedOn')}
                 </Typography>
                 <Typography variant="body1">
-                  {new Date(plant.planted_on).toLocaleDateString(i18n.language)}
+                  {formatDate(plant.planted_on)}
                 </Typography>
               </Box>
               {estimatedHarvest && (
@@ -1459,7 +1529,7 @@ export default function PlantInstanceDetailPage() {
                               ? 'warning.dark'
                               : undefined
                         } sx={{ fontWeight: 500 }}>
-                        {estimatedHarvest.date.toLocaleDateString(i18n.language)}
+                        {formatDate(estimatedHarvest.date)}
                         {' '}
                         ({estimatedHarvest.daysRemaining === 0
                           ? t('pages.plantInstances.harvestToday')
@@ -1561,7 +1631,7 @@ export default function PlantInstanceDetailPage() {
                     {t('pages.plantInstances.removedOn')}
                   </Typography>
                   <Typography variant="body1" color="error">
-                    {new Date(plant.removed_on).toLocaleDateString(i18n.language)}
+                    {formatDate(plant.removed_on)}
                   </Typography>
                 </Box>
               )}
@@ -1615,7 +1685,7 @@ export default function PlantInstanceDetailPage() {
                         </Typography>
                         <Typography variant="body1" sx={{ fontWeight: 500 }}>
                           {lastWatering
-                            ? new Date(lastWatering.confirmed_at).toLocaleDateString(i18n.language)
+                            ? formatDate(lastWatering.confirmed_at)
                             : '—'}
                         </Typography>
                       </Box>
@@ -1649,10 +1719,10 @@ export default function PlantInstanceDetailPage() {
                                   to={`/aufgaben/tasks/${nextWateringTask.key}`}
                                   underline="hover"
                                 >
-                                  {nextDate.toLocaleDateString(i18n.language)} ({daysLabel})
+                                  {formatDate(nextDate)} ({daysLabel})
                                 </Link>
                               ) : (
-                                <>{nextDate.toLocaleDateString(i18n.language)} ({daysLabel})</>
+                                <>{formatDate(nextDate)} ({daysLabel})</>
                               )}
                             </Typography>
                           </Box>
@@ -2356,8 +2426,8 @@ export default function PlantInstanceDetailPage() {
               {
                 id: 'loggedAt',
                 label: t('pages.wateringLogs.loggedAt'),
-                render: (r) => r.logged_at ? new Date(r.logged_at).toLocaleString() : '—',
-                searchValue: (r) => r.logged_at ? new Date(r.logged_at).toLocaleString() : '',
+                render: (r) => r.logged_at ? formatDateTime(r.logged_at) : '—',
+                searchValue: (r) => r.logged_at ? formatDateTime(r.logged_at) : '',
               },
               {
                 id: 'applicationMethod',
@@ -2393,7 +2463,7 @@ export default function PlantInstanceDetailPage() {
             ariaLabel={t('entities.wateringLog')}
             mobileCardRenderer={(r) => (
               <MobileCard
-                title={r.logged_at ? new Date(r.logged_at).toLocaleString() : '—'}
+                title={r.logged_at ? formatDateTime(r.logged_at) : '—'}
                 titleId="loggedAt"
                 subtitle={t(`enums.applicationMethod.${r.application_method}`)}
                 subtitleId="applicationMethod"
@@ -2626,13 +2696,13 @@ export default function PlantInstanceDetailPage() {
                               variant="body2"
                               sx={{ fontWeight: 500, minWidth: 0 }}
                             >
-                              {(i18n.language === 'de' && task.name_de) ? task.name_de : task.name}
+                              {localizedText(i18n.language, { de: task.name_de, en: task.name })}
                             </Link>
                             <TaskOriginBadge origin={task.origin} testId={`freestyle-badge-${task.key}`} />
                           </Box>
                           {task.due_date && (
                             <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                              {new Date(task.due_date).toLocaleDateString()}
+                              {formatDate(task.due_date)}
                             </Typography>
                           )}
                         </Box>
@@ -2733,11 +2803,13 @@ export default function PlantInstanceDetailPage() {
                     ariaLabel={t('pages.plantInstances.taskTabActiveSection')}
                     sectionTestId="plant-tasks-active"
                     searchable
+                    // The actions sit beside the card, not in its `trailing` slot: the card is the link
+                    // to the task, and a button inside a link is invalid nested interactive content (#3276).
+                    mobileCardActions={(row) => renderTaskActions(row)}
                     mobileCardRenderer={(row) => (
                       <MobileCard
                         title={row.name}
                         subtitle={formatRelativeDueDate(row.due_date)}
-                        trailing={renderTaskActions(row)}
                         chips={[
                           {
                             id: 'status',
@@ -2819,7 +2891,7 @@ export default function PlantInstanceDetailPage() {
                         id: 'completed_at',
                         label: t('pages.tasks.completedAt'),
                         render: (row) => row.completed_at
-                          ? new Date(row.completed_at).toLocaleDateString(i18n.language === 'de' ? 'de-DE' : 'en-US')
+                          ? formatDate(row.completed_at)
                           : '—',
                         searchValue: (row) => row.completed_at ?? '',
                         hideBelowBreakpoint: 'md',
@@ -2835,7 +2907,7 @@ export default function PlantInstanceDetailPage() {
                       <MobileCard
                         title={row.name}
                         subtitle={row.completed_at
-                          ? new Date(row.completed_at).toLocaleDateString(i18n.language === 'de' ? 'de-DE' : 'en-US')
+                          ? formatDate(row.completed_at)
                           : undefined}
                         chips={[
                           {
@@ -3004,11 +3076,23 @@ export default function PlantInstanceDetailPage() {
 
       <TerminationDialog
         open={removeOpen}
+        plantKey={key ?? ''}
         plantName={plant ? getPlantLabel(plant, i18n.language, species, assignedCultivar) : ''}
         onConfirm={onRemove}
         onCancel={() => setRemoveOpen(false)}
-        loading={removing}
+        loading={removing || !!plant?.removed_on}
       />
+
+      {soilHazardFollowUp && key && (
+        <Suspense fallback={null}>
+          <SoilHazardFollowUpDialog
+            followUp={soilHazardFollowUp}
+            plantKey={key}
+            plantName={plant ? getPlantLabel(plant, i18n.language, species, assignedCultivar) : ''}
+            onClose={() => setSoilHazardFollowUp(null)}
+          />
+        </Suspense>
+      )}
 
       <ConfirmDialog
         open={removePlanOpen}

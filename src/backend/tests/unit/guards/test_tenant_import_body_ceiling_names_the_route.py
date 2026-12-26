@@ -17,6 +17,7 @@ from collections.abc import Iterable, Iterator
 from typing import Any
 
 from app.api.v1.tenant_exports.router import TENANT_IMPORT_PATH, admin_import_tenant
+from app.common.auth import bearer_token_claims_platform_admin
 from app.common.body_limit import RequestBodyLimitMiddleware, RouteBodyCeiling, request_body_limit_bytes
 from app.config.settings import settings
 
@@ -47,6 +48,8 @@ def test_the_import_ceiling_is_the_only_route_ceiling_and_names_the_import_route
 
     assert [(c.method, c.path) for c in ceilings] == [("POST", TENANT_IMPORT_PATH)]
     assert ceilings[0].max_body_bytes == request_body_limit_bytes(settings.tenant_import_max_upload_mb)
+    # SEC-001 (#3140 review): only a platform admin's access token lifts the global ceiling before the parse.
+    assert ceilings[0].admits is bearer_token_claims_platform_admin
     served = [
         endpoint for path, methods, endpoint in _routes(app.routes) if path == TENANT_IMPORT_PATH and "POST" in methods
     ]

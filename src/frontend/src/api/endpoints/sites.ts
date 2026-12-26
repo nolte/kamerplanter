@@ -1,10 +1,12 @@
 import client, { tenantClient } from '../client';
+import { CATALOGUE_PAGE_SIZE, fetchAllPages } from '../paginate';
 import type {
   Site,
   SiteCreate,
   SiteHardinessResponse,
   Location,
   LocationCreate,
+  LocationOption,
   LocationTreeNode,
   LocationType,
   LiveStateResponse,
@@ -21,6 +23,14 @@ const SITES = '/sites';
 export async function listSites(offset = 0, limit = 50): Promise<Site[]> {
   const { data } = await tenantClient.get<Site[]>(SITES, { params: { offset, limit } });
   return data;
+}
+
+/**
+ * Every site of the tenant, paged until a short page (#3015). `listSites` returns one bounded page; a picker or a
+ * name map built from it silently drops every site past it.
+ */
+export async function listAllSites(pageSize = CATALOGUE_PAGE_SIZE): Promise<Site[]> {
+  return fetchAllPages(listSites, pageSize);
 }
 
 export async function getSite(key: string): Promise<Site> {
@@ -68,6 +78,36 @@ export async function listLocations(siteKey: string): Promise<Location[]> {
     params: { site_key: siteKey },
   });
   return data;
+}
+
+/** Server-side narrowing of {@link listAllLocationOptions} (#3015). */
+export interface LocationOptionFilter {
+  /** Only locations whose type is (`true`) or is not (`false`) a bed. */
+  isBed?: boolean;
+  /** Only locations that sit directly on their site (what `listLocations(siteKey)` answers per site). */
+  topLevelOnly?: boolean;
+}
+
+/**
+ * Every location of the tenant over all sites — key, name, site and parent — paged until a short page (#3015).
+ * Pickers and name maps used to call {@link listLocations} once per site, so their request count grew with the
+ * number of sites; this one grows with the number of locations / 200.
+ */
+export async function listAllLocationOptions(
+  filter: LocationOptionFilter = {},
+  pageSize = CATALOGUE_PAGE_SIZE,
+): Promise<LocationOption[]> {
+  return fetchAllPages(async (offset, limit) => {
+    const { data } = await tenantClient.get<LocationOption[]>(`${LOCATIONS}/options`, {
+      params: {
+        offset,
+        limit,
+        ...(filter.isBed === undefined ? {} : { is_bed: filter.isBed }),
+        ...(filter.topLevelOnly ? { top_level_only: true } : {}),
+      },
+    });
+    return data;
+  }, pageSize);
 }
 
 export async function getLocation(key: string): Promise<Location> {

@@ -31,7 +31,7 @@ Kamerplanter has two independent visibility/activation layers that are frequentl
 | Layer | Who sets it? | Effect | Example |
 |---|---|---|---|
 | **Operator env gate** (this page) | The instance operator, via environment variable/Helm value, applies **instance-wide** | Fully disables a backend endpoint (HTTP 404) or prevents a pod from starting at all. No user can bypass it. | `AI_FEATURES_ENABLED=false` makes `/ai/*` answer with HTTP 404 instance-wide. |
-| **Personal module visibility** (REQ-021/042) | Every user for themselves, in Account Settings under "Modules & Features" | Pure **display preference** — hides a navigation area in the UI, changes nothing about data or API availability. | A user hides "Tank Management" even though the feature is active instance-wide. |
+| **Personal module visibility** (REQ-021/042) | Every user for themselves, in Settings under "Display & behaviour" → "Modules & features" | Pure **display preference** — hides a navigation area in the UI, changes nothing about data or API availability. | A user hides "Tank Management" even though the feature is active instance-wide. |
 
 ```mermaid
 flowchart LR
@@ -56,7 +56,7 @@ A feature disabled via the operator env gate can **not** be re-enabled by any us
 
 <!-- Source: src/backend/app/main.py (insecure_default_secrets), src/knowledge-service/app/auth.py (check_insecure_config), src/inference-service/app/auth.py (check_insecure_config) -->
 
-This overview bundles the boot blockers across all three processes — backend, Knowledge Service, Inference Service. All three check their own secrets at startup and abort with `SystemExit` when they are missing (effective only when `DEBUG=false`, see [Environment Variables — Operating Mode](../reference/environment-variables.md#betriebsmodus)).
+This overview bundles the boot blockers across all three processes — backend, Knowledge Service, Inference Service. All three check their own secrets at startup and abort with `SystemExit` when they are missing — also with `DEBUG=true`; only the development switch `ALLOW_INSECURE_DEFAULTS=true` lifts that (see [Environment Variables — Operating Mode](../reference/environment-variables.md#betriebsmodus)).
 
 | Secret | Process | When mandatory? | Check |
 |---|---|---|---|
@@ -74,7 +74,7 @@ This overview bundles the boot blockers across all three processes — backend, 
 | `VECTORDB_PASSWORD` | Inference Service | Always, whenever the process runs at all | Value must no longer be `changeme` |
 
 !!! danger "The first five rows affect EVERY production instance"
-    `JWT_SECRET_KEY`, `ARANGODB_PASSWORD`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT`, and `LOG_PSEUDONYM_SALT` are **not feature flags** — they are checked regardless of which of the optional features listed below are active. A fresh production instance without these five values simply refuses to start (`SystemExit`) once `DEBUG=false` is set — for `LOG_PSEUDONYM_SALT` this applies to both the backend **and** the Celery worker (Celery Beat does not check it).
+    `JWT_SECRET_KEY`, `ARANGODB_PASSWORD`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT`, and `LOG_PSEUDONYM_SALT` are **not feature flags** — they are checked regardless of which of the optional features listed below are active. A fresh production instance without these five values simply refuses to start (`SystemExit`), also with `DEBUG=true` — this applies to both the backend **and** the Celery worker (Celery Beat does not check them).
 
 !!! note "`INTERNAL_SERVICE_TOKEN` must be identical everywhere"
     The backend, Celery worker/beat, Knowledge Service, and Inference Service must all receive the **same** `INTERNAL_SERVICE_TOKEN` value (one Kubernetes secret, injected into all four controllers via `envFrom`/`secretKeyRef`) — it is a shared M2M secret, not a per-service token.
@@ -160,7 +160,7 @@ Unlocking the instance (`AI_FEATURES_ENABLED=true`) is not sufficient on its own
 
 | Feature | Required services | Activation/deactivation | Mandatory secrets/prerequisites | Resource impact | Startup gate? |
 |---|---|---|---|---|---|
-| Weather source fetching (master switch) <!-- REQ-046 --> | Backend + Celery Beat | `WEATHER_ENABLED=true` (default `false`) | — | additional Celery Beat tasks, no extra pod | No |
+| Weather source fetching (master switch) <!-- REQ-046 --> | Backend + Celery Beat | `WEATHER_ENABLED=true` (default `false`); fetch interval `WEATHER_FETCH_INTERVAL_HOURS` (default and minimum `6`) | — | additional Celery Beat tasks, no extra pod | No |
 | Public source: Open-Meteo | Backend | `OPEN_METEO_ENABLED=true` (default) — instance default, overridable per location by the platform admin | — | — | No |
 | Public source: DWD/Bright Sky | Backend | `DWD_ENABLED=true` (default) — instance default | — | — | No |
 | Public source: OpenWeatherMap | Backend | `OPENWEATHERMAP_ENABLED=true` (default) — instance default | — | — | No |
@@ -168,7 +168,7 @@ Unlocking the instance (`AI_FEATURES_ENABLED=true`) is not sufficient on its own
 | Reactive frost warning (current reading) | Backend | Always active, no switch — only `FROST_WARNING_THRESHOLD_CELSIUS` is configurable | — | — | No |
 | Climate normals (NASA POWER) <!-- REQ-041 --> | Celery Beat | Requires `WEATHER_ENABLED=true` **and** `NASA_POWER_CLIMATE_ENABLED=true` (default) | — | monthly Celery task | No |
 | Hardiness zone refresh (USDA) <!-- REQ-039 --> | Celery Beat | Requires climate normals (see above) **and** `HARDINESS_ZONE_REFRESH_ENABLED=true` (default) | — | quarterly Celery task | No |
-| Irrigation demand (ET₀, FAO-56) <!-- REQ-037 --> | Celery Beat | Requires `WEATHER_ENABLED=true` **and** `IRRIGATION_DEMAND_ENABLED=true` (default) | — | daily Celery task | No |
+| Irrigation demand (ET₀, FAO-56) <!-- REQ-037 --> | Celery Beat | Requires `WEATHER_ENABLED=true` **and** `IRRIGATION_DEMAND_ENABLED=true` (default) | — | Celery task after every successful weather fetch and daily | No |
 | Season & overwintering automation <!-- REQ-047 --> | Celery Beat | `SEASON_STATE_EVAL_ENABLED=true` (default) — additionally uses the live frost forecast when `WEATHER_ENABLED=true` is set | — | daily Celery task | No |
 
 ---

@@ -135,11 +135,11 @@ describe('careRemindersSlice thunks', () => {
     vi.clearAllMocks();
   });
 
-  it('fetchDashboard forwards the hemisphere and stores entries', async () => {
+  it('fetchDashboard stores entries', async () => {
     mocked.getDashboard.mockResolvedValue([entryA] as never);
     const store = makeStore();
-    await store.dispatch(fetchDashboard('south'));
-    expect(mocked.getDashboard).toHaveBeenCalledWith('south');
+    await store.dispatch(fetchDashboard());
+    expect(mocked.getDashboard).toHaveBeenCalledWith();
     expect(store.getState().careReminders.dashboard).toEqual([entryA]);
   });
 

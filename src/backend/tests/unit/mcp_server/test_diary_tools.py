@@ -161,8 +161,13 @@ class _SpeciesService:
             raise NotFoundError("Species", key)
         return _Species()
 
-    def get_cultivar(self, key: str) -> _Cultivar:
-        if key != "san_marzano":
+    #: Owner of each cultivar; ``""`` is the global catalogue. The rule below is the one
+    #: ``SpeciesService.get_cultivar`` applies: ``tenant_key=None`` is the unscoped system read.
+    cultivar_owners: dict[str, str] = {"san_marzano": "", "foreign_private": FOREIGN_TENANT}
+
+    def get_cultivar(self, key: str, *, tenant_key: str | None = None) -> _Cultivar:
+        owner = self.cultivar_owners.get(key)
+        if owner is None or (tenant_key is not None and owner not in ("", tenant_key)):
             raise NotFoundError("Cultivar", key)
         return _Cultivar()
 
@@ -554,6 +559,20 @@ async def test_get_diary_entry_returns_the_published_shape_without_image_data(wo
     # §4.3 is the text half of the split: no image blocks, no Base-64 anywhere.
     assert response.content_blocks == []
     assert world.attachments.original_reads == []
+
+
+@pytest.mark.asyncio
+async def test_get_diary_entry_does_not_name_another_tenants_private_cultivar(world: _World) -> None:
+    """#3254: a legacy plant may store another tenant's private cultivar key; the diary must not name it."""
+    world.plants.get_plant("plant-1", tenant_key=TENANT).cultivar_key = "foreign_private"
+    world.repo.create(_entry("e-1"))
+    tool = GetDiaryEntry()
+
+    response = await tool.run(world.ctx, tool.Input(entry_key="e-1"))
+
+    assert response.data["plant"]["cultivar_name"] is None
+    # The rest of the plant context is unaffected: only the unreadable cultivar goes unnamed.
+    assert response.data["plant"]["species_name"] == "Solanum lycopersicum"
 
 
 @pytest.mark.asyncio

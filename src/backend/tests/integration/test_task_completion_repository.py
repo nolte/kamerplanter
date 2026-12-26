@@ -291,6 +291,8 @@ class TestUndo:
 
         task = db.collection(col.TASKS).get("t1")
         assert task["status"] == "pending" and "completed_at" not in task and "completion_notes" not in task
+        # The recurrence guard of #3367 reads this stamp on the next completion.
+        assert task["reopened_at"] == NOW.isoformat()
         voided = db.collection(col.CARE_EVENTS).get(event_key)
         assert (voided["voided_by"], voided["void_reason"]) == (USER, "undo")
         assert voided["voided_at"] == NOW.isoformat()
@@ -498,3 +500,29 @@ class TestParkedRecurrence:
         ArangoTaskRepository(db).clear_parked_recurrence("t2")
 
         assert db.collection(col.TASKS).get("t2")["status"] == "pending"
+
+
+class TestRecurrenceFollowUp:
+    """#3367 — the lookup that keeps a reopened recurring task from spawning a second next occurrence."""
+
+    def test_a_spawned_occurrence_is_found_in_any_status_and_only_for_its_parent(self, db) -> None:
+        tasks = ArangoTaskRepository(db)
+        db.collection(col.TASKS).insert(
+            {"_key": "t_next", "tenant_key": A, "name": "n", "status": "completed", "parent_recurring_task_key": "t1"}
+        )
+
+        assert tasks.has_recurrence_follow_up("t1", tenant_key=A) is True
+        assert tasks.has_recurrence_follow_up("t2", tenant_key=A) is False
+
+    def test_another_tenants_row_naming_the_same_parent_does_not_count(self, db) -> None:
+        tasks = ArangoTaskRepository(db)
+        db.collection(col.TASKS).insert(
+            {"_key": "t_foreign", "tenant_key": B, "name": "x", "status": "pending", "parent_recurring_task_key": "t1"}
+        )
+
+        assert tasks.has_recurrence_follow_up("t1", tenant_key=A) is False
+        assert tasks.has_recurrence_follow_up("t1", tenant_key=B) is True  # positive control: the row is readable
+
+    def test_an_empty_tenant_is_refused(self, db) -> None:
+        with pytest.raises(ValueError, match="tenant_key"):
+            ArangoTaskRepository(db).has_recurrence_follow_up("t1", tenant_key="")

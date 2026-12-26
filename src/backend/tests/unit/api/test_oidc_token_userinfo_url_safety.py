@@ -44,6 +44,7 @@ def _public_base_url(monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr(settings, "app_base_url", "https://kamerplanter.example")
     monkeypatch.setattr(settings, "debug", False)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", False)
 
 
 @pytest.fixture(autouse=True)

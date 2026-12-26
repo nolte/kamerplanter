@@ -232,6 +232,11 @@ $defs:
         type: [string, "null"]
         enum: [fruit, seed, leaf, root, tuber, bulb, flower_bud, flower, stem, whole_plant, null]
         description: "Harvested plant part. Orthogonal to harvest_pattern."
+      kc_plant_type:
+        type: [string, "null"]
+        enum: [vegetable_leafy, vegetable_fruit, vegetable_root, herb, cannabis, berry, shrub, tree, lawn, green_manure,
+               cucurbits, legumes, strawberry, null]
+        description: "Row of the crop-coefficient table (REQ-037 §2.1). Taken from the Steckbrief row 'Pflanzentyp'; omit when no type fits."
       climacteric:
         type: [string, "null"]
         enum: [climacteric, non_climacteric, atypical, null]

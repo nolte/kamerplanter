@@ -344,6 +344,38 @@ export default function TenantExportCard({ slug, tenantKey, tenantName }: Tenant
                         <Typography variant="body2" color="text.secondary">
                           {statusLine(item)}
                         </Typography>
+                        {item.status === 'failed' && item.failure_detail && (
+                          // not_importable (REQ-056 §8.3 v1.9): the import's limit the archive would break.
+                          <Typography
+                            variant="body2"
+                            color="text.secondary"
+                            sx={{ fontFamily: 'monospace', wordBreak: 'break-word' }}
+                            data-testid={`tenant-export-failure-detail-${item.key}`}
+                          >
+                            {t('pages.tenants.export.failureDetail', {
+                              detail: item.failure_detail,
+                            })}
+                          </Typography>
+                        )}
+                        {item.status === 'failed' && item.failure_entries.length > 0 && (
+                          <Box
+                            component="ul"
+                            sx={{
+                              m: 0,
+                              mt: 0.5,
+                              pl: 2.5,
+                              fontFamily: 'monospace',
+                              fontSize: 'body2.fontSize',
+                              color: 'text.secondary',
+                              wordBreak: 'break-all',
+                            }}
+                            data-testid={`tenant-export-failure-entries-${item.key}`}
+                          >
+                            {item.failure_entries.map((entry) => (
+                              <li key={entry}>{entry}</li>
+                            ))}
+                          </Box>
+                        )}
                       </Box>
                       {downloadable && (
                         <Button

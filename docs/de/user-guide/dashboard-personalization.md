@@ -19,13 +19,13 @@ Du kannst dein Dashboard auf zwei gleichwertigen Wegen anpassen:
 
 | Fläche | Wo | Besonderheit |
 |--------|-----|-------------|
-| **Einstellungen → Dashboard** | Kontoeinstellungen, Tab „Dashboard" | Vollständig tastaturbedienbar: Widgets an-/abwählen, per Buttons anordnen und in der Größe ändern, konfigurieren, zurücksetzen |
+| **Einstellungen → Anzeige & Verhalten → Dashboard** | Einstellungen, Gruppe „Anzeige & Verhalten", Abschnitt „Dashboard" | Vollständig tastaturbedienbar: Widgets an-/abwählen, per Buttons anordnen und in der Größe ändern, konfigurieren, zurücksetzen |
 | **Bearbeiten-Modus** | Direkt auf der Dashboard-Seite | Widgets per Maus oder Touch verschieben und in der Größe ändern (Drag-and-Drop) |
 
 Beide Flächen speichern dieselbe Einstellung — Änderungen aus der einen Fläche siehst du sofort in der anderen.
 
 !!! tip "Direkter Einstieg vom Dashboard aus"
-    Klicke im Dashboard-Header auf das Zahnradsymbol **„Widgets verwalten"**, um direkt zum Tab „Dashboard" in den Einstellungen zu springen.
+    Klicke im Dashboard-Header auf das Zahnradsymbol **„Widgets verwalten"**, um direkt zum Abschnitt „Dashboard" in den Einstellungen zu springen.
 
 Beim allerersten Besuch des Dashboards zeigt dir ein einmaliger Hinweis, dass du dein Dashboard anpassen kannst. Du kannst ihn über das Schließen-Symbol ausblenden — er erscheint danach nicht mehr.
 
@@ -36,8 +36,8 @@ Beim allerersten Besuch des Dashboards zeigt dir ein einmaliger Hinweis, dass du
 ### Schritt 1: Einstellungen öffnen
 
 1. Klicke oben rechts auf dein **Profilbild** oder das Nutzer-Symbol.
-2. Wähle **Kontoeinstellungen**.
-3. Wechsle zum Tab **Dashboard**.
+2. Wähle **Einstellungen**.
+3. Öffne die Gruppe **Anzeige & Verhalten** und dort den Abschnitt **Dashboard**.
 
 ### Schritt 2: Widget auswählen
 
@@ -82,12 +82,20 @@ Klicke auf der Dashboard-Seite oben rechts auf **„Bearbeiten"**.
 
 Jedes Widget hat außerdem ein **Menü-Symbol (⋮)** mit denselben Aktionen wie im Einstellungen-Tab: Nach oben/unten, Größer/Kleiner, Konfigurieren, Entfernen. Dieses Menü ist die vollständige Tastaturalternative zum Ziehen mit der Maus.
 
-!!! note "Auf dem Smartphone kein Drag-and-Drop"
-    Auf kleinen Bildschirmen (unter 600 Pixel Breite) ist das Ziehen mit dem Finger deaktiviert. Nutze stattdessen das Menü-Symbol an jedem Widget oder passe die mobile Anordnung im Einstellungen-Tab an.
+Die Schaltflächen und Links im Inneren eines Widgets sind im Bearbeiten-Modus abgeschaltet. Du kannst ein Widget also überall anfassen, auch auf einer seiner Schaltflächen, ohne versehentlich eine andere Seite zu öffnen.
+
+!!! note "Auf dem Smartphone kein Bearbeiten-Modus"
+    Auf kleinen Bildschirmen (unter 600 Pixel Breite) gibt es den Bearbeiten-Modus nicht – der Knopf **„Bearbeiten"** fehlt dort, und ein Hinweis verweist auf die Einstellungen. Reihenfolge und Größe der Widgets änderst du auf dem Smartphone im Einstellungen-Tab, den du über das Zahnrad-Symbol **„Widgets verwalten"** erreichst.
+
+    Wird das Fenster schmaler als 600 Pixel, während du gerade bearbeitest (zum Beispiel, weil du das Gerät drehst), gehen deine Änderungen nicht verloren: Das Dashboard zeigt sie als Vorschau, und du entscheidest mit **„Speichern"** oder **„Abbrechen"**. Machst du das Fenster wieder breiter, arbeitest du dort weiter, wo du warst.
 
 ### Schritt 3: Speichern oder verwerfen
 
 Klicke auf **„Speichern"**, um deine Änderungen zu übernehmen, oder auf **„Abbrechen"**, um sie zu verwerfen und zum zuletzt gespeicherten Zustand zurückzukehren.
+
+Der Bearbeiten-Modus endet erst, wenn deine Anordnung gespeichert ist. Klappt das Speichern nicht, zum Beispiel ohne Internetverbindung, siehst du eine Fehlermeldung und deine Änderungen bleiben erhalten: Versuch es noch einmal oder verwirf sie mit **„Abbrechen"**.
+
+Verlässt du das Dashboard, solange noch ungespeicherte Änderungen offen sind, fragt Kamerplanter vorher nach. So geht eine neue Anordnung nicht verloren, nur weil du versehentlich einen Menüpunkt antippst.
 
 ---
 

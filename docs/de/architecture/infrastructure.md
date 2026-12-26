@@ -293,7 +293,7 @@ Alle Konfiguration erfolgt über Umgebungsvariablen. Die wichtigsten:
 | `KAMERPLANTER_MODE` | `full` | `full` oder `light` |
 | `JWT_SECRET_KEY` | (kein Default!) | JWT-Signing-Key — in Produktion setzen! |
 | `CORS_ORIGINS` | `["http://localhost:3000"]` | Erlaubte CORS-Origins (JSON-Array) |
-| `DEBUG` | `false` | Debug-Modus (kein HSTS, farbige Logs) |
+| `DEBUG` | `false` | Debug-Logging und Entwicklungs-Lockerungen — siehe [Umgebungsvariablen](../reference/environment-variables.md); nie in Produktion |
 | `REQUIRE_EMAIL_VERIFICATION` | `true` | E-Mail-Verifizierung erzwingen (ohne ausgehenden Mailversand: `false`) |
 | `PERENUAL_API_KEY` | `""` | API-Key für Perenual-Stammdatenanreicherung |
 

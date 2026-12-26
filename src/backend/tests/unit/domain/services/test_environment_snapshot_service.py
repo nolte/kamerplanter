@@ -23,6 +23,7 @@ from app.domain.models.weather import WeatherForecast
 from app.domain.services.environment_snapshot_service import EnvironmentSnapshotService
 from app.domain.services.sensor_service import SensorService
 from tests.support.ha_entity_grants import EverythingGrantedTo
+from tests.support.measured_rain_doubles import InMemoryWeatherForecastRepo
 
 TENANT = "tenant-a"
 FOREIGN_TENANT = "tenant-b"
@@ -937,3 +938,86 @@ class TestTenantIsolation:
         snapshot = service.capture_for_plant(PLANT, tenant_key=TENANT)
 
         assert snapshot.readings == []
+
+
+class TestRainOnlyMeasurementIsInert:
+    """F-28 acceptance-7: a rain-only ``observed`` record does not change the weather level."""
+
+    @staticmethod
+    def _rain_only(age_minutes: float) -> WeatherForecast:
+        return WeatherForecast(
+            tenant_key=TENANT,
+            site_key=SITE,
+            forecast_date=NOW.date(),
+            precipitation_mm=3.0,
+            precipitation_read_at=NOW - timedelta(minutes=age_minutes),
+            source="ha_weather",
+            fetched_at=NOW - timedelta(minutes=age_minutes),
+            data_kind="observed",
+            is_current_conditions=True,
+        )
+
+    @staticmethod
+    def _forecast() -> WeatherForecast:
+        forecast = _current_weather()
+        forecast.is_current_conditions = False
+        forecast.data_kind = "forecast"
+        return forecast
+
+    @pytest.mark.parametrize("with_current_temperature", [False, True])
+    def test_same_snapshot_with_and_without_the_rain_only_record(self, with_current_temperature: bool):
+        base = [self._forecast()]
+        if with_current_temperature:
+            base.append(_current_weather(age_minutes=30, source="dwd"))
+
+        without = _build(weather=FakeWeatherRepo({SITE: list(base)})).capture_for_plant(PLANT, tenant_key=TENANT)
+        # Fresher than the temperature record: before F-28 it would have won "freshest" and emptied the level.
+        with_rain = _build(weather=FakeWeatherRepo({SITE: [*base, self._rain_only(1)]})).capture_for_plant(
+            PLANT, tenant_key=TENANT
+        )
+
+        assert with_rain.status is without.status
+        assert with_rain.readings == without.readings
+
+
+class TestWeatherEntityForecastIsNoMeasurement:
+    """F-28 review H1: a Home Assistant weather entity's forecast and a sensor mapping's
+    rain-only measurement of the same day are two records, so the forecast's maximum never
+    becomes a measured outdoor temperature."""
+
+    def test_the_forecast_max_is_not_captured_as_the_current_temperature(self):
+        repo = InMemoryWeatherForecastRepo()
+        # The fetch writes the mode-A forecast first, then the mode-B measurement (resolver order).
+        repo.upsert_daily(
+            WeatherForecast(
+                tenant_key=TENANT,
+                site_key=SITE,
+                forecast_date=NOW.date(),
+                temp_min_c=12.0,
+                temp_max_c=31.0,
+                humidity_percent=40.0,
+                precipitation_mm=8.0,
+                source="ha_weather",
+                fetched_at=NOW - timedelta(minutes=5),
+                data_kind="forecast",
+                is_current_conditions=False,
+            )
+        )
+        repo.upsert_daily(
+            WeatherForecast(
+                tenant_key=TENANT,
+                site_key=SITE,
+                forecast_date=NOW.date(),
+                precipitation_mm=3.0,
+                precipitation_read_at=NOW - timedelta(minutes=5),
+                source="ha_weather",
+                fetched_at=NOW - timedelta(minutes=5),
+                data_kind="observed",
+                is_current_conditions=True,
+            )
+        )
+
+        snapshot = _build(weather=repo).capture_for_plant(PLANT, tenant_key=TENANT)
+
+        assert len(repo.find_by_site(SITE, TENANT)) == 2
+        assert [r for r in snapshot.readings if r.origin is DiaryEnvironmentOrigin.WEATHER] == []

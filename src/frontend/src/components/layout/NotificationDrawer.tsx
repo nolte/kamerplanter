@@ -24,6 +24,7 @@ import {
   markAllRead,
 } from '@/api/endpoints/notifications';
 import ErrorDisplay from '@/components/common/ErrorDisplay';
+import { belowAppBar } from '@/components/layout/appBarOffset';
 import { errorKey } from '@/api/errors';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
 import { captureHandledError } from '@/observability/errorTracking';
@@ -33,6 +34,8 @@ import { isCareConfirmAction } from '@/utils/careConfirmActions';
 import { isLinkActivation, isPlainPrimaryClick } from '@/utils/isPlainPrimaryClick';
 import { toSameOriginAppPath } from '@/utils/sameOriginPath';
 import type { NotificationResponse, NotificationUrgency } from '@/api/types';
+import { formatDate } from '@/utils/formatting';
+import type { Translate } from '@/i18n/translate';
 
 /**
  * A notification exposes a one-tap "Done" affordance when it carries an
@@ -76,7 +79,8 @@ function urgencyColor(urgency: NotificationUrgency): string {
   }
 }
 
-function formatRelativeTime(dateStr: string | null, t: (key: string) => string): string {
+/** "vor 5 Min.", "vor 1 Tag" — i18next picks the plural form from `count` (B-10). */
+function formatRelativeTime(dateStr: string | null, t: Translate): string {
   if (!dateStr) return '';
   const date = new Date(dateStr);
   const now = new Date();
@@ -84,15 +88,12 @@ function formatRelativeTime(dateStr: string | null, t: (key: string) => string):
   const diffMinutes = Math.floor(diffMs / 60_000);
 
   if (diffMinutes < 1) return t('pages.notifications.justNow');
-  if (diffMinutes < 60)
-    return t('pages.notifications.minutesAgo').replace('{{count}}', String(diffMinutes));
+  if (diffMinutes < 60) return t('pages.notifications.minutesAgo', { count: diffMinutes });
   const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24)
-    return t('pages.notifications.hoursAgo').replace('{{count}}', String(diffHours));
+  if (diffHours < 24) return t('pages.notifications.hoursAgo', { count: diffHours });
   const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7)
-    return t('pages.notifications.daysAgo').replace('{{count}}', String(diffDays));
-  return date.toLocaleDateString();
+  if (diffDays < 7) return t('pages.notifications.daysAgo', { count: diffDays });
+  return formatDate(date);
 }
 
 interface NotificationDrawerProps {
@@ -284,10 +285,11 @@ export default function NotificationDrawer({
       onClose={onClose}
       slotProps={{
         paper: {
-          sx: {
-            width: { xs: '100%', sm: DRAWER_WIDTH },
-            maxWidth: '100vw',
-          },
+          // #3157 — the paper starts below the app bar, which lies above every drawer: from the top of the
+          // viewport the header with its close button sat under the bar and could not be hit with a pointer.
+          // An array, not a spread: the offset's media queries carry the same keys as the responsive width's,
+          // and one object would let them replace the width instead of joining it.
+          sx: [{ width: { xs: '100%', sm: DRAWER_WIDTH }, maxWidth: '100vw' }, belowAppBar],
           role: 'region',
           'aria-label': t('pages.notifications.title'),
         } as Record<string, unknown>,

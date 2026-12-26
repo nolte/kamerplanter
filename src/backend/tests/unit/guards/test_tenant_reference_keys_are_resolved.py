@@ -385,6 +385,7 @@ _REFERENCE_FIELDS: dict[str, str] = {
     "plant_diagnosis_request.PlantDiagnosisRequest.adapter_key": _I,
     "plant_diary_entry.PlantDiaryEntry.plant_key": _V,
     "plant_instance.PlantInstance.species_key": _V,  # batch plants come from verified entries (#1871 B11)
+    # Also on the raw transactional insert (thinning, quick planting): `_insert_plants` verifies each draft (#3274).
     "plant_instance.PlantInstance.cultivar_key": _V,
     "plant_instance.PlantInstance.site_key": _V,
     "plant_instance.PlantInstance.location_key": _V,

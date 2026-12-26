@@ -170,3 +170,28 @@ class TestHashToken:
         h1 = TokenEngine.hash_token("token-a")
         h2 = TokenEngine.hash_token("token-b")
         assert h1 != h2
+
+
+class TestSignedPlatformAdminClaim:
+    """The body-ceiling pre-filter's question (SEC-001 of the #3140 review) — signature and claim, not expiry."""
+
+    SECRET = "s" * 40
+
+    def _token(self, *, admin: bool, secret: str | None = None, issued_ago: int = 0) -> str:
+        from unittest.mock import patch
+
+        engine = TokenEngine(secret or self.SECRET)
+        with patch("app.domain.engines.token_engine.time.time", return_value=time.time() - issued_ago):
+            return engine.create_access_token("u-1", 15, is_platform_admin=admin).access_token
+
+    def test_an_admin_token_passes_also_after_it_expired(self) -> None:
+        engine = TokenEngine(self.SECRET)
+        assert engine.signed_platform_admin_claim(self._token(admin=True), max_age_seconds=3600)
+        assert engine.signed_platform_admin_claim(self._token(admin=True, issued_ago=1800), max_age_seconds=3600)
+
+    def test_a_member_token_a_foreign_signature_an_old_token_and_garbage_do_not(self) -> None:
+        engine = TokenEngine(self.SECRET)
+        assert not engine.signed_platform_admin_claim(self._token(admin=False), max_age_seconds=3600)
+        assert not engine.signed_platform_admin_claim(self._token(admin=True, secret="x" * 40), max_age_seconds=3600)
+        assert not engine.signed_platform_admin_claim(self._token(admin=True, issued_ago=7200), max_age_seconds=3600)
+        assert not engine.signed_platform_admin_claim("not-a-token", max_age_seconds=3600)

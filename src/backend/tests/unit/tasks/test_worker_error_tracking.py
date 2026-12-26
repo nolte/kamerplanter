@@ -58,6 +58,10 @@ class _FakeSentry(types.ModuleType):
         super().__init__("sentry_sdk")
         self.init_kwargs: dict | None = None
         self.tags: dict[str, str] = {}
+        # 2.x-shaped: init_error_tracking asks ``consts.DEFAULT_OPTIONS`` which
+        # major it talks to; without it the stand-in would read as 3.x and the
+        # init would import ``sentry_sdk.integrations``, which it lacks.
+        self.consts = types.SimpleNamespace(DEFAULT_OPTIONS={"send_default_pii": False})
 
     def init(self, **kwargs) -> None:
         self.init_kwargs = kwargs
@@ -82,6 +86,11 @@ def fake_sentry(monkeypatch: pytest.MonkeyPatch) -> _FakeSentry:
     monkeypatch.setattr(settings, "log_pseudonym_salt", "l" * 32)
     # ... and the Fernet-key gate (#1859, test_worker_fernet_fail_fast).
     monkeypatch.setattr(settings, "fernet_key", base64.urlsafe_b64encode(bytes(range(32))).decode())
+    # ... and the default-credential gate (#3239, test_worker_default_credentials_fail_fast).
+    monkeypatch.setattr(settings, "allow_insecure_defaults", False)
+    monkeypatch.setattr(settings, "jwt_secret_key", "a-real-jwt-secret")
+    monkeypatch.setattr(settings, "arangodb_password", "a-real-arango-password")
+    monkeypatch.setattr(settings, "timescaledb_enabled", False)
     return module
 
 
@@ -103,6 +112,7 @@ _IMPORT_PROBE = textwrap.dedent(
         def __init__(self):
             super().__init__("sentry_sdk")
             self.tags = {}
+            self.consts = types.SimpleNamespace(DEFAULT_OPTIONS={"send_default_pii": False})
         def init(self, **kwargs):
             self.tags["release"] = kwargs.get("release")
         def set_tag(self, key, value):

@@ -1,5 +1,6 @@
 import { useCallback, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { localizedText } from '@/utils/localizedText';
 import FormDialog from '@/components/form/FormDialog';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
@@ -63,7 +64,7 @@ export default function PhaseSequenceEntryDialog({
 
   // A failed read is shown with a retry, never as an empty picker (#3037).
   const loadDefinitions = useCallback(
-    (): Promise<PhaseDefinition[]> => phaseSequenceApi.listPhaseDefinitions(0, 200),
+    (): Promise<PhaseDefinition[]> => phaseSequenceApi.listAllPhaseDefinitions(),
     [],
   );
   const definitionsLoad = useAsyncOptions(loadDefinitions, { enabled: open });
@@ -159,8 +160,8 @@ export default function PhaseSequenceEntryDialog({
                   }
                   onChange={(_e, value) => field.onChange(value?.key ?? '')}
                   getOptionLabel={(option) =>
-                    (lang === 'de' ? option.display_name_de : option.display_name)
-                      ? `${option.name} (${(lang === 'de' ? option.display_name_de : option.display_name)})`
+                    localizedText(lang, { de: option.display_name_de, en: option.display_name })
+                      ? `${option.name} (${localizedText(lang, { de: option.display_name_de, en: option.display_name })})`
                       : option.name
                   }
                   isOptionEqualToValue={(option, value) =>

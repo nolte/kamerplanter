@@ -10,6 +10,7 @@ from app.common.enums import (
     GrowthHabit,
     HarvestedPart,
     HarvestPattern,
+    KcPlantType,
     PlantCategory,
     RootType,
     Suitability,
@@ -61,6 +62,14 @@ class SpeciesCreate(BaseModel):
     bloom_from_year: int | None = None
     frost_sensitivity: FrostTolerance | None = None
     plant_category: PlantCategory | None = None
+    #: Row of the crop-coefficient table the irrigation demand uses (REQ-037 §2.1, F-36). On an update the
+    #: field is three-valued: **omitted** keeps the stored type, an explicit ``null`` clears it, a value sets
+    #: it. An unknown value is a 422.
+    kc_plant_type: KcPlantType | None = Field(
+        default=None,
+        description="Plant type of the crop-coefficient table (REQ-037). On update: omit to keep the stored "
+        "value, send null to clear it.",
+    )
     propagation_configs: list[PropagationConfig] = Field(default_factory=list)
     allows_harvest: bool = True
     harvest_pattern: HarvestPattern | None = None
@@ -123,6 +132,8 @@ class SpeciesResponse(BaseModel):
     bloom_from_year: int | None = None
     frost_sensitivity: FrostTolerance | None = None
     plant_category: PlantCategory | None = None
+    #: Row of the crop-coefficient table the irrigation demand uses (REQ-037 §2.1, F-36); ``None`` = none.
+    kc_plant_type: KcPlantType | None = None
     propagation_configs: list[PropagationConfig] = Field(default_factory=list)
     allows_harvest: bool = True
     harvest_pattern: HarvestPattern | None = None

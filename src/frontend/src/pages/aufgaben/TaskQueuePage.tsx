@@ -1,6 +1,7 @@
-import { useEffect, useState, useMemo, useCallback } from 'react';
+import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { localizedText } from '@/utils/localizedText';
 import Box from '@mui/material/Box';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
@@ -97,6 +98,7 @@ import TaskCreateDialog from './TaskCreateDialog';
 import { useRequestLanguage } from '@/hooks/useRequestLanguage';
 import CareProfileEditDialog from '@/pages/pflege/components/CareProfileEditDialog';
 import CareConfirmDialog from '@/pages/pflege/components/CareConfirmDialog';
+import { formatDate, formatNumber } from '@/utils/formatting';
 
 // ── Constants ──────────────────────────────────────────────────────────
 
@@ -121,6 +123,9 @@ interface UnifiedItem {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
+
+const taskCardId = (key: string) => `task-card-${key}`;
+const deferralNoteId = (key: string) => `task-deferral-note-${key}`;
 
 function getTaskUrgency(task: TaskItem, now: Date): UrgencyGroup {
   if (!task.due_date) return 'future';
@@ -204,7 +209,7 @@ function formatRelativeDate(dateStr: string, t: (key: string) => string): string
   if (diffDays === 0) return t('pages.tasks.today');
   if (diffDays === 1) return t('common.tomorrow');
   if (diffDays <= 7) return `${diffDays}d`;
-  return due.toLocaleDateString();
+  return formatDate(due);
 }
 
 // ── Component ──────────────────────────────────────────────────────────
@@ -218,7 +223,7 @@ export default function TaskQueuePage() {
   const { handleError } = useApiError();
   // `POST /tasks/batch/delete` carries `require_permission(TASK, DELETE)` — lead
   // only (REQ-049 §2.3), so the bulk-delete action is not offered below it (#1467).
-  const { canDelete } = useTenantPermissions();
+  const { canDelete, canEdit } = useTenantPermissions();
   const theme = useTheme();
   // Below `sm` the three 48px action targets, their 8px separations and the
   // border consume ~165px of a 361px card, which left the task name roughly
@@ -332,12 +337,12 @@ export default function TaskQueuePage() {
   useEffect(() => () => { dispatch(resetQueue()); }, [dispatch]);
 
   // Only the async callbacks touch state here: the first call comes from an
-  // effect, and `plantsLoading` already starts true. 200 is the endpoint's
-  // maximum (`PaginationParams.limit`, `le=200`), so this list is the filter's
-  // hard ceiling — see the retry path below for what a failure must not do.
+  // effect, and `plantsLoading` already starts true. Every page is read — one
+  // page of 200 left every later plant out of the filter (#3015). See the retry
+  // path below for what a failure must not do.
   const loadPlants = useCallback(() => {
     plantApi
-      .listPlantInstances(0, 200)
+      .listAllPlantInstances()
       .then((loaded) => {
         setPlants(loaded);
         setPlantsError(null);
@@ -453,6 +458,41 @@ export default function TaskQueuePage() {
     },
     [dispatch, reloadQueue, notification, handleError, t],
   );
+
+  // The task whose card takes the focus once its restored row is on screen: the button that had it is gone by then.
+  const focusCardAfterRestore = useRef<string | null>(null);
+
+  const handleRestoreDeferral = useCallback(
+    async (key: string) => {
+      try {
+        setActionLoading(key);
+        await taskApi.restoreDeferral(key);
+        notification.success(t('pages.tasks.deferralRestored'));
+        focusCardAfterRestore.current = key;
+      } catch (err) {
+        handleError(err);
+      } finally {
+        dispatch(fetchDashboard());
+        // The kiosk start screen counts this slice.
+        dispatch(fetchOverdueTasks());
+        // Also after a refusal: a 409 says the list is out of date. Awaited, so the button stays
+        // disabled until the row it belongs to has been replaced.
+        await dispatch(fetchTaskQueue());
+        setActionLoading(null);
+      }
+    },
+    [dispatch, notification, handleError, t],
+  );
+
+  useEffect(() => {
+    const key = focusCardAfterRestore.current;
+    if (actionLoading !== null || key === null) return;
+    focusCardAfterRestore.current = null;
+    // Only a lost focus is moved: the user may have gone on to another control during the reload.
+    if (document.activeElement === null || document.activeElement === document.body) {
+      document.getElementById(taskCardId(key))?.focus();
+    }
+  }, [actionLoading]);
 
   // ── Care actions ─────────────────────────────────────────────────────
 
@@ -693,7 +733,7 @@ export default function TaskQueuePage() {
       // care rows at all. Without this line every reminder already covered by a
       // care_reminder task would reappear as a second card.
       if (filterCategory && filterCategory !== 'care_reminder') continue;
-      // `GET /care-reminders/dashboard` takes only `hemisphere` — there is no
+      // `GET /care-reminders/dashboard` takes no parameters — there is no
       // plant, category or origin scope to ask for, so this source stays
       // narrowed client-side. That is a deliberate asymmetry, not an oversight
       // (#1503): the dashboard is not a capped *page* of reminders but a
@@ -799,7 +839,9 @@ export default function TaskQueuePage() {
       const isPending = task.status === 'pending';
       const isInProgress = task.status === 'in_progress';
       const isActionable = isPending || isInProgress;
-      const displayName = (i18n.language === 'de' && task.name_de) ? task.name_de : task.name;
+      // On its new date a deferred reminder is simply due: the note and the way back are for the days before.
+      const deferral = urgency === 'thisWeek' || urgency === 'future' ? task.watering_deferral : null;
+      const displayName = localizedText(i18n.language, { de: task.name_de, en: task.name });
 
       // One action row, rendered in one of two places: beside the content from
       // `sm` up, below it (full card width, top border instead of left border)
@@ -916,6 +958,8 @@ export default function TaskQueuePage() {
                 {...(bulkMode
                   ? { onClick: () => toggleSelection(task.key) }
                   : { component: RouterLink, to: `/aufgaben/tasks/${task.key}` })}
+                id={taskCardId(task.key)}
+                aria-describedby={deferral ? deferralNoteId(task.key) : undefined}
                 data-testid={`task-card-${task.key}`}
                 sx={{ minHeight: 56 }}
               >
@@ -1031,6 +1075,44 @@ export default function TaskQueuePage() {
                   </Link>
                 </Box>
               )}
+              {deferral && (
+                <Box
+                  sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, px: 2, pb: 0.5 }}
+                  data-testid={`task-deferral-${task.key}`}
+                >
+                  <OpacityIcon aria-hidden="true" color="info" sx={{ fontSize: 16 }} />
+                  <Typography
+                    id={deferralNoteId(task.key)}
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ flex: '1 1 200px' }}
+                  >
+                    {deferral.rain_mm != null && deferral.rain_day
+                      ? t('pages.tasks.deferredByRain', {
+                          amount: formatNumber(deferral.rain_mm, { maximumFractionDigits: 1 }),
+                          day: formatDate(deferral.rain_day),
+                        })
+                      : t('pages.tasks.deferredSoilMoist')}
+                  </Typography>
+                  {isPending && !bulkMode && canEdit && (
+                    <Tooltip title={t('pages.tasks.restoreDeferralHint')}>
+                      <span>
+                        <Button
+                          size="small"
+                          onClick={() => handleRestoreDeferral(task.key)}
+                          disabled={isLoading}
+                          aria-label={t('pages.tasks.restoreDeferralFor', { name: displayName })}
+                          aria-describedby={deferralNoteId(task.key)}
+                          data-testid={`restore-deferral-${task.key}`}
+                          sx={{ minHeight: 48 }}
+                        >
+                          {t('pages.tasks.restoreDeferral')}
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  )}
+                </Box>
+              )}
               {isCompactCard && actionRow}
             </Box>
 
@@ -1039,7 +1121,7 @@ export default function TaskQueuePage() {
         </Card>
       );
     },
-    [actionLoading, handleStart, handleComplete, handleSkip, t, i18n.language, plantNameMap, bulkMode, selectedKeys, toggleSelection, isCompactCard],
+    [actionLoading, handleStart, handleComplete, handleSkip, handleRestoreDeferral, canEdit, t, i18n.language, plantNameMap, bulkMode, selectedKeys, toggleSelection, isCompactCard],
   );
 
   const renderCareCard = useCallback(

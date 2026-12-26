@@ -26,7 +26,7 @@ SENTRY_SAMPLE_RATE=1.0
 
 The DSN carries only a public ingest key, not a secret — it is meant to reach the frontend, because that is exactly where it is needed.
 
-On Kubernetes you set the same values in the Helm values. They sit on `backend`, `celery-worker`, `celery-beat`, `inference-service` and — twice — on `frontend`: once in the init container that writes `runtime-config.js`, and once on the nginx container that derives the Content-Security-Policy from it.
+On Kubernetes you set the same values in the Helm values. They sit on `backend`, `celery-worker`, `celery-beat`, `inference-service` and on `frontend` in the init container `init-runtime-config`. It writes `runtime-config.js` and also adds exactly the origin of your DSN (scheme, host and port) to the Content-Security-Policy's `connect-src`, so the browser may send its error reports there. You do not set the DSN on the nginx container. <!-- #3025 -->
 
 !!! danger "NetworkPolicy: a self-hosted tracker is unreachable at first"
     The backend's egress rule permits outbound traffic to the internet but **deliberately excludes the private address ranges** (RFC 1918, plus link-local). If your tracker runs in the same cluster or on the LAN, it needs an additional egress rule. Without it, events are dropped with no error surfacing anywhere — the SDK does not report a blocked connection. Enabling this is therefore two changes, not one.
@@ -94,12 +94,15 @@ The frontend's error boundaries report explicitly: a boundary that renders a fal
 
 ## Consent in the frontend
 
-In the browser the DSN alone is not enough: the frontend loads and starts its SDK only once the person has consented to **error analysis** (`error_tracking`). As long as they have not decided, or have declined, the browser does not download the SDK bundle and no error report leaves it.
+In the browser the DSN alone is not enough: the frontend loads and starts its SDK only when the consent **Send error reports from the browser** (`browser_error_reports`) allows it. It is a purpose of its own; the server-side consent `error_tracking` still only decides whether a backend event carries the account and garden pseudonyms. As long as there is no valid consent, the browser does not download the SDK bundle and no error report leaves it.
 
-- **Where it is asked:** with a DSN set, a consent banner appears at the bottom on the first visit, offering "Accept all", "Necessary only" and "Settings" — already on the login page. Without a DSN there is no banner, because then there is nothing in the browser to consent to.
+- **Where it is asked:** with a DSN set, a consent banner appears at the bottom offering "Accept all", "Necessary only" and "Settings" — for this browser when signed out, for the account after signing in. Its text names the host from the DSN as the recipient. Without a DSN there is no banner.
+- **Whose decision counts:** signed out, the browser's (`localStorage`, `kamerplanter:consent:v1`). Signed in, the account's (`POST`/`DELETE /api/v1/privacy/consents`, with text version, IP address and user agent as evidence) **and** this browser's: a browser without its own grant does not send on the account consent alone; the banner asks there once (operator decision 2026-11-28, § 25 TDDDG). A browser grant is never taken over into the account. Before the sign-in check has finished, the frontend sends nothing; errors from the first moments of a page view are therefore missing in the tracker.
+- **After the update:** people who had only consented in the browser are asked once more by the banner; earlier declines stay in place. Frontend errors therefore arrive less often at first after the update.
+- **Errors only, without identifiers:** the frontend sends no sessions (release-health figures such as "crash-free sessions" therefore stay empty for the frontend) and no client reports. In addresses of events and breadcrumbs it replaces the tenant short name with `:tenant`, record keys with `:key`/`:id` and tokens with `:token` — grouping by route still works. All values in query string and fragment are redacted (only page, page size, sort, view, year and similar number or choice values stay), console arguments and the labels of clicked elements are dropped, and language/time zone (`CultureContext`) are not sent. A device grant given while signed in ends with the sign-out.
+- **Sync:** a signed-in tab reads the account consent on sign-in, when the tab becomes visible again, when the network comes back, and every ten minutes; without a sync a confirmation expires after 30 minutes. A failed sync means "no consent".
 - **Light mode:** no banner appears here (the GDPR household exemption), and in Light mode the frontend reports no errors — not even when the browser still holds a consent from before the switch to Light mode. The backend keeps reporting.
-- **Revoking:** under **Privacy → Consents** there is the switch "Allow error analysis". Turning it off stops reporting at once, without a reload, also in other open tabs of the same browser. Turning it on starts it the same way.
-- **Per browser:** the decision lives in the browser's `localStorage` (`kamerplanter:consent:v1`) and applies there only. It is not yet reconciled with the server-side consent the backend reads for the user block; that is an open follow-up.
+- **Revoking:** under **Privacy → Consents**, section "Error reports from the browser", there is the switch "Allow for my account". Turning it off stops reporting at once, without a reload, also in other open tabs.
 
 For you as the operator this means: after setting the DSN, frontend errors only arrive from people who consented. A quiet frontend area in the tracker can therefore also mean "nobody consented".
 

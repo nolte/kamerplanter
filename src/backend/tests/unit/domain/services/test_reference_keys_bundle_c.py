@@ -466,7 +466,7 @@ def test_a_recurring_task_does_not_carry_a_departed_assignee() -> None:
         due_date=datetime.now(UTC) - timedelta(days=1),
     )
 
-    follow_up = service._create_next_recurring_task(done)  # noqa: SLF001
+    follow_up = service._create_next_recurring_task(done, tenant_key=OWN)  # noqa: SLF001
 
     assert follow_up is not None
     assert follow_up.assigned_to_user_key is None

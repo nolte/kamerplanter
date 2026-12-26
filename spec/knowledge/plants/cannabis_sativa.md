@@ -18,6 +18,7 @@
 | Gattung | Cannabis | `species.genus` |
 | Ordnung | Rosales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `cannabis` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | annual | `lifecycle_configs.cycle_type` |
 | Photoperiode | short_day (Photoperiod-Typen); day_neutral (Autoflower-Typen) | `lifecycle_configs.photoperiod_type` |

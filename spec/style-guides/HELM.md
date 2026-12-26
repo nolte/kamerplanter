@@ -455,6 +455,7 @@ controllers:
       main:
         env:
           DEBUG: "true"
+          ALLOW_INSECURE_DEFAULTS: "true"   # nur Dev: Start ohne echte Secrets (#3239)
           KAMERPLANTER_MODE: "light"
           REQUIRE_EMAIL_VERIFICATION: "false"
 ```
@@ -462,6 +463,7 @@ controllers:
 **Regeln:**
 - **Keine** Secrets direkt in values.yaml (Produktions-Secrets via Sealed Secrets / External Secrets)
 - Dev-Overrides in separater `values-dev.yaml`
+- `ALLOW_INSECURE_DEFAULTS` (Start trotz Standard-/fehlender Secrets) **nur** in `values-dev*.yaml`, nie in `values.yaml` — `DEBUG` lockert den Secret-Gate nicht (#3239); erzwungen durch `tests/unit/guards/test_insecure_defaults_flag_stays_in_dev.py`
 - Service-Discovery ueber Kubernetes Service-Namen (z.B. `kamerplanter-arangodb`)
 - Alle Werte als Strings (YAML Boolean-Fallstricke vermeiden)
 

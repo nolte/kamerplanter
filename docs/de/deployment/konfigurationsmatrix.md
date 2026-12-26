@@ -31,7 +31,7 @@ Kamerplanter kennt zwei unabhängige Sichtbarkeits-/Aktivierungs-Ebenen, die in 
 | Ebene | Wer stellt sie ein? | Wirkung | Beispiel |
 |---|---|---|---|
 | **Operator-Env-Gate** (diese Seite) | Betreiber der Instanz, per Umgebungsvariable/Helm-Wert, wirkt **instanzweit** | Schaltet einen Backend-Endpunkt komplett ab (HTTP 404) oder lässt einen Pod erst gar nicht starten. Kein Nutzer kann das umgehen. | `AI_FEATURES_ENABLED=false` lässt `/ai/*` instanzweit mit HTTP 404 antworten. |
-| **Persönliche Modul-Sichtbarkeit** (REQ-021/042) | Jeder Nutzer für sich selbst, in den Kontoeinstellungen unter „Module & Funktionen" | Reine **Anzeige-Präferenz** — blendet einen Navigationsbereich in der Oberfläche aus, ändert nichts an Daten oder API-Verfügbarkeit. | Ein Nutzer blendet „Tankmanagement" aus, obwohl die Funktion instanzweit aktiv ist. |
+| **Persönliche Modul-Sichtbarkeit** (REQ-021/042) | Jeder Nutzer für sich selbst, in den Einstellungen unter „Anzeige & Verhalten" → „Module & Funktionen" | Reine **Anzeige-Präferenz** — blendet einen Navigationsbereich in der Oberfläche aus, ändert nichts an Daten oder API-Verfügbarkeit. | Ein Nutzer blendet „Tankmanagement" aus, obwohl die Funktion instanzweit aktiv ist. |
 
 ```mermaid
 flowchart LR
@@ -56,7 +56,7 @@ Eine per Operator-Env-Gate deaktivierte Funktion kann **kein** Nutzer über die 
 
 <!-- Quelle: src/backend/app/main.py (insecure_default_secrets), src/knowledge-service/app/auth.py (check_insecure_config), src/inference-service/app/auth.py (check_insecure_config) -->
 
-Diese Übersicht bündelt die Boot-Blocker aus allen drei Prozessen — Backend, Knowledge Service, Inference Service. Alle drei prüfen ihre eigenen Secrets beim Start und brechen mit `SystemExit` ab, wenn sie fehlen (nur wirksam bei `DEBUG=false`, siehe [Umgebungsvariablen — Betriebsmodus](../reference/environment-variables.md#betriebsmodus)).
+Diese Übersicht bündelt die Boot-Blocker aus allen drei Prozessen — Backend, Knowledge Service, Inference Service. Alle drei prüfen ihre eigenen Secrets beim Start und brechen mit `SystemExit` ab, wenn sie fehlen — auch mit `DEBUG=true`; nur der Entwicklungsschalter `ALLOW_INSECURE_DEFAULTS=true` hebt das auf (siehe [Umgebungsvariablen — Betriebsmodus](../reference/environment-variables.md#betriebsmodus)).
 
 | Secret | Prozess | Wann Pflicht? | Prüfung |
 |---|---|---|---|
@@ -74,7 +74,7 @@ Diese Übersicht bündelt die Boot-Blocker aus allen drei Prozessen — Backend,
 | `VECTORDB_PASSWORD` | Inference Service | Immer, wenn der Prozess überhaupt läuft | Wert darf nicht mehr `changeme` sein |
 
 !!! danger "Erste fünf Zeilen betreffen JEDE Produktionsinstanz"
-    `JWT_SECRET_KEY`, `ARANGODB_PASSWORD`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` und `LOG_PSEUDONYM_SALT` sind **keine Feature-Flags** — sie werden unabhängig davon geprüft, welche der unten aufgeführten optionalen Funktionen aktiv sind. Eine frische Produktionsinstanz ohne diese fünf Werte startet gar nicht erst (`SystemExit`), sobald `DEBUG=false` gesetzt ist — für `LOG_PSEUDONYM_SALT` gilt das für Backend **und** Celery-Worker gleichermaßen (Celery Beat prüft ihn nicht).
+    `JWT_SECRET_KEY`, `ARANGODB_PASSWORD`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` und `LOG_PSEUDONYM_SALT` sind **keine Feature-Flags** — sie werden unabhängig davon geprüft, welche der unten aufgeführten optionalen Funktionen aktiv sind. Eine frische Produktionsinstanz ohne diese fünf Werte startet gar nicht erst (`SystemExit`), auch nicht mit `DEBUG=true` — das gilt für Backend **und** Celery-Worker gleichermaßen (Celery Beat prüft sie nicht).
 
 !!! note "`INTERNAL_SERVICE_TOKEN` muss überall identisch sein"
     Backend, Celery-Worker/-Beat, Knowledge Service und Inference Service müssen **denselben** `INTERNAL_SERVICE_TOKEN`-Wert erhalten (ein Kubernetes-Secret, per `envFrom`/`secretKeyRef` in alle vier Controller injiziert) — es ist ein gemeinsames M2M-Geheimnis, kein Token pro Dienst.
@@ -160,7 +160,7 @@ Instanzweite Freischaltung (`AI_FEATURES_ENABLED=true`) reicht allein nicht: Ein
 
 | Funktion | Benötigte Dienste | Aktivierung/Deaktivierung | Pflicht-Secrets/Voraussetzungen | Ressourcenauswirkung | Startup-Gate? |
 |---|---|---|---|---|---|
-| Wetterquellen-Abholung (Gesamtschalter) <!-- REQ-046 --> | Backend + Celery Beat | `WEATHER_ENABLED=true` (Default `false`) | — | zusätzliche Celery-Beat-Tasks, kein Zusatz-Pod | Nein |
+| Wetterquellen-Abholung (Gesamtschalter) <!-- REQ-046 --> | Backend + Celery Beat | `WEATHER_ENABLED=true` (Default `false`); Abrufintervall `WEATHER_FETCH_INTERVAL_HOURS` (Default und Minimum `6`) | — | zusätzliche Celery-Beat-Tasks, kein Zusatz-Pod | Nein |
 | Öffentliche Quelle: Open-Meteo | Backend | `OPEN_METEO_ENABLED=true` (Default) — Instanz-Default, pro Standort/Platform-Admin überschreibbar | — | — | Nein |
 | Öffentliche Quelle: DWD/Bright Sky | Backend | `DWD_ENABLED=true` (Default) — Instanz-Default | — | — | Nein |
 | Öffentliche Quelle: OpenWeatherMap | Backend | `OPENWEATHERMAP_ENABLED=true` (Default) — Instanz-Default | — | — | Nein |
@@ -168,7 +168,7 @@ Instanzweite Freischaltung (`AI_FEATURES_ENABLED=true`) reicht allein nicht: Ein
 | Reaktive Frost-Warnung (aktuelle Messung) | Backend | Immer aktiv, kein Schalter — nur `FROST_WARNING_THRESHOLD_CELSIUS` konfigurierbar | — | — | Nein |
 | Klimanormalen (NASA POWER) <!-- REQ-041 --> | Celery Beat | Benötigt `WEATHER_ENABLED=true` **und** `NASA_POWER_CLIMATE_ENABLED=true` (Default) | — | monatlicher Celery-Task | Nein |
 | Winterhärtezonen-Refresh (USDA) <!-- REQ-039 --> | Celery Beat | Benötigt die Klimanormalen (siehe oben) **und** `HARDINESS_ZONE_REFRESH_ENABLED=true` (Default) | — | vierteljährlicher Celery-Task | Nein |
-| Bewässerungsbedarf (ET₀, FAO-56) <!-- REQ-037 --> | Celery Beat | Benötigt `WEATHER_ENABLED=true` **und** `IRRIGATION_DEMAND_ENABLED=true` (Default) | — | täglicher Celery-Task | Nein |
+| Bewässerungsbedarf (ET₀, FAO-56) <!-- REQ-037 --> | Celery Beat | Benötigt `WEATHER_ENABLED=true` **und** `IRRIGATION_DEMAND_ENABLED=true` (Default) | — | Celery-Task nach jedem erfolgreichen Wetterabruf und täglich | Nein |
 | Saison-/Überwinterungs-Automatik <!-- REQ-047 --> | Celery Beat | `SEASON_STATE_EVAL_ENABLED=true` (Default) — nutzt zusätzlich die Live-Frost-Vorhersage, wenn `WEATHER_ENABLED=true` gesetzt ist | — | täglicher Celery-Task | Nein |
 
 ---

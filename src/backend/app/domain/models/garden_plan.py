@@ -28,7 +28,16 @@ from pydantic import (
     model_validator,
 )
 
-from app.common.enums import BedStatus, GardenObjectType, GeometrySource, SiteType, SlotRole, SunExposure, SunWindow
+from app.common.enums import (
+    BedStatus,
+    GardenObjectType,
+    GeometrySource,
+    SiteType,
+    SlotRole,
+    SoilHazardScope,
+    SunExposure,
+    SunWindow,
+)
 from app.domain.calculators.sun_calculator import SunDirections
 from app.domain.models.care_event import CareEvent
 from app.domain.models.garden_object import GardenObject
@@ -389,6 +398,16 @@ class SlotBatchWrite:
     time_budget_seconds: float = BATCH_TIME_BUDGET_SECONDS
 
 
+class LocationOption(BaseModel):
+    """One location of the tenant as a picker or a name map needs it: key, name, site and parent (#3015)."""
+
+    key: str
+    name: str
+    site_key: str
+    parent_location_key: str | None
+    area_m2: float | None
+
+
 class BedCounters(BaseModel):
     """What a bed list row and the bed summary show beside the document (GP-API-011, GP-FR-047)."""
 
@@ -468,7 +487,7 @@ class SiteConditionsPatch(SiteConditions):
 class LocationPatch(_Strict):
     """``PATCH /locations/{key}`` (GP-API-010): only the fields present are changed; an explicit ``null`` clears
     the ones that can be cleared (description, parcel label, notes, height, irrigation zone, soil profile, rotation
-    switch, adjacency factor, lighting)."""
+    switch, adjacency factor, lighting, rain exposure)."""
 
     name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=1000)
@@ -500,6 +519,10 @@ class LocationPatch(_Strict):
     )
     #: Lamp height, canopy distance, fixture footprint (W-016.2/3), replaced whole; ``null`` clears it.
     lighting: LocationLighting | None = None
+    #: Rain exposure override (REQ-037 v1.6, F-29): ``true``/``false``, ``null`` back to the site type's default.
+    #: Lead only - a change without the lead role is 403; the stored value sent again is not refused. Strict: a
+    #: lax ``"yes"`` or ``1`` is 422, not a silent ``true``.
+    rain_exposed: bool | None = Field(default=None, strict=True)
 
     @model_validator(mode="after")
     def _only_clearable_fields_take_null(self) -> Self:
@@ -604,6 +627,9 @@ class BedSummaryView:
     supports_layout: bool = False
     #: W-016.6 (V-23): the light-schedule hints of a tent or shelf level; empty for every other location.
     tent_hints: list[TentHint] = field(default_factory=list)
+    #: Which soil hazards the location takes (AP-API-012, REQ-053 §11.3a Nr. 5 v1.60, #2888 O3/O5), derived with
+    #: its parent chain (``bed_soil_hazard_engine.soil_hazard_scope``).
+    soil_hazard_scope: SoilHazardScope = SoilHazardScope.ALL
 
 
 # ── Read model (GP-API-001) ───────────────────────────────────────────────────
@@ -620,10 +646,13 @@ class PlanAuditRecord(BaseModel):
     site_key: str
     revision: int
     user_key: str
-    #: ``delete``, ``delete_cascade``, ``set_boundary``, ``retire`` or ``reactivate`` (a bed's lifecycle, §7.4).
+    #: ``delete``, ``delete_cascade``, ``set_boundary``, ``retire`` or ``reactivate`` (a bed's lifecycle, §7.4),
+    #: ``redact`` (a care event) or ``update`` (a changed ``substrate_replaced_on``, #2888 D-S3).
     op: str
-    #: ``location``, ``garden_object``, ``site``, ``care_event`` (a redaction) or ``irrigation_zone`` (a zone delete,
-    #: REQ-053 WP 7.1).
+    #: ``location``, ``garden_object``, ``site``, ``care_event`` (a redaction), ``irrigation_zone`` (a zone delete,
+    #: REQ-053 WP 7.1), ``soil_hazard`` (the lead removed a soil hazard of the bed ``key``; ``summary`` is the hazard
+    #: key and its confirmation day, #2888 O6) or ``substrate_replaced_on`` (the soil profile's renewal day of the
+    #: location ``key`` changed; ``summary`` is ``"<old> -> <new>"``, ISO days or ``none``, #2888 D-S3).
     entity: str
     key: str
     summary: str = Field(default="", max_length=200)

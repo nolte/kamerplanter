@@ -272,6 +272,21 @@
       "stem": "Stem",
       "whole_plant": "Whole plant"
     },
+    "kcPlantType": {
+      "vegetable_leafy": "Leafy and small vegetables",
+      "vegetable_fruit": "Fruiting vegetables (nightshades)",
+      "vegetable_root": "Roots and tubers",
+      "herb": "Herbs",
+      "cannabis": "Cannabis",
+      "berry": "Berry bush",
+      "shrub": "Shrub",
+      "tree": "Fruit tree",
+      "lawn": "Lawn",
+      "green_manure": "Green manure",
+      "cucurbits": "Cucurbits",
+      "legumes": "Legumes",
+      "strawberry": "Strawberry"
+    },
     "climacteric": {
       "climacteric": "Climacteric (ripens after harvest)",
       "non_climacteric": "Non-climacteric",
@@ -375,6 +390,11 @@
       "inherit": "Inherit from site",
       "exposed": "Outdoor – frost-exposed",
       "protected": "Indoor – protected"
+    },
+    "rainExposure": {
+      "inherit": "Site type default",
+      "counts": "Yes – rain counts",
+      "not_counted": "No – rain does not count"
     },
     "irrigationSystem": {
       "manual": "Manual",
@@ -936,10 +956,13 @@
     "tenantImportStatus": {
       "pending": "Requested",
       "validating": "Checking",
+      "awaiting_start": "Waiting for start",
+      "queued": "Started",
       "running": "Importing",
       "completed": "Completed",
       "failed": "Failed",
-      "cleanup_pending": "Clean-up pending"
+      "cleanup_pending": "Clean-up pending",
+      "expired": "Expired"
     },
     "invitationType": {
       "email": "Email",
@@ -1049,6 +1072,7 @@
       "waterlogging": "Waterlogging",
       "neglect": "Neglect",
       "mechanical": "Mechanical damage",
+      "bolting": "Bolting",
       "unknown": "Unknown"
     },
     "weatherSource": {
@@ -1066,14 +1090,35 @@
       "weather_entity": "Single weather entity",
       "sensor_mapping": "Individual sensors"
     },
+    "etMethod": {
+      "fao56_penman_monteith": "Penman-Monteith",
+      "hargreaves": "Hargreaves"
+    },
+    "etQuality": {
+      "high": "High quality",
+      "medium": "Medium quality",
+      "low": "Low quality"
+    },
+    "etQualityHint": {
+      "high": "Computed with temperature, humidity, wind and solar radiation.",
+      "medium": "Estimated because not all weather values are available.",
+      "low": "Rough estimate: there is no complete forecast for this day."
+    },
+    "waterBalanceFallbackReason": {
+      "vessel": "You only see today here: Kamerplanter keeps no water store for containers, pots and tents, so there is no store level and there are no following days.",
+      "soilless": "You only see today here: in soilless culture no soil stores the water, so there is no store level and there are no following days.",
+      "no_capacity": "You only see today here: it is not known how much water the soil stores. Enter a soil texture on the area, or have the lead set a default on the site, and the store level and following days will appear."
+    },
     "weatherDataKind": {
       "forecast": "Forecast",
-      "observed": "Current",
+      "observed": "Measured",
+      "current": "Current",
       "reanalysis": "Reanalysis"
     },
     "weatherDataKindHint": {
-      "forecast": "Forecast – a calculated expectation for a future date, not yet a measurement.",
-      "observed": "Current – an actually measured value (e.g. from a Home Assistant sensor), not an estimate.",
+      "forecast": "Forecast – a calculated expectation, not a measurement.",
+      "observed": "Measured – an actually measured value (e.g. from a Home Assistant sensor), not an estimate.",
+      "current": "Current – the value measured right now (e.g. by a Home Assistant sensor), not an estimate.",
       "reanalysis": "Reanalysis – historical weather data derived from models, neither a live reading nor a forecast."
     },
     "benefitReason": {
@@ -1349,6 +1394,36 @@
       "phase_requirement_profile": "phase profile",
       "species_watering_guide": "species watering guide",
       "container_substrate_calculation": "container and substrate"
+    },
+    "timeOfDay": {
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "evening": "Evening",
+      "lights_off": "After lights-off"
+    },
+    "failureCauseClass": {
+      "abiotic": "Abiotic (weather, water, care)",
+      "pest_foliar": "Pest on leaves or shoots",
+      "pest_soil": "Soil pest",
+      "disease_soil": "Soil-borne disease",
+      "disease_foliar": "Foliar disease",
+      "mechanical": "Mechanical damage",
+      "unknown": "Unknown"
+    },
+    "soilHazard": {
+      "clubroot": "Clubroot",
+      "cyst_nematode": "Cyst nematodes",
+      "root_knot_nematode": "Root-knot nematodes",
+      "white_rot": "Allium white rot",
+      "pea_root_rot": "Pea root rot",
+      "sclerotinia": "Sclerotinia rot",
+      "verticillium": "Verticillium wilt",
+      "juglone": "Juglone (walnut)"
+    },
+    "pathogenConfirmationSource": {
+      "lab_test": "Lab test",
+      "advisory_service": "Plant protection advice",
+      "clear_symptoms": "Unmistakable symptoms"
     }
   }
 }

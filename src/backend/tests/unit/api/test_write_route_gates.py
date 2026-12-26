@@ -327,6 +327,14 @@ _GUARDED_PERSISTING_READS: dict[str, tuple[str, str, frozenset[str]]] = {
 #: says the thing the entry actually claims: this route reaches no write it is
 #: not excused for.
 #:
+#: Re-measured 2026-11-27 (#3148): the fifteen-and-more came from ONE untyped
+#: receiver — the redis pipeline in ``RedisOAuthStateStore.get_and_delete``,
+#: whose ``pipe.delete(key)`` fell back to every repository ``delete`` of the
+#: tree. With the store's client typed as ``redis.Redis`` the route reaches its
+#: 13 sinks by type alone (no name-fallback edge left on its path); the 11 sinks
+#: only that pipeline reached — tombstones, the storage-release retry, eight
+#: repository deletes, ``graph_edges.remove_edges`` — are no longer excused.
+#:
 #: **How much "a NEW sink turns it red" is worth differs per entry, and the honest
 #: version of that sentence is below** (review SCR-006). Both halves were measured
 #: by mutation on 2026-09-18 — an added, detector-resolvable
@@ -337,8 +345,8 @@ _GUARDED_PERSISTING_READS: dict[str, tuple[str, str, frozenset[str]]] = {
 #:   mutation adds ``_insert_doc``, which is not in the set, and the sweep goes
 #:   **red**. `test_a_second_write_in_an_intentional_read_is_reported` pins that,
 #:   so the claim is checked and not believed.
-#: * ``auth.oauth_callback`` excuses fifteen, and those fifteen already include
-#:   **all four** base document primitives plus ``create_edge``/``delete_edges``.
+#: * ``auth.oauth_callback`` excuses thirteen (since #3148; more before), and
+#:   those already include **all four** base document primitives plus ``create_edge``/``delete_edges``.
 #:   Any write added anywhere below it goes through one of them, so the identity
 #:   is already in the set and the sweep stays **green**. For this entry the sink
 #:   set bounds the *shape* of what the route reaches — repository primitives, no
@@ -359,27 +367,14 @@ _INTENTIONAL_PERSISTING_READS: dict[str, tuple[str, frozenset[str]]] = {
         frozenset(
             {
                 "col.insert() in app.data_access.arango.base_repository::BaseArangoRepository.create_edge",
-                "raw query write (f-string) in app.data_access.arango.activity_repository"
-                "::ArangoActivityRepository.delete",
                 "raw query write (f-string) in app.data_access.arango.base_repository"
                 "::BaseArangoRepository.delete_edges",
-                "raw query write (f-string) in app.data_access.arango.consent_repository"
-                "::ArangoConsentRepository.delete",
-                "raw query write (f-string) in app.data_access.arango.data_export_repository"
-                "::ArangoDataExportRepository.delete",
-                "raw query write (f-string) in app.data_access.arango.email_change_repository"
-                "::ArangoEmailChangeRepository.delete",
-                "raw query write (f-string) in app.data_access.arango.fertilizer_repository"
-                "::ArangoFertilizerRepository.delete",
                 "raw query write (f-string) in app.data_access.arango.membership_repository"
                 "::ArangoMembershipRepository.delete",
-                "raw query write (f-string) in app.data_access.arango.processing_restriction_repository"
-                "::ArangoProcessingRestrictionRepository.delete",
-                "raw query write (f-string) in app.data_access.arango.tank_repository::ArangoTankRepository.delete",
                 # #1664 — ``ArangoUserRepository.delete`` runs its cascade through the
-                # shared erasure executor instead of ``_remove_docs_for_user``. The route
-                # reaches it only through the detector's ``.delete`` name fallback, as it
-                # reached the helper before; the sinks moved, the reach did not.
+                # shared erasure executor. Since #3148 the route reaches it by TYPE, through
+                # ``AuthService._take_back_registration`` (the take-back of a half-registered
+                # OAuth account), not through the ``.delete`` name fallback.
                 "module-level query write _REMOVE_USER in app.data_access.arango.erasure_executor"
                 "::ArangoErasureExecutor._run_step",
                 "module-level query write _REWRITE_REFERENCE in app.data_access.arango.erasure_executor"
@@ -399,22 +394,6 @@ _INTENTIONAL_PERSISTING_READS: dict[str, tuple[str, frozenset[str]]] = {
                 "self._db.collection(col.SECURITY_AUDIT_LOG).insert() in "
                 "app.data_access.arango.security_audit_repository::ArangoSecurityAuditRepository.record",
                 "self.collection.delete() in app.data_access.arango.base_repository::BaseArangoRepository._delete_doc",
-                # REQ-053 WP 9.3 — the tombstone a deleted attachment or task leaves; reached only through the
-                # detector's ``.delete`` name fallback, like the repository deletes above.
-                "db.collection(col.CLIENT_EVENT_TOMBSTONES).insert() in "
-                "app.data_access.arango.client_event_tombstones::record_tombstone",
-                # #2630 — the release a failed storage delete still owes, recorded by ``AttachmentService`` after
-                # the record is gone; reached only through the detector's ``.delete`` name fallback, like the
-                # tombstone above.
-                "module-level query write _RECORD in app.data_access.arango.storage_release_retry_repository"
-                "::ArangoStorageReleaseRetryRepository.owe_release",
-                # #2560/#2561 — ``ArangoPlantInstanceRepository.delete`` removes the instance and cuts every
-                # derived edge in one stream transaction (``graph_edges.remove_edges``) instead of going through
-                # the base primitives. Reached only through the detector's ``.delete`` name fallback on the
-                # untyped redis pipeline in ``RedisOAuthStateStore.get_and_delete``, like the deletes above.
-                "txn.collection(col.PLANT_INSTANCES).delete() in app.data_access.arango.plant_instance_repository"
-                "::ArangoPlantInstanceRepository.delete",
-                "raw query write (f-string) in app.data_access.arango.graph_edges::remove_edges",
                 "self.collection.insert() in app.data_access.arango.base_repository::BaseArangoRepository._insert_doc",
                 "self.collection.update() in app.data_access.arango.base_repository::BaseArangoRepository._update_doc",
                 "self.collection.update() in app.data_access.arango.base_repository"
@@ -2503,8 +2482,8 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 }
 
 
-#: The genuine-gap ceiling of `test_the_unresolved_receiver_count_does_not_grow` (#2039); baseline 2743.
-_GENUINE_UNRESOLVED_CEILING = 2804
+#: The genuine-gap ceiling of `test_the_unresolved_receiver_count_does_not_grow` (#2039, #3144, #3148); baseline 2217.
+_GENUINE_UNRESOLVED_CEILING = 2278
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:
@@ -2570,6 +2549,745 @@ class TestTheDetectorTypesWhatIsWrittenDown:
         assert any(edge[0] == caller.id for edge in graph.fallback_edges), (
             f"{function_name}: an untyped write-vocabulary call no longer falls back by name"
         )
+
+
+#: Two shapes #3144 measured as *genuine* annotation gaps although no annotation
+#: can close them, plus the controls that keep the repair from over-reaching.
+_INHERITED_AND_NESTED_TREE = {
+    **_SYNTHETIC_TREE,
+    "domain/inherited_and_nested.py": """
+from abc import ABC
+from collections.abc import Callable
+from typing import Any, Protocol, TypeVar
+
+from pydantic import BaseModel
+
+from app.data_access.invented_repository import InventedRepository
+
+
+class Reading(BaseModel):
+    value: float
+    factory: Callable[[], int]
+
+
+class Plain:
+    def own(self) -> None:
+        return None
+
+
+class IThing(ABC):
+    def declared(self) -> None: ...
+
+
+class Exporter:
+    def export(self) -> None:
+        return None
+
+
+class Runner:
+    def run(self, action: Callable[[InventedRepository], object]) -> None:
+        action(InventedRepository(None))
+
+
+class LooseRunner:
+    def run(self, action) -> None:
+        action(InventedRepository(None))
+
+
+class DictRunner:
+    def run(self, action: Callable[[dict], object]) -> None:
+        action({})
+
+
+def external_inherited(raw: dict, reading: Reading) -> dict:
+    Reading.model_validate(raw)
+    return reading.model_dump()
+
+
+def genuine_missing_on_in_tree_class(plain: Plain):
+    plain.model_dump()
+
+
+def genuine_missing_on_an_interface(thing: IThing):
+    thing.model_dump()
+
+
+def genuine_named_elsewhere_in_the_tree(reading: Reading):
+    reading.export()
+
+
+def genuine_held_attribute(reading: Reading):
+    reading.factory()
+
+
+def run_nested_def(key: str):
+    def write(repo: InventedRepository) -> None:
+        repo.create({"key": key})
+
+    return write
+
+
+def control_nested_namesake(repo):
+    def write(repo: Plain) -> None:
+        repo.own()
+
+    repo.create({})
+    return write
+
+
+def run_lambda(runner: Runner):
+    runner.run(lambda repo: repo.create({}))
+
+
+def run_lambda_keyword(runner: Runner):
+    runner.run(action=lambda repo: repo.create({}))
+
+
+def control_lambda_unannotated_callee(runner: LooseRunner):
+    runner.run(lambda repo: repo.create({}))
+
+
+def control_lambda_external_parameter(runner: DictRunner):
+    runner.run(lambda repo: repo.create({}))
+
+
+def control_lambda_in_a_variable(runner: Runner):
+    action = lambda repo: repo.create({})  # noqa: E731
+    runner.run(action)
+
+
+# -- #3144 review: shapes where typing would SWITCH OFF the name fallback.
+
+T = TypeVar("T")
+
+
+class Saver(Protocol):
+    def get_by_key(self, key: str): ...
+
+
+class PairRunner:
+    def run_pair(
+        self,
+        first: Callable[[Reading], object],
+        second: Callable[[InventedRepository], object],
+    ) -> None:
+        return None
+
+    def run_list(self, action: Callable[[list[InventedRepository]], object]) -> None:
+        return None
+
+
+class IRunner(ABC):
+    def go(self, action) -> None: ...
+
+
+class RunnerA(IRunner):
+    def go(self, action: Callable[[Reading], object]) -> None:
+        return None
+
+
+def control_nested_any(key: str):
+    def write(repo: Any) -> None:
+        repo.create({})
+
+    return write
+
+
+def control_nested_object(key: str):
+    def write(repo: object) -> None:
+        repo.create({})
+
+    return write
+
+
+def control_nested_typevar(key: str):
+    def write(repo: T) -> None:
+        repo.create({})
+
+    return write
+
+
+def control_nested_unknown_name(key: str):
+    def write(repo: "SomeLibraryRepository") -> None:
+        repo.create({})
+
+    return write
+
+
+def control_nested_rebound(key: str, other):
+    def write(repo: Reading) -> None:
+        repo = other
+        repo.create({})
+
+    return write
+
+
+def blind_nested_protocol(key: str):
+    def write(repo: Saver) -> None:
+        repo.create({})
+
+    return write
+
+
+def blind_top_level_protocol(repo: Saver):
+    repo.create({})
+
+
+def control_lambda_one_unannotated_target(runner: IRunner):
+    runner.go(lambda repo: repo.create({}))
+
+
+def control_lambda_unbound_call(runner: PairRunner):
+    PairRunner.run_pair(runner, lambda repo: repo.create({}))
+
+
+def control_lambda_after_starred(runner: PairRunner, xs: list):
+    runner.run_pair(*xs, lambda repo: repo.create({}))
+
+
+def control_lambda_container_parameter(runner: PairRunner):
+    runner.run_list(lambda repo: repo.create({}))
+""",
+}
+
+_INVENTED_CREATE = "app.data_access.invented_repository::InventedRepository.create"
+
+
+class TestTheCountSeesInheritedMethodsAndNestedParameters:
+    """#3144: what the genuine-gap ceiling counted that no annotation can close.
+
+    * ``Reading.model_validate(...)`` / ``reading.model_dump()`` on a Pydantic
+      model of this tree: the receiver IS typed, the method is inherited from
+      ``BaseModel``. It is an *external* unresolved call, like a ``dict.get``.
+    * A parameter of a nested ``def`` and of a lambda: the enclosing function's
+      walk records the nested calls as its own, and nothing told it what those
+      parameters are — even an annotated one. A nested ``def`` is now typed by its
+      annotation, a lambda by the ``Callable[[T], …]`` annotation of the in-tree
+      callee it is passed to directly.
+
+    The controls are the half that matters more: a class whose bases stay in the
+    tree (or leave it only through ``ABC``) and lacks the method, a name the tree
+    defines on an unrelated class, and a callable the model HOLDS stay genuine
+    gaps; a nested parameter does not retype a namesake of the enclosing body; and
+    a lambda whose callee annotates nothing, annotates a non-tree type, or that is
+    not passed directly stays untyped and keeps its name fallback.
+    """
+
+    @pytest.fixture
+    def graph(self, tmp_path: pathlib.Path) -> CallGraph:
+        root = tmp_path
+        for relative, source in _INHERITED_AND_NESTED_TREE.items():
+            target = root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source, encoding="utf-8")
+        graph = CallGraph()
+        graph.parse_tree(root)
+        graph.link()
+        return graph
+
+    @staticmethod
+    def _function(graph: CallGraph, name: str):
+        return graph.by_id[f"app.domain.inherited_and_nested::{name}"]
+
+    def _split(self, graph: CallGraph, name: str) -> tuple[int, int]:
+        """`(external, genuine)` unresolved attribute calls of one function, as `link()` counts them."""
+        function = self._function(graph, name)
+        unresolved = [
+            call
+            for call in function._call_nodes
+            if isinstance(call.func, ast.Attribute) and not graph._call_targets(call, function)
+        ]
+        external = sum(1 for call in unresolved if graph._is_external_call(call, function))
+        return external, len(unresolved) - external
+
+    def _typed_callees(self, graph: CallGraph, name: str) -> set[str]:
+        caller = self._function(graph, name)
+        return {callee.id for callee in caller.callees if (caller.id, callee.id) not in graph.fallback_edges}
+
+    def _fell_back(self, graph: CallGraph, name: str) -> bool:
+        caller = self._function(graph, name)
+        return any(edge[0] == caller.id for edge in graph.fallback_edges)
+
+    def test_a_method_inherited_from_an_external_base_is_external(self, graph: CallGraph) -> None:
+        assert self._split(graph, "external_inherited") == (2, 0)
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "genuine_missing_on_in_tree_class",
+            "genuine_missing_on_an_interface",
+            "genuine_named_elsewhere_in_the_tree",
+            "genuine_held_attribute",
+        ],
+    )
+    def test_a_method_the_tree_could_still_owe_stays_genuine(self, graph: CallGraph, name: str) -> None:
+        """The over-reach guard: each of these is a gap an annotation or a declaration can close."""
+        assert self._split(graph, name) == (0, 1), name
+
+    def test_an_annotated_nested_parameter_resolves_by_its_type(self, graph: CallGraph) -> None:
+        assert _INVENTED_CREATE in self._typed_callees(graph, "run_nested_def")
+        assert not self._fell_back(graph, "run_nested_def")
+        assert "create" not in self._function(graph, "run_nested_def").unresolved
+
+    def test_a_nested_parameter_does_not_retype_a_namesake_of_the_enclosing_body(self, graph: CallGraph) -> None:
+        """`repo: Plain` of the nested `def` types ITS occurrences, never the outer untyped `repo`."""
+        caller = self._function(graph, "control_nested_namesake")
+
+        assert "app.domain.inherited_and_nested::Plain.own" in self._typed_callees(graph, "control_nested_namesake")
+        assert "create" in caller.unresolved
+        assert self._fell_back(graph, "control_nested_namesake")
+
+    @pytest.mark.parametrize("name", ["run_lambda", "run_lambda_keyword"])
+    def test_a_lambda_parameter_is_typed_by_the_callees_callable_annotation(self, graph: CallGraph, name: str) -> None:
+        assert _INVENTED_CREATE in self._typed_callees(graph, name)
+        assert not self._fell_back(graph, name), f"{name}: still linked by the name fallback"
+        assert graph.by_id[f"app.domain.inherited_and_nested::{name}"].id in graph.writers()
+
+    @pytest.mark.parametrize(
+        "name",
+        ["control_lambda_unannotated_callee", "control_lambda_external_parameter", "control_lambda_in_a_variable"],
+    )
+    def test_a_lambda_the_source_does_not_type_stays_untyped(self, graph: CallGraph, name: str) -> None:
+        caller = self._function(graph, name)
+
+        assert _INVENTED_CREATE not in self._typed_callees(graph, name), f"{name} was typed by a guess"
+        assert "create" in caller.unresolved, f"{name}: {caller.unresolved}"
+        assert self._fell_back(graph, name), f"{name}: an untyped write-vocabulary call lost its fallback"
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "control_nested_any",
+            "control_nested_object",
+            "control_nested_typevar",
+            "control_nested_unknown_name",
+            "control_nested_rebound",
+            "control_lambda_one_unannotated_target",
+            "control_lambda_unbound_call",
+            "control_lambda_after_starred",
+            "control_lambda_container_parameter",
+        ],
+    )
+    def test_a_binding_that_names_nothing_known_keeps_the_fallback(self, graph: CallGraph, name: str) -> None:
+        """#3144 review F1/F2/F4: a type that is no type must not switch the name fallback off.
+
+        `link()` falls back by name only for a receiver `_known_types_of` cannot
+        type (`Any`/`object` bind as "unknown" since #3148 and keep it), so
+        binding a parameter to a `TypeVar`, a name nobody defines, an
+        annotation the body overwrites, a lambda position the call does not fix
+        (an unbound call, a starred argument before it), a container, or a
+        callee that only one of several targets annotates, does not merely type
+        nothing — it makes a write behind it disappear. Each of these is a
+        writer by fallback and must stay one.
+        """
+        caller = self._function(graph, name)
+
+        assert _INVENTED_CREATE not in self._typed_callees(graph, name), f"{name} was typed by a guess"
+        assert "create" in caller.unresolved, f"{name}: {caller.unresolved}"
+        assert self._fell_back(graph, name), f"{name}: an untyped write-vocabulary call lost its fallback"
+        assert caller.id in graph.writers(), f"{name} no longer reads as a writer"
+
+    @pytest.mark.parametrize("name", ["blind_nested_protocol", "blind_top_level_protocol"])
+    def test_a_known_type_without_the_method_is_blind_alike_for_nested_and_top_level(
+        self, graph: CallGraph, name: str
+    ) -> None:
+        """Pinned, not endorsed: a typed receiver lacking the method neither resolves nor falls back.
+
+        A structural `Protocol` (or any class of this tree) that does not declare
+        `create` types the receiver, so the name fallback is off, and nothing
+        resolves. That is the existing top-level semantics, stated under "what it
+        deliberately cannot see" in the module docstring; a nested parameter
+        behaves exactly the same and is not worse.
+        """
+        caller = self._function(graph, name)
+
+        assert "create" in caller.unresolved
+        assert not self._fell_back(graph, name)
+        assert caller.id not in graph.writers()
+
+
+#: #3148: `Any` and `object` say "unknown" — at the top level, on an attribute and
+#: in a nested `def` alike — plus the control that a KNOWN type lacking the
+#: method still does not fall back.
+_UNKNOWN_ANNOTATION_TREE = {
+    **_SYNTHETIC_TREE,
+    "domain/unknown_annotations.py": """
+from typing import Any, Optional, Protocol, TypeVar
+from typing import Any as Unknown
+
+from app.data_access.invented_repository import InventedRepository
+
+T = TypeVar("T")
+
+
+class Saver(Protocol):
+    def get_by_key(self, key: str): ...
+
+
+class Plain:
+    def own(self) -> None:
+        return None
+
+
+class Holder:
+    def __init__(self, repo: Any | None = None, sink: object = None, saver: Saver | None = None) -> None:
+        self._repo = repo
+        self._sink = sink
+        self._saver = saver
+
+    def write_through_any_attribute(self) -> None:
+        self._repo.create({})
+
+    def write_through_object_attribute(self) -> None:
+        self._sink.create({})
+
+    def control_known_attribute_without_the_method(self) -> None:
+        self._saver.create({})
+
+
+def write_through_any(repo: Any):
+    repo.create({})
+
+
+def write_through_object(repo: object):
+    repo.create({})
+
+
+def write_through_nested_any_under_a_typed_namesake(repo: Plain):
+    def write(repo: Any) -> None:
+        repo.create({})
+
+    repo.own()
+    return write
+
+
+def control_known_type_without_the_method(saver: Saver):
+    saver.create({})
+
+
+def write_through_known_type_widened_by_any(saver: Saver | Any):
+    saver.create({})
+
+
+def write_through_nested_known_type_widened_by_any(key: str):
+    def write(saver: Saver | Any) -> None:
+        saver.create({})
+
+    return write
+
+
+def write_through_nested_optional_union_with_any(key: str):
+    def write(saver: Optional[Saver | Any]) -> None:
+        saver.create({})
+
+    return write
+
+
+def control_container_of_any_is_a_container(filters: list[tuple[str, Any]]):
+    filters.insert(0, ("key", None))
+
+
+def hole_subscript_of_a_dict_of_any(rows: dict[str, Any]):
+    rows["x"].create({})
+
+
+def hole_aliased_any(repo: Unknown):
+    repo.create({})
+
+
+def hole_top_level_typevar(repo: T):
+    repo.create({})
+""",
+}
+
+
+class TestAnUnknownAnnotationIsUntyped:
+    """#3148: a receiver annotated only `Any`/`object` falls back by name like an unannotated one.
+
+    `Any`/`object` counted as a TYPE for the fallback in `link()` and as "unknown"
+    everywhere else, so a write-vocabulary call on such a receiver neither
+    resolved nor fell back — measured on 2026-11-27 at 11 calls, five of them in
+    functions that then did not read as writers. A nested `def` already treated
+    `Any` as untyped; the rule is now one (`CallGraph._known_types_of`).
+
+    A union with `Any` is unknown as a whole — `Saver | Any`, `Optional[Saver |
+    Any]`, at the top level and in a nested `def` alike (#3148 review S1): "could
+    be anything" includes a repository, whatever else the union names.
+
+    The controls keep the repair from over-reaching: a receiver typed as a class
+    of this tree that lacks the method still neither resolves nor falls back, and
+    a container whose ELEMENT is `Any` is still a container.
+    """
+
+    @pytest.fixture
+    def graph(self, tmp_path: pathlib.Path) -> CallGraph:
+        for relative, source in _UNKNOWN_ANNOTATION_TREE.items():
+            target = tmp_path / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source, encoding="utf-8")
+        graph = CallGraph()
+        graph.parse_tree(tmp_path)
+        graph.link()
+        return graph
+
+    @staticmethod
+    def _function(graph: CallGraph, name: str):
+        return graph.by_id[f"app.domain.unknown_annotations::{name}"]
+
+    def _fell_back_to_the_write(self, graph: CallGraph, name: str) -> bool:
+        return (self._function(graph, name).id, _INVENTED_CREATE) in graph.fallback_edges
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "write_through_any",
+            "write_through_object",
+            "Holder.write_through_any_attribute",
+            "Holder.write_through_object_attribute",
+            "write_through_known_type_widened_by_any",
+            "write_through_nested_known_type_widened_by_any",
+            "write_through_nested_optional_union_with_any",
+        ],
+    )
+    def test_an_any_or_object_receiver_falls_back_and_writes(self, graph: CallGraph, name: str) -> None:
+        caller = self._function(graph, name)
+
+        assert "create" in caller.unresolved, f"{name}: {caller.unresolved}"
+        assert self._fell_back_to_the_write(graph, name), f"{name}: the Any/object receiver did not fall back"
+        assert caller.id in graph.writers(), f"{name} does not read as a writer"
+
+    def test_a_nested_any_parameter_is_not_typed_by_an_enclosing_namesake(self, graph: CallGraph) -> None:
+        """`repo: Any` of the nested `def` is unknown, not the enclosing `repo: Plain`.
+
+        Before #3148 an `Any` annotation bound nothing, so the occurrence was looked
+        up by NAME in the enclosing body, typed as `Plain` (which lacks `create`)
+        and lost its fallback.
+        """
+        name = "write_through_nested_any_under_a_typed_namesake"
+
+        assert self._fell_back_to_the_write(graph, name)
+        assert self._function(graph, name).id in graph.writers()
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "control_known_type_without_the_method",
+            "Holder.control_known_attribute_without_the_method",
+        ],
+    )
+    def test_a_known_type_lacking_the_method_still_does_not_fall_back(self, graph: CallGraph, name: str) -> None:
+        caller = self._function(graph, name)
+
+        assert "create" in caller.unresolved
+        assert not any(edge[0] == caller.id for edge in graph.fallback_edges), f"{name} fell back by name"
+        assert caller.id not in graph.writers()
+
+    def test_an_unknown_element_does_not_make_the_container_unknown(self, graph: CallGraph) -> None:
+        """`list[tuple[str, Any]]` is a list: its `.insert(...)` is not a repository write (#3148 review S1).
+
+        Only `Any` as an alternative of the annotation itself makes the receiver
+        unknown. Read inside the container, it sent 28 list receivers of the tree
+        to the genuine count, and a `.insert` on one would have fallen back to
+        every repository `insert`.
+        """
+        name = "control_container_of_any_is_a_container"
+        caller = self._function(graph, name)
+
+        assert "insert" in caller.unresolved
+        assert not any(edge[0] == caller.id for edge in graph.fallback_edges), f"{name} fell back by name"
+        assert caller.id not in graph.writers()
+
+    @pytest.mark.parametrize("name", ["hole_subscript_of_a_dict_of_any", "hole_aliased_any", "hole_top_level_typevar"])
+    def test_the_documented_holes_are_still_holes(self, graph: CallGraph, name: str) -> None:
+        """Pinned, not endorsed: the three shapes the module docstring lists under "still read as a type".
+
+        Each is typed as something external and neither falls back nor writes. If
+        one of them starts falling back, the docstring is wrong in the safe
+        direction — update it in the same diff.
+        """
+        caller = self._function(graph, name)
+
+        assert not any(edge[0] == caller.id for edge in graph.fallback_edges), f"{name} now falls back"
+        assert caller.id not in graph.writers()
+
+    def test_the_count_keeps_an_any_receiver_genuine(self, graph: CallGraph) -> None:
+        """Falling back is not resolving: the call stays a counted, genuine gap."""
+        function = self._function(graph, "write_through_any")
+        (call,) = [call for call in function._call_nodes if isinstance(call.func, ast.Attribute)]
+
+        assert not graph._call_targets(call, function)
+        assert not graph._is_external_call(call, function)
+
+
+_EMERGENCY_STOP = ("POST", "/api/v1/t/{tenant_slug}/emergency-stop")
+_TASK_INSERT = "app.data_access.arango.task_repository::ArangoTaskRepository.create_task"
+_FALLBACK_TASK = "app.domain.services.actuator_service::ActuatorService._create_fallback_task"
+
+
+class TestTheActuatorFallbackTaskIsAWrite:
+    """#3148 on the real tree: the manual-fallback task an actuator command creates is a write.
+
+    `ActuatorService._task_repo` was annotated `Any | None`, so
+    `self._task_repo.create_task(task)` neither resolved nor fell back, and
+    `_create_fallback_task` did not read as a writer. It is now annotated with
+    `ITaskRepository` and resolves by TYPE — not by the name fallback, which
+    reaches every `create_task` of the tree (``TaskService.create_task`` among
+    them) and so names sinks the real path never touches.
+    """
+
+    def test_the_fallback_task_writer_resolves_by_type(self) -> None:
+        graph = call_graph()
+        caller = graph.by_id[_FALLBACK_TASK]
+
+        assert caller.id in graph.writers()
+        assert _TASK_INSERT in {callee.id for callee in caller.callees}
+        assert (caller.id, _TASK_INSERT) not in graph.fallback_edges, "linked by name, not by the annotation"
+
+    def test_the_emergency_stop_route_reaches_the_task_insert_and_its_sinks(self) -> None:
+        graph = call_graph()
+        (endpoint,) = [
+            endpoint for method, path, endpoint, _route in mounted_operations() if (method, path) == _EMERGENCY_STOP
+        ]
+        entry = graph.by_id[f"{endpoint.__module__}::{endpoint.__qualname__}"]
+
+        typed_reach = {entry.id}
+        queue = [entry]
+        while queue:
+            current = queue.pop()
+            for callee in current.callees:
+                if callee.id not in typed_reach and (current.id, callee.id) not in graph.fallback_edges:
+                    typed_reach.add(callee.id)
+                    queue.append(callee)
+
+        assert _FALLBACK_TASK in typed_reach
+        assert _TASK_INSERT in typed_reach
+        task_sinks = graph.write_sinks(graph.by_id[_TASK_INSERT])
+        assert task_sinks, "the task insert reaches no write"
+        assert task_sinks <= write_sinks_of(endpoint)
+
+
+#: #3148 review S2: a collection handle recognised by its TYPE, not only its spelling.
+_TYPED_COLLECTION_TREE = {
+    **_SYNTHETIC_TREE,
+    "data_access/meta_repository.py": """
+from collections.abc import Collection
+
+from arango.collection import StandardCollection
+
+
+class MetaRepository:
+    def __init__(self, db) -> None:
+        self._db = db
+
+    @property
+    def _meta(self) -> StandardCollection:
+        return self._db.collection("meta")
+
+    def set_mode(self, mode: str) -> None:
+        self._meta.insert({"_key": "mode", "mode": mode})
+
+    def read_mode(self):
+        return self._meta.get("mode")
+
+
+def write_through_an_annotated_handle(handle: StandardCollection) -> None:
+    handle.update({"_key": "k"})
+
+
+def control_a_list_is_not_a_collection_handle(rows: list[str]) -> None:
+    rows.insert(0, "x")
+
+
+def control_an_abc_collection_is_not_a_handle(items: Collection) -> None:
+    items.delete("x")
+""",
+    "domain/meta_service.py": """
+from app.data_access.meta_repository import MetaRepository
+
+
+class MetaService:
+    def __init__(self, repo: MetaRepository) -> None:
+        self._repo = repo
+
+    def switch(self, mode: str) -> None:
+        self._repo.set_mode(mode)
+""",
+}
+
+
+class TestACollectionHandleIsKnownByItsType:
+    """#3148 review S2: `self._meta.insert(...)` on a `StandardCollection` is a direct write.
+
+    The parse-time scan recognises a collection handle by spelling only
+    (`_COLLECTION_RECEIVER`: `collection`, `col`). A handle with another name and
+    an honest annotation — `ArangoModeSwitchRepository._meta`, a property
+    returning `StandardCollection` — matched no spelling, was typed as external
+    (so no fallback either), and its two inserts did not read as writes.
+    """
+
+    @pytest.fixture
+    def graph(self, tmp_path: pathlib.Path) -> CallGraph:
+        for relative, source in _TYPED_COLLECTION_TREE.items():
+            target = tmp_path / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source, encoding="utf-8")
+        graph = CallGraph()
+        graph.parse_tree(tmp_path)
+        graph.link()
+        return graph
+
+    def test_a_mutator_on_a_typed_handle_is_a_direct_write(self, graph: CallGraph) -> None:
+        setter = graph.by_id["app.data_access.meta_repository::MetaRepository.set_mode"]
+        handle = graph.by_id["app.data_access.meta_repository::write_through_an_annotated_handle"]
+
+        assert setter.direct_write == "self._meta.insert() in app.data_access.meta_repository::MetaRepository.set_mode"
+        assert handle.direct_write == (
+            "handle.update() in app.data_access.meta_repository::write_through_an_annotated_handle"
+        )
+
+    def test_the_write_propagates_to_its_callers_by_type(self, graph: CallGraph) -> None:
+        assert "app.domain.meta_service::MetaService.switch" in graph.writers()
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "MetaRepository.read_mode",
+            "control_a_list_is_not_a_collection_handle",
+            "control_an_abc_collection_is_not_a_handle",
+        ],
+    )
+    def test_a_read_or_another_type_is_not_a_write(self, graph: CallGraph, name: str) -> None:
+        function = graph.by_id[f"app.data_access.meta_repository::{name}"]
+
+        assert not function.direct_write, function.direct_write
+        assert function.id not in graph.writers()
+
+
+class TestTheRealTreeSeesTheTypedReceivers:
+    """#3148 review S2/N3 on the real tree, each pinned by the function it is about."""
+
+    @pytest.mark.parametrize(
+        "name",
+        ["ArangoModeSwitchRepository.set_deployment_mode", "ArangoModeSwitchRepository.record_pending_takeover"],
+    )
+    def test_the_mode_switch_inserts_are_direct_writes(self, name: str) -> None:
+        function = call_graph().by_id[f"app.data_access.arango.mode_switch_repository::{name}"]
+
+        assert function.direct_write == f"self._meta.insert() in {function.id}"
+
+    @pytest.mark.parametrize(
+        "function_id",
+        [
+            "app.data_access.external.redis_oauth_state::RedisOAuthStateStore.get_and_delete",
+            "app.mcp_server.session::McpSessionStore.terminate",
+        ],
+    )
+    def test_a_typed_valkey_delete_does_not_chain_to_repository_deletes(self, function_id: str) -> None:
+        """Typed at the source: the Valkey `delete` no longer falls back to every repository `delete`."""
+        graph = call_graph()
+
+        assert not [edge for edge in graph.fallback_edges if edge[0] == function_id]
+        assert function_id not in graph.writers()
 
 
 class TestPersistingReadsAreSweptLikeWrites:
@@ -3046,13 +3764,135 @@ class TestPersistingReadsAreSweptLikeWrites:
         previous ceiling had over 2839), not a quality target: a refactor that
         un-annotates a layer shows up here instead of as a quietly shrinking set
         of findings.
+
+        Re-baselined 2026-11-27 on develop 14d1c1a28 (#3144), after that headroom
+        had run out: the tree measured 2803 against the ceiling of 2804, and two
+        branches had already bent their code around the guard. 572 of those 2803
+        were not gaps an annotation can close. 555 are calls of a method a class
+        of this tree inherits from a library base — 376 Pydantic methods
+        (``model_dump`` 274, ``model_copy`` 49, ``model_validate`` 48,
+        ``model_dump_json`` 4, ``model_construct`` 1) and 179 ``append``/``extend``
+        on a ``list[Model]`` receiver, which the detector types by its element —
+        and now count as external (``CallGraph._inherited_from_outside``). 9
+        receivers are parameters of a nested ``def`` whose annotation names a type
+        from outside the tree (``dict``, ``str``, ``re.Match``, a future) and
+        moved to external with it. 8 calls newly resolve to a class of
+        this tree: two calls on the nested ``def`` parameter ``reads:
+        ReservationReads`` in ``PlantingReservationService.reserve_slots``, two
+        lambdas passed to
+        ``WeatherSourceService._ha_entities``, and the four lambdas passed to
+        ``CareReminderService._propagate``, whose ``action`` is now annotated —
+        which also let the catch-up announcement of #3135 go back through
+        ``_propagate``. Measured result: 14346 unresolved = 2803 genuine + 11543
+        external before, 14336 = 2231 genuine + 12105 external after (10 fewer in
+        total: the 8 resolutions and the two ``structlog`` calls of the removed
+        workaround). The review of the branch narrowed what a nested parameter
+        binds to (an annotation naming only known types, not rebound in the body):
+        five calls on three parameters went back to genuine — two rebound ones
+        (``exc``, ``value``) and one annotated with a module-local type alias
+        (``message: Message``), which is a name the tree does not define as a
+        class. No call lost a target, no edge and no name-fallback edge
+        (2545 before and after) disappeared, no function stopped reading as a
+        writer; one newly does — ``_propagate_care_reschedule``, which really
+        upserts the care notification — and seven write routes reach the
+        notification writes behind it. The ceiling is the new genuine baseline
+        plus the same 61 of headroom.
+
+        Re-baselined 2026-11-27 on develop 612eea105 (#3148). A receiver annotated
+        only ``Any``/``object`` was a TYPE for the name fallback and "unknown"
+        everywhere else, so 11 write-vocabulary calls neither resolved nor fell
+        back. The receivers were typed at the source where a real type exists:
+        ``ActuatorService._task_repo`` as ``ITaskRepository`` (its
+        ``create_task`` now resolves), the lock client of ``glossary_tasks`` as
+        the in-tree ``_DecodedRedis`` (its ``delete`` resolves to the protocol),
+        and ``LatchedRedis._client`` as ``redis.Redis``, which moves its five
+        calls (``get``/``set``/``ttl``/``delete``/``pipeline``) to external.
+        ``tracking.record``/``record_seed_run`` bind ``col = _collection(db)``
+        like their siblings, which the collection-receiver pattern sees; the
+        call counts do not move with that. Measured result: 14351 unresolved =
+        2231 genuine + 12120 external before, 14349 = 2224 genuine + 12125
+        external after (2 newly resolved, 5 genuine → external). No call lost a
+        target, no edge and no name-fallback edge disappeared (2545 before and
+        after), no function stopped reading as a writer. The ceiling is the new
+        genuine baseline plus the same 61 of headroom.
+
+        Re-baselined again 2026-11-27 after the review of #3148: 2224 → 2217
+        genuine (14349 → 14346 total). The Redis clients of
+        ``RedisOAuthStateStore`` (``redis.Redis``, its pipeline ``Pipeline``) and
+        ``McpSessionStore`` (``_DecodedRedis``, which gained ``setex``) are typed
+        at the source: 5 calls genuine → external, 3 genuine → resolved (to the
+        protocol stubs). A receiver whose annotation has ``Any`` as an
+        ALTERNATIVE is now unknown as a whole (``Saver | Any``), an ``Any`` inside
+        a container is not: one call — ``data = load_yaml(...) or {}`` in
+        ``seed_phase_ownership``, ``Any | dict`` — moved external → genuine. Same
+        61 of headroom.
         """
         assert genuine_unresolved_call_count() < _GENUINE_UNRESOLVED_CEILING, (
             f"{genuine_unresolved_call_count()} attribute calls resolve to no receiver type and no external "
-            "owner, up from the 2743 measured on 2026-10-04. The detector is guessing on more of the tree "
+            "owner, up from the 2217 measured on 2026-11-27 (#3148). The detector is guessing on more of the tree "
             "than it was; check what stopped carrying annotations before trusting a green run."
         )
         assert genuine_unresolved_call_count() + external_unresolved_call_count() == unresolved_call_count()
+
+    def test_the_detector_does_not_quietly_see_less(self):
+        """Floors under what the detector sees — the other direction of the ceiling (#3144 review F3).
+
+        The ceiling above bounds the blind spot from above; nothing bounded the
+        seen surface from below except ``len(sinks) > 100`` against a measured
+        314. A detector change that stops seeing a spelling — the most expensive
+        recurring failure class of this project — makes these numbers SHRINK
+        while every other assertion stays green.
+
+        Measured 2026-11-27 on the #3144 branch (base develop 14d1c1a28): 314
+        direct writers, 2076 functions that reach a write, 2545 name-fallback
+        edges. The slack is chosen per number, not uniformly:
+
+        * **direct writers >= 310** (slack 4): a sink only disappears when a
+          write is deleted or merged into another, which is a deliberate edit;
+        * **writers >= 2050** (slack 26, ~1 %): deleting a service or a route
+          removes its callers with it;
+        * **fallback edges >= 2400** (slack 145, ~6 %): annotating a receiver
+          REMOVES a fallback edge, and that is the work the ceiling rewards.
+
+        Lowering a floor is allowed and needs a stated reason in the same diff:
+        what was deleted, or which annotation replaced which fallback. "The
+        number went down" is not one — measure what the detector lost first.
+
+        Raised 2026-11-27 on the #3148 branch (base develop 612eea105), same slack:
+        316 direct writers (+2: ``tracking.record`` and ``tracking.record_seed_run``,
+        whose ``_collection(db).insert(...)`` the collection-receiver pattern did
+        not see and which now bind ``col`` like their siblings) and 2079 writers
+        (+3: those two and ``ActuatorService._create_fallback_task``, whose
+        ``_task_repo`` is now typed as ``ITaskRepository``). The name-fallback
+        edges stay at 2545: the ``Any``/``object`` receivers that would now fall
+        back were typed at the source instead, and the ones left are collection
+        primitives, which never fall back — so its floor stays.
+
+        Moved again 2026-11-27 after the review of #3148, same slack each:
+
+        * **direct writers 312 → 314** (318, +2): the detector now also knows a
+          collection handle by its TYPE (``StandardCollection``), and
+          ``ArangoModeSwitchRepository.set_deployment_mode`` /
+          ``record_pending_takeover`` — ``self._meta.insert(...)`` — are real
+          inserts it did not see;
+        * **writers 2053 → 2051** (2077, LOWERED by 2): +3 from those two and
+          ``ModeSwitchService._open_takeover``, −5 that never wrote to the
+          database: ``RedisOAuthStateStore.get_and_delete``,
+          ``McpSessionStore.terminate``, and through them
+          ``AuthService._take_oauth_state``, ``AuthService.abandon_oauth_state``
+          and the ``DELETE /api/v1/mcp`` handler. Their untyped Redis receivers
+          fell back to every repository ``delete``; typed at the source, the
+          Valkey delete is what they do;
+        * **fallback edges 2400 → 2266** (2411, LOWERED): the 134 edges those two
+          receivers produced, every one to a repository method they never call.
+          No real edge went with them — measured edge by edge.
+        """
+        graph = call_graph()
+        assert len(direct_writers()) >= 314, f"{len(direct_writers())} direct writers, floor 314 (318 on 2026-11-27)"
+        assert len(graph.writers()) >= 2051, f"{len(graph.writers())} writers, floor 2051 (2077 on 2026-11-27)"
+        assert len(graph.fallback_edges) >= 2266, (
+            f"{len(graph.fallback_edges)} name-fallback edges, floor 2266 (2411 on 2026-11-27)"
+        )
 
     def test_the_split_sees_external_and_untyped_receivers_apart(self, tmp_path: pathlib.Path):
         """Non-vacuity of the split: each receiver kind lands in its own bucket."""

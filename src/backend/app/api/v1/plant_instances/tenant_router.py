@@ -8,6 +8,7 @@ from app.api.v1.plant_instances.schemas import (
     ActiveChannelResponse,
     AssignNutrientPlanRequest,
     AssignNutrientPlanStatusResponse,
+    FailureCauseRuleResponse,
     PlantCreate,
     PlantInstanceInPhaseResponse,
     PlantInstancesInPhaseResponse,
@@ -15,17 +16,28 @@ from app.api.v1.plant_instances.schemas import (
     PlantResponse,
     PlantRunSummaryResponse,
     RemovePlantRequest,
+    RemovePlantResponse,
+    SlotSummary,
+    SoilHazardFollowUpResponse,
     SurvivalStatsResponse,
+    TerminationOptionsResponse,
     ValidatePlantingRequest,
     ValidatePlantingResponse,
 )
 from app.common.auth import get_current_tenant, require_permission
-from app.common.dependencies import get_nutrient_plan_service, get_plant_instance_service, get_planting_run_service
+from app.common.dependencies import (
+    get_bed_soil_hazard_service,
+    get_nutrient_plan_service,
+    get_plant_instance_service,
+    get_planting_run_service,
+)
 from app.common.openapi_responses import NOT_FOUND_RESPONSE
 from app.common.pagination import CursorPaginationParams, get_cursor_pagination
 from app.core.permissions import Action, ResourceType
+from app.domain.models.failure_cause import TerminationOptions
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.tenant_context import TenantContext
+from app.domain.services.bed_soil_hazard_service import BedSoilHazardService
 from app.domain.services.nutrient_plan_service import NutrientPlanService
 from app.domain.services.plant_instance_service import PlantInstanceService
 from app.domain.services.planting_run_service import PlantingRunService
@@ -37,7 +49,7 @@ def _row_labels(service: PlantInstanceService, tenant_key: str) -> PlantRowLabel
     """Per-request label memo resolving through the service under ``tenant_key`` (#3032)."""
     return PlantRowLabels(
         resolve_species=lambda species_key: service.resolve_species(species_key, tenant_key=tenant_key),
-        resolve_cultivar=service.resolve_cultivar,
+        resolve_cultivar=lambda cultivar_key: service.resolve_cultivar(cultivar_key, tenant_key=tenant_key),
         resolve_phase_name=service.resolve_phase_name,
     )
 
@@ -47,12 +59,15 @@ def _to_response(
     service: PlantInstanceService,
     tenant_key: str,
     labels: PlantRowLabels | None = None,
+    planting_runs: list[PlantRunSummaryResponse] | None = None,
+    slot: SlotSummary | None = None,
 ) -> PlantResponse:
     """Convert PlantInstance to PlantResponse, resolving phase name and
     denormalized species/cultivar labels from their keys.
 
     A list route passes one shared ``labels`` memo for all its rows (#3032); a
-    single-plant route gets a fresh one.
+    single-plant route gets a fresh one. ``planting_runs`` and ``slot`` are resolved by
+    the list route only (#3015); every other route leaves them ``None``.
     """
     if labels is None:
         labels = _row_labels(service, tenant_key)
@@ -62,21 +77,71 @@ def _to_response(
         current_phase=labels.phase_name(p.current_phase_key),
         species=labels.species(p.species_key),
         cultivar=labels.cultivar(p.cultivar_key),
+        planting_runs=planting_runs,
+        slot=slot,
+    )
+
+
+def termination_options_response(options: TerminationOptions) -> TerminationOptionsResponse:
+    """Map the dialog options of one plant onto the response (shared with the frontend-fixture contract test)."""
+    return TerminationOptionsResponse(
+        suggested_cause=options.suggested_cause,
+        wilt_prone_family=options.wilt_prone_family,
+        rules=[
+            FailureCauseRuleResponse(
+                termination_cause=rule.termination_cause,
+                prefill=rule.prefill,
+                choices=list(rule.choices),
+                asks_wilt_follow_up=rule.asks_wilt_follow_up,
+            )
+            for rule in options.rules
+        ],
+        wilt_follow_up_class=options.wilt_follow_up_class,
+        pathogen_classes=list(options.pathogen_classes),
+        pathogens=list(options.pathogens),
+        confirmation_sources=list(options.confirmation_sources),
     )
 
 
 @router.get("", response_model=list[PlantResponse])
 def list_plants(
     pagination: CursorPaginationParams = Depends(get_cursor_pagination),
+    location_key: str | None = Query(
+        default=None,
+        min_length=1,
+        max_length=254,
+        description="Only the plants placed at this location (#3015). A location of another tenant lists nothing.",
+    ),
     ctx: TenantContext = Depends(get_current_tenant),
     service: PlantInstanceService = Depends(get_plant_instance_service),
 ):
-    """List the tenant's plant instances (paginated; ``?after=<key>`` pages by keyset, MT-035)."""
+    """List the tenant's plant instances (paginated; ``?after=<key>`` pages by keyset, MT-035).
+
+    Every row carries ``planting_runs``, the runs it is attached to (#3015), resolved for the whole page in one read:
+    the list view used to read the plants of every run of the tenant to label its rows. ``slot`` is resolved the
+    same way: the view used to read every slot on its own.
+    """
     items = service.list_plants_window(
-        tenant_key=ctx.tenant_key, offset=pagination.offset, limit=pagination.limit, after=pagination.after
+        tenant_key=ctx.tenant_key,
+        offset=pagination.offset,
+        limit=pagination.limit,
+        after=pagination.after,
+        location_key=location_key,
     )
     labels = _row_labels(service, ctx.tenant_key)
-    return [_to_response(p, service, ctx.tenant_key, labels) for p in items]
+    run_refs = service.run_refs_for_plants([p.key for p in items if p.key], tenant_key=ctx.tenant_key)
+    slot_refs = service.slot_refs_for_plants([p.slot_key for p in items if p.slot_key], tenant_key=ctx.tenant_key)
+    return [
+        _to_response(
+            p,
+            service,
+            ctx.tenant_key,
+            labels,
+            planting_runs=[PlantRunSummaryResponse(**ref) for ref in run_refs.get(p.key or "", [])],
+            slot=SlotSummary(**slot_refs[p.slot_key]) if p.slot_key in slot_refs else None,
+        )
+        for p in items
+    ]
 
 
 @router.get("/survival-stats", response_model=SurvivalStatsResponse)
@@ -210,21 +275,53 @@ def patch_plant(
     return _to_response(updated, service, ctx.tenant_key)
 
 
-@router.post("/{key}/remove", response_model=PlantResponse)
+@router.post("/{key}/remove", response_model=RemovePlantResponse)
 def remove_plant(
     key: Annotated[str, Path(description="Document key of the plant instance.")],
     body: RemovePlantRequest | None = None,
     ctx: TenantContext = Depends(require_permission(ResourceType.PLANT, Action.UPDATE)),
     service: PlantInstanceService = Depends(get_plant_instance_service),
-):
-    """Mark a plant instance as removed, recording the termination reason."""
+    soil_hazards: BedSoilHazardService = Depends(get_bed_soil_hazard_service),
+) -> RemovePlantResponse:
+    """Mark a plant instance as removed, recording the termination reason.
+
+    After a soil-borne loss the answer carries `soil_hazard_follow_up` (REQ-053 §11.3a Nr. 5, #2888): the offer to take
+    a confirmed, listed pathogen over into the bed (written only by a following `POST /locations/{key}/soil-hazards`
+    with `plant_key`), or at a hydroponic location the hint to clean and disinfect the system. Nothing is written to
+    the bed here.
+    """
     removed = service.remove_plant(
         key,
         termination_type=body.termination_type if body else None,
         termination_cause=body.termination_cause if body else None,
+        failure_cause_class=body.failure_cause_class if body else None,
+        failure_pathogen=body.failure_pathogen if body else None,
+        failure_pathogen_confirmed=body.failure_pathogen_confirmed if body else None,
+        failure_pathogen_source=body.failure_pathogen_source if body else None,
         tenant_key=ctx.tenant_key,
     )
-    return _to_response(removed, service, ctx.tenant_key)
+    follow_up = soil_hazards.follow_up_for_loss(removed, tenant_key=ctx.tenant_key)
+    return RemovePlantResponse(
+        **_to_response(removed, service, ctx.tenant_key).model_dump(),
+        soil_hazard_follow_up=(
+            SoilHazardFollowUpResponse.model_validate(follow_up, from_attributes=True) if follow_up else None
+        ),
+    )
+
+
+@router.get("/{key}/termination-options", response_model=TerminationOptionsResponse)
+def get_termination_options(
+    key: Annotated[str, Path(description="Document key of the plant instance.")],
+    ctx: TenantContext = Depends(get_current_tenant),
+    service: PlantInstanceService = Depends(get_plant_instance_service),
+) -> TerminationOptionsResponse:
+    """What the termination dialog offers for this plant (REQ-003 E5/E6, REQ-053 §11.3a, #2888).
+
+    The cause-class pre-fill table resolved for the plant: the suggested cause (``bolting`` after a premature
+    bolt) and, per cause, the pre-filled class, the allowed classes and whether the wilt follow-up is asked.
+    A plant of another tenant answers 404.
+    """
+    return termination_options_response(service.get_termination_options(key, tenant_key=ctx.tenant_key))
 
 
 @router.post("/slots/{slot_key}/validate-planting", response_model=ValidatePlantingResponse)

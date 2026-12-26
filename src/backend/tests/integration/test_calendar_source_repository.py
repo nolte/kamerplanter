@@ -47,7 +47,8 @@ _DOCUMENT_COLLECTIONS = (
     col.NUTRIENT_PLAN_PHASE_ENTRIES,
     col.FERTILIZERS,
 )
-_EDGE_COLLECTIONS = (col.RUN_CONTAINS, col.HAS_LIFECYCLE, col.CONSISTS_OF, col.FOLLOWS_PLAN)
+# ``tenant_has_access``: the watering forecast reads a plant's cultivar under the #1092 grants (#3254).
+_EDGE_COLLECTIONS = (col.RUN_CONTAINS, col.HAS_LIFECYCLE, col.CONSISTS_OF, col.FOLLOWS_PLAN, col.TENANT_HAS_ACCESS)
 
 
 @pytest.fixture(scope="module")
@@ -123,6 +124,18 @@ class TestWateringForecastRows:
         assert [row["plant_key"] for row in rows] == ["p-own"]
         assert [gp["name"] for gp in rows[0]["growth_phases"]] == ["vegetative"]
         assert rows[0]["care_profile"]["watering_interval_days"] == 3
+
+    def test_a_row_carries_the_placement_the_hemisphere_is_resolved_from(self, db) -> None:
+        """#3201: the calendar resolves the hemisphere from these three keys; a dropped projection would mean north."""
+        _plant_with_lifecycle(db, "p-placed", CALLER_TENANT)
+        db.collection(col.PLANT_INSTANCES).update(
+            {"_key": "p-placed", "site_key": "site-1", "location_key": "loc-1", "slot_key": "slot-1"}
+        )
+        db.collection(col.CARE_PROFILES).insert({"plant_key": "p-placed", "watering_interval_days": 3})
+
+        rows = ArangoCalendarSourceRepository(db).list_watering_forecast_rows(tenant_key=CALLER_TENANT)
+
+        assert (rows[0]["site_key"], rows[0]["location_key"], rows[0]["slot_key"]) == ("site-1", "loc-1", "slot-1")
 
     def test_a_plant_without_a_care_profile_is_not_returned(self, db) -> None:
         _plant_with_lifecycle(db, "p-bare", CALLER_TENANT)

@@ -315,6 +315,12 @@ class ConsentPurpose(BaseModel):
     description_en: str
     legal_basis: str
     required: bool = False
+    #: Version of this purpose's text (REQ-025 v1.41). Stamped on every grant and
+    #: revoke as ``ConsentRecord.consent_version``; raise it with every change of
+    #: the text, so a grant given to an older wording is recognisable as such.
+    #: ``"1.0"`` is the wording every purpose had when versions were introduced,
+    #: which is also what records written before that carry.
+    version: str = "1.0"
 
 
 class ConsentWithPurpose(BaseModel):
@@ -328,6 +334,10 @@ class ConsentWithPurpose(BaseModel):
     granted: bool
     granted_at: datetime | None = None
     revoked_at: datetime | None = None
+    #: Text version the stored record was granted or revoked under; ``None`` without a record.
+    consent_version: str | None = None
+    #: The purpose's current text version.
+    purpose_version: str
 
 
 class PersonalTenantHop(BaseModel):
@@ -625,7 +635,26 @@ class AnonymizationRule(BaseModel):
     #: Equality predicates a row must satisfy for :attr:`rename_fields` to apply;
     #: empty means every matched row. The key reference is replaced either way.
     rename_when: dict[str, str] = Field(default_factory=dict)
+    #: ``user_field`` is ``<list>.<field>``: a list of objects, each carrying the key in ``<field>`` (F-17, #3140 —
+    #: the confirmations and the member preview of a tenant import). Every element that names the subject is
+    #: rewritten in place and its ``clear_fields`` (element fields) emptied; the others stay. No ``rename_fields``.
+    #: Or ``user_field`` is ``<list>`` alone: a list of strings, each element equal to the key replaced (#3229 — the
+    #: archive keys in a tenant import's ``failure_entries``); such elements have no fields, so no ``clear_fields``.
+    in_list: bool = False
     reason: str
+
+    @model_validator(mode="after")
+    def _list_rule_shape(self) -> Self:
+        if not self.in_list:
+            return self
+        depth = self.user_field.count(".")
+        if depth > 1 or not all(self.user_field.split(".")) or self.rename_fields:
+            msg = f"a list rule addresses '<list>' or '<list>.<field>' and renames nothing, not {self.user_field!r}"
+            raise ValueError(msg)
+        if depth == 0 and self.clear_fields:
+            msg = f"the elements of the key list {self.user_field!r} have no fields to clear"
+            raise ValueError(msg)
+        return self
 
 
 class ErasureExclusion(BaseModel):

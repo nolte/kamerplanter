@@ -28,6 +28,29 @@ class PlantCategory(StrEnum):
     BULB_TUBER = "bulb_tuber"
 
 
+# Plant type and season stage of the crop-coefficient table (REQ-037 §2.1, KC_DEFAULTS).
+class KcPlantType(StrEnum):
+    VEGETABLE_LEAFY = "vegetable_leafy"
+    VEGETABLE_FRUIT = "vegetable_fruit"
+    VEGETABLE_ROOT = "vegetable_root"
+    HERB = "herb"
+    CANNABIS = "cannabis"
+    BERRY = "berry"
+    SHRUB = "shrub"
+    TREE = "tree"
+    LAWN = "lawn"
+    GREEN_MANURE = "green_manure"
+    CUCURBITS = "cucurbits"
+    LEGUMES = "legumes"
+    STRAWBERRY = "strawberry"
+
+
+class KcStage(StrEnum):
+    INITIAL = "initial"
+    MID = "mid"
+    LATE = "late"
+
+
 class GrowthHabit(StrEnum):
     HERB = "herb"
     SHRUB = "shrub"
@@ -335,7 +358,128 @@ class TerminationCause(StrEnum):
     WATERLOGGING = "waterlogging"
     NEGLECT = "neglect"
     MECHANICAL = "mechanical"
+    #: Premature bolting (REQ-003 E5 v2.23, #2888): a physiological reaction to day length, cold, heat or drought,
+    #: no disease - abiotic, no replant hint. Pre-filled when the plant went into a premature bolting phase (E6).
+    BOLTING = "bolting"
     UNKNOWN = "unknown"
+
+
+class FailureCauseClass(StrEnum):
+    """Where the cause of an unplanned loss sat (REQ-003 E5 v2.23, REQ-053 §11.3a, #2888).
+
+    ``termination_cause`` stays what the gardener observed; the class is derived from it or
+    refined by the gardener (table ``FAILURE_CAUSE_TABLE`` in ``app/domain/models/failure_cause.py``)
+    and will be read by the replant hint (F-21) and the soil hazards (F-20); today no rule reads it.
+    Only set when ``termination_type='died'``.
+    """
+
+    ABIOTIC = "abiotic"
+    PEST_FOLIAR = "pest_foliar"
+    PEST_SOIL = "pest_soil"
+    DISEASE_SOIL = "disease_soil"
+    DISEASE_FOLIAR = "disease_foliar"
+    MECHANICAL = "mechanical"
+    UNKNOWN = "unknown"
+
+
+class WiltFollowUp(StrEnum):
+    """When the termination dialog asks the wilt follow-up question for a cause (REQ-053 §11.3a Nr. 1, #2888)."""
+
+    NEVER = "never"
+    ALWAYS = "always"
+    WILT_PRONE_FAMILY = "wilt_prone_family"
+
+
+class PathogenConfirmationSource(StrEnum):
+    """Who confirmed the pathogen of a soil-borne loss (REQ-053 §11.3a Nr. 5, research §5, #2888).
+
+    A category, not a free-text name: the three ways the research names (lab result, advice,
+    an unmistakable symptom such as clubroot galls) without storing who the person was.
+    """
+
+    LAB_TEST = "lab_test"
+    ADVISORY_SERVICE = "advisory_service"
+    CLEAR_SYMPTOMS = "clear_symptoms"
+
+
+class SoilHazard(StrEnum):
+    """Persistent soil hazard of a bed (REQ-054 §5.2, knowledge table §5.2a).
+
+    Keys the soil-hazard knowledge table; a bed's ``soil_hazards[]`` entry stores
+    only this key, its hosts and durations resolve from the table.
+    """
+
+    CLUBROOT = "clubroot"
+    CYST_NEMATODE = "cyst_nematode"
+    ROOT_KNOT_NEMATODE = "root_knot_nematode"
+    WHITE_ROT = "white_rot"
+    PEA_ROOT_ROT = "pea_root_rot"
+    SCLEROTINIA = "sclerotinia"
+    VERTICILLIUM = "verticillium"
+    JUGLONE = "juglone"
+
+
+class SoilHazardRefusal(StrEnum):
+    """Why a location carries no soil hazard (REQ-053 §11.3a Nr. 5, #2888 F-20); the value is the 422 code."""
+
+    CONTAINER = "soil_hazard.container"
+    NOT_A_BED = "soil_hazard.not_a_bed"
+    HYDROPONIC = "soil_hazard.hydroponic"
+
+
+class SoilHazardScope(StrEnum):
+    """Which soil hazards a location takes (AP-API-012, REQ-053 §11.3a Nr. 5 v1.60, #2888 O3/O5).
+
+    ``all`` a bed with soil, ``juglone_only`` an area that is no bed and no vessel (garden, zone, greenhouse on grown
+    soil), ``container`` a vessel, ``hydroponic`` a location whose effective irrigation system has no soil.
+    """
+
+    ALL = "all"
+    JUGLONE_ONLY = "juglone_only"
+    CONTAINER = "container"
+    HYDROPONIC = "hydroponic"
+
+
+class SoilHazardFollowUpKind(StrEnum):
+    """What the app proposes after a soil-borne loss (REQ-053 §11.3a Nr. 5, #2888 F-20)."""
+
+    #: Offer to take the confirmed pathogen over into the bed; nothing is written until the user confirms.
+    OFFER = "offer"
+    #: Hydroponics: no soil hazard, the hint "System reinigen und desinfizieren, bevor du nachpflanzt".
+    CLEAN_SYSTEM = "clean_system"
+
+
+class EvidenceStatus(StrEnum):
+    """How well a knowledge-table value is backed (REQ-054 §5.2a, method E-10).
+
+    Only ``EVIDENCED`` (three independent full-text sources, 3/3) may carry a
+    time statement or a block.
+    """
+
+    EVIDENCED = "evidenced"
+    INSUFFICIENT = "insufficient"
+    CONTRADICTORY = "contradictory"
+    NOT_FOUND = "not_found"
+
+
+class EvidenceKind(StrEnum):
+    """Shape of the agreement behind an evidenced duration (REQ-054 §5.2a).
+
+    ``RANGE``: the sources give differing ranges and the value lies in each of
+    them — counts as 3/3 (operator decision 2026-11-22).
+    """
+
+    NUMBER = "number"
+    LOWER_BOUND = "lower_bound"
+    RANGE = "range"
+
+
+class HostLevel(StrEnum):
+    """Taxonomic level of a soil-hazard host entry; the finest level wins."""
+
+    FAMILY = "family"
+    GENUS = "genus"
+    SPECIES = "species"
 
 
 class SiteType(StrEnum):
@@ -2414,6 +2558,13 @@ class LampKind(StrEnum):
     GROW_LIGHT = "grow_light"
     CEILING = "ceiling"
     FLOOR = "floor"
+
+
+class WeatherFetchTrigger(StrEnum):
+    """What started a weather fetch run (REQ-046 §3.6a, #2934)."""
+
+    SCHEDULED = "scheduled"
+    MANUAL = "manual"
 
 
 CATEGORY_COLORS: dict[CalendarEventCategory, str] = {

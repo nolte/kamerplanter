@@ -36,7 +36,7 @@
 services:
   # ── ArangoDB ──────────────────────────────────────────────
   arangodb:
-    image: arangodb:3.12@sha256:e48adfc58986a10e0316aa23ccae95ca580d880a41c76a8f0df68f9c29b470f2
+    image: arangodb:3.12@sha256:057850a585157fb7d70817a39ee42242155780379573e5d8638d1f2ce593b38e
     environment:
       ARANGO_ROOT_PASSWORD: e2e-test-password
     healthcheck:
@@ -48,7 +48,7 @@ services:
 
   # ── Valkey (Redis-compatible) ────────────────────────────
   valkey:
-    image: valkey/valkey:9-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    image: valkey/valkey:9-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 5s
@@ -57,7 +57,7 @@ services:
 
   # ── TimescaleDB (optional) ─────────────────────────────────
   timescaledb:
-    image: timescale/timescaledb:2.32.0-pg16@sha256:2f87efeaec6fbdd3ba4a6993b921c05d069cd8e980792cb23c7c5f32a6fe68a7
+    image: timescale/timescaledb:2.32.3-pg16@sha256:753531ae62fe50d3c9c0820b495521fac46652da6b6f21de634ab081114a8f7b
     profiles: ["timescaledb"]
     environment:
       POSTGRES_DB: kamerplanter_sensors_e2e
@@ -207,7 +207,7 @@ services:
 
   # ── Selenium Hub ─────────────────────────────────────────
   selenium-hub:
-    image: selenium/hub:4.52@sha256:454867753dae49cdaeaccc398bc648e9817ba29178b459cf004bd84fb60d6e93
+    image: selenium/hub:4.55@sha256:c6a1fa58e3b380eac8d52cd938a69aba911e4a3cff23b73ea87d8887179d22f3
     environment:
       SE_SESSION_REQUEST_TIMEOUT: "300"
       SE_NODE_SESSION_TIMEOUT: "300"
@@ -215,7 +215,7 @@ services:
 
   # ── Chrome Node ──────────────────────────────────────────
   chrome:
-    image: selenium/node-chrome:157.0@sha256:faf10f796364a535fdb4e5aa5101c9300482788ccc0935258fc76f92f21b4196
+    image: selenium/node-chrome:159.0@sha256:705948f99b6a7115492ea36d615b4339750e33a099a9126a2bf05209b3f9bf91
     depends_on:
       - selenium-hub
     environment:

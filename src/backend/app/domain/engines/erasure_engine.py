@@ -410,6 +410,92 @@ class ErasureEngine:
             ),
         ),
         AnonymizationRule(
+            # F-17 (#3140) — the platform admin who started the import (the acting admin, acceptance-4).
+            collection="tenant_import_requests",
+            user_field="started_by_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-056 section 12.3: the admin who started an import is named on the request for its R-40 "
+                "window; the reference is removed like the uploader's."
+            ),
+        ),
+        AnonymizationRule(
+            # F-17 (#3140, D2) — each platform admin's step-up for the archive of an import, kept at most until the
+            # record ends (then emptied); valid one hour.
+            collection="tenant_import_requests",
+            user_field="confirmations.confirmed_by_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            in_list=True,
+            reason=(
+                "REQ-056 section 12.3: a confirmation names the admin who gave it; the erased admin's entries keep "
+                "their time without the reference (a marker confirms nobody)."
+            ),
+        ),
+        AnonymizationRule(
+            # F-17 (#3140) — the archive's members as the pre-check shows them: on this one installation the archive
+            # key is the account key here, and the display name is the subject's own.
+            collection="tenant_import_requests",
+            user_field="member_preview.user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            in_list=True,
+            clear_fields=["display_name"],
+            reason=(
+                "REQ-056 section 12.3: a waiting import's member preview names an archived member by key and display "
+                "name until the record ends; the erased account's entry keeps its role without key and name, and "
+                "stays unmappable at the start."
+            ),
+        ),
+        AnonymizationRule(
+            # #3229 — the start's mapping names the mapped account from the start until the run ends (the stale sweep
+            # ends an abandoned one after 6 h); a run meeting the marker refuses it (``_require_current_accounts``).
+            collection="tenant_import_requests",
+            user_field="member_grants.account_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            in_list=True,
+            reason=(
+                "REQ-056 section 8.4: a started import names the account each archive member is mapped to until the "
+                "run ends; the erased account's grant keeps its role without the reference, and the run refuses it "
+                "(IMPORT_MEMBER_NOT_FOUND) like any account that is gone."
+            ),
+        ),
+        AnonymizationRule(
+            # #3229 — the archive member a grant is for: on this one installation the account key, as in the preview.
+            collection="tenant_import_requests",
+            user_field="member_grants.archive_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            in_list=True,
+            reason=(
+                "REQ-056 section 8.4: a grant names its archive member by key, on this installation the account key; "
+                "the erased account's grant names nobody any more, and the run refuses it as no member of the archive."
+            ),
+        ),
+        AnonymizationRule(
+            # #3229 — a run refused with IMPORT_MEMBER_NOT_FOUND lists the archive keys of the refused mappings, and the
+            # record keeps them for R-40 (30 days). The other codes list paths and ``<collection>/<key>`` references; an
+            # element equal to the bare account key names that account whichever code listed it.
+            collection="tenant_import_requests",
+            user_field="failure_entries",
+            anonymized_value=ANONYMIZED_MARKER,
+            in_list=True,
+            reason=(
+                "REQ-056 section 8.4 / NFR-011 R-40: the failure of an import names refused members by archive key, "
+                "on this installation the account key; the erased account's entry becomes the marker, the rest of "
+                "the failure stays readable."
+            ),
+        ),
+        AnonymizationRule(
+            # F-33 (#3140) — the origin of an archived personal tenant is its owner's name; the record keeps it for
+            # the import list until R-40 purges it.
+            collection="tenant_import_requests",
+            user_field="source_owner_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            clear_fields=["source_name", "source_slug"],
+            reason=(
+                "REQ-056 section 13.5: an import record names the archived tenant for its R-40 window; a personal "
+                "tenant is named after its owner, so the erased owner's records keep their state without the origin."
+            ),
+        ),
+        AnonymizationRule(
             # ``imports/router.py`` stamps ``uploaded_by=ctx.user_key``. The
             # import job records what entered the tenant's master data.
             collection="import_jobs",

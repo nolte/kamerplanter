@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from app.common.enums import FrostRisk
@@ -55,7 +55,14 @@ class ISiteRepository(ABC):
     def create_site(self, site: Site) -> Site: ...
 
     @abstractmethod
-    def update_site(self, key: SiteKey, site: Site) -> Site: ...
+    def update_site(self, key: SiteKey, site: Site, *, write_soil_water_capacity_default: bool = False) -> Site:
+        """Merge *site* into the stored one.
+
+        ``soil_water_capacity_default_mm_per_dm`` (REQ-037 v1.6, F-29) is written only with
+        ``write_soil_water_capacity_default`` — then as given, ``None`` included (a lead clears it). Without it the
+        stored value is not touched at all: a caller that did not mean to change it (an edit body without the key,
+        the weather-source and hardiness writers) cannot write back the value it read over a newer one.
+        """
 
     @abstractmethod
     def delete_site(self, key: SiteKey, *, tenant_key: str, user_key: str) -> SiteDeletion: ...
@@ -111,6 +118,14 @@ class ISiteRepository(ABC):
 
     @abstractmethod
     def get_slot_by_key(self, key: SlotKey) -> Slot | None: ...
+
+    @abstractmethod
+    def get_slot_refs(self, slot_keys: Sequence[SlotKey], *, tenant_key: str) -> dict[str, dict[str, str]]:
+        """``slot_key`` → ``{slot_id, location_key}`` of the slots of ``tenant_key`` among ``slot_keys`` (#3015).
+
+        One read for a page of the plant list. A slot is the tenant's when its location's site is; every other
+        key - foreign, unknown, without a location - is absent from the answer.
+        """
 
     @abstractmethod
     def create_slot(self, slot: Slot) -> Slot: ...

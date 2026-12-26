@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from datetime import datetime
 from typing import Any
 
@@ -123,16 +123,65 @@ class ITenantImportRequestRepository(ABC):
 
     @abstractmethod
     def claim(self, key: str, now: datetime) -> TenantImportRequest | None:
-        """``pending`` → ``validating`` atomically."""
+        """``pending`` → ``validating`` atomically (the worker's pre-check)."""
+
+    @abstractmethod
+    def transition(
+        self,
+        key: str,
+        *,
+        from_statuses: Collection[str],
+        fields: dict[str, Any],
+        stale_before: datetime | None = None,
+    ) -> TenantImportRequest | None:
+        """Write *fields* only while the record is in one of *from_statuses* — compare-and-set, one AQL write.
+
+        With *stale_before* additionally only while its last activity (``updated_at``, else ``requested_at``) is at
+        or before it: the sweep claims a stale record only if nobody revived it since its snapshot. ``None`` when
+        the record is in another state (another writer won) or unknown. Every state change of an import goes
+        through here (F-17 review SEC-001): the start (``awaiting_start`` → ``queued``), the run's claim, its
+        heartbeat and its end, the sweep's claim and end.
+        """
+
+    @abstractmethod
+    def add_confirmation(
+        self,
+        key: str,
+        *,
+        user_key: str,
+        confirmed_at: datetime,
+        valid_after: datetime,
+        statuses: Collection[str],
+    ) -> TenantImportRequest | None:
+        """Record *user_key*'s confirmation at *confirmed_at* in one write (F-17, D2) while in one of *statuses*.
+
+        Replaces that admin's earlier confirmation and drops every one given at or before *valid_after* (expired);
+        another admin's valid confirmation is kept. Leaves ``updated_at`` alone: a confirmation is no activity of
+        the import (review SEC-005) — it neither keeps a waiting pre-check alive nor masks a dead run's heartbeat.
+        ``None`` for an unknown key or a record in another state.
+        """
 
     @abstractmethod
     def update_fields(self, key: str, fields: dict[str, Any]) -> TenantImportRequest | None: ...
 
     @abstractmethod
     def delete_finished_before(self, before: datetime) -> int:
-        """Remove ``completed``/``failed`` requests finished before *before* (NFR-011 R-40)."""
+        """Remove ``completed``/``failed``/``expired`` requests that ended before *before* (NFR-011 R-40, F-33)."""
 
     @abstractmethod
     def list_stale_active(self, before: datetime) -> list[TenantImportRequest]:
-        """``pending``/``validating``/``running`` requests not touched since *before* (a run that died, SEC-007),
-        and every ``cleanup_pending`` one (a rollback that left rows, SEC-R2-03), whatever its age."""
+        """``pending``/``validating``/``queued``/``running`` requests not touched since *before* (a run that died,
+        SEC-007), and every ``cleanup_pending`` one (a rollback that left rows, SEC-R2-03), whatever its age.
+
+        Never an ``awaiting_start`` one: a pre-checked archive waits for its start until :meth:`list_expiry_due`
+        takes it, however long nobody touched it (F-33 acceptance-4)."""
+
+    @abstractmethod
+    def list_expiry_due(self, uploaded_before: datetime) -> list[TenantImportRequest]:
+        """``awaiting_start`` requests uploaded (``requested_at``) at or before *uploaded_before* — the pre-checks
+        nobody started in time (F-33 acceptance-4) — and every ``expired`` one whose upload is not deleted yet
+        (``upload_storage_key`` still set: an earlier deletion failed)."""
+
+    @abstractmethod
+    def list_recent(self, *, offset: int, limit: int) -> list[TenantImportRequest]:
+        """One page of every import request, newest upload first (F-33 acceptance-1)."""

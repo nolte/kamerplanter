@@ -244,7 +244,7 @@ jobs:
       - name: Install uv
         # One pin, read from `[tool.uv].required-version` — see the long note on
         # the same step in backend.yml's `lint-test` job (#1383).
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version-file: src/backend/pyproject.toml
           enable-cache: true
@@ -307,12 +307,36 @@ jobs:
         # is #1749.
         #
         # tests/unit/test_reach_garden_plan_helpers.py (#2448) reads the reach probe
-        # project/reach-probes/endpoint-sites-plan-read-model-answers.yml, a path
+        # project/reach-probes/drafts/endpoint-sites-plan-read-model-answers.yml (parked, unapproved), a path
         # backend.yml's filter leaves to this lane (`project/**`, covered_by in
         # .github/lane-inputs/backend--lint-test.yaml). #1749 holds the READER, so
         # the module runs here (twelve tests, about a second) rather than the path
         # moving into backend.yml's filter, which would start only the advisory
         # full suite and no required check (lane-inputs run 41237292582).
+        #
+        # Two more readers for the same reason (lane-inputs run 46437853861):
+        # tests/unit/test_stale_image_upstreams_check.py (#3060) walks the WHOLE
+        # checkout in TestTheRealCheckout — on purpose, because the inventory of
+        # pinned images must not miss a Dockerfile or values file wherever it
+        # lives — so it reads every top-level path, and a new pin under docker/,
+        # .pins/ or src/frontend/ can break it. Narrowing the walk would remove
+        # exactly what that class guards, and selecting every top-level path in
+        # backend.yml's filter would unfilter that lane. And
+        # tests/contracts/test_termination_options_fixture.py reads the frontend
+        # fixture src/frontend/src/test/fixtures/terminationOptions.json, which a
+        # frontend-only pull request changes without starting backend.yml (#1741).
+        # Together about fifteen seconds, no service, no skip.
+        #
+        # Two more readers of `.github/` for the same reason (lane-inputs run
+        # 49916369933): tests/unit/test_seed_nuclei_openapi_fixtures.py (#3295)
+        # reads .github/renovate-pins.yaml, and
+        # tests/unit/test_untrusted_checkout_permissions_check.py (#3291, #3305)
+        # reads .github/settings.yml. backend.yml's filter leaves `.github/**` to
+        # this lane (covered_by in .github/lane-inputs/backend--lint-test.yaml),
+        # and selecting the two files there instead would judge a Renovate pin
+        # bump or a branch-protection change only in the advisory full suite —
+        # never in a required check — and start that ~13-minute suite for each
+        # pin bump. Together about seven seconds, no service, no skip.
         run: >-
           pytest tests/unit/api tests/unit/guards
           tests/unit/test_seed_catalogue_page_size_check.py
@@ -324,9 +348,13 @@ jobs:
           tests/unit/test_e2e_tc_id_scope.py
           tests/unit/test_gherkin_line_classification.py
           tests/unit/test_reach_garden_plan_helpers.py
+          tests/unit/test_stale_image_upstreams_check.py
+          tests/unit/test_seed_nuclei_openapi_fixtures.py
+          tests/unit/test_untrusted_checkout_permissions_check.py
           tests/contracts/test_plant_property_enum_sync.py
           tests/contracts/test_dashboard_widgets_contract.py
           tests/contracts/test_notification_channels_contract.py
+          tests/contracts/test_termination_options_fixture.py
           tests/api/test_notification_act_role_gate.py
           -q --max-skipped 0
 
@@ -397,7 +425,7 @@ jobs:
         # comment here: that belongs to the custom regex manager for image
         # strings in workflow `env:` values, and adding one would claim a
         # mechanism that is not the one doing the work.
-        image: arangodb:3.12@sha256:e48adfc58986a10e0316aa23ccae95ca580d880a41c76a8f0df68f9c29b470f2
+        image: arangodb:3.12@sha256:057850a585157fb7d70817a39ee42242155780379573e5d8638d1f2ce593b38e
         env:
           # A throwaway root password for a container that lives for one job and
           # is reachable from nothing else. It matches the tier's default so the
@@ -423,7 +451,7 @@ jobs:
         # service of THIS job and not a second job, so the required context
         # `Integration tests (ArangoDB)` keeps one runner slot and one queue
         # wait (see the relevance step below).
-        image: timescale/timescaledb:2.32.0-pg16@sha256:2f87efeaec6fbdd3ba4a6993b921c05d069cd8e980792cb23c7c5f32a6fe68a7
+        image: timescale/timescaledb:2.32.3-pg16@sha256:753531ae62fe50d3c9c0820b495521fac46652da6b6f21de634ab081114a8f7b
         credentials:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -663,7 +691,7 @@ jobs:
         # The cache key is src/backend/uv.lock rather than the action's default
         # `**/pyproject.toml` + `**/uv.lock` glob: since #1374 this repository has
         # five locks, and four of them have nothing to do with this job.
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version-file: src/backend/pyproject.toml
           enable-cache: true

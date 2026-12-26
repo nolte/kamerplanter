@@ -5,18 +5,23 @@ async NotificationService by using asyncio.run() for async operations.
 """
 
 import asyncio
+from collections.abc import Callable
 from datetime import UTC, date, datetime
+from typing import Any
 
 import structlog
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.common.datetimes import today_utc
 from app.common.enums import TenantStatus
 from app.common.log_privacy import log_subject, log_tenant
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.interfaces.membership_repository import IMembershipRepository
+from app.domain.interfaces.morning_claims import MorningSend
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.tenant_repository import ITenantRepository
 from app.tasks import celery_app
+from app.tasks.morning_chain import is_stale, morning_chain_enabled
 from app.tasks.tenant_gate import ActiveTenants
 
 logger = structlog.get_logger()
@@ -162,10 +167,13 @@ def _due_care_entries(
 
 
 @celery_app.task(name="notifications.dispatch_due_care")
-def dispatch_due_care_notifications() -> dict:
-    """Dispatch notifications for due care tasks.
+def dispatch_due_care_notifications(chain_day: str | None = None) -> dict:
+    """Dispatch notifications for due care tasks, once per morning.
 
-    Runs daily at 06:05 UTC (5 min after REQ-022 care reminder generation).
+    Without weather fetch or irrigation demand: daily at 06:05 UTC. With both: as a link of the morning chain, once the
+    deferral of the watering reminders is done, and at the latest from its own beat at
+    06:25 UTC (F-30 acceptance-9, :mod:`app.tasks.morning_chain`); the daily summary is
+    then queued behind it.
 
     Logic, tenant by tenant (MT-032, #2128):
     1. Read the tenant's open care reminders due today — selected in AQL
@@ -177,6 +185,56 @@ def dispatch_due_care_notifications() -> dict:
     The worker holds one tenant's due reminders at a time, so its memory no
     longer grows with the installation's total task count.
     """
+    result = _once_per_morning("dispatch_due_care", chain_day, _dispatch_due_care)
+    if morning_chain_enabled() and result["status"] != "skipped":
+        celery_app.send_task("notifications.send_daily_summary", kwargs={"chain_day": today_utc().isoformat()})
+    return result
+
+
+def _once_per_morning(kind: MorningSend, chain_day: str | None, send: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """Run *send* unless the chain or the deadline beat has done so this morning (F-30 acceptance-9).
+
+    An installation without a chain has one starter and no claim: *send* runs as it always did. A *send* that
+    raises gives its claim back, so the deadline beat still sends; one that ran out of time keeps it, because
+    part of the reminders may be out already. A claim whose send never finished (out of time, worker killed) is
+    not sent again for the same reason; the deadline beat reports it as an error.
+    """
+    if not morning_chain_enabled():
+        return send()
+    today = today_utc()
+    if is_stale(chain_day, today):
+        logger.warning("morning_chain_link_stale", kind=kind, chain_day=chain_day)
+        return {"status": "skipped", "reason": "stale_chain"}
+
+    from app.common.dependencies import get_morning_claim_repo
+
+    claims = get_morning_claim_repo()
+    if not claims.claim(kind, today):
+        if chain_day is None and not claims.is_finished(kind, today):
+            logger.error("morning_send_unfinished", kind=kind, day=today.isoformat())
+        logger.info("morning_send_already_done", kind=kind, from_chain=chain_day is not None)
+        return {"status": "skipped", "reason": "already_sent"}
+    if chain_day is None:
+        logger.warning("morning_chain_deadline_reached", kind=kind)
+    try:
+        result = send()
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
+        claims.release(kind, today)
+        raise
+    # Outside the ``try``: the reminders are out, so a marker that cannot be written must not give the claim back.
+    claims.finish(kind, today)
+    return result
+
+
+def _dispatch_due_care() -> dict[str, Any]:
+    """The dispatch itself, whoever started it.
+
+    Raises:
+        RuntimeError: at least one tenant failed and no tenant's reminders were sent; nothing reached a tenant as a
+            whole, so the caller may start the dispatch again.
+    """
     from app.common.dependencies import get_membership_repo, get_notification_service, get_task_repo, get_tenant_repo
 
     task_repo = get_task_repo()
@@ -187,6 +245,8 @@ def dispatch_due_care_notifications() -> dict:
 
     tasks_found = 0
     tenants_processed = 0
+    tenants_sent = 0
+    tenants_failed = 0
     total_users_notified = 0
     total_sent = 0
 
@@ -195,7 +255,10 @@ def dispatch_due_care_notifications() -> dict:
         # not suppress the reminders of every tenant after it.
         try:
             tenant_tasks = _due_care_entries(task_repo, tenant_key, is_active_member, today_start, today_end)
+        except SoftTimeLimitExceeded:
+            raise  # an ``Exception`` too: the run is out of time, not this tenant broken
         except Exception:
+            tenants_failed += 1
             logger.exception("notification_dispatch_tenant_read_failed", tenant=log_tenant(tenant_key))
             continue
         if not tenant_tasks:
@@ -206,11 +269,19 @@ def dispatch_due_care_notifications() -> dict:
             result = asyncio.run(service.send_care_notifications(tenant_key, tenant_tasks))
             total_users_notified += result.get("users_notified", 0)
             total_sent += result.get("total_sent", 0)
+            tenants_sent += 1
+        except SoftTimeLimitExceeded:
+            raise
         except Exception:
+            tenants_failed += 1
             logger.exception(
                 "notification_dispatch_tenant_failed",
                 tenant=log_tenant(tenant_key),
             )
+
+    if tenants_failed and not tenants_sent:
+        # A tenant with nothing due counts as neither: it must not hide that every send failed.
+        raise RuntimeError(f"care reminder dispatch failed for all {tenants_failed} tenants it tried")
 
     if not tasks_found:
         logger.info("notification_dispatch_no_due_tasks")
@@ -220,6 +291,7 @@ def dispatch_due_care_notifications() -> dict:
         "notification_dispatch_complete",
         tasks_found=tasks_found,
         tenants_processed=tenants_processed,
+        tenants_failed=tenants_failed,
         users_notified=total_users_notified,
         total_sent=total_sent,
     )
@@ -238,17 +310,21 @@ def escalate_overdue_notifications() -> dict:
     """Escalate overdue watering reminders.
 
     Runs daily at 12:00 UTC. Checks for unacted watering notifications
-    and sends escalation notifications with increasing urgency.
+    and sends escalation notifications with increasing urgency — only to a
+    recipient who is still an active member of the tenant (#2114, #3135).
 
-    Escalation levels:
+    Escalation levels, counted from the announced due date (#3135):
     - Day +2: urgency -> HIGH
     - Day +4: urgency -> CRITICAL
     - Day +7: final warning
     """
-    from app.common.dependencies import get_notification_service, get_tenant_repo
+    from app.common.dependencies import get_membership_repo, get_notification_service, get_tenant_repo
 
     service = get_notification_service()
     tenant_repo = get_tenant_repo()
+    # #2114 — the recipient of an overdue reminder must still be an active member, the
+    # rule the due-care dispatch applies to the same reminders (#3135).
+    is_active_member = _ActiveMembers(get_membership_repo(), tenant_repo)
 
     # Get all tenants
     tenants = [_as_doc(t) for t in get_all_pages(tenant_repo)]
@@ -265,7 +341,7 @@ def escalate_overdue_notifications() -> dict:
             continue
 
         try:
-            result = asyncio.run(service._engine.escalate_overdue(tenant_key))
+            result = asyncio.run(service._engine.escalate_overdue(tenant_key, is_active_member=is_active_member))
             escalated = result.get("escalated", 0)
             total_escalated += escalated
             tenants_processed += 1
@@ -296,17 +372,23 @@ def escalate_overdue_notifications() -> dict:
 
 
 @celery_app.task(name="notifications.send_daily_summary")
-def send_daily_summary() -> dict:
-    """Send daily care summary notification.
+def send_daily_summary(chain_day: str | None = None) -> dict:
+    """Send daily care summary notification, once per morning.
 
-    Runs daily at 06:30 UTC. Aggregates today's due tasks, overdue items,
-    and weather hints into a single summary notification per user.
+    Runs behind the dispatch of the due reminders where the installation has a morning
+    chain (F-30 acceptance-9), and at 06:30 UTC otherwise or as the deadline. Aggregates today's
+    due tasks, overdue items, and weather hints into a single summary notification per user.
 
     Tenant by tenant (MT-032, #2128): the open care reminders due up to the end
     of today are selected in AQL (:meth:`ITaskRepository.list_open_care_reminders_due`
     without a lower bound, so the overdue ones are included); the worker never
     reads the tenant's other tasks, nor another tenant's while it summarises one.
     """
+    return _once_per_morning("daily_summary", chain_day, _send_daily_summary)
+
+
+def _send_daily_summary() -> dict[str, Any]:
+    """The summary itself, whoever started it."""
     from app.common.dependencies import get_membership_repo, get_notification_service, get_task_repo, get_tenant_repo
     from app.domain.models.notification import NotificationUrgency
 
@@ -427,6 +509,7 @@ def send_email_digests(self) -> dict:
     from datetime import timedelta
 
     from app.common.dependencies import (
+        get_membership_repo,
         get_notification_preference_repo,
         get_notification_service,
         get_tenant_repo,
@@ -434,8 +517,10 @@ def send_email_digests(self) -> dict:
 
     preference_repo = get_notification_preference_repo()
     service = get_notification_service()
-    # REQ-056 §5.2 — what was notified about a tenant that is no longer active is not delivered.
-    tenant_is_active = ActiveTenants(get_tenant_repo())
+    # REQ-056 §5.2 — what was notified about a tenant that is no longer active is not delivered —
+    # and #2114: nor about a tenant the recipient is no longer an active member of. The digest reads
+    # the user's rows of every tenant; one created the day the user left would otherwise be mailed after.
+    is_active_member = _ActiveMembers(get_membership_repo(), get_tenant_repo())
 
     since = datetime.now(UTC) - timedelta(hours=24)
     candidates = preference_repo.list_users_with_digest_enabled()
@@ -450,8 +535,11 @@ def send_email_digests(self) -> dict:
         if not user_key:
             continue
 
+        def recipient_may_see(tenant_key: str, user_key: str = user_key) -> bool:
+            return is_active_member(user_key, tenant_key)
+
         try:
-            result = asyncio.run(service.send_email_digest(user_key, since, tenant_is_active=tenant_is_active))
+            result = asyncio.run(service.send_email_digest(user_key, since, tenant_is_active=recipient_may_see))
         except Exception:
             logger.exception("email_digest_user_failed", subject=log_subject(user_key))
             digests_failed += 1

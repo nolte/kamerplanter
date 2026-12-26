@@ -210,6 +210,37 @@ Die Frostexposition einer Location bestimmt sowohl, ob Pflanzen an dieser Locati
 !!! tip "Übersteuerung jederzeit rückgängig machen"
     Du kannst beim Bearbeiten einer Location jederzeit zwischen allen drei Optionen wechseln — auch zurück auf **„Vom Standort erben"**. Das entfernt die Übersteuerung vollständig; die Location übernimmt danach wieder automatisch die Einstufung des übergeordneten Site-Typs.
 
+### Bodenwasser und Regen einstellen {#bodenwasser-und-regen-einstellen}
+
+Kamerplanter rechnet den Gießbedarf von Freiland-Beeten über einen Bodenwasser-Speicher (siehe [Gießprotokoll: Bodenwasser-Bilanz](watering-log.md#bodenwasser-bilanz)). Zwei Einstellungen steuern das, und **nur die Leitung** kann sie ändern. Alle anderen Mitglieder sehen sie nur lesend.
+
+- **Speicherfähigkeit des Bodens (Standardwert)** im Formular des Standorts (beim Anlegen und auf der Detailseite): die nutzbare Wassermenge, die der Boden je Dezimeter Wurzeltiefe für Pflanzen verfügbar hält, zwischen 1 und 30 mm je dm. Der Wert gilt für alle Beete des Standorts, für die weder Substrat noch Bodenart einen Wert liefern. Es gibt **keine Vorgabe**; ohne Wert rechnet Kamerplanter dort die Tagesbilanz ohne Bodenspeicher. Du kannst den Wert jederzeit wieder leeren.
+- **Regen zählt hier** im Formular eines Orts: Ob gemessener und vorhergesagter Regen den Gießbedarf dieses Orts senkt. Die Vorgabe richtet sich nach dem Standorttyp: Im Freiland zählt Regen, im Gewächshaus und auf dem Balkon nicht. Das Formular zeigt dir diese Vorgabe an. Wählst du **Nein – Regen zählt nicht**, zählt Regen an diesem Ort nicht, etwa für ein Frühbeet im Freiland; wählst du **Ja – Regen zählt**, zählt er, etwa für einen offenen Balkon ohne Dach. Wählst du wieder **Vorgabe des Standorttyps**, entfällt die Überschreibung.
+
+!!! tip "Frühbeet im Freiland"
+    Ein Frühbeet auf einem Freiland-Standort bekommt Regen angerechnet, bis die Leitung bei diesem Ort **Regen zählt hier** auf **Nein – Regen zählt nicht** stellt.
+
+### Wasserbilanz ablesen {#wasserbilanz-ablesen}
+
+Auf der Detailseite eines Standorts vom Typ Außenbereich, Gewächshaus oder Balkon zeigt dir der Abschnitt **Wasserbilanz**, warum Kamerplanter zum Gießen rät oder nicht. Alle Mitglieder deines Gartens sehen ihn. Für jeden Pflanzdurchlauf findest du eine Karte je Tag: <!-- REQ-037 -->
+
+| Angabe | Bedeutung |
+|--------|-----------|
+| **Netto-Gießbedarf** | Die Wassermenge, die fehlt, in mm und in Litern für die Fläche des Orts. 0 heißt: heute kein Gießen nötig. |
+| **Niederschlag** | Die Regenmenge des Tages. **Gemessen** steht an einem Messwert, **Vorhersage** heißt vom Wetterdienst erwartet. **nicht angerechnet** steht dort, wo Regen nicht zählt, zum Beispiel unter Glas oder Dach. |
+| **Speicherstand am Tagesende** | Wie viel Wasser der Boden am Ende des Tages noch enthält und wie viel er fassen kann. |
+| **Verdunstung (ET₀)** und **Pflanzenbedarf (ETc)** | Was Wetter und Pflanze an dem Tag verbrauchen. Was die beiden Werte genau heißen, liest du im Abschnitt unter **Was bedeuten die Werte?**. |
+| **Berechnung** | Das Rechenverfahren und seine Qualität. Fehlen Wetterwerte, ist die Qualität niedriger. |
+
+- **Heute und die nächsten Tage:** Kennt Kamerplanter die Speicherfähigkeit des Bodens, siehst du neben heute auch die Folgetage der [Vorausrechnung](watering-log.md#bodenwasser-bilanz).
+- **Nur heute:** Für Kübel, Töpfe, Zelte, erdlose Kultur und Orte ohne bekannte Speicherfähigkeit gibt es keinen Speicherstand und keine Folgetage. Der Abschnitt nennt dir den Grund und zeigt den Regen von gestern und heute getrennt. Für gestern erscheint nur ein gemessener Wert.
+- **Abgeschlossene Durchläufe** blendest du über die Schaltfläche unter den laufenden Durchläufen ein.
+
+**Wenn Messung und Vorhersage weit auseinanderliegen:** Weichen der gemessene und der vorhergesagte Regen von gestern um mindestens 10 mm voneinander ab, zeigt dir der Abschnitt einen Hinweis mit beiden Werten. Er nennt auch, wann die Vorhersage zuletzt abgerufen wurde, in der Ortszeit des Standorts. Verglichen wird dieser letzte Stand, nicht die Vorhersage vom Morgen. Kamerplanter ändert keinen der Werte; prüfe bei Zweifeln deinen [Regenmesser](weather-sources.md#regenmesser-neben-der-prognose).
+
+!!! tip "Der Abschnitt ist leer?"
+    Die Bilanz entsteht nach jedem Wetterabruf und spätestens am Morgen. Sie braucht GPS-Koordinaten am Standort, Wetterdaten und mindestens einen Pflanzdurchlauf an einem Ort des Standorts. Bis zur ersten Berechnung des Tages bleibt der Abschnitt leer.
+
 ### Slot innerhalb einer Location anlegen
 
 1. Öffne eine Location durch Klick auf ihren Namen im Baum.
@@ -313,7 +344,7 @@ Der aktive Tab steht in der Adresse (z. B. `#plan` oder `#soil`), sodass du Link
 | Pflege | Offene und überfällige Aufgaben des Beets und seiner Pflanzen, Erledigen, Vorschläge und Pflegeprotokoll (siehe [Pflege am Beet](#pflege-am-beet)). |
 | Pflanzung | Geplante und stehende Pflanzen des Beets, die Schaltflächen **Bepflanzen** und **Beet räumen** und die Aktionen an einer Pflanze (siehe [Beet bepflanzen](#beet-bepflanzen) und [Beet räumen](#beet-raeumen)). |
 | Historie | Zeitstrahl, was in den Jahren zuvor im Beet stand, und die Liste aller Pflegeeinträge und Pflanzungen (siehe [Historie des Beets](#historie-des-beets)). |
-| Boden | Bodenprofil und Bodenanalysen des Beets (siehe [Bodenprofil pflegen](#bodenprofil-pflegen) und [Bodenanalysen erfassen](#bodenanalysen-erfassen)). |
+| Boden | Bodenprofil, Bodengefahren und Bodenanalysen des Beets (siehe [Bodenprofil pflegen](#bodenprofil-pflegen), [Bodengefahren am Beet](#bodengefahren-am-beet) und [Bodenanalysen erfassen](#bodenanalysen-erfassen)). |
 | Fotos | Die Fotos des Beets mit Titelfoto (siehe [Fotos des Beets](#fotos-des-beets)). |
 | Stammdaten | Die bisherige Standortseite, unverändert. |
 
@@ -390,7 +421,7 @@ Alle Felder sind freiwillig. Du kannst also auch ohne Eingabe auf **Erledigen** 
 
 **Organische Bodenverbesserung in der Düngebilanz.** Bringst du Kompost, Mist oder Hornspäne aus, zählt Kamerplanter das als Düngung der Pflanzen im Beet: Es legt für sie einen Eintrag im Düngeprotokoll an, gleich ob du eine Aufgabe erledigst oder die Gabe über **Pflege protokollieren** erfasst. Andere Materialien wie Sand oder Perlite schreiben keinen solchen Eintrag. Machst du den Pflegeeintrag rückgängig oder stornierst ihn, verschwindet auch die Gabe aus der Düngebilanz. Eine Gabe auf einem Beet mit mehr als 200 Pflanzen lehnt Kamerplanter ab; erfasse sie dann je Teilfläche. <!-- REQ-053 W-007, §12.1 -->
 
-**Rückgängig.** Nach jeder Aktion erscheint acht Sekunden lang eine Meldung mit **Rückgängig**. Damit öffnest du die Aufgabe wieder und nimmst den Protokolleintrag zurück. Als Autor geht das zehn Minuten lang, die Rolle „lead" kann es jederzeit.
+**Rückgängig.** Nach jeder Aktion erscheint acht Sekunden lang eine Meldung mit **Rückgängig**. Damit öffnest du die Aufgabe wieder und nimmst den Protokolleintrag zurück. Als Autor geht das zehn Minuten lang, die Rolle „lead" kann es jederzeit. Bei einer wiederkehrenden Aufgabe bleibt die schon angelegte Folgeaufgabe bestehen; erledigst du die Aufgabe danach erneut, entsteht keine zweite.
 
 **Neue Aufgabe.** Mit **Neue Aufgabe** legst du eine Aufgabe für das Beet an. Wählst du **Jede Pflanze im Beet**, bekommt jede dort stehende Pflanze eine eigene Aufgabe, und die Aufgabe für das ganze Beet entfällt. Die angebotenen Kategorien richten sich nach dem Beet: Spülen, EC-Kontrolle und pH-Korrektur gibt es nur bei Beeten mit Substrat, Anhäufeln, Umbrechen und Kalken nicht bei reinen Substratbeeten, Lüften nur in Gewächshaus, Frühbeet und Zelt.
 
@@ -508,6 +539,51 @@ Eine Dauerkultur kann die Prüfung nicht eingeschaltet haben. Versuchst du es, l
 Im Tab **Boden** hältst du fest: Füllung, Bodentyp (mit Fingerprobe als Hilfe, falls du den Typ nicht kennst), Drainage, Standortfeuchte, Bedingungen sowie pH-Wert, EC (elektrische Leitfähigkeit) und Humusgehalt. Wählst du optional ein [Substrat](#substrate-verwalten), übernimmt Kamerplanter dessen pH und EC als Vorgabe. Die Drainage steht zusätzlich in der Beetübersicht, sobald du sie erfasst hast. Als Betrachter (Rolle „viewer") siehst du das Profil nur lesend.
 
 Trägst du eine EC ein, wählst du auch die **EC-Messmethode** (Sättigungsextrakt, 1:2- oder 1:5-Extrakt, Sonde oder „Methode unbekannt“) – ohne Methode lässt sich ein EC-Wert nicht lesen, und das Formular speichert ihn nicht. Den **Ziel-pH (CaCl₂)** trägst du nur ein, wenn dein Labor ihn nennt; Kamerplanter leitet keinen Ziel-pH aus der Bodenart ab.
+
+**Substrat erneuert am:** Hast du die Erde des Beets ausgetauscht (nicht nur aufgefüllt), trägst du hier den Tag ein. Er darf nicht in der Zukunft liegen. Bodengefahren, die vor diesem Tag bestätigt wurden, warnen beim Bepflanzen danach nicht mehr, und auch die Warnung nach einem bodenbürtigen Ausfall vor diesem Tag entfällt – der Erreger ist mit der alten Erde gegangen. **Juglon** hebt das Datum nie auf: Der Walnussbaum gibt den Stoff über Wurzeln und Laub immer wieder in die neue Erde ab. Wer das Datum setzt, ändert oder löscht, steht mit altem und neuem Datum im Änderungsprotokoll des Gartenplans. Ein Hochbeet auf gewachsenem Boden, dessen Erde du nicht erneuert hast, behält seine Bodengefahren. <!-- REQ-053 §11.3a Nr. 7 -->
+
+### Bodengefahren am Beet {#bodengefahren-am-beet}
+
+Manche Erreger bleiben über Jahre im Boden, ganz gleich, was gerade im Beet wächst – etwa die Kohlhernie, Zystennematoden oder die Verticillium-Welke. Ist ein solcher Befall bestätigt, hältst du ihn im Tab **Boden** unter **Bodengefahren** fest. <!-- REQ-054 §5.2, AP-API-012 -->
+
+Zu jeder Bodengefahr siehst du:
+
+- den **Erreger** mit wissenschaftlichem Namen,
+- die **gefährdeten Pflanzen** als Familie, Gattung oder Art. Jede trägt dazu, wie gut sie belegt ist: **belegt** heißt, drei unabhängige Quellen stimmen überein; **nicht ausreichend belegt**, **widersprüchlich** und **nicht belegt** zeigt Kamerplanter dir zur Information. Die Liste stammt aus der Wissenstabelle der Bodengefahren und ist immer auf dem neuesten Stand – wird ein Wert nachrecherchiert, gilt er auch für Einträge, die du früher gemacht hast,
+- die Pflanzen, die als **nicht betroffen genannt** werden, ebenfalls mit ihrem Beleg. Ein schwach belegter Eintrag dort ist keine Entwarnung,
+- das **Bestätigungsdatum** und **wie** der Befall bestätigt wurde: **Laborbefund**, **Pflanzenschutz-Beratung** oder **Eindeutiges Schadbild**. Wer ihn bestätigt hat, speichert Kamerplanter nicht.
+
+**Eintragen** darfst du ab der Rolle „grower": Mit **Bodengefahr eintragen** wählst du die Bodengefahr, das Datum und wie sie bestätigt wurde. Das Datum liegt zwischen 1900 und heute. Bei **Juglon** (Walnuss) nimmst du bei einem gefällten Baum das Datum der Fällung, bei einem stehenden den Tag, an dem du es festgestellt hast. Juglon trägst du immer hier von Hand ein, denn der Walnussbaum ist kein Erreger einer Pflanze. Trägst du eine Bodengefahr ein, die das Beet schon hat, zählt die spätere Bestätigung. Ein früheres oder dasselbe Datum ändert nichts, und Kamerplanter sagt dir das; ein zu spät eingetragenes Datum korrigiert die Leitung, indem sie die Bodengefahr entfernt und neu einträgt.
+
+**Entfernen** darf nur die Leitung (Rolle „lead"), über das Papierkorb-Symbol an der Bodengefahr. Entferne eine Bodengefahr nur, wenn der Befall nicht mehr besteht oder falsch eingetragen wurde. Das Entfernen steht danach im Änderungsprotokoll des Gartenplans: wer die Bodengefahr entfernt hat, wann, an welchem Beet, welche Gefahr und mit welchem Bestätigungsdatum. Das Protokoll gehört zum Garten und wird nach einem Jahr gelöscht. <!-- REQ-053 §11.3a Nr. 5, §20.13 SR-011 -->
+
+!!! warning "Noch nicht implementiert"
+    Eine Ansicht des Änderungsprotokolls wird die App erst später bieten; die Einträge entstehen schon jetzt. <!-- REQ-053 GP-API-008 -->
+
+**Kübel, Zelte, Regale und Topfgruppen** haben keine Bodengefahren – dort tauschst du das Substrat aus. Auch ein Standort mit **Hydrokultur** (Bewässerung „Hydro“, „NFT“ oder „Ebbe-Flut“) hat keinen Boden. In beiden Fällen bietet der Tab das Eintragen nicht an und sagt dir, warum.
+
+**Hydrokultur vom übergeordneten Standort:** Steht bei einem Standort die Bewässerung auf „Manuell“ – dem Wert, mit dem jeder Standort angelegt wird –, gilt die Bewässerung des nächsten übergeordneten Standorts mit einem anderen Wert. Ein Regal oder Zelt in einem Raum mit Hydrokultur zählt also als Hydrokultur, auch wenn du bei ihm selbst nichts eingestellt hast: Nach einem bodenbürtigen Ausfall bekommst du den Hinweis, das System zu reinigen, und es gibt dort keine Bodengefahren. Ein **Beet** in so einem Raum – etwa ein Gewächshausbeet in einem Gewächshaus mit NFT-Rinne – bleibt ein Erdbeet, solange bei ihm selbst „Manuell“ steht: Seine eigenen Bodengefahren gelten und du kannst sie eintragen; auch die Bodengefahren der Flächen darüber prüft der Bepflanzen-Dialog dort, etwa das Juglon eines Gartens, in dem das Gewächshaus steht. Erst wenn du beim Beet selbst „Hydro“, „NFT“ oder „Ebbe-Flut“ einstellst, hat es keine Bodengefahren mehr. <!-- REQ-053 §11.3a Nr. 5 -->
+
+### Juglon an einer Fläche {#juglon-an-einer-flaeche}
+
+Ein Walnussbaum gibt Juglon über Wurzeln und Laub in den Boden ab – oft weit über das Beet hinaus. Deshalb kannst du **Juglon** auch an einem Standort eintragen, der kein Beet ist: an einem Garten, einer Zone, einem Gewächshaus mit gewachsenem Boden oder einem eigenen Standorttyp wie Obstwiese oder Acker. Auf der Seite des Standorts erscheint dafür der Bereich **Bodengefahren**; dort trägst du Juglon mit Datum und Bestätigung ein wie am Beet. Andere Bodengefahren wie die Kohlhernie gehören weiter an das Beet, in dem der Befall festgestellt wurde. <!-- REQ-053 §11.3a Nr. 5, Betreiberentscheid O3 -->
+
+Eine Bodengefahr an einer Fläche gilt auch für jedes Beet darunter – auch über eine Zone dazwischen hinweg. Pflanzt du in so ein Beet eine empfindliche Art wie Tomate oder Kartoffel, warnt der Bepflanzen-Dialog und nennt die Fläche, an der die Gefahr eingetragen ist („An „Obstwiese“ oberhalb dieses Beets …“) – das Beet selbst zeigt im Tab **Boden** keinen eigenen Eintrag. Frisches Substrat des Beets hebt eine geerbte Gefahr auf, nur Juglon nicht. Kübel, Zelte, Regale und Topfgruppen auf der Fläche haben ihr eigenes Substrat; für sie und alles, was in ihnen steht, gilt die Gefahr der Fläche nicht.
+
+**Nach einem Ausfall:** Erfasst du eine eingegangene Pflanze mit einem bodenbürtigen Erreger, den eine der drei Stellen bestätigt hat (siehe [Ursachenklasse beim Entfernen](growth-phases.md#ursache-wo)), fragt Kamerplanter dich anschließend, ob das Beet diese Bodengefahr übernehmen soll. Erst wenn du **Ins Beet übernehmen** wählst, wird sie eingetragen – mit dem Tag des Ausfalls als Bestätigungsdatum. Ein unbestätigter Verdacht wird nie zu einer Bodengefahr. Stand die Pflanze in Hydrokultur, bekommst du stattdessen den Hinweis, das System zu reinigen und zu desinfizieren, bevor du nachpflanzt. <!-- REQ-053 §11.3a Nr. 5 -->
+
+!!! tip "Angebot versehentlich abgelehnt?"
+    Ein abgelehntes oder geschlossenes Angebot kommt nicht wieder. Trag die Bodengefahr dann im Tab **Boden** des Beets mit **Bodengefahr eintragen** selbst ein – mit dem Tag des Ausfalls und wie der Erreger bestätigt wurde.
+
+**Beim Bepflanzen** warnt Kamerplanter, wenn die gewählte Art ein Wirt einer Bodengefahr des Beets ist – siehe [Bodengefahren beim Bepflanzen](garden-plan.md#bodengefahren-beim-bepflanzen).
+
+!!! warning "Noch nicht implementiert"
+    Die automatische Anbauplanung berücksichtigt Bodengefahren noch nicht. <!-- REQ-054 H-10 -->
+
+Bodengefahren sind Teil der [Plan-Sicherung](garden-plan.md#plan-export-import) und des Garten-Exports.
+
+!!! warning "Ältere Sicherungen"
+    Eine Sicherung aus der Zeit vor den Bodengefahren enthält keine. Spielst du sie mit **Ersetzen** ein oder stellst du einen solchen früheren Stand wieder her, haben die Beete danach keine Bodengefahren mehr – trag sie dann neu ein. Eine ältere Kamerplanter-Version, die die Bodengefahren noch nicht kennt, übergeht sie beim Einspielen einer neueren Sicherung ohne Meldung.
 
 ### Bodenanalysen erfassen {#bodenanalysen-erfassen}
 

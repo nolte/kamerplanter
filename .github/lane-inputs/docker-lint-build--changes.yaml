@@ -9,9 +9,9 @@ job: changes
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-11-18'
-measured_at_commit: 1c2970791d70121984f6c51ea01861686429d757
-replay_seconds: 2
+measured_on: '2026-12-21'
+measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
+replay_seconds: 1
 job_spec_sha256: 8601892c2f41d278f6aea87c7d8d6eae1a2f69a8510bce5d3f9ec84c8583960f
 invocations:
 - command: hadolint src/backend/Dockerfile
@@ -19,56 +19,56 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env:
-  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
   untracked_reads_dropped: 0
 - command: hadolint src/frontend/Dockerfile
   cwd: .
   recorder: strace -ff -y -z
   exit_code: 0
   env:
-  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
   untracked_reads_dropped: 0
 - command: hadolint docker/vectordb/Dockerfile
   cwd: .
   recorder: strace -ff -y -z
   exit_code: 0
   env:
-  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
   untracked_reads_dropped: 0
 - command: hadolint docker/knowledge/Dockerfile
   cwd: .
   recorder: strace -ff -y -z
   exit_code: 0
   env:
-  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
   untracked_reads_dropped: 0
 - command: hadolint docker/embedding-service/Dockerfile
   cwd: .
   recorder: strace -ff -y -z
   exit_code: 0
   env:
-  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
   untracked_reads_dropped: 0
 - command: hadolint docker/reranker-service/Dockerfile
   cwd: .
   recorder: strace -ff -y -z
   exit_code: 0
   env:
-  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
   untracked_reads_dropped: 0
 - command: hadolint src/knowledge-service/Dockerfile
   cwd: .
   recorder: strace -ff -y -z
   exit_code: 0
   env:
-  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
   untracked_reads_dropped: 0
 - command: hadolint src/inference-service/Dockerfile
   cwd: .
   recorder: strace -ff -y -z
   exit_code: 0
   env:
-  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  - HADOLINT_IMAGE=ghcr.io/hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
   untracked_reads_dropped: 0
 subprocesses:
 - hadolint

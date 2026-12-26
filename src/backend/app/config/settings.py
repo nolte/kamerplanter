@@ -174,7 +174,32 @@ class Settings(BaseSettings):
     #: from a broken build pipeline.
     health_expose_build_revision: bool = False
 
+    #: Verbose logging, nothing else (#3246): it relaxes no security property. It
+    #: also silences the start-up warning about a per-process rate-limit storage.
+    #: The default-secret start gates (#3239), the console mail adapter's links and
+    #: codes in the log and ``http`` to a loopback OIDC endpoint (#3246) all hang
+    #: on :attr:`allow_insecure_defaults` alone;
+    #: ``tests/unit/guards/test_debug_changes_logging_only.py`` pins every read.
     debug: bool = False
+
+    #: **Dev and CI only** (#3239). Lets the API and the Celery worker start on
+    #: default or missing secrets — the placeholder ``JWT_SECRET_KEY``, the default
+    #: database passwords, a missing ``FERNET_KEY`` or salt — which otherwise stop
+    #: the start with ``SystemExit`` (``app.main.enforce_default_secret_gate``,
+    #: the ``celeryd_init`` receivers in ``app.tasks``). Each start that uses it
+    #: logs ``insecure_defaults_allowed`` naming the defaulted secrets, never a
+    #: value. Separate from ``debug`` on purpose: a production instance switched to
+    #: ``DEBUG=true`` for diagnosis must not start on the publicly known JWT secret,
+    #: with which anyone can forge a token for any account. Never set it in
+    #: production; the production Helm values do not.
+    #:
+    #: Since #3246 it is also the only switch for two local-development
+    #: conveniences that ``debug`` used to give: the console mail adapter writes
+    #: verification / reset / e-mail-change / invitation links and step-up codes
+    #: to the log (whoever reads the log takes over the account), and an OIDC
+    #: endpoint may be ``http`` to ``localhost`` / ``127.0.0.1`` / ``::1``. It
+    #: opens no private address to a provider-named endpoint.
+    allow_insecure_defaults: bool = False
 
     arangodb_host: str = "localhost"
     arangodb_port: int = 8529
@@ -225,6 +250,24 @@ class Settings(BaseSettings):
         return value
 
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _cors_origins_forbid_wildcard(cls, value: list[str]) -> list[str]:
+        """Refuse ``"*"`` in ``CORS_ORIGINS``: this API always answers with credentials (SEC-002).
+
+        ``main.py`` registers ``CORSMiddleware`` with ``allow_credentials=True``. When the
+        origin list contains ``"*"``, Starlette stops sending a literal ``*`` and instead
+        reflects the request's own ``Origin`` back while still setting
+        ``Access-Control-Allow-Credentials: true`` — so any website could read a signed-in
+        user's cross-origin responses, carried by the HttpOnly refresh cookie. ``"*"`` is
+        never compatible with credentials, so it is refused at load: the operator must list
+        explicit origins (per-subdomain matching belongs in an ``allow_origin_regex``, not here).
+        """
+        if "*" in value:
+            msg = "CORS_ORIGINS must list explicit origins; '*' is refused because the API sends credentials"
+            raise ValueError(msg)
+        return value
 
     # REQ-027 Light-Modus
     kamerplanter_mode: Literal["light", "full"] = "full"
@@ -377,6 +420,18 @@ class Settings(BaseSettings):
 
     # REQ-023 Auth
     jwt_secret_key: str = "change-me-in-production-use-openssl-rand-hex-32"
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def _blank_jwt_secret_is_the_placeholder(cls, value: str) -> str:
+        """Load a blank ``JWT_SECRET_KEY`` as the placeholder the start gates refuse (#3239).
+
+        A compose file passes ``${JWT_SECRET_KEY:-}``; with nothing in ``.env`` that
+        is an empty string, which no gate compared against — the API would have
+        signed tokens with an empty HMAC key. Unset and blank now mean the same.
+        """
+        return value if value.strip() else "change-me-in-production-use-openssl-rand-hex-32"
+
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 30
@@ -593,6 +648,10 @@ class Settings(BaseSettings):
     dwd_enabled: bool = True
     openweathermap_enabled: bool = True
     weather_fetch_timeout_s: int = 20
+    # REQ-046 §3.6a (#2934) — hours between two successful weather fetches. An hourly
+    # beat asks whether one is due; the platform admin's DB value overrides this one.
+    # 6 is the minimum (provider quota) and the default; 168 (one week) the maximum.
+    weather_fetch_interval_hours: int = Field(default=6, ge=6, le=168)
     weather_max_rps_per_provider: float = 1.0
 
     # REQ-041 NASA POWER — global, keyless reanalysis source for daily values and
@@ -621,6 +680,11 @@ class Settings(BaseSettings):
     # demand for outdoor/greenhouse sites. Gated additionally by ``weather_enabled``
     # (no forecasts → nothing to compute).
     irrigation_demand_enabled: bool = True
+    #: ``IRRIGATION_DEMAND_HORIZON_DAYS`` (REQ-037 v1.6 §3.3, §5; F-29): how many following days the soil-water
+    #: balance computes ahead, each as its own look-ahead record. Only locations with a store get them. 3 is the
+    #: existing configuration, not an agronomic value (review 3002 §7 Nr. 14); bounded by what a daily forecast
+    #: reaches (0 switches the look-ahead off).
+    irrigation_demand_horizon_days: int = Field(default=3, ge=0, le=14)
     #: Assumed effective root-zone depth (mm of soil) when converting a substrate's
     #: water-holding-capacity percentage into a millimetre cap on the net demand.
     irrigation_root_zone_depth_mm: float = 300.0

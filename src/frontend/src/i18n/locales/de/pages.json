@@ -101,6 +101,7 @@
       "commandQueued": "Gerät ist nicht direkt erreichbar — der Befehl wurde als Aufgabe zur manuellen Bedienung hinterlegt.",
       "emergencyStop": "Notabschaltung",
       "emergencyConfirm": "Alle Stromverbraucher werden abgeschaltet (Brand-Szenario). Diese Aktion kann nicht rückgängig gemacht werden. Fortfahren?",
+      "offlineWarning": "Die Verbindung ist möglicherweise unterbrochen. Ein- und Ausschalten ist gesperrt. Die Notabschaltung bleibt verfügbar; erreicht sie den Server nicht, siehst du eine Fehlermeldung.",
       "emergencyDone": "Notabschaltung ausgeführt: {{count}} Aktor(en) abgeschaltet.",
       "emergencyPartialFailure": "Notabschaltung teilweise ausgeführt: {{stoppedCount}} Aktor(en) abgeschaltet, {{failedCount}} Aktor(en) konnten NICHT abgeschaltet werden ({{failedNames}}). Bitte diese Geräte sofort manuell prüfen und trennen.",
       "summary": "{{total}} Aktor(en), davon {{online}} online.",
@@ -693,6 +694,11 @@
         "manualSubmit": "Freigeben"
       }
     },
+    "adminPlatform": {
+      "title": "Plattform-Verwaltung",
+      "intro": "Hier verwaltest du alles, was für die ganze Installation gilt – nicht nur für deinen Garten. Deine persönlichen Einstellungen findest du weiterhin unter „Einstellungen“.",
+      "back": "Zurück zur Plattform-Verwaltung"
+    },
     "privacy": {
       "title": "Datenschutz & Betroffenenrechte",
       "tabsAriaLabel": "Datenschutz-Bereiche",
@@ -759,7 +765,8 @@
       "consentRevokeAria": "Einwilligung „{{label}}“ widerrufen",
       "consentRevokeFailed": "Die Einwilligung konnte nicht widerrufen werden. Bitte versuche es erneut.",
       "consentRevokedStatus": "Einwilligung widerrufen.",
-      "consentPurposeUnnamed": "Verarbeitungszweck ohne Bezeichnung"
+      "consentPurposeUnnamed": "Verarbeitungszweck ohne Bezeichnung",
+      "consentOutdatedVersion": "Für eine frühere Fassung erteilt"
     },
     "activities": {
       "title": "Tätigkeiten",
@@ -865,24 +872,7 @@
       "newPassword": "Neues Passwort festlegen",
       "setNewPassword": "Passwort speichern",
       "passwordResetSuccess": "Passwort erfolgreich zurückgesetzt",
-      "accountSettings": "Kontoeinstellungen",
       "privacySettings": "Datenschutz",
-      "tabProfile": "Profil",
-      "tabSecurity": "Sicherheit",
-      "tabSessions": "Sitzungen",
-      "tabApiKeys": "API-Schlüssel",
-      "tabExperience": "Erfahrungsstufe",
-      "tabKiosk": "Kiosk-Modus",
-      "tabConnect": "App verbinden",
-      "tabModules": "Module & Funktionen",
-      "tabPlatform": "Plattform-Modus",
-      "tabAdmin": "Administration",
-      "tabNotifications": "Benachrichtigungen",
-      "tabIntegrations": "Integrationen",
-      "tabHaPublish": "HA-Veröffentlichung",
-      "tabStorage": "Speicher",
-      "tabWeatherProviders": "Wetterdienste",
-      "tabAccount": "Konto",
       "smartHome": {
         "title": "Smart Home & Sensorik",
         "description": "Aktiviere diese Option wenn du Smart-Home-Geräte, Sensoren oder Aktoren mit Kamerplanter verwenden möchtest.",
@@ -1088,7 +1078,6 @@
       "emailReadOnly": "Die E-Mail-Adresse kann nicht geändert werden.",
       "unlinkProvider": "Anbieter trennen",
       "deleteAccountDescription": "Dein Konto wird sofort geschlossen; deine Daten werden nach Ablauf der Löschfrist endgültig gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.",
-      "tabDashboard": "Dashboard",
       "stepUpLocked": "Zu viele fehlgeschlagene Bestätigungen. Versuche es in {{minutes}} Minuten erneut.",
       "stepUpCodeUndeliverable": "Der Bestätigungscode kann nicht per E-Mail zugestellt werden. Wende dich an den Betreiber.",
       "stepUpLockedNoMinutes": "Zu viele fehlgeschlagene Bestätigungen. Versuche es später erneut.",
@@ -1243,11 +1232,13 @@
         "completedNoExpiryInfo": "Fertig. Du kannst das Archiv jetzt herunterladen.",
         "expiredInfo": "Abgelaufen: Das Archiv wurde nach 72 Stunden gelöscht. Fordere bei Bedarf einen neuen Export an.",
         "failureReason": {
-          "too_large": "Fehlgeschlagen: Das Archiv wäre größer als der Speicher, den dieser Garten nutzen darf.",
+          "too_large": "Fehlgeschlagen: Das Archiv wäre größer als die Exportgrenze – der Speicher, den dieser Garten nutzen darf (plus 10 %), höchstens aber die Größe, die ein Import dieser Installation annimmt.",
+          "not_importable": "Fehlgeschlagen: Der Import dieser Installation würde das Archiv ablehnen, etwa weil der Garten sehr viele Dateien hat. Die verletzte Grenze steht darunter; wende dich an den Betrieb.",
           "tenant_not_exportable": "Fehlgeschlagen: Der Garten konnte in seinem aktuellen Zustand nicht exportiert werden.",
           "storage_unavailable": "Fehlgeschlagen: Der Dateispeicher war nicht erreichbar. Fordere den Export später noch einmal an.",
           "internal_error": "Fehlgeschlagen: Beim Erstellen ist ein Fehler aufgetreten. Fordere den Export noch einmal an."
         },
+        "failureDetail": "Grenze: {{detail}}",
         "download": "Herunterladen",
         "downloadExpired": "Dieses Archiv ist abgelaufen und nicht mehr verfügbar. Fordere bei Bedarf einen neuen Export an.",
         "downloadFailed": "Das Archiv konnte nicht heruntergeladen werden: {{reason}}"
@@ -1280,9 +1271,10 @@
       "badge": "Kiosk",
       "home": "Start",
       "exit": "Kiosk verlassen",
+      "exitHoldHint": "Zum Verlassen {{seconds}} Sekunden gedrückt halten",
       "startTitle": "Was möchtest du tun?",
       "actions": {
-        "scanPlant": "Pflanze scannen",
+        "identifyPlant": "Pflanze bestimmen",
         "logWatering": "Bewässerung erfassen",
         "startRound": "Rundgang starten",
         "reportProblem": "Problem melden"
@@ -1297,7 +1289,8 @@
       "timeout": {
         "title": "Noch aktiv?",
         "countdown": "Rückkehr zum Start in {{seconds}} Sekunden",
-        "continue": "Weiter arbeiten"
+        "continue": "Weiter arbeiten",
+        "unsavedWarning": "Ungespeicherte Eingaben werden dann verworfen."
       },
       "settings": {
         "title": "Kiosk-Modus",
@@ -1307,7 +1300,16 @@
         "highContrastTitle": "Kontrastreiche Darstellung",
         "highContrastDescription": "Reine Schwarz-Weiß-Darstellung mit besonders hohem Kontrast – auch unabhängig vom Kiosk-Modus nutzbar, etwa bei direkter Sonneneinstrahlung auf dem Balkon.",
         "highContrastToggle": "Kontrastreiches Design verwenden",
-        "highContrastKioskHint": "Im Kiosk-Modus ist die kontrastreiche Darstellung standardmäßig aktiv."
+        "highContrastKioskHint": "Im Kiosk-Modus ist die kontrastreiche Darstellung standardmäßig aktiv.",
+        "turnOff": "Kiosk-Modus beenden"
+      },
+      "longPress": {
+        "hint": "Zum Bestätigen {{seconds}} Sekunden gedrückt halten",
+        "keyboardHint": "Mit der Tastatur bestätigst du mit der Eingabe- oder Leertaste."
+      },
+      "quickSelect": {
+        "groupLabel": "Schnellauswahl für {{field}}",
+        "manual": "Manuell"
       }
     },
     "season": {
@@ -1319,13 +1321,13 @@
         "pre_spring": "Frühjahrs-Rückholung: Zeit zum Abhäufeln, Vorziehen und schrittweisen Abhärten, bevor die Pflanzen wieder ganz nach draußen kommen."
       },
       "triggerHelp": {
-        "live": "Diese Einschätzung beruht auf echten Wetterdaten (Vorhersage oder Sensor) für deinen Standort.",
-        "climatological": "Ohne Live-Wetterdaten geschätzt aus den langjährigen Klimawerten deines Standorts.",
+        "live": "Diese Einschätzung beruht auf der Wettervorhersage für deinen Standort.",
+        "climatological": "Ohne aktuelle Wettervorhersage geschätzt aus den langjährigen Klimawerten deines Standorts.",
         "calendar": "Grobe Schätzung nach Jahreszeit und Erdhalbkugel – ohne standortgenaue Daten."
       },
       "trigger": {
         "frostForecast": "Frost in der Vorhersage",
-        "liveTemp": "Nach gemessener Außentemperatur",
+        "liveTemp": "Nach vorhergesagter Tiefsttemperatur",
         "climateEstimate": "Nach langjährigen Klimawerten",
         "calendar": "Nach Jahreszeit (Kalender)",
         "unknown": "Automatisch bestimmt"
@@ -1878,6 +1880,38 @@
       "zehrerMedium": "Mittelzehrer: mittlerer Nährstoffbedarf (z. B. Zwiebeln, Möhren, Salat).",
       "zehrerLight": "Schwachzehrer: geringer Nährstoffbedarf (z. B. Kräuter, Hülsenfrüchte)."
     },
+    "irrigation": {
+      "waterBalance": {
+        "title": "Wasserbilanz",
+        "description": "Warum Kamerplanter zum Gießen rät oder nicht: je Pflanzdurchlauf, was heute verdunstet, was geregnet hat und wie viel Wasser fehlt – und, wo der Boden Wasser speichert, die nächsten Tage dazu.",
+        "loading": "Wasserbilanz wird geladen",
+        "loadError": "Die Wasserbilanz konnte gerade nicht geladen werden.",
+        "emptyTitle": "Noch keine Wasserbilanz für heute",
+        "empty": "Die Bilanz entsteht nach jedem Wetterabruf, spätestens morgens. Dafür braucht der Standort GPS-Koordinaten, Wetterdaten und mindestens einen Pflanzdurchlauf an einem seiner Bereiche.",
+        "today": "Heute, {{date}}",
+        "et0": "Verdunstung (ET₀)",
+        "etc": "Pflanzenbedarf (ETc)",
+        "rain": "Niederschlag",
+        "rainOnDay": "Niederschlag am {{date}}",
+        "rainNoValue": "kein Wetterwert, mit 0 mm gerechnet",
+        "rainUnknown": "keine Angabe",
+        "notCredited": "nicht angerechnet",
+        "notCreditedHint": "Regen zählt an diesem Ort nicht, zum Beispiel unter Glas oder Dach. Die Leitung kann das am Bereich umstellen.",
+        "store": "Speicherstand am Tagesende",
+        "storeValue": "{{level}} von {{capacity}} mm",
+        "netDemand": "Netto-Gießbedarf",
+        "netDemandValue": "{{mm}} mm · {{liters}} l",
+        "method": "Berechnung",
+        "completedRun": "abgeschlossen",
+        "completedRuns": "Abgeschlossene Durchläufe ({{count}})",
+        "helpTitle": "Was bedeuten die Werte?",
+        "et0Help": "So viel Wasser verdunstet bei diesem Wetter über einer Rasenfläche, die als Vergleich dient.",
+        "etcHelp": "So viel Wasser braucht deine Pflanze bei diesem Wetter – je nach Kultur mehr oder weniger als der Rasen.",
+        "notAdditive": "Zähl den Gießbedarf der Folgetage nicht zusammen: Jeder Tag zeigt, wie viel Wasser den Bodenspeicher wieder auffüllt, wenn bis dahin niemand gießt.",
+        "divergenceTitle": "Gestern kam es anders als vorhergesagt",
+        "divergence": "Am {{day}} wurden {{measured}} mm Regen gemessen, vorhergesagt waren {{forecast}} mm (Vorhersage abgerufen am {{fetchedAt}}, Ortszeit des Standorts). Kamerplanter korrigiert keinen der beiden Werte. Prüfe bei Zweifeln deinen Regenmesser."
+      }
+    },
     "siteDetail": {
       "climate": {
         "title": "Klima am Standort",
@@ -1941,6 +1975,15 @@
       "timezone": "Zeitzone",
       "timezoneHelper": "Bestimmt Uhrzeiten für Aufgaben sowie Sonnenauf- und -untergang an diesem Standort. Zum Suchen tippen, z. B. nach einer naheliegenden Stadt.",
       "timezoneNoResults": "Keine passende Zeitzone gefunden",
+      "soilWater": {
+        "title": "Bodenwasser",
+        "intro": "Wie viel Wasser der Boden speichern kann, bestimmt, wie lange Regen und Gießen vorhalten. Kamerplanter führt damit für die Beete dieses Standorts eine Bodenwasser-Bilanz über mehrere Tage.",
+        "capacityDefault": "Speicherfähigkeit des Bodens (Standardwert)",
+        "capacityDefaultHelper": "Nutzbare Feldkapazität: wie viel Wasser der Boden je Dezimeter Wurzeltiefe für Pflanzen verfügbar hält. Gilt für alle Beete dieses Standorts, für die weder Substrat noch Bodenart einen Wert liefern. Ohne Wert rechnet Kamerplanter dort den Gießbedarf als Tagesbilanz ohne Bodenspeicher.",
+        "capacityDefaultEmpty": "Kein Wert gesetzt",
+        "unit": "mm/dm",
+        "leadOnlyHint": "Nur die Leitung kann diesen Wert setzen oder löschen."
+      },
       "water": {
         "waterConfig": "Wasserquelle",
         "hasRoSystem": "Osmoseanlage vorhanden",
@@ -2018,6 +2061,12 @@
       "useDynamicSunrise": "Dynamische Sonnenstandberechnung",
       "frostExposure": "Frostexposition",
       "frostExposureHelper": "Überschreibt die Überwinterungs-Einstellung des Standorts nur für diesen Bereich – z. B. bei einem frostexponierten Balkon in einer beheizten Wohnung.",
+      "rainExposure": "Regen zählt hier",
+      "rainExposureHelper": "Ob gemessener und vorhergesagter Regen den Gießbedarf dieses Bereichs senkt. Die Vorgabe richtet sich nach dem Standorttyp: Im Freiland zählt Regen, unter Glas oder Dach nicht. Überschreibe sie für Ausnahmen – etwa „Nein“ für ein Frühbeet im Freiland oder „Ja“ für einen offenen Balkon ohne Überdachung.",
+      "rainExposureInheritKnown": "Vorgabe des Standorttyps ({{siteType}}: {{effect}})",
+      "rainExposureEffectCounts": "Regen zählt",
+      "rainExposureEffectNotCounted": "Regen zählt nicht",
+      "rainExposureLeadOnlyHint": "Nur die Leitung kann diese Einstellung ändern.",
       "tank": "Tank",
       "assignedTank": "Zugewiesener Tank",
       "noTank": "Kein Tank zugewiesen",
@@ -2387,7 +2436,28 @@
         "causeHelper": "Woran ist die Pflanze eingegangen? Fließt in die Verlustursachen-Auswertung ein.",
         "causeExplainer": "Bei einem Verlust wird die aktuelle Wachstumsphase „eingefroren“, damit die Auswertung erkennt, in welcher Phase Ausfälle auftreten.",
         "irreversibleNote": "Die Pflanze wird als entfernt markiert. Das lässt sich später nicht mehr rückgängig machen.",
-        "confirmDisabledHint": "Bitte zuerst eine Verlustursache auswählen."
+        "confirmDisabledHint": "Bitte zuerst eine Verlustursache auswählen.",
+        "classLabel": "Wo saß die Ursache?",
+        "classHelperRequired": "Pflichtangabe: Saß die Ursache an Blatt und Spross oder im Boden? Bist du unsicher, wähle „Boden“ — dann warnt dich die App beim Nachpflanzen.",
+        "classPrefilled": "Ursachenklasse: {{label}} — aus der Ursache vorbelegt.",
+        "classRecorded": "Ursachenklasse: {{label}}.",
+        "classPickerHelper": "Vorbelegt aus der Ursache; ändere sie, wenn du mehr weißt.",
+        "wiltQuestion": "Welkte die Pflanze trotz feuchter Erde, waren Gefäße im Stängel oder die Wurzeln braun?",
+        "wiltHelper": "Dann kann eine bodenbürtige Krankheit wie die Verticillium-Welke dahinterstecken.",
+        "wiltYes": "Ja",
+        "wiltNo": "Nein",
+        "wiltYesResult": "Erfasst als bodenbürtige Krankheit.",
+        "boltingSuggested": "Die Pflanze ist vorzeitig geschossen — „Schossen“ ist deshalb vorbelegt.",
+        "pathogenLabel": "Erreger (optional)",
+        "pathogenNone": "Kein Erreger benannt",
+        "pathogenHelper": "Nur aus der Liste der Bodengefahren. Es entsteht dadurch keine Bodengefahr am Beet.",
+        "confirmedLabel": "Der Erreger ist bestätigt",
+        "sourceLabel": "Wer hat ihn bestätigt?",
+        "sourceRequiredHint": "Bitte wähle aus, wer den Erreger bestätigt hat.",
+        "classRequiredHint": "Bitte wähle aus, ob die Ursache an Blatt oder im Boden saß.",
+        "optionsLoading": "Ursachen werden geladen …",
+        "optionsError": "Die Ursachen konnten nicht geladen werden.",
+        "optionsRetry": "Erneut versuchen"
       },
       "survival": {
         "title": "Überlebensrate & Verlustursachen",
@@ -3237,6 +3307,7 @@
     },
     "wateringEvents": {
       "title": "Gießvorgänge",
+      "listTitle": "Tank-Gießvorgänge",
       "create": "Gießvorgang erstellen",
       "wateredAt": "Zeitpunkt",
       "applicationMethod": "Anwendungsart",
@@ -3493,6 +3564,12 @@
       "taskStarted": "Aufgabe gestartet.",
       "taskCompleted": "Aufgabe abgeschlossen.",
       "taskSkipped": "Aufgabe übersprungen.",
+      "deferredByRain": "Verschoben: {{amount}} mm Regen bis {{day}}, Regenmesser",
+      "deferredSoilMoist": "Verschoben: Boden noch ausreichend feucht",
+      "restoreDeferral": "Zurückholen",
+      "restoreDeferralFor": "Verschobene Aufgabe zurückholen: {{name}}",
+      "restoreDeferralHint": "Setzt die Aufgabe auf ihren ursprünglichen Termin zurück. Heute verschiebt Kamerplanter sie nicht noch einmal.",
+      "deferralRestored": "Aufgabe zurückgeholt. Der ursprüngliche Termin gilt wieder.",
       "deleteNotSupported": "Löschen wird für Aufgaben nicht unterstützt.",
       "generateReminders": "Erinnerungen generieren",
       "careRemindersGenerated": "{{count}} Pflege-Aufgabe(n) erstellt.",
@@ -4132,9 +4209,12 @@
       "empty": "Keine Benachrichtigungen",
       "loadMore": "Mehr laden",
       "justNow": "Gerade eben",
-      "minutesAgo": "vor {{count}} Min.",
-      "hoursAgo": "vor {{count}} Std.",
-      "daysAgo": "vor {{count}} Tagen",
+      "minutesAgo_one": "vor {{count}} Min.",
+      "minutesAgo_other": "vor {{count}} Min.",
+      "hoursAgo_one": "vor {{count}} Std.",
+      "hoursAgo_other": "vor {{count}} Std.",
+      "daysAgo_one": "vor {{count}} Tag",
+      "daysAgo_other": "vor {{count}} Tagen",
       "settings": {
         "title": "Benachrichtigungen",
         "channels": "Kanäle",
@@ -4850,7 +4930,8 @@
         "precipitation_entity": "Niederschlag (mm)",
         "wind_speed_entity": "Windgeschwindigkeit",
         "wind_gust_entity": "Windböen",
-        "pressure_entity": "Luftdruck"
+        "pressure_entity": "Luftdruck",
+        "precipitation_yesterday_entity": "Regen gestern (mm)"
       },
       "moveUp": "Priorität erhöhen",
       "moveDown": "Priorität verringern",
@@ -4866,7 +4947,17 @@
       "readOnlyHint": "Die Wetterquellen dieses Standorts legt die Leitung deines Gartens fest. Du siehst hier, welche Quellen in welcher Reihenfolge genutzt werden.",
       "readOnlyEmpty": "Für diesen Standort ist noch keine Wetterquelle eingerichtet. Die Leitung deines Gartens kann eine hinzufügen.",
       "gpsRequiredHint": "Für diesen Standort können Wetterquellen konfiguriert werden, sobald GPS-Koordinaten hinterlegt sind.",
-      "haEntitiesTechnicalOnly": "Home-Assistant-Entitäten auswählen können nur Mitglieder mit dem Recht „Technik“. Bitte eine Person mit diesem Recht, die Quelle einzurichten – eine bestehende Quelle bleibt unverändert."
+      "haEntitiesTechnicalOnly": "Home-Assistant-Entitäten auswählen können nur Mitglieder mit dem Recht „Technik“. Bitte eine Person mit diesem Recht, die Quelle einzurichten – eine bestehende Quelle bleibt unverändert.",
+      "rainHelperHint": "„Niederschlag“ ist die Regensumme des laufenden Tages: ein Helfer in Home Assistant mit der Einheit mm (oder l/m²), der um Mitternacht zurücksetzt. „Regen gestern“ ist optional und hält die Summe des abgeschlossenen Vortags; Kamerplanter liest ihn am Morgen. Meldet der Helfer keine Einheit, zählt sein Wert als Millimeter; meldet er eine andere Einheit, wird kein Messwert gelesen.",
+      "yesterdayNeedsToday": "„Regen gestern“ lässt sich nur zusammen mit „Niederschlag“ zuordnen.",
+      "hint": {
+        "unit_not_determinable": "Die Einheit von „{{field}}“ ließ sich nicht prüfen, weil Home Assistant gerade nicht antwortet oder den Helfer nicht kennt. Die Zuordnung ist gespeichert. Meldet der Helfer später mm, l/m² oder keine Einheit, wird sein Wert als Millimeter gelesen; meldet er eine andere Einheit, wird kein Messwert gelesen.",
+        "unit_missing_counts_as_millimetre": "„{{field}}“ meldet in Home Assistant keine Einheit. Die Zuordnung ist gespeichert und der Wert zählt als Millimeter – prüfe, ob der Helfer wirklich eine Regensumme in mm liefert.",
+        "device_class_not_precipitation": "„{{field}}“ hat in Home Assistant nicht die device_class „precipitation“. Die Zuordnung ist gespeichert – prüfe, ob der Helfer wirklich eine Regensumme in Millimetern liefert."
+      },
+      "hintsTitle": "Hinweise zur Regenmessung",
+      "grantMissing": "Freigabe fehlt",
+      "grantMissingHint": "Mindestens eine Home-Assistant-Entität dieser Quelle ist für diesen Garten nicht freigegeben. Die Zuordnung bleibt erhalten, wirkt aber nicht. Bitte den Plattform-Admin um die Freigabe – danach wirkt sie ohne erneutes Zuordnen."
     },
     "weatherProviders": {
       "title": "Wetterdienste",
@@ -4890,14 +4981,60 @@
       "globalKeyUnset": "Kein Schlüssel",
       "toggleKeyVisibility": "Schlüssel-Sichtbarkeit umschalten",
       "fetchTitle": "Abruf-Einstellungen",
-      "fetchDesc": "Zeitlimit für Wetterabfragen und die bevorzugte öffentliche Standardquelle.",
-      "fetchTimeout": "Zeitlimit",
-      "fetchTimeoutHelper": "Maximale Wartezeit pro Wetterabfrage in Sekunden (1–120).",
+      "fetchDesc": "Wie oft Kamerplanter die Wetterdaten aller Standorte holt, wie lange es dabei höchstens auf einen Wetterdienst wartet und welche öffentliche Quelle es vorschlägt.",
+      "fetchInterval": "Abrufintervall",
+      "fetchIntervalHelper": "Stunden zwischen zwei Abrufen der Wetterdaten aller Standorte (6–168). Kürzer als 6 Stunden geht nicht, das schont das Kontingent der Wetterdienste.",
+      "fetchIntervalError": "Gib eine ganze Zahl von {{min}} bis {{max}} Stunden ein.",
+      "fetchIntervalUnit": "h",
+      "fetchTimeout": "Zeitlimit pro Anfrage",
+      "fetchTimeoutHelper": "So lange wartet Kamerplanter höchstens auf die Antwort eines Wetterdiensts, in Sekunden (1–120). Wie oft abgerufen wird, legt das Abrufintervall fest, nicht dieses Feld.",
+      "fetchTimeoutError": "Gib eine ganze Zahl von {{min}} bis {{max}} Sekunden ein.",
       "defaultSource": "Standard-Quelle",
       "defaultSourceHelper": "Bevorzugte öffentliche Wetterquelle, wenn ein Standort keine eigene Reihenfolge festlegt.",
       "saveSuccess": "Wetterdienste gespeichert.",
       "saveError": "Die Wetterdienste konnten nicht gespeichert werden.",
-      "loadError": "Die Wetterdienste konnten nicht geladen werden."
+      "loadError": "Die Wetterdienste konnten nicht geladen werden.",
+      "fetchStatus": {
+        "title": "Abrufstatus",
+        "refresh": "Abrufstatus aktualisieren",
+        "loadError": "Der Abrufstatus konnte nicht geladen werden.",
+        "lastSuccess": "Letzter erfolgreicher Abruf",
+        "lastSuccessNone": "Noch kein erfolgreicher Abruf",
+        "lastSuccessDetail": "{{time}} ({{trigger}}), {{written}} von {{sites}} Standorten aktualisiert",
+        "nextScheduled": "Nächster geplanter Abruf",
+        "nextScheduledDisabled": "Keiner, der Wetterabruf ist auf dieser Installation ausgeschaltet.",
+        "interval": "Gültiges Abrufintervall",
+        "intervalValue": "alle {{hours}} Stunden",
+        "lastFailed": "Der letzte Versuch am {{time}} ist fehlgeschlagen: {{failed}} von {{sites}} Standorten mit Fehler.",
+        "triggerManual": "manuell",
+        "triggerScheduled": "geplant"
+      },
+      "fetchNow": {
+        "button": "Jetzt abrufen",
+        "helper": "Holt sofort die Wetterdaten aller Standorte. Danach berechnet Kamerplanter Frost-Frühwarnung und Bewässerungsbedarf neu.",
+        "reasonLoading": "Der Abrufstatus wird geladen …",
+        "reasonRunning": "Gerade läuft ein Abruf. Warte, bis er fertig ist.",
+        "reasonUnknown": "Ob gerade ein Abruf läuft, lässt sich im Moment nicht prüfen. Aktualisiere den Abrufstatus in ein paar Minuten.",
+        "progressLabel": "Fortschritt des Wetterabrufs",
+        "starting": "Abruf wird gestartet …",
+        "running": "Abruf läuft. Kamerplanter holt die Wetterdaten aller Standorte, das kann ein paar Minuten dauern.",
+        "successTitle": "Abruf abgeschlossen",
+        "successDetail": "{{written}} von {{sites}} Standorten haben neue Wetterdaten, {{forecasts}} Vorhersagetage gespeichert.",
+        "successNoSites": "Es gibt keinen Standort mit GPS-Koordinaten und Wetterquelle, es war also nichts abzurufen.",
+        "successFailedSites": "Standorte mit Fehler: {{failed}}. Kamerplanter versucht sie beim nächsten Abruf erneut.",
+        "failedTitle": "Abruf fehlgeschlagen",
+        "failedDetail": "Kein Standort hat Wetterdaten erhalten ({{failed}} von {{sites}} mit Fehler). Kamerplanter versucht es beim nächsten geplanten Abruf erneut; wann der ist, steht im Abrufstatus.",
+        "failedAborted": "Der Abruf wurde durch einen internen Fehler abgebrochen. Kamerplanter versucht es beim nächsten geplanten Abruf erneut; wann der ist, steht im Abrufstatus.",
+        "originScheduledInstead": "Kurz vor deinem Abruf hat ein geplanter Abruf begonnen. Deshalb lief kein eigener Abruf; das hier ist das Ergebnis des geplanten.",
+        "originAlreadyRunning": "Es lief bereits ein Abruf, deshalb wurde kein weiterer gestartet. Das hier ist sein Ergebnis.",
+        "timedOut": "Der Abruf dauert länger als üblich und läuft im Hintergrund weiter. Das Ergebnis erscheint im Abrufstatus, sobald er fertig ist.",
+        "refusedTitle": "Abruf nicht gestartet",
+        "cooldown": "Nach einem manuellen Abruf musst du 10 Minuten warten. Ein neuer Abruf ist ab {{time}} möglich.",
+        "cooldownUnknown": "Nach einem manuellen Abruf musst du 10 Minuten warten. Versuche es in ein paar Minuten erneut.",
+        "disabled": "Der Wetterabruf ist auf dieser Installation ausgeschaltet (Umgebungsvariable WEATHER_ENABLED). Solange er aus ist, gibt es weder geplante noch manuelle Abrufe.",
+        "unavailable": "Der Abruf kann gerade nicht gestartet werden, weil ein Hintergrunddienst nicht erreichbar ist. Versuche es in ein paar Minuten erneut.",
+        "error": "Der Abruf konnte nicht gestartet werden. Prüfe deine Verbindung und versuche es erneut."
+      }
     },
     "plantDiary": {
       "tabTitle": "Tagebuch",
@@ -5110,7 +5247,7 @@
       "intro": "Ein Plan legt die Kontingente einer Organisation fest: wie viele Mitglieder und Dienstkonten, wie viel Speicher, wie viele Fotos je Pflanze und wie viele KI-Aufrufe am Tag. Jede Organisation hat genau einen Plan; neue Organisationen bekommen den Standard-Plan. Organisationen selbst können ihren Plan nicht wählen – du ordnest ihn auf der Seite der Organisation zu.",
       "valueLegend": "So liest du die Werte: Ein leerer Wert („wie Instanz-Einstellung“) folgt der Umgebungsvariable der Installation. „Unbegrenzt“ und „Budget aus“ stehen für den Wert 0 – er hebt die Grenze auf und bedeutet nie „nichts erlaubt“. Ein niedrigeres Limit entfernt nichts; abgelehnt wird erst die nächste Anlage.",
       "add": "Plan anlegen",
-      "back": "Zurück zu den Plattform-Einstellungen",
+      "back": "Zurück zur Plattform-Verwaltung",
       "emptyTitle": "Noch keine Pläne",
       "emptyDescription": "Lege einen Plan an, um Organisationen andere Kontingente zu geben als die Instanz-Einstellungen.",
       "navCardTitle": "Pläne und Kontingente",
@@ -5243,10 +5380,10 @@
     },
     "tenantImports": {
       "title": "Garten importieren",
-      "back": "Zurück zu den Plattform-Einstellungen",
+      "back": "Zurück zur Plattform-Verwaltung",
       "intro": "Hier spielst du das Archiv eines Garten-Exports als neuen Garten ein — aus dieser oder einer anderen Installation. Der Import führt nie in einen bestehenden Garten zusammen: Jeder Datensatz bekommt eine neue Kennung, und der neue Garten ist erst erreichbar, wenn der letzte Datensatz geschrieben ist.",
-      "rules": "So funktioniert die Übernahme der Mitglieder: Nur wen du unten einem bestehenden Konto zuordnest, wird Mitglied des neuen Gartens — mit der Rolle und den Zusatzberechtigungen, die du festlegst, nie mit denen aus dem Archiv. Nicht zugeordnete Mitglieder entfallen; ihre Einträge (z. B. „angelegt von“) werden anonymisiert.",
-      "resumed": "Du hast dich erneut angemeldet. Wähle das Archiv und die Zuordnung noch einmal aus und starte den Import innerhalb von fünf Minuten — die Bestätigung gilt nur für genau diese Datei.",
+      "rules": "So funktioniert die Übernahme der Mitglieder: Nach der Prüfung zeigt die Vorschau die Mitglieder des Archivs. Nur wen du dort einem bestehenden Konto zuordnest, wird Mitglied des neuen Gartens — mit der Rolle und den Zusatzberechtigungen, die du beim Start bestätigst; die Werte aus dem Archiv sind nur vorausgewählt. Nicht zugeordnete Mitglieder entfallen; ihre Einträge (z. B. „angelegt von“) werden pseudonymisiert.",
+      "resumed": "Du hast dich erneut angemeldet. Wähle das Archiv noch einmal aus und lade es innerhalb von fünf Minuten hoch — die Bestätigung gilt nur für genau diese Datei.",
       "archive": {
         "title": "Archiv",
         "description": "Wähle die ZIP-Datei, die ein Garten-Export erzeugt hat (Format kamerplanter-tenant-export/1). Verändere die Datei nicht: Prüfsummen und Signatur werden beim Import geprüft.",
@@ -5265,42 +5402,42 @@
       },
       "members": {
         "title": "Mitglieder zuordnen",
-        "description": "Trage für jedes Mitglied, das du übernehmen willst, seinen Schlüssel aus dem Archiv ein (Feld user_key in members.jsonl) und die E-Mail-Adresse eines bestehenden, aktiven Kontos dieser Installation. Jedes Konto darf nur einmal vorkommen.",
-        "ownerHint": "Eigentümer des neuen Gartens wird ein zugeordnetes Konto mit der Zusatzberechtigung Verwaltung — ohne ein solches bist du es selbst, bis du die Verantwortung übergibst.",
-        "empty": "Noch keine Zuordnung. Ohne Zuordnung entsteht der Garten ohne die bisherigen Mitglieder.",
-        "rowTitle": "Mitglied {{number}}",
-        "add": "Mitglied zuordnen",
-        "remove": "Zuordnung {{number}} entfernen"
+        "description": "Trage für jedes Mitglied, das du übernehmen willst, die E-Mail-Adresse eines bestehenden, aktiven Kontos dieser Installation ein. Rolle und Zusatzberechtigungen sind aus dem Archiv vorausgewählt; vergeben wird nur, was du beim Start bestätigst. Jedes Konto darf nur einmal vorkommen.",
+        "ownerHint": "Eigentümer des neuen Gartens wird ein zugeordnetes Konto mit der Rolle Leitung und der Zusatzberechtigung Verwaltung — ohne ein solches bist du es selbst, bis du die Verantwortung übergibst.",
+        "empty": "Das Archiv enthält keine Mitglieder. Der Garten entsteht ohne bisherige Mitglieder, Eigentümer wirst du.",
+        "noDisplayName": "Mitglied ohne Anzeigenamen",
+        "previous": "Bisher: {{role}}",
+        "archiveKey": "Schlüssel im Archiv: {{key}}",
+        "mapped": "Wird übernommen",
+        "pseudonymised": "Wird pseudonymisiert"
       },
       "form": {
         "plan": "Plan",
         "planDefault": "Standard-Plan der Installation",
         "planIsDefault": "{{name}} (Standard)",
-        "planHelper": "Die Kontingente dieses Plans (Mitglieder, Speicher, Fotos je Pflanze) muss das Archiv einhalten, sonst lehnt der Server den Import ab.",
+        "planHelper": "Die Mitgliederzahl prüft der Server beim Start, Speicher und Fotos je Pflanze danach im Hintergrund. Passt etwas nicht, entsteht kein Garten, und du kannst mit einem anderen Plan erneut starten.",
         "planLoadFailed": "Die Pläne konnten nicht geladen werden; der Import nutzt dann den Standard-Plan.",
-        "archiveKey": "Schlüssel im Archiv",
-        "archiveKeyHelper": "user_key des Mitglieds aus members.jsonl",
-        "archiveKeyTooLong": "Der Schlüssel ist zu lang (höchstens 256 Zeichen).",
-        "archiveKeyDuplicate": "Dieser Schlüssel ist schon zugeordnet.",
-        "email": "E-Mail-Adresse des Kontos",
-        "emailHelper": "Ein bestehendes, aktives Konto dieser Installation",
+        "emailHelper": "Ein bestehendes, aktives Konto dieser Installation. Leer lassen, wenn das Mitglied nicht übernommen wird — seine Einträge werden dann pseudonymisiert.",
         "emailInvalid": "Gib eine gültige E-Mail-Adresse ein.",
         "role": "Rolle im neuen Garten",
         "managementHelper": "Darf Mitglieder, Einstellungen und den Export des Gartens verwalten.",
         "technicalHelper": "Darf Integrationen wie Home Assistant und Dienstkonten einrichten.",
-        "memberRefused": "Der Server konnte diese Zuordnung nicht auflösen — prüfe Schlüssel, Adresse und Rolle.",
-        "tooManyMembers": "Höchstens {{max}} Mitglieder lassen sich zuordnen."
+        "tooManyMembers": "Höchstens {{max}} Mitglieder lassen sich zuordnen.",
+        "emailFor": "E-Mail für {{name}}",
+        "emailDuplicate": "Dieses Konto ist schon einem anderen Mitglied zugeordnet.",
+        "roleHelper": "Aus dem Archiv vorausgewählt — vergeben wird, was du hier bestätigst.",
+        "memberRefusedAtStart": "Zu dieser Adresse gibt es kein aktives Konto, das Konto ist doppelt zugeordnet oder Rolle bzw. Zusatzberechtigung sind ungültig."
       },
-      "startHint": "Beim Start bestätigst du den Import mit deinem Passwort (oder einem Code bzw. einer erneuten Anmeldung). Der Server prüft das ganze Archiv und die Kontingente, bevor er etwas schreibt.",
+      "uploadHint": "Beim Hochladen bestätigst du dich mit deinem Passwort (oder einem Code bzw. einer erneuten Anmeldung). Der Server prüft das Archiv danach im Hintergrund; noch entsteht kein Garten. Ist die Prüfung fertig, erscheint oben die Vorschau mit Herkunft und Mitgliedern, und du startest den Import von dort.",
+      "upload": "Hochladen und prüfen",
       "start": "Import starten",
-      "dialogTitle": "Garten importieren?",
-      "dialogDescription_one": "Das Archiv „{{file}}“ ({{size}}) wird hochgeladen und als neuer Garten mit {{count}} zugeordneten Mitglied eingespielt. Die Bestätigung gilt nur für genau diese Datei.",
-      "dialogDescription_other": "Das Archiv „{{file}}“ ({{size}}) wird hochgeladen und als neuer Garten mit {{count}} zugeordneten Mitgliedern eingespielt. Die Bestätigung gilt nur für genau diese Datei.",
-      "dialogConfirm": "Importieren",
+      "dialogTitle": "Archiv hochladen?",
+      "dialogDescription": "Das Archiv „{{file}}“ ({{size}}) wird hochgeladen und im Hintergrund geprüft; ein Garten entsteht erst, wenn du den Import danach startest. Deine Bestätigung gilt eine Stunde lang und nur für genau diese Datei.",
+      "dialogConfirm": "Hochladen",
       "uploadProgress": "Hochgeladen: {{percent}} %",
       "uploadProgressLabel": "Fortschritt des Uploads",
-      "verifying": "Der Server prüft das Archiv. Das kann bei großen Archiven einige Minuten dauern.",
-      "accepted": "Import angenommen. Der Fortschritt erscheint oben.",
+      "verifying": "Der Server nimmt das Archiv entgegen. Geprüft wird es danach im Hintergrund; den Stand zeigt die Statuskarte.",
+      "accepted": "Archiv hochgeladen. Es wird jetzt geprüft; die Vorschau erscheint oben.",
       "refusalTitle": "Import abgelehnt — es wurde nichts geschrieben",
       "refusal": {
         "IMPORT_FORMAT_UNSUPPORTED": "Das Archiv hat ein unbekanntes Format, ist beschädigt, stammt von einer neueren Installation oder enthält Datensätze, die nicht zu dem exportierten Garten gehören. Prüfe, ob du die unveränderte ZIP-Datei eines Exports gewählt hast, und aktualisiere diese Installation, falls das Archiv von einer neueren stammt.",
@@ -5308,7 +5445,7 @@
         "IMPORT_UNDECLARED_REFERENCE": "Das Archiv enthält Verweise, die diese Installation nicht kennt. Meist stammt es von einer anderen Programmversion — aktualisiere diese Installation und versuche es erneut.",
         "IMPORT_MISSING_CATALOG_ENTRIES": "Das Archiv verweist auf Katalogeinträge (z. B. Arten oder Sorten), die es in dieser Installation nicht gibt. Lege die unten genannten Einträge an oder importiere den Katalog, dann versuche es erneut.",
         "IMPORT_MEMBER_NOT_FOUND": "Mindestens eine Mitglieder-Zuordnung passt nicht: Der Schlüssel gehört zu keinem Mitglied im Archiv, die E-Mail-Adresse zu keinem aktiven Konto, ein Konto ist doppelt zugeordnet oder die Rolle ist ungültig. Die betroffenen Zeilen sind markiert.",
-        "MEMBER_LIMIT_REACHED": "Der gewählte Plan lässt weniger Mitglieder zu, als du zuordnest (der Eigentümer zählt mit). Wähle einen Plan mit mehr Mitgliedern oder ordne weniger Mitglieder zu.",
+        "MEMBER_LIMIT_REACHED": "Der gewählte Plan lässt weniger Mitglieder zu, als du zuordnest (der Eigentümer zählt mit). Wähle einen Plan mit mehr Mitgliedern oder ordne weniger Mitglieder zu, dann starte erneut.",
         "STORAGE_QUOTA_EXCEEDED": "Die Anhänge im Archiv brauchen mehr Speicher, als der gewählte Plan erlaubt. Wähle einen Plan mit mehr Speicher.",
         "PHOTO_QUOTA_EXCEEDED": "Mindestens eine Pflanze im Archiv hat mehr Galeriefotos, als der gewählte Plan je Pflanze erlaubt. Wähle einen Plan mit einem höheren Fotolimit.",
         "PAYLOAD_TOO_LARGE": "Das Archiv ist größer als die Grenze, die der Server für Importe annimmt ({{limit}} MB, Einstellung TENANT_IMPORT_MAX_UPLOAD_MB). Bitte den Betrieb, die Grenze anzuheben.",
@@ -5316,7 +5453,11 @@
         "tooLargeNoLimit": "Der Server oder ein vorgeschalteter Proxy hat das Archiv als zu groß abgelehnt (HTTP 413). Bitte den Betrieb, die Upload-Grenzen (TENANT_IMPORT_MAX_UPLOAD_MB, STORAGE_MAX_FILE_SIZE_MB und die des Ingress) anzuheben.",
         "UPLOAD_CAPACITY_EXHAUSTED": "Gerade laufen zu viele Uploads gleichzeitig. Versuche es in ein paar Minuten noch einmal.",
         "RATE_LIMIT_EXCEEDED": "Du hast in kurzer Zeit zu viele Importe angefordert. Warte etwas und versuche es dann erneut.",
-        "VALIDATION_ERROR": "Der Server hat den Antrag abgelehnt: Der Plan existiert nicht (mehr), die Zuordnung ist ungültig oder die Installation hat keinen Objektspeicher für das Archiv. Prüfe deine Angaben. (Meldung des Servers: {{message}})",
+        "VALIDATION_ERROR": "Der Server hat den Antrag abgelehnt: Der Plan existiert nicht (mehr), oder die Installation hat keinen Objektspeicher für das Archiv. Prüfe deine Angaben. (Meldung des Servers: {{message}})",
+        "IMPORT_NOT_STARTABLE": "Dieser Import wartet nicht (mehr) auf seinen Start: Er wurde schon gestartet, ist abgeschlossen, oder die Vorprüfung ist abgelaufen und das Archiv gelöscht. Den aktuellen Stand siehst du oben; lade das Archiv bei Bedarf neu hoch.",
+        "IMPORT_CONFIRMATION_REQUIRED": "Deine Bestätigung dieses Archivs fehlt oder ist älter als eine Stunde. Bestätige das Archiv erneut, dann kannst du starten.",
+        "IMPORT_DISPATCH_FAILED": "Der Server konnte den Import gerade nicht an den Hintergrund-Job übergeben. Es wurde nichts angelegt, und der Import wartet wieder auf seinen Start — versuche es in ein paar Minuten erneut.",
+        "IMPORT_STORAGE": "Der Objektspeicher hat das Archiv gerade nicht angenommen. Es wurde nichts übernommen und kein Import angelegt — lade das Archiv in ein paar Minuten erneut hoch.",
         "NETWORK": "Der Upload ist abgebrochen, bevor der Server geantwortet hat (Verbindung getrennt oder Zeitüberschreitung). Prüfe deine Verbindung und versuche es erneut.",
         "UNKNOWN": "Der Import wurde abgelehnt ({{code}}). Meldung des Servers: {{message}}"
       },
@@ -5324,14 +5465,17 @@
         "IMPORT_FORMAT_UNSUPPORTED": "Beim Einlesen stellte sich das Archiv als ungültig heraus (Format, Migrationsstand oder fremde Datensätze). Es wurde nichts übernommen.",
         "IMPORT_CHECKSUM_MISMATCH": "Die Prüfsummen des gespeicherten Archivs stimmten nicht. Es wurde nichts übernommen; lade das Archiv erneut hoch.",
         "IMPORT_UNDECLARED_REFERENCE": "Das Archiv enthielt Verweise, die diese Installation nicht kennt. Es wurde nichts übernommen.",
-        "IMPORT_MISSING_CATALOG_ENTRIES": "Inzwischen fehlen Katalogeinträge, auf die das Archiv verweist (Liste unten). Es wurde nichts übernommen.",
-        "IMPORT_MEMBER_NOT_FOUND": "Ein zugeordnetes Konto war beim Import nicht mehr aktiv oder nicht mehr eindeutig. Es wurde nichts übernommen.",
+        "IMPORT_MISSING_CATALOG_ENTRIES": "Das Archiv verweist auf Katalogeinträge, die es in dieser Installation nicht gibt (Liste unten). Es wurde nichts übernommen; lege die Einträge an und lade das Archiv erneut hoch.",
+        "IMPORT_MEMBER_NOT_FOUND": "Ein zugeordnetes Konto war beim Import nicht mehr aktiv, oder eine Zuordnung nennt einen Schlüssel, der kein Mitglied des Archivs ist (Liste unten). Es wurde nichts übernommen; korrigiere die Zuordnung.",
+        "IMPORT_DOCUMENT_INVALID": "Datensätze des Archivs passen nicht zum Datenmodell dieser Installation, oder die Angaben zum Garten selbst (Name, Kurzname, Beschreibung, Einstellungen) fehlen oder haben den falschen Typ. Unten steht für jeden betroffenen Datensatz Bereich (Collection), Schlüssel und Feld; der abgelehnte Wert wird nicht angezeigt. Es wurde nichts übernommen. Meist wurde das Archiv von Hand verändert oder ist beschädigt; es kann auch aus einer älteren Version stammen oder Daten enthalten, die schon in der Quelle ungültig waren — exportiere den Garten erneut und importiere die unveränderte ZIP-Datei.",
         "MEMBER_LIMIT_REACHED": "Der Plan ließ beim Import weniger Mitglieder zu als zugeordnet. Es wurde nichts übernommen.",
         "STORAGE_QUOTA_EXCEEDED": "Der Plan ließ beim Import weniger Speicher zu, als die Anhänge brauchen. Es wurde nichts übernommen.",
         "PHOTO_QUOTA_EXCEEDED": "Der Plan ließ beim Import weniger Fotos je Pflanze zu, als das Archiv enthält. Es wurde nichts übernommen.",
         "IMPORT_STORAGE": "Das hochgeladene Archiv war im Objektspeicher nicht mehr lesbar. Es wurde nichts übernommen; versuche es erneut.",
-        "IMPORT_ABANDONED": "Der Import hat sich zu lange nicht gemeldet und wurde beendet; was er geschrieben hatte, wurde entfernt.",
+        "IMPORT_ABANDONED": "Der Import wurde beendet, weil sich sechs Stunden lang nichts getan hat — ein laufender Import oder eine Vorprüfung hat sich nicht mehr gemeldet. Was er geschrieben hatte, wurde entfernt, das hochgeladene Archiv gelöscht. Lade das Archiv erneut hoch.",
         "IMPORT_FAILED": "Der Import ist mittendrin gescheitert; alles bereits Geschriebene wurde wieder entfernt. Versuche es erneut oder sieh im Server-Protokoll nach.",
+        "IMPORT_DISPATCH_FAILED": "Der Start konnte nicht an einen Hintergrund-Job übergeben werden. Es wurde nichts angelegt; starte den Import erneut.",
+        "FORBIDDEN": "Wer den Import gestartet hat, ist inzwischen kein aktiver Plattform-Admin mehr. Es wurde nichts angelegt; bestätige das Archiv selbst und starte den Import erneut.",
         "UNKNOWN": "Der Import ist gescheitert ({{code}})."
       },
       "status": {
@@ -5341,13 +5485,17 @@
         "loadFailed": "Der Stand des Imports konnte nicht geladen werden.",
         "progressLabel": "Import läuft",
         "activeInfo": {
-          "pending": "Der Import wartet darauf, dass ein Hintergrund-Job ihn übernimmt.",
-          "validating": "Das Archiv wird noch einmal vollständig geprüft.",
+          "pending": "Das Archiv wartet darauf, dass ein Hintergrund-Job es prüft. Noch entsteht kein Garten.",
+          "validating": "Das Archiv wird vollständig geprüft. Findet sich ein Fehler, endet die Vorprüfung hier, ohne dass etwas angelegt wird.",
+          "queued": "Der Import ist gestartet und wartet darauf, dass ein Hintergrund-Job ihn übernimmt.",
           "running": "Die Datensätze werden geschrieben. Der neue Garten ist erst danach erreichbar."
         },
         "verified": "Signiert von dieser Installation",
         "unverified": "Nicht verifiziert",
         "unverifiedHint": "Das Archiv trägt keine gültige Signatur dieser Installation — es stammt von einer anderen Installation, ist unsigniert oder wurde verändert. Es wird trotzdem importiert; prüfe den neuen Garten danach.",
+        "verificationPending": "Signatur noch nicht geprüft",
+        "verificationSkipped": "Signatur nicht geprüft",
+        "origin": "Herkunft: {{name}} (Kurzname {{slug}})",
         "plan": "Plan: {{plan}}",
         "requestedAt": "Angefordert am {{date}}",
         "completedAt": "abgeschlossen am {{date}}",
@@ -5358,8 +5506,65 @@
         "failedTitle": "Import gescheitert",
         "cleanupPendingTitle": "Import gescheitert — Aufräumen ausstehend",
         "cleanupPendingInfo": "Ein Teil des Gartens ließ sich nicht sofort entfernen. Er bleibt für alle unerreichbar und wird vom stündlichen Aufräum-Job gelöscht.",
+        "lastRunFailedTitle": "Der letzte Start ist gescheitert — es wurde kein Garten angelegt",
+        "lastRunFailedInfo": "Das hochgeladene Archiv ist noch da. Passe Zuordnung oder Plan unten an und starte den Import erneut, ohne das Archiv neu hochzuladen.",
+        "failureEntriesTitle_one": "Betroffener Eintrag:",
+        "failureEntriesTitle_other": "Betroffene Einträge ({{count}}):",
         "reportTitle": "Geschriebene Datensätze je Sammlung",
-        "dismiss": "Ausblenden"
+        "dismiss": "Ausblenden",
+        "phase": "Aktuell: {{phase}}",
+        "expiredTitle": "Vorprüfung abgelaufen",
+        "expiredInfo": "Niemand hat den Import innerhalb von 24 Stunden nach dem Upload gestartet. Das hochgeladene Archiv und die Mitgliederliste sind gelöscht; es ist kein Garten entstanden. Lade das Archiv erneut hoch, wenn du es importieren willst."
+      },
+      "preflight": {
+        "title": "Vorschau und Start",
+        "intro": "Die Prüfung ist abgeschlossen. Noch ist kein Garten angelegt — er entsteht erst, wenn du den Import startest.",
+        "memberCount_one": "Das Archiv enthält {{count}} Mitglied.",
+        "memberCount_other": "Das Archiv enthält {{count}} Mitglieder.",
+        "confirmNeeded": "Die Namen der Mitglieder siehst du erst, wenn du dieses Archiv selbst bestätigt hast. Deine Bestätigung gilt eine Stunde und nur für dich; danach ordnest du die Mitglieder zu und startest den Import.",
+        "confirmOpen": "Archiv bestätigen",
+        "confirmTitle": "Archiv bestätigen",
+        "confirmDescription": "Bestätige das Archiv „{{origin}}“ mit deinem Passwort, einem Code per E-Mail oder einer erneuten Anmeldung. Danach siehst du eine Stunde lang die Mitglieder und kannst den Import starten. Die Bestätigung gilt nur für dich und nur für dieses Archiv.",
+        "confirmExpired": "Deine Bestätigung dieses Archivs ist abgelaufen — sie gilt eine Stunde. Bestätigst du hier mit Passwort oder Code, startet der Import danach mit deinen Angaben.",
+        "confirmLeavesPage": "Meldest du dich zur Bestätigung erneut bei deinem Anmeldedienst an, verlässt du diese Seite: Deine Zuordnung wird nicht gespeichert, der Import startet nicht von selbst, und du gibst die E-Mail-Adressen danach neu ein.",
+        "confirmResumed": "Du hast dich erneut angemeldet. Bestätige jetzt das Archiv. Deine Zuordnung wurde beim Verlassen der Seite nicht gespeichert — gib die E-Mail-Adressen danach neu ein und starte den Import.",
+        "confirmButton": "Bestätigen",
+        "confirmedUntil": "Deine Bestätigung gilt bis {{date}}. Bis dahin startest du den Import ohne neue Bestätigung.",
+        "summary_one": "Übernommen werden {{mapped}} von {{count}} Mitglied, pseudonymisiert {{pseudonymised}}.",
+        "summary_other": "Übernommen werden {{mapped}} von {{count}} Mitgliedern, pseudonymisiert {{pseudonymised}}.",
+        "startHint": "Beim Start prüft der Server deine Bestätigung, die Zuordnung, den Plan und die Mitgliederzahl, danach im Hintergrund Speicher und Fotos. Scheitert etwas, entsteht kein Garten, und du kannst erneut starten.",
+        "refusalTitle": "Start abgelehnt — es wurde kein Garten angelegt",
+        "started": "Import gestartet. Der Fortschritt erscheint oben.",
+        "dismissTitle": "Import ausblenden?",
+        "dismissMessage": "Deine Zuordnung ist noch nicht gestartet und geht beim Ausblenden verloren. Der Import selbst bleibt auf dem Server erhalten.",
+        "dismissConfirm": "Ausblenden"
+      },
+      "list": {
+        "title": "Bisherige Vorprüfungen und Importe",
+        "intro": "Hier steht jedes hochgeladene Archiv mit Herkunft, Ziel-Garten, den beteiligten Admins, Stand und Fehler — die Namen der Archiv-Mitglieder siehst du nur oben in der Vorschau, nach deiner eigenen Bestätigung. Ein vorgeprüftes Archiv bleibt 24 Stunden ab dem Upload startbar, danach wird es gelöscht und der Eintrag steht als abgelaufen da. Jeder Eintrag verschwindet 30 Tage nach seinem Ende. Abgelehnte Uploads (fehlende Rolle, zu groß, Bestätigung fehlgeschlagen) stehen nicht hier, sondern nur im Sicherheitsprotokoll.",
+        "date": "Hochgeladen",
+        "source": "Quelle",
+        "target": "Ziel-Garten",
+        "admins": "Admins",
+        "status": "Stand",
+        "failure": "Fehler",
+        "actions": "Aktionen",
+        "uploadedBy": "Hochgeladen von {{name}}",
+        "startedBy": "Gestartet von {{name}}",
+        "adminUnknown": "unbekanntes Konto",
+        "phase": {
+          "validating": "Phase: Archiv prüfen",
+          "writing": "Phase: Datensätze schreiben",
+          "readings": "Phase: Messwerte"
+        },
+        "lastRun": "Fehler des letzten Starts",
+        "moreEntries_one": "+{{count}} weiterer Eintrag",
+        "moreEntries_other": "+{{count}} weitere Einträge",
+        "open": "Öffnen",
+        "openLabel": "Import vom {{date}} öffnen",
+        "empty": "Noch keine Vorprüfungen oder Importe.",
+        "more": "Ältere Einträge laden",
+        "loadFailed": "Die Liste der Importe konnte nicht geladen werden."
       },
       "navCardTitle": "Garten importieren",
       "navCardDescription": "Spiele das Archiv eines Garten-Exports als neuen Garten ein und ordne die Mitglieder bestehenden Konten zu.",
@@ -6973,7 +7178,9 @@
               "not_found": "nicht gefunden",
               "not_in_site": "gehört zu einem anderen Standort",
               "always_dropped": "Kopplungen an Technik werden nie übernommen",
-              "outside_file": "steht nicht in der Datei und darf hier nicht aufgelöst werden"
+              "outside_file": "steht nicht in der Datei und darf hier nicht aufgelöst werden",
+              "container": "ein Kübel, Zelt, Regal oder eine Topfgruppe trägt keine Bodengefahren",
+              "not_a_bed": "an einem Standort ohne Beettyp steht nur Juglon"
             }
           },
           "mode": "Wie soll die Sicherung eingespielt werden?",
@@ -7667,6 +7874,9 @@
         "ecHelper": "Misst, wie viele gelöste Nährsalze im Boden stecken.",
         "humus": "Humusgehalt",
         "humusHelper": "Anteil organischer Substanz in Prozent.",
+        "substrateReplacedOn": "Substrat erneuert am",
+        "substrateReplacedOnHelper": "Der Tag, an dem du die Erde des Beets ausgetauscht hast (nicht nur aufgefüllt). Bodengefahren wie Kohlhernie, die vor diesem Tag bestätigt wurden, warnen danach nicht mehr – der Erreger ist mit der alten Erde gegangen. Juglon (Walnuss) hebt das Datum nicht auf: Der Baum gibt es über seine Wurzeln auch in die neue Erde ab. Leer lassen, wenn die Erde nie getauscht wurde.",
+        "substrateReplacedOnFuture": "Der Tag darf nicht in der Zukunft liegen.",
         "notes": "Notizen",
         "saved": "Bodenprofil gespeichert.",
         "rotation": {
@@ -7949,6 +8159,7 @@
           "back": "Zurück",
           "submit": "{{count}} Aufgaben erledigen",
           "partial": "{{done}} erledigt, {{failed}} konnten nicht erledigt werden.",
+          "undoPartial": "{{done}} wieder geöffnet, {{failed}} konnten nicht rückgängig gemacht werden.",
           "findFailed": "Einige Beete konnten nicht gelesen werden; die Aufgaben der übrigen sind aufgelistet.",
           "findFailedAll": "Die Aufgaben konnten nicht gelesen werden. Versuche es gleich noch einmal.",
           "findFailedNone": "Auf den lesbaren Beeten gibt es keine offenen Aufgaben dieser Art ({{category}}); einige Beete konnten nicht gelesen werden.",
@@ -8312,9 +8523,32 @@
           },
           "pestRisk": "Hohes Schädlingsrisiko mit der Familie {{family}}, die hier kürzlich stand.",
           "pestRiskUnnamed": "Hohes Schädlingsrisiko mit einer Familie, die hier kürzlich stand.",
-          "replantAfterDisease": "Die Pflanze, die du hier ersetzt, ist in diesem Jahr an einer Krankheit eingegangen. Sitzt der Erreger im Boden, kann die neue Pflanze derselben Familie genauso ausfallen. Tausche die Erde oder wähle eine andere Familie. Willst du trotzdem dieselbe Familie pflanzen, hinterlege kurz den Grund.",
-          "replantAfterPest": "Die Pflanze, die du hier ersetzt, ist in diesem Jahr an Schädlingen eingegangen. Leben die Schädlinge im Boden, kann die neue Pflanze derselben Familie genauso ausfallen. Tausche die Erde oder wähle eine andere Familie. Willst du trotzdem dieselbe Familie pflanzen, hinterlege kurz den Grund.",
-          "replantCauseUnknown": "Hinweis: Die Pflanze, die du hier ersetzt, ist in diesem Jahr eingegangen; die Ursache ist nicht erfasst. Lag es am Boden, kann die neue Pflanze derselben Familie genauso ausfallen. Du kannst trotzdem pflanzen; im Zweifel hilft frische Erde oder eine andere Familie.",
+          "replantAfterDisease": "Die Pflanze, die du hier ersetzt, ist in dieser Saison an einer Krankheit eingegangen. Sitzt der Erreger im Boden, kann die neue Pflanze derselben Familie genauso ausfallen. Tausche die Erde oder wähle eine andere Familie. Willst du trotzdem dieselbe Familie pflanzen, hinterlege kurz den Grund.",
+          "replantAfterPest": "Die Pflanze, die du hier ersetzt, ist in dieser Saison an Schädlingen eingegangen. Leben die Schädlinge im Boden, kann die neue Pflanze derselben Familie genauso ausfallen. Tausche die Erde oder wähle eine andere Familie. Willst du trotzdem dieselbe Familie pflanzen, hinterlege kurz den Grund.",
+          "replantCauseUnknown": "Hinweis: Die Pflanze, die du hier ersetzt, ist in dieser Saison eingegangen; die Ursache ist nicht erfasst. Lag es am Boden, kann die neue Pflanze derselben Familie genauso ausfallen. Du kannst trotzdem pflanzen; im Zweifel hilft frische Erde oder eine andere Familie.",
+          "replantFoliarDisease": "Hinweis: Die Pflanze, die du hier ersetzt, ist an einer Blattkrankheit eingegangen. Der Erreger sitzt in ihren Blättern, nicht im Boden. Nimm ihre Reste aus dem Beet und gib sie nicht auf den Gartenkompost – nur eine heiße Rotte tötet ihn sicher ab. Du kannst ohne Grund pflanzen.",
+          "replantSoilBorneDisease": "Die Pflanze, die du hier ersetzt, ist an einer Krankheit aus dem Boden eingegangen, ohne dass der Erreger bestätigt ist. Die neue Pflanze derselben Familie kann genauso ausfallen. Tausche die Erde oder wähle eine andere Familie. Willst du trotzdem dieselbe Familie pflanzen, hinterlege kurz den Grund.",
+          "replantSoilBornePest": "Die Pflanze, die du hier ersetzt, ist an Schädlingen im Boden eingegangen (zum Beispiel an den Wurzeln), ohne dass der Erreger bestätigt ist. Die neue Pflanze derselben Familie kann genauso ausfallen. Tausche die Erde oder wähle eine andere Familie. Willst du trotzdem dieselbe Familie pflanzen, hinterlege kurz den Grund.",
+          "notApplicableSoilStill": "Die Fruchtfolge-Prüfung ist für dieses Beet aus. Bodengefahren gelten trotzdem, denn sie hängen am Boden, nicht an der Fruchtfolge:",
+          "soilHazard": {
+            "unnamed": "Ein Bodenerreger",
+            "hostUnnamed": "diese Pflanze",
+            "whereBed": "In diesem Beet",
+            "whereAbove": "An „{{name}}“ oberhalb dieses Beets",
+            "host": {
+              "family": "Familie {{name}}",
+              "genus": "Gattung {{name}}",
+              "species": "Art {{name}}"
+            },
+            "pause": "{{where}} wurde am {{confirmed}} {{hazard}} bestätigt, und diese Pflanze ist ein Wirt ({{host}}). Der Erreger überdauert im Boden: Fachquellen empfehlen, Wirtspflanzen bis {{year}} nicht in dieses Beet zu setzen. Wähle besser ein anderes Beet oder erneuere das Substrat. Willst du trotzdem pflanzen, hinterlege kurz den Grund.",
+            "noEvidencedPause": "{{where}} wurde am {{confirmed}} {{hazard}} bestätigt, und diese Pflanze ist ein Wirt ({{host}}). Wie lange du mit Wirtspflanzen pausieren solltest, ist nicht sicher belegt – der Erreger kann lange im Boden überdauern. Wähle besser ein anderes Beet oder erneuere das Substrat. Willst du trotzdem pflanzen, hinterlege kurz den Grund.",
+            "residualUntil": "Hinweis: {{where}} wurde am {{confirmed}} {{hazard}} bestätigt; diese Pflanze ist ein Wirt ({{host}}). Die empfohlene Anbaupause ist vorbei. Belegt ist, dass der Erreger mindestens bis {{year}} im Boden überdauern kann; danach meldet Kamerplanter ihn nicht mehr. Achte auf erste Anzeichen. Du kannst ohne Grund pflanzen.",
+            "residualOpen": "Hinweis: {{where}} wurde am {{confirmed}} {{hazard}} bestätigt; diese Pflanze ist ein Wirt ({{host}}). Die empfohlene Anbaupause ist vorbei. Wie lange der Erreger im Boden überdauert, ist nicht belegt – das Restrisiko bleibt, bis die Leitung die Bodengefahr am Beet entfernt. Du kannst ohne Grund pflanzen.",
+            "soft": "Hinweis: {{where}} wurde am {{confirmed}} {{hazard}} bestätigt. Dieser Erreger befällt fast alle Gemüsearten, auch diese ({{host}}). Eine Warnung träfe deshalb fast jedes Beet – achte stattdessen auf kranke Pflanzen und entferne sie früh. Du kannst ohne Grund pflanzen.",
+            "uncertainHost": "Hinweis: {{where}} wurde am {{confirmed}} {{hazard}} bestätigt. Ob er diese Pflanze ({{host}}) befällt, ist nicht sicher belegt. Achte auf erste Anzeichen. Du kannst ohne Grund pflanzen.",
+            "jugloneWarning": "{{where}} wurde am {{confirmed}} {{hazard}} eingetragen, und diese Pflanze reagiert empfindlich darauf ({{host}}). Juglon kommt aus den Wurzeln und dem Laub des Walnussbaums und gelangt immer wieder in den Boden – auch in frische Erde. Die Warnung bleibt, bis die Leitung den Eintrag entfernt. Wähle besser ein anderes Beet oder einen Platz außerhalb der Reichweite des Baums. Willst du trotzdem pflanzen, hinterlege kurz den Grund.",
+            "jugloneUncertainHost": "Hinweis: {{where}} wurde am {{confirmed}} {{hazard}} eingetragen. Ob diese Pflanze ({{host}}) empfindlich auf Juglon aus den Wurzeln des Walnussbaums reagiert, ist nicht sicher belegt. Achte auf erste Anzeichen wie welkende Blätter. Du kannst ohne Grund pflanzen."
+          },
           "noFamily": "Für diese Art ist keine Familie hinterlegt. Die Fruchtfolge lässt sich nicht prüfen.",
           "noHistory": "Für dieses Beet ist keine Vorgeschichte erfasst. Die Fruchtfolge lässt sich nicht prüfen.",
           "incompatibleNeighbour": "Ungünstiger Nachbar im Beet: {{name}}.",
@@ -8544,7 +8778,72 @@
           "dataError_other": "{{count}} Kurztagpflanzen stehen in der Blüte, ihre Phasenprofile nennen aber {{groups}}. Das liegt über ihrer kritischen Tageslänge, und Kurztagpflanzen blühen nur bei kurzen Tagen. Wahrscheinlich ist die Lichtdauer im Phasenprofil oder der Photoperioden-Typ der Art falsch eingetragen. Prüfe beides. Bei einer Autoflower-Sorte (tagneutral) kann der Wert stimmen. Beim Vergleich der Lichtdauern zählen die Pflanzen nicht mit."
         }
       },
-      "siteLoadFailed": "Die Standortdaten konnten nicht geladen werden. Bis dahin gelten die Vorgaben für einen Garten – bei einem Innenraum stimmen Wetter-, Frosthinweise und Raster dann nicht."
+      "siteLoadFailed": "Die Standortdaten konnten nicht geladen werden. Bis dahin gelten die Vorgaben für einen Garten – bei einem Innenraum stimmen Wetter-, Frosthinweise und Raster dann nicht.",
+      "soilHazards": {
+        "title": "Bodengefahren",
+        "intro": "Ein bestätigter Bodenerreger bleibt über Jahre im Boden – unabhängig davon, was gerade im Beet steht. Hier siehst du, welche Pflanzen er gefährdet.",
+        "introArea": "An einer Fläche, die kein Beet ist – Garten, Zone, Obstwiese oder Gewächshausboden –, trägst du Juglon ein: Ein Walnussbaum gibt den Stoff über Wurzeln und Laub in den Boden ab. Der Eintrag gilt auch für alle Beete auf dieser Fläche, der Pflanzdialog dort warnt dann für empfindliche Pflanzen wie Tomate oder Kartoffel.",
+        "emptyArea": "Für diese Fläche ist keine Bodengefahr eingetragen.",
+        "hazardHelperArea": "An einer Fläche, die kein Beet ist, gibt es nur Juglon (Walnussbaum). Bodenerreger trägst du am Beet ein.",
+        "empty": "Für dieses Beet ist keine Bodengefahr eingetragen.",
+        "unavailable": {
+          "container": "In einem Kübel, Zelt, Regal oder einer Topfgruppe tauschst du das Substrat aus – deshalb gibt es hier keine Bodengefahren.",
+          "hydroponic": "Hydrokultur hat keinen Boden und deshalb keine Bodengefahren. Nach einem bodenbürtigen Ausfall reinigst und desinfizierst du das System."
+        },
+        "confirmed": "Bestätigt am {{date}} · {{source}}",
+        "hosts": "Gefährdete Pflanzen",
+        "nonHosts": "Als nicht betroffen genannt",
+        "soft": "Der Erreger befällt fast jedes Gemüse – er wird deshalb nur als Hinweis geführt.",
+        "evidenceNote": "„belegt“ heißt: drei unabhängige Quellen stimmen überein. Was schwächer belegt ist – ob als gefährdet oder als nicht betroffen genannt –, siehst du hier nur zur Information.",
+        "evidence": {
+          "evidenced": "belegt",
+          "insufficient": "nicht ausreichend belegt",
+          "contradictory": "widersprüchlich",
+          "not_found": "nicht belegt"
+        },
+        "level": {
+          "family": "Familie",
+          "genus": "Gattung",
+          "species": "Art"
+        },
+        "add": "Bodengefahr eintragen",
+        "remove": "Bodengefahr {{hazard}} entfernen",
+        "removeTitle": "Bodengefahr entfernen?",
+        "removeMessage": "{{hazard}} wird aus „{{bed}}“ entfernt. Entferne sie nur, wenn der Befall nicht mehr besteht oder falsch eingetragen wurde. Das Änderungsprotokoll des Gartenplans hält fest, dass du sie entfernt hast, mit Datum und dem Bestätigungsdatum der Gefahr.",
+        "removeConfirm": "Entfernen",
+        "removed": "{{hazard}} wurde entfernt.",
+        "recorded": "{{hazard}} ist jetzt als Bodengefahr eingetragen.",
+        "dialogTitle": "Bodengefahr für „{{name}}“ eintragen",
+        "dialogIntro": "Trage nur einen bestätigten Befall ein – durch einen Laborbefund, eine Pflanzenschutz-Beratung oder ein eindeutiges Schadbild.",
+        "hazard": "Bodengefahr",
+        "hazardHelper": "Welcher Erreger wurde im Beet bestätigt?",
+        "hazardMissing": "Wähle die Bodengefahr aus.",
+        "confirmedAt": "Bestätigt am",
+        "confirmedAtHelper": "Der Tag, an dem der Befall bestätigt wurde.",
+        "confirmedAtJuglone": "Bei Juglon: Ist der Walnussbaum gefällt, das Datum der Fällung; steht er noch, der Tag, an dem du es festgestellt hast.",
+        "confirmedAtInvalid": "Gib ein Datum zwischen 1900 und heute an.",
+        "source": "Bestätigt durch",
+        "sourceHelper": "Wie wurde der Befall bestätigt? Es wird keine Person gespeichert.",
+        "sourceMissing": "Wähle aus, wie der Befall bestätigt wurde.",
+        "save": "Eintragen",
+        "refusal": {
+          "container": "Ein Kübel, Zelt, Regal oder eine Topfgruppe hat keine Bodengefahren.",
+          "not_a_bed": "An einer Fläche, die kein Beet ist, kannst du nur Juglon eintragen. Bodenerreger trägst du am Beet ein.",
+          "hydroponic": "Ein Hydrokultur-Standort hat keinen Boden und deshalb keine Bodengefahren.",
+          "confirmed_in_future": "Das Datum liegt in der Zukunft. Gib den Tag der Bestätigung an.",
+          "confirmed_too_early": "Das Datum liegt vor 1900. Gib den Tag der Bestätigung an."
+        },
+        "followUp": {
+          "offerTitle": "Bodengefahr ins Beet übernehmen?",
+          "offerMessage": "{{plant}} ist an {{hazard}} eingegangen, bestätigt durch {{source}}. Soll das Beet diese Bodengefahr ab dem {{date}} tragen? Die Gefahr gilt dann über Jahre – unabhängig davon, was später dort wächst.",
+          "offerConfirm": "Ins Beet übernehmen",
+          "accepted": "{{hazard}} ist jetzt als Bodengefahr des Beets eingetragen.",
+          "cleanTitle": "System reinigen und desinfizieren",
+          "cleanMessage": "{{plant}} ist an einer bodenbürtigen Ursache eingegangen. In Hydrokultur gibt es keine Bodengefahr – reinige und desinfiziere das System, bevor du nachpflanzt.",
+          "cleanOk": "Verstanden"
+        },
+        "unchanged": "{{hazard}} ist schon mit einem späteren oder demselben Bestätigungsdatum eingetragen – es wurde nichts geändert. Ein früheres Datum ersetzt es nicht; entfernen kann den Eintrag nur die Leitung."
+      }
     },
     "rotationMatrix": {
       "title": "Fruchtfolge-Matrix",
@@ -8628,6 +8927,649 @@
     "runs": {
       "plantCount": "Pflanzen",
       "standalonePlants": "Einzelpflanzen (ohne Durchlauf)"
+    },
+    "settings": {
+      "title": "Einstellungen",
+      "navLabel": "Einstellungsgruppen",
+      "backToGroups": "Zurück zur Übersicht der Einstellungen",
+      "operatorHeading": "Betrieb",
+      "integrationsInstallationHint": "Die Verbindung zu Home Assistant, den Pl@ntNet-Schlüssel und die Erkennung für die ganze Installation stellst du in der Gruppe",
+      "groups": {
+        "account": {
+          "title": "Profil & Konto",
+          "description": "Dein Name, Sprache und Zeitzone, deine E-Mail-Adresse und das Löschen deines Kontos."
+        },
+        "display": {
+          "title": "Anzeige & Verhalten",
+          "description": "Erfahrungsstufe, Kiosk-Modus, sichtbare Module und dein Dashboard."
+        },
+        "notifications": {
+          "title": "Benachrichtigungen",
+          "description": "Über welche Kanäle und wann Kamerplanter dich benachrichtigt."
+        },
+        "security": {
+          "title": "Sicherheit & Zugang",
+          "description": "Passwort und Anmeldemethoden, aktive Sitzungen, Geräte und API-Schlüssel."
+        },
+        "integrations": {
+          "title": "Integrationen",
+          "description": "Smart-Home-Funktionen und was Kamerplanter an Home Assistant meldet."
+        },
+        "installation": {
+          "title": "Installation",
+          "description": "Gilt für die ganze Installation und alle Nutzer: Speicher, Wetterdienste, Home-Assistant-Verbindung, Pl@ntNet und Erkennung."
+        }
+      },
+      "sections": {
+        "profile": "Profil",
+        "account": "Konto",
+        "experience": "Erfahrungsstufe",
+        "kiosk": "Kiosk-Modus",
+        "modules": "Module & Funktionen",
+        "dashboard": "Dashboard",
+        "notifications": "Benachrichtigungskanäle",
+        "security": "Passwort & Anmeldemethoden",
+        "sessions": "Sitzungen",
+        "apikeys": "API-Schlüssel",
+        "connect": "App verbinden",
+        "ha": "Smart Home",
+        "haPublish": "HA-Veröffentlichung",
+        "storage": "Speicher",
+        "weatherProviders": "Wetterdienste",
+        "haConnection": "Home-Assistant-Verbindung",
+        "plantIdentification": "Pflanzenbestimmung (Pl@ntNet)",
+        "recognition": "Pflanzen- und Schädlingserkennung"
+      }
+    }
+  },
+  "dashboard": {
+    "manageWidgets": "Widgets verwalten",
+    "coachmark": "Du kannst dein Dashboard anpassen: Widgets hinzufügen, anordnen und in der Größe ändern — über „Bearbeiten“ oder in den Einstellungen.",
+    "loading": {
+      "announcement": "Dashboard wird geladen..."
+    },
+    "empty": {
+      "title": "Dein Dashboard ist leer",
+      "hint": "Füge Widgets aus dem Katalog hinzu, um deine Startseite zu gestalten.",
+      "chooseWidgets": "Widgets auswählen",
+      "restoreDefault": "Standard wiederherstellen"
+    },
+    "widgetError": {
+      "title": "Widget konnte nicht geladen werden",
+      "hint": "Beim Laden dieses Widgets ist ein Fehler aufgetreten."
+    },
+    "manage": "Widgets verwalten",
+    "gate": {
+      "moduleHidden": "Modul ausgeblendet",
+      "lightMode": "Im Light-Modus nicht verfügbar",
+      "aiDisabled": "KI-Funktion — erst nach Registrierung verfügbar"
+    },
+    "categories": {
+      "essentials": "Wesentliches",
+      "insights": "Einblicke",
+      "cultivation": "Anbau",
+      "monitoring": "Monitoring"
+    },
+    "edit": {
+      "enter": "Bearbeiten",
+      "moveUp": "Nach oben",
+      "moveDown": "Nach unten",
+      "moveUpOf": "{{widget}} nach oben verschieben",
+      "moveDownOf": "{{widget}} nach unten verschieben",
+      "movedUp": "{{widget}} nach oben verschoben",
+      "movedDown": "{{widget}} nach unten verschoben",
+      "removed": "{{widget}} entfernt",
+      "grew": "{{widget}} vergrößert",
+      "shrank": "{{widget}} verkleinert",
+      "grow": "Größer",
+      "shrink": "Kleiner",
+      "growOf": "{{widget}} vergrößern",
+      "shrinkOf": "{{widget}} verkleinern",
+      "configureOf": "{{widget}} konfigurieren",
+      "configure": "Konfigurieren",
+      "remove": "Entfernen",
+      "widgetMenu": "Menü für {{widget}}",
+      "breakpointSwitcher": "Breakpoint auswählen",
+      "desktop": "Desktop",
+      "tablet": "Tablet",
+      "mobile": "Mobil",
+      "applyToAll": "Aktuelle Anordnung für alle Breakpoints übernehmen",
+      "applyToAllShort": "Für alle übernehmen",
+      "phoneHint": "Reihenfolge und Größe deiner Widgets änderst du auf dem Smartphone in den Einstellungen – über „Widgets verwalten“ (Zahnrad-Symbol). Das Anordnen per Ziehen gibt es ab 600 px Bildschirmbreite.",
+      "pausedOnPhone": "Auf diesem schmalen Bildschirm kannst du das Dashboard nicht bearbeiten. Deine Änderungen sind noch nicht gespeichert: Speichere oder verwirf sie – oder mach das Fenster breiter, um weiterzuarbeiten.",
+      "saveFailed": "Dein Layout konnte nicht gespeichert werden. Deine Änderungen sind noch da: Versuch es noch einmal oder verwirf sie mit „Abbrechen“."
+    },
+    "config": {
+      "title": "{{widget}} konfigurieren",
+      "noOptions": "Keine Einstellungen verfügbar",
+      "fields": {
+        "location": "Standort",
+        "timeframe_days": "Zeitraum (Tage)"
+      }
+    },
+    "settings": {
+      "title": "Dashboard-Widgets",
+      "subtitle": "Wähle aus, welche Widgets auf deiner Startseite erscheinen, ordne sie an und passe ihre Größe an.",
+      "reset": "Auf Standard zurücksetzen",
+      "arrange": "Anordnen & Größe",
+      "noActive": "Keine aktiven Widgets. Aktiviere unten Widgets aus dem Katalog.",
+      "inactiveModuleHidden": "inaktiv (Modul ausgeblendet)"
+    },
+    "events": {
+      "none": "In den nächsten 7 Tagen steht nichts an.",
+      "untitled": "Unbenannte Aufgabe"
+    },
+    "plantGrid": {
+      "unnamed": "Unbenannte Pflanze",
+      "empty": "Noch keine aktiven Pflanzen.",
+      "noMatches": "Keine Pflanzen entsprechen den Filtern.",
+      "format": {
+        "label": "Kartenformat",
+        "detailed": "Detailliert",
+        "compact": "Kompakt"
+      },
+      "filters": {
+        "phase": "Phase",
+        "location": "Standort",
+        "task": "Aufgaben"
+      },
+      "filterValues": {
+        "noPhase": "Ohne Phase",
+        "noLocation": "Ohne Standort",
+        "hasTask": "Mit offener Aufgabe",
+        "noTask": "Ohne offene Aufgabe"
+      },
+      "card": {
+        "phase": "Phase",
+        "nextDue": "Fällig: {{date}}",
+        "openTask": "Offene Aufgabe",
+        "openTaskAria": "hat eine offene Aufgabe",
+        "reference": "Nr. {{id}}"
+      }
+    },
+    "nav": {
+      "openWidget": "{{widget}} öffnen",
+      "openListNamed": "{{widget}}-Liste öffnen",
+      "openTask": "Aufgabe öffnen: {{task}}",
+      "openPlant": "Pflanze öffnen: {{plant}}",
+      "openSpecies": "Art öffnen: {{species}}",
+      "openLocation": "Standort öffnen: {{location}}",
+      "openPhase": "Phase öffnen: {{phase}}"
+    },
+    "widgets": {
+      "comingSoon": "In Vorbereitung",
+      "quick_actions": {
+        "label": "Schnellzugriff",
+        "description": "Direkte Kacheln zu häufig genutzten Bereichen."
+      },
+      "active_plants_summary": {
+        "label": "Aktive Pflanzen",
+        "description": "Überblick über deine aktiven Pflanzen.",
+        "metrics": {
+          "plants_total": "Pflanzen gesamt",
+          "plants_active": "Aktiv"
+        }
+      },
+      "tasks_today": {
+        "label": "Aufgaben heute",
+        "description": "Heute fällige und überfällige Aufgaben.",
+        "metrics": {
+          "open_tasks_today": "Heute fällig",
+          "overdue_tasks": "Überfällig"
+        }
+      },
+      "care_reminders": {
+        "label": "Pflegeerinnerungen",
+        "description": "Anstehende Pflegeerinnerungen.",
+        "metrics": {
+          "care_reminders_due": "Erinnerungen fällig"
+        }
+      },
+      "daily_tip": {
+        "label": "Tipp des Tages",
+        "description": "Täglicher KI-Pflegetipp für deine Pflanzen."
+      },
+      "weather_forecast": {
+        "label": "Wettervorhersage",
+        "description": "Wetter für deine Outdoor-Standorte.",
+        "emptyHint": "Wetterdaten erscheinen hier, sobald du für einen Outdoor- oder Gewächshaus-Standort eine Wetterquelle eingerichtet hast.",
+        "configureCta": "Standorte öffnen",
+        "loadError": "Die Wettervorhersage konnte gerade nicht geladen werden. Versuch es später noch einmal – deine übrigen Kennzahlen sind davon nicht betroffen.",
+        "siteHeader": "Standort: {{name}}",
+        "tempRange": "min {{min}} °C / max {{max}} °C",
+        "frostTitle": "Frost erwartet",
+        "frostDetail": "Für den {{date}} wird Frost erwartet – Tiefstwerte um {{temp}} °C.",
+        "frostExplainer": "Frost (Temperaturen um oder unter 0 °C) kann frostempfindliche Pflanzen im Freien schädigen. Schütze oder räume sie rechtzeitig ein.",
+        "rain": "{{value}} mm Regen",
+        "rainMeasured": "gemessen",
+        "rainForecast": "Prognose",
+        "rainMeasuredHint": "Gemessen von deinem Regenmesser in Home Assistant."
+      },
+      "onboarding_progress": {
+        "label": "Einrichtungsfortschritt",
+        "description": "Dein Fortschritt bei der Ersteinrichtung."
+      },
+      "winter_protection": {
+        "label": "Winterschutz",
+        "description": "Winterhärte-Ampel deiner Pflanzen."
+      },
+      "ipm_alerts": {
+        "label": "Pflanzenschutz-Warnungen",
+        "description": "Aktuelle Schädlings- und Krankheitswarnungen."
+      },
+      "harvest_forecast": {
+        "label": "Ernteprognose",
+        "description": "Voraussichtliche Erntetermine."
+      },
+      "next_calendar_events": {
+        "label": "Nächste Termine",
+        "description": "Deine nächsten Kalendereinträge."
+      },
+      "community_activity": {
+        "label": "Community-Aktivität",
+        "description": "Aktivitäten aus deinen Gemeinschaftsgärten."
+      },
+      "tank_status": {
+        "label": "Tankstatus",
+        "description": "Füllstände deiner Nährlösungstanks.",
+        "metrics": {
+          "tanks_low": "Tanks niedrig"
+        }
+      },
+      "phase_timeline": {
+        "label": "Phasen-Zeitleiste",
+        "description": "Wachstumsphasen deiner Pflanzen im Zeitverlauf."
+      },
+      "plant_grid": {
+        "label": "Pflanzenübersicht",
+        "description": "Kachelübersicht all deiner Pflanzen."
+      }
+    }
+  },
+  "storageSettings": {
+    "title": "Speicher",
+    "intro": "Lege fest, wo Kamerplanter Binärdaten (Fotos, Importe, Exporte) ablegt. Die Auswahl gilt für die gesamte Instanz und wirkt sofort nach dem Speichern.",
+    "targetRegion": "Datenspeicherort (DSGVO §6.5): {{region}}",
+    "targetRegionHelp": "Der geografische Ort, an dem Dateien gespeichert werden. Laut DSGVO §6.5 muss dieser dem Nutzer transparent gemacht werden.",
+    "regionLocal": "Lokales Volume im Cluster",
+    "regionUnknown": "nicht angegeben",
+    "backendLabel": "Speicher-Backend",
+    "backendDesc": "Wähle, wie Dateien gespeichert werden. Lokales Dateisystem ist einfach einzurichten; S3-kompatibel eignet sich für skalierbare oder externe Objektspeicher (AWS S3, MinIO, Backblaze B2 usw.).",
+    "backendLocalFs": "Lokales Dateisystem",
+    "backendLocalFsDesc": "Dateien werden direkt auf einem Datenträger im Cluster gespeichert. Geeignet für Einzelinstallationen.",
+    "backendS3": "S3-kompatibel (AWS S3, MinIO, Backblaze B2 …)",
+    "backendS3Desc": "Dateien werden in einem Objektspeicher abgelegt. Skalierbar und für verteilte Installationen empfohlen.",
+    "localFsRoot": "Speicherpfad",
+    "localFsRootHelper": "Absoluter Pfad zum Verzeichnis im Container, in das Dateien geschrieben werden (z. B. /data/attachments). Das Verzeichnis muss vorhanden und vom Backend-Prozess beschreibbar sein.",
+    "localFsPublicBaseUrl": "Öffentliche Basis-URL",
+    "localFsPublicBaseUrlHelper": "Optionale URL, unter der die gespeicherten Dateien öffentlich erreichbar sind (z. B. https://media.meine-domain.de). Leer lassen, wenn Dateien ausschließlich über das Backend ausgeliefert werden sollen.",
+    "s3SectionBasic": "Verbindung",
+    "s3SectionBasicDesc": "Endpunkt, Region und Bucket identifizieren eindeutig, wo Dateien abgelegt werden.",
+    "s3SectionAdvanced": "Erweiterte Optionen",
+    "s3SectionAdvancedDesc": "Pfad-Stil und TLS sind in den meisten Cloud-Umgebungen standardmäßig korrekt vorkonfiguriert. Nur anpassen, wenn dein Anbieter es ausdrücklich verlangt.",
+    "s3EndpointUrl": "Endpunkt-URL",
+    "s3EndpointUrlHelper": "Die API-URL des S3-Dienstes, z. B. https://s3.eu-central-1.amazonaws.com (AWS) oder https://play.min.io (MinIO). Für AWS S3 kann dieses Feld leer bleiben.",
+    "s3Region": "Region",
+    "s3RegionHelper": "Pflichtfeld — auch bei MinIO erforderlich. Beispiel: eu-central-1 (AWS Frankfurt) oder us-east-1. Bestimmt den Datenspeicherort (DSGVO-Relevanz).",
+    "s3Bucket": "Bucket-Name",
+    "s3BucketHelper": "Name des Buckets, in dem Kamerplanter Dateien ablegt. Der Bucket muss bereits existieren und dem konfigurierten Zugang zugänglich sein.",
+    "s3KmsKeyId": "KMS-Schlüssel-ID (optional)",
+    "s3KmsKeyIdHelper": "Amazon Resource Name (ARN) oder Alias eines AWS KMS Customer Managed Key für serverseitige Verschlüsselung (SSE-KMS). Leer lassen, um die Standard-Verschlüsselung des Anbieters zu verwenden (empfohlen für den Start).",
+    "s3UsePathStyleLabel": "Path-Style-URLs verwenden",
+    "s3UsePathStyleHelper": "Path-Style: Bucket-Name ist Teil des URL-Pfads (https://endpoint/bucket/objekt). Virtueller Hosting-Stil (Standard bei AWS S3): Bucket ist Subdomain (https://bucket.endpoint/objekt). Path-Style ist für MinIO und die meisten Nicht-AWS-Anbieter erforderlich.",
+    "s3ForceTlsLabel": "TLS erzwingen",
+    "s3ForceTlsHelper": "Verweigert unverschlüsselte HTTP-Verbindungen zum Speicher. Sollte in Produktionsumgebungen immer aktiviert sein. Nur für lokale Entwicklung mit selbst-signiertem Zertifikat deaktivieren.",
+    "credentialsSectionTitle": "Zugangsdaten",
+    "credentialsSectionDesc": "S3 Access Key ID und Secret Access Key werden aus Sicherheitsgründen nicht in dieser Oberfläche eingegeben oder gespeichert. Sie müssen als Umgebungsvariablen (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY) oder über den External Secrets Operator bereitgestellt werden.",
+    "credentialsConfigured": "Beide Zugangsdaten (Access Key ID und Secret) sind über die Umgebung konfiguriert. Die Verbindung kann getestet werden.",
+    "credentialsMissing": "Keine S3-Zugangsdaten gefunden. Bitte AWS_ACCESS_KEY_ID und AWS_SECRET_ACCESS_KEY als Umgebungsvariablen oder über den External Secrets Operator bereitstellen.",
+    "credentialsWhyNotHere": "Warum gibt es hier kein Passwortfeld?",
+    "credentialsWhyNotHereExplain": "Secrets in der Datenbank zu speichern birgt Sicherheitsrisiken (Leaks via API, Backups, Logs). Kamerplanter liest Zugangsdaten ausschließlich aus der Umgebung, wo sie durch den Cluster-Secrets-Manager geschützt sind.",
+    "sourceDb": "Hier konfiguriert",
+    "sourceEnv": "Aus Umgebung",
+    "testButton": "Verbindung testen",
+    "testingButton": "Teste…",
+    "saveButton": "Speichern",
+    "saveSuccess": "Speicher-Einstellungen gespeichert.",
+    "saveError": "Speicher-Einstellungen konnten nicht gespeichert werden.",
+    "testError": "Verbindungstest konnte nicht ausgeführt werden.",
+    "testResultSuccess": "Verbindung erfolgreich",
+    "testResultFailed": "Verbindung fehlgeschlagen",
+    "loadError": "Speicher-Einstellungen konnten nicht geladen werden."
+  },
+  "print": {
+    "downloadPdf": "Als PDF herunterladen",
+    "printing": "PDF wird erstellt...",
+    "success": "PDF wurde erfolgreich heruntergeladen",
+    "error": "PDF konnte nicht erstellt werden. Bitte versuche es erneut.",
+    "nutrientPlan": "Nährstoffplan als PDF herunterladen",
+    "careChecklist": "Pflege-Checkliste als PDF herunterladen",
+    "plantLabels": "Pflanzen-Infokarten",
+    "plantLabelsTitle": "Pflanzen-Infokarten drucken",
+    "plantLabelsIntro": "Erstellt druckfertige PDF-Karten für deine Pflanzen. Jede Karte enthält einen QR-Code, mit dem du die Pflanze direkt in der App öffnen kannst – praktisch für das Beschriften von Töpfen, Beeten oder Regalen.",
+    "plantLabelsCount_one": "1 Pflanze ausgewählt",
+    "plantLabelsCount_other": "{{count}} Pflanzen ausgewählt",
+    "plantLabelsNone": "Keine Pflanzen vorhanden. Bitte zuerst Pflanzen anlegen.",
+    "fieldsLabel": "Angezeigte Felder",
+    "fieldsIntro": "Wähle die Informationen, die auf jeder Karte erscheinen sollen.",
+    "fieldName": "Pflanzenname",
+    "fieldScientificName": "Wissenschaftlicher Name",
+    "fieldFamily": "Familie",
+    "fieldPlantedDate": "Pflanzdatum",
+    "fieldCurrentPhase": "Aktuelle Wachstumsphase",
+    "fieldLocation": "Standort",
+    "fieldCultivar": "Sorte / Cultivar",
+    "fieldNote": "Kurzhinweis",
+    "fieldQrCode": "QR-Code (immer enthalten)",
+    "fieldQrCodeHelper": "Scannt der QR-Code, öffnet sich die Pflanzenseite direkt in der App — ideal für schnellen Zugriff vor Ort.",
+    "layoutLabel": "Drucklayout",
+    "layoutIntro": "Bestimmt, wie viele Karten pro A4-Seite gedruckt werden.",
+    "layoutSingle": "Einzelkarte (A6, eine Karte pro Seite)",
+    "layoutSingleHelper": "Groß und detailreich — ideal für einzelne Schaupflanzen.",
+    "layoutGrid2x4": "Raster 2×4 (8 Karten pro Seite)",
+    "layoutGrid2x4Helper": "Kompakt — gut für Etikettierungen im Gewächshaus.",
+    "layoutGrid3x3": "Raster 3×3 (9 Karten pro Seite)",
+    "layoutGrid3x3Helper": "Sehr kompakt — optimal für viele Pflanzen auf einmal.",
+    "printLabels": "Infokarten drucken",
+    "printLabelsShort": "Etiketten",
+    "bedLabel": "Etikett drucken",
+    "bedLabelTitle": "Beet-Etikett drucken",
+    "bedLabelIntro": "Erstellt ein druckfertiges PDF-Etikett für „{{name}}“ mit Standort, Typ, Fläche und einem QR-Code. Wer den Code scannt, landet direkt in diesem Beet im Feldmodus – ohne Anmeldung zuerst beim Login und danach wieder hier.",
+    "bedLabelOffline": "Ohne Verbindung kann kein Etikett erstellt werden.",
+    "qrSizeLabel": "Größe des QR-Codes",
+    "qrSizeIntro": "Größere Codes lassen sich aus dem Stand und bei schlechtem Licht besser scannen.",
+    "qrSizeSmall": "Klein (25 mm)",
+    "qrSizeMedium": "Mittel (40 mm)",
+    "qrSizeLarge": "Groß (60 mm)"
+  },
+  "diagnose": {
+    "title": "KI-Diagnose",
+    "subtitle": "Beschreibe die beobachteten Symptome und erhalte die drei wahrscheinlichsten Ursachen – verknüpft mit passenden Schädlingen und Behandlungen. Dies ist ein strukturierter Assistent, keine gesicherte Diagnose.",
+    "stepperAriaLabel": "Fortschritt der KI-Diagnose",
+    "stepIndicator": "Schritt {{current}} von {{total}}: {{label}}",
+    "status": {
+      "analyzing": "Diagnose wird durchgeführt …"
+    },
+    "symptoms": {
+      "causeHintLabel": "Mögliche Ursachen für „{{label}}“ anzeigen"
+    },
+    "steps": {
+      "symptoms": "Symptome",
+      "context": "Kontext",
+      "results": "Ergebnis",
+      "symptomsHelp": "Wähle alle zutreffenden Symptome aus. Je genauer die Auswahl, desto besser die Diagnose.",
+      "contextHelp": "Optional: Füge Anmerkungen hinzu oder nutze die Foto-Diagnose für eine Bilderkennung."
+    },
+    "categories": {
+      "leaf_color_change": "Verfärbung der Blätter",
+      "leaf_shape_change": "Veränderte Blattform",
+      "growth_anomaly": "Wachstumsstörung",
+      "pest_visible": "Sichtbare Schädlinge",
+      "disease_visible": "Sichtbare Krankheit",
+      "flowering_issue": "Blüte- oder Fruchtproblem",
+      "environmental": "Umweltbedingter Stress"
+    },
+    "context": {
+      "notesLabel": "Anmerkungen (optional)",
+      "notesHelp": "Deine Anmerkungen werden aus Datenschutzgründen nicht im Wortlaut an die KI übergeben – nur der Hinweis, dass du Anmerkungen gemacht hast.",
+      "photoHint": "Für eine Bild-basierte Diagnose steht die Foto-Erkennung zur Verfügung.",
+      "photoLink": "Zur Foto-Diagnose"
+    },
+    "actions": {
+      "analyze": "Diagnose starten",
+      "restart": "Neue Diagnose"
+    },
+    "results": {
+      "intro": "Die drei wahrscheinlichsten Ursachen, absteigend nach Konfidenz:",
+      "rank": "#{{rank}}",
+      "confidence": "{{percent}}% Konfidenz",
+      "actions": "Empfohlene Maßnahmen",
+      "pestLink": "Schädling im Detail ansehen",
+      "treatments": "Mögliche Behandlungen",
+      "treatmentKarenz": "{{name}} (Karenz {{days}} Tage)"
+    },
+    "errors": {
+      "loadSymptoms": "Der Symptomkatalog konnte nicht geladen werden.",
+      "analyze": "Die Diagnose konnte nicht durchgeführt werden. Bitte versuche es erneut.",
+      "serviceUnavailable": "Der Wissensassistent ist gerade nicht erreichbar. Bitte versuche es später erneut.",
+      "invalidOutput": "Die KI konnte kein verwertbares Ergebnis liefern. Bitte versuche es erneut.",
+      "noResult": "Zu den gewählten Symptomen konnte keine Diagnose ermittelt werden."
+    }
+  },
+  "tankAlerts": {
+    "ph_out_of_range": "pH {{value}} außerhalb des zulässigen Bereichs ({{limit_min}}–{{limit_max}})",
+    "ph_drift": "pH-Drift von {{value}} seit letztem Wasserwechsel (max. {{limit}})",
+    "ec_high": "EC {{value}} mS/cm überschreitet den Grenzwert (max. {{limit}} mS/cm)",
+    "ec_deviation_alarm": "EC {{value}} mS/cm weicht stark vom Zielwert {{limit}} mS/cm ab",
+    "ec_deviation_warning": "EC {{value}} mS/cm weicht vom Zielwert {{limit}} mS/cm ab",
+    "temperature_warm_critical": "Wassertemperatur {{value}}°C — kritisch warm (max. {{limit}}°C)",
+    "temperature_warm_warning": "Wassertemperatur {{value}}°C — zu warm (max. {{limit}}°C)",
+    "temperature_cold_critical": "Wassertemperatur {{value}}°C — kritisch kalt (min. {{limit}}°C)",
+    "temperature_cold_warning": "Wassertemperatur {{value}}°C — zu kalt (min. {{limit}}°C)",
+    "do_critical": "Gelöstsauerstoff {{value}} mg/L — kritisch niedrig (min. {{limit}} mg/L)",
+    "do_suboptimal": "Gelöstsauerstoff {{value}} mg/L — suboptimal (min. {{limit}} mg/L)",
+    "compound_temp_do": "Warmes Wasser ({{value}}°C) + niedriger Sauerstoff — Wurzelfäule-Risiko",
+    "orp_pathogen_risk": "ORP {{value}} mV — Krankheitserreger-Risiko (min. {{limit}} mV)",
+    "orp_sterilization_low": "ORP {{value}} mV — Sterilisation unzureichend (min. {{limit}} mV)",
+    "fill_level_low": "Füllstand {{value}}% — Nachfüllen erforderlich (min. {{limit}}%)",
+    "algae_risk": "Algenrisiko ({{value}} Risikofaktoren)",
+    "algae_risk_title": "Algenrisiko — folgende Faktoren begünstigen Algenwachstum:",
+    "algae_factor_not_light_proof": "Tank ist nicht lichtdicht — Licht fördert Algenwachstum",
+    "algae_factor_no_lid": "Kein Deckel — offene Oberfläche ermöglicht Sporeneinfall",
+    "algae_factor_warm_water": "Wassertemperatur {{temp}}°C — über 22°C beschleunigt Algenwachstum",
+    "algae_factor_nutrient_rich": "Nährstofflösung im Tank — Nährstoffe sind Algenfutter",
+    "solution_age": "Lösungsalter {{value}} Tage — Wasserwechsel empfohlen",
+    "chlorine_warning": "Chlor {{value}} ppm — kann Mikroorganismen schädigen",
+    "chloramine_warning": "Chloramin {{value}} ppm — Aktivkohle-Behandlung erforderlich",
+    "biofilm_risk": "Biofilm-Risiko — Lösung seit {{value}} Tagen ohne Sterilisation"
+  },
+  "haPublish": {
+    "sectionTitle": "Home Assistant",
+    "label": "Als Home-Assistant-Sensor veröffentlichen",
+    "helper": "Wenn aktiviert, wird dieses Element an Home Assistant übertragen und dort als Sensor angezeigt. Standardmäßig wird nichts übertragen.",
+    "enabled": "Veröffentlichung an Home Assistant aktiviert",
+    "disabled": "Veröffentlichung an Home Assistant deaktiviert",
+    "loadError": "Veröffentlichungsstatus konnte nicht geladen werden.",
+    "saveError": "Veröffentlichungsstatus konnte nicht gespeichert werden.",
+    "loadingAriaLabel": "Wird geladen…",
+    "manage": {
+      "title": "Veröffentlichte Elemente",
+      "intro": "Wähle aus, welche Pflanzen, Tanks und Standorte an Home Assistant übertragen werden. Standardmäßig wird nichts übertragen.",
+      "tabPlants": "Pflanzen",
+      "tabTanks": "Tanks",
+      "tabLocations": "Standorte",
+      "colName": "Name",
+      "colPublished": "Veröffentlicht",
+      "publishedCount": "{{count}} von {{total}} veröffentlicht",
+      "toggleAria": "{{name}} an Home Assistant veröffentlichen",
+      "noEntities": "Keine Elemente vorhanden.",
+      "searchPlaceholder": "Suchen…",
+      "searchAriaLabel": "Einträge filtern",
+      "noSearchResults": "Keine Einträge gefunden.",
+      "clearSearch": "Suche zurücksetzen",
+      "tableAriaLabel": "Home-Assistant-Veröffentlichungsstatus",
+      "subTabsAriaLabel": "Entitätstyp auswählen",
+      "linkTitle": "Detailseite öffnen",
+      "selectAllAria": "Alle sichtbaren Einträge auswählen",
+      "selectRowAria": "{{name}} auswählen",
+      "bulkBarAria": "Aktionen für ausgewählte Einträge",
+      "bulkSelected": "{{count}} ausgewählt",
+      "bulkEnable": "Veröffentlichen",
+      "bulkDisable": "Nicht veröffentlichen",
+      "bulkClear": "Auswahl aufheben",
+      "bulkEnabled": "Ausgewählte Elemente werden veröffentlicht.",
+      "bulkDisabled": "Ausgewählte Elemente werden nicht mehr veröffentlicht.",
+      "filterAriaLabel": "Sichtbarkeit filtern",
+      "filterActiveOnly": "Nur aktive",
+      "filterShowAll": "Alle anzeigen",
+      "inactiveChip": "Inaktiv",
+      "removedOn": "Entfernt am {{date}}",
+      "noActiveEntities": "Keine aktiven Einträge vorhanden."
+    }
+  },
+  "ai": {
+    "badge": {
+      "label": "KI-generiert",
+      "tooltipUnknown": "KI-generierte Antwort"
+    },
+    "tenantData": {
+      "label": "Nutzt deine Pflanzendaten",
+      "tooltip": "Diese Antwort wurde auf Basis der Stammwerte deiner Pflanze erzeugt (Art, Phase, Substrat, EC/pH). Es werden keine Namen oder Freitext-Notizen übermittelt.",
+      "link": "Datenschutz-Einstellungen öffnen"
+    },
+    "cloud": {
+      "label": "Cloud-Verarbeitung",
+      "tooltip": "Diese Anfrage wird über einen Cloud-Provider ({{provider}}) verarbeitet — möglicherweise eine Drittland-Datenübermittlung."
+    },
+    "confidence": {
+      "lowLabel": "Allgemeine Information",
+      "lowTooltip": "Diese Antwort basiert auf allgemeiner Datenlage zu {{species}}, nicht auf deiner spezifischen Sorte „{{cultivar}}“. Tenant-eigene Sorten haben keine eigene Wissensbasis.",
+      "genericSpecies": "der Pflanzengattung",
+      "yourCultivar": "deiner Sorte"
+    },
+    "languageMismatch": "Antwort auf Deutsch — die englische Wissensbasis ist noch im Aufbau.",
+    "sources": {
+      "title": "Quellen ({{count}})",
+      "score": "Relevanz {{score}}"
+    },
+    "disclaimer": "KI-Antworten können fehlerhaft sein. Bei kritischen Entscheidungen bitte die Quellen prüfen.",
+    "dailyTip": {
+      "heading": "Tipp des Tages",
+      "dismiss": "Tipp des Tages schließen",
+      "empty": "Für heute wurde noch kein Tipp erzeugt.",
+      "generate": "Tipp des Tages erzeugen"
+    },
+    "tips": {
+      "heading": "KI-Pflegehinweise",
+      "refresh": "Aktualisieren",
+      "learnMore": "Mehr erfahren",
+      "empty": "Noch keine KI-Pflegehinweise erzeugt. Mit „Hinweise erzeugen“ fragst du den Wissensdienst nach Hinweisen zu dieser Pflanze.",
+      "generate": "Hinweise erzeugen"
+    },
+    "why": {
+      "tooltip": "Warum?",
+      "title": "Warum diese Empfehlung?",
+      "thinking": "KI denkt nach …",
+      "error": "Die Erklärung konnte nicht geladen werden. Bitte versuche es erneut.",
+      "follow": "Dieser Empfehlung folgen",
+      "retry": "Erneut versuchen"
+    },
+    "chat": {
+      "title": "KI-Chat",
+      "empty": "Stelle eine Frage zu deinen Pflanzen — der Assistent kennt deren aktuelle Phase und Messwerte.",
+      "placeholder": "Deine Frage …",
+      "inputLabel": "Nachricht",
+      "send": "Senden",
+      "cancel": "Antwort abbrechen",
+      "aborted": "Antwort abgebrochen.",
+      "thinking": "KI denkt nach …",
+      "error": "Die Antwort konnte nicht geladen werden.",
+      "retry": "Erneut versuchen"
+    },
+    "errors": {
+      "disabled": "Die KI-Funktionen sind für diesen Garten aktuell deaktiviert. Eine Administratorin oder ein Administrator kann sie in den Tenant-Einstellungen aktivieren.",
+      "notEnabled": "Die KI-Funktionen sind auf dieser Installation nicht eingeschaltet. Die Betreiberin oder der Betreiber kann sie aktivieren.",
+      "consentRequired": "Für diese KI-Funktion fehlt deine Einwilligung zur Nutzung deiner Pflanzendaten. Du kannst sie in den Datenschutz-Einstellungen erteilen.",
+      "consentRequiredLink": "Zu den Datenschutz-Einstellungen",
+      "budgetUserExceeded": "Du hast dein Tageskontingent an KI-Anfragen in diesem Garten aufgebraucht. Ab Mitternacht (UTC) kannst du wieder fragen.",
+      "budgetTenantExceeded": "Das Tageskontingent an KI-Anfragen für diesen Garten ist aufgebraucht. Ab Mitternacht (UTC) steht es wieder zur Verfügung.",
+      "budgetUnavailable": "Das KI-Kontingent kann gerade nicht geprüft werden. Versuche es in ein paar Minuten noch einmal.",
+      "tooManyRequests": "Zu viele KI-Anfragen in kurzer Zeit. Warte eine Minute und versuche es dann noch einmal.",
+      "generateFailed": "Die Erklärung konnte nicht erzeugt werden.",
+      "tipsGenerateFailed": "Die Hinweise konnten nicht erzeugt werden.",
+      "dailyTipGenerateFailed": "Der Tipp des Tages konnte nicht erzeugt werden.",
+      "dailyTipGenerateEmpty": "Es konnte gerade kein Tipp erzeugt werden. Versuche es später noch einmal.",
+      "retry": "Erneut versuchen"
+    }
+  },
+  "components": {
+    "plantInstancePicker": {
+      "searchHelper": "Suche nach Pflanzenname oder Kennung",
+      "noResults": "Keine Pflanze gefunden",
+      "loading": "Pflanzen werden geladen…"
+    },
+    "lightModeTakeover": {
+      "title": "Daten aus dem Light-Modus übernehmen?",
+      "intro": "Kamerplanter lief bisher im Light-Modus ohne Anmeldung. Der Garten „{{name}}“ aus dieser Zeit ist noch da:",
+      "counts": {
+        "plants_one": "{{count}} Pflanze",
+        "plants_other": "{{count}} Pflanzen",
+        "sites_one": "{{count}} Standort",
+        "sites_other": "{{count}} Standorte",
+        "planting_runs_one": "{{count}} Pflanzdurchlauf",
+        "planting_runs_other": "{{count}} Pflanzdurchläufe",
+        "nutrient_plans_one": "{{count}} eigener Nährstoffplan",
+        "nutrient_plans_other": "{{count}} eigene Nährstoffpläne",
+        "tasks_one": "{{count}} Aufgabe",
+        "tasks_other": "{{count}} Aufgaben"
+      },
+      "acceptExplanation": "Wenn du übernimmst, gehört dir dieser Garten: Du wirst seine Leitung und kannst andere einladen. Deine Daten bleiben unverändert erhalten.",
+      "declineExplanation": "Wenn du ablehnst, startest du mit deinem eigenen leeren Garten. Der alte Garten bleibt erhalten und ist im Admin-Bereich zu finden.",
+      "accept": "Ja, übernehmen",
+      "decline": "Nein, neu starten",
+      "later": "Später entscheiden",
+      "confirm": {
+        "accept": {
+          "title": "Übernahme bestätigen",
+          "description": "Damit gehört der Garten „{{name}}“ dir: Du wirst seine Leitung und – solange es noch keinen gibt – Plattform-Admin. Bestätige das mit deinem Passwort.",
+          "label": "Garten übernehmen"
+        },
+        "decline": {
+          "title": "Ablehnen bestätigen",
+          "description": "Der Garten „{{name}}“ bleibt erhalten und ist im Admin-Bereich zu finden. Solange es noch keinen gibt, wirst du Plattform-Admin. Bestätige das mit deinem Passwort.",
+          "label": "Ablehnen"
+        }
+      }
+    }
+  },
+  "consent": {
+    "banner": {
+      "aria_label": "Einwilligung: Fehlerberichte aus dem Browser",
+      "title": "Fehlerberichte aus dem Browser?",
+      "intro": "Notwendige Speicherungen für Anmeldung, Sprache und Gartenauswahl sind immer aktiv. Optional darf dein Browser bei einem Fehler einen Bericht an den Fehler-Tracker des Betreibers senden.",
+      "scope_device": "Du bist nicht angemeldet: Deine Entscheidung gilt nur für diesen Browser. Eine Zustimmung gilt nicht für ein Konto – nach der Anmeldung fragen wir dich dort noch einmal. Eine Ablehnung gilt hier für jede Person, die sich in diesem Browser anmeldet.",
+      "scope_account": "Deine Zustimmung wird in deinem Konto gespeichert und gilt für diesen Browser, bis du dich abmeldest. Auf jedem weiteren Gerät und nach einer neuen Anmeldung fragen wir dich einmal, ob es auch von dort senden darf.",
+      "settings": "Einstellungen",
+      "necessary": "Nur Notwendige",
+      "accept_all": "Alle akzeptieren",
+      "save": "Auswahl speichern",
+      "retry": "Erneut versuchen",
+      "grant_failed": "Deine Zustimmung konnte nicht in deinem Konto gespeichert werden. Bis das gelingt, sendet dieser Browser keine Fehlerberichte.",
+      "revoke_pending": "Deine Ablehnung gilt in diesem Browser sofort, ist aber noch nicht in deinem Konto gespeichert. Wir versuchen es beim nächsten Abgleich erneut.",
+      "category": {
+        "browser_error_reports": {
+          "label": "Fehlerberichte aus dem Browser",
+          "description": "Tritt in deinem Browser ein Fehler auf, sendet er einen Bericht an den Fehler-Tracker, den der Betreiber dieser Installation eingerichtet hat ({{host}}). Der Bericht enthält die Fehlermeldung mit Programmablauf, die aufgerufene Seite – Garten-Kurzname, Datensatzschlüssel, Suchbegriffe und andere Adressparameter durch Platzhalter ersetzt –, Browser, Betriebssystem und App-Version sowie die Schritte davor (Klicks auf Bedienelemente ohne deren Beschriftung, Seitenwechsel, Konsolenmeldungen, Adresse und Status von Anfragen an den Server). Er enthält keine Formular- und Sucheingaben, keine Anfrage-Inhalte, keine Cookies, keine E-Mail-Adresse und kein Pseudonym deines Kontos. Nennt eine Fehler- oder Konsolenmeldung selbst einen Wert, etwa den Namen einer Pflanze, geht dieser mit. Beim Empfang sieht der Tracker die IP-Adresse deines Anschlusses.",
+          "host_unknown": "Adresse aus der Betreiber-Konfiguration"
+        }
+      },
+      "summary": "Ein Bericht enthält die Fehlermeldung, die Seite mit Platzhaltern statt Kennungen, Browser und App-Version sowie die Schritte davor – keine Formular- und Sucheingaben und kein Pseudonym deines Kontos. Er geht an {{host}}; der Empfänger sieht dabei deine IP-Adresse.",
+      "change_hint_device": "Ändern kannst du sie jederzeit über „Entscheidung dieses Browsers zu Fehlerberichten ändern“ unten auf der Anmeldeseite.",
+      "change_hint_account": "Du kannst sie jederzeit unter Datenschutz → Einwilligungen ändern.",
+      "text_outdated": "Der Text dieser Einwilligung hat sich geändert. Bitte lade die Seite neu und entscheide dann.",
+      "reload": "Seite neu laden",
+      "confirm_title": "Fehlerberichte auch von diesem Gerät?",
+      "confirm_body": "Du hast Fehlerberichten in deinem Konto zugestimmt. Sollen sie auch von diesem Gerät gesendet werden?",
+      "confirm_yes": "Ja, von diesem Gerät",
+      "confirm_no": "Nein, nicht von diesem Gerät"
+    },
+    "settings": {
+      "heading": "Fehlerberichte aus dem Browser",
+      "account_switch": "Für mein Konto erlauben",
+      "status_sending": "Dieser Browser sendet zurzeit Fehlerberichte.",
+      "status_not_sending": "Dieser Browser sendet zurzeit keine Fehlerberichte.",
+      "loading": "Dein Stand wird mit dem Server abgeglichen …",
+      "device_granted": "Dieser Browser hat zugestimmt. Gesendet wird nur, wenn auch dein Konto zugestimmt hat. Eine hier angemeldet gegebene Zustimmung endet mit dem Abmelden.",
+      "device_denied": "Dieser Browser hat abgelehnt. Er sendet keine Berichte, auch nicht mit deiner Zustimmung im Konto.",
+      "device_reset": "Entscheidung dieses Browsers zurücksetzen",
+      "sync_failed": "Dein Stand konnte nicht mit dem Server abgeglichen werden. Bis das gelingt, sendet dieser Browser keine Fehlerberichte.",
+      "revoke_pending": "Dein Widerruf gilt in diesem Browser, ist aber noch nicht beim Server angekommen. Er wird beim nächsten Abgleich nachgeholt.",
+      "write_failed": "Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.",
+      "retry": "Erneut versuchen",
+      "text_outdated": "Der Text dieser Einwilligung hat sich geändert. Bitte lade die Seite neu und entscheide dann.",
+      "reload": "Seite neu laden",
+      "device_switch": "Von diesem Browser senden",
+      "device_undecided": "Dieser Browser hat noch nicht entschieden. Mit deiner Zustimmung im Konto fragen wir hier einmal nach."
     }
   }
 }

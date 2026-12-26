@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, lazy, Suspense } from 'react';
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, type Location } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
@@ -11,6 +11,8 @@ import Alert from '@mui/material/Alert';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Skeleton from '@mui/material/Skeleton';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { useTheme } from '@mui/material/styles';
 import { visuallyHidden } from '@mui/utils';
 import EditIcon from '@mui/icons-material/Edit';
 import CloseIcon from '@mui/icons-material/Close';
@@ -20,6 +22,7 @@ import TabletIcon from '@mui/icons-material/Tablet';
 import SmartphoneIcon from '@mui/icons-material/Smartphone';
 import DashboardCustomizeIcon from '@mui/icons-material/DashboardCustomize';
 import LoadingStatus from '@/components/common/LoadingStatus';
+import UnsavedChangesGuard from '@/components/form/UnsavedChangesGuard';
 import PageTitle from '@/components/layout/PageTitle';
 import { kamiStateDashboardWelcome } from '@/assets/brand/illustrations';
 import DashboardReadonlyGrid from '@/components/dashboard/DashboardReadonlyGrid';
@@ -31,6 +34,7 @@ import { useDashboardLayout } from '@/hooks/useDashboardLayout';
 import { useRequestLanguage } from '@/hooks/useRequestLanguage';
 import {
   dashboardWidgetCatalog,
+  GRID_COLS_BY_BREAKPOINT,
   placementsForBreakpoint,
   type WidgetKey,
 } from '@/config/dashboardWidgetCatalog';
@@ -39,6 +43,7 @@ import {
   resizeWidget,
   removeWidget,
   setBreakpointPlacements,
+  deriveBreakpointPlacements,
   copyPlacementsToAllBreakpoints,
   setWidgetConfig,
   sortByReadingOrder,
@@ -48,10 +53,14 @@ import {
   dismissPersonalizationHint,
 } from '@/lib/dashboardLayoutStorage';
 import type { DashboardLayout, DashboardWidgetInstance, WidgetPlacement } from '@/api/types';
+import { settingsSectionPath } from '@/config/settingsGroups';
 
 const DashboardEditGrid = lazy(() => import('@/components/dashboard/DashboardEditGrid'));
 
 type Breakpoint = 'lg' | 'md' | 'sm';
+
+/** A navigation to the page itself keeps it mounted, and the edit session with it. */
+const staysOnDashboard = (current: Location, next: Location) => current.pathname === next.pathname;
 
 /**
  * The dashboard's single loading announcement, as a child of
@@ -81,19 +90,32 @@ export default function DashboardPage() {
   const dispatch = useAppDispatch();
   // The plant grid's species names are worded by the server in the UI language: reload on a switch (#2902).
   const requestLanguage = useRequestLanguage();
-  const { layout, activeWidgets, isWidgetRenderable, catalogLoaded, persist, reset } =
+  const { layout, activeWidgets, isWidgetRenderable, catalogLoaded, persist, save, reset } =
     useDashboardLayout();
   const aggregated = useAppSelector((s) => s.dashboard.aggregated);
   // The *aggregate* flag, not the catalogue one. They are different requests
   // with different durations, and the widget placeholders wait for this one.
   const aggregatedLoading = useAppSelector((s) => s.dashboard.aggregatedLoading);
 
+  // REQ-045 §3.8 / UI-NFR-001 — below 600px the edit grid cannot work: its tiles
+  // get narrower than the 48px resize handle and dragging is off anyway (#3360).
+  const theme = useTheme();
+  const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
+
   const [editMode, setEditMode] = useState(false);
+  // Whether the working copy differs from what `enterEdit` cloned.
+  const [dirty, setDirty] = useState(false);
   const [breakpoint, setBreakpoint] = useState<Breakpoint>('lg');
   const [working, setWorking] = useState<DashboardLayout | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [hintDismissed, setHintDismissed] = useState(isPersonalizationHintDismissed());
   const [configTarget, setConfigTarget] = useState<DashboardWidgetInstance | null>(null);
+  // #3371 — the write of "Save" is in flight / the last one failed.
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  // The state above arrives a render late; the ref stops a second "Save" at once.
+  const savingRef = useRef(false);
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
 
   // Parallel initial load (O-001): catalog + aggregated fire independently of
   // the globally-loaded user preferences. The catalog is availability metadata
@@ -109,24 +131,77 @@ export default function DashboardPage() {
     if (activeWidgetKeys.length) void dispatch(fetchAggregated(activeWidgetKeys));
   }, [dispatch, activeWidgetKeys.join(','), requestLanguage]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // #3360 — an edit session that is open when the viewport drops below 600px
+  // (a rotated phone, a narrowed window). Without unsaved changes it simply
+  // ends, here during render, so no frame shows an edit surface on a phone.
+  // With unsaved changes it is *paused* instead: the working copy stays, the
+  // grid falls back to the read-only preview of it, and Save / Cancel remain —
+  // the user decides, nothing is written or dropped on their behalf. An open
+  // config dialog keeps the session too: its Save stages into the working
+  // copy, and must not turn into an immediate write because the window shrank.
+  if (editMode && isPhone && !dirty && configTarget === null) {
+    setEditMode(false);
+    setWorking(null);
+  }
+  const gridEditable = editMode && !isPhone;
+  const editPaused = editMode && isPhone && dirty;
+
   const effectiveLayout = editMode && working ? working : layout;
 
   const enterEdit = () => {
     setWorking(structuredClone(layout));
+    setDirty(false);
+    setSaveFailed(false);
     setEditMode(true);
   };
   const cancelEdit = () => {
     setEditMode(false);
     setWorking(null);
+    setDirty(false);
+    setSaveFailed(false);
   };
-  const saveEdit = () => {
-    if (working) persist(working);
-    setEditMode(false);
-    setWorking(null);
+  // UI-NFR-008 R-009 (#3371) — the session ends, and the unsaved-changes guard
+  // lets go, only once the layout is stored. A failed write keeps the working
+  // copy and the dirty state and says so; the store has rolled its optimistic
+  // value back by then.
+  const saveEdit = async () => {
+    if (savingRef.current) return;
+    if (!working) {
+      cancelEdit();
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      await save(working);
+      cancelEdit();
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
+  // The browser drops focus from "Save" while it is disabled. After a failed
+  // write, hand it back so a keyboard user can retry from where they were.
+  useEffect(() => {
+    if (saveFailed && !saving && document.activeElement === document.body) {
+      saveButtonRef.current?.focus();
+    }
+  }, [saveFailed, saving]);
+
   const mutate = (next: DashboardLayout, announce?: string) => {
+    // The copy being written is the one the session ends with: a change made
+    // while "Save" is in flight would be dropped with it, unasked.
+    if (savingRef.current) return;
+    // "Larger" at the maximum size, "Smaller" at the minimum and a config dialog
+    // saved unchanged produce the layout the session already holds: no change,
+    // nothing to announce, nothing to ask about when leaving (#3371).
+    if (JSON.stringify(next) === JSON.stringify(working ?? layout)) return;
     setWorking(next);
+    setDirty(true);
     if (announce) setAnnouncement(announce);
   };
 
@@ -171,19 +246,41 @@ export default function DashboardPage() {
           removeWidget(working ?? layout, instance.instance_id),
           t('dashboard.edit.removed', { widget: label }),
         ),
-      onConfigure: () => setConfigTarget(instance),
+      onConfigure: () => {
+        // Not while "Save" is in flight: the dialog would outlive the session,
+        // and its own save would then write at once instead of staging.
+        if (!savingRef.current) setConfigTarget(instance);
+      },
     };
   };
 
   const handleGridChange = (placements: WidgetPlacement[]) => {
-    mutate(setBreakpointPlacements(working ?? layout, breakpoint, placements));
+    const base = working ?? layout;
+    // Second line of defence: the edit grid already drops a gesture that moved
+    // nothing (a plain click is a drag stop too). Placements equal to the stored
+    // ones are no change either and must not mark the session dirty — a dirty
+    // session pauses on a phone (#3360) and asks before leaving (#3363).
+    const shown = new Map(
+      deriveBreakpointPlacements(base, breakpoint, GRID_COLS_BY_BREAKPOINT[breakpoint]).map((p) => [
+        p.instance_id,
+        p,
+      ]),
+    );
+    const unchanged =
+      placements.length === shown.size &&
+      placements.every((p) => {
+        const s = shown.get(p.instance_id);
+        return s !== undefined && s.x === p.x && s.y === p.y && s.w === p.w && s.h === p.h;
+      });
+    if (unchanged) return;
+    mutate(setBreakpointPlacements(base, breakpoint, placements));
   };
 
   const handleConfigSave = (config: Record<string, unknown>) => {
     if (!configTarget) return;
     const base = working ?? layout;
     const next = setWidgetConfig(base, configTarget.instance_id, config);
-    if (editMode) setWorking(next);
+    if (editMode) mutate(next);
     else persist(next);
   };
 
@@ -196,6 +293,14 @@ export default function DashboardPage() {
 
   return (
     <Box data-testid="dashboard-page">
+      {/*
+        UI-NFR-008 R-007 (#3363) — an edit session with unsaved changes asks
+        before a navigation drops its working copy, at every width. That covers
+        the session paused below 600px too (#3360), whose read-only preview has
+        tiles that are links again (#439). A navigation that stays on this
+        page (the sidebar's own dashboard entry) keeps the session and passes.
+      */}
+      <UnsavedChangesGuard dirty={editMode && dirty} allowNavigation={staysOnDashboard} />
       <Box
         sx={{
           display: 'flex',
@@ -207,7 +312,7 @@ export default function DashboardPage() {
       >
         <PageTitle title={t('pages.dashboard.title')} />
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          {editMode && (
+          {gridEditable && (
             <ToggleButtonGroup
               size="small"
               exclusive
@@ -238,11 +343,12 @@ export default function DashboardPage() {
               </ToggleButton>
             </ToggleButtonGroup>
           )}
-          {editMode && (
+          {gridEditable && (
             <Tooltip title={t('dashboard.edit.applyToAll')}>
               <Button
                 size="small"
                 startIcon={<DashboardCustomizeIcon />}
+                disabled={saving}
                 onClick={() =>
                   mutate(copyPlacementsToAllBreakpoints(working ?? layout, breakpoint))
                 }
@@ -255,7 +361,7 @@ export default function DashboardPage() {
           <Tooltip title={t('dashboard.manageWidgets')}>
             <IconButton
               aria-label={t('dashboard.manageWidgets')}
-              onClick={() => navigate('/settings#dashboard')}
+              onClick={() => navigate(settingsSectionPath('dashboard'))}
               sx={{ minWidth: 48, minHeight: 48 }}
               data-testid="dashboard-manage-link"
             >
@@ -266,14 +372,17 @@ export default function DashboardPage() {
             <>
               <Button
                 onClick={cancelEdit}
+                disabled={saving}
                 sx={{ minHeight: 48 }}
                 data-testid="dashboard-edit-cancel"
               >
                 {t('common.cancel')}
               </Button>
               <Button
+                ref={saveButtonRef}
                 variant="contained"
-                onClick={saveEdit}
+                onClick={() => void saveEdit()}
+                loading={saving}
                 sx={{ minHeight: 48 }}
                 data-testid="dashboard-edit-save"
               >
@@ -281,20 +390,50 @@ export default function DashboardPage() {
               </Button>
             </>
           ) : (
-            <Button
-              variant="outlined"
-              startIcon={<EditIcon />}
-              onClick={enterEdit}
-              sx={{ minHeight: 48 }}
-              data-testid="dashboard-edit-toggle"
-            >
-              {t('dashboard.edit.enter')}
-            </Button>
+            // #3360 — not offered below 600px; the hint below says where to go.
+            !isPhone && (
+              <Button
+                variant="outlined"
+                startIcon={<EditIcon />}
+                // A save that outlived its session (#3360 ends a session without
+                // changes below 600px) must not close the next one when it lands.
+                disabled={saving}
+                onClick={enterEdit}
+                sx={{ minHeight: 48 }}
+                data-testid="dashboard-edit-toggle"
+              >
+                {t('dashboard.edit.enter')}
+              </Button>
+            )
           )}
         </Stack>
       </Box>
 
-      {!editMode && !hintDismissed && (
+      {!editMode && isPhone && (
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          sx={{ mb: 2 }}
+          data-testid="dashboard-edit-phone-hint"
+        >
+          {t('dashboard.edit.phoneHint')}
+        </Typography>
+      )}
+
+      {editPaused && (
+        <Alert severity="warning" sx={{ mb: 2 }} data-testid="dashboard-edit-paused">
+          {t('dashboard.edit.pausedOnPhone')}
+        </Alert>
+      )}
+
+      {editMode && saveFailed && (
+        <Alert severity="error" sx={{ mb: 2 }} data-testid="dashboard-edit-save-failed">
+          {t('dashboard.edit.saveFailed')}
+        </Alert>
+      )}
+
+      {/* The first-use coachmark advertises "Edit"; the phone hint replaces it. */}
+      {!editMode && !isPhone && !hintDismissed && (
         <Alert
           severity="info"
           action={
@@ -341,7 +480,7 @@ export default function DashboardPage() {
           >
             <Button
               variant="contained"
-              onClick={() => navigate('/settings#dashboard')}
+              onClick={() => navigate(settingsSectionPath('dashboard'))}
               sx={{ minHeight: 48 }}
             >
               {t('dashboard.empty.chooseWidgets')}
@@ -384,15 +523,18 @@ export default function DashboardPage() {
             purpose; see the note in `DashboardDataContext`.
           */}
           <DashboardLoadingAnnouncement />
-          {editMode ? (
-            <Suspense fallback={<Skeleton variant="rounded" height={400} />}>
-              <DashboardEditGrid
-                layout={effectiveLayout}
-                breakpoint={breakpoint}
-                onChange={handleGridChange}
-                widgetProps={widgetProps}
-              />
-            </Suspense>
+          {gridEditable ? (
+            // Inert while "Save" is in flight (#3371): no drag, no tile menu.
+            <Box inert={saving} data-testid="dashboard-edit-surface">
+              <Suspense fallback={<Skeleton variant="rounded" height={400} />}>
+                <DashboardEditGrid
+                  layout={effectiveLayout}
+                  breakpoint={breakpoint}
+                  onChange={handleGridChange}
+                  widgetProps={widgetProps}
+                />
+              </Suspense>
+            </Box>
           ) : (
             <DashboardReadonlyGrid layout={effectiveLayout} renderableKeys={isWidgetRenderable} />
           )}

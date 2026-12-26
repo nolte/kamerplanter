@@ -1,7 +1,9 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.domain.models.observation import reading_metadata_problem
 
 
 class SensorReadingCreate(BaseModel):
@@ -12,6 +14,14 @@ class SensorReadingCreate(BaseModel):
     quality_score: float | None = Field(default=None, ge=0.0, le=1.0)
     raw_value: float | None = None
     metadata: dict[str, Any] | None = None
+
+    @field_validator("metadata")
+    @classmethod
+    def _fits_the_archive(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Every stored reading must fit the tenant archive's reader, or the garden's export fails (F-16)."""
+        if value is not None and (problem := reading_metadata_problem(value)) is not None:
+            raise ValueError(problem)
+        return value
 
 
 class SensorReadingBatchCreate(BaseModel):

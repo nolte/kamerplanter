@@ -35,6 +35,7 @@ const baseForm: SiteFormData = {
   total_area_m2: 0,
   timezone: 'UTC',
   ...thresholdsToFields(null),
+  soil_water_capacity_default_mm_per_dm: null,
 };
 
 describe('siteForm — WEATHER_RELEVANT_SITE_TYPES SSOT', () => {

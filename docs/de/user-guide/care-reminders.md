@@ -50,6 +50,30 @@ Voraussetzung ist, dass im Pflegeprofil der Schalter **Gießaufgaben automatisch
 !!! note "Geändertes Verhalten"
     Bis zu dieser Version endete die Kette an dieser Stelle: Die Folgeaufgabe wurde nicht angelegt, sondern erst beim nächtlichen Planungslauf nachgezogen. Für den Rest des Tages stand deshalb keine offene Gieß-Aufgabe mehr in der Warteschlange — am auffälligsten beim Abschließen direkt aus der Aufgaben-Warteschlange heraus. Die Pflegekarte selbst war davon nicht betroffen, sie richtet sich nach dem Zeitpunkt deiner letzten Bestätigung. <!-- REQ-022 -->
 
+### Gieß-Erinnerung nach Regen {#giess-erinnerung-nach-regen}
+
+Für Pflanzen in einem Pflanzdurchlauf an einem Freiland-, Gewächshaus- oder Balkon-Standort mit GPS-Koordinaten prüft Kamerplanter, ob der Boden überhaupt Wasser braucht (siehe [Gießprotokoll: Bodenwasser-Bilanz](watering-log.md#bodenwasser-bilanz)). Braucht er keins, wird die fällige Gieß-Erinnerung **verschoben**:
+
+- **Wohin:** auf den ersten Tag, an dem der Boden wieder Wasser braucht. Kennt Kamerplanter die Speicherfähigkeit des Bodens nicht oder liegt dieser Tag weiter weg, ist es der nächste Tag; dann wird neu geprüft.
+- **Was zählt:** Regen, den dein [Regenmesser](weather-sources.md) gemessen hat, und Gießen, das du bestätigt hast. **Vorhergesagter Regen verschiebt nichts.** Regen zählt nur dort, wo er den Boden erreicht, im Gewächshaus also nicht.
+- **Was du siehst:** In der Aufgaben-Übersicht steht an der Erinnerung der Grund, zum Beispiel „Verschoben: 12 mm Regen bis 14.06.2026, Regenmesser“ oder „Verschoben: Boden noch ausreichend feucht“.
+- **Zurückholen:** Willst du trotzdem gießen, wähle **Zurückholen**. Die Erinnerung ist dann wieder zum ursprünglichen Termin fällig, und Kamerplanter verschiebt sie an diesem Tag (UTC) nicht noch einmal. Auch ein Fälligkeitsdatum, das du selbst einträgst, bleibt an diesem Tag bestehen.
+
+Das adaptive Lernen bleibt davon unberührt: Ein Abstand, der sich durch das Verschieben verlängert hat, ändert dein Gießintervall nicht.
+
+!!! info "Regen nach der Morgen-Erinnerung"
+    Kamerplanter prüft morgens vor dem Versand und nach jedem Wetterabruf. Regnet es erst nach dem Versand, hast du die Erinnerung des Tages schon bekommen; in der Aufgaben-Übersicht wird sie nach dem nächsten Abruf verschoben.
+
+#### Gießaufgaben aus dem Gießplan {#giessaufgaben-aus-dem-giessplan}
+
+Auch die Aufgaben aus dem Gießplan eines Pflanzdurchlaufs werden verschoben, aber nur, wenn sie **reine Wassergaben** sind. Vermerk und **Zurückholen** funktionieren genauso.
+
+- **Dünger läuft wie geplant:** Trägt ein Kanal in irgendeiner Phase des Nährstoffplans eine Düngerdosis oder ein eigenes EC-Ziel, bleibt seine Aufgabe fällig. Das gilt auch für Blattdüngung und Aufstreuen.
+- **CalMag zählt als Dünger:** Hat eine Phase ein EC-Ziel und ein Ziel für Calcium oder Magnesium, gibt Kamerplanter bei der Dosierung bei Bedarf CalMag zu, auch in einem Kanal ohne eigene Dünger. Dieser Kanal gilt deshalb nicht als reine Wassergabe.
+- **Ziel ohne Rezept zählt als Dünger:** Hat eine Phase ein Nährstoffziel (NPK, EC oder eine Angabe in ppm), aber noch keinen Kanal mit einer Düngerdosis, bleiben die Aufgaben ihrer Kanäle fällig. Trägst du die Dünger in einem Kanal ein, gilt ein anderer Kanal mit klarem Wasser wieder als reine Wassergabe.
+- **Mehrere Kanäle:** Kamerplanter entscheidet je Kanal. Der Kanal mit klarem Wasser wird verschoben, der mit Dünger nicht.
+- **Kein Stapel:** Sind für den Kanal schon mehrere Gießaufgaben offen, wird die älteste verschoben. Die übrigen schließt Kamerplanter als **übersprungen**, damit am neuen Termin nur eine Aufgabe steht. Du kannst sie wieder öffnen.
+
 ### Eine Bestätigung schließt nur fällige Pflegeaufgaben
 
 Eine Bestätigung schließt ausschließlich eine Pflegeaufgabe, die **heute oder früher** fällig ist. Eine bereits für einen späteren Tag eingeplante Folgeaufgabe bleibt stehen und wird erst an ihrem eigenen Termin fällig.
@@ -109,7 +133,7 @@ Automatisch erstellte Pflegeaufgaben starten mit der Priorität „Mittel"; ist 
 Die häufigste Ursache für eine „fehlende" Erinnerung ist einer der folgenden Gründe:
 
 - **Aktiver Gießplan**: Hat die Pflanze über einen Pflanzdurchlauf bereits einen aktiven automatischen Gießplan, unterdrückt Kamerplanter zusätzliche manuelle Gieß- und Düngeerinnerungen für diese Pflanze.
-- **Bewässerungsbedarf bereits gedeckt (Regen)**: Bei Freiland- und Gewächshaus-Standorten mit hinterlegten GPS-Koordinaten berechnet Kamerplanter täglich den Bewässerungsbedarf aus der Verdunstung (Evapotranspiration, kurz **ET₀**) abzüglich des bereits gefallenen Regens. Ist der verbleibende Bedarf für den Tag 0, entfällt die Gieß-Erinnerung — unabhängig vom sonst berechneten Intervall. Details zur Berechnung siehe [Gießprotokoll: Vorgeschlagene Gießmenge](watering-log.md#vorgeschlagene-giessmenge).
+- **Boden noch feucht genug**: Hat es geregnet oder hast du schon gegossen, verschiebt Kamerplanter die Gieß-Erinnerung — siehe [Gieß-Erinnerung nach Regen](#giess-erinnerung-nach-regen).
 - **Nährstoffplan-Voraussetzung**: Düngeerinnerungen entstehen nur, wenn der Pflanze ein Nährstoffplan zugewiesen ist — unabhängig vom Pflegestil.
 - **Ruhephase (Dormanz)**: Befindet sich die Pflanze in einer Ruhephase (Winterruhe, Seneszenz, Abhärtungsphase, Akklimatisierung, Umtopf-Erholung), werden alle Erinnerungen außer der Schädlingskontrolle unterdrückt.
 - **Aktivmonate**: Liegt der aktuelle Monat außerhalb der Aktivmonate des Pflegestils (z.B. November–Februar bei den meisten Zimmerpflanzen), entsteht keine Düngeerinnerung.
@@ -124,8 +148,10 @@ Die häufigste Ursache für eine „fehlende" Erinnerung ist einer der folgenden
 
 Das System passt Gießintervalle automatisch an die Jahreszeit an:
 
-- **Nordhalbkugel**: Winter = Dezember–Februar
-- **Südhalbkugel**: Winter = Juni–August
+- **Nordhalbkugel**: Winter = November–Februar
+- **Südhalbkugel**: Winter = Mai–August
+
+Auf welcher Halbkugel eine Pflanze steht, liest Kamerplanter aus den GPS-Koordinaten ihres Standorts. Hat der Standort keine Koordinaten, gilt die Nordhalbkugel. Hast du Standorte auf beiden Halbkugeln, wird jede Pflanze nach ihrem eigenen Standort behandelt.
 
 Das effektive Gießintervall berechnet sich in den Wintermonaten als:
 

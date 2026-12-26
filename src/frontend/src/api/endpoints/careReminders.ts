@@ -21,12 +21,11 @@ export interface ConfirmReminderOptions {
   measured_ph?: number;
 }
 
-export async function getDashboard(hemisphere = 'north'): Promise<CareDashboardEntry[]> {
+export async function getDashboard(): Promise<CareDashboardEntry[]> {
   // Tenant-scoped: tenantClient prepends /t/{slug} so only the active tenant's
   // plants are aggregated (cross-tenant isolation enforced server-side).
-  const { data } = await tenantClient.get<CareDashboardEntry[]>(`${BASE}/dashboard`, {
-    params: { hemisphere },
-  });
+  // No hemisphere parameter: the server reads it per plant from the plant's site (#3201).
+  const { data } = await tenantClient.get<CareDashboardEntry[]>(`${BASE}/dashboard`);
   return data;
 }
 

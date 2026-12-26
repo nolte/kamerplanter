@@ -1,7 +1,7 @@
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import structlog
@@ -53,12 +53,18 @@ from app.domain.models.watering_log import WateringLog, WateringLogFertilizer
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import SiteAnchorSource, find_owned_location
 from app.domain.services.notification_propagation_service import NotificationPropagationService
-from app.domain.services.species_visibility import readable_species
+from app.domain.services.plant_hemisphere import Hemisphere, HemisphereCache, hemisphere_of_plant
+from app.domain.services.species_visibility import readable_cultivar, readable_species
+from app.domain.services.watering_deferral_service import answers_deferred_reminder
 
 logger = structlog.get_logger()
 
 #: Which winter/spring reminder types a SeasonState transition into a given phase
 #: owns (REQ-047 §3.2). Used to create them the moment the site enters the phase.
+#: Key under which a dashboard row carries the hemisphere of its plant's site (REQ-022, #3201).
+#: Stamped by this service for every row it verified; a caller-supplied value is overwritten.
+_ROW_HEMISPHERE = "hemisphere"
+
 _SEASON_PHASE_REMINDERS: dict[SeasonPhase, tuple[ReminderType, ...]] = {
     SeasonPhase.PRE_WINTER: (ReminderType.WINTER_PROTECTION, ReminderType.TUBER_DIG),
     SeasonPhase.PRE_SPRING: (ReminderType.SPRING_UNCOVER,),
@@ -153,13 +159,17 @@ def _watering_guide_of(species: Species | None, cultivar: Cultivar | None) -> Wa
     return species.watering_guide if species is not None else None
 
 
-def _is_due(due_date: datetime | None) -> bool:
+def _is_due(task: Task) -> bool:
     """Return whether a care task is due today or overdue (#768).
+
+    A deferred watering reminder (F-30) counts by its **original** due date: the deferral moved the reminder, not
+    the occurrence, so a watering confirmed in the meantime serves it.
 
     A task without a ``due_date`` counts as due — it carries no schedule that
     could postpone it. Comparison is on the calendar day in UTC, matching the
     ``LEFT(completed_at, 10)`` day granularity the dedup helper uses.
     """
+    due_date = task.watering_deferral.original_due_date if task.watering_deferral else task.due_date
     if due_date is None:
         return True
     return due_date.date() <= datetime.now(UTC).date()
@@ -471,7 +481,9 @@ class CareReminderService:
             if plant is not None:
                 species = self._resolve_species(plant.species_key, self._species_cache, plant.tenant_key)
                 if plant.cultivar_key:
-                    cultivar = self._species_repo.get_cultivar_by_key(plant.cultivar_key)
+                    # A stored cultivar key is no proof of read access either (#3254): the watering guide
+                    # override and the traits of another tenant's private cultivar stay out of the preset.
+                    cultivar = readable_cultivar(self._species_repo, plant.cultivar_key, plant.tenant_key)
         return resolve_care_inputs(species, cultivar, resolve_family_name=self._family_name)
 
     # ── the tenant predicate (#2107, MT-010) ───────────────────────────────────
@@ -509,6 +521,22 @@ class CareReminderService:
         if plant is None:
             raise NotFoundError("PlantInstance", plant_key)
         return plant
+
+    # ── the plant's hemisphere (REQ-022, #3201) ────────────────────────────────
+
+    def _hemisphere_of(self, plant: PlantInstance | None, cache: HemisphereCache | None = None) -> Hemisphere:
+        """The hemisphere of the site *plant* stands on — the season of its watering interval.
+
+        Read from the plant's own site, never taken from a caller (#3201): until then
+        every path here passed a literal ``"north"``, so a southern garden got the
+        northern winter. North when the plant has no site or the site no coordinates.
+        """
+        return hemisphere_of_plant(self._site_repo, plant, cache=cache)
+
+    def _hemisphere_for_plant_key(self, plant_key: str) -> Hemisphere:
+        """:meth:`_hemisphere_of` for a caller that holds the plant's key only."""
+        plant = self._plant_repo.get_by_key(plant_key) if self._plant_repo is not None and plant_key else None
+        return self._hemisphere_of(plant)
 
     def get_or_create_profile(
         self,
@@ -664,11 +692,14 @@ class CareReminderService:
                 time.sleep(_RACE_REREAD_INTERVAL_SECONDS)
         return None
 
-    def _propagate(self, action) -> None:  # noqa: ANN001 — Callable[[NotificationPropagationService], None]
+    def _propagate(self, action: Callable[[NotificationPropagationService], object]) -> None:
         """Run a notification-propagation ``action`` when the coupling is wired.
 
         Best-effort (NFR-007): a notification-centre failure is logged and swallowed
-        so it can never abort the underlying care mutation.
+        so it can never abort the underlying care mutation. What ``action`` returns
+        is ignored (``object``, so ``catch_up_care_notification``'s ``bool`` fits).
+        The annotation is also what lets the write-route call graph type the
+        lambdas passed here and link them to the propagation service (#3144).
         """
         if self._notifications is None:
             return
@@ -778,40 +809,199 @@ class CareReminderService:
         if task is not None:
             if task.status != TaskStatus.PENDING:
                 return
-            due_dt, instruction = self._compute_care_reschedule(profile, reminder_type, plant_key)
-            if due_dt is None:
-                return
-            task.due_date = due_dt
-            if instruction is not None:
-                task.instruction = instruction
-            self._task_repo.update_task(task.key or "", task)
-            # #742 — the in-app care notification follows the new cycle (single entry).
-            # The occurrence itself is unchanged (only its date moved), so the note is
-            # retimed in place and keeps whatever read state the user gave it (#769).
-            self._propagate_care_reschedule(
-                profile, reminder_type, tenant_key, user_key, due_dt, task.key, announces_new_task=False
-            )
+            self._retime_care_task(profile, reminder_type, task, tenant_key=tenant_key, user_key=user_key)
             return
 
         # No pending task to re-terminate. Only the opted-in watering path creates
         # the next occurrence here; ensure_next_watering_task's own dedup prevents
         # a duplicate when a task was already completed today.
-        if reminder_type == ReminderType.WATERING and profile.auto_create_watering_task:
-            phase_interval = self._get_phase_watering_interval(plant_key)
-            created = self.ensure_next_watering_task(
-                profile, phase_watering_interval=phase_interval, tenant_key=tenant_key
+        if reminder_type == ReminderType.WATERING:
+            self._materialise_next_watering_task(profile, tenant_key=tenant_key, user_key=user_key)
+
+    def _materialise_next_watering_task(self, profile: CareProfile, *, tenant_key: str, user_key: str) -> Task | None:
+        """Create the plant's next watering task where none is open — and announce it on its note.
+
+        The opted-in path only (``auto_create_watering_task``);
+        :meth:`ensure_next_watering_task` keeps its own dedup, so a task completed
+        today or still open is never duplicated. The note is updated as a **new**
+        occurrence (#769): its read state is cleared so it reaches the badge. With
+        no existing note and no acting user nothing is invented.
+
+        Returns:
+            The created task, or ``None`` when nothing was created.
+        """
+        if not profile.auto_create_watering_task:
+            return None
+        phase_interval = self._get_phase_watering_interval(profile.plant_key)
+        created = self.ensure_next_watering_task(profile, phase_watering_interval=phase_interval, tenant_key=tenant_key)
+        if created is not None:
+            # A brand-new occurrence, not a retiming — it must reach the badge (#769).
+            self._propagate_care_reschedule(
+                profile,
+                ReminderType.WATERING,
+                tenant_key,
+                user_key,
+                created.due_date,
+                created.key,
+                announces_new_task=True,
             )
-            if created is not None:
-                # A brand-new occurrence, not a retiming — it must reach the badge (#769).
-                self._propagate_care_reschedule(
-                    profile,
-                    reminder_type,
-                    tenant_key,
-                    user_key,
-                    created.due_date,
-                    created.key,
-                    announces_new_task=True,
-                )
+        return created
+
+    def _retime_care_task(
+        self,
+        profile: CareProfile,
+        reminder_type: ReminderType,
+        task: Task,
+        *,
+        tenant_key: str,
+        user_key: str,
+        only_if_changed: bool = False,
+    ) -> bool:
+        """Move a pending care task to the cadence *profile* now yields — and its note with it.
+
+        The two halves are one step on purpose (#622 + #742, ADR-008 F-8): the task's
+        due date and its in-app care notification move in the same call, so no
+        caller can retime the one and forget the other.
+
+        Args:
+            task: The pending task. One that carries a deferral (F-30) is left where it is, note included: a cadence
+                that changed for another reason does not lift a deferral (acceptance-5); only the soil-water
+                balance or the user moves it.
+            only_if_changed: Skip both writes when the recomputed due date equals
+                the stored one. The comparison is on the date only: the
+                instruction text is built differently by the producer
+                (:meth:`ensure_next_watering_task` ignores the phase interval) and
+                by this path, so comparing it would report a change that is not a
+                cadence change. An explicit interval edit always writes (its prior
+                behaviour).
+
+        Returns:
+            Whether the task was retimed.
+        """
+        if self._task_repo is None or task.watering_deferral is not None:
+            return False
+        due_dt, instruction = self._compute_care_reschedule(profile, reminder_type, profile.plant_key)
+        if due_dt is None:
+            return False
+        new_instruction = instruction if instruction is not None else task.instruction
+        if only_if_changed and task.due_date == due_dt:
+            return False
+        task.due_date = due_dt
+        task.instruction = new_instruction
+        self._task_repo.update_task(task.key or "", task)
+        # #742 — the in-app care notification follows the new cycle (single entry).
+        # The occurrence itself is unchanged (only its date moved), so the note is
+        # retimed in place and keeps whatever read state the user gave it (#769).
+        self._propagate_care_reschedule(
+            profile, reminder_type, tenant_key, user_key, due_dt, task.key, announces_new_task=False
+        )
+        return True
+
+    def redetermine_open_care_task(
+        self,
+        plant_key: str,
+        reminder_type: ReminderType,
+        *,
+        tenant_key: str,
+    ) -> Task | None:
+        """Retime the plant's open care task after an ENGINE-driven interval change (F-8 AC-4).
+
+        The interval edit by a user (:meth:`update_profile`) has always retimed the
+        pending task and its notification. A cadence that changes *without* a user —
+        the REQ-047 season state machine switching the plant into or out of the
+        dormancy-care regime, which :meth:`CareReminderEngine._get_interval_days`
+        reads — left the open task on the old date until it was completed, and its
+        notification with it. This is that edge: the caller has just changed what
+        the engine answers, and the open task and its note follow in the same pass.
+
+        Only a ``PENDING`` task is moved (an ``IN_PROGRESS`` one is being worked
+        on), and never one the soil-water balance deferred (F-30 acceptance-5). The notification is retimed in
+        place and keeps its recipient and read state; with no existing note there is nothing to follow and none is
+        created.
+
+        Two watering outcomes are not a retiming (operator decision 2026-11-27, #1061):
+
+        * **The cadence is gone** — the dormancy regime ``dormancy_watering="none"``
+          makes the engine answer no watering interval. The open ``PENDING`` task is
+          closed as ``SKIPPED`` and its notification is marked done
+          (:meth:`_close_care_task_without_care`). Left standing, it kept its
+          pre-dormancy date and its note kept escalating as overdue all winter.
+        * **The cadence is back and no task is open** — leaving that regime. The
+          task closed on the way in is not revived; the next occurrence is created
+          through the opted-in producer path (:meth:`_materialise_next_watering_task`)
+          instead of waiting for the next daily producer run.
+
+        ``tenant_key`` is keyword-only without a default (#2107): a plant the tenant
+        does not own — or an empty tenant — writes nothing.
+
+        Returns:
+            The retimed, closed or created task, or ``None`` when nothing was written.
+        """
+        if self._task_repo is None or self._owned_plant(plant_key, tenant_key) is None:
+            return None
+        profile = self._repo.get_profile_by_plant_key(plant_key)
+        if profile is None:
+            return None
+        task = self._task_repo.find_open_care_task(
+            plant_key,
+            reminder_type,
+            tenant_key,
+            include_completed_today=False,
+        )
+        if reminder_type == ReminderType.WATERING and self._watering_interval_now(profile) is None:
+            if task is None or task.status != TaskStatus.PENDING:
+                return None
+            return self._close_care_task_without_care(task)
+        if task is None:
+            if reminder_type == ReminderType.WATERING:
+                return self._materialise_next_watering_task(profile, tenant_key=tenant_key, user_key="")
+            return None
+        if task.status != TaskStatus.PENDING:
+            return None
+        retimed = self._retime_care_task(
+            profile, reminder_type, task, tenant_key=tenant_key, user_key="", only_if_changed=True
+        )
+        return task if retimed else None
+
+    def _watering_interval_now(self, profile: CareProfile) -> int | None:
+        """The watering interval the engine answers for *profile* now; ``None`` means no watering cadence."""
+        return self._engine._get_interval_days(
+            profile,
+            ReminderType.WATERING,
+            self._hemisphere_for_plant_key(profile.plant_key),
+            phase_watering_interval=self._get_phase_watering_interval(profile.plant_key),
+        )
+
+    def _close_care_task_without_care(self, task: Task) -> Task | None:
+        """Close an open care task that will not be done — ``SKIPPED``, and its notes done (#1061).
+
+        ``SKIPPED`` is the existing "closed, not done" status: the task-queue skip
+        (:meth:`TaskService.skip_task`) and the dismissed suggestion
+        (:meth:`TaskService.dismiss_suggestion`) end a task with it and stamp
+        ``completed_at`` as the closing time. The task stays in the history; every
+        open-task reader (``find_open_care_task``, the due-care dispatch, the
+        dependency resolver) treats it as closed.
+
+        Deliberately **not** a care event: unlike ``skip_task`` no ``CareConfirmation``
+        is written (a ``SKIPPED`` confirmation would become the anchor
+        :meth:`get_last_confirmation` returns and enter the adaptive learner's
+        history) and no watering log — the plant was not watered, and the next
+        cadence after dormancy is measured from the last real watering.
+
+        The notifications follow through the propagation owner, the same hook the
+        task-queue skip uses (:meth:`NotificationPropagationService.on_task_completed`):
+        the task's ``task.due``/``task.assigned`` rows and the plant's
+        ``care.watering`` row (escalations share its group) are stamped read and
+        acted, which is what takes them out of the overdue escalation.
+        """
+        if self._task_repo is None:
+            return None
+        task.status = TaskStatus.SKIPPED
+        task.completed_at = datetime.now(UTC)
+        closed = self._task_repo.update_task(task.key or "", task)
+        self._propagate(lambda p: p.on_task_completed(closed))
+        logger.info("care_task_closed_no_cadence", plant_key=task.entity_key, task_key=task.key)
+        return closed
 
     def _propagate_care_reschedule(
         self,
@@ -872,16 +1062,17 @@ class CareReminderService:
 
         if reminder_type == ReminderType.WATERING:
             phase_interval = self._get_phase_watering_interval(plant_key)
+            hemisphere = self._hemisphere_for_plant_key(plant_key)
             due_dt = self._next_watering_due_date(
                 profile,
                 last,
-                hemisphere="north",
+                hemisphere=hemisphere,
                 phase_watering_interval=phase_interval,
             )
             interval = self._engine._get_interval_days(
                 profile,
                 ReminderType.WATERING,
-                "north",
+                hemisphere,
                 phase_watering_interval=phase_interval,
             )
             instruction = f"Water {plant_label} (every {interval} days)." if interval is not None else None
@@ -1056,6 +1247,9 @@ class CareReminderService:
             watering_log_key=watering_log_key,
             notes=notes,
             interval_at_time=self._get_current_interval(profile, reminder_type),
+            closes_deferred_task=answers_deferred_reminder(
+                self._task_repo, plant_key, reminder_type, tenant_key=tenant_key
+            ),
         )
         created = self._repo.create_confirmation_logged(
             confirmation,
@@ -1071,8 +1265,8 @@ class CareReminderService:
             ),
         )
 
-        # Apply adaptive learning
-        if profile.adaptive_learning_enabled:
+        # Apply adaptive learning — never from the confirmation of a deferred task (F-30 acceptance-4).
+        if profile.adaptive_learning_enabled and not confirmation.closes_deferred_task:
             history = self._repo.get_confirmations_by_plant(plant_key, reminder_type, limit=10)
             learned = self._engine.apply_adaptive_learning(profile, reminder_type, history)
             if learned is not None:
@@ -1338,8 +1532,11 @@ class CareReminderService:
             confirmed_at=datetime.now(UTC),
             task_key=task.key,
             notes=task.completion_notes,
-            interval_at_time=self._engine._get_interval_days(profile, reminder_type),
+            interval_at_time=self._engine._get_interval_days(
+                profile, reminder_type, self._hemisphere_for_plant_key(plant_key)
+            ),
             completion_client_event_id=completion_id,
+            closes_deferred_task=task.was_deferred,
         )
         try:
             self._repo.create_confirmation_logged(
@@ -1416,7 +1613,9 @@ class CareReminderService:
             action=ConfirmAction.SKIPPED,
             confirmed_at=datetime.now(UTC),
             task_key=task.key,
-            interval_at_time=self._engine._get_interval_days(profile, reminder_type),
+            interval_at_time=self._engine._get_interval_days(
+                profile, reminder_type, self._hemisphere_for_plant_key(plant_key)
+            ),
         )
         created = self._repo.create_confirmation(confirmation)
         if created.key and profile.key:
@@ -1495,7 +1694,7 @@ class CareReminderService:
             tenant_key,
             include_completed_today=False,
         )
-        if task is None or not _is_due(task.due_date):
+        if task is None or not _is_due(task):
             return None
         task.status = TaskStatus.COMPLETED.value
         task.completed_at = datetime.now(UTC)
@@ -1569,7 +1768,6 @@ class CareReminderService:
     def get_care_dashboard(
         self,
         plant_data: list[dict],
-        hemisphere: str = "north",
         *,
         tenant_key: str,
     ) -> list[CareDashboardEntry]:
@@ -1588,16 +1786,43 @@ class CareReminderService:
         a hard-coded ``None`` (#1489) — a caller-supplied preset input that no caller
         supplied. The presets are resolved from the plant now, so the key is gone
         rather than kept as a slot nobody fills.
-        """
-        owned = [p for p in plant_data if self._owned_plant(p["plant_key"], tenant_key) is not None]
-        return self._dashboard_entries(owned, hemisphere)
 
-    def _dashboard_entries(self, plant_data: list[dict[str, Any]], hemisphere: str) -> list[CareDashboardEntry]:
-        """The dashboard rows of plants the caller has already verified for its tenant."""
+        The hemisphere of the seasonal watering interval is not one of them either:
+        it is read per plant from the plant's site (#3201), so a row cannot choose it.
+        """
+        site_hemispheres: HemisphereCache = {}
+        owned: list[dict[str, Any]] = []
+        for row in plant_data:
+            plant = self._owned_plant(row["plant_key"], tenant_key)
+            if plant is not None:
+                owned.append({**row, _ROW_HEMISPHERE: self._hemisphere_of(plant, site_hemispheres)})
+        return self._dashboard_entries(owned, tenant_key=tenant_key)
+
+    def _deferred_watering_dates(self, tenant_key: str) -> dict[str, date]:
+        """Plant key → the date its deferred watering reminder stands at (F-30), in one read for the tenant."""
+        if self._task_repo is None or not tenant_key:
+            return {}
+        return {
+            task.entity_key: task.due_date.date()
+            for task in self._task_repo.list_deferred_watering_tasks(tenant_key=tenant_key)
+            if task.entity_key and task.due_date is not None
+        }
+
+    def _dashboard_entries(self, plant_data: list[dict[str, Any]], *, tenant_key: str) -> list[CareDashboardEntry]:
+        """The dashboard rows of plants the caller has already verified for its tenant.
+
+        Each row carries the hemisphere of its plant's site under ``_ROW_HEMISPHERE``,
+        stamped by the two builders in this service (REQ-022, #3201).
+
+        A deferred watering reminder (F-30 acceptance-5) is listed at the date its task carries, not at the one the
+        cadence yields: the task decides, so the dashboard cannot call due what the balance deferred.
+        """
         entries: list[CareDashboardEntry] = []
+        deferred_watering = self._deferred_watering_dates(tenant_key) if plant_data else {}
 
         for plant in plant_data:
             plant_key = plant["plant_key"]
+            hemisphere = plant[_ROW_HEMISPHERE]
             # `may_create=False`: the dashboard is a READ. Until #1422's second review
             # it persisted a `CareProfile` and a profile edge for *every* plant of the
             # tenant that had none — on a plain GET, for any member including a viewer,
@@ -1623,7 +1848,6 @@ class CareReminderService:
                     overwintering_profile=overwintering_profile,
                     frost_sensitivity=frost_sensitivity,
                     cultivar_traits=cultivar_traits,
-                    irrigation_demand_capped_mm=plant.get("irrigation_demand_capped_mm"),
                 ):
                     continue
 
@@ -1636,6 +1860,8 @@ class CareReminderService:
                     hemisphere,
                     overwintering_profile=overwintering_profile,
                 )
+                if rt == ReminderType.WATERING:
+                    due_date = deferred_watering.get(plant_key, due_date)
                 urgency = self._engine.calculate_urgency(due_date)
 
                 if urgency in ("overdue", "due_today", "upcoming"):
@@ -1658,7 +1884,6 @@ class CareReminderService:
 
     def get_care_dashboard_for_tenant(
         self,
-        hemisphere: str = "north",
         *,
         tenant_key: str,
         language: str = CANONICAL_NAME_LANGUAGE,
@@ -1679,15 +1904,16 @@ class CareReminderService:
         lists nothing (:meth:`_build_plant_data_for_tenant`).
         """
         plant_data = self._build_plant_data_for_tenant(tenant_key, language=language)
-        return self._dashboard_entries(plant_data, hemisphere)
+        return self._dashboard_entries(plant_data, tenant_key=tenant_key)
 
     def _build_plant_data_for_tenant(self, tenant_key: str, *, language: str = CANONICAL_NAME_LANGUAGE) -> list[dict]:
         """Assemble ``plant_data`` dicts for the tenant's active plants.
 
         Each dict carries the fields :meth:`get_care_dashboard` consumes:
         ``plant_key``, ``plant_name``, ``species_name``, ``current_phase`` and
-        ``has_nutrient_plan``. Missing context resolves to
-        ``None``/``False`` so a single broken record never aborts the dashboard.
+        ``has_nutrient_plan``, plus the hemisphere of the plant's site (#3201). Missing
+        context resolves to ``None``/``False`` so a single broken record never aborts
+        the dashboard.
         """
         if self._plant_repo is None or not tenant_key:
             return []
@@ -1698,7 +1924,8 @@ class CareReminderService:
         # The service's own cache, not a local one: the preset resolution reads the
         # same species again for every unprofiled plant in this listing (SCR-009).
         species_cache = self._species_cache
-        cultivar_traits_cache: dict[str, list[str]] = {}
+        cultivar_traits_cache: dict[tuple[str, str], list[str]] = {}
+        site_hemispheres: HemisphereCache = {}
         plant_data: list[dict] = []
 
         for plant in active_plants:
@@ -1727,7 +1954,10 @@ class CareReminderService:
                     "has_nutrient_plan": self._has_nutrient_plan(plant_key, plant.tenant_key),
                     # REQ-022 §3.2 winter-reminder gating context (B1).
                     "frost_sensitivity": (species.frost_sensitivity if species else None),
-                    "cultivar_traits": self._resolve_cultivar_traits(plant.cultivar_key, cultivar_traits_cache),
+                    "cultivar_traits": self._resolve_cultivar_traits(
+                        plant.cultivar_key, cultivar_traits_cache, tenant_key
+                    ),
+                    _ROW_HEMISPHERE: self._hemisphere_of(plant, site_hemispheres),
                 }
             )
 
@@ -1750,14 +1980,22 @@ class CareReminderService:
             cache[cache_key] = readable_species(self._species_repo, species_key, tenant_key)
         return cache[cache_key]
 
-    def _resolve_cultivar_traits(self, cultivar_key: str | None, cache: dict[str, list[str]]) -> list[str] | None:
-        """Resolve a cultivar's traits as strings (drives the deadheading guard, B1)."""
+    def _resolve_cultivar_traits(
+        self, cultivar_key: str | None, cache: dict[tuple[str, str], list[str]], tenant_key: str
+    ) -> list[str] | None:
+        """Resolve the traits (as strings) of a cultivar ``tenant_key`` may read (deadheading guard, B1).
+
+        The stored ``cultivar_key`` of a plant is no proof its tenant may read that cultivar (#3254): a
+        legacy row can name another tenant's private one. An unreadable cultivar resolves like an unknown
+        one (no traits), and the cache is keyed by tenant so one tenant's answer never serves another.
+        """
         if not cultivar_key or self._species_repo is None:
             return None
-        if cultivar_key not in cache:
-            cultivar = self._species_repo.get_cultivar_by_key(cultivar_key)
-            cache[cultivar_key] = [t.value for t in cultivar.traits] if cultivar else []
-        return cache[cultivar_key]
+        cache_key = (tenant_key, cultivar_key)
+        if cache_key not in cache:
+            cultivar = readable_cultivar(self._species_repo, cultivar_key, tenant_key)
+            cache[cache_key] = [t.value for t in cultivar.traits] if cultivar else []
+        return cache[cache_key]
 
     def resolve_overwintering_profile(self, plant_key: str) -> OverwinteringProfile | None:
         """Public accessor for the per-instance/shared-template overwintering profile.
@@ -1796,7 +2034,7 @@ class CareReminderService:
         overwintering_profile = self._resolve_overwintering_profile(plant_key)
         species = self._resolve_species(plant.species_key, self._species_cache, plant.tenant_key)
         frost_sensitivity = species.frost_sensitivity if species else None
-        cultivar_traits = self._resolve_cultivar_traits(plant.cultivar_key, {})
+        cultivar_traits = self._resolve_cultivar_traits(plant.cultivar_key, {}, plant.tenant_key)
 
         created: list[Task] = []
         for reminder_type in reminder_types:
@@ -1931,7 +2169,6 @@ class CareReminderService:
         self,
         profile: CareProfile,
         last_confirmation: CareConfirmation | None = None,
-        hemisphere: str = "north",
         phase_watering_interval: int | None = None,
         *,
         tenant_key: str,
@@ -1945,7 +2182,6 @@ class CareReminderService:
             profile: The plant's care profile (supplies the watering cadence).
             last_confirmation: Confirmation the next due date is measured from;
                 looked up when omitted.
-            hemisphere: Hemisphere used for the seasonal interval.
             phase_watering_interval: Growth-phase override of the interval.
             tenant_key: The tenant that must own the profile's plant (#2107,
                 keyword-only, no default). A foreign or unknown plant gets no
@@ -2007,6 +2243,9 @@ class CareReminderService:
         if existing is not None:
             return None
 
+        # The season of the interval is the season at the plant's site (#3201).
+        hemisphere = self._hemisphere_of(plant)
+
         # Calculate next due date
         if last_confirmation is None:
             last_confirmation = self._repo.get_last_confirmation(
@@ -2034,6 +2273,67 @@ class CareReminderService:
             instruction=f"Water {plant_label} (every {interval} days).",
         )
         return create_care_reminder_task(self._task_repo, task, reminder_type=ReminderType.WATERING)
+
+    def ensure_and_announce_next_watering_task(
+        self,
+        profile: CareProfile,
+        *,
+        phase_watering_interval: int | None,
+        tenant_key: str,
+    ) -> Task | None:
+        """:meth:`ensure_next_watering_task` for the daily producer, announced like every other creator (#3135).
+
+        The beat used to create the plant's next watering task without telling the
+        plant's care reminder row, so the row kept announcing the previous
+        occurrence — open, at its old escalation level — while the new task had no
+        reminder at all. The created task now goes through the same propagation as
+        the confirmation, the watering log and the season paths: the row is reused
+        as a **new** occurrence (read state cleared, escalation cycle restarted).
+        There is no acting user, so a plant without a reminder row gets none
+        invented (``sync_care_notification`` never addresses nobody).
+
+        **Catch-up.** When the task is already open, an earlier run may have created
+        it and lost the announcement (propagation failed, worker died). The open
+        task is then announced on a row that still names another task
+        (:meth:`NotificationPropagationService.catch_up_care_notification`); a row
+        already on it is not written.
+        """
+        created = self.ensure_next_watering_task(
+            profile,
+            phase_watering_interval=phase_watering_interval,
+            tenant_key=tenant_key,
+        )
+        if created is not None:
+            self._propagate_care_reschedule(
+                profile,
+                ReminderType.WATERING,
+                tenant_key,
+                "",
+                created.due_date,
+                created.key,
+                announces_new_task=True,
+            )
+            return created
+        if self._task_repo is None or self._notifications is None or not tenant_key:
+            return None
+        open_task = self._task_repo.find_open_care_task(
+            profile.plant_key, ReminderType.WATERING, tenant_key, include_completed_today=False
+        )
+        if open_task is not None and open_task.key:
+            plant_label = self._resolve_plant_label(profile.plant_key)
+            due_date = open_task.due_date
+            task_key = open_task.key
+            self._propagate(
+                lambda p: p.catch_up_care_notification(
+                    tenant_key=tenant_key,
+                    plant_key=profile.plant_key,
+                    plant_label=plant_label,
+                    reminder_type=ReminderType.WATERING,
+                    due_date=due_date,
+                    task_key=task_key,
+                )
+            )
+        return None
 
     def _next_watering_due_date(
         self,

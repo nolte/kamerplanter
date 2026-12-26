@@ -45,7 +45,6 @@ _KNOWN_DEAD: frozenset[tuple[str, str]] = frozenset(
         ("ArangoActuatorRepository", "get_schedule"),
         ("ArangoAttachmentRepository", "count_by_tenant"),
         ("ArangoInvenTreeRepository", "get_reference"),
-        ("ArangoIrrigationDemandRepository", "get_latest_for_site"),
         ("ArangoLocationAssignmentRepository", "list_by_membership"),
         ("ArangoMcpAuditRepository", "list_for_user_accounts"),
         ("ArangoNutrientPlanRepository", "get_phase_entry_by_key"),

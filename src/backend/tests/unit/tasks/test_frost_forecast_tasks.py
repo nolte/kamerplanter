@@ -402,3 +402,78 @@ class TestBedsNamedInTheWarning:
         monkeypatch.setattr(frost_forecast, "evaluate_forecast_frost_warning", spy)
         self._run(task_module, monkeypatch, [], [_forecast(0, -2.0)])
         assert calls == [1]
+
+
+def _stored_sensor_mapping_record(temp_min: float) -> WeatherForecast:
+    """The record a Home Assistant sensor mapping (mode B) leaves in the store.
+
+    Built by the adapter itself and stamped the way ``fetch_weather_forecasts`` stamps it, so
+    this test cannot invent a record shape production never writes (Issue #3258).
+    """
+    from app.data_access.external.home_assistant_weather_adapter import HomeAssistantWeatherAdapter
+    from app.domain.models.weather import HaSensorMapping, WeatherSourceHaConfig
+
+    ha = MagicMock()
+    ha.get_state.return_value = {"value": temp_min}
+    config = WeatherSourceHaConfig(
+        mode="sensor_mapping", sensor_mapping=HaSensorMapping(temp_min_entity="sensor.outdoor_min")
+    )
+    records = _sync_run(HomeAssistantWeatherAdapter(ha).fetch_daily(latitude=0.0, longitude=0.0, config=config))
+    assert len(records) == 1
+    record = records[0]
+    # The shape the rule is about — if the adapter ever writes something else, this test says so.
+    assert (record.temp_min_c, record.data_kind, record.is_current_conditions) == (temp_min, "observed", True)
+    # The adapter stamps the site's local day; pinned to the task's UTC ``today`` here so the
+    # record sits inside the horizon whatever the wall clock says when the test runs.
+    return record.model_copy(
+        update={"site_key": "site1", "tenant_key": "t1", "forecast_date": datetime.now(UTC).date()}
+    )
+
+
+class TestCurrentReadingNeverRaisesTheEarlyWarning:
+    """Issue #3258 / REQ-046 AC-10 — a measured Home Assistant temperature is no forecast."""
+
+    def _wire(self, deps, forecasts: list[WeatherForecast]) -> NotificationService:
+        _wire_config_cursor(deps)
+        deps.get_site_repo.return_value.get_site_by_key.return_value = _site()
+        deps.get_weather_forecast_repo.return_value.find_by_site.return_value = forecasts
+        deps.get_membership_repo.return_value.list_by_tenant.return_value = [
+            SimpleNamespace(user_key="u1", is_active=True),
+        ]
+        notification_repo = MagicMock()
+        notification_repo.find_notified_user_keys.return_value = set()
+        service = _make_service(notification_repo)
+        deps.get_notification_service.return_value = service
+        return service
+
+    def test_freezing_sensor_reading_sends_no_frost_forecast_notification(self, task_module, monkeypatch):
+        module, deps = task_module
+        monkeypatch.setattr(module.settings, "weather_enabled", True, raising=False)
+        service = self._wire(deps, [_stored_sensor_mapping_record(-4.0)])
+
+        result = module.evaluate_forecast_frost_warnings()
+
+        assert result["status"] == "ok"
+        assert result["notified"] == 0
+        assert result["skipped"] == 1
+        service._engine.notify.assert_not_awaited()
+
+    def test_forecast_frost_beside_a_sensor_reading_still_notifies(self, task_module, monkeypatch):
+        module, deps = task_module
+        monkeypatch.setattr(module.settings, "weather_enabled", True, raising=False)
+        service = self._wire(deps, [_stored_sensor_mapping_record(8.0), _forecast(1, -2.0)])
+
+        result = module.evaluate_forecast_frost_warnings()
+
+        assert result["notified"] == 1
+        _user, _tenant, notification = service._engine.notify.await_args.args
+        tomorrow = datetime.now(UTC).date() + timedelta(days=1)
+        assert notification.group_key == f"frost-forecast:site1:{tomorrow.isoformat()}"
+
+    def test_site_verdict_of_a_sensor_only_site_is_unknown(self):
+        # The plant state and the garden-plan export read the same verdict.
+        from app.domain.services.frost_forecast import site_frost_verdict
+
+        verdict = site_frost_verdict([_stored_sensor_mapping_record(-4.0)])
+
+        assert verdict == {"predicted": None, "min_temp": None, "expected_date": None, "source": None}

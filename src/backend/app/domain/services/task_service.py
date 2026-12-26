@@ -9,6 +9,7 @@ import structlog
 from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 
+from app.common.datetimes import today_utc
 from app.common.enums import AttachmentCategory, TaskCategory, TaskOrigin, TaskStatus, TenantRole, WorkflowTargetType
 from app.common.exceptions import (
     ClientEventDeletedError,
@@ -264,6 +265,22 @@ def _as_aware_utc(value: datetime | None) -> datetime | None:
     if value is not None and value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value
+
+
+def _redate(task: Task, due_date: datetime | None, *, previous_due: datetime | None) -> None:
+    """Give *task* a due date set by something other than the soil-water balance.
+
+    F-30: a date that differs from *previous_due* replaces a watering deferral, and the balance leaves the task alone
+    for the day - the same outcome as taking the task back. A note left standing would name rain as the reason for a
+    date it did not cause, and the next balance run would move the task again.
+
+    The caller writes the task with ``ITaskRepository.update_task``, a full replace, so the cleared note is stored
+    (measured in ``tests/integration/test_rain_deferral_chain.py``).
+    """
+    task.due_date = due_date
+    if task.watering_deferral is not None and _as_aware_utc(due_date) != _as_aware_utc(previous_due):
+        task.watering_deferral = None
+        task.deferral_restored_on = today_utc()
 
 
 class CareTaskMirror(Protocol):
@@ -1371,7 +1388,9 @@ class TaskService:
         existing.category = incoming.category
         existing.priority = incoming.priority
         existing.tags = incoming.tags
-        for field in ("due_date", "scheduled_time", "source_run_ref"):
+        if incoming.due_date is not None:
+            _redate(existing, incoming.due_date, previous_due=existing.due_date)
+        for field in ("scheduled_time", "source_run_ref"):
             value = getattr(incoming, field)
             if value is not None:
                 setattr(existing, field, value)
@@ -1394,6 +1413,8 @@ class TaskService:
         if task.assigned_to_user_key != prev_assignee:
             self._require_member_assignee(task.assigned_to_user_key, task.tenant_key)
         rule_changed = previous is None or task.recurrence_rule != previous.recurrence_rule
+        if previous is not None:
+            _redate(task, task.due_date, previous_due=previous.due_date)
         updated = self._repo.update_task(key, task)
         if rule_changed and task.recurrence_rule:
             # #2411 item 4: a new RRULE answers the question the migration parked (v0097 kept the unconvertible
@@ -1874,7 +1895,7 @@ class TaskService:
 
         # Create next recurring task if applicable
         if as_stored.recurrence_rule:
-            self._create_next_recurring_task(completed)
+            self._create_next_recurring_task(completed, tenant_key=tenant_key)
 
         # Mark the task's open due notification done (badge drops, #742).
         self._propagate(lambda p: p.on_task_completed(completed))
@@ -2087,12 +2108,23 @@ class TaskService:
         for r in rescheduled:
             dep_task = self._repo.get_task_by_key(r["task_key"])
             if dep_task:
-                dep_task.due_date = datetime.fromisoformat(r["new_due_date"])
+                _redate(dep_task, datetime.fromisoformat(r["new_due_date"]), previous_due=dep_task.due_date)
                 self._repo.update_task(r["task_key"], dep_task)
 
-    def _create_next_recurring_task(self, completed_task: Task) -> Task | None:
-        """Create the next instance of a recurring task after completion."""
+    def _create_next_recurring_task(self, completed_task: Task, *, tenant_key: str) -> Task | None:
+        """Create the next instance of a recurring task after completion - once per task, not once per completion.
+
+        A task that was reopened may have spawned its next occurrence already; that one stays (it may be edited,
+        assigned or done by now), and the completion that follows the reopen adds no second one (#3367, operator
+        decision 2026-12-25). A reopen is the one transition back from ``completed``, so only a reopened task pays the
+        lookup. Check and create are not one statement: like every follow-up of a completion this runs after the commit.
+        """
         if not completed_task.recurrence_rule:
+            return None
+
+        if completed_task.reopened_at is not None and self._repo.has_recurrence_follow_up(
+            completed_task.key or "", tenant_key=tenant_key
+        ):
             return None
 
         # Check end date
@@ -2687,6 +2719,38 @@ class TaskService:
             follow_up()
         except Exception as exc:  # noqa: BLE001 — see above; the failure is logged by type, never by text
             logger.error("task_completion.follow_up_failed", task_key=task.key, error_type=type(exc).__name__)
+
+    def batch_reopen(
+        self,
+        task_keys: list[str],
+        *,
+        tenant_key: str,
+        undo: bool = False,
+        actor: CompletionActor | None = None,
+    ) -> tuple[list[str], list[dict[str, str]]]:
+        """Reopen several tasks, each through :meth:`reopen_task` (#3015).
+
+        The undo of a batch completion (GP-FR-088 + GP-FR-149) used to send one ``POST /tasks/{key}/reopen`` per
+        task. Each key goes through the same method the single route calls, so the tenant check (a foreign or unknown
+        key is "not found"), the status rule and, with ``undo``, the void predicate (author within ten minutes, a
+        lead any time) are the ones the single reopen applies. A refused task lands in ``failed`` with its code and
+        does not stop the others - the per-task transaction of the single reopen is kept, not widened.
+        """
+        if undo and actor is None:
+            raise ValueError("batch_reopen(undo=True) needs the actor: the void is held to the caller's role.")
+        succeeded: list[str] = []
+        failed: list[dict[str, str]] = []
+        seen: set[str] = set()
+        for tk in task_keys:
+            if tk in seen:
+                continue
+            seen.add(tk)
+            try:
+                self.reopen_task(tk, tenant_key=tenant_key, undo=undo, actor=actor)
+                succeeded.append(tk)
+            except (NotFoundError, ValidationError, ForbiddenError, PlanError, WriteConflictError) as e:
+                failed.append({"key": tk, "error": e.message, "code": e.error_code})
+        return succeeded, failed
 
     def batch_delete(self, task_keys: list[str], *, tenant_key: str) -> tuple[list[str], list[dict]]:
         succeeded: list[str] = []

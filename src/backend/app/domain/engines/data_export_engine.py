@@ -531,6 +531,13 @@ class DataExportEngine:
             fields=["status", "target_tenant_key", "report", "requested_at", "completed_at"],
         ),
         DataSourceDefinition(
+            # F-17 (#3140) — the tenant imports the subject (a platform admin) started; the upload may be another's.
+            collection="tenant_import_requests",
+            filter_field="started_by_user_key",
+            label="Garden imports you started",
+            fields=["status", "target_tenant_key", "report", "started_at", "completed_at"],
+        ),
+        DataSourceDefinition(
             collection="import_jobs",
             filter_field="uploaded_by",
             label="Imports",
@@ -617,6 +624,8 @@ class DataExportEngine:
                 "site_conditions",
                 # #2512: the legacy frost override is part of the plan backup, so it is disclosed here too.
                 "frost_exposed",
+                # REQ-037 v1.6 (F-29): the rain exposure override, part of the plan backup like ``frost_exposed``.
+                "rain_exposed",
                 "notes",
                 "locked",
                 "z_order",
@@ -627,6 +636,9 @@ class DataExportEngine:
                 # REQ-053 WP 10.11 (W-016): the tent rules, part of the plan backup.
                 "adjacency_factor",
                 "lighting",
+                # REQ-054 §5.2 (#2888 F-20): the bed's confirmed soil hazards, part of the plan backup. Hazard key,
+                # date and a source category - no person.
+                "soil_hazards",
                 # REQ-053 GP-FR-051 (WP 8.18): which photos show the bed. Not in the plan backup (never), but part
                 # of the disclosure; the photos' own metadata is in the ``attachments`` sources.
                 "photo_refs",

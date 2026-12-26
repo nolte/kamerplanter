@@ -40,6 +40,7 @@ from app.domain.models.calendar import (
 from app.domain.models.site import Site
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE
 from app.domain.services.ical_generator import ICalGenerator
+from app.domain.services.plant_hemisphere import HemisphereCache, hemisphere_of_placement
 from app.domain.services.planting_run_service import PlantingRunService
 from app.domain.services.species_visibility import readable_species
 
@@ -114,6 +115,19 @@ class CalendarService:
         watering_logs = self._sources.list_watering_logs(start, end, tenant_key=query.tenant_key)
         try:
             forecast_plants = self._sources.list_watering_forecast_rows(tenant_key=query.tenant_key)
+            # REQ-022 (#3201): the winter interval of a forecast follows the hemisphere of
+            # the plant's own site. Resolved here, where the site store is — the engine does
+            # no I/O — and inside the same degradation: a failing site read costs the overlay.
+            site_hemispheres: HemisphereCache = {}
+            for row in forecast_plants:
+                row["hemisphere"] = hemisphere_of_placement(
+                    self._site_repo,
+                    tenant_key=query.tenant_key,
+                    site_key=row.get("site_key"),
+                    location_key=row.get("location_key"),
+                    slot_key=row.get("slot_key"),
+                    cache=site_hemispheres,
+                )
         except Exception:  # noqa: BLE001 — the forecast is an optional overlay
             logger.warning("calendar_watering_forecast_unavailable", exc_info=True)
             forecast_plants = []

@@ -20,7 +20,8 @@ export const EDIT_GRID_MARGIN = 16;
 
 /**
  * Enlarged resize-handle hit area (px), U-006 / UI-NFR-001 R-011 (MUSS ≥48px
- * touch target). Applied to `.react-resizable-handle` in DashboardEditGrid.
+ * touch target). Applied to the grid's resize handles in DashboardEditGrid,
+ * with a selector that outranks react-grid-layout's own 20px rule (#3352).
  */
 export const RESIZE_HANDLE_SIZE = 48;
 
@@ -32,7 +33,9 @@ export const RESIZE_HANDLE_SIZE = 48;
  * place, which shifts the enlarged hit area's top edge up to `H/2 - 10` — into
  * the kebab band on short tiles (#487). We reset it to 0 so the enlarged handle's
  * top edge sits exactly on the tile's vertical middle (`H/2`), clearing the
- * kebab on every tile ≥ h=2 while staying a full 48px ew-resize target.
+ * kebab on every tile ≥ h=2 while staying a full 48px ew-resize target. The
+ * handle is also left unrotated (the library rotates it by 315deg), so its hit
+ * area is the axis-aligned box modelled below, not a diamond (#3352).
  */
 export const RESIZE_HANDLE_MARGIN_TOP = 0;
 
@@ -44,6 +47,15 @@ export const WIDGET_KEBAB_INSET = 4;
  * IconButton size in WidgetFrame.
  */
 export const WIDGET_KEBAB_SIZE = 48;
+
+/**
+ * Class that keeps an element inside a tile from starting a drag (#3362). The
+ * whole tile content is the drag handle, and react-draggable calls
+ * `preventDefault()` on a `touchstart` it takes for a drag — after which the
+ * browser sends no click for that touch. WidgetFrame puts the class on the
+ * kebab, DashboardEditGrid hands it to the grid as `dragConfig.cancel`.
+ */
+export const WIDGET_DRAG_CANCEL_CLASS = 'widget-drag-cancel';
 
 /** Rendered pixel height of a tile that spans `h` grid rows. */
 export function tilePixelHeight(h: number): number {

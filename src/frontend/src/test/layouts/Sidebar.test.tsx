@@ -3,6 +3,8 @@ import { screen } from '@testing-library/react';
 import type { ModuleVisibilityState } from '@/api/types';
 
 import Sidebar from '@/layouts/Sidebar';
+import { BOTTOM_NAV_DESTINATIONS } from '@/components/layout/MobileBottomNav';
+import ModuleGuard from '@/components/common/ModuleGuard';
 import { findModuleByPath, moduleCatalog, type ModuleKey } from '@/config/moduleCatalog';
 import { fetchAiStatus } from '@/store/slices/aiStatusSlice';
 import {
@@ -11,6 +13,9 @@ import {
   renderWithProviders,
   type TestStore,
 } from '../helpers';
+
+type ExpertiseLevel = Parameters<typeof createStoreWithExpertise>[0];
+const LEVELS: readonly ExpertiseLevel[] = ['beginner', 'intermediate', 'expert'];
 
 /** Every non-core module explicitly enabled — surfaces the full sidebar. */
 const ALL_MODULES_ENABLED: Record<string, ModuleVisibilityState> = Object.fromEntries(
@@ -69,6 +74,83 @@ describe('Sidebar — REQ-042 module overrides vs. experience level', () => {
   });
 });
 
+/**
+ * #3276 — REQ-021 §3.3: sites are basic infrastructure, so a beginner sees the Standorte section with
+ * the sites entry. The section's other entries (substrates, tanks, the legacy watering events list)
+ * stay expert, so opening the section to a beginner must not reveal them.
+ */
+describe('Sidebar — Standorte for a beginner (#3276, REQ-021 §3.3)', () => {
+  it('shows the sites entry to a beginner', () => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise('beginner') });
+    expect(screen.getByTestId('nav-/standorte/sites')).toBeInTheDocument();
+  });
+
+  it.each(['beginner', 'intermediate'] as const)(
+    'keeps substrates, tanks and the watering events list hidden at %s',
+    (level) => {
+      renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise(level) });
+      expect(screen.getByTestId('nav-/standorte/sites')).toBeInTheDocument();
+      expect(screen.queryByTestId('nav-/standorte/substrates')).toBeNull();
+      expect(screen.queryByTestId('nav-/standorte/tanks')).toBeNull();
+      expect(screen.queryByTestId('nav-/standorte/watering-events')).toBeNull();
+    },
+  );
+
+  it('offers all Standorte entries to an expert', () => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise('expert') });
+    for (const path of [
+      '/standorte/sites',
+      '/standorte/substrates',
+      '/standorte/tanks',
+      '/standorte/watering-events',
+    ]) {
+      expect(screen.getByTestId(`nav-${path}`)).toBeInTheDocument();
+    }
+  });
+});
+
+describe('Sidebar — expert master data (#3276, REQ-021 §3.3)', () => {
+  it('hides activities and import from an intermediate user', () => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise('intermediate') });
+    // The section is open at this level, so the hidden entries are hidden by their own level.
+    expect(screen.getByTestId('nav-/stammdaten/species')).toBeInTheDocument();
+    expect(screen.queryByTestId('nav-/stammdaten/activities')).toBeNull();
+    expect(screen.queryByTestId('nav-/stammdaten/import')).toBeNull();
+  });
+
+  it('offers activities and import to an expert', () => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise('expert') });
+    expect(screen.getByTestId('nav-/stammdaten/activities')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-/stammdaten/import')).toBeInTheDocument();
+  });
+});
+
+/**
+ * #3315 (E3) — the InvenTree integration is an external system a beginner neither runs nor needs: the
+ * `inventory` module opens from `expert`. Neither the entry nor its section carries a level, so the
+ * module alone decides — and a personal override still brings the entry back at any level.
+ */
+describe('Sidebar — Inventar is an expert module (#3315, REQ-021 §3.3)', () => {
+  it.each(['beginner', 'intermediate'] as const)('hides the InvenTree entry at %s', (level) => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise(level) });
+    // The level is known and applied: the beginner-set entry is there, the expert one is not.
+    expect(screen.getByTestId('nav-/dashboard')).toBeInTheDocument();
+    expect(screen.queryByTestId('nav-/inventree')).toBeNull();
+  });
+
+  it('offers the InvenTree entry to an expert', () => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise('expert') });
+    expect(screen.getByTestId('nav-/inventree')).toBeInTheDocument();
+  });
+
+  it('offers the InvenTree entry to a beginner who switched the module on', () => {
+    renderWithProviders(<Sidebar open />, {
+      store: createStoreWithModuleOverrides('beginner', { inventory: 'enabled' }),
+    });
+    expect(screen.getByTestId('nav-/inventree')).toBeInTheDocument();
+  });
+});
+
 describe('Sidebar ↔ moduleCatalog sync (REQ-042 root-cause guard)', () => {
   it('owns every navigable sidebar entry with a catalog module', () => {
     // Render the whole sidebar with every non-core module enabled so no entry is
@@ -111,6 +193,65 @@ describe('Sidebar ↔ moduleCatalog sync (REQ-042 root-cause guard)', () => {
       .filter((key) => !ENTRY_ON_DETAIL_PAGE.has(key))
       .filter((key) => !owningKeys.has(key));
     expect(phantomModules).toEqual([]);
+  });
+});
+
+/**
+ * #3250 — the sidebar decided from `navItemConfig` / `navSectionConfig`, the guard from the module's
+ * default level, and the two tables disagreed: `/vermehrung` and `/pflanzen/identifikation` were shown
+ * to a beginner and `/durchlaeufe/succession-plans` to an intermediate user, each of whom landed on the
+ * "module hidden" hint. The rule is asked of the two components themselves, not of the tables: every
+ * entry the rendered sidebar offers is opened through the real `ModuleGuard` at the same level.
+ */
+describe('Sidebar never offers an entry the module guard refuses (#3250, REQ-042 §4.3)', () => {
+  /** What `ModuleGuard` does with a page at `path` for the user of `store`. */
+  function guardLetsThrough(path: string, store: TestStore): boolean {
+    const { unmount } = renderWithProviders(
+      <ModuleGuard>
+        <div data-testid="guarded-page" />
+      </ModuleGuard>,
+      { store, route: path },
+    );
+    const through = screen.queryByTestId('guarded-page') !== null;
+    unmount();
+    return through;
+  }
+
+  function offeredPaths(store: TestStore): string[] {
+    const { unmount } = renderWithProviders(<Sidebar open />, { store });
+    const paths = renderedSidebarPaths();
+    unmount();
+    return paths;
+  }
+
+  it.each(LEVELS)('at %s, every offered entry opens its page', (level) => {
+    // smart home on, so the smart-home-gated entry is part of the comparison too.
+    const store = () => createStoreWithExpertise(level, true);
+    const paths = offeredPaths(store());
+    // An empty sidebar would satisfy the comparison below.
+    expect(paths).toContain('/dashboard');
+    expect(paths.filter((path) => !guardLetsThrough(path, store()))).toEqual([]);
+  });
+
+  it('holds when a module is hidden by a personal override or by the smart-home gate', () => {
+    const overridden = () => createStoreWithModuleOverrides('expert', { harvest: 'disabled', ai: 'disabled' }, false);
+    const paths = offeredPaths(overridden());
+    expect(paths).toContain('/dashboard');
+    expect(paths.filter((path) => !guardLetsThrough(path, overridden()))).toEqual([]);
+  });
+
+  it('the guard refuses what a level must not open — the comparison is not vacuous', () => {
+    expect(guardLetsThrough('/vermehrung', createStoreWithExpertise('beginner'))).toBe(false);
+    expect(guardLetsThrough('/vermehrung', createStoreWithExpertise('expert'))).toBe(true);
+    expect(guardLetsThrough('/durchlaeufe/succession-plans', createStoreWithExpertise('intermediate'))).toBe(false);
+  });
+
+  it.each(LEVELS)('at %s, every bottom-navigation destination is in the sidebar as well', (level) => {
+    // UI-NFR-005 R-024/R-026: the bar shows the same four destinations at every level and "Mehr" opens
+    // this sidebar as the drawer. `/kalender` was in the bar for a beginner but not in the drawer.
+    const paths = offeredPaths(createStoreWithExpertise(level));
+    expect(BOTTOM_NAV_DESTINATIONS.length).toBe(4);
+    for (const destination of BOTTOM_NAV_DESTINATIONS) expect(paths).toContain(destination.path);
   });
 });
 
@@ -279,5 +420,56 @@ describe('Sidebar — the navigation is a valid list (#1291)', () => {
     // carrying MUI's selected state that draws the highlight.
     expect(current[0].tagName).toBe('A');
     expect(current[0].classList.contains('Mui-selected')).toBe(true);
+  });
+});
+
+describe('Sidebar — platform administration entry (F-12, #2935)', () => {
+  it('offers a platform admin the entry to /admin/platform', () => {
+    renderWithProviders(<Sidebar open />, {
+      store: createStoreWithExpertise('expert', false, { platformAdmin: true }),
+    });
+    const entry = screen.getByTestId('nav-admin-platform');
+    expect(entry).toHaveAttribute('href', '/admin/platform');
+    expect(entry).toHaveTextContent(/Platform administration|Plattform-Verwaltung/);
+  });
+
+  it('shows no entry to a member who is not a platform admin', () => {
+    // The same `/users/me` flag the route guard reads: an entry shown here would
+    // only lead onto the refusal page.
+    renderWithProviders(<Sidebar open />, {
+      store: createStoreWithExpertise('expert', false, { platformAdmin: false }),
+    });
+    expect(screen.queryByTestId('nav-admin-platform')).toBeNull();
+  });
+
+  it.each(['/admin/platform', '/admin/tenants/t-1', '/admin/plans'])(
+    'marks the entry as selected on %s — every admin page belongs to the hub',
+    (route) => {
+      renderWithProviders(<Sidebar open />, {
+        store: createStoreWithExpertise('expert', false, { platformAdmin: true }),
+        route,
+      });
+      expect(screen.getByTestId('nav-admin-platform')).toHaveClass('Mui-selected');
+    },
+  );
+
+  it('marks the entry as the current page only on the hub itself', () => {
+    renderWithProviders(<Sidebar open />, {
+      store: createStoreWithExpertise('expert', false, { platformAdmin: true }),
+      route: '/admin/plans',
+    });
+    expect(screen.getByTestId('nav-admin-platform')).not.toHaveAttribute('aria-current');
+  });
+});
+
+describe('Sidebar — settings links (F-11, #2935)', () => {
+  it('points the beginner hint at the experience level section', () => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise('beginner') });
+    expect(screen.getByTestId('nav-beginner-hint')).toHaveAttribute('href', '/settings/display#experience');
+  });
+
+  it('keeps the settings entry selected inside a settings group', () => {
+    renderWithProviders(<Sidebar open />, { store: createStoreWithExpertise('expert'), route: '/settings/security' });
+    expect(screen.getByTestId('nav-settings')).toHaveAttribute('aria-current', 'page');
   });
 });

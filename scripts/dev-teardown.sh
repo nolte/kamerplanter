@@ -12,7 +12,7 @@ info()  { echo -e "${GREEN}[INFO]${NC} $*"; }
 warn()  { echo -e "${YELLOW}[WARN]${NC} $*"; }
 
 # ── Delete Kind cluster ──────────────────────────────────────
-if kind get clusters 2>/dev/null | grep -q "^${CLUSTER_NAME}$"; then
+if grep -q "^${CLUSTER_NAME}$" < <(kind get clusters 2>/dev/null); then
     info "Deleting Kind cluster '${CLUSTER_NAME}'..."
     kind delete cluster --name "${CLUSTER_NAME}"
     info "Cluster deleted."

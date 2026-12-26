@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useCatalogue } from '@/hooks/useCatalogue';
 import CatalogueLoadError from '@/components/common/CatalogueLoadError';
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
@@ -44,6 +45,7 @@ import type {
 import SuccessionPlanDialog from './SuccessionPlanDialog';
 import { kamiPlantingRuns } from '@/assets/brand/illustrations';
 import { getLocalizedCommonName } from '@/utils/plantDisplay';
+import { formatDate } from '@/utils/formatting';
 
 const statusColor: Record<SuccessionPlanStatus, ChipProps['color']> = {
   planned: 'default',
@@ -52,10 +54,14 @@ const statusColor: Record<SuccessionPlanStatus, ChipProps['color']> = {
   cancelled: 'error',
 };
 
-function formatDate(value: string | null): string {
+/** The list; `${SUCCESSION_PLANS_PATH}/<key>` is the same page opened on one plan. */
+const SUCCESSION_PLANS_PATH = '/durchlaeufe/succession-plans';
+
+/** A plan date in the UI language; an unparseable value is shown as sent. */
+function planDate(value: string | null): string {
   if (!value) return '—';
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
+  const shown = formatDate(value);
+  return shown === '—' ? value : shown;
 }
 
 export default function SuccessionPlanListPage() {
@@ -68,6 +74,16 @@ export default function SuccessionPlanListPage() {
   // `require_permission(SUCCESSION_PLAN, DELETE)` is lead-only (REQ-049 §2.3) (#1467).
   const { canDelete } = useTenantPermissions();
   const { plans, loading } = useAppSelector((s) => s.successionPlans);
+  // `/durchlaeufe/succession-plans/:key` (#3250): the address of one plan — a row
+  // leads there, and so does the link the MCP server hands out for a plan. A plan
+  // has no page of its own; the route opens the list with that plan's dialog on
+  // top. A key no loaded plan carries (deleted, another tenant) shows the list.
+  const { key: routeKey } = useParams<{ key: string }>();
+  const navigate = useNavigate();
+  // The table keeps search, sort and page in the query: a plan's address carries it along,
+  // so the list behind the dialog — and after it — is the one the user had arranged.
+  const { search } = useLocation();
+  const routePlan = routeKey ? (plans.find((p) => p.key === routeKey) ?? null) : null;
   const tableState = useTableUrlState({ defaultSort: { column: 'name', direction: 'asc' } });
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -104,6 +120,12 @@ export default function SuccessionPlanListPage() {
 
   const reload = () => {
     dispatch(fetchSuccessionPlans({}));
+  };
+
+  /** Closes the plan dialog; a dialog opened by the address goes back to the list's address. */
+  const closeDialog = () => {
+    setDialogOpen(false);
+    if (routeKey) navigate({ pathname: SUCCESSION_PLANS_PATH, search }, { replace: true });
   };
 
   const handleCreate = () => {
@@ -205,7 +227,7 @@ export default function SuccessionPlanListPage() {
     {
       id: 'window',
       label: t('pages.successionPlans.window'),
-      render: (p) => `${formatDate(p.start_date)} – ${formatDate(p.end_date)}`,
+      render: (p) => `${planDate(p.start_date)} – ${planDate(p.end_date)}`,
       hideBelowBreakpoint: 'lg',
     },
     {
@@ -283,6 +305,7 @@ export default function SuccessionPlanListPage() {
         rows={plans}
         loading={loading}
         getRowKey={(p) => p.key}
+        getRowHref={(p) => `${SUCCESSION_PLANS_PATH}/${p.key}${search}`}
         emptyActionLabel={t('pages.successionPlans.create')}
         onEmptyAction={handleCreate}
         emptyMessage={t('pages.successionPlans.empty')}
@@ -290,87 +313,86 @@ export default function SuccessionPlanListPage() {
         tableState={tableState}
         ariaLabel={t('pages.successionPlans.title')}
         mobileCardRenderer={(p) => (
-          <Box>
-            <MobileCard
-              title={p.name}
-              titleId="name"
-              subtitle={speciesLabel(p)}
-              subtitleId="species"
-              chips={[
-                {
-                  id: 'status',
-                  content: (
-                    <Tooltip title={statusHelpText(p.status)}>
-                      <Chip
-                        label={t(`enums.successionPlanStatus.${p.status}`)}
-                        size="small"
-                        color={statusColor[p.status] ?? 'default'}
-                      />
-                    </Tooltip>
-                  ),
-                },
-                {
-                  id: 'interval',
-                  content: (
+          <MobileCard
+            title={p.name}
+            titleId="name"
+            subtitle={speciesLabel(p)}
+            subtitleId="species"
+            chips={[
+              {
+                id: 'status',
+                content: (
+                  <Tooltip title={statusHelpText(p.status)}>
                     <Chip
-                      label={t('pages.successionPlans.everyNDays', { count: p.interval_days })}
+                      label={t(`enums.successionPlanStatus.${p.status}`)}
                       size="small"
-                      variant="outlined"
+                      color={statusColor[p.status] ?? 'default'}
                     />
-                  ),
-                },
-              ]}
-              fields={[
-                { id: 'batches', label: t('pages.successionPlans.batches'), value: batchProgress(p) },
-                { id: 'plantsPerBatch', label: t('pages.successionPlans.plantsPerBatch'), value: String(p.plants_per_batch) },
-                {
-                  id: 'window',
-                  label: t('pages.successionPlans.window'),
-                  value: `${formatDate(p.start_date)} – ${formatDate(p.end_date)}`,
-                },
-              ]}
-            />
-            {/* UI-NFR-001 R-011: 48x48px minimum touch target on mobile — these are the
-                only row actions available (there is no detail page to fall back on). */}
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 0.5, mb: 1 }}>
+                  </Tooltip>
+                ),
+              },
+              {
+                id: 'interval',
+                content: (
+                  <Chip
+                    label={t('pages.successionPlans.everyNDays', { count: p.interval_days })}
+                    size="small"
+                    variant="outlined"
+                  />
+                ),
+              },
+            ]}
+            fields={[
+              { id: 'batches', label: t('pages.successionPlans.batches'), value: batchProgress(p) },
+              { id: 'plantsPerBatch', label: t('pages.successionPlans.plantsPerBatch'), value: String(p.plants_per_batch) },
+              {
+                id: 'window',
+                label: t('pages.successionPlans.window'),
+                value: `${planDate(p.start_date)} – ${planDate(p.end_date)}`,
+              },
+            ]}
+          />
+        )}
+        // The row actions sit beside the card, not inside it: the card itself is the link that opens
+        // the plan, and a button inside a link is invalid nested interactive content (#3276).
+        // The DataTable actions container gives each Button its 48px touch target (UI-NFR-001 R-011).
+        mobileCardActions={(p) => (
+          <>
+            <Button
+              startIcon={<PlaylistAddIcon />}
+              onClick={() => handleGenerate(p)}
+              disabled={generating === p.key}
+              data-testid={`generate-runs-mobile-${p.key}`}
+            >
+              {t('pages.successionPlans.generateRuns')}
+            </Button>
+            <Button
+              startIcon={<EditIcon />}
+              onClick={() => handleEdit(p)}
+              data-testid={`edit-plan-mobile-${p.key}`}
+            >
+              {t('common.edit')}
+            </Button>
+            {canDelete && (
               <Button
-                startIcon={<PlaylistAddIcon />}
-                onClick={() => handleGenerate(p)}
-                disabled={generating === p.key}
-                data-testid={`generate-runs-mobile-${p.key}`}
-                sx={{ minHeight: 48 }}
+                color="error"
+                startIcon={<DeleteIcon />}
+                onClick={() => setDeleteKey(p.key)}
+                data-testid="succession-plan-card-delete-button"
               >
-                {t('pages.successionPlans.generateRuns')}
+                {t('common.delete')}
               </Button>
-              <Button
-                startIcon={<EditIcon />}
-                onClick={() => handleEdit(p)}
-                sx={{ minHeight: 48 }}
-              >
-                {t('common.edit')}
-              </Button>
-              {canDelete && (
-                <Button
-                  color="error"
-                  startIcon={<DeleteIcon />}
-                  onClick={() => setDeleteKey(p.key)}
-                  sx={{ minHeight: 48 }}
-                  data-testid="succession-plan-card-delete-button"
-                >
-                  {t('common.delete')}
-                </Button>
-              )}
-            </Box>
-          </Box>
+            )}
+          </>
         )}
       />
 
       <SuccessionPlanDialog
-        open={dialogOpen}
-        plan={editPlan}
-        onClose={() => setDialogOpen(false)}
+        open={dialogOpen || routePlan !== null}
+        plan={routePlan ?? editPlan}
+        onClose={closeDialog}
         onSaved={() => {
-          setDialogOpen(false);
+          closeDialog();
           reload();
         }}
       />
@@ -434,7 +456,7 @@ export default function SuccessionPlanListPage() {
                     secondary={
                       run.planned_start_date
                         ? t('pages.successionPlans.plannedStartLabel', {
-                            date: formatDate(run.planned_start_date),
+                            date: planDate(run.planned_start_date),
                           })
                         : undefined
                     }

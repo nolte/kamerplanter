@@ -157,8 +157,11 @@ _CLASSIFIED: dict[tuple[str, str], str] = {
 _MEMBERSHIP_CLASSIFIED: dict[tuple[str, str], str] = {
     ("tenant_service.py", "TenantService.found_imported_tenant"): (
         "#2138 (REQ-056 §8.4) — the memberships of a NEW tenant an import founds; its only caller is "
-        "TenantExportService.import_archive, run for an import request the platform admin confirmed with the "
-        "tenant_import step-up (TenantExportService.request_import passes the verifier)"
+        "TenantExportService.import_archive, run for an import the starting platform admin confirmed with the "
+        "tenant_import step-up bound to the archive at most one hour before (F-17, D2): "
+        "TenantExportService.request_import and confirm_tenant_import pass the verifier and record the admin's "
+        "confirmation, start_tenant_import refuses without an own one (IMPORT_CONFIRMATION_REQUIRED) — pinned by "
+        "test_tenant_export_service.py::TestNamesAndStartNeedAnOwnFreshConfirmation"
     ),
     ("tenant_service.py", "TenantService.leave_tenant"): (
         "a person leaving on their own: the act is the member's own, nobody is locked out by someone else, "

@@ -87,7 +87,7 @@ _READERS: dict[tuple[str, str], tuple[str, str]] = {
         _RESOLVES,
         "skips a species the run's tenant may not read",
     ),
-    (_ENTRY, "app/tasks/irrigation_tasks.py:_resolve_species_kc"): (
+    (_ENTRY, "app/tasks/irrigation_tasks.py:_run_species"): (
         _RESOLVES,
         "readable_species under the run's tenant",
     ),

@@ -203,7 +203,7 @@ class _HaAdapter:
     requires_api_key = False
     seen: list[object] = []
 
-    def __init__(self, ha_client) -> None:  # noqa: ARG002
+    def __init__(self, ha_client, *, timezone: str = "UTC") -> None:  # noqa: ARG002
         pass
 
     async def fetch_daily(self, *, latitude, longitude, config=None):  # noqa: ARG002
@@ -247,7 +247,7 @@ class TestWeatherResolver:
         mapping = HaSensorMapping(temp_current_entity="sensor.out_temp", humidity_entity="sensor.operator_bath")
         cfg = _ha_cfg("t1", WeatherSourceHaConfig(mode="sensor_mapping", sensor_mapping=mapping))
 
-        records = await _resolver().resolve_daily(SimpleNamespace(gps_coordinates=(52.5, 13.4)), cfg)
+        records = await _resolver().resolve_daily(SimpleNamespace(gps_coordinates=(52.5, 13.4), timezone="UTC"), cfg)
 
         assert records
         (seen,) = ha_weather_adapter.seen
@@ -256,17 +256,21 @@ class TestWeatherResolver:
 
     @pytest.mark.asyncio
     async def test_an_ungranted_weather_entity_makes_the_source_unavailable(self, ha_weather_adapter) -> None:
+        from app.domain.services.weather_source_resolver import HaWeatherEntitiesNotGrantedError
+
         cfg = _ha_cfg("t2", WeatherSourceHaConfig(mode="weather_entity", weather_entity_id="weather.home"))
 
-        records = await _resolver().resolve_daily(SimpleNamespace(gps_coordinates=(52.5, 13.4)), cfg)
+        # The HA entry is the site's only source and nothing of it is granted: the site
+        # fails (F-28 acceptance-9) — and Home Assistant is still never asked.
+        with pytest.raises(HaWeatherEntitiesNotGrantedError):
+            await _resolver().resolve_daily(SimpleNamespace(gps_coordinates=(52.5, 13.4), timezone="UTC"), cfg)
 
-        assert records == []
         assert ha_weather_adapter.seen == []
 
     @pytest.mark.asyncio
     async def test_a_granted_weather_entity_is_read(self, ha_weather_adapter) -> None:
         cfg = _ha_cfg("t1", WeatherSourceHaConfig(mode="weather_entity", weather_entity_id="weather.home"))
 
-        records = await _resolver().resolve_daily(SimpleNamespace(gps_coordinates=(52.5, 13.4)), cfg)
+        records = await _resolver().resolve_daily(SimpleNamespace(gps_coordinates=(52.5, 13.4), timezone="UTC"), cfg)
 
         assert [r.source for r in records] == ["ha_weather"]

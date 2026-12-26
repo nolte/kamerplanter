@@ -264,7 +264,8 @@ NOT_PERSISTED_MODELS: dict[str, str] = {
 #: service turns it into a display name before anything leaves it).
 #: 76 after spec/privacy v0111 (PRIV-E13): 81 measured (the keyed performer/author/creator fields of six
 #: collections, excluded while they are always null).
-MIN_USER_REFERENCE_FIELDS = 76
+#: 80 after F-17 (#3140): 85 measured (the import's starter, the confirming admins and the member preview's keys).
+MIN_USER_REFERENCE_FIELDS = 80
 
 
 def _class_list_calls(tree: ast.AST, class_name: str, attr: str) -> list[ast.Call]:

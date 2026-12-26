@@ -21,17 +21,39 @@ import type { RootState } from '@/store/store';
 import { mayAdoptLocalData } from '@/lib/localDataOwner';
 import { errorKey } from '@/api/errors';
 
+/**
+ * Bookkeeping for the optimistic dashboard-layout write: how many saves are in
+ * flight, and the layout to fall back to when the last of them fails.
+ */
+interface DashboardLayoutSaves {
+  inFlight: number;
+  rollback: DashboardLayout | null;
+}
+
 interface UserPreferencesState {
   preferences: UserPreference | null;
   loading: boolean;
   error: string | null;
+  /** Optional so a store seeded without it (tests, older call sites) still works. */
+  dashboardLayoutSaves?: DashboardLayoutSaves;
 }
 
 const initialState: UserPreferencesState = {
   preferences: null,
   loading: false,
   error: null,
+  dashboardLayoutSaves: { inFlight: 0, rollback: null },
 };
+
+/**
+ * A reducer that replaces the whole preference while a layout save is in flight
+ * also replaces what that save falls back to: the layout it just delivered.
+ */
+function refreshLayoutRollback(state: UserPreferencesState): void {
+  if (state.dashboardLayoutSaves && state.dashboardLayoutSaves.inFlight > 0) {
+    state.dashboardLayoutSaves.rollback = state.preferences?.dashboard_layout ?? null;
+  }
+}
 
 export const fetchPreferences = createAsyncThunk(
   'userPreferences/fetch',
@@ -162,6 +184,7 @@ const userPreferencesSlice = createSlice({
           state.preferences.module_visibility = readLocalModuleVisibility();
           state.preferences.dashboard_layout = readLocalDashboardLayout();
         }
+        refreshLayoutRollback(state);
       })
       .addCase(fetchPreferences.rejected, (state, action) => {
         state.loading = false;
@@ -170,6 +193,7 @@ const userPreferencesSlice = createSlice({
       // Update
       .addCase(updateUserPreferences.fulfilled, (state, action) => {
         state.preferences = action.payload;
+        refreshLayoutRollback(state);
       })
       // REQ-042 module visibility
       .addCase(saveModuleVisibility.fulfilled, (state, action) => {
@@ -185,20 +209,42 @@ const userPreferencesSlice = createSlice({
       // REQ-045 dashboard layout — optimistic update so rapid consecutive
       // edits (toggle/reorder/resize) each read the latest layout instead of
       // racing on the pre-PATCH store value (lost-update bug).
+      //
+      // The first save of a burst remembers the layout it replaces; a save
+      // that succeeds moves that mark forward. When a save fails and no other
+      // is in flight, the store falls back to the mark (#3371) — without it the
+      // dashboard showed a layout the server never took, until the next reload.
       .addCase(saveDashboardLayout.pending, (state, action) => {
+        const saves = (state.dashboardLayoutSaves ??= { inFlight: 0, rollback: null });
+        if (saves.inFlight === 0) {
+          saves.rollback = state.preferences?.dashboard_layout ?? null;
+        }
+        saves.inFlight += 1;
         if (state.preferences) {
           state.preferences.dashboard_layout = action.meta.arg;
         }
       })
       .addCase(saveDashboardLayout.fulfilled, (state, action) => {
+        const saves = (state.dashboardLayoutSaves ??= { inFlight: 0, rollback: null });
+        saves.inFlight = Math.max(0, saves.inFlight - 1);
+        saves.rollback = action.payload;
         if (state.preferences) {
           // Reconcile with the server-sanitized layout (unknown widgets dropped).
           state.preferences.dashboard_layout = action.payload;
         }
       })
+      .addCase(saveDashboardLayout.rejected, (state) => {
+        const saves = (state.dashboardLayoutSaves ??= { inFlight: 0, rollback: null });
+        saves.inFlight = Math.max(0, saves.inFlight - 1);
+        // A later save still in flight owns the optimistic value; it settles it.
+        if (saves.inFlight === 0 && state.preferences) {
+          state.preferences.dashboard_layout = saves.rollback;
+        }
+      })
       .addCase(migrateLocalDashboardLayout.fulfilled, (state, action) => {
         if (action.payload) {
           state.preferences = action.payload;
+          refreshLayoutRollback(state);
         }
       });
   },

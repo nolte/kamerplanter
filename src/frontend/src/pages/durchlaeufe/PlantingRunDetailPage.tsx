@@ -49,6 +49,8 @@ import PlantingRunEditDialog from './PlantingRunEditDialog';
 import AdoptPlantsDialog from './AdoptPlantsDialog';
 import { useRunNutrientData } from '@/hooks/useRunNutrientData';
 import { useNotification } from '@/hooks/useNotification';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import RequiresConnectivity from '@/components/common/RequiresConnectivity';
 import { useTenantPermissions } from '@/hooks/useTenantPermissions';
 import { useApiError } from '@/hooks/useApiError';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
@@ -87,6 +89,7 @@ import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import { errorKey } from '@/api/errors';
+import { compareText } from '@/utils/formatting';
 
 const statusColor: Record<PlantingRunStatus, ChipProps['color']> = {
   planned: 'default',
@@ -128,6 +131,7 @@ export default function PlantingRunDetailPage() {
   const [endRunStatus, setEndRunStatus] = useState<'completed' | 'cancelled'>('cancelled');
   const [completeHarvestOpen, setCompleteHarvestOpen] = useState(false);
   const [completingHarvest, setCompletingHarvest] = useState(false);
+  const online = useOnlineStatus();
   const [batchTransitionOpen, setBatchTransitionOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [adoptDialogOpen, setAdoptDialogOpen] = useState(false);
@@ -183,7 +187,7 @@ export default function PlantingRunDetailPage() {
   // its assign call to action nor "no schedule" in their place (#3037).
   const [planLoadFailed, setPlanLoadFailed] = useState(false);
   const [scheduleLoadFailed, setScheduleLoadFailed] = useState(false);
-  const loadSites = useCallback((): Promise<Site[]> => siteApi.listSites(0, 200), []);
+  const loadSites = useCallback((): Promise<Site[]> => siteApi.listAllSites(), []);
   const sitesLoad = useAsyncOptions(loadSites);
   const sitesList = sitesLoad.options;
 
@@ -224,9 +228,9 @@ export default function PlantingRunDetailPage() {
             if (stale()) return;
             setResolvedTank({ key: tk.key, name: tk.name, volumeLiters: tk.volume_liters });
           } else {
-            const allTanks = await tankApi.listTanks(0, 200);
+            // Filtered by the server (#3015) instead of searching the tenant's whole tank list.
+            const [match] = await tankApi.listAllTanksAtLocation(r.location_key);
             if (stale()) return;
-            const match = allTanks.find((tk) => tk.location_key === r.location_key);
             if (match) {
               setResolvedTank({ key: match.key, name: match.name, volumeLiters: match.volume_liters });
             } else {
@@ -678,17 +682,20 @@ export default function PlantingRunDetailPage() {
               >
                 {t('pages.plantingRuns.runTransition')}
               </Button>
-              <Button
-                variant="outlined"
-                color="warning"
-                startIcon={<AgricultureIcon />}
-                onClick={() => setCompleteHarvestOpen(true)}
-                disabled={completingHarvest}
-                data-testid="complete-harvest-button"
-                sx={{ minHeight: 48 }}
-              >
-                {t('pages.plantingRuns.completeHarvest')}
-              </Button>
+              {/* UI-NFR-012 R-020a/R-020b: moving the run's plants into harvest is validated on the server. */}
+              <RequiresConnectivity offline={!online} showReason>
+                <Button
+                  variant="outlined"
+                  color="warning"
+                  startIcon={<AgricultureIcon />}
+                  onClick={() => setCompleteHarvestOpen(true)}
+                  disabled={completingHarvest}
+                  data-testid="complete-harvest-button"
+                  sx={{ minHeight: 48 }}
+                >
+                  {t('pages.plantingRuns.completeHarvest')}
+                </Button>
+              </RequiresConnectivity>
               <Button
                 variant="contained"
                 color="error"
@@ -808,7 +815,7 @@ export default function PlantingRunDetailPage() {
             const sortedPhases = Object.keys(grouped).sort((a, b) => {
               const ia = phaseOrder.indexOf(a);
               const ib = phaseOrder.indexOf(b);
-              if (ia === -1 && ib === -1) return a.localeCompare(b);
+              if (ia === -1 && ib === -1) return compareText(a, b);
               if (ia === -1) return 1;
               if (ib === -1) return -1;
               return ia - ib;
@@ -1010,6 +1017,7 @@ export default function PlantingRunDetailPage() {
           count: plants.filter((p) => !p.removed_on && !p.detached_at).length,
         })}`}
         confirmLabel={t('pages.plantingRuns.completeHarvestConfirmButton')}
+        requiresConnectivity
         onConfirm={onCompleteHarvest}
         onCancel={() => setCompleteHarvestOpen(false)}
         destructive

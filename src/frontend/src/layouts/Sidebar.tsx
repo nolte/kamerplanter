@@ -44,20 +44,27 @@ import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import BookIcon from '@mui/icons-material/Book';
 import SettingsIcon from '@mui/icons-material/Settings';
 import TuneIcon from '@mui/icons-material/Tune';
+import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import ContentCutIcon from '@mui/icons-material/ContentCut';
 import FileUploadIcon from '@mui/icons-material/FileUpload';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import AcUnitIcon from '@mui/icons-material/AcUnit';
+import TroubleshootIcon from '@mui/icons-material/Troubleshoot';
+import ShowerIcon from '@mui/icons-material/Shower';
+import EventNoteIcon from '@mui/icons-material/EventNote';
 import SetMealIcon from '@mui/icons-material/SetMeal';
 import { sidebarWidth } from '@/theme/tokens';
 import { useExpertiseLevel } from '@/hooks/useExpertiseLevel';
 import { useModuleVisibility } from '@/hooks/useModuleVisibility';
+import { usePlatformAdmin } from '@/hooks/usePlatformAdmin';
+import { ADMIN_PLATFORM_PATH } from '@/routes/adminPaths';
 import { navItemConfig, navSectionConfig } from '@/config/fieldConfigs';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { setSidebarOpen } from '@/store/slices/uiSlice';
 import type { ExperienceLevel } from '@/api/types';
+import { settingsSectionPath } from '@/config/settingsGroups';
 
 interface NavItem {
   label: string;
@@ -80,11 +87,19 @@ interface SidebarProps {
 export default function Sidebar({ open }: SidebarProps) {
   const { t } = useTranslation();
   const location = useLocation();
+  const isSettingsPath = location.pathname === '/settings' || location.pathname.startsWith('/settings/');
   const { isNavVisible, level } = useExpertiseLevel();
-  const { findModuleByPath, overrides, isSmartHomeEnabled } = useModuleVisibility();
+  const { findModuleByPath, isPathVisible, overrides } = useModuleVisibility();
   // Issue #685 — cluster-wide AI feature flag. `null` = unknown (probe pending):
   // keep the entry visible until we positively learn AI is off.
   const aiAvailable = useAppSelector((s) => s.aiStatus.available);
+  // F-12 (#2935): the platform admin's hub gets its own entry, shown only to
+  // platform admins — the same `/users/me` flag `<RequirePlatformAdmin>` reads on
+  // the route, so the entry never leads anyone onto the refusal page.
+  const isPlatformAdminUser = usePlatformAdmin();
+  // Every admin page (`/admin/...`) belongs to the hub, so the entry stays
+  // highlighted while the admin works on a tenant, a user or a plan.
+  const isAdminAreaActive = location.pathname.startsWith('/admin/');
   const dispatch = useAppDispatch();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
@@ -96,19 +111,19 @@ export default function Sidebar({ open }: SidebarProps) {
   const isItemVisible = (path: string): boolean => {
     // REQ-042: personal module overrides take precedence over the level filter.
     const owner = findModuleByPath(path);
-    // Issue #685: the KI-Assistent entry reflects the server-side AI feature flag.
-    // Hide it only once the probe positively reports the feature is off, so a
+    // Issue #685: the entries of the `ai_assistant` module (KI-Assistent, and the
+    // REQ-036 diagnosis since #3250) reflect the server-side AI feature flag.
+    // Hide them only once the probe positively reports the feature is off, so a
     // pending/failed probe (available === null) never hides a working feature.
     // Glossar keeps its own module (decoupled from the AI flag, issue #684).
     if (owner?.key === 'ai_assistant' && aiAvailable === false) return false;
-    // Issue #587: the smart-home gate wins over override + level so sensor/actuator
-    // nav entries (e.g. Umgebungssteuerung) stay hidden until the user opts in.
-    if (owner?.requiresSmartHome && !isSmartHomeEnabled) return false;
-    if (owner && !owner.core) {
-      const ov = overrides[owner.key];
-      if (ov === 'disabled') return false;
-      if (ov === 'enabled') return true;
-    }
+    // #3250: the entry is asked the question `ModuleGuard` asks of its page. An
+    // entry the guard would refuse — smart-home gate (#587), a `disabled`
+    // override, a module default level above the user's — is never offered, so
+    // no click lands on the "module hidden" hint. `navItemConfig` below can only
+    // hide more than the module does (REQ-021 §3.3), never show more.
+    if (!isPathVisible(path)) return false;
+    if (owner && !owner.core && overrides[owner.key] === 'enabled') return true;
     const minLevel = navItemConfig[path];
     if (!minLevel) return true;
     return isNavVisible(minLevel);
@@ -165,6 +180,13 @@ export default function Sidebar({ open }: SidebarProps) {
           label: t('nav.plantIdentification'),
           path: '/pflanzen/identifikation',
           icon: <PhotoCameraIcon />,
+        },
+        {
+          // REQ-036 §5.4 — the symptom-based diagnosis wizard. Owned by the
+          // `ai_assistant` module, so it follows the AI feature flag below.
+          label: t('nav.aiDiagnosis'),
+          path: '/diagnose',
+          icon: <TroubleshootIcon />,
         },
         {
           label: t('nav.calculations'),
@@ -250,6 +272,11 @@ export default function Sidebar({ open }: SidebarProps) {
           path: '/standorte/tanks',
           icon: <WaterDropIcon />,
         },
+        {
+          label: t('nav.wateringEvents'),
+          path: '/standorte/watering-events',
+          icon: <ShowerIcon />,
+        },
       ],
     },
     {
@@ -298,6 +325,11 @@ export default function Sidebar({ open }: SidebarProps) {
           label: t('nav.nutrientPlans'),
           path: '/duengung/plans',
           icon: <ListAltIcon />,
+        },
+        {
+          label: t('nav.feedingEvents'),
+          path: '/duengung/feeding-events',
+          icon: <EventNoteIcon />,
         },
         {
           label: t('nav.nutrientCalculations'),
@@ -552,7 +584,9 @@ export default function Sidebar({ open }: SidebarProps) {
               variant="caption"
               color="text.secondary"
               component={Link}
-              to="/settings"
+              // Shown to beginners only: what unlocks more features is the experience level (F-11).
+              to={settingsSectionPath('experience')}
+              data-testid="nav-beginner-hint"
               sx={{
                 display: 'block',
                 textDecoration: 'none',
@@ -591,8 +625,9 @@ export default function Sidebar({ open }: SidebarProps) {
           <ListItemButton
             component={Link}
             to="/settings"
-            selected={location.pathname === '/settings'}
-            aria-current={location.pathname === '/settings' ? 'page' : undefined}
+            // F-11 (#2935): a settings group is `/settings/<group>`, still the settings entry.
+            selected={isSettingsPath}
+            aria-current={isSettingsPath ? 'page' : undefined}
             data-testid="nav-settings"
             onClick={isMobile ? handleClose : undefined}
             sx={{ borderRadius: 1, mx: 0.5 }}
@@ -602,6 +637,23 @@ export default function Sidebar({ open }: SidebarProps) {
               primary={t('nav.settings')} slotProps={{ primary: { sx: { fontSize: '0.875rem' } } }} />
           </ListItemButton>
         </ListItem>
+        {isPlatformAdminUser && (
+          <ListItem disablePadding sx={{ my: 0.25 }}>
+            <ListItemButton
+              component={Link}
+              to={ADMIN_PLATFORM_PATH}
+              selected={isAdminAreaActive}
+              aria-current={location.pathname === ADMIN_PLATFORM_PATH ? 'page' : undefined}
+              data-testid="nav-admin-platform"
+              onClick={isMobile ? handleClose : undefined}
+              sx={{ borderRadius: 1, mx: 0.5 }}
+            >
+              <ListItemIcon sx={{ minWidth: 40 }}><AdminPanelSettingsIcon /></ListItemIcon>
+              <ListItemText
+                primary={t('nav.platformAdmin')} slotProps={{ primary: { sx: { fontSize: '0.875rem' } } }} />
+            </ListItemButton>
+          </ListItem>
+        )}
       </List>
     </Drawer>
   );

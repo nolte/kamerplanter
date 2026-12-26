@@ -174,3 +174,34 @@ def test_the_census_reads_a_nested_field_with_the_live_pattern(db) -> None:  # t
     )
 
     assert counts == {"sites.plan.plan_updated_by": 1, "care_events.voided_by": 3, "no_such.x": 0}
+
+
+def test_the_census_counts_a_tombstone_in_a_list_of_keys(db) -> None:  # type: ignore[no-untyped-def]
+    """#3229 — ``tenant_import_requests.failure_entries`` is a watched cell holding a list of keys.
+
+    A row counts once however many entries match; a list without a match, a scalar in the same attribute and a
+    row without it count as before. The scalar cell beside it counts exactly as it did without the list branch.
+    """
+    _insert(
+        db,
+        col.TENANT_IMPORT_REQUESTS,
+        [
+            {"_key": "i_two", "failure_entries": [T1, "old-lead", T2]},
+            {"_key": "i_none", "failure_entries": ["old-lead", ANONYMIZED_MARKER, "anon_0123"]},
+            {"_key": "i_scalar", "failure_entries": T1},
+            {"_key": "i_empty", "failure_entries": []},
+            {"_key": "i_absent"},
+            {"_key": "i_requester", "requested_by_user_key": T2, "failure_entries": [1, None, {"x": T1}]},
+        ],
+    )
+
+    counts = count_tombstones_by_field(
+        db,
+        [("tenant_import_requests", "failure_entries"), ("tenant_import_requests", "requested_by_user_key")],
+        TOMBSTONE_REGEX,
+    )
+
+    assert counts == {
+        "tenant_import_requests.failure_entries": 2,
+        "tenant_import_requests.requested_by_user_key": 1,
+    }

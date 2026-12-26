@@ -281,6 +281,12 @@ describe('tasks endpoints — tasks CRUD', () => {
     expect(client.post).toHaveBeenCalledWith('/tasks/tk1/complete', payload);
   });
 
+  it('restoreDeferral posts to the restore endpoint', async () => {
+    client.post.mockResolvedValue({ data: { key: 'tk1' } });
+    await tasks.restoreDeferral('tk1');
+    expect(client.post).toHaveBeenCalledWith('/tasks/tk1/restore-deferral');
+  });
+
   it('skipTask posts to skip endpoint', async () => {
     client.post.mockResolvedValue({ data: { key: 'tk1' } });
     await tasks.skipTask('tk1');

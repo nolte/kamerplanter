@@ -10,9 +10,14 @@ from app.common.types import (
 )
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
+from app.data_access.arango.nutrient_plan_repository import readable_plan_or_null
 from app.data_access.arango.query_builder import aql_field
+from app.data_access.arango.tenant_scope import tenant_union_predicate
 from app.domain.interfaces.tank_repository import ITankRepository
 from app.domain.models.tank import MaintenanceLog, MaintenanceSchedule, Tank, TankFillEvent, TankState
+
+#: A run's stored plan, read under the tank's tenant (own or global) - #3293.
+_READABLE_STORED_PLAN = readable_plan_or_null(doc_var="stored_plan")
 
 
 def _is_date_only(value: str) -> bool:
@@ -401,10 +406,17 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
         cursor = self._db.aql.execute(query, bind_vars=bind_vars)
         return int(next(cursor, 0) or 0)
 
-    def get_active_nutrient_plans(self, tank_key: TankKey) -> list[dict]:
-        query = """
+    def get_active_nutrient_plans(self, tank_key: TankKey, *, tenant_key: str) -> list[dict]:
+        """The plans fed by ``tank_key``'s active runs, read under ``tenant_key`` - the tank's tenant (#3293).
+
+        A run's stored plan is followed only when ``tenant_key`` may read it (own or global, like
+        :meth:`ArangoNutrientPlanRepository.get_readable_or_raise`); a run whose plan it may not read is absent, as
+        if it had none. The plan's fertilizers are filtered the same way.
+        """
+        fertilizer_scope, fertilizer_vars = tenant_union_predicate(tenant_key, doc_var="f")
+        query = f"""
         LET tank = DOCUMENT(CONCAT(@tanks, '/', @tank_key))
-        FILTER tank != null AND tank.location_key != null
+        FILTER tank != null AND tank.location_key != null AND tank.tenant_key == @tenant_key
 
         FOR run IN @@planting_runs
           // Same tenant as the tank (#1864 sweep, L3): a tank row written before
@@ -414,7 +426,10 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
             AND run.status IN ['active', 'harvesting']
             AND run.nutrient_plan_key != null
 
-          LET plan = DOCUMENT(CONCAT(@nutrient_plans, '/', run.nutrient_plan_key))
+          // The run is the tank's tenant's; its stored plan key is not proof of read access - a run written
+          // before the reference was verified (#950, #2107) may name another tenant's private plan (#3293).
+          LET stored_plan = DOCUMENT(CONCAT(@nutrient_plans, '/', run.nutrient_plan_key))
+          LET plan = {_READABLE_STORED_PLAN}
           FILTER plan != null
 
           LET plants = (
@@ -453,8 +468,9 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
           LET fertilizers = (
             FOR fk IN fertilizer_keys
               LET f = DOCUMENT(CONCAT(@fertilizers, '/', fk))
-              FILTER f != null
-              RETURN {
+              // Own or global, the catalogue's rule (fertilizer_labels, #1708): a dosage key is not proof of access.
+              FILTER f != null AND {fertilizer_scope}
+              RETURN {{
                 key: f._key,
                 product_name: f.product_name,
                 brand: f.brand,
@@ -462,10 +478,10 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
                 npk_ratio: f.npk_ratio,
                 ec_contribution_per_ml: f.ec_contribution_per_ml,
                 mixing_priority: f.mixing_priority
-              }
+              }}
           )
 
-          RETURN {
+          RETURN {{
             run_key: run._key,
             run_name: run.name,
             run_status: run.status,
@@ -478,12 +494,13 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
             fertilizers: fertilizers,
             watering_schedule: plan.watering_schedule,
             water_mix_ratio_ro_percent: plan.water_mix_ratio_ro_percent
-          }
+          }}
         """
         cursor = self._db.aql.execute(
             query,
             bind_vars={
                 "tank_key": tank_key,
+                **fertilizer_vars,
                 "tanks": col.TANKS,
                 "nutrient_plans": col.NUTRIENT_PLANS,
                 "plant_instances": col.PLANT_INSTANCES,

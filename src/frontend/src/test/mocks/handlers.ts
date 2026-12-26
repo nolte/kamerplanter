@@ -394,6 +394,21 @@ export const handlers = [
   }),
 
   // Sites (tenant-scoped)
+  // A deferred watering reminder taken back (F-30): due on its original date again, without the note.
+  http.post('/api/v1/t/:tenant/tasks/:key/restore-deferral', ({ params }) =>
+    HttpResponse.json({
+      key: params.key,
+      name: 'Tomate — watering',
+      category: 'care_reminder',
+      status: 'pending',
+      priority: 'medium',
+      origin: 'system',
+      due_date: '2026-06-14T00:00:00Z',
+      watering_deferral: null,
+      deferral_restored_on: '2026-06-14',
+    }),
+  ),
+
   http.get('/api/v1/t/:tenant/sites', () => {
     return HttpResponse.json(mockSites);
   }),
@@ -401,6 +416,23 @@ export const handlers = [
   http.get('/api/v1/sites', () => {
     return HttpResponse.json(mockSites);
   }),
+  // REQ-037 §4: a site without a demand record — the widget's empty state.
+  http.get('/api/v1/t/:tenant/sites/:key/water-balance', ({ params }) =>
+    HttpResponse.json({
+      site_key: params.key,
+      timezone: 'UTC',
+      today: '2024-01-02',
+      runs: [],
+      previous_day: {
+        day: '2024-01-01',
+        measured_mm: null,
+        measured_source: null,
+        forecast_mm: null,
+        forecast_source: null,
+        forecast_fetched_at: null,
+      },
+    }),
+  ),
   http.get('/api/v1/t/:tenant/sites/:key', ({ params }) => {
     const site = mockSites.find((s) => s.key === params.key);
     if (!site) return HttpResponse.json({ error_id: 'err_1', error_code: 'ENTITY_NOT_FOUND', message: 'Not found', details: [], timestamp: '', path: '', method: '' }, { status: 404 });
@@ -410,6 +442,26 @@ export const handlers = [
   // Locations (tenant-scoped)
   http.get('/api/v1/t/:tenant/locations', () => {
     return HttpResponse.json(mockLocations);
+  }),
+  // #3015: the tenant's locations over every site, one paged read (`GET /locations/options`). Declared before
+  // `/locations/:key` so the literal path is not taken for a key, as on the server.
+  http.get('/api/v1/t/:tenant/locations/options', ({ request }) => {
+    const url = new URL(request.url);
+    const isBed = url.searchParams.get('is_bed');
+    const topLevelOnly = url.searchParams.get('top_level_only') === 'true';
+    const offset = Number(url.searchParams.get('offset') ?? 0);
+    const limit = Number(url.searchParams.get('limit') ?? 50);
+    const rows = mockLocations
+      .filter((l) => isBed === null || (l.location_type_key === 'lt-bed') === (isBed === 'true'))
+      .filter((l) => !topLevelOnly || !l.parent_location_key)
+      .map((l) => ({
+        key: l.key,
+        name: l.name,
+        site_key: l.site_key,
+        parent_location_key: l.parent_location_key,
+        area_m2: null,
+      }));
+    return HttpResponse.json(rows.slice(offset, offset + limit));
   }),
   // REQ-053 WP 3.7: the plant states of a bed (GP-API-054); none unless a test brings its own.
   http.get('/api/v1/t/:tenant/locations/:key/plant-states', () => HttpResponse.json([])),

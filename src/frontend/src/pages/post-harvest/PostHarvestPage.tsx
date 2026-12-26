@@ -16,6 +16,7 @@ import { useTableUrlState } from '@/hooks/useTableState';
 import type { PostHarvestBatch, PostHarvestStage } from '@/api/types';
 import StartDryingDialog from './StartDryingDialog';
 import PostHarvestDetailDialog from './PostHarvestDetailDialog';
+import { formatFixed } from '@/utils/formatting';
 
 type ChipColor = 'default' | 'info' | 'success' | 'warning';
 
@@ -37,7 +38,7 @@ export default function PostHarvestPage() {
   });
 
   useEffect(() => {
-    dispatch(fetchPostHarvestBatches({}));
+    dispatch(fetchPostHarvestBatches());
   }, [dispatch]);
 
   const columns: Column<PostHarvestBatch>[] = useMemo(
@@ -65,7 +66,7 @@ export default function PostHarvestPage() {
         render: (r) => (
           <Box sx={{ minWidth: 120 }}>
             <Typography variant="caption" color="text.secondary">
-              {r.dryness_progress_percent.toFixed(0)}%
+              {formatFixed(r.dryness_progress_percent, 0)}%
             </Typography>
             <LinearProgress
               variant="determinate"
@@ -165,7 +166,7 @@ export default function PostHarvestPage() {
                       aria-label={t('pages.postHarvest.drynessProgress')}
                       sx={{ flex: 1 }}
                     />
-                    <span>{r.dryness_progress_percent.toFixed(0)}%</span>
+                    <span>{formatFixed(r.dryness_progress_percent, 0)}%</span>
                   </Box>
                 ),
               },
@@ -178,13 +179,13 @@ export default function PostHarvestPage() {
         onClose={() => setStartOpen(false)}
         onCreated={() => {
           setStartOpen(false);
-          dispatch(fetchPostHarvestBatches({}));
+          dispatch(fetchPostHarvestBatches());
         }}
       />
       <PostHarvestDetailDialog
         batchKey={detailKey}
         onClose={() => setDetailKey(null)}
-        onChanged={() => dispatch(fetchPostHarvestBatches({}))}
+        onChanged={() => dispatch(fetchPostHarvestBatches())}
       />
     </Box>
   );

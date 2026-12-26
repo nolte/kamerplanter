@@ -1,3 +1,5 @@
+import { ADMIN_PLATFORM_PATH } from './adminPaths';
+
 interface BreadcrumbConfig {
   label: string;
   parent?: string;
@@ -36,6 +38,8 @@ export const breadcrumbMap: Record<string, BreadcrumbConfig> = {
   '/pflanzen/identifikation': { label: 'nav.plantIdentification', parent: '/dashboard' },
   // REQ-017 Vermehrung / Lineage
   '/vermehrung': { label: 'nav.propagation', parent: '/dashboard' },
+  // REQ-022 Überwinterung
+  '/ueberwinterung/profile': { label: 'nav.overwintering', parent: '/dashboard' },
 
   // REQ-004 Düngung
   '/duengung/fertilizers': { label: 'nav.fertilizers', parent: '/dashboard' },
@@ -47,6 +51,8 @@ export const breadcrumbMap: Record<string, BreadcrumbConfig> = {
   '/pflanzenschutz/pests': { label: 'nav.pests', parent: '/dashboard' },
   '/pflanzenschutz/diseases': { label: 'nav.diseases', parent: '/dashboard' },
   '/pflanzenschutz/treatments': { label: 'nav.treatments', parent: '/dashboard' },
+  // REQ-044 Schädlingserkennung
+  '/pflanzenschutz/erkennung': { label: 'nav.pestDetection', parent: '/dashboard' },
 
   // REQ-007 Ernte
   '/ernte/batches': { label: 'nav.harvestBatches', parent: '/dashboard' },
@@ -64,6 +70,22 @@ export const breadcrumbMap: Record<string, BreadcrumbConfig> = {
 
   // REQ-013 Durchläufe
   '/durchlaeufe/planting-runs': { label: 'nav.plantingRuns', parent: '/dashboard' },
+  // REQ-013 §2 Staffelanbau (the list and `/:key`, which opens the same page on one plan)
+  '/durchlaeufe/succession-plans': { label: 'nav.successionPlans', parent: '/dashboard' },
+
+  // REQ-026 Aquaponik
+  '/aquaponik': { label: 'nav.aquaponicSystems', parent: '/dashboard' },
+
+  // REQ-018 Umgebungssteuerung / Aktorik
+  '/umgebungssteuerung': { label: 'nav.environmentControl', parent: '/dashboard' },
+
+  // REQ-031 KI-Assistent, REQ-035 Glossar, REQ-036 KI-Diagnose
+  '/ki-assistent': { label: 'nav.kiAssistent', parent: '/dashboard' },
+  '/glossar': { label: 'nav.glossary', parent: '/dashboard' },
+  '/diagnose': { label: 'diagnose.title', parent: '/dashboard' },
+
+  // REQ-020 Onboarding
+  '/onboarding': { label: 'nav.onboarding', parent: '/dashboard' },
 
   // REQ-016 InvenTree integration (Equipment)
   '/inventree': { label: 'nav.equipment', parent: '/dashboard' },
@@ -74,24 +96,37 @@ export const breadcrumbMap: Record<string, BreadcrumbConfig> = {
   // REQ-051 §6.2 Tagebuch-Übersicht (mandantenweit)
   '/tagebuch': { label: 'nav.diary', parent: '/dashboard' },
 
-  // REQ-022 Pflege
-  '/pflege': { label: 'nav.pflege', parent: '/dashboard' },
-
   // REQ-015 Kalender
   '/kalender': { label: 'nav.calendar', parent: '/dashboard' },
 
-  // Settings
+  // Settings — F-11 (#2935): one crumb per group below the settings page.
   '/settings': { label: 'nav.settings', parent: '/dashboard' },
+  '/settings/account': { label: 'pages.settings.groups.account.title', parent: '/settings' },
+  '/settings/display': { label: 'pages.settings.groups.display.title', parent: '/settings' },
+  '/settings/notifications': { label: 'pages.settings.groups.notifications.title', parent: '/settings' },
+  '/settings/security': { label: 'pages.settings.groups.security.title', parent: '/settings' },
+  '/settings/integrations': { label: 'pages.settings.groups.integrations.title', parent: '/settings' },
+  '/settings/installation': { label: 'pages.settings.groups.installation.title', parent: '/settings' },
+
+  // REQ-024 Mandanten (full mode)
+  '/tenants/create': { label: 'pages.tenants.createOrganization', parent: '/dashboard' },
+  '/tenants/settings': { label: 'pages.tenants.gardenSettings', parent: '/dashboard' },
+  '/invitations/accept': { label: 'pages.tenants.invitationAccept', parent: '/dashboard' },
 
   // REQ-025 Datenschutz & Betroffenenrechte (DSGVO self-service)
   '/privacy': { label: 'pages.auth.privacySettings', parent: '/dashboard' },
 
-  // Admin
-  '/admin/tenants': { label: 'pages.auth.adminTenantsTitle', parent: '/settings' },
-  '/admin/users': { label: 'pages.auth.adminUsersTitle', parent: '/settings' },
-  '/admin/oidc-providers': { label: 'pages.admin.oidc.title', parent: '/settings' },
-  '/admin/plans': { label: 'pages.plans.title', parent: '/settings' },
-  '/admin/tenant-imports': { label: 'pages.tenantImports.title', parent: '/settings' },
+  // Admin — F-12 (#2935): every admin page hangs under the platform admin's hub.
+  // `/admin/tenants` and `/admin/users` exist only as the base of their detail
+  // routes — their lists are the hub's tables — so the detail pages' list crumb
+  // *is* the hub: Dashboard › Plattform-Verwaltung › Detail, without a second
+  // crumb pointing at the same page.
+  [ADMIN_PLATFORM_PATH]: { label: 'nav.platformAdmin', parent: '/dashboard' },
+  '/admin/tenants': { label: 'nav.platformAdmin', parent: '/dashboard', listPath: ADMIN_PLATFORM_PATH },
+  '/admin/users': { label: 'nav.platformAdmin', parent: '/dashboard', listPath: ADMIN_PLATFORM_PATH },
+  '/admin/oidc-providers': { label: 'pages.admin.oidc.title', parent: ADMIN_PLATFORM_PATH },
+  '/admin/plans': { label: 'pages.plans.title', parent: ADMIN_PLATFORM_PATH },
+  '/admin/tenant-imports': { label: 'pages.tenantImports.title', parent: ADMIN_PLATFORM_PATH },
 };
 
 export function buildBreadcrumbs(

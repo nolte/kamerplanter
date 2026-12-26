@@ -113,6 +113,107 @@ describe('saveDashboardLayout thunk body', () => {
     await store.dispatch(saveDashboardLayout(null));
     expect(store.getState().userPreferences.preferences?.dashboard_layout).toBeNull();
   });
+
+  // #3371 — the optimistic write must not outlive a save the server refused.
+  describe('a failed save', () => {
+    const stored = { widgets: [{ id: 'stored' }] } as unknown as Record<string, unknown>;
+    const second = { widgets: [{ id: 'w2' }] } as unknown as Record<string, unknown>;
+    const storedLayout = (store: ReturnType<typeof createStore>) =>
+      store.getState().userPreferences.preferences?.dashboard_layout;
+
+    /** A request the test settles itself. */
+    function request() {
+      let resolve: (value: unknown) => void = () => {};
+      let reject: (reason: unknown) => void = () => {};
+      const promise = new Promise((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    it('shows the new layout while the save is in flight and the stored one once it failed', async () => {
+      const pending = request();
+      apiMock.updatePreferences.mockReturnValue(pending.promise);
+      const store = createStore({ dashboard_layout: stored });
+
+      const save = store.dispatch(saveDashboardLayout(layout as never));
+      expect(storedLayout(store)).toEqual(layout);
+
+      pending.reject(new Error('Network Error'));
+      const result = await save;
+
+      expect(result.meta.requestStatus).toBe('rejected');
+      expect(storedLayout(store)).toEqual(stored);
+    });
+
+    it('falls back to "no stored layout" when there was none', async () => {
+      apiMock.updatePreferences.mockRejectedValue(new Error('Network Error'));
+      const store = createStore({ dashboard_layout: null });
+
+      await store.dispatch(saveDashboardLayout(layout as never));
+
+      expect(storedLayout(store)).toBeNull();
+    });
+
+    it('rolls back in Light mode too, when the browser storage refuses the write', async () => {
+      modeMock.isLightMode = true;
+      storage.writeLocalDashboardLayout.mockImplementationOnce(() => {
+        throw new Error('QuotaExceededError');
+      });
+      const store = createStore({ dashboard_layout: stored });
+
+      await store.dispatch(saveDashboardLayout(layout as never));
+
+      expect(storedLayout(store)).toEqual(stored);
+    });
+
+    it('leaves a later save that is still in flight in charge of the layout', async () => {
+      const first = request();
+      const later = request();
+      apiMock.updatePreferences.mockReturnValueOnce(first.promise).mockReturnValueOnce(later.promise);
+      const store = createStore({ dashboard_layout: stored });
+
+      const firstSave = store.dispatch(saveDashboardLayout(layout as never));
+      const laterSave = store.dispatch(saveDashboardLayout(second as never));
+      first.reject(new Error('Network Error'));
+      await firstSave;
+      // The later save's optimistic value stands until it is settled itself.
+      expect(storedLayout(store)).toEqual(second);
+
+      later.reject(new Error('Network Error'));
+      await laterSave;
+      expect(storedLayout(store)).toEqual(stored);
+    });
+
+    it('falls back to the layout a preference reload delivered while the save was in flight', async () => {
+      const pending = request();
+      apiMock.updatePreferences.mockReturnValue(pending.promise);
+      const store = createStore({ dashboard_layout: null });
+
+      const save = store.dispatch(saveDashboardLayout(layout as never));
+      store.dispatch({ type: 'userPreferences/fetch/fulfilled', payload: { dashboard_layout: stored } });
+      pending.reject(new Error('Network Error'));
+      await save;
+
+      expect(storedLayout(store)).toEqual(stored);
+    });
+
+    it('falls back to the last layout the server took, not to the one before it', async () => {
+      const later = request();
+      apiMock.updatePreferences
+        .mockResolvedValueOnce({ dashboard_layout: layout })
+        .mockReturnValueOnce(later.promise);
+      const store = createStore({ dashboard_layout: stored });
+
+      await store.dispatch(saveDashboardLayout(layout as never));
+      const laterSave = store.dispatch(saveDashboardLayout(second as never));
+      later.reject(new Error('Network Error'));
+      await laterSave;
+
+      expect(storedLayout(store)).toEqual(layout);
+    });
+  });
 });
 
 describe('migrateLocalModuleVisibility thunk body', () => {

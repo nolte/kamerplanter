@@ -804,6 +804,23 @@ class TestGetSiteWeatherForecast:
         assert result["forecast_expected_date"] == datetime.now(UTC).date() + timedelta(days=1)
         assert result["forecast_min_temperature"] == -2.0
 
+    def test_site_with_only_a_current_reading_has_no_frost_summary(self, forecast_service, mock_forecast_repo):
+        # Issue #3258 / REQ-046 AC-10 — a measured Home Assistant temperature is no forecast:
+        # the widget's summary is "unknown", neither a warning nor an all-clear.
+        reading = _forecast(0, -4.0, source="ha_weather").model_copy(
+            update={"data_kind": "observed", "is_current_conditions": True}
+        )
+        mock_forecast_repo.find_by_site.return_value = [reading]
+
+        result = forecast_service.get_site_weather_forecast(SITE_KEY, TENANT_KEY)
+
+        assert result["forecast_frost_warning"] is None
+        assert result["forecast_min_temperature"] is None
+        assert result["forecast_expected_date"] is None
+        assert result["forecast_source"] is None
+        # The measured row itself is still listed.
+        assert [row["data_kind"] for row in result["forecasts"]] == ["observed"]
+
     def test_tenant_scoped_read(self, forecast_service, mock_forecast_repo):
         mock_forecast_repo.find_by_site.return_value = []
         forecast_service.get_site_weather_forecast(SITE_KEY, TENANT_KEY)

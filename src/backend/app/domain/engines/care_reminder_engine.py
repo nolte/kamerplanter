@@ -13,6 +13,7 @@ from app.common.enums import (
     TuberStatus,
     WateringMethod,
 )
+from app.domain.engines.season_state_engine import calendar_winter_months, is_calendar_winter
 from app.domain.engines.winter_hardiness_engine import map_frost_sensitivity
 from app.domain.models.care_reminder import CareConfirmation, CareProfile
 from app.domain.models.overwintering_profile import OverwinteringProfile
@@ -634,7 +635,6 @@ class CareReminderEngine:
         winter_quarter_has_livedata: bool = False,
         winter_quarter_temp_violation: bool | None = None,
         season_phase: SeasonPhase | None = None,
-        irrigation_demand_capped_mm: float | None = None,
     ) -> bool:
         """Check whether a reminder should be generated.
 
@@ -644,23 +644,11 @@ class CareReminderEngine:
         ``pre_spring``) rather than on a fixed calendar month. ``None`` means the
         site has no SeasonState, so the month-based calendar fallback applies.
 
-        ``irrigation_demand_capped_mm`` is the REQ-037 net irrigation demand (mm)
-        materialised for the plant's outdoor/greenhouse site. When it is exactly
-        ``0`` — rain has already covered the crop's demand — the watering reminder
-        is suppressed. ``None`` (indoor sites, no ET data) leaves the interval-based
-        logic untouched.
+        The irrigation demand (REQ-037) is no input here: a watering reminder the soil does not need is
+        **deferred** on its task by ``WateringDeferralService`` (F-30), the only path that decides it (#3266).
         """
         if month is None:
             month = today_utc().month
-
-        # REQ-037 ET suppression: an outdoor/greenhouse plant whose net demand is
-        # zero (rain covered it) needs no watering reminder today.
-        if (
-            reminder_type == ReminderType.WATERING
-            and irrigation_demand_capped_mm is not None
-            and irrigation_demand_capped_mm <= 0
-        ):
-            return False
 
         # Winter protection reminders (REQ-022 §3.2 / REQ-047 §3.2) — driven by the
         # OverwinteringProfile. When a SeasonState governs the site the season phase
@@ -747,6 +735,9 @@ class CareReminderEngine:
 
         Returns a new interval if ≥3 consistent signals, else None.
         Deviation capped at ±30% of base interval.
+
+        An interval that ends at the confirmation of a deferred task is left out (F-30 acceptance-4): the soil-water
+        balance stretched it, not the user. That confirmation still starts the next interval.
         """
         if not profile.adaptive_learning_enabled:
             return None
@@ -772,6 +763,8 @@ class CareReminderEngine:
         # Calculate actual intervals between confirmations
         actual_intervals: list[int] = []
         for i in range(1, len(recent)):
+            if recent[i].closes_deferred_task:
+                continue
             delta = (recent[i].confirmed_at.date() - recent[i - 1].confirmed_at.date()).days
             if delta > 0:
                 actual_intervals.append(delta)
@@ -896,9 +889,14 @@ class CareReminderEngine:
     def _find_winter_adjustment(
         guide: WateringGuide,
     ) -> SeasonalWateringAdjustment | None:
-        """Find the seasonal adjustment that covers winter months."""
+        """Find the seasonal adjustment that covers winter months.
 
-        winter_months = {11, 12, 1, 2}
+        The guide's adjustment months are read as northern-hemisphere months
+        (the profile is derived without a site), so the northern calendar winter
+        (REQ-022, owned by ``season_state_engine``) selects them.
+        """
+
+        winter_months = calendar_winter_months("north")
         for adj in guide.seasonal_adjustments:
             if winter_months & set(adj.months):
                 return adj
@@ -1044,6 +1042,5 @@ class CareReminderEngine:
 
     @staticmethod
     def _is_winter(month: int, hemisphere: str) -> bool:
-        if hemisphere == "south":
-            return month in (6, 7, 8)
-        return month in (12, 1, 2)
+        """Delegate to the calendar winter owner (REQ-022: Nov–Feb north, May–Aug south)."""
+        return is_calendar_winter(month, hemisphere)

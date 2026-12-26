@@ -18,6 +18,7 @@
 | Gattung | Codiaeum | `species.genus` |
 | Ordnung | Malpighiales | `botanical_families.order` |
 | Wuchsform | shrub | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ (photosynthesis type) | c3 | `species.photosynthesis_type` |

@@ -17,7 +17,7 @@ class ExpertiseLevelPage(BasePage):
     """Interact with experience-level UI across AccountSettings, Sidebar, and dialogs.
 
     Covers:
-    - ExperienceLevelSwitcher (AccountSettingsPage, tab ``experience``)
+    - ExperienceLevelSwitcher (AccountSettingsPage, group ``display``, section ``experience``)
     - Navigation tiering in the Sidebar
     - ShowAllFieldsToggle in create dialogs
     - ExpertiseFieldWrapper field visibility
@@ -33,10 +33,23 @@ class ExpertiseLevelPage(BasePage):
 
     # ── AccountSettingsPage ──────────────────────────────────────────
     ACCOUNT_SETTINGS_PAGE = (By.CSS_SELECTOR, "[data-testid='account-settings-page']")
-    TAB_BUTTONS = (By.CSS_SELECTOR, ".MuiTab-root")
 
     # ── Sidebar ──────────────────────────────────────────────────────
     SIDEBAR = (By.CSS_SELECTOR, "[data-testid='sidebar']")
+    #: ``Sidebar.tsx`` renders this hint iff ``level === 'beginner'`` -- and
+    #: ``useExpertiseLevel`` reports ``'beginner'`` as the *fallback* while the
+    #: preferences are not loaded. So after a full page load the hint is there
+    #: until a level other than beginner has arrived from the server.
+    NAV_BEGINNER_HINT = (By.CSS_SELECTOR, "[data-testid='nav-beginner-hint']")
+    #: A nav item only the expert tier renders (module ``phases`` is ``expert`` in
+    #: ``moduleCatalog.ts``). Rendered while the level is unknown too, because
+    #: ``isNavVisible`` fails open -- which is what makes it a settle sentinel.
+    #: Its module must stay out of ``conftest._E2E_TOGGLEABLE_MODULES``: the
+    #: force-enable override renders an item at *every* level, and the field
+    #: tests run with that override (#3345). Both halves are pinned by
+    #: ``tests/e2e_selftest/test_level_settled.py``.
+    LEVEL_SENTINEL_PATH = "/phasen/definitionen"
+    LEVELS = ("beginner", "intermediate", "expert")
 
     # ── Snackbar ─────────────────────────────────────────────────────
     SNACKBAR_SUCCESS = (
@@ -78,8 +91,8 @@ class ExpertiseLevelPage(BasePage):
     # ── Navigation ───────────────────────────────────────────────────
 
     def open_experience_tab(self) -> ExpertiseLevelPage:
-        """Navigate to AccountSettings with the experience tab selected."""
-        self.navigate(f"{self.ACCOUNT_SETTINGS_PATH}#experience")
+        """Navigate to the settings group "Display & behaviour" at its experience section (F-11)."""
+        self.navigate(f"{self.ACCOUNT_SETTINGS_PATH}/display#experience")
         self.wait_for_element(self.ACCOUNT_SETTINGS_PAGE)
         self.wait_for_element(self.TOGGLE_BEGINNER)
         return self
@@ -202,11 +215,10 @@ class ExpertiseLevelPage(BasePage):
     def wait_for_nav_item_visible(self, path: str, timeout: int = DEFAULT_TIMEOUT) -> bool:
         """Poll until a sidebar nav item becomes visible, then return True (or False on timeout).
 
-        Mirrors ``wait_for_form_field_visible``: nav tiering depends on the same
-        async user-preferences fetch (``useExpertiseLevel``), which falls back to
-        the beginner view while ``levelKnown`` is false, so an item that a
-        higher-tier user *will* see can be momentarily absent right after
-        navigation. Polling waits out that load window instead of sampling once.
+        Rides out a render in progress (drawer opening, route mounting). It does
+        **not** prove a tier: ``isNavVisible`` fails *open* while ``levelKnown``
+        is false, so during the preferences fetch every item is visible and this
+        returns ``True`` at once. Call :meth:`wait_for_level_settled` first.
         """
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -218,11 +230,11 @@ class ExpertiseLevelPage(BasePage):
     def wait_for_nav_item_hidden(self, path: str, timeout: int = DEFAULT_TIMEOUT) -> bool:
         """Poll until a sidebar nav item becomes hidden, then return True (or False on timeout).
 
-        The counterpart to ``wait_for_nav_item_visible``: ``useExpertiseLevel``'s
-        ``isNavVisible`` fails *open* (shows every item) while ``levelKnown`` is
-        still false, so an item that should end up hidden for the current tier
-        can render visible for a moment right after navigation. Polling waits
-        out that load window instead of sampling once.
+        The counterpart to ``wait_for_nav_item_visible``. ``isNavVisible`` fails
+        *open* (shows every item) while ``levelKnown`` is still false, so this
+        does ride out the load window -- but it only proves the tier of the one
+        item it names. Call :meth:`wait_for_level_settled` first; after it a
+        plain ``not is_nav_item_visible(...)`` is enough.
         """
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -230,6 +242,112 @@ class ExpertiseLevelPage(BasePage):
                 return True
             time.sleep(0.3)
         return not self.is_nav_item_visible(path)
+
+    def is_level_settled(self, level: str) -> bool:
+        """Return whether *level* is loaded, not a fallback -- read off the sidebar.
+
+        One instantaneous, non-throwing read of two DOM facts that
+        ``Sidebar.tsx`` derives from the same ``useExpertiseLevel()`` call the
+        nav tiering uses:
+
+        * the beginner hint (:attr:`NAV_BEGINNER_HINT`) -- rendered iff
+          ``level === 'beginner'``, where ``level`` falls back to ``'beginner'``
+          while no preferences are loaded;
+        * the expert-only sentinel item (:attr:`LEVEL_SENTINEL_PATH`) -- rendered
+          iff ``!levelKnown || level === 'expert'``, because ``isNavVisible``
+          fails open.
+
+        Together they separate the states a nav assertion must not confuse:
+
+        ==========  ========  =====================================================
+        hint        sentinel  state
+        ==========  ========  =====================================================
+        present     present   level unknown: preferences in flight, nav fails open
+        present     absent    **beginner**, known
+        absent      absent    **intermediate**, known
+        absent      present   **expert** loaded
+        ==========  ========  =====================================================
+
+        The expert row is the one a "wait for a hidden item" cannot reach: expert
+        hides nothing. Its signal is the hint *leaving* -- the store then holds a
+        level from the server that is not beginner -- while the sentinel is still
+        rendered. For expert the fail-open branch and the settled branch render
+        the same nav, so nothing further has to be waited out.
+
+        Limit of the expert row: an *intermediate* user shows it too during a
+        preferences *re*-fetch (``loading`` true with the old value still in the
+        store), and the visible-only asserts of an expert test would pass on it.
+        The DOM cannot tell the two apart. What excludes it is the callers'
+        order: a full page load starts from an empty store and fetches once
+        (``AuthProvider``), so "navigate, then settle" never passes through a
+        re-fetch.
+
+        DOM presence is the right read for both: ``Sidebar`` expresses hiding by
+        not rendering, and below ``md`` the ``keepMounted`` drawer keeps its
+        content in the DOM while closed -- so this neither needs the drawer open
+        nor mistakes a closed drawer for a tier.
+
+        The E2E force-enable override does not disturb the signal: the
+        sentinel's module is not in ``conftest._E2E_TOGGLEABLE_MODULES``, so the
+        level alone decides whether it is rendered. A user who enables that
+        module by hand would break it -- beginner and intermediate then time
+        out loudly, while a loaded intermediate reads as expert.
+
+        That the level is loaded says nothing about the *nav items* under the
+        override, which stay visible at every level: a nav-tiering test still
+        needs :meth:`clear_module_overrides` (and in full mode a user without
+        server-side overrides).
+        """
+        if level not in self.LEVELS:
+            raise ValueError(f"unknown experience level {level!r}; expected one of {self.LEVELS}")
+        if not self.is_present(self.SIDEBAR):
+            return False
+        hint = self.is_present(self.NAV_BEGINNER_HINT)
+        sentinel = self.is_present(
+            (By.CSS_SELECTOR, f"[data-testid='nav-{self.LEVEL_SENTINEL_PATH}']")
+        )
+        if level == "beginner":
+            return hint and not sentinel
+        if level == "intermediate":
+            return not hint and not sentinel
+        return not hint and sentinel
+
+    def describe_level_signal(self) -> str:
+        """The raw facts :meth:`is_level_settled` reads, for a failure message.
+
+        "Never settled" alone does not say whether the preferences fetch failed
+        (hint and sentinel both present), the level is a different one, or the
+        shell never mounted.
+        """
+        sentinel = (By.CSS_SELECTOR, f"[data-testid='nav-{self.LEVEL_SENTINEL_PATH}']")
+        facts = {
+            "sidebar": self.is_present(self.SIDEBAR),
+            "beginner hint": self.is_present(self.NAV_BEGINNER_HINT),
+            f"sentinel {self.LEVEL_SENTINEL_PATH}": self.is_present(sentinel),
+        }
+        return ", ".join(f"{k}: {'present' if v else 'absent'}" for k, v in facts.items())
+
+    def wait_for_level_settled(self, level: str, timeout: int = DEFAULT_TIMEOUT) -> bool:
+        """Poll until the app tiers on the *loaded* level; ``False`` on timeout.
+
+        Call this after every full page load and **before** any read of nav or
+        form-field visibility. Until it returns ``True`` both are vacuous, in
+        opposite directions: ``isNavVisible`` fails *open*, so every nav item is
+        rendered and "visible at level X" passes for an item of any tier
+        (#3317); ``isFieldVisible`` falls back to *beginner*, so every tiered
+        field is absent and "hidden at level X" passes likewise (#3345).
+        See :meth:`is_level_settled` for the signal and its limits.
+
+        The ordering is pinned by
+        ``tests/e2e_selftest/test_req021_nav_reads_follow_level_settle.py``.
+        """
+        if level not in self.LEVELS:
+            raise ValueError(f"unknown experience level {level!r}; expected one of {self.LEVELS}")
+        try:
+            self.poll(timeout).until(lambda _driver: self.is_level_settled(level))
+        except TimeoutException:
+            return False
+        return True
 
     def clear_module_overrides(self) -> None:
         """Drop the E2E per-module visibility override (REQ-042 / REQ-021).
@@ -367,6 +485,9 @@ class ExpertiseLevelPage(BasePage):
         Uses the ``data-testid='form-field-{field_name}'`` pattern.
         ExpertiseFieldWrapper returns null (removes element from DOM) when field
         is hidden, so we check element existence AND visibility.
+
+        ``False`` proves a tier only once the level is loaded: before that every
+        tiered field is absent. Call :meth:`wait_for_level_settled` first.
         """
         import time
 
@@ -381,11 +502,8 @@ class ExpertiseLevelPage(BasePage):
     def wait_for_form_field_visible(self, field_name: str, timeout: int = DEFAULT_TIMEOUT) -> bool:
         """Poll until a form field becomes visible, then return True (or False on timeout).
 
-        Expertise-gated fields are hidden during the async user-preferences fetch
-        that runs on every full-reload navigation (``useExpertiseLevel`` falls back
-        to the beginner view while ``levelKnown`` is false), so a field that a
-        higher-tier user *will* see can be momentarily absent right after the
-        dialog opens. Polling waits out that load window instead of sampling once.
+        Rides out a render in progress. It does not prove which level is loaded;
+        call :meth:`wait_for_level_settled` first, as for every field read.
         """
         import time
 

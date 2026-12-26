@@ -18,6 +18,7 @@
 | Gattung | Phacelia | `species.genus` |
 | Ordnung | Boraginales | `botanical_families.order` |
 | Wuchsform | herb | `species.growth_habit` |
+| Pflanzentyp | `green_manure` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ (photosynthesis type) | c3 | `species.photosynthesis_type` |

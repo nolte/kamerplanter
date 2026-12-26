@@ -10,10 +10,10 @@ gate:
   kind: paths-filter
   filter: embedding-service
 status: derived
-measured_on: '2026-11-18'
-measured_at_commit: 1c2970791d70121984f6c51ea01861686429d757
-replay_seconds: 3
-job_spec_sha256: e2d582d76f2c6eca72997d0807133c0d8a53b11c260ea7495ebc1e4782a5c890
+measured_on: '2026-12-21'
+measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
+replay_seconds: 1
+job_spec_sha256: 2375518e0c4cd78ea5b4acde84bc07c479793b191f61027000bb8b1ef1b6eae8
 invocations:
 - command: derive-docker --context docker/embedding-service --dockerfile docker/embedding-service/Dockerfile
   cwd: .

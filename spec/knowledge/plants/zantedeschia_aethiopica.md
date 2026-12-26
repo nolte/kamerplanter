@@ -19,6 +19,7 @@
 | Gattung | Zantedeschia | `species.genus` |
 | Ordnung | Alismatales | `botanical_families.order` |
 | Wuchsform | bulb_geophyte | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | rhizomatous | `species.root_type` |
 | Photosynthese-Typ | c3 | `species.photosynthesis_type` | <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | GDD-Basistemperatur (°C) | 7 (Kühlzehrer; Wachstum kommt < 7–10 °C praktisch zum Erliegen, optimaler Wuchs bei 13–18 °C) | `species.base_temp` | <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->

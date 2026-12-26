@@ -131,6 +131,23 @@ describe('SiteDetailPage', () => {
     expect(await screen.findByTestId('weather-source-gps-hint')).toBeTruthy();
   });
 
+  // F-31 acceptance-2: the water balance belongs to the weather-relevant site types, with or without GPS.
+  it.each(['outdoor', 'greenhouse', 'balcony'])('shows the water balance for a site of type %s', async (type) => {
+    useSite({ type });
+    useSiteSensors();
+    renderPage();
+    expect(await screen.findByTestId('water-balance-widget')).toBeInTheDocument();
+    expect(await screen.findByTestId('water-balance-empty')).toBeInTheDocument();
+  });
+
+  it.each(['indoor', 'windowsill', 'grow_tent'])('hides the water balance for a site of type %s', async (type) => {
+    useSite({ type });
+    useSiteSensors();
+    renderPage();
+    await screen.findByTestId('site-detail-page');
+    expect(screen.queryByTestId('water-balance-widget')).toBeNull();
+  });
+
   it('shows the loading skeleton while the site is being fetched', async () => {
     useSite();
     server.use(

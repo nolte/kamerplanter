@@ -48,7 +48,7 @@ Kamerplanter nutzt für jeden Standort automatisch die beste verfügbare Quelle.
 
 | Badge | Datenquelle | Wann aktiv |
 |-------|-------------|-----------|
-| **Live-Wetter** | Deine hinterlegte [Wetterquelle](weather-sources.md) (öffentlicher Dienst oder Home Assistant) liefert eine Frost-/Tiefsttemperatur-Vorhersage. | Sobald dein Standort eine funktionierende Wetterquelle hat. |
+| **Live-Wetter** | Deine hinterlegte [Wetterquelle](weather-sources.md) (öffentlicher Dienst oder Home Assistant) liefert eine Frost-/Tiefsttemperatur-Vorhersage. Nur eine **Vorhersage** zählt: Ein Messwert aus einem einzeln zugeordneten Home-Assistant-Sensor speist diese Stufe nicht. | Sobald dein Standort eine funktionierende Wetterquelle mit Vorhersage hat (öffentlicher Dienst oder Home-Assistant-Wetter-Entität). |
 | **Klima-Schätzung** | Die am Standort hinterlegten durchschnittlichen Frost-Termine (letzter Frost im Frühjahr, erster Frost im Herbst) — oder, falls diese fehlen, automatisch aus den [Klimanormalen](weather-sources.md#klima-am-standort) deines Standorts abgeleitete Termine. | Ohne Live-Wetterdaten, aber mit hinterlegten Frost-Terminen oder mit abgerufenen Klimanormalen für deinen Standort. |
 | **Kalender** | Grober Richtwert nach Jahreszeit und Erdhalbkugel (Nord- oder Südhalbkugel deines Standorts). | Ohne Live-Wetterdaten und ohne hinterlegte Frost-Termine oder Klimanormalen. |
 <!-- REQ-047 -->
@@ -69,7 +69,7 @@ Bei **Live-Wetter** zeigt dir Kamerplanter zusätzlich einen Frost-Countdown (�
 
 Sobald ein Standort in die Winterruhe wechselt, schaltet Kamerplanter für alle betroffenen Pflanzen automatisch einen eigenen Pflegeplan ein:
 
-- **Gießen** folgt der Gießvorgabe aus dem [Überwinterungsplan](overwintering.md) der jeweiligen Pflanze — von „gar nicht" (trocken gelagerte Knollen) bis „normal" (Pflanzen im hellen, frostfreien Winterquartier).
+- **Gießen** folgt der Gießvorgabe aus dem [Überwinterungsplan](overwintering.md) der jeweiligen Pflanze — von „gar nicht" (trocken gelagerte Knollen) bis „normal" (Pflanzen im hellen, frostfreien Winterquartier). Lautet die Vorgabe „gar nicht", schließt Kamerplanter eine noch offene Gießaufgabe der Pflanze als **Übersprungen**, und ihre Benachrichtigung verschwindet aus deinen offenen Meldungen, statt den ganzen Winter als überfällig zu eskalieren. Als Gießen zählt das nicht.
 - **Düngen** pausiert vollständig.
 - Zwei neue Kontroll-Erinnerungen erscheinen bei Bedarf zusammen mit deinen übrigen [Aufgaben](tasks.md) (Quelle „Pflege"):
 
@@ -80,7 +80,7 @@ Sobald ein Standort in die Winterruhe wechselt, schaltet Kamerplanter für alle 
 
 <!-- REQ-047 -->
 
-Verlässt der Standort die Winterruhe wieder (Übergang in die Frühjahrs-Rückholung), schaltet Kamerplanter den Winterruhe-Pflegeplan automatisch ab und kehrt zum normalen saisonalen Gießrhythmus zurück.
+Verlässt der Standort die Winterruhe wieder (Übergang in die Frühjahrs-Rückholung), schaltet Kamerplanter den Winterruhe-Pflegeplan automatisch ab und kehrt zum normalen saisonalen Gießrhythmus zurück. Hat eine Pflanze ohne Gießen geruht, legt Kamerplanter dabei sofort wieder eine Gießaufgabe an, sofern im Pflegeprofil **Gießaufgaben automatisch erstellen** aktiv ist — fällig nach dem normalen Intervall ab deinem letzten echten Gießen. Lag das vor dem Winter, ist die neue Aufgabe gleich fällig.
 
 ---
 
@@ -118,7 +118,7 @@ Erreicht ein Standort die Stufe „Frühjahrs-Rückholung", erscheint für jede 
     Kamerplanter fällt in diesem Fall automatisch auf die nächstbeste Quelle zurück — die hinterlegten Frost-Termine deines Standorts, oder notfalls die grobe Kalender-Schätzung. Die Saison-Automatik bleibt in jedem Fall funktionsfähig, auch ganz ohne Wetteranbindung.
 
 ??? question "Warum sehe ich für einen Standort die Kalender-Schätzung statt Live-Wetter?"
-    Entweder hast du für diesen Standort noch keine [Wetterquelle](weather-sources.md) eingerichtet, oder es sind keine durchschnittlichen Frost-Termine hinterlegt. Richte eine Wetterquelle ein, um genauere, tagesaktuelle Einschätzungen zu bekommen.
+    Entweder hast du für diesen Standort noch keine [Wetterquelle](weather-sources.md) eingerichtet, oder es sind keine durchschnittlichen Frost-Termine hinterlegt. Auch wenn die einzige Wetterquelle des Standorts ein einzeln zugeordneter Home-Assistant-Sensor ist, nutzt Kamerplanter die Klima-Schätzung oder den Kalender: Ein solcher Sensor misst nur den aktuellen Wert und liefert keine Vorhersage. Richte einen öffentlichen Wetterdienst oder eine Home-Assistant-Wetter-Entität ein, um genauere, tagesaktuelle Einschätzungen zu bekommen. Die Begründung der Live-Stufe lautet „Nach vorhergesagter Tiefsttemperatur“.
 
 ??? question "Wirkt sich die Saison-Automatik auch auf winterharte Pflanzen aus?"
     Nein. Für Pflanzen, die an deinem Standort als winterhart gelten (grüne Ampel), erzeugt Kamerplanter bewusst keinen Überwinterungsplan und keine Winterschutz-Erinnerung — sie brauchen ja keinen Schutz. Details dazu unter [Überwinterung](overwintering.md).

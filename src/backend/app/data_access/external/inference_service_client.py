@@ -75,6 +75,7 @@ class InferenceServiceClient:
         """
         response = httpx.post(
             f"{self._base_url}/match",
+            follow_redirects=False,  # SEC-003: never chase a 3xx to an internal/metadata target
             params={"k": k},
             files={"image": ("query.jpg", image_data, "image/jpeg")},
             headers=self._auth_headers(),
@@ -88,6 +89,7 @@ class InferenceServiceClient:
         try:
             response = httpx.get(
                 f"{self._base_url}/ready",
+                follow_redirects=False,
                 headers=self._auth_headers(),
                 timeout=_READY_TIMEOUT_SECONDS,
             )
@@ -104,6 +106,7 @@ class InferenceServiceClient:
         try:
             response = httpx.get(
                 f"{self._base_url}/modelinfo",
+                follow_redirects=False,
                 headers=self._auth_headers(),
                 timeout=_READY_TIMEOUT_SECONDS,
             )
@@ -135,6 +138,7 @@ class InferenceServiceClient:
         try:
             response = httpx.get(
                 f"{self._base_url}/reference/{species_key}",
+                follow_redirects=False,
                 params={
                     "limit": limit,
                     "active_only": active_only,
@@ -165,6 +169,7 @@ class InferenceServiceClient:
         """
         response = httpx.patch(
             f"{self._base_url}/reference/{species_key}/{embedding_id}",
+            follow_redirects=False,
             json={"is_active": is_active, "reason": reason},
             headers=self._auth_headers(),
             timeout=_MATCH_TIMEOUT_SECONDS,
@@ -178,6 +183,7 @@ class InferenceServiceClient:
         """Compute a single embedding (used during reference indexing)."""
         response = httpx.post(
             f"{self._base_url}/embed",
+            follow_redirects=False,
             files={"image": ("ref.jpg", image_data, "image/jpeg")},
             headers=self._auth_headers(),
             timeout=_EMBED_TIMEOUT_SECONDS,
@@ -190,6 +196,7 @@ class InferenceServiceClient:
         files = [("images", (f"ref_{i}.jpg", data, "image/jpeg")) for i, data in enumerate(images)]
         response = httpx.post(
             f"{self._base_url}/embed/batch",
+            follow_redirects=False,
             files=files,
             headers=self._auth_headers(),
             timeout=_EMBED_TIMEOUT_SECONDS,
@@ -250,6 +257,7 @@ class InferenceServiceClient:
         files = {"image": ("ref.jpg", image_data, "image/jpeg")} if image_data is not None else None
         response = httpx.post(
             f"{self._base_url}/reference",
+            follow_redirects=False,
             data=data,
             files=files,
             headers=self._auth_headers(),
@@ -281,6 +289,7 @@ class InferenceServiceClient:
             _require_key("tenant_key", tenant_key)
         response = httpx.post(
             f"{self._base_url}/reference/contributions/erase-by-contributor",
+            follow_redirects=False,
             json={"contributed_by": contributed_by, "tenant_key": tenant_key},
             headers=self._auth_headers(),
             timeout=_ERASURE_TIMEOUT_SECONDS,
@@ -300,6 +309,7 @@ class InferenceServiceClient:
         _require_key("tenant_key", tenant_key)
         response = httpx.post(
             f"{self._base_url}/reference/contributions/erase-by-tenant",
+            follow_redirects=False,
             json={"tenant_key": tenant_key},
             headers=self._auth_headers(),
             timeout=_ERASURE_TIMEOUT_SECONDS,

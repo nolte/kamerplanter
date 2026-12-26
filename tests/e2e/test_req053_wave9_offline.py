@@ -34,7 +34,9 @@ Deviations from the issue text, each with its reason:
 Browsers: the service-worker cases (084, 085, 090) carry ``secure_context``: the stack serves http://frontend:8080,
 where Chrome hides service workers and Cache Storage, so their browser starts with
 ``--unsafely-treat-insecure-origin-as-secure`` (``conftest.secure_context_args``). The IndexedDB cases (086-089)
-need no secure context and run with the suite's normal browser. Offline is CDP ``Network.emulateNetworkConditions``
+need no secure context and run with the suite's normal browser - where ``navigator.locks`` does not exist, so the
+plan cache opens behind its BroadcastChannel instead of the Web Lock (``offline/db.ts`` ``openBehindChannel``,
+#3082: nightlies 51003705324 and 51538541219 failed 088/089 while that path had no eviction). Offline is CDP ``Network.emulateNetworkConditions``
 on the page (``_offline_helpers.set_network_offline``, verified on ``navigator.onLine``). Field-mode cases run on a
 phone viewport (390 x 844 on desktop, the emulated 393 x 852 on ``mobile``), the others on the desktop.
 
@@ -47,12 +49,11 @@ from __future__ import annotations
 
 import json
 import re
-from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from selenium.common.exceptions import TimeoutException, WebDriverException
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -69,14 +70,12 @@ from ._garden_plan_helpers import (
 )
 from ._offline_helpers import (
     PLAN_CACHE_DB,
-    OfflineProbeError,
     PUBLIC_CACHE_PREFIXES,
     app_manifest,
     browser_now_ms,
     cache_names,
     cdp,
     indexeddb_database_names,
-    install_indexeddb_trace,
     navigation_entry,
     navigator_online,
     response_headers,
@@ -94,7 +93,9 @@ from .pages.field_mode_page import set_phone_viewport
 from .pages.offline_page import AccountMenu, OfflineFieldMode, OfflinePlanPage, OfflineSyncHost
 
 #: Every case switches the network or reads browser storage over CDP (``_offline_helpers.cdp``): Chrome only.
-pytestmark = pytest.mark.requires_chrome
+# trace_indexeddb (#3082): TC-053-086/087/088 fail intermittently with an open of ``kp-plan-cache`` queued behind a
+# request another connection blocks; the trace, started before the login, names who asked for what.
+pytestmark = [pytest.mark.requires_chrome, pytest.mark.trace_indexeddb]
 
 #: "Ohne Verbindung: Du siehst den Stand von {{time}}." (``pages.gardenPlan.offline.cachedAt``), time as HH:MM.
 CACHED_BANNER = re.compile(r"^Ohne Verbindung: Du siehst den Stand von .*\d{1,2}:\d{2}.*\.$")
@@ -118,19 +119,6 @@ PHOTOS_NEED_STORAGE = (
 
 
 # ── fixtures and local helpers ──────────────────────────────────────────────
-
-
-@pytest.fixture(autouse=True)
-def _trace_indexeddb(browser: WebDriver) -> None:
-    """Record the app's opens and deletions of ``kp-plan-cache`` / ``kp-write-queue`` in every document (#3082).
-
-    TC-053-086/087/088 fail intermittently with an open of ``kp-plan-cache`` queued behind a request another
-    connection blocks; the trace names who asked for what, so the probe's error says which request is ahead.
-    This module only: one CDP command per case, nothing for the rest of the suite. A diagnostic must never fail the
-    tests it diagnoses: if CDP refuses the registration the case runs untraced, and the probe's message says so.
-    """
-    with suppress(OfflineProbeError, WebDriverException):
-        install_indexeddb_trace(browser)
 
 
 @pytest.fixture

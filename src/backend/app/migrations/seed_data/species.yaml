@@ -9,6 +9,7 @@ species:
     family: Solanaceae
     genus: Solanum
     growth_habit: herb
+    kc_plant_type: vegetable_fruit
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: fruit
@@ -54,6 +55,7 @@ species:
     family: Solanaceae
     genus: Capsicum
     growth_habit: herb
+    kc_plant_type: vegetable_fruit
     root_type: taproot
     harvest_pattern: continuous
     harvested_part: fruit
@@ -103,6 +105,7 @@ species:
     family: Solanaceae
     genus: Solanum
     growth_habit: herb
+    kc_plant_type: vegetable_fruit
     root_type: taproot
     harvest_pattern: continuous
     harvested_part: fruit
@@ -147,6 +150,7 @@ species:
     family: Solanaceae
     genus: Solanum
     growth_habit: herb
+    kc_plant_type: vegetable_root
     root_type: tuberous
     harvest_pattern: single
     harvested_part: tuber
@@ -191,6 +195,7 @@ species:
     family: Solanaceae
     genus: Physalis
     growth_habit: herb
+    kc_plant_type: vegetable_fruit
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: fruit
@@ -288,6 +293,7 @@ species:
     family: Cannabaceae
     genus: Cannabis
     growth_habit: herb
+    kc_plant_type: cannabis
     root_type: taproot
     harvest_pattern: single
     harvested_part: flower_bud
@@ -382,6 +388,7 @@ species:
     family: Lamiaceae
     genus: Ocimum
     growth_habit: herb
+    kc_plant_type: herb
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: leaf
@@ -423,6 +430,7 @@ species:
     family: Lamiaceae
     genus: Mentha
     growth_habit: herb
+    kc_plant_type: herb
     root_type: fibrous
     harvest_pattern: perennial
     harvested_part: leaf
@@ -461,6 +469,7 @@ species:
     family: Lamiaceae
     genus: Thymus
     growth_habit: subshrub
+    kc_plant_type: herb
     root_type: fibrous
     harvest_pattern: perennial
     harvested_part: leaf
@@ -498,6 +507,7 @@ species:
     family: Lamiaceae
     genus: Salvia
     growth_habit: subshrub
+    kc_plant_type: herb
     root_type: taproot
     harvest_pattern: perennial
     harvested_part: leaf
@@ -536,6 +546,7 @@ species:
     family: Lamiaceae
     genus: Salvia
     growth_habit: subshrub
+    kc_plant_type: herb
     root_type: taproot
     harvest_pattern: perennial
     harvested_part: leaf
@@ -572,6 +583,7 @@ species:
     family: Lamiaceae
     genus: Lavandula
     growth_habit: subshrub
+    kc_plant_type: herb
     root_type: taproot
     harvest_pattern: perennial
     harvested_part: flower
@@ -612,6 +624,7 @@ species:
     family: Apiaceae
     genus: Daucus
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: taproot
     harvest_pattern: single
     harvested_part: root
@@ -651,6 +664,7 @@ species:
     family: Apiaceae
     genus: Foeniculum
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: taproot
     harvest_pattern: single
     harvested_part: bulb
@@ -691,6 +705,7 @@ species:
     family: Apiaceae
     genus: Anethum
     growth_habit: herb
+    kc_plant_type: herb
     root_type: taproot
     harvest_pattern: continuous
     harvested_part: leaf
@@ -729,6 +744,7 @@ species:
     family: Apiaceae
     genus: Coriandrum
     growth_habit: herb
+    kc_plant_type: herb
     root_type: taproot
     harvest_pattern: continuous
     harvested_part: leaf
@@ -772,6 +788,7 @@ species:
     family: Apiaceae
     genus: Apium
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: fibrous
     harvest_pattern: single
     harvested_part: stem
@@ -812,6 +829,7 @@ species:
     family: Apiaceae
     genus: Petroselinum
     growth_habit: herb
+    kc_plant_type: herb
     root_type: taproot
     harvest_pattern: continuous
     harvested_part: leaf
@@ -851,6 +869,7 @@ species:
     family: Brassicaceae
     genus: Brassica
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: fibrous
     harvest_pattern: single
     harvested_part: flower_bud
@@ -891,6 +910,7 @@ species:
     family: Brassicaceae
     genus: Brassica
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: fibrous
     harvest_pattern: single
     harvested_part: flower_bud
@@ -929,6 +949,7 @@ species:
     family: Brassicaceae
     genus: Brassica
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: fibrous
     harvest_pattern: single
     harvested_part: stem
@@ -972,6 +993,7 @@ species:
     family: Brassicaceae
     genus: Raphanus
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: taproot
     harvest_pattern: single
     harvested_part: root
@@ -1017,6 +1039,7 @@ species:
     family: Brassicaceae
     genus: Eruca
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: leaf
@@ -1059,6 +1082,7 @@ species:
     family: Brassicaceae
     genus: Brassica
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: fibrous
     harvest_pattern: single
     harvested_part: leaf
@@ -1100,6 +1124,7 @@ species:
     family: Fabaceae
     genus: Phaseolus
     growth_habit: herb
+    kc_plant_type: legumes
     root_type: taproot
     harvest_pattern: continuous
     harvested_part: fruit
@@ -1141,6 +1166,7 @@ species:
     family: Fabaceae
     genus: Pisum
     growth_habit: vine
+    kc_plant_type: legumes
     root_type: taproot
     harvest_pattern: continuous
     harvested_part: seed
@@ -1188,6 +1214,7 @@ species:
     family: Fabaceae
     genus: Vicia
     growth_habit: herb
+    kc_plant_type: legumes
     root_type: taproot
     harvest_pattern: single
     harvested_part: seed
@@ -1234,6 +1261,7 @@ species:
     family: Fabaceae
     genus: Glycine
     growth_habit: herb
+    kc_plant_type: legumes
     root_type: taproot
     harvest_pattern: single
     harvested_part: seed
@@ -1279,6 +1307,7 @@ species:
     family: Fabaceae
     genus: Lens
     growth_habit: herb
+    kc_plant_type: legumes
     root_type: taproot
     harvest_pattern: single
     harvested_part: seed
@@ -1315,6 +1344,7 @@ species:
     family: Fabaceae
     genus: Trifolium
     growth_habit: herb
+    kc_plant_type: green_manure
     root_type: taproot
     harvest_pattern: perennial
     harvested_part: whole_plant
@@ -1357,6 +1387,7 @@ species:
     family: Cucurbitaceae
     genus: Cucumis
     growth_habit: vine
+    kc_plant_type: cucurbits
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: fruit
@@ -1405,6 +1436,7 @@ species:
     family: Cucurbitaceae
     genus: Cucumis
     growth_habit: vine
+    kc_plant_type: cucurbits
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: fruit
@@ -1447,6 +1479,7 @@ species:
     family: Cucurbitaceae
     genus: Cucurbita
     growth_habit: vine
+    kc_plant_type: cucurbits
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: fruit
@@ -1488,6 +1521,7 @@ species:
     family: Cucurbitaceae
     genus: Cucurbita
     growth_habit: vine
+    kc_plant_type: cucurbits
     root_type: fibrous
     harvest_pattern: single
     harvested_part: fruit
@@ -1532,6 +1566,7 @@ species:
     family: Cucurbitaceae
     genus: Citrullus
     growth_habit: vine
+    kc_plant_type: cucurbits
     root_type: taproot
     harvest_pattern: single
     harvested_part: fruit
@@ -1577,6 +1612,7 @@ species:
     family: Cucurbitaceae
     genus: Luffa
     growth_habit: vine
+    kc_plant_type: cucurbits
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: fruit
@@ -1616,6 +1652,7 @@ species:
     family: Asteraceae
     genus: Lactuca
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: fibrous
     harvest_pattern: single
     harvested_part: leaf
@@ -1658,6 +1695,7 @@ species:
     family: Asteraceae
     genus: Cichorium
     growth_habit: herb
+    kc_plant_type: vegetable_leafy
     root_type: taproot
     harvest_pattern: single
     harvested_part: leaf
@@ -1789,6 +1827,7 @@ species:
     family: Asteraceae
     genus: Matricaria
     growth_habit: herb
+    kc_plant_type: herb
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: flower
@@ -1825,6 +1864,7 @@ species:
     family: Asteraceae
     genus: Artemisia
     growth_habit: herb
+    kc_plant_type: herb
     root_type: fibrous
     harvest_pattern: perennial
     harvested_part: leaf
@@ -2279,6 +2319,7 @@ species:
     family: Rosaceae
     genus: Fragaria
     growth_habit: groundcover
+    kc_plant_type: strawberry
     root_type: fibrous
     harvest_pattern: continuous
     harvested_part: fruit
@@ -2537,6 +2578,7 @@ species:
     family: Amaryllidaceae
     genus: Allium
     growth_habit: herb
+    kc_plant_type: herb
     root_type: bulbous
     harvest_pattern: perennial
     harvested_part: leaf

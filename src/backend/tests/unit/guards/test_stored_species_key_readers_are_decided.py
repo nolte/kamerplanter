@@ -20,7 +20,9 @@ reads a ``species_key`` (attribute or dict key) **and** follows it through a spe
 What this does not see: a reader that reaches the species by a name not in :data:`_LOOKUPS`
 (a new repository method), or that receives an already-loaded species. The behaviour of the
 two routes that carry the exposure is held by
-``tests/integration/test_run_plants_species_name_tenant_scope.py``.
+``tests/integration/test_run_plants_species_name_tenant_scope.py``. Nor does it see AQL: a stored species key
+followed in a query (``DOCUMENT(@species, p.species_key)``, a ``has_lifecycle`` walk from it) is
+``test_stored_species_joins_are_read_under_the_rows_tenant.py``'s (#3274).
 """
 
 from __future__ import annotations
@@ -70,7 +72,7 @@ _READERS: dict[str, tuple[str, str]] = {
     "app/domain/services/plant_instance_service.py:PlantInstanceService._spawn_pup": (_RESOLVES, ""),
     # create_plan and its dry run (preview_plan, MCP #2776) share the check.
     "app/domain/services/succession_plan_service.py:SuccessionPlanService._checked_new_plan": (_RESOLVES, ""),
-    "app/tasks/irrigation_tasks.py:_resolve_species_kc": (_RESOLVES, ""),
+    "app/tasks/irrigation_tasks.py:_run_species": (_RESOLVES, ""),
     "app/api/v1/overwintering_profiles/tenant_router.py:auto_generate_overwintering_profile": (_RESOLVES, ""),
     "app/api/v1/plant_instances/tenant_router.py:_to_response": (_RESOLVES, ""),
     "app/api/v1/planting_runs/tenant_router.py:get_phase_timeline": (_RESOLVES, ""),

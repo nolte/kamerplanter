@@ -229,9 +229,10 @@ class TestTheRouteOperand:
         ``/tenants/{tenant_slug}/exports`` POST/GET,
         ``…/exports/{export_key}/download`` GET, ``/admin/platform/tenants/{key}/exports`` POST/GET,
         ``…/exports/{export_key}/download`` GET, ``POST /admin/platform/tenant-imports`` and
-        ``GET /admin/platform/tenant-imports/{import_key}``. No consumer in the tree yet — the UI is
-        REQ-056 §15, open — so all eight are reported candidates, used through the API directly
-        (runbook ``docs/*/deployment/tenant-export-import.md``).
+        ``GET /admin/platform/tenant-imports/{import_key}``. Measured then without a consumer; since the export
+        card (``api/endpoints/tenants.ts``) and the import page (``api/endpoints/adminTenantImports.ts``,
+        ``AdminTenantImportsPage``) the tenant routes and the two import routes are consumed (corrected 2026-12-06,
+        F-17); the admin export routes stay API-only (runbook ``docs/*/deployment/tenant-export-import.md``).
 
         +4: the garden plan (REQ-053 WP 1.8, #2327): ``GET /t/{slug}/sites/{key}/plan``, ``PUT …/plan/boundary``,
         ``POST …/plan/batch`` and ``GET …/plan/audit``. The editor that consumes them is WP 2.1+ (frontend), open —
@@ -344,9 +345,44 @@ class TestTheRouteOperand:
         +1: the bed QR label (REQ-053 GP-UX-028 / GP-FR-052, #2899): ``GET /t/{slug}/print/location-label/
         {location_key}``. The bed view's label dialog (``api/endpoints/print.ts``, ``downloadLocationLabelPdf``)
         consumes it in the same change.
+
+        +2 (2026-11-23): the manual weather fetch and its status (REQ-046 §3.6a, #2934, F-13):
+        ``POST /admin/weather-providers/fetch`` and ``GET /admin/weather-providers/fetch-status``. Consumed
+        since F-14 (sprint 0003) by ``triggerWeatherFetch`` and ``getWeatherFetchStatus`` in
+        ``src/frontend/src/api/endpoints/adminWeatherProviders.ts`` — the installation's weather card
+        (``WeatherFetchPanel``); no longer candidates.
+
+        +2 (2026-11-25): the list projections of #3015: ``GET /t/{slug}/locations/options`` and
+        ``POST /t/{slug}/tasks/batch/reopen``. Consumed in the same change by ``listAllLocationOptions``
+        (``api/endpoints/sites.ts``) and ``reopenTasksWithUndo`` (``features/gardenPlanner/care/careApi.ts``).
+
+        +1 (2026-11-27): the cause-class options of the termination dialog (REQ-003 E5/E6, #2888 F-19):
+        ``GET /t/{slug}/plant-instances/{key}/termination-options``. Consumed in the same change by
+        ``getTerminationOptions`` (``api/endpoints/plantTermination.ts``) from ``TerminationDialog``.
+
+        +2 (2026-11-27): the soil hazards of a bed (AP-API-012, REQ-054 §5.2, #2888 F-20):
+        ``POST /t/{slug}/locations/{key}/soil-hazards`` and ``DELETE …/soil-hazards/{hazard}``. Consumed in the
+        same change by ``recordSoilHazard`` / ``takeOverLossAsSoilHazard`` and ``removeSoilHazard``
+        (``features/gardenPlanner/bed/soilHazardApi.ts``) from the soil tab and the offer after a loss.
+
+        +2 (2026-12-06): the confirmation and the start of a pre-checked tenant import (F-17, #3140):
+        ``POST /admin/platform/tenant-imports/{import_key}/confirm`` and ``…/{import_key}/start``. The import page
+        consumes them in F-17's frontend step; until it lands they are reported candidates.
+
+        +1 (2026-12-09): the list of tenant imports (F-33, #3140): ``GET /admin/platform/tenant-imports``. Consumed
+        in the same change by ``listTenantImports`` (``api/endpoints/adminTenantImports.ts``) from the import list
+        of the admin import page.
+
+        +1 (2026-12-26): the water balance of a site (F-31, #3002): ``GET /t/{slug}/sites/{key}/water-balance``.
+        Consumed in the same change by ``getSiteWaterBalance`` (``api/endpoints/waterBalance.ts``) from the water
+        balance section of the site detail page.
+
+        +1 (2026-12-26): taking a deferred watering reminder back (F-30, #3266): ``POST
+        /t/{slug}/tasks/{key}/restore-deferral``. Consumed in the same change by ``restoreDeferral``
+        (``api/endpoints/tasks.ts``) from the task queue.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 908
+        assert len(checker.collect_operations(app)) == 920
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

@@ -40,7 +40,7 @@ _SECRET = "the-password-must-not-appear"
 def _sane_start(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the sibling receivers inert: valid salts and key, no DSN."""
     monkeypatch.delenv("SENTRY_DSN", raising=False)
-    monkeypatch.setattr(settings, "debug", True)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", True)  # #3239: was `debug`, which no longer relaxes
     monkeypatch.setattr(settings, "arangodb_password", _SECRET)
 
 

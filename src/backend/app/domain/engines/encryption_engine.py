@@ -80,7 +80,7 @@ class EncryptionEngine:
         if not self._enabled or not self._fernet:
             # Without a key nothing can be opened — but a stored *token* is still
             # ciphertext, and handing it out as the secret is the failure #1859
-            # closes (a DEBUG worker without FERNET_KEY passes the start gate).
+            # closes (a worker without FERNET_KEY passes the start gate under ALLOW_INSECURE_DEFAULTS).
             if _looks_like_a_fernet_token(ciphertext):
                 logger.error("decryption_key_missing")
                 raise SecretKeyMismatchError(

@@ -99,7 +99,9 @@ def evaluate_forecast_frost_warning(
     Scans the daily :class:`WeatherForecast` records for the location's site over
     the inclusive horizon ``today .. today + horizon_days - 1`` and reports whether
     a frost night is expected within it. Records outside the horizon — including
-    any stale record with ``forecast_date < today`` — are ignored.
+    any stale record with ``forecast_date < today`` — are ignored, and so is every
+    record that is not a forecast (a current reading, a reanalysis record; see
+    :attr:`WeatherForecast.is_daily_forecast`).
 
     Args:
         forecasts: The daily forecast records for one site (any date range;
@@ -125,23 +127,19 @@ def evaluate_forecast_frost_warning(
           ``temp_min_c`` but none reaches the threshold. The other fields are
           ``None``.
         * ``predicted=None`` — no usable signal (no in-horizon record, or every
-          in-horizon record has ``temp_min_c = None``). Reported honestly as
+          in-horizon record has ``temp_min_c = None``, or the site only has
+          measured or reanalysis records, see
+          :attr:`WeatherForecast.is_daily_forecast`). Reported honestly as
           "unknown" rather than a fabricated "no frost", mirroring
           :func:`evaluate_frost_warning`.
     """
     unknown: dict = {"predicted": None, "min_temp": None, "expected_date": None, "source": None}
 
     horizon_end = today + timedelta(days=horizon_days - 1)
-    # REQ-041 — reanalysis records (NASA POWER) describe the *past* and must never
-    # raise a proactive early-warning; only genuine forecasts do. They are past-
-    # dated and so already fall outside the horizon, but the explicit guard keeps
-    # a same-day reanalysis record from ever triggering a warning.
     usable = [
         record
         for record in forecasts
-        if record.temp_min_c is not None
-        and record.data_kind != "reanalysis"
-        and today <= record.forecast_date <= horizon_end
+        if record.temp_min_c is not None and record.is_daily_forecast and today <= record.forecast_date <= horizon_end
     ]
     if not usable:
         return unknown

@@ -258,18 +258,37 @@ In the **Planting** tab of the bed view, rows and areas you sow directly work li
 !!! note "Partially available: sowing"
     Sown rows and areas appear in the **Planting** tab, in the plant state and in the legend, but not yet as a line or area on the drawing area and not in the PDF or SVG. <!-- REQ-053 W-015 -->
 
-**Crop rotation hint when replanting.** The dialog knows which plant you are replacing and no longer holds its family against you as "already stood here this year". Instead, a residual hint depends on the cause you recorded when you removed the plant:
+**Crop rotation hint when replanting.** The dialog knows which plant you are replacing and does not hold it against you as a previous crop as long as you replant within its season. The season is the cultivation window of the replaced plant: its planting date plus the culture duration of its cultivar (days to maturity). So an autumn garlic you replace in March counts neither for this year nor for last year. The replaced plant is left out entirely only if it stood one season at most (planted at most 365 days before its loss). If it stood longer, the same rule as for perennial crops below applies: if you replant within the year of the loss, only that year does not count; if you replant in a later year, it counts in full. Example: a cultivar with a long culture duration, planted in April 2024, lost in September 2025, replanted in May 2026 - it counts for 2024 and 2025. <!-- REQ-053 §11.3a Nr. 3, D-S4 --> If the plant has no cultivar with a culture duration, the calendar year of its loss applies. If it stood longer than its window - a perennial crop such as strawberries - only the year of the loss does not count; the years before still do. If you replant only after the window, the replaced plant counts like any other previous crop.
+
+If you replant the same family, a residual hint depends on where the cause sat that you recorded when you removed the plant (see [cause class when removing](growth-phases.md#ursache-wo)):
 
 | Recorded cause | Hint in the dialog |
 |----------------|--------------------|
-| Disease or pests | Warning: if the pathogen or pest lives in the soil, the new plant of the same family can fail the same way. **Plant anyway** needs a short reason; nothing is ever blocked. |
-| Cause unknown or not recorded | Soft info hint with the same consideration. |
-| Frost, heat, drought, waterlogging, neglect or mechanical damage | No hint. |
+| Disease or pests in the soil, pathogen not confirmed | Warning: the new plant of the same family can fail the same way. **Plant anyway** needs a short reason; nothing is ever blocked. |
+| Disease or pests in the soil, pathogen confirmed and recorded as a soil hazard of the bed | No hint of its own - the soil hazard speaks for itself (see below). |
+| Leaf disease | Hint: take the plant's remains out of the bed and keep them off the garden compost; only hot composting kills the pathogen reliably. |
+| Leaf pests, an abiotic cause (frost, heat, drought, waterlogging, neglect, bolting) or mechanical damage | No hint. |
+| Cause unknown | Soft hint. |
 
-Other plants in the bed and earlier years count as before. If you recorded a soil change on the bed, the hint is gone entirely.
+For a plant recorded before the cause class existed, or one that ended with **Clear bed**, only the cause counts as before: disease or pests give the warning, no or an unknown cause a soft hint. If you recorded a soil change on the bed after the loss, or renewed the substrate after it (field **Substrate renewed on** in the [soil profile](locations-substrates.md#maintaining-the-soil-profile)), the warning is gone. Other plants in the bed, the rotation matrix and the timeline stay unchanged.
 
 !!! tip "Tip"
-    Record the cause when you mark a plant as "died". Without a cause you see the info hint even if frost was the reason. <!-- REQ-053 §11.3, GP-FR-131, #2888 -->
+    Record the cause when you mark a plant as "died". Without a cause you see the info hint even if frost was the reason. <!-- REQ-053 §11.3, §11.3a Nr. 3–4, GP-FR-131, #2888 -->
+
+### Soil hazards when planting {#soil-hazards-when-planting}
+
+If the bed has a confirmed [soil hazard](locations-substrates.md#soil-hazards-of-a-bed) - clubroot, say - and the species you want to plant is a host of that pathogen, the planting dialog shows it among its hints. How strongly depends on how long the pathogen stays in the soil according to expert sources:
+
+| Situation | Hint in the dialog |
+|-----------|--------------------|
+| Within the advised cultivation pause | Warning with a year ("keep host plants out of this bed until 2029"). **Plant anyway** needs a short reason. |
+| No cultivation pause reliably known | Warning without a year - until the longest evidenced survival, otherwise until a lead removes the soil hazard from the bed. |
+| After the cultivation pause | Soft hint about the residual risk, with a year if the survival is evidenced, otherwise without an end. |
+| After the longest evidenced survival | Nothing any more. |
+
+Kamerplanter only names a time if three independent sources back the value. **Root-knot nematodes** and **Sclerotinia** attack almost every vegetable, so they always give only a soft hint. It also stays a hint when it is not reliably known that the pathogen attacks your species (tomatoes with Verticillium wilt, for example). Nothing is ever blocked.
+
+The check belongs to the soil, not to the crop rotation: it also runs for perennial crops and for beds whose crop rotation check is switched off. It also counts the soil hazards of the areas the bed lies in - [juglone on an area](locations-substrates.md#juglone-on-an-area) with a walnut tree, for example. It does not check planters, tents, shelves, container groups or locations with their own hydroponics. A soil bed in a hydroponic greenhouse, on the other hand, is checked with all its hazards, also those of the areas above the greenhouse. If you entered **Substrate renewed on** in the soil profile with a day after the confirmation, the soil hazard no longer warns. The planting dialog and the **Set a plant** dialog show the same result, because both ask the same check. <!-- REQ-053 §11.3a Nr. 6–7, GP-FR-193, #2888 -->
 
 ## Bed List on the Garden Plan {#bed-list-on-the-garden-plan}
 
@@ -339,6 +358,12 @@ Without a connection Kamerplanter shows you the last loaded state of these pages
 A banner tells you how old the data is: "Offline: you are looking at the state as of 14:05." A state is remembered for at most 15 minutes. If you have not opened a page with a connection within that time, Kamerplanter shows a notice instead of the data, for example "This plan is not available offline". Open the page once with a connection then.
 
 Without a connection you can only look at the plan: drawing, moving and relocating are locked, unsaved changes are kept. On the bed, status, sun, soil, rotation and photos are locked until the connection is back.
+
+### Locked offline
+
+Some actions are checked by the server before it accepts them. Without a connection their buttons are therefore locked, and the hint "Network connection required" tells you why: the phase change of a plant or a planting run, creating a harvest, completing a harvest (also in the confirmation if the connection drops while it is open), and switching actuators on and off. When you lose the connection or get it back, Kamerplanter also tells you briefly at the bottom of the screen.
+
+The **emergency stop** always stays available. The browser sometimes believes it is offline although the server can be reached, for example when Kamerplanter runs on the same machine. Without a connection the **Environment control** page warns that the connection may be down; if the emergency stop cannot reach the server, you see an error message.
 
 ### Capturing offline
 
@@ -507,7 +532,7 @@ On the garden plan page, **Export plan …** and **Restore a backup …** in the
 
 In the PDF and the SVG every plant shows its state as on the plan: the disc in the colour of its growth phase, a ring for how far it is (a thick ring means *harvesting*) and at most one sign for the most urgent matter, such as a triangle for an open finding or a drop when watering is due. The legend lists the growth phases, rings and signs that occur on the plan. Of the growth phases it names at most the six with the most plants; if there are more, one entry such as "+3 more phases" sums up the rest, so the plan still fits the page at the chosen scale. A long phase name is shortened with "…". Plants of a species with its own phase sequence carry the same colour as on the plan. From 2,000 plants on, each bed shows only the number of its plants instead. <!-- REQ-053 GP-UX-005, GP-UX-059, GP-UX-060 -->
 
-The **backup** holds beds, garden objects, plant places, irrigation zones, soil profiles, site features and the garden boundary, but no plants and no tasks. If you have selected beds or garden objects on the plan, you can limit the backup to **Selection only** or **Selection with everything below**. Such a partial backup has no garden boundary, and references to things that are not in the file are dropped. Every role may read it.
+The **backup** holds beds, garden objects, plant places, irrigation zones, soil profiles, [soil hazards](locations-substrates.md#soil-hazards-of-a-bed), site features and the garden boundary, but no plants and no tasks. If the file has a soil hazard on a planter, tent, shelf or a location that is no bed here, the import takes the location over without it and says so in the check report. If you have selected beds or garden objects on the plan, you can limit the backup to **Selection only** or **Selection with everything below**. Such a partial backup has no garden boundary, and references to things that are not in the file are dropped. Every role may read it.
 
 **Restore a backup** leads through the import in three steps. Only a lead can do this.
 

@@ -36,10 +36,11 @@ from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 from pydantic_core import ErrorDetails
 
-from app.common.enums import GardenObjectType, TenantRole
+from app.common.enums import GardenObjectType, SoilHazardRefusal, TenantRole
 from app.common.exceptions import NotFoundError, PlanError, PlanValidationError
 from app.common.types import SiteKey
 from app.domain.calculators.geometry_calculator import area_m2, validate_geometry
+from app.domain.engines.bed_soil_hazard_engine import soil_hazard_refusal_for_type
 from app.domain.engines.frost_exposure_resolver import frost_exposed_from_risk
 from app.domain.engines.garden_plan_engine import (
     ERROR_SLOT_OUTSIDE_BED,
@@ -799,6 +800,24 @@ class GardenPlanImportService:
                 )
                 soil.substrate_key = None
 
+        # A vessel carries no soil hazard, an area that is no bed only juglone (REQ-053 §11.3a Nr. 5, O3): the file
+        # may not put another one there either. Each dropped hazard is reported with its key and the refusal
+        # (v1.61, review N2); the rest of the location imports.
+        soil_hazards = []
+        for entry in item.soil_hazards:
+            refusal = soil_hazard_refusal_for_type(type_key, is_bed=flags.get(type_key, False), hazard=entry.hazard)
+            if refusal is None:
+                soil_hazards.append(entry)
+                continue
+            prepared.drop(
+                DroppedReference(
+                    entity=_LOCATION,
+                    key=item.key,
+                    field=f"soil_hazards.{entry.hazard.value}",
+                    reason="container" if refusal is SoilHazardRefusal.CONTAINER else "not_a_bed",
+                )
+            )
+
         fields: dict[str, Any] = {
             "name": item.name,
             "site_key": site_key,
@@ -815,6 +834,8 @@ class GardenPlanImportService:
             "soil_profile": soil,
             "site_conditions": site_conditions,
             "frost_exposed": _imported_frost_exposed(item, site_conditions),
+            # Lead-only (REQ-037 Autorisierung); the import itself is lead-only (SR-010, ``import_plan`` step 3).
+            "rain_exposed": item.rain_exposed,
             "irrigation_zone_key": zone_key,
             "template_key": template_key,
             "locked": item.locked,
@@ -823,6 +844,7 @@ class GardenPlanImportService:
             "rotation_enabled": item.rotation_enabled,
             "adjacency_factor": item.adjacency_factor,
             "lighting": item.lighting,
+            "soil_hazards": soil_hazards,
         }
         if item.pitch_m is not None:
             fields["pitch_m"] = item.pitch_m

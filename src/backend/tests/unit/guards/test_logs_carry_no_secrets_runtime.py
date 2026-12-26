@@ -234,7 +234,17 @@ def _uvicorn_access_stream() -> io.StringIO:
 
 
 def _log_request(path: str, query: bytes, client: tuple[str, int]) -> None:
-    scope: dict[str, Any] = {"type": "http", "client": client, "path": path, "query_string": query, "root_path": ""}
+    # The scope carries every key uvicorn's HTTP protocols set: up to 0.54
+    # ``get_path_with_query_string`` quoted ``path``, from 0.55 it decodes
+    # ``raw_path`` (root_path prefix included, here empty).
+    scope: dict[str, Any] = {
+        "type": "http",
+        "client": client,
+        "path": path,
+        "raw_path": path.encode("ascii"),
+        "query_string": query,
+        "root_path": "",
+    }
     logging.getLogger("uvicorn.access").info(
         '%s - "%s %s HTTP/%s" %d',
         get_client_addr(scope),  # type: ignore[arg-type]

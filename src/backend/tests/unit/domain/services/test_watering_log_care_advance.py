@@ -47,6 +47,11 @@ def _profile(auto_create: bool = True) -> CareProfile:
     return CareProfile(
         plant_key=PLANT_KEY,
         watering_interval_days=INTERVAL_DAYS,
+        # Neutral multiplier keeps the interval deterministic regardless of the season
+        # the test runs in: the engine season-adjusts watering from the real UTC month
+        # (REQ-022 §2), so 1.5 turned 7 days into 10 every winter. The winter case is
+        # pinned explicitly in test_care_task_queue_bridge.py.
+        winter_watering_multiplier=1.0,
         auto_create_watering_task=auto_create,
         adaptive_learning_enabled=False,
         created_at=datetime(2026, 1, 1, tzinfo=UTC),

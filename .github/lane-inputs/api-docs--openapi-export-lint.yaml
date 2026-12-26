@@ -9,9 +9,9 @@ job: openapi-export-lint
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-11-18'
-measured_at_commit: 1c2970791d70121984f6c51ea01861686429d757
-replay_seconds: 52
+measured_on: '2026-12-21'
+measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
+replay_seconds: 49
 job_spec_sha256: f1e131a7c1a3d703664ca95c9a95e050c3732097fcae30f507e17a48dc432095
 invocations:
 - command: python -m scripts.export_openapi --out /tmp/lane-inputs-scratch/openapi.json
@@ -19,7 +19,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 3268
+  untracked_reads_dropped: 3483
 - command: npx --yes @stoplight/spectral-cli@6.16.3 lint --ruleset ../../.spectral.yaml --fail-severity error /tmp/lane-inputs-scratch/openapi.json
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -316,6 +316,7 @@ reads:
 - src/backend/app/api/v1/plant_instances/environment_router.py
 - src/backend/app/api/v1/plant_instances/photo_router.py
 - src/backend/app/api/v1/plant_instances/photo_schemas.py
+- src/backend/app/api/v1/plant_instances/row_labels.py
 - src/backend/app/api/v1/plant_instances/schemas.py
 - src/backend/app/api/v1/plant_instances/tenant_router.py
 - src/backend/app/api/v1/planting_runs/
@@ -441,6 +442,7 @@ reads:
 - src/backend/app/common/datetimes.py
 - src/backend/app/common/decoys.py
 - src/backend/app/common/dependencies.py
+- src/backend/app/common/dev_flag.py
 - src/backend/app/common/enums.py
 - src/backend/app/common/error_handlers.py
 - src/backend/app/common/error_ids.py
@@ -482,6 +484,7 @@ reads:
 - src/backend/app/data_access/arango/auth_provider_repository.py
 - src/backend/app/data_access/arango/base_repository.py
 - src/backend/app/data_access/arango/bed_history_repository.py
+- src/backend/app/data_access/arango/bed_soil_hazard_repository.py
 - src/backend/app/data_access/arango/bed_template_repository.py
 - src/backend/app/data_access/arango/botanical_family_repository.py
 - src/backend/app/data_access/arango/care_event_backfill_scan.py
@@ -579,6 +582,9 @@ reads:
 - src/backend/app/data_access/external/templated_email_adapter.py
 - src/backend/app/data_access/external/unknown_account_store.py
 - src/backend/app/data_access/external/weather_attributions.py
+- src/backend/app/data_access/knowledge/
+- src/backend/app/data_access/knowledge/__init__.py
+- src/backend/app/data_access/knowledge/soil_hazard_knowledge_source.py
 - src/backend/app/data_access/repositories/
 - src/backend/app/data_access/repositories/__init__.py
 - src/backend/app/data_access/repositories/propagation_repository.py
@@ -592,7 +598,9 @@ reads:
 - src/backend/app/domain/calculators/area_dose_calculator.py
 - src/backend/app/domain/calculators/bed_row_placement_calculator.py
 - src/backend/app/domain/calculators/container_volume_calculator.py
+- src/backend/app/domain/calculators/crop_coefficient.py
 - src/backend/app/domain/calculators/drying_calculator.py
+- src/backend/app/domain/calculators/evapotranspiration_calculator.py
 - src/backend/app/domain/calculators/gdd_calculator.py
 - src/backend/app/domain/calculators/geometry_calculator.py
 - src/backend/app/domain/calculators/geometry_distance.py
@@ -629,6 +637,7 @@ reads:
 - src/backend/app/domain/engines/area_dosing_engine.py
 - src/backend/app/domain/engines/bed_frost_engine.py
 - src/backend/app/domain/engines/bed_list_csv_engine.py
+- src/backend/app/domain/engines/bed_soil_hazard_engine.py
 - src/backend/app/domain/engines/calendar_aggregation_engine.py
 - src/backend/app/domain/engines/care_event_backfill_mapper.py
 - src/backend/app/domain/engines/care_event_csv_engine.py
@@ -649,6 +658,7 @@ reads:
 - src/backend/app/domain/engines/encryption_engine.py
 - src/backend/app/domain/engines/enrichment_engine.py
 - src/backend/app/domain/engines/erasure_engine.py
+- src/backend/app/domain/engines/failure_cause_engine.py
 - src/backend/app/domain/engines/fertilizer_classification.py
 - src/backend/app/domain/engines/frost_exposure_resolver.py
 - src/backend/app/domain/engines/frost_warning_engine.py
@@ -666,6 +676,7 @@ reads:
 - src/backend/app/domain/engines/lineage_engine.py
 - src/backend/app/domain/engines/live_state.py
 - src/backend/app/domain/engines/login_throttle_engine.py
+- src/backend/app/domain/engines/measured_rain_engine.py
 - src/backend/app/domain/engines/membership_engine.py
 - src/backend/app/domain/engines/notification_channel_registry.py
 - src/backend/app/domain/engines/notification_engine.py
@@ -703,6 +714,8 @@ reads:
 - src/backend/app/domain/engines/site_conditions_merge.py
 - src/backend/app/domain/engines/slot_reservation_engine.py
 - src/backend/app/domain/engines/soil_analysis_engine.py
+- src/backend/app/domain/engines/soil_hazard_knowledge_engine.py
+- src/backend/app/domain/engines/soil_hazard_planting_engine.py
 - src/backend/app/domain/engines/soil_salinity_hint.py
 - src/backend/app/domain/engines/sowing_calendar_engine.py
 - src/backend/app/domain/engines/storage/
@@ -719,10 +732,12 @@ reads:
 - src/backend/app/domain/engines/succession_recommendation_engine.py
 - src/backend/app/domain/engines/tank_engine.py
 - src/backend/app/domain/engines/task_completion_engine.py
+- src/backend/app/domain/engines/tenant_document_check.py
 - src/backend/app/domain/engines/tenant_engine.py
 - src/backend/app/domain/engines/tenant_erasure_engine.py
 - src/backend/app/domain/engines/tenant_export_engine.py
 - src/backend/app/domain/engines/tenant_import_engine.py
+- src/backend/app/domain/engines/tenant_readings_engine.py
 - src/backend/app/domain/engines/tent_rules_engine.py
 - src/backend/app/domain/engines/token_engine.py
 - src/backend/app/domain/engines/water_mix_engine.py
@@ -743,6 +758,7 @@ reads:
 - src/backend/app/domain/interfaces/auth_provider.py
 - src/backend/app/domain/interfaces/auth_provider_repository.py
 - src/backend/app/domain/interfaces/bed_history_repository.py
+- src/backend/app/domain/interfaces/bed_soil_hazard_repository.py
 - src/backend/app/domain/interfaces/bed_template_repository.py
 - src/backend/app/domain/interfaces/calendar_feed_repository.py
 - src/backend/app/domain/interfaces/calendar_source_repository.py
@@ -820,6 +836,7 @@ reads:
 - src/backend/app/domain/interfaces/security_audit_repository.py
 - src/backend/app/domain/interfaces/sensor_repository.py
 - src/backend/app/domain/interfaces/site_repository.py
+- src/backend/app/domain/interfaces/soil_hazard_knowledge_source.py
 - src/backend/app/domain/interfaces/species_repository.py
 - src/backend/app/domain/interfaces/step_up_code.py
 - src/backend/app/domain/interfaces/step_up_throttle.py
@@ -839,6 +856,7 @@ reads:
 - src/backend/app/domain/interfaces/watering_log_repository.py
 - src/backend/app/domain/interfaces/watering_repository.py
 - src/backend/app/domain/interfaces/weather_adapter.py
+- src/backend/app/domain/interfaces/weather_fetch.py
 - src/backend/app/domain/interfaces/weather_forecast_repository.py
 - src/backend/app/domain/models/
 - src/backend/app/domain/models/__init__.py
@@ -850,6 +868,7 @@ reads:
 - src/backend/app/domain/models/auth.py
 - src/backend/app/domain/models/bed_csv_import.py
 - src/backend/app/domain/models/bed_list_export.py
+- src/backend/app/domain/models/bed_soil_hazard.py
 - src/backend/app/domain/models/bed_template.py
 - src/backend/app/domain/models/bed_template_exchange.py
 - src/backend/app/domain/models/beneficial.py
@@ -860,6 +879,7 @@ reads:
 - src/backend/app/domain/models/client_event.py
 - src/backend/app/domain/models/diagnosis.py
 - src/backend/app/domain/models/enrichment.py
+- src/backend/app/domain/models/failure_cause.py
 - src/backend/app/domain/models/feeding_event.py
 - src/backend/app/domain/models/fertilizer.py
 - src/backend/app/domain/models/garden_object.py
@@ -878,6 +898,7 @@ reads:
 - src/backend/app/domain/models/inventree.py
 - src/backend/app/domain/models/invitation.py
 - src/backend/app/domain/models/ipm.py
+- src/backend/app/domain/models/irrigation_demand.py
 - src/backend/app/domain/models/irrigation_zone.py
 - src/backend/app/domain/models/legal_retention.py
 - src/backend/app/domain/models/lifecycle.py
@@ -916,6 +937,7 @@ reads:
 - src/backend/app/domain/models/sensor.py
 - src/backend/app/domain/models/service_account.py
 - src/backend/app/domain/models/site.py
+- src/backend/app/domain/models/soil_hazard_knowledge.py
 - src/backend/app/domain/models/species.py
 - src/backend/app/domain/models/species_names.py
 - src/backend/app/domain/models/starter_kit.py
@@ -937,6 +959,7 @@ reads:
 - src/backend/app/domain/models/watering_event.py
 - src/backend/app/domain/models/watering_log.py
 - src/backend/app/domain/models/weather.py
+- src/backend/app/domain/models/weather_fetch.py
 - src/backend/app/domain/services/
 - src/backend/app/domain/services/__init__.py
 - src/backend/app/domain/services/activity_plan_service.py
@@ -956,6 +979,7 @@ reads:
 - src/backend/app/domain/services/bed_history_service.py
 - src/backend/app/domain/services/bed_list_labels.py
 - src/backend/app/domain/services/bed_rotation_service.py
+- src/backend/app/domain/services/bed_soil_hazard_service.py
 - src/backend/app/domain/services/bed_template_service.py
 - src/backend/app/domain/services/calendar_service.py
 - src/backend/app/domain/services/care_event_service.py
@@ -1000,6 +1024,8 @@ reads:
 - src/backend/app/domain/services/inventree_service.py
 - src/backend/app/domain/services/ipm_service.py
 - src/backend/app/domain/services/irrigation_zone_service.py
+- src/backend/app/domain/services/lead_only_settings.py
+- src/backend/app/domain/services/location_ancestry.py
 - src/backend/app/domain/services/location_ownership.py
 - src/backend/app/domain/services/location_photo_service.py
 - src/backend/app/domain/services/location_type_service.py
@@ -1020,6 +1046,7 @@ reads:
 - src/backend/app/domain/services/phase_service.py
 - src/backend/app/domain/services/plan_service.py
 - src/backend/app/domain/services/plant_diary_service.py
+- src/backend/app/domain/services/plant_hemisphere.py
 - src/backend/app/domain/services/plant_instance_service.py
 - src/backend/app/domain/services/plant_photo_service.py
 - src/backend/app/domain/services/plant_state_inputs.py
@@ -1063,6 +1090,7 @@ reads:
 - src/backend/app/domain/services/watering_log_service.py
 - src/backend/app/domain/services/watering_service.py
 - src/backend/app/domain/services/weather_adapter_registry.py
+- src/backend/app/domain/services/weather_fetch_service.py
 - src/backend/app/domain/services/weather_settings_service.py
 - src/backend/app/domain/services/weather_source_service.py
 - src/backend/app/main.py
@@ -1083,6 +1111,7 @@ reads:
 - src/backend/app/migrations/support/__init__.py
 - src/backend/app/migrations/support/legacy_indexes.py
 - src/backend/app/migrations/support/retired_indexes.py
+- src/backend/app/migrations/yaml_loader.py
 - src/backend/app/observability/
 - src/backend/app/observability/__init__.py
 - src/backend/app/observability/error_tracking.py

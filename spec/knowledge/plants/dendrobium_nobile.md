@@ -19,6 +19,7 @@
 | Gattung | Dendrobium | `species.genus` |
 | Ordnung | Asparagales | `botanical_families.order` |
 | Wuchsform | epiphyte <!-- KORREKTUR #680: an Seed-SSOT angeglichen (vorher herb) --> | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | aerial | `species.root_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ (photosynthesis type) | cam | `species.photosynthesis_type` |

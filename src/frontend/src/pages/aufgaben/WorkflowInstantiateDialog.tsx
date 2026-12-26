@@ -27,20 +27,20 @@ import * as tankApi from '@/api/endpoints/tanks';
 import type {
   PlantInstance,
   PlantingRun,
-  PlantInRun,
-  Location,
+  LocationOption,
   Tank,
   TaskTemplate,
   WorkflowTargetType,
 } from '@/api/types';
 import { getPlantLabel } from '@/utils/plantDisplay';
+import { formatDateWith } from '@/utils/formatting';
 
 // ── Types ────────────────────────────────────────────────────────────
 
 type SelectionTarget =
   | { type: 'plant'; plant: PlantInstance }
-  | { type: 'run'; run: PlantingRun; plants: PlantInRun[] }
-  | { type: 'location'; location: Location }
+  | { type: 'run'; run: PlantingRun; plants: PlantInstance[] }
+  | { type: 'location'; location: LocationOption }
   | { type: 'tank'; tank: Tank };
 
 // ── Props ────────────────────────────────────────────────────────────
@@ -55,17 +55,9 @@ interface Props {
 
 // ── Helper: format date for display ──────────────────────────────────
 
-function formatDate(iso: string | null, locale: string): string {
+function formatDate(iso: string | null): string {
   if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleDateString(locale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  } catch {
-    return iso;
-  }
+  return formatDateWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 // ── Component ────────────────────────────────────────────────────────
@@ -86,9 +78,9 @@ export default function WorkflowInstantiateDialog({
   const [plants, setPlants] = useState<PlantInstance[]>([]);
   const [runs, setRuns] = useState<PlantingRun[]>([]);
   const [runPlantsMap, setRunPlantsMap] = useState<
-    Record<string, PlantInRun[]>
+    Record<string, PlantInstance[]>
   >({});
-  const [locations, setLocations] = useState<Location[]>([]);
+  const [locations, setLocations] = useState<LocationOption[]>([]);
   const [tanks, setTanks] = useState<Tank[]>([]);
   const [templates, setTemplates] = useState<TaskTemplate[]>([]);
   const [selectedTarget, setSelectedTarget] = useState<SelectionTarget | null>(
@@ -163,13 +155,13 @@ export default function WorkflowInstantiateDialog({
 
     const loadPlantData = async () => {
       try {
-        const plantsData = await plantApi.listPlantInstances(0, 200);
+        const plantsData = await plantApi.listAllPlantInstances();
         if (cancelled) return;
         setPlants(plantsData);
 
         let activeRuns: PlantingRun[] = [];
         try {
-          const runsData = await plantingRunApi.listPlantingRuns(0, 200);
+          const runsData = await plantingRunApi.listAllPlantingRuns();
           if (cancelled) return;
           activeRuns = runsData.filter(
             (r) => r.status === 'active' || r.status === 'harvesting',
@@ -181,23 +173,14 @@ export default function WorkflowInstantiateDialog({
           return;
         }
 
-        const plantsMap: Record<string, PlantInRun[]> = {};
-        let runFailure: unknown = null;
-        await Promise.all(
-          activeRuns.map(async (run) => {
-            try {
-              const runPlants = await plantingRunApi.listRunPlants(run.key);
-              plantsMap[run.key] = runPlants;
-            } catch (err) {
-              runFailure ??= err;
-            }
-          }),
-        );
-
-        if (cancelled) return;
-        // A run whose plants did not load is left out of the picker, and that is said once (#3037).
-        if (runFailure !== null) handleError(runFailure);
-        setRuns(activeRuns.filter((r) => r.key in plantsMap));
+        // Each plant row names the runs it is attached to (#3015), so the run groups are built from the plants
+        // already loaded. The dialog used to read the plants of every active run, one request per run.
+        const plantsMap: Record<string, PlantInstance[]> = {};
+        for (const run of activeRuns) plantsMap[run.key] = [];
+        for (const plant of plantsData) {
+          for (const ref of plant.planting_runs ?? []) plantsMap[ref.key]?.push(plant);
+        }
+        setRuns(activeRuns);
         setRunPlantsMap(plantsMap);
       } catch (err) {
         if (!cancelled) handleError(err);
@@ -208,24 +191,10 @@ export default function WorkflowInstantiateDialog({
 
     const loadLocationData = async () => {
       try {
-        const sites = await siteApi.listSites(0, 200);
-        if (cancelled) return;
-        const allLocations: Location[] = [];
-        let siteFailure: unknown = null;
-        await Promise.all(
-          sites.map(async (site) => {
-            try {
-              const locs = await siteApi.listLocations(site.key);
-              allLocations.push(...locs);
-            } catch (err) {
-              siteFailure ??= err;
-            }
-          }),
-        );
-        if (cancelled) return;
-        // A site whose locations did not load is left out of the picker, and that is said once (#3037).
-        if (siteFailure !== null) handleError(siteFailure);
-        setLocations(allLocations);
+        // The top-level locations of every site in one paged read (#3015) — the set `listLocations(site)` gave
+        // per site, without one request per site.
+        const allLocations = await siteApi.listAllLocationOptions({ topLevelOnly: true });
+        if (!cancelled) setLocations(allLocations);
       } catch (err) {
         if (!cancelled) handleError(err);
       } finally {
@@ -235,7 +204,7 @@ export default function WorkflowInstantiateDialog({
 
     const loadTankData = async () => {
       try {
-        const tanksData = await tankApi.listTanks(0, 200);
+        const tanksData = await tankApi.listAllTanks();
         if (!cancelled) setTanks(tanksData);
       } catch (err) {
         if (!cancelled) handleError(err);
@@ -298,9 +267,8 @@ export default function WorkflowInstantiateDialog({
         const runOptions: SelectionTarget[] = runs.map((run) => ({
           type: 'run' as const,
           run,
-          plants: (runPlantsMap[run.key] ?? []).filter(
-            (p) => !p.detached_at && !p.removed_on,
-          ),
+          // A detached plant is not in `planting_runs`; a removed one stays out of the batch.
+          plants: (runPlantsMap[run.key] ?? []).filter((p) => !p.removed_on),
         }));
         result.push(...runOptions);
       }
@@ -456,7 +424,6 @@ export default function WorkflowInstantiateDialog({
   // ── Render ───────────────────────────────────────────────────────
 
   const isDisabled = !selectedTarget || saving;
-  const locale = i18n.language === 'de' ? 'de-DE' : 'en-US';
 
   const inputLabel = useMemo(() => {
     if (targetTypes.length === 1) {
@@ -542,7 +509,7 @@ export default function WorkflowInstantiateDialog({
                         sx={{ display: 'block', mt: 0.5 }}
                       >
                         {t('pages.tasks.plantedOn')}:{' '}
-                        {formatDate(run.started_at, locale)}
+                        {formatDate(run.started_at)}
                       </Typography>
                     )}
                   </Box>
@@ -562,7 +529,7 @@ export default function WorkflowInstantiateDialog({
                         {getPlantLabel(plant, i18n.language)}
                       </Typography>
                       <Chip
-                        label={t(`enums.phase.${plant.current_phase}`)}
+                        label={t(`enums.phaseName.${plant.current_phase}`)}
                         size="small"
                         variant="outlined"
                       />
@@ -574,7 +541,7 @@ export default function WorkflowInstantiateDialog({
                         sx={{ display: 'block', mt: 0.5 }}
                       >
                         {t('pages.tasks.plantedOn')}:{' '}
-                        {formatDate(plant.planted_on, locale)}
+                        {formatDate(plant.planted_on)}
                       </Typography>
                     )}
                   </Box>

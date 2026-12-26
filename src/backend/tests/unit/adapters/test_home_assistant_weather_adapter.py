@@ -35,9 +35,8 @@ class TestEntityIdGuard:
 
         records = await adapter.fetch_daily(latitude=0.0, longitude=0.0, config=config)
 
-        # one observed record is still produced, but the bad id is not read
-        assert len(records) == 1
-        assert records[0].temp_min_c is None
+        # the bad id is not read; and a record without any value is not produced (F-28 acceptance-5)
+        assert records == []
         ha.get_state.assert_not_called()
 
 
@@ -103,7 +102,7 @@ class TestModeBSensorMapping:
             "sensor.temp_min": {"value": 11.0},
             "sensor.temp_max": {"value": 23.0},
             "sensor.humidity": {"value": 55.0},
-            "sensor.rain": {"value": 2.0},
+            "sensor.rain": {"value": 2.0, "unit": "mm"},
             "sensor.unavailable": {"value": None},
         }
         ha.get_state.side_effect = lambda eid: states.get(eid)
@@ -121,8 +120,8 @@ class TestModeBSensorMapping:
 
         assert len(records) == 1
         record = records[0]
-        # UTC, not ``date.today()``: the adapter stamps ``today_utc()`` (§12a,
-        # #858) because this record's consumers filter it against a UTC day.
+        # Never ``date.today()`` (§12a): the adapter stamps the site's local day (F-28
+        # acceptance-4), which for the default zone ``UTC`` is ``today_utc()``.
         assert record.forecast_date == today_utc()
         assert record.temp_min_c == 11.0
         assert record.temp_max_c == 23.0

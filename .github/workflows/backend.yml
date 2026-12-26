@@ -41,7 +41,12 @@ on:
   # test_e2e_seed_log_redaction.py, test_e2e_tc_id_scope.py,
   # test_gherkin_line_classification.py), three contract tests
   # (test_plant_property_enum_sync.py, test_dashboard_widgets_contract.py,
-  # test_notification_channels_contract.py) and tests/api/test_notification_act_role_gate.py.
+  # test_notification_channels_contract.py) and tests/api/test_notification_act_role_gate.py;
+  # since lane-inputs run 46437853861 also test_termination_options_fixture.py
+  # (a frontend fixture) and test_stale_image_upstreams_check.py (walks the
+  # whole checkout); since lane-inputs run 49916369933 also
+  # test_seed_nuclei_openapi_fixtures.py (.github/renovate-pins.yaml) and
+  # test_untrusted_checkout_permissions_check.py (.github/settings.yml).
   # The required `Write-route and tree guards` lane (backend-guards.yml, no
   # filter, `--max-skipped 0`) names each of them in its own invocation, so a
   # frontend change still runs them — in a required check, which this lane is
@@ -341,7 +346,7 @@ jobs:
         # The cache key is src/backend/uv.lock rather than the action's default
         # `**/pyproject.toml` + `**/uv.lock` glob: since #1374 this repository has
         # five locks, and four of them have nothing to do with this job.
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version-file: src/backend/pyproject.toml
           enable-cache: true
@@ -540,7 +545,7 @@ jobs:
       - name: Install uv
         # One pin, read from `[tool.uv].required-version` — see the long note on
         # the same step in backend.yml's `lint-test` job (#1383).
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version-file: src/backend/pyproject.toml
           enable-cache: true
@@ -630,7 +635,22 @@ jobs:
         # audited; --desc prints each advisory description; --no-deps audits the
         # precise pinned versions of the full exported lock without re-resolving
         # from PyPI, so the audit matches what the image ships. PR-blocking.
-        run: pip-audit --strict --desc --no-deps --requirement /tmp/requirements.txt
+        #
+        # ONE ACCEPTED ADVISORY, BOUNDED (#3335): CVE-2026-137940 in pillow 13.0.0
+        # — ImageMath's integer divide/modulo traps on INT32_MIN / -1 from a
+        # crafted mode-`I` TIFF. No fixed release exists (13.0.0 is the newest),
+        # and the application never evaluates an ImageMath expression
+        # (`git grep ImageMath -- src` is empty). NFR-009 §4.1 asks for a reason
+        # AND an expiry for an accepted advisory, so the expiry is enforced here
+        # instead of trusted to memory: after 2027-01-31 this step fails until
+        # the acceptance is re-assessed or removed. Remove both the date check
+        # and `--ignore-vuln` (here and in the weekly dev step) with the pin bump.
+        run: |
+          if [ "$(date -u +%F)" \> "2027-01-31" ]; then
+            echo "::error::The acceptance of CVE-2026-137940 (pillow, #3335) expired on 2027-01-31. Re-assess it, or remove --ignore-vuln once a fixed Pillow is locked." >&2
+            exit 1
+          fi
+          pip-audit --strict --desc --no-deps --requirement /tmp/requirements.txt --ignore-vuln CVE-2026-137940
 
       - name: Dependency CVE audit — audit dev-tool dependencies for known CVEs (weekly)
         # `!cancelled()` composed with the step's own schedule gate — two `if:`
@@ -642,7 +662,10 @@ jobs:
         # CVEs on the nightly/weekly signal (NFR-009 §4.1). No continue-on-error:
         # a scheduled run is not a PR check, so a real finding fails the scheduled
         # workflow (visible) without gating any pull request.
-        run: pip-audit --strict --desc --no-deps --requirement /tmp/requirements-dev.txt
+        # `--ignore-vuln`: the dev export contains the runtime set, so the
+        # bounded acceptance of the step above (#3335) applies here too; its
+        # expiry is enforced there, and that step runs on the schedule as well.
+        run: pip-audit --strict --desc --no-deps --requirement /tmp/requirements-dev.txt --ignore-vuln CVE-2026-137940
 
       - name: License allowlist gate — install dependencies and pip-licenses
         if: ${{ !cancelled() }}
@@ -650,7 +673,7 @@ jobs:
         # must be installed first (NFR-009 §4.3).
         run: |
           uv sync --locked --no-install-project
-          uv pip install 'pip-licenses==5.5.5'
+          uv pip install 'pip-licenses==6.0.2'
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
       - name: License allowlist gate — enforce license allowlist

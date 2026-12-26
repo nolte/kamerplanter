@@ -33,6 +33,7 @@ from app.data_access.arango import collections as col
 from app.data_access.arango.care_event_repository import CARE_EVENT_WRITE_COLLECTIONS, write_care_event
 from app.data_access.arango.graph_edges import edges_touching, remove_edges
 from app.data_access.arango.slot_rules_fence import lock_bed, require_fence
+from app.data_access.arango.tenant_ownership import verify_entities_ownership
 from app.data_access.arango.transactions import StreamTransaction, stream_transaction
 from app.domain.engines.slot_reservation_engine import (
     LIVE_RUN_STATUSES,
@@ -1206,6 +1207,16 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
         slot_keys: list[str],
         now: str,
     ) -> list[str]:
+        """Insert the drafted plants with their slot, run and history edges; return their keys.
+
+        The insert is raw, through the transaction, so ``PlantInstanceRepository``'s owned-reference check never
+        runs. It is therefore run here, for every caller (thinning, quick planting): each draft's ``cultivar_key``
+        must be its own tenant's or a global cultivar (#948 rule), else :class:`NotFoundError` aborts the whole
+        transaction (#3274). The service checks the same before it drafts; this keeps a forgotten check from storing
+        a plant that names another tenant's private cultivar.
+        """
+        for tenant_key, cultivar_keys in _cultivars_by_tenant(drafts).items():
+            verify_entities_ownership(self._db, col.CULTIVARS, cultivar_keys, tenant_key, entity_name="Cultivar")
         plants = txn.collection(col.PLANT_INSTANCES)
         placed_in = txn.collection(col.PLACED_IN)
         run_contains = txn.collection(col.RUN_CONTAINS)
@@ -1244,3 +1255,21 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
                 "created_at": now,
             }
         )
+
+
+def _cultivars_by_tenant(drafts: list[QuickPlantedPlant]) -> dict[str, list[str]]:
+    """The distinct non-empty ``cultivar_key`` of the drafts, grouped by each plant's own ``tenant_key``.
+
+    A plant's tenant is the one its references are checked against - the rule of
+    ``BaseArangoRepository._verify_owned_references``. A plant with a cultivar and no tenant is not skipped: the
+    ownership check refuses an empty tenant (``ValueError``), so such a draft fails closed instead of being stored.
+    """
+    grouped: dict[str, list[str]] = {}
+    for item in drafts:
+        cultivar_key = item.plant.cultivar_key
+        if not cultivar_key:
+            continue
+        keys = grouped.setdefault(item.plant.tenant_key, [])
+        if cultivar_key not in keys:
+            keys.append(cultivar_key)
+    return grouped

@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   refresh_presentation_branch:
-    uses: nolte/gh-plumbing/.github/workflows/reusable-release-cd-refresh-master.yml@d664e75afc4d57de958af926987f842c1fc1f420 # v2.3.1
+    uses: nolte/gh-plumbing/.github/workflows/reusable-release-cd-refresh-master.yml@e8f19ca0dcab1b259c645cc18895efe5c2f51495 # v3.0.0
     secrets:
       token: ${{ secrets.GITHUB_TOKEN }}
     with:

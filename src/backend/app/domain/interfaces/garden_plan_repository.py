@@ -8,6 +8,7 @@ from app.domain.models.bed_list_export import BedAssignee, LocationTypeName
 from app.domain.models.garden_object import GardenObject
 from app.domain.models.garden_plan import (
     BedCounters,
+    LocationOption,
     PlanAuditEntry,
     PlanBatchOutcome,
     PlanBatchWrite,
@@ -57,10 +58,13 @@ class SoilProfileEdit:
 
     ``profile`` is the body's profile as JSON (``None`` stores ``null``). ``check_last_analysis_at`` says the body
     carried ``last_analysis_at``; then ``expected_last_analysis_at`` must equal the stored one (409 otherwise).
+    ``user_key`` is the caller: a change of ``substrate_replaced_on`` is written to ``garden_plan_audit`` under it, in
+    the same transaction (REQ-053 v1.61 §20.13, operator decision D-S3).
     """
 
     tenant_key: str
     profile: dict[str, Any] | None
+    user_key: str
     check_last_analysis_at: bool = False
     expected_last_analysis_at: datetime | None = None
 
@@ -147,6 +151,23 @@ class IGardenPlanRepository(ABC):
         An area type is neither ``is_bed`` nor ``supports_layout``: garden, terrace, balcony, greenhouse, room and
         the like. Tent and shelf (``supports_layout``) are planting spots, not areas. Location types are global master
         data; at most :data:`MAX_AREA_TYPES` keys are read.
+        """
+
+    @abstractmethod
+    def list_location_options(
+        self,
+        *,
+        tenant_key: str,
+        offset: int,
+        limit: int,
+        is_bed: bool | None = None,
+        top_level_only: bool = False,
+    ) -> list[LocationOption]:
+        """One page of the tenant's locations over every site, sorted by name then key (#3015).
+
+        The tenant predicate sits on the site (a location carries none). ``is_bed`` keeps the locations whose type
+        is (``True``) or is not (``False``) a bed; ``top_level_only`` drops the locations below another one. The
+        pickers and name maps that need this read the locations site by site, one request per site.
         """
 
     @abstractmethod

@@ -8,7 +8,7 @@ coverage_areas:
   - Onboarding-Schritt ExperienceLevelStep (Erstauswahl)
   - Serverseitige Persistenz (geräteübergreifende Wiederherstellung)
   - Navigations-Tiering (Seitenleiste, 3 Stufen)
-  - Beginner-Navigations-Set v1.2 (8 Menüpunkte incl. Standorte, Kalender, Gießprotokoll, Pflege-Dashboard)
+  - Beginner-Navigations-Set (effektive Sichtbarkeit gemäß § 3.3 Referenztabelle, REQ-021 v1.6)
   - Feld-Sichtbarkeit SpeciesCreateDialog
   - Feld-Sichtbarkeit PlantingRunCreateDialog
   - Feld-Sichtbarkeit SiteCreateDialog / WaterSourceSection
@@ -158,7 +158,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 - Es erscheint **keine** Bestätigungs-Dialog-Box (kein `window.confirm`)
 - Der Button "Fortgeschritten" ist sofort als aktiv markiert
 - Eine Erfolgsmeldung (Snackbar) "Gespeichert" erscheint kurz
-- Die Seitenleisten-Navigation ändert sich sofort: Zusätzlich zu den bereits für Einsteiger sichtbaren Punkten erscheinen "Düngung" (mit "Düngemittel" und "Nährstoffpläne") und "Stammdaten" (mit "Botanische Familien" und "Arten") — "Standorte", "Kalender", "Gießprotokoll" und "Pflege-Dashboard" waren bereits im Einsteiger-Modus sichtbar
+- Die Seitenleisten-Navigation ändert sich sofort: Zusätzlich zu den bereits für Einsteiger sichtbaren Punkten erscheinen "Düngung" (mit "Düngemittel" und "Nährstoffpläne") und "Stammdaten" (mit "Botanische Familien" und "Arten") — "Standorte", "Kalender", "Gießprotokoll" und "Aufgaben" waren bereits im Einsteiger-Modus sichtbar
 
 **Nachbedingungen**:
 - Erfahrungsstufe ist auf `intermediate` gespeichert (serverseitig via PATCH /api/v1/user-preferences)
@@ -183,7 +183,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 - Kein Bestätigungs-Dialog
 - Button "Experte" sofort aktiv markiert
 - Snackbar "Gespeichert" erscheint
-- In der Seitenleiste erscheinen alle Expert-Menüabschnitte: "Pflanzenschutz", "Ernte", "Durchläufe" sowie alle Einzelpunkte wie "Substrate", "Tanks", "Gießvorgänge", "Düngeereignisse", "Nährstoff-Berechnungen", "Workflows"
+- In der Seitenleiste erscheinen alle Expert-Menüabschnitte: "Pflanzenschutz", "Ernte", "Durchläufe" sowie alle Einzelpunkte wie "Substrate", "Tanks", "Tank-Gießvorgänge", "Düngeereignisse", "Nährstoff-Berechnungen", "Workflows"
 
 **Nachbedingungen**:
 - Erfahrungsstufe auf `expert` gespeichert
@@ -231,13 +231,13 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 - ToggleButton "Anfänger" ist jetzt aktiv markiert
 - Snackbar "Gespeichert" erscheint
 - In der Seitenleiste verschwinden sofort alle Expert-/Intermediate-exklusiven Menüpunkte ("Düngung", "Stammdaten", "Pflanzenschutz", "Ernte", "Durchläufe" usw.)
-- Genau 8 Kernmenüpunkte bleiben sichtbar: Dashboard, Kalender, Gießprotokoll, Pflege-Dashboard, Meine Pflanzen (Pflanzeninstanzen), Aufgaben (Aufgabenwarteschlange), Standorte, Einrichtung/Onboarding; sowie Einstellungen im Menü
+- Sichtbar bleiben genau die Einsteiger-Menüpunkte der REQ-021 § 3.3 Referenztabelle (u. a. Dashboard, Kalender, Gießprotokoll, Tagebuch, Meine Pflanzen, Aufgaben, Standorte; im Fußbereich Einrichtung/Onboarding und Einstellungen)
 - Folgende Abschnitte sind **nicht** mehr sichtbar: "Düngung", "Stammdaten", "Durchläufe", "Pflanzenschutz", "Ernte"
 
 **Nachbedingungen**:
 - Erfahrungsstufe auf `beginner` gespeichert
 
-**Tags**: [req-021, downgrade, confirmed, beginner-navigation, 8-items, data-preservation]
+**Tags**: [req-021, downgrade, confirmed, beginner-navigation, reference-table, data-preservation]
 
 ---
 
@@ -304,7 +304,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 2. Nutzer beobachtet die Seitenleisten-Navigation nach dem Redirect auf `/dashboard`
 
 **Erwartete Ergebnisse**:
-- Die Seitenleiste zeigt sofort alle Intermediate-Menüpunkte: Alle 8 Beginner-Punkte sind sichtbar (inkl. "Standorte", "Kalender", "Gießprotokoll", "Pflege-Dashboard") sowie zusätzlich "Düngung" (mit Düngemittel und Nährstoffpläne) und "Stammdaten" (mit Botanische Familien und Arten)
+- Die Seitenleiste zeigt sofort alle Intermediate-Menüpunkte: Alle Einsteiger-Punkte der REQ-021-§-3.3-Referenztabelle sind sichtbar (inkl. "Standorte", "Kalender", "Gießprotokoll", "Aufgaben") sowie zusätzlich "Düngung" (mit Düngemittel und Nährstoffpläne) und "Stammdaten" (mit Botanische Familien und Arten)
 - Expert-exklusive Menüpunkte ("Pflanzenschutz", "Ernte", "Durchläufe", "Tanks", "Substrate") sind **nicht** sichtbar
 - Im Tab "Erfahrungsstufe" der Kontoeinstellungen ist "Fortgeschritten" als aktiv markiert
 
@@ -329,7 +329,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 
 **Erwartete Ergebnisse**:
 - Im Tab "Erfahrungsstufe" ist "Anfänger" als aktiv markiert
-- Seitenleiste zeigt genau die 8 Beginner-Kernmenüpunkte: Dashboard, Kalender, Gießprotokoll, Pflege-Dashboard, Meine Pflanzen, Aufgaben, Standorte, Einrichtung
+- Seitenleiste zeigt genau die Einsteiger-Menüpunkte der REQ-021 § 3.3 Referenztabelle (u. a. Dashboard, Kalender, Gießprotokoll, Tagebuch, Meine Pflanzen, Aufgaben, Standorte, Einrichtung)
 
 **Nachbedingungen**:
 - Keine Änderung
@@ -340,9 +340,9 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 
 ## 4. Navigations-Tiering
 
-### TC-021-013: Anfänger-Navigation zeigt genau die 8 Kernmenüpunkte (v1.2)
+### TC-021-013: Anfänger-Navigation zeigt genau die Einsteiger-Menüpunkte der Referenztabelle
 
-**Requirement**: REQ-021 § 3.3 — "Einsteiger (8 Menüpunkte + Einrichtung & Einstellungen)"
+**Requirement**: REQ-021 § 3.3 — Referenztabelle (effektive Sichtbarkeit, Spalte „Einsteiger")
 **Priority**: Critical
 **Category**: Listenansicht
 **Vorbedingungen**:
@@ -353,22 +353,24 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 2. Nutzer liest alle sichtbaren Menüeinträge
 
 **Erwartete Ergebnisse**:
-- Folgende 8 Kernmenüpunkte sind sichtbar:
+- Sichtbar sind genau die Menüpunkte, die die REQ-021 § 3.3 Referenztabelle (v1.6) für Einsteiger als „Sichtbar" führt, darunter:
   1. Dashboard (`/dashboard`)
   2. Kalender (`/kalender`)
   3. Gießprotokoll (`/giessprotokoll`)
-  4. Pflege-Dashboard (`/pflege`)
+  4. Tagebuch (`/tagebuch`)
   5. Meine Pflanzen / Pflanzeninstanzen (`/pflanzen/plant-instances`)
   6. Aufgaben / Aufgabenwarteschlange (`/aufgaben/queue`)
   7. Standorte (`/standorte/sites`)
-  8. Einrichtung / Onboarding (`/onboarding`)
+  8. Glossar (`/glossar`), KI-Assistent (`/ki-assistent`) und Diagnose (`/diagnose`) — die beiden letzten nur bei eingeschaltetem KI-Feature-Flag
+  9. im Fußbereich: Einrichtung / Onboarding (`/onboarding`) und Einstellungen (`/settings`)
+- Inventar (`/inventree`) ist **nicht** sichtbar (Modul `inventory` ist Experte, #3315)
 - Folgende Menüabschnitte sind **nicht** sichtbar: Düngung, Stammdaten, Pflanzenschutz, Ernte, Durchläufe
 - Folgende Einzelpunkte sind **nicht** sichtbar: "Botanische Familien", "Arten", "Substrate", "Tanks", "Düngemittel", "Nährstoffpläne", "Nährstoff-Berechnungen", "Schädlinge", "Krankheiten", "Behandlungen", "Erntechargen", "Pflanzdurchläufe", "Workflows", "Mischkultur", "Fruchtfolge", "Import"
 
 **Nachbedingungen**:
 - Keine Änderung
 
-**Tags**: [req-021, beginner-navigation, sidebar, nav-tiering, 8-items, v1.2]
+**Tags**: [req-021, beginner-navigation, sidebar, nav-tiering, reference-table, v1.6]
 
 ---
 
@@ -385,9 +387,9 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 2. Nutzer liest alle sichtbaren Menüeinträge
 
 **Erwartete Ergebnisse**:
-- Alle 8 Beginner-Punkte sind sichtbar (Dashboard, Kalender, Gießprotokoll, Pflege-Dashboard, Meine Pflanzen, Aufgaben, Standorte, Einrichtung)
+- Alle Einsteiger-Punkte der REQ-021-§-3.3-Referenztabelle sind sichtbar (u. a. Dashboard, Kalender, Gießprotokoll, Tagebuch, KI-Assistent, Glossar, Meine Pflanzen, Diagnose, Aufgaben, Standorte, Einrichtung, Einstellungen)
 - Zusätzlich sichtbar: Abschnitt "Stammdaten" mit Einträgen "Botanische Familien" (`/stammdaten/botanical-families`) und "Arten" (`/stammdaten/species`); Abschnitt "Düngung" mit "Düngemittel" (`/duengung/fertilizers`) und "Nährstoffpläne" (`/duengung/plans`)
-- Folgende Expert-Punkte sind **nicht** sichtbar: "Pflanzenschutz", "Ernte", "Durchläufe", "Substrate", "Tanks", "Nährstoff-Berechnungen", "Mischkultur", "Fruchtfolge", "Import", "Workflows"
+- Folgende Expert-Punkte sind **nicht** sichtbar: "Pflanzenschutz", "Ernte", "Durchläufe", "Substrate", "Tanks", "Nährstoff-Berechnungen", "Mischkultur", "Fruchtfolge", "Import", "Workflows", "Inventar" (`/inventree`)
 
 **Nachbedingungen**:
 - Keine Änderung
@@ -410,7 +412,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 
 **Erwartete Ergebnisse**:
 - Alle Menüabschnitte sind sichtbar: Pflanzen, Stammdaten, Standorte, Düngung, Pflanzenschutz, Ernte, Aufgaben, Durchläufe
-- Unterhalb der Abschnitte sind alle Einzelpunkte sichtbar, darunter: "Substrate", "Tanks", "Gießvorgänge", "Nährstoff-Berechnungen", "Düngeereignisse", "Schädlinge", "Krankheiten", "Behandlungen", "Erntechargen", "Pflanzdurchläufe", "Workflows", "Mischkultur", "Fruchtfolge", "Import"
+- Unterhalb der Abschnitte sind alle Einzelpunkte sichtbar, darunter: "Substrate", "Tanks", "Tank-Gießvorgänge", "Nährstoff-Berechnungen", "Düngeereignisse", "Schädlinge", "Krankheiten", "Behandlungen", "Erntechargen", "Pflanzdurchläufe", "Workflows", "Mischkultur", "Fruchtfolge", "Import"
 
 **Nachbedingungen**:
 - Keine Änderung
@@ -516,27 +518,26 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 
 ---
 
-### TC-021-056: Einsteiger-Modus zeigt Menüpunkt "Pflege-Dashboard" (`/pflege`)
+### TC-021-056: `/pflege` ist eine Weiterleitung auf die Aufgaben, kein Menüpunkt
 
-**Requirement**: REQ-021 § 3.3 v1.2 — "Pflege-Dashboard (REQ-022)"; Referenztabelle: `/pflege` = Einsteiger
-**Priority**: Critical
-**Category**: Listenansicht
+**Requirement**: REQ-021 § 3.3 v1.6 — `/pflege` ist nicht in der Referenztabelle; die Route leitet alte Lesezeichen auf `/aufgaben/queue` weiter (#3315, E1)
+**Priority**: Medium
+**Category**: Navigation
 **Vorbedingungen**:
 - Nutzer ist eingeloggt, Erfahrungsstufe: `beginner`
 
 **Testschritte**:
-1. Nutzer öffnet die Seitenleiste (Sidebar)
-2. Nutzer sucht den Eintrag "Pflege-Dashboard" (oder "Pflege") in der Navigation
+1. Nutzer öffnet die Seitenleiste (Sidebar) und sucht einen Eintrag „Pflege" bzw. „Pflege-Dashboard"
+2. Nutzer gibt in der Adressleiste `/pflege` ein und drückt Enter
 
 **Erwartete Ergebnisse**:
-- Der Menüpunkt "Pflege-Dashboard" (oder "Pflege") ist in der Seitenleiste sichtbar
-- Beim Klick navigiert der Browser zu `/pflege`
-- Die Pflege-Dashboard-Seite lädt mit den anstehenden Pflegeaufgaben
+- Die Seitenleiste enthält keinen Eintrag mit dem Ziel `/pflege`
+- Der Aufruf von `/pflege` landet ohne Fehlermeldung auf der Aufgabenwarteschlange (`/aufgaben/queue`)
 
 **Nachbedingungen**:
-- Nutzer befindet sich auf `/pflege`
+- Nutzer befindet sich auf `/aufgaben/queue`
 
-**Tags**: [req-021, beginner-navigation, pflege-dashboard, v1.2, new-beginner-route, req-022]
+**Tags**: [req-021, beginner-navigation, redirect, v1.6, req-022]
 
 ---
 
@@ -565,7 +566,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 
 ### TC-021-058: Vollständige Navigations-Matrix — 19 Pfade, 3 Stufen (§ 3.3 Referenztabelle)
 
-**Requirement**: REQ-021 § 3.3 v1.2 — Referenztabelle "Pfade und minimales Level"
+**Requirement**: REQ-021 § 3.3 v1.6 — Referenztabelle (effektive Sichtbarkeit pro Stufe)
 **Priority**: High
 **Category**: Listenansicht
 **Vorbedingungen**:
@@ -582,7 +583,6 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 | `/dashboard` | Sichtbar | Sichtbar | Sichtbar |
 | `/kalender` | Sichtbar | Sichtbar | Sichtbar |
 | `/giessprotokoll` | Sichtbar | Sichtbar | Sichtbar |
-| `/pflege` | Sichtbar | Sichtbar | Sichtbar |
 | `/pflanzen/plant-instances` | Sichtbar | Sichtbar | Sichtbar |
 | `/aufgaben/queue` | Sichtbar | Sichtbar | Sichtbar |
 | `/standorte/sites` | Sichtbar | Sichtbar | Sichtbar |
@@ -598,6 +598,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 | `/duengung/calculations` | Nicht sichtbar | Nicht sichtbar | Sichtbar |
 | `/pflanzenschutz/pests` | Nicht sichtbar | Nicht sichtbar | Sichtbar |
 | `/ernte/batches` | Nicht sichtbar | Nicht sichtbar | Sichtbar |
+| `/inventree` | Nicht sichtbar | Nicht sichtbar | Sichtbar |
 
 **Nachbedingungen**:
 - Keine Änderung
@@ -632,7 +633,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 
 ### TC-021-060: Direkte URL-Navigation zu einer neuen Beginner-Route als Anfänger — Seite lädt korrekt
 
-**Requirement**: REQ-021 § 3.3 v1.2 — Neue Beginner-Routen `/kalender`, `/giessprotokoll`, `/pflege`, `/standorte/sites`
+**Requirement**: REQ-021 § 3.3 — Beginner-Routen `/kalender`, `/giessprotokoll`, `/aufgaben/queue`, `/standorte/sites`
 **Priority**: High
 **Category**: Navigation
 **Vorbedingungen**:
@@ -641,7 +642,7 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 **Testschritte**:
 1. Nutzer gibt in der Adressleiste `/kalender` ein und drückt Enter
 2. Nutzer navigiert zurück, gibt `/giessprotokoll` ein und drückt Enter
-3. Nutzer navigiert zurück, gibt `/pflege` ein und drückt Enter
+3. Nutzer navigiert zurück, gibt `/aufgaben/queue` ein und drückt Enter
 4. Nutzer navigiert zurück, gibt `/standorte/sites` ein und drückt Enter
 
 **Erwartete Ergebnisse**:
@@ -1553,13 +1554,13 @@ Die UI-Sprache ist **Deutsch** (Standard-Locale). Alle Labels, Buttons und Meldu
 | § 3.2 GrowthPhaseDialog | Feld-Sichtbarkeit VPD/EC/pH | TC-021-028, TC-021-029, TC-021-030 |
 | § 3.2 FertilizerCreateDialog | mixing_priority, ec_contribution | TC-021-031, TC-021-032 |
 | § 3.2 NutrientCalculationsPage | Kalkulator-Sichtbarkeit | TC-021-033, TC-021-034, TC-021-035 |
-| § 3.3 Navigations-Tiering Anfänger v1.2 | 8 Kernmenüpunkte (incl. Standorte, Kalender, Gießprotokoll, Pflege) | TC-021-013, TC-021-053–TC-021-060 |
+| § 3.3 Navigations-Tiering Anfänger | Beginner-Set gemäß Referenztabelle (incl. Standorte, Kalender, Gießprotokoll, Aufgaben) | TC-021-013, TC-021-053–TC-021-060 |
 | § 3.3 Navigations-Tiering Fortgeschritten | Beginner + Düngung + Stammdaten | TC-021-014 |
 | § 3.3 Navigations-Tiering Experte | alle Menüpunkte | TC-021-015 |
 | § 3.3 Neue Beginner-Route /standorte/sites | Standorte sichtbar im Einsteiger-Modus | TC-021-053 |
 | § 3.3 Neue Beginner-Route /kalender | Kalender sichtbar im Einsteiger-Modus | TC-021-054 |
 | § 3.3 Neue Beginner-Route /giessprotokoll | Gießprotokoll sichtbar im Einsteiger-Modus | TC-021-055 |
-| § 3.3 Neue Beginner-Route /pflege | Pflege-Dashboard sichtbar im Einsteiger-Modus | TC-021-056 |
+| § 3.3 `/pflege` als Weiterleitung | Kein Menüpunkt, leitet auf `/aufgaben/queue` | TC-021-056 |
 | § 3.3 Negativprüfung — Expert-only im Beginner-Modus | Durchläufe/Tanks/Substrate/IPM nicht sichtbar | TC-021-057 |
 | § 3.3 Referenztabelle 19 Pfade x 3 Stufen | Vollständige Navigations-Matrix | TC-021-058 |
 | § 3.3 Tooltip gesperrter Menüpunkt | Begründungs-Tooltip | TC-021-059 |

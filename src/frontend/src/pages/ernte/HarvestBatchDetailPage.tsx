@@ -33,6 +33,8 @@ import FormActions from '@/components/form/FormActions';
 import FormRow from '@/components/form/FormRow';
 import FormChipInput from '@/components/form/FormChipInput';
 import { useNotification } from '@/hooks/useNotification';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import RequiresConnectivity from '@/components/common/RequiresConnectivity';
 import { useApiError } from '@/hooks/useApiError';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
 import * as harvestApi from '@/api/endpoints/harvest';
@@ -44,6 +46,7 @@ import type {
 } from '@/api/types';
 import { errorKey } from '@/api/errors';
 import { captureHandledError } from '@/observability/errorTracking';
+import { formatDate, formatDateTime } from '@/utils/formatting';
 
 const harvestTypes = ['partial', 'final', 'continuous'] as const;
 const qualityGrades = ['a_plus', 'a', 'b', 'c', 'd'] as const;
@@ -98,6 +101,7 @@ export default function HarvestBatchDetailPage() {
   const [savingYield, setSavingYield] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const online = useOnlineStatus();
   const [harvestCompleted, setHarvestCompleted] = useState(false);
 
   const {
@@ -339,7 +343,7 @@ export default function HarvestBatchDetailPage() {
                   </TableCell>
                   <TableCell>
                     {batch.harvest_date
-                      ? new Date(batch.harvest_date).toLocaleDateString()
+                      ? formatDate(batch.harvest_date)
                       : '—'}
                   </TableCell>
                 </TableRow>
@@ -428,17 +432,20 @@ export default function HarvestBatchDetailPage() {
                 {t('pages.harvest.completeHarvestAlreadyDone')}
               </Alert>
             ) : (
-              <Button
-                variant="outlined"
-                color="warning"
-                startIcon={<AgricultureIcon />}
-                onClick={() => setCompleteOpen(true)}
-                disabled={completing}
-                data-testid="complete-harvest-button"
-                sx={{ minHeight: 48 }}
-              >
-                {t('pages.harvest.completeHarvest')}
-              </Button>
+              // UI-NFR-012 R-020a/R-020b: completing the harvest is a phase change the server validates.
+              <RequiresConnectivity offline={!online} showReason>
+                <Button
+                  variant="outlined"
+                  color="warning"
+                  startIcon={<AgricultureIcon />}
+                  onClick={() => setCompleteOpen(true)}
+                  disabled={completing}
+                  data-testid="complete-harvest-button"
+                  sx={{ minHeight: 48 }}
+                >
+                  {t('pages.harvest.completeHarvest')}
+                </Button>
+              </RequiresConnectivity>
             )}
           </CardContent>
         </Card>
@@ -470,7 +477,7 @@ export default function HarvestBatchDetailPage() {
                       </TableCell>
                       <TableCell>
                         {quality.assessed_at
-                          ? new Date(quality.assessed_at).toLocaleString()
+                          ? formatDateTime(quality.assessed_at)
                           : '—'}
                       </TableCell>
                     </TableRow>
@@ -940,6 +947,7 @@ export default function HarvestBatchDetailPage() {
         title={t('pages.harvest.completeHarvestTitle')}
         message={t('pages.harvest.completeHarvestConfirm')}
         confirmLabel={t('pages.harvest.completeHarvestConfirmButton')}
+        requiresConnectivity
         onConfirm={onCompleteHarvest}
         onCancel={() => setCompleteOpen(false)}
         loading={completing}

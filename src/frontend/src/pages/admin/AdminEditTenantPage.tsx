@@ -65,6 +65,8 @@ import StepUpConfirmDialog from '@/components/common/StepUpConfirmDialog';
 import type { StepUpConfirmation } from '@/components/common/StepUpConfirmDialog';
 import { toCredentialStepUpBody } from '@/utils/stepUp';
 import { useStepUpResume } from '@/hooks/useStepUpReauth';
+import { ADMIN_PLATFORM_PATH } from '@/routes/adminPaths';
+import { formatDate } from '@/utils/formatting';
 
 const GRID_2COL = {
   display: 'grid',
@@ -129,7 +131,7 @@ export default function AdminEditTenantPage() {
   const deletionScheduled = lifecycle === 'pending_deletion' || lifecycle === 'orphaned';
   const lifecycleLocked = deletionScheduled || lifecycle === 'deleted';
   const scheduledDate = tenant?.deletion_scheduled_at
-    ? new Date(tenant.deletion_scheduled_at).toLocaleDateString()
+    ? formatDate(tenant.deletion_scheduled_at)
     : '';
 
   // Load tenant
@@ -263,11 +265,11 @@ export default function AdminEditTenantPage() {
     const message =
       accepted.status === 'scheduled' && accepted.scheduled_for
         ? t('pages.auth.adminTenantDeletionScheduled', {
-            date: new Date(accepted.scheduled_for).toLocaleDateString(),
+            date: formatDate(accepted.scheduled_for),
           })
         : t('pages.auth.adminTenantDeletionAccepted');
     notification.success(message);
-    navigate('/settings#platform');
+    navigate(ADMIN_PLATFORM_PATH);
   };
 
   // #2123 — the admin's OWN step-up; a rejection is shown inside the dialog, which stays open.
@@ -357,7 +359,11 @@ export default function AdminEditTenantPage() {
   return (
     <Box sx={{ mt: 2 }} data-testid="admin-edit-tenant-page">
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-        <IconButton onClick={() => navigate('/settings#platform')} data-testid="back-btn">
+        <IconButton
+          onClick={() => navigate(ADMIN_PLATFORM_PATH)}
+          aria-label={t('pages.adminPlatform.back')}
+          data-testid="back-btn"
+        >
           <ArrowBackIcon />
         </IconButton>
         <PageTitle title={`${t('pages.auth.editTenantTitle')}: ${tenant.name}`} />

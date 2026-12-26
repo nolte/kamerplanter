@@ -1,5 +1,10 @@
-import axios, { AxiosHeaders, type InternalAxiosRequestConfig } from 'axios';
-import { ApiError } from './errors';
+import axios, {
+  AxiosHeaders,
+  type AxiosError,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from 'axios';
+import { ApiError, parseRetryAfter } from './errors';
 import { bypassHttpCacheForOfflineReads } from './offlineReadRequest';
 import type { ApiErrorResponse } from './types';
 import { isLightMode } from '@/config/mode';
@@ -119,10 +124,57 @@ function rethrowApiError(error: unknown): never {
   if (axios.isAxiosError(error) && error.response) {
     const data = error.response.data as ApiErrorResponse;
     if (data?.error_id && data?.error_code) {
-      throw new ApiError(data, error.response.status);
+      // The envelope has no retry hint; a 429/503 carries it in `Retry-After` (NFR-007).
+      const headers: unknown = error.response.headers;
+      const retryAfter = parseRetryAfter(
+        headers instanceof AxiosHeaders
+          ? headers.get('retry-after')
+          : (headers as Record<string, unknown> | undefined)?.['retry-after'],
+      );
+      throw new ApiError(data, error.response.status, retryAfter);
     }
   }
   throw error;
+}
+
+/**
+ * Answers a 401 by renewing the session: resolves with the response of the retried request, or
+ * rejects — with the error it was handed when the 401 is not its to answer (an act refusal, an
+ * auth endpoint, a request already retried), with the refresh failure otherwise.
+ */
+export type SessionRenewalHandler = (error: AxiosError) => Promise<AxiosResponse>;
+
+let _sessionRenewalHandler: SessionRenewalHandler | null = null;
+
+/**
+ * Register the token refresh for both clients (`null` to remove it).
+ *
+ * A slot in this module rather than a response interceptor of the caller's own (#3222): axios
+ * runs response interceptors in registration order, and the ones below are registered at module
+ * load. An interceptor added later — by `AuthProvider`, on mount — only ever saw what
+ * {@link rethrowApiError} had left of an enveloped 401, an `ApiError` without the request to
+ * retry, so no expired access token was ever refreshed. The order is fixed here instead: the
+ * renewal sees the raw axios error, the envelope mapping runs on whatever it rejects with.
+ */
+export function setSessionRenewalHandler(handler: SessionRenewalHandler | null) {
+  _sessionRenewalHandler = handler;
+}
+
+/**
+ * Rejection path shared by both clients: offer a 401 to the session renewal, then map the
+ * envelope. A retried request ran through this path itself, so what it rejects with is already
+ * mapped and passes {@link rethrowApiError} unchanged.
+ */
+async function renewSessionOrRethrow(error: unknown): Promise<AxiosResponse> {
+  const renew = _sessionRenewalHandler;
+  if (!renew || !axios.isAxiosError(error) || error.response?.status !== 401) {
+    return rethrowApiError(error);
+  }
+  try {
+    return await renew(error);
+  } catch (rejection) {
+    return rethrowApiError(rejection);
+  }
 }
 
 /** Recovery callback invoked when the backend refuses the active tenant slug. */
@@ -261,10 +313,10 @@ function recoverFromStaleActiveTenant(error: unknown): void {
     });
 }
 
-/** Rejection path of the global client: attempt recovery, then map the envelope. */
-function handleGlobalClientError(error: unknown): never {
+/** Rejection path of the global client: attempt recovery, then renew the session or map the envelope. */
+function handleGlobalClientError(error: unknown): Promise<AxiosResponse> {
   recoverFromStaleActiveTenant(error);
-  rethrowApiError(error);
+  return renewSessionOrRethrow(error);
 }
 
 const client = axios.create({
@@ -376,7 +428,7 @@ tenantClient.interceptors.request.use(async (config) => {
 });
 
 tenantClient.interceptors.request.use(applyRequestLanguage);
-tenantClient.interceptors.response.use((response) => response, rethrowApiError);
+tenantClient.interceptors.response.use((response) => response, renewSessionOrRethrow);
 
 export { tenantClient };
 export default client;

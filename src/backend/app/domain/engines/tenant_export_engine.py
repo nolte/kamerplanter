@@ -34,9 +34,13 @@ binary file, :func:`read_tenant_archive` verifies and parses one.
 
 **Optional parts** (``timeseries/``, #2138): format 1 carries the tenant's TimescaleDB readings as
 ``timeseries/readings.csv`` when the source has any (:data:`READINGS_COLUMNS`; the manifest lists its
-hash like every part and describes it under ``timeseries``). A format-1 reader checks that every
-``timeseries/`` part is listed in the manifest, never decompresses it and imports nothing from it —
-the import of readings is not part of format 1's reader. An archive without the part is complete.
+hash like every part and describes it under ``timeseries``). The reader checks that every
+``timeseries/`` part is listed and matches its checksum, streaming it — the part is never held in memory,
+and only the archive's own size limit and the compression ratio bound it, not the bounds of the document
+parts. The readings part is parsed on the way: every row's shape is checked and the rows are counted per
+series (:class:`~app.domain.models.tenant_export.TenantArchiveReadings`); the import streams it a second
+time from the stored archive to write the raw rows (:func:`iter_archive_readings`, F-16). Any other
+``timeseries/`` part is reported as not imported. An archive without the part is complete.
 """
 
 from __future__ import annotations
@@ -50,21 +54,22 @@ import json
 import re
 import zipfile
 import zlib
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable, Iterator
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import IO, Any, Literal
 
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
 
-from app.common.csv_export import csv_number, csv_text
+from app.common.csv_export import FORMULA_PREFIXES, csv_number, csv_text
+from app.common.datetimes import floor_utc
 from app.domain.engines.erasure_engine import ErasureEngine
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
-from app.domain.models.observation import ArchivedReading
+from app.domain.models.observation import READING_METADATA_MAX_CHARS, ArchivedReading
 from app.domain.models.privacy import ANONYMIZED_MARKER, is_tombstone
 from app.domain.models.tenant_erasure import TenantErasureEntry
-from app.domain.models.tenant_export import TenantArchive, TenantArchiveMember
+from app.domain.models.tenant_export import TenantArchive, TenantArchiveMember, TenantArchiveReadings
 
 #: The archive format this code writes and reads. A new incompatible format gets a new number.
 ARCHIVE_FORMAT = "kamerplanter-tenant-export/1"
@@ -75,7 +80,7 @@ MEMBERS_NAME = "members.jsonl"
 COLLECTIONS_DIR = "collections/"
 EDGES_DIR = "edges/"
 OBJECTS_DIR = "objects/"
-#: Optional parts a format-1 reader lists but never reads (module docstring, "Optional parts").
+#: Optional parts, streamed and never held (module docstring, "Optional parts").
 TIMESERIES_DIR = "timeseries/"
 READINGS_NAME = f"{TIMESERIES_DIR}readings.csv"
 
@@ -223,6 +228,9 @@ class TenantExportEngine:
         "garden_plan_audit": _AUDIT,  # REQ-053 SR-011: the plan change log names this installation's accounts
         "tenant_erasure_records": "the proof of a tenant deletion in this installation",
         "tenant_export_requests": "export requests are not exported (§8.3)",
+        # F-32 review SCR-003: no code path writes or reads it, so a genuine archive carries no row of it - and a
+        # forged one could fill a collection no model checks. Excluded, an archive that carries it is refused.
+        "diagnosis_requests": "declared and indexed, but no code path writes or reads it: there is no tenant data",
     }
 
     _ACCOUNT_EDGE = (
@@ -1049,7 +1057,10 @@ class _NodeBudget:
     def take(self, part: str) -> None:
         self.left -= 1
         if self.left < 0:
-            raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"{part}: the archive holds too many JSON values")
+            raise TenantArchiveError(
+                "IMPORT_FORMAT_UNSUPPORTED",
+                f"{part}: the archive holds too many JSON values (more than {MAX_JSON_NODES})",
+            )
 
 
 def _check_depth(value: Any, part: str, budget: _NodeBudget | None = None) -> None:
@@ -1112,14 +1123,15 @@ def _parse_lines(data: bytes, part: str, max_rows: int, budget: _NodeBudget | No
 def read_tenant_archive(
     source: IO[bytes],
     *,
-    max_uncompressed_bytes: int = MAX_UNCOMPRESSED_BYTES,
+    max_uncompressed_bytes: int | None = None,
     max_entry_bytes: int | None = None,
-    max_entries: int = MAX_ARCHIVE_ENTRIES,
+    max_entries: int | None = None,
     signing_key: bytes | None = None,
-    max_document_bytes: int = MAX_DOCUMENT_BYTES,
-    max_rows_per_part: int = MAX_ROWS_PER_PART,
-    max_rows: int = MAX_ROWS,
-    max_compression_ratio: int = MAX_COMPRESSION_RATIO,
+    max_document_bytes: int | None = None,
+    max_rows_per_part: int | None = None,
+    max_rows: int | None = None,
+    max_compression_ratio: int | None = None,
+    keep_objects: bool = True,
 ) -> TenantArchive:
     """Verify and parse an archive: directory bounds, format, every checksum, every part listed.
 
@@ -1133,19 +1145,69 @@ def read_tenant_archive(
     never an unhandled exception. With *signing_key* the manifest signature is checked:
     ``TenantArchive.verified`` says whether this installation wrote the archive unchanged
     (SEC-003); an unsigned or foreign archive reads as unverified, it is not refused.
+
+    A bound left ``None`` is this module's constant, read when the archive is read — the import and the
+    export's importability check (REQ-056 §8.3 v1.9) pass none of them and therefore always apply the same ones.
+
+    With ``keep_objects=False`` every ``objects/`` entry is decompressed in chunks, its checksum and length
+    taken on the way, and its bytes dropped (#3140): the verdict is the same — the same bounds, the same
+    checksum and path checks, ``TenantArchive.object_sizes`` filled the same — but ``TenantArchive.objects``
+    stays empty, so a verdict over a large archive holds no object in memory (the export's read-back).
     """
-    total = min(max_uncompressed_bytes, MAX_UNCOMPRESSED_BYTES)
-    limits = _ReadLimits(
+    limits = _read_limits(
+        max_uncompressed_bytes=max_uncompressed_bytes,
+        max_entry_bytes=max_entry_bytes,
+        max_entries=max_entries,
+        max_document_bytes=max_document_bytes,
+        max_rows_per_part=max_rows_per_part,
+        max_rows=max_rows,
+        max_compression_ratio=max_compression_ratio,
+    )
+    with _as_refusal():
+        archive = _read(source, limits, signing_key, keep_objects=keep_objects)
+    return archive
+
+
+def check_tenant_archive_directory(source: IO[bytes], *, max_entry_bytes: int | None = None) -> None:
+    """The bounds :func:`read_tenant_archive` checks on the ZIP directory, before any entry is decompressed.
+
+    Entry count, each entry's and the total unpacked size, the documents' size, every entry's compression ratio,
+    duplicates and the size of ``manifest.json`` and ``tenant.json`` — with the reader's defaults and the given
+    per-entry bound, exactly as the import reads them. Nothing is decompressed: a tool that reads parts itself
+    (``scripts/measure_tenant_archive.py``) calls this first. Raises :class:`TenantArchiveError`.
+    """
+    limits = _read_limits(max_entry_bytes=max_entry_bytes)
+    with _as_refusal(), zipfile.ZipFile(source) as archive:
+        _checked_directory(archive, limits)
+
+
+def _read_limits(
+    *,
+    max_uncompressed_bytes: int | None = None,
+    max_entry_bytes: int | None = None,
+    max_entries: int | None = None,
+    max_document_bytes: int | None = None,
+    max_rows_per_part: int | None = None,
+    max_rows: int | None = None,
+    max_compression_ratio: int | None = None,
+) -> _ReadLimits:
+    total = min(max_uncompressed_bytes or MAX_UNCOMPRESSED_BYTES, MAX_UNCOMPRESSED_BYTES)
+    return _ReadLimits(
         total=total,
         entry=min(max_entry_bytes or total, total),
-        entries=max_entries,
-        documents=min(max_document_bytes, total),
-        rows_per_part=max_rows_per_part,
-        rows=max_rows,
-        ratio=max_compression_ratio,
+        entries=MAX_ARCHIVE_ENTRIES if max_entries is None else max_entries,
+        documents=min(MAX_DOCUMENT_BYTES if max_document_bytes is None else max_document_bytes, total),
+        rows_per_part=MAX_ROWS_PER_PART if max_rows_per_part is None else max_rows_per_part,
+        rows=MAX_ROWS if max_rows is None else max_rows,
+        ratio=MAX_COMPRESSION_RATIO if max_compression_ratio is None else max_compression_ratio,
     )
+
+
+@contextlib.contextmanager
+def _as_refusal() -> Iterator[None]:
+    """Every failure of the ZIP or JSON reader as a :class:`TenantArchiveError`, never an unhandled exception."""
     try:
-        return _read(source, limits, signing_key)
+        yield
     except TenantArchiveError:
         raise
     except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, NotImplementedError, EOFError, OSError) as exc:
@@ -1154,46 +1216,82 @@ def read_tenant_archive(
         raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive's content has the wrong shape") from exc
 
 
+def _checked_directory(archive: zipfile.ZipFile, limits: _ReadLimits) -> dict[str, zipfile.ZipInfo]:
+    """The archive's entries by name (directories skipped), every directory bound checked (SEC-008, SEC-R2-01)."""
+    listed_infos: list[zipfile.ZipInfo] = archive.infolist()
+    if len(listed_infos) > limits.entries:
+        raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"the archive holds more than {limits.entries} entries")
+    infos: dict[str, zipfile.ZipInfo] = {}
+    for listed in listed_infos:
+        info: zipfile.ZipInfo = listed
+        if info.is_dir():
+            continue
+        if info.file_size > limits.entry and not is_timeseries_part(info.filename):
+            raise TenantArchiveError(
+                "IMPORT_FORMAT_UNSUPPORTED",
+                f"an entry unpacks beyond the limit of {limits.entry} bytes: {info.filename}",
+            )
+        if info.filename in infos:
+            raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"a duplicate entry: {info.filename}")
+        infos[info.filename] = info
+    _check_directory(infos, limits)
+    return infos
+
+
 def _check_directory(infos: dict[str, zipfile.ZipInfo], limits: _ReadLimits) -> None:
     """The bounds the ZIP directory alone can prove, before one entry is decompressed (SEC-008, SEC-R2-01)."""
-    read = {name: info for name, info in infos.items() if not is_ignored_part(name)}
+    read = {name: info for name, info in infos.items() if not is_timeseries_part(name)}
     if sum(info.file_size for info in read.values()) > limits.total:
-        raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive unpacks beyond the import limit")
+        raise TenantArchiveError(
+            "IMPORT_FORMAT_UNSUPPORTED", f"the archive unpacks beyond the import limit of {limits.total} bytes"
+        )
     documents = sum(info.file_size for name, info in read.items() if name[: len(OBJECTS_DIR)] != OBJECTS_DIR)
     if documents > limits.documents:
-        raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive's documents unpack beyond the import limit")
-    for name, info in read.items():
+        raise TenantArchiveError(
+            "IMPORT_FORMAT_UNSUPPORTED",
+            f"the archive's documents unpack beyond the import limit of {limits.documents} bytes",
+        )
+    # The ratio bounds the streamed ``timeseries/`` parts too: they escape the size bounds above (only the
+    # archive's own limit applies to them, F-16), so a deflate bomb in them would otherwise be unbounded.
+    for name, info in infos.items():
         if info.file_size > _RATIO_FLOOR_BYTES and info.file_size > limits.ratio * max(info.compress_size, 1):
             raise TenantArchiveError(
                 "IMPORT_FORMAT_UNSUPPORTED", f"an entry exceeds the compression ratio limit of {limits.ratio}: {name}"
             )
-    if MANIFEST_NAME not in infos or infos[MANIFEST_NAME].file_size > MAX_TENANT_JSON_BYTES:
+    if MANIFEST_NAME not in infos:
         raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive has no readable manifest.json")
+    if infos[MANIFEST_NAME].file_size > MAX_TENANT_JSON_BYTES:
+        # One entry per file of the archive: the number of files is the second limit beside the size (#3140).
+        raise TenantArchiveError(
+            "IMPORT_FORMAT_UNSUPPORTED", f"manifest.json is larger than {MAX_TENANT_JSON_BYTES} bytes (too many files)"
+        )
     if TENANT_NAME in infos and infos[TENANT_NAME].file_size > MAX_TENANT_JSON_BYTES:
-        raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "tenant.json is larger than a tenant document")
+        raise TenantArchiveError(
+            "IMPORT_FORMAT_UNSUPPORTED", f"tenant.json is larger than {MAX_TENANT_JSON_BYTES} bytes"
+        )
 
 
-def _read(source: IO[bytes], limits: _ReadLimits, signing_key: bytes | None) -> TenantArchive:
+#: Chunk in which a streamed object is decompressed and hashed (:func:`_streamed_digest`).
+_STREAM_CHUNK = 1024 * 1024
+
+
+def _streamed_digest(archive: zipfile.ZipFile, name: str) -> tuple[str, int]:
+    """``(sha256 hex, length)`` of one entry, decompressed in chunks — the bytes are never held (#3140)."""
+    digest = hashlib.sha256()
+    length = 0
+    with archive.open(name) as handle:
+        while chunk := handle.read(_STREAM_CHUNK):
+            digest.update(chunk)
+            length += len(chunk)
+    return digest.hexdigest(), length
+
+
+def _read(
+    source: IO[bytes], limits: _ReadLimits, signing_key: bytes | None, *, keep_objects: bool = True
+) -> TenantArchive:
     archive = zipfile.ZipFile(source)
     with archive:
-        listed_infos: list[zipfile.ZipInfo] = archive.infolist()
-        if len(listed_infos) > limits.entries:
-            raise TenantArchiveError(
-                "IMPORT_FORMAT_UNSUPPORTED", f"the archive holds more than {limits.entries} entries"
-            )
-        infos: dict[str, zipfile.ZipInfo] = {}
-        for listed in listed_infos:
-            info: zipfile.ZipInfo = listed
-            if info.is_dir():
-                continue
-            if info.file_size > limits.entry and not is_ignored_part(info.filename):
-                raise TenantArchiveError(
-                    "IMPORT_FORMAT_UNSUPPORTED", f"an entry unpacks beyond the limit: {info.filename}"
-                )
-            if info.filename in infos:
-                raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"a duplicate entry: {info.filename}")
-            infos[info.filename] = info
-        _check_directory(infos, limits)
+        infos = _checked_directory(archive, limits)
         parsed = _loads(archive.read(MANIFEST_NAME), MANIFEST_NAME)
         manifest: dict[str, Any] = parsed if isinstance(parsed, dict) else {}
         if manifest.get("format") != ARCHIVE_FORMAT:
@@ -1212,18 +1310,33 @@ def _read(source: IO[bytes], limits: _ReadLimits, signing_key: bytes | None) -> 
                 entries=[*(f"unlisted:{name}" for name in unlisted), *(f"missing:{name}" for name in missing)],
             )
         contents: dict[str, bytes] = {}
+        streamed: dict[str, int] = {}
         ignored: dict[str, int] = {}
+        readings: TenantArchiveReadings | None = None
+        readings_refusal: TenantArchiveError | None = None
         mismatched: list[str] = []
         listed_files: dict[str, Any] = files
         for name, part in listed_files.items():
             entry: dict[str, Any] = part if isinstance(part, dict) else {}
-            if is_ignored_part(name):
-                # Listed (above) but never decompressed: a format-1 reader imports nothing from it.
-                stated_rows = entry.get("rows")
-                ignored[name] = stated_rows if isinstance(stated_rows, int) and stated_rows >= 0 else 0
+            expected: Any = entry.get("sha256")
+            if is_timeseries_part(name):
+                # Streamed, never held (F-16): the checksum is compared like every part's, so a damaged
+                # readings part refuses the archive before anything is written.
+                if name == READINGS_NAME:
+                    actual, readings, readings_refusal = _streamed_readings(archive, name)
+                else:
+                    actual, _length = _streamed_digest(archive, name)
+                    stated_rows = entry.get("rows")
+                    ignored[name] = stated_rows if isinstance(stated_rows, int) and stated_rows >= 0 else 0
+                if expected is None or actual != expected:
+                    mismatched.append(name)
+                continue
+            if not keep_objects and name[: len(OBJECTS_DIR)] == OBJECTS_DIR:
+                actual, streamed[name] = _streamed_digest(archive, name)
+                if expected is None or actual != expected:
+                    mismatched.append(name)
                 continue
             data = archive.read(name)
-            expected: Any = entry.get("sha256")
             if expected is None or hashlib.sha256(data).hexdigest() != expected:
                 mismatched.append(name)
             contents[name] = data
@@ -1231,7 +1344,18 @@ def _read(source: IO[bytes], limits: _ReadLimits, signing_key: bytes | None) -> 
             raise TenantArchiveError(
                 "IMPORT_CHECKSUM_MISMATCH", "a part of the archive does not match its checksum", entries=mismatched
             )
-    return _assemble(manifest, contents, limits, verified=_signature_valid(manifest, signing_key), ignored=ignored)
+        if readings_refusal is not None:
+            raise readings_refusal
+    archived = _assemble(
+        manifest,
+        contents,
+        limits,
+        verified=_signature_valid(manifest, signing_key),
+        ignored=ignored,
+        streamed=streamed,
+    )
+    archived.readings = readings
+    return archived
 
 
 def _signature_valid(manifest: dict[str, Any], signing_key: bytes | None) -> bool:
@@ -1251,7 +1375,9 @@ def _assemble(
     *,
     verified: bool,
     ignored: dict[str, int] | None = None,
+    streamed: dict[str, int] | None = None,
 ) -> TenantArchive:
+    """The parsed archive; *streamed* names the ``objects/`` parts read without their bytes, with their length."""
     if TENANT_NAME not in contents:
         raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive has no tenant.json")
     tenant = _loads(contents[TENANT_NAME], TENANT_NAME)
@@ -1261,6 +1387,7 @@ def _assemble(
     collections: dict[str, list[dict[str, Any]]] = {}
     edges: dict[str, list[dict[str, Any]]] = {}
     objects: dict[str, bytes] = {}
+    object_sizes: dict[str, int] = {}
     members: list[TenantArchiveMember] = []
     rows_left = limits.rows
     budget = _NodeBudget(MAX_JSON_NODES)
@@ -1288,12 +1415,13 @@ def _assemble(
             _require_name(collection, name)
             edges[collection] = parsed_rows(data, name)
         elif name.startswith(OBJECTS_DIR):
-            path = name[len(OBJECTS_DIR) :]
-            if not _OBJECT_PATH.match(path) or ".." in path.split("/"):
-                raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"object path not allowed: {name}")
+            path = _object_path(name)
             objects[path] = data
+            object_sizes[path] = len(data)
         else:
             raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"unknown archive part: {name}")
+    for name, length in (streamed or {}).items():
+        object_sizes[_object_path(name)] = length
     return TenantArchive(
         format=ARCHIVE_FORMAT,
         source_tenant_key=source_tenant_key,
@@ -1303,14 +1431,226 @@ def _assemble(
         edges=edges,
         members=members,
         objects=objects,
+        object_sizes=object_sizes,
         verified=verified,
         ignored_parts=ignored or {},
     )
 
 
-def is_ignored_part(name: str) -> bool:
-    """Whether a format-1 reader skips the part (``timeseries/…``, module docstring "Optional parts")."""
+def _object_path(name: str) -> str:
+    """The storage path of an ``objects/`` part — refused when it is no path this installation stores."""
+    path = name[len(OBJECTS_DIR) :]
+    if not _OBJECT_PATH.match(path) or ".." in path.split("/"):
+        raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"object path not allowed: {name}")
+    return path
+
+
+def is_timeseries_part(name: str) -> bool:
+    """Whether the part is an optional ``timeseries/…`` part: streamed, outside the document bounds.
+
+    Module docstring, "Optional parts".
+    """
     return name[: len(TIMESERIES_DIR)] == TIMESERIES_DIR
+
+
+# ── the readings part (F-16) ─────────────────────────────────────────
+
+#: The text columns of :data:`READINGS_COLUMNS`: a writer may have prefixed them with ``'`` (:func:`csv_text`).
+_READINGS_TEXT = frozenset({"sensor_key", "sensor_type", "unit", "source", "metadata"})
+_READINGS_FLOATS = ("value", "quality_score", "raw_value", "avg_value", "min_value", "max_value")
+#: The widths of ``sensor_readings`` (TimescaleDB migration 001): a longer value would fail the insert half-way
+#: through the import, so it refuses the archive in the check instead.
+_RAW_TEXT_WIDTH = {"sensor_key": 64, "sensor_type": 50, "unit": 20, "source": 50}
+_AGGREGATE_VALUES = ("avg_value", "min_value", "max_value", "sample_count")
+#: The largest ``sample_count`` an hourly bucket can hold (``bigint``, measured on TimescaleDB 2.32).
+_MAX_SAMPLE_COUNT = 2**63 - 1
+#: The width of an archived bucket per series (``time_bucket`` of migration 002) and its name in a refusal.
+_BUCKET_WIDTH = {"hourly": timedelta(hours=1), "daily": timedelta(days=1)}
+_BUCKET_UNIT = {"hourly": "hour", "daily": "day"}
+
+
+class _Digesting(io.RawIOBase):
+    """A raw stream over *inner* that hashes every byte read through it (the checksum of a streamed part)."""
+
+    def __init__(self, inner: IO[bytes]) -> None:
+        super().__init__()
+        self._inner = inner
+        self.digest = hashlib.sha256()
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        data = self._inner.read(len(buffer))
+        size = len(data)
+        buffer[:size] = data
+        self.digest.update(data)
+        return size
+
+
+def _streamed_readings(
+    archive: zipfile.ZipFile, name: str
+) -> tuple[str, TenantArchiveReadings | None, TenantArchiveError | None]:
+    """``(sha256 hex, survey, refusal)`` of the readings part, decompressed, hashed and parsed in one pass.
+
+    A part that does not parse is still hashed to its end: a damaged part is a checksum mismatch first, and a
+    malformed but intact one a format refusal (the caller raises the refusal only when the checksum matched).
+    """
+    with archive.open(name) as handle:
+        raw = _Digesting(handle)
+        text = io.TextIOWrapper(io.BufferedReader(raw, _STREAM_CHUNK), encoding="utf-8", newline="")
+        survey: TenantArchiveReadings | None = None
+        refusal: TenantArchiveError | None = None
+        try:
+            survey = _survey_readings(text, name)
+        except TenantArchiveError as exc:
+            refusal = exc
+        while raw.read(_STREAM_CHUNK):
+            pass
+        return raw.digest.hexdigest(), survey, refusal
+
+
+def _survey_readings(text: Iterable[str], part: str) -> TenantArchiveReadings:
+    survey = TenantArchiveReadings(part=part)
+    for reading in parse_readings_csv(text, part):
+        if reading.series == "raw":
+            survey.raw_rows += 1
+            if survey.first_raw is None or reading.time < survey.first_raw:
+                survey.first_raw = reading.time
+        elif reading.series == "hourly":
+            survey.hourly_rows += 1
+            if survey.first_hourly is None or reading.time < survey.first_hourly:
+                survey.first_hourly = reading.time
+        else:
+            survey.daily_rows += 1
+    return survey
+
+
+def parse_readings_csv(text: Iterable[str], part: str = READINGS_NAME) -> Iterator[ArchivedReading]:
+    """The rows of a readings part as :class:`ArchivedReading` — the reading side of :func:`readings_csv_rows`.
+
+    The header must be :data:`READINGS_COLUMNS`; each row is checked as the import will write it: an instant with
+    its offset, a known series, a finite shape per series (a raw row has a ``value``, a ``quality_score`` in
+    ``[0, 1]`` and text within the columns of ``sensor_readings``; an hourly or daily row its four values),
+    ``metadata`` a JSON object no deeper than :data:`MAX_JSON_DEPTH`. One leading ``'`` before a formula character
+    is stripped from a text cell (:func:`csv_text`). Anything else raises :class:`TenantArchiveError`
+    (``IMPORT_FORMAT_UNSUPPORTED``) naming the row, never its content.
+    """
+    for reading, _chars in _sized_readings(text, part):
+        yield reading
+
+
+def _sized_readings(text: Iterable[str], part: str) -> Iterator[tuple[ArchivedReading, int]]:
+    """:func:`parse_readings_csv` with each row's size in characters (its cells) — what a page holds."""
+    reader = csv.reader(text)
+    try:
+        header = next(reader, None)
+        if header is None or tuple(header) != READINGS_COLUMNS:
+            raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"{part}: the columns are not the readings columns")
+        for row, cells in enumerate(reader, start=1):
+            if not cells:
+                continue
+            if len(cells) != len(READINGS_COLUMNS):
+                raise TenantArchiveError(
+                    "IMPORT_FORMAT_UNSUPPORTED", f"{part}: row {row} has the wrong number of cells"
+                )
+            reading = _reading_row(dict(zip(READINGS_COLUMNS, cells, strict=True)), part, row)
+            yield reading, sum(len(cell) for cell in cells)
+    except (csv.Error, UnicodeDecodeError) as exc:
+        raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"{part}: not a readable CSV file") from exc
+
+
+def _reading_row(cells: dict[str, str], part: str, row: int) -> ArchivedReading:
+    def refuse(reason: str) -> TenantArchiveError:
+        return TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"{part}: row {row}: {reason}")
+
+    values: dict[str, Any] = {}
+    for column, cell in cells.items():
+        if column in _READINGS_TEXT and cell[:1] == "'" and cell[1:].startswith(FORMULA_PREFIXES):
+            cell = cell[1:]
+        values[column] = cell if cell != "" else None
+    try:
+        instant = datetime.fromisoformat(values["time"] or "")
+        for column in _READINGS_FLOATS:
+            if values[column] is not None:
+                values[column] = float(values[column])
+        if values["sample_count"] is not None:
+            values["sample_count"] = int(values["sample_count"])
+    except ValueError as exc:
+        raise refuse("a time or number cell does not parse") from exc
+    if instant.tzinfo is None or instant.utcoffset() is None:
+        raise refuse("the time carries no offset")
+    values["time"] = instant
+    # ``sensor_type`` is NOT NULL in ``sensor_readings`` but may be empty there; the export writes it as an empty
+    # cell, which must read back as the stored value (a stored row never fails its garden's export, F-16 review).
+    if values["sensor_type"] is None:
+        values["sensor_type"] = ""
+    if values["metadata"] is not None:
+        cell = str(values["metadata"])
+        # Bounded before it is parsed: the ingest refuses longer metadata (``reading_metadata_problem``).
+        if len(cell) > READING_METADATA_MAX_CHARS:
+            raise refuse(f"the metadata is longer than {READING_METADATA_MAX_CHARS} characters")
+        metadata = _loads(cell.encode("utf-8"), f"{part}: row {row}: metadata")
+        if not isinstance(metadata, dict):
+            raise refuse("the metadata is not an object")
+        values["metadata"] = metadata
+    try:
+        reading = ArchivedReading.model_validate(values)
+    except PydanticValidationError as exc:
+        raise refuse("the row does not have the shape of a reading") from exc
+    if reading.series == "raw":
+        if reading.value is None or not reading.sensor_key:
+            raise refuse("a raw reading needs a value and a sensor")
+        if reading.quality_score is not None and not 0.0 <= reading.quality_score <= 1.0:
+            raise refuse("the quality score lies outside 0 to 1")
+        for column, width in _RAW_TEXT_WIDTH.items():
+            if len(getattr(reading, column) or "") > width:
+                raise refuse(f"{column} is longer than {width} characters")
+    else:
+        if any(getattr(reading, column) is None for column in _AGGREGATE_VALUES):
+            raise refuse("an hourly or daily value needs avg, min, max and sample count")
+        # F-34: the import writes the bucket as it stands — a count the aggregates can hold, a type their column takes.
+        if not 1 <= (reading.sample_count or 0) <= _MAX_SAMPLE_COUNT:
+            raise refuse("the sample count of an hourly or daily value lies outside 1 to 2^63-1")
+        if len(reading.sensor_type) > _RAW_TEXT_WIDTH["sensor_type"]:
+            raise refuse(f"sensor_type is longer than {_RAW_TEXT_WIDTH['sensor_type']} characters")
+        # The aggregates bucket by whole UTC hours and days (``time_bucket``, migration 002), so every exported bucket
+        # starts on one. A bucket that does not would be written beside the real one, unseen by the duplicate check.
+        if reading.time != floor_utc(reading.time, _BUCKET_WIDTH[reading.series]):
+            raise refuse(f"the {reading.series} bucket does not start on a whole UTC {_BUCKET_UNIT[reading.series]}")
+    return reading
+
+
+def iter_archive_readings(
+    source: IO[bytes], *, page_size: int, page_bytes: int | None = None
+) -> Generator[list[ArchivedReading]]:
+    """The readings part of an archive, parsed, a page at a time, streamed from *source* (F-16).
+
+    A page ends at *page_size* rows or once its rows' cells reach *page_bytes* characters, whichever comes first
+    (a row of a large metadata cell counts by its size, not as one). *source* is the archive the reader already
+    verified (its checksum, every row's shape); the import streams it a second time to write it, so no reading is
+    held beyond one page. An archive without the part yields nothing.
+    """
+    if page_size < 1 or (page_bytes is not None and page_bytes < 1):
+        msg = "page_size and page_bytes must be positive"
+        raise ValueError(msg)
+    source.seek(0)
+    with _as_refusal(), zipfile.ZipFile(source) as archive:
+        if READINGS_NAME not in archive.namelist():
+            return
+        with archive.open(READINGS_NAME) as handle:
+            text = io.TextIOWrapper(handle, encoding="utf-8", newline="")
+            page: list[ArchivedReading] = []
+            held = 0
+            for reading, chars in _sized_readings(text, READINGS_NAME):
+                page.append(reading)
+                held += chars
+                if len(page) == page_size or (page_bytes is not None and held >= page_bytes):
+                    yield page
+                    page = []
+                    held = 0
+            if page:
+                yield page
 
 
 def _require_name(collection: str, part: str) -> None:

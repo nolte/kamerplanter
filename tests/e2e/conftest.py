@@ -26,6 +26,7 @@ except ImportError:
     ChromeDriverManager = None  # type: ignore[assignment,misc]
     GeckoDriverManager = None  # type: ignore[assignment,misc]
 
+from ._click_fallback_report import ClickFallbackReporter
 from ._gherkin import iter_tags as _iter_gherkin_tags
 from ._session_health import SESSION_LOST_PROPERTY, quit_driver, run_if_session_alive
 from .pages.plant_instance_detail_page import PlantInstanceDetailPage
@@ -262,7 +263,11 @@ _junit_report_path: Path | None = None
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Register custom markers (incl. the Gherkin tags of ``features/``)."""
+    """Register custom markers (incl. the Gherkin tags of ``features/``) and plugins."""
+    # Records every covering-blind click fallback per profile (#3157, step 1:
+    # measure before the fallback is made to fail) -- see _click_fallback_report.py.
+    if not config.pluginmanager.has_plugin("e2e-click-fallbacks"):
+        config.pluginmanager.register(ClickFallbackReporter(config), "e2e-click-fallbacks")
     config.addinivalue_line(
         "markers",
         "requires_auth: mark test as requiring full auth mode (skipped in light mode)",
@@ -289,6 +294,11 @@ def pytest_configure(config: pytest.Config) -> None:
         "markers",
         "requires_chrome: the test drives the browser over the Chrome DevTools Protocol (network emulation, "
         "storage probes); skipped on --browser firefox",
+    )
+    config.addinivalue_line(
+        "markers",
+        "trace_indexeddb: record the app's opens and deletions of its IndexedDB databases in every document of "
+        "the test's browser, from its first navigation on (the login included), across navigations (#3082)",
     )
     config.addinivalue_line(
         "markers",
@@ -1246,6 +1256,15 @@ def start_browser_session(
     # order: localStorage → navigator).  We need to navigate to the origin
     # first so that localStorage is bound to the correct domain.
     url = resolve_base_url(request.config)
+    if request.node.get_closest_marker("trace_indexeddb") is not None:
+        # Before the first navigation, so the login document is traced too (#3082). A diagnostic never fails
+        # the test it diagnoses: without CDP the session runs untraced and the probe's message says so.
+        from ._offline_helpers import OfflineProbeError, install_indexeddb_trace
+
+        try:
+            install_indexeddb_trace(driver)
+        except (OfflineProbeError, WebDriverException) as exc:
+            del exc  # untraced session; the probe's message says so
     driver.get(url)
     driver.execute_script("window.localStorage.setItem('kamerplanter-lang', 'de');")
 
@@ -1790,6 +1809,10 @@ def screenshot(
             dashboard.open()
             screenshot("001_dashboard-overview", "Dashboard after initial load")
 
+    ``full_page=False`` captures the viewport only. Use it for a state the page
+    leaves when its viewport narrows for a moment, which the full-page capture
+    causes (e.g. the dashboard's edit mode, which ends below 600 px).
+
     Usage in tests — legacy style (still supported)::
 
         def test_tank_list(self, request, tank_list):
@@ -1797,17 +1820,27 @@ def screenshot(
             capture("req014_001_tank_list")
     """
 
-    def _capture(name: str, description: str = "") -> Path:
+    def _capture(name: str, description: str = "", *, full_page: bool = True) -> Path:
         filename = f"{name}.png"
         filepath = screenshot_dir / filename
-        _cdp_full_page_screenshot(browser, filepath)
+        if full_page:
+            _cdp_full_page_screenshot(browser, filepath)
 
-        # A second, viewport-only image per checkpoint (#778 H1). The full-page
-        # one above cannot answer any vertical question, and a reviewer looking
-        # at a single image has no way to know that. Written next to it as
-        # `<name>.viewport.png` so the pair is obvious in the folder listing.
-        viewport_name = f"{name}.viewport.png"
-        _cdp_viewport_screenshot(browser, screenshot_dir / viewport_name)
+            # A second, viewport-only image per checkpoint (#778 H1). The full-page
+            # one above cannot answer any vertical question, and a reviewer looking
+            # at a single image has no way to know that. Written next to it as
+            # `<name>.viewport.png` so the pair is obvious in the folder listing.
+            viewport_name = f"{name}.viewport.png"
+            _cdp_viewport_screenshot(browser, screenshot_dir / viewport_name)
+        else:
+            # ``full_page=False``: the viewport only, and nothing else. The
+            # full-page capture is not passive -- it collapses the viewport for
+            # a few milliseconds and every ``(min-width: …)`` query flips and
+            # flips back (see the block comment above
+            # ``_cdp_full_page_screenshot``). A page that *acts* on such a flip
+            # is in another state afterwards; the checkpoint would then change
+            # what the test goes on to do. Such a state is captured this way.
+            _cdp_viewport_screenshot(browser, filepath)
 
         # Register with protocol plugin for report generation
         screenshots_list = getattr(request.node, "_protocol_screenshots", [])

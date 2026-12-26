@@ -25,12 +25,15 @@ from app.api.v1.locations.schemas import (
     LimingHintResponse,
     LocationCoverRequest,
     LocationCreate,
+    LocationDetailResponse,
+    LocationOptionResponse,
     LocationPatch,
     LocationPatchResponse,
     LocationPhotoRequest,
     LocationPhotoResponse,
     LocationPhotosResponse,
     LocationResponse,
+    LocationSoilHazardsResponse,
     LocationStatusRequest,
     NeighbourHintResponse,
     NutrientHintResponse,
@@ -46,6 +49,7 @@ from app.api.v1.locations.schemas import (
     SoilAnalysesResponse,
     SoilAnalysisPointResponse,
     SoilAnalysisSeriesItemResponse,
+    SoilHazardCreateRequest,
     SoilMethodChangeResponse,
     SuccessionBasisResponse,
     SuccessionFamilyResponse,
@@ -56,6 +60,7 @@ from app.api.v1.locations.schemas import (
     ValidatePlantingRequest,
     ValidatePlantingResponse,
     rotation_year_responses,
+    soil_hazard_responses,
 )
 from app.api.v1.slots.schemas import SlotBatchRequest, SlotBatchResponse
 from app.api.v1.tanks.schemas import LiveStateResponse, SensorCreate, SensorResponse, SensorUpdate
@@ -66,6 +71,7 @@ from app.common.datetimes import utc_range
 from app.common.dependencies import (
     get_bed_history_service,
     get_bed_rotation_service,
+    get_bed_soil_hazard_service,
     get_companion_overlay_service,
     get_garden_resource_service,
     get_location_photo_service,
@@ -75,8 +81,9 @@ from app.common.dependencies import (
     get_sensor_service,
     get_site_service,
     get_soil_analysis_service,
+    get_soil_hazard_knowledge_source,
 )
-from app.common.enums import BedStatus
+from app.common.enums import BedStatus, SoilHazard
 from app.common.exceptions import PlanError, ValidationError
 from app.common.locale import get_request_locale
 from app.common.openapi_responses import (
@@ -90,8 +97,10 @@ from app.config.constants import MAX_ROTATION_TIMELINE_YEARS
 from app.config.settings import settings
 from app.core.permissions import Action, ResourceType
 from app.domain.engines.bed_list_csv_engine import ERROR_BEDS_ONLY, bed_list_csv_rows, resolve_bed_list_columns
+from app.domain.engines.bed_soil_hazard_engine import resolve_entries
 from app.domain.engines.storage.thumbnail_generator import THUMBNAIL_SIZES, can_render
 from app.domain.interfaces.bed_history_repository import BedHistoryFilter
+from app.domain.interfaces.soil_hazard_knowledge_source import ISoilHazardKnowledgeSource
 from app.domain.models.care_event import CARE_EVENT_CATEGORIES
 from app.domain.models.location_photo import LocationPhoto, LocationPhotoGallery
 from app.domain.models.sensor import Sensor
@@ -99,6 +108,7 @@ from app.domain.models.site import MAX_PHOTO_REF_LENGTH, Location
 from app.domain.models.tenant_context import TenantContext
 from app.domain.services.bed_history_service import BedHistoryService
 from app.domain.services.bed_rotation_service import BedRotationService
+from app.domain.services.bed_soil_hazard_service import BedSoilHazardService
 from app.domain.services.companion_overlay_service import CompanionEndpoint, CompanionOverlayService
 from app.domain.services.garden_resource_service import GardenResourceService
 from app.domain.services.location_photo_service import LocationPhotoService
@@ -263,15 +273,52 @@ def list_locations(
     return [to_response(loc, BedListItemResponse) for loc in items]
 
 
-@router.get("/{key}", response_model=LocationResponse)
+@router.get("/options", response_model=list[LocationOptionResponse])
+def list_location_options(
+    pagination: PaginationParams = Depends(get_pagination),
+    is_bed: bool | None = Query(
+        None, description="Only locations whose type is (true) or is not (false) a bed; all locations without it."
+    ),
+    top_level_only: bool = Query(False, description="Only locations that sit directly on their site."),
+    ctx: TenantContext = Depends(get_current_tenant),
+    resources: GardenResourceService = Depends(get_garden_resource_service),
+) -> list[LocationOptionResponse]:
+    """The tenant's locations over every site: key, name, site and parent (paginated, sorted by name; #3015).
+
+    A picker or a name map that needs the locations of every site read ``GET /locations?site_key=…`` once per site;
+    this answers it in pages of the locations, whatever the number of sites (the care log's bed filter asks
+    ``is_bed=true``). Declared before ``/{key}`` so the literal path is not taken for a location key.
+    """
+    options = resources.list_location_options(
+        tenant_key=ctx.tenant_key,
+        offset=pagination.offset,
+        limit=pagination.limit,
+        is_bed=is_bed,
+        top_level_only=top_level_only,
+    )
+    return [
+        LocationOptionResponse(
+            key=o.key, name=o.name, site_key=o.site_key, parent_location_key=o.parent_location_key, area_m2=o.area_m2
+        )
+        for o in options
+    ]
+
+
+@router.get("/{key}", response_model=LocationDetailResponse)
 def get_location(
     key: Annotated[str, Path(description="Document key of the location.")],
     ctx: TenantContext = Depends(get_current_tenant),
     service: SiteService = Depends(get_site_service),
-):
-    """Return a single location by key."""
+    knowledge: ISoilHazardKnowledgeSource = Depends(get_soil_hazard_knowledge_source),
+) -> LocationDetailResponse:
+    """Return a single location by key, with its soil hazards (AP-API-012: they are read with the location).
+
+    `soil_hazards[]` lists the confirmed soil hazards of the bed, newest first; pathogens and hosts (each with its
+    evidence status) resolve from the knowledge table (REQ-054 §5.2a) at read time.
+    """
     loc = _verify_location_tenant(key, ctx, service)
-    return to_response(loc, LocationResponse)
+    resolved = resolve_entries(loc.soil_hazards, knowledge.get_table())
+    return to_response(loc, LocationDetailResponse, soil_hazards=soil_hazard_responses(resolved))
 
 
 @router.get("/{key}/children", response_model=list[LocationResponse])
@@ -285,28 +332,41 @@ def list_location_children(
     return [to_response(loc, LocationResponse) for loc in items]
 
 
-@router.post("", response_model=LocationResponse, status_code=201)
+@router.post("", response_model=LocationResponse, status_code=201, responses=FORBIDDEN_RESPONSE)
 def create_location(
     body: LocationCreate,
     ctx: TenantContext = Depends(require_permission(ResourceType.LOCATION, Action.CREATE)),
     service: SiteService = Depends(get_site_service),
 ):
-    """Create a location within a site."""
+    """Create a location within a site.
+
+    `rain_exposed` set on create needs the lead role (403 otherwise; REQ-037 v1.6, F-29).
+    """
     location = Location(**body.model_dump())
-    created = service.create_location(location, tenant_key=ctx.tenant_key)
+    created = service.create_location(location, tenant_key=ctx.tenant_key, role=ctx.role)
     return to_response(created, LocationResponse)
 
 
-@router.put("/{key}", response_model=LocationResponse)
+@router.put("/{key}", response_model=LocationResponse, responses=FORBIDDEN_RESPONSE)
 def update_location(
     key: Annotated[str, Path(description="Document key of the location.")],
     body: LocationCreate,
     ctx: TenantContext = Depends(require_permission(ResourceType.LOCATION, Action.UPDATE)),
     service: SiteService = Depends(get_site_service),
 ):
-    """Update a location."""
+    """Update a location.
+
+    `rain_exposed` (REQ-037 v1.6, F-29) is lead only: setting, changing or clearing it (`null`) without the lead role
+    is 403; the stored value sent back unchanged is not refused, and a body without the key keeps it.
+    """
     location = Location(**body.model_dump())
-    updated = service.update_location(key, location, tenant_key=ctx.tenant_key)
+    updated = service.update_location(
+        key,
+        location,
+        tenant_key=ctx.tenant_key,
+        role=ctx.role,
+        keep_rain_exposed="rain_exposed" not in body.model_fields_set,
+    )
     return to_response(updated, LocationResponse)
 
 
@@ -342,6 +402,7 @@ def get_location_summary(
     key: Annotated[str, Path(description="Document key of the location.")],
     ctx: TenantContext = Depends(get_current_tenant),
     service: GardenResourceService = Depends(get_garden_resource_service),
+    knowledge: ISoilHazardKnowledgeSource = Depends(get_soil_hazard_knowledge_source),
 ) -> BedSummaryResponse:
     """The head data of the bed view: area, type, status, soil, sun, plants, tasks, last care (GP-API-012).
 
@@ -355,6 +416,10 @@ def get_location_summary(
     `tent_hints` (W-016.6, V-23) are hints of a tent or shelf level with two or more plants - never an error:
     `tent.photoperiod_conflict` when their current phases ask for different photoperiods, `tent.photoperiod_unknown`
     when a phase names none, `tent.photoperiod_data_error` when a short-day plant's flowering profile states a long day.
+    `soil_hazards` (REQ-054 §5.2, #2888) are the bed's confirmed soil hazards with hosts resolved from the knowledge
+    table, as on `GET /locations/{key}`. `soil_hazard_scope` says which soil hazards the location takes (AP-API-012,
+    REQ-053 §11.3a Nr. 5): `all` (a bed), `juglone_only` (an area that is no bed: garden, zone, greenhouse),
+    `container` (a vessel) or `hydroponic` (its own or inherited irrigation system has no soil).
     Answers `Cache-Control: private, no-cache` (REQ-053 §32.6 Pkt. 13): the service worker keeps it offline.
     """
     view = service.get_summary(key, tenant_key=ctx.tenant_key)
@@ -376,6 +441,8 @@ def get_location_summary(
         path_access=view.path_access,
         supports_layout=view.supports_layout,
         tent_hints=[TentHintResponse.from_hint(hint) for hint in view.tent_hints],
+        soil_hazards=soil_hazard_responses(resolve_entries(view.location.soil_hazards, knowledge.get_table())),
+        soil_hazard_scope=view.soil_hazard_scope,
     )
 
 
@@ -420,6 +487,78 @@ async def delete_location(
     references go with it; each photo is deleted unless something else still names it (WP 8.18).
     """
     await service.delete_bed(key, tenant_key=ctx.tenant_key, user_key=ctx.user_key, role=ctx.role)
+
+
+# ── Soil hazards of a bed (REQ-054 §5.2, AP-API-012, #2888 F-20) ─────────────────
+
+
+@router.post(
+    "/{key}/soil-hazards",
+    response_model=LocationSoilHazardsResponse,
+    status_code=201,
+    responses={
+        **FORBIDDEN_RESPONSE,
+        **CONFLICT_RESPONSE,
+        **VALIDATION_RESPONSE,
+        200: {"model": LocationSoilHazardsResponse, "description": "Nothing written (`changed: false`)."},
+    },
+)
+def record_soil_hazard(
+    response: Response,
+    key: Annotated[str, Path(description="Document key of the bed.")],
+    body: SoilHazardCreateRequest,
+    ctx: TenantContext = Depends(require_permission(ResourceType.LOCATION, Action.UPDATE)),
+    service: BedSoilHazardService = Depends(get_bed_soil_hazard_service),
+) -> LocationSoilHazardsResponse:
+    """Record a confirmed soil hazard of the bed (AP-API-012, REQ-054 §5.2) - grower and above.
+
+    Either by hand (`hazard`, `confirmed_at`, `source`) or as the accepted offer after a loss (`plant_key` alone: the
+    confirmed pathogen of that died plant of this bed, dated on the day of the loss; REQ-053 §11.3a Nr. 5). A bed holds
+    each hazard once: a later confirmation replaces the stored one, an earlier one changes nothing - so recording never
+    shortens a hazard. `juglone` stands at every location that is no vessel (an area such as a garden or zone too),
+    every other hazard only at a bed. 422 `soil_hazard.container` (planter, tent, shelf, container group),
+    `soil_hazard.not_a_bed` (a hazard other than `juglone` at an area), `soil_hazard.hydroponic` (no soil - also a
+    location left at `manual` under a hydroponic parent: clean the system instead), `soil_hazard.confirmed_in_future`,
+    `soil_hazard.plant_not_in_bed`, `soil_hazard.loss_not_confirmed` (no soil-borne loss, no listed or no confirmed
+    pathogen, or `juglone`, which is entered by hand only), `soil_hazard.confirmed_too_early` (before 1900). When the
+    bed already carries the hazard confirmed as late or later nothing is written: 200 with `changed: false` instead of
+    201. A bed of another tenant answers 404 like an unknown one.
+    """
+    hazard, confirmed_at, source = body.hazard, body.confirmed_at, body.source
+    if body.plant_key is not None:
+        outcome = service.take_over_loss(key, tenant_key=ctx.tenant_key, plant_key=body.plant_key)
+    elif hazard is not None and confirmed_at is not None and source is not None:
+        outcome = service.record(
+            key, tenant_key=ctx.tenant_key, hazard=hazard, confirmed_at=confirmed_at, source=source
+        )
+    else:  # the request schema refuses this shape already; kept so no caller of the schema can slip past it
+        raise ValidationError("Send hazard, confirmed_at and source, or plant_key alone.")
+    if not outcome.changed:
+        # Nothing was written: 200, not 201, and ``changed: false`` - the client must not report it as recorded.
+        response.status_code = 200
+    return LocationSoilHazardsResponse(
+        location_key=key, changed=outcome.changed, soil_hazards=soil_hazard_responses(outcome.entries)
+    )
+
+
+@router.delete(
+    "/{key}/soil-hazards/{hazard}",
+    status_code=204,
+    responses={**FORBIDDEN_RESPONSE, **CONFLICT_RESPONSE},
+)
+def remove_soil_hazard(
+    key: Annotated[str, Path(description="Document key of the bed.")],
+    hazard: Annotated[SoilHazard, Path(description="Key of the soil hazard to remove.")],
+    ctx: TenantContext = Depends(require_permission(ResourceType.LOCATION, Action.DELETE)),
+    service: BedSoilHazardService = Depends(get_bed_soil_hazard_service),
+) -> None:
+    """Remove a soil hazard from the bed (AP-API-012) - lead only.
+
+    Writes a row of the plan change log (`GET /sites/{key}/plan/audit`: `op` `delete`, `entity` `soil_hazard`, `key`
+    the bed, `summary` the hazard and its confirmation day) in the same transaction. 404 when the bed does not hold
+    that hazard, and for a bed of another tenant like for an unknown one.
+    """
+    service.remove(key, hazard, tenant_key=ctx.tenant_key, user_key=ctx.user_key)
 
 
 # ── Bed photos (REQ-053 GP-FR-051, WP 8.18) ─────────────────────────────────────
@@ -736,10 +875,21 @@ def validate_planting(
     (`adjacent_to`) are checked, otherwise every species standing or planned in the bed. 422
     `reference.not_found` for a species or slot the tenant cannot see.
 
-    **Replant** (`replant_of_plant_key`, REQ-053 §11.3, #2888): a plant of this bed that died this calendar year is no
+    **Replant** (`replant_of_plant_key`, REQ-053 §11.3, #2888): a plant of this bed that died in its season is no
     previous crop for this check. Replanting its family adds `rotation.replant_after_biotic_failure` (`WARNING`,
     cause disease or pest) or `rotation.replant_cause_unknown` (`INFO`, no or unknown cause); an abiotic loss adds
-    nothing. Any other key (another bed's, another tenant's, a harvested plant, an earlier year) is ignored.
+    nothing. Any other key (another bed's, another tenant's, a harvested plant, an earlier season) is ignored.
+    The replaced plant is left out entirely when the replant lies inside its cultivation window (`planted_on` plus the
+    `days_to_maturity` of its cultivar), else - without a cultivar window, or after standing past it - for the year of
+    its loss only; a loss with a cause class follows the class (`rotation.replant_foliar_disease` `INFO`,
+    `rotation.replant_soil_borne` `WARNING`, REQ-053 §11.3a Nr. 3-4).
+
+    **Soil hazards** (REQ-053 §11.3a Nr. 6, GP-FR-193, #2888 F-21): for every soil hazard of the bed whose host the
+    species is, `soil_hazard.pause` (`WARNING` with `hazard_until`), `soil_hazard.no_evidenced_pause` (`WARNING`
+    without a time statement), `soil_hazard.residual` (`INFO`), or for a soft hazard / a host below 3/3
+    `soil_hazard.soft` / `soil_hazard.uncertain_host` (`INFO`). Also on beds whose rotation check is off; never for
+    planters, tents, shelves, container groups or hydroponics; none for a hazard confirmed before
+    `soil_profile.substrate_replaced_on`. Never a blocker (D-09).
     """
     result = service.validate_planting(
         key,

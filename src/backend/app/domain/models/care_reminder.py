@@ -80,6 +80,9 @@ class CareConfirmation(BaseModel):
     watering_log_key: str | None = None
     notes: str | None = None
     interval_at_time: int | None = None
+    #: ``True`` when the watering reminder this confirmation answers had been deferred (F-30): the interval that ends
+    #: here was stretched by the deferral and is left out of the adaptive learning, on every path that confirms.
+    closes_deferred_task: bool = False
     #: The buffered completion of ``task_key`` this confirmation mirrors (REQ-053 WP 9.3); unique per plant, so a
     #: replay of the completion confirms once. ``None`` for every other confirmation.
     completion_client_event_id: str | None = None

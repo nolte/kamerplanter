@@ -116,7 +116,11 @@ class HttpKnowledgeServiceAdapter(IKnowledgeService):
     async def _acquire_client(self) -> httpx.AsyncClient:
         if self._client is not None:
             return self._client
-        return httpx.AsyncClient(base_url=self._base_url, timeout=self._timeout_s)
+        return httpx.AsyncClient(
+            base_url=self._base_url,
+            timeout=self._timeout_s,
+            follow_redirects=False,  # SEC-003: never chase a 3xx to an internal/metadata target
+        )
 
     async def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
         """Issue a request with retry-on-5xx and circuit-breaker bookkeeping.

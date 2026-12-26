@@ -1,5 +1,10 @@
 import client from '@/api/client';
-import type { CredentialStepUp, TenantImport, TenantImportMemberGrant } from '@/api/types';
+import type {
+  CredentialStepUp,
+  TenantImport,
+  TenantImportListEntry,
+  TenantImportStartRequest,
+} from '@/api/types';
 
 /**
  * Importing a tenant archive as a **new** tenant (REQ-056 §8.4, #2138) — platform admin only,
@@ -9,19 +14,15 @@ import type { CredentialStepUp, TenantImport, TenantImportMemberGrant } from '@/
 const BASE = '/admin/platform/tenant-imports';
 
 /**
- * How long the upload may take before the browser gives up. The server verifies the whole archive
- * before it answers (checksums, ownership of every row, catalogue entries, quotas), so a large
- * archive needs minutes, not the seconds a JSON request needs.
+ * How long the upload may take before the browser gives up. The server no longer opens the archive
+ * before it answers (REQ-056 §8.4 v1.9), but a large archive of up to ~500 MiB still needs minutes
+ * to upload and to be stored, not the seconds a JSON request needs.
  */
 export const TENANT_IMPORT_UPLOAD_TIMEOUT_MS = 15 * 60 * 1000;
 
 export interface TenantImportRequestInput {
   /** The archive as exported (`kamerplanter-tenant-export/1`, a ZIP file). */
   archive: File;
-  /** Archive user key → the account and role the admin confirms; empty = no member is carried over. */
-  memberMapping: Readonly<Record<string, TenantImportMemberGrant>>;
-  /** Plan of the new tenant; omitted = the installation's default plan. */
-  planKey?: string;
   /** The admin's own step-up for `tenant_import`, bound to `archive:<first 32 hex of the SHA-256>`. */
   stepUp: CredentialStepUp;
   /** Upload progress in percent (0–100), when the browser can tell the total. */
@@ -29,27 +30,22 @@ export interface TenantImportRequestInput {
 }
 
 /**
- * Upload an archive and request its import — `202 Accepted` with the pending record.
+ * Upload an archive for its pre-check — `202 Accepted` with the `pending` record (F-17).
  *
- * The server checks the step-up first, then verifies the archive completely before anything is
- * written: `422` with an `IMPORT_*` code (`details` lists the offending entries), `422
- * MEMBER_LIMIT_REACHED`, `409 STORAGE_QUOTA_EXCEEDED` / `PHOTO_QUOTA_EXCEEDED` for the target plan,
- * `413` above the upload ceiling and `429` past `RATE_LIMIT_TENANT_IMPORT`. Only supplied fields
- * are sent.
+ * The server decides only what needs no archive (REQ-056 §8.4 v1.9): `403` without the platform-admin
+ * role, `413` above the upload ceiling, `401`/`429 STEP_UP_LOCKED` for the step-up and `429` past
+ * `RATE_LIMIT_TENANT_IMPORT`. The step-up counts as the uploader's own confirmation of this archive
+ * for one hour. No garden is founded: the background pre-check reads the archive and leaves the
+ * record `awaiting_start` with its preview (or `failed` with `failure_reason`). Mapping and plan are
+ * no longer part of the upload — they go with {@link startTenantImport}.
  */
 export async function requestTenantImport({
   archive,
-  memberMapping,
-  planKey,
   stepUp,
   onUploadProgress,
 }: TenantImportRequestInput): Promise<TenantImport> {
   const form = new FormData();
   form.append('archive', archive, archive.name);
-  if (Object.keys(memberMapping).length > 0) {
-    form.append('member_mapping', JSON.stringify(memberMapping));
-  }
-  if (planKey) form.append('plan_key', planKey);
   if (stepUp.current_password !== undefined)
     form.append('current_password', stepUp.current_password);
   if (stepUp.step_up_code !== undefined) form.append('step_up_code', stepUp.step_up_code);
@@ -68,8 +64,58 @@ export async function requestTenantImport({
   return data;
 }
 
+/**
+ * Confirm the record's archive with the admin's own step-up (F-17 acceptance-3) — no file, no
+ * mapping. The step-up `tenant_import` is bound to the record's `step_up_target`; the answer is the
+ * record with the member names and `confirmed_until` (one hour, for this admin only). `401`/`429`
+ * refuse the step-up, `409 IMPORT_NOT_STARTABLE` a record that no longer waits.
+ */
+export async function confirmTenantImport(
+  importKey: string,
+  stepUp: CredentialStepUp,
+): Promise<TenantImport> {
+  const { data } = await client.post<TenantImport>(
+    `${BASE}/${encodeURIComponent(importKey)}/confirm`,
+    stepUp,
+  );
+  return data;
+}
+
+/**
+ * Start a pre-checked import with the mapping and the plan the admin confirms — `202` with the
+ * `queued` record (F-17). Refused synchronously, founding nothing and leaving the record startable:
+ * `401 IMPORT_CONFIRMATION_REQUIRED` (no own confirmation ≤ 1 h — confirm, then start again),
+ * `409 IMPORT_NOT_STARTABLE`, `422 IMPORT_MEMBER_NOT_FOUND` (`details[].reason` = the archive keys
+ * of the refused rows), `422 VALIDATION_ERROR` (unknown plan), `422 MEMBER_LIMIT_REACHED`.
+ */
+export async function startTenantImport(
+  importKey: string,
+  body: TenantImportStartRequest,
+): Promise<TenantImport> {
+  const { data } = await client.post<TenantImport>(
+    `${BASE}/${encodeURIComponent(importKey)}/start`,
+    body,
+  );
+  return data;
+}
+
 /** The import's state and, once it ran, its report (counts per collection) — `404` for an unknown key. */
 export async function getTenantImport(importKey: string): Promise<TenantImport> {
   const { data } = await client.get<TenantImport>(`${BASE}/${encodeURIComponent(importKey)}`);
+  return data;
+}
+
+/** Entries per page of the import list. */
+export const TENANT_IMPORT_LIST_PAGE_SIZE = 50;
+
+/**
+ * Every pre-check and import, newest upload first (F-33) — one page (`offset`/`limit`, at most
+ * 200). Never a member name. A page shorter than `limit` is the last one.
+ */
+export async function listTenantImports(
+  offset = 0,
+  limit = TENANT_IMPORT_LIST_PAGE_SIZE,
+): Promise<TenantImportListEntry[]> {
+  const { data } = await client.get<TenantImportListEntry[]>(BASE, { params: { offset, limit } });
   return data;
 }

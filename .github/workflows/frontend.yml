@@ -46,6 +46,10 @@ on:
       # Read by the vitest run through src/frontend/src/test/gardenPlanVectors.ts
       # (measured, lane-inputs run 41237292582).
       - 'spec/e2e-testcases/fixtures/garden-plan-vectors.json'
+      # Read by src/test/guards/navLevelsMatchReq021.test.ts (#3276).
+      - 'spec/req/REQ-021_UI-Erfahrungsstufen.md'
+      # Read by src/test/guards/moduleCatalogMatchesReq042.test.ts (#3318).
+      - 'spec/req/REQ-042_Modulare-Feature-Sichtbarkeit.md'
       - 'src/backend/app/common/cache_control.py'
       - 'helm/kamerplanter/values.yaml'
   pull_request:
@@ -103,6 +107,11 @@ jobs:
               # lint-test-build reads them (measured, lane-inputs run 41237292582).
               # Without this a vector-only change skipped the required lint-test-build context.
               - 'spec/e2e-testcases/fixtures/garden-plan-vectors.json'
+              # The navigation-level guard reads REQ-021 §3.3 (#3276).
+              - 'spec/req/REQ-021_UI-Erfahrungsstufen.md'
+              # The module-catalog guard reads REQ-042 §1.3 (#3318). Without this a
+              # spec-only change skipped the guard and reported green.
+              - 'spec/req/REQ-042_Modulare-Feature-Sichtbarkeit.md'
               # The PWA tests hold the service worker against the backend's cache headers and the
               # chart's values: src/test/guards/swCacheAllowlist.test.ts and src/test/pwa/killSwitch.test.ts
               # read both (measured, lane-inputs run 44206055804).
@@ -158,7 +167,7 @@ jobs:
 
       - name: Setup Node.js 25
         if: env.RUN_FRONTEND == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: src/frontend/.tool-versions
           cache: npm
@@ -270,7 +279,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: src/frontend/.tool-versions
           cache: npm
@@ -329,7 +338,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: src/frontend/.tool-versions
           cache: npm
@@ -387,7 +396,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: src/frontend/.tool-versions
           cache: npm
@@ -447,7 +456,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: src/frontend/.tool-versions
           cache: npm
@@ -459,7 +468,7 @@ jobs:
       - name: Install the gate's own dependency
         if: ${{ !cancelled() }}
         working-directory: .
-        run: python3 -m pip install --user 'PyYAML==6.0.3'
+        run: python3 -m pip install --user 'PyYAML==6.0.5'
 
       - name: Audit shipped dependencies
         if: ${{ !cancelled() }}
@@ -498,7 +507,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: src/frontend/.tool-versions
           cache: npm
@@ -506,6 +515,6 @@ jobs:
       - run: npm ci
       - name: Install the gate's own dependency
         working-directory: .
-        run: python3 -m pip install --user 'PyYAML==6.0.3'
+        run: python3 -m pip install --user 'PyYAML==6.0.5'
       - name: Audit the full dependency tree
         run: python3 ../../scripts/security/npm_audit_gate.py

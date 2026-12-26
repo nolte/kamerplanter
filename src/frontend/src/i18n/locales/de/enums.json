@@ -272,6 +272,21 @@
       "stem": "Stängel/Trieb",
       "whole_plant": "Ganze Pflanze"
     },
+    "kcPlantType": {
+      "vegetable_leafy": "Blatt- und Kleingemüse",
+      "vegetable_fruit": "Fruchtgemüse (Nachtschattengewächse)",
+      "vegetable_root": "Wurzel- und Knollengemüse",
+      "herb": "Kräuter",
+      "cannabis": "Cannabis",
+      "berry": "Beerenstrauch",
+      "shrub": "Strauch",
+      "tree": "Obstbaum",
+      "lawn": "Rasen",
+      "green_manure": "Gründüngung",
+      "cucurbits": "Kürbisgewächse",
+      "legumes": "Hülsenfrüchte",
+      "strawberry": "Erdbeere"
+    },
     "climacteric": {
       "climacteric": "Klimakterisch (nachreifend)",
       "non_climacteric": "Nicht-klimakterisch",
@@ -375,6 +390,11 @@
       "inherit": "Vom Standort erben",
       "exposed": "Außenbereich – frostexponiert",
       "protected": "Innen – geschützt"
+    },
+    "rainExposure": {
+      "inherit": "Vorgabe des Standorttyps",
+      "counts": "Ja – Regen zählt",
+      "not_counted": "Nein – Regen zählt nicht"
     },
     "irrigationSystem": {
       "manual": "Manuell",
@@ -936,10 +956,13 @@
     "tenantImportStatus": {
       "pending": "Angefordert",
       "validating": "Wird geprüft",
+      "awaiting_start": "Wartet auf Start",
+      "queued": "Gestartet",
       "running": "Wird importiert",
       "completed": "Abgeschlossen",
       "failed": "Gescheitert",
-      "cleanup_pending": "Aufräumen ausstehend"
+      "cleanup_pending": "Aufräumen ausstehend",
+      "expired": "Abgelaufen"
     },
     "invitationType": {
       "email": "E-Mail",
@@ -1049,6 +1072,7 @@
       "waterlogging": "Staunässe",
       "neglect": "Vernachlässigung",
       "mechanical": "Mechanischer Schaden",
+      "bolting": "Schossen",
       "unknown": "Unbekannt"
     },
     "weatherSource": {
@@ -1066,14 +1090,35 @@
       "weather_entity": "Eine Wetter-Entität",
       "sensor_mapping": "Einzelne Sensoren"
     },
+    "etMethod": {
+      "fao56_penman_monteith": "Penman-Monteith",
+      "hargreaves": "Hargreaves"
+    },
+    "etQuality": {
+      "high": "Qualität hoch",
+      "medium": "Qualität mittel",
+      "low": "Qualität niedrig"
+    },
+    "etQualityHint": {
+      "high": "Berechnet mit Temperatur, Luftfeuchte, Wind und Sonneneinstrahlung.",
+      "medium": "Geschätzt, weil nicht alle Wetterwerte vorliegen.",
+      "low": "Grobe Schätzung: Für diesen Tag fehlt eine vollständige Vorhersage."
+    },
+    "waterBalanceFallbackReason": {
+      "vessel": "Hier siehst du nur den heutigen Tag: Für Kübel, Töpfe und Zelte führt Kamerplanter keinen Wasserspeicher. Speicherstand und Folgetage gibt es deshalb nicht.",
+      "soilless": "Hier siehst du nur den heutigen Tag: Bei erdloser Kultur speichert kein Boden das Wasser. Speicherstand und Folgetage gibt es deshalb nicht.",
+      "no_capacity": "Hier siehst du nur den heutigen Tag: Es ist nicht bekannt, wie viel Wasser der Boden speichert. Trage am Bereich eine Bodenart ein oder lass die Leitung am Standort einen Standardwert setzen, dann erscheinen Speicherstand und Folgetage."
+    },
     "weatherDataKind": {
       "forecast": "Vorhersage",
-      "observed": "Ist-Wert",
+      "observed": "Gemessen",
+      "current": "Ist-Wert",
       "reanalysis": "Reanalyse"
     },
     "weatherDataKindHint": {
-      "forecast": "Vorhersage – ein berechneter Erwartungswert für ein zukünftiges Datum, noch keine Messung.",
-      "observed": "Ist-Wert – ein tatsächlich gemessener Wert (z. B. von einem Home-Assistant-Sensor), kein berechneter Schätzwert.",
+      "forecast": "Vorhersage – eine berechnete Erwartung, keine Messung.",
+      "observed": "Gemessen – ein tatsächlich gemessener Wert (z. B. von einem Home-Assistant-Sensor), kein berechneter Schätzwert.",
+      "current": "Ist-Wert – der aktuell gemessene Wert (z. B. von einem Home-Assistant-Sensor), kein berechneter Schätzwert.",
       "reanalysis": "Reanalyse – historische, aus Modellen abgeleitete Wetterdaten der Vergangenheit, keine Live-Messung und keine Vorhersage."
     },
     "benefitReason": {
@@ -1349,6 +1394,36 @@
       "phase_requirement_profile": "Phasenprofil",
       "species_watering_guide": "Gießempfehlung der Art",
       "container_substrate_calculation": "Topf und Substrat"
+    },
+    "timeOfDay": {
+      "morning": "Morgens",
+      "afternoon": "Nachmittags",
+      "evening": "Abends",
+      "lights_off": "Nach Licht-aus"
+    },
+    "failureCauseClass": {
+      "abiotic": "Abiotisch (Wetter, Wasser, Pflege)",
+      "pest_foliar": "Schädling an Blatt oder Spross",
+      "pest_soil": "Bodenschädling",
+      "disease_soil": "Bodenbürtige Krankheit",
+      "disease_foliar": "Blattkrankheit",
+      "mechanical": "Mechanischer Schaden",
+      "unknown": "Unbekannt"
+    },
+    "soilHazard": {
+      "clubroot": "Kohlhernie",
+      "cyst_nematode": "Zystennematoden",
+      "root_knot_nematode": "Wurzelgallennematoden",
+      "white_rot": "Mehlkrankheit (Weißfäule an Zwiebeln)",
+      "pea_root_rot": "Erbsen-Fußkrankheit",
+      "sclerotinia": "Sklerotinia-Fäule",
+      "verticillium": "Verticillium-Welke",
+      "juglone": "Juglon (Walnuss)"
+    },
+    "pathogenConfirmationSource": {
+      "lab_test": "Laborbefund",
+      "advisory_service": "Pflanzenschutz-Beratung",
+      "clear_symptoms": "Eindeutiges Schadbild"
     }
   }
 }

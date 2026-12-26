@@ -483,7 +483,7 @@ class TestBatch:
         service, tasks, completion, *_ = world
         tasks.store["t1"] = tasks.store["t1"].model_copy(update={"recurrence_rule": "FREQ=DAILY"})
 
-        def boom(_task):
+        def boom(_task, *, tenant_key):
             raise RuntimeError("spawn failed")
 
         service._create_next_recurring_task = boom  # noqa: SLF001 — the follow-up under test
@@ -581,6 +581,18 @@ class TestUndo:
         assert (write.event_key, write.void_reason, write.voided_by) == ("ce_1", "undo", USER)
         assert write.task_patch["status"] == "pending"
         assert write.task_patch["completed_at"] is None
+
+    def test_completing_again_after_the_undo_spawns_no_second_occurrence(self, world):
+        # #3367: the undo writes its own patch; without ``reopened_at`` in it the second completion would spawn again.
+        service, tasks, *_ = world
+        tasks.store["t1"] = tasks.store["t1"].model_copy(update={"recurrence_rule": "FREQ=DAILY"})
+        complete(service, "t1")
+        assert len(tasks.created) == 1  # positive control: the first completion spawns
+
+        service.reopen_task("t1", tenant_key=TENANT, undo=True, actor=GROWER)
+        complete(service, "t1")
+
+        assert [task.parent_recurring_task_key for task in tasks.created] == ["t1"]
 
     def test_another_grower_cannot_undo_someone_elses_line(self, completed):
         service, tasks, completion = completed

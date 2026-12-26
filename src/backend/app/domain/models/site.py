@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import AllowInfNan, BaseModel, Field, field_validator, model_validator
 
+from app.common.datetimes import today_utc
 from app.common.enums import (
     INDOOR_PLAN_SITE_TYPES,
     AccessSide,
@@ -36,6 +37,7 @@ from app.domain.calculators.geometry_calculator import BoundingBox, area_m2, bou
 from app.domain.calculators.orientation_calculator import derived_orientation, orientation_from_aspect
 from app.domain.calculators.reach_calculator import PATH_ACCESS_MAX_DISTANCE_M, REACH_BOTH_SIDES_M, REACH_ONE_SIDE_M
 from app.domain.calculators.window_orientation import DEFAULT_WINDOW_SUGGESTION_RADIUS_M
+from app.domain.models.bed_soil_hazard import MAX_BED_SOIL_HAZARDS, BedSoilHazard
 from app.domain.models.geometry import (
     AREA_KINDS,
     FULL_TURN_DEG,
@@ -78,6 +80,10 @@ MAX_ADJACENCY_FACTOR = 10.0
 #: default is that same assumption, written down once more because the migration
 #: support module must not be imported by a domain model.
 DEFAULT_PITCH_M = 0.30
+#: Allowed range of ``Site.soil_water_capacity_default_mm_per_dm`` in mm per dm (REQ-037 v1.6 §3.1; review 3002
+#: §7 Nr. 12). A bound of the input, not a value: the field has no preset.
+MIN_SOIL_WATER_CAPACITY_MM_PER_DM = 1.0
+MAX_SOIL_WATER_CAPACITY_MM_PER_DM = 30.0
 #: Geometry kinds a site boundary may take (REQ-053 §9.5: rect, polygon).
 BOUNDARY_KINDS: frozenset[GeometryKind] = frozenset({GeometryKind.RECT, GeometryKind.POLYGON})
 #: Geometry kind each slot role requires (REQ-053 §20.5): a position is a point, a row a
@@ -301,6 +307,10 @@ class SoilProfile(BaseModel):
     hand_values: dict[AnalysisField, SoilHandValue] | None = None
     #: A substrate change resets the crop-rotation history: plantings before this day do not count (GP-FR-131).
     rotation_reset_at: date | None = None
+    #: The day the bed's substrate was renewed (REQ-053 §11.3a Nr. 7, #2888 F-21): a soil hazard confirmed before
+    #: this day no longer warns, and the soil-borne residual hint of a loss before it is lifted. As stated by the
+    #: grower; never derived, and never after today (UTC).
+    substrate_replaced_on: date | None = None
     notes: str | None = Field(default=None, max_length=4000)
 
     @field_validator("conditions")
@@ -308,6 +318,14 @@ class SoilProfile(BaseModel):
     def validate_conditions_unique(cls, value: list[SoilConditionFlag]) -> list[SoilConditionFlag]:
         if len(set(value)) != len(value):
             raise ValueError("conditions must not repeat a flag")
+        return value
+
+    @field_validator("substrate_replaced_on")
+    @classmethod
+    def _substrate_not_renewed_in_the_future(cls, value: date | None) -> date | None:
+        """A renewal after today would lift every soil hazard in advance."""
+        if value is not None and value > today_utc():
+            raise ValueError("substrate_replaced_on cannot lie after today")
         return value
 
     @model_validator(mode="after")
@@ -651,6 +669,10 @@ class Location(BaseModel):
     #: type (current behaviour, no backfill); ``True`` forces the location to be
     #: treated as frost-exposed; ``False`` forces it as protected/indoor.
     frost_exposed: bool | None = None
+    #: Rain exposure override (REQ-037 v1.6 §3.1, F-29): ``None`` = the default of the site type (open land
+    #: counts, greenhouse and balcony do not); ``True`` / ``False`` force it, e.g. a cold frame on open land or an
+    #: open balcony. Lead only (REQ-037 Autorisierung).
+    rain_exposed: bool | None = None
     # ── Garden plan (REQ-053 §20.3, §10.1) ──
     description: str | None = Field(default=None, max_length=1000)
     #: A stable, user-editable identifier such as an allotment parcel number (GP-FR-176, #2759): the parcel list's
@@ -702,10 +724,23 @@ class Location(BaseModel):
     )
     #: The photo shown for the bed; one of ``photo_refs`` or ``None`` (cleared when that photo is removed).
     cover_photo_ref: str | None = Field(default=None, min_length=1, max_length=MAX_PHOTO_REF_LENGTH)
+    #: Confirmed persistent soil hazards of the bed (REQ-054 §5.2, #2888 F-20): one entry per hazard key, hosts and
+    #: durations resolve from the knowledge table at read time. Written only by ``BedSoilHazardService`` and the plan
+    #: import; an edit body never carries it. Empty on every legacy document.
+    soil_hazards: list[BedSoilHazard] = Field(default_factory=list, max_length=MAX_BED_SOIL_HAZARDS)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
     model_config = {"populate_by_name": True}
+
+    @field_validator("soil_hazards")
+    @classmethod
+    def _one_entry_per_hazard(cls, value: list[BedSoilHazard]) -> list[BedSoilHazard]:
+        """A bed records each hazard once; a newer confirmation replaces the entry instead of adding one."""
+        hazards = [entry.hazard for entry in value]
+        if len(set(hazards)) != len(hazards):
+            raise ValueError("soil_hazards must not list a hazard twice.")
+        return value
 
     @model_validator(mode="after")
     def validate_photos(self) -> Self:
@@ -822,6 +857,11 @@ class Site(BaseModel):
     reach_thresholds: ReachThresholds | None = None
     #: GP-FR-181 (WP 10.7) - ``None`` = the 1.5 m default.
     window_thresholds: WindowThresholds | None = None
+    #: Usable field capacity in mm per dm of root zone for every bed of the site whose substrate and soil texture
+    #: give no value (REQ-037 v1.6 §3.1, F-29). **No preset** — empty until the lead sets it; 1 to 30.
+    soil_water_capacity_default_mm_per_dm: float | None = Field(
+        default=None, ge=MIN_SOIL_WATER_CAPACITY_MM_PER_DM, le=MAX_SOIL_WATER_CAPACITY_MM_PER_DM, allow_inf_nan=False
+    )
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

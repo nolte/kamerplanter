@@ -73,16 +73,22 @@ async def lifespan(app: FastAPI):
     install_access_log_redaction()
 
     # Fail-fast on default/missing secrets before touching any dependency (AP-4,
-    # INF-S4). Skipped in debug mode for local development / tests.
-    if not settings.debug:
-        insecure = check_insecure_config()
-        if insecure:
-            logger.critical("insecure_defaults", fields=insecure)
-            raise SystemExit(
-                "FATAL: Default or missing secrets detected for: "
-                f"{', '.join(insecure)}. Set proper values via environment "
-                "variables before running in production."
-            )
+    # INF-S4). Only ALLOW_INSECURE_DEFAULTS (dev and CI) lets the start go on, and
+    # then says so (#3239).
+    insecure = check_insecure_config()
+    if insecure and settings.allow_insecure_defaults:
+        logger.warning(
+            "insecure_defaults_allowed",
+            fields=insecure,
+            detail="ALLOW_INSECURE_DEFAULTS is set: starting on default or missing secrets; dev and CI only",
+        )
+    elif insecure:
+        logger.critical("insecure_defaults", fields=insecure)
+        raise SystemExit(
+            "FATAL: Default or missing secrets detected for: "
+            f"{', '.join(insecure)}. Set proper values via environment "
+            "variables (ALLOW_INSECURE_DEFAULTS=true is for development and CI only)."
+        )
 
     # Connect to VectorDB
     _vec_conn = VectorDbConnection(

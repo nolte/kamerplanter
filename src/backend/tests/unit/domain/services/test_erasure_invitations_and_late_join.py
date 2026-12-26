@@ -371,7 +371,13 @@ class Tenants:
             erasure_repo=self.erasure_requests,  # type: ignore[arg-type]
         )
 
-        def _run(record: TenantErasureRecord, now: datetime, *, raise_on_failure: bool) -> TenantErasureRecord:
+        def _run(
+            record: TenantErasureRecord,
+            now: datetime,
+            *,
+            raise_on_failure: bool,
+            stop_on: tuple[type[BaseException], ...] = (),
+        ) -> TenantErasureRecord:
             self.runs.append(record.tenant_key)
             record.status = "completed"
             return record

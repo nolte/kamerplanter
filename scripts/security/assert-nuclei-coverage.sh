@@ -196,7 +196,7 @@ if [[ "$scan_ran" == true ]]; then
   incidental_count=0
   while IFS= read -r dropped; do
     [[ -z "$dropped" ]] && continue
-    if printf '%s' "$configured_authorities" | grep -Fxq "$(normalise_authority "$dropped")"; then
+    if grep -Fxq "$(normalise_authority "$dropped")" <<<"$configured_authorities"; then
       unresponsive+="$dropped"$'\n'
     else
       incidental_count=$((incidental_count + 1))

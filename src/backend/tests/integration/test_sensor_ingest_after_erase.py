@@ -190,7 +190,7 @@ class World:
             membership_engine=MagicMock(),
             invitation_engine=MagicMock(),
             observation_repo=self.obs_repo,
-        )._purge_tenant_readings(self.tenant)
+        )._purge_tenant_readings(self.tenant, abandoned_import=False)
 
     # -- what is left ---------------------------------------------------------
 

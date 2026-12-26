@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 from pydantic import BaseModel, Field
 
+from app.domain.engines.season_state_engine import is_calendar_winter
 from app.domain.models.care_reminder import CareProfile
 
 
@@ -84,9 +85,6 @@ class WateringForecastEngine:
                     break
 
         base = phase_base or profile.watering_interval_learned or profile.watering_interval_days
-        month = ref_date.month
-
-        is_winter = month in (6, 7, 8) if hemisphere == "south" else month in (12, 1, 2)
-        if is_winter:
+        if is_calendar_winter(ref_date.month, hemisphere):
             return max(1, int(base * profile.winter_watering_multiplier))
         return base

@@ -202,6 +202,37 @@ A location's frost exposure determines both whether plants at that location rece
 !!! tip "Undoing an override at any time"
     When editing a location, you can switch freely between all three options at any time — including back to **"Inherit from site"**. This removes the override entirely; the location then automatically follows the parent site type's classification again.
 
+### Setting soil water and rain {#setting-soil-water-and-rain}
+
+Kamerplanter calculates the watering demand of outdoor beds with a soil-water store (see [Watering Log: Soil-Water Balance](watering-log.md#soil-water-balance)). Two settings control this, and **only the lead** can change them. All other members see them read-only.
+
+- **Soil water-holding capacity (default)** in the site form (when creating and on the detail page): the usable amount of water the soil keeps available to plants per decimetre of root depth, between 1 and 30 mm per dm. The value applies to all beds of the site for which neither substrate nor soil texture gives a value. There is **no preset**; without a value, Kamerplanter calculates the daily balance without a soil store there. You can clear the value again at any time.
+- **Rain counts here** in a location's form: whether measured and forecast rain lowers the watering demand of this location. The default follows the site type: rain counts outdoors, not in a greenhouse or on a balcony. The form shows you this default. If you choose **No – rain does not count**, rain does not count at this location, for example for a cold frame outdoors; if you choose **Yes – rain counts**, it does, for example for an open balcony without a roof. If you choose **Site type default** again, the override is removed.
+
+!!! tip "Cold frame outdoors"
+    A cold frame at an outdoor site has rain credited until the lead sets **Rain counts here** at this location to **No – rain does not count**.
+
+### Reading the Water Balance {#reading-the-water-balance}
+
+On the detail page of an outdoor, greenhouse or balcony site, the **Water balance** section shows you why Kamerplanter advises watering or not. Every member of your garden can see it. For each planting run you find one card per day: <!-- REQ-037 -->
+
+| Value | Meaning |
+|--------|-----------|
+| **Net irrigation demand** | The amount of water that is missing, in mm and in litres for the area of the location. 0 means: no watering needed today. |
+| **Precipitation** | The amount of rain of the day. **Measured** marks a measured value, **Forecast** means expected by the weather service. **not credited** appears where rain does not count, for example under glass or a roof. |
+| **Water store at the end of the day** | How much water the soil still holds at the end of the day and how much it can hold. |
+| **Evapotranspiration (ET₀)** and **Crop demand (ETc)** | What weather and plant use up on that day. The section explains both values under **What do the values mean?**. |
+| **Calculation** | The calculation method and its quality. The quality is lower when weather values are missing. |
+
+- **Today and the next days:** If Kamerplanter knows the storage capacity of the soil, you see the following days of the [look-ahead](watering-log.md#soil-water-balance) beside today.
+- **Today only:** For containers, pots, tents, soilless culture and locations without a known storage capacity there is no store level and there are no following days. The section tells you the reason and shows the rain of yesterday and today separately. For yesterday, only a measured value appears.
+- **Completed runs** are shown with the button below the current runs.
+
+**When measurement and forecast are far apart:** If the measured and the forecast rain of yesterday differ by at least 10 mm, the section shows a notice with both values. It also says when the forecast was last fetched, in the local time of the site. This last state is compared, not the forecast of the morning. Kamerplanter changes neither value; if in doubt, check your [rain gauge](weather-sources.md#rain-gauge-beside-the-forecast).
+
+!!! tip "The section is empty?"
+    The balance is computed after every weather fetch and in the morning at the latest. It needs GPS coordinates at the site, weather data and at least one planting run at a location of the site. The section stays empty until the first computation of the day.
+
 ### Adding a Slot Within a Location
 
 1. Open a location by clicking its name in the tree.
@@ -305,7 +336,7 @@ The active tab is part of the address (e.g. `#plan` or `#soil`), so you can shar
 | Care | Open and overdue tasks of the bed and its plants, completing them, suggestions and the care log (see [Care on the bed](#care-on-the-bed)). |
 | Planting | Planned and standing plants of the bed, the **Plant** and **Clear bed** buttons and the actions on a plant (see [Planting a bed](#planting-a-bed) and [Clearing a bed](#clearing-a-bed)). |
 | History | A timeline of what stood in the bed in earlier years, and the list of all care entries and plantings (see [History of the bed](#history-of-the-bed)). |
-| Soil | The bed's soil profile and soil analyses (see [Maintaining the soil profile](#maintaining-the-soil-profile) and [Recording soil analyses](#recording-soil-analyses)). |
+| Soil | The bed's soil profile, soil hazards and soil analyses (see [Maintaining the soil profile](#maintaining-the-soil-profile), [Soil hazards of a bed](#soil-hazards-of-a-bed) and [Recording soil analyses](#recording-soil-analyses)). |
 | Photos | The bed's photos with its cover photo (see [Photos of the bed](#photos-of-the-bed)). |
 | Details | The previous location page, unchanged. |
 
@@ -382,7 +413,7 @@ Every field is optional, so you can tap **Complete** without entering anything. 
 
 **Organic soil amendment in the feeding balance.** When you apply compost, manure or horn shavings, Kamerplanter counts it as feeding the plants in the bed: it creates an entry in their feeding log, whether you complete a task or record the dose with **Log care**. Other materials such as sand or perlite write no such entry. If you undo or void the care entry, the dose also leaves the feeding balance. Kamerplanter refuses a dose on a bed with more than 200 plants; record it per part of the bed then. <!-- REQ-053 W-007, §12.1 -->
 
-**Undo.** After every action a message with **Undo** stays for eight seconds. It reopens the task and takes the log entry back. As the author you can do this for ten minutes; the "lead" role can do it at any time.
+**Undo.** After every action a message with **Undo** stays for eight seconds. It reopens the task and takes the log entry back. As the author you can do this for ten minutes; the "lead" role can do it at any time. For a recurring task the follow-up task that was already created stays; completing the task again afterwards creates no second one.
 
 **New task.** **New task** creates a task for the bed. If you choose **Every plant in the bed**, each plant standing there gets its own task and the task for the whole bed is dropped. The categories on offer follow the bed: flushing, EC check and pH adjustment exist only for beds with a substrate, hilling, tillage and liming not for pure substrate beds, ventilating only in a greenhouse, cold frame or tent.
 
@@ -500,6 +531,51 @@ A permanent crop cannot have the check switched on. If you try, Kamerplanter ref
 In the **Soil** tab you record: filling, soil type (with a finger test as help if you are unsure of the type), drainage, site moisture, conditions, as well as pH, EC (electrical conductivity) and humus content. If you optionally pick a [substrate](#managing-substrates), Kamerplanter pre-fills its pH and EC. The drainage also appears in the bed overview once you have recorded it. As a viewer (role "viewer") you see the profile read-only.
 
 If you enter an EC, you also choose the **EC method** (saturated paste, 1:2 or 1:5 extract, probe or "Method unknown") - an EC value cannot be read without its method, and the form does not save it without one. Only fill in the **Target pH (CaCl₂)** if your lab states it; Kamerplanter does not derive a target pH from the soil texture.
+
+**Substrate renewed on:** if you replaced the soil of the bed (not just topped it up), enter the day here. It cannot lie in the future. Soil hazards confirmed before this day no longer warn when you plant, and the warning after a soil-borne loss before this day is gone too - the pathogen left with the old soil. **Juglone** is never lifted by the date: the walnut tree keeps releasing it into the new soil through its roots and leaves. Whoever sets, changes or clears the date is recorded in the garden plan's change log with the old and the new date. A raised bed on grown soil whose soil you did not renew keeps its soil hazards. <!-- REQ-053 §11.3a Nr. 7 -->
+
+### Soil hazards of a bed {#soil-hazards-of-a-bed}
+
+Some pathogens stay in the soil for years, whatever grows in the bed right now - clubroot, cyst nematodes or Verticillium wilt, for example. Once such an infestation is confirmed, you record it in the **Soil** tab under **Soil hazards**. <!-- REQ-054 §5.2, AP-API-012 -->
+
+For each soil hazard you see:
+
+- the **pathogen** with its scientific name,
+- the **endangered plants** as family, genus or species. Each one says how well it is backed: **evidenced** means three independent sources agree; **insufficient evidence**, **contradictory** and **no evidence** are shown for your information. The list comes from the soil-hazard knowledge table and is always current - when a value is re-researched, it also applies to entries you made earlier,
+- the plants **named as not affected**, also with their evidence. A weakly backed entry there is no all-clear,
+- the **confirmation date** and **how** the infestation was confirmed: **Lab test**, **Plant protection advice** or **Unmistakable symptoms**. Kamerplanter does not store who confirmed it.
+
+**Recording** is open from the role "grower": **Record soil hazard** asks for the hazard, the date and how it was confirmed. The date lies between 1900 and today. For **juglone** (walnut), use the felling date of a felled tree, and for a standing tree the day you noticed it. You always record juglone here by hand, because the walnut tree is no pathogen of a plant. If you record a hazard the bed already has, the later confirmation counts. An earlier or the same date changes nothing, and Kamerplanter tells you so; a date entered too late is corrected by the lead, who removes the soil hazard and records it again.
+
+**Removing** is for the lead only (role "lead"), with the bin icon at the soil hazard. Only remove a soil hazard if the infestation is gone or was recorded by mistake. The removal then stands in the garden plan's change log: who removed the soil hazard, when, at which bed, which hazard and with which confirmation date. The log belongs to the garden and is deleted after one year. <!-- REQ-053 §11.3a Nr. 5, §20.13 SR-011 -->
+
+!!! warning "Not yet implemented"
+    The app will offer a view of the change log later; the entries are written already. <!-- REQ-053 GP-API-008 -->
+
+**Planters, tents, shelves and container groups** have no soil hazards - there you replace the substrate. A **hydroponic** location (irrigation "Hydro", "NFT" or "Ebb & Flow") has no soil either. In both cases the tab does not offer recording and tells you why.
+
+**Hydroponics from the parent location:** if a location's irrigation is "Manual" - the value every location is created with - the irrigation of the nearest parent location with another value applies. A shelf or tent in a hydroponic room therefore counts as hydroponic even if you set nothing on it: after a soil-borne loss you get the hint to clean the system, and there are no soil hazards there. A **bed** in such a room - a greenhouse bed in a greenhouse with an NFT channel, say - stays a soil bed as long as its own irrigation is "Manual": its own soil hazards apply and you can record them; the planting dialog there also checks the soil hazards of the areas above it, such as the juglone of a garden the greenhouse stands in. Only when you set the bed itself to "Hydro", "NFT" or "Ebb & Flow" does it carry no soil hazards. <!-- REQ-053 §11.3a Nr. 5 -->
+
+### Juglone on an area {#juglone-on-an-area}
+
+A walnut tree releases juglone into the soil through its roots and leaves - often far beyond a single bed. So you can also record **juglone** at a location that is no bed: a garden, a zone, a greenhouse on grown soil or a location type of your own such as an orchard meadow or a field. The location's page then shows the **Soil hazards** section, where you record juglone with its date and confirmation just like at a bed. Other soil hazards such as clubroot still belong to the bed in which the infestation was found. <!-- REQ-053 §11.3a Nr. 5, operator decision O3 -->
+
+A soil hazard on an area also counts for every bed below it - also across a zone in between. If you plant a sensitive species such as tomato or potato in such a bed, the planting dialog warns and names the area that holds the hazard ("… at “Orchard meadow” above this bed …") - the bed itself shows no entry of its own in the **Soil** tab. Fresh substrate of the bed lifts an inherited hazard, except juglone. Planters, tents, shelves and container groups on the area have their own substrate; the area's hazard does not count for them or for anything standing in them.
+
+**After a loss:** when you record a died plant with a soil-borne pathogen that one of the three sources confirmed (see [cause class when removing](growth-phases.md#ursache-wo)), Kamerplanter then asks whether the bed should take over this soil hazard. Only **Take into the bed** records it - with the day of the loss as the confirmation date. An unconfirmed suspicion never becomes a soil hazard. If the plant stood in hydroponics, you get the hint to clean and disinfect the system before you replant instead. <!-- REQ-053 §11.3a Nr. 5 -->
+
+!!! tip "Declined the offer by mistake?"
+    A declined or closed offer does not come back. Record the soil hazard yourself in the bed's **Soil** tab with **Record soil hazard** - with the day of the loss and how the pathogen was confirmed.
+
+**When you plant**, Kamerplanter warns if the chosen species is a host of a soil hazard of the bed - see [Soil hazards when planting](garden-plan.md#soil-hazards-when-planting).
+
+!!! warning "Not yet implemented"
+    The automatic cultivation planning does not take soil hazards into account yet. <!-- REQ-054 H-10 -->
+
+Soil hazards are part of the [plan backup](garden-plan.md#plan-export-import) and the garden export.
+
+!!! warning "Older backups"
+    A backup from before soil hazards existed holds none. If you import it with **Replace** or restore such an earlier state, the beds have no soil hazards afterwards - record them again. An older Kamerplanter version that does not know soil hazards yet drops them without a message when it imports a newer backup.
 
 ### Recording soil analyses {#recording-soil-analyses}
 

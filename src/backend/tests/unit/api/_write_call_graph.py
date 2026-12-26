@@ -8,7 +8,10 @@ is the detector that replaces the convention with a measurement.
 **How it decides.** Every module under the imported ``app`` package is parsed
 **once** and cached for the session. Within that tree it finds the *direct*
 persistence writes — a call to a python-arango collection primitive
-(``insert``/``update``/``replace``/``delete``/…) on a collection receiver, or a
+(``insert``/``update``/``replace``/``delete``/…) on a collection receiver — one
+spelled ``collection``/``col``, or one TYPED as python-arango's
+``StandardCollection``/``VertexCollection``/``EdgeCollection`` whatever its name
+(#3148 review S2) — or a
 query string whose shape is an ``INSERT``/``UPDATE``/``REPLACE``/``REMOVE``/
 ``UPSERT`` (AQL) or an ``INSERT INTO``/``DELETE FROM``/``CREATE TABLE`` (the
 TimescaleDB migrations). A query literal counts whether it is spelled out in the
@@ -31,7 +34,10 @@ POSITION in a fixed-arity ``tuple[...]`` element (``enumerate``, ``zip`` and
 annotated ``__enter__`` (an unannotated one types nothing); a class
 named directly through itself; ``a or b`` / ``a if c else b`` through both
 operands, in a body and in an ``__init__`` assignment alike; an attribute that is
-a ``@property`` through the property's return annotation. A method found on a type is then
+a ``@property`` through the property's return annotation; a parameter of a nested
+``def`` through its annotation, and a lambda parameter through the
+``Callable[[T, ...], R]`` annotation of the in-tree callee the lambda is passed to
+directly (#3144). A method found on a type is then
 looked up across that type's bases **and** its subclasses — the services here are
 annotated against ``I*Repository`` interfaces whose bodies are ``...``, so
 ignoring implementors would miss every write in the application.
@@ -55,10 +61,47 @@ than it says:
   process, under the same request, once the response body is on the wire.
 * **Writes through a receiver this module could not type.** Every one of those is
   counted and exposed as :func:`unresolved_call_count`; the sweep asserts a
-  ceiling on it, so the blind spot cannot grow silently. For the subset that
+  ceiling on its *genuine* part, so the blind spot cannot grow silently. A call
+  of a method a class of this tree inherits from a library base
+  (``model_validate``/``model_dump`` on a Pydantic model) is counted as
+  *external*, not genuine: the receiver is typed, and no annotation can resolve
+  it (#3144, :meth:`CallGraph._inherited_from_outside`). For the subset that
   matters most — a call whose *name* belongs to the repository write vocabulary —
   an untyped receiver falls back to every definition of that name, which
   over-reports rather than missing.
+* **A typed receiver whose type lacks the method.** A parameter annotated with a
+  class of this tree — a structural ``Protocol``, a facade delegating through
+  ``__getattr__`` — that does not define the called name neither resolves nor
+  falls back by name: the fallback is for UNTYPED receivers only. That holds for
+  a top-level parameter, a nested ``def``'s and a lambda's alike (#3144 review);
+  the call is counted as a genuine unresolved one, never hidden. ``Any`` and
+  ``object`` are not such a type: they say "unknown", and a receiver whose
+  annotation has them as an alternative — ``Any``, ``Saver | Any``,
+  ``Optional[Any]`` — is untyped for the fallback, at the top level, on an
+  attribute and in a nested ``def`` alike (#3148).
+* **Where "unknown" is still read as a type** (#3148 review N1), stated so a
+  green run is not read as covering them:
+
+  - an ``Any`` INSIDE a container is the element's type, not the receiver's:
+    ``filters: list[tuple[str, Any]]`` is a list. And a subscript of a
+    container is typed as the container — ``rows: dict[str, Any]`` makes
+    ``rows["x"].create(...)`` a ``dict`` receiver: external, no fallback;
+  - ``from typing import Any as Unknown`` — only the names ``Any`` and
+    ``object`` say "unknown"; an alias of them is a name nobody defines, typed
+    and external at the top level;
+  - a ``TypeVar`` (or a PEP 695 type parameter): a top-level parameter
+    ``repo: T`` is typed as ``T``, a name no class defines, and so counts as
+    external without a fallback, while a NESTED ``def``'s ``repo: T`` binds
+    nothing and falls back. Unifying them needs the type parameters of each
+    scope (module ``TypeVar``s, a function's and its class's ``[T]``), which
+    this module does not collect.
+* **Valkey/Redis writes.** A ``set``/``delete`` on a Redis client is a library
+  write and out of scope when the receiver is typed (``redis.Redis``, the
+  in-tree ``_DecodedRedis`` protocol): it is external or resolves to a
+  protocol stub, and no sink is reported. An UNTYPED Redis receiver is worse
+  than invisible — its ``delete`` falls back by name and chains to every
+  unrelated repository ``delete`` of the tree (#3148 review N3 removed two:
+  ``RedisOAuthStateStore.get_and_delete`` and ``McpSessionStore.terminate``).
 * **Anything outside the ``app`` package.** A write performed by a library on the
   application's behalf is invisible.
 
@@ -81,6 +124,7 @@ types are written down.
 """
 
 import ast
+import builtins
 import pathlib
 import re
 from collections import defaultdict, deque
@@ -139,6 +183,14 @@ _COLLECTION_MUTATORS = frozenset(
 #: — the reason a bare mutator-name rule cannot work — does not.
 _COLLECTION_RECEIVER = re.compile(r"\bcollection\b|\bcol\b")
 
+#: python-arango's collection classes, as an annotation names them. A mutator on
+#: a receiver TYPED as one of these is a direct write whatever the receiver is
+#: called: ``self._meta.insert(...)`` on a ``@property`` returning
+#: ``StandardCollection`` matches no spelling of :data:`_COLLECTION_RECEIVER`
+#: (#3148 review S2). The base class ``Collection`` is left out on purpose: it is
+#: also ``collections.abc.Collection``, which the tree annotates with.
+_ARANGO_COLLECTION_TYPES = frozenset({"StandardCollection", "VertexCollection", "EdgeCollection"})
+
 #: Type constructors to look *through* when reading an annotation: the interesting
 #: name is the element, not the container.
 _TRANSPARENT_GENERICS = frozenset(
@@ -161,6 +213,10 @@ _TRANSPARENT_GENERICS = frozenset(
         "AsyncIterator",
     }
 )
+
+#: The transparent heads that state alternatives of ONE value rather than a
+#: container of elements: `Any` inside them is the value's own type (#3148).
+_UNION_GENERICS = frozenset({"Optional", "Union", "Annotated", "Final", "ClassVar"})
 
 #: Return types of the few library calls whose result is then used as a receiver
 #: in this tree. `api/mapping.to_response` — which every read route funnels
@@ -197,6 +253,27 @@ _BUILTIN_CONTAINER_FACTORIES = frozenset(
 #: this edge `AttachmentService.delete_if_unreferenced` stopped reading as a writer).
 _CALLABLE_ARGUMENT_SINKS = frozenset({"add_task", "to_thread"})
 
+#: External bases that carry no method an instance of this tree calls. A class
+#: whose only way out of the tree is one of these has NOT inherited its missing
+#: method from a library: an `I*Repository(ABC)` lacking a method is an interface
+#: that does not declare it — an annotation gap, not an external call (#3144).
+_METHODLESS_BASES = frozenset({"object", "ABC", "Protocol", "Generic"})
+
+#: The annotations that say "unknown" instead of naming a type. A receiver that
+#: CAN be one of these — `Any`, `object`, and also `Saver | Any` — is UNTYPED for
+#: the rules of this module: it falls back by name in `link()`, it is a genuine
+#: gap and not an external one, and it never inherits a library method. "Could
+#: be anything" includes a repository, whatever else the union names. One set,
+#: read through :meth:`CallGraph._known_types_of`, because two copies of this
+#: rule had drifted: a nested parameter annotated `Any` fell back by name, a
+#: top-level one did not, and five functions that write — `ActuatorService.
+#: _create_fallback_task` among them — did not read as writers (#3148).
+_UNKNOWN_TYPE_NAMES = frozenset({"Any", "object"})
+
+#: Builtin names an annotation can denote: a `dict`, a `str`, a `BaseException`
+#: are known types from outside the tree, not names nobody defined (#3144 F1).
+_BUILTIN_NAMES = frozenset(name for name in dir(builtins) if not name.startswith("_")) | {"None"}
+
 _MAX_TYPE_DEPTH = 6
 
 
@@ -218,6 +295,9 @@ class FunctionNode:
         "_context_bindings",
         "context_manager",
         "_annotations",
+        "_parameters",
+        "_parameter_bindings",
+        "_lambda_bindings",
         "_return_annotation",
         "callees",
         "unresolved",
@@ -249,6 +329,19 @@ class FunctionNode:
         #: returns.
         self.context_manager = False
         self._annotations: dict[str, ast.expr] = {}
+        #: The positional parameters in declaration order, `self`/`cls` included:
+        #: what a lambda passed as the n-th argument binds to (#3144).
+        self._parameters: list[str] = []
+        #: `id(Name)` of every occurrence, in a NESTED `def` of this body, of a
+        #: parameter that `def` annotates — mapped to that annotation (#3144). The
+        #: walk of this body records the nested calls too, and this scope does
+        #: not otherwise know the nested parameters; keyed by occurrence, not by
+        #: name, so a parameter never retypes a namesake of the enclosing scope.
+        self._parameter_bindings: dict[int, ast.expr] = {}
+        #: `id(Name)` of every occurrence of a LAMBDA parameter -> `(call, position,
+        #: keyword, index)`: the call the lambda is passed to directly, where it
+        #: sits in it, and which lambda parameter the name is (#3144).
+        self._lambda_bindings: dict[int, tuple[ast.Call, int | None, str | None, int]] = {}
         self._return_annotation: ast.expr | None = None
         self.callees: list[FunctionNode] = []
         self.unresolved: list[str] = []
@@ -284,7 +377,7 @@ class FunctionNode:
 class ClassNode:
     """One `class` in the app tree: its bases, its methods and its attribute types."""
 
-    __slots__ = ("module", "name", "bases", "methods", "attributes", "explicit_attributes")
+    __slots__ = ("module", "name", "bases", "methods", "attributes", "explicit_attributes", "assigned_attributes")
 
     def __init__(self, module: str, name: str) -> None:
         self.module = module
@@ -296,6 +389,10 @@ class ClassNode:
         #: annotation, a property's return type. A bare `self.X = value` in any
         #: method only adds to the others; an explicit annotation is not widened.
         self.explicit_attributes: set[str] = set()
+        #: Every name a method assigns as `self.X = …`, typed or not. A call of
+        #: such an attribute is a callable the class holds, never a method it
+        #: inherited from a library base (#3144).
+        self.assigned_attributes: set[str] = set()
 
     def __repr__(self) -> str:  # pragma: no cover - diagnostics only
         return f"<ClassNode {self.module}.{self.name}>"
@@ -324,6 +421,14 @@ def _base_names(annotation: ast.expr | None, depth: int = 0) -> set[str]:
             found: set[str] = set()
             for part in parts:
                 found |= _base_names(part, depth + 1)
+            if not head & _UNION_GENERICS:
+                # An element of unknown type does not make the CONTAINER unknown:
+                # `filters: list[tuple[str, str, Any]]` is a list, and reading it as
+                # "could be anything" would send its `.insert(...)` down the name
+                # fallback (#3148 review S1, measured: 28 such receivers). `Any` as
+                # an alternative of the annotation itself — `Saver | Any`,
+                # `Optional[Any]` — is kept, and makes the receiver unknown.
+                found -= _UNKNOWN_TYPE_NAMES
             return (head - _TRANSPARENT_GENERICS) | found
         # A generic repository (`BaseArangoRepository[Activity]`) — the head is
         # the type that carries the methods.
@@ -553,6 +658,10 @@ class CallGraph:
         self.fallback_edges: set[tuple[str, str]] = set()
         self._writers: set[str] | None = None
         self._resolving: set[int] = set()
+        #: Every parsed module, kept alive with the graph: `FunctionNode`'s
+        #: parameter bindings are keyed by `id()` of AST nodes, and an id is only
+        #: unique while its node exists (#3144 F5).
+        self._trees: list[ast.Module] = []
 
     # ── parsing ────────────────────────────────────────────────────────────
 
@@ -561,7 +670,9 @@ class CallGraph:
             relative = path.relative_to(root)
             module = "app." + str(relative).removesuffix(".py").replace("/", ".")
             module = module.removesuffix(".__init__")
-            self._parse_module(module, ast.parse(path.read_text(encoding="utf-8")))
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            self._trees.append(tree)
+            self._parse_module(module, tree)
             self.modules_parsed += 1
 
     def _parse_module(self, module: str, tree: ast.Module) -> None:
@@ -637,9 +748,11 @@ class CallGraph:
         query_write_globals: set[str],
     ) -> None:
         fn._return_annotation = node.returns
+        fn._parameters = [argument.arg for argument in [*node.args.posonlyargs, *node.args.args]]
         for argument in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]:
             if argument.annotation is not None:
                 fn._annotations[argument.arg] = argument.annotation
+        _bind_inner_parameters(node, fn)
         for inner in ast.walk(node):
             if isinstance(inner, ast.AnnAssign) and isinstance(inner.target, ast.Name):
                 fn._annotations.setdefault(inner.target.id, inner.annotation)
@@ -699,6 +812,15 @@ class CallGraph:
 
     def _types_of_inner(self, expression: ast.expr, scope: FunctionNode, depth: int) -> set[str]:
         if isinstance(expression, ast.Name):
+            bound = self._nested_parameter_annotation(expression, scope)
+            if bound is not None:
+                # A parameter of a nested `def`, typed by its annotation — only
+                # where that annotation names something KNOWN (#3144 F1).
+                return _base_names(bound)
+            if id(expression) in scope._lambda_bindings:
+                typed = self._lambda_parameter_types(expression, scope, depth + 1)
+                if typed:
+                    return typed
             if expression.id in {"self", "cls"} and scope.owner:
                 return {scope.owner}
             if expression.id in scope._annotations:
@@ -712,7 +834,13 @@ class CallGraph:
                 # in this tree is taken: an unparameterised `list` or a `dict`
                 # (whose iteration yields KEYS) must leave the variable untyped,
                 # so a write-vocabulary call on it still falls back by name.
-                found |= {name for name in self._types_of(iterable, scope, depth + 1) if name in self.classes}
+                # `Any`/`object` are kept: `list[Repo | Any]` yields "unknown",
+                # not a `Repo` (#3148 review S1).
+                found |= {
+                    name
+                    for name in self._types_of(iterable, scope, depth + 1)
+                    if name in self.classes or name in _UNKNOWN_TYPE_NAMES
+                }
             for iterable, path in scope._unpacked_iterations.get(expression.id, ()):
                 found |= self._unpacked_types(iterable, path, scope, depth + 1)
             for manager in scope._context_bindings.get(expression.id, ()):
@@ -815,9 +943,9 @@ class CallGraph:
                 found |= _base_names(annotation)
         # Taken UNFILTERED, unlike a single-name loop: the position is known, so a
         # `str` or a `StandardDatabase` is a fact and keeps a non-repository value
-        # out of the name fallback. `Any`/`object` are the annotation saying
-        # "unknown" and must not block it.
-        return found - {"Any", "object"}
+        # out of the name fallback. `Any`/`object` stay in the set: they are the
+        # annotation saying "unknown", and `_known_types_of` reads them as such.
+        return found
 
     def _yielded_annotations(self, iterable: ast.expr, scope: FunctionNode, depth: int) -> list[ast.expr]:
         """Annotations of the value one iteration over `iterable` yields, as far as written down."""
@@ -854,7 +982,7 @@ class CallGraph:
     def _annotations_of(self, expression: ast.expr, scope: FunctionNode, depth: int) -> list[ast.expr]:
         """The annotations WRITTEN for an expression: a parameter, a `self.X`, a call's return type."""
         if isinstance(expression, ast.Name):
-            written = scope._annotations.get(expression.id)
+            written = self._nested_parameter_annotation(expression, scope) or scope._annotations.get(expression.id)
             return [written] if written is not None else []
         if isinstance(expression, ast.Attribute):
             found: list[ast.expr] = []
@@ -1028,6 +1156,9 @@ class CallGraph:
 
     def link(self) -> None:
         """Resolve every call site once, and record the ones no type could resolve."""
+        # Before the vocabulary: a repository method that writes through a typed
+        # collection handle is a repository write method like any other.
+        self._mark_typed_collection_writes()
         vocabulary = self._write_vocabulary()
         for fn in self.functions:
             seen: set[int] = set()
@@ -1035,7 +1166,7 @@ class CallGraph:
                 targets = self._call_targets(call, fn)
                 if not targets and isinstance(call.func, ast.Attribute):
                     self.unresolved_calls += 1
-                    if self._is_external_receiver(call.func.value, fn):
+                    if self._is_external_call(call, fn):
                         self.external_unresolved_calls += 1
                     else:
                         self.genuine_unresolved_calls += 1
@@ -1045,12 +1176,20 @@ class CallGraph:
                     # spot: `params: dict[str, Any]` calling `.update(...)` is a
                     # dict merge, and letting it match the repository vocabulary
                     # was measured turning `api.mapping.to_response` into a
-                    # writer and 181 read routes into hits.
+                    # writer and 181 read routes into hits. A receiver annotated
+                    # `Any` or `object` IS untyped — the annotation says "could
+                    # be anything", which includes a repository (#3148): it
+                    # falls back exactly like one nothing annotates, at the top
+                    # level and in a nested `def` alike.
                     receiver_source = ast.unparse(call.func.value)
-                    is_primitive = call.func.attr in _COLLECTION_MUTATORS and _COLLECTION_RECEIVER.search(
-                        receiver_source
+                    is_primitive = call.func.attr in _COLLECTION_MUTATORS and (
+                        _COLLECTION_RECEIVER.search(receiver_source) or self._is_typed_collection(call.func.value, fn)
                     )
-                    if not is_primitive and call.func.attr in vocabulary and not self._types_of(call.func.value, fn):
+                    if (
+                        not is_primitive
+                        and call.func.attr in vocabulary
+                        and not self._known_types_of(call.func.value, fn)
+                    ):
                         # Conservative fallback, bounded to the repository write
                         # vocabulary: over-report rather than miss a write behind
                         # a receiver nothing annotates.
@@ -1061,6 +1200,32 @@ class CallGraph:
                     if id(target) not in seen:
                         seen.add(id(target))
                         fn.callees.append(target)
+
+    def _is_typed_collection(self, receiver: ast.expr, scope: FunctionNode) -> bool:
+        return bool(self._types_of(receiver, scope) & _ARANGO_COLLECTION_TYPES)
+
+    def _mark_typed_collection_writes(self) -> None:
+        """A mutator on a receiver typed as a python-arango collection is a direct write (#3148 review S2).
+
+        The parse-time scan knows no types, so it recognises a collection handle
+        by its SPELLING only (:data:`_COLLECTION_RECEIVER`). This pass adds the
+        type: ``self._meta.insert(...)`` where ``_meta`` is a property annotated
+        ``-> StandardCollection`` is the same write as ``col.insert(...)``. A
+        function the scan already marked keeps its (first) sink.
+        """
+        for fn in self.functions:
+            if fn.direct_write:
+                continue
+            for call in fn._call_nodes:
+                callee = call.func
+                if (
+                    isinstance(callee, ast.Attribute)
+                    and callee.attr in _COLLECTION_MUTATORS
+                    and self._is_typed_collection(callee.value, fn)
+                ):
+                    fn.direct_write = f"{ast.unparse(callee.value)}.{callee.attr}() in {fn.id}"
+                    fn.direct_write_lineno = call.lineno
+                    break
 
     def _is_external_receiver(self, expression: ast.expr, scope: FunctionNode, depth: int = 0) -> bool:
         """Is this receiver typed as, or rooted in, something outside the tree? (#2039)
@@ -1075,6 +1240,10 @@ class CallGraph:
         if depth > _MAX_TYPE_DEPTH:
             return False
         if isinstance(expression, ast.Name):
+            if self._nested_parameter_annotation(expression, scope) is not None:
+                return self._types_are_external(expression, scope)
+            if id(expression) in scope._lambda_bindings and self._lambda_parameter_types(expression, scope):
+                return self._types_are_external(expression, scope)
             if expression.id in scope._annotations or expression.id in {"self", "cls"}:
                 return self._types_are_external(expression, scope)
             local = scope._assignments.get(expression.id)
@@ -1117,9 +1286,195 @@ class CallGraph:
             return self._is_external_receiver(expression.value, scope, depth + 1)
         return self._types_are_external(expression, scope)
 
-    def _types_are_external(self, expression: ast.expr, scope: FunctionNode) -> bool:
+    def _known_types_of(self, expression: ast.expr, scope: FunctionNode) -> set[str]:
+        """The types `expression` can denote, without the annotations that say "unknown" (#3148).
+
+        Empty means UNTYPED: nothing annotates the receiver, or `Any`/`object`
+        is among what does — `Saver | Any` included (#3148 review S1): a union
+        with "could be anything" could be a repository, and before the rule was
+        one a nested `def inner(repo: Saver | Any)` fell back while a top-level
+        one did not. :meth:`link` falls back by name on exactly that, and
+        :meth:`_types_are_external` refuses to call it external on exactly that —
+        one reading of `Any`, not one per rule.
+        """
         found = self._types_of(expression, scope)
-        return bool(found) and not (found & set(self.classes)) and not (found <= {"Any", "object"})
+        return set() if found & _UNKNOWN_TYPE_NAMES else found
+
+    def _types_are_external(self, expression: ast.expr, scope: FunctionNode) -> bool:
+        found = self._known_types_of(expression, scope)
+        return bool(found) and not (found & set(self.classes))
+
+    def _is_external_call(self, call: ast.Call, scope: FunctionNode) -> bool:
+        """Is this unresolved attribute call owned by something outside the tree? (#2039, #3144)
+
+        Either the receiver is (:meth:`_is_external_receiver`), or the receiver
+        is a class of THIS tree and the method is one it inherits from a library
+        base (:meth:`_inherited_from_outside`).
+        """
+        if not isinstance(call.func, ast.Attribute):  # pragma: no cover - link() counts attribute calls only
+            return False
+        return self._is_external_receiver(call.func.value, scope) or self._inherited_from_outside(call.func, scope)
+
+    def _inherited_from_outside(self, callee: ast.Attribute, scope: FunctionNode) -> bool:
+        """`Model.model_validate(...)`, `instance.model_dump()` on a Pydantic model of this tree (#3144).
+
+        The receiver's type is KNOWN and is a class of this tree, so the call is
+        not an annotation gap; the method is simply not written in the tree,
+        because the class inherits it from a base outside it (`BaseModel`,
+        `StrEnum`, `Exception`). Counting those as genuine gaps let the ceiling
+        of ``test_the_unresolved_receiver_count_does_not_grow`` fill up with the
+        natural Pydantic API — 50 ``model_validate`` calls alone.
+
+        Every condition below keeps a real gap genuine:
+
+        * every type the receiver can denote is a class of this tree — no
+          ``Any``/``object`` (the annotation saying "unknown") and no untyped
+          alternative;
+        * the name is neither a method nor an attribute — declared or merely
+          assigned as ``self.X = …`` — anywhere in that class's in-tree
+          ancestors or implementors: a callable the class HOLDS is the class's
+          own attribute, not a library method;
+        * no class of this tree defines a method of that name at all — a name the
+          tree does write somewhere may be a receiver annotated too narrowly,
+          and that is exactly the gap the ceiling exists for;
+        * the in-tree ancestors really leave the tree through a base that carries
+          methods. A class whose bases are all in the tree — or leave it only
+          through ``ABC``/``Protocol``/``Generic`` — and simply lacks the method
+          stays as it was: an interface that does not declare what its callers
+          use is the annotation gap, not an external call.
+
+        Resolution is untouched: the receiver is typed either way, so the name
+        fallback (untyped receivers only) is neither gained nor lost here — the
+        rule moves a count, never an edge.
+        """
+        types = self._types_of(callee.value, scope)
+        if not types or not types <= set(self.classes):
+            return False
+        if any(defined.owner for defined in self.by_name.get(callee.attr, ())):
+            return False
+        for name in types:
+            for klass in self._related_classes(name):
+                if (
+                    callee.attr in klass.methods
+                    or callee.attr in klass.attributes
+                    or callee.attr in klass.assigned_attributes
+                ):
+                    return False
+            if not any(
+                base not in self.classes and base not in _METHODLESS_BASES
+                for klass in self._ancestors(name)
+                for base in klass.bases
+            ):
+                return False
+        return True
+
+    def _nested_parameter_annotation(self, name: ast.Name, scope: FunctionNode) -> ast.expr | None:
+        """The annotation a nested-`def` parameter occurrence is typed by, or `None` (#3144 F1).
+
+        Only an annotation every leaf of which is KNOWN binds: a class of this
+        tree, a builtin, a name imported from outside the tree (``re.Match``
+        through its imported root), or ``Any``/``object``. A ``TypeVar`` and a
+        name nobody defines bind nothing: typing the receiver by them would type
+        it as something in particular that it is not, and switch off the name
+        fallback ``link()`` keeps for untyped receivers — a write behind
+        ``def write(repo: T): repo.create(...)`` would disappear.
+
+        ``Any``/``object`` bind since #3148, alone or in a union, as what they say: "unknown". The
+        fallback reads them through :meth:`_known_types_of`, the same rule as for
+        a top-level ``repo: Any``, so ``def write(repo: Any): repo.create(...)``
+        still falls back — and the occurrence is no longer looked up by NAME in
+        the enclosing body, where a namesake could type it.
+        """
+        bound = scope._parameter_bindings.get(id(name))
+        if bound is None or not self._annotation_is_known(bound, scope.module):
+            return None
+        return bound
+
+    def _annotation_is_known(self, annotation: ast.expr, module: str) -> bool:
+        leaves = _annotation_leaves(annotation)
+        if not leaves:
+            return False
+        external = self.external_names.get(module, set())
+        for leaf in leaves:
+            if isinstance(leaf, ast.Name):
+                if leaf.id in _UNKNOWN_TYPE_NAMES:
+                    continue
+                if not (leaf.id in self.classes or leaf.id in _BUILTIN_NAMES or leaf.id in external):
+                    return False
+            else:
+                root: ast.expr = leaf
+                while isinstance(root, ast.Attribute):
+                    root = root.value
+                if not (leaf.attr in self.classes or (isinstance(root, ast.Name) and root.id in external)):
+                    return False
+        return True
+
+    def _lambda_parameter_types(self, name: ast.Name, scope: FunctionNode, depth: int = 0) -> set[str]:
+        """The class a lambda parameter is, if the callee's annotation says so (#3144).
+
+        One shape and nothing else: the lambda is passed DIRECTLY to a function or
+        method of this tree, and that callee annotates the parameter it lands in
+        as ``Callable[[T, ...], R]`` with ``T`` a class of this tree. Then the
+        lambda's n-th parameter is a ``T`` — ``self._propagate(lambda p:
+        p.on_care_confirmed(...))`` with ``_propagate(self, action:
+        Callable[[NotificationPropagationService], None])`` links to
+        ``NotificationPropagationService.on_care_confirmed``. A lambda stored in a
+        variable, returned, or passed to a callee that annotates nothing types
+        nothing: that would be inference, and a type this module invents lets a
+        gate certify a call it never saw.
+        """
+        call, position, keyword, index = scope._lambda_bindings[id(name)]
+        targets = self._call_targets(call, scope, depth + 1)
+        found: set[str] = set()
+        for target in targets:
+            # Every target must say so (F2): `IRunner.go(self, action)` without an
+            # annotation is as much a callee of `r.go(...)` as the implementor that
+            # annotates it, and a union over the annotated ones alone would type
+            # the lambda by the one that happens to write something down.
+            typed = self._lambda_parameter_types_on(target, call, position, keyword, index)
+            if not typed:
+                return set()
+            found |= typed
+        return found
+
+    def _lambda_parameter_types_on(
+        self, target: FunctionNode, call: ast.Call, position: int | None, keyword: str | None, index: int
+    ) -> set[str]:
+        parameters = target._parameters
+        if isinstance(call.func, ast.Attribute) and target.owner and parameters and parameters[0] in {"self", "cls"}:
+            receiver = call.func.value
+            named = receiver.id if isinstance(receiver, ast.Name) else getattr(receiver, "attr", None)
+            if parameters[0] == "self" and named == target.owner:
+                # `Runner.run(r, lambda p: ...)`: unbound, `self` is passed
+                # explicitly, so the positions do not shift (F4 i). Not bound.
+                return set()
+            parameters = parameters[1:]
+        if keyword is not None:
+            parameter = keyword
+        elif position is not None and position < len(parameters):
+            parameter = parameters[position]
+        else:
+            return set()
+        annotation = target._annotations.get(parameter)
+        if annotation is None:
+            return set()
+        found: set[str] = set()
+        for alternative in _alternatives(annotation):
+            head, parts = _subscript_parts(alternative)
+            if head != "Callable" or len(parts) != 2 or not isinstance(parts[0], ast.List):
+                return set()
+            arguments = parts[0].elts
+            if index >= len(arguments):
+                return set()
+            # A plain class or `X | None`, nothing looked through (F4 iii):
+            # `Callable[[list[Model]], R]` hands the lambda a LIST, and
+            # `_base_names` would read it as a `Model`.
+            for member in _alternatives(arguments[index]):
+                if not isinstance(member, ast.Name | ast.Attribute):
+                    return set()
+                # `Any`/`object` kept as "unknown" for `_known_types_of` (#3148 review S1).
+                found |= _base_names(member) & (set(self.classes) | _UNKNOWN_TYPE_NAMES)
+        return found
 
     def _write_vocabulary(self) -> frozenset[str]:
         """Method names on repository classes that reach a direct write.
@@ -1259,6 +1614,7 @@ def _harvest_self_attributes(node: ast.FunctionDef | ast.AsyncFunctionDef, klass
     for inner in ast.walk(node):
         if isinstance(inner, ast.AnnAssign) and isinstance(inner.target, ast.Attribute):
             if isinstance(inner.target.value, ast.Name) and inner.target.value.id == "self":
+                klass.assigned_attributes.add(inner.target.attr)
                 _record_attribute(klass, inner.target.attr, inner.annotation, explicit=True)
         elif isinstance(inner, ast.Assign):
             for target in inner.targets:
@@ -1266,9 +1622,137 @@ def _harvest_self_attributes(node: ast.FunctionDef | ast.AsyncFunctionDef, klass
                     continue
                 if target.value.id != "self":
                     continue
+                klass.assigned_attributes.add(target.attr)
                 annotation = _attribute_annotation(inner.value, parameters)
                 if annotation is not None:
                     _record_attribute(klass, target.attr, annotation, explicit=False)
+
+
+def _bind_inner_parameters(node: ast.FunctionDef | ast.AsyncFunctionDef, fn: FunctionNode) -> None:
+    """Type the parameters of the nested `def`s and lambdas inside `node`'s body (#3144).
+
+    The walk of a function body records the calls of its nested functions and
+    lambdas as its own, but nothing told this scope what their parameters are, so
+    `def keys(entry: Dosage) -> ...: entry.get(...)` nested in a method was an
+    untyped receiver there. Each OCCURRENCE of such a parameter is bound by
+    identity, never by name: a nested `entry` must not retype an `entry` of the
+    enclosing body.
+
+    A nested `def` binds a parameter it annotates to that annotation. A lambda
+    binds its parameters to the call it is passed to directly — resolved later by
+    :meth:`CallGraph._lambda_parameter_types`, which needs the graph. A lambda not
+    passed to a call binds nothing. Occurrences under a nested scope that rebinds
+    the same name (a deeper `def`/lambda, which binds its own, or a comprehension
+    target) are left alone.
+    """
+    call_sites: dict[int, tuple[ast.Call, int | None, str | None]] = {}
+    for inner in ast.walk(node):
+        if isinstance(inner, ast.Call):
+            for position, argument in enumerate(inner.args):
+                if isinstance(argument, ast.Starred):
+                    # `run(*xs, lambda p: ...)`: the lambda's position is not
+                    # known from here on (#3144 F4 ii).
+                    break
+                if isinstance(argument, ast.Lambda):
+                    call_sites[id(argument)] = (inner, position, None)
+            for word in inner.keywords:
+                if isinstance(word.value, ast.Lambda) and word.arg is not None:
+                    call_sites[id(word.value)] = (inner, None, word.arg)
+    for inner in ast.walk(node):
+        if inner is node or not isinstance(inner, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+            continue
+        arguments = [*inner.args.posonlyargs, *inner.args.args, *inner.args.kwonlyargs]
+        body: list[ast.AST] = list(inner.body) if isinstance(inner.body, list) else [inner.body]
+        if isinstance(inner, ast.Lambda):
+            site = call_sites.get(id(inner))
+            if site is None:
+                continue
+            positional = [*inner.args.posonlyargs, *inner.args.args]
+            for index, argument in enumerate(positional):
+                for occurrence in _occurrences(body, argument.arg):
+                    fn._lambda_bindings[id(occurrence)] = (*site, index)
+            continue
+        for argument in arguments:
+            if argument.annotation is None or _is_rebound(body, argument.arg):
+                # `repo = other` in the body: the annotation no longer says what
+                # the name holds (#3144 F1).
+                continue
+            for occurrence in _occurrences(body, argument.arg):
+                fn._parameter_bindings[id(occurrence)] = argument.annotation
+
+
+def _annotation_leaves(annotation: ast.expr | None, depth: int = 0) -> list[ast.Name | ast.Attribute]:
+    """The `Name`/`Attribute` nodes :func:`_base_names` reads its names from, in the same walk."""
+    if annotation is None or depth > _MAX_TYPE_DEPTH:
+        return []
+    if isinstance(annotation, ast.Name | ast.Attribute):
+        return [annotation]
+    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+        try:
+            return _annotation_leaves(ast.parse(annotation.value, mode="eval").body, depth + 1)
+        except SyntaxError:  # pragma: no cover - defensive
+            return []
+    if isinstance(annotation, ast.Constant) and annotation.value is None:
+        return [ast.Name(id="None", ctx=ast.Load())]
+    if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
+        return _annotation_leaves(annotation.left, depth + 1) + _annotation_leaves(annotation.right, depth + 1)
+    if isinstance(annotation, ast.Subscript):
+        head = _base_names(annotation.value, depth + 1)
+        if head & _TRANSPARENT_GENERICS:
+            inner = annotation.slice
+            parts = inner.elts if isinstance(inner, ast.Tuple) else [inner]
+            return [leaf for part in parts for leaf in _annotation_leaves(part, depth + 1)]
+        return _annotation_leaves(annotation.value, depth + 1)
+    return []
+
+
+def _is_rebound(body: list[ast.AST], name: str) -> bool:
+    """Does `body` store to `name` anywhere outside a nested scope that rebinds it itself?"""
+    pending: list[ast.AST] = list(body)
+    while pending:
+        current = pending.pop()
+        if isinstance(current, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef):
+            continue
+        if isinstance(current, ast.Name) and current.id == name and isinstance(current.ctx, ast.Store | ast.Del):
+            return True
+        pending.extend(ast.iter_child_nodes(current))
+    return False
+
+
+def _occurrences(body: list[ast.AST], name: str) -> list[ast.Name]:
+    """Every `Name` reading `name` in `body`, not descending into a scope that rebinds it.
+
+    A comprehension that binds the name anywhere in its targets is skipped whole
+    — which of its parts see the outer binding is not worth deciding here.
+    """
+    found: list[ast.Name] = []
+    pending: list[ast.AST] = list(body)
+    while pending:
+        current = pending.pop()
+        if isinstance(current, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+            rebound = {
+                argument.arg
+                for argument in [
+                    *current.args.posonlyargs,
+                    *current.args.args,
+                    *current.args.kwonlyargs,
+                    *([current.args.vararg] if current.args.vararg else []),
+                    *([current.args.kwarg] if current.args.kwarg else []),
+                ]
+            }
+            if name in rebound:
+                continue
+        elif isinstance(current, ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp):
+            if any(
+                isinstance(bound, ast.Name) and bound.id == name
+                for generator in current.generators
+                for bound in ast.walk(generator.target)
+            ):
+                continue
+        elif isinstance(current, ast.Name) and current.id == name and isinstance(current.ctx, ast.Load):
+            found.append(current)
+        pending.extend(ast.iter_child_nodes(current))
+    return found
 
 
 def _attribute_annotation(source: ast.expr, parameters: dict[str, ast.expr]) -> ast.expr | None:

@@ -37,7 +37,7 @@ kubectl create secret generic kamerplanter-secrets \
 Das Secret wird von Backend, Celery-Worker und ArangoDB per `envFrom` referenziert — so tauchen keine Passwörter im ArgoCD-Manifest oder in der Git-History auf.
 
 !!! danger "Ohne die vier letzten Werte startet der Backend-Pod nicht"
-    `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` und `LOG_PSEUDONYM_SALT` sind — unabhängig von `ARANGODB_PASSWORD`/`ARANGO_ROOT_PASSWORD` — eigenständige Boot-Blocker: Das Backend bricht bei `DEBUG=false` mit `SystemExit` ab, wenn einer der vier Werte fehlt oder (bei `ERASURE_TOMBSTONE_SALT`/`LOG_PSEUDONYM_SALT`) kürzer als 32 Zeichen ist. Der Celery-Worker prüft `LOG_PSEUDONYM_SALT` genauso streng. Vollständige Übersicht: [Konfigurationsmatrix — Pflicht-Secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
+    `JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT` und `LOG_PSEUDONYM_SALT` sind — unabhängig von `ARANGODB_PASSWORD`/`ARANGO_ROOT_PASSWORD` — eigenständige Boot-Blocker: Das Backend bricht mit `SystemExit` ab — auch mit `DEBUG=true`, nur ohne `ALLOW_INSECURE_DEFAULTS=true` (Entwicklung/CI) —, wenn einer der vier Werte fehlt oder (bei `ERASURE_TOMBSTONE_SALT`/`LOG_PSEUDONYM_SALT`) kürzer als 32 Zeichen ist. Der Celery-Worker prüft `LOG_PSEUDONYM_SALT` genauso streng. Vollständige Übersicht: [Konfigurationsmatrix — Pflicht-Secrets](konfigurationsmatrix.md#pflicht-secrets-je-aktivierter-funktion).
 
 !!! tip "Deklaratives Secret-Management"
     Statt `kubectl create secret` manuell auszuführen, empfehlen sich für GitOps-Workflows:

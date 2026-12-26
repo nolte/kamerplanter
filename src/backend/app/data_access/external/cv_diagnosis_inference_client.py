@@ -39,6 +39,7 @@ class CvDiagnosisInferenceClient:
         try:
             response = httpx.get(
                 f"{self._base_url}/disease/ready",
+                follow_redirects=False,  # SEC-003: never chase a 3xx to an internal/metadata target
                 headers=self._auth_headers(),
                 timeout=_STATUS_TIMEOUT_SECONDS,
             )
@@ -55,6 +56,7 @@ class CvDiagnosisInferenceClient:
         try:
             response = httpx.get(
                 f"{self._base_url}/disease/status",
+                follow_redirects=False,
                 headers=self._auth_headers(),
                 timeout=_STATUS_TIMEOUT_SECONDS,
             )
@@ -71,6 +73,7 @@ class CvDiagnosisInferenceClient:
         """
         response = httpx.post(
             f"{self._base_url}/classify/disease",
+            follow_redirects=False,
             params={"k": k, "phenotype": with_phenotype},
             files={"image": ("photo.jpg", image, "image/jpeg")},
             headers=self._auth_headers(),

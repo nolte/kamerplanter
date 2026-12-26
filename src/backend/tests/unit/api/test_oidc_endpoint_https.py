@@ -8,8 +8,9 @@ document, the code exchange (which carries the client secret) and the key set ca
 be answered by whoever sits on the path.
 
 The create and update bodies now refuse such a URL with 422; loopback ``http`` is
-allowed only when the application runs in ``settings.debug`` (the existing
-development switch). A configuration stored before the rule — one an operator never
+allowed only under the dev-only ``settings.allow_insecure_defaults``
+(``ALLOW_INSECURE_DEFAULTS``) — not under ``settings.debug``, which changes logging only
+(#3246). A configuration stored before the rule — one an operator never
 had to edit — is refused at login rather than dialled, and says so on the test route.
 """
 
@@ -77,16 +78,29 @@ def test_create_accepts_an_https_url(field: str) -> None:
 @pytest.mark.parametrize("url", ["http://localhost:8080/realm", "http://127.0.0.1:8080/realm", "http://[::1]:8080/r"])
 def test_loopback_http_is_a_development_convenience_only(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
     monkeypatch.setattr(settings, "debug", False)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", False)
     refused = admin_client(provider_repo()).post(BASE, json=_body(issuer_url=url))
-    monkeypatch.setattr(settings, "debug", True)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", True)
     allowed = admin_client(provider_repo()).post(BASE, json=_body(issuer_url=url))
 
     assert refused.status_code == 422, refused.text
     assert allowed.status_code == 201, allowed.text
 
 
+@pytest.mark.parametrize("url", ["http://localhost:8080/realm", "http://127.0.0.1:8080/realm", "http://[::1]:8080/r"])
+def test_debug_alone_does_not_allow_loopback_http(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
+    """#3246: ``DEBUG`` changes logging only — a production instance switched to it keeps the scheme rule."""
+    monkeypatch.setattr(settings, "debug", True)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", False)
+
+    response = admin_client(provider_repo()).post(BASE, json=_body(issuer_url=url))
+
+    assert response.status_code == 422, response.text
+
+
 def test_development_mode_does_not_allow_http_to_a_remote_host(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "debug", True)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", True)
 
     response = admin_client(provider_repo()).post(BASE, json=_body(issuer_url="http://idp.example"))
 
@@ -95,6 +109,7 @@ def test_development_mode_does_not_allow_http_to_a_remote_host(monkeypatch: pyte
 
 def test_a_host_that_only_starts_like_localhost_is_not_loopback(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "debug", True)
+    monkeypatch.setattr(settings, "allow_insecure_defaults", True)
 
     response = admin_client(provider_repo()).post(BASE, json=_body(issuer_url="http://localhost.evil.example"))
 

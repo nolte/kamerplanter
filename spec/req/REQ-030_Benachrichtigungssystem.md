@@ -1108,7 +1108,8 @@ def dispatch_due_care_notifications() -> dict:
     """Versendet Benachrichtigungen fuer faellige Pflegeaufgaben.
 
     Laeuft taeglich nach generate_due_care_reminders (REQ-022).
-    Celery Beat: 06:05 UTC (5 Minuten nach REQ-022 Task-Generierung).
+    Celery Beat: 06:05 UTC (5 Minuten nach REQ-022 Task-Generierung). Mit Wetterabruf und
+    Bedarfsberechnung als Glied der morgendlichen Kette, spaetestens 06:25 UTC (REQ-037 §3.3).
 
     Logik:
     1. Lade alle heute faelligen Tasks mit category='care_reminder'
@@ -1668,7 +1669,7 @@ Die HA-Integration nutzt den bestehenden **Service Account** (REQ-023 v1.7) oder
 - [ ] **AppriseChannel:** 100+ Dienste via Apprise-URLs
 - [ ] **InAppChannel:** Fallback wenn kein externer Kanal aktiv
 - [ ] **NotificationEngine:** Routing, Batching, Quiet Hours, Dedup, Eskalation
-- [ ] **Celery Tasks:** dispatch_due_care (06:05), escalate_overdue (12:00), daily_summary (06:30), email_digests (07:00)
+- [ ] **Celery Tasks:** dispatch_due_care (06:05; mit morgendlicher Kette nach der Verschiebung, spaetestens 06:25, REQ-037 §3.3), escalate_overdue (12:00), daily_summary (06:30, mit Kette direkt nach dem Versand), email_digests (07:00)
 - [ ] **HA Client Erweiterung:** fire_event, create_persistent_notification, call_service, dismiss
 - [ ] **HA Custom Integration:** Neue Event-Typen, Sensor-Entities (tasks_due_today, tasks_overdue, next_watering, care_overdue)
 - [ ] **HA Automation Blueprints:** Care Push, Frostwarnung→Heizung, TTS-Zusammenfassung

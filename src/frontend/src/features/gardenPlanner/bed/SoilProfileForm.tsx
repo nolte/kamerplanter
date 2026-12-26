@@ -10,6 +10,7 @@ import { useAsyncOptions } from '@/hooks/useAsyncOptions';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
+import { localizedText } from '@/utils/localizedText';
 import Accordion from '@mui/material/Accordion';
 import AccordionDetails from '@mui/material/AccordionDetails';
 import AccordionSummary from '@mui/material/AccordionSummary';
@@ -18,6 +19,7 @@ import Typography from '@mui/material/Typography';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import Form from '@/components/form/Form';
 import FormActions from '@/components/form/FormActions';
+import FormDateField from '@/components/form/FormDateField';
 import FormMultiSelectField from '@/components/form/FormMultiSelectField';
 import FormNumberField from '@/components/form/FormNumberField';
 import FormRow from '@/components/form/FormRow';
@@ -98,7 +100,7 @@ export default function SoilProfileForm({ bedKey, profile, canEdit, onSaved }: S
       { value: '', label: t('pages.bed.soil.notSet') },
       ...substrates.map((substrate) => ({
         value: substrate.key,
-        label: (i18n.language.startsWith('de') ? substrate.name_de : substrate.name_en) || substrate.name_de,
+        label: localizedText(i18n.language, { de: substrate.name_de, en: substrate.name_en }),
       })),
     ],
     [substrates, t, i18n.language],
@@ -286,6 +288,12 @@ export default function SoilProfileForm({ bedKey, profile, canEdit, onSaved }: S
             inputMode="decimal"
           />
         </FormRow>
+        <FormDateField
+          name="substrate_replaced_on"
+          control={control}
+          label={t('pages.bed.soil.substrateReplacedOn')}
+          helperText={t('pages.bed.soil.substrateReplacedOnHelper')}
+        />
         <FormTextField name="notes" control={control} label={t('pages.bed.soil.notes')} multiline minRows={2} />
 
         {canEdit && (

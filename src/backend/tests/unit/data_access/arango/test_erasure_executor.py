@@ -150,14 +150,22 @@ class TestStrategies:
         db = _FakeDb()
         plan = _plan()
         _run(db, plan)
-        writes = {(b["@collection"], ".".join(b["path"])): b for _, b in db.calls if "patch" in b}
+        writes = {(b["@collection"], ".".join(b["path"])): b for _, b in db.calls if "patch" in b or "replacement" in b}
         for rule in plan.anonymize:
             expected_value = TOMBSTONE if rule.replacement_strategy == "tombstone_hash" else rule.anonymized_value
             head, *tail = rule.user_field.split(".")
+            binds = writes[(rule.collection, rule.user_field)]
+            if rule.in_list and not tail:
+                # #3229: a list of keys — each element equal to the key is replaced (TestAKeyInAListOfKeys).
+                assert binds["replacement"] == expected_value
+                continue
+            if rule.in_list:
+                # F-17: the patch is merged into each element naming the subject (TestAKeyInAListOfObjects).
+                assert binds["patch"] == {tail[0]: expected_value, **dict.fromkeys(rule.clear_fields, "")}
+                continue
             # A field one object down is patched as a nested object, merged into the stored one (REQ-053).
             expected = {head: {tail[0]: expected_value} if tail else expected_value}
             expected.update(dict.fromkeys(rule.clear_fields, ""))
-            binds = writes[(rule.collection, rule.user_field)]
             assert binds["patch"] == expected
             assert binds["rename_fields"] == rule.rename_fields
             assert binds["rename_when"] == rule.rename_when
@@ -466,3 +474,106 @@ class TestAFieldOneObjectDown:
         with pytest.raises(ErasurePlanError):
             _run(db, broken)
         assert db.transactions == []
+
+
+class TestAKeyInAListOfObjects:
+    """F-17 (#3140) — the confirmations and the member preview of a tenant import hold account keys in list elements."""
+
+    def test_the_import_records_lists_are_list_rules(self):
+        rules = {(r.collection, r.user_field): r for r in ErasureEngine.ANONYMIZE_COLLECTIONS}
+        confirmations = rules[("tenant_import_requests", "confirmations.confirmed_by_user_key")]
+        preview = rules[("tenant_import_requests", "member_preview.user_key")]
+        assert confirmations.in_list and preview.in_list
+        assert preview.clear_fields == ["display_name"]  # the name goes with the key
+        assert ("tenant_import_requests", "started_by_user_key") in rules
+
+    def test_a_list_rule_rewrites_the_subjects_elements_with_bound_values(self):
+        from app.data_access.arango.erasure_executor import _REWRITE_LIST_REFERENCE
+
+        db = _FakeDb()
+        _run(db)
+        written = [
+            (query, binds)
+            for query, binds in db.calls
+            if binds.get("@collection") == "tenant_import_requests" and binds.get("path", [""])[0] == "member_preview"
+        ]
+        assert [query for query, _ in written] == [_REWRITE_LIST_REFERENCE]
+        (binds,) = [b for _, b in written]
+        assert binds["path"] == ["member_preview", "user_key"]
+        assert binds["value"] == USER_KEY
+        assert binds["patch"] == {"user_key": "_anonymized", "display_name": ""}
+        assert USER_KEY not in _REWRITE_LIST_REFERENCE  # bound, never interpolated
+
+    def test_a_list_rule_that_renames_or_goes_deeper_is_refused(self):
+        from app.domain.models.privacy import AnonymizationRule
+
+        for bad in (
+            {"user_field": "a.b.c"},
+            {"user_field": "a.b", "rename_fields": ["x"]},
+            {"user_field": "a", "rename_fields": ["x"]},
+            {"user_field": "a", "clear_fields": ["x"]},  # a key in a list of keys has no field to clear (#3229)
+            {"user_field": "a."},
+        ):
+            with pytest.raises(ValueError):
+                AnonymizationRule(collection="tenant_import_requests", in_list=True, reason="r", **bad)
+
+    def test_the_start_grants_are_list_rules_on_both_keys(self):
+        """#3229 — a grant names the mapped account and the archive member (the account key on this installation)."""
+        rules = {(r.collection, r.user_field): r for r in ErasureEngine.ANONYMIZE_COLLECTIONS}
+        account = rules[("tenant_import_requests", "member_grants.account_key")]
+        archive = rules[("tenant_import_requests", "member_grants.archive_key")]
+        assert account.in_list and archive.in_list
+        assert account.anonymized_value == archive.anonymized_value == "_anonymized"
+
+    def test_both_grant_keys_are_rewritten_with_bound_values(self):
+        from app.data_access.arango.erasure_executor import _REWRITE_LIST_REFERENCE
+
+        db = _FakeDb()
+        _run(db)
+        written = [
+            (query, binds)
+            for query, binds in db.calls
+            if binds.get("@collection") == "tenant_import_requests" and binds.get("path", [""])[0] == "member_grants"
+        ]
+        assert [query for query, _ in written] == [_REWRITE_LIST_REFERENCE, _REWRITE_LIST_REFERENCE]
+        assert sorted(tuple(b["path"]) for _, b in written) == [
+            ("member_grants", "account_key"),
+            ("member_grants", "archive_key"),
+        ]
+        for _, binds in written:
+            assert binds["value"] == USER_KEY
+            assert binds["patch"] == {binds["path"][1]: "_anonymized"}
+
+
+class TestAKeyInAListOfKeys:
+    """#3229 — a refused import's ``failure_entries`` lists archive keys: on this installation account keys."""
+
+    def test_the_failure_entries_are_a_key_list_rule(self):
+        rules = {(r.collection, r.user_field): r for r in ErasureEngine.ANONYMIZE_COLLECTIONS}
+        rule = rules[("tenant_import_requests", "failure_entries")]
+        assert rule.in_list and rule.clear_fields == [] and rule.anonymized_value == "_anonymized"
+
+    def test_a_key_list_rule_replaces_the_equal_elements_with_bound_values(self):
+        from app.data_access.arango.erasure_executor import _REWRITE_KEY_LIST_REFERENCE
+
+        db = _FakeDb()
+        _run(db)
+        written = [
+            (query, binds)
+            for query, binds in db.calls
+            if binds.get("@collection") == "tenant_import_requests" and binds.get("path") == ["failure_entries"]
+        ]
+        assert [query for query, _ in written] == [_REWRITE_KEY_LIST_REFERENCE]
+        (binds,) = [b for _, b in written]
+        assert binds["value"] == USER_KEY
+        assert binds["replacement"] == "_anonymized"
+        assert USER_KEY not in _REWRITE_KEY_LIST_REFERENCE  # bound, never interpolated
+
+    def test_a_key_list_rule_on_an_absent_collection_writes_nothing(self):
+        db = _FakeDb(missing=frozenset({"tenant_import_requests"}))
+        report = _run(db)
+        assert "tenant_import_requests" not in _written(db)
+        outcome = next(
+            r for r in report.rules if (r.collection, r.user_field) == ("tenant_import_requests", "failure_entries")
+        )
+        assert outcome.affected == 0

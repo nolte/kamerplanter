@@ -7,7 +7,7 @@ Kamerplanter can keep you informed about due care tasks, sensor alarms, tank lev
 
 ## Prerequisites
 
-- A Kamerplanter account with access to **Settings → Notifications** (`/settings#notifications`)
+- A Kamerplanter account with access to **Settings → Notifications** (`/settings/notifications`)
 - For the **Home Assistant** channel: an already configured Home Assistant connection (see [Home Assistant Integration](../guides/home-assistant-integration.md))
 - For the **Browser Push** channel: a Kamerplanter instance with Web Push enabled (see [Setting Up Browser Push](../guides/browser-push-setup.md)) — your operator sets this up once
 - For the **Apprise** channel: at least one valid Apprise URL for the service you want (e.g. Telegram, ntfy, Gotify)
@@ -172,7 +172,7 @@ Enabling **Daily summary** additionally sends you a once-daily overview of all p
 
 ### Escalation for Overdue Watering
 
-If a watering reminder remains unconfirmed, Kamerplanter repeats it with increasing urgency:
+If a watering reminder remains unconfirmed, Kamerplanter repeats it with increasing urgency. The days count as calendar days (UTC) from the day the watering is due — not from the day the reminder arrived, and not from the time of day:
 
 | Time | Urgency |
 |------|---------|
@@ -180,13 +180,15 @@ If a watering reminder remains unconfirmed, Kamerplanter repeats it with increas
 | +4 days overdue | Critical |
 | +7 days overdue | Critical (final reminder) |
 
+A reminder rises by at most one level per day. Every new watering starts over, and nothing escalates after the plant was watered. Only the plant's watering reminder escalates, not the morning due notice as well. If only the date moves, for example through dormancy, levels already sent are not sent again, and the remaining ones follow the new date.
+
 These escalation days are fixed and currently not individually configurable; you can, however, turn escalation for watering reminders on or off entirely. There is no escalation for other reminder types (fertilizing, repotting, pest check).
 
 ---
 
 ## Frost Early-Warning {#frost-early-warning}
 
-For your outdoor and greenhouse sites, Kamerplanter checks the current weather forecast once a day and proactively lets you know when a frost night is coming up — before the temperature has actually dropped. The notification names the site, the expected date, and the predicted minimum temperature.
+For your outdoor and greenhouse sites, Kamerplanter checks the current forecast after every fetch of new weather data — every six hours by default, depending on the [fetch interval](weather-services.md#fetch-interval-and-manual-fetch) your operator has set — and additionally once every morning, and proactively lets you know when a frost night is coming up — before the temperature has actually dropped. The notification names the site, the expected date, and the predicted minimum temperature.
 
 - **Urgency:** High (orange) — it appears like any other notification in the [notification center](#the-notification-center) and is delivered through all your enabled delivery channels.
 - **No repeat spam:** For the same frost night at a site, you receive the warning exactly **once**. Only a new or earlier expected frost date triggers a new notification.
@@ -194,6 +196,7 @@ For your outdoor and greenhouse sites, Kamerplanter checks the current weather f
 
 !!! note "Prerequisites"
     The frost early-warning requires a [configured weather source](weather-sources.md) for the affected site and stored GPS coordinates. Without these, the warning simply doesn't fire — your existing reactive frost signal based on the currently measured temperature is unaffected.
+    The source has to deliver a **forecast**: a public weather service or a weather entity from Home Assistant. Individually mapped Home Assistant sensors deliver measured values and raise no early warning — see [Weather sources: Home Assistant as a source](weather-sources.md#step-3b-or-use-home-assistant-as-a-source). <!-- REQ-046 -->
 
 You can see the same forecast window and minimum temperature directly on the dashboard as well — see [Dashboard: Weather Forecast and Frost Early-Warning](dashboard.md#weather-forecast-and-frost-early-warning).
 

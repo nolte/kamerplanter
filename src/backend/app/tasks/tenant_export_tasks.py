@@ -42,7 +42,11 @@ async def run_tenant_export(attempt: TaskAttempt, export_key: str) -> dict[str, 
 
 @_task(name="app.tasks.tenant_export_tasks.run_tenant_import", bind=True, max_retries=0)
 async def run_tenant_import(attempt: TaskAttempt, import_key: str) -> dict[str, str]:
-    """Import one verified, stored tenant archive into a new tenant (dispatched by the request)."""
+    """The worker's step for one import: the pre-check of a new upload or the run of a started import (F-17).
+
+    Dispatched by the upload (``pending`` → the pre-check) and by the start (``queued`` → the run); a record in any
+    other state is returned as it is (:meth:`TenantExportService.run_import`).
+    """
     del attempt
     from app.common.dependencies import get_tenant_export_service
 

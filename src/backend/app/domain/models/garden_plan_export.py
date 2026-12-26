@@ -32,6 +32,7 @@ from app.common.enums import (
     SlotRole,
     SunExposure,
 )
+from app.domain.models.bed_soil_hazard import MAX_BED_SOIL_HAZARDS, BedSoilHazard
 from app.domain.models.garden_object import GardenObjectProps
 from app.domain.models.garden_plan import MAX_PLAN_OBJECTS_PER_SITE, MAX_PLAN_ZONES, MAX_SLOTS_PER_SITE
 from app.domain.models.geometry import BedFrameGeometry, Geometry
@@ -90,6 +91,10 @@ class ExportLocation(_ExportModel):
     #: forced ``False`` and "inherit". A file written before #2512 lacks the key; the import then derives it from
     #: the risk. An explicit ``null`` means "inherit from the site type".
     frost_exposed: bool | None = None
+    #: The rain exposure override of the soil-water balance (REQ-037 v1.6 §3.1, F-29), additive inside
+    #: ``schema_version "1"``: ``null`` = the default of the site type. A file written before lacks the key, and the
+    #: restored bed follows its site type. Only a lead imports (SR-010), and the override is the lead's setting.
+    rain_exposed: StrictBool | None = None
     irrigation_zone_key: str | None = None
     #: Provenance (WP 7.9): the bed template this bed was placed from. Additive inside ``schema_version "1"``.
     #: The import resolves it against the system templates and the target tenant's own, else drops it and reports
@@ -109,6 +114,14 @@ class ExportLocation(_ExportModel):
     #: follows the site's factor and has no lighting (``null``), the stored default.
     adjacency_factor: float | None = None
     lighting: LocationLighting | None = None
+    #: The bed's confirmed soil hazards (REQ-054 §5.2, R19, #2888 F-20), additive inside ``schema_version "1"``: a file
+    #: written before lacks the key, and the restored bed has none. Only the hazard key, the date and the source
+    #: category travel - no person, and no host list (it resolves from the knowledge table of the importing
+    #: installation). A hazard key outside ``SoilHazard`` refuses the file. The import keeps what the target type takes
+    #: (REQ-053 v1.61 §11.3a Nr. 5): every hazard at a bed, ``juglone`` at a location that is no bed; it drops the rest
+    #: and reports each (``dropped_references[]``, field ``soil_hazards.<hazard>``, reason ``container`` or
+    #: ``not_a_bed``).
+    soil_hazards: list[BedSoilHazard] = Field(default_factory=list, max_length=MAX_BED_SOIL_HAZARDS)
 
 
 class ExportSlot(_ExportModel):

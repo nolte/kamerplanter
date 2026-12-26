@@ -24,7 +24,25 @@ from arango.database import StandardDatabase
 
 from app.data_access.arango import collections as col
 from app.data_access.arango.fertilizer_repository import visible_fertilizer_labels
+from app.data_access.arango.nutrient_plan_repository import readable_plan_or_null
+from app.data_access.arango.tenant_scope import readable_or_null
 from app.domain.interfaces.calendar_source_repository import ICalendarSourceRepository
+
+#: The stored cultivar a plant names, when its tenant may read it (own, global or granted), else ``null``. The plant
+#: is the tenant's, the key on it is not proof of read access: a row written before the reference was verified (#948)
+#: may name another tenant's private cultivar, whose watering overrides must not shape this tenant's forecast (#3254).
+_READABLE_STORED_CULTIVAR = readable_or_null(doc_var="stored_cultivar")
+
+#: The stored species a plant names, when its tenant may read it (own, global or granted), else ``null``. Same reason
+#: as the cultivar: a legacy row may name another tenant's private species, whose lifecycle would otherwise put its
+#: phase names into this tenant's calendar titles and its phase durations into this tenant's forecast (#3274). The
+#: ``has_lifecycle`` walk starts from this document's ``_id``, never from the stored key.
+_READABLE_STORED_SPECIES = readable_or_null(doc_var="stored_species")
+
+#: The nutrient plan behind a plant's ``follows_plan`` edge, when its tenant may read it (own or global, the rule of
+#: ``get_readable_or_raise``), else ``null`` (#3274). An edge written before #950 may point at another tenant's plan,
+#: whose name and dosages would otherwise reach this tenant's event metadata.
+_READABLE_STORED_PLAN = readable_plan_or_null(doc_var="stored_plan")
 
 
 class ArangoCalendarSourceRepository(ICalendarSourceRepository):
@@ -57,11 +75,14 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
           )
           LET run = run_edge != null ? DOCUMENT(run_edge._from) : null
           FILTER run == null OR run.status IN ["active", "harvesting"]
-          LET lc_edge = FIRST(
+          LET stored_species = pi.species_key != null
+            ? DOCUMENT(CONCAT("{col.SPECIES}/", pi.species_key)) : null
+          LET species = {_READABLE_STORED_SPECIES}
+          LET lc_edge = species != null ? FIRST(
             FOR e IN {col.HAS_LIFECYCLE}
-              FILTER e._from == CONCAT("{col.SPECIES}/", pi.species_key)
+              FILTER e._from == species._id
               RETURN e
-          )
+          ) : null
           LET lc = lc_edge != null ? DOCUMENT(lc_edge._to) : null
           FILTER lc != null
           LET gps = (
@@ -151,11 +172,14 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
               LIMIT 1
               RETURN cc
           )
-          LET lc_edge = FIRST(
+          LET stored_species = pi.species_key != null
+            ? DOCUMENT(CONCAT("{col.SPECIES}/", pi.species_key)) : null
+          LET species = {_READABLE_STORED_SPECIES}
+          LET lc_edge = species != null ? FIRST(
             FOR e IN {col.HAS_LIFECYCLE}
-              FILTER e._from == CONCAT("{col.SPECIES}/", pi.species_key)
+              FILTER e._from == species._id
               RETURN e
-          )
+          ) : null
           LET lc = lc_edge != null ? DOCUMENT(lc_edge._to) : null
           LET gps = lc != null ? (
             FOR e IN {col.CONSISTS_OF}
@@ -170,13 +194,16 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
               FILTER ph.plant_instance_key == pi._key
               RETURN ph
           )
-          LET cultivar = pi.cultivar_key != null ? DOCUMENT(CONCAT("{col.CULTIVARS}/", pi.cultivar_key)) : null
+          LET stored_cultivar = pi.cultivar_key != null
+            ? DOCUMENT(CONCAT("{col.CULTIVARS}/", pi.cultivar_key)) : null
+          LET cultivar = {_READABLE_STORED_CULTIVAR}
           LET plan_edge = FIRST(
             FOR e IN {col.FOLLOWS_PLAN}
               FILTER e._from == pi._id
               RETURN e
           )
-          LET plan = plan_edge != null ? DOCUMENT(plan_edge._to) : null
+          LET stored_plan = plan_edge != null ? DOCUMENT(plan_edge._to) : null
+          LET plan = {_READABLE_STORED_PLAN}
           LET plan_entries = plan != null ? (
             FOR pe IN {col.NUTRIENT_PLAN_PHASE_ENTRIES}
               FILTER pe.plan_key == plan._key
@@ -189,6 +216,9 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
             plant_name: pi.plant_name,
             instance_id: pi.instance_id,
             species_key: pi.species_key,
+            site_key: pi.site_key,
+            location_key: pi.location_key,
+            slot_key: pi.slot_key,
             current_phase: current_gp2 != null ? current_gp2.name : '',
             planted_on: pi.planted_on,
             container_volume_liters: pi.container_volume_liters,

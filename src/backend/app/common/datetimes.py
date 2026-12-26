@@ -5,9 +5,39 @@ mix timezone-aware and naive datetimes, which would raise a ``TypeError`` and
 surface as an HTTP 500 instead of the intended business-level HTTP 422.
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.common.exceptions import ValidationError
+
+#: ``time_bucket`` aligns hour and day buckets of a ``timestamptz`` column to the UTC epoch.
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+def floor_utc(value: datetime, width: timedelta) -> datetime:
+    """The start of the UTC-epoch-aligned bucket of *width* holding *value*, as a UTC instant.
+
+    The bucket arithmetic of ``time_bucket`` on a ``timestamptz``: hours and days begin at UTC boundaries. *value*
+    is normalised to UTC **first** — subtracting a ``timedelta`` from a datetime in a zone with daylight saving
+    time is wall-clock arithmetic in Python and lands an hour off across a change (F-16 review).
+
+    Raises:
+        ValueError: *value* is naive, or *width* is not positive.
+    """
+    if value.tzinfo is None or value.utcoffset() is None:
+        msg = "a bucket boundary needs a timezone-aware instant"
+        raise ValueError(msg)
+    if width <= timedelta(0):
+        msg = "a bucket width must be positive"
+        raise ValueError(msg)
+    utc = value.astimezone(UTC)
+    return utc - ((utc - _EPOCH) % width)
+
+
+def ceil_utc(value: datetime, width: timedelta) -> datetime:
+    """The first UTC-epoch-aligned boundary of *width* at or after *value* (:func:`floor_utc`)."""
+    floor = floor_utc(value, width)
+    return floor if floor == value else floor + width
 
 
 def now_utc() -> datetime:
@@ -42,6 +72,23 @@ def today_utc() -> date:
     on the far side of midnight at any hour.
     """
     return datetime.now(UTC).date()
+
+
+def local_date(timezone: str, *, now: datetime | None = None) -> date:
+    """The calendar date at *now* (default: the current instant) in the IANA zone *timezone*.
+
+    The local day of a site (``Site.timezone``): a measured daily rain sum counts for the day the
+    garden lives in, not for the UTC day (F-28 acceptance-4). An unknown or empty zone falls back to
+    UTC rather than raising, as ``sun_directions_today`` does; a naive *now* is read as UTC.
+    """
+    moment = now if now is not None else datetime.now(UTC)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    try:
+        zone: tzinfo = ZoneInfo(timezone) if timezone else UTC
+    except (ZoneInfoNotFoundError, ValueError) as exc:  # noqa: F841 — ``as``: keeps ruff format off the tuple
+        zone = UTC  # a broken zone is "UTC", never a crash
+    return moment.astimezone(zone).date()
 
 
 def ensure_aware_utc(value: datetime | str | None) -> datetime | None:

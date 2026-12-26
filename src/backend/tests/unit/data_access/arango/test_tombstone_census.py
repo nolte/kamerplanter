@@ -52,3 +52,26 @@ def test_a_missing_collection_counts_zero_without_a_query() -> None:
 def test_a_malformed_field_is_refused(field: str) -> None:
     with pytest.raises(ValueError):
         count_tombstones_by_field(_db([]), [("tasks", field)], PATTERN)
+
+
+def test_every_watched_key_list_cell_is_sent_the_query_that_reads_list_elements() -> None:
+    """#3229 — a one-segment ``in_list`` rule stores a list of keys; the beat must be able to count a tombstone in it.
+
+    The cells come off the live inventory, so a new key-list rule is covered without editing this test; the element
+    matching itself is measured against a server in ``tests/integration/test_v0109_privacy_tombstone_copies.py``.
+    """
+    from app.domain.engines.erasure_engine import ErasureEngine
+
+    key_lists = [
+        (rule.collection, rule.user_field)
+        for rule in ErasureEngine.ANONYMIZE_COLLECTIONS
+        if rule.in_list and "." not in rule.user_field
+    ]
+    assert ("tenant_import_requests", "failure_entries") in key_lists
+    watched = set(ErasureEngine.tombstone_watch_fields())
+    for cell in key_lists:
+        assert cell in watched, cell
+        db = _db([0])
+        count_tombstones_by_field(db, [cell], PATTERN)
+        query = db.aql.execute.call_args.args[0]
+        assert "IS_ARRAY(doc[@a])" in query and "FOR entry IN doc[@a]" in query, cell

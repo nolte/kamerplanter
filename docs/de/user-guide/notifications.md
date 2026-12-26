@@ -7,7 +7,7 @@ Kamerplanter kann dich über fällige Pflegeaufgaben, Sensor-Alarme, Tankfüllst
 
 ## Voraussetzungen
 
-- Ein Kamerplanter-Konto mit Zugriff auf **Einstellungen → Benachrichtigungen** (`/settings#notifications`)
+- Ein Kamerplanter-Konto mit Zugriff auf **Einstellungen → Benachrichtigungen** (`/settings/notifications`)
 - Für den Kanal **Home Assistant**: eine bereits eingerichtete Home-Assistant-Verbindung (siehe [Home Assistant Integration](../guides/home-assistant-integration.md))
 - Für den Kanal **Browser-Push**: eine Kamerplanter-Instanz mit aktiviertem Web-Push (siehe [Browser-Push einrichten](../guides/browser-push-setup.md)) — das richtet dein Betreiber einmalig ein
 - Für den Kanal **Apprise**: mindestens eine gültige Apprise-URL des gewünschten Diensts (z. B. Telegram, ntfy, Gotify)
@@ -172,7 +172,7 @@ Aktivierst du die **Tägliche Zusammenfassung**, erhältst du zusätzlich einmal
 
 ### Eskalation bei überfälligem Gießen
 
-Bleibt eine Gieß-Erinnerung unbestätigt, wiederholt Kamerplanter sie mit steigender Dringlichkeit:
+Bleibt eine Gieß-Erinnerung unbestätigt, wiederholt Kamerplanter sie mit steigender Dringlichkeit. Die Tage zählen als Kalendertage (UTC) ab dem Tag, an dem das Gießen fällig ist, nicht ab dem Tag, an dem die Erinnerung kam und nicht ab der Uhrzeit:
 
 | Zeitpunkt | Dringlichkeit |
 |-----------|---------------|
@@ -180,13 +180,15 @@ Bleibt eine Gieß-Erinnerung unbestätigt, wiederholt Kamerplanter sie mit steig
 | +4 Tage überfällig | Kritisch |
 | +7 Tage überfällig | Kritisch (letzte Erinnerung) |
 
+Pro Tag steigt eine Erinnerung höchstens um eine Stufe. Jedes neue Gießen beginnt wieder von vorn, und nach dem Gießen kommt keine Eskalation mehr. Es eskaliert nur die Gieß-Erinnerung der Pflanze, nicht zusätzlich die morgendliche Fälligkeitsmeldung. Wird nur der Termin verschoben, etwa durch die Winterruhe, kommen schon gesendete Stufen nicht noch einmal, und die übrigen richten sich nach dem neuen Termin.
+
 Diese Eskalationstage sind fest vorgegeben und aktuell nicht individuell einstellbar; du kannst die Eskalation für Gieß-Erinnerungen aber komplett ein- oder ausschalten. Für andere Erinnerungstypen (Düngen, Umtopfen, Schädlingskontrolle) gibt es keine Eskalation.
 
 ---
 
 ## Frost-Frühwarnung {#frost-fruehwarnung}
 
-Für deine Freiland- und Gewächshaus-Standorte prüft Kamerplanter einmal täglich die aktuelle Wettervorhersage und informiert dich proaktiv, wenn eine Frostnacht bevorsteht — bevor die Temperatur tatsächlich fällt. Die Benachrichtigung nennt den Standort, das erwartete Datum und die voraussichtliche Minimaltemperatur.
+Für deine Freiland- und Gewächshaus-Standorte prüft Kamerplanter nach jedem Abruf neuer Wetterdaten — standardmäßig alle sechs Stunden, je nach dem vom Betreiber eingestellten [Abrufintervall](weather-services.md#abrufintervall-und-manueller-abruf) — und zusätzlich einmal täglich am Morgen die aktuelle Vorhersage und informiert dich proaktiv, wenn eine Frostnacht bevorsteht — bevor die Temperatur tatsächlich fällt. Die Benachrichtigung nennt den Standort, das erwartete Datum und die voraussichtliche Minimaltemperatur.
 
 - **Dringlichkeit:** Hoch (orange) — sie erscheint wie jede andere Benachrichtigung im [Benachrichtigungs-Center](#das-benachrichtigungs-center) und wird über alle deine aktivierten Zustellkanäle zugestellt.
 - **Keine Wiederholungs-Spam:** Für dieselbe Frostnacht an einem Standort erhältst du die Warnung genau **einmal**. Erst ein neuer oder ein noch früherer erwarteter Frosttermin löst eine neue Benachrichtigung aus.
@@ -194,6 +196,7 @@ Für deine Freiland- und Gewächshaus-Standorte prüft Kamerplanter einmal tägl
 
 !!! note "Voraussetzungen"
     Die Frost-Frühwarnung setzt voraus, dass für den betroffenen Standort eine [Wetterquelle eingerichtet](weather-sources.md) ist und GPS-Koordinaten hinterlegt sind. Ohne diese Voraussetzungen bleibt die Warnung aus — dein bestehendes reaktives Frost-Signal aus der aktuell gemessenen Temperatur ist davon nicht betroffen.
+    Die Quelle muss eine **Vorhersage** liefern: ein öffentlicher Wetterdienst oder eine Wetter-Entität aus Home Assistant. Einzeln zugeordnete Home-Assistant-Sensoren liefern Ist-Werte und lösen keine Frühwarnung aus — siehe [Wetterquellen: Home Assistant als Quelle](weather-sources.md#schritt-3b-oder-home-assistant-als-quelle-nutzen). <!-- REQ-046 -->
 
 Denselben Vorhersage-Zeitraum und dieselbe Minimaltemperatur siehst du außerdem direkt im Dashboard — siehe [Dashboard: Wettervorhersage und Frost-Frühwarnung](dashboard.md#wettervorhersage-und-frost-fruehwarnung).
 

@@ -18,6 +18,7 @@
 | Gattung | Guzmania | `species.genus` |
 | Ordnung | Poales | `botanical_families.order` |
 | Wuchsform | epiphyte | `species.growth_habit` |
+| Pflanzentyp | — | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Wurzelanpassungen | epiphytic | `species.root_adaptations` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->

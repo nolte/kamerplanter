@@ -6,9 +6,10 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from arango.database import StandardDatabase
 
-from app.config.settings import settings
+from app.config.settings import Settings, settings
 from app.data_access.arango.auth_provider_repository import ArangoAuthProviderRepository
 from app.data_access.arango.bed_history_repository import ArangoBedHistoryRepository
+from app.data_access.arango.bed_soil_hazard_repository import ArangoBedSoilHazardRepository
 from app.data_access.arango.bed_template_repository import ArangoBedTemplateRepository
 from app.data_access.arango.botanical_family_repository import ArangoBotanicalFamilyRepository
 from app.data_access.arango.care_event_gap_repository import ArangoCareEventGapReader
@@ -62,6 +63,7 @@ from app.data_access.external.console_email_adapter import ConsoleEmailAdapter
 from app.data_access.external.ha_flow_rate_sensor import HaFlowRateSensor
 from app.data_access.external.resend_email_adapter import ResendEmailAdapter
 from app.data_access.external.smtp_email_adapter import SmtpEmailAdapter
+from app.data_access.knowledge.soil_hazard_knowledge_source import YamlSoilHazardKnowledgeSource
 from app.data_access.repositories.propagation_repository import PropagationRepository
 from app.domain.engines.care_reminder_engine import CareReminderEngine
 from app.domain.engines.companion_planting_engine import CompanionPlantingEngine
@@ -94,6 +96,7 @@ from app.domain.interfaces.email_service import IEmailService
 from app.domain.interfaces.erasure_repository import IErasureRepository
 from app.domain.interfaces.object_storage_adapter import IObjectStorageAdapter
 from app.domain.interfaces.reference_index_store import IReferenceIndexStore
+from app.domain.interfaces.soil_hazard_knowledge_source import ISoilHazardKnowledgeSource
 from app.domain.interfaces.step_up_throttle import IStepUpThrottleStore
 from app.domain.interfaces.storage_release_retry_repository import IStorageReleaseRetryRepository
 from app.domain.services.adjacency_service import AdjacencyDispatch, AdjacencyService
@@ -101,6 +104,7 @@ from app.domain.services.auth_service import AuthService
 from app.domain.services.bed_csv_import_service import BedCsvImportService
 from app.domain.services.bed_history_service import BedHistoryService
 from app.domain.services.bed_rotation_service import BedRotationService
+from app.domain.services.bed_soil_hazard_service import BedSoilHazardService
 from app.domain.services.bed_template_service import BedTemplateService
 from app.domain.services.care_event_service import CareEventService
 from app.domain.services.care_reminder_service import CareReminderService
@@ -179,6 +183,7 @@ if TYPE_CHECKING:
     from app.data_access.arango.location_type_repository import ArangoLocationTypeRepository
     from app.data_access.arango.mcp_repository import ArangoMcpAuditRepository, ArangoMcpIdempotencyRepository
     from app.data_access.arango.mode_switch_repository import ArangoModeSwitchRepository
+    from app.data_access.arango.morning_claim_repository import ArangoMorningClaimRepository
     from app.data_access.arango.notification_preference_repository import ArangoNotificationPreferenceRepository
     from app.data_access.arango.notification_repository import ArangoNotificationRepository
     from app.data_access.arango.onboarding_state_repository import ArangoOnboardingStateRepository
@@ -281,6 +286,9 @@ if TYPE_CHECKING:
     from app.domain.services.task_entity_guard import TaskEntityGuard
     from app.domain.services.tenant_export_service import TenantExportService
     from app.domain.services.user_preference_service import UserPreferenceService
+    from app.domain.services.water_balance_service import WaterBalanceService
+    from app.domain.services.watering_deferral_service import WateringDeferralService
+    from app.domain.services.weather_fetch_service import WeatherFetchService
     from app.domain.services.weather_settings_service import EffectiveWeatherSettings, WeatherSettingsService
     from app.domain.services.weather_source_service import WeatherSourceService
     from app.mcp_server.auth import McpAuthenticator
@@ -583,6 +591,8 @@ def _bed_rotation_validator() -> CropRotationValidator:
         site_repo=get_site_repo(),
         family_repo=get_family_repo(),
         history_repo=ArangoRotationHistoryRepository(get_db()),
+        # The soil hazards of the bed (REQ-053 §11.3a Nr. 6, #2888 F-21): the table read once per process.
+        soil_hazards=get_soil_hazard_knowledge_source(),
     )
 
 
@@ -622,6 +632,27 @@ def get_bed_history_service() -> BedHistoryService:
 def get_soil_analysis_service() -> SoilAnalysisService:
     """REQ-053 WP 8.7 — the soil analyses of a bed as series per method."""
     return SoilAnalysisService(get_site_repo(), get_care_event_repo())
+
+
+@functools.lru_cache(maxsize=1)
+def get_soil_hazard_knowledge_source() -> ISoilHazardKnowledgeSource:
+    """REQ-054 §5.2a (#2888 F-20) — the soil-hazard knowledge table, one instance per process.
+
+    The table is read once and kept; ``app.main.lifespan`` reads it at start-up, so a corrupt seed file stops the
+    boot instead of failing the first request that shows a soil hazard.
+    """
+    return YamlSoilHazardKnowledgeSource()
+
+
+def get_bed_soil_hazard_service() -> BedSoilHazardService:
+    """REQ-054 §5.2 / AP-API-012 (#2888 F-20) — the soil hazards of a bed and the offer after a soil-borne loss."""
+    return BedSoilHazardService(
+        get_site_repo(),
+        get_location_type_repo(),
+        get_plant_repo(),
+        ArangoBedSoilHazardRepository(get_db()),
+        get_soil_hazard_knowledge_source(),
+    )
 
 
 def get_garden_resource_service() -> GardenResourceService:
@@ -751,6 +782,8 @@ def get_plant_instance_service() -> PlantInstanceService:
         species_service=get_species_service(),
         # REQ-053 GP-UX-071 (#2913): a reserved position refuses a single plant (409 `slot.already_planned`).
         reservation_repo=get_planting_reservation_repo(),
+        # REQ-053 §11.3a Nr. 1 (#2888 F-19): the family decides the wilt follow-up of an ``unknown`` loss.
+        family_repo=get_family_repo(),
     )
 
 
@@ -1695,6 +1728,18 @@ def get_plan_service() -> PlanService:
     )
 
 
+def tenant_import_max_upload_bytes(config: Settings) -> int:
+    """The largest archive the tenant import takes, in bytes — the import's and the export's limit (#3140).
+
+    ``TENANT_IMPORT_MAX_UPLOAD_MB``, but never above what the import route's body ceiling admits: the
+    middleware lowers that ceiling to ``UPLOAD_SPOOL_BUDGET_MB`` (``main._route_body_ceilings``), and a body
+    carries up to 1 MiB of multipart framing besides the archive. The backend and the worker compute it
+    from the same two settings (the chart sets both on both), so an export stops where the import refuses.
+    """
+    ceiling_mb = min(config.tenant_import_max_upload_mb, max(config.upload_spool_budget_mb - 1, 1))
+    return ceiling_mb * 1024 * 1024
+
+
 def get_tenant_export_service() -> TenantExportService:
     """REQ-056 §8 (#2138) — tenant export (management or platform admin) and import (platform admin)."""
     from app.data_access.arango.tenant_export_store import (
@@ -1743,7 +1788,8 @@ def get_tenant_export_service() -> TenantExportService:
         email_service=get_email_service(),
         exports_per_day=settings.tenant_exports_per_day,
         export_retention_hours=settings.retention_export_file_retention_hours,
-        import_max_upload_bytes=settings.tenant_import_max_upload_mb * 1024 * 1024,
+        # REQ-056 §8.3/§8.4 v1.9 (#3140) — the archive the import route takes, and so the export's upper bound.
+        import_max_upload_bytes=tenant_import_max_upload_bytes(settings),
         dispatch_export=dispatch_export,
         dispatch_import=dispatch_import,
         signing_key=resolve_export_signing_key(
@@ -1964,6 +2010,27 @@ def get_care_reminder_service() -> CareReminderService:
     )
 
 
+def get_morning_claim_repo() -> ArangoMorningClaimRepository:
+    """F-30 acceptance-9 — one dispatch and one daily summary per morning, chain or deadline."""
+    from app.data_access.arango.morning_claim_repository import ArangoMorningClaimRepository
+
+    return ArangoMorningClaimRepository(get_db())
+
+
+def get_watering_deferral_service() -> WateringDeferralService:
+    """F-30 — defers watering reminders the soil-water balance covers, and takes a deferral back."""
+    from app.domain.services.watering_deferral_service import WateringDeferralService
+
+    return WateringDeferralService(
+        get_task_repo(),
+        get_planting_run_repo(),
+        get_irrigation_demand_repo(),
+        get_plant_repo(),
+        get_notification_propagation_service(),
+        get_nutrient_plan_repo(),
+    )
+
+
 # ── REQ-047 Season & overwintering automation dependencies ─────────
 
 
@@ -2171,10 +2238,33 @@ def get_irrigation_demand_repo() -> ArangoIrrigationDemandRepository:
     return ArangoIrrigationDemandRepository(get_db())
 
 
+def get_irrigation_zone_repo() -> ArangoIrrigationZoneRepository:
+    """REQ-037 v1.6 (F-29) — the zone's ``application_efficiency`` for the watering credit of the soil-water balance."""
+    return ArangoIrrigationZoneRepository(get_db())
+
+
 def get_weather_settings_service() -> WeatherSettingsService:
     from app.domain.services.weather_settings_service import WeatherSettingsService
 
     return WeatherSettingsService(get_system_settings_repo(), get_encryption_engine())
+
+
+def get_weather_fetch_service() -> WeatherFetchService:
+    """REQ-046 §3.6a (#2934) — due-check, running lock, manual-fetch admission, status.
+
+    The interval is read on every call (DB over env), so a changed value applies on
+    the next hourly tick without a restart.
+    """
+    from app.data_access.arango.weather_fetch_status_repository import ArangoWeatherFetchStatusRepository
+    from app.data_access.external.weather_fetch_gate import RedisWeatherFetchGate
+    from app.domain.services.weather_fetch_service import WeatherFetchService
+    from app.domain.services.weather_settings_service import EffectiveWeatherFetchSettings
+
+    return WeatherFetchService(
+        ArangoWeatherFetchStatusRepository(get_db()),
+        RedisWeatherFetchGate(_get_redis_client()),
+        EffectiveWeatherFetchSettings(get_weather_settings_service()),
+    )
 
 
 def _effective_weather_settings() -> EffectiveWeatherSettings:
@@ -2197,6 +2287,19 @@ def get_weather_source_service() -> WeatherSourceService:
         climate_normal_repo=get_climate_normal_repo(),
         # MT-015 (#2112): HA weather entities must be granted to the site's tenant.
         ha_entity_grants=get_ha_entity_grant_service(),
+    )
+
+
+def get_water_balance_service() -> WaterBalanceService:
+    """REQ-037 — read side of the irrigation demand for the site detail page."""
+    from app.domain.services.water_balance_service import WaterBalanceService
+
+    return WaterBalanceService(
+        demand_repo=get_irrigation_demand_repo(),
+        run_repo=get_planting_run_repo(),
+        site_repo=get_site_repo(),
+        weather_forecast_repo=get_weather_forecast_repo(),
+        weather_sources=get_weather_source_service(),
     )
 
 
@@ -2380,6 +2483,8 @@ class _DecodedRedis(Protocol):
 
     def set(self, name: str, value: str, ex: int | None = ..., nx: bool = ...) -> object: ...
 
+    def setex(self, name: str, time: int, value: str) -> object: ...
+
     def ttl(self, name: str) -> int: ...
 
     def delete(self, *names: str) -> int: ...
@@ -2393,6 +2498,10 @@ class _DecodedRedis(Protocol):
     def incrby(self, name: str, amount: int = ...) -> int: ...
 
     def expire(self, name: str, time: int) -> bool: ...
+
+    def exists(self, *names: str) -> int: ...
+
+    def eval(self, script: str, numkeys: int, *keys_and_args: str) -> object: ...
 
 
 def _get_redis_client() -> _DecodedRedis:
@@ -2460,6 +2569,7 @@ def get_notification_service() -> NotificationService:
         channel_registry=NotificationChannelRegistry,
         redis_client=_get_redis_client(),
         user_repo=get_user_repo(),
+        propagation=get_notification_propagation_service(),
     )
     return NotificationService(
         engine=engine,

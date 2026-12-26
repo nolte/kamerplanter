@@ -44,7 +44,7 @@ class TestLifespanWiring:
         monkeypatch.setattr(main, "VectorDbConnection", _FakeVectorDbConnection)
         monkeypatch.setattr(main, "run_migrations", lambda pool, directory: None)
         monkeypatch.setattr(main, "create_llm_adapter", lambda settings: object())
-        monkeypatch.setattr(main.settings, "debug", True)
+        monkeypatch.setattr(main.settings, "allow_insecure_defaults", True)
         monkeypatch.setattr(main.settings, "reranker_url", "http://reranker:8081")
         monkeypatch.setattr(main.settings, "reranker_initial_k", 7)
         monkeypatch.setattr(main.settings, "reranker_max_document_chars", 123, raising=False)

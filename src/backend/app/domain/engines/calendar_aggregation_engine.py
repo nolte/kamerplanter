@@ -306,6 +306,9 @@ class CalendarAggregationEngine:
                 last_watering_date=base_date,
                 forecast_start=query.start_date,
                 forecast_end=query.end_date,
+                # The hemisphere of the plant's site, stamped on the row by the service
+                # (REQ-022, #3201); a row without one is read as northern.
+                hemisphere=doc.get("hemisphere") or "north",
                 phase_intervals=phase_intervals or None,
             )
 

@@ -101,6 +101,7 @@ function makeSpecies(): Species {
     bloom_from_year: null,
     frost_sensitivity: null,
     plant_category: null,
+    kc_plant_type: null,
     harvest_pattern: null,
     harvested_part: null,
     climacteric: null,
@@ -256,5 +257,80 @@ describe('PlantInstanceDetailPage — section load banner (#3037)', () => {
     );
     // No page skeleton in between: the plant itself was not re-read.
     expect(calls.plant).toBe(1);
+  });
+});
+
+/** How long a held answer waits for the request it is held for. Only a serial load ever waits it out. */
+const HELD_ANSWER_BOUND = 5000;
+
+describe('PlantInstanceDetailPage — independent reads run as one stage (#3015, A-11)', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('de');
+    setActiveTenantSlug('test-tenant');
+  });
+
+  afterEach(async () => {
+    cleanup();
+    await i18n.changeLanguage('en');
+  });
+
+  it('reads the slot once for both the location fallback and the slot label', async () => {
+    const calls = seed();
+    const slotReads: string[] = [];
+    const locationReads: string[] = [];
+    server.use(
+      http.get('*/plant-instances/:key', () => {
+        calls.plant += 1;
+        return HttpResponse.json({ ...makePlant(), slot_key: 'slot-1', location_key: null });
+      }),
+      http.get('*/slots/:key', ({ params }) => {
+        slotReads.push(params.key as string);
+        return HttpResponse.json({ key: 'slot-1', location_key: 'loc-1', slot_id: 'A1' });
+      }),
+      http.get('*/locations/:key', ({ params }) => {
+        locationReads.push(params.key as string);
+        return HttpResponse.json({ key: 'loc-1', site_key: 'site-1', name: 'Zone A', path: 'Zone A' });
+      }),
+      http.get('*/slots', () => HttpResponse.json([])),
+    );
+    renderWithProviders(<PlantInstanceDetailPage />, { route: '/pflanzen/plant-instances/pi-1' });
+
+    await screen.findByTestId('plant-instance-detail-page', {}, { timeout: WAIT_BUDGET });
+    await waitFor(() => expect(calls.defaultPlan).toBe(1), { timeout: WAIT_BUDGET });
+    // The location is derived from the slot read, not from a second one.
+    await waitFor(() => expect(locationReads).toEqual(['loc-1']), { timeout: WAIT_BUDGET });
+    expect(slotReads).toEqual(['slot-1']);
+  });
+
+  it('asks for the nutrient plan before the phase history has answered', async () => {
+    // The serial chain asked for the plan only after the phase history, the watering reads and the lifecycle had
+    // answered. The history answer is held until the plan request arrives (or a bound passes), and the plan handler
+    // records whether the history had answered by then. Which of the two requests reaches its handler first is not
+    // the page's to decide and not asserted: a plan request that overtakes the history request is one stage too.
+    let planAsked: () => void = () => {};
+    const planRequested = new Promise<void>((resolve) => {
+      planAsked = resolve;
+    });
+    let historyAnswered = false;
+    let planSeenBeforeHistoryAnswered = false;
+    const calls = seed({
+      planResponder: () => {
+        planSeenBeforeHistoryAnswered = !historyAnswered;
+        planAsked();
+        return HttpResponse.json(null);
+      },
+    });
+    server.use(
+      http.get('*/plant-instances/:key/phases/history', async () => {
+        await Promise.race([planRequested, new Promise((resolve) => setTimeout(resolve, HELD_ANSWER_BOUND))]);
+        historyAnswered = true;
+        return HttpResponse.json([]);
+      }),
+    );
+    renderWithProviders(<PlantInstanceDetailPage />, { route: '/pflanzen/plant-instances/pi-1' });
+
+    await screen.findByTestId('plant-instance-detail-page', {}, { timeout: WAIT_BUDGET });
+    await waitFor(() => expect(calls.plan).toBe(1), { timeout: WAIT_BUDGET });
+    expect(planSeenBeforeHistoryAnswered).toBe(true);
   });
 });

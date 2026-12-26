@@ -38,7 +38,7 @@ if [ "$MISSING" -eq 1 ]; then
 fi
 
 # ── Create Kind cluster ──────────────────────────────────────
-if kind get clusters 2>/dev/null | grep -q "^${CLUSTER_NAME}$"; then
+if grep -q "^${CLUSTER_NAME}$" < <(kind get clusters 2>/dev/null); then
     warn "Kind cluster '${CLUSTER_NAME}' already exists. Skipping creation."
 else
     info "Creating Kind cluster '${CLUSTER_NAME}'..."

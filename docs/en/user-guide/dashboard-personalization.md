@@ -19,13 +19,13 @@ You can adjust your dashboard in two equivalent ways:
 
 | Surface | Where | Highlight |
 |---------|-------|-----------|
-| **Settings → Dashboard** | Account settings, "Dashboard" tab | Fully keyboard-accessible: add/remove widgets, reorder and resize via buttons, configure, reset |
+| **Settings → Display & behaviour → Dashboard** | Settings, "Display & behaviour" group, "Dashboard" section | Fully keyboard-accessible: add/remove widgets, reorder and resize via buttons, configure, reset |
 | **Edit mode** | Directly on the dashboard page | Move and resize widgets with the mouse or touch (drag-and-drop) |
 
 Both surfaces save the same setting — changes made on one surface appear immediately on the other.
 
 !!! tip "Quick access from the dashboard"
-    Click the gear icon **"Manage widgets"** in the dashboard header to jump directly to the "Dashboard" tab in settings.
+    Click the gear icon **"Manage widgets"** in the dashboard header to jump directly to the "Dashboard" section in settings.
 
 The very first time you visit the dashboard, a one-time notice tells you that you can personalize your dashboard. You can dismiss it via the close icon — it will not reappear afterwards.
 
@@ -36,8 +36,8 @@ The very first time you visit the dashboard, a one-time notice tells you that yo
 ### Step 1: Open Settings
 
 1. Click your **profile picture** or user icon in the top-right corner.
-2. Select **Account Settings**.
-3. Switch to the **Dashboard** tab.
+2. Select **Settings**.
+3. Open the **Display & behaviour** group and its **Dashboard** section.
 
 ### Step 2: Choose a widget
 
@@ -82,12 +82,20 @@ Click **"Edit"** at the top right of the dashboard page.
 
 Every widget also has a **menu icon (⋮)** with the same actions available in the settings tab: move up/down, larger/smaller, configure, remove. This menu is the full keyboard alternative to dragging with the mouse.
 
-!!! note "No drag-and-drop on smartphones"
-    On small screens (below 600 pixels wide) dragging with your finger is disabled. Use the menu icon on each widget instead, or adjust the mobile arrangement in the settings tab.
+The buttons and links inside a widget are switched off in edit mode. You can grab a widget anywhere, also on one of its buttons, without opening another page by accident.
+
+!!! note "No edit mode on smartphones"
+    On small screens (below 600 pixels wide) there is no edit mode – the **"Edit"** button is not shown there, and a hint points to the settings. On a phone you change the order and size of the widgets in the settings tab, which you reach via the gear icon **"Manage widgets"**.
+
+    If the window becomes narrower than 600 pixels while you are editing (for example because you rotate the device), your changes are not lost: the dashboard shows them as a preview, and you decide with **"Save"** or **"Cancel"**. Widen the window again and you continue where you left off.
 
 ### Step 3: Save or discard
 
 Click **"Save"** to apply your changes, or **"Cancel"** to discard them and return to the last saved state.
+
+Edit mode ends only once your arrangement is saved. If saving fails, for example without an internet connection, you see an error message and your changes stay: try again, or discard them with **"Cancel"**.
+
+If you leave the dashboard while changes are still unsaved, Kamerplanter asks first. That way a new arrangement is not lost just because you tapped a menu item by accident.
 
 ---
 

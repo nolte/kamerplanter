@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -129,6 +129,22 @@ class TaskTemplate(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class WateringDeferral(BaseModel):
+    """Why and from when an open watering reminder was deferred (REQ-037 §3.4, F-30).
+
+    Present on a task from its first deferral until the user restores or re-dates it; it stays while the task is
+    due again on its target date, so the original due date survives several deferrals in a row and the confirmation
+    of the task can be kept out of the adaptive learning.
+    """
+
+    #: The due date before the first deferral; a restore puts the task back on it and no deferral ever moves it earlier.
+    original_due_date: datetime
+    #: Credited measured rain that contributed, in mm; ``None`` when the soil is still moist for another reason.
+    rain_mm: float | None = Field(default=None, gt=0)
+    #: The latest day that rain was measured on; set exactly when ``rain_mm`` is.
+    rain_day: date | None = None
+
+
 class Task(BaseModel):
     key: str | None = Field(default=None, alias="_key")
     tenant_key: str = ""
@@ -173,6 +189,12 @@ class Task(BaseModel):
     # it Pydantic's default ``extra='ignore'`` silently dropped the field.
     planting_run_key: str | None = None
     due_date: datetime | None = None
+    #: The deferral of an open watering reminder or plain-water plan task (F-30); ``None`` on every other task.
+    #: Written by :class:`~app.domain.services.watering_deferral_service.WateringDeferralService`, never from a
+    #: request body.
+    watering_deferral: WateringDeferral | None = None
+    #: The UTC day the user took a deferred task back; it is not deferred again on that day (F-30 acceptance-2).
+    deferral_restored_on: date | None = None
     scheduled_time: str | None = None
     status: TaskStatus = TaskStatus.PENDING
     priority: TaskPriority = TaskPriority.MEDIUM
@@ -217,6 +239,15 @@ class Task(BaseModel):
     updated_at: datetime | None = None
 
     model_config = {"populate_by_name": True}
+
+    @property
+    def was_deferred(self) -> bool:
+        """Whether this occurrence was deferred at any time, taken back or not (F-30).
+
+        The interval that ends with its confirmation was stretched by the deferral, not by the user, so it must not
+        teach the adaptive interval (REQ-022 §0).
+        """
+        return self.watering_deferral is not None or self.deferral_restored_on is not None
 
 
 class TaskComment(BaseModel):

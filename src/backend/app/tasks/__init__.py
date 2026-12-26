@@ -17,9 +17,13 @@ from celery.signals import (
     worker_shutting_down,
 )
 
+from app.common.dev_flag import warn_if_dev_conveniences_enabled
 from app.common.log_privacy import loggable_path, redact_text_in_flight
 from app.common.request_context import TELEMETRY_KEYS, current_request
 from app.config.constants import (
+    DEFAULT_ARANGODB_PASSWORD,
+    DEFAULT_JWT_SECRET_KEY,
+    DEFAULT_TIMESCALEDB_PASSWORD,
     MIN_LOG_PSEUDONYM_SALT_LENGTH,
     MIN_TOMBSTONE_SALT_LENGTH,
     WORKER_DATABASE_START_BUDGET_SECONDS,
@@ -30,6 +34,7 @@ from app.config.settings import settings
 from app.data_access.external.registration import register_external_adapters
 from app.domain.engines.encryption_engine import is_usable_fernet_key
 from app.observability.error_tracking import init_error_tracking, resolve_release
+from app.tasks.morning_chain import CHAIN_START_UTC, DISPATCH_DEADLINE_UTC, READ_LIMITS, SUMMARY_DEADLINE_UTC
 from app.tasks.routing import celery_queue_config
 
 # The Celery worker/beat boot via ``celery -A app.tasks`` and never import
@@ -106,8 +111,87 @@ def _redact_task_logger(**_kwargs: object) -> None:
     install_sink_redaction()
 
 
+def _worker_default_credentials() -> list[str]:
+    """Return the shipped default credentials the worker would run on (#3239).
+
+    The same rule as ``app.main.insecure_default_secrets``: the placeholder
+    ``JWT_SECRET_KEY`` — the worker signs and verifies tenant archives with a key
+    derived from it when no ``TENANT_EXPORT_SIGNING_SECRET`` is set — and the
+    default ArangoDB and (when enabled) TimescaleDB passwords it connects with.
+    """
+    insecure: list[str] = []
+    if settings.jwt_secret_key == DEFAULT_JWT_SECRET_KEY:
+        insecure.append("jwt_secret_key")
+    if settings.arangodb_password == DEFAULT_ARANGODB_PASSWORD:
+        insecure.append("arangodb_password")
+    if settings.timescaledb_enabled and settings.timescaledb_password == DEFAULT_TIMESCALEDB_PASSWORD:
+        insecure.append("timescaledb_password")
+    return insecure
+
+
+def _worker_insecure_defaults() -> list[str]:
+    """Return the worker-gated secrets that are missing or unusable (#1781, #1812, #1859, #3239).
+
+    The worker's share of ``app.main.insecure_default_secrets``: the shipped
+    default credentials, the two salts and the Fernet key. Names only, never values.
+    """
+    insecure = _worker_default_credentials()
+    if len(settings.erasure_tombstone_salt) < MIN_TOMBSTONE_SALT_LENGTH:
+        insecure.append("erasure_tombstone_salt")
+    if len(settings.log_pseudonym_salt) < MIN_LOG_PSEUDONYM_SALT_LENGTH:
+        insecure.append("log_pseudonym_salt")
+    if not is_usable_fernet_key(settings.fernet_key):
+        insecure.append("fernet_key")
+    return insecure
+
+
+def _warn_worker_start_on_insecure_defaults(**_kwargs: object) -> None:
+    """Name the defaulted secrets once when ``ALLOW_INSECURE_DEFAULTS`` lets the worker start (#3239).
+
+    The three refusals below stand aside under that flag (and only under it —
+    ``DEBUG`` no longer relaxes them); this receiver makes the relaxation visible
+    with one warning instead of none. Names only, never values.
+    """
+    if not settings.allow_insecure_defaults:
+        return
+    # #3246: the flag also opens the console adapter's links and loopback OIDC — with real secrets too.
+    warn_if_dev_conveniences_enabled()
+    insecure = _worker_insecure_defaults()
+    if insecure:
+        structlog.get_logger().warning(
+            "insecure_defaults_allowed",
+            fields=insecure,
+            detail="ALLOW_INSECURE_DEFAULTS is set: starting on default or missing secrets; dev and CI only",
+        )
+
+
+def _refuse_worker_start_on_default_credentials(**_kwargs: object) -> None:
+    """Stop the worker on the shipped default JWT secret or database passwords (#3239).
+
+    The API refuses them; the worker never imports ``app.main`` and used to start
+    regardless — signing tenant archives with a key anyone can derive from the
+    public placeholder, and logging in with the default database passwords.
+    Relaxed only by ``ALLOW_INSECURE_DEFAULTS`` (dev and CI), never by ``DEBUG``.
+    ``SystemExit`` for the reason ``_refuse_worker_start_without_tombstone_salt``
+    gives. The message names the settings, never their values.
+    """
+    if settings.allow_insecure_defaults:
+        return
+    insecure = _worker_default_credentials()
+    if not insecure:
+        return
+    structlog.get_logger().critical("insecure_defaults", fields=insecure)
+    raise SystemExit(
+        f"FATAL: Default credentials detected for: {', '.join(name.upper() for name in insecure)}. Set the same "
+        "values as the backend before running the worker (ALLOW_INSECURE_DEFAULTS=true is for development and CI only)."
+    )
+
+
 def _refuse_worker_start_without_tombstone_salt(**_kwargs: object) -> None:
-    """Stop the worker when ``ERASURE_TOMBSTONE_SALT`` is unusable outside debug (#1781).
+    """Stop the worker when ``ERASURE_TOMBSTONE_SALT`` is unusable (#1781).
+
+    Relaxed only by ``ALLOW_INSECURE_DEFAULTS`` (dev and CI), no longer by
+    ``DEBUG`` (#3239).
 
     The API refuses to start in that configuration (``app.main.
     insecure_default_secrets``); the worker never imports ``app.main`` and used
@@ -120,7 +204,7 @@ def _refuse_worker_start_without_tombstone_salt(**_kwargs: object) -> None:
     the worker would start anyway; ``SystemExit`` propagates out of the signal
     and ends the worker program (``test_worker_salt_fail_fast``).
     """
-    if settings.debug or len(settings.erasure_tombstone_salt) >= MIN_TOMBSTONE_SALT_LENGTH:
+    if settings.allow_insecure_defaults or len(settings.erasure_tombstone_salt) >= MIN_TOMBSTONE_SALT_LENGTH:
         return
     msg = (
         "FATAL: ERASURE_TOMBSTONE_SALT is missing or shorter than "
@@ -132,7 +216,10 @@ def _refuse_worker_start_without_tombstone_salt(**_kwargs: object) -> None:
 
 
 def _refuse_worker_start_without_log_pseudonym_salt(**_kwargs: object) -> None:
-    """Stop the worker when ``LOG_PSEUDONYM_SALT`` is unusable outside debug (#1812).
+    """Stop the worker when ``LOG_PSEUDONYM_SALT`` is unusable (#1812).
+
+    Relaxed only by ``ALLOW_INSECURE_DEFAULTS`` (dev and CI), no longer by
+    ``DEBUG`` (#3239).
 
     The worker writes the same subject references and e-mail digests as the API
     (retention, erasure and notification tasks); without the salt every one of
@@ -143,7 +230,7 @@ def _refuse_worker_start_without_log_pseudonym_salt(**_kwargs: object) -> None:
     ``SystemExit`` for the reason ``_refuse_worker_start_without_tombstone_salt``
     gives. The message names the setting, never its value.
     """
-    if settings.debug or len(settings.log_pseudonym_salt) >= MIN_LOG_PSEUDONYM_SALT_LENGTH:
+    if settings.allow_insecure_defaults or len(settings.log_pseudonym_salt) >= MIN_LOG_PSEUDONYM_SALT_LENGTH:
         return
     structlog.get_logger().critical("insecure_defaults", fields=["log_pseudonym_salt"])
     raise SystemExit(
@@ -154,7 +241,10 @@ def _refuse_worker_start_without_log_pseudonym_salt(**_kwargs: object) -> None:
 
 
 def _refuse_worker_start_without_a_usable_fernet_key(**_kwargs: object) -> None:
-    """Stop the worker when ``FERNET_KEY`` is missing or malformed outside debug (#1859).
+    """Stop the worker when ``FERNET_KEY`` is missing or malformed (#1859).
+
+    Relaxed only by ``ALLOW_INSECURE_DEFAULTS`` (dev and CI), no longer by
+    ``DEBUG`` (#3239).
 
     The API refuses to start without the key (``app.main.insecure_default_secrets``);
     the worker never imports ``app.main`` and used to start regardless. It then
@@ -167,7 +257,7 @@ def _refuse_worker_start_without_a_usable_fernet_key(**_kwargs: object) -> None:
     ``SystemExit`` for the reason ``_refuse_worker_start_without_tombstone_salt``
     gives. The message names the setting, never its value.
     """
-    if settings.debug:
+    if settings.allow_insecure_defaults:
         return
     if is_usable_fernet_key(settings.fernet_key):
         return
@@ -320,6 +410,8 @@ task_postrun.connect(_clear_task_context, weak=False)
 
 # The salt gate runs on ``celeryd_init`` only — the worker program. Beat
 # schedules, it runs no task and writes no subject reference.
+celeryd_init.connect(_warn_worker_start_on_insecure_defaults, weak=False)
+celeryd_init.connect(_refuse_worker_start_on_default_credentials, weak=False)
 celeryd_init.connect(_refuse_worker_start_without_tombstone_salt, weak=False)
 celeryd_init.connect(_refuse_worker_start_without_log_pseudonym_salt, weak=False)
 # The key gate likewise: beat stores no secret (#1859).
@@ -352,6 +444,7 @@ celery_app.conf.update(
     include=[
         "app.tasks.actuator_tasks",
         "app.tasks.adjacency",
+        "app.tasks.aggregate_refresh_tasks",
         "app.tasks.ai_tasks",
         "app.tasks.auth_tasks",
         "app.tasks.care_events_consistency",
@@ -381,6 +474,7 @@ celery_app.conf.update(
         "app.tasks.tenant_export_tasks",
         "app.tasks.tenant_tasks",
         "app.tasks.vernalization_updates",
+        "app.tasks.watering_deferral_tasks",
         "app.tasks.watering_tasks",
         "app.tasks.weather_tasks",
     ],
@@ -630,18 +724,34 @@ if settings.timescaledb_enabled:
         "task": "app.tasks.sensor_ingestion_tasks.ingest_ha_readings",
         "schedule": 300,
     }
-
-# REQ-046 daily weather fetch (conditional kill-switch)
-if settings.weather_enabled:
-    celery_app.conf.beat_schedule["weather-fetch-daily"] = {
-        "task": "app.tasks.weather_tasks.fetch_weather_forecasts",
-        "schedule": crontab(hour=6, minute=0),
+    # #3243 — the aggregate refreshes a delete of readings recorded in the outbox (migration 004). A delete does
+    # not wait for its refresh; this catches it up, and retries one that failed. Idempotent per row.
+    celery_app.conf.beat_schedule["aggregate-refresh-catch-up-5min"] = {
+        "task": "app.tasks.aggregate_refresh_tasks.catch_up_aggregate_refreshes",
+        "schedule": 300,
     }
-    # Issue #392 — proactive frost early-warning, evaluated shortly after the
-    # daily fetch has persisted fresh forecasts.
+
+# REQ-046 §3.6a weather fetch (conditional kill-switch, #2934). The beat ticks hourly;
+# the task itself returns early unless ``fetch_interval_hours`` (platform-admin
+# setting, minimum 6) have passed since the last successful fetch, so a changed
+# interval applies without a restart. After every successful fetch the task queues
+# the frost early-warning (#392) and the irrigation demand (REQ-037).
+if settings.weather_enabled:
+    celery_app.conf.beat_schedule["weather-fetch-hourly-check"] = {
+        "task": "app.tasks.weather_tasks.fetch_weather_forecasts",
+        "schedule": crontab(minute=0),
+    }
+    # Issue #392 — daily safety net for the proactive frost early-warning, in addition
+    # to the run after every successful fetch (operator decision 2026-11-22): with an
+    # interval above a day or a provider outage, a frost night entering the horizon
+    # between two fetches is still evaluated against the newest stored forecast.
+    # Idempotent per (site, expected frost date) — but the notification dedup reads, then
+    # sends, so two evaluations at the same time could both notify. The slot therefore
+    # sits at :35, well away from the hourly fetch at :00 and the frost run it chains
+    # minutes later (re-review K1).
     celery_app.conf.beat_schedule["frost-forecast-evaluate-daily"] = {
         "task": "app.tasks.frost_forecast_tasks.evaluate_forecast_frost_warnings",
-        "schedule": crontab(hour=6, minute=10),
+        "schedule": crontab(hour=6, minute=35),
     }
     # REQ-041 — NASA POWER climate normals, refreshed monthly (1st, 04:00 UTC).
     # Near-static data guarded by an in-task TTL, so the beat is cheap.
@@ -658,12 +768,31 @@ if settings.weather_enabled:
                 "schedule": crontab(day_of_month=1, month_of_year="1,4,7,10", hour=5, minute=0),
             }
 
-    # REQ-037 — materialise the daily irrigation demand 15 min after the weather
-    # fetch has persisted fresh forecasts.
+    # REQ-037 — daily safety net for the irrigation demand, in addition to the run after
+    # every successful fetch (operator decision 2026-11-22): a day without a fetch still
+    # gets its demand from the newest stored forecast. Upsert per (site, run, day); at :40,
+    # away from the hourly fetch at :00 and its chained run, like the frost slot (K1).
     if settings.irrigation_demand_enabled:
         celery_app.conf.beat_schedule["irrigation-demand-compute-daily"] = {
             "task": "app.tasks.irrigation_tasks.compute_irrigation_demand",
-            "schedule": crontab(hour=6, minute=15),
+            "schedule": crontab(hour=6, minute=40),
+        }
+        # F-30 acceptance-9 — the morning chain: rain read → demand → deferral → dispatch → summary. It starts in the
+        # slot of the dispatch, whether or not a fetch is due; the two sends keep their own beats as the deadline
+        # (app/tasks/morning_chain.py). Without weather or demand there is no chain and both keep their times above.
+        celery_app.conf.beat_schedule["morning-care-chain-daily"] = {
+            "task": "app.tasks.weather_tasks.read_measured_rain",
+            "schedule": crontab(hour=CHAIN_START_UTC[0], minute=CHAIN_START_UTC[1]),
+            "kwargs": {"morning_chain": True},
+            "options": dict(READ_LIMITS),
+        }
+        celery_app.conf.beat_schedule["notifications-dispatch-care-daily"] = {
+            "task": "notifications.dispatch_due_care",
+            "schedule": crontab(hour=DISPATCH_DEADLINE_UTC[0], minute=DISPATCH_DEADLINE_UTC[1]),
+        }
+        celery_app.conf.beat_schedule["notifications-daily-summary"] = {
+            "task": "notifications.send_daily_summary",
+            "schedule": crontab(hour=SUMMARY_DEADLINE_UTC[0], minute=SUMMARY_DEADLINE_UTC[1]),
         }
 
 # REQ-018 environment-control loop (opt-in kill-switch)
@@ -681,7 +810,8 @@ if settings.actuator_control_loop_enabled:
         "schedule": 300,
     }
 
-# REQ-047 daily season-state evaluation (after the weather fetch; kill-switch)
+# REQ-047 daily season-state evaluation (kill-switch). Reads the newest stored
+# forecast; not tied to a weather fetch time since the fetch runs on an interval (#2934).
 if settings.season_state_eval_enabled:
     celery_app.conf.beat_schedule["season-evaluate-states-daily"] = {
         "task": "app.tasks.season_tasks.evaluate_season_states",

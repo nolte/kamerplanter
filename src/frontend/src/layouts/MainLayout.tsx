@@ -13,18 +13,24 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import Typography from '@mui/material/Typography';
 import Divider from '@mui/material/Divider';
 import Alert from '@mui/material/Alert';
-import Chip from '@mui/material/Chip';
+import GlobalStyles from '@mui/material/GlobalStyles';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { useTheme, type Theme } from '@mui/material/styles';
 import SettingsIcon from '@mui/icons-material/Settings';
 import PrivacyTipIcon from '@mui/icons-material/PrivacyTip';
 import LogoutIcon from '@mui/icons-material/Logout';
 import PersonIcon from '@mui/icons-material/Person';
-import HomeIcon from '@mui/icons-material/Home';
 import Sidebar from './Sidebar';
+import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import ModuleGuard from '@/components/common/ModuleGuard';
 import UpdateBanner from '@/components/common/UpdateBanner';
 import Breadcrumbs from '@/components/layout/Breadcrumbs';
+import MobileBottomNav from '@/components/layout/MobileBottomNav';
+import { BOTTOM_NAV_OFFSET } from '@/components/layout/bottomNavOffset';
+import { fromToolbarHeight, type ToolbarRule } from '@/components/layout/appBarOffset';
 import ConnectivityIndicator from '@/components/layout/ConnectivityIndicator';
 import RouteAnnouncer from '@/components/layout/RouteAnnouncer';
+import SkipLink from '@/components/layout/SkipLink';
 import LanguageSelector from '@/components/layout/LanguageSelector';
 import NotificationBell from '@/components/layout/NotificationBell';
 import TenantSwitcher from '@/components/layout/TenantSwitcher';
@@ -42,6 +48,8 @@ const OfflineSyncHost = lazy(() => import('@/features/gardenPlanner/offline/Offl
 // #3023 (W-30) — the light-mode take-over and its step-up dialog (TextField, Select, Dialog) are their own
 // chunk: the dialog opens for at most one account once after a mode switch, never on the first paint.
 const LightModeTakeoverDialog = lazy(() => import('@/components/tenants/LightModeTakeoverDialog'));
+// UI-NFR-019 — the kiosk shell is its own chunk: only a kiosk session ever renders it.
+const KioskShell = lazy(() => import('@/layouts/KioskShell'));
 
 function isPrivateNetwork(): boolean {
   const { hostname } = window.location;
@@ -52,20 +60,34 @@ function isPrivateNetwork(): boolean {
   return false;
 }
 
+/**
+ * The fixed app bar's height as the root's `scroll-padding-top` (WCAG 2.2 SC 2.4.11): what the browser scrolls
+ * into view — a control reached with Shift+Tab from below, an anchor, `scrollIntoView` — comes to rest below the
+ * bar instead of behind it. Read from the theme's toolbar mixin, the rule the bar's `Toolbar` takes its height
+ * from (56 px, 48 px in landscape, 64 px from `sm`), with every `minHeight` turned into the padding.
+ */
+const appBarClearance = (theme: Theme) => ({
+  ':root': fromToolbarHeight(theme.mixins.toolbar as ToolbarRule, (height) => ({ scrollPaddingTop: height })),
+});
+
 export default function MainLayout() {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const sidebarOpen = useAppSelector((s) => s.ui.sidebarOpen);
   const user = useAppSelector((s) => s.auth.user);
-  // UI-NFR-019 R-003/R-018 — a kiosk quick-action tile (e.g. "Bewässerung
-  // erfassen") navigates out of the /kiosk shell into a regular MainLayout
-  // page. isKiosk stays true (the touch/high-contrast theme keeps applying),
-  // so the permanent "Kiosk" badge and a Home button back to the kiosk start
-  // page must keep showing here too — optional read so tests/pages rendered
-  // without a KioskProvider still work (mirrors ThemeContext's pattern).
+  // UI-NFR-019 — a kiosk session stays a kiosk session (#3025 N-37). A quick-action tile (e.g.
+  // "Bewässerung erfassen") leads to a page of this layout; while `isKiosk` is set, that page is
+  // rendered into the kiosk shell instead of this one: no hamburger, sidebar or breadcrumbs
+  // (R-017, R-021), the inactivity timeout keeps running (R-033..R-036), badge and Home stay
+  // (R-003, R-018). Optional read so tests/pages rendered without a KioskProvider still work
+  // (mirrors ThemeContext's pattern).
   const kiosk = useContext(KioskContext);
   const isKiosk = kiosk?.isKiosk ?? false;
+  // UI-NFR-005 R-023 — below `md` the bottom navigation replaces the hamburger; its "Mehr" opens the drawer.
+  // The same query Sidebar uses for its temporary variant, so bar and drawer switch at the same width.
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
 
   // Issue #685 — probe the cluster-wide AI feature flag once so the sidebar can
   // hide the KI-Assistent entry and its page can degrade when AI is disabled.
@@ -108,37 +130,55 @@ export default function MainLayout() {
     });
   };
 
+  const lightModeWarning = showLightModeWarning && (
+    <Alert
+      severity="warning"
+      onClose={() => {
+        setLightModeWarningDismissed(true);
+        localStorage.setItem('kp-light-mode-warning-dismissed', 'true');
+      }}
+      sx={{ mb: 2 }}
+    >
+      {t('common.lightModeWarning')}
+    </Alert>
+  );
+  const page = (
+    <ModuleGuard>
+      <Outlet />
+    </ModuleGuard>
+  );
+  const pageCompanions = (
+    <>
+      {/* REQ-027 §7a (#1855) — the take-over of a former light-mode garden; renders nothing otherwise. */}
+      {!isLightMode && (
+        <Suspense fallback={null}>
+          <LightModeTakeoverDialog />
+        </Suspense>
+      )}
+      {/* UI-NFR-012 R-014 — a new service worker waits for the user's go. */}
+      <UpdateBanner />
+      {unsyncedGuard.dialog}
+    </>
+  );
+
+  if (isKiosk) {
+    return (
+      // A visible placeholder while the shell chunk arrives (switching kiosk mode on unmounts the
+      // standard shell at once), and the focus goes into `main` once the shell is there.
+      <Suspense fallback={<LoadingSkeleton variant="card" />}>
+        <KioskShell takeFocus>
+          {lightModeWarning}
+          {page}
+          {pageCompanions}
+        </KioskShell>
+      </Suspense>
+    );
+  }
+
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh' }}>
-      <Box
-        component="a"
-        href="#main-content"
-        sx={{
-          position: 'absolute',
-          left: '-9999px',
-          top: 'auto',
-          width: '1px',
-          height: '1px',
-          overflow: 'hidden',
-          '&:focus': {
-            position: 'fixed',
-            top: 8,
-            left: 8,
-            width: 'auto',
-            height: 'auto',
-            overflow: 'visible',
-            zIndex: (theme) => theme.zIndex.tooltip + 1,
-            bgcolor: 'background.paper',
-            color: 'text.primary',
-            px: 2,
-            py: 1,
-            borderRadius: 1,
-            boxShadow: 3,
-          },
-        }}
-      >
-        {t('common.skipToContent')}
-      </Box>
+      <GlobalStyles styles={appBarClearance} />
+      <SkipLink targetId="main-content" />
 
       <AppBar
         position="fixed"
@@ -147,36 +187,17 @@ export default function MainLayout() {
         }}
       >
         <Toolbar>
-          <IconButton
-            color="inherit"
-            edge="start"
-            onClick={() => dispatch(toggleSidebar())}
-            sx={{ mr: { xs: 1, sm: 2 } }} // #2815: room for the offline indicators at 390 px
-            aria-label={t('common.toggleSidebar')}
-            data-testid="sidebar-toggle"
-          >
-            <MenuIcon />
-          </IconButton>
-          {/* UI-NFR-019 R-003, R-018 — kiosk badge + Home stay visible on every
-              page reached from a kiosk quick-action tile, not just on /kiosk. */}
-          {isKiosk && (
-            <>
-              <Chip
-                label={t('pages.kiosk.badge')}
-                color="primary"
-                sx={{ fontWeight: 700, fontSize: '1rem', height: 40, px: 1, ml: 1 }}
-                data-testid="kiosk-badge"
-              />
-              <IconButton
-                color="inherit"
-                onClick={() => navigate('/kiosk')}
-                sx={{ ml: 1 }}
-                aria-label={t('pages.kiosk.home')}
-                data-testid="kiosk-home-button"
-              >
-                <HomeIcon />
-              </IconButton>
-            </>
+          {!isMobile && (
+            <IconButton
+              color="inherit"
+              edge="start"
+              onClick={() => dispatch(toggleSidebar())}
+              sx={{ mr: 2 }}
+              aria-label={t('common.toggleSidebar')}
+              data-testid="sidebar-toggle"
+            >
+              <MenuIcon />
+            </IconButton>
           )}
           <Box sx={{ flexGrow: 1 }} />
           {/* REQ-053 WP 9.4 — entries of the offline write buffer not yet sent, their sync and conflicts. */}
@@ -196,7 +217,7 @@ export default function MainLayout() {
               color="inherit"
               onClick={() => navigate('/settings')}
               sx={{ ml: 1 }}
-              aria-label={t('pages.auth.accountSettings')}
+              aria-label={t('pages.settings.title')}
             >
               <SettingsIcon />
             </IconButton>
@@ -231,7 +252,7 @@ export default function MainLayout() {
                 <Divider />
                 <MenuItem onClick={handleSettings}>
                   <ListItemIcon><SettingsIcon fontSize="small" /></ListItemIcon>
-                  {t('pages.auth.accountSettings')}
+                  {t('pages.settings.title')}
                 </MenuItem>
                 <MenuItem onClick={handlePrivacy} data-testid="menu-privacy">
                   <ListItemIcon><PrivacyTipIcon fontSize="small" /></ListItemIcon>
@@ -275,37 +296,19 @@ export default function MainLayout() {
           // leaves; `flexGrow: 1` alone then sizes it to that space.
           minWidth: 0,
           px: 2,
-          py: 1,
+          pt: 1,
+          // UI-NFR-005 R-031 — the last content stays clear of the bottom navigation: its height plus 8 px.
+          pb: isMobile ? `calc(var(${BOTTOM_NAV_OFFSET}, 0px) + 8px)` : 1,
           '&:focus': { outline: 'none' },
         }}
       >
         <Toolbar />
-        {showLightModeWarning && (
-          <Alert
-            severity="warning"
-            onClose={() => {
-              setLightModeWarningDismissed(true);
-              localStorage.setItem('kp-light-mode-warning-dismissed', 'true');
-            }}
-            sx={{ mb: 2 }}
-          >
-            {t('common.lightModeWarning')}
-          </Alert>
-        )}
+        {lightModeWarning}
         <Breadcrumbs />
-        <ModuleGuard>
-          <Outlet />
-        </ModuleGuard>
-        {/* REQ-027 §7a (#1855) — the take-over of a former light-mode garden; renders nothing otherwise. */}
-        {!isLightMode && (
-          <Suspense fallback={null}>
-            <LightModeTakeoverDialog />
-          </Suspense>
-        )}
-        {/* UI-NFR-012 R-014 — a new service worker waits for the user's go. */}
-        <UpdateBanner />
-        {unsyncedGuard.dialog}
+        {page}
+        {pageCompanions}
       </Box>
+      {isMobile && <MobileBottomNav />}
     </Box>
   );
 }

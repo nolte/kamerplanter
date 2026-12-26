@@ -70,7 +70,7 @@ def db():
 
 
 def test_only_the_tanks_tenants_runs_are_returned(db) -> None:
-    plans = ArangoTankRepository(db).get_active_nutrient_plans("tank_a")
+    plans = ArangoTankRepository(db).get_active_nutrient_plans("tank_a", tenant_key="t_a")
 
     assert [p["run_key"] for p in plans] == ["run_a"]
     assert "B secret run" not in str(plans)

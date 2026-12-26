@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
 import Alert from '@mui/material/Alert';
@@ -14,11 +15,14 @@ import Typography from '@mui/material/Typography';
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import GppMaybeIcon from '@mui/icons-material/GppMaybe';
+import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
+import RemoveModeratorOutlinedIcon from '@mui/icons-material/RemoveModeratorOutlined';
 import { getTenantImport } from '@/api/endpoints/adminTenantImports';
 import { isApiError } from '@/api/errors';
 import type { TenantImport, TenantImportStatus } from '@/api/types';
 import { formatDateTime, formatNumber } from '@/utils/formatting';
-import { failureCodeKey, isActiveImport } from '@/utils/tenantImport';
+import { compareCodes } from '@/utils/compareCodes';
+import { failureCodeKey, isActiveImport, isWrittenReportEntry } from '@/utils/tenantImport';
 
 /** How often the card asks again while the import is on its way. */
 export const TENANT_IMPORT_POLL_MS = 3000;
@@ -28,11 +32,35 @@ const STATUS_COLORS: Readonly<
 > = {
   pending: 'info',
   validating: 'info',
+  awaiting_start: 'warning',
+  queued: 'info',
   running: 'info',
   completed: 'success',
   failed: 'error',
   cleanup_pending: 'warning',
+  expired: 'default',
 };
+
+/** States before a start: no plan is chosen yet, so the card names none. */
+const BEFORE_START: ReadonlySet<TenantImportStatus> = new Set([
+  'pending',
+  'validating',
+  'awaiting_start',
+]);
+
+/** What the card hands to its `children`: the record it shows and how to change it. */
+interface TenantImportCardContext {
+  record: TenantImport;
+  /** Show a record a write answered with (confirm, start) at once; polling resumes if it is active. */
+  replace: (record: TenantImport) => void;
+  /** Read the record again (e.g. after a refusal that says the state changed). */
+  reload: () => Promise<void>;
+  /**
+   * Move the focus to the card's heading — after a start the admin asked for, whose form then
+   * leaves the page. Never called for a poll: an update the admin did not cause keeps the focus.
+   */
+  focusStatus: () => void;
+}
 
 type LoadState =
   | { status: 'loading' }
@@ -47,6 +75,14 @@ interface TenantImportStatusCardProps {
   initial?: TenantImport | null;
   /** Hides the card and forgets the import (it stays on the server). */
   onDismiss: () => void;
+  /** Called when the record's state changes (a start, the end of a run) — the page's list reads again. */
+  onStatusChange?: (status: TenantImportStatus) => void;
+  /**
+   * Rendered below the status once the record is loaded — the pre-check preview with its
+   * confirmation, mapping and start (F-17). Outside the card's live region, so a form inside is
+   * not read out on every keystroke.
+   */
+  children?: (context: TenantImportCardContext) => ReactNode;
 }
 
 /**
@@ -55,14 +91,20 @@ interface TenantImportStatusCardProps {
  * Polls `GET /admin/platform/tenant-imports/{key}` every {@link TENANT_IMPORT_POLL_MS} ms while the
  * import is `pending`, `validating` or `running`; a failed read keeps the last state and the
  * polling. Once completed it shows the rows written per collection (counts only — the server keeps
- * no contents) and links the new garden; a failure is explained by its code. Whether the archive
- * carried this installation's signature is shown throughout: an unsigned archive is imported, but
- * its contents were not proven to come from here.
+ * no contents) and links the new garden; a failure is explained by its code and the entries it
+ * names (at most 200 identifiers from the archive, never a content — REQ-056 §8.4 v1.9). Since the
+ * upload answer no longer opens the archive, an import whose archive turns out to be damaged ends
+ * here, not at the upload. Whether the archive carried this installation's signature is shown once
+ * the background run has read it: an unsigned archive is imported, but its contents were not
+ * proven to come from here. An import that ended before its run read the signature (a damaged
+ * archive, a run that was given up) says "not checked" — not the hourglass of one still on its way.
  */
 export default function TenantImportStatusCard({
   importKey,
   initial,
   onDismiss,
+  onStatusChange,
+  children,
 }: TenantImportStatusCardProps) {
   const { t } = useTranslation();
   const [state, setState] = useState<LoadState>(() =>
@@ -71,11 +113,19 @@ export default function TenantImportStatusCard({
       : { status: 'loading' },
   );
 
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // Every read and every replacement takes a number; only the newest may write the state, so a
+  // slow poll that answers after a start (or after a newer poll) cannot bring back an older record.
+  const sequence = useRef(0);
+
   const load = useCallback(async () => {
+    const id = ++sequence.current;
     try {
       const record = await getTenantImport(importKey);
+      if (id !== sequence.current) return;
       setState({ status: 'data', record });
     } catch (error) {
+      if (id !== sequence.current) return;
       if (isApiError(error) && error.statusCode === 404) {
         setState({ status: 'notFound' });
         return;
@@ -88,29 +138,76 @@ export default function TenantImportStatusCard({
     void load(); // eslint-disable-line react-hooks/set-state-in-effect -- async function, setState is after await
   }, [load]);
 
-  const active = state.status === 'data' && isActiveImport(state.record.status);
+  const replace = useCallback((record: TenantImport) => {
+    sequence.current += 1;
+    setState({ status: 'data', record });
+  }, []);
 
+  const focusStatus = useCallback(() => {
+    headingRef.current?.focus();
+  }, []);
+
+  const active = state.status === 'data' && isActiveImport(state.record.status);
+  const shownStatus = state.status === 'data' ? state.record.status : null;
+
+  // The first state counts as a change too: the list may still show an older one.
   useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => {
-      void load();
-    }, TENANT_IMPORT_POLL_MS);
-    return () => window.clearInterval(timer);
+    if (shownStatus !== null) onStatusChange?.(shownStatus);
+  }, [shownStatus, onStatusChange]);
+
+  // The next read is scheduled only once the previous one answered: reads never overlap.
+  useEffect(() => {
+    if (!active) return undefined;
+    let cancelled = false;
+    let timer: number | undefined;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        void load().finally(() => {
+          if (!cancelled) schedule();
+        });
+      }, TENANT_IMPORT_POLL_MS);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [active, load]);
 
   const reportRows = useMemo(() => {
     if (state.status !== 'data') return [];
-    return Object.entries(state.record.report).sort(([a], [b]) => a.localeCompare(b));
+    return Object.entries(state.record.report).sort(([a], [b]) => compareCodes(a, b));
   }, [state]);
 
-  const total = useMemo(() => reportRows.reduce((sum, [, count]) => sum + count, 0), [reportRows]);
+  /** Only what was written: skipped and rebuilt rows and parts not imported are listed, never counted (F-16, F-34). */
+  const total = useMemo(
+    () =>
+      reportRows.reduce((sum, [key, count]) => (isWrittenReportEntry(key) ? sum + count : sum), 0),
+    [reportRows],
+  );
+
+  /** What the failure names (REQ-056 §8.4 v1.9); an older record carries only the catalogue list. */
+  const failureEntries = useMemo(() => {
+    if (state.status !== 'data') return [];
+    const { failure_entries: entries, missing_catalog_entries: missing } = state.record;
+    return entries.length > 0 ? entries : missing;
+  }, [state]);
+
+  const verified = state.status === 'data' ? state.record.verified : null;
 
   return (
     <Card sx={{ mb: 3 }} data-testid="tenant-import-status-card">
       <CardContent>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1, flexWrap: 'wrap' }}>
           <AssignmentTurnedInIcon color="primary" aria-hidden />
-          <Typography variant="h6" component="h2" sx={{ flex: 1 }}>
+          <Typography
+            ref={headingRef}
+            tabIndex={-1}
+            variant="h6"
+            component="h2"
+            sx={{ flex: 1, '&:focus-visible': { outline: 2, outlineColor: 'primary.main' } }}
+            data-testid="tenant-import-status-title"
+          >
             {t('pages.tenantImports.status.title')}
           </Typography>
           {state.status === 'data' && (
@@ -173,32 +270,71 @@ export default function TenantImportStatusCard({
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                   {t(`pages.tenantImports.status.activeInfo.${state.record.status}`)}
                 </Typography>
+                {state.record.status === 'running' && state.record.phase && (
+                  <Typography
+                    variant="body2"
+                    sx={{ mt: 0.5, fontWeight: 500 }}
+                    data-testid="tenant-import-phase"
+                  >
+                    {t('pages.tenantImports.status.phase', {
+                      phase: t(`pages.tenantImports.list.phase.${state.record.phase}`),
+                    })}
+                  </Typography>
+                )}
               </Box>
             )}
 
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
-              <Chip
-                size="small"
-                variant="outlined"
-                icon={state.record.verified ? <VerifiedIcon /> : <GppMaybeIcon />}
-                color={state.record.verified ? 'success' : 'warning'}
-                label={
-                  state.record.verified
-                    ? t('pages.tenantImports.status.verified')
-                    : t('pages.tenantImports.status.unverified')
-                }
-                data-testid="tenant-import-verified"
-              />
-              <Chip
-                size="small"
-                variant="outlined"
-                label={t('pages.tenantImports.status.plan', {
-                  plan: state.record.plan_key ?? t('pages.tenantImports.form.planDefault'),
-                })}
-                data-testid="tenant-import-plan"
-              />
+              {verified === null ? (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  icon={active ? <HourglassEmptyIcon /> : <RemoveModeratorOutlinedIcon />}
+                  label={
+                    active
+                      ? t('pages.tenantImports.status.verificationPending')
+                      : t('pages.tenantImports.status.verificationSkipped')
+                  }
+                  data-testid="tenant-import-verified"
+                />
+              ) : (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  icon={verified ? <VerifiedIcon /> : <GppMaybeIcon />}
+                  color={verified ? 'success' : 'warning'}
+                  label={
+                    verified
+                      ? t('pages.tenantImports.status.verified')
+                      : t('pages.tenantImports.status.unverified')
+                  }
+                  data-testid="tenant-import-verified"
+                />
+              )}
+              {!BEFORE_START.has(state.record.status) && state.record.status !== 'expired' && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={t('pages.tenantImports.status.plan', {
+                    plan: state.record.plan_key ?? t('pages.tenantImports.form.planDefault'),
+                  })}
+                  data-testid="tenant-import-plan"
+                />
+              )}
             </Box>
-            {!state.record.verified && (
+            {(state.record.source_name || state.record.source_slug) && (
+              <Typography
+                variant="body2"
+                sx={{ mb: 1, wordBreak: 'break-word' }}
+                data-testid="tenant-import-origin"
+              >
+                {t('pages.tenantImports.status.origin', {
+                  name: state.record.source_name ?? state.record.source_slug ?? '',
+                  slug: state.record.source_slug ?? '—',
+                })}
+              </Typography>
+            )}
+            {verified === false && (
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                 {t('pages.tenantImports.status.unverifiedHint')}
               </Typography>
@@ -256,17 +392,27 @@ export default function TenantImportStatusCard({
                     {t('pages.tenantImports.status.cleanupPendingInfo')}
                   </Typography>
                 )}
-                {state.record.missing_catalog_entries.length > 0 && (
-                  <Box
-                    component="ul"
-                    sx={{ m: 0, mt: 1, pl: 2.5, fontFamily: 'monospace', wordBreak: 'break-all' }}
-                    data-testid="tenant-import-missing-entries"
-                  >
-                    {state.record.missing_catalog_entries.map((entry) => (
-                      <li key={entry}>{entry}</li>
-                    ))}
-                  </Box>
-                )}
+                {failureEntries.length > 0 && <FailureEntries entries={failureEntries} />}
+              </Alert>
+            )}
+
+            {state.record.status === 'expired' && (
+              <Alert severity="info" sx={{ mb: 2 }} data-testid="tenant-import-expired">
+                <AlertTitle>{t('pages.tenantImports.status.expiredTitle')}</AlertTitle>
+                {t('pages.tenantImports.status.expiredInfo')}
+              </Alert>
+            )}
+
+            {state.record.status === 'awaiting_start' && state.record.failure_reason && (
+              <Alert severity="warning" sx={{ mb: 2 }} data-testid="tenant-import-last-run-failed">
+                <AlertTitle>{t('pages.tenantImports.status.lastRunFailedTitle')}</AlertTitle>
+                {t(`pages.tenantImports.failure.${failureCodeKey(state.record.failure_reason)}`, {
+                  code: state.record.failure_reason,
+                })}
+                <Typography variant="body2" sx={{ mt: 1 }}>
+                  {t('pages.tenantImports.status.lastRunFailedInfo')}
+                </Typography>
+                {failureEntries.length > 0 && <FailureEntries entries={failureEntries} />}
               </Alert>
             )}
 
@@ -310,7 +456,11 @@ export default function TenantImportStatusCard({
           </Box>
         )}
 
-        {/* While the import runs the card is the only handle on it (there is no list route): no dismiss. */}
+        {state.status === 'data' &&
+          // eslint-disable-next-line react-hooks/refs -- the callbacks read their refs only when called (event handlers, async reads), never during render
+          children?.({ record: state.record, replace, reload: load, focusStatus })}
+
+        {/* While the import runs it is not dismissed; the list below names it too (F-33). */}
         {!active && (
           <Box sx={{ mt: 2 }}>
             <Button onClick={onDismiss} sx={{ minHeight: 44 }} data-testid="tenant-import-dismiss">
@@ -320,5 +470,26 @@ export default function TenantImportStatusCard({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** The entries a failure names — identifiers from the archive, never a content. */
+function FailureEntries({ entries }: { entries: readonly string[] }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Typography variant="body2" component="p" sx={{ mt: 1, fontWeight: 500 }}>
+        {t('pages.tenantImports.status.failureEntriesTitle', { count: entries.length })}
+      </Typography>
+      <Box
+        component="ul"
+        sx={{ m: 0, mt: 0.5, pl: 2.5, fontFamily: 'monospace', wordBreak: 'break-all' }}
+        data-testid="tenant-import-missing-entries"
+      >
+        {entries.map((entry, index) => (
+          <li key={`${index}-${entry}`}>{entry}</li>
+        ))}
+      </Box>
+    </>
   );
 }

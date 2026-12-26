@@ -79,6 +79,7 @@ TENANT_WRITING_BEATS: frozenset[str] = frozenset(
         "app.tasks.tank_maintenance_tasks.sync_tank_states_from_ha",
         "app.tasks.watering_tasks.generate_watering_tasks",
         "app.tasks.weather_tasks.fetch_weather_forecasts",
+        "app.tasks.weather_tasks.read_measured_rain",
         "care_events.consistency",
         "inventree.push_pending_transactions",
         "inventree.sync_stock_levels",
@@ -89,6 +90,23 @@ TENANT_WRITING_BEATS: frozenset[str] = frozenset(
     }
 )
 
+#: Tenant-writing beats that ``fetch_weather_forecasts`` additionally queues after every
+#: successful fetch (#2934, REQ-056 AK-07): they run on their daily slot (safety net,
+#: operator decision 2026-11-22) *and* on every fetch, so both paths must skip a tenant
+#: that is not ``active``. A subset of :data:`TENANT_WRITING_BEATS`;
+#: ``tests/unit/guards/test_beats_skip_inactive_tenants.py`` derives the set from the
+#: imports of ``weather_tasks._dispatch_followups`` and holds it to this constant.
+TENANT_WRITING_CHAINED_TASKS: frozenset[str] = frozenset(
+    {
+        "app.tasks.frost_forecast_tasks.evaluate_forecast_frost_warnings",
+        "app.tasks.irrigation_tasks.compute_irrigation_demand",
+    }
+)
+
+#: Tenant-writing tasks without a beat, queued behind every run of ``compute_irrigation_demand`` and by the
+#: watering-task generator (F-30): the same gate applies. The guard derives the set from their ``_dispatch_deferral``.
+TENANT_WRITING_FOLLOW_UP_TASKS: frozenset[str] = frozenset({"app.tasks.watering_deferral_tasks.defer_watering_tasks"})
+
 _RETENTION = "retention or erasure: NFR-011 periods run out during a suspension as well (REQ-056 §5.2)"
 _GLOBAL = "global, no tenant data: runs regardless of any tenant's state"
 _STORAGE = "storage reconciliation: collects what nothing references, whatever the owner's state"
@@ -98,6 +116,10 @@ TENANT_AGNOSTIC_BEATS: dict[str, str] = {
     "ai.cleanup_expired_audit_log": _RETENTION,
     "ai.cleanup_expired_conversations": _RETENTION,
     "ai.knowledge_service_ingest": _GLOBAL + " (the shared knowledge base)",
+    "app.tasks.aggregate_refresh_tasks.catch_up_aggregate_refreshes": (
+        "rebuilds time ranges of the sensor aggregates for every tenant at once, never one tenant's rows; it "
+        "finishes deletes (#3243), which must complete in any tenant state"
+    ),
     "app.tasks.actuator_tasks.expire_manual_overrides": (
         "a deadline, not processing: an override past its expiry is over in every state, so a "
         "reactivated tenant does not get back an override its user set to end"

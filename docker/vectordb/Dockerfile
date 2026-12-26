@@ -1,4 +1,4 @@
-FROM postgres:18-bookworm@sha256:ece55f7868da684e400f82f1030a050718adbdd65c23aa500c486f6e2950dc0f
+FROM postgres:19-bookworm@sha256:4883da92f5782327992f60b6ce96c4f20040c73bad8486cf8c40f9ed4c0b578b
 
 LABEL org.opencontainers.image.title="kamerplanter-vectordb" \
       org.opencontainers.image.description="PostgreSQL with the pgvector extension storing Kamerplanter's embedding vectors for RAG knowledge retrieval" \
@@ -14,7 +14,7 @@ RUN apt-get update && \
         postgresql-server-dev-${PG_MAJOR} \
         git \
         ca-certificates && \
-    git clone --branch v0.8.2 https://github.com/pgvector/pgvector.git /tmp/pgvector && \
+    git clone --branch v0.8.7 https://github.com/pgvector/pgvector.git /tmp/pgvector && \
     cd /tmp/pgvector && \
     make && \
     make install && \

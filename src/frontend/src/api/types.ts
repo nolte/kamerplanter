@@ -42,6 +42,21 @@ export type HarvestedPart =
   | 'stem'
   | 'whole_plant';
 export type ClimactericClass = 'climacteric' | 'non_climacteric' | 'atypical';
+/** Row of the crop-coefficient table the irrigation demand uses (REQ-037 §2.1). */
+export type KcPlantType =
+  | 'vegetable_leafy'
+  | 'vegetable_fruit'
+  | 'vegetable_root'
+  | 'herb'
+  | 'cannabis'
+  | 'berry'
+  | 'shrub'
+  | 'tree'
+  | 'lawn'
+  | 'green_manure'
+  | 'cucurbits'
+  | 'legumes'
+  | 'strawberry';
 export type DtmReference = 'direct_seed' | 'transplant' | 'from_flip';
 export type SeedType = 'open_pollinated' | 'f1_hybrid' | 'f2' | 'landrace' | 'clone';
 export type FloweringStrategy = 'monocarpic' | 'polycarpic';
@@ -358,6 +373,7 @@ export interface Species {
   bloom_from_year: number | null;
   frost_sensitivity: FrostTolerance | null;
   plant_category: string | null;
+  kc_plant_type: KcPlantType | null;
   harvest_pattern: HarvestPattern | null;
   harvested_part: HarvestedPart | null;
   climacteric: ClimactericClass | null;
@@ -471,6 +487,8 @@ export interface SpeciesCreate {
   bloom_from_year?: number | null;
   frost_sensitivity?: FrostTolerance | null;
   plant_category?: string | null;
+  /** On update: omit to keep the stored plant type, send `null` to clear it. */
+  kc_plant_type?: KcPlantType | null;
   harvest_pattern?: HarvestPattern | null;
   harvested_part?: HarvestedPart | null;
   climacteric?: ClimactericClass | null;
@@ -625,6 +643,11 @@ export interface Site {
   window_thresholds?: WindowThresholds;
   /** The garden plan's settings (REQ-053 §20.2); `null`/absent = a site without a garden plan. */
   plan?: SitePlanSettings | null;
+  /**
+   * REQ-037 v1.6 (F-29): the site default of the soil-water store capacity in mm per dm of root zone (1-30);
+   * `null` = none set. Absent from an older backend.
+   */
+  soil_water_capacity_default_mm_per_dm?: number | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -671,6 +694,11 @@ export interface SiteCreate {
   sun_class_thresholds?: SunClassThresholds | null;
   reach_thresholds?: ReachThresholds | null;
   window_thresholds?: WindowThresholds | null;
+  /**
+   * REQ-037 v1.6 (F-29), lead only: a number sets the default, `null` clears it, an omitted key keeps the stored
+   * value. A non-lead body that changes it answers 403.
+   */
+  soil_water_capacity_default_mm_per_dm?: number | null;
 }
 
 // Locations
@@ -691,6 +719,11 @@ export interface Location {
   lights_off: string | null;
   use_dynamic_sunrise: boolean;
   frost_exposed: boolean | null;
+  /**
+   * REQ-037 v1.6 (F-29): whether rain counts here in the irrigation demand; `null` = the default of the site
+   * type (outdoor counts, every other type does not). Absent from an older backend.
+   */
+  rain_exposed?: boolean | null;
   tank_key: string | null;
   /** W-016.8: the location's own neighbourhood factor; `null` = the site's applies. Absent from an older backend. */
   adjacency_factor?: number | null;
@@ -721,6 +754,8 @@ export interface LocationCreate {
   lights_off?: string | null;
   use_dynamic_sunrise?: boolean;
   frost_exposed?: boolean | null;
+  /** REQ-037 v1.6 (F-29), lead only: `null` = the site type's default; an omitted key keeps the stored value. */
+  rain_exposed?: boolean | null;
   tank_key?: string | null;
 }
 
@@ -886,6 +921,12 @@ export interface PlantCultivarSummary {
   name: string;
 }
 
+/** The slot fields a plant row is labelled with (`SlotSummary`, #3015). */
+export interface PlantSlotSummary {
+  slot_id: string;
+  location_key: string;
+}
+
 export interface PlantInstance {
   key: string;
   instance_id: string;
@@ -901,6 +942,14 @@ export interface PlantInstance {
   removed_on: string | null;
   termination_type: TerminationType | null;
   termination_cause: TerminationCause | null;
+  /** Where the cause of a `died` loss sat (#2888); null = no class (legacy data, bulk bed clear). */
+  failure_cause_class?: FailureCauseClass | null;
+  /** Pathogen named for a soil-borne loss, from the soil-hazard list. */
+  failure_pathogen?: SoilHazard | null;
+  /** Whether the named pathogen was confirmed; null when none was named. */
+  failure_pathogen_confirmed?: boolean | null;
+  /** Who confirmed the pathogen; null unless confirmed. */
+  failure_pathogen_source?: PathogenConfirmationSource | null;
   current_phase: string;
   current_phase_key: string | null;
   current_phase_started_at: string | null;
@@ -916,8 +965,34 @@ export interface PlantInstance {
   cultivar: PlantCultivarSummary | null;
   /** Key of the mother instance this pup descended from via clonal continuation (D10, REQ-017). */
   mother_key: string | null;
+  /**
+   * The slot `slot_key` names (#3015). Sent by the list route only, for a slot of the tenant; `null` or absent
+   * means "no slot, or not resolved here" - `getSlot` answers it for one plant.
+   */
+  slot?: PlantSlotSummary | null;
+  /**
+   * The planting runs the plant is attached to, newest first (#3015). Sent by the list route only; `null` or
+   * absent elsewhere means "not resolved here", not "no run".
+   */
+  planting_runs?: PlantRunSummary[] | null;
   created_at: string | null;
   updated_at: string | null;
+}
+
+/** One location of the tenant for a picker or a name map (`GET /locations/options`, #3015). */
+export interface LocationOption {
+  key: string;
+  name: string;
+  site_key: string;
+  parent_location_key: string | null;
+  area_m2: number | null;
+}
+
+/** A compact reference to a planting run a plant belongs to (`PlantRunSummaryResponse`). */
+export interface PlantRunSummary {
+  key: string;
+  name: string;
+  status: string;
 }
 
 /** How a plant instance's lifecycle ended (REQ-003 E5). */
@@ -933,12 +1008,76 @@ export type TerminationCause =
   | 'waterlogging'
   | 'neglect'
   | 'mechanical'
+  | 'bolting'
   | 'unknown';
+
+/** Where the cause of an unplanned loss sat (REQ-003 E5 v2.23, #2888). */
+export type FailureCauseClass =
+  | 'abiotic'
+  | 'pest_foliar'
+  | 'pest_soil'
+  | 'disease_soil'
+  | 'disease_foliar'
+  | 'mechanical'
+  | 'unknown';
+
+/** Persistent soil hazard of a bed (REQ-054 §5.2); also the pathogens a soil-borne loss may name. */
+export type SoilHazard =
+  | 'clubroot'
+  | 'cyst_nematode'
+  | 'root_knot_nematode'
+  | 'white_rot'
+  | 'pea_root_rot'
+  | 'sclerotinia'
+  | 'verticillium'
+  | 'juglone';
+
+/** Who confirmed the pathogen of a soil-borne loss (REQ-053 §11.3a). */
+export type PathogenConfirmationSource = 'lab_test' | 'advisory_service' | 'clear_symptoms';
+
+/**
+ * The answer of `POST /plant-instances/{key}/remove` (#2888 F-20): the ended plant plus what the app proposes after a
+ * soil-borne loss - `offer` (take the confirmed pathogen over into the bed, written only on confirmation) or
+ * `clean_system` (hydroponics); `null` otherwise.
+ */
+export interface RemovedPlantInstance extends PlantInstance {
+  soil_hazard_follow_up?: {
+    kind: 'offer' | 'clean_system';
+    location_key: string;
+    hazard?: SoilHazard | null;
+    confirmed_at?: string | null;
+    source?: PathogenConfirmationSource | null;
+  } | null;
+}
 
 /** Optional body for POST /{key}/remove — classifies how the lifecycle ended. */
 export interface RemovePlantRequest {
   termination_type?: TerminationType | null;
   termination_cause?: TerminationCause | null;
+  failure_cause_class?: FailureCauseClass | null;
+  failure_pathogen?: SoilHazard | null;
+  failure_pathogen_confirmed?: boolean | null;
+  failure_pathogen_source?: PathogenConfirmationSource | null;
+}
+
+/** One row of the cause-class pre-fill table, resolved for one plant (`GET /{key}/termination-options`). */
+export interface FailureCauseRule {
+  termination_cause: TerminationCause;
+  /** null = no pre-fill, the gardener must choose (disease, pest). */
+  prefill: FailureCauseClass | null;
+  choices: FailureCauseClass[];
+  asks_wilt_follow_up: boolean;
+}
+
+/** What the termination dialog offers for one plant (REQ-003 E5/E6, REQ-053 §11.3a, #2888). */
+export interface TerminationOptions {
+  suggested_cause: TerminationCause | null;
+  wilt_prone_family: boolean;
+  rules: FailureCauseRule[];
+  wilt_follow_up_class: FailureCauseClass;
+  pathogen_classes: FailureCauseClass[];
+  pathogens: SoilHazard[];
+  confirmation_sources: PathogenConfirmationSource[];
 }
 
 export interface TerminationTypeCount {
@@ -4110,6 +4249,16 @@ export const MACHINE_TASK_ORIGINS = ['system', 'pipeline'] as const satisfies re
   'user'
 >[];
 
+/** Why and from when a watering reminder was deferred (REQ-037 §3.4, F-30). */
+export interface WateringDeferral {
+  /** Due date before the first deferral; restoring goes back to it. */
+  original_due_date: string;
+  /** Measured rain that contributed, in mm; `null` when the soil is moist for another reason. */
+  rain_mm: number | null;
+  /** Latest day (`YYYY-MM-DD`) that rain was measured on; `null` together with `rain_mm`. */
+  rain_day: string | null;
+}
+
 export interface TaskItem {
   key: string;
   name: string;
@@ -4131,6 +4280,8 @@ export interface TaskItem {
   /** Kind of the linked entity; {@link PLANT_INSTANCE_ENTITY_TYPE} for a plant. */
   entity_type: string | null;
   due_date: string | null;
+  /** Set on a watering reminder or plain-water plan task that was deferred because the soil is still moist enough. */
+  watering_deferral?: WateringDeferral | null;
   scheduled_time: string | null;
   status: string;
   priority: string;
@@ -5599,9 +5750,17 @@ export type TenantExportStatus = 'pending' | 'running' | 'completed' | 'failed' 
 /** Who asked for the export (REQ-056 §8.2). */
 export type TenantExportOrigin = 'tenant_management' | 'platform_admin';
 
-/** The only failure reasons the backend puts on the record — never an exception text. */
+/**
+ * The only failure reasons the backend puts on the record — never an exception text. `too_large`:
+ * past the export limit (quota + 10 %, at most the import limit); `not_importable`: the import of
+ * this installation would refuse the archive (REQ-056 §8.3 v1.9, #3140).
+ */
 export type TenantExportFailureReason =
-  'too_large' | 'tenant_not_exportable' | 'storage_unavailable' | 'internal_error';
+  | 'too_large'
+  | 'not_importable'
+  | 'tenant_not_exportable'
+  | 'storage_unavailable'
+  | 'internal_error';
 
 /**
  * One tenant export request — `TenantExportResponse` of `POST/GET /tenants/{slug}/exports`.
@@ -5612,6 +5771,10 @@ export interface TenantExport {
   status: TenantExportStatus;
   origin: TenantExportOrigin;
   failure_reason: TenantExportFailureReason | null;
+  /** `not_importable`: the import's limit the archive violated (part names and numbers, no content). */
+  failure_detail: string | null;
+  /** `not_importable`: at most 200 affected entries (part and object paths). */
+  failure_entries: string[];
   size_bytes: number | null;
   /** Rows per archive part (`collections/<name>.jsonl`, …). */
   counts: Record<string, number>;
@@ -5622,12 +5785,44 @@ export interface TenantExport {
 }
 
 /**
- * State of a tenant import (REQ-056 §8.4, #2138) — mirrors `TenantImportStatus` in the backend's
- * `domain/models/tenant_export.py`: `pending` → `validating` → `running` → `completed` / `failed`;
- * `cleanup_pending` when a failed run left rows the hourly sweep still has to remove.
+ * State of a tenant import (REQ-056 §8.4, #2138, F-17) — mirrors `TenantImportStatus` in the
+ * backend's `domain/models/tenant_export.py`: `pending` → `validating` (the pre-check) →
+ * `awaiting_start` (the preview, nothing founded yet) → `queued` → `running` → `completed`;
+ * `failed` when the pre-check refused the archive; `cleanup_pending` when a failed run left rows
+ * the hourly sweep still has to remove. A started run that fails returns to `awaiting_start`
+ * with its `failure_reason` and can be started again without a new upload. `expired` (F-33): nobody
+ * started the pre-checked archive within 24 hours of its upload — the archive is deleted, the
+ * member preview emptied, a start refused.
  */
 export type TenantImportStatus =
-  'pending' | 'validating' | 'running' | 'completed' | 'failed' | 'cleanup_pending';
+  | 'pending'
+  | 'validating'
+  | 'awaiting_start'
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'cleanup_pending'
+  | 'expired';
+
+/**
+ * Phase of a running import (F-33) — `TenantImportPhase`: `validating` while the stored archive is
+ * read and verified again, `writing` while the garden is founded and its rows are written,
+ * `readings` while the archive's raw readings are written and their hourly and daily values built (F-16).
+ */
+export type TenantImportPhase = 'validating' | 'writing' | 'readings';
+
+/**
+ * One member of the archive as the pre-check found it (F-17) — `TenantImportMemberResponse`.
+ * The role and scopes are the archive's and only a pre-selection; never a grant.
+ */
+export interface TenantImportMember {
+  /** The member's account key **in the archive** — the key of its `member_mapping` entry. */
+  user_key: string;
+  display_name: string | null;
+  role: string;
+  admin_scopes: string[];
+}
 
 /**
  * One tenant import — `TenantImportResponse` of `POST /admin/platform/tenant-imports` and
@@ -5641,15 +5836,76 @@ export interface TenantImport {
   /** The new tenant's key, once the run founded it. */
   target_tenant_key: string | null;
   plan_key: string | null;
-  /** This installation signed the archive; `false` = foreign, unsigned or changed. */
-  verified: boolean;
+  /**
+   * This installation signed the archive; `false` = foreign, unsigned or changed; `null` until the
+   * background run has read the archive — the upload answer no longer opens it (REQ-056 §8.4 v1.9).
+   */
+  verified: boolean | null;
+  /**
+   * What the confirmation and an e-mailed code for `tenant_import` are bound to
+   * (`archive:<first 32 hex of the SHA-256>`); `null` only for a record without a stored upload.
+   */
+  step_up_target: string | null;
+  /** Name and short name of the archived garden, once the pre-check has read `tenant.json`. */
+  source_name: string | null;
+  source_slug: string | null;
+  /** How many members the archive holds — shown to every platform admin. */
+  member_count: number;
+  /** The caller holds an own confirmation of this archive (≤ 1 hour): names and start are open. */
+  members_visible: boolean;
+  /** When the caller's own confirmation expires; `null` without one. */
+  confirmed_until: string | null;
+  /** The archive's members — empty unless `members_visible`. */
+  members: TenantImportMember[];
+  /** Who uploaded the archive, and who started the import last (account keys). */
+  requested_by_user_key: string;
+  started_by_user_key: string | null;
+  started_at: string | null;
+  /** The phase while `running`; `null` otherwise (F-33). */
+  phase: TenantImportPhase | null;
   /** Rows written per collection. */
   report: Record<string, number>;
-  /** An `IMPORT_*` or quota code; never an exception text. */
+  /**
+   * An `IMPORT_*` or quota code; never an exception text. On `failed` the pre-check's refusal; on
+   * `awaiting_start` the failure of the last started run (the import can be started again).
+   */
   failure_reason: string | null;
+  /** At most 200 entries the failure names, for every code — identifiers, never a content. */
+  failure_entries: string[];
+  /** The `IMPORT_MISSING_CATALOG_ENTRIES` subset of `failure_entries` (older records carry only this). */
   missing_catalog_entries: string[];
   requested_at: string;
   completed_at: string | null;
+}
+
+/**
+ * One pre-check or import in the platform admin's list (F-33) — `TenantImportListEntryResponse` of
+ * `GET /admin/platform/tenant-imports`. Never a member name: those stay behind the admin's own
+ * confirmation of the record. Names of admins and of the target garden are read when the list is
+ * read; `null` for an account or a garden that is gone.
+ */
+export interface TenantImportListEntry {
+  key: string;
+  status: TenantImportStatus;
+  phase: TenantImportPhase | null;
+  verified: boolean | null;
+  requested_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  /** Name and short name of the archived garden, once the pre-check has read `tenant.json`. */
+  source_name: string | null;
+  source_slug: string | null;
+  target_tenant_key: string | null;
+  target_tenant_name: string | null;
+  target_tenant_slug: string | null;
+  requested_by_user_key: string;
+  requested_by_name: string | null;
+  started_by_user_key: string | null;
+  started_by_name: string | null;
+  /** The pre-check's refusal (`failed`) or the failure of the last started run. */
+  failure_reason: string | null;
+  /** At most 200 entries the failure names — identifiers, never a content. */
+  failure_entries: string[];
 }
 
 /**
@@ -5661,6 +5917,14 @@ export interface TenantImportMemberGrant {
   email: string;
   role: TenantRole;
   admin_scopes: AdminScope[];
+}
+
+/** Body of `POST /admin/platform/tenant-imports/{import_key}/start` (F-17). */
+export interface TenantImportStartRequest {
+  /** Archive user key (`members[].user_key`) → account and confirmed role; unmapped = pseudonymised. */
+  member_mapping: Record<string, TenantImportMemberGrant>;
+  /** Plan of the new garden; omitted = the installation's default plan. */
+  plan_key?: string;
 }
 
 export interface AdminUserTenantRole {
@@ -5892,6 +6156,10 @@ export interface ConsentRecord {
   granted: boolean;
   granted_at: string | null;
   revoked_at: string | null;
+  /** Text version the record was granted or revoked under (REQ-025 v1.41); `null` without a record. */
+  consent_version: string | null;
+  /** Current text version of the purpose; a grant counts only when both are equal. */
+  purpose_version: string;
 }
 
 // REQ-025 Art. 16 — e-mail change (#1841, #1848)
@@ -6409,7 +6677,10 @@ export interface HaSensorMapping {
   temp_max_entity?: string | null;
   temp_current_entity?: string | null;
   humidity_entity?: string | null;
+  /** F-28: rain total of the current local day in mm (resets at local midnight). */
   precipitation_entity?: string | null;
+  /** F-28: optional rain total of the closed previous day in mm; only together with `precipitation_entity`. */
+  precipitation_yesterday_entity?: string | null;
   wind_speed_entity?: string | null;
   wind_gust_entity?: string | null;
   pressure_entity?: string | null;
@@ -6444,13 +6715,36 @@ export interface WeatherSourceEntryRequest {
   ha_config?: WeatherSourceHaConfig | null;
 }
 
+/** Home-Assistant source configuration in a response. */
+export interface WeatherSourceHaConfigResponse extends WeatherSourceHaConfig {
+  /**
+   * F-28: dotted field names (e.g. `sensor_mapping.precipitation_entity`) whose bound
+   * entity is not granted to the tenant ("Freigabe fehlt") — names only, never an id.
+   */
+  ungranted_fields?: string[];
+}
+
 /** One prioritised source entry in the response body (masked). */
 export interface WeatherSourceEntryResponse {
   source_name: string;
   kind: WeatherSourceKind;
   enabled: boolean;
   public_config?: WeatherSourcePublicConfigResponse | null;
-  ha_config?: WeatherSourceHaConfig | null;
+  ha_config?: WeatherSourceHaConfigResponse | null;
+}
+
+/** F-28: a non-blocking note on a saved rain helper (the binding was accepted). */
+export type WeatherSourceHintCode =
+  | 'unit_not_determinable'
+  | 'unit_missing_counts_as_millimetre'
+  | 'device_class_not_precipitation';
+
+export interface WeatherSourceHint {
+  /** Index of the entry in `sources`. */
+  source_index: number;
+  /** Dotted field name, e.g. `sensor_mapping.precipitation_entity`. */
+  field: string;
+  code: WeatherSourceHintCode;
 }
 
 /** PUT body — the full prioritised source list for a site. */
@@ -6466,6 +6760,8 @@ export interface WeatherSourceConfigResponse {
   sources: WeatherSourceEntryResponse[];
   updated_at?: string | null;
   updated_by?: string;
+  /** F-28: notes from the save just made (empty on GET). */
+  hints?: WeatherSourceHint[];
 }
 
 /** One selectable source advertised by the registry. */
@@ -6516,6 +6812,8 @@ export interface WeatherProvidersResponse {
   providers: WeatherProviderInfo[];
   openweathermap_global_api_key_set: boolean;
   fetch_timeout_s: number;
+  /** Hours between two successful scheduled fetches (REQ-046 §3.6a, 6–168). */
+  fetch_interval_hours: number;
   default_public_source: string;
 }
 
@@ -6532,7 +6830,49 @@ export interface WeatherProvidersUpdate {
   openweathermap_base_url?: string | null;
   openweathermap_global_api_key?: string | null;
   fetch_timeout_s?: number | null;
+  /** Below 6 or above 168 the backend answers 422. */
+  fetch_interval_hours?: number | null;
   default_public_source?: 'open-meteo' | 'dwd' | 'openweathermap' | null;
+}
+
+/** What started a weather fetch run (backend `WeatherFetchTrigger`). */
+export type WeatherFetchTrigger = 'scheduled' | 'manual';
+
+/** One finished weather fetch run, scheduled or manual (REQ-046 §3.6a). */
+export interface WeatherFetchRun {
+  trigger: WeatherFetchTrigger;
+  started_at: string;
+  finished_at: string;
+  success: boolean;
+  /** Sites the run was meant to fetch (enabled config, GPS, active tenant). */
+  sites: number;
+  /** Sites that stored at least one forecast. */
+  sites_written: number;
+  /** Sites whose source chain raised. */
+  sites_failed: number;
+  sites_skipped: number;
+  forecasts_written: number;
+  /** Class name of a runtime error that aborted the whole run — never its message. */
+  error_type?: string | null;
+}
+
+/** `POST /admin/weather-providers/fetch` — 202, the fetch is queued. */
+export interface WeatherFetchTriggerResponse {
+  status: 'queued';
+  task_id?: string | null;
+}
+
+/** `GET /admin/weather-providers/fetch-status`. */
+export interface WeatherFetchStatusResponse {
+  interval_hours: number;
+  last_run?: WeatherFetchRun | null;
+  last_success?: WeatherFetchRun | null;
+  /** `null` while the weather fetch is switched off (`WEATHER_ENABLED=false`). */
+  next_scheduled_at?: string | null;
+  /** `null` while the lock store cannot be reached. */
+  running?: boolean | null;
+  /** `0` when a manual fetch may start now; `null` while the lock store cannot be reached. */
+  manual_fetch_available_in_s?: number | null;
 }
 
 /** `POST /admin/weather-providers/{source_name}/test` response. */
@@ -6558,6 +6898,9 @@ export interface SiteWeatherForecastDay {
   weather_code?: string | null;
   source: string;
   data_kind: string;
+  /** F-28: where `precipitation_mm` comes from — a fresh measurement or the forecast. */
+  precipitation_source?: string | null;
+  precipitation_data_kind?: string | null;
 }
 
 /**
@@ -6605,6 +6948,70 @@ export interface ClimateNormal {
 export interface SiteClimateResponse {
   site_key: string;
   normals: ClimateNormal[];
+}
+
+// ── REQ-037 §4 Wasserbilanz ─────────────────────────────────────────
+
+export type EtMethod = 'fao56_penman_monteith' | 'hargreaves';
+export type EtQuality = 'high' | 'medium' | 'low';
+export type WaterBalanceTier = 'substrate_volume' | 'soil_texture' | 'site_default' | 'fallback';
+export type WaterBalanceFallbackReason = 'vessel' | 'soilless' | 'no_capacity';
+export type RainOrigin = 'measured' | 'forecast' | 'gap';
+
+/** One rain amount that went into a day's balance, uncut; `credited` = rain counts at the run's location. */
+export interface WaterBalanceRainInput {
+  day: string;
+  amount_mm: number;
+  origin: RainOrigin;
+  credited: boolean;
+}
+
+/** The balance of one run on one (UTC) day; both store levels are `null` for a location without a store. */
+export interface WaterBalanceDay {
+  demand_date: string;
+  is_lookahead: boolean;
+  et0_mm: number;
+  etc_mm: number;
+  et_method: EtMethod;
+  quality: EtQuality;
+  rain_inputs: WaterBalanceRainInput[];
+  store_start_mm: number | null;
+  store_end_mm: number | null;
+  net_demand_mm: number;
+  recommended_volume_liters: number;
+  computed_at: string | null;
+}
+
+/** The balance of one planting run: today first, then the following days of the look-ahead. */
+export interface RunWaterBalance {
+  run_key: string;
+  run_name: string;
+  run_status: PlantingRunStatus;
+  location_key: string | null;
+  location_name: string | null;
+  balance_tier: WaterBalanceTier | null;
+  fallback_reason: WaterBalanceFallbackReason | null;
+  capacity_mm: number | null;
+  days: WaterBalanceDay[];
+}
+
+/** Measured and forecast rain of the site's last completed local day; a missing value is `null`. */
+export interface PreviousDayRain {
+  day: string;
+  measured_mm: number | null;
+  measured_source: string | null;
+  forecast_mm: number | null;
+  forecast_source: string | null;
+  forecast_fetched_at: string | null;
+}
+
+/** `GET /sites/{siteKey}/water-balance`. `runs` is empty when no run has a demand record of today. */
+export interface SiteWaterBalanceResponse {
+  site_key: string;
+  timezone: string;
+  today: string;
+  runs: RunWaterBalance[];
+  previous_day: PreviousDayRain;
 }
 
 /** One HA entity offered by the HA entity pickers. */

@@ -1,11 +1,16 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, type Ref } from 'react';
 import Box from '@mui/material/Box';
 import GlobalStyles from '@mui/material/GlobalStyles';
 import useMediaQuery from '@mui/material/useMediaQuery';
-// react-grid-layout v2 dropped WidthProvider and the old flat `Layout` item type
-// from the main entry; the `/legacy` subpath keeps the v1-compatible HOC API and
-// re-exports Layout (now `readonly LayoutItem[]`) that this component relies on.
-import GridLayout, { WidthProvider, type Layout } from 'react-grid-layout/legacy';
+// Only entry points and options that exist in both react-grid-layout v2 and v3
+// are used here: v3 removed the `/legacy` subpath and its `WidthProvider` HOC.
+import GridLayout, {
+  useContainerWidth,
+  verticalCompactor,
+  type Layout,
+  type ResizeHandleAxis,
+} from 'react-grid-layout';
+import { absoluteStrategy, transformStrategy } from 'react-grid-layout/core';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 import WidgetFrame from '@/components/dashboard/WidgetFrame';
@@ -20,19 +25,38 @@ import {
   EDIT_GRID_ROW_HEIGHT as ROW_HEIGHT,
   RESIZE_HANDLE_MARGIN_TOP,
   RESIZE_HANDLE_SIZE,
+  WIDGET_DRAG_CANCEL_CLASS,
 } from '@/lib/dashboardEditGridGeometry';
 import { useContentRowFloors } from '@/hooks/useContentRowFloors';
 import type { DashboardLayout, DashboardWidgetInstance, WidgetPlacement } from '@/api/types';
 
-const ResponsiveGrid = WidthProvider(GridLayout);
+/**
+ * Selector for the grid's resize handles. One class more than the library's own
+ * `.react-grid-item > .react-resizable-handle`, so overrides built on it win on
+ * specificity instead of on stylesheet order (#3352). The overrides built on it
+ * are complete for the east axis only — the one `resizeConfig` enables; another
+ * axis would get the size but keep the library's 20px-calibrated offset and
+ * rotation.
+ */
+const GRID_HANDLE_SELECTOR = '.react-grid-layout .react-grid-item > .react-resizable-handle';
+
+/**
+ * Plain, non-focusable resize handle (REQ-045 §3.8, U-001). react-grid-layout
+ * v3's default handle is a focusable `role="slider"` with a hard-coded English
+ * label; keyboard resizing lives in the WidgetFrame kebab menu instead, so the
+ * handle stays pointer-only and out of the tab order.
+ */
+function renderResizeHandle(axis: ResizeHandleAxis, ref: Ref<HTMLElement>) {
+  return <span ref={ref} className={`react-resizable-handle react-resizable-handle-${axis}`} />;
+}
 
 /**
  * REQ-045 §3.8 — the drag-and-drop / resize surface. Lazy-loaded (this module
  * is the only static importer of react-grid-layout, UI-NFR-003 K-001) and
  * mounted only when the user enters edit mode. Drag/resize handles are not
- * focusable (draggableCancel + tabIndex handling); keyboard parity lives in the
- * WidgetFrame kebab menu (UI-NFR-002 U-001). Motion is disabled under
- * prefers-reduced-motion (O-003).
+ * keyboard-focusable (`tabIndex={-1}` on the drag surface, `renderResizeHandle`
+ * for the resize handle); keyboard parity lives in the WidgetFrame kebab menu
+ * (UI-NFR-002 U-001). Motion is disabled under prefers-reduced-motion (O-003).
  *
  * Two layout concerns are handled here that the read-only grid gets "for free"
  * from CSS:
@@ -48,7 +72,7 @@ const ResponsiveGrid = WidthProvider(GridLayout);
  *  - **md/sm re-pack.** A breakpoint without its own placements is derived from
  *    the 12-column `lg` layout; its `x/w` are re-packed into the active column
  *    count (`deriveBreakpointPlacements`) instead of leaving scattered gaps and
- *    overflows. `compactType="vertical"` then keeps rows gap-free.
+ *    overflows. `verticalCompactor` then keeps rows gap-free.
  */
 export default function DashboardEditGrid({
   layout,
@@ -74,6 +98,35 @@ export default function DashboardEditGrid({
   const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const cols = GRID_COLS_BY_BREAKPOINT[breakpoint];
   const draggable = breakpoint !== 'sm'; // Mobile: no DnD (UI-NFR-001)
+
+  // Measures the grid element itself (passed as `innerRef` below).
+  const { width, containerRef } = useContainerWidth();
+  const gridConfig = useMemo(
+    () => ({ cols, rowHeight: ROW_HEIGHT, margin: [GRID_MARGIN, GRID_MARGIN] as const }),
+    [cols],
+  );
+  const dragConfig = useMemo(
+    // `threshold: 0` starts the drag on pointer-down; the library default is 3px.
+    // `cancel` exempts the kebab, which sits inside the handle: a drag start
+    // swallows the touch, and the tile menu would never open on a tablet (#3362).
+    () => ({
+      enabled: draggable,
+      handle: '.widget-drag-handle',
+      cancel: `.${WIDGET_DRAG_CANCEL_CLASS}`,
+      threshold: 0,
+    }),
+    [draggable],
+  );
+  const resizeConfig = useMemo(
+    () => ({
+      enabled: draggable,
+      // Height follows content (see gridLayout below), so only the east edge
+      // resizes width/columns — a vertical resize would just snap back.
+      handles: ['e'] as const,
+      handleComponent: renderResizeHandle,
+    }),
+    [draggable],
+  );
 
   const { floors, getContentRef } = useContentRowFloors(ROW_HEIGHT, GRID_MARGIN);
 
@@ -111,7 +164,7 @@ export default function DashboardEditGrid({
     //    `h` — so mixed-height content in one row produced ragged bottoms and a
     //    zig-zag next row. Rows share `y` because both derived placements
     //    (`packByReadingOrder`) and persisted drag results are vertically
-    //    compacted, so grouping by `y` matches the rendered rows. `compactType`
+    //    compacted, so grouping by `y` matches the rendered rows. `verticalCompactor`
     //    then keeps the equalised rows gap-free; the tallest tile fills exactly and
     //    the row below always starts on one line.
     const rowMaxH = new Map<number, number>();
@@ -146,11 +199,34 @@ export default function DashboardEditGrid({
     [placements, byId],
   );
 
+  // The layout the grid showed when the current drag or resize began.
+  const gestureStart = useRef<Layout | null>(null);
+  const handleStart = (current: Layout) => {
+    gestureStart.current = current;
+  };
+
   const handleChange = (next: Layout) => {
+    // With `threshold: 0` a plain click on a tile is a drag that goes nowhere.
+    // The grid still reports its layout — whose `y` values are the rendered,
+    // content-driven rows, not the stored ones — so comparing that report with
+    // the stored placements would take the click for a change. The layout the
+    // gesture started from says whether anything moved or was resized. The
+    // gesture's own item does not: it carries the raw drop position before
+    // compaction, and a drag can push a neighbour and return to where it began.
+    const start = gestureStart.current;
+    gestureStart.current = null;
+    if (start !== null && start.length === next.length) {
+      const startById = new Map(start.map((l) => [l.i, l]));
+      const unchanged = next.every((l) => {
+        const s = startById.get(l.i);
+        return s !== undefined && s.x === l.x && s.y === l.y && s.w === l.w;
+      });
+      if (unchanged) return;
+    }
     // Persist the *stored* `h`, not the rendered one. The rendered `h` is
     // content-driven and row-equalised (see gridLayout above), so writing it back
     // would let a short tile inherit a tall neighbour's height and creep upward on
-    // every drag. Vertical resize is disabled (`resizeHandles={['e']}`), so the
+    // every drag. Vertical resize is disabled (`handles: ['e']`), so the
     // user never changes `h` directly — the stored value is always the intent.
     const storedH = new Map(placements.map((p) => [p.instance_id, p.h]));
     onChange(next.map((l) => ({ instance_id: l.i, x: l.x, y: l.y, w: l.w, h: storedH.get(l.i) ?? l.h })));
@@ -159,55 +235,86 @@ export default function DashboardEditGrid({
   return (
     <Box data-testid="dashboard-edit-grid">
       <GlobalStyles
-        styles={{
-          // U-006 — enlarge the resize-handle touch target to ≥48px while
-          // keeping the visible icon small (padded hit-area, like MUI IconButton).
-          '.react-resizable-handle': {
+        styles={(theme) => ({
+          // U-006 / R-011 (#3352) — enlarge the resize-handle touch target to
+          // ≥48px. Every handle selector below carries the `.react-grid-layout` root
+          // class in front of the library's own selector, so it is strictly more
+          // specific than the rule it overrides and wins regardless of the order
+          // in which the two stylesheets and this <style> tag land in the
+          // document. A bare `.react-resizable-handle` (0,1,0) loses against
+          // react-grid-layout's `.react-grid-item > .react-resizable-handle`
+          // (0,2,0, `width/height: 20px`): the handle stayed 20px.
+          //
+          // The visible glyph stays small: react-resizable's corner
+          // background-image is dropped (react-grid-layout draws its own chevron
+          // in `::after`), and with it the padding that only inset that image.
+          [GRID_HANDLE_SELECTOR]: {
             width: `${RESIZE_HANDLE_SIZE}px`,
             height: `${RESIZE_HANDLE_SIZE}px`,
-            padding: '0 14px 14px 0',
+            padding: 0,
+            backgroundImage: 'none',
+            // #3359 — the library hides the handle (`opacity: 0`) and shows it on
+            // `:hover` / `:focus` only. A touch tablet has no hover and the handle
+            // is not focusable (U-001), so there it never appeared. In edit mode
+            // the glyph is always visible; this component is mounted in edit mode
+            // only. `color` feeds the glyph below.
+            opacity: 1,
+            color: theme.palette.text.secondary,
           },
-          // DASH-1 (#487) — react-resizable positions the east handle at
-          // `top: 50%; margin-top: -10px`; that -10px is calibrated for its
-          // original 20px handle. The U-006 enlargement above grows the handle
-          // to 48px but leaves the -10px, so on a minimum-height (h=2 → 104px)
-          // tile the hit area reached up to `H/2 - 10 = 42px` — into the kebab's
-          // 4…52px band (~10px overlap), letting a corner tap start a
-          // width-resize instead of opening the widget menu. Re-centre the
-          // enlarged handle on the tile's vertical middle (`margin-top: 0` → top
-          // edge at `H/2` = 52px on an h=2 tile, level with the kebab's 52px
-          // bottom edge) so the two hit areas never overlap on any tile ≥ h=2,
-          // while keeping the full 48px ew-resize target and the #480
-          // row-equalisation untouched. The selector mirrors react-grid-layout's
-          // own `.react-grid-item > … .react-resizable-handle-e` specificity so
-          // this override wins deterministically over the library rule.
-          '.react-grid-item > .react-resizable-handle.react-resizable-handle-e': {
+          // #3359 — the library draws the chevron in a fixed `rgba(0, 0, 0, 0.4)`,
+          // which disappears on a dark surface. It follows the theme's secondary
+          // text colour instead, in both colour schemes.
+          [`${GRID_HANDLE_SELECTOR}::after`]: {
+            borderColor: 'currentColor',
+          },
+          // DASH-1 (#487) — the library positions the east handle at
+          // `top: 50%; margin-top: -10px` (calibrated for its 20px handle) and
+          // rotates the whole element by 315deg to turn the corner glyph into an
+          // east-pointing chevron. On a 48px handle both would break the hit
+          // area: the -10px lifts it into the kebab's 4…52px band on a
+          // minimum-height (h=2 → 104px) tile, and the rotation turns the square
+          // into a diamond that is only ~34px wide where it is 34px tall, pokes
+          // ~10px above and below its own box, and is clipped at the tile edge.
+          // So the handle itself is left unrotated with `margin-top: 0`: an
+          // axis-aligned 48×48 box whose top edge sits on the tile's vertical
+          // middle (`H/2` = 52px on an h=2 tile, level with the kebab's bottom
+          // edge) — exactly the band `eastResizeHandleVerticalBand` models. The
+          // #480 row-equalisation is untouched.
+          [`${GRID_HANDLE_SELECTOR}.react-resizable-handle-e`]: {
             marginTop: `${RESIZE_HANDLE_MARGIN_TOP}px`,
+            transform: 'none',
+          },
+          // …and only the glyph is rotated instead, centred on the handle's
+          // right edge. The glyph box is 5px overall: the library's 5px
+          // width/height include its 2px border, because CssBaseline lets
+          // pseudo-elements inherit the handle's `border-box`.
+          [`${GRID_HANDLE_SELECTOR}.react-resizable-handle-e::after`]: {
+            top: '50%',
+            bottom: 'auto',
+            marginTop: '-2.5px',
+            transform: 'rotate(315deg)',
           },
           // O-003 — respect reduced motion by dropping the grid transition.
           '@media (prefers-reduced-motion: reduce)': {
             '.react-grid-item.cssTransforms': { transition: 'none !important' },
             '.react-grid-item': { transition: 'none !important' },
           },
-        }}
+        })}
       />
-      <ResponsiveGrid
+      <GridLayout
+        innerRef={containerRef}
+        width={width}
         className="layout"
         layout={gridLayout}
-        cols={cols}
-        rowHeight={ROW_HEIGHT}
-        compactType="vertical"
-        isDraggable={draggable}
-        isResizable={draggable}
-        // Height follows content (see gridLayout above), so only the east edge
-        // resizes width/columns — a vertical resize would just snap back.
-        resizeHandles={['e']}
-        draggableHandle=".widget-drag-handle"
-        transformScale={1}
-        useCSSTransforms={!prefersReducedMotion}
+        gridConfig={gridConfig}
+        dragConfig={dragConfig}
+        resizeConfig={resizeConfig}
+        compactor={verticalCompactor}
+        positionStrategy={prefersReducedMotion ? absoluteStrategy : transformStrategy}
+        onDragStart={handleStart}
+        onResizeStart={handleStart}
         onDragStop={handleChange}
         onResizeStop={handleChange}
-        margin={[GRID_MARGIN, GRID_MARGIN]}
       >
         {orderedInstances.map((widget) => (
           // `overflow: hidden` on the grid item is the hard no-overlap guarantee.
@@ -239,7 +346,7 @@ export default function DashboardEditGrid({
             </Box>
           </div>
         ))}
-      </ResponsiveGrid>
+      </GridLayout>
     </Box>
   );
 }

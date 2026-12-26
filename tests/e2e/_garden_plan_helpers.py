@@ -1555,14 +1555,19 @@ def remove_plant(
     plant_key: str,
     termination_type: str,
     termination_cause: str | None = None,
+    failure_cause_class: str | None = None,
 ) -> dict:
     """``POST /plant-instances/{key}/remove`` with *termination_type* (``died``, ``senesced``, ...), REQ-003 E5.
 
-    *termination_cause* (``disease``, ``pest``, ``frost``, ...) is only valid with ``died``.
+    *termination_cause* (``disease``, ``pest``, ``frost``, ...) is only valid with ``died``. Since #2888 (F-19) a
+    ``disease`` or ``pest`` loss must name *failure_cause_class* (``disease_soil``, ``pest_foliar``, ...); an abiotic
+    cause takes its pre-fill when it is left out.
     """
     body: dict[str, str] = {"termination_type": termination_type}
     if termination_cause is not None:
         body["termination_cause"] = termination_cause
+    if failure_cause_class is not None:
+        body["failure_cause_class"] = failure_cause_class
     removed = _tenant_post(base_url, seed, f"/plant-instances/{plant_key}/remove", body)
     if (
         removed.get("termination_type") != termination_type
@@ -1705,3 +1710,28 @@ def plant_feeding_events(base_url: str, seed: dict, plant_key: str) -> list[dict
     if not isinstance(body, list):
         raise AssertionError(f"the feeding events of {plant_key!r} are not a list: {body!r}")
     return body
+
+
+def record_soil_hazard(
+    base_url: str,
+    seed: dict,
+    bed_key: str,
+    *,
+    hazard: str,
+    confirmed_at: date,
+    source: str = "lab_test",
+) -> dict:
+    """``POST /locations/{key}/soil-hazards`` by hand (REQ-054 AP-API-012, #2888 F-20); loud on anything but 201/200."""
+    return _tenant_post(
+        base_url,
+        seed,
+        f"/locations/{bed_key}/soil-hazards",
+        {"hazard": hazard, "confirmed_at": confirmed_at.isoformat(), "source": source},
+    )
+
+
+def validate_planting(base_url: str, seed: dict, bed_key: str, species_key: str) -> dict:
+    """The planting check the dialog reads (``POST /locations/{key}/validate-planting``, GP-API-025)."""
+    return _tenant_post(
+        base_url, seed, f"/locations/{bed_key}/validate-planting", {"species_key": species_key}
+    )

@@ -52,6 +52,9 @@ _NEXT_PHASE: dict[SeasonPhase, SeasonPhase] = {
 #: Calendar month windows per hemisphere for each advance condition.
 #: ``pre_winter`` = single onset month, ``winter`` = dormancy months,
 #: ``pre_spring`` = single reactivation month, ``growing`` = active months.
+#: ``winter`` is also the REQ-022 winter watering period (care reminders and the
+#: watering forecast read it through :func:`calendar_winter_months`, #3193) —
+#: changing it for dormancy changes the watering intervals too.
 _CALENDAR_WINDOWS: dict[str, dict[str, set[int]]] = {
     "north": {
         "pre_winter": {10},
@@ -74,6 +77,38 @@ _AFTER_COLDEST_MONTHS: dict[str, set[int]] = {
     "north": {2, 3, 4, 5, 6},
     "south": {8, 9, 10, 11, 12},
 }
+
+
+def calendar_winter_months(hemisphere: str) -> frozenset[int]:
+    """Return the calendar winter months for a hemisphere (REQ-022 §1, REQ-047 §3.3).
+
+    This is the single owner of the calendar winter rule: November–February in
+    the northern hemisphere, May–August in the southern hemisphere (REQ-022, the
+    winter watering period). The care reminder engine and the watering forecast
+    engine read it from here instead of keeping their own month literals.
+
+    Args:
+        hemisphere: ``"north"`` or ``"south"``. Any value other than ``"south"``
+            is treated as the northern hemisphere.
+
+    Returns:
+        The immutable set of winter month numbers (1–12).
+    """
+    key = "south" if hemisphere == "south" else "north"
+    return frozenset(_CALENDAR_WINDOWS[key]["winter"])
+
+
+def is_calendar_winter(month: int, hemisphere: str) -> bool:
+    """Tell whether a calendar month lies in the winter period (REQ-022 §1).
+
+    Args:
+        month: Month number (1–12).
+        hemisphere: ``"north"`` or ``"south"``; anything else counts as north.
+
+    Returns:
+        ``True`` if the month is a winter month of that hemisphere.
+    """
+    return month in calendar_winter_months(hemisphere)
 
 
 @dataclass(frozen=True)
