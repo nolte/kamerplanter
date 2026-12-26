@@ -2,13 +2,15 @@
 req_id: REQ-045
 title: Dashboard-Personalisierung
 category: Visualisierung
-test_count: 3
+test_count: 5
 coverage_areas:
   - Bearbeiten-Modus — Resize-Handle als Touch-Ziel
   - Bearbeiten-Modus — Sichtbarkeit des Resize-Handles ohne Hover
   - Bearbeiten-Modus — nicht angeboten unter 600 px
-generated: 2026-12-24
-version: "1.1"
+  - Bearbeiten-Modus — Kachel-Menü per Touch
+  - Bearbeiten-Modus — Klick ohne Verschieben ist keine Änderung
+generated: 2026-12-25
+version: "1.2"
 ---
 
 # TC-REQ-045 — Dashboard-Personalisierung
@@ -17,8 +19,8 @@ version: "1.1"
 > HTTP-Statuscodes oder Datenbankoperationen werden in Testschritten erwähnt.
 > Erwartete Ergebnisse beschreiben ausschliesslich sichtbare UI-Zustände.
 
-Diese Datei deckt bisher nur die Fälle ab, die mit #3352, #3359 und #3360
-entstanden sind. Die übrigen Bereiche von REQ-045 (Widgets hinzufügen,
+Diese Datei deckt bisher nur die Fälle ab, die mit #3352, #3359, #3360, #3362
+und #3363 entstanden sind. Die übrigen Bereiche von REQ-045 (Widgets hinzufügen,
 verschieben, entfernen, Breakpoints, Tastaturbedienung) haben noch keine
 Testfälle.
 
@@ -97,9 +99,67 @@ Testfälle.
 
 **Tags**: [req-045, dashboard, edit-mode, mobile, responsive]
 
+### TC-045-004: Kachel-Menü öffnet sich per Touch
+
+**Requirement**: REQ-045 §3.8 — „Jedes Widget hat im Bearbeiten-Modus ein Kebab-Menü" als vollständige Alternative zu Drag-and-drop und Resize (U-001); UI-NFR-001 R-011 (Touch-Ziele)
+**Priority**: High
+**Category**: Bedienbarkeit / Touch
+**Preconditions**:
+- Nutzer ist eingeloggt
+- Das Dashboard zeigt das Standard-Layout mit mindestens einem Widget
+- Die Bildschirmbreite beträgt mindestens 600 px (darunter gibt es keinen Bearbeiten-Modus, siehe TC-045-003)
+- Die Bedienung erfolgt per Finger (Touch), nicht per Maus
+
+**Test Steps**:
+1. Nutzer öffnet `/dashboard`
+2. Nutzer wählt "Bearbeiten"
+3. Nutzer wartet, bis die Kacheln ihre Position eingenommen haben
+4. Nutzer tippt mit dem Finger auf den Menü-Knopf (⋮) einer Kachel
+5. Nutzer schließt das Menü
+6. Nutzer wählt "Abbrechen"
+
+**Expected Results**:
+- Nach dem Antippen öffnet sich das Menü der Kachel
+
+**Postconditions**: Der Bearbeitungsmodus ist verlassen; es wurde nichts gespeichert (der Testfall ändert keine Kachel)
+
+**Tags**: [req-045, dashboard, edit-mode, touch, kebab-menu]
+
+### TC-045-005: Ein Klick auf eine Kachel ist keine ungespeicherte Änderung
+
+**Requirement**: REQ-045 §3.8 — Bearbeiten-Modus mit "Speichern"/"Abbrechen"; UI-NFR-008 R-007 (Rückfrage beim Verlassen nur bei ungespeicherten Änderungen)
+**Priority**: Medium
+**Category**: Bedienbarkeit
+**Preconditions**:
+- Nutzer ist eingeloggt
+- Das Dashboard zeigt das Standard-Layout mit mindestens einem Widget
+- Die Bildschirmbreite beträgt mindestens 600 px
+
+**Test Steps**:
+1. Nutzer öffnet `/dashboard`
+2. Nutzer wählt "Bearbeiten"
+3. Nutzer wartet, bis die Kacheln ihre Position eingenommen haben
+4. Nutzer klickt auf den Inhalt einer Kachel, ohne sie zu bewegen
+5. Nutzer wählt "Widgets verwalten" (Zahnrad-Symbol)
+
+**Expected Results**:
+- Die Anwendung wechselt ohne Rückfrage zu den Einstellungen
+- Es erscheint kein Dialog zu ungespeicherten Änderungen
+
+**Postconditions**: Das Dashboard ist verlassen; es wurde nichts gespeichert
+
+**Tags**: [req-045, dashboard, edit-mode, unsaved-changes]
+
 > **Nicht als E2E-Fall abgedeckt (Komponententest):** Verkleinert sich das Fenster
 > während einer laufenden Bearbeitung unter 600 px, endet eine Sitzung ohne
 > Änderungen; mit ungespeicherten Änderungen bleibt die Arbeitskopie erhalten,
 > das Dashboard zeigt sie als Vorschau samt Warnhinweis, und der Nutzer wählt
 > "Speichern" oder "Abbrechen". Verlässt er die Seite in diesem Zustand, fragt die
 > Anwendung vorher nach (`DashboardPageEditViewport.test.tsx`).
+>
+> **Ebenfalls Komponententest:** Verlässt der Nutzer ab 600 px Breite das Dashboard
+> mit ungespeicherten Änderungen (verschobene, entfernte oder in der Größe
+> geänderte Kacheln), fragt die Anwendung vorher nach (UI-NFR-008 R-007, #3363).
+> Nach "Speichern" oder "Abbrechen", in einer Sitzung ohne Änderungen und bei
+> einer Navigation, die auf dem Dashboard bleibt, fragt sie nicht
+> (`DashboardPageEditViewport.test.tsx`).

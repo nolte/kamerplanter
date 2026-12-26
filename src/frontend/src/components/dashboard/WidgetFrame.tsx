@@ -22,7 +22,7 @@ import ErrorBoundary from '@/components/common/ErrorBoundary';
 import { getWidgetComponent } from '@/components/dashboard/widgetRegistry';
 import { dashboardWidgetCatalog, type DashboardWidgetDefinition } from '@/config/dashboardWidgetCatalog';
 import { useModuleVisibility } from '@/hooks/useModuleVisibility';
-import { WIDGET_KEBAB_INSET, WIDGET_KEBAB_SIZE } from '@/lib/dashboardEditGridGeometry';
+import { WIDGET_DRAG_CANCEL_CLASS, WIDGET_KEBAB_INSET, WIDGET_KEBAB_SIZE } from '@/lib/dashboardEditGridGeometry';
 import type { DashboardWidgetInstance } from '@/api/types';
 
 /**
@@ -172,6 +172,9 @@ export default function WidgetFrame({
     <Box sx={{ position: 'relative', height: '100%' }} data-testid={`widget-frame-${instance.widget_key}`}>
       {editMode && (
         <Box
+          // The tile content is the grid's drag handle; the kebab must not start
+          // a drag, or a touch on it never becomes a click (#3362).
+          className={WIDGET_DRAG_CANCEL_CLASS}
           sx={{
             position: 'absolute',
             top: `${WIDGET_KEBAB_INSET}px`,

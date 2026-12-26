@@ -91,6 +91,8 @@ Every widget also has a **menu icon (⋮)** with the same actions available in t
 
 Click **"Save"** to apply your changes, or **"Cancel"** to discard them and return to the last saved state.
 
+If you leave the dashboard while changes are still unsaved, Kamerplanter asks first. That way a new arrangement is not lost just because you tapped a menu item by accident.
+
 ---
 
 ## Widget Catalog

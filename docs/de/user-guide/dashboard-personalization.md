@@ -91,6 +91,8 @@ Jedes Widget hat außerdem ein **Menü-Symbol (⋮)** mit denselben Aktionen wie
 
 Klicke auf **„Speichern"**, um deine Änderungen zu übernehmen, oder auf **„Abbrechen"**, um sie zu verwerfen und zum zuletzt gespeicherten Zustand zurückzukehren.
 
+Verlässt du das Dashboard, solange noch ungespeicherte Änderungen offen sind, fragt Kamerplanter vorher nach. So geht eine neue Anordnung nicht verloren, nur weil du versehentlich einen Menüpunkt antippst.
+
 ---
 
 ## Widget-Katalog

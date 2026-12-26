@@ -4,6 +4,8 @@ Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-045.md):
   TC-REQ-045-001  ->  TC-045-001  Resize-Handle ist ein 48 x 48 px grosses Touch-Ziel
   TC-REQ-045-002  ->  TC-045-002  Resize-Handle ist ohne Hover sichtbar
   TC-REQ-045-003  ->  TC-045-003  Unter 600 px wird der Bearbeiten-Modus nicht angeboten
+  TC-REQ-045-004  ->  TC-045-004  Kachel-Menü öffnet sich per Touch
+  TC-REQ-045-005  ->  TC-045-005  Ein Klick auf eine Kachel ist keine ungespeicherte Änderung
 """
 
 from __future__ import annotations
@@ -176,6 +178,109 @@ class TestDashboardEditGridResizeHandle:
                 )
         finally:
             dashboard.cancel_edit_mode()
+
+
+class TestDashboardEditGridTileMenu:
+    """The tile's kebab menu, the full alternative to drag and resize."""
+
+    def test_tile_menu_opens_by_touch(
+        self,
+        edit_capable_viewport: None,
+        browser: WebDriver,
+        dashboard: DashboardPage,
+        screenshot: Callable[..., Path],
+    ) -> None:
+        """TC-045-004: a touch tap on a tile's kebab opens its menu.
+
+        Spec: TC-045-004 -- Kachel-Menü öffnet sich per Touch.
+
+        #3362: the whole tile content is the grid's drag handle, and the kebab
+        sits inside it. react-draggable cancels the default of a ``touchstart``
+        it takes for a drag, after which the browser sends no click -- so a
+        finger never opened the menu, while a mouse (every other E2E case) did.
+        The tap here is a W3C touch pointer, and the case first proves that a
+        touch reached the page: a tap delivered as a mouse click would pass
+        without testing the defect.
+
+        Chrome only: geckodriver does not turn a touch pointer into touch events
+        on a desktop Firefox, so there is nothing to observe.
+
+        Nothing is saved: the menu is closed again and the edit mode cancelled.
+        """
+        if browser.capabilities.get("browserName") == "firefox":
+            pytest.skip("desktop Firefox delivers no touch events for a W3C touch pointer")
+
+        dashboard.open()
+        dashboard.enter_edit_mode()
+
+        try:
+            probe = dashboard.tap_first_widget_menu()
+            opened = dashboard.is_widget_menu_open()
+            # Viewport only, for the reason given in TC-045-001.
+            screenshot(
+                "TC-REQ-045-004_tile-menu-opened-by-touch",
+                "Dashboard in edit mode — tile menu opened with a touch tap on the kebab",
+                full_page=False,
+            )
+
+            assert probe["seen"], (
+                "TC-REQ-045-004 FAIL: the tap reached the page without a touchstart, so "
+                "the case did not exercise the touch path at all"
+            )
+            assert str(probe["target"]).startswith("widget-menu-"), (
+                f"TC-REQ-045-004 FAIL: the touch landed on {probe['target']!r}, not on a "
+                "tile's menu button"
+            )
+            assert not probe["prevented"], (
+                "TC-REQ-045-004 FAIL: the touch on the menu button was taken for a drag "
+                "(touchstart default prevented); the browser sends no click for it (#3362)"
+            )
+            assert opened, (
+                "TC-REQ-045-004 FAIL: the tile menu did not open after a touch tap on its kebab"
+            )
+        finally:
+            try:
+                dashboard.close_widget_menu()
+            finally:
+                dashboard.cancel_edit_mode()
+
+    def test_click_on_a_tile_is_not_an_unsaved_change(
+        self,
+        edit_capable_viewport: None,
+        dashboard: DashboardPage,
+        screenshot: Callable[..., Path],
+    ) -> None:
+        """TC-045-005: clicking a tile without moving it does not make leaving ask.
+
+        Spec: TC-045-005 -- Ein Klick auf eine Kachel ist keine ungespeicherte Änderung.
+
+        #3363: leaving an edit session with unsaved changes asks first
+        (UI-NFR-008 R-007). The grid starts a drag on pointer-down, so a click
+        is a drag that goes nowhere -- and the layout it reports carries the
+        rendered rows, not the stored ones. Only the built app has real tile
+        heights, so only here can a click be told from a move.
+
+        Nothing is saved: the session holds no change, and the page is left.
+        """
+        dashboard.open()
+        dashboard.enter_edit_mode()
+        dashboard.click_first_tile_body()
+        # Viewport only, for the reason given in TC-045-001.
+        screenshot(
+            "TC-REQ-045-005_edit-mode-after-tile-click",
+            "Dashboard in edit mode after a click on a tile that moved nothing",
+            full_page=False,
+        )
+
+        outcome = dashboard.leave_through_manage_link()
+
+        if outcome == "asked":
+            dashboard.stay_on_page()
+            dashboard.cancel_edit_mode()
+        assert outcome == "left", (
+            "TC-REQ-045-005 FAIL: leaving the dashboard asked about unsaved changes "
+            "although the tile was only clicked, not moved"
+        )
 
 
 class TestDashboardEditModeOnPhone:

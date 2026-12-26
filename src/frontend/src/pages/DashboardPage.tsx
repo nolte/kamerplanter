@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, type Location } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
@@ -58,6 +58,9 @@ import { settingsSectionPath } from '@/config/settingsGroups';
 const DashboardEditGrid = lazy(() => import('@/components/dashboard/DashboardEditGrid'));
 
 type Breakpoint = 'lg' | 'md' | 'sm';
+
+/** A navigation to the page itself keeps it mounted, and the edit session with it. */
+const staysOnDashboard = (current: Location, next: Location) => current.pathname === next.pathname;
 
 /**
  * The dashboard's single loading announcement, as a child of
@@ -209,9 +212,10 @@ export default function DashboardPage() {
 
   const handleGridChange = (placements: WidgetPlacement[]) => {
     const base = working ?? layout;
-    // react-grid-layout reports a drag stop for a plain click on a tile too.
-    // Placements equal to what the grid was handed are no change: they must not
-    // mark the session dirty, or a mere click would pause it on a phone (#3360).
+    // Second line of defence: the edit grid already drops a gesture that moved
+    // nothing (a plain click is a drag stop too). Placements equal to the stored
+    // ones are no change either and must not mark the session dirty — a dirty
+    // session pauses on a phone (#3360) and asks before leaving (#3363).
     const shown = new Map(
       deriveBreakpointPlacements(base, breakpoint, GRID_COLS_BY_BREAKPOINT[breakpoint]).map((p) => [
         p.instance_id,
@@ -246,11 +250,13 @@ export default function DashboardPage() {
   return (
     <Box data-testid="dashboard-page">
       {/*
-        #3360 — the paused preview is the read-only grid, whose tiles are links
-        again (#439). Leaving the page through one of them, or through the gear
-        the phone hint points to, would drop the working copy without a word.
+        UI-NFR-008 R-007 (#3363) — an edit session with unsaved changes asks
+        before a navigation drops its working copy, at every width. That covers
+        the session paused below 600px too (#3360), whose read-only preview has
+        tiles that are links again (#439). A navigation that stays on this
+        page (the sidebar's own dashboard entry) keeps the session and passes.
       */}
-      <UnsavedChangesGuard dirty={editPaused} />
+      <UnsavedChangesGuard dirty={editMode && dirty} allowNavigation={staysOnDashboard} />
       <Box
         sx={{
           display: 'flex',

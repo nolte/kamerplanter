@@ -1,4 +1,4 @@
-import { useMemo, type Ref } from 'react';
+import { useMemo, useRef, type Ref } from 'react';
 import Box from '@mui/material/Box';
 import GlobalStyles from '@mui/material/GlobalStyles';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -25,6 +25,7 @@ import {
   EDIT_GRID_ROW_HEIGHT as ROW_HEIGHT,
   RESIZE_HANDLE_MARGIN_TOP,
   RESIZE_HANDLE_SIZE,
+  WIDGET_DRAG_CANCEL_CLASS,
 } from '@/lib/dashboardEditGridGeometry';
 import { useContentRowFloors } from '@/hooks/useContentRowFloors';
 import type { DashboardLayout, DashboardWidgetInstance, WidgetPlacement } from '@/api/types';
@@ -106,7 +107,14 @@ export default function DashboardEditGrid({
   );
   const dragConfig = useMemo(
     // `threshold: 0` starts the drag on pointer-down; the library default is 3px.
-    () => ({ enabled: draggable, handle: '.widget-drag-handle', threshold: 0 }),
+    // `cancel` exempts the kebab, which sits inside the handle: a drag start
+    // swallows the touch, and the tile menu would never open on a tablet (#3362).
+    () => ({
+      enabled: draggable,
+      handle: '.widget-drag-handle',
+      cancel: `.${WIDGET_DRAG_CANCEL_CLASS}`,
+      threshold: 0,
+    }),
     [draggable],
   );
   const resizeConfig = useMemo(
@@ -191,7 +199,30 @@ export default function DashboardEditGrid({
     [placements, byId],
   );
 
+  // The layout the grid showed when the current drag or resize began.
+  const gestureStart = useRef<Layout | null>(null);
+  const handleStart = (current: Layout) => {
+    gestureStart.current = current;
+  };
+
   const handleChange = (next: Layout) => {
+    // With `threshold: 0` a plain click on a tile is a drag that goes nowhere.
+    // The grid still reports its layout — whose `y` values are the rendered,
+    // content-driven rows, not the stored ones — so comparing that report with
+    // the stored placements would take the click for a change. The layout the
+    // gesture started from says whether anything moved or was resized. The
+    // gesture's own item does not: it carries the raw drop position before
+    // compaction, and a drag can push a neighbour and return to where it began.
+    const start = gestureStart.current;
+    gestureStart.current = null;
+    if (start !== null && start.length === next.length) {
+      const startById = new Map(start.map((l) => [l.i, l]));
+      const unchanged = next.every((l) => {
+        const s = startById.get(l.i);
+        return s !== undefined && s.x === l.x && s.y === l.y && s.w === l.w;
+      });
+      if (unchanged) return;
+    }
     // Persist the *stored* `h`, not the rendered one. The rendered `h` is
     // content-driven and row-equalised (see gridLayout above), so writing it back
     // would let a short tile inherit a tall neighbour's height and creep upward on
@@ -280,6 +311,8 @@ export default function DashboardEditGrid({
         resizeConfig={resizeConfig}
         compactor={verticalCompactor}
         positionStrategy={prefersReducedMotion ? absoluteStrategy : transformStrategy}
+        onDragStart={handleStart}
+        onResizeStart={handleStart}
         onDragStop={handleChange}
         onResizeStop={handleChange}
       >
