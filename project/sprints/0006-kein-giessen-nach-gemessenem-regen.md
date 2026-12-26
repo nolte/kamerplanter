@@ -105,6 +105,13 @@ Feature-Datei, mit den Lesarten der Umsetzung und dem, was nur durch Lesen beleg
 ist oder erst in der CI läuft). Der Sprint bleibt `active`; als Nächstes steht
 F-30.
 
+**F-30 umgesetzt am 2026-12-26** in zwei Teilen: Pflege-Erinnerungen (PR #3378)
+und reine Gießaufgaben aus dem Gießplan (Branch
+`feat/rain-deferred-watering-plan-tasks`). Der Betreiber hat dazu am 2026-12-26
+entschieden, dass ein Kanal mit CalMag keine reine Wassergabe ist (#3266). Alle
+Kriterien sind belegt (Abschnitt „Umsetzungsstand“ der Feature-Datei). Der Sprint
+bleibt `active`; sein Abschluss ist ein eigener Schritt.
+
 Umsetzungsreihenfolge: **F-28 → F-36 → F-29 → F-31 → F-30**, seriell. Begründung aus den
 Abhängigkeiten der Feature-Dateien:
 
@@ -289,7 +296,7 @@ Vortags.
 - [F-36](../features/species-kc-plant-type-stage.md) — status: done
 - [F-29](../features/soil-water-balance.md) — status: done
 - [F-31](../features/water-balance-widget.md) — status: done
-- [F-30](../features/rain-deferred-watering-reminder.md) — status: in_progress (Pflege-Erinnerungen umgesetzt am 2026-12-26; `acceptance-8` offen, wartet auf eine Betreiberentscheidung)
+- [F-30](../features/rain-deferred-watering-reminder.md) — status: done (2026-12-26)
 
 ## Out of scope
 

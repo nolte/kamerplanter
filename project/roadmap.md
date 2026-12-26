@@ -520,7 +520,7 @@ der Nutzer kann sie zurückholen.
 - [x] F-36 — Kulturkoeffizient nach Pflanzentyp und Saisonstufe im Gießbedarf (`species-kc-plant-type-stage`) — `done` seit 2026-12-11 (PR #3262)
 - [x] F-29 — Bodenwasser-Bilanz im Gießbedarf (`soil-water-balance`) — `done` seit 2026-12-11 (PR #3267)
 - [x] F-31 — Wasserbilanz-Widget mit gemessenem Regen (`water-balance-widget`) — `done` seit 2026-12-26
-- [ ] F-30 — Gießerinnerung nach gemessenem Regen verschieben (`rain-deferred-watering-reminder`) — nach F-28, F-29 und F-31; in Arbeit: Pflege-Erinnerungen umgesetzt (2026-12-26), acceptance-8 (Gießplan-Aufgaben) offen
+- [x] F-30 — Gießerinnerung nach gemessenem Regen verschieben (`rain-deferred-watering-reminder`) — `done` seit 2026-12-26
 
 <!-- Sprint-Planung 2026-12-10 (sprint-plan): target_sprint 6, Sprint-Datei
 project/sprints/0006-kein-giessen-nach-gemessenem-regen.md (status planned). F-28, F-31 und

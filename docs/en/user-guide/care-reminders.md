@@ -64,8 +64,14 @@ Adaptive learning is not affected: an interval that became longer because of the
 !!! info "Rain after the morning reminder"
     Kamerplanter checks in the morning before the reminders are sent and after every weather fetch. If it only rains after that, you have already received the day's reminder; in the task overview it is postponed after the next fetch.
 
-!!! warning "Not yet implemented"
-    Watering tasks created from a planting run's watering schedule will be postponed as well later on. Until then they stay due after rain.
+#### Tasks From the Watering Schedule {#giessaufgaben-aus-dem-giessplan}
+
+Tasks from a planting run's watering schedule are postponed as well, but only if they are **plain water applications**. The note and **Bring back** work the same way.
+
+- **Fertilizer runs as planned:** if a channel carries a fertilizer dosage or an EC target of its own in any phase of the nutrient plan, its task stays due. The same applies to foliar feeding and top dressing.
+- **CalMag counts as fertilizer:** if a phase has an EC target and a calcium or magnesium target, Kamerplanter adds CalMag during dosing when needed, even in a channel without fertilizers of its own. That channel is therefore not a plain water application.
+- **Several channels:** Kamerplanter decides per channel. The channel with clear water is postponed, the one with fertilizer is not.
+- **No pile-up:** if several watering tasks are already open for the channel, the oldest one is postponed. Kamerplanter closes the others as **skipped**, so only one task stands on the new date. You can reopen them.
 
 ### A Confirmation Only Closes Due Care Tasks
 

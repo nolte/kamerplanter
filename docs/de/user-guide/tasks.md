@@ -195,7 +195,7 @@ Automatisch generierte Gieß-, Dünge- und weitere Pflegeerinnerungen sind kein 
 
 Schließt du eine Gieß-Erinnerung hier in der Warteschlange ab, legt Kamerplanter die nächste Gieß-Aufgabe sofort mit an — siehe [Die nächste Gieß-Aufgabe entsteht sofort](care-reminders.md#naechste-giess-aufgabe).
 
-Braucht der Boden nach Regen noch kein Wasser, verschiebt Kamerplanter die Gieß-Erinnerung und nennt den Grund an der Aufgabe. Mit **Zurückholen** machst du das rückgängig — siehe [Gieß-Erinnerung nach Regen](care-reminders.md#giess-erinnerung-nach-regen).
+Braucht der Boden nach Regen noch kein Wasser, verschiebt Kamerplanter die Gieß-Erinnerung oder die reine Gießaufgabe aus dem Gießplan und nennt den Grund an der Aufgabe. Mit **Zurückholen** machst du das rückgängig — siehe [Gieß-Erinnerung nach Regen](care-reminders.md#giess-erinnerung-nach-regen).
 
 ---
 
