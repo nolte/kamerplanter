@@ -15,13 +15,20 @@ import type { DashboardLayout, DashboardWidgetInstance } from '@/api/types';
  *
  * jsdom has no layout, so a pointer gesture on the real grid lands on made-up
  * coordinates. The library is replaced by a stand-in that hands the component's
- * own `onDragStop` / `onResizeStop` back; the test calls them with the argument
- * shape the library uses (`chunk-*.mjs`: `onDragStopProp(finalLayout, oldItem,
- * moved, …)`).
+ * own start and stop callbacks back; the test calls them with the argument
+ * shape the library uses (`chunk-*.mjs`: `onDragStartProp(layout, …)`,
+ * `onDragStopProp(finalLayout, oldItem, moved, …)`).
+ *
+ * The gesture's own item is no measure: it is the raw drop position before
+ * compaction, and a drag pushes neighbours step by step. The component compares
+ * the final layout with the one the gesture started from.
  */
 
 type StopCallback = (layout: Layout, oldItem: LayoutItem | null, newItem: LayoutItem | null) => void;
+type StartCallback = (layout: Layout) => void;
 const grid = vi.hoisted(() => ({
+  onDragStart: undefined as StartCallback | undefined,
+  onResizeStart: undefined as StartCallback | undefined,
   onDragStop: undefined as StopCallback | undefined,
   onResizeStop: undefined as StopCallback | undefined,
 }));
@@ -30,7 +37,15 @@ vi.mock('react-grid-layout', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-grid-layout')>();
   return {
     ...actual,
-    default: (props: { children: ReactNode; onDragStop: StopCallback; onResizeStop: StopCallback }) => {
+    default: (props: {
+      children: ReactNode;
+      onDragStart: StartCallback;
+      onResizeStart: StartCallback;
+      onDragStop: StopCallback;
+      onResizeStop: StopCallback;
+    }) => {
+      grid.onDragStart = props.onDragStart;
+      grid.onResizeStart = props.onResizeStart;
       grid.onDragStop = props.onDragStop;
       grid.onResizeStop = props.onResizeStop;
       return <div>{props.children}</div>;
@@ -85,6 +100,8 @@ function renderGrid() {
 }
 
 beforeEach(() => {
+  grid.onDragStart = undefined;
+  grid.onResizeStart = undefined;
   grid.onDragStop = undefined;
   grid.onResizeStop = undefined;
 });
@@ -93,6 +110,7 @@ describe('DashboardEditGrid — what counts as a change', () => {
   it('reports nothing for a click that leaves the tile where it was', () => {
     const onChange = renderGrid();
 
+    grid.onDragStart?.([A, B]);
     grid.onDragStop?.([A, B], { ...A }, { ...A });
 
     expect(onChange).not.toHaveBeenCalled();
@@ -102,6 +120,7 @@ describe('DashboardEditGrid — what counts as a change', () => {
     const onChange = renderGrid();
     const moved = { ...A, x: 6 };
 
+    grid.onDragStart?.([A, B]);
     grid.onDragStop?.([moved, { ...B, y: 0 }], { ...A }, moved);
 
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -111,9 +130,31 @@ describe('DashboardEditGrid — what counts as a change', () => {
     ]);
   });
 
+  it('reports a neighbour the drag pushed, although the dragged tile is back where it began', () => {
+    const onChange = renderGrid();
+
+    grid.onDragStart?.([A, B]);
+    // The drag pushed `b` beside `a` and returned: the dragged item is unchanged.
+    grid.onDragStop?.([A, { ...B, x: 6, y: 0 }], { ...A }, { ...A });
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0][1]).toEqual({ instance_id: 'b', x: 6, y: 0, w: 6, h: 3 });
+  });
+
+  it('reports nothing for a drop into empty space that compaction takes back', () => {
+    const onChange = renderGrid();
+
+    grid.onDragStart?.([A, B]);
+    // The raw drop position is one row down; the compacted layout is the old one.
+    grid.onDragStop?.([A, B], { ...B }, { ...B, y: 11 });
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('reports nothing for a resize handle that was pressed and released in place', () => {
     const onChange = renderGrid();
 
+    grid.onResizeStart?.([A, B]);
     grid.onResizeStop?.([A, B], { ...A }, { ...A });
 
     expect(onChange).not.toHaveBeenCalled();
@@ -123,6 +164,7 @@ describe('DashboardEditGrid — what counts as a change', () => {
     const onChange = renderGrid();
     const resized = { ...A, w: 4 };
 
+    grid.onResizeStart?.([A, B]);
     grid.onResizeStop?.([resized, B], { ...A }, resized);
 
     expect(onChange).toHaveBeenCalledTimes(1);

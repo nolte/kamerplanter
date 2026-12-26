@@ -1,4 +1,4 @@
-import { useMemo, type Ref } from 'react';
+import { useMemo, useRef, type Ref } from 'react';
 import Box from '@mui/material/Box';
 import GlobalStyles from '@mui/material/GlobalStyles';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -8,7 +8,6 @@ import GridLayout, {
   useContainerWidth,
   verticalCompactor,
   type Layout,
-  type LayoutItem,
   type ResizeHandleAxis,
 } from 'react-grid-layout';
 import { absoluteStrategy, transformStrategy } from 'react-grid-layout/core';
@@ -200,21 +199,29 @@ export default function DashboardEditGrid({
     [placements, byId],
   );
 
-  const handleChange = (next: Layout, before: LayoutItem | null, after: LayoutItem | null) => {
+  // The layout the grid showed when the current drag or resize began.
+  const gestureStart = useRef<Layout | null>(null);
+  const handleStart = (current: Layout) => {
+    gestureStart.current = current;
+  };
+
+  const handleChange = (next: Layout) => {
     // With `threshold: 0` a plain click on a tile is a drag that goes nowhere.
     // The grid still reports its layout — whose `y` values are the rendered,
     // content-driven rows, not the stored ones — so comparing that report with
-    // the stored placements would take the click for a change. The gesture's
-    // own item says whether anything moved or was resized.
-    if (
-      before !== null &&
-      after !== null &&
-      before.x === after.x &&
-      before.y === after.y &&
-      before.w === after.w &&
-      before.h === after.h
-    ) {
-      return;
+    // the stored placements would take the click for a change. The layout the
+    // gesture started from says whether anything moved or was resized. The
+    // gesture's own item does not: it carries the raw drop position before
+    // compaction, and a drag can push a neighbour and return to where it began.
+    const start = gestureStart.current;
+    gestureStart.current = null;
+    if (start !== null && start.length === next.length) {
+      const startById = new Map(start.map((l) => [l.i, l]));
+      const unchanged = next.every((l) => {
+        const s = startById.get(l.i);
+        return s !== undefined && s.x === l.x && s.y === l.y && s.w === l.w;
+      });
+      if (unchanged) return;
     }
     // Persist the *stored* `h`, not the rendered one. The rendered `h` is
     // content-driven and row-equalised (see gridLayout above), so writing it back
@@ -304,6 +311,8 @@ export default function DashboardEditGrid({
         resizeConfig={resizeConfig}
         compactor={verticalCompactor}
         positionStrategy={prefersReducedMotion ? absoluteStrategy : transformStrategy}
+        onDragStart={handleStart}
+        onResizeStart={handleStart}
         onDragStop={handleChange}
         onResizeStop={handleChange}
       >
