@@ -20,6 +20,14 @@ from app.domain.models.task import Task
 
 TAP = "tap"
 DOSE = [FertilizerDosage(fertilizer_key="base_a", ml_per_liter=2.0)]
+#: Read off the model: a nutrient added there has to count as well.
+PPM_FIELDS = [name for name in NutrientPlanPhaseEntry.model_fields if name.endswith("_ppm")]
+TARGETS: list[dict[str, Any]] = [
+    {"npk_ratio": (0, 0, 1)},
+    {"target_ec_ms": 0.6},
+    {"reference_ec_ms": 0.6},
+    *({name: 5.0} for name in PPM_FIELDS),
+]
 
 
 def _channel(channel_id: str = TAP, **fields: Any) -> DeliveryChannel:
@@ -69,50 +77,88 @@ class TestChannel:
         """Operator decision 2026-12-26 (#3266)."""
         assert not _plain(TAP, _entry(_channel(), **{ec: 1.2, target: 120.0}))
 
-    @pytest.mark.parametrize(
-        "fields",
-        [
-            {"reference_ec_ms": 1.2},
-            {"target_calcium_ppm": 120.0},
-            {"reference_ec_ms": 0.0, "target_calcium_ppm": 120.0},
-        ],
-        ids=["EC target alone", "calcium target alone", "no EC in this phase"],
-    )
-    def test_without_both_targets_the_engine_adds_no_calmag(self, fields: dict[str, Any]) -> None:
-        assert _plain(TAP, _entry(_channel(), **fields))
+    @pytest.mark.parametrize("fields", TARGETS, ids=lambda f: next(iter(f)))
+    def test_a_nutrient_target_without_a_recipe_yet_is_a_fertilizer_application(self, fields: dict[str, Any]) -> None:
+        switched_off = _channel("feed", fertilizer_dosages=DOSE, enabled=False)
+
+        assert not _plain(TAP, _entry(_channel(), **fields))
+        assert not _plain(TAP, _entry(_channel(), _channel("feed"), **fields))
+        assert not _plain(TAP, _entry(_channel(), switched_off, **fields))
+        # Another channel brings the nutrients: the one with clear water stays what it is.
+        assert _plain(TAP, _entry(_channel(), _channel("feed", fertilizer_dosages=DOSE), **fields))
+
+    def test_a_target_of_zero_asks_for_nothing(self) -> None:
+        zeros = dict.fromkeys(["target_ec_ms", "reference_ec_ms", *PPM_FIELDS], 0.0)
+
+        assert _plain(TAP, _entry(_channel(), **zeros))
+        assert _plain(None, _entry(**zeros))
+
+    def test_a_phase_without_the_channel_says_nothing_about_it(self) -> None:
+        """The engine answers there with the feeding channel's recipe, and says so: it does not feed this channel."""
+        other_phase = _entry(_channel("feed", fertilizer_dosages=DOSE), order=2, reference_ec_ms=1.2)
+
+        result = DosageCalculationEngine().calculate(
+            DosageCalculationInput(phase_entry=other_phase, channel_id=TAP, volume_liters=10)
+        )
+
+        assert (result.channel_id, len(result.dosages)) == ("feed", 1)
+        assert _plain(TAP, _entry(_channel()), other_phase)
 
     def test_a_channel_the_plan_does_not_carry_is_not_plain(self) -> None:
         assert not _plain("removed", _entry(_channel()))
         assert not _plain(TAP)
 
 
+FEED = _channel("feed", fertilizer_dosages=DOSE)
+
+
 @pytest.mark.parametrize(
-    "fields",
+    ("channels", "fields", "plain", "doses"),
     [
-        {},
-        {"reference_ec_ms": 1.2},
-        {"target_calcium_ppm": 120.0},
-        {"reference_ec_ms": 1.2, "target_calcium_ppm": 120.0},
-        {"target_ec_ms": 1.2, "target_magnesium_ppm": 40.0},
-        {"reference_ec_ms": 0.0, "target_ec_ms": 1.2, "target_calcium_ppm": 120.0},
+        ([_channel()], {}, True, False),
+        ([_channel(), FEED], {"reference_ec_ms": 1.2, "npk_ratio": (3, 1, 2)}, True, False),
+        ([_channel(), FEED], {"target_calcium_ppm": 120.0}, True, False),
+        ([_channel(fertilizer_dosages=DOSE)], {}, False, True),
+        ([_channel(fertilizer_dosages=DOSE)], {"reference_ec_ms": 1.2}, False, True),
+        ([_channel()], {"reference_ec_ms": 1.2, "target_calcium_ppm": 120.0}, False, True),
+        ([_channel(), FEED], {"reference_ec_ms": 1.2, "target_calcium_ppm": 120.0}, False, True),
+        ([_channel()], {"target_ec_ms": 1.2, "target_magnesium_ppm": 40.0}, False, True),
+        # Stricter than the engine: the plan means to feed, only its recipe is missing.
+        ([_channel()], {"reference_ec_ms": 1.2}, False, False),
+        ([_channel()], {"npk_ratio": (3, 1, 2)}, False, False),
+        ([_channel()], {"target_calcium_ppm": 120.0}, False, False),
+        ([_channel()], {"reference_ec_ms": 0.0, "target_ec_ms": 1.2, "target_calcium_ppm": 120.0}, False, False),
     ],
 )
-def test_the_rule_agrees_with_what_the_dosing_engine_doses(fields: dict[str, Any]) -> None:
-    """Against the calculation itself, with soft water that leaves every mineral target open."""
-    entry = _entry(_channel(), **fields)
+def test_what_the_rule_calls_plain_the_dosing_engine_leaves_plain(
+    channels: list[DeliveryChannel], fields: dict[str, Any], plain: bool, doses: bool
+) -> None:
+    """Against the calculation itself, with soft water that leaves every mineral target open.
+
+    One direction only: the rule may call a channel feeding that the engine would not dose, never the reverse.
+    """
+    entry = _entry(*channels, **fields)
     soft = TapWaterProfile(ec_ms=0.1, ph=7.0, alkalinity_ppm=10, calcium_ppm=2, magnesium_ppm=1)
 
     result = DosageCalculationEngine().calculate(
         DosageCalculationInput(phase_entry=entry, channel_id=TAP, volume_liters=10, tap_water=soft)
     )
 
-    assert _plain(TAP, entry) is (result.dosages == [])
+    assert (_plain(TAP, entry), bool(result.dosages)) == (plain, doses)
+    assert not (plain and doses)
+
+
+def test_every_nutrient_of_the_model_is_covered() -> None:
+    """Falls over when the model names a nutrient amount differently, so that the rule would miss it."""
+    nutrients = ("calcium", "magnesium", "sulfur", "iron", "boron", "manganese", "zinc", "copper", "molybdenum")
+
+    assert {f"{name}_ppm" for name in nutrients} | {"target_calcium_ppm", "target_magnesium_ppm"} == set(PPM_FIELDS)
 
 
 class TestTheRunWithoutChannels:
     @pytest.mark.parametrize(
         "fields",
-        [{"npk_ratio": (0, 0, 1)}, {"target_ec_ms": 0.6}, {"reference_ec_ms": 0.6}],
+        TARGETS,
         ids=lambda f: next(iter(f)),
     )
     def test_one_feeding_phase_makes_it_a_fertilizer_application(self, fields: dict[str, Any]) -> None:

@@ -5,8 +5,12 @@ nutrient plan decides, and what the dosing engine would put into the water count
 dosages of its own still gets CalMag automatically when its phase entry has an EC target and a calcium or magnesium
 target, and is a fertilizer application then (operator decision 2026-12-26, #3266).
 
+The rule is stricter than the engine where the plan is unfinished: a phase entry with a nutrient target and no recipe
+yet (no enabled channel with a dosage) is meant to feed, although nothing would be dosed today. It is never laxer.
+
 The generator does not know the current phase, so **every** phase entry of the plan is asked. In doubt a task is a
-fertilizer application: it stays due.
+fertilizer application: it stays due. A phase entry that does not carry the channel says nothing about it: the
+dosing engine then answers with **another** channel's recipe and names that channel, it does not feed this one.
 """
 
 from __future__ import annotations
@@ -21,6 +25,10 @@ from app.domain.models.task import Task
 
 #: Applications that rain does not replace, whatever they carry.
 _NEVER_PLAIN_WATER = frozenset({ApplicationMethod.TOP_DRESS, ApplicationMethod.FOLIAR})
+
+#: Every nutrient amount a phase entry can ask for (Ca, Mg, S and the micronutrients), read off the model, so a
+#: nutrient added there counts here as well.
+_NUTRIENT_PPM_FIELDS = tuple(name for name in NutrientPlanPhaseEntry.model_fields if name.endswith("_ppm"))
 
 _DATE_LENGTH = len("2026-01-01")
 
@@ -66,18 +74,30 @@ def is_plain_watering(
     return bool(carrying) and not any(_channel_feeds(entry, channel) for entry, channel in carrying)
 
 
-def _entry_feeds(entry: NutrientPlanPhaseEntry) -> bool:
+def _has_nutrient_target(entry: NutrientPlanPhaseEntry) -> bool:
     return (
         any(share > 0 for share in entry.npk_ratio)
         or (entry.target_ec_ms or 0.0) > 0
         or (entry.reference_ec_ms or 0.0) > 0
-        or any(_channel_feeds(entry, channel) for channel in entry.delivery_channels)
+        or any((getattr(entry, name) or 0.0) > 0 for name in _NUTRIENT_PPM_FIELDS)
     )
+
+
+def _recipe_is_missing(entry: NutrientPlanPhaseEntry) -> bool:
+    """The entry asks for nutrients, but no enabled channel says yet which one brings them: it may be any."""
+    return _has_nutrient_target(entry) and not any(
+        channel.enabled and channel.fertilizer_dosages for channel in entry.delivery_channels
+    )
+
+
+def _entry_feeds(entry: NutrientPlanPhaseEntry) -> bool:
+    return _has_nutrient_target(entry) or any(_channel_feeds(entry, channel) for channel in entry.delivery_channels)
 
 
 def _channel_feeds(entry: NutrientPlanPhaseEntry, channel: DeliveryChannel) -> bool:
     return (
         channel.application_method in _NEVER_PLAIN_WATER
         or (channel.target_ec_ms or 0.0) > 0
+        or _recipe_is_missing(entry)
         or DosageCalculationEngine().may_dose(entry, channel)
     )

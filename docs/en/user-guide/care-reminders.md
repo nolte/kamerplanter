@@ -70,6 +70,7 @@ Tasks from a planting run's watering schedule are postponed as well, but only if
 
 - **Fertilizer runs as planned:** if a channel carries a fertilizer dosage or an EC target of its own in any phase of the nutrient plan, its task stays due. The same applies to foliar feeding and top dressing.
 - **CalMag counts as fertilizer:** if a phase has an EC target and a calcium or magnesium target, Kamerplanter adds CalMag during dosing when needed, even in a channel without fertilizers of its own. That channel is therefore not a plain water application.
+- **A target without a recipe counts as fertilizer:** if a phase has a nutrient target (NPK, EC or a ppm value) but no channel with a fertilizer dosage yet, the tasks of its channels stay due. Once you enter the fertilizers in one channel, another channel with clear water counts as a plain water application again.
 - **Several channels:** Kamerplanter decides per channel. The channel with clear water is postponed, the one with fertilizer is not.
 - **No pile-up:** if several watering tasks are already open for the channel, the oldest one is postponed. Kamerplanter closes the others as **skipped**, so only one task stands on the new date. You can reopen them.
 

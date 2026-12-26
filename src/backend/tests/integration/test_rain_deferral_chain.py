@@ -489,9 +489,18 @@ class TestWateringPlanTasks:
         day, status, deferred = tasks["tap"]
         assert (day > self._at_eight(0), day[-5:], status, deferred) == (True, "08:00", "pending", True)
 
-    @pytest.mark.parametrize(("calcium", "moves"), [(None, True), (120.0, False)], ids=["no target", "CalMag doses"])
-    def test_a_channel_that_gets_calmag_from_the_dosing_engine_runs(self, db, calcium, moves: bool) -> None:  # noqa: ANN001
-        _plan(db, {"channel_id": "tap"}, reference_ec_ms=1.2, target_calcium_ppm=calcium)
+    @pytest.mark.parametrize(
+        ("targets", "moves"),
+        [
+            ({}, True),
+            ({"reference_ec_ms": 1.2}, False),
+            ({"iron_ppm": 2.0}, False),
+            ({"reference_ec_ms": 1.2, "target_calcium_ppm": 120.0}, False),
+        ],
+        ids=["no target", "EC target, no recipe yet", "iron target, no recipe yet", "CalMag doses"],
+    )
+    def test_a_channel_whose_phase_has_a_nutrient_target_runs(self, db, targets, moves: bool) -> None:  # noqa: ANN001
+        _plan(db, {"channel_id": "tap"}, **targets)
         generate_watering_tasks()
         _measured(db, 0, 45.0)
 
@@ -521,7 +530,7 @@ class TestWateringPlanTasks:
 
     def test_another_tenants_task_and_plan_are_not_touched(self, db) -> None:  # noqa: ANN001
         """A task naming a foreign run, and a run whose stored plan is another tenant's."""
-        _plan(db, {"channel_id": "tap"})
+        _plan(db, {"channel_id": "tap"}, tenant_key="")  # a global plan: tenant B may read it as well
         generate_watering_tasks()
         (own,) = [row for row in db.collection(col.TASKS).all() if row["category"] == "feeding"]
         foreign = {k: v for k, v in own.items() if k not in ("_id", "_rev")} | {
@@ -533,6 +542,8 @@ class TestWateringPlanTasks:
             {"_key": "ten_b", "name": "B", "slug": "b", "tenant_type": "personal", "owner_user_key": "u2"}
             | {"status": "active"}
         )
+        # Tenant B has a balance without demand for the run key, so only the owner of the run keeps its task in place.
+        ArangoIrrigationDemandRepository(db).upsert(_no_demand("ten_b"))
         _measured(db, 0, 45.0)
 
         _run_chain()
@@ -664,6 +675,24 @@ class TestTheStatements:
         (row,) = db.collection(col.IRRIGATION_DEMANDS).all()
         assert row["net_demand_mm"] == 3.0
         assert db.collection(col.DEMAND_FOR_RUN).count() == 1
+
+
+def _no_demand(tenant_key: str) -> IrrigationDemand:
+    return IrrigationDemand(
+        tenant_key=tenant_key,
+        site_key="s1",
+        run_key="run_loam",
+        demand_date=today_utc(),
+        et0_mm=4.0,
+        et_method="hargreaves",
+        weather_source="open-meteo",
+        kc_used=1.0,
+        etc_mm=4.0,
+        net_demand_mm=0.0,
+        net_demand_mm_capped=0.0,
+        recommended_volume_liters=0.0,
+        deferral_net_demand_mm=0.0,
+    )
 
 
 def _first_none(answers: Any, find: Any, demand: IrrigationDemand) -> IrrigationDemand | None:
