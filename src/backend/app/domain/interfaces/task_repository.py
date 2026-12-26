@@ -315,6 +315,21 @@ class ITaskRepository(ABC):
         ...
 
     @abstractmethod
+    def list_deferrable_plan_watering_tasks(self, *, tenant_key: str, due_until: datetime) -> list[Task]:
+        """The pending tasks from the watering plans of one tenant's runs due by *due_until*, plus every pending
+        deferred one (F-30 acceptance-8); whether one is a plain water application is for the caller to decide."""
+        ...
+
+    @abstractmethod
+    def skip_superseded_watering_task(self, task: Task, *, tenant_key: str) -> Task | None:
+        """Close *task* as ``skipped`` in ONE conditional statement (F-30 acceptance-8).
+
+        Writes only while the stored task is still *tenant_key*'s, pending and on the due date it was read with;
+        otherwise nothing is written and ``None`` is returned.
+        """
+        ...
+
+    @abstractmethod
     def write_watering_deferral(
         self,
         task: Task,

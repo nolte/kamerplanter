@@ -189,8 +189,9 @@ class Task(BaseModel):
     # it Pydantic's default ``extra='ignore'`` silently dropped the field.
     planting_run_key: str | None = None
     due_date: datetime | None = None
-    #: The deferral of an open watering reminder (F-30); ``None`` on every other task. Written by
-    #: :class:`~app.domain.services.watering_deferral_service.WateringDeferralService`, never from a request body.
+    #: The deferral of an open watering reminder or plain-water plan task (F-30); ``None`` on every other task.
+    #: Written by :class:`~app.domain.services.watering_deferral_service.WateringDeferralService`, never from a
+    #: request body.
     watering_deferral: WateringDeferral | None = None
     #: The UTC day the user took a deferred task back; it is not deferred again on that day (F-30 acceptance-2).
     deferral_restored_on: date | None = None

@@ -344,7 +344,10 @@ class TaskResponse(BaseModel):
     due_date: datetime | None = None
     watering_deferral: WateringDeferralResponse | None = Field(
         default=None,
-        description="Set on a watering reminder that was deferred because the soil is still moist enough (REQ-037).",
+        description=(
+            "Set on a watering reminder or plain-water plan task that was deferred because the soil is still moist "
+            "enough (REQ-037)."
+        ),
     )
     scheduled_time: str | None = None
     status: str

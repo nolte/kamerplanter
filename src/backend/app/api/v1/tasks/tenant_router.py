@@ -912,11 +912,11 @@ def reopen_task(
 
 @router.post("/{key}/restore-deferral", response_model=TaskResponse)
 def restore_deferral(
-    key: Annotated[str, Path(description="Document key of the deferred watering reminder.")],
+    key: Annotated[str, Path(description="Document key of the deferred watering reminder or plan task.")],
     ctx: TenantContext = Depends(require_permission(ResourceType.TASK, Action.UPDATE)),
     service: WateringDeferralService = Depends(get_watering_deferral_service),
 ) -> TaskResponse:
-    """Take a deferred watering reminder back (REQ-037 §3.4): it is due on its original date again.
+    """Take a deferred watering reminder or plan task back (REQ-037 §3.4): it is due on its original date again.
 
     It is not deferred again on the current UTC day. An unknown or foreign key is a 404; a task that is not deferred
     (any more) is a 409 `task.not_deferred`. Grower and above.

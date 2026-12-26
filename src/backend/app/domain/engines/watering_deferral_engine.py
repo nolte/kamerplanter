@@ -28,8 +28,10 @@ class DeferralDecision:
     deferral: WateringDeferral
 
 
-def _at_midnight(day: date) -> datetime:
-    return datetime(day.year, day.month, day.day, tzinfo=UTC)
+def _on_day(day: date, original: datetime) -> datetime:
+    """*day* at the UTC time of day of *original*: a watering-plan task keeps its preferred time."""
+    moment = original.replace(tzinfo=UTC) if original.tzinfo is None else original.astimezone(UTC)
+    return datetime.combine(day, moment.time(), tzinfo=UTC)
 
 
 def _utc_day(moment: datetime) -> date:
@@ -61,12 +63,12 @@ def _rain_note(demand: IrrigationDemand, current: WateringDeferral | None) -> tu
 
 
 def decide_deferral(task: Task, demands: Sequence[IrrigationDemand], *, today: date) -> DeferralDecision | None:
-    """What today's balance does with the open watering reminder *task*; ``None`` leaves it untouched.
+    """What today's balance does with the open watering reminder or plan task *task*; ``None`` leaves it untouched.
 
     Args:
         task: An open watering reminder that is due by *today* or already deferred.
-        demands: The demand records of the runs the plant stands in. A plant in several runs is deferred only when
-            none of them shows demand, and to the earliest of their days.
+        demands: The demand records of the runs the plant stands in, or of the run a plan task belongs to.
+            A plant in several runs is deferred only when none of them shows demand, and to the earliest of their days.
         today: The balance day (UTC), which is also the day a restore protects.
     """
     usable = _usable(demands, today)
@@ -90,7 +92,7 @@ def decide_deferral(task: Task, demands: Sequence[IrrigationDemand], *, today: d
             original_due_date=original, rain_mm=rain_mm, rain_day=rain_day if rain_mm is not None else None
         )
 
-    due_date = _at_midnight(target) if target > _utc_day(original) else original
+    due_date = _on_day(target, original) if target > _utc_day(original) else original
     if _utc_day(due_date) == _utc_day(task.due_date) and deferral == current:
         return None
     if target == today and _utc_day(task.due_date) <= today:

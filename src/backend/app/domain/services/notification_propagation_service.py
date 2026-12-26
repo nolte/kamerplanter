@@ -250,6 +250,18 @@ class NotificationPropagationService:
                     reminder_type=reminder_type,
                 )
 
+    def retime_task_due_notification(self, task: Task) -> None:
+        """Let the task's ``task.due`` row follow a date set without an acting user (F-30); none is created.
+
+        The row keeps its recipient: without an actor :meth:`sync_task_due_notification` would fall back to the
+        assignee and close the row of an owner who is not.
+        """
+        if not task.tenant_key or not task.key:
+            return
+        existing = self._safe_lookup(_task_due_group_key(task.key), task.tenant_key)
+        if existing:
+            self.sync_task_due_notification(task, recipient_user_key=existing[0].user_key)
+
     @staticmethod
     def _reminder_type_from_task_name(task_name: str) -> ReminderType | None:
         """Recover the care ``ReminderType`` from a ``"<plant> — <type>"`` task name.

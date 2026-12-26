@@ -1,0 +1,83 @@
+"""F-30 acceptance-8 — whether a task from a run's watering plan is a plain water application (REQ-037 §3.4).
+
+The generator marks every such task ``FEEDING`` (``app.tasks.watering_tasks``), so the category says nothing. The run's
+nutrient plan decides, and what the dosing engine would put into the water counts, not a label: a channel without
+dosages of its own still gets CalMag automatically when its phase entry has an EC target and a calcium or magnesium
+target, and is a fertilizer application then (operator decision 2026-12-26, #3266).
+
+The generator does not know the current phase, so **every** phase entry of the plan is asked. In doubt a task is a
+fertilizer application: it stays due.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import date
+
+from app.common.enums import ApplicationMethod
+from app.domain.engines.dosage_calculation_engine import DosageCalculationEngine
+from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry, WateringSchedule
+from app.domain.models.task import Task
+
+#: Applications that rain does not replace, whatever they carry.
+_NEVER_PLAIN_WATER = frozenset({ApplicationMethod.TOP_DRESS, ApplicationMethod.FOLIAR})
+
+_DATE_LENGTH = len("2026-01-01")
+
+
+def plan_task_channel(task: Task) -> tuple[bool, str | None]:
+    """``(is a watering-plan task, its channel)`` from the name the generator gave it.
+
+    ``watering:{run}:{date}`` has no channel (``None``), ``watering:{run}:{channel}:{date}`` names it; a channel id
+    may itself contain colons.
+    """
+    prefix = f"watering:{task.planting_run_key}:"
+    if not task.planting_run_key or not task.name.startswith(prefix):
+        return False, None
+    rest = task.name[len(prefix) :]
+    channel, day = rest[:-_DATE_LENGTH], rest[-_DATE_LENGTH:]
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        return False, None
+    if not channel:
+        return True, None
+    return (True, channel[:-1]) if len(channel) > 1 and channel.endswith(":") else (False, None)
+
+
+def is_plain_watering(
+    channel_id: str | None, entries: Sequence[NutrientPlanPhaseEntry], *, schedule: WateringSchedule | None
+) -> bool:
+    """Whether no phase entry of the plan gives this task any fertilizer.
+
+    Args:
+        channel_id: The channel of the task; ``None`` for the one task of a run without channels.
+        entries: All phase entries of the run's plan.
+        schedule: The plan-level watering schedule, which the task without a channel follows.
+    """
+    if channel_id is None:
+        if schedule is not None and schedule.application_method in _NEVER_PLAIN_WATER:
+            return False
+        return not any(_entry_feeds(entry) for entry in entries)
+    carrying = [
+        (entry, channel) for entry in entries for channel in entry.delivery_channels if channel.channel_id == channel_id
+    ]
+    # A channel the plan does not carry (any more) cannot be judged.
+    return bool(carrying) and not any(_channel_feeds(entry, channel) for entry, channel in carrying)
+
+
+def _entry_feeds(entry: NutrientPlanPhaseEntry) -> bool:
+    return (
+        any(share > 0 for share in entry.npk_ratio)
+        or (entry.target_ec_ms or 0.0) > 0
+        or (entry.reference_ec_ms or 0.0) > 0
+        or any(_channel_feeds(entry, channel) for channel in entry.delivery_channels)
+    )
+
+
+def _channel_feeds(entry: NutrientPlanPhaseEntry, channel: DeliveryChannel) -> bool:
+    return (
+        channel.application_method in _NEVER_PLAIN_WATER
+        or (channel.target_ec_ms or 0.0) > 0
+        or DosageCalculationEngine().may_dose(entry, channel)
+    )

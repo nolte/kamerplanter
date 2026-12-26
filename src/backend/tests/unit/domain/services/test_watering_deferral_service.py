@@ -86,6 +86,7 @@ class _World:
             self.demands,
             plants,
             NotificationPropagationService(self.notifications),  # type: ignore[arg-type]
+            MagicMock(),
         )
 
     def defer(self) -> int:

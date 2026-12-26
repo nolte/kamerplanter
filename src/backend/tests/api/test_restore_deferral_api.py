@@ -45,13 +45,22 @@ def _task(key: str, *, tenant_key: str = "t1", deferred: bool = True, status: Ta
     )
 
 
-def _client(role: TenantRole = TenantRole.GROWER) -> TestClient:
+def _client(role: TenantRole = TenantRole.GROWER, *, plan_task: bool = False) -> TestClient:
     tasks = FakeTaskRepo(
         [_task("deferred"), _task("plain", deferred=False), _task("foreign", tenant_key="t2")],
     )
+    if plan_task:
+        fields = {
+            "name": "watering:run1:tap:2026-07-06",
+            "category": TaskCategory.FEEDING,
+            "entity_key": None,
+            "entity_type": None,
+            "planting_run_key": "run1",
+        }
+        tasks.store.append(_task("plan").model_copy(update=fields))
     plants = MagicMock()
     plants.get_by_key.return_value = SimpleNamespace(plant_name="Tomate", instance_id="TOM-1", tenant_key="t1")
-    service = WateringDeferralService(tasks, MagicMock(), MagicMock(), plants, MagicMock())  # type: ignore[arg-type]
+    service = WateringDeferralService(tasks, MagicMock(), MagicMock(), plants, MagicMock(), MagicMock())  # type: ignore[arg-type]
     reader = MagicMock()
     reader.get_task.side_effect = lambda key, *, tenant_key: tasks.get_task(key)  # noqa: ARG005
 
@@ -95,3 +104,14 @@ def test_what_cannot_be_taken_back(key: str, status: int, code: str | None) -> N
 
 def test_a_viewer_may_not() -> None:
     assert _client(TenantRole.VIEWER).post(f"{BASE}/deferred/restore-deferral").status_code == 403
+
+
+def test_a_deferred_task_from_a_watering_plan_is_taken_back_the_same_way() -> None:
+    """F-30 acceptance-8: the route does not ask for a plant or a care reminder."""
+    client = _client(plan_task=True)
+
+    restored = client.post(f"{BASE}/plan/restore-deferral")
+
+    assert restored.status_code == 200
+    assert restored.json()["watering_deferral"] is None
+    assert datetime.fromisoformat(restored.json()["due_date"]) == ORIGINAL
