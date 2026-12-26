@@ -509,7 +509,7 @@ Konsistenzlauf).
 
 ## Abschluss 2026-12-26
 
-F-31 ist auf dem Branch `feat/water-balance-widget` umgesetzt; der PR steht noch aus. Alle sechs Kriterien sind belegt, acceptance-1 mit der Lesart unten. Sprint 6 bleibt `active` (F-30 ist `ready`). #3002 bleibt offen: F-31 ist nur ein Teil davon.
+F-31 ist auf dem Branch `feat/water-balance-widget` umgesetzt (PR #3374). Alle sechs Kriterien sind belegt, acceptance-1 mit der Lesart unten. Sprint 6 bleibt `active` (F-30 ist `ready`). #3002 bleibt offen: F-31 ist nur ein Teil davon.
 
 **Belege zu den Hooks.** Lokal liefen die in den Hooks genannten Backend-Unit-, API- und Frontend-Tests grün. Für die Auswahl von Tag, Quelle und Datensatz, die Eigentumsprüfung, die 10-mm-Schwelle und die Standorttypen ist gezeigt, dass die Tests ohne die jeweilige Regel rot sind.
 

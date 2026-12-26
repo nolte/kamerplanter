@@ -99,8 +99,8 @@ Betreiberentscheidungen der Runde 10, den Lesarten der Umsetzung und dem, was
 nur durch Lesen belegt ist). Der Sprint bleibt `active`; F-31 startet nur auf
 Anweisung des Betreibers.
 
-**F-31 gestartet und abgeschlossen am 2026-12-26** (Backlog-Lauf). Umgesetzt auf dem Branch `feat/water-balance-widget`, der PR steht
-noch aus; alle sechs Kriterien sind belegt (Abschnitt „Abschluss 2026-12-26“ der
+**F-31 gestartet und abgeschlossen am 2026-12-26** (Backlog-Lauf, auf Anweisung des Betreibers vom 2026-12-25). Umgesetzt auf dem Branch `feat/water-balance-widget` (PR #3374);
+alle sechs Kriterien sind belegt (Abschnitt „Abschluss 2026-12-26“ der
 Feature-Datei, mit den Lesarten der Umsetzung und dem, was nur durch Lesen belegt
 ist oder erst in der CI läuft). Der Sprint bleibt `active`; als Nächstes steht
 F-30.
