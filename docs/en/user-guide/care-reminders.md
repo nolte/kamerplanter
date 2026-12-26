@@ -56,7 +56,7 @@ For plants in a planting run at an outdoor, greenhouse or balcony site with GPS 
 
 - **To when:** to the first day on which the soil needs water again. If Kamerplanter does not know the soil's storage capacity, or that day is further away, it is the next day, and the check is repeated then.
 - **What counts:** rain measured by your [rain gauge](weather-sources.md) and watering you have confirmed. **Forecast rain postpones nothing.** Rain only counts where it reaches the soil, so not in a greenhouse.
-- **What you see:** the task overview shows the reason on the reminder, for example "Postponed: 12 mm of rain on 06/14/2026, rain gauge" or "Postponed: soil still moist enough".
+- **What you see:** the task overview shows the reason on the reminder, for example "Postponed: 12 mm of rain up to 06/14/2026, rain gauge" or "Postponed: soil still moist enough".
 - **Bring back:** if you want to water anyway, choose **Bring back**. The reminder is due on its original date again, and Kamerplanter does not postpone it a second time that day (UTC). A due date you enter yourself also stays in place for that day.
 
 Adaptive learning is not affected: an interval that became longer because of the postponement does not change your watering interval.

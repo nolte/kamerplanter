@@ -742,9 +742,9 @@ Der Pseudocode zeigt den Datenfluss, nicht die Signaturen. Ablauf je Standort un
 `read_measured_rain` (REQ-046 §3.5b) → `compute_irrigation_demand` → `defer_watering_tasks` → `notifications.dispatch_due_care` → `notifications.send_daily_summary`
 
 - Jedes Glied reiht das nächste ein, wenn es fertig ist; auf einen Abstand zwischen Uhrzeiten verlässt sich nichts.
-- **Startzeit.** 06:05 UTC liegt nach dem Erzeugen der Pflegeaufgaben (06:00 UTC) und auch im Winter nach dem Ende der voreingestellten Ruhezeit (07:00 Uhr in Berlin), in der eine Erinnerung nicht zugestellt, sondern zurückgestellt würde.
+- **Startzeit.** 06:05 UTC liegt auch im Winter nach dem Ende der voreingestellten Ruhezeit (07:00 Uhr in Berlin, 06:00 UTC), in der eine Erinnerung nicht zugestellt, sondern zurückgestellt würde. Am Erzeugen der Pflegeaufgaben hängt die Startzeit nicht: `care-generate-reminders-daily` läuft alle 24 Stunden, aber zu keiner festen Uhrzeit. Eine Erinnerung, die erst nach dem Lauf der Kette entsteht, wird von der Kette dieses Morgens weder verschoben noch verschickt.
 - **Zeitgrenze.** Versand und Tagesübersicht behalten eigene Beats um **06:25** und **06:30 UTC**. Sie senden, wenn die Kette bis dahin nicht gesendet hat; die Erinnerungen gehen dann unverschoben hinaus. Die Laufzeit der Glieder vor dem Versand ist begrenzt (5, 8 und 5 Minuten), zusammen unter der Spanne bis zur Zeitgrenze.
-- **Genau einmal.** Versand und Tagesübersicht beanspruchen den Tag (UTC) vor dem Senden in `system_settings`; wer zu spät kommt, sendet nicht. Scheitert ein Versand mit einem Fehler, wird der Anspruch zurückgegeben. Ein verspätetes Glied eines früheren Tages sendet nicht.
+- **Genau einmal.** Versand und Tagesübersicht beanspruchen den Tag (UTC) vor dem Senden in `system_settings`; wer zu spät kommt, sendet nicht. Scheitert ein Versand mit einem Fehler oder bei allen Mandanten, für die er etwas zu senden versucht, wird der Anspruch zurückgegeben. Ein beendeter Versand wird am Anspruch vermerkt; findet die Zeitgrenze einen Anspruch ohne diesen Vermerk, protokolliert sie einen Fehler und sendet nicht erneut, weil ein Teil der Erinnerungen schon zugestellt sein kann. Ein verspätetes Glied eines früheren Tages sendet nicht.
 - **Alle Mandanten.** Auch Mandanten ohne Wetterquelle bekommen ihre Erinnerungen in einer solchen Installation am Ende der Kette, spätestens an der Zeitgrenze.
 - **Ohne Kette.** Ist einer der beiden Schalter aus, laufen Versand und Tagesübersicht wie bisher um 06:05 und 06:30 UTC.
 - **Bekannte Grenze.** Regen nach dem Versand ändert die Erinnerung des Tages nicht mehr.
@@ -759,7 +759,7 @@ Zeigt die Bilanz keinen Bedarf, wird die offene Gieß-Erinnerung der betroffenen
 
 **Zieldatum.** Der erste Tag der Vorausrechnung ohne vorhergesagten Regen, an dem wieder Bedarf besteht (`deferral_first_demand_date`). Hat der Ort keinen Speicher oder liegt im Horizont kein solcher Tag, ist es **morgen**. Jeder Lauf bestimmt das Zieldatum neu, in beide Richtungen, aber nie vor dem ursprünglichen Fälligkeitsdatum. Besteht heute Bedarf, ist eine verschobene Aufgabe heute fällig. Der ursprüngliche Termin bleibt über mehrere Verschiebungen derselbe.
 
-**Vermerk.** Regenmenge und Messtag, wenn gemessener, angerechneter Regen beigetragen hat: die Summe aus Vortag und laufendem Tag, mit dem jüngsten Tag, an dem Regen gemessen wurde. Liegt der Regen länger zurück und wirkt im Speicher nach, bleibt der bisherige Vermerk stehen. Sonst lautet er „Boden noch ausreichend feucht“.
+**Vermerk.** Regenmenge und Messtag, wenn gemessener, angerechneter Regen beigetragen hat: die Summe aus Vortag und laufendem Tag, mit dem jüngsten Tag, an dem Regen gemessen wurde, als „12 mm Regen **bis** 14.06.2026“, weil die Menge nicht allein an diesem Tag gefallen sein muss. Liegt der Regen länger zurück und wirkt im Speicher nach, bleibt der bisherige Vermerk stehen. Sonst lautet er „Boden noch ausreichend feucht“.
 
 **Zurückholen.** Der Nutzer kann eine verschobene Aufgabe in der Aufgabenliste zurückholen. Sie ist dann zum ursprünglichen Termin fällig und wird am selben Tag nicht erneut verschoben; der Tag ist der **UTC-Tag**, unter dem auch der Bedarfsdatensatz steht. Ändert der Nutzer das Fälligkeitsdatum selbst, ersetzt das die Verschiebung ebenso.
 
@@ -771,7 +771,7 @@ Diese Regel ersetzt die frühere Prognoseregel aus REQ-005 (Erinnerung bei mehr 
 
 - **Standort-Detailseite (REQ-002):** Widget **„Wasserbilanz“** für die wetterrelevanten Standorttypen `outdoor`, `greenhouse` und `balcony`, mit oder ohne GPS-Koordinaten. Es ist kein Dashboard-Widget und steht nicht in der Widget-Registry (REQ-045). Inhalt und Regeln unten.
 - **Pflege-Dashboard (REQ-022, `PflegeDashboardPage`):** Gieß-Karten zeigen bei vorhandener Bilanz statt "fällig in X Tagen" den **Bedarf in Litern**. Eine verschobene Gieß-Erinnerung (§3.4) zeigt es nicht als fällig.
-- **Aufgabenliste (REQ-006, `TaskQueuePage`):** Eine verschobene Gieß-Erinnerung trägt bis zu ihrem neuen Termin den Vermerk aus §3.4 („Verschoben: 12 mm Regen am 14.06.2026, Regenmesser“ oder „Verschoben: Boden noch ausreichend feucht“) und die Aktion **„Zurückholen“** (ab Gärtner).
+- **Aufgabenliste (REQ-006, `TaskQueuePage`):** Eine verschobene Gieß-Erinnerung trägt bis zu ihrem neuen Termin den Vermerk aus §3.4 („Verschoben: 12 mm Regen bis 14.06.2026, Regenmesser“ oder „Verschoben: Boden noch ausreichend feucht“) und die Aktion **„Zurückholen“** (ab Gärtner).
 - **Kc-Pflege (Expertenmodus, REQ-021):** In den GrowthPhase-/Species-Editierdialogen erscheint hinter `ExpertiseFieldWrapper` (Stufe `expert`) ein Feld **"Kulturkoeffizient (Kc)"** mit Hinweis auf den FAO-56-Default; leeres Feld = Tabellen-Fallback.
 - **MUI:** Wasserbilanz als `Card` mit einer Karte je Tag, auf dem Telefon untereinander (keine Tabelle, kein horizontales Scrollen); Speicherstand als Text und `LinearProgress`; Methoden-Qualität als `Chip` (high=grün, medium=gelb, low=grau) mit Tooltip.
 

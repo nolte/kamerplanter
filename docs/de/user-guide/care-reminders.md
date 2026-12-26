@@ -56,7 +56,7 @@ Für Pflanzen in einem Pflanzdurchlauf an einem Freiland-, Gewächshaus- oder Ba
 
 - **Wohin:** auf den ersten Tag, an dem der Boden wieder Wasser braucht. Kennt Kamerplanter die Speicherfähigkeit des Bodens nicht oder liegt dieser Tag weiter weg, ist es der nächste Tag; dann wird neu geprüft.
 - **Was zählt:** Regen, den dein [Regenmesser](weather-sources.md) gemessen hat, und Gießen, das du bestätigt hast. **Vorhergesagter Regen verschiebt nichts.** Regen zählt nur dort, wo er den Boden erreicht, im Gewächshaus also nicht.
-- **Was du siehst:** In der Aufgaben-Übersicht steht an der Erinnerung der Grund, zum Beispiel „Verschoben: 12 mm Regen am 14.06.2026, Regenmesser“ oder „Verschoben: Boden noch ausreichend feucht“.
+- **Was du siehst:** In der Aufgaben-Übersicht steht an der Erinnerung der Grund, zum Beispiel „Verschoben: 12 mm Regen bis 14.06.2026, Regenmesser“ oder „Verschoben: Boden noch ausreichend feucht“.
 - **Zurückholen:** Willst du trotzdem gießen, wähle **Zurückholen**. Die Erinnerung ist dann wieder zum ursprünglichen Termin fällig, und Kamerplanter verschiebt sie an diesem Tag (UTC) nicht noch einmal. Auch ein Fälligkeitsdatum, das du selbst einträgst, bleibt an diesem Tag bestehen.
 
 Das adaptive Lernen bleibt davon unberührt: Ein Abstand, der sich durch das Verschieben verlängert hat, ändert dein Gießintervall nicht.

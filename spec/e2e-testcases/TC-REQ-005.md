@@ -1175,7 +1175,7 @@ REQ-005 beschreibt einen Hybrid-Ansatz mit vier Datenquellen: automatisch (HA/MQ
 3. Nutzer wählt „Zurückholen“
 
 **Erwartete Ergebnisse**:
-- Nach Schritt 2: Die Erinnerung steht nicht unter „Heute“ oder „Überfällig“ und trägt den Vermerk „Verschoben: 12 mm Regen am <Messtag>, Regenmesser“
+- Nach Schritt 2: Die Erinnerung steht nicht unter „Heute“ oder „Überfällig“ und trägt den Vermerk „Verschoben: 12 mm Regen bis <Messtag>, Regenmesser“
 - Nach Schritt 3: Die Erinnerung ist wieder heute fällig, Vermerk und Aktion sind verschwunden
 
 **Nachbedingungen**:
