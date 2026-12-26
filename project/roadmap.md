@@ -401,16 +401,66 @@ Gartenplan exakt trifft. -->
 ```yaml
 id: R-22
 title: Thematische Dashboard-Vorlagen
-detail: backlog
+detail: fine
 outcomes: [O-1]
-target_sprint: null
+target_sprint: 19
 mvp: false
 status: proposed
 ```
 
-Editierbare Startvorlagen für Zimmerpflanzen, Balkon, Gemüsegarten, Gewächshaus und Hydrokultur auf Basis von R-21, nur mit funktionierenden Widgets und echten Daten.
+Wer ein neues Dashboard anlegt, wählt im Dialog neben „leer“ und „Standard der
+Erfahrungsstufe“ eine von fünf Vorlagen — Zimmerpflanzen, Balkon,
+Gemüsegarten, Gewächshaus, Hydrokultur — und bekommt sofort ein eigenes
+Dashboard mit einer Ansicht und passenden, voreingestellten Widgets. Es lässt
+sich wie jedes andere umbenennen, umbauen und löschen. Eine Vorlage enthält nur
+Widgets, die echte Daten zeigen. Damit die Hydrokultur-Vorlage mehr zeigt als
+eine Zahl, wird das Tank-Widget zur Übersicht je Tank mit Füllstand und
+nächstem Wartungsschritt ausgebaut. Grundlage: R-21 (F-22 bis F-24, Sprint 9)
+und `project/requirements/dashboard-templates.md`.
+
+**Betreiberentscheidungen 2026-12-26 (Issue #3141).** R-22 wird jetzt im Detail
+geplant; der Plan beruht auf F-22 bis F-24, wie sie beschrieben sind, und darf
+nach der Lieferung von R-21 angepasst werden. Das Tank-Widget wird als zweites
+Feature ausgebaut (F-54), die Hydrokultur-Vorlage kommt damit. Vorlagen gibt es
+nur im Anlegen-Dialog aus F-23, nicht als Vorschlag im Onboarding. Ein Widget
+der Vorlage, das der Nutzer nicht sehen kann (Modul ausgeblendet, kein
+KI-Anbieter, Smart Home aus), wird weggelassen, und der Dialog nennt, welche
+fehlen und warum. Vorlagen tragen keinen Standortfilter.
+
+**Festlegungen der Planung, widerruflich.** Die Vorlage wird kopiert, ohne
+bleibende Verbindung. Sie legt ein Dashboard mit einer Ansicht an. Vorlagen
+sind im Code definiert und im gemeinsamen Katalog aus F-22 versioniert — keine
+Collection, keine Migration, keine garteneigenen Vorlagen. Je Vorlage gibt es
+eine Fassung für alle Erfahrungsstufen. Vorlagen stehen auch im anonymen
+light-Modus zur Verfügung. Der Startname ist der Name der Vorlage in der
+Sprache der Oberfläche. Welche Widgets in welcher Vorlage stehen, ist ein
+Vorschlag der Planung (Tabelle in F-53).
+
+**Ausdrücklich nicht enthalten.** Vorlage auf ein bestehendes Dashboard
+anwenden. Daten für die Widgets Ernte, Pflanzenschutz und Phasen — sie zeigen
+weiter „In Vorbereitung“ und stehen in keiner Vorlage; deshalb unterscheiden
+sich Gemüsegarten und Gewächshaus vorerst nur in Reihenfolge und
+Voreinstellungen. Eine je Tank einstellbare Füllstand-Schwelle.
+
+- [ ] F-54 — Tank-Übersicht auf dem Dashboard (`tank-status-widget`) — Sprint 19, zuerst
+- [ ] F-53 — Dashboard aus Vorlage anlegen (`dashboard-templates`) — Sprint 19
 
 <!-- Herkunft: Epic #2502 Workstream 6, aus dem ersten Release ausgegliedert (Betreiberentscheid 2026-11-17). -->
+
+<!-- Planung 2026-12-26: Promotion backlog → fine (Betreiberentscheidung vom selben Tag an
+Issue #3141, löst „bleibt grob, bis R-21 geliefert ist“ vom 2026-12-25 ab). Anforderungs-Artefakt:
+project/requirements/dashboard-templates.md — kein Interview; vier Auswahl-Antworten des
+Betreibers, der Rest Festlegungen der Planung; U_gate 0.55 liegt unter τ_high 0.8, eine
+ausdrückliche Übersteuerung des Gates im Wortlaut liegt nicht vor. mvp bleibt false: Danach
+wurde nicht gefragt. Folge laut Feature- und Mission-Spec: F-53 und F-54 können erst nach
+in_progress gehen, wenn project/mission.md mvp_status: stabilised führt (heute in_progress);
+der Eintrag kann vorher nicht active werden. target_sprint 19, Sprint-Datei
+project/sprints/0019-neues-dashboard-aus-vorlage.md (status planned, F-54 → F-53,
+verifies_sprint_value: F-53 acceptance-2). F-53 und F-54 sind draft, bis ihre Konsistenzläufe
+(feature-consistency-reviewer) gelaufen sind; ihr Feld sprint bleibt bis dahin null. Der
+Wertsatz ist ein Vorschlag der Planung und vom Betreiber noch nicht im Wortlaut bestätigt.
+Sprint 19 setzt den Abschluss von Sprint 9 (R-21) voraus; die Konsistenzläufe sind danach zu
+wiederholen. status bleibt proposed. -->
 
 ### R-23 — Plant Social Welle 1: Ereignisindex und Pflanzen-Timeline
 

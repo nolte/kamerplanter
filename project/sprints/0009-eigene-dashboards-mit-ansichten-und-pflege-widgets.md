@@ -56,7 +56,7 @@ sind. Sprint 7 (Handlauf mit rund 500 MiB, F-15) wird von Hand gestartet.
 
 ## Out of scope
 
-- Thematische Dashboard-Vorlagen (R-22, Issue #3141) — bleibt im Backlog, kein MVP (Betreiberentscheidung 2026-12-25).
+- Thematische Dashboard-Vorlagen (R-22, Issue #3141) — eigener Roadmap-Eintrag, geplant als Sprint 19, weiterhin kein MVP (Betreiberentscheidung 2026-12-26; löst „bleibt im Backlog“ vom 2026-12-25 ab).
 - Teilen von Dashboards und ein Mandanten-Standard (REQ-045 Phase 2) sowie Sensor- und Home-Assistant-Widgets — später (R-21, Betreiberentscheid 2026-11-17).
 - Ein Bearbeiten-Modus oder das Hinzufügen von Widgets auf dem Dashboard unter 600 px — Betreiberentscheidungen 2026-12-24 (#3360) und 2026-12-25.
 - Vermerk und Zurückholen regenverschobener Gießaufgaben im Pflege-Widget — das Widget blendet sie nur aus; beides bleibt in der Aufgabenliste (F-30, Betreiberentscheidung 2026-12-25).
