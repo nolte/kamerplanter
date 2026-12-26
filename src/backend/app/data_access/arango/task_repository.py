@@ -119,6 +119,14 @@ FOR t IN @@tasks
     RETURN t
 """
 
+#: The next occurrence a recurring task spawned, whatever became of it since (#3367).
+_RECURRENCE_FOLLOW_UP = """
+FOR t IN @@tasks
+    FILTER t.tenant_key == @tenant_key AND t.parent_recurring_task_key == @parent_key
+    LIMIT 1
+    RETURN t._key
+"""
+
 
 class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
     # Base collection TASKS is tenant-scoped.  Tenant listings use get_all_tasks
@@ -697,6 +705,22 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         cursor = self._db.aql.execute(query, bind_vars=bind_vars)
         doc = next(cursor, None)
         return Task(**self._from_doc(doc)) if doc else None
+
+    def has_recurrence_follow_up(self, parent_key: TaskKey, *, tenant_key: str) -> bool:
+        """Tenant-anchored; asked only when a reopened recurring task is completed, so it rides the tenant index."""
+        self._require_tenant_key(tenant_key, "has_recurrence_follow_up")
+        if not parent_key:
+            return False
+        cursor = cast(
+            "Cursor",
+            self._db.aql.execute(
+                _RECURRENCE_FOLLOW_UP,
+                bind_vars=cast(
+                    "dict[str, Any]", {"@tasks": col.TASKS, "tenant_key": tenant_key, "parent_key": parent_key}
+                ),
+            ),
+        )
+        return next(iter(cursor), None) is not None
 
     def find_tasks_by_completion_client_event_ids(self, client_event_ids: list[str], *, tenant_key: str) -> list[Task]:
         """Served by the unique ``(tenant_key, completion_client_event_id)`` index (v0106); tenant-anchored, bounded."""

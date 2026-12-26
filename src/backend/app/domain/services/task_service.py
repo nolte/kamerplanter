@@ -1874,7 +1874,7 @@ class TaskService:
 
         # Create next recurring task if applicable
         if as_stored.recurrence_rule:
-            self._create_next_recurring_task(completed)
+            self._create_next_recurring_task(completed, tenant_key=tenant_key)
 
         # Mark the task's open due notification done (badge drops, #742).
         self._propagate(lambda p: p.on_task_completed(completed))
@@ -2090,9 +2090,20 @@ class TaskService:
                 dep_task.due_date = datetime.fromisoformat(r["new_due_date"])
                 self._repo.update_task(r["task_key"], dep_task)
 
-    def _create_next_recurring_task(self, completed_task: Task) -> Task | None:
-        """Create the next instance of a recurring task after completion."""
+    def _create_next_recurring_task(self, completed_task: Task, *, tenant_key: str) -> Task | None:
+        """Create the next instance of a recurring task after completion - once per task, not once per completion.
+
+        A task that was reopened may have spawned its next occurrence already; that one stays (it may be edited,
+        assigned or done by now), and the completion that follows the reopen adds no second one (#3367, operator
+        decision 2026-12-25). A reopen is the one transition back from ``completed``, so only a reopened task pays the
+        lookup. Check and create are not one statement: like every follow-up of a completion this runs after the commit.
+        """
         if not completed_task.recurrence_rule:
+            return None
+
+        if completed_task.reopened_at is not None and self._repo.has_recurrence_follow_up(
+            completed_task.key or "", tenant_key=tenant_key
+        ):
             return None
 
         # Check end date

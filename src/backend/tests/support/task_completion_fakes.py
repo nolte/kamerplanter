@@ -92,6 +92,11 @@ class FakeTaskRepo:
         self.store[task.key] = task
         return task
 
+    def has_recurrence_follow_up(self, parent_key: str, *, tenant_key: str) -> bool:
+        return any(
+            t.parent_recurring_task_key == parent_key and t.tenant_key == tenant_key for t in self.store.values()
+        )
+
     def create_tasks_atomic(self, tasks, *, tenant_key):
         """All or nothing, like the stream transaction: a foreign task writes none of the batch."""
         if any(task.tenant_key != tenant_key for task in tasks):
@@ -183,7 +188,10 @@ class FakeCompletionRepo(ITaskCompletionRepository):
             raise self.fail_with
         self.reopened.append(write)
         stored = self._tasks.store[write.task_key]
-        self._tasks.store[write.task_key] = stored.model_copy(update={"status": TaskStatus.PENDING})
+        # The whole patch, like the transaction: what the service leaves out of it is not written (#3367).
+        self._tasks.store[write.task_key] = Task.model_validate(
+            {**stored.model_dump(by_alias=True), **write.task_patch}
+        )
 
 
 class FakeHarvests:
