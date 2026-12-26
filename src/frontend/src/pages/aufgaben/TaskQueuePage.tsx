@@ -98,7 +98,7 @@ import TaskCreateDialog from './TaskCreateDialog';
 import { useRequestLanguage } from '@/hooks/useRequestLanguage';
 import CareProfileEditDialog from '@/pages/pflege/components/CareProfileEditDialog';
 import CareConfirmDialog from '@/pages/pflege/components/CareConfirmDialog';
-import { formatDate } from '@/utils/formatting';
+import { formatDate, formatNumber } from '@/utils/formatting';
 
 // ── Constants ──────────────────────────────────────────────────────────
 
@@ -220,7 +220,7 @@ export default function TaskQueuePage() {
   const { handleError } = useApiError();
   // `POST /tasks/batch/delete` carries `require_permission(TASK, DELETE)` — lead
   // only (REQ-049 §2.3), so the bulk-delete action is not offered below it (#1467).
-  const { canDelete } = useTenantPermissions();
+  const { canDelete, canEdit } = useTenantPermissions();
   const theme = useTheme();
   // Below `sm` the three 48px action targets, their 8px separations and the
   // border consume ~165px of a 361px card, which left the task name roughly
@@ -451,6 +451,24 @@ export default function TaskQueuePage() {
         handleError(err);
       } finally {
         setActionLoading(null);
+      }
+    },
+    [dispatch, reloadQueue, notification, handleError, t],
+  );
+
+  const handleRestoreDeferral = useCallback(
+    async (key: string) => {
+      try {
+        setActionLoading(key);
+        await taskApi.restoreDeferral(key);
+        notification.success(t('pages.tasks.deferralRestored'));
+      } catch (err) {
+        handleError(err);
+      } finally {
+        setActionLoading(null);
+        // Also after a refusal: a 409 says the list is out of date.
+        reloadQueue();
+        dispatch(fetchDashboard());
       }
     },
     [dispatch, reloadQueue, notification, handleError, t],
@@ -801,6 +819,8 @@ export default function TaskQueuePage() {
       const isPending = task.status === 'pending';
       const isInProgress = task.status === 'in_progress';
       const isActionable = isPending || isInProgress;
+      // On its new date a deferred reminder is simply due: the note and the way back are for the days before.
+      const deferral = urgency === 'thisWeek' || urgency === 'future' ? task.watering_deferral : null;
       const displayName = localizedText(i18n.language, { de: task.name_de, en: task.name });
 
       // One action row, rendered in one of two places: beside the content from
@@ -1033,6 +1053,38 @@ export default function TaskQueuePage() {
                   </Link>
                 </Box>
               )}
+              {deferral && (
+                <Box
+                  sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, px: 2, pb: 0.5 }}
+                  data-testid={`task-deferral-${task.key}`}
+                >
+                  <OpacityIcon aria-hidden="true" color="info" sx={{ fontSize: 16 }} />
+                  <Typography variant="caption" color="text.secondary" sx={{ flex: '1 1 200px' }}>
+                    {deferral.rain_mm != null && deferral.rain_day
+                      ? t('pages.tasks.deferredByRain', {
+                          amount: formatNumber(deferral.rain_mm, { maximumFractionDigits: 1 }),
+                          day: formatDate(deferral.rain_day),
+                        })
+                      : t('pages.tasks.deferredSoilMoist')}
+                  </Typography>
+                  {isPending && !bulkMode && canEdit && (
+                    <Tooltip title={t('pages.tasks.restoreDeferralHint')}>
+                      <span>
+                        <Button
+                          size="small"
+                          onClick={() => handleRestoreDeferral(task.key)}
+                          disabled={isLoading}
+                          aria-label={t('pages.tasks.restoreDeferralFor', { name: displayName })}
+                          data-testid={`restore-deferral-${task.key}`}
+                          sx={{ minHeight: 48 }}
+                        >
+                          {t('pages.tasks.restoreDeferral')}
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  )}
+                </Box>
+              )}
               {isCompactCard && actionRow}
             </Box>
 
@@ -1041,7 +1093,7 @@ export default function TaskQueuePage() {
         </Card>
       );
     },
-    [actionLoading, handleStart, handleComplete, handleSkip, t, i18n.language, plantNameMap, bulkMode, selectedKeys, toggleSelection, isCompactCard],
+    [actionLoading, handleStart, handleComplete, handleSkip, handleRestoreDeferral, canEdit, t, i18n.language, plantNameMap, bulkMode, selectedKeys, toggleSelection, isCompactCard],
   );
 
   const renderCareCard = useCallback(

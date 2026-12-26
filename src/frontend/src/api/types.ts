@@ -4249,6 +4249,16 @@ export const MACHINE_TASK_ORIGINS = ['system', 'pipeline'] as const satisfies re
   'user'
 >[];
 
+/** Why and from when a watering reminder was deferred (REQ-037 §3.4, F-30). */
+export interface WateringDeferral {
+  /** Due date before the first deferral; restoring goes back to it. */
+  original_due_date: string;
+  /** Measured rain that contributed, in mm; `null` when the soil is moist for another reason. */
+  rain_mm: number | null;
+  /** Latest day (`YYYY-MM-DD`) that rain was measured on; `null` together with `rain_mm`. */
+  rain_day: string | null;
+}
+
 export interface TaskItem {
   key: string;
   name: string;
@@ -4270,6 +4280,8 @@ export interface TaskItem {
   /** Kind of the linked entity; {@link PLANT_INSTANCE_ENTITY_TYPE} for a plant. */
   entity_type: string | null;
   due_date: string | null;
+  /** Set on a watering reminder that was deferred because the soil is still moist enough. */
+  watering_deferral?: WateringDeferral | null;
   scheduled_time: string | null;
   status: string;
   priority: string;
