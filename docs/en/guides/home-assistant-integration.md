@@ -101,11 +101,12 @@ flowchart LR
 
 ### Enabling
 
-**Docker Compose / bare metal:**
+**Docker Compose (host network) / bare metal:**
 
 ```yaml
 services:
   kamerplanter:
+    network_mode: host  # on a bridge network the announcement does not reach the LAN
     environment:
       MDNS_ENABLED: "true"
       INSTANCE_ID: "kp-homelab-01"

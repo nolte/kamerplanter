@@ -341,10 +341,13 @@ mDNS basiert auf Multicast-UDP (Port 5353) im lokalen Layer-2-Netzwerk. In Stand
 
 | Deployment | `MDNS_ENABLED` | Begruendung |
 |------------|:-----------:|-------------|
-| Docker Compose / Bare Metal | `true` | Backend laeuft direkt im LAN — `MDNS_ENABLED=true` setzen |
+| Bare Metal / Docker Compose mit `network_mode: host` | `true` | Backend laeuft direkt im LAN — `MDNS_ENABLED=true` setzen |
+| Docker Compose im Bridge-Netz (Standard) | `false` | Multicast verlaesst die Bridge nicht, annonciert wuerde die Container-IP |
 | K3s / MicroK8s Single-Node + `hostNetwork: true` | `true` | Pod teilt Host-Netzwerk — Multicast erreicht das LAN |
 | Standard K8s Cluster | `false` | Overlay-Netzwerk blockiert Multicast — manueller Config Flow in HA als Fallback |
 | Cloud (AWS, GCP, Azure) | `false` | Kein lokales Netzwerk vorhanden |
+
+Annonciert wird die IPv4-Adresse der Default-Route des Hosts. Ohne IPv4-Default-Route wird nichts annonciert; das Backend startet trotzdem und protokolliert `mdns_not_registered`. Schlaegt die Registrierung fehl, steht `mdns_registration_failed` im Log.
 
 !!! warning "hostNetwork ist ein Trade-off"
     Mit `hostNetwork: true` teilt der Pod den Netzwerk-Namespace des Hosts. Multicast funktioniert, aber auf Kosten der Netzwerk-Isolation (Port-Konflikte möglich, keine NetworkPolicy-Enforcement). Nur für Homelab-/Raspberry-Pi-Szenarien empfohlen.

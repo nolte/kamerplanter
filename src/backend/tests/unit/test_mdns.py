@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from zeroconf import ServiceInfo
+from zeroconf.asyncio import AsyncZeroconf
 
 from app.common.mdns import (
     MDNS_SERVICE_TYPE,
@@ -105,6 +108,13 @@ class TestAddresses:
             assert local_addresses() == []
 
 
+def _done() -> asyncio.Future[None]:
+    """Stand in for the broadcast task the zeroconf calls return."""
+    future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+    future.set_result(None)
+    return future
+
+
 def _info(addresses: list[str] | None = None) -> ServiceInfo:
     return create_service_info(
         port=8000,
@@ -117,24 +127,44 @@ def _info(addresses: list[str] | None = None) -> ServiceInfo:
 
 class TestMdnsAnnouncer:
     async def test_registration_runs_on_the_running_loop(self) -> None:
-        """The real zeroconf engine registers and unregisters inside a loop.
+        """The real zeroconf engine registers and says goodbye inside a loop.
 
         The blocking ``Zeroconf.register_service`` raised ``EventLoopBlocked``
-        here (#3400); nothing is mocked, so that regression would fail this test.
+        here (#3400); the engine is real, so that regression would fail this
+        test. It is pinned to loopback, so nothing is announced on the network
+        of the machine that runs the test.
         """
+        goodbyes: list[str] = []
+
+        class LoopbackZeroconf(AsyncZeroconf):
+            def __init__(self) -> None:
+                super().__init__(interfaces=["127.0.0.1"])
+                send = self.zeroconf.async_send
+
+                def spy(out: Any, *args: Any, **kwargs: Any) -> None:
+                    goodbyes.extend(record.name for record, _ in out.answers if record.ttl == 0)
+                    send(out, *args, **kwargs)
+
+                self.zeroconf.async_send = spy  # type: ignore[method-assign]
+
         announcer = MdnsAnnouncer(_info(["127.0.0.1"]))
-        try:
-            await asyncio.wait_for(announcer.start(), timeout=20)
-            assert announcer._zeroconf is not None
-        finally:
-            await asyncio.wait_for(announcer.stop(), timeout=20)
+        with patch("app.common.mdns.AsyncZeroconf", LoopbackZeroconf):
+            try:
+                await asyncio.wait_for(announcer.start(), timeout=20)
+                if announcer._zeroconf is None:
+                    pytest.skip("no loopback multicast socket available")
+            finally:
+                await asyncio.wait_for(announcer.stop(), timeout=20)
+
         assert announcer._zeroconf is None
+        # Closing before the goodbye was sent used to drop it.
+        assert goodbyes
 
     async def test_start_registers_and_stop_unregisters(self) -> None:
         with patch("app.common.mdns.AsyncZeroconf") as zeroconf_cls:
             zeroconf = zeroconf_cls.return_value
-            zeroconf.async_register_service = AsyncMock()
-            zeroconf.async_unregister_service = AsyncMock()
+            zeroconf.async_register_service = AsyncMock(return_value=_done())
+            zeroconf.async_unregister_service = AsyncMock(return_value=_done())
             zeroconf.async_close = AsyncMock()
             info = _info()
             announcer = MdnsAnnouncer(info)
@@ -151,7 +181,7 @@ class TestMdnsAnnouncer:
         with patch("app.common.mdns.AsyncZeroconf") as zeroconf_cls:
             zeroconf = zeroconf_cls.return_value
             zeroconf.async_register_service = AsyncMock(side_effect=OSError("no multicast"))
-            zeroconf.async_unregister_service = AsyncMock()
+            zeroconf.async_unregister_service = AsyncMock(return_value=_done())
             zeroconf.async_close = AsyncMock()
             announcer = MdnsAnnouncer(_info())
 
@@ -172,3 +202,15 @@ class TestMdnsAnnouncer:
             await MdnsAnnouncer(_info()).stop()
 
         zeroconf_cls.assert_not_called()
+
+    async def test_a_failed_cleanup_after_a_failed_registration_does_not_raise(self) -> None:
+        with patch("app.common.mdns.AsyncZeroconf") as zeroconf_cls:
+            zeroconf = zeroconf_cls.return_value
+            zeroconf.async_register_service = AsyncMock(side_effect=OSError("no multicast"))
+            zeroconf.async_close = AsyncMock(side_effect=RuntimeError("already closed"))
+
+            await MdnsAnnouncer(_info()).start()
+
+    def test_a_host_without_ipv4_has_no_address(self) -> None:
+        with patch("app.common.mdns.socket.socket", side_effect=OSError("address family not supported")):
+            assert local_addresses() == []

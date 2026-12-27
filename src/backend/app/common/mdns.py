@@ -6,6 +6,7 @@ can auto-discover the backend via Zeroconf.
 
 from __future__ import annotations
 
+import contextlib
 import socket
 import uuid
 
@@ -33,12 +34,12 @@ def local_addresses() -> list[str]:
     A UDP socket is only *connected* (nothing is sent) to learn which local
     address the routing table picks. Empty when the host has no route.
     """
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        try:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             probe.connect(("192.0.2.1", 9))
-        except OSError:
-            return []
-        address: str = probe.getsockname()[0]
+            address: str = probe.getsockname()[0]
+    except OSError:
+        return []
     return [] if address.startswith("127.") else [address]
 
 
@@ -97,11 +98,13 @@ class MdnsAnnouncer:
         zeroconf: AsyncZeroconf | None = None
         try:
             zeroconf = AsyncZeroconf()
-            await zeroconf.async_register_service(self._info)
+            # The call returns the task that sends the announcements.
+            await (await zeroconf.async_register_service(self._info))
         except Exception:
             logger.warning("mdns_registration_failed", exc_info=True)
             if zeroconf is not None:
-                await zeroconf.async_close()
+                with contextlib.suppress(Exception):
+                    await zeroconf.async_close()
             return
         self._zeroconf = zeroconf
         logger.info(
@@ -118,7 +121,9 @@ class MdnsAnnouncer:
         if zeroconf is None:
             return
         try:
-            await zeroconf.async_unregister_service(self._info)
+            # Await the goodbye broadcast itself: closing first drops it, and
+            # browsers would keep the service until its records expire.
+            await (await zeroconf.async_unregister_service(self._info))
             await zeroconf.async_close()
         except Exception:
             logger.warning("mdns_unregistration_failed", exc_info=True)

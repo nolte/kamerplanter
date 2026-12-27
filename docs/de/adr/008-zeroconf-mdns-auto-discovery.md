@@ -33,9 +33,9 @@ Backend (FastAPI Lifespan) ──▶ Zeroconf (UDP 5353) ──▶ Home Assistan
 ```
 
 - **Python-Lib `zeroconf`** als Announcer-Backend (pure Python, keine C-Extensions, Apache-2.0).
-- **Register im Lifespan-Startup**, **Unregister im Shutdown** — Stale-Announcements sind ausgeschlossen.
+- **Register im Lifespan-Startup**, **Unregister im Shutdown** — beim geordneten Herunterfahren meldet sich der Dienst ab; nach einem Absturz bleibt er bis zum Ablauf seiner Einträge sichtbar.
 - **Opt-in** per `MDNS_ENABLED=false` (Default). Helm setzt explizit `false`, Docker-Compose-Beispiele setzen `true`.
-- **Secure-by-default** — keine Hostname-Leakage, `instance_id` Admin-kontrolliert, TXT-Records ohne Geheimnisse.
+- **Secure-by-default** — keine Hostname-Leakage, annonciert wird nur die IPv4-Adresse der Default-Route, `instance_id` Admin-kontrolliert, TXT-Records ohne Geheimnisse.
 
 ### Warum mDNS und nicht HTTP-Broadcast oder SSDP?
 

@@ -101,11 +101,12 @@ flowchart LR
 
 ### Aktivierung
 
-**Docker Compose / Bare Metal:**
+**Docker Compose (Host-Netzwerk) / Bare Metal:**
 
 ```yaml
 services:
   kamerplanter:
+    network_mode: host  # im Bridge-Netz erreicht die Ankuendigung das LAN nicht
     environment:
       MDNS_ENABLED: "true"
       INSTANCE_ID: "kp-homelab-01"

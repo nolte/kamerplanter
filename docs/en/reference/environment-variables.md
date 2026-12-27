@@ -338,10 +338,13 @@ mDNS relies on Multicast UDP (port 5353) within the local Layer 2 network. In st
 
 | Deployment | `MDNS_ENABLED` | Rationale |
 |------------|:-----------:|-----------|
-| Docker Compose / Bare Metal | `true` | Backend runs directly on the LAN — set `MDNS_ENABLED=true` |
+| Bare metal / Docker Compose with `network_mode: host` | `true` | Backend runs directly on the LAN — set `MDNS_ENABLED=true` |
+| Docker Compose on a bridge network (default) | `false` | Multicast does not leave the bridge, and the container IP would be announced |
 | K3s / MicroK8s single-node + `hostNetwork: true` | `true` | Pod shares host network — multicast reaches the LAN |
 | Standard K8s Cluster | `false` | Overlay network blocks multicast — use manual config flow in HA as fallback |
 | Cloud (AWS, GCP, Azure) | `false` | No local network available |
+
+The announced address is the IPv4 address of the host's default route. Without an IPv4 default route nothing is announced; the backend still starts and logs `mdns_not_registered`. A failed registration is logged as `mdns_registration_failed`.
 
 !!! warning "hostNetwork is a trade-off"
     With `hostNetwork: true`, the pod shares the host's network namespace. Multicast works, but at the cost of network isolation (port conflicts possible, no NetworkPolicy enforcement). Only recommended for homelab / Raspberry Pi scenarios.
