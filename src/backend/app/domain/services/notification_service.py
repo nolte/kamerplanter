@@ -113,7 +113,7 @@ class NotificationService:
         Groups tasks by user_key and sends batched notifications.
 
         due_tasks: list of dicts with keys:
-            user_key, plant_key, plant_name, reminder_type, urgency, due_date
+            user_key, task_key, plant_key, plant_name, reminder_type, urgency, due_date
         """
         if not due_tasks:
             return {"status": "empty", "users_notified": 0}
@@ -145,6 +145,9 @@ class NotificationService:
                         "plant_key": task.get("plant_key", ""),
                         "reminder_type": task.get("reminder_type", ""),
                         "due_date": task.get("due_date", ""),
+                        # Named like on the propagation path, so a client can tie
+                        # the notification to its task on either (#3397).
+                        "task_key": task.get("task_key", ""),
                     },
                     group_key=f"care:{user_key}:{task.get('reminder_type', '')}",
                 )
@@ -421,7 +424,7 @@ class NotificationService:
             return None
         # notification-write-ok: user-action: the reader acted on their own row
         # (REQ-030 §5.2), same class as mark_read above.
-        return self._notification_repo.mark_acted(notification_key, datetime.now(UTC))
+        return self._notification_repo.mark_acted(notification_key, datetime.now(UTC), action_id)
 
     # ── Preferences ───────────────────────────────────────────────────
 

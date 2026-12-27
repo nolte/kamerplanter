@@ -158,6 +158,8 @@ class TestMarkActed:
         result = service.mark_acted("n1", "tenant_1", "confirm_watering")
 
         assert result is not None
+        # The chosen action reaches the store (#3397).
+        assert mock_notification_repo.mark_acted.call_args.args[2] == "confirm_watering"
 
     def test_mark_acted_wrong_tenant(self, service, mock_notification_repo):
         notif = Notification(
@@ -307,6 +309,24 @@ class TestSendCareNotifications:
         assert result["status"] == "complete"
         assert result["users_notified"] == 2
         assert mock_engine.notify_batch.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_each_notification_names_its_task(self, service, mock_engine):
+        """The daily batch carries ``task_key`` like the propagation path does (#3397)."""
+        task = {
+            "user_key": "user_1",
+            "task_key": "task_7",
+            "plant_key": "p1",
+            "plant_name": "Monstera",
+            "reminder_type": "watering",
+            "urgency": "due_today",
+            "due_date": "2026-03-21",
+        }
+
+        await service.send_care_notifications("tenant_1", [task])
+
+        (notification,) = mock_engine.notify_batch.call_args.kwargs["notifications"]
+        assert notification.data["task_key"] == "task_7"
 
 
 class TestSendTestNotification:

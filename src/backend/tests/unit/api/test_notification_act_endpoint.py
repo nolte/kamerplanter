@@ -41,7 +41,7 @@ class _ServiceStub:
     def mark_acted(self, key, tenant_key, action_id, user_key=None):
         self.mark_acted_calls.append((key, tenant_key, action_id, user_key))
         if self._notif is not None:
-            self._notif.acted_at = self._notif.acted_at
+            self._notif.acted_action_id = action_id
         return self._notif
 
 
@@ -124,3 +124,12 @@ def test_act_missing_notification_raises_not_found():
     with pytest.raises(NotFoundError):
         mark_acted("missing", action_id="confirm", ctx=_ctx(), service=service, care_service=care)
     assert care.confirm_calls == []
+
+
+def test_the_response_names_the_action_that_was_taken():
+    """A dismissed row and a confirmed one were indistinguishable afterwards (#3397)."""
+    response = mark_acted(
+        "n1", action_id="dismiss", ctx=_ctx(), service=_ServiceStub(_care_notification()), care_service=_CareStub()
+    )
+
+    assert response.acted_action_id == "dismiss"

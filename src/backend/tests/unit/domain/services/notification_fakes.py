@@ -81,11 +81,12 @@ class FakeNotificationRepo:
         notif.read_at = read_at
         return notif
 
-    def mark_acted(self, key: str, acted_at: datetime) -> Notification | None:
+    def mark_acted(self, key: str, acted_at: datetime, action_id: str | None = None) -> Notification | None:
         notif = self._store.get(key)
         if notif is None:
             return None
         notif.acted_at = acted_at
+        notif.acted_action_id = action_id
         return notif
 
     # ── reads ──

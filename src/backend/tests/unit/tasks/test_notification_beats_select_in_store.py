@@ -173,3 +173,13 @@ def test_a_tenant_whose_read_fails_does_not_silence_the_tenants_after_it(world, 
     getattr(module, beat)()
 
     assert journal.events == [("read", "t-a"), ("read", "t-b"), ("send", "t-b")]
+
+
+def test_a_due_entry_names_its_task(world) -> None:
+    """The batch can only tie a notification to its task if the entry carries the key (#3397)."""
+    store, _journal = world
+    from app.tasks.notification_tasks import _due_care_entries
+
+    entries = _due_care_entries(store, "t-a", lambda *_pair: True, DAY_START, DAY_END)
+
+    assert [entry["task_key"] for entry in entries] == ["a-today"]

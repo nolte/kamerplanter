@@ -47,6 +47,7 @@ class NotificationResponse(BaseModel):
     status: NotificationStatus
     read_at: datetime | None = None
     acted_at: datetime | None = None
+    acted_action_id: str | None = None
     escalation_level: int = 0
     parent_notification_key: str | None = None
     created_at: datetime | None = None

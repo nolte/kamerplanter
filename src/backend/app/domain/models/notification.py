@@ -44,6 +44,9 @@ class Notification(BaseModel):
     status: NotificationStatus = NotificationStatus.PENDING
     read_at: datetime | None = None
     acted_at: datetime | None = None
+    #: The action the reader chose; ``None`` when the row was closed without one
+    #: (the source was completed elsewhere) or acted before the field existed (#3397).
+    acted_action_id: str | None = None
     escalation_level: int = Field(default=0, ge=0)
     parent_notification_key: str | None = None
     created_at: datetime | None = None

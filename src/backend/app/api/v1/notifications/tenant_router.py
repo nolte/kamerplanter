@@ -76,6 +76,7 @@ def _notification_response(n) -> NotificationResponse:
         status=n.status,
         read_at=n.read_at,
         acted_at=n.acted_at,
+        acted_action_id=n.acted_action_id,
         escalation_level=n.escalation_level,
         parent_notification_key=n.parent_notification_key,
         created_at=n.created_at,

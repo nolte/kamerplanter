@@ -155,6 +155,7 @@ def _due_care_entries(
         tenant_tasks.append(
             {
                 "user_key": task_doc.get("assigned_to", ""),
+                "task_key": task_doc.get("_key") or task_doc.get("key") or "",
                 "plant_key": task_doc.get("plant_key", ""),
                 "plant_name": plant_name,
                 "reminder_type": reminder_type,

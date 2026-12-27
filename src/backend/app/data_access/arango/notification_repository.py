@@ -178,12 +178,15 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             return None
         return self._to_notification(doc)
 
-    def mark_acted(self, key: str, acted_at: datetime) -> Notification | None:
-        """Mark a notification action as performed."""
-        query = f"UPDATE @key WITH {{ acted_at: @acted_at, updated_at: @acted_at }} IN {NOTIFICATIONS} RETURN NEW"
+    def mark_acted(self, key: str, acted_at: datetime, action_id: str | None = None) -> Notification | None:
+        """Mark a notification action as performed, and which one it was (#3397)."""
+        query = (
+            f"UPDATE @key WITH {{ acted_at: @acted_at, acted_action_id: @action_id, updated_at: @acted_at }} "
+            f"IN {NOTIFICATIONS} RETURN NEW"
+        )
         cursor = self._db.aql.execute(
             query,
-            bind_vars={"key": key, "acted_at": acted_at.isoformat()},
+            bind_vars={"key": key, "acted_at": acted_at.isoformat(), "action_id": action_id},
         )
         doc = next(cursor, None)
         if doc is None:

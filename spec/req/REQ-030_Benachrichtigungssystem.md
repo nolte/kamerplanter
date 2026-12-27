@@ -153,6 +153,7 @@ Eskalation ist **nur fuer Giess-Erinnerungen** aktiv — eine nicht gegossene Pf
   "status": "delivered",
   "read_at": null,
   "acted_at": "2026-03-21T09:15:00Z",
+  "acted_action_id": "confirm",
   "escalation_level": 0,
   "parent_notification_key": null,
   "created_at": "2026-03-21T06:00:00Z"
