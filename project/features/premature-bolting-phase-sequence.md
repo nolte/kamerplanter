@@ -1,45 +1,51 @@
 ---
 id: F-35
 title: Vorzeitiges Schossen im Phasensequenz-Modell
-status: ready
+status: in_progress
 roadmap_item: R-28
 sprint: 8
 created: 2026-12-10
 ended: null
 verifies_sprint_value: acceptance-4
 consistency_check:
-  performed_at: 2026-12-10
-  agent_version: feature-consistency-reviewer@955e146e9
+  performed_at: '2026-12-27'
+  agent_version: feature-consistency-reviewer@e72dff0e5
   findings:
   - kind: overlap
     target: F-19
     resolution: proceed
-    evidence: failure-cause-class.md:57 (done) sagt die Vorbelegung zu, 'wenn die Pflanze vorzeitig in die Schoss-Phase ging'; failure_cause_engine.py:123-129 verlangt einen offenen Eintrag mit is_premature. acceptance-6 weist das über den Produktionsweg nach.
-    rationale: F-35 baut die fehlende Voraussetzung (markierter Wechsel im Sequenz-Modell) und fasst den Vorschlag nicht an. Zusammenlegen scheidet aus, weil F-19 done ist; Ersetzen auch, weil F-19s übrige Kriterien unberührt bleiben.
+    evidence: failure-cause-class.md:57 (done) sagt die Vorbelegung zu, 'wenn die Pflanze vorzeitig in die Schoss-Phase ging'; failure_cause_engine.py:123-129 und phase_transition_engine.py:115-123 sind seit dem Vorlauf unverändert.
+    rationale: 'Unverändert: F-35 baut die fehlende Voraussetzung (markierter Wechsel im Sequenz-Modell) und fasst den Vorschlag nicht an; Zusammenlegen und Ersetzen scheiden aus, weil F-19 done ist. Absatz in ''## Consistency notes''.'
   - kind: drift
-    target: src/backend/app/domain/engines/phase_transition_engine.py:277
-    resolution: revisit-after Festlegung der Planung (8) 'beendete Pflanzen bekommen keinen neuen offenen Verlaufseintrag' und Edit acceptance-7/-10 samt Hooks
-    evidence: terminate() schließt den offenen Eintrag und setzt removed_on, current_phase_key bleibt (:277-303). 'Hat die Pflanze keinen offenen Verlaufseintrag, entsteht der neue Eintrag trotzdem' öffnete einen Eintrag an einer beendeten Pflanze. Nach dem Lauf als Festlegung (8) nachgetragen (nicht geprüft).
-  - kind: drift
-    target: src/backend/app/migrations/versions/v0040_repair_phase_bindings_and_placements.py:40
-    resolution: revisit-after Bestätigung oder Widerruf der Festlegung (7) beim Feature-Start (Datenbankprüfung, ob Pflanzen im alten Schlüsselraum existieren)
-    evidence: v0040-Docstring :40-42 nennt das Umsetzen des alten Schlüsselraums 'a separate decision about a different model'; der Code setzt solche Schlüssel bereits um (:172-177).
-  - kind: drift
-    target: src/backend/app/domain/engines/phase_transition_engine.py:207
+    target: src/backend/app/migrations/versions/v0040_repair_phase_bindings_and_placements.py:190
     resolution: proceed
-    evidence: Die Engine rechnet die Dauer aus plant.current_phase_started_at (:207-210); PlantInstance hat kein Feld cycle_number (nur PhaseHistory, phase.py:155), transition_reason ist freier Text. Basis der Dauer, Zyklusnummer und Wert des Grundes sind Entwurfsarbeit.
-  - kind: drift
-    target: project/features/premature-bolting-phase-sequence.md (acceptance-7, -10)
+    evidence: v0040 nimmt den Namensanker aus dem offenen Verlaufseintrag (:190-192); terminate() schließt ihn (phase_transition_engine.py:276-294). Ohne Namen bleibt nur der Lauf nach Tagen (phase_placement.py:109-127), 'older than the whole sequence' ergibt None (:129-132).
+    rationale: 'Festlegung (8) ist stimmig, ließ aber die Zielwahl für beendete Pflanzen und für Pflanzen ohne offenen Eintrag offen. Aufgelöst durch Festlegung (9), Betreiberentscheidung 2026-12-27 (Issue #3152).'
+  - kind: prior-art
+    target: src/backend/app/domain/engines/tenant_export_engine.py:550
     resolution: proceed
-    evidence: Eine Pflanze einer anderen der dreizehn Arten auf dem alten Spinat-Schlüssel bolting fällt unter keine der beiden Regeln (Randfall, ein Halbsatz beim Feature-Start).
+    evidence: current_phase_key und phase_histories.phase_key sind _global('phase_sequence_entries', 'growth_phases', 'phase_definitions') (:550, :608); Export-Rücklesen und Import lehnen einen fehlenden Schlüssel ab (tenant_export_service.py:1371-1396).
+    rationale: 'Seit #3387 muss jedes Phasendokument bestehen bleiben, auf das ein Verlaufseintrag zeigt: die alte Spinat-Phase und jeder Eintrag bestehender Sequenzen. Hook acceptance-7 und Risks ergänzt.'
+  - kind: prior-art
+    target: src/backend/tests/unit/guards/test_tenant_export_covers_the_inventory.py:149
+    resolution: proceed
+    evidence: Der Guard verlangt eine Deklaration für jedes Feld exportierter Modelle, dessen Name auf _key/_keys endet (:149-155, :80-93); Namen ohne diese Endung und Kantenattribute sieht er nicht (:22-25, :242-257).
+    rationale: Die Angabe je Art (acceptance-2) wird über Phasennamen geführt, nicht über Schlüssel; Tabelle der Entwurfsoptionen in '### Re-run 2026-12-27'.
+  - kind: drift
+    target: src/backend/app/data_access/arango/phase_sequence_repository.py:362
+    resolution: proceed
+    evidence: create_entry, create_definition und create_sequence fügen ohne festen _key ein (:362-369, :85-92, :212-219); der Import übernimmt globale Schlüssel unverändert (tenant_import_engine.py:456-457).
+    rationale: 'Eintragsschlüssel sind je Installation verschieden. Das gilt heute für jede Pflanze auf einem Sequenz-Eintrag und ist nicht Sache von F-35 (Issue #3393); F-35 vergibt keine eigenen festen Schlüssel.'
   - kind: prior-art
     target: F-36
     resolution: proceed
-    evidence: species-kc-plant-type-stage.md führt F-35 als overlap/proceed; bolting hat dort den Eintrag mid. Kein gemeinsames Kriterium.
+    evidence: 'F-36 ist done: _CORE_TO_KC_STAGE (phase_role_map.py:156-181) führt bolting als mid (:169); ein unbekannter Phasenname ergibt still (mid, angenommen) (:202-204). Kein Guard verlangt eine Kernrolle für jeden Phasennamen der Seed-Sequenzen.'
+    rationale: Kein gemeinsames Kriterium. Der Hook zu acceptance-10 trägt die Prüfung selbst.
   - kind: prior-art
-    target: src/backend/app/domain/engines/phase_placement.py:99
+    target: F-25
     resolution: proceed
-    evidence: Namensanker (:99-107) und Lauf nach Tagen (:118-127) gehen über alle Kandidaten; acceptance-10 und der Hook schließen den Schoss-Eintrag als Ziel aus. Die Umsetzung muss ihn aus den Kandidaten filtern.
+    evidence: plant-event-recorder.md:28-39, plant-event-backfill.md:32-35 und plant-timeline-tab.md:113 (F-25 bis F-27, ready, Sprint 10) lesen die Verlaufseinträge, die die Migration von F-35 schließt und neu anlegt.
+    rationale: Kein gemeinsames Kriterium; F-25 bis F-27 landen danach. Die Migration setzt einen festen, erkennbaren transition_reason, damit F-26 ihre Einträge von Nutzerwechseln unterscheiden kann.
 ---
 
 ## Description
@@ -90,10 +96,10 @@ und Kopfkohl.
 - **acceptance-4** — vitest on `PhaseTransitionDialog` (listed species in a listed phase: entry shown and set apart; other species / other phase: absent); i18n completeness check; E2E on the dialog for one species — pending
 - **acceptance-5** — unit tests of `PhaseTransitionEngine` driven by sequence-entry keys (premature flag set for a listed species from a listed phase; a species without the entry and an unlisted phase: accepted as today, `is_premature` false; `validate_transition` `:132-169` unchanged in what it accepts, `force` out of bolting as today) — pending
 - **acceptance-6** — integration test against a real ArangoDB (CI tier): seeded lettuce and spinach, plant on a `PhaseSequenceEntry` key, `POST` transition to bolting, `GET termination-options` → `suggested_cause = bolting`; a plant of an unlisted species moved to bolting through the API and a spinach plant moved there from an unlisted phase → no suggestion (red when the marker is set outside the list). No `MagicMock` repository, no `GrowthPhase` key — pending
-- **acceptance-7** — migration test: run twice (idempotent), spinach's legacy rule gone, the legacy phase no target of dialog or auto-advance but still resolvable for closed history entries and still accepted as a target by the API, a plant on the legacy `bolting` key has its open entry closed and a new entry on the new phase with `is_premature` true, the closing fields of the open entry are the ones every transition sets (`exited_at`, `actual_duration_days`, `transition_reason`; `phase_transition_engine.py:218-224`) and every other field of every pre-existing history entry is unchanged, a live plant without an open entry still gets the new entry with the plant's cycle number, a terminated plant (`removed_on` set, `phase_transition_engine.py:277-303`) gets no new entry and only its `current_phase_key` rewritten, every other `current_phase_key` unchanged except the plants acceptance-10 moves — pending
-- **acceptance-8** — guard test: no trigger leads to premature bolting (seed files and phase sequences); `check_auto_transitions` and `resolve_sequence_auto_target` (`phase_service.py:483-486`) never yield the off-path bolting entry, `_is_last_phase` (`plant_instance_service.py:923`) ignores it; a planned bolting entry on the linear path of a biennial sequence is not covered by the guard; the replaced E6 tests fail when `_is_premature` reads the legacy key-space (falsification recorded in the PR) — pending
+- **acceptance-7** — migration test: run twice (idempotent), spinach's legacy rule gone, the legacy phase no target of dialog or auto-advance but still resolvable for closed history entries and still accepted as a target by the API, a plant on the legacy `bolting` key has its open entry closed and a new entry on the new phase with `is_premature` true, the closing fields of the open entry are the ones every transition sets (`exited_at`, `actual_duration_days`, `transition_reason`; `phase_transition_engine.py:218-224`) and every other field of every pre-existing history entry is unchanged, a live plant without an open entry still gets the new entry with the plant's cycle number, a terminated plant (`removed_on` set, `phase_transition_engine.py:277-303`) gets no new entry and only its `current_phase_key` rewritten, every other `current_phase_key` unchanged except the plants acceptance-10 moves export read-back (added 2026-12-27, #3387): a tenant with a closed history entry on the legacy spinach `bolting` phase still exports `completed`, because the legacy phase document and every entry of the existing sequences stay in place — pending
+- **acceptance-8** — guard test: no trigger leads to premature bolting (seed files and phase sequences); `check_auto_transitions` and `resolve_sequence_auto_target` (`phase_service.py:483-486`) never yield the off-path bolting entry, `_is_last_phase` (`plant_instance_service.py:934`) ignores it; a planned bolting entry on the linear path of a biennial sequence is not covered by the guard; the replaced E6 tests fail when `_is_premature` reads the legacy key-space (falsification recorded in the PR) — pending
 - **acceptance-9** — `mkdocs build --strict` + doc review (DE + EN) — pending
-- **acceptance-10** — unit test over the seed files: none of the thirteen species resolves to `indoor_default` (`phase_sequence_resolver.py:254-255`), each binding equals the Steckbrief line "Phasensequenz" (`spec/knowledge/plants/`); migration test: rebinding is idempotent; start states "spinach or onion on `indoor_default`" and "two `has_phase_sequence` edges" end with exactly one binding; `report_binding_divergence` (`seed_data.py:313-420`) reports none of the thirteen afterwards; an existing plant of one of the thirteen species whose current phase is no entry of the bound sequence (start states: an `indoor_default` entry; a legacy growth phase of the species such as spinach's old `vegetative`; binding unchanged on this installation) sits on an entry of the bound sequence (same phase name, otherwise elapsed days; target chosen by `phase_placement` as in v0040 `:158-210`), never on the off-path bolting entry; unlike v0040 (`:276-289`, which overwrites `phase_key`, `phase_name` and `entered_at` of the open entry) its open history entry is closed at migration time and a new entry of the target phase starts at the same instant, also for a same-name target; a live plant without an open history entry (v0040 `:233-237`, `:276`) still gets the new entry, carrying the plant's cycle number; a terminated plant gets no new entry; every history entry that existed before is unchanged except the closing fields (`exited_at`, `actual_duration_days`, `transition_reason`) of the one that was open; `phase_reachability` reports no `KIND_FOREIGN_SEQUENCE` for the moved plant; a plant the placement rule declines is left, listed by the reachability report at startup (`seed_data.py:423-474`) and counted in the migration log — pending
+- **acceptance-10** — unit test over the seed files: none of the thirteen species resolves to `indoor_default` (`phase_sequence_resolver.py:254-255`), each binding equals the Steckbrief line "Phasensequenz" (`spec/knowledge/plants/`); migration test: rebinding is idempotent; start states "spinach or onion on `indoor_default`" and "two `has_phase_sequence` edges" end with exactly one binding; `report_binding_divergence` (`seed_data.py:313-420`) reports none of the thirteen afterwards; an existing plant of one of the thirteen species whose current phase is no entry of the bound sequence (start states: an `indoor_default` entry; a legacy growth phase of the species such as spinach's old `vegetative`; binding unchanged on this installation) sits on an entry of the bound sequence (same phase name, otherwise elapsed days; target chosen by `phase_placement` as in v0040 `:158-210`), never on the off-path bolting entry; unlike v0040 (`:276-289`, which overwrites `phase_key`, `phase_name` and `entered_at` of the open entry) its open history entry is closed at migration time and a new entry of the target phase starts at the same instant, also for a same-name target; a live plant without an open history entry (v0040 `:233-237`, `:276`) still gets the new entry, carrying the plant's cycle number; a terminated plant gets no new entry; every history entry that existed before is unchanged except the closing fields (`exited_at`, `actual_duration_days`, `transition_reason`) of the one that was open; `phase_reachability` reports no `KIND_FOREIGN_SEQUENCE` for the moved plant; a plant the placement rule declines is left, listed by the reachability report at startup (`seed_data.py:423-474`) and counted in the migration log added 2026-12-27: every phase of a new shared sequence resolves through `core_phase` to a key of `_CORE_TO_KC_STAGE` (`phase_role_map.py:156-181`), no entry of an existing sequence is removed (`seed_phase_sequences.py:147-150` deletes entries missing from the YAML), an ended plant and a living plant without an open history entry take their name anchor from the phase they stand on, and an ended plant is never placed by elapsed days (planning rule 9) — pending
 
 ## Consistency notes
 
@@ -162,7 +168,7 @@ consistency_check:
     - kind: prior-art
       target: src/backend/app/domain/services/phase_service.py:483
       resolution: proceed
-      evidence: "resolve_sequence_auto_target nimmt den nächsten Eintrag nach sequence_order (:483-486); indoor_default endet auf einem nicht-terminalen ripening (phase_sequences.yaml:786-790), ein angehängter bolting-Eintrag würde zum automatischen Ziel. _is_last_phase nutzt max(order) (plant_instance_service.py:923). Das Eintragsmodell kennt kein Off-Path (phase_sequence.py:52-62)."
+      evidence: "resolve_sequence_auto_target nimmt den nächsten Eintrag nach sequence_order (:483-486); indoor_default endet auf einem nicht-terminalen ripening (phase_sequences.yaml:786-790), ein angehängter bolting-Eintrag würde zum automatischen Ziel. _is_last_phase nutzt max(order) (plant_instance_service.py:934). Das Eintragsmodell kennt kein Off-Path (phase_sequence.py:52-62)."
     - kind: prior-art
       target: src/backend/app/migrations/seed_data/species.yaml:2874
       resolution: proceed
@@ -241,7 +247,7 @@ consistency_check:
     - kind: prior-art
       target: src/backend/app/domain/services/phase_service.py:483
       resolution: proceed
-      evidence: "resolve_sequence_auto_target :483-486 nimmt den nächsten Eintrag nach sequence_order; _is_last_phase nutzt max(order) (plant_instance_service.py:923); indoor_default endet auf nicht-terminalem ripening (phase_sequences.yaml:786-790); phase_role_map.py:113 bildet bolting auf die Rolle flowering ab."
+      evidence: "resolve_sequence_auto_target :483-486 nimmt den nächsten Eintrag nach sequence_order; _is_last_phase nutzt max(order) (plant_instance_service.py:934); indoor_default endet auf nicht-terminalem ripening (phase_sequences.yaml:786-790); phase_role_map.py:113 bildet bolting auf die Rolle flowering ab."
     - kind: prior-art
       target: src/backend/app/migrations/seed_data/species.yaml:2874
       resolution: proceed
@@ -322,7 +328,7 @@ consistency_check:
     - kind: prior-art
       target: src/backend/app/domain/services/phase_service.py:483
       resolution: proceed
-      evidence: "resolve_sequence_auto_target nimmt den nächsten Eintrag nach sequence_order (:483-486), _is_last_phase nutzt max(order) (plant_instance_service.py:923); PhaseSequenceEntry (phase_sequence.py:52-62) kennt kein 'außerhalb des Pfads'."
+      evidence: "resolve_sequence_auto_target nimmt den nächsten Eintrag nach sequence_order (:483-486), _is_last_phase nutzt max(order) (plant_instance_service.py:934); PhaseSequenceEntry (phase_sequence.py:52-62) kennt kein 'außerhalb des Pfads'."
       rationale: "Unverändert aus dem zweiten Lauf; acceptance-8 macht das neue Konzept beobachtbar."
     - kind: prior-art
       target: src/backend/app/migrations/seed_data/phase_sequences.yaml:595
@@ -396,6 +402,75 @@ consistency_check:
       evidence: "_ensure_has_phase_sequence_edge prüft nur dieselbe Kante (:49-60) und legt sie ohne bound_by an (:62-63); v0040 behält je Art nur die letzte Kante (:130-133). Der Ausgangszustand 'zwei Bindungen' ist real; 'genau eine Bindung' hält nur, wenn Seed-Wert und Migrationsziel gleich sind."
 ```
 
+### Re-run 2026-12-27
+
+Lauf gegen `e72dff0e5` vor dem Start von Sprint 8. Auslöser: Festlegung (8) war nach dem letzten Lauf nachgetragen und ungeprüft, und `develop` hat sich seit dem 2026-12-10 bewegt (#3387, F-36, v0113 bis v0115). Ergebnis: F-35 bleibt `ready`; kein Kriterium ist im Kern falsch geworden. Der Befundblock steht im Frontmatter; der Block des Laufs gegen `955e146e9` steht unten.
+
+**Überschneidung mit F-19 (proceed), unverändert.** `failure-cause-class.md:57`, `failure_cause_engine.py:123-129` und `phase_transition_engine.py:115-123` sind seit dem Vorlauf nicht geändert; der Absatz oben gilt weiter.
+
+**Festlegung (8) und die Zielwahl für beendete Pflanzen.** Die Festlegung ist stimmig: `terminate()` schließt den offenen Eintrag, setzt `removed_on` und lässt `current_phase_key` stehen (`phase_transition_engine.py:276-303`); der Erreichbarkeitsbericht filtert nicht nach `removed_on` (`phase_reachability.py:109-137`), deshalb schreibt die Migration auch die aktuelle Phase beendeter Pflanzen um. Offen war, woher die Zielphase kommt: v0040 nimmt den Namen aus dem offenen Eintrag (`:190-192`), den eine beendete Pflanze nicht hat; nach verstrichenen Tagen landete ein früh eingegangener Salat in einer späten Phase oder bliebe als „älter als die Sequenz“ stehen. Aufgelöst durch Festlegung (9).
+
+**Export seit #3387.** Jeder `phase_key` eines Verlaufseintrags und jedes `current_phase_key` muss als Dokument bestehen, sonst scheitert schon der Export des Mandanten am Rücklesen (`tenant_export_engine.py:546-550`, `:608`; `tenant_export_service.py:1371-1396`). Die alte Spinat-Wachstumsphase `bolting` bleibt deshalb als Dokument, und F-35 entfernt aus keiner bestehenden Sequenz einen Eintrag, auch nicht aus `indoor_default`: `seed_phase_sequences.py:147-150` löscht Einträge, die nicht mehr im YAML stehen, und geschlossene Verlaufseinträge umgesetzter Pflanzen zeigen weiter dorthin.
+
+**Ort der Angabe je Art (acceptance-2) und der Export-Guard.** `test_tenant_export_covers_the_inventory` verlangt eine Deklaration für jedes Feld exportierter Modelle, dessen Name auf `_key`/`_keys` endet.
+
+- Feld an `Species` mit Phasen**namen**: Guard grün, übertragbar; die Prüfung „Phase gehört zur Sequenz der Art“ läuft über den Namen. Das ist die Wahl.
+- Feld an `Species` mit Eintragsschlüsseln (`…_keys`): Guard rot bis zur Deklaration; als globaler Verweis deklariert, macht es jede mandanteneigene Art auf einer anderen Installation unimportierbar.
+- Schlüssel unter einem Namen ohne `_key`: Guard grün, die Schlüssel zeigen nach einem Import ins Leere. Schlechteste Variante.
+- Feld an `LifecycleConfig`: globaler Katalog, wird nicht exportiert; eine mandanteneigene Art verliert die Angabe beim Import.
+- Attribut an der Kante `has_phase_sequence`: `set_species_sequence` entfernt vor jedem Umbinden alle Kanten (`phase_sequence_repository.py:140-146`); die Angabe ginge bei acceptance-10 verloren.
+- Kennzeichen „außerhalb des Pfads“ an `PhaseSequenceEntry`: trägt die Angabe je Art nicht (geteilte Vorlagen), wohl aber das Kennzeichen des Eintrags.
+
+**Eintragsschlüssel je Installation.** Kein Seed-Pfad vergibt einen festen `_key` (`phase_sequence_repository.py:362-369`); der Kommentar in `seed_phase_sequences.py:105-111` sichert nur Re-Seeds derselben Datenbank. Ein Archiv mit einer Pflanze auf einem Sequenz-Eintrag wird auf einer anderen Installation voraussichtlich abgelehnt. Das betrifft heute jede Art mit Sequenz, nicht erst den Schoss-Eintrag, und ist Issue #3393. F-35 legt Phase und Einträge über das Repository an, ohne eigene feste Schlüssel.
+
+**F-36 gelandet.** `bolting` ist Kernphase mit der Saisonstufe `mid` (`phase_role_map.py:169`); `test_kc_stage_table.py:22-24` hält `len(CORE_PHASES) == 17` fest. F-35 führt keine neue Kernphase ein. Kein Guard verlangt eine Kernrolle für jeden Phasennamen der Seed-Sequenzen; ein unbekannter Name fiele still auf eine Annahme (`:202-204`). Der Hook zu acceptance-10 trägt die Prüfung deshalb selbst.
+
+**`photoperiod_type` neuer Sequenzen.** Der Default ist `UNSPECIFIED` (`phase_sequence.py:42`); die bestehenden Gemüse-Sequenzen nennen keinen Typ, und keine Regel liest das Feld der Sequenz (`v0113`, `:25-27`). Eine geteilte Vorlage für Langtag- und tagneutrale Arten bleibt ohne Angabe.
+
+**F-25 bis F-27 (Sprint 10)** lesen die Verlaufseinträge, die diese Migration schließt und neu anlegt. Die Migration setzt einen festen, erkennbaren `transition_reason`.
+
+**Kriterien.** acceptance-1 bis -6, -8 und -9 halten unverändert. acceptance-7 hält; die Pflicht „das Dokument der alten Phase bleibt“ steht jetzt im Hook. acceptance-10 hält im Kern; die Zielwahl regelt Festlegung (9), der Wortlaut ist nicht geändert. Nicht geprüft: Steckbriefe und Nutzerdoku (acceptance-3, -9), jede Datenbank.
+
+**Berichtigte Fundstellen (Stand `e72dff0e5`).** `_is_last_phase`: `plant_instance_service.py:915-946`, `max(...)` `:934` (im Hook und unter „Risks“ berichtigt); `PHASE_NOT_IN_SEQUENCE` `:609`; `_resolve_initial_phase_key` ab `:1382`; `phase_role_map.py:71` (Kernphase), `:117` (EC-Rolle), `:169` (Kc-Stufe); `species.yaml` `:619` Möhre, `:659` Knollenfenchel, `:739` Koriander, `:778` Sellerie, `:944` Kohlrabi, `:983` Radieschen, `:1029` Rucola, `:1072` Kopfkohl, `:1647` Salat, `lifecycle_overrides` `:2916`, Default-Sequenz `:3142`; `adventskalender.yaml:154`; `seed_data.py:776` (Overrides), `:237` (Rückfall auf `indoor_default`); `phase_transition_engine.py:276-303`; `phase_sequences.yaml`: `phase_definitions` ab `:6`, `phase_sequences` ab `:343`. Die älteren Blöcke oben nennen die Fundstellen ihres Standes und sind nicht umgeschrieben. Höchste Migration: `v0115`.
+
+Frontmatter-Block des Laufs gegen `955e146e9` (2026-12-10), unverändert:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-10
+  agent_version: feature-consistency-reviewer@955e146e9
+  findings:
+  - kind: overlap
+    target: F-19
+    resolution: proceed
+    evidence: failure-cause-class.md:57 (done) sagt die Vorbelegung zu, 'wenn die Pflanze vorzeitig in die Schoss-Phase ging'; failure_cause_engine.py:123-129 verlangt einen offenen Eintrag mit is_premature. acceptance-6 weist das über den Produktionsweg nach.
+    rationale: F-35 baut die fehlende Voraussetzung (markierter Wechsel im Sequenz-Modell) und fasst den Vorschlag nicht an. Zusammenlegen scheidet aus, weil F-19 done ist; Ersetzen auch, weil F-19s übrige Kriterien unberührt bleiben.
+  - kind: drift
+    target: src/backend/app/domain/engines/phase_transition_engine.py:277
+    resolution: revisit-after Festlegung der Planung (8) 'beendete Pflanzen bekommen keinen neuen offenen Verlaufseintrag' und Edit acceptance-7/-10 samt Hooks
+    evidence: terminate() schließt den offenen Eintrag und setzt removed_on, current_phase_key bleibt (:277-303). 'Hat die Pflanze keinen offenen Verlaufseintrag, entsteht der neue Eintrag trotzdem' öffnete einen Eintrag an einer beendeten Pflanze. Nach dem Lauf als Festlegung (8) nachgetragen (nicht geprüft).
+  - kind: drift
+    target: src/backend/app/migrations/versions/v0040_repair_phase_bindings_and_placements.py:40
+    resolution: revisit-after Bestätigung oder Widerruf der Festlegung (7) beim Feature-Start (Datenbankprüfung, ob Pflanzen im alten Schlüsselraum existieren)
+    evidence: v0040-Docstring :40-42 nennt das Umsetzen des alten Schlüsselraums 'a separate decision about a different model'; der Code setzt solche Schlüssel bereits um (:172-177).
+  - kind: drift
+    target: src/backend/app/domain/engines/phase_transition_engine.py:207
+    resolution: proceed
+    evidence: Die Engine rechnet die Dauer aus plant.current_phase_started_at (:207-210); PlantInstance hat kein Feld cycle_number (nur PhaseHistory, phase.py:155), transition_reason ist freier Text. Basis der Dauer, Zyklusnummer und Wert des Grundes sind Entwurfsarbeit.
+  - kind: drift
+    target: project/features/premature-bolting-phase-sequence.md (acceptance-7, -10)
+    resolution: proceed
+    evidence: Eine Pflanze einer anderen der dreizehn Arten auf dem alten Spinat-Schlüssel bolting fällt unter keine der beiden Regeln (Randfall, ein Halbsatz beim Feature-Start).
+  - kind: prior-art
+    target: F-36
+    resolution: proceed
+    evidence: species-kc-plant-type-stage.md führt F-35 als overlap/proceed; bolting hat dort den Eintrag mid. Kein gemeinsames Kriterium.
+  - kind: prior-art
+    target: src/backend/app/domain/engines/phase_placement.py:99
+    resolution: proceed
+    evidence: Namensanker (:99-107) und Lauf nach Tagen (:118-127) gehen über alle Kandidaten; acceptance-10 und der Hook schließen den Schoss-Eintrag als Ziel aus. Die Umsetzung muss ihn aus den Kandidaten filtern.
+```
+
 ## Risks
 
 - Der Ort der Angabe je Art (Feld an der Art, am Lebenszyklus oder an der Bindung Art ↔ Phasensequenz) ist nicht entschieden; die Kriterien beschreiben nur das Verhalten. Die Phasensequenzen sind geteilte Vorlagen: Eine Lösung, die je Art eine eigene Sequenz verlangt, wäre die abgelehnte Option C.
@@ -404,11 +479,15 @@ consistency_check:
 - Der neue Verlaufseintrag einer umgesetzten Pflanze beginnt zum Zeitpunkt der Migration (Festlegung der Planung, widerrufbar). Ein zeitgesteuerter Weiterlauf zählt für diese Pflanzen deshalb ab der Migration; v0040 datierte den Beginn zurück, damit die Pflanze eine Phase nicht neu beginnt. Die Abweichung ist die Folge davon, dass der alte Eintrag sichtbar bleibt und der neue nicht vor ihm beginnen darf.
 - Bindungsbericht und v0040 leiten ihr Ziel aus dem Resolver ab, der für ein- und zweijährige Arten `indoor_default` liefert (`phase_sequence_resolver.py:254-255`). Damit die Bindung aus Steckbrief und Seed nicht als Abweichung gilt, muss der Resolver für die dreizehn Arten dieselbe Sequenz nennen oder die Bindung als gewollt gelten; das ist Entwurfsarbeit hinter acceptance-10.
 - Die Kanten Art → Sequenz der dreizehn Arten sind nur aus dem Code abgeleitet, nicht gegen eine Datenbank geprüft; der Migrationstest deckt deshalb beide Ausgangslagen ab (elf und dreizehn Arten auf `indoor_default`).
-- Das Modell der Sequenz-Einträge kennt kein „außerhalb des linearen Pfads“ (`phase_sequence.py:52-62`): Ein angehängter Eintrag „Schossen“ würde zur nächsten Phase des automatischen Weiterlaufs (`phase_service.py:483-486`) und zur letzten Phase (`plant_instance_service.py:923`). Der Entwurf muss das Konzept neu einführen (acceptance-8).
+- Das Modell der Sequenz-Einträge kennt kein „außerhalb des linearen Pfads“ (`phase_sequence.py:52-62`): Ein angehängter Eintrag „Schossen“ würde zur nächsten Phase des automatischen Weiterlaufs (`phase_service.py:483-486`) und zur letzten Phase (`plant_instance_service.py:934`). Der Entwurf muss das Konzept neu einführen (acceptance-8).
 - Der Nachweis über den Weg der Produktion (acceptance-6) braucht die Integrationsstufe mit echter ArangoDB; lokal kann ein Unit-Test, der die Datenbank versehentlich erreicht, grün sein und in der CI rot.
 - Ein Schoss-Eintrag in einer geteilten Vorlage trifft auch Arten, die nicht auf der Liste stehen (Bohnenkraut auf `annual_harvest`, Pastinake auf `biennial_vernalization`); der Negativfall aus acceptance-6 prüft genau das. Weitere Leser der Sequenz-Einträge (Kalender, Aktivitätsplan) sind vor der Umsetzung zu sichten.
 - Kopplung an F-36 (Kc nach Pflanzentyp und Saisonstufe, R-27): Dessen Tabelle Phase → Saisonstufe muss jeden Phasenschlüssel der Seed-Sequenzen abdecken. Seit der vierten Runde ist sie nach der Kernrolle geschlüsselt, und `bolting` hat dort einen Eintrag (`mid`); F-35 muss nur dafür sorgen, dass jede Phase einer neuen Vorlage auf eine Kernrolle auflöst. Bis F-35 umgebunden hat, rechnet F-36 für die elf Arten mit den Phasen von `indoor_default`.
 - Zehn Kriterien über Spec, Modell, Seed, Engine, Dialog und Migration: Das Feature ist groß. Eine Teilung in „Modell, Engine, Seed, Migration“ und „Dialog und Doku“ ist möglich, wenn der Betreiber es so will.
+- Die Angabe je Art wird über Phasennamen geführt, nicht über Eintragsschlüssel (Re-run 2026-12-27): Schlüssel an der Art machten eine mandanteneigene Art auf einer anderen Installation unimportierbar oder zeigten nach einem Import ins Leere.
+- Seit #3387 verlangt der Export, dass jedes Phasendokument besteht, auf das ein Verlaufseintrag oder eine Pflanze zeigt. F-35 löscht weder das Dokument der alten Spinat-Phase noch einen Eintrag einer bestehenden Sequenz; ein Eintrag, der aus `phase_sequences.yaml` verschwindet, wird vom Seed gelöscht (`seed_phase_sequences.py:147-150`).
+- Eintragsschlüssel sind je Installation verschieden (Issue #3393); F-35 vergibt keine eigenen festen Schlüssel, damit sich bestehende und frische Installationen nicht unterscheiden.
+- Die Migration schließt Verlaufseinträge und legt neue an, ohne Akteur; F-26 (Sprint 10) macht daraus später Ereignisse. Der `transition_reason` der Migration ist ein fester, erkennbarer Wert.
 
 ## Open questions
 
@@ -450,6 +529,9 @@ _Stand 2026-12-10, nach der fünften Betreiberrunde: Die Frage zum offenen Verla
 
 - **2026-12-10 (fünfte Runde):**
   - **Offener Verlaufseintrag beim Umsetzen: abschließen und neu anlegen.** Wird eine Bestandspflanze in die neue Sequenz umgesetzt, wird ihr offener Verlaufseintrag abgeschlossen und ein neuer angelegt; die alte Phase bleibt im Verlauf sichtbar. Das weicht bewusst von der Migration v0040 ab, die den offenen Eintrag überschreibt. Von v0040 bleibt nur die Wahl der Zielphase (acceptance-10, acceptance-7).
+- **2026-12-27 (vor dem Start von Sprint 8):**
+  - **Zielphase für beendete Pflanzen und Pflanzen ohne offenen Verlaufseintrag:** wie Festlegung (9) unten.
+  - **Sprint 8 startet mit unverändertem Wertnachweis** (`acceptance-4`); die Teildeckung des Wertsatzes, am 2026-12-10 vermerkt, bleibt.
 
 Festlegungen der Planung vom 2026-12-10 (fünfte Runde), vom Betreiber an die Planung übertragen und vor dem Start des jeweiligen Kriteriums widerrufbar: (1) Der neue Eintrag beginnt zum Zeitpunkt der Migration, nicht rückdatiert, damit er nicht vor dem abgeschlossenen beginnt (acceptance-10). (2) Der Schoss-Eintrag ist kein Ziel der Umsetz-Regel (acceptance-10). (3) Radieschen und Knollenfenchel folgen der Regel der einjährig angebauten Arten; acceptance-3 nennt die Zuordnung aller dreizehn Arten zu einer der beiden Regeln. (4) „Wird gemeldet“ heißt: Erreichbarkeitsbericht beim Start und Zählung im Protokoll der Migration (acceptance-10).
 
@@ -462,3 +544,5 @@ Festlegungen der Planung vom 2026-12-10 (fünfte Runde), vom Betreiber an die Pl
 (7) **Pflanzen im alten Schlüsselraum.** Die Umsetz-Regel aus acceptance-10 gilt für jede Pflanze der dreizehn Arten, deren aktuelle Phase kein Eintrag der gebundenen Sequenz ist, auch für Spinat-Pflanzen auf einer alten Wachstumsphase außer `bolting` und auch, wenn die Bindung der Art sich auf der Installation nicht ändert. „Genannte Phase“ in acceptance-4/-5 gilt nach Sequenz-Eintrag, nicht nach Namen. Die dritte Betreiberrunde deckt nur `bolting`; diese Festlegung ist widerruflich und beim Feature-Start gegen eine Datenbank zu prüfen (ob solche Pflanzen real existieren).
 
 (8) **Beendete Pflanzen.** Eine Pflanze mit gesetztem `removed_on` bekommt keinen neuen Verlaufseintrag; die Phase beim Ausfall bleibt eingefroren (REQ-003 E5), und der Vorschlag aus F-19 hängt am offenen Eintrag. Nach dem zweiten Prüflauf nachgetragen, nicht geprüft.
+
+(9) **Zielphase ohne offenen Verlaufseintrag (Betreiberentscheidung 2026-12-27, Issue #3152).** Hat eine Pflanze keinen offenen Verlaufseintrag, kommt der Namensanker der Umsetz-Regel aus der Phase, auf der sie steht (aufgelöster `current_phase_key`). Für eine beendete Pflanze (`removed_on` gesetzt) gilt nur dieser Namensanker, kein Lauf nach verstrichenen Tagen; ohne Namenstreffer bleibt sie stehen und wird im Bericht der Migration gezählt. Der Wortlaut von acceptance-10 ist nicht geändert; die Festlegung ergänzt (6) und (8).
