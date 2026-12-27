@@ -232,10 +232,32 @@ Jede Phase hat außerdem einen hinterlegten Ziel-pH-Wert für die Nährlösung. 
 
 ### Geplantes und vorzeitiges Schossen unterscheiden {#vorzeitiges-schossen}
 
-Bei manchen zweijährigen Kulturen (z. B. Blattgemüse wie Spinat oder Salat) kann Hitze- oder Langtag-Stress dazu führen, dass eine Pflanze deutlich früher als geplant Richtung Blüte „schießt" und dadurch ihr Erntefenster verliert. Kamerplanter unterscheidet einen solchen stressbedingten, vorzeitigen Übergang von einem planmäßigen Schossen — etwa der regulären Blüteinleitung im zweiten Standjahr bei zweijährigen Kulturen mit Kälteperiode.
+Schossen heißt: Der Blütenstand streckt sich, und Blatt, Rübe oder Kopf verlieren die Marktreife. Hitze, lange Tage oder ein Kältereiz können das deutlich früher auslösen als geplant — das Erntefenster ist dann zu Ende. Kamerplanter unterscheidet dieses vorzeitige Schossen vom planmäßigen, also der regulären Blüte zweijähriger Kulturen im zweiten Standjahr.
+
+**Kamerplanter erkennt vorzeitiges Schossen nicht selbst.** Weder Tageslänge noch Temperatur oder Standzeit setzen eine Pflanze automatisch in diese Phase. Siehst du, dass eine Pflanze schosst, trägst du es über den Phasenwechsel ein.
+
+Der Dialog **Phasenwechsel** bietet dafür „Schossen (vorzeitig)“ an, abgesetzt unter den übrigen Phasen. Der Eintrag erscheint nur bei diesen Arten und nur, solange die Pflanze in einer der genannten Phasen steht:
+
+<!-- Quelle: src/backend/app/migrations/seed_data/species.yaml -->
+
+| Arten | Angeboten in der Phase |
+|-------|------------------------|
+| Spinat, Salat, Radieschen, Koriander, Rucola, Knollenfenchel | Vegetativ und Reife |
+| Rote Bete, Sellerie, Knollensellerie, Zwiebel, Möhre, Kohlrabi, Kopfkohl | Vegetativ |
+
+So gehst du vor:
+
+1. Öffne die Pflanze und klicke auf **Phasenwechsel**.
+2. Wähle unter **Zielphase** den Eintrag „Schossen (vorzeitig)“ und klicke auf **Bestätigen**.
+3. Beende die Pflanze über **Pflanze entfernen**, sobald du sie abräumst. Wählst du dort **Verlust (eingegangen)**, ist als Verlustursache schon **Schossen** eingetragen; du kannst sie ändern. Hast du noch etwas geerntet, wählst du stattdessen **Geerntet**.
+
+!!! warning "Aus „Schossen“ führt kein weiterer Phasenwechsel"
+    Mit der Wahl endet das Erntefenster. Der Dialog bietet danach keine Zielphase und auch keine Korrektur mehr an — prüfe die Pflanze also vorher.
+
+Gehört die Pflanze zu einem Pflanzdurchlauf, löse sie zuerst heraus (siehe [Warum sich einzelne Pflanzen im Durchlauf nicht separat wechseln lassen](#warum-sich-einzelne-pflanzen-im-durchlauf-nicht-separat-wechseln-lassen)). Der Phasenwechsel des ganzen Durchlaufs bietet das vorzeitige Schossen nicht an. Beim Anlegen einer Pflanze steht „Schossen“ ebenfalls nicht zur Wahl: Lege sie in der Phase davor an und wechsle sie danach.
 
 !!! note "Teilweise verfügbar: Kennzeichnung vorzeitiger Übergänge"
-    Kamerplanter erkennt und vermerkt einen stressbedingt vorzeitigen Phasenübergang in der Phasenhistorie, unterschieden von einem planmäßigen Übergang; bei Spinat ist ein solcher langtag-getriggerter Schoss-Übergang bereits hinterlegt. Eine eigene Kennzeichnung dafür in der Phasenverlauf-Ansicht der Oberfläche (z. B. ein Hinweis-Chip) gibt es aktuell aber noch nicht. <!-- REQ-003 E6 -->
+    Kamerplanter vermerkt den vorzeitigen Übergang in der Phasenhistorie und leitet daraus den Vorschlag im Dialog **Pflanze entfernen** ab. Eine eigene Kennzeichnung in der Phasenverlauf-Ansicht der Oberfläche (z. B. ein Hinweis-Chip) gibt es noch nicht. <!-- REQ-003 E6 -->
 
 ---
 
@@ -349,7 +371,7 @@ Wählst du **Verlust (eingegangen)**, musst du zusätzlich eine Verlustursache a
 | Schossen | Salat oder Spinat ist vorzeitig in die Blüte gegangen |
 | Unbekannt | Ursache lässt sich nicht mehr bestimmen |
 
-Ist die Pflanze vorzeitig geschossen (siehe [Geplantes und vorzeitiges Schossen unterscheiden](#vorzeitiges-schossen)), ist **Schossen** schon vorbelegt. <!-- REQ-003 E6 -->
+Hast du für die Pflanze zuvor „Schossen (vorzeitig)“ eingetragen (siehe [Geplantes und vorzeitiges Schossen unterscheiden](#vorzeitiges-schossen)), ist **Schossen** schon vorbelegt. <!-- REQ-003 E6 -->
 
 ### Schritt 4a: Angeben, wo die Ursache saß {#ursache-wo}
 

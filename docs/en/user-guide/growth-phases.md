@@ -232,10 +232,32 @@ Each phase also has a target pH stored for the nutrient solution. The pH value a
 
 ### Distinguishing Planned from Premature Bolting {#vorzeitiges-schossen}
 
-For some biennial crops (e.g. leafy vegetables such as spinach or lettuce), heat or long-day stress can cause a plant to bolt towards flowering much earlier than planned, losing its harvest window prematurely. Kamerplanter distinguishes such a stress-induced, premature transition from planned bolting — for example the regular flower induction in the second growing season for biennial crops with a cold requirement.
+Bolting means that the flower stalk elongates and leaves, roots or heads lose their market quality. Heat, long days or a cold stimulus can trigger it much earlier than planned — the harvest window is then over. Kamerplanter distinguishes this premature bolting from planned bolting, that is, the regular flowering of biennial crops in their second growing season.
+
+**Kamerplanter does not detect premature bolting itself.** Neither day length nor temperature nor time in the ground moves a plant into this phase automatically. When you see a plant bolting, you record it through a phase change.
+
+For this, the **Phase Transition** dialog offers "Bolting (premature)", set apart below the other phases. The entry appears only for these species, and only while the plant is in one of the listed phases:
+
+<!-- Quelle: src/backend/app/migrations/seed_data/species.yaml -->
+
+| Species | Offered in phase |
+|---------|------------------|
+| Spinach, lettuce, radish, coriander, rocket, Florence fennel | Vegetative and Ripening |
+| Beetroot, celery, celeriac, onion, carrot, kohlrabi, cabbage | Vegetative |
+
+How to record it:
+
+1. Open the plant and click **Phase Transition**.
+2. Under **Target Phase**, choose "Bolting (premature)" and click **Confirm**.
+3. End the plant with **Remove Plant** once you clear it. If you choose **Died (loss)** there, **Bolting** is already entered as the loss cause; you can change it. If you still harvested something, choose **Harvested** instead.
+
+!!! warning "No further phase change leads out of \"Bolting\""
+    This choice ends the harvest window. Afterwards the dialog offers no target phase and no correction either — so check the plant first.
+
+If the plant belongs to a planting run, detach it first (see [Why plants in a run can't be transitioned individually](#why-plants-in-a-run-cant-be-transitioned-individually)). The phase change of the whole run does not offer premature bolting. "Bolting" is not available when you create a plant either: create it in the phase before and change the phase afterwards.
 
 !!! note "Partially available: flagging premature transitions"
-    Kamerplanter detects and records a stress-induced, premature phase transition in the phase history, distinguished from a planned transition; for spinach, such a long-day-triggered bolting transition is already seeded. A dedicated indicator for this in the phase-history view of the UI (e.g. a hint chip) does not exist yet, though. <!-- REQ-003 E6 -->
+    Kamerplanter records the premature transition in the phase history and derives the suggestion in the **Remove Plant** dialog from it. A dedicated indicator in the phase-history view of the UI (e.g. a hint chip) does not exist yet. <!-- REQ-003 E6 -->
 
 ---
 
@@ -349,7 +371,7 @@ If you select **Died (loss)**, you must also select a loss cause before you can 
 | Bolting | Lettuce or spinach ran to flower prematurely |
 | Unknown | Cause can no longer be determined |
 
-If the plant bolted prematurely (see [Distinguishing planned and premature bolting](#vorzeitiges-schossen)), **Bolting** is already pre-filled. <!-- REQ-003 E6 -->
+If you recorded "Bolting (premature)" for the plant before (see [Distinguishing planned and premature bolting](#vorzeitiges-schossen)), **Bolting** is already pre-filled. <!-- REQ-003 E6 -->
 
 ### Step 4a: Say where the cause sat {#ursache-wo}
 
