@@ -2210,6 +2210,17 @@ configMaps:
             # (ingress.main); held by scripts/ci/assert_chart_contracts.sh.
             client_max_body_size {{ add (int .Values.storage.maxFileSizeMb) 1 }}m;
 
+            # A proxied response is never spooled to disk: nginx would write
+            # what its memory buffers cannot hold to a temp file under /tmp (a
+            # 16Mi tmpfs) and, once that is full, close the connection in the
+            # middle of the body, after a 200. A tenant export archive or a
+            # large attachment then arrives truncated on every client slower
+            # than the cluster network. With 0 nginx reads from the backend
+            # only as fast as the client takes the response. Server level, so
+            # every proxied location inherits it. Same line as
+            # src/frontend/nginx.conf.
+            proxy_max_temp_file_size 0;
+
             # #2816 — security headers. nginx scopes `add_header` per location: a
             # location with its own add_header drops every server-level one. So
             # there is no server-level add_header here; EVERY location includes
