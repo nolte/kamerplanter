@@ -1193,3 +1193,44 @@ class TestCoreLifecycleJourneyPhaseTransitions:
             f"TC-REQ-003-J048 FAIL: Expected phase to advance from '{start_phase}' "
             f"to the final phase, got '{final_phase}'"
         )
+
+    @pytest.mark.core_crud
+    def test_premature_bolting_from_harvest_phase(
+        self,
+        plant_creator: PlantInstanceListPage,
+        plant_detail: PlantInstanceDetailExt,
+        screenshot: Callable[..., Path],
+    ) -> None:
+        """TC-003-049: Lettuce in its harvest phase can be moved to premature bolting, and no further.
+
+        Spec: TC-003-049 -- Vorzeitiges Schossen aus der Erntephase (self-provisioning).
+        """
+        # The start-phase select lists the linear path only: ripening is second to last, before senescence.
+        key, instance_id = provision_plant(
+            plant_creator,
+            id_prefix="JOURNEY-003P",
+            phase_index=-2,
+            species_query="Lactuca sativa",
+        )
+        plant_detail.open(key)
+        start_phase = plant_detail.get_current_phase()
+
+        plant_detail.initiate_phase_transition()
+        bolting_key = plant_detail.get_premature_bolting_key()
+        screenshot("TC-REQ-003-J049_offered", f"Premature bolting offered for {instance_id}")
+        plant_detail.transition_to_phase_key(bolting_key, reason="Geschossen")
+        plant_detail.wait_for_transition_dialog_closed()
+
+        plant_detail.open(key)
+        bolted_phase = plant_detail.get_current_phase()
+        assert bolted_phase and bolted_phase != start_phase, (
+            f"TC-REQ-003-J049 FAIL: Expected the phase to leave '{start_phase}', got '{bolted_phase}'"
+        )
+
+        plant_detail.initiate_phase_transition()
+        plant_detail.wait_for_element_visible(plant_detail.OFF_PATH_HINT)
+        screenshot("TC-REQ-003-J049_no-way-on", "No further phase change from premature bolting")
+        assert not plant_detail.driver.find_elements(*plant_detail.TARGET_PHASE_SELECT), (
+            "TC-REQ-003-J049 FAIL: The dialog must offer no target phase from premature bolting"
+        )
+        plant_detail.cancel_transition()

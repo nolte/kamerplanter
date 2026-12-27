@@ -3132,7 +3132,9 @@ export default function PlantInstanceDetailPage() {
       {key && (
         <PhaseTransitionDialog
           plantKey={key}
+          currentPhaseKey={plant?.current_phase_key}
           speciesKey={plant?.species_key}
+          prematureBoltingFromPhases={species?.premature_bolting_from_phases}
           lifecycleKey={lifecycleKey}
           open={transitionOpen}
           onClose={() => setTransitionOpen(false)}

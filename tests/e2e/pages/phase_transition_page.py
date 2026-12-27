@@ -227,6 +227,14 @@ class PlantInstanceDetailExt(BasePage):
     TRANSITION_CANCEL = (By.CSS_SELECTOR, "[data-testid='transition-cancel']")
     TRANSITION_CONFIRM = (By.CSS_SELECTOR, "[data-testid='transition-confirm']")
 
+    #: Off-path "Schossen (vorzeitig)" option of the open target-phase select (REQ-003 E6).
+    PREMATURE_BOLTING_OPTION = (
+        By.CSS_SELECTOR,
+        "li[data-testid='target-phase-premature-bolting']",
+    )
+    #: Shown instead of the form when the plant stands off the linear path.
+    OFF_PATH_HINT = (By.CSS_SELECTOR, "[data-testid='transition-off-path-hint']")
+
     # ── Remove confirm dialog ──────────────────────────────────────────
     # The "Pflanze entfernen" button now opens the richer TerminationDialog
     # (not the generic ConfirmDialog), so target its termination-* testids.
@@ -412,6 +420,17 @@ class PlantInstanceDetailExt(BasePage):
         self.click_menu_option(option)
         # MUI auto-closes on option click; ensure the popover is fully gone
         self.close_mui_dropdown()
+
+    def get_premature_bolting_key(self) -> str:
+        """Open the target-phase select and return the key of the premature-bolting option.
+
+        Waits for the option, so a plant that is not offered it fails loudly here.
+        """
+        self.open_target_phase_select()
+        option = self.wait_for_element_visible(self.PREMATURE_BOLTING_OPTION)
+        key = option.get_attribute("data-value") or ""
+        self.close_mui_dropdown()
+        return key
 
     def select_target_phase_by_text(self, text: str) -> None:
         """Select a target phase by its visible label text.

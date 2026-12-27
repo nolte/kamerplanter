@@ -2517,7 +2517,10 @@
       "managedBySequence": "Die Phasen dieser Art werden über einen Phasenablauf verwaltet.",
       "viewPhaseSequence": "Phasenablauf anzeigen",
       "targetPhasesLoadFailed": "Die möglichen Zielphasen konnten nicht geladen werden. Ohne sie ist kein Phasenwechsel möglich.",
-      "noTargetPhases": "Für diese Pflanze sind keine Phasen hinterlegt. Lege zuerst eine Phasenfolge für die Art an."
+      "noTargetPhases": "Für diese Pflanze sind keine Phasen hinterlegt. Lege zuerst eine Phasenfolge für die Art an.",
+      "prematureBolting": "Schossen (vorzeitig)",
+      "prematureBoltingHint": "Das Erntefenster ist damit beendet: Aus dieser Phase führt kein weiterer Phasenwechsel heraus.",
+      "noTransitionFromBolting": "Die Pflanze ist geschossen, ihr Erntefenster ist beendet. Aus dieser Phase führt kein weiterer Phasenwechsel heraus. Über „Pflanze entfernen“ schließt du sie ab."
     },
     "lifecycle": {
       "title": "Lebenszyklus-Konfiguration",
@@ -3920,6 +3923,7 @@
       "allowsHarvest": "Ernte erlaubt",
       "allowsHarvestHelper": "In dieser Phase darf geerntet werden.",
       "isRecurring": "Wiederkehrend",
+      "isOffPath": "Außerhalb des linearen Pfads",
       "isRecurringHelper": "Diese Phase wiederholt sich im Zyklus.",
       "isRepeating": "Wiederholend",
       "isRepeatingHelper": "Aktivieren für mehrjährige Pflanzen, deren Phasen sich jährlich wiederholen.",

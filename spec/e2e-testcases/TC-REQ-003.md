@@ -2,7 +2,7 @@
 req_id: REQ-003
 title: Phänologische Phasensteuerung & Ressourcen-Profile
 category: Wachstumslogik
-test_count: 48
+test_count: 49
 coverage_areas:
   - Core-Lifecycle-Journey — Phasenwechsel treiben (self-provisioning)
   - Lebenszyklus-Konfiguration (LifecycleConfigSection)
@@ -1291,6 +1291,33 @@ Alle Test-IDs folgen dem Schema `TC-003-NNN`.
 
 ---
 
+## TC-003-049: Core-Journey — Vorzeitiges Schossen aus der Erntephase
+
+**Anforderung**: REQ-003 E6 (vorzeitiges Schossen außerhalb des linearen Pfads)
+**Priorität**: Medium
+**Kategorie**: Core-Lifecycle-Journey / Vorzeitiges Schossen
+
+**Vorbedingungen:**
+- Die Art *Lactuca sativa* (Salat) ist in den Stammdaten vorhanden und nennt die Phasen „vegetative“ und „ripening“ für ein vorzeitiges Schossen
+
+**Testschritte:**
+1. Nutzer legt über `/pflanzen/plant-instances` eine Salat-Pflanze mit der aktuellen Phase „ripening“ an; „Schossen“ steht dort nicht zur Wahl
+2. Nutzer öffnet die Detailseite, klickt „Phasenwechsel“ und öffnet die Auswahl „Zielphase“
+3. Nutzer wählt „Schossen (vorzeitig)“ und klickt „Bestätigen“
+4. Nutzer öffnet den Dialog „Phasenwechsel“ erneut
+
+**Erwartetes Ergebnis:**
+- „Schossen (vorzeitig)“ steht abgesetzt unter den übrigen Phasen, mit einem Satz zum Ende des Erntefensters
+- Nach dem Wechsel zeigt „Aktuelle Phase“ den Wert „Schossen“
+- Der erneut geöffnete Dialog bietet keine Zielphase an und verweist auf „Pflanze entfernen“
+
+**Nachbedingungen:**
+- Pflanze befindet sich in Phase „bolting“
+
+**Tags**: [req-003, core-lifecycle-journey, bolting, phase-transition, self-provisioning]
+
+---
+
 ## Abdeckungsmatrix
 
 | Spezifikationsabschnitt | Testfälle |
@@ -1320,6 +1347,7 @@ Alle Test-IDs folgen dem Schema `TC-003-NNN`.
 | §6 DoD — Start-Phase bei Anlage / Ist-Stand-Erfassung (Issue #539) | TC-003-043, TC-003-044, TC-003-045 |
 | Core-Lifecycle-Journey — Phasenwechsel vorwärts (self-provisioning) | TC-003-046, TC-003-048 |
 | Core-Lifecycle-Journey — Rückwärts-Sperre + Korrekturmodus | TC-003-047 |
+| E6 — Vorzeitiges Schossen im Phasenwechsel-Dialog | TC-003-049 |
 | §6 Testszenario 2 — VPD außerhalb Zielbereich | TC-003-027, TC-003-028 |
 | §6 Testszenario 4 — Gradueller Photoperioden-Wechsel | TC-003-030 |
 | §6 Testszenario 5/6/7 — Perennial Apfelbaum | TC-003-036, TC-003-037, TC-003-038 |

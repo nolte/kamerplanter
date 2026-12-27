@@ -2517,7 +2517,10 @@
       "managedBySequence": "The phases of this species are managed via a phase sequence.",
       "viewPhaseSequence": "View Phase Sequence",
       "targetPhasesLoadFailed": "The possible target phases could not be loaded. Without them, no phase change is possible.",
-      "noTargetPhases": "No phases are defined for this plant. Create a phase sequence for the species first."
+      "noTargetPhases": "No phases are defined for this plant. Create a phase sequence for the species first.",
+      "prematureBolting": "Bolting (premature)",
+      "prematureBoltingHint": "This ends the harvest window: no further phase change leads out of this phase.",
+      "noTransitionFromBolting": "The plant has bolted and its harvest window is over. No further phase change leads out of this phase. Use \"Remove Plant\" to end it."
     },
     "lifecycle": {
       "title": "Lifecycle Configuration",
@@ -3920,6 +3923,7 @@
       "allowsHarvest": "Allows Harvest",
       "allowsHarvestHelper": "Harvesting is allowed in this phase.",
       "isRecurring": "Recurring",
+      "isOffPath": "Off the linear path",
       "isRecurringHelper": "This phase repeats in the cycle.",
       "isRepeating": "Repeating",
       "isRepeatingHelper": "Enable for perennial plants whose phases repeat annually.",

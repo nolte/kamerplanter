@@ -407,6 +407,8 @@ export interface Species {
    * choice. Optional for backward compatibility with pre-flag API responses.
    */
   cultivation_flexible?: boolean;
+  /** REQ-003 E6: names of the phases of the bound sequence a premature bolting can start from; empty = none. */
+  premature_bolting_from_phases?: string[];
   representative_image_url: string | null;
   representative_image_attribution: string | null;
   representative_image_license: string | null;
@@ -4035,6 +4037,8 @@ export interface PhaseSequenceEntry {
   is_terminal: boolean;
   allows_harvest: boolean;
   is_recurring: boolean;
+  /** Off the linear path (premature bolting, REQ-003 E6): only a manual change leads here, none leads on. */
+  is_off_path?: boolean;
   phase_definition: PhaseDefinition | null;
   created_at: string | null;
   updated_at: string | null;
