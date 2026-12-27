@@ -195,6 +195,15 @@ _BINDINGS: tuple[Binding, ...] = (
         why="same harness; the ceiling is the backend's, since the E2E tree declares none (see the note above)",
     ),
     Binding(
+        hook="e2e-selftest",
+        requirement="pytest-xdist>=3.6.0,<4",
+        declared_in=_E2E,
+        why=(
+            "same harness, which already runs under xdist; the hook passes -n 8 because the self-tests "
+            "wait real timeout budgets. The E2E tree declares no ceiling, so <4 is tighter than its source"
+        ),
+    ),
+    Binding(
         hook="seed-catalogue-page-size",
         requirement="PyYAML>=6.0,<7.0.0",
         declared_in=_BACKEND,
