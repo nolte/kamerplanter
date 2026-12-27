@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { testPlan } from './toolTestKit';
-import { addWithDimensions, geometryOfValues, type DimensionValues } from './addDimensions';
+import { addWithDimensions, freeBedPosition, geometryOfValues, type DimensionValues } from './addDimensions';
 
 const base: DimensionValues = {
   target: 'bed',
@@ -78,6 +78,38 @@ describe('addWithDimensions', () => {
       ok: false,
       code: 'geometry.invalid',
     });
+  });
+});
+
+describe('freeBedPosition', () => {
+  /** The test plan as the server reads it: it names its bed types, so V-05 and "lies on a bed" are decidable. */
+  const plan = () => ({ ...testPlan(), bedTypeKeys: ['bed', 'raised_bed'] });
+  const isBed = (p: ReturnType<typeof plan>, key: string) =>
+    p.bedTypeKeys.includes(p.locations[key].location_type_key);
+
+  it('keeps the preferred position when the default bed is allowed there', () => {
+    expect(freeBedPosition(plan(), [14, 14], 'raised_bed', 0.1)).toEqual([14, 14]);
+  });
+  it('moves off a position that overlaps a bed to one the plan accepts', () => {
+    const p = plan();
+    expect(isBed(p, 'b1')).toBe(true);
+    // (4, 4): the default 2 x 1 m bed half covers "Bed 1" - V-05 refuses it.
+    expect(addWithDimensions(p, { ...base, x: 4, y: 4 }, 'x')).toEqual({ ok: false, code: 'bed.overlap' });
+    const [x, y] = freeBedPosition(p, [4, 4], 'raised_bed', 0.1);
+    expect([x, y]).not.toEqual([4, 4]);
+    expect(addWithDimensions(p, { ...base, x, y }, 'x').ok).toBe(true);
+  });
+  it('moves off a position that lies completely on a bed: the new bed would vanish below it', () => {
+    const p = plan();
+    // (3, 3): the default bed lies inside "Bed 1" - accepted, but created as its child, on top of it.
+    const onTop = addWithDimensions(p, { ...base, x: 3, y: 3 }, 'x');
+    expect(onTop.ok && onTop.ops[0]).toMatchObject({ data: { parent_location_key: 'b1' } });
+    const [x, y] = freeBedPosition(p, [3, 3], 'raised_bed', 0.1);
+    expect([x, y]).not.toEqual([3, 3]);
+    const added = addWithDimensions(p, { ...base, x, y }, 'x');
+    expect(added.ok).toBe(true);
+    const parent = added.ok ? (added.ops[0] as { data: { parent_location_key?: string } }).data.parent_location_key : 'b1';
+    expect(parent === undefined || !isBed(p, parent)).toBe(true);
   });
 });
 

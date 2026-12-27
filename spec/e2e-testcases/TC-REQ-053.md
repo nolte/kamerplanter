@@ -2,7 +2,7 @@
 req_id: REQ-053
 title: Grafische Garten- und Beetplanung (Plan-Editor, Beetverwaltung, Pflanzplanung, Beetpflege, Feldmodus, Druck/Export)
 category: Standorte & Pflanzplanung
-test_count: 115
+test_count: 116
 coverage_areas:
   - Gartengrenze und Beete zeichnen (Raster, Snap, Maße)
   - Verschieben, Drehen, Undo/Redo, Tastaturbedienung
@@ -142,6 +142,10 @@ Verlassen-Dialog (AC-8) in TC-053-007, die Hervorhebung aus der Beetliste (AC-7)
 Touch-Fälle (AC-9) in TC-053-032 und TC-053-033, der ursprüngliche Indoor-Grundriss in TC-053-044. Die Zuordnung je
 Kriterium steht am Anfang von Abschnitt 14, die Abdeckungs-Matrix ist um die abgeleiteten Zeilen ergänzt, nicht
 abgedeckte Teile stehen am Dokumentende unter „Nicht abgedeckte Welle-10-Teile“.
+
+**Version 1.29 (2026-12-27)** — TC-053-116 neu: zwei Beete nacheinander über die Oberfläche anlegen („Mit Maßen
+hinzufügen“ mit Vorgabewerten, dann mit dem Rechteck-Werkzeug). Anlass: Das zweite Beet mit Vorgabewerten lag genau
+auf dem ersten und wurde unsichtbar als dessen Kind angelegt. `test_count` 116.
 
 **Version 1.28 (2026-11-28, #2888 F-21)** — TC-053-111: Der Resthinweis folgt der Ursachenklasse (REQ-053 v1.59
 §11.3a Nr. 4): ein unbestätigter Ausfall „Boden“ ergibt die Warnung „… an einer Krankheit aus dem Boden eingegangen …“.
@@ -3823,6 +3827,34 @@ Bildschirmfoto; der Befund ist gemeldet.
 - Zwei Pflegeeinträge, ein Düngeereignis
 
 **Tags**: [req-053, welle-10, pflege, bodenverbesserung, kompost, duengung, desktop, w-007]
+
+---
+
+### TC-053-116: Zwei Beete nacheinander anlegen — das zweite liegt neben dem ersten, nicht auf ihm
+
+**Requirement**: REQ-053 GP-UX-046 („Mit Maßen hinzufügen“), GP-FR-001 (Beet zeichnen), V-05 (abgeleitet)
+**Gerät**: Desktop
+**Priority**: High
+**Category**: Happy Path
+**Preconditions**:
+- Garten 10 × 10 m mit Gartengrenze, Raster 10 cm, ohne Beet
+
+**Testschritte**:
+1. Nutzer öffnet „Beet ▸ Mit Maßen hinzufügen“ und bestätigt mit den Vorgabewerten
+2. Nutzer öffnet den Dialog erneut und bestätigt wieder mit den Vorgabewerten
+3. Nutzer wählt das Beet-Werkzeug und zeichnet ein drittes Beet auf freiem Grund
+4. Nutzer wählt das Beet-Werkzeug erneut und zeichnet ein viertes Beet auf freiem Grund
+5. Nutzer speichert
+
+**Erwartete Ergebnisse**:
+- Beim zweiten Öffnen schlägt der Dialog eine andere Position vor als beim ersten; es erscheint keine Fehlermeldung
+- Nach jedem Schritt 1 bis 4 gibt es genau eine ungespeicherte Änderung mehr
+- Gespeichert sind vier Beete „Beet 1“ bis „Beet 4“; keines ist Kind eines anderen Beets, keine zwei überdecken sich
+
+**Nachbedingungen**:
+- Vier Beete im Plan
+
+**Tags**: [req-053, editor, beet-anlegen, mit-massen, zeichnen, desktop, gp-ux-046, v-05]
 
 ---
 

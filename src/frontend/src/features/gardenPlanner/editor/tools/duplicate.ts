@@ -29,7 +29,7 @@ import { ERROR_BED_OVERLAP, ERROR_OUTSIDE_PARENT, violationOfNew } from './valid
  * Offset directions tried in turn (the plan frame's y points up): right first, then down, left, up, then the
  * diagonals. Each one shifts by the selection's extent plus a grid step along its axes.
  */
-const DIRECTIONS: readonly Point[] = [
+export const DIRECTIONS: readonly Point[] = [
   [1, 0],
   [0, -1],
   [-1, 0],

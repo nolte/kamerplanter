@@ -9,6 +9,7 @@ import { newTempKey, type PlanModel } from '../../model/planModel';
 import type { GardenObjectType, Geometry, PlanOperation, Point } from '../../model/types';
 import type { SelectionRef } from '../../state/gardenPlanSlice';
 import { AREA_SHAPES, FALLBACK_AREA_TYPE_KEY, type DrawShape } from './drawMachine';
+import { DIRECTIONS, MAX_DUPLICATE_RINGS } from './duplicate';
 import { defaultProps } from './objectTypes';
 import { inferParentKey, violationOfNew } from './validation';
 
@@ -101,6 +102,40 @@ export function geometryOfValues(values: DimensionValues): GeometryResult {
       return { geometry: { kind: 'polyline', points, width_m: roundLength(values.strokeWidth) } };
     }
   }
+}
+
+/** The bed the dialog starts with: 2 x 1 m. The start position is searched for a bed of this size. */
+export const DEFAULT_BED_SIZE_M: Point = [2, 1];
+
+/**
+ * Where the dialog's default bed starts: `preferred` (the middle of the view) when the bed is allowed there, else the
+ * first free position around it - searched like a duplicate (GP-FR-025): one bed size plus `stepM` further per try,
+ * right first. Without it the second bed added in a row starts exactly on the first: it is then created below it
+ * (the smallest location around it is its parent) and cannot be seen, or V-05 refuses it where the two only overlap.
+ * `preferred` when nothing nearby is free.
+ */
+export function freeBedPosition(plan: PlanModel, preferred: Point, bedTypeKey: string, stepM: number): Point {
+  const [width, length] = DEFAULT_BED_SIZE_M;
+  const free = (origin: Point): boolean => {
+    const geometry: Geometry = { kind: 'rect', origin, width_m: width, length_m: length, rotation_deg: 0 };
+    const parentKey = inferParentKey(plan, geometry);
+    // Lying completely on a bed is no refusal: the new bed would hang below it, hidden on top of it. Not a free spot.
+    const parentType = parentKey === null ? undefined : plan.locations[parentKey]?.location_type_key;
+    if (parentType !== undefined && plan.bedTypeKeys?.includes(parentType)) return false;
+    return violationOfNew(plan, geometry, parentKey, bedTypeKey) === null;
+  };
+  const start: Point = [roundLength(preferred[0]), roundLength(preferred[1])];
+  if (free(start)) return start;
+  for (let ring = 1; ring <= MAX_DUPLICATE_RINGS; ring += 1) {
+    for (const [dx, dy] of DIRECTIONS) {
+      const origin: Point = [
+        roundLength(start[0] + dx * ring * (width + stepM)),
+        roundLength(start[1] + dy * ring * (length + stepM)),
+      ];
+      if (free(origin)) return origin;
+    }
+  }
+  return start;
 }
 
 export type AddOutcome =
