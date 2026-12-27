@@ -72,9 +72,12 @@ an authoritative user answer.
   system SHALL record `termination_cause`, freeze the current phase, and close its
   open tasks/reminders via the existing plant-removal path. (E5)
   - _dimension_: `edge_cases` · _status_: `confirmed` (behaviour) / `assumed` (mechanism, see A1) · _source_: REQ-003 §E5
-- **R6** — WHEN a `vegetative → bolting` transition occurs under stress conditions,
-  the engine SHALL mark it `is_premature=true`. (E6)
-  - _dimension_: `functional` · _status_: `confirmed` · _source_: REQ-003 §E6
+- **R6** — WHEN a user manually moves a plant to `bolting` from a phase its species
+  declares as a start of premature bolting (`premature_bolting_from_phases`), the
+  engine SHALL mark the new history entry `is_premature=true`; IF the species has no
+  declaration or the phase is not declared, the engine SHALL accept the change
+  unmarked. The engine SHALL NOT trigger premature bolting automatically. (E6)
+  - _dimension_: `functional` · _status_: `confirmed` · _source_: REQ-003 §E6 v2.27 (F-35, #3152); replaces the former stress-triggered `vegetative → bolting` wording
 - **R7** — The engine SHALL map all 53 `PhaseType` values to engine roles via
   `phase_role_map` (D8), with no unmapped phase. (D8)
   - _dimension_: `domain_objects` · _status_: `confirmed` · _source_: audit Befund 2 (D8)
@@ -151,6 +154,8 @@ an authoritative user answer.
   spinach photoperiod `vegetative→bolting` `is_premature`). Docs flipped from
   "partially available" to active for those species. Broader species coverage +
   UI/API editability of the classification remain future work.
+  - **E6 superseded (2026-12-27, F-35, #3152):** the spinach photoperiod rule is no
+    longer the model; see R6. The rule leaves the data with the F-35 migration.
   - **A1** (transition engine not consulting `phase_role_map`) is acceptable as-is:
     the role map is consumed by the resource resolver and cyclic engine; the
     transition engine's `sequence_order`+flags decision is correct.
