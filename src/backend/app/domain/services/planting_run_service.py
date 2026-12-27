@@ -111,7 +111,7 @@ class PlantingRunService:
             return None
         return PhaseKeyResolver(self._phase_repo, self._phase_seq_repo).resolve(phase_key)
 
-    def _require_phase_of_the_run(self, run_key: PlantingRunKey, target_phase_key: str) -> None:
+    def _require_phase_of_the_run(self, run_key: PlantingRunKey, target_phase_key: str, *, tenant_key: str) -> None:
         """422 ``PHASE_NOT_IN_SEQUENCE`` unless a run can enter the phase; unchecked without a phase repository."""
         if self._phase_repo is None:
             return
@@ -121,7 +121,7 @@ class PlantingRunService:
         elif target.is_off_path:
             # Premature bolting is a change of the single plant (REQ-003 E6), never of the whole run.
             reason = "Only a single plant can be moved to a phase off the linear path."
-        elif not self._belongs_to_a_species_of_the_run(run_key, target):
+        elif not self._belongs_to_a_species_of_the_run(run_key, target, tenant_key=tenant_key):
             reason = "The phase belongs to another species."
         else:
             return
@@ -130,7 +130,9 @@ class PlantingRunService:
             details=[{"field": "target_phase_key", "reason": reason, "code": "PHASE_NOT_IN_SEQUENCE"}],
         )
 
-    def _belongs_to_a_species_of_the_run(self, run_key: PlantingRunKey, phase: ResolvedPhase) -> bool:
+    def _belongs_to_a_species_of_the_run(
+        self, run_key: PlantingRunKey, phase: ResolvedPhase, *, tenant_key: str
+    ) -> bool:
         """Whether a species of the run's entries or plants has the phase.
 
         A species' phase sequence is authoritative, its lifecycle the fallback - the order of
@@ -140,6 +142,8 @@ class PlantingRunService:
         species_keys = {entry.species_key for entry in self._repo.get_entries(run_key)}
         species_keys |= {plant.get("species_key") or "" for plant in self._repo.get_run_plants(run_key)}
         species_keys.discard("")
+        # A legacy entry may name a species the tenant cannot read (v0067); its phases are not followed.
+        species_keys = {key for key in species_keys if self._species_is_readable(key, tenant_key)}
         for species_key in species_keys:
             sequence = self._phase_seq_repo.get_sequence_by_species(species_key) if self._phase_seq_repo else None
             if self._phase_seq_repo and sequence and self._phase_seq_repo.get_entries_for_sequence(sequence.key or ""):
@@ -1575,7 +1579,7 @@ class PlantingRunService:
         run = self._owned_run(run_key, tenant_key=tenant_key)
         if run.status not in (PlantingRunStatus.ACTIVE, PlantingRunStatus.HARVESTING):
             raise InvalidRunStateError("transition", run.status.value)
-        self._require_phase_of_the_run(run_key, target_phase_key)
+        self._require_phase_of_the_run(run_key, target_phase_key, tenant_key=run.tenant_key)
 
         now = datetime.now(UTC)
         previous_phase = run.current_phase_key
