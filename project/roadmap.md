@@ -216,7 +216,7 @@ detail: fine
 outcomes: [O-5, O-4]
 target_sprint: 7
 mvp: true
-status: active
+status: done
 ```
 
 Export und Import eines Mandanten sind geliefert (#2267 ff.), stellen einen
@@ -231,7 +231,7 @@ abgelehnt statt eingespielt.
 
 Umsetzungsreihenfolge (Sprint 5, Stand der Betreiberentscheidungen vom 2026-11-28):
 
-- [ ] F-15 — Archivgrößen bis ~500 MiB mit klarer Grenze (`tenant-archive-size-limits`)
+- [x] F-15 — Archivgrößen bis ~500 MiB mit klarer Grenze (`tenant-archive-size-limits`)
 - [x] F-32 — Dokumentprüfung beim Import gegen das Datenmodell (`tenant-import-document-validation`) — nach F-15
 - [x] F-17 — Import-Vorprüfung mit E-Mail-Zuordnung und Start (`tenant-import-preflight`) — nach F-15
 - [x] F-33 — Importliste und Ablauf vorgeprüfter Archive (`tenant-import-list`) — nach F-17, zeigt die Ergebnisse von F-32
@@ -254,6 +254,10 @@ status bleibt active, bis F-15 done und Sprint 7 closed ist. -->
 <!-- Nachtrag 2026-12-10 (vierte Betreiberrunde): Sprint 7 wird von Hand aktiviert, sobald
 der Handlauf terminiert ist, mit datiertem Vermerk der Abweichung von der Sprint-Spec
 (Sprint-Datei 0007, „Vereinbarter Start“). -->
+
+<!-- Sprint-Abschluss 2026-12-27 (sprint-review, Betreiberentscheidung): Sprint 7 ist closed,
+F-15 ist done (Handlauf mit rund 500 MiB bestanden, Issue #3140, PR #3390). Damit sind alle
+Features von R-19 done; status done. target_sprint bleibt 7. -->
 
 <!-- Sprint-Planung 2026-11-28 (sprint-plan): target_sprint 5, Sprint-Datei
 project/sprints/0005-garten-aus-archiv-vollstaendig-wiederherstellen.md. F-32 neu nach

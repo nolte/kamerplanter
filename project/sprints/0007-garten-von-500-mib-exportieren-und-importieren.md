@@ -1,11 +1,11 @@
 ---
 number: 7
-status: planned
-started: null
-ended: null
+status: closed
+started: 2026-12-27
+ended: 2026-12-27
 value_statement: Plattform-Admins exportieren einen fotolastigen Garten von rund 500 MiB und importieren das Archiv wieder; der importierte Garten ist danach aktiv – belegt durch einen Handlauf mit den mitgelieferten Helm-Werten.
-artifact_ref: null
-last_commit: null
+artifact_ref: "develop@ab41562a (PR #3390)"
+last_commit: ab41562a552c2f2934c1a9d4e6b5c5854a6aecac
 roadmap_items: [R-19]
 features: [F-15]
 ---
@@ -85,9 +85,20 @@ das geht erst, wenn Sprint 6 nicht mehr `planned` und nicht `active` ist
 Besteht der Handlauf vorher, werden Hook und Kriterium abgehakt, F-15 bleibt
 bis dahin `in_progress`, und R-19 bleibt `active`.
 
+**Start von Hand am 2026-12-27 (Betreiberentscheidung vom 2026-12-27, auf dem
+am 2026-12-10 vereinbarten Weg).** Abweichung von der Sprint-Spec: Sie kennt
+als Start nur den Übergang `ready → in_progress` eines Features
+(`sprint/en.md:66`); F-15 hat ihn in Sprint 5 hinter sich, deshalb setzt
+dieser Vermerk den Sprint auf `active`, nicht `sprint-execute`. Die übrigen
+Regeln sind eingehalten: Sprint 6 ist seit dem 2026-12-26 `closed`, kein
+anderer Sprint ist `active`, und dieser ist der niedrigste geplante. Der
+Wertsatz ist seitdem eingefroren. Der Handlauf zu F-15 `acceptance-1` war zu
+diesem Zeitpunkt schon gefahren und vom Betreiber als bestanden gewertet
+(Issue #3140, PR #3390); F-15 ging mit dem Start auf `done`.
+
 ## Features
 
-- [F-15](../features/tenant-archive-size-limits.md) — status: in_progress
+- [F-15](../features/tenant-archive-size-limits.md) — status: done
 
 ## Out of scope
 
@@ -108,4 +119,50 @@ bis dahin `in_progress`, und R-19 bleibt `active`.
 
 ## Review notes
 
-_Populated by `sprint-review` at closure._
+**Abschluss (sprint-review, 2026-12-27): `closed`.** Entscheidung des Betreibers
+vom 2026-12-27 (Schritt 0 des Abarbeitungsplans für die offenen Issues):
+F-15 geht auf `done`, Sprint 7 wird geschlossen, R-19 geht auf `done`. Der
+Übergang lief über `review` nach `closed`; Start, Review und Abschluss liegen
+am selben Tag, weil die Arbeit des Sprints — der Handlauf und das Review von
+Runbook und Spec — vor dem förmlichen Start erledigt war.
+
+**Stand der Features.** F-15 ist `done`, alle zehn Kriterien sind abgehakt.
+Der Code lag seit Sprint 5 auf `develop`; in der Laufzeit dieses Sprints kamen
+das Review zu `acceptance-8` (PR #3382, `b02cdd520`), die zwei Korrekturen aus
+dem Handlauf (PR #3387, `cdc23777a`: Export endete `not_importable`; PR #3388,
+`a5dd86595`: Download über das Frontend-nginx brach nach rund 20 MiB ab) und
+der Vermerk des Handlaufs (PR #3390, `ab41562a5`). Kein Feature wurde aus der
+Liste genommen; es gibt keinen Übertrag.
+
+**Wertnachweis.** `features/tenant-archive-size-limits.md`, `acceptance-1`
+(abgehakt). Belegt durch den Handlauf vom 2026-12-27 gegen eine
+Testinstallation im Full-Modus mit Chart 0.6.1 und den mitgelieferten Werten
+(Protokoll und Betreiberentscheidung in Issue #3140): Export 485,4 MiB mit 500
+Fotos, Import einmal über die API und einmal über die Admin-Seite, beide
+`completed` mit aktivem Garten, kein Neustart, kein `Evicted`, kein
+`OOMKilled`. Einen automatischen Test in dieser Größe gibt es nicht
+(Betreiberentscheidung 2026-11-27); der Handlauf lief ohne
+`workflow_dispatch`-Workflow, mit einer Abweichung außerhalb der im Runbook
+genannten Werte (`REQUIRE_EMAIL_VERIFICATION=false`).
+
+**Artefakt.** `develop@ab41562a (PR #3390)`, in der Form der Sprints 3 bis 6.
+Geprüft: `git rev-parse ab41562a5` →
+`ab41562a552c2f2934c1a9d4e6b5c5854a6aecac`;
+`git merge-base --is-ancestor ab41562a5 HEAD` → Exit 0. `artifact_ref` und
+`last_commit` hat dieses Review eingetragen, weil der Sprint von Hand
+gestartet wurde und `sprint-execute` sie nicht geschrieben hat. Die
+Pflichtchecks des PR #3390 waren grün.
+
+**Release-Kette.** Skipped: release-notes-curate / release-publish-trigger;
+reason: der Betreiber hat festgelegt, kein Release auszulösen; er stößt die
+Veröffentlichung selbst an.
+
+**Blog-Trigger.** Keine unverbrauchten Zurückstellungen
+(`project/blog-triggers/` gibt es nicht).
+
+**Bekannte Grenzen, die offen bleiben.** Der Handlauf ist nicht als
+`workflow_dispatch`-Workflow geschrieben und wird bei einer Änderung an Export,
+Import oder den Helm-Grenzen nicht von selbst wiederholt. Die Grenze von
+1 MiB für `manifest.json` (Gärten mit vielen Tausend Dateien) ist weiter offen
+für den Betreiber. Die Datenschutz-Befunde zum Archiv laufen in einer eigenen
+Lane, nicht in R-19 (Betreiberentscheidung 2026-11-27).

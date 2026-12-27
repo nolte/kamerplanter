@@ -1,11 +1,11 @@
 ---
 id: F-15
 title: Archivgrößen bis ~500 MiB mit klarer Grenze
-status: in_progress
+status: done
 roadmap_item: R-19
 sprint: 7
 created: 2026-11-17
-ended: null
+ended: 2026-12-27
 verifies_sprint_value: acceptance-1
 consistency_check:
   performed_at: 2026-12-10
