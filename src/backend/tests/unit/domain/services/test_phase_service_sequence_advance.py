@@ -158,8 +158,11 @@ class TestCurrentPhaseNamesTheSequenceSuccessor:
     """
 
     @staticmethod
-    def _current(phase_key: str, seq_repo: MagicMock | None = None) -> dict:
+    def _current(
+        phase_key: str, seq_repo: MagicMock | None = None, cultivation_cycle_type: CycleType | None = None
+    ) -> dict:
         lifecycle_repo = MagicMock()
+        lifecycle_repo.get_lifecycle_by_species.return_value = None
         lifecycle_repo.get_phase_history.return_value = []
         lifecycle_repo.get_transition_rules.return_value = []
         lifecycle_repo.get_phase_by_key.return_value = None
@@ -170,6 +173,7 @@ class TestCurrentPhaseNamesTheSequenceSuccessor:
             species_key="sp-1",
             planted_on=date(2026, 1, 1),
             current_phase_key=phase_key,
+            cultivation_cycle_type=cultivation_cycle_type,
         )
         seq_repo = seq_repo or _seq_repo()
         entries = {entry.key: entry for entry in seq_repo.get_entries_for_sequence.return_value}
@@ -188,3 +192,14 @@ class TestCurrentPhaseNamesTheSequenceSuccessor:
     def test_a_terminal_phase_of_a_bounded_sequence_names_none(self) -> None:
         current = self._current("e-3", _seq_repo(is_repeating=False))
         assert (current["phase"], current["next_phase"]) == ("dormancy", None)
+
+    def test_a_perennial_grown_as_an_annual_names_no_restart(self) -> None:
+        """The transition engine refuses that restart (ADR-006 E1); so does the snapshot."""
+        current = self._current("e-3", cultivation_cycle_type=CycleType.ANNUAL)
+        assert (current["cycle_type"], current["next_phase"]) == ("annual", None)
+
+    def test_a_successor_whose_definition_is_gone_is_none_not_empty(self) -> None:
+        seq_repo = _seq_repo()
+        definitions = seq_repo.get_definition_by_key.side_effect
+        seq_repo.get_definition_by_key.side_effect = lambda key: None if key == "def-vegetative" else definitions(key)
+        assert self._current("e-1", seq_repo)["next_phase"] is None

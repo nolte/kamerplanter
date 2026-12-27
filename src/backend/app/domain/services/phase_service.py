@@ -5,10 +5,11 @@ from typing import Any
 
 import structlog
 
-from app.common.enums import PhotoperiodSource, PlantingRunStatus, TransitionTrigger
+from app.common.enums import CycleType, PhotoperiodSource, PlantingRunStatus, TransitionTrigger
 from app.common.exceptions import NotFoundError, RunOwnedPlantError
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import PhaseKey, PlantID
+from app.domain.engines.cycle_resolver import resolve_effective_cycle
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver, ResolvedPhase
 from app.domain.engines.phase_role_map import core_phase
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
@@ -380,9 +381,11 @@ class PhaseService:
         # of a repeating sequence (#3403).
         if next_phase is None and current_source == "phase_sequence":
             successor = self.resolve_sequence_auto_target(plant.species_key, phase_key)
+            if successor and successor.is_restart and not self._restarts_its_cycle(plant):
+                successor = None
             successor_phase = self._resolver.resolve(successor.target_phase_key) if successor else None
             if successor_phase:
-                next_phase = successor_phase.name
+                next_phase = successor_phase.name or None
 
         # Resolve lifecycle metadata — prefer PhaseSequence, fallback to LifecycleConfig
         cycle_type: str | None = None
@@ -429,6 +432,19 @@ class PhaseService:
             "source": current_source,
             "is_terminal": current_is_terminal,
         }
+
+    def _restarts_its_cycle(self, plant: PlantInstance) -> bool:
+        """Whether the plant is grown as a perennial, so a terminal phase restarts.
+
+        The same gate as the transition engine and the auto-transition task
+        (ADR-006 E1): a repeating sequence does not restart for a plant or species
+        that is cultivated as an annual.
+        """
+        if not plant.species_key or not self._phase_seq_repo:
+            return False
+        sequence = self._phase_seq_repo.get_sequence_by_species(plant.species_key)
+        lifecycle = self._repo.get_lifecycle_by_species(plant.species_key)
+        return resolve_effective_cycle(plant, lifecycle, sequence) == CycleType.PERENNIAL
 
     @staticmethod
     def _phase_position(plant: PlantInstance, active: PhaseHistory | None) -> tuple[str | None, int, int]:
