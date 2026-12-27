@@ -488,6 +488,8 @@ consistency_check:
 - Seit #3387 verlangt der Export, dass jedes Phasendokument besteht, auf das ein Verlaufseintrag oder eine Pflanze zeigt. F-35 löscht weder das Dokument der alten Spinat-Phase noch einen Eintrag einer bestehenden Sequenz; ein Eintrag, der aus `phase_sequences.yaml` verschwindet, wird vom Seed gelöscht (`seed_phase_sequences.py:147-150`).
 - Eintragsschlüssel sind je Installation verschieden (Issue #3393); F-35 vergibt keine eigenen festen Schlüssel, damit sich bestehende und frische Installationen nicht unterscheiden.
 - Die Migration schließt Verlaufseinträge und legt neue an, ohne Akteur; F-26 (Sprint 10) macht daraus später Ereignisse. Der `transition_reason` der Migration ist ein fester, erkennbarer Wert.
+- Aus den Reviews der Umsetzung (2026-12-27), nicht Teil von F-35: Der Run-Membership-Guard aus REQ-003 (409 `phase.run_owned`) ist nicht verdrahtet; `assert_plant_not_run_owned` hat keinen Aufrufer. Das vorzeitige Schossen einer einzelnen Pflanze eines Durchlaufs braucht den Einzelwechsel; wer den Guard verdrahtet, muss diese Ausnahme festlegen. Ein Wechsel des Durchlaufs ändert außerdem die Phase seiner Pflanzen nicht, beide können auseinanderlaufen.
+- Rollback: Ein älterer Build kennt den Eintrag „Schossen“ der Vorlagen nicht; sein Seed löscht Einträge, die in seiner `phase_sequences.yaml` fehlen (`seed_phase_sequences.py`). Nach v0116 ist ein Zurückrollen ohne Datenbank-Sicherung nicht vorgesehen.
 
 ## Open questions
 
@@ -532,6 +534,9 @@ _Stand 2026-12-10, nach der fünften Betreiberrunde: Die Frage zum offenen Verla
 - **2026-12-27 (vor dem Start von Sprint 8):**
   - **Zielphase für beendete Pflanzen und Pflanzen ohne offenen Verlaufseintrag:** wie Festlegung (9) unten.
   - **Sprint 8 startet mit unverändertem Wertnachweis** (`acceptance-4`); die Teildeckung des Wertsatzes, am 2026-12-10 vermerkt, bleibt.
+- **2026-12-27 (zweite Runde, nach den Reviews der Umsetzung):**
+  - **Bindungen: umbinden und protokollieren.** v0116 bindet alle dreizehn Arten an ihre Gemüse-Sequenz, auch wenn eine Installation eine Art von Hand an eine andere Sequenz gebunden hat; der Bericht der Migration nennt je Art die bisherigen Sequenzen und die neue (`rebound`).
+  - **Erntefenster und Dauern der Gemüse-Vorlagen: Folge-Issue #3402.** F-35 ändert keine Phasendauer und kein Erntefenster; die Befunde des agrarbiologischen Reviews stehen im Issue.
 
 Festlegungen der Planung vom 2026-12-10 (fünfte Runde), vom Betreiber an die Planung übertragen und vor dem Start des jeweiligen Kriteriums widerrufbar: (1) Der neue Eintrag beginnt zum Zeitpunkt der Migration, nicht rückdatiert, damit er nicht vor dem abgeschlossenen beginnt (acceptance-10). (2) Der Schoss-Eintrag ist kein Ziel der Umsetz-Regel (acceptance-10). (3) Radieschen und Knollenfenchel folgen der Regel der einjährig angebauten Arten; acceptance-3 nennt die Zuordnung aller dreizehn Arten zu einer der beiden Regeln. (4) „Wird gemeldet“ heißt: Erreichbarkeitsbericht beim Start und Zählung im Protokoll der Migration (acceptance-10).
 
