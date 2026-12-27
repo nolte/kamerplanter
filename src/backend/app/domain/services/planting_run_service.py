@@ -4,7 +4,7 @@ from typing import Any
 
 import structlog
 
-from app.common.datetimes import today_utc
+from app.common.datetimes import as_utc, today_utc
 from app.common.enums import PlanRole, PlantingRunStatus, PlantingRunType, TenantRole
 from app.common.exceptions import (
     ForbiddenError,
@@ -32,6 +32,7 @@ from app.domain.interfaces.plant_instance_repository import IPlantInstanceReposi
 from app.domain.interfaces.planting_reservation_repository import IPlantingReservationRepository
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.site_repository import ISiteRepository
+from app.domain.models.failure_cause import BOLTING_PHASE_NAME
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.phase_sequence import linear_path
 from app.domain.models.plant_instance import PlantInstance
@@ -109,6 +110,46 @@ class PlantingRunService:
         if self._phase_repo is None:
             return None
         return PhaseKeyResolver(self._phase_repo, self._phase_seq_repo).resolve(phase_key)
+
+    def _require_phase_of_the_run(self, run_key: PlantingRunKey, target_phase_key: str) -> None:
+        """422 ``PHASE_NOT_IN_SEQUENCE`` unless a run can enter the phase; unchecked without a phase repository."""
+        if self._phase_repo is None:
+            return
+        target = self._resolve_phase(target_phase_key)
+        if target is None:
+            reason = "The phase does not exist."
+        elif target.is_off_path:
+            # Premature bolting is a change of the single plant (REQ-003 E6), never of the whole run.
+            reason = "Only a single plant can be moved to a phase off the linear path."
+        elif not self._belongs_to_a_species_of_the_run(run_key, target):
+            reason = "The phase belongs to another species."
+        else:
+            return
+        raise ValidationError(
+            f"Phase '{target_phase_key}' is no phase of this planting run.",
+            details=[{"field": "target_phase_key", "reason": reason, "code": "PHASE_NOT_IN_SEQUENCE"}],
+        )
+
+    def _belongs_to_a_species_of_the_run(self, run_key: PlantingRunKey, phase: ResolvedPhase) -> bool:
+        """Whether a species of the run's entries or plants has the phase.
+
+        A species' phase sequence is authoritative, its lifecycle the fallback - the order of
+        :meth:`_resolve_initial_phase`. A species with neither cannot be checked against and lets the phase pass, as
+        does a run without species.
+        """
+        species_keys = {entry.species_key for entry in self._repo.get_entries(run_key)}
+        species_keys |= {plant.get("species_key") or "" for plant in self._repo.get_run_plants(run_key)}
+        species_keys.discard("")
+        for species_key in species_keys:
+            sequence = self._phase_seq_repo.get_sequence_by_species(species_key) if self._phase_seq_repo else None
+            if self._phase_seq_repo and sequence and self._phase_seq_repo.get_entries_for_sequence(sequence.key or ""):
+                if phase.sequence_key == sequence.key:
+                    return True
+                continue
+            lifecycle = self._phase_repo.get_lifecycle_by_species(species_key) if self._phase_repo else None
+            if lifecycle is None or phase.lifecycle_key == lifecycle.key:
+                return True
+        return not species_keys
 
     def _resolve_initial_phase(self, species_key: str) -> tuple[str, str]:
         """Resolve (phase_key, phase_name) for initial phase assignment.
@@ -1534,19 +1575,7 @@ class PlantingRunService:
         run = self._owned_run(run_key, tenant_key=tenant_key)
         if run.status not in (PlantingRunStatus.ACTIVE, PlantingRunStatus.HARVESTING):
             raise InvalidRunStateError("transition", run.status.value)
-        target = self._resolve_phase(target_phase_key)
-        if target is not None and target.is_off_path:
-            # Premature bolting is a change of the single plant (REQ-003 E6), never of the whole run.
-            raise ValidationError(
-                f"Phase '{target_phase_key}' lies off the linear path and is no phase of a planting run.",
-                details=[
-                    {
-                        "field": "target_phase_key",
-                        "reason": "Only a single plant can be moved to a phase off the linear path.",
-                        "code": "PHASE_NOT_IN_SEQUENCE",
-                    }
-                ],
-            )
+        self._require_phase_of_the_run(run_key, target_phase_key)
 
         now = datetime.now(UTC)
         previous_phase = run.current_phase_key
@@ -2004,39 +2033,39 @@ class PlantingRunService:
         # plant, so the predicate belongs on the plant.
         #
         # A plant that bolted prematurely keeps its own phase (REQ-003 E6): the run never enters it, so
-        # copying the run's phase would undo what was recorded for this plant.
+        # copying the run's phase would undo what was recorded for this plant. A run still on spinach's legacy
+        # growth phase ``bolting`` (left there by migration v0116) hands it to no plant that stands elsewhere.
         copied_phase = None
         own_phase = self._resolve_phase(plant.current_phase_key)
-        if run.current_phase_key and not (own_phase is not None and own_phase.is_off_path):
+        run_phase = self._resolve_phase(run.current_phase_key)
+        keeps_own_phase = own_phase is not None and (
+            own_phase.is_off_path
+            or (run_phase is not None and run_phase.source == "growth_phase" and run_phase.name == BOLTING_PHASE_NAME)
+        )
+        if run.current_phase_key and not keeps_own_phase:
             copied_phase = run.current_phase_key
-            open_entries = [
-                entry
-                for entry in (self._phase_repo.get_phase_history(plant_key) if self._phase_repo else [])
-                if entry.exited_at is None
-            ]
-            # Not before the entry it replaces: the history is read in the order of ``entered_at``.
-            entered_at = max(
-                [run.current_phase_started_at or datetime.now(UTC), *(entry.entered_at for entry in open_entries)]
-            )
+            history = self._phase_repo.get_phase_history(plant_key) if self._phase_repo else []
+            open_entries = [entry for entry in history if entry.exited_at is None]
             # A plant that already stands on the run's phase keeps its open entry; a second one would say nothing new.
             keeps_entry = plant.current_phase_key == run.current_phase_key and bool(open_entries)
             if not keeps_entry:
+                # The plant enters the phase now, not when its run did: until now it stood on its own (not backdated,
+                # as in migration v0116).
+                entered_at = self._close_open_histories(plant_key, datetime.now(UTC), reason="detach_from_run")
                 plant.current_phase_key = run.current_phase_key
                 plant.current_phase_started_at = entered_at
                 self._plant_repo.update(plant_key, plant)
-
-            # Create a standalone phase history entry for the plant, in place of the open one
-            if self._phase_repo and not keeps_entry:
-                run_phase = self._resolve_phase(run.current_phase_key)
-                self._close_open_histories(plant_key, entered_at, reason="detach_from_run")
-                history = PhaseHistory(
-                    plant_instance_key=plant_key,
-                    phase_key=run.current_phase_key,
-                    phase_name=run_phase.name if run_phase is not None else "",
-                    entered_at=entered_at,
-                    transition_reason="detach_from_run",
-                )
-                self._phase_repo.create_phase_history(history)
+                if self._phase_repo:
+                    self._phase_repo.create_phase_history(
+                        PhaseHistory(
+                            plant_instance_key=plant_key,
+                            phase_key=run.current_phase_key,
+                            phase_name=run_phase.name if run_phase is not None else "",
+                            entered_at=entered_at,
+                            cycle_number=max((entry.cycle_number for entry in open_entries or history), default=1),
+                            transition_reason="detach_from_run",
+                        )
+                    )
 
         # W-009 / W-010 snapshot scaffolding — fields populated by the
         # follow-up that wires the treatment + care-profile repos.
@@ -2052,20 +2081,27 @@ class PlantingRunService:
             "care_profile_snapshot": care_profile_snapshot,
         }
 
-    def _close_open_histories(self, owner_key: str, at: datetime, *, reason: str) -> None:
-        """Close every open phase-history entry of a plant or run at ``at``, never before the entry began."""
+    def _close_open_histories(self, owner_key: str, at: datetime, *, reason: str) -> datetime:
+        """Close every open phase-history entry of a plant or run at ``at``, never before the entry began.
+
+        Returns the instant the next entry can begin: ``at``, or the end of a closed entry that begins after it.
+        """
+        latest = at
         if self._phase_repo is None:
-            return
+            return latest
         for entry in self._phase_repo.get_phase_history(owner_key):
             if entry.exited_at is not None:
                 continue
-            exited_at = max(at, entry.entered_at)
+            entered_at = as_utc(entry.entered_at) or at
+            exited_at = max(at, entered_at)
+            latest = max(latest, exited_at)
             changes = {
                 "exited_at": exited_at,
-                "actual_duration_days": (exited_at - entry.entered_at).days,
+                "actual_duration_days": (exited_at - entered_at).days,
                 "transition_reason": reason,
             }
             self._phase_repo.update_phase_history(entry.key or "", entry.model_copy(update=changes))
+        return latest
 
     def assert_plant_not_run_owned(self, plant_key: PlantID) -> None:
         """REQ-013 v2.1 W-003 — block direct phase changes on run-owned plants.

@@ -30,6 +30,7 @@ from app.common.auth import get_current_tenant
 from app.common.dependencies import get_planting_run_service, get_tank_service
 from app.common.enums import PlantingRunStatus, PlantingRunType, TankType, TenantRole
 from app.common.exceptions import KamerplanterError
+from app.domain.models.lifecycle import GrowthPhase
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.planting_run import PlantingRun
 from app.domain.models.site import Location, Site, Slot
@@ -166,7 +167,10 @@ def _run_world(
     known = plants if plants is not None else {"p1": _plant("p1", owner)}
     plant_repo.get_by_key.side_effect = known.get
     phase_repo = MagicMock()
-    phase_repo.get_phase_by_key.return_value = None
+    phase_repo.get_phase_by_key.side_effect = lambda key: GrowthPhase(
+        _key=key, name="vegetative", lifecycle_key="lc", typical_duration_days=30, sequence_order=1
+    )
+    phase_repo.get_lifecycle_by_species.return_value = None
     phase_repo.get_phase_history.return_value = []
     service = PlantingRunService(
         run_repo=run_repo,

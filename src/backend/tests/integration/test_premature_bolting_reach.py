@@ -13,6 +13,7 @@ Locally it needs a database::
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -226,7 +227,12 @@ def test_a_run_owned_plant_bolts_alone_and_keeps_its_phase_on_detach(client: Tes
     listed = {p["key"]: p["current_phase"] for p in client.get(f"{run}/plants").json()}
     assert listed == {bolted: "bolting", other: "vegetative"}
 
-    entry = _open_entry(db, bolted)
+    entry, replaced = _open_entry(db, bolted), _open_entry(db, other)
+    # The plant is in its second cycle and stands on its phase longer than the run on the run's.
+    db.collection("phase_histories").update(
+        {"_key": replaced["_key"], "cycle_number": 2, "entered_at": "2026-04-20T00:00:00+00:00"}
+    )
+    detached_at = datetime.now(UTC)
     for plant in (bolted, other):
         response = client.post(f"{run}/plants/{plant}/detach", json={"reason": "own bed"})
         assert response.status_code == 200, response.text
@@ -236,7 +242,49 @@ def test_a_run_owned_plant_bolts_alone_and_keeps_its_phase_on_detach(client: Tes
     assert _suggested(client, bolted) == "bolting"
     # Every other plant takes the phase of its run, in one open entry that carries the name.
     assert plants.get(other)["current_phase_key"] == _entry_key(db, "Lactuca sativa", "ripening")
-    assert _open_entry(db, other)["phase_name"] == "ripening"
+    opened, closed = _open_entry(db, other), db.collection("phase_histories").get(replaced["_key"])
+    assert (opened["phase_name"], opened["cycle_number"]) == ("ripening", 2)
+    # The change happens at the detach: the plant stood on its own phase until now, whenever the run entered its own.
+    assert closed["exited_at"] == opened["entered_at"] == plants.get(other)["current_phase_started_at"]
+    assert detached_at <= datetime.fromisoformat(opened["entered_at"]) <= datetime.now(UTC)
+    assert closed["actual_duration_days"] == (detached_at - datetime(2026, 4, 20, tzinfo=UTC)).days
+    assert closed["transition_reason"] == "detach_from_run"
+
+
+def test_detaching_never_begins_an_entry_before_the_end_of_the_previous_one(client: TestClient, db: Any) -> None:
+    plant = _plant_in(client, db, "RUN-F1", "vegetative")
+    run = _put_run(db, "run-f", "Lactuca sativa", "ripening", [plant])
+    replaced = _open_entry(db, plant)["_key"]
+    tomorrow = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    db.collection("phase_histories").update({"_key": replaced, "entered_at": tomorrow})
+    assert client.post(f"{run}/plants/{plant}/detach", json={"reason": "own bed"}).status_code == 200
+    closed, opened = db.collection("phase_histories").get(replaced), _open_entry(db, plant)
+    assert datetime.fromisoformat(closed["exited_at"]) == datetime.fromisoformat(tomorrow)
+    assert opened["entered_at"] == closed["exited_at"]
+
+
+def test_a_run_left_on_the_legacy_bolting_hands_it_to_no_healthy_plant(client: TestClient, db: Any) -> None:
+    """Migration v0116 leaves such a run where it stands (``runs_left``)."""
+    db.collection("growth_phases").insert(
+        {
+            "_key": "gp-legacy-bolting",
+            "name": "bolting",
+            "lifecycle_key": "lc-legacy",
+            "typical_duration_days": 21,
+            "sequence_order": 3,
+        }
+    )
+    plant = _plant_in(client, db, "RUN-G1", "vegetative")
+    run = _put_run(db, "run-g", "Lactuca sativa", "vegetative", [plant])
+    db.collection("planting_runs").update({"_key": "run-g", "current_phase_key": "gp-legacy-bolting"})
+    entry = _open_entry(db, plant)
+    response = client.post(f"{run}/plants/{plant}/detach", json={"reason": "own bed"})
+    assert response.status_code == 200, response.text
+    assert response.json()["copied_phase"] is None
+    assert db.collection("plant_instances").get(plant)["current_phase_key"] == _entry_key(
+        db, "Lactuca sativa", "vegetative"
+    )
+    assert _open_entry(db, plant) == entry
 
 
 def test_detaching_a_plant_on_the_phase_of_its_run_leaves_its_history(client: TestClient, db: Any) -> None:
@@ -269,6 +317,21 @@ def test_a_run_does_not_bolt_and_its_own_change_closes_the_previous_entry(client
         response = client.post(f"{run}/transition", json={"target_phase_key": _entry_key(db, "Lactuca sativa", phase)})
         assert response.status_code == 200, response.text
         assert _open_entry(db, "run-b")["phase_key"] == _entry_key(db, "Lactuca sativa", phase)
+
+
+@pytest.mark.parametrize("target", ["unknown", "foreign"])
+def test_a_run_refuses_a_phase_that_is_unknown_or_of_another_species(client: TestClient, db: Any, target: str) -> None:
+    name = f"run-e-{target}"
+    run = _put_run(db, name, "Lactuca sativa", "vegetative", [])
+    opened = client.post(f"{run}/transition", json={"target_phase_key": _entry_key(db, "Lactuca sativa", "ripening")})
+    assert opened.status_code == 200, opened.text
+    stored, entry = db.collection("planting_runs").get(name), _open_entry(db, name)
+    key = "no-such-phase" if target == "unknown" else _entry_key(db, "Solanum lycopersicum", "vegetative")
+    refused = client.post(f"{run}/transition", json={"target_phase_key": key})
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["details"][0]["code"] == "PHASE_NOT_IN_SEQUENCE"
+    assert db.collection("planting_runs").get(name) == stored
+    assert _open_entry(db, name) == entry
 
 
 @pytest.mark.parametrize("module", ["seed_plant_info", "seed_plant_info_extended"])

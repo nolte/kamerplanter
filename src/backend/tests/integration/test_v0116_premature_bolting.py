@@ -17,7 +17,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from structlog.testing import capture_logs
 
+from app.data_access.arango.phase_sequence_repository import ArangoPhaseSequenceRepository
 from app.domain.engines.phase_reachability import find_unreachable_phases
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.phase_sequence import PhaseSequenceEntry
@@ -496,6 +498,41 @@ def test_a_plant_that_changed_between_plan_and_move_is_not_written(
     assert report.details["plants_changed_since_scan"] == 1
     assert _current(db, "same_name") == written["plant"]
     assert _history(db, "same_name") == written["history"]
+
+
+def test_a_run_that_changed_between_plan_and_move_is_counted_and_not_written(
+    db: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _run(db, "r_live", _LETTUCE, "indoor_default.vegetative", history="vegetative")
+    bind = PrematureBoltingMigration._bind
+    written: dict[str, Any] = {}
+
+    def _bind_after_the_user(self: Any, *args: Any, **kwargs: Any) -> Any:
+        db.collection("planting_runs").update({"_key": "r_live", "current_phase_key": "indoor_default.flowering"})
+        written.update(run=db.collection("planting_runs").get("r_live"), history=_history(db, "r_live"))
+        return bind(self, *args, **kwargs)
+
+    monkeypatch.setattr(PrematureBoltingMigration, "_bind", _bind_after_the_user)
+    details = migration.up(db).details
+    assert (details["runs_changed_since_scan"], details["runs_moved"]) == (1, 0)
+    assert db.collection("planting_runs").get("r_live") == written["run"]
+    assert _history(db, "r_live") == written["history"]
+
+
+def test_a_rebound_species_is_logged_before_its_binding_is_written(db: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """After an abort the repeated run finds the new binding and cannot name the previous one any more."""
+    before = _bindings(db)
+
+    def _abort(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("abort")
+
+    monkeypatch.setattr(ArangoPhaseSequenceRepository, "set_species_sequence", _abort)
+    with capture_logs() as logs, pytest.raises(RuntimeError, match="abort"):
+        migration.up(db)
+    (row,) = [entry for entry in logs if entry["event"] == "premature_bolting_species_rebound"]
+    assert _bindings(db) == before
+    assert sorted(edge["name"] for edge in row["previous"]) == sorted(before[row["species_key"]])
+    assert row["sequence"] in {name for name, _ in PrematureBoltingMigration.SPECIES.values()}
 
 
 def test_an_entry_opened_between_plan_and_move_is_the_one_that_is_closed(

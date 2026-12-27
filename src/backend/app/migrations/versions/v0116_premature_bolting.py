@@ -373,18 +373,18 @@ class PrematureBoltingMigration(Migration):
             sequence_name = self.SPECIES[row["name"]][0]
             sequence_key = targets[sequence_name].sequence_key
             if [edge["to"] for edge in row["edges"]] != [sequence_key]:
-                rebound += [
-                    {
-                        "species_key": str(row["key"]),
-                        "species": row["name"],
-                        "previous": [
-                            {"key": edge["to"], "name": edge["name"], "bound_by": edge["bound_by"]}
-                            for edge in row["edges"]
-                        ],
-                        "sequence": sequence_name,
-                    }
-                ]
+                change = {
+                    "species_key": str(row["key"]),
+                    "species": row["name"],
+                    "previous": [
+                        {"key": edge["to"], "name": edge["name"], "bound_by": edge["bound_by"]} for edge in row["edges"]
+                    ],
+                    "sequence": sequence_name,
+                }
+                rebound += [change]
                 if not dry_run:
+                    # Before the write: after an abort the repeated run finds the new binding and reports nothing.
+                    logger.info("premature_bolting_species_rebound", **change)
                     repo = ArangoPhaseSequenceRepository(db)
                     repo.set_species_sequence(row["key"], sequence_key, bound_by=self.BOUND_BY)
             # The field every lifecycle response reports; a species without one keeps it empty.
