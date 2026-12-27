@@ -1,7 +1,9 @@
 # yaml-language-server: $schema=./schemas/phase_sequences.schema.yaml
 # Phase definitions and reusable phase sequences.
-# 13 unique phase types, 13 sequence patterns (10 outdoor + 1 indoor default
-# + 2 cyclic perennial templates: perennial_runner, evergreen_foliage_perennial).
+# Sequence patterns: outdoor (1-10), indoor default (11), cyclic perennials (12-14), fine-typed cohorts (D9-D12)
+# and the biennial vegetable with a first-year harvest (D1).
+# Never drop an entry from an existing sequence: the seeder deletes it, and plants, phase histories and the
+# tenant export point at its key.
 
 phase_definitions:
   - name: germination
@@ -62,6 +64,19 @@ phase_definitions:
     watering_interval_days: 2
     illustration: brand/illustrations/phases/timeline-kami-phase-harvest.svg
     tags: [fruit, reproductive]
+    is_system: true
+
+  # REQ-003 E6: seeded as an entry off the linear path (is_off_path); only a manual change leads here.
+  - name: bolting
+    display_name: Bolting
+    display_name_de: Schossen
+    description: Flower stalk elongates; leaves, roots or heads lose their market quality
+    description_de: Der Blütenstand streckt sich; Blatt, Rübe oder Kopf verlieren die Marktreife
+    typical_duration_days: 21
+    stress_tolerance: low
+    watering_interval_days: 2
+    illustration: brand/illustrations/phases/timeline-kami-phase-flowering.svg
+    tags: [reproductive, premature]
     is_system: true
 
   - name: ripening
@@ -625,6 +640,11 @@ phase_sequences:
         override_duration_days: 14
         is_terminal: true
         allows_harvest: false
+      - phase_name: bolting
+        sequence_order: 5
+        is_terminal: true
+        allows_harvest: false
+        is_off_path: true
 
   # -- 8. Full Fruit Cycle Perennial --
   - name: perennial_full_fruit
@@ -710,6 +730,11 @@ phase_sequences:
         sequence_order: 5
         is_terminal: true
         allows_harvest: true
+      - phase_name: bolting
+        sequence_order: 6
+        is_terminal: true
+        allows_harvest: false
+        is_off_path: true
 
   # -- 10. Early-Harvest Perennial --
   - name: perennial_early_harvest
@@ -1158,3 +1183,63 @@ phase_sequences:
         is_terminal: true
         allows_harvest: false
         is_recurring: true
+
+  # -- D1: Biennial vegetable, first-year harvest --
+  # REQ-003 D1: root, tuber, stalk or head is harvested in year 1 (vegetative); rest and bloom belong to
+  # year 2 and are only reached for seed. D1's bud_break is the existing phase sprouting; D1's planned
+  # bolting is optional there and left out.
+  - name: biennial_first_year_harvest
+    display_name: Biennial Vegetable (First-Year Harvest)
+    display_name_de: Zweijähriges Gemüse (Ernte im ersten Jahr)
+    description: Biennial vegetables harvested in the first year; winter rest, bloom and seed in the second
+    description_de: Zweijähriges Gemüse mit Ernte im ersten Jahr; Winterruhe, Blüte und Samen im zweiten Jahr
+    cycle_type: biennial
+    is_repeating: false
+    tags: [biennial, outdoor, harvest, vegetable, vernalization]
+    is_system: true
+    entries:
+      - phase_name: germination
+        sequence_order: 0
+        override_duration_days: 14
+        is_terminal: false
+        allows_harvest: false
+      - phase_name: seedling
+        sequence_order: 1
+        override_duration_days: 21
+        is_terminal: false
+        allows_harvest: false
+      - phase_name: vegetative
+        sequence_order: 2
+        override_duration_days: 90
+        is_terminal: false
+        allows_harvest: true
+      - phase_name: dormancy
+        sequence_order: 3
+        override_duration_days: 90
+        is_terminal: false
+        allows_harvest: false
+      - phase_name: sprouting
+        sequence_order: 4
+        override_duration_days: 14
+        is_terminal: false
+        allows_harvest: false
+      - phase_name: flowering
+        sequence_order: 5
+        override_duration_days: 30
+        is_terminal: false
+        allows_harvest: false
+      - phase_name: ripening
+        sequence_order: 6
+        override_duration_days: 45
+        is_terminal: false
+        allows_harvest: true
+      - phase_name: senescence
+        sequence_order: 7
+        override_duration_days: 14
+        is_terminal: true
+        allows_harvest: false
+      - phase_name: bolting
+        sequence_order: 8
+        is_terminal: true
+        allows_harvest: false
+        is_off_path: true

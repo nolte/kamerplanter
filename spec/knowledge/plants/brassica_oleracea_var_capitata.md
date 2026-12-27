@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | biennial (Kopfbildung im 1. Jahr; Bluete/Samenbildung im 2. Jahr nach Vernalisation; wird ueberwiegend als einjaehrig kultiviert -- Kopf wird i.d.R. vor dem Schossen geerntet) | `lifecycle_configs.cycle_type` |
+| Phasensequenz | biennial_first_year_harvest | `phase_sequences.name` |
 | Blühstrategie (flowering strategy) | monocarpic (blüht einmal, dann Absterben) | `lifecycle_configs.flowering_strategy` |
 | Anbau-Zyklustyp (cultivation cycle type) | biennial | `lifecycle_configs.cultivation_cycle_type` |
 | Photoperiode | long_day | `lifecycle_configs.photoperiod_type` |
@@ -65,7 +66,7 @@ Angaben fuer Mitteleuropa (Zone 7–8).
 - Minimale Keimtemperatur: 5°C (sehr langsam)
 - Keimdauer: 4–7 Tage
 - Saattiefe: 1–1.5 cm
-- Wichtig: Vernalisation (Kältereiz) foerdert Kopfbildung. Ohne Vernalisation (> 3°C fuer mehrere Wochen) kein Schossen im Folgejahr.
+- Wichtig: Vernalisation (Kaeltereiz) loest die Bluetenbildung und damit das Schossen aus; die Kopfbildung foerdert sie nicht. Im 1. Jahr ist sie unerwuenscht (vorzeitiges Schossen, §2.5), fuer Bluete und Samen im 2. Jahr noetig.
 - Jungpflanzen ab 5°C abhärten vor dem Auspflanzen
 
 ### 1.4 Toxizitaet & Allergene
@@ -294,6 +295,30 @@ Angaben fuer Mitteleuropa (Zone 7–8).
 | Saemling -> Vegetativ | time_based | 21–35 Tage | 4–6 Blätter; Auspflanzen nach Abhaertung |
 | Vegetativ -> Kopfbildung | event_based | — | Kopfansatz beginnt sich zu schliessen |
 | Kopfbildung -> Reife | conditional | — | Kopf fest; Sorte typische Groesse erreicht |
+
+### 2.5 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Das planmäßige Schossen im zweiten Jahr, nach der Winterruhe, ist davon nicht erfasst. Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Kältereiz der Jungpflanze | 3/3 | Q1, Q5, Q7, Q8, Q10 |
+
+Temperaturen unter 10 °C gelten in den Quellen übereinstimmend als riskant (3/3, Spanne); die Dauer ist nicht ausreichend belegt.
+
+Das ist die **Induktionsschwelle**. Der **Vorsorgewert der Anzucht** liegt höher: Jungpflanzen sollen über 14 °C stehen (Q7), Frühkohl nie unter 14 bis 16 °C (Q8).
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q1: Phillips, Goldy, Brainard: „Bolting in spring vegetables“, Michigan State University Extension, 20.05.2020, <https://www.canr.msu.edu/news/bolting-in-spring-vegetables>
+- Q5: Johnson: „Bolting in Spring Planted Vegetables“, University of Delaware Cooperative Extension, Weekly Crop Update, 19.05.2023, <https://sites.udel.edu/weeklycropupdate/?p=22287>
+- Q7: Lichtenhahn u. a.: „Biogemüsebau: Anzucht und Einsatz von Jungpflanzen“, FiBL-Merkblatt 1212, 2. Auflage 2001, <https://www.fibl.org/fileadmin/documents/shop/1212-gemuesejungpflanzen.pdf>
+- Q8: LWG Bayern, Bayerische Gartenakademie: Merkblatt 2110 „Jungpflanzen – selbst anziehen oder kaufen?“ (2020), <https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/2110-2020.pdf>
+- Q10: University of California, Statewide IPM Program: „Bolting“ (o. J.), <https://ipm.ucanr.edu/home-and-landscape/bolting/>
 
 ---
 

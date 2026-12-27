@@ -87,10 +87,13 @@ _RUNNER = RUNNER_PERENNIAL_SEQUENCE
         # -- Fallbacks --
         ("Monstera deliciosa", "perennial", "polycarpic", None, "day_neutral", "vine", _EVER),
         ("Fragaria x ananassa", "perennial", "polycarpic", None, "day_neutral", "groundcover", _RUNNER),
-        ("Lactuca sativa", "annual", None, None, "long_day", "herb", None),
+        # Vegetables bound by name (F-35); a neighbour not on that list stays on the blanket.
+        ("Lactuca sativa", "annual", None, None, "long_day", "herb", "annual_harvest"),
+        ("Phaseolus vulgaris", "annual", None, None, "day_neutral", "herb", None),
         ("Solanum lycopersicum", "annual", "polycarpic", None, "day_neutral", "herb", None),
         # -- A KNOWN biennial is still a determinate cycle → blanket is correct --
-        ("Daucus carota", "biennial", "monocarpic", None, "long_day", "herb", None),
+        ("Petroselinum crispum", "biennial", "monocarpic", None, "long_day", "herb", None),
+        ("Daucus carota", "biennial", "monocarpic", None, "long_day", "herb", "biennial_first_year_harvest"),
     ],
 )
 def test_resolve_phase_sequence_name(name, cycle, flowering, photo_syn, photoperiod, habit, expected) -> None:
@@ -167,12 +170,12 @@ class TestUnresolvableSpeciesNeverFallToTheAnnualBlanket:
     def test_a_known_determinate_cycle_still_takes_the_blanket(self, cycle: str) -> None:
         """The fix must not sweep genuine annuals off their harvest-terminated cycle.
 
-        ``None`` is the signal being changed, not ``annual`` — a lettuce really
+        ``None`` is the signal being changed, not ``annual`` — a bean really
         does end after one season and belongs on ``indoor_default``.
         """
         assert (
             resolve_phase_sequence_name(
-                "Lactuca sativa",
+                "Phaseolus vulgaris",
                 cycle_type=cycle,
                 flowering_strategy=None,
                 photosynthesis_type=None,

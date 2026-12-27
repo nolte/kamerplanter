@@ -135,6 +135,7 @@ def run_seed_phase_sequences() -> None:
                 is_terminal=e.get("is_terminal", False),
                 allows_harvest=e.get("allows_harvest", False),
                 is_recurring=e.get("is_recurring", False),
+                is_off_path=e.get("is_off_path", False),
             )
 
             prior = entries_by_def.get(phase_def_key)

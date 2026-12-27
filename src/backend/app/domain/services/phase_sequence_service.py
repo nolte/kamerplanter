@@ -282,6 +282,8 @@ class PhaseSequenceService:
             self.get_definition(data["phase_definition_key"])
         for field, value in data.items():
             setattr(entry, field, value)
+        if entry.is_off_path and (entry.allows_harvest or not entry.is_terminal):
+            raise ValidationError("A phase outside the linear path is terminal and allows no harvest (REQ-003 E6).")
         return self._repo.update_entry(key, entry)
 
     def delete_entry(self, key: str, *, is_platform_admin: bool) -> bool:

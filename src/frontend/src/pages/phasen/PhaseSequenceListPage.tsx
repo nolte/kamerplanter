@@ -36,6 +36,7 @@ import { useTableUrlState } from '@/hooks/useTableState';
 import { useNotification } from '@/hooks/useNotification';
 import { useApiError } from '@/hooks/useApiError';
 import * as phaseSequenceApi from '@/api/endpoints/phaseSequences';
+import { linearPath } from '@/utils/phaseSequenceMapper';
 import type { PhaseSequence } from '@/api/types';
 import { kamiPhaseVegetative } from '@/assets/brand/illustrations';
 import { compareText } from '@/utils/formatting';
@@ -162,8 +163,13 @@ function CreateSequenceDialog({
   );
 }
 
+// Both over the linear path: an off-path entry is no step a plant runs through (REQ-003 E6).
+function countPhases(seq: PhaseSequence): number {
+  return linearPath(seq.entries).length;
+}
+
 function computeTotalDuration(seq: PhaseSequence): number {
-  return seq.entries.reduce((sum, e) => sum + e.effective_duration_days, 0);
+  return linearPath(seq.entries).reduce((sum, e) => sum + e.effective_duration_days, 0);
 }
 
 export default function PhaseSequenceListPage() {
@@ -281,9 +287,9 @@ export default function PhaseSequenceListPage() {
     {
       id: 'entryCount',
       label: t('pages.phaseSequences.sequenceEntries'),
-      render: (seq) => t('pages.phaseSequences.entryCount', { count: seq.entries.length }),
-      searchValue: (seq) => String(seq.entries.length),
-      sortFn: (a, b) => a.entries.length - b.entries.length,
+      render: (seq) => t('pages.phaseSequences.entryCount', { count: countPhases(seq) }),
+      searchValue: (seq) => String(countPhases(seq)),
+      sortFn: (a, b) => countPhases(a) - countPhases(b),
       align: 'right',
       hideBelowBreakpoint: 'md',
     },
@@ -439,7 +445,7 @@ export default function PhaseSequenceListPage() {
                 id: 'entryCount',
                 label: t('pages.phaseSequences.sequenceEntries'),
                 value: t('pages.phaseSequences.entryCount', {
-                  count: seq.entries.length,
+                  count: countPhases(seq),
                 }),
               },
               {

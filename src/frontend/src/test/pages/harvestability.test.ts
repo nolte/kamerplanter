@@ -101,6 +101,20 @@ describe('harvestDateIsPredictable (REQ-007 / #963)', () => {
     expect(plantCanBeHarvested(species)).toBe(true);
   });
 
+  // Premature bolting ends the harvest window; the planned bolting of a biennial is a step of its path.
+  it.each([
+    [true, false],
+    [false, true],
+  ])('answers a plant off the linear path = %s with %s', (isOffPath, expected) => {
+    expect(
+      harvestDateIsPredictable({
+        species: { allows_harvest: true },
+        currentPhase: { cycle_type: 'biennial', has_harvest_phase: true, is_off_path: isOffPath },
+        growthPhases: HARVEST_PHASE,
+      }),
+    ).toBe(expected);
+  });
+
   it('refuses a date when the phase sequence has no harvest phase', () => {
     expect(
       harvestDateIsPredictable({

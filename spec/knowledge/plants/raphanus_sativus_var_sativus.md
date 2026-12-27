@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | annual | `lifecycle_configs.cycle_type` |
+| Phasensequenz | annual_harvest | `phase_sequences.name` |
 | Photoperiode | long_day (schosst bei Langtagsbedingungen >14h) | `lifecycle_configs.photoperiod_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ | c3 | `species.photosynthesis_type` |
@@ -313,6 +314,28 @@ Hinweis: Radieschen sind Schwachzehrer und benoetigen nur minimale Duengung. Zu 
 | Knollenbildung -> Erntereife | time_based | 14--21 Tage | Knolle 2--3 cm Durchmesser, ragt leicht aus der Erde |
 
 GDD-Hinweis: Basistemperatur 4.4 degC. Ca. 300--400 GDD bis Erntereife (sortenabhaengig). Fruehe Sorten (Cherry Belle, Saxa): ~300 GDD. Spaetere Sorten (Riesenbutter, Eiszapfen): ~400 GDD.
+
+### 2.5 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative, ripening | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Kälte ab der Keimung | 3/3 | Q1, Q5, Q16 |
+| Langtag (sortenabhängig) | 3/3 | Q5, Q6, Q16 |
+
+Temperatur und Dauer des Kältereizes sind nicht ausreichend belegt (1/3).
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q1: Phillips, Goldy, Brainard: „Bolting in spring vegetables“, Michigan State University Extension, 20.05.2020, <https://www.canr.msu.edu/news/bolting-in-spring-vegetables>
+- Q5: Johnson: „Bolting in Spring Planted Vegetables“, University of Delaware Cooperative Extension, Weekly Crop Update, 19.05.2023, <https://sites.udel.edu/weeklycropupdate/?p=22287>
+- Q16: Nishijima: „Effect of Gibberellin Biosynthesis Inhibitor on Prevention of Precocious Bolting and Flowering in Japanese Radish“, JARQ 37(3):175–181, 2003, <https://www.jircas.go.jp/sites/default/files/publication/jarq/37-03-05_0.pdf>
+- Q6: Royal Horticultural Society: „Bolting in vegetables“ (o. J.), <https://www.rhs.org.uk/advice/profile?pid=262>
 
 ---
 

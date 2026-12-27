@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | annual | `lifecycle_configs.cycle_type` |
+| Phasensequenz | annual_harvest | `phase_sequences.name` |
 | Photoperiode | long_day | `lifecycle_configs.photoperiod_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ (photosynthesis type) | c3 | `species.photosynthesis_type` |
@@ -224,6 +225,30 @@
   da Spinat über Nitratreduktase (Mo-Cofaktor) stark N-verstoffwechselt.
 -->
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+
+### 2.4 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative, ripening | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Langtag | 3/3 | Q5, Q6, Q13 |
+| Wärme beschleunigt | 3/3 | Q5, Q14, Q15 |
+| Trockenheit | 1/3 | Q6 |
+
+Die kritische Tageslänge (§1.1) ist für das Schossen nicht belegt und setzt keinen Schwellenwert. Jede Blüte vor dem Ende der Ernte ist vorzeitig.
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q5: Johnson: „Bolting in Spring Planted Vegetables“, University of Delaware Cooperative Extension, Weekly Crop Update, 19.05.2023, <https://sites.udel.edu/weeklycropupdate/?p=22287>
+- Q6: Royal Horticultural Society: „Bolting in vegetables“ (o. J.), <https://www.rhs.org.uk/advice/profile?pid=262>
+- Q13: Verkerk, Volosky Yadlin: „The effect of daylength, gibberellin, seedvernalization and their interaction on spinach“, Netherlands Journal of Agricultural Science, 1959; Parlevliet: „The influence of sowing date and germination temperature on yield of spinach and chervil“, Neth. J. Agric. Sci. 16:53–57, 1968, <https://library.wur.nl/ojs/index.php/njas/article/download/17674/17088/18795>
+- Q14: Utah State University Extension: „How to Grow Spinach in Your Garden“ (o. J.), <https://extension.usu.edu/yardandgarden/research/spinach-in-the-garden>
+- Q15: University of Arizona Cooperative Extension: „Growing Spinach“, Backyard Gardener Nr. 173 (o. J.), <https://extension.arizona.edu/sites/default/files/attachment/Spinach.pdf>
 
 ---
 

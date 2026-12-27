@@ -223,9 +223,19 @@ class PlantInstanceDetailExt(BasePage):
     #: :meth:`open_target_phase_select`, which resolves the combobox.
     TARGET_PHASE_SELECT = (By.CSS_SELECTOR, "[data-testid='target-phase-select']")
     TARGET_PHASE_SELECT_TESTID = "target-phase-select"
+    #: Shown until the phases are known; the form (or the off-path hint) replaces it.
+    TARGET_PHASES_LOADING = (By.CSS_SELECTOR, "[data-testid='target-phases-loading']")
     TRANSITION_REASON = (By.CSS_SELECTOR, "[data-testid='transition-reason'] input")
     TRANSITION_CANCEL = (By.CSS_SELECTOR, "[data-testid='transition-cancel']")
     TRANSITION_CONFIRM = (By.CSS_SELECTOR, "[data-testid='transition-confirm']")
+
+    #: Off-path "Schossen (vorzeitig)" option of the open target-phase select (REQ-003 E6).
+    PREMATURE_BOLTING_OPTION = (
+        By.CSS_SELECTOR,
+        "li[data-testid='target-phase-premature-bolting']",
+    )
+    #: Shown instead of the form when the plant stands off the linear path.
+    OFF_PATH_HINT = (By.CSS_SELECTOR, "[data-testid='transition-off-path-hint']")
 
     # ── Remove confirm dialog ──────────────────────────────────────────
     # The "Pflanze entfernen" button now opens the richer TerminationDialog
@@ -375,6 +385,7 @@ class PlantInstanceDetailExt(BasePage):
         """Click the 'Phasenübergang' button and wait for the dialog to open."""
         self.click_header_action("transition-button")
         self.wait_for_element_visible(self.TRANSITION_DIALOG)
+        self.wait_for_element_hidden(self.TARGET_PHASES_LOADING)
 
     def is_transition_dialog_open(self) -> bool:
         # Stale-safe: an element unmounting mid fade-out is by definition gone.
@@ -412,6 +423,17 @@ class PlantInstanceDetailExt(BasePage):
         self.click_menu_option(option)
         # MUI auto-closes on option click; ensure the popover is fully gone
         self.close_mui_dropdown()
+
+    def get_premature_bolting_key(self) -> str:
+        """Open the target-phase select and return the key of the premature-bolting option.
+
+        Waits for the option, so a plant that is not offered it fails loudly here.
+        """
+        self.open_target_phase_select()
+        option = self.wait_for_element_visible(self.PREMATURE_BOLTING_OPTION)
+        key = option.get_attribute("data-value") or ""
+        self.close_mui_dropdown()
+        return key
 
     def select_target_phase_by_text(self, text: str) -> None:
         """Select a target phase by its visible label text.
@@ -474,12 +496,18 @@ class PlantInstanceDetailExt(BasePage):
         sequence order, so callers can drive a plant forward (later index)
         or backward (earlier index) without hard-coding species-specific
         phase names.
+
+        Phases of the linear path only: a plant of a species that can bolt
+        prematurely is also offered that change, listed last, and it is not the
+        final phase of the lifecycle (see :meth:`get_premature_bolting_key`).
         """
         # open_select_by_testid waits for the dropdown to actually open and
         # raises when it does not -- so no silent ``except: pass`` around the
         # option wait, and no empty option list reported as "no phases".
         self.open_target_phase_select()
-        options = self.driver.find_elements(By.CSS_SELECTOR, "li[role='option']")
+        options = self.driver.find_elements(
+            By.CSS_SELECTOR, "li[role='option']:not([data-testid='target-phase-premature-bolting'])"
+        )
         keys = [o.get_attribute("data-value") or "" for o in options]
         self.close_mui_dropdown()
         return [k for k in keys if k]

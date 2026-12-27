@@ -84,7 +84,8 @@ class SeedJob:
 def _build_jobs() -> list[SeedJob]:
     """Return the ordered seed jobs, mirroring the historical ``main.py`` order.
 
-    ``lifecycle_to_phase_sequence_reconcile`` is deliberately the last data step:
+    ``lifecycle_to_phase_sequence_reconcile`` runs after every one of its input seeds
+    (only ``premature_bolting``, which reads the bindings it makes, comes later):
     it is a *post-seed reconcile* that links seed-created LifecycleConfigs to
     seed-created PhaseSequences, not a transformation of pre-existing user data —
     so it belongs here, after its input seeds, rather than in ``versions/``.
@@ -110,6 +111,7 @@ def _build_jobs() -> list[SeedJob]:
     from app.migrations.seed_plans import run_seed_plans
     from app.migrations.seed_plant_info import run_seed_plant_info
     from app.migrations.seed_plant_info_extended import run_seed_plant_info_extended
+    from app.migrations.seed_premature_bolting import run_seed_premature_bolting
     from app.migrations.seed_starter_kits import run_seed_starter_kits
     from app.migrations.seed_substrates import run_seed_substrates
 
@@ -144,6 +146,8 @@ def _build_jobs() -> list[SeedJob]:
         SeedJob("phase_sequences", lambda db: run_seed_phase_sequences()),
         SeedJob("lifecycles_outdoor", lambda db: run_seed_lifecycles_outdoor()),
         SeedJob("lifecycle_to_phase_sequence_reconcile", lambda db: run_migrate_lifecycle_to_phase_sequence()),
+        # After the reconcile: the start phases of premature bolting name phases of the bound sequence (REQ-003 E6).
+        SeedJob("premature_bolting", lambda db: run_seed_premature_bolting()),
     ]
 
     if settings.kamerplanter_mode == "light":

@@ -126,5 +126,22 @@ $defs:
         type: boolean
       is_recurring:
         type: boolean
+      is_off_path:
+        type: boolean
+        description: >-
+          Phase outside the linear path (REQ-003 E6, premature bolting): only a manual change leads into it, the
+          automatic advance neither reaches nor continues it, and it never allows a harvest.
     required: [phase_name, sequence_order]
     additionalProperties: false
+    if:
+      properties:
+        is_off_path:
+          const: true
+      required: [is_off_path]
+    then:
+      properties:
+        is_terminal:
+          const: true
+        allows_harvest:
+          const: false
+      required: [is_terminal, allows_harvest]

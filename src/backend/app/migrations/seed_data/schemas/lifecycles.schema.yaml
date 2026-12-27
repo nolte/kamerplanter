@@ -83,9 +83,6 @@ $defs:
       is_reversion:
         type: boolean
         description: "E3: controlled backward transition without cycle-restart semantics."
-      is_premature:
-        type: boolean
-        description: "E6: stress-induced premature transition ending the harvest window early."
     required: [from_phase, to_phase]
     additionalProperties: false
 

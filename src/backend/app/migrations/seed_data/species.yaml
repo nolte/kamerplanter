@@ -2909,6 +2909,39 @@ perennial_species:
   - Verbena x hybrida
   - Viola x wittrockiana
 
+# Phase sequence per species (REQ-003, F-35 acceptance-10). The Steckbrief row "Phasensequenz" leads, for every
+# species of any seed file; Spinacia oleracea and Allium cepa state theirs in lifecycles_outdoor.yaml.
+phase_sequence_bindings:
+  Apium graveolens: biennial_first_year_harvest
+  Apium graveolens var. rapaceum: biennial_first_year_harvest
+  Beta vulgaris subsp. vulgaris: biennial_first_year_harvest
+  Brassica oleracea var. capitata: biennial_first_year_harvest
+  Brassica oleracea var. gongylodes: biennial_first_year_harvest
+  Coriandrum sativum: annual_harvest
+  Daucus carota: biennial_first_year_harvest
+  Eruca vesicaria: annual_harvest
+  Foeniculum vulgare: annual_harvest
+  Lactuca sativa: annual_harvest
+  Raphanus sativus: annual_harvest
+
+# Phases premature bolting can start from (REQ-003 E6, F-35 acceptance-3), as phase names of the species' sequence.
+# The Steckbrief section "Vorzeitiges Schossen" leads. Exactly these thirteen species; no trigger and no threshold.
+# Applied to Species.premature_bolting_from_phases by the seed_premature_bolting pass, for species of any seed file.
+premature_bolting_from_phases:
+  Coriandrum sativum: [vegetative, ripening]
+  Eruca vesicaria: [vegetative, ripening]
+  Foeniculum vulgare: [vegetative, ripening]
+  Lactuca sativa: [vegetative, ripening]
+  Raphanus sativus: [vegetative, ripening]
+  Spinacia oleracea: [vegetative, ripening]
+  Allium cepa: [vegetative]
+  Apium graveolens: [vegetative]
+  Apium graveolens var. rapaceum: [vegetative]
+  Beta vulgaris subsp. vulgaris: [vegetative]
+  Brassica oleracea var. capitata: [vegetative]
+  Brassica oleracea var. gongylodes: [vegetative]
+  Daucus carota: [vegetative]
+
 # Per-species lifecycle overrides (Plan WP-3/WP-4): cultivation_cycle_type =
 # the practised lifespan when it differs from the botanical cycle_type
 # (tender perennials grown as annuals; vegetables grown as biennials for seed);

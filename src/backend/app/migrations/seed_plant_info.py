@@ -422,12 +422,14 @@ def run_seed_plant_info() -> None:  # noqa: C901, PLR0912, PLR0915
         family_name = new_species_family_map.get(sp.scientific_name, "")
         sp.family_key = family_map.get(family_name, "")
 
-        existing = catalogue_species(species_repo, sp.scientific_name)
-        if existing:
-            species_key_map[sp.scientific_name] = existing.key or ""
+        stored = catalogue_species(species_repo, sp.scientific_name)
+        if stored:
+            species_key_map[sp.scientific_name] = stored.key or ""
             # Update phase-relevant fields from YAML (idempotent)
-            sp.family_key = sp.family_key or existing.family_key
-            species_repo.update(existing.key or "", sp)
+            sp.family_key = sp.family_key or stored.family_key
+            # Declared in species.yaml, not here: the model default would empty a stored value on every boot.
+            sp.premature_bolting_from_phases = sp.premature_bolting_from_phases or stored.premature_bolting_from_phases
+            species_repo.update(stored.key or "", sp)
             logger.info("species_updated", name=sp.scientific_name)
             continue
 

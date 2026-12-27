@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from datetime import datetime
 
 from pydantic import BaseModel, Field
@@ -58,7 +59,15 @@ class PhaseSequenceEntry(BaseModel):
     is_terminal: bool = False
     allows_harvest: bool = False
     is_recurring: bool = False
+    #: A phase the plant can be moved into by hand but never advances into (REQ-003 E6: premature ``bolting``). It is
+    #: not the next phase, not the last phase and no projection of the sequence; see :func:`linear_path`.
+    is_off_path: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
     model_config = {"populate_by_name": True}
+
+
+def linear_path(entries: Iterable[PhaseSequenceEntry]) -> list[PhaseSequenceEntry]:
+    """The entries a plant runs through on its own, in order: every entry that is not off the path (REQ-003 E6)."""
+    return sorted((entry for entry in entries if not entry.is_off_path), key=lambda entry: entry.sequence_order)

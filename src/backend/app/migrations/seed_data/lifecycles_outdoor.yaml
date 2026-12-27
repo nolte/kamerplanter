@@ -1717,9 +1717,8 @@ lifecycles:
         stress_tolerance: "high"
         allows_harvest: false
         is_terminal: true
-      # Off-path premature branch: under long days spinach bolts, ending the
-      # leaf-harvest window early (REQ-003 E6). Reachable only via the explicit
-      # photoperiod transition rule below, never by linear auto-advance.
+      # Legacy growth phase, kept so closed history entries on it stay readable (F-35). Premature bolting is the
+      # off-path entry `bolting` of the phase sequence (REQ-003 E6); no transition rule leads here.
       - name: "bolting"
         display_name: "Schossen"
         typical_duration_days: 21
@@ -1727,13 +1726,6 @@ lifecycles:
         stress_tolerance: "high"
         allows_harvest: false
         is_terminal: true
-    transition_rules:
-      # E6: photoperiod-triggered premature bolt (long-day stress). Distinct from a
-      # planned biennial bolting — flagged is_premature so PhaseHistory can tell them apart.
-      - from_phase: "vegetative"
-        to_phase: "bolting"
-        trigger_type: "photoperiod_based"
-        is_premature: true
 
   # ============================================================================
   # Gründüngung

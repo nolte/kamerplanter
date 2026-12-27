@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | biennial | `lifecycle_configs.cycle_type` |
+| Phasensequenz | annual_harvest (botanisch zweijährig, im Anbau einjährig; Ernte der Knolle) | `phase_sequences.name` |
 | Blühstrategie (flowering strategy) | monocarpic (blüht einmal, dann Absterben) | `lifecycle_configs.flowering_strategy` |
 | Anbau-Zyklustyp (cultivation cycle type) | annual (Knollenernte vor der Blüte im 2. Jahr; verhindert Schossen/Monokarpie durch Ernte im 1. Jahr) | `lifecycle_configs.cultivation_cycle_type` |
 | Photoperiode | long_day | `lifecycle_configs.photoperiod_type` |
@@ -202,6 +203,30 @@ Quellen (§1.8): [Homesteadculture — Fennel Seeds (Foeniculum vulgare) Sweet F
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 **Mikronährstoffe (Mn/Zn/Cu/Mo):** Es liegen keine art-spezifischen Knollenfenchel-Sollwerte aus 2 unabhängigen Quellen vor. Eingetragen sind allgemein anerkannte Gemüse-Hydroponik-Standardwerte (Penn State Extension; UF/IFAS CV216) → `nutrient_profiles.manganese_ppm` = 0.5, `nutrient_profiles.zinc_ppm` = 0.1, `nutrient_profiles.copper_ppm` = 0.05, `nutrient_profiles.molybdenum_ppm` = 0.05. In der Keimphase (EC 0) keine Mikronährstoffe.
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+
+### 2.4 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative, ripening | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Trockenheit und Stress | 3/3 | Q3, Q23, Q6 |
+| Langtag | 2/3 | Q3, Q23 |
+| Hitze | 2/3 | Q3, Q23 |
+| Kälte in der Jugend | widersprüchlich | Q7, Q3 |
+
+Im Anbau einjährig; eine Blüte vor der Ernte der Knolle ist vorzeitig.
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q3: Hortipendium, DLR Rheinpfalz: Kulturseite Knollenfenchel (o. J.), <https://www.hortipendium.de/Knollenfenchel>
+- Q23: Utah State University Extension: „How to Grow Fennel in Your Garden“ (o. J.), <https://extension.usu.edu/yardandgarden/research/fennel-in-the-garden.php>
+- Q6: Royal Horticultural Society: „Florence fennel – grow your own“ (o. J.), <https://www.rhs.org.uk/vegetables/florence-fennel/grow-your-own>; „Bolting in vegetables“ (o. J.), <https://www.rhs.org.uk/advice/profile?pid=262>
+- Q7: Lichtenhahn u. a.: „Biogemüsebau: Anzucht und Einsatz von Jungpflanzen“, FiBL-Merkblatt 1212, 2. Auflage 2001, <https://www.fibl.org/fileadmin/documents/shop/1212-gemuesejungpflanzen.pdf>
 
 ---
 

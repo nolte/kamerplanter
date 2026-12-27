@@ -190,8 +190,8 @@ Alle geeigneten Pflanzen eines Durchlaufs gleichzeitig in die nächste Phase üb
 5. Enthält der Durchlauf mehrere Arten (mehrere Einträge mit unterschiedlicher Art), weist dich Kamerplanter darauf hin, dass nur kompatible Pflanzen überführt werden.
 6. Bestätige — Kamerplanter meldet, wie viele Pflanzen überführt, übersprungen (z.B. bereits in einer späteren Phase) oder fehlgeschlagen sind.
 
-!!! note "Individueller Phasenwechsel im Durchlauf gesperrt"
-    Solange eine Pflanze zu einem Durchlauf gehört, ist ein Phasenwechsel nur für die ganze Gruppe möglich — ein direkter Wechsel an der Einzelpflanze wird mit dem Konflikt `phase.run_owned` abgelehnt. Details dazu und wie du eine Pflanze bei Bedarf herauslöst, findest du unter [Wachstumsphasen: Warum sich einzelne Pflanzen im Durchlauf nicht separat wechseln lassen](growth-phases.md#warum-sich-einzelne-pflanzen-im-durchlauf-nicht-separat-wechseln-lassen).
+!!! note "Phasenwechsel gehört zum Durchlauf"
+    Solange eine Pflanze zu einem Durchlauf gehört, wechselst du die Phase für die ganze Gruppe. Eine Sperre an der Einzelpflanze gibt es noch nicht. Ausnahme ist das vorzeitige Schossen: Das trägst du an der einzelnen Pflanze ein. Details dazu und wie du eine Pflanze bei Bedarf herauslöst, findest du unter [Wachstumsphasen: Warum sich einzelne Pflanzen im Durchlauf nicht separat wechseln lassen](growth-phases.md#warum-sich-einzelne-pflanzen-im-durchlauf-nicht-separat-wechseln-lassen).
 
 ### Gießen bestätigen (Batch)
 
