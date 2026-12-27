@@ -755,7 +755,7 @@ detail: fine
 outcomes: [O-2]
 target_sprint: 8
 mvp: true
-status: proposed
+status: active
 ```
 
 Schosst ein Salat, ein Spinat oder ein Kohlrabi vorzeitig, ist das Erntefenster

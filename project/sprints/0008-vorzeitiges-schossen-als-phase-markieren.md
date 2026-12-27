@@ -1,11 +1,11 @@
 ---
 number: 8
-status: planned
-started: null
+status: active
+started: 2026-12-27
 ended: null
 value_statement: Wer bei einer Pflanze vorzeitiges Schossen feststellt, markiert es mit einem Klick als Phase; die Pflanze läuft danach nicht automatisch weiter, und bei den dreizehn schossgefährdeten Arten schlägt der Dialog den Wechsel vor.
 artifact_ref: null
-last_commit: null
+last_commit: e72dff0e5545b66be100035a602070cbc5e55cb0
 roadmap_items: [R-28]
 features: [F-35]
 ---
@@ -82,9 +82,21 @@ Die Planung biegt diese Regel nicht: F-35 ist `ready`, aber nicht startbar,
 solange ein Sprint mit kleinerer Nummer `planned` oder `active` ist. Was das
 für den Betreiber bedeutet, steht unter „Risks“.
 
+**Start am 2026-12-27 auf Anweisung des Betreibers (Betreiberentscheidung vom
+2026-12-27, Issue #3152).** Sprint 7 ist seit dem 2026-12-27 `closed`
+(PR #3392), damit ist dieser Sprint der niedrigste geplante. F-35 ist auf
+`in_progress` gesetzt; das hat den Sprint auf `active` befördert und R-28 auf
+`active`. Der Wertsatz ist seitdem eingefroren. Der Wertnachweis bleibt
+`acceptance-4` mit der oben beschriebenen Teildeckung; der Betreiber hat das
+vor dem Start bestätigt. Vor dem Start liefen ein Readiness-Lauf (Go, zwei
+Warnungen: Teildeckung des Wertnachweises, fehlender Konsistenzlauf) und der
+Konsistenzlauf gegen `e72dff0e5` (F-35 bleibt `ready`; Ergebnis und
+Festlegung (9) in der Feature-Datei unter „Re-run 2026-12-27“). `last_commit`
+nennt den Stand von `develop` beim Start.
+
 ## Features
 
-- [F-35](../features/premature-bolting-phase-sequence.md) — status: ready
+- [F-35](../features/premature-bolting-phase-sequence.md) — status: in_progress
 
 ## Out of scope
 
