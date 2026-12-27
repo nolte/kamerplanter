@@ -110,7 +110,6 @@ def _seed_transition_rules(
             notification_before_days=rule_data.get("notification_before_days", 3),
             priority=rule_data.get("priority", 0),
             is_reversion=rule_data.get("is_reversion", False),
-            is_premature=rule_data.get("is_premature", False),
         )
         repo.create_transition_rule(rule)
         created += 1
@@ -321,7 +320,7 @@ def run_seed_lifecycles_outdoor() -> None:
             nut = profile_gen.generate_nutrient_profile(phase_data["name"], phase_key)
             repo.create_nutrient_profile(nut)
 
-        # Seed explicit branching transition rules (e.g. premature bolting, E6).
+        # Seed explicit branching transition rules.
         _seed_transition_rules(repo, lc_key, entry)
 
         created += 1

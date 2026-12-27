@@ -132,11 +132,10 @@ class TestNewModelFields:
             to_phase_key="b",
             trigger_type=TransitionTriggerType.PHOTOPERIOD_BASED,
             is_reversion=True,
-            is_premature=True,
             priority=5,
         )
         assert rule.trigger_type is TransitionTriggerType.PHOTOPERIOD_BASED
-        assert rule.is_reversion and rule.is_premature
+        assert rule.is_reversion
         assert rule.priority == 5
 
     def test_plant_instance_termination_defaults(self) -> None:
