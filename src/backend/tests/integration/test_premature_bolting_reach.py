@@ -22,11 +22,13 @@ from httpx import Response
 
 from app.api.v1.phases.router import router as phases_router
 from app.api.v1.plant_instances.tenant_router import router as plants_router
+from app.api.v1.planting_runs.tenant_router import router as runs_router
 from app.common.auth import ACTIVE_TENANT_HEADER, get_current_user
 from app.common.enums import TenantRole
 from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
+from app.data_access.arango.phase_sequence_repository import ArangoPhaseSequenceRepository
 from app.domain.models.membership import Membership
 from app.domain.models.user import User
 from app.migrations.framework.runner import run_pending_migrations
@@ -69,6 +71,7 @@ def client(db: Any) -> TestClient:
     app = FastAPI()
     app.include_router(phases_router, prefix="/api/v1")
     app.include_router(plants_router, prefix="/api/v1/t/{tenant_slug}")
+    app.include_router(runs_router, prefix="/api/v1/t/{tenant_slug}")
     app.add_exception_handler(KamerplanterError, app_error_handler)  # type: ignore[arg-type]
     app.dependency_overrides[get_current_user] = lambda: _USER
     return TestClient(app, headers={ACTIVE_TENANT_HEADER: _SLUG})
@@ -139,7 +142,10 @@ def _open_entry(db: Any, plant: str) -> dict[str, Any]:
 def test_bolting_out_of_the_harvest_phase_suggests_the_cause(client: TestClient, db: Any, species: str) -> None:
     plant = _plant(client, db, species, "ripening")
     assert _suggested(client, plant) is None
+    assert client.get(f"/api/v1/plant-instances/{plant}/phases/current").json()["is_off_path"] is False
     _bolt(client, db, plant, species)
+    # What the page needs to stop promising a harvest date.
+    assert client.get(f"/api/v1/plant-instances/{plant}/phases/current").json()["is_off_path"] is True
     assert _open_entry(db, plant)["is_premature"] is True
     assert _suggested(client, plant) == "bolting"
 
@@ -173,3 +179,110 @@ def test_a_fresh_installation_declares_exactly_the_thirteen_species(db: Any) -> 
         "FOR s IN species FILTER LENGTH(s.premature_bolting_from_phases || []) > 0 RETURN s.scientific_name"
     )
     assert len(list(rows)) == 13
+
+
+def test_the_declaration_of_another_tenants_private_species_is_not_read(db: Any) -> None:
+    private = {"_key": "sp-private", "scientific_name": "Lactuca privata", "tenant_key": "t-other"}
+    db.collection("species").insert({**private, "premature_bolting_from_phases": ["vegetative"]})
+    repo = ArangoPhaseSequenceRepository(db)
+    assert repo.get_premature_bolting_phases("sp-private", tenant_key="t-other") == ["vegetative"]
+    assert repo.get_premature_bolting_phases("sp-private", tenant_key=_TENANT) == []
+    db.collection("tenant_has_access").insert({"_from": f"tenants/{_TENANT}", "_to": "species/sp-private"})
+    assert repo.get_premature_bolting_phases("sp-private", tenant_key=_TENANT) == ["vegetative"]
+
+
+def _put_run(db: Any, key: str, species: str, phase: str, plants: list[str]) -> str:
+    """An active run of ``plants`` standing on ``phase``; returns its URL."""
+    species_key = next(iter(db.collection("species").find({"scientific_name": species})))["_key"]
+    started = "2026-05-01T00:00:00+00:00"
+    run = {"_key": key, "tenant_key": _TENANT, "name": key, "run_type": "monoculture", "status": "active"}
+    phase_key = _entry_key(db, species, phase)
+    db.collection("planting_runs").insert(
+        {**run, "current_phase_key": phase_key, "current_phase_started_at": started, "started_at": started}
+    )
+    entry = {"run_key": key, "tenant_key": _TENANT, "species_key": species_key, "quantity": max(len(plants), 1)}
+    db.collection("planting_run_entries").insert({**entry, "id_prefix": "SAL"})
+    for plant in plants:
+        db.collection("run_contains").insert({"_from": f"planting_runs/{key}", "_to": f"plant_instances/{plant}"})
+    return f"/api/v1/t/{_SLUG}/planting-runs/{key}"
+
+
+def _plant_in(client: TestClient, db: Any, name: str, phase: str) -> str:
+    species_key = next(iter(db.collection("species").find({"scientific_name": "Lactuca sativa"})))["_key"]
+    body = {"instance_id": name, "species_key": species_key, "planted_on": "2026-05-01"}
+    response = client.post(
+        f"/api/v1/t/{_SLUG}/plant-instances",
+        json={**body, "current_phase_key": _entry_key(db, "Lactuca sativa", phase)},
+    )
+    assert response.status_code == 201, response.text
+    return str(response.json()["key"])
+
+
+def test_a_run_owned_plant_bolts_alone_and_keeps_its_phase_on_detach(client: TestClient, db: Any) -> None:
+    bolted, other = _plant_in(client, db, "RUN-A1", "ripening"), _plant_in(client, db, "RUN-A2", "vegetative")
+    run = _put_run(db, "run-a", "Lactuca sativa", "ripening", [bolted, other])
+    # The API does not refuse the change of a single plant of a run.
+    _bolt(client, db, bolted, "Lactuca sativa")
+    listed = {p["key"]: p["current_phase"] for p in client.get(f"{run}/plants").json()}
+    assert listed == {bolted: "bolting", other: "vegetative"}
+
+    entry = _open_entry(db, bolted)
+    for plant in (bolted, other):
+        response = client.post(f"{run}/plants/{plant}/detach", json={"reason": "own bed"})
+        assert response.status_code == 200, response.text
+    plants = db.collection("plant_instances")
+    assert plants.get(bolted)["current_phase_key"] == _entry_key(db, "Lactuca sativa", "bolting")
+    assert _open_entry(db, bolted) == entry
+    assert _suggested(client, bolted) == "bolting"
+    # Every other plant takes the phase of its run, in one open entry that carries the name.
+    assert plants.get(other)["current_phase_key"] == _entry_key(db, "Lactuca sativa", "ripening")
+    assert _open_entry(db, other)["phase_name"] == "ripening"
+
+
+def test_detaching_a_plant_on_the_phase_of_its_run_leaves_its_history(client: TestClient, db: Any) -> None:
+    plant = _plant_in(client, db, "RUN-C1", "ripening")
+    run = _put_run(db, "run-c", "Lactuca sativa", "ripening", [plant])
+    entry = _open_entry(db, plant)
+    assert client.post(f"{run}/plants/{plant}/detach", json={"reason": "own bed"}).status_code == 200
+    assert _open_entry(db, plant) == entry
+
+
+def test_a_run_takes_its_phase_from_the_first_adopted_plant_on_the_path(client: TestClient, db: Any) -> None:
+    bolted, other = _plant_in(client, db, "RUN-D1", "ripening"), _plant_in(client, db, "RUN-D2", "vegetative")
+    _bolt(client, db, bolted, "Lactuca sativa")
+    run = _put_run(db, "run-d", "Lactuca sativa", "vegetative", [])
+    db.collection("planting_runs").update({"_key": "run-d", "current_phase_key": None})
+    response = client.post(f"{run}/adopt-plants", json={"plant_keys": [bolted, other]})
+    assert response.status_code == 200, response.text
+    assert response.json()["adopted_count"] == 2
+    phase_key = db.collection("planting_runs").get("run-d")["current_phase_key"]
+    assert phase_key == _entry_key(db, "Lactuca sativa", "vegetative")
+
+
+def test_a_run_does_not_bolt_and_its_own_change_closes_the_previous_entry(client: TestClient, db: Any) -> None:
+    run = _put_run(db, "run-b", "Lactuca sativa", "vegetative", [])
+    bolting = {"target_phase_key": _entry_key(db, "Lactuca sativa", "bolting")}
+    refused = client.post(f"{run}/transition", json=bolting)
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["details"][0]["code"] == "PHASE_NOT_IN_SEQUENCE"
+    for phase in ("ripening", "senescence"):
+        response = client.post(f"{run}/transition", json={"target_phase_key": _entry_key(db, "Lactuca sativa", phase)})
+        assert response.status_code == 200, response.text
+        assert _open_entry(db, "run-b")["phase_key"] == _entry_key(db, "Lactuca sativa", phase)
+
+
+@pytest.mark.parametrize("module", ["seed_plant_info", "seed_plant_info_extended"])
+def test_the_plant_info_seeds_keep_a_stored_declaration(db: Any, module: str) -> None:
+    """Each of them writes whole species rows; asserted right after it, not after the job that would restore it."""
+    from app.migrations import seed_plant_info, seed_plant_info_extended
+
+    species = db.collection("species")
+    name = {"seed_plant_info": "Apium graveolens var. rapaceum", "seed_plant_info_extended": "Allium cepa"}[module]
+    stored = next(iter(species.find({"scientific_name": name})))
+    assert stored["premature_bolting_from_phases"]
+    if module == "seed_plant_info":
+        seed_plant_info.run_seed_plant_info()
+    else:
+        seed_plant_info_extended.run_seed_plant_info_extended()
+    after = species.get(stored["_key"])
+    assert after["premature_bolting_from_phases"] == stored["premature_bolting_from_phases"]

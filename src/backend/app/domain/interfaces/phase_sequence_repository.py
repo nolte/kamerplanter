@@ -109,7 +109,7 @@ class IPhaseSequenceRepository(ABC):
     def get_entries_for_sequence(self, seq_key: str) -> list[PhaseSequenceEntry]: ...
 
     @abstractmethod
-    def get_premature_bolting_phases(self, species_key: str) -> list[str]:
+    def get_premature_bolting_phases(self, species_key: str, *, tenant_key: str) -> list[str]:
         """Phase names premature bolting can start from for the species (REQ-003 E6); empty when it declares none."""
 
     @abstractmethod

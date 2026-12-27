@@ -165,11 +165,14 @@ def _run_world(
     plant_repo = MagicMock()
     known = plants if plants is not None else {"p1": _plant("p1", owner)}
     plant_repo.get_by_key.side_effect = known.get
+    phase_repo = MagicMock()
+    phase_repo.get_phase_by_key.return_value = None
+    phase_repo.get_phase_history.return_value = []
     service = PlantingRunService(
         run_repo=run_repo,
         plant_repo=plant_repo,
         engine=MagicMock(),
-        phase_repo=MagicMock(),
+        phase_repo=phase_repo,
         site_repo=sites,
         nutrient_plan_repo=nutrient_plan_repo,
         species_resolver=lambda key, *, tenant_key: None,

@@ -131,7 +131,8 @@ class PhaseTransitionEngine:
             return False
         if not current.sequence_key == target.sequence_key == sequence.key:
             return False
-        return current.name in self._phase_seq_repo.get_premature_bolting_phases(plant.species_key)
+        declared = self._phase_seq_repo.get_premature_bolting_phases(plant.species_key, tenant_key=plant.tenant_key)
+        return current.name in declared
 
     def validate_transition(self, plant_key: str, target_phase_key: str, *, force: bool = False) -> list[str]:
         """Validate if transition is allowed. Returns list of warnings (empty = OK)."""

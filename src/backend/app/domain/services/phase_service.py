@@ -337,6 +337,7 @@ class PhaseService:
         lifecycle_key = None
         current_source: str | None = None
         current_is_terminal = False
+        current_is_off_path = False
         if phase_key:
             resolved = self._resolver.resolve(phase_key)
             if resolved:
@@ -344,6 +345,7 @@ class PhaseService:
                 lifecycle_key = resolved.lifecycle_key
                 current_source = resolved.source
                 current_is_terminal = resolved.is_terminal
+                current_is_off_path = resolved.is_off_path
 
         # Resolve lifecycle metadata — prefer PhaseSequence, fallback to LifecycleConfig
         cycle_type: str | None = None
@@ -381,6 +383,8 @@ class PhaseService:
             "cycle_type": cycle_type,
             "cycle_number": cycle_number,
             "has_harvest_phase": has_harvest_phase,
+            # Premature bolting (REQ-003 E6): no phase of the path, and so no harvest, lies ahead.
+            "is_off_path": current_is_off_path,
             # ── #579 key-space + WP-2 auto-advance ──
             # ``source`` selects the auto-advance path (phase_sequence → sequence-driven
             # cyclic advance; growth_phase → legacy rule-based). ``is_terminal`` gates the

@@ -42,7 +42,7 @@ class SeededSequenceRepo(_FakeRepo):
         entries = self.get_entries_for_sequence(self.by_name(sequence).key or "")
         return next(e for e in entries if self.definitions[e.phase_definition_key].name == phase)
 
-    def get_premature_bolting_phases(self, species_key: str) -> list[str]:
+    def get_premature_bolting_phases(self, species_key: str, *, tenant_key: str) -> list[str]:
         return self.declared.get(species_key, [])
 
 

@@ -17,6 +17,7 @@ class CurrentPhaseResponse(BaseModel):
     cycle_type: str | None = None
     cycle_number: int = 1
     has_harvest_phase: bool = False
+    is_off_path: bool = False
 
 
 class PhaseHistoryResponse(BaseModel):

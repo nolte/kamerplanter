@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
+from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
 from app.data_access.arango import collections as col
@@ -137,10 +138,15 @@ class ArangoPhaseSequenceRepository(IPhaseSequenceRepository, BaseArangoReposito
         doc = next(cursor, None)
         return PhaseSequence(**self._from_doc(doc)) if doc else None
 
-    def get_premature_bolting_phases(self, species_key: str) -> list[str]:
-        doc = get_document(self._db.collection(col.SPECIES), species_key)
-        phases: list[str] = (doc.get("premature_bolting_from_phases") if doc else None) or []
-        return phases
+    def get_premature_bolting_phases(self, species_key: str, *, tenant_key: str) -> list[str]:
+        # The rule of SpeciesService.get_species: the tenant's own species, a global one, or a granted one.
+        readable, tenant_vars = tenant_union_with_grants_predicate(tenant_key)
+        query = (
+            f"FOR doc IN {col.SPECIES} FILTER doc._key == @key AND {readable} RETURN doc.premature_bolting_from_phases"
+        )
+        cursor = self._db.aql.execute(query, bind_vars={"key": species_key, **tenant_vars})
+        phases: list[str] | None = next(cast(Cursor, cursor), None)
+        return phases or []
 
     def set_species_sequence(self, species_key: str, seq_key: str, *, bound_by: str = BOUND_BY_RESOLVER) -> str | None:
         """Re-point the species' HAS_PHASE_SEQUENCE edge at ``seq_key`` (issue #949).

@@ -25,10 +25,19 @@ it (end, duration, reason) and a new entry starts at the same instant, also when
 plant without an open entry gets the new one all the same; it carries on the plant's cycle number. An ended plant only
 has its ``current_phase_key`` rewritten. Entries this version writes carry :attr:`REASON`.
 
-**Left alone and counted** (``left``): a plant the rule cannot place, and a plant of another species that stands on a
-legacy ``bolting`` phase. The reachability report at startup lists them.
+**Planting runs** carry a phase of their own, and detaching a plant copies it onto that plant. A run whose phase is no
+entry of its species' sequence moves by the same rule (its species is that of its first entry, as when the run got the
+phase; elapsed days count from its start; a completed or cancelled run counts as ended). A run never moves onto the
+off-path entry: premature bolting is a change of the single plant.
 
-**Consistent against a live writer.** Each plant moves in one transaction that re-checks the phase it was planned from.
+**Left alone and counted** (``left``, ``runs_left``): a plant or run the rule cannot place, and a plant of another
+species that stands on a legacy ``bolting`` phase. The reachability report at startup lists the plants. A plant without
+any phase has nothing to move and is only counted (``plants_without_phase``).
+
+**Recoverable by hand.** ``rebound`` in the report and the log names each rebound species with its previous sequences.
+
+**Consistent against a live writer.** Each plant or run moves in one transaction that re-checks the phase and
+the end it was planned from and reads the open history entries itself.
 **Idempotent (M-3).** A second run finds one right edge, filled declarations, every plant on its sequence and no rule.
 **Dry run (M-5).** The same plan and counts, nothing written.
 **Not reversible (M-6).** The previous bindings and phases are not kept per row.
@@ -81,9 +90,9 @@ class Target:
 
 @dataclass
 class Move:
-    """One plant and where it goes."""
+    """One plant or planting run and where it goes."""
 
-    plant_key: str
+    key: str
     from_key: str
     entry_key: str
     phase_name: str
@@ -92,7 +101,7 @@ class Move:
     anchored_by: str
     cycle_number: int
     started_at: str | None
-    open_entries: list[dict[str, Any]]
+    is_run: bool = False
 
 
 class PrematureBoltingMigration(Migration):
@@ -303,7 +312,8 @@ class PrematureBoltingMigration(Migration):
             name, days = phase_by_definition.get(str(row["definition"]), ("", 1))
             target.entry_keys.add(key)
             if row["off_path"]:
-                target.bolting_key = key
+                if name == self.BOLTING:
+                    target.bolting_key = key
                 continue
             target.candidates += [
                 PlacementCandidate(
@@ -325,7 +335,9 @@ class PrematureBoltingMigration(Migration):
             FOR s IN species
               LET edges = (
                 FOR e IN has_phase_sequence FILTER e._from == s._id
-                  RETURN {to: PARSE_IDENTIFIER(e._to).key, bound_by: e.bound_by}
+                  LET sequence = DOCUMENT(e._to)
+                  SORT e._to
+                  RETURN {to: PARSE_IDENTIFIER(e._to).key, name: sequence.name, bound_by: e.bound_by}
               )
               SORT s._key
               RETURN {
@@ -349,28 +361,50 @@ class PrematureBoltingMigration(Migration):
 
     def _bind(
         self, db: StandardDatabase, species: list[dict[str, Any]], targets: dict[str, Target], *, dry_run: bool
-    ) -> int:
-        """Leave exactly one edge per species, to its sequence; returns how many species changed."""
-        rebound = 0
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Leave exactly one edge per species, to its sequence.
+
+        Returns the species that changed, each with its previous bindings, and how many lifecycle configs were brought
+        in line. The two are checked independently: an abort between the writes leaves a right edge and a stale field.
+        """
+        rebound: list[dict[str, Any]] = []
+        aligned = 0
         for row in species:
-            sequence_key = targets[self.SPECIES[row["name"]][0]].sequence_key
-            if [edge["to"] for edge in row["edges"]] == [sequence_key]:
-                continue
-            rebound += 1
-            if dry_run:
-                continue
-            ArangoPhaseSequenceRepository(db).set_species_sequence(row["key"], sequence_key, bound_by=self.BOUND_BY)
+            sequence_name = self.SPECIES[row["name"]][0]
+            sequence_key = targets[sequence_name].sequence_key
+            if [edge["to"] for edge in row["edges"]] != [sequence_key]:
+                rebound += [
+                    {
+                        "species_key": str(row["key"]),
+                        "species": row["name"],
+                        "previous": [
+                            {"key": edge["to"], "name": edge["name"], "bound_by": edge["bound_by"]}
+                            for edge in row["edges"]
+                        ],
+                        "sequence": sequence_name,
+                    }
+                ]
+                if not dry_run:
+                    repo = ArangoPhaseSequenceRepository(db)
+                    repo.set_species_sequence(row["key"], sequence_key, bound_by=self.BOUND_BY)
             # The field every lifecycle response reports; a species without one keeps it empty.
-            self._rows(
+            stale = self._rows(
                 db,
                 """
                 FOR l IN lifecycle_configs
                   FILTER l.species_key == @species AND l.phase_sequence_key NOT IN [null, "", @sequence]
-                  UPDATE l WITH {phase_sequence_key: @sequence} IN lifecycle_configs
+                  RETURN {key: l._key}
                 """,
                 {"species": row["key"], "sequence": sequence_key},
             )
-        return rebound
+            aligned += len(stale)
+            if stale and not dry_run:
+                self._rows(
+                    db,
+                    "FOR k IN @keys UPDATE k WITH {phase_sequence_key: @sequence} IN lifecycle_configs",
+                    {"keys": [config["key"] for config in stale], "sequence": sequence_key},
+                )
+        return rebound, aligned
 
     def _declare(self, db: StandardDatabase, species: list[dict[str, Any]], *, dry_run: bool) -> int:
         """Write the start phases onto global rows that carry none; returns how many it wrote."""
@@ -410,14 +444,14 @@ class PrematureBoltingMigration(Migration):
         targets: dict[str, Target],
         legacy: set[str],
         today: date,
-    ) -> tuple[list[Move], list[dict[str, Any]]]:
-        """``(moves, plants left alone)`` for every plant of the species that stands off its bound sequence."""
+    ) -> tuple[list[Move], list[dict[str, Any]], int]:
+        """``(moves, plants left alone, plants without a phase)`` of the species' plants off their bound sequence."""
         by_species = {str(row["key"]): row for row in species}
         plants = self._rows(
             db,
             """
             FOR p IN plant_instances
-              FILTER p.species_key IN @species AND p.current_phase_key != null AND p.current_phase_key != ""
+              FILTER p.species_key IN @species
               LET entry = DOCUMENT("phase_sequence_entries", p.current_phase_key)
               LET growth = entry == null ? DOCUMENT("growth_phases", p.current_phase_key) : null
               LET definition = entry == null ? null : DOCUMENT("phase_definitions", entry.phase_definition_key)
@@ -438,25 +472,31 @@ class PrematureBoltingMigration(Migration):
         )
         moves: list[Move] = []
         left: list[dict[str, Any]] = []
+        without_phase = 0
         for plant in plants:
+            if not plant["current"]:
+                without_phase += 1
+                continue
             row = by_species[str(plant["species_key"])]
             target = targets[self.SPECIES[row["name"]][0]]
             if plant["current"] in target.entry_keys:
                 continue
             is_spinach = row["name"] == self.SPINACH and row["is_global"]
             premature = is_spinach and plant["current"] in legacy
+            placement: Placement | None
             if premature:
-                placement: Placement | None = Placement(target.bolting_key, self.BOLTING, today, "legacy_bolting")
+                # The key is empty when the sequence carries a bolting step of its own: then the plant stays.
+                placement = Placement(target.bolting_key, self.BOLTING, today, "legacy_bolting")
             elif plant["in_growth_phases"] and plant["stands_on"] == self.BOLTING:
                 placement = None
             else:
                 placement = self._place(plant, target, today)
-            if placement is None:
+            if placement is None or not placement.entry_key:
                 left += [plant]
                 continue
             moves += [
                 Move(
-                    plant_key=str(plant["key"]),
+                    key=str(plant["key"]),
                     from_key=str(plant["current"]),
                     entry_key=placement.entry_key,
                     phase_name=placement.phase_name,
@@ -465,7 +505,65 @@ class PrematureBoltingMigration(Migration):
                     anchored_by=placement.anchored_by,
                     cycle_number=int(plant["cycle_number"]),
                     started_at=plant["started_at"],
-                    open_entries=plant["open_entries"],
+                )
+            ]
+        return moves, left, without_phase
+
+    def _plan_runs(
+        self, db: StandardDatabase, species: list[dict[str, Any]], targets: dict[str, Target], today: date
+    ) -> tuple[list[Move], list[str]]:
+        """``(moves, keys of runs left alone)`` for every planting run whose phase is off its species' sequence."""
+        by_species = {str(row["key"]): row for row in species}
+        runs = self._rows(
+            db,
+            """
+            FOR r IN planting_runs FILTER r.current_phase_key != null AND r.current_phase_key != ""
+              LET species_key = FIRST(
+                FOR e IN planting_run_entries FILTER e.run_key == r._key SORT TO_NUMBER(e._key), e._key LIMIT 1
+                  RETURN e.species_key
+              )
+              FILTER species_key IN @species
+              LET entry = DOCUMENT("phase_sequence_entries", r.current_phase_key)
+              LET growth = entry == null ? DOCUMENT("growth_phases", r.current_phase_key) : null
+              LET definition = entry == null ? null : DOCUMENT("phase_definitions", entry.phase_definition_key)
+              LET history = (
+                FOR e IN phase_history_edge FILTER e._from == CONCAT("plant_instances/", r._key)
+                  LET h = DOCUMENT(e._to) FILTER h != null SORT h.entered_at RETURN h
+              )
+              SORT r._key
+              RETURN {
+                key: r._key, species_key: species_key, current: r.current_phase_key,
+                planted_on: r.started_at || r.current_phase_started_at, started_at: r.current_phase_started_at,
+                ended: r.status IN ["completed", "cancelled"],
+                stands_on: entry == null ? growth.name : definition.name,
+                cycle_number: MAX(history[*].cycle_number) || 1,
+                open_entries: (FOR h IN history FILTER h.exited_at == null RETURN {phase_name: h.phase_name})
+              }
+            """,
+            {"species": sorted(by_species)},
+        )
+        moves: list[Move] = []
+        left: list[str] = []
+        for run in runs:
+            target = targets[self.SPECIES[by_species[str(run["species_key"])]["name"]][0]]
+            if run["current"] in target.entry_keys:
+                continue
+            placement = None if run["stands_on"] == self.BOLTING else self._place(run, target, today)
+            if placement is None or not placement.entry_key:
+                left += [str(run["key"])]
+                continue
+            moves += [
+                Move(
+                    key=str(run["key"]),
+                    from_key=str(run["current"]),
+                    entry_key=placement.entry_key,
+                    phase_name=placement.phase_name,
+                    ended=bool(run["ended"]),
+                    is_premature=False,
+                    anchored_by=placement.anchored_by,
+                    cycle_number=int(run["cycle_number"]),
+                    started_at=run["started_at"],
+                    is_run=True,
                 )
             ]
         return moves, left
@@ -487,20 +585,29 @@ class PrematureBoltingMigration(Migration):
         )
 
     def _move(self, db: StandardDatabase, move: Move, now: datetime) -> bool:
-        """Move one plant in one transaction; ``False`` when it changed its phase since the plan was read."""
+        """Move one plant or run in one transaction; ``False`` when it changed its phase or ended since the plan."""
         at = now.isoformat()
-        plant_changes: dict[str, Any] = {"current_phase_key": move.entry_key}
+        changes: dict[str, Any] = {"current_phase_key": move.entry_key}
         if not move.ended:
-            plant_changes["current_phase_started_at"] = at
-        transaction = db.begin_transaction(write=["plant_instances", "phase_histories", "phase_history_edge"])
+            changes["current_phase_started_at"] = at
+        collection = "planting_runs" if move.is_run else "plant_instances"
+        ended = 'd.status IN ["completed", "cancelled"]' if move.is_run else "d.removed_on != null"
+        transaction = db.begin_transaction(write=[collection, "phase_histories", "phase_history_edge"])
         try:
             moved = self._rows(
                 transaction,
-                """
-                FOR p IN plant_instances FILTER p._key == @key AND p.current_phase_key == @from
-                  UPDATE p WITH @changes IN plant_instances RETURN {key: p._key}
+                f"""
+                FOR d IN @@collection
+                  FILTER d._key == @key AND d.current_phase_key == @from AND ({ended}) == @ended
+                  UPDATE d WITH @changes IN @@collection RETURN {{key: d._key}}
                 """,
-                {"key": move.plant_key, "from": move.from_key, "changes": plant_changes},
+                {
+                    "@collection": collection,
+                    "key": move.key,
+                    "from": move.from_key,
+                    "ended": move.ended,
+                    "changes": changes,
+                },
             )
             if moved and not move.ended:
                 self._write_history(transaction, move, now)
@@ -513,7 +620,18 @@ class PrematureBoltingMigration(Migration):
     def _write_history(self, transaction: TransactionDatabase, move: Move, now: datetime) -> None:
         """Close the open entries as a transition does and open the new one at the same instant."""
         at = now.isoformat()
-        for entry in move.open_entries:
+        open_entries = self._rows(
+            transaction,
+            """
+            FOR e IN phase_history_edge FILTER e._from == CONCAT("plant_instances/", @key)
+              LET h = DOCUMENT(e._to) FILTER h != null AND h.exited_at == null
+              SORT h.entered_at RETURN {key: h._key, entered_at: h.entered_at}
+            """,
+            {"key": move.key},
+        )
+        if move.is_run and not open_entries:
+            return  # a run taken over from existing plants has no history of its own; none is invented for it
+        for entry in open_entries:
             started = self._as_datetime(move.started_at) or self._as_datetime(entry["entered_at"])
             closing = {
                 "exited_at": at,
@@ -534,10 +652,10 @@ class PrematureBoltingMigration(Migration):
               INTO phase_history_edge
             """,
             {
-                "plant": move.plant_key,
+                "plant": move.key,
                 "at": at,
                 "doc": {
-                    "plant_instance_key": move.plant_key,
+                    "plant_instance_key": move.key,
                     "phase_key": move.entry_key,
                     "phase_name": move.phase_name,
                     "entered_at": at,
@@ -584,19 +702,25 @@ class PrematureBoltingMigration(Migration):
             db, {self.SPECIES[row["name"]][0] for row in species}, created, dry_run=dry_run
         )
         legacy = self._legacy_bolting(db, species) if species else set()
-        moves, left = self._plan_moves(db, species, targets, legacy, now.date()) if species else ([], [])
+        moves, left, without_phase = (
+            self._plan_moves(db, species, targets, legacy, now.date()) if species else ([], [], 0)
+        )
+        run_moves, runs_left = self._plan_runs(db, species, targets, now.date()) if species else ([], [])
 
-        rebound = self._bind(db, species, targets, dry_run=dry_run)
+        rebound, configs_aligned = self._bind(db, species, targets, dry_run=dry_run)
         declared = self._declare(db, species, dry_run=dry_run)
         # The vegetables first, then spinach's legacy phase.
         ordered = sorted(moves, key=lambda move: move.is_premature)
         done = ordered if dry_run else [move for move in ordered if self._move(db, move, now)]
+        runs_done = run_moves if dry_run else [move for move in run_moves if self._move(db, move, now)]
         rules = self._drop_rules(db, legacy, dry_run=dry_run) if legacy else 0
 
-        changed = sum(created.values()) + rebound + declared + len(done) + rules
+        changed = sum(created.values()) + len(rebound) + configs_aligned + declared + len(done) + len(runs_done) + rules
         details: dict[str, Any] = {
             "created": dict(created),
-            "species_rebound": rebound,
+            "species_rebound": len(rebound),
+            "rebound": rebound,
+            "lifecycle_configs_aligned": configs_aligned,
             "species_kept_manual": manual,
             "species_declared": declared,
             "plants_moved": sum(not move.ended for move in done),
@@ -604,6 +728,11 @@ class PrematureBoltingMigration(Migration):
             "moved_by": dict(Counter(move.anchored_by for move in done)),
             "plants_marked_premature": sum(move.is_premature and not move.ended for move in done),
             "plants_changed_since_scan": len(ordered) - len(done),
+            "plants_without_phase": without_phase,
+            "runs_moved": sum(not move.ended for move in runs_done),
+            "ended_runs_rewritten": sum(move.ended for move in runs_done),
+            "runs_changed_since_scan": len(run_moves) - len(runs_done),
+            "runs_left": {"count": len(runs_left), "listed": runs_left[: self.LISTED]},
             "left": {
                 "count": len(left),
                 "ended": sum(bool(plant["ended"]) for plant in left),
@@ -615,7 +744,7 @@ class PrematureBoltingMigration(Migration):
         return MigrationReport(
             version=self.version,
             name=self.name,
-            scanned=len(species) + manual + len(moves) + len(left),
+            scanned=len(species) + manual + len(moves) + len(left) + len(run_moves) + len(runs_left),
             changed=0 if dry_run else changed,
             dry_run=dry_run,
             details=details,

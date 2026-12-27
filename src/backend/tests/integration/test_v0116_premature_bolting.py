@@ -229,7 +229,7 @@ def _dump(db: Any) -> dict[str, dict[str, dict[str, Any]]]:
     names = (
         "species", "phase_definitions", "phase_sequences", "phase_sequence_entries", "has_phase_sequence",
         "lifecycle_configs", "growth_phases", "phase_transition_rules", "governed_by", "next_phase",
-        "plant_instances", "phase_histories", "phase_history_edge",
+        "plant_instances", "phase_histories", "phase_history_edge", "planting_runs",
     )  # fmt: skip
     return {name: {doc["_key"]: doc for doc in db.collection(name).all()} for name in names}
 
@@ -412,6 +412,153 @@ def test_a_tenants_own_species_is_bound_but_not_declared(db: Any) -> None:
     migration.up(db)
     assert _bindings(db)["sp_fennel"] == ["annual_harvest"]
     assert "premature_bolting_from_phases" not in db.collection("species").get("sp_fennel")
+
+
+def _run(db: Any, key: str, species: str, phase: str, *, status: str = "active", history: str | None = None) -> None:
+    """A planting run on ``phase``; ``history`` names the phase of its open entry (keyed by the run)."""
+    run = {"_key": key, "tenant_key": "t_a", "name": key, "run_type": "monoculture", "status": status}
+    _insert(
+        db,
+        "planting_runs",
+        [
+            {
+                **run,
+                "current_phase_key": phase,
+                "current_phase_started_at": _days_ago(5),
+                "started_at": _days_ago(30),
+            }
+        ],
+    )
+    entry = {"_key": f"{key}-e", "tenant_key": "t_a", "run_key": key, "species_key": species, "quantity": 1}
+    _insert(db, "planting_run_entries", [entry])
+    if history:
+        opened = {"plant_instance_key": key, "phase_key": phase, "phase_name": history, "entered_at": _days_ago(5)}
+        _insert(db, "phase_histories", [{"_key": f"{key}-h0", "exited_at": None, "cycle_number": 1, **opened}])
+        edge = {"_from": f"plant_instances/{key}", "_to": f"phase_histories/{key}-h0"}
+        _insert(db, "phase_history_edge", [edge])
+
+
+def test_a_planting_run_moves_with_its_open_history(db: Any) -> None:
+    _run(db, "r_live", _LETTUCE, "indoor_default.vegetative", history="vegetative")
+    _run(db, "r_adopted", _LETTUCE, "indoor_default.vegetative")
+    _run(db, "r_done", _LETTUCE, "indoor_default.vegetative", status="completed", history="vegetative")
+    _run(db, "r_in_place", _SPINACH, "annual_harvest.ripening", history="ripening")
+    _run(db, "r_bolting", _SPINACH, "gp.bolting", history="bolting")
+    before = _dump(db)
+    details = migration.up(db).details
+    after = _dump(db)
+
+    runs = after["planting_runs"]
+    for run in ("r_live", "r_adopted", "r_done"):
+        assert _entry_name(db, runs[run]["current_phase_key"]) == ("annual_harvest", "vegetative")
+    old, new = _history(db, "r_live")
+    assert old["exited_at"] == new["entered_at"] == runs["r_live"]["current_phase_started_at"]
+    assert (new["phase_key"], new["exited_at"]) == (runs["r_live"]["current_phase_key"], None)
+    assert _history(db, "r_adopted") == []
+    assert _history(db, "r_done") == [before["phase_histories"]["r_done-h0"]]
+    for run in ("r_in_place", "r_bolting"):
+        assert runs[run] == before["planting_runs"][run]
+    assert (details["runs_moved"], details["ended_runs_rewritten"]) == (2, 1)
+    assert details["runs_left"] == {"count": 1, "listed": ["r_bolting"]}
+    assert migration.up(db).changed == 0
+
+
+def test_elapsed_days_never_place_a_plant_on_the_off_path_entry(db: Any) -> None:
+    # The linear path ends after 95 days; the off-path entry behind it would be the next one by order.
+    flowering = [{"name": "flowering", "entered": 10}]
+    _plant(db, "day_100", _LETTUCE, "indoor_default.flowering", planted=100, history=flowering)
+    before = _current(db, "day_100")
+    report = migration.up(db)
+    assert _current(db, "day_100") == before
+    assert "day_100" in report.details["left"]["listed"]
+
+
+@pytest.mark.parametrize("change", ["ended", "moved"])
+def test_a_plant_that_changed_between_plan_and_move_is_not_written(
+    db: Any, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    bind = PrematureBoltingMigration._bind
+    written: dict[str, Any] = {}
+
+    def _bind_after_the_user(self: Any, *args: Any, **kwargs: Any) -> Any:
+        if change == "ended":
+            db.collection("plant_instances").update({"_key": "same_name", "removed_on": date.today().isoformat()})
+            closed = {"exited_at": _days_ago(0), "transition_reason": "terminated"}
+            db.collection("phase_histories").update({"_key": "same_name-h1", **closed})
+        else:
+            changed = {"_key": "same_name", "current_phase_key": "indoor_default.flowering"}
+            db.collection("plant_instances").update(changed)
+        written.update(plant=_current(db, "same_name"), history=_history(db, "same_name"))
+        return bind(self, *args, **kwargs)
+
+    monkeypatch.setattr(PrematureBoltingMigration, "_bind", _bind_after_the_user)
+    report = migration.up(db)
+    assert report.details["plants_changed_since_scan"] == 1
+    assert _current(db, "same_name") == written["plant"]
+    assert _history(db, "same_name") == written["history"]
+
+
+def test_an_entry_opened_between_plan_and_move_is_the_one_that_is_closed(
+    db: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bind = PrematureBoltingMigration._bind
+
+    def _bind_after_the_user(self: Any, *args: Any, **kwargs: Any) -> Any:
+        db.collection("phase_histories").update({"_key": "same_name-h1", "exited_at": _days_ago(1)})
+        doc = {**db.collection("phase_histories").get("same_name-h1"), "_key": "late", "exited_at": None}
+        doc["entered_at"] = _days_ago(1)
+        _insert(db, "phase_histories", [{k: v for k, v in doc.items() if k not in ("_id", "_rev")}])
+        edge = {"_from": "plant_instances/same_name", "_to": "phase_histories/late"}
+        _insert(db, "phase_history_edge", [edge])
+        return bind(self, *args, **kwargs)
+
+    monkeypatch.setattr(PrematureBoltingMigration, "_bind", _bind_after_the_user)
+    migration.up(db)
+    history = {h["_key"]: h for h in _history(db, "same_name")}
+    assert history["same_name-h1"]["exited_at"] == _days_ago(1)
+    assert len([h for h in history.values() if h["exited_at"] is None]) == 1
+
+
+def test_the_report_names_each_rebound_species_with_its_previous_binding(db: Any) -> None:
+    db.aql.execute(
+        "FOR e IN has_phase_sequence FILTER e._from == 'species/sp_lettuce' "
+        "UPDATE e WITH {bound_by: 'resolver'} IN has_phase_sequence"
+    )
+    rebound = {row["species_key"]: row for row in migration.up(db).details["rebound"]}
+    assert set(rebound) == set(_NAMES)
+    assert rebound[_LETTUCE] == {
+        "species_key": _LETTUCE,
+        "species": "lactuca sativa",
+        "previous": [{"key": "indoor_default", "name": "indoor_default", "bound_by": "resolver"}],
+        "sequence": "annual_harvest",
+    }
+    assert [row["name"] for row in rebound[_SPINACH]["previous"]] == ["annual_harvest", "indoor_default"]
+
+
+def test_a_stale_lifecycle_field_is_repaired_although_the_binding_is_right(db: Any) -> None:
+    migration.up(db)
+    db.collection("lifecycle_configs").update({"_key": "lc_spinach", "phase_sequence_key": "indoor_default"})
+    report = migration.up(db)
+    assert (report.details["species_rebound"], report.details["lifecycle_configs_aligned"]) == (0, 1)
+    assert db.collection("lifecycle_configs").get("lc_spinach")["phase_sequence_key"] == "annual_harvest"
+
+
+def test_without_an_off_path_entry_a_bolted_plant_stays_where_it_is(db: Any) -> None:
+    # An installation that gave the sequence a bolting step of its own: it is present, but on the linear path.
+    _insert(db, "phase_definitions", [{"_key": "d_bolting", "name": "bolting", "typical_duration_days": 14}])
+    own = {"phase_sequence_key": "annual_harvest", "phase_definition_key": "d_bolting", "sequence_order": 9}
+    _insert(db, "phase_sequence_entries", [{"_key": "own_bolting", **own}])
+    before = _current(db, "bolted")
+    report = migration.up(db)
+    assert _current(db, "bolted") == before
+    assert "bolted" in report.details["left"]["listed"]
+
+
+def test_a_plant_without_a_phase_is_counted_and_not_touched(db: Any) -> None:
+    _plant(db, "no_phase", _LETTUCE, "")
+    before = _current(db, "no_phase")
+    assert migration.up(db).details["plants_without_phase"] == 1
+    assert _current(db, "no_phase") == before
 
 
 def test_an_empty_installation_gets_nothing(db: Any) -> None:

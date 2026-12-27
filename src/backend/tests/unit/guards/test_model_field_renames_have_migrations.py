@@ -153,6 +153,8 @@ _UNCALLED_OIDC_REQUEST_DTO = _NoStoredDocuments(
 #: can be affected, and "I don't think anyone used it" is not evidence.
 _CLASSIFIED: dict[tuple[str, str, str], _MigratedBy | _NoStoredDocuments] = {
     ("substrate.py", "Substrate", "cec_meq_per_100g"): _MigratedBy("0051"),
+    # #3152 (F-35) — premature bolting is marked on the history entry only; v0116 removes the rules that carried it.
+    ("phase.py", "PhaseTransitionRule", "is_premature"): _MigratedBy("0116"),
     # #2123 (MT-027) — the bool became the ``status`` lifecycle state; ``is_active`` is a derived property now.
     ("tenant.py", "Tenant", "is_active"): _MigratedBy("0085"),
     # #2107 (MT-010) — never written; the site is the owner. v0087 unsets the stored "".
