@@ -223,6 +223,8 @@ class PlantInstanceDetailExt(BasePage):
     #: :meth:`open_target_phase_select`, which resolves the combobox.
     TARGET_PHASE_SELECT = (By.CSS_SELECTOR, "[data-testid='target-phase-select']")
     TARGET_PHASE_SELECT_TESTID = "target-phase-select"
+    #: Shown until the phases are known; the form (or the off-path hint) replaces it.
+    TARGET_PHASES_LOADING = (By.CSS_SELECTOR, "[data-testid='target-phases-loading']")
     TRANSITION_REASON = (By.CSS_SELECTOR, "[data-testid='transition-reason'] input")
     TRANSITION_CANCEL = (By.CSS_SELECTOR, "[data-testid='transition-cancel']")
     TRANSITION_CONFIRM = (By.CSS_SELECTOR, "[data-testid='transition-confirm']")
@@ -383,6 +385,7 @@ class PlantInstanceDetailExt(BasePage):
         """Click the 'Phasenübergang' button and wait for the dialog to open."""
         self.click_header_action("transition-button")
         self.wait_for_element_visible(self.TRANSITION_DIALOG)
+        self.wait_for_element_hidden(self.TARGET_PHASES_LOADING)
 
     def is_transition_dialog_open(self) -> bool:
         # Stale-safe: an element unmounting mid fade-out is by definition gone.
@@ -493,12 +496,18 @@ class PlantInstanceDetailExt(BasePage):
         sequence order, so callers can drive a plant forward (later index)
         or backward (earlier index) without hard-coding species-specific
         phase names.
+
+        Phases of the linear path only: a plant of a species that can bolt
+        prematurely is also offered that change, listed last, and it is not the
+        final phase of the lifecycle (see :meth:`get_premature_bolting_key`).
         """
         # open_select_by_testid waits for the dropdown to actually open and
         # raises when it does not -- so no silent ``except: pass`` around the
         # option wait, and no empty option list reported as "no phases".
         self.open_target_phase_select()
-        options = self.driver.find_elements(By.CSS_SELECTOR, "li[role='option']")
+        options = self.driver.find_elements(
+            By.CSS_SELECTOR, "li[role='option']:not([data-testid='target-phase-premature-bolting'])"
+        )
         keys = [o.get_attribute("data-value") or "" for o in options]
         self.close_mui_dropdown()
         return [k for k in keys if k]

@@ -1213,7 +1213,11 @@ class TestCoreLifecycleJourneyPhaseTransitions:
             species_query="Lactuca sativa",
         )
         plant_detail.open(key)
+        # Not a detail of the arrangement: only a phase the species declares offers premature bolting.
         start_phase = plant_detail.get_current_phase()
+        assert start_phase in ("Reife", "Ripening"), (
+            f"TC-REQ-003-J049 FAIL: Expected the plant to start in ripening, got '{start_phase}'"
+        )
 
         plant_detail.initiate_phase_transition()
         bolting_key = plant_detail.get_premature_bolting_key()
@@ -1223,8 +1227,8 @@ class TestCoreLifecycleJourneyPhaseTransitions:
 
         plant_detail.open(key)
         bolted_phase = plant_detail.get_current_phase()
-        assert bolted_phase and bolted_phase != start_phase, (
-            f"TC-REQ-003-J049 FAIL: Expected the phase to leave '{start_phase}', got '{bolted_phase}'"
+        assert bolted_phase in ("Schossen", "Bolting"), (
+            f"TC-REQ-003-J049 FAIL: Expected the phase 'Schossen', got '{bolted_phase}'"
         )
 
         plant_detail.initiate_phase_transition()
