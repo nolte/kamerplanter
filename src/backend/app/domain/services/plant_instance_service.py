@@ -1389,10 +1389,9 @@ class PlantInstanceService:
         if self._phase_seq_repo:
             seq = self._phase_seq_repo.get_sequence_by_species(species_key)
             if seq:
-                entries = self._phase_seq_repo.get_entries_for_sequence(seq.key or "")
+                entries = linear_path(self._phase_seq_repo.get_entries_for_sequence(seq.key or ""))
                 if entries:
-                    first = min(entries, key=lambda e: e.sequence_order)
-                    return first.key
+                    return entries[0].key
 
         # Fallback to LifecycleConfig
         if self._phase_repo:
@@ -1413,11 +1412,14 @@ class PlantInstanceService:
         fallback. An empty set means the species has no configured phases — in which
         case a supplied phase cannot be validated and is left untouched (no phase set
         to reject against, so creation must not be blocked).
+
+        An entry off the linear path is no start phase: premature bolting is a change out of a phase the plant stood
+        in (REQ-003 E6), and a plant created there would have neither that phase nor the mark in its history.
         """
         if self._phase_seq_repo:
             seq = self._phase_seq_repo.get_sequence_by_species(species_key)
             if seq:
-                entries = self._phase_seq_repo.get_entries_for_sequence(seq.key or "")
+                entries = linear_path(self._phase_seq_repo.get_entries_for_sequence(seq.key or ""))
                 if entries:
                     return {entry.key for entry in entries if entry.key}
 

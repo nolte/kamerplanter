@@ -91,6 +91,26 @@ def test_it_does_not_count_as_the_last_phase(repo: SeededSequenceRepo) -> None:
     assert not service._is_last_phase("annual_harvest", repo.entry("annual_harvest", "bolting").key)
 
 
+@pytest.mark.parametrize("sequence", BOLTING_SEQUENCES)
+def test_no_plant_starts_in_it(repo: SeededSequenceRepo, sequence: str) -> None:
+    service = PlantInstanceService.__new__(PlantInstanceService)
+    service._phase_seq_repo = repo  # type: ignore[assignment]
+    service._phase_repo = None
+    run_service = PlantingRunService.__new__(PlantingRunService)
+    run_service._phase_seq_repo = repo  # type: ignore[assignment]
+    linear = linear_path(repo.get_entries_for_sequence(repo.by_name(sequence).key or ""))
+    assert service._valid_phase_keys(sequence) == {entry.key for entry in linear}
+    assert repo.entry(sequence, "bolting").key not in service._valid_phase_keys(sequence)
+    # Not even where it is the lowest entry: the order of an off-path entry says nothing.
+    bolting = repo.entry(sequence, "bolting")
+    for entry in linear:
+        repo.entries[entry.key] = entry.model_copy(update={"sequence_order": entry.sequence_order + 1})
+    repo.entries[bolting.key] = bolting.model_copy(update={"sequence_order": 0})
+    germination = repo.entry(sequence, "germination").key
+    assert service._resolve_initial_phase_key(sequence) == germination
+    assert run_service._resolve_initial_phase(sequence) == (germination, "germination")
+
+
 def test_the_run_timeline_projects_no_bolting(repo: SeededSequenceRepo) -> None:
     service = PlantingRunService.__new__(PlantingRunService)
     service._phase_seq_repo = repo  # type: ignore[assignment]

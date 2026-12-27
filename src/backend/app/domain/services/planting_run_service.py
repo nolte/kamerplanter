@@ -113,9 +113,9 @@ class PlantingRunService:
         if self._phase_seq_repo:
             seq = self._phase_seq_repo.get_sequence_by_species(species_key)
             if seq:
-                entries = self._phase_seq_repo.get_entries_for_sequence(seq.key or "")
+                entries = linear_path(self._phase_seq_repo.get_entries_for_sequence(seq.key or ""))
                 if entries:
-                    first = min(entries, key=lambda e: e.sequence_order)
+                    first = entries[0]
                     defn = self._phase_seq_repo.get_definition_by_key(first.phase_definition_key)
                     name = defn.name if defn else ""
                     return first.key or "", name
@@ -140,9 +140,7 @@ class PlantingRunService:
         if self._phase_seq_repo:
             seq = self._phase_seq_repo.get_sequence_by_species(species_key)
             if seq:
-                entries = sorted(
-                    self._phase_seq_repo.get_entries_for_sequence(seq.key or ""), key=lambda e: e.sequence_order
-                )
+                entries = linear_path(self._phase_seq_repo.get_entries_for_sequence(seq.key or ""))
                 if entries:
                     definitions = [self._phase_seq_repo.get_definition_by_key(e.phase_definition_key) for e in entries]
                     names = [d.name if d else "" for d in definitions]

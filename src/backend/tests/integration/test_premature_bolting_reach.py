@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from app.api.v1.phases.router import router as phases_router
 from app.api.v1.plant_instances.tenant_router import router as plants_router
@@ -89,9 +90,9 @@ def _entry_key(db: Any, species: str, phase: str) -> str:
     return str(key)
 
 
-def _plant(client: TestClient, db: Any, species: str, phase: str) -> str:
+def _create(client: TestClient, db: Any, species: str, phase: str) -> Response:
     species_key = next(iter(db.collection("species").find({"scientific_name": species})))["_key"]
-    response = client.post(
+    return client.post(
         f"/api/v1/t/{_SLUG}/plant-instances",
         json={
             "instance_id": f"{species}-{phase}".replace(" ", "-").upper()[:40],
@@ -100,6 +101,10 @@ def _plant(client: TestClient, db: Any, species: str, phase: str) -> str:
             "current_phase_key": _entry_key(db, species, phase),
         },
     )
+
+
+def _plant(client: TestClient, db: Any, species: str, phase: str) -> str:
+    response = _create(client, db, species, phase)
     assert response.status_code == 201, response.text
     key: str = response.json()["key"]
     return key
@@ -155,6 +160,12 @@ def test_outside_the_declaration_the_change_is_accepted_and_suggests_nothing(
     _bolt(client, db, plant, species)
     assert _open_entry(db, plant)["is_premature"] is False
     assert _suggested(client, plant) is None
+
+
+def test_a_new_plant_cannot_start_in_bolting(client: TestClient, db: Any) -> None:
+    response = _create(client, db, "Lactuca sativa", "bolting")
+    assert response.status_code == 422, response.text
+    assert response.json()["details"][0]["code"] == "PHASE_NOT_IN_SEQUENCE"
 
 
 def test_a_fresh_installation_declares_exactly_the_thirteen_species(db: Any) -> None:
