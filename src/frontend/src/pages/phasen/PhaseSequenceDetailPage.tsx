@@ -653,6 +653,14 @@ export default function PhaseSequenceDetailPage() {
                           variant="outlined"
                         />
                       )}
+                      {entry.is_off_path && (
+                        <Chip
+                          label={t('pages.phaseSequences.isOffPath')}
+                          size="small"
+                          variant="outlined"
+                          data-testid={`off-path-chip-${entry.key}`}
+                        />
+                      )}
                     </Box>
                   </TableCell>
                   <TableCell>

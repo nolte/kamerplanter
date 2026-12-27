@@ -10,7 +10,7 @@ import type {
   PhaseHistoryEntry,
   PhaseTimelineEntry,
 } from '@/api/types';
-import { growthPhaseFromEntry } from '@/utils/phaseSequenceMapper';
+import { growthPhaseFromEntry, linearPath } from '@/utils/phaseSequenceMapper';
 import PhaseKamiTimeline from '@/pages/durchlaeufe/PhaseKamiTimeline';
 import { captureHandledError } from '@/observability/errorTracking';
 import OptionsLoadError from '@/components/common/OptionsLoadError';
@@ -25,14 +25,19 @@ interface Props {
 
 function buildTimeline(
   growthPhases: GrowthPhase[],
+  offPathPhases: GrowthPhase[],
   history: PhaseHistoryEntry[],
-  _plant: PlantInstance,
+  plant: PlantInstance,
 ): PhaseTimelineEntry[] {
-  const sorted = [...growthPhases].sort((a, b) => a.sequence_order - b.sequence_order);
   const historyByPhase: Record<string, PhaseHistoryEntry> = {};
   for (const h of history) {
     historyByPhase[h.phase_name] = h;
   }
+  const linear = [...growthPhases].sort((a, b) => a.sequence_order - b.sequence_order);
+  // REQ-003 E6: an off-path phase is no step of the path. It shows only for a plant that stands
+  // in it, after the phases that plant went through, and nothing is projected beyond it.
+  const offPath = offPathPhases.find((p) => p.key === plant.current_phase_key);
+  const sorted = offPath ? [...linear.filter((p) => historyByPhase[p.name]), offPath] : linear;
 
   const entries: PhaseTimelineEntry[] = [];
   let lastEnd: string | null = null;
@@ -112,6 +117,7 @@ export default function PlantPhaseTimeline({
   onLifecycleLoaded,
 }: Props) {
   const [growthPhases, setGrowthPhases] = useState<GrowthPhase[]>([]);
+  const [offPathPhases, setOffPathPhases] = useState<GrowthPhase[]>([]);
   const [loading, setLoading] = useState(true);
   // A failed read is shown with a retry; only a 404 (species without lifecycle) means
   // "no timeline" (#3037).
@@ -159,13 +165,14 @@ export default function PlantPhaseTimeline({
             updated_at: sequence.updated_at,
           };
           onLifecycleLoaded?.(lcCompat);
-          const mapped = sequence.entries.map(growthPhaseFromEntry);
-          setGrowthPhases(mapped);
+          setGrowthPhases(linearPath(sequence.entries).map(growthPhaseFromEntry));
+          setOffPathPhases(sequence.entries.filter((e) => e.is_off_path).map(growthPhaseFromEntry));
           setLoading(false);
           return;
         }
 
         // Fallback: legacy LifecycleConfig + GrowthPhases path
+        setOffPathPhases([]);
         phasesApi
           .getLifecycleConfig(plant.species_key)
           .then((lc) => {
@@ -184,8 +191,9 @@ export default function PlantPhaseTimeline({
   }, [plant.species_key, onLifecycleLoaded, attempt]);
 
   const timeline = useMemo(
-    () => (growthPhases.length > 0 ? buildTimeline(growthPhases, history, plant) : []),
-    [growthPhases, history, plant],
+    () =>
+      growthPhases.length > 0 ? buildTimeline(growthPhases, offPathPhases, history, plant) : [],
+    [growthPhases, offPathPhases, history, plant],
   );
 
   if (loading) {

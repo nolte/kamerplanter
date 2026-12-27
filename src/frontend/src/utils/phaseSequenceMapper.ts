@@ -23,3 +23,13 @@ export function growthPhaseFromEntry(entry: PhaseSequenceEntry): GrowthPhase {
     updated_at: entry.updated_at,
   };
 }
+
+/**
+ * The entries a plant runs through one after the other, in order. An entry off the linear
+ * path (premature bolting, REQ-003 E6) is no step of it. Client counterpart of the backend's `linear_path`.
+ */
+export function linearPath(entries: PhaseSequenceEntry[]): PhaseSequenceEntry[] {
+  return entries
+    .filter((entry) => !entry.is_off_path)
+    .sort((a, b) => a.sequence_order - b.sequence_order);
+}

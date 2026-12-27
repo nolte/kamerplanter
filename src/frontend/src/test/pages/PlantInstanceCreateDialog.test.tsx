@@ -627,6 +627,46 @@ describe('PlantInstanceCreateDialog', () => {
       expect(payloads[0].current_phase_key).toBe('seq-entry-germination');
     });
 
+    it('duplicates a bolted plant into the first phase, since none can start off the path (REQ-003 E6)', async () => {
+      const payloads: Array<{ current_phase_key: string | null }> = [];
+      const sequence = phaseSequenceWithEntries();
+      server.use(
+        http.get('/api/v1/species/:key/phase-sequence', () =>
+          HttpResponse.json({
+            ...sequence,
+            entries: [...sequence.entries, { ...sequence.entries[0], key: 'seq-entry-bolting', sequence_order: 9, is_off_path: true }],
+          }),
+        ),
+        http.post('/api/v1/t/:tenant/plant-instances', async ({ request }) => {
+          const body = (await request.json()) as { current_phase_key: string | null };
+          payloads.push({ current_phase_key: body.current_phase_key });
+          return HttpResponse.json({ key: 'plant-new', ...body }, { status: 201 });
+        }),
+      );
+      const user = userEvent.setup();
+      renderWithProviders(
+        <PlantInstanceCreateDialog
+          open
+          onClose={() => {}}
+          onCreated={() => {}}
+          duplicateFrom={{
+            species_key: 'sp-1',
+            cultivar_key: null,
+            plant_name: 'Bolted',
+            substrate_key: null,
+            substrate_type_override: null,
+            current_phase_key: 'seq-entry-bolting',
+            slot_key: null,
+          }}
+        />,
+      );
+      await waitForPhaseOptions();
+      await user.click(screen.getByTestId('form-submit-button'));
+
+      await waitFor(() => expect(payloads).toHaveLength(1));
+      expect(payloads[0].current_phase_key).toBe('seq-entry-germination');
+    });
+
     it('labels the PhaseSequence phases with the German catalogue name in the German UI (#2889)', async () => {
       server.use(
         http.get('/api/v1/species/:key/phase-sequence', () =>

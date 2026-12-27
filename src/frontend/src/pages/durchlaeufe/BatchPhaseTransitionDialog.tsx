@@ -18,7 +18,7 @@ import { useNotification } from '@/hooks/useNotification';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import RequiresConnectivity from '@/components/common/RequiresConnectivity';
 import { useApiError } from '@/hooks/useApiError';
-import { growthPhaseFromEntry } from '@/utils/phaseSequenceMapper';
+import { growthPhaseFromEntry, linearPath } from '@/utils/phaseSequenceMapper';
 import type {
   PlantingRunEntry,
   PlantInRun,
@@ -100,8 +100,12 @@ export default function BatchPhaseTransitionDialog({
       })
       .then((sequence) => {
         if (sequence && sequence.entries.length > 0) {
-          const mapped = sequence.entries.map(growthPhaseFromEntry);
-          setPhases(filterAfterDominant(mapped));
+          // Premature bolting is a change of the single plant, and nothing follows it (REQ-003 E6).
+          const isBolted = sequence.entries.some(
+            (e) => e.is_off_path && e.phase_definition?.name === dominantPhase,
+          );
+          const mapped = linearPath(sequence.entries).map(growthPhaseFromEntry);
+          setPhases(isBolted ? [] : filterAfterDominant(mapped));
           setLoadingPhases(false);
           return;
         }

@@ -50,6 +50,7 @@ const KAMI_PHASE_IMAGES: Record<string, string> = {
   growth_bloom: kamiFlowering,
   bud_formation: kamiFlowering,
   bract_coloring: kamiFlowering,
+  bolting: kamiFlowering,
   autumn_ripening: kamiRipening,
   cool_rest: kamiDormancy,
   rest: kamiDormancy,

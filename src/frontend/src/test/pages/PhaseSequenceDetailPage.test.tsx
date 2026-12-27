@@ -150,6 +150,18 @@ describe('PhaseSequenceDetailPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('marks only the off-path entry as off the linear path (REQ-003 E6)', async () => {
+    useSequence(
+      makeSequence({
+        entries: [makeEntry({ key: 'e1' }), makeEntry({ key: 'e2', sequence_order: 2, is_off_path: true })],
+      }),
+    );
+    renderAsAdmin(<PhaseSequenceDetailPage />, { route: '/phasen/ablaeufe/seq-1' });
+
+    expect(await screen.findByTestId('off-path-chip-e2')).toHaveTextContent('Außerhalb des linearen Pfads');
+    expect(screen.queryByTestId('off-path-chip-e1')).toBeNull();
+  });
+
   it('renders the empty-entries placeholder', async () => {
     useSequence(makeSequence({ entries: [] }));
     renderAsAdmin(<PhaseSequenceDetailPage />, {

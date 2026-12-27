@@ -53,6 +53,7 @@ import { captureHandledError } from '@/observability/errorTracking';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
 import { isApiError } from '@/api/errors';
 import { toLocalIsoDate } from '@/utils/calendarDay';
+import { linearPath } from '@/utils/phaseSequenceMapper';
 
 /** REQ-025 / #2174 — the consent the "use as reference" switch grants. */
 const REFERENCE_CONSENT_PURPOSE = 'reference_contribution';
@@ -349,14 +350,13 @@ export default function PlantInstanceCreateDialog({
       .getSpeciesPhaseSequence(forSpeciesKey)
       .then(async (seq): Promise<PhaseOptionSource[]> => {
         if (seq && seq.entries.length > 0) {
-          return [...seq.entries]
-            .sort((a, b) => a.sequence_order - b.sequence_order)
-            .map((entry) => ({
-              key: entry.key,
-              displayName: entry.phase_definition?.display_name || null,
-              displayNameDe: entry.phase_definition?.display_name_de || null,
-              name: entry.phase_definition?.name ?? entry.key,
-            }));
+          // A plant cannot start off the linear path (premature bolting, REQ-003 E6): the backend answers 422.
+          return linearPath(seq.entries).map((entry) => ({
+            key: entry.key,
+            displayName: entry.phase_definition?.display_name || null,
+            displayNameDe: entry.phase_definition?.display_name_de || null,
+            name: entry.phase_definition?.name ?? entry.key,
+          }));
         }
         // No PhaseSequence → fall back to the LifecycleConfig growth phases
         // (unchanged behaviour for LifecycleConfig-only species).
@@ -373,9 +373,11 @@ export default function PlantInstanceCreateDialog({
       .then((sources) => {
         if (!ticket.isCurrent()) return;
         setPhaseOptionSources(sources);
-        // Auto-select the first phase only when the caller did not carry one over
-        // (the duplicate path preserves its explicit `current_phase_key`).
-        if (!keepCarriedPhase && sources.length > 0) {
+        // Auto-select the first phase unless the caller carried one over (the duplicate path
+        // preserves its explicit `current_phase_key`). A carried phase no plant can start in,
+        // such as the bolting phase of the original, is not among the sources and gives way too.
+        const carried = keepCarriedPhase ? getValues('current_phase_key') : null;
+        if (sources.length > 0 && !sources.some((source) => source.key === carried)) {
           setValue('current_phase_key', sources[0].key);
         }
         setInitialLoadDone(true);
@@ -393,7 +395,7 @@ export default function PlantInstanceCreateDialog({
         captureHandledError(err, { source: 'PlantInstanceCreateDialog.phaseSources' });
         setPhaseSourcesLoadError(true);
       });
-  }, [beginPhaseSourcesLoad, setValue]);
+  }, [beginPhaseSourcesLoad, getValues, setValue]);
 
   useEffect(() => {
     if (!speciesKey) {

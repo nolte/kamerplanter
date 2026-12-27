@@ -147,6 +147,34 @@ describe('PlantPhaseTimeline', () => {
     });
   });
 
+  describe('off-path bolting (REQ-003 E6)', () => {
+    const boltable = {
+      ...fullSequence,
+      entries: [...fullSequence.entries, { ...sequenceEntry('bolting', 4), is_off_path: true }],
+    };
+
+    it('is no step of the path for a plant that has not bolted', async () => {
+      server.use(http.get(seqUrl, () => HttpResponse.json(boltable)));
+      renderWithProviders(<PlantPhaseTimeline plant={plant} history={history} />);
+
+      await screen.findByRole('list');
+      expect(screen.getAllByRole('listitem')).toHaveLength(3);
+      expect(screen.queryByText('Schossen')).toBeNull();
+    });
+
+    it('follows the phases a bolted plant went through, with nothing projected beyond', async () => {
+      server.use(http.get(seqUrl, () => HttpResponse.json(boltable)));
+      const bolted = { ...plant, current_phase_key: 'entry-bolting' } as PlantInstance;
+      const boltedHistory = [history[0], { ...history[1], key: 'h-3', phase_name: 'bolting' }];
+      renderWithProviders(<PlantPhaseTimeline plant={bolted} history={boltedHistory} />);
+
+      await screen.findByRole('list');
+      const items = screen.getAllByRole('listitem');
+      expect(items).toHaveLength(2);
+      expect(items[1]).toHaveTextContent('Schossen');
+    });
+  });
+
   it('shows a loading spinner before the sequence resolves', async () => {
     server.use(http.get(seqUrl, () => HttpResponse.json(fullSequence)));
 
