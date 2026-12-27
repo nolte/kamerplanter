@@ -6,7 +6,14 @@ LABEL org.opencontainers.image.title="kamerplanter-vectordb" \
       org.opencontainers.image.vendor="Kamerplanter" \
       org.opencontainers.image.licenses="MIT"
 
-# Install pgvector extension from source — build tools are purged after install
+# Install pgvector extension from source — build tools are purged after install.
+#
+# OPTFLAGS="" is load-bearing (v0.6.0 incident, 2026-12-26). pgvector's Makefile
+# defaults to `-march=native`, which compiles for the CPU of the machine that
+# builds the image. Built on a CI runner with AVX-512 and run on a node without
+# it, every HNSW index build ends the backend with "signal 4: Illegal
+# instruction"; PostgreSQL then restarts and the inference service never gets
+# past its schema migration. The empty value is pgvector's own portable build.
 # hadolint ignore=DL3003,DL3008,SC2086
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
@@ -16,8 +23,8 @@ RUN apt-get update && \
         ca-certificates && \
     git clone --branch v0.8.7 https://github.com/pgvector/pgvector.git /tmp/pgvector && \
     cd /tmp/pgvector && \
-    make && \
-    make install && \
+    make OPTFLAGS="" && \
+    make OPTFLAGS="" install && \
     apt-get purge -y build-essential postgresql-server-dev-${PG_MAJOR} git && \
     apt-get autoremove -y && \
     rm -rf /tmp/pgvector /var/lib/apt/lists/*

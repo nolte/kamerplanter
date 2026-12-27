@@ -369,10 +369,18 @@ branches:
 # `repository-settings/app`, the same mechanism the `develop` block above relied
 # on while the commons still declared a branch entry. So this block ADDS to the commons' 28 labels; it does not replace them.
 # Measured before writing it, not assumed: the live label set was the commons
-# set plus `deployment` and `release-lag`, both of which exist only because a
+# set plus `deployment` and `release-lag`, both of which existed only because a
 # `issues.create({labels: […]})` call in a workflow created them as a side
-# effect. Those two stay undeclared on purpose — this block is not the place to
-# retro-fit them, and doing so silently would change their colour.
+# effect.
+#
+# Every label a workflow sets on an issue is declared below since #3298.
+# Undeclared, the App deleted `deployment` and `release-lag` on every push that
+# touched this file, which also took them off the open release-lag alert;
+# `release-lag.yml` finds its alert by that label, found none on its next run
+# and opened a second issue (five times: #1740, #1833, #2047, #3075, #3298).
+# The other alert workflows find their issue the same way, so their labels are
+# declared with it. Labels that existed keep the colour the API gave them.
+# Held by src/backend/tests/unit/guards/test_settings_labels_fit_api.py.
 #
 # The App syncs from the DEFAULT branch, so this label appears only once this
 # change is on `develop`. Verify with:
@@ -389,3 +397,30 @@ labels:
   - name: security-scan
     color: "#b60205"
     description: "Triage marker: scanned pre-merge, or wants to be. Triggers nothing."
+  - name: release-lag
+    color: "#ededed"
+    description: "Dedup anchor of the release-lag alert issue (release-lag.yml). Do not remove."
+  - name: renovate-health
+    color: "#ededed"
+    description: "Dedup anchor of the Renovate health alert (renovate-health.yml). Do not remove."
+  - name: stale-image-upstream
+    color: "#ededed"
+    description: "Dedup anchor of the stale-image alert (renovate-health.yml). Do not remove."
+  - name: release-assets-incomplete
+    color: "#ededed"
+    description: "Dedup anchor of the release-assets alert (release-assets-complete.yml). Do not remove."
+  - name: delivery-run-failed
+    color: "#ededed"
+    description: "Dedup anchor of the delivery-run alert (delivery-run-alert.yml). Do not remove."
+  - name: zap
+    color: "#ededed"
+    description: "Dedup anchor of the ZAP post-merge finding issues (security-zap-postmerge.yml). Do not remove."
+  - name: nuclei
+    color: "#ededed"
+    description: "Set on Nuclei nightly finding issues (security-nuclei-nightly.yml)."
+  - name: severity-high
+    color: "#ededed"
+    description: "Set on Nuclei nightly finding issues of high severity."
+  - name: deployment
+    color: "#ededed"
+    description: "Concerns what is delivered to the running instance."

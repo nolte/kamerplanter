@@ -150,7 +150,11 @@ _VERSION_FILENAME_RE = re.compile(r"^v(?P<number>\d{4})_[a-z0-9_]+$")
 #: carries v0001 … v0114. Measured before raising: `git diff v0.5.0 origin/develop --
 #: src/backend/app/migrations/versions/` is empty, so the rows below record the same
 #: class source the tag shipped.
-_PINNED_THROUGH = "0114"
+#: Raised 0114 → 0115 on 2026-12-26 for release v0.6.0 (published 2026-12-26), whose tree
+#: carries v0001 … v0115. Measured before raising: `git diff v0.6.0 origin/develop --
+#: src/backend/app/migrations/versions/` is empty, so the row below records the same
+#: class source the tag shipped.
+_PINNED_THROUGH = "0115"
 
 #: A RATCHET over the size of the table below, independent of `_PINNED_THROUGH`.
 #: Set equality against the directory (`test_pins_cover_exactly_the_shipped_versions`)
@@ -159,8 +163,9 @@ _PINNED_THROUGH = "0114"
 #: shrinks with it. This floor is the one statement that does not: it can only ever
 #: be raised. 54 = the number of version modules on `develop` on 2026-09-19;
 #: 92 = the number release v0.4.2 shipped (raised 2026-10-15); 114 = the number release
-#: v0.5.0 shipped (raised 2026-11-22).
-_PINNED_COUNT_FLOOR = 114
+#: v0.5.0 shipped (raised 2026-11-22); 115 = the number release v0.6.0 shipped (raised
+#: 2026-12-26).
+_PINNED_COUNT_FLOOR = 115
 
 #: ``sha256(inspect.getsource(<migration class>))`` per shipped version — the exact
 #: expression ``Migration.checksum()`` computes and the runner compares.
@@ -288,6 +293,8 @@ _PINNED_CLASS_CHECKSUMS: dict[str, str] = {
     "0112": "6326996c6bc1addf13d5b627b8f370eb09407511de8cd401a625d2ddd7a7e8ae",
     "0113": "d2abf15265264d6b26e4c7f879cd0f2c9f1e1ae37fdcc45d96b76d67b44de076",
     "0114": "45e6f05d24c7871bac47be09b6351b91ad9524a1e2acf2975648baf308741c76",
+    # v0115 shipped in v0.6.0; row added 2026-12-26 (see _PINNED_THROUGH).
+    "0115": "8ca758b772574fe536b51cb6138863f0277c1bad397c3600b79c47c3881f85d0",
 }
 
 
