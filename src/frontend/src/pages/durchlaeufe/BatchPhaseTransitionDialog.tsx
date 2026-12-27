@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import Dialog from '@mui/material/Dialog';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -18,14 +18,21 @@ import { useNotification } from '@/hooks/useNotification';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import RequiresConnectivity from '@/components/common/RequiresConnectivity';
 import { useApiError } from '@/hooks/useApiError';
-import { growthPhaseFromEntry, linearPath } from '@/utils/phaseSequenceMapper';
+import { useAsyncOptions } from '@/hooks/useAsyncOptions';
+import OptionsLoadError from '@/components/common/OptionsLoadError';
+import { isApiError } from '@/api/errors';
+import { growthPhaseFromEntry } from '@/utils/phaseSequenceMapper';
 import type {
   PlantingRunEntry,
   PlantInRun,
   GrowthPhase,
   RunTransitionResponse,
 } from '@/api/types';
-import { captureHandledError } from '@/observability/errorTracking';
+
+interface PhaseOption {
+  phase: GrowthPhase;
+  isOffPath: boolean;
+}
 
 interface Props {
   open: boolean;
@@ -49,76 +56,61 @@ export default function BatchPhaseTransitionDialog({
   const { t } = useTranslation();
   const notification = useNotification();
   const { handleError } = useApiError();
-  const [phases, setPhases] = useState<GrowthPhase[]>([]);
   const [targetPhaseKey, setTargetPhaseKey] = useState('');
   const [saving, setSaving] = useState(false);
   // UI-NFR-012 R-020a/R-020e: the server validates every transition of the run's plants.
   const online = useOnlineStatus();
-  const [loadingPhases, setLoadingPhases] = useState(false);
 
   const speciesKeys = useMemo(
     () => [...new Set(entries.map((e) => e.species_key))],
     [entries],
   );
 
-  // Determine dominant current phase
-  const dominantPhase = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const p of plants) {
-      if (!p.detached_at) {
-        counts[p.current_phase] = (counts[p.current_phase] ?? 0) + 1;
-      }
+  const loadPhases = useCallback(async (): Promise<PhaseOption[]> => {
+    if (speciesKeys.length === 0) return [];
+    // The endpoint answers null for a species without a sequence; only then do the legacy phases stand in.
+    const sequence = await phaseSequenceApi.getSpeciesPhaseSequence(speciesKeys[0]);
+    if (sequence && sequence.entries.length > 0) {
+      return sequence.entries.map((entry) => ({
+        phase: growthPhaseFromEntry(entry),
+        isOffPath: entry.is_off_path ?? false,
+      }));
     }
-    let max = 0;
+    try {
+      const lifecycle = await phasesApi.getLifecycleConfig(speciesKeys[0]);
+      const growthPhases = await phasesApi.listGrowthPhases(lifecycle.key);
+      return growthPhases.map((phase) => ({ phase, isOffPath: false }));
+    } catch (err) {
+      // A species without a lifecycle has no phases to offer.
+      if (isApiError(err) && err.statusCode === 404) return [];
+      throw err;
+    }
+  }, [speciesKeys]);
+  const phasesLoad = useAsyncOptions(loadPhases, { enabled: open });
+
+  // The run moves its plants together: the targets follow the phase most of them stand in. A plant
+  // that bolted prematurely left the path on its own and does not count (REQ-003 E6).
+  const { phases, isBolted } = useMemo(() => {
+    const offPathNames = new Set(phasesLoad.options.filter((o) => o.isOffPath).map((o) => o.phase.name));
+    const linear = phasesLoad.options
+      .filter((o) => !o.isOffPath)
+      .map((o) => o.phase)
+      .sort((a, b) => a.sequence_order - b.sequence_order);
+    const linearNames = new Set(linear.map((p) => p.name));
+    const isOff = (p: PlantInRun) => offPathNames.has(p.current_phase) && !linearNames.has(p.current_phase);
+
+    const standing = plants.filter((p) => !p.detached_at && !p.removed_on);
+    const counts = new Map<string, number>();
+    for (const p of standing) {
+      if (!isOff(p)) counts.set(p.current_phase, (counts.get(p.current_phase) ?? 0) + 1);
+    }
     let dominant = '';
-    for (const [phase, count] of Object.entries(counts)) {
-      if (count > max) {
-        max = count;
-        dominant = phase;
-      }
+    for (const [phase, count] of counts) {
+      if (count > (counts.get(dominant) ?? 0)) dominant = phase;
     }
-    return dominant;
-  }, [plants]);
-
-  useEffect(() => {
-    if (!open || speciesKeys.length === 0) return;
-    setLoadingPhases(true);
-
-    const filterAfterDominant = (allPhases: GrowthPhase[]) => {
-      const sorted = allPhases.sort((a, b) => a.sequence_order - b.sequence_order);
-      const currentIdx = sorted.findIndex((p) => p.name === dominantPhase);
-      return currentIdx >= 0 ? sorted.slice(currentIdx + 1) : sorted;
-    };
-
-    // Try PhaseSequence first, fall back to legacy LifecycleConfig + GrowthPhases
-    phaseSequenceApi
-      .getSpeciesPhaseSequence(speciesKeys[0])
-      .catch((err: unknown) => {
-        // The endpoint answers null for 'no sequence'; a failure falls back to the legacy lifecycle path below.
-        captureHandledError(err, { source: 'BatchPhaseTransitionDialog.phaseSequence' });
-        return null;
-      })
-      .then((sequence) => {
-        if (sequence && sequence.entries.length > 0) {
-          // Premature bolting is a change of the single plant, and nothing follows it (REQ-003 E6).
-          const isBolted = sequence.entries.some(
-            (e) => e.is_off_path && e.phase_definition?.name === dominantPhase,
-          );
-          const mapped = linearPath(sequence.entries).map(growthPhaseFromEntry);
-          setPhases(isBolted ? [] : filterAfterDominant(mapped));
-          setLoadingPhases(false);
-          return;
-        }
-
-        // Fallback: legacy path
-        phasesApi
-          .getLifecycleConfig(speciesKeys[0])
-          .then((lc) => phasesApi.listGrowthPhases(lc.key))
-          .then((allPhases) => setPhases(filterAfterDominant(allPhases)))
-          .catch(() => setPhases([]))
-          .finally(() => setLoadingPhases(false));
-      });
-  }, [open, speciesKeys, dominantPhase]);
+    const currentIdx = linear.findIndex((p) => p.name === dominant);
+    return { phases: linear.slice(currentIdx + 1), isBolted: standing.length > 0 && standing.every(isOff) };
+  }, [phasesLoad.options, plants]);
 
   const selectedPhase = phases.find((p) => p.key === targetPhaseKey);
 
@@ -156,8 +148,18 @@ export default function BatchPhaseTransitionDialog({
       aria-labelledby="batch-phase-transition-dialog-title">
       <DialogTitle id="batch-phase-transition-dialog-title">{t('pages.plantingRuns.runTransition')}</DialogTitle>
       <DialogContent>
-        {loadingPhases ? (
+        {phasesLoad.loading || !phasesLoad.settled ? (
           <CircularProgress sx={{ display: 'block', mx: 'auto', my: 2 }} />
+        ) : phasesLoad.error ? (
+          <OptionsLoadError
+            onRetry={phasesLoad.reload}
+            messageKey="pages.phases.targetPhasesLoadFailed"
+            data-testid="batch-target-phases-load-error"
+          />
+        ) : isBolted ? (
+          <Alert severity="info" sx={{ mt: 1 }} data-testid="batch-run-bolted-hint">
+            {t('pages.plantingRuns.runBoltedHint')}
+          </Alert>
         ) : (
           <>
             {speciesKeys.length > 1 && (

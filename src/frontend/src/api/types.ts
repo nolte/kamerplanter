@@ -1144,6 +1144,8 @@ export interface CurrentPhaseResponse {
   cycle_type: CycleType | null;
   cycle_number: number;
   has_harvest_phase: boolean;
+  /** The plant stands off the linear path (premature bolting, REQ-003 E6). */
+  is_off_path?: boolean;
 }
 
 export interface PhaseHistoryEntry {

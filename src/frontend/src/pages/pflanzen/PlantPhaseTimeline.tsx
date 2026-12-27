@@ -137,11 +137,6 @@ export default function PlantPhaseTimeline({
     // Try PhaseSequence first, fall back to LifecycleConfig + GrowthPhases
     phaseSequenceApi
       .getSpeciesPhaseSequence(plant.species_key)
-      .catch((err: unknown) => {
-        // The endpoint answers null for 'no sequence'; a failure falls back to the legacy lifecycle path below.
-        captureHandledError(err, { source: 'PlantPhaseTimeline.phaseSequence' });
-        return null;
-      })
       .then((sequence) => {
         if (sequence && sequence.entries.length > 0) {
           // Map PhaseSequence to LifecycleConfig-compatible object for callback
@@ -187,6 +182,15 @@ export default function PlantPhaseTimeline({
             setLoadError(true);
           })
           .finally(() => setLoading(false));
+      })
+      .catch((err: unknown) => {
+        // The endpoint answers null for 'no sequence'. A failure is no such answer: the legacy growth
+        // phases would show a path the plant is not on.
+        captureHandledError(err, { source: 'PlantPhaseTimeline.phaseSequence' });
+        setGrowthPhases([]);
+        setOffPathPhases([]);
+        setLoadError(true);
+        setLoading(false);
       });
   }, [plant.species_key, onLifecycleLoaded, attempt]);
 

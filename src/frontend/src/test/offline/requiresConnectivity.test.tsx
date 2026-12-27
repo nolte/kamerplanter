@@ -185,10 +185,10 @@ describe('connectivity-locked actions (UI-NFR-012 R-020a–R-020e)', () => {
       }),
     );
     renderWithProviders(
-      <PhaseTransitionDialog plantKey="plant-1" lifecycleKey="lc-1" open onClose={vi.fn()} onTransitioned={vi.fn()} />,
+      <PhaseTransitionDialog plantKey="plant-1" currentPhaseKey={null} prematureBoltingFromPhases={null} lifecycleKey="lc-1" open onClose={vi.fn()} onTransitioned={vi.fn()} />,
     );
     // Choose a target, so the button is not natively disabled and the guard itself is what is tested.
-    const select = within(screen.getByTestId('target-phase-select')).getByRole('combobox');
+    const select = within(await screen.findByTestId('target-phase-select')).getByRole('combobox');
     await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled', 'true'));
     fireEvent.mouseDown(select);
     fireEvent.click(await screen.findByRole('option', { name: /Vegetativ/ }));

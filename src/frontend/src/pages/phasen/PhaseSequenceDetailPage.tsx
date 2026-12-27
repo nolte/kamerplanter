@@ -54,6 +54,7 @@ import { useApiError } from '@/hooks/useApiError';
 import { useAppDispatch } from '@/store/hooks';
 import { setBreadcrumbs } from '@/store/slices/uiSlice';
 import * as phaseSequenceApi from '@/api/endpoints/phaseSequences';
+import { linearPath } from '@/utils/phaseSequenceMapper';
 import type { PhaseSequenceSpecies } from '@/api/endpoints/phaseSequences';
 import { getLocalizedCommonName } from '@/utils/plantDisplay';
 import type { PhaseSequence, PhaseSequenceEntry } from '@/api/types';
@@ -432,7 +433,8 @@ export default function PhaseSequenceDetailPage() {
 
   const deleteEntryTarget = sortedEntries.find((e) => e.key === deleteEntryKey);
 
-  const totalDuration = sortedEntries.reduce(
+  // An entry off the linear path is listed but no plant runs through it on the way (REQ-003 E6).
+  const totalDuration = linearPath(sortedEntries).reduce(
     (sum, e) => sum + e.effective_duration_days,
     0,
   );

@@ -2726,6 +2726,7 @@
       "noPlantsYet": "Noch keine Pflanzen erstellt.",
       "currentPhase": "Aktuelle Phase",
       "runTransition": "Phasenwechsel",
+      "runBoltedHint": "Alle Pflanzen dieses Durchlaufs sind vorzeitig geschossen, ihr Erntefenster ist beendet. Aus dieser Phase führt kein weiterer Phasenwechsel heraus.",
       "runTransitionConfirm": "Den ganzen Durchlauf in Phase \"{{phase}}\" überführen? Er führt derzeit {{count}} Pflanzen — sie wechseln gemeinsam.",
       "runTransitionSuccess": "Durchlauf ist jetzt in Phase \"{{phase}}\".",
       "mixedCultureWarning": "Mischkultur erkannt. Es werden nur kompatible Pflanzen überführt.",

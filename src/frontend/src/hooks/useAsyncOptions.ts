@@ -4,6 +4,8 @@ import { captureHandledError } from '@/observability/errorTracking';
 export interface AsyncOptionsResult<T> {
   options: T[];
   loading: boolean;
+  /** True once a load has ended, successfully or not — before that, no content is known yet. */
+  settled: boolean;
   /** True when the load failed — render an error hint instead of an empty list. */
   error: boolean;
   /** Re-run the loader (e.g. from a "retry" affordance). */
@@ -32,6 +34,7 @@ export function useAsyncOptions<T>(
 ): AsyncOptionsResult<T> {
   const [options, setOptions] = useState<T[]>([]);
   const [loading, setLoading] = useState(false);
+  const [settled, setSettled] = useState(false);
   const [error, setError] = useState(false);
   const [nonce, setNonce] = useState(0);
 
@@ -52,7 +55,9 @@ export function useAsyncOptions<T>(
         if (!cancelled) setError(true);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (cancelled) return;
+        setLoading(false);
+        setSettled(true);
       });
     return () => {
       cancelled = true;
@@ -61,7 +66,7 @@ export function useAsyncOptions<T>(
 
   // FRONTEND.md §6.1: object return MUST be useMemo-stabilised.
   return useMemo(
-    () => ({ options, loading, error, reload }),
-    [options, loading, error, reload],
+    () => ({ options, loading, settled, error, reload }),
+    [options, loading, settled, error, reload],
   );
 }

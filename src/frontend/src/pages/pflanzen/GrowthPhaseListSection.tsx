@@ -41,6 +41,8 @@ interface PhaseRow {
   wateringIntervalDays: number | null;
   stressTolerance: string;
   isTerminal: boolean;
+  /** Off the linear path (premature bolting, REQ-003 E6): shown as that, not as an ordinary terminal phase. */
+  isOffPath: boolean;
   allowsHarvest: boolean;
   isOverridden: boolean;
   /** Original GrowthPhase if from legacy source (for edit/delete/profiles). */
@@ -57,6 +59,7 @@ function fromGrowthPhase(gp: GrowthPhase): PhaseRow {
     wateringIntervalDays: gp.watering_interval_days,
     stressTolerance: gp.stress_tolerance,
     isTerminal: gp.is_terminal,
+    isOffPath: false,
     allowsHarvest: gp.allows_harvest,
     isOverridden: false,
     growthPhase: gp,
@@ -76,7 +79,8 @@ function fromSequenceEntry(entry: PhaseSequenceEntry, lang: string): PhaseRow {
     durationDays: entry.effective_duration_days,
     wateringIntervalDays: def?.watering_interval_days ?? null,
     stressTolerance: def?.stress_tolerance ?? 'none',
-    isTerminal: entry.is_terminal,
+    isTerminal: entry.is_terminal && !entry.is_off_path,
+    isOffPath: entry.is_off_path ?? false,
     allowsHarvest: entry.allows_harvest,
     isOverridden: entry.override_duration_days != null,
     growthPhase: null,
@@ -146,6 +150,10 @@ export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey,
     setDeleteTarget(null);
   };
 
+  const offPathChip = (r: PhaseRow) => (
+    <Chip label={t('pages.phaseSequences.isOffPath')} size="small" variant="outlined" data-testid={`off-path-chip-${r.key}`} />
+  );
+
   const columns: Column<PhaseRow>[] = [
     { id: 'order', label: '#', width: 50, render: (r) => r.sequenceOrder, align: 'right' as const },
     {
@@ -181,11 +189,13 @@ export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey,
         <Box sx={{ display: 'flex', gap: 0.5 }}>
           {r.isTerminal && <Chip label={t('pages.growthPhases.isTerminal')} size="small" color="warning" />}
           {r.allowsHarvest && <Chip label={t('pages.growthPhases.allowsHarvest')} size="small" color="success" />}
+          {r.isOffPath && offPathChip(r)}
         </Box>
       ),
       searchValue: (r: PhaseRow) => [
         r.isTerminal ? t('pages.growthPhases.isTerminal') : '',
         r.allowsHarvest ? t('pages.growthPhases.allowsHarvest') : '',
+        r.isOffPath ? t('pages.phaseSequences.isOffPath') : '',
       ].filter(Boolean).join(' '),
     },
     // Actions only for legacy phases (not managed by sequence)
@@ -285,6 +295,7 @@ export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey,
             chips={[
               ...(r.isTerminal ? [{ id: 'isTerminal', content: <Chip label={t('pages.growthPhases.isTerminal')} size="small" color="warning" /> }] : []),
               ...(r.allowsHarvest ? [{ id: 'allowsHarvest', content: <Chip label={t('pages.growthPhases.allowsHarvest')} size="small" color="success" /> }] : []),
+              ...(r.isOffPath ? [{ id: 'isOffPath', content: offPathChip(r) }] : []),
               ...(r.isOverridden ? [{ id: 'isOverridden', content: <Chip label={t('pages.phaseSequences.overrideIndicator')} size="small" variant="outlined" color="info" /> }] : []),
             ]}
             fields={[

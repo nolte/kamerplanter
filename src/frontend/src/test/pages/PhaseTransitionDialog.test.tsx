@@ -56,7 +56,7 @@ function renderDialog(props: DialogProps = {}) {
 
 /** Opens the target select and returns the business keys on offer, in order. */
 async function openTargets(user: ReturnType<typeof userEvent.setup>): Promise<(string | null)[]> {
-  const select = within(screen.getByTestId('target-phase-select')).getByRole('combobox');
+  const select = within(await screen.findByTestId('target-phase-select')).getByRole('combobox');
   await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled', 'true'));
   await user.click(select);
   const options = await screen.findAllByRole('option');
@@ -98,7 +98,7 @@ describe('PhaseTransitionDialog — premature bolting (REQ-003 E6)', () => {
   it.each<[string, DialogProps]>([
     ['a phase the species does not declare', { currentPhaseKey: 'entry-seedling' }],
     ['a species without a declaration', { prematureBoltingFromPhases: [] }],
-    ['a species whose declaration is not served', { prematureBoltingFromPhases: undefined }],
+    ['a species whose declaration is not served', { prematureBoltingFromPhases: null }],
     // The declaration names an entry of the bound sequence, not merely a phase name.
     ['a plant on a key outside the bound sequence', { currentPhaseKey: 'legacy-vegetative' }],
     ['a plant without a current phase', { currentPhaseKey: null }],
@@ -115,6 +115,42 @@ describe('PhaseTransitionDialog — premature bolting (REQ-003 E6)', () => {
 
     expect(await openTargets(user)).toEqual(['entry-vegetative', BOLTING_KEY, 'entry-flowering']);
     expect(screen.queryByTestId('target-phase-premature-bolting')).toBeNull();
+  });
+
+  it('offers no premature bolting to a declared species whose sequence plans it', async () => {
+    serveSequence([entry('vegetative', 1), entry('bolting', 2), entry('flowering', 3)]);
+    const { user } = renderDialog();
+
+    expect(await openTargets(user)).toEqual(['entry-vegetative', BOLTING_KEY, 'entry-flowering']);
+    expect(screen.queryByTestId('target-phase-premature-bolting')).toBeNull();
+  });
+
+  it('takes the bolting entry, not another one off the path', async () => {
+    serveSequence([...LINEAR, entry('dieback', 5, true), entry('bolting', 6, true)]);
+    const { user } = renderDialog();
+
+    expect(await openTargets(user)).toEqual([...LINEAR.map((e) => e.key), BOLTING_KEY]);
+  });
+
+  it('shows neither the form nor the hint before the phases are known', async () => {
+    let answer: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.get(SEQUENCE_URL, async () => {
+        await held;
+        return HttpResponse.json({ key: 'seq-1', entries: [...LINEAR, entry('bolting', 5, true)] });
+      }),
+    );
+    renderDialog({ currentPhaseKey: BOLTING_KEY });
+
+    expect(await screen.findByTestId('target-phases-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('target-phase-select')).toBeNull();
+    expect(screen.queryByTestId('transition-confirm')).toBeNull();
+    answer();
+    expect(await screen.findByTestId('transition-off-path-hint')).toBeInTheDocument();
+    expect(screen.queryByTestId('target-phases-loading')).toBeNull();
   });
 
   it('repeats the consequence before confirming and sends the entry on a phone', async () => {

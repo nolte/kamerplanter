@@ -11,6 +11,7 @@ import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import ListItemText from '@mui/material/ListItemText';
 import Alert from '@mui/material/Alert';
+import CircularProgress from '@mui/material/CircularProgress';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
 import * as phasesApi from '@/api/endpoints/phases';
@@ -36,10 +37,10 @@ interface PhaseOption {
 interface Props {
   plantKey: string;
   /** Key of the phase the plant stands in: an entry of its species' sequence, or a legacy growth phase. */
-  currentPhaseKey?: string | null;
+  currentPhaseKey: string | null;
   speciesKey?: string | null;
   /** The species' declared start phases of premature bolting; without any, bolting is never offered. */
-  prematureBoltingFromPhases?: string[];
+  prematureBoltingFromPhases: string[] | null;
   lifecycleKey: string | null;
   open: boolean;
   onClose: () => void;
@@ -109,6 +110,8 @@ export default function PhaseTransitionDialog({
   const current = phasesLoad.options.find((o) => o.phase.key === currentPhaseKey);
   // Off the linear path there is no next phase, and no correction either: the plant is ended instead.
   const isOffLinearPath = current?.isOffPath ?? false;
+  // Which of the two views applies is known only after the first load, so neither is shown before.
+  const showsForm = phasesLoad.settled && !isOffLinearPath;
   // The declaration names phases of the bound sequence, so only a plant standing on one of its entries matches.
   const prematureBolting =
     current && prematureBoltingFromPhases?.includes(current.phase.name)
@@ -152,16 +155,20 @@ export default function PhaseTransitionDialog({
             data-testid="target-phases-load-error"
           />
         )}
-        {!phasesLoad.error && !phasesLoad.loading && open && !isOffLinearPath && phases.length === 0 && (
+        {!phasesLoad.error && !phasesLoad.loading && open && showsForm && phases.length === 0 && (
           <Alert severity="info" sx={{ mt: 1 }} data-testid="target-phases-empty">
             {t('pages.phases.noTargetPhases')}
           </Alert>
         )}
-        {isOffLinearPath ? (
+        {!phasesLoad.settled && (
+          <CircularProgress sx={{ display: 'block', mx: 'auto', my: 2 }} data-testid="target-phases-loading" />
+        )}
+        {isOffLinearPath && (
           <Alert severity="info" sx={{ mt: 1 }} data-testid="transition-off-path-hint">
             {t('pages.phases.noTransitionFromBolting')}
           </Alert>
-        ) : (
+        )}
+        {showsForm && (
           <>
             <TextField
               select
@@ -235,7 +242,7 @@ export default function PhaseTransitionDialog({
         <Button onClick={onClose} data-testid="transition-cancel">
           {isOffLinearPath ? t('common.close') : t('common.cancel')}
         </Button>
-        {!isOffLinearPath && (
+        {showsForm && (
           <RequiresConnectivity offline={!online} showReason>
             <Button
               variant="contained"

@@ -256,6 +256,25 @@ describe('PlantPhaseTimeline', () => {
     expect(screen.queryByTestId('plant-phase-timeline-load-error')).toBeNull();
   });
 
+  it('shows a failed sequence read with a retry instead of the legacy phases', async () => {
+    const legacy = vi.fn();
+    server.use(
+      http.get(seqUrl, () => HttpResponse.json({ message: 'boom' }, { status: 500 })),
+      http.get('/api/v1/growth-phases', () => {
+        legacy();
+        return HttpResponse.json([]);
+      }),
+    );
+    renderWithProviders(<PlantPhaseTimeline plant={plant} history={[]} />);
+
+    const retry = await screen.findByTestId('plant-phase-timeline-load-error-retry');
+    expect(legacy).not.toHaveBeenCalled();
+    server.use(http.get(seqUrl, () => HttpResponse.json(fullSequence)));
+    await userEvent.setup().click(retry);
+    await screen.findByRole('list');
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  });
+
   it('renders nothing when the species has no lifecycle (404)', async () => {
     server.use(
       http.get(seqUrl, () => HttpResponse.json(null)),
