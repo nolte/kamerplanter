@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Lebenszyklus | biennial (als Gemüse einjährig kultiviert) | `lifecycle_configs.cycle_type` |
+| Phasensequenz | biennial_first_year_harvest | `phase_sequences.name` |
 <!-- Quelle: growing-phase-auditor 2026-07 -->
 | Blühstrategie (flowering strategy) | monocarpic (blüht einmal im 2. Jahr nach Vernalisation, danach Absterben der Mutterpflanze; gleiche Art wie Kohl/Grünkohl, siehe daucus/brassica-Konvention im Korpus) | `lifecycle_configs.flowering_strategy` |
 <!-- /Quelle: growing-phase-auditor 2026-07 -->

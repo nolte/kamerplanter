@@ -50,6 +50,15 @@ properties:
             re-bought, strawberry grown annual). Applied to Species.cultivation_flexible
             by the seed_cultivation_flexible pass. Additive; defaults False when absent.
       additionalProperties: false
+  phase_sequence_bindings:
+    type: object
+    description: >-
+      Phase sequence a species is bound to (REQ-003, F-35 acceptance-10), keyed by scientific_name. The Steckbrief
+      row "Phasensequenz" leads (seed_steckbrief_consistency). Read by the seed linker
+      (link_indoor_species_to_phase_sequence); outdoor species state theirs in lifecycles_outdoor.yaml.
+    additionalProperties:
+      type: string
+      pattern: "^[a-z][a-z0-9_]*$"
   cultivars:
     type: object
     description: >-

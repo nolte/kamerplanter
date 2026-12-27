@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | annual | `lifecycle_configs.cycle_type` |
+| Phasensequenz | annual_harvest | `phase_sequences.name` |
 | Photoperiode | long_day | `lifecycle_configs.photoperiod_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ (photosynthesis type) | c3 | `species.photosynthesis_type` |

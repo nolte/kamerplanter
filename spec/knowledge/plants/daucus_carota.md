@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | biennial (Speicherwurzel im 1. Jahr, Bluete/Samenbildung im 2. Jahr; wird als einjaehrig kultiviert) | `lifecycle_configs.cycle_type` |
+| Phasensequenz | biennial_first_year_harvest | `phase_sequences.name` |
 | Blühstrategie (flowering strategy) | monocarpic (blüht einmal, dann Absterben) | `lifecycle_configs.flowering_strategy` |
 | Anbau-Zyklustyp (cultivation cycle type) | biennial | `lifecycle_configs.cultivation_cycle_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->

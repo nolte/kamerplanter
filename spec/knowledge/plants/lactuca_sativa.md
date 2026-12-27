@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | annual | `lifecycle_configs.cycle_type` |
+| Phasensequenz | annual_harvest | `phase_sequences.name` |
 | Photoperiode | long_day (Langtagspflanze -- lange Tage und hohe Temperaturen loesen "Schiessen" / Bluete aus; kurze Tage und kuehle Temperaturen foerdern Blattbildung) | `lifecycle_configs.photoperiod_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ (photosynthesis type) | c3 (klassische C3-Pflanze; reagiert stark positiv auf CO2-Anreicherung) | `species.photosynthesis_type` |

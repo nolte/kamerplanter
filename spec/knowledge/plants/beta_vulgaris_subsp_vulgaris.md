@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_root` | `species.kc_plant_type` |
 | Wurzeltyp | taproot (Ruebe = verdickte Pfahlwurzel + Hypokotyl) | `species.root_type` |
 | Lebenszyklus | biennial (wird als Einjaehrige kultiviert; Bluete im 2. Jahr nach Vernalisation) | `lifecycle_configs.cycle_type` |
+| Phasensequenz | biennial_first_year_harvest | `phase_sequences.name` |
 <!-- Quelle: growing-phase-auditor 2026-07 -->
 | Bluehstrategie (flowering strategy) | monocarpic (bluesht einmal im 2. Jahr nach Vernalisation, danach Absterben der Mutterpflanze; Samenbildung erschoepft die Ressourcen vollstaendig) | `lifecycle_configs.flowering_strategy` |
 <!-- /Quelle: growing-phase-auditor 2026-07 -->

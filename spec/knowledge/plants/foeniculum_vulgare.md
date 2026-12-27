@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | biennial | `lifecycle_configs.cycle_type` |
+| Phasensequenz | annual_harvest (botanisch zweijährig, im Anbau einjährig; Ernte der Knolle) | `phase_sequences.name` |
 | Blühstrategie (flowering strategy) | monocarpic (blüht einmal, dann Absterben) | `lifecycle_configs.flowering_strategy` |
 | Anbau-Zyklustyp (cultivation cycle type) | annual (Knollenernte vor der Blüte im 2. Jahr; verhindert Schossen/Monokarpie durch Ernte im 1. Jahr) | `lifecycle_configs.cultivation_cycle_type` |
 | Photoperiode | long_day | `lifecycle_configs.photoperiod_type` |

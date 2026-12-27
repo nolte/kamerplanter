@@ -53,6 +53,11 @@ PALM_EVERGREEN_SEQUENCE = "palm_evergreen"
 FERN_SPORE_SEQUENCE = "fern_spore"
 GEOPHYTE_FINE_SEQUENCE = "geophyte_fine"
 
+#: Vegetable sequences (REQ-003 D1/E6, F-35).
+ANNUAL_HARVEST_SEQUENCE = "annual_harvest"
+BIENNIAL_VERNALIZATION_SEQUENCE = "biennial_vernalization"
+BIENNIAL_FIRST_YEAR_HARVEST_SEQUENCE = "biennial_first_year_harvest"
+
 #: Species that are runner/division propagated and use the E4 establishment/sprouting
 #: split. Strawberry is the flagship (#541); kept explicit rather than attribute-guessed.
 #:
@@ -74,6 +79,29 @@ _PALM_GENERA = frozenset(normalize_scientific_name(g) for g in ("Chamaedorea", "
 
 #: Genus whose winter hull-change adds a second (summer) rest → ``cam_double_rest``.
 _DOUBLE_REST_GENERA = frozenset({normalize_scientific_name("Lithops")})
+
+#: Vegetables bound by name, because no attribute separates them from the other annuals and biennials that belong on
+#: ``indoor_default`` (F-35 acceptance-10). The Steckbrief row "Phasensequenz" leads, the seed carries it, and
+#: ``tests/unit/migrations/test_steckbrief_seed_phase_sequence.py`` keeps this map equal to both: the seed linker, the
+#: runtime binder and ``report_binding_divergence`` must give one answer.
+VEGETABLE_SEQUENCES: dict[str, str] = {
+    normalize_scientific_name(name): sequence
+    for name, sequence in (
+        ("Spinacia oleracea", ANNUAL_HARVEST_SEQUENCE),
+        ("Lactuca sativa", ANNUAL_HARVEST_SEQUENCE),
+        ("Raphanus sativus", ANNUAL_HARVEST_SEQUENCE),
+        ("Coriandrum sativum", ANNUAL_HARVEST_SEQUENCE),
+        ("Eruca vesicaria", ANNUAL_HARVEST_SEQUENCE),
+        ("Foeniculum vulgare", ANNUAL_HARVEST_SEQUENCE),
+        ("Beta vulgaris subsp. vulgaris", BIENNIAL_FIRST_YEAR_HARVEST_SEQUENCE),
+        ("Apium graveolens", BIENNIAL_FIRST_YEAR_HARVEST_SEQUENCE),
+        ("Apium graveolens var. rapaceum", BIENNIAL_FIRST_YEAR_HARVEST_SEQUENCE),
+        ("Allium cepa", BIENNIAL_VERNALIZATION_SEQUENCE),
+        ("Daucus carota", BIENNIAL_FIRST_YEAR_HARVEST_SEQUENCE),
+        ("Brassica oleracea var. gongylodes", BIENNIAL_FIRST_YEAR_HARVEST_SEQUENCE),
+        ("Brassica oleracea var. capitata", BIENNIAL_FIRST_YEAR_HARVEST_SEQUENCE),
+    )
+}
 
 _PERENNIAL = "perennial"
 _MONOCARPIC = "monocarpic"
@@ -201,13 +229,17 @@ def resolve_phase_sequence_name(
     an annual cycle fabricates a harvest and an end-of-life that no one asked for. The
     fallback therefore lands on the repeating, non-terminal, harvest-free cycle.
 
-    Runner-propagated stauden keep their E4 template. Pure attribute inputs; no I/O —
+    Runner-propagated stauden keep their E4 template, and the vegetables of :data:`VEGETABLE_SEQUENCES` their harvest
+    sequence; both are decided by name before the attribute rules. Pure attribute inputs; no I/O —
     shared by the seed linker and the rebind migration so neither can drift.
     """
     genus = _genus_of(scientific_name)
+    normalized_name = normalize_scientific_name(scientific_name)
 
-    if normalize_scientific_name(scientific_name) in _RUNNER_SPECIES:
+    if normalized_name in _RUNNER_SPECIES:
         return RUNNER_PERENNIAL_SEQUENCE
+    if normalized_name in VEGETABLE_SEQUENCES:
+        return VEGETABLE_SEQUENCES[normalized_name]
 
     # 1. Short-day photoperiodic *perennial* ornamentals (poinsettia, Kalanchoe, …).
     #
