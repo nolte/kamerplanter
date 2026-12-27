@@ -5803,6 +5803,7 @@
           "editBoundary": "Change boundary",
           "addText": "Set text"
         },
+        "createAtFreePosition": "Create at a free spot",
         "notice": {
           "generic": "This change is not possible here and was not applied. Check the position and the dimensions and try again.",
           "object": {
@@ -5828,7 +5829,9 @@
             "failed": "Redo is no longer possible because the plan has changed since. Repeat the step by hand."
           },
           "bed": {
-            "overlap": "There is already a bed at this spot, the change was not applied. Beds must not overlap: choose a free spot or change the position (X/Y) or the size."
+            "overlap": "There is already a bed at this spot, the change was not applied. Beds must not overlap: choose a free spot or change the position (X/Y) or the size.",
+            "inside_bed": "There is already a bed here, and a bed cannot lie inside another bed. Nothing was created. Create the bed at a free spot or choose another position yourself.",
+            "no_free_position": "There is no free spot nearby for a bed of this size. Nothing was created. Make the bed smaller or make room first."
           },
           "plan": {
             "revision_conflict": "The plan was changed meanwhile and has been reloaded. Place the template again.",

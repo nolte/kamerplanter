@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectNoA11yViolations } from '@/test/a11y/expectNoA11yViolations';
 import type { LocationType } from '@/api/types';
 import { chooseToolMenuEntry, pointer, px, setupEditor } from './editorTestKit';
+import { testPlan } from './tools/toolTestKit';
 
 const listLocationTypes = vi.hoisted(() => vi.fn());
 // `getSite` feeds the sun-tile thresholds of the properties panel (WP 8.24); unread here, so the defaults apply.
@@ -159,6 +160,26 @@ describe('add with dimensions (GP-UX-046)', () => {
     open(t);
     expect(screen.getByTestId('garden-plan-add-width')).toHaveValue('2');
     expect(screen.getByTestId('garden-plan-add-x')).toHaveValue('10');
+  });
+
+  it('refuses a bed typed onto a bed and creates it at a free position on request (V-26)', async () => {
+    // The plan as the server reads it: with its bed types, so "a bed in a bed" is decidable.
+    const t = setupEditor({ plan: { ...testPlan(), bedTypeKeys: ['bed', 'raised_bed'] } });
+    const before = Object.keys(t.state().plan!.locations).length;
+    open(t);
+    await waitFor(() => expect(listLocationTypes).toHaveBeenCalled());
+    set('garden-plan-add-x', '3');
+    set('garden-plan-add-y', '3');
+    fireEvent.click(screen.getByTestId('garden-plan-add-submit'));
+    expect(screen.getByTestId('garden-plan-add-error')).toHaveTextContent('cannot lie inside another bed');
+    expect(Object.keys(t.state().plan!.locations)).toHaveLength(before);
+    t.after(() => fireEvent.click(screen.getByTestId('garden-plan-add-at-free-position')));
+    const [key] = t.selected();
+    const created = t.state().plan!.locations[key];
+    expect(Object.keys(t.state().plan!.locations)).toHaveLength(before + 1);
+    expect(created.geometry).toMatchObject({ kind: 'rect', width_m: 2, length_m: 1 });
+    expect(created.parent_location_key).not.toBe('b1');
+    await waitFor(() => expect(screen.queryByTestId('garden-plan-add-dialog')).toBeNull());
   });
 
   it('has no accessibility violations', async () => {

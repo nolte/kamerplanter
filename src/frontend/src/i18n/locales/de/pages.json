@@ -5803,6 +5803,7 @@
           "editBoundary": "Grenze ändern",
           "addText": "Text setzen"
         },
+        "createAtFreePosition": "An freier Stelle anlegen",
         "notice": {
           "generic": "Diese Änderung ist hier nicht möglich und wurde nicht übernommen. Prüfe Position und Maße und versuche es noch einmal.",
           "object": {
@@ -5828,7 +5829,9 @@
             "failed": "Das Wiederholen geht nicht mehr, weil sich der Plan inzwischen geändert hat. Führe den Schritt noch einmal von Hand aus."
           },
           "bed": {
-            "overlap": "An dieser Stelle liegt schon ein Beet, die Änderung wurde nicht übernommen. Beete dürfen sich nicht überschneiden: Wähle eine freie Stelle oder ändere Position (X/Y) oder Größe."
+            "overlap": "An dieser Stelle liegt schon ein Beet, die Änderung wurde nicht übernommen. Beete dürfen sich nicht überschneiden: Wähle eine freie Stelle oder ändere Position (X/Y) oder Größe.",
+            "inside_bed": "Hier liegt schon ein Beet, und ein Beet kann nicht in einem anderen Beet liegen. Es wurde nichts angelegt. Lege das Beet an einer freien Stelle an oder wähle selbst eine andere Position.",
+            "no_free_position": "In der Nähe ist keine freie Stelle für ein Beet dieser Größe. Es wurde nichts angelegt. Verkleinere das Beet oder schaffe zuerst Platz."
           },
           "plan": {
             "revision_conflict": "Der Plan wurde zwischenzeitlich geändert und neu geladen. Platziere die Vorlage noch einmal.",

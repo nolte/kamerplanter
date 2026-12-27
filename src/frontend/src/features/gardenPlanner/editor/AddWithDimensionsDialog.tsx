@@ -42,6 +42,7 @@ import {
   type DimensionValues,
 } from './tools/addDimensions';
 import type { DrawShape } from './tools/drawMachine';
+import { BED_SPOT_TAKEN } from './tools/validation';
 import { OBJECT_TYPES } from './tools/objectTypes';
 import { parseDecimal } from './tools/panelFields';
 
@@ -234,11 +235,14 @@ function DimensionsForm({
     setError(null);
   };
 
-  const submit = () => {
+  const stepM = plan.settings?.default_grid_m ?? plan.defaultGridM ?? 0.1;
+  /** `atFreePosition`: the offer after a refusal because a bed lies there - the same bed at the first free spot. */
+  const submit = (atFreePosition = false) => {
     const outcome = addWithDimensions(
       plan,
       { ...valuesOf(draft), bedTypeKey: bedKey, areaTypeKey: areaKey },
       nameSuggestion,
+      atFreePosition ? stepM : undefined,
     );
     if (!outcome.ok) {
       setError(outcome.code);
@@ -484,6 +488,19 @@ function DimensionsForm({
           {error && (
             <Alert severity="error" data-testid="garden-plan-add-error">
               {t(`${PREFIX}.notice.${error}`, { defaultValue: t(`${PREFIX}.notice.generic`) })}
+              {draft.target === 'bed' && BED_SPOT_TAKEN.includes(error) && (
+                <Box sx={{ mt: 1 }}>
+                  <Button
+                    variant="outlined"
+                    color="inherit"
+                    onClick={() => submit(true)}
+                    sx={{ minHeight: 48 }}
+                    data-testid="garden-plan-add-at-free-position"
+                  >
+                    {t(`${PREFIX}.createAtFreePosition`)}
+                  </Button>
+                </Box>
+              )}
             </Alert>
           )}
         </Stack>

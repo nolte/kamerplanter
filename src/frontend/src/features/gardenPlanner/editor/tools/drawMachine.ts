@@ -21,7 +21,7 @@
  */
 import { contains, MIN_DIMENSION_M, roundLength, toShape } from '../../model/geometry';
 import { newTempKey } from '../../model/planModel';
-import type { GardenObjectType, Geometry, Point, PlanOperation } from '../../model/types';
+import type { CreateLocationData, GardenObjectType, Geometry, Point, PlanOperation } from '../../model/types';
 import type { SelectionRef } from '../../state/gardenPlanSlice';
 import {
   dragThresholdPx,
@@ -35,7 +35,7 @@ import {
 } from './machineTypes';
 import { defaultProps } from './objectTypes';
 import { setBoundaryOp } from './boundaryMachine';
-import { boundaryViolation, inferParentKey, violationOfNew } from './validation';
+import { BED_SPOT_TAKEN, boundaryViolation, inferParentKey, violationOfNew } from './validation';
 
 export type DrawShape = 'rect' | 'circle' | 'polygon' | 'polyline';
 /**
@@ -242,23 +242,28 @@ function create(
   const parentKey = parentOf(env, opts.target, geometry);
   const locationTypeKey = newLocationTypeKey(env, opts);
   const violation = violationOfNew(env.plan, geometry, parentKey, locationTypeKey);
-  if (violation) return { effects: [{ type: 'notice', code: violation }], ok: false };
+  const area = opts.target === 'area';
+  const locationData: CreateLocationData | null =
+    locationTypeKey === undefined
+      ? null
+      : {
+          name: (area ? (opts.newAreaName ?? opts.newBedName) : opts.newBedName)(nextLocationNumber(env.plan, area)),
+          location_type_key: locationTypeKey,
+          geometry,
+          ...(parentKey ? { parent_location_key: parentKey } : {}),
+        };
+  if (violation) {
+    const effects: Effect[] = [{ type: 'notice', code: violation }];
+    // The spot is taken by a bed (V-05, V-26): offer the same bed at a free position instead of only refusing it.
+    if (opts.target === 'bed' && locationData && BED_SPOT_TAKEN.includes(violation))
+      effects.push({ type: 'offerFreePosition', data: locationData });
+    return { effects, ok: false };
+  }
   const tempKey = newTempKey();
   let op: PlanOperation;
   let ref: SelectionRef;
-  const area = opts.target === 'area';
-  if (locationTypeKey !== undefined) {
-    const name = area ? (opts.newAreaName ?? opts.newBedName) : opts.newBedName;
-    op = {
-      op: 'create_location',
-      temp_key: tempKey,
-      data: {
-        name: name(nextLocationNumber(env.plan, area)),
-        location_type_key: locationTypeKey,
-        geometry,
-        ...(parentKey ? { parent_location_key: parentKey } : {}),
-      },
-    };
+  if (locationData !== null) {
+    op = { op: 'create_location', temp_key: tempKey, data: locationData };
     ref = { entity: 'location', key: tempKey };
   } else {
     op = {

@@ -2,7 +2,7 @@
 req_id: REQ-053
 title: Grafische Garten- und Beetplanung (Plan-Editor, Beetverwaltung, Pflanzplanung, Beetpflege, Feldmodus, Druck/Export)
 category: Standorte & Pflanzplanung
-test_count: 116
+test_count: 117
 coverage_areas:
   - Gartengrenze und Beete zeichnen (Raster, Snap, Maße)
   - Verschieben, Drehen, Undo/Redo, Tastaturbedienung
@@ -145,7 +145,8 @@ abgedeckte Teile stehen am Dokumentende unter „Nicht abgedeckte Welle-10-Teile
 
 **Version 1.29 (2026-12-27)** — TC-053-116 neu: zwei Beete nacheinander über die Oberfläche anlegen („Mit Maßen
 hinzufügen“ mit Vorgabewerten, dann mit dem Rechteck-Werkzeug). Anlass: Das zweite Beet mit Vorgabewerten lag genau
-auf dem ersten und wurde unsichtbar als dessen Kind angelegt. `test_count` 116.
+auf dem ersten und wurde unsichtbar als dessen Kind angelegt. TC-053-117 neu (REQ-053 v1.65, V-26): Ein Beet in einem
+Beet wird mit Meldung abgelehnt, „An freier Stelle anlegen“ legt es daneben an. `test_count` 117.
 
 **Version 1.28 (2026-11-28, #2888 F-21)** — TC-053-111: Der Resthinweis folgt der Ursachenklasse (REQ-053 v1.59
 §11.3a Nr. 4): ein unbestätigter Ausfall „Boden“ ergibt die Warnung „… an einer Krankheit aus dem Boden eingegangen …“.
@@ -3855,6 +3856,36 @@ Bildschirmfoto; der Befund ist gemeldet.
 - Vier Beete im Plan
 
 **Tags**: [req-053, editor, beet-anlegen, mit-massen, zeichnen, desktop, gp-ux-046, v-05]
+
+---
+
+### TC-053-117: Beet in Beet wird abgelehnt — „An freier Stelle anlegen“ legt es daneben an
+
+**Requirement**: REQ-053 V-26 `bed.inside_bed`, GP-UX-053 (Live-Validierung), GP-UX-046 (abgeleitet)
+**Gerät**: Desktop
+**Priority**: High
+**Category**: Fehlerfall mit Ausweg
+**Preconditions**:
+- Garten 10 × 10 m mit „Beet 1“ (2 × 1 m)
+
+**Testschritte**:
+1. Nutzer wählt das Beet-Werkzeug und zeichnet ein kleines Beet ganz innerhalb von „Beet 1“
+2. Nutzer drückt im Hinweis „An freier Stelle anlegen“
+3. Nutzer öffnet „Beet ▸ Mit Maßen hinzufügen“, trägt die Position von „Beet 1“ ein und bestätigt
+4. Nutzer drückt in der Fehlermeldung des Dialogs „An freier Stelle anlegen“
+5. Nutzer speichert
+
+**Erwartete Ergebnisse**:
+- Nach Schritt 1 und 3 wird nichts angelegt; die Meldung sagt, dass ein Beet nicht in einem anderen Beet liegen kann,
+  und bietet „An freier Stelle anlegen“ an
+- Nach Schritt 2 und 4 gibt es je eine ungespeicherte Änderung mehr, das neue Beet ist ausgewählt
+- Gespeichert sind drei Beete; keines ist Kind eines anderen Beets, keine zwei überdecken sich; die beiden neuen haben
+  die gezeichnete bzw. eingetragene Größe
+
+**Nachbedingungen**:
+- Drei Beete im Plan
+
+**Tags**: [req-053, editor, beet-anlegen, beet-in-beet, freie-stelle, desktop, v-26, v-05]
 
 ---
 

@@ -15,6 +15,8 @@ Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-053.md, GP-ACC from the co
                   partial: see the test's docstring
   TC-053-116  ->  two beds in a row with "Mit Maßen hinzufügen" defaults, then   (GP-UX-046, GP-FR-001,
                   two drawn in a row: four separate beds                        V-05)
+  TC-053-117  ->  a bed in a bed is refused with a message; "An freier Stelle   (V-26, GP-UX-053)
+                  anlegen" creates it beside it (drawn and via the dialog)
 
 Preconditions are self-provisioned through the application's own API, one fresh
 site per test with a UUID-derived name (`_garden_plan_helpers.py`): no test reads
@@ -866,3 +868,72 @@ def test_tc_053_116_two_beds_in_a_row_lie_beside_each_other(
         if _boxes_overlap(a["geometry"], b["geometry"])
     ]
     assert not overlapping, f"TC-053-116: beds cover each other: {overlapping}"
+
+
+# ── TC-053-117 ──────────────────────────────────────────────────────────────
+
+
+def test_tc_053_117_bed_in_a_bed_is_refused_and_offered_at_a_free_position(
+    plan: GardenPlanPage, base_url: str, e2e_seed_data: dict, screenshot
+) -> None:
+    """TC-053-117 — a bed inside a bed is refused with a message; the offer creates it at a free position (V-26).
+
+    Precondition (API): a 10 x 10 m garden with "Beet 1", 2 x 1 m at (4.0 | 4.5).
+    Breaks if the bed is created below "Beet 1" after all (then it lies on it, invisible), if the refusal names no
+    reason or offers nothing, if the offer creates nothing, another size, or a bed on a bed, or if the save loses one.
+    """
+    garden = _garden_with_one_bed(base_url, e2e_seed_data, "tc117")
+    bed_key = garden.beds[BED_NAME]
+    plan.open(garden.site_key)
+    plan.zoom_to(100)
+    reason = "nicht in einem anderen Beet"
+
+    # Drawn: 1.0 x 0.5 m completely inside "Beet 1".
+    plan.choose_tool(plan.TOOL_BED)
+    plan.draw_rect((4.5, 4.7), (5.5, 5.2), start_on=bed_key)
+    notice = plan.wait_for_notice("TC-053-117: drawing a bed inside a bed")
+    assert reason in notice, (
+        f"TC-053-117: the notice must say why the bed was refused, it reads {notice!r}"
+    )
+    assert plan.pending_count() == 0, "TC-053-117: a refused bed is no change"
+    screenshot("053_117_01_refused", "Beet in Beet abgelehnt, Angebot „An freier Stelle anlegen“")
+    plan.create_at_free_position()
+    plan.wait_for_pending(1, "TC-053-117: the offer created the drawn bed at a free position")
+
+    # Typed: a 2 x 1 m raised bed exactly on "Beet 1" (the standard size fixes the type: a bed type for certain).
+    plan.open_add_with_dimensions()
+    plan.pick_standard_size("sys_raised_bed_2x1x0_8")
+    plan.set_add_field("x", "4")
+    plan.set_add_field("y", "4,5")
+    refusal = plan.submit_add_dialog_refused()
+    assert reason in refusal, (
+        f"TC-053-117: the dialog must say why the bed was refused, it reads {refusal!r}"
+    )
+    assert plan.pending_count() == 1, "TC-053-117: a refused bed is no change"
+    plan.add_at_free_position()
+    plan.wait_for_pending(2, "TC-053-117: the dialog's offer created the bed at a free position")
+    screenshot("053_117_02_created", "Beide Beete an freien Stellen angelegt")
+
+    plan.save_with_button()
+    plan.wait_for_status_text(SAVED, "TC-053-117: after saving")
+    stored = read_plan(base_url, e2e_seed_data, garden.site_key)["locations"]
+    assert len(stored) == 3, (
+        f"TC-053-117: three beds expected, stored {[loc['name'] for loc in stored]}"
+    )
+    nested = {
+        loc["name"]: loc.get("parent_location_key")
+        for loc in stored
+        if loc.get("parent_location_key")
+    }
+    assert not nested, f"TC-053-117: no bed may hang below another bed, got {nested}"
+    overlapping = [
+        (a["name"], b["name"])
+        for i, a in enumerate(stored)
+        for b in stored[i + 1 :]
+        if _boxes_overlap(a["geometry"], b["geometry"])
+    ]
+    assert not overlapping, f"TC-053-117: beds cover each other: {overlapping}"
+    sizes = sorted((loc["geometry"]["width_m"], loc["geometry"]["length_m"]) for loc in stored)
+    assert sizes == [(1.0, 0.5), (2.0, 1.0), (2.0, 1.0)], (
+        f"TC-053-117: the offered beds must keep their size, stored sizes {sizes}"
+    )

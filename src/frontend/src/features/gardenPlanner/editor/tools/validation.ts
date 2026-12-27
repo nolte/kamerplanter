@@ -15,6 +15,10 @@ export const ERROR_INVALID = 'geometry.invalid';
 export const ERROR_OUTSIDE_PARENT = 'geometry.outside_parent';
 /** V-05: the server's `bed.overlap`. */
 export const ERROR_BED_OVERLAP = 'bed.overlap';
+/** V-26: the server's `bed.inside_bed` - a new bed is not created below another bed. */
+export const ERROR_BED_INSIDE_BED = 'bed.inside_bed';
+/** The refusals that mean "this spot is taken by a bed": the editor offers a free position instead. */
+export const BED_SPOT_TAKEN: readonly string[] = [ERROR_BED_OVERLAP, ERROR_BED_INSIDE_BED];
 
 /** The key a not-yet-created shape is checked under; no stored or temp key looks like it. */
 const NEW_ENTITY_KEY = '__new__';
@@ -206,6 +210,10 @@ export function violationOfNew(
   parentKey: string | null,
   locationTypeKey?: string,
 ): string | null {
+  // V-26: a bed lying completely on a bed would hang below it - on top of it, out of V-05's sight (beds of ONE parent).
+  if (parentKey !== null && isBedType(plan, locationTypeKey) === true) {
+    if (isBedType(plan, plan.locations[parentKey]?.location_type_key) === true) return ERROR_BED_INSIDE_BED;
+  }
   const draft: DraftChange = {
     entity: locationTypeKey === undefined ? 'garden_object' : 'location',
     key: NEW_ENTITY_KEY,

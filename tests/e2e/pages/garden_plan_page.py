@@ -1009,6 +1009,34 @@ class GardenPlanPage(BasePage):
         self._require_hit(start, start_on, "starting a rectangle")
         self.pointer_drag(start, end, during=during)
 
+    # ── "At a free position" (V-05 / V-26) ─────────────────────────────
+
+    CREATE_AT_FREE_POSITION = _tid("garden-plan-create-at-free-position")
+    ADD_AT_FREE_POSITION = _tid("garden-plan-add-at-free-position")
+    ADD_ERROR = _tid("garden-plan-add-error")
+
+    def wait_for_notice(self, what: str) -> str:
+        """The text of the editor's notice, once it shows."""
+        try:
+            return self.text_of(self.NOTICE)
+        except TimeoutException as exc:
+            raise AssertionError(f"{what}: the editor showed no notice") from exc
+
+    def create_at_free_position(self) -> None:
+        """Press the notice's offer; the notice closes once the bed is created."""
+        self.wait_and_click(self.CREATE_AT_FREE_POSITION)
+        self.wait_for_element_hidden(self.NOTICE)
+
+    def submit_add_dialog_refused(self) -> str:
+        """Press "add" in the dialog and return the refusal it shows (the dialog stays open)."""
+        self.wait_and_click(self.ADD_SUBMIT)
+        return self.text_of(self.ADD_ERROR)
+
+    def add_at_free_position(self) -> None:
+        """Press the dialog's offer after a refusal; the dialog closes once the bed is created."""
+        self.wait_and_click(self.ADD_AT_FREE_POSITION)
+        self.wait_for_element_hidden(self.ADD_DIALOG)
+
     def is_ghost_shown(self) -> bool:
         return bool(self.driver.find_elements(*self.GHOST))
 

@@ -13,6 +13,8 @@ Rules covered:
   ``off_site`` are exempt (§9.5: the neighbour's house).
 * **V-05** ``bed.overlap`` — two beds of one parent location may not overlap. A
   bed overlapping a garden object is allowed (a path under a raised bed).
+* **V-26** ``bed.inside_bed`` — a bed is not created below another bed (:func:`bed_inside_bed`). Asked for
+  newly created beds only: a nested bed an older editor allowed stays editable.
 * **V-19** ``boundary.shrinks_below_objects`` — a new boundary may not leave an
   existing top-level object outside.
 * **V-06** ``slot.overlap`` — zone slots of one bed may not overlap (:func:`overlapping_zones`).
@@ -42,6 +44,7 @@ from app.domain.models.geometry import Geometry
 
 ERROR_OUTSIDE_PARENT = "geometry.outside_parent"
 ERROR_BED_OVERLAP = "bed.overlap"
+ERROR_BED_INSIDE_BED = "bed.inside_bed"
 ERROR_BOUNDARY_SHRINKS = "boundary.shrinks_below_objects"
 ERROR_REFERENCE_NOT_FOUND = "reference.not_found"
 ERROR_OBJECT_LOCKED = "object.locked"
@@ -144,6 +147,18 @@ def check_entity(
                 findings.append(("geometry", ERROR_BED_OVERLAP, entity.key))
                 break
     return findings
+
+
+def bed_inside_bed(entity: PlanEntity, locations: dict[str, PlanEntity]) -> bool:
+    """V-26: whether ``entity`` is a bed whose parent location is a bed too.
+
+    A bed drawn completely on another bed got that bed as its parent (the smallest location around it): it lay
+    on top of it and V-05, which compares beds of one parent, never saw the two. Areas hold beds; beds do not.
+    """
+    if entity.entity != "location" or not entity.is_bed or not entity.parent_location_key:
+        return False
+    parent = locations.get(entity.parent_location_key)
+    return parent is not None and parent.is_bed
 
 
 def _contained(parent: Geometry, child: Geometry) -> bool:
