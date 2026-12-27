@@ -58,6 +58,10 @@ dev = [
     "pytest>=8.3.0,<10.0.0",
     "pytest-asyncio>=0.24.0,<2.0.0",
     "pytest-cov>=6.0.0,<8.0.0",
+    # The required guards lane (backend-guards.yml) runs under `-n auto`: its
+    # 5400 tests took 19 minutes serially (measured 2026-12-27, run 52126791926),
+    # with no single slow test to fix: the sixty slowest together were 8 minutes.
+    "pytest-xdist>=3.6.0,<4.0.0",
     "freezegun>=1.5.0,<2.0.0",
     # Property tests of the geometry calculator (REQ-053 GP-NFR-012, #2333).
     "hypothesis>=6.100.0,<7.0.0",

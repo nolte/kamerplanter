@@ -164,7 +164,7 @@ def worker_app(isolated_logging: None) -> Iterator[Celery]:  # noqa: F811
     probe = Celery("probe-2130", broker="memory://", backend="cache+memory://", set_as_current=False)
     probe.conf.update(task_serializer="json", accept_content=["json"], result_serializer="json")
 
-    @probe.task(name="probe_2130.log_line")
+    @probe.task(name="probe_2130.log_line", shared=False)
     def log_line(label: str) -> dict[str, Any]:
         structlog.get_logger("probe.task").info("probe_task_line", label=label)
         return dict(structlog.contextvars.get_contextvars())

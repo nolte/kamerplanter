@@ -566,7 +566,7 @@ class TestBootstrap:
                     " tests/contracts/test_notification_channels_contract.py"
                     " tests/contracts/test_termination_options_fixture.py"
                     " tests/api/test_notification_act_role_gate.py"
-                    " -q --max-skipped 0"
+                    " -q --max-skipped 0 -n auto --dist loadfile"
                 ),
                 "cwd": "src/backend",
                 "env": ["KAMERPLANTER_MODE=full"],
@@ -1497,6 +1497,11 @@ class TestTheMarkerPlugin:
         assert env["PYTEST_ADDOPTS"] == f"--deselect x.py -p {recorder.MARKER_PLUGIN}"
         assert env["PYTHONPATH"].split(":") == [str(recorder.MARKER_PLUGIN_DIR), "/a"]
         assert (recorder.MARKER_PLUGIN_DIR / f"{recorder.MARKER_PLUGIN}.py").is_file()
+
+    def test_a_recording_runs_a_parallel_job_in_one_process(self) -> None:
+        """An xdist worker is not the marking process, so its tests would leave no `ran~` marker."""
+        env = recorder.marker_env({"PATH": "/usr/bin:/bin"}, Path("/m"))
+        assert env["PYTEST_XDIST_AUTO_NUM_WORKERS"] == "0"
 
     def test_the_plugins_own_reads_are_not_the_jobs(self) -> None:
         prefix = recorder._MARKER_PLUGIN_PREFIX

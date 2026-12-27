@@ -115,18 +115,23 @@ repos:
   # PATH there; should that default ever move past 3.14, this hook fails loudly
   # at env creation and the pin is a one-line bump.
   #
-  # ~17 s wall clock, most of it real waits the timeout tests cannot fake. The
-  # `files:` filter keeps that off local commits touching neither the tier nor
-  # its subjects; in CI `pre-commit/action` runs `--all-files`, so the filter
+  # Measured 2026-12-27: 608 passed in 383 s serial, because the timeout tests
+  # wait their real budgets (seven of 15 s, about ninety of 3 s) — the tier had
+  # grown from the ~17 s it took when the hook was added, and was 382 of the
+  # 433 s of the required `static` job. The waits are sleeps, so `-n 8` on a
+  # four-core runner brings it to about 100 s with the same result (608 passed,
+  # 183 skipped; measured locally with -n 4: 162 s, -n 8: 102 s). The `files:`
+  # filter keeps the hook off local commits touching neither the tier nor its
+  # subjects; in CI `pre-commit/action` runs `--all-files`, so the filter
   # always matches there and the cost is paid once per push, not per PR path.
   - repo: local
     hooks:
       - id: e2e-selftest
         name: E2E harness self-tests (browser-free, #835)
-        entry: python -m pytest tests/e2e_selftest -q -p no:cacheprovider
+        entry: python -m pytest tests/e2e_selftest -q -p no:cacheprovider -n 8
         language: python
         language_version: python3.14
-        additional_dependencies: ['selenium>=4.25.0,<5', 'pytest>=8.3.0,<10.0.0']
+        additional_dependencies: ['selenium>=4.25.0,<5', 'pytest>=8.3.0,<10.0.0', 'pytest-xdist>=3.6.0,<4']
         # `e2e/.*\.py` and not just `e2e/pages/`: the selftests now also read the
         # scenario modules (see test_set_returning_helper_comparisons.py), and a
         # guard the hook never runs on the files it inspects is decoration.

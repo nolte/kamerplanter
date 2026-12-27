@@ -430,6 +430,12 @@ def marker_env(env: dict[str, str], marker_dir: Path) -> dict[str, str]:
     out[_MARKERS_ENV] = str(marker_dir)
     out[_MARKER_ROOT_ENV] = str(REPO_ROOT)
     out.pop(_MARKER_OWNER_ENV, None)
+    # A job that runs under `-n auto` is recorded serially: the markers come from
+    # ONE process on one timeline, and an xdist worker is another process, which
+    # the plugin's owner check silences -- no `ran~` marker, no `test_modules`.
+    # xdist reads this variable for `auto`, and zero workers means in-process.
+    # The read set does not depend on how the tests are distributed.
+    out["PYTEST_XDIST_AUTO_NUM_WORKERS"] = "0"
     out["PYTHONPATH"] = os.pathsep.join(p for p in (str(MARKER_PLUGIN_DIR), out.get("PYTHONPATH", "")) if p)
     out["PYTEST_ADDOPTS"] = " ".join(p for p in (out.get("PYTEST_ADDOPTS", "").strip(), f"-p {MARKER_PLUGIN}") if p)
     return out
