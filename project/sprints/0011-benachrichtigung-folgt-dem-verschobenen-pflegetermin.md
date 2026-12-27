@@ -68,7 +68,8 @@ bis 10 weder `planned` noch `active` sind. F-8 `acceptance-5` und F-37
 - **Der Wertsatz nennt den Folgetermin nicht.** F-37 `acceptance-2` (der Folgetermin einer wiederkehrenden Aufgabe bekommt eine Benachrichtigung) ist neues sichtbares Verhalten: eine Benachrichtigung, die heute niemand bekommt.
 - **F-10 ist für Nutzer unsichtbar** (Pflicht-Check, Styleguide, Doku); es sichert das Ergebnis des Sprints gegen Rückfall und trägt nichts zum Wertsatz.
 - **Benachrichtigungszeilen existieren nicht immer.** Für Pflege-Erinnerungen entsteht eine Zeile nur, wenn ein Nutzer sie ausgelöst hat; ohne Zeile wird keine angelegt (F-37 `acceptance-3`). „Zeigt den neuen Termin“ gilt für vorhandene Benachrichtigungen.
-- **Lesart des Schlummer-Datums.** F-37 `acceptance-3` rechnet „Tag des Verschiebens + N“, wie die Pflege-Übersicht heute; REQ-022 sagt „Fälligkeit + N“ und ist beim Umsetzen anzugleichen. Vom Betreiber widerrufbar.
+- **Schlummer-Datum (Betreiberentscheidung 2026-12-25, sechste Runde).** F-37 `acceptance-3` rechnet „der spätere von heute und bisheriger Fälligkeit, plus N“; für noch nicht fällige Erinnerungen ändert sich damit die heutige Rechnung, REQ-022 wird beim Umsetzen angeglichen.
+- **Issue #3367 vorher beheben.** Ein erneutes Abhaken nach dem Wiederöffnen legt vermutlich einen zweiten Folgetermin an; mit F-37 `acceptance-2` bekäme er eine zweite Benachrichtigung.
 - **Kopplung an F-9 (Sprint 12).** F-37 und F-9 fassen dieselbe Stelle an (Folgetermin); die Abgrenzung steht in beiden Dateien, F-9 muss F-37s Test grün halten.
 - **Deckentest.** Mit dem Hook aus F-10 entfällt der Deckentest des Scanners, der Pin auf `escalate_overdue` bleibt (Festlegung der Planung, widerrufbar).
 - **Die Konsistenzläufe vom 2026-12-25 haben Code gelesen, keinen Test ausgeführt.** Ob Phasen- und gelerntes Intervall in `CareReminderEngine._get_interval_days` wirklich greifen, ist nicht geprüft.

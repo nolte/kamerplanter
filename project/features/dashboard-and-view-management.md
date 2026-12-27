@@ -61,7 +61,7 @@ Widget auch mehrfach. Der bisherige Einstellungs-Tab verweist ab 600 px Breite n
 - [ ] **acceptance-6** Eine unbekannte oder gelöschte Dashboard- oder Ansichtsadresse zeigt die 404-Seite mit einem Link zum Standard-Dashboard.
 - [ ] **acceptance-7** Alle neuen Bedienelemente sind per Tastatur bzw. Menü ohne Ziehen bedienbar und haben Touch-Ziele von mindestens 48 px.
 - [ ] **acceptance-8** Die Nutzerdoku (DE + EN) beschreibt Dashboards, Ansichten und das Hinzufügen von Widgets.
-- [ ] **acceptance-9** Ab 600 px Breite enthält die Einstellungssektion des Dashboards nur noch den Link „Dashboards bearbeiten“. Unter 600 px bearbeitet sie die Ansicht, aus der sie geöffnet wurde – bei direktem Aufruf ohne Herkunft die erste Ansicht des Standard-Dashboards (wie acceptance-1) – und nennt Dashboard und Ansicht beim Namen: Dort lassen sich Widgets hinzufügen (wie bisher je Widget eine Instanz) und entfernen (auch nicht verfügbare, F-22 acceptance-4) sowie Reihenfolge und Größe ändern; zwei Instanzen desselben Widgets tragen unterschiedliche Bezeichnungen, sichtbar und als zugänglicher Name.
+- [ ] **acceptance-9** Ab 600 px Breite enthält die Einstellungssektion des Dashboards nur noch den Link „Dashboards bearbeiten“. Unter 600 px bearbeitet sie die Ansicht, aus der sie geöffnet wurde – bei direktem Aufruf ohne Herkunft die zuletzt geöffnete Ansicht, die sich die App lokal merkt, und nur wenn es keine gibt, die erste Ansicht des Standard-Dashboards (wie acceptance-1) – und nennt Dashboard und Ansicht beim Namen: Dort lassen sich Widgets hinzufügen (wie bisher je Widget eine Instanz) und entfernen (auch nicht verfügbare, F-22 acceptance-4) sowie Reihenfolge und Größe ändern; zwei Instanzen desselben Widgets tragen unterschiedliche Bezeichnungen, sichtbar und als zugänglicher Name.
 
 ## Test hooks
 
@@ -73,7 +73,7 @@ Widget auch mehrfach. Der bisherige Einstellungs-Tab verweist ab 600 px Breite n
 - **acceptance-6** — vitest: unknown/deleted ids → 404 page with link — pending
 - **acceptance-7** — axe/a11y checks + keyboard-only E2E path — pending
 - **acceptance-8** — `mkdocs build --strict` — pending
-- **acceptance-9** — vitest: settings section at 600 px (link only) vs. 599 px via `resizeViewport`: opened from a view it names that dashboard and view and edits only it (add, remove incl. an unavailable widget, order, size); opened directly → first view of the default dashboard; two instances of the same key carry different visible labels and accessible names — pending
+- **acceptance-9** — vitest: settings section at 600 px (link only) vs. 599 px via `resizeViewport`: opened from a view it names that dashboard and view and edits only it (add, remove incl. an unavailable widget, order, size); opened directly → the view opened last (remembered locally), without one → first view of the default dashboard; a remembered view that no longer exists falls back the same way; two instances of the same key carry different visible labels and accessible names — pending
 
 ## Consistency notes
 
@@ -151,6 +151,9 @@ consistency_check:
       resolution: proceed
       evidence: "The model has no upper bounds today; the 10/10 limits are enforced server-side in the F-22 model."
 ```
+
+**Operator decision 2026-12-25 (fourth round, issue #2502).** Opened directly, the settings section edits the view opened last, remembered locally; only without one does it fall back to the first view of the default dashboard. This replaces the planning reading "first view of the default dashboard" above. Planning reading added with it: a remembered view that has been deleted since falls back the same way.
+
 
 ## Risks
 

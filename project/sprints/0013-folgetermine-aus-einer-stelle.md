@@ -3,7 +3,7 @@ number: 13
 status: planned
 started: null
 ended: null
-value_statement: Folgetermine von Aufgaben, Pflege-Erinnerungen, Sukzession, Inspektion und Tank-Wartung entstehen an einer Stelle; die Termine bleiben dieselben, und ein neuer abweichender Rechenweg scheitert im Pflicht-Check.
+value_statement: Jeder wiederkehrende Termin – Aufgabe, Pflege, Aussaatfolge, Inspektion, Tank-Wartung – wird nach derselben Regel fortgeschrieben; niemand sieht andere Termine als vorher.
 artifact_ref: null
 last_commit: null
 roadmap_items: [R-15]
@@ -23,9 +23,13 @@ Der Sprint enthält ein Feature:
 für Termin-Berechnungen im Pflicht-Check scharf und entfernt das Register der
 offenen Stellen (aus dem stornierten F-38 übernommen).
 
-**Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-26.** Der Betreiber
-hat F-7 und Sprint 13 am selben Tag beauftragt, den Wortlaut aber nicht
-einzeln bestätigt. Bis zum Start des Sprints ist er änderbar, danach nicht mehr.
+**Der Wertsatz ist vom Betreiber vorgegeben (2026-12-25, sechste Runde, Issue
+#1061), im Wortlaut.** Die Planung vom 2026-12-26 hatte ihn durch einen eigenen
+Vorschlag ersetzt und vermerkt, der Wortlaut sei nicht bestätigt; das war
+falsch und ist am 2026-12-27 auf Betreiberentscheidung zurückgenommen. Dass ein
+neuer abweichender Rechenweg im Pflicht-Check scheitert, steht nicht im
+Wertsatz, bleibt aber Kriterium (F-7 `acceptance-6`). Nach dem Start des
+Sprints ist der Satz nicht mehr änderbar.
 
 Der value-verifizierende Nachweis ist **F-7 `acceptance-1`**: Die Zählung der
 Termin-Berechnungen außerhalb der Engine steht auf null, und jeder Kadenz-Pfad

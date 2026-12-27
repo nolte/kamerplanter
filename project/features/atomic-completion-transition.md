@@ -58,6 +58,11 @@ consistency_check:
       resolution: proceed
       evidence: "F-30 acceptance-4 (rain-deferred-watering-reminder.md:90) excludes the confirmation of a deferred task from adaptive learning and checks it only at confirm_reminder (care_reminder_service.py:1255-1257); F-9 acceptance-1 lets ticking off in the task list learn too. Closing run 2026-12-25."
       rationale: "F-9 lands after F-30 and inherits the exclusion on every path; paragraph in '## Consistency notes'."
+    - kind: overlap
+      target: F-7
+      resolution: proceed
+      evidence: "acceptance-4 schreibt den Folgetermin über die RecurrenceEngine in der Transaktion fort; F-7 acceptance-2/-3 legen dieselbe Rechnung fest. Spiegel des Befunds aus F-7s Schlusslauf vom 2026-12-25."
+      rationale: "F-9 besitzt Ort und Atomarität, F-7 die Rechnung; F-9 (Sprint 12) vor F-7 (Sprint 13). Absatz in '## Consistency notes'."
 ---
 
 ## Description
@@ -84,7 +89,7 @@ Fehlerpolitiken, eine explizit dokumentierte Grenze.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Erledigt, übersprungen und bestätigt läuft für Aufgaben, Pflegeerinnerungen und deren Benachrichtigungen ausschließlich über den vorhandenen, erweiterten Abschluss-Übergang (`TaskService.complete_task` und sein Repository-Vertrag); Überspringen und die Bestätigung einer Pflegeerinnerung nutzen ihn, kein Router oder Service implementiert eine eigene Hälfte, und es entsteht kein zweiter Dienst daneben. Beide Wege, eine Pflege zu bestätigen — über die Pflege-Erinnerung und über das Abhaken in der Aufgabenliste —, lernen danach das Gießintervall und kündigen die Folgeaufgabe an; der Eintrag im Gießprotokoll bleibt außerhalb des Übergangs (benannte Ausnahme), und die Bestätigung einer von F-30 verschobenen Gießaufgabe lernt auf keinem Weg (F-30 acceptance-4).
+- [ ] **acceptance-1** Erledigt, übersprungen und bestätigt läuft für Aufgaben, Pflegeerinnerungen und deren Benachrichtigungen ausschließlich über den vorhandenen, erweiterten Abschluss-Übergang (`TaskService.complete_task` und sein Repository-Vertrag); Überspringen und die Bestätigung einer Pflegeerinnerung nutzen ihn, kein Router oder Service implementiert eine eigene Hälfte, und es entsteht kein zweiter Dienst daneben. Alle drei Wege, ein Gießen zu bestätigen — über die Pflege-Erinnerung, über das Abhaken in der Aufgabenliste und über einen Eintrag im Gießprotokoll —, laufen über ihn, lernen danach das Gießintervall und kündigen die Folgeaufgabe an; gelernt wird aus dem tatsächlichen Gießdatum, nicht aus dem Zeitpunkt des Eintragens, und die Bestätigung einer von F-30 verschobenen Gießaufgabe lernt auf keinem Weg (F-30 acceptance-4).
 - [ ] **acceptance-2** Der Übergang schreibt atomar in einer ArangoDB-Stream-Transaktion — auch die heute nachgelagerten Teile (Folgetermin, Benachrichtigung, Spiegel der Pflege-Bestätigung; das gelernte Intervall wird nach dem Commit geschrieben) und die Fälle Überspringen und Bestätigen: ein erzwungener Fehlschlag eines beliebigen Einzel-Writes hinterlässt keinen Teilzustand (Test je Write-Arm, rot-zuerst).
 - ~~**acceptance-3**~~ Gestrichen am 2026-12-25: Der Stream-Transaktions-Support existiert bereits (`data_access/arango/transactions.py`, REQ-053 WP 1.2). Die Nummer wird nicht neu vergeben.
 - [ ] **acceptance-4** Der Abschluss einer wiederkehrenden Aufgabe/Erinnerung schreibt die nächste Fälligkeit abschluss-verankert über die `RecurrenceEngine` fort — innerhalb derselben Transaktion (kein nachgelagerter Spawn mehr).
@@ -95,7 +100,7 @@ Fehlerpolitiken, eine explizit dokumentierte Grenze.
 
 ## Test hooks
 
-- **acceptance-1** — Absenz-/Struktur-Test: `skip_task` und `confirm_reminder` schreiben über den erweiterten Übergang, keine zweite Übergangs-Implementierung und kein `CompletionTransitionService` (AST-Scan analog #816-Pendants); Service-Test: Abhaken einer Pflegeaufgabe über die Aufgabenliste lernt das Intervall und kündigt die Folgeaufgabe an wie `confirm_reminder`; der Absenz-Test nimmt den Gießprotokoll-Weg (`care_reminder_service.py:1409-1436`) ausdrücklich aus; Test, dass das Abhaken einer von F-30 verschobenen Gießaufgabe nicht lernt — pending
+- **acceptance-1** — Absenz-/Struktur-Test: `skip_task` und `confirm_reminder` schreiben über den erweiterten Übergang, keine zweite Übergangs-Implementierung und kein `CompletionTransitionService` (AST-Scan analog #816-Pendants); Service-Test: Abhaken einer Pflegeaufgabe über die Aufgabenliste lernt das Intervall und kündigt die Folgeaufgabe an wie `confirm_reminder`; der Gießprotokoll-Weg (`care_reminder_service.py:1409-1436`) schreibt über denselben Übergang und lernt aus dem Gießdatum des Eintrags (Test mit einem nachgetragenen Eintrag: gelernt wird aus dem Gießdatum, nicht aus dem Erfassungszeitpunkt); Test, dass das Abhaken einer von F-30 verschobenen Gießaufgabe nicht lernt — pending
 - **acceptance-2** — Unit-/Integrationstests mit erzwungenem Einzel-Write-Fehlschlag je Arm, rot-zuerst — pending
 - **acceptance-3** — entfällt, Kriterium am 2026-12-25 gestrichen (Bestand aus REQ-053) — skipped
 - **acceptance-4** — Service-Test Abschluss → Spawn in Transaktion (Rollback nimmt den Spawn mit) — pending
@@ -189,6 +194,11 @@ consistency_check:
 **Überschneidung mit F-30 (proceed).** Belegt: F-30 acceptance-4 nimmt die Bestätigung einer verschobenen Aufgabe vom adaptiven Lernen aus und prüft das nur an `confirm_reminder`. F-9 acceptance-1 lässt auch das Abhaken in der Aufgabenliste lernen, also den Weg, auf dem F-30 die verschobene Aufgabe zeigt. F-9 landet nach F-30 (Sprint 12 gegen Sprint 6) und trägt deshalb den Test, dass die Sperre auf jedem Weg gilt. Zusammenlegen scheidet aus: anderes Roadmap-Item, F-30 ist geplant.
 
 **Lesarten der Planung, vom Betreiber widerrufbar.** (1) Es gibt einen dritten Bestätigungsweg: Der Eintrag im Gießprotokoll schließt die Aufgabe, plant den Folgetermin und kündigt ihn an, lernt aber nicht (`care_reminder_service.py:1409-1436`). Er bleibt als benannte Ausnahme außerhalb des Übergangs; die Betreiberentscheidung vom 2026-12-25 nannte zwei Wege. (2) Das gelernte Intervall wird nach dem Commit geschrieben und ist kein Write-Arm der Transaktion. (3) F-24 konsumiert confirm und complete; das Verschieben trägt F-37, nicht dieser Übergang — wo diese Datei „confirm/snooze/complete“ sagt, ist das gemeint.
+
+
+**Betreiberentscheidung 2026-12-25 (sechste Runde, Issue #1061): das Gießprotokoll lernt mit.** Die benannte Ausnahme aus der fünften Runde ist aufgehoben: Alle drei Bestätigungswege laufen über den einen Übergang, kündigen die Folgeaufgabe an und lernen das Gießintervall; ein nachgetragener Protokoll-Eintrag lernt aus seinem Gießdatum. acceptance-1 und sein Hook sind geändert; Lesart (1) im Absatz „Lesarten der Planung“ oben ist damit überholt. Der doppelte Folgetermin nach dem Wiederöffnen ist als Issue #3367 ausgelagert (Regel: der Folgetermin bleibt, ein erneutes Abhaken legt keinen zweiten an) und wird unabhängig von diesem Feature vor Sprint 11 behoben.
+
+**Überschneidung mit F-7 (proceed).** Belegt: acceptance-4 schreibt den Folgetermin „abschluss-verankert über die `RecurrenceEngine`“ in der Transaktion fort; F-7 acceptance-2 und -3 legen fest, wie dieses Datum berechnet wird, und schränken „abschluss-verankert“ auf Regeln ohne BY-Teil ein. F-9 bestimmt Ort und Atomarität und ändert kein Datum; F-7 ersetzt später die Rechnung dahinter. Reihenfolge: F-9 (Sprint 12) vor F-7 (Sprint 13). Zusammenlegen wäre schlechter: zwei Sprints, zwei Risiken.
 
 
 ## Risks
