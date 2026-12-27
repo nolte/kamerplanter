@@ -375,6 +375,15 @@ class PhaseService:
                 current_is_terminal = resolved.is_terminal
                 current_is_off_path = resolved.is_off_path
 
+        # A sequence-driven plant has no transition rules: its successor is the
+        # sequence's own next entry, or the restart entry out of a terminal phase
+        # of a repeating sequence (#3403).
+        if next_phase is None and current_source == "phase_sequence":
+            successor = self.resolve_sequence_auto_target(plant.species_key, phase_key)
+            successor_phase = self._resolver.resolve(successor.target_phase_key) if successor else None
+            if successor_phase:
+                next_phase = successor_phase.name
+
         # Resolve lifecycle metadata — prefer PhaseSequence, fallback to LifecycleConfig
         cycle_type: str | None = None
         has_harvest_phase = False
