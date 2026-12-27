@@ -1,8 +1,10 @@
 from datetime import date, datetime
+from typing import Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.common.enums import (
+    ReminderType,
     SkillLevel,
     StressLevel,
     TaskCategory,
@@ -153,6 +155,10 @@ class Task(BaseModel):
     instruction: str = ""
     instruction_de: str = ""
     category: TaskCategory = TaskCategory.MAINTENANCE
+    #: What a ``care_reminder`` task reminds of (#3398). Written by the one builder
+    #: of care tasks; a row stored before the field existed is read from its name,
+    #: see :meth:`_read_reminder_type_of_an_older_row`. ``None`` for every other task.
+    reminder_type: ReminderType | None = None
     # ── REQ-006 FreeStyle provenance (#1082) — orthogonal to ``category`` ──
     #: Who produced the task. ``USER`` by default, so existing rows and every
     #: interactive create read back as user-authored (additive). Machine
@@ -248,6 +254,20 @@ class Task(BaseModel):
         teach the adaptive interval (REQ-022 §0).
         """
         return self.watering_deferral is not None or self.deferral_restored_on is not None
+
+    @model_validator(mode="after")
+    def _read_reminder_type_of_an_older_row(self) -> Self:
+        """Fill ``reminder_type`` from the ``"<plant> — <type>"`` name of an older care task.
+
+        Until #3398 the name suffix was the only carrier of the type, and every
+        reader parsed it. Rows written since carry the field; this keeps the older
+        ones readable without a migration, and the next write stores what was read.
+        """
+        if self.reminder_type is None and self.category == TaskCategory.CARE_REMINDER:
+            self.reminder_type = next(
+                (candidate for candidate in ReminderType if self.name.endswith(f"— {candidate.value}")), None
+            )
+        return self
 
 
 class TaskComment(BaseModel):

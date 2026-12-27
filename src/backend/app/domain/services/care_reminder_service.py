@@ -175,22 +175,6 @@ def _is_due(task: Task) -> bool:
     return due_date.date() <= datetime.now(UTC).date()
 
 
-def reminder_type_from_task_name(name: str | None) -> ReminderType | None:
-    """Resolve a care task's reminder type from its ``"— {type}"`` name suffix.
-
-    The reminder type is not yet a first-class ``Task`` field (audit P5), so the
-    suffix written by :func:`build_care_reminder_task` is its carrier — the same
-    convention :meth:`ITaskRepository.find_open_care_task` matches on. Returns
-    ``None`` for a task whose name carries no known reminder type.
-    """
-    if not name:
-        return None
-    for reminder_type in ReminderType:
-        if name.endswith(f"— {reminder_type.value}"):
-            return reminder_type
-    return None
-
-
 def care_reminder_instruction(reminder_type: ReminderType, plant_label: str) -> str:
     """Human-readable task instruction for a care-reminder type (shared, REQ-022).
 
@@ -239,6 +223,7 @@ def build_care_reminder_task(
         name=f"{plant_label} — {reminder_type.value}",
         instruction=(instruction if instruction is not None else care_reminder_instruction(reminder_type, plant_label)),
         category=TaskCategory.CARE_REMINDER,
+        reminder_type=reminder_type,
         entity_key=plant_key,
         entity_type="plant_instance",
         tenant_key=tenant_key,
@@ -1358,10 +1343,9 @@ class CareReminderService:
         if profile is None:
             return None
 
-        reminder_type = reminder_type_from_task_name(task.name)
-        if reminder_type is None:
+        if task.reminder_type is None:
             return None
-        return plant_key, profile, reminder_type
+        return plant_key, profile, task.reminder_type
 
     def advance_watering_task_after_log(
         self,

@@ -377,10 +377,11 @@ def test_skip_refuses_a_task_pointing_at_a_foreign_tenants_plant() -> None:
     log_repo.create.assert_not_called()
 
 
-def test_bridge_ignores_a_care_task_without_a_reminder_type_suffix() -> None:
-    """A care task whose name carries no known reminder type is left alone."""
+def test_bridge_ignores_a_care_task_without_a_reminder_type() -> None:
+    """A care task of no known reminder type is left alone."""
     completed = _queue_completed_task()
     completed.name = "Strawberry — spring cleanup"
+    completed.reminder_type = None
     task_repo = FakeTaskRepo([completed])
     service, care_repo, log_repo = _build(task_repo=task_repo, profile=_profile())
 

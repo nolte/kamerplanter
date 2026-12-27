@@ -242,7 +242,7 @@ class NotificationPropagationService:
             self._mark_group_done(self._safe_lookup(gk, task.tenant_key))
 
         if task.category == "care_reminder" and task.entity_key:
-            reminder_type = self._reminder_type_from_task_name(task.name)
+            reminder_type = task.reminder_type
             if reminder_type is not None:
                 self.on_care_confirmed(
                     tenant_key=task.tenant_key,
@@ -262,21 +262,6 @@ class NotificationPropagationService:
         if existing:
             self.sync_task_due_notification(task, recipient_user_key=existing[0].user_key)
 
-    @staticmethod
-    def _reminder_type_from_task_name(task_name: str) -> ReminderType | None:
-        """Recover the care ``ReminderType`` from a ``"<plant> — <type>"`` task name.
-
-        Mirrors the em-dash suffix convention of :func:`build_care_reminder_task`
-        so a care task completed via the queue maps back to its per-plant care
-        notification.
-        """
-        if not task_name:
-            return None
-        for reminder_type in ReminderType:
-            if task_name.endswith(f"— {reminder_type.value}"):
-                return reminder_type
-        return None
-
     def on_task_deleted(self, task: Task) -> None:
         """Remove the deleted task's orphaned notifications (no dead action_url).
 
@@ -293,7 +278,7 @@ class NotificationPropagationService:
                 self._delete(notif)
 
         if task.category == "care_reminder" and task.entity_key:
-            reminder_type = self._reminder_type_from_task_name(task.name)
+            reminder_type = task.reminder_type
             if reminder_type is None:
                 return
             group = self._safe_lookup(_care_group_key(reminder_type, task.entity_key), task.tenant_key)
