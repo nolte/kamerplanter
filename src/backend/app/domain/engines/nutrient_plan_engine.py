@@ -1,7 +1,22 @@
+from datetime import date
+
 from app.common.enums import PhaseName
 from app.domain.models.nutrient_plan import NutrientPlanPhaseEntry
 
 ALL_PHASES = [p for p in PhaseName]
+
+
+def plan_week_since(planted_on: date | None, today: date) -> int | None:
+    """The 1-based nutrient-plan week of a plant: whole weeks since it was planted.
+
+    A plan numbers its weeks through all its phases (1-2, 2-4, 4-8, ...), so the
+    week that selects an entry counts from planting, not from the start of the
+    current phase. The one statement of that rule for plants (#3401); a planting
+    run counts from its own start. ``None`` without a planting date or before it.
+    """
+    if planted_on is None or today < planted_on:
+        return None
+    return (today - planted_on).days // 7 + 1
 
 
 def resolve_effective_entry(

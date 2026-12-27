@@ -1,7 +1,9 @@
+from datetime import date, timedelta
+
 import pytest
 
 from app.common.enums import PhaseName
-from app.domain.engines.nutrient_plan_engine import NutrientPlanValidator, resolve_effective_entry
+from app.domain.engines.nutrient_plan_engine import NutrientPlanValidator, plan_week_since, resolve_effective_entry
 from app.domain.models.nutrient_plan import NutrientPlanPhaseEntry
 
 
@@ -208,3 +210,19 @@ class TestResolveEffectiveEntry:
         result = resolve_effective_entry(perennial_entries, "vegetative", 53, cycle_restart_from_sequence=3)
         assert result is not None
         assert result.phase_name == PhaseName.VEGETATIVE
+
+
+class TestPlanWeekSince:
+    """A plant's plan week counts whole weeks from planting (#3401)."""
+
+    @pytest.mark.parametrize(
+        ("days_since_planting", "week"),
+        [(0, 1), (6, 1), (7, 2), (27, 4), (28, 5)],
+    )
+    def test_whole_weeks_since_planting(self, days_since_planting: int, week: int) -> None:
+        planted = date(2026, 6, 1)
+        assert plan_week_since(planted, planted + timedelta(days=days_since_planting)) == week
+
+    def test_none_before_planting_or_without_a_date(self) -> None:
+        assert plan_week_since(date(2026, 6, 2), date(2026, 6, 1)) is None
+        assert plan_week_since(None, date(2026, 6, 1)) is None

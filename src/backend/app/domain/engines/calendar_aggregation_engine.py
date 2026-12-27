@@ -6,6 +6,7 @@ from app.common.enums import (
     CalendarEventCategory,
     CalendarEventSource,
 )
+from app.domain.engines.nutrient_plan_engine import plan_week_since
 from app.domain.engines.watering_volume_engine import SUBSTRATE_WATERING_RATIO as _SUBSTRATE_WATERING_RATIO
 from app.domain.models.calendar import CalendarEvent, CalendarEventsQuery
 
@@ -358,18 +359,12 @@ class CalendarAggregationEngine:
         current_phase = doc.get("current_phase", "")
         planted_on_raw = doc.get("planted_on")
 
-        # Compute current week (same logic as frontend computeCurrentWeek)
-        if planted_on_raw:
-            try:
-                if isinstance(planted_on_raw, str):
-                    planted_date = datetime.fromisoformat(planted_on_raw).date()
-                else:
-                    planted_date = planted_on_raw
-                diff_days = (now.date() - planted_date).days
-                current_week = diff_days // 7 + 1 if diff_days >= 0 else None
-            except (ValueError, TypeError):  # fmt: skip
-                current_week = None
-        else:
+        try:
+            planted_date = (
+                datetime.fromisoformat(planted_on_raw).date() if isinstance(planted_on_raw, str) else planted_on_raw
+            )
+            current_week = plan_week_since(planted_date or None, now.date())
+        except (ValueError, TypeError):  # fmt: skip
             current_week = None
 
         if current_week is None:
