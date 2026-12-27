@@ -115,6 +115,8 @@ def _entry_view(entry: dict[str, Any]) -> dict[str, Any]:
         "is_terminal": entry.get("is_terminal", False),
         "allows_harvest": entry.get("allows_harvest", False),
         "is_recurring": entry.get("is_recurring", False),
+        # Outside the linear path (REQ-003 E6, premature bolting): a manual change only, never the next phase.
+        "is_off_path": entry.get("is_off_path", False),
         "stress_tolerance": definition.get("stress_tolerance"),
         "watering_interval_days": definition.get("watering_interval_days"),
     }
@@ -130,6 +132,7 @@ def _sequence_shape(sequence: Any, entries: list[dict[str, Any]]) -> dict[str, A
     three-field conjunction and getting it subtly different.
     """
 
+    entries = [e for e in entries if not e["is_off_path"]]
     total_days = sum(e.get("effective_duration_days") or 0 for e in entries)
     terminal = [e for e in entries if e.get("is_terminal")]
     return {

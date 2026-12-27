@@ -338,6 +338,7 @@ class ArangoPhaseSequenceRepository(IPhaseSequenceRepository, BaseArangoReposito
                     is_terminal=entry.is_terminal,
                     allows_harvest=entry.allows_harvest,
                     is_recurring=entry.is_recurring,
+                    is_off_path=entry.is_off_path,
                 )
             )
 

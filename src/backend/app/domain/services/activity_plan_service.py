@@ -10,6 +10,7 @@ from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceReposi
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.task_repository import ITaskRepository
+from app.domain.models.phase_sequence import linear_path
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.planting_run import PlantingRun
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_common_name
@@ -132,7 +133,8 @@ class ActivityPlanService:
             if seq:
                 from app.domain.models.lifecycle import GrowthPhase
 
-                entries = self._phase_seq_repo.get_entries_for_sequence(lc_key)
+                # No activities for a phase no plan leads to (premature bolting, REQ-003 E6).
+                entries = linear_path(self._phase_seq_repo.get_entries_for_sequence(lc_key))
                 for entry in entries:
                     defn = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
                     if defn:

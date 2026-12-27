@@ -88,6 +88,7 @@ def _entry_response(entry_dict: dict) -> PhaseSequenceEntryResponse:
         is_terminal=entry_dict.get("is_terminal", False),
         allows_harvest=entry_dict.get("allows_harvest", False),
         is_recurring=entry_dict.get("is_recurring", False),
+        is_off_path=entry_dict.get("is_off_path", False),
         phase_definition=pd_resp,
         created_at=entry_dict.get("created_at"),
         updated_at=entry_dict.get("updated_at"),

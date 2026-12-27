@@ -66,6 +66,19 @@ phase_definitions:
     tags: [fruit, reproductive]
     is_system: true
 
+  # REQ-003 E6: seeded as an entry off the linear path (is_off_path); only a manual change leads here.
+  - name: bolting
+    display_name: Bolting
+    display_name_de: Schossen
+    description: Flower stalk elongates; leaves, roots or heads lose their market quality
+    description_de: Der Blütenstand streckt sich; Blatt, Rübe oder Kopf verlieren die Marktreife
+    typical_duration_days: 21
+    stress_tolerance: low
+    watering_interval_days: 2
+    illustration: brand/illustrations/phases/timeline-kami-phase-flowering.svg
+    tags: [reproductive, premature]
+    is_system: true
+
   - name: ripening
     display_name: Ripening
     display_name_de: Reife
@@ -627,6 +640,11 @@ phase_sequences:
         override_duration_days: 14
         is_terminal: true
         allows_harvest: false
+      - phase_name: bolting
+        sequence_order: 5
+        is_terminal: true
+        allows_harvest: false
+        is_off_path: true
 
   # -- 8. Full Fruit Cycle Perennial --
   - name: perennial_full_fruit
@@ -712,6 +730,11 @@ phase_sequences:
         sequence_order: 5
         is_terminal: true
         allows_harvest: true
+      - phase_name: bolting
+        sequence_order: 6
+        is_terminal: true
+        allows_harvest: false
+        is_off_path: true
 
   # -- 10. Early-Harvest Perennial --
   - name: perennial_early_harvest
@@ -1215,3 +1238,8 @@ phase_sequences:
         override_duration_days: 14
         is_terminal: true
         allows_harvest: false
+      - phase_name: bolting
+        sequence_order: 8
+        is_terminal: true
+        allows_harvest: false
+        is_off_path: true

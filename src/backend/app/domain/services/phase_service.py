@@ -18,6 +18,7 @@ from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceReposi
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import NutrientProfile, PhaseHistory, PhaseTransitionRule, RequirementProfile
+from app.domain.models.phase_sequence import linear_path
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.services.fields_kept_on_edit import keep_stored_fields
 
@@ -111,6 +112,7 @@ class PhaseService:
                             "is_terminal": entry.is_terminal,
                             "allows_harvest": entry.allows_harvest,
                             "is_recurring": entry.is_recurring,
+                            "is_off_path": entry.is_off_path,
                             "stress_tolerance": defn.stress_tolerance.value if defn else "medium",
                             "watering_interval_days": defn.watering_interval_days if defn else None,
                         }
@@ -141,6 +143,7 @@ class PhaseService:
                 "is_terminal": gp.is_terminal,
                 "allows_harvest": gp.allows_harvest,
                 "is_recurring": gp.is_recurring,
+                "is_off_path": False,
                 "stress_tolerance": (
                     gp.stress_tolerance.value if hasattr(gp.stress_tolerance, "value") else gp.stress_tolerance
                 ),
@@ -452,7 +455,8 @@ class PhaseService:
         ``None`` when the species is not PhaseSequence-driven, the current key is not
         an entry of that sequence, there is no forward step, or a terminal phase has
         no restart anchor (a bounded/monocarpic sequence terminates instead of
-        looping). The sequence is the single transition model (ADR-006 E2); no second
+        looping). An entry off the linear path (premature bolting, REQ-003 E6) is
+        neither a target nor continued. The sequence is the single transition model (ADR-006 E2); no second
         GrowthPhase rule set is consulted.
         """
         if not self._phase_seq_repo or not species_key or not current_phase_key:
@@ -460,10 +464,7 @@ class PhaseService:
         seq = self._phase_seq_repo.get_sequence_by_species(species_key)
         if seq is None:
             return None
-        entries = self._phase_seq_repo.get_entries_for_sequence(seq.key or "")
-        if not entries:
-            return None
-        entries_sorted = sorted(entries, key=lambda e: e.sequence_order)
+        entries_sorted = linear_path(self._phase_seq_repo.get_entries_for_sequence(seq.key or ""))
         current = next((e for e in entries_sorted if e.key == current_phase_key), None)
         if current is None:
             return None

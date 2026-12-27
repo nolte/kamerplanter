@@ -38,6 +38,7 @@ from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.models.failure_cause import TerminationOptions
 from app.domain.models.phase import PhaseHistory
+from app.domain.models.phase_sequence import linear_path
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.propagation import PropagationEvent
 from app.domain.models.site import Location
@@ -917,7 +918,8 @@ class PlantInstanceService:
 
         The last phase is the terminal node of the configured sequence: the entry
         (PhaseSequence, preferred) or GrowthPhase (LifecycleConfig fallback) with
-        the highest ``sequence_order`` and no successor. Pure resolution over the
+        the highest ``sequence_order`` and no successor. An entry off the linear path
+        (premature bolting, REQ-003 E6) never counts. Pure resolution over the
         repositories the service already holds — the engine stays free of I/O (R11).
         Returns ``False`` when the phase key is empty or the sequence cannot be
         resolved (fail-closed: no spawn on ambiguity).
@@ -929,10 +931,9 @@ class PlantInstanceService:
         if self._phase_seq_repo:
             seq = self._phase_seq_repo.get_sequence_by_species(species_key)
             if seq:
-                entries = self._phase_seq_repo.get_entries_for_sequence(seq.key or "")
+                entries = linear_path(self._phase_seq_repo.get_entries_for_sequence(seq.key or ""))
                 if entries:
-                    last = max(entries, key=lambda e: e.sequence_order)
-                    return last.key == current_phase_key
+                    return entries[-1].key == current_phase_key
 
         # LifecycleConfig fallback.
         if self._phase_repo:

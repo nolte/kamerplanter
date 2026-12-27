@@ -338,6 +338,22 @@ class SeedProfile(BaseModel):
     )
 
 
+#: Phases premature bolting never starts from: bolting out of the rest is the planned one (REQ-003 D1), and a plant
+#: that bolts already cannot start to.
+_NOT_A_BOLTING_START: frozenset[str] = frozenset({"dormancy", "bolting"})
+
+
+def validate_premature_bolting_phases(phases: list[str]) -> list[str]:
+    """Check the form of ``premature_bolting_from_phases``; membership in the sequence is the service's (REQ-003 E6)."""
+    names = list(map(str.strip, phases))
+    if "" in names or len(set(names)) != len(names):
+        raise ValueError("premature_bolting_from_phases must name each phase once")
+    refused = sorted(_NOT_A_BOLTING_START & set(names))
+    if refused:
+        raise ValueError(f"premature bolting cannot start from {', '.join(refused)}")
+    return names
+
+
 class Species(BaseModel):
     key: str | None = Field(default=None, alias="_key")
     scientific_name: str
@@ -463,6 +479,12 @@ class Species(BaseModel):
         default=None,
         description="Sowing / germination metadata (temperature, depth, viability, light/dark "
         "germination, dormancy pretreatment, TKG, density). Optional; empty when unresearched.",
+    )
+    # ── Vorzeitiges Schossen (REQ-003 E6, F-35) ──
+    premature_bolting_from_phases: list[str] = Field(
+        default_factory=list,
+        description="Phase names premature bolting can start from (REQ-003 E6). Empty: the species knows none. "
+        "Phases of the linear path of the species' own phase sequence, checked by SpeciesService.",
     )
     traits: list[str] = Field(default_factory=list)
     # ── Vermehrung (REQ-017) — structured per-method configs ──
@@ -605,6 +627,11 @@ class Species(BaseModel):
             if m < 1 or m > 12:
                 raise ValueError(f"Month must be between 1 and 12, got {m}")
         return sorted(set(v))
+
+    @field_validator("premature_bolting_from_phases")
+    @classmethod
+    def _premature_bolting_start_phases(cls, v: list[str]) -> list[str]:
+        return validate_premature_bolting_phases(v)
 
     @field_validator("scientific_name")
     @classmethod

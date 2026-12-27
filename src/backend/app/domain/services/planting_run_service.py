@@ -32,6 +32,7 @@ from app.domain.interfaces.planting_reservation_repository import IPlantingReser
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.models.phase import PhaseHistory
+from app.domain.models.phase_sequence import linear_path
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.planting_reservation import (
     QUICK_PLANTING_MAX_QUANTITY,
@@ -1655,9 +1656,9 @@ class PlantingRunService:
         if self._phase_seq_repo:
             seq = self._phase_seq_repo.get_sequence_by_species(species_key)
             if seq:
-                entries = self._phase_seq_repo.get_entries_for_sequence(seq.key or "")
+                # Off the linear path there is nothing to project (premature bolting, REQ-003 E6).
+                entries = linear_path(self._phase_seq_repo.get_entries_for_sequence(seq.key or ""))
                 if entries:
-                    entries.sort(key=lambda e: e.sequence_order)
                     phases = []
                     for entry in entries:
                         defn = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
