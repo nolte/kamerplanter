@@ -11,7 +11,8 @@ growth phases, and spinach carries a rule ``vegetative -> bolting`` into a legac
    through the repository and without fixed keys. The seed run of the same boot finds the documents by name and fills
    in their texts. No entry of an existing sequence is removed.
 2. *Bindings.* Every species row of the thirteen names has exactly one ``has_phase_sequence`` edge, to its vegetable
-   sequence. A ``manual`` binding is an override and stays, with everything that hangs on that species.
+   sequence, also where a person bound the species to another one (``bound_by: manual``; operator decision of
+   2026-12-27). The report names the previous bindings with their origin, so such a choice can be restored.
 3. *Declarations.* The global rows get ``premature_bolting_from_phases`` where it is empty. A tenant's own species is
    not declared: a catalogue value is not written onto a tenant's row.
 4. *Plants* whose current phase is no entry of the bound sequence move there - by phase name, else by the days since
@@ -117,7 +118,6 @@ class PrematureBoltingMigration(Migration):
     REASON = "migration:v0116"
     #: ``bound_by`` of every edge it writes (the convention of v0040).
     BOUND_BY = "migration:v0116"
-    MANUAL = "manual"
     BOLTING = "bolting"
     SPINACH = "spinacia oleracea"
     #: Plant keys a report lists before it only counts.
@@ -327,8 +327,8 @@ class PrematureBoltingMigration(Migration):
 
     # -- 2. bindings, 3. declarations ----------------------------------------------
 
-    def _species(self, db: StandardDatabase) -> tuple[list[dict[str, Any]], int]:
-        """The species rows of the thirteen names with their edges, and how many a person bound (left alone)."""
+    def _species(self, db: StandardDatabase) -> list[dict[str, Any]]:
+        """The species rows of the thirteen names with their edges."""
         rows = self._rows(
             db,
             """
@@ -348,16 +348,11 @@ class PrematureBoltingMigration(Migration):
             """,
         )
         known: list[dict[str, Any]] = []
-        manual = 0
         for row in rows:
             row["name"] = normalize_scientific_name(str(row["name"] or ""))
-            if row["name"] not in self.SPECIES:
-                continue
-            if any(edge["bound_by"] == self.MANUAL for edge in row["edges"]):
-                manual += 1
-                continue
-            known += [row]
-        return known, manual
+            if row["name"] in self.SPECIES:
+                known += [row]
+        return known
 
     def _bind(
         self, db: StandardDatabase, species: list[dict[str, Any]], targets: dict[str, Target], *, dry_run: bool
@@ -695,7 +690,7 @@ class PrematureBoltingMigration(Migration):
     # -- entry point ------------------------------------------------------------------
 
     def up(self, db: StandardDatabase, *, dry_run: bool = False) -> MigrationReport:
-        species, manual = self._species(db)
+        species = self._species(db)
         created: Counter[str] = Counter()
         now = datetime.now(UTC)
         targets = self._ensure_templates(
@@ -721,7 +716,6 @@ class PrematureBoltingMigration(Migration):
             "species_rebound": len(rebound),
             "rebound": rebound,
             "lifecycle_configs_aligned": configs_aligned,
-            "species_kept_manual": manual,
             "species_declared": declared,
             "plants_moved": sum(not move.ended for move in done),
             "ended_plants_rewritten": sum(move.ended for move in done),
@@ -744,7 +738,7 @@ class PrematureBoltingMigration(Migration):
         return MigrationReport(
             version=self.version,
             name=self.name,
-            scanned=len(species) + manual + len(moves) + len(left) + len(run_moves) + len(runs_left),
+            scanned=len(species) + len(moves) + len(left) + len(run_moves) + len(runs_left),
             changed=0 if dry_run else changed,
             dry_run=dry_run,
             details=details,
