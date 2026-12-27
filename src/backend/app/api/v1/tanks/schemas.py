@@ -11,6 +11,7 @@ from app.common.enums import (
     TankType,
     WaterSource,
 )
+from app.domain.models.tank import maintenance_schedule_violation, tank_fill_violation
 
 # ── Tank schemas ────────────────────────────────────────────────────
 
@@ -34,9 +35,9 @@ class TankCreate(BaseModel):
 
 class TankUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
-    tank_type: str | None = None
+    tank_type: TankType | None = None
     volume_liters: float | None = Field(default=None, gt=0)
-    material: str | None = None
+    material: TankMaterial | None = None
     has_lid: bool | None = None
     has_air_pump: bool | None = None
     has_circulation_pump: bool | None = None
@@ -137,12 +138,22 @@ class MaintenanceScheduleCreate(BaseModel):
     auto_create_task: bool = False
     instructions: str | None = None
 
+    @model_validator(mode="after")
+    def check_reminder_before_interval(self) -> Self:
+        """Answer 422 for a schedule the domain model rejects (#3396)."""
+        violation = maintenance_schedule_violation(
+            interval_days=self.interval_days, reminder_days_before=self.reminder_days_before
+        )
+        if violation:
+            raise ValueError(violation)
+        return self
+
 
 class MaintenanceScheduleUpdate(BaseModel):
     interval_days: int | None = Field(default=None, gt=0)
     reminder_days_before: int | None = Field(default=None, ge=0)
     is_active: bool | None = None
-    priority: str | None = None
+    priority: MaintenancePriority | None = None
     auto_create_task: bool | None = None
     instructions: str | None = None
 
@@ -225,13 +236,16 @@ class TankFillEventCreate(BaseModel):
 
     @model_validator(mode="after")
     def check_adjustment_requires_target(self) -> Self:
-        """Reject an adjustment without a target here, so the answer is a 422.
+        """Answer 422 for a fill the domain model rejects (#3396).
 
-        The domain model enforces the same rule, but it is built inside the
-        handler, where a failure is an unhandled error (#3396).
+        The domain model is built inside the handler, where its validation
+        error is unhandled. The rule itself is read from its owner.
         """
-        if self.fill_type == FillType.ADJUSTMENT and self.target_ec_ms is None and self.target_ph is None:
-            raise ValueError("Adjustment fill type requires at least target_ec_ms or target_ph")
+        violation = tank_fill_violation(
+            fill_type=self.fill_type, target_ec_ms=self.target_ec_ms, target_ph=self.target_ph
+        )
+        if violation:
+            raise ValueError(violation)
         return self
 
 

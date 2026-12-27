@@ -180,7 +180,7 @@ API_SUBPATH = "api"
 #: and the recorded debt can only shrink. Lower it by hand when the check reports
 #: a smaller number — a drop is deliberately not a failure, see the module
 #: docstring and #973.
-MAX_ENUM_WIDENED_FIELDS = 46
+MAX_ENUM_WIDENED_FIELDS = 35
 
 #: The marker that exempts one field, plus the minimum length of the reason that
 #: must follow it. A bare marker is not an exemption: the point of the hatch is
@@ -691,7 +691,11 @@ def has_before_model_validator(tree: SourceTree, ref: ClassRef) -> bool:
             if kind != "model_validator":
                 continue
             for keyword in decorator.keywords:
-                if keyword.arg == "mode" and isinstance(keyword.value, ast.Constant) and keyword.value.value == "before":
+                if (
+                    keyword.arg == "mode"
+                    and isinstance(keyword.value, ast.Constant)
+                    and keyword.value.value == "before"
+                ):
                     return True
     return False
 

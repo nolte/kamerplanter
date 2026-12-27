@@ -128,3 +128,37 @@ def test_a_cleared_water_source_is_stored_as_none(client: TestClient, service: M
 
     assert response.status_code == 201, response.text
     assert service.record_fill_event.call_args.args[1].water_source is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # The default reminder lead is three days.
+        {"maintenance_type": "cleaning", "interval_days": 3},
+        {"maintenance_type": "cleaning", "interval_days": 2, "reminder_days_before": 5},
+    ],
+)
+def test_a_reminder_not_shorter_than_the_interval_is_a_422(client: TestClient, service: MagicMock, body: dict) -> None:
+    response = client.post(f"{_BASE}/t1/schedules", json=body)
+
+    assert response.status_code == 422, response.text
+    assert "must be less than interval_days" in response.json()["detail"][0]["msg"]
+    assert service.method_calls == []
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body", "field"),
+    [
+        pytest.param("put", "/t1", {"tank_type": "bathtub"}, "tank_type", id="tank_type"),
+        pytest.param("put", "/t1", {"material": "wood"}, "material", id="material"),
+        pytest.param("put", "/t1/schedules/s1", {"priority": "urgent"}, "priority", id="priority"),
+    ],
+)
+def test_an_unknown_enum_value_on_an_update_is_a_422_that_names_the_field(
+    client: TestClient, service: MagicMock, method: str, path: str, body: dict, field: str
+) -> None:
+    response = client.request(method, f"{_BASE}{path}", json=body)
+
+    assert response.status_code == 422, response.text
+    assert [error["loc"][-1] for error in response.json()["detail"]] == [field]
+    assert service.method_calls == []
