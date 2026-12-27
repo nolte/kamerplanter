@@ -1,0 +1,460 @@
+"""F-35 acceptance-7 and the migration half of acceptance-10: v0116 on a real ArangoDB.
+
+The world is an installation before F-35: the thirteen species in the bindings such an installation can have, the two
+older vegetable sequences without a bolting entry, no ``biennial_first_year_harvest``, spinach with its legacy growth
+phases and the rule ``vegetative -> bolting``, and one plant per start state of the acceptance criteria.
+
+Locally it needs a database::
+
+    docker run -d --rm -p 127.0.0.1:8529:8529 -e ARANGO_ROOT_PASSWORD=rootpassword arangodb:3.12
+    pytest tests/integration/test_v0116_premature_bolting.py -v
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.domain.engines.phase_reachability import find_unreachable_phases
+from app.domain.models.phase import PhaseHistory
+from app.domain.models.phase_sequence import PhaseSequenceEntry
+from app.migrations.seed_data import report_binding_divergence
+from app.migrations.seeds.registry import run_seeds
+from app.migrations.versions.v0116_premature_bolting import PrematureBoltingMigration, migration
+from tests.integration.test_tenant_export_roundtrip import LEAD, _export, _parts, _service
+from tests.support.arango_integration import run_database_name
+from tests.support.seed_boot import bind_database, create_database
+
+pytestmark = [
+    pytest.mark.usefixtures("arango_db"),
+    pytest.mark.allow_db_connection("the migration moves bindings, plants and histories in AQL on a real server"),
+]
+
+_NOW = datetime.now(UTC)
+_SPINACH, _LETTUCE, _ONION, _CARROT = "sp_spinach", "sp_lettuce", "sp_onion", "sp_carrot"
+_NAMES = {
+    _SPINACH: "Spinacia oleracea",
+    _LETTUCE: "Lactuca sativa",
+    _ONION: "Allium cepa",
+    _CARROT: "Daucus carota",
+    "sp_radish": "Raphanus sativus",
+    "sp_coriander": "Coriandrum sativum",
+    "sp_rocket": "Eruca vesicaria",
+    "sp_fennel": "Foeniculum vulgare",
+    "sp_beet": "Beta vulgaris subsp. vulgaris",
+    "sp_celery": "Apium graveolens",
+    "sp_celeriac": "Apium graveolens var. rapaceum",
+    "sp_kohlrabi": "Brassica oleracea var. gongylodes",
+    "sp_cabbage": "Brassica oleracea var. capitata",
+}
+#: The sequences as an installation before F-35 has them; the entry key is ``<sequence>.<phase>``.
+_SEQUENCES = {
+    "indoor_default": ("seedling", "vegetative", "flowering", "flushing", "ripening"),
+    "annual_harvest": ("germination", "seedling", "vegetative", "ripening", "senescence"),
+    "biennial_vernalization": ("germination", "seedling", "vegetative", "dormancy", "flowering", "ripening"),
+}
+_DAYS = {
+    "germination": 7, "seedling": 14, "vegetative": 30, "flowering": 30, "flushing": 14, "ripening": 30,
+    "senescence": 14, "dormancy": 90,
+}  # fmt: skip
+_CLOSING = {"exited_at", "actual_duration_days", "transition_reason"}
+
+
+def _days_ago(days: int) -> str:
+    return (_NOW - timedelta(days=days)).isoformat()
+
+
+def _insert(db: Any, collection: str, docs: list[dict[str, Any]]) -> None:
+    refused = [r for r in db.collection(collection).insert_many(docs) if isinstance(r, Exception)]
+    assert not refused, refused
+
+
+def _plant(
+    db: Any,
+    key: str,
+    species: str,
+    phase: str,
+    *,
+    planted: int = 20,
+    history: list[dict[str, Any]] | None = None,
+    ended: bool = False,
+) -> None:
+    """A plant with its history; ``history`` rows are ``{name, entered, exited?, cycle?}`` in days ago."""
+    _insert(
+        db,
+        "plant_instances",
+        [
+            {
+                "_key": key,
+                "tenant_key": "t_a",
+                "instance_id": key,
+                "species_key": species,
+                "planted_on": (_NOW - timedelta(days=planted)).date().isoformat(),
+                "current_phase_key": phase,
+                "current_phase_started_at": _days_ago(5),
+                "removed_on": date.today().isoformat() if ended else None,
+            }
+        ],
+    )
+    for number, row in enumerate(history or []):
+        doc = {
+            "_key": f"{key}-h{number}",
+            "plant_instance_key": key,
+            "phase_key": phase,
+            "phase_name": row["name"],
+            "entered_at": _days_ago(row["entered"]),
+            "exited_at": _days_ago(row["exited"]) if "exited" in row else None,
+            "cycle_number": row.get("cycle", 1),
+            "transition_reason": "initial",
+            "is_premature": False,
+        }
+        _insert(db, "phase_histories", [doc])
+        _insert(
+            db,
+            "phase_history_edge",
+            [{"_from": f"plant_instances/{key}", "_to": f"phase_histories/{key}-h{number}"}],
+        )
+
+
+def _catalogue(db: Any) -> None:
+    _insert(
+        db, "phase_definitions", [{"_key": f"d_{n}", "name": n, "typical_duration_days": d} for n, d in _DAYS.items()]
+    )
+    for name, phases in _SEQUENCES.items():
+        _insert(db, "phase_sequences", [{"_key": name, "name": name, "is_system": True}])
+        for order, phase in enumerate(phases):
+            entry = f"{name}.{phase}"
+            _insert(
+                db,
+                "phase_sequence_entries",
+                [
+                    {
+                        "_key": entry,
+                        "phase_sequence_key": name,
+                        "phase_definition_key": f"d_{phase}",
+                        "sequence_order": order,
+                    }
+                ],
+            )
+    _insert(
+        db,
+        "species",
+        [
+            {"_key": k, "scientific_name": n, "scientific_name_normalized": n.lower(), "tenant_key": ""}
+            for k, n in _NAMES.items()
+        ],
+    )
+    bindings = [(key, "indoor_default") for key in _NAMES]  # spinach and onion too: v0040 could rebind them there
+    bindings.append((_SPINACH, "annual_harvest"))  # ... and the outdoor seed then added its own edge
+    _insert(
+        db,
+        "has_phase_sequence",
+        [{"_from": f"species/{s}", "_to": f"phase_sequences/{q}", "bound_by": "seed"} for s, q in bindings],
+    )
+    _insert(
+        db,
+        "lifecycle_configs",
+        [
+            {
+                "_key": "lc_spinach",
+                "species_key": _SPINACH,
+                "cycle_type": "annual",
+                "phase_sequence_key": "indoor_default",
+            },
+            {"_key": "lc_lettuce", "species_key": _LETTUCE, "cycle_type": "annual"},
+        ],
+    )
+    legacy = ("germination", "seedling", "vegetative", "ripening", "senescence", "bolting")
+    _insert(
+        db,
+        "growth_phases",
+        [
+            {
+                "_key": f"gp.{n}",
+                "name": n,
+                "lifecycle_key": "lc_spinach",
+                "sequence_order": i,
+                "typical_duration_days": 14,
+            }
+            for i, n in enumerate(legacy, 1)
+        ],
+    )
+    rule = {"from_phase_key": "gp.vegetative", "to_phase_key": "gp.bolting", "trigger_type": "photoperiod_based"}
+    _insert(db, "phase_transition_rules", [{"_key": "rule", "is_premature": True, **rule}])
+    _insert(db, "governed_by", [{"_from": "growth_phases/gp.vegetative", "_to": "phase_transition_rules/rule"}])
+    _insert(
+        db,
+        "next_phase",
+        [{"_from": "growth_phases/gp.vegetative", "_to": "growth_phases/gp.bolting", "transition_rule_key": "rule"}],
+    )
+
+
+def _plants(db: Any) -> None:
+    opened = [{"name": "seedling", "entered": 20, "exited": 10}, {"name": "vegetative", "entered": 10}]
+    _plant(db, "same_name", _LETTUCE, "indoor_default.vegetative", history=opened)
+    flowering = [{"name": "flowering", "entered": 10}]
+    _plant(db, "by_days", _LETTUCE, "indoor_default.flowering", planted=60, history=flowering)
+    _plant(db, "too_old", _LETTUCE, "indoor_default.flowering", planted=900, history=flowering)
+    _plant(db, "biennial", _CARROT, "indoor_default.vegetative", history=[{"name": "vegetative", "entered": 10}])
+    _plant(db, "legacy_vegetative", _SPINACH, "gp.vegetative", history=[{"name": "vegetative", "entered": 10}])
+    _plant(db, "in_place", _SPINACH, "annual_harvest.ripening", history=[{"name": "ripening", "entered": 10}])
+    closed = [{"name": "seedling", "entered": 20, "exited": 10, "cycle": 3}]
+    _plant(db, "no_open_entry", _LETTUCE, "indoor_default.vegetative", history=closed)
+    ended = [{"name": "vegetative", "entered": 10, "exited": 1}]
+    _plant(db, "ended", _LETTUCE, "indoor_default.vegetative", history=ended, ended=True)
+    _plant(db, "ended_unnamed", _LETTUCE, "indoor_default.flowering", planted=30, history=ended, ended=True)
+    bolted = [{"name": "bolting", "entered": 8, "cycle": 2}]
+    _plant(db, "bolted", _SPINACH, "gp.bolting", history=bolted)
+    _plant(db, "bolted_ended", _SPINACH, "gp.bolting", history=[{**bolted[0], "exited": 1}], ended=True)
+    _plant(db, "bolted_no_entry", _SPINACH, "gp.bolting", history=[{**bolted[0], "exited": 1}])
+    _plant(db, "lettuce_on_spinach_bolting", _LETTUCE, "gp.bolting", history=bolted)
+
+
+@pytest.fixture
+def db(monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
+    name = run_database_name("v0116_premature_bolting")
+    system, database = create_database(name)
+    bind_database(monkeypatch, database)
+    _catalogue(database)
+    _plants(database)
+    yield database
+    system.delete_database(name)
+
+
+def _dump(db: Any) -> dict[str, dict[str, dict[str, Any]]]:
+    """Every collection the migration may write, keyed by document key."""
+    names = (
+        "species", "phase_definitions", "phase_sequences", "phase_sequence_entries", "has_phase_sequence",
+        "lifecycle_configs", "growth_phases", "phase_transition_rules", "governed_by", "next_phase",
+        "plant_instances", "phase_histories", "phase_history_edge",
+    )  # fmt: skip
+    return {name: {doc["_key"]: doc for doc in db.collection(name).all()} for name in names}
+
+
+def _entry_name(db: Any, key: str) -> tuple[str, str]:
+    """``(sequence name, phase name)`` of a sequence entry."""
+    entry = db.collection("phase_sequence_entries").get(key)
+    sequence = db.collection("phase_sequences").get(entry["phase_sequence_key"])
+    return sequence["name"], db.collection("phase_definitions").get(entry["phase_definition_key"])["name"]
+
+
+def _history(db: Any, plant: str) -> list[dict[str, Any]]:
+    rows = db.aql.execute(
+        "FOR h IN 1..1 OUTBOUND CONCAT('plant_instances/', @p) phase_history_edge SORT h.entered_at RETURN h",
+        bind_vars={"p": plant},
+    )
+    return list(rows)
+
+
+def _bindings(db: Any) -> dict[str, list[str]]:
+    bound: dict[str, list[str]] = {}
+    for edge in db.collection("has_phase_sequence").all():
+        sequence = db.collection("phase_sequences").get(edge["_to"].split("/")[1])["name"]
+        bound.setdefault(edge["_from"].split("/")[1], []).append(sequence)
+    return bound
+
+
+def _current(db: Any, plant: str) -> dict[str, Any]:
+    doc: dict[str, Any] = db.collection("plant_instances").get(plant)
+    return doc
+
+
+def test_every_species_ends_with_one_binding_and_its_declaration(db: Any) -> None:
+    migration.up(db)
+    expected = {key: [PrematureBoltingMigration.SPECIES[name.lower()][0]] for key, name in _NAMES.items()}
+    assert _bindings(db) == expected
+    declared = {s["_key"]: s.get("premature_bolting_from_phases") for s in db.collection("species").all()}
+    assert declared == {key: list(PrematureBoltingMigration.SPECIES[name.lower()][1]) for key, name in _NAMES.items()}
+    assert db.collection("lifecycle_configs").get("lc_spinach")["phase_sequence_key"] == "annual_harvest"
+    assert not {d["scientific_name"] for d in report_binding_divergence()} & set(_NAMES.values())
+
+
+def test_the_three_sequences_get_one_off_path_entry_and_lose_none(db: Any) -> None:
+    before = _dump(db)["phase_sequence_entries"]
+    migration.up(db)
+    after = _dump(db)["phase_sequence_entries"]
+    assert {key: after[key] for key in before} == before
+    off_path = [PhaseSequenceEntry(**doc) for doc in after.values() if doc.get("is_off_path")]
+    assert {_entry_name(db, e.key or "") for e in off_path} == {
+        (name, "bolting") for name in ("annual_harvest", "biennial_vernalization", "biennial_first_year_harvest")
+    }
+    assert all(e.is_terminal and not e.allows_harvest for e in off_path)
+
+
+@pytest.mark.parametrize(
+    ("plant", "sequence", "phase"),
+    [
+        ("same_name", "annual_harvest", "vegetative"),
+        # 60 days: 7 + 14 + 30 = 51 lie before ripening, which lasts 30.
+        ("by_days", "annual_harvest", "ripening"),
+        ("biennial", "biennial_first_year_harvest", "vegetative"),
+        # The binding of spinach was right already; the plant stood in the old key-space.
+        ("legacy_vegetative", "annual_harvest", "vegetative"),
+        ("no_open_entry", "annual_harvest", "vegetative"),
+    ],
+)
+def test_a_live_plant_moves_and_keeps_its_past(db: Any, plant: str, sequence: str, phase: str) -> None:
+    before = {h["_key"]: h for h in _history(db, plant)}
+    migration.up(db)
+    current = _current(db, plant)
+    assert _entry_name(db, current["current_phase_key"]) == (sequence, phase)
+
+    after = {h["_key"]: h for h in _history(db, plant)}
+    (new,) = [PhaseHistory(**h) for key, h in after.items() if key not in before]
+    assert (new.phase_key, new.phase_name) == (current["current_phase_key"], phase)
+    assert (new.exited_at, new.is_premature, new.transition_reason) == (None, False, "migration:v0116")
+    assert new.cycle_number == max(h["cycle_number"] for h in before.values())
+    assert current["current_phase_started_at"] == after[new.key or ""]["entered_at"]
+    for key, old in before.items():
+        if old["exited_at"] is not None:
+            assert after[key] == old
+            continue
+        changed = {name for name in after[key] if after[key][name] != old.get(name)} - {"_rev"}
+        assert changed == _CLOSING
+        assert after[key]["exited_at"] == after[new.key or ""]["entered_at"]
+        # The basis every transition uses: how long the plant has been in its phase.
+        assert (after[key]["actual_duration_days"], after[key]["transition_reason"]) == (5, "migration:v0116")
+
+
+def test_an_ended_plant_only_gets_its_phase_rewritten(db: Any) -> None:
+    before = _dump(db)
+    migration.up(db)
+    after = _dump(db)
+    for plant, phase in (("ended", "vegetative"), ("bolted_ended", "bolting")):
+        assert _entry_name(db, _current(db, plant)["current_phase_key"]) == ("annual_harvest", phase)
+        old, new = before["plant_instances"][plant], after["plant_instances"][plant]
+        assert {name for name in new if new[name] != old[name]} - {"_rev"} == {"current_phase_key"}
+        assert _history(db, plant) == [before["phase_histories"][f"{plant}-h0"]]
+
+
+def test_a_plant_the_rule_cannot_place_stays_and_is_counted(db: Any) -> None:
+    left = ["ended_unnamed", "lettuce_on_spinach_bolting", "too_old"]
+    before = _dump(db)
+    report = migration.up(db)
+    after = _dump(db)
+    assert report.details["left"] == {"count": 3, "ended": 1, "listed": left}
+    for plant in left:
+        assert after["plant_instances"][plant] == before["plant_instances"][plant]
+        assert after["phase_histories"][f"{plant}-h0"] == before["phase_histories"][f"{plant}-h0"]
+    findings = find_unreachable_phases(
+        plants=list(after["plant_instances"].values()),
+        entries=list(after["phase_sequence_entries"].values()),
+        sequences=list(after["phase_sequences"].values()),
+        growth_phases=list(after["growth_phases"].values()),
+        species_sequence_edges=list(after["has_phase_sequence"].values()),
+        species_collection="species",
+        sequence_collection="phase_sequences",
+    )
+    assert sorted(f.plant_key for f in findings) == left
+
+
+def test_a_plant_on_its_sequence_is_not_touched(db: Any) -> None:
+    before = _dump(db)
+    migration.up(db)
+    after = _dump(db)
+    assert after["plant_instances"]["in_place"] == before["plant_instances"]["in_place"]
+    assert after["phase_histories"]["in_place-h0"] == before["phase_histories"]["in_place-h0"]
+
+
+@pytest.mark.parametrize("plant", ["bolted", "bolted_no_entry"])
+def test_spinach_on_the_legacy_bolting_stands_on_the_new_one_marked_premature(db: Any, plant: str) -> None:
+    old = _history(db, plant)[0]
+    migration.up(db)
+    assert _entry_name(db, _current(db, plant)["current_phase_key"]) == ("annual_harvest", "bolting")
+    first, new = _history(db, plant)
+    assert (new["phase_name"], new["is_premature"], new["cycle_number"], new["exited_at"]) == ("bolting", True, 2, None)
+    assert (first["phase_key"], first["is_premature"], first["entered_at"]) == ("gp.bolting", False, old["entered_at"])
+    assert first["exited_at"] is not None
+
+
+def test_the_legacy_rule_is_gone_and_the_legacy_phase_is_not(db: Any) -> None:
+    phases = _dump(db)["growth_phases"]
+    assert migration.up(db).details["legacy_rules_removed"] == 1
+    after = _dump(db)
+    assert after["growth_phases"] == phases
+    assert (after["phase_transition_rules"], after["governed_by"], after["next_phase"]) == ({}, {}, {})
+
+
+def test_a_second_run_changes_nothing(db: Any) -> None:
+    assert migration.up(db).changed > 0
+    first = _dump(db)
+    report = migration.up(db)
+    assert report.changed == 0
+    assert _dump(db) == first
+
+
+def test_the_dry_run_plans_the_same_and_writes_nothing(db: Any) -> None:
+    before = _dump(db)
+    dry = migration.up(db, dry_run=True)
+    assert dry.changed == 0
+    assert _dump(db) == before
+    assert migration.up(db).details == dry.details
+
+
+def test_a_binding_set_by_hand_and_its_plants_stay(db: Any) -> None:
+    db.aql.execute(
+        "FOR e IN has_phase_sequence FILTER e._from == 'species/sp_lettuce' "
+        "UPDATE e WITH {bound_by: 'manual'} IN has_phase_sequence"
+    )
+    before = _current(db, "same_name")
+    report = migration.up(db)
+    assert report.details["species_kept_manual"] == 1
+    assert _bindings(db)[_LETTUCE] == ["indoor_default"]
+    assert _current(db, "same_name") == before
+
+
+def test_a_tenants_own_species_is_bound_but_not_declared(db: Any) -> None:
+    # ``scientific_name`` is unique across catalogue and tenants, so the tenant's row takes the catalogue's place.
+    db.collection("species").update({"_key": "sp_fennel", "tenant_key": "t_a"})
+    migration.up(db)
+    assert _bindings(db)["sp_fennel"] == ["annual_harvest"]
+    assert "premature_bolting_from_phases" not in db.collection("species").get("sp_fennel")
+
+
+def test_an_empty_installation_gets_nothing(db: Any) -> None:
+    db.collection("species").truncate()
+    before = _dump(db)
+    assert migration.up(db).changed == 0
+    assert _dump(db) == before
+
+
+def test_the_seed_run_of_the_same_boot_keeps_what_the_migration_wrote(db: Any) -> None:
+    """The upgrade as it happens: migrations first, then every seed job. The seeds fill in texts and undo nothing."""
+    migration.up(db)
+    migrated = _dump(db)
+    run_seeds(db)
+
+    seeded = _dump(db)
+    assert set(migrated["phase_sequence_entries"]) <= set(seeded["phase_sequence_entries"])
+    bindings = _bindings(db)
+    assert {k: bindings[k] for k in _NAMES} == {
+        k: [PrematureBoltingMigration.SPECIES[n.lower()][0]] for k, n in _NAMES.items()
+    }
+    declared = {k: seeded["species"][k]["premature_bolting_from_phases"] for k in _NAMES}
+    assert declared == {k: migrated["species"][k]["premature_bolting_from_phases"] for k in _NAMES}
+    assert not {d["scientific_name"] for d in report_binding_divergence()} & set(_NAMES.values())
+    assert not [r for r in seeded["phase_transition_rules"].values() if r["to_phase_key"] == "gp.bolting"]
+    names = [d["name"] for d in seeded["phase_definitions"].values()]
+    assert len(names) == len(set(names))
+    assert seeded["plant_instances"] == migrated["plant_instances"]
+    assert migration.up(db).changed == 0
+
+
+def test_a_tenant_with_a_closed_entry_on_the_legacy_phase_still_exports(db: Any, tmp_path: Path) -> None:
+    """The archive refuses a dangling key (#3387), so it is the read-back that the legacy phase was not removed."""
+    lead = f"t_a-{LEAD}"
+    _insert(db, "users", [{"_key": lead, "email": "lead@example.com", "display_name": "Lead", "account_type": "human"}])
+    tenant = {"_key": "t_a", "name": "Garden", "slug": "garden", "tenant_type": "organization", "status": "active"}
+    settings = {"record_keeping": "legacy", "organization_kind": "unknown_legacy"}
+    _insert(db, "tenants", [{**tenant, "owner_user_key": lead, "max_members": 10, "settings": settings}])
+    member = {"user_key": lead, "tenant_key": "t_a", "role": "lead", "admin_scopes": ["management"], "is_active": True}
+    _insert(db, "memberships", [member])
+    migration.up(db)
+
+    archive = _parts(_export(_service(db, tmp_path), db, "t_a"))
+    histories = next(rows for name, rows in archive.items() if name.endswith("phase_histories.jsonl"))
+    bolted = [h for h in histories if h["plant_instance_key"] == "bolted"]
+    assert {h["phase_key"] for h in bolted} == {"gp.bolting", _current(db, "bolted")["current_phase_key"]}
