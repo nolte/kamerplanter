@@ -3,11 +3,11 @@ from datetime import UTC, date, datetime
 from app.common.enums import CycleType, TerminationCause, TerminationType
 from app.common.exceptions import PhaseTransitionError
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
-from app.domain.engines.phase_key_resolver import PhaseKeyResolver
+from app.domain.engines.phase_key_resolver import PhaseKeyResolver, ResolvedPhase
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
-from app.domain.models.failure_cause import FailureRecord
+from app.domain.models.failure_cause import BOLTING_PHASE_NAME, FailureRecord
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.plant_instance import PlantInstance
 
@@ -112,15 +112,26 @@ class PhaseTransitionEngine:
         rules = self._phase_repo.get_transition_rules(current_phase_key)
         return any(r.to_phase_key == target_phase_key and r.is_reversion for r in rules)
 
-    def _is_premature(self, current_phase_key: str | None, target_phase_key: str) -> bool:
-        """E6: a stress-induced premature transition (e.g. vegetative → bolting under
-        heat/long-day stress), flagged on the transition rule with ``is_premature=True``.
-        Recorded on the resulting phase history so analytics can tell it apart from a
-        planned bolting."""
-        if not current_phase_key:
+    def _is_premature(self, plant: PlantInstance, target: ResolvedPhase) -> bool:
+        """E6: whether the change into ``target`` is premature bolting.
+
+        Decided on sequence entries, from the species' own declaration: ``target`` is the off-path ``bolting`` entry
+        of the species' bound sequence, and the plant stands on an entry of that same sequence whose phase the species
+        names in ``premature_bolting_from_phases``. Everything else - a species without a declaration, an unnamed
+        phase, a phase of the legacy growth-phase key-space - is accepted by :meth:`validate_transition` as before and
+        only not marked, so a planned bolting stays distinguishable in history and analytics.
+        """
+        if self._phase_seq_repo is None or not plant.species_key:
             return False
-        rules = self._phase_repo.get_transition_rules(current_phase_key)
-        return any(r.to_phase_key == target_phase_key and r.is_premature for r in rules)
+        if target.name != BOLTING_PHASE_NAME or not target.is_off_path:
+            return False
+        current = self._resolver.resolve(plant.current_phase_key)
+        sequence = self._phase_seq_repo.get_sequence_by_species(plant.species_key)
+        if current is None or sequence is None or not current.sequence_key:
+            return False
+        if not current.sequence_key == target.sequence_key == sequence.key:
+            return False
+        return current.name in self._phase_seq_repo.get_premature_bolting_phases(plant.species_key)
 
     def validate_transition(self, plant_key: str, target_phase_key: str, *, force: bool = False) -> list[str]:
         """Validate if transition is allowed. Returns list of warnings (empty = OK)."""
@@ -233,7 +244,7 @@ class PhaseTransitionEngine:
             entered_at=now,
             transition_reason=reason,
             cycle_number=new_cycle_number,
-            is_premature=self._is_premature(plant.current_phase_key, target_phase_key),
+            is_premature=self._is_premature(plant, target_phase),
         )
         self._phase_repo.create_phase_history(new_history)
 

@@ -137,6 +137,11 @@ class ArangoPhaseSequenceRepository(IPhaseSequenceRepository, BaseArangoReposito
         doc = next(cursor, None)
         return PhaseSequence(**self._from_doc(doc)) if doc else None
 
+    def get_premature_bolting_phases(self, species_key: str) -> list[str]:
+        doc = get_document(self._db.collection(col.SPECIES), species_key)
+        phases: list[str] = (doc.get("premature_bolting_from_phases") if doc else None) or []
+        return phases
+
     def set_species_sequence(self, species_key: str, seq_key: str, *, bound_by: str = BOUND_BY_RESOLVER) -> str | None:
         """Re-point the species' HAS_PHASE_SEQUENCE edge at ``seq_key`` (issue #949).
 
