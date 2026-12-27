@@ -310,7 +310,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             instance_id=instance_id,
         )
         mdns_announcer = MdnsAnnouncer(info)
-        mdns_announcer.start()
+        await mdns_announcer.start()
 
     # TimescaleDB init (optional)
     if settings.timescaledb_enabled:
@@ -336,7 +336,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     stop_metrics_server(metrics_server)
     if mdns_announcer:
-        mdns_announcer.stop()
+        await mdns_announcer.stop()
     close_connection()
     logger.info("shutdown")
 

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+import asyncio
+from unittest.mock import AsyncMock, patch
 
 from zeroconf import ServiceInfo
 
@@ -11,6 +12,7 @@ from app.common.mdns import (
     MdnsAnnouncer,
     create_service_info,
     generate_instance_id,
+    local_addresses,
 )
 
 
@@ -82,41 +84,91 @@ class TestCreateServiceInfo:
         assert info.properties[b"mode"] == b"light"
 
 
+class TestAddresses:
+    def test_a_service_names_the_given_addresses(self) -> None:
+        info = create_service_info(
+            port=8000, version="1.0.0", mode="full", instance_id="kp-test", addresses=["192.168.1.20"]
+        )
+        assert info.parsed_addresses() == ["192.168.1.20"]
+
+    def test_the_default_is_the_local_address(self) -> None:
+        with patch("app.common.mdns.local_addresses", return_value=["10.0.0.7"]):
+            info = create_service_info(port=8000, version="1.0.0", mode="full", instance_id="kp-test")
+        assert info.parsed_addresses() == ["10.0.0.7"]
+
+    def test_the_local_address_is_never_loopback(self) -> None:
+        assert all(not address.startswith("127.") for address in local_addresses())
+
+    def test_a_host_without_a_route_has_no_address(self) -> None:
+        with patch("app.common.mdns.socket.socket") as socket_cls:
+            socket_cls.return_value.__enter__.return_value.connect.side_effect = OSError("unreachable")
+            assert local_addresses() == []
+
+
+def _info(addresses: list[str] | None = None) -> ServiceInfo:
+    return create_service_info(
+        port=8000,
+        version="1.0.0",
+        mode="full",
+        instance_id="kp-test",
+        addresses=["192.168.1.20"] if addresses is None else addresses,
+    )
+
+
 class TestMdnsAnnouncer:
-    @patch("app.common.mdns.Zeroconf")
-    def test_start_registers_service(self, mock_zc_cls: MagicMock) -> None:
-        mock_zc = mock_zc_cls.return_value
-        info = create_service_info(port=8000, version="1.0.0", mode="full", instance_id="kp-test")
-        announcer = MdnsAnnouncer(info)
-        announcer.start()
+    async def test_registration_runs_on_the_running_loop(self) -> None:
+        """The real zeroconf engine registers and unregisters inside a loop.
 
-        mock_zc_cls.assert_called_once()
-        mock_zc.register_service.assert_called_once_with(info)
-
-    @patch("app.common.mdns.Zeroconf")
-    def test_stop_unregisters_and_closes(self, mock_zc_cls: MagicMock) -> None:
-        mock_zc = mock_zc_cls.return_value
-        info = create_service_info(port=8000, version="1.0.0", mode="full", instance_id="kp-test")
-        announcer = MdnsAnnouncer(info)
-        announcer.start()
-        announcer.stop()
-
-        mock_zc.unregister_service.assert_called_once_with(info)
-        mock_zc.close.assert_called_once()
-
-    @patch("app.common.mdns.Zeroconf")
-    def test_stop_without_start_is_noop(self, mock_zc_cls: MagicMock) -> None:
-        info = create_service_info(port=8000, version="1.0.0", mode="full", instance_id="kp-test")
-        announcer = MdnsAnnouncer(info)
-        announcer.stop()  # Should not raise
-
-        mock_zc_cls.assert_not_called()
-
-    @patch("app.common.mdns.Zeroconf")
-    def test_stop_clears_zeroconf_reference(self, mock_zc_cls: MagicMock) -> None:
-        info = create_service_info(port=8000, version="1.0.0", mode="full", instance_id="kp-test")
-        announcer = MdnsAnnouncer(info)
-        announcer.start()
-        announcer.stop()
-
+        The blocking ``Zeroconf.register_service`` raised ``EventLoopBlocked``
+        here (#3400); nothing is mocked, so that regression would fail this test.
+        """
+        announcer = MdnsAnnouncer(_info(["127.0.0.1"]))
+        try:
+            await asyncio.wait_for(announcer.start(), timeout=20)
+            assert announcer._zeroconf is not None
+        finally:
+            await asyncio.wait_for(announcer.stop(), timeout=20)
         assert announcer._zeroconf is None
+
+    async def test_start_registers_and_stop_unregisters(self) -> None:
+        with patch("app.common.mdns.AsyncZeroconf") as zeroconf_cls:
+            zeroconf = zeroconf_cls.return_value
+            zeroconf.async_register_service = AsyncMock()
+            zeroconf.async_unregister_service = AsyncMock()
+            zeroconf.async_close = AsyncMock()
+            info = _info()
+            announcer = MdnsAnnouncer(info)
+
+            await announcer.start()
+            await announcer.stop()
+
+        zeroconf.async_register_service.assert_awaited_once_with(info)
+        zeroconf.async_unregister_service.assert_awaited_once_with(info)
+        zeroconf.async_close.assert_awaited_once()
+
+    async def test_a_failed_registration_does_not_raise(self) -> None:
+        """Discovery is optional: startup goes on and the socket is released."""
+        with patch("app.common.mdns.AsyncZeroconf") as zeroconf_cls:
+            zeroconf = zeroconf_cls.return_value
+            zeroconf.async_register_service = AsyncMock(side_effect=OSError("no multicast"))
+            zeroconf.async_unregister_service = AsyncMock()
+            zeroconf.async_close = AsyncMock()
+            announcer = MdnsAnnouncer(_info())
+
+            await announcer.start()
+            await announcer.stop()
+
+        zeroconf.async_close.assert_awaited_once()
+        zeroconf.async_unregister_service.assert_not_awaited()
+
+    async def test_a_service_without_an_address_is_not_registered(self) -> None:
+        with patch("app.common.mdns.AsyncZeroconf") as zeroconf_cls:
+            await MdnsAnnouncer(_info([])).start()
+
+        zeroconf_cls.assert_not_called()
+
+    async def test_stop_without_start_is_noop(self) -> None:
+        with patch("app.common.mdns.AsyncZeroconf") as zeroconf_cls:
+            await MdnsAnnouncer(_info()).stop()
+
+        zeroconf_cls.assert_not_called()
