@@ -56,7 +56,7 @@ def test_the_success_line_of_the_tenant_erasure_task_carries_no_tenant_key() -> 
     service._tenant_erasure_repo = repo  # type: ignore[attr-defined]
     service._require_tenant_erasure_repo = lambda: repo  # type: ignore[method-assign]
 
-    @probe.task(name="probe.run_tenant_erasure_2020")
+    @probe.task(name="probe.run_tenant_erasure_2020", shared=False)
     def run(record_key: str) -> dict[str, object]:
         return service.run_tenant_erasure_task(record_key)
 
@@ -76,7 +76,7 @@ def test_any_task_that_returns_a_record_key_is_masked_at_the_sink() -> None:
     late = _late_handler("celery.app.trace")
     probe = Celery("probe-2020b", broker="memory://", backend="cache+memory://", set_as_current=False)
 
-    @probe.task(name="probe.other_task_2020")
+    @probe.task(name="probe.other_task_2020", shared=False)
     def other(record_key: str) -> dict[str, object]:
         return {"record_key": record_key, "outcome": "completed"}
 

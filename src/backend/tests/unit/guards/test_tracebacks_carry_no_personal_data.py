@@ -146,7 +146,7 @@ def test_a_failed_celery_task_logs_a_redacted_traceback() -> None:
 
     probe = Celery("probe-1796", set_as_current=False)
 
-    @probe.task(name="probe.fail_1796")
+    @probe.task(name="probe.fail_1796", shared=False)
     def fail() -> None:
         _raise_chain()
 

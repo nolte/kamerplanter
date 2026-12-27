@@ -103,7 +103,7 @@ def test_a_failed_task_attaches_no_raw_data_for_any_handler() -> None:
     late = _late_handler("celery.app.trace")
     probe = _probe_app()
 
-    @probe.task(name="probe.fail_1828")
+    @probe.task(name="probe.fail_1828", shared=False)
     def fail(address: str, who: str) -> None:
         raise NotFoundError("User", SUBJECT_KEY)
 
@@ -125,7 +125,7 @@ def test_a_retry_line_carries_no_exception_text_that_names_the_subject() -> None
     late = _late_handler("celery.app.trace")
     probe = _probe_app()
 
-    @probe.task(name="probe.retry_1831", bind=True, max_retries=3)
+    @probe.task(name="probe.retry_1831", shared=False, bind=True, max_retries=3)
     def retrying(self) -> None:
         try:
             raise NotFoundError("User", SUBJECT_KEY)
@@ -236,7 +236,7 @@ def test_a_failed_task_keeps_no_raw_context_in_the_record_arguments() -> None:
     logging.getLogger("celery.app.trace").addHandler(_Keep())
     probe = _probe_app()
 
-    @probe.task(name="probe.fail_args_1877")
+    @probe.task(name="probe.fail_args_1877", shared=False)
     def fail(address: str, who: str) -> None:
         raise ValueError("plain failure")  # a text the message redaction does not change
 
