@@ -356,7 +356,7 @@ jobs:
           tests/contracts/test_notification_channels_contract.py
           tests/contracts/test_termination_options_fixture.py
           tests/api/test_notification_act_role_gate.py
-          -q --max-skipped 0
+          -q --max-skipped 0 --durations=60 --durations-min=2
 
   # THE SECOND REQUIRED CHECK IN THIS LANE, AND WHY A 2–3-MINUTE JOB WITH A
   # SERVICE CONTAINER SITS IN THE "FAST" LANE (#1432).
