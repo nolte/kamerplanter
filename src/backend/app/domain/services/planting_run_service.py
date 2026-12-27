@@ -2049,9 +2049,11 @@ class PlantingRunService:
             # A plant that already stands on the run's phase keeps its open entry; a second one would say nothing new.
             keeps_entry = plant.current_phase_key == run.current_phase_key and bool(open_entries)
             if not keeps_entry:
-                # The plant enters the phase now, not when its run did: until now it stood on its own (not backdated,
-                # as in migration v0116).
-                entered_at = self._close_open_histories(plant_key, datetime.now(UTC), reason="detach_from_run")
+                # The plant takes over the start of the run's phase (REQ-013 detach): its days in the phase are the
+                # run's. An own entry that began later ends where it began, so no entry starts before the previous ends.
+                now = datetime.now(UTC)
+                run_entered_at = min(as_utc(run.current_phase_started_at) or now, now)
+                entered_at = self._close_open_histories(plant_key, run_entered_at, reason="detach_from_run")
                 plant.current_phase_key = run.current_phase_key
                 plant.current_phase_started_at = entered_at
                 self._plant_repo.update(plant_key, plant)

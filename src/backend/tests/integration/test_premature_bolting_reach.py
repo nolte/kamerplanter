@@ -232,7 +232,7 @@ def test_a_run_owned_plant_bolts_alone_and_keeps_its_phase_on_detach(client: Tes
     db.collection("phase_histories").update(
         {"_key": replaced["_key"], "cycle_number": 2, "entered_at": "2026-04-20T00:00:00+00:00"}
     )
-    detached_at = datetime.now(UTC)
+    db.collection("planting_runs").update({"_key": "run-a", "current_phase_started_at": "2026-05-10T00:00:00+00:00"})
     for plant in (bolted, other):
         response = client.post(f"{run}/plants/{plant}/detach", json={"reason": "own bed"})
         assert response.status_code == 200, response.text
@@ -244,10 +244,10 @@ def test_a_run_owned_plant_bolts_alone_and_keeps_its_phase_on_detach(client: Tes
     assert plants.get(other)["current_phase_key"] == _entry_key(db, "Lactuca sativa", "ripening")
     opened, closed = _open_entry(db, other), db.collection("phase_histories").get(replaced["_key"])
     assert (opened["phase_name"], opened["cycle_number"]) == ("ripening", 2)
-    # The change happens at the detach: the plant stood on its own phase until now, whenever the run entered its own.
+    # The plant takes over the start of the run's phase (REQ-013); its own entry ends there, twenty days long.
     assert closed["exited_at"] == opened["entered_at"] == plants.get(other)["current_phase_started_at"]
-    assert detached_at <= datetime.fromisoformat(opened["entered_at"]) <= datetime.now(UTC)
-    assert closed["actual_duration_days"] == (detached_at - datetime(2026, 4, 20, tzinfo=UTC)).days
+    assert datetime.fromisoformat(opened["entered_at"]) == datetime(2026, 5, 10, tzinfo=UTC)
+    assert closed["actual_duration_days"] == 20
     assert closed["transition_reason"] == "detach_from_run"
 
 
