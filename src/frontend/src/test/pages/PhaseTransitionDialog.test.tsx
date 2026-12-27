@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import { http, HttpResponse } from 'msw';
 import PhaseTransitionDialog from '@/pages/pflanzen/PhaseTransitionDialog';
+import * as errorTracking from '@/observability/errorTracking';
 import { expectNoA11yViolations } from '../a11y/expectNoA11yViolations';
 import { renderWithProviders } from '../helpers';
 import { server } from '../mocks/server';
@@ -145,7 +146,7 @@ describe('PhaseTransitionDialog — premature bolting (REQ-003 E6)', () => {
     );
     renderDialog({ currentPhaseKey: BOLTING_KEY });
 
-    expect(await screen.findByTestId('target-phases-loading')).toBeInTheDocument();
+    expect(await screen.findByTestId('target-phases-loading')).toHaveAccessibleName('Wird geladen...');
     expect(screen.queryByTestId('target-phase-select')).toBeNull();
     expect(screen.queryByTestId('transition-confirm')).toBeNull();
     answer();
@@ -198,7 +199,12 @@ describe('PhaseTransitionDialog — premature bolting (REQ-003 E6)', () => {
     expect(screen.getByTestId('transition-cancel')).toHaveTextContent('Schließen');
   });
 
-  it('shows the load error instead of the retired growth phases of a declared species', async () => {
+  it.each<[string, DialogProps]>([
+    ['a declared species', {}],
+    ['a species without a declaration', { prematureBoltingFromPhases: [] }],
+    ['a species whose declaration is not served', { prematureBoltingFromPhases: null }],
+  ])('shows the load error instead of the legacy growth phases of %s', async (_case, props) => {
+    const reported = vi.spyOn(errorTracking, 'captureHandledError');
     const legacy = vi.fn();
     server.use(
       http.get(SEQUENCE_URL, () => new HttpResponse(null, { status: 500 })),
@@ -207,10 +213,19 @@ describe('PhaseTransitionDialog — premature bolting (REQ-003 E6)', () => {
         return HttpResponse.json([]);
       }),
     );
-    renderDialog({ lifecycleKey: 'lc-1' });
+    renderDialog({ lifecycleKey: 'lc-1', ...props });
 
     expect(await screen.findByTestId('target-phases-load-error')).toBeInTheDocument();
     expect(legacy).not.toHaveBeenCalled();
+    // One failure, one report.
+    expect(reported).toHaveBeenCalledTimes(1);
+    reported.mockRestore();
+  });
+
+  it('offers the legacy growth phases when the species has no sequence', async () => {
+    // Default handlers: no sequence, growth phases vegetative and flowering.
+    const { user } = renderDialog({ lifecycleKey: 'lc-1', prematureBoltingFromPhases: null });
+    expect(await openTargets(user)).toEqual(['gp-veg', 'gp-flower']);
   });
 
   it('has no critical a11y violations with the menu open', async () => {

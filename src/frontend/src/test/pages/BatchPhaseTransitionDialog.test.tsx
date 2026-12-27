@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import i18n from 'i18next';
 import { http, HttpResponse } from 'msw';
 import BatchPhaseTransitionDialog from '@/pages/durchlaeufe/BatchPhaseTransitionDialog';
 import type { PlantInRun, PlantingRunEntry } from '@/api/types';
@@ -85,6 +86,22 @@ describe('BatchPhaseTransitionDialog — off-path bolting (REQ-003 E6)', () => {
     expect(await targets(user)).toEqual(['entry-ripening']);
   });
 
+  it('announces only the plants that change their phase', async () => {
+    serveSequence();
+    const user = renderDialog([
+      plant('p-1', 'bolting'),
+      plant('p-2', 'vegetative'),
+      plant('p-3', 'vegetative'),
+      plant('p-4', 'vegetative', { detached_at: '2026-06-01T00:00:00Z' }),
+    ]);
+    expect(screen.getByTestId('batch-target-phases-loading')).toHaveAccessibleName(i18n.t('common.loading'));
+    await targets(user);
+    await user.click(screen.getByRole('option'));
+    expect(
+      await screen.findByText(i18n.t('pages.plantingRuns.runTransitionConfirm', { count: 2, phase: 'ripening' })),
+    ).toBeInTheDocument();
+  });
+
   it('explains instead of an empty select that a bolted run has no next phase', async () => {
     serveSequence();
     renderDialog([
@@ -119,7 +136,7 @@ describe('BatchPhaseTransitionDialog — source of the phases', () => {
 
   it('falls back to the legacy phases when the species has no sequence', async () => {
     // Default handlers: no sequence, growth phases vegetative and flowering.
-    expect(await targets(renderDialog([plant('p-1', 'vegetative')]))).toHaveLength(1);
+    expect(await targets(renderDialog([plant('p-1', 'vegetative')]))).toEqual(['gp-flower']);
   });
 
   it('shows a failed legacy read as a failure', async () => {

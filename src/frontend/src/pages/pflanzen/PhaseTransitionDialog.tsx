@@ -22,7 +22,6 @@ import RequiresConnectivity from '@/components/common/RequiresConnectivity';
 import { useApiError } from '@/hooks/useApiError';
 import { useAsyncOptions } from '@/hooks/useAsyncOptions';
 import OptionsLoadError from '@/components/common/OptionsLoadError';
-import { captureHandledError } from '@/observability/errorTracking';
 import { growthPhaseFromEntry } from '@/utils/phaseSequenceMapper';
 import type { GrowthPhase, PlantInstance } from '@/api/types';
 
@@ -79,32 +78,23 @@ export default function PhaseTransitionDialog({
   // #3013 (A-02): the target phases are the only input of this dialog. A failed load used to
   // leave the select empty without a word, so a phase change was silently impossible; it now
   // renders an error with retry.
-  // A species that declares premature bolting is bound to a sequence, so its legacy growth
-  // phases are no stand-in: spinach still carries a retired `bolting` among them (REQ-003 E6).
-  const declaresPrematureBolting = (prematureBoltingFromPhases?.length ?? 0) > 0;
   const loadPhases = useCallback(async (): Promise<PhaseOption[]> => {
-    // Try the species' PhaseSequence first, fall back to the lifecycle's legacy GrowthPhases.
+    // The endpoint answers null for a species without a sequence; only then do the legacy phases stand in.
+    // A failed read says nothing about the sequence: spinach still carries a retired `bolting` among its
+    // legacy phases (REQ-003 E6).
     if (speciesKey) {
-      let sequenceError: unknown = null;
-      try {
-        const sequence = await phaseSequenceApi.getSpeciesPhaseSequence(speciesKey);
-        if (sequence && sequence.entries.length > 0) {
-          return sequence.entries.map((entry) => ({
-            phase: growthPhaseFromEntry(entry),
-            isOffPath: entry.is_off_path ?? false,
-          }));
-        }
-      } catch (err) {
-        // Not fatal while the legacy phases can stand in; reported so it is not invisible.
-        captureHandledError(err, { source: 'PhaseTransitionDialog.phaseSequence' });
-        sequenceError = err;
+      const sequence = await phaseSequenceApi.getSpeciesPhaseSequence(speciesKey);
+      if (sequence && sequence.entries.length > 0) {
+        return sequence.entries.map((entry) => ({
+          phase: growthPhaseFromEntry(entry),
+          isOffPath: entry.is_off_path ?? false,
+        }));
       }
-      if (sequenceError !== null && (!lifecycleKey || declaresPrematureBolting)) throw sequenceError;
     }
     if (!lifecycleKey) return [];
     const growthPhases = await phasesApi.listGrowthPhases(lifecycleKey);
     return growthPhases.map((phase) => ({ phase, isOffPath: false }));
-  }, [speciesKey, lifecycleKey, declaresPrematureBolting]);
+  }, [speciesKey, lifecycleKey]);
   const phasesLoad = useAsyncOptions(loadPhases, { enabled: open });
   const phases = phasesLoad.options.filter((o) => !o.isOffPath).map((o) => o.phase);
   const current = phasesLoad.options.find((o) => o.phase.key === currentPhaseKey);
@@ -161,7 +151,11 @@ export default function PhaseTransitionDialog({
           </Alert>
         )}
         {!phasesLoad.settled && (
-          <CircularProgress sx={{ display: 'block', mx: 'auto', my: 2 }} data-testid="target-phases-loading" />
+          <CircularProgress
+            aria-label={t('common.loading')}
+            sx={{ display: 'block', mx: 'auto', my: 2 }}
+            data-testid="target-phases-loading"
+          />
         )}
         {isOffLinearPath && (
           <Alert severity="info" sx={{ mt: 1 }} data-testid="transition-off-path-hint">

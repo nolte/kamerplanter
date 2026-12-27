@@ -90,7 +90,7 @@ export default function BatchPhaseTransitionDialog({
 
   // The run moves its plants together: the targets follow the phase most of them stand in. A plant
   // that bolted prematurely left the path on its own and does not count (REQ-003 E6).
-  const { phases, isBolted } = useMemo(() => {
+  const { phases, isBolted, movingCount } = useMemo(() => {
     const offPathNames = new Set(phasesLoad.options.filter((o) => o.isOffPath).map((o) => o.phase.name));
     const linear = phasesLoad.options
       .filter((o) => !o.isOffPath)
@@ -100,23 +100,22 @@ export default function BatchPhaseTransitionDialog({
     const isOff = (p: PlantInRun) => offPathNames.has(p.current_phase) && !linearNames.has(p.current_phase);
 
     const standing = plants.filter((p) => !p.detached_at && !p.removed_on);
+    const moving = standing.filter((p) => !isOff(p));
     const counts = new Map<string, number>();
-    for (const p of standing) {
-      if (!isOff(p)) counts.set(p.current_phase, (counts.get(p.current_phase) ?? 0) + 1);
-    }
+    for (const p of moving) counts.set(p.current_phase, (counts.get(p.current_phase) ?? 0) + 1);
     let dominant = '';
     for (const [phase, count] of counts) {
       if (count > (counts.get(dominant) ?? 0)) dominant = phase;
     }
     const currentIdx = linear.findIndex((p) => p.name === dominant);
-    return { phases: linear.slice(currentIdx + 1), isBolted: standing.length > 0 && standing.every(isOff) };
+    return {
+      phases: linear.slice(currentIdx + 1),
+      isBolted: standing.length > 0 && moving.length === 0,
+      movingCount: moving.length,
+    };
   }, [phasesLoad.options, plants]);
 
   const selectedPhase = phases.find((p) => p.key === targetPhaseKey);
-
-  const eligibleCount = plants.filter(
-    (p) => !p.detached_at && !p.removed_on,
-  ).length;
 
   const handleTransition = async () => {
     if (!targetPhaseKey || !selectedPhase) return;
@@ -149,7 +148,11 @@ export default function BatchPhaseTransitionDialog({
       <DialogTitle id="batch-phase-transition-dialog-title">{t('pages.plantingRuns.runTransition')}</DialogTitle>
       <DialogContent>
         {phasesLoad.loading || !phasesLoad.settled ? (
-          <CircularProgress sx={{ display: 'block', mx: 'auto', my: 2 }} />
+          <CircularProgress
+            aria-label={t('common.loading')}
+            sx={{ display: 'block', mx: 'auto', my: 2 }}
+            data-testid="batch-target-phases-loading"
+          />
         ) : phasesLoad.error ? (
           <OptionsLoadError
             onRetry={phasesLoad.reload}
@@ -185,7 +188,7 @@ export default function BatchPhaseTransitionDialog({
             {selectedPhase && (
               <Alert severity="warning">
                 {t('pages.plantingRuns.runTransitionConfirm', {
-                  count: eligibleCount,
+                  count: movingCount,
                   phase: selectedPhase.display_name || selectedPhase.name,
                 })}
               </Alert>
@@ -202,7 +205,7 @@ export default function BatchPhaseTransitionDialog({
             disabled={!targetPhaseKey || saving}
             data-testid="batch-transition-confirm"
           >
-            {saving ? <CircularProgress size={20} /> : t('common.confirm')}
+            {saving ? <CircularProgress size={20} aria-label={t('common.loading')} /> : t('common.confirm')}
           </Button>
         </RequiresConnectivity>
       </DialogActions>
