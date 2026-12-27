@@ -66,7 +66,7 @@ Angaben fuer Mitteleuropa (Zone 7–8).
 - Minimale Keimtemperatur: 5°C (sehr langsam)
 - Keimdauer: 4–7 Tage
 - Saattiefe: 1–1.5 cm
-- Wichtig: Vernalisation (Kältereiz) foerdert Kopfbildung. Ohne Vernalisation (> 3°C fuer mehrere Wochen) kein Schossen im Folgejahr.
+- Wichtig: Vernalisation (Kaeltereiz) loest die Bluetenbildung und damit das Schossen aus; die Kopfbildung foerdert sie nicht. Im 1. Jahr ist sie unerwuenscht (vorzeitiges Schossen, §2.5), fuer Bluete und Samen im 2. Jahr noetig.
 - Jungpflanzen ab 5°C abhärten vor dem Auspflanzen
 
 ### 1.4 Toxizitaet & Allergene
@@ -309,6 +309,8 @@ Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beende
 | Kältereiz der Jungpflanze | 3/3 | Q1, Q5, Q7, Q8, Q10 |
 
 Temperaturen unter 10 °C gelten in den Quellen übereinstimmend als riskant (3/3, Spanne); die Dauer ist nicht ausreichend belegt.
+
+Das ist die **Induktionsschwelle**. Der **Vorsorgewert der Anzucht** liegt höher: Jungpflanzen sollen über 14 °C stehen (Q7), Frühkohl nie unter 14 bis 16 °C (Q8).
 
 Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
 

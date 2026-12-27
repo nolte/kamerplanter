@@ -161,7 +161,10 @@ More information: [Planting Runs](planting-runs.md)
 
 ### Why plants in a run can't be transitioned individually
 
-As long as a plant belongs to an active or planned planting run, a direct phase change on that individual plant is blocked — the app reports a conflict in this case (error code `phase.run_owned`). The reasoning: the run and the individual plant should not drift apart. If you want to develop a plant independently of the group, detach it from the run first (see [Detaching Individual Plants from a Run](planting-runs.md#detaching-individual-plants-from-a-run)) and then change its phase individually.
+The run and the individual plant should not drift apart. That is why the phase change belongs to the run as long as a plant is part of an active or planned run. If you want to develop a plant independently of the group, detach it from the run first (see [Detaching Individual Plants from a Run](planting-runs.md#detaching-individual-plants-from-a-run)) and then change its phase individually.
+
+!!! warning "Not yet implemented"
+    The app does not block the change on the individual plant yet. If you change the phase there, the plant differs from its run. When you detach it, it takes over the phase of the run. Only a plant that has bolted prematurely keeps its own phase.
 
 ---
 
@@ -254,7 +257,7 @@ How to record it:
 !!! warning "No further phase change leads out of \"Bolting\""
     This choice ends the harvest window. Afterwards the dialog offers no target phase and no correction either — so check the plant first.
 
-If the plant belongs to a planting run, detach it first (see [Why plants in a run can't be transitioned individually](#why-plants-in-a-run-cant-be-transitioned-individually)). The phase change of the whole run does not offer premature bolting. "Bolting" is not available when you create a plant either: create it in the phase before and change the phase afterwards.
+You always record premature bolting on the individual plant, even if it belongs to a planting run. If you detach it later, it stays on "Bolting". The phase change of the whole run does not offer premature bolting. "Bolting" is not available when you create a plant either: create it in the phase before and change the phase afterwards.
 
 !!! note "Partially available: flagging premature transitions"
     Kamerplanter records the premature transition in the phase history and derives the suggestion in the **Remove Plant** dialog from it. A dedicated indicator in the phase-history view of the UI (e.g. a hint chip) does not exist yet. <!-- REQ-003 E6 -->

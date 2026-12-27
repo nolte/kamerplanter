@@ -161,7 +161,10 @@ Mehr dazu: [Pflanzdurchläufe](planting-runs.md)
 
 ### Warum sich einzelne Pflanzen im Durchlauf nicht separat wechseln lassen
 
-Solange eine Pflanze einem aktiven oder geplanten Pflanzdurchlauf angehört, ist ein direkter Phasenwechsel an der Einzelpflanze gesperrt — die App meldet in diesem Fall einen Konflikt (Fehlercode `phase.run_owned`). Der Hintergrund: Durchlauf und Einzelpflanze sollen nicht auseinanderlaufen. Möchtest du eine Pflanze unabhängig von der Gruppe weiterentwickeln, löse sie zuerst aus dem Durchlauf (siehe [Einzelne Pflanzen aus dem Durchlauf lösen](planting-runs.md#einzelne-pflanzen-aus-dem-durchlauf-lösen)) und wechsle danach ihre Phase individuell.
+Durchlauf und Einzelpflanze sollen nicht auseinanderlaufen. Deshalb gehört der Phasenwechsel zum Durchlauf, solange eine Pflanze einem aktiven oder geplanten Durchlauf angehört. Möchtest du eine Pflanze unabhängig von der Gruppe weiterentwickeln, löse sie zuerst aus dem Durchlauf (siehe [Einzelne Pflanzen aus dem Durchlauf lösen](planting-runs.md#einzelne-pflanzen-aus-dem-durchlauf-lösen)) und wechsle danach ihre Phase individuell.
+
+!!! warning "Noch nicht implementiert"
+    Die App sperrt den Wechsel an der Einzelpflanze noch nicht. Wechselst du dort die Phase, weicht die Pflanze von ihrem Durchlauf ab. Beim Herauslösen übernimmt sie die Phase des Durchlaufs. Nur eine vorzeitig geschossene Pflanze behält ihre eigene Phase.
 
 ---
 
@@ -254,7 +257,7 @@ So gehst du vor:
 !!! warning "Aus „Schossen“ führt kein weiterer Phasenwechsel"
     Mit der Wahl endet das Erntefenster. Der Dialog bietet danach keine Zielphase und auch keine Korrektur mehr an — prüfe die Pflanze also vorher.
 
-Gehört die Pflanze zu einem Pflanzdurchlauf, löse sie zuerst heraus (siehe [Warum sich einzelne Pflanzen im Durchlauf nicht separat wechseln lassen](#warum-sich-einzelne-pflanzen-im-durchlauf-nicht-separat-wechseln-lassen)). Der Phasenwechsel des ganzen Durchlaufs bietet das vorzeitige Schossen nicht an. Beim Anlegen einer Pflanze steht „Schossen“ ebenfalls nicht zur Wahl: Lege sie in der Phase davor an und wechsle sie danach.
+Vorzeitiges Schossen trägst du immer an der einzelnen Pflanze ein, auch wenn sie zu einem Pflanzdurchlauf gehört. Löst du sie später heraus, bleibt sie auf „Schossen“. Der Phasenwechsel des ganzen Durchlaufs bietet das vorzeitige Schossen nicht an. Beim Anlegen einer Pflanze steht „Schossen“ ebenfalls nicht zur Wahl: Lege sie in der Phase davor an und wechsle sie danach.
 
 !!! note "Teilweise verfügbar: Kennzeichnung vorzeitiger Übergänge"
     Kamerplanter vermerkt den vorzeitigen Übergang in der Phasenhistorie und leitet daraus den Vorschlag im Dialog **Pflanze entfernen** ab. Eine eigene Kennzeichnung in der Phasenverlauf-Ansicht der Oberfläche (z. B. ein Hinweis-Chip) gibt es noch nicht. <!-- REQ-003 E6 -->

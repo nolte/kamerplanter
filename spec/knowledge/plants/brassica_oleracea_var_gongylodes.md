@@ -212,6 +212,11 @@ Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beende
 
 Temperaturen unter 14 °C gelten in den Quellen übereinstimmend als riskant (3/3, Spanne); die Dauer ist nicht ausreichend belegt.
 
+Die beiden Temperaturwerte in diesem Steckbrief bedeuten Verschiedenes:
+
+- **Unter 11 °C – Induktionsschwelle** (§1.1, Quelle 7 im Quellenverzeichnis): Hier wirkt der Kältereiz selbst.
+- **14 °C – Vorsorgewert der Anzucht:** So warm soll die Jungpflanze mindestens stehen (Q7: über 14 °C, Q8: 14 bis 16 °C). Q3 beobachtet ab dem Fünfblattstadium schon unter 14 °C frühes Schossen. Ob der Reiz zwischen 11 und 14 °C ausreicht, klären die Quellen nicht einheitlich.
+
 Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
 
 - Q3: Hortipendium, DLR Rheinpfalz: Kulturseite Kohlrabi (o. J.), <https://www.hortipendium.de/Kohlrabi_Erwerbsanbau>

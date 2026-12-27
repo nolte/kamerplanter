@@ -73,7 +73,7 @@ Angaben fuer Mitteleuropa (Zone 7--8), letzter Frost ca. Mitte Mai. Nur Vorkultu
 - Heizmatte und Abdeckfolie bis Keimung (Feuchte halten)
 - Nach Keimung zuerst 14--16 h Licht, Temperatur auf 16--18 degC
 - Pikieren sehr sorgfaeltig (feine Wurzeln) -- 2 Mal pikieren empfohlen (erst in Saatschale, dann in 9-cm-Topf)
-- **Vernalisationsgefahr:** Jungpflanzen nicht unter 10 degC -- sonst Schoessung!
+- **Vernalisationsgefahr:** Jungpflanzen nicht unter 10 degC -- sonst Schoessung! Das ist die Induktionsschwelle; fuer die Anzucht gilt der hoehere Vorsorgewert aus §2.5.
 
 ### 1.4 Toxizitaet & Allergene
 
@@ -342,6 +342,13 @@ Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beende
 | Kältereiz der Jungpflanze | 3/3 | Q3, Q7, Q8, Q27 |
 
 Temperaturen unter 13 °C gelten in den Quellen übereinstimmend als riskant (3/3, Spanne); die Angaben zur Dauer widersprechen sich.
+
+Die Temperaturwerte in diesem Steckbrief bedeuten Verschiedenes:
+
+- **Unter 10 °C – Induktionsschwelle:** Hier wirkt der Kältereiz selbst, wenn er etwa 10 Tage anhält (Quelle 16 im Quellenverzeichnis).
+- **Unter 13 °C – Beginn des Risikos:** Einzelne Quellen sehen das Schossen schon nach 7 Tagen unter 12,8 °C (Q4 der Auswertung zu #3152, eine Beratungsschrift derselben Einrichtung wie Q3). Ob der Reiz zwischen 10 und 13 °C ausreicht, klären die Quellen nicht einheitlich.
+- **14 bis 16 °C – Vorsorgewert der Anzucht:** So warm soll die Jungpflanze mindestens stehen (Q8: 14 bis 16 °C, Q7: 16 °C, besser 18 °C). Er liegt mit Absicht über der Schwelle.
+- **12 °C – Untergrenze beim Abhärten** in den Pflegehinweisen: Für diesen Wert nennt keine der Quellen in diesem Abschnitt einen eigenen Beleg. Er liegt über der Induktionsschwelle, aber unter dem Vorsorgewert; ein Restrisiko bleibt.
 
 Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
 
