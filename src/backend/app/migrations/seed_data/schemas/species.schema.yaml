@@ -59,6 +59,54 @@ properties:
     additionalProperties:
       type: string
       pattern: "^[a-z][a-z0-9_]*$"
+  premature_bolting_from_phases:
+    type: object
+    description: >-
+      Phases premature bolting can start from (REQ-003 E6, F-35 acceptance-3), keyed by scientific_name. Exactly the
+      thirteen species of REQ-003 E6. The six grown as annuals name the vegetative phase and the harvest phase of
+      annual_harvest, the seven biennials phases of the first year, never the rest.
+    required:
+      - Allium cepa
+      - Apium graveolens
+      - Apium graveolens var. rapaceum
+      - Beta vulgaris subsp. vulgaris
+      - Brassica oleracea var. capitata
+      - Brassica oleracea var. gongylodes
+      - Coriandrum sativum
+      - Daucus carota
+      - Eruca vesicaria
+      - Foeniculum vulgare
+      - Lactuca sativa
+      - Raphanus sativus
+      - Spinacia oleracea
+    additionalProperties: false
+    properties:
+      Allium cepa:
+        $ref: "#/$defs/biennial_bolting_start"
+      Apium graveolens:
+        $ref: "#/$defs/biennial_bolting_start"
+      Apium graveolens var. rapaceum:
+        $ref: "#/$defs/biennial_bolting_start"
+      Beta vulgaris subsp. vulgaris:
+        $ref: "#/$defs/biennial_bolting_start"
+      Brassica oleracea var. capitata:
+        $ref: "#/$defs/biennial_bolting_start"
+      Brassica oleracea var. gongylodes:
+        $ref: "#/$defs/biennial_bolting_start"
+      Coriandrum sativum:
+        $ref: "#/$defs/annual_bolting_start"
+      Daucus carota:
+        $ref: "#/$defs/biennial_bolting_start"
+      Eruca vesicaria:
+        $ref: "#/$defs/annual_bolting_start"
+      Foeniculum vulgare:
+        $ref: "#/$defs/annual_bolting_start"
+      Lactuca sativa:
+        $ref: "#/$defs/annual_bolting_start"
+      Raphanus sativus:
+        $ref: "#/$defs/annual_bolting_start"
+      Spinacia oleracea:
+        $ref: "#/$defs/annual_bolting_start"
   cultivars:
     type: object
     description: >-
@@ -105,6 +153,18 @@ required: [species]
 additionalProperties: false
 
 $defs:
+  annual_bolting_start:
+    type: array
+    items:
+      enum: [vegetative, ripening]
+    minItems: 2
+    uniqueItems: true
+  biennial_bolting_start:
+    type: array
+    items:
+      enum: [germination, seedling, vegetative]
+    minItems: 1
+    uniqueItems: true
   species:
     type: object
     properties:

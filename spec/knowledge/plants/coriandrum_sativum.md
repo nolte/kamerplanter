@@ -221,6 +221,27 @@
 Keine artspezifischen Mikronährstoff-Zielwerte (Mn/Zn/Cu/Mo) aus ≥2 seriösen Quellen für Koriander belegt; Werte daher offen gelassen statt zu schätzen.
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
 
+### 2.4 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative, ripening | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Wärme | 3/3 | Q17, Q18, Q19 |
+| Langtag | 2/3 | Q17, Q18 |
+
+Gilt für die Blattnutzung. Beim Anbau für die Samen ist die Blüte das Ziel und kein Ausfall.
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q17: Oregon State University Extension: „How to grow cilantro for leaves — or coriander seeds“ (o. J.), <https://extension.oregonstate.edu/news/how-grow-cilantro-leaves-or-coriander-seeds>
+- Q18: University of Wisconsin–Madison Extension, Wisconsin Horticulture: „Cilantro / Coriander, Coriandrum sativum“ (o. J.), <https://hort.extension.wisc.edu/articles/cilantro-coriander-coriandrum-sativum/>
+- Q19: Utah State University Extension: „Cilantro/Coriander in the Garden“ (o. J.), <https://extension.usu.edu/yardandgarden/research/cilantro-coriander-in-the-garden>
+
 ---
 
 ## 3. Düngung & Nährstoffversorgung

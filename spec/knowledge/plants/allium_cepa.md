@@ -231,6 +231,28 @@
 | Vegetativ → Zwiebelbildung | event_based | Tageslänge >14h | Langtag-Trigger in Norddeutschland ab Juni |
 | Zwiebelbildung → Reife | event_based | — | Laub knickt ein, wird gelblich |
 
+### 2.5 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Das planmäßige Schossen im zweiten Jahr, nach der Winterruhe, ist davon nicht erfasst. Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Kältereiz nach der Jugendphase | 3/3 | Q4, Q28, Q6, Q5, Q29 |
+
+Die Tageslänge löst das Schossen nicht aus; sie steuert die Zwiebelbildung (Q28). Die Temperatur ist nicht ausreichend belegt (2/3), die Angaben zur Dauer widersprechen sich.
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q4: Zandstra u. a.: „Commercial Vegetable Recommendations: Onions“, MSU Extension Bulletin E1307, 1996 (Archivkopie), <https://archive.lib.msu.edu/DMC/extension_publications/e1307/E1307-1996.PDF>
+- Q28: University of Missouri, Integrated Pest Management: „Why Onions Bolt, Failing to Bulb?“, Missouri Produce Growers Bulletin, 01.11.2010, <https://ipm.missouri.edu/mpg/2010/11/Why-Onions-Bolt-Failing-to-Bulb>
+- Q6: Royal Horticultural Society: „Bolting in vegetables“ (o. J.), <https://www.rhs.org.uk/advice/profile?pid=262>
+- Q5: Johnson: „Bolting in Spring Planted Vegetables“, University of Delaware Cooperative Extension, Weekly Crop Update, 19.05.2023, <https://sites.udel.edu/weeklycropupdate/?p=22287>
+- Q29: NC State Extension: „Bulb Onions“ (o. J.), <https://content.ces.ncsu.edu/publication/bulb-onions>
+
 ---
 
 ## 3. Düngung & Nährstoffversorgung

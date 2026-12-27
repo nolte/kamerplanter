@@ -313,6 +313,28 @@ Hinweis: Spurenelemente werden ueblicherweise ueber das Base-/Micro-Konzentrat (
 | Saemling -> Vegetativ | manual / conditional | 14--21 Tage | 4--6 echte Blaetter, Pflanze gut angewachsen |
 | Vegetativ -> Ernte | time_based / manual | 21--45 Tage (sortenabhaengig) | Kopfsalat: fester Kopf gebildet; Pfluecksalat: erntefaehige Blattgroesse |
 
+### 2.5 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative, ripening | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Langtag | 3/3 | Q5, Q6, Q11 |
+| Hitze | 3/3 | Q5, Q10, Q11 |
+
+Salat ist eine fakultative Langtagpflanze mit starker Sortenstreuung; ein Schwellenwert der Tageslänge ist nicht belegt. Jede Blüte vor dem Ende der Ernte ist vorzeitig.
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q5: Johnson: „Bolting in Spring Planted Vegetables“, University of Delaware Cooperative Extension, Weekly Crop Update, 19.05.2023, <https://sites.udel.edu/weeklycropupdate/?p=22287>
+- Q6: Royal Horticultural Society: „Bolting in vegetables“ (o. J.), <https://www.rhs.org.uk/advice/profile?pid=262>
+- Q11: Han, Truco, Lavelle, Michelmore: „A Composite Analysis of Flowering Time Regulation in Lettuce“, Frontiers in Plant Science 12:632708, 2021, <https://pmc.ncbi.nlm.nih.gov/articles/PMC7982828>
+- Q10: University of California, Statewide IPM Program: „Bolting“ (o. J.), <https://ipm.ucanr.edu/home-and-landscape/bolting/>
+
 ---
 
 ## 3. Duengung & Naehrstoffversorgung

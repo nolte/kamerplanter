@@ -170,8 +170,8 @@ def link_indoor_species_to_phase_sequence() -> None:
     # seeded yet, nothing can be bound — during the ``core_data`` job on a fresh install
     # that is the normal case, because ``phase_sequences`` is seeded later in the registry.
     #
-    # The recovery is the ``lifecycle_to_phase_sequence_reconcile`` job, which is the LAST
-    # data job in ``seeds/registry.py`` and calls this function again once every species and
+    # The recovery is the ``lifecycle_to_phase_sequence_reconcile`` job, which runs after
+    # every input seed in ``seeds/registry.py`` and calls this function again once every species and
     # every sequence exists — the binding is completed within the same seed run, not on a
     # later boot. ``verify_all_species_bound`` runs at the end of that job and reports at
     # error level if it was not, so this early return can no longer be silent-by-default.

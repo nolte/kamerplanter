@@ -323,6 +323,27 @@ Hinweis: Carrot-spezifische Sufficiency-Bereiche fuer Mn/Zn/Cu/Mo liessen sich n
 | Saemling -> Vegetativ | time_based | 14--21 Tage | 3--4 echte, gefiederte Blaetter, Pflanze ca. 5 cm hoch |
 | Vegetativ -> Ernte | time_based / manual | 50--80 Tage (sortenabhaengig) | Wurzeldurchmesser 2--4 cm (Nantes-Typ) bzw. nach Sortenbeschreibung |
 
+### 2.5 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Das planmäßige Schossen im zweiten Jahr, nach der Winterruhe, ist davon nicht erfasst. Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Kältereiz nach der Jugendphase | 3/3 | Q1, Q6, Q5, Q9 |
+
+Temperatur und Dauer sind nicht ausreichend belegt (1/3). Die Möhre gilt wegen ihrer langen Jugendphase als wenig gefährdet (Q1).
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q1: Phillips, Goldy, Brainard: „Bolting in spring vegetables“, Michigan State University Extension, 20.05.2020, <https://www.canr.msu.edu/news/bolting-in-spring-vegetables>
+- Q6: Royal Horticultural Society: „Bolting in vegetables“ (o. J.), <https://www.rhs.org.uk/advice/profile?pid=262>
+- Q5: Johnson: „Bolting in Spring Planted Vegetables“, University of Delaware Cooperative Extension, Weekly Crop Update, 19.05.2023, <https://sites.udel.edu/weeklycropupdate/?p=22287>
+- Q9: Lerner: „Lettuce Bolting“, Purdue University, Plant and Pest Diagnostic Laboratory, Picture of the Week, 2021, <https://ag.purdue.edu/department/btny/ppdl/potw-dept-folder/2021/lettuce-bolting.html>
+
 ---
 
 ## 3. Duengung & Naehrstoffversorgung

@@ -329,6 +329,27 @@ Mikronaehrstoff-Zielwerte (Mn/Zn/Cu/Mo) als Naehrloesungs-Konzentrationen nach a
 | Vegetativ -> Knollenentw. | event_based | -- | Knolle beginnt sich zu formen; Hochsommer vorbei |
 | Knollenentw. -> Erntereife | time_based | 42--63 Tage | Knollendurchmesser > 10 cm; Herbst |
 
+### 2.5 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Das planmäßige Schossen im zweiten Jahr, nach der Winterruhe, ist davon nicht erfasst. Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Kältereiz der Jungpflanze | 3/3 | Q3, Q7, Q8, Q27 |
+
+Temperaturen unter 13 °C gelten in den Quellen übereinstimmend als riskant (3/3, Spanne); die Angaben zur Dauer widersprechen sich.
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q3: Hortipendium, DLR Rheinpfalz: Kulturseite Knollensellerie und Bundsellerie (o. J.), <https://www.hortipendium.de/Knollensellerie_und_Bundsellerie_Erwerbsanbau>
+- Q7: Lichtenhahn u. a.: „Biogemüsebau: Anzucht und Einsatz von Jungpflanzen“, FiBL-Merkblatt 1212, 2. Auflage 2001, <https://www.fibl.org/fileadmin/documents/shop/1212-gemuesejungpflanzen.pdf>
+- Q8: LWG Bayern, Bayerische Gartenakademie: Merkblatt 2110 „Jungpflanzen – selbst anziehen oder kaufen?“ (2020), <https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/2110-2020.pdf>
+- Q27: UMass Extension Vegetable Program: „Celery“ (Fact Sheet, o. J.), <https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/celery>
+
 ---
 
 ## 3. Duengung & Naehrstoffversorgung

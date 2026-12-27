@@ -70,7 +70,9 @@ reads and reviews holds it, and the seed follows. :func:`find_plant_type_drifts`
 
 The row "Phasensequenz" (REQ-003, F-35 acceptance-10) leads the same way, with the same name pairs, but it is not
 mandatory: :func:`find_phase_sequence_drifts` compares every Steckbrief that carries it, and a species listed under
-``species.yaml:phase_sequence_bindings`` must have it.
+``species.yaml:phase_sequence_bindings`` must have it. The row "Beginn aus Phasen" of the section "Vorzeitiges
+Schossen" (REQ-003 E6, F-35 acceptance-3) and ``species.yaml:premature_bolting_from_phases`` run the same way
+(:func:`find_premature_bolting_drifts`).
 
 The base set is every Steckbrief with a seed species. Collective and cultivar documents without a seed species
 of their name stay outside. Seed species without a Steckbrief are listed (``--verbose``), never a failure.
@@ -155,10 +157,15 @@ EXPLICIT_NAME_PAIRS: dict[str, str] = {
 PHASE_SEQUENCE_ATTRIBUTE = "phase_sequence"
 PHASE_SEQUENCE_ANCHOR = "phase_sequences.name"
 
+#: KA-field anchor of the row "Beginn aus Phasen" in the section "Vorzeitiges Schossen" (REQ-003 E6, F-35 acceptance-3).
+BOLTING_ATTRIBUTE = "premature_bolting_from_phases"
+BOLTING_ANCHOR = "species.premature_bolting_from_phases"
+
 #: Attributes whose Steckbrief row leads and whose seed entry follows (against the module's default direction).
 STECKBRIEF_LEADS: dict[str, str] = {
     KC_PLANT_TYPE_ATTRIBUTE: KC_PLANT_TYPE_ANCHOR,
     PHASE_SEQUENCE_ATTRIBUTE: PHASE_SEQUENCE_ANCHOR,
+    BOLTING_ATTRIBUTE: BOLTING_ANCHOR,
 }
 
 #: How a drift shows a side that carries no plant type / a Steckbrief without the row.
@@ -815,6 +822,18 @@ def find_phase_sequence_drifts(root: Path) -> tuple[list[Drift], dict[str, list[
     return find_leading_row_drifts(root, PHASE_SEQUENCE_ATTRIBUTE, PHASE_SEQUENCE_ANCHOR, seed)
 
 
+def find_premature_bolting_drifts(root: Path) -> tuple[list[Drift], dict[str, list[str]]]:
+    """Compare the Steckbrief row "Beginn aus Phasen" with ``species.yaml:premature_bolting_from_phases``."""
+    block = _load_yaml_if_present(_seed_dir(root) / "species.yaml").get(BOLTING_ATTRIBUTE) or {}
+    seed = {
+        _normalize_name(str(name)): SeedStatement(
+            str(name), [str(p) for p in phases], f"species.yaml:{BOLTING_ATTRIBUTE}"
+        )
+        for name, phases in block.items()
+    }
+    return find_leading_row_drifts(root, BOLTING_ATTRIBUTE, BOLTING_ANCHOR, seed)
+
+
 def _allowlist_index() -> dict[tuple[str, str], AllowedDiscrepancy]:
     return {(_normalize_name(a.scientific_name), a.attribute): a for a in ALLOWED_DISCREPANCIES}
 
@@ -829,6 +848,7 @@ def check(root: Path | None = None) -> CheckResult:
     plant_types = find_plant_type_drifts(root)
     drifts += plant_types.drifts
     drifts += find_phase_sequence_drifts(root)[0]
+    drifts += find_premature_bolting_drifts(root)[0]
 
     allow = _allowlist_index()
     matched_keys: set[tuple[str, str]] = set()

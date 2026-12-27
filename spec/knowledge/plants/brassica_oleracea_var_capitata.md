@@ -296,6 +296,28 @@ Angaben fuer Mitteleuropa (Zone 7–8).
 | Vegetativ -> Kopfbildung | event_based | — | Kopfansatz beginnt sich zu schliessen |
 | Kopfbildung -> Reife | conditional | — | Kopf fest; Sorte typische Groesse erreicht |
 
+### 2.5 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Das planmäßige Schossen im zweiten Jahr, nach der Winterruhe, ist davon nicht erfasst. Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Kältereiz der Jungpflanze | 3/3 | Q1, Q5, Q7, Q8, Q10 |
+
+Temperaturen unter 10 °C gelten in den Quellen übereinstimmend als riskant (3/3, Spanne); die Dauer ist nicht ausreichend belegt.
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q1: Phillips, Goldy, Brainard: „Bolting in spring vegetables“, Michigan State University Extension, 20.05.2020, <https://www.canr.msu.edu/news/bolting-in-spring-vegetables>
+- Q5: Johnson: „Bolting in Spring Planted Vegetables“, University of Delaware Cooperative Extension, Weekly Crop Update, 19.05.2023, <https://sites.udel.edu/weeklycropupdate/?p=22287>
+- Q7: Lichtenhahn u. a.: „Biogemüsebau: Anzucht und Einsatz von Jungpflanzen“, FiBL-Merkblatt 1212, 2. Auflage 2001, <https://www.fibl.org/fileadmin/documents/shop/1212-gemuesejungpflanzen.pdf>
+- Q8: LWG Bayern, Bayerische Gartenakademie: Merkblatt 2110 „Jungpflanzen – selbst anziehen oder kaufen?“ (2020), <https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/2110-2020.pdf>
+- Q10: University of California, Statewide IPM Program: „Bolting“ (o. J.), <https://ipm.ucanr.edu/home-and-landscape/bolting/>
+
 ---
 
 ## 3. Düngung & Naehrstoffversorgung

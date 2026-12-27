@@ -73,10 +73,11 @@ class TestSeedRegistry:
 
         assert by_name["location_types"].fatal is True
         assert by_name["core_data"].fatal is False
-        # The lifecycle reconcile is the last data step (post-seed); after it only the deployment-mode
-        # reconciliation (REQ-027 §7a, #1855), which runs in both modes and is fatal.
+        # The lifecycle reconcile runs after every input seed; after it only the start phases of premature bolting,
+        # which read the bindings it makes (REQ-003 E6), and the deployment-mode reconciliation (REQ-027 §7a, #1855),
+        # which runs in both modes and is fatal.
         data_jobs = [job.name for job in jobs if job.name != "deployment_mode"]
-        assert data_jobs[-1] == "lifecycle_to_phase_sequence_reconcile"
+        assert data_jobs[-2:] == ["lifecycle_to_phase_sequence_reconcile", "premature_bolting"]
         assert jobs[-1].name == "deployment_mode"
         assert by_name["deployment_mode"].fatal is True
         # The overwintering seed (REQ-022, #371) is registered between
