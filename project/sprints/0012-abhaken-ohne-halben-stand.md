@@ -33,9 +33,11 @@ Der value-verifizierende Nachweis ist **F-9 `acceptance-2`**: Ein erzwungener
 Fehlschlag eines beliebigen Einzel-Writes hinterlässt keinen Teilzustand.
 
 **Sichtbare Änderung (Betreiberentscheidung 2026-12-25, fünfte Runde).** Wer
-eine Pflegeaufgabe über die Aufgabenliste abhakt, löst danach dasselbe aus wie
-die Bestätigung über die Pflege-Erinnerung: Die App lernt das Gießintervall und
-kündigt die Folgeaufgabe an (F-9 `acceptance-1`).
+eine Pflegeaufgabe über die Aufgabenliste abhakt oder ein Gießen ins
+Gießprotokoll einträgt, löst danach dasselbe aus wie die Bestätigung über die
+Pflege-Erinnerung: Die App lernt das Gießintervall und kündigt die Folgeaufgabe
+an; ein nachgetragener Protokoll-Eintrag lernt aus seinem Gießdatum (sechste
+Runde; F-9 `acceptance-1`).
 
 **Reihenfolge der Sprints.** Sprint 12 kann erst starten, wenn die Sprints 6
 bis 11 weder `planned` noch `active` sind. F-9 setzt auf F-37 (Sprint 11) auf
@@ -56,8 +58,8 @@ und hält dessen Test zum Folgetermin grün.
 ## Risks
 
 - **Ein Feature, ein großer Umbau.** F-9 berührt drei große Services; die Umsetzung sollte kantenweise erfolgen (erst der Folgetermin, dann Überspringen, dann die Pflege-Bestätigung), jede Kante rot-zuerst.
-- **Doppelter Folgetermin nach Wiederöffnen.** `_create_next_recurring_task` hat keine Dublettenprüfung; ein erneuter Abschluss nach dem Wiederöffnen legt nach Lesart des Konsistenzlaufs einen zweiten Folgetermin an (gelesen, nicht nachgestellt). F-9 `acceptance-7` deckt nur die Wiederholung mit derselben Kennung. Offen für den Betreiber, ob das in F-9 gehört oder ein eigenes Issue wird.
-- **Gelerntes Intervall auf einem zweiten Weg.** Lernt auch das Abhaken über die Aufgabenliste, ändern sich Gießtermine für Nutzer, die bisher nur dort abhaken.
+- **Doppelter Folgetermin nach Wiederöffnen.** `_create_next_recurring_task` hat keine Dublettenprüfung; ein erneuter Abschluss nach dem Wiederöffnen legt nach Lesart des Konsistenzlaufs einen zweiten Folgetermin an (gelesen, nicht nachgestellt). F-9 `acceptance-7` deckt nur die Wiederholung mit derselben Kennung. Ausgelagert als Issue #3367 (Betreiberentscheidung 2026-12-25): Der Folgetermin bleibt beim Wiederöffnen, ein erneutes Abhaken legt keinen zweiten an; Behebung unabhängig von diesem Sprint.
+- **Gelerntes Intervall auf zwei weiteren Wegen.** Lernen auch das Abhaken über die Aufgabenliste und der Eintrag im Gießprotokoll, ändern sich Gießtermine für Nutzer, die bisher nur dort bestätigen.
 - **Kopplung an Sprint 9.** Die Pflege-Widgets (F-24) rufen Bestätigen, Verschieben und Abhaken auf; F-9 `acceptance-8` hält die Verträge fest.
 - **Kopplung an Sprint 10.** Der Ereignis-Recorder (F-25) läuft nach dem Speichern, best-effort; er wandert nicht in die Transaktion.
 - **Sperr- und Timeout-Verhalten** von Stream-Transaktionen über die neu einbezogenen Collections ist nicht erprobt.

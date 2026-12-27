@@ -40,6 +40,11 @@ consistency_check:
       resolution: proceed
       evidence: "Both run through _retime_care_task (care_reminder_service.py:845-890) and check the same rules on different edges; added in the closing run 2026-12-25."
       rationale: "Split by trigger; paragraph in '## Consistency notes'."
+    - kind: overlap
+      target: F-7
+      resolution: proceed
+      evidence: "acceptance-4 terminiert über _compute_care_reschedule (care_reminder_service.py:1035-1078) um, das in _next_watering_due_date (:2310-2360) rechnet; F-7 acceptance-2 baut dessen Schlummer- und Erstfall-Zweig um. Spiegel des Befunds aus F-7s Schlusslauf vom 2026-12-25."
+      rationale: "F-8 fügt Auslöser hinzu, F-7 ersetzt die Rechnung; F-8 (Sprint 11) vor F-7 (Sprint 13). Absatz in '## Consistency notes'."
 ---
 
 ## Description
@@ -147,6 +152,9 @@ consistency_check:
 **Überschneidung mit F-37 (proceed).** Belegt: Beide Features laufen durch `_retime_care_task` (`care_reminder_service.py:845-890`) und prüfen dieselben zwei Regeln (ein Lauf schreibt einmal, ohne Mandant nichts) an verschiedenen Kanten. Getrennt nach Auslöser: Was die Engine ändert (Phase, gelerntes Intervall), gehört F-8; was ein Nutzer verschiebt oder was neu angelegt wird, gehört F-37. Zusammenlegen wäre schlechter, weil F-8 zu drei Vierteln geliefert ist und F-37 neues sichtbares Verhalten bringt.
 
 **Schlusslauf 2026-12-25 (dritter Lauf, über den Endstand der Kriterien).** Verdikt needs-edit, eingearbeitet. Mit Phasenintervall wirkt das gelernte Intervall nie (`care_reminder_engine.py:1006`: `phase_watering_interval or profile.watering_interval_learned`), acceptance-4 nennt die Bedingung jetzt. Die adaptive Hälfte ist rot-zuerst: `confirm_reminder` schreibt das gelernte Intervall, reicht aber das alte Profil weiter (`care_reminder_service.py:1262-1267, :1290-1291`). acceptance-5 gilt auf der adaptiven Kante nur als Wache. Berichtigung: Von den drei an F-37 abgegebenen Stellen bleiben zwei; `_reschedule_dependents` verschiebt nie ein Datum, F-37 acceptance-1 ist gestrichen. Nebenbefund: F-10 entfernt mit seinem Hook den Deckentest, den der Hook zu acceptance-1 hier als Beleg nennt; unkritisch, sobald F-8 `done` ist.
+
+
+**Überschneidung mit F-7 (proceed).** Belegt: acceptance-4 terminiert die offene Gießaufgabe über `_retime_care_task` und `_compute_care_reschedule` um, die in `_next_watering_due_date` (`care_reminder_service.py:2310-2360`) rechnen; F-7 acceptance-2 baut den Schlummer- und Erstfall-Zweig dieser Funktion um. F-8 fügt Auslöser hinzu, F-7 ersetzt die Rechnung dahinter; kein Kriterium ist doppelt. Reihenfolge: F-8 (Sprint 11) vor F-7 (Sprint 13); F-7 hält die Tests der Phasen- und der adaptiven Kante in seiner Paritätswache grün. Zusammenlegen wäre schlechter: F-8 ist zu drei Vierteln geliefert.
 
 
 ## Risks

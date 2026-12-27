@@ -111,6 +111,8 @@ Ein Test MUSS fehlschlagen, wenn eine der beiden Hälften fehlt
 > abschluss-verankert, keine Migration. Teach-back der revidierten Form im
 > selben Zug bestätigt.
 
+*Revision 2026-12-25 (Betreiberentscheidungen, Issue #1061; F-7 acceptance-3 und -4):* „Abschluss-verankert“ gilt für Regeln ohne BY-Teil; Regeln mit Wochentag, Monatstag oder Jahrestag bleiben am Kalenderraster. Der Satz zum Kalender-Export entfällt, der Export schreibt keine RRULE.
+
 ### R6 — Zwei mechanische Grenz-Gates, required, vakuumfest `confirmed`
 
 Phase 4 SHALL die beiden Grenzen als **zwei `check_*.py`-Script-Gates nach dem
