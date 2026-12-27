@@ -34,12 +34,15 @@ import type { SelectionRef } from '../state/gardenPlanSlice';
 import { locationTypeName } from './NewTypeSelect';
 import {
   addWithDimensions,
+  DEFAULT_BED_SIZE_M,
   DIMENSION_SHAPES,
+  freeBedPosition,
   SHAPE_FIELDS,
   type DimensionTarget,
   type DimensionValues,
 } from './tools/addDimensions';
 import type { DrawShape } from './tools/drawMachine';
+import { BED_SPOT_TAKEN } from './tools/validation';
 import { OBJECT_TYPES } from './tools/objectTypes';
 import { parseDecimal } from './tools/panelFields';
 
@@ -55,7 +58,7 @@ interface AddWithDimensionsDialogProps {
   bedTypes: LocationType[];
   /** Bed type used while the list is not loaded: the plan's most common one. */
   fallbackBedTypeKey: string;
-  /** The middle of the visible plan: where the new shape starts. */
+  /** The middle of the visible plan: the new shape starts there, or at the first free spot beside it. */
   defaultPosition: Point;
   /** "Beet 4" for a blank name. */
   suggestedName: string;
@@ -105,10 +108,10 @@ function initialDraft(
     objectType: 'other',
     shape: 'rect',
     name: '',
-    x: formatDecimal(Math.round(defaultPosition[0] * 100) / 100, language),
-    y: formatDecimal(Math.round(defaultPosition[1] * 100) / 100, language),
-    width: '2',
-    length: '1',
+    x: formatDecimal(defaultPosition[0], language),
+    y: formatDecimal(defaultPosition[1], language),
+    width: formatDecimal(DEFAULT_BED_SIZE_M[0], language),
+    length: formatDecimal(DEFAULT_BED_SIZE_M[1], language),
     radius: '1',
     rotation: '0',
     strokeWidth: formatDecimal(0.3, language),
@@ -162,7 +165,13 @@ function DimensionsForm({
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState<Draft>(() =>
     initialDraft(
-      defaultPosition,
+      // A free spot near the middle of the view: the second bed added in a row must not start on the first (V-05).
+      freeBedPosition(
+        plan,
+        [Math.round(defaultPosition[0] * 100) / 100, Math.round(defaultPosition[1] * 100) / 100],
+        bedTypes[0]?.key ?? fallbackBedTypeKey,
+        plan.settings?.default_grid_m ?? plan.defaultGridM ?? 0.1,
+      ),
       bedTypes[0]?.key ?? fallbackBedTypeKey,
       areaTypes[0]?.key ?? fallbackAreaTypeKey,
       initialTarget,
@@ -226,11 +235,14 @@ function DimensionsForm({
     setError(null);
   };
 
-  const submit = () => {
+  const stepM = plan.settings?.default_grid_m ?? plan.defaultGridM ?? 0.1;
+  /** `atFreePosition`: the offer after a refusal because a bed lies there - the same bed at the first free spot. */
+  const submit = (atFreePosition = false) => {
     const outcome = addWithDimensions(
       plan,
       { ...valuesOf(draft), bedTypeKey: bedKey, areaTypeKey: areaKey },
       nameSuggestion,
+      atFreePosition ? stepM : undefined,
     );
     if (!outcome.ok) {
       setError(outcome.code);
@@ -476,6 +488,19 @@ function DimensionsForm({
           {error && (
             <Alert severity="error" data-testid="garden-plan-add-error">
               {t(`${PREFIX}.notice.${error}`, { defaultValue: t(`${PREFIX}.notice.generic`) })}
+              {draft.target === 'bed' && BED_SPOT_TAKEN.includes(error) && (
+                <Box sx={{ mt: 1 }}>
+                  <Button
+                    variant="outlined"
+                    color="inherit"
+                    onClick={() => submit(true)}
+                    sx={{ minHeight: 48 }}
+                    data-testid="garden-plan-add-at-free-position"
+                  >
+                    {t(`${PREFIX}.createAtFreePosition`)}
+                  </Button>
+                </Box>
+              )}
             </Alert>
           )}
         </Stack>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { testPlan } from './toolTestKit';
-import { addWithDimensions, geometryOfValues, type DimensionValues } from './addDimensions';
+import { addWithDimensions, freeBedPosition, geometryOfValues, type DimensionValues } from './addDimensions';
 
 const base: DimensionValues = {
   target: 'bed',
@@ -78,6 +78,40 @@ describe('addWithDimensions', () => {
       ok: false,
       code: 'geometry.invalid',
     });
+  });
+});
+
+describe('freeBedPosition', () => {
+  /** The test plan as the server reads it: it names its bed types, so V-05 and "lies on a bed" are decidable. */
+  const plan = () => ({ ...testPlan(), bedTypeKeys: ['bed', 'raised_bed'] });
+  it('keeps the preferred position when the default bed is allowed there', () => {
+    expect(freeBedPosition(plan(), [14, 14], 'raised_bed', 0.1)).toEqual([14, 14]);
+  });
+  it('moves off a position that overlaps a bed to one the plan accepts', () => {
+    const p = plan();
+    // (4, 4): the default 2 x 1 m bed half covers "Bed 1" - V-05 refuses it.
+    expect(addWithDimensions(p, { ...base, x: 4, y: 4 }, 'x')).toEqual({ ok: false, code: 'bed.overlap' });
+    const [x, y] = freeBedPosition(p, [4, 4], 'raised_bed', 0.1);
+    expect([x, y]).not.toEqual([4, 4]);
+    expect(addWithDimensions(p, { ...base, x, y }, 'x').ok).toBe(true);
+  });
+  it('moves off a position that lies completely on a bed (V-26)', () => {
+    const p = plan();
+    // (3, 3): the default bed lies inside "Bed 1" - a bed is not created in a bed.
+    expect(addWithDimensions(p, { ...base, x: 3, y: 3 }, 'x')).toEqual({ ok: false, code: 'bed.inside_bed' });
+    const [x, y] = freeBedPosition(p, [3, 3], 'raised_bed', 0.1);
+    expect([x, y]).not.toEqual([3, 3]);
+    expect(addWithDimensions(p, { ...base, x, y }, 'x').ok).toBe(true);
+  });
+  it('creates the refused bed at a free position when asked to (the offer after V-05 / V-26)', () => {
+    const p = plan();
+    const out = addWithDimensions(p, { ...base, name: 'Herbs', x: 3, y: 3 }, 'x', 0.1);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    const op = out.ops[0];
+    if (op.op !== 'create_location') throw new Error('expected a create_location');
+    expect(op.data).toMatchObject({ name: 'Herbs', geometry: { kind: 'rect', width_m: 2, length_m: 1 } });
+    expect(op.data.parent_location_key).not.toBe('b1');
   });
 });
 

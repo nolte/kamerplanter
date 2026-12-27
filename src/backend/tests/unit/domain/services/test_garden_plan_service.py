@@ -520,6 +520,26 @@ class TestDomainRules:
         assert refused.value.details[0]["key"] == "child"
         assert refused.value.details[0]["op_index"] == 0
 
+    def test_a_new_bed_is_not_created_below_another_bed(self, world):
+        """V-26: a bed lying on a bed got it as its parent and V-05 (beds of ONE parent) never saw the two."""
+        service, repo, _ = world
+        repo.locations["a"] = make_location("a", geometry=rect(1, 1, 4, 4))
+        with pytest.raises(PlanValidationError) as refused:
+            batch(service, [create_bed(geometry=rect(2, 2, 1, 1), parent_location_key="a")])
+        assert refused.value.codes == ["bed.inside_bed"]
+        assert (refused.value.details[0]["key"], refused.value.details[0]["op_index"]) == ("tmp1", 0)
+
+    def test_a_stored_bed_below_a_bed_can_still_be_moved(self, world):
+        """V-26 asks newly created beds only: what an older editor allowed stays editable."""
+        service, repo, _ = world
+        repo.locations["a"] = make_location("a", geometry=rect(1, 1, 4, 4))
+        repo.locations["nested"] = make_location("nested", geometry=rect(2, 2, 1, 1), parent_location_key="a")
+        batch(
+            service,
+            [{"op": "update_geometry", "entity": "location", "key": "nested", "geometry": rect(3, 3, 1, 1)}],
+        )
+        assert len(repo.applied) == 1
+
     def test_two_beds_of_one_parent_may_not_overlap_but_a_bed_may_overlap_an_object(self, world):
         service, repo, _ = world
         repo.locations["a"] = make_location("a", geometry=rect(1, 1, 2, 2))

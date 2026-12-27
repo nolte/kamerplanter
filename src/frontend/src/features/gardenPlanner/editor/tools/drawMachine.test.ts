@@ -53,6 +53,20 @@ describe('rect and circle are dragged out', () => {
     expect(up.state).toEqual(INITIAL_DRAW_STATE);
   });
 
+  it('refuses a bed drawn on a bed (V-26) and offers it at a free position instead', () => {
+    const env = makeEnv({ ...testPlan(), bedTypeKeys: ['bed', 'raised_bed'] });
+    const opts = bedOptions('rect');
+    // (3.2, 3.2)-(4.2, 4.2) lies completely inside "Bed 1" (3,3)-(5,5).
+    const down = drawDown(INITIAL_DRAW_STATE, at(env, [3.2, 3.2]), env, opts);
+    const moved = drawMove(down.state, at(env, [4.2, 4.2]), env, true);
+    const up = drawUp(moved.state, at(env, [4.2, 4.2]), env, opts);
+    expect(commit(up.effects)).toBeUndefined();
+    expect(up.effects).toContainEqual({ type: 'notice', code: 'bed.inside_bed' });
+    expect(up.effects.find((e) => e.type === 'offerFreePosition')).toMatchObject({
+      data: { name: 'Bed 6', geometry: { kind: 'rect', origin: [3.2, 3.2], width_m: 1, length_m: 1 } },
+    });
+  });
+
   it('draws in any drag direction and a square with Shift', () => {
     const env = makeEnv(testPlan());
     const opts = bedOptions('rect');
@@ -132,7 +146,11 @@ describe('rect and circle are dragged out', () => {
     expect(drawOverlay(moved.state, env, opts).shapes[0].invalid).toBe(true);
     const up = drawUp(moved.state, at(env, [17, 5]), env, opts);
     expect(commit(up.effects)).toBeUndefined();
-    expect(up.effects).toEqual([{ type: 'notice', code: 'bed.overlap' }]);
+    // The refusal comes with the offer to create the same bed at a free position.
+    expect(up.effects).toEqual([
+      { type: 'notice', code: 'bed.overlap' },
+      expect.objectContaining({ type: 'offerFreePosition' }),
+    ]);
     // A garden object may lie on a bed (a path under a raised bed).
     const objectOpts = objectOptions('rect');
     const objectDown = drawDown(INITIAL_DRAW_STATE, at(env, [14.5, 3]), env, objectOpts);

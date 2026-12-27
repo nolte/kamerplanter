@@ -13,6 +13,10 @@ Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-053.md, GP-ACC from the co
   TC-053-009  ->  "Als Liste": all objects reachable, keyboard, axe             (GP-ACC-032)
   TC-053-014  ->  tent 1,2 x 1,2 m with 9 slots in the same plan view           (GP-ACC-036)
                   partial: see the test's docstring
+  TC-053-116  ->  two beds in a row with "Mit Maßen hinzufügen" defaults, then   (GP-UX-046, GP-FR-001,
+                  two drawn in a row: four separate beds                        V-05)
+  TC-053-117  ->  a bed in a bed is refused with a message; "An freier Stelle   (V-26, GP-UX-053)
+                  anlegen" creates it beside it (drawn and via the dialog)
 
 Preconditions are self-provisioned through the application's own API, one fresh
 site per test with a UUID-derived name (`_garden_plan_helpers.py`): no test reads
@@ -793,4 +797,143 @@ def test_tc_053_014_tent_is_drawn_like_an_outdoor_bed_with_its_9_positions(
         "TC-053-014: tent and outdoor bed must show the same properties panel (same "
         f"data-testid set without data-dependent hints); only tent: "
         f"{sorted(tent_structure - bed_structure)}, only bed: {sorted(bed_structure - tent_structure)}"
+    )
+
+
+# ── TC-053-116 ──────────────────────────────────────────────────────────────
+
+
+def _boxes_overlap(a: dict, b: dict) -> bool:
+    """Whether two stored, unrotated rect geometries share an interior (touching edges do not count)."""
+    (ax, ay), (bx, by) = a["origin"], b["origin"]
+    return (
+        ax < bx + b["width_m"] - 1e-6
+        and bx < ax + a["width_m"] - 1e-6
+        and ay < by + b["length_m"] - 1e-6
+        and by < ay + a["length_m"] - 1e-6
+    )
+
+
+def test_tc_053_116_two_beds_in_a_row_lie_beside_each_other(
+    plan: GardenPlanPage, base_url: str, e2e_seed_data: dict, screenshot
+) -> None:
+    """TC-053-116 — add two beds with the dialog's defaults, then draw two more: four separate beds.
+
+    Precondition (API): a 10 x 10 m garden with a 10 cm grid and no bed.
+    The dialog is confirmed twice WITHOUT touching a field. Breaks if the second bed starts on the first (it was
+    then created as the first bed's child, exactly on top of it and invisible), if the dialog refuses it, if a bed
+    drawn after another is not created, or if the save loses one.
+    """
+    garden = provision_garden(base_url, e2e_seed_data, purpose="tc116")
+    plan.open(garden.site_key)
+    plan.zoom_to(100)
+
+    positions: list[tuple[str, str]] = []
+    for count in (1, 2):
+        plan.open_add_with_dimensions()
+        positions.append((plan.add_field("x"), plan.add_field("y")))
+        plan.submit_add_dialog()
+        plan.wait_for_pending(count, f"TC-053-116: bed {count} added with the dialog's defaults")
+    assert positions[0] != positions[1], (
+        "TC-053-116: the dialog must propose a free position for the second bed, it proposed "
+        f"{positions[1]} twice"
+    )
+    screenshot("053_116_01_two_added", "Zwei Beete mit Vorgabewerten: nebeneinander")
+
+    # Two more with the rectangle tool, on ground the 2 x 1 m defaults around the middle leave free.
+    for count, (corner_a, corner_b) in enumerate(
+        (((2.0, 2.0), (4.0, 3.0)), ((2.0, 7.5), (4.0, 8.5))), start=3
+    ):
+        plan.choose_tool(plan.TOOL_BED)
+        plan.draw_rect(corner_a, corner_b)
+        plan.wait_for_pending(count, f"TC-053-116: bed {count} drawn with the rectangle tool")
+    screenshot("053_116_02_two_drawn", "Zwei weitere Beete gezeichnet")
+
+    plan.save_with_button()
+    plan.wait_for_status_text(SAVED, "TC-053-116: after saving")
+    stored = read_plan(base_url, e2e_seed_data, garden.site_key)["locations"]
+    assert sorted(loc["name"] for loc in stored) == ["Beet 1", "Beet 2", "Beet 3", "Beet 4"], (
+        f"TC-053-116: four beds expected, stored {[loc['name'] for loc in stored]}"
+    )
+    nested = {
+        loc["name"]: loc.get("parent_location_key")
+        for loc in stored
+        if loc.get("parent_location_key")
+    }
+    assert not nested, f"TC-053-116: no bed may hang below another bed, got {nested}"
+    overlapping = [
+        (a["name"], b["name"])
+        for i, a in enumerate(stored)
+        for b in stored[i + 1 :]
+        if _boxes_overlap(a["geometry"], b["geometry"])
+    ]
+    assert not overlapping, f"TC-053-116: beds cover each other: {overlapping}"
+
+
+# ── TC-053-117 ──────────────────────────────────────────────────────────────
+
+
+def test_tc_053_117_bed_in_a_bed_is_refused_and_offered_at_a_free_position(
+    plan: GardenPlanPage, base_url: str, e2e_seed_data: dict, screenshot
+) -> None:
+    """TC-053-117 — a bed inside a bed is refused with a message; the offer creates it at a free position (V-26).
+
+    Precondition (API): a 10 x 10 m garden with "Beet 1", 2 x 1 m at (4.0 | 4.5).
+    Breaks if the bed is created below "Beet 1" after all (then it lies on it, invisible), if the refusal names no
+    reason or offers nothing, if the offer creates nothing, another size, or a bed on a bed, or if the save loses one.
+    """
+    garden = _garden_with_one_bed(base_url, e2e_seed_data, "tc117")
+    bed_key = garden.beds[BED_NAME]
+    plan.open(garden.site_key)
+    plan.zoom_to(100)
+    reason = "nicht in einem anderen Beet"
+
+    # Drawn: 1.0 x 0.5 m completely inside "Beet 1".
+    plan.choose_tool(plan.TOOL_BED)
+    plan.draw_rect((4.5, 4.7), (5.5, 5.2), start_on=bed_key)
+    notice = plan.wait_for_notice("TC-053-117: drawing a bed inside a bed")
+    assert reason in notice, (
+        f"TC-053-117: the notice must say why the bed was refused, it reads {notice!r}"
+    )
+    assert plan.pending_count() == 0, "TC-053-117: a refused bed is no change"
+    screenshot("053_117_01_refused", "Beet in Beet abgelehnt, Angebot „An freier Stelle anlegen“")
+    plan.create_at_free_position()
+    plan.wait_for_pending(1, "TC-053-117: the offer created the drawn bed at a free position")
+
+    # Typed: a 2 x 1 m raised bed exactly on "Beet 1" (the standard size fixes the type: a bed type for certain).
+    plan.open_add_with_dimensions()
+    plan.pick_standard_size("sys_raised_bed_2x1x0_8")
+    plan.set_add_field("x", "4")
+    plan.set_add_field("y", "4,5")
+    refusal = plan.submit_add_dialog_refused()
+    assert reason in refusal, (
+        f"TC-053-117: the dialog must say why the bed was refused, it reads {refusal!r}"
+    )
+    assert plan.pending_count() == 1, "TC-053-117: a refused bed is no change"
+    plan.add_at_free_position()
+    plan.wait_for_pending(2, "TC-053-117: the dialog's offer created the bed at a free position")
+    screenshot("053_117_02_created", "Beide Beete an freien Stellen angelegt")
+
+    plan.save_with_button()
+    plan.wait_for_status_text(SAVED, "TC-053-117: after saving")
+    stored = read_plan(base_url, e2e_seed_data, garden.site_key)["locations"]
+    assert len(stored) == 3, (
+        f"TC-053-117: three beds expected, stored {[loc['name'] for loc in stored]}"
+    )
+    nested = {
+        loc["name"]: loc.get("parent_location_key")
+        for loc in stored
+        if loc.get("parent_location_key")
+    }
+    assert not nested, f"TC-053-117: no bed may hang below another bed, got {nested}"
+    overlapping = [
+        (a["name"], b["name"])
+        for i, a in enumerate(stored)
+        for b in stored[i + 1 :]
+        if _boxes_overlap(a["geometry"], b["geometry"])
+    ]
+    assert not overlapping, f"TC-053-117: beds cover each other: {overlapping}"
+    sizes = sorted((loc["geometry"]["width_m"], loc["geometry"]["length_m"]) for loc in stored)
+    assert sizes == [(1.0, 0.5), (2.0, 1.0), (2.0, 1.0)], (
+        f"TC-053-117: the offered beds must keep their size, stored sizes {sizes}"
     )

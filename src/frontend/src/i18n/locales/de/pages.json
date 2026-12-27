@@ -5803,8 +5803,9 @@
           "editBoundary": "Grenze ändern",
           "addText": "Text setzen"
         },
+        "createAtFreePosition": "An freier Stelle anlegen",
         "notice": {
-          "generic": "Das geht so nicht. Der Plan bleibt unverändert.",
+          "generic": "Diese Änderung ist hier nicht möglich und wurde nicht übernommen. Prüfe Position und Maße und versuche es noch einmal.",
           "object": {
             "locked": "Gesperrte Objekte lassen sich nicht ändern oder löschen. Entsperre sie zuerst.",
             "not_movable": "Nur Beete und Gartenobjekte lassen sich verschieben."
@@ -5812,23 +5813,25 @@
           "geometry": {
             "outside_parent": "Die Form ragt aus ihrem Bereich oder der Gartengrenze heraus und wurde nicht übernommen. Lege sie ganz hinein.",
             "self_intersecting": "Die Kanten des Vielecks überschneiden sich. Verschiebe einen Punkt, bis sich keine Kanten mehr kreuzen.",
-            "invalid": "Die Form hat ungültige Maße oder liegt außerhalb des Plans und wurde nicht übernommen.",
+            "invalid": "Die Maße oder die Position passen nicht, es wurde nichts angelegt. Breite und Länge müssen größer als 0 sein, und die Form muss ganz im Plan liegen.",
             "too_few_points": "Ein Vieleck braucht mindestens drei Punkte, eine Linie mindestens zwei."
           },
           "draw": {
             "too_few_points": "Setze mindestens drei Punkte für ein Vieleck oder zwei für eine Linie."
           },
           "reference": {
-            "not_found": "Ein Objekt dieser Änderung gibt es nicht mehr. Der Plan bleibt unverändert."
+            "not_found": "Ein Objekt dieser Änderung gibt es nicht mehr, vermutlich wurde es inzwischen gelöscht. Der Plan bleibt unverändert. Lade den Plan neu, um den aktuellen Stand zu sehen."
           },
           "undo": {
-            "not_reversible": "Das lässt sich nach dem Speichern nicht mehr rückgängig machen. Der Plan bleibt unverändert."
+            "not_reversible": "Das lässt sich nach dem Speichern nicht mehr rückgängig machen. Der Plan bleibt unverändert. Stelle den alten Zustand bei Bedarf von Hand wieder her."
           },
           "redo": {
-            "failed": "Das Wiederholen geht nicht mehr, weil sich der Plan inzwischen geändert hat."
+            "failed": "Das Wiederholen geht nicht mehr, weil sich der Plan inzwischen geändert hat. Führe den Schritt noch einmal von Hand aus."
           },
           "bed": {
-            "overlap": "Die Form überschneidet ein anderes Beet und wurde nicht übernommen."
+            "overlap": "An dieser Stelle liegt schon ein Beet, die Änderung wurde nicht übernommen. Beete dürfen sich nicht überschneiden: Wähle eine freie Stelle oder ändere Position (X/Y) oder Größe.",
+            "inside_bed": "Hier liegt schon ein Beet, und ein Beet kann nicht in einem anderen Beet liegen. Es wurde nichts angelegt. Lege das Beet an einer freien Stelle an oder wähle selbst eine andere Position.",
+            "no_free_position": "In der Nähe ist keine freie Stelle für ein Beet dieser Größe. Es wurde nichts angelegt. Verkleinere das Beet oder schaffe zuerst Platz."
           },
           "plan": {
             "revision_conflict": "Der Plan wurde zwischenzeitlich geändert und neu geladen. Platziere die Vorlage noch einmal.",
@@ -5839,7 +5842,7 @@
           "template": {
             "save_first": "Die ungespeicherten Änderungen konnten nicht gespeichert werden. Speichere zuerst, dann setze die Vorlage.",
             "busy": "Es wird gerade gespeichert oder ein Konflikt ist offen. Warte kurz oder lade den Plan neu.",
-            "failed": "Die Vorlage konnte nicht platziert werden. Der Plan bleibt unverändert.",
+            "failed": "Die Vorlage konnte nicht platziert werden. Der Plan bleibt unverändert. Versuche es noch einmal; klappt es wieder nicht, lade den Plan neu.",
             "refresh_failed": "Das Beet wurde angelegt, aber der Plan konnte danach nicht neu geladen werden. Lade die Seite neu."
           },
           "multi": {

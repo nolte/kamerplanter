@@ -5803,8 +5803,9 @@
           "editBoundary": "Change boundary",
           "addText": "Set text"
         },
+        "createAtFreePosition": "Create at a free spot",
         "notice": {
-          "generic": "That is not possible. The plan stays as it was.",
+          "generic": "This change is not possible here and was not applied. Check the position and the dimensions and try again.",
           "object": {
             "locked": "Locked objects cannot be changed or deleted. Unlock them first.",
             "not_movable": "Only beds and garden objects can be moved."
@@ -5812,23 +5813,25 @@
           "geometry": {
             "outside_parent": "The shape sticks out of its area or the garden boundary and was not applied. Place it completely inside.",
             "self_intersecting": "The polygon's edges cross. Move a point until no edges cross.",
-            "invalid": "The shape has invalid dimensions or lies outside the plan and was not applied.",
+            "invalid": "The dimensions or the position do not fit, nothing was created. Width and length must be greater than 0, and the shape must lie completely inside the plan.",
             "too_few_points": "A polygon needs at least three points, a line at least two."
           },
           "draw": {
             "too_few_points": "Place at least three points for a polygon or two for a line."
           },
           "reference": {
-            "not_found": "An object of this change no longer exists. The plan stays as it was."
+            "not_found": "An object of this change no longer exists, it was probably deleted meanwhile. The plan stays as it was. Reload the plan to see the current state."
           },
           "undo": {
-            "not_reversible": "This cannot be undone after saving. The plan stays as it was."
+            "not_reversible": "This cannot be undone after saving. The plan stays as it was. Restore the previous state by hand if needed."
           },
           "redo": {
-            "failed": "Redo is no longer possible because the plan has changed since."
+            "failed": "Redo is no longer possible because the plan has changed since. Repeat the step by hand."
           },
           "bed": {
-            "overlap": "The shape overlaps another bed and was not applied."
+            "overlap": "There is already a bed at this spot, the change was not applied. Beds must not overlap: choose a free spot or change the position (X/Y) or the size.",
+            "inside_bed": "There is already a bed here, and a bed cannot lie inside another bed. Nothing was created. Create the bed at a free spot or choose another position yourself.",
+            "no_free_position": "There is no free spot nearby for a bed of this size. Nothing was created. Make the bed smaller or make room first."
           },
           "plan": {
             "revision_conflict": "The plan was changed meanwhile and has been reloaded. Place the template again.",
@@ -5839,7 +5842,7 @@
           "template": {
             "save_first": "Your unsaved changes could not be saved. Save first, then place the template.",
             "busy": "The plan is being saved or a conflict is open. Wait a moment or reload the plan.",
-            "failed": "The template could not be placed. The plan stays as it was.",
+            "failed": "The template could not be placed. The plan stays as it was. Try again; if it fails once more, reload the plan.",
             "refresh_failed": "The bed was created, but the plan could not be reloaded afterwards. Reload the page."
           },
           "multi": {

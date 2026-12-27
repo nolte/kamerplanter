@@ -80,7 +80,7 @@ import type { PlantedInSlot, PlantSlotOption } from '../planting/PlantSlotDialog
 import { newTempKey, type PlanModel } from '../model/planModel';
 import { toShape } from '../model/geometry';
 import { newTextHeightM, textLabelGeometry } from '../model/textLabel';
-import type { GardenObjectType, PlanOperation, Point } from '../model/types';
+import type { CreateLocationData, GardenObjectType, PlanOperation, Point } from '../model/types';
 import { formatLength, MAX_PX_PER_M, planGridStep, stepZoom, type LengthUnit } from '../model/units';
 import type { PlanRenderer, RenderSelection, RendererLabels, Viewport } from '../renderer';
 import { BOUNDARY_KEY, snapCandidates } from '../renderer/planIndex';
@@ -103,6 +103,7 @@ import {
   type PlanTool,
 } from '../state/gardenPlanSlice';
 import { AddWithDimensionsDialog } from './AddWithDimensionsDialog';
+import { bedAtFreePosition, NOTICE_NO_FREE_POSITION } from './tools/freePosition';
 import { TextLabelDialog } from './TextLabelDialog';
 import { EDITOR_ANCHORS } from './anchors';
 import { ALIGN_MODES, DISTRIBUTE_AXES } from './AlignMenu';
@@ -199,7 +200,7 @@ import { resolveMoveSnap, resolveSnap, snapPointerType, type SnapPointerType } f
 import type { MeasureView } from './tools/measureMachine';
 import { freePointSlots } from './tools/plantTarget';
 import { useEditorTools } from './tools/useEditorTools';
-import { violationOfNew } from './tools/validation';
+import { BED_SPOT_TAKEN, violationOfNew } from './tools/validation';
 import { useVisibleHeight } from './tools/useVisibleHeight';
 import { useTouchInput } from './tools/useTouchInput';
 import { zOrderOps, type ZMove } from './tools/zOrder';
@@ -435,6 +436,13 @@ export function GardenPlanEditor({
   const [drawShape, setDrawShape] = useState<DrawShape>('rect');
   const [angleStep, setAngleStep] = useState<AngleStep>(15);
   const [notice, setNotice] = useState<string | null>(null);
+  /** With a notice that a bed's spot is taken (V-05, V-26): the bed the user may create at a free position instead. */
+  const [freeOffer, setFreeOffer] = useState<CreateLocationData | null>(null);
+  /** Every notice replaces the one before it, and with it the offer that belonged to that one. */
+  const showNotice = useCallback((code: string | null) => {
+    setFreeOffer(null);
+    setNotice(code);
+  }, []);
   // A plan without a stored grid starts on its site type's (5 cm indoor, GP-FR-182, WP 10.8).
   const [gridStepM, setGridStepM] = useState(() => planGridStep(plan));
   // The grid switch is a per-user layer choice kept in localStorage (GP-FR-031).
@@ -723,7 +731,7 @@ export function GardenPlanEditor({
     const impact = deleteImpact(plan, selection);
     if (impact.roots.length === 0) return;
     if (impact.lockedKeys.length > 0) {
-      setNotice('object.locked'); // GP-FR-032: unlock first
+      showNotice('object.locked'); // GP-FR-032: unlock first
       return;
     }
     setPendingDelete(impact);
@@ -737,7 +745,7 @@ export function GardenPlanEditor({
     singleKeyShortcuts: shortcuts.enabled,
     stepM: gridStepM,
     onCommit,
-    onNotice: setNotice,
+    onNotice: showNotice,
     onPan,
     onHelp: openHelp,
   });
@@ -797,17 +805,17 @@ export function GardenPlanEditor({
       // The plant is written at once through the plant API, outside the plan's offline buffer: offline it cannot be,
       // and it is not queued silently either.
       if (offline) {
-        setNotice('plant.offline');
+        showNotice('plant.offline');
         return;
       }
       if (!canEdit) {
-        setNotice('plant.read_only');
+        showNotice('plant.read_only');
         return;
       }
-      setNotice(null);
+      showNotice(null);
       setPlantTarget({ bedKey, slotKey });
     },
-    [canEdit, offline, setNotice, setPlantTarget],
+    [canEdit, offline, showNotice, setPlantTarget],
   );
   // A role change (or a store without one) while the tool is on: back to Select, the tool is not offered.
   useEffect(() => {
@@ -910,7 +918,8 @@ export function GardenPlanEditor({
     onCommit,
     onPan,
     onTool,
-    onNotice: setNotice,
+    onNotice: showNotice,
+    onOfferFreePosition: setFreeOffer,
     onRequestDelete: requestDelete,
     additive: multiSelect,
     bedTypeKey,
@@ -1190,7 +1199,7 @@ export function GardenPlanEditor({
       t(`${PREFIX}.duplicate.name`, { name }),
     );
     if (!outcome.ok) {
-      if (outcome.code !== 'nothing') setNotice(outcome.code);
+      if (outcome.code !== 'nothing') showNotice(outcome.code);
       return;
     }
     onCommit(outcome.value.ops, 'duplicate');
@@ -1207,7 +1216,7 @@ export function GardenPlanEditor({
   const commitArrangement = useCallback(
     (outcome: ReturnType<typeof alignSelection>, label: 'align' | 'distribute') => {
       if (!outcome.ok) {
-        if (outcome.code !== 'nothing') setNotice(outcome.code);
+        if (outcome.code !== 'nothing') showNotice(outcome.code);
         return;
       }
       onCommit(outcome.ops, label);
@@ -1279,7 +1288,7 @@ export function GardenPlanEditor({
           }),
         ).unwrap();
         if (outcome.ok) {
-          setNotice(null);
+          showNotice(null);
           setInfo(
             outcome.tasksFailed
               ? t(`${PREFIX}.templates.placedTasksFailed`)
@@ -1292,7 +1301,7 @@ export function GardenPlanEditor({
           }
         } else {
           setInfo(null);
-          setNotice(outcome.code);
+          showNotice(outcome.code);
         }
       } finally {
         setPlacing(false);
@@ -1362,6 +1371,23 @@ export function GardenPlanEditor({
     },
     [dispatch, onCommit],
   );
+
+  /** The offer of a refused bed (V-05, V-26): the same bed at the first free position near the refused one. */
+  const createAtFreePosition = useCallback(() => {
+    if (freeOffer === null) return;
+    const step = plan.settings?.default_grid_m ?? plan.defaultGridM ?? 0.1;
+    const outcome = bedAtFreePosition(plan, freeOffer, step);
+    if (outcome === null) {
+      showNotice(NOTICE_NO_FREE_POSITION);
+      return;
+    }
+    onCommit(outcome.ops, 'draw');
+    dispatch(setSelection([outcome.selection]));
+    dispatch(setStack(null));
+    dispatch(setTool('select')); // like a drawn bed: the new bed is selected, ready for its handles
+    showNotice(null);
+    dispatch(clearEditError());
+  }, [dispatch, freeOffer, onCommit, plan, showNotice]);
 
   const focusPanel = useCallback(() => {
     document.getElementById(EDITOR_ANCHORS.panelName)?.focus();
@@ -2513,11 +2539,24 @@ export function GardenPlanEditor({
           role="status"
           data-testid="garden-plan-notice"
           onClose={() => {
-            setNotice(null);
+            showNotice(null);
             dispatch(clearEditError());
           }}
         >
           {noticeText}
+          {freeOffer !== null && notice !== null && BED_SPOT_TAKEN.includes(notice) && (
+            <Box sx={{ mt: 1 }}>
+              <Button
+                variant="outlined"
+                color="inherit"
+                onClick={createAtFreePosition}
+                sx={{ minHeight: 48 }}
+                data-testid="garden-plan-create-at-free-position"
+              >
+                {t(`${PREFIX}.createAtFreePosition`)}
+              </Button>
+            </Box>
+          )}
         </Alert>
       )}
       {info && (

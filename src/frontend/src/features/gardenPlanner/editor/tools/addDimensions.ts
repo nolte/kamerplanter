@@ -9,6 +9,7 @@ import { newTempKey, type PlanModel } from '../../model/planModel';
 import type { GardenObjectType, Geometry, PlanOperation, Point } from '../../model/types';
 import type { SelectionRef } from '../../state/gardenPlanSlice';
 import { AREA_SHAPES, FALLBACK_AREA_TYPE_KEY, type DrawShape } from './drawMachine';
+import { freeGeometryNear, NOTICE_NO_FREE_POSITION } from './freePosition';
 import { defaultProps } from './objectTypes';
 import { inferParentKey, violationOfNew } from './validation';
 
@@ -103,19 +104,49 @@ export function geometryOfValues(values: DimensionValues): GeometryResult {
   }
 }
 
+/** The bed the dialog starts with: 2 x 1 m. The start position is searched for a bed of this size. */
+export const DEFAULT_BED_SIZE_M: Point = [2, 1];
+
+/**
+ * Where the dialog's default bed starts: `preferred` (the middle of the view) when the bed is allowed there, else the
+ * first free position around it. Without it the second bed added in a row starts exactly on the first, where the
+ * plan refuses it (V-05, V-26). `preferred` when nothing nearby is free: the dialog then says why on submit.
+ */
+export function freeBedPosition(plan: PlanModel, preferred: Point, bedTypeKey: string, stepM: number): Point {
+  const start: Point = [roundLength(preferred[0]), roundLength(preferred[1])];
+  const [width, length] = DEFAULT_BED_SIZE_M;
+  const free = freeGeometryNear(
+    plan,
+    { kind: 'rect', origin: start, width_m: width, length_m: length, rotation_deg: 0 },
+    bedTypeKey,
+    stepM,
+  );
+  return free?.kind === 'rect' ? free.origin : start;
+}
+
 export type AddOutcome =
   { ok: true; ops: PlanOperation[]; selection: SelectionRef } | { ok: false; code: string };
 
-/** The create operation for the values, or the reason the plan would refuse it. */
+/**
+ * The create operation for the values, or the reason the plan would refuse it. `atFreePositionStepM` (a bed only):
+ * the bed is moved to the first free position near the typed one, searched in steps of its size plus this grid step -
+ * what the dialog offers after it refused a bed whose spot is taken by another bed (V-05, V-26).
+ */
 export function addWithDimensions(
   plan: PlanModel,
   values: DimensionValues,
   fallbackName: string,
+  atFreePositionStepM?: number,
 ): AddOutcome {
   const result = geometryOfValues(values);
   if ('missing' in result) return { ok: false, code: 'geometry.invalid' };
-  const { geometry } = result;
   if (!DIMENSION_SHAPES[values.target].includes(values.shape)) return { ok: false, code: 'geometry.invalid' };
+  let { geometry } = result;
+  if (atFreePositionStepM !== undefined && values.target === 'bed') {
+    const free = freeGeometryNear(plan, geometry, values.bedTypeKey, atFreePositionStepM);
+    if (free === null) return { ok: false, code: NOTICE_NO_FREE_POSITION };
+    geometry = free;
+  }
   // A new area never lies in a bed: its parent can only be another area (#2913).
   const parentKey = inferParentKey(plan, geometry, values.target === 'area');
   // V-05 (#2759) for a bed: the type decides whether it is one.

@@ -5,7 +5,7 @@
  * The hook `useEditorTools` feeds it events and carries out the effects.
  */
 import type { PlanModel } from '../../model/planModel';
-import type { Point, PlanOperation } from '../../model/types';
+import type { CreateLocationData, Point, PlanOperation } from '../../model/types';
 import type { PlanTool, SelectionRef, SelectionStack } from '../../state/gardenPlanSlice';
 import type { Shape } from '../../model/geometry';
 import type { MoveSnapResult } from './snap';
@@ -81,6 +81,8 @@ export type Effect =
   | { type: 'pan'; dxPx: number; dyPx: number }
   /** The client refused an edit before it reached the model (`geometry.outside_parent`, `object.locked`, ...). */
   | { type: 'notice'; code: string }
+  /** With a `notice` that a bed's spot is taken (V-05, V-26): the bed the editor offers to create at a free position. */
+  | { type: 'offerFreePosition'; data: CreateLocationData }
   | { type: 'tool'; tool: PlanTool }
   /** "Pflanze setzen" (GP-UX-071): open the plant dialog for this free point slot of this bed. */
   | { type: 'plantSlot'; bedKey: string; slotKey: string }

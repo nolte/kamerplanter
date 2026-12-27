@@ -22,7 +22,7 @@ import {
 import { isPanModifierTarget } from '../keyTargets';
 import { roundLength } from '../../model/geometry';
 import type { PlanModel } from '../../model/planModel';
-import type { GardenObjectType, PlanOperation, Point } from '../../model/types';
+import type { CreateLocationData, GardenObjectType, PlanOperation, Point } from '../../model/types';
 import type { PlanRenderer, Viewport } from '../../renderer';
 import type { PlanTool, SelectionRef, SelectionStack } from '../../state/gardenPlanSlice';
 import {
@@ -116,6 +116,8 @@ export interface EditorToolsOptions {
   onTool: (tool: PlanTool) => void;
   /** A refusal to tell the user about, or `null` to clear the last one. */
   onNotice: (code: string | null) => void;
+  /** With a notice that a bed's spot is taken: the bed the editor may create at a free position instead. */
+  onOfferFreePosition?: (data: CreateLocationData) => void;
   /** Delete was asked for (key or button): the editor shows the confirmation. */
   onRequestDelete: () => void;
   /** Grid and snap hook (WP 2.5); defaults to rounding to the storage precision. */
@@ -479,6 +481,9 @@ export function useEditorTools(options: EditorToolsOptions): EditorTools {
           break;
         case 'notice':
           o.onNotice(effect.code);
+          break;
+        case 'offerFreePosition':
+          o.onOfferFreePosition?.(effect.data);
           break;
         case 'tool':
           o.onTool(effect.tool);

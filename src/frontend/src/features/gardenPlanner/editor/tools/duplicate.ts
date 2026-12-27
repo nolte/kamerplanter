@@ -23,13 +23,13 @@ import {
 import type { SelectionRef } from '../../state/gardenPlanSlice';
 import { translateGeometry } from './geometryEdit';
 import { objectsIn, selectionRoots } from './hierarchy';
-import { ERROR_BED_OVERLAP, ERROR_OUTSIDE_PARENT, violationOfNew } from './validation';
+import { ERROR_BED_INSIDE_BED, ERROR_BED_OVERLAP, ERROR_OUTSIDE_PARENT, violationOfNew } from './validation';
 
 /**
  * Offset directions tried in turn (the plan frame's y points up): right first, then down, left, up, then the
  * diagonals. Each one shifts by the selection's extent plus a grid step along its axes.
  */
-const DIRECTIONS: readonly Point[] = [
+export const DIRECTIONS: readonly Point[] = [
   [1, 0],
   [0, -1],
   [-1, 0],
@@ -54,7 +54,7 @@ export interface DuplicateResult {
 
 export type DuplicateOutcome =
   | { ok: true; value: DuplicateResult }
-  | { ok: false; code: 'nothing' | 'geometry.outside_parent' | 'geometry.invalid' | 'bed.overlap' };
+  | { ok: false; code: 'nothing' | 'geometry.outside_parent' | 'geometry.invalid' | 'bed.overlap' | 'bed.inside_bed' };
 
 function locationData(
   location: PlanLocation,
@@ -214,6 +214,8 @@ export function duplicateSelection(
       const copy = copyAt(plan, source, delta, copyName);
       if (copy.violation === null)
         return { ok: true, value: { ops: copy.ops, selection: copy.selection } };
+      // V-26: the original hangs below a bed (an older editor allowed it); no position changes that.
+      if (copy.violation === ERROR_BED_INSIDE_BED) return { ok: false, code: 'bed.inside_bed' };
       if (copy.violation === ERROR_OUTSIDE_PARENT) sawOutside = true;
       else roomInside = true;
       sawOverlap ||= copy.violation === ERROR_BED_OVERLAP;

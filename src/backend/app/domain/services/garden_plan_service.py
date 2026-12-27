@@ -56,11 +56,13 @@ from app.domain.calculators.geometry_calculator import (
 from app.domain.calculators.sun_calculator import SunDirections, calculate_sun_directions
 from app.domain.calculators.template_placement_calculator import place_geometry
 from app.domain.engines.garden_plan_engine import (
+    ERROR_BED_INSIDE_BED,
     ERROR_BOUNDARY_SHRINKS,
     ERROR_OBJECT_LOCKED,
     ERROR_REFERENCE_NOT_FOUND,
     ERROR_SLOT_OUTSIDE_BED,
     PlanEntity,
+    bed_inside_bed,
     boundary_violations,
     check_entity,
     slots_outside_bed,
@@ -1442,6 +1444,10 @@ class GardenPlanService:
                     else None
                 )
             if subject is None:
+                continue
+            # V-26 for a bed this batch creates; a stored nested bed keeps its place (see the engine's docstring).
+            if kind == _ENTITY_LOCATION and key in work.temp_locations and bed_inside_bed(subject, entities):
+                work.findings.append((index, "parent_location_key", ERROR_BED_INSIDE_BED, {"key": key}))
                 continue
             for field_name, code, entity_key in check_entity(
                 subject,
