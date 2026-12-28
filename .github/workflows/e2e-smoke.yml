@@ -297,7 +297,7 @@ jobs:
         # `steps.report.outcome`, so a failure here (typically a fork PR's
         # read-only token) is observed rather than discarded.
         continue-on-error: true
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         with:
           artifact: e2e-smoke-reports
           name: E2E smoke report
