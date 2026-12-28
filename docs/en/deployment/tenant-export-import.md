@@ -2,6 +2,9 @@
 
 A tenant export saves **one** garden (tenant) as an archive without touching the whole database. An import brings such an archive back as a **new** tenant — into the same or into another Kamerplanter installation. Use it to restore a single garden, to move it from a shared to its own installation, or to save it before its final deletion.
 
+!!! warning "Not yet implemented: moving to another installation"
+    For now, import an archive only into the installation that wrote it. The archive refers to catalogue entries (species, phases, pests, diseases, substrates and others) by keys each installation assigns on its own. Another installation therefore refuses the import (`IMPORT_MISSING_CATALOG_ENTRIES`). If all keys happen to exist there, the import completes and assigns plants and findings to the wrong catalogue entries, without a message. <!-- Issue #3393 -->
+
 This page is for operators and platform admins. Backing up the whole installation is covered in [Backup & Restore](backup-restore.md).
 
 !!! info "Where to find export and import"
