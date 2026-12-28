@@ -7,13 +7,14 @@ Kategorie: Gruppenmanagement
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB
 Status: Entwurf
-Version: 2.12 (Phasenwechsel des Runs bewegt Pflanzen nur vorwaerts, #3404); 2.11 (Phasenwechsel des Runs nimmt seine Pflanzen mit, #3404); 2.10 (Detach einer geschossenen Pflanze behaelt deren Phase, siehe Changelog; 2.9: §SuccessionPlan: Betriebs-Kontingente — höchstens 104 Staffeln je Plan, `interval_days` ≤ 365, Aussaatfenster `end_date - start_date` ≤ 1096 Tage, `plants_per_batch` ≤ 10 000; Überschreitung 422 `succession.quota_exceeded {quota, limit, current}`, für REST, MCP und Änderung gleich, #2776 SEC-001); 2.8 (REQ-053 v1.4 Welle 0: Layout-Felder am Entry, Planrolle/Reservierung am Run, Edge `run_planned_at`, `create-plants` über geplante Slots)
+Version: 2.13 (Detach setzt keine Pflanze zurueck, #3404); 2.12 (Phasenwechsel des Runs bewegt Pflanzen nur vorwaerts, #3404); 2.11 (Phasenwechsel des Runs nimmt seine Pflanzen mit, #3404); 2.10 (Detach einer geschossenen Pflanze behaelt deren Phase, siehe Changelog; 2.9: §SuccessionPlan: Betriebs-Kontingente — höchstens 104 Staffeln je Plan, `interval_days` ≤ 365, Aussaatfenster `end_date - start_date` ≤ 1096 Tage, `plants_per_batch` ≤ 10 000; Überschreitung 422 `succession.quota_exceeded {quota, limit, current}`, für REST, MCP und Änderung gleich, #2776 SEC-001); 2.8 (REQ-053 v1.4 Welle 0: Layout-Felder am Entry, Planrolle/Reservierung am Run, Edge `run_planned_at`, `create-plants` über geplante Slots)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.13 | 2026-12-28 | **Detach setzt keine Pflanze zurueck (dritte Betreiberentscheidung 2026-12-28, Issue #3404):** Eine Pflanze, die in der Sequenz ihrer eigenen Art schon weiter ist als ihr Run, behaelt beim Detach ihre Phase, deren Beginn und ihren offenen Verlaufseintrag, wie eine geschossene Pflanze. Eine Pflanze, die zurueckliegt oder gleichauf ist, uebernimmt wie bisher Phase und Phasenstart des Runs. „Weiter“ ist dieselbe Regel wie beim Phasenwechsel des Runs (§4.3). |
 | 2.12 | 2026-12-28 | **Nur vorwaerts (zweite Betreiberentscheidung 2026-12-28, Issue #3404):** `/transition` bewegt eine Pflanze nur vorwaerts. Steht sie in der Sequenz ihrer eigenen Art schon weiter als die neue Run-Phase, bleibt sie stehen und erscheint in `skipped` mit `reason: "ahead_of_run"`. Ersetzt die Regel aus v2.11, nach der sie auf die Run-Phase zurueckkam. Unberuehrt bleibt der Saison-Neustart mehrjaehriger Arten (REQ-003). |
 | 2.11 | 2026-12-28 | **Phasenwechsel nimmt die Pflanzen mit (Betreiberentscheidung 2026-12-28, Issue #3404):** `/transition` bewegt den Run **und** jede zugehoerige Pflanze auf die neue Phase; bisher blieb die Pflanze auf ihrer alten Phase stehen. Jede bewegte Pflanze bekommt einen eigenen Verlaufseintrag (`run_transition`) zum selben Zeitpunkt. Eine vorzeitig geschossene Pflanze (REQ-003 E6) bleibt stehen, ebenso eine Pflanze, deren Art keine Phase dieses Namens hat; die Antwort nennt beide in `skipped`. Der Dialog fuer den Phasenwechsel richtet sich nach der Phase des Runs, nicht nach der haeufigsten Phase der Pflanzen. Berichtigt: §1.1, §4.3, Akzeptanzkriterien und Szenario 2 beschrieben Pflanzen ohne eigene Phase; gespeichert ist die Phase seit jeher auch an der Pflanze. Ausnahme vom Run-Membership-Guard: REQ-003 v2.28. |
 | 2.10 | 2026-12-27 | **Detach und vorzeitiges Schossen (REQ-003 v2.27, Issue #3152):** Eine Pflanze, die auf der Phase „Schossen“ ausserhalb des linearen Pfads steht, behaelt beim Detach diese Phase und ihren offenen Verlaufseintrag; die Run-Phase wird nicht kopiert (§1 Soft Binding). |
@@ -46,7 +47,7 @@ Das System fuehrt den **Pflanzdurchlauf (Planting Run)** als **primaere Verwaltu
 - **Primaere Verwaltungseinheit:** Ein PlantingRun besitzt Phasen, Tasks, Naehrstoffplaene, Pflege, IPM und Ernte. Alle Operationen gelten fuer den gesamten Run.
 - **Schlanke Instanz:** PlantInstance innerhalb eines Runs ist ein Zaehler mit Slot-Zuweisung und optionalem Tagebuch — keine eigenen Phasen, Tasks oder Pflegeprofile.
 - **Keine Doppelzugehoerigkeit:** Eine PlantInstance gehoert zu maximal einem aktiven PlantingRun (oder zu keinem).
-- **Soft Binding:** Pflanzen koennen jederzeit vom Run abgetrennt (detached) werden. Die Pflanze erhaelt dabei die aktuelle Phase des Runs kopiert und wird zur eigenstaendigen PlantInstance. Ausnahme (REQ-003 v2.27, vorzeitiges Schossen): Steht die Pflanze auf der Phase „Schossen“ ausserhalb des linearen Pfads, behaelt sie diese Phase und ihren offenen Verlaufseintrag; die Run-Phase wird nicht kopiert.
+- **Soft Binding:** Pflanzen koennen jederzeit vom Run abgetrennt (detached) werden. Die Pflanze erhaelt dabei die aktuelle Phase des Runs kopiert und wird zur eigenstaendigen PlantInstance. Zwei Ausnahmen, in denen die Pflanze ihre Phase, deren Beginn und ihren offenen Verlaufseintrag behaelt und die Run-Phase nicht kopiert wird: Sie steht auf der Phase „Schossen“ ausserhalb des linearen Pfads (REQ-003 v2.27, vorzeitiges Schossen), oder sie ist schon weiter als der Run (v2.13, Regel in §4.3).
 - **Standalone-Modus:** Eine PlantInstance ohne aktiven Run (detached oder direkt erstellt) behaelt volle Management-Faehigkeiten (Phase, Tasks, Care etc.) — das Dual-Modell.
 - **Seed-to-Shelf:** Direkte Verknuepfung zu HarvestBatch (REQ-007) fuer lueckenlose Rueckverfolgbarkeit
 
@@ -1460,6 +1461,8 @@ class PlantingRunService:
         2. Kopiert die aktuelle Run-Phase auf die PlantInstance:
            - plant.current_phase_key = run.current_phase_key
            - plant.current_phase_started_at = run.current_phase_started_at
+           Schritte 2 bis 4 entfallen, wenn die Pflanze vorzeitig geschossen
+           oder schon weiter als der Run ist (v2.13): Sie behaelt ihre Phase.
         3. Erzeugt eine eigene current_phase-Edge fuer die PlantInstance
         4. Kopiert die offene PhaseHistory vom Run auf die PlantInstance
         5. Snapshottet aktive Run-Treatments als geerbte to_plant-Edges (ADR-001)
@@ -1479,7 +1482,7 @@ class PlantingRunService:
         )
 
         # 2. Phase auf Plant kopieren
-        if run.current_phase_key:
+        if run.current_phase_key and not self._keeps_own_phase(plant, run):
             plant.current_phase_key = run.current_phase_key
             plant.current_phase_started_at = run.current_phase_started_at
             await self.plant_repo.update(plant_key, plant)
@@ -1729,7 +1732,7 @@ Die Vorschau der Layout-Berechnung ohne Persistenz (`POST …/locations/{key}/pl
 | Methode | Pfad | Beschreibung | Auth |
 |---------|------|-------------|------|
 | `GET` | `/api/v1/planting-runs/{key}/plants` | Alle Pflanzen im Run (Filter: detached=true/false) | Alle Rollen |
-| `POST` | `/api/v1/planting-runs/{key}/plants/{plant_key}/detach` | Pflanze abtrennen → wird standalone mit Phase-Kopie | Ab Gärtner |
+| `POST` | `/api/v1/planting-runs/{key}/plants/{plant_key}/detach` | Pflanze abtrennen → wird standalone mit Phase-Kopie (nicht, wenn sie geschossen oder schon weiter ist) | Ab Gärtner |
 
 ### 4.5 Naehrstoffplan-Zuweisung (3 Endpunkte)
 
@@ -1953,6 +1956,7 @@ Analyse-Zustand **nicht** — Zustandswechsel laufen nie ueber das generische Up
     "message": "Pflanze ist jetzt eigenstaendig verwaltbar"
 }
 ```
+**Hinweis (v2.13):** `copied_phase` ist `null`, wenn die Pflanze ihre eigene Phase behaelt, weil sie vorzeitig geschossen oder schon weiter als der Run ist (Regel siehe „Welche Pflanzen mitgehen“).
 
 **POST `/api/v1/planting-runs/{key}/plants/{plant_key}/diary` — Tagebuch-Eintrag:**
 ```json
@@ -2203,6 +2207,7 @@ REQ-013 **bleibt Quelle des Durchlaufs** (REQ-053 §2.4). REQ-053 v1.4 ergaenzt 
 - [ ] **Batch-Ernte:** `batch-harvest` erstellt eine `Batch`-Node (REQ-007), verknuepft ueber `run_produced`-Edge
 - [ ] **Batch-Entfernung:** `batch-remove` setzt `removed_on` auf allen aktiven Pflanzen und schliesst den Run ab
 - [ ] **Detach → Standalone:** `detach` kopiert Run-Phase auf PlantInstance, erzeugt eigene `current_phase`-Edge, Pflanze wird standalone
+- [ ] **Detach setzt nicht zurueck (v2.13):** Eine Pflanze, die in der Sequenz ihrer eigenen Art schon weiter ist als der Run, behaelt beim Detach Phase, Phasenbeginn und offenen Verlaufseintrag; `copied_phase` ist `null`
 - [ ] **Keine Einzelbearbeitung im Run:** Tasks, Phasen, Care werden ausschliesslich auf Run-Ebene verwaltet
 - [ ] **Standalone-Modus:** PlantInstance ohne aktiven Run behaelt volle Management-Faehigkeiten
 - [ ] **Keine Doppelzugehoerigkeit:** Eine PlantInstance kann nur zu maximal einem aktiven PlantingRun gehoeren
