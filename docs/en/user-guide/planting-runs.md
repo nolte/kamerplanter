@@ -266,6 +266,8 @@ If one plant needs to follow a different path from the group (e.g. it shows defi
 2. Click **Detach** in the row of the affected plant (only available while the run is active).
 3. The plant stays active but is now independent — its phase can be transitioned individually again afterwards.
 
+The plant takes over the phase of the run and its start. If the plant is already further along than the run, or has bolted prematurely, it keeps its own phase.
+
 Detaching a plant from the run does not delete the plant.
 
 ---

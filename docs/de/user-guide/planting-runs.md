@@ -266,6 +266,8 @@ Wenn eine Pflanze einen anderen Verlauf nehmen soll als die Gruppe (z.B. eine Pf
 2. Klicke in der Zeile der betreffenden Pflanze auf **Abtrennen** (nur verfügbar, solange der Durchlauf aktiv ist).
 3. Die Pflanze bleibt aktiv, ist aber jetzt unabhängig — ihre Phase lässt sich danach wieder individuell wechseln.
 
+Die Pflanze übernimmt dabei die Phase des Durchlaufs und deren Beginn. Ist sie schon weiter als der Durchlauf oder vorzeitig geschossen, behält sie ihre eigene Phase.
+
 Das Entfernen einer Pflanze aus dem Durchlauf löscht die Pflanze nicht.
 
 ---

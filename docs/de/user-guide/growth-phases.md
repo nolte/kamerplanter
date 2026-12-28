@@ -163,7 +163,7 @@ Mehr dazu: [Pflanzdurchläufe](planting-runs.md)
 
 Durchlauf und Einzelpflanze sollen nicht auseinanderlaufen. Deshalb gehört der Phasenwechsel zum Durchlauf, solange eine Pflanze einem aktiven Durchlauf angehört. Möchtest du eine Pflanze unabhängig von der Gruppe weiterentwickeln, löse sie zuerst aus dem Durchlauf (siehe [Einzelne Pflanzen aus dem Durchlauf lösen](planting-runs.md#einzelne-pflanzen-aus-dem-durchlauf-lösen)) und wechsle danach ihre Phase individuell.
 
-Versuchst du es trotzdem an der einzelnen Pflanze, lehnt Kamerplanter den Wechsel ab und zeigt dir den Weg zum Durchlauf. Das gilt auch für die erzwungene Korrektur. Beim Herauslösen übernimmt die Pflanze die Phase des Durchlaufs.
+Versuchst du es trotzdem an der einzelnen Pflanze, lehnt Kamerplanter den Wechsel ab und zeigt dir den Weg zum Durchlauf. Das gilt auch für die erzwungene Korrektur. Beim Herauslösen übernimmt die Pflanze die Phase des Durchlaufs, außer sie ist schon weiter: Dann behält sie ihre eigene.
 
 **Ausnahme: vorzeitiges Schossen.** Das trägst du immer an der einzelnen Pflanze ein. Sie behält „Schossen“, wenn der Durchlauf weiterwechselt und auch, wenn du sie herauslöst. <!-- REQ-003 §3 1a -->
 

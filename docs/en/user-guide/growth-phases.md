@@ -163,7 +163,7 @@ More information: [Planting Runs](planting-runs.md)
 
 The run and the individual plant should not drift apart. That is why the phase change belongs to the run as long as a plant is part of an active run. If you want to develop a plant independently of the group, detach it from the run first (see [Detaching Individual Plants from a Run](planting-runs.md#detaching-individual-plants-from-a-run)) and then change its phase individually.
 
-If you try it on the individual plant anyway, Kamerplanter refuses the change and shows you the way to the run. This also applies to a forced correction. When you detach the plant, it takes over the phase of the run.
+If you try it on the individual plant anyway, Kamerplanter refuses the change and shows you the way to the run. This also applies to a forced correction. When you detach the plant, it takes over the phase of the run, unless it is already further along: then it keeps its own.
 
 **Exception: premature bolting.** You always record it on the individual plant. The plant keeps "Bolting" when the run moves on, and also when you detach it. <!-- REQ-003 §3 1a -->
 
