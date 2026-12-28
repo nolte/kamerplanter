@@ -104,7 +104,7 @@ class TestCheckDormancyTriggers:
 
         assert result == {"triggered": 1}
         phase_service.transition_phase.assert_called_once_with(
-            "plant_1", "phase_dormant", reason="dormancy_trigger", trigger=TransitionTrigger.AUTO
+            "plant_1", "phase_dormant", reason="dormancy_trigger", tenant_key="tenant_1", trigger=TransitionTrigger.AUTO
         )
 
     def test_no_trigger_when_conditions_not_met(self, _task_module):

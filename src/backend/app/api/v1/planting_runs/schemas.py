@@ -494,12 +494,38 @@ class RunTransitionRequest(BaseModel):
     override_reason: str | None = None
 
 
+class RunTransitionSkippedPlant(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"example": {"plant_key": "4711", "reason": "bolted"}})
+
+    plant_key: str
+    reason: Literal["bolted", "phase_not_in_sequence"]
+
+
 class RunTransitionResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "run_key": "815",
+                "previous_phase": "2301",
+                "new_phase": "2302",
+                "new_phase_name": "ripening",
+                "transitioned_at": "2026-06-01T09:00:00+00:00",
+                "moved_plant_keys": ["4709", "4710"],
+                "skipped": [{"plant_key": "4711", "reason": "bolted"}],
+            }
+        }
+    )
+
     run_key: str
     previous_phase: str | None
     new_phase: str
     new_phase_name: str = ""
     transitioned_at: str
+    moved_plant_keys: list[str] = Field(default_factory=list, description="The plants that changed phase.")
+    skipped: list[RunTransitionSkippedPlant] = Field(
+        default_factory=list,
+        description="The plants that stayed: bolted prematurely, or of a species without a phase of that name.",
+    )
 
 
 class BatchRemoveRequest(BaseModel):

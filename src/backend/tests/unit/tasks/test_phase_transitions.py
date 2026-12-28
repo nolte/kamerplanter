@@ -177,7 +177,7 @@ class TestCheckAutoTransitions:
 
         assert result == {"transitioned": 1, "errors": 0, "checked": 1}
         phase_service.transition_phase.assert_called_once_with(
-            "plant_1", "phase_flower", reason="auto_time_based", trigger=TransitionTrigger.AUTO
+            "plant_1", "phase_flower", reason="auto_time_based", tenant_key="tenant_1", trigger=TransitionTrigger.AUTO
         )
 
     def test_no_transition_when_days_below_threshold(self, _task_module):
@@ -240,7 +240,7 @@ class TestCheckAutoTransitions:
 
         assert result["transitioned"] == 1
         phase_service.transition_phase.assert_called_once_with(
-            "plant_1", "phase_flower", reason="auto_photoperiod", trigger=TransitionTrigger.AUTO
+            "plant_1", "phase_flower", reason="auto_photoperiod", tenant_key="tenant_1", trigger=TransitionTrigger.AUTO
         )
 
     def _productive_lifecycle(self, determinacy: GrowthDeterminacy) -> SimpleNamespace:
@@ -293,7 +293,7 @@ class TestCheckAutoTransitions:
 
         assert result["transitioned"] == 1
         phase_service.transition_phase.assert_called_once_with(
-            "plant_1", "phase_ripening", reason="auto_time_based", trigger=TransitionTrigger.AUTO
+            "plant_1", "phase_ripening", reason="auto_time_based", tenant_key="tenant_1", trigger=TransitionTrigger.AUTO
         )
 
     def test_vernalization_fires_when_chill_met(self, _task_module):
@@ -322,7 +322,11 @@ class TestCheckAutoTransitions:
 
         assert result["transitioned"] == 1
         phase_service.transition_phase.assert_called_once_with(
-            "plant_1", "phase_bolting", reason="auto_vernalization", trigger=TransitionTrigger.AUTO
+            "plant_1",
+            "phase_bolting",
+            reason="auto_vernalization",
+            tenant_key="tenant_1",
+            trigger=TransitionTrigger.AUTO,
         )
 
     # ── E1 indoor light-schedule photoperiod trigger (REQ-018, issue #382) ──
@@ -351,7 +355,7 @@ class TestCheckAutoTransitions:
 
         assert result["transitioned"] == 1
         phase_service.transition_phase.assert_called_once_with(
-            "plant_1", "phase_flower", reason="auto_photoperiod", trigger=TransitionTrigger.AUTO
+            "plant_1", "phase_flower", reason="auto_photoperiod", tenant_key="tenant_1", trigger=TransitionTrigger.AUTO
         )
 
     def test_indoor_long_day_fires_from_light_schedule(self, _task_module):
@@ -373,7 +377,7 @@ class TestCheckAutoTransitions:
 
         assert result["transitioned"] == 1
         phase_service.transition_phase.assert_called_once_with(
-            "plant_1", "phase_flower", reason="auto_photoperiod", trigger=TransitionTrigger.AUTO
+            "plant_1", "phase_flower", reason="auto_photoperiod", tenant_key="tenant_1", trigger=TransitionTrigger.AUTO
         )
 
     def test_dynamic_sunrise_falls_back_to_outdoor(self, _task_module):
@@ -464,7 +468,7 @@ class TestCheckAutoTransitions:
 
         assert result["transitioned"] == 1
         phase_service.transition_phase.assert_called_once_with(
-            "plant_1", "e-target", reason="auto_time_based", trigger=TransitionTrigger.AUTO
+            "plant_1", "e-target", reason="auto_time_based", tenant_key="tenant_1", trigger=TransitionTrigger.AUTO
         )
 
     def test_sequence_restart_fires_for_perennial(self, _task_module):
@@ -484,7 +488,7 @@ class TestCheckAutoTransitions:
 
         assert result["transitioned"] == 1
         phase_service.transition_phase.assert_called_once_with(
-            "plant_1", "e-target", reason="auto_cycle_restart", trigger=TransitionTrigger.AUTO
+            "plant_1", "e-target", reason="auto_cycle_restart", tenant_key="tenant_1", trigger=TransitionTrigger.AUTO
         )
 
     def test_sequence_restart_suppressed_for_biennial(self, _task_module):
@@ -601,6 +605,6 @@ class TestCheckAutoTransitions:
 
         assert result == {"transitioned": 1, "errors": 1, "checked": 2}
         phase_service.transition_phase.assert_called_once_with(
-            "p2", "phase_flower", reason="auto_time_based", trigger=TransitionTrigger.AUTO
+            "p2", "phase_flower", reason="auto_time_based", tenant_key="tenant_1", trigger=TransitionTrigger.AUTO
         )
         assert deps.get_lifecycle_repo.return_value.get_lifecycle_by_species.call_count == 2

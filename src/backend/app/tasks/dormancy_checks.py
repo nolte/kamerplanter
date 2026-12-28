@@ -48,7 +48,11 @@ def check_dormancy_triggers(current_temp_c: float, day_length_hours: float) -> d
 
                     phase_service = get_phase_service()
                     phase_service.transition_phase(
-                        plant.key or "", dormancy_key, reason="dormancy_trigger", trigger=TransitionTrigger.AUTO
+                        plant.key or "",
+                        dormancy_key,
+                        reason="dormancy_trigger",
+                        tenant_key=plant.tenant_key,
+                        trigger=TransitionTrigger.AUTO,
                     )
                     triggered += 1
                     logger.info("dormancy_triggered", plant_key=plant.key)

@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime
 
+from app.common.datetimes import as_utc
 from app.common.enums import CycleType, TerminationCause, TerminationType
 from app.common.exceptions import PhaseTransitionError
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
@@ -200,7 +201,26 @@ class PhaseTransitionEngine:
         if target_phase is None:
             raise PhaseTransitionError(f"Target phase '{target_phase_key}' not found")
 
-        now = datetime.now(UTC)
+        return self._enter(plant, target_phase, reason, at=datetime.now(UTC))
+
+    def move_with_run(self, plant: PlantInstance, target_phase_key: str, *, reason: str, at: datetime) -> PlantInstance:
+        """Move a member plant to the phase its planting run enters at ``at`` (REQ-013 §1.1).
+
+        The run decides, so the order of the phases is not checked: a plant ahead of its run comes back to it. The
+        caller chooses the phase from the sequence of the plant's own species and leaves a bolted plant out.
+        """
+        target_phase = self._resolver.resolve(target_phase_key)
+        if target_phase is None:
+            raise PhaseTransitionError(f"Target phase '{target_phase_key}' not found")
+        return self._enter(plant, target_phase, reason, at=at)
+
+    def _enter(self, plant: PlantInstance, target_phase: ResolvedPhase, reason: str, *, at: datetime) -> PlantInstance:
+        """Close the plant's open history entries, open one for ``target_phase`` and store the plant.
+
+        The new entry begins at ``at``, or where a closed entry ends that began after it (a corrected start date).
+        """
+        plant_key = plant.key or ""
+        target_phase_key = target_phase.key
 
         # Determine cycle_number for the new phase history entry
         history = self._phase_repo.get_phase_history(plant_key)
@@ -214,11 +234,14 @@ class PhaseTransitionEngine:
         new_cycle_number = current_cycle_number + 1 if is_cycle_restart else current_cycle_number
 
         # Close current phase history
+        entered_at = at
         for h in history:
             if h.exited_at is None:
+                exited_at = max(at, as_utc(h.entered_at) or at)
+                entered_at = max(entered_at, exited_at)
                 duration = None
                 if plant.current_phase_started_at:
-                    delta = now - plant.current_phase_started_at
+                    delta = exited_at - plant.current_phase_started_at
                     duration = delta.days
                 # ``model_copy`` and not a re-listed ``PhaseHistory(...)``: the
                 # re-listing carried ten of the model's twelve fields and had already
@@ -229,7 +252,7 @@ class PhaseTransitionEngine:
                 # ``_PhaseHistoryRepository``).
                 updated = h.model_copy(
                     update={
-                        "exited_at": now,
+                        "exited_at": exited_at,
                         "actual_duration_days": duration,
                         "transition_reason": reason,
                     }
@@ -242,7 +265,7 @@ class PhaseTransitionEngine:
             plant_instance_key=plant_key,
             phase_key=target_phase_key,
             phase_name=target_phase.name,
-            entered_at=now,
+            entered_at=entered_at,
             transition_reason=reason,
             cycle_number=new_cycle_number,
             is_premature=self._is_premature(plant, target_phase),
@@ -255,7 +278,7 @@ class PhaseTransitionEngine:
 
         # Update plant
         plant.current_phase_key = target_phase_key
-        plant.current_phase_started_at = now
+        plant.current_phase_started_at = entered_at
         return self._plant_repo.update(plant_key, plant)
 
     def terminate(

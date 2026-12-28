@@ -1,11 +1,11 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import structlog
 
 from app.common.datetimes import as_utc, today_utc
-from app.common.enums import PlanRole, PlantingRunStatus, PlantingRunType, TenantRole
+from app.common.enums import PlanRole, PlantingRunStatus, PlantingRunType, TenantRole, TransitionTrigger
 from app.common.exceptions import (
     ForbiddenError,
     InvalidRunStateError,
@@ -23,6 +23,7 @@ from app.domain.engines.crop_rotation_validator import CropRotationValidator
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver, ResolvedPhase
 from app.domain.engines.phase_role_map import thinned_start_index
+from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
 from app.domain.engines.planting_run_engine import PlantingRunEngine
 from app.domain.engines.slot_reservation_engine import LIVE_RUN_STATUSES
 from app.domain.engines.watering_schedule_engine import WateringScheduleEngine
@@ -51,10 +52,17 @@ from app.domain.models.planting_reservation import (
 from app.domain.models.planting_run import SOURCE_FIELD_MODE, PlantingRun, PlantingRunEntry
 from app.domain.models.site import Location, Slot
 from app.domain.services.location_ownership import resolve_owned_location, resolve_owned_slot
+from app.domain.services.phase_service import notify_phase_change
 from app.domain.services.planting_reservation_service import FreePlacement, PlantingReservationService, PreparedLayout
 from app.domain.services.slot_occupancy import plants_standing_on
 
 logger = structlog.get_logger()
+
+#: ``transition_reason`` of the history entries a plant gets when its run changes phase (REQ-013 §4.3).
+RUN_TRANSITION_REASON = "run_transition"
+#: Why a member plant did not move with its run (REQ-013 §4.3, ``skipped[].reason``).
+SKIPPED_BOLTED = "bolted"
+SKIPPED_NO_SUCH_PHASE = "phase_not_in_sequence"
 
 
 class PlantingRunService:
@@ -76,8 +84,12 @@ class PlantingRunService:
         species_resolver: Callable[..., Any] | None = None,
         reservations: PlantingReservationService | None = None,
         reservation_repo: IPlantingReservationRepository | None = None,
+        plant_phase_callbacks: Callable[[], Sequence[Callable[..., Any]]] | None = None,
     ) -> None:
         self._repo = run_repo
+        # The callbacks ``PhaseService`` runs after a plant changed phase, for the plants a run moves. A factory: they
+        # are built only when a run changes phase.
+        self._plant_phase_callbacks = plant_phase_callbacks
         # REQ-053 WP 3.2 — slot reservation (layout at create, planned slots at create-plants, quick planting).
         # Optional so a solitary run test can omit them; unwired, the service behaves as before WP 3.2.
         self._reservations = reservations
@@ -111,10 +123,12 @@ class PlantingRunService:
             return None
         return PhaseKeyResolver(self._phase_repo, self._phase_seq_repo).resolve(phase_key)
 
-    def _require_phase_of_the_run(self, run_key: PlantingRunKey, target_phase_key: str, *, tenant_key: str) -> None:
-        """422 ``PHASE_NOT_IN_SEQUENCE`` unless a run can enter the phase; unchecked without a phase repository."""
+    def _require_phase_of_the_run(
+        self, run_key: PlantingRunKey, target_phase_key: str, *, tenant_key: str
+    ) -> ResolvedPhase | None:
+        """The phase, or 422 ``PHASE_NOT_IN_SEQUENCE`` if a run cannot enter it; ``None`` without a phase repository."""
         if self._phase_repo is None:
-            return
+            return None
         target = self._resolve_phase(target_phase_key)
         if target is None:
             reason = "The phase does not exist."
@@ -124,7 +138,7 @@ class PlantingRunService:
         elif not self._belongs_to_a_species_of_the_run(run_key, target, tenant_key=tenant_key):
             reason = "The phase belongs to another species."
         else:
-            return
+            return target
         raise ValidationError(
             f"Phase '{target_phase_key}' is no phase of this planting run.",
             details=[{"field": "target_phase_key", "reason": reason, "code": "PHASE_NOT_IN_SEQUENCE"}],
@@ -1571,17 +1585,22 @@ class PlantingRunService:
         *,
         tenant_key: str,
     ) -> dict:
-        """Run-level phase transition — all plants in the run share this phase.
+        """Run-level phase transition: the run and its plants enter the phase together (REQ-013 §4.3).
 
-        REQ-013 v2.0: The phase lives on the PlantingRun, not on individual
-        PlantInstances. No per-plant exclude is possible.
+        Every attached plant moves, each to the phase of that name in the sequence of its own species. A plant that
+        bolted prematurely stays (REQ-003 E6), and so does one whose species has no such phase; both are named in
+        ``skipped``. The caller cannot exclude a plant.
+
+        The plants are written before the run: after a failure in between the run still stands on its old phase, and
+        repeating the request moves the plants that are left.
         """
         run = self._owned_run(run_key, tenant_key=tenant_key)
         if run.status not in (PlantingRunStatus.ACTIVE, PlantingRunStatus.HARVESTING):
             raise InvalidRunStateError("transition", run.status.value)
-        self._require_phase_of_the_run(run_key, target_phase_key, tenant_key=run.tenant_key)
+        target = self._require_phase_of_the_run(run_key, target_phase_key, tenant_key=run.tenant_key)
 
         now = datetime.now(UTC)
+        moved, skipped = self._move_plants_with_run(run_key, target, at=now, tenant_key=tenant_key)
         previous_phase = run.current_phase_key
 
         # Close open phase history on the run
@@ -1604,13 +1623,79 @@ class PlantingRunService:
             )
             self._phase_repo.create_phase_history(history)
 
+        if moved and target is not None and self._plant_phase_callbacks is not None:
+            callbacks = self._plant_phase_callbacks()
+            for plant_key in moved:
+                notify_phase_change(callbacks, plant_key, target.name, TransitionTrigger.MANUAL)
+
         return {
             "run_key": run_key,
             "previous_phase": previous_phase,
             "new_phase": target_phase_key,
             "new_phase_name": target_phase_name,
             "transitioned_at": now.isoformat(),
+            "moved_plant_keys": moved,
+            "skipped": skipped,
         }
+
+    def _move_plants_with_run(
+        self, run_key: PlantingRunKey, target: ResolvedPhase | None, *, at: datetime, tenant_key: str
+    ) -> tuple[list[PlantID], list[dict[str, str]]]:
+        """Move the run's standing plants to ``target``; the keys that moved, and the ones left with the reason.
+
+        A plant that already stands on the phase keeps its open history entry and is in neither list.
+        """
+        moved: list[PlantID] = []
+        skipped: list[dict[str, str]] = []
+        if self._phase_repo is None or target is None:
+            return moved, skipped
+        engine = PhaseTransitionEngine(self._phase_repo, self._plant_repo, phase_seq_repo=self._phase_seq_repo)
+        phase_of_species: dict[str, str | None] = {}
+        for row in self._owned_run_plant_rows(run_key, tenant_key):
+            plant = self._plant_repo.get_by_key(row.get("_key") or row.get("key", ""))
+            if plant is None or plant.key is None or plant.removed_on is not None:
+                continue
+            own_phase = self._resolve_phase(plant.current_phase_key)
+            if own_phase is not None and own_phase.is_off_path:
+                skipped.append({"plant_key": plant.key, "reason": SKIPPED_BOLTED})
+                continue
+            if plant.species_key not in phase_of_species:
+                phase_of_species[plant.species_key] = self._phase_of_species(
+                    plant.species_key, target, tenant_key=tenant_key
+                )
+            phase_key = phase_of_species[plant.species_key]
+            if phase_key is None:
+                skipped.append({"plant_key": plant.key, "reason": SKIPPED_NO_SUCH_PHASE})
+                continue
+            history = self._phase_repo.get_phase_history(plant.key)
+            if plant.current_phase_key == phase_key and any(entry.exited_at is None for entry in history):
+                continue
+            engine.move_with_run(plant, phase_key, reason=RUN_TRANSITION_REASON, at=at)
+            moved.append(plant.key)
+        return moved, skipped
+
+    def _phase_of_species(self, species_key: str, target: ResolvedPhase, *, tenant_key: str) -> str | None:
+        """The key ``target`` has for a species: the phase itself, else the one of the same name; ``None`` if neither.
+
+        The phase sequence is authoritative and the lifecycle the fallback, as in :meth:`_resolve_initial_phase`.
+        """
+        # A legacy plant may name a species the tenant cannot read; its phases are not followed.
+        if not self._species_is_readable(species_key, tenant_key):
+            return None
+        phases: list[tuple[str, str]] = []
+        sequence = self._phase_seq_repo.get_sequence_by_species(species_key) if self._phase_seq_repo else None
+        if self._phase_seq_repo and sequence:
+            for entry in linear_path(self._phase_seq_repo.get_entries_for_sequence(sequence.key or "")):
+                definition = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
+                phases.append((entry.key or "", definition.name if definition else ""))
+        if not phases and self._phase_repo:
+            lifecycle = self._phase_repo.get_lifecycle_by_species(species_key)
+            if lifecycle:
+                growth_phases = self._phase_repo.get_phases_by_lifecycle(lifecycle.key or "")
+                phases = [(gp.key or "", gp.name) for gp in sorted(growth_phases, key=lambda gp: gp.sequence_order)]
+        if any(key == target.key for key, _name in phases):
+            return target.key
+        return next((key for key, name in phases if key and name == target.name), None)
 
     def batch_remove(
         self,
@@ -2108,31 +2193,6 @@ class PlantingRunService:
             }
             self._phase_repo.update_phase_history(entry.key or "", entry.model_copy(update=changes))
         return latest
-
-    def assert_plant_not_run_owned(self, plant_key: PlantID) -> None:
-        """REQ-013 v2.1 W-003 — block direct phase changes on run-owned plants.
-
-        REQ-003 §3 1a requires a 409 Conflict when a phase change is
-        attempted directly on a plant that is currently part of an
-        active PlantingRun. The phase service calls this guard before
-        applying any transition.
-
-        ``RunOwnedPlantError`` is raised so the API layer can map it to
-        HTTP 409 ``phase.run_owned`` per spec.
-        """
-        runs = self._repo.get_runs_for_plant(plant_key)
-        for run in runs:
-            if getattr(run, "status", None) in ("planned", "active", "harvesting"):
-                from app.common.exceptions import KamerplanterError
-
-                raise KamerplanterError(
-                    message=(
-                        f"Plant '{plant_key}' belongs to active run '{run.key}' — "
-                        "phase transitions must go through the run."
-                    ),
-                    error_code="phase.run_owned",
-                    status_code=409,
-                )
 
     def get_runs_for_plant(self, plant_key: PlantID) -> list[PlantingRun]:
         return self._repo.get_runs_for_plant(plant_key)

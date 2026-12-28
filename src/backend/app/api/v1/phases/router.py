@@ -14,6 +14,7 @@ from app.common.auth import get_active_tenant_context, get_current_user, require
 from app.common.dependencies import get_phase_service, get_plant_instance_service
 from app.common.enums import TenantRole
 from app.common.openapi_responses import (
+    CONFLICT_RESPONSE,
     FORBIDDEN_RESPONSE,
     NOT_FOUND_RESPONSE,
     UNAUTHORIZED_RESPONSE,
@@ -26,8 +27,8 @@ from app.domain.services.plant_instance_service import PlantInstanceService
 # GATED ON PLANT OWNERSHIP, AT THE ROUTER (#1402 group C).
 #
 # Every operation here takes a plant key from the path and, until this, handed it
-# to a by-key lookup with no tenant anywhere: `PhaseService.transition_phase` takes
-# no `tenant_key`, and resolution ends in `BaseArangoRepository.get_or_raise`. Any
+# to a by-key lookup with no tenant anywhere: `PhaseService.transition_phase` took
+# no `tenant_key` (it does since #3404), and resolution ended in `BaseArangoRepository.get_or_raise`. Any
 # authenticated caller could transition another tenant's plant — `force: true`
 # included, firing the post-transition callbacks — read its phase history, edit a
 # history entry's dates, or delete one.
@@ -60,16 +61,23 @@ def get_current_phase(
     "/transition",
     response_model=PlantResponse,
     dependencies=[Depends(require_active_tenant_role(TenantRole.GROWER))],
-    responses=FORBIDDEN_RESPONSE,
+    responses={**FORBIDDEN_RESPONSE, **CONFLICT_RESPONSE},
 )
 def transition_phase(
     plant_key: Annotated[str, Path(description="Document key of the plant instance.")],
     body: TransitionRequest,
     service: PhaseService = Depends(get_phase_service),
     plant_service: PlantInstanceService = Depends(get_plant_instance_service),
+    ctx: TenantContext = Depends(get_active_tenant_context),
 ):
-    """Transition a plant instance to a target phase."""
-    plant = service.transition_phase(plant_key, body.target_phase_key, body.reason, force=body.force)
+    """Transition a plant instance to a target phase.
+
+    A plant of an active planting run changes phase with its run: 409 `phase.run_owned`, also with `force`.
+    `details[0]` carries `run_key`, `plant_key` and `remediation`. Premature bolting is the exception (REQ-003 E6).
+    """
+    plant = service.transition_phase(
+        plant_key, body.target_phase_key, body.reason, tenant_key=ctx.tenant_key, force=body.force
+    )
     phase_name = plant_service.resolve_phase_name(plant.current_phase_key or "")
     return to_response(plant, PlantResponse, current_phase=phase_name)
 

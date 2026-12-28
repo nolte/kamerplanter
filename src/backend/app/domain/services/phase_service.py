@@ -1,12 +1,12 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 import structlog
 
-from app.common.enums import PhotoperiodSource, TransitionTrigger
-from app.common.exceptions import NotFoundError
+from app.common.enums import PhotoperiodSource, PlantingRunStatus, TransitionTrigger
+from app.common.exceptions import NotFoundError, RunOwnedPlantError
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import PhaseKey, PlantID
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver, ResolvedPhase
@@ -16,6 +16,8 @@ from app.domain.engines.resource_profile_generator import ResourceProfileGenerat
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
+from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
+from app.domain.models.failure_cause import BOLTING_PHASE_NAME
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import NutrientProfile, PhaseHistory, PhaseTransitionRule, RequirementProfile
 from app.domain.models.phase_sequence import linear_path
@@ -60,13 +62,39 @@ def _entered_by_a_person(profile: RequirementProfile) -> RequirementProfile:
     return profile
 
 
+def notify_phase_change(
+    callbacks: Iterable[Callable[..., Any]], plant_key: PlantID, phase_name: str, trigger: TransitionTrigger
+) -> None:
+    """Tell every callback that ``plant_key`` entered ``phase_name``.
+
+    A failing callback must neither break the transition nor take siblings down with it, and it must not fail
+    silently: each failure is logged. Callbacks that touch side effects are additionally expected to log their own
+    success or failure with domain context.
+    """
+    for callback in callbacks:
+        try:
+            callback(plant_key, phase_name, trigger=trigger)
+        except Exception:
+            logger.warning(
+                "phase_transition_callback_failed",
+                plant_key=plant_key,
+                phase_name=phase_name,
+                trigger=trigger.value,
+                callback=getattr(callback, "__name__", repr(callback)),
+                exc_info=True,
+            )
+
+
 class PhaseService:
     def __init__(
         self,
         phase_repo: IPhaseRepository,
         plant_repo: IPlantInstanceRepository,
         phase_seq_repo: IPhaseSequenceRepository | None = None,
+        run_repo: IPlantingRunRepository | None = None,
     ) -> None:
+        # Answers which run owns a plant (REQ-003 §3 1a). Optional for a service that changes no phase by hand.
+        self._run_repo = run_repo
         self._repo = phase_repo
         self._plant_repo = plant_repo
         self._phase_seq_repo = phase_seq_repo
@@ -551,17 +579,26 @@ class PhaseService:
         target_phase_key: PhaseKey,
         reason: str = "manual",
         *,
+        tenant_key: str,
         force: bool = False,
         trigger: TransitionTrigger = TransitionTrigger.MANUAL,
     ) -> PlantInstance:
-        """Move a plant into ``target_phase_key`` and fire post-transition callbacks.
+        """Move a plant of ``tenant_key`` into ``target_phase_key`` and fire post-transition callbacks.
 
         ``trigger`` records whether the change was driven automatically (the Celery
         ``check_auto_transitions`` scan) or manually (a user via the API). It is
         forwarded to every registered callback so trigger-sensitive effects — the
         REQ-003 D10 clonal-pup spawn only reacts to ``AUTO`` — can gate on it. The
         default is ``MANUAL`` so the interactive API path stays unchanged.
+
+        A manual change is refused while an active planting run owns the plant (:meth:`require_direct_change`);
+        ``force`` lifts the order of the phases, not that. An automatic change is not refused: a run has no automatic
+        change of its own yet, so its plants would stop advancing (REQ-003 §3 1a, open).
         """
+        if trigger == TransitionTrigger.MANUAL:
+            self.require_direct_change(plant_key, target_phase_key, tenant_key=tenant_key)
+        else:
+            self._owned_plant(plant_key, tenant_key=tenant_key)
         plant = self._transition_engine.execute_transition(plant_key, target_phase_key, reason, force=force)
 
         # Resolve phase name for callbacks across both key-spaces (#579).
@@ -570,24 +607,32 @@ class PhaseService:
             phase_name = self._resolver.resolve_name(plant.current_phase_key)
 
         # Notify registered callbacks (e.g. activate dormant tasks, D10 pup spawn).
-        # A failing callback must neither break the transition nor take siblings
-        # down with it — but it must NOT fail silently either (observability): each
-        # failure is logged. Callbacks that touch side effects are additionally
-        # expected to log their own success/failure with domain context.
-        for callback in self._on_phase_transition_callbacks:
-            try:
-                callback(plant_key, phase_name, trigger=trigger)
-            except Exception:
-                logger.warning(
-                    "phase_transition_callback_failed",
-                    plant_key=plant_key,
-                    phase_name=phase_name,
-                    trigger=trigger.value,
-                    callback=getattr(callback, "__name__", repr(callback)),
-                    exc_info=True,
-                )
+        notify_phase_change(self._on_phase_transition_callbacks, plant_key, phase_name, trigger)
 
         return plant
+
+    def require_direct_change(self, plant_key: PlantID, target_phase_key: PhaseKey, *, tenant_key: str) -> None:
+        """409 ``phase.run_owned`` when an active planting run owns the plant's phase (REQ-003 §3 1a).
+
+        Only an attached membership in an ``active`` run of ``tenant_key`` counts. The one change left to the single
+        plant is premature bolting (REQ-003 E6): the off-path ``bolting`` entry of the plant's own sequence.
+        """
+        plant = self._owned_plant(plant_key, tenant_key=tenant_key)
+        if self._run_repo is None or self._is_own_premature_bolting(plant, target_phase_key):
+            return
+        runs = self._run_repo.get_run_refs_for_plants([plant_key], tenant_key=tenant_key).get(plant_key, [])
+        for run in runs:
+            if run["status"] == PlantingRunStatus.ACTIVE:
+                raise RunOwnedPlantError(plant_key=plant_key, run_key=run["key"])
+
+    def _is_own_premature_bolting(self, plant: PlantInstance, target_phase_key: PhaseKey) -> bool:
+        target = self._resolver.resolve(target_phase_key)
+        if self._phase_seq_repo is None or target is None:
+            return False
+        if not target.is_off_path or target.name != BOLTING_PHASE_NAME:
+            return False
+        sequence = self._phase_seq_repo.get_sequence_by_species(plant.species_key)
+        return sequence is not None and target.sequence_key == sequence.key
 
     def get_phase_history(self, plant_key: PlantID) -> list[PhaseHistory]:
         return self._repo.get_phase_history(plant_key)
