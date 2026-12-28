@@ -130,7 +130,7 @@ certainly a 500 is ever reported.
 The ratchet, and why only one of the two shapes has one
 -------------------------------------------------------
 
-The enum shape has **46 existing occurrences** across 9 schema modules — real
+The enum shape has **35 existing occurrences** across 7 schema modules — real
 debt that cannot be paid off in one change, so it carries a shrink-only ceiling
 like ``scripts/check_schema_examples.py``. The nullable shape has **none** left
 (#967 converted the only site), so it is a plain defect with no baseline —
