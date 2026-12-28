@@ -18,7 +18,7 @@ A planting run is a lightweight group container. It has no lifecycle of its own 
 
 - Individual plants can be edited on their own (e.g. notes)
 - A plant can be detached from the run at any time
-- As long as a plant belongs to the run, its phase transitions only happen **together with the whole group** (batch phase transition) — a transition for that one plant alone is blocked until it has been detached from the run
+- As long as a plant belongs to the run, its phase transitions only happen **together with the whole group** (batch phase transition) — a transition for that one plant alone is blocked until it has been detached from the run (exception: premature bolting)
 
 **Two types of planting runs:**
 
@@ -185,13 +185,13 @@ Move all eligible plants in a run to the next phase at once:
 
 1. Open the planting run ("Active" or "Harvesting" status).
 2. Click **Phase Transition**.
-3. Kamerplanter determines the currently most common ("dominant") phase among the still-active plants and suggests the phases that follow it in the phase sequence.
+3. Kamerplanter suggests the phases that follow the phase of the run in the phase sequence.
 4. Select the target phase (e.g. "Vegetative" → "Flowering").
-5. If the run contains several species (several entries with different species), Kamerplanter warns you that only compatible plants will be transitioned.
-6. Confirm — Kamerplanter reports how many plants were transitioned, skipped (e.g. already in a later phase), or failed.
+5. If the run contains several species (several entries with different species), Kamerplanter warns you that only compatible plants will be transitioned: each plant changes to the phase of the same name of its own species. If its species has no such phase, it stays where it is.
+6. Confirm — the run and its plants change together, including a plant that was already in a later phase. Plants that have bolted prematurely stay on "Bolting". If a plant stays because its species has no such phase, Kamerplanter tells you.
 
 !!! note "The phase change belongs to the run"
-    As long as a plant belongs to a run, you change the phase for the whole group. The individual plant is not blocked yet. Premature bolting is the exception: you record it on the individual plant. For details and how to detach a plant if needed, see [Growth Phases: Why Plants in a Run Can't Be Transitioned Individually](growth-phases.md#why-plants-in-a-run-cant-be-transitioned-individually).
+    As long as a plant belongs to an active run, you change the phase for the whole group. On the individual plant, Kamerplanter refuses the change while the run is active. Premature bolting is the exception: you record it on the individual plant. For details and how to detach a plant if needed, see [Growth Phases: Why Plants in a Run Can't Be Transitioned Individually](growth-phases.md#why-plants-in-a-run-cant-be-transitioned-individually).
 
 ### Confirming Watering (Batch)
 

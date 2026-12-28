@@ -155,16 +155,22 @@ Gehört eine Pflanze zu einem aktiven Pflanzdurchlauf, teilt sie sich die Phase 
 1. Öffne den entsprechenden **Pflanzdurchlauf** unter **Durchläufe**.
 2. Klicke auf **Batch-Phasenwechsel**.
 3. Wähle die Zielphase (z.B. "Vegetativ" → "Blüte").
-4. Bestätige — alle Pflanzen des Durchlaufs wechseln gemeinsam.
+4. Bestätige — alle Pflanzen des Durchlaufs wechseln gemeinsam. Nur eine vorzeitig geschossene Pflanze bleibt auf „Schossen“.
 
 Mehr dazu: [Pflanzdurchläufe](planting-runs.md)
 
 ### Warum sich einzelne Pflanzen im Durchlauf nicht separat wechseln lassen
 
-Durchlauf und Einzelpflanze sollen nicht auseinanderlaufen. Deshalb gehört der Phasenwechsel zum Durchlauf, solange eine Pflanze einem aktiven oder geplanten Durchlauf angehört. Möchtest du eine Pflanze unabhängig von der Gruppe weiterentwickeln, löse sie zuerst aus dem Durchlauf (siehe [Einzelne Pflanzen aus dem Durchlauf lösen](planting-runs.md#einzelne-pflanzen-aus-dem-durchlauf-lösen)) und wechsle danach ihre Phase individuell.
+Durchlauf und Einzelpflanze sollen nicht auseinanderlaufen. Deshalb gehört der Phasenwechsel zum Durchlauf, solange eine Pflanze einem aktiven Durchlauf angehört. Möchtest du eine Pflanze unabhängig von der Gruppe weiterentwickeln, löse sie zuerst aus dem Durchlauf (siehe [Einzelne Pflanzen aus dem Durchlauf lösen](planting-runs.md#einzelne-pflanzen-aus-dem-durchlauf-lösen)) und wechsle danach ihre Phase individuell.
 
-!!! warning "Noch nicht implementiert"
-    Die App sperrt den Wechsel an der Einzelpflanze noch nicht. Wechselst du dort die Phase, weicht die Pflanze von ihrem Durchlauf ab. Beim Herauslösen übernimmt sie die Phase des Durchlaufs. Nur eine vorzeitig geschossene Pflanze behält ihre eigene Phase.
+Versuchst du es trotzdem an der einzelnen Pflanze, lehnt Kamerplanter den Wechsel ab und zeigt dir den Weg zum Durchlauf. Das gilt auch für die erzwungene Korrektur. Beim Herauslösen übernimmt die Pflanze die Phase des Durchlaufs.
+
+**Ausnahme: vorzeitiges Schossen.** Das trägst du immer an der einzelnen Pflanze ein. Sie behält „Schossen“, wenn der Durchlauf weiterwechselt und auch, wenn du sie herauslöst. <!-- REQ-003 §3 1a -->
+
+Steht der Durchlauf auf „Ernte“, oder ist er abgeschlossen oder abgebrochen, wechselst du die Phase wieder an der einzelnen Pflanze.
+
+!!! note "Automatische Übergänge wirken an der einzelnen Pflanze"
+    Ein [automatischer Phasenübergang](#automatische-phasenuebergaenge) bewegt die Pflanze, nicht ihren Durchlauf. Sie kann ihrem Durchlauf dadurch vorauseilen. Der nächste Phasenwechsel des Durchlaufs bringt alle Pflanzen wieder auf dieselbe Phase.
 
 ---
 
