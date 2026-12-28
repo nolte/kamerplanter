@@ -10,8 +10,8 @@ gate:
   kind: paths-filter
   filter: frontend
 status: derived
-measured_on: '2026-12-21'
-measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
+measured_on: '2026-12-28'
+measured_at_commit: 65aeca16d6d7291b352a8e40cf25b2f3f1a6b111
 replay_seconds: 2
 job_spec_sha256: 2c4a620a08b1a154e228f28771a79ab2b6807528cf784bd1967b0584fdaf55a4
 invocations:
@@ -35,7 +35,7 @@ invocations:
   - nginx.conf
   - nginx-security-headers.inc
   - docker-entrypoint.d/
-  context_files_after_dockerignore: 2060
+  context_files_after_dockerignore: 2077
 subprocesses: []
 accepted_gaps: []
 reads:
@@ -134,6 +134,7 @@ reads:
 - src/frontend/src/api/endpoints/tasks.ts
 - src/frontend/src/api/endpoints/tenants.ts
 - src/frontend/src/api/endpoints/userPreferences.ts
+- src/frontend/src/api/endpoints/waterBalance.ts
 - src/frontend/src/api/endpoints/watering-events.ts
 - src/frontend/src/api/endpoints/watering-logs.ts
 - src/frontend/src/api/endpoints/wateringConfirm.ts
@@ -585,6 +586,8 @@ reads:
 - src/frontend/src/features/gardenPlanner/editor/tools/drawMachine.ts
 - src/frontend/src/features/gardenPlanner/editor/tools/duplicate.test.ts
 - src/frontend/src/features/gardenPlanner/editor/tools/duplicate.ts
+- src/frontend/src/features/gardenPlanner/editor/tools/freePosition.test.ts
+- src/frontend/src/features/gardenPlanner/editor/tools/freePosition.ts
 - src/frontend/src/features/gardenPlanner/editor/tools/geometryEdit.test.ts
 - src/frontend/src/features/gardenPlanner/editor/tools/geometryEdit.ts
 - src/frontend/src/features/gardenPlanner/editor/tools/handles.test.ts
@@ -1038,6 +1041,7 @@ reads:
 - src/frontend/src/hooks/useServerFavorites.ts
 - src/frontend/src/hooks/useSignedInUserKey.ts
 - src/frontend/src/hooks/useSiteClimateNormals.ts
+- src/frontend/src/hooks/useSiteWaterBalance.ts
 - src/frontend/src/hooks/useSiteWeatherForecast.ts
 - src/frontend/src/hooks/useSmartHomeEnabled.ts
 - src/frontend/src/hooks/useSowingFavorites.ts
@@ -1332,6 +1336,7 @@ reads:
 - src/frontend/src/pages/standorte/SiteListPage.tsx
 - src/frontend/src/pages/standorte/SiteRunsSection.tsx
 - src/frontend/src/pages/standorte/SiteThresholdsSection.tsx
+- src/frontend/src/pages/standorte/SiteWaterBalanceSection.tsx
 - src/frontend/src/pages/standorte/SlotCreateDialog.tsx
 - src/frontend/src/pages/standorte/SlotDetailPage.tsx
 - src/frontend/src/pages/standorte/SoilWaterCapacityField.tsx
@@ -1350,6 +1355,7 @@ reads:
 - src/frontend/src/pages/standorte/WeatherSourceSection.tsx
 - src/frontend/src/pages/standorte/climateZones.ts
 - src/frontend/src/pages/standorte/siteForm.ts
+- src/frontend/src/pages/standorte/waterBalance.ts
 - src/frontend/src/pages/tagebuch/DiaryEntryDetailDialog.tsx
 - src/frontend/src/pages/tagebuch/DiaryOverviewAnalysisCell.tsx
 - src/frontend/src/pages/tagebuch/DiaryOverviewFilters.tsx
@@ -1586,6 +1592,8 @@ reads:
 - src/frontend/src/test/components/ai/aiDrawersBelowAppBar.test.tsx
 - src/frontend/src/test/components/ai/aiErrorMessage.test.ts
 - src/frontend/src/test/components/dashboard/DashboardEditGrid.test.tsx
+- src/frontend/src/test/components/dashboard/DashboardEditGridChangeReport.test.tsx
+- src/frontend/src/test/components/dashboard/DashboardEditGridInertBody.test.tsx
 - src/frontend/src/test/components/dashboard/GenericWidget.test.tsx
 - src/frontend/src/test/components/dashboard/PlantGridWidget.test.tsx
 - src/frontend/src/test/components/dashboard/QuickActionsWidget.test.tsx
@@ -1646,6 +1654,7 @@ reads:
 - src/frontend/src/test/guards/linkedCardsHoldNoControls.test.ts
 - src/frontend/src/test/guards/listReadsLoadEveryPage.test.ts
 - src/frontend/src/test/guards/localeFormattingHasOneHome.test.ts
+- src/frontend/src/test/guards/moduleCatalogMatchesReq042.test.ts
 - src/frontend/src/test/guards/navLevelsMatchReq021.test.ts
 - src/frontend/src/test/guards/navigationIsALink.test.ts
 - src/frontend/src/test/guards/navigationLinksResolveToRoutes.test.ts
@@ -1705,6 +1714,7 @@ reads:
 - src/frontend/src/test/i18n/siteThresholds.test.ts
 - src/frontend/src/test/i18n/successionPlans.test.ts
 - src/frontend/src/test/i18n/tenantInvitations.test.ts
+- src/frontend/src/test/i18n/waterBalance.test.ts
 - src/frontend/src/test/i18n/weatherFetch.test.ts
 - src/frontend/src/test/i18nTestResources.ts
 - src/frontend/src/test/kiosk/KioskLayout.test.tsx
@@ -1769,6 +1779,7 @@ reads:
 - src/frontend/src/test/pages/AdminTenantImportsPage.test.tsx
 - src/frontend/src/test/pages/AquaponikPage.test.tsx
 - src/frontend/src/test/pages/BatchDetailPage.test.tsx
+- src/frontend/src/test/pages/BatchPhaseTransitionDialog.test.tsx
 - src/frontend/src/test/pages/BotanicalFamilyCreateDialog.test.tsx
 - src/frontend/src/test/pages/BotanicalFamilyDetailPage.test.tsx
 - src/frontend/src/test/pages/BotanicalFamilyListPage.test.tsx
@@ -1793,6 +1804,8 @@ reads:
 - src/frontend/src/test/pages/CultivarListSectionMobile.test.tsx
 - src/frontend/src/test/pages/DashboardPage.test.tsx
 - src/frontend/src/test/pages/DashboardPageEdit.test.tsx
+- src/frontend/src/test/pages/DashboardPageEditSave.test.tsx
+- src/frontend/src/test/pages/DashboardPageEditViewport.test.tsx
 - src/frontend/src/test/pages/DashboardPageLoadingAnnouncement.test.tsx
 - src/frontend/src/test/pages/DashboardSettingsTab.test.tsx
 - src/frontend/src/test/pages/DeliveryChannelAccordion.test.tsx
@@ -1872,6 +1885,7 @@ reads:
 - src/frontend/src/test/pages/PhaseSequenceListPage.test.tsx
 - src/frontend/src/test/pages/PhaseTimelineTab.test.tsx
 - src/frontend/src/test/pages/PhaseTimelineView.test.tsx
+- src/frontend/src/test/pages/PhaseTransitionDialog.test.tsx
 - src/frontend/src/test/pages/PlanEditTab.test.tsx
 - src/frontend/src/test/pages/PlanValidationTab.test.tsx
 - src/frontend/src/test/pages/PlantCoverPreview.test.tsx
@@ -1885,6 +1899,7 @@ reads:
 - src/frontend/src/test/pages/PlantInstanceDetailPageCatalogueState.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageHarvestReadiness.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageHeader.test.tsx
+- src/frontend/src/test/pages/PlantInstanceDetailPagePrematureBolting.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageRemove.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageSectionLoad.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageTasksTab.test.tsx
@@ -1915,6 +1930,7 @@ reads:
 - src/frontend/src/test/pages/SiteListPageOffline.test.tsx
 - src/frontend/src/test/pages/SiteRunsSection.test.tsx
 - src/frontend/src/test/pages/SiteSoilWaterCapacity.test.tsx
+- src/frontend/src/test/pages/SiteWaterBalanceSection.test.tsx
 - src/frontend/src/test/pages/SliderNumberField.test.tsx
 - src/frontend/src/test/pages/SlotDetailPage.test.tsx
 - src/frontend/src/test/pages/SowingCalendarView.test.tsx
@@ -1942,6 +1958,7 @@ reads:
 - src/frontend/src/test/pages/TankDetailPage.test.tsx
 - src/frontend/src/test/pages/TaskDetailPage.test.tsx
 - src/frontend/src/test/pages/TaskQueueCareProfileDialog.test.tsx
+- src/frontend/src/test/pages/TaskQueueDeferral.test.tsx
 - src/frontend/src/test/pages/TaskQueueFilterScope.test.tsx
 - src/frontend/src/test/pages/TaskQueueOriginFilter.test.tsx
 - src/frontend/src/test/pages/TaskQueuePage.test.tsx
