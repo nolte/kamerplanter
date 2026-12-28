@@ -1,15 +1,26 @@
 from datetime import date, datetime
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.common.enums import (
+    FillType,
+    MaintenancePriority,
+    MaintenanceType,
+    TankMaterial,
+    TankType,
+    WaterSource,
+)
+from app.domain.models.tank import maintenance_schedule_violation, tank_fill_violation
 
 # ── Tank schemas ────────────────────────────────────────────────────
 
 
 class TankCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    tank_type: str
+    tank_type: TankType
     volume_liters: float = Field(gt=0)
-    material: str = "plastic"
+    material: TankMaterial = TankMaterial.PLASTIC
     has_lid: bool = False
     has_air_pump: bool = False
     has_circulation_pump: bool = False
@@ -24,9 +35,9 @@ class TankCreate(BaseModel):
 
 class TankUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
-    tank_type: str | None = None
+    tank_type: TankType | None = None
     volume_liters: float | None = Field(default=None, gt=0)
-    material: str | None = None
+    material: TankMaterial | None = None
     has_lid: bool | None = None
     has_air_pump: bool | None = None
     has_circulation_pump: bool | None = None
@@ -95,7 +106,7 @@ class TankStateResponse(BaseModel):
 
 
 class MaintenanceLogCreate(BaseModel):
-    maintenance_type: str
+    maintenance_type: MaintenanceType
     performed_by: str = ""
     duration_minutes: int | None = Field(default=None, ge=0)
     products_used: list[str] = Field(default_factory=list)
@@ -119,20 +130,30 @@ class MaintenanceLogResponse(BaseModel):
 
 
 class MaintenanceScheduleCreate(BaseModel):
-    maintenance_type: str
+    maintenance_type: MaintenanceType
     interval_days: int = Field(gt=0)
     reminder_days_before: int = Field(default=3, ge=0)
     is_active: bool = True
-    priority: str = "medium"
+    priority: MaintenancePriority = MaintenancePriority.MEDIUM
     auto_create_task: bool = False
     instructions: str | None = None
+
+    @model_validator(mode="after")
+    def check_reminder_before_interval(self) -> Self:
+        """Answer 422 for a schedule the domain model rejects (#3396)."""
+        violation = maintenance_schedule_violation(
+            interval_days=self.interval_days, reminder_days_before=self.reminder_days_before
+        )
+        if violation:
+            raise ValueError(violation)
+        return self
 
 
 class MaintenanceScheduleUpdate(BaseModel):
     interval_days: int | None = Field(default=None, gt=0)
     reminder_days_before: int | None = Field(default=None, ge=0)
     is_active: bool | None = None
-    priority: str | None = None
+    priority: MaintenancePriority | None = None
     auto_create_task: bool | None = None
     instructions: str | None = None
 
@@ -187,7 +208,7 @@ class FertilizerSnapshotSchema(BaseModel):
 
 
 class TankFillEventCreate(BaseModel):
-    fill_type: str
+    fill_type: FillType
     volume_liters: float = Field(gt=0)
     mixing_result_key: str | None = None
     nutrient_plan_key: str | None = None
@@ -195,7 +216,7 @@ class TankFillEventCreate(BaseModel):
     target_ph: float | None = Field(default=None, ge=0, le=14)
     measured_ec_ms: float | None = Field(default=None, ge=0)
     measured_ph: float | None = Field(default=None, ge=0, le=14)
-    water_source: str | None = None
+    water_source: WaterSource | None = None
     water_mix_ratio_ro_percent: float | None = Field(default=None, ge=0, le=100)
     source_tank_key: str | None = None
     fertilizers_used: list[FertilizerSnapshotSchema] = Field(default_factory=list)
@@ -206,6 +227,26 @@ class TankFillEventCreate(BaseModel):
     is_organic_fertilizers: bool = False
     performed_by: str | None = None
     notes: str | None = None
+
+    @field_validator("water_source", mode="before")
+    @classmethod
+    def empty_water_source_is_none(cls, value: object) -> object:
+        """Read the web dialog's cleared selection (an empty string) as no water source."""
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def check_adjustment_requires_target(self) -> Self:
+        """Answer 422 for a fill the domain model rejects (#3396).
+
+        The domain model is built inside the handler, where its validation
+        error is unhandled. The rule itself is read from its owner.
+        """
+        violation = tank_fill_violation(
+            fill_type=self.fill_type, target_ec_ms=self.target_ec_ms, target_ph=self.target_ph
+        )
+        if violation:
+            raise ValueError(violation)
+        return self
 
 
 class TankFillEventResponse(BaseModel):

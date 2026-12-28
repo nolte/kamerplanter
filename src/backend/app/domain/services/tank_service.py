@@ -8,7 +8,14 @@ from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.tank_engine import TankEngine
 from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
 from app.domain.interfaces.tank_repository import ITankRepository
-from app.domain.models.tank import MaintenanceLog, MaintenanceSchedule, Tank, TankFillEvent, TankState
+from app.domain.models.tank import (
+    MaintenanceLog,
+    MaintenanceSchedule,
+    Tank,
+    TankFillEvent,
+    TankState,
+    maintenance_schedule_violation,
+)
 from app.domain.services.feeding_references import NutrientPlanSource, require_readable_nutrient_plan
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import SiteAnchorSource, resolve_owned_location
@@ -289,12 +296,14 @@ class TankService:
             if field in allowed_fields:
                 setattr(existing, field, value)
 
-        # Re-validate after updates
-        if existing.reminder_days_before >= existing.interval_days:
-            raise ValidationError(
-                f"reminder_days_before ({existing.reminder_days_before}) "
-                f"must be less than interval_days ({existing.interval_days})"
-            )
+        # A partial update is judged against the stored other half; the rule
+        # itself is the model's (BACKEND.md §5.4).
+        violation = maintenance_schedule_violation(
+            interval_days=existing.interval_days,
+            reminder_days_before=existing.reminder_days_before,
+        )
+        if violation is not None:
+            raise ValidationError(violation)
 
         return self._repo.update_schedule(key, existing)
 

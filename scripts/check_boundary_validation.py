@@ -130,7 +130,7 @@ certainly a 500 is ever reported.
 The ratchet, and why only one of the two shapes has one
 -------------------------------------------------------
 
-The enum shape has **46 existing occurrences** across 9 schema modules — real
+The enum shape has **35 existing occurrences** across 7 schema modules — real
 debt that cannot be paid off in one change, so it carries a shrink-only ceiling
 like ``scripts/check_schema_examples.py``. The nullable shape has **none** left
 (#967 converted the only site), so it is a plain defect with no baseline —
@@ -180,7 +180,7 @@ API_SUBPATH = "api"
 #: and the recorded debt can only shrink. Lower it by hand when the check reports
 #: a smaller number — a drop is deliberately not a failure, see the module
 #: docstring and #973.
-MAX_ENUM_WIDENED_FIELDS = 46
+MAX_ENUM_WIDENED_FIELDS = 35
 
 #: The marker that exempts one field, plus the minimum length of the reason that
 #: must follow it. A bare marker is not an exemption: the point of the hatch is
@@ -691,7 +691,11 @@ def has_before_model_validator(tree: SourceTree, ref: ClassRef) -> bool:
             if kind != "model_validator":
                 continue
             for keyword in decorator.keywords:
-                if keyword.arg == "mode" and isinstance(keyword.value, ast.Constant) and keyword.value.value == "before":
+                if (
+                    keyword.arg == "mode"
+                    and isinstance(keyword.value, ast.Constant)
+                    and keyword.value.value == "before"
+                ):
                     return True
     return False
 

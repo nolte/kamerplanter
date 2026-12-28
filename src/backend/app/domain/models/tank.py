@@ -15,6 +15,28 @@ from app.common.enums import (
 from app.domain.models.privacy import PERSON_LABEL_MAX_LENGTH
 
 
+def maintenance_schedule_violation(*, interval_days: int, reminder_days_before: int) -> str | None:
+    """Return why a reminder lead and an interval do not fit together, or ``None``.
+
+    The single statement of the rule: the domain model raises on it, and the
+    request schema reads it to answer 422 before the model is built (#3396).
+    """
+    if reminder_days_before >= interval_days:
+        return f"reminder_days_before ({reminder_days_before}) must be less than interval_days ({interval_days})"
+    return None
+
+
+def tank_fill_violation(*, fill_type: FillType, target_ec_ms: float | None, target_ph: float | None) -> str | None:
+    """Return why a fill's type and targets do not fit together, or ``None``.
+
+    The single statement of the rule, shared like
+    :func:`maintenance_schedule_violation`.
+    """
+    if fill_type == FillType.ADJUSTMENT and target_ec_ms is None and target_ph is None:
+        return "Adjustment fill type requires at least target_ec_ms or target_ph"
+    return None
+
+
 class Tank(BaseModel):
     key: str | None = Field(default=None, alias="_key")
     tenant_key: str = ""
@@ -100,11 +122,11 @@ class MaintenanceSchedule(BaseModel):
 
     @model_validator(mode="after")
     def check_reminder_before_interval(self) -> MaintenanceSchedule:
-        if self.reminder_days_before >= self.interval_days:
-            raise ValueError(
-                f"reminder_days_before ({self.reminder_days_before}) "
-                f"must be less than interval_days ({self.interval_days})"
-            )
+        violation = maintenance_schedule_violation(
+            interval_days=self.interval_days, reminder_days_before=self.reminder_days_before
+        )
+        if violation:
+            raise ValueError(violation)
         return self
 
 
@@ -154,6 +176,9 @@ class TankFillEvent(BaseModel):
 
     @model_validator(mode="after")
     def check_adjustment_requires_target(self) -> TankFillEvent:
-        if self.fill_type == FillType.ADJUSTMENT and self.target_ec_ms is None and self.target_ph is None:
-            raise ValueError("Adjustment fill type requires at least target_ec_ms or target_ph")
+        violation = tank_fill_violation(
+            fill_type=self.fill_type, target_ec_ms=self.target_ec_ms, target_ph=self.target_ph
+        )
+        if violation:
+            raise ValueError(violation)
         return self
