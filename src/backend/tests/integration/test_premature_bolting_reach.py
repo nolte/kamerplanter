@@ -30,6 +30,8 @@ from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
 from app.data_access.arango.phase_sequence_repository import ArangoPhaseSequenceRepository
+from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
+from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
 from app.domain.models.membership import Membership
 from app.domain.models.user import User
 from app.migrations.framework.runner import run_pending_migrations
@@ -498,6 +500,51 @@ def test_a_plant_of_another_species_takes_the_phase_of_that_name(client: TestCli
     assert _entries(db, houseplant) == entries
 
 
+@pytest.mark.parametrize(("repository", "failing_write"), [("plant", 2), ("run", 1)], ids=["second-plant", "run"])
+def test_repeating_a_failed_run_transition_loses_nothing(
+    client: TestClient, db: Any, repository: str, failing_write: int
+) -> None:
+    """The plants written before the failure are complete: the repeated request finds them there and skips them."""
+    name = f"run-q-{repository}"
+    members = [_plant_in(client, db, f"{name}-{index}".upper(), "vegetative") for index in range(3)]
+    run = _put_run(db, name, "Lactuca sativa", "vegetative", members)
+    tasks, plants = db.collection("tasks"), db.collection("plant_instances")
+    waiting = {"status": "dormant", "entity_type": "plant_instance", "trigger_phase": "ripening", "tenant_key": _TENANT}
+    for plant in members:
+        tasks.insert({**waiting, "_key": f"task-{plant}", "name": "Check heads", "entity_key": plant})
+    ripening = _entry_key(db, "Lactuca sativa", "ripening")
+
+    owner: Any = {"plant": ArangoPlantInstanceRepository, "run": ArangoPlantingRunRepository}[repository]
+    write, writes = owner.update, []
+
+    def failing_update(self: Any, key: str, model: Any) -> Any:
+        writes.append(key)
+        if len(writes) == failing_write:
+            raise RuntimeError("write lost")
+        return write(self, key, model)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(owner, "update", failing_update)
+        with pytest.raises(RuntimeError, match="write lost"):
+            client.post(f"{run}/transition", json={"target_phase_key": ripening})
+    early = [plant for plant in members if plants.get(plant)["current_phase_key"] == ripening]
+    assert len(early) == (1 if repository == "plant" else 3)
+    assert db.collection("planting_runs").get(name)["current_phase_key"] != ripening
+    entries = {plant: _entries(db, plant) for plant in early}
+
+    response = client.post(f"{run}/transition", json={"target_phase_key": ripening})
+    assert response.status_code == 200, response.text
+    assert sorted(response.json()["moved_plant_keys"]) == sorted(set(members) - set(early))
+    assert db.collection("planting_runs").get(name)["current_phase_key"] == ripening
+    for plant in members:
+        assert plants.get(plant)["current_phase_key"] == ripening
+        opened = [entry for entry in _entries(db, plant) if entry.get("exited_at") is None]
+        assert [entry["phase_key"] for entry in opened] == [ripening]
+        assert tasks.get(f"task-{plant}")["status"] == "pending"
+    # They keep the instant of the failed request (REQ-013 §4.3).
+    assert {plant: _entries(db, plant) for plant in early} == entries
+
+
 def test_further_along_is_read_from_the_sequence_of_the_plant(client: TestClient, db: Any) -> None:
     """``ripening`` is the fourth phase of lettuce and the seventh of carrot; ``flowering`` of carrot is its sixth."""
     lettuce = _plant_in(client, db, "RUN-M1", "vegetative")
@@ -541,7 +588,13 @@ def test_only_a_run_that_begins_its_next_season_takes_a_perennial_back(
     done, growing = (_plant(client, db, species, phase, f"{run_phase}-") for phase in ("maintenance", "flowering"))
     run = _put_run(db, name, species, run_phase, [done, growing])
     target = _entry_key(db, species, "active_growth")
-    response = client.post(f"{run}/transition", json={"target_phase_key": target})
+    # What the run dialog reads to offer the restart: a terminal phase, and the entry its sequence restarts at.
+    entries = db.collection("phase_sequence_entries")
+    sequence = db.collection("phase_sequences").get(entries.get(target)["phase_sequence_key"])
+    assert sequence["cycle_restart_entry_order"] == entries.get(target)["sequence_order"]
+    assert entries.get(_entry_key(db, species, run_phase))["is_terminal"] is restarts
+    body = {"target_phase_key": target, "target_phase_name": "active_growth"}
+    response = client.post(f"{run}/transition", json=body)
     assert response.status_code == 200, response.text
     stays = [growing] if restarts else [done, growing]
     assert response.json()["moved_plant_keys"] == ([done] if restarts else [])
@@ -550,6 +603,7 @@ def test_only_a_run_that_begins_its_next_season_takes_a_perennial_back(
     )
     assert _open_entry(db, done)["cycle_number"] == (2 if restarts else 1)
     assert (_open_entry(db, done)["phase_key"] == target) is restarts
+    assert db.collection("planting_runs").get(name)["current_phase_key"] == target
 
 
 @pytest.mark.parametrize("module", ["seed_plant_info", "seed_plant_info_extended"])

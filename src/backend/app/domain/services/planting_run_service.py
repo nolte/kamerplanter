@@ -1593,8 +1593,10 @@ class PlantingRunService:
         that bolted prematurely stays (REQ-003 E6), and so does one that already stands further along or whose species
         has no such phase; all are named in ``skipped``. The caller cannot exclude a plant.
 
-        The plants are written before the run: after a failure in between the run still stands on its old phase, and
-        repeating the request moves the plants that are left.
+        The plants are written before the run, without a transaction. After a failure in between the run still stands on
+        its old phase, and repeating the request moves the plants that are left. They and the run then begin the phase
+        at the instant of the repeated request; the plants moved before keep the instant of the failed one. Only a
+        request that succeeds the first time gives the run and all its plants the same instant.
         """
         run = self._owned_run(run_key, tenant_key=tenant_key)
         if run.status not in (PlantingRunStatus.ACTIVE, PlantingRunStatus.HARVESTING):
@@ -1625,11 +1627,6 @@ class PlantingRunService:
             )
             self._phase_repo.create_phase_history(history)
 
-        if moved and target is not None and self._plant_phase_callbacks is not None:
-            callbacks = self._plant_phase_callbacks()
-            for plant_key in moved:
-                notify_phase_change(callbacks, plant_key, target.name, TransitionTrigger.MANUAL)
-
         return {
             "run_key": run_key,
             "previous_phase": previous_phase,
@@ -1655,6 +1652,9 @@ class PlantingRunService:
         the path of its own species stays, because a phase does not change backwards (REQ-003). The exception REQ-003
         makes for a perennial holds here too: when the run itself goes back, a plant that begins its next season with
         the phase follows it.
+
+        What follows a plant's change runs right after that plant is written: a repeated request finds the plant on the
+        phase and would not make up for it.
         """
         moved: list[PlantID] = []
         skipped: list[dict[str, str]] = []
@@ -1664,6 +1664,8 @@ class PlantingRunService:
         run_phase = self._resolve_phase(run.current_phase_key)
         run_goes_back = run_phase is not None and run_phase.sequence_order > target.sequence_order
         path_of_species: dict[str, list[tuple[str, str]]] = {}
+        # Built before the first write, so that a failure here leaves nothing behind.
+        callbacks = self._plant_phase_callbacks() if self._plant_phase_callbacks is not None else []
         for row in self._repo.get_run_plants(run_key, include_detached=False):
             plant = self._owned_plant_of_row(row, tenant_key)
             if plant is None or plant.key is None or plant.removed_on is not None:
@@ -1687,6 +1689,7 @@ class PlantingRunService:
                 skipped.append({"plant_key": plant.key, "reason": SKIPPED_AHEAD})
                 continue
             engine.move_with_run(plant, phase_key, reason=RUN_TRANSITION_REASON, at=at)
+            notify_phase_change(callbacks, plant.key, target.name, TransitionTrigger.MANUAL)
             moved.append(plant.key)
         return moved, skipped
 
