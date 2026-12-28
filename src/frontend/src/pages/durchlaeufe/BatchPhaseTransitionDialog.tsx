@@ -26,17 +26,42 @@ import type {
   PlantingRunEntry,
   PlantInRun,
   GrowthPhase,
+  PhaseSequence,
   RunTransitionResponse,
 } from '@/api/types';
+
+/** How many plants the toast names before it says „…“. */
+const MAX_NAMED_PLANTS = 5;
 
 interface PhaseOption {
   phase: GrowthPhase;
   isOffPath: boolean;
+  /** The phase the next season begins with; only for a species grown as a perennial. */
+  startsNextSeason: boolean;
+}
+
+/**
+ * The order the sequence restarts at, or `null` when the species does not begin another season. Reads what the server
+ * decides by: the sequence's restart entry and the species' cycle, where the grown cycle outranks the botanical one.
+ */
+async function restartOrder(sequence: PhaseSequence, speciesKey: string): Promise<number | null> {
+  if (sequence.cycle_restart_entry_order == null) return null;
+  let cycle = sequence.cycle_type;
+  try {
+    const lifecycle = await phasesApi.getLifecycleConfig(speciesKey);
+    cycle = lifecycle.cultivation_cycle_type ?? lifecycle.cycle_type;
+  } catch (err) {
+    // Without a lifecycle the sequence states the cycle.
+    if (!isApiError(err) || err.statusCode !== 404) throw err;
+  }
+  return cycle === 'perennial' ? sequence.cycle_restart_entry_order : null;
 }
 
 interface Props {
   open: boolean;
   runKey: string;
+  /** Key of the phase the run stands on; the targets follow from it (REQ-013 §4.3). */
+  currentPhaseKey: string | null;
   entries: PlantingRunEntry[];
   plants: PlantInRun[];
   onClose: () => void;
@@ -46,6 +71,7 @@ interface Props {
 export default function BatchPhaseTransitionDialog({
   open,
   runKey,
+  currentPhaseKey,
   entries,
   plants,
   onClose,
@@ -71,15 +97,17 @@ export default function BatchPhaseTransitionDialog({
     // The endpoint answers null for a species without a sequence; only then do the legacy phases stand in.
     const sequence = await phaseSequenceApi.getSpeciesPhaseSequence(speciesKeys[0]);
     if (sequence && sequence.entries.length > 0) {
+      const nextSeasonOrder = await restartOrder(sequence, speciesKeys[0]);
       return sequence.entries.map((entry) => ({
         phase: growthPhaseFromEntry(entry),
         isOffPath: entry.is_off_path ?? false,
+        startsNextSeason: entry.sequence_order === nextSeasonOrder,
       }));
     }
     try {
       const lifecycle = await phasesApi.getLifecycleConfig(speciesKeys[0]);
       const growthPhases = await phasesApi.listGrowthPhases(lifecycle.key);
-      return growthPhases.map((phase) => ({ phase, isOffPath: false }));
+      return growthPhases.map((phase) => ({ phase, isOffPath: false, startsNextSeason: false }));
     } catch (err) {
       // A species without a lifecycle has no phases to offer.
       if (isApiError(err) && err.statusCode === 404) return [];
@@ -88,9 +116,9 @@ export default function BatchPhaseTransitionDialog({
   }, [speciesKeys]);
   const phasesLoad = useAsyncOptions(loadPhases, { enabled: open });
 
-  // The run moves its plants together: the targets follow the phase most of them stand in. A plant
-  // that bolted prematurely left the path on its own and does not count (REQ-003 E6).
-  const { phases, isBolted, movingCount } = useMemo(() => {
+  // The run owns the phase, so the targets follow the run and never its plants. The plants only say who has
+  // bolted: such a plant left the path on its own and stays where it is (REQ-003 E6).
+  const { phases, nextSeasonKey, isBolted, movingCount, boltedCount } = useMemo(() => {
     const offPathNames = new Set(phasesLoad.options.filter((o) => o.isOffPath).map((o) => o.phase.name));
     const linear = phasesLoad.options
       .filter((o) => !o.isOffPath)
@@ -101,19 +129,23 @@ export default function BatchPhaseTransitionDialog({
 
     const standing = plants.filter((p) => !p.detached_at && !p.removed_on);
     const moving = standing.filter((p) => !isOff(p));
-    const counts = new Map<string, number>();
-    for (const p of moving) counts.set(p.current_phase, (counts.get(p.current_phase) ?? 0) + 1);
-    let dominant = '';
-    for (const [phase, count] of counts) {
-      if (count > (counts.get(dominant) ?? 0)) dominant = phase;
-    }
-    const currentIdx = linear.findIndex((p) => p.name === dominant);
+    // A run without a phase, or on one outside this sequence, can enter any phase of it.
+    const currentIdx = linear.findIndex((p) => p.key === currentPhaseKey);
+    const current = linear[currentIdx];
+    // From its last phase a perennial run goes back to where its sequence restarts, the one step back there is.
+    const nextSeason = current?.is_terminal
+      ? phasesLoad.options.find(
+          (o) => o.startsNextSeason && !o.isOffPath && o.phase.sequence_order < current.sequence_order,
+        )?.phase
+      : undefined;
     return {
-      phases: linear.slice(currentIdx + 1),
+      phases: [...linear.slice(currentIdx + 1), ...(nextSeason ? [nextSeason] : [])],
+      nextSeasonKey: nextSeason?.key,
       isBolted: standing.length > 0 && moving.length === 0,
       movingCount: moving.length,
+      boltedCount: standing.length - moving.length,
     };
-  }, [phasesLoad.options, plants]);
+  }, [phasesLoad.options, plants, currentPhaseKey]);
 
   const selectedPhase = phases.find((p) => p.key === targetPhaseKey);
 
@@ -125,15 +157,27 @@ export default function BatchPhaseTransitionDialog({
         target_phase_key: targetPhaseKey,
         target_phase_name: selectedPhase.name,
       });
-      // #1334 — no counts here, and none are missing: REQ-013 v2.0 puts the phase
-      // on the run, so every plant in it moves together and nothing can be
-      // skipped or fail individually. The message names the phase the run is now
-      // in, which is the whole of what happened.
+      // The run always reaches the phase, so the message names it. A plant that stays because it bolted was
+      // announced above; one that is already further along, or whose species has no such phase, is known only to the
+      // server, which compares within the sequence of the plant's own species (REQ-013 §4.3).
       notification.success(
         t('pages.plantingRuns.runTransitionSuccess', {
           phase: result.new_phase_name || selectedPhase.display_name || selectedPhase.name,
         }),
       );
+      const ahead = (result.skipped ?? []).filter((s) => s.reason === 'ahead_of_run').map((s) => s.plant_key);
+      if (ahead.length > 0) {
+        const names = ahead.slice(0, MAX_NAMED_PLANTS).map((key) => {
+          const plant = plants.find((p) => p.key === key);
+          return plant?.plant_name || plant?.instance_id || key;
+        });
+        if (ahead.length > names.length) names.push('…');
+        notification.info(t('pages.plantingRuns.runTransitionAhead', { count: ahead.length, names: names.join(', ') }));
+      }
+      const withoutPhase = (result.skipped ?? []).filter((s) => s.reason === 'phase_not_in_sequence').length;
+      if (withoutPhase > 0) {
+        notification.warning(t('pages.plantingRuns.runTransitionWithoutPhase', { count: withoutPhase }));
+      }
       onTransitioned(result);
     } catch (err) {
       handleError(err);
@@ -170,6 +214,11 @@ export default function BatchPhaseTransitionDialog({
                 {t('pages.plantingRuns.mixedCultureWarning')}
               </Alert>
             )}
+            {boltedCount > 0 && (
+              <Alert severity="info" sx={{ mb: 2, mt: 1 }} data-testid="batch-bolted-stay-hint">
+                {t('pages.plantingRuns.runBoltedStay', { count: boltedCount })}
+              </Alert>
+            )}
             <TextField
               select
               fullWidth
@@ -181,16 +230,22 @@ export default function BatchPhaseTransitionDialog({
             >
               {phases.map((p) => (
                 <MenuItem key={p.key} value={p.key}>
-                  {p.display_name || p.name} ({p.typical_duration_days}d)
+                  {p.key === nextSeasonKey
+                    ? t('pages.plantingRuns.nextSeasonTarget', { phase: p.display_name || p.name })
+                    : `${p.display_name || p.name} (${p.typical_duration_days}d)`}
                 </MenuItem>
               ))}
             </TextField>
             {selectedPhase && (
               <Alert severity="warning">
-                {t('pages.plantingRuns.runTransitionConfirm', {
-                  count: movingCount,
-                  phase: selectedPhase.display_name || selectedPhase.name,
-                })}
+                {selectedPhase.key === nextSeasonKey
+                  ? t('pages.plantingRuns.nextSeasonConfirm', {
+                      phase: selectedPhase.display_name || selectedPhase.name,
+                    })
+                  : t('pages.plantingRuns.runTransitionConfirm', {
+                      count: movingCount,
+                      phase: selectedPhase.display_name || selectedPhase.name,
+                    })}
               </Alert>
             )}
           </>

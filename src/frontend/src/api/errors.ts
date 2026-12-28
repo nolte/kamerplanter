@@ -237,6 +237,15 @@ export function getFieldViolations(error: unknown): FieldViolation[] {
     }));
 }
 
+/**
+ * The key of the planting run that owns the plant's phase, or `null` when the error is not a 409
+ * `phase.run_owned` (REQ-003 §3 1a). The backend's `remediation` names an API path; a page links to the run instead.
+ */
+export function getOwningRunKey(error: unknown): string | null {
+  if (!isApiError(error) || error.errorCode !== 'phase.run_owned') return null;
+  return error.details.find((d) => d.run_key)?.run_key ?? null;
+}
+
 /** Backend error code of a throttled step-up confirmation (429, #1816). */
 const STEP_UP_LOCKED = 'STEP_UP_LOCKED';
 

@@ -150,7 +150,11 @@ def _advance_sequence_plant(
         reason = "auto_time_based"
 
     phase_service.transition_phase(
-        plant.key or "", advance.target_phase_key, reason=reason, trigger=TransitionTrigger.AUTO
+        plant.key or "",
+        advance.target_phase_key,
+        reason=reason,
+        tenant_key=plant.tenant_key,
+        trigger=TransitionTrigger.AUTO,
     )
     logger.info(
         "auto_transition",
@@ -286,7 +290,11 @@ def _evaluate_rules(
             # AUTO trigger: the D10 clonal-pup spawn only reacts to
             # automatic transitions (a manual API correction must not).
             phase_service.transition_phase(
-                plant.key or "", rule.to_phase_key, reason=reason, trigger=TransitionTrigger.AUTO
+                plant.key or "",
+                rule.to_phase_key,
+                reason=reason,
+                tenant_key=plant.tenant_key,
+                trigger=TransitionTrigger.AUTO,
             )
             logger.info(
                 "auto_transition",

@@ -7,13 +7,17 @@ Kategorie: Gruppenmanagement
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB
 Status: Entwurf
-Version: 2.10 (Detach einer geschossenen Pflanze behaelt deren Phase, siehe Changelog; 2.9: §SuccessionPlan: Betriebs-Kontingente — höchstens 104 Staffeln je Plan, `interval_days` ≤ 365, Aussaatfenster `end_date - start_date` ≤ 1096 Tage, `plants_per_batch` ≤ 10 000; Überschreitung 422 `succession.quota_exceeded {quota, limit, current}`, für REST, MCP und Änderung gleich, #2776 SEC-001); 2.8 (REQ-053 v1.4 Welle 0: Layout-Felder am Entry, Planrolle/Reservierung am Run, Edge `run_planned_at`, `create-plants` über geplante Slots)
+Version: 2.14 (Folgen je Pflanze sofort, Saison-Neustart im Dialog, #3404); 2.13 (Detach setzt keine Pflanze zurueck, #3404); 2.12 (Phasenwechsel des Runs bewegt Pflanzen nur vorwaerts, #3404); 2.11 (Phasenwechsel des Runs nimmt seine Pflanzen mit, #3404); 2.10 (Detach einer geschossenen Pflanze behaelt deren Phase, siehe Changelog; 2.9: §SuccessionPlan: Betriebs-Kontingente — höchstens 104 Staffeln je Plan, `interval_days` ≤ 365, Aussaatfenster `end_date - start_date` ≤ 1096 Tage, `plants_per_batch` ≤ 10 000; Überschreitung 422 `succession.quota_exceeded {quota, limit, current}`, für REST, MCP und Änderung gleich, #2776 SEC-001); 2.8 (REQ-053 v1.4 Welle 0: Layout-Felder am Entry, Planrolle/Reservierung am Run, Edge `run_planned_at`, `create-plants` über geplante Slots)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.14 | 2026-12-28 | **Abgebrochener Phasenwechsel und Saison-Neustart (Review zu Issue #3404):** Die Folgen eines Phasenwechsels treten je Pflanze direkt nach deren Wechsel ein, damit ein spaeterer Fehler sie nicht verliert. Klargestellt: Der gemeinsame Zeitpunkt gilt nur fuer eine Anfrage, die beim ersten Mal gelingt (§4.3). Der Dialog fuer den Phasenwechsel bietet einem Run auf der letzten Phase den Saison-Neustart an. |
+| 2.13 | 2026-12-28 | **Detach setzt keine Pflanze zurueck (dritte Betreiberentscheidung 2026-12-28, Issue #3404):** Eine Pflanze, die in der Sequenz ihrer eigenen Art schon weiter ist als ihr Run, behaelt beim Detach ihre Phase, deren Beginn und ihren offenen Verlaufseintrag, wie eine geschossene Pflanze. Eine Pflanze, die zurueckliegt oder gleichauf ist, uebernimmt wie bisher Phase und Phasenstart des Runs. „Weiter“ ist dieselbe Regel wie beim Phasenwechsel des Runs (§4.3). |
+| 2.12 | 2026-12-28 | **Nur vorwaerts (zweite Betreiberentscheidung 2026-12-28, Issue #3404):** `/transition` bewegt eine Pflanze nur vorwaerts. Steht sie in der Sequenz ihrer eigenen Art schon weiter als die neue Run-Phase, bleibt sie stehen und erscheint in `skipped` mit `reason: "ahead_of_run"`. Ersetzt die Regel aus v2.11, nach der sie auf die Run-Phase zurueckkam. Unberuehrt bleibt der Saison-Neustart mehrjaehriger Arten (REQ-003). |
+| 2.11 | 2026-12-28 | **Phasenwechsel nimmt die Pflanzen mit (Betreiberentscheidung 2026-12-28, Issue #3404):** `/transition` bewegt den Run **und** jede zugehoerige Pflanze auf die neue Phase; bisher blieb die Pflanze auf ihrer alten Phase stehen. Jede bewegte Pflanze bekommt einen eigenen Verlaufseintrag (`run_transition`) zum selben Zeitpunkt. Eine vorzeitig geschossene Pflanze (REQ-003 E6) bleibt stehen, ebenso eine Pflanze, deren Art keine Phase dieses Namens hat; die Antwort nennt beide in `skipped`. Der Dialog fuer den Phasenwechsel richtet sich nach der Phase des Runs, nicht nach der haeufigsten Phase der Pflanzen. Berichtigt: §1.1, §4.3, Akzeptanzkriterien und Szenario 2 beschrieben Pflanzen ohne eigene Phase; gespeichert ist die Phase seit jeher auch an der Pflanze. Ausnahme vom Run-Membership-Guard: REQ-003 v2.28. |
 | 2.10 | 2026-12-27 | **Detach und vorzeitiges Schossen (REQ-003 v2.27, Issue #3152):** Eine Pflanze, die auf der Phase „Schossen“ ausserhalb des linearen Pfads steht, behaelt beim Detach diese Phase und ihren offenen Verlaufseintrag; die Run-Phase wird nicht kopiert (§1 Soft Binding). |
 | 2.8 | 2026-10-15 | **Angleichung an REQ-053 v1.4 (Grafische Garten-/Beetplanung, Welle 0 — Anhang A Issue 4):** (a) `PlantingRunEntry` erhält additiv die Layout-Felder `row_spacing_cm`, `row_direction`, `edge_margin_along_cm`/`edge_margin_across_cm`, `depth_cm`/`depth_kind`, `sowing_spacing_cm`/`thinning_to_cm`, `layout_strategy ∈ {grid, rows, triangular, zone, free}`, `placement_hint`; die Obergrenze von `spacing_cm` steigt von 300 auf **1 500 cm** (Gehölze, Streuobst — REQ-053 GP-FR-060, W-004; Nachtrag 2026-10-16: Feldzeile §2 und beide Pydantic-Blöcke trugen noch die Obergrenze 1 000, korrigiert auf 1 500 für `spacing_cm` und `row_spacing_cm`; `sowing_spacing_cm`/`thinning_to_cm` bleiben bei 1 000). (b) `PlantingRun` erhält `plan_role` (`PlanRole`, Default `main_crop`, REQ-053 §16.3 GP-FR-138), `rotation_override_reason` (GP-FR-132), `reserved_area_m2`/`planned_from`/`planned_until` (flächige Reservierung vor der Slot-Berechnung, REQ-054 O-04) und `source` (Herkunft des Runs). (c) Neue Edge **`run_planned_at`** (`planting_runs → slots`) mit Zeitfenster (`planned_from`/`planned_until`), `entry_key`, `planned_species_key`, `sequence` — geplante Belegung, mehrere Runs je Slot bei disjunkten Fenstern, Konflikt 409 `slot.already_planned` (GP-FR-065). (d) `create-plants` mit `assign_to_slots = true` nutzt die `run_planned_at`-Slots in `sequence`-Reihenfolge statt „irgendeinen freien Slot"; überzählige Reservierungen bleiben bis `completed`/`cancelled` (GP-FR-066, GP-API-023). (e) Neue Endpunkte `plan-slots` (GP-API-021/022) in §4.3a; `POST /planting-runs` erzeugt bei Beet mit Geometrie Slots + `run_planned_at` (GP-API-020). Querverweise REQ-053 §11, §20.6; Abschnitt „Erweitert durch REQ-053" in §6. Keine Code-Änderung in dieser Version (Umsetzung REQ-053 Welle 3, Issue 27). |
 | 2.7 | 2026-08-16 | **Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt.** §5 fuehrt jetzt das Sechs-Spalten-Schema (Lesen / Anlegen / Aendern / Loeschen / Sonderaktionen); die frueheren Werte `Mitglied` und `Admin` sind ersetzt. `Mitglied` erlaubte in der Spalte Schreiben jeder Zeile dem Beobachter das Schreiben — der Widerspruch, den REQ-049 §1 auffuehrt. Die Tagebuch-Zeile traegt die Autorschafts-Einschraenkung aus REQ-051 §3.2 jetzt explizit; die veraltete Notiz „bei der REQ-049-Migration nachzuziehen" ist entfernt, weil die Migration mit dieser Version erfolgt ist. |
@@ -44,7 +48,7 @@ Das System fuehrt den **Pflanzdurchlauf (Planting Run)** als **primaere Verwaltu
 - **Primaere Verwaltungseinheit:** Ein PlantingRun besitzt Phasen, Tasks, Naehrstoffplaene, Pflege, IPM und Ernte. Alle Operationen gelten fuer den gesamten Run.
 - **Schlanke Instanz:** PlantInstance innerhalb eines Runs ist ein Zaehler mit Slot-Zuweisung und optionalem Tagebuch — keine eigenen Phasen, Tasks oder Pflegeprofile.
 - **Keine Doppelzugehoerigkeit:** Eine PlantInstance gehoert zu maximal einem aktiven PlantingRun (oder zu keinem).
-- **Soft Binding:** Pflanzen koennen jederzeit vom Run abgetrennt (detached) werden. Die Pflanze erhaelt dabei die aktuelle Phase des Runs kopiert und wird zur eigenstaendigen PlantInstance. Ausnahme (REQ-003 v2.27, vorzeitiges Schossen): Steht die Pflanze auf der Phase „Schossen“ ausserhalb des linearen Pfads, behaelt sie diese Phase und ihren offenen Verlaufseintrag; die Run-Phase wird nicht kopiert.
+- **Soft Binding:** Pflanzen koennen jederzeit vom Run abgetrennt (detached) werden. Die Pflanze erhaelt dabei die aktuelle Phase des Runs kopiert und wird zur eigenstaendigen PlantInstance. Zwei Ausnahmen, in denen die Pflanze ihre Phase, deren Beginn und ihren offenen Verlaufseintrag behaelt und die Run-Phase nicht kopiert wird: Sie steht auf der Phase „Schossen“ ausserhalb des linearen Pfads (REQ-003 v2.27, vorzeitiges Schossen), oder sie ist schon weiter als der Run (v2.13, Regel in §4.3).
 - **Standalone-Modus:** Eine PlantInstance ohne aktiven Run (detached oder direkt erstellt) behaelt volle Management-Faehigkeiten (Phase, Tasks, Care etc.) — das Dual-Modell.
 - **Seed-to-Shelf:** Direkte Verknuepfung zu HarvestBatch (REQ-007) fuer lueckenlose Rueckverfolgbarkeit
 
@@ -57,6 +61,8 @@ Das System fuehrt den **Pflanzdurchlauf (Planting Run)** als **primaere Verwaltu
 │  • Phase: vom Run (run.current_phase_key)        │
 │         direkter Phasenwechsel: HTTP 409         │
 │         (W-003, REQ-003 §3 1a)                   │
+│         Ausnahme: vorzeitiges Schossen           │
+│         Pflanze folgt der Phase des Runs         │
 │  • Tasks: vom Run (has_task: Run → Task)         │
 │  • Care: vom Run (has_care_profile: Run → ...)   │
 │  • Nutrient: vom Run (run_follows_plan)          │
@@ -1201,7 +1207,7 @@ class AdoptPlantsResponse(BaseModel):
     run_phase: Optional[str]
 
 class RunTransitionRequest(BaseModel):
-    """Run-Level Phasenwechsel — alle Pflanzen im Run wechseln gemeinsam.
+    """Run-Level Phasenwechsel — der Run und seine Pflanzen wechseln gemeinsam.
 
     Kein exclude, kein per-Plant-Filter: der Run ist die Verwaltungseinheit.
     """
@@ -1220,6 +1226,8 @@ class RunTransitionResponse(BaseModel):
     previous_phase: Optional[str]
     new_phase: str
     transitioned_at: datetime
+    moved_plant_keys: list[str]  # Pflanzen, die die Phase gewechselt haben
+    skipped: list[dict]  # [{ plant_key, reason: 'bolted' | 'phase_not_in_sequence' | 'ahead_of_run' }]
 
 class BatchHarvestRequest(BaseModel):
     """Erstellt einen HarvestBatch aus einem PlantingRun"""
@@ -1454,6 +1462,8 @@ class PlantingRunService:
         2. Kopiert die aktuelle Run-Phase auf die PlantInstance:
            - plant.current_phase_key = run.current_phase_key
            - plant.current_phase_started_at = run.current_phase_started_at
+           Schritte 2 bis 4 entfallen, wenn die Pflanze vorzeitig geschossen
+           oder schon weiter als der Run ist (v2.13): Sie behaelt ihre Phase.
         3. Erzeugt eine eigene current_phase-Edge fuer die PlantInstance
         4. Kopiert die offene PhaseHistory vom Run auf die PlantInstance
         5. Snapshottet aktive Run-Treatments als geerbte to_plant-Edges (ADR-001)
@@ -1473,7 +1483,7 @@ class PlantingRunService:
         )
 
         # 2. Phase auf Plant kopieren
-        if run.current_phase_key:
+        if run.current_phase_key and not self._keeps_own_phase(plant, run):
             plant.current_phase_key = run.current_phase_key
             plant.current_phase_started_at = run.current_phase_started_at
             await self.plant_repo.update(plant_key, plant)
@@ -1705,7 +1715,7 @@ class PlantDiaryEntryDocument(BaseModel):
 |---------|------|-------------|-------------|------|
 | `POST` | `/api/v1/planting-runs/{key}/create-plants` | N Pflanzen aus Entry erzeugen, Run → active. **REQ-053 GP-API-023/GP-FR-066:** `assign_to_slots = true` nutzt die `run_planned_at`-Slots in `sequence`-Reihenfolge; ueberzaehlige Reservierungen bleiben bis `completed`/`cancelled` | `BatchCreatePlantsRequest` | Ab Gärtner |
 | `POST` | `/api/v1/planting-runs/{key}/adopt-plants` | Bestehende standalone PlantInstances dem Run zuordnen | `AdoptPlantsRequest` | Ab Gärtner |
-| `POST` | `/api/v1/planting-runs/{key}/transition` | **Run-Level Phasenwechsel** (alle Pflanzen im Run) | `RunTransitionRequest` | Ab Gärtner |
+| `POST` | `/api/v1/planting-runs/{key}/transition` | **Run-Level Phasenwechsel** (Run und seine Pflanzen; geschossene Pflanzen bleiben stehen) | `RunTransitionRequest` | Ab Gärtner |
 | `POST` | `/api/v1/planting-runs/{key}/batch-harvest` | HarvestBatch erstellen | `BatchHarvestRequest` | Ab Gärtner |
 | `POST` | `/api/v1/planting-runs/{key}/batch-remove` | Alle Pflanzen entfernen, Run abschliessen | `BatchRemoveRequest` | Ab Gärtner |
 
@@ -1723,7 +1733,7 @@ Die Vorschau der Layout-Berechnung ohne Persistenz (`POST …/locations/{key}/pl
 | Methode | Pfad | Beschreibung | Auth |
 |---------|------|-------------|------|
 | `GET` | `/api/v1/planting-runs/{key}/plants` | Alle Pflanzen im Run (Filter: detached=true/false) | Alle Rollen |
-| `POST` | `/api/v1/planting-runs/{key}/plants/{plant_key}/detach` | Pflanze abtrennen → wird standalone mit Phase-Kopie | Ab Gärtner |
+| `POST` | `/api/v1/planting-runs/{key}/plants/{plant_key}/detach` | Pflanze abtrennen → wird standalone mit Phase-Kopie (nicht, wenn sie geschossen oder schon weiter ist) | Ab Gärtner |
 
 ### 4.5 Naehrstoffplan-Zuweisung (3 Endpunkte)
 
@@ -1909,10 +1919,28 @@ Analyse-Zustand **nicht** — Zustandswechsel laufen nie ueber das generische Up
     "run_key": "tomaten_hochbeet_a_2025",
     "previous_phase": "vegetative",
     "new_phase": "flowering",
-    "transitioned_at": "2025-07-15T09:00:00Z"
+    "transitioned_at": "2025-07-15T09:00:00Z",
+    "moved_plant_keys": ["HOCHBEETA_TOM_01", "HOCHBEETA_TOM_02"],
+    "skipped": [{"plant_key": "HOCHBEETA_TOM_05", "reason": "bolted"}]
 }
 ```
 **Hinweis:** Alle Pflanzen im Run teilen diese Phase. Kein exclude, kein per-Plant-Filter.
+
+**Welche Pflanzen mitgehen (v2.11, #3404):**
+
+- Der Run bewegt jede zugehoerige, nicht entfernte Pflanze auf seine neue Phase, aber **nur vorwaerts** (v2.12).
+- Eine Pflanze, die schon weiter ist als die neue Run-Phase, bleibt stehen, und ihr Verlauf aendert sich nicht (`skipped`, `reason: "ahead_of_run"`). „Weiter“ meint die Position im linearen Pfad der Sequenz **ihrer eigenen Art**, nicht die der Run-Art. Gruende:
+  - Phasen laufen nicht rueckwaerts (REQ-003). Das gilt auch fuer einen Run, der selbst zurueckgesetzt wird: Er nimmt keine Pflanze mit zurueck.
+  - Ein automatischer Wechsel (REQ-003 §3 1a) darf eine Pflanze vor ihren Run bringen. Der Run macht diese Entwicklung nicht rueckgaengig, er holt sie ein.
+  - In bestehenden Installationen sind Run und Pflanzen auseinandergelaufen, weil der Run seine Pflanzen bis v2.10 nicht bewegte. Der erste Wechsel holt zurueckliegende Pflanzen nach und setzt keine zurueck.
+- **Ausnahme Saison-Neustart:** Beginnt der Run selbst die naechste Saison (er geht auf eine fruehere Phase zurueck), folgt ihm eine mehrjaehrige Pflanze, fuer die dieser Wechsel ein Saison-Neustart ist: letzte Phase der Sequenz auf deren Neustart-Phase. Das ist der einzige Rueckschritt, den REQ-003 erlaubt. Liegt der Run nur hinter der Pflanze zurueck, gilt die Ausnahme nicht.
+- **Grenze:** Verglichen wird nur die Position, nicht die Saison. Hat eine mehrjaehrige Pflanze ihre naechste Saison automatisch begonnen, waehrend der Run noch in der alten steht, gilt sie als zurueckliegend und geht mit.
+- Bei jeder bewegten Pflanze endet der offene Verlaufseintrag, und ein neuer beginnt zum Zeitpunkt des Run-Wechsels, beide mit `transition_reason = "run_transition"`. Eine Pflanze, die schon auf der Phase steht, bleibt unveraendert, bekommt keinen neuen Eintrag und steht nicht in `skipped`.
+- Eine Pflanze auf „Schossen“ ausserhalb des linearen Pfads (REQ-003 E6) bleibt stehen (`skipped`, `reason: "bolted"`).
+- Jeder Run hat genau eine Art (§2). Enthaelt ein Altbestand trotzdem Pflanzen mehrerer Arten, geht jede Pflanze auf die Phase **gleichen Namens** in der Sequenz ihrer eigenen Art. Hat ihre Art keine solche Phase, bleibt sie stehen (`skipped`, `reason: "phase_not_in_sequence"`).
+- Folgen eines Phasenwechsels an der Pflanze, etwa wartende Aufgaben mit dieser Phase als Ausloeser (REQ-006), treten wie beim Einzelwechsel ein, je Pflanze direkt nach deren Wechsel (v2.14). Scheitert eine Folge, bricht das den Phasenwechsel nicht ab.
+- **Abbruch und Wiederholung (v2.14):** Pflanzen und Run werden nicht in einer Transaktion geschrieben, die Pflanzen zuerst. Bricht die Anfrage dazwischen ab, steht der Run noch auf der alten Phase; dieselbe Anfrage noch einmal holt die uebrigen Pflanzen und den Run nach. Diese beginnen die Phase zum Zeitpunkt der **Wiederholung**, die schon bewegten Pflanzen behalten den Zeitpunkt der abgebrochenen Anfrage. Der Zeitpunkt ist dann also nicht mehr fuer alle gleich. `moved_plant_keys` nennt nur die Pflanzen, die diese Anfrage bewegt hat.
+- **Saison-Neustart im Dialog (v2.14):** Steht der Run auf der letzten Phase einer mehrjaehrig gefuehrten Art, bietet der Dialog die Neustart-Phase der Sequenz (`cycle_restart_entry_order`) als Beginn der naechsten Saison an.
 
 **POST `/api/v1/planting-runs/{key}/plants/{plant_key}/detach` — Pflanze abtrennen:**
 ```json
@@ -1931,6 +1959,7 @@ Analyse-Zustand **nicht** — Zustandswechsel laufen nie ueber das generische Up
     "message": "Pflanze ist jetzt eigenstaendig verwaltbar"
 }
 ```
+**Hinweis (v2.13):** `copied_phase` ist `null`, wenn die Pflanze ihre eigene Phase behaelt, weil sie vorzeitig geschossen oder schon weiter als der Run ist (Regel siehe „Welche Pflanzen mitgehen“).
 
 **POST `/api/v1/planting-runs/{key}/plants/{plant_key}/diary` — Tagebuch-Eintrag:**
 ```json
@@ -2175,11 +2204,13 @@ REQ-013 **bleibt Quelle des Durchlaufs** (REQ-053 §2.4). REQ-053 v1.4 ergaenzt 
 - [ ] **Keine Rohkante vom Client:** `run_planned_at` wird nur ueber `POST /planting-runs` und `plan-slots` geschrieben; `slot_keys` ausserhalb von `run.location_key` → 422 (GP-NFR-058)
 <!-- /Quelle: REQ-053 -->
 - [ ] **ID-Generierung:** Pflanzen-IDs folgen dem Schema `{LOCATION}_{PREFIX}_{SEQ:02d}` ohne Kollisionen
-- [ ] **Run-Level Phasenwechsel:** `/transition` aktualisiert `current_phase_key` auf dem Run; keine per-Plant Phase-Edges
-- [ ] **Phase-History:** PhaseHistory wird auf dem Run (nicht auf Plants) geschrieben
+- [ ] **Run-Level Phasenwechsel:** `/transition` aktualisiert `current_phase_key` auf dem Run und auf jeder zugehoerigen Pflanze; eine geschossene Pflanze, eine Pflanze ohne Phase dieses Namens und eine Pflanze, die schon weiter ist, bleiben stehen und stehen in `skipped`
+- [ ] **Nur vorwaerts (v2.12):** Der Phasenwechsel des Runs setzt keine Pflanze auf eine fruehere Phase zurueck; einzige Ausnahme ist der Saison-Neustart mehrjaehriger Arten
+- [ ] **Phase-History:** PhaseHistory wird auf dem Run und auf jeder bewegten Pflanze geschrieben, mit demselben Zeitpunkt (Ausnahme: Wiederholung nach einem Abbruch, §4.3)
 - [ ] **Batch-Ernte:** `batch-harvest` erstellt eine `Batch`-Node (REQ-007), verknuepft ueber `run_produced`-Edge
 - [ ] **Batch-Entfernung:** `batch-remove` setzt `removed_on` auf allen aktiven Pflanzen und schliesst den Run ab
 - [ ] **Detach → Standalone:** `detach` kopiert Run-Phase auf PlantInstance, erzeugt eigene `current_phase`-Edge, Pflanze wird standalone
+- [ ] **Detach setzt nicht zurueck (v2.13):** Eine Pflanze, die in der Sequenz ihrer eigenen Art schon weiter ist als der Run, behaelt beim Detach Phase, Phasenbeginn und offenen Verlaufseintrag; `copied_phase` ist `null`
 - [ ] **Keine Einzelbearbeitung im Run:** Tasks, Phasen, Care werden ausschliesslich auf Run-Ebene verwaltet
 - [ ] **Standalone-Modus:** PlantInstance ohne aktiven Run behaelt volle Management-Faehigkeiten
 - [ ] **Keine Doppelzugehoerigkeit:** Eine PlantInstance kann nur zu maximal einem aktiven PlantingRun gehoeren
@@ -2233,7 +2264,8 @@ WHEN: Nutzer ruft /transition (target_phase_key: "flowering") auf
 THEN:
   - Run.current_phase_key wechselt zu "flowering"
   - PhaseHistory auf dem Run: "vegetative" wird abgeschlossen, "flowering" wird gestartet
-  - Alle 20 Pflanzen teilen die neue Phase (keine eigenen Edges)
+  - Alle 20 Pflanzen wechseln mit: current_phase_key "flowering", eigener Verlaufseintrag zum selben Zeitpunkt
+  - Eine vorzeitig geschossene oder schon weiter entwickelte Pflanze bliebe stehen und stuende in `skipped`
   - KEINE exclude-Moeglichkeit — der Run ist die Einheit
 ```
 

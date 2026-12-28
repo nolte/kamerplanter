@@ -155,16 +155,22 @@ If a plant belongs to an active planting run, it shares its phase with all other
 1. Open the relevant **Planting Run** under **Runs**.
 2. Click **Batch Phase Change**.
 3. Select the target phase (e.g. "Vegetative" → "Flowering").
-4. Confirm — all plants in the run transition together.
+4. Confirm — all plants in the run transition together. A plant that has bolted prematurely stays on "Bolting", and a plant that is already further along stays on its phase.
 
 More information: [Planting Runs](planting-runs.md)
 
 ### Why plants in a run can't be transitioned individually
 
-The run and the individual plant should not drift apart. That is why the phase change belongs to the run as long as a plant is part of an active or planned run. If you want to develop a plant independently of the group, detach it from the run first (see [Detaching Individual Plants from a Run](planting-runs.md#detaching-individual-plants-from-a-run)) and then change its phase individually.
+The run and the individual plant should not drift apart. That is why the phase change belongs to the run as long as a plant is part of an active run. If you want to develop a plant independently of the group, detach it from the run first (see [Detaching Individual Plants from a Run](planting-runs.md#detaching-individual-plants-from-a-run)) and then change its phase individually.
 
-!!! warning "Not yet implemented"
-    The app does not block the change on the individual plant yet. If you change the phase there, the plant differs from its run. When you detach it, it takes over the phase of the run. Only a plant that has bolted prematurely keeps its own phase.
+If you try it on the individual plant anyway, Kamerplanter refuses the change and shows you the way to the run. This also applies to a forced correction. When you detach the plant, it takes over the phase of the run, unless it is already further along: then it keeps its own.
+
+**Exception: premature bolting.** You always record it on the individual plant. The plant keeps "Bolting" when the run moves on, and also when you detach it. <!-- REQ-003 §3 1a -->
+
+Once the run is in "Harvesting", completed or cancelled, you change the phase on the individual plant again.
+
+!!! note "Automatic transitions act on the individual plant"
+    An [automatic phase transition](#automatic-phase-transitions) moves the plant, not its run. The plant can get ahead of its run this way. When the run changes phase after that, the plant stays on its phase until the run has caught up.
 
 ---
 

@@ -57,7 +57,12 @@ class TestEnterDormancy:
 
         assert coupler.enter_dormancy(_plant()) is True
         phase_service.transition_phase.assert_called_once_with(
-            "plant-1", "e-dormancy", reason="season_winter_dormancy", force=True, trigger=TransitionTrigger.AUTO
+            "plant-1",
+            "e-dormancy",
+            reason="season_winter_dormancy",
+            force=True,
+            trigger=TransitionTrigger.AUTO,
+            tenant_key="t1",
         )
 
     def test_role_typed_rest_phase_is_coupled(self) -> None:
@@ -72,7 +77,12 @@ class TestEnterDormancy:
         assert coupler.enter_dormancy(_plant()) is True
         phase_service.find_phase_key_by_role.assert_called_once_with("sp-1", "dormancy")
         phase_service.transition_phase.assert_called_once_with(
-            "plant-1", "e-winter-rest", reason="season_winter_dormancy", force=True, trigger=TransitionTrigger.AUTO
+            "plant-1",
+            "e-winter-rest",
+            reason="season_winter_dormancy",
+            force=True,
+            trigger=TransitionTrigger.AUTO,
+            tenant_key="t1",
         )
 
     def test_legacy_literal_dormancy_fallback(self) -> None:
@@ -86,7 +96,12 @@ class TestEnterDormancy:
         assert coupler.enter_dormancy(_plant()) is True
         phase_service.find_phase_key_by_name.assert_called_once_with("sp-1", "dormancy")
         phase_service.transition_phase.assert_called_once_with(
-            "plant-1", "e-dormancy", reason="season_winter_dormancy", force=True, trigger=TransitionTrigger.AUTO
+            "plant-1",
+            "e-dormancy",
+            reason="season_winter_dormancy",
+            force=True,
+            trigger=TransitionTrigger.AUTO,
+            tenant_key="t1",
         )
 
     def test_annual_instance_is_not_forced_into_dormancy(self) -> None:
@@ -126,7 +141,12 @@ class TestRestartCycle:
 
         assert coupler.restart_cycle(_plant(current_phase_key="e-dormancy")) is True
         phase_service.transition_phase.assert_called_once_with(
-            "plant-1", "e-sprouting", reason="season_cycle_restart", force=True, trigger=TransitionTrigger.AUTO
+            "plant-1",
+            "e-sprouting",
+            reason="season_cycle_restart",
+            force=True,
+            trigger=TransitionTrigger.AUTO,
+            tenant_key="t1",
         )
 
     def test_annual_instance_is_not_restarted(self) -> None:

@@ -185,6 +185,48 @@ describe('PhaseTransitionDialog — premature bolting (REQ-003 E6)', () => {
     expect(sent).toHaveBeenCalledWith({ target_phase_key: BOLTING_KEY, reason: 'manual', force: false });
   });
 
+  it.each([
+    ['de', 'löse die Pflanze', 'Zum Durchlauf'],
+    ['en', 'detach the plant', 'Open run'],
+  ])('explains the refusal of a plant owned by its run and still offers bolting (%s)', async (lang, hint, link) => {
+    await i18n.changeLanguage(lang);
+    serveSequence();
+    server.use(
+      http.post('*/plant-instances/:key/phases/transition', async ({ request }) => {
+        const { target_phase_key } = (await request.json()) as { target_phase_key: string };
+        if (target_phase_key === BOLTING_KEY) return HttpResponse.json({ key: 'plant-1' });
+        const detail = {
+          field: 'plant_key',
+          reason: 'The phase of this plant is managed by its planting run.',
+          code: 'phase.run_owned',
+          run_key: 'run-7',
+          plant_key: 'plant-1',
+          remediation: 'POST /api/v1/t/{tenant_slug}/planting-runs/run-7/transition',
+        };
+        return HttpResponse.json(
+          { error_id: 'e-1', error_code: 'phase.run_owned', message: detail.reason, details: [detail] },
+          { status: 409 },
+        );
+      }),
+    );
+    const { user, onTransitioned } = renderDialog();
+
+    await openTargets(user);
+    await user.click(screen.getAllByRole('option').find((o) => o.getAttribute('data-value') === 'entry-ripening')!);
+    await user.click(screen.getByTestId('transition-confirm'));
+    const refusal = await screen.findByTestId('phase-run-owned');
+    expect(refusal).toHaveTextContent(hint);
+    expect(refusal).not.toHaveTextContent('managed by its planting run');
+    expect(screen.getByRole('link', { name: link })).toHaveAttribute('href', '/durchlaeufe/planting-runs/run-7');
+    expect(onTransitioned).not.toHaveBeenCalled();
+
+    await openTargets(user);
+    await user.click(screen.getByTestId('target-phase-premature-bolting'));
+    expect(screen.queryByTestId('phase-run-owned')).toBeNull();
+    await user.click(screen.getByTestId('transition-confirm'));
+    await waitFor(() => expect(onTransitioned).toHaveBeenCalledTimes(1));
+  });
+
   it.each<[string, DialogProps]>([
     ['a declared species', {}],
     ['a species moved there through the API', { prematureBoltingFromPhases: [] }],

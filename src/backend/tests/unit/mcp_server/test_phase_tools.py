@@ -24,7 +24,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.common.enums import CycleType, McpPermission, TenantRole
-from app.common.exceptions import NotFoundError
+from app.common.exceptions import NotFoundError, RunOwnedPlantError
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.phase_sequence import PhaseSequence
 from app.mcp_server.base import McpToolError
@@ -573,7 +573,7 @@ class TestTransitionPlantPhase:
         )
 
         phase_service.transition_phase.assert_called_once_with(
-            "11507329", "21507465-e1", "corrected by agent", force=False
+            "11507329", "21507465-e1", "corrected by agent", tenant_key="t-mein-garten", force=False
         )
         assert result.data["phase"] == "vegetative"
 
@@ -589,6 +589,20 @@ class TestTransitionPlantPhase:
         assert result.data["target_allows_harvest"] is True
         assert result.data["from_phase"] == "seedling"
         phase_service.transition_phase.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_the_dry_run_refuses_a_plant_owned_by_its_run(self) -> None:
+        """REQ-003 §3 1a: the preview answers the same 409 as the write."""
+        ctx, phase_service = self._ctx_for()
+        phase_service.require_direct_change.side_effect = RunOwnedPlantError(plant_key="11507329", run_key="run-1")
+        with pytest.raises(RunOwnedPlantError):
+            await TransitionPlantPhase().preview(
+                ctx,
+                TransitionPlantPhase.Input(plant_key="11507329", target_phase_key="21507465-e1", dry_run=True),
+            )
+        phase_service.require_direct_change.assert_called_once_with(
+            "11507329", "21507465-e1", tenant_key="t-mein-garten"
+        )
 
     @pytest.mark.asyncio
     async def test_the_dry_run_refuses_what_the_write_would_refuse(self) -> None:

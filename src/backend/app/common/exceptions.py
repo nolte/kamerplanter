@@ -350,6 +350,24 @@ class PhaseTransitionError(KamerplanterError):
         )
 
 
+class RunOwnedPlantError(PlanError):
+    """409 ``phase.run_owned``: the plant is a member of an active planting run, which owns its phase (REQ-003 §3 1a).
+
+    ``details[0]`` names the run, the plant and the request that changes the phase instead.
+    """
+
+    def __init__(self, *, plant_key: str, run_key: str) -> None:
+        super().__init__(
+            "phase.run_owned",
+            "The phase of this plant is managed by its planting run.",
+            status_code=409,
+            field="plant_key",
+            run_key=run_key,
+            plant_key=plant_key,
+            remediation=f"POST /api/v1/t/{{tenant_slug}}/planting-runs/{run_key}/transition",
+        )
+
+
 class RotationViolationError(KamerplanterError):
     def __init__(self, family: str, slot: str, years: int) -> None:
         super().__init__(

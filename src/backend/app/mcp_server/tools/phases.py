@@ -572,6 +572,7 @@ class TransitionPlantPhase(WriteToolBase):
             plant.key,
             args.target_phase_key,
             args.reason,
+            tenant_key=ctx.tenant_key,
             force=args.force,
         )
         name = plant.plant_name or plant.instance_id
@@ -634,6 +635,9 @@ class TransitionPlantPhase(WriteToolBase):
                     "valid_phase_keys": [e.get("key") for e in entries],
                 },
             )
+
+        # 409 ``phase.run_owned`` for a plant of an active planting run, here so that the preview answers it too.
+        ctx.phase_service.require_direct_change(args.plant_key, args.target_phase_key, tenant_key=ctx.tenant_key)
 
         view = _entry_view(match)
         return plant, view, current

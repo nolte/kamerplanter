@@ -30,6 +30,8 @@ from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
 from app.data_access.arango.phase_sequence_repository import ArangoPhaseSequenceRepository
+from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
+from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
 from app.domain.models.membership import Membership
 from app.domain.models.user import User
 from app.migrations.framework.runner import run_pending_migrations
@@ -94,12 +96,12 @@ def _entry_key(db: Any, species: str, phase: str) -> str:
     return str(key)
 
 
-def _create(client: TestClient, db: Any, species: str, phase: str) -> Response:
+def _create(client: TestClient, db: Any, species: str, phase: str, tag: str = "") -> Response:
     species_key = next(iter(db.collection("species").find({"scientific_name": species})))["_key"]
     return client.post(
         f"/api/v1/t/{_SLUG}/plant-instances",
         json={
-            "instance_id": f"{species}-{phase}".replace(" ", "-").upper()[:40],
+            "instance_id": f"{tag}{species}-{phase}".replace(" ", "-").upper()[:40],
             "species_key": species_key,
             "planted_on": "2026-05-01",
             "current_phase_key": _entry_key(db, species, phase),
@@ -107,8 +109,8 @@ def _create(client: TestClient, db: Any, species: str, phase: str) -> Response:
     )
 
 
-def _plant(client: TestClient, db: Any, species: str, phase: str) -> str:
-    response = _create(client, db, species, phase)
+def _plant(client: TestClient, db: Any, species: str, phase: str, tag: str = "") -> str:
+    response = _create(client, db, species, phase, tag)
     assert response.status_code == 201, response.text
     key: str = response.json()["key"]
     return key
@@ -236,7 +238,7 @@ def _plant_in(client: TestClient, db: Any, name: str, phase: str) -> str:
 def test_a_run_owned_plant_bolts_alone_and_keeps_its_phase_on_detach(client: TestClient, db: Any) -> None:
     bolted, other = _plant_in(client, db, "RUN-A1", "ripening"), _plant_in(client, db, "RUN-A2", "vegetative")
     run = _put_run(db, "run-a", "Lactuca sativa", "ripening", [bolted, other])
-    # The API does not refuse the change of a single plant of a run.
+    # The one change of a single plant an active run leaves to it (REQ-003 §3 1a).
     _bolt(client, db, bolted, "Lactuca sativa")
     listed = {p["key"]: p["current_phase"] for p in client.get(f"{run}/plants").json()}
     assert listed == {bolted: "bolting", other: "vegetative"}
@@ -263,6 +265,37 @@ def test_a_run_owned_plant_bolts_alone_and_keeps_its_phase_on_detach(client: Tes
     assert datetime.fromisoformat(opened["entered_at"]) == datetime(2026, 5, 10, tzinfo=UTC)
     assert closed["actual_duration_days"] == 20
     assert closed["transition_reason"] == "detach_from_run"
+
+
+def test_detaching_sets_no_plant_back(client: TestClient, db: Any) -> None:
+    """REQ-013: further along is read from the plant's own sequence; the flowering carrot is behind ``ripening``."""
+    ahead, behind = _plant_in(client, db, "RUN-P1", "senescence"), _plant_in(client, db, "RUN-P2", "vegetative")
+    carrot_ahead, carrot_behind = (
+        _plant(client, db, "Daucus carota", phase, "RUN-P-") for phase in ("senescence", "flowering")
+    )
+    members = [ahead, behind, carrot_ahead, carrot_behind]
+    run = _put_run(db, "run-p", "Lactuca sativa", "ripening", members)
+    db.collection("planting_runs").update({"_key": "run-p", "current_phase_started_at": "2026-05-10T00:00:00+00:00"})
+    for plant in members:
+        entry = {"_key": _open_entry(db, plant)["_key"], "entered_at": "2026-04-20T00:00:00+00:00"}
+        db.collection("phase_histories").update(entry)
+    plants = db.collection("plant_instances")
+    kept = {plant: (plants.get(plant), _entries(db, plant)) for plant in (ahead, carrot_ahead)}
+    copied = {}
+    for plant in members:
+        response = client.post(f"{run}/plants/{plant}/detach", json={"reason": "own bed"})
+        assert response.status_code == 200, response.text
+        copied[plant] = response.json()["copied_phase"]
+    ripening = _entry_key(db, "Lactuca sativa", "ripening")
+    assert copied == {ahead: None, behind: ripening, carrot_ahead: None, carrot_behind: ripening}
+    assert {plant: (plants.get(plant), _entries(db, plant)) for plant in kept} == kept
+    for plant in (behind, carrot_behind):
+        opened = _open_entry(db, plant)
+        assert opened["phase_name"] == "ripening"
+        assert opened["entered_at"] == plants.get(plant)["current_phase_started_at"]
+        assert datetime.fromisoformat(opened["entered_at"]) == datetime(2026, 5, 10, tzinfo=UTC)
+    edges = db.collection("run_contains").find({"_from": "planting_runs/run-p"})
+    assert all(edge.get("detached_at") for edge in edges)
 
 
 def test_detaching_never_begins_an_entry_before_the_end_of_the_previous_one(client: TestClient, db: Any) -> None:
@@ -346,6 +379,231 @@ def test_a_run_refuses_a_phase_that_is_unknown_or_of_another_species(client: Tes
     assert refused.json()["details"][0]["code"] == "PHASE_NOT_IN_SEQUENCE"
     assert db.collection("planting_runs").get(name) == stored
     assert _open_entry(db, name) == entry
+
+
+def _transition(client: TestClient, plant: str, phase_key: str, **body: Any) -> Response:
+    url = f"/api/v1/plant-instances/{plant}/phases/transition"
+    return client.post(url, json={"target_phase_key": phase_key, **body})
+
+
+def _entries(db: Any, plant: str) -> list[dict[str, Any]]:
+    query = (
+        "FOR h IN 1..1 OUTBOUND CONCAT('plant_instances/', @p) phase_history_edge SORT h.entered_at, h._key RETURN h"
+    )
+    return [dict(row) for row in db.aql.execute(query, bind_vars={"p": plant})]
+
+
+@pytest.mark.parametrize("force", [False, True], ids=["plain", "force"])
+def test_a_plant_of_an_active_run_does_not_change_phase_alone(client: TestClient, db: Any, force: bool) -> None:
+    """REQ-003 §3 1a. ``force`` lifts the order of the phases, not the ownership of the run."""
+    name = f"run-h-{force}".lower()
+    plant = _plant_in(client, db, name.upper(), "vegetative")
+    _put_run(db, name, "Lactuca sativa", "vegetative", [plant])
+    stored, entries = db.collection("plant_instances").get(plant), _entries(db, plant)
+    refused = _transition(client, plant, _entry_key(db, "Lactuca sativa", "ripening"), force=force)
+    assert refused.status_code == 409, refused.text
+    body = refused.json()
+    assert body["error_code"] == "phase.run_owned"
+    detail = body["details"][0]
+    assert (detail["code"], detail["run_key"], detail["plant_key"]) == ("phase.run_owned", name, plant)
+    assert detail["remediation"] == f"POST /api/v1/t/{{tenant_slug}}/planting-runs/{name}/transition"
+    assert db.collection("plant_instances").get(plant) == stored
+    assert _entries(db, plant) == entries
+
+
+def test_the_bolting_of_another_sequence_is_no_exception(client: TestClient, db: Any) -> None:
+    plant = _plant_in(client, db, "RUN-I1", "vegetative")
+    _put_run(db, "run-i", "Lactuca sativa", "vegetative", [plant])
+    foreign = _entry_key(db, "Daucus carota", "bolting")
+    assert foreign != _entry_key(db, "Lactuca sativa", "bolting")
+    assert _transition(client, plant, foreign).status_code == 409
+
+
+@pytest.mark.parametrize("state", ["planned", "harvesting", "completed", "cancelled", "detached", "foreign"])
+def test_only_an_attached_plant_of_an_active_own_run_is_blocked(client: TestClient, db: Any, state: str) -> None:
+    name = f"run-j-{state}"
+    plant = _plant_in(client, db, name.upper(), "vegetative")
+    run = _put_run(db, name, "Lactuca sativa", "vegetative", [plant])
+    if state == "detached":
+        assert client.post(f"{run}/plants/{plant}/detach", json={"reason": "own bed"}).status_code == 200
+    elif state == "foreign":
+        # A legacy edge of another tenant's run is not followed, and its key is not disclosed.
+        db.collection("planting_runs").update({"_key": name, "tenant_key": "t-other"})
+    else:
+        db.collection("planting_runs").update({"_key": name, "status": state})
+    response = _transition(client, plant, _entry_key(db, "Lactuca sativa", "ripening"))
+    assert response.status_code == 200, response.text
+    assert response.json()["current_phase"] == "ripening"
+
+
+def test_a_run_takes_its_plants_along(client: TestClient, db: Any) -> None:
+    """REQ-013 §4.3: one instant, one closed and one new entry per plant; bolted, removed and further plants stay."""
+    behind, ahead, there, bolted, gone, detached = (
+        _plant_in(client, db, f"RUN-K{index}", phase)
+        for index, phase in enumerate(["vegetative", "senescence", "ripening", "ripening", "vegetative", "vegetative"])
+    )
+    run = _put_run(db, "run-k", "Lactuca sativa", "vegetative", [behind, ahead, there, bolted, gone, detached])
+    _bolt(client, db, bolted, "Lactuca sativa")
+    db.collection("plant_instances").update({"_key": gone, "removed_on": "2026-06-01"})
+    assert client.post(f"{run}/plants/{detached}/detach", json={"reason": "own bed"}).status_code == 200
+    db.collection("phase_histories").update({"_key": _open_entry(db, behind)["_key"], "cycle_number": 2})
+    waiting = {"status": "dormant", "entity_type": "plant_instance", "trigger_phase": "ripening", "tenant_key": _TENANT}
+    db.collection("tasks").insert({**waiting, "_key": "task-k", "name": "Check heads", "entity_key": behind})
+    untouched = {plant: _entries(db, plant) for plant in (ahead, there, bolted, gone, detached)}
+    stored_ahead = db.collection("plant_instances").get(ahead)
+
+    ripening = _entry_key(db, "Lactuca sativa", "ripening")
+    response = client.post(f"{run}/transition", json={"target_phase_key": ripening})
+    assert response.status_code == 200, response.text
+    assert response.json()["moved_plant_keys"] == [behind]
+    assert {row["plant_key"]: row["reason"] for row in response.json()["skipped"]} == {
+        ahead: "ahead_of_run",
+        bolted: "bolted",
+    }
+    assert db.collection("plant_instances").get(ahead) == stored_ahead
+
+    started = db.collection("planting_runs").get("run-k")["current_phase_started_at"]
+    stored = db.collection("plant_instances").get(behind)
+    assert (stored["current_phase_key"], stored["current_phase_started_at"]) == (ripening, started)
+    closed, opened = _entries(db, behind)
+    assert closed["exited_at"] == opened["entered_at"] == started
+    assert opened.get("exited_at") is None
+    assert (opened["phase_key"], opened["phase_name"]) == (ripening, "ripening")
+    assert closed["transition_reason"] == opened["transition_reason"] == "run_transition"
+    assert opened["is_premature"] is False
+    assert opened["cycle_number"] == 2
+    assert {plant: _entries(db, plant) for plant in untouched} == untouched
+    # What waits for the phase of a plant starts as it does when the plant changes alone.
+    assert db.collection("tasks").get("task-k")["status"] == "pending"
+
+    listed = {p["key"]: p["current_phase"] for p in client.get(f"{run}/plants").json() if p["removed_on"] is None}
+    assert listed == {behind: "ripening", ahead: "senescence", there: "ripening", bolted: "bolting"}
+
+
+def test_a_plant_of_another_species_takes_the_phase_of_that_name(client: TestClient, db: Any) -> None:
+    """A run holds one species (REQ-013 §2); a legacy mixed run moves each plant along its own sequence."""
+    lettuce = _plant_in(client, db, "RUN-L1", "seedling")
+    carrot = _plant(client, db, "Daucus carota", "seedling")
+    houseplant = _plant(client, db, "Monstera deliciosa", "establishment")
+    run = _put_run(db, "run-l", "Lactuca sativa", "seedling", [lettuce, carrot, houseplant])
+    entries = _entries(db, houseplant)
+    target = _entry_key(db, "Lactuca sativa", "vegetative")
+    response = client.post(f"{run}/transition", json={"target_phase_key": target})
+    assert response.status_code == 200, response.text
+    assert sorted(response.json()["moved_plant_keys"]) == sorted([lettuce, carrot])
+    assert response.json()["skipped"] == [{"plant_key": houseplant, "reason": "phase_not_in_sequence"}]
+    own = _entry_key(db, "Daucus carota", "vegetative")
+    assert own != target
+    assert _open_entry(db, lettuce)["phase_key"] == target
+    assert _open_entry(db, carrot)["phase_key"] == db.collection("plant_instances").get(carrot)["current_phase_key"]
+    assert _open_entry(db, carrot)["phase_key"] == own
+    assert _entries(db, houseplant) == entries
+
+
+@pytest.mark.parametrize(("repository", "failing_write"), [("plant", 2), ("run", 1)], ids=["second-plant", "run"])
+def test_repeating_a_failed_run_transition_loses_nothing(
+    client: TestClient, db: Any, repository: str, failing_write: int
+) -> None:
+    """The plants written before the failure are complete: the repeated request finds them there and skips them."""
+    name = f"run-q-{repository}"
+    members = [_plant_in(client, db, f"{name}-{index}".upper(), "vegetative") for index in range(3)]
+    run = _put_run(db, name, "Lactuca sativa", "vegetative", members)
+    tasks, plants = db.collection("tasks"), db.collection("plant_instances")
+    waiting = {"status": "dormant", "entity_type": "plant_instance", "trigger_phase": "ripening", "tenant_key": _TENANT}
+    for plant in members:
+        tasks.insert({**waiting, "_key": f"task-{plant}", "name": "Check heads", "entity_key": plant})
+    ripening = _entry_key(db, "Lactuca sativa", "ripening")
+
+    owner: Any = {"plant": ArangoPlantInstanceRepository, "run": ArangoPlantingRunRepository}[repository]
+    write, writes = owner.update, []
+
+    def failing_update(self: Any, key: str, model: Any) -> Any:
+        writes.append(key)
+        if len(writes) == failing_write:
+            raise RuntimeError("write lost")
+        return write(self, key, model)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(owner, "update", failing_update)
+        with pytest.raises(RuntimeError, match="write lost"):
+            client.post(f"{run}/transition", json={"target_phase_key": ripening})
+    early = [plant for plant in members if plants.get(plant)["current_phase_key"] == ripening]
+    assert len(early) == (1 if repository == "plant" else 3)
+    assert db.collection("planting_runs").get(name)["current_phase_key"] != ripening
+    entries = {plant: _entries(db, plant) for plant in early}
+
+    response = client.post(f"{run}/transition", json={"target_phase_key": ripening})
+    assert response.status_code == 200, response.text
+    assert sorted(response.json()["moved_plant_keys"]) == sorted(set(members) - set(early))
+    assert db.collection("planting_runs").get(name)["current_phase_key"] == ripening
+    for plant in members:
+        assert plants.get(plant)["current_phase_key"] == ripening
+        opened = [entry for entry in _entries(db, plant) if entry.get("exited_at") is None]
+        assert [entry["phase_key"] for entry in opened] == [ripening]
+        assert tasks.get(f"task-{plant}")["status"] == "pending"
+    # They keep the instant of the failed request (REQ-013 §4.3).
+    assert {plant: _entries(db, plant) for plant in early} == entries
+
+
+def test_further_along_is_read_from_the_sequence_of_the_plant(client: TestClient, db: Any) -> None:
+    """``ripening`` is the fourth phase of lettuce and the seventh of carrot; ``flowering`` of carrot is its sixth."""
+    lettuce = _plant_in(client, db, "RUN-M1", "vegetative")
+    before, after, there = (_plant(client, db, "Daucus carota", p) for p in ("flowering", "senescence", "ripening"))
+    order = {
+        (species, phase): db.collection("phase_sequence_entries").get(_entry_key(db, species, phase))["sequence_order"]
+        for species, phase in [("Lactuca sativa", "ripening"), ("Daucus carota", "flowering")]
+    }
+    # The position in the run's sequence would call the flowering carrot further along.
+    assert order["Daucus carota", "flowering"] > order["Lactuca sativa", "ripening"]
+    run = _put_run(db, "run-m", "Lactuca sativa", "vegetative", [lettuce, before, after, there])
+    untouched = {plant: _entries(db, plant) for plant in (after, there)}
+    response = client.post(f"{run}/transition", json={"target_phase_key": _entry_key(db, "Lactuca sativa", "ripening")})
+    assert response.status_code == 200, response.text
+    assert sorted(response.json()["moved_plant_keys"]) == sorted([lettuce, before])
+    assert response.json()["skipped"] == [{"plant_key": after, "reason": "ahead_of_run"}]
+    assert _open_entry(db, before)["phase_key"] == _entry_key(db, "Daucus carota", "ripening")
+    assert {plant: _entries(db, plant) for plant in untouched} == untouched
+
+
+def test_a_run_set_back_takes_no_plant_back(client: TestClient, db: Any) -> None:
+    plant = _plant_in(client, db, "RUN-N1", "ripening")
+    run = _put_run(db, "run-n", "Lactuca sativa", "ripening", [plant])
+    entries, vegetative = _entries(db, plant), _entry_key(db, "Lactuca sativa", "vegetative")
+    response = client.post(f"{run}/transition", json={"target_phase_key": vegetative})
+    assert response.status_code == 200, response.text
+    assert response.json()["moved_plant_keys"] == []
+    assert response.json()["skipped"] == [{"plant_key": plant, "reason": "ahead_of_run"}]
+    assert db.collection("planting_runs").get("run-n")["current_phase_key"] == vegetative
+    assert _entries(db, plant) == entries
+
+
+@pytest.mark.parametrize(
+    ("run_phase", "restarts"), [("maintenance", True), ("establishment", False)], ids=["next-season", "catching-up"]
+)
+def test_only_a_run_that_begins_its_next_season_takes_a_perennial_back(
+    client: TestClient, db: Any, run_phase: str, restarts: bool
+) -> None:
+    """REQ-003: the season restart is the one change that may lead back. A run merely behind its plant is none."""
+    species, name = "Monstera deliciosa", f"run-o-{run_phase}"
+    done, growing = (_plant(client, db, species, phase, f"{run_phase}-") for phase in ("maintenance", "flowering"))
+    run = _put_run(db, name, species, run_phase, [done, growing])
+    target = _entry_key(db, species, "active_growth")
+    # What the run dialog reads to offer the restart: a terminal phase, and the entry its sequence restarts at.
+    entries = db.collection("phase_sequence_entries")
+    sequence = db.collection("phase_sequences").get(entries.get(target)["phase_sequence_key"])
+    assert sequence["cycle_restart_entry_order"] == entries.get(target)["sequence_order"]
+    assert entries.get(_entry_key(db, species, run_phase))["is_terminal"] is restarts
+    body = {"target_phase_key": target, "target_phase_name": "active_growth"}
+    response = client.post(f"{run}/transition", json=body)
+    assert response.status_code == 200, response.text
+    stays = [growing] if restarts else [done, growing]
+    assert response.json()["moved_plant_keys"] == ([done] if restarts else [])
+    assert {row["plant_key"]: row["reason"] for row in response.json()["skipped"]} == dict.fromkeys(
+        stays, "ahead_of_run"
+    )
+    assert _open_entry(db, done)["cycle_number"] == (2 if restarts else 1)
+    assert (_open_entry(db, done)["phase_key"] == target) is restarts
+    assert db.collection("planting_runs").get(name)["current_phase_key"] == target
 
 
 @pytest.mark.parametrize("module", ["seed_plant_info", "seed_plant_info_extended"])

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link as RouterLink } from 'react-router-dom';
 import Dialog from '@mui/material/Dialog';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
@@ -22,6 +23,7 @@ import RequiresConnectivity from '@/components/common/RequiresConnectivity';
 import { useApiError } from '@/hooks/useApiError';
 import { useAsyncOptions } from '@/hooks/useAsyncOptions';
 import OptionsLoadError from '@/components/common/OptionsLoadError';
+import { getOwningRunKey } from '@/api/errors';
 import { growthPhaseFromEntry } from '@/utils/phaseSequenceMapper';
 import type { GrowthPhase, PlantInstance } from '@/api/types';
 
@@ -65,6 +67,8 @@ export default function PhaseTransitionDialog({
   const [reason, setReason] = useState('manual');
   const [force, setForce] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The run that refused the last change (409 `phase.run_owned`, REQ-003 §3 1a).
+  const [owningRunKey, setOwningRunKey] = useState<string | null>(null);
   // UI-NFR-012 R-020a/R-020e: the server validates every transition (order, allowed edges, cycle restarts).
   const online = useOnlineStatus();
 
@@ -73,6 +77,7 @@ export default function PhaseTransitionDialog({
     setTargetPhaseKey('');
     setReason('manual');
     setForce(false);
+    setOwningRunKey(null);
   }, [open]);
 
   // #3013 (A-02): the target phases are the only input of this dialog. A failed load used to
@@ -120,6 +125,7 @@ export default function PhaseTransitionDialog({
     if (!targetPhaseKey) return;
     try {
       setSaving(true);
+      setOwningRunKey(null);
       const plant = await phasesApi.transitionPhase(plantKey, {
         target_phase_key: targetPhaseKey,
         reason: force ? (reason || 'correction') : reason,
@@ -128,7 +134,10 @@ export default function PhaseTransitionDialog({
       notification.success(t('pages.phases.transition'));
       onTransitioned(plant);
     } catch (err) {
-      handleError(err);
+      // Shown in the dialog, not as a toast: the way on is a link to the run.
+      const runKey = getOwningRunKey(err);
+      if (runKey) setOwningRunKey(runKey);
+      else handleError(err);
     } finally {
       setSaving(false);
     }
@@ -170,7 +179,10 @@ export default function PhaseTransitionDialog({
               disabled={phasesLoad.loading || phasesLoad.error}
               label={t('pages.phases.targetPhase')}
               value={targetPhaseKey}
-              onChange={(e) => setTargetPhaseKey(e.target.value)}
+              onChange={(e) => {
+                setTargetPhaseKey(e.target.value);
+                setOwningRunKey(null);
+              }}
               sx={{ mb: 2, mt: 1 }}
               data-testid="target-phase-select"
               helperText={t('pages.phases.targetPhaseHelper')}
@@ -194,6 +206,26 @@ export default function PhaseTransitionDialog({
                 </MenuItem>
               )}
             </TextField>
+            {owningRunKey && (
+              <Alert
+                severity="warning"
+                sx={{ mb: 2 }}
+                data-testid="phase-run-owned"
+                action={
+                  <Button
+                    component={RouterLink}
+                    to={`/durchlaeufe/planting-runs/${owningRunKey}`}
+                    color="inherit"
+                    size="small"
+                    data-testid="phase-run-owned-link"
+                  >
+                    {t('pages.phases.openRun')}
+                  </Button>
+                }
+              >
+                {t('errors.phaseRunOwned')}
+              </Alert>
+            )}
             {/* Repeated outside the menu: the choice cannot be taken back in this dialog. */}
             {isBoltingChosen && (
               <Alert severity="warning" sx={{ mb: 2 }} data-testid="premature-bolting-hint">

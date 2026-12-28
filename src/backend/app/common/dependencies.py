@@ -841,17 +841,29 @@ def get_plant_photo_service() -> PlantPhotoService:
 
 
 def get_phase_service() -> PhaseService:
-    service = PhaseService(get_lifecycle_repo(), get_plant_repo(), phase_seq_repo=get_phase_sequence_repo())
-    # REQ-006: Activate dormant tasks when a plant transitions to a new phase
-    task_service = get_task_service()
-    service.register_on_transition(task_service.activate_dormant_tasks_for_phase)
-    # REQ-003 D10 / REQ-017: when a monocarpic mother enters its terminal
-    # reproductive phase, spawn one clonal pup (new instance + descended_from
-    # edge) instead of a cycle restart. The callback is a no-op for every other
-    # transition (non-monocarpic, non-terminal, or an already-continued mother).
-    plant_service = get_plant_instance_service()
-    service.register_on_transition(plant_service.handle_monocarpic_terminal_transition)
+    service = PhaseService(
+        get_lifecycle_repo(),
+        get_plant_repo(),
+        phase_seq_repo=get_phase_sequence_repo(),
+        # REQ-003 §3 1a: a plant of an active run changes phase through its run.
+        run_repo=get_planting_run_repo(),
+    )
+    for callback in _plant_phase_callbacks():
+        service.register_on_transition(callback)
     return service
+
+
+def _plant_phase_callbacks() -> list[Callable[..., Any]]:
+    """What follows a plant's phase change, whether the plant changed alone or with its planting run."""
+    return [
+        # REQ-006: Activate dormant tasks when a plant transitions to a new phase
+        get_task_service().activate_dormant_tasks_for_phase,
+        # REQ-003 D10 / REQ-017: when a monocarpic mother enters its terminal
+        # reproductive phase, spawn one clonal pup (new instance + descended_from
+        # edge) instead of a cycle restart. The callback is a no-op for every other
+        # transition (non-monocarpic, non-terminal, or an already-continued mother).
+        get_plant_instance_service().handle_monocarpic_terminal_transition,
+    ]
 
 
 def get_source_repo() -> ArangoExternalSourceRepository:
@@ -1025,6 +1037,7 @@ def get_planting_run_service() -> PlantingRunService:
         # REQ-053 WP 3.2 — the layout of a run on a bed, planned slots at create-plants, quick planting.
         reservations=get_planting_reservation_service(),
         reservation_repo=get_planting_reservation_repo(),
+        plant_phase_callbacks=_plant_phase_callbacks,
     )
 
 

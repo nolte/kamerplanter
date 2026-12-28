@@ -399,7 +399,7 @@ def transition_run(
     ctx: TenantContext = Depends(require_permission(ResourceType.PLANTING_RUN, Action.UPDATE)),
     service: PlantingRunService = Depends(get_planting_run_service),
 ):
-    """Transition all plants of a planting run to a target phase."""
+    """Move a planting run and its plants to a target phase; `skipped` names the plants that stayed."""
     result = service.transition(key, body.target_phase_key, body.target_phase_name, tenant_key=ctx.tenant_key)
     return RunTransitionResponse(**result)
 

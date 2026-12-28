@@ -1038,6 +1038,7 @@ export default function PlantingRunDetailPage() {
         <BatchPhaseTransitionDialog
           open={batchTransitionOpen}
           runKey={key}
+          currentPhaseKey={run.current_phase_key}
           entries={entries}
           plants={plants}
           onClose={() => setBatchTransitionOpen(false)}

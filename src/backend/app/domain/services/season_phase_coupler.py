@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 import structlog
 
 from app.common.enums import CycleType, TransitionTrigger
-from app.common.exceptions import PhaseTransitionError
+from app.common.exceptions import NotFoundError, PhaseTransitionError
 from app.common.log_privacy import loggable_error
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
 
@@ -118,12 +118,17 @@ class SeasonPhaseCoupler:
             # jump forward into dormancy or backward on a restart regardless of an
             # explicit transition rule; the restart is still recorded as a cycle restart.
             self._phase_service.transition_phase(
-                plant.key, target_phase_key, reason=reason, force=True, trigger=TransitionTrigger.AUTO
+                plant.key,
+                target_phase_key,
+                reason=reason,
+                tenant_key=plant.tenant_key,
+                force=True,
+                trigger=TransitionTrigger.AUTO,
             )
             logger.info("season_phase_coupled", plant_key=plant.key, to_phase=target_phase_key, reason=reason)
             return True
-        except PhaseTransitionError as exc:
-            # e.g. "Already in phase" on a same-order target — season coupling is
+        except (PhaseTransitionError, NotFoundError) as exc:
+            # e.g. "Already in phase" on a same-order target, or a plant deleted meanwhile — season coupling is
             # best-effort and must never abort the site evaluation.
             logger.info("season_phase_couple_skipped", plant_key=plant.key, reason=reason, detail=loggable_error(exc))
             return False

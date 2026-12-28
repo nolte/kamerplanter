@@ -7,13 +7,15 @@ Kategorie: Wachstumslogik
 Fokus: Beides
 Technologie: Python, ArangoDB
 Status: Entwurf
-Version: 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 2.29 (#3404: automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt, §3 1a); 2.28 (#3404: Run-Membership-Guard mit Ausnahme für vorzeitiges Schossen, §3 1a); 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.29 | 2026-12-28 | **#3404 (Betreiberentscheidung 2026-12-28, zweite):** Automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt; der in v2.28 offene Punkt ist damit entschieden (§3 1a). Ein Durchlauf holt eine vorausgeeilte Pflanze nicht zurück, er bewegt seine Pflanzen nur vorwärts (REQ-013 v2.12). Offen bleiben: das Löschen des aktuellen Verlaufseintrags einer Durchlaufpflanze und Einzelwechsel, während der Durchlauf auf `harvesting` steht. |
+| 2.28 | 2026-12-28 | **#3404 (Betreiberentscheidung 2026-12-28, Spec vor Code):** Der Run-Membership-Guard (§3 1a) bekommt eine Ausnahme: Der Wechsel auf den Eintrag „Schossen“ außerhalb des linearen Pfads (E6) bleibt an der einzelnen Pflanze möglich, auch in einem aktiven Durchlauf. Jeder andere direkte Wechsel liefert 409 `phase.run_owned`, auch mit `force`. Berichtigt: Der Guard sitzt im Service des Einzelwechsels statt in der Engine, weil die Engine auch die Pflanzen bewegt, die ihrem Durchlauf folgen (REQ-013 v2.11); `run_key`, `plant_key` und `remediation` stehen in `details[0]` des Fehlerumschlags (NFR-006); `remediation` nennt den vorhandenen Endpunkt `POST …/transition`. Damals offen, mit v2.29 entschieden: automatische Wechsel (Celery, Saison-Kopplung). |
 | 2.27 | 2026-12-27 | **#3152 / F-35 (Sprint 0008, Spec vor Code):** E6 beschreibt das vorzeitige Schossen im Phasensequenz-Modell statt als Übergangsregel der alten Wachstumsphasen: `bolting` als Eintrag **außerhalb des linearen Pfads**, je Art die Phasen, aus denen es beginnen kann (`premature_bolting_from_phases`, Phasennamen), `is_premature` allein durch den Handwechsel des Nutzers. Kein automatischer Auslöser, kein Schwellenwert. Ein Wechsel nach „Schossen“ außerhalb der Angaben wird angenommen, aber nicht markiert. Die Angabe tragen genau dreizehn Arten (Liste in E6). E5 verweist auf die Markierung nach dieser Regel. Das planmäßige Schossen zweijähriger Arten (D1, E2) ist unverändert. Quelle: `spec/analysis/agrobiology-premature-bolting-review-3152.md`. |
 | 2.26 | 2026-11-27 | **#2888 / F-20 (Review D4):** Ein Ausfall nennt seinen Erreger aus der Liste der Bodengefahren **ohne `juglone`** — Juglon ist die Allelopathie eines Walnussbaums neben oder früher auf dem Beet, kein Erreger der Pflanze (Recherche §2), und wird nur am Beet von Hand eingetragen (REQ-054 §5.2, REQ-053 §11.3a Nr. 5). Ein neuer Ausfall mit `juglone` wird abgelehnt (`422`); vor dieser Version gespeicherte Ausfälle mit `juglone` bleiben lesbar. Regeländerung gegenüber v2.24, vom Betreiber zu bestätigen (`project/features/bed-soil-hazards.md` „Offene Betreiberentscheidungen (F-20)“ O4). |
 | 2.25 | 2026-11-27 | **#2888 / F-19 (Review):** Die Vorbelegungstabelle in E5 trennt `unknown` (Vorbelegung `unknown`) von einer leeren Ursache: Ohne Ursache entsteht keine Klasse (Altdaten, „Beet räumen“); eine ausdrücklich angegebene Klasse ohne Ursache wird angenommen. So sagte es schon der Satz von v2.24; die Zeile `unknown` / leer → `unknown` widersprach ihm. Keine Regeländerung im Code. |
@@ -319,7 +321,15 @@ FOR season IN seasonal_cycles
 
 REQ-013 v2.0 etabliert den `PlantingRun` als primäre Verwaltungseinheit für die Phase. Solange eine `PlantInstance` Mitglied eines aktiven Runs ist (`run_contains`-Edge mit `detached_at = null`, Run-Status `active`), wird ihre Phase **ausschließlich** über den Run gesteuert. Direkte Phasenwechsel auf der einzelnen PlantInstance MÜSSEN technisch abgelehnt werden.
 
-**Wo der Guard sitzt:** Engine-only — die `PhaseTransitionEngine` ist die einzige Stelle, an der ein Phasenwechsel ausgeführt wird; jeder Code-Pfad (Direct-API, Batch-Endpoint, Celery-Task, interne Service-Aufrufe) läuft durch sie hindurch.
+**Ausnahme vorzeitiges Schossen (v2.28, #3404):** Der Wechsel auf den Eintrag `bolting` außerhalb des linearen Pfads (`is_off_path`, E6) der Phasensequenz der Pflanze bleibt an der einzelnen Pflanze erlaubt. Schossen betrifft einzelne Pflanzen, nie den ganzen Durchlauf; der Durchlauf kann diese Phase nicht betreten. Die geschossene Pflanze folgt ihrem Durchlauf danach nicht mehr (REQ-013 §4.3) und behält ihre Phase auch beim Detach.
+
+**`force` hebt den Guard nicht auf.** `force` übergeht die Reihenfolge der Phasen, nicht die Zuständigkeit des Durchlaufs.
+
+**Wo der Guard sitzt (v2.28):** im Service des Einzelwechsels (`PhaseService.transition_phase`), durch den REST und MCP laufen, vor dem Aufruf der `PhaseTransitionEngine`. Die Engine selbst prüft ihn nicht: Sie führt auch den Wechsel der Pflanzen aus, die ihrem Durchlauf folgen (REQ-013 §4.3).
+
+**Automatische Wechsel sind erlaubt (v2.29, #3404):** Zeit-, Tageslängen-, Vernalisations- und Dormanz-Auslöser sowie die Saison-Kopplung (REQ-047) bewegen einzelne Pflanzen, auch die eines aktiven Durchlaufs. Der Guard sperrt nur den direkten Wechsel durch Nutzende oder einen Agenten. Ein automatischer Wechsel folgt der Entwicklung der Pflanze; gesperrt blieben alle Pflanzen eines Durchlaufs stehen, denn der Durchlauf selbst wechselt nicht automatisch. Eine so vorausgeeilte Pflanze bleibt auf ihrer Phase, bis der Durchlauf sie einholt: Der Phasenwechsel des Durchlaufs bewegt Pflanzen nur vorwärts (REQ-013 §4.3).
+
+**Offen (v2.29):** (1) Das Löschen des aktuellen Verlaufseintrags ändert ebenfalls die Phase und ist nicht gesperrt; es ist heute der einzige Weg, ein irrtümlich eingetragenes Schossen einer Durchlaufpflanze zurückzunehmen. (2) Steht der Durchlauf auf `harvesting`, sind Einzelwechsel erlaubt (Tabelle unten), obwohl der Durchlauf seine Pflanzen auch dann noch bewegt.
 
 **Verhalten bei Verstoß:**
 
@@ -329,10 +339,17 @@ Content-Type: application/json
 
 {
   "error_code": "phase.run_owned",
-  "message": "Phase wird vom PlantingRun verwaltet.",
-  "run_key": "tomaten-hochbeet-a-2025",
-  "plant_key": "HOCHBEETA_TOM_05",
-  "remediation": "PUT /api/v1/t/{tenant_slug}/planting-runs/{run_key}/phase"
+  "message": "The phase of this plant is managed by its planting run.",
+  "details": [
+    {
+      "field": "plant_key",
+      "code": "phase.run_owned",
+      "reason": "The phase of this plant is managed by its planting run.",
+      "run_key": "tomaten-hochbeet-a-2025",
+      "plant_key": "HOCHBEETA_TOM_05",
+      "remediation": "POST /api/v1/t/{tenant_slug}/planting-runs/tomaten-hochbeet-a-2025/transition"
+    }
+  ]
 }
 ```
 
@@ -362,6 +379,7 @@ Das Query liefert maximal ein Run-Dokument zurück (Invariante REQ-013 §1: „P
 | Plant hat `run_contains`-Edge, aber `detached_at != null` | erlaubt (detached → standalone) |
 | Plant hat aktive Edge, Run hat aber `status != 'active'` (`completed`, `cancelled`, `harvesting`) | erlaubt (Run-Lifecycle abgeschlossen) |
 | Plant hat aktive Edge UND Run ist aktiv | **abgelehnt mit HTTP 409** |
+| wie zuvor, Ziel ist der Eintrag „Schossen“ außerhalb des linearen Pfads der eigenen Sequenz (E6) | erlaubt (v2.28) |
 | Phasenwechsel zielt auf den Run selbst (`entity_type='run'`) | erlaubt (Run-Phase ist immer erlaubt) |
 
 **Batch-Phasenwechsel (All-or-Nothing):**
@@ -404,9 +422,9 @@ class PhaseTransitionEngine(BaseModel):
     ein plant_instances-Key sein. Bei Runs wird die Phase fuer alle Pflanzen
     im Run gesetzt; bei standalone Plants nur fuer die einzelne Pflanze.
 
-    Run-Membership-Guard (W-003): Vor jedem Transition-Aufruf MUSS
-    assert_transition_allowed() aufgerufen werden, das Run-gebundene
-    PlantInstances mit RunMembershipConflictError abweist.
+    Run-Membership-Guard (W-003): prueft der Service des Einzelwechsels vor
+    dem Aufruf der Engine (v2.28, siehe 1a). assert_transition_allowed()
+    unten beschreibt die Regel, nicht den Ort.
     """
 
     entity_id: str         # planting_runs/{key} oder plant_instances/{key}
@@ -423,9 +441,9 @@ class PhaseTransitionEngine(BaseModel):
     def assert_transition_allowed(self, plant_repo) -> None:
         """W-003 Guard: Verbietet direkte Phasenwechsel auf Run-Mitgliedern.
 
-        Wird VOR jedem Phasenwechsel aufgerufen — sowohl bei Auto-Transition
-        (Celery-Task) als auch bei manuellem API-Call (PUT /phase) und im
-        Batch-Endpoint.
+        Wird VOR jedem manuellen Phasenwechsel (REST, MCP) und im
+        Batch-Endpoint aufgerufen; automatische Wechsel sind erlaubt, siehe 1a.
+        Ausgenommen ist der Wechsel auf das vorzeitige Schossen (E6).
 
         Raises:
             RunMembershipConflictError: Wenn entity_type='plant' und die
@@ -443,8 +461,8 @@ class PhaseTransitionEngine(BaseModel):
                 run_key=active_run.key,
                 plant_key=self.entity_id,
                 remediation=(
-                    f"PUT /api/v1/t/{{tenant_slug}}/planting-runs/"
-                    f"{active_run.key}/phase"
+                    f"POST /api/v1/t/{{tenant_slug}}/planting-runs/"
+                    f"{active_run.key}/transition"
                 ),
             )
 
@@ -1923,7 +1941,8 @@ Seneszenz, Tod und Abbruch. E5 ergänzt zwei Felder am `PlantInstance` (REQ-013)
 
 Manche Arten schossen unter Langtag, Kälte, Hitze oder Trockenheit, bevor sie es sollen. Das ist unerwünscht und
 beendet das Erntefenster (Ende der Marktreife, bei Blattgemüse Blattbitterkeit). Kamerplanter hält das Ereignis
-fest, **erkennt es aber nicht selbst**.
+fest, **erkennt es aber nicht selbst**. Es wird je Pflanze eingetragen, auch bei einer Pflanze eines aktiven
+Durchlaufs (Ausnahme vom Run-Membership-Guard, §3 1a).
 
 **Phase.** `bolting` („Schossen“ / „Bolting“) ist eine Systemphase. Als vorzeitiges Schossen ist sie ein Eintrag der
 Phasensequenz **außerhalb des linearen Pfads** (`is_off_path: true` am Sequenz-Eintrag):
@@ -2096,12 +2115,14 @@ Zustandslose Berechnungsendpunkte (VPD, GDD, Photoperiode) sind öffentlich zug�
 - [ ] **Autoflower-LST-Erlaubt:** LST-Methoden bei Autoflower ohne Einschränkung erlaubt
 <!-- /Quelle: G-009 -->
 <!-- Quelle: Widerspruchsanalyse W-003 -->
-- [ ] **Run-Membership-Guard (Single):** Direkter Phasenwechsel auf einer `PlantInstance`, die Mitglied eines aktiven `PlantingRun` ist (`run_contains.detached_at = null`, `run.status = 'active'`), liefert HTTP 409 mit `error_code='phase.run_owned'` und enthält `run_key`, `plant_key` und `remediation` im Body.
+- [ ] **Run-Membership-Guard (Single):** Direkter Phasenwechsel auf einer `PlantInstance`, die Mitglied eines aktiven `PlantingRun` ist (`run_contains.detached_at = null`, `run.status = 'active'`), liefert HTTP 409 mit `error_code='phase.run_owned'` und enthält `run_key`, `plant_key` und `remediation` in `details[0]`, auch mit `force`.
+- [ ] **Ausnahme Schossen (v2.28):** Der Wechsel derselben Pflanze auf den Eintrag „Schossen“ außerhalb des linearen Pfads ihrer Sequenz (E6) gelingt; der Durchlauf und die übrigen Pflanzen ändern sich nicht.
+- [ ] **Automatischer Wechsel (v2.29):** Ein automatischer Wechsel bewegt auch die Pflanze eines aktiven Durchlaufs; der nächste Phasenwechsel des Durchlaufs setzt sie nicht zurück (REQ-013 §4.3).
 - [ ] **Standalone-Phasenwechsel:** Direkter Phasenwechsel auf einer PlantInstance ohne aktive `run_contains`-Edge oder mit `detached_at != null` funktioniert regulär.
 - [ ] **Detach-Recovery:** Nach `detach`-Operation (REQ-013 §3) ist der direkte Phasenwechsel auf der nun-standalone Pflanze wieder erlaubt.
 - [ ] **Inactive-Run-Phasenwechsel:** Wenn der zugehörige Run `status` in `{completed, cancelled, harvesting}` hat, ist der direkte Phasenwechsel auf der PlantInstance erlaubt (Run-Lifecycle abgeschlossen).
 - [ ] **Batch All-or-Nothing:** Der Batch-Phasenwechsel-Endpoint lehnt den gesamten Batch mit HTTP 409 `error_code='phase.batch_run_owned'` ab, sobald mindestens eine Pflanze in der Liste Mitglied eines aktiven Runs ist. Response enthält Liste aller `conflicts` mit `plant_key` und `run_key`. Keine Pflanze des Batches wird transitioniert.
-- [ ] **Engine-only Guard:** `PhaseTransitionEngine.assert_transition_allowed()` ist die einzige Stelle mit Run-Membership-Check — der API-Layer wirft den Guard nicht direkt, sondern lässt `RunMembershipConflictError` bis zum Exception-Handler durchpropagieren.
+- [ ] **Eine Stelle für den Guard:** Der Service des Einzelwechsels ist die einzige Stelle mit Run-Membership-Check — der API-Layer prüft nicht selbst, sondern lässt den Konflikt bis zum Exception-Handler durchlaufen.
 <!-- /Quelle: Widerspruchsanalyse W-003 -->
 
 ### Testszenarien:
