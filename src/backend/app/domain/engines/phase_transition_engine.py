@@ -206,13 +206,20 @@ class PhaseTransitionEngine:
     def move_with_run(self, plant: PlantInstance, target_phase_key: str, *, reason: str, at: datetime) -> PlantInstance:
         """Move a member plant to the phase its planting run enters at ``at`` (REQ-013 §1.1).
 
-        The run decides, so the order of the phases is not checked: a plant ahead of its run comes back to it. The
-        caller chooses the phase from the sequence of the plant's own species and leaves a bolted plant out.
+        The caller chooses the phase from the sequence of the plant's own species and leaves out a plant that bolted
+        or already stands further along: only the caller knows the position in that sequence, so it is not checked here.
         """
         target_phase = self._resolver.resolve(target_phase_key)
         if target_phase is None:
             raise PhaseTransitionError(f"Target phase '{target_phase_key}' not found")
         return self._enter(plant, target_phase, reason, at=at)
+
+    def is_cycle_restart(self, plant: PlantInstance, target_phase_key: str) -> bool:
+        """Whether the plant would begin its next season with the phase, the one change that may lead back (REQ-003)."""
+        target_phase = self._resolver.resolve(target_phase_key)
+        if target_phase is None or not plant.current_phase_key:
+            return False
+        return self._is_perennial_cycle_restart(plant, plant.current_phase_key, target_phase.sequence_order)
 
     def _enter(self, plant: PlantInstance, target_phase: ResolvedPhase, reason: str, *, at: datetime) -> PlantInstance:
         """Close the plant's open history entries, open one for ``target_phase`` and store the plant.

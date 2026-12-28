@@ -498,7 +498,7 @@ class RunTransitionSkippedPlant(BaseModel):
     model_config = ConfigDict(json_schema_extra={"example": {"plant_key": "4711", "reason": "bolted"}})
 
     plant_key: str
-    reason: Literal["bolted", "phase_not_in_sequence"]
+    reason: Literal["bolted", "phase_not_in_sequence", "ahead_of_run"]
 
 
 class RunTransitionResponse(BaseModel):

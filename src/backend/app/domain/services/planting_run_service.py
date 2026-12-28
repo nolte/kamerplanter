@@ -63,6 +63,7 @@ RUN_TRANSITION_REASON = "run_transition"
 #: Why a member plant did not move with its run (REQ-013 §4.3, ``skipped[].reason``).
 SKIPPED_BOLTED = "bolted"
 SKIPPED_NO_SUCH_PHASE = "phase_not_in_sequence"
+SKIPPED_AHEAD = "ahead_of_run"
 
 
 class PlantingRunService:
@@ -1588,9 +1589,9 @@ class PlantingRunService:
     ) -> dict:
         """Run-level phase transition: the run and its plants enter the phase together (REQ-013 §4.3).
 
-        Every attached plant moves, each to the phase of that name in the sequence of its own species. A plant that
-        bolted prematurely stays (REQ-003 E6), and so does one whose species has no such phase; both are named in
-        ``skipped``. The caller cannot exclude a plant.
+        Every attached plant moves forward, each to the phase of that name in the sequence of its own species. A plant
+        that bolted prematurely stays (REQ-003 E6), and so does one that already stands further along or whose species
+        has no such phase; all are named in ``skipped``. The caller cannot exclude a plant.
 
         The plants are written before the run: after a failure in between the run still stands on its old phase, and
         repeating the request moves the plants that are left.
@@ -1601,7 +1602,7 @@ class PlantingRunService:
         target = self._require_phase_of_the_run(run_key, target_phase_key, tenant_key=run.tenant_key)
 
         now = datetime.now(UTC)
-        moved, skipped = self._move_plants_with_run(run_key, target, at=now, tenant_key=tenant_key)
+        moved, skipped = self._move_plants_with_run(run_key, run, target, at=now, tenant_key=tenant_key)
         previous_phase = run.current_phase_key
 
         # Close open phase history on the run
@@ -1640,18 +1641,29 @@ class PlantingRunService:
         }
 
     def _move_plants_with_run(
-        self, run_key: PlantingRunKey, target: ResolvedPhase | None, *, at: datetime, tenant_key: str
+        self,
+        run_key: PlantingRunKey,
+        run: PlantingRun,
+        target: ResolvedPhase | None,
+        *,
+        at: datetime,
+        tenant_key: str,
     ) -> tuple[list[PlantID], list[dict[str, str]]]:
-        """Move the run's standing plants to ``target``; the keys that moved, and the ones left with the reason.
+        """Move the run's standing plants forward to ``target``; the keys that moved, and the ones left with the reason.
 
-        A plant that already stands on the phase keeps its open history entry and is in neither list.
+        A plant that already stands on the phase keeps its history and is in neither list. One that stands further along
+        the path of its own species stays, because a phase does not change backwards (REQ-003). The exception REQ-003
+        makes for a perennial holds here too: when the run itself goes back, a plant that begins its next season with
+        the phase follows it.
         """
         moved: list[PlantID] = []
         skipped: list[dict[str, str]] = []
         if self._phase_repo is None or target is None:
             return moved, skipped
         engine = PhaseTransitionEngine(self._phase_repo, self._plant_repo, phase_seq_repo=self._phase_seq_repo)
-        phase_of_species: dict[str, str | None] = {}
+        run_phase = self._resolve_phase(run.current_phase_key)
+        run_goes_back = run_phase is not None and run_phase.sequence_order > target.sequence_order
+        path_of_species: dict[str, list[tuple[str, str]]] = {}
         for row in self._repo.get_run_plants(run_key, include_detached=False):
             plant = self._owned_plant_of_row(row, tenant_key)
             if plant is None or plant.key is None or plant.removed_on is not None:
@@ -1660,29 +1672,45 @@ class PlantingRunService:
             if own_phase is not None and own_phase.is_off_path:
                 skipped.append({"plant_key": plant.key, "reason": SKIPPED_BOLTED})
                 continue
-            if plant.species_key not in phase_of_species:
-                phase_of_species[plant.species_key] = self._phase_of_species(
-                    plant.species_key, target, tenant_key=tenant_key
-                )
-            phase_key = phase_of_species[plant.species_key]
-            if phase_key is None:
+            if plant.species_key not in path_of_species:
+                path_of_species[plant.species_key] = self._path_of_species(plant.species_key, tenant_key=tenant_key)
+            path = path_of_species[plant.species_key]
+            target_position = self._position_on_path(path, target)
+            if target_position is None:
                 skipped.append({"plant_key": plant.key, "reason": SKIPPED_NO_SUCH_PHASE})
                 continue
-            history = self._phase_repo.get_phase_history(plant.key)
-            if plant.current_phase_key == phase_key and any(entry.exited_at is None for entry in history):
+            phase_key = path[target_position][0]
+            # A plant without a phase, or on one its species does not know, is not further along: it moves.
+            position = self._position_on_path(path, own_phase) if own_phase is not None else None
+            if position == target_position:
+                continue
+            if (
+                position is not None
+                and position > target_position
+                and not (run_goes_back and engine.is_cycle_restart(plant, phase_key))
+            ):
+                skipped.append({"plant_key": plant.key, "reason": SKIPPED_AHEAD})
                 continue
             engine.move_with_run(plant, phase_key, reason=RUN_TRANSITION_REASON, at=at)
             moved.append(plant.key)
         return moved, skipped
 
-    def _phase_of_species(self, species_key: str, target: ResolvedPhase, *, tenant_key: str) -> str | None:
-        """The key ``target`` has for a species: the phase itself, else the one of the same name; ``None`` if neither.
+    @staticmethod
+    def _position_on_path(path: list[tuple[str, str]], phase: ResolvedPhase) -> int | None:
+        """Where ``phase`` stands on ``path``: the phase itself, else the one of the same name; ``None`` if neither."""
+        keys = [key for key, _name in path]
+        if phase.key in keys:
+            return keys.index(phase.key)
+        return next((index for index, (_key, name) in enumerate(path) if name == phase.name), None)
+
+    def _path_of_species(self, species_key: str, *, tenant_key: str) -> list[tuple[str, str]]:
+        """Key and name of the phases a species runs through, in order; empty when it has none the tenant may read.
 
         The phase sequence is authoritative and the lifecycle the fallback, as in :meth:`_resolve_initial_phase`.
         """
         # A legacy plant may name a species the tenant cannot read; its phases are not followed.
         if not self._species_is_readable(species_key, tenant_key):
-            return None
+            return []
         phases: list[tuple[str, str]] = []
         sequence = self._phase_seq_repo.get_sequence_by_species(species_key) if self._phase_seq_repo else None
         if self._phase_seq_repo and sequence:
@@ -1694,9 +1722,7 @@ class PlantingRunService:
             if lifecycle:
                 growth_phases = self._phase_repo.get_phases_by_lifecycle(lifecycle.key or "")
                 phases = [(gp.key or "", gp.name) for gp in sorted(growth_phases, key=lambda gp: gp.sequence_order)]
-        if any(key == target.key for key, _name in phases):
-            return target.key
-        return next((key for key, name in phases if key and name == target.name), None)
+        return [(key, name) for key, name in phases if key]
 
     def batch_remove(
         self,

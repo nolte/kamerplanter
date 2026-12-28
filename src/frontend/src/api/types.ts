@@ -2021,7 +2021,7 @@ export interface RunTransitionResponse {
   transitioned_at: string;
   moved_plant_keys: string[];
   /** The plants that stayed on their phase; absent on a server older than REQ-013 v2.11. */
-  skipped?: { plant_key: string; reason: 'bolted' | 'phase_not_in_sequence' }[];
+  skipped?: { plant_key: string; reason: 'bolted' | 'phase_not_in_sequence' | 'ahead_of_run' }[];
 }
 
 export interface BatchRemoveRequest {

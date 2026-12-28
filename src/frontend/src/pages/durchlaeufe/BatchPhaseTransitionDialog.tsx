@@ -29,6 +29,9 @@ import type {
   RunTransitionResponse,
 } from '@/api/types';
 
+/** How many plants the toast names before it says „…“. */
+const MAX_NAMED_PLANTS = 5;
+
 interface PhaseOption {
   phase: GrowthPhase;
   isOffPath: boolean;
@@ -125,12 +128,22 @@ export default function BatchPhaseTransitionDialog({
         target_phase_name: selectedPhase.name,
       });
       // The run always reaches the phase, so the message names it. A plant that stays because it bolted was
-      // announced above; one whose species has no such phase is known only to the server.
+      // announced above; one that is already further along, or whose species has no such phase, is known only to the
+      // server, which compares within the sequence of the plant's own species (REQ-013 §4.3).
       notification.success(
         t('pages.plantingRuns.runTransitionSuccess', {
           phase: result.new_phase_name || selectedPhase.display_name || selectedPhase.name,
         }),
       );
+      const ahead = (result.skipped ?? []).filter((s) => s.reason === 'ahead_of_run').map((s) => s.plant_key);
+      if (ahead.length > 0) {
+        const names = ahead.slice(0, MAX_NAMED_PLANTS).map((key) => {
+          const plant = plants.find((p) => p.key === key);
+          return plant?.plant_name || plant?.instance_id || key;
+        });
+        if (ahead.length > names.length) names.push('…');
+        notification.info(t('pages.plantingRuns.runTransitionAhead', { count: ahead.length, names: names.join(', ') }));
+      }
       const withoutPhase = (result.skipped ?? []).filter((s) => s.reason === 'phase_not_in_sequence').length;
       if (withoutPhase > 0) {
         notification.warning(t('pages.plantingRuns.runTransitionWithoutPhase', { count: withoutPhase }));

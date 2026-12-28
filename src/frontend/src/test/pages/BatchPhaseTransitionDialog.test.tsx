@@ -141,6 +141,37 @@ describe('BatchPhaseTransitionDialog — the run is the source of the current ph
     expect(await targets(user)).toEqual(['entry-seedling', 'entry-vegetative', 'entry-ripening']);
   });
 
+  it.each([
+    [1, ['Row 1']],
+    [2, ['Row 1', 'P-2']],
+    [6, ['Row 1', 'P-2', 'P-3', 'P-4', 'P-5', '…']],
+  ])('names the %i plants that stay because they are further along', async (count, names) => {
+    serveSequence();
+    const plants = Array.from({ length: count }, (_, i) =>
+      plant(`p-${i + 1}`, 'ripening', i === 0 ? { plant_name: 'Row 1' } : {}),
+    );
+    server.use(
+      http.post('*/planting-runs/run-1/transition', () =>
+        HttpResponse.json({
+          run_key: 'run-1',
+          previous_phase: 'entry-seedling',
+          new_phase: 'entry-vegetative',
+          new_phase_name: 'vegetative',
+          transitioned_at: '2026-06-01T00:00:00Z',
+          moved_plant_keys: [],
+          skipped: plants.map((p) => ({ plant_key: p.key, reason: 'ahead_of_run' })),
+        }),
+      ),
+    );
+    const user = renderDialog(plants, 'entry-seedling');
+    await targets(user);
+    await user.click(screen.getAllByRole('option')[0]);
+    await user.click(screen.getByTestId('batch-transition-confirm'));
+    expect(
+      await screen.findByText(i18n.t('pages.plantingRuns.runTransitionAhead', { count, names: names.join(', ') })),
+    ).toBeInTheDocument();
+  });
+
   it('names the plants whose species has no such phase', async () => {
     serveSequence();
     server.use(
