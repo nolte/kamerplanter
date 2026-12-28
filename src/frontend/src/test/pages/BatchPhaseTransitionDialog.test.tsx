@@ -30,7 +30,12 @@ function serveSequence() {
       // The off-path entry comes first here, so a mere position in the list cannot hide it.
       HttpResponse.json({
         key: 'seq-1',
-        entries: [entry('bolting', 0, true), entry('vegetative', 1), entry('ripening', 2)],
+        entries: [
+          entry('bolting', 0, true),
+          entry('seedling', 1),
+          entry('vegetative', 2),
+          entry('ripening', 3),
+        ],
       }),
     ),
   );
@@ -55,11 +60,12 @@ function plant(key: string, currentPhase: string, overrides: Partial<PlantInRun>
   };
 }
 
-function renderDialog(plants: PlantInRun[]) {
+function renderDialog(plants: PlantInRun[], currentPhaseKey: string | null = 'entry-vegetative') {
   renderWithProviders(
     <BatchPhaseTransitionDialog
       open
       runKey="run-1"
+      currentPhaseKey={currentPhaseKey}
       entries={[{ key: 'en-1', species_key: 'lactuca' } as PlantingRunEntry]}
       plants={plants}
       onClose={vi.fn()}
@@ -80,9 +86,12 @@ describe('BatchPhaseTransitionDialog — off-path bolting (REQ-003 E6)', () => {
     expect(await targets(renderDialog([plant('p-1', 'vegetative')]))).toEqual(['entry-ripening']);
   });
 
-  it('follows the plants still on the path when others have bolted', async () => {
+  it('offers the next phases of the run when plants have bolted, and says that they stay', async () => {
     serveSequence();
     const user = renderDialog([plant('p-1', 'bolting'), plant('p-2', 'bolting'), plant('p-3', 'vegetative')]);
+    expect(await screen.findByTestId('batch-bolted-stay-hint')).toHaveTextContent(
+      i18n.t('pages.plantingRuns.runBoltedStay', { count: 2 }),
+    );
     expect(await targets(user)).toEqual(['entry-ripening']);
   });
 
@@ -115,6 +124,51 @@ describe('BatchPhaseTransitionDialog — off-path bolting (REQ-003 E6)', () => {
   });
 });
 
+describe('BatchPhaseTransitionDialog — the run is the source of the current phase (#3404)', () => {
+  it.each([
+    ['ahead of', 'ripening', 'entry-seedling', ['entry-vegetative', 'entry-ripening']],
+    ['behind', 'seedling', 'entry-vegetative', ['entry-ripening']],
+  ])('follows the run when its plants stand %s it', async (_case, plantPhase, runPhase, expected) => {
+    serveSequence();
+    const user = renderDialog([plant('p-1', plantPhase), plant('p-2', plantPhase)], runPhase);
+    expect(await targets(user)).toEqual(expected);
+    expect(screen.queryByTestId('batch-bolted-stay-hint')).toBeNull();
+  });
+
+  it.each([null, 'gp-legacy'])('offers every phase to a run standing on %s', async (runPhase) => {
+    serveSequence();
+    const user = renderDialog([plant('p-1', 'vegetative')], runPhase);
+    expect(await targets(user)).toEqual(['entry-seedling', 'entry-vegetative', 'entry-ripening']);
+  });
+
+  it('names the plants whose species has no such phase', async () => {
+    serveSequence();
+    server.use(
+      http.post('*/planting-runs/run-1/transition', () =>
+        HttpResponse.json({
+          run_key: 'run-1',
+          previous_phase: 'entry-vegetative',
+          new_phase: 'entry-ripening',
+          new_phase_name: 'ripening',
+          transitioned_at: '2026-06-01T00:00:00Z',
+          moved_plant_keys: ['p-1'],
+          skipped: [
+            { plant_key: 'p-2', reason: 'phase_not_in_sequence' },
+            { plant_key: 'p-3', reason: 'bolted' },
+          ],
+        }),
+      ),
+    );
+    const user = renderDialog([plant('p-1', 'vegetative'), plant('p-2', 'establishment'), plant('p-3', 'bolting')]);
+    await targets(user);
+    await user.click(screen.getByRole('option'));
+    await user.click(screen.getByTestId('batch-transition-confirm'));
+    expect(
+      await screen.findByText(i18n.t('pages.plantingRuns.runTransitionWithoutPhase', { count: 1 })),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('BatchPhaseTransitionDialog — source of the phases', () => {
   it('shows a failed sequence read with a retry and never the legacy phases', async () => {
     const legacy = vi.fn();
@@ -136,7 +190,7 @@ describe('BatchPhaseTransitionDialog — source of the phases', () => {
 
   it('falls back to the legacy phases when the species has no sequence', async () => {
     // Default handlers: no sequence, growth phases vegetative and flowering.
-    expect(await targets(renderDialog([plant('p-1', 'vegetative')]))).toEqual(['gp-flower']);
+    expect(await targets(renderDialog([plant('p-1', 'vegetative')], 'gp-veg'))).toEqual(['gp-flower']);
   });
 
   it('shows a failed legacy read as a failure', async () => {

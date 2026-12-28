@@ -238,6 +238,7 @@ describe('connectivity-locked actions (UI-NFR-012 R-020a–R-020e)', () => {
       <BatchPhaseTransitionDialog
         open
         runKey="run-1"
+        currentPhaseKey="gp-veg"
         entries={[{ key: 'en-1', species_key: 'sp-1' }] as never}
         plants={[]}
         onClose={vi.fn()}

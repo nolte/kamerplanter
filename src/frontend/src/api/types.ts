@@ -215,6 +215,8 @@ export interface ApiErrorDetail {
    * other error.
    */
   purpose?: string | null;
+  /** The planting run that owns the plant's phase; set on the `phase.run_owned` detail of a 409 (REQ-003 §3 1a). */
+  run_key?: string;
 }
 
 // Botanical Families
@@ -2017,6 +2019,9 @@ export interface RunTransitionResponse {
   new_phase: string;
   new_phase_name: string;
   transitioned_at: string;
+  moved_plant_keys: string[];
+  /** The plants that stayed on their phase; absent on a server older than REQ-013 v2.11. */
+  skipped?: { plant_key: string; reason: 'bolted' | 'phase_not_in_sequence' }[];
 }
 
 export interface BatchRemoveRequest {

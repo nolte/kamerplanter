@@ -2520,6 +2520,7 @@
       "noTargetPhases": "Für diese Pflanze sind keine Phasen hinterlegt. Lege zuerst eine Phasenfolge für die Art an.",
       "prematureBolting": "Schossen (vorzeitig)",
       "prematureBoltingHint": "Das Erntefenster ist damit beendet: Aus dieser Phase führt kein weiterer Phasenwechsel heraus.",
+      "openRun": "Zum Durchlauf",
       "noTransitionFromBolting": "Die Pflanze ist geschossen, ihr Erntefenster ist beendet. Aus dieser Phase führt kein weiterer Phasenwechsel heraus. Über „Pflanze entfernen“ schließt du sie ab."
     },
     "lifecycle": {
@@ -2727,6 +2728,10 @@
       "currentPhase": "Aktuelle Phase",
       "runTransition": "Phasenwechsel",
       "runBoltedHint": "Alle Pflanzen dieses Durchlaufs sind vorzeitig geschossen, ihr Erntefenster ist beendet. Aus dieser Phase führt kein weiterer Phasenwechsel heraus.",
+      "runBoltedStay_one": "{{count}} Pflanze ist vorzeitig geschossen und bleibt auf ihrer Phase.",
+      "runBoltedStay_other": "{{count}} Pflanzen sind vorzeitig geschossen und bleiben auf ihrer Phase.",
+      "runTransitionWithoutPhase_one": "{{count}} Pflanze blieb auf ihrer Phase: Die Art kennt keine Phase dieses Namens.",
+      "runTransitionWithoutPhase_other": "{{count}} Pflanzen blieben auf ihrer Phase: Die Art kennt keine Phase dieses Namens.",
       "runTransitionConfirm": "Den ganzen Durchlauf in Phase \"{{phase}}\" überführen? Er führt derzeit {{count}} Pflanzen — sie wechseln gemeinsam.",
       "runTransitionSuccess": "Durchlauf ist jetzt in Phase \"{{phase}}\".",
       "mixedCultureWarning": "Mischkultur erkannt. Es werden nur kompatible Pflanzen überführt.",

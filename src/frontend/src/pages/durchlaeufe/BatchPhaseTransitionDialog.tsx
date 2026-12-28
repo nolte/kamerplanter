@@ -37,6 +37,8 @@ interface PhaseOption {
 interface Props {
   open: boolean;
   runKey: string;
+  /** Key of the phase the run stands on; the targets are the phases after it (REQ-013 §4.3). */
+  currentPhaseKey: string | null;
   entries: PlantingRunEntry[];
   plants: PlantInRun[];
   onClose: () => void;
@@ -46,6 +48,7 @@ interface Props {
 export default function BatchPhaseTransitionDialog({
   open,
   runKey,
+  currentPhaseKey,
   entries,
   plants,
   onClose,
@@ -88,9 +91,9 @@ export default function BatchPhaseTransitionDialog({
   }, [speciesKeys]);
   const phasesLoad = useAsyncOptions(loadPhases, { enabled: open });
 
-  // The run moves its plants together: the targets follow the phase most of them stand in. A plant
-  // that bolted prematurely left the path on its own and does not count (REQ-003 E6).
-  const { phases, isBolted, movingCount } = useMemo(() => {
+  // The run owns the phase, so the targets follow the run and never its plants. The plants only say who has
+  // bolted: such a plant left the path on its own and stays where it is (REQ-003 E6).
+  const { phases, isBolted, movingCount, boltedCount } = useMemo(() => {
     const offPathNames = new Set(phasesLoad.options.filter((o) => o.isOffPath).map((o) => o.phase.name));
     const linear = phasesLoad.options
       .filter((o) => !o.isOffPath)
@@ -101,19 +104,15 @@ export default function BatchPhaseTransitionDialog({
 
     const standing = plants.filter((p) => !p.detached_at && !p.removed_on);
     const moving = standing.filter((p) => !isOff(p));
-    const counts = new Map<string, number>();
-    for (const p of moving) counts.set(p.current_phase, (counts.get(p.current_phase) ?? 0) + 1);
-    let dominant = '';
-    for (const [phase, count] of counts) {
-      if (count > (counts.get(dominant) ?? 0)) dominant = phase;
-    }
-    const currentIdx = linear.findIndex((p) => p.name === dominant);
+    // A run without a phase, or on one outside this sequence, can enter any phase of it.
+    const currentIdx = linear.findIndex((p) => p.key === currentPhaseKey);
     return {
       phases: linear.slice(currentIdx + 1),
       isBolted: standing.length > 0 && moving.length === 0,
       movingCount: moving.length,
+      boltedCount: standing.length - moving.length,
     };
-  }, [phasesLoad.options, plants]);
+  }, [phasesLoad.options, plants, currentPhaseKey]);
 
   const selectedPhase = phases.find((p) => p.key === targetPhaseKey);
 
@@ -125,15 +124,17 @@ export default function BatchPhaseTransitionDialog({
         target_phase_key: targetPhaseKey,
         target_phase_name: selectedPhase.name,
       });
-      // #1334 — no counts here, and none are missing: REQ-013 v2.0 puts the phase
-      // on the run, so every plant in it moves together and nothing can be
-      // skipped or fail individually. The message names the phase the run is now
-      // in, which is the whole of what happened.
+      // The run always reaches the phase, so the message names it. A plant that stays because it bolted was
+      // announced above; one whose species has no such phase is known only to the server.
       notification.success(
         t('pages.plantingRuns.runTransitionSuccess', {
           phase: result.new_phase_name || selectedPhase.display_name || selectedPhase.name,
         }),
       );
+      const withoutPhase = (result.skipped ?? []).filter((s) => s.reason === 'phase_not_in_sequence').length;
+      if (withoutPhase > 0) {
+        notification.warning(t('pages.plantingRuns.runTransitionWithoutPhase', { count: withoutPhase }));
+      }
       onTransitioned(result);
     } catch (err) {
       handleError(err);
@@ -168,6 +169,11 @@ export default function BatchPhaseTransitionDialog({
             {speciesKeys.length > 1 && (
               <Alert severity="info" sx={{ mb: 2, mt: 1 }}>
                 {t('pages.plantingRuns.mixedCultureWarning')}
+              </Alert>
+            )}
+            {boltedCount > 0 && (
+              <Alert severity="info" sx={{ mb: 2, mt: 1 }} data-testid="batch-bolted-stay-hint">
+                {t('pages.plantingRuns.runBoltedStay', { count: boltedCount })}
               </Alert>
             )}
             <TextField
