@@ -1680,20 +1680,27 @@ class PlantingRunService:
                 skipped.append({"plant_key": plant.key, "reason": SKIPPED_NO_SUCH_PHASE})
                 continue
             phase_key = path[target_position][0]
-            # A plant without a phase, or on one its species does not know, is not further along: it moves.
-            position = self._position_on_path(path, own_phase) if own_phase is not None else None
-            if position == target_position:
+            if own_phase is not None and self._position_on_path(path, own_phase) == target_position:
                 continue
-            if (
-                position is not None
-                and position > target_position
-                and not (run_goes_back and engine.is_cycle_restart(plant, phase_key))
-            ):
+            begins_next_season = run_goes_back and engine.is_cycle_restart(plant, phase_key)
+            if self._is_ahead_of(path, own_phase, target) and not begins_next_season:
                 skipped.append({"plant_key": plant.key, "reason": SKIPPED_AHEAD})
                 continue
             engine.move_with_run(plant, phase_key, reason=RUN_TRANSITION_REASON, at=at)
             moved.append(plant.key)
         return moved, skipped
+
+    def _is_ahead_of(
+        self, path: list[tuple[str, str]], plant_phase: ResolvedPhase | None, run_phase: ResolvedPhase
+    ) -> bool:
+        """Whether a plant stands further along the path of its own species than its run (REQ-013 §4.3).
+
+        Without a phase of the plant, or with a phase of either that the species does not know, it is not.
+        """
+        if plant_phase is None:
+            return False
+        position, run_position = self._position_on_path(path, plant_phase), self._position_on_path(path, run_phase)
+        return position is not None and run_position is not None and position > run_position
 
     @staticmethod
     def _position_on_path(path: list[tuple[str, str]], phase: ResolvedPhase) -> int | None:
@@ -2151,12 +2158,19 @@ class PlantingRunService:
         # A plant that bolted prematurely keeps its own phase (REQ-003 E6): the run never enters it, so
         # copying the run's phase would undo what was recorded for this plant. A run still on spinach's legacy
         # growth phase ``bolting`` (left there by migration v0116) hands it to no plant that stands elsewhere.
+        # A plant further along than its run keeps its phase too: detaching sets no plant back (REQ-013 v2.13).
         copied_phase = None
         own_phase = self._resolve_phase(plant.current_phase_key)
         run_phase = self._resolve_phase(run.current_phase_key)
         keeps_own_phase = own_phase is not None and (
             own_phase.is_off_path
             or (run_phase is not None and run_phase.source == "growth_phase" and run_phase.name == BOLTING_PHASE_NAME)
+            or (
+                run_phase is not None
+                and self._is_ahead_of(
+                    self._path_of_species(plant.species_key, tenant_key=tenant_key), own_phase, run_phase
+                )
+            )
         )
         if run.current_phase_key and not keeps_own_phase:
             copied_phase = run.current_phase_key

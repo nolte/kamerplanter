@@ -265,6 +265,37 @@ def test_a_run_owned_plant_bolts_alone_and_keeps_its_phase_on_detach(client: Tes
     assert closed["transition_reason"] == "detach_from_run"
 
 
+def test_detaching_sets_no_plant_back(client: TestClient, db: Any) -> None:
+    """REQ-013: further along is read from the plant's own sequence; the flowering carrot is behind ``ripening``."""
+    ahead, behind = _plant_in(client, db, "RUN-P1", "senescence"), _plant_in(client, db, "RUN-P2", "vegetative")
+    carrot_ahead, carrot_behind = (
+        _plant(client, db, "Daucus carota", phase, "RUN-P-") for phase in ("senescence", "flowering")
+    )
+    members = [ahead, behind, carrot_ahead, carrot_behind]
+    run = _put_run(db, "run-p", "Lactuca sativa", "ripening", members)
+    db.collection("planting_runs").update({"_key": "run-p", "current_phase_started_at": "2026-05-10T00:00:00+00:00"})
+    for plant in members:
+        entry = {"_key": _open_entry(db, plant)["_key"], "entered_at": "2026-04-20T00:00:00+00:00"}
+        db.collection("phase_histories").update(entry)
+    plants = db.collection("plant_instances")
+    kept = {plant: (plants.get(plant), _entries(db, plant)) for plant in (ahead, carrot_ahead)}
+    copied = {}
+    for plant in members:
+        response = client.post(f"{run}/plants/{plant}/detach", json={"reason": "own bed"})
+        assert response.status_code == 200, response.text
+        copied[plant] = response.json()["copied_phase"]
+    ripening = _entry_key(db, "Lactuca sativa", "ripening")
+    assert copied == {ahead: None, behind: ripening, carrot_ahead: None, carrot_behind: ripening}
+    assert {plant: (plants.get(plant), _entries(db, plant)) for plant in kept} == kept
+    for plant in (behind, carrot_behind):
+        opened = _open_entry(db, plant)
+        assert opened["phase_name"] == "ripening"
+        assert opened["entered_at"] == plants.get(plant)["current_phase_started_at"]
+        assert datetime.fromisoformat(opened["entered_at"]) == datetime(2026, 5, 10, tzinfo=UTC)
+    edges = db.collection("run_contains").find({"_from": "planting_runs/run-p"})
+    assert all(edge.get("detached_at") for edge in edges)
+
+
 def test_detaching_never_begins_an_entry_before_the_end_of_the_previous_one(client: TestClient, db: Any) -> None:
     plant = _plant_in(client, db, "RUN-F1", "vegetative")
     run = _put_run(db, "run-f", "Lactuca sativa", "ripening", [plant])
