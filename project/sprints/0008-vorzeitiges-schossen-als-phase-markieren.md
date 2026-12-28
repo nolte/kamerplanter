@@ -1,11 +1,11 @@
 ---
 number: 8
-status: active
+status: closed
 started: 2026-12-27
-ended: null
+ended: 2026-12-28
 value_statement: Wer bei einer Pflanze vorzeitiges Schossen feststellt, markiert es mit einem Klick als Phase; die Pflanze läuft danach nicht automatisch weiter, und bei den dreizehn schossgefährdeten Arten schlägt der Dialog den Wechsel vor.
-artifact_ref: null
-last_commit: e72dff0e5545b66be100035a602070cbc5e55cb0
+artifact_ref: "develop@e8945361 (PR #3409)"
+last_commit: e89453615abf6866542449a4e6199cf74295140e
 roadmap_items: [R-28]
 features: [F-35]
 ---
@@ -96,7 +96,7 @@ nennt den Stand von `develop` beim Start.
 
 ## Features
 
-- [F-35](../features/premature-bolting-phase-sequence.md) — status: in_progress
+- [F-35](../features/premature-bolting-phase-sequence.md) — status: done
 
 ## Out of scope
 
@@ -136,4 +136,64 @@ Nicht gelesen hat der Agent Quellcode, Tests, Steckbriefe, REQ-003, Issue #3152,
 
 ## Review notes
 
-_Populated by `sprint-review` at closure._
+**Abschluss (sprint-review, 2026-12-28): `closed`.** Der Übergang lief über
+`review` nach `closed`. Gestartet wurde der Sprint am 2026-12-27 von Hand
+(Betreiberfreigabe vom selben Tag), wie Sprint 7.
+
+**Stand der Features.** F-35 ist `done`, alle zehn Kriterien sind abgehakt.
+Die Umsetzung liegt mit PR #3405 (`59d3256c7`) auf `develop`, die Korrektur
+der Hand-Bindungen mit PR #3409 (`e89453615`). Kein Feature wurde aus der
+Liste genommen; es gibt keinen Übertrag.
+
+**Wertnachweis.** `features/premature-bolting-phase-sequence.md`,
+`acceptance-4` (abgehakt). Belegt durch die vitest-Fälle des
+Phasenwechsel-Dialogs und den Browser-Test TC-003-049 (Salat in der
+Erntephase), grün in zwei Läufen von `e2e-nightly` mit Profil `light` auf
+`develop` (Läufe 52189073928 und 52206574350). Der Smoke-Lauf des PR enthielt
+den Test nicht. Der Wertsatz ist, wie am 2026-12-10 vermerkt, nur teilweise
+durch dieses eine Kriterium gedeckt.
+
+**Abgleich der Kriterien.** Ein nur lesender Abgleich gegen `59d3256c7` am
+2026-12-28 fand eine Abweichung und eine offene Frage. Die Abweichung: v0116
+ließ eine Bindung mit `bound_by: manual` stehen, entgegen der
+Betreiberentscheidung vom 2026-12-27; behoben mit PR #3409. Die Frage: Der
+Phasenwechsel eines Pflanzdurchlaufs lehnt eine unbekannte oder fremde
+Zielphase mit 422 ab, gegen den Wortlaut von `acceptance-5`; der Betreiber hat
+am 2026-12-28 entschieden, dass die Ablehnung bleibt (Ausnahme in der
+Feature-Datei). Nachgezogen wurden zwei Tests: die Abschlussangaben am offenen
+Eintrag der alten Spinat-Phase (#3409) und das Beenden einer geschossenen
+Pflanze (mit diesem Abschluss).
+
+**Testlücken, die offen bleiben.** Kein Test hält fest, dass die 13 h des
+Spinats an seinem Lebenszyklus bleiben (`acceptance-3`) und dass der
+Schoss-Eintrag im Dialog durch eine Trennlinie abgesetzt ist (`acceptance-4`).
+Der alte Phasenschlüssel als Ziel ist nur auf Engine-Ebene geprüft, und keine
+Fixture-Pflanze einer nicht gelisteten Art belegt „jede andere aktuelle Phase
+bleibt“ (`acceptance-7`). Die Gegenprobe gegen den alten Schlüsselraum ist im
+PR nicht festgehalten (`acceptance-8`). Logzeile der Migration und
+Startbericht sind über die Berichtsdetails und die Engine-Funktion geprüft,
+nicht als Ausgabe (`acceptance-10`).
+
+**Artefakt.** `develop@e8945361 (PR #3409)`, in der Form der Sprints 3 bis 7.
+Geprüft: `git rev-parse e89453615` →
+`e89453615abf6866542449a4e6199cf74295140e`;
+`git merge-base --is-ancestor e89453615 HEAD` → Exit 0. `artifact_ref` und
+`last_commit` hat dieses Review eingetragen, weil der Sprint von Hand
+gestartet wurde. Die Pflichtchecks der PRs #3405 und #3409 waren grün;
+`mkdocs build --strict` lief am 2026-12-28 lokal ohne Warnung.
+
+**Release-Kette.** Skipped: release-notes-curate / release-publish-trigger;
+reason: der Betreiber hat festgelegt, kein Release auszulösen; er stößt die
+Veröffentlichung selbst an.
+
+**Blog-Trigger.** Keine unverbrauchten Zurückstellungen
+(`project/blog-triggers/` gibt es nicht).
+
+**Bekannte Grenzen, die offen bleiben.** Eine Installation, die v0116 vor
+#3409 von `develop` ausgeführt hat, behält eine `manual`-Bindung. Ein Rollback
+nach v0116 ohne Backup ist nicht vorgesehen. Mandanteneigene Arten bekommen
+keine Angabe und damit kein Schoss-Angebot. Ein Fehleintrag lässt sich nur
+über die API mit `force` korrigieren. Folge-Issues: #3402 (Erntefenster und
+Dauern der Gemüse-Vorlagen), #3404 (Sperre des Einzelwechsels für
+Durchlauf-Pflanzen ist nicht verdrahtet), #3393 (Import auf einer fremden
+Installation).
