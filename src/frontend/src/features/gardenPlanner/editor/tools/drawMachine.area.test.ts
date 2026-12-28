@@ -141,4 +141,16 @@ describe('the bed default ignores areas', () => {
     };
     expect(commonBedTypeKey({ ...plan, locations })).toBe('raised_bed');
   });
+
+  it('ignores tents where the plan names its bed types, even when they outnumber the beds', () => {
+    const plan = areaPlan();
+    const { solo } = plan.locations;
+    const locations = {
+      solo: { ...solo, location_type_key: 'cold_frame' },
+      t1: { ...solo, key: 't1', location_type_key: 'tent' },
+      t2: { ...solo, key: 't2', location_type_key: 'tent' },
+    };
+    const bedTypeKeys = ['bed', 'cold_frame'];
+    expect(commonBedTypeKey({ ...plan, locations, bedTypeKeys })).toBe('cold_frame');
+  });
 });

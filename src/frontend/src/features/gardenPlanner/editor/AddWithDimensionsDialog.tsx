@@ -56,7 +56,7 @@ interface AddWithDimensionsDialogProps {
   plan: PlanModel;
   labels: RendererLabels;
   bedTypes: LocationType[];
-  /** Bed type used while the list is not loaded: the plan's most common one. */
+  /** The bed type the dialog starts with, like the draw tool: the plan's most common one (`commonBedTypeKey`). */
   fallbackBedTypeKey: string;
   /** The middle of the visible plan: the new shape starts there, or at the first free spot beside it. */
   defaultPosition: Point;
@@ -90,6 +90,15 @@ interface Draft {
   /** Height of a bed in metres; empty = not stated. */
   height: string;
   points: { x: string; y: string }[];
+}
+
+/**
+ * `key` while it is offered (or nothing is loaded yet), else the first offered bed type. Never simply the first entry:
+ * the list also holds tent and shelf (`supports_layout`), and the seeded tent sorts before every bed.
+ */
+function offeredBedTypeKey(bedTypes: readonly LocationType[], key: string): string {
+  if (bedTypes.length === 0 || bedTypes.some((type) => type.key === key)) return key;
+  return (bedTypes.find((type) => type.is_bed) ?? bedTypes[0]).key;
 }
 
 const num = (text: string): number | null => parseDecimal(text);
@@ -163,21 +172,22 @@ function DimensionsForm({
   initialTarget = 'bed',
 }: Omit<AddWithDimensionsDialogProps, 'open'>) {
   const { t, i18n } = useTranslation();
-  const [draft, setDraft] = useState<Draft>(() =>
-    initialDraft(
+  const [draft, setDraft] = useState<Draft>(() => {
+    const startBedTypeKey = offeredBedTypeKey(bedTypes, fallbackBedTypeKey);
+    return initialDraft(
       // A free spot near the middle of the view: the second bed added in a row must not start on the first (V-05).
       freeBedPosition(
         plan,
         [Math.round(defaultPosition[0] * 100) / 100, Math.round(defaultPosition[1] * 100) / 100],
-        bedTypes[0]?.key ?? fallbackBedTypeKey,
+        startBedTypeKey,
         plan.settings?.default_grid_m ?? plan.defaultGridM ?? 0.1,
       ),
-      bedTypes[0]?.key ?? fallbackBedTypeKey,
+      startBedTypeKey,
       areaTypes[0]?.key ?? fallbackAreaTypeKey,
       initialTarget,
       i18n.language,
-    ),
-  );
+    );
+  });
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((previous) => ({ ...previous, [key]: value }));
@@ -186,9 +196,7 @@ function DimensionsForm({
   const fields = SHAPE_FIELDS[draft.shape];
   const shapes = DIMENSION_SHAPES[draft.target];
   // The type list of a bed arrives with the request; until then the draft keeps the first known key.
-  const bedKey = bedTypes.some((type) => type.key === draft.bedTypeKey)
-    ? draft.bedTypeKey
-    : (bedTypes[0]?.key ?? draft.bedTypeKey);
+  const bedKey = offeredBedTypeKey(bedTypes, draft.bedTypeKey);
   const areaKey = areaTypes.some((type) => type.key === draft.areaTypeKey)
     ? draft.areaTypeKey
     : (areaTypes[0]?.key ?? draft.areaTypeKey);
