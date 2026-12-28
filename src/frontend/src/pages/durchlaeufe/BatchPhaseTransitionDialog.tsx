@@ -26,6 +26,7 @@ import type {
   PlantingRunEntry,
   PlantInRun,
   GrowthPhase,
+  PhaseSequence,
   RunTransitionResponse,
 } from '@/api/types';
 
@@ -35,12 +36,31 @@ const MAX_NAMED_PLANTS = 5;
 interface PhaseOption {
   phase: GrowthPhase;
   isOffPath: boolean;
+  /** The phase the next season begins with; only for a species grown as a perennial. */
+  startsNextSeason: boolean;
+}
+
+/**
+ * The order the sequence restarts at, or `null` when the species does not begin another season. Reads what the server
+ * decides by: the sequence's restart entry and the species' cycle, where the grown cycle outranks the botanical one.
+ */
+async function restartOrder(sequence: PhaseSequence, speciesKey: string): Promise<number | null> {
+  if (sequence.cycle_restart_entry_order == null) return null;
+  let cycle = sequence.cycle_type;
+  try {
+    const lifecycle = await phasesApi.getLifecycleConfig(speciesKey);
+    cycle = lifecycle.cultivation_cycle_type ?? lifecycle.cycle_type;
+  } catch (err) {
+    // Without a lifecycle the sequence states the cycle.
+    if (!isApiError(err) || err.statusCode !== 404) throw err;
+  }
+  return cycle === 'perennial' ? sequence.cycle_restart_entry_order : null;
 }
 
 interface Props {
   open: boolean;
   runKey: string;
-  /** Key of the phase the run stands on; the targets are the phases after it (REQ-013 §4.3). */
+  /** Key of the phase the run stands on; the targets follow from it (REQ-013 §4.3). */
   currentPhaseKey: string | null;
   entries: PlantingRunEntry[];
   plants: PlantInRun[];
@@ -77,15 +97,17 @@ export default function BatchPhaseTransitionDialog({
     // The endpoint answers null for a species without a sequence; only then do the legacy phases stand in.
     const sequence = await phaseSequenceApi.getSpeciesPhaseSequence(speciesKeys[0]);
     if (sequence && sequence.entries.length > 0) {
+      const nextSeasonOrder = await restartOrder(sequence, speciesKeys[0]);
       return sequence.entries.map((entry) => ({
         phase: growthPhaseFromEntry(entry),
         isOffPath: entry.is_off_path ?? false,
+        startsNextSeason: entry.sequence_order === nextSeasonOrder,
       }));
     }
     try {
       const lifecycle = await phasesApi.getLifecycleConfig(speciesKeys[0]);
       const growthPhases = await phasesApi.listGrowthPhases(lifecycle.key);
-      return growthPhases.map((phase) => ({ phase, isOffPath: false }));
+      return growthPhases.map((phase) => ({ phase, isOffPath: false, startsNextSeason: false }));
     } catch (err) {
       // A species without a lifecycle has no phases to offer.
       if (isApiError(err) && err.statusCode === 404) return [];
@@ -96,7 +118,7 @@ export default function BatchPhaseTransitionDialog({
 
   // The run owns the phase, so the targets follow the run and never its plants. The plants only say who has
   // bolted: such a plant left the path on its own and stays where it is (REQ-003 E6).
-  const { phases, isBolted, movingCount, boltedCount } = useMemo(() => {
+  const { phases, nextSeasonKey, isBolted, movingCount, boltedCount } = useMemo(() => {
     const offPathNames = new Set(phasesLoad.options.filter((o) => o.isOffPath).map((o) => o.phase.name));
     const linear = phasesLoad.options
       .filter((o) => !o.isOffPath)
@@ -109,8 +131,16 @@ export default function BatchPhaseTransitionDialog({
     const moving = standing.filter((p) => !isOff(p));
     // A run without a phase, or on one outside this sequence, can enter any phase of it.
     const currentIdx = linear.findIndex((p) => p.key === currentPhaseKey);
+    const current = linear[currentIdx];
+    // From its last phase a perennial run goes back to where its sequence restarts, the one step back there is.
+    const nextSeason = current?.is_terminal
+      ? phasesLoad.options.find(
+          (o) => o.startsNextSeason && !o.isOffPath && o.phase.sequence_order < current.sequence_order,
+        )?.phase
+      : undefined;
     return {
-      phases: linear.slice(currentIdx + 1),
+      phases: [...linear.slice(currentIdx + 1), ...(nextSeason ? [nextSeason] : [])],
+      nextSeasonKey: nextSeason?.key,
       isBolted: standing.length > 0 && moving.length === 0,
       movingCount: moving.length,
       boltedCount: standing.length - moving.length,
@@ -200,16 +230,22 @@ export default function BatchPhaseTransitionDialog({
             >
               {phases.map((p) => (
                 <MenuItem key={p.key} value={p.key}>
-                  {p.display_name || p.name} ({p.typical_duration_days}d)
+                  {p.key === nextSeasonKey
+                    ? t('pages.plantingRuns.nextSeasonTarget', { phase: p.display_name || p.name })
+                    : `${p.display_name || p.name} (${p.typical_duration_days}d)`}
                 </MenuItem>
               ))}
             </TextField>
             {selectedPhase && (
               <Alert severity="warning">
-                {t('pages.plantingRuns.runTransitionConfirm', {
-                  count: movingCount,
-                  phase: selectedPhase.display_name || selectedPhase.name,
-                })}
+                {selectedPhase.key === nextSeasonKey
+                  ? t('pages.plantingRuns.nextSeasonConfirm', {
+                      phase: selectedPhase.display_name || selectedPhase.name,
+                    })
+                  : t('pages.plantingRuns.runTransitionConfirm', {
+                      count: movingCount,
+                      phase: selectedPhase.display_name || selectedPhase.name,
+                    })}
               </Alert>
             )}
           </>

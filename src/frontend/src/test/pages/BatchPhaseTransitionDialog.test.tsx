@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import { http, HttpResponse } from 'msw';
@@ -197,6 +197,87 @@ describe('BatchPhaseTransitionDialog — the run is the source of the current ph
     expect(
       await screen.findByText(i18n.t('pages.plantingRuns.runTransitionWithoutPhase', { count: 1 })),
     ).toBeInTheDocument();
+  });
+});
+
+describe('BatchPhaseTransitionDialog — starting the next season (REQ-013 §4.3)', () => {
+  function servePerennial(sequence: object = {}, lifecycle: object | null = { cycle_type: 'perennial' }) {
+    server.use(
+      http.get(SEQUENCE_URL, () =>
+        HttpResponse.json({
+          key: 'seq-2',
+          cycle_type: 'perennial',
+          cycle_restart_entry_order: 1,
+          entries: [
+            entry('establishment', 0),
+            entry('active_growth', 1),
+            entry('flowering', 2),
+            { ...entry('maintenance', 3), is_terminal: true },
+          ],
+          ...sequence,
+        }),
+      ),
+      http.get('/api/v1/species/:key/lifecycle', () =>
+        lifecycle
+          ? HttpResponse.json({ cultivation_cycle_type: null, ...lifecycle })
+          : HttpResponse.json(
+              { error_id: 'e-1', error_code: 'NOT_FOUND', message: 'no lifecycle', details: [] },
+              { status: 404 },
+            ),
+      ),
+    );
+  }
+
+  async function openTargets(user: ReturnType<typeof userEvent.setup>) {
+    const combobox = within(await screen.findByTestId('batch-target-phase-select')).getByRole('combobox');
+    await user.click(combobox);
+    return screen.findByRole('listbox');
+  }
+
+  it.each([
+    ['de', { cycle_type: 'perennial' }, 'Nächste Saison beginnen: active_growth'],
+    ['en', { cycle_type: 'perennial' }, 'Start the next season: active_growth'],
+    ['de', null, 'Nächste Saison beginnen: active_growth'],
+  ])('offers a perennial run on its last phase the restart of its sequence (%s, %o)', async (lang, lifecycle, label) => {
+    await i18n.changeLanguage(lang);
+    servePerennial({}, lifecycle);
+    const sent = vi.fn();
+    server.use(
+      http.post('*/planting-runs/run-1/transition', async ({ request }) => {
+        sent(await request.json());
+        return HttpResponse.json({ run_key: 'run-1', new_phase_name: 'active_growth', skipped: [] });
+      }),
+    );
+    const user = renderDialog([plant('p-1', 'maintenance')], 'entry-maintenance');
+    const list = await openTargets(user);
+    expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual([label]);
+    await user.click(within(list).getByRole('option'));
+    expect(
+      await screen.findByText(i18n.t('pages.plantingRuns.nextSeasonConfirm', { phase: 'active_growth' })),
+    ).toBeInTheDocument();
+    await user.click(screen.getByTestId('batch-transition-confirm'));
+    await waitFor(() =>
+      expect(sent).toHaveBeenCalledWith({
+        target_phase_key: 'entry-active_growth',
+        target_phase_name: 'active_growth',
+      }),
+    );
+  });
+
+  it.each<[string, object, object]>([
+    ['an annual run', { cycle_type: 'annual', cycle_restart_entry_order: null }, { cycle_type: 'annual' }],
+    ['a perennial grown as an annual', {}, { cycle_type: 'perennial', cultivation_cycle_type: 'annual' }],
+    ['a sequence that restarts at its last phase', { cycle_restart_entry_order: 3 }, { cycle_type: 'perennial' }],
+  ])('offers %s on its last phase nothing', async (_case, sequence, lifecycle) => {
+    servePerennial(sequence, lifecycle);
+    const list = await openTargets(renderDialog([plant('p-1', 'maintenance')], 'entry-maintenance'));
+    expect(within(list).queryAllByRole('option')).toEqual([]);
+  });
+
+  it('offers a perennial run in mid-sequence only the phases after it', async () => {
+    servePerennial();
+    const user = renderDialog([plant('p-1', 'active_growth')], 'entry-active_growth');
+    expect(await targets(user)).toEqual(['entry-flowering', 'entry-maintenance']);
   });
 });
 

@@ -2734,6 +2734,8 @@
       "runTransitionAhead_other": "{{count}} Pflanzen sind schon weiter als der Durchlauf und bleiben auf ihrer Phase: {{names}}",
       "runTransitionWithoutPhase_one": "{{count}} Pflanze blieb auf ihrer Phase: Die Art kennt keine Phase dieses Namens.",
       "runTransitionWithoutPhase_other": "{{count}} Pflanzen blieben auf ihrer Phase: Die Art kennt keine Phase dieses Namens.",
+      "nextSeasonTarget": "Nächste Saison beginnen: {{phase}}",
+      "nextSeasonConfirm": "Die nächste Saison des Durchlaufs mit Phase \"{{phase}}\" beginnen? Pflanzen, die ihre Saison abgeschlossen haben, beginnen sie mit. Die übrigen bleiben auf ihrer Phase.",
       "runTransitionConfirm": "Den ganzen Durchlauf in Phase \"{{phase}}\" überführen? Er führt derzeit {{count}} Pflanzen — sie wechseln gemeinsam. Pflanzen, die schon weiter sind, bleiben auf ihrer Phase.",
       "runTransitionSuccess": "Durchlauf ist jetzt in Phase \"{{phase}}\".",
       "mixedCultureWarning": "Mischkultur erkannt. Es werden nur kompatible Pflanzen überführt.",
