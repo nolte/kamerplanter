@@ -169,6 +169,20 @@ def test_outside_the_declaration_the_change_is_accepted_and_suggests_nothing(
     assert _suggested(client, plant) is None
 
 
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"termination_type": "harvested"}, {"termination_type": "died", "termination_cause": "bolting"}],
+    ids=["removed", "harvested", "died"],
+)
+def test_a_bolted_plant_ends_like_any_other(client: TestClient, db: Any, body: dict[str, str]) -> None:
+    """acceptance-5: the off-path phase is no dead end; the plant can be harvested, removed or recorded as a loss."""
+    plant = _plant_in(client, db, f"ENDS-{body.get('termination_type', 'removed')}".upper(), "ripening")
+    _bolt(client, db, plant, "Lactuca sativa")
+    response = client.post(f"/api/v1/t/{_SLUG}/plant-instances/{plant}/remove", json=body)
+    assert response.status_code == 200, response.text
+    assert db.collection("plant_instances").get(plant)["removed_on"] is not None
+
+
 def test_a_new_plant_cannot_start_in_bolting(client: TestClient, db: Any) -> None:
     response = _create(client, db, "Lactuca sativa", "bolting")
     assert response.status_code == 422, response.text
