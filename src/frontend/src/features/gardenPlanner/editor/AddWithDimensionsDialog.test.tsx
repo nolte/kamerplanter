@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectNoA11yViolations } from '@/test/a11y/expectNoA11yViolations';
 import type { LocationType } from '@/api/types';
+import { overlaps, toShape } from '../model/geometry';
 import { chooseToolMenuEntry, pointer, px, setupEditor } from './editorTestKit';
 import { testPlan } from './tools/toolTestKit';
 
@@ -180,6 +181,33 @@ describe('add with dimensions (GP-UX-046)', () => {
     expect(created.geometry).toMatchObject({ kind: 'rect', width_m: 2, length_m: 1 });
     expect(created.parent_location_key).not.toBe('b1');
     await waitFor(() => expect(screen.queryByTestId('garden-plan-add-dialog')).toBeNull());
+  });
+
+  it('starts with a bed type and beside the first bed when a tent sorts first in the type list (V-05)', async () => {
+    // The order of the seed: tent (70) before bed (80), and a tent carries a layout without being a bed.
+    listLocationTypes.mockResolvedValue([
+      type('tent', 'Tent', false, true),
+      type('bed', 'Bed'),
+      type('raised_bed', 'Raised bed'),
+    ]);
+    const t = setupEditor({ plan: { ...testPlan(), bedTypeKeys: ['bed', 'raised_bed'] } });
+    const addWithDefaults = () => {
+      t.after(() => fireEvent.click(screen.getByTestId('garden-plan-add-submit')));
+      return t.state().plan!.locations[t.selected()[0]];
+    };
+    open(t);
+    // The list has arrived: the second opening below starts with it.
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Bed type' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Bed' }));
+    const first = addWithDefaults();
+    await waitFor(() => expect(screen.queryByTestId('garden-plan-add-dialog')).toBeNull());
+
+    open(t);
+    expect(screen.getByTestId('garden-plan-add-bed-type')).toHaveValue('bed');
+    const second = addWithDefaults();
+    expect(second.key).not.toBe(first.key);
+    expect(second.location_type_key).toBe('bed');
+    expect(overlaps(toShape(first.geometry!), toShape(second.geometry!))).toBe(false);
   });
 
   it('has no accessibility violations', async () => {
