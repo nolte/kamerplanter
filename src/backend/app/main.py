@@ -1,7 +1,7 @@
 import re
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import structlog
 from fastapi import FastAPI, Request, Response
@@ -24,6 +24,7 @@ from app.common.dependencies import (
     get_connection,
     get_ha_client,
     get_ha_entity_grant_service,
+    get_instance_identity_service,
     get_soil_hazard_knowledge_source,
 )
 from app.common.dev_flag import warn_if_dev_conveniences_enabled
@@ -53,6 +54,9 @@ from app.observability.error_tracking import init_error_tracking, resolve_releas
 from app.observability.event_user import error_event_user
 from app.observability.garden_plan_metrics import record_client_event_indexes
 from app.observability.metrics import MetricsMiddleware, start_configured_metrics_server, stop_metrics_server
+
+if TYPE_CHECKING:
+    from app.common.mdns import MdnsAnnouncer
 
 # Redaction before anything below can log (#1832): error tracking, adapter
 # registration and a failing startup all ran under structlog's defaults (a
@@ -215,6 +219,31 @@ def warn_if_email_channel_without_verification() -> bool:
     return True
 
 
+async def start_mdns_announcement() -> MdnsAnnouncer | None:
+    """Announce the backend on the local network when ``MDNS_ENABLED`` is set (#3400).
+
+    Discovery is optional: whatever fails here is logged and the start goes on.
+    """
+    if not settings.mdns_enabled:
+        return None
+    try:
+        from app.common.mdns import MdnsAnnouncer, announced_external_url, create_service_info
+
+        info = create_service_info(
+            port=settings.mdns_port,
+            version=settings.app_version,
+            mode=settings.kamerplanter_mode,
+            instance_id=get_instance_identity_service().get_instance_id(),
+            external_url=announced_external_url(settings.app_base_url),
+        )
+        announcer = MdnsAnnouncer(info)
+    except Exception:
+        logger.warning("mdns_registration_failed", exc_info=True)
+        return None
+    await announcer.start()
+    return announcer
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Again: a server that reconfigured its loggers between import and startup
@@ -297,21 +326,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
         logger.info("notification_channel_registered", channel="pwa")
 
-    # mDNS / Zeroconf Discovery (optional)
-    mdns_announcer = None
-    if settings.mdns_enabled:
-        from app.common.mdns import MdnsAnnouncer, create_service_info, generate_instance_id
-
-        instance_id = settings.instance_id or generate_instance_id()
-        info = create_service_info(
-            port=8000,
-            version=settings.app_version,
-            mode=settings.kamerplanter_mode,
-            instance_id=instance_id,
-        )
-        mdns_announcer = MdnsAnnouncer(info)
-        await mdns_announcer.start()
-
     # TimescaleDB init (optional)
     if settings.timescaledb_enabled:
         from app.common.dependencies import get_timescale_connection
@@ -327,6 +341,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # NFR-007 metrics on their own port (#2129); off unless METRICS_PORT is set.
     metrics_server = start_configured_metrics_server()
+
+    # Last of the steps that can fail: a start aborted after the announcement would leave it behind.
+    mdns_announcer = await start_mdns_announcement()
 
     # Last step of start-up: what is alive now lives as long as the process; keep it out of every full
     # collection a request triggers (GP-NFR-030 p95, #2526).

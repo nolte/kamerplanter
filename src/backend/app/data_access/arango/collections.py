@@ -165,6 +165,7 @@ MIGRATION_REPORTS = "migration_reports"
 
 # REQ-027 §7a (#1855) — installation-wide bookkeeping of the deployment mode: the mode the last
 # start ran in (``deployment_mode``) and an open light-to-full take-over (``pending_takeover``).
+# Also the installation's own id (``instance_id``, #3400).
 SYSTEM_META = "system_meta"
 
 # Home Assistant publish selection (per-tenant, per-entity opt-in)

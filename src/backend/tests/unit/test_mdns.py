@@ -13,10 +13,11 @@ from zeroconf.asyncio import AsyncZeroconf
 from app.common.mdns import (
     MDNS_SERVICE_TYPE,
     MdnsAnnouncer,
+    announced_external_url,
     create_service_info,
-    generate_instance_id,
     local_addresses,
 )
+from app.domain.services.instance_identity_service import generate_instance_id
 
 
 class TestGenerateInstanceId:
@@ -86,6 +87,53 @@ class TestCreateServiceInfo:
         )
         assert info.properties[b"mode"] == b"light"
 
+    def test_external_url_only_when_there_is_one(self) -> None:
+        def properties(external_url: str | None) -> dict[bytes, bytes | None]:
+            return create_service_info(
+                port=8000, version="1", mode="full", instance_id="kp-a", external_url=external_url
+            ).properties
+
+        assert properties("https://garden.example")[b"external_url"] == b"https://garden.example"
+        assert b"external_url" not in properties(None)
+
+
+class TestAnnouncedExternalUrl:
+    @pytest.mark.parametrize(
+        ("configured", "announced"),
+        [
+            ("https://garden.example", "https://garden.example"),
+            ("http://192.168.1.50:8080/", "http://192.168.1.50:8080"),
+            ("https://example.org/garden/", "https://example.org/garden"),
+            ("https://[2001:db8::1]:8443", "https://[2001:db8::1]:8443"),
+        ],
+    )
+    def test_a_public_url_is_announced(self, configured: str, announced: str) -> None:
+        assert announced_external_url(configured) == announced
+
+    def test_credentials_query_and_fragment_stay_private(self) -> None:
+        assert (
+            announced_external_url("https://user:secret@garden.example/x?token=abc#frag") == "https://garden.example/x"
+        )
+
+    @pytest.mark.parametrize(
+        "configured",
+        [
+            "http://localhost:5173",  # the default
+            "http://127.0.0.1:8080",
+            "http://[::1]:8080",
+            "http://0.0.0.0:8080",
+            "garden.example",
+            "ftp://garden.example",
+            "",
+            "https://garden.example:notaport",
+            "https://garden.example:99999",
+            "https://[broken",
+            f"https://garden.example/{'x' * 300}",  # does not fit one TXT string
+        ],
+    )
+    def test_an_unusable_url_is_left_out(self, configured: str) -> None:
+        assert announced_external_url(configured) is None
+
 
 class TestAddresses:
     def test_a_service_names_the_given_addresses(self) -> None:
@@ -102,6 +150,12 @@ class TestAddresses:
     def test_the_local_address_is_never_loopback(self) -> None:
         assert all(not address.startswith("127.") for address in local_addresses())
 
+    @pytest.mark.parametrize("address", ["127.0.0.1", "169.254.7.7", "0.0.0.0"])
+    def test_an_address_home_assistant_discards_is_not_used(self, address: str) -> None:
+        with patch("app.common.mdns.socket.socket") as socket_cls:
+            socket_cls.return_value.__enter__.return_value.getsockname.return_value = (address, 9)
+            assert local_addresses() == []
+
     def test_a_host_without_a_route_has_no_address(self) -> None:
         with patch("app.common.mdns.socket.socket") as socket_cls:
             socket_cls.return_value.__enter__.return_value.connect.side_effect = OSError("unreachable")
@@ -113,6 +167,15 @@ def _done() -> asyncio.Future[None]:
     future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
     future.set_result(None)
     return future
+
+
+async def _hang(*_args: Any, **_kwargs: Any) -> None:
+    await asyncio.Event().wait()
+
+
+def _loopback_zeroconf() -> AsyncZeroconf:
+    """The real engine, kept off the network of the machine that runs the test."""
+    return AsyncZeroconf(interfaces=["127.0.0.1"])
 
 
 def _info(addresses: list[str] | None = None) -> ServiceInfo:
@@ -151,8 +214,7 @@ class TestMdnsAnnouncer:
         with patch("app.common.mdns.AsyncZeroconf", LoopbackZeroconf):
             try:
                 await asyncio.wait_for(announcer.start(), timeout=20)
-                if announcer._zeroconf is None:
-                    pytest.skip("no loopback multicast socket available")
+                assert announcer._zeroconf is not None, "the registration failed; see the logged warning"
             finally:
                 await asyncio.wait_for(announcer.stop(), timeout=20)
 
@@ -172,7 +234,7 @@ class TestMdnsAnnouncer:
             await announcer.start()
             await announcer.stop()
 
-        zeroconf.async_register_service.assert_awaited_once_with(info)
+        zeroconf.async_register_service.assert_awaited_once_with(info, cooperating_responders=True)
         zeroconf.async_unregister_service.assert_awaited_once_with(info)
         zeroconf.async_close.assert_awaited_once()
 
@@ -214,3 +276,62 @@ class TestMdnsAnnouncer:
     def test_a_host_without_ipv4_has_no_address(self) -> None:
         with patch("app.common.mdns.socket.socket", side_effect=OSError("address family not supported")):
             assert local_addresses() == []
+
+    @pytest.mark.parametrize("instance_id", ["kp-test", "a" * 49, "a" * 64], ids=["short", "long", "longest"])
+    async def test_every_instance_id_the_setting_admits_can_be_registered(self, instance_id: str) -> None:
+        """A DNS label ends at 63 bytes; ``INSTANCE_ID`` may have 64 (measured: 49 and more were refused)."""
+        info = create_service_info(
+            port=8000, version="1", mode="full", instance_id=instance_id, addresses=["192.168.1.20"]
+        )
+        announcer = MdnsAnnouncer(info)
+        with patch("app.common.mdns.AsyncZeroconf", _loopback_zeroconf):
+            await announcer.start()
+            registered = announcer._zeroconf is not None
+            await announcer.stop()
+
+        assert registered
+        assert info.properties[b"instance_id"] == instance_id.encode()
+
+    async def test_two_replicas_announce_the_same_instance(self) -> None:
+        """Replicas share the stored id; a uniqueness probe would refuse all but the first."""
+        first, second = MdnsAnnouncer(_info()), MdnsAnnouncer(_info())
+        with patch("app.common.mdns.AsyncZeroconf", _loopback_zeroconf):
+            await first.start()
+            await second.start()
+            registered = [first._zeroconf is not None, second._zeroconf is not None]
+            await first.stop()
+            await second.stop()
+
+        assert registered == [True, True]
+
+    async def test_a_hanging_registration_is_given_up(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("app.common.mdns.MDNS_TIMEOUT_SECONDS", 0.05)
+        with patch("app.common.mdns.AsyncZeroconf") as zeroconf_cls:
+            zeroconf = zeroconf_cls.return_value
+            zeroconf.async_register_service = AsyncMock(side_effect=_hang)
+            zeroconf.async_close = AsyncMock(side_effect=_hang)
+            announcer = MdnsAnnouncer(_info())
+
+            await asyncio.wait_for(announcer.start(), timeout=5)
+
+        assert announcer._zeroconf is None
+        zeroconf.async_close.assert_awaited_once()
+
+    @pytest.mark.parametrize("failure", ["raises", "hangs"])
+    async def test_a_failing_goodbye_still_releases_the_sockets(
+        self, failure: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("app.common.mdns.MDNS_TIMEOUT_SECONDS", 0.05)
+        with patch("app.common.mdns.AsyncZeroconf") as zeroconf_cls:
+            zeroconf = zeroconf_cls.return_value
+            zeroconf.async_register_service = AsyncMock(return_value=_done())
+            zeroconf.async_unregister_service = AsyncMock(
+                side_effect=OSError("network is down") if failure == "raises" else _hang
+            )
+            zeroconf.async_close = AsyncMock()
+            announcer = MdnsAnnouncer(_info())
+
+            await announcer.start()
+            await asyncio.wait_for(announcer.stop(), timeout=5)
+
+        zeroconf.async_close.assert_awaited_once()

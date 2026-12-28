@@ -27,15 +27,16 @@ Backend (FastAPI lifespan) ──▶ Zeroconf (UDP 5353) ──▶ Home Assistan
          │                                                     │
   `_kamerplanter._tcp.local.`                       `async_step_zeroconf`
          │                                                     │
-  TXT: version, mode, api_path, instance_id ─────────▶ unique-ID check
+  TXT: version, mode, api_path, instance_id, external_url ─▶ unique-ID check
                                                               │
                                                      pre-filled config entry
 ```
 
-- **`zeroconf` Python library** as the announcer backend (pure Python, no C extensions, Apache 2.0).
+- **`zeroconf` Python library** as the announcer backend (LGPL-2.1-or-later, used unmodified as a library).
 - **Register on lifespan startup**, **unregister on shutdown** — an orderly shutdown withdraws the service; after a crash it stays visible until its records expire.
-- **Opt-in** via `MDNS_ENABLED=false` (default). Helm explicitly sets `false`, Docker-Compose examples set `true`.
-- **Secure by default** — no hostname leakage, only the IPv4 address of the default route is announced, admin-controlled `instance_id`, no secrets in TXT records.
+- **Opt-in** via `MDNS_ENABLED=false` (default). Helm explicitly sets `false`, the Compose files do not set the variable.
+- **Secure by default** — no hostname leakage, only the IPv4 address of the default route is announced, `instance_id` generated at random or set by the admin, no secrets in TXT records. `external_url` names the public URL from `APP_BASE_URL` without credentials.
+- **Stable `instance_id`** — generated once and stored in the database (`system_meta`), `INSTANCE_ID` takes precedence (operator decision 2026-12-28, issue #3400). When several replicas start at once exactly one ID wins; all of them announce it together.
 
 ### Why mDNS and not HTTP broadcast or SSDP?
 
@@ -67,12 +68,12 @@ mDNS is HA's standard route for LAN discovery. SSDP would be double the effort f
 ### Positive
 
 - Setup for HA users collapses to: start backend → HA surfaces the discovery → enter API key.
-- Unique-ID via the `instance_id` prevents duplicate config entries on backend reinstall.
+- Unique-ID via the `instance_id` prevents duplicate config entries after a backend restart.
 - The `zeroconf` library ships with HA core; the HA-side integration (Phase 2) only needs a `manifest.json` declaration and `async_step_zeroconf` — no additional dependency risk.
 
 ### Negative
 
-- Extra Python dependency in the backend (`zeroconf`). Risk low: pure Python, actively maintained, permissive license.
+- Extra Python dependency in the backend (`zeroconf`). Risk low: actively maintained, LGPL-2.1-or-later.
 - Additional lifespan logic and error paths — minimal maintenance overhead.
 - Effectiveness varies by network context; documentation has to cover the deployment matrix (see `docs/en/reference/environment-variables.md`).
 
@@ -84,7 +85,7 @@ mDNS is HA's standard route for LAN discovery. SSDP would be double the effort f
 
 ## References
 
-- Specification: `spec/ha-integration/HA-SPEC-ZEROCONF.md`
+- Specification: `spec/ha-integration/HA-SPEC-ZEROCONF-DISCOVERY.md` in the `kamerplanter-ha` repository
 - RFC 6762 (mDNS), RFC 6763 (DNS-SD)
 - HA developer docs: [Zeroconf Discovery](https://developers.home-assistant.io/docs/creating_integration_manifest#zeroconf)
 - Related ADR-002 (Python 3.14 — baseline for the `zeroconf` library)

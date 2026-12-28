@@ -325,12 +325,13 @@ Die Metriken laufen auf einem **eigenen Port**, nie als Route der API auf Port 8
 | Variable | Standard | Pflicht | Beschreibung |
 |----------|---------|---------|-------------|
 | `MDNS_ENABLED` | `false` | Nein | mDNS-Service-Announcement aktivieren (`_kamerplanter._tcp.local.`) |
-| `INSTANCE_ID` | *(auto)* | Nein | Eindeutige Instanz-ID (z. B. `kp-abc123`). Wird beim Start automatisch generiert, wenn leer. |
+| `MDNS_PORT` | `8000` | Nein | Port, der zusammen mit der Adresse annonciert wird: der Port, auf dem das Backend selbst lauscht (nicht der mDNS-Port 5353). Nur ändern, wenn du das Backend auf einem anderen Port startest. |
+| `INSTANCE_ID` | *(auto)* | Nein | Eindeutige Instanz-ID (z. B. `kp-abc123`), höchstens 64 Zeichen aus Buchstaben, Ziffern und Bindestrich. Leer: Das Backend erzeugt beim ersten Start mit mDNS eine ID und speichert sie in der Datenbank. Ein gesetzter Wert hat Vorrang vor der gespeicherten ID. |
 
 Wenn aktiviert, annonciert das Backend einen `_kamerplanter._tcp.local.`-Service im lokalen Netzwerk. Home Assistant erkennt diesen Service automatisch und bietet die Einrichtung der Kamerplanter-Integration an.
 
 !!! info "Stabile Instanz-ID"
-    Die `INSTANCE_ID` wird für die Duplikat-Erkennung in Home Assistant verwendet. Wenn sie leer bleibt, wird bei jedem Neustart eine neue ID generiert. Für stabile Discovery sollte ein fester Wert gesetzt werden, z. B. `INSTANCE_ID=kp-mein-server`.
+    Home Assistant erkennt einen bereits eingerichteten Server an der Instanz-ID. Du musst nichts setzen: Die erzeugte ID bleibt über Neustarts gleich und gilt für alle Replikate. Eine neue, leere Datenbank bekommt eine neue ID. Spielst du eine Sicherung als **zweite** Installation im selben Netz ein, tragen beide dieselbe ID; gib dann einer von beiden einen eigenen Wert, z. B. `INSTANCE_ID=kp-mein-server`.
 
 ### mDNS und Kubernetes
 
@@ -341,13 +342,24 @@ mDNS basiert auf Multicast-UDP (Port 5353) im lokalen Layer-2-Netzwerk. In Stand
 
 | Deployment | `MDNS_ENABLED` | Begruendung |
 |------------|:-----------:|-------------|
-| Bare Metal / Docker Compose mit `network_mode: host` | `true` | Backend laeuft direkt im LAN — `MDNS_ENABLED=true` setzen |
-| Docker Compose im Bridge-Netz (Standard) | `false` | Multicast verlaesst die Bridge nicht, annonciert wuerde die Container-IP |
+| Bare Metal / Docker Compose mit `network_mode: host` | `true` | Backend läuft direkt im LAN — `MDNS_ENABLED=true` setzen |
+| Docker Compose im Bridge-Netz (Standard) | `false` | Multicast verlässt die Bridge nicht, annonciert würde die Container-IP |
 | K3s / MicroK8s Single-Node + `hostNetwork: true` | `true` | Pod teilt Host-Netzwerk — Multicast erreicht das LAN |
 | Standard K8s Cluster | `false` | Overlay-Netzwerk blockiert Multicast — manueller Config Flow in HA als Fallback |
 | Cloud (AWS, GCP, Azure) | `false` | Kein lokales Netzwerk vorhanden |
 
-Annonciert wird die IPv4-Adresse der Default-Route des Hosts. Ohne IPv4-Default-Route wird nichts annonciert; das Backend startet trotzdem und protokolliert `mdns_not_registered`. Schlaegt die Registrierung fehl, steht `mdns_registration_failed` im Log.
+### Was annonciert wird
+
+| Angabe | Inhalt |
+|--------|--------|
+| Adresse und Port | IPv4-Adresse der Default-Route des Hosts und `MDNS_PORT`. Bei mehreren Netzwerkkarten nur diese eine Adresse; IPv6-Adressen werden nicht annonciert. |
+| `external_url` | Öffentliche Basis-URL aus `APP_BASE_URL` mit Schema, Host und Port, z. B. `https://garten.example`. Zugangsdaten in der URL, Query und Fragment werden entfernt. Der Eintrag fehlt, wenn `APP_BASE_URL` auf `localhost` zeigt (Standard) oder keine `http(s)`-URL ist. |
+| `instance_id` | Instanz-ID, siehe oben |
+| `version`, `mode`, `api_path` | API-Version, Betriebsmodus (`light` oder `full`) und API-Pfad (`/api`) |
+
+Diese Angaben liest jedes Gerät im lokalen Netz mit. Zugangsdaten, Gärten und Personen kommen darin nicht vor.
+
+Ohne IPv4-Default-Route wird nichts annonciert; das Backend startet trotzdem und protokolliert `mdns_not_registered`. Schlägt die Registrierung fehl, steht `mdns_registration_failed` im Log. Ein hängendes Netzwerk hält den Start höchstens wenige Sekunden auf.
 
 !!! warning "hostNetwork ist ein Trade-off"
     Mit `hostNetwork: true` teilt der Pod den Netzwerk-Namespace des Hosts. Multicast funktioniert, aber auf Kosten der Netzwerk-Isolation (Port-Konflikte möglich, keine NetworkPolicy-Enforcement). Nur für Homelab-/Raspberry-Pi-Szenarien empfohlen.

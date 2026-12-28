@@ -97,29 +97,39 @@ flowchart LR
 
 - Backend und Home Assistant laufen im **gleichen L2-Netzwerk** (Multicast UDP 5353 erreichbar).
 - `MDNS_ENABLED=true` im Backend gesetzt (Default ist `false`).
-- Empfohlen: feste `INSTANCE_ID` setzen (z. B. `INSTANCE_ID=kp-homelab-01`), damit der HA-Config-Entry über Backend-Neustarts hinweg stabil bleibt.
+- Eine `INSTANCE_ID` brauchst du nicht zu setzen: Das Backend erzeugt sie einmal und speichert sie in der Datenbank. Ein selbst gesetzter Wert hat Vorrang.
 
 ### Aktivierung
 
-**Docker Compose (Host-Netzwerk) / Bare Metal:**
+**Bare Metal** (Backend läuft direkt auf einem Rechner im LAN):
 
-```yaml
-services:
-  kamerplanter:
-    network_mode: host  # im Bridge-Netz erreicht die Ankuendigung das LAN nicht
-    environment:
-      MDNS_ENABLED: "true"
-      INSTANCE_ID: "kp-homelab-01"
+```bash
+MDNS_ENABLED=true
 ```
+
+**Docker Compose:** Die mitgelieferten Compose-Dateien betreiben das Backend in einem Bridge-Netz. Die Ankündigung erreicht das LAN dort nicht; richte die Integration [manuell](#einrichtung-manuell) ein.
+
+!!! warning "Host-Netzwerk nur mit Bedacht"
+    Mit dem Netzwerkmodus `host` für den Dienst `backend` erreicht die Ankündigung das LAN, aber:
+
+    - Port 8000 ist danach auf **allen** Netzwerkschnittstellen des Hosts offen; `KAMERPLANTER_BIND_ADDRESS` gilt für das Backend nicht mehr.
+    - Das Backend löst die Namen der anderen Compose-Dienste nicht mehr auf: `ARANGODB_HOST` und `REDIS_URL` (sowie die Hosts weiterer genutzter Dienste) müssen auf `127.0.0.1` zeigen, und die Dienste müssen ihren Port dort veröffentlichen. In `docker-compose.release.yml` fehlt das für Valkey (`127.0.0.1:6379:6379`).
+    - Das Frontend findet das Backend nur mit `extra_hosts: ["backend:host-gateway"]`.
 
 **Kubernetes (Homelab mit `hostNetwork: true`):**
 
 ```yaml
 # values.yaml
-env:
-  MDNS_ENABLED: "true"
-  INSTANCE_ID: "kp-homelab-01"
-hostNetwork: true
+controllers:
+  backend:
+    strategy: Recreate  # zwei Pods können Port 8000 des Hosts nicht teilen
+    pod:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+    containers:
+      main:
+        env:
+          MDNS_ENABLED: "true"
 ```
 
 !!! warning "mDNS-Kompatibilität je Deployment"
@@ -128,7 +138,7 @@ hostNetwork: true
 ### Ablauf
 
 1. Nach Backend-Start zeigt Home Assistant unter **Einstellungen** > **Geräte & Dienste** eine Benachrichtigung "Kamerplanter entdeckt".
-2. Klick auf **Konfigurieren** öffnet den Config Flow mit **vorausgefüllter URL** und **vorausgefüllter Instanz-ID**.
+2. Klick auf **Konfigurieren** öffnet den Config Flow mit **vorausgefüllter URL**. Vorgeschlagen werden Adresse und Port des Backends. Betreibst du Kamerplanter hinter einem Reverse Proxy oder mit HTTPS, trage hier deine öffentliche URL ein: Das Backend annonciert sie zwar als `external_url`, die Integration wertet den Eintrag aber noch nicht aus.
 3. Es bleibt nur der Authentifizierungs-Schritt — API-Key (`kp_...`) eingeben, fertig.
 
 Sollte die Discovery-Benachrichtigung nicht erscheinen, nutze den manuellen Einrichtungs-Assistenten unten.

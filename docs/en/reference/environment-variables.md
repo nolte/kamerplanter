@@ -322,12 +322,13 @@ The metrics run on a **port of their own**, never as a route of the API on port 
 | Variable | Default | Required | Description |
 |----------|---------|---------|-------------|
 | `MDNS_ENABLED` | `false` | No | Enable mDNS service announcement (`_kamerplanter._tcp.local.`) |
-| `INSTANCE_ID` | *(auto)* | No | Unique instance ID (e.g. `kp-abc123`). Auto-generated at startup if empty. |
+| `MDNS_PORT` | `8000` | No | Port announced together with the address: the port the backend itself listens on (not the mDNS port 5353). Change it only when you start the backend on another port. |
+| `INSTANCE_ID` | *(auto)* | No | Unique instance ID (e.g. `kp-abc123`), at most 64 characters: letters, digits and hyphens. Empty: the backend generates an ID on the first start with mDNS and stores it in the database. A value set here takes precedence over the stored ID. |
 
 When enabled, the backend announces a `_kamerplanter._tcp.local.` service on the local network. Home Assistant detects this service automatically and offers to set up the Kamerplanter integration.
 
 !!! info "Stable Instance ID"
-    The `INSTANCE_ID` is used for duplicate detection in Home Assistant. If left empty, a new ID is generated on every restart. For stable discovery, set a fixed value, e.g. `INSTANCE_ID=kp-my-server`.
+    Home Assistant recognises a server you have already set up by its instance ID. You do not have to set anything: the generated ID stays the same across restarts and applies to all replicas. A new, empty database gets a new ID. If you restore a backup as a **second** installation on the same network, both carry the same ID; give one of them a value of its own, e.g. `INSTANCE_ID=kp-my-server`.
 
 ### mDNS and Kubernetes
 
@@ -344,7 +345,18 @@ mDNS relies on Multicast UDP (port 5353) within the local Layer 2 network. In st
 | Standard K8s Cluster | `false` | Overlay network blocks multicast — use manual config flow in HA as fallback |
 | Cloud (AWS, GCP, Azure) | `false` | No local network available |
 
-The announced address is the IPv4 address of the host's default route. Without an IPv4 default route nothing is announced; the backend still starts and logs `mdns_not_registered`. A failed registration is logged as `mdns_registration_failed`.
+### What is announced
+
+| Item | Content |
+|------|---------|
+| Address and port | IPv4 address of the host's default route and `MDNS_PORT`. On a host with several network cards only this one address; IPv6 addresses are not announced. |
+| `external_url` | Public base URL from `APP_BASE_URL` with scheme, host and port, e.g. `https://garden.example`. Credentials in the URL, query and fragment are removed. The record is missing when `APP_BASE_URL` points to `localhost` (the default) or is not an `http(s)` URL. |
+| `instance_id` | Instance ID, see above |
+| `version`, `mode`, `api_path` | API version, operating mode (`light` or `full`) and API path (`/api`) |
+
+Every device on the local network can read this. It contains no credentials, gardens or people.
+
+Without an IPv4 default route nothing is announced; the backend still starts and logs `mdns_not_registered`. A failed registration is logged as `mdns_registration_failed`. A hanging network delays the start by a few seconds at most.
 
 !!! warning "hostNetwork is a trade-off"
     With `hostNetwork: true`, the pod shares the host's network namespace. Multicast works, but at the cost of network isolation (port conflicts possible, no NetworkPolicy enforcement). Only recommended for homelab / Raspberry Pi scenarios.
