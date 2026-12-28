@@ -2,6 +2,9 @@
 
 Mit dem Mandanten-Export sicherst du **einen** Garten (Mandanten) als Archiv, ohne die ganze Datenbank anzufassen. Mit dem Import spielst du so ein Archiv als **neuen** Mandanten ein — in dieselbe oder in eine andere Kamerplanter-Installation. Damit kannst du einen einzelnen Garten wiederherstellen, ihn von einer geteilten in eine eigene Installation umziehen oder ihn vor der endgültigen Löschung noch sichern.
 
+!!! warning "Noch nicht implementiert: Umzug in eine andere Installation"
+    Spiel ein Archiv derzeit nur in die Installation ein, die es geschrieben hat. Das Archiv verweist auf Katalogeinträge (Arten, Phasen, Schädlinge, Krankheiten, Substrate und weitere) über Schlüssel, die jede Installation selbst vergibt. Eine andere Installation lehnt den Import deshalb ab (`IMPORT_MISSING_CATALOG_ENTRIES`). Sind dort zufällig alle Schlüssel vergeben, läuft der Import durch und ordnet Pflanzen und Befunde falschen Katalogeinträgen zu, ohne Meldung. <!-- Issue #3393 -->
+
 Diese Seite richtet sich an Betreiber und Plattform-Admins. Die Datenbank-Sicherung der ganzen Installation beschreibt [Backup & Wiederherstellung](backup-restore.md).
 
 !!! info "Wo du Export und Import findest"
