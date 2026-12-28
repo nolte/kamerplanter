@@ -1509,13 +1509,14 @@ class PlantingRunService:
         Every row is re-resolved through the plant repository and kept only when
         that plant is the caller's; an empty tenant keeps nothing.
         """
-        rows: list[dict[str, Any]] = []
-        for row in self._repo.get_run_plants(run_key, include_detached=False):
-            plant_key = row.get("_key") or row.get("key", "")
-            plant = self._plant_repo.get_by_key(plant_key) if plant_key else None
-            if plant is not None and tenant_key and plant.tenant_key == tenant_key:
-                rows.append(row)
-        return rows
+        rows = self._repo.get_run_plants(run_key, include_detached=False)
+        return [row for row in rows if self._owned_plant_of_row(row, tenant_key) is not None]
+
+    def _owned_plant_of_row(self, row: dict[str, Any], tenant_key: str) -> PlantInstance | None:
+        """The plant a ``get_run_plants`` row stands for, or ``None`` when it is not ``tenant_key``'s."""
+        plant_key = row.get("_key") or row.get("key", "")
+        plant = self._plant_repo.get_by_key(plant_key) if plant_key else None
+        return plant if plant is not None and tenant_key and plant.tenant_key == tenant_key else None
 
     def _reassign_plant_slots(
         self,
@@ -1651,8 +1652,8 @@ class PlantingRunService:
             return moved, skipped
         engine = PhaseTransitionEngine(self._phase_repo, self._plant_repo, phase_seq_repo=self._phase_seq_repo)
         phase_of_species: dict[str, str | None] = {}
-        for row in self._owned_run_plant_rows(run_key, tenant_key):
-            plant = self._plant_repo.get_by_key(row.get("_key") or row.get("key", ""))
+        for row in self._repo.get_run_plants(run_key, include_detached=False):
+            plant = self._owned_plant_of_row(row, tenant_key)
             if plant is None or plant.key is None or plant.removed_on is not None:
                 continue
             own_phase = self._resolve_phase(plant.current_phase_key)
