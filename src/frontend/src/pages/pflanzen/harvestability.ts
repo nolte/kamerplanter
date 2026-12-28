@@ -56,7 +56,7 @@ export function plantCanBeHarvested(species: HarvestabilitySpecies | null | unde
 /** Inputs of {@link harvestDateIsPredictable}. */
 export interface HarvestDatePredictabilityInput {
   species: HarvestabilitySpecies | null;
-  currentPhase: Pick<CurrentPhaseResponse, 'cycle_type' | 'has_harvest_phase'> | null;
+  currentPhase: Pick<CurrentPhaseResponse, 'cycle_type' | 'has_harvest_phase' | 'is_off_path'> | null;
   growthPhases: Pick<GrowthPhase, 'allows_harvest'>[];
 }
 
@@ -74,6 +74,8 @@ export interface HarvestDatePredictabilityInput {
  * So this predicate is `plantCanBeHarvested()` **plus** the conditions that only
  * a date needs:
  *
+ * - the plant stands off the linear path (premature bolting, REQ-003 E6) → its harvest
+ *   window is over; a planned bolting is a step of the path and keeps its date;
  * - perennial cycle → recurring harvests, no single endpoint;
  * - no harvest phase in the plant's phase sequence → nothing to aim at;
  * - no growth phase that allows harvest → no duration sum to project from.
@@ -87,6 +89,8 @@ export function harvestDateIsPredictable({
   growthPhases,
 }: HarvestDatePredictabilityInput): boolean {
   if (!plantCanBeHarvested(species)) return false;
+  // Prematurely bolted — the harvest phase is no longer ahead.
+  if (currentPhase?.is_off_path) return false;
   // Perennials have recurring cycles — no single harvest endpoint.
   if (currentPhase?.cycle_type === 'perennial') return false;
   // No harvest phase configured — nothing to estimate.

@@ -190,8 +190,8 @@ Move all eligible plants in a run to the next phase at once:
 5. If the run contains several species (several entries with different species), Kamerplanter warns you that only compatible plants will be transitioned.
 6. Confirm — Kamerplanter reports how many plants were transitioned, skipped (e.g. already in a later phase), or failed.
 
-!!! note "Individual phase transitions are blocked within a run"
-    As long as a plant belongs to a run, a phase transition is only possible for the whole group — a direct transition on the individual plant is rejected with the conflict `phase.run_owned`. For details and how to detach a plant if needed, see [Growth Phases: Why Plants in a Run Can't Be Transitioned Individually](growth-phases.md#why-plants-in-a-run-cant-be-transitioned-individually).
+!!! note "The phase change belongs to the run"
+    As long as a plant belongs to a run, you change the phase for the whole group. The individual plant is not blocked yet. Premature bolting is the exception: you record it on the individual plant. For details and how to detach a plant if needed, see [Growth Phases: Why Plants in a Run Can't Be Transitioned Individually](growth-phases.md#why-plants-in-a-run-cant-be-transitioned-individually).
 
 ### Confirming Watering (Batch)
 

@@ -7,6 +7,7 @@ from app.common.types import CultivarKey, FamilyKey, SpeciesKey
 from app.domain.calculators.scientific_name import normalize_scientific_name
 from app.domain.engines.companion_planting_engine import CompanionPlantingEngine
 from app.domain.engines.membership_engine import MembershipEngine
+from app.domain.engines.phase_role_map import core_phase
 from app.domain.interfaces.graph_repository import IGraphRepository
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.species import Cultivar, Species, prune_common_names_i18n
@@ -31,6 +32,8 @@ _INHERIT_PROTECTED_FIELDS: frozenset[str] = frozenset(
         "scientific_name_normalized",
         "origin",
         "synonyms",
+        # Names phases of the record's own sequence, which is bound per record (REQ-003 E6).
+        "premature_bolting_from_phases",
         "created_at",
         "updated_at",
     }
@@ -306,6 +309,7 @@ class SpeciesService:
         # has no twin here, and then insert anyway — the inheritance would be
         # suppressed by a row the caller can never see.
         self._require_usable_nutrient_plan(species.default_nutrient_plan_key, species.tenant_key)
+        self._require_bolting_phases_of_the_sequence(species)
         if self._repo.get_by_normalized_scientific_name_for_tenant(species.scientific_name, species.tenant_key) is None:
             species = self._inherit_unset_from_synonym_match(species)
             # An inherited plan is kept only when the new owner may use it
@@ -326,6 +330,25 @@ class SpeciesService:
         if self._phase_sequence_binder is not None:
             self._phase_sequence_binder.bind_default(created)
         return created
+
+    def _require_bolting_phases_of_the_sequence(self, species: Species) -> None:
+        """422 unless every premature-bolting start phase is on the linear path of the species' sequence (REQ-003 E6).
+
+        A record without a binding yet (create) is checked against the sequence it will be bound to. Fails closed
+        without a sequence to check against.
+        """
+        declared = species.premature_bolting_from_phases
+        if not declared:
+            return
+        binder = self._phase_sequence_binder
+        on_path = binder.linear_phase_names(species) if binder is not None else []
+        allowed = [name for name in on_path if core_phase(name) != "dormancy"]
+        refused = [name for name in declared if name not in allowed]
+        if refused:
+            raise ValidationError(
+                f"Premature bolting cannot start from {', '.join(refused)}. Phases of the species' phase sequence "
+                f"that can be named: {', '.join(allowed) or 'none'}."
+            )
 
     def _nutrient_plan_usable(self, plan_key: str, species_owner: str) -> bool:
         try:
@@ -542,12 +565,16 @@ class SpeciesService:
         is_platform_admin: bool,
         keep_stored_common_names_i18n: bool = False,
         keep_stored_kc_plant_type: bool = False,
+        keep_stored_premature_bolting: bool = False,
     ) -> Species:
         """Full-replace update of a species master record.
 
         ``keep_stored_kc_plant_type`` is set when the edit body did not name ``kc_plant_type`` (F-36): the
         stored plant type is kept. A body that names it sets it, and an explicit ``None`` clears it - the
         repository merges and drops a ``None``, so the clearing is passed to it by name (``cleared``).
+
+        ``keep_stored_premature_bolting`` is set when the edit body did not carry ``premature_bolting_from_phases``
+        (REQ-003 E6): the stored list is kept, unchecked, so an unrelated edit never fails on it.
 
         ``keep_stored_common_names_i18n`` is set when the edit body did not carry
         ``common_names_i18n`` (an edit form that predates the field, #2902): the stored
@@ -580,6 +607,11 @@ class SpeciesService:
         species.tenant_key = existing.tenant_key
         if species.default_nutrient_plan_key != existing.default_nutrient_plan_key:
             self._require_usable_nutrient_plan(species.default_nutrient_plan_key, existing.tenant_key)
+        if keep_stored_premature_bolting:
+            species.premature_bolting_from_phases = existing.premature_bolting_from_phases
+        else:
+            species.key = existing.key
+            self._require_bolting_phases_of_the_sequence(species)
         if keep_stored_kc_plant_type:
             species.kc_plant_type = existing.kc_plant_type
         elif species.kc_plant_type is None and existing.kc_plant_type is not None:

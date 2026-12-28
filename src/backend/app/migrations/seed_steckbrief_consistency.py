@@ -68,6 +68,12 @@ reads and reviews holds it, and the seed follows. :func:`find_plant_type_drifts`
   in :data:`EXPLICIT_NAME_PAIRS` (Steckbrief and seed spell the name differently there). The pairs apply to
   the plant type only; the five lifecycle attributes keep pairing by name.
 
+The row "Phasensequenz" (REQ-003, F-35 acceptance-10) leads the same way, with the same name pairs, but it is not
+mandatory: :func:`find_phase_sequence_drifts` compares every Steckbrief that carries it, and a species listed under
+``species.yaml:phase_sequence_bindings`` must have it. The row "Beginn aus Phasen" of the section "Vorzeitiges
+Schossen" (REQ-003 E6, F-35 acceptance-3) and ``species.yaml:premature_bolting_from_phases`` run the same way
+(:func:`find_premature_bolting_drifts`).
+
 The base set is every Steckbrief with a seed species. Collective and cultivar documents without a seed species
 of their name stay outside. Seed species without a Steckbrief are listed (``--verbose``), never a failure.
 
@@ -137,7 +143,7 @@ KC_PLANT_TYPES: frozenset[str] = frozenset(
 
 #: Steckbrief file -> scientific name of its seed species, where the two spell the name differently
 #: (operator decision 2026-12-11, F-36 acceptance-4). A further name variant counts as a pair only once it is
-#: listed here. Used for the plant type only.
+#: listed here. Used for the plant type and the phase sequence, not for the five lifecycle attributes.
 EXPLICIT_NAME_PAIRS: dict[str, str] = {
     "daucus_carota.md": "Daucus carota",
     "foeniculum_vulgare.md": "Foeniculum vulgare",
@@ -145,6 +151,21 @@ EXPLICIT_NAME_PAIRS: dict[str, str] = {
     "mentha_x_piperita.md": "Mentha piperita",
     "brassica_oleracea_var_capitata.md": "Brassica oleracea var. capitata",
     "phalaenopsis_spp.md": "Phalaenopsis hybrida",
+}
+
+#: KA-field anchor of the Steckbrief row "Phasensequenz" (REQ-003, F-35 acceptance-10).
+PHASE_SEQUENCE_ATTRIBUTE = "phase_sequence"
+PHASE_SEQUENCE_ANCHOR = "phase_sequences.name"
+
+#: KA-field anchor of the row "Beginn aus Phasen" in the section "Vorzeitiges Schossen" (REQ-003 E6, F-35 acceptance-3).
+BOLTING_ATTRIBUTE = "premature_bolting_from_phases"
+BOLTING_ANCHOR = "species.premature_bolting_from_phases"
+
+#: Attributes whose Steckbrief row leads and whose seed entry follows (against the module's default direction).
+STECKBRIEF_LEADS: dict[str, str] = {
+    KC_PLANT_TYPE_ATTRIBUTE: KC_PLANT_TYPE_ANCHOR,
+    PHASE_SEQUENCE_ATTRIBUTE: PHASE_SEQUENCE_ANCHOR,
+    BOLTING_ATTRIBUTE: BOLTING_ANCHOR,
 }
 
 #: How a drift shows a side that carries no plant type / a Steckbrief without the row.
@@ -698,6 +719,121 @@ def find_plant_type_drifts(root: Path) -> PlantTypeCheck:
     return PlantTypeCheck(drifts=drifts, pairs=pairs, seed_without_steckbrief=without)
 
 
+# --------------------------------------------------------------------------- #
+# Phase sequence (F-35): the Steckbrief leads
+# --------------------------------------------------------------------------- #
+
+
+def steckbrief_list(path: Path, anchor: str) -> tuple[bool, list[str]]:
+    """``(row present, values)`` of the first Steckbrief row anchored on ``anchor``.
+
+    The values are the lower-case identifiers of the cell, without parenthetical prose.
+    """
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if f"`{anchor}`" not in line:
+            continue
+        cells = _row_cells(line)
+        if cells and len(cells) >= 2:
+            text = re.sub(r"\([^)]*\)", "", _HTML_COMMENT.sub("", cells[1]))
+            return True, re.findall(r"[a-z][a-z0-9_]*", text)
+    return False, []
+
+
+@dataclass(frozen=True)
+class SeedStatement:
+    """What the seed states for one species: the name as written, the values, the source, and whether a row is due."""
+
+    name: str
+    values: list[str]
+    source: str
+    row_required: bool = True
+
+
+def load_seed_phase_sequences(seed_dir: Path) -> dict[str, SeedStatement]:
+    """``{normalized name: statement}`` - ``species.yaml:phase_sequence_bindings`` and ``lifecycles_outdoor.yaml``.
+
+    The outdoor lifecycles predate the row, so a species stated only there needs none; a row it has is compared.
+    """
+    seed: dict[str, SeedStatement] = {}
+    lifecycles: list[dict[str, Any]] = (
+        _load_yaml_if_present(seed_dir / "lifecycles_outdoor.yaml").get("lifecycles") or []
+    )
+    for entry in lifecycles:
+        if "phase_sequence" in entry:
+            name = str(entry["scientific_name"])
+            seed[_normalize_name(name)] = SeedStatement(
+                name, [str(entry["phase_sequence"])], "lifecycles_outdoor.yaml:lifecycles", row_required=False
+            )
+    bindings = _load_yaml_if_present(seed_dir / "species.yaml").get("phase_sequence_bindings") or {}
+    for name, sequence in bindings.items():
+        seed[_normalize_name(str(name))] = SeedStatement(
+            str(name), [str(sequence)], "species.yaml:phase_sequence_bindings"
+        )
+    return seed
+
+
+def _load_yaml_if_present(path: Path) -> dict[str, Any]:
+    return _load_yaml(path) if path.exists() else {}
+
+
+def find_leading_row_drifts(
+    root: Path, attribute: str, anchor: str, seed: dict[str, SeedStatement]
+) -> tuple[list[Drift], dict[str, list[str]]]:
+    """Compare a Steckbrief row that leads with the seed statements; also return ``{seed name: Steckbrief values}``."""
+    drifts: list[Drift] = []
+    stated: dict[str, list[str]] = {}
+    paired: set[str] = set()
+    for path in sorted(_plants_dir(root).glob("*.md")):
+        present, values = steckbrief_list(path, anchor)
+        if path.name in EXPLICIT_NAME_PAIRS:
+            key: str | None = _normalize_name(EXPLICIT_NAME_PAIRS[path.name])
+        else:
+            key = parse_steckbrief(path).get("scientific_name")
+        statement = seed.get(key) if key else None
+        if key and statement:
+            paired.add(key)
+        if not present and (statement is None or not statement.row_required):
+            continue
+        name = statement.name if statement else (key or path.stem)
+        if present:
+            stated[name] = values
+        if not present or statement is None or values != statement.values:
+            drifts += [
+                Drift(
+                    scientific_name=name,
+                    attribute=attribute,
+                    steckbrief_value=(", ".join(values) or NO_PLANT_TYPE) if present else ROW_MISSING,
+                    seed_value=", ".join(statement.values) if statement else NO_PLANT_TYPE,
+                    steckbrief_file=path.name,
+                    seed_source=statement.source if statement else "seed files",
+                )
+            ]
+    drifts += [
+        Drift(s.name, attribute, "(no Steckbrief)", ", ".join(s.values), "-", s.source)
+        for key, s in seed.items()
+        if s.row_required and key not in paired
+    ]
+    return drifts, stated
+
+
+def find_phase_sequence_drifts(root: Path) -> tuple[list[Drift], dict[str, list[str]]]:
+    """Compare the Steckbrief row "Phasensequenz" with the seed binding of the paired species."""
+    seed = load_seed_phase_sequences(_seed_dir(root))
+    return find_leading_row_drifts(root, PHASE_SEQUENCE_ATTRIBUTE, PHASE_SEQUENCE_ANCHOR, seed)
+
+
+def find_premature_bolting_drifts(root: Path) -> tuple[list[Drift], dict[str, list[str]]]:
+    """Compare the Steckbrief row "Beginn aus Phasen" with ``species.yaml:premature_bolting_from_phases``."""
+    block = _load_yaml_if_present(_seed_dir(root) / "species.yaml").get(BOLTING_ATTRIBUTE) or {}
+    seed = {
+        _normalize_name(str(name)): SeedStatement(
+            str(name), [str(p) for p in phases], f"species.yaml:{BOLTING_ATTRIBUTE}"
+        )
+        for name, phases in block.items()
+    }
+    return find_leading_row_drifts(root, BOLTING_ATTRIBUTE, BOLTING_ANCHOR, seed)
+
+
 def _allowlist_index() -> dict[tuple[str, str], AllowedDiscrepancy]:
     return {(_normalize_name(a.scientific_name), a.attribute): a for a in ALLOWED_DISCREPANCIES}
 
@@ -711,6 +847,8 @@ def check(root: Path | None = None) -> CheckResult:
     drifts += find_phase_photoperiod_drifts(root)
     plant_types = find_plant_type_drifts(root)
     drifts += plant_types.drifts
+    drifts += find_phase_sequence_drifts(root)[0]
+    drifts += find_premature_bolting_drifts(root)[0]
 
     allow = _allowlist_index()
     matched_keys: set[tuple[str, str]] = set()
@@ -755,7 +893,7 @@ def format_report(result: CheckResult, *, verbose: bool = False) -> str:
     lines: list[str] = []
     lines.append("Steckbrief <-> seed consistency (Issue #680)")
     lines.append("SSOT: seed YAML = source of truth, Steckbrief = documentation that follows it.")
-    lines.append(f"Exception [{KC_PLANT_TYPE_ATTRIBUTE}]: the Steckbrief row 'Pflanzentyp' leads, the seed follows it.")
+    lines.append(f"Exception [{', '.join(STECKBRIEF_LEADS)}]: the Steckbrief row leads, the seed follows it.")
     lines.append("")
 
     if result.violations:
@@ -766,13 +904,20 @@ def format_report(result: CheckResult, *, verbose: bool = False) -> str:
                 f"!= seed={d.seed_value!r} (seed: {d.seed_source}, doc: {d.steckbrief_file})"
             )
         lines.append("")
-        if any(d.attribute != KC_PLANT_TYPE_ATTRIBUTE for d in result.violations):
+        if any(d.attribute not in STECKBRIEF_LEADS for d in result.violations):
             lines.append("Fix: align the Steckbrief to the seed value, or add a documented")
             lines.append("ALLOWED_DISCREPANCIES entry in seed_steckbrief_consistency.py.")
         if any(d.attribute == KC_PLANT_TYPE_ATTRIBUTE for d in result.violations):
             lines.append(f"Fix [{KC_PLANT_TYPE_ATTRIBUTE}]: the Steckbrief leads - give it the row")
             lines.append(f"'| Pflanzentyp | <type or —> | `{KC_PLANT_TYPE_ANCHOR}` |' and set every seed entry of the")
             lines.append("species to exactly that value (no key when the row is empty).")
+        drifted = {d.attribute for d in result.violations}
+        for attribute in STECKBRIEF_LEADS:
+            if attribute == KC_PLANT_TYPE_ATTRIBUTE or attribute not in drifted:
+                continue
+            anchor = STECKBRIEF_LEADS[attribute]
+            lines.append(f"Fix [{attribute}]: the Steckbrief leads - correct its `{anchor}` row if")
+            lines.append("it is wrong, then set the seed entry of the species to exactly that value.")
     else:
         lines.append("OK -- no non-allowlisted drift.")
 

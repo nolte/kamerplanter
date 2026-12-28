@@ -350,11 +350,6 @@ const ALLOWLIST: Readonly<Record<string, { count: number; reason: string }>> = {
     reason:
       'deliberate: the app mounts even if error tracking cannot start; there is nothing to report the failure to',
   },
-  '/src/pages/durchlaeufe/BatchPhaseTransitionDialog.tsx': {
-    count: 1,
-    reason:
-      'open: legacy LifecycleConfig fallback — a 404 (species without lifecycle) is the normal empty case and must be told apart from a failure first',
-  },
   '/src/pages/pflege/components/SpringReturnAssistant.tsx': {
     count: 1,
     reason:

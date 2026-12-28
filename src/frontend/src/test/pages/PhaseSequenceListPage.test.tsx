@@ -80,6 +80,23 @@ describe('PhaseSequenceListPage', () => {
     i18n.changeLanguage('en');
   });
 
+  it('counts phases and days over the linear path only', async () => {
+    const step = { effective_duration_days: 14, is_off_path: false } as PhaseSequence['entries'][number];
+    const entries = [
+      { ...step, key: 'e-1', sequence_order: 1 },
+      { ...step, key: 'e-2', sequence_order: 2 },
+      { ...step, key: 'e-bolting', sequence_order: 3, is_off_path: true },
+    ];
+    useSequences([makeSequence({ entries })]);
+    renderAsAdmin(<PhaseSequenceListPage />);
+
+    await screen.findByText('Tomaten-Zyklus');
+    expect(screen.getByText(i18n.t('pages.phaseSequences.entryCount', { count: 2 }))).toBeInTheDocument();
+    expect(
+      screen.getByText(i18n.t('pages.phaseSequences.totalDurationDays', { count: 28 })),
+    ).toBeInTheDocument();
+  });
+
   it('renders the loaded sequence row', async () => {
     useSequences([makeSequence()]);
     renderAsAdmin(<PhaseSequenceListPage />);

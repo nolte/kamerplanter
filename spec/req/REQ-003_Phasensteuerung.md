@@ -7,13 +7,14 @@ Kategorie: Wachstumslogik
 Fokus: Beides
 Technologie: Python, ArangoDB
 Status: Entwurf
-Version: 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.27 | 2026-12-27 | **#3152 / F-35 (Sprint 0008, Spec vor Code):** E6 beschreibt das vorzeitige Schossen im Phasensequenz-Modell statt als Übergangsregel der alten Wachstumsphasen: `bolting` als Eintrag **außerhalb des linearen Pfads**, je Art die Phasen, aus denen es beginnen kann (`premature_bolting_from_phases`, Phasennamen), `is_premature` allein durch den Handwechsel des Nutzers. Kein automatischer Auslöser, kein Schwellenwert. Ein Wechsel nach „Schossen“ außerhalb der Angaben wird angenommen, aber nicht markiert. Die Angabe tragen genau dreizehn Arten (Liste in E6). E5 verweist auf die Markierung nach dieser Regel. Das planmäßige Schossen zweijähriger Arten (D1, E2) ist unverändert. Quelle: `spec/analysis/agrobiology-premature-bolting-review-3152.md`. |
 | 2.26 | 2026-11-27 | **#2888 / F-20 (Review D4):** Ein Ausfall nennt seinen Erreger aus der Liste der Bodengefahren **ohne `juglone`** — Juglon ist die Allelopathie eines Walnussbaums neben oder früher auf dem Beet, kein Erreger der Pflanze (Recherche §2), und wird nur am Beet von Hand eingetragen (REQ-054 §5.2, REQ-053 §11.3a Nr. 5). Ein neuer Ausfall mit `juglone` wird abgelehnt (`422`); vor dieser Version gespeicherte Ausfälle mit `juglone` bleiben lesbar. Regeländerung gegenüber v2.24, vom Betreiber zu bestätigen (`project/features/bed-soil-hazards.md` „Offene Betreiberentscheidungen (F-20)“ O4). |
 | 2.25 | 2026-11-27 | **#2888 / F-19 (Review):** Die Vorbelegungstabelle in E5 trennt `unknown` (Vorbelegung `unknown`) von einer leeren Ursache: Ohne Ursache entsteht keine Klasse (Altdaten, „Beet räumen“); eine ausdrücklich angegebene Klasse ohne Ursache wird angenommen. So sagte es schon der Satz von v2.24; die Zeile `unknown` / leer → `unknown` widersprach ihm. Keine Regeländerung im Code. |
 | 2.24 | 2026-11-27 | **#2888 / F-19 (Klarstellung bei der Umsetzung):** E5 nennt die Felder, die ein bodenbürtiger Ausfall zum Erreger trägt — `failure_pathogen` (Schlüssel der Bodengefahren-Liste), `failure_pathogen_confirmed` und `failure_pathogen_source` (`lab_test` / `advisory_service` / `clear_symptoms`, eine Kategorie statt eines Namens) — und wann `bolting` vorbelegt ist: Die Phase, in der die Pflanze steht, ist `bolting` und wurde mit `is_premature` betreten. Eine Klasse ohne Ursache ist zulässig, entsteht aber nie von selbst. Keine Regeländerung. |
@@ -1882,8 +1883,8 @@ Seneszenz, Tod und Abbruch. E5 ergänzt zwei Felder am `PlantInstance` (REQ-013)
 - `termination_cause: Literal['disease','pest','frost','heat','drought','waterlogging','neglect','mechanical',
   'bolting','unknown'] | None` — nur bei `termination_type='died'` gesetzt. `bolting` (v2.23, #2888) ist das
   vorzeitige Schossen als Ausfallursache: eine physiologische Reaktion auf Tageslänge, Kälte, Hitze oder
-  Trockenheit (Recherche R-004.1 a, 3/3), keine Krankheit. Ging die Pflanze vorzeitig in die Schoss-Phase
-  (E6, `is_premature: true`), ist `bolting` beim Erfassen des Ausfalls vorbelegt.
+  Trockenheit (Recherche R-004.1 a, 3/3), keine Krankheit. Hat der Nutzer die Pflanze von Hand vorzeitig in
+  die Schoss-Phase gesetzt (E6, `is_premature: true`), ist `bolting` beim Erfassen des Ausfalls vorbelegt.
 - `failure_cause_class: Literal['abiotic','pest_foliar','pest_soil','disease_soil','disease_foliar','mechanical',
   'unknown'] | None` (v2.23, #2888) — **wo** die Ursache saß. `termination_cause` bleibt, was der Nutzer
   beobachtet hat; die Klasse ist daraus abgeleitet oder vom Nutzer präzisiert und wird vom Nachpflanz-Hinweis
@@ -1908,7 +1909,8 @@ Seneszenz, Tod und Abbruch. E5 ergänzt zwei Felder am `PlantInstance` (REQ-013)
   `failure_pathogen_source` ∈ {`lab_test`, `advisory_service`, `clear_symptoms`} — Laborbefund, Beratung,
   eindeutiges Schadbild; eine Kategorie, kein Personenname. Eine Bestätigung verlangt die Quelle.
   `bolting` ist vorbelegt, wenn die Phase, in der die Pflanze steht, `bolting` heißt und mit
-  `is_premature: true` betreten wurde (ein planmäßiges Biennial-Schossen schlägt nichts vor). Eine Pflanze **ohne**
+  `is_premature: true` betreten wurde. Ein planmäßiges Biennial-Schossen und ein Wechsel nach `bolting` außerhalb
+  der Angaben der Art (E6) tragen die Markierung nicht und schlagen nichts vor. Eine Pflanze **ohne**
   Klasse (Altdaten, über „Beet räumen“ beendete Pflanzen) verhält sich wie bisher: es gilt allein
   `termination_cause`. Keine Migration bestehender Pflanzen.
 - **Lifecycle-Interaktion:** Bei `died` wird die **aktuelle `growth_phase` eingefroren**
@@ -1919,14 +1921,42 @@ Seneszenz, Tod und Abbruch. E5 ergänzt zwei Felder am `PlantInstance` (REQ-013)
 
 ### E6 — Stressinduziertes (vorzeitiges) Schossen
 
-Abgrenzung zum **geplanten** Biennial-Schossen (D1): Blattgemüse (Salat, Spinat, Koriander, Rucola) kann unter
-Hitze-/Langtag-Stress **vorzeitig schossen** — ein unerwünschtes Ereignis, das das Ernte-Fenster beendet.
-Modelliert als optionale `conditional`/`photoperiod_based`-Transition `vegetative → bolting` mit
-`is_premature: true`:
+Manche Arten schossen unter Langtag, Kälte, Hitze oder Trockenheit, bevor sie es sollen. Das ist unerwünscht und
+beendet das Erntefenster (Ende der Marktreife, bei Blattgemüse Blattbitterkeit). Kamerplanter hält das Ereignis
+fest, **erkennt es aber nicht selbst**.
 
-- `allows_harvest` der Vor-Phase bleibt bis zum Schossen gültig; das Schossen markiert das **Ende der
-  Marktreife** (Blattbitterkeit) → Task „ernten oder entfernen".
-- `is_premature: true` unterscheidet es im Verlauf/Analytics vom planmäßigen Biennial-`bolting` (Saison 2).
+**Phase.** `bolting` („Schossen“ / „Bolting“) ist eine Systemphase. Als vorzeitiges Schossen ist sie ein Eintrag der
+Phasensequenz **außerhalb des linearen Pfads** (`is_off_path: true` am Sequenz-Eintrag):
+
+- keine Erntephase (`allows_harvest: false`) und abschließend (`is_terminal: true`);
+- nie die nächste Phase des automatischen Weiterlaufs, und der automatische Weiterlauf setzt sie nicht fort;
+- nicht die letzte Phase der Sequenz im Sinn des Zyklusendes; der lineare Pfad endet, wo er ohne sie endete;
+- der Phasenwechsel-Dialog bietet aus ihr keinen weiteren Wechsel an. Die Pflanze kann wie jede andere beendet
+  werden (geerntet, entfernt, Ausfall nach E5).
+
+**Angabe je Art.** `premature_bolting_from_phases` an der Art nennt die **Phasennamen**, aus denen ein vorzeitiges
+Schossen beginnen kann. Jede genannte Phase gehört zum linearen Pfad der Phasensequenz der Art und ist nicht die
+Ruhephase (`dormancy`); eine andere Angabe wird beim Speichern abgelehnt. Eine Art ohne Angabe kennt kein
+vorzeitiges Schossen. Einjährig angebaute Arten nennen die vegetative Phase und jede Erntephase ihrer Sequenz,
+zweijährige Arten nur Phasen des ersten Jahres, also vor der Ruhephase.
+
+**Markierung.** `is_premature: true` am neuen Eintrag des Phasenverlaufs entsteht allein durch den **Handwechsel**
+des Nutzers aus einer der genannten Phasen nach „Schossen“. Es gibt dafür keinen automatischen Auslöser und keinen
+Schwellenwert (Tageslänge, Temperatur, Dauer). Ein Wechsel nach „Schossen“ für eine Art ohne Angabe oder aus einer
+nicht genannten Phase wird **nicht abgelehnt, sondern nur nicht markiert** (`is_premature: false`) und schlägt beim
+Ausfall nichts vor (E5).
+
+**Abgrenzung zum planmäßigen Schossen.** Das Schossen zweijähriger Arten im zweiten Jahr (D1, nach der
+Vernalisation, E2) ist ein Eintrag **des linearen Pfads** mit der Folgephase Blüte. Es bleibt von E6 unberührt und
+trägt keine Markierung; `is_premature` unterscheidet beide im Verlauf und in der Auswertung.
+
+**Arten mit Angabe** (genau diese dreizehn; Auslöser und Belegklassen stehen im Steckbrief der Art, Abschnitt
+„Vorzeitiges Schossen“):
+
+| Anbau | Arten |
+|-------|-------|
+| einjährig | *Spinacia oleracea* (Spinat), *Lactuca sativa* (Salat), *Raphanus sativus* (Radieschen), *Coriandrum sativum* (Koriander), *Eruca vesicaria* (Rucola), *Foeniculum vulgare* (Knollenfenchel) |
+| zweijährig | *Beta vulgaris* subsp. *vulgaris* (Rote Bete), *Apium graveolens* (Sellerie), *Apium graveolens* var. *rapaceum* (Knollensellerie), *Allium cepa* (Zwiebel), *Daucus carota* (Möhre), *Brassica oleracea* var. *gongylodes* (Kohlrabi), *Brassica oleracea* var. *capitata* (Kopfkohl) |
 
 ### E7 — Bewässerung über den Lebenszyklus
 

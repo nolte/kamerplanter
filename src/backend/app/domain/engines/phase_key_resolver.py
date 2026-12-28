@@ -45,6 +45,8 @@ class ResolvedPhase:
     source: str  # "phase_sequence" | "growth_phase"
     sequence_key: str | None = None
     lifecycle_key: str | None = None
+    #: An entry off the linear path (premature ``bolting``, REQ-003 E6); a legacy phase never is.
+    is_off_path: bool = False
 
 
 class PhaseKeyResolver:
@@ -82,6 +84,7 @@ class PhaseKeyResolver:
                     is_terminal=entry.is_terminal,
                     source="phase_sequence",
                     sequence_key=entry.phase_sequence_key or None,
+                    is_off_path=entry.is_off_path,
                 )
 
         # 2. Legacy GrowthPhase key-space (LifecycleConfig species).

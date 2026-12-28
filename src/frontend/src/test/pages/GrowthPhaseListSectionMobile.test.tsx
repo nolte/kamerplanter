@@ -83,6 +83,23 @@ describe('GrowthPhaseListSection — mobile card actions', () => {
     await i18n.changeLanguage('de');
   });
 
+  it('marks an entry off the linear path as that and not as a terminal phase', async () => {
+    const [step] = managedSequence.entries;
+    const bolting = { ...step, key: 'entry-bolting', sequence_order: 2, is_terminal: true, is_off_path: true };
+    server.use(
+      http.get('/api/v1/phase-sequences/:key', () =>
+        HttpResponse.json({ ...managedSequence, entries: [step, bolting] }),
+      ),
+    );
+    renderAsAdmin(<GrowthPhaseListSection lifecycleKey="lc-sp-1" phaseSequenceKey="seq-1" />);
+
+    expect(await screen.findByTestId('off-path-chip-entry-bolting')).toHaveTextContent(
+      i18n.t('pages.phaseSequences.isOffPath'),
+    );
+    expect(screen.queryByTestId('off-path-chip-entry-veg')).toBeNull();
+    expect(screen.queryByText(i18n.t('pages.growthPhases.isTerminal'))).toBeNull();
+  });
+
   it('offers the profile and delete actions on the mobile card', async () => {
     renderAsAdmin(<GrowthPhaseListSection lifecycleKey="lc-sp-1" />);
 

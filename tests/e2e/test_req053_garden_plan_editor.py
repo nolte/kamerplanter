@@ -822,9 +822,11 @@ def test_tc_053_116_two_beds_in_a_row_lie_beside_each_other(
     Precondition (API): a 10 x 10 m garden with a 10 cm grid and no bed.
     The dialog is confirmed twice WITHOUT touching a field. Breaks if the second bed starts on the first (it was
     then created as the first bed's child, exactly on top of it and invisible), if the dialog refuses it, if a bed
-    drawn after another is not created, or if the save loses one.
+    drawn after another is not created, or if the save loses one. Also breaks if the dialog starts with a type that is
+    no bed type (a tent): the plan does not keep such a "bed" off the others.
     """
     garden = provision_garden(base_url, e2e_seed_data, purpose="tc116")
+    bed_type_keys = read_plan(base_url, e2e_seed_data, garden.site_key)["bed_type_keys"]
     plan.open(garden.site_key)
     plan.zoom_to(100)
 
@@ -832,6 +834,11 @@ def test_tc_053_116_two_beds_in_a_row_lie_beside_each_other(
     for count in (1, 2):
         plan.open_add_with_dimensions()
         positions.append((plan.add_field("x"), plan.add_field("y")))
+        offered_type = plan.add_bed_type()
+        assert offered_type in bed_type_keys, (
+            f"TC-053-116: the dialog must start bed {count} with a bed type {bed_type_keys}, it "
+            f"starts with {offered_type!r}"
+        )
         plan.submit_add_dialog()
         plan.wait_for_pending(count, f"TC-053-116: bed {count} added with the dialog's defaults")
     assert positions[0] != positions[1], (
@@ -840,7 +847,9 @@ def test_tc_053_116_two_beds_in_a_row_lie_beside_each_other(
     )
     screenshot("053_116_01_two_added", "Zwei Beete mit Vorgabewerten: nebeneinander")
 
-    # Two more with the rectangle tool, on ground the 2 x 1 m defaults around the middle leave free.
+    # Two more with the rectangle tool, on ground the 2 x 1 m defaults around the middle leave free. That ground is
+    # near the edges of the garden: at 100 % it lies outside the window, so the whole plan is brought into view first.
+    plan.zoom_out_to_fit(what="TC-053-116: the whole garden in view")
     for count, (corner_a, corner_b) in enumerate(
         (((2.0, 2.0), (4.0, 3.0)), ((2.0, 7.5), (4.0, 8.5))), start=3
     ):
@@ -855,6 +864,12 @@ def test_tc_053_116_two_beds_in_a_row_lie_beside_each_other(
     assert sorted(loc["name"] for loc in stored) == ["Beet 1", "Beet 2", "Beet 3", "Beet 4"], (
         f"TC-053-116: four beds expected, stored {[loc['name'] for loc in stored]}"
     )
+    not_beds = {
+        loc["name"]: loc["location_type_key"]
+        for loc in stored
+        if loc["location_type_key"] not in bed_type_keys
+    }
+    assert not not_beds, f"TC-053-116: every added bed must carry a bed type, got {not_beds}"
     nested = {
         loc["name"]: loc.get("parent_location_key")
         for loc in stored

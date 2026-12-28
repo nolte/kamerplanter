@@ -147,6 +147,34 @@ describe('PlantPhaseTimeline', () => {
     });
   });
 
+  describe('off-path bolting (REQ-003 E6)', () => {
+    const boltable = {
+      ...fullSequence,
+      entries: [...fullSequence.entries, { ...sequenceEntry('bolting', 4), is_off_path: true }],
+    };
+
+    it('is no step of the path for a plant that has not bolted', async () => {
+      server.use(http.get(seqUrl, () => HttpResponse.json(boltable)));
+      renderWithProviders(<PlantPhaseTimeline plant={plant} history={history} />);
+
+      await screen.findByRole('list');
+      expect(screen.getAllByRole('listitem')).toHaveLength(3);
+      expect(screen.queryByText('Schossen')).toBeNull();
+    });
+
+    it('follows the phases a bolted plant went through, with nothing projected beyond', async () => {
+      server.use(http.get(seqUrl, () => HttpResponse.json(boltable)));
+      const bolted = { ...plant, current_phase_key: 'entry-bolting' } as PlantInstance;
+      const boltedHistory = [history[0], { ...history[1], key: 'h-3', phase_name: 'bolting' }];
+      renderWithProviders(<PlantPhaseTimeline plant={bolted} history={boltedHistory} />);
+
+      await screen.findByRole('list');
+      const items = screen.getAllByRole('listitem');
+      expect(items).toHaveLength(2);
+      expect(items[1]).toHaveTextContent('Schossen');
+    });
+  });
+
   it('shows a loading spinner before the sequence resolves', async () => {
     server.use(http.get(seqUrl, () => HttpResponse.json(fullSequence)));
 
@@ -226,6 +254,25 @@ describe('PlantPhaseTimeline', () => {
     await screen.findByRole('list');
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(screen.queryByTestId('plant-phase-timeline-load-error')).toBeNull();
+  });
+
+  it('shows a failed sequence read with a retry instead of the legacy phases', async () => {
+    const legacy = vi.fn();
+    server.use(
+      http.get(seqUrl, () => HttpResponse.json({ message: 'boom' }, { status: 500 })),
+      http.get('/api/v1/growth-phases', () => {
+        legacy();
+        return HttpResponse.json([]);
+      }),
+    );
+    renderWithProviders(<PlantPhaseTimeline plant={plant} history={[]} />);
+
+    const retry = await screen.findByTestId('plant-phase-timeline-load-error-retry');
+    expect(legacy).not.toHaveBeenCalled();
+    server.use(http.get(seqUrl, () => HttpResponse.json(fullSequence)));
+    await userEvent.setup().click(retry);
+    await screen.findByRole('list');
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 
   it('renders nothing when the species has no lifecycle (404)', async () => {

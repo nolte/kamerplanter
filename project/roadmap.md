@@ -755,7 +755,7 @@ detail: fine
 outcomes: [O-2]
 target_sprint: 8
 mvp: true
-status: active
+status: done
 ```
 
 Schosst ein Salat, ein Spinat oder ein Kohlrabi vorzeitig, ist das Erntefenster
@@ -767,7 +767,11 @@ Art die Phasen, aus denen es beginnen kann, und im Dialog ein eigener Eintrag
 für genau diese Arten. Es bleibt eine Markierung des Handwechsels ohne
 automatischen Auslöser; dreizehn Arten sind aufgenommen.
 
-- [ ] F-35 — Vorzeitiges Schossen im Phasensequenz-Modell (`premature-bolting-phase-sequence`) — `ready`, in Sprint 8 gelistet
+- [x] F-35 — Vorzeitiges Schossen im Phasensequenz-Modell (`premature-bolting-phase-sequence`)
+
+<!-- Sprint-Abschluss 2026-12-28 (sprint-review): Sprint 8 ist closed, F-35 ist done (PR #3405,
+Korrektur #3409, Browser-Test TC-003-049 grün auf develop). Damit sind alle Features von R-28
+done; status done. target_sprint bleibt 8. -->
 
 <!-- Betreiberentscheidung 2026-12-10 (zweite Runde): R-28 ist bestätigt (Titel, Outcome O-2).
 mvp: true (roadmap-plan mvp-flip false → true; zulässig, weil mvp_status in project/mission.md

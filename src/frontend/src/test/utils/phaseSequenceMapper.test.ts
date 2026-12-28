@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { growthPhaseFromEntry } from '@/utils/phaseSequenceMapper';
+import { growthPhaseFromEntry, linearPath } from '@/utils/phaseSequenceMapper';
 import type { PhaseSequenceEntry } from '@/api/types';
 
 const baseEntry = (over: Partial<PhaseSequenceEntry> = {}): PhaseSequenceEntry =>
@@ -21,6 +21,17 @@ const baseEntry = (over: Partial<PhaseSequenceEntry> = {}): PhaseSequenceEntry =
     },
     ...over,
   }) as unknown as PhaseSequenceEntry;
+
+describe('linearPath', () => {
+  it('orders the entries and leaves out the off-path one', () => {
+    const entries = [
+      baseEntry({ key: 'b', sequence_order: 2 }),
+      baseEntry({ key: 'bolting', sequence_order: 3, is_off_path: true }),
+      baseEntry({ key: 'a', sequence_order: 1, is_off_path: false }),
+    ];
+    expect(linearPath(entries).map((e) => e.key)).toEqual(['a', 'b']);
+  });
+});
 
 describe('growthPhaseFromEntry', () => {
   it('maps a fully-populated entry onto the GrowthPhase shape', () => {

@@ -161,7 +161,10 @@ Mehr dazu: [Pflanzdurchläufe](planting-runs.md)
 
 ### Warum sich einzelne Pflanzen im Durchlauf nicht separat wechseln lassen
 
-Solange eine Pflanze einem aktiven oder geplanten Pflanzdurchlauf angehört, ist ein direkter Phasenwechsel an der Einzelpflanze gesperrt — die App meldet in diesem Fall einen Konflikt (Fehlercode `phase.run_owned`). Der Hintergrund: Durchlauf und Einzelpflanze sollen nicht auseinanderlaufen. Möchtest du eine Pflanze unabhängig von der Gruppe weiterentwickeln, löse sie zuerst aus dem Durchlauf (siehe [Einzelne Pflanzen aus dem Durchlauf lösen](planting-runs.md#einzelne-pflanzen-aus-dem-durchlauf-lösen)) und wechsle danach ihre Phase individuell.
+Durchlauf und Einzelpflanze sollen nicht auseinanderlaufen. Deshalb gehört der Phasenwechsel zum Durchlauf, solange eine Pflanze einem aktiven oder geplanten Durchlauf angehört. Möchtest du eine Pflanze unabhängig von der Gruppe weiterentwickeln, löse sie zuerst aus dem Durchlauf (siehe [Einzelne Pflanzen aus dem Durchlauf lösen](planting-runs.md#einzelne-pflanzen-aus-dem-durchlauf-lösen)) und wechsle danach ihre Phase individuell.
+
+!!! warning "Noch nicht implementiert"
+    Die App sperrt den Wechsel an der Einzelpflanze noch nicht. Wechselst du dort die Phase, weicht die Pflanze von ihrem Durchlauf ab. Beim Herauslösen übernimmt sie die Phase des Durchlaufs. Nur eine vorzeitig geschossene Pflanze behält ihre eigene Phase.
 
 ---
 
@@ -232,10 +235,32 @@ Jede Phase hat außerdem einen hinterlegten Ziel-pH-Wert für die Nährlösung. 
 
 ### Geplantes und vorzeitiges Schossen unterscheiden {#vorzeitiges-schossen}
 
-Bei manchen zweijährigen Kulturen (z. B. Blattgemüse wie Spinat oder Salat) kann Hitze- oder Langtag-Stress dazu führen, dass eine Pflanze deutlich früher als geplant Richtung Blüte „schießt" und dadurch ihr Erntefenster verliert. Kamerplanter unterscheidet einen solchen stressbedingten, vorzeitigen Übergang von einem planmäßigen Schossen — etwa der regulären Blüteinleitung im zweiten Standjahr bei zweijährigen Kulturen mit Kälteperiode.
+Schossen heißt: Der Blütenstand streckt sich, und Blatt, Rübe oder Kopf verlieren die Marktreife. Hitze, lange Tage oder ein Kältereiz können das deutlich früher auslösen als geplant — das Erntefenster ist dann zu Ende. Kamerplanter unterscheidet dieses vorzeitige Schossen vom planmäßigen, also der regulären Blüte zweijähriger Kulturen im zweiten Standjahr.
+
+**Kamerplanter erkennt vorzeitiges Schossen nicht selbst.** Weder Tageslänge noch Temperatur oder Standzeit setzen eine Pflanze automatisch in diese Phase. Siehst du, dass eine Pflanze schosst, trägst du es über den Phasenwechsel ein.
+
+Der Dialog **Phasenwechsel** bietet dafür „Schossen (vorzeitig)“ an, abgesetzt unter den übrigen Phasen. Der Eintrag erscheint nur bei diesen Arten und nur, solange die Pflanze in einer der genannten Phasen steht:
+
+<!-- Quelle: src/backend/app/migrations/seed_data/species.yaml -->
+
+| Arten | Angeboten in der Phase |
+|-------|------------------------|
+| Spinat, Salat, Radieschen, Koriander, Rucola, Knollenfenchel | Vegetativ und Reife |
+| Rote Bete, Sellerie, Knollensellerie, Zwiebel, Möhre, Kohlrabi, Kopfkohl | Vegetativ |
+
+So gehst du vor:
+
+1. Öffne die Pflanze und klicke auf **Phasenwechsel**.
+2. Wähle unter **Zielphase** den Eintrag „Schossen (vorzeitig)“ und klicke auf **Bestätigen**.
+3. Beende die Pflanze über **Pflanze entfernen**, sobald du sie abräumst. Wählst du dort **Verlust (eingegangen)**, ist als Verlustursache schon **Schossen** eingetragen; du kannst sie ändern. Hast du noch etwas geerntet, wählst du stattdessen **Geerntet**.
+
+!!! warning "Aus „Schossen“ führt kein weiterer Phasenwechsel"
+    Mit der Wahl endet das Erntefenster. Der Dialog bietet danach keine Zielphase und auch keine Korrektur mehr an — prüfe die Pflanze also vorher.
+
+Vorzeitiges Schossen trägst du immer an der einzelnen Pflanze ein, auch wenn sie zu einem Pflanzdurchlauf gehört. Löst du sie später heraus, bleibt sie auf „Schossen“. Der Phasenwechsel des ganzen Durchlaufs bietet das vorzeitige Schossen nicht an. Beim Anlegen einer Pflanze steht „Schossen“ ebenfalls nicht zur Wahl: Lege sie in der Phase davor an und wechsle sie danach.
 
 !!! note "Teilweise verfügbar: Kennzeichnung vorzeitiger Übergänge"
-    Kamerplanter erkennt und vermerkt einen stressbedingt vorzeitigen Phasenübergang in der Phasenhistorie, unterschieden von einem planmäßigen Übergang; bei Spinat ist ein solcher langtag-getriggerter Schoss-Übergang bereits hinterlegt. Eine eigene Kennzeichnung dafür in der Phasenverlauf-Ansicht der Oberfläche (z. B. ein Hinweis-Chip) gibt es aktuell aber noch nicht. <!-- REQ-003 E6 -->
+    Kamerplanter vermerkt den vorzeitigen Übergang in der Phasenhistorie und leitet daraus den Vorschlag im Dialog **Pflanze entfernen** ab. Eine eigene Kennzeichnung in der Phasenverlauf-Ansicht der Oberfläche (z. B. ein Hinweis-Chip) gibt es noch nicht. <!-- REQ-003 E6 -->
 
 ---
 
@@ -349,7 +374,7 @@ Wählst du **Verlust (eingegangen)**, musst du zusätzlich eine Verlustursache a
 | Schossen | Salat oder Spinat ist vorzeitig in die Blüte gegangen |
 | Unbekannt | Ursache lässt sich nicht mehr bestimmen |
 
-Ist die Pflanze vorzeitig geschossen (siehe [Geplantes und vorzeitiges Schossen unterscheiden](#vorzeitiges-schossen)), ist **Schossen** schon vorbelegt. <!-- REQ-003 E6 -->
+Hast du für die Pflanze zuvor „Schossen (vorzeitig)“ eingetragen (siehe [Geplantes und vorzeitiges Schossen unterscheiden](#vorzeitiges-schossen)), ist **Schossen** schon vorbelegt. <!-- REQ-003 E6 -->
 
 ### Schritt 4a: Angeben, wo die Ursache saß {#ursache-wo}
 

@@ -41,6 +41,7 @@ from app.domain.engines.phase_sequence_resolver import (
 )
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
+from app.domain.models.phase_sequence import linear_path
 from app.domain.models.species import Species
 
 logger = structlog.get_logger()
@@ -85,42 +86,7 @@ class PhaseSequenceBinder:
             if self._phase_seq_repo.get_sequence_by_species(species_key) is not None:
                 return None
 
-            # Every sequence, as the seed linker reads them: a first page of 500 missed a
-            # sequence past it and bound to the fallback instead (#2025).
-            sequences = read_all_pages(self._phase_seq_repo.get_all_sequences)
-            key_by_name = {s.name: (s.key or "") for s in sequences}
-
-            lifecycle = None
-            if self._phase_repo is not None:
-                lifecycle = self._phase_repo.get_lifecycle_by_species(species_key)
-
-            # Bind on the EFFECTIVE (cultivation-aware) cycle through the one SSOT
-            # cascade, exactly as the seed linker does (ADR-006 E1).
-            effective_cycle = resolve_effective_cycle(None, lifecycle) if lifecycle is not None else None
-            target_name = resolve_phase_sequence_name(
-                species.scientific_name,
-                cycle_type=_enum_value(effective_cycle),
-                flowering_strategy=_enum_value(lifecycle.flowering_strategy) if lifecycle is not None else None,
-                photosynthesis_type=_enum_value(species.photosynthesis_type),
-                photoperiod_type=_enum_value(lifecycle.photoperiod_type) if lifecycle is not None else None,
-                growth_habit=_enum_value(species.growth_habit),
-            )
-
-            resolved_name = target_name or INDOOR_DEFAULT_SEQUENCE
-            target_key = key_by_name.get(resolved_name, "")
-            if not target_key and target_name:
-                # The resolver picked a cohort sequence that is not seeded — a seed-data
-                # defect, not a routine fallback (issue #949). Say so, then fall back.
-                logger.warning(
-                    "phase_sequence_target_not_seeded",
-                    species_key=species_key,
-                    scientific_name=species.scientific_name,
-                    target_sequence=target_name,
-                    falling_back_to=INDOOR_DEFAULT_SEQUENCE,
-                )
-                resolved_name = INDOOR_DEFAULT_SEQUENCE
-                target_key = key_by_name.get(INDOOR_DEFAULT_SEQUENCE, "")
-
+            resolved_name, target_key = self._default_sequence(species)
             if not target_key:
                 logger.warning(
                     "phase_sequence_binding_skipped",
@@ -146,3 +112,56 @@ class PhaseSequenceBinder:
             )
             return None
         return resolved_name
+
+    def linear_phase_names(self, species: Species) -> list[str]:
+        """Phase names on the linear path of the species' sequence, in order (REQ-003 E6).
+
+        The bound sequence, else the one :meth:`bind_default` would bind. Empty when there is neither.
+        """
+        sequence = self._phase_seq_repo.get_sequence_by_species(species.key) if species.key else None
+        sequence_key = (sequence.key or "") if sequence is not None else self._default_sequence(species)[1]
+        if not sequence_key:
+            return []
+        entries = linear_path(self._phase_seq_repo.get_entries_for_sequence(sequence_key))
+        definitions = (self._phase_seq_repo.get_definition_by_key(e.phase_definition_key) for e in entries)
+        return [definition.name for definition in definitions if definition is not None]
+
+    def _default_sequence(self, species: Species) -> tuple[str, str]:
+        """``(name, key)`` of the sequence the seed rule gives the species; the key is empty when none is seeded."""
+        species_key = species.key or ""
+        # Every sequence, as the seed linker reads them: a first page of 500 missed a
+        # sequence past it and bound to the fallback instead (#2025).
+        sequences = read_all_pages(self._phase_seq_repo.get_all_sequences)
+        key_by_name = {s.name: (s.key or "") for s in sequences}
+
+        lifecycle = None
+        if self._phase_repo is not None and species_key:
+            lifecycle = self._phase_repo.get_lifecycle_by_species(species_key)
+
+        # Bind on the EFFECTIVE (cultivation-aware) cycle through the one SSOT
+        # cascade, exactly as the seed linker does (ADR-006 E1).
+        effective_cycle = resolve_effective_cycle(None, lifecycle) if lifecycle is not None else None
+        target_name = resolve_phase_sequence_name(
+            species.scientific_name,
+            cycle_type=_enum_value(effective_cycle),
+            flowering_strategy=_enum_value(lifecycle.flowering_strategy) if lifecycle is not None else None,
+            photosynthesis_type=_enum_value(species.photosynthesis_type),
+            photoperiod_type=_enum_value(lifecycle.photoperiod_type) if lifecycle is not None else None,
+            growth_habit=_enum_value(species.growth_habit),
+        )
+
+        resolved_name = target_name or INDOOR_DEFAULT_SEQUENCE
+        target_key = key_by_name.get(resolved_name, "")
+        if not target_key and target_name:
+            # The resolver picked a cohort sequence that is not seeded — a seed-data
+            # defect, not a routine fallback (issue #949). Say so, then fall back.
+            logger.warning(
+                "phase_sequence_target_not_seeded",
+                species_key=species_key,
+                scientific_name=species.scientific_name,
+                target_sequence=target_name,
+                falling_back_to=INDOOR_DEFAULT_SEQUENCE,
+            )
+            resolved_name = INDOOR_DEFAULT_SEQUENCE
+            target_key = key_by_name.get(INDOOR_DEFAULT_SEQUENCE, "")
+        return resolved_name, target_key

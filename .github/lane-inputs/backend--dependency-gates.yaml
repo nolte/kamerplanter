@@ -9,9 +9,9 @@ job: dependency-gates
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-22'
-measured_at_commit: 2e950999a136561d8a595181a3a9fbf622fae3ed
-replay_seconds: 14
+measured_on: '2026-12-28'
+measured_at_commit: 65aeca16d6d7291b352a8e40cf25b2f3f1a6b111
+replay_seconds: 13
 job_spec_sha256: b60479bcea7e0c7d8c583b420e470243926944043c6d388b8a03367dfec188ff
 invocations:
 - command: task deps:check
@@ -34,7 +34,7 @@ invocations:
   exit_code: 0
   env:
   - UV_PROJECT_ENVIRONMENT=/tmp/lane-inputs-scratch/depsenv
-  untracked_reads_dropped: 163
+  untracked_reads_dropped: 168
 - command: uv export --locked --no-emit-project --format requirements.txt -o /tmp/lane-inputs-scratch/requirements.txt
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -128,6 +128,8 @@ reads:
 - src/backend/app/domain/calculators/
 - src/backend/app/domain/calculators/__init__.py
 - src/backend/app/domain/calculators/area_dose_calculator.py
+- src/backend/app/domain/calculators/crop_coefficient.py
+- src/backend/app/domain/calculators/evapotranspiration_calculator.py
 - src/backend/app/domain/calculators/geometry_calculator.py
 - src/backend/app/domain/calculators/geometry_distance.py
 - src/backend/app/domain/calculators/image_tiler.py
@@ -193,6 +195,7 @@ reads:
 - src/backend/app/domain/models/geometry.py
 - src/backend/app/domain/models/ha_entity_grant.py
 - src/backend/app/domain/models/harvest.py
+- src/backend/app/domain/models/irrigation_demand.py
 - src/backend/app/domain/models/irrigation_zone.py
 - src/backend/app/domain/models/legal_retention.py
 - src/backend/app/domain/models/membership.py
@@ -209,6 +212,7 @@ reads:
 - src/backend/app/domain/models/tenant.py
 - src/backend/app/domain/models/tenant_erasure.py
 - src/backend/app/domain/models/tent_hint.py
+- src/backend/app/domain/models/water_balance.py
 - src/backend/app/domain/models/watering_event.py
 - src/backend/app/domain/models/weather.py
 - src/backend/app/domain/services/
@@ -234,6 +238,7 @@ reads:
 - src/backend/app/observability/queue_metrics.py
 - src/backend/app/tasks/
 - src/backend/app/tasks/__init__.py
+- src/backend/app/tasks/morning_chain.py
 - src/backend/app/tasks/routing.py
 - src/backend/pyproject.toml
 - src/backend/tests/

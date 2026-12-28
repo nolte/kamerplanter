@@ -100,11 +100,16 @@ function isPointShape(shape: DrawShape): boolean {
   return shape === 'polygon' || shape === 'polyline';
 }
 
-/** The bed type most beds of the plan have. Areas do not count: a plan of three gardens still draws raised beds. */
+/**
+ * The bed type most beds of the plan have. Areas do not count: a plan of three gardens still draws raised beds. Nor
+ * does a tent or shelf where the plan names its bed types (`bedTypeKeys`): V-05 and V-26 do not protect a non-bed, so
+ * as a default it would let new beds land on each other unnoticed.
+ */
 export function commonBedTypeKey(plan: ToolEnv['plan']): string {
   const counts = new Map<string, number>();
   for (const location of Object.values(plan.locations)) {
     if (location.is_area === true) continue;
+    if (plan.bedTypeKeys && !plan.bedTypeKeys.includes(location.location_type_key)) continue;
     counts.set(location.location_type_key, (counts.get(location.location_type_key) ?? 0) + 1);
   }
   let best = FALLBACK_BED_TYPE_KEY;

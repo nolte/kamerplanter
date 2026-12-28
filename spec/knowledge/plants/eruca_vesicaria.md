@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | annual (in milden Wintern auch biennial moeglich) | `lifecycle_configs.cycle_type` |
+| Phasensequenz | annual_harvest | `phase_sequences.name` |
 | Photoperiode | long_day (Schoessung durch lange Tage ausgeloest; schnell bolting in Sommerhitze) | `lifecycle_configs.photoperiod_type` |
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 | Photosynthese-Typ (photosynthesis type) | c3 (Brassicaceae-Blattgemuese; keine CAM-/C4-Merkmale) | `species.photosynthesis_type` |
@@ -269,6 +270,29 @@ Quellen (§1.8): [Wisconsin Horticulture — Arugula, Eruca sativa](https://hort
 | Keimung -> Saemling | time_based | 3--7 Tage | Keimblaetter sichtbar |
 | Saemling -> Blattentwicklung | time_based | 7--14 Tage | 2--3 echte Blaetter; Ausdunnen auf 5--10 cm Abstand |
 | Blattentwicklung -> Schoessen | event_based | -- | Taglaenge > 14 h; Temperaturen > 25 degC dauerhaft; Neuaussaat empfohlen |
+
+### 2.5 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative, ripening | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Langtag | 3/3 | Q3, Q20, Q21 |
+| Hitze | 2/3 | Q20, Q21 |
+| Trockenheit | 2/3 | Q20, Q6 |
+
+Ein Schwellenwert der Tageslänge ist nicht ausreichend belegt (1/3).
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q3: Hortipendium, DLR Rheinpfalz: Kulturseite Rucola (o. J.), <https://www.hortipendium.de/Rucola_Erwerbsanbau>
+- Q20: University of Wisconsin–Madison Extension, Wisconsin Horticulture: „Arugula, Eruca sativa“ (o. J.), <https://hort.extension.wisc.edu/articles/arugula>
+- Q21: University of Illinois Extension, Good Growing: „Arugula: A New Trendy Green from the Old World“, 07.11.2018, <https://extension.illinois.edu/blogs/good-growing/2018-11-07-arugula-new-trendy-green-old-world>
+- Q6: Royal Horticultural Society: „Bolting in vegetables“ (o. J.), <https://www.rhs.org.uk/advice/profile?pid=262>
 
 ---
 

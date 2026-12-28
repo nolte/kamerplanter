@@ -1187,7 +1187,7 @@
     "app/domain/services/planting_run_service.py": {
       "arg-type": 3,
       "assignment": 2,
-      "attr-defined": 5,
+      "attr-defined": 4,
       "index": 4,
       "no-any-return": 1,
       "no-untyped-def": 1,
@@ -1416,13 +1416,12 @@
     "app/migrations/seed_plant_info.py": {
       "arg-type": 2,
       "assignment": 5,
-      "attr-defined": 12,
+      "attr-defined": 11,
       "no-any-return": 1
     },
     "app/migrations/seed_plant_info_extended.py": {
       "arg-type": 1,
-      "assignment": 5,
-      "attr-defined": 1
+      "assignment": 5
     },
     "app/migrations/seed_starter_kits.py": {
       "var-annotated": 1

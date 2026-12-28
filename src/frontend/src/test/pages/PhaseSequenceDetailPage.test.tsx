@@ -120,6 +120,17 @@ describe('PhaseSequenceDetailPage', () => {
     expect(screen.getByTestId('entry-row-entry-1')).toBeInTheDocument();
   });
 
+  it('lists an entry off the linear path without adding its days to the total', async () => {
+    const bolting = makeEntry({ key: 'e-bolting', sequence_order: 2, is_terminal: true, is_off_path: true });
+    useSequence(makeSequence({ entries: [makeEntry(), bolting] }));
+    renderAsAdmin(<PhaseSequenceDetailPage />, { route: '/phasen/ablaeufe/seq-1' });
+
+    expect(await screen.findByTestId('entry-row-e-bolting')).toBeInTheDocument();
+    expect(
+      screen.getByText(i18n.t('pages.phaseSequences.totalDurationDays', { count: 14 })),
+    ).toBeInTheDocument();
+  });
+
   it('renders repeating chip, terminal/harvest columns, override indicator and recurring chip', async () => {
     useSequence(
       makeSequence({
@@ -148,6 +159,18 @@ describe('PhaseSequenceDetailPage', () => {
     expect(
       screen.getByText(`(${i18n.t('pages.phaseSequences.overrideIndicator')})`),
     ).toBeInTheDocument();
+  });
+
+  it('marks only the off-path entry as off the linear path (REQ-003 E6)', async () => {
+    useSequence(
+      makeSequence({
+        entries: [makeEntry({ key: 'e1' }), makeEntry({ key: 'e2', sequence_order: 2, is_off_path: true })],
+      }),
+    );
+    renderAsAdmin(<PhaseSequenceDetailPage />, { route: '/phasen/ablaeufe/seq-1' });
+
+    expect(await screen.findByTestId('off-path-chip-e2')).toHaveTextContent('Außerhalb des linearen Pfads');
+    expect(screen.queryByTestId('off-path-chip-e1')).toBeNull();
   });
 
   it('renders the empty-entries placeholder', async () => {

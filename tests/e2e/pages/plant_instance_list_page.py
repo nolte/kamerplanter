@@ -269,14 +269,21 @@ class PlantInstanceListPage(BasePage):
         indices count from the end (e.g. ``-2`` selects the second-to-last
         phase, useful to start a plant in a late phase such as 'flowering'
         for the Ist-Stand journey).
+
+        The phases load after the species is chosen, so this waits for them and
+        raises when none appear: a plant that silently starts in its first phase
+        makes the journey test something else.
         """
         field = self.wait_for_element_clickable(
             (By.CSS_SELECTOR, "[data-testid='form-field-current_phase_key'] .MuiSelect-select")
         )
         self.scroll_and_click(field)
-        options = self.driver.find_elements(By.CSS_SELECTOR, "li[role='option']")
-        if options:
-            self.click_menu_option(options[index])
+        option_locator = (By.CSS_SELECTOR, "li[role='option']")
+        self.poll().until(
+            lambda d: len(d.find_elements(*option_locator)) > 1,
+            "The current-phase select offers no phases",
+        )
+        self.click_menu_option(self.driver.find_elements(*option_locator)[index])
         # MUI auto-closes on option click; ensure the popover is fully gone
         self.close_mui_dropdown()
 

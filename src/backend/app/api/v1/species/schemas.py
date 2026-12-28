@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.common.enums import (
     ClimactericClass,
@@ -25,6 +25,7 @@ from app.domain.models.species import (
     WateringGuide,
     WaterloggingTolerance,
     validate_common_names_i18n,
+    validate_premature_bolting_phases,
 )
 
 
@@ -70,6 +71,13 @@ class SpeciesCreate(BaseModel):
         description="Plant type of the crop-coefficient table (REQ-037). On update: omit to keep the stored "
         "value, send null to clear it.",
     )
+    #: Phase names premature bolting can start from (REQ-003 E6, F-35). On an update the field is optional: omitted
+    #: (or ``null``) keeps the stored list, ``[]`` clears it. A phase outside the species' sequence is a 422.
+    premature_bolting_from_phases: list[str] | None = Field(
+        default=None,
+        description="Names of the phases premature bolting can start from. Each must be on the linear path of the "
+        "species' phase sequence and not its rest phase. Omit to keep the stored list, send [] to clear it.",
+    )
     propagation_configs: list[PropagationConfig] = Field(default_factory=list)
     allows_harvest: bool = True
     harvest_pattern: HarvestPattern | None = None
@@ -88,6 +96,11 @@ class SpeciesCreate(BaseModel):
     support_required: bool = False
     watering_guide: WateringGuide | None = None
     default_nutrient_plan_key: str | None = None
+
+    @field_validator("premature_bolting_from_phases")
+    @classmethod
+    def _premature_bolting_start_phases(cls, v: list[str] | None) -> list[str] | None:
+        return None if v is None else validate_premature_bolting_phases(v)
 
     @model_validator(mode="after")
     def _common_names_i18n_within_common_names(self) -> Self:
@@ -134,6 +147,8 @@ class SpeciesResponse(BaseModel):
     plant_category: PlantCategory | None = None
     #: Row of the crop-coefficient table the irrigation demand uses (REQ-037 §2.1, F-36); ``None`` = none.
     kc_plant_type: KcPlantType | None = None
+    #: Phase names premature bolting can start from (REQ-003 E6); empty = the species knows none.
+    premature_bolting_from_phases: list[str] = Field(default_factory=list)
     propagation_configs: list[PropagationConfig] = Field(default_factory=list)
     allows_harvest: bool = True
     harvest_pattern: HarvestPattern | None = None

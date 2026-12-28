@@ -96,6 +96,7 @@ class PlantInstanceDetailPage(BasePage):
     #: ``phase_transition_page.PlantInstanceDetailExt``.
     TARGET_PHASE_SELECT = (By.CSS_SELECTOR, "[data-testid='target-phase-select']")
     TARGET_PHASE_SELECT_TESTID = "target-phase-select"
+    TARGET_PHASES_LOADING = (By.CSS_SELECTOR, "[data-testid='target-phases-loading']")
     TRANSITION_REASON = (By.CSS_SELECTOR, "[data-testid='transition-reason'] input")
     TRANSITION_CANCEL = (By.CSS_SELECTOR, "[data-testid='transition-cancel']")
     TRANSITION_CONFIRM = (By.CSS_SELECTOR, "[data-testid='transition-confirm']")
@@ -380,6 +381,7 @@ class PlantInstanceDetailPage(BasePage):
         """Click the transition button to open the dialog."""
         self.click_header_action("transition-button")
         self.wait_for_element_visible(self.TRANSITION_DIALOG)
+        self.wait_for_element_hidden(self.TARGET_PHASES_LOADING)
 
     def select_target_phase(self, phase_key: str) -> None:
         """Select a target phase from the dropdown in the transition dialog."""

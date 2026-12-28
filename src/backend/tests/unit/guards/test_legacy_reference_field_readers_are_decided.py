@@ -95,6 +95,10 @@ _READERS: dict[tuple[str, str], tuple[str, str]] = {
         _RESOLVES,
         "_species_harvest_bars resolves through readable_species; the phase bars come from get_phase_timeline",
     ),
+    (_ENTRY, f"{_P}:PlantingRunService._belongs_to_a_species_of_the_run"): (
+        _RESOLVES,
+        "follows only species the run's tenant may read to their phases",
+    ),
     (_ENTRY, f"{_P}:PlantingRunService._apply_clone_config"): (
         _ECHO,
         "copies the entries; create_run resolves every entry's species before anything is stored",

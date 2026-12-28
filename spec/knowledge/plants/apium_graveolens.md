@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | taproot | `species.root_type` |
 | Lebenszyklus | biennial (im Anbau meist als annual kultiviert -- Knollenbildung im 1. Jahr) | `lifecycle_configs.cycle_type` |
+| Phasensequenz | biennial_first_year_harvest | `phase_sequences.name` |
 | Blühstrategie (flowering strategy) | monocarpic (blüht einmal, dann Absterben) | `lifecycle_configs.flowering_strategy` |
 | Anbau-Zyklustyp (cultivation cycle type) | biennial | `lifecycle_configs.cultivation_cycle_type` |
 | Photoperiode | long_day (Schoessung im 2. Jahr durch lange Tage und Kaeltereiz ausgeloest) | `lifecycle_configs.photoperiod_type` |
@@ -72,7 +73,7 @@ Angaben fuer Mitteleuropa (Zone 7--8), letzter Frost ca. Mitte Mai. Nur Vorkultu
 - Heizmatte und Abdeckfolie bis Keimung (Feuchte halten)
 - Nach Keimung zuerst 14--16 h Licht, Temperatur auf 16--18 degC
 - Pikieren sehr sorgfaeltig (feine Wurzeln) -- 2 Mal pikieren empfohlen (erst in Saatschale, dann in 9-cm-Topf)
-- **Vernalisationsgefahr:** Jungpflanzen nicht unter 10 degC -- sonst Schoessung!
+- **Vernalisationsgefahr:** Jungpflanzen nicht unter 10 degC -- sonst Schoessung! Das ist die Induktionsschwelle; fuer die Anzucht gilt der hoehere Vorsorgewert aus §2.5.
 
 ### 1.4 Toxizitaet & Allergene
 
@@ -327,6 +328,34 @@ Mikronaehrstoff-Zielwerte (Mn/Zn/Cu/Mo) als Naehrloesungs-Konzentrationen nach a
 | Jungpflanze -> Vegetativ | manual | 28--42 Tage | Auspflanzen nach letztem Frost (Mai) |
 | Vegetativ -> Knollenentw. | event_based | -- | Knolle beginnt sich zu formen; Hochsommer vorbei |
 | Knollenentw. -> Erntereife | time_based | 42--63 Tage | Knollendurchmesser > 10 cm; Herbst |
+
+### 2.5 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Das planmäßige Schossen im zweiten Jahr, nach der Winterruhe, ist davon nicht erfasst. Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Kältereiz der Jungpflanze | 3/3 | Q3, Q7, Q8, Q27 |
+
+Temperaturen unter 13 °C gelten in den Quellen übereinstimmend als riskant (3/3, Spanne); die Angaben zur Dauer widersprechen sich.
+
+Die Temperaturwerte in diesem Steckbrief bedeuten Verschiedenes:
+
+- **Unter 10 °C – Induktionsschwelle:** Hier wirkt der Kältereiz selbst, wenn er etwa 10 Tage anhält (Quelle 16 im Quellenverzeichnis).
+- **Unter 13 °C – Beginn des Risikos:** Einzelne Quellen sehen das Schossen schon nach 7 Tagen unter 12,8 °C (Q4 der Auswertung zu #3152, eine Beratungsschrift derselben Einrichtung wie Q3). Ob der Reiz zwischen 10 und 13 °C ausreicht, klären die Quellen nicht einheitlich.
+- **14 bis 16 °C – Vorsorgewert der Anzucht:** So warm soll die Jungpflanze mindestens stehen (Q8: 14 bis 16 °C, Q7: 16 °C, besser 18 °C). Er liegt mit Absicht über der Schwelle.
+- **12 °C – Untergrenze beim Abhärten** in den Pflegehinweisen: Für diesen Wert nennt keine der Quellen in diesem Abschnitt einen eigenen Beleg. Er liegt über der Induktionsschwelle, aber unter dem Vorsorgewert; ein Restrisiko bleibt.
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q3: Hortipendium, DLR Rheinpfalz: Kulturseite Knollensellerie und Bundsellerie (o. J.), <https://www.hortipendium.de/Knollensellerie_und_Bundsellerie_Erwerbsanbau>
+- Q7: Lichtenhahn u. a.: „Biogemüsebau: Anzucht und Einsatz von Jungpflanzen“, FiBL-Merkblatt 1212, 2. Auflage 2001, <https://www.fibl.org/fileadmin/documents/shop/1212-gemuesejungpflanzen.pdf>
+- Q8: LWG Bayern, Bayerische Gartenakademie: Merkblatt 2110 „Jungpflanzen – selbst anziehen oder kaufen?“ (2020), <https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/2110-2020.pdf>
+- Q27: UMass Extension Vegetable Program: „Celery“ (Fact Sheet, o. J.), <https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/celery>
 
 ---
 

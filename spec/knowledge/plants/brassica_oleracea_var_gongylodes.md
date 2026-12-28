@@ -21,6 +21,7 @@
 | Pflanzentyp | `vegetable_leafy` | `species.kc_plant_type` |
 | Wurzeltyp | fibrous | `species.root_type` |
 | Lebenszyklus | biennial (als Gemüse einjährig kultiviert) | `lifecycle_configs.cycle_type` |
+| Phasensequenz | biennial_first_year_harvest | `phase_sequences.name` |
 <!-- Quelle: growing-phase-auditor 2026-07 -->
 | Blühstrategie (flowering strategy) | monocarpic (blüht einmal im 2. Jahr nach Vernalisation, danach Absterben der Mutterpflanze; gleiche Art wie Kohl/Grünkohl, siehe daucus/brassica-Konvention im Korpus) | `lifecycle_configs.flowering_strategy` |
 <!-- /Quelle: growing-phase-auditor 2026-07 -->
@@ -196,6 +197,31 @@ Quellen (§1.8):
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 Mikronährstoffe Mn/Zn/Cu/Mo nach Standard-Nährlösungsempfehlungen für Gemüse/Brassicaceen (Mn `nutrient_profiles.manganese_ppm`, Zn `nutrient_profiles.zinc_ppm`, Cu `nutrient_profiles.copper_ppm`, Mo `nutrient_profiles.molybdenum_ppm`). Mo unterstützt die Nitratreduktase (N-Stoffwechsel) — bei Brassicaceen auf saurem Boden gelegentlich Mangelfaktor ("Whiptail" / Peitschenwuchs).
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+
+### 2.4 Vorzeitiges Schossen
+
+Schosst die Pflanze aus einer der genannten Phasen, ist das vorzeitig und beendet das Erntefenster (REQ-003 E6). Das planmäßige Schossen im zweiten Jahr, nach der Winterruhe, ist davon nicht erfasst. Kamerplanter erkennt es nicht selbst; der Nutzer setzt die Phase von Hand.
+
+| Feld | Wert | KA-Feld |
+|------|------|---------|
+| Beginn aus Phasen | vegetative | `species.premature_bolting_from_phases` |
+
+| Auslöser | Belegklasse | Quellen |
+|----------|-------------|---------|
+| Kältereiz der Jungpflanze | 3/3 | Q3, Q8, Q7 |
+
+Temperaturen unter 14 °C gelten in den Quellen übereinstimmend als riskant (3/3, Spanne); die Dauer ist nicht ausreichend belegt.
+
+Die beiden Temperaturwerte in diesem Steckbrief bedeuten Verschiedenes:
+
+- **Unter 11 °C – Induktionsschwelle** (§1.1, Quelle 7 im Quellenverzeichnis): Hier wirkt der Kältereiz selbst.
+- **14 °C – Vorsorgewert der Anzucht:** So warm soll die Jungpflanze mindestens stehen (Q7: über 14 °C, Q8: 14 bis 16 °C). Q3 beobachtet ab dem Fünfblattstadium schon unter 14 °C frühes Schossen. Ob der Reiz zwischen 11 und 14 °C ausreicht, klären die Quellen nicht einheitlich.
+
+Belegklasse: Zahl der unabhängigen Quellen von drei geforderten; Auswertung in `spec/analysis/agrobiology-premature-bolting-review-3152.md`.
+
+- Q3: Hortipendium, DLR Rheinpfalz: Kulturseite Kohlrabi (o. J.), <https://www.hortipendium.de/Kohlrabi_Erwerbsanbau>
+- Q8: LWG Bayern, Bayerische Gartenakademie: Merkblatt 2110 „Jungpflanzen – selbst anziehen oder kaufen?“ (2020), <https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/2110-2020.pdf>
+- Q7: Lichtenhahn u. a.: „Biogemüsebau: Anzucht und Einsatz von Jungpflanzen“, FiBL-Merkblatt 1212, 2. Auflage 2001, <https://www.fibl.org/fileadmin/documents/shop/1212-gemuesejungpflanzen.pdf>
 
 ---
 

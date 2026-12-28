@@ -18,6 +18,19 @@ from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
 _RUN_READABLE_STORED_PLAN = readable_plan_or_null(doc_var="stored_plan", tenant_expr="run.tenant_key")
 
 
+def _phase_name_of(doc_var: str) -> str:
+    """AQL: the phase name behind ``<doc_var>.current_phase_key``, in either key-space; ``''`` when unknown.
+
+    A sequence entry first, a growth phase second - the order of ``PhaseKeyResolver``.
+    """
+    return f"""(
+            LET phase_entry = DOCUMENT(CONCAT('{col.PHASE_SEQUENCE_ENTRIES}/', {doc_var}.current_phase_key))
+            RETURN (phase_entry != null
+              ? DOCUMENT(CONCAT('{col.PHASE_DEFINITIONS}/', phase_entry.phase_definition_key)).name
+              : DOCUMENT(CONCAT('{col.GROWTH_PHASES}/', {doc_var}.current_phase_key)).name) || ''
+          )[0]"""
+
+
 class _PlantingRunEntryRepository(BaseArangoRepository[PlantingRunEntry]):
     """The entry sub-repository, with the owned-reference declaration (SEC-004, #1112).
 
@@ -267,11 +280,11 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         if not include_detached:
             query += "  FILTER e.detached_at == null\n"
         query += f"""  LET v = DOCUMENT(e._to)
-          LET gp = DOCUMENT(CONCAT('{col.GROWTH_PHASES}/', v.current_phase_key))
+          LET phase_name = {_phase_name_of("v")}
           RETURN MERGE(v, {{
             _edge_detached_at: e.detached_at,
             _edge_detach_reason: e.detach_reason,
-            current_phase: gp != null ? gp.name : ''
+            current_phase: phase_name
           }})"""
         bind_vars = {
             "run_id": f"{col.PLANTING_RUNS}/{run_key}",
@@ -495,8 +508,7 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
               FILTER e._from == run_id AND e.detached_at == null
               LET plant = DOCUMENT(e._to)
               FILTER plant != null AND plant.removed_on == null
-              LET gp = DOCUMENT(CONCAT('{col.GROWTH_PHASES}/', plant.current_phase_key))
-              LET phase_name = gp != null ? gp.name : ''
+              LET phase_name = {_phase_name_of("plant")}
               COLLECT phase = phase_name WITH COUNT INTO cnt
               RETURN {{ phase: phase, cnt: cnt }}
           )

@@ -29,6 +29,7 @@ from app.common.enums import (
 )
 from app.data_access.arango.base_repository import get_all_pages, read_all_pages
 from app.data_access.arango.phase_sequence_repository import BOUND_BY_SEED
+from app.domain.calculators.scientific_name import normalize_scientific_name
 from app.domain.engines.resource_profile_generator import ResourceProfileGenerator
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.botanical_family import BotanicalFamily
@@ -97,6 +98,13 @@ def _load_steckbrief_phase_photoperiods() -> dict[str, list[StatedPhotoperiod]]:
     return parse_steckbrief_phase_photoperiods(block)
 
 
+def _load_phase_sequence_bindings() -> dict[str, str]:
+    """Load ``{normalized scientific name: phase sequence name}`` from YAML (F-35 acceptance-10)."""
+    data: dict[str, Any] = load_yaml("species.yaml")
+    bindings: dict[str, str] = data.get("phase_sequence_bindings") or {}
+    return {normalize_scientific_name(name): sequence for name, sequence in bindings.items()}
+
+
 def _load_default_phases() -> list[dict]:
     """Load default growth phases from YAML."""
     data = load_yaml("species.yaml")
@@ -156,13 +164,14 @@ def link_indoor_species_to_phase_sequence() -> None:
     lifecycle_repo = get_lifecycle_repo()
     species_repo = get_species_repo()
     db = get_db()
+    stated_sequences = _load_phase_sequence_bindings()
 
     # Resolve the sequence keys once (name -> _key). If the phase sequences have not been
     # seeded yet, nothing can be bound — during the ``core_data`` job on a fresh install
     # that is the normal case, because ``phase_sequences`` is seeded later in the registry.
     #
-    # The recovery is the ``lifecycle_to_phase_sequence_reconcile`` job, which is the LAST
-    # data job in ``seeds/registry.py`` and calls this function again once every species and
+    # The recovery is the ``lifecycle_to_phase_sequence_reconcile`` job, which runs after
+    # every input seed in ``seeds/registry.py`` and calls this function again once every species and
     # every sequence exists — the binding is completed within the same seed run, not on a
     # later boot. ``verify_all_species_bound`` runs at the end of that job and reports at
     # error level if it was not, so this early return can no longer be silent-by-default.
@@ -209,7 +218,10 @@ def link_indoor_species_to_phase_sequence() -> None:
         # ``evergreen_foliage_perennial``. Resolve through the ONE SSOT cascade so the
         # linker cannot drift from the restart / season-state consumers.
         effective_cycle = resolve_effective_cycle(None, lifecycle) if lifecycle is not None else None
-        target_name = resolve_phase_sequence_name(
+        # A sequence the seed states for the species (from its Steckbrief) goes before the attribute rules.
+        target_name = stated_sequences.get(
+            normalize_scientific_name(sp.scientific_name)
+        ) or resolve_phase_sequence_name(
             sp.scientific_name,
             cycle_type=_enum_value(effective_cycle),
             flowering_strategy=_enum_value(lifecycle.flowering_strategy) if lifecycle is not None else None,

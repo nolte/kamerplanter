@@ -130,6 +130,8 @@ class PhaseSequenceEntryResponse(BaseModel):
     is_terminal: bool = False
     allows_harvest: bool = False
     is_recurring: bool = False
+    #: Outside the linear path (REQ-003 E6, premature bolting): reached by a manual change only. Read-only here.
+    is_off_path: bool = False
     phase_definition: PhaseDefinitionResponse | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None

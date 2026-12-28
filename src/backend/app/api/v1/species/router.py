@@ -179,8 +179,9 @@ def create_species(
     # ``common_names_i18n`` is optional on the wire (``None`` = not sent); a create
     # that does not send it stores no language map (#2902).
     species = Species(
-        **body.model_dump(exclude={"common_names_i18n"}),
+        **body.model_dump(exclude={"common_names_i18n", "premature_bolting_from_phases"}),
         common_names_i18n=body.common_names_i18n or {},
+        premature_bolting_from_phases=body.premature_bolting_from_phases or [],
         origin=DataOrigin.TENANT,
         tenant_key=tenant_key,
     )
@@ -207,8 +208,9 @@ def update_species(
     role (a viewer is refused).
     """
     species = Species(
-        **body.model_dump(exclude={"common_names_i18n"}),
+        **body.model_dump(exclude={"common_names_i18n", "premature_bolting_from_phases"}),
         common_names_i18n=body.common_names_i18n or {},
+        premature_bolting_from_phases=body.premature_bolting_from_phases or [],
     )
     updated = service.update_species(
         key,
@@ -220,6 +222,8 @@ def update_species(
         keep_stored_common_names_i18n=body.common_names_i18n is None,
         # F-36: a body that does not name the plant type leaves it; only an explicit null clears it.
         keep_stored_kc_plant_type="kc_plant_type" not in body.model_fields_set,
+        # REQ-003 E6: a body without the start phases keeps the stored ones; [] clears them.
+        keep_stored_premature_bolting=body.premature_bolting_from_phases is None,
     )
     return _species_response(updated, family_repo)
 
