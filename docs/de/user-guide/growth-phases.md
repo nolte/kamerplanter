@@ -155,7 +155,7 @@ Gehört eine Pflanze zu einem aktiven Pflanzdurchlauf, teilt sie sich die Phase 
 1. Öffne den entsprechenden **Pflanzdurchlauf** unter **Durchläufe**.
 2. Klicke auf **Batch-Phasenwechsel**.
 3. Wähle die Zielphase (z.B. "Vegetativ" → "Blüte").
-4. Bestätige — alle Pflanzen des Durchlaufs wechseln gemeinsam. Nur eine vorzeitig geschossene Pflanze bleibt auf „Schossen“.
+4. Bestätige — alle Pflanzen des Durchlaufs wechseln gemeinsam. Eine vorzeitig geschossene Pflanze bleibt auf „Schossen“, und eine Pflanze, die schon weiter ist, bleibt auf ihrer Phase.
 
 Mehr dazu: [Pflanzdurchläufe](planting-runs.md)
 
@@ -170,7 +170,7 @@ Versuchst du es trotzdem an der einzelnen Pflanze, lehnt Kamerplanter den Wechse
 Steht der Durchlauf auf „Ernte“, oder ist er abgeschlossen oder abgebrochen, wechselst du die Phase wieder an der einzelnen Pflanze.
 
 !!! note "Automatische Übergänge wirken an der einzelnen Pflanze"
-    Ein [automatischer Phasenübergang](#automatische-phasenuebergaenge) bewegt die Pflanze, nicht ihren Durchlauf. Sie kann ihrem Durchlauf dadurch vorauseilen. Der nächste Phasenwechsel des Durchlaufs bringt alle Pflanzen wieder auf dieselbe Phase.
+    Ein [automatischer Phasenübergang](#automatische-phasenuebergaenge) bewegt die Pflanze, nicht ihren Durchlauf. Sie kann ihrem Durchlauf dadurch vorauseilen. Wechselt der Durchlauf danach die Phase, bleibt sie auf ihrer Phase, bis der Durchlauf sie eingeholt hat.
 
 ---
 

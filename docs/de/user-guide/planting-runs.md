@@ -188,7 +188,7 @@ Alle geeigneten Pflanzen eines Durchlaufs gleichzeitig in die nächste Phase üb
 3. Kamerplanter schlägt dir die Phasen vor, die in der Phasenfolge auf die Phase des Durchlaufs folgen.
 4. Wähle die Zielphase aus (z.B. "Vegetativ" → "Blüte").
 5. Enthält der Durchlauf mehrere Arten (mehrere Einträge mit unterschiedlicher Art), weist dich Kamerplanter darauf hin, dass nur kompatible Pflanzen überführt werden: Jede Pflanze wechselt auf die Phase gleichen Namens ihrer eigenen Art. Kennt ihre Art diese Phase nicht, bleibt sie stehen.
-6. Bestätige — der Durchlauf und seine Pflanzen wechseln gemeinsam, auch eine Pflanze, die schon auf einer späteren Phase stand. Vorzeitig geschossene Pflanzen bleiben auf „Schossen“. Bleibt eine Pflanze stehen, weil ihre Art die Phase nicht kennt, meldet Kamerplanter das.
+6. Bestätige — der Durchlauf und seine Pflanzen wechseln gemeinsam. Eine Pflanze, die schon weiter ist, setzt Kamerplanter nicht zurück: Sie bleibt auf ihrer Phase, und die Meldung nennt sie beim Namen. Vorzeitig geschossene Pflanzen bleiben auf „Schossen“. Bleibt eine Pflanze stehen, weil ihre Art die Phase nicht kennt, meldet Kamerplanter das auch.
 
 !!! note "Phasenwechsel gehört zum Durchlauf"
     Solange eine Pflanze zu einem aktiven Durchlauf gehört, wechselst du die Phase für die ganze Gruppe. An der einzelnen Pflanze lehnt Kamerplanter den Wechsel ab, solange der Durchlauf aktiv ist. Ausnahme ist das vorzeitige Schossen: Das trägst du an der einzelnen Pflanze ein. Details dazu und wie du eine Pflanze bei Bedarf herauslöst, findest du unter [Wachstumsphasen: Warum sich einzelne Pflanzen im Durchlauf nicht separat wechseln lassen](growth-phases.md#warum-sich-einzelne-pflanzen-im-durchlauf-nicht-separat-wechseln-lassen).

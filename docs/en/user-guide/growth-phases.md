@@ -155,7 +155,7 @@ If a plant belongs to an active planting run, it shares its phase with all other
 1. Open the relevant **Planting Run** under **Runs**.
 2. Click **Batch Phase Change**.
 3. Select the target phase (e.g. "Vegetative" → "Flowering").
-4. Confirm — all plants in the run transition together. Only a plant that has bolted prematurely stays on "Bolting".
+4. Confirm — all plants in the run transition together. A plant that has bolted prematurely stays on "Bolting", and a plant that is already further along stays on its phase.
 
 More information: [Planting Runs](planting-runs.md)
 
@@ -170,7 +170,7 @@ If you try it on the individual plant anyway, Kamerplanter refuses the change an
 Once the run is in "Harvesting", completed or cancelled, you change the phase on the individual plant again.
 
 !!! note "Automatic transitions act on the individual plant"
-    An [automatic phase transition](#automatic-phase-transitions) moves the plant, not its run. The plant can get ahead of its run this way. The next phase change of the run brings all plants back to the same phase.
+    An [automatic phase transition](#automatic-phase-transitions) moves the plant, not its run. The plant can get ahead of its run this way. When the run changes phase after that, the plant stays on its phase until the run has caught up.
 
 ---
 
