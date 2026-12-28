@@ -1125,8 +1125,12 @@ def test_tc_053_069_follow_up_crop_after_a_heavy_feeder_and_the_rotation_switch(
 def _suggested_task(
     base_url: str, seed: dict, app_mode: str, bed: str, category: str, name: str, reason: str
 ) -> str:
-    """An open bed task turned into a system suggestion; read back through the API (see ``mark_task_suggested``)."""
-    key = create_bed_task(base_url, seed, bed_key=bed, name=name, category=category)
+    """An open bed task turned into a system suggestion; read back through the API (see ``mark_task_suggested``).
+
+    Due tomorrow: "Offen" lists what is not overdue by UTC calendar days, so a task due today would move to
+    "Überfällig" when the run crosses midnight UTC.
+    """
+    key = create_bed_task(base_url, seed, bed_key=bed, name=name, category=category, days_ahead=1)
     mark_task_suggested(app_mode, key, reason)
     state = task_state(base_url, seed, key)
     assert (state.get("suggested"), state.get("suggestion_reason")) == (True, reason), (
