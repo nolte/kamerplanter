@@ -9,9 +9,9 @@ job: lint-test
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-21'
-measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
-replay_seconds: 2880
+measured_on: '2026-12-28'
+measured_at_commit: 65aeca16d6d7291b352a8e40cf25b2f3f1a6b111
+replay_seconds: 2398
 job_spec_sha256: d2498dbdd03e78951269f789630330a4791b58c1a1067b93ce3648b55f5cf470
 invocations:
 - command: task lint:backend
@@ -19,13 +19,13 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 161
+  untracked_reads_dropped: 163
 - command: task format:backend
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 172
+  untracked_reads_dropped: 174
 - command: python app/migrations/seed_steckbrief_consistency.py --verbose
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -37,31 +37,31 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 3506
+  untracked_reads_dropped: 3722
 - command: task test:backend:api -- --cov=app --cov-append --cov-report=
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 4470
+  untracked_reads_dropped: 4350
 - command: task test:backend:unit -- --cov=app --cov-report=
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 8542
+  untracked_reads_dropped: 8633
 - command: task deps:sync
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 142
+  untracked_reads_dropped: 144
 - command: task typecheck:backend
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 1641
+  untracked_reads_dropped: 1682
 subprocesses:
 - awk
 - bash
@@ -660,6 +660,8 @@ reads:
 - docker/embedding-service/limits.py
 - docker/embedding-service/main.py
 - docker/embedding-service/pyproject.toml
+- docker/embedding-service/tests/
+- docker/embedding-service/tests/test_tokenizer_loading.py
 - docker/embedding-service/tokenization.py
 - docker/embedding-service/uv.lock
 - docker/knowledge/
@@ -675,6 +677,8 @@ reads:
 - docker/reranker-service/limits.py
 - docker/reranker-service/main.py
 - docker/reranker-service/pyproject.toml
+- docker/reranker-service/tests/
+- docker/reranker-service/tests/test_tokenizer_loading.py
 - docker/reranker-service/uv.lock
 - docker/vectordb/
 - docker/vectordb/.dockerignore
@@ -1055,25 +1059,43 @@ reads:
 - project/features/bed-soil-hazards.md
 - project/features/dashboard-and-view-management.md
 - project/features/dashboard-model-v3.md
+- project/features/dashboard-templates.md
+- project/features/event-publishing-policy.md
 - project/features/failure-cause-class.md
+- project/features/freeze-recurrence-boundary.md
 - project/features/freeze-recurrence-propagation-boundaries.md
+- project/features/manual-post-publishing.md
+- project/features/mastodon-connect-ui.md
+- project/features/mastodon-connect.md
+- project/features/outbound-budget-and-kill-switch.md
 - project/features/plant-event-backfill.md
 - project/features/plant-event-recorder.md
+- project/features/plant-identity.md
 - project/features/plant-photo-gallery.md
 - project/features/plant-photo-upload.md
+- project/features/plant-profile-tab.md
 - project/features/plant-timeline-tab.md
 - project/features/platform-settings-in-admin.md
+- project/features/post-review-queue.md
 - project/features/premature-bolting-phase-sequence.md
+- project/features/profile-event-visibility.md
+- project/features/profile-extras.md
+- project/features/propagate-moved-due-dates.md
+- project/features/public-media-delivery.md
+- project/features/public-plant-profile.md
+- project/features/public-projection-engine.md
 - project/features/rain-deferred-watering-reminder.md
 - project/features/recurrence-propagation-inventory-baseline.md
 - project/features/settings-grouped-navigation.md
 - project/features/site-rain-sensor.md
+- project/features/social-credential-store.md
 - project/features/soil-aware-replant-hint.md
 - project/features/soil-hazard-knowledge.md
 - project/features/soil-water-balance.md
 - project/features/species-kc-plant-type-stage.md
 - project/features/species-tenant-aware-read.md
 - project/features/species-tenant-key-and-cutover.md
+- project/features/tank-status-widget.md
 - project/features/tenant-archive-size-limits.md
 - project/features/tenant-import-document-validation.md
 - project/features/tenant-import-list.md
@@ -1124,6 +1146,7 @@ reads:
 - project/requirements/consume-phase-resource-resolver.md
 - project/requirements/d10-clonal-continuation.md
 - project/requirements/dashboard-metrics-zero.md
+- project/requirements/dashboard-templates.md
 - project/requirements/delivery-run-alert.md
 - project/requirements/docker-ghcr-descriptions.md
 - project/requirements/e2e-ci-selenium.md
@@ -1166,6 +1189,17 @@ reads:
 - project/sprints/0006-kein-giessen-nach-gemessenem-regen.md
 - project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md
 - project/sprints/0008-vorzeitiges-schossen-als-phase-markieren.md
+- project/sprints/0009-eigene-dashboards-mit-ansichten-und-pflege-widgets.md
+- project/sprints/0010-verlauf-an-der-pflanze.md
+- project/sprints/0011-benachrichtigung-folgt-dem-verschobenen-pflegetermin.md
+- project/sprints/0012-abhaken-ohne-halben-stand.md
+- project/sprints/0013-folgetermine-aus-einer-stelle.md
+- project/sprints/0014-pflanzenprofil-mit-link-teilen.md
+- project/sprints/0015-ereignisse-und-fotos-auf-dem-profil.md
+- project/sprints/0016-mastodon-konto-verknuepfen-und-trennen.md
+- project/sprints/0017-beitrag-von-hand-veroeffentlichen.md
+- project/sprints/0018-entwurf-freigeben-und-auf-mastodon.md
+- project/sprints/0019-neues-dashboard-aus-vorlage.md
 - renovate.json5
 - scripts/
 - scripts/arango_repository_bindings.py
@@ -1453,6 +1487,7 @@ reads:
 - spec/e2e-testcases/TC-REQ-035.md
 - spec/e2e-testcases/TC-REQ-036.md
 - spec/e2e-testcases/TC-REQ-039.md
+- spec/e2e-testcases/TC-REQ-045.md
 - spec/e2e-testcases/TC-REQ-050.md
 - spec/e2e-testcases/TC-REQ-053.md
 - spec/e2e-testcases/TC-REQ-054.md
@@ -2410,6 +2445,10 @@ reads:
 - src/backend/app/api/v1/tenant_scoped/cv_diagnosis/schemas.py
 - src/backend/app/api/v1/tenant_scoped/cv_diagnosis/tenant_router.py
 - src/backend/app/api/v1/tenant_scoped/router.py
+- src/backend/app/api/v1/tenant_scoped/water_balance/
+- src/backend/app/api/v1/tenant_scoped/water_balance/__init__.py
+- src/backend/app/api/v1/tenant_scoped/water_balance/schemas.py
+- src/backend/app/api/v1/tenant_scoped/water_balance/tenant_router.py
 - src/backend/app/api/v1/tenant_scoped/weather/
 - src/backend/app/api/v1/tenant_scoped/weather/__init__.py
 - src/backend/app/api/v1/tenant_scoped/weather/schemas.py
@@ -2455,6 +2494,7 @@ reads:
 - src/backend/app/common/gc_policy.py
 - src/backend/app/common/held_count.py
 - src/backend/app/common/image_bounds.py
+- src/backend/app/common/jose.py
 - src/backend/app/common/keyed_lock.py
 - src/backend/app/common/locale.py
 - src/backend/app/common/log_privacy.py
@@ -2545,6 +2585,7 @@ reads:
 - src/backend/app/data_access/arango/mcp_repository.py
 - src/backend/app/data_access/arango/membership_repository.py
 - src/backend/app/data_access/arango/mode_switch_repository.py
+- src/backend/app/data_access/arango/morning_claim_repository.py
 - src/backend/app/data_access/arango/notification_preference_repository.py
 - src/backend/app/data_access/arango/notification_repository.py
 - src/backend/app/data_access/arango/nutrient_plan_repository.py
@@ -2840,9 +2881,11 @@ reads:
 - src/backend/app/domain/engines/vernalization_tracker.py
 - src/backend/app/domain/engines/vision_engine.py
 - src/backend/app/domain/engines/water_mix_engine.py
+- src/backend/app/domain/engines/watering_deferral_engine.py
 - src/backend/app/domain/engines/watering_engine.py
 - src/backend/app/domain/engines/watering_forecast_engine.py
 - src/backend/app/domain/engines/watering_schedule_engine.py
+- src/backend/app/domain/engines/watering_task_purity.py
 - src/backend/app/domain/engines/watering_volume_engine.py
 - src/backend/app/domain/engines/winter_hardiness_engine.py
 - src/backend/app/domain/entity_names.py
@@ -2904,6 +2947,7 @@ reads:
 - src/backend/app/domain/interfaces/location_type_repository.py
 - src/backend/app/domain/interfaces/membership_repository.py
 - src/backend/app/domain/interfaces/mode_switch_repository.py
+- src/backend/app/domain/interfaces/morning_claims.py
 - src/backend/app/domain/interfaces/notification_channel.py
 - src/backend/app/domain/interfaces/notification_preference_repository.py
 - src/backend/app/domain/interfaces/notification_repository.py
@@ -3063,6 +3107,7 @@ reads:
 - src/backend/app/domain/models/tent_hint.py
 - src/backend/app/domain/models/user.py
 - src/backend/app/domain/models/user_preference.py
+- src/backend/app/domain/models/water_balance.py
 - src/backend/app/domain/models/watering_event.py
 - src/backend/app/domain/models/watering_log.py
 - src/backend/app/domain/models/weather.py
@@ -3207,7 +3252,9 @@ reads:
 - src/backend/app/domain/services/tenant_service.py
 - src/backend/app/domain/services/user_preference_service.py
 - src/backend/app/domain/services/user_service.py
+- src/backend/app/domain/services/water_balance_service.py
 - src/backend/app/domain/services/watering_confirmation_scope.py
+- src/backend/app/domain/services/watering_deferral_service.py
 - src/backend/app/domain/services/watering_log_service.py
 - src/backend/app/domain/services/watering_service.py
 - src/backend/app/domain/services/weather_adapter_registry.py
@@ -3366,6 +3413,7 @@ reads:
 - src/backend/app/migrations/seed_plans.py
 - src/backend/app/migrations/seed_plant_info.py
 - src/backend/app/migrations/seed_plant_info_extended.py
+- src/backend/app/migrations/seed_premature_bolting.py
 - src/backend/app/migrations/seed_starter_kits.py
 - src/backend/app/migrations/seed_steckbrief_consistency.py
 - src/backend/app/migrations/seed_substrates.py
@@ -3500,6 +3548,7 @@ reads:
 - src/backend/app/migrations/versions/v0113_photoperiod_unspecified.py
 - src/backend/app/migrations/versions/v0114_rooting_protocol_author_key.py
 - src/backend/app/migrations/versions/v0115_species_kc_plant_type.py
+- src/backend/app/migrations/versions/v0116_premature_bolting.py
 - src/backend/app/migrations/yaml_loader.py
 - src/backend/app/observability/
 - src/backend/app/observability/__init__.py
@@ -3527,6 +3576,7 @@ reads:
 - src/backend/app/tasks/inventree_tasks.py
 - src/backend/app/tasks/irrigation_tasks.py
 - src/backend/app/tasks/mcp_tasks.py
+- src/backend/app/tasks/morning_chain.py
 - src/backend/app/tasks/notification_tasks.py
 - src/backend/app/tasks/pest_dataset_tasks.py
 - src/backend/app/tasks/pest_image_tasks.py
@@ -3546,6 +3596,7 @@ reads:
 - src/backend/app/tasks/tenant_gate.py
 - src/backend/app/tasks/tenant_tasks.py
 - src/backend/app/tasks/vernalization_updates.py
+- src/backend/app/tasks/watering_deferral_tasks.py
 - src/backend/app/tasks/watering_tasks.py
 - src/backend/app/tasks/weather_tasks.py
 - src/backend/app/templates/
@@ -3755,6 +3806,7 @@ reads:
 - src/backend/tests/api/test_request_body_limit.py
 - src/backend/tests/api/test_require_permission_enforcement.py
 - src/backend/tests/api/test_requirement_profile_photoperiod_source_api.py
+- src/backend/tests/api/test_restore_deferral_api.py
 - src/backend/tests/api/test_route_pattern_ceiling.py
 - src/backend/tests/api/test_run_and_tank_writes_check_the_tenant.py
 - src/backend/tests/api/test_scoped_key_on_account_routes_api.py
@@ -3769,6 +3821,7 @@ reads:
 - src/backend/tests/api/test_site_delete_refuses_active_plants_api.py
 - src/backend/tests/api/test_site_edit_keeps_server_maintained_fields.py
 - src/backend/tests/api/test_site_thresholds_api.py
+- src/backend/tests/api/test_site_water_balance_api.py
 - src/backend/tests/api/test_slot_adjacency_api.py
 - src/backend/tests/api/test_slot_rotation_bed_switch_api.py
 - src/backend/tests/api/test_slot_thinning_api.py
@@ -3779,6 +3832,7 @@ reads:
 - src/backend/tests/api/test_species_grants.py
 - src/backend/tests/api/test_species_kc_plant_type_api.py
 - src/backend/tests/api/test_species_names_follow_accept_language.py
+- src/backend/tests/api/test_species_premature_bolting_api.py
 - src/backend/tests/api/test_species_tenant_scope_api.py
 - src/backend/tests/api/test_substrate_batch_slot_assignment_api.py
 - src/backend/tests/api/test_substrate_tenant_isolation.py
@@ -3933,12 +3987,14 @@ reads:
 - src/backend/tests/integration/test_plant_state_repository.py
 - src/backend/tests/integration/test_planting_reservation_flow.py
 - src/backend/tests/integration/test_planting_reservation_repository.py
+- src/backend/tests/integration/test_premature_bolting_reach.py
 - src/backend/tests/integration/test_privacy_export_garden_readings_timescale.py
 - src/backend/tests/integration/test_privacy_export_personal_tenant.py
 - src/backend/tests/integration/test_privacy_export_tombstone.py
 - src/backend/tests/integration/test_privacy_export_walk.py
 - src/backend/tests/integration/test_propagation_lineage_tenant_isolation.py
 - src/backend/tests/integration/test_push_endpoint_single_holder.py
+- src/backend/tests/integration/test_rain_deferral_chain.py
 - src/backend/tests/integration/test_reference_index_erasure_reach.py
 - src/backend/tests/integration/test_registration_mode_reach.py
 - src/backend/tests/integration/test_retention_instant_comparisons.py
@@ -4054,6 +4110,7 @@ reads:
 - src/backend/tests/integration/test_v0113_photoperiod_unspecified.py
 - src/backend/tests/integration/test_v0114_rooting_protocol_author_key.py
 - src/backend/tests/integration/test_v0115_species_kc_plant_type.py
+- src/backend/tests/integration/test_v0116_premature_bolting.py
 - src/backend/tests/integration/test_weather_fetch_status_repository.py
 - src/backend/tests/integration/test_weather_forecast_repository_data_kind.py
 - src/backend/tests/integration/test_window_instant_comparisons.py
@@ -4090,6 +4147,7 @@ reads:
 - src/backend/tests/support/overdue_watering_cases.py
 - src/backend/tests/support/pdf_text.py
 - src/backend/tests/support/planting_reservation_fakes.py
+- src/backend/tests/support/premature_bolting.py
 - src/backend/tests/support/privacy_doubles.py
 - src/backend/tests/support/refresh_family_fakes.py
 - src/backend/tests/support/renovate_config.py
@@ -4224,6 +4282,7 @@ reads:
 - src/backend/tests/unit/common/test_error_ids.py
 - src/backend/tests/unit/common/test_gc_policy.py
 - src/backend/tests/unit/common/test_image_bounds.py
+- src/backend/tests/unit/common/test_jose.py
 - src/backend/tests/unit/common/test_keyed_lock.py
 - src/backend/tests/unit/common/test_locale.py
 - src/backend/tests/unit/common/test_log_privacy.py
@@ -4470,7 +4529,6 @@ reads:
 - src/backend/tests/unit/domain/engines/test_care_event_backfill_mapper.py
 - src/backend/tests/unit/domain/engines/test_care_event_csv_engine.py
 - src/backend/tests/unit/domain/engines/test_care_reminder_engine.py
-- src/backend/tests/unit/domain/engines/test_care_reminder_engine_et.py
 - src/backend/tests/unit/domain/engines/test_care_reminder_engine_family_map.py
 - src/backend/tests/unit/domain/engines/test_care_reminder_engine_watering_guide.py
 - src/backend/tests/unit/domain/engines/test_care_reminder_engine_winter.py
@@ -4546,6 +4604,7 @@ reads:
 - src/backend/tests/unit/domain/engines/test_plan_svg_engine.py
 - src/backend/tests/unit/domain/engines/test_plan_svg_engine_label_placement.py
 - src/backend/tests/unit/domain/engines/test_planting_run_engine.py
+- src/backend/tests/unit/domain/engines/test_premature_bolting_transition.py
 - src/backend/tests/unit/domain/engines/test_print_engine.py
 - src/backend/tests/unit/domain/engines/test_print_engine_url_fetcher.py
 - src/backend/tests/unit/domain/engines/test_privacy_engines.py
@@ -4587,9 +4646,11 @@ reads:
 - src/backend/tests/unit/domain/engines/test_vernalization_tracker.py
 - src/backend/tests/unit/domain/engines/test_water_mix_engine.py
 - src/backend/tests/unit/domain/engines/test_water_mix_recommendation.py
+- src/backend/tests/unit/domain/engines/test_watering_deferral_engine.py
 - src/backend/tests/unit/domain/engines/test_watering_engine.py
 - src/backend/tests/unit/domain/engines/test_watering_forecast_engine.py
 - src/backend/tests/unit/domain/engines/test_watering_schedule_engine.py
+- src/backend/tests/unit/domain/engines/test_watering_task_purity.py
 - src/backend/tests/unit/domain/engines/test_watering_volume_engine.py
 - src/backend/tests/unit/domain/engines/test_winter_hardiness_engine.py
 - src/backend/tests/unit/domain/engines/test_winter_watering_period.py
@@ -4859,6 +4920,7 @@ reads:
 - src/backend/tests/unit/domain/services/test_planting_run_substrate_batch_ownership.py
 - src/backend/tests/unit/domain/services/test_planting_run_type_refusal.py
 - src/backend/tests/unit/domain/services/test_post_harvest_service.py
+- src/backend/tests/unit/domain/services/test_premature_bolting_phase.py
 - src/backend/tests/unit/domain/services/test_print_service.py
 - src/backend/tests/unit/domain/services/test_privacy_consistency_service.py
 - src/backend/tests/unit/domain/services/test_privacy_email_change_enumeration.py
@@ -4934,6 +4996,7 @@ reads:
 - src/backend/tests/unit/domain/services/test_task_entity_guard.py
 - src/backend/tests/unit/domain/services/test_task_on_beds.py
 - src/backend/tests/unit/domain/services/test_task_photo_refs.py
+- src/backend/tests/unit/domain/services/test_task_recurrence_reopen.py
 - src/backend/tests/unit/domain/services/test_task_recurrence_rrule_required.py
 - src/backend/tests/unit/domain/services/test_task_service.py
 - src/backend/tests/unit/domain/services/test_task_service_fail_closed.py
@@ -4952,8 +5015,11 @@ reads:
 - src/backend/tests/unit/domain/services/test_treatment_application_plant_first.py
 - src/backend/tests/unit/domain/services/test_undated_held_reporting.py
 - src/backend/tests/unit/domain/services/test_user_preference_service.py
+- src/backend/tests/unit/domain/services/test_water_balance_service.py
 - src/backend/tests/unit/domain/services/test_watering_confirmation_care_profile.py
 - src/backend/tests/unit/domain/services/test_watering_confirmation_scope.py
+- src/backend/tests/unit/domain/services/test_watering_deferral_plan_tasks.py
+- src/backend/tests/unit/domain/services/test_watering_deferral_service.py
 - src/backend/tests/unit/domain/services/test_watering_event_tenant_key_stamping.py
 - src/backend/tests/unit/domain/services/test_watering_log_care_advance.py
 - src/backend/tests/unit/domain/services/test_watering_log_slot_scope.py
@@ -5080,9 +5146,11 @@ reads:
 - src/backend/tests/unit/guards/test_model_field_renames_have_migrations.py
 - src/backend/tests/unit/guards/test_model_golden_outputs_match_pins.py
 - src/backend/tests/unit/guards/test_model_images_prove_readiness.py
+- src/backend/tests/unit/guards/test_model_sidecars_support_tokenizers_1.py
 - src/backend/tests/unit/guards/test_nfr011_task_table_matches_the_beat.py
 - src/backend/tests/unit/guards/test_nginx_access_log_is_redacted.py
 - src/backend/tests/unit/guards/test_nginx_cache_and_header_policy.py
+- src/backend/tests/unit/guards/test_nginx_does_not_spool_proxied_responses.py
 - src/backend/tests/unit/guards/test_nginx_security_headers_parity.py
 - src/backend/tests/unit/guards/test_nginx_service_worker_no_store.py
 - src/backend/tests/unit/guards/test_no_bare_module_level_executor.py
@@ -5091,6 +5159,7 @@ reads:
 - src/backend/tests/unit/guards/test_no_committed_fernet_key.py
 - src/backend/tests/unit/guards/test_no_dead_unscoped_repository_reads.py
 - src/backend/tests/unit/guards/test_no_renovate_pin_in_taskfiles.py
+- src/backend/tests/unit/guards/test_no_trigger_leads_to_premature_bolting.py
 - src/backend/tests/unit/guards/test_nuclei_openapi_scan_reaches_fixtures.py
 - src/backend/tests/unit/guards/test_nuclei_scans_are_bounded.py
 - src/backend/tests/unit/guards/test_nuclei_templates_digest_pin.py
@@ -5161,6 +5230,7 @@ reads:
 - src/backend/tests/unit/guards/test_uncaught_exceptions_are_redacted.py
 - src/backend/tests/unit/guards/test_uv_pin_is_single.py
 - src/backend/tests/unit/guards/test_uv_pin_manager_covers_every_pin.py
+- src/backend/tests/unit/guards/test_vectordb_image_is_portable.py
 - src/backend/tests/unit/guards/test_weather_record_readers_decide_the_kind.py
 - src/backend/tests/unit/guards/test_winter_month_rule_has_one_owner.py
 - src/backend/tests/unit/guards/test_workflow_install_bounds.py
@@ -5258,6 +5328,7 @@ reads:
 - src/backend/tests/unit/migrations/test_seed_photoperiod_source.py
 - src/backend/tests/unit/migrations/test_seed_plan_species_names_resolve.py
 - src/backend/tests/unit/migrations/test_seed_post_seed_binding_verification.py
+- src/backend/tests/unit/migrations/test_seed_premature_bolting.py
 - src/backend/tests/unit/migrations/test_seed_propagation_methods.py
 - src/backend/tests/unit/migrations/test_seed_registry.py
 - src/backend/tests/unit/migrations/test_seed_schema_conformance.py
@@ -5268,6 +5339,7 @@ reads:
 - src/backend/tests/unit/migrations/test_soil_hazards_seed.py
 - src/backend/tests/unit/migrations/test_steckbrief_phase_photoperiods.py
 - src/backend/tests/unit/migrations/test_steckbrief_seed_consistency.py
+- src/backend/tests/unit/migrations/test_steckbrief_seed_phase_sequence.py
 - src/backend/tests/unit/migrations/test_steckbrief_seed_plant_type.py
 - src/backend/tests/unit/migrations/test_substrate_invariants.py
 - src/backend/tests/unit/migrations/test_tender_perennial_seed_convergence.py
@@ -5353,6 +5425,7 @@ reads:
 - src/backend/tests/unit/migrations/versions/test_v0113_photoperiod_unspecified.py
 - src/backend/tests/unit/migrations/versions/test_v0114_rooting_protocol_author_key.py
 - src/backend/tests/unit/migrations/versions/test_v0115_species_kc_plant_type.py
+- src/backend/tests/unit/migrations/versions/test_v0116_premature_bolting.py
 - src/backend/tests/unit/migrations/versions/test_versions_smoke.py
 - src/backend/tests/unit/models/
 - src/backend/tests/unit/models/test_overwintering_profile_template.py
@@ -5372,6 +5445,7 @@ reads:
 - src/backend/tests/unit/support/test_tenant_replay_predicates.py
 - src/backend/tests/unit/tasks/
 - src/backend/tests/unit/tasks/__init__.py
+- src/backend/tests/unit/tasks/conftest.py
 - src/backend/tests/unit/tasks/test_adjacency_dispatch_wiring.py
 - src/backend/tests/unit/tasks/test_adjacency_tasks.py
 - src/backend/tests/unit/tasks/test_aggregate_refresh_tasks.py
@@ -5399,6 +5473,7 @@ reads:
 - src/backend/tests/unit/tasks/test_irrigation_tasks_measured_rain.py
 - src/backend/tests/unit/tasks/test_irrigation_tasks_soil_water_balance.py
 - src/backend/tests/unit/tasks/test_location_photo_orphan_sweep.py
+- src/backend/tests/unit/tasks/test_morning_care_chain.py
 - src/backend/tests/unit/tasks/test_notification_beats_select_in_store.py
 - src/backend/tests/unit/tasks/test_notification_recipients_are_members.py
 - src/backend/tests/unit/tasks/test_notification_tasks.py
@@ -5634,6 +5709,7 @@ reads:
 - src/frontend/src/api/endpoints/tasks.ts
 - src/frontend/src/api/endpoints/tenants.ts
 - src/frontend/src/api/endpoints/userPreferences.ts
+- src/frontend/src/api/endpoints/waterBalance.ts
 - src/frontend/src/api/endpoints/watering-events.ts
 - src/frontend/src/api/endpoints/watering-logs.ts
 - src/frontend/src/api/endpoints/wateringConfirm.ts
@@ -6129,6 +6205,8 @@ reads:
 - src/frontend/src/features/gardenPlanner/editor/tools/drawMachine.ts
 - src/frontend/src/features/gardenPlanner/editor/tools/duplicate.test.ts
 - src/frontend/src/features/gardenPlanner/editor/tools/duplicate.ts
+- src/frontend/src/features/gardenPlanner/editor/tools/freePosition.test.ts
+- src/frontend/src/features/gardenPlanner/editor/tools/freePosition.ts
 - src/frontend/src/features/gardenPlanner/editor/tools/geometryEdit.test.ts
 - src/frontend/src/features/gardenPlanner/editor/tools/geometryEdit.ts
 - src/frontend/src/features/gardenPlanner/editor/tools/handles.test.ts
@@ -6598,6 +6676,7 @@ reads:
 - src/frontend/src/hooks/useServerFavorites.ts
 - src/frontend/src/hooks/useSignedInUserKey.ts
 - src/frontend/src/hooks/useSiteClimateNormals.ts
+- src/frontend/src/hooks/useSiteWaterBalance.ts
 - src/frontend/src/hooks/useSiteWeatherForecast.ts
 - src/frontend/src/hooks/useSmartHomeEnabled.ts
 - src/frontend/src/hooks/useSowingFavorites.ts
@@ -6935,6 +7014,7 @@ reads:
 - src/frontend/src/pages/standorte/SiteListPage.tsx
 - src/frontend/src/pages/standorte/SiteRunsSection.tsx
 - src/frontend/src/pages/standorte/SiteThresholdsSection.tsx
+- src/frontend/src/pages/standorte/SiteWaterBalanceSection.tsx
 - src/frontend/src/pages/standorte/SlotCreateDialog.tsx
 - src/frontend/src/pages/standorte/SlotDetailPage.tsx
 - src/frontend/src/pages/standorte/SoilWaterCapacityField.tsx
@@ -6953,6 +7033,7 @@ reads:
 - src/frontend/src/pages/standorte/WeatherSourceSection.tsx
 - src/frontend/src/pages/standorte/climateZones.ts
 - src/frontend/src/pages/standorte/siteForm.ts
+- src/frontend/src/pages/standorte/waterBalance.ts
 - src/frontend/src/pages/tagebuch/
 - src/frontend/src/pages/tagebuch/DiaryEntryDetailDialog.tsx
 - src/frontend/src/pages/tagebuch/DiaryOverviewAnalysisCell.tsx
@@ -7206,6 +7287,8 @@ reads:
 - src/frontend/src/test/components/ai/aiErrorMessage.test.ts
 - src/frontend/src/test/components/dashboard/
 - src/frontend/src/test/components/dashboard/DashboardEditGrid.test.tsx
+- src/frontend/src/test/components/dashboard/DashboardEditGridChangeReport.test.tsx
+- src/frontend/src/test/components/dashboard/DashboardEditGridInertBody.test.tsx
 - src/frontend/src/test/components/dashboard/GenericWidget.test.tsx
 - src/frontend/src/test/components/dashboard/PlantGridWidget.test.tsx
 - src/frontend/src/test/components/dashboard/QuickActionsWidget.test.tsx
@@ -7278,6 +7361,7 @@ reads:
 - src/frontend/src/test/guards/linkedCardsHoldNoControls.test.ts
 - src/frontend/src/test/guards/listReadsLoadEveryPage.test.ts
 - src/frontend/src/test/guards/localeFormattingHasOneHome.test.ts
+- src/frontend/src/test/guards/moduleCatalogMatchesReq042.test.ts
 - src/frontend/src/test/guards/navLevelsMatchReq021.test.ts
 - src/frontend/src/test/guards/navigationIsALink.test.ts
 - src/frontend/src/test/guards/navigationLinksResolveToRoutes.test.ts
@@ -7339,6 +7423,7 @@ reads:
 - src/frontend/src/test/i18n/siteThresholds.test.ts
 - src/frontend/src/test/i18n/successionPlans.test.ts
 - src/frontend/src/test/i18n/tenantInvitations.test.ts
+- src/frontend/src/test/i18n/waterBalance.test.ts
 - src/frontend/src/test/i18n/weatherFetch.test.ts
 - src/frontend/src/test/i18nTestResources.ts
 - src/frontend/src/test/kiosk/
@@ -7410,6 +7495,7 @@ reads:
 - src/frontend/src/test/pages/AdminTenantImportsPage.test.tsx
 - src/frontend/src/test/pages/AquaponikPage.test.tsx
 - src/frontend/src/test/pages/BatchDetailPage.test.tsx
+- src/frontend/src/test/pages/BatchPhaseTransitionDialog.test.tsx
 - src/frontend/src/test/pages/BotanicalFamilyCreateDialog.test.tsx
 - src/frontend/src/test/pages/BotanicalFamilyDetailPage.test.tsx
 - src/frontend/src/test/pages/BotanicalFamilyListPage.test.tsx
@@ -7434,6 +7520,8 @@ reads:
 - src/frontend/src/test/pages/CultivarListSectionMobile.test.tsx
 - src/frontend/src/test/pages/DashboardPage.test.tsx
 - src/frontend/src/test/pages/DashboardPageEdit.test.tsx
+- src/frontend/src/test/pages/DashboardPageEditSave.test.tsx
+- src/frontend/src/test/pages/DashboardPageEditViewport.test.tsx
 - src/frontend/src/test/pages/DashboardPageLoadingAnnouncement.test.tsx
 - src/frontend/src/test/pages/DashboardSettingsTab.test.tsx
 - src/frontend/src/test/pages/DeliveryChannelAccordion.test.tsx
@@ -7513,6 +7601,7 @@ reads:
 - src/frontend/src/test/pages/PhaseSequenceListPage.test.tsx
 - src/frontend/src/test/pages/PhaseTimelineTab.test.tsx
 - src/frontend/src/test/pages/PhaseTimelineView.test.tsx
+- src/frontend/src/test/pages/PhaseTransitionDialog.test.tsx
 - src/frontend/src/test/pages/PlanEditTab.test.tsx
 - src/frontend/src/test/pages/PlanValidationTab.test.tsx
 - src/frontend/src/test/pages/PlantCoverPreview.test.tsx
@@ -7526,6 +7615,7 @@ reads:
 - src/frontend/src/test/pages/PlantInstanceDetailPageCatalogueState.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageHarvestReadiness.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageHeader.test.tsx
+- src/frontend/src/test/pages/PlantInstanceDetailPagePrematureBolting.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageRemove.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageSectionLoad.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageTasksTab.test.tsx
@@ -7556,6 +7646,7 @@ reads:
 - src/frontend/src/test/pages/SiteListPageOffline.test.tsx
 - src/frontend/src/test/pages/SiteRunsSection.test.tsx
 - src/frontend/src/test/pages/SiteSoilWaterCapacity.test.tsx
+- src/frontend/src/test/pages/SiteWaterBalanceSection.test.tsx
 - src/frontend/src/test/pages/SliderNumberField.test.tsx
 - src/frontend/src/test/pages/SlotDetailPage.test.tsx
 - src/frontend/src/test/pages/SowingCalendarView.test.tsx
@@ -7583,6 +7674,7 @@ reads:
 - src/frontend/src/test/pages/TankDetailPage.test.tsx
 - src/frontend/src/test/pages/TaskDetailPage.test.tsx
 - src/frontend/src/test/pages/TaskQueueCareProfileDialog.test.tsx
+- src/frontend/src/test/pages/TaskQueueDeferral.test.tsx
 - src/frontend/src/test/pages/TaskQueueFilterScope.test.tsx
 - src/frontend/src/test/pages/TaskQueueOriginFilter.test.tsx
 - src/frontend/src/test/pages/TaskQueuePage.test.tsx
@@ -8078,6 +8170,7 @@ reads:
 - tests/e2e/test_req034_plant_gallery.py
 - tests/e2e/test_req035_glossar.py
 - tests/e2e/test_req036_diagnose.py
+- tests/e2e/test_req045_dashboard_edit_grid.py
 - tests/e2e/test_req053_bed_care.py
 - tests/e2e/test_req053_field_mode.py
 - tests/e2e/test_req053_garden_plan_editor.py
@@ -8115,6 +8208,7 @@ reads:
 - tests/e2e_selftest/test_field_mode_undo_lifetime_watch.py
 - tests/e2e_selftest/test_garden_plan_tab_into_list.py
 - tests/e2e_selftest/test_inp_probe.py
+- tests/e2e_selftest/test_level_settled.py
 - tests/e2e_selftest/test_list_page_readers.py
 - tests/e2e_selftest/test_list_page_readers_wave8.py
 - tests/e2e_selftest/test_navigation_contract.py
@@ -8126,6 +8220,7 @@ reads:
 - tests/e2e_selftest/test_readers_wave11.py
 - tests/e2e_selftest/test_readers_wave13.py
 - tests/e2e_selftest/test_renderer_report.py
+- tests/e2e_selftest/test_req021_nav_reads_follow_level_settle.py
 - tests/e2e_selftest/test_row_helpers.py
 - tests/e2e_selftest/test_scroll_and_click_press_probe.py
 - tests/e2e_selftest/test_session_health.py
@@ -8354,6 +8449,7 @@ test_modules:
 - src/backend/tests/api/test_request_body_limit.py
 - src/backend/tests/api/test_require_permission_enforcement.py
 - src/backend/tests/api/test_requirement_profile_photoperiod_source_api.py
+- src/backend/tests/api/test_restore_deferral_api.py
 - src/backend/tests/api/test_route_pattern_ceiling.py
 - src/backend/tests/api/test_run_and_tank_writes_check_the_tenant.py
 - src/backend/tests/api/test_scoped_key_on_account_routes_api.py
@@ -8368,6 +8464,7 @@ test_modules:
 - src/backend/tests/api/test_site_delete_refuses_active_plants_api.py
 - src/backend/tests/api/test_site_edit_keeps_server_maintained_fields.py
 - src/backend/tests/api/test_site_thresholds_api.py
+- src/backend/tests/api/test_site_water_balance_api.py
 - src/backend/tests/api/test_slot_adjacency_api.py
 - src/backend/tests/api/test_slot_rotation_bed_switch_api.py
 - src/backend/tests/api/test_slot_thinning_api.py
@@ -8378,6 +8475,7 @@ test_modules:
 - src/backend/tests/api/test_species_grants.py
 - src/backend/tests/api/test_species_kc_plant_type_api.py
 - src/backend/tests/api/test_species_names_follow_accept_language.py
+- src/backend/tests/api/test_species_premature_bolting_api.py
 - src/backend/tests/api/test_species_tenant_scope_api.py
 - src/backend/tests/api/test_substrate_batch_slot_assignment_api.py
 - src/backend/tests/api/test_substrate_tenant_isolation.py
@@ -8509,6 +8607,7 @@ test_modules:
 - src/backend/tests/unit/common/test_error_ids.py
 - src/backend/tests/unit/common/test_gc_policy.py
 - src/backend/tests/unit/common/test_image_bounds.py
+- src/backend/tests/unit/common/test_jose.py
 - src/backend/tests/unit/common/test_keyed_lock.py
 - src/backend/tests/unit/common/test_locale.py
 - src/backend/tests/unit/common/test_log_privacy.py
@@ -8734,7 +8833,6 @@ test_modules:
 - src/backend/tests/unit/domain/engines/test_care_event_backfill_mapper.py
 - src/backend/tests/unit/domain/engines/test_care_event_csv_engine.py
 - src/backend/tests/unit/domain/engines/test_care_reminder_engine.py
-- src/backend/tests/unit/domain/engines/test_care_reminder_engine_et.py
 - src/backend/tests/unit/domain/engines/test_care_reminder_engine_family_map.py
 - src/backend/tests/unit/domain/engines/test_care_reminder_engine_watering_guide.py
 - src/backend/tests/unit/domain/engines/test_care_reminder_engine_winter.py
@@ -8810,6 +8908,7 @@ test_modules:
 - src/backend/tests/unit/domain/engines/test_plan_svg_engine.py
 - src/backend/tests/unit/domain/engines/test_plan_svg_engine_label_placement.py
 - src/backend/tests/unit/domain/engines/test_planting_run_engine.py
+- src/backend/tests/unit/domain/engines/test_premature_bolting_transition.py
 - src/backend/tests/unit/domain/engines/test_print_engine.py
 - src/backend/tests/unit/domain/engines/test_print_engine_url_fetcher.py
 - src/backend/tests/unit/domain/engines/test_privacy_engines.py
@@ -8851,9 +8950,11 @@ test_modules:
 - src/backend/tests/unit/domain/engines/test_vernalization_tracker.py
 - src/backend/tests/unit/domain/engines/test_water_mix_engine.py
 - src/backend/tests/unit/domain/engines/test_water_mix_recommendation.py
+- src/backend/tests/unit/domain/engines/test_watering_deferral_engine.py
 - src/backend/tests/unit/domain/engines/test_watering_engine.py
 - src/backend/tests/unit/domain/engines/test_watering_forecast_engine.py
 - src/backend/tests/unit/domain/engines/test_watering_schedule_engine.py
+- src/backend/tests/unit/domain/engines/test_watering_task_purity.py
 - src/backend/tests/unit/domain/engines/test_watering_volume_engine.py
 - src/backend/tests/unit/domain/engines/test_winter_hardiness_engine.py
 - src/backend/tests/unit/domain/engines/test_winter_watering_period.py
@@ -9117,6 +9218,7 @@ test_modules:
 - src/backend/tests/unit/domain/services/test_planting_run_substrate_batch_ownership.py
 - src/backend/tests/unit/domain/services/test_planting_run_type_refusal.py
 - src/backend/tests/unit/domain/services/test_post_harvest_service.py
+- src/backend/tests/unit/domain/services/test_premature_bolting_phase.py
 - src/backend/tests/unit/domain/services/test_print_service.py
 - src/backend/tests/unit/domain/services/test_privacy_consistency_service.py
 - src/backend/tests/unit/domain/services/test_privacy_email_change_enumeration.py
@@ -9192,6 +9294,7 @@ test_modules:
 - src/backend/tests/unit/domain/services/test_task_entity_guard.py
 - src/backend/tests/unit/domain/services/test_task_on_beds.py
 - src/backend/tests/unit/domain/services/test_task_photo_refs.py
+- src/backend/tests/unit/domain/services/test_task_recurrence_reopen.py
 - src/backend/tests/unit/domain/services/test_task_recurrence_rrule_required.py
 - src/backend/tests/unit/domain/services/test_task_service.py
 - src/backend/tests/unit/domain/services/test_task_service_fail_closed.py
@@ -9210,8 +9313,11 @@ test_modules:
 - src/backend/tests/unit/domain/services/test_treatment_application_plant_first.py
 - src/backend/tests/unit/domain/services/test_undated_held_reporting.py
 - src/backend/tests/unit/domain/services/test_user_preference_service.py
+- src/backend/tests/unit/domain/services/test_water_balance_service.py
 - src/backend/tests/unit/domain/services/test_watering_confirmation_care_profile.py
 - src/backend/tests/unit/domain/services/test_watering_confirmation_scope.py
+- src/backend/tests/unit/domain/services/test_watering_deferral_plan_tasks.py
+- src/backend/tests/unit/domain/services/test_watering_deferral_service.py
 - src/backend/tests/unit/domain/services/test_watering_event_tenant_key_stamping.py
 - src/backend/tests/unit/domain/services/test_watering_log_care_advance.py
 - src/backend/tests/unit/domain/services/test_watering_log_slot_scope.py
@@ -9327,9 +9433,11 @@ test_modules:
 - src/backend/tests/unit/guards/test_model_field_renames_have_migrations.py
 - src/backend/tests/unit/guards/test_model_golden_outputs_match_pins.py
 - src/backend/tests/unit/guards/test_model_images_prove_readiness.py
+- src/backend/tests/unit/guards/test_model_sidecars_support_tokenizers_1.py
 - src/backend/tests/unit/guards/test_nfr011_task_table_matches_the_beat.py
 - src/backend/tests/unit/guards/test_nginx_access_log_is_redacted.py
 - src/backend/tests/unit/guards/test_nginx_cache_and_header_policy.py
+- src/backend/tests/unit/guards/test_nginx_does_not_spool_proxied_responses.py
 - src/backend/tests/unit/guards/test_nginx_security_headers_parity.py
 - src/backend/tests/unit/guards/test_nginx_service_worker_no_store.py
 - src/backend/tests/unit/guards/test_no_bare_module_level_executor.py
@@ -9338,6 +9446,7 @@ test_modules:
 - src/backend/tests/unit/guards/test_no_committed_fernet_key.py
 - src/backend/tests/unit/guards/test_no_dead_unscoped_repository_reads.py
 - src/backend/tests/unit/guards/test_no_renovate_pin_in_taskfiles.py
+- src/backend/tests/unit/guards/test_no_trigger_leads_to_premature_bolting.py
 - src/backend/tests/unit/guards/test_nuclei_openapi_scan_reaches_fixtures.py
 - src/backend/tests/unit/guards/test_nuclei_scans_are_bounded.py
 - src/backend/tests/unit/guards/test_nuclei_templates_digest_pin.py
@@ -9408,6 +9517,7 @@ test_modules:
 - src/backend/tests/unit/guards/test_uncaught_exceptions_are_redacted.py
 - src/backend/tests/unit/guards/test_uv_pin_is_single.py
 - src/backend/tests/unit/guards/test_uv_pin_manager_covers_every_pin.py
+- src/backend/tests/unit/guards/test_vectordb_image_is_portable.py
 - src/backend/tests/unit/guards/test_weather_record_readers_decide_the_kind.py
 - src/backend/tests/unit/guards/test_winter_month_rule_has_one_owner.py
 - src/backend/tests/unit/guards/test_workflow_install_bounds.py
@@ -9496,6 +9606,7 @@ test_modules:
 - src/backend/tests/unit/migrations/test_seed_photoperiod_source.py
 - src/backend/tests/unit/migrations/test_seed_plan_species_names_resolve.py
 - src/backend/tests/unit/migrations/test_seed_post_seed_binding_verification.py
+- src/backend/tests/unit/migrations/test_seed_premature_bolting.py
 - src/backend/tests/unit/migrations/test_seed_propagation_methods.py
 - src/backend/tests/unit/migrations/test_seed_registry.py
 - src/backend/tests/unit/migrations/test_seed_schema_conformance.py
@@ -9506,6 +9617,7 @@ test_modules:
 - src/backend/tests/unit/migrations/test_soil_hazards_seed.py
 - src/backend/tests/unit/migrations/test_steckbrief_phase_photoperiods.py
 - src/backend/tests/unit/migrations/test_steckbrief_seed_consistency.py
+- src/backend/tests/unit/migrations/test_steckbrief_seed_phase_sequence.py
 - src/backend/tests/unit/migrations/test_steckbrief_seed_plant_type.py
 - src/backend/tests/unit/migrations/test_substrate_invariants.py
 - src/backend/tests/unit/migrations/test_tender_perennial_seed_convergence.py
@@ -9589,6 +9701,7 @@ test_modules:
 - src/backend/tests/unit/migrations/versions/test_v0113_photoperiod_unspecified.py
 - src/backend/tests/unit/migrations/versions/test_v0114_rooting_protocol_author_key.py
 - src/backend/tests/unit/migrations/versions/test_v0115_species_kc_plant_type.py
+- src/backend/tests/unit/migrations/versions/test_v0116_premature_bolting.py
 - src/backend/tests/unit/migrations/versions/test_versions_smoke.py
 - src/backend/tests/unit/models/test_overwintering_profile_template.py
 - src/backend/tests/unit/observability/test_error_events_carry_pseudonyms.py
@@ -9628,6 +9741,7 @@ test_modules:
 - src/backend/tests/unit/tasks/test_irrigation_tasks_measured_rain.py
 - src/backend/tests/unit/tasks/test_irrigation_tasks_soil_water_balance.py
 - src/backend/tests/unit/tasks/test_location_photo_orphan_sweep.py
+- src/backend/tests/unit/tasks/test_morning_care_chain.py
 - src/backend/tests/unit/tasks/test_notification_beats_select_in_store.py
 - src/backend/tests/unit/tasks/test_notification_recipients_are_members.py
 - src/backend/tests/unit/tasks/test_notification_tasks.py
@@ -10225,6 +10339,8 @@ readers:
   - src/frontend/src/features/gardenPlanner/editor/tools/drawMachine.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/duplicate.test.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/duplicate.ts
+  - src/frontend/src/features/gardenPlanner/editor/tools/freePosition.test.ts
+  - src/frontend/src/features/gardenPlanner/editor/tools/freePosition.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/geometryEdit.test.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/geometryEdit.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/handles.test.ts
@@ -10693,6 +10809,7 @@ readers:
   - src/frontend/src/hooks/useServerFavorites.ts
   - src/frontend/src/hooks/useSignedInUserKey.ts
   - src/frontend/src/hooks/useSiteClimateNormals.ts
+  - src/frontend/src/hooks/useSiteWaterBalance.ts
   - src/frontend/src/hooks/useSiteWeatherForecast.ts
   - src/frontend/src/hooks/useSmartHomeEnabled.ts
   - src/frontend/src/hooks/useSowingFavorites.ts
@@ -11022,6 +11139,7 @@ readers:
   - src/frontend/src/pages/standorte/SiteListPage.tsx
   - src/frontend/src/pages/standorte/SiteRunsSection.tsx
   - src/frontend/src/pages/standorte/SiteThresholdsSection.tsx
+  - src/frontend/src/pages/standorte/SiteWaterBalanceSection.tsx
   - src/frontend/src/pages/standorte/SlotCreateDialog.tsx
   - src/frontend/src/pages/standorte/SlotDetailPage.tsx
   - src/frontend/src/pages/standorte/SoilWaterCapacityField.tsx
@@ -11040,6 +11158,7 @@ readers:
   - src/frontend/src/pages/standorte/WeatherSourceSection.tsx
   - src/frontend/src/pages/standorte/climateZones.ts
   - src/frontend/src/pages/standorte/siteForm.ts
+  - src/frontend/src/pages/standorte/waterBalance.ts
   - src/frontend/src/pages/tagebuch/
   - src/frontend/src/pages/tagebuch/DiaryEntryDetailDialog.tsx
   - src/frontend/src/pages/tagebuch/DiaryOverviewAnalysisCell.tsx
@@ -11250,6 +11369,7 @@ readers:
   - docker/knowledge/
   - docker/reranker-service/
   - docker/reranker-service/golden/
+  - docker/reranker-service/tests/
   - docker/vectordb/
   - docs/
   - docs/assets/
@@ -11591,6 +11711,7 @@ readers:
   - docker/reranker-service/
   - docker/reranker-service/Dockerfile
   - docker/reranker-service/golden/
+  - docker/reranker-service/tests/
   - docker/vectordb/
   - docker/vectordb/Dockerfile
   - docs/
@@ -11961,6 +12082,7 @@ readers:
   - docker/reranker-service/limits.py
   - docker/reranker-service/main.py
   - docker/reranker-service/pyproject.toml
+  - docker/reranker-service/tests/
   - docker/reranker-service/uv.lock
   - docker/vectordb/
   - docker/vectordb/Dockerfile
@@ -12350,6 +12472,7 @@ readers:
   - docker/reranker-service/golden/
   - docker/reranker-service/golden/bge-reranker-v2-m3.json
   - docker/reranker-service/golden/ms-marco-minilm.json
+  - docker/reranker-service/tests/
   - docker/vectordb/
   - docs/
   - docs/assets/
@@ -12687,7 +12810,9 @@ readers:
   - docker/reranker-service/
   - docker/reranker-service/Dockerfile
   - docker/reranker-service/golden/
+  - docker/reranker-service/limits.py
   - docker/reranker-service/main.py
+  - docker/reranker-service/tests/
   - docker/vectordb/
   - docker/vectordb/Dockerfile
   - docs/
@@ -12967,6 +13092,8 @@ readers:
   - tests/e2e_selftest/
   - tools/
   - tools/rag-eval/
+  src/backend/tests/unit/guards/test_model_sidecars_support_tokenizers_1.py:
+  - docker/reranker-service/main.py
   src/backend/tests/unit/guards/test_nfr011_task_table_matches_the_beat.py:
   - spec/nfr/
   - spec/nfr/NFR-011_Vorratsdatenspeicherung-Aufbewahrungsfristen.md
@@ -12976,6 +13103,8 @@ readers:
   - src/frontend/Dockerfile
   - src/frontend/docker-entrypoint.d/30-error-tracking-csp.sh
   - src/frontend/nginx-security-headers.inc
+  - src/frontend/nginx.conf
+  src/backend/tests/unit/guards/test_nginx_does_not_spool_proxied_responses.py:
   - src/frontend/nginx.conf
   src/backend/tests/unit/guards/test_nginx_security_headers_parity.py:
   - src/frontend/nginx-security-headers.inc
@@ -13116,6 +13245,7 @@ readers:
   - docker/reranker-service/limits.py
   - docker/reranker-service/main.py
   - docker/reranker-service/pyproject.toml
+  - docker/reranker-service/tests/test_tokenizer_loading.py
   - docker/reranker-service/uv.lock
   - docker/vectordb/.dockerignore
   - docker/vectordb/Dockerfile
@@ -13446,25 +13576,43 @@ readers:
   - project/features/bed-soil-hazards.md
   - project/features/dashboard-and-view-management.md
   - project/features/dashboard-model-v3.md
+  - project/features/dashboard-templates.md
+  - project/features/event-publishing-policy.md
   - project/features/failure-cause-class.md
+  - project/features/freeze-recurrence-boundary.md
   - project/features/freeze-recurrence-propagation-boundaries.md
+  - project/features/manual-post-publishing.md
+  - project/features/mastodon-connect-ui.md
+  - project/features/mastodon-connect.md
+  - project/features/outbound-budget-and-kill-switch.md
   - project/features/plant-event-backfill.md
   - project/features/plant-event-recorder.md
+  - project/features/plant-identity.md
   - project/features/plant-photo-gallery.md
   - project/features/plant-photo-upload.md
+  - project/features/plant-profile-tab.md
   - project/features/plant-timeline-tab.md
   - project/features/platform-settings-in-admin.md
+  - project/features/post-review-queue.md
   - project/features/premature-bolting-phase-sequence.md
+  - project/features/profile-event-visibility.md
+  - project/features/profile-extras.md
+  - project/features/propagate-moved-due-dates.md
+  - project/features/public-media-delivery.md
+  - project/features/public-plant-profile.md
+  - project/features/public-projection-engine.md
   - project/features/rain-deferred-watering-reminder.md
   - project/features/recurrence-propagation-inventory-baseline.md
   - project/features/settings-grouped-navigation.md
   - project/features/site-rain-sensor.md
+  - project/features/social-credential-store.md
   - project/features/soil-aware-replant-hint.md
   - project/features/soil-hazard-knowledge.md
   - project/features/soil-water-balance.md
   - project/features/species-kc-plant-type-stage.md
   - project/features/species-tenant-aware-read.md
   - project/features/species-tenant-key-and-cutover.md
+  - project/features/tank-status-widget.md
   - project/features/tenant-archive-size-limits.md
   - project/features/tenant-import-document-validation.md
   - project/features/tenant-import-list.md
@@ -13511,6 +13659,7 @@ readers:
   - project/requirements/consume-phase-resource-resolver.md
   - project/requirements/d10-clonal-continuation.md
   - project/requirements/dashboard-metrics-zero.md
+  - project/requirements/dashboard-templates.md
   - project/requirements/delivery-run-alert.md
   - project/requirements/docker-ghcr-descriptions.md
   - project/requirements/e2e-ci-selenium.md
@@ -13552,6 +13701,17 @@ readers:
   - project/sprints/0006-kein-giessen-nach-gemessenem-regen.md
   - project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md
   - project/sprints/0008-vorzeitiges-schossen-als-phase-markieren.md
+  - project/sprints/0009-eigene-dashboards-mit-ansichten-und-pflege-widgets.md
+  - project/sprints/0010-verlauf-an-der-pflanze.md
+  - project/sprints/0011-benachrichtigung-folgt-dem-verschobenen-pflegetermin.md
+  - project/sprints/0012-abhaken-ohne-halben-stand.md
+  - project/sprints/0013-folgetermine-aus-einer-stelle.md
+  - project/sprints/0014-pflanzenprofil-mit-link-teilen.md
+  - project/sprints/0015-ereignisse-und-fotos-auf-dem-profil.md
+  - project/sprints/0016-mastodon-konto-verknuepfen-und-trennen.md
+  - project/sprints/0017-beitrag-von-hand-veroeffentlichen.md
+  - project/sprints/0018-entwurf-freigeben-und-auf-mastodon.md
+  - project/sprints/0019-neues-dashboard-aus-vorlage.md
   - renovate.json5
   - scripts/docs/gen_catalog.py
   - scripts/docs/gen_fact_tables.py
@@ -14479,6 +14639,8 @@ readers:
   - src/frontend/src/features/gardenPlanner/editor/tools/drawMachine.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/duplicate.test.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/duplicate.ts
+  - src/frontend/src/features/gardenPlanner/editor/tools/freePosition.test.ts
+  - src/frontend/src/features/gardenPlanner/editor/tools/freePosition.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/geometryEdit.test.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/geometryEdit.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/handles.test.ts
@@ -14932,6 +15094,7 @@ readers:
   - src/frontend/src/hooks/useServerFavorites.ts
   - src/frontend/src/hooks/useSignedInUserKey.ts
   - src/frontend/src/hooks/useSiteClimateNormals.ts
+  - src/frontend/src/hooks/useSiteWaterBalance.ts
   - src/frontend/src/hooks/useSiteWeatherForecast.ts
   - src/frontend/src/hooks/useSmartHomeEnabled.ts
   - src/frontend/src/hooks/useSowingFavorites.ts
@@ -15226,6 +15389,7 @@ readers:
   - src/frontend/src/pages/standorte/SiteListPage.tsx
   - src/frontend/src/pages/standorte/SiteRunsSection.tsx
   - src/frontend/src/pages/standorte/SiteThresholdsSection.tsx
+  - src/frontend/src/pages/standorte/SiteWaterBalanceSection.tsx
   - src/frontend/src/pages/standorte/SlotCreateDialog.tsx
   - src/frontend/src/pages/standorte/SlotDetailPage.tsx
   - src/frontend/src/pages/standorte/SoilWaterCapacityField.tsx
@@ -15244,6 +15408,7 @@ readers:
   - src/frontend/src/pages/standorte/WeatherSourceSection.tsx
   - src/frontend/src/pages/standorte/climateZones.ts
   - src/frontend/src/pages/standorte/siteForm.ts
+  - src/frontend/src/pages/standorte/waterBalance.ts
   - src/frontend/src/pages/tagebuch/DiaryEntryDetailDialog.tsx
   - src/frontend/src/pages/tagebuch/DiaryOverviewAnalysisCell.tsx
   - src/frontend/src/pages/tagebuch/DiaryOverviewFilters.tsx
@@ -15480,6 +15645,8 @@ readers:
   - src/frontend/src/test/components/ai/aiDrawersBelowAppBar.test.tsx
   - src/frontend/src/test/components/ai/aiErrorMessage.test.ts
   - src/frontend/src/test/components/dashboard/DashboardEditGrid.test.tsx
+  - src/frontend/src/test/components/dashboard/DashboardEditGridChangeReport.test.tsx
+  - src/frontend/src/test/components/dashboard/DashboardEditGridInertBody.test.tsx
   - src/frontend/src/test/components/dashboard/GenericWidget.test.tsx
   - src/frontend/src/test/components/dashboard/PlantGridWidget.test.tsx
   - src/frontend/src/test/components/dashboard/QuickActionsWidget.test.tsx
@@ -15540,6 +15707,7 @@ readers:
   - src/frontend/src/test/guards/linkedCardsHoldNoControls.test.ts
   - src/frontend/src/test/guards/listReadsLoadEveryPage.test.ts
   - src/frontend/src/test/guards/localeFormattingHasOneHome.test.ts
+  - src/frontend/src/test/guards/moduleCatalogMatchesReq042.test.ts
   - src/frontend/src/test/guards/navLevelsMatchReq021.test.ts
   - src/frontend/src/test/guards/navigationIsALink.test.ts
   - src/frontend/src/test/guards/navigationLinksResolveToRoutes.test.ts
@@ -15599,6 +15767,7 @@ readers:
   - src/frontend/src/test/i18n/siteThresholds.test.ts
   - src/frontend/src/test/i18n/successionPlans.test.ts
   - src/frontend/src/test/i18n/tenantInvitations.test.ts
+  - src/frontend/src/test/i18n/waterBalance.test.ts
   - src/frontend/src/test/i18n/weatherFetch.test.ts
   - src/frontend/src/test/i18nTestResources.ts
   - src/frontend/src/test/kiosk/KioskLayout.test.tsx
@@ -15663,6 +15832,7 @@ readers:
   - src/frontend/src/test/pages/AdminTenantImportsPage.test.tsx
   - src/frontend/src/test/pages/AquaponikPage.test.tsx
   - src/frontend/src/test/pages/BatchDetailPage.test.tsx
+  - src/frontend/src/test/pages/BatchPhaseTransitionDialog.test.tsx
   - src/frontend/src/test/pages/BotanicalFamilyCreateDialog.test.tsx
   - src/frontend/src/test/pages/BotanicalFamilyDetailPage.test.tsx
   - src/frontend/src/test/pages/BotanicalFamilyListPage.test.tsx
@@ -15687,6 +15857,8 @@ readers:
   - src/frontend/src/test/pages/CultivarListSectionMobile.test.tsx
   - src/frontend/src/test/pages/DashboardPage.test.tsx
   - src/frontend/src/test/pages/DashboardPageEdit.test.tsx
+  - src/frontend/src/test/pages/DashboardPageEditSave.test.tsx
+  - src/frontend/src/test/pages/DashboardPageEditViewport.test.tsx
   - src/frontend/src/test/pages/DashboardPageLoadingAnnouncement.test.tsx
   - src/frontend/src/test/pages/DashboardSettingsTab.test.tsx
   - src/frontend/src/test/pages/DeliveryChannelAccordion.test.tsx
@@ -15766,6 +15938,7 @@ readers:
   - src/frontend/src/test/pages/PhaseSequenceListPage.test.tsx
   - src/frontend/src/test/pages/PhaseTimelineTab.test.tsx
   - src/frontend/src/test/pages/PhaseTimelineView.test.tsx
+  - src/frontend/src/test/pages/PhaseTransitionDialog.test.tsx
   - src/frontend/src/test/pages/PlanEditTab.test.tsx
   - src/frontend/src/test/pages/PlanValidationTab.test.tsx
   - src/frontend/src/test/pages/PlantCoverPreview.test.tsx
@@ -15779,6 +15952,7 @@ readers:
   - src/frontend/src/test/pages/PlantInstanceDetailPageCatalogueState.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageHarvestReadiness.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageHeader.test.tsx
+  - src/frontend/src/test/pages/PlantInstanceDetailPagePrematureBolting.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageRemove.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageSectionLoad.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageTasksTab.test.tsx
@@ -15809,6 +15983,7 @@ readers:
   - src/frontend/src/test/pages/SiteListPageOffline.test.tsx
   - src/frontend/src/test/pages/SiteRunsSection.test.tsx
   - src/frontend/src/test/pages/SiteSoilWaterCapacity.test.tsx
+  - src/frontend/src/test/pages/SiteWaterBalanceSection.test.tsx
   - src/frontend/src/test/pages/SliderNumberField.test.tsx
   - src/frontend/src/test/pages/SlotDetailPage.test.tsx
   - src/frontend/src/test/pages/SowingCalendarView.test.tsx
@@ -15836,6 +16011,7 @@ readers:
   - src/frontend/src/test/pages/TankDetailPage.test.tsx
   - src/frontend/src/test/pages/TaskDetailPage.test.tsx
   - src/frontend/src/test/pages/TaskQueueCareProfileDialog.test.tsx
+  - src/frontend/src/test/pages/TaskQueueDeferral.test.tsx
   - src/frontend/src/test/pages/TaskQueueFilterScope.test.tsx
   - src/frontend/src/test/pages/TaskQueueOriginFilter.test.tsx
   - src/frontend/src/test/pages/TaskQueuePage.test.tsx
@@ -16291,6 +16467,7 @@ readers:
   - tests/e2e/test_req034_plant_gallery.py
   - tests/e2e/test_req035_glossar.py
   - tests/e2e/test_req036_diagnose.py
+  - tests/e2e/test_req045_dashboard_edit_grid.py
   - tests/e2e/test_req053_bed_care.py
   - tests/e2e/test_req053_field_mode.py
   - tests/e2e/test_req053_garden_plan_editor.py
@@ -16327,6 +16504,7 @@ readers:
   - tests/e2e_selftest/test_field_mode_undo_lifetime_watch.py
   - tests/e2e_selftest/test_garden_plan_tab_into_list.py
   - tests/e2e_selftest/test_inp_probe.py
+  - tests/e2e_selftest/test_level_settled.py
   - tests/e2e_selftest/test_list_page_readers.py
   - tests/e2e_selftest/test_list_page_readers_wave8.py
   - tests/e2e_selftest/test_navigation_contract.py
@@ -16338,6 +16516,7 @@ readers:
   - tests/e2e_selftest/test_readers_wave11.py
   - tests/e2e_selftest/test_readers_wave13.py
   - tests/e2e_selftest/test_renderer_report.py
+  - tests/e2e_selftest/test_req021_nav_reads_follow_level_settle.py
   - tests/e2e_selftest/test_row_helpers.py
   - tests/e2e_selftest/test_scroll_and_click_press_probe.py
   - tests/e2e_selftest/test_session_health.py
@@ -16486,6 +16665,7 @@ readers:
   - docker/reranker-service/limits.py
   - docker/reranker-service/main.py
   - docker/reranker-service/pyproject.toml
+  - docker/reranker-service/tests/test_tokenizer_loading.py
   - docker/reranker-service/uv.lock
   - docker/vectordb/.dockerignore
   - docker/vectordb/Dockerfile
@@ -16816,25 +16996,43 @@ readers:
   - project/features/bed-soil-hazards.md
   - project/features/dashboard-and-view-management.md
   - project/features/dashboard-model-v3.md
+  - project/features/dashboard-templates.md
+  - project/features/event-publishing-policy.md
   - project/features/failure-cause-class.md
+  - project/features/freeze-recurrence-boundary.md
   - project/features/freeze-recurrence-propagation-boundaries.md
+  - project/features/manual-post-publishing.md
+  - project/features/mastodon-connect-ui.md
+  - project/features/mastodon-connect.md
+  - project/features/outbound-budget-and-kill-switch.md
   - project/features/plant-event-backfill.md
   - project/features/plant-event-recorder.md
+  - project/features/plant-identity.md
   - project/features/plant-photo-gallery.md
   - project/features/plant-photo-upload.md
+  - project/features/plant-profile-tab.md
   - project/features/plant-timeline-tab.md
   - project/features/platform-settings-in-admin.md
+  - project/features/post-review-queue.md
   - project/features/premature-bolting-phase-sequence.md
+  - project/features/profile-event-visibility.md
+  - project/features/profile-extras.md
+  - project/features/propagate-moved-due-dates.md
+  - project/features/public-media-delivery.md
+  - project/features/public-plant-profile.md
+  - project/features/public-projection-engine.md
   - project/features/rain-deferred-watering-reminder.md
   - project/features/recurrence-propagation-inventory-baseline.md
   - project/features/settings-grouped-navigation.md
   - project/features/site-rain-sensor.md
+  - project/features/social-credential-store.md
   - project/features/soil-aware-replant-hint.md
   - project/features/soil-hazard-knowledge.md
   - project/features/soil-water-balance.md
   - project/features/species-kc-plant-type-stage.md
   - project/features/species-tenant-aware-read.md
   - project/features/species-tenant-key-and-cutover.md
+  - project/features/tank-status-widget.md
   - project/features/tenant-archive-size-limits.md
   - project/features/tenant-import-document-validation.md
   - project/features/tenant-import-list.md
@@ -16881,6 +17079,7 @@ readers:
   - project/requirements/consume-phase-resource-resolver.md
   - project/requirements/d10-clonal-continuation.md
   - project/requirements/dashboard-metrics-zero.md
+  - project/requirements/dashboard-templates.md
   - project/requirements/delivery-run-alert.md
   - project/requirements/docker-ghcr-descriptions.md
   - project/requirements/e2e-ci-selenium.md
@@ -16922,6 +17121,17 @@ readers:
   - project/sprints/0006-kein-giessen-nach-gemessenem-regen.md
   - project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md
   - project/sprints/0008-vorzeitiges-schossen-als-phase-markieren.md
+  - project/sprints/0009-eigene-dashboards-mit-ansichten-und-pflege-widgets.md
+  - project/sprints/0010-verlauf-an-der-pflanze.md
+  - project/sprints/0011-benachrichtigung-folgt-dem-verschobenen-pflegetermin.md
+  - project/sprints/0012-abhaken-ohne-halben-stand.md
+  - project/sprints/0013-folgetermine-aus-einer-stelle.md
+  - project/sprints/0014-pflanzenprofil-mit-link-teilen.md
+  - project/sprints/0015-ereignisse-und-fotos-auf-dem-profil.md
+  - project/sprints/0016-mastodon-konto-verknuepfen-und-trennen.md
+  - project/sprints/0017-beitrag-von-hand-veroeffentlichen.md
+  - project/sprints/0018-entwurf-freigeben-und-auf-mastodon.md
+  - project/sprints/0019-neues-dashboard-aus-vorlage.md
   - renovate.json5
   - scripts/docs/gen_catalog.py
   - scripts/docs/gen_fact_tables.py
@@ -17849,6 +18059,8 @@ readers:
   - src/frontend/src/features/gardenPlanner/editor/tools/drawMachine.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/duplicate.test.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/duplicate.ts
+  - src/frontend/src/features/gardenPlanner/editor/tools/freePosition.test.ts
+  - src/frontend/src/features/gardenPlanner/editor/tools/freePosition.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/geometryEdit.test.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/geometryEdit.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/handles.test.ts
@@ -18302,6 +18514,7 @@ readers:
   - src/frontend/src/hooks/useServerFavorites.ts
   - src/frontend/src/hooks/useSignedInUserKey.ts
   - src/frontend/src/hooks/useSiteClimateNormals.ts
+  - src/frontend/src/hooks/useSiteWaterBalance.ts
   - src/frontend/src/hooks/useSiteWeatherForecast.ts
   - src/frontend/src/hooks/useSmartHomeEnabled.ts
   - src/frontend/src/hooks/useSowingFavorites.ts
@@ -18596,6 +18809,7 @@ readers:
   - src/frontend/src/pages/standorte/SiteListPage.tsx
   - src/frontend/src/pages/standorte/SiteRunsSection.tsx
   - src/frontend/src/pages/standorte/SiteThresholdsSection.tsx
+  - src/frontend/src/pages/standorte/SiteWaterBalanceSection.tsx
   - src/frontend/src/pages/standorte/SlotCreateDialog.tsx
   - src/frontend/src/pages/standorte/SlotDetailPage.tsx
   - src/frontend/src/pages/standorte/SoilWaterCapacityField.tsx
@@ -18614,6 +18828,7 @@ readers:
   - src/frontend/src/pages/standorte/WeatherSourceSection.tsx
   - src/frontend/src/pages/standorte/climateZones.ts
   - src/frontend/src/pages/standorte/siteForm.ts
+  - src/frontend/src/pages/standorte/waterBalance.ts
   - src/frontend/src/pages/tagebuch/DiaryEntryDetailDialog.tsx
   - src/frontend/src/pages/tagebuch/DiaryOverviewAnalysisCell.tsx
   - src/frontend/src/pages/tagebuch/DiaryOverviewFilters.tsx
@@ -18850,6 +19065,8 @@ readers:
   - src/frontend/src/test/components/ai/aiDrawersBelowAppBar.test.tsx
   - src/frontend/src/test/components/ai/aiErrorMessage.test.ts
   - src/frontend/src/test/components/dashboard/DashboardEditGrid.test.tsx
+  - src/frontend/src/test/components/dashboard/DashboardEditGridChangeReport.test.tsx
+  - src/frontend/src/test/components/dashboard/DashboardEditGridInertBody.test.tsx
   - src/frontend/src/test/components/dashboard/GenericWidget.test.tsx
   - src/frontend/src/test/components/dashboard/PlantGridWidget.test.tsx
   - src/frontend/src/test/components/dashboard/QuickActionsWidget.test.tsx
@@ -18910,6 +19127,7 @@ readers:
   - src/frontend/src/test/guards/linkedCardsHoldNoControls.test.ts
   - src/frontend/src/test/guards/listReadsLoadEveryPage.test.ts
   - src/frontend/src/test/guards/localeFormattingHasOneHome.test.ts
+  - src/frontend/src/test/guards/moduleCatalogMatchesReq042.test.ts
   - src/frontend/src/test/guards/navLevelsMatchReq021.test.ts
   - src/frontend/src/test/guards/navigationIsALink.test.ts
   - src/frontend/src/test/guards/navigationLinksResolveToRoutes.test.ts
@@ -18969,6 +19187,7 @@ readers:
   - src/frontend/src/test/i18n/siteThresholds.test.ts
   - src/frontend/src/test/i18n/successionPlans.test.ts
   - src/frontend/src/test/i18n/tenantInvitations.test.ts
+  - src/frontend/src/test/i18n/waterBalance.test.ts
   - src/frontend/src/test/i18n/weatherFetch.test.ts
   - src/frontend/src/test/i18nTestResources.ts
   - src/frontend/src/test/kiosk/KioskLayout.test.tsx
@@ -19033,6 +19252,7 @@ readers:
   - src/frontend/src/test/pages/AdminTenantImportsPage.test.tsx
   - src/frontend/src/test/pages/AquaponikPage.test.tsx
   - src/frontend/src/test/pages/BatchDetailPage.test.tsx
+  - src/frontend/src/test/pages/BatchPhaseTransitionDialog.test.tsx
   - src/frontend/src/test/pages/BotanicalFamilyCreateDialog.test.tsx
   - src/frontend/src/test/pages/BotanicalFamilyDetailPage.test.tsx
   - src/frontend/src/test/pages/BotanicalFamilyListPage.test.tsx
@@ -19057,6 +19277,8 @@ readers:
   - src/frontend/src/test/pages/CultivarListSectionMobile.test.tsx
   - src/frontend/src/test/pages/DashboardPage.test.tsx
   - src/frontend/src/test/pages/DashboardPageEdit.test.tsx
+  - src/frontend/src/test/pages/DashboardPageEditSave.test.tsx
+  - src/frontend/src/test/pages/DashboardPageEditViewport.test.tsx
   - src/frontend/src/test/pages/DashboardPageLoadingAnnouncement.test.tsx
   - src/frontend/src/test/pages/DashboardSettingsTab.test.tsx
   - src/frontend/src/test/pages/DeliveryChannelAccordion.test.tsx
@@ -19136,6 +19358,7 @@ readers:
   - src/frontend/src/test/pages/PhaseSequenceListPage.test.tsx
   - src/frontend/src/test/pages/PhaseTimelineTab.test.tsx
   - src/frontend/src/test/pages/PhaseTimelineView.test.tsx
+  - src/frontend/src/test/pages/PhaseTransitionDialog.test.tsx
   - src/frontend/src/test/pages/PlanEditTab.test.tsx
   - src/frontend/src/test/pages/PlanValidationTab.test.tsx
   - src/frontend/src/test/pages/PlantCoverPreview.test.tsx
@@ -19149,6 +19372,7 @@ readers:
   - src/frontend/src/test/pages/PlantInstanceDetailPageCatalogueState.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageHarvestReadiness.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageHeader.test.tsx
+  - src/frontend/src/test/pages/PlantInstanceDetailPagePrematureBolting.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageRemove.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageSectionLoad.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageTasksTab.test.tsx
@@ -19179,6 +19403,7 @@ readers:
   - src/frontend/src/test/pages/SiteListPageOffline.test.tsx
   - src/frontend/src/test/pages/SiteRunsSection.test.tsx
   - src/frontend/src/test/pages/SiteSoilWaterCapacity.test.tsx
+  - src/frontend/src/test/pages/SiteWaterBalanceSection.test.tsx
   - src/frontend/src/test/pages/SliderNumberField.test.tsx
   - src/frontend/src/test/pages/SlotDetailPage.test.tsx
   - src/frontend/src/test/pages/SowingCalendarView.test.tsx
@@ -19206,6 +19431,7 @@ readers:
   - src/frontend/src/test/pages/TankDetailPage.test.tsx
   - src/frontend/src/test/pages/TaskDetailPage.test.tsx
   - src/frontend/src/test/pages/TaskQueueCareProfileDialog.test.tsx
+  - src/frontend/src/test/pages/TaskQueueDeferral.test.tsx
   - src/frontend/src/test/pages/TaskQueueFilterScope.test.tsx
   - src/frontend/src/test/pages/TaskQueueOriginFilter.test.tsx
   - src/frontend/src/test/pages/TaskQueuePage.test.tsx
@@ -19661,6 +19887,7 @@ readers:
   - tests/e2e/test_req034_plant_gallery.py
   - tests/e2e/test_req035_glossar.py
   - tests/e2e/test_req036_diagnose.py
+  - tests/e2e/test_req045_dashboard_edit_grid.py
   - tests/e2e/test_req053_bed_care.py
   - tests/e2e/test_req053_field_mode.py
   - tests/e2e/test_req053_garden_plan_editor.py
@@ -19697,6 +19924,7 @@ readers:
   - tests/e2e_selftest/test_field_mode_undo_lifetime_watch.py
   - tests/e2e_selftest/test_garden_plan_tab_into_list.py
   - tests/e2e_selftest/test_inp_probe.py
+  - tests/e2e_selftest/test_level_settled.py
   - tests/e2e_selftest/test_list_page_readers.py
   - tests/e2e_selftest/test_list_page_readers_wave8.py
   - tests/e2e_selftest/test_navigation_contract.py
@@ -19708,6 +19936,7 @@ readers:
   - tests/e2e_selftest/test_readers_wave11.py
   - tests/e2e_selftest/test_readers_wave13.py
   - tests/e2e_selftest/test_renderer_report.py
+  - tests/e2e_selftest/test_req021_nav_reads_follow_level_settle.py
   - tests/e2e_selftest/test_row_helpers.py
   - tests/e2e_selftest/test_scroll_and_click_press_probe.py
   - tests/e2e_selftest/test_session_health.py
@@ -19797,6 +20026,7 @@ readers:
   - docker/knowledge/
   - docker/reranker-service/
   - docker/reranker-service/golden/
+  - docker/reranker-service/tests/
   - docker/vectordb/
   - docs/
   - docs/assets/
@@ -20197,6 +20427,7 @@ readers:
   - docker/reranker-service/limits.py
   - docker/reranker-service/main.py
   - docker/reranker-service/pyproject.toml
+  - docker/reranker-service/tests/test_tokenizer_loading.py
   - docker/vectordb/Dockerfile
   - docker/vectordb/README.md
   - docs/catalog-sources.yml
@@ -20478,25 +20709,43 @@ readers:
   - project/features/bed-soil-hazards.md
   - project/features/dashboard-and-view-management.md
   - project/features/dashboard-model-v3.md
+  - project/features/dashboard-templates.md
+  - project/features/event-publishing-policy.md
   - project/features/failure-cause-class.md
+  - project/features/freeze-recurrence-boundary.md
   - project/features/freeze-recurrence-propagation-boundaries.md
+  - project/features/manual-post-publishing.md
+  - project/features/mastodon-connect-ui.md
+  - project/features/mastodon-connect.md
+  - project/features/outbound-budget-and-kill-switch.md
   - project/features/plant-event-backfill.md
   - project/features/plant-event-recorder.md
+  - project/features/plant-identity.md
   - project/features/plant-photo-gallery.md
   - project/features/plant-photo-upload.md
+  - project/features/plant-profile-tab.md
   - project/features/plant-timeline-tab.md
   - project/features/platform-settings-in-admin.md
+  - project/features/post-review-queue.md
   - project/features/premature-bolting-phase-sequence.md
+  - project/features/profile-event-visibility.md
+  - project/features/profile-extras.md
+  - project/features/propagate-moved-due-dates.md
+  - project/features/public-media-delivery.md
+  - project/features/public-plant-profile.md
+  - project/features/public-projection-engine.md
   - project/features/rain-deferred-watering-reminder.md
   - project/features/recurrence-propagation-inventory-baseline.md
   - project/features/settings-grouped-navigation.md
   - project/features/site-rain-sensor.md
+  - project/features/social-credential-store.md
   - project/features/soil-aware-replant-hint.md
   - project/features/soil-hazard-knowledge.md
   - project/features/soil-water-balance.md
   - project/features/species-kc-plant-type-stage.md
   - project/features/species-tenant-aware-read.md
   - project/features/species-tenant-key-and-cutover.md
+  - project/features/tank-status-widget.md
   - project/features/tenant-archive-size-limits.md
   - project/features/tenant-import-document-validation.md
   - project/features/tenant-import-list.md
@@ -20543,6 +20792,7 @@ readers:
   - project/requirements/consume-phase-resource-resolver.md
   - project/requirements/d10-clonal-continuation.md
   - project/requirements/dashboard-metrics-zero.md
+  - project/requirements/dashboard-templates.md
   - project/requirements/delivery-run-alert.md
   - project/requirements/docker-ghcr-descriptions.md
   - project/requirements/e2e-ci-selenium.md
@@ -20584,6 +20834,17 @@ readers:
   - project/sprints/0006-kein-giessen-nach-gemessenem-regen.md
   - project/sprints/0007-garten-von-500-mib-exportieren-und-importieren.md
   - project/sprints/0008-vorzeitiges-schossen-als-phase-markieren.md
+  - project/sprints/0009-eigene-dashboards-mit-ansichten-und-pflege-widgets.md
+  - project/sprints/0010-verlauf-an-der-pflanze.md
+  - project/sprints/0011-benachrichtigung-folgt-dem-verschobenen-pflegetermin.md
+  - project/sprints/0012-abhaken-ohne-halben-stand.md
+  - project/sprints/0013-folgetermine-aus-einer-stelle.md
+  - project/sprints/0014-pflanzenprofil-mit-link-teilen.md
+  - project/sprints/0015-ereignisse-und-fotos-auf-dem-profil.md
+  - project/sprints/0016-mastodon-konto-verknuepfen-und-trennen.md
+  - project/sprints/0017-beitrag-von-hand-veroeffentlichen.md
+  - project/sprints/0018-entwurf-freigeben-und-auf-mastodon.md
+  - project/sprints/0019-neues-dashboard-aus-vorlage.md
   - scripts/docs/gen_catalog.py
   - scripts/docs/gen_fact_tables.py
   - scripts/kami/README.md
@@ -21336,6 +21597,7 @@ readers:
   - tests/e2e/test_req034_plant_gallery.py
   - tests/e2e/test_req035_glossar.py
   - tests/e2e/test_req036_diagnose.py
+  - tests/e2e/test_req045_dashboard_edit_grid.py
   - tests/e2e/test_req053_bed_care.py
   - tests/e2e/test_req053_field_mode.py
   - tests/e2e/test_req053_garden_plan_editor.py
@@ -21371,6 +21633,7 @@ readers:
   - tests/e2e_selftest/test_field_mode_undo_lifetime_watch.py
   - tests/e2e_selftest/test_garden_plan_tab_into_list.py
   - tests/e2e_selftest/test_inp_probe.py
+  - tests/e2e_selftest/test_level_settled.py
   - tests/e2e_selftest/test_list_page_readers.py
   - tests/e2e_selftest/test_list_page_readers_wave8.py
   - tests/e2e_selftest/test_navigation_contract.py
@@ -21382,6 +21645,7 @@ readers:
   - tests/e2e_selftest/test_readers_wave11.py
   - tests/e2e_selftest/test_readers_wave13.py
   - tests/e2e_selftest/test_renderer_report.py
+  - tests/e2e_selftest/test_req021_nav_reads_follow_level_settle.py
   - tests/e2e_selftest/test_row_helpers.py
   - tests/e2e_selftest/test_scroll_and_click_press_probe.py
   - tests/e2e_selftest/test_session_health.py
@@ -21462,6 +21726,7 @@ readers:
   - docker/reranker-service/
   - docker/reranker-service/Dockerfile
   - docker/reranker-service/golden/
+  - docker/reranker-service/tests/
   - docker/vectordb/
   - docker/vectordb/Dockerfile
   - docs/
@@ -21887,6 +22152,7 @@ readers:
   - src/frontend/src/features/gardenPlanner/editor/tools/drawMachine.area.test.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/drawMachine.test.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/duplicate.test.ts
+  - src/frontend/src/features/gardenPlanner/editor/tools/freePosition.test.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/geometryEdit.test.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/handles.test.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/hierarchy.test.ts
@@ -22284,6 +22550,8 @@ readers:
   - src/frontend/src/test/components/ai/aiErrorMessage.test.ts
   - src/frontend/src/test/components/dashboard/
   - src/frontend/src/test/components/dashboard/DashboardEditGrid.test.tsx
+  - src/frontend/src/test/components/dashboard/DashboardEditGridChangeReport.test.tsx
+  - src/frontend/src/test/components/dashboard/DashboardEditGridInertBody.test.tsx
   - src/frontend/src/test/components/dashboard/GenericWidget.test.tsx
   - src/frontend/src/test/components/dashboard/PlantGridWidget.test.tsx
   - src/frontend/src/test/components/dashboard/QuickActionsWidget.test.tsx
@@ -22351,6 +22619,7 @@ readers:
   - src/frontend/src/test/guards/linkedCardsHoldNoControls.test.ts
   - src/frontend/src/test/guards/listReadsLoadEveryPage.test.ts
   - src/frontend/src/test/guards/localeFormattingHasOneHome.test.ts
+  - src/frontend/src/test/guards/moduleCatalogMatchesReq042.test.ts
   - src/frontend/src/test/guards/navLevelsMatchReq021.test.ts
   - src/frontend/src/test/guards/navigationIsALink.test.ts
   - src/frontend/src/test/guards/navigationLinksResolveToRoutes.test.ts
@@ -22410,6 +22679,7 @@ readers:
   - src/frontend/src/test/i18n/siteThresholds.test.ts
   - src/frontend/src/test/i18n/successionPlans.test.ts
   - src/frontend/src/test/i18n/tenantInvitations.test.ts
+  - src/frontend/src/test/i18n/waterBalance.test.ts
   - src/frontend/src/test/i18n/weatherFetch.test.ts
   - src/frontend/src/test/kiosk/
   - src/frontend/src/test/kiosk/KioskLayout.test.tsx
@@ -22478,6 +22748,7 @@ readers:
   - src/frontend/src/test/pages/AdminTenantImportsPage.test.tsx
   - src/frontend/src/test/pages/AquaponikPage.test.tsx
   - src/frontend/src/test/pages/BatchDetailPage.test.tsx
+  - src/frontend/src/test/pages/BatchPhaseTransitionDialog.test.tsx
   - src/frontend/src/test/pages/BotanicalFamilyCreateDialog.test.tsx
   - src/frontend/src/test/pages/BotanicalFamilyDetailPage.test.tsx
   - src/frontend/src/test/pages/BotanicalFamilyListPage.test.tsx
@@ -22502,6 +22773,8 @@ readers:
   - src/frontend/src/test/pages/CultivarListSectionMobile.test.tsx
   - src/frontend/src/test/pages/DashboardPage.test.tsx
   - src/frontend/src/test/pages/DashboardPageEdit.test.tsx
+  - src/frontend/src/test/pages/DashboardPageEditSave.test.tsx
+  - src/frontend/src/test/pages/DashboardPageEditViewport.test.tsx
   - src/frontend/src/test/pages/DashboardPageLoadingAnnouncement.test.tsx
   - src/frontend/src/test/pages/DashboardSettingsTab.test.tsx
   - src/frontend/src/test/pages/DeliveryChannelAccordion.test.tsx
@@ -22581,6 +22854,7 @@ readers:
   - src/frontend/src/test/pages/PhaseSequenceListPage.test.tsx
   - src/frontend/src/test/pages/PhaseTimelineTab.test.tsx
   - src/frontend/src/test/pages/PhaseTimelineView.test.tsx
+  - src/frontend/src/test/pages/PhaseTransitionDialog.test.tsx
   - src/frontend/src/test/pages/PlanEditTab.test.tsx
   - src/frontend/src/test/pages/PlanValidationTab.test.tsx
   - src/frontend/src/test/pages/PlantCoverPreview.test.tsx
@@ -22594,6 +22868,7 @@ readers:
   - src/frontend/src/test/pages/PlantInstanceDetailPageCatalogueState.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageHarvestReadiness.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageHeader.test.tsx
+  - src/frontend/src/test/pages/PlantInstanceDetailPagePrematureBolting.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageRemove.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageSectionLoad.test.tsx
   - src/frontend/src/test/pages/PlantInstanceDetailPageTasksTab.test.tsx
@@ -22624,6 +22899,7 @@ readers:
   - src/frontend/src/test/pages/SiteListPageOffline.test.tsx
   - src/frontend/src/test/pages/SiteRunsSection.test.tsx
   - src/frontend/src/test/pages/SiteSoilWaterCapacity.test.tsx
+  - src/frontend/src/test/pages/SiteWaterBalanceSection.test.tsx
   - src/frontend/src/test/pages/SliderNumberField.test.tsx
   - src/frontend/src/test/pages/SlotDetailPage.test.tsx
   - src/frontend/src/test/pages/SowingCalendarView.test.tsx
@@ -22651,6 +22927,7 @@ readers:
   - src/frontend/src/test/pages/TankDetailPage.test.tsx
   - src/frontend/src/test/pages/TaskDetailPage.test.tsx
   - src/frontend/src/test/pages/TaskQueueCareProfileDialog.test.tsx
+  - src/frontend/src/test/pages/TaskQueueDeferral.test.tsx
   - src/frontend/src/test/pages/TaskQueueFilterScope.test.tsx
   - src/frontend/src/test/pages/TaskQueueOriginFilter.test.tsx
   - src/frontend/src/test/pages/TaskQueuePage.test.tsx
@@ -22860,6 +23137,7 @@ readers:
   - tests/e2e/test_req034_plant_gallery.py
   - tests/e2e/test_req035_glossar.py
   - tests/e2e/test_req036_diagnose.py
+  - tests/e2e/test_req045_dashboard_edit_grid.py
   - tests/e2e/test_req053_bed_care.py
   - tests/e2e/test_req053_field_mode.py
   - tests/e2e/test_req053_garden_plan_editor.py
@@ -23035,6 +23313,7 @@ readers:
   - docker/reranker-service/
   - docker/reranker-service/golden/
   - docker/reranker-service/pyproject.toml
+  - docker/reranker-service/tests/
   - docker/vectordb/
   - docs/
   - docs/assets/
@@ -23315,6 +23594,8 @@ readers:
   - tests/e2e_selftest/
   - tools/
   - tools/rag-eval/
+  src/backend/tests/unit/guards/test_vectordb_image_is_portable.py:
+  - docker/vectordb/Dockerfile
   src/backend/tests/unit/guards/test_zap_rule_suppressions.py:
   - .github/
   - .github/boring-cyborg.yml
@@ -23703,6 +23984,7 @@ readers:
   - src/frontend/src/features/gardenPlanner/editor/tools/boundaryMachine.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/drawMachine.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/duplicate.ts
+  - src/frontend/src/features/gardenPlanner/editor/tools/freePosition.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/geometryEdit.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/handles.ts
   - src/frontend/src/features/gardenPlanner/editor/tools/hierarchy.ts
@@ -24020,6 +24302,7 @@ readers:
   - src/frontend/src/hooks/useServerFavorites.ts
   - src/frontend/src/hooks/useSignedInUserKey.ts
   - src/frontend/src/hooks/useSiteClimateNormals.ts
+  - src/frontend/src/hooks/useSiteWaterBalance.ts
   - src/frontend/src/hooks/useSiteWeatherForecast.ts
   - src/frontend/src/hooks/useSmartHomeEnabled.ts
   - src/frontend/src/hooks/useSowingFavorites.ts
@@ -24349,6 +24632,7 @@ readers:
   - src/frontend/src/pages/standorte/SiteListPage.tsx
   - src/frontend/src/pages/standorte/SiteRunsSection.tsx
   - src/frontend/src/pages/standorte/SiteThresholdsSection.tsx
+  - src/frontend/src/pages/standorte/SiteWaterBalanceSection.tsx
   - src/frontend/src/pages/standorte/SlotCreateDialog.tsx
   - src/frontend/src/pages/standorte/SlotDetailPage.tsx
   - src/frontend/src/pages/standorte/SoilWaterCapacityField.tsx
@@ -24367,6 +24651,7 @@ readers:
   - src/frontend/src/pages/standorte/WeatherSourceSection.tsx
   - src/frontend/src/pages/standorte/climateZones.ts
   - src/frontend/src/pages/standorte/siteForm.ts
+  - src/frontend/src/pages/standorte/waterBalance.ts
   - src/frontend/src/pages/tagebuch/
   - src/frontend/src/pages/tagebuch/DiaryEntryDetailDialog.tsx
   - src/frontend/src/pages/tagebuch/DiaryOverviewAnalysisCell.tsx
@@ -24538,6 +24823,7 @@ readers:
   - docker/reranker-service/
   - docker/reranker-service/Dockerfile
   - docker/reranker-service/golden/
+  - docker/reranker-service/tests/
   - docker/vectordb/
   - docker/vectordb/Dockerfile
   - docs/
@@ -24973,4 +25259,4 @@ readers:
   - tools/rag-eval/
   src/backend/tests/unit/test_untrusted_checkout_permissions_check.py:
   - .github/settings.yml
-readers_scope_sha256: 37867b670bea615a57c8cf05f4e0b3397ebc381fb25ee1cdf7011c855aa5b4ac
+readers_scope_sha256: 1b08cf6c95ab999ea61ef11446b38902327d57ec4c90643e2adb89490f68b6d1
