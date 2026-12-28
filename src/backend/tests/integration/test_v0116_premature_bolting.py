@@ -372,6 +372,16 @@ def test_spinach_on_the_legacy_bolting_stands_on_the_new_one_marked_premature(db
     assert first["exited_at"] is not None
 
 
+def test_the_open_legacy_bolting_entry_is_closed_like_every_transition_closes_it(db: Any) -> None:
+    old = _history(db, "bolted")[0]
+    migration.up(db)
+    first, new = _history(db, "bolted")
+    assert {name for name in first if first[name] != old.get(name)} - {"_rev"} == _CLOSING
+    assert (first["exited_at"], first["transition_reason"]) == (new["entered_at"], "migration:v0116")
+    # The basis every transition uses: how long the plant has been in its phase (the fixture starts it five days ago).
+    assert first["actual_duration_days"] == 5
+
+
 def test_the_legacy_rule_is_gone_and_the_legacy_phase_is_not(db: Any) -> None:
     phases = _dump(db)["growth_phases"]
     assert migration.up(db).details["legacy_rules_removed"] == 1
@@ -396,16 +406,20 @@ def test_the_dry_run_plans_the_same_and_writes_nothing(db: Any) -> None:
     assert migration.up(db).details == dry.details
 
 
-def test_a_binding_set_by_hand_and_its_plants_stay(db: Any) -> None:
+def test_a_binding_set_by_hand_is_rebound_and_reported(db: Any) -> None:
+    """Operator decision of 2026-12-27: all thirteen are rebound; the report names what a person had chosen."""
     db.aql.execute(
         "FOR e IN has_phase_sequence FILTER e._from == 'species/sp_lettuce' "
         "UPDATE e WITH {bound_by: 'manual'} IN has_phase_sequence"
     )
     before = _current(db, "same_name")
     report = migration.up(db)
-    assert report.details["species_kept_manual"] == 1
-    assert _bindings(db)[_LETTUCE] == ["indoor_default"]
-    assert _current(db, "same_name") == before
+    assert _bindings(db)[_LETTUCE] == ["annual_harvest"]
+    previous = [change["previous"] for change in report.details["rebound"] if change["species_key"] == _LETTUCE]
+    assert [[(edge["name"], edge["bound_by"]) for edge in edges] for edges in previous] == [
+        [("indoor_default", "manual")]
+    ]
+    assert _current(db, "same_name") != before
 
 
 def test_a_tenants_own_species_is_bound_but_not_declared(db: Any) -> None:
