@@ -9,9 +9,9 @@ job: openapi-export-lint
 gate:
   kind: on-paths
 status: measured
-measured_on: '2026-12-21'
-measured_at_commit: a3dd01f2ec896a44a04b4f042edbb1922462fa02
-replay_seconds: 49
+measured_on: '2026-12-28'
+measured_at_commit: 65aeca16d6d7291b352a8e40cf25b2f3f1a6b111
+replay_seconds: 34
 job_spec_sha256: f1e131a7c1a3d703664ca95c9a95e050c3732097fcae30f507e17a48dc432095
 invocations:
 - command: python -m scripts.export_openapi --out /tmp/lane-inputs-scratch/openapi.json
@@ -19,7 +19,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 3483
+  untracked_reads_dropped: 3481
 - command: npx --yes @stoplight/spectral-cli@6.16.3 lint --ruleset ../../.spectral.yaml --fail-severity error /tmp/lane-inputs-scratch/openapi.json
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -406,6 +406,10 @@ reads:
 - src/backend/app/api/v1/tenant_scoped/cv_diagnosis/schemas.py
 - src/backend/app/api/v1/tenant_scoped/cv_diagnosis/tenant_router.py
 - src/backend/app/api/v1/tenant_scoped/router.py
+- src/backend/app/api/v1/tenant_scoped/water_balance/
+- src/backend/app/api/v1/tenant_scoped/water_balance/__init__.py
+- src/backend/app/api/v1/tenant_scoped/water_balance/schemas.py
+- src/backend/app/api/v1/tenant_scoped/water_balance/tenant_router.py
 - src/backend/app/api/v1/tenant_scoped/weather/
 - src/backend/app/api/v1/tenant_scoped/weather/__init__.py
 - src/backend/app/api/v1/tenant_scoped/weather/schemas.py
@@ -450,6 +454,7 @@ reads:
 - src/backend/app/common/gc_policy.py
 - src/backend/app/common/held_count.py
 - src/backend/app/common/image_bounds.py
+- src/backend/app/common/jose.py
 - src/backend/app/common/keyed_lock.py
 - src/backend/app/common/locale.py
 - src/backend/app/common/log_privacy.py
@@ -741,8 +746,10 @@ reads:
 - src/backend/app/domain/engines/tent_rules_engine.py
 - src/backend/app/domain/engines/token_engine.py
 - src/backend/app/domain/engines/water_mix_engine.py
+- src/backend/app/domain/engines/watering_deferral_engine.py
 - src/backend/app/domain/engines/watering_engine.py
 - src/backend/app/domain/engines/watering_schedule_engine.py
+- src/backend/app/domain/engines/watering_task_purity.py
 - src/backend/app/domain/engines/watering_volume_engine.py
 - src/backend/app/domain/engines/winter_hardiness_engine.py
 - src/backend/app/domain/entity_names.py
@@ -794,6 +801,7 @@ reads:
 - src/backend/app/domain/interfaces/inventree_adapter.py
 - src/backend/app/domain/interfaces/invitation_repository.py
 - src/backend/app/domain/interfaces/ipm_repository.py
+- src/backend/app/domain/interfaces/irrigation_demand_repository.py
 - src/backend/app/domain/interfaces/irrigation_zone_repository.py
 - src/backend/app/domain/interfaces/knowledge_service.py
 - src/backend/app/domain/interfaces/legal_retention_repository.py
@@ -956,6 +964,7 @@ reads:
 - src/backend/app/domain/models/tent_hint.py
 - src/backend/app/domain/models/user.py
 - src/backend/app/domain/models/user_preference.py
+- src/backend/app/domain/models/water_balance.py
 - src/backend/app/domain/models/watering_event.py
 - src/backend/app/domain/models/watering_log.py
 - src/backend/app/domain/models/weather.py
@@ -1086,7 +1095,9 @@ reads:
 - src/backend/app/domain/services/tenant_service.py
 - src/backend/app/domain/services/user_preference_service.py
 - src/backend/app/domain/services/user_service.py
+- src/backend/app/domain/services/water_balance_service.py
 - src/backend/app/domain/services/watering_confirmation_scope.py
+- src/backend/app/domain/services/watering_deferral_service.py
 - src/backend/app/domain/services/watering_log_service.py
 - src/backend/app/domain/services/watering_service.py
 - src/backend/app/domain/services/weather_adapter_registry.py
@@ -1121,6 +1132,7 @@ reads:
 - src/backend/app/observability/queue_metrics.py
 - src/backend/app/tasks/
 - src/backend/app/tasks/__init__.py
+- src/backend/app/tasks/morning_chain.py
 - src/backend/app/tasks/routing.py
 - src/backend/scripts/
 - src/backend/scripts/__init__.py
