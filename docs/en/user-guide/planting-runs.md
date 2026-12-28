@@ -185,7 +185,7 @@ Move all eligible plants in a run to the next phase at once:
 
 1. Open the planting run ("Active" or "Harvesting" status).
 2. Click **Phase Transition**.
-3. Kamerplanter suggests the phases that follow the phase of the run in the phase sequence.
+3. Kamerplanter suggests the phases that follow the phase of the run in the phase sequence. If a run of perennial plants is in its last phase, choose **Start the next season** here.
 4. Select the target phase (e.g. "Vegetative" → "Flowering").
 5. If the run contains several species (several entries with different species), Kamerplanter warns you that only compatible plants will be transitioned: each plant changes to the phase of the same name of its own species. If its species has no such phase, it stays where it is.
 6. Confirm — the run and its plants change together. Kamerplanter does not set back a plant that is already further along: it stays on its phase, and the message names it. Plants that have bolted prematurely stay on "Bolting". If a plant stays because its species has no such phase, Kamerplanter tells you as well.

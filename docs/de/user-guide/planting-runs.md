@@ -185,7 +185,7 @@ Alle geeigneten Pflanzen eines Durchlaufs gleichzeitig in die nächste Phase üb
 
 1. Öffne den Pflanzdurchlauf (Status "Aktiv" oder "Ernte").
 2. Klicke auf **Phasenwechsel**.
-3. Kamerplanter schlägt dir die Phasen vor, die in der Phasenfolge auf die Phase des Durchlaufs folgen.
+3. Kamerplanter schlägt dir die Phasen vor, die in der Phasenfolge auf die Phase des Durchlaufs folgen. Steht ein Durchlauf mit mehrjährigen Pflanzen auf der letzten Phase, wählst du hier **Nächste Saison beginnen**.
 4. Wähle die Zielphase aus (z.B. "Vegetativ" → "Blüte").
 5. Enthält der Durchlauf mehrere Arten (mehrere Einträge mit unterschiedlicher Art), weist dich Kamerplanter darauf hin, dass nur kompatible Pflanzen überführt werden: Jede Pflanze wechselt auf die Phase gleichen Namens ihrer eigenen Art. Kennt ihre Art diese Phase nicht, bleibt sie stehen.
 6. Bestätige — der Durchlauf und seine Pflanzen wechseln gemeinsam. Eine Pflanze, die schon weiter ist, setzt Kamerplanter nicht zurück: Sie bleibt auf ihrer Phase, und die Meldung nennt sie beim Namen. Vorzeitig geschossene Pflanzen bleiben auf „Schossen“. Bleibt eine Pflanze stehen, weil ihre Art die Phase nicht kennt, meldet Kamerplanter das auch.
