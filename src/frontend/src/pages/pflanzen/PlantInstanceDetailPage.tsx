@@ -1663,7 +1663,9 @@ export default function PlantInstanceDetailPage() {
                       <Typography variant="caption" color="text.secondary">
                         {t('pages.phases.nextPhase')}
                       </Typography>
-                      <Typography variant="body1">{currentPhase.next_phase}</Typography>
+                      <Typography variant="body1" data-testid="next-phase">
+                        {t(`enums.phaseName.${currentPhase.next_phase}`, { defaultValue: currentPhase.next_phase })}
+                      </Typography>
                     </Box>
                   )}
                 </>
