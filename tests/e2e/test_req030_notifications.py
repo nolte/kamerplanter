@@ -44,11 +44,13 @@ from .pages import (
     LoginPage,
     NotificationSettingsPage,
     PflegeDashboardPage,
+    PlantInstanceListPage,
     TaskDetailPage,
     TaskQueuePage,
 )
 from .pages.notification_center_page import NotificationCenterPage
 from ._auth_helpers import clear_auth_session
+from ._journey_helpers import _api_request, provision_plant
 
 pytestmark = pytest.mark.requires_auth
 
@@ -226,23 +228,47 @@ def _create_e2e_task(
     return resp["key"], task_name
 
 
-def _care_notification_key(
-    notif_center: NotificationCenterPage, plant_name: str, reminder_type: str
-) -> str | None:
-    """Return the drawer notification key matching this plant + reminder type.
+def _provision_due_watering_notification(
+    plant_creator: PlantInstanceListPage, e2e_seed_data: dict, base_url: str
+) -> tuple[str, str, str]:
+    """Give an own, new plant a watering due today; return ``(instance_id, notification key, task key)``.
 
-    Care notifications carry the plant's display name as their title and the
-    reminder type inside their body (``NotificationPropagationService.
-    sync_care_notification``); this scopes lookups to the specific plant
-    instead of the shared demo account's global unread badge, which every
-    parallel xdist worker mutates concurrently. Requires the drawer to
-    already be open.
+    Self-provisioning per e2e-test-stability §A. A changed watering interval creates the next watering task
+    where none is open; a plant never watered is due on the day its profile was created, so the plant's
+    notification is unread and carries the "Erledigt" button. The interval is read first: writing the stored
+    value would be no change. The keys come from the API, so nothing is matched by name.
     """
-    for key in notif_center.get_notification_keys():
-        text = notif_center.get_notification_text(key)
-        if plant_name and plant_name in text and reminder_type in text.lower():
-            return key
-    return None
+    from .conftest import _fresh_access_token
+
+    plant_key, instance_id = provision_plant(plant_creator, id_prefix="E2E-N030")
+    token = _fresh_access_token(e2e_seed_data, base_url)
+    api = f"{base_url.rstrip('/')}/api/v1"
+    profile_url = f"{api}/care-reminders/plants/{plant_key}/profile"
+    status, profile = _api_request(profile_url, "GET", token)
+    if status != 200:
+        pytest.fail(f"Self-provisioning failed: GET care profile -> {status}: {profile}")
+    changes = {
+        "auto_create_watering_task": True,
+        "watering_interval_days": profile["watering_interval_days"] + 1,
+    }
+    status, body = _api_request(profile_url, "PATCH", token, changes)
+    if status != 200:
+        pytest.fail(f"Self-provisioning failed: PATCH care profile -> {status}: {body}")
+
+    slug = e2e_seed_data.get("tenant_slug", "mein-garten")
+    status, listed = _api_request(f"{api}/t/{slug}/notifications?limit=100", "GET", token)
+    own = [
+        item
+        for item in listed.get("items", [])
+        if item["notification_type"] == "care.watering"
+        and item["data"].get("plant_key") == plant_key
+    ]
+    if status != 200 or len(own) != 1 or own[0]["read_at"] or not own[0]["actions"]:
+        pytest.fail(
+            f"Self-provisioning failed: expected one unread, actionable watering notification for plant "
+            f"'{instance_id}' ({plant_key}), got status={status}, {own}"
+        )
+    return instance_id, own[0]["key"], own[0]["data"]["task_key"]
 
 
 # -- TC-REQ-030-001: Navigate to notification settings tab -------------------
@@ -670,7 +696,8 @@ class TestCareNotificationFeedback:
     def test_confirm_reminder_marks_notification_done(
         self,
         login_page: LoginPage,
-        pflege: PflegeDashboardPage,
+        plant_creator: PlantInstanceListPage,
+        task_queue: TaskQueuePage,
         notif_center: NotificationCenterPage,
         base_url: str,
         e2e_seed_data: dict,
@@ -681,63 +708,51 @@ class TestCareNotificationFeedback:
         Spec: TC-022-094 -- Erinnerung bestaetigen -- zugehoerige Benachrichtigung
         wird als erledigt markiert (nicht mehr im ungelesen-Badge).
 
-        Uses the shared care-reminder seed (read-only lookup, permitted by
-        e2e-test-stability §A) but scopes the done-assertion to that specific
-        plant/reminder-type notification instead of the account-wide unread
-        badge -- the badge is global state shared by every parallel xdist
-        worker (all full-mode tests log in as the same demo user), so an
-        exact before/after delta is not a valid per-test signal (§B).
+        On an own plant (e2e-test-stability §A). The test used to take the first
+        care card of the shared demo account; since a confirmed notification stays
+        read until the next one is due (#3397), any earlier test that confirmed
+        that plant left ``was_unread`` false. The reminder is confirmed on its card
+        in the merged care queue: with an open watering task the queue shows the
+        task instead of a second, computed care card.
+
+        The done-assertion is scoped to this notification instead of the account-wide
+        unread badge, which every parallel xdist worker changes (§B).
         """
         _ensure_logged_in(login_page)
-        pflege.open()
-        plant_key, reminder_type = _first_care_ids(pflege)
-        # Resolve the plant's display name via the API: the notification body
-        # carries the plant *name*, while the card's visible subtitle is the
-        # care type (get_card_plant_name returned 'Umtopfen' here).
-        from .conftest import _api_helpers, _fresh_access_token
-
-        _, _get = _api_helpers(_fresh_access_token(e2e_seed_data, base_url))
-        slug = e2e_seed_data.get("tenant_slug", "mein-garten")
-        status, plant = _get(f"{base_url.rstrip('/')}/api/v1/t/{slug}/plant-instances/{plant_key}")
-        plant_name = (
-            (plant.get("name") or "").strip() if status == 200 and isinstance(plant, dict) else ""
+        instance_id, notif_key, task_key = _provision_due_watering_notification(
+            plant_creator, e2e_seed_data, base_url
         )
-        if not plant_name:
-            pytest.skip(f"Could not resolve plant name for key {plant_key} (status={status})")
 
         notif_center.open_drawer()
-        notif_key = _care_notification_key(notif_center, plant_name, reminder_type)
-        if notif_key is None:
-            pytest.skip(
-                f"No in-app notification found for plant '{plant_name}' / "
-                f"reminder '{reminder_type}' -- seed dependent"
-            )
-        was_unread = notif_center.is_unread(notif_key)
-        notif_center.close_drawer()
+        was_unread = notif_center.has_notification(notif_key) and notif_center.is_unread(notif_key)
         screenshot(
             "TC-REQ-030-009_before-confirm",
-            f"Notification centre before confirming reminder for '{plant_name}'",
+            f"Notification centre before confirming the watering of '{instance_id}'",
         )
+        notif_center.close_drawer()
 
-        pflege.open()
-        pflege.click_confirm_on_card(plant_key, reminder_type)
-        pflege.wait_for_confirm_dialog()
-        pflege.submit_confirm_dialog()
-        pflege.wait_for_dialog_closed()
-        pflege.wait_for_loading_complete()
+        task_queue.open()
+        assert task_queue.filter_by_plant(instance_id), (
+            f"plant '{instance_id}' not offered by the queue filter"
+        )
+        task_queue.complete_task(task_key)
+        # The card leaves the queue once the server has answered; before that the notification is still open.
+        task_queue.wait_for_element_hidden(
+            (By.CSS_SELECTOR, f"[data-testid='complete-task-{task_key}']")
+        )
 
         notif_center.open_drawer()
         still_present = notif_center.has_notification(notif_key)
         now_unread = notif_center.is_unread(notif_key) if still_present else False
         screenshot(
             "TC-REQ-030-009_after-confirm",
-            f"Notification centre after confirming reminder for '{plant_name}'",
+            f"Notification centre after confirming the watering of '{instance_id}'",
         )
 
-        assert was_unread and not now_unread, (
+        assert was_unread and still_present and not now_unread, (
             "TC-REQ-030-009 FAIL (Soll): Expected confirming the reminder to auto-mark "
-            f"the '{plant_name}'/{reminder_type} notification '{notif_key}' done "
-            f"(was_unread={was_unread} -> now_unread={now_unread})"
+            f"the watering notification '{notif_key}' of '{instance_id}' done "
+            f"(was_unread={was_unread}, still_present={still_present} -> now_unread={now_unread})"
         )
 
 
@@ -957,8 +972,10 @@ class TestNotificationSourcePropagation:
     def test_actionable_done_button_confirms_source(
         self,
         login_page: LoginPage,
-        pflege: PflegeDashboardPage,
+        plant_creator: PlantInstanceListPage,
         notif_center: NotificationCenterPage,
+        base_url: str,
+        e2e_seed_data: dict,
         screenshot: Callable[..., Path],
     ) -> None:
         """TC-REQ-030-067: An actionable 'Erledigt' button confirms the source and marks done.
@@ -970,11 +987,14 @@ class TestNotificationSourcePropagation:
         Care-/Task-Benachrichtigung einen dedizierten 'Erledigt'-Button
         (``notification-action-done-<key>``), der die Quelle in einem Schritt
         bestaetigt (CareConfirmation) und die Benachrichtigung als erledigt markiert.
+
+        Der Button steht nur an einer faelligen Erinnerung (REQ-030 §7), deshalb legt der
+        Test sich eine eigene an (e2e-test-stability §A).
         """
         _ensure_logged_in(login_page)
-        pflege.open()
-        if pflege.get_care_card_count() == 0:
-            pytest.skip("No care reminders available -- seed dependent")
+        _, notif_key, _ = _provision_due_watering_notification(
+            plant_creator, e2e_seed_data, base_url
+        )
 
         notif_center.open_drawer()
         screenshot(
@@ -984,7 +1004,12 @@ class TestNotificationSourcePropagation:
         # Through the page object, which waits for the drawer's own refetch to
         # land. The raw lookup that stood here read one render too early and
         # could not tell "still loading" from "no actionable notification".
-        done_buttons = notif_center.get_action_done_buttons()
+        testid = f"notification-action-done-{notif_key}"
+        done_buttons = [
+            button
+            for button in notif_center.get_action_done_buttons()
+            if button.get_attribute("data-testid") == testid
+        ]
 
         assert done_buttons, (
             "TC-REQ-030-014 FAIL (Soll): Expected a dedicated actionable 'Erledigt' button "
@@ -995,15 +1020,11 @@ class TestNotificationSourcePropagation:
         # Scoped to the actioned item itself (e2e-test-stability §B) instead of the
         # account-wide unread badge, which every parallel xdist worker mutates
         # concurrently (all full-mode tests share one demo user).
-        button = done_buttons[0]
-        notif_key = (button.get_attribute("data-testid") or "").replace(
-            "notification-action-done-", ""
-        )
-        button.click()
+        done_buttons[0].click()
         notif_center.wait_for_drawer()
 
         remaining_done_buttons = notif_center.driver.find_elements(
-            By.CSS_SELECTOR, f"[data-testid='notification-action-done-{notif_key}']"
+            By.CSS_SELECTOR, f"[data-testid='{testid}']"
         )
         still_unread = (
             notif_center.is_unread(notif_key) if notif_center.has_notification(notif_key) else False

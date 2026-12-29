@@ -15,7 +15,7 @@ Abhaengigkeit: REQ-022 v2.4 (Pflegeerinnerungen), REQ-006 v2.7 (Aufgabenplanung)
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
-| 1.15 | 2026-12-29 | **#3397, Betreiberentscheidung 2026-12-29 „Gelesen bis fällig“.** §7: Nach dem Bestätigen bleibt die Pflege-Benachrichtigung gelesen und bearbeitet; die nächste Fälligkeit übernimmt die Zeile erst, wenn sie eintritt, und macht sie dann ungelesen und bestätigbar. §3.9: der Tagesversand kündigt jede fällige offene Pflegeaufgabe auf der Zeile ihrer Pflanze an. Ersetzt die Regel aus 1.14, nach der die Zeile sofort die nächste Fälligkeit trug und ungelesen blieb. |
+| 1.15 | 2026-12-29 | **#3397, Betreiberentscheidung 2026-12-29 „Gelesen bis fällig“.** §7: Nach dem Bestätigen bleibt die Pflege-Benachrichtigung gelesen und bearbeitet; die nächste Fälligkeit übernimmt die Zeile erst, wenn sie eintritt, und macht sie dann ungelesen und bestätigbar. §3.9: der Tagesversand kündigt jede fällige offene Pflegeaufgabe auf der Zeile ihrer Pflanze an, nur für aktive Mitglieder. Über eine Benachrichtigung ist nur eine fällige Aufgabe bestätigbar (sonst 422 `reminder_not_due`). Eine bei der ersten Ankündigung schon überfällige Aufgabe löst keine rückwirkenden Eskalationen aus (Betreiberentscheidung 2026-12-29). Ersetzt die Regel aus 1.14, nach der die Zeile sofort die nächste Fälligkeit trug und ungelesen blieb. |
 | 1.14 | 2026-12-29 | **#3397.** §7: Der Rückruf `POST /{key}/act` prüft die Aktion gegen die Benachrichtigung (unbekannt → 422) und speichert sie als `acted_action_id`; optionaler `task_key` bindet den Aufruf an die gezeigte Aufgabe, höchstens eine Bestätigung je Aufgabe; Tagesversand und Propagationspfad teilen `data` und `actions`. |
 | 1.13 | 2026-10-15 | **ADR-008 Accepted (REQ-053 E-02):** neuer §3.8a „Zuständigkeitsgrenzen (ADR-008)". Grenze 3: jede Quelländerung (Aufgabe verschoben, zugewiesen, erledigt, gelöscht; Erinnerung bestätigt, übersprungen, umgeplant) erreicht die In-App-Benachrichtigung ausschließlich über den `NotificationPropagationService` (`notification_propagation_service.py`, #742) — idempotent über `group_key` je Quelle, Fail-Closed-Mandantenregel; kein Aufrufer schreibt Notification-Repositories direkt. Grenze 1: Terminmechanik für Erinnerungs-Fälligkeiten liegt in der `RecurrenceEngine` (RRULE), nicht in der `NotificationEngine`. Grenze 4: der Task-Abschluss ist ein Übergang (REQ-006 v3.5) und schreibt atomar einen `care_event` (REQ-053 §12.3 GP-FR-083, §13); die Notification-Seite dieses Übergangs wird über Grenze 3 nachgezogen. REQ-053 Welle 4 setzt nur die Task-Seite um; der eine offene Notification-Write außerhalb des Propagationspfads (Phase-0-Inventar 2026-09-01) bleibt ein eigener ADR-008-Strang. Kanalzustellung (HA, E-Mail, Web Push, Apprise) bleibt asynchron und unverändert. |
 | 1.12 | 2026-10-11 | **#2249 §3.5 Web-Push:** Die Zustellung folgt **keiner** Weiterleitung mehr (`requests` folgte 3xx zu jedem ungeprüften Ziel); ein 3xx gilt als fehlgeschlagene Zustellung. Jeder Push-Aufruf hat ein Zeitlimit von 10 s (vorher keins). Der Fehlertext einer unerwarteten Ausnahme nennt nur noch Host und `delivery failed`, nicht den Ausnahmetyp (der Typ verriet, ob eine interne Adresse:Port offen ist); der Typ steht nur im Betreiber-Log. **Verbleibendes Risiko, nicht behoben:** Der Endpunkt wird beim Speichern und vor jedem Senden aufgelöst und geprüft, `requests` löst beim Verbinden aber erneut auf (DNS-Rebinding). Weil nur `https` mit gültigem Zertifikat für den Namen angenommen wird, endet ein umgebogener Name im TLS-Handshake: Kamerplanter öffnet eine TCP-Verbindung und sendet ein ClientHello an die interne Adresse, aber keinen HTTP-Request. Das Anheften der Verbindung an die geprüfte Adresse (wie bei Home Assistant und InvenTree) ist für Web-Push außerhalb des Umfangs von #2249. |
@@ -1660,15 +1660,34 @@ Komfort, die Grenze liegt im Backend.
   wird sofort angelegt, aber noch nicht angekuendigt.
 - **Am Faelligkeitstag** (UTC-Kalendertag) uebernimmt die naechste Aufgabe dieselbe Zeile: neuer
   `task_key` und `due_date`, `read_at`, `acted_at` und `acted_action_id` leer, "Erledigt" wieder da,
-  Eskalationsstufe 0. Ist sie beim Anlegen schon faellig, geschieht das sofort.
+  Eskalationsstufe 0. Ist sie beim Anlegen schon faellig, geschieht das sofort. Titel, Text und Datum kommen aus
+  der Aufgabe, wie sie dann ist; eine inzwischen verschobene oder erledigte Aufgabe und eine entfernte Pflanze
+  werden nicht angekuendigt.
 - **Zustaendig** ist allein der `NotificationPropagationService` (`announce_due_care_notification`). Ausloeser ist
   der Tagesversand (§3.9), der dafuer alle bis heute faelligen offenen Pflegeaufgaben liest, auch
   ueberfaellige und nicht zugewiesene; die taegliche Aufgabenerzeugung holt eine verlorene Ankuendigung nach.
 - **Hoechstens einmal je Faelligkeit:** Wer die Zeile am Faelligkeitstag oder danach liest oder bearbeitet,
   bekommt sie fuer diese Faelligkeit nicht erneut ungelesen. Ein Lesen **vor** dem Faelligkeitstag zaehlt nicht.
-- **Pflanze ohne Zeile:** Das Bestaetigen im Pflege-Dashboard legt eine bereits gelesene Zeile fuer die naechste Aufgabe an, damit
-  die Ankuendigung am Faelligkeitstag einen Empfaenger hat.
-- Eine Intervall-Aenderung verschiebt die Zeile derselben Aufgabe wie bisher und laesst den Lesezustand stehen.
+  Eine Zeile, ueber die genau diese Aufgabe bestaetigt wurde, wird nicht geoeffnet: Sie ist der Nachweis.
+- **Nicht vor der Faelligkeit bestaetigbar:** "Erledigt" steht nur an einer Zeile, deren Aufgabe faellig ist oder
+  es vor einer Verschiebung durch Regen war (F-30). `POST /{key}/act` mit einer bestaetigenden Aktion fuer eine
+  offene, noch nicht faellige Aufgabe antwortet mit 422 (`reminder_not_due`) und aendert nichts. Grund: Eine
+  fruehe Bestaetigung schliesst die Aufgabe nicht, sie waere am Faelligkeitstag ein zweites Mal moeglich.
+  Der Pflege-Endpunkt nimmt vorgezogene Pflege weiter an (201), denn er bezieht sich auf keine Aufgabe.
+- **Empfaenger:** Bestaetigt ein Mitglied im Pflege-Dashboard, geht die Zeile auf dieses Mitglied ueber. Am
+  Faelligkeitstag bekommt sie ihr Empfaenger, solange er aktives Mitglied des Mandanten ist, sonst die Person, der
+  die Aufgabe zugewiesen ist. Ist auch das kein aktives Mitglied, wird nichts geschrieben; das Log nennt je Lauf
+  und Mandant die Anzahl. Giessprotokoll und Aufgabenliste aendern den Empfaenger nicht.
+- **Pflanze ohne Zeile:** Das Bestaetigen im Pflege-Dashboard legt eine bereits gelesene Zeile an, damit die
+  Ankuendigung am Faelligkeitstag einen Empfaenger hat. Sie nennt keine Aufgabe und bietet keine Aktion an.
+- **Schon ueberfaellig bei der ersten Ankuendigung:** Die Zeile wird ungelesen, beginnt aber auf der
+  Eskalationsstufe, die ihrem Alter entspricht (Tag 2, 4, 7). Fuer die Tage davor geht keine Eskalation hinaus;
+  noch ausstehende Stufen folgen nach Plan (Betreiberentscheidung 2026-12-29).
+- **Fehler:** Scheitert die Ankuendigung einer Aufgabe, wird sie gezaehlt und geloggt; die uebrigen und der
+  Tagesversand laufen weiter. Der naechste Lauf holt sie nach.
+- **Intervall-Aenderung:** Nennt die Zeile schon die offene Aufgabe, folgt sie deren neuem Termin, und der
+  Lesezustand bleibt stehen. Nennt sie noch die erledigte Vorgaengerin, aendert sich an ihr nichts, bis die offene
+  Aufgabe faellig ist.
 
 Tagesversand und Propagationspfad schreiben dieselben `data`-Felder (`plant_key`, `reminder_type`,
 `task_key`, `due_date`, `action_url`) und dieselben `actions`. Eine Pflegeaufgabe ohne Erinnerungstyp

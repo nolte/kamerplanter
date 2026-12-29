@@ -46,7 +46,7 @@ def _as_doc(row) -> dict:
     return doc
 
 
-class _ActiveMembers:
+class ActiveMembers:
     """Whether ``(user, tenant)`` is an active membership, asked once per pair for one beat run (#2114).
 
     The care-reminder beat reads the recipient off the task (``assigned_to``). An assignment can outlive the
@@ -125,7 +125,7 @@ def _today_window() -> tuple[date, datetime, datetime]:
 def _due_care_entries(
     rows: Iterable[Task],
     tenant_key: str,
-    is_active_member: _ActiveMembers,
+    is_active_member: ActiveMembers,
     today_start: datetime,
     today_end: datetime,
 ) -> list[dict]:
@@ -247,7 +247,7 @@ def _dispatch_due_care() -> dict[str, Any]:
     tenant_repo = get_tenant_repo()
     service = get_notification_service()
     care_service = get_care_reminder_service()
-    is_active_member = _ActiveMembers(get_membership_repo(), tenant_repo)
+    is_active_member = ActiveMembers(get_membership_repo(), tenant_repo)
     _today, today_start, today_end = _today_window()
 
     tasks_found = 0
@@ -262,7 +262,7 @@ def _dispatch_due_care() -> dict[str, Any]:
         # not suppress the reminders of every tenant after it.
         try:
             due = task_repo.list_open_care_reminders_due(tenant_key=tenant_key, due_until=today_end)
-            care_service.announce_due_reminders(due, tenant_key=tenant_key)
+            care_service.announce_due_reminders(due, tenant_key=tenant_key, is_active_member=is_active_member)
             tenant_tasks = _due_care_entries(due, tenant_key, is_active_member, today_start, today_end)
         except SoftTimeLimitExceeded:
             raise  # an ``Exception`` too: the run is out of time, not this tenant broken
@@ -333,7 +333,7 @@ def escalate_overdue_notifications() -> dict:
     tenant_repo = get_tenant_repo()
     # #2114 — the recipient of an overdue reminder must still be an active member, the
     # rule the due-care dispatch applies to the same reminders (#3135).
-    is_active_member = _ActiveMembers(get_membership_repo(), tenant_repo)
+    is_active_member = ActiveMembers(get_membership_repo(), tenant_repo)
 
     # Get all tenants
     tenants = [_as_doc(t) for t in get_all_pages(tenant_repo)]
@@ -404,7 +404,7 @@ def _send_daily_summary() -> dict[str, Any]:
     service = get_notification_service()
     task_repo = get_task_repo()
     tenant_repo = get_tenant_repo()
-    is_active_member = _ActiveMembers(get_membership_repo(), tenant_repo)
+    is_active_member = ActiveMembers(get_membership_repo(), tenant_repo)
     today, today_start, today_end = _today_window()
 
     users_with_tasks: set[str] = set()
@@ -529,7 +529,7 @@ def send_email_digests(self) -> dict:
     # REQ-056 §5.2 — what was notified about a tenant that is no longer active is not delivered —
     # and #2114: nor about a tenant the recipient is no longer an active member of. The digest reads
     # the user's rows of every tenant; one created the day the user left would otherwise be mailed after.
-    is_active_member = _ActiveMembers(get_membership_repo(), get_tenant_repo())
+    is_active_member = ActiveMembers(get_membership_repo(), get_tenant_repo())
 
     since = datetime.now(UTC) - timedelta(hours=24)
     candidates = preference_repo.list_users_with_digest_enabled()

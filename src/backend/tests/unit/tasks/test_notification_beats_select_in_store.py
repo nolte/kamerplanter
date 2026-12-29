@@ -89,7 +89,7 @@ class _Journal:
     def get_all(self, *args, **kwargs):  # noqa: ANN002, ANN003, ANN201
         return self._store.get_all(*args, **kwargs)
 
-    def announce_due_reminders(self, tasks: list[dict], *, tenant_key: str) -> None:
+    def announce_due_reminders(self, tasks: list[dict], *, tenant_key: str, is_active_member) -> None:  # noqa: ANN001
         self.announced[tenant_key] = [task["_key"] for task in tasks]
 
     async def send_care_notifications(self, tenant_key: str, tasks: list[dict]) -> dict:

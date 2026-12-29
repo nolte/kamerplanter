@@ -14,15 +14,17 @@ from typing import Any
 
 import pytest
 from arango import ArangoClient
+from celery.exceptions import SoftTimeLimitExceeded
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from structlog.testing import capture_logs
 
 from app.api.v1.notifications.tenant_router import router as notifications_router
 from app.api.v1.tasks.tenant_router import router as tasks_router
 from app.common import auth
 from app.common import dependencies as deps
 from app.common.datetimes import today_utc
-from app.common.enums import AdminScope, TenantRole
+from app.common.enums import AdminScope, ReminderType, TenantRole
 from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError, WriteConflictError
 from app.data_access.arango import collections as col
@@ -33,7 +35,7 @@ from app.domain.services.care_reminder_service import CareReminderService
 from app.domain.services.notification_service import CONFIRM_REPLAY_WINDOW
 from app.migrations.versions.v0117_care_task_reminder_type import migration
 from app.tasks.care_tasks import type_untyped_care_tasks
-from app.tasks.notification_tasks import _dispatch_due_care
+from app.tasks.notification_tasks import _dispatch_due_care, escalate_overdue_notifications
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 
 pytestmark = pytest.mark.usefixtures("arango_db")
@@ -345,6 +347,279 @@ class TestTheNextWateringOnTheSameRow:
         _dispatch_due_care()
 
         assert _unread(client) == []
+
+
+def _join(db: Any, user: str, *, is_active: bool = True) -> None:
+    db.collection(col.USERS).insert({"_key": user, "email": f"{user}@example.com", "display_name": user})
+    db.collection(col.MEMBERSHIPS).insert(
+        {"_key": f"m_{user}", "user_key": user, "tenant_key": T, "role": "grower", "is_active": is_active}
+    )
+
+
+def _leave(db: Any) -> None:
+    """``USER``, to whom the plant's row belongs, leaves the garden."""
+    db.collection(col.MEMBERSHIPS).update({"_key": "m1", "is_active": False})
+
+
+def _confirm_in_the_overview(user: str = USER) -> None:
+    deps.get_care_reminder_service().confirm_reminder("p1", ReminderType.WATERING, tenant_key=T, user_key=user)
+
+
+def _day(offset: int) -> str:
+    return f"{(today_utc() + timedelta(days=offset)).isoformat()}T00:00:00+00:00"
+
+
+def _p1_row(db: Any) -> dict[str, Any]:
+    (row,) = [r for r in db.collection(col.NOTIFICATIONS).all() if r["group_key"] == "care.watering:p1"]
+    return row
+
+
+def _closed_long_ago(**fields: Any) -> dict[str, Any]:
+    """The plant's row as the confirmation of the finished task ``k0`` left it."""
+    stamp = _day(-30)
+    return _plant_row(task_key="k0", read_at=stamp, acted_at=stamp, acted_action_id="confirm", **fields)
+
+
+class TestWhoHearsAboutTheNextWatering:
+    """The recipient of the plant's row, in a garden with several members (#3397)."""
+
+    @pytest.fixture(autouse=True)
+    def two_members(self, db) -> None:  # noqa: ANN001
+        _join(db, "u2")
+
+    def test_the_member_who_did_the_care_gets_the_row_still_read(self, db) -> None:  # noqa: ANN001
+        db.collection(col.TASKS).insert(_care_task("k1", "p1", "Basil — watering", reminder_type="watering"))
+        db.collection(col.NOTIFICATIONS).insert(_plant_row())
+        _leave(db)
+
+        _confirm_in_the_overview("u2")
+
+        row = _p1_row(db)
+        assert (row["_key"], row["user_key"], row["data"]["task_key"]) == ("n1", "u2", "k1")
+        assert row.get("read_at") and row.get("acted_at")
+
+        _a_week_passes(db)
+        _dispatch_due_care()
+        row = _p1_row(db)
+        assert (row["user_key"], row.get("read_at"), row["data"]["task_key"]) == (
+            "u2",
+            None,
+            _open_watering(db)["_key"],
+        )
+
+    def test_a_recipient_who_left_is_replaced_by_the_assignee(self, db) -> None:  # noqa: ANN001
+        db.collection(col.TASKS).insert(
+            _care_task("k1", "p1", "Basil — watering", reminder_type="watering", assigned_to_user_key="u2")
+        )
+        db.collection(col.NOTIFICATIONS).insert(_closed_long_ago())
+        _leave(db)
+
+        _dispatch_due_care()
+
+        assert (_p1_row(db)["user_key"], _p1_row(db).get("read_at")) == ("u2", None)
+
+    @pytest.mark.parametrize("assignee", [None, "u3"], ids=["unassigned", "assignee left too"])
+    def test_with_nobody_left_to_address_the_row_is_not_written_and_that_is_logged(self, db, assignee) -> None:  # noqa: ANN001
+        _join(db, "u3", is_active=False)
+        db.collection(col.TASKS).insert(
+            _care_task("k1", "p1", "Basil — watering", reminder_type="watering", assigned_to_user_key=assignee)
+        )
+        db.collection(col.NOTIFICATIONS).insert(_closed_long_ago())
+        before = _p1_row(db)
+        _leave(db)
+
+        with capture_logs() as logs:
+            _dispatch_due_care()
+
+        assert _p1_row(db) == before
+        (entry,) = [log for log in logs if log["event"] == "care_due_announcements_incomplete"]
+        assert (entry["failed"], entry["without_recipient"]) == (0, 1)
+
+
+class TestAWateringThatIsNotDue:
+    """No notification offers it, and confirming it through one is refused (#3397)."""
+
+    def test_confirming_without_a_row_leaves_a_read_one_that_offers_nothing(self, db, client) -> None:  # noqa: ANN001
+        db.collection(col.TASKS).insert(_care_task("k1", "p1", "Basil — watering", reminder_type="watering"))
+
+        _confirm_in_the_overview()
+
+        row = _p1_row(db)
+        assert (row["data"]["task_key"], row["actions"]) == (None, [])
+        assert _unread(client) == []
+        assert _act(client, row["_key"], "confirm").status_code == 200, "a repetition of the confirmation just made"
+        assert _watered(db) == (1, 1)
+
+        _a_week_passes(db)
+        _dispatch_due_care()
+        row = _p1_row(db)
+        assert row["data"]["task_key"] == _open_watering(db)["_key"]
+        assert [action["action_id"] for action in row["actions"]] == ["confirm"]
+        assert _unread(client) == [row["_key"]]
+
+    @pytest.fixture
+    def legacy(self, db) -> None:  # noqa: ANN001
+        """Written between #3424 and this rule: unread, with the button, naming a watering a week ahead."""
+        db.collection(col.TASKS).insert(
+            _care_task("k2", "p1", "Basil — watering", reminder_type="watering", due_date=_day(7))
+        )
+        row = _plant_row(task_key="k2")
+        row["data"]["due_date"] = _day(7)
+        db.collection(col.NOTIFICATIONS).insert(row)
+
+    @pytest.mark.parametrize("task_key", ["k2", None], ids=["naming the task", "old client"])
+    def test_an_older_row_is_refused_before_the_due_day_and_confirmed_once_on_it(
+        self,
+        db,  # noqa: ANN001
+        client,  # noqa: ANN001
+        legacy,  # noqa: ANN001
+        task_key,  # noqa: ANN001
+    ) -> None:
+        refused = _act(client, "n1", "confirm", task_key)
+
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["details"][0]["code"] == "reminder_not_due"
+        assert (_watered(db), _stamps(db, "n1")) == ((0, 0), (None, None, None))
+
+        db.collection(col.TASKS).update({"_key": "k2", "due_date": _day(0)})
+        _dispatch_due_care()
+        for _ in range(2):
+            assert _act(client, "n1", "confirm", task_key).status_code == 200
+        assert _watered(db) == (1, 1)
+
+    def test_a_row_naming_no_task_is_refused_for_the_plants_next_watering(self, db, client, legacy) -> None:  # noqa: ANN001
+        db.collection(col.NOTIFICATIONS).update({"_key": "n1", "data": {"task_key": None}})
+
+        assert _act(client, "n1", "confirm").status_code == 422
+        assert _watered(db) == (0, 0)
+
+    def test_dismissing_it_stays_possible(self, client, legacy) -> None:  # noqa: ANN001
+        assert _act(client, "n1", "dismiss", "k2").json()["acted_action_id"] == "dismiss"
+
+    def test_a_watering_confirmed_in_advance_by_an_older_version_is_recorded_once_in_total(
+        self,
+        db,  # noqa: ANN001
+        client,  # noqa: ANN001
+        legacy,  # noqa: ANN001
+    ) -> None:
+        stamp = _day(-3)
+        db.collection(col.NOTIFICATIONS).update(
+            {"_key": "n1", "read_at": stamp, "acted_at": stamp, "acted_action_id": "confirm"}
+        )
+        db.collection(col.TASKS).update({"_key": "k2", "due_date": _day(0), "assigned_to_user_key": None})
+
+        _dispatch_due_care()
+
+        assert _stamps(db, "n1") == (stamp, stamp, "confirm"), "the evidence of the confirmation stays"
+        assert _act(client, "n1", "confirm", "k2").status_code == 200
+        assert _watered(db) == (0, 0), "nothing beyond what the older version recorded"
+
+
+class TestTheMorningAnnouncement:
+    """The real beat over stored tasks: which plants' rows it opens, and with what (#3397)."""
+
+    def _due(self, db: Any, plant: str = "p1", **fields: Any) -> None:
+        task = {"reminder_type": "watering", "assigned_to_user_key": None, "due_date": _day(0), **fields}
+        db.collection(col.TASKS).insert(_care_task(f"k_{plant}", plant, "Basil — watering", **task))
+        row = _closed_long_ago(group_key=f"care.watering:{plant}")
+        row["_key"], row["data"]["plant_key"] = f"n_{plant}", plant
+        db.collection(col.NOTIFICATIONS).insert(row)
+
+    def _escalations(self, db: Any) -> list[dict[str, Any]]:
+        return [r for r in db.collection(col.NOTIFICATIONS).all() if r["notification_type"] != "care.watering"]
+
+    def test_an_overdue_task_without_an_assignee_is_announced_and_not_escalated_for_the_past(self, db, client) -> None:  # noqa: ANN001
+        self._due(db, due_date=_day(-20))
+
+        assert _dispatch_due_care()["status"] == "empty", "control: the batch itself has nobody to send to"
+
+        assert _unread(client) == ["n_p1"]
+        assert _p1_row(db)["data"]["due_date"] == _day(-20)
+        assert _p1_row(db)["escalation_level"] == 3
+        assert escalate_overdue_notifications()["total_escalated"] == 0
+        assert self._escalations(db) == []
+
+    def test_a_moved_task_is_announced_with_its_new_date(self, db, client) -> None:  # noqa: ANN001
+        self._due(db)
+        data = {"task_key": "k_p1", "due_date": _day(-9)}
+        db.collection(col.NOTIFICATIONS).update(
+            {"_key": "n_p1", "acted_at": None, "acted_action_id": None, "body": "watering due long ago", "data": data}
+        )
+
+        _dispatch_due_care()
+
+        row = _p1_row(db)
+        assert (row.get("read_at"), row["data"]["due_date"]) == (None, _day(0))
+        assert today_utc().isoformat() in row["body"]
+        assert escalate_overdue_notifications()["total_escalated"] == 0
+
+    def test_a_removed_plant_is_not_announced(self, db, client) -> None:  # noqa: ANN001
+        self._due(db)
+        db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "removed_on": today_utc().isoformat()})
+
+        _dispatch_due_care()
+
+        assert _unread(client) == []
+
+    @pytest.mark.parametrize(
+        "change", [{"status": "completed"}, {"due_date": _day(5)}, None], ids=["completed", "moved", "deleted"]
+    )
+    def test_a_task_changed_since_it_was_listed_is_not_announced(self, db, client, change) -> None:  # noqa: ANN001
+        self._due(db)
+        listed = deps.get_task_repo().list_open_care_reminders_due(
+            tenant_key=T, due_until=datetime.now(UTC) + timedelta(days=1)
+        )
+        assert len(listed) == 1, "control"
+        if change is None:
+            db.collection(col.TASKS).delete("k_p1")
+        else:
+            db.collection(col.TASKS).update({"_key": "k_p1", **change})
+
+        deps.get_care_reminder_service().announce_due_reminders(
+            listed, tenant_key=T, is_active_member=lambda *_pair: True
+        )
+
+        assert _unread(client) == []
+
+    @pytest.fixture
+    def one_plant_fails(self, db, monkeypatch):  # noqa: ANN001, ANN201
+        self._due(db)
+        self._due(db, "p2", assigned_to_user_key=USER)
+
+        def fail_with(error: Exception) -> None:
+            stored = ArangoNotificationRepository.list_by_group_key
+
+            def lookup(repo: Any, group_key: str, **kwargs: Any) -> Any:
+                if group_key.endswith(":p1"):
+                    raise error
+                return stored(repo, group_key, **kwargs)
+
+            monkeypatch.setattr(ArangoNotificationRepository, "list_by_group_key", lookup)
+
+        return fail_with
+
+    def test_a_failing_announcement_costs_neither_the_others_nor_the_dispatch(
+        self,
+        db,  # noqa: ANN001
+        client,  # noqa: ANN001
+        one_plant_fails,  # noqa: ANN001
+    ) -> None:
+        one_plant_fails(RuntimeError("boom"))
+
+        with capture_logs() as logs:
+            result = _dispatch_due_care()
+
+        assert (result["status"], result["tasks_found"]) == ("complete", 1)
+        assert "n_p2" in _unread(client) and "n_p1" not in _unread(client)
+        assert any(row["group_key"].startswith("care:") for row in db.collection(col.NOTIFICATIONS).all())
+        (entry,) = [log for log in logs if log["event"] == "care_due_announcements_incomplete"]
+        assert (entry["failed"], entry["without_recipient"]) == (1, 0)
+
+    def test_the_time_limit_ends_the_run(self, one_plant_fails) -> None:  # noqa: ANN001
+        one_plant_fails(SoftTimeLimitExceeded())
+
+        with pytest.raises(SoftTimeLimitExceeded):
+            _dispatch_due_care()
 
 
 def _watered(db: Any) -> tuple[int, int]:

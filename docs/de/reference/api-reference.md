@@ -650,7 +650,7 @@ POST /api/v1/t/{slug}/notifications/{key}/act?action_id=confirm&task_key={task_k
 
 Die Antwort ist die Benachrichtigung; `acted_action_id` nennt die ausgeführte Aktion. Erlaubt sind die Aktionen aus `actions`, immer `dismiss` (schließen, ohne etwas zu tun) und bei `care.*` auch `confirm`, `confirm_watering` und `done`. Jede andere Aktion ergibt `422`, ebenso eine Bestätigung auf einer Erinnerung ohne bekannten Typ (`care.reminder`). `action_id` ist höchstens 64 Zeichen lang. Eine Bestätigung braucht die Rolle `grower` oder `lead` (sonst `403`).
 
-Bei einer Pflegeerinnerung nennt `data.task_key` die zugehörige Aufgabe. Sende diesen Wert als `task_key` mit: Nach dem Bestätigen bleibt die Benachrichtigung gelesen und nennt weiter die erledigte Aufgabe. Ist das nächste Gießen fällig, kündigt sie dieses an und ist wieder ungelesen. Nur mit `task_key` ist eine verspätete Wiederholung dann davon zu unterscheiden.
+Bei einer Pflegeerinnerung nennt `data.task_key` die zugehörige Aufgabe. Sende diesen Wert als `task_key` mit: Nach dem Bestätigen bleibt die Benachrichtigung gelesen und nennt weiter die erledigte Aufgabe. Ist das nächste Gießen fällig, kündigt sie dieses an und ist wieder ungelesen. Nur mit `task_key` ist eine verspätete Wiederholung dann davon zu unterscheiden. Eine offene Erinnerung, die noch nicht fällig ist, lässt sich hier nicht bestätigen: Die Antwort ist `422` mit dem Code `reminder_not_due`. Vorgezogene Pflege trägst du mit `POST /api/v1/care-reminders/plants/{plant_key}/confirm` ein.
 
 | Anfrage | Was bei Wiederholung gilt |
 |---------|---------------------------|

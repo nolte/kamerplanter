@@ -373,30 +373,31 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
         )
         return [self._to_notification(doc) for doc in cursor]
 
-    def reset_escalation_level(self, key: str, *, tenant_key: str) -> bool:
-        """Start a new escalation cycle on the tenant's row: ``escalation_level`` back to 0 (#3135).
+    def reset_escalation_level(self, key: str, *, tenant_key: str, level: int = 0) -> bool:
+        """Set where the escalation cycle of the tenant's row starts: ``escalation_level`` to ``level`` (#3135).
 
         Its own conditional statement, not part of :meth:`update`: the full write
         of a reminder refresh leaves the level alone (it may hold a level a
-        concurrent claim raised after the refresh read the row). Only a new
-        occurrence resets it, and only here. Returns whether a row was reset.
+        concurrent claim raised after the refresh read the row). Only announcing an
+        occurrence sets it, and only here. ``level`` is above 0 for a reminder announced
+        when it is overdue already (#3397). Returns whether a row was changed.
         """
         if not tenant_key or not key:
             return False
         query = (
             f"FOR doc IN {NOTIFICATIONS} "
             f"FILTER doc._key == @key AND doc.tenant_key == @tenant_key "
-            f"AND NOT_NULL(doc.escalation_level, 0) != 0 "
-            f"UPDATE doc WITH {{ escalation_level: 0, updated_at: @now }} IN {NOTIFICATIONS} "
+            f"AND NOT_NULL(doc.escalation_level, 0) != @level "
+            f"UPDATE doc WITH {{ escalation_level: @level, updated_at: @now }} IN {NOTIFICATIONS} "
             f"RETURN 1"
         )
-        cursor = cast(
-            Cursor,
-            self._db.aql.execute(
-                query,
-                bind_vars={"key": key, "tenant_key": tenant_key, "now": datetime.now(UTC).isoformat()},
-            ),
-        )
+        bind_vars: dict[str, Any] = {
+            "key": key,
+            "tenant_key": tenant_key,
+            "level": level,
+            "now": datetime.now(UTC).isoformat(),
+        }
+        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
         return next(cursor, None) is not None
 
     def exists_by_group_key(self, group_key: str, *, tenant_key: str) -> bool:

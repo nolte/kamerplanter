@@ -46,7 +46,7 @@ Jede Karte ist links farblich nach Dringlichkeit markiert:
 - **Gelöscht** — löschst du eine Aufgabe, verschwindet auch ihre Benachrichtigung aus dem Center.
 - **Erledigt** — schließt du eine Aufgabe ab, gilt die zugehörige Benachrichtigung automatisch als erledigt und zählt nicht mehr im Ungelesen-Zähler.
 - **Gieß-Intervall geändert** — änderst du das Intervall einer Pflegeerinnerung (z. B. Gießen), aktualisiert sich die bestehende Erinnerungs-Benachrichtigung mit dem neuen Termin; es entsteht keine zweite, doppelte Erinnerung für dieselbe Pflanze und denselben Erinnerungstyp.
-- **Pflege bestätigt** — bestätigst du eine Pflegeaufgabe (z. B. über die Pflege-Übersicht), gilt die zugehörige Benachrichtigung ebenfalls sofort als erledigt. Sie bleibt gelesen, bis die nächste Pflege fällig ist: Dann kündigt dieselbe Benachrichtigung den neuen Termin an und zählt wieder als ungelesen.
+- **Pflege bestätigt** — bestätigst du eine Pflegeaufgabe (z. B. über die Pflege-Übersicht), gilt die zugehörige Benachrichtigung ebenfalls sofort als erledigt. Sie bleibt gelesen, bis die nächste Pflege fällig ist: Dann kündigt dieselbe Benachrichtigung den neuen Termin an und zählt wieder als ungelesen. In einem gemeinsamen Garten bekommt sie, wer zuletzt über die Pflege-Übersicht bestätigt hat.
 
 !!! note "Nur das In-App-Center reagiert sofort"
     Diese Synchronisation betrifft das Benachrichtigungs-Center in der App. Bereits über einen externen Kanal (Home Assistant, E-Mail, Browser-Push, Apprise) zugestellte Nachrichten werden nicht nachträglich zurückgerufen oder erneut verschickt — nur die Anzeige im Center und der Ungelesen-Zähler folgen der Änderung sofort. <!-- REQ-030 -->
@@ -56,7 +56,7 @@ Jede Karte ist links farblich nach Dringlichkeit markiert:
 Bei Pflege-Benachrichtigungen (z. B. einer Gieß-Erinnerung) zeigt die Karte im Benachrichtigungs-Center zusätzlich eine Schaltfläche **Erledigt**. Ein Klick darauf:
 
 1. bestätigt die zugrunde liegende Pflegeaufgabe — genauso, als hättest du sie über die Pflege-Übersicht bestätigt,
-2. markiert die Benachrichtigung selbst als gelesen und erledigt, sodass sie sofort aus dem Ungelesen-Zähler verschwindet. Ungelesen und mit der Schaltfläche **Erledigt** erscheint sie erst wieder, wenn die nächste Pflege fällig ist.
+2. markiert die Benachrichtigung selbst als gelesen und erledigt, sodass sie sofort aus dem Ungelesen-Zähler verschwindet. Ungelesen und mit der Schaltfläche **Erledigt** erscheint sie erst wieder, wenn die nächste Pflege fällig ist. Hast du früher gegossen, trage es in der Pflege-Übersicht ein.
 
 Das spart dir den Umweg über die Pflege-Übersicht: Du bestätigst direkt aus der Benachrichtigung heraus, in einem Schritt.
 

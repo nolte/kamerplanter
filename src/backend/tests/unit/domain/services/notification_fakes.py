@@ -65,11 +65,11 @@ class FakeNotificationRepo:
         self._store[key] = notification
         return notification
 
-    def reset_escalation_level(self, key: str, *, tenant_key: str) -> bool:
+    def reset_escalation_level(self, key: str, *, tenant_key: str, level: int = 0) -> bool:
         row = self._store.get(key)
-        if not tenant_key or row is None or row.tenant_key != tenant_key or row.escalation_level == 0:
+        if not tenant_key or row is None or row.tenant_key != tenant_key or row.escalation_level == level:
             return False
-        row.escalation_level = 0
+        row.escalation_level = level
         return True
 
     def delete(self, key: str) -> bool:

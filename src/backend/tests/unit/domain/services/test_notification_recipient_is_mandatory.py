@@ -7,7 +7,7 @@ undocumented"):
   filter ``doc.user_key == @user_key``; a row with ``""`` appears in nobody's inbox
   and nobody's badge.
 * **No writer produces one today.** The care beat refuses a task without an
-  assignee (``_ActiveMembers`` asks for ``("", tenant)``, #2114), the propagation
+  assignee (``ActiveMembers`` asks for ``("", tenant)``, #2114), the propagation
   service creates ``task.due`` only with a resolvable recipient, every other
   ``Notification(...)`` names its user.
 * **But the by-key routes did.** ``get_notification``/``mark_read``/``mark_acted``

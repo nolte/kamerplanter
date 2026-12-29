@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 import structlog
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.common.datetimes import today_utc
 from app.common.enums import (
@@ -16,7 +17,7 @@ from app.common.enums import (
     TaskPriority,
     TaskStatus,
 )
-from app.common.exceptions import DuplicateError, NotFoundError, WriteConflictError
+from app.common.exceptions import DuplicateError, NotFoundError, ValidationError, WriteConflictError
 from app.common.log_privacy import log_tenant
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.care_event_backfill_mapper import CARE_CONFIRMATIONS, TRIGGER_REMINDER, BedAnchor, map_document
@@ -52,7 +53,11 @@ from app.domain.models.task import Task
 from app.domain.models.watering_log import WateringLog, WateringLogFertilizer
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import SiteAnchorSource, find_owned_location
-from app.domain.services.notification_propagation_service import NotificationPropagationService
+from app.domain.services.notification_propagation_service import (
+    DueAnnouncement,
+    NotificationPropagationService,
+    is_due_by_today,
+)
 from app.domain.services.plant_hemisphere import Hemisphere, HemisphereCache, hemisphere_of_plant
 from app.domain.services.species_visibility import readable_cultivar, readable_species
 from app.domain.services.watering_deferral_service import answers_deferred_reminder
@@ -681,7 +686,7 @@ class CareReminderService:
 
         Best-effort (NFR-007): a notification-centre failure is logged and swallowed
         so it can never abort the underlying care mutation. What ``action`` returns
-        is ignored (``object``, so ``announce_due_care_notification``'s ``bool`` fits).
+        is ignored.
         The annotation is also what lets the write-route call graph type the
         lambdas passed here and link them to the propagation service (#3144).
         """
@@ -689,6 +694,8 @@ class CareReminderService:
             return
         try:
             action(self._notifications)
+        except SoftTimeLimitExceeded:
+            raise  # an ``Exception`` too: the beat run is out of time
         except Exception:  # pragma: no cover - defensive; propagation is best-effort
             import structlog
 
@@ -1338,6 +1345,32 @@ class CareReminderService:
             and task.entity_key == plant_key
             and task.status == TaskStatus.COMPLETED.value
         )
+
+    def require_due_reminder(
+        self, task_key: str | None, plant_key: str, reminder_type: ReminderType, *, tenant_key: str
+    ) -> None:
+        """Refuse (422) to confirm an open reminder ahead of its due day through its notification (#3397).
+
+        Such a confirmation would leave the task open (only a due one is completed) and could be repeated on the due
+        day, so "once per task" would not hold. Early care is recorded in the care overview, which names no task.
+        Without *task_key* the plant's open reminder of the type counts. A deferred reminder counts by its original
+        date, see :func:`_is_due`.
+        """
+        if self._task_repo is None:
+            return
+        if task_key:
+            task = self._task_repo.get_task_by_key(task_key)
+        else:
+            task = self._task_repo.find_open_care_task(
+                plant_key, reminder_type, tenant_key, include_completed_today=False
+            )
+        if task is None or task.tenant_key != tenant_key or task.entity_key != plant_key:
+            return
+        if task.status in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS) and not _is_due(task):
+            raise ValidationError(
+                "This reminder is not due yet. Record care you did early in the care overview.",
+                details=[{"field": "task_key", "reason": "The reminder is not due yet.", "code": "reminder_not_due"}],
+            )
 
     def confirmed_since(self, plant_key: str, reminder_type: ReminderType, since: datetime, *, tenant_key: str) -> bool:
         """Whether this reminder of the tenant's plant was confirmed at or after *since*, on any path."""
@@ -2299,6 +2332,7 @@ class CareReminderService:
         *,
         phase_watering_interval: int | None,
         tenant_key: str,
+        is_active_member: Callable[[str, str], bool],
     ) -> Task | None:
         """:meth:`ensure_next_watering_task` for the daily producer, announced like every other creator (#3135).
 
@@ -2321,7 +2355,9 @@ class CareReminderService:
             phase_watering_interval=phase_watering_interval,
             tenant_key=tenant_key,
         )
-        if created is not None:
+        if self._task_repo is None or self._notifications is None or not tenant_key:
+            return created
+        if created is not None and not is_due_by_today(created.due_date):
             self._propagate_care_reschedule(
                 profile,
                 ReminderType.WATERING,
@@ -2332,40 +2368,81 @@ class CareReminderService:
                 announces_new_task=True,
             )
             return created
-        if self._task_repo is None or self._notifications is None or not tenant_key:
-            return None
-        open_task = self._task_repo.find_open_care_task(
+        due_task = created or self._task_repo.find_open_care_task(
             profile.plant_key, ReminderType.WATERING, tenant_key, include_completed_today=False
         )
-        if open_task is not None:
-            self.announce_due_reminders([open_task], tenant_key=tenant_key)
-        return None
+        if due_task is not None:
+            self.announce_due_reminders([due_task], tenant_key=tenant_key, is_active_member=is_active_member)
+        return created
 
-    def announce_due_reminders(self, tasks: Sequence[Task], *, tenant_key: str) -> None:
+    def announce_due_reminders(
+        self, tasks: Sequence[Task], *, tenant_key: str, is_active_member: Callable[[str, str], bool]
+    ) -> None:
         """Announce the tenant's open care tasks that are due on their plants' notifications (#3397).
 
         A confirmation leaves the plant's notification read; this makes it unread again for the next occurrence, when
-        that one is due. Idempotent, see :meth:`NotificationPropagationService.announce_due_care_notification`. A
-        task that is not due, names no reminder type or points at a plant of another tenant is passed over.
-        """
-        for task in tasks:
-            if task.reminder_type is None or not task.key or not task.entity_key or task.tenant_key != tenant_key:
-                continue
-            plant = self._owned_plant(task.entity_key, tenant_key)
-            if plant is None:
-                continue
-            self._announce_due(task, plant.plant_name or plant.instance_id or task.entity_key, task.reminder_type)
+        that one is due. Idempotent, see :meth:`NotificationPropagationService.announce_due_care_notification`. Passed
+        over: a task that is not due or names no reminder type, a plant of another tenant and one that was removed.
 
-    def _announce_due(self, task: Task, plant_label: str, reminder_type: ReminderType) -> None:
-        self._propagate(
-            lambda p: p.announce_due_care_notification(
-                tenant_key=task.tenant_key,
-                plant_key=task.entity_key or "",
-                plant_label=plant_label,
-                reminder_type=reminder_type,
-                due_date=task.due_date,
-                task_key=task.key or "",
+        One task that fails is logged and counted and does not keep the others, or the caller's own work, from going
+        on; only the time limit of the run ends it. A plant whose notification has no active member to go to is
+        counted as well.
+
+        Args:
+            is_active_member: ``(user_key, tenant_key) -> bool``. Required on purpose, as for the escalation (#2114).
+        """
+        if self._notifications is None:
+            return
+        failed = without_recipient = 0
+        for task in tasks:
+            try:
+                outcome = self._announce_due(self._notifications, task, tenant_key, is_active_member)
+            except SoftTimeLimitExceeded:
+                raise
+            except Exception:  # noqa: BLE001 — one task must not cost the tenant its morning dispatch
+                failed += 1
+                logger.warning("care_due_announcement_failed", task_key=task.key, exc_info=True)
+            else:
+                without_recipient += outcome is DueAnnouncement.NO_RECIPIENT
+        if failed or without_recipient:
+            logger.warning(
+                "care_due_announcements_incomplete",
+                tenant=log_tenant(tenant_key),
+                failed=failed,
+                without_recipient=without_recipient,
             )
+
+    def _announce_due(
+        self,
+        notifications: NotificationPropagationService,
+        listed: Task,
+        tenant_key: str,
+        is_active_member: Callable[[str, str], bool],
+    ) -> DueAnnouncement:
+        if not listed.key or not is_due_by_today(listed.due_date) or self._task_repo is None:
+            return DueAnnouncement.UNCHANGED
+        # Read again: the list may be minutes old, and a task completed or moved since is not announced.
+        task = self._task_repo.get_task_by_key(listed.key)
+        if (
+            task is None
+            or task.tenant_key != tenant_key
+            or task.status not in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS)
+            or task.reminder_type is None
+            or not task.entity_key
+        ):
+            return DueAnnouncement.UNCHANGED
+        plant = self._owned_plant(task.entity_key, tenant_key)
+        if plant is None or plant.removed_on is not None:
+            return DueAnnouncement.UNCHANGED
+        return notifications.announce_due_care_notification(
+            tenant_key=tenant_key,
+            plant_key=task.entity_key,
+            plant_label=plant.plant_name or plant.instance_id or task.entity_key,
+            reminder_type=task.reminder_type,
+            due_date=task.due_date,
+            task_key=listed.key,
+            assignee_user_key=task.assigned_to_user_key or "",
+            is_active_member=is_active_member,
         )
 
     def _next_watering_due_date(

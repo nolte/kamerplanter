@@ -99,11 +99,12 @@ class INotificationRepository(ABC):
         ...
 
     @abstractmethod
-    def reset_escalation_level(self, key: str, *, tenant_key: str) -> bool:
-        """Set the tenant's row back to ``escalation_level`` 0 in ONE conditional write (#3135).
+    def reset_escalation_level(self, key: str, *, tenant_key: str, level: int = 0) -> bool:
+        """Set the tenant's row to the ``escalation_level`` its cycle starts at in ONE conditional write (#3135).
 
-        A new occurrence starts a new escalation cycle. :meth:`update` never writes the
-        level, so this is the only way it goes down. ``True`` when a row was reset.
+        A new occurrence starts a new escalation cycle, at 0 or, announced when overdue already, at the ``level`` of
+        its age (#3397). :meth:`update` never writes the level, so this is the only way it goes down. ``True`` when a
+        row was changed.
         """
         ...
 

@@ -177,6 +177,7 @@ class TestCeleryPathUsesFactory:
         for getter in (
             "get_care_reminder_service",
             "get_lifecycle_repo",
+            "get_membership_repo",
             "get_nutrient_plan_repo",
             "get_phase_sequence_repo",
             "get_plant_repo",
