@@ -186,6 +186,8 @@ Der neue Plan öffnet sich auf dem Tab **Phaseneinträge** — er zeigt die Phas
 3. Trage für jeden Dünger die Dosierung in ml/L ein.
 4. Das System berechnet sofort die Gesamt-EC und zeigt an, ob das Budget eingehalten wird.
 
+Jede Phase bekommt eine **Woche Start** und eine **Woche Ende**. Beide Wochen zählen mit, und die nächste Phase beginnt in der Woche danach: Sämling Woche 1–2, Vegetativ Woche 3–6, Blüte ab Woche 7. Eine Phase, die nur eine Woche dauert, hat zweimal dieselbe Zahl.
+
 !!! warning "EC-Budget-Überschreitung"
     Wenn deine eingegebenen Dosierungen das EC-Budget überschreiten, erscheint eine Warnung. Kamerplanter gibt dann einen Anpassungsvorschlag, bei dem die einzelnen Komponenten proportional reduziert werden.
 
@@ -230,12 +232,20 @@ Kamerplanter prüft die Kanäle gegen das EC-Budget der Phase und zeigt auf dem 
 !!! note "Bestehende Einzeldünger-Pläne bleiben gültig"
     Pläne ohne Ausbringungskanäle funktionieren unverändert weiter (Legacy-Modus). Über **„Zu Multi-Kanal konvertieren"** kannst du einen bestehenden Phaseneintrag in einen Standard-Ausbringungskanal umwandeln — das lässt sich nicht rückgängig machen.
 
+### Welche Woche des Plans gerade gilt
+
+Kamerplanter zählt ab dem Beginn der aktuellen Phase, nicht ab der Pflanzung. Wechselt deine Pflanze früher oder später als geplant in die Blüte, beginnt sie trotzdem mit der ersten Blütewoche des Plans. Bei einem Pflanzdurchlauf zählt die Phase, in der die meisten Pflanzen stehen.
+
+Manche Pläne enthalten eine Phase zweimal, etwa der Erdbeerplan: vegetativ im Frühjahr und noch einmal mit weniger Dünger im Herbst. Kamerplanter nimmt dann den Abschnitt, in dem deine Pflanze die Phase begonnen hat, gerechnet in Wochen seit der Pflanzung.
+
+Dauert eine Phase länger, als der Plan vorsieht, gelten ihre letzten Werte weiter. Ein Hinweis auf der Pflanzen- und der Durchlaufseite sagt dir, um wie viele Wochen. Stelle dann auf die nächste Phase um oder verlängere die Phase im Plan.
+
 ---
 
 ## Plan duplizieren und validieren
 
 - **Klonen**: Klicke in der Nährstoffplan-Liste auf das Kopier-Symbol, um eine Kopie eines Plans mit neuem Namen anzulegen — praktisch, um einen bewährten Plan als Ausgangspunkt für eine Variante zu nutzen.
-- **Validieren**: Der Tab **Validierung** in der Plan-Detailansicht prüft automatisch, sobald du ihn öffnest, ob der Plan vollständig ist (alle Phasen abgedeckt) und ob die EC-Budgets je Phase eingehalten werden.
+- **Validieren**: Der Tab **Validierung** in der Plan-Detailansicht prüft automatisch, sobald du ihn öffnest, ob die Wochen lückenlos aneinander anschließen und ob die EC-Budgets je Phase eingehalten werden. Gehört eine Woche zu zwei Phasen (etwa 1–2 und 2–4), meldet die Prüfung das ebenso wie eine Lücke. Du kannst den Plan trotzdem weiter bearbeiten und zuweisen; die doppelte Woche zählt dann zur späteren Phase.
 - **Dosierungsrechner**: Der Tab **Dosierungsrechner** berechnet dir die exakten Mengen dieses Plans für einen konkreten Standort bzw. ein konkretes Gießvolumen — nützlich, um vor dem Anmischen schnell die tatsächlich benötigte Menge zu ermitteln.
 
 ---

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toLocalIsoDate, toUtcIsoDate, utcCalendarDaysBetween, utcDayOf } from '@/utils/calendarDay';
-import { computeCurrentWeek, computeRunElapsedWeek } from '@/utils/weekCalculation';
+import { computeCurrentWeek } from '@/utils/weekCalculation';
 
 /**
  * #3016 — the two calendars, pinned in a zone east of UTC.
@@ -84,40 +84,6 @@ describe('calendarDay (#3016)', () => {
       expect(utcCalendarDaysBetween('2026-11-20', new Date('2026-11-18T12:00:00Z'))).toBe(-2);
       expect(utcCalendarDaysBetween('garbage', new Date('2026-11-18T12:00:00Z'))).toBeUndefined();
     });
-  });
-
-  /**
-   * The server's rule, `api/v1/planting_runs/tenant_router.py::get_active_channels`:
-   *
-   *     started_date = started_at as a UTC date (naive = UTC)
-   *     current_week = max(1, (today_utc() - started_date).days // 7 + 1)   # None -> 1
-   *
-   * Each vector below is that expression evaluated by hand; the client must give the same week, because
-   * the server returns the dosages of exactly this week.
-   */
-  describe('computeRunElapsedWeek — agrees with the server at the week boundary', () => {
-    const SERVER_VECTORS: Array<{ startedAt: string | null; now: string; week: number; why: string }> = [
-      // 2026-11-17 00:30 CET = 2026-11-16 23:30 UTC; (16 - 10) // 7 + 1 = 1. Local days would say 7 -> week 2.
-      { startedAt: '2026-11-10T12:00:00Z', now: '2026-11-16T23:30:00Z', week: 1, why: '00:30 local, last UTC day of week 1' },
-      // 2026-11-16 23:30 CET = 22:30 UTC; still 6 days on both calendars.
-      { startedAt: '2026-11-10T12:00:00Z', now: '2026-11-16T22:30:00Z', week: 1, why: '23:30 local, week 1' },
-      // 2026-11-17 01:30 CET = 00:30 UTC on the 17th; (17 - 10) // 7 + 1 = 2.
-      { startedAt: '2026-11-10T12:00:00Z', now: '2026-11-17T00:30:00Z', week: 2, why: 'first UTC day of week 2' },
-      // Started at 00:30 CET on the 10th = 23:30 UTC on the 9th: the server counts from the 9th.
-      { startedAt: '2026-11-09T23:30:00Z', now: '2026-11-16T12:00:00Z', week: 2, why: 'start just after local midnight' },
-      // A naive timestamp is UTC on the server, not local time.
-      { startedAt: '2026-11-09T23:30:00', now: '2026-11-16T12:00:00Z', week: 2, why: 'naive start is UTC' },
-      // Not started yet / start in the future: max(1, …).
-      { startedAt: null, now: '2026-11-16T12:00:00Z', week: 1, why: 'no started_at' },
-      { startedAt: '2026-12-01T00:00:00Z', now: '2026-11-16T12:00:00Z', week: 1, why: 'future start clamps to 1' },
-    ];
-
-    for (const vector of SERVER_VECTORS) {
-      it(`week ${vector.week}: ${vector.why}`, () => {
-        vi.setSystemTime(new Date(vector.now));
-        expect(computeRunElapsedWeek(vector.startedAt)).toBe(vector.week);
-      });
-    }
   });
 
   describe('computeCurrentWeek — UTC calendar days like the server', () => {

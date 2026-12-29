@@ -169,6 +169,9 @@ function seed(options: {
       calls.plan += 1;
       return options.planResponder ? options.planResponder() : HttpResponse.json(null);
     }),
+    http.get('*/plant-instances/:key/current-dosages', () =>
+      HttpResponse.json({ message: 'No plan or matching entry found', reason: 'no_matching_entry' }),
+    ),
     http.get('*/nutrient-plans/np-default', () => {
       calls.defaultPlan += 1;
       return HttpResponse.json({ ...PLAN, key: 'np-default', name: 'Default Plan' });

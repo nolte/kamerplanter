@@ -232,6 +232,25 @@ GET /api/v1/t/mein-garten/watering-logs?limit=200&after=<key des letzten Eintrag
 
 Eine leere Seite beendet die Liste. Eine Seite mit `after` kostet bei Eintrag 50 000 so viel wie die erste, eine Seite mit `offset=49950` liest dagegen alle Einträge davor. `after` und ein `offset` größer 0 zusammen lehnt die API mit `422` ab, ebenso einen `after`-Wert mit Zeichen, die in einem Schlüssel nicht vorkommen.
 
+### Aktuelle Dosierungen einer Pflanze oder eines Durchlaufs
+
+```http
+GET /api/v1/t/mein-garten/plant-instances/{key}/current-dosages
+GET /api/v1/t/mein-garten/plant-instances/{key}/active-channels
+GET /api/v1/t/mein-garten/planting-runs/{key}/current-dosages
+GET /api/v1/t/mein-garten/planting-runs/{key}/active-channels
+```
+
+Ohne Parameter leitet der Server die Planwoche aus dem Beginn der aktuellen Phase ab. `current_week` ist optional und meint eine Woche des Nährstoffplans, durchgezählt über alle Phasen: nicht die Woche innerhalb der Phase und nicht die Kalenderwoche. `current-dosages` einer Pflanze nimmt zusätzlich `plan_key` an und wertet dann diesen Plan statt des zugewiesenen aus.
+
+| Feld | Bedeutung |
+|---|---|
+| `plan_week` | Die Planwoche, für die geantwortet wird |
+| `matched_by` | `phase`: Eintrag der aktuellen Phase; `week`: Eintrag einer anderen Phase, der diese Woche abdeckt |
+| `phase_overrun`, `overrun_weeks` | Die Phase dauert länger als geplant; ihr letzter Eintrag gilt weiter |
+
+Gibt es keine Dosierung, antwortet `current-dosages` mit `200` und `{"message": "...", "reason": "no_plan"}` oder `"no_matching_entry"`. Nur diese Antwort enthält `message`. `active-channels` liefert dann eine leere Liste, ebenso für einen Eintrag ohne Kanal; `current-dosages` nennt in diesem Fall trotzdem Phase und Woche.
+
 ### Datumsformat
 
 Alle Datums- und Zeitangaben folgen ISO 8601 im UTC-Format:

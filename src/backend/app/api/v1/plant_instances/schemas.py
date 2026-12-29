@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -467,19 +467,59 @@ class ActiveChannelDosage(BaseModel):
     mixing_priority: int = 50
 
 
-class ActiveChannelResponse(BaseModel):
-    channel_id: str
-    label: str
-    application_method: str
+class PlanWeekFields(BaseModel):
+    """Which phase entry of the nutrient plan was selected, and how (REQ-004 v3.10)."""
+
+    plan_key: str = Field(examples=["plagron-terra"])
+    plan_name: str = Field(examples=["Plagron 100% Terra — Cannabis"])
+    entry_key: str | None = None
+    phase_name: str = Field(description="Phase of the selected entry.", examples=["vegetative"])
+    week_start: int = Field(description="First plan week of the entry, inclusive.", examples=[2])
+    week_end: int = Field(description="Last plan week of the entry, inclusive.", examples=[3])
+    plan_week: int = Field(description="1-based week of the plan the entry was selected for.", examples=[3])
+    matched_by: Literal["phase", "week"] = Field(
+        description="`phase`: the entry belongs to the current phase. `week`: the plan has no entry for the current "
+        "phase in or before this week; the entry covers the plan week but belongs to another phase."
+    )
+    phase_overrun: bool = Field(
+        description="The current phase has lasted longer than the plan provides for; its last entry stays in effect."
+    )
+    overrun_weeks: int = Field(description="Weeks past the last planned week of the phase; 0 without an overrun.")
+
+
+class ActiveChannelResponse(PlanWeekFields):
+    channel_id: str = Field(examples=["drench-main"])
+    label: str = Field(examples=["Gießkanne"])
+    application_method: str = Field(examples=["drench"])
     target_ec_ms: float | None = None
     target_ph: float | None = None
-    plan_key: str
-    plan_name: str
-    entry_key: str | None = None
-    phase_name: str
-    week_start: int
-    week_end: int
     dosages: list[ActiveChannelDosage] = Field(default_factory=list)
+
+
+class CurrentDosageChannel(BaseModel):
+    channel_id: str = Field(examples=["drench-main"])
+    label: str = Field(examples=["Gießkanne"])
+    application_method: str = Field(examples=["drench"])
+    target_ec_ms: float | None = None
+    target_ph: float | None = None
+    dosages: list[ActiveChannelDosage] = Field(default_factory=list)
+
+
+class CurrentDosagesResponse(PlanWeekFields):
+    """The dosages of the phase entry that applies to a plant."""
+
+    channels: list[CurrentDosageChannel] = Field(default_factory=list)
+
+
+class NoCurrentDosagesResponse(BaseModel):
+    """The answer when no phase entry applies. Only this answer carries ``message``."""
+
+    message: str = Field(examples=["No plan or matching entry found"])
+    reason: Literal["no_plan", "no_matching_entry"] = Field(
+        description="`no_plan`: the plant follows no nutrient plan. `no_matching_entry`: the plan has no entry "
+        "for the current phase or week.",
+        examples=["no_plan"],
+    )
 
 
 class AssignNutrientPlanRequest(BaseModel):
