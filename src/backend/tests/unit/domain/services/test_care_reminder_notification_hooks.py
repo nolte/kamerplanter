@@ -109,13 +109,8 @@ def test_interval_change_upserts_care_notification(service, care_repo, task_repo
     assert kwargs["reset_read"] is False
 
 
-def test_confirmation_follow_up_requests_an_unread_notification(service, care_repo, task_repo, propagation):
-    """#769 — the follow-up task's note must be reopened, or it never badges.
-
-    ``on_care_confirmed`` marks the plant's single ``care.watering`` row read; the
-    follow-up reschedule recycles that same row, so it has to ask for the read
-    state to be cleared.
-    """
+def test_confirmation_follow_up_is_announced_as_a_new_occurrence(service, care_repo, task_repo, propagation):
+    """#769 — the follow-up is a new occurrence, not a retiming; the owner makes it unread when it is due (#3397)."""
     care_repo.get_profile_by_plant_key.return_value = _profile()
     task_repo.find_open_care_task.return_value = None
     task_repo.create_task.side_effect = lambda task: task
@@ -182,14 +177,8 @@ def test_watering_log_marks_the_care_note_handled(service, care_repo, task_repo,
     assert kwargs["reminder_type"] == ReminderType.WATERING
 
 
-def test_watering_log_follow_up_requests_an_unread_notification(service, care_repo, task_repo, propagation):
-    """#813 + #769 — the follow-up must reach the badge on this path too.
-
-    ``on_care_confirmed`` stamps the plant's single ``care.watering`` row read,
-    and the single-entry guarantee means the follow-up recycles that same row —
-    so it has to ask for the read state to be cleared, exactly as the dashboard
-    confirmation path does.
-    """
+def test_watering_log_follow_up_is_announced_as_a_new_occurrence(service, care_repo, task_repo, propagation):
+    """#813 + #769 — the follow-up must reach the badge on this path too, as on the dashboard confirmation path."""
     care_repo.get_profile_by_plant_key.return_value = _profile()
     task_repo.find_open_care_task.return_value = None
     created = _pending_task()

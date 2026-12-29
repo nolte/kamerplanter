@@ -140,7 +140,7 @@ def _act(client: TestClient, key: str, action_id: str, task_key: str | None = No
 
 
 def _plant_row(key: str = "n1", *, task_key: str | None = "k1", **fields: Any) -> dict[str, Any]:
-    """The plant's own row, on which confirming a watering announces the next one (#769)."""
+    """The plant's own row, which announces the next watering once that is due (#769)."""
     return {
         "_key": key,
         "tenant_key": T,
@@ -244,18 +244,107 @@ class TestTheActionIsStored:
         assert db.collection(col.NOTIFICATIONS).get(row["_key"]).get("acted_at") is None
 
 
-def test_the_next_watering_announced_on_the_same_row_stays_open(db, client) -> None:  # noqa: ANN001
-    """Confirming the plant's own row schedules the next watering onto it: that one was not acted on (#769)."""
-    db.collection(col.TASKS).insert(_care_task("k1", "p1", "Basil — watering", reminder_type="watering"))
-    db.collection(col.NOTIFICATIONS).insert(_plant_row(acted_at="2026-01-01T00:00:00+00:00", acted_action_id="dismiss"))
+def _unread(client: TestClient) -> list[str]:
+    assert client.get(f"{BASE}/notifications/count").json()["unread_count"] == len(
+        listed := client.get(f"{BASE}/notifications", params={"unread_only": True}).json()["items"]
+    )
+    return [row["key"] for row in listed]
 
-    response = _act(client, "n1", "confirm")
 
-    assert response.status_code == 200, response.text
-    assert _logs(db) == 1
-    stored = db.collection(col.NOTIFICATIONS).get("n1")
-    assert stored["data"]["task_key"] != "k1", "the next watering is announced on the row"
-    assert (stored.get("read_at"), stored.get("acted_at"), stored.get("acted_action_id")) == (None, None, None)
+def _open_watering(db: Any) -> dict[str, Any]:
+    (task,) = [t for t in db.collection(col.TASKS).all() if t["entity_key"] == "p1" and t["status"] == "pending"]
+    return task
+
+
+def _a_week_passes(db: Any) -> None:
+    """Move what is stored a week back, so that the next watering is due today."""
+
+    def earlier(moment: str) -> str:
+        return (datetime.fromisoformat(moment) - (due - today)).isoformat()
+
+    today = datetime.combine(today_utc(), datetime.min.time(), tzinfo=UTC)
+    task = _open_watering(db)
+    due = datetime.fromisoformat(task["due_date"])
+    assert due > today, "control: the next watering is not due yet"
+    db.collection(col.TASKS).update({"_key": task["_key"], "due_date": today.isoformat()})
+    for confirmation in db.collection(col.CARE_CONFIRMATIONS).all():
+        confirmed_at = earlier(confirmation["confirmed_at"])
+        db.collection(col.CARE_CONFIRMATIONS).update({"_key": confirmation["_key"], "confirmed_at": confirmed_at})
+    for row in db.collection(col.NOTIFICATIONS).all():
+        stamps = {name: earlier(row[name]) for name in ("read_at", "acted_at") if row.get(name)}
+        db.collection(col.NOTIFICATIONS).update({"_key": row["_key"], **stamps})
+
+
+class TestTheNextWateringOnTheSameRow:
+    """Confirmed, the notification stays read; the next watering takes it over when it is due (#3397, #769)."""
+
+    @pytest.fixture(autouse=True)
+    def due_watering(self, db) -> None:  # noqa: ANN001
+        db.collection(col.TASKS).insert(_care_task("k1", "p1", "Basil — watering", reminder_type="watering"))
+
+    @pytest.mark.parametrize("task_key", ["k1", None], ids=["naming the task", "old client"])
+    @pytest.mark.parametrize(
+        "earlier",
+        [{}, {"acted_at": "2026-01-01T00:00:00+00:00", "acted_action_id": "dismiss"}],
+        ids=["open", "dismissed"],
+    )
+    def test_confirming_leaves_the_row_read_and_done(self, db, client, earlier, task_key) -> None:  # noqa: ANN001
+        db.collection(col.NOTIFICATIONS).insert(_plant_row(**earlier))
+        assert _unread(client) == ["n1"]
+
+        answer = _act(client, "n1", "confirm", task_key)
+
+        assert answer.status_code == 200, answer.text
+        body = answer.json()
+        assert body["read_at"] and body["acted_at"]
+        assert (body["acted_action_id"], body["data"]["task_key"]) == ("confirm", "k1")
+        assert _unread(client) == []
+        assert _open_watering(db)["_key"] != "k1", "control: the next watering is scheduled"
+
+    @pytest.mark.parametrize("names_task", [True, False], ids=["naming the task", "old client"])
+    def test_once_due_it_is_unread_and_can_be_confirmed_once(self, db, client, names_task) -> None:  # noqa: ANN001
+        db.collection(col.NOTIFICATIONS).insert(_plant_row())
+        _act(client, "n1", "confirm", "k1" if names_task else None)
+        _dispatch_due_care()
+        assert _unread(client) == [], "the morning before the next watering is due changes nothing"
+
+        _a_week_passes(db)
+        _dispatch_due_care()
+
+        assert _unread(client) == ["n1"]
+        follow_up = _open_watering(db)["_key"]
+        stored = db.collection(col.NOTIFICATIONS).get("n1")
+        assert _stamps(db, "n1") == (None, None, None)
+        assert stored["data"]["task_key"] == follow_up
+        assert [action["action_id"] for action in stored["actions"]] == ["confirm"]
+
+        for _ in range(2):
+            answer = _act(client, "n1", "confirm", follow_up if names_task else None)
+            assert (answer.status_code, answer.json()["acted_action_id"]) == (200, "confirm"), answer.text
+        assert _watered(db) == (2, 2)
+        assert _unread(client) == []
+
+    def test_a_late_repetition_for_the_last_task_does_not_touch_the_next_one(self, db, client) -> None:  # noqa: ANN001
+        db.collection(col.NOTIFICATIONS).insert(_plant_row())
+        _act(client, "n1", "confirm", "k1")
+        _a_week_passes(db)
+        _dispatch_due_care()
+
+        assert _act(client, "n1", "confirm", "k1").status_code == 200
+
+        assert _watered(db) == (1, 1)
+        assert _unread(client) == ["n1"]
+
+    def test_read_on_its_due_day_it_stays_read(self, db, client) -> None:  # noqa: ANN001
+        db.collection(col.NOTIFICATIONS).insert(_plant_row())
+        _act(client, "n1", "confirm", "k1")
+        _a_week_passes(db)
+        _dispatch_due_care()
+        assert client.post(f"{BASE}/notifications/n1/read").status_code == 200
+
+        _dispatch_due_care()
+
+        assert _unread(client) == []
 
 
 def _watered(db: Any) -> tuple[int, int]:
@@ -286,10 +375,8 @@ class TestARepeatedConfirmation:
 
         assert (first.status_code, again.status_code) == (200, 200), again.text
         assert _watered(db) == (1, 1)
-        assert again.json()["data"]["task_key"] != "k1", "control: the row announces the next watering"
-        assert _stamps(db, plant_row) == (None, None, None)
-        follow_up = db.collection(col.TASKS).get(again.json()["data"]["task_key"])
-        assert follow_up["status"] == "pending"
+        assert (again.json()["data"]["task_key"], again.json()["acted_action_id"]) == ("k1", "confirm")
+        assert _open_watering(db)["_key"] != "k1"
 
     def test_snoozes_after_the_confirmation_do_not_hide_it_from_an_old_client(self, db, client, plant_row) -> None:  # noqa: ANN001
         _act(client, plant_row, "confirm")
@@ -317,21 +404,21 @@ class TestARepeatedConfirmation:
         assert _act(client, plant_row, "dismiss", "k1").status_code == 200
 
         assert _watered(db) == (1, 1)
-        assert _stamps(db, plant_row) == (None, None, None)
+        assert _stamps(db, plant_row)[2] == "confirm"
 
-    def test_without_the_task_the_next_watering_is_confirmed_once_the_window_is_over(
+    def test_without_the_task_a_late_repetition_records_nothing_before_the_next_watering_is_due(
         self,
         db,  # noqa: ANN001
         client,  # noqa: ANN001
         plant_row,  # noqa: ANN001
     ) -> None:
-        """The documented limit: an old client's late repetition is indistinguishable from the next confirmation."""
+        """Until then the row names the finished task. Afterwards the repetition looks like the next confirmation."""
         _act(client, plant_row, "confirm")
         self._age_the_confirmation(db)
 
         assert _act(client, plant_row, "confirm").status_code == 200
 
-        assert _watered(db) == (2, 2)
+        assert _watered(db) == (1, 1)
 
     @staticmethod
     def _age_the_confirmation(db: Any) -> None:

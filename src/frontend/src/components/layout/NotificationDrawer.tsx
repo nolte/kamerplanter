@@ -240,7 +240,7 @@ export default function NotificationDrawer({
       setNotifications((prev) =>
         prev.map((n) => (n.key === notification.key ? updated : n)),
       );
-      // Confirming a watering can put the plant's next reminder on this very notification, unread.
+      // Confirmed, the notification stays read (#3397). An unread answer announces a reminder that is due already.
       if (wasUnread && !updated.read_at) {
         onCountChange(unreadCountBeforeAction);
       }

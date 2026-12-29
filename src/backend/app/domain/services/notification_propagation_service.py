@@ -33,10 +33,11 @@ Design (why here / why sync):
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import structlog
 
+from app.common.datetimes import today_utc
 from app.common.enums import ReminderType
 from app.common.exceptions import NotFoundError, WriteConflictError
 from app.domain.interfaces.notification_repository import INotificationRepository
@@ -98,6 +99,23 @@ def _due_label(due_date: datetime | None) -> str:
     if due_date is None:
         return ""
     return due_date.date().isoformat()
+
+
+def _utc_day(moment: datetime) -> date:
+    """The UTC calendar day of *moment*; a value without an offset is UTC, as the beats read it."""
+    return (moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)).astimezone(UTC).date()
+
+
+def _is_due(due_date: datetime | None) -> bool:
+    """Whether a care task is due today (UTC) or overdue; without a date nothing postpones it."""
+    return due_date is None or _utc_day(due_date) <= today_utc()
+
+
+def _closed_before_due_day(row: Notification, due_date: datetime | None) -> bool:
+    """Whether *row* was read or acted on before the day *due_date* falls on."""
+    if due_date is None:
+        return False
+    return any(_utc_day(stamp) < _utc_day(due_date) for stamp in (row.read_at, row.acted_at) if stamp is not None)
 
 
 def _task_display_name(task: Task) -> str:
@@ -334,27 +352,20 @@ class NotificationPropagationService:
         (TC-REQ-030-066). The notification carries an actionable ``confirm`` button
         driving the §4.2 one-tap callback.
 
+        **A new occurrence is announced when it is due, not when it is created** (REQ-030 §7, #3397). Confirming a
+        reminder creates the plant's next task at once. Until that task is due, the row stays what the reader left:
+        read, acted on, naming the finished task. :meth:`announce_due_care_notification` puts the due task on it.
+
         Args:
-            reset_read: Whether the reused row announces a care occurrence the user
-                has **not** seen yet — a follow-up task created after a confirmation
-                (#769). Because the single-entry guarantee recycles the row that
-                :meth:`on_care_confirmed` just stamped read, the new occurrence would
-                otherwise stay invisible to the unread list and the badge, which
-                filter strictly on ``read_at == null``. Left ``False`` when the call
-                merely *retimes* the occurrence the user already has, so an edit
-                never resurfaces a note that was deliberately dealt with.
+            reset_read: Whether the call announces a **newly created** task rather than retiming the one the user
+                already has. Due already, it takes the row over: unread, no action taken, a new escalation cycle.
+                Not due yet, it only ends the previous occurrence: its row and its
+                "Overdue" rows are marked done. A plant without a row gets one that is already read, so the due
+                announcement has a recipient. ``False`` retimes the row in place; the read state and the escalation
+                levels already sent stay.
 
-                A new occurrence also starts a new **escalation cycle** (#3135): the
-                row's ``escalation_level`` goes back to 0 and the previous cycle's
-                escalation rows are marked done. A retiming keeps the level — the
-                levels already sent for this occurrence are not sent again; the
-                remaining ones follow the moved due date (REQ-030 §1.2 counts from
-                "fällig").
-
-                The flag is not the only evidence (#3135): when the row announces a
-                different task than ``task_key``, the call announces a new occurrence
-                whatever the caller passed — a retiming of a task the row never
-                announced is the first announcement of that task.
+                The flag is not the only evidence (#3135): a call that names a different task than the row does
+                announces a new occurrence whatever the caller passed.
             settle_escalations: Mark the "Overdue" rows already sent for this occurrence done **without** starting a
                 new cycle (F-30 acceptance-4): the soil needs no water, so they describe nothing open, while the
                 row keeps its read state and its escalation level.
@@ -382,6 +393,10 @@ class NotificationPropagationService:
         existing = [row for row in group if not is_watering_escalation(row)]
         announced_task = existing[0].data.get("task_key") if existing else None
         new_occurrence = reset_read or bool(task_key and announced_task and announced_task != task_key)
+        waits_until_due = new_occurrence and not _is_due(due_date)
+        if existing and waits_until_due:
+            self._mark_group_done(group)
+            return
         if new_occurrence or settle_escalations:
             # A new occurrence ends the previous one's escalation cycle (#3135), and a deferral (F-30) settles the
             # rows of the running one: either way its "Overdue" rows no longer describe anything open.
@@ -420,10 +435,11 @@ class NotificationPropagationService:
                 actions=actions,
                 group_key=group_key,
                 status=NotificationStatus.DELIVERED,
+                read_at=datetime.now(UTC) if waits_until_due else None,
             )
         )
 
-    def catch_up_care_notification(
+    def announce_due_care_notification(
         self,
         *,
         tenant_key: str,
@@ -433,27 +449,36 @@ class NotificationPropagationService:
         due_date: datetime | None,
         task_key: str,
     ) -> bool:
-        """Announce the open care task on the plant's row when the row is still on another task (#3135).
+        """Announce an open care task that has become due on the plant's row: unread, with its action open (#3397).
 
-        The repair path for a lost announcement: the producer created the task, and
-        then the propagation failed or the worker died. The next run finds the task
-        already open and creates nothing, so without this the row stayed on the old
-        occurrence and the new task never escalated. Only a row that announces a
-        **different, named** task is caught up — as a new occurrence, through
-        :meth:`sync_care_notification`, with no acting user (nothing is invented
-        for a plant without a row). A row that names no task is left alone: whether
-        it is behind cannot be told, and resurfacing it would be a guess.
+        The one place where time, not a change at the source, makes a row unread. The morning dispatch calls it for
+        every open care task due by the end of the day, the daily producer for the plant's open watering task. It may
+        run any number of times: the row is written only
+
+        * when it names a **different** task, or none and was closed before the due day. That is the usual case, the
+          next occurrence after a confirmation, and also the repair of a lost announcement (#3135);
+        * when it names this task, but was read or acted on **before the day it fell due**. Such a stamp says nothing
+          about the due reminder. The escalation levels stay, the occurrence is the same.
+
+        A row read or acted on since the due day stays as its reader left it. No row is created: without an acting
+        user there is nobody to address.
 
         Returns:
-            Whether the row was caught up.
+            Whether the row was written.
         """
-        if not tenant_key or not plant_key or not task_key:
+        if not tenant_key or not plant_key or not task_key or not _is_due(due_date):
             return False
         rows = self._safe_lookup(_care_group_key(reminder_type, plant_key), tenant_key)
-        reminders = [row for row in rows if not is_watering_escalation(row)]
-        announced = reminders[0].data.get("task_key") if reminders else None
-        if not announced or announced == task_key:
+        existing = [row for row in rows if not is_watering_escalation(row)]
+        if not existing:
             return False
+        announced_task = existing[0].data.get("task_key")
+        if announced_task in (None, "", task_key) and not _closed_before_due_day(existing[0], due_date):
+            return False
+        if announced_task == task_key:
+            row = existing[0]
+            self._update_single(existing, user_key="", title=row.title, body=row.body, data=row.data, reset_read=True)
+            return True
         self.sync_care_notification(
             tenant_key=tenant_key,
             user_key="",

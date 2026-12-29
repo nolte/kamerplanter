@@ -79,6 +79,7 @@ def deps(monkeypatch):
         "get_tank_repo",
         "get_task_repo",
         "get_notification_service",
+        "get_care_reminder_service",
         "get_tenant_repo",
         "get_membership_repo",
     ):

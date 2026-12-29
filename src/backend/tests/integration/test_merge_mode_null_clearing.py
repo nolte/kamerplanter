@@ -46,7 +46,7 @@ Run with: pytest tests/integration/test_merge_mode_null_clearing.py -v
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from arango import ArangoClient
@@ -661,7 +661,7 @@ class TestAResurfacedNotificationIsUnreadAgain:
 
     @pytest.mark.parametrize("field", ["read_at", "acted_at"])
     def test_reset_read_clears_it(self, db, notification_key, field):
-        """#769: the follow-up occurrence recycles the row the confirmation stamped read.
+        """#769: the due follow-up occurrence recycles the row the confirmation stamped read.
 
         With both timestamps dropped by the merge the row stayed read, and the
         unread list and badge — which filter strictly on ``read_at == null`` —
@@ -678,7 +678,7 @@ class TestAResurfacedNotificationIsUnreadAgain:
             plant_key=self._PLANT_KEY,
             plant_label="Basil",
             reminder_type=ReminderType.WATERING,
-            due_date=datetime.now(UTC) + timedelta(days=2),
+            due_date=datetime.now(UTC),
             reset_read=True,
         )
 

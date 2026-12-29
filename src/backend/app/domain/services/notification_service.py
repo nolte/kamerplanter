@@ -493,8 +493,9 @@ class NotificationService:
         calls, at the same time or one after the other and on any of the recipient's rows for that task, one records.
         A claim whose confirmation fails is given back, unless the confirmation was stored before the failure.
 
-        **The next occurrence.** Confirming a watering puts the next one on the same row. A repeated call that names
-        its task (``task_key_given``) is told apart by the route. One that names none looks like a confirmation of
+        **The next occurrence.** The row stays read and acted on until the plant's next reminder is due and takes it
+        over (:meth:`NotificationPropagationService.announce_due_care_notification`). A repeated call that names its
+        task (``task_key_given``) is told apart by the route. One that names none looks like a confirmation of
         the next watering; it is taken for a repetition while the last confirmation is younger than
         :data:`CONFIRM_REPLAY_WINDOW`.
         """

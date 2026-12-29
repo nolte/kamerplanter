@@ -5,7 +5,7 @@ async NotificationService by using asyncio.run() for async operations.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -18,8 +18,8 @@ from app.common.log_privacy import log_subject, log_tenant
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.interfaces.membership_repository import IMembershipRepository
 from app.domain.interfaces.morning_claims import MorningSend
-from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.tenant_repository import ITenantRepository
+from app.domain.models.task import Task
 from app.tasks import celery_app
 from app.tasks.morning_chain import is_stale, morning_chain_enabled
 from app.tasks.tenant_gate import ActiveTenants
@@ -123,18 +123,17 @@ def _today_window() -> tuple[date, datetime, datetime]:
 
 
 def _due_care_entries(
-    task_repo: ITaskRepository,
+    rows: Iterable[Task],
     tenant_key: str,
     is_active_member: _ActiveMembers,
     today_start: datetime,
     today_end: datetime,
 ) -> list[dict]:
-    """One tenant's care reminders due today, as the batch ``send_care_notifications`` takes."""
-    rows = task_repo.list_open_care_reminders_due(tenant_key=tenant_key, due_from=today_start, due_until=today_end)
+    """The care reminders among one tenant's *rows* due today, as the batch ``send_care_notifications`` takes."""
     tenant_tasks: list[dict] = []
     for task_doc in (_as_doc(row) for row in rows):
         due_dt = _parse_due(task_doc)
-        # The store selected the window; the instant is re-read here only to report it.
+        # The store selected everything due by the end of today; only today's reminders are sent.
         if due_dt is None or due_dt < today_start or due_dt > today_end:
             continue
 
@@ -175,11 +174,13 @@ def dispatch_due_care_notifications(chain_day: str | None = None) -> dict:
     then queued behind it.
 
     Logic, tenant by tenant (MT-032, #2128):
-    1. Read the tenant's open care reminders due today — selected in AQL
+    1. Read the tenant's open care reminders due by the end of today — selected in AQL
        (:meth:`ITaskRepository.list_open_care_reminders_due`), never the whole
        ``tasks`` collection
-    2. Keep the ones whose assignee is an active member (#2114)
-    3. Send them as one batch via NotificationService
+    2. Announce each on its plant's own notification, which a confirmation left read
+       until now (#3397); overdue ones too, so a missed morning is made up for
+    3. Keep the ones due today whose assignee is an active member (#2114)
+    4. Send them as one batch via NotificationService
 
     The worker holds one tenant's due reminders at a time, so its memory no
     longer grows with the installation's total task count.
@@ -234,11 +235,18 @@ def _dispatch_due_care() -> dict[str, Any]:
         RuntimeError: at least one tenant failed and no tenant's reminders were sent; nothing reached a tenant as a
             whole, so the caller may start the dispatch again.
     """
-    from app.common.dependencies import get_membership_repo, get_notification_service, get_task_repo, get_tenant_repo
+    from app.common.dependencies import (
+        get_care_reminder_service,
+        get_membership_repo,
+        get_notification_service,
+        get_task_repo,
+        get_tenant_repo,
+    )
 
     task_repo = get_task_repo()
     tenant_repo = get_tenant_repo()
     service = get_notification_service()
+    care_service = get_care_reminder_service()
     is_active_member = _ActiveMembers(get_membership_repo(), tenant_repo)
     _today, today_start, today_end = _today_window()
 
@@ -253,7 +261,9 @@ def _dispatch_due_care() -> dict[str, Any]:
         # Per tenant (security review SEC-003): a tenant whose read or rows fail is logged and skipped; it does
         # not suppress the reminders of every tenant after it.
         try:
-            tenant_tasks = _due_care_entries(task_repo, tenant_key, is_active_member, today_start, today_end)
+            due = task_repo.list_open_care_reminders_due(tenant_key=tenant_key, due_until=today_end)
+            care_service.announce_due_reminders(due, tenant_key=tenant_key)
+            tenant_tasks = _due_care_entries(due, tenant_key, is_active_member, today_start, today_end)
         except SoftTimeLimitExceeded:
             raise  # an ``Exception`` too: the run is out of time, not this tenant broken
         except Exception:

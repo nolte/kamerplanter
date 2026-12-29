@@ -1,5 +1,5 @@
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
@@ -681,7 +681,7 @@ class CareReminderService:
 
         Best-effort (NFR-007): a notification-centre failure is logged and swallowed
         so it can never abort the underlying care mutation. What ``action`` returns
-        is ignored (``object``, so ``catch_up_care_notification``'s ``bool`` fits).
+        is ignored (``object``, so ``announce_due_care_notification``'s ``bool`` fits).
         The annotation is also what lets the write-route call graph type the
         lambdas passed here and link them to the propagation service (#3144).
         """
@@ -808,7 +808,7 @@ class CareReminderService:
         The opted-in path only (``auto_create_watering_task``);
         :meth:`ensure_next_watering_task` keeps its own dedup, so a task completed
         today or still open is never duplicated. The note is updated as a **new**
-        occurrence (#769): its read state is cleared so it reaches the badge. With
+        occurrence (#769): it reaches the badge once it is due (#3397). With
         no existing note and no acting user nothing is invented.
 
         Returns:
@@ -819,7 +819,7 @@ class CareReminderService:
         phase_interval = self._get_phase_watering_interval(profile.plant_key)
         created = self.ensure_next_watering_task(profile, phase_watering_interval=phase_interval, tenant_key=tenant_key)
         if created is not None:
-            # A brand-new occurrence, not a retiming — it must reach the badge (#769).
+            # A brand-new occurrence, not a retiming — it must reach the badge once it is due (#769).
             self._propagate_care_reschedule(
                 profile,
                 ReminderType.WATERING,
@@ -1002,10 +1002,11 @@ class CareReminderService:
 
         Args:
             announces_new_task: Whether this update announces a **newly created**
-                care task rather than retiming the one the user already has. Only
-                then is the row's read state cleared (#769): the single-entry
-                guarantee recycles the row a preceding confirmation stamped read, so
-                a follow-up occurrence would otherwise never reach the unread badge.
+                care task rather than retiming the one the user already has. Such an
+                occurrence reaches the unread badge when it is due (#769, #3397):
+                at once if it is due already, otherwise through
+                :meth:`announce_due_reminders`; until then the row stays as the
+                preceding confirmation left it.
                 A pure retiming keeps the read state — resurfacing a note the user
                 deliberately dealt with would be a defect in its own right, and the
                 task path behaves the same way (moving a task's due date via
@@ -1289,10 +1290,8 @@ class CareReminderService:
                 just_completed_task=closed_task,
                 tenant_key=tenant_key,
             )
-            # The confirmation closed the current note; if a next watering task was
-            # scheduled, surface it as the fresh, correctly-terminated care note.
-            # ``on_care_confirmed`` above stamped that very row read, so the follow-up
-            # only reaches the unread badge when the read state is cleared (#769).
+            # The note stays read (#3397). The next watering takes it over when it is
+            # due (:meth:`announce_due_reminders`), at once only if it is due already.
             if next_task is not None:
                 self._propagate_care_reschedule(
                     profile,
@@ -1455,9 +1454,7 @@ class CareReminderService:
             tenant_key=tenant_key,
         )
 
-        # `on_care_confirmed` above stamped the plant's single care row read, so
-        # the follow-up only reaches the unread badge when that read state is
-        # cleared — the #769 rule, applied to this path too.
+        # The note stays read until the follow-up is due, as on the confirmation path (#3397).
         if next_task is not None:
             self._propagate_care_reschedule(
                 profile,
@@ -2310,15 +2307,14 @@ class CareReminderService:
         occurrence — open, at its old escalation level — while the new task had no
         reminder at all. The created task now goes through the same propagation as
         the confirmation, the watering log and the season paths: the row is reused
-        as a **new** occurrence (read state cleared, escalation cycle restarted).
+        as a **new** occurrence (read state cleared, escalation cycle restarted)
+        if the task is due, and closed until it is otherwise (#3397).
         There is no acting user, so a plant without a reminder row gets none
         invented (``sync_care_notification`` never addresses nobody).
 
-        **Catch-up.** When the task is already open, an earlier run may have created
-        it and lost the announcement (propagation failed, worker died). The open
-        task is then announced on a row that still names another task
-        (:meth:`NotificationPropagationService.catch_up_care_notification`); a row
-        already on it is not written.
+        **Catch-up.** A task that is already open is announced once it is due
+        (:meth:`announce_due_reminders`), which also repairs an announcement an
+        earlier run lost (propagation failed, worker died).
         """
         created = self.ensure_next_watering_task(
             profile,
@@ -2341,21 +2337,36 @@ class CareReminderService:
         open_task = self._task_repo.find_open_care_task(
             profile.plant_key, ReminderType.WATERING, tenant_key, include_completed_today=False
         )
-        if open_task is not None and open_task.key:
-            plant_label = self._resolve_plant_label(profile.plant_key)
-            due_date = open_task.due_date
-            task_key = open_task.key
-            self._propagate(
-                lambda p: p.catch_up_care_notification(
-                    tenant_key=tenant_key,
-                    plant_key=profile.plant_key,
-                    plant_label=plant_label,
-                    reminder_type=ReminderType.WATERING,
-                    due_date=due_date,
-                    task_key=task_key,
-                )
-            )
+        if open_task is not None:
+            self.announce_due_reminders([open_task], tenant_key=tenant_key)
         return None
+
+    def announce_due_reminders(self, tasks: Sequence[Task], *, tenant_key: str) -> None:
+        """Announce the tenant's open care tasks that are due on their plants' notifications (#3397).
+
+        A confirmation leaves the plant's notification read; this makes it unread again for the next occurrence, when
+        that one is due. Idempotent, see :meth:`NotificationPropagationService.announce_due_care_notification`. A
+        task that is not due, names no reminder type or points at a plant of another tenant is passed over.
+        """
+        for task in tasks:
+            if task.reminder_type is None or not task.key or not task.entity_key or task.tenant_key != tenant_key:
+                continue
+            plant = self._owned_plant(task.entity_key, tenant_key)
+            if plant is None:
+                continue
+            self._announce_due(task, plant.plant_name or plant.instance_id or task.entity_key, task.reminder_type)
+
+    def _announce_due(self, task: Task, plant_label: str, reminder_type: ReminderType) -> None:
+        self._propagate(
+            lambda p: p.announce_due_care_notification(
+                tenant_key=task.tenant_key,
+                plant_key=task.entity_key or "",
+                plant_label=plant_label,
+                reminder_type=reminder_type,
+                due_date=task.due_date,
+                task_key=task.key or "",
+            )
+        )
 
     def _next_watering_due_date(
         self,

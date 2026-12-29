@@ -1,7 +1,7 @@
 """#3135 — the overdue escalation follows the occurrence the care row announces.
 
 The plant's ``care.watering:<plant>`` row is ONE row for every watering: a
-confirmation closes it, the follow-up task re-opens it (``reset_read``, #769),
+confirmation closes it, the follow-up task re-opens it once it is due (#769, #3397),
 a retiming moves its due date. Before #3135 the escalation measured "overdue
 for N days" from that row's ``created_at`` and never restarted its level, so:
 
@@ -168,6 +168,12 @@ def _announce(world: SimpleNamespace, due: datetime, *, task_key: str = "task-1"
     )
 
 
+def _announce_due(world: SimpleNamespace, at: datetime) -> None:
+    """What the morning dispatch does with the open care tasks that are due at *at*."""
+    with freeze_time(at):
+        world.care.announce_due_reminders(world.tasks.open_care_tasks(ReminderType.WATERING), tenant_key=TENANT)
+
+
 def _escalate(world: SimpleNamespace, at: datetime) -> dict:
     with freeze_time(at):
         return asyncio.run(world.engine.escalate_overdue(TENANT, is_active_member=_member))
@@ -208,9 +214,8 @@ def test_the_next_occurrence_is_not_escalated_before_it_is_overdue_and_then_from
 
     reminder = _reminder(world)
     assert reminder.key == reminder_key, "the single care row is reused (#769)"
-    assert reminder.created_at == created_at, "premise: the reused row keeps its creation time"
-    assert reminder.data["due_date"] == second_due.isoformat()
-    assert reminder.escalation_level == 0, "a new occurrence starts a new escalation cycle"
+    assert reminder.data["due_date"] == FIRST_DUE.isoformat(), "the follow-up is announced when it is due (#3397)"
+    assert reminder.read_at is not None and reminder.acted_at is not None
     # The finished cycle's escalation is closed, not left as an open "Overdue".
     assert all(row.acted_at is not None for row in world.notifications.escalations())
 
@@ -218,9 +223,15 @@ def test_the_next_occurrence_is_not_escalated_before_it_is_overdue_and_then_from
     # itself is older than every cutoff, which is what used to escalate it at once.
     day = confirmed_on + timedelta(days=1)
     while day + BEAT < second_due + timedelta(days=2):
+        _announce_due(world, day + timedelta(hours=6))
+        assert (_reminder(world).read_at is None) == (day >= second_due), f"unread state on {day.date()}"
         assert _escalate(world, day + BEAT) == {"escalated": 0}, f"escalated on {day.date()} before it was overdue"
         day += timedelta(days=1)
     assert len(world.notifications.escalations()) == 1
+    reminder = _reminder(world)
+    assert reminder.created_at == created_at, "premise: the reused row keeps its creation time"
+    assert reminder.data["due_date"] == second_due.isoformat()
+    assert reminder.escalation_level == 0, "a new occurrence starts a new escalation cycle"
 
     # Two days overdue: escalated again, starting at level 1.
     assert _escalate(world, second_due + timedelta(days=2) + BEAT) == {"escalated": 1}
@@ -312,6 +323,10 @@ def test_a_new_occurrence_closes_the_open_escalations_of_the_previous_cycle() ->
         _announce(world, FIRST_DUE + timedelta(days=12), task_key="task-2", reset_read=True)
 
     assert all(row.read_at is not None and row.acted_at is not None for row in world.notifications.escalations())
+    assert world.notifications.unread_for(USER, TENANT) == [], "the next occurrence is not due yet (#3397)"
+
+    with freeze_time(FIRST_DUE + timedelta(days=12)):
+        _announce(world, FIRST_DUE + timedelta(days=12), task_key="task-2", reset_read=True)
     assert _reminder(world).escalation_level == 0
     assert [n.notification_type for n in world.notifications.unread_for(USER, TENANT)] == [WATERING_REMINDER_TYPE]
 
@@ -486,7 +501,11 @@ def test_a_retiming_that_announces_another_task_is_a_new_occurrence() -> None:
     second_due = FIRST_DUE + timedelta(days=12)
     with freeze_time(FIRST_DUE + timedelta(days=9)):
         _announce(world, second_due, task_key="task-2", reset_read=False)  # e.g. an interval edit
+    assert _reminder(world).acted_at is not None, "the finished occurrence is closed, the next one not due yet (#3397)"
+    assert _escalate(world, second_due - timedelta(days=1)) == {"escalated": 0}
 
+    with freeze_time(second_due):
+        _announce(world, second_due, task_key="task-2", reset_read=False)
     reminder = _reminder(world)
     assert reminder.escalation_level == 0
     assert reminder.read_at is None
@@ -653,6 +672,8 @@ def test_a_new_occurrence_between_select_and_claim_is_not_claimed_for_the_old_on
 
     assert _escalate(world, FIRST_DUE + timedelta(days=2) + BEAT) == {"escalated": 0}
     assert world.notifications.claims == []
+    with freeze_time(next_due):
+        _announce(world, next_due, task_key="task-2", reset_read=True)
     assert _reminder(world).escalation_level == 0, "the new occurrence starts at level 0"
     assert _escalate(world, next_due + timedelta(days=2) + BEAT) == {"escalated": 1}
 

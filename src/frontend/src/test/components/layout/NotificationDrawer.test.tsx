@@ -418,7 +418,35 @@ describe('NotificationDrawer', () => {
     expect(requests[0].get('task_key')).toBe(sent);
   });
 
-  it('counts the next reminder that takes over the confirmed notification as unread (#769)', async () => {
+  it('keeps the confirmed notification read and lowers the count (#3397)', async () => {
+    const row = makeNotif({
+      key: 'care1',
+      notification_type: 'care.watering',
+      task_key: 'task-1',
+      actions: [{ action_id: 'confirm', title: 'Done' }],
+    });
+    useList([row, makeNotif({ key: 'other' })]);
+    const answered = vi.fn();
+    server.use(
+      http.post(`${BASE}/:key/act`, () => {
+        answered();
+        return HttpResponse.json({ ...row, read_at: 'now', acted_at: 'now', acted_action_id: 'confirm' });
+      }),
+    );
+    const onCountChange = vi.fn();
+    renderDrawer(<NotificationDrawer open onClose={noop} onCountChange={onCountChange} />);
+
+    const done = await screen.findByTestId('notification-action-done-care1');
+    onCountChange.mockClear();
+    await userEvent.setup().click(done);
+
+    await waitFor(() => expect(answered).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByTestId('notification-card-care1')).toHaveStyle({ opacity: '0.7' }));
+    expect(screen.queryByTestId('notification-action-done-care1')).toBeNull();
+    expect(onCountChange.mock.calls).toEqual([[1]]);
+  });
+
+  it('counts a confirmed notification the server answers as unread, with its Done button (#769)', async () => {
     const row = makeNotif({
       key: 'care1',
       notification_type: 'care.watering',

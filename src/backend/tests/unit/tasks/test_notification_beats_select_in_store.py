@@ -80,6 +80,7 @@ class _Journal:
     def __init__(self, store: CareReminderStore) -> None:
         self.events: list[tuple[str, str]] = []
         self._store = store
+        self.announced: dict[str, list[str]] = {}
 
     def list_open_care_reminders_due(self, **kwargs):  # noqa: ANN003, ANN201
         self.events.append(("read", kwargs["tenant_key"]))
@@ -87,6 +88,9 @@ class _Journal:
 
     def get_all(self, *args, **kwargs):  # noqa: ANN002, ANN003, ANN201
         return self._store.get_all(*args, **kwargs)
+
+    def announce_due_reminders(self, tasks: list[dict], *, tenant_key: str) -> None:
+        self.announced[tenant_key] = [task["_key"] for task in tasks]
 
     async def send_care_notifications(self, tenant_key: str, tasks: list[dict]) -> dict:
         self.events.append(("send", tenant_key))
@@ -115,6 +119,9 @@ def world(monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
     deps = ModuleType("app.common.dependencies")
     deps.get_task_repo = MagicMock(return_value=journal)  # type: ignore[attr-defined]
     deps.get_notification_service = MagicMock(return_value=journal)  # type: ignore[attr-defined]
+    care = MagicMock()
+    care.announce_due_reminders = journal.announce_due_reminders
+    deps.get_care_reminder_service = MagicMock(return_value=care)  # type: ignore[attr-defined]
     deps.get_membership_repo = MagicMock(  # type: ignore[attr-defined]
         return_value=MagicMock(get_by_user_and_tenant=lambda *_a: MagicMock(is_active=True))
     )
@@ -125,13 +132,15 @@ def world(monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
     return store, journal
 
 
-def test_the_dispatch_asks_the_store_for_each_active_tenants_reminders_of_today(world) -> None:
-    store, _journal = world
+def test_the_dispatch_announces_everything_due_and_sends_the_reminders_of_today(world) -> None:
+    """One read per active tenant: overdue reminders are announced in the app too, only today's are sent (#3397)."""
+    store, journal = world
     from app.tasks.notification_tasks import dispatch_due_care_notifications
 
     result = dispatch_due_care_notifications()
 
-    assert store.asked == [("t-a", DAY_START, DAY_END), ("t-b", DAY_START, DAY_END)]
+    assert store.asked == [("t-a", None, DAY_END), ("t-b", None, DAY_END)]
+    assert journal.announced == {"t-a": ["a-today", "a-overdue"], "t-b": ["b-today"]}
     assert result["tasks_found"] == 2
 
 
@@ -180,6 +189,7 @@ def test_a_due_entry_names_its_task(world) -> None:
     store, _journal = world
     from app.tasks.notification_tasks import _due_care_entries
 
-    entries = _due_care_entries(store, "t-a", lambda *_pair: True, DAY_START, DAY_END)
+    rows = store.list_open_care_reminders_due(tenant_key="t-a", due_until=DAY_END)
+    entries = _due_care_entries(rows, "t-a", lambda *_pair: True, DAY_START, DAY_END)
 
     assert [entry["task_key"] for entry in entries] == ["a-today"]

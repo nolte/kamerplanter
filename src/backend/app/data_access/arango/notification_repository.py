@@ -35,8 +35,8 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
     #: Full-replace null semantics for ``notifications`` (#1516).
     #:
     #: ``NotificationPropagationService._update_single`` nulls ``read_at`` and
-    #: ``acted_at`` under ``reset_read`` so a notification whose subject materially
-    #: changed re-surfaces in the badge (#769). In the inherited merge mode both
+    #: ``acted_at`` under ``reset_read`` so a notification that announces a new, due
+    #: occurrence re-surfaces in the badge (#769, #3397). In the inherited merge mode both
     #: were dropped and the row stayed read — the re-surfacing never happened.
     #:
     #: **The one full-model writer starts from the stored notification**, so it
