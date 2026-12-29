@@ -172,8 +172,8 @@ export async function generateDefaultProfiles(
   phaseKey: string,
 ): Promise<{ requirement: RequirementProfile; nutrient: NutrientProfile }> {
   const { data } = await client.post<{
-    requirement: RequirementProfile;
-    nutrient: NutrientProfile;
+    requirement_profile: RequirementProfile;
+    nutrient_profile: NutrientProfile;
   }>(`/profiles/generate-defaults/${phaseKey}`);
-  return data;
+  return { requirement: data.requirement_profile, nutrient: data.nutrient_profile };
 }

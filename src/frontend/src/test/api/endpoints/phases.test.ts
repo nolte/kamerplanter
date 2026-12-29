@@ -163,8 +163,10 @@ describe('phases endpoints — profiles', () => {
   });
 
   it('generateDefaultProfiles posts to generate-defaults endpoint', async () => {
-    client.post.mockResolvedValue({ data: { requirement: {}, nutrient: {} } });
-    await phases.generateDefaultProfiles('ph1');
+    // The backend's GenerateDefaultProfilesResponse names the two keys `*_profile`.
+    client.post.mockResolvedValue({ data: { requirement_profile: { key: 'r1' }, nutrient_profile: { key: 'n1' } } });
+    const generated = await phases.generateDefaultProfiles('ph1');
+    expect(generated).toEqual({ requirement: { key: 'r1' }, nutrient: { key: 'n1' } });
     expect(client.post).toHaveBeenCalledWith('/profiles/generate-defaults/ph1');
   });
 });
