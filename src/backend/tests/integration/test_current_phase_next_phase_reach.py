@@ -2,8 +2,10 @@
 
 The catalogue is written by the real seed run and the plants stand on keys of its phase sequences. The route, the
 service and the repositories are the production ones; only the authentication is replaced, tenant and membership are
-read from the database. The last test runs the auto-transition task on the same plants: whatever the snapshot
-announces is where the task moves the plant, and where it announces nothing the task leaves the plant alone.
+read from the database. The last tests run the auto-transition task on the same plants: where the snapshot announces
+nothing the task leaves the plant alone, and a plant the task moves goes where the snapshot says. The one exception is
+an indeterminate species in its productive phase (REQ-003 E4): the task holds the plant there, the snapshot still names
+the next phase of the sequence, because a change by hand or by the run leads to it.
 
 Locally it needs a database::
 
@@ -44,7 +46,7 @@ pytestmark = [
 
 _USER = User.model_validate({"_key": "u-grower", "email": "grower@example.com", "display_name": "Grower"})
 _TENANT, _SLUG = "t-garden", "garden"
-_ANNUAL, _PERENNIAL = "Lactuca sativa", "Fragaria x ananassa"
+_ANNUAL, _PERENNIAL, _INDETERMINATE = "Lactuca sativa", "Fragaria x ananassa", "Solanum lycopersicum"
 #: Longer than any phase of the catalogue, so the auto-transition task finds every plant due.
 _LONG_AGO = (datetime.now(UTC) - timedelta(days=5000)).isoformat()
 
@@ -84,8 +86,9 @@ def client(db: Any) -> TestClient:
 
 
 @pytest.fixture(autouse=True)
-def _no_plants_of_another_test(db: Any) -> None:
-    for name in ("plant_instances", "phase_histories", "phase_history_edge"):
+def _no_plants_or_runs_of_another_test(db: Any) -> None:
+    plants = ("plant_instances", "phase_histories", "phase_history_edge")
+    for name in (*plants, "planting_runs", "planting_run_entries", "run_contains"):
         db.collection(name).truncate()
 
 
@@ -303,3 +306,24 @@ def test_the_auto_transition_moves_each_plant_where_the_snapshot_says(client: Te
     assert check_auto_transitions()["errors"] == 0
     moved = {plant: _current(client, plant)["phase"] for plant in announced}
     assert moved == {plant: following or phase for plant, (phase, following) in announced.items()}
+
+
+def test_an_indeterminate_plant_is_held_by_the_task_and_still_names_what_follows(client: TestClient, db: Any) -> None:
+    """REQ-003 E4: a tomato keeps flowering and fruiting, so no automatic change ends that phase; a person can."""
+    species = _species_key(db, _INDETERMINATE)
+    held = _put(db, "p1", species, _entry_key(db, _INDETERMINATE, "flowering"))
+    # The control: the same species, as long on its phase, but not yet productive.
+    growing = _put(db, "p2", species, _entry_key(db, _INDETERMINATE, "vegetative"))
+    following = _current(client, held)["next_phase"]
+    assert following == "flushing"
+    assert _current(client, growing)["next_phase"] == "flowering"
+
+    assert check_auto_transitions()["errors"] == 0
+    assert _current(client, growing)["phase"] == "flowering"
+    current = _current(client, held)
+    assert (current["phase"], current["next_phase"]) == ("flowering", following)
+
+    body = {"target_phase_key": _entry_key(db, _INDETERMINATE, following)}
+    response = client.post(f"/api/v1/plant-instances/{held}/phases/transition", json=body)
+    assert response.status_code == 200, response.text
+    assert _current(client, held)["phase"] == following

@@ -379,7 +379,9 @@ class PhaseService:
 
         # A sequence-driven plant has no transition rules: its successor is the
         # sequence's own next entry, or the restart entry out of a terminal phase
-        # of a repeating sequence (#3403).
+        # of a repeating sequence (#3403). It names what follows, not what the
+        # auto-transition task does next: the task holds an indeterminate species in
+        # its productive phase (E4), a change by hand or by the run still leads on.
         if next_phase is None and current_source == "phase_sequence":
             successor = self.resolve_sequence_auto_target(plant.species_key, phase_key)
             if successor and successor.is_restart and not self._restarts_its_cycle(plant, phase_name, cycle_number):
@@ -437,7 +439,7 @@ class PhaseService:
     def _restarts_its_cycle(self, plant: PlantInstance, phase_name: str, cycle_number: int) -> bool:
         """Whether the plant starts another cycle out of its terminal phase.
 
-        Asks the owners the auto-transition task asks: the effective cycle (ADR-006 E1),
+        The restart rule has the owners the auto-transition task asks too: the effective cycle (ADR-006 E1),
         so a plant or species cultivated as an annual does not restart, and
         :meth:`CyclicLifecycleEngine.should_restart_cycle`, so a plant in its last season
         (``max_seasons``) or a monocarpic one after flowering does not either.
