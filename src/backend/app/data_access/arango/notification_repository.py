@@ -202,7 +202,7 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
         return self._to_notification(doc)
 
     def claim_care_confirmation(
-        self, notification: Notification, action_id: str, claimed_at: datetime
+        self, notification: Notification, action_id: str, claimed_at: datetime, *, reopened_at: datetime | None = None
     ) -> tuple[Notification, bool] | None:
         """See the interface. One statement over every row of the recipient that announces the same task (#3397).
 
@@ -217,7 +217,8 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             "AND (doc._key == @key OR (@names_task AND doc.data.task_key == @task_key)) RETURN doc) "
             "LET tapped = FIRST(rows[* FILTER CURRENT._key == @key]) "
             "FILTER tapped != null AND tapped.data.task_key == @task_key "
-            "LET confirmed = rows[* FILTER CURRENT.acted_at != null AND CURRENT.acted_action_id IN @confirming]._key "
+            "LET confirmed = rows[* FILTER CURRENT.acted_at != null AND CURRENT.acted_action_id IN @confirming "
+            "AND (@reopened_at == null OR DATE_TIMESTAMP(CURRENT.acted_at) >= DATE_TIMESTAMP(@reopened_at))]._key "
             "FILTER @key NOT IN confirmed "
             "FOR doc IN rows "
             "UPDATE doc WITH (doc._key == @key "
@@ -240,6 +241,7 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
                         "confirming": sorted(CARE_CONFIRM_ACTIONS),
                         "action_id": action_id,
                         "now": claimed_at.isoformat(),
+                        "reopened_at": reopened_at.isoformat() if reopened_at else None,
                     },
                 ),
             )

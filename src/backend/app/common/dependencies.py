@@ -2035,7 +2035,16 @@ def get_care_reminder_service() -> CareReminderService:
         family_name_resolver=get_family_name_resolver(),
         fertilizer_repo=get_fertilizer_repo(),
         site_repo=get_site_repo(),
+        is_human_account=_is_human_account,
     )
+
+
+def _is_human_account(user_key: str) -> bool:
+    """Whether *user_key* is an account a person signs in to; only a known service account is not."""
+    from app.domain.models.user import allows_interactive_auth
+
+    account = get_user_repo().get_by_key(user_key)
+    return account is None or allows_interactive_auth(account)
 
 
 def get_morning_claim_repo() -> ArangoMorningClaimRepository:

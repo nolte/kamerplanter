@@ -4227,6 +4227,7 @@
       "markAllRead": "Alle gelesen",
       "markDone": "Erledigt",
       "markDoneError": "Bestätigung konnte nicht gespeichert werden. Bitte versuche es erneut.",
+      "markDoneNotDue": "Noch nicht fällig, sondern erst am {{date}}. Hast du die Pflege schon erledigt, hake sie in der Aufgabenwarteschlange ab.",
       "empty": "Keine Benachrichtigungen",
       "loadMore": "Mehr laden",
       "justNow": "Gerade eben",

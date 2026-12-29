@@ -61,7 +61,7 @@ Care notifications (e.g. a watering reminder) additionally show a **Done** butto
 This saves you the detour through the care overview: you confirm directly from the notification, in a single step.
 
 !!! tip "A failure is automatically rolled back"
-    If the confirmation fails (e.g. due to a connection problem), Kamerplanter automatically rolls back the marking and shows an error message — the **Done** button then stays visible so you can try again.
+    If the confirmation fails (e.g. due to a connection problem), Kamerplanter automatically rolls back the marking and shows an error message — the **Done** button then stays visible so you can try again. If the care is not due yet, the message names the date instead, and the button disappears until then.
 
 Plain task-due or task-assignment notifications without a care link do not currently show the **Done** button; you still confirm those through the task list.
 

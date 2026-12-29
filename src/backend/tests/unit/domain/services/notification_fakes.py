@@ -26,7 +26,6 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from app.domain.models.notification import (
-    CARE_CONFIRM_ACTIONS,
     WATERING_ESCALATION_TYPE,
     WATERING_REMINDER_GROUP_PREFIX,
     WATERING_REMINDER_TYPE,
@@ -91,7 +90,7 @@ class FakeNotificationRepo:
         return notif
 
     def claim_care_confirmation(
-        self, notification: Notification, action_id: str, claimed_at: datetime
+        self, notification: Notification, action_id: str, claimed_at: datetime, *, reopened_at: datetime | None = None
     ) -> tuple[Notification, bool] | None:
         """One thread at a time; the simultaneous case is measured on ArangoDB.
 
@@ -103,7 +102,7 @@ class FakeNotificationRepo:
             return None
 
         def confirmed(row: Notification) -> bool:
-            return row.acted_at is not None and row.acted_action_id in CARE_CONFIRM_ACTIONS
+            return row.is_confirmed(reopened_at=reopened_at)
 
         if confirmed(tapped):
             return None

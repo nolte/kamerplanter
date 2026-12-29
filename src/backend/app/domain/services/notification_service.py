@@ -23,7 +23,6 @@ from app.domain.interfaces.notification_preference_repository import (
 )
 from app.domain.interfaces.notification_repository import INotificationRepository
 from app.domain.models.notification import (
-    CARE_CONFIRM_ACTIONS,
     CARE_TYPE_PREFIX,
     DISMISS_ACTION,
     ChannelPreference,
@@ -493,6 +492,7 @@ class NotificationService:
         **Once per announced task.** The row is claimed for the task it named when it was read. Of any number of
         calls, at the same time or one after the other and on any of the recipient's rows for that task, one records.
         A claim whose confirmation fails is given back, unless the confirmation was stored before the failure.
+        A task that was reopened after it was confirmed can be confirmed again.
 
         **Not before it is due.** A row that names a task whose day has not come refuses the confirmation (422) and
         stays as it is (:meth:`CareReminderService.require_due_reminder`).
@@ -516,11 +516,11 @@ class NotificationService:
         )
         if repeated and task_key and not care.is_completed_reminder(task_key, plant_key, tenant_key=tenant_key):
             return notification  # it announces the next occurrence, which stays open
-        confirmed_already = notification.acted_at is not None and notification.acted_action_id in CARE_CONFIRM_ACTIONS
-        if not repeated and not confirmed_already:
+        reopened_at = care.reopened_at(task_key, tenant_key=tenant_key)
+        if not repeated and not notification.is_confirmed(reopened_at=reopened_at):
             care.require_due_reminder(task_key, plant_key, reminder_type, tenant_key=tenant_key)
 
-        claim = self._claim_care_confirmation(notification, action_id, now)
+        claim = self._claim_care_confirmation(notification, action_id, now, reopened_at)
         if claim is not None and claim[1] and not repeated:
             try:
                 care.confirm_announced_reminder(
@@ -533,7 +533,7 @@ class NotificationService:
         return self._notification_repo.get(notification.key or "") or notification
 
     def _claim_care_confirmation(
-        self, notification: Notification, action_id: str, now: datetime
+        self, notification: Notification, action_id: str, now: datetime, reopened_at: datetime | None
     ) -> tuple[Notification, bool] | None:
         """Claim, again after a write conflict: the next attempt sees what the other call wrote.
 
@@ -542,7 +542,9 @@ class NotificationService:
         """
         for attempt in range(1, _CLAIM_ATTEMPTS + 1):
             try:
-                return self._notification_repo.claim_care_confirmation(notification, action_id, now)
+                return self._notification_repo.claim_care_confirmation(
+                    notification, action_id, now, reopened_at=reopened_at
+                )
             except WriteConflictError:
                 if attempt == _CLAIM_ATTEMPTS:
                     raise

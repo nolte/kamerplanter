@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Callable
 
 import pytest
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webdriver import WebDriver
 
@@ -269,6 +270,18 @@ def _provision_due_watering_notification(
             f"'{instance_id}' ({plant_key}), got status={status}, {own}"
         )
     return instance_id, own[0]["key"], own[0]["data"]["task_key"]
+
+
+def _stored_notification(token: str, slug: str, base_url: str, notif_key: str) -> dict:
+    """The notification as the server has it, ``{}`` when it is not listed.
+
+    A refused read is returned as its status, not raised: one bad answer must not end a poll.
+    """
+    url = f"{base_url.rstrip('/')}/api/v1/t/{slug}/notifications?limit=100"
+    status, listed = _api_request(url, "GET", token)
+    if status != 200:
+        return {"http_status": status}
+    return next((item for item in listed["items"] if item["key"] == notif_key), {})
 
 
 # -- TC-REQ-030-001: Navigate to notification settings tab -------------------
@@ -1020,18 +1033,36 @@ class TestNotificationSourcePropagation:
         # Scoped to the actioned item itself (e2e-test-stability §B) instead of the
         # account-wide unread badge, which every parallel xdist worker mutates
         # concurrently (all full-mode tests share one demo user).
-        done_buttons[0].click()
-        notif_center.wait_for_drawer()
+        from .conftest import _fresh_access_token
 
+        token = _fresh_access_token(e2e_seed_data, base_url)
+        slug = e2e_seed_data.get("tenant_slug", "mein-garten")
+        done_buttons[0].click()
+        # The drawer drops the button before the server has answered and brings it back on a refusal, so its
+        # state right after the click proves nothing. The stored row does; then a new page shows what is stored.
+        try:
+            notif_center.poll().until(
+                lambda _: (
+                    _stored_notification(token, slug, base_url, notif_key).get("acted_action_id")
+                    == "confirm"
+                )
+            )
+        except TimeoutException:
+            pytest.fail(
+                "TC-REQ-030-014 FAIL (Soll): the server never stored the confirmation, it has "
+                f"{_stored_notification(token, slug, base_url, notif_key)}"
+            )
+        notif_center.driver.refresh()
+        notif_center.open_drawer()
+
+        present = notif_center.has_notification(notif_key)
         remaining_done_buttons = notif_center.driver.find_elements(
             By.CSS_SELECTOR, f"[data-testid='{testid}']"
         )
-        still_unread = (
-            notif_center.is_unread(notif_key) if notif_center.has_notification(notif_key) else False
-        )
-        assert not remaining_done_buttons and not still_unread, (
+        still_unread = notif_center.is_unread(notif_key) if present else None
+        assert present and not remaining_done_buttons and not still_unread, (
             "TC-REQ-030-014 FAIL (Soll): Expected the actioned notification "
             f"'{notif_key}' to be marked done (acted_at set: Done button gone, "
-            f"no longer unread), got done_button_present="
+            f"no longer unread), got present={present}, done_button_present="
             f"{bool(remaining_done_buttons)}, unread={still_unread}"
         )

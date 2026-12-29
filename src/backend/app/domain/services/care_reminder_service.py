@@ -57,6 +57,7 @@ from app.domain.services.notification_propagation_service import (
     DueAnnouncement,
     NotificationPropagationService,
     is_due_by_today,
+    utc_day,
 )
 from app.domain.services.plant_hemisphere import Hemisphere, HemisphereCache, hemisphere_of_plant
 from app.domain.services.species_visibility import readable_cultivar, readable_species
@@ -174,10 +175,11 @@ def _is_due(task: Task) -> bool:
     could postpone it. Comparison is on the calendar day in UTC, matching the
     ``LEFT(completed_at, 10)`` day granularity the dedup helper uses.
     """
-    due_date = task.watering_deferral.original_due_date if task.watering_deferral else task.due_date
-    if due_date is None:
-        return True
-    return due_date.date() <= datetime.now(UTC).date()
+    return is_due_by_today(_confirmable_from(task))
+
+
+def _confirmable_from(task: Task) -> datetime | None:
+    return task.watering_deferral.original_due_date if task.watering_deferral else task.due_date
 
 
 def care_reminder_instruction(reminder_type: ReminderType, plant_label: str) -> str:
@@ -389,8 +391,12 @@ class CareReminderService:
         family_name_resolver: Callable[[str], str | None] | None = None,
         fertilizer_repo: IFertilizerRepository | None = None,
         site_repo: SiteAnchorSource | None = None,
+        is_human_account: Callable[[str], bool] | None = None,
     ) -> None:
         self._repo = care_repo
+        #: Whether a user key belongs to a person. A service account that confirms care (MCP, Home Assistant) is the
+        #: performer of the event, but reads no notifications: the plant's row stays with its recipient (#3397).
+        self._is_human_account = is_human_account
         #: REQ-053 GP-FR-106 (WP 8.3): resolves the bed (location -> site -> tenant) a confirmation is logged in.
         #: Without it no care event is written - the optional-collaborator rule of this service.
         self._site_repo = site_repo
@@ -1020,6 +1026,8 @@ class CareReminderService:
                 ``sync_task_due_notification`` also leaves the read state alone).
         """
         plant_label = self._resolve_plant_label(profile.plant_key)
+        if user_key and self._is_human_account is not None and not self._is_human_account(user_key):
+            user_key = ""
         self._propagate(
             lambda p: p.sync_care_notification(
                 tenant_key=tenant_key,
@@ -1346,6 +1354,13 @@ class CareReminderService:
             and task.status == TaskStatus.COMPLETED.value
         )
 
+    def reopened_at(self, task_key: str | None, *, tenant_key: str) -> datetime | None:
+        """When the tenant's task was last reopened, ``None`` if never: a confirmation from before is taken back."""
+        if not task_key or self._task_repo is None:
+            return None
+        task = self._task_repo.get_task_by_key(task_key)
+        return task.reopened_at if task is not None and task.tenant_key == tenant_key else None
+
     def require_due_reminder(
         self, task_key: str | None, plant_key: str, reminder_type: ReminderType, *, tenant_key: str
     ) -> None:
@@ -1366,10 +1381,18 @@ class CareReminderService:
             )
         if task is None or task.tenant_key != tenant_key or task.entity_key != plant_key:
             return
-        if task.status in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS) and not _is_due(task):
+        due_date = _confirmable_from(task)
+        if due_date and task.status in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS) and not is_due_by_today(due_date):
             raise ValidationError(
                 "This reminder is not due yet. Record care you did early in the care overview.",
-                details=[{"field": "task_key", "reason": "The reminder is not due yet.", "code": "reminder_not_due"}],
+                details=[
+                    {
+                        "field": "task_key",
+                        "reason": "The reminder is not due yet.",
+                        "code": "reminder_not_due",
+                        "due_date": utc_day(due_date).isoformat(),
+                    }
+                ],
             )
 
     def confirmed_since(self, plant_key: str, reminder_type: ReminderType, since: datetime, *, tenant_key: str) -> bool:
@@ -2434,7 +2457,7 @@ class CareReminderService:
         plant = self._owned_plant(task.entity_key, tenant_key)
         if plant is None or plant.removed_on is not None:
             return DueAnnouncement.UNCHANGED
-        return notifications.announce_due_care_notification(
+        outcome = notifications.announce_due_care_notification(
             tenant_key=tenant_key,
             plant_key=task.entity_key,
             plant_label=plant.plant_name or plant.instance_id or task.entity_key,
@@ -2443,7 +2466,17 @@ class CareReminderService:
             task_key=listed.key,
             assignee_user_key=task.assigned_to_user_key or "",
             is_active_member=is_active_member,
+            reopened_at=task.reopened_at,
         )
+        if outcome is DueAnnouncement.WRITTEN:
+            # Completed while the row was being written: the completion closed the row before it was opened here.
+            # Whoever completes it from now on finds the row open and closes it.
+            current = self._task_repo.get_task_by_key(listed.key)
+            if current is None:
+                notifications.on_task_deleted(task)
+            elif current.status not in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS):
+                notifications.on_task_completed(current)
+        return outcome
 
     def _next_watering_due_date(
         self,

@@ -246,6 +246,15 @@ export function getOwningRunKey(error: unknown): string | null {
   return error.details.find((d) => d.run_key)?.run_key ?? null;
 }
 
+/**
+ * The day (`YYYY-MM-DD`) from which a care reminder can be confirmed through its notification, or `null` when the
+ * error is not that refusal (422 `reminder_not_due`, REQ-030 §7).
+ */
+export function getReminderDueDate(error: unknown): string | null {
+  if (!isApiError(error)) return null;
+  return error.details.find((d) => d.code === 'reminder_not_due')?.due_date ?? null;
+}
+
 /** Backend error code of a throttled step-up confirmation (429, #1816). */
 const STEP_UP_LOCKED = 'STEP_UP_LOCKED';
 

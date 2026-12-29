@@ -25,7 +25,7 @@ import {
 } from '@/api/endpoints/notifications';
 import ErrorDisplay from '@/components/common/ErrorDisplay';
 import { belowAppBar } from '@/components/layout/appBarOffset';
-import { errorKey } from '@/api/errors';
+import { errorKey, getReminderDueDate } from '@/api/errors';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
 import { captureHandledError } from '@/observability/errorTracking';
 import { useNotification } from '@/hooks/useNotification';
@@ -244,17 +244,25 @@ export default function NotificationDrawer({
       if (wasUnread && !updated.read_at) {
         onCountChange(unreadCountBeforeAction);
       }
-    } catch {
+    } catch (err) {
+      // Not due yet (its task was moved, or the notification is from an older version): trying again cannot
+      // help, so the button goes. The server offers it again on the due day.
+      const dueDate = getReminderDueDate(err);
+      const restored = dueDate ? { ...notification, actions: [] } : notification;
       // Roll back the optimistic update — including the unread badge, which
       // was decremented above — and surface the failure so the user knows the
       // "Done" tap did not actually confirm the source reminder.
       setNotifications((prev) =>
-        prev.map((n) => (n.key === notification.key ? notification : n)),
+        prev.map((n) => (n.key === notification.key ? restored : n)),
       );
       if (wasUnread) {
         onCountChange(unreadCountBeforeAction);
       }
-      notify.error(t('pages.notifications.markDoneError'));
+      if (dueDate) {
+        notify.warning(t('pages.notifications.markDoneNotDue', { date: formatDate(dueDate) }));
+      } else {
+        notify.error(t('pages.notifications.markDoneError'));
+      }
     } finally {
       setActingKeys((prev) => {
         const next = new Set(prev);

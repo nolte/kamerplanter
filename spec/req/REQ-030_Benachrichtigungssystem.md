@@ -1669,18 +1669,26 @@ Komfort, die Grenze liegt im Backend.
 - **Hoechstens einmal je Faelligkeit:** Wer die Zeile am Faelligkeitstag oder danach liest oder bearbeitet,
   bekommt sie fuer diese Faelligkeit nicht erneut ungelesen. Ein Lesen **vor** dem Faelligkeitstag zaehlt nicht.
   Eine Zeile, ueber die genau diese Aufgabe bestaetigt wurde, wird nicht geoeffnet: Sie ist der Nachweis.
+- **Wieder geoeffnete Aufgabe:** Wird eine Aufgabe nach dem Bearbeiten der Zeile wieder geoeffnet (`reopened_at` >
+  `acted_at`), kuendigt der naechste Tagesversand sie einmal neu an, und sie ist erneut bestaetigbar. Eine
+  Bestaetigung von vor dem Oeffnen zaehlt nicht mehr als Nachweis.
 - **Nicht vor der Faelligkeit bestaetigbar:** "Erledigt" steht nur an einer Zeile, deren Aufgabe faellig ist oder
   es vor einer Verschiebung durch Regen war (F-30). `POST /{key}/act` mit einer bestaetigenden Aktion fuer eine
   offene, noch nicht faellige Aufgabe antwortet mit 422 (`reminder_not_due`) und aendert nichts. Grund: Eine
   fruehe Bestaetigung schliesst die Aufgabe nicht, sie waere am Faelligkeitstag ein zweites Mal moeglich.
+  `details[].due_date` nennt den Tag; die Weboberflaeche zeigt ihn statt "bitte erneut versuchen" und nimmt den
+  Knopf von der Karte.
+- **Verschieben im Aufgaben-Editor:** Nennt die Zeile der Pflanze die verschobene Aufgabe, folgt sie sofort: neuer
+  Termin, "Erledigt" nur bei Faelligkeit. Lesezustand und Eskalationsstufe bleiben.
   Der Pflege-Endpunkt nimmt vorgezogene Pflege weiter an (201), denn er bezieht sich auf keine Aufgabe.
 - **Empfaenger:** Bestaetigt ein Mitglied im Pflege-Dashboard, geht die Zeile auf dieses Mitglied ueber. Am
   Faelligkeitstag bekommt sie ihr Empfaenger, solange er aktives Mitglied des Mandanten ist, sonst die Person, der
   die Aufgabe zugewiesen ist. Ist auch das kein aktives Mitglied, wird nichts geschrieben; das Log nennt je Lauf
-  und Mandant die Anzahl. Giessprotokoll und Aufgabenliste aendern den Empfaenger nicht.
+  und Mandant die Anzahl. Bestaetigt ein Service-Account (MCP, API-Schluessel), behaelt die Zeile ihren
+  Empfaenger; ohne Zeile entsteht keine. Giessprotokoll und Aufgabenliste aendern den Empfaenger nicht.
 - **Pflanze ohne Zeile:** Das Bestaetigen im Pflege-Dashboard legt eine bereits gelesene Zeile an, damit die
   Ankuendigung am Faelligkeitstag einen Empfaenger hat. Sie nennt keine Aufgabe und bietet keine Aktion an.
-- **Schon ueberfaellig bei der ersten Ankuendigung:** Die Zeile wird ungelesen, beginnt aber auf der
+- **Schon ueberfaellig bei der ersten Ankuendigung** (auch nach verkuerztem Intervall): Die Zeile wird ungelesen, beginnt aber auf der
   Eskalationsstufe, die ihrem Alter entspricht (Tag 2, 4, 7). Fuer die Tage davor geht keine Eskalation hinaus;
   noch ausstehende Stufen folgen nach Plan (Betreiberentscheidung 2026-12-29).
 - **Fehler:** Scheitert die Ankuendigung einer Aufgabe, wird sie gezaehlt und geloggt; die uebrigen und der

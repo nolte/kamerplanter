@@ -4227,6 +4227,7 @@
       "markAllRead": "Mark all read",
       "markDone": "Done",
       "markDoneError": "Could not save the confirmation. Please try again.",
+      "markDoneNotDue": "Not due yet, but on {{date}}. If you have already done the care, check it off in the task queue.",
       "empty": "No notifications",
       "loadMore": "Load more",
       "justNow": "Just now",

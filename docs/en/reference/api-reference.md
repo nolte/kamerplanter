@@ -650,7 +650,7 @@ POST /api/v1/t/{slug}/notifications/{key}/act?action_id=confirm&task_key={task_k
 
 The answer is the notification; `acted_action_id` names the action performed. Allowed are the actions in `actions`, always `dismiss` (close it without doing anything) and, for `care.*`, also `confirm`, `confirm_watering` and `done`. Any other action is a `422`, and so is a confirmation of a reminder without a known type (`care.reminder`). `action_id` has at most 64 characters. A confirmation needs the role `grower` or `lead` (otherwise `403`).
 
-For a care reminder, `data.task_key` names the task it belongs to. Send that value as `task_key`: after a confirmation the notification stays read and still names the finished task. When the next watering is due, it announces that one and is unread again. Only `task_key` tells a late repetition apart from it then. An open reminder that is not due yet cannot be confirmed here: the answer is `422` with the code `reminder_not_due`. Record early care with `POST /api/v1/care-reminders/plants/{plant_key}/confirm`.
+For a care reminder, `data.task_key` names the task it belongs to. Send that value as `task_key`: after a confirmation the notification stays read and still names the finished task. When the next watering is due, it announces that one and is unread again. Only `task_key` tells a late repetition apart from it then. An open reminder that is not due yet cannot be confirmed here: the answer is `422` with the code `reminder_not_due`, and `details[].due_date` names the day from which it can. Record early care with `POST /api/v1/care-reminders/plants/{plant_key}/confirm`.
 
 | Request | What holds for a repetition |
 |---------|-----------------------------|

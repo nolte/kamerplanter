@@ -407,6 +407,21 @@ class TestWhoHearsAboutTheNextWatering:
             _open_watering(db)["_key"],
         )
 
+    @pytest.mark.parametrize("has_row", [True, False], ids=["with a row", "without one"])
+    def test_a_service_account_that_does_the_care_is_no_recipient(self, db, has_row) -> None:  # noqa: ANN001
+        _join(db, "svc")
+        db.collection(col.USERS).update({"_key": "svc", "account_type": "service"})
+        db.collection(col.TASKS).insert(_care_task("k1", "p1", "Basil — watering", reminder_type="watering"))
+        if has_row:
+            db.collection(col.NOTIFICATIONS).insert(_plant_row())
+
+        _confirm_in_the_overview("svc")
+
+        assert _watered(db) == (1, 1), "the care itself is recorded"
+        assert [row["user_key"] for row in db.collection(col.NOTIFICATIONS).all()] == ([USER] if has_row else [])
+        if has_row:
+            assert _p1_row(db)["read_at"] and _p1_row(db)["acted_at"]
+
     def test_a_recipient_who_left_is_replaced_by_the_assignee(self, db) -> None:  # noqa: ANN001
         db.collection(col.TASKS).insert(
             _care_task("k1", "p1", "Basil — watering", reminder_type="watering", assigned_to_user_key="u2")
@@ -486,6 +501,53 @@ class TestAWateringThatIsNotDue:
         for _ in range(2):
             assert _act(client, "n1", "confirm", task_key).status_code == 200
         assert _watered(db) == (1, 1)
+
+    def test_the_refusal_names_the_due_day(self, client, legacy) -> None:  # noqa: ANN001
+        (detail,) = _act(client, "n1", "confirm", "k2").json()["details"]
+        assert detail["due_date"] == _day(7)[:10]
+
+    def test_a_task_moved_in_the_editor_takes_the_button_along(self, db, client) -> None:  # noqa: ANN001
+        db.collection(col.TASKS).insert(_care_task("k1", "p1", "Basil — watering", reminder_type="watering"))
+        db.collection(col.NOTIFICATIONS).insert(_plant_row())
+
+        def moved_to(day: str) -> tuple[Any, ...]:
+            answer = client.put(f"{BASE}/tasks/k1", json={"due_date": day})
+            assert answer.status_code == 200, answer.text
+            row = _p1_row(db)
+            due = datetime.fromisoformat(row["data"]["due_date"])
+            return due == datetime.fromisoformat(day), [a["action_id"] for a in row["actions"]], row["title"]
+
+        assert moved_to(_day(7)) == (True, [], "Basil")
+        assert _day(7)[:10] in _p1_row(db)["body"]
+        assert moved_to(_day(0)) == (True, ["confirm"], "Basil")
+        assert _unread(client) == ["n1"], "moving a task is no new occasion and closes nothing"
+
+    def test_moving_a_task_the_row_does_not_name_leaves_the_row_alone(self, db, client) -> None:  # noqa: ANN001
+        db.collection(col.TASKS).insert(_care_task("k1", "p1", "Basil — watering", reminder_type="watering"))
+        db.collection(col.NOTIFICATIONS).insert(_closed_long_ago())
+        before = _p1_row(db)
+
+        assert client.put(f"{BASE}/tasks/k1", json={"due_date": _day(5)}).status_code == 200
+
+        assert _p1_row(db) == before
+
+    def test_a_due_date_with_an_offset_is_due_on_its_utc_day_everywhere(self, db, client) -> None:  # noqa: ANN001
+        """Midnight of tomorrow at +02:00 is still today in UTC: announced, and then confirmable."""
+        tomorrow = (today_utc() + timedelta(days=1)).isoformat()
+        db.collection(col.TASKS).insert(
+            _care_task("k1", "p1", "Basil — watering", reminder_type="watering", due_date=f"{tomorrow}T00:00:00+02:00")
+        )
+        db.collection(col.NOTIFICATIONS).insert(_closed_long_ago())
+        care = deps.get_care_reminder_service()
+        care.announce_due_reminders(
+            [deps.get_task_repo().get_task_by_key("k1")], tenant_key=T, is_active_member=lambda *_pair: True
+        )
+        assert _unread(client) == ["n1"]
+
+        answer = _act(client, "n1", "confirm", "k1")
+
+        assert answer.status_code == 200, answer.text
+        assert db.collection(col.TASKS).get("k1")["status"] == "completed"
 
     def test_a_row_naming_no_task_is_refused_for_the_plants_next_watering(self, db, client, legacy) -> None:  # noqa: ANN001
         db.collection(col.NOTIFICATIONS).update({"_key": "n1", "data": {"task_key": None}})
@@ -580,6 +642,86 @@ class TestTheMorningAnnouncement:
         )
 
         assert _unread(client) == []
+
+    def test_a_shortened_interval_that_makes_the_watering_overdue_sends_nothing_for_the_past(self, db, client) -> None:  # noqa: ANN001
+        db.collection(col.CARE_PROFILES).update(
+            {"_key": "cp_p1", "watering_interval_days": 14, "winter_watering_multiplier": 1.0}
+        )
+        db.collection(col.CARE_CONFIRMATIONS).insert(
+            {
+                "plant_key": "p1",
+                "care_profile_key": "cp_p1",
+                "reminder_type": "watering",
+                "action": "confirmed",
+                "confirmed_at": _day(-8),
+            }
+        )
+        db.collection(col.TASKS).insert(
+            _care_task("k1", "p1", "Basil — watering", reminder_type="watering", due_date=_day(6))
+        )
+        db.collection(col.NOTIFICATIONS).insert(_closed_long_ago())
+
+        deps.get_care_reminder_service().update_profile(
+            "p1", {"watering_interval_days": 3}, tenant_key=T, user_key=USER
+        )
+
+        row = _p1_row(db)
+        assert (row["data"]["task_key"], row["data"]["due_date"][:10]) == ("k1", _day(-5)[:10]), "control: overdue"
+        assert (row.get("read_at"), row["escalation_level"]) == (None, 2)
+        assert escalate_overdue_notifications()["total_escalated"] == 0
+
+    @pytest.mark.parametrize("end", ["completed", "deleted"])
+    def test_a_task_that_ends_while_it_is_announced_leaves_no_open_row(self, db, client, monkeypatch, end) -> None:  # noqa: ANN001
+        """It ends after the announcement read it as open, before the row is written."""
+        self._due(db)
+        write = ArangoNotificationRepository.update
+
+        def end_first(repo: Any, *args: Any) -> Any:
+            monkeypatch.setattr(ArangoNotificationRepository, "update", write)
+            tasks = deps.get_task_service()
+            if end == "completed":
+                tasks.complete_task("k_p1", tenant_key=T)
+            else:
+                tasks.delete_task("k_p1", tenant_key=T)
+            return write(repo, *args)
+
+        monkeypatch.setattr(ArangoNotificationRepository, "update", end_first)
+
+        _dispatch_due_care()
+
+        task = db.collection(col.TASKS).get("k_p1")
+        assert (task["status"] if task else "deleted") == end, "control: it ended"
+        assert _p1_row(db)["data"]["task_key"] == "k_p1", "control: the announcement was written"
+        assert _unread(client) == []
+        assert _p1_row(db)["acted_at"]
+
+    @pytest.mark.parametrize(("conflicts", "failed"), [(1, 0), (2, 1)])
+    def test_an_announcement_lost_to_write_conflicts_is_counted_as_failed(
+        self,
+        db,  # noqa: ANN001
+        client,  # noqa: ANN001
+        monkeypatch,  # noqa: ANN001
+        conflicts,  # noqa: ANN001
+        failed,  # noqa: ANN001
+    ) -> None:
+        self._due(db)
+        write = ArangoNotificationRepository.update
+        attempts: list[str] = []
+
+        def conflicting(repo: Any, *args: Any) -> Any:
+            attempts.append("write")
+            if len(attempts) <= conflicts:
+                raise WriteConflictError("notifications")
+            return write(repo, *args)
+
+        monkeypatch.setattr(ArangoNotificationRepository, "update", conflicting)
+
+        with capture_logs() as logs:
+            _dispatch_due_care()
+
+        counted = [log["failed"] for log in logs if log["event"] == "care_due_announcements_incomplete"]
+        assert (counted, len(attempts)) == ([failed] if failed else [], 2)
+        assert _unread(client) == ([] if failed else ["n_p1"])
 
     @pytest.fixture
     def one_plant_fails(self, db, monkeypatch):  # noqa: ANN001, ANN201
@@ -711,11 +853,11 @@ class TestARepeatedConfirmation:
         claim = ArangoNotificationRepository.claim_care_confirmation
         waited = local()
 
-        def claim_together(self: Any, *args: Any) -> Any:
+        def claim_together(self: Any, *args: Any, **kwargs: Any) -> Any:
             if not getattr(waited, "done", False):  # a retried claim does not wait again
                 waited.done = True
                 both_have_read.wait()
-            return claim(self, *args)
+            return claim(self, *args, **kwargs)
 
         monkeypatch.setattr(ArangoNotificationRepository, "claim_care_confirmation", claim_together)
 
@@ -724,6 +866,33 @@ class TestARepeatedConfirmation:
 
         assert [answer.status_code for answer in answers] == [200, 200], [answer.text for answer in answers]
         assert _watered(db) == (1, 1)
+
+    @pytest.mark.parametrize("tapped", ["plant", "daily"])
+    def test_a_task_reopened_after_a_mistaken_tap_is_announced_and_confirmable_again(
+        self,
+        db,  # noqa: ANN001
+        client,  # noqa: ANN001
+        plant_row,  # noqa: ANN001
+        tapped,  # noqa: ANN001
+    ) -> None:
+        daily_row = next(row["_key"] for row in _dispatch(db) if row["group_key"].startswith("care:"))
+        assert _act(client, plant_row if tapped == "plant" else daily_row, "confirm", "k1").status_code == 200
+        self._age_the_confirmation(db)
+        # A plant has one open reminder of a type: while the next one is open, reopening this one is a 409.
+        db.collection(col.TASKS).delete(_open_watering(db)["_key"])
+        assert client.post(f"{BASE}/tasks/k1/reopen").status_code == 200
+
+        _dispatch_due_care()
+
+        assert plant_row in _unread(client)
+        client.post(f"{BASE}/notifications/{plant_row}/read")
+        _dispatch_due_care()
+        assert plant_row not in _unread(client), "announced once per reopening"
+
+        for _ in range(2):
+            assert _act(client, plant_row, "confirm", "k1").status_code == 200
+        assert _watered(db) == (2, 2)
+        assert db.collection(col.TASKS).get("k1")["status"] == "completed"
 
     def test_a_confirmation_that_fails_can_be_repeated(self, db, client, plant_row, monkeypatch) -> None:  # noqa: ANN001
         def refuse(*_args: Any, **_kwargs: Any) -> None:

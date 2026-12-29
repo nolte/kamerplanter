@@ -64,13 +64,14 @@ class INotificationRepository(ABC):
 
     @abstractmethod
     def claim_care_confirmation(
-        self, notification: Notification, action_id: str, claimed_at: datetime
+        self, notification: Notification, action_id: str, claimed_at: datetime, *, reopened_at: datetime | None = None
     ) -> tuple[Notification, bool] | None:
         """Stamp *notification* confirmed in ONE conditional write and say whether this call may record the care.
 
         Returns ``(row, True)`` for the one call that may record it, ``(row, False)`` when another row of the same
         recipient already confirmed the task, and ``None`` when the row is confirmed already or announces another
-        task than *notification* did when it was read.
+        task than *notification* did when it was read. A confirmation older than *reopened_at* does not count: the
+        task was reopened since.
 
         Raises:
             WriteConflictError: a concurrent claim held one of the rows; claim again.

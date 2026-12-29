@@ -47,6 +47,9 @@ class _CareStub:
     def confirmed_since(self, plant_key, reminder_type, since, *, tenant_key):
         return False
 
+    def reopened_at(self, task_key, *, tenant_key):
+        return None
+
     def require_due_reminder(self, task_key, plant_key, reminder_type, *, tenant_key):
         """Due; the refusal is measured in ``tests/integration/test_care_notification_actions_reach.py``."""
 

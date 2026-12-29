@@ -61,7 +61,7 @@ Bei Pflege-Benachrichtigungen (z. B. einer Gieß-Erinnerung) zeigt die Karte im 
 Das spart dir den Umweg über die Pflege-Übersicht: Du bestätigst direkt aus der Benachrichtigung heraus, in einem Schritt.
 
 !!! tip "Fehlschlag wird automatisch rückgängig gemacht"
-    Schlägt die Bestätigung fehl (z. B. wegen eines Verbindungsproblems), macht Kamerplanter die Markierung automatisch rückgängig und zeigt eine Fehlermeldung — die Schaltfläche **Erledigt** bleibt dann sichtbar, sodass du es erneut versuchen kannst.
+    Schlägt die Bestätigung fehl (z. B. wegen eines Verbindungsproblems), macht Kamerplanter die Markierung automatisch rückgängig und zeigt eine Fehlermeldung — die Schaltfläche **Erledigt** bleibt dann sichtbar, sodass du es erneut versuchen kannst. Ist die Pflege noch nicht fällig, nennt die Meldung stattdessen das Datum, und die Schaltfläche verschwindet bis dahin.
 
 Reine Aufgaben-Fällig- oder Zuweisungs-Benachrichtigungen ohne Pflegebezug zeigen die Schaltfläche **Erledigt** aktuell nicht; du bestätigst sie weiterhin über die Aufgabenliste.
 
