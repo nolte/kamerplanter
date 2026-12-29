@@ -1641,7 +1641,9 @@ class PlantingRunService:
             return {**result, "transitioned_at": (as_utc(previous_started_at) or now).isoformat()}
 
         # The run first: when it was written since, its history must stay as it is.
-        self._repo.enter_phase(run_key, target_phase_key, now, revision=revision)
+        run.current_phase_key = target_phase_key
+        run.current_phase_started_at = now
+        self._repo.enter_phase(run_key, run, revision=revision)
         closed = [
             ClosedPhaseEntry(history_key=entry.key or "", transition_reason=entry.transition_reason)
             for entry in open_entries

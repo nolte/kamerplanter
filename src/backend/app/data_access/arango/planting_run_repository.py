@@ -171,8 +171,9 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
             raise NotFoundError("PlantingRun", key)
         return str(doc["_rev"])
 
-    def enter_phase(self, key: PlantingRunKey, phase_key: str, started_at: datetime, *, revision: str) -> None:
-        position = {"current_phase_key": phase_key, "current_phase_started_at": started_at.isoformat()}
+    def enter_phase(self, key: PlantingRunKey, run: PlantingRun, *, revision: str) -> None:
+        stored = self._to_doc(run, exclude_none=False)
+        position = {name: stored[name] for name in ("current_phase_key", "current_phase_started_at")}
         try:
             self.collection.update(
                 {"_key": key, "_rev": revision, **position, "updated_at": self._now()}, check_rev=True
