@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -207,6 +207,19 @@ class ArangoPhaseSequenceRepository(IPhaseSequenceRepository, BaseArangoReposito
             "overrides": self._override_data(overrides),
         }
         return next(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)), None) is not None
+
+    def clear_entry_overrides_except(self, scientific_names: Collection[str]) -> int:
+        query = f"""
+        FOR e IN {col.HAS_PHASE_SEQUENCE}
+          FILTER e.entry_overrides != null AND e.entry_overrides != {{}} AND e.bound_by != @manual
+          LET species = DOCUMENT(e._from)
+          FILTER species != null AND (species.tenant_key == null OR species.tenant_key == "")
+          FILTER species.scientific_name NOT IN @names
+          UPDATE e WITH {{ entry_overrides: null }} IN {col.HAS_PHASE_SEQUENCE} OPTIONS {{ keepNull: false }}
+          RETURN 1
+        """
+        bind_vars: dict[str, Any] = {"manual": BOUND_BY_MANUAL, "names": sorted(scientific_names)}
+        return len(list(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))))
 
     def get_species_for_sequence(self, seq_key: str, *, tenant_key: str) -> list[dict]:
         """Species linked to a PhaseSequence via HAS_PHASE_SEQUENCE, visible to ``tenant_key`` (#2102).

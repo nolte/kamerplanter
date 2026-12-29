@@ -55,27 +55,39 @@ For every phase, a sequence defines whether it is **recurring** (perennial plant
 
 ### A Species' Own Times {#eigene-zeiten-einer-art}
 
-Several species share one sequence but do not need the same time. Radishes are ready after four weeks, Florence fennel only after twelve. For such species Kamerplanter ships their own phase durations and, for some, also states from when harvest is allowed. Progress, next phase date, automatic phase change and the harvest hint in the garden plan follow them.
+Several species share one sequence but do not need the same time. Radishes are ready after four weeks, Florence fennel only after twelve. For such species Kamerplanter ships their own phase durations and, for some, also states from when harvest is allowed. Progress, next phase date and the harvest hint in the garden plan follow them.
 
-| Species | Harvest from (days after sowing) | Harvest window |
-|---------|----------------------------------|----------------|
-| Radish | 28 | 7 days, after that they turn pithy |
-| Rocket | 28 | 30 days |
-| Spinach | 35 | 30 days |
-| Florence fennel | 84 | 21 days |
-| Kohlrabi | 49 | 35 days |
-| Beetroot | 55 | 70 days |
-| Carrot | 70 | 55 days |
-| Cabbage | 105 | 42 days |
-| Onion (from seed) | 120, when the leaves fall over | during dormancy |
-| Celery | 155 | 24 days |
-| Celeriac | 190 | 12 days |
+| Species | Harvest from (days after sowing) | Harvest phase ends by plan (day) | Phase you change to for it |
+|---------|----------------------------------|----------------------------------|----------------------------|
+| Radish | 28 | 35 | **Ripening** |
+| Rocket | 28 | 58 | **Ripening** |
+| Spinach | 35 | 65 | **Ripening** |
+| Florence fennel | 84 | 105 | **Ripening** |
+| Onion (from seed) | 120 | 210 | **Dormancy** |
+| Kohlrabi | 49 | 84 | **Vegetative** |
+| Beetroot | 55 | 125 | **Vegetative** |
+| Carrot | 70 | 125 | **Vegetative** |
+| Cabbage | 105 | 147 | **Vegetative** |
+| Celery | 155 | 179 | **Vegetative** |
+| Celeriac | 190 | 202 | **Vegetative** |
 
-For kohlrabi, beetroot, carrot, cabbage, celery and celeriac, harvest starts in the middle of the **Vegetative** phase. The phase list of the species then says, for example, "Harvest from day 14 of the phase"; the harvest hint in the garden plan appears from that day. It ends when the plant changes to dormancy. You can still leave a root or a head in the bed for longer.
+!!! warning "You make the phase change yourself"
+    When the duration of a phase is over, Kamerplanter does **not** change the phase by itself. Progress is then at 100 % and the next phase date has been reached. The days in the table hold if you change every phase on its date; if you change later, the harvest hint moves with it.
 
-The days are averages; variety, weather and season shift them. You find the times of a species on its master data page in the lifecycle section. The sequence itself still shows the shared values. A species' own times cannot be changed in the interface.
+    - **Radish, rocket, spinach, Florence fennel:** the harvest hint appears only when you set the plant to **Ripening**.
+    - **Onion:** it appears only when you set the plant to **Dormancy**. Do that as soon as the leaves fall over.
+    - **Kohlrabi, beetroot, carrot, cabbage, celery and celeriac:** it appears by itself in the middle of the **Vegetative** phase. It does not end by itself, only when you change the phase or remove the plant. So watch for woody bulbs and splitting heads yourself.
 
-The **expected harvest date** on the plant detail page and the phase bar in the calendar still use the species' older growth phases. They can therefore name a different date than the garden plan ([issue #3433](https://github.com/nolte/kamerplanter/issues/3433)).
+For the species whose harvest starts in the middle of the phase, the phase list of the species says, for example, "Harvest from day 14 of the phase". The days are averages; variety, weather and season shift them. You find the times of a species on its master data page in the lifecycle section. The sequence itself still shows the shared values. A species' own times cannot be changed in the interface.
+
+!!! note "Views with other times"
+    These views still use the species' older growth phases and can show other durations or dates than the garden plan ([issue #3433](https://github.com/nolte/kamerplanter/issues/3433)):
+
+    - the **Estimated Harvest** value and the **Typical Duration** value on the plant detail page,
+    - the phase bar and the watering preview in the calendar,
+    - the phase table on the cultivar page.
+
+    An **activity plan** that has already been generated keeps the old durations as well. It is not recalculated.
 
 <!-- Source: spec/analysis/agrobiology-harvest-windows-research-3402.md; src/backend/app/migrations/seed_data/species.yaml (phase_entry_overrides) -->
 

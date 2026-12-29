@@ -1507,21 +1507,22 @@ Mehrere Arten teilen sich eine Vorlage. Wo eine Art andere Zeiten hat, trägt ih
 - Alle Werte sind optional; ein fehlender Wert heißt „wie die Vorlage“. `duration_days` ist größer als 0.
 - `harvest_from_day` (N ≥ 1): Die Ernte öffnet erst, wenn die Pflanze N Tage in der Phase steht. Gezählt wird wie die
   Tage in der Phase überall: Der Tag des Phasenbeginns ist Tag 0. Ohne Wert öffnet sie mit dem Phasenbeginn. Der Wert
-  setzt eine Phase voraus, die für diese Art Ernte erlaubt; sonst wird er abgelehnt. In den Stammdaten liegt er unter
-  der wirksamen Dauer der Phase, weil die Pflanze sie sonst vor dem Erntebeginn automatisch verlässt.
+  setzt eine Phase voraus, die für diese Art Ernte erlaubt; sonst wird er abgelehnt. Er liegt
+  unter der wirksamen Dauer der Phase, weil sonst die nächste Phase fällig wäre, bevor die Ernte öffnet.
 - Eine Phase, die die gebundene Sequenz nicht hat, wird abgelehnt. Eine Phase außerhalb des linearen Pfads (E6) lässt
   auch per Abweichung keine Ernte zu.
 - Die **wirksame Phase** der Art = Vorlagen-Eintrag mit überlagerter Abweichung. Diese Regel hat genau einen Ort
   (`app/domain/engines/phase_entry_overrides.py`); Erntereife, Erntehinweis, Fortschritt, nächster Phasentermin,
-  automatischer Wechsel, Durchlauf-Zeitleiste und Aktivitätenplan lesen die wirksame Phase.
+  zeitbasierte Prüfung, Durchlauf-Zeitleiste und Aktivitätenplan lesen die wirksame Phase.
 - Die Vorlage selbst bleibt unverändert, ebenso jede Art ohne Abweichung.
 - Wird die Art an eine **andere** Sequenz gebunden, entfallen die Abweichungen: Sie gelten für die Einträge der alten.
 - Die Abweichungen der Katalogarten stehen in `species.yaml` (`phase_entry_overrides`) und werden bei jedem Start auf
   die Bindung geschrieben — nur bei globalen Arten, nur solange die Art an der genannten Sequenz hängt, nie auf eine
-  als `manual` markierte Bindung. Es gibt keine Bearbeitung in der Oberfläche; die Schnittstelle zeigt sie nur an.
+  als `manual` markierte Bindung. Steht eine Katalogart dort nicht mehr, entfallen ihre
+  Abweichungen beim nächsten Start. Es gibt keine Bearbeitung in der Oberfläche; die Schnittstelle zeigt sie nur an.
 - Eine geänderte Dauer versetzt keine Pflanze in eine andere Phase. Fortschritt, nächster Phasentermin und Erntereife
   rechnen ab dem nächsten Lesen mit dem neuen Wert; ist die neue Dauer in der laufenden Phase schon verstrichen, fällt
-  der nächste automatische Wechsel entsprechend früher an.
+  die nächste Phase entsprechend früher als fällig an.
 
 Abweichungen gibt es für Radieschen, Rucola, Spinat, Knollenfenchel (Erntebeginn und Dauern), Speisezwiebel (Ernte ab
 Einzug des Laubs: `dormancy` mit `allows_harvest: true`, weil die Zwiebel eine echte Knollenruhe hat), Stangen- und
@@ -1540,9 +1541,18 @@ ersten Jahres; geerntet wird aber erst, wenn Rübe, Knolle, Stiel oder Kopf ausg
 | Stangensellerie | 18 + 56 | 81 | 155 | 179 |
 | Knollensellerie | 21 + 56 | 113 | 190 | 202 |
 
-Mit dem Ende der Phase wechselt die Pflanze automatisch nach `dormancy`, und der Erntehinweis endet. `dormancy` erlaubt
-bei diesen Arten bewusst keine Ernte: Sie haben keine echte Ruhe (`dormancy_required: false`), und die Pflege stellt dort
-auf Winterruhe um.
+`dormancy` erlaubt bei diesen Arten bewusst keine Ernte: Sie haben keine echte Ruhe (`dormancy_required: false`), und
+die Pflege stellt dort auf Winterruhe um.
+
+**Kein automatischer Wechsel:** Mit dem Ende einer Dauer ist die nächste Phase nur **fällig** (Fortschritt 100 %,
+Phasentermin erreicht). Den Wechsel macht der Nutzer; die zeitbasierte Prüfung (`check_auto_transitions`) ist
+implementiert, wird aber nicht gestartet. Daraus folgt:
+
+- Alle Tage ab Aussaat gelten, wenn jede Phase an ihrem Termin gewechselt wird.
+- Radieschen, Rucola, Spinat, Knollenfenchel (`ripening`) und Speisezwiebel (`dormancy`) werden erst erntereif, wenn der
+  Nutzer die Pflanze in diese Phase setzt.
+- Bei den sechs Zweijährigen öffnet die Ernte innerhalb der laufenden Phase ohne weiteres Zutun. Der Erntehinweis endet
+  aber erst mit dem Phasenwechsel oder dem Entfernen der Pflanze.
 
 <!-- Spec-Audit 2026-07-02 D4: Maturity-gated Phasenverzweigung (Juvenil-Skip) -->
 **Reifegrad-abhängige Phasenverzweigung (Juvenil-Skip):**

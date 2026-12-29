@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 
 from app.domain.models.phase_sequence import (
     PhaseDefinition,
@@ -65,6 +65,13 @@ class IPhaseSequenceRepository(ABC):
 
         No write when the species is bound elsewhere or by hand. The caller validates the overrides
         (:func:`~app.domain.engines.phase_entry_overrides.validate_entry_overrides`).
+        """
+
+    @abstractmethod
+    def clear_entry_overrides_except(self, scientific_names: Collection[str]) -> int:
+        """Take the overrides off every catalogue species not named; how many bindings lost theirs.
+
+        Bindings made by hand and a tenant's own species are left alone.
         """
 
     @abstractmethod

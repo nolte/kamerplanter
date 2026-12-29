@@ -42,7 +42,7 @@ in dieser Phase und steht deshalb als `harvest_from_day` an der Bindung (Betreib
 Gewählt ist die Mitte des belegten Bereichs für den Erntebeginn. Rechnung: `harvest_from_day` = gewählter Tag ab Aussaat
 − wirksame Dauer der Keimung − wirksame Dauer der Jungpflanze.
 
-| Art | Erntebeginn belegt | Mitte | Rechnung | `harvest_from_day` | Vegetative Phase | Erntefenster |
+| Art | Erntebeginn belegt | Mitte | Rechnung | `harvest_from_day` | Vegetative Phase | Erntefenster laut Plan |
 |-----|--------------------|-------|----------|--------------------|------------------|--------------|
 | Kohlrabi | Tag 42–56 | 49 | 49 − 14 − 21 | 14 | 49 Tage | Tag 49–84 |
 | Rote Bete | Tag 50–60 | 55 | 55 − 14 − 21 | 20 | 90 Tage | Tag 55–125 |
@@ -51,11 +51,14 @@ Gewählt ist die Mitte des belegten Bereichs für den Erntebeginn. Rechnung: `ha
 | Stangensellerie | Tag 150–160 | 155 | 155 − 18 − 56 | 81 | 105 Tage | Tag 155–179 |
 | Knollensellerie | Tag 180–200 | 190 | 190 − 21 − 56 | 113 | 125 Tage | Tag 190–202 |
 
-**Ende des Fensters:** Mit dem Ende von `vegetative` wechselt die Pflanze automatisch nach `dormancy`; der Erntehinweis
-endet. Für Kohlrabi passt das: Tag 42–56 ist die Spanne, in der die Ernte **beginnt**, nicht ihr Ende. Tag 84 entspricht
-der vollen Größe nach zwölf Wochen [R6] und den Lagersorten [J7]; größere Knollen verholzen [U5]. Bei Knollensellerie
-bleiben zwölf Tage, passend zur Erntephase des Steckbriefs (1–14 Tage). Wer Knollensellerie, Kopfkohl, Möhre oder Rote
-Bete länger im Beet lässt, bekommt danach keinen Erntehinweis mehr.
+**Ende des Fensters:** Mit dem Ende der vegetativen Dauer ist die nächste Phase (`dormancy`) fällig. Die Anwendung
+wechselt nicht von selbst; der Erntehinweis bleibt, bis der Nutzer die Phase wechselt oder die Pflanze entfernt. Für
+Kohlrabi passt der geplante Termin: Tag 42–56 ist die Spanne, in der die Ernte **beginnt**, nicht ihr Ende. Tag 84
+entspricht der vollen Größe nach zwölf Wochen [R6] und den Lagersorten [J7]; größere Knollen verholzen [U5]. Bei
+Knollensellerie sind zwölf Tage geplant, passend zur Erntephase des Steckbriefs (1–14 Tage).
+
+Alle Tage ab Aussaat, auch in §1, gelten für einen Nutzer, der jede Phase an ihrem Termin wechselt. Radieschen, Rucola,
+Spinat, Knollenfenchel und Speisezwiebel werden erst erntereif, wenn er die Erntephase setzt.
 
 `dormancy` als Erntephase — die Lösung für die Zwiebel — scheidet hier aus: Die Steckbriefe dieser sechs Arten nennen
 `dormancy_required: false`, und die Phase stellt Pflege und Gießabstand auf Winterruhe um. Für die Zwiebel nennt der

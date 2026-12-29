@@ -129,9 +129,9 @@ class PhaseSequenceService:
                         "typical_duration_days": duration,
                         "illustration": defn.illustration,
                     }
-                elif override is not None and existing["typical_duration_days"] == default_days:
-                    # Same species reached again via another sequence that DOES declare a
-                    # species-specific override — prefer it over the definition default.
+                elif own_days is not None and existing["typical_duration_days"] == default_days:
+                    # Same species reached again via another sequence that DOES state a duration of its
+                    # own (binding or entry) — prefer it over the definition default.
                     existing["typical_duration_days"] = duration
         return list(result.values())
 

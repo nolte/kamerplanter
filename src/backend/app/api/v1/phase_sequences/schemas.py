@@ -56,8 +56,8 @@ class PhaseDefinitionResponse(BaseModel):
 class PhaseDefinitionSpeciesResponse(BaseModel):
     """A species that traverses a phase definition, with the phase's typical duration (FIX-01 List 2).
 
-    ``typical_duration_days`` is the species-specific ``PhaseSequenceEntry`` override for
-    this definition when set, otherwise the ``PhaseDefinition`` default. ``illustration``
+    ``typical_duration_days`` is the duration the species' own binding states (#3402), otherwise the
+    ``PhaseSequenceEntry`` override of its sequence, otherwise the ``PhaseDefinition`` default. ``illustration``
     mirrors the phase definition's illustration (there is no per-species illustration in
     the model yet — A3, nice-to-have; the UX pass decides final presentation).
     """

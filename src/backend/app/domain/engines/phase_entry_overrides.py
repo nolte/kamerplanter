@@ -18,7 +18,7 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING, NamedTuple
 
 from app.common.exceptions import ValidationError
-from app.domain.models.phase_sequence import PhaseEntryOverride, PhaseSequence, PhaseSequenceEntry
+from app.domain.models.phase_sequence import PhaseDefinition, PhaseEntryOverride, PhaseSequence, PhaseSequenceEntry
 
 if TYPE_CHECKING:
     from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
@@ -78,21 +78,29 @@ def entries_of_species(repo: IPhaseSequenceRepository, sequence: PhaseSequence) 
 
 
 def validate_entry_overrides(
-    overrides: Mapping[str, PhaseEntryOverride], phases: Iterable[tuple[str, PhaseSequenceEntry]]
+    overrides: Mapping[str, PhaseEntryOverride], phases: Iterable[tuple[PhaseDefinition, PhaseSequenceEntry]]
 ) -> None:
-    """Refuse overrides that do not fit the sequence; ``phases`` are its entries with their phase names.
+    """Refuse overrides that do not fit the sequence; ``phases`` are its entries with their phase definitions.
 
     An unknown phase name would be stored and never apply. An entry off the linear path permits no harvest (REQ-003
-    E6), so no override may grant one there. A harvest start needs an entry that permits harvest for the species.
+    E6), so no override may grant one there. A harvest start needs an entry that permits harvest for the species, and
+    lies before the end of the phase: later the next phase is due before the harvest has opened.
     """
-    by_name = dict(phases)
+    by_name = {definition.name: (definition, entry) for definition, entry in phases}
     unknown = sorted(set(overrides) - set(by_name))
     if unknown:
         raise ValidationError(f"The phase sequence has no phase {', '.join(repr(name) for name in unknown)}.")
     for name, override in overrides.items():
-        if override.allows_harvest and by_name[name].is_off_path:
+        definition, entry = by_name[name]
+        if override.allows_harvest and entry.is_off_path:
             raise ValidationError(f"The phase '{name}' is outside the linear path and allows no harvest (REQ-003 E6).")
         if override.harvest_from_day is None:
             continue
-        if not effective_entry_values(None, by_name[name].allows_harvest, override).allows_harvest:
+        own = effective_entry_values(entry.override_duration_days, entry.allows_harvest, override)
+        if not own.allows_harvest:
             raise ValidationError(f"The phase '{name}' allows no harvest, so harvest_from_day does not apply.")
+        days = own.duration_days or definition.typical_duration_days
+        if override.harvest_from_day >= days:
+            raise ValidationError(
+                f"harvest_from_day {override.harvest_from_day} of the phase '{name}' is not below its {days} days."
+            )

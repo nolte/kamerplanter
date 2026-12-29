@@ -121,7 +121,7 @@ def test_an_existing_installation_gets_them_on_the_next_start(db: Any) -> None:
     old = _state(db).phase_progress
     assert old is not None and old.typical_d == 30
 
-    assert run_seed_phase_entry_overrides() == {"updated": 11, "unchanged": 0, "skipped": 0}
+    assert run_seed_phase_entry_overrides() == {"updated": 11, "unchanged": 0, "skipped": 0, "cleared": 0}
 
     assert _edges(db) == before
     # The plant did not move; its progress and next phase date follow the new duration.
@@ -129,7 +129,7 @@ def test_an_existing_installation_gets_them_on_the_next_start(db: Any) -> None:
     new = _state(db).phase_progress
     assert new is not None
     assert (new.typical_d, new.fraction) == (15, 1.0)
-    assert run_seed_phase_entry_overrides() == {"updated": 0, "unchanged": 11, "skipped": 0}
+    assert run_seed_phase_entry_overrides() == {"updated": 0, "unchanged": 11, "skipped": 0, "cleared": 0}
 
 
 def test_an_administrators_binding_is_not_touched(db: Any) -> None:
@@ -147,7 +147,7 @@ def test_an_administrators_binding_is_not_touched(db: Any) -> None:
         )
         counts = run_seed_phase_entry_overrides()
         after = _edges(db)
-        assert counts == {"updated": 0, "unchanged": 10, "skipped": 1}
+        assert counts == {"updated": 0, "unchanged": 10, "skipped": 1, "cleared": 0}
         assert not after["Raphanus sativus"]["o"]  # bound elsewhere: the old overrides are gone, none are written
         assert not after["Eruca vesicaria"]["o"]
     finally:
@@ -161,6 +161,42 @@ def test_binding_to_the_same_sequence_again_keeps_the_overrides(db: Any) -> None
     before = _edges(db)["Raphanus sativus"]
     repo.set_species_sequence(radish, before["to"].split("/")[1])
     assert _edges(db)["Raphanus sativus"]["o"] == before["o"]
+
+
+def test_a_species_no_longer_listed_gets_the_shared_values_again(db: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = ArangoPhaseSequenceRepository(db)
+    stated = _load_overrides()
+    dropped = ("Raphanus sativus", "Eruca vesicaria", "Daucus carota")
+    radish, rocket, carrot = (_species_key(db, name) for name in dropped)
+    before = _edges(db)
+    monkeypatch.setattr(
+        "app.migrations.seed_phase_entry_overrides._load_overrides",
+        lambda: {name: value for name, value in stated.items() if name not in dropped},
+    )
+    try:
+        # Rocket is bound by hand, carrot belongs to a tenant: neither is the seed's to clear.
+        db.aql.execute(
+            "FOR e IN has_phase_sequence FILTER e._from == @s UPDATE e WITH {bound_by: 'manual'} IN has_phase_sequence",
+            bind_vars={"s": f"species/{rocket}"},
+        )
+        db.collection(col.SPECIES).update({"_key": carrot, "tenant_key": TENANT})
+        assert run_seed_phase_entry_overrides() == {"updated": 0, "unchanged": 8, "skipped": 0, "cleared": 1}
+        after = _edges(db)
+        assert after["Raphanus sativus"]["o"] is None
+        assert after["Raphanus sativus"]["to"] == before["Raphanus sativus"]["to"]
+        assert {n: r for n, r in after.items() if n not in dropped} == {
+            n: r for n, r in before.items() if n not in dropped
+        }
+        assert after["Eruca vesicaria"]["o"] == before["Eruca vesicaria"]["o"]
+        assert after["Daucus carota"]["o"] == before["Daucus carota"]["o"]
+        assert run_seed_phase_entry_overrides() == {"updated": 0, "unchanged": 8, "skipped": 0, "cleared": 0}
+        _stand(db, "Raphanus sativus", "vegetative", 5)
+        progress = _state(db).phase_progress
+        assert progress is not None and progress.typical_d == 30
+    finally:
+        db.collection(col.SPECIES).update({"_key": carrot, "tenant_key": ""})
+        repo.set_species_sequence(rocket, before["Eruca vesicaria"]["to"].split("/")[1], bound_by="seed")
+    assert repo.get_sequence_by_species(radish) is not None
 
 
 def test_an_override_no_longer_stated_is_taken_back(db: Any) -> None:

@@ -14,13 +14,16 @@ from app.domain.engines.phase_entry_overrides import (
     harvest_opens_on,
     validate_entry_overrides,
 )
-from app.domain.models.phase_sequence import PhaseEntryOverride, PhaseSequence, PhaseSequenceEntry
+from app.domain.models.phase_sequence import PhaseDefinition, PhaseEntryOverride, PhaseSequence, PhaseSequenceEntry
 from tests.support.premature_bolting import SeededSequenceRepo, seeded_sequences
 
 
 @pytest.fixture
 def repo() -> SeededSequenceRepo:
     return seeded_sequences()
+
+
+VEGETATIVE = PhaseDefinition(name="vegetative", typical_duration_days=30)
 
 
 def _bound(repo: SeededSequenceRepo, name: str, overrides: dict[str, PhaseEntryOverride]) -> PhaseSequence:
@@ -64,14 +67,14 @@ def test_without_overrides_the_entries_are_the_templates(repo: SeededSequenceRep
 
 
 def test_an_unknown_phase_is_refused() -> None:
-    phases = [("vegetative", PhaseSequenceEntry())]
+    phases = [(VEGETATIVE, PhaseSequenceEntry())]
     validate_entry_overrides({"vegetative": PhaseEntryOverride(duration_days=5)}, phases)
     with pytest.raises(ValidationError, match="ripening"):
         validate_entry_overrides({"ripening": PhaseEntryOverride(duration_days=5)}, phases)
 
 
 def test_no_harvest_off_the_linear_path() -> None:
-    phases = [("bolting", PhaseSequenceEntry(is_off_path=True, is_terminal=True))]
+    phases = [(PhaseDefinition(name="bolting"), PhaseSequenceEntry(is_off_path=True, is_terminal=True))]
     validate_entry_overrides({"bolting": PhaseEntryOverride(duration_days=5)}, phases)
     with pytest.raises(ValidationError, match="bolting"):
         validate_entry_overrides({"bolting": PhaseEntryOverride(allows_harvest=True)}, phases)
@@ -91,14 +94,27 @@ def test_the_day_harvest_opens(allows: bool, from_day: int | None, opens: date |
 
 def test_a_harvest_start_needs_a_phase_with_harvest() -> None:
     start = {"vegetative": PhaseEntryOverride(harvest_from_day=14)}
-    validate_entry_overrides(start, [("vegetative", PhaseSequenceEntry(allows_harvest=True))])
+    validate_entry_overrides(start, [(VEGETATIVE, PhaseSequenceEntry(allows_harvest=True))])
     with pytest.raises(ValidationError, match="harvest_from_day"):
-        validate_entry_overrides(start, [("vegetative", PhaseSequenceEntry())])
+        validate_entry_overrides(start, [(VEGETATIVE, PhaseSequenceEntry())])
     # The override may grant the harvest itself.
     granted = {"vegetative": PhaseEntryOverride(allows_harvest=True, harvest_from_day=14)}
-    validate_entry_overrides(granted, [("vegetative", PhaseSequenceEntry())])
+    validate_entry_overrides(granted, [(VEGETATIVE, PhaseSequenceEntry())])
     with pytest.raises(PydanticValidationError):
         PhaseEntryOverride(allows_harvest=False, harvest_from_day=14)
+
+
+@pytest.mark.parametrize(
+    ("entry_days", "own_days", "last_day"),
+    [(None, None, 29), (20, None, 19), (20, 10, 9)],  # the definition's, the entry's, the species' own duration
+)
+def test_harvest_opens_before_the_phase_ends(entry_days: int | None, own_days: int | None, last_day: int) -> None:
+    phases = [(VEGETATIVE, PhaseSequenceEntry(allows_harvest=True, override_duration_days=entry_days))]
+    fits = PhaseEntryOverride(duration_days=own_days, harvest_from_day=last_day)
+    validate_entry_overrides({"vegetative": fits}, phases)
+    late = PhaseEntryOverride(duration_days=own_days, harvest_from_day=last_day + 1)
+    with pytest.raises(ValidationError, match="not below"):
+        validate_entry_overrides({"vegetative": late}, phases)
 
 
 @pytest.mark.parametrize("days", [0, -1])
