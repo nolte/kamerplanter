@@ -40,6 +40,8 @@ class RunHistoryState(BaseModel):
     status: PlantingRunStatus
     current_phase_key: str | None = None
     entries: list[PhaseHistory] = Field(default_factory=list)
+    #: False when a legacy entry of the history cannot be read; ``entries`` is empty then.
+    readable: bool = True
 
 
 class MovedPlantState(BaseModel):
@@ -57,9 +59,13 @@ class StartedTaskState(BaseModel):
     task_key: str
     status: str
     due_date: datetime | None = None
+    #: The tenant's task on the plant it was recorded for.
+    owned: bool = True
 
 
 class RunMembersState(BaseModel):
+    #: False when a legacy history entry of a moved plant cannot be read.
+    readable: bool = True
     plants: list[MovedPlantState] = Field(default_factory=list)
     #: Attached plants the transition did not move, whose phase changed after it.
     changed_plant_keys: list[str] = Field(default_factory=list)
@@ -73,6 +79,8 @@ class RunPhaseUndoPlan(BaseModel):
 
     entry: PhaseHistory
     record: RunTransitionRecord
+    #: The started tasks that still exist and wait again; one deleted since stays deleted.
+    returning_task_keys: list[str] = Field(default_factory=list)
 
 
 class RunPhaseUndoOutcome(BaseModel):

@@ -1605,7 +1605,13 @@ class PlantingRunService:
         its old phase, and repeating the request moves the plants that are left. They and the run then begin the phase
         at the instant of the repeated request; the plants moved before keep the instant of the failed one. Only a
         request that succeeds the first time gives the run and all its plants the same instant.
+
+        A request for the phase the run already stands on changes nothing when no plant is left to move: a new entry
+        would hide the change that can be undone (§4.3b). The run is written only if nobody wrote it since it was read
+        here; otherwise the request ends with 409, and repeating it brings the run after its plants as above.
         """
+        # Before the run itself, so that no write between the two reads goes unnoticed.
+        revision = self._repo.revision(run_key)
         run = self._owned_run(run_key, tenant_key=tenant_key)
         if run.status not in (PlantingRunStatus.ACTIVE, PlantingRunStatus.HARVESTING):
             raise InvalidRunStateError("transition", run.status.value)
@@ -1615,21 +1621,33 @@ class PlantingRunService:
         moved, skipped, recorded = self._move_plants_with_run(run_key, run, target, at=now, tenant_key=tenant_key)
         previous_phase = run.current_phase_key
         previous_started_at = run.current_phase_started_at
-        closed: list[ClosedPhaseEntry] = []
+        open_entries = (
+            [entry for entry in self._phase_repo.get_phase_history(run_key) if entry.exited_at is None]
+            if self._phase_repo and previous_phase
+            else []
+        )
+        # An earlier request may have ended between writing the run and its history; then the entry is still missing.
+        stays = previous_phase == target_phase_key and any(e.phase_key == target_phase_key for e in open_entries)
+        result = {
+            "run_key": run_key,
+            "previous_phase": previous_phase,
+            "new_phase": target_phase_key,
+            "new_phase_name": target_phase_name,
+            "transitioned_at": now.isoformat(),
+            "moved_plant_keys": [plant.plant_key for plant in moved],
+            "skipped": skipped,
+        }
+        if stays and not moved:
+            return {**result, "transitioned_at": (as_utc(previous_started_at) or now).isoformat()}
 
-        # Close open phase history on the run
-        if self._phase_repo and previous_phase:
-            closed = [
-                ClosedPhaseEntry(history_key=entry.key or "", transition_reason=entry.transition_reason)
-                for entry in self._phase_repo.get_phase_history(run_key)
-                if entry.exited_at is None
-            ]
+        # The run first: when it was written since, its history must stay as it is.
+        self._repo.enter_phase(run_key, target_phase_key, now, revision=revision)
+        closed = [
+            ClosedPhaseEntry(history_key=entry.key or "", transition_reason=entry.transition_reason)
+            for entry in open_entries
+        ]
+        if open_entries:
             self._close_open_histories(run_key, now, reason="manual")
-
-        # Update run-level phase
-        run.current_phase_key = target_phase_key
-        run.current_phase_started_at = now
-        self._repo.update(run_key, run)
 
         # Create new phase history entry on the run
         if self._phase_repo:
@@ -1646,20 +1664,12 @@ class PlantingRunService:
                     previous_phase_started_at=previous_started_at,
                     plants=moved,
                 )
-                if recorded
+                if recorded and (stays or previous_phase != target_phase_key)
                 else None,
             )
             self._phase_repo.create_phase_history(history)
 
-        return {
-            "run_key": run_key,
-            "previous_phase": previous_phase,
-            "new_phase": target_phase_key,
-            "new_phase_name": target_phase_name,
-            "transitioned_at": now.isoformat(),
-            "moved_plant_keys": [plant.plant_key for plant in moved],
-            "skipped": skipped,
-        }
+        return result
 
     def _move_plants_with_run(
         self,

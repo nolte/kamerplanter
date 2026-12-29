@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+from app.common.datetimes import ensure_aware_utc
 from app.common.enums import PlantingRunStatus
 from app.domain.models.phase import MovedPlant, RunTransitionRecord
 from app.domain.models.run_phase_undo import (
@@ -30,6 +31,8 @@ class RunPhaseUndoEngine:
         """The transition an undo would take back, judged by the run alone; the refusal if there is none."""
         if state.status not in (PlantingRunStatus.ACTIVE, PlantingRunStatus.HARVESTING):
             return RunPhaseUndoRefusal.RUN_ENDED
+        if not state.readable:
+            return RunPhaseUndoRefusal.NOT_RECORDED
         current = next((e for e in reversed(state.entries) if e.undone_at is None and e.exited_at is None), None)
         undone = [e.undone_at for e in state.entries if e.undone_at is not None]
         # The entry an undo reopened began before it. It may carry the record of an older transition, which is not
@@ -42,12 +45,16 @@ class RunPhaseUndoEngine:
             return RunPhaseUndoRefusal.NOT_RECORDED
         if now >= self.available_until(current.run_transition):
             return RunPhaseUndoRefusal.EXPIRED
-        if state.current_phase_key != current.phase_key:
+        if state.current_phase_key != current.phase_key or not self._reopens_what_it_closed(
+            state, current.run_transition
+        ):
             return RunPhaseUndoRefusal.PHASE_CHANGED
         return RunPhaseUndoPlan(entry=current, record=current.run_transition)
 
     def refusal_by_members(self, record: RunTransitionRecord, members: RunMembersState) -> RunPhaseUndoRefusal | None:
         """Why what happened to the plants since ``record`` rules the undo out, or ``None``."""
+        if not members.readable:
+            return RunPhaseUndoRefusal.NOT_RECORDED
         states = {state.plant_key: state for state in members.plants}
         for moved in record.plants:
             state = states.get(moved.plant_key)
@@ -63,13 +70,22 @@ class RunPhaseUndoEngine:
         for started in (task for moved in record.plants for task in moved.started_tasks):
             # A task deleted since is the user's decision and stays deleted.
             task = tasks.get(started.task_key)
-            if task and (task.status != "pending" or task.due_date != started.started_due_date):
+            if task and (not task.owned or task.status != "pending" or task.due_date != started.started_due_date):
                 return RunPhaseUndoRefusal.TASK_CHANGED
         return None
 
     @staticmethod
     def available_until(record: RunTransitionRecord) -> datetime:
-        return record.transitioned_at + UNDO_PERIOD
+        return (ensure_aware_utc(record.transitioned_at) or record.transitioned_at) + UNDO_PERIOD
+
+    @staticmethod
+    def _reopens_what_it_closed(state: RunHistoryState, record: RunTransitionRecord) -> bool:
+        """Whether the entries ``record`` closed are the run's own, still closed, and of the phase it goes back to."""
+        closed = {entry.key: entry.phase_key for entry in state.entries if entry.exited_at and not entry.undone_at}
+        keys = [entry.history_key for entry in record.closed_entries]
+        return all(key in closed for key in keys) and (
+            not keys or record.previous_phase_key in {closed[key] for key in keys}
+        )
 
     @staticmethod
     def _stands_where_moved(moved: MovedPlant, state: MovedPlantState) -> bool:

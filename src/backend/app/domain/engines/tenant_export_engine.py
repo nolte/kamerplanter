@@ -122,6 +122,9 @@ _OBJECT_PATH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]{0,511}$")
 #: marker, defined once in ``app.domain.models.privacy`` (PRIV-201).
 ANONYMIZED_ACCOUNT = ANONYMIZED_MARKER
 
+#: The history of a planting run hangs off ``plant_instances/<run key>``: an edge end that names no plant, but the run.
+RUN_HISTORY_OWNER = "plant_instances"
+
 type ReferenceKind = Literal[
     "internal",  # a row of the archive (mapped), else a global catalogue row when a target is a catalogue
     "global",  # a row of a global catalogue; must exist in the target database
@@ -689,6 +692,12 @@ class TenantExportEngine:
     @classmethod
     def exported_collections(cls) -> list[str]:
         return [entry.collection for entry in cls.exported_entries()]
+
+    @staticmethod
+    def run_history_owners(exported_ids: set[str]) -> set[str]:
+        """The edge ends the histories of the exported planting runs begin at (:data:`RUN_HISTORY_OWNER`)."""
+        prefix = "planting_runs/"
+        return {f"{RUN_HISTORY_OWNER}/{i.removeprefix(prefix)}" for i in exported_ids if i.startswith(prefix)}
 
     @classmethod
     def global_catalogues(cls) -> frozenset[str]:

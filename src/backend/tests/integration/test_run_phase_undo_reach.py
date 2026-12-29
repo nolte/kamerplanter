@@ -11,7 +11,7 @@ Locally it needs a database::
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -21,17 +21,27 @@ from fastapi import FastAPI, Header
 from fastapi.testclient import TestClient
 from httpx import Response
 
+from app.api.v1.care_events.tenant_router import router as care_events_router
+from app.api.v1.feeding_events.tenant_router import router as feeding_router
+from app.api.v1.harvest.tenant_router import router as harvest_router
+from app.api.v1.ipm.tenant_router import router as ipm_router
 from app.api.v1.phases.router import router as phases_router
 from app.api.v1.plant_instances.tenant_router import router as plants_router
 from app.api.v1.planting_runs.tenant_router import router as runs_router
+from app.api.v1.tasks.tenant_router import router as tasks_router
+from app.api.v1.watering_events.tenant_router import router as watering_events_router
+from app.api.v1.watering_logs.tenant_router import router as watering_logs_router
 from app.common.auth import ACTIVE_TENANT_HEADER, get_current_user
 from app.common.enums import TenantRole
 from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
 from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
+from app.domain.engines.run_phase_undo_engine import RunPhaseUndoEngine
+from app.domain.models.care_event import ANONYMIZED_MARKER, PERFORMED_BY_ANONYMISED
 from app.domain.models.membership import Membership
 from app.domain.models.user import User
+from app.domain.services.planting_run_service import PlantingRunService
 from app.migrations.framework.runner import run_pending_migrations
 from app.migrations.seeds.registry import run_seeds
 from tests.support.arango_integration import run_database_name
@@ -77,8 +87,9 @@ def db() -> Iterator[Any]:
 def client(db: Any) -> TestClient:
     app = FastAPI()
     app.include_router(phases_router, prefix="/api/v1")
-    app.include_router(plants_router, prefix="/api/v1/t/{tenant_slug}")
-    app.include_router(runs_router, prefix="/api/v1/t/{tenant_slug}")
+    recording = (care_events_router, feeding_router, harvest_router, ipm_router, tasks_router)
+    for router in (plants_router, runs_router, *recording, watering_events_router, watering_logs_router):
+        app.include_router(router, prefix="/api/v1/t/{tenant_slug}")
     app.add_exception_handler(KamerplanterError, app_error_handler)  # type: ignore[arg-type]
 
     def current_user(x_role: str = Header(default="lead")) -> User:
@@ -376,60 +387,132 @@ def _iso(delta: timedelta = timedelta()) -> str:
     return (datetime.now(UTC) + delta).isoformat()
 
 
-_RECORDS: dict[str, tuple[str, dict[str, Any], str]] = {
-    "harvest": ("harvest_batches", {"batch_id": "B-{plant}", "harvest_date": "now"}, "harvest_batch"),
-    "ripeness": ("harvest_observations", {"observed_at": "now"}, "harvest_observation"),
-    "treatment": ("treatment_applications", {"applied_at": "now"}, "treatment"),
-    "ec-check": (
-        "care_events",
-        {
-            "plant_keys": ["{plant}"],
-            "category": "ec_check",
-            "measurements": [{"parameter": "ec"}],
-            "performed_at": "now",
-        },
-        "measurement",
+def _bed(db: Any, run: Run, *, below: bool = False) -> str:
+    """A bed the run's plants stand in; with ``below``, they stand in a sub-location of it."""
+    bed, site = f"{run.key}-bed", f"{run.key}-site"
+    db.collection("sites").insert({"_key": site, "tenant_key": "t-garden", "name": site})
+    db.collection("locations").insert({"_key": bed, "site_key": site, "name": bed, "area_m2": 2.0})
+    stands_in = bed
+    if below:
+        stands_in = f"{bed}-row"
+        db.collection("locations").insert(
+            {"_key": stands_in, "site_key": site, "name": stands_in, "area_m2": 1.0, "parent_location_key": bed}
+        )
+    for plant in run.plants:
+        db.collection("plant_instances").update({"_key": plant, "location_key": stands_in, "site_key": site})
+    return bed
+
+
+def _post(run: Run, path: str, **body: Any) -> dict[str, Any]:
+    response = run.client.post(f"/api/v1/t/garden{path}", json=body)
+    assert response.status_code in (200, 201), response.text
+    return dict(response.json())
+
+
+def _care(run: Run, bed: str, **body: Any) -> dict[str, Any]:
+    return _post(run, "/care-events", location_key=bed, summary="Noted", performed_at=_iso(), **body)
+
+
+def _treatment(run: Run) -> None:
+    treatment = next(iter(run.db.collection("treatments").all()))["_key"]
+    _post(run, f"/ipm/plants/{run.plants[1]}/treatment-applications", treatment_key=treatment)
+
+
+def _harvest_task(run: Run) -> None:
+    """One completed task for both plants: its batch names no plant, only the care event does."""
+    key, bed = f"{run.key}-harvest-task-{run.db.collection('tasks').count()}", f"{run.key}-bed"
+    task = {"_key": key, "tenant_key": "t-garden", "name": "Harvest", "category": "harvest", "status": "pending"}
+    run.db.collection("tasks").insert({**task, "location_key": bed, "entity_type": "location", "entity_key": bed})
+    # The bed itself is asked for its plants; those of a sub-location are covered by "the whole bed".
+    named = [] if run.db.collection("locations").has(f"{bed}-row") else run.plants
+    before = run.db.collection("harvest_batches").count()
+    _post(run, f"/tasks/{key}/complete", plant_keys=named, quantity=250, unit="g")
+    assert run.db.collection("harvest_batches").count() == before + 1
+    assert not [b for b in run.db.collection("harvest_batches").all() if b["plant_key"] in run.plants]
+
+
+_EC = [{"parameter": "ec", "value": 1.6, "unit": "mS/cm"}]
+
+#: Every record is written by the route a user records it with; the kinds the refusal names.
+_WRITERS: dict[str, tuple[Callable[[Run], Any], list[str]]] = {
+    "harvest": (
+        lambda run: _post(run, f"/harvest/plants/{run.plants[1]}/batches", harvest_type="partial", wet_weight_g=5),
+        ["harvest_batch"],
     ),
-    "runoff": ("watering_logs", {"plant_keys": ["{plant}"], "runoff_ec": 1.4, "logged_at": "now"}, "measurement"),
-    "feeding": ("feeding_events", {"measured_ph_after": 6.1, "timestamp": "now"}, "measurement"),
+    "ripeness": (lambda run: _post(run, f"/harvest/plants/{run.plants[1]}/observations"), ["harvest_observation"]),
+    "treatment": (_treatment, ["treatment"]),
+    "feeding": (
+        lambda run: _post(
+            run, "/feeding-events", plant_key=run.plants[1], volume_applied_liters=1, measured_ph_after=6.1
+        ),
+        ["measurement"],
+    ),
+    "watering-log": (
+        lambda run: _post(run, "/watering-logs", plant_keys=[run.plants[1]], volume_liters=1, runoff_ec=1.4),
+        ["measurement"],
+    ),
+    "watering-event": (
+        lambda run: _post(run, "/watering-events", plant_keys=[run.plants[1]], volume_liters=1, runoff_ph=6.2),
+        ["measurement"],
+    ),
+    "harvest-task": (_harvest_task, ["harvest_batch"]),
+    "bed-ec-check": (
+        lambda run: _care(run, f"{run.key}-bed", category="ec_check", measurements=_EC),
+        ["measurement"],
+    ),
+    "bed-harvest": (
+        lambda run: _care(run, f"{run.key}-bed", category="harvest"),
+        ["harvest_batch"],
+    ),
+    "plant-protection": (
+        lambda run: _care(
+            run,
+            run.db.collection("plant_instances").get(run.plants[1])["location_key"],
+            category="pest_control",
+            plant_keys=[run.plants[1]],
+        ),
+        ["treatment"],
+    ),
 }
 
 
-def _record(db: Any, kind: str, plant: str, *, when: str) -> None:
-    collection, fields, _expected = _RECORDS[kind]
-
-    def fill(value: Any) -> Any:
-        if isinstance(value, list):
-            return [fill(item) for item in value]
-        return when if value == "now" else value.replace("{plant}", plant) if isinstance(value, str) else value
-
-    row = {name: fill(value) for name, value in fields.items()}
-    if "plant_keys" not in row:
-        row["plant_key"] = plant
-    db.collection(collection).insert({**row, "tenant_key": "t-garden", "created_at": when})
-
-
-@pytest.mark.parametrize("kind", sorted(_RECORDS))
-def test_records_of_the_new_phase_rule_the_undo_out(client: TestClient, db: Any, kind: str) -> None:
-    run = Run(client, db, f"undo-j-{kind}")
+@pytest.mark.parametrize("below", [False, True], ids=["in-the-bed", "in-a-sub-location"])
+@pytest.mark.parametrize("kind", sorted(_WRITERS))
+def test_records_of_the_new_phase_rule_the_undo_out(client: TestClient, db: Any, kind: str, below: bool) -> None:
+    run = Run(client, db, f"undo-j-{kind}-{below}".lower())
+    _bed(db, run, below=below)
+    write, expected = _WRITERS[kind]
     # What was recorded before the change belongs to the phase the run goes back to.
-    _record(db, kind, run.plants[0], when=_iso(timedelta(days=-2)))
+    write(run)
     run.advance()
     assert run.status()["available"] is True
-    _record(db, kind, run.plants[1], when=_iso())
-    collection = db.collection(_RECORDS[kind][0])
-    stored = collection.count()
-    assert run.refused("data_recorded")["records"] == [_RECORDS[kind][2]]
-    assert collection.count() == stored
+    write(run)
+    names = ("harvest_batches", "harvest_observations", "treatment_applications", "care_events", "feeding_events")
+    stored = {name: db.collection(name).count() for name in (*names, "watering_logs", "watering_events")}
+    assert run.refused("data_recorded")["records"] == expected
+    assert {name: db.collection(name).count() for name in stored} == stored
+
+
+def test_a_record_of_another_bed_or_a_cancelled_one_does_not_stand_in_the_way(client: TestClient, db: Any) -> None:
+    run, neighbour = Run(client, db, "undo-j2"), Run(client, db, "undo-j2-neighbour")
+    bed, other_bed = _bed(db, run), _bed(db, neighbour)
+    run.advance()
+    _care(run, other_bed, category="ec_check", measurements=_EC)
+    event = _care(run, bed, category="ec_check", measurements=_EC)
+    assert run.status()["unavailable_reason"] == "data_recorded"
+    db.collection("care_events").update({"_key": event["key"], "voided_at": datetime.now(UTC).isoformat()})
+    assert run.undo().status_code == 200
 
 
 def test_a_watering_without_a_measurement_does_not_stand_in_the_way(client: TestClient, db: Any) -> None:
     run = Run(client, db, "undo-k")
     run.advance()
-    log = {"tenant_key": "t-garden", "plant_keys": run.plants, "volume_liters": 1, "ec_before": 1.2}
-    stored = db.collection("watering_logs").insert({**log, "logged_at": _iso(), "created_at": _iso()})
+    log = _post(run, "/watering-logs", plant_keys=run.plants, volume_liters=1, ec_before=1.2)
+    key = (log.get("log") or log)["key"]
+    stored = db.collection("watering_logs").get(key)
+    _post(run, "/watering-events", plant_keys=run.plants, volume_liters=1, measured_ec=1.2)
     assert run.undo().status_code == 200
-    assert db.collection("watering_logs").get(stored["_key"])["_rev"] == stored["_rev"]
+    assert db.collection("watering_logs").get(key) == stored
 
 
 @pytest.mark.parametrize(
@@ -470,11 +553,11 @@ def test_a_repeated_request_after_a_failure_is_not_undone(client: TestClient, db
     """The repeated request does not know what the plants of the failed one were, so nothing is offered."""
     run = Run(client, db, "undo-n")
 
-    def failing(self: Any, key: str, model: Any) -> Any:
+    def failing(*_args: Any, **_kwargs: Any) -> None:
         raise RuntimeError("write lost")
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(ArangoPlantingRunRepository, "update", failing)
+        patch.setattr(ArangoPlantingRunRepository, "enter_phase", failing)
         with pytest.raises(RuntimeError, match="write lost"):
             run.advance()
     run.advance()
@@ -518,3 +601,170 @@ def test_the_calendar_does_not_read_an_undone_phase(client: TestClient, db: Any)
     rows = ArangoCalendarSourceRepository(db).list_phase_timeline_rows(tenant_key="t-garden")
     phases = {row["plant_key"]: [h["phase_name"] for h in row["phase_histories"]] for row in rows}
     assert phases[run.plants[0]] == ["vegetative"]
+
+
+# ── A snapshot that names something else than what the change wrote ──────
+
+
+def _edit_record(db: Any, run: Run, change: Callable[[dict[str, Any]], None]) -> None:
+    (entry,) = [e for e in _entries(db, run.key) if e.get("exited_at") is None]
+    record = entry["run_transition"]
+    change(record)
+    db.collection("phase_histories").update({"_key": entry["_key"], "run_transition": record})
+
+
+@pytest.mark.parametrize("owner", ["run", "plant"])
+@pytest.mark.parametrize("key", ["foreign", "missing"])
+def test_a_history_key_that_is_not_the_runs_own_is_refused(client: TestClient, db: Any, owner: str, key: str) -> None:
+    run = Run(client, db, f"undo-t-{owner}-{key}")
+    run.advance()
+    row = {"plant_instance_key": "x", "phase_key": _phase(db, "vegetative"), "entered_at": _STARTED}
+    foreign = db.collection("phase_histories").insert({**row, "exited_at": _iso(), "tenant_key": "t-other"})["_key"]
+
+    def change(record: dict[str, Any]) -> None:
+        holder = record if owner == "run" else record["plants"][0]
+        holder["closed_entries"][0]["history_key"] = foreign if key == "foreign" else "no-such-entry"
+
+    _edit_record(db, run, change)
+    before = db.collection("phase_histories").get(foreign)
+    run.refused("phase_changed")
+    assert db.collection("phase_histories").get(foreign) == before
+
+
+@pytest.mark.parametrize("belongs", ["other-tenant", "other-plant"])
+def test_a_task_that_is_not_the_plants_own_is_refused(client: TestClient, db: Any, belongs: str) -> None:
+    run = Run(client, db, f"undo-u-{belongs}")
+    run.advance()
+    tenant = "t-other" if belongs == "other-tenant" else "t-garden"
+    entity = "somebody" if belongs == "other-plant" else run.plants[0]
+    task = {"tenant_key": tenant, "entity_type": "plant_instance", "entity_key": entity, "status": "pending"}
+    db.collection("tasks").insert({**task, "_key": f"{run.key}-task", "name": "Not yours"})
+    started = {"task_key": f"{run.key}-task", "previous_due_date": None, "started_due_date": None}
+    _edit_record(db, run, lambda record: record["plants"][0].update(started_tasks=[started]))
+    before = db.collection("tasks").get(f"{run.key}-task")
+    run.refused("task_changed")
+    assert db.collection("tasks").get(f"{run.key}-task") == before
+
+
+def test_a_write_that_reaches_less_than_the_plan_leaves_everything_as_it_was(client: TestClient, db: Any) -> None:
+    """The writes check for themselves: a decision that let a wrong key through still writes nothing."""
+    run = Run(client, db, "undo-v")
+    run.advance()
+    _edit_record(db, run, lambda record: record["closed_entries"][0].update(history_key="no-such-entry"))
+    before = run.snapshot()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(RunPhaseUndoEngine, "_reopens_what_it_closed", staticmethod(lambda state, record: True))
+        response = run.undo()
+    assert (response.status_code, response.json()["error_code"]) == (422, "run.undo_phase_changed")
+    assert run.snapshot() == before
+
+
+@pytest.mark.parametrize("tenant", ["t-other", ""])
+def test_a_transition_does_not_start_a_task_of_another_tenant(client: TestClient, db: Any, tenant: str) -> None:
+    run = Run(client, db, f"undo-w-{tenant or 'none'}")
+    task = {"status": "dormant", "entity_type": "plant_instance", "trigger_phase": "ripening", "name": "Waits"}
+    key = db.collection("tasks").insert({**task, "entity_key": run.plants[0], "tenant_key": tenant})["_key"]
+    before = db.collection("tasks").get(key)
+    run.advance()
+    assert db.collection("tasks").get(key) == before
+    assert run.undo().status_code == 200
+    assert db.collection("tasks").get(key) == before
+
+
+# ── The change that can be undone stays the last one ─────────────────────
+
+
+def test_repeating_the_transition_keeps_the_change_undoable(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "undo-x")
+    first = run.advance().json()
+    before = run.snapshot()
+    again = run.advance().json()
+    assert again["moved_plant_keys"] == [] and again["previous_phase"] == again["new_phase"]
+    assert set(again) == set(first)
+    assert datetime.fromisoformat(again["transitioned_at"]) == datetime.fromisoformat(first["transitioned_at"])
+    assert run.snapshot() == before
+    assert run.undo().status_code == 200
+    assert db.collection("planting_runs").get(run.key)["current_phase_key"] == _phase(db, "vegetative")
+
+
+def test_a_repeated_request_completes_a_history_left_unfinished(client: TestClient, db: Any) -> None:
+    """The run was written, its history was not: the repeated request writes the entry and offers no undo."""
+    run = Run(client, db, "undo-y")
+    ripening = _phase(db, "ripening")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(PlantingRunService, "_close_open_histories", _lost)
+        with pytest.raises(RuntimeError, match="write lost"):
+            run.advance()
+    assert db.collection("planting_runs").get(run.key)["current_phase_key"] == ripening
+    run.advance()
+    assert [e["phase_key"] for e in _entries(db, run.key) if e.get("exited_at") is None] == [ripening]
+    run.refused("not_recorded")
+
+
+def _lost(*_args: Any, **_kwargs: Any) -> None:
+    raise RuntimeError("write lost")
+
+
+def _transition(run: Run, phase: str) -> Response:
+    body = {"target_phase_key": _phase(run.db, phase), "target_phase_name": phase}
+    return run.client.post(f"{run.url}/transition", json=body)
+
+
+@pytest.mark.parametrize("moment", ["before-the-plants", "after-the-plants"])
+def test_an_undo_during_a_transition_leaves_one_winner(client: TestClient, db: Any, moment: str) -> None:
+    run = Run(client, db, f"undo-z-{moment}")
+    run.advance("ripening")
+    move, undone = PlantingRunService._move_plants_with_run, []
+
+    def interleaved(self: PlantingRunService, *args: Any, **kwargs: Any) -> Any:
+        if moment == "before-the-plants":
+            undone.append(run.undo())
+        moved = move(self, *args, **kwargs)
+        if moment == "after-the-plants":
+            undone.append(run.undo())
+        return moved
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(PlantingRunService, "_move_plants_with_run", interleaved)
+        response = _transition(run, "senescence")
+    codes = (undone[0].status_code, response.status_code)
+    assert codes == ((200, 409) if moment == "before-the-plants" else (422, 200))
+    # Whoever lost, repeating the transition brings the run and its plants together, each with one open entry.
+    assert _transition(run, "senescence").status_code == 200
+    senescence = _phase(db, "senescence")
+    assert db.collection("planting_runs").get(run.key)["current_phase_key"] == senescence
+    for owner in (run.key, *run.plants):
+        assert [e["phase_key"] for e in _entries(db, owner) if e.get("exited_at") is None] == [senescence]
+
+
+# ── Legacy histories ─────────────────────────────────────────────────────
+
+
+def test_an_unreadable_history_does_not_fail_the_run(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "undo-legacy-null")
+    run.advance()
+    closed = next(e for e in _entries(db, run.key) if e.get("exited_at"))
+    db.collection("phase_histories").update({"_key": closed["_key"], "phase_key": None})
+    run.refused("not_recorded")
+
+
+def test_a_history_with_naive_instants_is_read_as_utc(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "undo-legacy-naive")
+    run.advance()
+    assert run.undo().status_code == 200
+    (current,) = [e for e in _entries(db, run.key) if e.get("exited_at") is None]
+    db.collection("phase_histories").update({"_key": current["_key"], "entered_at": "2026-05-01T00:00:00"})
+    run.refused("already_undone")
+
+
+def test_the_status_of_an_erased_account_reads_anonymised(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "undo-erased")
+    run.advance()
+    assert run.undo().status_code == 200
+    for owner in (run.key, *run.plants):
+        for entry in _entries(db, owner):
+            if entry.get("undone_by_user_key"):
+                db.collection("phase_histories").update(
+                    {"_key": entry["_key"], "undone_by_user_key": ANONYMIZED_MARKER}
+                )
+    assert run.status()["last_undo"]["undone_by"] == PERFORMED_BY_ANONYMISED

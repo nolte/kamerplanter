@@ -209,12 +209,12 @@ Kamerplanter deletes no recorded data. If the change cannot be undone, a lead se
 - The change has already been undone. It is not possible to go back further.
 - The run or a plant has changed phase since.
 - A plant that moved with the run was detached or removed.
-- Harvests, treatments or measurements of the plants have been recorded since the change.
+- Harvests, treatments or measurements of the plants or of their whole bed have been recorded since the change.
 - A task started by the change has already been worked on or rescheduled.
 - The state before the change was not saved, for example for a change made before the update to this version.
 
-!!! note "Automatic phase changes continue"
-    If a plant is due for the next phase afterwards, Kamerplanter may change it automatically again.
+!!! note "Perennial plants"
+    Season control can still move perennial plants into winter dormancy or into the next season afterwards.
 
 ### Confirming Watering (Batch)
 

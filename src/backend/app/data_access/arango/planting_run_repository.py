@@ -3,10 +3,13 @@ from typing import Any, cast
 
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
+from arango.exceptions import DocumentRevisionError, DocumentUpdateError
 
+from app.common.exceptions import NotFoundError, WriteConflictError
 from app.common.types import LocationKey, PlantID, PlantingRunEntryKey, PlantingRunKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
+from app.data_access.arango.conflicts import conflict_error_for
 from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.nutrient_plan_repository import readable_plan_or_null
 from app.data_access.arango.query_builder import aql_field
@@ -161,6 +164,23 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         if run.substrate_batch_key:
             self.link_run_to_substrate(created.key, run.substrate_batch_key)
         return created
+
+    def revision(self, key: PlantingRunKey) -> str:
+        doc = get_document(self.collection, key)
+        if doc is None:
+            raise NotFoundError("PlantingRun", key)
+        return str(doc["_rev"])
+
+    def enter_phase(self, key: PlantingRunKey, phase_key: str, started_at: datetime, *, revision: str) -> None:
+        position = {"current_phase_key": phase_key, "current_phase_started_at": started_at.isoformat()}
+        try:
+            self.collection.update(
+                {"_key": key, "_rev": revision, **position, "updated_at": self._now()}, check_rev=True
+            )
+        except DocumentRevisionError as error:
+            raise WriteConflictError(col.PLANTING_RUNS) from error
+        except DocumentUpdateError as error:
+            raise conflict_error_for(error, entity=col.PLANTING_RUNS) or error from error
 
     def delete(self, key: PlantingRunKey) -> bool:
         run_id = f"{col.PLANTING_RUNS}/{key}"

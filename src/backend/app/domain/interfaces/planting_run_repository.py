@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from datetime import datetime
 from typing import Any
 
 from app.common.types import LocationKey, PlantID, PlantingRunEntryKey, PlantingRunKey
@@ -41,6 +42,14 @@ class IPlantingRunRepository(ABC):
 
     @abstractmethod
     def update(self, key: PlantingRunKey, run: PlantingRun) -> PlantingRun: ...
+
+    @abstractmethod
+    def revision(self, key: PlantingRunKey) -> str:
+        """The stored revision of the run, for :meth:`enter_phase`; ``NotFoundError`` when there is none."""
+
+    @abstractmethod
+    def enter_phase(self, key: PlantingRunKey, phase_key: str, started_at: datetime, *, revision: str) -> None:
+        """Put the run on a phase, unless it was written since ``revision`` (``WriteConflictError``, 409)."""
 
     @abstractmethod
     def delete(self, key: PlantingRunKey) -> bool: ...

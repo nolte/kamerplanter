@@ -66,7 +66,7 @@ class RunPhaseUndoService:
             state = self._state(reads, run_key, tenant_key=tenant_key)
             return self._decide(reads, state, run_key, tenant_key=tenant_key, now=now)
 
-        plan, waiting = self._repo.undo(run_key, decide, tenant_key=tenant_key, user_key=user_key, at=now)
+        plan = self._repo.undo(run_key, decide, tenant_key=tenant_key, user_key=user_key, at=now)
         record = plan.record
         return RunPhaseUndoOutcome(
             run_key=run_key,
@@ -76,7 +76,7 @@ class RunPhaseUndoService:
             restored_phase_started_at=record.previous_phase_started_at,
             undone_at=now,
             restored_plant_keys=[plant.plant_key for plant in record.plants],
-            returned_task_keys=waiting,
+            returned_task_keys=plan.returning_task_keys,
         )
 
     @staticmethod
@@ -104,7 +104,7 @@ class RunPhaseUndoService:
         if refusal is not None:
             records = [kind.value for kind in members.recorded] if refusal is RunPhaseUndoRefusal.DATA_RECORDED else []
             raise RunPhaseUndoRefusedError(refusal.value, run_key=run_key, records=records)
-        return plan
+        return plan.model_copy(update={"returning_task_keys": [task.task_key for task in members.tasks]})
 
     def _last_undo(self, state: RunHistoryState) -> LastRunPhaseUndo | None:
         undone = [(entry.undone_at, entry) for entry in state.entries if entry.undone_at is not None]

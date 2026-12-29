@@ -1757,20 +1757,24 @@ Das ist eine eigene Operation und **kein Rueckwaertswechsel**: Sie nimmt genau e
 | `run_ended` | Der Run ist nicht `active` oder `harvesting` |
 | `already_undone` | Der letzte Wechsel wurde schon rueckgaengig gemacht. Weder das Rueckgaengigmachen selbst noch ein aelterer Wechsel laesst sich zuruecknehmen |
 | `nothing_to_undo` | Der Run hat seine Phase noch nicht gewechselt |
-| `not_recorded` | Der Wechsel stammt aus der Zeit vor v2.15, oder er hat eine abgebrochene Anfrage nachgeholt (§4.3, Abbruch und Wiederholung) |
+| `not_recorded` | Der Wechsel stammt aus der Zeit vor v2.15, oder er hat eine abgebrochene Anfrage nachgeholt (§4.3, Abbruch und Wiederholung), oder der gespeicherte Verlauf ist nicht lesbar |
 | `expired` | 24 Stunden sind vorbei |
-| `phase_changed` | Der Run oder eine seiner Pflanzen hat die Phase seither gewechselt, auch automatisch, oder der Verlauf einer bewegten Pflanze wurde geaendert |
 | `plant_left` | Eine bewegte Pflanze wurde abgetrennt, entfernt oder geloescht |
+| `phase_changed` | Der Run oder eine seiner Pflanzen hat die Phase seither gewechselt, auch durch die Saison-Kopplung mehrjaehriger Pflanzen (REQ-047), oder der Verlauf passt nicht mehr zu dem, was der Wechsel festgehalten hat |
 | `data_recorded` | Fuer eine bewegte Pflanze wurde seit dem Wechsel etwas erfasst, das zur neuen Phase gehoert. `details[0].records` nennt die Arten: `harvest_batch`, `harvest_observation`, `treatment`, `measurement` |
 | `task_changed` | Eine gestartete Aufgabe wurde bearbeitet oder verschoben |
 
-Erfasste Daten werden **nie** geloescht; deshalb lehnt das System ab, statt sie einer Phase zuzuordnen, die es nicht mehr gibt. Als Messung zaehlen Messwerte eines Pflegeereignisses und Werte nach der Gabe oder im Drain, nicht die Werte der angesetzten Loesung.
+Erfasste Daten werden **nie** geloescht; deshalb lehnt das System ab, statt sie einer Phase zuzuordnen, die es nicht mehr gibt. Als Messung zaehlen eine EC-Kontrolle, Messwerte eines Pflegeereignisses und Werte nach der Gabe oder im Drain, nicht die Werte der angesetzten Loesung. Auch Pflegeereignisse zaehlen nach ihrer Kategorie: `harvest` als Ernte, `ipm` und `pest_control` als Behandlung. Ein Pflegeereignis ohne genannte Pflanzen gilt fuer alle Pflanzen des Beets und seiner Unterbereiche. Stornierte und ersetzte Eintraege zaehlen nicht; aus aelteren Aufzeichnungen uebernommene (`backfill`) zaehlen nach dem Tag der Ausfuehrung.
+
+Der festgehaltene Wechsel wird vor dem Schreiben gegen den gespeicherten Stand geprueft. Nennt er einen Verlaufseintrag oder eine Aufgabe, die fehlt, nicht zum Run bzw. zur Pflanze gehoert oder anders steht als erwartet, wird abgelehnt und nichts geschrieben. Ausnahme ist die geloeschte Aufgabe (siehe oben).
 
 Andere Rollen erhalten 403, ein Run eines anderen Mandanten 404. Von zwei gleichzeitigen Anfragen gelingt eine; die andere erhaelt 409 oder 422 `run.undo_already_undone`.
 
 **Anzeige:** `GET /planting-runs/{key}` liefert `phase_undo` mit `available`, `available_until`, `unavailable_reason`, den beiden Phasennamen, `moved_plant_count` und `last_undo` (wann, durch wen als Anzeigename, welche Phase). Die Oberflaeche bietet die Aktion nur an, solange sie moeglich ist, und nur der Leitung. Sie nennt der Leitung den Grund, wenn ein vorhandener Wechsel nicht rueckgaengig zu machen ist. `GET /plant-instances/{plant_key}/phases/history?include_undone=true` zeigt auch die gekennzeichneten Eintraege.
 
-**Grenze:** Automatische Wechsel bleiben erlaubt (REQ-003 §3 1a). Ist eine Pflanze nach dem Rueckgaengigmachen fuer die naechste Phase faellig, bewegt der naechste automatische Lauf sie erneut.
+**Wiederholter und gleichzeitiger Wechsel:** Ein `/transition` auf die Phase, auf der der Run schon steht, aendert nichts, wenn keine Pflanze zu bewegen ist; `transitioned_at` nennt dann den Beginn der laufenden Phase. Der letzte Wechsel bleibt so rueckgaengig zu machen. Wird der Run waehrend eines `/transition` von anderer Stelle geschrieben, endet dieses mit 409. Schon bewegte Pflanzen behalten ihre neue Phase; dieselbe Anfrage noch einmal holt den Run nach (§4.3).
+
+**Grenze:** Zeitbasierte Phasenwechsel laufen im Betrieb nicht automatisch. Automatisch wechselt nur die Saison-Kopplung (REQ-047) mehrjaehrige Pflanzen in die Winterruhe und in die naechste Saison; sie kann eine Pflanze nach dem Rueckgaengigmachen erneut bewegen.
 
 ### 4.4 Pflanzen im Run (2 Endpunkte)
 

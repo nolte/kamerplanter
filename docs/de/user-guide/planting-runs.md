@@ -209,12 +209,12 @@ Kamerplanter löscht dabei keine erfassten Daten. Geht es nicht, siehst du als L
 - Der Wechsel wurde schon rückgängig gemacht. Weiter zurück geht es nicht.
 - Der Durchlauf oder eine Pflanze hat seitdem die Phase gewechselt.
 - Eine mitbewegte Pflanze wurde aus dem Durchlauf gelöst oder entfernt.
-- Seit dem Wechsel wurden Ernten, Behandlungen oder Messungen an den Pflanzen erfasst.
+- Seit dem Wechsel wurden Ernten, Behandlungen oder Messungen an den Pflanzen oder an ihrem ganzen Beet erfasst.
 - Eine dadurch gestartete Aufgabe wurde schon bearbeitet oder verschoben.
 - Der vorherige Stand ist nicht gespeichert, zum Beispiel bei einem Wechsel vor dem Update auf diese Version.
 
-!!! note "Automatische Phasenwechsel laufen weiter"
-    Ist eine Pflanze danach für die nächste Phase fällig, kann Kamerplanter sie automatisch erneut wechseln.
+!!! note "Mehrjährige Pflanzen"
+    Die Saisonsteuerung kann mehrjährige Pflanzen auch danach in die Winterruhe oder in die nächste Saison setzen.
 
 ### Gießen bestätigen (Batch)
 

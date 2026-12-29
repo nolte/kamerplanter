@@ -153,3 +153,28 @@ def test_recorded_data_is_refused() -> None:
 def test_a_started_task_that_changed_is_refused(change: dict[str, Any]) -> None:
     task = members().tasks[0].model_copy(update=change)
     assert refusal(members(tasks=[task])) is RunPhaseUndoRefusal.TASK_CHANGED
+
+
+def test_an_unreadable_history_counts_as_not_recorded() -> None:
+    unreadable = RunHistoryState(status=PlantingRunStatus.ACTIVE, current_phase_key="flower", readable=False)
+    assert plan(unreadable) is RunPhaseUndoRefusal.NOT_RECORDED
+    refusal = RunPhaseUndoEngine().refusal_by_members(RECORD, members(readable=False))
+    assert refusal is RunPhaseUndoRefusal.NOT_RECORDED
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"closed_entries": [ClosedPhaseEntry(history_key="of-another-run")]},
+        {"closed_entries": [ClosedPhaseEntry(history_key="r2")]},
+        {"previous_phase_key": "seedling"},
+    ],
+    ids=["not-in-the-history", "still-open", "of-another-phase"],
+)
+def test_a_record_that_does_not_fit_the_history_of_the_run_is_refused(change: dict[str, Any]) -> None:
+    assert plan(history(record=RECORD.model_copy(update=change))) is RunPhaseUndoRefusal.PHASE_CHANGED
+
+
+def test_a_started_task_of_somebody_else_is_refused() -> None:
+    tasks = [StartedTaskState(task_key="t1", status="pending", due_date=DUE, owned=False)]
+    assert RunPhaseUndoEngine().refusal_by_members(RECORD, members(tasks=tasks)) is RunPhaseUndoRefusal.TASK_CHANGED

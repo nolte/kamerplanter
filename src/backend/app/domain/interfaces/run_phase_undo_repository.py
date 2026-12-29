@@ -37,10 +37,11 @@ class IRunPhaseUndoRepository(ABC):
         tenant_key: str,
         user_key: str,
         at: datetime,
-    ) -> tuple[RunPhaseUndoPlan, list[str]]:
+    ) -> RunPhaseUndoPlan:
         """Take back what ``decide`` returns, in one transaction that holds the run; nothing is written if it raises.
 
-        Returns the plan and the keys of the tasks that wait again.
+        Returns the plan it carried out. A row the plan names that is gone, not the run's own or no longer in the state
+        the decision saw refuses the undo (422) and leaves everything as it was.
 
         Two undos of one run cannot both succeed: the second one either conflicts on the run (409) or reads what the
         first one wrote.
