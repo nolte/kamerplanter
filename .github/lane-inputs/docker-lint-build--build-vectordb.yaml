@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: vectordb
 status: derived
-measured_on: '2026-12-28'
-measured_at_commit: 65aeca16d6d7291b352a8e40cf25b2f3f1a6b111
-replay_seconds: 1
+measured_on: '2026-12-29'
+measured_at_commit: 4785ce5badc0dfc9157c74e03eddced0267a2c91
+replay_seconds: 2
 job_spec_sha256: c12c13bf9275ae37fa4fa3c97e365dc70c5702dacf9cc78aaeb892f116e5cbb8
 invocations:
 - command: derive-docker --context docker/vectordb --dockerfile docker/vectordb/Dockerfile

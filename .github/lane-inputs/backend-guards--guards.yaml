@@ -9,9 +9,9 @@ job: guards
 gate:
   kind: unfiltered
 status: measured
-measured_on: '2026-12-28'
-measured_at_commit: 65aeca16d6d7291b352a8e40cf25b2f3f1a6b111
-replay_seconds: 2107
+measured_on: '2026-12-29'
+measured_at_commit: 4785ce5badc0dfc9157c74e03eddced0267a2c91
+replay_seconds: 1970
 job_spec_sha256: 415ae6fad4339689e0005fdb8291b03fbc541be252df58be3e8bbf7134349d28
 invocations:
 - command: pytest tests/unit/api tests/unit/guards tests/unit/test_seed_catalogue_page_size_check.py tests/unit/entrypoints
@@ -26,7 +26,7 @@ invocations:
   exit_code: 0
   env:
   - KAMERPLANTER_MODE=full
-  untracked_reads_dropped: 7419
+  untracked_reads_dropped: 7464
 subprocesses:
 - awk
 - bash
@@ -2274,6 +2274,7 @@ reads:
 - src/backend/app/data_access/arango/harvest_repository.py
 - src/backend/app/data_access/arango/identification_repository.py
 - src/backend/app/data_access/arango/import_job_repository.py
+- src/backend/app/data_access/arango/instance_identity_repository.py
 - src/backend/app/data_access/arango/inventree_repository.py
 - src/backend/app/data_access/arango/invitation_repository.py
 - src/backend/app/data_access/arango/ipm_repository.py
@@ -2637,6 +2638,7 @@ reads:
 - src/backend/app/domain/interfaces/harvest_repository.py
 - src/backend/app/domain/interfaces/identification_repository.py
 - src/backend/app/domain/interfaces/import_job_repository.py
+- src/backend/app/domain/interfaces/instance_identity_repository.py
 - src/backend/app/domain/interfaces/inventree_adapter.py
 - src/backend/app/domain/interfaces/invitation_repository.py
 - src/backend/app/domain/interfaces/ipm_repository.py
@@ -2879,6 +2881,7 @@ reads:
 - src/backend/app/domain/services/identification_service.py
 - src/backend/app/domain/services/image_processing.py
 - src/backend/app/domain/services/import_service.py
+- src/backend/app/domain/services/instance_identity_service.py
 - src/backend/app/domain/services/inventree_service.py
 - src/backend/app/domain/services/ipm_diagnosis_matcher.py
 - src/backend/app/domain/services/ipm_service.py
@@ -3252,6 +3255,7 @@ reads:
 - src/backend/app/migrations/versions/v0114_rooting_protocol_author_key.py
 - src/backend/app/migrations/versions/v0115_species_kc_plant_type.py
 - src/backend/app/migrations/versions/v0116_premature_bolting.py
+- src/backend/app/migrations/versions/v0117_care_task_reminder_type.py
 - src/backend/app/migrations/yaml_loader.py
 - src/backend/app/observability/
 - src/backend/app/observability/__init__.py
@@ -3508,6 +3512,7 @@ reads:
 - src/backend/tests/api/test_req049_scope_enforcement.py
 - src/backend/tests/api/test_request_body_limit.py
 - src/backend/tests/api/test_require_permission_enforcement.py
+- src/backend/tests/api/test_requirement_profile_empty_targets_api.py
 - src/backend/tests/api/test_requirement_profile_photoperiod_source_api.py
 - src/backend/tests/api/test_restore_deferral_api.py
 - src/backend/tests/api/test_route_pattern_ceiling.py
@@ -3542,6 +3547,7 @@ reads:
 - src/backend/tests/api/test_succession_plans_router.py
 - src/backend/tests/api/test_succession_slot_reservation_api.py
 - src/backend/tests/api/test_system_workflow_children_tenant_router.py
+- src/backend/tests/api/test_tank_writes_reject_invalid_enums.py
 - src/backend/tests/api/test_task_clone_entity_binding_api.py
 - src/backend/tests/api/test_task_completion_api.py
 - src/backend/tests/api/test_task_create_entity_tenant_anchor.py
@@ -3596,6 +3602,7 @@ reads:
 - src/backend/tests/integration/test_care_events_consistency.py
 - src/backend/tests/integration/test_care_events_csv_export.py
 - src/backend/tests/integration/test_care_log_amendment_feeding.py
+- src/backend/tests/integration/test_care_notification_actions_reach.py
 - src/backend/tests/integration/test_care_profile_edge_concurrency.py
 - src/backend/tests/integration/test_care_profile_null_clearing.py
 - src/backend/tests/integration/test_care_reminder_species_tenant_scope.py
@@ -3606,6 +3613,7 @@ reads:
 - src/backend/tests/integration/test_credential_tokens_at_rest.py
 - src/backend/tests/integration/test_cross_tenant_equipment_actuators_print.py
 - src/backend/tests/integration/test_cultivar_join_tenant_scope.py
+- src/backend/tests/integration/test_current_phase_next_phase_reach.py
 - src/backend/tests/integration/test_derived_read_scope_tenant_isolation.py
 - src/backend/tests/integration/test_diary_overview_query.py
 - src/backend/tests/integration/test_document_reads.py
@@ -3633,6 +3641,7 @@ reads:
 - src/backend/tests/integration/test_ha_entity_grants_reach.py
 - src/backend/tests/integration/test_identifier_tenant_scope.py
 - src/backend/tests/integration/test_inactive_tenant_resolution_reach.py
+- src/backend/tests/integration/test_instance_identity_repository.py
 - src/backend/tests/integration/test_integration_secrets_at_rest.py
 - src/backend/tests/integration/test_invitation_link_max_uses_reach.py
 - src/backend/tests/integration/test_ipm_disease_names_update.py
@@ -3700,6 +3709,7 @@ reads:
 - src/backend/tests/integration/test_rain_deferral_chain.py
 - src/backend/tests/integration/test_reference_index_erasure_reach.py
 - src/backend/tests/integration/test_registration_mode_reach.py
+- src/backend/tests/integration/test_requirement_profile_empty_targets.py
 - src/backend/tests/integration/test_retention_instant_comparisons.py
 - src/backend/tests/integration/test_retired_index_catalogue.py
 - src/backend/tests/integration/test_rotation_history.py
@@ -3712,6 +3722,7 @@ reads:
 - src/backend/tests/integration/test_seed_common_names_sync.py
 - src/backend/tests/integration/test_seed_fertilizer_loaders_ownership.py
 - src/backend/tests/integration/test_seed_fertilizer_loaders_paging.py
+- src/backend/tests/integration/test_seed_heals_aborted_phases.py
 - src/backend/tests/integration/test_seed_identity_concurrency.py
 - src/backend/tests/integration/test_seed_ipm_names_sync.py
 - src/backend/tests/integration/test_seed_ipm_rows_reach.py
@@ -3754,6 +3765,7 @@ reads:
 - src/backend/tests/integration/test_tenant_export_readings_timescale.py
 - src/backend/tests/integration/test_tenant_export_roundtrip.py
 - src/backend/tests/integration/test_tenant_founding_atomicity_reach.py
+- src/backend/tests/integration/test_tenant_import_foreign_installation.py
 - src/backend/tests/integration/test_tenant_import_list_and_expiry.py
 - src/backend/tests/integration/test_tenant_walk_query.py
 - src/backend/tests/integration/test_time_domain_comparisons.py
@@ -3814,6 +3826,7 @@ reads:
 - src/backend/tests/integration/test_v0114_rooting_protocol_author_key.py
 - src/backend/tests/integration/test_v0115_species_kc_plant_type.py
 - src/backend/tests/integration/test_v0116_premature_bolting.py
+- src/backend/tests/integration/test_v0117_care_task_reminder_type.py
 - src/backend/tests/integration/test_weather_fetch_status_repository.py
 - src/backend/tests/integration/test_weather_forecast_repository_data_kind.py
 - src/backend/tests/integration/test_window_instant_comparisons.py
@@ -3840,6 +3853,7 @@ reads:
 - src/backend/tests/support/garden_plan_fakes.py
 - src/backend/tests/support/grant_fakes.py
 - src/backend/tests/support/ha_entity_grants.py
+- src/backend/tests/support/integration_shards.py
 - src/backend/tests/support/irrigation_zone_fakes.py
 - src/backend/tests/support/light_mode_routes.py
 - src/backend/tests/support/location_photo_fakes.py
@@ -4408,6 +4422,7 @@ reads:
 - src/backend/tests/unit/domain/models/test_system_settings.py
 - src/backend/tests/unit/domain/models/test_tank.py
 - src/backend/tests/unit/domain/models/test_task_completion_details.py
+- src/backend/tests/unit/domain/models/test_task_reminder_type.py
 - src/backend/tests/unit/domain/models/test_tenant_settings_are_typed.py
 - src/backend/tests/unit/domain/models/test_user_display_name.py
 - src/backend/tests/unit/domain/models/test_watering_event.py
@@ -4538,6 +4553,7 @@ reads:
 - src/backend/tests/unit/domain/services/test_image_processing.py
 - src/backend/tests/unit/domain/services/test_import_service.py
 - src/backend/tests/unit/domain/services/test_import_tenant_scoping.py
+- src/backend/tests/unit/domain/services/test_instance_identity_service.py
 - src/backend/tests/unit/domain/services/test_invitation_acceptance_is_bound_to_the_address.py
 - src/backend/tests/unit/domain/services/test_invitation_acceptance_rechecks_the_rank_rule.py
 - src/backend/tests/unit/domain/services/test_invitation_acceptance_tenant_state_and_use_release.py
@@ -4613,7 +4629,6 @@ reads:
 - src/backend/tests/unit/domain/services/test_planting_reservation_service.py
 - src/backend/tests/unit/domain/services/test_planting_run_clone_config.py
 - src/backend/tests/unit/domain/services/test_planting_run_create_plants_checks.py
-- src/backend/tests/unit/domain/services/test_planting_run_detach_snapshot.py
 - src/backend/tests/unit/domain/services/test_planting_run_entry_layout_fields.py
 - src/backend/tests/unit/domain/services/test_planting_run_entry_species_scope.py
 - src/backend/tests/unit/domain/services/test_planting_run_entry_update.py
@@ -4651,6 +4666,8 @@ reads:
 - src/backend/tests/unit/domain/services/test_request_reads_visit_every_row.py
 - src/backend/tests/unit/domain/services/test_rotation_matrix_service.py
 - src/backend/tests/unit/domain/services/test_run_edges_and_run_plans_are_scoped.py
+- src/backend/tests/unit/domain/services/test_run_membership_guard.py
+- src/backend/tests/unit/domain/services/test_schedule_update_reads_the_models_rule.py
 - src/backend/tests/unit/domain/services/test_season_dormancy_redetermines_open_care_task.py
 - src/backend/tests/unit/domain/services/test_season_phase_coupler.py
 - src/backend/tests/unit/domain/services/test_season_phase_coupling_wiring.py
@@ -4764,6 +4781,7 @@ reads:
 - src/backend/tests/unit/guards/test_aql_timestamp_comparisons_are_instants.py
 - src/backend/tests/unit/guards/test_arango_call_surface_scoping.py
 - src/backend/tests/unit/guards/test_async_limited_routes_check_off_the_loop.py
+- src/backend/tests/unit/guards/test_backend_tests_stay_out_of_the_image.py
 - src/backend/tests/unit/guards/test_beat_task_reads_are_paged.py
 - src/backend/tests/unit/guards/test_beats_read_per_tenant.py
 - src/backend/tests/unit/guards/test_beats_skip_inactive_tenants.py
@@ -4812,6 +4830,7 @@ reads:
 - src/backend/tests/unit/guards/test_inference_flag_parity.py
 - src/backend/tests/unit/guards/test_insecure_defaults_flag_stays_in_dev.py
 - src/backend/tests/unit/guards/test_integration_databases_are_run_scoped.py
+- src/backend/tests/unit/guards/test_integration_shards.py
 - src/backend/tests/unit/guards/test_integration_tier_gate.py
 - src/backend/tests/unit/guards/test_internal_service_clients_forbid_redirects.py
 - src/backend/tests/unit/guards/test_issued_api_links_reach_a_route.py
@@ -4904,6 +4923,7 @@ reads:
 - src/backend/tests/unit/guards/test_scan_stack_rate_limits.py
 - src/backend/tests/unit/guards/test_scoped_keys_on_routes_without_a_tenant.py
 - src/backend/tests/unit/guards/test_secret_model_fields_are_encrypted.py
+- src/backend/tests/unit/guards/test_seed_files_load_without_abort.py
 - src/backend/tests/unit/guards/test_seed_schema_hook_wiring.py
 - src/backend/tests/unit/guards/test_service_constructors_read_their_parameters.py
 - src/backend/tests/unit/guards/test_settings_branch_protection_is_complete.py
@@ -4931,6 +4951,7 @@ reads:
 - src/backend/tests/unit/guards/test_thumbnail_dispatches_are_claimed.py
 - src/backend/tests/unit/guards/test_tracebacks_carry_no_personal_data.py
 - src/backend/tests/unit/guards/test_uncaught_exceptions_are_redacted.py
+- src/backend/tests/unit/guards/test_unit_lane_leaves_out_only_what_the_guards_lane_runs.py
 - src/backend/tests/unit/guards/test_uv_pin_is_single.py
 - src/backend/tests/unit/guards/test_uv_pin_manager_covers_every_pin.py
 - src/backend/tests/unit/guards/test_vectordb_image_is_portable.py
@@ -5014,6 +5035,7 @@ reads:
 - src/backend/tests/unit/migrations/test_seed_cultivation_flexible.py
 - src/backend/tests/unit/migrations/test_seed_data_cultivar_ownership.py
 - src/backend/tests/unit/migrations/test_seed_e2e_platform_admin.py
+- src/backend/tests/unit/migrations/test_seed_files_aborted.py
 - src/backend/tests/unit/migrations/test_seed_growing_periods_carry.py
 - src/backend/tests/unit/migrations/test_seed_harvest_indicators_identity.py
 - src/backend/tests/unit/migrations/test_seed_ipm_names_i18n.py
@@ -5256,6 +5278,7 @@ reads:
 - src/backend/tests/unit/test_list_nuclei_time_based_templates.py
 - src/backend/tests/unit/test_mcp_migration.py
 - src/backend/tests/unit/test_mdns.py
+- src/backend/tests/unit/test_mdns_lifespan.py
 - src/backend/tests/unit/test_measure_tenant_archive.py
 - src/backend/tests/unit/test_mypy_ratchet_check.py
 - src/backend/tests/unit/test_notification_write_boundary_check.py
@@ -7318,6 +7341,7 @@ reads:
 - src/frontend/src/test/pages/PlantInstanceDetailPageCatalogueState.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageHarvestReadiness.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageHeader.test.tsx
+- src/frontend/src/test/pages/PlantInstanceDetailPageNextPhase.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPagePrematureBolting.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageRemove.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageSectionLoad.test.tsx
@@ -8052,6 +8076,7 @@ test_modules:
 - src/backend/tests/unit/guards/test_aql_timestamp_comparisons_are_instants.py
 - src/backend/tests/unit/guards/test_arango_call_surface_scoping.py
 - src/backend/tests/unit/guards/test_async_limited_routes_check_off_the_loop.py
+- src/backend/tests/unit/guards/test_backend_tests_stay_out_of_the_image.py
 - src/backend/tests/unit/guards/test_beat_task_reads_are_paged.py
 - src/backend/tests/unit/guards/test_beats_read_per_tenant.py
 - src/backend/tests/unit/guards/test_beats_skip_inactive_tenants.py
@@ -8100,6 +8125,7 @@ test_modules:
 - src/backend/tests/unit/guards/test_inference_flag_parity.py
 - src/backend/tests/unit/guards/test_insecure_defaults_flag_stays_in_dev.py
 - src/backend/tests/unit/guards/test_integration_databases_are_run_scoped.py
+- src/backend/tests/unit/guards/test_integration_shards.py
 - src/backend/tests/unit/guards/test_integration_tier_gate.py
 - src/backend/tests/unit/guards/test_internal_service_clients_forbid_redirects.py
 - src/backend/tests/unit/guards/test_issued_api_links_reach_a_route.py
@@ -8191,6 +8217,7 @@ test_modules:
 - src/backend/tests/unit/guards/test_scan_stack_rate_limits.py
 - src/backend/tests/unit/guards/test_scoped_keys_on_routes_without_a_tenant.py
 - src/backend/tests/unit/guards/test_secret_model_fields_are_encrypted.py
+- src/backend/tests/unit/guards/test_seed_files_load_without_abort.py
 - src/backend/tests/unit/guards/test_seed_schema_hook_wiring.py
 - src/backend/tests/unit/guards/test_service_constructors_read_their_parameters.py
 - src/backend/tests/unit/guards/test_settings_branch_protection_is_complete.py
@@ -8218,6 +8245,7 @@ test_modules:
 - src/backend/tests/unit/guards/test_thumbnail_dispatches_are_claimed.py
 - src/backend/tests/unit/guards/test_tracebacks_carry_no_personal_data.py
 - src/backend/tests/unit/guards/test_uncaught_exceptions_are_redacted.py
+- src/backend/tests/unit/guards/test_unit_lane_leaves_out_only_what_the_guards_lane_runs.py
 - src/backend/tests/unit/guards/test_uv_pin_is_single.py
 - src/backend/tests/unit/guards/test_uv_pin_manager_covers_every_pin.py
 - src/backend/tests/unit/guards/test_vectordb_image_is_portable.py

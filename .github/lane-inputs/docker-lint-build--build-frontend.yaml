@@ -10,9 +10,9 @@ gate:
   kind: paths-filter
   filter: frontend
 status: derived
-measured_on: '2026-12-28'
-measured_at_commit: 65aeca16d6d7291b352a8e40cf25b2f3f1a6b111
-replay_seconds: 2
+measured_on: '2026-12-29'
+measured_at_commit: 4785ce5badc0dfc9157c74e03eddced0267a2c91
+replay_seconds: 3
 job_spec_sha256: 2c4a620a08b1a154e228f28771a79ab2b6807528cf784bd1967b0584fdaf55a4
 invocations:
 - command: derive-docker --context src/frontend --dockerfile src/frontend/Dockerfile
@@ -35,7 +35,7 @@ invocations:
   - nginx.conf
   - nginx-security-headers.inc
   - docker-entrypoint.d/
-  context_files_after_dockerignore: 2077
+  context_files_after_dockerignore: 2078
 subprocesses: []
 accepted_gaps: []
 reads:
@@ -1899,6 +1899,7 @@ reads:
 - src/frontend/src/test/pages/PlantInstanceDetailPageCatalogueState.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageHarvestReadiness.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageHeader.test.tsx
+- src/frontend/src/test/pages/PlantInstanceDetailPageNextPhase.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPagePrematureBolting.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageRemove.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageSectionLoad.test.tsx
