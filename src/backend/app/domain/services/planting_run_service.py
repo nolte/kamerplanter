@@ -23,6 +23,7 @@ from app.domain.engines.companion_planting_engine import CompanionPlantingEngine
 from app.domain.engines.crop_rotation_validator import CropRotationValidator
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.nutrient_plan_engine import PlanPosition
+from app.domain.engines.phase_entry_overrides import entries_of_species
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver, ResolvedPhase
 from app.domain.engines.phase_role_map import thinned_start_index
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
@@ -1869,7 +1870,7 @@ class PlantingRunService:
             seq = self._phase_seq_repo.get_sequence_by_species(species_key)
             if seq:
                 # Off the linear path there is nothing to project (premature bolting, REQ-003 E6).
-                entries = linear_path(self._phase_seq_repo.get_entries_for_sequence(seq.key or ""))
+                entries = linear_path(entries_of_species(self._phase_seq_repo, seq))
                 if entries:
                     phases = []
                     for entry in entries:

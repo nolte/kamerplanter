@@ -1493,6 +1493,8 @@ class PlantStatePhaseInputResponse(BaseModel):
     typical_days: int | None = None
     allows_harvest: bool = False
     is_terminal: bool = False
+    #: Days in the phase before its harvest opens for this species (#3402); ``None`` = from the first day.
+    harvest_from_day: int | None = None
 
 
 class PlantStateInputsResponse(BaseModel):
@@ -1647,6 +1649,7 @@ class PlantStateResponse(BaseModel):
                     typical_days=phase.typical_days,
                     allows_harvest=phase.allows_harvest,
                     is_terminal=phase.is_terminal,
+                    harvest_from_day=phase.harvest_from_day,
                 ),
             ),
         )

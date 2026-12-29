@@ -1,7 +1,9 @@
 from abc import ABC, abstractmethod
+from collections.abc import Collection, Mapping
 
 from app.domain.models.phase_sequence import (
     PhaseDefinition,
+    PhaseEntryOverride,
     PhaseSequence,
     PhaseSequenceEntry,
 )
@@ -54,7 +56,23 @@ class IPhaseSequenceRepository(ABC):
     # ── PhaseSequence CRUD ──
 
     @abstractmethod
-    def get_sequence_by_species(self, species_key: str) -> PhaseSequence | None: ...
+    def get_sequence_by_species(self, species_key: str) -> PhaseSequence | None:
+        """The sequence the species is bound to, with the binding's ``entry_overrides`` (#3402)."""
+
+    @abstractmethod
+    def set_entry_overrides(self, species_key: str, seq_key: str, overrides: Mapping[str, PhaseEntryOverride]) -> bool:
+        """Replace the overrides on the species' machine-made binding to ``seq_key``; whether anything changed.
+
+        No write when the species is bound elsewhere or by hand. The caller validates the overrides
+        (:func:`~app.domain.engines.phase_entry_overrides.validate_entry_overrides`).
+        """
+
+    @abstractmethod
+    def clear_entry_overrides_except(self, scientific_names: Collection[str]) -> int:
+        """Take the overrides off every catalogue species not named; how many bindings lost theirs.
+
+        Bindings made by hand and a tenant's own species are left alone.
+        """
 
     @abstractmethod
     def get_species_for_sequence(self, seq_key: str, *, tenant_key: str) -> list[dict]: ...

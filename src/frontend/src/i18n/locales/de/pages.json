@@ -2563,6 +2563,7 @@
       "isTerminalHelper": "Letzte Phase im Lebenszyklus",
       "allowsHarvest": "Ernte erlaubt",
       "allowsHarvestHelper": "In dieser Phase darf geerntet werden",
+      "harvestFromDay": "Ernte ab Tag {{day}} der Phase",
       "overriddenHelper": "Dauer wurde für diesen Ablauf angepasst",
       "stressTolerance": "Stresstoleranz",
       "sectionBehavior": "Phasenverhalten",

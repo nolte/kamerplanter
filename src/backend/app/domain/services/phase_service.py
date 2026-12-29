@@ -11,6 +11,7 @@ from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import PhaseKey, PlantID
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
 from app.domain.engines.cyclic_lifecycle_engine import CyclicLifecycleEngine
+from app.domain.engines.phase_entry_overrides import entries_of_species
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver, ResolvedPhase
 from app.domain.engines.phase_role_map import core_phase
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
@@ -126,7 +127,7 @@ class PhaseService:
         if self._phase_seq_repo:
             seq = self._phase_seq_repo.get_sequence_by_species(species_key)
             if seq:
-                entries = self._phase_seq_repo.get_entries_for_sequence(seq.key or "")
+                entries = entries_of_species(self._phase_seq_repo, seq)
                 phases: list[dict] = []
                 for entry in entries:
                     defn = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
@@ -531,7 +532,7 @@ class PhaseService:
         seq = self._phase_seq_repo.get_sequence_by_species(species_key)
         if seq is None:
             return None
-        entries_sorted = linear_path(self._phase_seq_repo.get_entries_for_sequence(seq.key or ""))
+        entries_sorted = linear_path(entries_of_species(self._phase_seq_repo, seq))
         current = next((e for e in entries_sorted if e.key == current_phase_key), None)
         if current is None:
             return None

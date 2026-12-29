@@ -27,6 +27,7 @@ from app.data_access.arango import collections as col
 from app.data_access.arango.tenant_scope import readable_or_null
 from app.domain.calculators.overdue_calculator import utc_day
 from app.domain.calculators.plant_state_calculator import OpenTask
+from app.domain.engines.phase_entry_overrides import effective_entry_values
 from app.domain.engines.slot_reservation_engine import LIVE_RUN_STATUSES
 from app.domain.interfaces.plant_state_repository import (
     IPlantStateRepository,
@@ -34,6 +35,7 @@ from app.domain.interfaces.plant_state_repository import (
     PlantStateSource,
     SownSlotSource,
 )
+from app.domain.models.phase_sequence import PhaseEntryOverride
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_vernacular_name
 
 #: Statuses of a task that is still to do. Suggestions (``suggested = true``) are proposals, not work.
@@ -281,6 +283,8 @@ class ArangoPlantStateRepository(IPlantStateRepository):
         bind_vars: dict[str, Any] = {
             "@plants": col.PLANT_INSTANCES,
             "@run_contains": col.RUN_CONTAINS,
+            "@bindings": col.HAS_PHASE_SEQUENCE,
+            "sequences": col.PHASE_SEQUENCES,
             "species": col.SPECIES,
             "cultivars": col.CULTIVARS,
             "slots": col.SLOTS,
@@ -318,6 +322,15 @@ class ArangoPlantStateRepository(IPlantStateRepository):
                 + """
                 LET entry = p.current_phase_key == null ? null : DOCUMENT(@entries, p.current_phase_key)
                 LET definition = entry == null ? null : DOCUMENT(@definitions, entry.phase_definition_key)
+                // What the species does differently in this phase (#3402); laid over the entry in Python by the one
+                // owner of that rule. From the gated species document, never the stored key.
+                LET binding = species == null OR definition == null ? null : FIRST(
+                    FOR b IN @@bindings
+                        FILTER b._from == species._id
+                            AND b._to == CONCAT(@sequences, "/", entry.phase_sequence_key)
+                        LIMIT 1
+                        RETURN b
+                )
                 LET legacy = (p.current_phase_key == null OR entry != null)
                     ? null
                     : DOCUMENT(@phases, p.current_phase_key)
@@ -350,6 +363,7 @@ class ArangoPlantStateRepository(IPlantStateRepository):
                         ? (entry.override_duration_days
                             || (definition == null ? null : definition.typical_duration_days))
                         : (legacy == null ? null : legacy.typical_duration_days),
+                    phase_override: binding == null ? null : binding.entry_overrides[definition.name],
                     phase_allows_harvest: entry != null
                         ? entry.allows_harvest == true
                         : (legacy != null AND legacy.allows_harvest == true),
@@ -541,6 +555,12 @@ class ArangoPlantStateRepository(IPlantStateRepository):
         finding_count, finding_label = findings.get(plant_key, (0, None))
         batches, harvested = harvests.get(plant_key, (0, None))
         phase_started = _date(row["phase_started_at"])
+        override = row["phase_override"]
+        effective = effective_entry_values(
+            row["phase_typical_days"],
+            bool(row["phase_allows_harvest"]),
+            PhaseEntryOverride(**override) if override else None,
+        )
         return PlantStateSource(
             plant_key=plant_key,
             instance_id=row["instance_id"],
@@ -555,8 +575,9 @@ class ArangoPlantStateRepository(IPlantStateRepository):
             phase_key=row["phase_key"],
             phase_name=row["phase_name"],
             phase_started_on=phase_started,
-            phase_typical_days=row["phase_typical_days"],
-            phase_allows_harvest=bool(row["phase_allows_harvest"]),
+            phase_typical_days=effective.duration_days,
+            phase_allows_harvest=effective.allows_harvest,
+            phase_harvest_from_day=effective.harvest_from_day,
             phase_is_terminal=bool(row["phase_is_terminal"]),
             open_tasks=open_tasks,
             next_task=next_task,

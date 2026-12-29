@@ -29,6 +29,8 @@ interface Props {
   lifecycleKey: string;
   phaseSequenceKey?: string | null;
   phaseSequenceName?: string | null;
+  /** The species whose phases are shown: its own durations and harvest permission replace the shared ones (#3402). */
+  speciesKey?: string;
 }
 
 /** Unified row type for both legacy GrowthPhase and new PhaseSequenceEntry. */
@@ -44,6 +46,8 @@ interface PhaseRow {
   /** Off the linear path (premature bolting, REQ-003 E6): shown as that, not as an ordinary terminal phase. */
   isOffPath: boolean;
   allowsHarvest: boolean;
+  /** Days in the phase before harvest opens for the species; `null` = from the first day (#3402). */
+  harvestFromDay: number | null;
   isOverridden: boolean;
   /** Original GrowthPhase if from legacy source (for edit/delete/profiles). */
   growthPhase: GrowthPhase | null;
@@ -61,6 +65,7 @@ function fromGrowthPhase(gp: GrowthPhase): PhaseRow {
     isTerminal: gp.is_terminal,
     isOffPath: false,
     allowsHarvest: gp.allows_harvest,
+    harvestFromDay: null,
     isOverridden: false,
     growthPhase: gp,
   };
@@ -82,12 +87,13 @@ function fromSequenceEntry(entry: PhaseSequenceEntry, lang: string): PhaseRow {
     isTerminal: entry.is_terminal && !entry.is_off_path,
     isOffPath: entry.is_off_path ?? false,
     allowsHarvest: entry.allows_harvest,
+    harvestFromDay: entry.species_override?.harvest_from_day ?? null,
     isOverridden: entry.override_duration_days != null,
     growthPhase: null,
   };
 }
 
-export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey, phaseSequenceName }: Props) {
+export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey, phaseSequenceName, speciesKey }: Props) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const notification = useNotification();
@@ -118,7 +124,9 @@ export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey,
     try {
       if (phaseSequenceKey) {
         // New system: load from phase sequence
-        const seq = await phaseSequenceApi.getPhaseSequence(phaseSequenceKey);
+        const bound = speciesKey ? await phaseSequenceApi.getSpeciesPhaseSequence(speciesKey) : null;
+        const seq =
+          bound?.key === phaseSequenceKey ? bound : await phaseSequenceApi.getPhaseSequence(phaseSequenceKey);
         const sorted = [...seq.entries].sort((a, b) => a.sequence_order - b.sequence_order);
         setRows(sorted.map((e) => fromSequenceEntry(e, lang)));
       } else {
@@ -133,7 +141,7 @@ export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey,
     }
   };
 
-  useEffect(() => { load(); }, [lifecycleKey, phaseSequenceKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [lifecycleKey, phaseSequenceKey, speciesKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onDelete = async () => {
     if (!deleteTarget?.growthPhase) return;
@@ -152,6 +160,14 @@ export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey,
 
   const offPathChip = (r: PhaseRow) => (
     <Chip label={t('pages.phaseSequences.isOffPath')} size="small" variant="outlined" data-testid={`off-path-chip-${r.key}`} />
+  );
+
+  const harvestLabel = (r: PhaseRow) =>
+    r.harvestFromDay != null
+      ? t('pages.growthPhases.harvestFromDay', { day: r.harvestFromDay })
+      : t('pages.growthPhases.allowsHarvest');
+  const harvestChip = (r: PhaseRow) => (
+    <Chip label={harvestLabel(r)} size="small" color="success" data-testid={`harvest-chip-${r.name}`} />
   );
 
   const columns: Column<PhaseRow>[] = [
@@ -188,13 +204,13 @@ export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey,
       render: (r) => (
         <Box sx={{ display: 'flex', gap: 0.5 }}>
           {r.isTerminal && <Chip label={t('pages.growthPhases.isTerminal')} size="small" color="warning" />}
-          {r.allowsHarvest && <Chip label={t('pages.growthPhases.allowsHarvest')} size="small" color="success" />}
+          {r.allowsHarvest && harvestChip(r)}
           {r.isOffPath && offPathChip(r)}
         </Box>
       ),
       searchValue: (r: PhaseRow) => [
         r.isTerminal ? t('pages.growthPhases.isTerminal') : '',
-        r.allowsHarvest ? t('pages.growthPhases.allowsHarvest') : '',
+        r.allowsHarvest ? harvestLabel(r) : '',
         r.isOffPath ? t('pages.phaseSequences.isOffPath') : '',
       ].filter(Boolean).join(' '),
     },
@@ -294,7 +310,7 @@ export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey,
             subtitleId="order"
             chips={[
               ...(r.isTerminal ? [{ id: 'isTerminal', content: <Chip label={t('pages.growthPhases.isTerminal')} size="small" color="warning" /> }] : []),
-              ...(r.allowsHarvest ? [{ id: 'allowsHarvest', content: <Chip label={t('pages.growthPhases.allowsHarvest')} size="small" color="success" /> }] : []),
+              ...(r.allowsHarvest ? [{ id: 'allowsHarvest', content: harvestChip(r) }] : []),
               ...(r.isOffPath ? [{ id: 'isOffPath', content: offPathChip(r) }] : []),
               ...(r.isOverridden ? [{ id: 'isOverridden', content: <Chip label={t('pages.phaseSequences.overrideIndicator')} size="small" variant="outlined" color="info" /> }] : []),
             ]}

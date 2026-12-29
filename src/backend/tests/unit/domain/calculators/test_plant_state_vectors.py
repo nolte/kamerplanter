@@ -54,6 +54,7 @@ def run(raw: dict[str, Any]) -> PlantVisualState:
             phase["typical_days"],
             phase["allows_harvest"],
             phase["is_terminal"],
+            phase.get("harvest_from_day"),
         ),
         [OpenTask(task["category"], _day(task["due"])) for task in raw["tasks"]],
         open_findings=raw["open_findings"],

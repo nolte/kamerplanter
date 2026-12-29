@@ -1,9 +1,11 @@
 from typing import Any
 
 from app.common.exceptions import NotFoundError, ValidationError
+from app.domain.engines.phase_entry_overrides import effective_entry_values, entries_of_species
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
 from app.domain.models.phase_sequence import (
     PhaseDefinition,
+    PhaseEntryOverride,
     PhaseSequence,
     PhaseSequenceEntry,
 )
@@ -92,9 +94,9 @@ class PhaseSequenceService:
         Composed from existing repository building blocks: every sequence that uses the
         definition (``get_sequences_for_definition``) → the species linked to each
         sequence (``get_species_for_sequence``), de-duplicated by species key. Per
-        species the phase's typical duration is the ``PhaseSequenceEntry`` override for
-        this definition in that species' sequence when set, else the ``PhaseDefinition``
-        default. A missing definition raises ``NotFoundError``; an empty species list is
+        species the phase's typical duration is the one its own binding states (#3402), else
+        the ``PhaseSequenceEntry`` override for this definition in that species' sequence,
+        else the ``PhaseDefinition`` default. A missing definition raises ``NotFoundError``; an empty species list is
         a valid result (no 404, R7).
         """
         defn = self.get_definition(key)
@@ -103,17 +105,20 @@ class PhaseSequenceService:
         for seq in self._repo.get_sequences_for_definition(key):
             seq_key = seq.key or ""
             # Duration override this species' sequence declares for this definition (if any).
-            override: int | None = None
+            template: int | None = None
             for entry in self._repo.get_entries_for_sequence(seq_key):
                 if entry.phase_definition_key == key and entry.override_duration_days is not None:
-                    override = entry.override_duration_days
+                    template = entry.override_duration_days
                     break
-            duration = override if override is not None else default_days
             species: dict[str, Any]
             for species in self._repo.get_species_for_sequence(seq_key, tenant_key=tenant_key):
                 species_key = species.get("key")
                 if not species_key:
                     continue
+                own = (species.get("entry_overrides") or {}).get(defn.name)
+                override = PhaseEntryOverride(**own) if own else None
+                own_days = effective_entry_values(template, False, override).duration_days
+                duration = own_days if own_days is not None else default_days
                 existing = result.get(species_key)
                 if existing is None:
                     result[species_key] = {
@@ -124,9 +129,9 @@ class PhaseSequenceService:
                         "typical_duration_days": duration,
                         "illustration": defn.illustration,
                     }
-                elif override is not None and existing["typical_duration_days"] == default_days:
-                    # Same species reached again via another sequence that DOES declare a
-                    # species-specific override — prefer it over the definition default.
+                elif own_days is not None and existing["typical_duration_days"] == default_days:
+                    # Same species reached again via another sequence that DOES state a duration of its
+                    # own (binding or entry) — prefer it over the definition default.
                     existing["typical_duration_days"] = duration
         return list(result.values())
 
@@ -178,10 +183,20 @@ class PhaseSequenceService:
             raise NotFoundError("PhaseSequence", key)
         return seq
 
-    def get_full_sequence(self, key: str) -> dict:
-        """Return sequence data with entries and resolved phase definitions."""
+    def get_full_sequence(self, key: str, *, species_key: str | None = None) -> dict:
+        """Return sequence data with entries and resolved phase definitions.
+
+        With ``species_key`` the entries are the effective ones of that species (#3402), each with the
+        ``species_override`` its binding states; without it they are the shared template. A species bound to another
+        sequence than ``key`` has no say in this one and gets the template.
+        """
         seq = self.get_sequence(key)
-        entries = self._repo.get_entries_for_sequence(key)
+        bound = self._repo.get_sequence_by_species(species_key) if species_key else None
+        if bound is not None and bound.key == key:
+            seq = bound
+            entries = entries_of_species(self._repo, bound)
+        else:
+            entries = self._repo.get_entries_for_sequence(key)
 
         enriched_entries = []
         for entry in entries:
@@ -189,6 +204,7 @@ class PhaseSequenceService:
             defn = self._repo.get_definition_by_key(entry.phase_definition_key)
             if defn:
                 entry_dict["phase_definition"] = defn.model_dump()
+                entry_dict["species_override"] = seq.entry_overrides.get(defn.name)
                 entry_dict["effective_duration_days"] = (
                     entry.override_duration_days
                     if entry.override_duration_days is not None

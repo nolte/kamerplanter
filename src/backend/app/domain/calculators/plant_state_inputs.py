@@ -25,6 +25,7 @@ def phase_facts(row: PlantStateSource) -> PhaseFacts | None:
         started_on=row.phase_started_on or row.planted_on,
         typical_days=row.phase_typical_days,
         allows_harvest=row.phase_allows_harvest,
+        harvest_from_day=row.phase_harvest_from_day,
         is_terminal=row.phase_is_terminal,
     )
 

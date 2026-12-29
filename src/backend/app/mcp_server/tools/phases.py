@@ -102,6 +102,7 @@ def _entry_view(entry: dict[str, Any]) -> dict[str, Any]:
     """
 
     definition = entry.get("phase_definition") or {}
+    override = entry.get("species_override")
     return {
         "entry_key": entry.get("key"),
         "sequence_order": entry.get("sequence_order"),
@@ -114,6 +115,8 @@ def _entry_view(entry: dict[str, Any]) -> dict[str, Any]:
         # a plant is scheduled to be harvested and to end its life.
         "is_terminal": entry.get("is_terminal", False),
         "allows_harvest": entry.get("allows_harvest", False),
+        # The harvest of this species opens only after this many days in the phase (#3402); null = from its first day.
+        "harvest_from_day": override.harvest_from_day if override and entry.get("allows_harvest") else None,
         "is_recurring": entry.get("is_recurring", False),
         # Outside the linear path (REQ-003 E6, premature bolting): a manual change only, never the next phase.
         "is_off_path": entry.get("is_off_path", False),
@@ -171,7 +174,7 @@ class GetSpeciesPhaseSequence(ToolBase):
                 links=[ctx.global_link(f"/species/{args.species_key}/phase-sequence")],
             )
 
-        full = ctx.phase_sequence_service.get_full_sequence(sequence.key or "")
+        full = ctx.phase_sequence_service.get_full_sequence(sequence.key or "", species_key=args.species_key)
         entries = sorted(full.get("entries", []), key=lambda e: e.get("sequence_order") or 0)
         views = [_entry_view(e) for e in entries]
         shape = _sequence_shape(sequence, views)
@@ -561,6 +564,7 @@ class TransitionPlantPhase(WriteToolBase):
                 # exists for this tool.
                 "target_is_terminal": target["is_terminal"],
                 "target_allows_harvest": target["allows_harvest"],
+                "target_harvest_from_day": target["harvest_from_day"],
                 "reason": args.reason,
                 "force": args.force,
             },
@@ -584,6 +588,7 @@ class TransitionPlantPhase(WriteToolBase):
                 "phase": target["name"],
                 "target_is_terminal": target["is_terminal"],
                 "target_allows_harvest": target["allows_harvest"],
+                "target_harvest_from_day": target["harvest_from_day"],
                 "reason": args.reason,
             },
             links=[
@@ -620,7 +625,7 @@ class TransitionPlantPhase(WriteToolBase):
                 details={"plant_key": plant.key, "species_key": plant.species_key},
             )
 
-        full = ctx.phase_sequence_service.get_full_sequence(sequence.key or "")
+        full = ctx.phase_sequence_service.get_full_sequence(sequence.key or "", species_key=plant.species_key)
         entries = sorted(full.get("entries", []), key=lambda e: e.get("sequence_order") or 0)
         match = next((e for e in entries if e.get("key") == args.target_phase_key), None)
         if match is None:

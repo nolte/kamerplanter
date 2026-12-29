@@ -26,7 +26,7 @@ import pytest
 from app.common.enums import CycleType, McpPermission, TenantRole
 from app.common.exceptions import NotFoundError, RunOwnedPlantError
 from app.domain.models.phase import PhaseHistory
-from app.domain.models.phase_sequence import PhaseSequence
+from app.domain.models.phase_sequence import PhaseEntryOverride, PhaseSequence
 from app.mcp_server.base import McpToolError
 from app.mcp_server.context import ToolContext
 from app.mcp_server.principal import McpPrincipal, McpTenantMembership
@@ -125,7 +125,7 @@ _EVERGREEN = PhaseSequence(
 def _sequence_service(*, bound: PhaseSequence | None = _INDOOR_DEFAULT) -> MagicMock:
     by_key = {"21507465": (_INDOOR_DEFAULT, _INDOOR_DEFAULT_ROWS), "19013377": (_EVERGREEN, _EVERGREEN_ROWS)}
 
-    def _full(key: str) -> dict:
+    def _full(key: str, *, species_key: str | None = None) -> dict:
         sequence, rows = by_key[key]
         return {**sequence.model_dump(), "entries": _entries(rows, key)}
 
@@ -168,9 +168,12 @@ def _plant_service(plant: _Plant | None = None) -> MagicMock:
 class TestGetSpeciesPhaseSequence:
     @pytest.mark.asyncio
     async def test_it_returns_the_two_fields_that_separate_a_tree_from_a_vegetable(self) -> None:
-        ctx = _ctx(phase_sequence_service=_sequence_service())
+        service = _sequence_service()
+        ctx = _ctx(phase_sequence_service=service)
         result = await GetSpeciesPhaseSequence().run(ctx, GetSpeciesPhaseSequence.Input(species_key="11507159"))
 
+        # The entries are asked for with the species: its own durations and harvest permission (#3402).
+        service.get_full_sequence.assert_called_once_with("21507465", species_key="11507159")
         sequence = result.data["sequence"]
         assert sequence["cycle_type"] == "annual"
         assert sequence["is_repeating"] is False
@@ -195,6 +198,20 @@ class TestGetSpeciesPhaseSequence:
         assert [e["sequence_order"] for e in entries] == [0, 1, 2, 3, 4]
         assert entries[-1]["is_terminal"] is True
         assert entries[-1]["allows_harvest"] is True
+        assert {e["harvest_from_day"] for e in entries} == {None}
+
+    @pytest.mark.asyncio
+    async def test_a_harvest_that_opens_inside_the_phase_states_its_day(self) -> None:
+        """#3402: ``allows_harvest`` alone would tell the agent to harvest from the phase's first day."""
+        service = _sequence_service()
+        full = service.get_full_sequence("21507465")
+        full["entries"][-1]["species_override"] = PhaseEntryOverride(harvest_from_day=14)
+        service.get_full_sequence.side_effect = None
+        service.get_full_sequence.return_value = full
+        ctx = _ctx(phase_sequence_service=service)
+        result = await GetSpeciesPhaseSequence().run(ctx, GetSpeciesPhaseSequence.Input(species_key="11507159"))
+
+        assert [e["harvest_from_day"] for e in result.data["sequence"]["entries"]] == [None, None, None, None, 14]
 
     @pytest.mark.asyncio
     async def test_it_derives_the_126_days_that_made_the_issue_legible(self) -> None:

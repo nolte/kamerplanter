@@ -7,13 +7,16 @@ Kategorie: Wachstumslogik
 Fokus: Beides
 Technologie: Python, ArangoDB
 Status: Entwurf
-Version: 2.30 (#3417: `vpd_target_kpa` darf leer sein); 2.29 (#3404: automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt, §3 1a); 2.28 (#3404: Run-Membership-Guard mit Ausnahme für vorzeitiges Schossen, §3 1a); 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 2.33 (#3402: Erntebeginn der Speisezwiebel in `vegetative`); 2.32 (#3402: Erntebeginn innerhalb der Phase, `harvest_from_day`); 2.31 (#3402: Artabweichungen an der Sequenz-Bindung, D1-Erntefenster berichtigt); 2.30 (#3417: `vpd_target_kpa` darf leer sein); 2.29 (#3404: automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt, §3 1a); 2.28 (#3404: Run-Membership-Guard mit Ausnahme für vorzeitiges Schossen, §3 1a); 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.33 | 2026-12-29 | **#3402 (Betreiberentscheidung 2026-12-29, dritte):** Die Speisezwiebel wird ohne Phasenwechsel erntereif: `vegetative` erlaubt ihr die Ernte ab Tag 78 der Phase (Tag 120 nach Aussaat) und dauert 96 Tage; `dormancy` ist für sie keine Erntephase mehr. Klargestellt: Eine abgelaufene Dauer wechselt keine Phase. Additiv, keine Migration. |
+| 2.32 | 2026-12-29 | **#3402 (Betreiberentscheidung 2026-12-29, zweite):** Dritter optionaler Wert der Artabweichung: `harvest_from_day` — die Ernte öffnet erst nach N Tagen in der Phase. Damit ist der in v2.31 offene Erntebeginn von Möhre, Roter Bete, Stangen- und Knollensellerie, Kohlrabi und Kopfkohl entschieden; sie bleiben an `biennial_first_year_harvest`, `dormancy` erlaubt bei ihnen keine Ernte. Additiv, keine Migration. |
+| 2.31 | 2026-12-29 | **#3402 (Betreiberentscheidung 2026-12-29):** Dauer und Ernteerlaubnis einer Phase können je Art von der gemeinsamen Vorlage abweichen; die Abweichung steht an der Bindung Art → Phasensequenz (`has_phase_sequence.entry_overrides`), nicht in einer eigenen Vorlage und nicht als zusätzlicher Vorlagen-Eintrag (Abschnitt „Artabweichungen an der Bindung“). D1 berichtigt: Speicherorgan und Kopf sind nicht ab dem ersten Tag von `vegetative` erntereif. Werte mit Quellen: `spec/analysis/agrobiology-harvest-windows-research-3402.md`. **Offen:** der Erntebeginn mitten in `vegetative` bei sechs Zweijährigen. Additiv, keine Migration. |
 | 2.30 | 2026-12-28 | **#3417 (Betreiberentscheidung 2026-12-28):** Ein Anforderungsprofil übernimmt seinen VPD-Zielwert aus dem Steckbrief der Art. Nennt der Steckbrief keinen (`null`, `--`, „irrelevant“, „nicht anwendbar“ — z. B. eine ruhende Knolle ohne Gaswechsel), bleibt `vpd_target_kpa` leer; weder `0` noch die Vorgabe `1.0` steht dafür. In den Saatdaten wird das Feld immer ausgeschrieben (`null` statt Weglassen). Additiv, keine Migration. |
 | 2.29 | 2026-12-28 | **#3404 (Betreiberentscheidung 2026-12-28, zweite):** Automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt; der in v2.28 offene Punkt ist damit entschieden (§3 1a). Ein Durchlauf holt eine vorausgeeilte Pflanze nicht zurück, er bewegt seine Pflanzen nur vorwärts (REQ-013 v2.12). Offen bleiben: das Löschen des aktuellen Verlaufseintrags einer Durchlaufpflanze und Einzelwechsel, während der Durchlauf auf `harvesting` steht. |
 | 2.28 | 2026-12-28 | **#3404 (Betreiberentscheidung 2026-12-28, Spec vor Code):** Der Run-Membership-Guard (§3 1a) bekommt eine Ausnahme: Der Wechsel auf den Eintrag „Schossen“ außerhalb des linearen Pfads (E6) bleibt an der einzelnen Pflanze möglich, auch in einem aktiven Durchlauf. Jeder andere direkte Wechsel liefert 409 `phase.run_owned`, auch mit `force`. Berichtigt: Der Guard sitzt im Service des Einzelwechsels statt in der Engine, weil die Engine auch die Pflanzen bewegt, die ihrem Durchlauf folgen (REQ-013 v2.11); `run_key`, `plant_key` und `remediation` stehen in `details[0]` des Fehlerumschlags (NFR-006); `remediation` nennt den vorhandenen Endpunkt `POST …/transition`. Damals offen, mit v2.29 entschieden: automatische Wechsel (Celery, Saison-Kopplung). |
@@ -1473,7 +1476,7 @@ danach stirbt die Pflanze. Der `CyclicLifecycleEngine` bildet dies mit `cycle_ty
 |---|---|---|---|---|---|---|
 | `germination` | 0 | 1 | `false` | 14 | `false` | Keimung (Jahr 1) |
 | `seedling` | 1 | 1 | `false` | 21 | `false` | Jungpflanze |
-| `vegetative` | 2 | 1 | `false` | 90 | `true` | Blatt-/Speicherorgan-Aufbau. **Ernte-Fenster für Wurzel-/Blattgemüse (Jahr 1) — siehe Kultur-Hinweis unten** |
+| `vegetative` | 2 | 1 | `false` | 90 (je Art abweichend) | `true` (Vorlage) | Blatt-/Speicherorgan-Aufbau. **Die Ernte im ersten Jahr fällt in diese Phase, beginnt aber nicht mit ihrem ersten Tag — siehe „Artabweichungen an der Bindung“ und Kultur-Hinweis unten** |
 | `dormancy` | 3 | 1→2 | `false` | 90 (Vernalisation) | `false` | Überwinterung; **Kältestunden erfüllen `vernalization_required` (REQ-001)** — Voraussetzung fürs Schossen |
 | `bud_break` | 4 | 2 | `false` | 14 | `false` | Neuaustrieb (Jahr 2) |
 | `bolting` | 5 | 2 | `false` | 21 | `false` | Schossen (Streckungswachstum, Blütenstandsbildung) |
@@ -1488,12 +1491,70 @@ danach stirbt die Pflanze. Der `CyclicLifecycleEngine` bildet dies mit `cycle_ty
 
 > **Kultur-Hinweis (Karotte & Co. — verknüpft `cultivation_cycle_type`, REQ-001 §D2/A2):** Wird ein
 > Bienniale für das **Speicherorgan** (Wurzel, Knolle, Blatt) angebaut, endet die Kultur mit der Ernte in
-> **Saison 1** (Phase `vegetative`, `allows_harvest: true`) — die Pflanze wird als Einjährige geführt
+> **Saison 1** (Phase `vegetative`) — die Pflanze wird als Einjährige geführt
 > (`cultivation_cycle_type='annual'`, botanische `cycle_type='biennial'`), der Jahr-2-Blüh-/Samenpfad
 > entfällt. Nur bei **Saatgutgewinnung** (oder Zierwert der Blüte) wird der volle Zwei-Jahres-Zyklus
 > durchlaufen. Damit ist der frühere Widerspruch (Karotte `cycle_type='biennial'`, aber Phasen enden bei
 > harvest; `vernalization_required=true` ohne gatende Phase) aufgelöst: die `dormancy`-Phase (seq 3) ist
 > die vernalisationsgatende Phase, und `cultivation_cycle_type` entscheidet, ob Saison 2 überhaupt läuft.
+
+<!-- #3402, Betreiberentscheidung 2026-12-29 -->
+**Artabweichungen an der Bindung (#3402):**
+
+Mehrere Arten teilen sich eine Vorlage. Wo eine Art andere Zeiten hat, trägt ihre **Bindung** (Kante
+`has_phase_sequence` Art → Phasensequenz) die Abweichung im Feld `entry_overrides`: Phasenname →
+`{duration_days?, allows_harvest?, harvest_from_day?}`.
+
+- Alle Werte sind optional; ein fehlender Wert heißt „wie die Vorlage“. `duration_days` ist größer als 0.
+- `harvest_from_day` (N ≥ 1): Die Ernte öffnet erst, wenn die Pflanze N Tage in der Phase steht. Gezählt wird wie die
+  Tage in der Phase überall: Der Tag des Phasenbeginns ist Tag 0. Ohne Wert öffnet sie mit dem Phasenbeginn. Der Wert
+  setzt eine Phase voraus, die für diese Art Ernte erlaubt; sonst wird er abgelehnt. Er liegt
+  unter der wirksamen Dauer der Phase, weil sonst die nächste Phase fällig wäre, bevor die Ernte öffnet.
+- Eine Phase, die die gebundene Sequenz nicht hat, wird abgelehnt. Eine Phase außerhalb des linearen Pfads (E6) lässt
+  auch per Abweichung keine Ernte zu.
+- Die **wirksame Phase** der Art = Vorlagen-Eintrag mit überlagerter Abweichung. Diese Regel hat genau einen Ort
+  (`app/domain/engines/phase_entry_overrides.py`); Erntereife, Erntehinweis, Fortschritt, nächster Phasentermin,
+  zeitbasierte Prüfung, Durchlauf-Zeitleiste und Aktivitätenplan lesen die wirksame Phase.
+- Die Vorlage selbst bleibt unverändert, ebenso jede Art ohne Abweichung.
+- Wird die Art an eine **andere** Sequenz gebunden, entfallen die Abweichungen: Sie gelten für die Einträge der alten.
+- Die Abweichungen der Katalogarten stehen in `species.yaml` (`phase_entry_overrides`) und werden bei jedem Start auf
+  die Bindung geschrieben — nur bei globalen Arten, nur solange die Art an der genannten Sequenz hängt, nie auf eine
+  als `manual` markierte Bindung. Steht eine Katalogart dort nicht mehr, entfallen ihre
+  Abweichungen beim nächsten Start. Es gibt keine Bearbeitung in der Oberfläche; die Schnittstelle zeigt sie nur an.
+- Eine geänderte Dauer versetzt keine Pflanze in eine andere Phase. Fortschritt, nächster Phasentermin und Erntereife
+  rechnen ab dem nächsten Lesen mit dem neuen Wert; ist die neue Dauer in der laufenden Phase schon verstrichen, fällt
+  die nächste Phase entsprechend früher als fällig an.
+
+Abweichungen gibt es für Radieschen, Rucola, Spinat, Knollenfenchel (Erntebeginn und Dauern), Speisezwiebel
+(Dauern, Ernteerlaubnis in `vegetative` und Erntebeginn), Stangen- und Knollensellerie, Kopfkohl und Kohlrabi (Dauern und Erntebeginn) sowie Möhre und Rote Bete (nur Erntebeginn). Kopfsalat
+und Koriander behalten die Vorlage.
+
+**Erntebeginn der sieben Zweijährigen:** `vegetative` ist ihre einzige Erntephase des ersten Jahres. Die Vorlage
+`biennial_first_year_harvest` erlaubt dort die Ernte; der Speisezwiebel an `biennial_vernalization` gibt sie erst die
+Artabweichung (`allows_harvest: true`). Geerntet wird aber erst, wenn Rübe, Knolle, Zwiebel, Stiel oder Kopf ausgebildet sind.
+
+| Art | Tage vor `vegetative` | `harvest_from_day` | Ernte ab Tag nach Aussaat | Ende der Phase |
+|---|---|---|---|---|
+| Kohlrabi | 14 + 21 | 14 | 49 | 84 |
+| Rote Bete | 14 + 21 | 20 | 55 | 125 |
+| Möhre | 14 + 21 | 35 | 70 | 125 |
+| Kopfkohl | 7 + 35 | 63 | 105 | 147 |
+| Speisezwiebel | 14 + 28 | 78 | 120 | 138 |
+| Stangensellerie | 18 + 56 | 81 | 155 | 179 |
+| Knollensellerie | 21 + 56 | 113 | 190 | 202 |
+
+`dormancy` erlaubt bei diesen Arten bewusst keine Ernte: Die Pflege stellt dort auf Winterruhe um, und
+sechs der Arten haben keine echte Ruhe (`dormancy_required: false`). Die Zwiebel hat eine; ihre 18 Tage Einzug des Laubs
+gehören aber noch zu `vegetative`, und wer sie danach in `dormancy` setzt, überwintert sie (Lager oder Saatgut).
+
+**Kein automatischer Wechsel:** Mit dem Ende einer Dauer ist die nächste Phase nur **fällig** (Fortschritt 100 %,
+Phasentermin erreicht). Den Wechsel macht der Nutzer; die zeitbasierte Prüfung (`check_auto_transitions`) ist
+implementiert, wird aber nicht gestartet. Daraus folgt:
+
+- Alle Tage ab Aussaat gelten, wenn jede Phase an ihrem Termin gewechselt wird.
+- Radieschen, Rucola, Spinat, Knollenfenchel werden erst erntereif, wenn der Nutzer die Pflanze in `ripening` setzt.
+- Bei den sieben Zweijährigen öffnet die Ernte innerhalb der laufenden Phase ohne weiteres Zutun. Der Erntehinweis endet
+  aber erst mit dem Phasenwechsel oder dem Entfernen der Pflanze.
 
 <!-- Spec-Audit 2026-07-02 D4: Maturity-gated Phasenverzweigung (Juvenil-Skip) -->
 **Reifegrad-abhängige Phasenverzweigung (Juvenil-Skip):**

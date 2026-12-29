@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.common.enums import CycleType, PhotoperiodType, StressTolerance
 
@@ -25,6 +25,24 @@ class PhaseDefinition(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class PhaseEntryOverride(BaseModel):
+    """What one species does differently in one phase of its sequence (#3402); ``None`` means as the sequence says."""
+
+    duration_days: int | None = Field(default=None, ge=1)
+    allows_harvest: bool | None = None
+    #: Harvest is permitted once the plant has been in the phase for this many days, not from the phase's first day.
+    #: Needs an entry that permits harvest; ``None`` means from the first day.
+    harvest_from_day: int | None = Field(default=None, ge=1)
+
+    model_config = {"extra": "forbid", "frozen": True}
+
+    @model_validator(mode="after")
+    def _a_start_needs_a_harvest(self) -> PhaseEntryOverride:
+        if self.harvest_from_day is not None and self.allows_harvest is False:
+            raise ValueError("harvest_from_day needs a phase that allows harvest")
+        return self
+
+
 class PhaseSequence(BaseModel):
     key: str | None = Field(default=None, alias="_key")
     name: str = Field(min_length=1, max_length=200)
@@ -44,6 +62,10 @@ class PhaseSequence(BaseModel):
     critical_day_length_hours: float | None = Field(default=None, ge=0, le=24)
     is_system: bool = False
     tags: list[str] = Field(default_factory=list)
+    #: Phase name -> deviation of the species this sequence was resolved for (#3402). Stored on the species' binding,
+    #: set by ``get_sequence_by_species`` only and never written with the sequence. Applied in one place:
+    #: :mod:`app.domain.engines.phase_entry_overrides`.
+    entry_overrides: dict[str, PhaseEntryOverride] = Field(default_factory=dict, exclude=True)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

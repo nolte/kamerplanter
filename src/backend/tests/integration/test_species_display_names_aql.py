@@ -52,7 +52,7 @@ _DOCUMENTS = (
     col.SITES,
     col.TANKS,
 )
-_EDGES = (col.RUN_CONTAINS, col.PLACED_IN, col.RUN_PLANNED_AT, col.TENANT_HAS_ACCESS)
+_EDGES = (col.RUN_CONTAINS, col.HAS_PHASE_SEQUENCE, col.PLACED_IN, col.RUN_PLANNED_AT, col.TENANT_HAS_ACCESS)
 
 #: ``species key -> (vernacular name expected, display name expected)`` in the canonical language.
 _EXPECTED = {

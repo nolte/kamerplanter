@@ -427,6 +427,26 @@ class TestGetSpeciesForDefinition:
         assert by_key["sp2"]["typical_duration_days"] == 56
         assert by_key["sp1"]["illustration"] == defn.illustration
 
+    def test_the_second_binding_of_a_species_contributes_its_entrys_own_duration(self, service, mock_repo):
+        """``create_sequence`` can give a species a second edge; its entry's duration beats the definition's default."""
+        defn = PhaseDefinition(name="Flowering", typical_duration_days=56)
+        defn.key = "pd1"
+        mock_repo.get_definition_by_key.return_value = defn
+        sequences = [PhaseSequence(_key=key, name=key) for key in ("first", "second")]
+        mock_repo.get_sequences_for_definition.return_value = sequences
+        entries = {
+            "first": PhaseSequenceEntry(phase_definition_key="pd1"),
+            "second": PhaseSequenceEntry(phase_definition_key="pd1", override_duration_days=40),
+        }
+        mock_repo.get_entries_for_sequence.side_effect = lambda k: [entries[k]]
+        mock_repo.get_species_for_sequence.side_effect = lambda k, *, tenant_key: [
+            {"key": "sp1", "scientific_name": "Cannabis sativa", "entry_overrides": {}}
+        ]
+
+        (row,) = service.get_species_for_definition("pd1", tenant_key="t1")
+
+        assert row["typical_duration_days"] == 40
+
     def test_empty_species_is_valid_not_404(self, service, mock_repo):
         defn = PhaseDefinition(name="Seedling", typical_duration_days=14)
         defn.key = "pd9"

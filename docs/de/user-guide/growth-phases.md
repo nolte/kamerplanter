@@ -53,6 +53,43 @@ Ein **Phasenablauf** (Phase Sequence) ist eine geordnete Kette von Phasentypen, 
 
 Jeder Ablauf legt pro Phase fest, ob sie **wiederkehrend** ist (mehrjährige Pflanzen durchlaufen den Zyklus erneut), ob sie eine **Endphase** ist (der Ablauf endet dort) und ob in ihr **Ernte erlaubt** ist. Welche Pflanzenart welchen Ablauf nutzt, ist Teil der Lebenszyklus-Konfiguration der Art in den Stammdaten.
 
+### Eigene Zeiten einer Art {#eigene-zeiten-einer-art}
+
+Mehrere Arten teilen sich einen Ablauf, brauchen aber nicht gleich lange. Radieschen sind nach vier Wochen fertig, Knollenfenchel erst nach zwölf. Für solche Arten bringt Kamerplanter eigene Phasendauern mit und legt bei einigen auch fest, ab wann geerntet werden darf. Fortschritt, nächster Phasentermin und der Erntehinweis im Gartenplan richten sich danach.
+
+| Art | Ernte ab (Tage nach der Aussaat) | Erntephase endet laut Plan (Tag) | Du wechselst dafür in die Phase |
+|-----|----------------------------------|----------------------------------|---------------------------------|
+| Radieschen | 28 | 35 | **Reife** |
+| Rucola | 28 | 58 | **Reife** |
+| Spinat | 35 | 65 | **Reife** |
+| Knollenfenchel | 84 | 105 | **Reife** |
+| Zwiebel (aus Samen) | 120 | 138 | **Vegetativ** |
+| Kohlrabi | 49 | 84 | **Vegetativ** |
+| Rote Bete | 55 | 125 | **Vegetativ** |
+| Möhre | 70 | 125 | **Vegetativ** |
+| Kopfkohl | 105 | 147 | **Vegetativ** |
+| Stangensellerie | 155 | 179 | **Vegetativ** |
+| Knollensellerie | 190 | 202 | **Vegetativ** |
+
+!!! warning "Den Phasenwechsel machst du selbst"
+    Ist die Dauer einer Phase um, wechselt Kamerplanter die Phase **nicht** von selbst. Der Fortschritt steht dann bei 100 %, und der nächste Phasentermin ist erreicht. Die Tage in der Tabelle gelten, wenn du jede Phase an ihrem Termin wechselst; wechselst du später, verschiebt sich der Erntehinweis mit.
+
+    - **Radieschen, Rucola, Spinat, Knollenfenchel:** Der Erntehinweis erscheint erst, wenn du die Pflanze auf **Reife** setzt.
+    - **Kohlrabi, Rote Bete, Möhre, Kopfkohl, Zwiebel, Stangen- und Knollensellerie:** Er erscheint von selbst mitten in der Phase **Vegetativ**. Er endet aber nicht von selbst, sondern erst, wenn du die Phase wechselst oder die Pflanze entfernst. Achte deshalb selbst auf überständige Knollen und platzende Köpfe. Zwiebeln erntest du, sobald das Laub umknickt, und bevor du sie auf **Winterruhe** setzt: Dort gibt es keinen Erntehinweis.
+
+Bei den Arten, deren Ernte mitten in der Phase beginnt, steht in der Phasenliste der Art zum Beispiel „Ernte ab Tag 14 der Phase“. Die Tage sind Mittelwerte; Sorte, Wetter und Jahreszeit verschieben sie. Du siehst die Zeiten einer Art auf ihrer Seite in den Stammdaten im Lebenszyklus-Abschnitt. Der Ablauf selbst zeigt weiter die gemeinsamen Werte. Die eigenen Zeiten lassen sich in der Oberfläche nicht ändern.
+
+!!! note "Ansichten mit anderen Zeiten"
+    Diese Ansichten rechnen noch mit den älteren Wachstumsphasen der Art und können andere Dauern oder Termine zeigen als der Gartenplan ([Issue #3433](https://github.com/nolte/kamerplanter/issues/3433)):
+
+    - der Wert **Geschätzter Erntetag** und die Angabe **Typische Dauer** auf der Pflanzendetailseite,
+    - die Phasenleiste und die Gießvorschau im Kalender,
+    - die Phasentabelle auf der Sortenseite.
+
+    Auch ein bereits erzeugter **Aktivitätsplan** behält die alten Dauern. Er wird nicht neu berechnet.
+
+<!-- Quelle: spec/analysis/agrobiology-harvest-windows-research-3402.md; src/backend/app/migrations/seed_data/species.yaml (phase_entry_overrides) -->
+
 <!-- diagram-source: derived from phase_sequences.yaml — indoor_default and perennial_standard sequence patterns -->
 ```mermaid
 stateDiagram-v2
@@ -104,25 +141,24 @@ Beide Seiten findest du in der Navigation unter **Phasen**. Da hier grundlegende
 
 ## Automatische Phasenübergänge {#automatische-phasenuebergaenge}
 
-Neben dem manuellen Wechsel (siehe unten) kann ein Phasenübergang in einem Phasenablauf auch automatisch ausgelöst werden. Kamerplanter unterstützt drei Auslösearten:
+Von selbst wechselt Kamerplanter die Phase nur in einem Fall: bei **mehrjährigen Pflanzen** mit dem Verlauf der Saison. Beginnt am Standort die Winterruhe, kommt die Pflanze in ihre Ruhephase, sofern ihr Ablauf eine hat. Im Vorfrühling startet ihr Zyklus neu. Die Prüfung läuft einmal am Tag; dein Betreiber kann sie abschalten.
 
-- **Zeitbasiert**: Der Übergang erfolgt automatisch, sobald eine Pflanze eine festgelegte Anzahl von Tagen in ihrer aktuellen Phase verbracht hat.
-- **Photoperiodisch**: Der Übergang in die Blüte erfolgt, sobald die maßgebliche Tageslänge (Stunden Licht pro Tag) einen artspezifischen Schwellenwert unterschreitet (Kurztagspflanzen) bzw. überschreitet (Langtagspflanzen). Kamerplanter ermittelt diese Tageslänge auf zwei Wegen: Bei **Indoor-Pflanzen** wird sie aus dem Lichtprogramm des Standorts abgeleitet (Einschalt-/Ausschaltzeit des Kunstlichts, z. B. 12/12 zur Blüteeinleitung). Bei **Outdoor-Pflanzen** wird sie aus der astronomischen Tageslänge am Standort berechnet, wofür GPS-Koordinaten hinterlegt sein müssen (siehe [Standorte und Substrate](locations-substrates.md)). Steht für einen künstlich beleuchteten Standort ein gültiges Lichtprogramm bereit, hat dieses Vorrang — eine künstlich beleuchtete Pflanze erlebt nicht die natürliche Tageslänge.
-- **Vernalisationsbasiert**: Bei zweijährigen Pflanzen mit Kälteperiode (z. B. Möhre zur Samengewinnung) zählt Kamerplanter kalte Tage; ist die artspezifische Mindestanzahl erreicht, wird der Übergang aus der Winterruhe in die Blüte automatisch freigegeben.
+**Alle anderen Wechsel machst du selbst** (siehe unten). Ist die Dauer einer Phase um, zeigt Kamerplanter nur, dass die nächste Phase fällig ist: Der Fortschritt steht bei 100 %, und der nächste Phasentermin ist erreicht. Die Pflanze bleibt in ihrer Phase, bis du sie änderst.
 
-Bei Pflanzenarten mit einer sogenannten „unbestimmten" (indeterminaten) Wuchsform — dazu zählen z. B. viele Tomaten-, Paprika- und Gurkensorten sowie zahlreiche Zimmerpflanzen — unterdrückt Kamerplanter automatische Weiterschaltungen, sobald die Pflanze ihre stabile, dauerhaft produktive Phase erreicht hat. Statt linear weiter Richtung Fruchtreife und Lebensende zu schalten, bleibt die Pflanze in dieser einen Phase, in der Wachstum, Blüte und Fruchtansatz gleichzeitig weiterlaufen und laufend geerntet werden kann.
+!!! warning "Noch nicht implementiert"
+    Diese Auslöser sind vorbereitet, bewegen aber noch keine Pflanze:
 
-!!! note "Teilweise verfügbar: Einstufung als „unbestimmt" (indeterminate)"
-    Die Logik zur Erkennung und Unterdrückung der automatischen Weiterschaltung ist vollständig implementiert und für die unbestimmt wachsenden Arten Tomate, Paprika und Gurke bereits aktiviert. Ob eine Art als „bestimmt" (determinate), „unbestimmt" (indeterminate) oder „halb-unbestimmt" (semi-determinate) eingestuft ist, lässt sich aktuell aber noch nicht über die Oberfläche oder die öffentliche API pflegen — die Einstufung ist Teil der Lebenszyklus-Konfiguration und wird für weitere Arten schrittweise ergänzt. <!-- REQ-003 E4 -->
+    - **Zeit:** Die Phase wird nach einer festgelegten Zahl von Tagen wechseln.
+    - **Tageslänge:** Die Blüte wird beginnen, sobald die Tageslänge den Schwellenwert der Art unterschreitet (Kurztagspflanzen) oder überschreitet (Langtagspflanzen). Die Tageslänge wird indoor aus dem Lichtprogramm des Standorts kommen, outdoor aus seinen GPS-Koordinaten (siehe [Standorte und Substrate](locations-substrates.md)).
+    - **Kälte:** Zweijährige Pflanzen werden nach genügend kalten Tagen aus der Winterruhe in die Blüte wechseln.
 
-!!! note "Teilweise verfügbar"
-    Die Auswertungslogik für automatische Übergänge ist vollständig implementiert. Ob und wie oft dein Kamerplanter-Betreiber die Hintergrundprüfung tatsächlich einplant, hängt von der jeweiligen Installation ab. Verlasse dich sicherheitshalber nicht ausschließlich auf automatische Übergänge — kontrolliere den Phasenstand deiner Pflanzen regelmäßig und löse Übergänge bei Bedarf manuell aus (siehe unten).
+    Arten mit unbestimmtem Wuchs wie Tomate, Paprika und Gurke werden davon ausgenommen sein: Sie bleiben in ihrer dauerhaft produktiven Phase. <!-- REQ-003 E1/E2/E4 -->
 
 ---
 
 ## Eine Phase manuell auslösen
 
-Du kannst einen Phasenübergang jederzeit manuell auslösen, unabhängig davon, ob für die Phase auch automatische Übergänge konfiguriert sind — zum Beispiel, wenn du eine Pflanze anhand eigener Beobachtung früher oder später als vom System vorgeschlagen umstellen möchtest.
+Du kannst einen Phasenübergang jederzeit manuell auslösen, zum Beispiel, wenn du eine Pflanze anhand eigener Beobachtung früher oder später als vom System vorgeschlagen umstellen möchtest.
 
 ### Schritt 1: Pflanze öffnen
 
@@ -206,8 +242,8 @@ Nur ein Wert **aus dem Steckbrief oder eingetragen** zählt beim Hinweis auf unt
 | Vegetativ | 18/6 (18h Licht, 6h Dunkel) |
 | Blüte-Einleitung | 12/12 (12h Licht, 12h Dunkel) |
 
-!!! tip "Tipp: Automatische Blüteeinleitung"
-    Bei Pflanzen mit hinterlegten Phasen-Definitionen kann die Blüte photoperiodisch ausgelöst werden — indoor aus dem Lichtprogramm des Standorts, outdoor aus der astronomischen Tageslänge bei hinterlegten GPS-Koordinaten (siehe [Automatische Phasenübergänge](#automatische-phasenuebergaenge)).
+!!! tip "Tipp: Blüte einleiten"
+    Stelle das Licht um und setze die Pflanze selbst auf **Blüte**. Kamerplanter erkennt die geänderte Tageslänge noch nicht von selbst (siehe [Automatische Phasenübergänge](#automatische-phasenuebergaenge)).
 
 ### Bewässerungsmenge je Phase {#bewaesserungsmenge-je-phase}
 
@@ -313,6 +349,9 @@ Weicht der Anbau-Zyklustyp vom botanischen Zyklustyp ab — konkret: Die Art wir
 ---
 
 ## Monokarpische Pflanzen: Einmalige Blüte und automatische Kindel-Fortführung {#monokarpische-pflanzen}
+
+!!! warning "Noch nicht implementiert"
+    Das Kindel wird nur bei einem automatischen Wechsel in die letzte Blühphase entstehen, und den gibt es noch nicht (siehe [Automatische Phasenübergänge](#automatische-phasenuebergaenge)). Setzt du die Phase selbst, entsteht kein Kindel. Lege den Ableger bis dahin von Hand an. Der folgende Abschnitt beschreibt das geplante Verhalten.
 
 Manche Pflanzenarten sind **monokarpisch**: Sie blühen genau einmal in ihrem Leben und sterben danach ab — bekannte Beispiele sind viele Agaven, Bromelien und Guzmanien. In der Lebenszyklus-Konfiguration einer Art ist das als **Blühstrategie „Monokarp (blüht einmal)"** hinterlegt, im Unterschied zu „Polykarp (blüht mehrfach)" bei Pflanzen, die über mehrere Jahre wiederholt blühen.
 
@@ -458,7 +497,7 @@ Pflanzen ohne gesetzte Abschlussart (einfach entfernt, ohne Klassifizierung) fli
     Nein. Die Angabe erfolgt einmalig im Entfernen-Dialog, wenn du die Pflanze entfernst, und lässt sich danach nicht mehr bearbeiten.
 
 ??? question "Meine Agave ist in die Blüte gewechselt — muss ich jetzt selbst einen Ableger anlegen?"
-    Nein. Bei als monokarpisch eingestuften Arten (Blühstrategie „Monokarp") legt Kamerplanter das Kindel automatisch an, sobald die Pflanze in ihre letzte Blühphase wechselt — du musst nichts manuell auslösen. Die Mutterpflanze bleibt an ihrem Standort und altert seneszent aus; das Kindel führt die Kultur fort. Details: [Monokarpische Pflanzen](#monokarpische-pflanzen).
+    Ja, im Moment schon. Kamerplanter legt noch kein Kindel an, wenn du die Phase selbst wechselst. Details: [Monokarpische Pflanzen](#monokarpische-pflanzen).
 
 ---
 

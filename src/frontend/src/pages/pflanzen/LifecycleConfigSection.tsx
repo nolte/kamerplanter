@@ -405,6 +405,7 @@ export default function LifecycleConfigSection({ speciesKey }: Props) {
           lifecycleKey={lifecycle.key}
           phaseSequenceKey={lifecycle.phase_sequence_key ?? phaseSequence?.key}
           phaseSequenceName={phaseSequence?.display_name || phaseSequence?.name}
+          speciesKey={speciesKey}
         />
       )}
     </Box>

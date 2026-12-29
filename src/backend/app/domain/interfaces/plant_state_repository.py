@@ -46,6 +46,8 @@ class PlantStateSource:
     phase_started_on: date | None = None
     phase_typical_days: int | None = None
     phase_allows_harvest: bool = False
+    #: Days in the phase before its harvest opens for this species (#3402); ``None`` = from the first day.
+    phase_harvest_from_day: int | None = None
     phase_is_terminal: bool = False
     open_tasks: tuple[OpenTask, ...] = field(default_factory=tuple)
     next_task: NextTask | None = None

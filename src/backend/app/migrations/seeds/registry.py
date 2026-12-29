@@ -77,7 +77,7 @@ class SeedJob:
     """
 
     name: str
-    run: Callable[[StandardDatabase], None]
+    run: Callable[[StandardDatabase], object]
     fatal: bool = False
 
 
@@ -85,7 +85,7 @@ def _build_jobs() -> list[SeedJob]:
     """Return the ordered seed jobs, mirroring the historical ``main.py`` order.
 
     ``lifecycle_to_phase_sequence_reconcile`` runs after every one of its input seeds
-    (only ``premature_bolting``, which reads the bindings it makes, comes later):
+    (only ``premature_bolting`` and ``phase_entry_overrides``, which need the bindings it makes, come later):
     it is a *post-seed reconcile* that links seed-created LifecycleConfigs to
     seed-created PhaseSequences, not a transformation of pre-existing user data —
     so it belongs here, after its input seeds, rather than in ``versions/``.
@@ -106,6 +106,7 @@ def _build_jobs() -> list[SeedJob]:
     from app.migrations.seed_nutrient_plans_outdoor import run_seed_nutrient_plans_outdoor
     from app.migrations.seed_nutrient_plans_ro import run_seed_nutrient_plans_ro
     from app.migrations.seed_overwintering_profiles import run_seed_overwintering_profiles
+    from app.migrations.seed_phase_entry_overrides import run_seed_phase_entry_overrides
     from app.migrations.seed_phase_sequences import run_seed_phase_sequences
     from app.migrations.seed_plagron import run_seed_plagron
     from app.migrations.seed_plans import run_seed_plans
@@ -148,6 +149,8 @@ def _build_jobs() -> list[SeedJob]:
         SeedJob("lifecycle_to_phase_sequence_reconcile", lambda db: run_migrate_lifecycle_to_phase_sequence()),
         # After the reconcile: the start phases of premature bolting name phases of the bound sequence (REQ-003 E6).
         SeedJob("premature_bolting", lambda db: run_seed_premature_bolting()),
+        # After the reconcile as well: the overrides are written onto the species' binding (#3402).
+        SeedJob("phase_entry_overrides", lambda db: run_seed_phase_entry_overrides()),
     ]
 
     if settings.kamerplanter_mode == "light":

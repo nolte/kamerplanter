@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
+from app.domain.engines.phase_entry_overrides import harvest_opens_on
+
 type Lifecycle = Literal["planned", "sown", "active", "harvesting", "failed", "historic"]
 type AttentionCode = Literal["problem", "frost", "overdue", "water", "harvest"]
 
@@ -63,6 +65,8 @@ class PhaseFacts:
     typical_days: int | None = None
     allows_harvest: bool = False
     is_terminal: bool = False
+    #: Days in the phase before its harvest opens (REQ-003, #3402); ``None`` = from the first day.
+    harvest_from_day: int | None = None
 
 
 @dataclass(frozen=True)
@@ -132,7 +136,13 @@ def compute(
     lifecycle = _lifecycle(plant, harvest_batches)
     live = lifecycle in {"active", "harvesting"}
     progress = _progress(phase, today) if phase is not None and plant.kind == "plant" else None
-    harvest_ready = bool(live and phase is not None and phase.allows_harvest)
+    harvest_from: date | None = None
+    if live and phase is not None:
+        opens = harvest_opens_on(phase.started_on, phase.allows_harvest, phase.harvest_from_day)
+        # A start in the future counts as day 0, like the progress.
+        if opens is not None and max(today, phase.started_on) >= opens:
+            harvest_from = opens
+    harvest_ready = harvest_from is not None
 
     counts: dict[AttentionCode, int] = {}
     if live:
@@ -152,5 +162,5 @@ def compute(
         phase_progress=progress,
         attention=attention,
         harvest_ready=harvest_ready,
-        harvest_ready_from=phase.started_on if harvest_ready and phase is not None else None,
+        harvest_ready_from=harvest_from,
     )

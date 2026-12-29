@@ -1,3 +1,4 @@
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -12,6 +13,7 @@ from app.data_access.arango.tenant_scope import tenant_union_with_grants_predica
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
 from app.domain.models.phase_sequence import (
     PhaseDefinition,
+    PhaseEntryOverride,
     PhaseSequence,
     PhaseSequenceEntry,
 )
@@ -132,7 +134,10 @@ class ArangoPhaseSequenceRepository(IPhaseSequenceRepository, BaseArangoReposito
 
     def get_sequence_by_species(self, species_key: str) -> PhaseSequence | None:
         """Find the PhaseSequence linked to a species via HAS_PHASE_SEQUENCE edge."""
-        query = f"FOR v IN 1..1 OUTBOUND @species_id {col.HAS_PHASE_SEQUENCE} RETURN v"
+        query = (
+            f"FOR v, e IN 1..1 OUTBOUND @species_id {col.HAS_PHASE_SEQUENCE} FILTER v != null "
+            f"RETURN MERGE(v, {{ entry_overrides: e.entry_overrides || {{}} }})"
+        )
         species_id = f"{col.SPECIES}/{species_key}"
         cursor = self._db.aql.execute(query, bind_vars={"species_id": species_id})
         doc = next(cursor, None)
@@ -169,14 +174,52 @@ class ArangoPhaseSequenceRepository(IPhaseSequenceRepository, BaseArangoReposito
         """
         species_id = f"{col.SPECIES}/{species_key}"
         previous = self.get_sequence_by_species(species_key)
+        data: dict[str, Any] = {"bound_by": bound_by, "bound_at": datetime.now(UTC).isoformat()}
+        # The overrides (#3402) belong to the entries of one sequence: kept on a re-bind to the same one, else dropped.
+        if previous is not None and previous.key == seq_key and previous.entry_overrides:
+            data["entry_overrides"] = self._override_data(previous.entry_overrides)
         self.delete_edges(col.HAS_PHASE_SEQUENCE, from_id=species_id)
         self.create_edge(
             col.HAS_PHASE_SEQUENCE,
             species_id,
             f"{col.PHASE_SEQUENCES}/{seq_key}",
-            data={"bound_by": bound_by, "bound_at": datetime.now(UTC).isoformat()},
+            data=data,
         )
         return previous.key if previous else None
+
+    @staticmethod
+    def _override_data(overrides: Mapping[str, PhaseEntryOverride]) -> dict[str, dict[str, Any]]:
+        return {phase: override.model_dump(exclude_none=True) for phase, override in overrides.items()}
+
+    def set_entry_overrides(self, species_key: str, seq_key: str, overrides: Mapping[str, PhaseEntryOverride]) -> bool:
+        # ``mergeObjects: false``: a phase or value no longer stated must go, not survive in the stored object.
+        query = f"""
+        FOR e IN {col.HAS_PHASE_SEQUENCE}
+          FILTER e._from == @species AND e._to == @sequence AND e.bound_by != @manual
+          FILTER (e.entry_overrides || {{}}) != @overrides
+          UPDATE e WITH {{ entry_overrides: @overrides }} IN {col.HAS_PHASE_SEQUENCE} OPTIONS {{ mergeObjects: false }}
+          RETURN 1
+        """
+        bind_vars: dict[str, Any] = {
+            "species": f"{col.SPECIES}/{species_key}",
+            "sequence": f"{col.PHASE_SEQUENCES}/{seq_key}",
+            "manual": BOUND_BY_MANUAL,
+            "overrides": self._override_data(overrides),
+        }
+        return next(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)), None) is not None
+
+    def clear_entry_overrides_except(self, scientific_names: Collection[str]) -> int:
+        query = f"""
+        FOR e IN {col.HAS_PHASE_SEQUENCE}
+          FILTER e.entry_overrides != null AND e.entry_overrides != {{}} AND e.bound_by != @manual
+          LET species = DOCUMENT(e._from)
+          FILTER species != null AND (species.tenant_key == null OR species.tenant_key == "")
+          FILTER species.scientific_name NOT IN @names
+          UPDATE e WITH {{ entry_overrides: null }} IN {col.HAS_PHASE_SEQUENCE} OPTIONS {{ keepNull: false }}
+          RETURN 1
+        """
+        bind_vars: dict[str, Any] = {"manual": BOUND_BY_MANUAL, "names": sorted(scientific_names)}
+        return len(list(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))))
 
     def get_species_for_sequence(self, seq_key: str, *, tenant_key: str) -> list[dict]:
         """Species linked to a PhaseSequence via HAS_PHASE_SEQUENCE, visible to ``tenant_key`` (#2102).
@@ -189,10 +232,11 @@ class ArangoPhaseSequenceRepository(IPhaseSequenceRepository, BaseArangoReposito
         """
         predicate, predicate_vars = tenant_union_with_grants_predicate(tenant_key, doc_var="v")
         query = (
-            f"FOR v IN 1..1 INBOUND @seq_id {col.HAS_PHASE_SEQUENCE} "
+            f"FOR v, e IN 1..1 INBOUND @seq_id {col.HAS_PHASE_SEQUENCE} "
             f"FILTER v != null AND {predicate} "
             f"RETURN {{ key: v._key, scientific_name: v.scientific_name, "
-            f"common_names: v.common_names || [], common_names_i18n: v.common_names_i18n || {{}} }}"
+            f"common_names: v.common_names || [], common_names_i18n: v.common_names_i18n || {{}}, "
+            f"entry_overrides: e.entry_overrides || {{}} }}"
         )
         seq_id = f"{col.PHASE_SEQUENCES}/{seq_key}"
         return list(self._db.aql.execute(query, bind_vars={"seq_id": seq_id, **predicate_vars}))

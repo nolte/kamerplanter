@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from app.common.enums import CycleType, PhotoperiodType, StressTolerance
+from app.domain.models.phase_sequence import PhaseEntryOverride
 
 # ── PhaseDefinition schemas ──
 
@@ -55,8 +56,8 @@ class PhaseDefinitionResponse(BaseModel):
 class PhaseDefinitionSpeciesResponse(BaseModel):
     """A species that traverses a phase definition, with the phase's typical duration (FIX-01 List 2).
 
-    ``typical_duration_days`` is the species-specific ``PhaseSequenceEntry`` override for
-    this definition when set, otherwise the ``PhaseDefinition`` default. ``illustration``
+    ``typical_duration_days`` is the duration the species' own binding states (#3402), otherwise the
+    ``PhaseSequenceEntry`` override of its sequence, otherwise the ``PhaseDefinition`` default. ``illustration``
     mirrors the phase definition's illustration (there is no per-species illustration in
     the model yet — A3, nice-to-have; the UX pass decides final presentation).
     """
@@ -132,6 +133,9 @@ class PhaseSequenceEntryResponse(BaseModel):
     is_recurring: bool = False
     #: Outside the linear path (REQ-003 E6, premature bolting): reached by a manual change only. Read-only here.
     is_off_path: bool = False
+    #: What the species does differently in this phase (#3402), already contained in the duration and harvest fields.
+    #: Read-only; set only where the entries are served for a species.
+    species_override: PhaseEntryOverride | None = None
     phase_definition: PhaseDefinitionResponse | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None

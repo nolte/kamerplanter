@@ -4,6 +4,7 @@ from app.common.exceptions import NotFoundError, ValidationError
 from app.common.tenant_guard import verify_tenant_ownership, verify_tenant_read_access
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.activity_plan_engine import ActivityPlanEngine
+from app.domain.engines.phase_entry_overrides import entries_of_species
 from app.domain.interfaces.activity_repository import IActivityRepository
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
@@ -129,12 +130,13 @@ class ActivityPlanService:
         # Try PhaseSequence first for phase resolution
         phases = []
         if self._phase_seq_repo:
-            seq = self._phase_seq_repo.get_sequence_by_key(lc_key)
-            if seq:
+            # ``lc_key`` is one of the species' own keys: a sequence key only when it is the bound one.
+            seq = self._phase_seq_repo.get_sequence_by_species(species_key)
+            if seq and seq.key == lc_key:
                 from app.domain.models.lifecycle import GrowthPhase
 
                 # No activities for a phase no plan leads to (premature bolting, REQ-003 E6).
-                entries = linear_path(self._phase_seq_repo.get_entries_for_sequence(lc_key))
+                entries = linear_path(entries_of_species(self._phase_seq_repo, seq))
                 for entry in entries:
                     defn = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
                     if defn:

@@ -89,6 +89,7 @@ def _entry_response(entry_dict: dict) -> PhaseSequenceEntryResponse:
         allows_harvest=entry_dict.get("allows_harvest", False),
         is_recurring=entry_dict.get("is_recurring", False),
         is_off_path=entry_dict.get("is_off_path", False),
+        species_override=entry_dict.get("species_override"),
         phase_definition=pd_resp,
         created_at=entry_dict.get("created_at"),
         updated_at=entry_dict.get("updated_at"),
@@ -109,11 +110,15 @@ def get_species_phase_sequence(
     _user: User = Depends(get_current_user),
     service: PhaseSequenceService = Depends(get_phase_sequence_service),
 ):
-    """Get the PhaseSequence associated with a species."""
+    """Get the PhaseSequence associated with a species.
+
+    Durations and harvest permission are the species' own where its binding deviates from the shared sequence;
+    `species_override` names the deviation of an entry. `GET /phase-sequences/{key}` returns the shared values.
+    """
     seq = service.get_sequence_by_species(species_key)
     if not seq:
         return None
-    full = service.get_full_sequence(seq.key or "")
+    full = service.get_full_sequence(seq.key or "", species_key=species_key)
     entries = [_entry_response(e) for e in full.get("entries", [])]
     return to_response(seq, PhaseSequenceResponse, entries=entries)
 

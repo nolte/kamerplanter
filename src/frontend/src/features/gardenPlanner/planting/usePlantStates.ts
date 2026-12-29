@@ -16,6 +16,7 @@ export function visualOf(wire: PlantStateEntryWire, now: string): PlantVisualSta
         typical_days: wire.inputs.phase.typical_days ?? null,
         allows_harvest: wire.inputs.phase.allows_harvest,
         is_terminal: wire.inputs.phase.is_terminal,
+        harvest_from_day: wire.inputs.phase.harvest_from_day ?? null,
       }
     : null;
   // A zone stand (#2862) stands like a plant without one: the calculator sees a live plant with no phase.
