@@ -433,6 +433,32 @@ class TestWhoHearsAboutTheNextWatering:
 
         assert (_p1_row(db)["user_key"], _p1_row(db).get("read_at")) == ("u2", None)
 
+    def test_a_row_a_service_account_holds_goes_to_the_human_assignee(self, db) -> None:  # noqa: ANN001
+        _join(db, "svc")
+        db.collection(col.USERS).update({"_key": "svc", "account_type": "service"})
+        db.collection(col.TASKS).insert(
+            _care_task("k1", "p1", "Basil — watering", reminder_type="watering", assigned_to_user_key="u2")
+        )
+        db.collection(col.NOTIFICATIONS).insert({**_closed_long_ago(), "user_key": "svc"})
+
+        _dispatch_due_care()
+
+        assert (_p1_row(db)["user_key"], _p1_row(db).get("read_at")) == ("u2", None)
+
+    def test_a_service_account_as_assignee_does_not_inherit_the_row(self, db) -> None:  # noqa: ANN001
+        _join(db, "svc")
+        db.collection(col.USERS).update({"_key": "svc", "account_type": "service"})
+        db.collection(col.TASKS).insert(
+            _care_task("k1", "p1", "Basil — watering", reminder_type="watering", assigned_to_user_key="svc")
+        )
+        db.collection(col.NOTIFICATIONS).insert(_closed_long_ago())
+        before = _p1_row(db)
+        _leave(db)
+
+        _dispatch_due_care()
+
+        assert _p1_row(db) == before
+
     @pytest.mark.parametrize("assignee", [None, "u3"], ids=["unassigned", "assignee left too"])
     def test_with_nobody_left_to_address_the_row_is_not_written_and_that_is_logged(self, db, assignee) -> None:  # noqa: ANN001
         _join(db, "u3", is_active=False)

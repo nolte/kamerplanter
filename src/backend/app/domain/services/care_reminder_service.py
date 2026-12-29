@@ -2465,7 +2465,7 @@ class CareReminderService:
             due_date=task.due_date,
             task_key=listed.key,
             assignee_user_key=task.assigned_to_user_key or "",
-            is_active_member=is_active_member,
+            is_active_member=lambda user_key, tenant: self._can_be_told(user_key, tenant, is_active_member),
             reopened_at=task.reopened_at,
         )
         if outcome is DueAnnouncement.WRITTEN:
@@ -2477,6 +2477,16 @@ class CareReminderService:
             elif current.status not in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS):
                 notifications.on_task_completed(current)
         return outcome
+
+    def _can_be_told(self, user_key: str, tenant_key: str, is_active_member: Callable[[str, str], bool]) -> bool:
+        """Whether a due care may be announced to this account: an active member a person reads as.
+
+        A service account holds an ordinary active membership, so the membership alone would keep a row it
+        once took over, or hand it one as the task's assignee, and no person would hear of the plant.
+        """
+        if self._is_human_account is not None and not self._is_human_account(user_key):
+            return False
+        return is_active_member(user_key, tenant_key)
 
     def _next_watering_due_date(
         self,
