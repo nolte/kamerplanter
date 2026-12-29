@@ -15,22 +15,26 @@ Two properties keep such a filter honest, and this file is the absence check for
 both, because a comment is not a mechanism (NFR-018 §1):
 
 1. **The quantifier is declared.** Any ``paths-filter`` step with a negated
-   pattern anywhere in its filter set must set ``predicate-quantifier: 'every'``.
-   Deleting the line is valid YAML, runs, and is wrong only later.
+   pattern anywhere in its filter set must set ``predicate-quantifier`` to a value
+   that subtracts: ``'every'`` for a deny list, or ``'some-with-excludes'`` (since
+   v4) for an allow list with exceptions — a file is selected when it matches ANY
+   positive pattern and NO negated one. Deleting the line is valid YAML, runs, and
+   is wrong only later.
 
 2. **A deny list stays a deny list.** Under ``every`` a file must satisfy ALL of
    a filter's patterns, so adding a *positive* pattern to a deny-list filter
    narrows it by intersection rather than widening it — ``'**'`` AND ``'src/**'``
    AND every negation is a strictly smaller set than the author of the new line
-   intended.
+   intended. ``some-with-excludes`` has no such trap, so the rule does not apply
+   to it; a list of nothing but exclusions would select nothing there, and that is
+   what the third rule rejects.
 
 THE SECOND RULE IS NOT A STYLE RULE. It is what stops the FIRST rule's remedy
 from becoming a gate switch, and that is the sharpest thing in this file.
-``backend-guards.yml``'s ``integration`` filter is a pure ALLOW list — four
-positive patterns, no negation, quantifier deliberately absent because ``some``
-is the intended reading there. Add one exclusion to it and rule 1 fires and
-demands ``every``. Obey that message literally and ``every`` is applied to a list
-with no leading ``'**'``: a file would have to be under ``src/backend/**`` AND be
+``backend-guards.yml``'s ``integration`` filter is an ALLOW list — four positive
+patterns, and since 2026-12-29 one exception under ``some-with-excludes``. Apply
+``every`` to a list like that, with no leading ``'**'``, and a file would have to
+be under ``src/backend/**`` AND be
 ``Taskfile.yaml`` AND be this workflow, which nothing is. The filter becomes
 permanently FALSE, and the REQUIRED ``Integration tests (ArangoDB)`` context
 skips green on every pull request in the repository. That is the worst fail-open
@@ -87,9 +91,11 @@ _DOT_GITHUB = _REPO_ROOT / ".github"
 #: ``rglob`` — a composite action nested a directory deeper is still one.
 _PATHS_FILTER = "paths-filter@"
 
-#: The value ``predicate-quantifier`` must carry. YAML reads ``every`` and
-#: ``'every'`` as the same string, so both spellings satisfy this.
+#: The ``predicate-quantifier`` values under which a negated pattern subtracts.
+#: YAML reads ``every`` and ``'every'`` as the same string, so both spellings
+#: satisfy this.
 _EVERY = "every"
+_SOME_WITH_EXCLUDES = "some-with-excludes"
 
 #: A digest-shaped placeholder for the planted trees below. Never resolved — the
 #: sweep matches on the action's name, and a real digest here would age.
@@ -178,19 +184,25 @@ def deny_list_filters(steps: list[Step]) -> list[tuple[Step, str, list[str]]]:
 
 
 def missing_quantifier(steps: list[Step]) -> list[str]:
-    """Deny-list filters whose step does not declare ``predicate-quantifier: every``."""
+    """Filters with exclusions whose step declares no quantifier that subtracts them."""
     return [
         f"{step.path.name}: filter {name!r} has exclusions but the step declares "
         f"predicate-quantifier={step.inputs.get('predicate-quantifier')!r}"
         for step, name, _patterns in deny_list_filters(steps)
-        if str(step.inputs.get("predicate-quantifier", "")) != _EVERY
+        if str(step.inputs.get("predicate-quantifier", "")) not in (_EVERY, _SOME_WITH_EXCLUDES)
     ]
 
 
 def mixed_deny_list(steps: list[Step]) -> list[str]:
-    """Deny-list filters carrying a positive pattern after their first entry."""
+    """Deny-list filters carrying a positive pattern after their first entry.
+
+    Under ``some-with-excludes`` positive patterns are ORed, so mixing is what
+    that quantifier is for.
+    """
     offenders = []
     for step, name, patterns in deny_list_filters(steps):
+        if step.inputs.get("predicate-quantifier") == _SOME_WITH_EXCLUDES:
+            continue
         extra_positives = [pattern for pattern in patterns[1:] if not pattern.startswith("!")]
         if extra_positives:
             offenders.append(
@@ -200,11 +212,23 @@ def mixed_deny_list(steps: list[Step]) -> list[str]:
     return offenders
 
 
+def exclusions_without_a_selection(steps: list[Step]) -> list[str]:
+    """``some-with-excludes`` filters with no positive pattern: they select nothing, ever."""
+    return [
+        f"{step.path.name}: filter {name!r} has only exclusions {patterns} under {_SOME_WITH_EXCLUDES}"
+        for step, name, patterns in deny_list_filters(steps)
+        if step.inputs.get("predicate-quantifier") == _SOME_WITH_EXCLUDES
+        and all(pattern.startswith("!") for pattern in patterns)
+    ]
+
+
 _QUANTIFIER_REMEDY = (
     "A dorny/paths-filter filter written as a deny list is permanently TRUE under the "
     "default quantifier `some`, because the leading '**' matches every file on its own "
     "and the '!' entries are ORed in rather than subtracted. Set "
-    "`predicate-quantifier: 'every'` on the step"
+    "`predicate-quantifier: 'every'` on the step if the list starts with '**', or "
+    "`'some-with-excludes'` if it is an allow list with exceptions (`every` would make "
+    "that one permanently FALSE)"
 )
 
 _MIXED_REMEDY = (
@@ -212,7 +236,8 @@ _MIXED_REMEDY = (
     "so a positive pattern added beside exclusions INTERSECTS rather than re-includes — "
     "the filter silently matches less than before and the lane it gates stops running on "
     "changes that do affect it. Give the addition its own filter and OR the two in the "
-    "job condition, the way e2e-smoke.yml's `e2e_infra` filter does"
+    "job condition, the way e2e-smoke.yml's `e2e_infra` filter does, or use "
+    "`some-with-excludes`"
 )
 
 
@@ -237,6 +262,10 @@ class TestTheRealTree:
     def test_deny_list_filters_carry_no_positive_pattern_after_the_first(self, real_steps: list[Step]) -> None:
         offenders = mixed_deny_list(real_steps)
         assert not offenders, _MIXED_REMEDY + ":\n  " + "\n  ".join(offenders)
+
+    def test_no_filter_consists_of_exclusions_alone(self, real_steps: list[Step]) -> None:
+        offenders = exclusions_without_a_selection(real_steps)
+        assert not offenders, "A filter that selects nothing never runs its lane:\n  " + "\n  ".join(offenders)
 
 
 class TestTheRealTreeIsActuallyMeasured:
@@ -339,7 +368,7 @@ class TestTheSweepCanGoRed:
         assert mixed_deny_list(collect(tree)) == []
 
     def test_a_pure_allow_list_is_left_alone_by_both_rules(self, tree: Path) -> None:
-        """The ``backend-guards.yml`` shape: positive patterns only, no quantifier.
+        """Positive patterns only, no quantifier, as in ``frontend.yml``'s or ``docker-publish.yml``'s filters.
 
         Neither rule may fire here. If rule 1 did, its own remedy would apply
         ``every`` to a list with no leading ``'**'`` and make the filter
@@ -350,6 +379,25 @@ class TestTheSweepCanGoRed:
         assert len(steps) == 1
         assert missing_quantifier(steps) == []
         assert mixed_deny_list(steps) == []
+
+    def test_an_allow_list_with_exceptions_needs_its_own_quantifier(self, tree: Path) -> None:
+        """The ``backend-guards.yml`` shape: ``some`` ignores the exception, ``every`` selects nothing."""
+        patterns = ["src/backend/**", "Taskfile.yaml", "!src/backend/tests/unit/**"]
+        _plant(tree, "a-some.yml", _workflow(quantifier=None, patterns=patterns))
+        _plant(tree, "b-every.yml", _workflow(quantifier="every", patterns=patterns))
+        _plant(tree, "c-excludes.yml", _workflow(quantifier="some-with-excludes", patterns=patterns))
+        some, every, excludes = collect(tree)
+        assert len(missing_quantifier([some])) == 1
+        assert len(mixed_deny_list([every])) == 1
+        assert missing_quantifier([excludes]) == []
+        assert mixed_deny_list([excludes]) == []
+        assert exclusions_without_a_selection([excludes]) == []
+
+    def test_exclusions_alone_are_reported(self, tree: Path) -> None:
+        _plant(tree, "offender.yml", _workflow(quantifier="some-with-excludes", patterns=["!docs/**"]))
+        assert exclusions_without_a_selection(collect(tree)) == [
+            "offender.yml: filter 'runtime' has only exclusions ['!docs/**'] under some-with-excludes"
+        ]
 
     def test_a_nested_composite_action_is_swept(self, tree: Path) -> None:
         """``actions/`` is walked with ``rglob``, not one level of ``glob``."""

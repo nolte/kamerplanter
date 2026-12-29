@@ -300,6 +300,10 @@ class StepFilter:
             verdicts.append((not hit) if negated else hit)
         if not verdicts:
             return False
+        if self.quantifier == "some-with-excludes":
+            included = [hit for pattern, hit in zip(self.patterns, verdicts, strict=True) if pattern[0] != "!"]
+            kept = [hit for pattern, hit in zip(self.patterns, verdicts, strict=True) if pattern[0] == "!"]
+            return any(included) and all(kept)
         return all(verdicts) if self.quantifier == "every" else any(verdicts)
 
 

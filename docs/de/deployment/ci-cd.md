@@ -60,7 +60,7 @@ Vier Checks muss jede Pull Request bestehen, bevor sie nach `develop` gemergt wi
 | `Integration tests (ArangoDB)` | `backend-guards.yml` / `integration-verdict` | `push` auf alle Branches, kein `paths:` | läuft immer; wertet die Erkennung und die vier parallelen Shards aus |
 
 !!! note "Warum kein Pflicht-Check über `paths:` gefiltert ist"
-    Ein Pflicht-Check darf nicht über `paths:` auf Workflow-Ebene gefiltert werden: Wird der Workflow übersprungen, meldet der Check nie und bleibt auf „Pending“, sodass die Pull Request nicht mergebar wird. Deshalb läuft der Job, der den Check meldet, bei jeder Pull Request (bzw. jedem Push). Übersprungen wird nur die teure Arbeit: `lint-test-build (22)` überspringt seine Schritte, `Integration tests (ArangoDB)` seine vier Shards. Das Ergebnis ist dann grün, ohne dass etwas gelaufen wäre. Fehlgeschlagene, abgebrochene oder unerwartet übersprungene Shards machen den Check rot.
+    Ein Pflicht-Check darf nicht über `paths:` auf Workflow-Ebene gefiltert werden: Wird der Workflow übersprungen, meldet der Check nie und bleibt auf „Pending“, sodass die Pull Request nicht mergebar wird. Deshalb läuft der Job, der den Check meldet, bei jeder Pull Request (bzw. jedem Push). Übersprungen wird nur die teure Arbeit: `lint-test-build (22)` überspringt seine Schritte, `Integration tests (ArangoDB)` seine vier Shards. Das Ergebnis ist dann grün, ohne dass etwas gelaufen wäre. Eine Änderung nur unter `src/backend/tests/unit/` startet die Shards nicht. Fehlgeschlagene, abgebrochene oder unerwartet übersprungene Shards machen den Check rot.
 
 Die Liste der Pflicht-Checks liest du an der Branch-Protection von `develop` ab:
 

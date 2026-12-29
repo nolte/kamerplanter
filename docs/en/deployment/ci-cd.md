@@ -60,7 +60,7 @@ Every pull request must pass four checks before it can be merged into `develop`.
 | `Integration tests (ArangoDB)` | `backend-guards.yml` / `integration-verdict` | `push` on all branches, no `paths:` | always runs; it evaluates the detection and the four parallel shards |
 
 !!! note "Why no required check is filtered with `paths:`"
-    A required check must not be filtered with a workflow-level `paths:`: if the workflow is skipped, the check never reports and stays "Pending", so the pull request cannot be merged. The job that reports the check therefore runs on every pull request (or push). Only the expensive work is skipped: `lint-test-build (22)` skips its steps, `Integration tests (ArangoDB)` its four shards. The result is then green without anything having run. Failed, cancelled or unexpectedly skipped shards turn the check red.
+    A required check must not be filtered with a workflow-level `paths:`: if the workflow is skipped, the check never reports and stays "Pending", so the pull request cannot be merged. The job that reports the check therefore runs on every pull request (or push). Only the expensive work is skipped: `lint-test-build (22)` skips its steps, `Integration tests (ArangoDB)` its four shards. The result is then green without anything having run. A change only under `src/backend/tests/unit/` does not start the shards. Failed, cancelled or unexpectedly skipped shards turn the check red.
 
 You can read the list of required checks from the branch protection of `develop`:
 

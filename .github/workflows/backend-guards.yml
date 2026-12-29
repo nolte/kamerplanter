@@ -483,18 +483,24 @@ jobs:
           # equivalent: it re-opens the dispatch hole the freeze step below
           # closes. That is measured and written out there; read it first.
           #
-          # No `predicate-quantifier` here, deliberately, and it is not the
-          # omission `e2e-smoke.yml` warns about: that warning is about a DENY
-          # list, where the default `some` ORs a leading `'**'` against the
-          # exclusions and makes the filter permanently true. This is an allow
-          # list with no negation, and `some` — a file matches if it matches ANY
-          # entry — is the intended reading. `every` would require a file to be
-          # under `src/backend/**` AND be `Taskfile.yaml`, which nothing is.
+          # An allow list with one exception. `some-with-excludes` selects a file
+          # that matches ANY pattern and no `!` pattern. Neither other value reads
+          # that way: under the default `some` the exception would itself select
+          # every file outside it, and `every` would require a file to be under
+          # `src/backend/**` AND be `Taskfile.yaml`, which nothing is — the
+          # required check would then skip green on every pull request.
           # `tests/unit/guards/test_paths_filter_quantifier.py` encodes exactly
-          # that distinction, so this step is swept and passes on its merits.
+          # that distinction.
+          #
+          # Why the unit tests may be excepted: the CI recording of this job
+          # (.github/lane-inputs/backend-guards--integration.yaml, 1817 reads)
+          # holds no path under tests/unit, and test_integration_shards.py fails
+          # when a module this tier imports lives there.
+          predicate-quantifier: 'some-with-excludes'
           filters: |
             integration:
               - 'src/backend/**'
+              - '!src/backend/tests/unit/**'
               - 'Taskfile.yaml'
               - '.taskfiles/**'
               - '.github/workflows/backend-guards.yml'

@@ -810,13 +810,25 @@ def covers(group: list[str], reference: str, *, is_directory: bool) -> bool:
     skipped, the leading ``!`` was escaped into the regex and could never match
     anything, so the line that dropped them was unobservable — a guard nobody can
     watch fail, which is the class this whole file exists to refuse.
+
+    An exclusion rooted BENEATH a referenced directory removes only that part. It
+    leaves a directory that an earlier entry selects as a whole covered
+    (``src/backend/**`` then ``!src/backend/tests/**`` still reaches
+    ``src/backend``), and it does remove one that was only covered in part.
     """
     verdict = False
+    whole = False
     for entry in group:
         negated = entry.startswith("!")
         pattern = entry[1:] if negated else entry
-        if entry_matches(pattern, reference, is_directory=is_directory):
-            verdict = not negated
+        if not entry_matches(pattern, reference, is_directory=is_directory):
+            continue
+        regex = glob_to_regex(pattern)
+        partial = not (regex.match(reference) or regex.match(f"{reference}/{_DIRECTORY_PROBE}"))
+        if negated and partial and whole:
+            continue
+        verdict = not negated
+        whole = verdict and (whole or not partial)
     return verdict
 
 

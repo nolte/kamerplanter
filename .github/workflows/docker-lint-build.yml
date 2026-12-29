@@ -7,6 +7,10 @@ on:
       - 'src/backend/Dockerfile'
       - 'src/backend/Dockerfile.*'
       - 'src/backend/**'
+      # Not in the image (src/backend/.dockerignore). A later match wins here, so
+      # the exclusion has to follow the pattern it narrows.
+      # gate-integrity-ok: src/backend/tests is excluded on purpose; no build reads it, a guard holds that
+      - '!src/backend/tests/**'
       - 'src/frontend/Dockerfile'
       - 'src/frontend/Dockerfile.*'
       - 'src/frontend/**'
@@ -100,11 +104,17 @@ jobs:
           # built nothing: a lane that reports green about a thing it did not
           # do. The cost is deliberate and bounded: a pull request touching THIS
           # FILE builds all eight images; one touching an image builds one.
+          #
+          # A file is selected if it matches any pattern and no `!` pattern. Under
+          # the default `some` the exclusion in `backend` would itself select
+          # every file outside it.
+          predicate-quantifier: 'some-with-excludes'
           filters: |
             backend:
               - 'src/backend/Dockerfile'
               - 'src/backend/Dockerfile.*'
               - 'src/backend/**'
+              - '!src/backend/tests/**'
               - '.github/workflows/docker-lint-build.yml'
             frontend:
               - 'src/frontend/Dockerfile'

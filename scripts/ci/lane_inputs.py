@@ -2307,6 +2307,10 @@ def _step_filter_selects(patterns: list[str], quantifier: str, path: str) -> boo
         verdicts.append((not hit) if negated else hit)
     if not verdicts:
         return False
+    if quantifier == "some-with-excludes":
+        negated_hits = [ok for pattern, ok in zip(patterns, verdicts, strict=True) if pattern.startswith("!")]
+        positive_hits = [ok for pattern, ok in zip(patterns, verdicts, strict=True) if not pattern.startswith("!")]
+        return any(positive_hits) and all(negated_hits)
     return all(verdicts) if quantifier == "every" else any(verdicts)
 
 

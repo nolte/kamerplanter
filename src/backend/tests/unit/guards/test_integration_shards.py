@@ -25,6 +25,7 @@ No TC-ID: CI configuration is not a user-facing case.
 
 from __future__ import annotations
 
+import ast
 import os
 import re
 import subprocess
@@ -176,6 +177,39 @@ class TestTheShardVariable:
         )
         assert result.returncode != 0
         assert "is not `<index>/<total>`" in result.stdout + result.stderr
+
+
+def imported_files(path: Path) -> set[Path]:
+    """The files of this package that *path* imports, however deep in a function the import stands."""
+    names: set[str] = set()
+    package = path.relative_to(_BACKEND).with_suffix("").parts[:-1]
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            base = ".".join(package[: len(package) - node.level + 1]) if node.level else ""
+            module = ".".join(part for part in (base, node.module or "") if part)
+            names |= {module, *(f"{module}.{alias.name}" for alias in node.names)}
+    stems = [_BACKEND.joinpath(*name.split(".")) for name in names if name]
+    candidates = [path for stem in stems for path in (stem.with_suffix(".py"), stem / "__init__.py")]
+    return {candidate for candidate in candidates if candidate.is_file()}
+
+
+def test_nothing_the_tier_imports_lives_in_the_excluded_unit_tests() -> None:
+    """The relevance filter skips the tier for a change under ``tests/unit``."""
+    seen: set[Path] = set()
+    pending = {*_TIER.rglob("*.py"), _BACKEND / "tests" / "conftest.py"}
+    while pending:
+        path = pending.pop()
+        seen.add(path)
+        if path.is_relative_to(_BACKEND / "tests"):
+            pending |= imported_files(path) - seen
+    assert _BACKEND / "tests" / "support" / "integration_shards.py" in seen, "the sweep follows no import"
+    offenders = sorted(str(p.relative_to(_BACKEND)) for p in seen if p.is_relative_to(_BACKEND / "tests" / "unit"))
+    assert offenders == [], (
+        "the integration tier imports modules under tests/unit, and backend-guards.yml skips the tier when only "
+        f"those change. Move the shared code to tests/support: {offenders}"
+    )
 
 
 _RESULTS = ("success", "failure", "cancelled", "skipped")
