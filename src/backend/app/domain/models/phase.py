@@ -26,7 +26,13 @@ class RequirementProfile(BaseModel):
     temperature_night_c: float = Field(default=20.0)
     humidity_day_percent: int = Field(default=60, ge=0, le=100)
     humidity_night_percent: int = Field(default=65, ge=0, le=100)
-    vpd_target_kpa: float = Field(default=1.0, ge=0)
+    vpd_target_kpa: float | None = Field(
+        default=None,
+        ge=0,
+        description="VPD target of the phase from the species' Steckbrief. None = the Steckbrief states no target "
+        "(a dormant tuber does not transpire, #3417) - never read it as 0. Unit: kPa. The default is None because "
+        "the store drops a null on create: with another default the empty target read back as that number.",
+    )
     # ── Umgebungs-Physiologie (REQ-003 v2.6) ──
     vpd_threshold_kpa: float | None = Field(
         default=None,
@@ -51,7 +57,12 @@ class RequirementProfile(BaseModel):
         "Derivable from light_spectrum; open daylight ≈ 0.5.",
     )
     co2_ppm: int | None = Field(default=None, ge=0)
-    irrigation_frequency_days: float | None = Field(default=1.0, gt=0)
+    irrigation_frequency_days: float | None = Field(
+        default=None,
+        gt=0,
+        description="Days between waterings. None = the phase is not watered (dry storage). Default None for the "
+        "reason given at vpd_target_kpa.",
+    )
     irrigation_volume_ml_per_plant: int = Field(default=250, ge=0)
     created_at: datetime | None = None
     updated_at: datetime | None = None

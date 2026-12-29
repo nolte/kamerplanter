@@ -33,6 +33,10 @@ class TestRequirementProfileGeneration:
         p = self.gen.generate_requirement_profile("seedling", "my_key")
         assert p.phase_key == "my_key"
 
+    def test_generated_phase_is_watered(self):
+        """An empty interval means "not watered" (#3417); the generator never says that."""
+        assert self.gen.generate_requirement_profile("dormancy").irrigation_frequency_days == 1.0
+
 
 class TestNutrientProfileGeneration:
     def setup_method(self):

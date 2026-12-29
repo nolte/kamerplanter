@@ -1252,6 +1252,27 @@ Ein Anforderungsprofil einer Phase hält fest, woher seine Lichtdauer `photoperi
 
 ---
 
+## Anforderungsprofile: Phase ohne VPD-Ziel oder ohne Gießen
+
+Zwei Felder eines Anforderungsprofils dürfen leer (`null`) sein. <!-- REQ-003, #3417 -->
+
+| Feld | `null` bedeutet |
+|------|-----------------|
+| `vpd_target_kpa` | Der Steckbrief der Art nennt für diese Phase kein VPD-Ziel, zum Beispiel für eine ruhende Knolle |
+| `irrigation_frequency_days` | In dieser Phase wird nicht gegossen, zum Beispiel im Trockenlager |
+
+- `GET /api/v1/profiles/requirements/{phase_key}` liefert das leere Feld als `null`. Lies es nicht als `0`.
+- `POST /api/v1/profiles/requirements` nimmt `null` an. Fehlt das Feld im Request-Body, gilt die Vorgabe `1.0`.
+- `PUT /api/v1/profiles/requirements/{key}` leert ein Feld nur, wenn du `null` ausdrücklich sendest. Das geht bei `vpd_target_kpa`, `irrigation_frequency_days` und `co2_ppm`:
+
+| Feld | `null` gesendet | Feld weggelassen |
+|------|-----------------|------------------|
+| `vpd_target_kpa` | leer | `1.0` |
+| `irrigation_frequency_days` | leer | `1.0` |
+| `co2_ppm` | leer | gespeicherter Wert bleibt |
+
+---
+
 ## Arten: Sprachgetaggte Volksnamen (`common_names_i18n`)
 
 Arten tragen ihre gebräuchlichen Namen zusätzlich nach Sprache sortiert. So lässt sich später pro Oberflächensprache der passende Name wählen. <!-- REQ-001 / UI-NFR-007 R-009a -->

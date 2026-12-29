@@ -14,9 +14,17 @@ class RequirementProfileCreate(BaseModel):
     temperature_night_c: float = 20.0
     humidity_day_percent: int = Field(default=60, ge=0, le=100)
     humidity_night_percent: int = Field(default=65, ge=0, le=100)
-    vpd_target_kpa: float = Field(default=1.0, ge=0)
+    vpd_target_kpa: float | None = Field(
+        default=1.0,
+        ge=0,
+        description="VPD target in kPa; null = the phase has no target (e.g. a dormant tuber). Left out: 1.0.",
+    )
     co2_ppm: int | None = Field(default=None, ge=0)
-    irrigation_frequency_days: float = Field(default=1.0, gt=0)
+    irrigation_frequency_days: float | None = Field(
+        default=1.0,
+        gt=0,
+        description="Days between waterings; null = the phase is not watered (e.g. dry storage). Left out: 1.0.",
+    )
     irrigation_volume_ml_per_plant: int = Field(default=250, ge=0)
 
 

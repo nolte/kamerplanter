@@ -53,6 +53,12 @@ properties:
           $ref: "#/$defs/compact_phase_entry"
         else:
           $ref: "#/$defs/phase_entry"
+      # All phases of a species are patches or none is (#3417): the loaders decide per species, so an unmarked phase
+      # beside a marked one would be skipped without a word.
+      if:
+        contains: { $ref: "#/$defs/patch_marker" }
+      then:
+        items: { $ref: "#/$defs/patch_marker" }
   lifecycle_configs:
     type: object
     description: "Dictionary of species_name -> lifecycle configuration"
@@ -587,6 +593,12 @@ $defs:
     required: [cycle_type, photoperiod_type]
     additionalProperties: false
 
+  patch_marker:
+    type: object
+    properties:
+      patches_existing_phase: { const: true }
+    required: [patches_existing_phase]
+
   phase_entry:
     type: object
     properties:
@@ -605,15 +617,52 @@ $defs:
       is_recurring:
         type: boolean
         description: "True if this phase repeats each cycle of a perennial (E4). One-off phases (establishment) are false."
+      patches_existing_phase:
+        type: boolean
+        description: >-
+          True if the entry only patches a phase another seed file creates and leaves out what the Steckbrief does not
+          state. The loader never creates a phase from it, so its requirement_profile may be partial (#3417).
       requirement_profile:
-        type: object
-        additionalProperties: true
+        $ref: "#/$defs/requirement_profile"
       nutrient_profile:
         type: object
         additionalProperties: true
     required: [name, sequence_order,
-               stress_tolerance, allows_harvest, is_terminal]
+               stress_tolerance, allows_harvest, is_terminal, requirement_profile, nutrient_profile]
+    if:
+      not: { $ref: "#/$defs/patch_marker" }
+    then:
+      properties:
+        requirement_profile:
+          # Every key the loaders index directly (#3417): one missing key aborts the whole file. Plus the watering
+          # interval, whose absence would read as "not watered" - a rest phase says so with an explicit null.
+          required: [light_ppfd_target, photoperiod_hours, temperature_day_c, temperature_night_c,
+                     humidity_day_percent, humidity_night_percent, vpd_target_kpa, co2_ppm,
+                     irrigation_frequency_days, irrigation_volume_ml_per_plant]
     additionalProperties: false
+
+  # Types and bounds of the RequirementProfile model. Which keys are mandatory depends on the entry: see phase_entry.
+  requirement_profile:
+    type: object
+    properties:
+      light_ppfd_target: { type: integer, minimum: 0 }
+      photoperiod_hours: { type: number, minimum: 0, maximum: 24 }
+      temperature_day_c: { type: number }
+      temperature_night_c: { type: number }
+      humidity_day_percent: { type: integer, minimum: 0, maximum: 100 }
+      humidity_night_percent: { type: integer, minimum: 0, maximum: 100 }
+      vpd_target_kpa:
+        type: [number, "null"]
+        minimum: 0
+        description: "Mean of the Steckbrief's VPD range. null = the Steckbrief states no target - write it out, never 0."
+      vpd_threshold_kpa: { type: [number, "null"], minimum: 0 }
+      vpd_sensitivity: { enum: [low, medium, high, null] }
+      photosynthesis_temp_opt_c: { type: [number, "null"] }
+      far_red_fraction: { type: [number, "null"], minimum: 0, maximum: 1 }
+      co2_ppm: { type: [integer, "null"], minimum: 0 }
+      irrigation_frequency_days: { type: [number, "null"], exclusiveMinimum: 0 }
+      irrigation_volume_ml_per_plant: { type: integer, minimum: 0 }
+    additionalProperties: true
 
   # The compact growth-phase dialect. ``adventskalender.yaml`` declares this schema
   # but writes its 87 growth phases in a second, abbreviated shape that the flat
@@ -665,7 +714,7 @@ $defs:
           temp_night: { type: number }
           hum_day: { type: integer, minimum: 0, maximum: 100 }
           hum_night: { type: integer, minimum: 0, maximum: 100 }
-          vpd: { type: number, minimum: 0 }
+          vpd: { type: [number, "null"], minimum: 0 }
           co2: { type: integer, minimum: 0 }
           irrigation_freq: { type: number, minimum: 0 }
           irrigation_vol: { type: number, minimum: 0 }

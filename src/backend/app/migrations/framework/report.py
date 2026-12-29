@@ -65,6 +65,18 @@ class SeedLockLostError(MigrationError):
     """
 
 
+class SeedFilesAbortedError(MigrationError):
+    """Raised by a seed job that loads several files when at least one of them did not load to its end (#3417).
+
+    The job still seeds every other file first; raising afterwards is what makes the registry report it as
+    ``seed_failed`` (non-fatal, the startup continues) instead of ``seed_completed``.
+    """
+
+    def __init__(self, files: list[str]) -> None:
+        self.files = files
+        super().__init__(f"seed file(s) not loaded to their end: {', '.join(files)}")
+
+
 @dataclass
 class MigrationReport:
     """Uniform result of a single migration ``up()``/``down()`` invocation.

@@ -6,7 +6,7 @@ Kategorie: Betrieb / Datenlebenszyklus Unterkategorie: Schema- & Daten-Migration
 Technologie: Python, ArangoDB, AQL, FastAPI, Kubernetes
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.1 (Seed-Registry unter dem Migrations-Lock, S-5 / AK 7, #2028, 2026-10-04)
+Version: 1.2 (S-2: abgebrochene Datei eines Mehrdatei-Seeds, #3417, 2026-12-28); 1.1 (Seed-Registry unter dem Migrations-Lock, S-5 / AK 7, #2028, 2026-10-04)
 Autor: nolte
 Datum: 2026-07-04
 Tags: [migration, seed, schema-migration, versioning, idempotency, startup-resilience, arangodb]
@@ -91,6 +91,11 @@ Fehler-Isolation sind solche Ausfälle systemisch, nicht zufällig.
   wird geloggt (`seed_failed`), der Startup fährt fort. Strukturell notwendige
   Seeds (z. B. Location-Types, Auth-Bootstrap) dürfen als `fatal=True` markiert
   werden.
+  Lädt ein Seed-Job mehrere Dateien, isoliert er sie untereinander, meldet sich
+  aber als fehlgeschlagen, sobald eine Datei fehlt oder nicht bis zum Ende geladen
+  wurde (v1.2, #3417): `yaml_seed_error` je Datei, `seed_files_aborted` mit den
+  Dateinamen, danach `seed_failed` und ein Eintrag in `failed_jobs`. Ein `seed_completed`
+  nach einer abgebrochenen Datei ist unzulässig.
 - **S-3 Feld-Drift-Toleranz:** Seed-Loader überspringen unbekannte Quellfelder mit
   Warnung, statt die gesamte Datei zu verwerfen.
 - **S-4 Registry:** Seeds werden über eine deklarative, geordnete Registry

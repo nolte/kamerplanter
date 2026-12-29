@@ -6,6 +6,8 @@ from app.domain.models.phase import NutrientProfile, RequirementProfile
 
 #: The photoperiod a phase gets when the table names none for it - nobody chose it (``PhotoperiodSource.DEFAULT``).
 _FALLBACK_PHOTOPERIOD_HOURS = 18.0
+#: The phase tables carry no watering interval. Stated here because the model's empty value means "not watered".
+_FALLBACK_IRRIGATION_FREQUENCY_DAYS = 1.0
 
 # Fallback defaults used when no YAML profile data is provided.
 # These match the values formerly in config/constants.py.
@@ -119,6 +121,7 @@ class ResourceProfileGenerator:
             humidity_day_percent=req.get("humidity_day_percent", 60),
             humidity_night_percent=req.get("humidity_night_percent", 65),
             vpd_target_kpa=round(vpd_target, 2),
+            irrigation_frequency_days=_FALLBACK_IRRIGATION_FREQUENCY_DAYS,
         )
 
     def generate_nutrient_profile(self, phase_name: str, phase_key: str = "") -> NutrientProfile:

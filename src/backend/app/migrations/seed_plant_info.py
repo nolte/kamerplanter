@@ -58,7 +58,7 @@ from app.domain.models.species import (
 from app.migrations.cultivar_seed import build_cultivar, global_cultivars
 from app.migrations.seed_catalogue_species import catalogue_species, name_held_by_tenant
 from app.migrations.seed_ipm_rows import seed_ipm_rows
-from app.migrations.seed_phase_ownership import phases_owned_elsewhere
+from app.migrations.seed_phase_ownership import only_patches_phases, phases_owned_elsewhere
 from app.migrations.seed_photoperiod_source import resolve_lifecycle_config_species, stamp_steckbrief_photoperiod
 from app.migrations.yaml_loader import load_yaml
 
@@ -643,6 +643,10 @@ def run_seed_plant_info() -> None:  # noqa: C901, PLR0912, PLR0915
                         logger.info("phases_already_artspezifisch", species=sci_name)
                     continue
 
+            if only_patches_phases(phase_data.get(sci_name, [])):
+                logger.warning("seed_phase_patch_without_phases", species=sci_name, source="plant_info.yaml")
+                continue
+
             if phases_owned_elsewhere(sci_name, phase_data):
                 # This file carries no phases for the species and another seed file does:
                 # those phases are that file's, and stay (#2002). Deleting them made two
@@ -685,6 +689,9 @@ def run_seed_plant_info() -> None:  # noqa: C901, PLR0912, PLR0915
 
         # Create art-specific phases with profiles
         if sci_name not in phase_data:
+            continue
+        if only_patches_phases(phase_data[sci_name]):
+            logger.warning("seed_phase_patch_without_phases", species=sci_name, source="plant_info.yaml")
             continue
 
         for phase_entry in phase_data[sci_name]:

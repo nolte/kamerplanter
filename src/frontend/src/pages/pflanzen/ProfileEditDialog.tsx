@@ -28,9 +28,9 @@ const reqSchema = z.object({
   temperature_night_c: z.number(),
   humidity_day_percent: z.number().min(0).max(100),
   humidity_night_percent: z.number().min(0).max(100),
-  vpd_target_kpa: z.number().min(0),
+  vpd_target_kpa: z.number().min(0).nullable(),
   co2_ppm: z.number().min(0).nullable(),
-  irrigation_frequency_days: z.number().min(0),
+  irrigation_frequency_days: z.number().min(0).nullable(),
   irrigation_volume_ml_per_plant: z.number().min(0),
 });
 
@@ -175,11 +175,11 @@ export default function ProfileEditDialog({
                 <FormNumberField name="req.humidity_night_percent" helpTerm="rh" control={control} label={t('pages.profiles.humidityNight')} min={0} max={100} suffix="%" helperText="45–75 %" />
               </FormRow>
               <FormRow>
-                <FormNumberField name="req.vpd_target_kpa" helpTerm="vpd" control={control} label={t('pages.profiles.vpdTarget')} min={0} step={0.1} suffix="kPa" helperText="0.8–1.5 kPa" />
+                <FormNumberField name="req.vpd_target_kpa" helpTerm="vpd" control={control} label={t('pages.profiles.vpdTarget')} min={0} step={0.1} suffix="kPa" helperText={t('pages.profiles.vpdTargetHelper')} />
                 <FormNumberField name="req.co2_ppm" control={control} label="CO₂ (ppm)" min={0} suffix="ppm" helperText="400–1500 ppm" />
               </FormRow>
               <FormRow>
-                <FormNumberField name="req.irrigation_frequency_days" control={control} label={t('pages.profiles.irrigationFrequency')} min={0} step={0.5} suffix={t('common.days')} />
+                <FormNumberField name="req.irrigation_frequency_days" control={control} label={t('pages.profiles.irrigationFrequency')} min={0} step={0.5} suffix={t('common.days')} helperText={t('pages.profiles.irrigationFrequencyHelper')} />
                 <FormNumberField name="req.irrigation_volume_ml_per_plant" control={control} label={t('pages.profiles.irrigationVolume')} min={0} suffix="ml" />
               </FormRow>
             </CardContent>
@@ -230,9 +230,10 @@ function buildDefaults(req: RequirementProfile | null, nut: NutrientProfile | nu
       temperature_night_c: req?.temperature_night_c ?? 20,
       humidity_day_percent: req?.humidity_day_percent ?? 60,
       humidity_night_percent: req?.humidity_night_percent ?? 65,
-      vpd_target_kpa: req?.vpd_target_kpa ?? 1.0,
+      // An existing profile's `null` is an answer (#3417); the defaults are only for a phase without a profile.
+      vpd_target_kpa: req ? req.vpd_target_kpa : 1.0,
       co2_ppm: req?.co2_ppm ?? null,
-      irrigation_frequency_days: req?.irrigation_frequency_days ?? 1,
+      irrigation_frequency_days: req ? req.irrigation_frequency_days : 1,
       irrigation_volume_ml_per_plant: req?.irrigation_volume_ml_per_plant ?? 250,
     },
     nut: {

@@ -43,6 +43,7 @@ from app.common.enums import (
     WateringMethod,
     WoodStage,
 )
+from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.botanical_family import BotanicalFamily, PhRange
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import NutrientProfile, RequirementProfile
@@ -57,8 +58,9 @@ from app.domain.models.species import (
     WateringGuide,
 )
 from app.migrations.cultivar_seed import build_cultivar, global_cultivars
+from app.migrations.framework.report import SeedFilesAbortedError
 from app.migrations.seed_catalogue_species import catalogue_species, name_held_by_tenant
-from app.migrations.seed_phase_ownership import phases_owned_elsewhere
+from app.migrations.seed_phase_ownership import only_patches_phases, phases_owned_elsewhere
 from app.migrations.seed_photoperiod_source import resolve_lifecycle_config_species, stamp_steckbrief_photoperiod
 from app.migrations.yaml_loader import load_yaml
 
@@ -402,6 +404,121 @@ def _build_phase_data(
     return result
 
 
+def _create_missing_profiles(lifecycle_repo: IPhaseRepository, phase_key: str, phase_entry: dict[str, Any]) -> None:
+    """Create the requirement and nutrient profile of a phase, each only when the phase has none."""
+    req = phase_entry["requirement"]
+    nut = phase_entry["nutrient"]
+
+    if lifecycle_repo.get_requirement_profile(phase_key) is None:
+        requirement = RequirementProfile(
+            phase_key=phase_key,
+            light_ppfd_target=req["light_ppfd_target"],
+            photoperiod_hours=req["photoperiod_hours"],
+            # The Steckbrief states the hours of this phase (#2857).
+            photoperiod_source=PhotoperiodSource.SOURCED,
+            temperature_day_c=req["temperature_day_c"],
+            temperature_night_c=req["temperature_night_c"],
+            humidity_day_percent=req["humidity_day_percent"],
+            humidity_night_percent=req["humidity_night_percent"],
+            # Indexed, not ``.get``: the key is mandatory, ``null`` says the Steckbrief states no target (#3417).
+            vpd_target_kpa=req["vpd_target_kpa"],
+            # ── Umgebungs-Physiologie (REQ-003 v2.6) ──
+            vpd_threshold_kpa=req.get("vpd_threshold_kpa"),
+            vpd_sensitivity=req.get("vpd_sensitivity"),
+            photosynthesis_temp_opt_c=req.get("photosynthesis_temp_opt_c"),
+            far_red_fraction=req.get("far_red_fraction"),
+            co2_ppm=req.get("co2_ppm"),
+            irrigation_frequency_days=req.get("irrigation_frequency_days"),
+            irrigation_volume_ml_per_plant=req["irrigation_volume_ml_per_plant"],
+        )
+        lifecycle_repo.create_requirement_profile(requirement)
+
+    if lifecycle_repo.get_nutrient_profile(phase_key) is None:
+        npk_raw = nut.get("npk_ratio", (1, 1, 1))
+        npk = tuple(float(x) for x in npk_raw.split("-")) if isinstance(npk_raw, str) else tuple(npk_raw)
+        nutrient = NutrientProfile(
+            phase_key=phase_key,
+            npk_ratio=npk,
+            target_ec_ms=nut.get("target_ec_ms", 0.0) or nut.get("ec_min", 0.0),
+            target_ph=nut.get("target_ph", 6.0) or nut.get("ph_min", 6.0),
+            calcium_ppm=nut.get("calcium_ppm"),
+            magnesium_ppm=nut.get("magnesium_ppm"),
+            # ── Mikronährstoffe (REQ-004 v3.5) ──
+            manganese_ppm=nut.get("manganese_ppm"),
+            zinc_ppm=nut.get("zinc_ppm"),
+            copper_ppm=nut.get("copper_ppm"),
+            molybdenum_ppm=nut.get("molybdenum_ppm"),
+            micro_nutrients=nut.get("micro_nutrients", {}),
+        )
+        lifecycle_repo.create_nutrient_profile(nutrient)
+
+
+def _create_phase_with_profiles(
+    lifecycle_repo: IPhaseRepository, sci_name: str, lifecycle_key: str, phase_entry: dict[str, Any]
+) -> GrowthPhase:
+    """Create one art-specific phase of the file with its two profiles."""
+    p = phase_entry["phase"]
+    req = phase_entry["requirement"]
+
+    watering_interval = p.get("watering_interval_days")
+    if watering_interval is None and req.get("irrigation_frequency_days"):
+        watering_interval = int(req["irrigation_frequency_days"])
+    created_phase = lifecycle_repo.create_phase(
+        GrowthPhase(
+            name=p["name"],
+            display_name=p.get("display_name", p["name"].replace("_", " ").title()),
+            description=p.get("description", ""),
+            lifecycle_key=lifecycle_key,
+            typical_duration_days=p.get("duration_days") or p.get("duration_days_min", 30),
+            sequence_order=p.get("sequence_order") or p.get("order", 1),
+            is_terminal=p.get("is_terminal", False),
+            allows_harvest=p.get("allows_harvest", p.get("is_harvest_allowed", False)),
+            is_recurring=p.get("is_recurring", False),
+            stress_tolerance=StressTolerance(p.get("stress_tolerance", "medium")),
+            watering_interval_days=watering_interval,
+        )
+    )
+    _create_missing_profiles(lifecycle_repo, created_phase.key or "", phase_entry)
+    logger.info("phase_created", species=sci_name, phase=p["name"])
+    return created_phase
+
+
+def _resume_interrupted_phase_creation(
+    lifecycle_repo: IPhaseRepository,
+    sci_name: str,
+    lifecycle_key: str,
+    existing_phases: list[GrowthPhase],
+    phase_entries: list[dict[str, Any]],
+) -> list[GrowthPhase]:
+    """Finish the phases of a species whose creation an earlier run aborted (#3417); return the phases created now.
+
+    A run that died between a phase and its profiles leaves exactly this: the first *n* phases of the file, the last
+    of them without a requirement or nutrient profile. Every later run found the first phase, took the patch branch
+    and never came back to the rest. Any other gap is left alone - a phase someone deleted, or phases another seed
+    file owns, do not match, because their remaining phases all have their profiles.
+    """
+    if only_patches_phases(phase_entries):
+        return []
+    # In file order, the order of creation - a file may list its phases out of ``sequence_order`` (Curio rowleyanus).
+    started, missing = phase_entries[: len(existing_phases)], phase_entries[len(existing_phases) :]
+    if sorted(phase.name for phase in existing_phases) != sorted(entry["phase"]["name"] for entry in started):
+        return []
+    last_name = started[-1]["phase"]["name"]
+    last_key = next(phase.key or "" for phase in existing_phases if phase.name == last_name)
+    if lifecycle_repo.get_requirement_profile(last_key) and lifecycle_repo.get_nutrient_profile(last_key):
+        return []
+
+    _create_missing_profiles(lifecycle_repo, last_key, started[-1])
+    created = [_create_phase_with_profiles(lifecycle_repo, sci_name, lifecycle_key, entry) for entry in missing]
+    logger.info(
+        "seed_phase_creation_resumed",
+        species=sci_name,
+        profiles_completed=last_name,
+        phases_created=[phase.name for phase in created],
+    )
+    return created
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # SEED ONE YAML FILE
 # ══════════════════════════════════════════════════════════════════════════════
@@ -595,11 +712,14 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
 
             existing_phases = lifecycle_repo.get_phases_by_lifecycle(lc_key)
             phase_names = {p.name for p in existing_phases}
-            existing_phase_map = {p.name: p for p in existing_phases}
 
             if sci_name in phase_data:
                 first_phase_name = phase_data[sci_name][0]["phase"]["name"]
                 if first_phase_name in phase_names:
+                    existing_phases += _resume_interrupted_phase_creation(
+                        lifecycle_repo, sci_name, lc_key, existing_phases, phase_data[sci_name]
+                    )
+                    existing_phase_map = {p.name: p for p in existing_phases}
                     # Update existing art-specific phases
                     updated_count = 0
                     for phase_entry in phase_data[sci_name]:
@@ -696,6 +816,10 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
                         logger.info("phases_updated", species=sci_name, count=updated_count)
                     continue
 
+            if only_patches_phases(phase_data.get(sci_name, [])):
+                logger.warning("seed_phase_patch_without_phases", species=sci_name, source=yaml_filename)
+                continue
+
             if phases_owned_elsewhere(sci_name, phase_data):
                 # This file carries no phases for the species and another seed file does:
                 # those phases are that file's, and stay (#2002). Deleting them made two
@@ -742,72 +866,12 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
         # Create art-specific phases with profiles
         if sci_name not in phase_data:
             continue
+        if only_patches_phases(phase_data[sci_name]):
+            logger.warning("seed_phase_patch_without_phases", species=sci_name, source=yaml_filename)
+            continue
 
         for phase_entry in phase_data[sci_name]:
-            p = phase_entry["phase"]
-            req = phase_entry["requirement"]
-            nut = phase_entry["nutrient"]
-
-            watering_interval = p.get("watering_interval_days")
-            if watering_interval is None and req.get("irrigation_frequency_days"):
-                watering_interval = int(req["irrigation_frequency_days"])
-            phase = GrowthPhase(
-                name=p["name"],
-                display_name=p.get("display_name", p["name"].replace("_", " ").title()),
-                description=p.get("description", ""),
-                lifecycle_key=lc_key,
-                typical_duration_days=p.get("duration_days") or p.get("duration_days_min", 30),
-                sequence_order=p.get("sequence_order") or p.get("order", 1),
-                is_terminal=p.get("is_terminal", False),
-                allows_harvest=p.get("allows_harvest", p.get("is_harvest_allowed", False)),
-                is_recurring=p.get("is_recurring", False),
-                stress_tolerance=StressTolerance(p.get("stress_tolerance", "medium")),
-                watering_interval_days=watering_interval,
-            )
-            created_phase = lifecycle_repo.create_phase(phase)
-            phase_key = created_phase.key or ""
-
-            requirement = RequirementProfile(
-                phase_key=phase_key,
-                light_ppfd_target=req["light_ppfd_target"],
-                photoperiod_hours=req["photoperiod_hours"],
-                # The Steckbrief states the hours of this phase (#2857).
-                photoperiod_source=PhotoperiodSource.SOURCED,
-                temperature_day_c=req["temperature_day_c"],
-                temperature_night_c=req["temperature_night_c"],
-                humidity_day_percent=req["humidity_day_percent"],
-                humidity_night_percent=req["humidity_night_percent"],
-                vpd_target_kpa=req["vpd_target_kpa"],
-                # ── Umgebungs-Physiologie (REQ-003 v2.6) ──
-                vpd_threshold_kpa=req.get("vpd_threshold_kpa"),
-                vpd_sensitivity=req.get("vpd_sensitivity"),
-                photosynthesis_temp_opt_c=req.get("photosynthesis_temp_opt_c"),
-                far_red_fraction=req.get("far_red_fraction"),
-                co2_ppm=req.get("co2_ppm"),
-                irrigation_frequency_days=req.get("irrigation_frequency_days"),
-                irrigation_volume_ml_per_plant=req["irrigation_volume_ml_per_plant"],
-            )
-            lifecycle_repo.create_requirement_profile(requirement)
-
-            npk_raw = nut.get("npk_ratio", (1, 1, 1))
-            npk = tuple(float(x) for x in npk_raw.split("-")) if isinstance(npk_raw, str) else tuple(npk_raw)
-            nutrient = NutrientProfile(
-                phase_key=phase_key,
-                npk_ratio=npk,
-                target_ec_ms=nut.get("target_ec_ms", 0.0) or nut.get("ec_min", 0.0),
-                target_ph=nut.get("target_ph", 6.0) or nut.get("ph_min", 6.0),
-                calcium_ppm=nut.get("calcium_ppm"),
-                magnesium_ppm=nut.get("magnesium_ppm"),
-                # ── Mikronährstoffe (REQ-004 v3.5) ──
-                manganese_ppm=nut.get("manganese_ppm"),
-                zinc_ppm=nut.get("zinc_ppm"),
-                copper_ppm=nut.get("copper_ppm"),
-                molybdenum_ppm=nut.get("molybdenum_ppm"),
-                micro_nutrients=nut.get("micro_nutrients", {}),
-            )
-            lifecycle_repo.create_nutrient_profile(nutrient)
-
-            logger.info("phase_created", species=sci_name, phase=p["name"])
+            _create_phase_with_profiles(lifecycle_repo, sci_name, lc_key, phase_entry)
 
     # ── S5: Seed cultivars ───────────────────────────────────────────────
     for sci_name, cv_list in cultivar_data.items():
@@ -859,11 +923,25 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
 
 
 def run_seed_plant_info_extended() -> None:
-    """Seed all extended plant-info YAML files (idempotent)."""
+    """Seed all extended plant-info YAML files (idempotent).
+
+    A file that aborts does not keep the remaining files from being seeded, but the job is then not a completed seed
+    (#3417): after the last file it raises, so the registry logs ``seed_failed``, records the job in ``failed_jobs``
+    and the startup goes on (NFR-016 S-2) instead of reporting ``seed_completed``.
+
+    Raises:
+        SeedFilesAbortedError: If at least one file was missing or aborted; names the files.
+    """
+    aborted: list[str] = []
     for yaml_file in YAML_FILES:
         try:
             _seed_yaml_file(yaml_file)
         except FileNotFoundError:
             logger.warning("yaml_file_not_found", file=yaml_file)
+            aborted.append(yaml_file)
         except Exception:
             logger.exception("yaml_seed_error", file=yaml_file)
+            aborted.append(yaml_file)
+    if aborted:
+        logger.error("seed_files_aborted", files=aborted, total=len(YAML_FILES))
+        raise SeedFilesAbortedError(aborted)

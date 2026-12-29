@@ -43,6 +43,7 @@ than recorded", not "the seed data validates".
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -339,3 +340,86 @@ def test_species_schemas_expose_growing_periods(schema_file: str) -> None:
     assert ref == "_defs.schema.yaml#/$defs/growing_period", (
         f"{schema_file} must reuse the shared growing_period definition, got {ref!r}"
     )
+
+
+# ── requirement_profile: schema ↔ loader (#3417) ──────────────────────────────
+#
+# The schema took any object as a ``requirement_profile``, so it passed a profile without ``vpd_target_kpa`` that the
+# loader aborts on. The mandatory keys are read from the loaders' source, not repeated here.
+
+
+def _keys_the_loaders_index() -> set[str]:
+    """Every ``req["<key>"]`` of the two loaders that read the flat ``phase_entry`` dialect."""
+    migrations = _SEED.parent
+    keys: set[str] = set()
+    for loader in ("seed_plant_info.py", "seed_plant_info_extended.py"):
+        # ``irrigation_frequency_days`` is indexed only behind a ``.get`` of the same key.
+        keys |= set(re.findall(r'=req\["([a-z0-9_]+)"\]', (migrations / loader).read_text(encoding="utf-8")))
+    return keys
+
+
+def _phase(**overrides: object) -> dict[str, object]:
+    requirement: dict[str, object] = {
+        "light_ppfd_target": 0,
+        "photoperiod_hours": 0,
+        "temperature_day_c": 7.0,
+        "temperature_night_c": 5.0,
+        "humidity_day_percent": 68,
+        "humidity_night_percent": 68,
+        "vpd_target_kpa": None,
+        "co2_ppm": 400,
+        "irrigation_frequency_days": None,
+        "irrigation_volume_ml_per_plant": 0,
+    }
+    return {
+        "name": "dormancy",
+        "sequence_order": 1,
+        "stress_tolerance": "high",
+        "allows_harvest": False,
+        "is_terminal": False,
+        "requirement_profile": requirement,
+        "nutrient_profile": {"npk_ratio": [0, 0, 0]},
+        **overrides,
+    }
+
+
+def _phase_errors(tmp_path: Path, *phases: dict[str, object]) -> list[str]:
+    path = tmp_path / "plant_info_probe.yaml"
+    path.write_text(yaml.safe_dump({"growth_phases": {"Dahlia x cultorum": list(phases)}}), encoding="utf-8")
+    return _violations(path, "plant_info")
+
+
+def test_a_phase_without_a_vpd_target_is_valid_when_it_says_so(tmp_path: Path) -> None:
+    assert _phase_errors(tmp_path, _phase()) == []
+
+
+def test_the_schema_rejects_a_profile_the_loader_cannot_read(tmp_path: Path) -> None:
+    indexed = _keys_the_loaders_index()
+    assert "vpd_target_kpa" in indexed, "the source scan finds nothing — the check would be vacuous"
+
+    accepted = []
+    # A missing watering interval aborts nothing, it would read as "not watered".
+    for key in sorted(indexed | {"irrigation_frequency_days"}):
+        phase = _phase()
+        del phase["requirement_profile"][key]  # type: ignore[attr-defined]
+        if not _phase_errors(tmp_path, phase):
+            accepted.append(key)
+
+    assert accepted == []
+
+
+def test_a_patch_entry_may_leave_out_what_the_steckbrief_does_not_state(tmp_path: Path) -> None:
+    partial = {"temperature_day_c": 15.0, "temperature_night_c": 8.0}
+
+    assert _phase_errors(tmp_path, _phase(requirement_profile=partial, patches_existing_phase=True)) == []
+    assert _phase_errors(tmp_path, _phase(requirement_profile=partial, patches_existing_phase=False))
+    assert _phase_errors(tmp_path, _phase(requirement_profile=partial))
+
+
+def test_a_species_marks_all_its_phases_as_patches_or_none(tmp_path: Path) -> None:
+    marked, unmarked = _phase(patches_existing_phase=True), _phase()
+
+    assert _phase_errors(tmp_path, marked, marked) == []
+    assert _phase_errors(tmp_path, unmarked, unmarked) == []
+    assert _phase_errors(tmp_path, marked, unmarked)
+    assert _phase_errors(tmp_path, unmarked, marked)

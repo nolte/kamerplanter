@@ -7,13 +7,14 @@ Kategorie: Wachstumslogik
 Fokus: Beides
 Technologie: Python, ArangoDB
 Status: Entwurf
-Version: 2.29 (#3404: automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt, §3 1a); 2.28 (#3404: Run-Membership-Guard mit Ausnahme für vorzeitiges Schossen, §3 1a); 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 2.30 (#3417: `vpd_target_kpa` darf leer sein); 2.29 (#3404: automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt, §3 1a); 2.28 (#3404: Run-Membership-Guard mit Ausnahme für vorzeitiges Schossen, §3 1a); 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.30 | 2026-12-28 | **#3417 (Betreiberentscheidung 2026-12-28):** Ein Anforderungsprofil übernimmt seinen VPD-Zielwert aus dem Steckbrief der Art. Nennt der Steckbrief keinen (`null`, `--`, „irrelevant“, „nicht anwendbar“ — z. B. eine ruhende Knolle ohne Gaswechsel), bleibt `vpd_target_kpa` leer; weder `0` noch die Vorgabe `1.0` steht dafür. In den Saatdaten wird das Feld immer ausgeschrieben (`null` statt Weglassen). Additiv, keine Migration. |
 | 2.29 | 2026-12-28 | **#3404 (Betreiberentscheidung 2026-12-28, zweite):** Automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt; der in v2.28 offene Punkt ist damit entschieden (§3 1a). Ein Durchlauf holt eine vorausgeeilte Pflanze nicht zurück, er bewegt seine Pflanzen nur vorwärts (REQ-013 v2.12). Offen bleiben: das Löschen des aktuellen Verlaufseintrags einer Durchlaufpflanze und Einzelwechsel, während der Durchlauf auf `harvesting` steht. |
 | 2.28 | 2026-12-28 | **#3404 (Betreiberentscheidung 2026-12-28, Spec vor Code):** Der Run-Membership-Guard (§3 1a) bekommt eine Ausnahme: Der Wechsel auf den Eintrag „Schossen“ außerhalb des linearen Pfads (E6) bleibt an der einzelnen Pflanze möglich, auch in einem aktiven Durchlauf. Jeder andere direkte Wechsel liefert 409 `phase.run_owned`, auch mit `force`. Berichtigt: Der Guard sitzt im Service des Einzelwechsels statt in der Engine, weil die Engine auch die Pflanzen bewegt, die ihrem Durchlauf folgen (REQ-013 v2.11); `run_key`, `plant_key` und `remediation` stehen in `details[0]` des Fehlerumschlags (NFR-006); `remediation` nennt den vorhandenen Endpunkt `POST …/transition`. Damals offen, mit v2.29 entschieden: automatische Wechsel (Celery, Saison-Kopplung). |
 | 2.27 | 2026-12-27 | **#3152 / F-35 (Sprint 0008, Spec vor Code):** E6 beschreibt das vorzeitige Schossen im Phasensequenz-Modell statt als Übergangsregel der alten Wachstumsphasen: `bolting` als Eintrag **außerhalb des linearen Pfads**, je Art die Phasen, aus denen es beginnen kann (`premature_bolting_from_phases`, Phasennamen), `is_premature` allein durch den Handwechsel des Nutzers. Kein automatischer Auslöser, kein Schwellenwert. Ein Wechsel nach „Schossen“ außerhalb der Angaben wird angenommen, aber nicht markiert. Die Angabe tragen genau dreizehn Arten (Liste in E6). E5 verweist auf die Markierung nach dieser Regel. Das planmäßige Schossen zweijähriger Arten (D1, E2) ist unverändert. Quelle: `spec/analysis/agrobiology-premature-bolting-review-3152.md`. |
@@ -112,7 +113,7 @@ Zyklen statt eines einmaligen linearen Durchlaufs. Das System unterstützt:
     - `temperature_night_c: float`
     - `humidity_day_percent: int`
     - `humidity_night_percent: int`
-    - `vpd_target_kpa: float`
+    - `vpd_target_kpa: Optional[float]` (Zielwert aus dem Steckbrief der Art, bei einem Bereich dessen Mittelwert. Leer = der Steckbrief nennt keinen Zielwert, z. B. bei einer ruhenden Knolle ohne Gaswechsel; nie als `0` oder als Vorgabe lesen. Einheit: kPa.)
     <!-- Quelle: Plant-Profile Environmental Research 2026-06 (spec/analysis/plant-profile-completeness-research.md) -->
     - `vpd_threshold_kpa: Optional[float]` (Art-/phasenspezifische VPD-Obergrenze, ab der die stomatäre Leitfähigkeit kollabiert und Photosynthese/Wachstum einbrechen (Carbon-Starvation/hydraulischer Stress). Ergänzt den `vpd_target_kpa`-Zielwert um eine individuelle Schwelle → echter Automatik-Trigger statt globalem Korridor. Einheit: kPa.)
     - `vpd_sensitivity: Optional[Literal['low', 'medium', 'high']]` (Stomatäre Empfindlichkeit gegenüber VPD-Schwankungen — `high` = enger Korridor, vorsichtigere Entfeuchtung/Bewässerung.)
@@ -120,7 +121,7 @@ Zyklen statt eines einmaligen linearen Durchlaufs. Das System unterstützt:
     - `far_red_fraction: Optional[float]` (Dunkelrot-Anteil FR/(R+FR), 0–1 — phytochrom-prädiktive Metrik für Shade-Avoidance/Streckung/Blüteinduktion. Robuster als das R:FR-Verhältnis, das unter schmalbandigem LED gegen unendlich geht. Ableitbar aus `light_spectrum`. Offenes Tageslicht ≈ 0.5; hoher FR-Anteil fördert Streckung.)
     <!-- /Quelle: Plant-Profile Environmental Research 2026-06 -->
     - `co2_ppm: Optional[int]`
-    - `irrigation_frequency_days: float`
+    - `irrigation_frequency_days: Optional[float]` (leer = in dieser Phase wird nicht gegossen, z. B. Trockenlager)
     - `irrigation_volume_ml_per_plant: int`
 
 - **`nutrient_profiles`** - NPK und Mikronährstoffe
@@ -283,7 +284,7 @@ FOR phase IN 1..1 OUTBOUND entity GRAPH 'kamerplanter_graph'
                         RETURN {
                             target_vpd: req.vpd_target_kpa,
                             current_vpd_kpa: current_vpd,
-                            vpd_deviation: ABS(req.vpd_target_kpa - current_vpd)
+                            vpd_deviation: req.vpd_target_kpa == null ? null : ABS(req.vpd_target_kpa - current_vpd)
                         }
 ```
 
@@ -1344,7 +1345,7 @@ class RequirementProfileDefinition(BaseModel):
     temperature_night_c: float = Field(ge=5, le=35)
     humidity_day_percent: int = Field(ge=20, le=95)
     humidity_night_percent: int = Field(ge=30, le=95)
-    vpd_target_kpa: float = Field(ge=0.2, le=2.5)
+    vpd_target_kpa: Optional[float] = Field(ge=0.2, le=2.5, description="kPa; None = Phase ohne VPD-Ziel")
 
     @field_validator('temperature_night_c')
     @classmethod

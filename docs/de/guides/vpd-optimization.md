@@ -153,7 +153,7 @@ VPD beeinflusst direkt, wie schnell die Pflanze Wasser aufnimmt. Bei hohem VPD (
 Kamerplanter erlaubt, phasenbezogene VPD-Zielwerte pro Anforderungsprofil anzupassen:
 
 1. Navigiere zu **Stammdaten > [Art] > Lebenszyklus > [Phase] > Anforderungsprofil**.
-2. Passe `vpd_target_kpa` und die Min/Max-Grenzen an.
+2. Passe `vpd_target_kpa` und die Min/Max-Grenzen an. Lass den VPD-Zielwert leer, wenn die Phase keinen hat, zum Beispiel bei einer ruhenden Knolle; das Profil zeigt dann „Kein Zielwert“.
 3. Kamerplanter vergleicht bei vorhandenen Sensordaten den gemessenen Wert mit dem Zielkorridor und zeigt Warnungen im Dashboard.
 
 !!! example "Angepasste VPD-Ziele für empfindliche Sorten"

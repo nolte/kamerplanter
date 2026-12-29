@@ -1252,6 +1252,27 @@ A phase's requirement profile records where its light duration `photoperiod_hour
 
 ---
 
+## Requirement Profiles: Phase Without a VPD Target or Without Watering
+
+Two fields of a requirement profile may be empty (`null`). <!-- REQ-003, #3417 -->
+
+| Field | `null` means |
+|-------|--------------|
+| `vpd_target_kpa` | The species profile states no VPD target for this phase, for example for a dormant tuber |
+| `irrigation_frequency_days` | This phase is not watered, for example in dry storage |
+
+- `GET /api/v1/profiles/requirements/{phase_key}` returns the empty field as `null`. Do not read it as `0`.
+- `POST /api/v1/profiles/requirements` accepts `null`. If the field is missing from the request body, the default `1.0` applies.
+- `PUT /api/v1/profiles/requirements/{key}` empties a field only when you send `null` explicitly. This works for `vpd_target_kpa`, `irrigation_frequency_days` and `co2_ppm`:
+
+| Field | `null` sent | Field left out |
+|-------|-------------|----------------|
+| `vpd_target_kpa` | empty | `1.0` |
+| `irrigation_frequency_days` | empty | `1.0` |
+| `co2_ppm` | empty | stored value stays |
+
+---
+
 ## Species: Language-Tagged Common Names (`common_names_i18n`)
 
 Species also carry their common names grouped by language, so the matching name can later be picked per UI language. <!-- REQ-001 / UI-NFR-007 R-009a -->

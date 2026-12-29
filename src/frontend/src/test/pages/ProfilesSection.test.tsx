@@ -13,11 +13,14 @@ vi.mock('@/api/endpoints/phases', () => ({
   getRequirementProfile: vi.fn(),
   getNutrientProfile: vi.fn(),
   generateDefaultProfiles: vi.fn(),
+  updateRequirementProfile: vi.fn(),
+  createNutrientProfile: vi.fn(),
 }));
 
 import {
   getRequirementProfile,
   getNutrientProfile,
+  updateRequirementProfile,
 } from '@/api/endpoints/phases';
 
 const mockGetReq = vi.mocked(getRequirementProfile);
@@ -127,29 +130,29 @@ describe('ProfilesSection — E7/E8 nutrient guidance', () => {
   });
 });
 
+function makeRequirementProfile(overrides: Partial<RequirementProfile> = {}): RequirementProfile {
+  return {
+    key: 'req-1',
+    phase_key: 'phase-flowering',
+    light_ppfd_target: 600,
+    photoperiod_hours: 12,
+    light_spectrum: {},
+    temperature_day_c: 26,
+    temperature_night_c: 20,
+    humidity_day_percent: 50,
+    humidity_night_percent: 55,
+    vpd_target_kpa: 1.2,
+    co2_ppm: null,
+    irrigation_frequency_days: 1,
+    irrigation_volume_ml_per_plant: 250,
+    created_at: null,
+    updated_at: null,
+    ...overrides,
+  };
+}
+
 /** #2857: the light hours are shown with where they came from, in words. */
 describe('ProfilesSection — origin of the light hours', () => {
-  function makeRequirementProfile(overrides: Partial<RequirementProfile> = {}): RequirementProfile {
-    return {
-      key: 'req-1',
-      phase_key: 'phase-flowering',
-      light_ppfd_target: 600,
-      photoperiod_hours: 12,
-      light_spectrum: {},
-      temperature_day_c: 26,
-      temperature_night_c: 20,
-      humidity_day_percent: 50,
-      humidity_night_percent: 55,
-      vpd_target_kpa: 1.2,
-      co2_ppm: null,
-      irrigation_frequency_days: 1,
-      irrigation_volume_ml_per_plant: 250,
-      created_at: null,
-      updated_at: null,
-      ...overrides,
-    };
-  }
-
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetNut.mockRejectedValue(notFound());
@@ -231,5 +234,37 @@ describe('ProfilesSection — load failure vs. no profile', () => {
     expect(screen.queryByRole('button', { name: i18n.t('pages.profiles.generateDefaults') })).toBeNull();
     expect(await screen.findByText(i18n.t('pages.profiles.npkRatio'))).toBeInTheDocument();
     expect(mockGetNut).toHaveBeenCalledTimes(2);
+  });
+});
+
+/** #3417: a phase without a VPD target says so — no `null kPa`, and saving does not invent one. */
+describe('ProfilesSection — phase without a VPD target', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetNut.mockRejectedValue(notFound());
+    mockGetReq.mockResolvedValue(makeRequirementProfile({ vpd_target_kpa: null, irrigation_frequency_days: null }));
+  });
+
+  it('shows words instead of a number', async () => {
+    renderWithProviders(<ProfilesSection phaseKey="phase-dormancy" phaseName="Winterruhe" />);
+
+    expect(await screen.findByText(i18n.t('pages.profiles.vpdTargetNone'))).toBeInTheDocument();
+    expect(i18n.t('pages.profiles.vpdTargetNone')).not.toBe('pages.profiles.vpdTargetNone');
+    expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+  });
+
+  it('keeps both fields empty when the profile is saved', async () => {
+    const user = userEvent.setup();
+    vi.mocked(updateRequirementProfile).mockResolvedValue(makeRequirementProfile());
+    renderWithProviders(<ProfilesSection phaseKey="phase-dormancy" phaseName="Winterruhe" />);
+
+    await user.click(await screen.findByTestId('edit-profiles-btn'));
+    await user.click(await screen.findByRole('button', { name: i18n.t('common.save') }));
+
+    await waitFor(() => expect(updateRequirementProfile).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(updateRequirementProfile).mock.calls[0][1]).toMatchObject({
+      vpd_target_kpa: null,
+      irrigation_frequency_days: null,
+    });
   });
 });
