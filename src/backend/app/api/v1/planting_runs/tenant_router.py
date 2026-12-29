@@ -1,4 +1,3 @@
-from datetime import UTC
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
@@ -527,44 +526,29 @@ def remove_nutrient_plan(
 @router.get("/{key}/active-channels", response_model=list[ActiveChannelResponse])
 def get_active_channels(
     key: Annotated[str, Path(description="Document key of the planting run.")],
-    current_week: int | None = Query(
-        default=None, ge=1, description="1-based week to evaluate; defaults to the run's elapsed week."
-    ),
+    current_week: Annotated[
+        int | None,
+        Query(
+            ge=1,
+            description="1-based week of the nutrient plan, counted through all its phases. Omitted, the server "
+            "derives it from the start of the phase most plants of the run are in.",
+        ),
+    ] = None,
     ctx: TenantContext = Depends(get_current_tenant),
     service: PlantingRunService = Depends(get_planting_run_service),
     plan_service: NutrientPlanService = Depends(get_nutrient_plan_service),
 ):
-    """List the active nutrient channels for a planting run in the given week."""
+    """List the active nutrient channels for a planting run today, or in the given plan week."""
     run = service.get_run(key, tenant_key=ctx.tenant_key)
     plan_key = service._repo.get_run_nutrient_plan_key(key)
     if plan_key is None:
         return []
-    summary = service.get_phase_summary(key)
-    dominant_phase = summary.get("dominant_phase")
-    if not dominant_phase:
+    position = service.get_plan_position(run)
+    if position is None:
         return []
-    if current_week is None:
-        from datetime import datetime
-
-        from app.common.datetimes import today_utc
-
-        started = run.started_at
-        if started is None:
-            current_week = 1
-        else:
-            if isinstance(started, datetime):
-                started_date = started.date() if started.tzinfo else started.replace(tzinfo=UTC).date()
-            else:
-                started_date = started
-            # ``started_date`` was just normalized to UTC two lines up; the
-            # subtrahend has to come off the same clock or the run would jump a
-            # week early/late for part of every day (§12a).
-            delta_days = (today_utc() - started_date).days
-            current_week = max(1, delta_days // 7 + 1)
-    channels = plan_service.get_active_channels_for_plan(
-        plan_key, dominant_phase, current_week, tenant_key=ctx.tenant_key
+    return plan_service.get_active_channels_for_plan(
+        plan_key, position, tenant_key=ctx.tenant_key, current_week=current_week
     )
-    return channels
 
 
 @router.get("/{key}/watering-schedule", response_model=WateringScheduleCalendarResponse)

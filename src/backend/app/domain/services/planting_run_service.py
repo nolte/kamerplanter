@@ -1,10 +1,11 @@
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
+from statistics import median_low
 from typing import Any
 
 import structlog
 
-from app.common.datetimes import as_utc, today_utc
+from app.common.datetimes import as_utc, ensure_aware_utc, today_utc
 from app.common.enums import PlanRole, PlantingRunStatus, PlantingRunType, TenantRole, TransitionTrigger
 from app.common.exceptions import (
     ForbiddenError,
@@ -21,6 +22,7 @@ from app.domain.calculators.planting_layout_calculator import check_disjoint_row
 from app.domain.engines.companion_planting_engine import CompanionPlantingEngine
 from app.domain.engines.crop_rotation_validator import CropRotationValidator
 from app.domain.engines.membership_engine import MembershipEngine
+from app.domain.engines.nutrient_plan_engine import PlanPosition
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver, ResolvedPhase
 from app.domain.engines.phase_role_map import thinned_start_index
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
@@ -1818,6 +1820,36 @@ class PlantingRunService:
             "total_plant_count": total,
             "all_phases": all_phases,
         }
+
+    def get_plan_position(self, run: PlantingRun) -> PlanPosition | None:
+        """Where the plants of ``run`` stand for its nutrient plan (REQ-004 v3.10), or ``None`` without a phase.
+
+        The phase is the one most plants are in. They may have entered it on different days; the middle
+        plant's start counts, so a single straggler does not move the week of the whole run. ``run`` is
+        taken as handed in — the caller read it under its tenant.
+        """
+        run_key = run.key or ""
+        phase_name = self.get_phase_summary(run_key)["dominant_phase"]
+        if not phase_name:
+            return None
+        plants = [
+            p
+            for p in self._repo.get_run_plants(run_key)
+            if p.get("removed_on") is None and p.get("current_phase") == phase_name
+        ]
+        histories = self._phase_repo.get_active_phase_histories([p["_key"] for p in plants]) if self._phase_repo else {}
+        starts: list[date] = []
+        for plant in plants:
+            history = histories.get(plant["_key"])
+            started_at = ensure_aware_utc(history.entered_at if history else plant.get("current_phase_started_at"))
+            if started_at is not None:
+                starts.append(started_at.date())
+        run_start = ensure_aware_utc(run.started_at)
+        return PlanPosition(
+            phase_name=phase_name,
+            phase_started_on=median_low(starts) if starts else None,
+            growing_since=run_start.date() if run_start else None,
+        )
 
     # ── Phase timeline ─────────────────────────────────────────────────
 

@@ -229,8 +229,9 @@ export async function removeRunNutrientPlan(
 }
 
 /**
- * The channels the server applies to this run today (#3016). Without `current_week` the server picks the
- * week itself — whole UTC days since `started_at` — so this is the single source of the run's dosages.
+ * The channels the server applies to this run today (#3016). Without `current_week` the server derives the
+ * plan week from the phase most plants of the run are in (#3401), so this is the single source of the run's
+ * dosages.
  */
 export async function getActiveChannels(runKey: string): Promise<ActiveChannel[]> {
   const { data } = await client.get<ActiveChannel[]>(`${BASE}/${runKey}/active-channels`);

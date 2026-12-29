@@ -310,6 +310,51 @@ class TestTheEngineIsPure:
         assert CalendarAggregationEngine.forecast_fertilizer_keys([doc]) == ["f-known", "f-unknown"]
 
 
+class TestTheForecastDosageFollowsThePhase:
+    """#3401: the forecast counts from the current phase, by the rule the dosage routes read."""
+
+    NOW = datetime(2026, 5, 30, 12, tzinfo=UTC)
+    ENTRIES = [
+        {"phase_name": "seedling", "sequence_order": 1, "week_start": 1, "week_end": 2},
+        {"phase_name": "vegetative", "sequence_order": 2, "week_start": 3, "week_end": 6},
+        {"phase_name": "flowering", "sequence_order": 3, "week_start": 7, "week_end": 12},
+    ]
+
+    def _meta(self, **doc) -> dict:
+        row = {"planted_on": "2026-04-01", "plan_entries": self.ENTRIES, **doc}
+        return CalendarAggregationEngine()._resolve_dosage_metadata(row, self.NOW, {})
+
+    def _week(self, **doc) -> tuple:
+        meta = self._meta(**doc)
+        return meta["phase_name"], meta["plan_week"], meta["matched_by"], meta["overrun_weeks"]
+
+    def test_the_open_history_entry_dates_the_phase(self):
+        """Planted nine weeks ago (flowering by that count), vegetative for eight days.
+
+        ``current_phase`` is empty for a plant on a phase sequence: the query resolves legacy phases only.
+        """
+        histories = [
+            {"phase_name": "seedling", "entered_at": "2026-04-01T08:00:00Z", "exited_at": "2026-05-22T08:00:00Z"},
+            {"phase_name": "vegetative", "entered_at": "2026-05-22T08:00:00Z", "exited_at": None},
+        ]
+
+        assert self._week(current_phase=None, phase_histories=histories) == ("vegetative", 4, "phase", 0)
+
+    def test_without_an_open_history_the_plants_own_fields_date_it(self):
+        week = self._week(current_phase="vegetative", current_phase_started_at="2026-05-22T08:00:00Z")
+
+        assert week == ("vegetative", 4, "phase", 0)
+
+    def test_an_overrun_keeps_the_entry_and_is_flagged(self):
+        meta = self._meta(current_phase="vegetative", current_phase_started_at="2026-04-24T08:00:00Z")
+
+        assert (meta["phase_name"], meta["phase_overrun"], meta["overrun_weeks"]) == ("vegetative", True, 2)
+
+    @pytest.mark.parametrize("planted_on", [None, "2026-06-15", "not-a-date"])
+    def test_a_plant_without_a_past_planting_date_announces_no_dosage(self, planted_on):
+        assert self._meta(planted_on=planted_on, current_phase="vegetative") == {}
+
+
 class TestTheServiceLoadsThroughTheRepository:
     def test_a_failing_forecast_read_degrades_to_no_forecast(self):
         sources = MagicMock()

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { computeCurrentWeek, computeRunElapsedWeek } from '@/utils/weekCalculation';
+import { computeCurrentWeek } from '@/utils/weekCalculation';
 import { utcCalendarDaysBetween } from '@/utils/calendarDay';
-import type { ActiveChannel, NutrientPlanPhaseEntry, PhaseName, SpeciesPhaseTimeline } from '@/api/types';
+import type { ActiveChannel, NutrientPlanPhaseEntry, PhaseName, PlanWeek, SpeciesPhaseTimeline } from '@/api/types';
 
 // ── Gantt adaptation helpers ──────────────────────────────────────────
 
@@ -107,10 +107,12 @@ export interface ChannelGroup {
 export interface RunNutrientData {
   ganttEpoch: string | null;
   /**
-   * The run's nutrient-plan week by the server's rule (`computeRunElapsedWeek`) — the week whose dosages
-   * the server applies and returns from `/active-channels`. Shown as "Week N".
+   * The nutrient-plan week of `currentDosages`, as the server derived it and returned it from
+   * `/active-channels` (#3401). Shown as "Week N"; `undefined` when the server applies no dosage.
    */
   currentWeek: number | undefined;
+  /** Which phase entry the server selected and how, e.g. for the overrun notice; `null` without a dosage. */
+  planWeek: PlanWeek | null;
   /**
    * Today's week on the Gantt axis: weeks since `ganttEpoch`, the coordinate system of `adaptedEntries`.
    * Presentational only — it positions the marker over the shifted bars and never selects a dosage.
@@ -183,8 +185,8 @@ export function dosagesFromActiveChannels(
 /**
  * Derived nutrient data of a planting run.
  *
- * The week and the dosages come from the server's rule (#3016): `currentWeek` mirrors the server's
- * default week and `currentDosages` is the server's `/active-channels` answer, so the page never shows a
+ * The week and the dosages come from the server (#3016, #3401): both are read from its
+ * `/active-channels` answer, so the page never shows a
  * dosage the server would not apply. The Gantt adaptation (`ganttEpoch`, `adaptedEntries`, `ganttWeek`)
  * stays a client-side presentation of the plan against the actual phase dates.
  *
@@ -201,7 +203,8 @@ export function useRunNutrientData(
     [planEntries, phaseTimelines, runStartedAt],
   );
 
-  const currentWeek = useMemo(() => computeRunElapsedWeek(runStartedAt), [runStartedAt]);
+  const planWeek = activeChannels?.[0] ?? null;
+  const currentWeek = planWeek?.plan_week;
 
   const ganttWeek = useMemo(() => (ganttEpoch ? computeCurrentWeek(ganttEpoch) : undefined), [ganttEpoch]);
 
@@ -219,7 +222,7 @@ export function useRunNutrientData(
   );
 
   return useMemo(
-    () => ({ ganttEpoch, currentWeek, ganttWeek, adaptedEntries, currentDosages }),
-    [ganttEpoch, currentWeek, ganttWeek, adaptedEntries, currentDosages],
+    () => ({ ganttEpoch, currentWeek, planWeek, ganttWeek, adaptedEntries, currentDosages }),
+    [ganttEpoch, currentWeek, planWeek, ganttWeek, adaptedEntries, currentDosages],
   );
 }

@@ -15,6 +15,7 @@ import WaterDropIcon from '@mui/icons-material/WaterDrop';
 import { Link as RouterLink } from 'react-router-dom';
 import PhaseGanttChart from '@/pages/duengung/PhaseGanttChart';
 import PhaseDetailGantt from '@/pages/duengung/PhaseDetailGantt';
+import PlanWeekNotice from '@/pages/duengung/PlanWeekNotice';
 import NutrientPlanAssignDialog from '@/pages/duengung/NutrientPlanAssignDialog';
 import WateringCalendarView from './WateringCalendarView';
 import { fetchWaterMixRecommendationsBatch } from '@/api/endpoints/nutrient-plans';
@@ -67,7 +68,7 @@ export default function PlantingRunNutrientWateringTab({
   onOpenConfirmDialog,
 }: PlantingRunNutrientWateringTabProps) {
   const { t } = useTranslation();
-  const { currentDosages, currentWeek, ganttWeek, adaptedEntries } = nutrientData;
+  const { currentDosages, currentWeek, planWeek, ganttWeek, adaptedEntries } = nutrientData;
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
 
   // Fetch recommended RO% for each phase entry when plan + site are available
@@ -169,6 +170,8 @@ export default function PlantingRunNutrientWateringTab({
               </Typography>
             </Box>
           )}
+
+          <PlanWeekNotice planWeek={planWeek} />
 
           {/* Hint when water config is missing — RO% in Gantt will be empty */}
           {planKey && siteKey && recommendedRoMap.size === 0 && (

@@ -220,6 +220,20 @@ describe('nutrient-plans endpoints — plant instance assignment', () => {
     await expect(plans.getPlantPlan('pl1')).rejects.toBe(failure);
   });
 
+  it('getPlantCurrentDosages leaves the week to the server (#3401)', async () => {
+    client.get.mockResolvedValue({ data: { entry_key: 'e1', plan_week: 4, channels: [] } });
+    await expect(plans.getPlantCurrentDosages('pl1')).resolves.toEqual({ entry_key: 'e1', plan_week: 4, channels: [] });
+    expect(client.get).toHaveBeenCalledWith('/plant-instances/pl1/current-dosages', { params: undefined });
+  });
+
+  it('getPlantCurrentDosages can name the plan and reads the empty answer as null', async () => {
+    client.get.mockResolvedValue({ data: { message: 'No plan or matching entry found', reason: 'no_matching_entry' } });
+    await expect(plans.getPlantCurrentDosages('pl1', 'np-default')).resolves.toBeNull();
+    expect(client.get).toHaveBeenCalledWith('/plant-instances/pl1/current-dosages', {
+      params: { plan_key: 'np-default' },
+    });
+  });
+
   it('removePlantPlan deletes plant nutrient plan', async () => {
     client.delete.mockResolvedValue({ data: undefined });
     await plans.removePlantPlan('pl1');

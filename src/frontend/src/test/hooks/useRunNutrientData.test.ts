@@ -11,15 +11,13 @@ import type {
 } from '@/api/types';
 
 /**
- * #3016 — the run page shows the week and the dosages the server applies.
+ * #3016 / #3401 — the run page shows the week and the dosages the server applies.
  *
- * The client used to derive the week itself — phase-relative, in local time — and pick dosages from the
- * plan entries for that week. The server (`GET /planting-runs/{key}/active-channels`) counts whole UTC
- * days since `started_at` and applies the entry of *that* week. Fixture: a run started 2026-10-06, in
- * flowering since 2026-11-03, observed at 00:30 CET on 2026-11-17 (= 2026-11-16 23:30 UTC):
- *
- * - server: (2026-11-16 - 2026-10-06).days = 41 -> 41 // 7 + 1 = week 6
- * - old client: flowering entered 14 local days ago -> 3rd week in phase -> 5 + 3 - 1 = week 7
+ * The client used to derive the week itself, first phase-relative in local time, then as a copy of the
+ * server's rule. Both are read from the `/active-channels` answer now. Fixture: a run started 2026-10-06,
+ * in flowering since 2026-11-03, observed at 00:30 CET on 2026-11-17 (= 2026-11-16 23:30 UTC): 13 UTC days
+ * into the phase, so the server answers 5 + 13 // 7 = plan week 6. The fixture answers 7 on purpose, a week
+ * no count on this side can produce.
  */
 
 const PLAN_CHANNEL: DeliveryChannel = {
@@ -93,7 +91,7 @@ const TIMELINES: SpeciesPhaseTimeline[] = [
 ];
 const RUN_STARTED_AT = '2026-10-06T10:00:00Z';
 
-/** What the server answered for week 6: its entry, its channels, sorted by mixing priority. */
+/** What the server answered: its week, its entry, its channels, sorted by mixing priority. */
 const SERVER_CHANNELS: ActiveChannel[] = [
   {
     channel_id: 'drip',
@@ -107,6 +105,10 @@ const SERVER_CHANNELS: ActiveChannel[] = [
     phase_name: 'flowering',
     week_start: 5,
     week_end: 12,
+    plan_week: 7,
+    matched_by: 'phase',
+    phase_overrun: false,
+    overrun_weeks: 0,
     dosages: [
       { fertilizer_key: 'calmag', product_name: 'CalMag', ml_per_liter: 0.5, optional: false, mixing_priority: 20 },
       { fertilizer_key: 'bloom', product_name: 'Bloom', ml_per_liter: 2, optional: true, mixing_priority: 40 },
@@ -129,11 +131,18 @@ describe('useRunNutrientData (#3016)', () => {
     else process.env.TZ = zone;
   });
 
-  it('shows the week the server applies (UTC days since started_at), not a local phase-relative week', () => {
+  it('shows the week the server derived, not one counted here (#3401)', () => {
     const { result } = renderHook(() =>
       useRunNutrientData(PLAN_ENTRIES, TIMELINES, RUN_STARTED_AT, SERVER_CHANNELS),
     );
-    expect(result.current.currentWeek).toBe(6);
+    expect(result.current.currentWeek).toBe(7);
+    expect(result.current.planWeek?.phase_overrun).toBe(false);
+  });
+
+  it('shows no week when the server applies no dosage', () => {
+    const { result } = renderHook(() => useRunNutrientData(PLAN_ENTRIES, TIMELINES, RUN_STARTED_AT, []));
+    expect(result.current.currentWeek).toBeUndefined();
+    expect(result.current.planWeek).toBeNull();
   });
 
   it('shows the dosages the server returned, in its mixing order', () => {

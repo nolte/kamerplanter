@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Fokus: Nutzpflanze (Indoor/Hydro)
 Technologie: Python, ArangoDB, Regelbasierte Logik
 Status: Entwurf
-Version: 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
+Version: 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
 ```
 
 ## 1. Business Case
@@ -211,24 +211,39 @@ Das Gantt-Diagramm wird als zusätzlicher Tab „Zeitplan" (Timeline) auf der Nu
 
 **Aktuelle-Woche-Berechnung (Current Week Resolution):**
 
-Die Bestimmung der aktuellen Planwoche ist zentral für die korrekte Zuordnung von Ausbringkanälen, Gantt-Markierungen und Phasen-Einträgen. Die Berechnung MUSS phasenbasiert erfolgen:
+Die Bestimmung der aktuellen Planwoche ist zentral für die korrekte Zuordnung von Ausbringkanälen, Gantt-Markierungen und Phasen-Einträgen. Sie wird **einmal, im Backend**, berechnet (`app/domain/engines/nutrient_plan_engine.py`, `resolve_plan_entry`); Dosierungs-Endpunkte von Pflanze und Durchlauf, Kalender und MCP-Werkzeuge rufen sie auf, das Frontend zeigt das Ergebnis an und rechnet nicht selbst (Betreiberentscheidung 2026-12-28, #3399, #3401).
+
+**Wochen-Konvention:**
+- Planwochen sind 1-basiert; `week_start` und `week_end` zählen beide mit.
+- Aufeinanderfolgende Einträge grenzen aneinander: 1–2, dann 3–6. Jede Woche gehört zu genau einem Eintrag.
+- Eine geteilte Grenzwoche (1–2, dann 2–4) meldet die Validierung, ebenso Lücken und Überlappungen. Die Validierung meldet nur, sie verhindert kein Speichern.
+- Gespeicherte Pläne mit geteilter Grenzwoche bleiben lesbar: Die geteilte Woche gehört dem Eintrag, der in ihr **beginnt**.
 
 **Primäre Methode — Phasenbasiert (autoritativ):**
-1. Die **aktuelle Phase** wird aus der **Phase-History** abgeleitet (letzter `PhaseHistory`-Eintrag ohne `exited_at`), NICHT aus dem `current_phase`-Feld auf dem Plant-Dokument. Die Phase-History ist die Single Source of Truth, da das Plant-Dokument durch Race Conditions oder fehlende Updates inkonsistent sein kann.
+1. Die **aktuelle Phase** wird aus der **Phase-History** abgeleitet (letzter `PhaseHistory`-Eintrag ohne `exited_at`), NICHT aus dem `current_phase`-Feld auf dem Plant-Dokument. Die Phase-History ist die Single Source of Truth, da das Plant-Dokument durch Race Conditions oder fehlende Updates inkonsistent sein kann. Nur ohne offenen History-Eintrag gelten Phase und `current_phase_started_at` des Plant-Dokuments.
 2. Aus der Phase-History wird `entered_at` der aktiven Phase ermittelt (= Phasen-Startdatum).
-3. **Wochen in der Phase:** `weeksInPhase = floor((heute - entered_at) / 7) + 1` (1-basiert, Woche 1 = erste 7 Tage nach Phasen-Start).
-4. Der zugehörige `NutrientPlanPhaseEntry` wird über `phase_name` des aktiven History-Eintrags gesucht.
-5. **Aktuelle Planwoche:** `currentWeek = phaseEntry.week_start + weeksInPhase - 1`.
+3. **Wochen in der Phase:** `weeksInPhase = floor((heute - entered_at) / 7) + 1` (1-basiert, UTC-Kalendertage, Woche 1 = erste 7 Tage nach Phasen-Start).
+4. Die zugehörigen Einträge sind die aufeinanderfolgenden `NutrientPlanPhaseEntry` mit dem `phase_name` der Phase (erstes Vorkommen im Plan). Schließt eine Phase in einem saisonalen Plan den Zyklus ab und eröffnet den nächsten (Ruhephase 44–52 und 1–8), zählen beide Einträge als ein Abschnitt, der in Woche 44 beginnt.
+5. **Aktuelle Planwoche:** `plan_week = week_start des Abschnitts + weeksInPhase - 1`. Es gilt der Eintrag des Abschnitts, der diese Woche abdeckt.
+
+**Phase dauert länger als geplant (Überlauf):**
+Liegt die Planwoche hinter dem letzten Eintrag der Phase, gilt dieser letzte Eintrag weiter. Die Antwort sagt das mit `phase_overrun: true` und `overrun_weeks`; der Eintrag einer anderen Phase wird **nicht** stillschweigend geliefert. Der Überlauf geht dem Zyklus-Restart vor.
+
+**Pflanzdurchlauf:**
+Es gilt die Phase, in der die meisten Pflanzen des Durchlaufs stehen, und der Phasenstart der mittleren dieser Pflanzen; ohne Phasenstart der Start des Durchlaufs.
 
 **Fallback — Pflanztermin-basiert:**
-Nur wenn keine Phase-History vorliegt oder kein passender `NutrientPlanPhaseEntry` gefunden wird:
-- `currentWeek = floor((heute - planted_on) / 7) + 1`
+Nur wenn der Plan die Phase nicht enthält oder ihr Start unbekannt ist:
+- `plan_week = floor((heute - planted_on) / 7) + 1`, ohne Datum Woche 1
 
 **Perenniale Pläne (Zyklus-Restart):**
-Wenn `currentWeek > max(week_end)` aller Entries und `cycle_restart_from_sequence ≠ null`:
+Gilt für den Fallback und für eine ausdrücklich genannte Woche: Wenn `plan_week > max(week_end)` aller Entries und `cycle_restart_from_sequence ≠ null`:
 - Zykluslänge = `cycleEnd - cycleStart + 1` (aus wiederkehrenden Entries)
-- `effectiveWeek = cycleStart + ((currentWeek - cycleEnd - 1) % cycleLen)`
+- `effectiveWeek = cycleStart + ((plan_week - cycleEnd - 1) % cycleLen)`
 - Der aktive Phase-Entry wird über `effectiveWeek` im Zyklus-Bereich gesucht
+
+**Ausdrücklich genannte Woche (`current_week`):**
+Der Parameter ist optional und meint eine **Woche des Plans**, durchgezählt über alle Phasen — nicht die Woche innerhalb der Phase und nicht die Kalenderwoche. Es gilt der Eintrag der aktuellen Phase für diese Woche, mit derselben Überlauf-Regel. Beginnt die Phase im Plan erst später oder kommt sie nicht vor, gilt der Eintrag, der die Woche abdeckt; die Antwort kennzeichnet das mit `matched_by: "week"` (sonst `"phase"`).
 
 **Anwendung:**
 - **ActivePhaseEntry-Bestimmung:** Der aktive Phasen-Eintrag bestimmt, welche Ausbringkanäle (Delivery Channels) mit ihren Düngerdosierungen angezeigt und für die Gießprotokoll-Vorauswahl verwendet werden.
@@ -354,8 +369,8 @@ Wenn `currentWeek > max(week_end)` aller Entries und `cycle_restart_from_sequenc
     <!-- `flushing`: Aktive Substratspülung — Pre-Harvest-Flush (7-14 Tage, graduelle EC-Reduktion), Mid-Cycle-Flush (bei Salzakkumulation) oder Transplant-Flush. Kein Dünger, nur klares Wasser. -->
     <!-- `dormancy`: Saisonale Ruhephase perennialer Pflanzen (z.B. Zimmerpflanzen Nov-Feb, Stauden Winter). Reduzierter Stoffwechsel, keine oder minimale Düngung, verlängertes Gießintervall. Wiederholt sich jährlich (is_recurring: true). Abgrenzung zu `flushing`: Dormanz ist biologisch bedingt (Photoperiode, Temperatur), Flushing ist eine aktive Kulturmaßnahme. -->
     - `sequence_order: int` (Reihenfolge innerhalb des Plans)
-    - `week_start: int` (ab welcher Woche)
-    - `week_end: int` (bis welcher Woche)
+    - `week_start: int` (erste Planwoche der Phase, 1-basiert, inklusive)
+    - `week_end: int` (letzte Planwoche der Phase, inklusive; `>= week_start`. Der nächste Eintrag beginnt in der Woche danach.)
     - `is_recurring: bool` (Default: `false`. Wenn `true`, wiederholt sich diese Phase zyklisch — für saisonale Pläne perennialer Pflanzen. Siehe `cycle_restart_from_sequence` auf NutrientPlan.)
     - `npk_ratio: tuple[float, float, float]` (Ziel-NPK-Verhältnis)
     - `target_ec_ms: Optional[float]` (Ziel-EC für diese Phase — **Deprecated zugunsten DeliveryChannel.target_ec_ms** (Abschnitt 4). Bei vorhandenen `delivery_channels` wird dieses Feld ignoriert. Bleibt für Legacy-Kompatibilität und als Fallback bei `delivery_channels=[]` erhalten.)
@@ -1657,8 +1672,8 @@ class NutrientPlanPhaseEntry(BaseModel):
     @classmethod
     def validate_week_range(cls, v, info):
         week_start = info.data.get('week_start', 0)
-        if v <= week_start:
-            raise ValueError(f"week_end ({v}) muss größer als week_start ({week_start}) sein")
+        if v < week_start:  # beide Grenzen inklusive: eine einwöchige Phase ist gültig
+            raise ValueError(f"week_end ({v}) darf nicht vor week_start ({week_start}) liegen")
         return v
 
     @field_validator('npk_ratio')
@@ -1816,6 +1831,9 @@ class NutrientPlanValidator:
                 warnings.append(
                     f"Lücke zwischen Woche {current_end} und {next_start}"
                 )
+            elif next_start <= current_end:
+                # Geteilte Grenzwoche (1-2 / 2-4) oder echte Überlappung
+                warnings.append(f"Woche {next_start} gehört zu zwei Einträgen")
 
         return {
             'complete': len(missing) == 0,
@@ -2153,7 +2171,12 @@ GET    /api/v1/plant-instances/{plant_key}/nutrient-plan   # Zugewiesenen Plan a
 DELETE /api/v1/plant-instances/{plant_key}/nutrient-plan   # Plan-Zuweisung entfernen
 
 # Dosierungen + Validierung
-GET    /api/v1/plant-instances/{plant_key}/current-dosages # Aktuelle Dosierungen aus Plan + Phase
+GET    /api/v1/plant-instances/{plant_key}/current-dosages # Aktuelle Dosierungen aus Plan + Phase (optional: current_week, plan_key)
+GET    /api/v1/plant-instances/{plant_key}/active-channels # Aktive Kanäle aus Plan + Phase (optional: current_week)
+GET    /api/v1/planting-runs/{run_key}/active-channels     # Dasselbe für einen Durchlauf (optional: current_week)
+# Jede Antwort nennt plan_week, matched_by, phase_overrun, overrun_weeks (§1 „Aktuelle-Woche-Berechnung").
+# current-dosages ohne passenden Eintrag: {message, reason: 'no_plan' | 'no_matching_entry'}; nur diese Antwort hat `message`.
+# plan_key wertet einen lesbaren Plan aus, dem die Pflanze nicht folgt (Standardplan der Art).
 GET    /api/v1/nutrient-plans/{key}/validate               # Vollständigkeits- + EC-Budget-Check
 ```
 
@@ -3456,6 +3479,15 @@ THEN:
   - target_ec: 1.4, target_ph: 5.8
   - dosages: [{CalMag, 1.5ml/L, prio 3}, {FloraMicro, 2ml/L, prio 4}, {FloraGro, 2ml/L, prio 5}]
   - mixing_instructions: Schritt-für-Schritt-Anleitung gemäß Mixing-Priority
+```
+
+**Szenario 7a: Phase dauert länger als geplant**
+```
+GIVEN: Plan mit seedling 1–2, vegetative 3–6, flowering 7–12; Pflanze seit 36 Tagen in "vegetative"
+WHEN: GET /api/v1/plant-instances/{plant_key}/current-dosages (ohne current_week)
+THEN:
+  - Rückgabe des vegetative-Eintrags, nicht des flowering-Eintrags
+  - plan_week: 8, matched_by: "phase", phase_overrun: true, overrun_weeks: 2
 ```
 
 **Szenario 8: Plan klonen und unabhängig anpassen**

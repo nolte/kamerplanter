@@ -186,6 +186,8 @@ The new plan opens on the **Phase Entries** tab — it shows the phases as a Gan
 3. Enter the dosage in ml/L for each fertilizer.
 4. The system instantly calculates total EC and shows whether the budget is met.
 
+Each phase gets a **Week Start** and a **Week End**. Both weeks count, and the next phase starts in the week after: seedling weeks 1–2, vegetative weeks 3–6, flowering from week 7. A phase that lasts a single week has the same number twice.
+
 !!! warning "EC budget exceeded"
     If your entered dosages exceed the EC budget, a warning appears. Kamerplanter provides an adjustment suggestion where individual components are reduced proportionally.
 
@@ -230,12 +232,18 @@ The **"Log watering for this channel"** button opens a pre-filled watering log e
 !!! note "Existing single-fertilizer plans keep working"
     Plans without delivery channels continue to work unchanged (legacy mode). **"Convert to multi-channel"** lets you turn an existing phase entry into a standard delivery channel — this cannot be undone.
 
+### Which Week of the Plan Applies
+
+Kamerplanter counts from the start of the current phase, not from planting. If your plant moves to flowering earlier or later than planned, it still starts with the first flowering week of the plan. For a planting run, the phase most of its plants are in counts.
+
+If a phase lasts longer than the plan provides for, its last values stay in effect. A notice on the plant page and the run page tells you by how many weeks. Then move on to the next phase or extend the phase in the plan.
+
 ---
 
 ## Duplicating and Validating a Plan
 
 - **Clone**: Click the copy icon in the nutrient plan list to create a copy of a plan under a new name — useful as a starting point for a variant of a proven plan.
-- **Validate**: The **Validation** tab in the plan detail view automatically checks, as soon as you open it, whether the plan is complete (all phases covered) and whether the EC budgets per phase are respected.
+- **Validate**: The **Validation** tab in the plan detail view automatically checks, as soon as you open it, whether the weeks follow each other without a gap and whether the EC budgets per phase are respected. A week that belongs to two phases (such as 1–2 and 2–4) is reported just like a gap. You can still edit and assign the plan; the doubled week then counts towards the later phase.
 - **Dosage Calculator**: The **Dosage Calculator** tab computes the exact amounts for this plan for a specific location or watering volume — handy for quickly determining the actual amount needed before mixing.
 
 ---

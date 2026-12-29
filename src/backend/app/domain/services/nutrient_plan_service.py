@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.common.datetimes import today_utc
 from app.common.exceptions import NotFoundError, ValidationError
 from app.common.tenant_guard import verify_tenant_ownership, verify_tenant_read_access
 from app.common.types import FertilizerKey, NutrientPlanKey, NutrientPlanPhaseEntryKey
@@ -10,7 +11,12 @@ from app.domain.engines.dosage_calculation_engine import (
     DosageCalculationInput,
     DosageCalculationResult,
 )
-from app.domain.engines.nutrient_plan_engine import NutrientPlanValidator, resolve_effective_entry
+from app.domain.engines.nutrient_plan_engine import (
+    NutrientPlanValidator,
+    PlanEntryMatch,
+    PlanPosition,
+    resolve_plan_entry,
+)
 from app.domain.engines.water_mix_engine import WaterMixCalculator
 from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
 from app.domain.interfaces.nutrient_plan_repository import INutrientPlanRepository
@@ -26,6 +32,19 @@ from app.domain.models.nutrient_plan import (
 from app.domain.models.site import RoWaterProfile
 from app.domain.services.fertilizer_references import assert_fertilizers_visible, require_visible_fertilizer
 from app.domain.services.location_ownership import resolve_owned_location
+
+#: Clients tell the empty answer from a dosage by this key, so its text stays (#3401).
+NO_DOSAGES_MESSAGE = "No plan or matching entry found"
+
+
+def _week_fields(match: PlanEntryMatch[NutrientPlanPhaseEntry]) -> dict[str, Any]:
+    """How the entry was found, as both dosage answers report it (#3399)."""
+    return {
+        "plan_week": match.plan_week,
+        "matched_by": match.matched_by,
+        "phase_overrun": match.phase_overrun,
+        "overrun_weeks": match.overrun_weeks,
+    }
 
 
 class NutrientPlanService:
@@ -411,49 +430,52 @@ class NutrientPlanService:
     def get_current_dosages(
         self,
         plant_key: str,
-        current_phase: str,
-        current_week: int,
+        position: PlanPosition,
         *,
         tenant_key: str,
-    ) -> dict | None:
-        """Per-channel dosages for a plant of ``tenant_key`` (#927)."""
-        plan = self._repo.get_plant_plan(plant_key, tenant_key=tenant_key)
-        if plan is None:
-            return None
-        if plan.key is None:
-            return None
+        current_week: int | None = None,
+        plan_key: NutrientPlanKey | None = None,
+    ) -> dict:
+        """Per-channel dosages for a plant of ``tenant_key`` (#927), or the reason there are none (#3401).
 
-        entries = self._repo.get_phase_entries(plan.key)
-        entry = resolve_effective_entry(
-            entries,
-            current_phase,
-            current_week,
-            plan.cycle_restart_from_sequence,
-        )
-        if entry is None:
-            return None
+        ``position`` is where the plant stands; ``current_week`` overrides the derived plan week.
+        ``plan_key`` evaluates a plan the caller may read in place of the assigned one (the species'
+        default plan the plant page shows); a foreign or unknown plan reads as "no plan".
+        """
+        if plan_key is None:
+            plan = self._repo.get_plant_plan(plant_key, tenant_key=tenant_key)
+        else:
+            plan = self._plan_for_read(plan_key, tenant_key)
+        if plan is None or plan.key is None:
+            return {"message": NO_DOSAGES_MESSAGE, "reason": "no_plan"}
+        match = self._match_entry(plan, position, current_week)
+        if match is None:
+            return {"message": NO_DOSAGES_MESSAGE, "reason": "no_matching_entry"}
 
-        channels_data = self._build_channels_data(entry.delivery_channels)
+        entry = match.entry
         return {
             "plan_key": plan.key,
             "plan_name": plan.name,
             "entry_key": entry.key,
             "phase_name": entry.phase_name.value,
-            "channels": channels_data,
+            "week_start": entry.week_start,
+            "week_end": entry.week_end,
+            **_week_fields(match),
+            "channels": self._build_channels_data(entry.delivery_channels),
         }
 
     def get_active_channels_for_plan(
         self,
         plan_key: str,
-        current_phase: str,
-        current_week: int,
+        position: PlanPosition,
         *,
         tenant_key: str,
+        current_week: int | None = None,
     ) -> list[dict]:
-        """Return active delivery channels with enriched dosage data.
+        """Return the delivery channels of the effective phase entry with enriched dosage data.
 
-        Works for any entity that has a nutrient plan assigned (plant or run).
-        Returns only enabled channels from the effective phase entry.
+        Works for any entity that has a nutrient plan assigned (plant or run);
+        ``position`` is where it stands, ``current_week`` overrides the derived plan week.
 
         ``tenant_key`` is required and keyword-only (#950). ``plan_key`` reaches
         this method from a ``follows_plan`` edge, and until #950 nothing stopped
@@ -463,29 +485,34 @@ class NutrientPlanService:
         than the foreign plan's phase entries, fertilisers and EC targets.
         """
         plan = self._plan_for_read(plan_key, tenant_key)
-        if plan is None or plan.key is None:
+        match = self._match_entry(plan, position, current_week) if plan is not None else None
+        if plan is None or match is None:
             return []
 
-        entries = self._repo.get_phase_entries(plan.key)
-        entry = resolve_effective_entry(
-            entries,
-            current_phase,
-            current_week,
+        entry = match.entry
+        context = {
+            "plan_key": plan.key,
+            "plan_name": plan.name,
+            "entry_key": entry.key,
+            "phase_name": entry.phase_name.value,
+            "week_start": entry.week_start,
+            "week_end": entry.week_end,
+            **_week_fields(match),
+        }
+        return [{**channel, **context} for channel in self._build_channels_data(entry.delivery_channels)]
+
+    def _match_entry(
+        self, plan: NutrientPlan, position: PlanPosition, current_week: int | None
+    ) -> PlanEntryMatch[NutrientPlanPhaseEntry] | None:
+        if plan.key is None:
+            return None
+        return resolve_plan_entry(
+            self._repo.get_phase_entries(plan.key),
+            position,
             plan.cycle_restart_from_sequence,
+            today=today_utc(),
+            plan_week=current_week,
         )
-        if entry is None:
-            return []
-
-        channels_data = self._build_channels_data(entry.delivery_channels)
-        # Augment with plan context
-        for ch in channels_data:
-            ch["plan_key"] = plan.key
-            ch["plan_name"] = plan.name
-            ch["entry_key"] = entry.key
-            ch["phase_name"] = entry.phase_name.value
-            ch["week_start"] = entry.week_start
-            ch["week_end"] = entry.week_end
-        return channels_data
 
     def _plan_for_read(self, plan_key: str, tenant_key: str) -> NutrientPlan | None:
         """A plan the caller may read, or ``None`` — never a foreign tenant's (#950)."""

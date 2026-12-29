@@ -29,6 +29,7 @@ import type {
   Cultivar,
   SpeciesPhaseTimeline,
 } from '@/api/types';
+import PlanWeekNotice from '@/pages/duengung/PlanWeekNotice';
 import type { RunNutrientData, ChannelGroup } from '@/hooks/useRunNutrientData';
 import type { Translate } from '@/i18n/translate';
 import { orderCommonNamesForLanguage } from '@/utils/plantDisplay';
@@ -157,7 +158,7 @@ export default function PlantingRunDetailsTab({
   cultivarData,
 }: PlantingRunDetailsTabProps) {
   const { t, i18n } = useTranslation();
-  const { currentDosages, currentWeek } = nutrientData;
+  const { currentDosages, currentWeek, planWeek } = nutrientData;
 
   // Phase & harvest estimation
   const currentPhaseEntry = phaseTimelines[0]?.phases.find((p) => p.status === 'current') ?? null;
@@ -323,6 +324,10 @@ export default function PlantingRunDetailsTab({
                 {tankVolumeLiters ? `${tankVolumeLiters} L` : `${wateringCanLiters} L`}
               </ToggleButton>
             </ToggleButtonGroup>
+          </Box>
+
+          <Box sx={{ mb: 2 }}>
+            <PlanWeekNotice planWeek={planWeek} />
           </Box>
 
           {/* Tank info hint */}

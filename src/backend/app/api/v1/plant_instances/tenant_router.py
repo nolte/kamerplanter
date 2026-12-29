@@ -8,7 +8,9 @@ from app.api.v1.plant_instances.schemas import (
     ActiveChannelResponse,
     AssignNutrientPlanRequest,
     AssignNutrientPlanStatusResponse,
+    CurrentDosagesResponse,
     FailureCauseRuleResponse,
+    NoCurrentDosagesResponse,
     PlantCreate,
     PlantInstanceInPhaseResponse,
     PlantInstancesInPhaseResponse,
@@ -25,7 +27,6 @@ from app.api.v1.plant_instances.schemas import (
     ValidatePlantingResponse,
 )
 from app.common.auth import get_current_tenant, require_permission
-from app.common.datetimes import today_utc
 from app.common.dependencies import (
     get_bed_soil_hazard_service,
     get_nutrient_plan_service,
@@ -35,7 +36,6 @@ from app.common.dependencies import (
 from app.common.openapi_responses import NOT_FOUND_RESPONSE
 from app.common.pagination import CursorPaginationParams, get_cursor_pagination
 from app.core.permissions import Action, ResourceType
-from app.domain.engines.nutrient_plan_engine import plan_week_since
 from app.domain.models.failure_cause import TerminationOptions
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.tenant_context import TenantContext
@@ -45,6 +45,12 @@ from app.domain.services.plant_instance_service import PlantInstanceService
 from app.domain.services.planting_run_service import PlantingRunService
 
 router = APIRouter(prefix="/plant-instances", tags=["plant-instances"], responses=NOT_FOUND_RESPONSE)
+
+_CURRENT_WEEK_DESCRIPTION = (
+    "1-based week of the nutrient plan, counted through all its phases - not the week within the current phase. "
+    "Omitted, the server derives it: whole weeks since the current phase began, counted from the first week the plan "
+    "gives that phase."
+)
 
 
 def _row_labels(service: PlantInstanceService, tenant_key: str) -> PlantRowLabels:
@@ -381,49 +387,48 @@ def remove_nutrient_plan(
     plan_service.remove_plant_plan(key, tenant_key=ctx.tenant_key)
 
 
-@router.get("/{key}/current-dosages")
+@router.get("/{key}/current-dosages", response_model=CurrentDosagesResponse | NoCurrentDosagesResponse)
 def get_current_dosages(
     key: Annotated[str, Path(description="Document key of the plant instance.")],
-    current_week: int | None = Query(
-        default=None,
-        ge=1,
-        description="1-based week of the nutrient plan; defaults to the plant's whole weeks since planting.",
-    ),
+    current_week: Annotated[int | None, Query(ge=1, description=_CURRENT_WEEK_DESCRIPTION)] = None,
+    plan_key: Annotated[
+        str | None,
+        Query(description="Evaluate this nutrient plan instead of the assigned one, e.g. the species' default plan."),
+    ] = None,
     ctx: TenantContext = Depends(get_current_tenant),
     plant_service: PlantInstanceService = Depends(get_plant_instance_service),
     plan_service: NutrientPlanService = Depends(get_nutrient_plan_service),
 ):
     """Return the current per-channel dosages for a plant instance's active plan."""
     plant = plant_service.get_plant(key, tenant_key=ctx.tenant_key)
-    phase_name = plant_service.resolve_phase_name(plant.current_phase_key or "")
-    week = current_week or plan_week_since(plant.planted_on, today_utc()) or 1
-    result = plan_service.get_current_dosages(key, phase_name, week, tenant_key=ctx.tenant_key)
-    if result is None:
-        return {"message": "No plan or matching entry found"}
-    return result
+    return plan_service.get_current_dosages(
+        key,
+        plant_service.get_plan_position(plant),
+        tenant_key=ctx.tenant_key,
+        current_week=current_week,
+        plan_key=plan_key,
+    )
 
 
 @router.get("/{key}/active-channels", response_model=list[ActiveChannelResponse])
 def get_active_channels(
     key: Annotated[str, Path(description="Document key of the plant instance.")],
-    current_week: int | None = Query(
-        default=None,
-        ge=1,
-        description="1-based week of the nutrient plan; defaults to the plant's whole weeks since planting.",
-    ),
+    current_week: Annotated[int | None, Query(ge=1, description=_CURRENT_WEEK_DESCRIPTION)] = None,
     ctx: TenantContext = Depends(get_current_tenant),
     plant_service: PlantInstanceService = Depends(get_plant_instance_service),
     plan_service: NutrientPlanService = Depends(get_nutrient_plan_service),
 ):
-    """List the active nutrient channels for a plant instance in the given week."""
+    """List the active nutrient channels for a plant instance today, or in the given plan week."""
     plant = plant_service.get_plant(key, tenant_key=ctx.tenant_key)
     plan = plan_service.get_plant_plan(key, tenant_key=ctx.tenant_key)
     if plan is None or plan.key is None:
         return []
-    phase_name = plant_service.resolve_phase_name(plant.current_phase_key or "")
-    week = current_week or plan_week_since(plant.planted_on, today_utc()) or 1
-    channels = plan_service.get_active_channels_for_plan(plan.key, phase_name, week, tenant_key=ctx.tenant_key)
-    return channels
+    return plan_service.get_active_channels_for_plan(
+        plan.key,
+        plant_service.get_plan_position(plant),
+        tenant_key=ctx.tenant_key,
+        current_week=current_week,
+    )
 
 
 @router.get("/{key}/planting-runs", response_model=list[PlantRunSummaryResponse])

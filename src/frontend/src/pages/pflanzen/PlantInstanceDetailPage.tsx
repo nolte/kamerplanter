@@ -93,7 +93,7 @@ import NutrientPlanAssignDialog from '@/pages/duengung/NutrientPlanAssignDialog'
 import PhaseGanttChart from '@/pages/duengung/PhaseGanttChart';
 import ActivityPlanTab from '@/pages/durchlaeufe/ActivityPlanTab';
 import PhaseDetailGantt from '@/pages/duengung/PhaseDetailGantt';
-import { computeCurrentWeek } from '@/utils/weekCalculation';
+import PlanWeekNotice from '@/pages/duengung/PlanWeekNotice';
 import { useNotification } from '@/hooks/useNotification';
 import { useApiError } from '@/hooks/useApiError';
 import { useWateringVolumeSuggestion } from '@/hooks/useWateringVolumeSuggestion';
@@ -108,7 +108,7 @@ import * as sitesApi from '@/api/endpoints/sites';
 import * as careApi from '@/api/endpoints/careReminders';
 import * as taskApi from '@/api/endpoints/tasks';
 import type { ConfirmReminderOptions } from '@/api/endpoints/careReminders';
-import type { PlantInstance, CurrentPhaseResponse, PhaseHistoryEntry, Cultivar, NutrientPlan, NutrientPlanPhaseEntry, Fertilizer, WateringLog, GrowthPhase, Species, Site, Location as SiteLocation, Slot, CareConfirmation, SubstrateType, TaskItem } from '@/api/types';
+import type { PlantInstance, CurrentPhaseResponse, PhaseHistoryEntry, Cultivar, NutrientPlan, NutrientPlanPhaseEntry, PlanWeek, Fertilizer, WateringLog, GrowthPhase, Species, Site, Location as SiteLocation, Slot, CareConfirmation, SubstrateType, TaskItem } from '@/api/types';
 import { getPlantDisplayName, getPlantLabel, orderCommonNamesForLanguage } from '@/utils/plantDisplay';
 import SubstrateSelectField from '@/components/form/SubstrateSelectField';
 import HaPublishToggle from '@/components/ha/HaPublishToggle';
@@ -245,6 +245,8 @@ export default function PlantInstanceDetailPage() {
 
   // Gantt chart state
   const [planEntries, setPlanEntries] = useState<NutrientPlanPhaseEntry[]>([]);
+  // The phase entry and plan week that apply today, as the server derives them (#3401).
+  const [planWeek, setPlanWeek] = useState<PlanWeek | null>(null);
   const [fertilizers, setFertilizers] = useState<Fertilizer[]>([]);
   const [growthPhases, setGrowthPhases] = useState<GrowthPhase[]>([]);
   const [lifecycleKey, setLifecycleKey] = useState<string | null>(null);
@@ -568,6 +570,7 @@ export default function PlantInstanceDetailPage() {
           reportSectionFailure('plan', err);
           planFailed = true;
         }
+        const isAssigned = ap !== null;
         const loadedSpecies = await speciesLoaded;
         if (!ap && !planFailed && loadedSpecies?.default_nutrient_plan_key) {
           try {
@@ -581,8 +584,13 @@ export default function PlantInstanceDetailPage() {
         setAssignedPlan(ap);
         setPlanLoadFailed(planFailed);
         if (ap) {
-          const [pe, f] = await Promise.all([
+          const [pe, week, f] = await Promise.all([
             planApi.fetchPhaseEntries(ap.key),
+            // The species' default plan is not assigned: the server has to be told which plan to read.
+            planApi.getPlantCurrentDosages(key, isAssigned ? undefined : ap.key).catch((err: unknown) => {
+              reportSectionFailure('planWeek', err);
+              return null;
+            }),
             // The complete catalogue (#1560). Left as a direct loader call rather
             // than the shared reader because it is one leg of an imperative
             // sequence that already owns the surrounding loading and error state.
@@ -590,9 +598,11 @@ export default function PlantInstanceDetailPage() {
           ]);
           if (isCancelled()) return;
           setPlanEntries(pe);
+          setPlanWeek(week);
           setFertilizers(f);
         } else {
           setPlanEntries([]);
+          setPlanWeek(null);
           setFertilizers([]);
         }
       };
@@ -930,6 +940,7 @@ export default function PlantInstanceDetailPage() {
       await planApi.removePlantPlan(key);
       notification.success(t('pages.nutrientPlans.removePlan'));
       setAssignedPlan(null);
+      setPlanWeek(null);
       setRemovePlanOpen(false);
     } catch (err) {
       handleError(err);
@@ -946,23 +957,6 @@ export default function PlantInstanceDetailPage() {
     if (plant?.current_phase) return { name: plant.current_phase, startedAt: plant.current_phase_started_at ?? null };
     return null;
   }, [history, plant?.current_phase, plant?.current_phase_started_at]);
-
-  const currentWeek = useMemo(() => {
-    // Phase-based calculation: weeks since phase transition + plan entry's week_start
-    if (actualPhase?.startedAt && planEntries.length > 0) {
-      // UTC calendar days — the server's clock for every week it derives (#3016, BACKEND.md §12a).
-      const weeksInPhase = computeCurrentWeek(actualPhase.startedAt);
-      if (weeksInPhase !== undefined) {
-        const sorted = [...planEntries].sort((a, b) => a.sequence_order - b.sequence_order);
-        const phaseEntry = sorted.find((e) => e.phase_name === actualPhase.name);
-        if (phaseEntry) {
-          return phaseEntry.week_start + weeksInPhase - 1;
-        }
-      }
-    }
-    // Fallback: weeks since planting
-    return plant?.planted_on ? computeCurrentWeek(plant.planted_on) : undefined;
-  }, [plant?.planted_on, actualPhase, planEntries]);
 
   const monthName = (m: number) =>
     formatDateWith(new Date(2024, m - 1), { month: 'short' });
@@ -1012,118 +1006,27 @@ export default function PlantInstanceDetailPage() {
     return { date: harvestDate, daysRemaining };
   }, [plant?.planted_on, plant?.removed_on, species, growthPhases, currentPhase]);
 
-  // Active nutrient plan phase entry for the current week (handles perennial cycle restarts)
-  const activePhaseEntry = useMemo(() => {
-    if (!assignedPlan || planEntries.length === 0 || currentWeek == null) return null;
-    const sorted = [...planEntries].sort((a, b) => a.sequence_order - b.sequence_order);
+  // The entry the server selected, with the fields the dosage answer does not carry (NPK, Ca/Mg)
+  const activePhaseEntry = useMemo(
+    () => planEntries.find((e) => planWeek !== null && e.key === planWeek.entry_key) ?? null,
+    [planEntries, planWeek],
+  );
 
-    const currentPhaseName = actualPhase?.name;
-
-    // 1. Direct match: phase name + week range
-    const byPhase = sorted.find(
-      (e) => e.phase_name === currentPhaseName && currentWeek >= e.week_start && currentWeek <= e.week_end,
-    );
-    if (byPhase) return byPhase;
-
-    // 2. Direct match: week range only
-    const byWeek = sorted.find((e) => currentWeek >= e.week_start && currentWeek <= e.week_end);
-    if (byWeek) return byWeek;
-
-    // 3. Cycle restart for perennial plans
-    const restartSeq = assignedPlan.cycle_restart_from_sequence;
-    if (restartSeq == null) return null;
-
-    const recurring = sorted.filter((e) => e.sequence_order >= restartSeq);
-    if (recurring.length === 0) return null;
-
-    const cycleStart = recurring[0].week_start;
-    const cycleEnd = recurring[recurring.length - 1].week_end;
-    const cycleLen = cycleEnd - cycleStart + 1;
-    if (cycleLen <= 0 || currentWeek <= cycleEnd) return null;
-
-    const offset = (currentWeek - cycleEnd - 1) % cycleLen;
-    const effectiveWeek = cycleStart + offset;
-
-    const byPhaseCycle = recurring.find(
-      (e) => e.phase_name === currentPhaseName && effectiveWeek >= e.week_start && effectiveWeek <= e.week_end,
-    );
-    if (byPhaseCycle) return byPhaseCycle;
-
-    return recurring.find((e) => effectiveWeek >= e.week_start && effectiveWeek <= e.week_end) ?? null;
-  }, [assignedPlan, planEntries, currentWeek, actualPhase?.name]);
-
-  // For perennial plans: compute cycle metadata + normalized Gantt data
+  // For perennial plans: the recurring entries and the length of their cycle
   const perennialCycleInfo = useMemo(() => {
     const restartSeq = assignedPlan?.cycle_restart_from_sequence;
     if (restartSeq == null || planEntries.length === 0) return null;
 
-    const sorted = [...planEntries].sort((a, b) => a.sequence_order - b.sequence_order);
-    const oneTime = sorted.filter((e) => e.sequence_order < restartSeq);
-    const recurring = sorted.filter((e) => e.sequence_order >= restartSeq);
+    const recurring = planEntries
+      .filter((e) => e.sequence_order >= restartSeq)
+      .sort((a, b) => a.sequence_order - b.sequence_order);
     if (recurring.length === 0) return null;
 
-    const cycleStart = recurring[0].week_start;
-    const cycleEnd = recurring[recurring.length - 1].week_end;
-    const cycleLen = cycleEnd - cycleStart + 1;
-
-    // Compute cycle number and mapped week
-    let cycleNumber = 1;
-    let mappedWeek: number | undefined = currentWeek;
-    if (currentWeek != null) {
-      if (currentWeek < cycleStart) {
-        cycleNumber = 0; // still in one-time entries
-        mappedWeek = undefined;
-      } else if (currentWeek <= cycleEnd) {
-        cycleNumber = 1;
-        mappedWeek = currentWeek - cycleStart + 1;
-      } else if (cycleLen > 0) {
-        const pastEnd = currentWeek - cycleEnd;
-        cycleNumber = Math.floor((pastEnd - 1) / cycleLen) + 2;
-        const offset = (pastEnd - 1) % cycleLen;
-        mappedWeek = offset + 1;
-      }
-    }
-
     return {
-      oneTimeEntries: oneTime,
       recurringEntries: recurring,
-      cycleStart,
-      cycleEnd,
-      cycleLen,
-      cycleNumber,
-      mappedWeek,
+      cycleLen: recurring[recurring.length - 1].week_end - recurring[0].week_start + 1,
     };
-  }, [assignedPlan, planEntries, currentWeek]);
-
-  // Gantt data: for perennial plans show cycle view, for linear plans show everything
-  // Appends a "next cycle preview" so users see fertilization resumes after dormancy
-  const ganttCycleData = useMemo(() => {
-    if (!perennialCycleInfo) {
-      return { entries: planEntries, currentWeek };
-    }
-
-    const { recurringEntries, cycleStart, cycleLen, mappedWeek } = perennialCycleInfo;
-
-    // Normalize entries so cycle starts at week 1
-    const normalizedEntries = recurringEntries.map((e) => ({
-      ...e,
-      week_start: e.week_start - cycleStart + 1,
-      week_end: e.week_end - cycleStart + 1,
-    }));
-
-    // Append next-cycle preview: duplicate recurring entries shifted by cycleLen
-    const previewEntries = recurringEntries.map((e) => ({
-      ...e,
-      key: `${e.key}_preview`,
-      week_start: e.week_start - cycleStart + 1 + cycleLen,
-      week_end: e.week_end - cycleStart + 1 + cycleLen,
-    }));
-
-    return {
-      entries: [...normalizedEntries, ...previewEntries] as typeof planEntries,
-      currentWeek: mappedWeek,
-    };
-  }, [perennialCycleInfo, planEntries, currentWeek]);
+  }, [assignedPlan, planEntries]);
 
   // Current ISO week for the seasonal calendar Gantt
   const currentIsoWeek = useMemo(() => {
@@ -1906,6 +1809,8 @@ export default function PlantInstanceDetailPage() {
                   )}
                 </Box>
 
+                <PlanWeekNotice planWeek={planWeek} />
+
                 {/* Delivery channels with target EC/pH and fertilizer dosages */}
                 {activePhaseEntry && activePhaseEntry.delivery_channels.length > 0 && (
                   <>
@@ -2325,22 +2230,24 @@ export default function PlantInstanceDetailPage() {
             );
           })()}
 
+          <PlanWeekNotice planWeek={planWeek} />
+
           {/* Non-perennial: PhaseGanttChart overview + PhaseDetailGantt per group */}
           {!perennialCycleInfo && planEntries.length > 0 && (
             <Box sx={{ mt: 3 }}>
               <PhaseGanttChart
-                entries={ganttCycleData.entries}
+                entries={planEntries}
                 fertilizers={fertilizers}
                 title=""
-                currentWeek={ganttCycleData.currentWeek}
+                currentWeek={planWeek?.plan_week}
               />
               {(() => {
-                const sorted = [...ganttCycleData.entries].sort((a, b) => a.sequence_order - b.sequence_order);
+                const sorted = [...planEntries].sort((a, b) => a.sequence_order - b.sequence_order);
                 const vegPhases = new Set(['vegetative', 'seedling', 'germination']);
                 const flowerPhases = new Set(['flowering', 'flushing', 'harvest']);
                 const vegEntries = sorted.filter((e) => vegPhases.has(e.phase_name));
                 const flowerEntries = sorted.filter((e) => flowerPhases.has(e.phase_name));
-                const cw = ganttCycleData.currentWeek;
+                const cw = planWeek?.plan_week;
                 const phase = actualPhase?.name;
                 const vegWeek = phase && vegPhases.has(phase) ? cw : undefined;
                 const flowerWeek = phase && flowerPhases.has(phase) ? cw : undefined;
