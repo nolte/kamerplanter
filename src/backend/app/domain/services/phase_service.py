@@ -5,10 +5,12 @@ from typing import Any
 
 import structlog
 
-from app.common.enums import PhotoperiodSource, PlantingRunStatus, TransitionTrigger
+from app.common.enums import CycleType, PhotoperiodSource, PlantingRunStatus, TransitionTrigger
 from app.common.exceptions import NotFoundError, RunOwnedPlantError
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import PhaseKey, PlantID
+from app.domain.engines.cycle_resolver import resolve_effective_cycle
+from app.domain.engines.cyclic_lifecycle_engine import CyclicLifecycleEngine
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver, ResolvedPhase
 from app.domain.engines.phase_role_map import core_phase
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
@@ -375,6 +377,19 @@ class PhaseService:
                 current_is_terminal = resolved.is_terminal
                 current_is_off_path = resolved.is_off_path
 
+        # A sequence-driven plant has no transition rules: its successor is the
+        # sequence's own next entry, or the restart entry out of a terminal phase
+        # of a repeating sequence (#3403). It names what follows, not what the
+        # auto-transition task does next: the task holds an indeterminate species in
+        # its productive phase (E4), a change by hand or by the run still leads on.
+        if next_phase is None and current_source == "phase_sequence":
+            successor = self.resolve_sequence_auto_target(plant.species_key, phase_key)
+            if successor and successor.is_restart and not self._restarts_its_cycle(plant, phase_name, cycle_number):
+                successor = None
+            successor_phase = self._resolver.resolve(successor.target_phase_key) if successor else None
+            if successor_phase:
+                next_phase = successor_phase.name or None
+
         # Resolve lifecycle metadata — prefer PhaseSequence, fallback to LifecycleConfig
         cycle_type: str | None = None
         has_harvest_phase = False
@@ -420,6 +435,26 @@ class PhaseService:
             "source": current_source,
             "is_terminal": current_is_terminal,
         }
+
+    def _restarts_its_cycle(self, plant: PlantInstance, phase_name: str, cycle_number: int) -> bool:
+        """Whether the plant starts another cycle out of its terminal phase.
+
+        The restart rule has the owners the auto-transition task asks too: the effective cycle (ADR-006 E1),
+        so a plant or species cultivated as an annual does not restart, and
+        :meth:`CyclicLifecycleEngine.should_restart_cycle`, so a plant in its last season
+        (``max_seasons``) or a monocarpic one after flowering does not either.
+        """
+        if not plant.species_key or not self._phase_seq_repo:
+            return False
+        sequence = self._phase_seq_repo.get_sequence_by_species(plant.species_key)
+        lifecycle = self._repo.get_lifecycle_by_species(plant.species_key)
+        effective_cycle = resolve_effective_cycle(plant, lifecycle, sequence)
+        if lifecycle is None:
+            return effective_cycle == CycleType.PERENNIAL
+        restarts, _reason = CyclicLifecycleEngine().should_restart_cycle(
+            lifecycle, cycle_number, phase_name, effective_cycle=effective_cycle
+        )
+        return restarts
 
     @staticmethod
     def _phase_position(plant: PlantInstance, active: PhaseHistory | None) -> tuple[str | None, int, int]:

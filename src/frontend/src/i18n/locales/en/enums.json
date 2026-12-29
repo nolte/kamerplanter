@@ -709,7 +709,21 @@
       "tuber_formation": "Tuber Formation",
       "drying": "Drying",
       "curing": "Curing",
-      "cloning": "Cloning"
+      "cloning": "Cloning",
+      "fruiting": "Fruiting",
+      "active_growth": "Active Growth",
+      "maintenance": "Maintenance Growth",
+      "winter_rest": "Winter Rest",
+      "summer_rest": "Summer Rest",
+      "winter_hull_change": "Hull Change",
+      "short_day_induction": "Short-Day Induction",
+      "bract_coloring": "Bract Coloring",
+      "young_palm": "Young Palm",
+      "shaft_growth": "Shaft Growth",
+      "leaf_phase": "Frond Phase",
+      "rest_phase": "Rest Phase",
+      "sprout_formation": "Sprout Formation",
+      "dry_storage": "Dry Storage"
     },
     "waterSource": {
       "tank": "Tank",

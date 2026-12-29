@@ -7,10 +7,12 @@ pieces the auto-transition task and the season coupler build on.
 
 from __future__ import annotations
 
+from datetime import date
 from unittest.mock import MagicMock
 
 from app.common.enums import CycleType
 from app.domain.models.phase_sequence import PhaseDefinition, PhaseSequence, PhaseSequenceEntry
+from app.domain.models.plant_instance import PlantInstance
 from app.domain.services.phase_service import PhaseService
 
 _RUNNER = [
@@ -146,3 +148,58 @@ class TestPhaseKeyLookups:
         ]
         svc = _service(_seq_repo(rows=rows, seq_name="evergreen"))
         assert svc.find_phase_key_by_role("sp-1", "dormancy") is None
+
+
+class TestCurrentPhaseNamesTheSequenceSuccessor:
+    """#3403 — ``get_current_phase`` named a successor only through transition rules.
+
+    The repositories are doubled; the resolver and ``resolve_sequence_auto_target``
+    run for real, so the name can only come from the sequence.
+    """
+
+    @staticmethod
+    def _current(
+        phase_key: str, seq_repo: MagicMock | None = None, cultivation_cycle_type: CycleType | None = None
+    ) -> dict:
+        lifecycle_repo = MagicMock()
+        lifecycle_repo.get_lifecycle_by_species.return_value = None
+        lifecycle_repo.get_phase_history.return_value = []
+        lifecycle_repo.get_transition_rules.return_value = []
+        lifecycle_repo.get_phase_by_key.return_value = None
+        plant_repo = MagicMock()
+        plant_repo.get_or_raise.return_value = PlantInstance(
+            _key="p1",
+            instance_id="P-1",
+            species_key="sp-1",
+            planted_on=date(2026, 1, 1),
+            current_phase_key=phase_key,
+            cultivation_cycle_type=cultivation_cycle_type,
+        )
+        seq_repo = seq_repo or _seq_repo()
+        entries = {entry.key: entry for entry in seq_repo.get_entries_for_sequence.return_value}
+        seq_repo.get_entry_by_key.side_effect = entries.get
+        svc = PhaseService(lifecycle_repo, plant_repo, phase_seq_repo=seq_repo)
+        return svc.get_current_phase("p1")
+
+    def test_a_phase_in_the_middle_names_the_next_entry(self) -> None:
+        current = self._current("e-1")
+        assert (current["phase"], current["next_phase"]) == ("sprouting", "vegetative")
+
+    def test_a_terminal_phase_of_a_repeating_sequence_names_the_restart(self) -> None:
+        current = self._current("e-3")
+        assert (current["phase"], current["next_phase"]) == ("dormancy", "sprouting")
+
+    def test_a_terminal_phase_of_a_bounded_sequence_names_none(self) -> None:
+        current = self._current("e-3", _seq_repo(is_repeating=False))
+        assert (current["phase"], current["next_phase"]) == ("dormancy", None)
+
+    def test_a_perennial_grown_as_an_annual_names_no_restart(self) -> None:
+        """The transition engine refuses that restart (ADR-006 E1); so does the snapshot."""
+        current = self._current("e-3", cultivation_cycle_type=CycleType.ANNUAL)
+        assert (current["cycle_type"], current["next_phase"]) == ("annual", None)
+
+    def test_a_successor_whose_definition_is_gone_is_none_not_empty(self) -> None:
+        seq_repo = _seq_repo()
+        definitions = seq_repo.get_definition_by_key.side_effect
+        seq_repo.get_definition_by_key.side_effect = lambda key: None if key == "def-vegetative" else definitions(key)
+        assert self._current("e-1", seq_repo)["next_phase"] is None
