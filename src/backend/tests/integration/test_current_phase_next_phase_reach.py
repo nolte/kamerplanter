@@ -21,6 +21,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.v1.phases.router import router as phases_router
+from app.api.v1.planting_runs.tenant_router import router as runs_router
 from app.common.auth import ACTIVE_TENANT_HEADER, get_current_user
 from app.common.enums import TenantRole
 from app.common.error_handlers import app_error_handler
@@ -76,6 +77,7 @@ def db():  # type: ignore[no-untyped-def]
 def client(db: Any) -> TestClient:
     app = FastAPI()
     app.include_router(phases_router, prefix="/api/v1")
+    app.include_router(runs_router, prefix="/api/v1/t/{tenant_slug}")
     app.add_exception_handler(KamerplanterError, app_error_handler)  # type: ignore[arg-type]
     app.dependency_overrides[get_current_user] = lambda: _USER
     return TestClient(app, headers={ACTIVE_TENANT_HEADER: _SLUG})
@@ -180,6 +182,32 @@ def test_a_plant_that_bolts_by_hand_stops_naming_a_next_phase(client: TestClient
     assert response.status_code == 200, response.text
     current = _current(client, plant)
     assert (current["phase"], current["next_phase"]) == ("bolting", None)
+
+
+def test_a_plant_of_an_active_run_names_where_its_run_takes_it(client: TestClient, db: Any) -> None:
+    """REQ-003 §3 1a locks the direct change of a run plant, not its development: the run or the automatic change
+    still takes it to the next phase of its sequence, so the snapshot keeps naming it."""
+    vegetative, ripening = (_entry_key(db, _ANNUAL, phase) for phase in ("vegetative", "ripening"))
+    plant = _put(db, "p1", _species_key(db, _ANNUAL), vegetative)
+    run = {"_key": "run-1", "tenant_key": _TENANT, "name": "Bed", "run_type": "monoculture", "status": "active"}
+    phase = {"current_phase_key": vegetative, "current_phase_started_at": _LONG_AGO, "started_at": _LONG_AGO}
+    db.collection("planting_runs").insert({**run, **phase})
+    db.collection("planting_run_entries").insert(
+        {"run_key": "run-1", "tenant_key": _TENANT, "species_key": _species_key(db, _ANNUAL), "quantity": 1}
+        | {"id_prefix": "SAL"}
+    )
+    db.collection("run_contains").insert({"_from": "planting_runs/run-1", "_to": f"plant_instances/{plant}"})
+
+    assert _current(client, plant)["next_phase"] == "ripening"
+    body = {"target_phase_key": ripening}
+    refused = client.post(f"/api/v1/plant-instances/{plant}/phases/transition", json=body)
+    assert (refused.status_code, refused.json()["error_code"]) == (409, "phase.run_owned")
+
+    moved = client.post(f"/api/v1/t/{_SLUG}/planting-runs/run-1/transition", json=body)
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["moved_plant_keys"] == [plant]
+    current = _current(client, plant)
+    assert (current["phase"], current["next_phase"]) == ("ripening", "senescence")
 
 
 def test_a_perennial_grown_as_an_annual_names_no_restart(client: TestClient, db: Any) -> None:

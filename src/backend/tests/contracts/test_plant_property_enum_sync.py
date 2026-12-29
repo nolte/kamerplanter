@@ -59,6 +59,7 @@ _DEFS_SCHEMA = _REPO_ROOT / "src" / "backend" / "app" / "migrations" / "seed_dat
 _TYPES_TS = _REPO_ROOT / "src" / "frontend" / "src" / "api" / "types.ts"
 _CARE_PROFILE_FORM = _REPO_ROOT / "src" / "frontend" / "src" / "pages" / "pflege" / "components" / "CareProfileForm.tsx"
 _TASK_TEMPLATE_DIALOG = _REPO_ROOT / "src" / "frontend" / "src" / "pages" / "aufgaben" / "TaskTemplateDialog.tsx"
+_PHASE_SEQUENCES = _DEFS_SCHEMA.parents[1] / "phase_sequences.yaml"
 _LOCALES = _REPO_ROOT / "src" / "frontend" / "src" / "i18n" / "locales"
 
 # (python enum, _defs.schema.yaml def key, types.ts type name) — every entry is
@@ -275,3 +276,12 @@ class TestPlantPropertyEnumI18n:
         with pytest.raises(AssertionError):
             assert "clone" in de, "injected i18n gap must fail the gate"
         assert "clone" in _locale_enum_block("de", "seedType"), "live de block must still be complete"
+
+
+@pytest.mark.parametrize("locale", ["de", "en"])
+def test_every_seeded_phase_has_a_label(locale: str) -> None:
+    """#3403: a phase name is seed data, no enum; the UI prints it raw when ``enums.phaseName`` lacks it."""
+    seeded = {row["name"] for row in yaml.safe_load(_PHASE_SEQUENCES.read_text(encoding="utf-8"))["phase_definitions"]}
+    assert seeded, "the seed file declares no phase definitions"
+    missing = sorted(seeded - _locale_enum_block(locale, "phaseName").keys())
+    assert not missing, f"enums.phaseName in {locale}/enums.json lacks {missing}"

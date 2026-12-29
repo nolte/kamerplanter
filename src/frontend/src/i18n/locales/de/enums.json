@@ -709,7 +709,21 @@
       "tuber_formation": "Knollenbildung",
       "drying": "Trocknung",
       "curing": "Aushärtung",
-      "cloning": "Klonen"
+      "cloning": "Klonen",
+      "fruiting": "Fruchtentwicklung",
+      "active_growth": "Aktivwachstum",
+      "maintenance": "Erhaltungswachstum",
+      "winter_rest": "Winterruhe (kühl-trocken)",
+      "summer_rest": "Sommerruhe",
+      "winter_hull_change": "Hüllblattwechsel",
+      "short_day_induction": "Kurztag-Induktion",
+      "bract_coloring": "Hochblattfärbung",
+      "young_palm": "Jungpalme",
+      "shaft_growth": "Stammwachstum",
+      "leaf_phase": "Wedelphase",
+      "rest_phase": "Ruhephase",
+      "sprout_formation": "Austriebsbildung",
+      "dry_storage": "Trockenlager"
     },
     "waterSource": {
       "tank": "Tank",
