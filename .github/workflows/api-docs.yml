@@ -12,12 +12,16 @@ on:
     branches: [develop]
     paths:
       - 'src/backend/**'
+      # The export imports `app`, never a test (recorded reads: 1098, none here).
+      - '!src/backend/tests/**'
       - '.spectral.yaml'
       - '.github/workflows/api-docs.yml'
   pull_request:
     branches: [develop]
     paths:
       - 'src/backend/**'
+      # The export imports `app`, never a test (recorded reads: 1098, none here).
+      - '!src/backend/tests/**'
       - '.spectral.yaml'
       - '.github/workflows/api-docs.yml'
 

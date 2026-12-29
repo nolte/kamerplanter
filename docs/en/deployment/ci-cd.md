@@ -57,10 +57,10 @@ Every pull request must pass four checks before it can be merged into `develop`.
 | `static / Static CI Tests` | `build-static-tests.yaml` / `static` (reusable pre-commit run) | `push` on all branches, no `paths:` | always runs |
 | `lint-test-build (22)` | `frontend.yml` / `lint-test-build` | `pull_request` without `paths:` | The job always runs; its steps are gated by a relevance filter (`RUN_FRONTEND`) |
 | `Write-route and tree guards` | `backend-guards.yml` / `guards` | `push` on all branches, no `paths:` | always runs, no relevance filter |
-| `Integration tests (ArangoDB)` | `backend-guards.yml` / `integration` | `push` on all branches, no `paths:` | The job always runs; its steps are gated by `RUN_INTEGRATION` |
+| `Integration tests (ArangoDB)` | `backend-guards.yml` / `integration-verdict` | `push` on all branches, no `paths:` | always runs; it evaluates the detection and the four parallel shards |
 
-!!! note "Why the filters live in the steps"
-    A required check must not be filtered with a workflow-level `paths:`: if the workflow is skipped, the check never reports and stays "Pending", so the pull request cannot be merged. The job therefore runs on every pull request (or push) and only skips its expensive steps when the change does not touch them. The result is green without anything having run.
+!!! note "Why no required check is filtered with `paths:`"
+    A required check must not be filtered with a workflow-level `paths:`: if the workflow is skipped, the check never reports and stays "Pending", so the pull request cannot be merged. The job that reports the check therefore runs on every pull request (or push). Only the expensive work is skipped: `lint-test-build (22)` skips its steps, `Integration tests (ArangoDB)` its four shards. The result is then green without anything having run. A change only under `src/backend/tests/unit/` does not start the shards. Failed, cancelled or unexpectedly skipped shards turn the check red.
 
 You can read the list of required checks from the branch protection of `develop`:
 
@@ -81,7 +81,7 @@ Some checks run in more than one place. That is intentional, not an oversight; t
 |-------------|--------------|
 | `static` runs ruff and the plant-profile consistency check although `backend.yml` also checks them | `static` is the unfiltered required run. `backend.yml` is path-filtered and advisory; without the copy, ruff would go unchecked for every change outside its paths. The copy costs seconds. Expensive checks (frontend ESLint/tsc, mypy ratchet) are skipped by `static` with an announcement that points to the owning run. |
 | The `lighthouse` job (bundle budget and Lighthouse CI) builds the frontend separately from `lint-test-build (22)` | A broken budget should turn visibly red without changing the required check and thereby blocking automerge. If it reused that build, it would also have to wait behind the long required job. The two performance gates share one build inside that job. |
-| The guard tests run in `backend-guards.yml` and in `backend.yml` | `backend-guards.yml` delivers two required checks and therefore runs on every push. `backend.yml` is path-filtered, but it measures coverage over the code these tests exercise. Merging coverage across two workflows with different events is not trivial. |
+| Individual tests that read frontend files or scripts run in `backend-guards.yml` and in `backend.yml` | `backend-guards.yml` delivers the required check and runs on every push. The copy in the unit run costs seconds. The two large directories `tests/unit/guards` and `tests/unit/api`, in contrast, run only in `backend-guards.yml`: they were more than half of the unit tier, and the coverage threshold applies to the run without them. |
 | `deadcode` (knip) is a separate job next to the CVE and licence gates | A permanently red advisory run would otherwise carry its red into the CVE and licence gates. |
 | `npm ci` and `uv sync` run in several jobs | Each installation sits in a job that stays separate for one of the reasons above. All use the package cache; merging the installs would mean merging the jobs. |
 
@@ -95,7 +95,7 @@ The backend CI workflow runs on every push to `develop` and on pull requests whe
 
 1. **Ruff lint** — checks Python code for style and quality issues (`ruff check .`)
 2. **Ruff format** — ensures the code is correctly formatted (`ruff format --check .`)
-3. **Unit tests** — runs all tests under `tests/unit/` with pytest
+3. **Unit tests** — runs the tests under `tests/unit/` with pytest in parallel, without `tests/unit/guards` and `tests/unit/api`; those two directories run in the required check `Write-route and tree guards`
 4. **Test coverage** — measures coverage in the same test run (no second run) and fails the job below 60 %
 
 ```yaml title=".github/workflows/backend.yml (simplified)"
@@ -129,7 +129,7 @@ jobs:
         run: ruff format --check .
 
       - name: Unit tests
-        run: pytest tests/unit/ -v --tb=short
+        run: task test:backend:unit -- --ignore=tests/unit/guards --ignore=tests/unit/api
 ```
 
 !!! tip "Local check before pushing"

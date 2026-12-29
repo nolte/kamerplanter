@@ -174,9 +174,9 @@ jobs:
   # whole-tree reads.
   #
   # BECAUSE THIS LANE IS UNFILTERED, OTHER LANES DELEGATE TO IT (#1596).
-  # `backend.yml`'s `lint-test` job runs the whole unit tier, which contains the
-  # same two directories (and, since #1741, the frontend-reading tests named in
-  # this job's invocation), and therefore reads the same files outside its own
+  # `backend.yml`'s `lint-test` job runs the rest of the unit tier — not the two
+  # directories, which run ONLY here, but still the frontend-reading tests named
+  # in this job's invocation (#1741) — and therefore reads files outside its own
   # `paths:` filter. Its manifest names them as `accepted_gaps` with
   # `covered_by: backend-guards.yml/guards`, and
   # `test_lane_filters_cover_measured_inputs.py` holds both halves of that
@@ -368,8 +368,8 @@ jobs:
           tests/api/test_notification_act_role_gate.py
           -q --max-skipped 0 -n auto --dist loadfile
 
-  # THE SECOND REQUIRED CHECK IN THIS LANE, AND WHY A 2–3-MINUTE JOB WITH A
-  # SERVICE CONTAINER SITS IN THE "FAST" LANE (#1432).
+  # THE SECOND REQUIRED CHECK IN THIS LANE, AND WHY A TIER WITH SERVICE
+  # CONTAINERS SITS IN THE "FAST" LANE (#1432).
   #
   # `Integration tests (ArangoDB)` became a required context on `develop` on
   # 2026-09-17. It was defined in `backend.yml`, which is path-filtered to
@@ -383,137 +383,41 @@ jobs:
   #
   # A required check therefore has to live in a workflow with no `paths:`
   # filter, which is this one — the argument at the top of this file, applied a
-  # second time. The job carries its own service container and its own `Set up
-  # Task` step, so nothing it needs is inherited from the lane around it.
+  # second time. Its jobs carry their own service containers and their own `Set
+  # up Task` step, so nothing they need is inherited from the lane around them.
   #
   # THE COST IS REAL AND ACCEPTED. The header above argues this lane stays
   # cheap because `strict: true` makes a required check's runtime a per-merge
-  # cost, and it is why the full unit suite stays out. Measured the same way and
-  # over the same window as `guards` above (2026-09-19T18:16Z →
-  # 2026-09-20T16:37Z, successful jobs only, n = 271): median 188 s, p10 156 s,
-  # p90 197 s, p99 214 s, max 235 s. The "guards reports in well under a minute"
-  # that stood here was the 41 s figure #1597 retired; `guards` now has a median
-  # of 166 s, so the two jobs cost roughly the same. They run in PARALLEL — they
-  # are separate jobs with no `needs:` between them — so the lane's wall clock is
-  # the slower of the two rather than their sum, which is why adding the data
-  # tier cost the merge train about twenty seconds, not three minutes.
+  # cost, and it is why the full unit suite stays out. The tier cost a median of
+  # 188 s when it moved here (2026-09-20, n = 271) and 36-63 minutes by the end
+  # of December, which is why it is split below. It runs in PARALLEL with
+  # `guards`, so the lane's wall clock is the slower of the two, not their sum.
   # The alternative is not "a cheaper lane": it is a required check that does
   # not report, which blocks every pull request outside `src/backend` outright.
   #
   # `concurrency` above cancels this job when the branch is pushed again. That
   # is correct here for the same reason it is correct for `guards`: branch
   # protection reads the head commit, and the superseding run covers it.
-  integration:
-    # The repository and AQL tier, against a REAL ArangoDB (#1432). It is a job
-    # of its own, and not a step in `guards` above or in `backend.yml`'s
-    # `lint-test`, because it is the only tier that needs a server: a service
-    # container would slow down every other tier that does not use one.
-    #
-    # Until 2026-09-16 this tier ran in no gate at all. The comment that used to
-    # stand in `backend.yml`'s `API tests` step said why, and it was true: each of its
-    # nine connecting modules probed `localhost:8529` itself and skipped when
-    # nothing answered, so on a runner it reported `7 passed, 136 skipped` with
-    # exit code 0 — green, having tested almost nothing. What changed is not the
-    # runner but the contract: `src/backend/tests/integration/conftest.py` makes
-    # a missing database a FAILURE whenever `CI` is set (Actions always sets it),
-    # and `task test:backend:integration` declares `--max-skipped 0`, so a
-    # session that skipped anything at all is red here.
-    name: Integration tests (ArangoDB)
+  #
+  # THE TIER IS THREE JOBS SINCE 2026-12-29: detection, four shards, one verdict.
+  #
+  # Until then it was one job that detected, ran and reported, and it took 36-63
+  # minutes (nine successful runs of 2026-12-28/29). It was one job on purpose: on
+  # 2026-09-19 a job waited 20-26 minutes for a runner slot (#1583), so a separate
+  # detection job would have cost more than it saved. Measured again over the same
+  # nine runs, a job of this workflow started 5-15 s after it was created. If the
+  # queue ever comes back, the price of this shape is two waits in sequence before
+  # the shards report and one after; re-measure before folding it back.
+  integration-changes:
+    name: Detect integration-relevant changes
     runs-on: ubuntu-latest
-    services:
-      arangodb:
-        # The SAME digest as docker-compose.yml — the dev stack, the local run
-        # and this lane must measure against one server version, or a query that
-        # passes here can fail on a developer machine. Renovate keeps the two in
-        # ONE pull request, and that is measured, not assumed: its built-in
-        # github-actions manager extracts this line as
-        # `depName: arangodb, datasource: docker, depType: service` (verified
-        # 2026-09-16 with `renovate --platform=local --dry-run=extract`), and the
-        # `{{depName}} image` group in renovate.json5 matches on package identity
-        # alone, across managers — which is exactly why that group was rewritten
-        # away from `matchManagers` on 2026-09-10. No `# renovate:` marker
-        # comment here: that belongs to the custom regex manager for image
-        # strings in workflow `env:` values, and adding one would claim a
-        # mechanism that is not the one doing the work.
-        image: arangodb:3.12@sha256:057850a585157fb7d70817a39ee42242155780379573e5d8638d1f2ce593b38e
-        env:
-          # A throwaway root password for a container that lives for one job and
-          # is reachable from nothing else. It matches the tier's default so the
-          # lane and a local `docker run` are the same thing (NFR-009: no secret
-          # here, because there is no secret here).
-          ARANGO_ROOT_PASSWORD: rootpassword
-        # Loopback (#1750): under `act` this service runs on a developer's
-        # workstation, where a bare 8529:8529 would publish `rootpassword` to the LAN.
-        ports:
-          - 127.0.0.1:8529:8529
-        options: >-
-          --health-cmd "arangosh --server.endpoint tcp://127.0.0.1:8529 --server.password rootpassword --javascript.execute-string 'db._version()'"
-          --health-interval 10s
-          --health-timeout 10s
-          --health-retries 12
-          --health-start-period 20s
-      timescaledb:
-        # The time-series side of the tier (#1793): the tenant/sensor erasure
-        # must reach the continuous aggregates, and only a real TimescaleDB can
-        # say whether the buckets are gone. The SAME digest as the
-        # `timescaledb` service in docker-compose.yml, for the reason given on
-        # `arangodb` above (Renovate groups the two by image identity). A
-        # service of THIS job and not a second job, so the required context
-        # `Integration tests (ArangoDB)` keeps one runner slot and one queue
-        # wait (see the relevance step below).
-        image: timescale/timescaledb:2.32.3-pg16@sha256:753531ae62fe50d3c9c0820b495521fac46652da6b6f21de634ab081114a8f7b
-        credentials:
-          username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-        env:
-          # Throwaway, matches the tier's default (`tests/support/timescale_integration.py`).
-          POSTGRES_PASSWORD: changeme
-        # Loopback (#1750), as for ArangoDB.
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 12
-          --health-start-period 10s
-    env:
-      # `Settings`' own variable names (env_prefix: ""), read by
-      # tests/support/arango_integration.py. Both routes into the database — a
-      # real `Settings(...)` through `ArangoConnection`, and a bare
-      # `ArangoClient` — therefore point at this service and not at a literal.
-      ARANGODB_HOST: localhost
-      ARANGODB_PORT: '8529'
-      ARANGODB_USERNAME: root
-      ARANGODB_PASSWORD: rootpassword
-      TIMESCALEDB_HOST: localhost
-      TIMESCALEDB_PORT: '5432'
-      TIMESCALEDB_USERNAME: postgres
-      TIMESCALEDB_PASSWORD: changeme
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # RELEVANCE, EXPRESSED AS A STEP AND NOT AS A JOB (#1578).
-      #
-      # #1578 proposes the shape `frontend.yml` and `e2e-smoke.yml` use: a
-      # separate `changes` job, and the expensive job gated on it through
-      # `needs.<job>.result`. That shape is NOT used here, and the reason is the
-      # measurement #1583 landed on 2026-09-19 (PR #1587, over the last 300
-      # pull-request runs / 556 jobs): the median job in this repository runs
-      # 32 s and waits 20–26 MINUTES for a runner slot, because the
-      # concurrent-job allotment is account-wide and the account peaked at 46
-      # simultaneous jobs. A JOB, not a CPU-second, is what CI is short of.
-      #
-      # A `needs:`-linked detection job would therefore cost this REQUIRED lane a
-      # second full slot wait — 20-odd minutes of queue to save 3 minutes of
-      # runtime — which is precisely the cost #1587 removed by folding `hadolint`
-      # into `changes` instead of adding a job. Detecting inside the job keeps
-      # the lane at one slot and one queue wait.
-      #
-      # The checkout above is needed anyway and `dorny/paths-filter` requires it
-      # on a `push` event; on a feature branch the action's `base` defaults to
-      # the repository default branch (`develop`, verified), which is the diff a
-      # pull request is judged on.
+      # `dorny/paths-filter` requires the checkout on a `push` event.
       #
       # WHAT THE ALLOW LIST IS, AND HOW IT WAS ARRIVED AT. Measured 2026-09-20 by
       # recording every file this tier opens (a `sys.addaudithook` over `open`,
@@ -579,40 +483,33 @@ jobs:
           # equivalent: it re-opens the dispatch hole the freeze step below
           # closes. That is measured and written out there; read it first.
           #
-          # No `predicate-quantifier` here, deliberately, and it is not the
-          # omission `e2e-smoke.yml` warns about: that warning is about a DENY
-          # list, where the default `some` ORs a leading `'**'` against the
-          # exclusions and makes the filter permanently true. This is an allow
-          # list with no negation, and `some` — a file matches if it matches ANY
-          # entry — is the intended reading. `every` would require a file to be
-          # under `src/backend/**` AND be `Taskfile.yaml`, which nothing is.
+          # An allow list with one exception. `some-with-excludes` selects a file
+          # that matches ANY pattern and no `!` pattern. Neither other value reads
+          # that way: under the default `some` the exception would itself select
+          # every file outside it, and `every` would require a file to be under
+          # `src/backend/**` AND be `Taskfile.yaml`, which nothing is — the
+          # required check would then skip green on every pull request.
           # `tests/unit/guards/test_paths_filter_quantifier.py` encodes exactly
-          # that distinction, so this step is swept and passes on its merits.
+          # that distinction.
+          #
+          # Why the unit tests may be excepted: the CI recording of this job
+          # (.github/lane-inputs/backend-guards--integration.yaml, 1817 reads)
+          # holds no path under tests/unit, and test_integration_shards.py fails
+          # when a module this tier imports lives there.
+          predicate-quantifier: 'some-with-excludes'
           filters: |
             integration:
               - 'src/backend/**'
+              - '!src/backend/tests/unit/**'
               - 'Taskfile.yaml'
               - '.taskfiles/**'
               - '.github/workflows/backend-guards.yml'
 
-      # THE FAIL-SAFE, WRITTEN OUT ONCE SO NO STEP BELOW RESTATES IT.
-      #
-      # This job carries NO job-level `if:`. That is load-bearing and not an
-      # oversight: `Integration tests (ArangoDB)` is a REQUIRED context, the job
-      # must therefore always produce a check run, and the construction proven in
-      # this repository under a required context is `frontend.yml`'s — the job
-      # runs, only its steps are conditional. A job whose steps are all skipped
-      # reports Success, which is what branch protection needs.
-      #
-      # `RUN_INTEGRATION` defaults to `true` and is narrowed to `false` only when
-      # the detection step BOTH succeeded AND reported the diff as inert. That is
-      # the same predicate `needs.changes.result != 'success' || …` expresses one
-      # job over, evaluated here against `steps.relevance.outcome`. Without the
-      # outcome clause a detection that returned an empty output would compare
-      # false everywhere, every step would skip, and the required check would go
-      # green having run no tests at all — fail-open by omission. The step has no
-      # `continue-on-error`, so a failing detection reds the lane today; the
-      # clause is what keeps that true if one is ever added.
+      # THE FAIL-SAFE. `run` defaults to `true` and becomes `false` only when the
+      # detection step BOTH succeeded AND reported the diff as inert. A detection
+      # that fails reds this job, and the shards then run: their `if:` skips them
+      # only on a successful detection that said `false`, and the verdict accepts
+      # skipped shards only under the same condition.
       #
       # AND `workflow_dispatch` IS EXEMPT, WHICH IS NOT A CONVENIENCE.
       #
@@ -649,6 +546,7 @@ jobs:
       # "a dispatch runs the tier anyway today"; that sentence is true and is a
       # property of `fetch-depth: 1`, not of this lane.
       - name: Freeze the run/skip decision
+        id: decide
         env:
           DETECTION: ${{ steps.relevance.outcome }}
           RELEVANT: ${{ steps.relevance.outputs.integration }}
@@ -663,29 +561,144 @@ jobs:
             # about the last commit, never about what the operator asked for.
             RUN=true
           fi
-          echo "RUN_INTEGRATION=$RUN" >> "$GITHUB_ENV"
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
           if [ "$RUN" = "true" ]; then
             echo "::notice::Integration tier RUNS (event=$GITHUB_EVENT_NAME, detection outcome=$DETECTION, relevant=$RELEVANT)."
           else
             echo "::notice::Integration tier SKIPPED: no file in this diff can reach it."
           fi
 
+  integration:
+    # The repository and AQL tier, against a REAL ArangoDB (#1432). It is not a
+    # step in `guards` above or in `backend.yml`'s `lint-test`, because it is the
+    # only tier that needs a server: a service container would slow down every
+    # other tier that does not use one.
+    #
+    # FOUR SHARDS, EACH WITH ITS OWN SERVERS. tests/support/integration_shards.py
+    # assigns every test FILE to one shard by a hash of its name, so there is no
+    # list to maintain and no file can be in none; module-scoped fixtures are
+    # unaffected because a file is never split. Over the per-file durations of the
+    # runs 52454459636 (62 min of tests) and 52448641061 (42 min) the four parts
+    # are 13.7-16.5 and 9.4-11.3 minutes.
+    # tests/unit/guards/test_integration_shards.py holds the partition over the
+    # real directory, the matrix values, and the verdict below.
+    #
+    # A MATRIX, ALTHOUGH THE LANE-INPUTS RECORDER HAS NO STAND-IN FOR A MATRIX
+    # VALUE. The shard reaches pytest as a STEP variable, and unset means the whole
+    # tier. The recorder reports the variable as not reproduced and replays the
+    # unchanged command without it, so .github/lane-inputs/backend-guards--integration.yaml
+    # keeps measuring the union of the four shards, which is what the filter above
+    # has to cover. Four copied jobs would have needed four manifests and four
+    # copies of the service definitions.
+    #
+    # Until 2026-09-16 this tier ran in no gate at all. The comment that used to
+    # stand in `backend.yml`'s `API tests` step said why, and it was true: each of its
+    # nine connecting modules probed `localhost:8529` itself and skipped when
+    # nothing answered, so on a runner it reported `7 passed, 136 skipped` with
+    # exit code 0 — green, having tested almost nothing. What changed is not the
+    # runner but the contract: `src/backend/tests/integration/conftest.py` makes
+    # a missing database a FAILURE whenever `CI` is set (Actions always sets it),
+    # and `task test:backend:integration` declares `--max-skipped 0`, so a
+    # session that skipped anything at all is red here.
+    name: Integration shard ${{ matrix.shard }}
+    needs: integration-changes
+    # `!cancelled()` and not `always()`: a superseded push must stop the shards.
+    # `.result` is load-bearing: a FAILED detection leaves the output empty, and
+    # the shards must run then, never skip (NFR-018 §4.1).
+    if: ${{ !cancelled() && (needs.integration-changes.result != 'success' || needs.integration-changes.outputs.run != 'false') }}
+    runs-on: ubuntu-latest
+    # A hang ceiling, about three times the slowest shard above.
+    timeout-minutes: 45
+    strategy:
+      # Every shard reports; one failure must not hide the others.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      arangodb:
+        # The SAME digest as docker-compose.yml — the dev stack, the local run
+        # and this lane must measure against one server version, or a query that
+        # passes here can fail on a developer machine. Renovate keeps the two in
+        # ONE pull request, and that is measured, not assumed: its built-in
+        # github-actions manager extracts this line as
+        # `depName: arangodb, datasource: docker, depType: service` (verified
+        # 2026-09-16 with `renovate --platform=local --dry-run=extract`), and the
+        # `{{depName}} image` group in renovate.json5 matches on package identity
+        # alone, across managers — which is exactly why that group was rewritten
+        # away from `matchManagers` on 2026-09-10. No `# renovate:` marker
+        # comment here: that belongs to the custom regex manager for image
+        # strings in workflow `env:` values, and adding one would claim a
+        # mechanism that is not the one doing the work.
+        image: arangodb:3.12@sha256:057850a585157fb7d70817a39ee42242155780379573e5d8638d1f2ce593b38e
+        env:
+          # A throwaway root password for a container that lives for one job and
+          # is reachable from nothing else. It matches the tier's default so the
+          # lane and a local `docker run` are the same thing (NFR-009: no secret
+          # here, because there is no secret here).
+          ARANGO_ROOT_PASSWORD: rootpassword
+        # Loopback (#1750): under `act` this service runs on a developer's
+        # workstation, where a bare 8529:8529 would publish `rootpassword` to the LAN.
+        ports:
+          - 127.0.0.1:8529:8529
+        options: >-
+          --health-cmd "arangosh --server.endpoint tcp://127.0.0.1:8529 --server.password rootpassword --javascript.execute-string 'db._version()'"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 12
+          --health-start-period 20s
+      timescaledb:
+        # The time-series side of the tier (#1793): the tenant/sensor erasure
+        # must reach the continuous aggregates, and only a real TimescaleDB can
+        # say whether the buckets are gone. The SAME digest as the
+        # `timescaledb` service in docker-compose.yml, for the reason given on
+        # `arangodb` above (Renovate groups the two by image identity). A
+        # service of THIS job and not a second job: every shard may hold a
+        # module that needs it.
+        image: timescale/timescaledb:2.32.3-pg16@sha256:753531ae62fe50d3c9c0820b495521fac46652da6b6f21de634ab081114a8f7b
+        credentials:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        env:
+          # Throwaway, matches the tier's default (`tests/support/timescale_integration.py`).
+          POSTGRES_PASSWORD: changeme
+        # Loopback (#1750), as for ArangoDB.
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 10s
+    env:
+      # `Settings`' own variable names (env_prefix: ""), read by
+      # tests/support/arango_integration.py. Both routes into the database — a
+      # real `Settings(...)` through `ArangoConnection`, and a bare
+      # `ArangoClient` — therefore point at this service and not at a literal.
+      ARANGODB_HOST: localhost
+      ARANGODB_PORT: '8529'
+      ARANGODB_USERNAME: root
+      ARANGODB_PASSWORD: rootpassword
+      TIMESCALEDB_HOST: localhost
+      TIMESCALEDB_PORT: '5432'
+      TIMESCALEDB_USERNAME: postgres
+      TIMESCALEDB_PASSWORD: changeme
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: Setup Python
-        if: env.RUN_INTEGRATION == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.15'
           allow-prereleases: true
 
       - name: Set up Task
-        if: env.RUN_INTEGRATION == 'true'
         uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           version: 3.52.0
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install uv
-        if: env.RUN_INTEGRATION == 'true'
         # THE uv pin (#1383). `version-file` makes the action read
         # `[tool.uv].required-version` out of src/backend/pyproject.toml, so the
         # uv this job runs cannot differ from the uv Renovate relocks with or the
@@ -708,7 +721,6 @@ jobs:
           cache-dependency-glob: src/backend/uv.lock
 
       - name: Install dependencies
-        if: env.RUN_INTEGRATION == 'true'
         # Through the Taskfile, like every other command in this job (#1383).
         # `task deps:sync` is `uv sync --locked --extra dev` and nothing else, so
         # this is not indirection for its own sake: the invocation now exists
@@ -730,7 +742,6 @@ jobs:
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Wait for ArangoDB
-        if: env.RUN_INTEGRATION == 'true'
         # The service healthcheck already gates the steps, so this normally
         # returns on the first poll. It exists to make the OTHER outcome legible:
         # if the container is up but not answering, the failure names that,
@@ -751,7 +762,43 @@ jobs:
           exit 1
 
       - name: Integration tests
-        if: env.RUN_INTEGRATION == 'true'
         # Invoked through the Taskfile so the pipeline and a contributor run the
-        # identical thing, including the `--max-skipped 0` floor (#1434).
+        # identical thing, including the `--max-skipped 0` floor (#1434), which
+        # holds per shard: the other shards' tests are deselected, not skipped.
+        # `strategy.job-total` keeps the denominator equal to the matrix.
+        env:
+          INTEGRATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: task test:backend:integration
+
+  # THE REQUIRED CONTEXT. Its name is what branch protection waits for, so it
+  # belongs to a job that always runs: `always()` covers failed, cancelled and
+  # skipped shards, which must red it, and an irrelevant diff, which must not.
+  # `needs.integration.result` of a matrix is `success` only if EVERY shard
+  # succeeded.
+  integration-verdict:
+    name: Integration tests (ArangoDB)
+    needs: [integration-changes, integration]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        # No checkout here, so the workflow's `src/backend` does not exist.
+        working-directory: .
+    steps:
+      - name: Every shard passed, or none was needed
+        env:
+          DETECTION: ${{ needs.integration-changes.result }}
+          RUN: ${{ needs.integration-changes.outputs.run }}
+          SHARDS: ${{ needs.integration.result }}
+        run: |
+          if [ "$SHARDS" = "success" ]; then
+            echo "::notice::Every integration shard passed."
+            exit 0
+          fi
+          if [ "$DETECTION" = "success" ] && [ "$RUN" = "false" ] && [ "$SHARDS" = "skipped" ]; then
+            echo "::notice::Integration tier SKIPPED: no file in this diff can reach it."
+            exit 0
+          fi
+          echo "::error::The integration tier did not pass (shards=$SHARDS, detection=$DETECTION, run=$RUN)."
+          exit 1

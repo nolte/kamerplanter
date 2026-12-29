@@ -9,3 +9,6 @@ dist
 build
 .env
 .env.local
+# The image runs no test. The path filters of docker-lint-build.yml, e2e-smoke.yml
+# and api-docs.yml rely on this line; a guard holds them together.
+tests

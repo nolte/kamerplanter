@@ -1421,6 +1421,11 @@ def _has_paths_filter(job: Any) -> bool:
     )
 
 
+def _gated_by_another_job(job: Any) -> bool:
+    """Whether *job*'s ``if:`` reads another job's outputs — its relevance is decided there, not here."""
+    return isinstance(job, dict) and re.search(r"needs\.[A-Za-z0-9_-]+\.outputs", str(job.get("if", ""))) is not None
+
+
 def _on_filtered(document: dict[str, Any]) -> bool:
     block = document.get("on", document.get(True))
     if not isinstance(block, dict):
@@ -1445,7 +1450,7 @@ def bootstrap_invocations(workflow: str, job: str) -> list[dict[str, Any]]:
     jobs = document.get("jobs") or {}
     if job not in jobs:
         raise LaneInputsError(f"{workflow} defines no job {job!r}")
-    if _on_filtered(document) or _has_paths_filter(jobs[job]):
+    if _on_filtered(document) or _has_paths_filter(jobs[job]) or _gated_by_another_job(jobs[job]):
         raise LaneInputsError(
             f"{workflow}/{job} decides its relevance with a filter; bootstrap records unfiltered "
             f"delegation targets only — record a filtered job with `record` and commit its manifest"
@@ -2302,6 +2307,10 @@ def _step_filter_selects(patterns: list[str], quantifier: str, path: str) -> boo
         verdicts.append((not hit) if negated else hit)
     if not verdicts:
         return False
+    if quantifier == "some-with-excludes":
+        negated_hits = [ok for pattern, ok in zip(patterns, verdicts, strict=True) if pattern.startswith("!")]
+        positive_hits = [ok for pattern, ok in zip(patterns, verdicts, strict=True) if not pattern.startswith("!")]
+        return any(positive_hits) and all(negated_hits)
     return all(verdicts) if quantifier == "every" else any(verdicts)
 
 

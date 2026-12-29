@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 import time
 from collections import defaultdict
 from collections.abc import Callable, Sequence
@@ -60,7 +61,7 @@ def _frost_bed_label(name: str) -> str:
 CONFIRM_REPLAY_WINDOW = timedelta(minutes=5)
 
 #: Attempts to claim a confirmation while other calls write the same rows.
-_CLAIM_ATTEMPTS = 5
+_CLAIM_ATTEMPTS = 8
 
 
 def require_accepted_action(notification: Notification, action_id: str) -> None:
@@ -526,14 +527,18 @@ class NotificationService:
     def _claim_care_confirmation(
         self, notification: Notification, action_id: str, now: datetime
     ) -> tuple[Notification, bool] | None:
-        """Claim, again after a write conflict: the next attempt sees what the other call wrote."""
+        """Claim, again after a write conflict: the next attempt sees what the other call wrote.
+
+        The pause is random. Two claims on different rows of one task each write both rows, so they can refuse
+        each other; with equal pauses they did so again on every attempt and both callers got the conflict.
+        """
         for attempt in range(1, _CLAIM_ATTEMPTS + 1):
             try:
                 return self._notification_repo.claim_care_confirmation(notification, action_id, now)
             except WriteConflictError:
                 if attempt == _CLAIM_ATTEMPTS:
                     raise
-                time.sleep(0.02 * attempt)
+                time.sleep(random.uniform(0.01, 0.05) * attempt)  # noqa: S311 — spacing, not a secret
         return None
 
     # ── Preferences ───────────────────────────────────────────────────

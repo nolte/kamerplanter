@@ -726,6 +726,32 @@ class TestWhatCountsAsCovered:
         checkout = tree("src/backend/app.py", "src/backend/generated/api.ts")
         assert _references(root, checkout) == ["src/backend/generated/api.ts"]
 
+    @pytest.mark.parametrize(
+        ("admitting", "expected"),
+        [("src/backend/**", []), ("src/backend/app/**", ["src/backend"])],
+        ids=["whole-directory-stays-covered", "partial-coverage-is-taken-away"],
+    )
+    def test_an_exclusion_beneath_a_referenced_directory_removes_only_that_part(
+        self, workflows: Callable[..., Path], tree: Callable[..., Path], admitting: str, expected: list[str]
+    ) -> None:
+        """A job that works in `src/backend` still runs for it when one subtree is excluded."""
+        root = workflows(
+            gate=f"""
+            name: Gate
+            on:
+              push:
+                paths:
+                  - '{admitting}'
+                  - '!src/backend/app/**'
+            jobs:
+              check:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: ls src/backend
+            """
+        )
+        assert _references(root, tree("src/backend/app/main.py")) == expected
+
     def test_a_positive_entry_after_a_negation_wins(
         self, workflows: Callable[..., Path], tree: Callable[..., Path]
     ) -> None:

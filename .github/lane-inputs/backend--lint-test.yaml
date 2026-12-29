@@ -44,7 +44,7 @@ invocations:
   exit_code: 0
   env: []
   untracked_reads_dropped: 4350
-- command: task test:backend:unit -- --cov=app --cov-report=
+- command: task test:backend:unit -- --ignore=tests/unit/guards --ignore=tests/unit/api --cov=app --cov-report=
   cwd: src/backend
   recorder: strace -ff -y -z
   exit_code: 0
@@ -111,258 +111,173 @@ subprocesses:
 - x86_64-linux-gnu-as
 - xargs
 accepted_gaps:
-- pattern: .audits/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
-  covered_by: backend-guards.yml/guards
-- pattern: .claude/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
-  covered_by: backend-guards.yml/guards
-- pattern: .dockerignore
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
-  covered_by: backend-guards.yml/guards
 - pattern: .github/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
-  covered_by: backend-guards.yml/guards
-- pattern: .mcp.json
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: .pins/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: .pre-commit-config.yaml
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: .spectral.yaml
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
-  covered_by: backend-guards.yml/guards
-- pattern: .vale.ini
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
-  covered_by: backend-guards.yml/guards
-- pattern: .vscode/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
-  covered_by: backend-guards.yml/guards
-- pattern: AUDIENCES.md
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
-  covered_by: backend-guards.yml/guards
-- pattern: CLAUDE.md
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
-  covered_by: backend-guards.yml/guards
-- pattern: LICENSE
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
-  covered_by: backend-guards.yml/guards
-- pattern: NOTICE.md
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
-  covered_by: backend-guards.yml/guards
-- pattern: README.md
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: brand/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: catalog-info.yaml
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
-  covered_by: backend-guards.yml/guards
-- pattern: debug_form_submit.py
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: docker/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: docs/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: kind-config.yaml
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: mkdocs.yml
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: project/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: renovate.json5
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: scripts/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: skaffold.yaml
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: spec/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: src/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683). Since
-    #1741 that includes the frontend readers the guards lane names in its own invocation, so backend.yml no longer selects
-    src/frontend/.'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683). Since #1741
+    that includes the frontend readers the guards lane names in its own invocation, so backend.yml no longer selects src/frontend/.'
   covered_by: backend-guards.yml/guards
 - pattern: src/frontend/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683). Since
-    #1741 that includes the frontend readers outside those two directories (test_seed_catalogue_page_size_check.py, tests/unit/entrypoints/,
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683). Since #1741
+    that includes the frontend readers outside those two directories (test_seed_catalogue_page_size_check.py, tests/unit/entrypoints/,
     test_route_role_guards_check.py, test_oauth_auto_link_claim.py, three contract tests and test_notification_act_role_gate.py):
     the guards lane names them in its own invocation, so backend.yml no longer selects src/frontend/.'
   covered_by: backend-guards.yml/guards
 - pattern: src/inference-service/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: src/knowledge-service/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: src/libs/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: test-reports/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 - pattern: tests/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683). Since
-    #1741 that includes the e2e-helper unit tests (test_e2e_a11y_helpers.py, test_e2e_seed_log_redaction.py, test_e2e_tc_id_scope.py,
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683). Since #1741
+    that includes the e2e-helper unit tests (test_e2e_a11y_helpers.py, test_e2e_seed_log_redaction.py, test_e2e_tc_id_scope.py,
     test_gherkin_line_classification.py): the guards lane names them in its own invocation, so backend.yml no longer selects
     tests/e2e/*.py.'
   covered_by: backend-guards.yml/guards
 - pattern: tools/**
-  reason: 'Read by the tree guards under tests/unit/guards and tests/unit/api, which this job runs inside tests/unit/ and
-    which backend-guards.yml/guards runs unfiltered on every pull request, so a change here is judged there even when this
-    workflow''s filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the
-    guard holds every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns
-    this gap red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
+  reason: 'Read by the tree-reading tests this job shares with backend-guards.yml/guards (that lane names each module in its
+    invocation), which runs them unfiltered on every pull request, so a change here is judged there even when this workflow''s
+    filter skips it. Measured, not assumed: both read sets are CI recordings (lane-inputs.yml, #1683) and the guard holds
+    every read under this pattern against the guards lane''s manifest — a read the guards lane stops making turns this gap
+    red. Reads of this suite that the guards lane does NOT make are in the filter instead (backend.yml, #1683).'
   covered_by: backend-guards.yml/guards
 reads:
 - .audits/

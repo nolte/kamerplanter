@@ -51,11 +51,11 @@ Das installiert exakt die in `uv.lock` festgehaltenen Produktions- und Entwicklu
 
 ### Tests ausführen
 
-Über die Taskfile-Ziele — das sind exakt die Aufrufe, die die Backend-Lane fährt:
+Über die Taskfile-Ziele — dieselben Ziele, die auch die CI aufruft:
 
 ```bash
 task test:backend              # die volle lokale Suite (inkl. tests/integration/, braucht ArangoDB)
-task test:backend:unit         # die CI-Stufe: tests/unit/
+task test:backend:unit         # tests/unit/, parallel auf allen Kernen (seriell: -- -n 0)
 task test:backend:contracts    # tests/contracts/
 task test:backend:api          # tests/api/
 task lint:backend              # ruff check .
@@ -116,7 +116,7 @@ Verfügbare Fixtures: `sample_species_data`, `sample_site_data`, `sample_locatio
 
 ### Integrationstests
 
-Integrationstests unter `tests/integration/` brauchen eine laufende ArangoDB-Instanz — sie sind die einzige Prüfung der Repository- und AQL-Schicht gegen eine echte Datenbank. In CI laufen sie als Pflicht-Lane (`Integration tests (ArangoDB)` in `backend-guards.yml`) gegen einen Service-Container.
+Integrationstests unter `tests/integration/` brauchen eine laufende ArangoDB-Instanz — sie sind die einzige Prüfung der Repository- und AQL-Schicht gegen eine echte Datenbank. In CI laufen sie als Pflicht-Lane (`Integration tests (ArangoDB)` in `backend-guards.yml`), verteilt auf vier parallele Shards mit je eigenem Service-Container. Welche Datei in welchem Shard läuft, ergibt sich aus ihrem Namen; du musst neue Dateien nirgends eintragen. Einen einzelnen Shard startest du mit `INTEGRATION_SHARD=2/4 task test:backend:integration`.
 
 Ob eine Datenbank da ist, entscheidet **eine** Stelle: `tests/integration/conftest.py`. Module hängen sich mit einem Marker an dieses Session-Fixture:
 
@@ -147,7 +147,7 @@ Zeigt deine Datenbank woandershin, setzt du `ARANGODB_HOST`, `ARANGODB_PORT`, `A
 Ein übersprungener Test beendet pytest mit demselben Exit-Code wie ein bestandener. Ein Tier, das still aufgehört hat zu laufen, meldet deshalb grün. Jedes Tier-Target deklariert darum seine **gemessene** Skip-Zahl:
 
 ```bash
-pytest tests/unit/ --max-skipped 1        # task test:backend:unit
+pytest tests/unit/ --max-skipped 1 -n auto --dist loadfile  # task test:backend:unit
 pytest tests/contracts/ --max-skipped 0   # task test:backend:contracts
 pytest tests/api/ --max-skipped 0         # task test:backend:api
 pytest tests/integration/ --max-skipped 0 # task test:backend:integration (braucht eine DB)
