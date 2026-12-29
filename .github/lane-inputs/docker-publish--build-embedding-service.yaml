@@ -11,8 +11,8 @@ gate:
   filter: embedding-service
 status: derived
 measured_on: '2026-12-29'
-measured_at_commit: 4785ce5badc0dfc9157c74e03eddced0267a2c91
-replay_seconds: 4
+measured_at_commit: efe4225dece55e2eb17d46928ddd383a23c89e5a
+replay_seconds: 1
 job_spec_sha256: 2375518e0c4cd78ea5b4acde84bc07c479793b191f61027000bb8b1ef1b6eae8
 invocations:
 - command: derive-docker --context docker/embedding-service --dockerfile docker/embedding-service/Dockerfile

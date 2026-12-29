@@ -13,8 +13,8 @@ gate:
   - e2e_infra
 status: measured
 measured_on: '2026-12-29'
-measured_at_commit: 4785ce5badc0dfc9157c74e03eddced0267a2c91
-replay_seconds: 3
+measured_at_commit: efe4225dece55e2eb17d46928ddd383a23c89e5a
+replay_seconds: 4
 job_spec_sha256: 031838ede0b7d2fe60954af13d6528a1d3443a5b6429f72c9f7e802d73ce1ad5
 invocations:
 - command: docker compose -f docker-compose.e2e.yml --profile smoke config --quiet
@@ -59,7 +59,7 @@ invocations:
   - nginx.conf
   - nginx-security-headers.inc
   - docker-entrypoint.d/
-  context_files_after_dockerignore: 2078
+  context_files_after_dockerignore: 2080
 - command: derive-docker --context tests/e2e --dockerfile tests/e2e/Dockerfile
   cwd: .
   recorder: docker build context probe (FROM scratch, COPY . — the daemon applies .dockerignore) narrowed to the Dockerfile's
@@ -2639,6 +2639,7 @@ reads:
 - src/frontend/src/pages/duengung/PhaseDetailGantt.tsx
 - src/frontend/src/pages/duengung/PhaseEntryDialog.tsx
 - src/frontend/src/pages/duengung/PhaseGanttChart.tsx
+- src/frontend/src/pages/duengung/PlanWeekNotice.tsx
 - src/frontend/src/pages/duengung/WaterMixRecommendationBox.tsx
 - src/frontend/src/pages/duengung/feedingEventDose.ts
 - src/frontend/src/pages/duengung/nutrient-plan-detail/PhaseTimelineTab.tsx
@@ -3366,6 +3367,7 @@ reads:
 - src/frontend/src/test/pages/PlantInstanceDetailPageHarvestReadiness.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageHeader.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageNextPhase.test.tsx
+- src/frontend/src/test/pages/PlantInstanceDetailPagePlanWeek.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPagePrematureBolting.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageRemove.test.tsx
 - src/frontend/src/test/pages/PlantInstanceDetailPageSectionLoad.test.tsx

@@ -10,8 +10,8 @@ gate:
   kind: on-paths
 status: measured
 measured_on: '2026-12-29'
-measured_at_commit: 4785ce5badc0dfc9157c74e03eddced0267a2c91
-replay_seconds: 41
+measured_at_commit: efe4225dece55e2eb17d46928ddd383a23c89e5a
+replay_seconds: 29
 job_spec_sha256: 069485b9a5b2e59c9e38dc728738b2aaf5978deef56ca75b97546259e1ff536f
 invocations:
 - command: task docs:venv
