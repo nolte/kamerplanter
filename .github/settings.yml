@@ -307,6 +307,16 @@ branches:
           # below to 36-63 minutes. The shards' own duration on a runner is not
           # measured yet; do not read the figures below as current.
           #
+          # WHEN TO TAKE THE SHARDS BACK. The split costs six runner slots per
+          # push where the single job cost one, and the required context now
+          # waits for three jobs in a row. It was decided on nine runs of
+          # 2026-12-28/29 with 5-15 s queue time, which is a day, not a property
+          # of the pipeline (#1583 measured 20-26 min of queueing over n = 300).
+          # Re-measure after a normal working week: if the median time from push
+          # to this context's verdict is above the old single job's 36 min, or
+          # the median queue time of a shard is above 5 min, revert the shard
+          # commit (the unit-lane and path-filter commits stand on their own).
+          #
           # COST: median 188 s with a service container, measured 2026-09-20 over
           # the same window and by the same method as the table above (n = 271;
           # p90 197 s, max 235 s). The "against the 41 s of the guard lane it now

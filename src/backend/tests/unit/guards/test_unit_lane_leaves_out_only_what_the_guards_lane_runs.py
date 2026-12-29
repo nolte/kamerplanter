@@ -57,6 +57,15 @@ def guards_command() -> list[str]:
     return found[0]
 
 
+def task_command() -> list[str]:
+    """What ``task test:backend:unit`` itself runs: the other half of the lane's selection."""
+    document: dict[str, Any] = yaml.safe_load((_REPO_ROOT / ".taskfiles" / "backend.yaml").read_text())
+    commands = document["tasks"]["test:backend:unit"]["cmds"]
+    assert len(commands) == 1, f"expected one command in test:backend:unit, found {len(commands)}"
+    tokens = shlex.split(commands[0].replace("{{.CLI_ARGS}}", ""))
+    return tokens[tokens.index("pytest") :]  # drop `uv run … python -m`, whose `-m` is not pytest's
+
+
 def ignored_paths(tokens: list[str]) -> list[str]:
     """Every ``--ignore`` operand, in both spellings pytest accepts."""
     ignored = [token.partition("=")[2] for token in tokens if token.startswith("--ignore=")]
@@ -86,6 +95,13 @@ class TestTheRealLanes:
     def test_neither_lane_narrows_its_selection_another_way(self, command: Any) -> None:
         assert narrowing_options(command()) == []
 
+    def test_the_task_target_runs_the_whole_unit_tree(self) -> None:
+        """The workflow step is only half the selection; the target must not narrow it behind the sweep."""
+        tokens = task_command()
+        assert "tests/unit/" in tokens, tokens
+        assert ignored_paths(tokens) == [], "an --ignore in the Taskfile target is invisible to the workflow sweep"
+        assert narrowing_options(tokens) == []
+
     def test_the_ignored_directories_exist_and_hold_tests(self) -> None:
         """An ``--ignore`` of a renamed directory ignores nothing and says nothing."""
         ignored = ignored_paths(unit_command())
@@ -104,6 +120,11 @@ class TestTheSweepCanGoRed:
     def test_a_directory_dropped_from_the_guards_lane_is_a_finding(self) -> None:
         unit = shlex.split("task test:backend:unit -- --ignore=tests/unit/guards/")
         assert unrun_paths(unit, ["pytest", "tests/unit/api", "-q"]) == ["tests/unit/guards"]
+
+    def test_an_ignore_inside_the_task_target_is_seen(self) -> None:
+        tokens = shlex.split("pytest tests/unit/ -n auto --ignore=tests/unit/domain --deselect x")
+        assert ignored_paths(tokens) == ["tests/unit/domain"]
+        assert narrowing_options(tokens) == ["--deselect"]
 
     def test_a_path_the_guards_lane_ignores_itself_is_a_finding(self) -> None:
         unit = shlex.split("task test:backend:unit -- --ignore=tests/unit/api")

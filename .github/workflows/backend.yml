@@ -445,10 +445,10 @@ jobs:
         # timestamps) and could only repeat a verdict that already blocks a merge.
         # The audit of 2026-10-31 (§6.3) kept the copy for two reasons: tests
         # marked `advisory` ran nowhere else (gone since #1683 promoted them on
-        # 2026-11-22) and the coverage floor below. The total was 88 % with them,
-        # against a floor of 60 %; the total WITHOUT them had not been measured
-        # when this was written. The `Coverage floor` step below enforces the
-        # floor on that smaller total.
+        # 2026-11-22) and the coverage floor below. The total was 88 % with them
+        # and is 87 % without them (first run of this form, 2026-12-29: 22136
+        # passed, 1 skipped, in 365 s), against a floor of 60 %. The `Coverage
+        # floor` step below enforces the floor on that smaller total.
         # tests/unit/guards/test_unit_lane_leaves_out_only_what_the_guards_lane_runs.py
         # fails when this step ignores a path that lane does not run.
         run: task test:backend:unit -- --ignore=tests/unit/guards --ignore=tests/unit/api --cov=app --cov-report=
