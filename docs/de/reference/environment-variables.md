@@ -326,7 +326,7 @@ Die Metriken laufen auf einem **eigenen Port**, nie als Route der API auf Port 8
 |----------|---------|---------|-------------|
 | `MDNS_ENABLED` | `false` | Nein | mDNS-Service-Announcement aktivieren (`_kamerplanter._tcp.local.`) |
 | `MDNS_PORT` | `8000` | Nein | Port, der zusammen mit der Adresse annonciert wird: der Port, auf dem das Backend selbst lauscht (nicht der mDNS-Port 5353). Nur ändern, wenn du das Backend auf einem anderen Port startest. |
-| `INSTANCE_ID` | *(auto)* | Nein | Eindeutige Instanz-ID (z. B. `kp-abc123`), höchstens 64 Zeichen aus Buchstaben, Ziffern und Bindestrich. Leer: Das Backend erzeugt beim ersten Start mit mDNS eine ID und speichert sie in der Datenbank. Ein gesetzter Wert hat Vorrang vor der gespeicherten ID. |
+| `INSTANCE_ID` | *(auto)* | Nein | Eindeutige Instanz-ID (z. B. `kp-abc123`), höchstens 64 Zeichen aus Buchstaben, Ziffern und Bindestrich; der Bindestrich nicht am Anfang oder Ende. Leer: Das Backend erzeugt beim ersten Start mit mDNS eine ID und speichert sie in der Datenbank. Ein gesetzter Wert hat Vorrang vor der gespeicherten ID. |
 
 Wenn aktiviert, annonciert das Backend einen `_kamerplanter._tcp.local.`-Service im lokalen Netzwerk. Home Assistant erkennt diesen Service automatisch und bietet die Einrichtung der Kamerplanter-Integration an.
 
@@ -342,18 +342,18 @@ mDNS basiert auf Multicast-UDP (Port 5353) im lokalen Layer-2-Netzwerk. In Stand
 
 | Deployment | `MDNS_ENABLED` | Begruendung |
 |------------|:-----------:|-------------|
-| Bare Metal / Docker Compose mit `network_mode: host` | `true` | Backend läuft direkt im LAN — `MDNS_ENABLED=true` setzen |
+| Bare Metal | `true` möglich | Backend läuft direkt im LAN. Port 8000 per Firewall einschränken, siehe Warnung unten |
 | Docker Compose im Bridge-Netz (Standard) | `false` | Multicast verlässt die Bridge nicht, annonciert würde die Container-IP |
-| K3s / MicroK8s Single-Node + `hostNetwork: true` | `true` | Pod teilt Host-Netzwerk — Multicast erreicht das LAN |
-| Standard K8s Cluster | `false` | Overlay-Netzwerk blockiert Multicast — manueller Config Flow in HA als Fallback |
+| Container oder Pod im Host-Netzwerk | `false` empfohlen | Multicast erreicht das LAN, aber Port 8000 ist ungeschützt offen, siehe Warnung unten |
+| Standard K8s Cluster | `false` | Overlay-Netzwerk blockiert Multicast — Ankündigung über Avahi oder manueller Config Flow in HA |
 | Cloud (AWS, GCP, Azure) | `false` | Kein lokales Netzwerk vorhanden |
 
 ### Was annonciert wird
 
 | Angabe | Inhalt |
 |--------|--------|
-| Adresse und Port | IPv4-Adresse der Default-Route des Hosts und `MDNS_PORT`. Bei mehreren Netzwerkkarten nur diese eine Adresse; IPv6-Adressen werden nicht annonciert. |
-| `external_url` | Öffentliche Basis-URL aus `APP_BASE_URL` mit Schema, Host und Port, z. B. `https://garten.example`. Zugangsdaten in der URL, Query und Fragment werden entfernt. Der Eintrag fehlt, wenn `APP_BASE_URL` auf `localhost` zeigt (Standard) oder keine `http(s)`-URL ist. |
+| Adresse und Port | IPv4-Adresse der Default-Route des Hosts und `MDNS_PORT`. Bei mehreren Netzwerkkarten nur diese eine Adresse; IPv6-Adressen werden nicht annonciert. Die Ankündigung geht nur über die Netzwerkkarte dieser Adresse hinaus, nicht in Container-, VPN- oder Gastnetze. |
+| `external_url` | Öffentliche Basis-URL aus `APP_BASE_URL` mit Schema, Host, Port und Pfad, z. B. `https://garten.example`. Zugangsdaten in der URL, Query und Fragment werden entfernt, ein Pfad bleibt sichtbar. Der Eintrag fehlt, wenn `APP_BASE_URL` keine `http(s)`-URL ist, auf eine Loopback- oder Link-Local-Adresse zeigt oder einen Namen ohne Punkt nennt (`localhost`, der Standard, oder ein interner Name wie `kamerplanter-frontend`). |
 | `instance_id` | Instanz-ID, siehe oben |
 | `version`, `mode`, `api_path` | API-Version, Betriebsmodus (`light` oder `full`) und API-Pfad (`/api`) |
 
@@ -361,8 +361,8 @@ Diese Angaben liest jedes Gerät im lokalen Netz mit. Zugangsdaten, Gärten und 
 
 Ohne IPv4-Default-Route wird nichts annonciert; das Backend startet trotzdem und protokolliert `mdns_not_registered`. Schlägt die Registrierung fehl, steht `mdns_registration_failed` im Log. Ein hängendes Netzwerk hält den Start höchstens wenige Sekunden auf.
 
-!!! warning "hostNetwork ist ein Trade-off"
-    Mit `hostNetwork: true` teilt der Pod den Netzwerk-Namespace des Hosts. Multicast funktioniert, aber auf Kosten der Netzwerk-Isolation (Port-Konflikte möglich, keine NetworkPolicy-Enforcement). Nur für Homelab-/Raspberry-Pi-Szenarien empfohlen.
+!!! danger "Port 8000 nicht ungeschützt ins LAN öffnen"
+    Mit der Ankündigung spricht Home Assistant das Backend direkt an, am nginx vorbei. Wer Port 8000 direkt erreicht, kann seine Absenderadresse per `X-Forwarded-For` fälschen und damit Rate-Limits, Pairing-Sperre und IP-Allowlists umgehen; kein Wert von `TRUSTED_PROXY_HOPS` verhindert das. Im Host-Netzwerk eines Clusters greift auch die NetworkPolicy des Backends in der Regel nicht. Sicherer kündigt Avahi auf dem Host den Port der Oberfläche oder des Reverse Proxys an, mit `MDNS_ENABLED=false`: [Home-Assistant-Integration — Auto-Discovery](../guides/home-assistant-integration.md#aktivierung-uber-avahi-empfohlen).
 
 Im Helm-Chart ist `MDNS_ENABLED` standardmaessig auf `false` gesetzt. Der manuelle Config Flow in Home Assistant (URL-Eingabe) funktioniert in jedem Deployment-Szenario als Fallback.
 

@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import zeroconf._core as zeroconf_core
-from zeroconf import ServiceInfo
+from zeroconf import ServiceInfo, ServiceListener, Zeroconf
 from zeroconf.asyncio import AsyncZeroconf
 
 from app import main
@@ -25,6 +25,7 @@ from app.domain.services.instance_identity_service import InstanceIdentityServic
 
 _TYPE = "_kamerplanter._tcp.local."
 _ADDRESS = "192.168.1.20"
+_DISCOVERY_SECONDS = 10
 
 
 class _Repository(IInstanceIdentityRepository):
@@ -72,27 +73,55 @@ def repository(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Repository]:
     NotificationChannelRegistry.clear()
 
 
-async def _discover(instance_id: str) -> ServiceInfo | None:
-    """Find the announced backend the way a browser does: by type, then resolve it.
+class _Browser(ServiceListener):
+    """Plays Home Assistant: records which services of one installation appear and go.
 
     Only the named instance: parallel test workers share the loopback multicast group.
     """
-    async with AsyncZeroconf() as browser:
-        found: asyncio.Queue[str] = asyncio.Queue()
-        listener = MagicMock()
-        listener.add_service = lambda _zc, _type, name: found.put_nowait(name) if instance_id in name else None
-        await browser.async_add_service_listener(_TYPE, listener)
-        try:
-            name = await asyncio.wait_for(found.get(), timeout=3)
-        except TimeoutError:
-            return None
-        return await browser.async_get_service_info(_TYPE, name)
+
+    def __init__(self, instance_id: str) -> None:
+        self._instance_id = instance_id
+        self.appeared: asyncio.Queue[str] = asyncio.Queue()
+        self.gone: asyncio.Queue[str] = asyncio.Queue()
+
+    def add_service(self, _zc: Zeroconf, _type: str, name: str) -> None:
+        if self._instance_id in name:
+            self.appeared.put_nowait(name)
+
+    def remove_service(self, _zc: Zeroconf, _type: str, name: str) -> None:
+        if self._instance_id in name:
+            self.gone.put_nowait(name)
+
+    def update_service(self, _zc: Zeroconf, _type: str, name: str) -> None:
+        """Required by the interface; nothing here depends on it."""
 
 
 @asynccontextmanager
-async def _running(repository: _Repository) -> AsyncIterator[ServiceInfo | None]:
+async def _browsing(instance_id: str) -> AsyncIterator[tuple[AsyncZeroconf, _Browser]]:
+    async with AsyncZeroconf() as engine:
+        browser = _Browser(instance_id)
+        await engine.async_add_service_listener(_TYPE, browser)
+        yield engine, browser
+
+
+async def _resolve(engine: AsyncZeroconf, browser: _Browser) -> ServiceInfo:
+    # The queries go out after about 0, 1 and 3 seconds; an answer to the third needs more than 3.
+    async with asyncio.timeout(_DISCOVERY_SECONDS):
+        name = await browser.appeared.get()
+    info = await engine.async_get_service_info(_TYPE, name, timeout=_DISCOVERY_SECONDS * 1000)
+    assert info is not None
+    return info
+
+
+@asynccontextmanager
+async def _running(repository: _Repository) -> AsyncIterator[ServiceInfo]:
+    """The started application, as a browser that starts after it resolves it."""
     async with main.lifespan(main.app):
-        yield await _discover(settings.instance_id or repository.stored or "no id was generated")
+        instance_id = settings.instance_id or repository.stored
+        assert instance_id is not None
+        async with _browsing(instance_id) as (engine, browser):
+            info = await _resolve(engine, browser)
+        yield info
 
 
 async def test_a_started_backend_can_be_discovered(repository: _Repository, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -101,7 +130,6 @@ async def test_a_started_backend_can_be_discovered(repository: _Repository, monk
     monkeypatch.setattr(settings, "mdns_port", 8123)
 
     async with _running(repository) as info:
-        assert info is not None
         assert info.parsed_addresses() == [_ADDRESS]
         assert info.port == 8123
         # The whole record: anything added here is readable by every device on the network.
@@ -113,8 +141,19 @@ async def test_a_started_backend_can_be_discovered(repository: _Repository, monk
             "external_url": "https://garden.example",
         }
 
-    assert repository.stored is not None
-    assert await _discover(repository.stored) is None  # the goodbye was sent
+
+async def test_a_shutdown_withdraws_the_service_from_a_browser_that_knows_it(
+    repository: _Repository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The browser has the record cached, so only a goodbye makes it go this early (it lives 75 minutes)."""
+    monkeypatch.setattr(settings, "instance_id", "kp-goodbye")
+
+    async with _browsing("kp-goodbye") as (engine, browser):
+        async with main.lifespan(main.app):
+            await _resolve(engine, browser)
+            assert browser.gone.empty()
+        async with asyncio.timeout(_DISCOVERY_SECONDS):
+            await browser.gone.get()
 
 
 async def test_the_id_survives_a_restart_and_the_setting_overrides_it(
@@ -124,7 +163,6 @@ async def test_the_id_survives_a_restart_and_the_setting_overrides_it(
     for configured in ("", "", "kp-homelab"):
         monkeypatch.setattr(settings, "instance_id", configured)
         async with _running(repository) as info:
-            assert info is not None
             seen.append(info.decoded_properties["instance_id"])
 
     assert seen == [repository.stored, repository.stored, "kp-homelab"]

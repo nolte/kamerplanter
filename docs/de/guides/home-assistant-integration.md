@@ -87,7 +87,7 @@ Mit aktivierter mDNS-Ankündigung erkennt Home Assistant das Kamerplanter-Backen
 <!-- diagram-source: user-described — mDNS advertisement lets HA discover the backend and pre-fill the config flow URL, leaving only the API key -->
 ```mermaid
 flowchart LR
-    KP["Kamerplanter backend<br/>MDNS_ENABLED=true"]
+    KP["Avahi on the host<br/>or Kamerplanter backend"]
     KP -->|_kamerplanter._tcp.local.| HA["Home Assistant"]
     HA --> D["Discovery notification<br/>Configure"]
     D --> CF["Config flow<br/>URL pre-filled<br/>API key only"]
@@ -96,49 +96,57 @@ flowchart LR
 ### Voraussetzungen
 
 - Backend und Home Assistant laufen im **gleichen L2-Netzwerk** (Multicast UDP 5353 erreichbar).
-- `MDNS_ENABLED=true` im Backend gesetzt (Default ist `false`).
-- Eine `INSTANCE_ID` brauchst du nicht zu setzen: Das Backend erzeugt sie einmal und speichert sie in der Datenbank. Ein selbst gesetzter Wert hat Vorrang.
+- Jemand kündigt Kamerplanter im LAN an: Avahi auf dem Host (empfohlen) oder das Backend selbst.
 
-### Aktivierung
+### Aktivierung über Avahi (empfohlen)
 
-**Bare Metal** (Backend läuft direkt auf einem Rechner im LAN):
+Der Avahi-Dienst des Linux-Rechners, über den du Kamerplanter im LAN erreichst, übernimmt die Ankündigung. Er nennt den Port der Oberfläche oder deines Reverse Proxys, nicht den des Backends. Home Assistant spricht so über denselben Weg mit Kamerplanter wie dein Browser, und Port 8000 muss nicht im LAN offen sein. `MDNS_ENABLED` bleibt auf `false`.
 
-```bash
-MDNS_ENABLED=true
+Lege auf diesem Rechner eine Datei an; Avahi liest sie ohne Neustart ein:
+
+```xml title="/etc/avahi/services/kamerplanter.service"
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name>Kamerplanter</name>
+  <service protocol="ipv4">
+    <type>_kamerplanter._tcp</type>
+    <port>8080</port>
+    <txt-record>instance_id=kp-homelab-01</txt-record>
+    <txt-record>mode=light</txt-record>
+    <txt-record>api_path=/api</txt-record>
+  </service>
+</service-group>
 ```
 
-**Docker Compose:** Die mitgelieferten Compose-Dateien betreiben das Backend in einem Bridge-Netz. Die Ankündigung erreicht das LAN dort nicht; richte die Integration [manuell](#einrichtung-manuell) ein.
+- **`port`:** der Port, unter dem du Kamerplanter im LAN öffnest: `8080` bei Docker Compose, `443` hinter einem Reverse Proxy oder Ingress mit HTTPS. Home Assistant schlägt bei `443` eine `https`-Adresse vor, sonst `http`.
+- **`instance_id`:** frei wählbar, aber eindeutig im Netz und danach unverändert. Daran erkennt Home Assistant den Server wieder.
+- **`mode`:** `light` oder `full`, passend zu `KAMERPLANTER_MODE`. Nur bei `full` fragt Home Assistant nach dem API-Key.
 
-!!! warning "Host-Netzwerk nur mit Bedacht"
-    Mit dem Netzwerkmodus `host` für den Dienst `backend` erreicht die Ankündigung das LAN, aber:
+Bei Docker Compose öffnet `KAMERPLANTER_BIND_ADDRESS` neben 8080 auch Port 8000. Home Assistant braucht ihn auf diesem Weg nicht: Binde ihn in der Compose-Datei fest an `127.0.0.1:8000:8000`.
 
-    - Port 8000 ist danach auf **allen** Netzwerkschnittstellen des Hosts offen; `KAMERPLANTER_BIND_ADDRESS` gilt für das Backend nicht mehr.
-    - Das Backend löst die Namen der anderen Compose-Dienste nicht mehr auf: `ARANGODB_HOST` und `REDIS_URL` (sowie die Hosts weiterer genutzter Dienste) müssen auf `127.0.0.1` zeigen, und die Dienste müssen ihren Port dort veröffentlichen. In `docker-compose.release.yml` fehlt das für Valkey (`127.0.0.1:6379:6379`).
-    - Das Frontend findet das Backend nur mit `extra_hosts: ["backend:host-gateway"]`.
+### Aktivierung im Backend (nur ohne Avahi)
 
-**Kubernetes (Homelab mit `hostNetwork: true`):**
+Mit `MDNS_ENABLED=true` kündigt das Backend sich selbst an, mit der Adresse des Rechners und Port 8000. Das wirkt nur, wenn es ohne eigenes Container- oder Pod-Netz direkt im LAN läuft (Bare Metal). Eine `INSTANCE_ID` brauchst du nicht zu setzen: Das Backend erzeugt sie einmal und speichert sie in der Datenbank. Ein selbst gesetzter Wert hat Vorrang.
 
-```yaml
-# values.yaml
-controllers:
-  backend:
-    strategy: Recreate  # zwei Pods können Port 8000 des Hosts nicht teilen
-    pod:
-      hostNetwork: true
-      dnsPolicy: ClusterFirstWithHostNet
-    containers:
-      main:
-        env:
-          MDNS_ENABLED: "true"
-```
+!!! danger "Ein direkt erreichbares Backend lässt sich über die Absenderadresse täuschen"
+    Normalerweise trägt das nginx vor dem Backend die echte Adresse des Aufrufers in `X-Forwarded-For` ein. Erreicht ein Gerät Port 8000 direkt, bestimmt es diesen Header selbst und kann sich jede Adresse geben. Damit umgeht es die Rate-Limits, die Sperre beim Geräte-Pairing und die IP-Allowlist von API-Schlüsseln.
+
+    **Kein Wert von `TRUSTED_PROXY_HOPS` verhindert das.** Lass die Variable auf dem Wert, der zu deiner Proxy-Kette passt, und sperre stattdessen den Port: Erlaube Port 8000 in der Firewall des Rechners nur für das Frontend oder den Proxy und für den Home-Assistant-Rechner. Diesem Rechner musst du dann vertrauen.
+
+!!! danger "Host-Netzwerk für Container und Pods: nicht empfohlen, nicht getestet"
+    Der Netzwerkmodus `host` (Docker Compose) oder `hostNetwork: true` (Kubernetes) bringt die Ankündigung ins LAN, öffnet aber auch Port 8000 auf allen Netzwerkschnittstellen des Rechners. Es gilt die Warnung oben; ohne Firewall-Regel solltest du es nicht einsetzen.
+
+    - **Kubernetes:** NetworkPolicies gelten für einen Pod im Host-Netzwerk in der Regel nicht. Die Regel des Charts, die nur das Frontend ans Backend lässt, entfällt damit. Umgekehrt erkennen die Regeln der anderen Pods das Backend nicht mehr an seinen Labels: Mit den mitgelieferten Policies sind sehr wahrscheinlich die Wege Frontend → Backend und Backend → ArangoDB, Valkey und weitere Dienste gesperrt. Du bräuchtest dort eigene Regeln mit der Adresse des Nodes (`ipBlock`).
+    - **Docker Compose:** `KAMERPLANTER_BIND_ADDRESS` gilt für das Backend nicht mehr. Die Namen der anderen Dienste (`ARANGODB_HOST`, `REDIS_URL`) löst es nicht mehr auf, und das Frontend findet es nicht mehr unter `backend`.
 
 !!! warning "mDNS-Kompatibilität je Deployment"
     mDNS funktioniert nur im lokalen Netzwerk (Multicast). In Standard-Kubernetes-Clustern und Cloud-Deployments verwerfen Overlay-Netze bzw. fehlende LANs die Announcements. Details zur Entscheidungsmatrix: [Umgebungsvariablen — mDNS/Zeroconf](../reference/environment-variables.md#mdns-zeroconf-discovery).
 
 ### Ablauf
 
-1. Nach Backend-Start zeigt Home Assistant unter **Einstellungen** > **Geräte & Dienste** eine Benachrichtigung "Kamerplanter entdeckt".
-2. Klick auf **Konfigurieren** öffnet den Config Flow mit **vorausgefüllter URL**. Vorgeschlagen werden Adresse und Port des Backends. Betreibst du Kamerplanter hinter einem Reverse Proxy oder mit HTTPS, trage hier deine öffentliche URL ein: Das Backend annonciert sie zwar als `external_url`, die Integration wertet den Eintrag aber noch nicht aus.
+1. Sobald die Ankündigung läuft, zeigt Home Assistant unter **Einstellungen** > **Geräte & Dienste** eine Benachrichtigung "Kamerplanter entdeckt".
+2. Klick auf **Konfigurieren** öffnet den Config Flow mit **vorausgefüllter URL**. Vorgeschlagen werden Adresse und Port aus der Ankündigung. Erreichst du Kamerplanter unter einem Namen, etwa wegen des HTTPS-Zertifikats, trage hier deine öffentliche URL ein. Kündigt das Backend sich selbst an, nennt es sie zwar als `external_url`, die Integration wertet den Eintrag aber noch nicht aus.
 3. Es bleibt nur der Authentifizierungs-Schritt — API-Key (`kp_...`) eingeben, fertig.
 
 Sollte die Discovery-Benachrichtigung nicht erscheinen, nutze den manuellen Einrichtungs-Assistenten unten.
@@ -147,7 +155,7 @@ Sollte die Discovery-Benachrichtigung nicht erscheinen, nutze den manuellen Einr
 
 ## Einrichtung (manuell)
 
-Wenn Auto-Discovery nicht verfügbar ist (Cloud, Kubernetes ohne `hostNetwork`, getrennte Netzwerksegmente), führt ein 4-Schritte-Assistent durch die Konfiguration:
+Wenn Auto-Discovery nicht verfügbar ist (Cloud, getrennte Netzwerksegmente, kein Rechner für die Ankündigung im LAN), führt ein 4-Schritte-Assistent durch die Konfiguration:
 
 ### Schritt 1: Kamerplanter-URL
 

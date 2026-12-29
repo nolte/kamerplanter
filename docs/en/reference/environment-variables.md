@@ -323,7 +323,7 @@ The metrics run on a **port of their own**, never as a route of the API on port 
 |----------|---------|---------|-------------|
 | `MDNS_ENABLED` | `false` | No | Enable mDNS service announcement (`_kamerplanter._tcp.local.`) |
 | `MDNS_PORT` | `8000` | No | Port announced together with the address: the port the backend itself listens on (not the mDNS port 5353). Change it only when you start the backend on another port. |
-| `INSTANCE_ID` | *(auto)* | No | Unique instance ID (e.g. `kp-abc123`), at most 64 characters: letters, digits and hyphens. Empty: the backend generates an ID on the first start with mDNS and stores it in the database. A value set here takes precedence over the stored ID. |
+| `INSTANCE_ID` | *(auto)* | No | Unique instance ID (e.g. `kp-abc123`), at most 64 characters: letters, digits and hyphens, with no hyphen at the start or end. Empty: the backend generates an ID on the first start with mDNS and stores it in the database. A value set here takes precedence over the stored ID. |
 
 When enabled, the backend announces a `_kamerplanter._tcp.local.` service on the local network. Home Assistant detects this service automatically and offers to set up the Kamerplanter integration.
 
@@ -339,18 +339,18 @@ mDNS relies on Multicast UDP (port 5353) within the local Layer 2 network. In st
 
 | Deployment | `MDNS_ENABLED` | Rationale |
 |------------|:-----------:|-----------|
-| Bare metal / Docker Compose with `network_mode: host` | `true` | Backend runs directly on the LAN — set `MDNS_ENABLED=true` |
+| Bare metal | `true` possible | Backend runs directly on the LAN. Restrict port 8000 with a firewall, see the warning below |
 | Docker Compose on a bridge network (default) | `false` | Multicast does not leave the bridge, and the container IP would be announced |
-| K3s / MicroK8s single-node + `hostNetwork: true` | `true` | Pod shares host network — multicast reaches the LAN |
-| Standard K8s Cluster | `false` | Overlay network blocks multicast — use manual config flow in HA as fallback |
+| Container or pod on the host network | `false` recommended | Multicast reaches the LAN, but port 8000 is open without protection, see the warning below |
+| Standard K8s Cluster | `false` | Overlay network blocks multicast — announce through Avahi or use the manual config flow in HA |
 | Cloud (AWS, GCP, Azure) | `false` | No local network available |
 
 ### What is announced
 
 | Item | Content |
 |------|---------|
-| Address and port | IPv4 address of the host's default route and `MDNS_PORT`. On a host with several network cards only this one address; IPv6 addresses are not announced. |
-| `external_url` | Public base URL from `APP_BASE_URL` with scheme, host and port, e.g. `https://garden.example`. Credentials in the URL, query and fragment are removed. The record is missing when `APP_BASE_URL` points to `localhost` (the default) or is not an `http(s)` URL. |
+| Address and port | IPv4 address of the host's default route and `MDNS_PORT`. On a host with several network cards only this one address; IPv6 addresses are not announced. The announcement leaves only through the network card of this address, not into container, VPN or guest networks. |
+| `external_url` | Public base URL from `APP_BASE_URL` with scheme, host, port and path, e.g. `https://garden.example`. Credentials in the URL, query and fragment are removed; a path stays visible. The record is missing when `APP_BASE_URL` is not an `http(s)` URL, points to a loopback or link-local address, or names a host without a dot (`localhost`, the default, or an internal name such as `kamerplanter-frontend`). |
 | `instance_id` | Instance ID, see above |
 | `version`, `mode`, `api_path` | API version, operating mode (`light` or `full`) and API path (`/api`) |
 
@@ -358,8 +358,8 @@ Every device on the local network can read this. It contains no credentials, gar
 
 Without an IPv4 default route nothing is announced; the backend still starts and logs `mdns_not_registered`. A failed registration is logged as `mdns_registration_failed`. A hanging network delays the start by a few seconds at most.
 
-!!! warning "hostNetwork is a trade-off"
-    With `hostNetwork: true`, the pod shares the host's network namespace. Multicast works, but at the cost of network isolation (port conflicts possible, no NetworkPolicy enforcement). Only recommended for homelab / Raspberry Pi scenarios.
+!!! danger "Do not open port 8000 to the LAN without protection"
+    With the announcement Home Assistant talks to the backend directly, past the nginx. Whoever reaches port 8000 directly can forge their sender address through `X-Forwarded-For` and so bypass rate limits, the pairing lockout and IP allowlists; no value of `TRUSTED_PROXY_HOPS` prevents this. On the host network of a cluster the backend's NetworkPolicy generally does not apply either. It is safer to let Avahi on the host announce the port of the user interface or the reverse proxy, with `MDNS_ENABLED=false`: [Home Assistant integration — auto-discovery](../guides/home-assistant-integration.md#enabling-through-avahi-recommended).
 
 The Helm chart sets `MDNS_ENABLED` to `false` by default. The manual config flow in Home Assistant (URL input) works in every deployment scenario as a fallback.
 

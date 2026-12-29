@@ -37,6 +37,7 @@ Backend (FastAPI Lifespan) ──▶ Zeroconf (UDP 5353) ──▶ Home Assistan
 - **Opt-in** per `MDNS_ENABLED=false` (Default). Helm setzt explizit `false`, die Compose-Dateien setzen die Variable nicht.
 - **Secure-by-default** — keine Hostname-Leakage, annonciert wird nur die IPv4-Adresse der Default-Route, `instance_id` zufällig erzeugt oder vom Admin gesetzt, TXT-Records ohne Geheimnisse. `external_url` nennt die öffentliche URL aus `APP_BASE_URL` ohne Zugangsdaten.
 - **Stabile `instance_id`** — einmal erzeugt und in der Datenbank gespeichert (`system_meta`), `INSTANCE_ID` hat Vorrang (Betreiberentscheidung 2026-12-28, Issue #3400). Starten mehrere Replikate gleichzeitig, gewinnt genau eine ID; alle annoncieren sie gemeinsam.
+- **Nur wo Port 8000 geschützt ist** — die Ankündigung führt am nginx vorbei. Ein direkt erreichbares Backend kann `X-Forwarded-For` nicht vertrauen, deshalb ist eine statische Avahi-Ankündigung des Proxy-Ports der empfohlene Weg und das Host-Netzwerk für Container und Pods nicht empfohlen.
 
 ### Warum mDNS und nicht HTTP-Broadcast oder SSDP?
 

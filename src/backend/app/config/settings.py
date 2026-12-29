@@ -830,8 +830,8 @@ class Settings(BaseSettings):
     #: Port the announced address answers on (#3400): the published image listens on 8000. Change it only when
     #: the backend is started on another port; a reverse proxy belongs in ``APP_BASE_URL``, announced as a URL.
     mdns_port: Annotated[int, Field(ge=1, le=65535)] = 8000
-    # Empty: generated once and kept in the database. Alphanumeric + hyphens only, max 64 chars
-    instance_id: Annotated[str, Field(max_length=64, pattern=r"^[a-zA-Z0-9\-]*$")] = ""
+    # Empty: generated once and kept in the database. Alphanumeric + inner hyphens (a DNS label), max 64 chars
+    instance_id: Annotated[str, Field(max_length=64, pattern=r"^([a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?)?$")] = ""
 
     # Rate limiting
     #: Where the IP rate limits (the shared slowapi ``limiter``) keep their

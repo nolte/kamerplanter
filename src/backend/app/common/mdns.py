@@ -28,6 +28,22 @@ _MAX_LABEL_BYTES = 63
 _MAX_TXT_BYTES = 255
 
 
+def _parse_ip(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    """Return the address *host* spells, also in the short forms a resolver accepts (``127.1``)."""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        try:
+            return ipaddress.IPv4Address(socket.inet_aton(host))
+        except OSError, UnicodeError:
+            return None
+    return getattr(ip, "ipv4_mapped", None) or ip
+
+
+def _is_reachable_from_outside(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return not (ip.is_loopback or ip.is_link_local or ip.is_unspecified)
+
+
 def local_addresses() -> list[str]:
     """Return the address this host is reached at on its default network.
 
@@ -45,31 +61,33 @@ def local_addresses() -> list[str]:
             address: str = probe.getsockname()[0]
     except OSError:
         return []
-    ip = ipaddress.ip_address(address)
-    return [] if ip.is_loopback or ip.is_link_local or ip.is_unspecified else [address]
+    return [address] if _is_reachable_from_outside(ipaddress.ip_address(address)) else []
 
 
 def announced_external_url(configured: str) -> str | None:
     """Return the public base URL (``APP_BASE_URL``) as it may be announced, or ``None``.
 
     ``None`` for a value no other machine can use: not an absolute http(s) URL,
-    or a loopback host (the default is ``http://localhost:5173``). Credentials,
-    query and fragment are dropped: the record is readable by the whole network.
+    a loopback, link-local or unspecified address, or a name without a dot -
+    ``localhost`` (the default) or a name only the operator's own network or
+    cluster resolves. Credentials, query and fragment are dropped: the record is
+    readable by the whole network. The path stays; behind a proxy that serves
+    Kamerplanter under one, the URL is wrong without it.
     """
     try:
         parts = urlsplit(configured.strip())
         host, port = parts.hostname, parts.port
     except ValueError:
         return None
-    if parts.scheme not in {"http", "https"} or not host or host == "localhost" or host.endswith(".localhost"):
+    host = (host or "").removesuffix(".")
+    if parts.scheme not in {"http", "https"} or not host:
         return None
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        pass
-    else:
-        if ip.is_loopback or ip.is_unspecified:
+    ip = _parse_ip(host)
+    if ip is None:
+        if "." not in host or host.endswith(".localhost"):
             return None
+    elif not _is_reachable_from_outside(ip):
+        return None
     netloc = f"[{host}]" if ":" in host else host
     if port is not None:
         netloc = f"{netloc}:{port}"
@@ -107,15 +125,16 @@ def create_service_info(
         properties["external_url"] = external_url
 
     # INSTANCE_ID may be 64 characters long, a DNS label only 63; the TXT record keeps the full id.
+    host_label = instance_id[:_MAX_LABEL_BYTES].rstrip("-")
     label = f"Kamerplanter ({instance_id})"
     if len(label) > _MAX_LABEL_BYTES:
-        label = instance_id[:_MAX_LABEL_BYTES]
+        label = host_label
     return ServiceInfo(
         type_=MDNS_SERVICE_TYPE,
         name=f"{label}.{MDNS_SERVICE_TYPE}",
         port=port,
         properties=properties,
-        server=f"{instance_id[:_MAX_LABEL_BYTES]}.local.",
+        server=f"{host_label}.local.",
         parsed_addresses=local_addresses() if addresses is None else addresses,
     )
 
@@ -141,7 +160,8 @@ class MdnsAnnouncer:
             return
         zeroconf: AsyncZeroconf | None = None
         try:
-            zeroconf = AsyncZeroconf()
+            # Only where the announced address is: not on container bridges, a VPN or a guest network.
+            zeroconf = AsyncZeroconf(interfaces=list(self._info.parsed_addresses()))
             async with asyncio.timeout(MDNS_TIMEOUT_SECONDS):
                 # Cooperating: every replica and worker announces the same instance id. Without it all but
                 # the first are refused (``NonUniqueNameException``) - also a new process that starts while
@@ -153,6 +173,10 @@ class MdnsAnnouncer:
             if zeroconf is not None:
                 await self._close(zeroconf)
             return
+        except asyncio.CancelledError:
+            if zeroconf is not None:
+                await self._close(zeroconf)
+            raise
         self._zeroconf = zeroconf
         logger.info(
             "mdns_registered",
@@ -176,7 +200,8 @@ class MdnsAnnouncer:
             logger.warning("mdns_unregistration_failed", exc_info=True)
         else:
             logger.info("mdns_unregistered")
-        await self._close(zeroconf)
+        finally:
+            await self._close(zeroconf)
 
     @staticmethod
     async def _close(zeroconf: AsyncZeroconf) -> None:

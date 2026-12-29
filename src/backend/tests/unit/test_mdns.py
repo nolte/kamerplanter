@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from pydantic import ValidationError
 from zeroconf import ServiceInfo
 from zeroconf.asyncio import AsyncZeroconf
 
@@ -17,6 +18,7 @@ from app.common.mdns import (
     create_service_info,
     local_addresses,
 )
+from app.config.settings import Settings
 from app.domain.services.instance_identity_service import generate_instance_id
 
 
@@ -105,6 +107,7 @@ class TestAnnouncedExternalUrl:
             ("http://192.168.1.50:8080/", "http://192.168.1.50:8080"),
             ("https://example.org/garden/", "https://example.org/garden"),
             ("https://[2001:db8::1]:8443", "https://[2001:db8::1]:8443"),
+            ("https://garden.example.", "https://garden.example"),
         ],
     )
     def test_a_public_url_is_announced(self, configured: str, announced: str) -> None:
@@ -122,6 +125,14 @@ class TestAnnouncedExternalUrl:
             "http://127.0.0.1:8080",
             "http://[::1]:8080",
             "http://0.0.0.0:8080",
+            "http://localhost.:8080",
+            "http://app.localhost:8080",
+            "http://127.1:8080",
+            "http://2130706433",  # 127.0.0.1 as one number
+            "http://[::ffff:127.0.0.1]:8080",
+            "http://169.254.7.7:8080",
+            "http://[fe80::1]:8080",
+            "http://kamerplanter-frontend",  # a name only the cluster resolves
             "garden.example",
             "ftp://garden.example",
             "",
@@ -173,7 +184,7 @@ async def _hang(*_args: Any, **_kwargs: Any) -> None:
     await asyncio.Event().wait()
 
 
-def _loopback_zeroconf() -> AsyncZeroconf:
+def _loopback_zeroconf(interfaces: object = None) -> AsyncZeroconf:
     """The real engine, kept off the network of the machine that runs the test."""
     return AsyncZeroconf(interfaces=["127.0.0.1"])
 
@@ -200,7 +211,7 @@ class TestMdnsAnnouncer:
         goodbyes: list[str] = []
 
         class LoopbackZeroconf(AsyncZeroconf):
-            def __init__(self) -> None:
+            def __init__(self, interfaces: object = None) -> None:
                 super().__init__(interfaces=["127.0.0.1"])
                 send = self.zeroconf.async_send
 
@@ -234,6 +245,8 @@ class TestMdnsAnnouncer:
             await announcer.start()
             await announcer.stop()
 
+        # Not on every interface: the default would include container bridges, a VPN or a guest network.
+        zeroconf_cls.assert_called_once_with(interfaces=["192.168.1.20"])
         zeroconf.async_register_service.assert_awaited_once_with(info, cooperating_responders=True)
         zeroconf.async_unregister_service.assert_awaited_once_with(info)
         zeroconf.async_close.assert_awaited_once()
@@ -335,3 +348,37 @@ class TestMdnsAnnouncer:
             await asyncio.wait_for(announcer.stop(), timeout=5)
 
         zeroconf.async_close.assert_awaited_once()
+
+    @pytest.mark.parametrize("step", ["start", "stop"])
+    async def test_a_cancelled_step_releases_the_sockets(self, step: str) -> None:
+        with patch("app.common.mdns.AsyncZeroconf") as zeroconf_cls:
+            zeroconf = zeroconf_cls.return_value
+            zeroconf.async_register_service = AsyncMock(side_effect=_hang)
+            zeroconf.async_unregister_service = AsyncMock(side_effect=_hang)
+            zeroconf.async_close = AsyncMock()
+            announcer = MdnsAnnouncer(_info())
+            if step == "stop":
+                announcer._zeroconf = zeroconf
+
+            task = asyncio.create_task(getattr(announcer, step)())
+            await asyncio.sleep(0.01)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+        zeroconf.async_close.assert_awaited_once()
+
+
+class TestInstanceIdSetting:
+    @pytest.mark.parametrize("value", ["", "a", "kp-homelab-01", "a" * 64])
+    def test_a_dns_label_is_accepted(self, value: str) -> None:
+        assert Settings(instance_id=value).instance_id == value
+
+    @pytest.mark.parametrize("value", ["-kp", "kp-", "-", "kp_1", "a" * 65])
+    def test_anything_else_is_refused(self, value: str) -> None:
+        with pytest.raises(ValidationError):
+            Settings(instance_id=value)
+
+    def test_a_shortened_host_name_does_not_end_in_a_hyphen(self) -> None:
+        info = create_service_info(port=8000, version="1", mode="full", instance_id="a" * 62 + "-b", addresses=[])
+        assert info.server == "a" * 62 + ".local."
