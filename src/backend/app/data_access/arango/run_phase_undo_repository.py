@@ -206,13 +206,8 @@ FOR item IN @items
 
 _MARK_UNDONE = f"""{_ENTRY_OF_OWNER}
       FILTER entry.exited_at == null
-      UPDATE entry WITH {{
-        exited_at: @now,
-        actual_duration_days: MAX([0, FLOOR(DATE_DIFF(entry.entered_at, @now, 'd', true))]),
-        undone_at: @now,
-        undone_by_user_key: @user_key,
-        updated_at: @now
-      }} IN {col.PHASE_HISTORIES}
+      LET days = MAX([0, FLOOR(DATE_DIFF(entry.entered_at, @now, 'd', true))])
+      UPDATE entry WITH MERGE(@undone, {{actual_duration_days: days}}) IN {col.PHASE_HISTORIES}
       RETURN NEW._key
 """
 
@@ -412,7 +407,7 @@ class ArangoRunPhaseUndoRepository(IRunPhaseUndoRepository):
                 _MARK_UNDONE,
                 [key for _owner, key in opened],
                 items=[{"owner": owner, "history_key": key} for owner, key in opened],
-                user_key=user_key,
+                undone={"exited_at": now, "undone_at": now, "undone_by_user_key": user_key, "updated_at": now},
             )
             closed = [
                 {"owner": owner, **entry.model_dump()}
