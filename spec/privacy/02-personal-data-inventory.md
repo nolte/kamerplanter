@@ -14,6 +14,7 @@ Nachtrag #3140 (2026-12-09, F-33): Importliste — Herkunft `tenant_import_reque
 bis R-40 und ist für jeden Plattform-Admin sichtbar; Vorschau endet spätestens 24 h nach dem Upload (`expired`, REQ-056 v1.15)
 Nachtrag #3229 (2026-12-09): `tenant_import_requests.member_grants[]` (Zuordnung des Starts, jetzt als Liste mit
 `archive_key`) und `tenant_import_requests.failure_entries` — beide bei einer Kontolöschung → Marker (Listenregeln)
+Nachtrag #3420 (2026-12-29): `phase_histories.undone_by_user_key` (Marker-Regel, Art.-15-Quelle)
 Anforderungs-IDs: PRIV-030 … PRIV-049 (Inventarregeln)
 Änderung v1.1: `erasure_mirror` statt Raw-Key-Ledger, `migration_reports`, Ableitungswege jenseits der statischen
 Prüfung (§5a); Rechtsgrundlagen-Spalten verweisen auf `06` §2 (PA-nn) und `13` (L-nn).
@@ -208,6 +209,7 @@ M = `management`, PA = Plattform-Admin. Evidenz: VERIFIED_CODE am SHA `007a4ea90
 | | `nutrient_plans.author` (Freitext, **kein Maximum [v]**, `nutrient_plan.py:198`) | TXT (eingetippter Name) | ja | Urheberschaft | 6(1)(b) | Mitglieder; **auf dem Nährstoffplan-PDF gedruckt [v]** | Lebensdauer | **in keiner Regel [v]** → Schlüsselfeld + Label (`08` §3.4) | Marker | Druckvorlage |
 | | `nutrient_plans.author_user_key`, `author_label` (≤ 80) (`nutrient_plan.py:203–205`; v0111) | ATTR/TXT | ja, sobald gestempelt | Urheberschaft | 6(1)(b) | Mitglieder | Lebensdauer | **`author_user_key` heute immer `null`**, `ErasureExclusion` bis PRIV-E13 (`erasure_engine.py:1016–1022`) [v, Audit 2026-11-22] | — | **neu aufgenommen (LEG-46)** |
 | ⟂ | `rooting_protocols.author_user_key` (`propagation.py:115`) — früher `author` = roher Kontoschlüssel der zuletzt ändernden Person, **kein** Freitext; seit #2976 Schlüsselfeld (Bestand v0114, `09` §5a) | ATTR `modified_by` | ja | Urheberschaft | 6(1)(b) | Mitglieder (Antwort zeigt Anzeigenamen) | Lebensdauer | Marker (`erasure_engine.py:150–161`) [v]; Art.-15-Quelle | Marker | eigene Zeile seit 1.2 (zuvor nur Nachtrag, LEG-46) |
+| ⟂ | `phase_histories.undone_by_user_key` (`phase.py`, #3420) — wer den letzten Phasenwechsel eines Durchlaufs rückgängig gemacht hat (REQ-013 §4.3b); nur auf rückgängig gemachten Einträgen | ATTR `performed_by` | ja | Nachvollziehbarkeit | 6(1)(b) | Mitglieder (Antwort zeigt Anzeigenamen) | Lebensdauer | Marker (`erasure_engine.py`); Art.-15-Quelle | Marker | — |
 | ⟂ | `plant_diary_entries.{created_by, analysis_requested_by, analysis_claimed_by}` | ATTR | ja | Pflanzenprotokoll | 6(1)(b)/(f) | C (t); alle Mitglieder lesen Einträge [v] | Lebensdauer | Marker [v] | Marker | — |
 | ⟂ | `plant_diary_entries.{title (≤200), text (≤5000), tags, analysis.summary, analysis.findings}` | TXT | kann | Pflanzenprotokoll | 6(1)(b) | alle Mitglieder; `GET /diary?q=` Teilstringsuche [v] | Lebensdauer | behalten [v]; **Prüfung** | Schwärzung | KI-Analyse aus Text abgeleitet (Einwilligung `diary_ai_analysis`) |
 | | `plant_diary_entries.photo_refs` | MED | kann | Protokoll | 6(1)(b) | Mitglieder | Lebensdauer | Speicherbereich `user_diary_attachments` (Bytes behalten, `created_by` Marker, EXIF erneut entfernt) | — | `attachments` |

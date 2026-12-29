@@ -44,20 +44,23 @@ from app.api.v1.planting_runs.schemas import (
     PlantingRunUpdate,
     PlantInRunResponse,
     ReservedSlotResponse,
+    RunPhaseUndoResponse,
+    RunPhaseUndoStatusResponse,
     RunTransitionRequest,
     RunTransitionResponse,
     WateringScheduleCalendarResponse,
 )
-from app.common.auth import get_current_tenant, require_permission
+from app.common.auth import get_current_tenant, require_permission, require_tenant_role
 from app.common.dependencies import (
     get_nutrient_plan_service,
     get_plant_diary_service,
     get_plant_instance_service,
     get_planting_reservation_service,
     get_planting_run_service,
+    get_run_phase_undo_service,
     get_species_repo,
 )
-from app.common.enums import PlantingRunStatus, PlantingRunType
+from app.common.enums import PlantingRunStatus, PlantingRunType, TenantRole
 from app.common.exceptions import NotFoundError
 from app.common.openapi_responses import (
     CONFLICT_RESPONSE,
@@ -78,6 +81,7 @@ from app.domain.services.plant_diary_service import PlantDiaryService
 from app.domain.services.plant_instance_service import PlantInstanceService
 from app.domain.services.planting_reservation_service import PlantingReservationService
 from app.domain.services.planting_run_service import PlantingRunService
+from app.domain.services.run_phase_undo_service import RunPhaseUndoService
 from app.domain.services.species_visibility import readable_cultivar, readable_species
 
 router = APIRouter(prefix="/planting-runs", tags=["planting-runs"], responses=NOT_FOUND_RESPONSE)
@@ -218,11 +222,15 @@ def get_run(
     key: Annotated[str, Path(description="Document key of the planting run.")],
     ctx: TenantContext = Depends(get_current_tenant),
     service: PlantingRunService = Depends(get_planting_run_service),
+    undo_service: RunPhaseUndoService = Depends(get_run_phase_undo_service),
 ):
-    """Return a single planting run by key, with its phase summary."""
+    """Return a single planting run by key, with its phase summary and whether its last phase change can be undone."""
     r = service.get_run(key, tenant_key=ctx.tenant_key)
-    ps = service.get_phase_summary(key) if r.status != PlantingRunStatus.PLANNED else None
-    return _run_response(r, ps)
+    if r.status == PlantingRunStatus.PLANNED:
+        return _run_response(r)
+    undo = undo_service.status(key, tenant_key=ctx.tenant_key)
+    response = _run_response(r, service.get_phase_summary(key))
+    return response.model_copy(update={"phase_undo": RunPhaseUndoStatusResponse(**undo.model_dump())})
 
 
 @router.put("/{key}", response_model=PlantingRunResponse)
@@ -405,6 +413,24 @@ def transition_run(
     """Move a planting run and its plants to a target phase; `skipped` names the plants that stayed."""
     result = service.transition(key, body.target_phase_key, body.target_phase_name, tenant_key=ctx.tenant_key)
     return RunTransitionResponse(**result)
+
+
+@router.post(
+    "/{key}/phase-transitions/undo",
+    response_model=RunPhaseUndoResponse,
+    responses={**FORBIDDEN_RESPONSE, **CONFLICT_RESPONSE, **VALIDATION_RESPONSE},
+)
+def undo_run_transition(
+    key: Annotated[str, Path(description="Document key of the planting run.")],
+    ctx: TenantContext = Depends(require_tenant_role(TenantRole.LEAD)),
+    service: RunPhaseUndoService = Depends(get_run_phase_undo_service),
+) -> RunPhaseUndoResponse:
+    """Undo the last phase change of a planting run within 24 hours (role `lead`).
+
+    The run and the plants it moved continue the previous phase with its original start; the history keeps the undone
+    entries. 422 `run.undo_<reason>` when it cannot be undone, with nothing changed.
+    """
+    return to_response(service.undo(key, tenant_key=ctx.tenant_key, user_key=ctx.user_key), RunPhaseUndoResponse)
 
 
 @router.patch("/{key}/batch-update-phase-dates", response_model=BatchUpdatePhaseDatesResponse)

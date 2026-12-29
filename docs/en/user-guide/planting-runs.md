@@ -193,6 +193,29 @@ Move all eligible plants in a run to the next phase at once:
 !!! note "The phase change belongs to the run"
     As long as a plant belongs to an active run, you change the phase for the whole group. On the individual plant, Kamerplanter refuses the change while the run is active. Premature bolting is the exception: you record it on the individual plant. For details and how to detach a plant if needed, see [Growth Phases: Why Plants in a Run Can't Be Transitioned Individually](growth-phases.md#why-plants-in-a-run-cant-be-transitioned-individually).
 
+### Undoing the Last Phase Change {#undo-phase-change}
+
+If you moved a run to the next phase by mistake, a **lead** can undo the change for **24 hours**:
+
+1. Open the run and click **Undo phase change**. The button only appears while this is possible.
+2. The dialog shows which phase the run goes back to, how many plants go with it, and until when this is possible.
+3. Confirm with **Undo**.
+
+The run and the plants that moved with it continue the previous phase with its original start. Tasks the change started wait again. The change stays in the plant's history, marked as **Undone**. Notifications already sent and care reminders already created remain.
+
+Kamerplanter deletes no recorded data. If the change cannot be undone, a lead sees the reason on the page of the run:
+
+- The 24 hours have passed.
+- The change has already been undone. It is not possible to go back further.
+- The run or a plant has changed phase since.
+- A plant that moved with the run was detached or removed.
+- Harvests, treatments or measurements of the plants have been recorded since the change.
+- A task started by the change has already been worked on or rescheduled.
+- The state before the change was not saved, for example for a change made before the update to this version.
+
+!!! note "Automatic phase changes continue"
+    If a plant is due for the next phase afterwards, Kamerplanter may change it automatically again.
+
 ### Confirming Watering (Batch)
 
 Once a nutrient plan is assigned, the **Fertilization & Watering** tab shows a calendar with the due watering/feeding dates. For a due date, you have two options:

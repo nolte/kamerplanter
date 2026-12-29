@@ -141,6 +141,12 @@ describe('plantingRuns endpoints — batch operations', () => {
     expect(client.post).toHaveBeenCalledWith('/planting-runs/r1/transition', payload);
   });
 
+  it('undoRunTransition posts to the undo route of the run', async () => {
+    client.post.mockResolvedValue({ data: { run_key: 'r1' } });
+    await runs.undoRunTransition('r1');
+    expect(client.post).toHaveBeenCalledWith('/planting-runs/r1/phase-transitions/undo');
+  });
+
   it('batchRemove posts provided payload', async () => {
     client.post.mockResolvedValue({ data: { removed: 1 } });
     const payload = { reason: 'disease' } as never;

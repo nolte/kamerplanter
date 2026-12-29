@@ -8,6 +8,7 @@ import type {
   CurrentDosages,
   MixedCultureCreate,
   MixedCultureResponse,
+  RunPhaseUndoResponse,
   RunTransitionRequest,
   RunTransitionResponse,
   NoCurrentDosages,
@@ -164,6 +165,14 @@ export async function transitionRun(
   const { data } = await client.post<RunTransitionResponse>(
     `${BASE}/${runKey}/transition`,
     payload,
+  );
+  return data;
+}
+
+/** Undo the last phase change of the run, within 24 hours and as a lead (REQ-013 §4.3b). */
+export async function undoRunTransition(runKey: string): Promise<RunPhaseUndoResponse> {
+  const { data } = await client.post<RunPhaseUndoResponse>(
+    `${BASE}/${runKey}/phase-transitions/undo`,
   );
   return data;
 }

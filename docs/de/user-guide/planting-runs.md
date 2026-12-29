@@ -193,6 +193,29 @@ Alle geeigneten Pflanzen eines Durchlaufs gleichzeitig in die nächste Phase üb
 !!! note "Phasenwechsel gehört zum Durchlauf"
     Solange eine Pflanze zu einem aktiven Durchlauf gehört, wechselst du die Phase für die ganze Gruppe. An der einzelnen Pflanze lehnt Kamerplanter den Wechsel ab, solange der Durchlauf aktiv ist. Ausnahme ist das vorzeitige Schossen: Das trägst du an der einzelnen Pflanze ein. Details dazu und wie du eine Pflanze bei Bedarf herauslöst, findest du unter [Wachstumsphasen: Warum sich einzelne Pflanzen im Durchlauf nicht separat wechseln lassen](growth-phases.md#warum-sich-einzelne-pflanzen-im-durchlauf-nicht-separat-wechseln-lassen).
 
+### Letzten Phasenwechsel rückgängig machen {#phasenwechsel-rueckgaengig}
+
+Hast du einen Durchlauf versehentlich in die nächste Phase gesetzt, kann die **Leitung** den Wechsel **24 Stunden** lang rückgängig machen:
+
+1. Öffne den Durchlauf und klicke auf **Phasenwechsel rückgängig machen**. Die Schaltfläche erscheint nur, solange es möglich ist.
+2. Der Dialog zeigt, auf welche Phase der Durchlauf und wie viele Pflanzen zurückgehen und bis wann das möglich ist.
+3. Bestätige mit **Rückgängig machen**.
+
+Der Durchlauf und die mitbewegten Pflanzen laufen in der vorherigen Phase weiter, mit deren ursprünglichem Beginn. Aufgaben, die der Wechsel gestartet hat, warten wieder. Im Verlauf der Pflanze bleibt der Wechsel stehen und ist als **Rückgängig gemacht** markiert. Bereits verschickte Benachrichtigungen und erzeugte Pflegeerinnerungen bleiben bestehen.
+
+Kamerplanter löscht dabei keine erfassten Daten. Geht es nicht, siehst du als Leitung den Grund auf der Seite des Durchlaufs:
+
+- Die 24 Stunden sind vorbei.
+- Der Wechsel wurde schon rückgängig gemacht. Weiter zurück geht es nicht.
+- Der Durchlauf oder eine Pflanze hat seitdem die Phase gewechselt.
+- Eine mitbewegte Pflanze wurde aus dem Durchlauf gelöst oder entfernt.
+- Seit dem Wechsel wurden Ernten, Behandlungen oder Messungen an den Pflanzen erfasst.
+- Eine dadurch gestartete Aufgabe wurde schon bearbeitet oder verschoben.
+- Der vorherige Stand ist nicht gespeichert, zum Beispiel bei einem Wechsel vor dem Update auf diese Version.
+
+!!! note "Automatische Phasenwechsel laufen weiter"
+    Ist eine Pflanze danach für die nächste Phase fällig, kann Kamerplanter sie automatisch erneut wechseln.
+
 ### Gießen bestätigen (Batch)
 
 Sobald ein Nährstoffplan zugewiesen ist, zeigt der Tab **Düngung & Bewässerung** einen Kalender mit den fälligen Gieß-/Düngeterminen. Für einen fälligen Termin hast du zwei Möglichkeiten:

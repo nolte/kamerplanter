@@ -7,7 +7,7 @@ import type { PhaseHistoryEntry } from '@/api/types';
 
 // PhaseHistoryTable loads and mutates history through the phases endpoint module.
 vi.mock('@/api/endpoints/phases', () => ({
-  getPhaseHistory: vi.fn(),
+  getPhaseHistoryWithUndone: vi.fn(),
   updatePhaseHistoryDates: vi.fn(),
   deletePhaseHistory: vi.fn(),
 }));
@@ -18,9 +18,9 @@ let isMobileViewport = false;
 vi.mock('@mui/material/useMediaQuery', () => ({ default: () => isMobileViewport }));
 
 import PhaseHistoryTable from '@/pages/durchlaeufe/PhaseHistoryTable';
-import { getPhaseHistory, updatePhaseHistoryDates, deletePhaseHistory } from '@/api/endpoints/phases';
+import { getPhaseHistoryWithUndone, updatePhaseHistoryDates, deletePhaseHistory } from '@/api/endpoints/phases';
 
-const mockGet = vi.mocked(getPhaseHistory);
+const mockGet = vi.mocked(getPhaseHistoryWithUndone);
 const mockUpdate = vi.mocked(updatePhaseHistoryDates);
 const mockDelete = vi.mocked(deletePhaseHistory);
 
@@ -53,6 +53,19 @@ describe('PhaseHistoryTable', () => {
     mockGet.mockResolvedValue([]);
     renderWithProviders(<PhaseHistoryTable plantKey="p1" />);
     expect(await screen.findByText(i18n.t('pages.plantingRuns.noPlantsYet'))).toBeInTheDocument();
+  });
+
+  it.each([false, true])('marks an undone run transition and offers no change of it (mobile: %s)', async (mobile) => {
+    isMobileViewport = mobile;
+    mockGet.mockResolvedValue([
+      makeHistory(),
+      makeHistory({ key: 'h-2', phase_name: 'flowering', undone_at: '2024-03-15T12:00:00Z' }),
+    ]);
+    renderWithProviders(<PhaseHistoryTable plantKey="p1" />, { store: createStoreWithTenantRole('lead') });
+    expect(await screen.findAllByText(i18n.t('pages.plantingRuns.undoneEntry'))).toHaveLength(1);
+    expect(screen.queryByTestId('edit-phase-date-h-2')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('delete-phase-h-2')).not.toBeInTheDocument();
+    if (!mobile) expect(screen.getByTestId('delete-phase-h-1')).toBeInTheDocument();
   });
 
   it('shows a failed load with a retry, not the empty state (#3037)', async () => {

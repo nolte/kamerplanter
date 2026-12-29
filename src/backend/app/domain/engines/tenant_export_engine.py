@@ -436,6 +436,9 @@ class TenantExportEngine:
     #: or a reference to one is configured anew in the target. Dot paths; lists are walked.
     REDACTED_FIELDS: dict[str, tuple[str, ...]] = {
         "weather_source_configs": ("sources.config.api_key_ref",),
+        # No secret: the record a phase change is undone by (REQ-013 §4.3b) is good for 24 hours in the garden it was
+        # written in, and names rows that may be gone by the time of the import.
+        "phase_histories": ("run_transition",),
     }
 
     #: Field names that look like a secret (``*_ref``, ``*token*``, ``*secret*``, ``*encrypted*``,
@@ -605,7 +608,19 @@ class TenantExportEngine:
         "bed_templates": {"recurring_task_templates": _internal("task_templates")},
         "overwintering_profiles": {"source_template_key": _global("overwintering_profile_templates")},
         "fish_stocks": {"species_key": _global("fish_species")},
-        "phase_histories": {"phase_key": _global("phase_sequence_entries", "growth_phases", "phase_definitions")},
+        "phase_histories": {
+            "phase_key": _global("phase_sequence_entries", "growth_phases", "phase_definitions"),
+            # The history of a run carries the run's key in this field.
+            "plant_instance_key": _internal("plant_instances", "planting_runs"),
+            # Redacted as a whole (``REDACTED_FIELDS``), so no archive carries these keys.
+            "run_transition.closed_entries.history_key": _opaque("never exported: run_transition is redacted"),
+            "run_transition.previous_phase_key": _opaque("never exported: run_transition is redacted"),
+            "run_transition.plants.plant_key": _opaque("never exported: run_transition is redacted"),
+            "run_transition.plants.history_key": _opaque("never exported: run_transition is redacted"),
+            "run_transition.plants.closed_entries.history_key": _opaque("never exported: run_transition is redacted"),
+            "run_transition.plants.previous_phase_key": _opaque("never exported: run_transition is redacted"),
+            "run_transition.plants.started_tasks.task_key": _opaque("never exported: run_transition is redacted"),
+        },
         "quality_assessments": {"batch_key": _internal("harvest_batches")},
         "yield_metrics": {"batch_key": _internal("harvest_batches")},
         "drying_progress": {"batch_key": _internal("post_harvest_batches")},

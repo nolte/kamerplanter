@@ -160,6 +160,8 @@ class TestTheFrozenValues:
             ("tenant_import_requests", "member_grants.archive_key"),
             ("tenant_import_requests", "failure_entries"),
         }
+        #: #3420: the field did not exist at the freeze, so it needs no correction either.
+        added_later.add(("phase_histories", "undone_by_user_key"))
         assert set(v0109.UNDECLARED_CELLS) == set(ErasureEngine.tombstone_watch_fields()) - corrected - added_later
         assert not set(v0109.UNDECLARED_CELLS) & ErasureEngine.tombstone_allowlist()
 

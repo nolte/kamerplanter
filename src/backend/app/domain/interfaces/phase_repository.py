@@ -74,7 +74,12 @@ class IPhaseRepository(ABC):
     def create_transition_rule(self, rule: PhaseTransitionRule) -> PhaseTransitionRule: ...
 
     @abstractmethod
-    def get_phase_history(self, plant_key: PlantID) -> list[PhaseHistory]: ...
+    def get_phase_history(self, plant_key: PlantID, *, include_undone: bool = False) -> list[PhaseHistory]:
+        """The phases a plant (or run) went through, in the order they began.
+
+        An entry whose run transition was undone (REQ-013 §4.3b) is a record of the mistake and no phase the plant
+        went through: only a reader that shows the record asks for it.
+        """
 
     @abstractmethod
     def get_active_phase_histories(self, plant_keys: Collection[PlantID]) -> dict[PlantID, PhaseHistory]:

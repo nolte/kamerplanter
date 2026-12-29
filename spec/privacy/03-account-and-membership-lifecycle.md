@@ -345,6 +345,7 @@ B, kein Zugriff, nur `active` löst auf).
 | 16 | Locations (Namen/Notizen, inkl. aus Vorlage kopierte Namen) | B | B (kein Kontofeld) | B | L | `garden_plan_service.py:771`; `tenant_erasure_engine.py:108` |
 | 17 | `sites.plan.plan_updated_by` | B | M | B | L | `erasure_engine.py:138–149` |
 | 18 | `rooting_protocols.author_user_key` | B | M | B | L | `erasure_engine.py:150–161` |
+| 18a | `phase_histories.undone_by_user_key` (#3420) | B | M | B | L | `erasure_engine.py`; `tenant_erasure_engine.py` (Einträge von Pflanzen **und** Durchläufen) |
 | 19 | `garden_plan_audit.user_key` / `summary` / `snapshot` | B | M / B / **B** (per Restore zurückspielbar, LEG-34) | B | L | `erasure_engine.py:269–283`; `tenant_erasure_engine.py:122`; R-26 Purge 365 d |
 | 20 | Gesetzliche Zeilen `harvest_batches`, `quality_assessments`, `treatment_applications`, `inspections`: `*_by_key` / Namensfeld / `notes` | B | **P** / G / B | B | **P** (auch für lebende Konten) / G / B; Purge nach R-16 (5 J.) bzw. R-17/R-18 (3 J.) | `erasure_engine.py:84–122, 237–246`; `tenant_erasure_engine.py:189–209, 353–366` |
 | 21 | `yield_metrics` | — | — | — | B bis R-16 | `tenant_erasure_engine.py:196–201` |
