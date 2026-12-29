@@ -55,7 +55,7 @@ For every phase, a sequence defines whether it is **recurring** (perennial plant
 
 ### A Species' Own Times {#eigene-zeiten-einer-art}
 
-Several species share one sequence but do not need the same time. Radishes are ready after four weeks, Florence fennel only after twelve. For such species Kamerplanter ships their own phase durations and, for the onion, also states when harvest is allowed. Progress, next phase date, automatic phase change and the harvest hint in the garden plan follow them.
+Several species share one sequence but do not need the same time. Radishes are ready after four weeks, Florence fennel only after twelve. For such species Kamerplanter ships their own phase durations and, for some, also states from when harvest is allowed. Progress, next phase date, automatic phase change and the harvest hint in the garden plan follow them.
 
 | Species | Harvest from (days after sowing) | Harvest window |
 |---------|----------------------------------|----------------|
@@ -63,14 +63,19 @@ Several species share one sequence but do not need the same time. Radishes are r
 | Rocket | 28 | 30 days |
 | Spinach | 35 | 30 days |
 | Florence fennel | 84 | 21 days |
+| Kohlrabi | 49 | 35 days |
+| Beetroot | 55 | 70 days |
+| Carrot | 70 | 55 days |
+| Cabbage | 105 | 42 days |
 | Onion (from seed) | 120, when the leaves fall over | during dormancy |
+| Celery | 155 | 24 days |
+| Celeriac | 190 | 12 days |
 
-Celery, celeriac, cabbage and kohlrabi have their own phase durations as well. The days are averages; variety, weather and season shift them. You find the times of a species on its master data page in the lifecycle section. The sequence itself still shows the shared values. A species' own times cannot be changed in the interface.
+For kohlrabi, beetroot, carrot, cabbage, celery and celeriac, harvest starts in the middle of the **Vegetative** phase. The phase list of the species then says, for example, "Harvest from day 14 of the phase"; the harvest hint in the garden plan appears from that day. It ends when the plant changes to dormancy. You can still leave a root or a head in the bed for longer.
 
-The **expected harvest date** on the plant detail page and the phase bar in the calendar still use the species' older growth phases. They can therefore name a different date than the garden plan.
+The days are averages; variety, weather and season shift them. You find the times of a species on its master data page in the lifecycle section. The sequence itself still shows the shared values. A species' own times cannot be changed in the interface.
 
-!!! warning "Six vegetables report harvest too early"
-    For carrot, beetroot, celery, celeriac, kohlrabi and cabbage Kamerplanter allows harvest from the first day of the **Vegetative** phase. Root, bulb or head have not formed by then. For these species, rely on what you see in the bed.
+The **expected harvest date** on the plant detail page and the phase bar in the calendar still use the species' older growth phases. They can therefore name a different date than the garden plan ([issue #3433](https://github.com/nolte/kamerplanter/issues/3433)).
 
 <!-- Source: spec/analysis/agrobiology-harvest-windows-research-3402.md; src/backend/app/migrations/seed_data/species.yaml (phase_entry_overrides) -->
 

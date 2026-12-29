@@ -2961,29 +2961,38 @@ phase_entry_overrides:
       seedling: {duration_days: 28}
       vegetative: {duration_days: 78}
       dormancy: {allows_harvest: true}
-  # Durations only: harvest begins inside vegetative, which a permission per phase cannot say (open in REQ-003).
-  Apium graveolens:
+  # The six biennials are lifted inside vegetative, their only harvest phase of the first year: harvest_from_day is the
+  # researched day after sowing minus the germination and seedling days (arithmetic in the research record, section 3).
+  Beta vulgaris subsp. vulgaris:  # day 55 = 14 + 21 + 20
+    sequence: biennial_first_year_harvest
+    entries:
+      vegetative: {harvest_from_day: 20}
+  Daucus carota:  # day 70 = 14 + 21 + 35
+    sequence: biennial_first_year_harvest
+    entries:
+      vegetative: {harvest_from_day: 35}
+  Apium graveolens:  # day 155 = 18 + 56 + 81
     sequence: biennial_first_year_harvest
     entries:
       germination: {duration_days: 18}
       seedling: {duration_days: 56}
-      vegetative: {duration_days: 105}
-  Apium graveolens var. rapaceum:
+      vegetative: {duration_days: 105, harvest_from_day: 81}
+  Apium graveolens var. rapaceum:  # day 190 = 21 + 56 + 113
     sequence: biennial_first_year_harvest
     entries:
       germination: {duration_days: 21}
       seedling: {duration_days: 56}
-      vegetative: {duration_days: 125}
-  Brassica oleracea var. capitata:
+      vegetative: {duration_days: 125, harvest_from_day: 113}
+  Brassica oleracea var. capitata:  # day 105 = 7 + 35 + 63
     sequence: biennial_first_year_harvest
     entries:
       germination: {duration_days: 7}
       seedling: {duration_days: 35}
-      vegetative: {duration_days: 105}
-  Brassica oleracea var. gongylodes:
+      vegetative: {duration_days: 105, harvest_from_day: 63}
+  Brassica oleracea var. gongylodes:  # day 49 = 14 + 21 + 14
     sequence: biennial_first_year_harvest
     entries:
-      vegetative: {duration_days: 49}
+      vegetative: {duration_days: 49, harvest_from_day: 14}
 
 # Phases premature bolting can start from (REQ-003 E6, F-35 acceptance-3), as phase names of the species' sequence.
 # The Steckbrief section "Vorzeitiges Schossen" leads. Exactly these thirteen species; no trigger and no threshold.

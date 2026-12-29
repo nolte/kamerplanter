@@ -51,6 +51,8 @@ export interface PhaseFacts {
   typical_days: number | null;
   allows_harvest: boolean;
   is_terminal: boolean;
+  /** Days in the phase before its harvest opens (REQ-003, #3402); absent or `null` = from the first day. */
+  harvest_from_day?: number | null;
 }
 
 export interface OpenTask {
@@ -128,6 +130,14 @@ function progressOf(phase: PhaseFacts, today: string): PhaseProgress {
   };
 }
 
+/** The day harvest opened in `phase`; `null` when it permits none or has not opened yet (Python: `harvest_opens_on`). */
+function harvestOpenSince(phase: PhaseFacts, today: string): string | null {
+  if (!phase.allows_harvest) return null;
+  const opens = phase.harvest_from_day ? addDays(phase.started_on, phase.harvest_from_day) : phase.started_on;
+  // A start in the future counts as day 0, like the progress.
+  return (today > phase.started_on ? today : phase.started_on) >= opens ? opens : null;
+}
+
 /** The visual state of `plant` at `options.now` (UTC calendar day). See the Python reference for the rules. */
 export function computePlantState(
   plant: PlantFacts,
@@ -139,7 +149,8 @@ export function computePlantState(
   const lifecycle = lifecycleOf(plant, options.harvest_batches);
   const live = lifecycle === 'active' || lifecycle === 'harvesting';
   const hasPhase = phase !== null && plant.kind === 'plant';
-  const harvestReady = live && phase !== null && phase.allows_harvest;
+  const harvestFrom = live && phase !== null ? harvestOpenSince(phase, today) : null;
+  const harvestReady = harvestFrom !== null;
 
   const attention: AttentionReason[] = [];
   if (live) {
@@ -160,6 +171,6 @@ export function computePlantState(
     phase_progress: hasPhase ? progressOf(phase, today) : null,
     attention,
     harvest_ready: harvestReady,
-    harvest_ready_from: harvestReady && phase !== null ? phase.started_on : null,
+    harvest_ready_from: harvestFrom,
   };
 }

@@ -255,7 +255,7 @@ describe('GrowthPhaseListSection', () => {
           ...vegetative,
           override_duration_days: 15,
           effective_duration_days: 15,
-          species_override: { duration_days: 15, allows_harvest: null },
+          species_override: { duration_days: 15, allows_harvest: null, harvest_from_day: null },
         },
         harvest,
       ],
@@ -278,6 +278,25 @@ describe('GrowthPhaseListSection', () => {
       const row = await vegetativeRow();
       expect(within(row).getByText(/^15d/)).toBeTruthy();
       expect(within(row).queryByText(/^10d/)).toBeNull();
+    });
+
+    it('names the day of the phase from which harvest opens (#3402)', async () => {
+      const opensLater = {
+        ...ownValues,
+        entries: [
+          {
+            ...vegetative,
+            allows_harvest: true,
+            species_override: { duration_days: null, allows_harvest: null, harvest_from_day: 14 },
+          },
+          harvest,
+        ],
+      };
+      renderForSpecies(opensLater);
+      const chip = within(await vegetativeRow()).getByTestId('harvest-chip-vegetative');
+      expect(chip.textContent).toBe('Ernte ab Tag 14 der Phase');
+      // A phase without a start inside it keeps the plain wording.
+      expect(screen.getByTestId('harvest-chip-harvest').textContent).toBe('Ernte erlaubt');
     });
 
     it('shows the named sequence when the species is bound to another one', async () => {

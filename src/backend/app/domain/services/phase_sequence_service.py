@@ -116,8 +116,9 @@ class PhaseSequenceService:
                 if not species_key:
                     continue
                 own = (species.get("entry_overrides") or {}).get(defn.name)
-                override, _ = effective_entry_values(template, False, PhaseEntryOverride(**own) if own else None)
-                duration = override if override is not None else default_days
+                override = PhaseEntryOverride(**own) if own else None
+                own_days = effective_entry_values(template, False, override).duration_days
+                duration = own_days if own_days is not None else default_days
                 existing = result.get(species_key)
                 if existing is None:
                     result[species_key] = {

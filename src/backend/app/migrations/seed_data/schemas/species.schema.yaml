@@ -88,6 +88,15 @@ properties:
                 minimum: 1
               allows_harvest:
                 type: boolean
+              harvest_from_day:
+                description: >-
+                  Days in the phase before harvest opens. Only on a phase that allows harvest, and below its duration.
+                type: integer
+                minimum: 1
+            not:
+              required: [harvest_from_day, allows_harvest]
+              properties:
+                allows_harvest: {const: false}
   premature_bolting_from_phases:
     type: object
     description: >-

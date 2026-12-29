@@ -26,7 +26,7 @@ import pytest
 from app.common.enums import CycleType, McpPermission, TenantRole
 from app.common.exceptions import NotFoundError, RunOwnedPlantError
 from app.domain.models.phase import PhaseHistory
-from app.domain.models.phase_sequence import PhaseSequence
+from app.domain.models.phase_sequence import PhaseEntryOverride, PhaseSequence
 from app.mcp_server.base import McpToolError
 from app.mcp_server.context import ToolContext
 from app.mcp_server.principal import McpPrincipal, McpTenantMembership
@@ -198,6 +198,20 @@ class TestGetSpeciesPhaseSequence:
         assert [e["sequence_order"] for e in entries] == [0, 1, 2, 3, 4]
         assert entries[-1]["is_terminal"] is True
         assert entries[-1]["allows_harvest"] is True
+        assert {e["harvest_from_day"] for e in entries} == {None}
+
+    @pytest.mark.asyncio
+    async def test_a_harvest_that_opens_inside_the_phase_states_its_day(self) -> None:
+        """#3402: ``allows_harvest`` alone would tell the agent to harvest from the phase's first day."""
+        service = _sequence_service()
+        full = service.get_full_sequence("21507465")
+        full["entries"][-1]["species_override"] = PhaseEntryOverride(harvest_from_day=14)
+        service.get_full_sequence.side_effect = None
+        service.get_full_sequence.return_value = full
+        ctx = _ctx(phase_sequence_service=service)
+        result = await GetSpeciesPhaseSequence().run(ctx, GetSpeciesPhaseSequence.Input(species_key="11507159"))
+
+        assert [e["harvest_from_day"] for e in result.data["sequence"]["entries"]] == [None, None, None, None, 14]
 
     @pytest.mark.asyncio
     async def test_it_derives_the_126_days_that_made_the_issue_legible(self) -> None:

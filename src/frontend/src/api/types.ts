@@ -4062,6 +4062,8 @@ export interface PhaseDefinitionUpdate {
 export interface PhaseEntryOverride {
   duration_days: number | null;
   allows_harvest: boolean | null;
+  /** Days in the phase before harvest opens; `null` = from its first day. */
+  harvest_from_day: number | null;
 }
 
 export interface PhaseSequenceEntry {

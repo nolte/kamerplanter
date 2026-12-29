@@ -2053,10 +2053,10 @@ GET /api/v1/species/{species_key}/phase-sequence
 Where the species deviates from the shared sequence in a phase, `override_duration_days`, `effective_duration_days` and `allows_harvest` of the entry already contain the species' value. The field `species_override` names the deviation; it is read-only and otherwise `null`:
 
 ```json
-{ "duration_days": 15, "allows_harvest": null }
+{ "duration_days": 49, "allows_harvest": null, "harvest_from_day": 14 }
 ```
 
-`null` in either field means: as in the shared sequence. `GET /api/v1/phase-sequences/{key}` still returns the shared values; `species_override` is always `null` there.
+`null` in `duration_days` or `allows_harvest` means: as in the shared sequence. `harvest_from_day` states the days in the phase after which harvest opens (the first day of the phase is day 0); `null` means: from the start of the phase. So `allows_harvest: true` alone does not mean that harvest is allowed today. `GET /api/v1/phase-sequences/{key}` still returns the shared values; `species_override` is always `null` there.
 
 ### List the Tenant's Active Plant Instances in a Phase Definition
 

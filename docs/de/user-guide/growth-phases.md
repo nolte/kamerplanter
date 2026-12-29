@@ -55,7 +55,7 @@ Jeder Ablauf legt pro Phase fest, ob sie **wiederkehrend** ist (mehrjährige Pfl
 
 ### Eigene Zeiten einer Art {#eigene-zeiten-einer-art}
 
-Mehrere Arten teilen sich einen Ablauf, brauchen aber nicht gleich lange. Radieschen sind nach vier Wochen fertig, Knollenfenchel erst nach zwölf. Für solche Arten bringt Kamerplanter eigene Phasendauern mit und legt bei der Zwiebel auch fest, wann geerntet werden darf. Fortschritt, nächster Phasentermin, automatischer Phasenwechsel und der Erntehinweis im Gartenplan richten sich danach.
+Mehrere Arten teilen sich einen Ablauf, brauchen aber nicht gleich lange. Radieschen sind nach vier Wochen fertig, Knollenfenchel erst nach zwölf. Für solche Arten bringt Kamerplanter eigene Phasendauern mit und legt bei einigen auch fest, ab wann geerntet werden darf. Fortschritt, nächster Phasentermin, automatischer Phasenwechsel und der Erntehinweis im Gartenplan richten sich danach.
 
 | Art | Ernte ab (Tage nach der Aussaat) | Erntefenster |
 |-----|----------------------------------|--------------|
@@ -63,14 +63,19 @@ Mehrere Arten teilen sich einen Ablauf, brauchen aber nicht gleich lange. Radies
 | Rucola | 28 | 30 Tage |
 | Spinat | 35 | 30 Tage |
 | Knollenfenchel | 84 | 21 Tage |
+| Kohlrabi | 49 | 35 Tage |
+| Rote Bete | 55 | 70 Tage |
+| Möhre | 70 | 55 Tage |
+| Kopfkohl | 105 | 42 Tage |
 | Zwiebel (aus Samen) | 120, wenn das Laub umknickt | während der Winterruhe |
+| Stangensellerie | 155 | 24 Tage |
+| Knollensellerie | 190 | 12 Tage |
 
-Stangensellerie, Knollensellerie, Kopfkohl und Kohlrabi haben ebenfalls eigene Phasendauern. Die Tage sind Mittelwerte; Sorte, Wetter und Jahreszeit verschieben sie. Du siehst die Zeiten einer Art auf ihrer Seite in den Stammdaten im Lebenszyklus-Abschnitt. Der Ablauf selbst zeigt weiter die gemeinsamen Werte. Die eigenen Zeiten lassen sich in der Oberfläche nicht ändern.
+Bei Kohlrabi, Rote Bete, Möhre, Kopfkohl und beiden Sellerie-Arten beginnt die Ernte mitten in der Phase **Vegetativ**. In der Phasenliste der Art steht dort zum Beispiel „Ernte ab Tag 14 der Phase“; der Erntehinweis im Gartenplan erscheint ab diesem Tag. Mit dem Wechsel in die Winterruhe endet er. Du kannst eine Rübe oder einen Kopf trotzdem länger im Beet lassen.
 
-Das **erwartete Erntedatum** auf der Pflanzendetailseite und die Phasenleiste im Kalender rechnen noch mit den älteren Wachstumsphasen der Art. Sie können deshalb einen anderen Termin nennen als der Gartenplan.
+Die Tage sind Mittelwerte; Sorte, Wetter und Jahreszeit verschieben sie. Du siehst die Zeiten einer Art auf ihrer Seite in den Stammdaten im Lebenszyklus-Abschnitt. Der Ablauf selbst zeigt weiter die gemeinsamen Werte. Die eigenen Zeiten lassen sich in der Oberfläche nicht ändern.
 
-!!! warning "Sechs Gemüse melden die Ernte zu früh"
-    Bei Möhre, Rote Bete, Stangensellerie, Knollensellerie, Kohlrabi und Kopfkohl erlaubt Kamerplanter die Ernte schon ab dem ersten Tag der Phase **Vegetativ**. Rübe, Knolle oder Kopf sind dann noch nicht ausgebildet. Verlass dich bei diesen Arten auf deine Beobachtung im Beet.
+Das **erwartete Erntedatum** auf der Pflanzendetailseite und die Phasenleiste im Kalender rechnen noch mit den älteren Wachstumsphasen der Art. Sie können deshalb einen anderen Termin nennen als der Gartenplan ([Issue #3433](https://github.com/nolte/kamerplanter/issues/3433)).
 
 <!-- Quelle: spec/analysis/agrobiology-harvest-windows-research-3402.md; src/backend/app/migrations/seed_data/species.yaml (phase_entry_overrides) -->
 

@@ -26,6 +26,8 @@ export interface PlantStateInputs {
     typical_days?: number | null;
     allows_harvest: boolean;
     is_terminal: boolean;
+    /** Absent on an older server. */
+    harvest_from_day?: number | null;
   } | null;
 }
 

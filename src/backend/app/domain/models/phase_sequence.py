@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.common.enums import CycleType, PhotoperiodType, StressTolerance
 
@@ -30,8 +30,17 @@ class PhaseEntryOverride(BaseModel):
 
     duration_days: int | None = Field(default=None, ge=1)
     allows_harvest: bool | None = None
+    #: Harvest is permitted once the plant has been in the phase for this many days, not from the phase's first day.
+    #: Needs an entry that permits harvest; ``None`` means from the first day.
+    harvest_from_day: int | None = Field(default=None, ge=1)
 
     model_config = {"extra": "forbid", "frozen": True}
+
+    @model_validator(mode="after")
+    def _a_start_needs_a_harvest(self) -> PhaseEntryOverride:
+        if self.harvest_from_day is not None and self.allows_harvest is False:
+            raise ValueError("harvest_from_day needs a phase that allows harvest")
+        return self
 
 
 class PhaseSequence(BaseModel):

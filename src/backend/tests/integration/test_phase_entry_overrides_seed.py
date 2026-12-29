@@ -121,7 +121,7 @@ def test_an_existing_installation_gets_them_on_the_next_start(db: Any) -> None:
     old = _state(db).phase_progress
     assert old is not None and old.typical_d == 30
 
-    assert run_seed_phase_entry_overrides() == {"updated": 9, "unchanged": 0, "skipped": 0}
+    assert run_seed_phase_entry_overrides() == {"updated": 11, "unchanged": 0, "skipped": 0}
 
     assert _edges(db) == before
     # The plant did not move; its progress and next phase date follow the new duration.
@@ -129,7 +129,7 @@ def test_an_existing_installation_gets_them_on_the_next_start(db: Any) -> None:
     new = _state(db).phase_progress
     assert new is not None
     assert (new.typical_d, new.fraction) == (15, 1.0)
-    assert run_seed_phase_entry_overrides() == {"updated": 0, "unchanged": 9, "skipped": 0}
+    assert run_seed_phase_entry_overrides() == {"updated": 0, "unchanged": 11, "skipped": 0}
 
 
 def test_an_administrators_binding_is_not_touched(db: Any) -> None:
@@ -147,7 +147,7 @@ def test_an_administrators_binding_is_not_touched(db: Any) -> None:
         )
         counts = run_seed_phase_entry_overrides()
         after = _edges(db)
-        assert counts == {"updated": 0, "unchanged": 8, "skipped": 1}
+        assert counts == {"updated": 0, "unchanged": 10, "skipped": 1}
         assert not after["Raphanus sativus"]["o"]  # bound elsewhere: the old overrides are gone, none are written
         assert not after["Eruca vesicaria"]["o"]
     finally:
@@ -181,6 +181,13 @@ def test_an_override_no_longer_stated_is_taken_back(db: Any) -> None:
         ("Allium cepa", "vegetative", 77, 78, False),
         ("Allium cepa", "dormancy", 0, 90, True),
         ("Apium graveolens var. rapaceum", "seedling", 15, 56, False),
+        ("Apium graveolens var. rapaceum", "vegetative", 112, 125, False),
+        ("Apium graveolens var. rapaceum", "vegetative", 113, 125, True),
+        ("Brassica oleracea var. gongylodes", "vegetative", 13, 49, False),
+        ("Brassica oleracea var. gongylodes", "vegetative", 14, 49, True),
+        ("Daucus carota", "vegetative", 34, 90, False),
+        ("Daucus carota", "vegetative", 35, 90, True),
+        ("Lactuca sativa", "ripening", 0, 30, True),  # no harvest_from_day: from the first day, as before
         ("Lactuca sativa", "vegetative", 5, 30, False),
         ("Pastinaca sativa", "dormancy", 0, 90, False),  # the onion's sequence, without the onion's override
     ],

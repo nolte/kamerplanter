@@ -6,7 +6,7 @@
 | Bezug | GitHub #3402; REQ-003 „Artabweichungen an der Bindung“; `species.yaml` → `phase_entry_overrides` |
 | Gegenstand | Tage je Phase und Beginn der Ernte für die dreizehn Arten aus F-35 (#3152), die Speisezwiebel eingeschlossen |
 | Methode | Erste Quelle ist der Steckbrief (`spec/knowledge/plants/`), dazu mindestens zwei voneinander unabhängige externe. Nur abgerufene und gelesene Seiten zählen. Weichen Quellen ab, steht der gewählte Mittelwert mit Begründung da. Ohne drei Quellen keine Änderung. |
-| Status | Umgesetzt, soweit eine Abweichung je Phase (`duration_days`, `allows_harvest`) es ausdrücken kann; Rest in §3 |
+| Status | Umgesetzt: Dauern, Ernteerlaubnis und Erntebeginn innerhalb der Phase (`harvest_from_day`, §3) |
 
 Tage zählen ab Aussaat. „Vorlage“ ist der bisherige Wert der gemeinsamen Sequenz. Schreibweise der Phasen:
 Keimung / Jungpflanze / vegetativ / Ernte.
@@ -20,33 +20,42 @@ Keimung / Jungpflanze / vegetativ / Ernte.
 | Spinat | 7–14 / 14–21 / 21–35 (Ernte) | [M1] 28–55 Tage ab Saat; [R2] junge Blätter ab einem Monat, ausgewachsen zwei Monate; [J2] junge Blätter 3–5 Wochen; [F] 60–70 gesamt | Tag 51 | 7 / 14 (Vorlage) / 14 / 30 (Vorlage) | **Tag 35** |
 | Knollenfenchel | 7–14 / 14–21 / 42–70 / 14–21 | [R3] drei bis vier Monate, Miniknollen ab sechs Wochen; [W2] Sorten 75–90 Tage; [U2] 60–90 Tage | Tag 51 | 10 / 18 / 56 / 21 | **Tag 84** |
 | Speisezwiebel | 7–14 / 21–42 / 28–56 / 28–56 / 14–21 (Einzug) | [U3] Bulben 100–120 Tage, Auflauf 2–3 Wochen; [M2] 85–120; [J3] Ernte, wenn die Hälfte des Laubs umknickt; [F] 150 | nie im ersten Jahr | 14 / 28 / 78, dann `dormancy` mit Ernte | **Tag 120** |
-| Stangensellerie | 14–21 / 28–42 + 28–42 / 56–84 / 42–63 / 14–28 | [J4] Anzucht 10–12 Wochen, Auflauf 2–3 Wochen; [J5] danach 80–84 Tage; [R4] Auspflanzen nach etwa zehn Wochen; [F] 125–180 gesamt | Tag 35, Ende 125 | 18 / 56 / 105 | §3 (Ende Tag 179) |
-| Knollensellerie | 14–28 / 42–56 / 60–90 / 60–90; gesamt 180–200 | [J4] wie oben; [R5] mindestens sechs Monate, Saat im März; [G1] Frühjahrssaat, Ernte ab Ende September; abweichend [H2] 110–120 Tage | Tag 35, Ende 125 | 21 / 56 / 125 | §3 (Ende Tag 202) |
-| Kopfkohl | 4–7 / 21–35 / 35–56 / 21–42 + Lagerung | [M3] Anzucht 4–6 Wochen, dann 60–90 Tage, Köpfe halten 2–4 Wochen im Beet; [U4] Anzucht 6–7 Wochen, Sorten 55–100 Tage; [J6] Anzucht 4–6 Wochen; [F] 165 gesamt | Tag 35, Ende 125 | 7 / 35 / 105 | §3 (Ende Tag 147) |
-| Kohlrabi | 5–10 / 14–21 / 30–60 | [R6] Baby-Knollen ab sechs, volle Größe nach etwa zwölf Wochen; [J7] Sorten 35–49, Lagersorten 80–84 Tage ab Direktsaat; [U5] Sorten 40–60 Tage, größere Knollen holzig | Tag 35, Ende 125 | 14 / 21 (Vorlage) / 49 | §3 (Ende Tag 84) |
+| Stangensellerie | 14–21 / 28–42 + 28–42 / 56–84 / 42–63 / 14–28 | [J4] Anzucht 10–12 Wochen, Auflauf 2–3 Wochen; [J5] danach 80–84 Tage; [R4] Auspflanzen nach etwa zehn Wochen; [F] 125–180 gesamt | Tag 35, Ende 125 | 18 / 56 / 105 | **Tag 155**, bis 179 (§3) |
+| Knollensellerie | 14–28 / 42–56 / 60–90 / 60–90; gesamt 180–200 | [J4] wie oben; [R5] mindestens sechs Monate, Saat im März; [G1] Frühjahrssaat, Ernte ab Ende September; abweichend [H2] 110–120 Tage | Tag 35, Ende 125 | 21 / 56 / 125 | **Tag 190**, bis 202 (§3) |
+| Kopfkohl | 4–7 / 21–35 / 35–56 / 21–42 + Lagerung | [M3] Anzucht 4–6 Wochen, dann 60–90 Tage, Köpfe halten 2–4 Wochen im Beet; [U4] Anzucht 6–7 Wochen, Sorten 55–100 Tage; [J6] Anzucht 4–6 Wochen; [F] 165 gesamt | Tag 35, Ende 125 | 7 / 35 / 105 | **Tag 105**, bis 147 (§3) |
+| Kohlrabi | 5–10 / 14–21 / 30–60 | [R6] Baby-Knollen ab sechs, volle Größe nach etwa zwölf Wochen; [J7] Sorten 35–49, Lagersorten 80–84 Tage ab Direktsaat; [U5] Sorten 40–60 Tage, größere Knollen holzig | Tag 35, Ende 125 | 14 / 21 (Vorlage) / 49 | **Tag 49**, bis 84 (§3) |
 
-## 2. Geprüft und unverändert
+## 2. Geprüft, Dauern unverändert
 
 | Art | Steckbrief | Externe Angaben | Vorlage | Entscheidung |
 |-----|------------|-----------------|---------|--------------|
 | Kopfsalat | Ernte ab Tag 40–76, Pflücksalat früher | [M4] 40–80 Tage; [I1] Pflücksalat 50–60, Buttersalat 60–70; [R7] Pflücksalat 4–6, Kopfsalat 10–14 Wochen; [F] 75–105 | Ernte ab Tag 51 | Tag 51 liegt in der Mitte; Pflück- und Kopfsalat sind eine Art, ein früherer Wert wäre für Köpfe falsch |
 | Koriander (Blatt) | Ernte ab Tag 21–35 | [W3] Blätter 45–80 Tage; [H3] 60–75, erste Blätter ab 15–20 cm Höhe; [R8] ab zehn Wochen; [I2] Sorte ‚Leisure‘ 28–40 | Ernte ab Tag 51 | Die Quellen streuen von 28 bis 70 Tagen; Tag 51 ist eine vertretbare Mitte. Der Steckbrief liegt früher (§4) |
-| Möhre | 10–21 / 14–21 / 50–80 / 14–42 | [U6] 70–100 Tage; [M5] 65–75; [R9] 12–16 Wochen; [J8] Erntefenster rund drei Wochen; [F] 100–150 | Ende Tag 125 | Das Ende passt; falsch ist nur der Erntebeginn (§3) |
-| Rote Bete | 10–14 / 14–21 / 35–60 / 14–30 | [U7] 60–80 Tage; [M6] 50–60; [R10] meist 50–60; [I3] rund 60; [F] 70–90 | Ende Tag 125 | Eine kürzere Phase schlösse die Ernte, obwohl die Rübe bis zum Frost im Beet bleiben kann; falsch ist nur der Erntebeginn (§3) |
+| Möhre | 10–21 / 14–21 / 50–80 / 14–42 | [U6] 70–100 Tage; [M5] 65–75; [R9] 12–16 Wochen; [J8] Erntefenster rund drei Wochen; [F] 100–150 | Ende Tag 125 | Das Ende passt; falsch war nur der Erntebeginn (§3) |
+| Rote Bete | 10–14 / 14–21 / 35–60 / 14–30 | [U7] 60–80 Tage; [M6] 50–60; [R10] meist 50–60; [I3] rund 60; [F] 70–90 | Ende Tag 125 | Eine kürzere Phase schlösse die Ernte, obwohl die Rübe bis zum Frost im Beet bleiben kann; falsch war nur der Erntebeginn (§3) |
 
-## 3. Offen: der Erntebeginn der sechs Zweijährigen
+## 3. Erntebeginn der sechs Zweijährigen
 
-In `biennial_first_year_harvest` ist `vegetative` die einzige Erntephase des ersten Jahres. Die Ernteerlaubnis gilt je
-Phase und kann deshalb nicht am Tag N der Phase beginnen. Die belegten Werte, auf die eine Lösung zielen müsste:
+In `biennial_first_year_harvest` ist `vegetative` die einzige Erntephase des ersten Jahres. Der Erntebeginn liegt mitten
+in dieser Phase und steht deshalb als `harvest_from_day` an der Bindung (Betreiberentscheidung 2026-12-29).
 
-| Art | Erntebeginn belegt | Erntereif gemeldet ab (nach dieser Änderung) |
-|-----|--------------------|-----------------------------------------------|
-| Kohlrabi | Tag 42–56 | Tag 35 |
-| Rote Bete | Tag 50–60 | Tag 35 |
-| Möhre | Tag 65–75 (Bundmöhre ab 60) | Tag 35 |
-| Kopfkohl | Tag 100–110 | Tag 42 |
-| Stangensellerie | Tag 150–160 | Tag 74 |
-| Knollensellerie | Tag 180–200 | Tag 77 |
+Gewählt ist die Mitte des belegten Bereichs für den Erntebeginn. Rechnung: `harvest_from_day` = gewählter Tag ab Aussaat
+− wirksame Dauer der Keimung − wirksame Dauer der Jungpflanze.
+
+| Art | Erntebeginn belegt | Mitte | Rechnung | `harvest_from_day` | Vegetative Phase | Erntefenster |
+|-----|--------------------|-------|----------|--------------------|------------------|--------------|
+| Kohlrabi | Tag 42–56 | 49 | 49 − 14 − 21 | 14 | 49 Tage | Tag 49–84 |
+| Rote Bete | Tag 50–60 | 55 | 55 − 14 − 21 | 20 | 90 Tage | Tag 55–125 |
+| Möhre | Tag 65–75 (Bundmöhre ab 60) | 70 | 70 − 14 − 21 | 35 | 90 Tage | Tag 70–125 |
+| Kopfkohl | Tag 100–110 | 105 | 105 − 7 − 35 | 63 | 105 Tage | Tag 105–147 |
+| Stangensellerie | Tag 150–160 | 155 | 155 − 18 − 56 | 81 | 105 Tage | Tag 155–179 |
+| Knollensellerie | Tag 180–200 | 190 | 190 − 21 − 56 | 113 | 125 Tage | Tag 190–202 |
+
+**Ende des Fensters:** Mit dem Ende von `vegetative` wechselt die Pflanze automatisch nach `dormancy`; der Erntehinweis
+endet. Für Kohlrabi passt das: Tag 42–56 ist die Spanne, in der die Ernte **beginnt**, nicht ihr Ende. Tag 84 entspricht
+der vollen Größe nach zwölf Wochen [R6] und den Lagersorten [J7]; größere Knollen verholzen [U5]. Bei Knollensellerie
+bleiben zwölf Tage, passend zur Erntephase des Steckbriefs (1–14 Tage). Wer Knollensellerie, Kopfkohl, Möhre oder Rote
+Bete länger im Beet lässt, bekommt danach keinen Erntehinweis mehr.
 
 `dormancy` als Erntephase — die Lösung für die Zwiebel — scheidet hier aus: Die Steckbriefe dieser sechs Arten nennen
 `dormancy_required: false`, und die Phase stellt Pflege und Gießabstand auf Winterruhe um. Für die Zwiebel nennt der

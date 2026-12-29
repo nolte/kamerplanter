@@ -228,7 +228,7 @@ Because the role applies per garden, the same key can write in your own garden a
 | `list_overwintering_profiles` | Overwintering profiles: protection method, storage conditions, timing |
 | `list_starter_kits` | Starter kits for getting going |
 | `list_phase_definitions` | Growth-phase definitions behind the lifecycle logic — the individual building blocks, not the sequences |
-| `get_species_phase_sequence` | The phase sequence a species actually runs on: cycle type, whether it repeats, whether a rest period is required — plus the ordered phases with their effective duration and the "terminal" and "harvest allowed" flags |
+| `get_species_phase_sequence` | The phase sequence a species actually runs on: cycle type, whether it repeats, whether a rest period is required — plus the ordered phases with their effective duration, the "terminal" and "harvest allowed" flags and the day of the phase from which harvest is allowed |
 | `list_phase_sequences` | The catalogue of all phase sequences — so you can not only establish that an assignment is wrong but name the right one |
 | `list_species_by_phase_sequence` | The reverse lookup: every species bound to one sequence. A houseplant sitting in the same bucket as Brussels sprouts and leeks is not a one-off, it is a template collision |
 | `get_species_lifecycle` | A species' lifecycle: annual or perennial, whether it dies after flowering (monocarpic) or flowers again (polycarpic), life expectancy, dormancy requirement |

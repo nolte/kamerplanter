@@ -2053,10 +2053,10 @@ GET /api/v1/species/{species_key}/phase-sequence
 Weicht die Art in einer Phase vom gemeinsamen Ablauf ab, enthalten `override_duration_days`, `effective_duration_days` und `allows_harvest` des Eintrags schon den Wert der Art. Das Feld `species_override` nennt die Abweichung; es ist nur lesbar und sonst `null`:
 
 ```json
-{ "duration_days": 15, "allows_harvest": null }
+{ "duration_days": 49, "allows_harvest": null, "harvest_from_day": 14 }
 ```
 
-`null` in einem der beiden Felder heißt: wie im gemeinsamen Ablauf. `GET /api/v1/phase-sequences/{key}` liefert weiter die gemeinsamen Werte, dort ist `species_override` immer `null`.
+`null` in `duration_days` oder `allows_harvest` heißt: wie im gemeinsamen Ablauf. `harvest_from_day` nennt die Tage in der Phase, nach denen die Ernte öffnet (der erste Tag der Phase ist Tag 0); `null` heißt: ab Phasenbeginn. `allows_harvest: true` allein bedeutet also nicht, dass heute geerntet werden darf. `GET /api/v1/phase-sequences/{key}` liefert weiter die gemeinsamen Werte, dort ist `species_override` immer `null`.
 
 ### Aktive Pflanzinstanzen des Mandanten in einer Phasendefinition auflisten
 

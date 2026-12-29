@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from pydantic import ValidationError as PydanticValidationError
 
@@ -9,6 +11,7 @@ from app.common.exceptions import ValidationError
 from app.domain.engines.phase_entry_overrides import (
     effective_entry_values,
     entries_of_species,
+    harvest_opens_on,
     validate_entry_overrides,
 )
 from app.domain.models.phase_sequence import PhaseEntryOverride, PhaseSequence, PhaseSequenceEntry
@@ -27,14 +30,17 @@ def _bound(repo: SeededSequenceRepo, name: str, overrides: dict[str, PhaseEntryO
 @pytest.mark.parametrize(
     ("override", "expected"),
     [
-        (None, (30, True)),
-        (PhaseEntryOverride(), (30, True)),
-        (PhaseEntryOverride(duration_days=7), (7, True)),
-        (PhaseEntryOverride(allows_harvest=False), (30, False)),
-        (PhaseEntryOverride(duration_days=7, allows_harvest=False), (7, False)),
+        (None, (30, True, None)),
+        (PhaseEntryOverride(), (30, True, None)),
+        (PhaseEntryOverride(duration_days=7), (7, True, None)),
+        (PhaseEntryOverride(allows_harvest=False), (30, False, None)),
+        (PhaseEntryOverride(duration_days=7, allows_harvest=False), (7, False, None)),
+        (PhaseEntryOverride(harvest_from_day=14), (30, True, 14)),
     ],
 )
-def test_a_value_left_open_is_the_templates(override: PhaseEntryOverride | None, expected: tuple[int, bool]) -> None:
+def test_a_value_left_open_is_the_templates(
+    override: PhaseEntryOverride | None, expected: tuple[int, bool, int | None]
+) -> None:
     assert effective_entry_values(30, True, override) == expected
 
 
@@ -69,6 +75,36 @@ def test_no_harvest_off_the_linear_path() -> None:
     validate_entry_overrides({"bolting": PhaseEntryOverride(duration_days=5)}, phases)
     with pytest.raises(ValidationError, match="bolting"):
         validate_entry_overrides({"bolting": PhaseEntryOverride(allows_harvest=True)}, phases)
+
+
+def test_a_harvest_start_is_void_once_the_template_permits_no_harvest() -> None:
+    assert effective_entry_values(30, False, PhaseEntryOverride(harvest_from_day=14)) == (30, False, None)
+
+
+@pytest.mark.parametrize(
+    ("allows", "from_day", "opens"),
+    [(True, None, date(2026, 5, 1)), (True, 14, date(2026, 5, 15)), (False, 14, None), (False, None, None)],
+)
+def test_the_day_harvest_opens(allows: bool, from_day: int | None, opens: date | None) -> None:
+    assert harvest_opens_on(date(2026, 5, 1), allows, from_day) == opens
+
+
+def test_a_harvest_start_needs_a_phase_with_harvest() -> None:
+    start = {"vegetative": PhaseEntryOverride(harvest_from_day=14)}
+    validate_entry_overrides(start, [("vegetative", PhaseSequenceEntry(allows_harvest=True))])
+    with pytest.raises(ValidationError, match="harvest_from_day"):
+        validate_entry_overrides(start, [("vegetative", PhaseSequenceEntry())])
+    # The override may grant the harvest itself.
+    granted = {"vegetative": PhaseEntryOverride(allows_harvest=True, harvest_from_day=14)}
+    validate_entry_overrides(granted, [("vegetative", PhaseSequenceEntry())])
+    with pytest.raises(PydanticValidationError):
+        PhaseEntryOverride(allows_harvest=False, harvest_from_day=14)
+
+
+@pytest.mark.parametrize("days", [0, -1])
+def test_a_harvest_start_is_positive(days: int) -> None:
+    with pytest.raises(PydanticValidationError):
+        PhaseEntryOverride(harvest_from_day=days)
 
 
 @pytest.mark.parametrize("days", [0, -1])

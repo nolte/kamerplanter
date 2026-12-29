@@ -556,7 +556,7 @@ class ArangoPlantStateRepository(IPlantStateRepository):
         batches, harvested = harvests.get(plant_key, (0, None))
         phase_started = _date(row["phase_started_at"])
         override = row["phase_override"]
-        typical_days, allows_harvest = effective_entry_values(
+        effective = effective_entry_values(
             row["phase_typical_days"],
             bool(row["phase_allows_harvest"]),
             PhaseEntryOverride(**override) if override else None,
@@ -575,8 +575,9 @@ class ArangoPlantStateRepository(IPlantStateRepository):
             phase_key=row["phase_key"],
             phase_name=row["phase_name"],
             phase_started_on=phase_started,
-            phase_typical_days=typical_days,
-            phase_allows_harvest=allows_harvest,
+            phase_typical_days=effective.duration_days,
+            phase_allows_harvest=effective.allows_harvest,
+            phase_harvest_from_day=effective.harvest_from_day,
             phase_is_terminal=bool(row["phase_is_terminal"]),
             open_tasks=open_tasks,
             next_task=next_task,

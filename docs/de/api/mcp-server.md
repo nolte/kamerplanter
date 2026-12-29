@@ -228,7 +228,7 @@ Weil die Rolle je Garten gilt, kann derselbe Key in deinem eigenen Garten schrei
 | `list_overwintering_profiles` | Überwinterungsprofile: Schutzmethode, Lagerbedingungen, Zeitpunkte |
 | `list_starter_kits` | Starter-Kits für den Einstieg |
 | `list_phase_definitions` | Wachstumsphasen-Definitionen der Lebenszyklus-Logik — die einzelnen Bausteine, nicht die Abfolgen |
-| `get_species_phase_sequence` | Die Phasen-Abfolge, auf der eine Art tatsächlich läuft: Zyklustyp, ob sie sich wiederholt, ob eine Ruhephase nötig ist — dazu die geordneten Phasen mit ihrer effektiven Dauer und den Kennzeichen „Endphase" und „Ernte erlaubt" |
+| `get_species_phase_sequence` | Die Phasen-Abfolge, auf der eine Art tatsächlich läuft: Zyklustyp, ob sie sich wiederholt, ob eine Ruhephase nötig ist — dazu die geordneten Phasen mit ihrer effektiven Dauer, den Kennzeichen „Endphase" und „Ernte erlaubt" und dem Tag der Phase, ab dem geerntet werden darf |
 | `list_phase_sequences` | Der Katalog aller Phasen-Abfolgen — damit sich nicht nur feststellen lässt, dass eine Zuordnung falsch ist, sondern auch die richtige benennen |
 | `list_species_by_phase_sequence` | Die Umkehrung: alle Arten, die an einer Abfolge hängen. Sitzt eine Zimmerpflanze in derselben Gruppe wie Rosenkohl und Porree, ist das kein Einzelfall, sondern eine Vorlagen-Kollision |
 | `get_species_lifecycle` | Der Lebenszyklus einer Art: ein- oder mehrjährig, ob sie nach der Blüte stirbt (monokarp) oder wieder blüht (polykarp), Lebenserwartung, Ruhebedarf |
