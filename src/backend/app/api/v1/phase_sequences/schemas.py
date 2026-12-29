@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from app.common.enums import CycleType, PhotoperiodType, StressTolerance
+from app.domain.models.phase_sequence import PhaseEntryOverride
 
 # ── PhaseDefinition schemas ──
 
@@ -132,6 +133,9 @@ class PhaseSequenceEntryResponse(BaseModel):
     is_recurring: bool = False
     #: Outside the linear path (REQ-003 E6, premature bolting): reached by a manual change only. Read-only here.
     is_off_path: bool = False
+    #: What the species does differently in this phase (#3402), already contained in the duration and harvest fields.
+    #: Read-only; set only where the entries are served for a species.
+    species_override: PhaseEntryOverride | None = None
     phase_definition: PhaseDefinitionResponse | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None

@@ -4058,6 +4058,12 @@ export interface PhaseDefinitionUpdate {
   tags?: string[];
 }
 
+/** What a species does differently in one phase of its shared sequence (#3402); `null` = as the sequence says. */
+export interface PhaseEntryOverride {
+  duration_days: number | null;
+  allows_harvest: boolean | null;
+}
+
 export interface PhaseSequenceEntry {
   key: string;
   phase_sequence_key: string;
@@ -4070,6 +4076,8 @@ export interface PhaseSequenceEntry {
   is_recurring: boolean;
   /** Off the linear path (premature bolting, REQ-003 E6): only a manual change leads here, none leads on. */
   is_off_path?: boolean;
+  /** Read-only, only on the entries of a species; duration and harvest above already contain it. */
+  species_override?: PhaseEntryOverride | null;
   phase_definition: PhaseDefinition | null;
   created_at: string | null;
   updated_at: string | null;

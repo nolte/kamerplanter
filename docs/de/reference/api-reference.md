@@ -2037,10 +2037,26 @@ Erfordert ein gültiges JWT-Token, keine gesonderte Rollen-Einschränkung.
 | `scientific_name` | string | Wissenschaftlicher (binomialer) Name |
 | `common_names` | Liste[string] | Gebräuchliche Namen |
 | `common_names_i18n` | Objekt | Gebräuchliche Namen je Sprachcode, siehe [Arten: Sprachgetaggte Volksnamen](#arten-sprachgetaggte-volksnamen-common_names_i18n) |
-| `typical_duration_days` | integer | Typische Dauer dieser Phase für die Art — die art-spezifische Überschreibung (`override_duration_days`) aus dem Phasenablauf-Eintrag, falls für diese Art gesetzt, sonst der Standardwert der Phasendefinition |
+| `typical_duration_days` | integer | Typische Dauer dieser Phase für die Art — die eigene Dauer der Art, falls hinterlegt (siehe [Phasenablauf einer Art](#phasenablauf-einer-art)), sonst `override_duration_days` aus dem Phasenablauf-Eintrag, sonst der Standardwert der Phasendefinition |
 | `illustration` | string | Illustrations-Pfad der Phasendefinition selbst (noch keine art-spezifische Illustration) |
 
 Ist eine Art über mehrere Phasenabläufe mit derselben Phasendefinition verknüpft, erscheint sie nur einmal (dedupliziert nach Art-Schlüssel); eine gesetzte art-spezifische Überschreibung hat dabei Vorrang vor dem Standardwert der Definition.
+
+### Phasenablauf einer Art {#phasenablauf-einer-art}
+
+Liefert den Phasenablauf, an den die Art gebunden ist, mit den Werten **dieser Art**. `null`, wenn die Art keinen hat.
+
+```
+GET /api/v1/species/{species_key}/phase-sequence
+```
+
+Weicht die Art in einer Phase vom gemeinsamen Ablauf ab, enthalten `override_duration_days`, `effective_duration_days` und `allows_harvest` des Eintrags schon den Wert der Art. Das Feld `species_override` nennt die Abweichung; es ist nur lesbar und sonst `null`:
+
+```json
+{ "duration_days": 15, "allows_harvest": null }
+```
+
+`null` in einem der beiden Felder heißt: wie im gemeinsamen Ablauf. `GET /api/v1/phase-sequences/{key}` liefert weiter die gemeinsamen Werte, dort ist `species_override` immer `null`.
 
 ### Aktive Pflanzinstanzen des Mandanten in einer Phasendefinition auflisten
 

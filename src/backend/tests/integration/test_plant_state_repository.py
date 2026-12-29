@@ -50,6 +50,7 @@ def _database():
         for name in _DOCUMENTS:
             database.create_collection(name)
         database.create_collection(col.RUN_CONTAINS, edge=True)
+        database.create_collection(col.HAS_PHASE_SEQUENCE, edge=True)
         # The species join reads the #1092 grants (a stored species key is no read grant, #2082).
         database.create_collection(col.TENANT_HAS_ACCESS, edge=True)
         yield database
@@ -60,7 +61,7 @@ def _database():
 
 @pytest.fixture
 def db(_database):
-    for name in (*_DOCUMENTS, col.RUN_CONTAINS):
+    for name in (*_DOCUMENTS, col.RUN_CONTAINS, col.HAS_PHASE_SEQUENCE):
         _database.collection(name).truncate()
     return _database
 

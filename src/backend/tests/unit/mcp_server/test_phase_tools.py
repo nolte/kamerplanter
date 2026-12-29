@@ -125,7 +125,7 @@ _EVERGREEN = PhaseSequence(
 def _sequence_service(*, bound: PhaseSequence | None = _INDOOR_DEFAULT) -> MagicMock:
     by_key = {"21507465": (_INDOOR_DEFAULT, _INDOOR_DEFAULT_ROWS), "19013377": (_EVERGREEN, _EVERGREEN_ROWS)}
 
-    def _full(key: str) -> dict:
+    def _full(key: str, *, species_key: str | None = None) -> dict:
         sequence, rows = by_key[key]
         return {**sequence.model_dump(), "entries": _entries(rows, key)}
 
@@ -168,9 +168,12 @@ def _plant_service(plant: _Plant | None = None) -> MagicMock:
 class TestGetSpeciesPhaseSequence:
     @pytest.mark.asyncio
     async def test_it_returns_the_two_fields_that_separate_a_tree_from_a_vegetable(self) -> None:
-        ctx = _ctx(phase_sequence_service=_sequence_service())
+        service = _sequence_service()
+        ctx = _ctx(phase_sequence_service=service)
         result = await GetSpeciesPhaseSequence().run(ctx, GetSpeciesPhaseSequence.Input(species_key="11507159"))
 
+        # The entries are asked for with the species: its own durations and harvest permission (#3402).
+        service.get_full_sequence.assert_called_once_with("21507465", species_key="11507159")
         sequence = result.data["sequence"]
         assert sequence["cycle_type"] == "annual"
         assert sequence["is_repeating"] is False

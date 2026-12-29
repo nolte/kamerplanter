@@ -53,6 +53,27 @@ A **phase sequence** is an ordered chain of phase types that makes sense for a p
 
 For every phase, a sequence defines whether it is **recurring** (perennial plants go through the cycle again), whether it is a **terminal phase** (the sequence ends there), and whether **harvest is allowed** during it. Which sequence a plant species uses is part of the species' lifecycle configuration in the master data.
 
+### A Species' Own Times {#eigene-zeiten-einer-art}
+
+Several species share one sequence but do not need the same time. Radishes are ready after four weeks, Florence fennel only after twelve. For such species Kamerplanter ships their own phase durations and, for the onion, also states when harvest is allowed. Progress, next phase date, automatic phase change and the harvest hint in the garden plan follow them.
+
+| Species | Harvest from (days after sowing) | Harvest window |
+|---------|----------------------------------|----------------|
+| Radish | 28 | 7 days, after that they turn pithy |
+| Rocket | 28 | 30 days |
+| Spinach | 35 | 30 days |
+| Florence fennel | 84 | 21 days |
+| Onion (from seed) | 120, when the leaves fall over | during dormancy |
+
+Celery, celeriac, cabbage and kohlrabi have their own phase durations as well. The days are averages; variety, weather and season shift them. You find the times of a species on its master data page in the lifecycle section. The sequence itself still shows the shared values. A species' own times cannot be changed in the interface.
+
+The **expected harvest date** on the plant detail page and the phase bar in the calendar still use the species' older growth phases. They can therefore name a different date than the garden plan.
+
+!!! warning "Six vegetables report harvest too early"
+    For carrot, beetroot, celery, celeriac, kohlrabi and cabbage Kamerplanter allows harvest from the first day of the **Vegetative** phase. Root, bulb or head have not formed by then. For these species, rely on what you see in the bed.
+
+<!-- Source: spec/analysis/agrobiology-harvest-windows-research-3402.md; src/backend/app/migrations/seed_data/species.yaml (phase_entry_overrides) -->
+
 <!-- diagram-source: derived from phase_sequences.yaml — indoor_default and perennial_standard sequence patterns -->
 ```mermaid
 stateDiagram-v2

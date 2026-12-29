@@ -246,6 +246,46 @@ describe('GrowthPhaseListSection', () => {
     ).toBeTruthy();
   });
 
+  describe('with a species', () => {
+    const [vegetative, harvest] = managedSequence.entries;
+    const ownValues = {
+      ...managedSequence,
+      entries: [
+        {
+          ...vegetative,
+          override_duration_days: 15,
+          effective_duration_days: 15,
+          species_override: { duration_days: 15, allows_harvest: null },
+        },
+        harvest,
+      ],
+    };
+
+    const renderForSpecies = (bound: unknown) => {
+      server.use(
+        http.get('/api/v1/species/sp-1/phase-sequence', () => HttpResponse.json(bound as object)),
+        http.get('/api/v1/phase-sequences/seq-1', () => HttpResponse.json(managedSequence)),
+      );
+      renderAsAdmin(
+        <GrowthPhaseListSection lifecycleKey="lc-sp-1" phaseSequenceKey="seq-1" speciesKey="sp-1" />,
+      );
+    };
+    const vegetativeRow = async () =>
+      (await screen.findByText('Wachstum')).closest<HTMLElement>('[data-testid="data-table-row"]')!;
+
+    it('shows the own duration of the species, not the shared one (#3402)', async () => {
+      renderForSpecies(ownValues);
+      const row = await vegetativeRow();
+      expect(within(row).getByText(/^15d/)).toBeTruthy();
+      expect(within(row).queryByText(/^10d/)).toBeNull();
+    });
+
+    it('shows the named sequence when the species is bound to another one', async () => {
+      renderForSpecies({ ...ownValues, key: 'seq-2' });
+      expect(within(await vegetativeRow()).getByText(/^10d/)).toBeTruthy();
+    });
+  });
+
   it('handles a failed load without crashing', async () => {
     server.use(
       http.get('/api/v1/growth-phases', () =>

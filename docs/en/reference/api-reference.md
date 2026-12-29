@@ -2037,10 +2037,26 @@ Requires a valid JWT token; no separate role restriction.
 | `scientific_name` | string | Scientific (binomial) name |
 | `common_names` | list[string] | Common names |
 | `common_names_i18n` | object | Common names per language code, see [Species: Language-Tagged Common Names](#species-language-tagged-common-names-common_names_i18n) |
-| `typical_duration_days` | integer | This phase's typical duration for the species — the species-specific override (`override_duration_days`) from the phase-sequence entry when set, otherwise the phase definition's default |
+| `typical_duration_days` | integer | This phase's typical duration for the species — the species' own duration where one is stated (see [Phase Sequence of a Species](#phasenablauf-einer-art)), otherwise `override_duration_days` from the phase-sequence entry, otherwise the phase definition's default |
 | `illustration` | string | The phase definition's own illustration path (no per-species illustration yet) |
 
 If a species is linked to the same phase definition through more than one phase sequence, it appears only once (de-duplicated by species key); a species-specific override, where set, takes precedence over the definition's default.
+
+### Phase Sequence of a Species {#phasenablauf-einer-art}
+
+Returns the phase sequence the species is bound to, with the values of **this species**. `null` if the species has none.
+
+```
+GET /api/v1/species/{species_key}/phase-sequence
+```
+
+Where the species deviates from the shared sequence in a phase, `override_duration_days`, `effective_duration_days` and `allows_harvest` of the entry already contain the species' value. The field `species_override` names the deviation; it is read-only and otherwise `null`:
+
+```json
+{ "duration_days": 15, "allows_harvest": null }
+```
+
+`null` in either field means: as in the shared sequence. `GET /api/v1/phase-sequences/{key}` still returns the shared values; `species_override` is always `null` there.
 
 ### List the Tenant's Active Plant Instances in a Phase Definition
 

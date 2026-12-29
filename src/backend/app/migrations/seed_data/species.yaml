@@ -2924,6 +2924,67 @@ phase_sequence_bindings:
   Lactuca sativa: annual_harvest
   Raphanus sativus: annual_harvest
 
+# Phases in which a species deviates from its shared sequence (REQ-003 "Artabweichungen an der Bindung", #3402):
+# phase name -> days in the phase and/or whether it allows harvest; what is not stated is the sequence's value. Values
+# and sources: spec/analysis/agrobiology-harvest-windows-research-3402.md. Written onto the species' binding by the
+# seed_phase_entry_overrides pass on every start, for a catalogue species still bound to the named sequence.
+phase_entry_overrides:
+  # The first four: harvest starts on the researched day (sum of the days before ripening).
+  Raphanus sativus:  # day 28, seven days until the root turns pithy
+    sequence: annual_harvest
+    entries:
+      germination: {duration_days: 5}
+      seedling: {duration_days: 8}
+      vegetative: {duration_days: 15}
+      ripening: {duration_days: 7}
+  Eruca vesicaria:  # day 28
+    sequence: annual_harvest
+    entries:
+      germination: {duration_days: 5}
+      seedling: {duration_days: 9}
+      vegetative: {duration_days: 14}
+  Spinacia oleracea:  # day 35
+    sequence: annual_harvest
+    entries:
+      vegetative: {duration_days: 14}
+  Foeniculum vulgare:  # day 84
+    sequence: annual_harvest
+    entries:
+      germination: {duration_days: 10}
+      seedling: {duration_days: 18}
+      vegetative: {duration_days: 56}
+      ripening: {duration_days: 21}
+  Allium cepa:  # day 120: the leaves fall over and the bulb goes into its true rest, which is when it is lifted
+    sequence: biennial_vernalization
+    entries:
+      germination: {duration_days: 14}
+      seedling: {duration_days: 28}
+      vegetative: {duration_days: 78}
+      dormancy: {allows_harvest: true}
+  # Durations only: harvest begins inside vegetative, which a permission per phase cannot say (open in REQ-003).
+  Apium graveolens:
+    sequence: biennial_first_year_harvest
+    entries:
+      germination: {duration_days: 18}
+      seedling: {duration_days: 56}
+      vegetative: {duration_days: 105}
+  Apium graveolens var. rapaceum:
+    sequence: biennial_first_year_harvest
+    entries:
+      germination: {duration_days: 21}
+      seedling: {duration_days: 56}
+      vegetative: {duration_days: 125}
+  Brassica oleracea var. capitata:
+    sequence: biennial_first_year_harvest
+    entries:
+      germination: {duration_days: 7}
+      seedling: {duration_days: 35}
+      vegetative: {duration_days: 105}
+  Brassica oleracea var. gongylodes:
+    sequence: biennial_first_year_harvest
+    entries:
+      vegetative: {duration_days: 49}
+
 # Phases premature bolting can start from (REQ-003 E6, F-35 acceptance-3), as phase names of the species' sequence.
 # The Steckbrief section "Vorzeitiges Schossen" leads. Exactly these thirteen species; no trigger and no threshold.
 # Applied to Species.premature_bolting_from_phases by the seed_premature_bolting pass, for species of any seed file.

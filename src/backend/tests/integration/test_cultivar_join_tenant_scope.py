@@ -65,6 +65,7 @@ _DOCUMENTS = (
 _EDGES = (
     col.TENANT_HAS_ACCESS,
     col.RUN_CONTAINS,
+    col.HAS_PHASE_SEQUENCE,
     col.RUN_PLANNED_AT,
     col.HAS_LIFECYCLE,
     col.CONSISTS_OF,

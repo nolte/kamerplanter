@@ -1,0 +1,223 @@
+"""#3402: the seeded deviations of the vegetables, through the seed pass and the services that read them."""
+
+from __future__ import annotations
+
+import copy
+from typing import Any
+from unittest.mock import MagicMock
+
+import jsonschema
+import pytest
+
+from app.domain.engines.phase_entry_overrides import validate_entry_overrides
+from app.domain.models.phase_sequence import PhaseEntryOverride, PhaseSequence, linear_path
+from app.domain.models.species import Species
+from app.domain.services.phase_sequence_service import PhaseSequenceService
+from app.domain.services.phase_service import PhaseService
+from app.domain.services.planting_run_service import PlantingRunService
+from app.migrations import seed_phase_entry_overrides as seed
+from app.migrations.yaml_loader import load_yaml
+from tests.support.premature_bolting import SeededSequenceRepo, seeded_sequences
+from tests.unit.migrations.test_steckbrief_seed_phase_sequence import THIRTEEN, _seed_bindings
+
+_BLOCK: dict[str, Any] = load_yaml("species.yaml")["phase_entry_overrides"]
+_OVERRIDES = seed._load_overrides()
+
+#: Day after sowing on which the first harvest phase opens, and the day it closes (research record, §1).
+HARVEST = {
+    "Raphanus sativus": (28, 35),
+    "Eruca vesicaria": (28, 58),
+    "Spinacia oleracea": (35, 65),
+    "Foeniculum vulgare": (84, 105),
+    "Allium cepa": (120, 210),
+}
+#: Unchanged: the shared template (§2 of the record).
+TEMPLATE = {"Lactuca sativa", "Coriandrum sativum", "Daucus carota", "Beta vulgaris subsp. vulgaris"}
+
+
+class _Repo(SeededSequenceRepo):
+    """The seeded sequences with every species bound as the seed binds it; the key of a species is its name."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.__dict__.update(seeded_sequences().__dict__)
+        self.bound = dict(_seed_bindings())
+        self.overrides: dict[str, dict[str, PhaseEntryOverride]] = {}
+
+    def get_sequence_by_species(self, species_key: str) -> PhaseSequence | None:
+        sequence = super().get_sequence_by_species(species_key)
+        if sequence is None:
+            return None
+        return sequence.model_copy(update={"entry_overrides": self.overrides.get(species_key, {})})
+
+    def set_entry_overrides(self, species_key: str, seq_key: str, overrides: dict[str, PhaseEntryOverride]) -> bool:
+        assert self.by_name(self.bound[species_key]).key == seq_key
+        changed = self.overrides.get(species_key, {}) != overrides
+        self.overrides[species_key] = dict(overrides)
+        return changed
+
+
+class _SpeciesRepo:
+    def get_global_by_scientific_name(self, name: str) -> Species | None:
+        return Species(_key=name, scientific_name=name)
+
+
+@pytest.fixture
+def repo(monkeypatch: pytest.MonkeyPatch) -> _Repo:
+    repo = _Repo()
+    monkeypatch.setattr(seed, "get_species_repo", _SpeciesRepo)
+    monkeypatch.setattr(seed, "get_phase_sequence_repo", lambda: repo)
+    return repo
+
+
+def _timeline(repo: _Repo, species: str) -> list[tuple[int, int, bool]]:
+    """``(first day, last day + 1, harvest)`` of each phase, walked along the automatic advance."""
+    service = PhaseService(MagicMock(), MagicMock(), phase_seq_repo=repo)  # type: ignore[arg-type]
+    phases = {p["key"]: p for p in service._resolve_phases_for_species(species)[0]}
+    key: str | None = next(p["key"] for p in phases.values() if p["sequence_order"] == 0)
+    day, spans = 0, []
+    while key is not None:
+        target = service.resolve_sequence_auto_target(species, key)
+        days = target.duration_days if target else phases[key]["typical_duration_days"]
+        assert days == phases[key]["typical_duration_days"]
+        spans.append((day, day + days, phases[key]["allows_harvest"]))
+        day += days
+        key = target.target_phase_key if target else None
+    return spans
+
+
+def _ready(spans: list[tuple[int, int, bool]], day: int) -> bool:
+    return any(start <= day < end and harvest for start, end, harvest in spans)
+
+
+# -- every override fits its sequence ---------------------------------------------
+
+
+@pytest.mark.parametrize("name", sorted(_OVERRIDES))
+def test_every_override_names_an_entry_of_the_bound_sequence(name: str) -> None:
+    sequence_name, overrides = _OVERRIDES[name]
+    assert name in THIRTEEN
+    assert _seed_bindings()[name] == sequence_name
+    repo = _Repo()
+    entries = repo.get_entries_for_sequence(repo.by_name(sequence_name).key or "")
+    named = [(repo.definitions[e.phase_definition_key].name, e) for e in entries]
+    validate_entry_overrides(overrides, named)
+    for phase, entry in named:
+        if (override := overrides.get(phase)) is None:
+            continue
+        # An override that repeats the template is noise that later hides a change of the template.
+        definition_days = repo.definitions[entry.phase_definition_key].typical_duration_days
+        assert override.duration_days != (entry.override_duration_days or definition_days), phase
+        assert override.allows_harvest is None or override.allows_harvest != entry.allows_harvest, phase
+
+
+def test_the_thirteen_are_all_decided() -> None:
+    assert set(_OVERRIDES) | TEMPLATE == THIRTEEN
+    assert not set(_OVERRIDES) & TEMPLATE
+
+
+# -- what a grower gets -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", sorted(HARVEST))
+def test_harvest_opens_and_closes_on_the_researched_day(repo: _Repo, name: str) -> None:
+    seed.run_seed_phase_entry_overrides()
+    spans = _timeline(repo, name)
+    opens, closes = HARVEST[name]
+    assert not any(_ready(spans, day) for day in range(opens))
+    assert all(_ready(spans, day) for day in range(opens, closes))
+    assert not _ready(spans, closes)
+
+
+@pytest.mark.parametrize(
+    ("name", "opens", "closes"),
+    [
+        ("Apium graveolens", 74, 179),
+        ("Apium graveolens var. rapaceum", 77, 202),
+        ("Brassica oleracea var. capitata", 42, 147),
+        ("Brassica oleracea var. gongylodes", 35, 84),
+    ],
+)
+def test_the_biennials_get_their_durations(repo: _Repo, name: str, opens: int, closes: int) -> None:
+    """``opens`` is still too early (open point in REQ-003): a permission per phase cannot begin inside the phase."""
+    seed.run_seed_phase_entry_overrides()
+    first = next(span for span in _timeline(repo, name) if span[2])
+    assert first == (opens, closes, True)
+
+
+def test_celeriac_is_not_ready_on_day_36(repo: _Repo) -> None:
+    assert _ready(_timeline(repo, "Apium graveolens var. rapaceum"), 36)  # the shared template says so
+    seed.run_seed_phase_entry_overrides()
+    assert not _ready(_timeline(repo, "Apium graveolens var. rapaceum"), 36)
+
+
+@pytest.mark.parametrize("name", sorted(TEMPLATE))
+def test_a_species_without_overrides_is_as_before(repo: _Repo, name: str) -> None:
+    before = _timeline(repo, name)
+    seed.run_seed_phase_entry_overrides()
+    assert _timeline(repo, name) == before
+
+
+def test_every_reader_shows_the_same_durations(repo: _Repo) -> None:
+    seed.run_seed_phase_entry_overrides()
+    runs = PlantingRunService.__new__(PlantingRunService)
+    runs._phase_seq_repo = repo  # type: ignore[assignment]
+    catalogue = PhaseSequenceService(repo)  # type: ignore[arg-type]
+    for name in _OVERRIDES:
+        spans = _timeline(repo, name)
+        expected = [end - start for start, end, _ in spans]
+        assert [p["typical_duration_days"] for p in runs._resolve_growth_phases_for_timeline(name)[0]] == expected
+        key = repo.by_name(repo.bound[name]).key or ""
+        served = [e for e in catalogue.get_full_sequence(key, species_key=name)["entries"] if not e["is_off_path"]]
+        assert [e["effective_duration_days"] for e in served] == expected
+        assert [e["allows_harvest"] for e in served] == [harvest for _, _, harvest in spans]
+        assert {e["phase_definition"]["name"]: e["species_override"] for e in served if e["species_override"]} == (
+            _OVERRIDES[name][1]
+        )
+
+
+def test_the_template_itself_is_served_unchanged(repo: _Repo) -> None:
+    catalogue = PhaseSequenceService(repo)  # type: ignore[arg-type]
+    key = repo.by_name("annual_harvest").key or ""
+    before = catalogue.get_full_sequence(key)
+    seed.run_seed_phase_entry_overrides()
+    assert catalogue.get_full_sequence(key) == before
+    # Nor does a species bound to another sequence lend it its values.
+    assert catalogue.get_full_sequence(key, species_key="Allium cepa") == before
+    assert linear_path(repo.get_entries_for_sequence(key))
+
+
+# -- the pass ---------------------------------------------------------------------
+
+
+def test_the_pass_is_idempotent(repo: _Repo) -> None:
+    assert seed.run_seed_phase_entry_overrides() == {"updated": 9, "unchanged": 0, "skipped": 0}
+    assert seed.run_seed_phase_entry_overrides() == {"updated": 0, "unchanged": 9, "skipped": 0}
+
+
+def test_a_species_bound_elsewhere_is_skipped(repo: _Repo) -> None:
+    repo.bound["Raphanus sativus"] = "indoor_default"
+    assert seed.run_seed_phase_entry_overrides() == {"updated": 8, "unchanged": 0, "skipped": 1}
+    assert "Raphanus sativus" not in repo.overrides
+
+
+# -- the schema -------------------------------------------------------------------
+
+
+def _errors(block: dict[str, Any]) -> list[str]:
+    schema = load_yaml("schemas/species.schema.yaml")["properties"]["phase_entry_overrides"]
+    return [e.message for e in jsonschema.Draft202012Validator(schema).iter_errors(block)]
+
+
+def test_the_schema_accepts_the_seed_and_refuses_what_the_model_refuses() -> None:
+    assert _errors(_BLOCK) == []
+    for entries in (
+        {},
+        {"vegetative": {}},
+        {"vegetative": {"duration_days": 0}},
+        {"vegetative": {"days": 3}},
+        {"vegetative": {"allows_harvest": "yes"}},
+    ):
+        block = copy.deepcopy(_BLOCK)
+        block["Raphanus sativus"]["entries"] = entries
+        assert _errors(block), entries

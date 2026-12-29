@@ -53,6 +53,27 @@ Ein **Phasenablauf** (Phase Sequence) ist eine geordnete Kette von Phasentypen, 
 
 Jeder Ablauf legt pro Phase fest, ob sie **wiederkehrend** ist (mehrjährige Pflanzen durchlaufen den Zyklus erneut), ob sie eine **Endphase** ist (der Ablauf endet dort) und ob in ihr **Ernte erlaubt** ist. Welche Pflanzenart welchen Ablauf nutzt, ist Teil der Lebenszyklus-Konfiguration der Art in den Stammdaten.
 
+### Eigene Zeiten einer Art {#eigene-zeiten-einer-art}
+
+Mehrere Arten teilen sich einen Ablauf, brauchen aber nicht gleich lange. Radieschen sind nach vier Wochen fertig, Knollenfenchel erst nach zwölf. Für solche Arten bringt Kamerplanter eigene Phasendauern mit und legt bei der Zwiebel auch fest, wann geerntet werden darf. Fortschritt, nächster Phasentermin, automatischer Phasenwechsel und der Erntehinweis im Gartenplan richten sich danach.
+
+| Art | Ernte ab (Tage nach der Aussaat) | Erntefenster |
+|-----|----------------------------------|--------------|
+| Radieschen | 28 | 7 Tage, danach werden sie pelzig |
+| Rucola | 28 | 30 Tage |
+| Spinat | 35 | 30 Tage |
+| Knollenfenchel | 84 | 21 Tage |
+| Zwiebel (aus Samen) | 120, wenn das Laub umknickt | während der Winterruhe |
+
+Stangensellerie, Knollensellerie, Kopfkohl und Kohlrabi haben ebenfalls eigene Phasendauern. Die Tage sind Mittelwerte; Sorte, Wetter und Jahreszeit verschieben sie. Du siehst die Zeiten einer Art auf ihrer Seite in den Stammdaten im Lebenszyklus-Abschnitt. Der Ablauf selbst zeigt weiter die gemeinsamen Werte. Die eigenen Zeiten lassen sich in der Oberfläche nicht ändern.
+
+Das **erwartete Erntedatum** auf der Pflanzendetailseite und die Phasenleiste im Kalender rechnen noch mit den älteren Wachstumsphasen der Art. Sie können deshalb einen anderen Termin nennen als der Gartenplan.
+
+!!! warning "Sechs Gemüse melden die Ernte zu früh"
+    Bei Möhre, Rote Bete, Stangensellerie, Knollensellerie, Kohlrabi und Kopfkohl erlaubt Kamerplanter die Ernte schon ab dem ersten Tag der Phase **Vegetativ**. Rübe, Knolle oder Kopf sind dann noch nicht ausgebildet. Verlass dich bei diesen Arten auf deine Beobachtung im Beet.
+
+<!-- Quelle: spec/analysis/agrobiology-harvest-windows-research-3402.md; src/backend/app/migrations/seed_data/species.yaml (phase_entry_overrides) -->
+
 <!-- diagram-source: derived from phase_sequences.yaml — indoor_default and perennial_standard sequence patterns -->
 ```mermaid
 stateDiagram-v2

@@ -29,6 +29,8 @@ interface Props {
   lifecycleKey: string;
   phaseSequenceKey?: string | null;
   phaseSequenceName?: string | null;
+  /** The species whose phases are shown: its own durations and harvest permission replace the shared ones (#3402). */
+  speciesKey?: string;
 }
 
 /** Unified row type for both legacy GrowthPhase and new PhaseSequenceEntry. */
@@ -87,7 +89,7 @@ function fromSequenceEntry(entry: PhaseSequenceEntry, lang: string): PhaseRow {
   };
 }
 
-export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey, phaseSequenceName }: Props) {
+export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey, phaseSequenceName, speciesKey }: Props) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const notification = useNotification();
@@ -118,7 +120,9 @@ export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey,
     try {
       if (phaseSequenceKey) {
         // New system: load from phase sequence
-        const seq = await phaseSequenceApi.getPhaseSequence(phaseSequenceKey);
+        const bound = speciesKey ? await phaseSequenceApi.getSpeciesPhaseSequence(speciesKey) : null;
+        const seq =
+          bound?.key === phaseSequenceKey ? bound : await phaseSequenceApi.getPhaseSequence(phaseSequenceKey);
         const sorted = [...seq.entries].sort((a, b) => a.sequence_order - b.sequence_order);
         setRows(sorted.map((e) => fromSequenceEntry(e, lang)));
       } else {
@@ -133,7 +137,7 @@ export default function GrowthPhaseListSection({ lifecycleKey, phaseSequenceKey,
     }
   };
 
-  useEffect(() => { load(); }, [lifecycleKey, phaseSequenceKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [lifecycleKey, phaseSequenceKey, speciesKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onDelete = async () => {
     if (!deleteTarget?.growthPhase) return;

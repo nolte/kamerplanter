@@ -41,6 +41,7 @@ def _row(plant_key: str, bed: str) -> dict[str, Any]:
         "phase_name": None,
         "phase_started_at": None,
         "phase_typical_days": None,
+        "phase_override": None,
         "phase_allows_harvest": False,
         "phase_is_terminal": False,
         "cover_photo_ref": None,

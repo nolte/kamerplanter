@@ -171,7 +171,7 @@ class GetSpeciesPhaseSequence(ToolBase):
                 links=[ctx.global_link(f"/species/{args.species_key}/phase-sequence")],
             )
 
-        full = ctx.phase_sequence_service.get_full_sequence(sequence.key or "")
+        full = ctx.phase_sequence_service.get_full_sequence(sequence.key or "", species_key=args.species_key)
         entries = sorted(full.get("entries", []), key=lambda e: e.get("sequence_order") or 0)
         views = [_entry_view(e) for e in entries]
         shape = _sequence_shape(sequence, views)
@@ -620,7 +620,7 @@ class TransitionPlantPhase(WriteToolBase):
                 details={"plant_key": plant.key, "species_key": plant.species_key},
             )
 
-        full = ctx.phase_sequence_service.get_full_sequence(sequence.key or "")
+        full = ctx.phase_sequence_service.get_full_sequence(sequence.key or "", species_key=plant.species_key)
         entries = sorted(full.get("entries", []), key=lambda e: e.get("sequence_order") or 0)
         match = next((e for e in entries if e.get("key") == args.target_phase_key), None)
         if match is None:
