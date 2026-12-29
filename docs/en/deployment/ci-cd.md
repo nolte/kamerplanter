@@ -57,10 +57,10 @@ Every pull request must pass four checks before it can be merged into `develop`.
 | `static / Static CI Tests` | `build-static-tests.yaml` / `static` (reusable pre-commit run) | `push` on all branches, no `paths:` | always runs |
 | `lint-test-build (22)` | `frontend.yml` / `lint-test-build` | `pull_request` without `paths:` | The job always runs; its steps are gated by a relevance filter (`RUN_FRONTEND`) |
 | `Write-route and tree guards` | `backend-guards.yml` / `guards` | `push` on all branches, no `paths:` | always runs, no relevance filter |
-| `Integration tests (ArangoDB)` | `backend-guards.yml` / `integration` | `push` on all branches, no `paths:` | The job always runs; its steps are gated by `RUN_INTEGRATION` |
+| `Integration tests (ArangoDB)` | `backend-guards.yml` / `integration-verdict` | `push` on all branches, no `paths:` | always runs; it evaluates the detection and the four parallel shards |
 
-!!! note "Why the filters live in the steps"
-    A required check must not be filtered with a workflow-level `paths:`: if the workflow is skipped, the check never reports and stays "Pending", so the pull request cannot be merged. The job therefore runs on every pull request (or push) and only skips its expensive steps when the change does not touch them. The result is green without anything having run.
+!!! note "Why no required check is filtered with `paths:`"
+    A required check must not be filtered with a workflow-level `paths:`: if the workflow is skipped, the check never reports and stays "Pending", so the pull request cannot be merged. The job that reports the check therefore runs on every pull request (or push). Only the expensive work is skipped: `lint-test-build (22)` skips its steps, `Integration tests (ArangoDB)` its four shards. The result is then green without anything having run. Failed, cancelled or unexpectedly skipped shards turn the check red.
 
 You can read the list of required checks from the branch protection of `develop`:
 

@@ -38,6 +38,7 @@ database and anything a script created by hand are outside that namespace.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -52,6 +53,32 @@ from tests.support.arango_integration import (
     is_stale_run_database,
     probe_failure,
 )
+from tests.support.integration_shards import shard_from_environment
+
+_TIER = Path(__file__).parent
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Keep only the modules of this CI shard (``INTEGRATION_SHARD``); without one, keep all.
+
+    Deselected, not skipped: a skip would count against ``--max-skipped 0``.
+    Items of other tiers in the same session are left alone, and a shard that
+    ends up with no test at all exits non-zero ("no tests ran").
+    """
+    try:
+        shard = shard_from_environment(os.environ)
+    except ValueError as error:
+        raise pytest.UsageError(str(error)) from error
+    if shard is None:
+        return
+    kept: list[pytest.Item] = []
+    deselected: list[pytest.Item] = []
+    for item in items:
+        in_tier = item.path.is_relative_to(_TIER)
+        (kept if not in_tier or shard.selects(item.path.name) else deselected).append(item)
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = kept
 
 
 def _running_in_ci() -> bool:

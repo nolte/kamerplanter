@@ -8,7 +8,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: GitHub Actions, pre-commit, Docker, Helm, SLSA-Provenance
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.6 (Lane-Input-Wächter required, #1683, 2026-11-22)
+Version: 1.7 (Integrationsstufe in Shards mit Urteils-Job, 2026-12-29)
 Autor: nolte
 Datum: 2026-08-08
 Tags: [ci, cd, pipeline, gate-integrity, reproducibility, provenance, supply-chain, vacuous-success]
@@ -20,6 +20,7 @@ Betroffene Module: [.github/workflows, .pre-commit-config.yaml, scripts/security
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.7 | 2026-12-29 | §4.1: `backend-guards.yml` entscheidet die Relevanz der Integrationsstufe nicht mehr im Job, sondern in einem Erkennungs-Job; vier Shards laufen parallel, und ein Urteils-Job mit `if: always()` trägt den required Kontext. Neue Regel für aufgeteilte required Kontexte. §4.3 nennt für die Bauform „Relevanz im Job“ jetzt `frontend.yml`. |
 | 1.6 | 2026-11-22 | §4.3 „Stand“: die messungsfreien Lane-Input-Wächter sind in die required Lane `Write-route and tree guards` befördert (#1683, gemessene Historie im Absatz); die `lane_inputs_drift`-Regeln bleiben wöchentlich in `lane-inputs.yml`. |
 | 1.5 | 2026-10-03 | **`strict` auf `develop` abgeschaltet (Betreiberentscheidung):** `required_status_checks.strict` steht in `.github/settings.yml` auf `false`. Gegeben wird die Zusicherung, dass ein Pull Request, der auf seinem eigenen Stand grün ist, auch auf dem gemergten Ergebnis grün ist; ausgeglichen wird das durch den Lauf auf `develop` nach jedem Merge (Rot wird sofort vorwärts repariert) und die weiter required Wächter. Die Messungen unter §4.3 und die Erwähnungen von `strict: true` beschreiben den Stand bis 2026-10-02. |
 | 1.4 | 2026-09-25 | §4.3: die Messung verlässt die Feature-Pull-Requests (#1794). `lane-inputs.yml` läuft wöchentlich und per Dispatch auf `develop` und schlägt Drift als Bot-Pull-Request vor; die Regeln, die eingecheckte Manifeste gegen die aktuellen Workflows halten, laufen nur dort (Marker `lane_inputs_drift`). Der überholte Übergangszustand (Register, lokale Messung) ist durch den gemessenen Stand ersetzt. |
@@ -394,8 +395,16 @@ das Branch Protection akzeptiert; ein per `paths:` übersprungener Workflow meld
 für den Fall „alle Schritte übersprungen" verlangt: Ein Erkennungsschritt, der
 fehlschlägt, MUSS den teuren Job **laufen lassen**, nie überspringen — denn
 Überspringen ist hier die grüne Richtung. `frontend.yml` (`RUN_FRONTEND`) und
-`e2e-smoke.yml` sind die geltende Bauform; `backend-guards.yml` trägt aus
-demselben Grund bewusst **kein** Job-Level-`if:`.
+`e2e-smoke.yml` sind die geltende Bauform.
+
+**MUSS**: Wird die Arbeit eines required Kontexts auf mehrere Jobs verteilt, so
+trägt **ein** nachgelagerter Urteils-Job den Kontextnamen. Er läuft unter
+`if: always()` und ist nur grün, wenn alle Teil-Jobs `success` melden oder wenn
+sie übersprungen wurden **und** eine erfolgreiche Erkennung die Änderung als
+irrelevant eingestuft hat. Jede andere Kombination, auch `cancelled`, ist rot.
+Die Aufteilung MUSS beweisbar vollständig sein. Geltende Bauform ist
+`Integration tests (ArangoDB)` in `backend-guards.yml`;
+`tests/unit/guards/test_integration_shards.py` hält Aufteilung und Urteil.
 
 ### 4.2 Was eine advisory Lane dem Default-Branch schuldet
 
@@ -507,7 +516,7 @@ abwählt. Beides zu schließen hieße ein Prozess je Testmodul in der
 Aufzeichnung.
 
 **MUSS**: Für einen required Kontext, dessen Relevanz **im Job** entschieden
-wird (§4.1, die Bauform von `backend-guards.yml`), hält der Wächter zusätzlich
+wird (§4.1, die Bauform von `frontend.yml`), hält der Wächter zusätzlich
 die drei Eigenschaften, die die Bauform tragen und bis dahin nur ein Kommentar
 hielt (#1596, W-5): kein Job-Level-`if:` außer `always()`, kein
 `continue-on-error` am Erkennungsschritt, und das Lauf-Flag steht **vor** der

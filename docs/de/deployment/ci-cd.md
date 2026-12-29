@@ -57,10 +57,10 @@ Vier Checks muss jede Pull Request bestehen, bevor sie nach `develop` gemergt wi
 | `static / Static CI Tests` | `build-static-tests.yaml` / `static` (wiederverwendbarer pre-commit-Lauf) | `push` auf alle Branches, kein `paths:` | läuft immer |
 | `lint-test-build (22)` | `frontend.yml` / `lint-test-build` | `pull_request` ohne `paths:` | Der Job läuft immer; die Schritte sind über einen Relevanz-Filter (`RUN_FRONTEND`) geschaltet |
 | `Write-route and tree guards` | `backend-guards.yml` / `guards` | `push` auf alle Branches, kein `paths:` | läuft immer, ohne Relevanz-Filter |
-| `Integration tests (ArangoDB)` | `backend-guards.yml` / `integration` | `push` auf alle Branches, kein `paths:` | Der Job läuft immer; die Schritte sind über `RUN_INTEGRATION` geschaltet |
+| `Integration tests (ArangoDB)` | `backend-guards.yml` / `integration-verdict` | `push` auf alle Branches, kein `paths:` | läuft immer; wertet die Erkennung und die vier parallelen Shards aus |
 
-!!! note "Warum die Filter in den Schritten sitzen"
-    Ein Pflicht-Check darf nicht über `paths:` auf Workflow-Ebene gefiltert werden: Wird der Workflow übersprungen, meldet der Check nie und bleibt auf „Pending“, sodass die Pull Request nicht mergebar wird. Deshalb läuft der Job selbst bei jeder Pull Request (bzw. jedem Push) und überspringt nur seine teuren Schritte, wenn die Änderung sie nicht berührt. Das Ergebnis ist dann grün, ohne dass etwas gelaufen wäre.
+!!! note "Warum kein Pflicht-Check über `paths:` gefiltert ist"
+    Ein Pflicht-Check darf nicht über `paths:` auf Workflow-Ebene gefiltert werden: Wird der Workflow übersprungen, meldet der Check nie und bleibt auf „Pending“, sodass die Pull Request nicht mergebar wird. Deshalb läuft der Job, der den Check meldet, bei jeder Pull Request (bzw. jedem Push). Übersprungen wird nur die teure Arbeit: `lint-test-build (22)` überspringt seine Schritte, `Integration tests (ArangoDB)` seine vier Shards. Das Ergebnis ist dann grün, ohne dass etwas gelaufen wäre. Fehlgeschlagene, abgebrochene oder unerwartet übersprungene Shards machen den Check rot.
 
 Die Liste der Pflicht-Checks liest du an der Branch-Protection von `develop` ab:
 

@@ -43,6 +43,6 @@ Details in the [testing concept → Integration Tests](../index.md#integration-t
 ## Conventions
 
 - Integration tests may change the state of the test database — they clean up after themselves or use isolated collections.
-- In CI they run against an ArangoDB service container; without a database the run there fails deliberately instead of reporting green.
+- In CI they run in four parallel shards, each against its own ArangoDB service container; without a database the run there fails deliberately instead of reporting green.
 - The connection is checked **once**, centrally (`tests/integration/conftest.py`, session fixture `arango_db`); a module attaches to it with `pytestmark = pytest.mark.usefixtures("arango_db")` and brings no probe of its own.
 - No module hard-codes the address: `ARANGODB_HOST` / `ARANGODB_PORT` / `ARANGODB_USERNAME` / `ARANGODB_PASSWORD` point the level at any server.

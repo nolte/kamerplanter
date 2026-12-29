@@ -301,6 +301,12 @@ branches:
           # holds every context in this list to an unfiltered workflow, and
           # cross-checks this block against its fixture copy of the live state.
           #
+          # SINCE 2026-12-29 THE CONTEXT IS A VERDICT JOB over four parallel shards
+          # (`integration-verdict`; the tests run in the matrix job
+          # `integration`). By then the single job had grown from the median
+          # below to 36-63 minutes. The shards' own duration on a runner is not
+          # measured yet; do not read the figures below as current.
+          #
           # COST: median 188 s with a service container, measured 2026-09-20 over
           # the same window and by the same method as the table above (n = 271;
           # p90 197 s, max 235 s). The "against the 41 s of the guard lane it now

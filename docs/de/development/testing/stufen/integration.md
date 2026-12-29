@@ -43,6 +43,6 @@ Details im [Testkonzept → Integrationstests](../index.md#integrationstests).
 ## Konventionen
 
 - Integrationstests dürfen den Zustand der Testdatenbank verändern — sie räumen nach sich auf oder nutzen isolierte Collections.
-- In CI laufen sie gegen einen ArangoDB-Service-Container; ohne Datenbank scheitert der Lauf dort bewusst, statt grün zu melden.
+- In CI laufen sie in vier parallelen Shards, jeder gegen seinen eigenen ArangoDB-Service-Container; ohne Datenbank scheitert der Lauf dort bewusst, statt grün zu melden.
 - Die Verbindung wird **einmal** zentral geprüft (`tests/integration/conftest.py`, Session-Fixture `arango_db`); ein Modul hängt sich mit `pytestmark = pytest.mark.usefixtures("arango_db")` daran und bringt keine eigene Probe mit.
 - Die Adresse steht in keinem Modul fest: `ARANGODB_HOST` / `ARANGODB_PORT` / `ARANGODB_USERNAME` / `ARANGODB_PASSWORD` zeigen die Stufe auf einen beliebigen Server.

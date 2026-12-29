@@ -229,9 +229,9 @@ Alt- und Fremdnamen nebeneinander hält.
 
 ## Teil 6 — CI, geprüft statt angenommen
 
-- Das Tier läuft in genau **einem** Job: `backend-guards.yml` →
-  `integration`, mit eigenem `services: arangodb` pro Job auf einem
-  GitHub-gehosteten Runner (ein Job je VM) und `concurrency:
+- Das Tier läuft in genau **einer** Lane: `backend-guards.yml` →
+  `integration`, seit 2026-12-29 als Matrix aus vier Shards, jeder mit eigenem
+  `services: arangodb` auf einem eigenen GitHub-gehosteten Runner (ein Job je VM) und `concurrency:
   backend-guards-${ref}` / `cancel-in-progress` je Branch.
 - `backend.yml` (Coverage-Lane) übergibt `--ignore=tests/integration`; die
   Tiers `unit`, `contracts`, `api` enthalten das Verzeichnis nicht.

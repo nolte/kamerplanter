@@ -86,6 +86,10 @@ _RUN_TIME_VALUES_NOT_REPRODUCED: dict[tuple[str, str], str] = {
         "decides the `if:` of the job's steps from `needs.changes`; the recorded "
         "invocations are the steps that ran, and none of them reads the variable"
     ),
+    ("backend-guards.yml", "INTEGRATION_SHARD"): (
+        "the matrix value that selects one quarter of tests/integration; without it the tier runs whole, so the "
+        "one leg records the union of what the shards read, which is the set their common filter must cover"
+    ),
     ("docker-publish.yml", "IMAGE_PREFIX"): (
         "workflow-level `ghcr.io/${{ github.repository_owner }}`, consumed by the "
         "image tags and the `helm push` step, which no recorded invocation runs"
