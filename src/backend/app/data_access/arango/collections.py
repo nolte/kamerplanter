@@ -2003,25 +2003,38 @@ CARE_TASK_DEDUP_INDEX_NAME = "care_dedup_open_unique"
 CARE_TASK_OPEN_STATUSES = [TaskStatus.PENDING.value, TaskStatus.IN_PROGRESS.value]
 
 #: The ``"<plant label> — <reminder type>"`` separator ``build_care_reminder_task``
-#: writes into a care task's name. The reminder type is not a first-class ``Task``
-#: field (audit P5), so this suffix is its only carrier and the dedup expression
-#: below has to read it back. Pinned against the real builder by
-#: ``tests/integration/test_care_task_dedup_concurrency.py``, which inserts a task
-#: the builder produced and asserts the derived key ends with its reminder type —
-#: so a change to the naming convention reddens instead of silently widening the
-#: index into "one open care task per plant, whatever the type".
+#: writes into a care task's name. Read only by v0045 and, for a row without a
+#: ``reminder_type``, by :func:`care_task_type_aql`.
 CARE_TASK_NAME_SEPARATOR = "— "
+
+
+def care_task_type_aql(doc: str) -> str:
+    """AQL for the reminder type of the care task *doc*: the field, else the name's tail (#3398).
+
+    The one statement of "which reminder is this" in the database, shared by the
+    dedup index below and by every lookup of :class:`ArangoTaskRepository`: if the
+    two disagreed, a producer's lookup would miss a task its insert collides with.
+
+    **The name decides only while the row has no field.** Three kinds of row still
+    lack it: a volume older than v0045 (that migration builds this index before
+    v0117 fills the field, and its re-run must find nothing left to stamp), a row
+    a replica of the previous version writes while a deployment rolls, and a care
+    task whose name spells no known type. A row with the field may be renamed freely.
+
+    Args:
+        doc: the AQL variable, a constant of the calling code (never input).
+    """
+    return (
+        f"({doc}.reminder_type != null ? {doc}.reminder_type : LAST(SPLIT({doc}.name, '{CARE_TASK_NAME_SEPARATOR}')))"
+    )
+
 
 #: The AQL that derives :data:`CARE_TASK_DEDUP_FIELD` from the task document.
 #:
 #: Mirrors ``ITaskRepository.find_open_care_task``'s predicate exactly:
 #: ``(tenant_key, entity_key, reminder type)`` for a ``care_reminder``-category
-#: task that is ``pending``/``in_progress``. The reminder type is not a
-#: first-class ``Task`` field (audit P5); its carrier is the ``"— {type}"`` name
-#: suffix written by ``build_care_reminder_task``, and ``LAST(SPLIT(name, '— '))``
-#: reads exactly that suffix — equivalent to the lookup's
-#: ``RIGHT(name, LENGTH(suffix)) == suffix`` for every task that builder produced,
-#: including labels that themselves contain an em dash.
+#: task that is ``pending``/``in_progress``. The type comes from
+#: :func:`care_task_type_aql`, which the lookup uses as well.
 #:
 #: Anything else evaluates to ``null``, which with ``keepNull: false`` *removes*
 #: the attribute, which a **sparse** index skips. That is how "unique among the
@@ -2033,7 +2046,7 @@ CARE_TASK_DEDUP_EXPRESSION = (
     f"AND @doc.status IN {CARE_TASK_OPEN_STATUSES!r} "
     "AND @doc.entity_key != null AND @doc.entity_key != '' "
     "AND @doc.name != null) "
-    f"? CONCAT_SEPARATOR('/', @doc.tenant_key, @doc.entity_key, LAST(SPLIT(@doc.name, '{CARE_TASK_NAME_SEPARATOR}'))) "
+    f"? CONCAT_SEPARATOR('/', @doc.tenant_key, @doc.entity_key, {care_task_type_aql('@doc')}) "
     ": null"
 )
 

@@ -642,6 +642,18 @@ This endpoint is not tenant-scoped and only requires a valid authentication toke
 
 ---
 
+## Notifications and reminder type
+
+```
+POST /api/v1/t/{slug}/notifications/{key}/act?action_id=confirm   # perform an action of one of your notifications
+```
+
+The answer is the notification; `acted_action_id` names the action performed. Allowed are the actions in `actions`, always `dismiss` (close it without doing anything) and, for `care.*`, also `confirm`, `confirm_watering` and `done`. Any other action is a `422`. A confirmation records the care once, even if you send it twice; it needs the role `grower` or `lead` (otherwise `403`). For a care reminder, `data.task_key` names the task it belongs to.
+
+A task (`TaskResponse`) of the category `care_reminder` states in `reminder_type` what it reminds of, for example `watering`; for every other task the field is `null`. Read the type from this field, not from the name: names can be changed.
+
+---
+
 ## Browser Push / PWA Notifications
 
 All three endpoints are located under the tenant-scoped path `/api/v1/t/{tenant_slug}/notifications/pwa/` and require a valid JWT token.

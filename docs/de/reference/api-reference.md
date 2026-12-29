@@ -642,6 +642,18 @@ Dieser Endpunkt ist nicht mandantenspezifisch und erfordert lediglich eine gült
 
 ---
 
+## Benachrichtigungen und Erinnerungstyp
+
+```
+POST /api/v1/t/{slug}/notifications/{key}/act?action_id=confirm   # Aktion einer eigenen Benachrichtigung ausführen
+```
+
+Die Antwort ist die Benachrichtigung; `acted_action_id` nennt die ausgeführte Aktion. Erlaubt sind die Aktionen aus `actions`, immer `dismiss` (schließen, ohne etwas zu tun) und bei `care.*` auch `confirm`, `confirm_watering` und `done`. Jede andere Aktion ergibt `422`. Eine Bestätigung legt die Pflege einmal an, auch wenn du sie zweimal sendest; sie braucht die Rolle `grower` oder `lead` (sonst `403`). Bei einer Pflegeerinnerung nennt `data.task_key` die zugehörige Aufgabe.
+
+Eine Aufgabe (`TaskResponse`) der Kategorie `care_reminder` trägt in `reminder_type`, woran sie erinnert, zum Beispiel `watering`; bei allen anderen Aufgaben ist das Feld `null`. Lies den Typ aus diesem Feld und nicht aus dem Namen: Namen lassen sich ändern.
+
+---
+
 ## Browser Push / PWA-Benachrichtigungen
 
 Alle drei Endpunkte liegen unter dem mandantenspezifischen Pfad `/api/v1/t/{tenant_slug}/notifications/pwa/` und erfordern ein gültiges JWT-Token.

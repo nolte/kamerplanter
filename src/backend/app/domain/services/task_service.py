@@ -1117,7 +1117,7 @@ class TaskService:
         status: str,
     ) -> Task:
         """The one way a task template becomes an unsaved task: a workflow run and a bed template both use it."""
-        return Task(
+        task = Task(
             name=tt.name,
             name_de=tt.name_de,
             instruction=tt.instruction,
@@ -1140,6 +1140,8 @@ class TaskService:
             activity_key=tt.activity_key,
             tenant_key=tenant_key,
         )
+        task.settle_reminder_type()
+        return task
 
     def create_recurring_tasks_for_bed(
         self,
@@ -1310,6 +1312,7 @@ class TaskService:
     def create_task(self, task: Task, *, actor_user_key: str = "") -> Task:
         self._recurrence.require_rrule(task.recurrence_rule)  # 422 recurrence.rrule_required (GP-ACC-038)
         self._require_member_assignee(task.assigned_to_user_key, task.tenant_key)
+        task.settle_reminder_type()
         created = self._repo.create_task(task)
         self._propagate_created(created, actor_user_key)
         return created
@@ -1386,6 +1389,7 @@ class TaskService:
         existing.instruction = incoming.instruction
         existing.instruction_de = incoming.instruction_de
         existing.category = incoming.category
+        existing.settle_reminder_type()
         existing.priority = incoming.priority
         existing.tags = incoming.tags
         if incoming.due_date is not None:
@@ -1415,6 +1419,7 @@ class TaskService:
         rule_changed = previous is None or task.recurrence_rule != previous.recurrence_rule
         if previous is not None:
             _redate(task, task.due_date, previous_due=previous.due_date)
+        task.settle_reminder_type()
         updated = self._repo.update_task(key, task)
         if rule_changed and task.recurrence_rule:
             # #2411 item 4: a new RRULE answers the question the migration parked (v0097 kept the unconvertible
@@ -2143,6 +2148,7 @@ class TaskService:
             instruction=completed_task.instruction,
             instruction_de=completed_task.instruction_de,
             category=completed_task.category,
+            reminder_type=completed_task.reminder_type,
             entity_key=completed_task.entity_key,
             entity_type=completed_task.entity_type,
             due_date=next_dt,
@@ -2313,6 +2319,7 @@ class TaskService:
             instruction=source.instruction,
             instruction_de=source.instruction_de,
             category=source.category,
+            reminder_type=source.reminder_type,
             entity_key=entity_key,
             entity_type=entity_type,
             due_date=due_date,
@@ -2908,6 +2915,7 @@ class TaskService:
         task.workflow_execution_key = execution_key
         task.entity_key = task.entity_key or execution.entity_key
         task.entity_type = task.entity_type or execution.entity_type
+        task.settle_reminder_type()
         return self._repo.create_task(task)
 
     # ── Task Queue ──
@@ -2962,7 +2970,7 @@ class TaskService:
                 0, QUEUE_LIMIT, tenant_key=tenant_key, category=category, origins=origins
             )
 
-        # Deduplicate care_reminder tasks: keep only the newest per entity_key + name suffix
+        # Deduplicate care_reminder tasks: keep only the newest per tenant and task name
         tasks = self._deduplicate_care_tasks(tasks)
 
         task_dicts = [

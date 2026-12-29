@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
 from app.api.mapping import to_response
 from app.api.v1.tasks.schemas import TaskResponse
 from app.common.enums import ReminderType, TaskCategory
@@ -35,14 +37,28 @@ def test_a_renamed_care_task_keeps_its_type() -> None:
     assert Task(**stored).reminder_type is ReminderType.FERTILIZING
 
 
-def test_a_row_from_before_the_field_is_read_from_its_name() -> None:
-    older = Task(name="Monstera — pest_check", category=TaskCategory.CARE_REMINDER)
+def test_reading_a_task_does_not_parse_its_name() -> None:
+    """v0117 fills the stored rows; a model that guessed on every read would hide the ones it could not."""
+    assert Task(name="Monstera — pest_check", category=TaskCategory.CARE_REMINDER).reminder_type is None
 
-    assert older.reminder_type is ReminderType.PEST_CHECK
 
+@pytest.mark.parametrize(
+    ("name", "category", "before", "after"),
+    [
+        ("Monstera — pest_check", TaskCategory.CARE_REMINDER, None, ReminderType.PEST_CHECK),
+        ("Monstera — fertilizing", TaskCategory.CARE_REMINDER, ReminderType.WATERING, ReminderType.WATERING),
+        ("Tidy up", TaskCategory.CARE_REMINDER, None, None),
+        ("Notes — watering", TaskCategory.MAINTENANCE, None, None),
+        ("Monstera — watering", TaskCategory.MAINTENANCE, ReminderType.WATERING, None),
+    ],
+    ids=["typed from the name", "a type stays", "no type in the name", "not a reminder", "no longer a reminder"],
+)
+def test_a_write_settles_the_type_once(name, category, before, after) -> None:  # noqa: ANN001
+    task = Task(name=name, category=category, reminder_type=before)
 
-def test_a_task_that_is_no_care_reminder_has_none_whatever_its_name() -> None:
-    assert Task(name="Notes — watering", category=TaskCategory.MAINTENANCE).reminder_type is None
+    task.settle_reminder_type()
+
+    assert task.reminder_type is after
 
 
 def test_the_response_carries_the_type() -> None:

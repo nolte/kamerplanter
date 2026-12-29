@@ -45,6 +45,7 @@ def _completed_watering_task() -> Task:
     return Task(
         key=TASK_KEY,
         name=f"Strawberry — {ReminderType.WATERING.value}",
+        reminder_type=ReminderType.WATERING,
         instruction="Water Strawberry (every 7 days).",
         category=TaskCategory.CARE_REMINDER,
         entity_key=PLANT_KEY,

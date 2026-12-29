@@ -89,6 +89,7 @@ def _world() -> SimpleNamespace:
             Task(
                 key="task-1",
                 name=f"{PLANT_LABEL} — {ReminderType.WATERING.value}",
+                reminder_type=ReminderType.WATERING,
                 instruction=f"Water {PLANT_LABEL} (every {INTERVAL_DAYS} days).",
                 category=TaskCategory.CARE_REMINDER,
                 entity_key=PLANT_KEY,
@@ -500,6 +501,7 @@ def test_deleting_a_task_the_row_no_longer_announces_leaves_the_row_open() -> No
     stale = Task(
         key="task-1",
         name=f"{PLANT_LABEL} — {ReminderType.WATERING.value}",
+        reminder_type=ReminderType.WATERING,
         category=TaskCategory.CARE_REMINDER,
         entity_key=PLANT_KEY,
         entity_type="plant_instance",

@@ -255,8 +255,7 @@ def create_care_reminder_task(
     care-reminder dedup key** (``ensure_care_task_dedup_index``), so exactly one
     of the two inserts lands and the other is rejected. ``reminder_type`` is
     keyword-only and has no default because it is what the rejected insert has to
-    be re-read by: it is not a first-class ``Task`` field (audit P5), so the
-    caller is the only one who still knows it without re-parsing the task name.
+    be re-read by.
 
     **The rejection arrives as one of two different answers, and they do not mean
     the same thing** (#1436). Both are HTTP 409 from ArangoDB and both are easy to
@@ -1307,6 +1306,35 @@ class CareReminderService:
 
         return created
 
+    def confirm_announced_reminder(
+        self,
+        plant_key: str,
+        reminder_type: ReminderType,
+        *,
+        announced_task_key: str | None,
+        tenant_key: str,
+        user_key: str,
+    ) -> CareConfirmation | None:
+        """Confirm the reminder a notification announces — once per announced task (REQ-030 §4.2, #3397).
+
+        A notification can outlive its occurrence: the daily batch writes a row of its own, which completing the task
+        does not close. Its button would then log the same watering a second time. A row that names a task already
+        **completed** therefore records nothing; every other row (open, skipped or unnamed task) is confirmed.
+
+        Returns:
+            The confirmation, or ``None`` when the announced task was completed before.
+        """
+        if announced_task_key and self._task_repo is not None:
+            announced = self._task_repo.get_task_by_key(announced_task_key)
+            if (
+                announced is not None
+                and announced.tenant_key == tenant_key
+                and announced.entity_key == plant_key
+                and announced.status == TaskStatus.COMPLETED.value
+            ):
+                return None
+        return self.confirm_reminder(plant_key, reminder_type, tenant_key=tenant_key, user_key=user_key)
+
     def _resolve_care_task_context(
         self,
         task: Task,
@@ -1326,8 +1354,7 @@ class CareReminderService:
           check the completion bridge was missing (SEC-001): ``entity_key`` is
           caller-supplied at task creation and is *not* validated against the
           creating tenant, so a task in tenant A can point at a plant in tenant B;
-        * the plant has a care profile and the task name carries a known reminder
-          type suffix.
+        * the plant has a care profile and the task has a ``reminder_type``.
         """
         if task.category != TaskCategory.CARE_REMINDER or task.entity_type != "plant_instance":
             return None

@@ -11,8 +11,8 @@ import pytest
 
 from app.api.v1.notifications.tenant_router import mark_acted
 from app.common.enums import ReminderType, TenantRole
-from app.common.exceptions import NotFoundError
-from app.domain.models.notification import Notification, NotificationStatus
+from app.common.exceptions import NotFoundError, ValidationError
+from app.domain.models.notification import Notification, NotificationAction, NotificationStatus
 from app.domain.models.tenant_context import TenantContext
 
 
@@ -49,11 +49,14 @@ class _CareStub:
     def __init__(self) -> None:
         self.confirm_calls: list[dict] = []
 
-    def confirm_reminder(self, plant_key, reminder_type, *, tenant_key="", user_key=""):
+    def confirm_announced_reminder(
+        self, plant_key, reminder_type, *, announced_task_key=None, tenant_key="", user_key=""
+    ):
         self.confirm_calls.append(
             {
                 "plant_key": plant_key,
                 "reminder_type": reminder_type,
+                "announced_task_key": announced_task_key,
                 "tenant_key": tenant_key,
                 "user_key": user_key,
             }
@@ -97,6 +100,7 @@ def test_act_on_non_care_notification_does_not_confirm():
     notif = _care_notification()
     notif.notification_type = "task.due"
     notif.data = {"task_key": "task1"}
+    notif.actions = [NotificationAction(action_id="confirm", title="Done")]
     service = _ServiceStub(notif)
     care = _CareStub()
 
@@ -108,12 +112,41 @@ def test_act_on_non_care_notification_does_not_confirm():
 
 def test_act_ignores_non_confirm_action():
     notif = _care_notification()
+    notif.actions = [NotificationAction(action_id="snooze", title="Later")]
     service = _ServiceStub(notif)
     care = _CareStub()
 
     mark_acted("n1", action_id="snooze", ctx=_ctx(), service=service, care_service=care)
 
     assert care.confirm_calls == []
+    assert service.mark_acted_calls
+
+
+@pytest.mark.parametrize(
+    ("notification_type", "action_id"),
+    [("care.watering", "snooze"), ("task.due", "confirm")],
+    ids=["not offered", "confirming id on a notification that is no reminder"],
+)
+def test_an_action_the_notification_does_not_offer_is_refused_and_stamps_nothing(notification_type, action_id):
+    """Any text used to stamp the row as acted and was then dropped (#3397)."""
+    notif = _care_notification()
+    notif.notification_type = notification_type
+    service = _ServiceStub(notif)
+    care = _CareStub()
+
+    with pytest.raises(ValidationError):
+        mark_acted("n1", action_id=action_id, ctx=_ctx(), service=service, care_service=care)
+
+    assert (care.confirm_calls, service.mark_read_calls, service.mark_acted_calls) == ([], [], [])
+
+
+@pytest.mark.parametrize("action_id", ["confirm", "confirm_watering", "done", "dismiss"])
+def test_a_care_row_without_buttons_takes_the_ids_clients_send(action_id):
+    """Rows from before the batch offered its action, and escalations, are still acted on by Home Assistant."""
+    service = _ServiceStub(_care_notification())
+
+    mark_acted("n1", action_id=action_id, ctx=_ctx(), service=service, care_service=_CareStub())
+
     assert service.mark_acted_calls
 
 

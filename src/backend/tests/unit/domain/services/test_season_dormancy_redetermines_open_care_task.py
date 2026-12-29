@@ -144,6 +144,7 @@ def _open_watering_task(due: datetime, *, tenant_key: str = TENANT, status: Task
     return Task(
         _key="task-water",
         name=f"{PLANT_LABEL} — {ReminderType.WATERING.value}",
+        reminder_type=ReminderType.WATERING,
         instruction=f"Water {PLANT_LABEL} (every {BASE_INTERVAL} days).",
         category=TaskCategory.CARE_REMINDER,
         entity_key=PLANT_KEY,

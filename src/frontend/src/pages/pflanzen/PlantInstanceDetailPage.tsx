@@ -521,7 +521,7 @@ export default function PlantInstanceDetailPage() {
         try {
           const tasks = await taskApi.listTasks(0, 50, { entity_type: 'plant_instance', entity_key: key, category: 'care_reminder', status: 'pending' });
           if (isCancelled()) return;
-          const wateringTask = tasks.find((t) => t.name.endsWith('— watering'));
+          const wateringTask = tasks.find((t) => t.reminder_type === 'watering');
           setNextWateringTask(wateringTask ?? null);
         } catch (err) {
           reportSectionFailure('nextWatering', err);
@@ -796,7 +796,7 @@ export default function PlantInstanceDetailPage() {
       // Refresh next watering task (confirming creates a new one)
       try {
         const tasks = await taskApi.listTasks(0, 50, { entity_type: 'plant_instance', entity_key: key, category: 'care_reminder', status: 'pending' });
-        const wt = tasks.find((t) => t.name.endsWith('— watering'));
+        const wt = tasks.find((t) => t.reminder_type === 'watering');
         setNextWateringTask(wt ?? null);
       } catch (err) {
         // The confirmation is saved; only the refreshed "next watering" hint is missing until the next load.

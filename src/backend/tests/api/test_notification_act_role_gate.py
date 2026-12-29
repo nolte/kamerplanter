@@ -335,10 +335,10 @@ class TestPerUserStateStaysOpenToEveryMember:
         assert harness.care_writes == 0
 
     def test_a_viewer_still_acts_on_a_care_notification_with_a_non_confirm_action(self) -> None:
-        """Only the confirming branch writes; snoozing a care reminder does not."""
+        """Only the confirming branch writes; dismissing a care reminder does not."""
         harness = _Harness(role=TenantRole.VIEWER, notification=_care_notification())
 
-        response = harness.act(action_id="snooze")
+        response = harness.act(action_id="dismiss")
 
         assert response.status_code == 200, response.text
         assert harness.notification_service.acted_calls

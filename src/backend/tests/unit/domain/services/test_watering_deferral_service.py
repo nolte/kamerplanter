@@ -129,7 +129,7 @@ class TestDefer:
         "task",
         [
             _due_watering_task().model_copy(update={"status": TaskStatus.IN_PROGRESS}),
-            _due_watering_task().model_copy(update={"name": f"{PLANT_LABEL} — fertilizing"}),
+            _due_watering_task().model_copy(update={"reminder_type": ReminderType.FERTILIZING}),
             _due_watering_task().model_copy(update={"due_date": DUE + timedelta(days=1)}),
             _due_watering_task().model_copy(update={"tenant_key": "tenant-B"}),
         ],

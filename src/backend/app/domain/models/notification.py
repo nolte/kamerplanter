@@ -24,6 +24,18 @@ class NotificationAction(BaseModel):
     uri: str | None = None
 
 
+#: Prefix of the notification types that announce a plant's care reminder.
+CARE_TYPE_PREFIX = "care."
+
+#: The ``action_id`` values that confirm the source care reminder (REQ-030 §4.2). The frontend's list
+#: (``src/frontend/src/utils/careConfirmActions.ts``) is compared with this one by a test.
+CARE_CONFIRM_ACTIONS: frozenset[str] = frozenset({"confirm", "confirm_watering", "done"})
+
+#: Closes a notification without doing what it asks for. Accepted on every notification, offered or not: it writes
+#: nothing but the reader's own state, and the Home Assistant integration sends it for a skipped reminder.
+DISMISS_ACTION = "dismiss"
+
+
 class Notification(BaseModel):
     key: str | None = Field(default=None, alias="_key")
     tenant_key: str = ""
@@ -53,6 +65,16 @@ class Notification(BaseModel):
     updated_at: datetime | None = None
 
     model_config = {"populate_by_name": True}
+
+    def accepts_action(self, action_id: str) -> bool:
+        """Whether *action_id* can be performed on this notification (#3397).
+
+        The actions it offers, :data:`DISMISS_ACTION`, and on a care reminder every confirming id: rows sent before
+        the daily batch offered its action, and the overdue escalations, carry none and are confirmable all the same.
+        """
+        if action_id == DISMISS_ACTION or any(action.action_id == action_id for action in self.actions):
+            return True
+        return self.notification_type.startswith(CARE_TYPE_PREFIX) and action_id in CARE_CONFIRM_ACTIONS
 
     @field_validator("escalation_level", mode="before")
     @classmethod

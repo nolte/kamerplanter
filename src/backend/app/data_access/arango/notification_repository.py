@@ -179,9 +179,14 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
         return self._to_notification(doc)
 
     def mark_acted(self, key: str, acted_at: datetime, action_id: str | None = None) -> Notification | None:
-        """Mark a notification action as performed, and which one it was (#3397)."""
+        """Mark a notification action as performed, and which one it was (#3397).
+
+        Without an ``action_id`` (the source was completed elsewhere) a stored one stays: closing the row
+        does not undo what its reader chose.
+        """
         query = (
-            f"UPDATE @key WITH {{ acted_at: @acted_at, acted_action_id: @action_id, updated_at: @acted_at }} "
+            "UPDATE @key WITH MERGE({ acted_at: @acted_at, updated_at: @acted_at }, "
+            "@action_id == null ? {} : { acted_action_id: @action_id }) "
             f"IN {NOTIFICATIONS} RETURN NEW"
         )
         cursor = self._db.aql.execute(

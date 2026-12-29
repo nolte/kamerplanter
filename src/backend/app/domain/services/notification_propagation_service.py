@@ -68,6 +68,31 @@ def _care_group_key(reminder_type: ReminderType | str, plant_key: str) -> str:
     return f"care.{value}:{plant_key}"
 
 
+def care_notification_data(
+    *, plant_key: str, reminder_type: ReminderType | None, task_key: str | None, due_date: str | None
+) -> dict[str, str | None]:
+    """The ``data`` of a care notification — one statement for both senders (#3397).
+
+    The plant's row this service maintains and the daily batch
+    (:meth:`NotificationService.send_care_notifications`) announce the same thing, so a client must be able to tie
+    either to its task. They were two literals, and the batch's lacked ``task_key``.
+    """
+    return {
+        "plant_key": plant_key,
+        "reminder_type": reminder_type.value if reminder_type is not None else None,
+        "task_key": task_key,
+        "due_date": due_date,
+        "action_url": "/pflege",
+    }
+
+
+def care_notification_actions(*, plant_key: str, reminder_type: ReminderType | None) -> list[NotificationAction]:
+    """The buttons of a care notification: ``confirm`` where there is a reminder to confirm, else none (§4.2)."""
+    if not plant_key or reminder_type is None:
+        return []
+    return [NotificationAction(action_id="confirm", title="Done", uri="/pflege")]
+
+
 def _due_label(due_date: datetime | None) -> str:
     """Render a task/care due date as an ISO date, or an empty string when unset."""
     if due_date is None:
@@ -338,16 +363,15 @@ class NotificationPropagationService:
             return
 
         group_key = _care_group_key(reminder_type, plant_key)
-        data = {
-            "plant_key": plant_key,
-            "reminder_type": reminder_type.value,
-            "task_key": task_key,
-            "due_date": due_date.isoformat() if due_date else None,
-            "action_url": "/pflege",
-        }
+        data = care_notification_data(
+            plant_key=plant_key,
+            reminder_type=reminder_type,
+            task_key=task_key,
+            due_date=due_date.isoformat() if due_date else None,
+        )
         title = plant_label or plant_key
         body = self._care_body(plant_label or plant_key, reminder_type, due_date)
-        actions = [self._confirm_action()]
+        actions = care_notification_actions(plant_key=plant_key, reminder_type=reminder_type)
 
         # An escalation row shares the group but follows no source: it is never the
         # row kept, and never pruned as a duplicate of the one kept (#3135 — the
@@ -519,11 +543,6 @@ class NotificationPropagationService:
     # ── Internal helpers ──────────────────────────────────────────────
 
     @staticmethod
-    def _confirm_action() -> NotificationAction:
-        """The actionable ``confirm`` button that drives the §4.2 callback."""
-        return NotificationAction(action_id="confirm", title="Done", uri="/pflege")
-
-    @staticmethod
     def _task_due_body(task: Task) -> str:
         due = _due_label(task.due_date)
         return f"Task due{f' on {due}' if due else ''}: {task.name}"
@@ -638,6 +657,7 @@ class NotificationPropagationService:
         if reset_read:
             keep.read_at = None
             keep.acted_at = None
+            keep.acted_action_id = None  # the choice was about the previous occurrence (#3397)
 
         for attempt in (1, 2):
             try:

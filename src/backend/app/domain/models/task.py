@@ -1,7 +1,6 @@
 from datetime import date, datetime
-from typing import Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 from app.common.enums import (
     ReminderType,
@@ -147,6 +146,11 @@ class WateringDeferral(BaseModel):
     rain_day: date | None = None
 
 
+def reminder_type_spelled_by_name(name: str) -> ReminderType | None:
+    """The type a ``"<plant> — <type>"`` task name ends in, or ``None``. For writers only (#3398)."""
+    return next((candidate for candidate in ReminderType if name.endswith(f"— {candidate.value}")), None)
+
+
 class Task(BaseModel):
     key: str | None = Field(default=None, alias="_key")
     tenant_key: str = ""
@@ -155,9 +159,9 @@ class Task(BaseModel):
     instruction: str = ""
     instruction_de: str = ""
     category: TaskCategory = TaskCategory.MAINTENANCE
-    #: What a ``care_reminder`` task reminds of (#3398). Written by the one builder
-    #: of care tasks; a row stored before the field existed is read from its name,
-    #: see :meth:`_read_reminder_type_of_an_older_row`. ``None`` for every other task.
+    #: What a ``care_reminder`` task reminds of (#3398) — the only thing a reader asks; the name is a label.
+    #: Written by the one builder of care tasks and by :meth:`settle_reminder_type`; v0117 filled the older rows.
+    #: ``None`` for every other task, and for a care reminder of no known type.
     reminder_type: ReminderType | None = None
     # ── REQ-006 FreeStyle provenance (#1082) — orthogonal to ``category`` ──
     #: Who produced the task. ``USER`` by default, so existing rows and every
@@ -255,19 +259,18 @@ class Task(BaseModel):
         """
         return self.watering_deferral is not None or self.deferral_restored_on is not None
 
-    @model_validator(mode="after")
-    def _read_reminder_type_of_an_older_row(self) -> Self:
-        """Fill ``reminder_type`` from the ``"<plant> — <type>"`` name of an older care task.
+    def settle_reminder_type(self) -> None:
+        """Bring :attr:`reminder_type` in line with the category, on a WRITE of the task (#3398).
 
-        Until #3398 the name suffix was the only carrier of the type, and every
-        reader parsed it. Rows written since carry the field; this keeps the older
-        ones readable without a migration, and the next write stores what was read.
+        Called by the write paths whose caller states a name and a category but cannot state the type (the task
+        API, templates, an import) — never by a reader. Only a ``care_reminder`` has a type. One that has none is
+        given the type its ``"<plant> — <type>"`` name spells, once: such a task always counted as that reminder,
+        and from here on the field decides, so a later rename does not change it.
         """
-        if self.reminder_type is None and self.category == TaskCategory.CARE_REMINDER:
-            self.reminder_type = next(
-                (candidate for candidate in ReminderType if self.name.endswith(f"— {candidate.value}")), None
-            )
-        return self
+        if self.category != TaskCategory.CARE_REMINDER:
+            self.reminder_type = None
+        elif self.reminder_type is None:
+            self.reminder_type = reminder_type_spelled_by_name(self.name)
 
 
 class TaskComment(BaseModel):

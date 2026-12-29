@@ -32,13 +32,13 @@ from app.common.pagination import PaginationParams, get_pagination
 from app.config.settings import settings
 from app.domain.engines.apprise_url_secrets import masked_channels
 from app.domain.engines.membership_engine import MembershipEngine
-from app.domain.models.notification import NotificationPreferences
+from app.domain.models.notification import CARE_CONFIRM_ACTIONS, CARE_TYPE_PREFIX, NotificationPreferences
 from app.domain.models.tenant_context import TenantContext
 from app.domain.services.care_reminder_service import CareReminderService
-from app.domain.services.notification_service import NotificationService
+from app.domain.services.notification_service import NotificationService, require_accepted_action
 
 #: Actionable ``action_id`` values that confirm the source care reminder (§4.2).
-_CARE_CONFIRM_ACTIONS: frozenset[str] = frozenset({"confirm", "confirm_watering", "done"})
+_CARE_CONFIRM_ACTIONS: frozenset[str] = CARE_CONFIRM_ACTIONS
 
 #: Notification types whose confirm action reaches the care writes (§4.2).
 #:
@@ -49,7 +49,7 @@ _CARE_CONFIRM_ACTIONS: frozenset[str] = frozenset({"confirm", "confirm_watering"
 #: half was not, so a rename on either side moved the branch condition apart from
 #: the condition the UI shows the button on — a viewer offered a button that can
 #: only answer 403, or a grower refused one (SEC-006 of the #1443 review).
-_CARE_TYPE_PREFIX = "care."
+_CARE_TYPE_PREFIX = CARE_TYPE_PREFIX
 
 # Writes of the caller's ACCOUNT-WIDE settings below depend on
 # ``require_account_principal``: the tenant in the path admits a tenant-scoped API
@@ -173,6 +173,15 @@ def mark_acted(
     fail-closed first; a foreign/missing notification yields 404 without disclosing
     which. Non-care notifications simply stamp acted+read.
 
+    **Which actions** (#3397): one the notification offers, `dismiss` (closes it without doing anything), or on a
+    care notification any confirming id (`confirm`, `confirm_watering`, `done`). Anything else is a 422 and stamps
+    nothing. The action taken is returned as `acted_action_id`.
+
+    **Acting twice** records the care once: confirming a notification that is already confirmed, or whose task was
+    completed elsewhere, answers 200 without a second confirmation. A later `dismiss` does not replace a stored
+    action. Confirming a watering can put the plant's **next** reminder on the same notification; it is then
+    returned as that new, unread one.
+
     **The confirming branch is rank-gated, the rest of the route is not** (#1441).
     Stamping read/acted is per-user state that belongs to the addressee whatever
     their rank, so gating the whole route would take a viewer's own inbox away from
@@ -201,10 +210,14 @@ def mark_acted(
     if notif is None:
         raise NotFoundError(entity="Notification", key=notification_key)
 
+    require_accepted_action(notif, action_id)
+
     # §4.2 — confirm the source care reminder for an actionable care notification.
     if notif.notification_type.startswith(_CARE_TYPE_PREFIX) and action_id in _CARE_CONFIRM_ACTIONS:
         if not MembershipEngine.can_edit_resource(ctx.role):
             raise ForbiddenError(f"Your role '{ctx.role.value}' may not confirm a care reminder in this tenant.")
+        if notif.acted_at is not None and notif.acted_action_id in _CARE_CONFIRM_ACTIONS:
+            return _notification_response(notif)
         plant_key = notif.data.get("plant_key")
         raw_reminder_type = notif.data.get("reminder_type")
         if plant_key and raw_reminder_type:
@@ -213,12 +226,18 @@ def mark_acted(
             except ValueError:
                 reminder_type = None
             if reminder_type is not None:
-                care_service.confirm_reminder(
+                care_service.confirm_announced_reminder(
                     plant_key,
                     reminder_type,
+                    announced_task_key=notif.data.get("task_key"),
                     tenant_key=ctx.tenant_key,
                     user_key=ctx.user_key,
                 )
+                # The confirmation may have scheduled the next watering and announced it on this very row (#769).
+                # Stamping it now would close a reminder nobody has seen: out of the badge, never escalated.
+                current = service.get_notification(notification_key, ctx.tenant_key, user_key=ctx.user_key)
+                if current is not None and current.data.get("task_key") != notif.data.get("task_key"):
+                    return _notification_response(current)
 
     # Stamp read + acted so the notification drops out of the unread badge.
     service.mark_read(notification_key, ctx.tenant_key, user_key=ctx.user_key)

@@ -7,6 +7,8 @@ from typing import Any
 
 import structlog
 
+from app.common.enums import ReminderType
+from app.common.exceptions import ValidationError
 from app.common.log_privacy import log_subject, log_tenant, loggable_endpoint_host, loggable_error
 from app.common.notification_targets import ha_channel_grant_references, validate_ha_channel_config
 from app.common.url_safety import validate_apprise_urls, validate_push_endpoint
@@ -17,6 +19,8 @@ from app.domain.interfaces.notification_preference_repository import (
 )
 from app.domain.interfaces.notification_repository import INotificationRepository
 from app.domain.models.notification import (
+    CARE_TYPE_PREFIX,
+    DISMISS_ACTION,
     ChannelPreference,
     Notification,
     NotificationPreferences,
@@ -24,6 +28,7 @@ from app.domain.models.notification import (
     NotificationUrgency,
 )
 from app.domain.services.ha_entity_grant_service import DenyAllHaEntityGate, HaEntityGate, require_granted
+from app.domain.services.notification_propagation_service import care_notification_actions, care_notification_data
 
 logger = structlog.get_logger()
 
@@ -41,6 +46,18 @@ def _frost_bed_label(name: str) -> str:
     """A user-given bed name as it appears in a notification text: control characters and line breaks out, cut."""
     clean = "".join(ch if ch.isprintable() else " " for ch in name).strip()
     return clean[:FROST_BED_NAME_MAX] or "-"
+
+
+def require_accepted_action(notification: Notification, action_id: str) -> None:
+    """Refuse an ``action_id`` the notification does not know (422, #3397): it is stored and shown to clients.
+
+    Until #3397 any text was taken, stamped the row as acted and was dropped.
+    """
+    if not notification.accepts_action(action_id):
+        raise ValidationError(
+            "This notification does not offer that action.",
+            details=[{"field": "action_id", "reason": "Not an action of this notification.", "code": "unknown_action"}],
+        )
 
 
 class NotificationService:
@@ -114,6 +131,9 @@ class NotificationService:
 
         due_tasks: list of dicts with keys:
             user_key, task_key, plant_key, plant_name, reminder_type, urgency, due_date
+
+        A care task of no known type (``reminder_type`` ``None``) is announced as ``care.reminder`` without a
+        confirming action: there is nothing the tap could record.
         """
         if not due_tasks:
             return {"status": "empty", "users_notified": 0}
@@ -136,20 +156,24 @@ class NotificationService:
                 }
                 urgency = urgency_map.get(task.get("urgency", "normal"), NotificationUrgency.NORMAL)
 
+                raw_type = task.get("reminder_type")
+                reminder_type = ReminderType(raw_type) if raw_type else None
+                kind = reminder_type.value if reminder_type is not None else "reminder"
+                plant_key = task.get("plant_key") or ""
+
                 notification = Notification(
-                    notification_type=f"care.{task.get('reminder_type', 'watering')}",
+                    notification_type=f"{CARE_TYPE_PREFIX}{kind}",
                     title=f"{task.get('plant_name', 'Plant')}",
-                    body=f"{task.get('reminder_type', 'Care')} due: {task.get('plant_name', '')}",
+                    body=f"{kind} due: {task.get('plant_name', '')}",
                     urgency=urgency,
-                    data={
-                        "plant_key": task.get("plant_key", ""),
-                        "reminder_type": task.get("reminder_type", ""),
-                        "due_date": task.get("due_date", ""),
-                        # Named like on the propagation path, so a client can tie
-                        # the notification to its task on either (#3397).
-                        "task_key": task.get("task_key", ""),
-                    },
-                    group_key=f"care:{user_key}:{task.get('reminder_type', '')}",
+                    data=care_notification_data(
+                        plant_key=plant_key,
+                        reminder_type=reminder_type,
+                        task_key=task.get("task_key"),
+                        due_date=task.get("due_date"),
+                    ),
+                    actions=care_notification_actions(plant_key=plant_key, reminder_type=reminder_type),
+                    group_key=f"care:{user_key}:{kind}",
                 )
                 notifications.append(notification)
 
@@ -413,7 +437,14 @@ class NotificationService:
         action_id: str,
         user_key: str | None = None,
     ) -> Notification | None:
-        """Mark a notification action as performed. Returns None if not found or ownership check fails."""
+        """Mark a notification action as performed. Returns None if not found or ownership check fails.
+
+        The latest action is the one stored, with one exception: a dismissal does not replace an action already
+        taken, so a confirmed reminder does not read as dismissed afterwards (#3397).
+
+        Raises:
+            ValidationError: the notification does not know the action (422).
+        """
         notif = self._notification_repo.get(notification_key)
         if notif is None:
             return None
@@ -422,6 +453,9 @@ class NotificationService:
         # Verify the requesting user owns this notification
         if user_key is not None and notif.user_key != user_key:
             return None
+        require_accepted_action(notif, action_id)
+        if action_id == DISMISS_ACTION and notif.acted_at is not None and notif.acted_action_id is not None:
+            return notif
         # notification-write-ok: user-action: the reader acted on their own row
         # (REQ-030 §5.2), same class as mark_read above.
         return self._notification_repo.mark_acted(notification_key, datetime.now(UTC), action_id)

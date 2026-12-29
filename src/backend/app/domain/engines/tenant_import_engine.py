@@ -61,6 +61,7 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+from app.common.enums import TaskCategory
 from app.domain.engines.tenant_document_check import DOCUMENT_INVALID, DOCUMENT_INVALID_MESSAGE, archive_findings
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.engines.tenant_export_engine import (
@@ -71,6 +72,7 @@ from app.domain.engines.tenant_export_engine import (
     archive_document,
     is_tombstone_or_pseudonym,
 )
+from app.domain.models.task import reminder_type_spelled_by_name
 from app.domain.models.tenant_erasure import TenantErasureEntry
 from app.domain.models.tenant_export import TenantArchive
 
@@ -331,6 +333,8 @@ class TenantImportEngine:
             self._rewrite_path(rewritten, segments, reference, rewritten, existing_global)
         if collection == "sites":
             _drop_unresolved_underlay(rewritten)
+        if collection == "tasks":
+            _fill_reminder_type(rewritten)
         entry = self._entries.get(collection)
         if entry is not None and entry.tenant_field in rewritten:
             # SEC-001 — whatever the archive said, a row the import writes is the new tenant's.
@@ -488,6 +492,19 @@ class TenantImportEngine:
         if document_id in existing_global:
             return document_id
         return None
+
+
+def _fill_reminder_type(task: dict[str, Any]) -> None:
+    """Type a care task of an archive older than the field (v0117, #3398).
+
+    Archive rows are inserted as they are and no migration runs over them afterwards, so the type a care task's name
+    spells is written here once, as v0117 does for stored rows. An unreadable name leaves the row without a type.
+    """
+    if task.get("category") != TaskCategory.CARE_REMINDER.value or task.get("reminder_type") is not None:
+        return
+    spelled = reminder_type_spelled_by_name(str(task.get("name") or ""))
+    if spelled is not None:
+        task["reminder_type"] = spelled.value
 
 
 def _drop_unresolved_underlay(site: dict[str, Any]) -> None:

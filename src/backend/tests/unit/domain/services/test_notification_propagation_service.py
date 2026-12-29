@@ -223,6 +223,7 @@ class TestTaskCompleted:
         care_task = _task(
             category="care_reminder",
             name="Monstera — watering",
+            reminder_type=ReminderType.WATERING,
             entity_key="plant1",
             status="completed",
         )
@@ -254,6 +255,29 @@ class TestCareReschedule:
         assert "2026-08-01" in rows[0].body
         # Carries the §4.2 actionable confirm button.
         assert [a.action_id for a in rows[0].actions] == ["confirm"]
+
+    def test_announcing_the_next_occurrence_forgets_the_action_taken_on_the_last(self, service, repo):
+        """The row is reused; the stored action would claim the new reminder was already confirmed (#3397)."""
+
+        def announce(due: datetime, *, reset_read: bool) -> None:
+            service.sync_care_notification(
+                tenant_key="t1",
+                user_key="user-a",
+                plant_key="plant1",
+                plant_label="Monstera",
+                reminder_type=ReminderType.WATERING,
+                due_date=due,
+                reset_read=reset_read,
+            )
+
+        announce(datetime(2026, 8, 1, tzinfo=UTC), reset_read=False)
+        row = repo.all_rows()[0]
+        repo.update(row.key, row.model_copy(update={"acted_at": datetime.now(UTC), "acted_action_id": "confirm"}))
+
+        announce(datetime(2026, 8, 8, tzinfo=UTC), reset_read=True)
+
+        (row,) = repo.all_rows()
+        assert (row.acted_at, row.acted_action_id) == (None, None)
 
     def test_repeated_reschedule_stays_single_entry(self, service, repo):
         for due in (datetime(2026, 8, 1, tzinfo=UTC), datetime(2026, 8, 14, tzinfo=UTC)):

@@ -66,6 +66,7 @@ def _queue_completed_task(
     return Task(
         key="task-open",
         name=f"Strawberry — {reminder_type.value}",
+        reminder_type=reminder_type if category == TaskCategory.CARE_REMINDER else None,
         instruction=f"Water Strawberry (every {INTERVAL_DAYS} days).",
         category=category,
         entity_key=PLANT_KEY,

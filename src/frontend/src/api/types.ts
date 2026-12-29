@@ -4279,6 +4279,8 @@ export interface TaskItem {
   instruction: string;
   instruction_de: string;
   category: string;
+  /** What a `care_reminder` task reminds of; `null` for every other task. The name is a label, never parse it. */
+  reminder_type: ReminderType | null;
   /** REQ-006 FreeStyle provenance (#1082) — who produced the task, orthogonal to
    *  `category`. `'user'` for interactive tasks; `'system'`/`'pipeline'` mark a
    *  machine producer. Drives the machine-generated badge and filter. */
@@ -6050,6 +6052,8 @@ export interface NotificationResponse {
   status: NotificationStatusValue;
   read_at: string | null;
   acted_at: string | null;
+  /** The action taken (`confirm`, `dismiss`, …); `null` when the source was completed elsewhere. */
+  acted_action_id: string | null;
   escalation_level: number;
   parent_notification_key: string | null;
   created_at: string | null;

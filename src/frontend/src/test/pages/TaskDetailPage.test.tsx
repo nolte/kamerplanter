@@ -26,6 +26,7 @@ function makeTask(overrides: Partial<TaskItem> = {}): TaskItem {
     instruction: 'Give 1L of water.',
     instruction_de: 'Gib 1L Wasser.',
     category: 'maintenance',
+    reminder_type: null,
     entity_key: null,
     entity_type: null,
     due_date: null,
