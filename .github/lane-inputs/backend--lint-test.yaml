@@ -10,8 +10,8 @@ gate:
   kind: on-paths
 status: measured
 measured_on: '2026-12-29'
-measured_at_commit: 4785ce5badc0dfc9157c74e03eddced0267a2c91
-replay_seconds: 1234
+measured_at_commit: efe4225dece55e2eb17d46928ddd383a23c89e5a
+replay_seconds: 1637
 job_spec_sha256: 6849bea52882f0404771488248441853f45d6598ee4e0410ae3325f4090ac04f
 invocations:
 - command: task lint:backend
@@ -49,7 +49,7 @@ invocations:
   recorder: strace -ff -y -z
   exit_code: 0
   env: []
-  untracked_reads_dropped: 8156
+  untracked_reads_dropped: 8157
 - command: task deps:sync
   cwd: src/backend
   recorder: strace -ff -y -z
@@ -2893,6 +2893,7 @@ reads:
 - src/backend/tests/integration/test_notification_escalation_claim.py
 - src/backend/tests/integration/test_notification_subscription_prune.py
 - src/backend/tests/integration/test_nutrient_plan_species_matching.py
+- src/backend/tests/integration/test_nutrient_plan_week_routes.py
 - src/backend/tests/integration/test_oidc_auto_link_needs_proof.py
 - src/backend/tests/integration/test_oidc_config_slug_unique_create.py
 - src/backend/tests/integration/test_oidc_discovery_conditional_write.py
@@ -4265,6 +4266,7 @@ reads:
 - src/backend/tests/unit/migrations/test_seed_phase_sequences_key_stability.py
 - src/backend/tests/unit/migrations/test_seed_photoperiod_source.py
 - src/backend/tests/unit/migrations/test_seed_plan_species_names_resolve.py
+- src/backend/tests/unit/migrations/test_seed_plans_pass_the_week_validator.py
 - src/backend/tests/unit/migrations/test_seed_post_seed_binding_verification.py
 - src/backend/tests/unit/migrations/test_seed_premature_bolting.py
 - src/backend/tests/unit/migrations/test_seed_propagation_methods.py
@@ -5444,6 +5446,7 @@ reads:
 - src/frontend/src/pages/duengung/PhaseDetailGantt.tsx
 - src/frontend/src/pages/duengung/PhaseEntryDialog.tsx
 - src/frontend/src/pages/duengung/PhaseGanttChart.tsx
+- src/frontend/src/pages/duengung/PlanWeekNotice.tsx
 - src/frontend/src/pages/duengung/WaterMixRecommendationBox.tsx
 - src/frontend/src/pages/duengung/feedingEventDose.ts
 - src/frontend/src/pages/duengung/nutrient-plan-detail/
@@ -6947,6 +6950,7 @@ test_modules:
 - src/backend/tests/unit/migrations/test_seed_phase_sequences_key_stability.py
 - src/backend/tests/unit/migrations/test_seed_photoperiod_source.py
 - src/backend/tests/unit/migrations/test_seed_plan_species_names_resolve.py
+- src/backend/tests/unit/migrations/test_seed_plans_pass_the_week_validator.py
 - src/backend/tests/unit/migrations/test_seed_post_seed_binding_verification.py
 - src/backend/tests/unit/migrations/test_seed_premature_bolting.py
 - src/backend/tests/unit/migrations/test_seed_propagation_methods.py
@@ -8068,6 +8072,7 @@ readers:
   - src/frontend/src/pages/duengung/PhaseDetailGantt.tsx
   - src/frontend/src/pages/duengung/PhaseEntryDialog.tsx
   - src/frontend/src/pages/duengung/PhaseGanttChart.tsx
+  - src/frontend/src/pages/duengung/PlanWeekNotice.tsx
   - src/frontend/src/pages/duengung/WaterMixRecommendationBox.tsx
   - src/frontend/src/pages/duengung/feedingEventDose.ts
   - src/frontend/src/pages/duengung/nutrient-plan-detail/
@@ -8886,4 +8891,4 @@ readers:
   - tools/rag-eval/
   src/backend/tests/unit/test_untrusted_checkout_permissions_check.py:
   - .github/settings.yml
-readers_scope_sha256: 9efc9113784b073e608a6ac7318088c12d68a522d4b594bf864de358b45a6e8e
+readers_scope_sha256: 944519656ad1d3afbdd5f19f4868d7cb2c3f93257da73c916a62bf5d44191ad6

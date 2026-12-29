@@ -10,8 +10,8 @@ gate:
   kind: on-paths
 status: measured
 measured_on: '2026-12-29'
-measured_at_commit: 4785ce5badc0dfc9157c74e03eddced0267a2c91
-replay_seconds: 8
+measured_at_commit: efe4225dece55e2eb17d46928ddd383a23c89e5a
+replay_seconds: 6
 job_spec_sha256: 1e40e3da4b7e855c1ee6a261c17b7335c51d7e786a521045a9454e8a66e17004
 invocations:
 - command: task deps:sync:kp-vectordb
