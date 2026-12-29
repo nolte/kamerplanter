@@ -376,6 +376,7 @@ class ActivityPlanService:
                 activity_key=tt.activity_key,
                 template_key=tt.key,
             )
+            task.settle_reminder_type()
             created = self._task_repo.create_task(task)
             if created.key and tt.activity_key:
                 self._task_repo.create_task_activity_edge(

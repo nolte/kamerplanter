@@ -26,6 +26,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from app.domain.models.notification import (
+    CARE_CONFIRM_ACTIONS,
     WATERING_ESCALATION_TYPE,
     WATERING_REMINDER_GROUP_PREFIX,
     WATERING_REMINDER_TYPE,
@@ -81,12 +82,48 @@ class FakeNotificationRepo:
         notif.read_at = read_at
         return notif
 
-    def mark_acted(self, key: str, acted_at: datetime) -> Notification | None:
+    def mark_acted(self, key: str, acted_at: datetime, action_id: str | None = None) -> Notification | None:
         notif = self._store.get(key)
         if notif is None:
             return None
         notif.acted_at = acted_at
+        notif.acted_action_id = action_id
         return notif
+
+    def claim_care_confirmation(
+        self, notification: Notification, action_id: str, claimed_at: datetime
+    ) -> tuple[Notification, bool] | None:
+        """One thread at a time; the simultaneous case is measured on ArangoDB.
+
+        See ``tests/integration/test_care_notification_actions_reach.py``.
+        """
+        task_key = notification.data.get("task_key")
+        tapped = self._store.get(notification.key or "")
+        if tapped is None or tapped.data.get("task_key") != task_key:
+            return None
+
+        def confirmed(row: Notification) -> bool:
+            return row.acted_at is not None and row.acted_action_id in CARE_CONFIRM_ACTIONS
+
+        if confirmed(tapped):
+            return None
+        won = not any(
+            confirmed(row)
+            for row in self._store.values()
+            if task_key
+            and row.data.get("task_key") == task_key
+            and (row.user_key, row.tenant_key) == (tapped.user_key, tapped.tenant_key)
+        )
+        # A new object: the caller still holds the row as it read it, and a release puts those stamps back.
+        stamps = {"read_at": tapped.read_at or claimed_at, "acted_at": claimed_at, "acted_action_id": action_id}
+        self._store[notification.key or ""] = tapped.model_copy(update=stamps)
+        return self._store[notification.key or ""], won
+
+    def release_care_confirmation(self, notification: Notification, claimed_at: datetime) -> None:
+        row = self._store.get(notification.key or "")
+        if row is not None and row.acted_at == claimed_at:
+            row.read_at, row.acted_at = notification.read_at, notification.acted_at
+            row.acted_action_id = notification.acted_action_id
 
     # ── reads ──
     def get(self, key: str) -> Notification | None:

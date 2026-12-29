@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.v1.attachments.schemas import ThumbnailUris
-from app.common.enums import WorkflowTargetType
+from app.common.enums import ReminderType, WorkflowTargetType
 from app.domain.models.task_completion import MAX_BATCH_COMPLETION, TaskCompletionDetails
 
 #: The task keys one batch request may carry (#2757, SEC-004): the documented "at most 200 tasks" of
@@ -327,6 +327,10 @@ class TaskResponse(BaseModel):
     instruction: str
     instruction_de: str = ""
     category: str
+    reminder_type: ReminderType | None = Field(
+        default=None,
+        description="What a `care_reminder` task reminds of; `null` for every other task.",
+    )
     # REQ-006 FreeStyle provenance (#1082). ``origin`` drives the machine-generated
     # badge/filter; ``source``/``source_run_ref`` are shown on the detail page.
     origin: str = "user"

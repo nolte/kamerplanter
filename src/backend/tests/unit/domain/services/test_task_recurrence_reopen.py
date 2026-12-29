@@ -13,6 +13,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.common.enums import ReminderType, TaskCategory
 from app.common.exceptions import NotFoundError
 from app.domain.models.task import Task
 from app.domain.services.task_service import TaskService
@@ -183,3 +184,26 @@ def test_a_buffered_completion_of_a_reopened_recurring_task_creates_no_second_fo
 
     assert outcome.task.status == "completed"
     assert len(store.follow_ups_of("t1")) == 1
+
+
+def test_the_next_occurrence_and_a_clone_keep_the_reminder_type_of_a_renamed_care_task(
+    service: TaskService, store: _TaskStore
+) -> None:
+    """Nothing in the name says "watering" any more, so a copy that dropped the field would lose the type (#3398)."""
+    store.create(
+        Task(
+            key="t1",
+            tenant_key=TENANT,
+            name="Water the big one",
+            category=TaskCategory.CARE_REMINDER,
+            reminder_type=ReminderType.WATERING,
+            status="pending",
+            recurrence_rule="FREQ=DAILY",
+        )
+    )
+
+    clone = service.clone_task("t1", tenant_key=TENANT)
+    service.complete_task("t1", tenant_key=TENANT)
+
+    assert clone.reminder_type is ReminderType.WATERING
+    assert [row.reminder_type for row in store.follow_ups_of("t1")] == [ReminderType.WATERING]

@@ -47,6 +47,13 @@ class NotificationResponse(BaseModel):
     status: NotificationStatus
     read_at: datetime | None = None
     acted_at: datetime | None = None
+    acted_action_id: str | None = Field(
+        default=None,
+        description=(
+            "The action taken, e.g. `confirm` or `dismiss`. `null` while nothing was done, when the notification was "
+            "closed because its task was completed elsewhere, or when it was acted on before this field existed."
+        ),
+    )
     escalation_level: int = 0
     parent_notification_key: str | None = None
     created_at: datetime | None = None

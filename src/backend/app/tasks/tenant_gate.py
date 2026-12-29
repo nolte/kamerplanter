@@ -128,6 +128,10 @@ TENANT_AGNOSTIC_BEATS: dict[str, str] = {
     "app.tasks.auth_tasks.cleanup_expired_tokens": _RETENTION + " (R-11)",
     "app.tasks.auth_tasks.cleanup_unverified_accounts": _RETENTION + " (R-02, accounts, not tenants)",
     "app.tasks.auth_tasks.rotate_oidc_discovery": _GLOBAL + " (OIDC provider metadata)",
+    "app.tasks.care_tasks.type_untyped_care_tasks": (
+        "completes migration v0117 (#3398): writes the type a stored task's own name states, creates and sends "
+        "nothing, and a reactivated tenant needs its tasks typed like every other"
+    ),
     "app.tasks.enrichment_tasks.sync_all_sources_task": _GLOBAL + " (species catalogue enrichment)",
     "app.tasks.storage_tasks.cleanup_orphaned_location_photos": _STORAGE + " (never-linked bed photos)",
     "app.tasks.storage_tasks.cleanup_orphaned_task_photos": _STORAGE,

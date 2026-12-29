@@ -57,6 +57,7 @@ function makeTask(overrides: Partial<TaskItem> = {}): TaskItem {
     instruction: '',
     instruction_de: '',
     category: 'maintenance',
+    reminder_type: null,
     origin: 'user',
     source: '',
     source_run_ref: null,
@@ -350,27 +351,32 @@ describe('TaskQueuePage — category and origin are server-side scopes (#1503)',
       expect(screen.queryByTestId('care-card-care-plant-1-watering')).not.toBeInTheDocument();
     });
 
-    it('does not double the card when care_reminder itself is the scope', async () => {
+    // The second name is a renamed task (#3398): the type is the task's field, not the tail of its name.
+    it.each([
+      'Feige Gustav — watering',
+      'Water the big one',
+    ])('does not double the card of "%s" when care_reminder itself is the scope', async (name) => {
       // The page de-duplicates a care entry against the care_reminder *task* that
       // already covers it, and it builds that dedup index out of `taskQueue`. Once
       // the queue is narrowed server-side, the index is only populated when the
       // scope actually contains care rows — which is exactly this case.
       const careTask = makeTask({
         key: 'care-task',
-        name: 'Feige Gustav — watering',
-        name_de: 'Feige Gustav — watering',
+        name,
+        name_de: name,
         category: 'care_reminder',
+        reminder_type: 'watering',
         entity_type: 'plant_instance',
         entity_key: 'plant-1',
       });
       seed([careTask], [], [CARE_ENTRY]);
       renderWithProviders(<TaskQueuePage />, { route: '/aufgaben/queue' });
-      await screen.findByText('Feige Gustav — watering');
+      await screen.findByText(name);
 
       await selectCategory('care_reminder');
 
       await waitFor(() => expect(queueQueries.map((q) => q.category)).toContain('care_reminder'));
-      expect(await screen.findByText('Feige Gustav — watering')).toBeInTheDocument();
+      expect(await screen.findByText(name)).toBeInTheDocument();
       // One card for the reminder, not one per source.
       expect(screen.queryByTestId('care-card-care-plant-1-watering')).not.toBeInTheDocument();
     });

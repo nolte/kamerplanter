@@ -63,6 +63,7 @@ def _due_watering_task(key: str = "task-due") -> Task:
     return Task(
         key=key,
         name=f"{PLANT_LABEL} — {ReminderType.WATERING.value}",
+        reminder_type=ReminderType.WATERING,
         instruction=f"Water {PLANT_LABEL} (every {INTERVAL_DAYS} days).",
         category=TaskCategory.CARE_REMINDER,
         entity_key=PLANT_KEY,

@@ -145,16 +145,15 @@ def _due_care_entries(
         # Determine urgency from priority
         urgency = "overdue" if task_doc.get("priority", "medium") == "high" else "due_today"
 
-        # Extract reminder type from task name (format: "PlantName -- type")
-        task_name = task_doc.get("name", "")
-        reminder_type = "watering"
-        if " — " in task_name:
-            reminder_type = task_name.split(" — ")[-1].strip()
-        plant_name = task_name.split(" — ")[0].strip() if " — " in task_name else task_name
+        # The type is the task's field (#3398); the name is a label, shown without the type the builder appends.
+        reminder_type = task_doc.get("reminder_type")
+        task_name: str = task_doc.get("name", "")
+        plant_name = task_name.removesuffix(f" — {reminder_type}") if reminder_type else task_name
 
         tenant_tasks.append(
             {
                 "user_key": task_doc.get("assigned_to", ""),
+                "task_key": task_doc.get("_key") or task_doc.get("key") or "",
                 "plant_key": task_doc.get("plant_key", ""),
                 "plant_name": plant_name,
                 "reminder_type": reminder_type,

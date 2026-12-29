@@ -34,6 +34,7 @@ import { renderWithProviders } from '../helpers';
 import { server } from '../mocks/server';
 
 const TASKS_ROUTE = '/pflanzen/plant-instances/pi-1#tasks';
+const INFO_ROUTE = '/pflanzen/plant-instances/pi-1#info';
 
 function makePlant(overrides: Partial<PlantInstance> = {}): PlantInstance {
   return {
@@ -75,6 +76,7 @@ function makeTask(overrides: Partial<TaskItem> = {}): TaskItem {
     instruction: '',
     instruction_de: '',
     category: 'care_reminder',
+    reminder_type: null,
     entity_key: 'pi-1',
     entity_type: 'plant_instance',
     due_date: '2024-06-10',
@@ -170,6 +172,27 @@ describe('PlantInstanceDetailPage — Tasks tab (#578)', () => {
     await screen.findByText('Old fertilize', {}, QUERY_TIMEOUT);
     // The empty state must NOT be shown when tasks exist.
     expect(screen.queryByTestId('empty-state')).toBeNull();
+  });
+
+  it('takes the next watering from the task of that type, whatever the tasks are called (#3398)', async () => {
+    seedPlant(makePlant());
+    seedTasks(() => []);
+    server.use(
+      http.get('/api/v1/t/:tenant/tasks', () =>
+        HttpResponse.json([
+          makeTask({ key: 'feed-1', name: 'Notes — watering', reminder_type: 'fertilizing' }),
+          makeTask({ key: 'water-1', name: 'Water the big one', reminder_type: 'watering' }),
+        ]),
+      ),
+    );
+
+    const { container } = renderWithProviders(<PlantInstanceDetailPage />, { route: INFO_ROUTE });
+
+    await waitFor(
+      () => expect(container.querySelector('a[href="/aufgaben/tasks/water-1"]')).not.toBeNull(),
+      QUERY_TIMEOUT,
+    );
+    expect(container.querySelector('a[href="/aufgaben/tasks/feed-1"]')).toBeNull();
   });
 
   it('shows the empty state with an instance-bound create action only on a real empty result', async () => {

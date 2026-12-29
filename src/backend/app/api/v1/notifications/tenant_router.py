@@ -25,7 +25,6 @@ from app.api.v1.notifications.schemas import (
 )
 from app.common.auth import get_current_tenant, require_account_principal
 from app.common.dependencies import get_care_reminder_service, get_notification_service
-from app.common.enums import ReminderType
 from app.common.exceptions import ForbiddenError, NotFoundError
 from app.common.openapi_responses import NOT_FOUND_RESPONSE
 from app.common.pagination import PaginationParams, get_pagination
@@ -35,21 +34,7 @@ from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.models.notification import NotificationPreferences
 from app.domain.models.tenant_context import TenantContext
 from app.domain.services.care_reminder_service import CareReminderService
-from app.domain.services.notification_service import NotificationService
-
-#: Actionable ``action_id`` values that confirm the source care reminder (§4.2).
-_CARE_CONFIRM_ACTIONS: frozenset[str] = frozenset({"confirm", "confirm_watering", "done"})
-
-#: Notification types whose confirm action reaches the care writes (§4.2).
-#:
-#: A named constant rather than a literal in the branch, because the frontend holds
-#: the same prefix in ``src/frontend/src/utils/careConfirmActions.ts`` and
-#: ``tests/api/test_notification_act_role_gate.py`` compares the two. The
-#: action-id half of that pair was checked from the day it was written; the prefix
-#: half was not, so a rename on either side moved the branch condition apart from
-#: the condition the UI shows the button on — a viewer offered a button that can
-#: only answer 403, or a grower refused one (SEC-006 of the #1443 review).
-_CARE_TYPE_PREFIX = "care."
+from app.domain.services.notification_service import NotificationService, require_accepted_action
 
 # Writes of the caller's ACCOUNT-WIDE settings below depend on
 # ``require_account_principal``: the tenant in the path admits a tenant-scoped API
@@ -76,6 +61,7 @@ def _notification_response(n) -> NotificationResponse:
         status=n.status,
         read_at=n.read_at,
         acted_at=n.acted_at,
+        acted_action_id=n.acted_action_id,
         escalation_level=n.escalation_level,
         parent_notification_key=n.parent_notification_key,
         created_at=n.created_at,
@@ -159,7 +145,18 @@ def mark_read(
 )
 def mark_acted(
     notification_key: Annotated[str, Path(description="Document key of the notification.")],
-    action_id: str = Query(..., min_length=1, description="Identifier of the actionable button that was tapped."),
+    action_id: str = Query(
+        ..., min_length=1, max_length=64, description="Identifier of the actionable button that was tapped."
+    ),
+    task_key: str | None = Query(
+        default=None,
+        min_length=1,
+        max_length=254,
+        description=(
+            "The `data.task_key` of the notification the user acted on. Send it: a repeated request then never "
+            "acts on the next reminder, which can take over the same notification."
+        ),
+    ),
     ctx: TenantContext = Depends(get_current_tenant),
     service: NotificationService = Depends(get_notification_service),
     care_service: CareReminderService = Depends(get_care_reminder_service),
@@ -171,6 +168,18 @@ def mark_acted(
     marks the notification acted+read — in a single step. Ownership is verified
     fail-closed first; a foreign/missing notification yields 404 without disclosing
     which. Non-care notifications simply stamp acted+read.
+
+    **Which actions** (#3397): one the notification offers, `dismiss` (closes it without doing anything), or on a
+    care notification any confirming id (`confirm`, `confirm_watering`, `done`). Anything else is a 422 and stamps
+    nothing. The action taken is returned as `acted_action_id`.
+
+    **Acting twice.** Confirming a watering can put the plant's **next** reminder on the same notification, which is
+    then returned as that new, unread one. With `task_key` the care is recorded at most once per task, also for
+    simultaneous requests and for two of your notifications about the same task; a request naming a task the
+    notification no longer announces changes nothing and answers 200 with the notification as it is. Without
+    `task_key` a confirmation within five minutes of the last one for the same plant and reminder type counts as a
+    repetition and records nothing; after that it confirms whatever the notification announces. A task completed
+    elsewhere is not recorded again. A later `dismiss` does not replace a stored action.
 
     **The confirming branch is rank-gated, the rest of the route is not** (#1441).
     Stamping read/acted is per-user state that belongs to the addressee whatever
@@ -188,8 +197,8 @@ def mark_acted(
     **A `care.*` notification without a usable `plant_key` is unacknowledgeable for
     a viewer, and that is deliberate** (SEC-007 of the #1443 review). The rank check
     runs *before* `plant_key` and `reminder_type` are read, so such a row answers 403
-    for an under-privileged addressee even though the branch would then have
-    confirmed nothing at all. Ordering it the other way — resolve first, refuse only
+    for an under-privileged addressee and 422 for everybody else: there is nothing
+    to confirm on it. Ordering it the other way — resolve first, refuse only
     when a confirmation would really happen — would make the response depend on the
     *contents* of the row: a 200 would tell the caller the notification carries no
     plant, and the gate would be as good as its weakest payload. Fail-closed on the
@@ -200,24 +209,19 @@ def mark_acted(
     if notif is None:
         raise NotFoundError(entity="Notification", key=notification_key)
 
-    # §4.2 — confirm the source care reminder for an actionable care notification.
-    if notif.notification_type.startswith(_CARE_TYPE_PREFIX) and action_id in _CARE_CONFIRM_ACTIONS:
-        if not MembershipEngine.can_edit_resource(ctx.role):
-            raise ForbiddenError(f"Your role '{ctx.role.value}' may not confirm a care reminder in this tenant.")
-        plant_key = notif.data.get("plant_key")
-        raw_reminder_type = notif.data.get("reminder_type")
-        if plant_key and raw_reminder_type:
-            try:
-                reminder_type = ReminderType(raw_reminder_type)
-            except ValueError:
-                reminder_type = None
-            if reminder_type is not None:
-                care_service.confirm_reminder(
-                    plant_key,
-                    reminder_type,
-                    tenant_key=ctx.tenant_key,
-                    user_key=ctx.user_key,
-                )
+    # Before the action is checked: the answer must not depend on what the row contains (see above).
+    confirms_care = notif.is_care_confirmation(action_id)
+    if confirms_care and not MembershipEngine.can_edit_resource(ctx.role):
+        raise ForbiddenError(f"Your role '{ctx.role.value}' may not confirm a care reminder in this tenant.")
+    require_accepted_action(notif, action_id)
+
+    if task_key is not None and task_key != notif.data.get("task_key"):
+        return _notification_response(notif)
+    if confirms_care:
+        confirmed = service.confirm_care_notification(
+            notif, action_id, care=care_service, task_key_given=task_key is not None, user_key=ctx.user_key
+        )
+        return _notification_response(confirmed)
 
     # Stamp read + acted so the notification drops out of the unread badge.
     service.mark_read(notification_key, ctx.tenant_key, user_key=ctx.user_key)

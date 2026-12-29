@@ -1159,9 +1159,6 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
         return [Task(**self._from_doc(doc)) for doc in cursor]
 
-    #: The name suffix that carries the reminder type of a care task (audit P5, see :meth:`find_open_care_task`).
-    _WATERING_NAME_SUFFIX = f"— {ReminderType.WATERING.value}"
-
     def _read_watering_reminders(self, condition: str, tenant_key: str, bind_vars: dict[str, Any]) -> list[Task]:
         """Open watering reminders of one tenant under *condition* (a constant of this class, never request input).
 
@@ -1172,7 +1169,7 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             FILTER doc.tenant_key == @tenant_key
             FILTER doc.category == @care_category
             FILTER doc.entity_type == 'plant_instance' AND doc.entity_key != null
-            FILTER doc.name != null AND RIGHT(doc.name, LENGTH(@name_suffix)) == @name_suffix
+            FILTER {col.care_task_type_aql("doc")} == @reminder_type
             {condition}
             SORT doc._key
             RETURN doc
@@ -1181,7 +1178,7 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             "@col": self._collection_name,
             "tenant_key": tenant_key,
             "care_category": self._CARE_CATEGORY,
-            "name_suffix": self._WATERING_NAME_SUFFIX,
+            "reminder_type": ReminderType.WATERING.value,
             **bind_vars,
         }
         cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=binds))
@@ -1330,18 +1327,17 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         match — closing the tenant-blind gap the old
         ``find_by_field("entity_key", …)`` scans left open (#509).
 
-        The reminder type is matched via the task-name suffix (``"— {value}"``)
-        because it is not yet a first-class ``Task`` field (audit P5); newest is
+        The reminder type is matched on the task's ``reminder_type`` through
+        :func:`~app.data_access.arango.collections.care_task_type_aql`, the
+        expression the dedup index uses too (#3398); newest is
         ``due_date`` then ``created_at`` descending, so ties keep the latest task.
         """
-        name_suffix = f"— {reminder_type.value}"
-        query = """
+        query = f"""
         FOR doc IN @@col
             FILTER doc.tenant_key == @tenant_key
             FILTER doc.entity_key == @entity_key
             FILTER doc.category == @care_category
-            FILTER doc.name != null
-            FILTER RIGHT(doc.name, LENGTH(@name_suffix)) == @name_suffix
+            FILTER {col.care_task_type_aql("doc")} == @reminder_type
             FILTER doc.status IN @open_statuses
                 OR (@include_completed_today
                     AND doc.status == @completed_status
@@ -1356,7 +1352,7 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             "tenant_key": tenant_key,
             "entity_key": entity_key,
             "care_category": TaskCategory.CARE_REMINDER.value,
-            "name_suffix": name_suffix,
+            "reminder_type": reminder_type.value,
             "open_statuses": self._CARE_OPEN_STATUSES,
             "completed_status": TaskStatus.COMPLETED.value,
             "include_completed_today": include_completed_today,

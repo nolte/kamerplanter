@@ -60,6 +60,7 @@ function makeTask(overrides: Partial<TaskItem> = {}): TaskItem {
     instruction: '',
     instruction_de: '',
     category: 'maintenance',
+    reminder_type: null,
     origin: 'user',
     source: '',
     source_run_ref: null,

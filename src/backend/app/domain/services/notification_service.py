@@ -1,12 +1,17 @@
 """Notification service — coordinates engine, repositories and channels."""
 
+from __future__ import annotations
+
+import time
 from collections import defaultdict
 from collections.abc import Callable, Sequence
-from datetime import UTC, date, datetime
-from typing import Any
+from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING, Any
 
 import structlog
 
+from app.common.enums import ReminderType
+from app.common.exceptions import ValidationError, WriteConflictError
 from app.common.log_privacy import log_subject, log_tenant, loggable_endpoint_host, loggable_error
 from app.common.notification_targets import ha_channel_grant_references, validate_ha_channel_config
 from app.common.url_safety import validate_apprise_urls, validate_push_endpoint
@@ -17,6 +22,8 @@ from app.domain.interfaces.notification_preference_repository import (
 )
 from app.domain.interfaces.notification_repository import INotificationRepository
 from app.domain.models.notification import (
+    CARE_TYPE_PREFIX,
+    DISMISS_ACTION,
     ChannelPreference,
     Notification,
     NotificationPreferences,
@@ -24,6 +31,10 @@ from app.domain.models.notification import (
     NotificationUrgency,
 )
 from app.domain.services.ha_entity_grant_service import DenyAllHaEntityGate, HaEntityGate, require_granted
+from app.domain.services.notification_propagation_service import care_notification_actions, care_notification_data
+
+if TYPE_CHECKING:
+    from app.domain.services.care_reminder_service import CareReminderService
 
 logger = structlog.get_logger()
 
@@ -41,6 +52,27 @@ def _frost_bed_label(name: str) -> str:
     """A user-given bed name as it appears in a notification text: control characters and line breaks out, cut."""
     clean = "".join(ch if ch.isprintable() else " " for ch in name).strip()
     return clean[:FROST_BED_NAME_MAX] or "-"
+
+
+#: How long a confirmation that names no task counts as a repetition of the last one (#3397). Clients retry within
+#: seconds: Home Assistant gives a request up after 30 s, and a person taps again when nothing seems to happen. No
+#: reminder recurs in less than a day, so the window cannot swallow the confirmation of a later occurrence.
+CONFIRM_REPLAY_WINDOW = timedelta(minutes=5)
+
+#: Attempts to claim a confirmation while other calls write the same rows.
+_CLAIM_ATTEMPTS = 5
+
+
+def require_accepted_action(notification: Notification, action_id: str) -> None:
+    """Refuse an ``action_id`` the notification does not know (422, #3397): it is stored and shown to clients.
+
+    Until #3397 any text was taken, stamped the row as acted and was dropped.
+    """
+    if not notification.accepts_action(action_id):
+        raise ValidationError(
+            "This notification does not offer that action.",
+            details=[{"field": "action_id", "reason": "Not an action of this notification.", "code": "unknown_action"}],
+        )
 
 
 class NotificationService:
@@ -113,7 +145,10 @@ class NotificationService:
         Groups tasks by user_key and sends batched notifications.
 
         due_tasks: list of dicts with keys:
-            user_key, plant_key, plant_name, reminder_type, urgency, due_date
+            user_key, task_key, plant_key, plant_name, reminder_type, urgency, due_date
+
+        A care task of no known type (``reminder_type`` ``None``) is announced as ``care.reminder`` without a
+        confirming action: there is nothing the tap could record.
         """
         if not due_tasks:
             return {"status": "empty", "users_notified": 0}
@@ -136,17 +171,24 @@ class NotificationService:
                 }
                 urgency = urgency_map.get(task.get("urgency", "normal"), NotificationUrgency.NORMAL)
 
+                raw_type = task.get("reminder_type")
+                reminder_type = ReminderType(raw_type) if raw_type else None
+                kind = reminder_type.value if reminder_type is not None else "reminder"
+                plant_key = task.get("plant_key") or ""
+
                 notification = Notification(
-                    notification_type=f"care.{task.get('reminder_type', 'watering')}",
+                    notification_type=f"{CARE_TYPE_PREFIX}{kind}",
                     title=f"{task.get('plant_name', 'Plant')}",
-                    body=f"{task.get('reminder_type', 'Care')} due: {task.get('plant_name', '')}",
+                    body=f"{kind} due: {task.get('plant_name', '')}",
                     urgency=urgency,
-                    data={
-                        "plant_key": task.get("plant_key", ""),
-                        "reminder_type": task.get("reminder_type", ""),
-                        "due_date": task.get("due_date", ""),
-                    },
-                    group_key=f"care:{user_key}:{task.get('reminder_type', '')}",
+                    data=care_notification_data(
+                        plant_key=plant_key,
+                        reminder_type=reminder_type,
+                        task_key=task.get("task_key"),
+                        due_date=task.get("due_date"),
+                    ),
+                    actions=care_notification_actions(plant_key=plant_key, reminder_type=reminder_type),
+                    group_key=f"care:{user_key}:{kind}",
                 )
                 notifications.append(notification)
 
@@ -410,7 +452,14 @@ class NotificationService:
         action_id: str,
         user_key: str | None = None,
     ) -> Notification | None:
-        """Mark a notification action as performed. Returns None if not found or ownership check fails."""
+        """Mark a notification action as performed. Returns None if not found or ownership check fails.
+
+        The latest action is the one stored, with one exception: a dismissal does not replace an action already
+        taken, so a confirmed reminder does not read as dismissed afterwards (#3397).
+
+        Raises:
+            ValidationError: the notification does not know the action (422).
+        """
         notif = self._notification_repo.get(notification_key)
         if notif is None:
             return None
@@ -419,9 +468,73 @@ class NotificationService:
         # Verify the requesting user owns this notification
         if user_key is not None and notif.user_key != user_key:
             return None
+        require_accepted_action(notif, action_id)
+        if action_id == DISMISS_ACTION and notif.acted_at is not None and notif.acted_action_id is not None:
+            return notif
         # notification-write-ok: user-action: the reader acted on their own row
         # (REQ-030 §5.2), same class as mark_read above.
-        return self._notification_repo.mark_acted(notification_key, datetime.now(UTC))
+        return self._notification_repo.mark_acted(notification_key, datetime.now(UTC), action_id)
+
+    def confirm_care_notification(
+        self,
+        notification: Notification,
+        action_id: str,
+        *,
+        care: CareReminderService,
+        task_key_given: bool,
+        user_key: str,
+    ) -> Notification:
+        """Record the care *notification* announces, at most once, and return the row as it is afterwards (#3397).
+
+        *notification* is the row as the caller read it; it accepts *action_id* (:func:`require_accepted_action`).
+
+        **Once per announced task.** The row is claimed for the task it named when it was read. Of any number of
+        calls, at the same time or one after the other and on any of the recipient's rows for that task, one records.
+        A claim whose confirmation fails is given back, unless the confirmation was stored before the failure.
+
+        **The next occurrence.** Confirming a watering puts the next one on the same row. A repeated call that names
+        its task (``task_key_given``) is told apart by the route. One that names none looks like a confirmation of
+        the next watering; it is taken for a repetition while the last confirmation is younger than
+        :data:`CONFIRM_REPLAY_WINDOW`.
+        """
+        reminder = notification.confirmable_reminder()
+        if reminder is None:
+            raise ValueError("Not a confirmable care notification; call require_accepted_action first.")
+        plant_key, reminder_type = reminder
+        tenant_key = notification.tenant_key
+        task_key = notification.data.get("task_key")
+        now = datetime.now(UTC)
+
+        repeated = not task_key_given and care.confirmed_since(
+            plant_key, reminder_type, now - CONFIRM_REPLAY_WINDOW, tenant_key=tenant_key
+        )
+        if repeated and task_key and not care.is_completed_reminder(task_key, plant_key, tenant_key=tenant_key):
+            return notification  # it announces the next occurrence, which stays open
+
+        claim = self._claim_care_confirmation(notification, action_id, now)
+        if claim is not None and claim[1] and not repeated:
+            try:
+                care.confirm_announced_reminder(
+                    plant_key, reminder_type, announced_task_key=task_key, tenant_key=tenant_key, user_key=user_key
+                )
+            except Exception:
+                if not care.confirmed_since(plant_key, reminder_type, now, tenant_key=tenant_key):
+                    self._notification_repo.release_care_confirmation(notification, now)
+                raise
+        return self._notification_repo.get(notification.key or "") or notification
+
+    def _claim_care_confirmation(
+        self, notification: Notification, action_id: str, now: datetime
+    ) -> tuple[Notification, bool] | None:
+        """Claim, again after a write conflict: the next attempt sees what the other call wrote."""
+        for attempt in range(1, _CLAIM_ATTEMPTS + 1):
+            try:
+                return self._notification_repo.claim_care_confirmation(notification, action_id, now)
+            except WriteConflictError:
+                if attempt == _CLAIM_ATTEMPTS:
+                    raise
+                time.sleep(0.02 * attempt)
+        return None
 
     # ── Preferences ───────────────────────────────────────────────────
 

@@ -1,8 +1,15 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 import structlog
 
 from app.common.datetimes import today_utc
 from app.common.log_privacy import log_tenant
 from app.tasks import celery_app
+
+if TYPE_CHECKING:
+    from app.migrations.framework.report import MigrationReport
 
 logger = structlog.get_logger()
 
@@ -265,3 +272,25 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
         closed_tenant_profiles=closed_tenant_count,
     )
     return {"created": created_count, "skipped": skipped_count}
+
+
+@celery_app.task(name="app.tasks.care_tasks.type_untyped_care_tasks")  # type: ignore[untyped-decorator]
+def type_untyped_care_tasks() -> dict[str, int]:
+    """Give care tasks written without a ``reminder_type`` the type their name spells (#3398).
+
+    v0117 did that for the rows it found. While a deployment rolls, a replica or worker of the previous version keeps
+    writing tasks that state their type in the name only, and no reader parses the name. This runs the very same
+    migration step again: it is idempotent, reads the field first, and its frozen list of types is the right one,
+    because only a version older than v0117 writes such a row. A name that spells no type is counted, never guessed.
+    """
+    from app.common.dependencies import get_db
+    from app.migrations.versions.v0117_care_task_reminder_type import CareTaskReminderTypeMigration
+
+    migration: CareTaskReminderTypeMigration = CareTaskReminderTypeMigration()
+    report: MigrationReport = migration.up(get_db())
+    found: dict[str, Any] = report.details.get("unreadable", {})
+    unreadable = int(found.get("count", 0))
+    if report.changed:
+        # Rows an older version wrote after the migration: expected during a rollout, a stale worker afterwards.
+        logger.warning("untyped_care_tasks_typed", typed=report.changed, unreadable=unreadable)
+    return {"typed": report.changed, "unreadable": unreadable}

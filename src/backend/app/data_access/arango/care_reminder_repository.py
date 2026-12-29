@@ -1,11 +1,12 @@
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from typing import Any, cast
 
 import structlog
+from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
-from app.common.enums import ReminderType, TaskCategory, TaskStatus
+from app.common.enums import ConfirmAction, ReminderType, TaskCategory, TaskStatus
 from app.common.types import CareProfileKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository, get_all_pages
@@ -255,6 +256,26 @@ class ArangoCareReminderRepository(BaseArangoRepository[CareProfile], ICareRemin
     ) -> CareConfirmation | None:
         results = self.get_confirmations_by_plant(plant_key, reminder_type, limit=1)
         return results[0] if results else None
+
+    def was_confirmed_since(self, plant_key: str, reminder_type: ReminderType, since: datetime) -> bool:
+        """See the interface. An existence query: no page a run of snoozes could push the confirmation out of."""
+        cursor = cast(
+            Cursor,
+            self._db.aql.execute(
+                f"FOR doc IN {col.CARE_CONFIRMATIONS} "
+                "FILTER doc.plant_key == @plant_key AND doc.reminder_type == @reminder_type "
+                "AND doc.action == @confirmed "
+                "AND DATE_TIMESTAMP(doc.confirmed_at) >= DATE_TIMESTAMP(@since) "
+                "LIMIT 1 RETURN true",
+                bind_vars={
+                    "plant_key": plant_key,
+                    "reminder_type": reminder_type.value,
+                    "confirmed": ConfirmAction.CONFIRMED.value,
+                    "since": since.isoformat(),
+                },
+            ),
+        )
+        return next(cursor, None) is not None
 
     # ── Unprofiled plants (#1444) ──────────────────────────────────────
 

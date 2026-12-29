@@ -14,6 +14,7 @@ export function careTask(key: string, overrides: Partial<CareTask> = {}): CareTa
     instruction: '',
     instruction_de: '',
     category: 'watering',
+    reminder_type: null,
     origin: 'user',
     source: '',
     source_run_ref: null,

@@ -7,7 +7,7 @@ Kategorie: Pflege & Kommunikation
 Fokus: Beides
 Technologie: Python, FastAPI, Celery, Redis, ArangoDB, React, TypeScript, MUI, Home Assistant
 Status: Entwurf
-Version: 1.13 (ADR-008 Accepted: §3.8a Zuständigkeitsgrenzen — ein Propagationspfad über `NotificationPropagationService`, kein direkter Notification-Write aus Task-/Care-Services; Task-Abschluss als ein Übergang mit `care_event`, REQ-053 §12/§13); 1.12 (#2249: Web-Push folgt keiner Weiterleitung, 10-s-Zeitlimit, Rebinding bleibt Restrisiko); 1.11 (#2117: ein Push-Endpunkt je Konto, Abmelden entfernt die Registrierung); 1.10 (#2112 / MT-015: HA-Benachrichtigungsziele nur mit Freigabe des Mandanten); 1.9 (#2113 umgesetzt: Apprise-URLs Fernet-verschlüsselt gespeichert, API maskiert); 1.8 (REQ-055: Typen `social.*`); 1.7 (#1948 umgesetzt: E-Mail-Kanal liest den Bestätigungsnachweis `email_confirmed_at`); 1.6 (#1996 umgesetzt: private Apprise-Ziele nur mit Betreiber-Schalter)
+Version: 1.14 (#3397: Aktion eines Rückrufs wird geprüft und gespeichert, §7); 1.13 (ADR-008 Accepted: §3.8a Zuständigkeitsgrenzen — ein Propagationspfad über `NotificationPropagationService`, kein direkter Notification-Write aus Task-/Care-Services; Task-Abschluss als ein Übergang mit `care_event`, REQ-053 §12/§13); 1.12 (#2249: Web-Push folgt keiner Weiterleitung, 10-s-Zeitlimit, Rebinding bleibt Restrisiko); 1.11 (#2117: ein Push-Endpunkt je Konto, Abmelden entfernt die Registrierung); 1.10 (#2112 / MT-015: HA-Benachrichtigungsziele nur mit Freigabe des Mandanten); 1.9 (#2113 umgesetzt: Apprise-URLs Fernet-verschlüsselt gespeichert, API maskiert); 1.8 (REQ-055: Typen `social.*`); 1.7 (#1948 umgesetzt: E-Mail-Kanal liest den Bestätigungsnachweis `email_confirmed_at`); 1.6 (#1996 umgesetzt: private Apprise-Ziele nur mit Betreiber-Schalter)
 Abhaengigkeit: REQ-022 v2.4 (Pflegeerinnerungen), REQ-006 v2.7 (Aufgabenplanung), REQ-018 v1.0 (Umgebungssteuerung), REQ-024 v1.3 (Mandantenverwaltung), REQ-023 v1.7 (Service Accounts)
 ```
 
@@ -15,6 +15,7 @@ Abhaengigkeit: REQ-022 v2.4 (Pflegeerinnerungen), REQ-006 v2.7 (Aufgabenplanung)
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.14 | 2026-12-29 | **#3397.** §7: Der Rückruf `POST /{key}/act` prüft die Aktion gegen die Benachrichtigung (unbekannt → 422) und speichert sie als `acted_action_id`; optionaler `task_key` bindet den Aufruf an die gezeigte Aufgabe, höchstens eine Bestätigung je Aufgabe; Tagesversand und Propagationspfad teilen `data` und `actions`. |
 | 1.13 | 2026-10-15 | **ADR-008 Accepted (REQ-053 E-02):** neuer §3.8a „Zuständigkeitsgrenzen (ADR-008)". Grenze 3: jede Quelländerung (Aufgabe verschoben, zugewiesen, erledigt, gelöscht; Erinnerung bestätigt, übersprungen, umgeplant) erreicht die In-App-Benachrichtigung ausschließlich über den `NotificationPropagationService` (`notification_propagation_service.py`, #742) — idempotent über `group_key` je Quelle, Fail-Closed-Mandantenregel; kein Aufrufer schreibt Notification-Repositories direkt. Grenze 1: Terminmechanik für Erinnerungs-Fälligkeiten liegt in der `RecurrenceEngine` (RRULE), nicht in der `NotificationEngine`. Grenze 4: der Task-Abschluss ist ein Übergang (REQ-006 v3.5) und schreibt atomar einen `care_event` (REQ-053 §12.3 GP-FR-083, §13); die Notification-Seite dieses Übergangs wird über Grenze 3 nachgezogen. REQ-053 Welle 4 setzt nur die Task-Seite um; der eine offene Notification-Write außerhalb des Propagationspfads (Phase-0-Inventar 2026-09-01) bleibt ein eigener ADR-008-Strang. Kanalzustellung (HA, E-Mail, Web Push, Apprise) bleibt asynchron und unverändert. |
 | 1.12 | 2026-10-11 | **#2249 §3.5 Web-Push:** Die Zustellung folgt **keiner** Weiterleitung mehr (`requests` folgte 3xx zu jedem ungeprüften Ziel); ein 3xx gilt als fehlgeschlagene Zustellung. Jeder Push-Aufruf hat ein Zeitlimit von 10 s (vorher keins). Der Fehlertext einer unerwarteten Ausnahme nennt nur noch Host und `delivery failed`, nicht den Ausnahmetyp (der Typ verriet, ob eine interne Adresse:Port offen ist); der Typ steht nur im Betreiber-Log. **Verbleibendes Risiko, nicht behoben:** Der Endpunkt wird beim Speichern und vor jedem Senden aufgelöst und geprüft, `requests` löst beim Verbinden aber erneut auf (DNS-Rebinding). Weil nur `https` mit gültigem Zertifikat für den Namen angenommen wird, endet ein umgebogener Name im TLS-Handshake: Kamerplanter öffnet eine TCP-Verbindung und sendet ein ClientHello an die interne Adresse, aber keinen HTTP-Request. Das Anheften der Verbindung an die geprüfte Adresse (wie bei Home Assistant und InvenTree) ist für Web-Push außerhalb des Umfangs von #2249. |
 | 1.11 | 2026-10-05 | **#2117 (MT-020) §3.5:** Ein Web-Push-Endpunkt gehört genau einem Konto. `subscribe_pwa` entfernt ihn aus den Einstellungen jedes anderen Kontos (eine AQL-Aktualisierung je betroffenem Dokument, nur `channels.pwa.config.subscriptions`); gemessen vorher: auf einem gemeinsam genutzten Gerät behielt Konto A den Endpunkt, nachdem B ihn abonniert hatte, und das Gerät erhielt die Pushes beider Konten. Das Frontend entfernt beim Abmelden die Registrierung des Geräts — zuerst serverseitig (`POST …/pwa/unsubscribe`, solange das Access Token gilt), dann im Browser; bei einem erzwungenen Abmelden (Sitzung anderswo beendet) nur im Browser, der Server-Eintrag fällt beim nächsten Versand mit „gone" weg. |
@@ -153,6 +154,7 @@ Eskalation ist **nur fuer Giess-Erinnerungen** aktiv — eine nicht gegossene Pf
   "status": "delivered",
   "read_at": null,
   "acted_at": "2026-03-21T09:15:00Z",
+  "acted_action_id": "confirm",
   "escalation_level": 0,
   "parent_notification_key": null,
   "created_at": "2026-03-21T06:00:00Z"
@@ -1214,7 +1216,8 @@ async def mark_acted(
 ) -> dict:
     """Markiert eine Notification als bearbeitet (Actionable Button).
 
-    action_id: z.B. 'confirm_watering' → loest CareConfirmation aus (REQ-022)
+    action_id: z.B. 'confirm_watering' → loest CareConfirmation aus (REQ-022);
+    wird geprueft und als acted_action_id gespeichert (Abschnitt 7).
 
     Nur der bestaetigende Zweig ist rangpflichtig (Abschnitt 7): Gelesen- und
     Bearbeitet-Stempeln bleibt jedem Mitglied offen, das Bestaetigen einer
@@ -1619,6 +1622,40 @@ stille Ueberspringen der Bestaetigung waere die schlechtere Variante: die Erinne
 verschwaende aus dem Ungelesen-Zaehler, waehrend die Pflege nicht dokumentiert ist.
 Das Frontend blendet den Knopf fuer diese Aktionen ohne Schreibrecht aus — das ist
 Komfort, die Grenze liegt im Backend.
+
+**Aktion eines Rueckrufs (#3397):**
+
+- **Erlaubt** sind die Aktionen, die die Benachrichtigung anbietet (`actions`), dazu immer
+  `dismiss` (schliesst sie, ohne etwas zu tun) und bei `care.*` jede Bestaetigungs-Aktion. Alles
+  andere wird mit **422** abgewiesen, es wird nichts gestempelt.
+- **Gespeichert** wird die Aktion als `acted_action_id` und mit der Benachrichtigung ausgeliefert.
+  `null` heisst: noch nichts getan, oder geschlossen, weil die Aufgabe anderswo erledigt wurde. Ein
+  spaeteres `dismiss` ersetzt eine gespeicherte Aktion nicht.
+- **Nichts zu bestaetigen:** Eine `care.*`-Zeile ohne `plant_key` oder ohne bekannten `reminder_type`
+  weist jede Bestaetigungs-Aktion mit **422** ab; `dismiss` bleibt moeglich. `action_id` hat
+  hoechstens 64 Zeichen.
+- **Bindung an die Aufgabe:** Der optionale Parameter `task_key` nennt `data.task_key` der gezeigten
+  Benachrichtigung. Clients senden ihn (Weboberflaeche: ja). Kuendigt die Zeile inzwischen eine andere
+  Aufgabe an, aendert der Aufruf nichts und antwortet mit 200 und dem aktuellen Stand.
+- **Zusicherung mit `task_key`:** hoechstens eine `CareConfirmation` je Aufgabe, auch bei
+  gleichzeitigen Aufrufen und ueber mehrere Zeilen desselben Empfaengers zur selben Aufgabe
+  (Tagesversand und Pflanzenzeile). Der Anspruch ist **ein** bedingter Schreibzugriff.
+- **Zusicherung ohne `task_key`:** gleichzeitige Aufrufe ebenso; eine Bestaetigung binnen 5 Minuten nach
+  der letzten fuer dieselbe Pflanze und denselben Typ gilt als Wiederholung (Home Assistant gibt nach
+  30 s auf, keine Erinnerung kehrt in weniger als einem Tag wieder). Danach bestaetigt sie,
+  was die Zeile dann ankuendigt.
+- **Anderswo erledigt:** Ist die genannte Aufgabe (`data.task_key`) schon abgeschlossen, antwortet der
+  Endpunkt mit 200, schliesst die Zeile und legt keine `CareConfirmation` an.
+- **Nicht zugesichert:** ein gleichzeitiger Abschluss ueber einen anderen Weg (Pflege-Endpunkt,
+  Aufgabenabschluss) und ein Prozessabbruch zwischen Anspruch und Bestaetigung; dann ist die Zeile
+  geschlossen, die Aufgabe bleibt offen. Schlaegt die Bestaetigung mit einem Fehler fehl, wird der
+  Anspruch zurueckgenommen.
+- Kuendigt die Zeile nach dem Bestaetigen bereits die **naechste** Faelligkeit an, bleibt sie
+  ungelesen und offen.
+
+Tagesversand und Propagationspfad schreiben dieselben `data`-Felder (`plant_key`, `reminder_type`,
+`task_key`, `due_date`, `action_url`) und dieselben `actions`. Eine Pflegeaufgabe ohne Erinnerungstyp
+wird als `care.reminder` ohne Bestaetigungs-Aktion zugestellt.
 
 **HA → Backend Kommunikation:**
 Die HA-Integration nutzt den bestehenden **Service Account** (REQ-023 v1.7) oder **API-Key** fuer Rueckkanal-Calls (Actionable Button Callbacks → CareConfirmation). Der Rueckruf aus Abschnitt 4.2 laeuft ueber denselben Endpunkt und unterliegt damit derselben Rangbedingung.

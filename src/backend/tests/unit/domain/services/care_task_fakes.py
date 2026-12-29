@@ -18,7 +18,8 @@ predicate of ``ArangoTaskRepository.find_open_care_task`` — pinned by
 ``tests/unit/data_access/arango/test_find_open_care_task_repo.py``:
 
 * tenant-scoped (``tenant_key``), entity-scoped (``entity_key``),
-* care-reminder category with the ``"— {reminder_type}"`` name suffix,
+* care-reminder category of the asked ``reminder_type`` — the field, or the name's
+  tail while a row has none (``collections.care_task_type_aql``, #3398),
 * satisfied by ``PENDING``/``IN_PROGRESS`` — or, when
   ``include_completed_today``, by a task completed today (the recency rule),
 * newest first (``due_date`` DESC, then insertion order DESC).
@@ -50,6 +51,11 @@ def _as_aware_utc(value: datetime | None) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
+def _type_of(task: Task) -> str:
+    """The Python reading of ``collections.care_task_type_aql``."""
+    return task.reminder_type.value if task.reminder_type is not None else task.name.split("— ")[-1]
+
+
 class FakeTaskRepo:
     """In-memory ``ITaskRepository`` slice covering the care-task dedup surface."""
 
@@ -76,7 +82,6 @@ class FakeTaskRepo:
                 "include_completed_today": include_completed_today,
             }
         )
-        suffix = f"— {reminder_type.value}"
         today = datetime.now(UTC).date()
         matches = [
             task
@@ -84,7 +89,7 @@ class FakeTaskRepo:
             if task.tenant_key == tenant_key
             and (task.entity_key or "") == entity_key
             and task.category == TaskCategory.CARE_REMINDER.value
-            and (task.name or "").endswith(suffix)
+            and _type_of(task) == reminder_type.value
             and (
                 task.status in _OPEN_STATUSES
                 or (
@@ -193,14 +198,12 @@ class FakeTaskRepo:
     # ── assertions helpers ──
     def open_care_tasks(self, reminder_type: ReminderType) -> list[Task]:
         """Return the still-open tasks of *reminder_type* (test assertion helper)."""
-        suffix = f"— {reminder_type.value}"
-        return [task for task in self.store if (task.name or "").endswith(suffix) and task.status in _OPEN_STATUSES]
+        return [task for task in self.store if _type_of(task) == reminder_type.value and task.status in _OPEN_STATUSES]
 
     def completed_care_tasks(self, reminder_type: ReminderType) -> list[Task]:
         """Return the completed tasks of *reminder_type* (test assertion helper)."""
-        suffix = f"— {reminder_type.value}"
         return [
             task
             for task in self.store
-            if (task.name or "").endswith(suffix) and task.status == TaskStatus.COMPLETED.value
+            if _type_of(task) == reminder_type.value and task.status == TaskStatus.COMPLETED.value
         ]

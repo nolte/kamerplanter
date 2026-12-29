@@ -237,7 +237,7 @@ M = `management`, PA = Plattform-Admin. Evidenz: VERIFIED_CODE am SHA `007a4ea90
 
 | ⟂ | Entität.Feld | Kat | Personenbezogen? | Zweck | Rechtsgrundlage | Sichtbarkeit | Aufbewahrung | Löschung | Anonymisierung | Herkunft |
 |---|--------------|-----|-------------|---------|-------------|------------|-----------|---------|---------------|---------|
-| ⟂ | `notifications.{user_key, title, body, data, read_at, acted_at}` | ATTR `recipient` / TXT | ja | Zustellung | 6(1)(b) | Empfänger/in | **keine [v] → R-48-Vorschlag** | gelöscht [v] | — | Texte tragen Aufgaben-/Pflanzennamen, keine Mitgliedsnamen [v Messung] |
+| ⟂ | `notifications.{user_key, title, body, data, read_at, acted_at, acted_action_id}` | ATTR `recipient` / TXT | ja | Zustellung | 6(1)(b) | Empfänger/in | **keine [v] → R-48-Vorschlag** | gelöscht [v] | — | Texte tragen Aufgaben-/Pflanzennamen, keine Mitgliedsnamen [v Messung] |
 | | `notification_preferences.pwa.subscriptions`, Apprise-URLs (Fernet) | AUTH | ja | Kanäle | 6(1)(b) (PA-15, Vorschlag LEG-33) | selbst; **Empfänger:** Push-Dienst des Browserherstellers (Payload verschlüsselt, `pwa_notification_channel.py:214–218`), Apprise-Ziele, SMTP-Dienst (§3.11) | Lebensdauer | gelöscht | — | — |
 
 ### 3.8 Daten auf dem Gerät (Verantwortlicher: Betreiber für Standardwerte; siehe `07`)

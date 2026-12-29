@@ -591,6 +591,12 @@ celery_app.conf.update(
             "task": "app.tasks.care_tasks.generate_due_care_reminders",
             "schedule": 86400,
         },
+        # #3398 — type care tasks an older replica or worker wrote after v0117. Hourly at :50, so the 05:50 run comes
+        # before the morning dispatch (06:05) reads the type.
+        "care-type-untyped-tasks-hourly": {
+            "task": "app.tasks.care_tasks.type_untyped_care_tasks",
+            "schedule": crontab(minute=50),
+        },
         # Watering schedule tasks
         "watering-generate-tasks-daily": {
             "task": "app.tasks.watering_tasks.generate_watering_tasks",

@@ -133,6 +133,27 @@ def test_polymorphic_and_storage_references() -> None:
     assert plant["photo_refs"] == [engine.mapping["attachments"]["a1"], f"t/{TARGET}/plant/x.jpg"]
 
 
+def test_a_care_task_of_an_older_archive_gets_its_reminder_type() -> None:
+    """The rows are inserted raw, and v0117 has already run on the target (#3398)."""
+    care = {"tenant_key": SOURCE, "category": "care_reminder"}
+    archive = _archive(
+        tasks=[
+            {"_key": "old", "name": "Monstera — watering", **care},
+            {"_key": "renamed", "name": "Water the big one", "reminder_type": "watering", **care},
+            {"_key": "unreadable", "name": "Water the big one", **care},
+            {"_key": "other", "name": "Notes — watering", "tenant_key": SOURCE, "category": "maintenance"},
+        ]
+    )
+    engine = _engine(archive)
+
+    types = {
+        row["_key"]: engine.remap_document("tasks", dict(row), existing_global=set()).get("reminder_type")
+        for row in archive.collections["tasks"]
+    }
+
+    assert types == {"old": "watering", "renamed": "watering", "unreadable": None, "other": None}
+
+
 def test_an_undeclared_key_field_refuses_the_archive() -> None:
     archive = _archive(sites=[{"_key": "s1", "tenant_key": SOURCE, "brand_new_key": "x"}])
     with pytest.raises(TenantArchiveError) as refused:

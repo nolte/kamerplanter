@@ -5,11 +5,14 @@ from typing import Any, cast
 
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
+from arango.exceptions import AQLQueryExecuteError
 
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
+from app.data_access.arango.conflicts import conflict_error_for
 from app.domain.interfaces.notification_repository import INotificationRepository
 from app.domain.models.notification import (
+    CARE_CONFIRM_ACTIONS,
     DUE_DATE_SHAPE,
     WATERING_REMINDER_GROUP_PREFIX,
     WATERING_REMINDER_TYPE,
@@ -45,7 +48,7 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
     #: * ``NotificationPropagationService._update_single`` — ``_safe_lookup`` then
     #:   attribute assignment on the loaded row.
     #:
-    #: ``mark_read``/``mark_acted``/``claim_escalation_level`` are hand-written AQL
+    #: ``mark_read``/``mark_acted``/``claim_escalation_level`` and the care-confirmation claim are hand-written AQL
     #: ``UPDATE ... WITH`` statements and set their field explicitly; every other
     #: engine path only ``create``s.
     _update_is_full_replace = True
@@ -178,17 +181,93 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             return None
         return self._to_notification(doc)
 
-    def mark_acted(self, key: str, acted_at: datetime) -> Notification | None:
-        """Mark a notification action as performed."""
-        query = f"UPDATE @key WITH {{ acted_at: @acted_at, updated_at: @acted_at }} IN {NOTIFICATIONS} RETURN NEW"
+    def mark_acted(self, key: str, acted_at: datetime, action_id: str | None = None) -> Notification | None:
+        """Mark a notification action as performed, and which one it was (#3397).
+
+        Without an ``action_id`` (the source was completed elsewhere) a stored one stays: closing the row
+        does not undo what its reader chose.
+        """
+        query = (
+            "UPDATE @key WITH MERGE({ acted_at: @acted_at, updated_at: @acted_at }, "
+            "@action_id == null ? {} : { acted_action_id: @action_id }) "
+            f"IN {NOTIFICATIONS} RETURN NEW"
+        )
         cursor = self._db.aql.execute(
             query,
-            bind_vars={"key": key, "acted_at": acted_at.isoformat()},
+            bind_vars={"key": key, "acted_at": acted_at.isoformat(), "action_id": action_id},
         )
         doc = next(cursor, None)
         if doc is None:
             return None
         return self._to_notification(doc)
+
+    def claim_care_confirmation(
+        self, notification: Notification, action_id: str, claimed_at: datetime
+    ) -> tuple[Notification, bool] | None:
+        """See the interface. One statement over every row of the recipient that announces the same task (#3397).
+
+        The plant's row and the daily batch's row can name one task. Both are written, the sibling with a new
+        ``updated_at`` only: that is what makes two claims on *different* rows of the task collide (``1200``) instead
+        of both reading "nobody confirmed yet". The row must still announce the task it was read with, so a claim
+        that arrives after the next occurrence took the row over changes nothing.
+        """
+        query = (
+            f"LET rows = (FOR doc IN {NOTIFICATIONS} "
+            "FILTER doc.user_key == @user_key AND doc.tenant_key == @tenant_key "
+            "AND (doc._key == @key OR (@names_task AND doc.data.task_key == @task_key)) RETURN doc) "
+            "LET tapped = FIRST(rows[* FILTER CURRENT._key == @key]) "
+            "FILTER tapped != null AND tapped.data.task_key == @task_key "
+            "LET confirmed = rows[* FILTER CURRENT.acted_at != null AND CURRENT.acted_action_id IN @confirming]._key "
+            "FILTER @key NOT IN confirmed "
+            "FOR doc IN rows "
+            "UPDATE doc WITH (doc._key == @key "
+            "? { read_at: NOT_NULL(doc.read_at, @now), acted_at: @now, acted_action_id: @action_id, updated_at: @now } "
+            f": {{ updated_at: @now }}) IN {NOTIFICATIONS} "
+            "RETURN { row: NEW, won: LENGTH(confirmed) == 0 }"
+        )
+        task_key = notification.data.get("task_key")
+        try:
+            cursor = cast(
+                Cursor,
+                self._db.aql.execute(
+                    query,
+                    bind_vars={
+                        "key": notification.key or "",
+                        "user_key": notification.user_key,
+                        "tenant_key": notification.tenant_key,
+                        "task_key": task_key,
+                        "names_task": bool(task_key),
+                        "confirming": sorted(CARE_CONFIRM_ACTIONS),
+                        "action_id": action_id,
+                        "now": claimed_at.isoformat(),
+                    },
+                ),
+            )
+            results = list(cursor)
+        except AQLQueryExecuteError as exc:
+            mapped = conflict_error_for(exc, entity=NOTIFICATIONS)
+            if mapped is None:
+                raise
+            raise mapped from exc
+        for result in results:
+            if result["row"]["_key"] == notification.key:
+                return self._to_notification(result["row"]), bool(result["won"])
+        return None
+
+    def release_care_confirmation(self, notification: Notification, claimed_at: datetime) -> None:
+        """See the interface."""
+        before = notification.model_dump(mode="json", include={"read_at", "acted_at", "acted_action_id"})
+        self._db.aql.execute(
+            f"FOR doc IN {NOTIFICATIONS} "
+            "FILTER doc._key == @key AND doc.tenant_key == @tenant_key AND doc.acted_at == @claimed_at "
+            f"UPDATE doc WITH @before IN {NOTIFICATIONS}",
+            bind_vars={
+                "key": notification.key or "",
+                "tenant_key": notification.tenant_key,
+                "claimed_at": claimed_at.isoformat(),
+                "before": before,
+            },
+        )
 
     def claim_escalation_level(
         self, key: str, *, tenant_key: str, escalation_level: int, due_date: str

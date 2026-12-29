@@ -642,6 +642,27 @@ This endpoint is not tenant-scoped and only requires a valid authentication toke
 
 ---
 
+## Notifications and reminder type
+
+```
+POST /api/v1/t/{slug}/notifications/{key}/act?action_id=confirm&task_key={task_key}   # perform an action of one of your notifications
+```
+
+The answer is the notification; `acted_action_id` names the action performed. Allowed are the actions in `actions`, always `dismiss` (close it without doing anything) and, for `care.*`, also `confirm`, `confirm_watering` and `done`. Any other action is a `422`, and so is a confirmation of a reminder without a known type (`care.reminder`). `action_id` has at most 64 characters. A confirmation needs the role `grower` or `lead` (otherwise `403`).
+
+For a care reminder, `data.task_key` names the task it belongs to. Send that value as `task_key`: after a confirmation the same notification can already announce the next watering, and only this tells a repeated request apart from it.
+
+| Request | What holds for a repetition |
+|---------|-----------------------------|
+| with `task_key` | The care is recorded at most once per task, also for simultaneous requests and across two of your notifications about the same task. If the notification announces another task by now, the request changes nothing and answers `200` with the current state. |
+| without `task_key` | Simultaneous requests record the care only once as well. A confirmation within 5 minutes of the last one for the same plant and type counts as a repetition. After that it confirms whatever the notification announces then, possibly the next watering. |
+
+Not covered: if you confirm at the same moment by another route (care endpoint, completing the task), the care can be recorded twice. If the server is terminated in the middle of a confirmation, the notification can read as confirmed although the care is not recorded; the task then stays open.
+
+A task (`TaskResponse`) of the category `care_reminder` states in `reminder_type` what it reminds of, for example `watering`; for every other task the field is `null`. Read the type from this field, not from the name: names can be changed.
+
+---
+
 ## Browser Push / PWA Notifications
 
 All three endpoints are located under the tenant-scoped path `/api/v1/t/{tenant_slug}/notifications/pwa/` and require a valid JWT token.

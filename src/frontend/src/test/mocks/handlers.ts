@@ -400,6 +400,7 @@ export const handlers = [
       key: params.key,
       name: 'Tomate — watering',
       category: 'care_reminder',
+      reminder_type: 'watering',
       status: 'pending',
       priority: 'medium',
       origin: 'system',

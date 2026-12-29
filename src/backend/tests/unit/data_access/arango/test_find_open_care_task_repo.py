@@ -7,8 +7,8 @@ ArangoDB — following the capturing-fake-db style of ``test_dashboard_counts_re
 * the lookup is **tenant-scoped** — the AQL filters ``doc.tenant_key ==
   @tenant_key`` and the caller's tenant is passed as a bind var (never inlined),
   so a care task in another tenant can never be returned (the closed gap);
-* it matches the reminder type by the ``"— {value}"`` name suffix and guards
-  against ``null`` names;
+* it matches the reminder type on the task's ``reminder_type`` through the
+  expression of the dedup index (#3398);
 * the recency rule ("completed today counts as satisfied") is expressed in the
   query, gated by the ``include_completed_today`` bind var and evaluated against
   the **UTC** calendar day even when the server's local timezone says otherwise
@@ -28,6 +28,7 @@ from typing import Any
 import pytest
 
 from app.common.enums import ReminderType, TaskCategory, TaskStatus
+from app.data_access.arango import collections as col
 from app.data_access.arango.task_repository import ArangoTaskRepository
 
 
@@ -110,18 +111,17 @@ def test_lookup_is_tenant_scoped() -> None:
     assert aql.bind_vars["@col"] == repo._collection_name
 
 
-def test_lookup_binds_entity_and_reminder_type_suffix() -> None:
+def test_lookup_binds_entity_and_reminder_type() -> None:
     repo = _repo([])
     repo.find_open_care_task("plant-1", ReminderType.FERTILIZING, "tenant-A")
 
     aql = repo._db.aql  # type: ignore[attr-defined]
     assert aql.bind_vars["entity_key"] == "plant-1"
     assert aql.bind_vars["care_category"] == TaskCategory.CARE_REMINDER.value
-    # Reminder type is matched via the name suffix (audit P5 — not a first-class field).
-    assert aql.bind_vars["name_suffix"] == f"— {ReminderType.FERTILIZING.value}"
-    assert "RIGHT(doc.name, LENGTH(@name_suffix)) == @name_suffix" in aql.query
-    # Null-name guard so a task without a name never raises / matches.
-    assert "doc.name != null" in aql.query
+    # #3398: the type is the field's, through the one expression the unique dedup index uses as well.
+    assert aql.bind_vars["reminder_type"] == ReminderType.FERTILIZING.value
+    assert f"FILTER {col.care_task_type_aql('doc')} == @reminder_type" in aql.query
+    assert col.care_task_type_aql("@doc") in col.CARE_TASK_DEDUP_EXPRESSION
 
 
 def test_recency_rule_gated_by_include_completed_today() -> None:

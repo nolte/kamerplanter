@@ -43,12 +43,12 @@ import re
 from datetime import date
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.v1.notifications.tenant_router import _CARE_CONFIRM_ACTIONS, _CARE_TYPE_PREFIX
 from app.api.v1.notifications.tenant_router import router as notifications_router
 from app.common import auth as auth_mod
 from app.common.dependencies import get_care_reminder_service, get_notification_service
@@ -57,10 +57,18 @@ from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
 from app.domain.engines.care_reminder_engine import CareReminderEngine
 from app.domain.models.care_reminder import CareProfile
-from app.domain.models.notification import Notification, NotificationAction, NotificationStatus
+from app.domain.models.notification import (
+    CARE_CONFIRM_ACTIONS,
+    CARE_TYPE_PREFIX,
+    Notification,
+    NotificationAction,
+    NotificationStatus,
+)
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.tenant_context import TenantContext
 from app.domain.services.care_reminder_service import CareReminderService
+from app.domain.services.notification_service import NotificationService
+from tests.unit.domain.services.notification_fakes import FakeNotificationRepo
 
 _TENANT_KEY = "t1"
 _PLANT_KEY = "plant1"
@@ -80,6 +88,9 @@ class _RecordingCareRepo:
 
     def get_confirmations_by_plant(self, plant_key: str, reminder_type: Any, limit: int = 10) -> list[Any]:
         return []
+
+    def was_confirmed_since(self, plant_key: str, reminder_type: Any, since: Any) -> bool:
+        return False
 
     # ── writes ──
     def create_confirmation(self, confirmation: Any) -> Any:
@@ -137,26 +148,6 @@ class _PlantRepo:
         return plant
 
 
-class _NotificationServiceStub:
-    """Serves the addressed notification and records the per-user stamping."""
-
-    def __init__(self, notification: Notification) -> None:
-        self._notification = notification
-        self.read_calls: list[tuple] = []
-        self.acted_calls: list[tuple] = []
-
-    def get_notification(self, key: str, tenant_key: str, user_key: str | None = None) -> Notification | None:
-        return self._notification if key == self._notification.key else None
-
-    def mark_read(self, key: str, tenant_key: str, user_key: str | None = None) -> Notification | None:
-        self.read_calls.append((key, tenant_key, user_key))
-        return self._notification
-
-    def mark_acted(self, key: str, tenant_key: str, action_id: str, user_key: str | None = None) -> Notification | None:
-        self.acted_calls.append((key, tenant_key, action_id, user_key))
-        return self._notification
-
-
 def _notification(*, notification_type: str, data: dict[str, Any]) -> Notification:
     return Notification(
         _key="n1",
@@ -185,7 +176,10 @@ class _Harness:
     def __init__(self, *, role: TenantRole, notification: Notification) -> None:
         self.care_repo = _RecordingCareRepo()
         self.watering_log_repo = _RecordingWateringLogRepo()
-        self.notification_service = _NotificationServiceStub(notification)
+        repo = FakeNotificationRepo()
+        self._notifications = repo
+        repo.create(notification)
+        notification_service = NotificationService(MagicMock(), repo, MagicMock())  # type: ignore[arg-type]
         care_service = CareReminderService(
             self.care_repo,  # type: ignore[arg-type]
             CareReminderEngine(),
@@ -202,9 +196,16 @@ class _Harness:
             user_key="user-a",
             role=role,
         )
-        app.dependency_overrides[get_notification_service] = lambda: self.notification_service
+        app.dependency_overrides[get_notification_service] = lambda: notification_service
         app.dependency_overrides[get_care_reminder_service] = lambda: care_service
         self.client = TestClient(app)
+
+    @property
+    def notification(self) -> Notification:
+        """The addressed row as it is stored now."""
+        row = self._notifications.get("n1")
+        assert row is not None
+        return row
 
     def act(self, action_id: str = "confirm"):
         return self.client.post(
@@ -248,8 +249,8 @@ class TestAViewerMayNotConfirmThroughTheNotification:
 
         This row would confirm nothing — the branch needs a `plant_key` and a
         `reminder_type` and has neither — so a gate placed after the resolution
-        would answer 200 here. That is the version this pins against: the response
-        would then depend on the CONTENTS of the notification, a 200 would tell the
+        would answer 422 here. That is the version this pins against: the response
+        would then depend on the CONTENTS of the notification, a 422 would tell the
         caller the row carries no plant, and the boundary would be only as strong as
         its weakest payload. The cost of refusing is one row a viewer cannot stamp
         through `/act`; `mark_read` still clears it.
@@ -267,10 +268,10 @@ class TestAViewerMayNotConfirmThroughTheNotification:
 
         assert response.status_code == 403, response.text
         assert harness.care_writes == 0
-        assert harness.notification_service.acted_calls == []
+        assert harness.notification.acted_at is None
 
-    def test_a_grower_acts_on_that_same_payload_free_notification(self) -> None:
-        """The control. A route that refused everyone would pass the case above."""
+    def test_a_grower_is_told_that_same_payload_free_notification_has_nothing_to_confirm(self) -> None:
+        """The control: past the rank check the answer is about the row — there is nothing to confirm on it."""
         harness = _Harness(
             role=TenantRole.GROWER,
             notification=_notification(notification_type="care.watering", data={}),
@@ -278,9 +279,9 @@ class TestAViewerMayNotConfirmThroughTheNotification:
 
         response = harness.act()
 
-        assert response.status_code == 200, response.text
+        assert response.status_code == 422, response.text
         assert harness.care_writes == 0, "nothing to confirm, so nothing may be written"
-        assert harness.notification_service.acted_calls != []
+        assert harness.notification.acted_at is None
 
     def test_the_notification_is_not_stamped_either(self) -> None:
         """The refusal happens before the per-user stamping, so the badge does not lie.
@@ -292,7 +293,7 @@ class TestAViewerMayNotConfirmThroughTheNotification:
 
         harness.act()
 
-        assert harness.notification_service.acted_calls == []
+        assert harness.notification.acted_at is None
 
 
 class TestAGrowerStillConfirms:
@@ -307,7 +308,7 @@ class TestAGrowerStillConfirms:
         assert len(harness.care_repo.confirmations) == 1
         assert len(harness.watering_log_repo.created) == 1
         assert harness.watering_log_repo.created[0].tenant_key == _TENANT_KEY
-        assert harness.notification_service.acted_calls, "the notification is still stamped acted"
+        assert harness.notification.acted_at is not None, "the notification is still stamped acted"
 
     def test_a_lead_confirms_too(self) -> None:
         harness = _Harness(role=TenantRole.LEAD, notification=_care_notification())
@@ -330,18 +331,18 @@ class TestPerUserStateStaysOpenToEveryMember:
         response = harness.act()
 
         assert response.status_code == 200, response.text
-        assert harness.notification_service.read_calls, "read was stamped"
-        assert harness.notification_service.acted_calls, "acted was stamped"
+        assert harness.notification.read_at is not None, "read was stamped"
+        assert harness.notification.acted_at is not None, "acted was stamped"
         assert harness.care_writes == 0
 
     def test_a_viewer_still_acts_on_a_care_notification_with_a_non_confirm_action(self) -> None:
-        """Only the confirming branch writes; snoozing a care reminder does not."""
+        """Only the confirming branch writes; dismissing a care reminder does not."""
         harness = _Harness(role=TenantRole.VIEWER, notification=_care_notification())
 
-        response = harness.act(action_id="snooze")
+        response = harness.act(action_id="dismiss")
 
         assert response.status_code == 200, response.text
-        assert harness.notification_service.acted_calls
+        assert harness.notification.acted_at is not None
         assert harness.care_writes == 0
 
 
@@ -396,10 +397,10 @@ def test_the_frontend_mirrors_the_same_confirm_action_ids() -> None:
     frontend_ids = set(re.findall(r"'([^']+)'", match.group("items")))
 
     assert frontend_ids, "the array literal parsed empty — the parse, not the frontend, is what broke"
-    assert frontend_ids == set(_CARE_CONFIRM_ACTIONS), (
-        "the frontend's confirm-action ids and the handler's _CARE_CONFIRM_ACTIONS drifted apart:\n"
-        f"  only in frontend: {sorted(frontend_ids - set(_CARE_CONFIRM_ACTIONS))}\n"
-        f"  only in backend:  {sorted(set(_CARE_CONFIRM_ACTIONS) - frontend_ids)}"
+    assert frontend_ids == set(CARE_CONFIRM_ACTIONS), (
+        "the frontend's confirm-action ids and the handler's CARE_CONFIRM_ACTIONS drifted apart:\n"
+        f"  only in frontend: {sorted(frontend_ids - set(CARE_CONFIRM_ACTIONS))}\n"
+        f"  only in backend:  {sorted(set(CARE_CONFIRM_ACTIONS) - frontend_ids)}"
     )
 
 
@@ -422,9 +423,9 @@ def test_the_frontend_mirrors_the_same_care_type_prefix() -> None:
     frontend_prefix = match.group("prefix")
 
     assert frontend_prefix, "the literal parsed empty — the parse, not the frontend, is what broke"
-    assert _CARE_TYPE_PREFIX, "the handler's prefix is empty; every notification type would match"
-    assert frontend_prefix == _CARE_TYPE_PREFIX, (
-        "the frontend's care-notification prefix and the handler's _CARE_TYPE_PREFIX drifted apart:\n"
+    assert CARE_TYPE_PREFIX, "the handler's prefix is empty; every notification type would match"
+    assert frontend_prefix == CARE_TYPE_PREFIX, (
+        "the frontend's care-notification prefix and the handler's CARE_TYPE_PREFIX drifted apart:\n"
         f"  frontend: {frontend_prefix!r}\n"
-        f"  backend:  {_CARE_TYPE_PREFIX!r}"
+        f"  backend:  {CARE_TYPE_PREFIX!r}"
     )

@@ -25,6 +25,7 @@ function reminder(due: string, deferral: WateringDeferral | null): Partial<TaskI
     name: 'Tomate — watering',
     name_de: 'Tomate — Gießen',
     category: 'care_reminder',
+    reminder_type: 'watering',
     status: 'pending',
     priority: 'medium',
     origin: 'system',

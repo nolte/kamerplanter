@@ -99,6 +99,7 @@ function task(overrides: Partial<TaskItem> = {}): TaskItem {
     instruction: 'Cut the top',
     instruction_de: 'Spitze kappen',
     category: 'training_hst',
+    reminder_type: null,
     entity_key: 'run-1',
     entity_type: 'planting_run',
     due_date: null,

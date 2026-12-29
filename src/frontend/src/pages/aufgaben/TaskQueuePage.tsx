@@ -707,15 +707,17 @@ export default function TaskQueuePage() {
     const taskNameTypes = new Set<string>();
     for (const taskItem of taskQueue) {
       if (taskItem.category !== 'care_reminder') continue;
-      const parts = taskItem.name?.split('—');
-      const reminderType = parts && parts.length > 1 ? parts[1].trim() : undefined;
+      const reminderType = taskItem.reminder_type;
       if (!reminderType) continue;
 
       if (taskItem.entity_type === 'plant_instance' && taskItem.entity_key) {
         taskPlantTypes.add(`${taskItem.entity_key}-${reminderType}`);
       }
       // Fallback: use the plant name prefix for matching (handles entity_key=null tasks)
-      const namePrefix = parts[0].trim();
+      const suffix = `— ${reminderType}`;
+      const namePrefix = (
+        taskItem.name.endsWith(suffix) ? taskItem.name.slice(0, -suffix.length) : taskItem.name
+      ).trim();
       if (namePrefix) {
         taskNameTypes.add(`${namePrefix}-${reminderType}`);
       }
