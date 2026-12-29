@@ -95,8 +95,16 @@ def update_requirement_profile(
     body: RequirementProfileCreate,
     service: PhaseService = Depends(get_phase_service),
 ):
-    """Update an environmental requirement profile."""
-    profile = RequirementProfile(**body.model_dump())
+    """Update an environmental requirement profile.
+
+    An explicit `null` empties `vpd_target_kpa`, `co2_ppm` or `irrigation_frequency_days`. Left out, `co2_ppm` keeps
+    its stored value and the other two are written with their default.
+    """
+    # An omitted ``None`` stays out of the model's ``model_fields_set``: the repository clears only what was sent.
+    unset = {
+        name for name in type(body).model_fields if name not in body.model_fields_set and getattr(body, name) is None
+    }
+    profile = RequirementProfile(**body.model_dump(exclude=unset))
     updated = service.update_requirement_profile(key, profile)
     return to_response(updated, RequirementProfileResponse)
 

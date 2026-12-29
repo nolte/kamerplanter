@@ -7,7 +7,7 @@ from app.domain.models.phase import NutrientProfile, RequirementProfile
 class TestRequirementProfile:
     def test_valid_profile(self):
         p = RequirementProfile(temperature_day_c=25.0, temperature_night_c=20.0)
-        assert p.vpd_target_kpa == 1.0
+        assert p.vpd_target_kpa is None  # no target stated, not a made-up 1.0 (#3417)
 
     def test_night_must_be_lower_than_day(self):
         with pytest.raises(ValidationError, match="Night temperature"):

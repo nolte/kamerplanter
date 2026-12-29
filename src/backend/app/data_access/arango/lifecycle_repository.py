@@ -1,5 +1,5 @@
 from collections.abc import Collection
-from typing import cast
+from typing import ClassVar, cast
 
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
@@ -61,15 +61,37 @@ class _PhaseHistoryRepository(BaseArangoRepository[PhaseHistory]):
         super().__init__(db, col.PHASE_HISTORIES)
 
 
+class _RequirementProfileRepository(BaseArangoRepository[RequirementProfile]):
+    """The ``requirement_profiles`` collection, whose editable optional targets can be cleared (#3417).
+
+    In the inherited merge mode a ``None`` never reaches the store, so a phase kept the target its Steckbrief does not
+    state. Not full-replace: the ``PUT`` body carries neither ``vpd_threshold_kpa`` nor the other physiology fields, so
+    a full replace would erase them on every save in the profile editor. Only the fields the editor and the seed files
+    can empty are written as an explicit ``null``, and only when the caller set them: a ``None`` nobody set
+    (``model_fields_set``) means "not mentioned" and leaves the stored value alone.
+    """
+
+    _model_cls = RequirementProfile
+    _CLEARABLE: ClassVar[tuple[str, ...]] = ("vpd_target_kpa", "co2_ppm", "irrigation_frequency_days")
+
+    def __init__(self, db: StandardDatabase) -> None:
+        super().__init__(db, col.REQUIREMENT_PROFILES)
+
+    def update(self, key: str, model: RequirementProfile) -> RequirementProfile:
+        cleared = {
+            name: None for name in self._CLEARABLE if name in model.model_fields_set and getattr(model, name) is None
+        }
+        updated: RequirementProfile = self._wrap(self._update_doc(key, model, merged=cleared))
+        return updated
+
+
 class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRepository):
     _model_cls = LifecycleConfig
 
     def __init__(self, db: StandardDatabase) -> None:
         super().__init__(db, col.LIFECYCLE_CONFIGS)
         self._phases = BaseArangoRepository[GrowthPhase](db, col.GROWTH_PHASES, GrowthPhase)
-        self._requirement_profiles = BaseArangoRepository[RequirementProfile](
-            db, col.REQUIREMENT_PROFILES, RequirementProfile
-        )
+        self._requirement_profiles = _RequirementProfileRepository(db)
         self._nutrient_profiles = BaseArangoRepository[NutrientProfile](db, col.NUTRIENT_PROFILES, NutrientProfile)
         self._transition_rules = BaseArangoRepository[PhaseTransitionRule](
             db, col.PHASE_TRANSITION_RULES, PhaseTransitionRule

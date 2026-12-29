@@ -481,6 +481,7 @@ growth_phases:
         temperature_night_c: 5.0
         humidity_day_percent: 68
         humidity_night_percent: 68
+        vpd_target_kpa: null  # Steckbriefe: null, a dormant tuber has no gas exchange (#3417)
         co2_ppm: 400
         irrigation_frequency_days: null
         irrigation_volume_ml_per_plant: 0
@@ -610,6 +611,9 @@ growth_phases:
         temperature_night_c: 2.0
         humidity_day_percent: 60
         humidity_night_percent: 70
+        # Follows dahlia_x_hybrida_armateras.md like the rest of this profile (7 d / 200 ml, 60/70 %, NPK 0-0-0, harvest):
+        # null, the plant retracts. Embassy (0.4-0.8) and Hapet Daydream (0.3-0.8) state a range (#3417).
+        vpd_target_kpa: null
         co2_ppm: 400
         irrigation_frequency_days: 7
         irrigation_volume_ml_per_plant: 200

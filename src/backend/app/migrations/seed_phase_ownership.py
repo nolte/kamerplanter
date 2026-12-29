@@ -17,8 +17,9 @@ them. A species no seed file gives phases keeps the loaders' previous behaviour.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import cache
+from typing import Any
 
 from app.migrations.yaml_loader import load_yaml
 
@@ -44,3 +45,13 @@ def species_with_seeded_phases() -> frozenset[str]:
 def phases_owned_elsewhere(scientific_name: str, own_phase_data: Mapping[str, object]) -> bool:
     """Whether a loader whose file carries ``own_phase_data`` must leave the species' phases alone."""
     return scientific_name not in own_phase_data and scientific_name in species_with_seeded_phases()
+
+
+def only_patches_phases(phase_entries: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether a file only patches phases another seed file creates (``patches_existing_phase``, #3417).
+
+    Such an entry leaves out what its Steckbrief does not state, so it cannot create a phase. Without this a loader
+    would delete the phases it finds and then abort the file on the first missing key. The schema refuses a species
+    that marks only some of its phases, so one marked entry speaks for all.
+    """
+    return any(entry["phase"].get("patches_existing_phase") for entry in phase_entries)

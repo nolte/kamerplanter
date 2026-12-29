@@ -1257,9 +1257,11 @@ export interface RequirementProfile {
   temperature_night_c: number;
   humidity_day_percent: number;
   humidity_night_percent: number;
-  vpd_target_kpa: number;
+  /** `null` = the phase has no VPD target (e.g. a dormant tuber, #3417) — not 0 and not the default. */
+  vpd_target_kpa: number | null;
   co2_ppm: number | null;
-  irrigation_frequency_days: number;
+  /** `null` = the phase is not watered (e.g. dry storage). */
+  irrigation_frequency_days: number | null;
   irrigation_volume_ml_per_plant: number;
   created_at: string | null;
   updated_at: string | null;
@@ -1274,9 +1276,9 @@ export interface RequirementProfileCreate {
   temperature_night_c?: number;
   humidity_day_percent?: number;
   humidity_night_percent?: number;
-  vpd_target_kpa?: number;
+  vpd_target_kpa?: number | null;
   co2_ppm?: number | null;
-  irrigation_frequency_days?: number;
+  irrigation_frequency_days?: number | null;
   irrigation_volume_ml_per_plant?: number;
 }
 

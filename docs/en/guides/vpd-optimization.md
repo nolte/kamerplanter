@@ -153,7 +153,7 @@ VPD directly affects how quickly the plant takes up water. At high VPD (>1.5 kPa
 Kamerplanter allows you to adjust phase-specific VPD target values per requirement profile:
 
 1. Navigate to **Master Data > [Species] > Lifecycle > [Phase] > Requirement Profile**.
-2. Adjust `vpd_target_kpa` and the min/max boundaries.
+2. Adjust `vpd_target_kpa` and the min/max boundaries. Leave the VPD target empty if the phase has none, for example a dormant tuber; the profile then shows "No target".
 3. When sensor data is available, Kamerplanter compares the measured value against the target range and shows warnings in the dashboard.
 
 !!! example "Custom VPD targets for sensitive cultivars"

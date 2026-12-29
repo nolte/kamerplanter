@@ -2489,12 +2489,15 @@ growth_phases:
         s_ppm: 50
         fe_ppm: 4
 
+  # The Steckbrief states light, photoperiod and VPD as "natuerlich"/"-- (Freiland)", so these entries only patch the
+  # phases adventskalender.yaml creates (#3417).
   "Daucus carota":
     - name: germination
       sequence_order: 1
       is_terminal: false
       allows_harvest: false
       duration_days: 10
+      patches_existing_phase: true
       stress_tolerance: low
       requirement_profile:
         photosynthesis_temp_opt_c: 22
@@ -2517,6 +2520,7 @@ growth_phases:
       is_terminal: false
       allows_harvest: false
       duration_days: 14
+      patches_existing_phase: true
       stress_tolerance: low
       requirement_profile:
         photosynthesis_temp_opt_c: 22
@@ -2543,6 +2547,7 @@ growth_phases:
       is_terminal: false
       allows_harvest: true
       duration_days: 50
+      patches_existing_phase: true
       stress_tolerance: medium
       requirement_profile:
         photosynthesis_temp_opt_c: 22
@@ -2569,6 +2574,7 @@ growth_phases:
       is_terminal: true
       allows_harvest: true
       duration_days: 14
+      patches_existing_phase: true
       stress_tolerance: high
       requirement_profile:
         photosynthesis_temp_opt_c: 22

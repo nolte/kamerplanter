@@ -149,7 +149,7 @@ export default function ProfilesSection({ phaseKey, phaseName, readOnly }: Props
                   <ProfileRow label={t('pages.profiles.tempNight')} value={`${reqProfile.temperature_night_c} °C`} />
                   <ProfileRow label={t('pages.profiles.humidityDay')} value={`${reqProfile.humidity_day_percent} %`} />
                   <ProfileRow label={t('pages.profiles.humidityNight')} value={`${reqProfile.humidity_night_percent} %`} />
-                  <ProfileRow label={`VPD ${t('pages.profiles.vpdTarget')}`} value={`${reqProfile.vpd_target_kpa} kPa`} />
+                  <ProfileRow label={`VPD ${t('pages.profiles.vpdTarget')}`} value={reqProfile.vpd_target_kpa === null ? t('pages.profiles.vpdTargetNone') : `${reqProfile.vpd_target_kpa} kPa`} />
                 </CardContent>
               </Card>
             </Grid>

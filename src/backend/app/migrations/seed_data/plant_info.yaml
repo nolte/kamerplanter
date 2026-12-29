@@ -1565,7 +1565,7 @@ growth_phases:
         temperature_night_c: 4.0
         humidity_day_percent: 68
         humidity_night_percent: 68
-        vpd_target_kpa: 0.0
+        vpd_target_kpa: null  # Steckbrief: no target (#3417)
         co2_ppm: 400
         irrigation_frequency_days: null
         irrigation_volume_ml_per_plant: 0
@@ -2028,7 +2028,7 @@ growth_phases:
         temperature_night_c: 10.0
         humidity_day_percent: 50
         humidity_night_percent: 55
-        vpd_target_kpa: 0.0
+        vpd_target_kpa: null  # Steckbrief: no target (#3417)
         co2_ppm: 400
         irrigation_frequency_days: null
         irrigation_volume_ml_per_plant: 0
