@@ -63,7 +63,7 @@ Several species share one sequence but do not need the same time. Radishes are r
 | Rocket | 28 | 58 | **Ripening** |
 | Spinach | 35 | 65 | **Ripening** |
 | Florence fennel | 84 | 105 | **Ripening** |
-| Onion (from seed) | 120 | 210 | **Dormancy** |
+| Onion (from seed) | 120 | 138 | **Vegetative** |
 | Kohlrabi | 49 | 84 | **Vegetative** |
 | Beetroot | 55 | 125 | **Vegetative** |
 | Carrot | 70 | 125 | **Vegetative** |
@@ -75,8 +75,7 @@ Several species share one sequence but do not need the same time. Radishes are r
     When the duration of a phase is over, Kamerplanter does **not** change the phase by itself. Progress is then at 100 % and the next phase date has been reached. The days in the table hold if you change every phase on its date; if you change later, the harvest hint moves with it.
 
     - **Radish, rocket, spinach, Florence fennel:** the harvest hint appears only when you set the plant to **Ripening**.
-    - **Onion:** it appears only when you set the plant to **Dormancy**. Do that as soon as the leaves fall over.
-    - **Kohlrabi, beetroot, carrot, cabbage, celery and celeriac:** it appears by itself in the middle of the **Vegetative** phase. It does not end by itself, only when you change the phase or remove the plant. So watch for woody bulbs and splitting heads yourself.
+    - **Kohlrabi, beetroot, carrot, cabbage, onion, celery and celeriac:** it appears by itself in the middle of the **Vegetative** phase. It does not end by itself, only when you change the phase or remove the plant. So watch for woody bulbs and splitting heads yourself. Harvest onions as soon as the leaves fall over, and before you set them to **Dormancy**: there is no harvest hint there.
 
 For the species whose harvest starts in the middle of the phase, the phase list of the species says, for example, "Harvest from day 14 of the phase". The days are averages; variety, weather and season shift them. You find the times of a species on its master data page in the lifecycle section. The sequence itself still shows the shared values. A species' own times cannot be changed in the interface.
 
@@ -142,25 +141,24 @@ Opening a single phase definition from the list serves two purposes at once: it 
 
 ## Automatic Phase Transitions
 
-In addition to the manual transition (see below), a phase transition within a sequence can also be triggered automatically. Kamerplanter supports three trigger types:
+Kamerplanter changes the phase by itself in one case only: for **perennial plants**, with the course of the season. When winter dormancy begins at the site, the plant moves into its rest phase, provided its sequence has one. In early spring its cycle starts again. The check runs once a day; your operator can switch it off.
 
-- **Time-based**: The transition fires automatically once a plant has spent a defined number of days in its current phase.
-- **Photoperiod-based**: The transition to flowering fires once the effective day length (hours of light per day) drops below (short-day plants) or rises above (long-day plants) a species-specific threshold. Kamerplanter derives this day length in two ways: for **indoor plants** it is taken from the location's light schedule (the grow light's on/off times, e.g. 12/12 to induce flowering); for **outdoor plants** it is computed from the astronomical day length at the site, which requires GPS coordinates to be configured (see [Locations and Substrates](locations-substrates.md)). When an artificially lit location has a valid light schedule, that schedule takes precedence — an artificially lit plant does not experience the natural day length.
-- **Vernalization-based**: For biennial plants with a cold requirement (e.g. carrot grown for seed), Kamerplanter counts cold days; once the species-specific minimum is reached, the transition from dormancy to flowering is unlocked automatically.
+**You make every other change yourself** (see below). When the duration of a phase is over, Kamerplanter only shows that the next phase is due: progress is at 100 % and the next phase date has been reached. The plant stays in its phase until you change it.
 
-For plant species with a so-called "indeterminate" growth habit — this includes many tomato, pepper and cucumber varieties as well as numerous houseplants — Kamerplanter suppresses automatic advances once the plant has reached its stable, permanently productive phase. Instead of linearly advancing towards fruit ripening and the end of the cycle, the plant stays in that one phase, where growth, flowering and fruit set continue concurrently and harvest is ongoing.
+!!! warning "Not yet implemented"
+    These triggers are prepared but do not move any plant yet:
 
-!!! note "Partially available: classification as \"indeterminate\""
-    The logic that detects and suppresses the automatic advance is fully implemented and already active for the indeterminate species tomato, pepper and cucumber. Whether a species is classified as "determinate", "indeterminate" or "semi-determinate" cannot yet be maintained via the UI or the public API, though — the classification is part of the lifecycle configuration and is being extended to further species step by step. <!-- REQ-003 E4 -->
+    - **Time:** the phase will change after a defined number of days.
+    - **Day length:** flowering will start once the day length drops below (short-day plants) or rises above (long-day plants) the threshold of the species. Indoors the day length will come from the location's light schedule, outdoors from the site's GPS coordinates (see [Locations and Substrates](locations-substrates.md)).
+    - **Cold:** biennial plants will move from dormancy to flowering after enough cold days.
 
-!!! note "Partially available"
-    The evaluation logic for automatic transitions is fully implemented. Whether and how often your Kamerplanter operator actually schedules the background check depends on the specific installation. To be safe, don't rely exclusively on automatic transitions — check your plants' phase status regularly and trigger transitions manually when needed (see below).
+    Species with indeterminate growth such as tomato, pepper and cucumber will be exempt: they stay in their permanently productive phase. <!-- REQ-003 E1/E2/E4 -->
 
 ---
 
 ## Triggering a Phase Transition Manually
 
-You can trigger a phase transition manually at any time, regardless of whether automatic transitions are also configured for the phase — for example, if you want to move a plant earlier or later than the system suggests, based on your own observation.
+You can trigger a phase transition manually at any time, for example, if you want to move a plant earlier or later than the system suggests, based on your own observation.
 
 ### Step 1: Open the Plant
 
@@ -244,8 +242,8 @@ Only a value **from the species profile or entered** counts for the hint about d
 | Vegetative | 18/6 (18 h light, 6 h dark) |
 | Flower induction | 12/12 (12 h light, 12 h dark) |
 
-!!! tip "Automatic flower induction"
-    For plants with defined phase data, flowering can be triggered photoperiodically — indoors from the location's light schedule, outdoors from the astronomical day length when GPS coordinates are configured (see [Automatic Phase Transitions](#automatic-phase-transitions)).
+!!! tip "Inducing flowering"
+    Change the light and set the plant to **Flowering** yourself. Kamerplanter does not yet recognise the changed day length by itself (see [Automatic Phase Transitions](#automatic-phase-transitions)).
 
 ### Watering Volume per Phase {#watering-volume-per-phase}
 
@@ -351,6 +349,9 @@ When the cultivation cycle type differs from the botanical cycle type — specif
 ---
 
 ## Monocarpic Plants: Flowering Once and Automatic Pup Continuation {#monokarpische-pflanzen}
+
+!!! warning "Not yet implemented"
+    The pup will only be created on an automatic change into the final flowering phase, and there is none yet (see [Automatic Phase Transitions](#automatic-phase-transitions)). If you set the phase yourself, no pup is created. Until then, create the offset by hand. The following section describes the planned behaviour.
 
 Some plant species are **monocarpic**: they flower exactly once in their lifetime and then die — well-known examples include many agaves, bromeliads, and guzmanias. In a species' lifecycle configuration this is recorded as the reproductive strategy **"Monocarpic (flowers once)"**, as opposed to **"Polycarpic (flowers repeatedly)"** for plants that flower repeatedly over several years.
 
@@ -496,7 +497,7 @@ Plants without an ending type set (simply removed, without classification) still
     No. The classification happens once, in the removal dialog when you remove the plant, and cannot be edited afterwards.
 
 ??? question "My agave has started flowering — do I need to create an offset myself?"
-    No. For species classified as monocarpic (reproductive strategy "Monocarpic"), Kamerplanter automatically creates the pup as soon as the plant transitions into its final flowering phase — you don't need to trigger anything manually. The mother plant stays at its location and senesces in place; the pup continues the crop. Details: [Monocarpic Plants](#monokarpische-pflanzen).
+    Yes, for now. Kamerplanter does not create a pup yet when you change the phase yourself. Details: [Monocarpic Plants](#monokarpische-pflanzen).
 
 ---
 

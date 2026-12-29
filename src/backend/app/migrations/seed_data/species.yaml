@@ -2954,14 +2954,13 @@ phase_entry_overrides:
       seedling: {duration_days: 18}
       vegetative: {duration_days: 56}
       ripening: {duration_days: 21}
-  Allium cepa:  # day 120: the leaves fall over and the bulb goes into its true rest, which is when it is lifted
+  Allium cepa:  # day 120 = 14 + 28 + 78, then 18 days while the leaves fall over; its sequence allows no harvest here
     sequence: biennial_vernalization
     entries:
       germination: {duration_days: 14}
       seedling: {duration_days: 28}
-      vegetative: {duration_days: 78}
-      dormancy: {allows_harvest: true}
-  # The six biennials are lifted inside vegetative, their only harvest phase of the first year: harvest_from_day is the
+      vegetative: {duration_days: 96, allows_harvest: true, harvest_from_day: 78}
+  # These six are lifted inside vegetative too, their only harvest phase of the first year. harvest_from_day is the
   # researched day after sowing minus the germination and seedling days (arithmetic in the research record, section 3).
   Beta vulgaris subsp. vulgaris:  # day 55 = 14 + 21 + 20
     sequence: biennial_first_year_harvest

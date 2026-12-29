@@ -19,7 +19,7 @@ Keimung / Jungpflanze / vegetativ / Ernte.
 | Rucola | 3–7 / 7–14 / 14–35 (Ernte) | [R1] 4–6 Wochen nach Saat, dann ein bis zwei Monate; [W1] ab 3–4 Wochen; [H1] junge Blätter 21–28, ausgewachsen 40 Tage | Tag 51 | 5 / 9 / 14 / 30 (Vorlage) | **Tag 28** |
 | Spinat | 7–14 / 14–21 / 21–35 (Ernte) | [M1] 28–55 Tage ab Saat; [R2] junge Blätter ab einem Monat, ausgewachsen zwei Monate; [J2] junge Blätter 3–5 Wochen; [F] 60–70 gesamt | Tag 51 | 7 / 14 (Vorlage) / 14 / 30 (Vorlage) | **Tag 35** |
 | Knollenfenchel | 7–14 / 14–21 / 42–70 / 14–21 | [R3] drei bis vier Monate, Miniknollen ab sechs Wochen; [W2] Sorten 75–90 Tage; [U2] 60–90 Tage | Tag 51 | 10 / 18 / 56 / 21 | **Tag 84** |
-| Speisezwiebel | 7–14 / 21–42 / 28–56 / 28–56 / 14–21 (Einzug) | [U3] Bulben 100–120 Tage, Auflauf 2–3 Wochen; [M2] 85–120; [J3] Ernte, wenn die Hälfte des Laubs umknickt; [F] 150 | nie im ersten Jahr | 14 / 28 / 78, dann `dormancy` mit Ernte | **Tag 120** |
+| Speisezwiebel | 7–14 / 21–42 / 28–56 / 28–56 / 14–21 (Einzug) | [U3] Bulben 100–120 Tage, Auflauf 2–3 Wochen; [M2] 85–120; [J3] Ernte, wenn die Hälfte des Laubs umknickt; [F] 150 | nie im ersten Jahr | 14 / 28 / 96 | **Tag 120**, bis 138 (§3) |
 | Stangensellerie | 14–21 / 28–42 + 28–42 / 56–84 / 42–63 / 14–28 | [J4] Anzucht 10–12 Wochen, Auflauf 2–3 Wochen; [J5] danach 80–84 Tage; [R4] Auspflanzen nach etwa zehn Wochen; [F] 125–180 gesamt | Tag 35, Ende 125 | 18 / 56 / 105 | **Tag 155**, bis 179 (§3) |
 | Knollensellerie | 14–28 / 42–56 / 60–90 / 60–90; gesamt 180–200 | [J4] wie oben; [R5] mindestens sechs Monate, Saat im März; [G1] Frühjahrssaat, Ernte ab Ende September; abweichend [H2] 110–120 Tage | Tag 35, Ende 125 | 21 / 56 / 125 | **Tag 190**, bis 202 (§3) |
 | Kopfkohl | 4–7 / 21–35 / 35–56 / 21–42 + Lagerung | [M3] Anzucht 4–6 Wochen, dann 60–90 Tage, Köpfe halten 2–4 Wochen im Beet; [U4] Anzucht 6–7 Wochen, Sorten 55–100 Tage; [J6] Anzucht 4–6 Wochen; [F] 165 gesamt | Tag 35, Ende 125 | 7 / 35 / 105 | **Tag 105**, bis 147 (§3) |
@@ -34,9 +34,9 @@ Keimung / Jungpflanze / vegetativ / Ernte.
 | Möhre | 10–21 / 14–21 / 50–80 / 14–42 | [U6] 70–100 Tage; [M5] 65–75; [R9] 12–16 Wochen; [J8] Erntefenster rund drei Wochen; [F] 100–150 | Ende Tag 125 | Das Ende passt; falsch war nur der Erntebeginn (§3) |
 | Rote Bete | 10–14 / 14–21 / 35–60 / 14–30 | [U7] 60–80 Tage; [M6] 50–60; [R10] meist 50–60; [I3] rund 60; [F] 70–90 | Ende Tag 125 | Eine kürzere Phase schlösse die Ernte, obwohl die Rübe bis zum Frost im Beet bleiben kann; falsch war nur der Erntebeginn (§3) |
 
-## 3. Erntebeginn der sechs Zweijährigen
+## 3. Erntebeginn der sieben Zweijährigen
 
-In `biennial_first_year_harvest` ist `vegetative` die einzige Erntephase des ersten Jahres. Der Erntebeginn liegt mitten
+Bei diesen Arten ist `vegetative` die einzige Erntephase des ersten Jahres. Der Erntebeginn liegt mitten
 in dieser Phase und steht deshalb als `harvest_from_day` an der Bindung (Betreiberentscheidung 2026-12-29).
 
 Gewählt ist die Mitte des belegten Bereichs für den Erntebeginn. Rechnung: `harvest_from_day` = gewählter Tag ab Aussaat
@@ -48,8 +48,14 @@ Gewählt ist die Mitte des belegten Bereichs für den Erntebeginn. Rechnung: `ha
 | Rote Bete | Tag 50–60 | 55 | 55 − 14 − 21 | 20 | 90 Tage | Tag 55–125 |
 | Möhre | Tag 65–75 (Bundmöhre ab 60) | 70 | 70 − 14 − 21 | 35 | 90 Tage | Tag 70–125 |
 | Kopfkohl | Tag 100–110 | 105 | 105 − 7 − 35 | 63 | 105 Tage | Tag 105–147 |
+| Speisezwiebel | Tag 100–120 [U3], 85–120 [M2] | 120 (oberes Ende) | 120 − 14 − 28 | 78 | 96 Tage | Tag 120–138 |
 | Stangensellerie | Tag 150–160 | 155 | 155 − 18 − 56 | 81 | 105 Tage | Tag 155–179 |
 | Knollensellerie | Tag 180–200 | 190 | 190 − 21 − 56 | 113 | 125 Tage | Tag 190–202 |
+
+**Speisezwiebel:** Gewählt ist nicht die Mitte, sondern das obere Ende: Geerntet wird, wenn das Laub umknickt [J3], und
+der Auflauf dauert bis zu drei Wochen [U3]. Die vegetative Phase umfasst auch den Einzug des Laubs, für den der
+Steckbrief 14–21 Tage nennt (Mitte 17,5, gerundet 18): 78 + 18 = 96 Tage. Ihre Vorlage `biennial_vernalization` erlaubt
+in `vegetative` keine Ernte; die Erlaubnis steht deshalb an der Bindung (Betreiberentscheidung 2026-12-29).
 
 **Ende des Fensters:** Mit dem Ende der vegetativen Dauer ist die nächste Phase (`dormancy`) fällig. Die Anwendung
 wechselt nicht von selbst; der Erntehinweis bleibt, bis der Nutzer die Phase wechselt oder die Pflanze entfernt. Für
@@ -58,11 +64,11 @@ entspricht der vollen Größe nach zwölf Wochen [R6] und den Lagersorten [J7]; 
 Knollensellerie sind zwölf Tage geplant, passend zur Erntephase des Steckbriefs (1–14 Tage).
 
 Alle Tage ab Aussaat, auch in §1, gelten für einen Nutzer, der jede Phase an ihrem Termin wechselt. Radieschen, Rucola,
-Spinat, Knollenfenchel und Speisezwiebel werden erst erntereif, wenn er die Erntephase setzt.
+Spinat und Knollenfenchel werden erst erntereif, wenn er die Erntephase setzt.
 
-`dormancy` als Erntephase — die Lösung für die Zwiebel — scheidet hier aus: Die Steckbriefe dieser sechs Arten nennen
-`dormancy_required: false`, und die Phase stellt Pflege und Gießabstand auf Winterruhe um. Für die Zwiebel nennt der
-Steckbrief eine echte Knollenruhe, die mit dem Einzug des Laubs beginnt.
+`dormancy` ist bei keiner der sieben Arten Erntephase: Sie stellt Pflege und Gießabstand auf Winterruhe um, und die
+Ernte hinge an einem Phasenwechsel durch den Nutzer. Sechs Steckbriefe nennen ohnehin `dormancy_required: false`. Die
+Zwiebel hat eine echte Knollenruhe; sie beginnt nach dem Einzug, also nach dem Erntefenster.
 
 ## 4. Abweichungen vom Steckbrief
 
@@ -72,7 +78,7 @@ Steckbrief eine echte Knollenruhe, die mit dem Einzug des Laubs beginnt.
 - **Koriander:** Der Steckbrief öffnet ab Tag 21–35, die externen Quellen überwiegend später. Vorlage behalten.
 - **Spinat:** Der Steckbrief öffnet mit der Rosette (Tag 21–35); gewählt ist das obere Ende.
 - **Speisezwiebel:** Die Phasentabelle endet mit „Reife / Einzug“ (Ernte erlaubt) und nennt die Ruhe nur im Kopfteil. Die
-  Vorlage hat keine eigene Einzugsphase; die Ernte beginnt deshalb mit `dormancy`. Zwiebeln aus Steckzwiebeln sind
+  Vorlage hat keine eigene Einzugsphase; der Einzug zählt deshalb zu `vegetative` (§3). Zwiebeln aus Steckzwiebeln sind
   früher reif; für sie wird die Startphase beim Anlegen gewählt.
 - **Stangensellerie:** Der Steckbrief beschreibt Stangen- und Knollensellerie gemeinsam; seine Phase „Knollenentwicklung“
   gilt nicht für Stangensellerie.

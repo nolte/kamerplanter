@@ -214,8 +214,9 @@ def test_an_override_no_longer_stated_is_taken_back(db: Any) -> None:
         ("Raphanus sativus", "ripening", 0, 7, True),
         ("Eruca vesicaria", "vegetative", 13, 14, False),
         ("Eruca vesicaria", "ripening", 0, 30, True),
-        ("Allium cepa", "vegetative", 77, 78, False),
-        ("Allium cepa", "dormancy", 0, 90, True),
+        ("Allium cepa", "vegetative", 77, 96, False),
+        ("Allium cepa", "vegetative", 78, 96, True),
+        ("Allium cepa", "dormancy", 0, 90, False),
         ("Apium graveolens var. rapaceum", "seedling", 15, 56, False),
         ("Apium graveolens var. rapaceum", "vegetative", 112, 125, False),
         ("Apium graveolens var. rapaceum", "vegetative", 113, 125, True),
@@ -225,7 +226,7 @@ def test_an_override_no_longer_stated_is_taken_back(db: Any) -> None:
         ("Daucus carota", "vegetative", 35, 90, True),
         ("Lactuca sativa", "ripening", 0, 30, True),  # no harvest_from_day: from the first day, as before
         ("Lactuca sativa", "vegetative", 5, 30, False),
-        ("Pastinaca sativa", "dormancy", 0, 90, False),  # the onion's sequence, without the onion's override
+        ("Pastinaca sativa", "vegetative", 40, 45, False),  # the onion's sequence, without the onion's override
     ],
 )
 def test_the_plan_shows_the_species_own_values(

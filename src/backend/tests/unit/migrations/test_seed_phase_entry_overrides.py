@@ -36,7 +36,7 @@ HARVEST = {
     "Eruca vesicaria": (28, 58),
     "Spinacia oleracea": (35, 65),
     "Foeniculum vulgare": (84, 105),
-    "Allium cepa": (120, 210),
+    "Allium cepa": (120, 138),
     "Beta vulgaris subsp. vulgaris": (55, 125),
     "Daucus carota": (70, 125),
     "Apium graveolens": (155, 179),
@@ -183,9 +183,9 @@ def test_without_a_change_of_phase_the_hint_neither_appears_nor_ends(repo: _Repo
     spans = _timeline(repo, name)
     opens, closes = HARVEST[name]
     start, due, facts = next(span for span in spans if span[1] > opens - 1)
-    if facts.phase_allows_harvest:  # opens inside the phase: the six biennials
+    if facts.phase_allows_harvest:  # opens inside the phase: the seven biennials
         assert _ready([(start, closes + 100, facts)], closes + 50)
-    else:  # opens with the next phase: onion and the four annuals
+    else:  # opens with the next phase: the four annuals
         assert due == opens
         assert not _ready([(start, closes + 100, facts)], closes + 50)
 
