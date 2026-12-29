@@ -219,6 +219,7 @@ export default function PhaseEntryDialog({ open, onClose, planKey, entry, onSave
               name="week_end"
               control={control}
               label={t('pages.nutrientPlans.weekEnd')}
+              helperText={t('pages.nutrientPlans.weekEndHelper')}
               min={1}
               step={1}
               inputMode="numeric"

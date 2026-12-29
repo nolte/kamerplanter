@@ -43,7 +43,7 @@ nutrient_plans:
       - phase_name: germination
         sequence_order: 1
         week_start: 1
-        week_end: 2
+        week_end: 1
         npk_ratio: [0.0, 0.0, 0.0]
         notes: "Nur RO-Wasser. Samen keimen in feuchtem Substrat. Kein CalMag nötig."
         delivery_channels:
@@ -61,7 +61,7 @@ nutrient_plans:
       - phase_name: seedling
         sequence_order: 2
         week_start: 2
-        week_end: 4
+        week_end: 3
         npk_ratio: [1.5, 0.5, 1.5]
         reference_ec_ms: 0.95
         notes: >-
@@ -87,11 +87,11 @@ nutrient_plans:
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
 
-      # ── 3. Vegetativ (Week 3–5) ───────────────────────────────────────
+      # ── 3. Vegetativ (Week 4–5) ───────────────────────────────────────
       - phase_name: vegetative
         sequence_order: 3
         week_start: 4
-        week_end: 6
+        week_end: 5
         npk_ratio: [3.0, 1.0, 3.0]
         reference_ec_ms: 1.35
         notes: >-
@@ -120,11 +120,11 @@ nutrient_plans:
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 
-      # ── 4. Blüte — Früh (Week 5–8) ───────────────────────────────────
+      # ── 4. Blüte — Früh (Week 6–8) ───────────────────────────────────
       - phase_name: flowering
         sequence_order: 4
         week_start: 6
-        week_end: 9
+        week_end: 8
         npk_ratio: [2.0, 2.0, 4.0]
         reference_ec_ms: 1.55
         calcium_ppm: 150.0
@@ -156,11 +156,11 @@ nutrient_plans:
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 
-      # ── 5. Blüte — Spät (Week 8–11) ──────────────────────────────────
+      # ── 5. Blüte — Spät (Week 9–11) ──────────────────────────────────
       - phase_name: flowering
         sequence_order: 5
         week_start: 9
-        week_end: 12
+        week_end: 11
         npk_ratio: [2.0, 10.0, 13.0]
         reference_ec_ms: 1.75
         calcium_ppm: 150.0
@@ -189,11 +189,11 @@ nutrient_plans:
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 
-      # ── 6. Ernte / Flush (Week 11–12) ─────────────────────────────────
+      # ── 6. Ernte / Flush (Week 12) ────────────────────────────────────
       - phase_name: flushing
         sequence_order: 6
         week_start: 12
-        week_end: 13
+        week_end: 12
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
           Letzte Woche nur RO-Wasser spülen. Kein CalMag.

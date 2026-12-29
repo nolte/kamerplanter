@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { computeCurrentWeek, computeRunElapsedWeek } from '@/utils/weekCalculation';
+import { computeCurrentWeek } from '@/utils/weekCalculation';
 import { utcCalendarDaysBetween } from '@/utils/calendarDay';
-import type { ActiveChannel, NutrientPlanPhaseEntry, PhaseName, SpeciesPhaseTimeline } from '@/api/types';
+import type { CurrentDosages, NutrientPlanPhaseEntry, PhaseName, PlanWeek, SpeciesPhaseTimeline } from '@/api/types';
 
 // ── Gantt adaptation helpers ──────────────────────────────────────────
 
@@ -107,10 +107,12 @@ export interface ChannelGroup {
 export interface RunNutrientData {
   ganttEpoch: string | null;
   /**
-   * The run's nutrient-plan week by the server's rule (`computeRunElapsedWeek`) — the week whose dosages
-   * the server applies and returns from `/active-channels`. Shown as "Week N".
+   * The nutrient-plan week as the server derived it (#3401), also for an entry that feeds nothing. Shown
+   * as "Week N"; `undefined` when no entry applies.
    */
   currentWeek: number | undefined;
+  /** Which phase entry the server selected and how, e.g. for the overrun notice; `null` when none applies. */
+  planWeek: PlanWeek | null;
   /**
    * Today's week on the Gantt axis: weeks since `ganttEpoch`, the coordinate system of `adaptedEntries`.
    * Presentational only — it positions the marker over the shifted bars and never selects a dosage.
@@ -131,15 +133,15 @@ export interface RunNutrientData {
   } | null;
 }
 
-/** Shape the server's active channels into the dosage view; `null` when the server applies none. */
-export function dosagesFromActiveChannels(
-  activeChannels: ActiveChannel[] | null,
+/** Shape the server's answer into the dosage view; `null` when the entry it applies feeds nothing. */
+function dosageView(
+  applied: CurrentDosages | null,
   phaseTimelines: SpeciesPhaseTimeline[],
   now: Date = new Date(),
 ): RunNutrientData['currentDosages'] {
-  if (!activeChannels || activeChannels.length === 0) return null;
+  if (!applied || applied.channels.length === 0) return null;
   const dosages: NonNullable<RunNutrientData['currentDosages']>['dosages'] = [];
-  const channelGroups: ChannelGroup[] = activeChannels.map((channel) => {
+  const channelGroups: ChannelGroup[] = applied.channels.map((channel) => {
     const seen = new Set<string>();
     const group: ChannelGroup = {
       channelId: channel.channel_id,
@@ -173,7 +175,7 @@ export function dosagesFromActiveChannels(
   const floweringEnteredAt = phaseTimelines[0]?.phases.find((p) => p.phase_name === 'flowering')?.actual_entered_at;
   const floweringWeek = floweringEnteredAt ? (computeCurrentWeek(floweringEnteredAt, now) ?? null) : null;
   return {
-    phaseName: activeChannels[0].phase_name,
+    phaseName: applied.phase_name,
     floweringWeek,
     dosages,
     channelGroups,
@@ -183,9 +185,8 @@ export function dosagesFromActiveChannels(
 /**
  * Derived nutrient data of a planting run.
  *
- * The week and the dosages come from the server's rule (#3016): `currentWeek` mirrors the server's
- * default week and `currentDosages` is the server's `/active-channels` answer, so the page never shows a
- * dosage the server would not apply. The Gantt adaptation (`ganttEpoch`, `adaptedEntries`, `ganttWeek`)
+ * The week and the dosages come from the server (#3016, #3401): both are read from its
+ * `/current-dosages` answer, so the page never shows a dosage the server would not apply. The Gantt adaptation (`ganttEpoch`, `adaptedEntries`, `ganttWeek`)
  * stays a client-side presentation of the plan against the actual phase dates.
  *
  * Returns a memoized object — callers must NOT destructure before useMemo boundary.
@@ -194,16 +195,14 @@ export function useRunNutrientData(
   planEntries: NutrientPlanPhaseEntry[],
   phaseTimelines: SpeciesPhaseTimeline[],
   runStartedAt: string | null | undefined,
-  activeChannels: ActiveChannel[] | null,
+  applied: CurrentDosages | null,
 ): RunNutrientData {
   const ganttEpoch = useMemo(
     () => findGanttEpoch(planEntries, phaseTimelines, runStartedAt ?? null),
     [planEntries, phaseTimelines, runStartedAt],
   );
 
-  const currentWeek = useMemo(() => computeRunElapsedWeek(runStartedAt), [runStartedAt]);
-
-  const ganttWeek = useMemo(() => (ganttEpoch ? computeCurrentWeek(ganttEpoch) : undefined), [ganttEpoch]);
+  const currentWeek = applied?.plan_week;
 
   const adaptedEntries = useMemo(
     () =>
@@ -213,13 +212,20 @@ export function useRunNutrientData(
     [planEntries, phaseTimelines, ganttEpoch],
   );
 
+  const ganttWeek = useMemo(() => {
+    const week = ganttEpoch ? computeCurrentWeek(ganttEpoch) : undefined;
+    // A phase that outlasted the plan keeps its last entry: the marker stays at the end of that bar.
+    const held = applied?.phase_overrun ? adaptedEntries.find((e) => e.key === applied.entry_key) : undefined;
+    return week !== undefined && held ? Math.min(week, held.week_end) : week;
+  }, [ganttEpoch, applied, adaptedEntries]);
+
   const currentDosages = useMemo(
-    () => dosagesFromActiveChannels(activeChannels, phaseTimelines),
-    [activeChannels, phaseTimelines],
+    () => dosageView(applied, phaseTimelines),
+    [applied, phaseTimelines],
   );
 
   return useMemo(
-    () => ({ ganttEpoch, currentWeek, ganttWeek, adaptedEntries, currentDosages }),
-    [ganttEpoch, currentWeek, ganttWeek, adaptedEntries, currentDosages],
+    () => ({ ganttEpoch, currentWeek, planWeek: applied, ganttWeek, adaptedEntries, currentDosages }),
+    [ganttEpoch, currentWeek, applied, ganttWeek, adaptedEntries, currentDosages],
   );
 }

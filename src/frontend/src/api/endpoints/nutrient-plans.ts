@@ -2,6 +2,8 @@ import { tenantClient as client } from '../client';
 import { invalidateCatalogue } from '../catalogueRevision';
 import { CATALOGUE_PAGE_SIZE, fetchAllPages } from '../paginate';
 import type {
+  CurrentDosages,
+  NoCurrentDosages,
   NutrientPlan,
   NutrientPlanCreate,
   NutrientPlanPhaseEntry,
@@ -330,6 +332,21 @@ export async function getPlantPlan(
     `/plant-instances/${plantKey}/nutrient-plan`,
   );
   return data ?? null;
+}
+
+/**
+ * The phase entry and dosages that apply to a plant today, or `null` when none does. The server derives
+ * the plan week (#3401). `planKey` evaluates that plan in place of the assigned one.
+ */
+export async function getPlantCurrentDosages(
+  plantKey: string,
+  planKey?: string,
+): Promise<CurrentDosages | null> {
+  const { data } = await client.get<CurrentDosages | NoCurrentDosages>(
+    `/plant-instances/${plantKey}/current-dosages`,
+    { params: planKey ? { plan_key: planKey } : undefined },
+  );
+  return 'message' in data ? null : data;
 }
 
 export async function removePlantPlan(plantKey: string): Promise<void> {

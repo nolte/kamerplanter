@@ -1,11 +1,14 @@
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
+from app.common.datetimes import ensure_aware_utc
 from app.common.enums import (
     CATEGORY_COLORS,
     CalendarEventCategory,
     CalendarEventSource,
 )
+from app.domain.engines.nutrient_plan_engine import PlanPosition, resolve_plan_entry
 from app.domain.engines.watering_volume_engine import SUBSTRATE_WATERING_RATIO as _SUBSTRATE_WATERING_RATIO
 from app.domain.models.calendar import CalendarEvent, CalendarEventsQuery
 
@@ -27,6 +30,32 @@ class CalendarSourceRows:
     watering_logs: list[dict] = field(default_factory=list)
     forecast_plants: list[dict] = field(default_factory=list)
     fertilizer_names: dict[str, str] = field(default_factory=dict)
+
+
+def _utc_day(value: datetime | str | None) -> date | None:
+    moment = ensure_aware_utc(value)
+    return moment.date() if moment is not None else None
+
+
+@dataclass(frozen=True)
+class _PlanEntryRow:
+    """A raw phase-entry row in the shape the week rule reads (``nutrient_plan_engine.PlanEntry``)."""
+
+    phase_name: str
+    sequence_order: int
+    week_start: int
+    week_end: int
+    row: dict[str, Any]
+
+    @classmethod
+    def of(cls, row: dict[str, Any]) -> _PlanEntryRow:
+        return cls(
+            phase_name=row.get("phase_name", ""),
+            sequence_order=row.get("sequence_order", 0),
+            week_start=row.get("week_start", 0),
+            week_end=row.get("week_end", 0),
+            row=row,
+        )
 
 
 class CalendarAggregationEngine:
@@ -355,69 +384,15 @@ class CalendarAggregationEngine:
         if not entries:
             return {}
 
-        current_phase = doc.get("current_phase", "")
-        planted_on_raw = doc.get("planted_on")
-
-        # Compute current week (same logic as frontend computeCurrentWeek)
-        if planted_on_raw:
-            try:
-                if isinstance(planted_on_raw, str):
-                    planted_date = datetime.fromisoformat(planted_on_raw).date()
-                else:
-                    planted_date = planted_on_raw
-                diff_days = (now.date() - planted_date).days
-                current_week = diff_days // 7 + 1 if diff_days >= 0 else None
-            except (ValueError, TypeError):  # fmt: skip
-                current_week = None
-        else:
-            current_week = None
-
-        if current_week is None:
+        position = self._plan_position(doc, now)
+        if position is None:
             return {}
-
-        # Resolve matching entry (simplified resolve_effective_entry for raw dicts)
-        sorted_entries = sorted(entries, key=lambda e: e.get("sequence_order", 0))
-        active_entry = None
-
-        # 1. Direct match: phase name + week range
-        for e in sorted_entries:
-            if e.get("phase_name") == current_phase and e.get("week_start", 0) <= current_week <= e.get("week_end", 0):
-                active_entry = e
-                break
-
-        # 2. Fallback: week range only
-        if not active_entry:
-            for e in sorted_entries:
-                if e.get("week_start", 0) <= current_week <= e.get("week_end", 0):
-                    active_entry = e
-                    break
-
-        # 3. Cycle restart logic
-        if not active_entry:
-            cycle_restart = doc.get("plan_cycle_restart")
-            if cycle_restart is not None:
-                recurring = [e for e in sorted_entries if e.get("sequence_order", 0) >= cycle_restart]
-                if recurring:
-                    cycle_start = recurring[0].get("week_start", 0)
-                    cycle_end = recurring[-1].get("week_end", 0)
-                    cycle_len = cycle_end - cycle_start + 1
-                    if cycle_len > 0 and current_week > cycle_end:
-                        offset = (current_week - cycle_end - 1) % cycle_len
-                        eff_week = cycle_start + offset
-                        for e in recurring:
-                            phase_match = e.get("phase_name") == current_phase
-                            week_match = e.get("week_start", 0) <= eff_week <= e.get("week_end", 0)
-                            if phase_match and week_match:
-                                active_entry = e
-                                break
-                        if not active_entry:
-                            for e in recurring:
-                                if e.get("week_start", 0) <= eff_week <= e.get("week_end", 0):
-                                    active_entry = e
-                                    break
-
-        if not active_entry:
+        match = resolve_plan_entry(
+            [_PlanEntryRow.of(e) for e in entries], position, doc.get("plan_cycle_restart"), today=now.date()
+        )
+        if match is None:
             return {}
+        active_entry = match.entry.row
 
         # Extract EC, pH targets and fertilizer dosages from enabled delivery channels
         target_ec: float | None = None
@@ -447,6 +422,10 @@ class CalendarAggregationEngine:
         meta: dict = {
             "phase_name": active_entry.get("phase_name", ""),
             "plan_name": doc.get("plan_name", ""),
+            "plan_week": match.plan_week,
+            "matched_by": match.matched_by,
+            "phase_overrun": match.phase_overrun,
+            "overrun_weeks": match.overrun_weeks,
         }
         if target_ec is not None:
             meta["target_ec_ms"] = target_ec
@@ -463,6 +442,29 @@ class CalendarAggregationEngine:
             meta["volume_liters"] = round(container_l * ratio, 1)
 
         return meta
+
+    @staticmethod
+    def _plan_position(doc: dict[str, Any], now: datetime) -> PlanPosition | None:
+        """Where the plant of a forecast row stands for its plan; ``None`` when nothing dates it yet.
+
+        The open phase history leads, as in ``PlantInstanceService.get_plan_position``; the plant's own
+        fields stand in. A plant that is not planted yet has no dosage to announce.
+        """
+        try:
+            raw = doc.get("planted_on")
+            planted_on = raw if isinstance(raw, date) and not isinstance(raw, datetime) else _utc_day(raw)
+            open_phases = [h for h in doc.get("phase_histories") or [] if h.get("exited_at") is None]
+            active = min(open_phases, key=lambda h: str(h.get("entered_at") or ""), default=None)
+            started_on = _utc_day(active.get("entered_at") if active else doc.get("current_phase_started_at"))
+        except (ValueError, TypeError):  # fmt: skip
+            return None
+        if planted_on is None or planted_on > now.date():
+            return None
+        return PlanPosition(
+            phase_name=(active or {}).get("phase_name") or doc.get("current_phase") or "",
+            phase_started_on=started_on,
+            growing_since=planted_on,
+        )
 
     def _build_phase_intervals(
         self,

@@ -129,3 +129,31 @@ def test_a_global_seed_plan_is_still_upserted_from_the_yaml(db) -> None:
     (after,) = _global_plans(db, name)
     assert after["_key"] == plan["_key"]
     assert after["description"] != "drifted"
+
+
+def test_a_boot_moves_a_seeded_plan_to_adjacent_weeks_and_leaves_a_tenants_copy_alone(db) -> None:
+    """#3399: an installation holds the seeds with shared boundary weeks; the loaders converge them in place."""
+    _boot()
+    name = "Plagron 100% Terra — Cannabis"
+    plan_key = _global_plans(db, name)[0]["_key"]
+    entries = db.collection("nutrient_plan_phase_entries")
+
+    def weeks(key: str) -> list[tuple[int, int]]:
+        rows = sorted(entries.find({"plan_key": key}), key=lambda e: e["sequence_order"])
+        return [(e["week_start"], e["week_end"]) for e in rows]
+
+    before = [(1, 2), (2, 4), (4, 6), (6, 9), (9, 12), (12, 13)]
+    copy = db.collection("nutrient_plans").insert({"name": name, "tenant_key": _TENANT, "species_keys": []})["_key"]
+    for entry in sorted(entries.find({"plan_key": plan_key}), key=lambda e: e["sequence_order"]):
+        old = dict(zip(("week_start", "week_end"), before[entry["sequence_order"] - 1], strict=True))
+        entries.update({"_key": entry["_key"], **old})
+        entries.insert(
+            {**{k: v for k, v in entry.items() if k not in ("_key", "_id", "_rev")}, **old, "plan_key": copy}
+        )
+    keys = {e["_key"] for e in entries.find({"plan_key": plan_key})}
+
+    _boot()
+
+    assert weeks(plan_key) == [(1, 1), (2, 3), (4, 5), (6, 8), (9, 11), (12, 12)]
+    assert {e["_key"] for e in entries.find({"plan_key": plan_key})} == keys
+    assert weeks(copy) == before

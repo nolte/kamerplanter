@@ -2663,23 +2663,43 @@ export interface ActiveChannelDosage {
   mixing_priority: number;
 }
 
-/**
- * A delivery channel the server resolved as active for a run or plant (`ActiveChannelResponse`): the
- * enabled channels of the plan entry the server applies this week, with that entry's phase and week range.
- */
-export interface ActiveChannel {
+/** The phase entry the server selected for a plant or run, and how (REQ-004 v3.10, #3399/#3401). */
+export interface PlanWeek {
+  plan_key: string;
+  plan_name: string;
+  entry_key: string | null;
+  phase_name: PhaseName;
+  /** First and last plan week of the entry, both inclusive. */
+  week_start: number;
+  week_end: number;
+  /** 1-based week of the plan, counted through all its phases. */
+  plan_week: number;
+  /** `week`: the entry covers the week but belongs to another phase than the current one. */
+  matched_by: 'phase' | 'week';
+  /** The current phase outlasted the plan; its last entry stays in effect. */
+  phase_overrun: boolean;
+  overrun_weeks: number;
+}
+
+/** An enabled delivery channel of the phase entry the server applies. */
+export interface CurrentDosageChannel {
   channel_id: string;
   label: string;
   application_method: ApplicationMethod;
   target_ec_ms: number | null;
   target_ph: number | null;
-  plan_key: string;
-  plan_name: string;
-  entry_key: string | null;
-  phase_name: PhaseName;
-  week_start: number;
-  week_end: number;
   dosages: ActiveChannelDosage[];
+}
+
+/** What applies to a plant or run now; `channels` is empty for an entry that feeds nothing. */
+export interface CurrentDosages extends PlanWeek {
+  channels: CurrentDosageChannel[];
+}
+
+/** The answer when no phase entry applies; only this one carries `message`. */
+export interface NoCurrentDosages {
+  message: string;
+  reason: 'no_plan' | 'no_matching_entry';
 }
 
 export interface DeliveryChannelCreate {

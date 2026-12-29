@@ -84,7 +84,9 @@ function seedRun(planResponder: () => Response = () => HttpResponse.json({ plan:
     }),
     http.get(`${T}/planting-runs/:key/watering-schedule`, () => HttpResponse.json(null)),
     http.get(`${T}/planting-runs/:key/phase-timeline`, () => HttpResponse.json([])),
-    http.get(`${T}/planting-runs/:key/active-channels`, () => HttpResponse.json([])),
+    http.get(`${T}/planting-runs/:key/current-dosages`, () =>
+      HttpResponse.json({ message: 'No plan or matching entry found', reason: 'no_plan' }),
+    ),
     http.get('*/nutrient-plans/:key/entries', () => HttpResponse.json([])),
     http.get('*/fertilizers', () => HttpResponse.json([])),
     http.get(`${T}/sites`, () => HttpResponse.json([])),

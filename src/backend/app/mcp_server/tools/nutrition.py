@@ -548,13 +548,13 @@ class ValidateNutrientPlanCoverage(ToolBase):
     ) -> str:
         parts = [f"'{name}' follows '{plan.name}'."]
         if current_covered is False:
-            # The consequence worth naming, not just the fact. `resolve_effective_entry`
-            # falls back to a week-range match when no phase name matches, and returns
-            # the entry with no indication of which branch it took — so a wrong phase is
-            # silently used rather than reported.
+            # The consequence worth naming, not just the fact: `resolve_plan_entry` then
+            # selects by the weeks since planting, and the entry is one of another phase
+            # (the dosage routes mark it `matched_by: week`).
             parts.append(
                 f"Its current phase '{current_phase}' is NOT a phase of this plan, so the feeding "
-                "targets it receives come from a calendar-week match, which is silent when wrong."
+                "targets it receives come from a calendar-week match and may belong to another phase; the "
+                "values themselves are silent about it, only `matched_by: week` tells."
             )
         elif current_covered:
             parts.append(f"Its current phase '{current_phase}' is covered by name.")

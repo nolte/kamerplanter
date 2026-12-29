@@ -220,6 +220,7 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
             location_key: pi.location_key,
             slot_key: pi.slot_key,
             current_phase: current_gp2 != null ? current_gp2.name : '',
+            current_phase_started_at: pi.current_phase_started_at,
             planted_on: pi.planted_on,
             container_volume_liters: pi.container_volume_liters,
             substrate_type_override: pi.substrate_type_override,

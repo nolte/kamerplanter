@@ -475,7 +475,7 @@ version: REQ-004 v3.4, REQ-004-A v1.1
 
 ## TC-004-018: Phase-Entry — week_end kleiner als week_start abgelehnt
 
-**Requirement**: REQ-004 §3 (NutrientPlanPhaseEntry: week_end > week_start)
+**Requirement**: REQ-004 §3 (NutrientPlanPhaseEntry: week_end >= week_start)
 **Priority**: High
 **Category**: Formvalidierung
 **Preconditions**:

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import structlog
 
-from app.common.datetimes import today_utc
+from app.common.datetimes import ensure_aware_utc, today_utc
 from app.common.enums import (
     FailureCauseClass,
     PathogenConfirmationSource,
@@ -26,6 +26,7 @@ from app.domain.engines.crop_rotation_validator import CropRotationValidator, Fa
 from app.domain.engines.cyclic_lifecycle_engine import CyclicLifecycleEngine
 from app.domain.engines.failure_cause_engine import FailureCauseEngine, find_failure_cause_violations
 from app.domain.engines.frost_exposure_resolver import resolve_frost_exposure
+from app.domain.engines.nutrient_plan_engine import PlanPosition
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
 from app.domain.interfaces.phase_repository import IPhaseRepository
@@ -1226,6 +1227,26 @@ class PlantInstanceService:
             return None
         history: list[PhaseHistory] = self._phase_repo.get_phase_history(key)
         return next((entry for entry in history if entry.exited_at is None), None)
+
+    def get_plan_position(self, plant: PlantInstance) -> PlanPosition:
+        """Where ``plant`` stands for its nutrient plan (REQ-004 v3.10): current phase, phase start, planting date.
+
+        The open phase-history entry is the source of truth for phase and start; the plant's own
+        ``current_phase_*`` fields stand in when it has none. ``plant`` is taken as handed in — the
+        caller read it under its tenant.
+        """
+        active = self._open_phase(plant.key or "")
+        if active is not None:
+            phase_name = active.phase_name or self.resolve_phase_name(active.phase_key)
+            started_at = ensure_aware_utc(active.entered_at)
+        else:
+            phase_name = self.resolve_phase_name(plant.current_phase_key or "")
+            started_at = ensure_aware_utc(plant.current_phase_started_at)
+        return PlanPosition(
+            phase_name=phase_name,
+            phase_started_on=started_at.date() if started_at else None,
+            growing_since=plant.planted_on,
+        )
 
     def _family_name(self, species_key: SpeciesKey) -> str | None:
         """The botanical family name of the species, or ``None`` when species or family are unknown."""
