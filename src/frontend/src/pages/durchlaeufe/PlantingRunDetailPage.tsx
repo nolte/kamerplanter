@@ -67,7 +67,7 @@ import * as tankApi from '@/api/endpoints/tanks';
 import * as harvestApi from '@/api/endpoints/harvest';
 import { quickConfirmWatering } from '@/api/endpoints/wateringConfirm';
 import type {
-  ActiveChannel,
+  CurrentDosages,
   NutrientPlanPhaseEntry,
   Fertilizer,
   SpeciesPhaseTimeline,
@@ -176,7 +176,7 @@ export default function PlantingRunDetailPage() {
   const [resolvedTank, setResolvedTank] = useState<{ key: string; name: string; volumeLiters: number } | null>(null);
   const [phaseTimelines, setPhaseTimelines] = useState<SpeciesPhaseTimeline[]>([]);
   // The channels and dosages the server applies this week (#3016) — never recomputed client-side.
-  const [activeChannels, setActiveChannels] = useState<ActiveChannel[] | null>(null);
+  const [runDosages, setRunDosages] = useState<CurrentDosages | null>(null);
 
   // Site list for edit dialog
   // Secondary reads that failed (location/tank, plants; plan/schedule/timeline) — shown with a retry
@@ -199,7 +199,7 @@ export default function PlantingRunDetailPage() {
   const [phaseSequenceKey, setPhaseSequenceKey] = useState<string | null>(null);
 
   // Derived nutrient data via custom hook
-  const nutrientData = useRunNutrientData(planEntries, phaseTimelines, run?.started_at, activeChannels);
+  const nutrientData = useRunNutrientData(planEntries, phaseTimelines, run?.started_at, runDosages);
 
   // Track dirty state for UnsavedChangesGuard (edit dialog has own form)
   const isDirty = false;
@@ -373,22 +373,22 @@ export default function PlantingRunDetailPage() {
       if (planResult.plan) {
         const planKey = (planResult.plan as { key?: string }).key ?? '';
         if (planKey) {
-          const [fetchedEntries, ferts, channels] = await Promise.all([
+          const [fetchedEntries, ferts, dosages] = await Promise.all([
             planApi.fetchPhaseEntries(planKey),
             // The complete catalogue (#1560); one leg of an imperative sequence
             // whose surrounding loading and error state already covers it.
             fertApi.fetchAllFertilizers(),
-            runApi.getActiveChannels(key),
+            runApi.getRunCurrentDosages(key),
           ]);
           if (stale()) return;
           setPlanEntries(fetchedEntries);
           setFertilizers(ferts);
-          setActiveChannels(channels);
+          setRunDosages(dosages);
         }
       } else {
         setPlanEntries([]);
         setFertilizers([]);
-        setActiveChannels(null);
+        setRunDosages(null);
       }
     } catch (err) {
       if (stale()) return;

@@ -4,7 +4,11 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app.api.mapping import to_response
 from app.api.v1.plant_instances.row_labels import PlantRowLabels
-from app.api.v1.plant_instances.schemas import ActiveChannelResponse
+from app.api.v1.plant_instances.schemas import (
+    ActiveChannelResponse,
+    CurrentDosagesResponse,
+    NoCurrentDosagesResponse,
+)
 from app.api.v1.planting_runs.diary_schemas import (
     DiaryEntryCreateRequest,
     DiaryEntryResponse,
@@ -523,17 +527,34 @@ def remove_nutrient_plan(
     service.remove_nutrient_plan(key, tenant_key=ctx.tenant_key)
 
 
+_CURRENT_WEEK_DESCRIPTION = (
+    "1-based week of the nutrient plan, counted through all its phases. Omitted, the server derives it from the "
+    "start of the phase most plants of the run are in."
+)
+
+
+@router.get("/{key}/current-dosages", response_model=CurrentDosagesResponse | NoCurrentDosagesResponse)
+def get_current_dosages(
+    key: Annotated[str, Path(description="Document key of the planting run.")],
+    current_week: Annotated[int | None, Query(ge=1, description=_CURRENT_WEEK_DESCRIPTION)] = None,
+    ctx: TenantContext = Depends(get_current_tenant),
+    service: PlantingRunService = Depends(get_planting_run_service),
+    plan_service: NutrientPlanService = Depends(get_nutrient_plan_service),
+) -> dict[str, Any]:
+    """Return the phase entry and dosages that apply to a planting run, also when the entry has no channel."""
+    run = service.get_run(key, tenant_key=ctx.tenant_key)
+    return plan_service.get_plan_dosages(
+        service._repo.get_run_nutrient_plan_key(key),
+        service.get_plan_position(run, tenant_key=ctx.tenant_key),
+        tenant_key=ctx.tenant_key,
+        current_week=current_week,
+    )
+
+
 @router.get("/{key}/active-channels", response_model=list[ActiveChannelResponse])
 def get_active_channels(
     key: Annotated[str, Path(description="Document key of the planting run.")],
-    current_week: Annotated[
-        int | None,
-        Query(
-            ge=1,
-            description="1-based week of the nutrient plan, counted through all its phases. Omitted, the server "
-            "derives it from the start of the phase most plants of the run are in.",
-        ),
-    ] = None,
+    current_week: Annotated[int | None, Query(ge=1, description=_CURRENT_WEEK_DESCRIPTION)] = None,
     ctx: TenantContext = Depends(get_current_tenant),
     service: PlantingRunService = Depends(get_planting_run_service),
     plan_service: NutrientPlanService = Depends(get_nutrient_plan_service),
@@ -543,7 +564,7 @@ def get_active_channels(
     plan_key = service._repo.get_run_nutrient_plan_key(key)
     if plan_key is None:
         return []
-    position = service.get_plan_position(run)
+    position = service.get_plan_position(run, tenant_key=ctx.tenant_key)
     if position is None:
         return []
     return plan_service.get_active_channels_for_plan(

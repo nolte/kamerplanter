@@ -1,15 +1,16 @@
 import { tenantClient as client } from '../client';
 import { CATALOGUE_PAGE_SIZE, fetchAllPages } from '../paginate';
 import type {
-  ActiveChannel,
   AdoptPlantsResponse,
   BatchCreatePlantsResponse,
   BatchRemoveRequest,
   BatchRemoveResponse,
+  CurrentDosages,
   MixedCultureCreate,
   MixedCultureResponse,
   RunTransitionRequest,
   RunTransitionResponse,
+  NoCurrentDosages,
   NutrientPlanAssignResponse,
   PlantInRun,
   PlantingRun,
@@ -229,13 +230,13 @@ export async function removeRunNutrientPlan(
 }
 
 /**
- * The channels the server applies to this run today (#3016). Without `current_week` the server derives the
- * plan week from the phase most plants of the run are in (#3401), so this is the single source of the run's
- * dosages.
+ * The phase entry and dosages the server applies to this run today, or `null` when none does (#3016). The
+ * server derives the plan week from the phase most plants of the run are in (#3401), so this is the single
+ * source of the run's week and dosages.
  */
-export async function getActiveChannels(runKey: string): Promise<ActiveChannel[]> {
-  const { data } = await client.get<ActiveChannel[]>(`${BASE}/${runKey}/active-channels`);
-  return data;
+export async function getRunCurrentDosages(runKey: string): Promise<CurrentDosages | null> {
+  const { data } = await client.get<CurrentDosages | NoCurrentDosages>(`${BASE}/${runKey}/current-dosages`);
+  return 'message' in data ? null : data;
 }
 
 // ── Phase timeline ──────────────────────────────────────────────────

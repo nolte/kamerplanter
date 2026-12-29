@@ -165,14 +165,14 @@ def test_active_channels_answer_the_same_week(client, db) -> None:
     assert [_week(c) for c in channels] == [_week(_dosages(client, "p1"))]
 
 
-@pytest.mark.parametrize("plan", ["adjacent", "shared"])
-def test_a_phase_past_its_last_week_keeps_its_entry_and_says_so(client, db, plan: str) -> None:
-    """Four weeks planned, in the sixth: the flowering entry must not be served."""
+@pytest.mark.parametrize(("plan", "overrun"), [("adjacent", 2), ("shared", 1)])
+def test_a_phase_past_its_last_week_keeps_its_entry_and_says_so(client, db, plan: str, overrun: int) -> None:
+    """In the sixth week of a phase planned for four (stored shared: five); the flowering entry must not be served."""
     _plant(db, "p1", "vegetative", phase_days=36, planted_days=50, plan=plan)
 
     answer = _dosages(client, "p1")
 
-    assert _week(answer) == ("vegetative", 8, "phase", 2)
+    assert _week(answer) == ("vegetative", 8, "phase", overrun)
     assert answer["phase_overrun"] is True
 
 
@@ -188,13 +188,26 @@ def test_an_explicit_week_is_a_week_of_the_plan(client, db) -> None:
 
 
 @pytest.mark.parametrize("phase", ["seedling", "vegetative", "flowering", "bolting"])
-def test_a_stored_plan_with_shared_weeks_answers_every_week_like_the_adjacent_one(client, db, phase: str) -> None:
+def test_a_stored_plan_with_shared_weeks_serves_the_dosage_of_the_adjacent_one(client, db, phase: str) -> None:
     _plant(db, "p-adjacent", phase, phase_days=0, planted_days=0, plan="adjacent")
     _plant(db, "p-shared", phase, phase_days=0, planted_days=0, plan="shared")
 
     for week in range(1, 13):
         adjacent, shared = (_dosages(client, key, current_week=week) for key in ("p-adjacent", "p-shared"))
-        assert _week(shared) == _week(adjacent)
+        assert _week(shared)[:3] == _week(adjacent)[:3]
+
+
+@pytest.mark.parametrize(("phase_days", "week", "overrun"), [(20, 5, 0), (28, 7, 0), (34, 7, 0), (35, 8, 1)])
+def test_the_shared_boundary_week_is_the_last_planned_one_of_the_phase(
+    client, db, phase_days: int, week: int, overrun: int
+) -> None:
+    """Vegetative is stored as 3-7: its fifth week is planned, the sixth is one too many."""
+    _plant(db, "p1", "vegetative", phase_days=phase_days, planted_days=phase_days + 14, plan="shared")
+
+    answer = _dosages(client, "p1")
+
+    assert _week(answer) == ("vegetative", week, "phase", overrun)
+    assert (answer["week_end"], answer["phase_overrun"]) == (7, overrun > 0)
 
 
 def test_a_phase_the_plan_does_not_name_counts_from_planting(client, db) -> None:
@@ -268,24 +281,95 @@ def test_an_explicit_run_week_past_the_phase_is_flagged(client, db) -> None:
     assert [_week(c) for c in channels] == [("vegetative", 9, "phase", 3)]
 
 
-def test_the_calendar_forecast_shows_the_same_entry(client, db) -> None:
-    _plant(db, "p1", "vegetative", phase_days=36, planted_days=50)
+def test_a_tie_between_two_phases_goes_to_the_phase_of_the_run(client, db) -> None:
+    _plant(db, "p1", "flowering", phase_days=1, planted_days=60, plan=None)
+    _plant(db, "p2", "vegetative", phase_days=8, planted_days=60, plan=None)
+    _run(db, "r1", ["p1", "p2"], started_days=60)
+    _follow(client, "r1", "adjacent")
+
+    for run_phase in ("vegetative", "flowering"):
+        db.collection(col.PLANTING_RUNS).update({"_key": "r1", "current_phase_key": f"gp-{run_phase}"})
+        assert client.get(f"{PREFIX}/planting-runs/r1/current-dosages").json()["phase_name"] == run_phase
+
+
+def test_a_foreign_plant_on_a_run_edge_does_not_move_its_week(client, db) -> None:
+    for key in ("p1", "x1", "x2"):
+        phase = "vegetative" if key == "p1" else "flowering"
+        _plant(db, key, phase, phase_days=8, planted_days=60, plan=None)
+    for key in ("x1", "x2"):
+        db.collection(col.PLANT_INSTANCES).update({"_key": key, "tenant_key": "tenant-b"})
+    _run(db, "r1", ["p1", "x1", "x2"], started_days=60)
+    _follow(client, "r1", "adjacent")
+
+    assert _week(client.get(f"{PREFIX}/planting-runs/r1/current-dosages").json()) == ("vegetative", 4, "phase", 0)
+
+
+def test_a_run_names_the_week_of_an_entry_without_a_channel(client, db) -> None:
+    db.collection(col.NUTRIENT_PLAN_PHASE_ENTRIES).update({"_key": "adjacent-vegetative", "delivery_channels": []})
+    _plant(db, "p1", "vegetative", phase_days=36, planted_days=50, plan=None)
+    _run(db, "r1", ["p1"], started_days=50)
+    _follow(client, "r1", "adjacent")
+
+    assert client.get(f"{PREFIX}/planting-runs/r1/active-channels").json() == []
+    answer = client.get(f"{PREFIX}/planting-runs/r1/current-dosages").json()
+    assert (_week(answer), answer["channels"]) == (("vegetative", 8, "phase", 2), [])
+
+
+def test_a_run_without_a_dosage_names_the_reason(client, db) -> None:
+    _run(db, "r1", [], started_days=1)
+    assert client.get(f"{PREFIX}/planting-runs/r1/current-dosages").json()["reason"] == "no_plan"
+    _follow(client, "r1", "adjacent")
+    assert client.get(f"{PREFIX}/planting-runs/r1/current-dosages").json()["reason"] == "no_matching_entry"
+
+
+@pytest.mark.parametrize(("entered_week", "entry", "plan_week"), [(9, (9, 16), 10), (31, (31, 40), 32)])
+def test_the_seeded_strawberry_plan_tells_autumn_from_spring(
+    client, db, entered_week: int, entry: tuple[int, int], plan_week: int
+) -> None:
+    """The plan feeds ``vegetative`` twice; plant, run and calendar pick the occurrence the plant is in."""
+    from app.migrations.seed_fertilizers import run_seed_fertilizers
+    from app.migrations.seed_plagron import run_seed_plagron
+
+    run_seed_fertilizers()
+    run_seed_plagron()
+    name = "Erdbeere (einmaltragend) — Plagron Terra"
+    plan = next(db.collection(col.NUTRIENT_PLANS).find({"name": name}))["_key"]
+    planted = (entered_week - 1) * 7 + 8
+    _plant(db, "p1", "vegetative", phase_days=8, planted_days=planted, plan=plan)
+    _run(db, "r1", ["p1"], started_days=planted)
+    _follow(client, "r1", plan)
+
+    for path in ("plant-instances/p1", "planting-runs/r1"):
+        answer = client.get(f"{PREFIX}/{path}/current-dosages").json()
+        assert (answer["week_start"], answer["week_end"]) == entry
+        assert _week(answer) == ("vegetative", plan_week, "phase", 0)
+    assert {_week(m) for m in _forecasts(client, db)} == {("vegetative", plan_week, "phase", 0)}
+
+    explicit = _dosages(client, "p1", current_week=33)
+    assert (explicit["week_start"], explicit["week_end"], explicit["plan_week"]) == (31, 40, 33)
+
+
+def _forecasts(client, db) -> list[dict]:
     db.collection(col.CARE_PROFILES).insert(
         {"_key": "cp1", "plant_key": "p1", "tenant_key": TENANT, "watering_interval_days": 3}
     )
     today = datetime.now(UTC).date()
-
     response = client.get(
         f"{PREFIX}/calendar/events",
         params={"start": today.isoformat(), "end": (today + timedelta(days=10)).isoformat()},
     )
-
     assert response.status_code == 200, response.text
     body = response.json()
     events = body["events"] if isinstance(body, dict) else body
     forecasts = [e["metadata"] for e in events if e["source"] == "watering_forecast"]
     assert forecasts
-    assert {_week(m) for m in forecasts} == {_week(_dosages(client, "p1"))}
+    return forecasts
+
+
+def test_the_calendar_forecast_shows_the_same_entry(client, db) -> None:
+    _plant(db, "p1", "vegetative", phase_days=36, planted_days=50)
+
+    assert {_week(m) for m in _forecasts(client, db)} == {_week(_dosages(client, "p1"))}
 
 
 def test_the_validator_route_accepts_adjacent_weeks_and_reports_a_shared_one(client, db) -> None:

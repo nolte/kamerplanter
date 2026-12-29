@@ -2663,10 +2663,6 @@ export interface ActiveChannelDosage {
   mixing_priority: number;
 }
 
-/**
- * A delivery channel the server resolved as active for a run or plant (`ActiveChannelResponse`): the
- * enabled channels of the plan entry the server applies this week, with that entry's phase and week range.
- */
 /** The phase entry the server selected for a plant or run, and how (REQ-004 v3.10, #3399/#3401). */
 export interface PlanWeek {
   plan_key: string;
@@ -2685,6 +2681,7 @@ export interface PlanWeek {
   overrun_weeks: number;
 }
 
+/** An enabled delivery channel of the phase entry the server applies. */
 export interface CurrentDosageChannel {
   channel_id: string;
   label: string;
@@ -2694,8 +2691,7 @@ export interface CurrentDosageChannel {
   dosages: ActiveChannelDosage[];
 }
 
-export interface ActiveChannel extends PlanWeek, CurrentDosageChannel {}
-
+/** What applies to a plant or run now; `channels` is empty for an entry that feeds nothing. */
 export interface CurrentDosages extends PlanWeek {
   channels: CurrentDosageChannel[];
 }

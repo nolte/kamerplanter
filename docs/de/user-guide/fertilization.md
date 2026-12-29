@@ -236,6 +236,8 @@ Kamerplanter prüft die Kanäle gegen das EC-Budget der Phase und zeigt auf dem 
 
 Kamerplanter zählt ab dem Beginn der aktuellen Phase, nicht ab der Pflanzung. Wechselt deine Pflanze früher oder später als geplant in die Blüte, beginnt sie trotzdem mit der ersten Blütewoche des Plans. Bei einem Pflanzdurchlauf zählt die Phase, in der die meisten Pflanzen stehen.
 
+Manche Pläne enthalten eine Phase zweimal, etwa der Erdbeerplan: vegetativ im Frühjahr und noch einmal mit weniger Dünger im Herbst. Kamerplanter nimmt dann den Abschnitt, in dem deine Pflanze die Phase begonnen hat, gerechnet in Wochen seit der Pflanzung.
+
 Dauert eine Phase länger, als der Plan vorsieht, gelten ihre letzten Werte weiter. Ein Hinweis auf der Pflanzen- und der Durchlaufseite sagt dir, um wie viele Wochen. Stelle dann auf die nächste Phase um oder verlängere die Phase im Plan.
 
 ---

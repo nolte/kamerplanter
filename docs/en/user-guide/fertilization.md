@@ -236,6 +236,8 @@ The **"Log watering for this channel"** button opens a pre-filled watering log e
 
 Kamerplanter counts from the start of the current phase, not from planting. If your plant moves to flowering earlier or later than planned, it still starts with the first flowering week of the plan. For a planting run, the phase most of its plants are in counts.
 
+Some plans contain a phase twice, such as the strawberry plan: vegetative in spring and once more with less fertilizer in autumn. Kamerplanter then takes the section in which your plant began the phase, counted in weeks since planting.
+
 If a phase lasts longer than the plan provides for, its last values stay in effect. A notice on the plant page and the run page tells you by how many weeks. Then move on to the next phase or extend the phase in the plan.
 
 ---

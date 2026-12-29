@@ -237,10 +237,11 @@ Eine leere Seite beendet die Liste. Eine Seite mit `after` kostet bei Eintrag 50
 ```http
 GET /api/v1/t/mein-garten/plant-instances/{key}/current-dosages
 GET /api/v1/t/mein-garten/plant-instances/{key}/active-channels
+GET /api/v1/t/mein-garten/planting-runs/{key}/current-dosages
 GET /api/v1/t/mein-garten/planting-runs/{key}/active-channels
 ```
 
-Ohne Parameter leitet der Server die Planwoche aus dem Beginn der aktuellen Phase ab. `current_week` ist optional und meint eine Woche des Nährstoffplans, durchgezählt über alle Phasen: nicht die Woche innerhalb der Phase und nicht die Kalenderwoche. `current-dosages` nimmt zusätzlich `plan_key` an und wertet dann diesen Plan statt des zugewiesenen aus.
+Ohne Parameter leitet der Server die Planwoche aus dem Beginn der aktuellen Phase ab. `current_week` ist optional und meint eine Woche des Nährstoffplans, durchgezählt über alle Phasen: nicht die Woche innerhalb der Phase und nicht die Kalenderwoche. `current-dosages` einer Pflanze nimmt zusätzlich `plan_key` an und wertet dann diesen Plan statt des zugewiesenen aus.
 
 | Feld | Bedeutung |
 |---|---|
@@ -248,7 +249,7 @@ Ohne Parameter leitet der Server die Planwoche aus dem Beginn der aktuellen Phas
 | `matched_by` | `phase`: Eintrag der aktuellen Phase; `week`: Eintrag einer anderen Phase, der diese Woche abdeckt |
 | `phase_overrun`, `overrun_weeks` | Die Phase dauert länger als geplant; ihr letzter Eintrag gilt weiter |
 
-Gibt es keine Dosierung, antwortet `current-dosages` mit `200` und `{"message": "...", "reason": "no_plan"}` oder `"no_matching_entry"`. Nur diese Antwort enthält `message`. `active-channels` liefert dann eine leere Liste.
+Gibt es keine Dosierung, antwortet `current-dosages` mit `200` und `{"message": "...", "reason": "no_plan"}` oder `"no_matching_entry"`. Nur diese Antwort enthält `message`. `active-channels` liefert dann eine leere Liste, ebenso für einen Eintrag ohne Kanal; `current-dosages` nennt in diesem Fall trotzdem Phase und Woche.
 
 ### Datumsformat
 

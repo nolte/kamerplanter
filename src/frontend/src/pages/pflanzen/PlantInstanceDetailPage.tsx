@@ -1012,6 +1012,11 @@ export default function PlantInstanceDetailPage() {
     [planEntries, planWeek],
   );
 
+  // On an overrun the entry stays in effect, so the Gantt marker stays in its last week.
+  const planMarkerWeek = planWeek?.phase_overrun
+    ? Math.min(planWeek.plan_week, planWeek.week_end)
+    : planWeek?.plan_week;
+
   // For perennial plans: the recurring entries and the length of their cycle
   const perennialCycleInfo = useMemo(() => {
     const restartSeq = assignedPlan?.cycle_restart_from_sequence;
@@ -2239,7 +2244,7 @@ export default function PlantInstanceDetailPage() {
                 entries={planEntries}
                 fertilizers={fertilizers}
                 title=""
-                currentWeek={planWeek?.plan_week}
+                currentWeek={planMarkerWeek}
               />
               {(() => {
                 const sorted = [...planEntries].sort((a, b) => a.sequence_order - b.sequence_order);
@@ -2247,7 +2252,7 @@ export default function PlantInstanceDetailPage() {
                 const flowerPhases = new Set(['flowering', 'flushing', 'harvest']);
                 const vegEntries = sorted.filter((e) => vegPhases.has(e.phase_name));
                 const flowerEntries = sorted.filter((e) => flowerPhases.has(e.phase_name));
-                const cw = planWeek?.plan_week;
+                const cw = planMarkerWeek;
                 const phase = actualPhase?.name;
                 const vegWeek = phase && vegPhases.has(phase) ? cw : undefined;
                 const flowerWeek = phase && flowerPhases.has(phase) ? cw : undefined;

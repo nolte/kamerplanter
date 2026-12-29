@@ -295,6 +295,10 @@ export default function PlantingRunDetailsTab({
         )}
       </Grid>
 
+      <Box sx={{ mb: 2 }}>
+        <PlanWeekNotice planWeek={planWeek} />
+      </Box>
+
       {/* Current Dosage Overview — grouped by delivery channel */}
       {currentDosages && currentDosages.channelGroups.length > 0 && (
         <Box sx={{ mb: 3 }}>
@@ -324,10 +328,6 @@ export default function PlantingRunDetailsTab({
                 {tankVolumeLiters ? `${tankVolumeLiters} L` : `${wateringCanLiters} L`}
               </ToggleButton>
             </ToggleButtonGroup>
-          </Box>
-
-          <Box sx={{ mb: 2 }}>
-            <PlanWeekNotice planWeek={planWeek} />
           </Box>
 
           {/* Tank info hint */}

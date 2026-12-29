@@ -6,10 +6,12 @@ plants and runs and the calendar read it from here:
 * Plan weeks are 1-based, ``week_start`` and ``week_end`` are both inclusive, and the entries of a plan
   are adjacent (1-2 / 3-6).
 * Stored plans may still share a boundary week (1-2 / 2-4). That week belongs to the entry that *begins*
-  in it, so every phase starts in its own first week and no week has two entries. The validator reports
-  the shared week; reading such a plan needs no rewrite.
+  in it, so every phase starts in its own first week and no week has two entries. For a plant still in
+  the earlier phase it is that phase's last planned week. The validator reports the shared week; reading
+  such a plan needs no rewrite.
 * The week is derived from the phase: whole weeks since the phase began, counted from the first week
-  the plan gives that phase.
+  the plan gives that phase. Where the plan gives it twice, the week the plant entered it - counted from
+  planting - selects the occurrence.
 * A phase that outlasts its weeks keeps its last entry, and the match says by how many weeks.
 """
 
@@ -106,8 +108,10 @@ def _recurring[E: PlanEntry](windows: list[_Window[E]], cycle_restart: int | Non
     return [w for w in windows if w.entry.sequence_order >= cycle_restart]
 
 
-def _phase_stretch[E: PlanEntry](windows: list[_Window[E]], phase: str, cycle_restart: int | None) -> list[_Window[E]]:
-    """The consecutive entries the plan gives ``phase``, first occurrence; empty when it names none.
+def _phase_stretches[E: PlanEntry](
+    windows: list[_Window[E]], phase: str, cycle_restart: int | None
+) -> list[list[_Window[E]]]:
+    """The stretches of consecutive entries the plan gives ``phase``; empty when it names none.
 
     In a seasonal plan a phase that closes the cycle and opens the next one is a single stretch that
     begins at the end of the cycle: a rest phase stored as 1-8 and 44-52 starts in week 44.
@@ -121,15 +125,25 @@ def _phase_stretch[E: PlanEntry](windows: list[_Window[E]], phase: str, cycle_re
             else:
                 runs.append([window])
         previous = window.entry.phase_name
-    if not runs:
-        return []
 
     cycle = _recurring(windows, cycle_restart)
     if len(runs) > 1 and cycle and runs[0][0] is cycle[0] and runs[-1][-1] is cycle[-1]:
         length = cycle[-1].end - cycle[0].start + 1
         turned = [_Window(w.entry, w.start + length, w.end + length, shift=length) for w in runs[0]]
-        return [*runs[-1], *turned]
-    return runs[0]
+        return [*runs[1:-1], [*runs[-1], *turned]]
+    return runs
+
+
+def _stretch_begun_in[E: PlanEntry](stretches: list[list[_Window[E]]], week: int) -> list[_Window[E]]:
+    """The occurrence of a phase that a plant entering it in plan week ``week`` is in.
+
+    The one that covers the week, else the next one the plan reaches, else the first (the next cycle's).
+    """
+    for stretch in stretches:
+        if any(w.entry.week_start <= week <= w.entry.week_end for w in stretch):
+            return stretch
+    ahead = [s for s in stretches if s[0].entry.week_start > week]
+    return min(ahead, key=lambda s: s[0].entry.week_start) if ahead else stretches[0]
 
 
 def _covering[E: PlanEntry](windows: list[_Window[E]], week: int) -> _Window[E] | None:
@@ -142,6 +156,27 @@ def _held[E: PlanEntry](windows: list[_Window[E]], week: int) -> _Window[E] | No
     return max(ended, key=lambda w: w.end) if ended else None
 
 
+def _overrun(entry_end: int, week: int) -> int:
+    """Weeks past ``entry_end``, the *stored* last week of the phase's own entry.
+
+    A shared boundary week belongs to the later entry when only the week selects, but for a plant that is
+    still in the earlier phase it is the last planned week, not one too many.
+    """
+    return max(0, week - entry_end)
+
+
+def _wrapped[E: PlanEntry](
+    windows: list[_Window[E]], week: int, cycle_restart: int | None
+) -> tuple[int, list[_Window[E]]]:
+    """A week past the plan mapped into the recurring part, with the entries to search for it."""
+    cycle = _recurring(windows, cycle_restart)
+    if cycle and week > cycle[-1].end and _covering(windows, week) is None:
+        cycle_length = cycle[-1].end - cycle[0].start + 1
+        if cycle_length > 0:
+            return cycle[0].start + (week - cycle[-1].end - 1) % cycle_length, cycle
+    return week, windows
+
+
 def _match_phase_week[E: PlanEntry](stretch: list[_Window[E]], weeks_in_phase: int) -> PlanEntryMatch[E]:
     """The entry for the n-th week of a phase, inside the phase's own weeks only."""
     week = stretch[0].start + weeks_in_phase - 1
@@ -150,7 +185,7 @@ def _match_phase_week[E: PlanEntry](stretch: list[_Window[E]], weeks_in_phase: i
         entry=window.entry,
         plan_week=week - window.shift,
         matched_by="phase",
-        overrun_weeks=max(0, week - max(w.end for w in stretch)),
+        overrun_weeks=_overrun(max(w.entry.week_end + w.shift for w in stretch), week),
     )
 
 
@@ -158,13 +193,7 @@ def _match_plan_week[E: PlanEntry](
     windows: list[_Window[E]], phase: str, week: int, cycle_restart: int | None
 ) -> PlanEntryMatch[E] | None:
     """The entry for a week of the plan that the caller names or that was counted from planting."""
-    pool = windows
-    cycle = _recurring(windows, cycle_restart)
-    if cycle and week > cycle[-1].end and _covering(windows, week) is None:
-        cycle_length = cycle[-1].end - cycle[0].start + 1
-        if cycle_length > 0:
-            week = cycle[0].start + (week - cycle[-1].end - 1) % cycle_length
-            pool = cycle
+    week, pool = _wrapped(windows, week, cycle_restart)
 
     of_phase = [w for w in pool if w.entry.phase_name == phase]
     if window := _covering(of_phase, week):
@@ -177,7 +206,7 @@ def _match_plan_week[E: PlanEntry](
             plan_week=week,
             matched_by="phase",
             # A gap between two entries of the phase is a hole in the plan, not a phase that ran too long.
-            overrun_weeks=0 if in_gap else week - window.end,
+            overrun_weeks=0 if in_gap else _overrun(window.entry.week_end, week),
         )
     # The phase is unknown to the plan, or the plan reaches it later: the week decides, and says so.
     if window := _covering(pool, week):
@@ -201,8 +230,13 @@ def resolve_plan_entry[E: PlanEntry](
     """
     windows = _windows(entries)
     if plan_week is None:
-        stretch = _phase_stretch(windows, position.phase_name, cycle_restart_from_sequence)
-        if stretch and position.phase_started_on is not None:
+        stretches = _phase_stretches(windows, position.phase_name, cycle_restart_from_sequence)
+        if stretches and position.phase_started_on is not None:
+            # A plan may give a phase twice (strawberry: vegetative in spring and autumn). The week the phase
+            # began in selects, not today's: a phase that runs long must not move on to its next occurrence.
+            entered = whole_weeks_since(position.growing_since, position.phase_started_on)
+            entered, _ = _wrapped(windows, entered, cycle_restart_from_sequence)
+            stretch = _stretch_begun_in(stretches, entered)
             return _match_phase_week(stretch, whole_weeks_since(position.phase_started_on, today))
         plan_week = whole_weeks_since(position.growing_since, today)
     return _match_plan_week(windows, position.phase_name, plan_week, cycle_restart_from_sequence)

@@ -274,21 +274,23 @@ class TestExplicitWeek:
 
 
 class TestSharedBoundaryWeek:
-    """A stored plan with shared weeks reads like the adjacent one: no week has two entries (#3399)."""
+    """A stored plan with shared weeks serves the entries of the adjacent one (#3399)."""
 
     @pytest.mark.parametrize("phase", ["seedling", "vegetative", "flowering", "not in the plan"])
     @pytest.mark.parametrize("week", range(1, 13))
-    def test_reads_like_the_adjacent_plan(self, phase: str, week: int) -> None:
+    def test_a_week_selects_the_entry_of_the_adjacent_plan(self, phase: str, week: int) -> None:
         def answer(entries):
             m = _explicit(entries, phase, week)
-            return m and (m.entry.phase_name, m.plan_week, m.matched_by, m.overrun_weeks)
+            return m and (m.entry.phase_name, m.plan_week, m.matched_by)
 
         assert answer(SHARED) == answer(LINEAR)
 
-    def test_the_derived_week_reads_alike_too(self) -> None:
-        for weeks in range(8):
-            shared, linear = (_derived(e, "vegetative", weeks) for e in (SHARED, LINEAR))
-            assert (shared.plan_week, shared.overrun_weeks) == (linear.plan_week, linear.overrun_weeks)
+    def test_the_last_planned_week_is_no_overrun_and_the_next_one_is(self) -> None:
+        """Vegetative is stored as 3-7 with flowering from 7: weeks 3 to 7 are planned."""
+        derived = [_derived(SHARED, "vegetative", weeks) for weeks in range(7)]
+        assert {m.entry.phase_name for m in derived} == {PhaseName.VEGETATIVE}
+        assert [(m.plan_week, m.overrun_weeks) for m in derived][3:] == [(6, 0), (7, 0), (8, 1), (9, 2)]
+        assert [_explicit(SHARED, "vegetative", w).overrun_weeks for w in (6, 7, 8)] == [0, 0, 1]
 
     def test_a_single_week_entry_keeps_its_week(self) -> None:
         """W1-1 / W1-2 / W2-3 (the microgreens seed): shortening must not leave an entry without a week."""
@@ -299,7 +301,8 @@ class TestSharedBoundaryWeek:
         ]
         assert _explicit(entries, "germination", 1).entry.phase_name == PhaseName.GERMINATION
         assert _explicit(entries, "seedling", 1).entry.phase_name == PhaseName.SEEDLING
-        assert _explicit(entries, "seedling", 2).overrun_weeks == 1
+        assert _explicit(entries, "seedling", 2).overrun_weeks == 0
+        assert _explicit(entries, "seedling", 3).overrun_weeks == 1
 
 
 def _derived(entries, phase: str, weeks_ago: int, restart: int | None = None, days: int = 0) -> PlanEntryMatch:
@@ -369,3 +372,48 @@ class TestDerivedWeek:
     def test_whole_weeks_since(self) -> None:
         assert [whole_weeks_since(TODAY - timedelta(days=d), TODAY) for d in (-9, 0, 6, 7, 28)] == [1, 1, 1, 2, 5]
         assert whole_weeks_since(None, TODAY) == 1
+
+
+class TestAPhaseThePlanGivesTwice:
+    """The strawberry plan: vegetative in spring (9-16) and, reduced, in autumn (31-40) (#3401)."""
+
+    WEEKS = [
+        (PhaseName.SEEDLING, 1, 8),
+        (PhaseName.VEGETATIVE, 9, 16),
+        (PhaseName.FLOWERING, 17, 30),
+        (PhaseName.VEGETATIVE, 31, 40),
+        (PhaseName.DORMANCY, 41, 52),
+    ]
+
+    def _match(self, entered: int, weeks_in_phase: int = 1, phase: str = "vegetative") -> PlanEntryMatch:
+        entries = [
+            _make_entry(phase_name=p, sequence_order=i, week_start=s, week_end=e)
+            for i, (p, s, e) in enumerate(self.WEEKS, 1)
+        ]
+        started = TODAY - timedelta(weeks=weeks_in_phase - 1)
+        position = PlanPosition(phase, started, growing_since=started - timedelta(weeks=entered - 1))
+        match = resolve_plan_entry(entries, position, 2, today=TODAY)
+        assert match is not None
+        return match
+
+    @pytest.mark.parametrize(
+        ("entered", "week_start"),
+        [
+            (9, 9),
+            (16, 9),
+            (31, 31),
+            (40, 31),
+            (6, 9),  # early: the next occurrence the plan reaches
+            (28, 31),
+            (45, 9),  # none ahead: the first of the next cycle
+            (53, 9),  # second year, by the plan's cycle (44 weeks from week 9)
+            (75, 31),
+        ],
+    )
+    def test_the_week_the_phase_began_selects_the_occurrence(self, entered: int, week_start: int) -> None:
+        match = self._match(entered)
+        assert (match.entry.week_start, match.plan_week, match.overrun_weeks) == (week_start, week_start, 0)
+
+    def test_a_long_spring_does_not_move_on_to_the_autumn_entry(self) -> None:
+        match = self._match(9, weeks_in_phase=12)
+        assert (match.entry.week_start, match.plan_week, match.overrun_weeks) == (9, 20, 4)

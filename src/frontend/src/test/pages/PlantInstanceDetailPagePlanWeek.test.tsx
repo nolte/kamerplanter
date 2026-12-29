@@ -1,4 +1,5 @@
 import { cleanup, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import i18n from 'i18next';
@@ -23,6 +24,15 @@ vi.mock('@/pages/pflanzen/PlantTagDialog', () => ({ default: () => null }));
 vi.mock('@/components/print/PlantLabelDialog', () => ({ PlantLabelDialog: () => null }));
 vi.mock('@/components/pests/PestScanButton', () => ({ default: () => null }));
 vi.mock('@/pages/aufgaben/TaskCreateDialog', () => ({ default: () => null }));
+
+const ganttWeeks = vi.hoisted((): Array<number | undefined> => []);
+vi.mock('@/pages/duengung/PhaseGanttChart', () => ({
+  default: ({ currentWeek }: { currentWeek?: number }) => {
+    ganttWeeks.push(currentWeek);
+    return null;
+  },
+}));
+vi.mock('@/pages/duengung/PhaseDetailGantt', () => ({ default: () => null }));
 
 import PlantInstanceDetailPage from '@/pages/pflanzen/PlantInstanceDetailPage';
 import { renderWithProviders } from '../helpers';
@@ -183,6 +193,7 @@ const renderPage = () =>
 /** #3401: planted in 2024, so any week counted on this side lies far past the plan. */
 describe('PlantInstanceDetailPage — the plan week comes from the server', () => {
   beforeEach(async () => {
+    ganttWeeks.length = 0;
     await i18n.changeLanguage('de');
     setActiveTenantSlug('test-tenant');
   });
@@ -209,6 +220,18 @@ describe('PlantInstanceDetailPage — the plan week comes from the server', () =
     const notice = await screen.findByTestId('plan-week-overrun', {}, { timeout: WAIT_BUDGET });
     expect(notice).toHaveTextContent('Die Phase „Vegetativ“ dauert schon 2 Wochen länger');
     expect(screen.getByText('3-1-2')).toBeInTheDocument();
+  });
+
+  it('keeps the Gantt marker in the bar of the phase the notice names', async () => {
+    // Overrun of the vegetative entry (1-4): week 6 lies in the flowering bar (5-9).
+    seed(dosages({ plan_week: 6, phase_overrun: true, overrun_weeks: 2 }));
+    renderPage();
+    await screen.findByTestId('plan-week-overrun', {}, { timeout: WAIT_BUDGET });
+
+    await userEvent.setup().click(screen.getByRole('tab', { name: i18n.t('entities.nutrientPlan') }));
+
+    await waitFor(() => expect(ganttWeeks.length).toBeGreaterThan(0), { timeout: WAIT_BUDGET });
+    expect(new Set(ganttWeeks)).toEqual(new Set([4]));
   });
 
   it('says that the values belong to another phase', async () => {

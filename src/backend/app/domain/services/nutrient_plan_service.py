@@ -446,9 +446,30 @@ class NutrientPlanService:
             plan = self._repo.get_plant_plan(plant_key, tenant_key=tenant_key)
         else:
             plan = self._plan_for_read(plan_key, tenant_key)
+        return self._dosages(plan, position, current_week)
+
+    def get_plan_dosages(
+        self,
+        plan_key: NutrientPlanKey | None,
+        position: PlanPosition | None,
+        *,
+        tenant_key: str,
+        current_week: int | None = None,
+    ) -> dict[str, Any]:
+        """The answer of :meth:`get_current_dosages` for the plan a planting run follows.
+
+        ``plan_key`` comes from an edge, so the plan is read under ``tenant_key`` (#950); ``position`` is
+        ``None`` for a run without a plant in a phase.
+        """
+        plan = self._plan_for_read(plan_key, tenant_key) if plan_key is not None else None
+        return self._dosages(plan, position, current_week)
+
+    def _dosages(
+        self, plan: NutrientPlan | None, position: PlanPosition | None, current_week: int | None
+    ) -> dict[str, Any]:
         if plan is None or plan.key is None:
             return {"message": NO_DOSAGES_MESSAGE, "reason": "no_plan"}
-        match = self._match_entry(plan, position, current_week)
+        match = self._match_entry(plan, position, current_week) if position is not None else None
         if match is None:
             return {"message": NO_DOSAGES_MESSAGE, "reason": "no_matching_entry"}
 

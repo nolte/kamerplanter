@@ -155,16 +155,16 @@ export default function PlantingRunNutrientWateringTab({
           )}
 
           {/* Current phase / week indicator */}
-          {currentDosages && currentWeek != null && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 2 }}>
+          {planWeek && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 2 }} data-testid="run-plan-week">
               <Chip
-                label={t(`enums.phaseName.${currentDosages.phaseName}`, currentDosages.phaseName)}
+                label={t(`enums.phaseName.${planWeek.phase_name}`, planWeek.phase_name)}
                 size="small"
                 color="primary"
               />
               <Typography variant="body2" color="text.secondary">
                 {t('pages.wateringSchedule.week')} {currentWeek}
-                {currentDosages.floweringWeek != null && (
+                {currentDosages?.floweringWeek != null && (
                   <> &middot; {t('pages.wateringSchedule.floweringWeek', { week: currentDosages.floweringWeek })}</>
                 )}
               </Typography>

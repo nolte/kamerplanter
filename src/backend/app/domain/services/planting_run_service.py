@@ -1821,22 +1821,25 @@ class PlantingRunService:
             "all_phases": all_phases,
         }
 
-    def get_plan_position(self, run: PlantingRun) -> PlanPosition | None:
+    def get_plan_position(self, run: PlantingRun, *, tenant_key: str) -> PlanPosition | None:
         """Where the plants of ``run`` stand for its nutrient plan (REQ-004 v3.10), or ``None`` without a phase.
 
-        The phase is the one most plants are in. They may have entered it on different days; the middle
+        The phase is the one most plants are in; on a tie the run's own phase, else the first by name, so the
+        answer does not depend on the read order. They may have entered it on different days; the middle
         plant's start counts, so a single straggler does not move the week of the whole run. ``run`` is
-        taken as handed in — the caller read it under its tenant.
+        taken as handed in — the caller read it under its tenant; its plants are read under ``tenant_key``.
         """
-        run_key = run.key or ""
-        phase_name = self.get_phase_summary(run_key)["dominant_phase"]
-        if not phase_name:
+        by_phase: dict[str, list[dict[str, Any]]] = {}
+        for row in self._owned_run_plant_rows(run.key or "", tenant_key):
+            if row.get("removed_on") is None and row.get("current_phase"):
+                by_phase.setdefault(row["current_phase"], []).append(row)
+        if not by_phase:
             return None
-        plants = [
-            p
-            for p in self._repo.get_run_plants(run_key)
-            if p.get("removed_on") is None and p.get("current_phase") == phase_name
-        ]
+        most = max(len(rows) for rows in by_phase.values())
+        leading = sorted(name for name, rows in by_phase.items() if len(rows) == most)
+        run_phase = self._resolve_phase(run.current_phase_key) if len(leading) > 1 else None
+        phase_name = run_phase.name if run_phase is not None and run_phase.name in leading else leading[0]
+        plants = by_phase[phase_name]
         histories = self._phase_repo.get_active_phase_histories([p["_key"] for p in plants]) if self._phase_repo else {}
         starts: list[date] = []
         for plant in plants:
