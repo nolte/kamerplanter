@@ -215,6 +215,8 @@ export interface ApiErrorDetail {
    * other error.
    */
   purpose?: string | null;
+  /** The day a care reminder is due (`YYYY-MM-DD`); set on the `reminder_not_due` detail of a 422 (REQ-030 §7). */
+  due_date?: string | null;
   /** The planting run that owns the plant's phase; set on the `phase.run_owned` detail of a 409 (REQ-003 §3 1a). */
   run_key?: string;
 }

@@ -147,6 +147,7 @@ def morning(task, monkeypatch: pytest.MonkeyPatch):  # noqa: ANN001, ANN201, F81
         "get_tenant_repo": lambda: tenants,
         "get_task_repo": lambda: state.tasks,
         "get_notification_service": lambda: state.notified,
+        "get_care_reminder_service": MagicMock,
         "get_membership_repo": lambda: memberships,
         "get_morning_claim_repo": lambda: state.claims,
     }.items():

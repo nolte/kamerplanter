@@ -1777,7 +1777,7 @@ REQ-030 schliesst die Zustellluecke von REQ-022 (Pflegeerinnerungen) und REQ-006
 
 **Erwartete Ergebnisse**:
 - **(Soll)** Die zugehörige Care-Task/Erinnerung ist bestätigt (CareConfirmation erstellt) und verschwindet aus dem "fällig"-Bereich
-- Die Benachrichtigung ist als erledigt markiert (`acted_at` gesetzt) und nicht mehr ungelesen
+- Die Benachrichtigung ist als erledigt markiert (`acted_at` gesetzt) und nicht mehr ungelesen; sie wird erst wieder ungelesen, wenn die nächste Fälligkeit eintritt (REQ-030 §7 „Gelesen bis fällig“)
 - *Ist-Referenz: aktuell stempelt `mark_acted` nur `acted_at`, ohne eine CareConfirmation auszulösen — Soll-Verhalten gemäß § 4.2.*
 
 **Nachbedingungen**:

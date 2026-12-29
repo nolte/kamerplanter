@@ -25,6 +25,8 @@ class ErrorDetail(BaseModel):
     #: (``ConsentEngine.PURPOSES``), so a client can ask for exactly that consent
     #: instead of parsing ``message``.
     purpose: str | None = None
+    #: Set by ``reminder_not_due`` (422, #3397): the UTC calendar day the reminder is due (``YYYY-MM-DD``).
+    due_date: str | None = None
 
 
 class ErrorResponse(BaseModel):

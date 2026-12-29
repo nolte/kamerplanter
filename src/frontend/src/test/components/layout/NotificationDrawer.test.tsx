@@ -418,7 +418,35 @@ describe('NotificationDrawer', () => {
     expect(requests[0].get('task_key')).toBe(sent);
   });
 
-  it('counts the next reminder that takes over the confirmed notification as unread (#769)', async () => {
+  it('keeps the confirmed notification read and lowers the count (#3397)', async () => {
+    const row = makeNotif({
+      key: 'care1',
+      notification_type: 'care.watering',
+      task_key: 'task-1',
+      actions: [{ action_id: 'confirm', title: 'Done' }],
+    });
+    useList([row, makeNotif({ key: 'other' })]);
+    const answered = vi.fn();
+    server.use(
+      http.post(`${BASE}/:key/act`, () => {
+        answered();
+        return HttpResponse.json({ ...row, read_at: 'now', acted_at: 'now', acted_action_id: 'confirm' });
+      }),
+    );
+    const onCountChange = vi.fn();
+    renderDrawer(<NotificationDrawer open onClose={noop} onCountChange={onCountChange} />);
+
+    const done = await screen.findByTestId('notification-action-done-care1');
+    onCountChange.mockClear();
+    await userEvent.setup().click(done);
+
+    await waitFor(() => expect(answered).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByTestId('notification-card-care1')).toHaveStyle({ opacity: '0.7' }));
+    expect(screen.queryByTestId('notification-action-done-care1')).toBeNull();
+    expect(onCountChange.mock.calls).toEqual([[1]]);
+  });
+
+  it('counts a confirmed notification the server answers as unread, with its Done button (#769)', async () => {
     const row = makeNotif({
       key: 'care1',
       notification_type: 'care.watering',
@@ -495,6 +523,45 @@ describe('NotificationDrawer', () => {
     );
     await waitFor(() => expect(onCountChange).toHaveBeenLastCalledWith(1));
     expect(await screen.findByText('Bestätigung konnte nicht gespeichert werden. Bitte versuche es erneut.')).toBeInTheDocument();
+  });
+
+  it('says when a reminder is due that cannot be confirmed yet, and takes the button away', async () => {
+    useList([
+      makeNotif({
+        key: 'care1',
+        notification_type: 'care.watering',
+        read_at: null,
+        task_key: 'k2',
+        actions: [{ action_id: 'confirm', title: 'Done', uri: '/pflege' }],
+      }),
+    ]);
+    server.use(
+      http.post(`${BASE}/:key/act`, () =>
+        HttpResponse.json(
+          {
+            error_id: 'err_1',
+            error_code: 'VALIDATION_ERROR',
+            message: 'This reminder is not due yet.',
+            details: [{ field: 'task_key', reason: 'x', code: 'reminder_not_due', due_date: '2027-01-05' }],
+            timestamp: '2026-12-29T10:00:00Z',
+            path: '/',
+            method: 'POST',
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const onCountChange = vi.fn();
+    const user = userEvent.setup();
+    renderDrawer(<NotificationDrawer open onClose={noop} onCountChange={onCountChange} />);
+
+    await user.click(await screen.findByTestId('notification-action-done-care1'));
+
+    expect(await screen.findByText(/erst am 05\.01\.2027/)).toBeInTheDocument();
+    expect(screen.queryByText(/Bitte versuche es erneut/)).toBeNull();
+    expect(screen.queryByTestId('notification-action-done-care1')).toBeNull();
+    // Nothing was recorded: the notification counts as unread again.
+    expect(onCountChange).toHaveBeenLastCalledWith(1);
   });
 
   describe('the confirm affordance is rank-bound (#1441)', () => {

@@ -195,6 +195,8 @@ class TestTheRefreshLeavesTheLevelAlone:
         assert stored["escalation_level"] == 0
         assert stored["read_at"] == READ_AT
         assert repo.reset_escalation_level(KEY, tenant_key=TENANT) is False
+        assert repo.reset_escalation_level(KEY, tenant_key=TENANT, level=2) is True
+        assert (_stored(db)["escalation_level"], _stored(db)["read_at"]) == (2, READ_AT)
 
     def test_another_tenant_claims_nothing(self, db: StandardDatabase) -> None:
         repo = ArangoNotificationRepository(db)

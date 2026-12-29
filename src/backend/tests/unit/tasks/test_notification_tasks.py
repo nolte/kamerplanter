@@ -25,6 +25,7 @@ def _mock_dependencies(monkeypatch):
     mock_deps = ModuleType("app.common.dependencies")
     mock_deps.get_task_repo = MagicMock()  # type: ignore[attr-defined]
     mock_deps.get_notification_service = MagicMock()  # type: ignore[attr-defined]
+    mock_deps.get_care_reminder_service = MagicMock()  # type: ignore[attr-defined]
     mock_deps.get_tenant_repo = MagicMock()  # type: ignore[attr-defined]
     mock_deps.get_notification_preference_repo = MagicMock()  # type: ignore[attr-defined]
     mock_deps.get_user_repo = MagicMock()  # type: ignore[attr-defined]

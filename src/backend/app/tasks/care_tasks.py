@@ -46,6 +46,7 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
     from app.common.dependencies import (
         get_care_reminder_service,
         get_lifecycle_repo,
+        get_membership_repo,
         get_nutrient_plan_repo,
         get_phase_sequence_repo,
         get_plant_repo,
@@ -56,6 +57,7 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
     )
     from app.common.enums import ReminderType, TaskPriority
     from app.domain.services.care_reminder_service import build_care_reminder_task, create_care_reminder_task
+    from app.tasks.notification_tasks import ActiveMembers
     from app.tasks.tenant_gate import ActiveTenants
 
     care_service = get_care_reminder_service()
@@ -67,6 +69,7 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
     phase_seq_repo = get_phase_sequence_repo()
     season_repo = get_season_state_repo()
     tenant_is_active = ActiveTenants(get_tenant_repo())
+    is_active_member = ActiveMembers(get_membership_repo(), get_tenant_repo())
 
     # UTC (#812): the stamped `due_date` carries a UTC label, and the dedup
     # rule that reads it back moved to UTC in #772 — a local date here made
@@ -199,6 +202,7 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
                 profile,
                 phase_watering_interval=phase_interval,
                 tenant_key=plant.tenant_key,
+                is_active_member=is_active_member,
             )
             if task is not None:
                 created_count += 1

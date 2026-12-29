@@ -83,6 +83,19 @@ class Notification(BaseModel):
         """Whether *action_id* asks to confirm the care reminder this notification announces."""
         return self.notification_type.startswith(CARE_TYPE_PREFIX) and action_id in CARE_CONFIRM_ACTIONS
 
+    def is_confirmed(self, *, reopened_at: datetime | None = None) -> bool:
+        """Whether the reader confirmed the care through this row, and the task was not reopened since (#3397)."""
+        if self.acted_at is None or self.acted_action_id not in CARE_CONFIRM_ACTIONS:
+            return False
+        return not self.acted_before(reopened_at)
+
+    def acted_before(self, moment: datetime | None) -> bool:
+        """Whether the row was acted on before *moment*; a value without an offset is UTC."""
+        if moment is None or self.acted_at is None:
+            return False
+        acted, then = (m if m.tzinfo else m.replace(tzinfo=UTC) for m in (self.acted_at, moment))
+        return acted < then
+
     def confirmable_reminder(self) -> tuple[str, ReminderType] | None:
         """The plant and reminder type a confirmation would record, or ``None`` when the row names no such pair."""
         plant_key = self.data.get("plant_key")

@@ -81,6 +81,7 @@ def care_deps(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     for getter in (
         "get_care_reminder_service",
         "get_lifecycle_repo",
+        "get_membership_repo",
         "get_nutrient_plan_repo",
         "get_phase_sequence_repo",
         "get_plant_repo",
@@ -223,6 +224,7 @@ def notify(monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
         tasks = CareReminderStore([_task("t-open"), _task("t-closed")])
         deps.get_task_repo = MagicMock(return_value=tasks)  # type: ignore[attr-defined]
         deps.get_notification_service = MagicMock(return_value=notifier)  # type: ignore[attr-defined]
+        deps.get_care_reminder_service = MagicMock()  # type: ignore[attr-defined]
         deps.get_membership_repo = MagicMock(return_value=_Memberships())  # type: ignore[attr-defined]
         deps.get_tenant_repo = MagicMock(  # type: ignore[attr-defined]
             return_value=_Tenants(_tenant("t-open"), _tenant("t-closed", status))

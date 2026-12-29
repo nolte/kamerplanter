@@ -64,6 +64,7 @@ class FakeTaskRepo:
         self.created: list[Task] = []
         self.updated: list[Task] = []
         self.lookups: list[dict] = []
+        self._keys_issued = len(self.store)
 
     # ── the single care-task dedup predicate ──
     def find_open_care_task(
@@ -176,7 +177,9 @@ class FakeTaskRepo:
     def create_task(self, task: Task) -> Task:
         stored = task.model_copy(deep=True)
         if not stored.key:
-            stored.key = f"task-{len(self.store) + 1}"
+            # Never a key again that a deleted task had, as ArangoDB.
+            self._keys_issued = max(self._keys_issued, len(self.store)) + 1
+            stored.key = f"task-{self._keys_issued}"
         self.store.append(stored)
         self.created.append(stored)
         return stored.model_copy(deep=True)
@@ -194,6 +197,9 @@ class FakeTaskRepo:
             if task.key == key:
                 return task.model_copy(deep=True)
         return None
+
+    def get_task_by_key(self, key: str) -> Task | None:
+        return self.get_task(key)
 
     # ── assertions helpers ──
     def open_care_tasks(self, reminder_type: ReminderType) -> list[Task]:

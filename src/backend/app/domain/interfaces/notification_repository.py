@@ -64,13 +64,14 @@ class INotificationRepository(ABC):
 
     @abstractmethod
     def claim_care_confirmation(
-        self, notification: Notification, action_id: str, claimed_at: datetime
+        self, notification: Notification, action_id: str, claimed_at: datetime, *, reopened_at: datetime | None = None
     ) -> tuple[Notification, bool] | None:
         """Stamp *notification* confirmed in ONE conditional write and say whether this call may record the care.
 
         Returns ``(row, True)`` for the one call that may record it, ``(row, False)`` when another row of the same
         recipient already confirmed the task, and ``None`` when the row is confirmed already or announces another
-        task than *notification* did when it was read.
+        task than *notification* did when it was read. A confirmation older than *reopened_at* does not count: the
+        task was reopened since.
 
         Raises:
             WriteConflictError: a concurrent claim held one of the rows; claim again.
@@ -99,11 +100,12 @@ class INotificationRepository(ABC):
         ...
 
     @abstractmethod
-    def reset_escalation_level(self, key: str, *, tenant_key: str) -> bool:
-        """Set the tenant's row back to ``escalation_level`` 0 in ONE conditional write (#3135).
+    def reset_escalation_level(self, key: str, *, tenant_key: str, level: int = 0) -> bool:
+        """Set the tenant's row to the ``escalation_level`` its cycle starts at in ONE conditional write (#3135).
 
-        A new occurrence starts a new escalation cycle. :meth:`update` never writes the
-        level, so this is the only way it goes down. ``True`` when a row was reset.
+        A new occurrence starts a new escalation cycle, at 0 or, announced when overdue already, at the ``level`` of
+        its age (#3397). :meth:`update` never writes the level, so this is the only way it goes down. ``True`` when a
+        row was changed.
         """
         ...
 

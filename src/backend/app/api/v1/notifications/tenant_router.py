@@ -154,7 +154,7 @@ def mark_acted(
         max_length=254,
         description=(
             "The `data.task_key` of the notification the user acted on. Send it: a repeated request then never "
-            "acts on the next reminder, which can take over the same notification."
+            "acts on the next reminder, which takes over the same notification once it is due."
         ),
     ),
     ctx: TenantContext = Depends(get_current_tenant),
@@ -173,13 +173,15 @@ def mark_acted(
     care notification any confirming id (`confirm`, `confirm_watering`, `done`). Anything else is a 422 and stamps
     nothing. The action taken is returned as `acted_action_id`.
 
-    **Acting twice.** Confirming a watering can put the plant's **next** reminder on the same notification, which is
-    then returned as that new, unread one. With `task_key` the care is recorded at most once per task, also for
-    simultaneous requests and for two of your notifications about the same task; a request naming a task the
+    **Acting twice.** After a confirmation the notification stays read and acted on. The plant's **next** reminder
+    takes it over, unread, when that reminder is due. With `task_key` the care is recorded at most once per task,
+    also for simultaneous requests and for two of your notifications about the same task; a request naming a task the
     notification no longer announces changes nothing and answers 200 with the notification as it is. Without
     `task_key` a confirmation within five minutes of the last one for the same plant and reminder type counts as a
     repetition and records nothing; after that it confirms whatever the notification announces. A task completed
-    elsewhere is not recorded again. A later `dismiss` does not replace a stored action.
+    elsewhere is not recorded again. An open reminder that is **not due yet** is a 422 (`reminder_not_due`): record
+    early care with `POST /care-reminders/plants/{plant_key}/confirm`. A later `dismiss` does not replace a stored
+    action.
 
     **The confirming branch is rank-gated, the rest of the route is not** (#1441).
     Stamping read/acted is per-user state that belongs to the addressee whatever

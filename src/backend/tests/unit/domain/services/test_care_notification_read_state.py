@@ -13,8 +13,8 @@ These tests therefore wire the **real** propagation service and the stateful
 :class:`CareReminderService`, and assert on the badge predicate
 (``read_at is null``) rather than on hook calls. Two rules are pinned:
 
-* a notification announcing a **newly created** care task is unread — it is a new
-  future care date the user has never seen (the #769 defect);
+* a notification announcing a **newly created** care task is unread once that task is
+  due (the #769 defect) and stays as the confirmation left it until then (#3397);
 * a notification merely **retimed** for the occurrence the user already has keeps
   its read state — an interval edit must not resurface a note the user
   deliberately dealt with (this would be #769's mirror-image defect).
@@ -25,6 +25,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+
+from freezegun import freeze_time
 
 from app.common.enums import ReminderType, TaskCategory, TaskStatus
 from app.domain.engines.care_reminder_engine import CareReminderEngine
@@ -42,6 +44,10 @@ TENANT = "tenant-A"
 USER = "user-a"
 INTERVAL_DAYS = 7
 CARE_GROUP_KEY = f"care.{ReminderType.WATERING.value}:{PLANT_KEY}"
+
+
+def _member(user_key: str, tenant_key: str) -> bool:
+    return bool(user_key and tenant_key)
 
 
 def _profile(**kwargs) -> CareProfile:
@@ -94,6 +100,7 @@ def _service(
         tenant_key=TENANT,
         current_phase_key=None,
         slot_key=None,
+        removed_on=None,
     )
     plant_repo = MagicMock()
     plant_repo.get_by_key.return_value = plant
@@ -133,38 +140,112 @@ def _care_row(repo: FakeNotificationRepo) -> Notification:
 # ── the defect: the follow-up occurrence must reach the badge ───────────────
 
 
-def test_confirmation_follow_up_notification_is_unread() -> None:
-    """#769: confirming watering leaves the follow-up note *unread*.
+def _next_watering_at(service: CareReminderService, due: datetime) -> None:
+    """Measure the next due date from a stored confirmation, as the real repository does."""
+    last = CareConfirmation(
+        plant_key=PLANT_KEY,
+        care_profile_key="cp-1",
+        reminder_type=ReminderType.WATERING,
+        action="confirmed",
+        confirmed_at=due - timedelta(days=INTERVAL_DAYS),
+    )
+    service._repo.create_confirmation_logged.side_effect = lambda *_args, **_kwargs: last
+    service._repo.get_last_confirmation.return_value = last
 
-    The sequence is the live one: ``on_care_confirmed`` closes the note (badge
-    drops, correctly), then the newly created follow-up task is announced through
-    the same ``group_key``. Reusing that row without clearing ``read_at`` produces
-    a correctly-worded note the badge query can never return.
-    """
+
+def test_the_follow_up_is_unread_when_it_is_due_and_not_before() -> None:
+    """#769 / #3397: the confirmed note stays read; the follow-up reaches the badge on its due day."""
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    due = today + timedelta(days=INTERVAL_DAYS)
     notification_repo = FakeNotificationRepo()
     _seed_care_notification(notification_repo, due_date=today)
     task_repo = FakeTaskRepo([_due_watering_task()])
     service = _service(task_repo, notification_repo)
+    _next_watering_at(service, due)
 
     service.confirm_reminder(PLANT_KEY, ReminderType.WATERING, tenant_key=TENANT, user_key=USER)
 
-    # A follow-up task was scheduled — the note announces a *new* care date.
-    follow_up = task_repo.open_care_tasks(ReminderType.WATERING)
-    assert len(follow_up) == 1
+    (follow_up,) = task_repo.open_care_tasks(ReminderType.WATERING)
+    assert follow_up.due_date == due
+    for moment in (today, due - timedelta(seconds=1)):
+        with freeze_time(moment):
+            service.announce_due_reminders([follow_up], tenant_key=TENANT, is_active_member=_member)
+        row = _care_row(notification_repo)
+        assert row.read_at is not None and row.acted_at is not None
+        assert today.date().isoformat() in row.body
+        assert notification_repo.unread_for(USER, TENANT) == []
+
+    with freeze_time(due + timedelta(hours=6)):
+        service.announce_due_reminders([follow_up], tenant_key=TENANT, is_active_member=_member)
+    row = _care_row(notification_repo)
+    assert (row.read_at, row.acted_at, row.acted_action_id) == (None, None, None)
+    assert [action.action_id for action in row.actions] == ["confirm"]
+    assert row.title == PLANT_LABEL
+    assert due.date().isoformat() in row.body
+    assert (row.data["task_key"], row.data["due_date"]) == (follow_up.key, due.isoformat())
+    assert [n.key for n in notification_repo.unread_for(USER, TENANT)] == [row.key]
+
+
+def test_a_due_reminder_read_on_its_day_is_not_announced_again() -> None:
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    notification_repo = FakeNotificationRepo()
+    task = _due_watering_task()
+    seeded = _seed_care_notification(notification_repo, due_date=today)
+    seeded.data["task_key"] = task.key
+    seeded.read_at = today + timedelta(seconds=1)
+    service = _service(FakeTaskRepo([task]), notification_repo)
+
+    for day in range(3):
+        with freeze_time(today + timedelta(days=day, hours=6)):
+            service.announce_due_reminders([task], tenant_key=TENANT, is_active_member=_member)
+
+    assert notification_repo.unread_for(USER, TENANT) == []
+
+
+def test_a_reminder_closed_before_its_due_day_is_announced_and_keeps_its_escalation_level() -> None:
+    """The shape a confirmation left before #3424: read and acted on, already naming the next watering."""
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    notification_repo = FakeNotificationRepo()
+    task = _due_watering_task()
+    seeded = _seed_care_notification(notification_repo, due_date=today)
+    seeded.data["task_key"] = task.key
+    seeded.read_at = seeded.acted_at = today - timedelta(days=7)
+    seeded.escalation_level = 1
+    service = _service(FakeTaskRepo([task]), notification_repo)
+
+    service.announce_due_reminders([task], tenant_key=TENANT, is_active_member=_member)
 
     row = _care_row(notification_repo)
-    assert row.read_at is None, "the follow-up care note must reach the unread badge"
-    assert row.acted_at is None
-    # …carrying the follow-up's data, not the confirmed occurrence's.
-    assert follow_up[0].due_date is not None
-    expected_due = follow_up[0].due_date.date().isoformat()
-    assert expected_due in row.body
-    assert row.title == PLANT_LABEL
-    assert row.data["task_key"] == follow_up[0].key
-    assert row.data["due_date"] == follow_up[0].due_date.isoformat()
-    # …and the badge query actually returns it.
-    assert [n.key for n in notification_repo.unread_for(USER, TENANT)] == [row.key]
+    assert (row.read_at, row.acted_at, row.escalation_level) == (None, None, 1)
+
+
+def test_confirming_a_plant_without_a_notification_announces_the_next_watering_only_when_due() -> None:
+    """The reader is remembered on a read row: at the due date there is no acting user to address."""
+    due = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=INTERVAL_DAYS)
+    notification_repo = FakeNotificationRepo()
+    task_repo = FakeTaskRepo([_due_watering_task()])
+    service = _service(task_repo, notification_repo)
+    _next_watering_at(service, due)
+
+    service.confirm_reminder(PLANT_KEY, ReminderType.WATERING, tenant_key=TENANT, user_key=USER)
+    assert notification_repo.unread_for(USER, TENANT) == []
+
+    with freeze_time(due):
+        service.announce_due_reminders(
+            task_repo.open_care_tasks(ReminderType.WATERING), tenant_key=TENANT, is_active_member=_member
+        )
+    assert [n.key for n in notification_repo.unread_for(USER, TENANT)] == [_care_row(notification_repo).key]
+
+
+def test_a_task_of_another_tenant_announces_nothing() -> None:
+    notification_repo = FakeNotificationRepo()
+    seeded = _seed_care_notification(notification_repo, due_date=datetime.now(UTC))
+    seeded.read_at = seeded.acted_at = datetime(2026, 3, 1, tzinfo=UTC)
+    service = _service(FakeTaskRepo(), notification_repo)
+
+    service.announce_due_reminders([_due_watering_task()], tenant_key="tenant-B", is_active_member=_member)
+
+    assert notification_repo.unread_for(USER, TENANT) == []
 
 
 def test_confirmation_without_follow_up_leaves_the_note_closed() -> None:
@@ -248,3 +329,38 @@ def test_interval_edit_creating_a_task_resets_the_read_state() -> None:
     assert row.acted_at is None
     assert row.data["task_key"] == created[0].key
     assert [n.key for n in notification_repo.unread_for(USER, TENANT)] == [row.key]
+
+
+def test_a_reminder_retimed_ahead_offers_done_again_on_its_due_day_without_changing_the_read_state() -> None:
+    """Until then confirming it would be refused, so the button is not shown (#3397)."""
+    due = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=3)
+    notification_repo = FakeNotificationRepo()
+    task = _due_watering_task()
+    task.due_date = due
+    service = _service(FakeTaskRepo([task]), notification_repo)
+    _seed_care_notification(notification_repo, due_date=due)
+    propagation = NotificationPropagationService(notification_repo)
+
+    def retime(*, by_the_rain: bool) -> list[str]:
+        propagation.sync_care_notification(
+            tenant_key=TENANT,
+            user_key="",
+            plant_key=PLANT_KEY,
+            plant_label=PLANT_LABEL,
+            reminder_type=ReminderType.WATERING,
+            due_date=due,
+            task_key=task.key,
+            settle_escalations=by_the_rain,
+        )
+        return [action.action_id for action in _care_row(notification_repo).actions]
+
+    assert retime(by_the_rain=True) == ["confirm"], "a deferred watering was due already and can be confirmed"
+    assert retime(by_the_rain=False) == []
+
+    with freeze_time(due + timedelta(hours=5)):
+        _care_row(notification_repo).read_at = datetime.now(UTC)
+    with freeze_time(due + timedelta(hours=6)):
+        service.announce_due_reminders([task], tenant_key=TENANT, is_active_member=_member)
+    row = _care_row(notification_repo)
+    assert [action.action_id for action in row.actions] == ["confirm"]
+    assert row.read_at == due + timedelta(hours=5)

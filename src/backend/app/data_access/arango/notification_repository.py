@@ -35,8 +35,8 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
     #: Full-replace null semantics for ``notifications`` (#1516).
     #:
     #: ``NotificationPropagationService._update_single`` nulls ``read_at`` and
-    #: ``acted_at`` under ``reset_read`` so a notification whose subject materially
-    #: changed re-surfaces in the badge (#769). In the inherited merge mode both
+    #: ``acted_at`` under ``reset_read`` so a notification that announces a new, due
+    #: occurrence re-surfaces in the badge (#769, #3397). In the inherited merge mode both
     #: were dropped and the row stayed read — the re-surfacing never happened.
     #:
     #: **The one full-model writer starts from the stored notification**, so it
@@ -202,7 +202,7 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
         return self._to_notification(doc)
 
     def claim_care_confirmation(
-        self, notification: Notification, action_id: str, claimed_at: datetime
+        self, notification: Notification, action_id: str, claimed_at: datetime, *, reopened_at: datetime | None = None
     ) -> tuple[Notification, bool] | None:
         """See the interface. One statement over every row of the recipient that announces the same task (#3397).
 
@@ -217,7 +217,8 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             "AND (doc._key == @key OR (@names_task AND doc.data.task_key == @task_key)) RETURN doc) "
             "LET tapped = FIRST(rows[* FILTER CURRENT._key == @key]) "
             "FILTER tapped != null AND tapped.data.task_key == @task_key "
-            "LET confirmed = rows[* FILTER CURRENT.acted_at != null AND CURRENT.acted_action_id IN @confirming]._key "
+            "LET confirmed = rows[* FILTER CURRENT.acted_at != null AND CURRENT.acted_action_id IN @confirming "
+            "AND (@reopened_at == null OR DATE_TIMESTAMP(CURRENT.acted_at) >= DATE_TIMESTAMP(@reopened_at))]._key "
             "FILTER @key NOT IN confirmed "
             "FOR doc IN rows "
             "UPDATE doc WITH (doc._key == @key "
@@ -240,6 +241,7 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
                         "confirming": sorted(CARE_CONFIRM_ACTIONS),
                         "action_id": action_id,
                         "now": claimed_at.isoformat(),
+                        "reopened_at": reopened_at.isoformat() if reopened_at else None,
                     },
                 ),
             )
@@ -373,30 +375,31 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
         )
         return [self._to_notification(doc) for doc in cursor]
 
-    def reset_escalation_level(self, key: str, *, tenant_key: str) -> bool:
-        """Start a new escalation cycle on the tenant's row: ``escalation_level`` back to 0 (#3135).
+    def reset_escalation_level(self, key: str, *, tenant_key: str, level: int = 0) -> bool:
+        """Set where the escalation cycle of the tenant's row starts: ``escalation_level`` to ``level`` (#3135).
 
         Its own conditional statement, not part of :meth:`update`: the full write
         of a reminder refresh leaves the level alone (it may hold a level a
-        concurrent claim raised after the refresh read the row). Only a new
-        occurrence resets it, and only here. Returns whether a row was reset.
+        concurrent claim raised after the refresh read the row). Only announcing an
+        occurrence sets it, and only here. ``level`` is above 0 for a reminder announced
+        when it is overdue already (#3397). Returns whether a row was changed.
         """
         if not tenant_key or not key:
             return False
         query = (
             f"FOR doc IN {NOTIFICATIONS} "
             f"FILTER doc._key == @key AND doc.tenant_key == @tenant_key "
-            f"AND NOT_NULL(doc.escalation_level, 0) != 0 "
-            f"UPDATE doc WITH {{ escalation_level: 0, updated_at: @now }} IN {NOTIFICATIONS} "
+            f"AND NOT_NULL(doc.escalation_level, 0) != @level "
+            f"UPDATE doc WITH {{ escalation_level: @level, updated_at: @now }} IN {NOTIFICATIONS} "
             f"RETURN 1"
         )
-        cursor = cast(
-            Cursor,
-            self._db.aql.execute(
-                query,
-                bind_vars={"key": key, "tenant_key": tenant_key, "now": datetime.now(UTC).isoformat()},
-            ),
-        )
+        bind_vars: dict[str, Any] = {
+            "key": key,
+            "tenant_key": tenant_key,
+            "level": level,
+            "now": datetime.now(UTC).isoformat(),
+        }
+        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
         return next(cursor, None) is not None
 
     def exists_by_group_key(self, group_key: str, *, tenant_key: str) -> bool:

@@ -88,6 +88,7 @@ def world(monkeypatch):
     tasks = CareReminderStore()
     deps.get_task_repo = MagicMock(return_value=tasks)  # type: ignore[attr-defined]
     deps.get_notification_service = MagicMock(return_value=notifier)  # type: ignore[attr-defined]
+    deps.get_care_reminder_service = MagicMock()  # type: ignore[attr-defined]
     deps.get_membership_repo = MagicMock(return_value=memberships)  # type: ignore[attr-defined]
     # #2166 — every tenant here is active; the tenant gate has its own test (test_care_beats_skip_closed_tenants).
     tenant_repo = MagicMock(get_by_key=lambda key: MagicMock(is_active=True))
