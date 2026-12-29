@@ -177,6 +177,7 @@ if TYPE_CHECKING:
     from app.data_access.arango.hardiness_zone_repository import ArangoHardinessZoneRepository
     from app.data_access.arango.identification_repository import ArangoIdentificationRepository
     from app.data_access.arango.import_job_repository import ArangoImportJobRepository
+    from app.data_access.arango.instance_identity_repository import ArangoInstanceIdentityRepository
     from app.data_access.arango.inventree_repository import ArangoInvenTreeRepository
     from app.data_access.arango.irrigation_demand_repository import ArangoIrrigationDemandRepository
     from app.data_access.arango.legal_retention_repository import ArangoLegalRetentionRepository
@@ -254,6 +255,7 @@ if TYPE_CHECKING:
     from app.domain.services.hardiness_zone_service import HardinessZoneService
     from app.domain.services.identification_service import IdentificationService
     from app.domain.services.import_service import ImportService
+    from app.domain.services.instance_identity_service import InstanceIdentityService
     from app.domain.services.inventree_service import InvenTreeService
     from app.domain.services.location_type_service import LocationTypeService
     from app.domain.services.mode_switch_service import ModeSwitchService
@@ -1953,6 +1955,19 @@ def get_mode_switch_repo() -> ArangoModeSwitchRepository:
     from app.data_access.arango.mode_switch_repository import ArangoModeSwitchRepository
 
     return ArangoModeSwitchRepository(get_db())
+
+
+def get_instance_identity_repo() -> ArangoInstanceIdentityRepository:
+    from app.data_access.arango.instance_identity_repository import ArangoInstanceIdentityRepository
+
+    return ArangoInstanceIdentityRepository(get_db())
+
+
+def get_instance_identity_service() -> InstanceIdentityService:
+    """#3400 — the id the installation is recognised by; ``INSTANCE_ID`` overrides the stored one."""
+    from app.domain.services.instance_identity_service import InstanceIdentityService
+
+    return InstanceIdentityService(get_instance_identity_repo(), configured_id=settings.instance_id)
 
 
 def get_mode_switch_service() -> ModeSwitchService:

@@ -87,7 +87,7 @@ With multicast DNS (mDNS) announcement enabled, Home Assistant automatically det
 <!-- diagram-source: user-described — mDNS advertisement lets HA discover the backend and pre-fill the config flow URL, leaving only the API key -->
 ```mermaid
 flowchart LR
-    KP["Kamerplanter backend<br/>MDNS_ENABLED=true"]
+    KP["Avahi on the host<br/>or Kamerplanter backend"]
     KP -->|_kamerplanter._tcp.local.| HA["Home Assistant"]
     HA --> D["Discovery notification<br/>Configure"]
     D --> CF["Config flow<br/>URL pre-filled<br/>API key only"]
@@ -96,38 +96,57 @@ flowchart LR
 ### Requirements
 
 - Backend and Home Assistant run on the **same L2 network** (multicast UDP 5353 reachable).
-- `MDNS_ENABLED=true` is set on the backend (default is `false`).
-- Recommended: set a stable `INSTANCE_ID` (for example `INSTANCE_ID=kp-homelab-01`) so the HA config entry stays stable across backend restarts.
+- Something announces Kamerplanter on the LAN: Avahi on the host (recommended) or the backend itself.
 
-### Enabling
+### Enabling through Avahi (recommended)
 
-**Docker Compose / bare metal:**
+The Avahi service of the Linux machine through which you reach Kamerplanter on the LAN makes the announcement. It names the port of the user interface or of your reverse proxy, not that of the backend. Home Assistant then talks to Kamerplanter the same way your browser does, and port 8000 does not have to be open on the LAN. `MDNS_ENABLED` stays `false`.
 
-```yaml
-services:
-  kamerplanter:
-    environment:
-      MDNS_ENABLED: "true"
-      INSTANCE_ID: "kp-homelab-01"
+Create a file on that machine; Avahi picks it up without a restart:
+
+```xml title="/etc/avahi/services/kamerplanter.service"
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name>Kamerplanter</name>
+  <service protocol="ipv4">
+    <type>_kamerplanter._tcp</type>
+    <port>8080</port>
+    <txt-record>instance_id=kp-homelab-01</txt-record>
+    <txt-record>mode=light</txt-record>
+    <txt-record>api_path=/api</txt-record>
+  </service>
+</service-group>
 ```
 
-**Kubernetes (homelab with `hostNetwork: true`):**
+- **`port`:** the port you open Kamerplanter with on the LAN: `8080` with Docker Compose, `443` behind a reverse proxy or ingress with HTTPS. Home Assistant suggests an `https` address for `443`, otherwise `http`.
+- **`instance_id`:** your choice, but unique on the network and unchanged afterwards. Home Assistant recognises the server by it.
+- **`mode`:** `light` or `full`, matching `KAMERPLANTER_MODE`. Home Assistant asks for the API key only with `full`.
 
-```yaml
-# values.yaml
-env:
-  MDNS_ENABLED: "true"
-  INSTANCE_ID: "kp-homelab-01"
-hostNetwork: true
-```
+With Docker Compose, `KAMERPLANTER_BIND_ADDRESS` opens port 8000 as well as 8080. Home Assistant does not need it this way: bind it to `127.0.0.1:8000:8000` in the Compose file.
+
+### Enabling in the backend (only without Avahi)
+
+With `MDNS_ENABLED=true` the backend announces itself, with the address of the machine and port 8000. This only works when it runs directly on the LAN without a container or pod network of its own (bare metal). You do not need to set an `INSTANCE_ID`: the backend generates it once and stores it in the database. A value you set yourself takes precedence.
+
+!!! danger "A backend that is reachable directly can be deceived about the sender address"
+    Normally the nginx in front of the backend writes the caller's real address into `X-Forwarded-For`. A device that reaches port 8000 directly sets this header itself and can give itself any address. That bypasses the rate limits, the device pairing lockout and the IP allowlist of API keys.
+
+    **No value of `TRUSTED_PROXY_HOPS` prevents this.** Leave the variable at the value that matches your proxy chain and block the port instead: in the machine's firewall, allow port 8000 only for the frontend or the proxy and for the Home Assistant machine. You then have to trust that machine.
+
+!!! danger "Host network for containers and pods: not recommended, not tested"
+    The network mode `host` (Docker Compose) or `hostNetwork: true` (Kubernetes) brings the announcement to the LAN, but also opens port 8000 on all network interfaces of the machine. The warning above applies; do not use it without a firewall rule.
+
+    - **Kubernetes:** NetworkPolicies generally do not apply to a pod on the host network. The chart's rule that admits only the frontend to the backend is then gone. Conversely, the rules of the other pods no longer recognise the backend by its labels: with the policies we ship, the paths frontend → backend and backend → ArangoDB, Valkey and other services are very likely blocked. You would need rules of your own there with the address of the node (`ipBlock`).
+    - **Docker Compose:** `KAMERPLANTER_BIND_ADDRESS` no longer applies to the backend. It no longer resolves the names of the other services (`ARANGODB_HOST`, `REDIS_URL`), and the frontend no longer finds it as `backend`.
 
 !!! warning "mDNS compatibility by deployment"
     mDNS only works on the local network (multicast). Standard Kubernetes clusters and cloud deployments drop the announcements via overlay networks or lack of a LAN altogether. See the decision matrix: [Environment Variables — mDNS/Zeroconf](../reference/environment-variables.md#mdns-zeroconf-discovery).
 
 ### Flow
 
-1. After the backend starts, Home Assistant shows a "Kamerplanter discovered" notification under **Settings** > **Devices & Services**.
-2. Clicking **Configure** opens the config flow with **pre-filled URL** and **pre-filled instance ID**.
+1. As soon as the announcement is running, Home Assistant shows a "Kamerplanter discovered" notification under **Settings** > **Devices & Services**.
+2. Clicking **Configure** opens the config flow with a **pre-filled URL**. It suggests the address and port from the announcement. If you reach Kamerplanter under a name, for example because of the HTTPS certificate, enter your public URL here. When the backend announces itself it names that URL as `external_url`, but the integration does not evaluate the record yet.
 3. Only the authentication step remains — enter the API key (`kp_...`) and finish.
 
 If the discovery notification does not appear, use the manual setup wizard below.
@@ -136,7 +155,7 @@ If the discovery notification does not appear, use the manual setup wizard below
 
 ## Setup (manual)
 
-When auto-discovery is not available (cloud, Kubernetes without `hostNetwork`, segmented networks), a 4-step wizard guides you through configuration:
+When auto-discovery is not available (cloud, segmented networks, no machine on the LAN to make the announcement), a 4-step wizard guides you through configuration:
 
 ### Step 1: Kamerplanter URL
 

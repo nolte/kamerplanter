@@ -265,7 +265,7 @@ Details: [Configure Storage](../user-guide/object-storage.md), [Helm Charts — 
 
 | Feature | Required services | Activation/deactivation | Mandatory secrets/prerequisites | Resource impact | Startup gate? |
 |---|---|---|---|---|---|
-| LAN auto-discovery for Home Assistant | Backend | `MDNS_ENABLED=true` (default `false`) — ineffective in standard Kubernetes clusters, see [Environment Variables — mDNS and Kubernetes](../reference/environment-variables.md#mdns-und-kubernetes) | — | — | No |
+| LAN auto-discovery for Home Assistant | Backend | `MDNS_ENABLED=true` (default `false`) — ineffective in standard Kubernetes clusters, see [Environment Variables — mDNS and Kubernetes](../reference/environment-variables.md#mdns-and-kubernetes) | — | — | No |
 
 ---
 
