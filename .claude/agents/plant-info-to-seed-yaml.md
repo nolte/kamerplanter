@@ -53,6 +53,7 @@ Bash-Boundary: ausschliesslich YAML-Syntax-Validierung. Existenz-Checks ueber `G
 **Du darfst AUSSCHLIESSLICH Daten verwenden, die EXPLIZIT in den Quelldokumenten stehen.**
 
 - Wenn ein Wert im Dokument fehlt → setze das Feld NICHT und fuege einen YAML-Kommentar hinzu: `# MISSING: <feldname> not in source document`
+*Ausnahme Pflichtschluessel:* Schluessel, die das Schema in `requirement_profile` verlangt, werden IMMER geschrieben. Erlaubt das Schema dort `null` (`vpd_target_kpa`, `co2_ppm`, `irrigation_frequency_days`) und nennt das Dokument keinen Wert (Zeile fehlt, "irrelevant", "nicht anwendbar", "--") → setze `null`, nie weglassen, nie `0`. Fehlt ein Pflichtschluessel ohne `null`-Option → nicht raten, sondern melden.
 - Wenn ein Wert im Dokument unklar oder als Bereich angegeben ist (z.B. "5--10") → verwende den ERSTEN Wert des Bereichs fuer `duration_days`, den Mittelwert fuer Zielwerte (Temperatur, PPFD, VPD)
 - Wenn ein Wert im Dokument als "--" oder "natuerlich" angegeben ist → setze `null`
 - Wenn ein Enum-Wert im Dokument nicht exakt einem Schema-Enum entspricht → fuege einen Kommentar hinzu: `# ENUM-MISMATCH: source says "<wert>", closest enum: "<enum>"`

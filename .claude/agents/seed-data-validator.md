@@ -505,7 +505,7 @@ Pruefe Wertebereiche auf biologische Plausibilitaet. **Bei jedem Verdachtsfall**
 | `requirement_profile.temperature_night_c` | 2 bis 32°C | > Tag-Temperatur |
 | `requirement_profile.humidity_day_percent` | 20 bis 95% | Tropenpflanze <40% |
 | `requirement_profile.light_ppfd_target` | 5 bis 1500 µmol/m²/s | Schattenpflanze >400; Starklichtpflanze <100 |
-| `requirement_profile.vpd_target_kpa` | 0.4 bis 1.6 kPa | <0.3 oder >1.8 |
+| `requirement_profile.vpd_target_kpa` | 0.4 bis 1.6 kPa oder `null` (Steckbrief nennt kein Ziel) | Befund bei <0.3 oder >1.8, bei `0` als Platzhalter, bei fehlendem Schluessel |
 | `requirement_profile.co2_ppm` | 350 bis 1500 ppm | >2000 |
 | `soil_ph_preference.min_ph` / `max_ph` | 3.5 bis 8.5 | Bereich <0.5 oder >3.0 breit |
 | `nutrient_profile.target_ec_ms` | 0.3 bis 4.0 mS/cm | >5.0 oder <0.2 |
