@@ -51,11 +51,11 @@ Das installiert exakt die in `uv.lock` festgehaltenen Produktions- und Entwicklu
 
 ### Tests ausführen
 
-Über die Taskfile-Ziele — das sind exakt die Aufrufe, die die Backend-Lane fährt:
+Über die Taskfile-Ziele — dieselben Ziele, die auch die CI aufruft:
 
 ```bash
 task test:backend              # die volle lokale Suite (inkl. tests/integration/, braucht ArangoDB)
-task test:backend:unit         # die CI-Stufe: tests/unit/
+task test:backend:unit         # tests/unit/, parallel auf allen Kernen (seriell: -- -n 0)
 task test:backend:contracts    # tests/contracts/
 task test:backend:api          # tests/api/
 task lint:backend              # ruff check .
@@ -147,7 +147,7 @@ Zeigt deine Datenbank woandershin, setzt du `ARANGODB_HOST`, `ARANGODB_PORT`, `A
 Ein übersprungener Test beendet pytest mit demselben Exit-Code wie ein bestandener. Ein Tier, das still aufgehört hat zu laufen, meldet deshalb grün. Jedes Tier-Target deklariert darum seine **gemessene** Skip-Zahl:
 
 ```bash
-pytest tests/unit/ --max-skipped 1        # task test:backend:unit
+pytest tests/unit/ --max-skipped 1 -n auto --dist loadfile  # task test:backend:unit
 pytest tests/contracts/ --max-skipped 0   # task test:backend:contracts
 pytest tests/api/ --max-skipped 0         # task test:backend:api
 pytest tests/integration/ --max-skipped 0 # task test:backend:integration (braucht eine DB)

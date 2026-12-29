@@ -51,11 +51,11 @@ This installs exactly the production and development dependencies recorded in `u
 
 ### Running Tests
 
-Through the Taskfile targets — these are the exact invocations the backend lane runs:
+Through the Taskfile targets — the same targets CI calls:
 
 ```bash
 task test:backend              # the full local suite (incl. tests/integration/, needs ArangoDB)
-task test:backend:unit         # the CI tier: tests/unit/
+task test:backend:unit         # tests/unit/, in parallel on all cores (serial: -- -n 0)
 task test:backend:contracts    # tests/contracts/
 task test:backend:api          # tests/api/
 task lint:backend              # ruff check .
@@ -147,7 +147,7 @@ If your database lives elsewhere, set `ARANGODB_HOST`, `ARANGODB_PORT`, `ARANGOD
 A skipped test exits pytest with the same code as a passing one. A tier that quietly stopped running therefore reports green. Every tier target consequently declares its **measured** skip count:
 
 ```bash
-pytest tests/unit/ --max-skipped 1        # task test:backend:unit
+pytest tests/unit/ --max-skipped 1 -n auto --dist loadfile  # task test:backend:unit
 pytest tests/contracts/ --max-skipped 0   # task test:backend:contracts
 pytest tests/api/ --max-skipped 0         # task test:backend:api
 pytest tests/integration/ --max-skipped 0 # task test:backend:integration (needs a DB)

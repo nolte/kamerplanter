@@ -81,7 +81,7 @@ Manche Prüfungen laufen an mehr als einer Stelle. Das ist Absicht und kein Vers
 |-------------|------------------|
 | `static` führt ruff und die Steckbrief-Konsistenz aus, obwohl `backend.yml` sie ebenfalls prüft | `static` ist der ungefilterte Pflicht-Lauf. `backend.yml` ist pfadgefiltert und beratend; ohne die Kopie wäre ruff für jede Änderung außerhalb seiner Pfade ungeprüft. Die Kopie kostet Sekunden. Teure Prüfungen (Frontend-ESLint/tsc, mypy-Ratchet) überspringt `static` angekündigt und verweist auf den zuständigen Lauf. |
 | Der Job `lighthouse` (Bundle-Budget und Lighthouse CI) baut das Frontend getrennt von `lint-test-build (22)` | Ein gebrochenes Budget soll sichtbar rot werden, ohne den Pflicht-Check zu verändern und damit Automerge zu blockieren. Würde er dessen Build übernehmen, müsste er zudem hinter dem langen Pflicht-Job warten. Innerhalb des Jobs teilen sich die beiden Performance-Gates einen Build. |
-| Die Guard-Tests laufen in `backend-guards.yml` und in `backend.yml` | `backend-guards.yml` liefert zwei Pflicht-Checks und läuft deshalb auf jedem Push. `backend.yml` ist pfadgefiltert, misst aber die Coverage über den Code, den diese Tests abdecken. Eine Coverage-Zusammenführung über zwei Workflows mit verschiedenen Ereignissen ist nicht trivial. |
+| Einzelne Tests, die Frontend-Dateien oder Skripte lesen, laufen in `backend-guards.yml` und in `backend.yml` | `backend-guards.yml` liefert den Pflicht-Check und läuft auf jedem Push. Die Kopie im Unit-Lauf kostet Sekunden. Die beiden großen Ordner `tests/unit/guards` und `tests/unit/api` laufen dagegen nur noch in `backend-guards.yml`: Sie waren mehr als die Hälfte der Unit-Stufe, und die Schwelle für die Abdeckung gilt für den Lauf ohne sie. |
 | `deadcode` (knip) ist ein eigener Job neben den CVE- und Lizenz-Gates | Ein dauerhaft roter beratender Lauf würde sein Rot sonst in die CVE- und Lizenz-Gates tragen. |
 | `npm ci` und `uv sync` laufen in mehreren Jobs | Jede Installation sitzt in einem Job, der aus einem der obigen Gründe getrennt bleibt. Alle nutzen den Paket-Cache; Zusammenlegen hieße Jobs zusammenlegen. |
 
@@ -95,7 +95,7 @@ Der Backend-CI-Workflow läuft bei jedem Push auf `develop` und bei Pull Request
 
 1. **Ruff Lint** — prüft den Python-Code auf Stil- und Qualitätsprobleme (`ruff check .`)
 2. **Ruff Format** — stellt sicher, dass der Code korrekt formatiert ist (`ruff format --check .`)
-3. **Unit-Tests** — führt alle Tests unter `tests/unit/` mit pytest aus
+3. **Unit-Tests** — führt die Tests unter `tests/unit/` mit pytest parallel aus, ohne `tests/unit/guards` und `tests/unit/api`; diese beiden Ordner laufen im Pflicht-Check `Write-route and tree guards`
 4. **Testabdeckung** — misst die Abdeckung im selben Testlauf (kein zweiter Lauf) und lässt den Job unter 60 % fehlschlagen
 
 ```yaml title=".github/workflows/backend.yml (vereinfacht)"
@@ -129,7 +129,7 @@ jobs:
         run: ruff format --check .
 
       - name: Unit tests
-        run: pytest tests/unit/ -v --tb=short
+        run: task test:backend:unit -- --ignore=tests/unit/guards --ignore=tests/unit/api
 ```
 
 !!! tip "Lokale Prüfung vor dem Push"

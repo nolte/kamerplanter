@@ -139,11 +139,20 @@ tasks:
   # lands in the same commit that introduces it. `test:backend` above carries no
   # floor: it includes tests/integration/, whose skip count is a function of
   # whether a local ArangoDB is up (136 skips without one, measured the same day).
+  #
+  # The unit tier runs under xdist (`-n auto --dist loadfile`), as the guards lane
+  # does since #3395: serially it took 26-32 minutes on a runner (measured
+  # 2026-12-29), with no single slow test to repair. `loadfile` keeps a module on
+  # one worker, so a module-scoped fixture is still built once; the skip floor
+  # holds because the controller's reporter receives every worker's skips; and
+  # pytest-cov combines the workers' data into the one `.coverage` the next tier
+  # appends to. A later `-n` wins, so for a debugger or a single file:
+  #   task test:backend:unit -- -n 0 -k substrate
   test:backend:unit:
-    desc: Backend unit tests — the CI gate's exact invocation
+    desc: Backend unit tests, in parallel — the target the CI lane runs (it leaves out the two directories the guards lane runs)
     dir: src/backend
     cmds:
-      - uv run --locked --extra dev python -m pytest tests/unit/ -v --tb=short --max-skipped 1 {{.CLI_ARGS}}
+      - uv run --locked --extra dev python -m pytest tests/unit/ -v --tb=short --max-skipped 1 -n auto --dist loadfile {{.CLI_ARGS}}
 
   test:backend:contracts:
     desc: Backend contract tests (enum sync, i18n completeness) — the CI gate's exact invocation

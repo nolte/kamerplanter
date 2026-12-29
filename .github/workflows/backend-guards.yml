@@ -174,9 +174,9 @@ jobs:
   # whole-tree reads.
   #
   # BECAUSE THIS LANE IS UNFILTERED, OTHER LANES DELEGATE TO IT (#1596).
-  # `backend.yml`'s `lint-test` job runs the whole unit tier, which contains the
-  # same two directories (and, since #1741, the frontend-reading tests named in
-  # this job's invocation), and therefore reads the same files outside its own
+  # `backend.yml`'s `lint-test` job runs the rest of the unit tier — not the two
+  # directories, which run ONLY here, but still the frontend-reading tests named
+  # in this job's invocation (#1741) — and therefore reads files outside its own
   # `paths:` filter. Its manifest names them as `accepted_gaps` with
   # `covered_by: backend-guards.yml/guards`, and
   # `test_lane_filters_cover_measured_inputs.py` holds both halves of that
