@@ -1626,7 +1626,7 @@ class PlantingRunService:
             if self._phase_repo and previous_phase
             else []
         )
-        # An earlier request may have ended between writing the run and its history; then the entry is still missing.
+        # Before v2.15 a request could end between writing the run and its history; then the entry is still missing.
         stays = previous_phase == target_phase_key and any(e.phase_key == target_phase_key for e in open_entries)
         result = {
             "run_key": run_key,
@@ -1640,37 +1640,35 @@ class PlantingRunService:
         if stays and not moved:
             return {**result, "transitioned_at": (as_utc(previous_started_at) or now).isoformat()}
 
-        # The run first: when it was written since, its history must stay as it is.
+        opened = PhaseHistory(
+            plant_instance_key=run_key,  # reused field for run_key
+            phase_key=target_phase_key,
+            phase_name=target_phase_name,
+            entered_at=now,
+            transition_reason="manual",
+            run_transition=RunTransitionRecord(
+                transitioned_at=now,
+                closed_entries=[
+                    ClosedPhaseEntry(history_key=entry.key or "", transition_reason=entry.transition_reason)
+                    for entry in open_entries
+                ],
+                previous_phase_key=previous_phase,
+                previous_phase_started_at=previous_started_at,
+                plants=moved,
+            )
+            if recorded and (stays or previous_phase != target_phase_key)
+            else None,
+        )
         run.current_phase_key = target_phase_key
         run.current_phase_started_at = now
-        self._repo.enter_phase(run_key, run, revision=revision)
-        closed = [
-            ClosedPhaseEntry(history_key=entry.key or "", transition_reason=entry.transition_reason)
-            for entry in open_entries
-        ]
-        if open_entries:
-            self._close_open_histories(run_key, now, reason="manual")
-
-        # Create new phase history entry on the run
-        if self._phase_repo:
-            history = PhaseHistory(
-                plant_instance_key=run_key,  # reused field for run_key
-                phase_key=target_phase_key,
-                phase_name=target_phase_name,
-                entered_at=now,
-                transition_reason="manual",
-                run_transition=RunTransitionRecord(
-                    transitioned_at=now,
-                    closed_entries=closed,
-                    previous_phase_key=previous_phase,
-                    previous_phase_started_at=previous_started_at,
-                    plants=moved,
-                )
-                if recorded and (stays or previous_phase != target_phase_key)
-                else None,
-            )
-            self._phase_repo.create_phase_history(history)
-
+        # In one step: a concurrent request must not find the run on the phase without its entry and add another one.
+        self._repo.enter_phase(
+            run_key,
+            run,
+            revision=revision,
+            closed=[self._ended(entry, now, reason="manual") for entry in open_entries],
+            opened=opened if self._phase_repo else None,
+        )
         return result
 
     def _move_plants_with_run(
@@ -2324,16 +2322,20 @@ class PlantingRunService:
         for entry in self._phase_repo.get_phase_history(owner_key):
             if entry.exited_at is not None:
                 continue
-            entered_at = as_utc(entry.entered_at) or at
-            exited_at = max(at, entered_at)
-            latest = max(latest, exited_at)
-            changes = {
-                "exited_at": exited_at,
-                "actual_duration_days": (exited_at - entered_at).days,
-                "transition_reason": reason,
-            }
-            self._phase_repo.update_phase_history(entry.key or "", entry.model_copy(update=changes))
+            ended = self._ended(entry, at, reason=reason)
+            latest = max(latest, ended.exited_at or at)
+            self._phase_repo.update_phase_history(entry.key or "", ended)
         return latest
+
+    @staticmethod
+    def _ended(entry: PhaseHistory, at: datetime, *, reason: str) -> PhaseHistory:
+        """``entry`` closed at ``at``, or at its own beginning when that is later."""
+        entered_at = as_utc(entry.entered_at) or at
+        exited_at = max(at, entered_at)
+        days = (exited_at - entered_at).days
+        return entry.model_copy(
+            update={"exited_at": exited_at, "actual_duration_days": days, "transition_reason": reason}
+        )
 
     def get_runs_for_plant(self, plant_key: PlantID) -> list[PlantingRun]:
         return self._repo.get_runs_for_plant(plant_key)

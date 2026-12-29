@@ -37,6 +37,7 @@ from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
 from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
+from app.data_access.arango.transactions import TransactionCollection
 from app.domain.engines.run_phase_undo_engine import RunPhaseUndoEngine
 from app.domain.models.care_event import ANONYMIZED_MARKER, PERFORMED_BY_ANONYMISED
 from app.domain.models.membership import Membership
@@ -688,21 +689,29 @@ def test_repeating_the_transition_keeps_the_change_undoable(client: TestClient, 
 
 
 def test_a_repeated_request_completes_a_history_left_unfinished(client: TestClient, db: Any) -> None:
-    """The run was written, its history was not: the repeated request writes the entry and offers no undo."""
+    """A run an earlier version left on a phase without its entry: the repeated request writes it, without an undo."""
     run = Run(client, db, "undo-y")
     ripening = _phase(db, "ripening")
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(PlantingRunService, "_close_open_histories", _lost)
-        with pytest.raises(RuntimeError, match="write lost"):
-            run.advance()
-    assert db.collection("planting_runs").get(run.key)["current_phase_key"] == ripening
+    db.collection("planting_runs").update({"_key": run.key, "current_phase_key": ripening})
     run.advance()
     assert [e["phase_key"] for e in _entries(db, run.key) if e.get("exited_at") is None] == [ripening]
     run.refused("not_recorded")
 
 
-def _lost(*_args: Any, **_kwargs: Any) -> None:
-    raise RuntimeError("write lost")
+def test_a_failed_history_write_leaves_the_run_on_its_phase(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "undo-y2")
+    stored = db.collection("planting_runs").get(run.key)
+    entries = _entries(db, run.key)
+
+    def lost(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("write lost")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(TransactionCollection, "insert", lost)
+        with pytest.raises(RuntimeError, match="write lost"):
+            run.advance()
+    assert db.collection("planting_runs").get(run.key) == stored
+    assert _entries(db, run.key) == entries
 
 
 def _transition(run: Run, phase: str) -> Response:
@@ -735,6 +744,38 @@ def test_an_undo_during_a_transition_leaves_one_winner(client: TestClient, db: A
     assert db.collection("planting_runs").get(run.key)["current_phase_key"] == senescence
     for owner in (run.key, *run.plants):
         assert [e["phase_key"] for e in _entries(db, owner) if e.get("exited_at") is None] == [senescence]
+
+
+@pytest.mark.parametrize("moment", ["before-the-commit", "after-the-run"])
+def test_a_double_click_opens_one_history_entry(client: TestClient, db: Any, moment: str) -> None:
+    """The second request arrives while the first one writes the run and its history."""
+    run = Run(client, db, f"undo-double-{moment}")
+    second: list[Response] = []
+    owner, method = {
+        "before-the-commit": (TransactionCollection, "insert"),
+        "after-the-run": (ArangoPlantingRunRepository, "enter_phase"),
+    }[moment]
+    write = getattr(owner, method)
+
+    def interleaved(self: Any, *args: Any, **kwargs: Any) -> Any:
+        first = not second
+        if first and moment == "before-the-commit":
+            second.append(_transition(run, "ripening"))
+        written = write(self, *args, **kwargs)
+        if first and moment == "after-the-run":
+            # Marks the slot before the call, so that the second request does not interleave a third.
+            second.append(Response(0))
+            second[0] = _transition(run, "ripening")
+        return written
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(owner, method, interleaved)
+        response = _transition(run, "ripening")
+    assert (response.status_code, second[0].status_code) == (200, 409 if moment == "before-the-commit" else 200)
+    entered = [entry for entry in _entries(db, run.key) if entry["phase_key"] == _phase(db, "ripening")]
+    assert len(entered) == 1
+    assert entered[0].get("exited_at") is None and entered[0]["run_transition"]
+    assert run.undo().status_code == 200
 
 
 # ── Legacy histories ─────────────────────────────────────────────────────

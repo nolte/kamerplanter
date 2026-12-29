@@ -1,19 +1,20 @@
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, cast
 
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
-from arango.exceptions import DocumentRevisionError, DocumentUpdateError
 
-from app.common.exceptions import NotFoundError, WriteConflictError
+from app.common.exceptions import NotFoundError
 from app.common.types import LocationKey, PlantID, PlantingRunEntryKey, PlantingRunKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
-from app.data_access.arango.conflicts import conflict_error_for
 from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.nutrient_plan_repository import readable_plan_or_null
 from app.data_access.arango.query_builder import aql_field
+from app.data_access.arango.transactions import stream_transaction
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
+from app.domain.models.phase import PhaseHistory
 from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
 
 #: A run's stored plan, read under the run's own tenant (own or global) - the system-context schedule reads carry no
@@ -171,17 +172,32 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
             raise NotFoundError("PlantingRun", key)
         return str(doc["_rev"])
 
-    def enter_phase(self, key: PlantingRunKey, run: PlantingRun, *, revision: str) -> None:
+    def enter_phase(
+        self,
+        key: PlantingRunKey,
+        run: PlantingRun,
+        *,
+        revision: str,
+        closed: Sequence[PhaseHistory] = (),
+        opened: PhaseHistory | None = None,
+    ) -> None:
         stored = self._to_doc(run, exclude_none=False)
+        now = self._now()
         position = {name: stored[name] for name in ("current_phase_key", "current_phase_started_at")}
-        try:
-            self.collection.update(
-                {"_key": key, "_rev": revision, **position, "updated_at": self._now()}, check_rev=True
-            )
-        except DocumentRevisionError as error:
-            raise WriteConflictError(col.PLANTING_RUNS) from error
-        except DocumentUpdateError as error:
-            raise conflict_error_for(error, entity=col.PLANTING_RUNS) or error from error
+        written = [col.PLANTING_RUNS, col.PHASE_HISTORIES, col.PHASE_HISTORY_EDGE]
+        with stream_transaction(self._db, write=written, entity=col.PLANTING_RUNS) as txn:
+            row = {"_key": key, "_rev": revision, **position, "updated_at": now}
+            txn.collection(col.PLANTING_RUNS).update(row, check_rev=True)
+            histories = txn.collection(col.PHASE_HISTORIES)
+            for entry in closed:
+                ended = self._to_doc(entry, exclude_none=False)
+                end = {name: ended[name] for name in ("exited_at", "actual_duration_days", "transition_reason")}
+                histories.update({"_key": entry.key, **end, "updated_at": now})
+            if opened is not None:
+                begun = histories.insert(self._insert_payload(opened))
+                txn.collection(col.PHASE_HISTORY_EDGE).insert(
+                    {"_from": f"{col.PLANT_INSTANCES}/{key}", "_to": begun["_id"], "created_at": now}
+                )
 
     def delete(self, key: PlantingRunKey) -> bool:
         run_id = f"{col.PLANTING_RUNS}/{key}"
