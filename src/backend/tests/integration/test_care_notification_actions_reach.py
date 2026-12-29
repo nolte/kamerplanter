@@ -7,7 +7,9 @@ authentication is replaced (``get_current_tenant``). What a request leaves behin
 
 from __future__ import annotations
 
-from datetime import timedelta
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from threading import Barrier, local
 from typing import Any
 
 import pytest
@@ -22,10 +24,15 @@ from app.common import dependencies as deps
 from app.common.datetimes import today_utc
 from app.common.enums import AdminScope, TenantRole
 from app.common.error_handlers import app_error_handler
-from app.common.exceptions import KamerplanterError
+from app.common.exceptions import KamerplanterError, WriteConflictError
 from app.data_access.arango import collections as col
+from app.data_access.arango.notification_repository import ArangoNotificationRepository
 from app.domain.models.tenant_context import TenantContext
 from app.domain.models.user import User
+from app.domain.services.care_reminder_service import CareReminderService
+from app.domain.services.notification_service import CONFIRM_REPLAY_WINDOW
+from app.migrations.versions.v0117_care_task_reminder_type import migration
+from app.tasks.care_tasks import type_untyped_care_tasks
 from app.tasks.notification_tasks import _dispatch_due_care
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 
@@ -127,8 +134,31 @@ def _dispatch(db: Any) -> list[dict[str, Any]]:
     return sorted(db.collection(col.NOTIFICATIONS).all(), key=lambda row: row["data"]["task_key"])
 
 
-def _act(client: TestClient, key: str, action_id: str) -> Any:
-    return client.post(f"{BASE}/notifications/{key}/act", params={"action_id": action_id})
+def _act(client: TestClient, key: str, action_id: str, task_key: str | None = None) -> Any:
+    params = {"action_id": action_id} | ({"task_key": task_key} if task_key else {})
+    return client.post(f"{BASE}/notifications/{key}/act", params=params)
+
+
+def _plant_row(key: str = "n1", *, task_key: str | None = "k1", **fields: Any) -> dict[str, Any]:
+    """The plant's own row, on which confirming a watering announces the next one (#769)."""
+    return {
+        "_key": key,
+        "tenant_key": T,
+        "user_key": USER,
+        "notification_type": "care.watering",
+        "title": "Basil",
+        "body": "due",
+        "group_key": "care.watering:p1",
+        "status": "delivered",
+        "data": {"plant_key": "p1", "reminder_type": "watering", "task_key": task_key},
+        "actions": [{"action_id": "confirm", "title": "Done"}],
+        **fields,
+    }
+
+
+def _stamps(db: Any, key: str) -> tuple[Any, Any, Any]:
+    stored = db.collection(col.NOTIFICATIONS).get(key)
+    return stored.get("read_at"), stored.get("acted_at"), stored.get("acted_action_id")
 
 
 def _logs(db: Any) -> int:
@@ -217,22 +247,7 @@ class TestTheActionIsStored:
 def test_the_next_watering_announced_on_the_same_row_stays_open(db, client) -> None:  # noqa: ANN001
     """Confirming the plant's own row schedules the next watering onto it: that one was not acted on (#769)."""
     db.collection(col.TASKS).insert(_care_task("k1", "p1", "Basil — watering", reminder_type="watering"))
-    db.collection(col.NOTIFICATIONS).insert(
-        {
-            "_key": "n1",
-            "tenant_key": T,
-            "user_key": USER,
-            "notification_type": "care.watering",
-            "title": "Basil",
-            "body": "due",
-            "group_key": "care.watering:p1",
-            "status": "delivered",
-            "acted_at": "2026-01-01T00:00:00+00:00",
-            "acted_action_id": "dismiss",
-            "data": {"plant_key": "p1", "reminder_type": "watering", "task_key": "k1"},
-            "actions": [{"action_id": "confirm", "title": "Done"}],
-        }
-    )
+    db.collection(col.NOTIFICATIONS).insert(_plant_row(acted_at="2026-01-01T00:00:00+00:00", acted_action_id="dismiss"))
 
     response = _act(client, "n1", "confirm")
 
@@ -241,6 +256,176 @@ def test_the_next_watering_announced_on_the_same_row_stays_open(db, client) -> N
     stored = db.collection(col.NOTIFICATIONS).get("n1")
     assert stored["data"]["task_key"] != "k1", "the next watering is announced on the row"
     assert (stored.get("read_at"), stored.get("acted_at"), stored.get("acted_action_id")) == (None, None, None)
+
+
+def _watered(db: Any) -> tuple[int, int]:
+    """Confirmations and watering logs — the two records a doubled confirmation doubles."""
+    return _logs(db), db.collection(col.WATERING_LOGS).count()
+
+
+class TestARepeatedConfirmation:
+    """A client that got no answer sends the same request again; the care was done once (#3397)."""
+
+    @pytest.fixture
+    def task(self, db) -> None:  # noqa: ANN001
+        db.collection(col.TASKS).insert(_care_task("k1", "p1", "Basil — watering", reminder_type="watering"))
+
+    @pytest.fixture
+    def plant_row(self, db, task) -> str:  # noqa: ANN001
+        db.collection(col.NOTIFICATIONS).insert(_plant_row())
+        return "n1"
+
+    @pytest.fixture
+    def daily_row(self, db, task) -> str:  # noqa: ANN001
+        return next(row["_key"] for row in _dispatch(db) if row["group_key"].startswith("care:"))
+
+    @pytest.mark.parametrize("task_key", ["k1", None], ids=["naming the task", "old client"])
+    def test_on_the_plants_row_it_leaves_the_next_watering_open(self, db, client, plant_row, task_key) -> None:  # noqa: ANN001
+        first = _act(client, plant_row, "confirm", task_key)
+        again = _act(client, plant_row, "confirm", task_key)
+
+        assert (first.status_code, again.status_code) == (200, 200), again.text
+        assert _watered(db) == (1, 1)
+        assert again.json()["data"]["task_key"] != "k1", "control: the row announces the next watering"
+        assert _stamps(db, plant_row) == (None, None, None)
+        follow_up = db.collection(col.TASKS).get(again.json()["data"]["task_key"])
+        assert follow_up["status"] == "pending"
+
+    def test_snoozes_after_the_confirmation_do_not_hide_it_from_an_old_client(self, db, client, plant_row) -> None:  # noqa: ANN001
+        _act(client, plant_row, "confirm")
+        (confirmed,) = db.collection(col.CARE_CONFIRMATIONS).all()
+        snooze = {key: value for key, value in confirmed.items() if not key.startswith("_")}
+        snooze |= {"action": "snoozed", "confirmed_at": datetime.now(UTC).isoformat()}
+        db.collection(col.CARE_CONFIRMATIONS).insert_many([dict(snooze) for _ in range(20)])
+
+        _act(client, plant_row, "confirm")
+
+        assert db.collection(col.WATERING_LOGS).count() == 1
+
+    @pytest.mark.parametrize("task_key", ["k1", None], ids=["naming the task", "old client"])
+    def test_on_the_daily_row_it_records_nothing_more(self, db, client, daily_row, task_key) -> None:  # noqa: ANN001
+        for _ in range(2):
+            assert _act(client, daily_row, "confirm", task_key).json()["acted_action_id"] == "confirm"
+
+        assert _watered(db) == (1, 1)
+
+    def test_naming_the_task_holds_however_late_the_repetition_comes(self, db, client, plant_row) -> None:  # noqa: ANN001
+        _act(client, plant_row, "confirm", "k1")
+        self._age_the_confirmation(db)
+
+        assert _act(client, plant_row, "confirm", "k1").status_code == 200
+        assert _act(client, plant_row, "dismiss", "k1").status_code == 200
+
+        assert _watered(db) == (1, 1)
+        assert _stamps(db, plant_row) == (None, None, None)
+
+    def test_without_the_task_the_next_watering_is_confirmed_once_the_window_is_over(
+        self,
+        db,  # noqa: ANN001
+        client,  # noqa: ANN001
+        plant_row,  # noqa: ANN001
+    ) -> None:
+        """The documented limit: an old client's late repetition is indistinguishable from the next confirmation."""
+        _act(client, plant_row, "confirm")
+        self._age_the_confirmation(db)
+
+        assert _act(client, plant_row, "confirm").status_code == 200
+
+        assert _watered(db) == (2, 2)
+
+    @staticmethod
+    def _age_the_confirmation(db: Any) -> None:
+        (stored,) = db.collection(col.CARE_CONFIRMATIONS).all()
+        earlier = datetime.now(UTC) - CONFIRM_REPLAY_WINDOW - timedelta(seconds=1)
+        db.collection(col.CARE_CONFIRMATIONS).update({"_key": stored["_key"], "confirmed_at": earlier.isoformat()})
+
+    @pytest.mark.parametrize("task_key", ["k1", None], ids=["naming the task", "old clients"])
+    @pytest.mark.parametrize("rows", ["plant", "daily", "both"])
+    def test_two_calls_at_once_record_the_care_once(self, db, client, daily_row, monkeypatch, rows, task_key) -> None:  # noqa: ANN001
+        """Both have read the open row before either claims it — the interleaving a read-then-write loses."""
+        db.collection(col.NOTIFICATIONS).insert(_plant_row())
+        targets = {"plant": ("n1", "n1"), "daily": (daily_row, daily_row), "both": ("n1", daily_row)}[rows]
+        both_have_read = Barrier(2, timeout=20)
+        claim = ArangoNotificationRepository.claim_care_confirmation
+        waited = local()
+
+        def claim_together(self: Any, *args: Any) -> Any:
+            if not getattr(waited, "done", False):  # a retried claim does not wait again
+                waited.done = True
+                both_have_read.wait()
+            return claim(self, *args)
+
+        monkeypatch.setattr(ArangoNotificationRepository, "claim_care_confirmation", claim_together)
+
+        with ThreadPoolExecutor(2) as pool:
+            answers = list(pool.map(lambda key: _act(client, key, "confirm", task_key), targets))
+
+        assert [answer.status_code for answer in answers] == [200, 200], [answer.text for answer in answers]
+        assert _watered(db) == (1, 1)
+
+    def test_a_confirmation_that_fails_can_be_repeated(self, db, client, plant_row, monkeypatch) -> None:  # noqa: ANN001
+        def refuse(*_args: Any, **_kwargs: Any) -> None:
+            raise WriteConflictError("care_confirmations")
+
+        with monkeypatch.context() as patched:
+            patched.setattr(CareReminderService, "confirm_reminder", refuse)
+            assert _act(client, plant_row, "confirm", "k1").status_code == 409
+        assert _stamps(db, plant_row) == (None, None, None)
+
+        assert _act(client, plant_row, "confirm", "k1").status_code == 200
+        assert _watered(db) == (1, 1)
+
+    def test_an_old_row_that_names_no_task_is_closed_without_a_second_record(self, db, client, plant_row) -> None:  # noqa: ANN001
+        db.collection(col.NOTIFICATIONS).insert(_plant_row("old", task_key=None, group_key="care:u1:watering"))
+        _act(client, plant_row, "confirm", "k1")
+
+        assert _act(client, "old", "confirm").json()["acted_action_id"] == "confirm"
+
+        assert _watered(db) == (1, 1)
+
+
+@pytest.mark.parametrize("reminder_type", [None, "", "mulching"])
+def test_a_reminder_without_a_known_type_cannot_be_confirmed(db, client, reminder_type) -> None:  # noqa: ANN001
+    """It was stamped as confirmed although nothing was recorded."""
+    row = _plant_row(notification_type="care.reminder", actions=[])
+    row["data"]["reminder_type"] = reminder_type
+    db.collection(col.NOTIFICATIONS).insert(row)
+
+    assert _act(client, "n1", "confirm").status_code == 422
+    assert _stamps(db, "n1") == (None, None, None)
+    assert _act(client, "n1", "dismiss").json()["acted_action_id"] == "dismiss"
+
+
+def test_an_overlong_action_id_is_refused(db, client) -> None:  # noqa: ANN001
+    db.collection(col.NOTIFICATIONS).insert(_plant_row())
+
+    assert _act(client, "n1", "x" * 65).status_code == 422
+
+
+class TestATaskAnOlderVersionWroteAfterTheMigration:
+    """It names its type only in its name, and no reader parses that (#3398)."""
+
+    @pytest.fixture(autouse=True)
+    def migrated(self, db) -> None:  # noqa: ANN001
+        assert migration.up(db).changed == 0
+        db.collection(col.TASKS).insert(_care_task("late", "p1", "Basil — watering"))
+
+    def test_the_next_sweep_types_it_and_the_morning_dispatch_offers_the_action(self, db) -> None:  # noqa: ANN001
+        db.collection(col.TASKS).insert(_care_task("renamed", "p2", "Water the big one"))
+
+        assert type_untyped_care_tasks() == {"typed": 1, "unreadable": 1}
+
+        assert db.collection(col.TASKS).get("late")["reminder_type"] == "watering"
+        rows = {row["data"]["task_key"]: row for row in _dispatch(db)}
+        assert [action["action_id"] for action in rows["late"]["actions"]] == ["confirm"]
+        assert rows["renamed"]["actions"] == []
+        assert type_untyped_care_tasks() == {"typed": 0, "unreadable": 1}
+
+    def test_completing_it_before_the_sweep_records_the_care_all_the_same(self, db, client) -> None:  # noqa: ANN001
+        assert client.post(f"{BASE}/tasks/late/complete", json={}).status_code == 200
+
+        assert _logs(db) == 1
+        assert db.collection(col.TASKS).get("late")["reminder_type"] == "watering"
 
 
 class TestTheTaskApi:

@@ -63,6 +63,26 @@ class INotificationRepository(ABC):
     def mark_acted(self, key: str, acted_at: datetime, action_id: str | None = None) -> Notification | None: ...
 
     @abstractmethod
+    def claim_care_confirmation(
+        self, notification: Notification, action_id: str, claimed_at: datetime
+    ) -> tuple[Notification, bool] | None:
+        """Stamp *notification* confirmed in ONE conditional write and say whether this call may record the care.
+
+        Returns ``(row, True)`` for the one call that may record it, ``(row, False)`` when another row of the same
+        recipient already confirmed the task, and ``None`` when the row is confirmed already or announces another
+        task than *notification* did when it was read.
+
+        Raises:
+            WriteConflictError: a concurrent claim held one of the rows; claim again.
+        """
+        ...
+
+    @abstractmethod
+    def release_care_confirmation(self, notification: Notification, claimed_at: datetime) -> None:
+        """Put the stamps of *notification*, as read before the claim, back — only while the claim still stands."""
+        ...
+
+    @abstractmethod
     def claim_escalation_level(
         self, key: str, *, tenant_key: str, escalation_level: int, due_date: str
     ) -> Notification | None:

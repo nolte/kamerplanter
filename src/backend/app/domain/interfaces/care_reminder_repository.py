@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from datetime import datetime
 
 from app.common.enums import ReminderType
 from app.common.types import CareProfileKey
@@ -96,6 +97,11 @@ class ICareReminderRepository(ABC):
         plant_key: str,
         reminder_type: ReminderType,
     ) -> CareConfirmation | None: ...
+
+    @abstractmethod
+    def was_confirmed_since(self, plant_key: str, reminder_type: ReminderType, since: datetime) -> bool:
+        """Whether a CONFIRMED confirmation (not a snooze or skip) of this reminder exists from *since* on."""
+        ...
 
     @abstractmethod
     def get_linked_profile(self, plant_key: str) -> CareProfile | None: ...

@@ -147,7 +147,7 @@ def _due_care_entries(
 
         # The type is the task's field (#3398); the name is a label, shown without the type the builder appends.
         reminder_type = task_doc.get("reminder_type")
-        task_name = task_doc.get("name", "")
+        task_name: str = task_doc.get("name", "")
         plant_name = task_name.removesuffix(f" — {reminder_type}") if reminder_type else task_name
 
         tenant_tasks.append(

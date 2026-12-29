@@ -1324,16 +1324,27 @@ class CareReminderService:
         Returns:
             The confirmation, or ``None`` when the announced task was completed before.
         """
-        if announced_task_key and self._task_repo is not None:
-            announced = self._task_repo.get_task_by_key(announced_task_key)
-            if (
-                announced is not None
-                and announced.tenant_key == tenant_key
-                and announced.entity_key == plant_key
-                and announced.status == TaskStatus.COMPLETED.value
-            ):
-                return None
+        if self.is_completed_reminder(announced_task_key, plant_key, tenant_key=tenant_key):
+            return None
         return self.confirm_reminder(plant_key, reminder_type, tenant_key=tenant_key, user_key=user_key)
+
+    def is_completed_reminder(self, task_key: str | None, plant_key: str, *, tenant_key: str) -> bool:
+        """Whether *task_key* names a completed task of this plant and tenant."""
+        if not task_key or self._task_repo is None:
+            return False
+        task = self._task_repo.get_task_by_key(task_key)
+        return (
+            task is not None
+            and task.tenant_key == tenant_key
+            and task.entity_key == plant_key
+            and task.status == TaskStatus.COMPLETED.value
+        )
+
+    def confirmed_since(self, plant_key: str, reminder_type: ReminderType, since: datetime, *, tenant_key: str) -> bool:
+        """Whether this reminder of the tenant's plant was confirmed at or after *since*, on any path."""
+        if self._owned_plant(plant_key, tenant_key) is None:
+            return False
+        return self._repo.was_confirmed_since(plant_key, reminder_type, since)
 
     def _resolve_care_task_context(
         self,

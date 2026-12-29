@@ -231,10 +231,19 @@ export default function NotificationDrawer({
       onCountChange(Math.max(0, unreadCountBeforeAction - 1));
     }
     try {
-      const updated = await markActed(notification.key, actionId);
+      const taskKey = notification.data.task_key;
+      const updated = await markActed(
+        notification.key,
+        actionId,
+        typeof taskKey === 'string' && taskKey ? taskKey : undefined,
+      );
       setNotifications((prev) =>
         prev.map((n) => (n.key === notification.key ? updated : n)),
       );
+      // Confirming a watering can put the plant's next reminder on this very notification, unread.
+      if (wasUnread && !updated.read_at) {
+        onCountChange(unreadCountBeforeAction);
+      }
     } catch {
       // Roll back the optimistic update — including the unread badge, which
       // was decremented above — and surface the failure so the user knows the

@@ -152,6 +152,7 @@ class TestMarkActed:
             tenant_key="tenant_1",
             status=NotificationStatus.DELIVERED,
         )
+        notif.data = {"plant_key": "p1", "reminder_type": "watering"}
         mock_notification_repo.get.return_value = notif
         mock_notification_repo.mark_acted.return_value = notif
 

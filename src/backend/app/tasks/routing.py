@@ -126,6 +126,7 @@ DEFAULT_TASKS: Final = frozenset(
         "app.tasks.auth_tasks.rotate_oidc_discovery",
         "app.tasks.auth_tasks.send_duplicate_registration_notice",
         "app.tasks.care_tasks.generate_due_care_reminders",
+        "app.tasks.care_tasks.type_untyped_care_tasks",
         "app.tasks.climate_tasks.fetch_climate_normals",
         "app.tasks.hardiness_tasks.refresh_site_hardiness_zones",
         "app.tasks.irrigation_tasks.compute_irrigation_demand",

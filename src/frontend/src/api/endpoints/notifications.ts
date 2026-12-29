@@ -50,11 +50,13 @@ export async function markRead(
 export async function markActed(
   notificationKey: string,
   actionId: string,
+  /** The `data.task_key` of the notification shown: a repeated request then never acts on the next reminder. */
+  taskKey?: string,
 ): Promise<NotificationResponse> {
   const { data } = await client.post<NotificationResponse>(
     `${BASE}/${notificationKey}/act`,
     null,
-    { params: { action_id: actionId } },
+    { params: { action_id: actionId, task_key: taskKey } },
   );
   return data;
 }

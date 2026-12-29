@@ -1744,6 +1744,7 @@ class TaskService:
         if event is None and details.performed_at is not None:
             check_performed_instant(performed_at)  # V-11 holds the instant of a completion outside the care log too
 
+        task.settle_reminder_type()  # what the completion records depends on it (#3398)
         task.status = TaskStatus.COMPLETED
         task.completed_at = performed_at
         if completion_notes:
@@ -1769,6 +1770,7 @@ class TaskService:
                 "photo_refs",
                 "completion_client_event_id",
                 "completion_client_event_digest",
+                "reminder_type",
             },
             exclude_none=True,
         )
@@ -2186,6 +2188,7 @@ class TaskService:
         task = self.get_task(key, tenant_key=tenant_key)
         if task.status not in ("pending", "in_progress"):
             raise ValidationError(f"Cannot skip task in status '{task.status}'.")
+        task.settle_reminder_type()
         task.status = "skipped"
         task.completed_at = datetime.now(UTC)
         updated = self._repo.update_task(key, task)

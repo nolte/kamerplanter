@@ -22,6 +22,8 @@ no row can collide with another.
 scan and write is skipped and counted (``skipped_changed_since_scan``).
 
 **Idempotent (M-3).** A second run scans only the unreadable rows and writes nothing.
+An hourly beat (``care_tasks.type_untyped_care_tasks``) relies on it: it runs this step again for the rows a replica of
+the previous version wrote after the migration.
 **Dry run (M-5).** The same counts, nothing written.
 **Not reversible (M-6).** The code before this version ignores the field; removing it would only lose the type of
 tasks renamed since.

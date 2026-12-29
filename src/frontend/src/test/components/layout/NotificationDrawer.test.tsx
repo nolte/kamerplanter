@@ -19,6 +19,7 @@ interface NotifOverrides {
   read_at?: string | null;
   acted_at?: string | null;
   action_url?: string;
+  task_key?: string;
   created_at?: string | null;
   actions?: { action_id: string; title: string; uri?: string | null }[];
   notification_type?: string;
@@ -33,7 +34,10 @@ function makeNotif(o: NotifOverrides) {
     title: o.title ?? `Titel ${o.key}`,
     body: o.body ?? `Body ${o.key}`,
     urgency: o.urgency ?? 'normal',
-    data: o.action_url ? { action_url: o.action_url } : {},
+    data: {
+      ...(o.action_url ? { action_url: o.action_url } : {}),
+      ...(o.task_key ? { task_key: o.task_key } : {}),
+    },
     actions: o.actions ?? [],
     image_url: null,
     group_key: null,
@@ -385,6 +389,51 @@ describe('NotificationDrawer', () => {
       expect(screen.queryByTestId('notification-action-done-care1')).toBeNull(),
     );
     await waitFor(() => expect(onCountChange).toHaveBeenLastCalledWith(0));
+  });
+
+  it.each([
+    ['names the task it shows', 'task-1', 'task-1'],
+    ['names no task when the notification has none', undefined, null],
+  ])('the Done request %s (#3397)', async (_label, taskKey, sent) => {
+    const row = makeNotif({
+      key: 'care1',
+      notification_type: 'care.watering',
+      task_key: taskKey,
+      actions: [{ action_id: 'confirm', title: 'Done' }],
+    });
+    useList([row]);
+    const requests: URLSearchParams[] = [];
+    server.use(
+      http.post(`${BASE}/:key/act`, ({ request }) => {
+        requests.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ ...row, read_at: 'now', acted_at: 'now' });
+      }),
+    );
+    renderDrawer(<NotificationDrawer open onClose={noop} onCountChange={noop} />);
+
+    await userEvent.setup().click(await screen.findByTestId('notification-action-done-care1'));
+
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].get('action_id')).toBe('confirm');
+    expect(requests[0].get('task_key')).toBe(sent);
+  });
+
+  it('counts the next reminder that takes over the confirmed notification as unread (#769)', async () => {
+    const row = makeNotif({
+      key: 'care1',
+      notification_type: 'care.watering',
+      task_key: 'task-1',
+      actions: [{ action_id: 'confirm', title: 'Done' }],
+    });
+    useList([row]);
+    server.use(http.post(`${BASE}/:key/act`, () => HttpResponse.json({ ...row, data: { task_key: 'task-2' } })));
+    const onCountChange = vi.fn();
+    renderDrawer(<NotificationDrawer open onClose={noop} onCountChange={onCountChange} />);
+
+    await userEvent.setup().click(await screen.findByTestId('notification-action-done-care1'));
+
+    await waitFor(() => expect(onCountChange).toHaveBeenLastCalledWith(1));
+    expect(await screen.findByTestId('notification-action-done-care1')).toBeInTheDocument();
   });
 
   it('does not trigger card navigation when Done is clicked (Issue #439 regression)', async () => {

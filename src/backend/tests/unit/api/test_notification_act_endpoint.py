@@ -7,6 +7,8 @@ asserted without spinning up the full ASGI/auth stack.
 
 from __future__ import annotations
 
+from unittest.mock import MagicMock
+
 import pytest
 
 from app.api.v1.notifications.tenant_router import mark_acted
@@ -14,6 +16,8 @@ from app.common.enums import ReminderType, TenantRole
 from app.common.exceptions import NotFoundError, ValidationError
 from app.domain.models.notification import Notification, NotificationAction, NotificationStatus
 from app.domain.models.tenant_context import TenantContext
+from app.domain.services.notification_service import NotificationService
+from tests.unit.domain.services.notification_fakes import FakeNotificationRepo
 
 
 def _ctx() -> TenantContext:
@@ -25,27 +29,24 @@ def _ctx() -> TenantContext:
     )
 
 
-class _ServiceStub:
-    def __init__(self, notif: Notification | None) -> None:
-        self._notif = notif
-        self.mark_read_calls: list[tuple] = []
-        self.mark_acted_calls: list[tuple] = []
+def _service(notif: Notification | None) -> NotificationService:
+    """The real service over a stateful repository double holding *notif* as ``n1``."""
+    repo = FakeNotificationRepo()
+    if notif is not None:
+        repo.create(notif)
+    return NotificationService(MagicMock(), repo, MagicMock())  # type: ignore[arg-type]
 
-    def get_notification(self, key, tenant_key, user_key=None):
-        return self._notif
 
-    def mark_read(self, key, tenant_key, user_key=None):
-        self.mark_read_calls.append((key, tenant_key, user_key))
-        return self._notif
-
-    def mark_acted(self, key, tenant_key, action_id, user_key=None):
-        self.mark_acted_calls.append((key, tenant_key, action_id, user_key))
-        if self._notif is not None:
-            self._notif.acted_action_id = action_id
-        return self._notif
+def _row(service: NotificationService) -> Notification:
+    row = service.get_notification("n1", "t1")
+    assert row is not None
+    return row
 
 
 class _CareStub:
+    def confirmed_since(self, plant_key, reminder_type, since, *, tenant_key):
+        return False
+
     def __init__(self) -> None:
         self.confirm_calls: list[dict] = []
 
@@ -79,10 +80,10 @@ def _care_notification() -> Notification:
 
 def test_act_on_care_notification_confirms_source():
     notif = _care_notification()
-    service = _ServiceStub(notif)
+    service = _service(notif)
     care = _CareStub()
 
-    mark_acted("n1", action_id="confirm", ctx=_ctx(), service=service, care_service=care)
+    mark_acted("n1", task_key=None, action_id="confirm", ctx=_ctx(), service=service, care_service=care)
 
     # §4.2 — the source reminder is confirmed for the plant + type in the data.
     assert len(care.confirm_calls) == 1
@@ -92,8 +93,8 @@ def test_act_on_care_notification_confirms_source():
     assert call["tenant_key"] == "t1"
     assert call["user_key"] == "user-a"
     # ... and the notification is stamped read + acted.
-    assert service.mark_read_calls
-    assert service.mark_acted_calls
+    assert _row(service).read_at is not None
+    assert _row(service).acted_at is not None
 
 
 def test_act_on_non_care_notification_does_not_confirm():
@@ -101,25 +102,25 @@ def test_act_on_non_care_notification_does_not_confirm():
     notif.notification_type = "task.due"
     notif.data = {"task_key": "task1"}
     notif.actions = [NotificationAction(action_id="confirm", title="Done")]
-    service = _ServiceStub(notif)
+    service = _service(notif)
     care = _CareStub()
 
-    mark_acted("n1", action_id="confirm", ctx=_ctx(), service=service, care_service=care)
+    mark_acted("n1", task_key=None, action_id="confirm", ctx=_ctx(), service=service, care_service=care)
 
     assert care.confirm_calls == []  # no care source to confirm
-    assert service.mark_acted_calls  # but still acted
+    assert _row(service).acted_at is not None  # but still acted
 
 
 def test_act_ignores_non_confirm_action():
     notif = _care_notification()
     notif.actions = [NotificationAction(action_id="snooze", title="Later")]
-    service = _ServiceStub(notif)
+    service = _service(notif)
     care = _CareStub()
 
-    mark_acted("n1", action_id="snooze", ctx=_ctx(), service=service, care_service=care)
+    mark_acted("n1", task_key=None, action_id="snooze", ctx=_ctx(), service=service, care_service=care)
 
     assert care.confirm_calls == []
-    assert service.mark_acted_calls
+    assert _row(service).acted_at is not None
 
 
 @pytest.mark.parametrize(
@@ -131,38 +132,43 @@ def test_an_action_the_notification_does_not_offer_is_refused_and_stamps_nothing
     """Any text used to stamp the row as acted and was then dropped (#3397)."""
     notif = _care_notification()
     notif.notification_type = notification_type
-    service = _ServiceStub(notif)
+    service = _service(notif)
     care = _CareStub()
 
     with pytest.raises(ValidationError):
-        mark_acted("n1", action_id=action_id, ctx=_ctx(), service=service, care_service=care)
+        mark_acted("n1", task_key=None, action_id=action_id, ctx=_ctx(), service=service, care_service=care)
 
-    assert (care.confirm_calls, service.mark_read_calls, service.mark_acted_calls) == ([], [], [])
+    assert (care.confirm_calls, _row(service).read_at, _row(service).acted_at) == ([], None, None)
 
 
 @pytest.mark.parametrize("action_id", ["confirm", "confirm_watering", "done", "dismiss"])
 def test_a_care_row_without_buttons_takes_the_ids_clients_send(action_id):
     """Rows from before the batch offered its action, and escalations, are still acted on by Home Assistant."""
-    service = _ServiceStub(_care_notification())
+    service = _service(_care_notification())
 
-    mark_acted("n1", action_id=action_id, ctx=_ctx(), service=service, care_service=_CareStub())
+    mark_acted("n1", task_key=None, action_id=action_id, ctx=_ctx(), service=service, care_service=_CareStub())
 
-    assert service.mark_acted_calls
+    assert _row(service).acted_action_id == action_id
 
 
 def test_act_missing_notification_raises_not_found():
-    service = _ServiceStub(None)
+    service = _service(None)
     care = _CareStub()
 
     with pytest.raises(NotFoundError):
-        mark_acted("missing", action_id="confirm", ctx=_ctx(), service=service, care_service=care)
+        mark_acted("missing", task_key=None, action_id="confirm", ctx=_ctx(), service=service, care_service=care)
     assert care.confirm_calls == []
 
 
 def test_the_response_names_the_action_that_was_taken():
     """A dismissed row and a confirmed one were indistinguishable afterwards (#3397)."""
     response = mark_acted(
-        "n1", action_id="dismiss", ctx=_ctx(), service=_ServiceStub(_care_notification()), care_service=_CareStub()
+        "n1",
+        task_key=None,
+        action_id="dismiss",
+        ctx=_ctx(),
+        service=_service(_care_notification()),
+        care_service=_CareStub(),
     )
 
     assert response.acted_action_id == "dismiss"

@@ -4,6 +4,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.common.enums import ReminderType
+
 
 class NotificationUrgency(StrEnum):
     LOW = "low"
@@ -71,10 +73,23 @@ class Notification(BaseModel):
 
         The actions it offers, :data:`DISMISS_ACTION`, and on a care reminder every confirming id: rows sent before
         the daily batch offered its action, and the overdue escalations, carry none and are confirmable all the same.
+        A care reminder that names no plant or no known type has nothing to confirm, so it accepts none of those ids.
         """
-        if action_id == DISMISS_ACTION or any(action.action_id == action_id for action in self.actions):
-            return True
+        if self.is_care_confirmation(action_id):
+            return self.confirmable_reminder() is not None
+        return action_id == DISMISS_ACTION or any(action.action_id == action_id for action in self.actions)
+
+    def is_care_confirmation(self, action_id: str) -> bool:
+        """Whether *action_id* asks to confirm the care reminder this notification announces."""
         return self.notification_type.startswith(CARE_TYPE_PREFIX) and action_id in CARE_CONFIRM_ACTIONS
+
+    def confirmable_reminder(self) -> tuple[str, ReminderType] | None:
+        """The plant and reminder type a confirmation would record, or ``None`` when the row names no such pair."""
+        plant_key = self.data.get("plant_key")
+        raw_type = self.data.get("reminder_type")
+        if not plant_key or raw_type not in {member.value for member in ReminderType}:
+            return None
+        return str(plant_key), ReminderType(raw_type)
 
     @field_validator("escalation_level", mode="before")
     @classmethod
