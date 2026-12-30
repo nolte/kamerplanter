@@ -35,7 +35,7 @@ Noch ohne Issue: ZG-001-K4 (Durchgänge vergleichen), ZG-001-N5 (Messwerte), ZG-
 
 ## 3. Rote Punkte
 
-**ZG-001-N2, falscher Mischwert ohne Warnung.** Das Mischprotokoll listet Dünger in Auswahlreihenfolge. Ein isolierter Lauf mit Sulfat vor CalMag ergab „gültig" ohne Warnung. Ohne Rezept bekommt jeder Dünger den gleichen EC-Anteil. Der Plan-Rechner nutzt die Priorität. Beleg: `BE/api/v1/nutrient_calculations/router.py:71`, `BE/domain/engines/ec_budget_engine.py`
+**ZG-001-N2, falscher Mischwert ohne Warnung.** Das Mischprotokoll listet Dünger in Auswahlreihenfolge. Ein isolierter Lauf mit Sulfat vor CalMag ergab „gültig" ohne Hinweis auf die Reihenfolge. Ohne Rezept teilen sich die Basisdünger das EC-Budget zu gleichen Teilen; Zusätze bekommen keine Dosis, sondern die Warnung „not dosed". Der Plan-Rechner nutzt die Priorität. Beleg: `BE/api/v1/nutrient_calculations/router.py:71`, `BE/domain/engines/ec_budget_engine.py`
 
 **ZG-001-N5, Messwerte gehen verloren.** Zeitreihen werden ab Werk nicht gespeichert (`timescaledb_enabled=False`). Mit TimescaleDB bleiben Rohwerte 90 Tage, Stundenmittel 2 Jahre, Tagesmittel 5 Jahre. *Ermessen:* Reichen Mittelwerte und ist TimescaleDB aktiv, wäre Gelb vertretbar. Beleg: `BE/config/settings.py`, `BE/tasks/sensor_ingestion_tasks.py`
 
@@ -43,7 +43,7 @@ Noch ohne Issue: ZG-001-K4 (Durchgänge vergleichen), ZG-001-N5 (Messwerte), ZG-
 
 **ZG-001-K5, Abstammung der Klone.** Die Ansicht existiert, bleibt für selbst erfasste Stecklinge aber leer. Die Kante `descended_from` entsteht nur bei automatischen Folgepflanzen. Beleg: `BE/domain/services/propagation_service.py:194`, `BE/domain/services/plant_instance_service.py:859`, `:895`
 
-**ZG-002-N1, Empfehlung passt nicht zum Ort.** Bei festen Aussaatmonaten gelten weder Eisheiligen-Regel noch Frostabstand. Das betrifft 15 frostempfindliche Arten in den Seeds. Bei 13 davon verschiebt nur die Voranzucht den Beginn auf den Frosttermin, bei Sojabohne und Sorghum wirkt er gar nicht. Ohne hinterlegtes Frostdatum rechnet der Kalender mit dem 1. Mai, und kein Formular bietet das Datum an. Beleg: `BE/domain/engines/sowing_calendar_engine.py`, `BE/domain/services/calendar_service.py`
+**ZG-002-N1, Empfehlung passt nicht zum Ort.** Bei festen Aussaatmonaten gelten weder Eisheiligen-Regel noch Frostabstand. Das betrifft 15 frostempfindliche Arten in den Seeds, die Kartoffel mitgezählt (ihre Seeds widersprechen sich: `moderate` und `sensitive`). Bei 13 davon verschiebt nur die Voranzucht den Beginn auf den Frosttermin, bei Sojabohne und Sorghum wirkt er gar nicht. Ohne hinterlegtes Frostdatum rechnet der Kalender mit dem 1. Mai, und kein Formular bietet das Datum an. Beleg: `BE/domain/engines/sowing_calendar_engine.py`, `BE/domain/services/calendar_service.py`
 
 **ZG-002-N2, Regel sperrt statt zu beraten.** „Pflanze setzen" weist bei Fruchtfolge oder schlechtem Nachbarn ab. Der Beet-Pflanzdialog lässt dagegen mit Begründung weiter. *Ermessen:* Rot gilt für den Einzelpflanzenweg. Beleg: `FE/features/gardenPlanner/planting/PlantSlotDialog.tsx`
 
@@ -64,7 +64,7 @@ Diese Bewertungen stammen aus der Code-Lektüre und sind nicht einzeln gegengepr
 | K1 Zyklus bis Cure | Gelb | Phasen sind per E2E belegt. Im Cure fehlen Feuchte-Eingabe und Lüftungsplan. |
 | K2 Nährlösung mischen | Gelb | Plan-Rechner stimmt, freies Mischprotokoll nicht (N2). |
 | K3 Erntezeitpunkt | Gelb | Reifewert nutzbar, Trichom-Prozente nicht eingebbar. |
-| N1 Daten verlassen die Instanz | Gelb | KI, Wetter und Sentry sind ab Werk aus. Schaltet der Betreiber Wetter ein, gehen Koordinaten ohne Einzelzustimmung an den Anbieter. |
+| N1 Daten verlassen die Instanz | Gelb | KI, Wetter und Sentry sind ab Werk aus. Der Abgleich mit GBIF läuft dagegen immer: Er schickt regelmäßig die wissenschaftlichen Artnamen, auch die selbst angelegter Arten, und lässt sich nicht abschalten. Schaltet der Betreiber Wetter ein, gehen Koordinaten ohne Einzelzustimmung an den Anbieter. |
 | N3 Automatik übersteuern | Gelb | An/Aus und Not-Stopp sind bedienbar. Das dauerhafte Übersteuern gibt es nur per API; ein aktiver Regelkreis könnte Handbefehle umkehren. |
 | N4 Expertenwerte versteckt | Gelb | Stufe „Experte" zeigt alle geprüften Felder. Mischprotokoll und Spülplan rechnen mit Coco, ohne es anzuzeigen. |
 
@@ -96,7 +96,7 @@ Diese Bewertungen stammen aus der Code-Lektüre und sind nicht einzeln gegengepr
 ## 5. Weitere Funde
 
 - **Not-Stopp:** Ein isolierter Lauf mit nicht erreichbarem Home Assistant und einem MQTT-Gerät meldete beide als abgeschaltet und keines als fehlgeschlagen (#3463).
-- **Drei E2E-Tests prüfen nichts:** Sie rufen Adressen auf, die es nicht gibt, und überspringen sich. Zwei sind Teil von #3463 und #3468. Offen bleibt `E2E/test_req008_post_harvest.py`: Es ruft `/post-harvest` statt `/ernte/nachernte` auf.
+- **Vier E2E-Tests prüfen nichts:** Sie rufen Adressen auf, die es nicht gibt, und überspringen sich. Zwei sind Teil von #3463 und #3468. Offen bleiben `E2E/test_req008_post_harvest.py` (`/post-harvest` statt `/ernte/nachernte`) und `E2E/test_req029_recognition.py` (`/plant-identification`).
 
 ## 6. Grenzen
 
