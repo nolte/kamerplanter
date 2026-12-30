@@ -177,8 +177,10 @@ Under **Quiet hours**, set a daily time window (default: 22:00–07:00) during w
 
 Kamerplanter combines the care reminders due in the morning into one message for email and Apprise, and for Home Assistant from two due plants on. Browser push arrives once per reminder.
 
+If you turn **Batching** off, every reminder reaches Home Assistant on its own, with a button to confirm. The switch is on by default and only affects Home Assistant.
+
 !!! warning "Not yet implemented"
-    The **Batching** switch and the batching window are saved but do not affect delivery yet.
+    The **batching window** is saved but does not affect delivery yet.
 
 ### Daily Summary
 

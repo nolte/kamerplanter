@@ -15,7 +15,7 @@ Abhaengigkeit: REQ-022 v2.4 (Pflegeerinnerungen), REQ-006 v2.7 (Aufgabenplanung)
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
-| 1.17 | 2026-12-30 | **#3466, Betreiberentscheidung 2026-12-30.** §3.2: Ab zwei faelligen Pflanzen eine Zusammenfassung (`kamerplanter_care_summary`) ohne Bestaetigungs-Aktion; eine einzelne Pflanze behaelt ihre. Inhalt des Events, Kennung der persistenten Benachrichtigung und Zustellergebnis je Benachrichtigung festgelegt; Szenario 9 angepasst. |
+| 1.17 | 2026-12-30 | **#3466, Betreiberentscheidung 2026-12-30.** §3.2: Ab zwei faelligen Pflanzen eine Zusammenfassung (`kamerplanter_care_summary`) ohne Bestaetigungs-Aktion; eine einzelne Pflanze behaelt ihre. Der Schalter "Zusammenfassung" schaltet sie ab. Inhalt des Events, Kennung der persistenten Benachrichtigung und Zustellergebnis je Benachrichtigung festgelegt; Szenario 9 angepasst. |
 | 1.16 | 2026-12-30 | **#3426, Betreiberentscheidung 2026-12-30.** §7: Gelesene Benachrichtigungen werden 90 Tage nach dem Lesen, ungelesene 180 Tage nach dem Anlegen endgültig gelöscht (NFR-011 R-48); Zeilen, die eine laufende Erinnerung tragen, bleiben. |
 | 1.15 | 2026-12-29 | **#3397, Betreiberentscheidung 2026-12-29 „Gelesen bis fällig“.** §7: Nach dem Bestätigen bleibt die Pflege-Benachrichtigung gelesen und bearbeitet; die nächste Fälligkeit übernimmt die Zeile erst, wenn sie eintritt, und macht sie dann ungelesen und bestätigbar. §3.9: der Tagesversand kündigt jede fällige offene Pflegeaufgabe auf der Zeile ihrer Pflanze an, nur für aktive Mitglieder. Über eine Benachrichtigung ist nur eine fällige Aufgabe bestätigbar (sonst 422 `reminder_not_due`). Eine bei der ersten Ankündigung schon überfällige Aufgabe löst keine rückwirkenden Eskalationen aus (Betreiberentscheidung 2026-12-29). Ersetzt die Regel aus 1.14, nach der die Zeile sofort die nächste Fälligkeit trug und ungelesen blieb. |
 | 1.14 | 2026-12-29 | **#3397.** §7: Der Rückruf `POST /{key}/act` prüft die Aktion gegen die Benachrichtigung (unbekannt → 422) und speichert sie als `acted_action_id`; optionaler `task_key` bindet den Aufruf an die gezeigte Aufgabe, höchstens eine Bestätigung je Aufgabe; Tagesversand und Propagationspfad teilen `data` und `actions`. |
@@ -520,8 +520,10 @@ fuer den Tagesversand (§3.9). Typen `care.*` sind an `CARE_TYPE_PREFIX` zu erke
   (`channels_sent`, `channels_failed`, `status`). Scheitert die Zusammenfassung, sind alle darin enthaltenen
   gescheitert. Eine Wiederholung am selben Tag gibt es nicht. Die Eskalation (§1.2) haengt nicht am Versand und geht
   weiter einzeln hinaus.
-- **Nicht umgesetzt:** Der Schalter **Zusammenfassung** und das Zeitfenster (`batching`) haben auf den Versand noch
-  keinen Einfluss.
+- **Schalter "Zusammenfassung"** (`batching.enabled`, ohne gespeicherte Einstellung an): Ausgeschaltet kommen in Home
+  Assistant alle Erinnerungen einzeln, jede mit ihrer Aktion. E-Mail, Apprise und Browser-Push beachten ihn nicht.
+- **Nicht umgesetzt:** Das Sammel-Zeitfenster (`batching.window_minutes`) und `max_batch_size` haben auf den Versand
+  noch keinen Einfluss.
 
 ### 3.3 Home Assistant Client Erweiterung
 

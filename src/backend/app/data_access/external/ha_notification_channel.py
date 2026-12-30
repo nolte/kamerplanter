@@ -147,7 +147,7 @@ class HomeAssistantNotificationChannel(INotificationChannel):
     ) -> list[tuple[Notification, list[Notification]]]:
         """What to send for one recipient's *notifications*, each message with the notifications it stands for."""
         care = [n for n in notifications if is_care_reminder(n)]
-        if not needs_summary(care):
+        if not channel_config.get("batching", True) or not needs_summary(care):
             return [(n, [n]) for n in notifications]
         summary = build_care_summary(care, language=channel_config.get("locale", "de"))
         return [(summary, care), *((n, [n]) for n in notifications if not is_care_reminder(n))]

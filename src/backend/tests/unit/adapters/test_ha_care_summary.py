@@ -25,6 +25,7 @@ from app.domain.engines.notification_channel_registry import NotificationChannel
 from app.domain.engines.notification_engine import NotificationEngine
 from app.domain.models.notification import (
     CARE_TYPE_PREFIX,
+    BatchingPreference,
     ChannelPreference,
     ChannelResult,
     Notification,
@@ -56,7 +57,9 @@ class _HomeAssistant:
 
 
 class _World:
-    def __init__(self, locale: str = "de", channels: tuple[str, ...] = ("home_assistant",)) -> None:
+    def __init__(
+        self, locale: str = "de", channels: tuple[str, ...] = ("home_assistant",), batching: bool | None = None
+    ) -> None:
         self.ha = _HomeAssistant()
         self.rows: list[Notification] = []
         repo = MagicMock()
@@ -70,8 +73,10 @@ class _World:
         )
         preferences = MagicMock()
         preferences.get_by_user.return_value = NotificationPreferences(
-            channels={key: ChannelPreference(enabled=True) for key in channels}
+            channels={key: ChannelPreference(enabled=True) for key in channels},
+            **({} if batching is None else {"batching": BatchingPreference(enabled=batching)}),
         )
+        self.preferences = preferences
         users = MagicMock()
         users.get_by_key.return_value = SimpleNamespace(locale=locale)
         self.engine = NotificationEngine(repo, preferences, self.registry, MagicMock(), user_repo=users)
@@ -299,6 +304,41 @@ def test_a_channel_that_sends_one_by_one_names_the_failed_member() -> None:
     result = asyncio.run(_OneByOne().send_batch(batch, {}))
 
     assert (result.success, result.failed_notification_keys) == (False, ["b"])
+
+
+def test_batching_switched_off_keeps_every_reminder_with_its_action() -> None:
+    world = _World(batching=False)
+
+    world.send(_due("p1"), _due("p2", "fertilizing"))
+
+    assert [(kind, event["type"]) for kind, event in world.ha.events] == [
+        ("kamerplanter_notification", "care.watering"),
+        ("kamerplanter_notification", "care.fertilizing"),
+    ]
+    assert [[a["action_id"] for a in event["actions"]] for _, event in world.ha.events] == [["confirm"]] * 2
+    assert [event["notification_key"] for _, event in world.ha.events] == [row.key for row in world.rows]
+
+
+@pytest.mark.parametrize("stored", ["switched on", "no preferences"])
+def test_batching_is_on_unless_switched_off(stored: str) -> None:
+    world = _World(batching=True)
+    if stored == "no preferences":
+        world.preferences.get_by_user.return_value = None
+
+    world.send(_due("p1"), _due("p2"))
+
+    assert [kind for kind, _ in world.ha.events] == ["kamerplanter_care_summary"]
+
+
+def test_the_switch_does_not_reach_another_channel() -> None:
+    """Mail and push are batched as before, whatever the switch says."""
+    world = _World(batching=False)
+    world.engine.resolve_email_recipient = lambda _user: "u1@example.invalid"  # type: ignore[method-assign]
+    preferences = world.preferences.get_by_user.return_value
+
+    assert world.engine.get_channel_config("u1", "home_assistant", preferences)["batching"] is False
+    assert world.engine.get_channel_config("u1", "pwa", preferences) == {}
+    assert world.engine.get_channel_config("u1", "email", preferences) == {"email": "u1@example.invalid"}
 
 
 def test_the_repository_writes_the_key_the_event_named() -> None:

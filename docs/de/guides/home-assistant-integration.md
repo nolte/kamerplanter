@@ -497,7 +497,7 @@ action:
 
 ### Pflege-Zusammenfassung {#pflege-zusammenfassung}
 
-Sind morgens mindestens zwei Pflanzen fällig, feuert Kamerplanter ein einziges Event `kamerplanter_care_summary` statt eines `kamerplanter_notification` je Erinnerung. Ist nur eine Pflanze fällig, bleibt es bei `kamerplanter_notification`. Eine Automation, die auf jede Pflegeerinnerung reagieren soll, braucht deshalb beide Auslöser.
+Sind morgens mindestens zwei Pflanzen fällig, feuert Kamerplanter ein einziges Event `kamerplanter_care_summary` statt eines `kamerplanter_notification` je Erinnerung. Ist nur eine Pflanze fällig oder ist **Zusammenfassung** in deinen Benachrichtigungs-Einstellungen aus, bleibt es bei `kamerplanter_notification`. Eine Automation, die auf jede Pflegeerinnerung reagieren soll, braucht deshalb beide Auslöser.
 
 Das Beispiel nennt alle Pflanzen, die heute Wasser brauchen:
 

@@ -497,7 +497,7 @@ action:
 
 ### Care Summary {#care-summary}
 
-If at least two plants are due in the morning, Kamerplanter fires a single `kamerplanter_care_summary` event instead of one `kamerplanter_notification` per reminder. If only one plant is due, it stays with `kamerplanter_notification`. An automation that should react to every care reminder therefore needs both triggers.
+If at least two plants are due in the morning, Kamerplanter fires a single `kamerplanter_care_summary` event instead of one `kamerplanter_notification` per reminder. If only one plant is due, or **Batching** is off in your notification settings, it stays with `kamerplanter_notification`. An automation that should react to every care reminder therefore needs both triggers.
 
 The example names every plant that needs water today:
 

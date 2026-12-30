@@ -641,6 +641,7 @@ class NotificationEngine:
                 config["email"] = address
         elif channel_key == "home_assistant":
             config["locale"] = self._recipient_language(user_key)
+            config["batching"] = prefs.batching.enabled
         return config
 
     def _recipient_language(self, user_key: str) -> str:

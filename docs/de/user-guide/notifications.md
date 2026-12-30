@@ -177,8 +177,10 @@ Unter **Ruhezeiten** legst du ein tägliches Zeitfenster fest (Standard: 22:00�
 
 Die morgens fälligen Pflegeerinnerungen fasst Kamerplanter für E-Mail und Apprise zu einer Nachricht zusammen, für Home Assistant ab zwei fälligen Pflanzen. Browser-Push kommt je Erinnerung einzeln.
 
+Schaltest du **Zusammenfassung** aus, bekommst du in Home Assistant jede Erinnerung einzeln und mit Knopf zum Bestätigen. Der Schalter ist standardmäßig an und wirkt nur auf Home Assistant.
+
 !!! warning "Noch nicht implementiert"
-    Der Schalter **Zusammenfassung** und das Sammel-Zeitfenster werden gespeichert, haben aber noch keinen Einfluss auf den Versand.
+    Das **Sammel-Zeitfenster (Minuten)** wird gespeichert, hat aber noch keinen Einfluss auf den Versand.
 
 ### Tägliche Zusammenfassung
 
