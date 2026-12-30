@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DashboardSettingsTab from '@/pages/auth/DashboardSettingsTab';
 import i18n from 'i18next';
@@ -165,5 +165,21 @@ describe('DashboardSettingsTab', () => {
     expect(await screen.findByText(i18n.t('dashboard.settings.saveFailed'))).toBeInTheDocument();
     expect(screen.queryByText(i18n.t('common.saved'))).not.toBeInTheDocument();
     expect(shownDashboardLayout(store)?.widgets).toHaveLength(2);
+  });
+
+  it('closes an open configuration when the garden changes: its widget is not on the other dashboard', async () => {
+    const user = userEvent.setup();
+    const store = storeShowing(['quick_actions', 'harvest_forecast']);
+    renderWithProviders(<DashboardSettingsTab />, { store });
+    const widget = i18n.t('dashboard.widgets.harvest_forecast.label');
+    await user.click(screen.getByRole('button', { name: i18n.t('dashboard.edit.configureOf', { widget }) }));
+    expect(await screen.findByTestId('widget-config-dialog')).toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(fetchDashboards.pending('other'));
+      store.dispatch(fetchDashboards.fulfilled([{ ...userDashboard(null), key: 'dash-b' }], 'other'));
+    });
+
+    await waitFor(() => expect(screen.queryByTestId('widget-config-dialog')).not.toBeInTheDocument());
   });
 });

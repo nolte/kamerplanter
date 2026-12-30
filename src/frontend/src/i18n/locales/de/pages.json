@@ -9081,7 +9081,8 @@
       "saveFailed": "Dein Layout konnte nicht gespeichert werden. Deine Änderungen sind noch da: Versuch es noch einmal oder verwirf sie mit „Abbrechen“.",
       "removeOf": "{{widget}} entfernen",
       "saveAnyway": "Trotzdem speichern",
-      "saveConflict": "Dieses Dashboard wurde inzwischen woanders geändert, zum Beispiel auf einem anderen Gerät. Mit „Trotzdem speichern“ ersetzt du den dortigen Stand durch deinen; mit „Abbrechen“ behältst du den dortigen."
+      "saveConflict": "Dieses Dashboard wurde inzwischen woanders geändert, zum Beispiel auf einem anderen Gerät. Mit „Trotzdem speichern“ ersetzt du den dortigen Stand durch deinen; mit „Abbrechen“ behältst du den dortigen.",
+      "endedByGardenChange": "Der Garten hat gewechselt. Deine nicht gespeicherten Änderungen am Dashboard des vorigen Gartens wurden nicht übernommen."
     },
     "config": {
       "title": "{{widget}} konfigurieren",
@@ -9103,7 +9104,8 @@
       "arrange": "Anordnen & Größe",
       "noActive": "Keine aktiven Widgets. Aktiviere unten Widgets aus dem Katalog.",
       "saveConflict": "Dein Dashboard wurde inzwischen woanders geändert. Du siehst jetzt den gespeicherten Stand – deine letzte Änderung wurde nicht übernommen.",
-      "saveFailed": "Deine Änderung konnte nicht gespeichert werden."
+      "saveFailed": "Deine Änderung konnte nicht gespeichert werden.",
+      "gardenChanged": "Der Garten hat inzwischen gewechselt. Deine letzte Änderung wurde nicht übernommen."
     },
     "events": {
       "none": "In den nächsten 7 Tagen steht nichts an.",

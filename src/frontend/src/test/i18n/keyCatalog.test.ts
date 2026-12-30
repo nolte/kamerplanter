@@ -78,7 +78,7 @@ const NOT_A_KEY: Record<string, string> = {
 /** A key variable: `labelKey`, `def.descriptionKey`, `field.helperI18nKey`, or a bare `key` parameter. */
 const KEY_VARIABLE = /^(?:(?:[\w$]+(?:\?\.|\.))*[\w$]+Key|key)$/;
 /** A function whose body returns key literals. */
-const KEY_FUNCTION = /^(?:errorKey|refusalKey|fieldLabelKey)\([\s\S]*\)$/;
+const KEY_FUNCTION = /^(?:errorKey|refusalKey|fieldLabelKey|widgetLabelKey)\([\s\S]*\)$/;
 
 function stripParens(expression: string): string {
   let e = expression.trim();
@@ -162,7 +162,7 @@ const INDIRECT_LOOKUP_SHAPES: { name: string; test: (expression: string) => bool
     coverage:
       'returns keys written as literals in its body (api/errors.ts, the refusal map), checked by layer 3; ' +
       '`fieldLabelKey` (WeatherSourceSection) returns a literal or a `pages.weatherSource.sensorField.` ' +
-      'template, checked by layers 3 and 4',
+      'template, checked by layers 3 and 4; `widgetLabelKey` returns the `dashboard.widgets.` template of the widget catalog or a literal',
   },
   {
     name: 'error key in state',

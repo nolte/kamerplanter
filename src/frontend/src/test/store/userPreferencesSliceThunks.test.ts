@@ -38,6 +38,9 @@ vi.mock('@/api/endpoints/userPreferences', () => ({
   getPreferences: vi.fn(),
 }));
 
+const systemApi = vi.hoisted(() => ({ getTakeoverStatus: vi.fn() }));
+vi.mock('@/api/endpoints/system', () => systemApi);
+
 const dashboardsApi = vi.hoisted(() => ({ listDashboards: vi.fn(), updateDashboardView: vi.fn() }));
 vi.mock('@/api/endpoints/dashboards', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/endpoints/dashboards')>()),
@@ -77,6 +80,13 @@ function storeShowing(layout: unknown) {
 /** The server's answer to a write: the view with that layout, one revision on. */
 const stored = (layout: unknown, revision = 2) => userDashboard(layout as DashboardLayout | null, revision);
 
+/** A change of the view `storeShowing` shows. */
+const change = (layout: unknown) => ({
+  layout: layout as DashboardLayout | null,
+  dashboardKey: 'dash-1',
+  viewId: 'view-1',
+});
+
 const conflict = () =>
   new ApiError(
     {
@@ -99,6 +109,7 @@ beforeEach(() => {
   modeMock.isLightMode = false;
   storage.readLocalModuleVisibility.mockReturnValue({});
   storage.readLocalDashboards.mockReturnValue([stored(null, 0)]);
+  systemApi.getTakeoverStatus.mockReset().mockResolvedValue({ pending: false, eligible: false });
   dashboardsApi.listDashboards.mockReset();
   dashboardsApi.updateDashboardView.mockReset();
 });
@@ -136,7 +147,7 @@ describe('saveDashboardLayout thunk body', () => {
     modeMock.isLightMode = true;
     storage.writeLocalDashboardView.mockReturnValue(stored(layout));
     const store = storeShowing(null);
-    await store.dispatch(saveDashboardLayout(layout as never));
+    await store.dispatch(saveDashboardLayout(change(layout)));
     expect(storage.writeLocalDashboardView).toHaveBeenCalledWith('dash-1', 'view-1', layout, 1);
     expect(dashboardsApi.updateDashboardView).not.toHaveBeenCalled();
     expect(shownDashboardLayout(store)).toEqual(layout);
@@ -145,7 +156,7 @@ describe('saveDashboardLayout thunk body', () => {
   it('PATCHes the server and reconciles the sanitized layout in Full mode', async () => {
     dashboardsApi.updateDashboardView.mockResolvedValue(stored({ widgets: [] }));
     const store = storeShowing(null);
-    await store.dispatch(saveDashboardLayout(layout as never));
+    await store.dispatch(saveDashboardLayout(change(layout)));
     expect(dashboardsApi.updateDashboardView).toHaveBeenCalledWith('dash-1', 'view-1', layout, 1);
     expect(shownDashboardLayout(store)).toEqual({ widgets: [] });
   });
@@ -153,7 +164,7 @@ describe('saveDashboardLayout thunk body', () => {
   it('resets to "no own layout" with null', async () => {
     dashboardsApi.updateDashboardView.mockResolvedValue(stored(null));
     const store = storeShowing(layout);
-    await store.dispatch(saveDashboardLayout(null));
+    await store.dispatch(saveDashboardLayout(change(null)));
     expect(dashboardsApi.updateDashboardView).toHaveBeenCalledWith('dash-1', 'view-1', null, 1);
     expect(shownDashboardLayout(store)).toBeNull();
   });
@@ -164,8 +175,8 @@ describe('saveDashboardLayout thunk body', () => {
     dashboardsApi.updateDashboardView.mockImplementation(async (_key, _view, sent, base) => stored(sent, base + 1));
     const store = storeShowing(null);
 
-    const first = store.dispatch(saveDashboardLayout(layout as never));
-    const later = store.dispatch(saveDashboardLayout(second as never));
+    const first = store.dispatch(saveDashboardLayout(change(layout)));
+    const later = store.dispatch(saveDashboardLayout(change(second)));
     await Promise.all([first, later]);
 
     expect(dashboardsApi.updateDashboardView.mock.calls.map((call) => [call[2], call[3]])).toEqual([
@@ -183,8 +194,8 @@ describe('saveDashboardLayout thunk body', () => {
       .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     const store = storeShowing(null);
 
-    const first = store.dispatch(saveDashboardLayout(layout as never));
-    const later = store.dispatch(saveDashboardLayout(second as never));
+    const first = store.dispatch(saveDashboardLayout(change(layout)));
+    const later = store.dispatch(saveDashboardLayout(change(second)));
     await first;
     expect(shownDashboardLayout(store)).toEqual(second);
     answer(stored(second, 3));
@@ -198,8 +209,8 @@ describe('saveDashboardLayout thunk body', () => {
     const store = storeShowing(null);
 
     const results = await Promise.all([
-      store.dispatch(saveDashboardLayout(layout as never)),
-      store.dispatch(saveDashboardLayout({ widgets: [{ id: 'w2' }] } as never)),
+      store.dispatch(saveDashboardLayout(change(layout))),
+      store.dispatch(saveDashboardLayout(change({ widgets: [{ id: 'w2' }] }))),
     ]);
 
     expect(results.map((r) => r.payload)).toEqual(['conflict', 'conflict']);
@@ -208,8 +219,19 @@ describe('saveDashboardLayout thunk body', () => {
 
     // Saving again, now knowingly, builds on the version just loaded.
     dashboardsApi.updateDashboardView.mockResolvedValue(stored(layout, 6));
-    await store.dispatch(saveDashboardLayout(layout as never));
+    await store.dispatch(saveDashboardLayout(change(layout)));
     expect(dashboardsApi.updateDashboardView).toHaveBeenLastCalledWith('dash-1', 'view-1', layout, 5);
+  });
+
+  it('refuses a layout made for another dashboard than the one shown', async () => {
+    const store = storeShowing(layout);
+    const other = { ...change({ widgets: [] }), dashboardKey: 'dash-of-the-garden-left' };
+
+    const result = await store.dispatch(saveDashboardLayout(other));
+
+    expect(result.payload).toBe('otherDashboard');
+    expect(dashboardsApi.updateDashboardView).not.toHaveBeenCalled();
+    expect(shownDashboardLayout(store)).toEqual(layout);
   });
 
   it('another tab of a Light-mode browser is a conflict as well', async () => {
@@ -219,7 +241,7 @@ describe('saveDashboardLayout thunk body', () => {
     storage.readLocalDashboards.mockReturnValue([stored(elsewhere, 5)]);
     const store = storeShowing(null);
 
-    const result = await store.dispatch(saveDashboardLayout(layout as never));
+    const result = await store.dispatch(saveDashboardLayout(change(layout)));
 
     expect(result.payload).toBe('conflict');
     expect(shownDashboardLayout(store)).toEqual(elsewhere);
@@ -247,7 +269,7 @@ describe('saveDashboardLayout thunk body', () => {
       dashboardsApi.updateDashboardView.mockReturnValue(pending.promise);
       const store = storeShowing(before);
 
-      const save = store.dispatch(saveDashboardLayout(layout as never));
+      const save = store.dispatch(saveDashboardLayout(change(layout)));
       expect(storedLayout(store)).toEqual(layout);
 
       pending.reject(new Error('Network Error'));
@@ -261,7 +283,7 @@ describe('saveDashboardLayout thunk body', () => {
       dashboardsApi.updateDashboardView.mockRejectedValue(new Error('Network Error'));
       const store = storeShowing(null);
 
-      await store.dispatch(saveDashboardLayout(layout as never));
+      await store.dispatch(saveDashboardLayout(change(layout)));
 
       expect(storedLayout(store)).toBeNull();
     });
@@ -273,7 +295,7 @@ describe('saveDashboardLayout thunk body', () => {
       });
       const store = storeShowing(before);
 
-      await store.dispatch(saveDashboardLayout(layout as never));
+      await store.dispatch(saveDashboardLayout(change(layout)));
 
       expect(storedLayout(store)).toEqual(before);
     });
@@ -284,8 +306,8 @@ describe('saveDashboardLayout thunk body', () => {
       dashboardsApi.updateDashboardView.mockReturnValueOnce(first.promise).mockReturnValueOnce(later.promise);
       const store = storeShowing(before);
 
-      const firstSave = store.dispatch(saveDashboardLayout(layout as never));
-      const laterSave = store.dispatch(saveDashboardLayout(second as never));
+      const firstSave = store.dispatch(saveDashboardLayout(change(layout)));
+      const laterSave = store.dispatch(saveDashboardLayout(change(second)));
       first.reject(new Error('Network Error'));
       await firstSave;
       // The later save's optimistic value stands until it is settled itself.
@@ -301,7 +323,7 @@ describe('saveDashboardLayout thunk body', () => {
       dashboardsApi.updateDashboardView.mockReturnValue(pending.promise);
       const store = storeShowing(null);
 
-      const save = store.dispatch(saveDashboardLayout(layout as never));
+      const save = store.dispatch(saveDashboardLayout(change(layout)));
       await vi.waitFor(() => expect(dashboardsApi.updateDashboardView).toHaveBeenCalled());
       dashboardsApi.listDashboards.mockResolvedValue([stored(before)]);
       await store.dispatch(fetchDashboards());
@@ -318,8 +340,8 @@ describe('saveDashboardLayout thunk body', () => {
         .mockReturnValueOnce(later.promise);
       const store = storeShowing(before);
 
-      await store.dispatch(saveDashboardLayout(layout as never));
-      const laterSave = store.dispatch(saveDashboardLayout(second as never));
+      await store.dispatch(saveDashboardLayout(change(layout)));
+      const laterSave = store.dispatch(saveDashboardLayout(change(second)));
       later.reject(new Error('Network Error'));
       await laterSave;
 
@@ -399,6 +421,39 @@ describe('migrateLocalDashboardLayout thunk body', () => {
     expect(dashboardsApi.updateDashboardView).toHaveBeenCalledWith('dash-1', 'view-1', layout, 0);
     expect(storage.clearLocalDashboards).toHaveBeenCalled();
     expect(shownDashboardLayout(store)).toEqual(layout);
+  });
+
+  it.each([
+    ['a decision about the former garden is open', () => systemApi.getTakeoverStatus.mockResolvedValue({ pending: true, eligible: true })],
+    ['nobody knows whether one is open', () => systemApi.getTakeoverStatus.mockRejectedValue(new Error('down'))],
+    ['the dashboards cannot be read', () => dashboardsApi.listDashboards.mockRejectedValue(new Error('down'))],
+  ])('writes nothing and keeps the local dashboard while %s', async (_, given) => {
+    dashboardsApi.listDashboards.mockResolvedValue([stored(null, 0)]);
+    given();
+
+    await createStore().dispatch(migrateLocalDashboardLayout());
+
+    expect(dashboardsApi.updateDashboardView).not.toHaveBeenCalled();
+    expect(storage.clearLocalDashboards).not.toHaveBeenCalled();
+  });
+
+  it('does not wait for a decision another account has to make', async () => {
+    systemApi.getTakeoverStatus.mockResolvedValue({ pending: true, eligible: false });
+    dashboardsApi.listDashboards.mockResolvedValue([stored(null, 0)]);
+    dashboardsApi.updateDashboardView.mockResolvedValue(stored(layout, 1));
+
+    await createStore().dispatch(migrateLocalDashboardLayout());
+
+    expect(dashboardsApi.updateDashboardView).toHaveBeenCalled();
+  });
+
+  it('goes only into the garden it was meant for', async () => {
+    dashboardsApi.listDashboards.mockResolvedValue([stored(null, 0)]);
+
+    await createStore().dispatch(migrateLocalDashboardLayout('a-garden-that-is-not-active'));
+
+    expect(dashboardsApi.updateDashboardView).not.toHaveBeenCalled();
+    expect(storage.clearLocalDashboards).not.toHaveBeenCalled();
   });
 
   it('keeps the local dashboard for the next start when the take-over fails', async () => {

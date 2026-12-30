@@ -306,6 +306,11 @@ export const handlers = [
     return HttpResponse.json({ experience_level: 'intermediate', locale: 'de', theme: 'light', ...body });
   }),
 
+  // No former light-mode garden to decide about (#1855)
+  http.get('/api/v1/system/takeover-status', () => {
+    return HttpResponse.json({ pending: false, eligible: false });
+  }),
+
   // Dashboards (REQ-045) — one that was never customised; a write is echoed
   http.get('/api/v1/t/:tenant/dashboards', () => {
     return HttpResponse.json([mockDashboard]);

@@ -10,8 +10,6 @@ import reducer, {
   dashboardStored,
   fetchDashboards,
 } from '@/store/slices/userPreferencesSlice';
-import { clearAuth } from '@/store/slices/authSlice';
-import { clearActiveTenant, clearTenants, switchTenant } from '@/store/slices/tenantSlice';
 import { loadedDashboards, userDashboard } from '../helpers';
 import type { UserPreference, DashboardLayout } from '@/api/types';
 
@@ -153,6 +151,7 @@ describe('userPreferencesSlice', () => {
   // REQ-045 dashboards
   describe('saveDashboardLayout', () => {
     const layout = { widgets: [{ id: 'w1' }] } as unknown as DashboardLayout;
+    const change = { layout, dashboardKey: 'dash-1', viewId: 'view-1' };
     const withLayout = (stored: DashboardLayout | null) => ({
       ...stateWith(prefWith()),
       dashboards: loadedDashboards(stored),
@@ -160,40 +159,22 @@ describe('userPreferencesSlice', () => {
     const shown = (state: ReturnType<typeof reducer>) => state.dashboards?.items[0]?.views[0].layout;
 
     it('optimistically applies the arg layout on pending', () => {
-      const next = reducer(withLayout(null), saveDashboardLayout.pending('r1', layout));
+      const next = reducer(withLayout(null), saveDashboardLayout.pending('r1', change));
       expect(shown(next)).toEqual(layout);
     });
 
     it('reconciles with the layout the server stored on fulfilled', () => {
       const stored = userDashboard({ widgets: [] } as unknown as DashboardLayout, 2);
-      let next = reducer(withLayout(null), saveDashboardLayout.pending('r1', layout));
+      let next = reducer(withLayout(null), saveDashboardLayout.pending('r1', change));
       next = reducer(next, dashboardStored(stored));
-      next = reducer(next, saveDashboardLayout.fulfilled(stored, 'r1', layout));
+      next = reducer(next, saveDashboardLayout.fulfilled(stored, 'r1', change));
       expect(next.dashboards?.items[0].views[0]).toEqual(stored.views[0]);
     });
 
     it('pending is a no-op without loaded dashboards', () => {
-      const next = reducer(stateWith(null), saveDashboardLayout.pending('r1', layout));
+      const next = reducer(stateWith(null), saveDashboardLayout.pending('r1', change));
       expect(next.dashboards?.items).toEqual([]);
       expect(next.dashboards?.saving).toEqual([]);
-    });
-
-    it.each([
-      ['a sign-out', clearAuth()],
-      ['a tenant switch', switchTenant('club')],
-      ['a refused tenant', clearActiveTenant()],
-      ['no tenant any more', clearTenants()],
-    ])('forgets the dashboards on %s, and a late answer changes nothing', (_, action) => {
-      let next = reducer(withLayout(null), saveDashboardLayout.pending('r1', layout));
-      next = reducer(next, action);
-      expect(next.dashboards).toMatchObject({ status: 'idle', items: [] });
-
-      const other = { ...userDashboard(null), key: 'dash-of-the-other-tenant' };
-      next = reducer(next, fetchDashboards.pending('load-2'));
-      next = reducer(next, fetchDashboards.fulfilled([other], 'load-2'));
-      next = reducer(next, dashboardStored(userDashboard(layout, 2)));
-      next = reducer(next, saveDashboardLayout.fulfilled(userDashboard(layout, 2), 'r1', layout));
-      expect(next.dashboards?.items).toEqual([other]);
     });
   });
 

@@ -31,6 +31,7 @@ import ErrorDisplay from '@/components/common/ErrorDisplay';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import WidgetConfigDialog from '@/components/dashboard/WidgetConfigDialog';
 import { useAppDispatch } from '@/store/hooks';
+import type { DashboardSaveRefusal } from '@/store/slices/userPreferencesSlice';
 import { fetchWidgetCatalog } from '@/store/slices/dashboardSlice';
 import { useDashboardLayout } from '@/hooks/useDashboardLayout';
 import { useSmartHomeEnabled } from '@/hooks/useSmartHomeEnabled';
@@ -65,7 +66,7 @@ export default function DashboardSettingsTab() {
   const { t } = useTranslation();
   const notification = useNotification();
   const dispatch = useAppDispatch();
-  const { status, reload, layout, catalogByKey, catalogLoaded, widgetUnavailableReason, save: saveLayout } =
+  const { viewKey, status, reload, layout, catalogByKey, catalogLoaded, widgetUnavailableReason, save: saveLayout } =
     useDashboardLayout();
   const { isSmartHomeEnabled } = useSmartHomeEnabled();
   const [breakpoint, setBreakpoint] = useState<Breakpoint>('lg');
@@ -78,6 +79,12 @@ export default function DashboardSettingsTab() {
   }, [dispatch, catalogLoaded]);
   const [announcement, setAnnouncement] = useState('');
   const [configTarget, setConfigTarget] = useState<DashboardWidgetInstance | null>(null);
+  // Another garden's dashboard is shown: an open configuration belongs to a widget of the previous one.
+  const [shownViewKey, setShownViewKey] = useState(viewKey);
+  if (viewKey !== null && viewKey !== shownViewKey) {
+    setShownViewKey(viewKey);
+    setConfigTarget(null);
+  }
 
   const activeKeys = useMemo(
     () => new Set(layout.widgets.map((w) => w.widget_key)),
@@ -97,9 +104,10 @@ export default function DashboardSettingsTab() {
     try {
       await saveLayout(next);
     } catch (error) {
-      notification.error(
-        t(error === 'conflict' ? 'dashboard.settings.saveConflict' : 'dashboard.settings.saveFailed'),
-      );
+      const refusal = error as DashboardSaveRefusal;
+      if (refusal === 'conflict') notification.error(t('dashboard.settings.saveConflict'));
+      else if (refusal === 'otherDashboard') notification.error(t('dashboard.settings.gardenChanged'));
+      else notification.error(t('dashboard.settings.saveFailed'));
       return;
     }
     if (announce) setAnnouncement(announce);
@@ -212,7 +220,7 @@ export default function DashboardSettingsTab() {
             <Stack divider={<Divider flexItem />} spacing={0.5}>
               {orderedActive.map((instance, idx) => {
                 const def = widgetDefinition(instance.widget_key);
-                const unavailableReason = widgetUnavailableReason(instance.widget_key);
+                const unavailableReasonKey = widgetUnavailableReason(instance.widget_key);
                 const label = t(widgetLabelKey(instance.widget_key));
                 return (
                   <Box
@@ -224,14 +232,14 @@ export default function DashboardSettingsTab() {
                       <Typography variant="body2" noWrap>
                         {label}
                       </Typography>
-                      {unavailableReason && (
+                      {unavailableReasonKey && (
                         <Typography variant="caption" color="warning.main">
-                          {t('dashboard.unavailable')}: {t(unavailableReason)}
+                          {t('dashboard.unavailable')}: {t(unavailableReasonKey)}
                         </Typography>
                       )}
                     </Box>
                     {/* The way to clean up below 600 px, where there is no edit mode (REQ-045 §3.6). */}
-                    {unavailableReason && (
+                    {unavailableReasonKey && (
                       <Tooltip title={t('dashboard.edit.remove')}>
                         <IconButton
                           size="small"
@@ -288,7 +296,7 @@ export default function DashboardSettingsTab() {
                         </IconButton>
                       </span>
                     </Tooltip>
-                    {!unavailableReason && (
+                    {!unavailableReasonKey && (
                       <>
                         <Tooltip title={t('dashboard.edit.shrink')}>
                           <IconButton
@@ -322,7 +330,7 @@ export default function DashboardSettingsTab() {
                         </Tooltip>
                       </>
                     )}
-                    {!unavailableReason && def?.hasConfig && (
+                    {!unavailableReasonKey && def?.hasConfig && (
                       <Tooltip title={t('dashboard.edit.configure')}>
                         <IconButton
                           size="small"

@@ -12,6 +12,7 @@ import speciesReducer from '@/store/slices/speciesSlice';
 import sitesReducer from '@/store/slices/sitesSlice';
 import substratesReducer from '@/store/slices/substratesSlice';
 import plantInstancesReducer from '@/store/slices/plantInstancesSlice';
+import { dashboardsFollowTheTenant } from '@/store/dashboardsFollowTheTenant';
 import userPreferencesReducer, { shownDashboardView } from '@/store/slices/userPreferencesSlice';
 import authReducer from '@/store/slices/authSlice';
 import identificationReducer from '@/store/slices/identificationSlice';
@@ -34,7 +35,7 @@ import activitiesReducer from '@/store/slices/activitiesSlice';
 import nutrientPlansReducer from '@/store/slices/nutrientPlansSlice';
 import offlineReducer from '@/store/slices/offlineSlice';
 
-const rootReducer = combineReducers({
+const slices = combineReducers({
   ui: uiReducer,
   botanicalFamilies: botanicalFamiliesReducer,
   species: speciesReducer,
@@ -68,6 +69,9 @@ const rootReducer = combineReducers({
   // The app bar's offline write buffer host (REQ-053 WP 9.4) reads it in every MainLayout render.
   offline: offlineReducer,
 });
+
+const rootReducer: typeof slices = (state, action) =>
+  dashboardsFollowTheTenant(state as Partial<ReturnType<typeof slices>> | undefined, slices(state, action));
 
 // Loosely-typed preloaded state: only the slices a given test cares about need
 // to be supplied. configureStore fills the rest from each reducer's initial state.

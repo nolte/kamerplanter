@@ -2,22 +2,22 @@ import { widgetDefinition, type WidgetConfigRule } from '@/config/dashboardWidge
 
 /** Why a configuration value breaks its rule: an i18n key and its values. Same rules as the server (REQ-045 §3.3a). */
 export interface ConfigError {
-  key: string;
+  messageKey: string;
   values?: Record<string, number>;
 }
 
 export function configValueError(rule: WidgetConfigRule, value: unknown): ConfigError | null {
   if (rule.type === 'string') {
-    if (typeof value !== 'string') return { key: 'dashboard.config.errors.text' };
+    if (typeof value !== 'string') return { messageKey: 'dashboard.config.errors.text' };
     if (rule.max_length !== undefined && value.length > rule.max_length) {
-      return { key: 'dashboard.config.errors.maxLength', values: { max: rule.max_length } };
+      return { messageKey: 'dashboard.config.errors.maxLength', values: { max: rule.max_length } };
     }
     return null;
   }
   const min = rule.minimum ?? Number.MIN_SAFE_INTEGER;
   const max = rule.maximum ?? Number.MAX_SAFE_INTEGER;
   if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
-    return { key: 'dashboard.config.errors.integer', values: { min, max } };
+    return { messageKey: 'dashboard.config.errors.integer', values: { min, max } };
   }
   return null;
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import { ApiError } from '@/api/errors';
@@ -32,7 +32,7 @@ interface EditGridStub {
   layout: DashboardLayout;
   onChange: (placements: WidgetPlacement[]) => void;
   widgetProps: (instance: DashboardWidgetInstance) => {
-    unavailableReason?: string | null;
+    unavailableReasonKey?: string | null;
     onGrow: () => void;
     onShrink: () => void;
   };
@@ -51,8 +51,8 @@ vi.mock('@/components/dashboard/DashboardEditGrid', () => ({
         const p = widgetProps(w);
         return (
           <div key={w.instance_id}>
-            {p.unavailableReason && (
-              <span data-testid={`unavailable-${w.widget_key}`}>{p.unavailableReason}</span>
+            {p.unavailableReasonKey && (
+              <span data-testid={`unavailable-${w.widget_key}`}>{p.unavailableReasonKey}</span>
             )}
             <button data-testid={`grow-${w.widget_key}`} onClick={p.onGrow}>
               grow
@@ -68,7 +68,8 @@ vi.mock('@/components/dashboard/DashboardEditGrid', () => ({
 }));
 
 import DashboardPage from '@/pages/DashboardPage';
-import { renderWithProviders, createTestStore, loadedDashboards, shownDashboardLayout, userDashboard } from '@/test/helpers';
+import { clearActiveTenant, loadMyTenants, switchTenant } from '@/store/slices/tenantSlice';
+import { renderWithProviders, createTestStore, loadedDashboards, shownDashboardLayout, userDashboard, type TestStore } from '@/test/helpers';
 
 // `weather_forecast` sits at its maximum size (8 x 6), `quick_actions` at its minimum (4 x 2).
 const LAYOUT: DashboardLayout = {
@@ -116,6 +117,20 @@ async function openDirtySession() {
   const storedLayout = () => shownDashboardLayout(store);
   return { user, router, storedLayout };
 }
+
+const revisionConflict = () =>
+  new ApiError(
+    {
+      error_id: 'err_1',
+      error_code: 'DASHBOARD_REVISION_CONFLICT',
+      message: 'changed elsewhere',
+      details: [],
+      timestamp: '',
+      path: '',
+      method: 'PATCH',
+    },
+    409,
+  );
 
 /** A request whose answer the test gives later. */
 function pendingRequest() {
@@ -305,23 +320,10 @@ describe('DashboardPage — an action that changes nothing is no unsaved change 
 });
 
 describe('DashboardPage — changed on another device meanwhile (REQ-045 §3.2)', () => {
-  const conflict = () =>
-    new ApiError(
-      {
-        error_id: 'err_1',
-        error_code: 'DASHBOARD_REVISION_CONFLICT',
-        message: 'changed elsewhere',
-        details: [],
-        timestamp: '',
-        path: '',
-        method: 'PATCH',
-      },
-      409,
-    );
   const ELSEWHERE: DashboardLayout = { ...LAYOUT, widgets: [LAYOUT.widgets[1]] };
 
   beforeEach(() => {
-    apiMock.updateDashboardView.mockRejectedValueOnce(conflict());
+    apiMock.updateDashboardView.mockRejectedValueOnce(revisionConflict());
     apiMock.listDashboards.mockResolvedValue([userDashboard(ELSEWHERE, 7)]);
   });
 
@@ -415,5 +417,94 @@ describe('DashboardPage — widgets that are not available (REQ-045 §3.6)', () 
     expect(await screen.findByTestId('dashboard-empty-state')).toBeInTheDocument();
     await user.click(screen.getByTestId('dashboard-edit-toggle'));
     expect(await screen.findByTestId('unavailable-experimental_x')).toBeInTheDocument();
+  });
+});
+
+describe('DashboardPage — the garden changes under an open edit session (REQ-045 §3.8)', () => {
+  const garden = (slug: string) => ({ key: slug, slug, name: slug, role: 'lead', admin_scopes: [] });
+  const B_LAYOUT: DashboardLayout = { ...LAYOUT, widgets: [LAYOUT.widgets[0]] };
+
+  function storeInGardenA() {
+    return createTestStore({
+      userPreferences: { preferences: null, loading: false, error: null, dashboards: loadedDashboards(LAYOUT) },
+      tenants: { myTenants: [garden('a'), garden('b')], activeTenant: garden('a'), isLoading: false, error: null },
+    });
+  }
+
+  beforeEach(() => {
+    stubViewport({ width: 1024 });
+    apiMock.listDashboards.mockReset();
+    apiMock.listDashboards.mockResolvedValue([{ ...userDashboard(B_LAYOUT, 4), key: 'dash-b' }]);
+    apiMock.updateDashboardView.mockImplementation(
+      async (key: string, _view: string, layout: DashboardLayout, base: number) => ({
+        ...userDashboard(layout, base + 1),
+        key,
+      }),
+    );
+  });
+
+  it.each([
+    ['the switcher', (store: TestStore) => void store.dispatch(switchTenant('b'))],
+    [
+      'the recovery from a refused garden',
+      (store: TestStore) => {
+        store.dispatch(clearActiveTenant());
+        store.dispatch(loadMyTenants.fulfilled([garden('b')] as never, 'r1'));
+      },
+    ],
+  ])('%s ends the session, says so and writes nothing into the other garden', async (_, change) => {
+    const user = userEvent.setup();
+    const store = storeInGardenA();
+    renderWithProviders(<DashboardPage />, { store });
+    await user.click(await screen.findByTestId('dashboard-edit-toggle'));
+    await user.click(await screen.findByTestId('grid-drag'));
+
+    act(() => change(store));
+
+    expect(await screen.findByTestId('dashboard-edit-ended')).toBeInTheDocument();
+    expect(screen.queryByTestId('dashboard-edit-save')).not.toBeInTheDocument();
+    expect(apiMock.updateDashboardView).not.toHaveBeenCalled();
+    expect(shownDashboardLayout(store)).toEqual(B_LAYOUT);
+
+    // The next session is one on the garden shown.
+    await user.click(screen.getByTestId('dashboard-edit-toggle'));
+    expect(screen.queryByTestId('dashboard-edit-ended')).not.toBeInTheDocument();
+    await user.click(await screen.findByTestId('grid-drag'));
+    await user.click(screen.getByTestId('dashboard-edit-save'));
+    await screen.findByTestId('dashboard-edit-toggle');
+    expect(apiMock.updateDashboardView.mock.calls.map((call) => [call[0], call[3]])).toEqual([['dash-b', 4]]);
+    expect(apiMock.updateDashboardView.mock.calls[0][2].widgets).toEqual(B_LAYOUT.widgets);
+  });
+
+  it('"save anyway" after a conflict does not reach the other garden either', async () => {
+    const user = userEvent.setup();
+    const store = storeInGardenA();
+    apiMock.listDashboards.mockResolvedValueOnce([userDashboard(LAYOUT, 7)]);
+    apiMock.updateDashboardView.mockRejectedValueOnce(revisionConflict());
+    renderWithProviders(<DashboardPage />, { store });
+    await user.click(await screen.findByTestId('dashboard-edit-toggle'));
+    await user.click(await screen.findByTestId('grid-drag'));
+    await user.click(screen.getByTestId('dashboard-edit-save'));
+    await screen.findByTestId('dashboard-edit-save-conflict');
+
+    act(() => void store.dispatch(switchTenant('b')));
+
+    expect(await screen.findByTestId('dashboard-edit-ended')).toBeInTheDocument();
+    expect(screen.queryByTestId('dashboard-edit-save')).not.toBeInTheDocument();
+    expect(apiMock.updateDashboardView).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no save while the dashboards of the other garden are still loading', async () => {
+    const user = userEvent.setup();
+    const store = storeInGardenA();
+    apiMock.listDashboards.mockReturnValue(new Promise(() => {}));
+    renderWithProviders(<DashboardPage />, { store });
+    await user.click(await screen.findByTestId('dashboard-edit-toggle'));
+    await user.click(await screen.findByTestId('grid-drag'));
+
+    act(() => void store.dispatch(switchTenant('b')));
+
+    expect(await screen.findByTestId('dashboard-layout-loading')).toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-edit-save')).toBeDisabled();
   });
 });

@@ -9081,7 +9081,8 @@
       "saveFailed": "Your layout could not be saved. Your changes are still here: try again, or discard them with “Cancel”.",
       "removeOf": "Remove {{widget}}",
       "saveAnyway": "Save anyway",
-      "saveConflict": "This dashboard has been changed elsewhere in the meantime, for example on another device. “Save anyway” replaces that version with yours; “Cancel” keeps it."
+      "saveConflict": "This dashboard has been changed elsewhere in the meantime, for example on another device. “Save anyway” replaces that version with yours; “Cancel” keeps it.",
+      "endedByGardenChange": "The garden has changed. Your unsaved changes to the previous garden’s dashboard were not applied."
     },
     "config": {
       "title": "Configure {{widget}}",
@@ -9103,7 +9104,8 @@
       "arrange": "Arrange & size",
       "noActive": "No active widgets. Enable widgets from the catalog below.",
       "saveConflict": "Your dashboard has been changed elsewhere in the meantime. You now see the saved version – your last change was not applied.",
-      "saveFailed": "Your change could not be saved."
+      "saveFailed": "Your change could not be saved.",
+      "gardenChanged": "The garden has changed in the meantime. Your last change was not applied."
     },
     "events": {
       "none": "Nothing scheduled in the next 7 days.",

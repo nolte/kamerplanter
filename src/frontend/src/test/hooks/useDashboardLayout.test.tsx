@@ -87,7 +87,10 @@ describe('useDashboardLayout', () => {
         return HttpResponse.json([userDashboard(null)]);
       }),
     );
-    const store = createTestStore();
+    const garden = (slug: string) => ({ key: slug, slug, name: slug });
+    const store = createTestStore({
+      tenants: { myTenants: [garden('a'), garden('club')], activeTenant: garden('a'), isLoading: false, error: null },
+    });
     const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
 
     const { result } = renderHook(() => useDashboardLayout(), { wrapper });

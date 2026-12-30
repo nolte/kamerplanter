@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useCallback } from 'react';
 
+import { captureHandledError } from '@/observability/errorTracking';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { useExpertiseLevel } from '@/hooks/useExpertiseLevel';
 import { useModuleVisibility } from '@/hooks/useModuleVisibility';
@@ -32,7 +33,10 @@ export function useDashboardLayout() {
   const { isModuleVisible, isSmartHomeEnabled } = useModuleVisibility();
   const dashboards = useAppSelector((s) => s.userPreferences.dashboards);
   const status = dashboards?.status ?? 'idle';
-  const stored = dashboards ? (shownDashboardView(dashboards.items)?.view.layout ?? null) : null;
+  const shown = dashboards ? shownDashboardView(dashboards.items) : null;
+  const stored = shown?.view.layout ?? null;
+  const dashboardKey = shown?.dashboard.key;
+  const viewId = shown?.view.view_id;
   const catalog = useAppSelector((s) => s.dashboard.catalog);
   const catalogLoaded = useAppSelector((s) => s.dashboard.catalogLoaded);
 
@@ -44,6 +48,24 @@ export function useDashboardLayout() {
     if (status === 'idle') reload();
   }, [status, reload]);
 
+  /**
+   * Every save names the view of the render it comes from. The garden may change before it is made (a debounced
+   * one, a dialog left open): the store then refuses it instead of writing into the other garden's dashboard.
+   */
+  const store = useCallback(
+    async (layout: DashboardLayout | null) => {
+      if (!dashboardKey || !viewId) throw new Error('No dashboard is loaded');
+      await dispatch(saveDashboardLayout({ layout, dashboardKey, viewId })).unwrap();
+    },
+    [dispatch, dashboardKey, viewId],
+  );
+
+  // The store has put the last stored layout back already; nobody waits for the answer here.
+  const storeInBackground = useCallback(
+    (layout: DashboardLayout | null) => void store(layout).catch((err: unknown) => captureHandledError(err)),
+    [store],
+  );
+
   const persist = useCallback(
     (layout: DashboardLayout | null, options?: { debounce?: boolean }) => {
       if (timer.current) {
@@ -52,14 +74,14 @@ export function useDashboardLayout() {
       }
       if (options?.debounce) {
         timer.current = setTimeout(() => {
-          void dispatch(saveDashboardLayout(layout));
+          storeInBackground(layout);
           timer.current = null;
         }, DEBOUNCE_MS);
         return;
       }
-      void dispatch(saveDashboardLayout(layout));
+      storeInBackground(layout);
     },
-    [dispatch],
+    [storeInBackground],
   );
 
   /**
@@ -73,9 +95,9 @@ export function useDashboardLayout() {
         clearTimeout(timer.current);
         timer.current = null;
       }
-      await dispatch(saveDashboardLayout(layout)).unwrap();
+      await store(layout);
     },
-    [dispatch],
+    [store],
   );
 
   const reset = useCallback(() => persist(null), [persist]);
@@ -114,6 +136,8 @@ export function useDashboardLayout() {
       catalogByKey,
       catalogLoaded,
       availableKeys,
+      /** Which view is shown; `null` while none is loaded. Another value: another dashboard, another garden. */
+      viewKey: dashboardKey && viewId ? `${dashboardKey}/${viewId}` : null,
       status,
       reload,
       widgetUnavailableReason,
@@ -123,5 +147,5 @@ export function useDashboardLayout() {
       save,
       reset,
     };
-  }, [status, reload, stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, save, reset]);
+  }, [dashboardKey, viewId, status, reload, stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, save, reset]);
 }

@@ -13,20 +13,15 @@ import {
   listDashboards,
   updateDashboardView,
 } from '@/api/endpoints/dashboards';
+import { getTakeoverStatus } from '@/api/endpoints/system';
+import { getActiveTenantSlug } from '@/api/client';
 import { isLightMode } from '@/config/mode';
 import {
   readLocalModuleVisibility,
   writeLocalModuleVisibility,
   clearLocalModuleVisibility,
 } from '@/lib/moduleVisibilityStorage';
-import {
-  readLocalDashboards,
-  writeLocalDashboardView,
-  clearLocalDashboards,
-} from '@/lib/dashboardLayoutStorage';
 import type { RootState } from '@/store/store';
-import { clearAuth, logoutUser } from '@/store/slices/authSlice';
-import { switchTenant, clearActiveTenant, clearTenants } from '@/store/slices/tenantSlice';
 import { mayAdoptLocalData } from '@/lib/localDataOwner';
 import { errorKey } from '@/api/errors';
 
@@ -52,7 +47,8 @@ interface UserPreferencesState {
   dashboards?: DashboardsState;
 }
 
-const noDashboards: DashboardsState = {
+/** Not loaded. `rootReducer` returns to it when the active tenant changes. */
+export const noDashboards: DashboardsState = {
   status: 'idle',
   items: [],
   loadId: null,
@@ -74,6 +70,12 @@ export function shownDashboardView(
   const dashboard = items.find((d) => d.is_default) ?? items[0];
   return dashboard ? { dashboard, view: dashboard.views[0] } : null;
 }
+
+/**
+ * Light mode's dashboards in this browser, with the widget catalog that reads them. Loaded on demand: the store is
+ * part of the initial bundle, which has no room for the catalog (UI-NFR-003 R-013).
+ */
+const localDashboards = () => import('@/lib/dashboardLayoutStorage');
 
 const dashboardsOf = (state: RootState) => state.userPreferences.dashboards ?? noDashboards;
 
@@ -142,11 +144,30 @@ export const migrateLocalModuleVisibility = createAsyncThunk(
 
 /** REQ-045 §3.7 — load the user's dashboards in the active tenant (Light mode: this browser's). */
 export const fetchDashboards = createAsyncThunk('userPreferences/fetchDashboards', async () =>
-  isLightMode ? readLocalDashboards() : listDashboards(),
+  isLightMode ? (await localDashboards()).readLocalDashboards() : listDashboards(),
 );
 
 /** Released when the previous save has been answered: every save names the revision the one before it produced. */
 let lastSave: Promise<void> = Promise.resolve();
+
+/** A layout, and the view it was made for. */
+export interface DashboardLayoutChange {
+  layout: DashboardLayout | null;
+  dashboardKey: string;
+  viewId: string;
+}
+
+/**
+ * Why a save was not made: the view was changed elsewhere, or another dashboard than the one the layout was made
+ * for is shown by now (the garden changed).
+ */
+export type DashboardSaveRefusal = 'conflict' | 'otherDashboard';
+
+/** The shown view, if it is the one *change* was made for. */
+function targetOf(items: UserDashboard[], change: DashboardLayoutChange): DashboardView | null {
+  const shown = shownDashboardView(items);
+  return shown?.dashboard.key === change.dashboardKey && shown.view.view_id === change.viewId ? shown.view : null;
+}
 
 /**
  * REQ-045 — write the layout of the shown view (set-semantics; ``null`` = experience-level default).
@@ -157,15 +178,12 @@ let lastSave: Promise<void> = Promise.resolve();
  */
 export const saveDashboardLayout = createAsyncThunk<
   UserDashboard,
-  DashboardLayout | null,
-  { rejectValue: 'conflict' }
->('userPreferences/saveDashboardLayout', async (layout, { dispatch, getState, rejectWithValue }) => {
+  DashboardLayoutChange,
+  { rejectValue: DashboardSaveRefusal }
+>('userPreferences/saveDashboardLayout', async (change, { dispatch, getState, rejectWithValue }) => {
   const read = () => dashboardsOf(getState() as RootState);
-  const { loadId, items } = read();
-  const shown = shownDashboardView(items);
-  if (!shown) throw new Error('No dashboard is loaded');
-  const { key } = shown.dashboard;
-  const { view_id: viewId } = shown.view;
+  const { loadId } = read();
+  const { layout, dashboardKey, viewId } = change;
 
   const previous = lastSave;
   let release = () => {};
@@ -175,11 +193,12 @@ export const saveDashboardLayout = createAsyncThunk<
   try {
     await previous;
     const now = read();
-    const view = now.items.find((d) => d.key === key)?.views.find((v) => v.view_id === viewId);
-    if (now.loadId !== loadId || !view) return rejectWithValue('conflict');
+    const view = targetOf(now.items, change);
+    if (!view) return rejectWithValue('otherDashboard');
+    if (now.loadId !== loadId) return rejectWithValue('conflict');
     const saved = isLightMode
-      ? writeLocalDashboardView(key, viewId, layout, view.revision)
-      : await updateDashboardView(key, viewId, layout, view.revision);
+      ? (await localDashboards()).writeLocalDashboardView(dashboardKey, viewId, layout, view.revision)
+      : await updateDashboardView(dashboardKey, viewId, layout, view.revision);
     if (saved) {
       // Before the next save is released, which reads the revision from the store.
       dispatch(dashboardStored(saved));
@@ -196,17 +215,25 @@ export const saveDashboardLayout = createAsyncThunk<
 
 /**
  * REQ-045 §3.7 / REQ-027 — take this browser's dashboard over into the active tenant after a Light-mode user signs
- * up. Only when there is no layout of the account's own yet; otherwise the server's wins. A failed take-over leaves
- * the local one for the next start.
+ * up. Only when there is no layout of the account's own yet; otherwise the server's wins.
+ *
+ * While the account still has to decide about the former Light-mode garden (#1855) nothing happens: the dashboard
+ * belongs to that garden if it is taken over, and `LightModeTakeoverDialog` dispatches this again after the
+ * decision, with the garden taken over as `into`. The local copy goes only once the server holds a layout; every
+ * failure, also of the question whether a decision is open, leaves it for the next start.
  */
 export const migrateLocalDashboardLayout = createAsyncThunk(
   'userPreferences/migrateLocalDashboardLayout',
-  async (_: void, { dispatch, getState }) => {
+  async (into: string | undefined, { dispatch, getState }) => {
     if (isLightMode) return null;
+    const { readLocalDashboards, clearLocalDashboards } = await localDashboards();
     const local = shownDashboardView(readLocalDashboards());
     if (!local?.view.layout) return null;
     // Another account's leftovers on a shared browser stay where they are (#2117).
     if (!mayAdoptLocalData((getState() as RootState).auth?.user?.key)) return null;
+    const takeover = await getTakeoverStatus();
+    if (takeover.pending && takeover.eligible) return null;
+    if (into !== undefined && getActiveTenantSlug() !== into) return null;
     const own = await listDashboards();
     const target = shownDashboardView(own);
     const untouched =
@@ -215,6 +242,7 @@ export const migrateLocalDashboardLayout = createAsyncThunk(
       clearLocalDashboards();
       return null;
     }
+    // Its key names the tenant too: written into another one it is a 404, and the local copy stays.
     const saved = await updateDashboardView(
       target.dashboard.key,
       target.view.view_id,
@@ -324,24 +352,14 @@ const userPreferencesSlice = createSlice({
       // tenant) is not in `saving` and settles nothing.
       .addCase(saveDashboardLayout.pending, (state, action) => {
         const dashboards = draftDashboards(state);
-        const shown = shownDashboardView(dashboards.items);
-        if (!shown) return;
-        if (dashboards.saving.length === 0) dashboards.rollback = shown.view.layout;
+        const view = targetOf(dashboards.items, action.meta.arg);
+        if (!view) return;
+        if (dashboards.saving.length === 0) dashboards.rollback = view.layout;
         dashboards.saving.push(action.meta.requestId);
-        shown.view.layout = action.meta.arg;
+        view.layout = action.meta.arg.layout;
       })
       .addCase(saveDashboardLayout.fulfilled, settleSave)
-      .addCase(saveDashboardLayout.rejected, settleSave)
-      // Another account or another tenant: its dashboards are not these.
-      .addMatcher(
-        (action) =>
-          [clearAuth, logoutUser.fulfilled, logoutUser.rejected, switchTenant, clearActiveTenant, clearTenants].some(
-            (creator) => creator.match(action),
-          ),
-        (state) => {
-          state.dashboards = noDashboards;
-        },
-      );
+      .addCase(saveDashboardLayout.rejected, settleSave);
   },
 });
 

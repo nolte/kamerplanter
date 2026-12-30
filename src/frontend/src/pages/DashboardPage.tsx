@@ -92,6 +92,7 @@ export default function DashboardPage() {
   // The plant grid's species names are worded by the server in the UI language: reload on a switch (#2902).
   const requestLanguage = useRequestLanguage();
   const {
+    viewKey,
     status,
     reload,
     layout,
@@ -127,6 +128,13 @@ export default function DashboardPage() {
   // The state above arrives a render late; the ref stops a second "Save" at once.
   const savingRef = useRef(false);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
+  // REQ-045 §3.8 — unsaved changes were dropped because the garden changed.
+  const [editEnded, setEditEnded] = useState(false);
+  const [shownViewKey, setShownViewKey] = useState(viewKey);
+  const viewKeyRef = useRef(viewKey);
+  useEffect(() => {
+    viewKeyRef.current = viewKey;
+  }, [viewKey]);
 
   // Parallel initial load (O-001): catalog + aggregated fire independently of
   // the globally-loaded user preferences. The catalog is availability metadata
@@ -154,6 +162,22 @@ export default function DashboardPage() {
     setEditMode(false);
     setWorking(null);
   }
+
+  // REQ-045 §3.8 — an edit session belongs to the view it started on. When another one is shown (the garden was
+  // switched, or the active one was refused and re-picked) its working copy must not be saved there: "Save" would
+  // name that view's current revision, so no conflict would stop it. The session ends here, during render; a write
+  // already on its way is reported by `saveEdit`. No view is shown while the next ones load; "Save" is off then.
+  if (viewKey !== null && viewKey !== shownViewKey) {
+    setShownViewKey(viewKey);
+    setConfigTarget(null);
+    if (editMode) {
+      setEditMode(false);
+      setWorking(null);
+      setDirty(false);
+      setSaveFailed(null);
+      if (dirty && !saving) setEditEnded(true);
+    }
+  }
   const gridEditable = editMode && !isPhone;
   const editPaused = editMode && isPhone && dirty;
 
@@ -163,6 +187,7 @@ export default function DashboardPage() {
     setWorking(structuredClone(layout));
     setDirty(false);
     setSaveFailed(null);
+    setEditEnded(false);
     setEditMode(true);
   };
   const cancelEdit = () => {
@@ -182,6 +207,7 @@ export default function DashboardPage() {
       cancelEdit();
       return;
     }
+    const savedViewKey = viewKeyRef.current;
     savingRef.current = true;
     setSaving(true);
     setSaveFailed(null);
@@ -189,7 +215,8 @@ export default function DashboardPage() {
       await save(working);
       cancelEdit();
     } catch (error) {
-      setSaveFailed(error === 'conflict' ? 'conflict' : 'failed');
+      if (viewKeyRef.current !== savedViewKey && viewKeyRef.current !== null) setEditEnded(true);
+      else setSaveFailed(error === 'conflict' ? 'conflict' : 'failed');
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -231,7 +258,7 @@ export default function DashboardPage() {
     return {
       isFirst: idx <= 0,
       isLast: idx === orderedInstances.length - 1,
-      unavailableReason: widgetUnavailableReason(instance.widget_key),
+      unavailableReasonKey: widgetUnavailableReason(instance.widget_key),
       hasConfig: widgetDefinition(instance.widget_key)?.hasConfig ?? false,
       onMoveUp: () =>
         mutate(
@@ -396,6 +423,7 @@ export default function DashboardPage() {
                 variant="contained"
                 onClick={() => void saveEdit()}
                 loading={saving}
+                disabled={!loaded}
                 sx={{ minHeight: 48 }}
                 data-testid="dashboard-edit-save"
               >
@@ -447,6 +475,17 @@ export default function DashboardPage() {
           data-testid={`dashboard-edit-save-${saveFailed}`}
         >
           {t(saveFailed === 'conflict' ? 'dashboard.edit.saveConflict' : 'dashboard.edit.saveFailed')}
+        </Alert>
+      )}
+
+      {editEnded && (
+        <Alert
+          severity="warning"
+          onClose={() => setEditEnded(false)}
+          sx={{ mb: 2 }}
+          data-testid="dashboard-edit-ended"
+        >
+          {t('dashboard.edit.endedByGardenChange')}
         </Alert>
       )}
 

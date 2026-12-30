@@ -52,7 +52,7 @@ interface WidgetFrameProps {
   instance: DashboardWidgetInstance;
   editMode: boolean;
   /** i18n key of the reason the widget is not available; edit mode then shows a placeholder (REQ-045 §3.6). */
-  unavailableReason?: string | null;
+  unavailableReasonKey?: string | null;
   hasConfig: boolean;
   isFirst: boolean;
   isLast: boolean;
@@ -78,7 +78,7 @@ interface WidgetFrameProps {
 export default function WidgetFrame({
   instance,
   editMode,
-  unavailableReason = null,
+  unavailableReasonKey = null,
   hasConfig,
   isFirst,
   isLast,
@@ -318,7 +318,7 @@ export default function WidgetFrame({
         </Box>
       )}
 
-      {editMode && unavailableReason !== null ? (
+      {editMode && unavailableReasonKey !== null ? (
         <Paper
           variant="outlined"
           // Room for the kebab on the right; the grid takes the tile's height from here.
@@ -329,7 +329,7 @@ export default function WidgetFrame({
             {label}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1, overflowWrap: 'anywhere' }}>
-            {t('dashboard.unavailable')}: {t(unavailableReason)}
+            {t('dashboard.unavailable')}: {t(unavailableReasonKey)}
           </Typography>
           <Button
             // Not a drag handle, for the same reason as the kebab above (#3362).

@@ -84,7 +84,7 @@ export default function WidgetConfigDialog({
                 value={(draft[name] as string | number | undefined) ?? ''}
                 onChange={(e) => change(name, isNumber, e.target.value)}
                 error={error !== null}
-                helperText={error && t(error.key, { ...error.values })}
+                helperText={error && t(error.messageKey, { ...error.values })}
                 fullWidth
                 slotProps={{
                   htmlInput: {
