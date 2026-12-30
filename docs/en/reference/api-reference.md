@@ -1134,6 +1134,8 @@ For `run.undo_data_recorded`, `details[0].records` names what was recorded since
 
 `GET /api/v1/plant-instances/{plant_key}/phases/history` leaves undone entries out. With `include_undone=true` they are listed with `undone_at` set.
 
+If somebody changes the run or one of its plants at the same time, `transition`, `detach` and editing or deleting a history entry answer `409` as well. Read the current state and repeat the request. `create-plants`, `adopt-plants` and `batch-remove` answer `409` when the status of the run no longer allows them. <!-- REQ-013 §4.3c / Issue #3440 -->
+
 ---
 
 ## Plant Instances: Removal with Ending Type & Survival Statistics

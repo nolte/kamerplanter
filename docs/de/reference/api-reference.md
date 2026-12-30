@@ -1134,6 +1134,8 @@ Bei `run.undo_data_recorded` nennt `details[0].records`, was seit dem Wechsel er
 
 `GET /api/v1/plant-instances/{plant_key}/phases/history` lässt rückgängig gemachte Einträge weg. Mit `include_undone=true` erscheinen sie mit gesetztem `undone_at`.
 
+Ändert jemand den Durchlauf oder eine seiner Pflanzen gleichzeitig, antworten auch `transition`, `detach` und das Bearbeiten oder Löschen eines Verlaufseintrags mit `409`. Lies den Stand neu und wiederhole die Anfrage. `create-plants`, `adopt-plants` und `batch-remove` antworten mit `409`, wenn der Status des Durchlaufs sie nicht mehr zulässt. <!-- REQ-013 §4.3c / Issue #3440 -->
+
 ---
 
 ## Pflanzinstanzen: Entfernen mit Abschlussart & Überlebens-Statistik
