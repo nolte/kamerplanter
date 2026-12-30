@@ -147,7 +147,8 @@ Welche Erinnerungen du bekommst, hängt von der aktuellen Phase der Pflanze ab. 
 |-------|-----------------|
 | Trockenlagerung, Hüllblattwechsel (`dry_storage`, `winter_hull_change`) | Nur Kontrollen (zum Beispiel auf Schädlinge) und die Aufgaben der [Saison-Automatik](season-automation.md). Kein Gießen, Düngen oder Umtopfen. |
 | Dormanz (`dormancy`) | Kontrollen, die Aufgaben der Saison-Automatik und das Gießen. Während der [Winterruhe des Standorts](season-automation.md#was-sich-wahrend-der-winterruhe-andert) gilt die Gießvorgabe aus dem Überwinterungsplan: „gar nicht" schaltet das Gießen stumm, sonst gilt der Abstand der Vorgabe. |
-| Winterruhe, Ruhephase und andere Ruhezeiten, Erhaltungsphase, Umtopf-Erholung (`winter_rest`, `rest_phase`, `summer_rest`, `cool_rest`, `rest_after_bloom`, `summer_dormancy`, `winter_dormancy`, `maintenance`, `repotting_recovery`) | Alles außer Düngen. |
+| Winterruhe, Ruhephase und andere Ruhezeiten (`winter_rest`, `rest_phase`, `summer_rest`, `cool_rest`, `rest_after_bloom`, `summer_dormancy`, `winter_dormancy`) | Alles außer Düngen. Fürs Gießen gilt die Gießvorgabe wie in der Dormanz: „gar nicht" schaltet es stumm. |
+| Erhaltungsphase, Umtopf-Erholung (`maintenance`, `repotting_recovery`) | Alles außer Düngen. |
 | Alle anderen Phasen, auch Seneszenz, Abhärtung und Eingewöhnung | Alles. |
 
 - **Wechselt die Pflanze in eine solche Phase**, schließt Kamerplanter ihre offenen, automatisch erstellten und jetzt unpassenden Pflegeaufgaben bei der nächsten täglichen Planung als **Übersprungen**. Als Gießen oder Düngen zählt das nicht. Selbst angelegte Aufgaben, Aufgaben in Bearbeitung, wiederkehrende Aufgaben und solche, die du selbst wieder geöffnet hast, bleiben offen.

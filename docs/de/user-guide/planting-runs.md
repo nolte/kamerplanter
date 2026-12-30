@@ -286,12 +286,14 @@ Hat der Plan einen Gießplan, legt Kamerplanter einmal täglich die fälligen Gi
 - **Kanäle mit eigenem Gießplan** bekommen je eine Aufgabe.
 - **Hat kein Kanal einen eigenen Gießplan**, gibt es eine Aufgabe für den ganzen Durchlauf. Sie folgt dem Gießplan der Phase, sonst dem des Plans.
 - **Gilt kein Eintrag**, entsteht keine Aufgabe, und du bekommst die [Pflegeerinnerungen](care-reminders.md), die in der Phase vorgesehen sind. Das betrifft auch Ruhephasen, die der Plan nicht kennt.
-- **Pflanzen in trockener Ruhe gießt der Plan nicht**: nie in der Trockenlagerung, in der Winterruhe nicht, wenn die Winterpflege „kein Gießen“ vorgibt. Ruhen in einem gemischten Durchlauf nur einzelne Pflanzen trocken, nennt die Aufgabe sie, und deine Bestätigung wird für sie nicht erfasst. Ruhen alle Pflanzen der häufigsten Phase trocken, entsteht keine Aufgabe; die übrigen bekommen ihre Pflegeerinnerungen.
+- **Pflanzen in trockener Ruhe gießt der Plan nicht**: nie in der Trockenlagerung, in der Winterruhe und anderen Ruhephasen nicht, wenn die Winterpflege „kein Gießen“ vorgibt. Ruhen in einem gemischten Durchlauf nur einzelne Pflanzen trocken, nennt die Aufgabe sie, und deine Bestätigung wird für sie nicht erfasst. Ruhen alle Pflanzen der häufigsten Phase trocken, entsteht keine Aufgabe; die übrigen bekommen ihre Pflegeerinnerungen.
+- **Ruhende Pflanzen bekommen keinen Dünger**: Düngt die Aufgabe, nennt sie die Pflanzen, die nur Wasser bekommen, zum Beispiel in einer Ruhephase, in der Erhaltungsphase oder nach dem Umtopfen. Gieße sie getrennt mit klarem Wasser; dafür behalten sie ihre eigene Gieß-Erinnerung, und die Bestätigung der Aufgabe zählt für sie nicht. Eine Aufgabe mit reinem Wasser gilt auch für sie. Darf keine Pflanze gedüngt werden, entsteht keine Düngeaufgabe.
+- **Gehen Pflanzen in die Ruhe, während eine Aufgabe offen ist**, schließt der nächste tägliche Lauf sie als **Übersprungen**, wenn sie keiner Pflanze mehr dient. Sonst ergänzt er in der Anweisung die Pflanzen, die du auslassen sollst. Aufgaben in Bearbeitung und solche, die du wieder geöffnet hast, schließt er nicht.
 - **Bei einem Intervall** kommt keine zweite Aufgabe dazu, solange die letzte offen ist. Gezählt wird ab dem letzten Tag, an dem mindestens die Hälfte der Pflanzen Wasser bekam. Überspringst du eine Aufgabe, ist die nächste erst nach dem Intervall fällig.
 - **Als ergänzend markierte Gießvorgänge** im [Gießprotokoll](watering-log.md) zählen nicht: Sie schließen keine Aufgabe und verschieben das Intervall nicht.
 - **Bestätigst du das Gießen**, hier im Durchlauf oder über die Aufgabe, schließt Kamerplanter die offenen Gießaufgaben dieses Kanals.
 
-Nach einem Phasenwechsel bleiben offene Aufgaben der vorherigen Phase stehen. Überspringe sie, wenn du sie nicht mehr brauchst. Die Gießtermine im Tab **Düngung & Bewässerung** folgen dem heutigen Eintrag und sagen keinen Phasenwechsel voraus.
+Nach einem anderen Phasenwechsel bleiben offene Aufgaben der vorherigen Phase stehen. Überspringe sie, wenn du sie nicht mehr brauchst. Die Gießtermine im Tab **Düngung & Bewässerung** folgen dem heutigen Eintrag und sagen keinen Phasenwechsel voraus.
 
 ---
 

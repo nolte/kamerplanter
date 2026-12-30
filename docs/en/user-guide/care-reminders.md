@@ -147,7 +147,8 @@ Which reminders you get depends on the plant's current phase. This applies to th
 |-------|--------------|
 | Dry storage, hull change (`dry_storage`, `winter_hull_change`) | Checks only (for example for pests) and the tasks of the [season automation](season-automation.md). No watering, fertilizing or repotting. |
 | Dormancy (`dormancy`) | Checks, the tasks of the season automation, and watering. During the [winter dormancy of the site](season-automation.md) the watering setting of the overwintering plan applies: "none" silences watering, otherwise the interval of the setting applies. |
-| Winter rest, rest phase and other rests, maintenance, repotting recovery (`winter_rest`, `rest_phase`, `summer_rest`, `cool_rest`, `rest_after_bloom`, `summer_dormancy`, `winter_dormancy`, `maintenance`, `repotting_recovery`) | Everything except fertilizing. |
+| Winter rest, rest phase and other rests (`winter_rest`, `rest_phase`, `summer_rest`, `cool_rest`, `rest_after_bloom`, `summer_dormancy`, `winter_dormancy`) | Everything except fertilizing. The watering setting applies as in dormancy: "none" silences watering. |
+| Maintenance, repotting recovery (`maintenance`, `repotting_recovery`) | Everything except fertilizing. |
 | All other phases, including senescence, hardening-off and acclimatization | Everything. |
 
 - **When the plant enters such a phase**, Kamerplanter closes its open, automatically created care tasks that no longer fit as **Skipped** with the next daily planning run. This does not count as watering or fertilizing. Tasks you created yourself, tasks in progress, recurring tasks and tasks you reopened yourself stay open.
