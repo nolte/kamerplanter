@@ -531,6 +531,34 @@ _TENANT_ALLOWLIST: dict[str, tuple[Reason, str]] = {
     # ── Per-user state. The row belongs to the caller, not to the tenant, so a
     # domain role is the wrong axis: a viewer manages their own favourites,
     # notifications and onboarding exactly as a lead does.
+    "dashboards.tenant_router.create_dashboard": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
+    "dashboards.tenant_router.create_view": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
+    "dashboards.tenant_router.delete_dashboard": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
+    "dashboards.tenant_router.delete_view": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
+    "dashboards.tenant_router.order_dashboards": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
+    "dashboards.tenant_router.reset_dashboard": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
+    "dashboards.tenant_router.update_dashboard": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
     "dashboards.tenant_router.update_view_layout": (
         Reason.PER_USER,
         "the caller's own dashboard: a viewer arranges theirs as a lead does (REQ-045 §4, F-22)",
@@ -1301,8 +1329,12 @@ class TestTenantWriteGates:
         member may call, and the cheapest way past the sweep above has always been
         to add the twenty-eighth. A twenty-eighth is not automatically wrong — it
         should cost a conversation, and the issue is where the argument goes.
+
+        28 -> 35 with #2502 (F-23): the seven routes that manage a member's own dashboards. All are
+        ``Reason.PER_USER``, REQ-045 §4 gives them to every role, and that another member's dashboard is a
+        404 is pinned by ``test_managing_reaches_only_the_callers_dashboards``.
         """
-        assert len(_TENANT_ALLOWLIST) <= 28, (
+        assert len(_TENANT_ALLOWLIST) <= 35, (
             f"_TENANT_ALLOWLIST has grown to {len(_TENANT_ALLOWLIST)} entries. Adding a route here lets "
             "every member of a tenant call it whatever their role; say why in the issue, not only in the dict."
         )

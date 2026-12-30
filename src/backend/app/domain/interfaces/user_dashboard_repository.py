@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 
 from app.domain.models.user_dashboard import UserDashboard
 from app.domain.models.user_preference import DashboardLayout
@@ -29,6 +30,18 @@ class IUserDashboardRepository(ABC):
 
         Compared and written in one statement; nothing else of the dashboard is written. ``None`` when no
         dashboard of this user in this tenant has the view at that revision.
+        """
+
+    @abstractmethod
+    def change_dashboards(
+        self, user_key: str, change: Callable[[list[UserDashboard]], list[UserDashboard]], *, tenant_key: str
+    ) -> list[UserDashboard]:
+        """Replace the user's stored dashboards in the tenant with what ``change`` makes of them.
+
+        ``change`` gets its own copy, in their order, and returns the ones that shall exist: a key it does not return
+        is deleted, a new one inserted. No other write to these dashboards happens between the read and the writes, so
+        rules over all of them hold under concurrency. An exception from ``change`` leaves everything as it was; a lock
+        not granted in time is a ``WriteConflictError``.
         """
 
     @abstractmethod

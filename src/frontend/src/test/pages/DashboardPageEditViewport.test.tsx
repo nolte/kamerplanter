@@ -88,10 +88,10 @@ function storeWithLayout(layout: DashboardLayout) {
         smart_home_enabled: false,
         module_visibility: {},
       },
-      dashboards: loadedDashboards(layout),
       loading: false,
       error: null,
     },
+    dashboards: loadedDashboards(layout),
   });
 }
 

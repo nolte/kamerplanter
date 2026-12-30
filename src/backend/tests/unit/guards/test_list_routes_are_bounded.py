@@ -116,7 +116,11 @@ _CLASSIFIED: dict[tuple[str, str], tuple[str, str]] = {
     ),
     ("GET", f"{_V1}/t/{{tenant_slug}}/dashboards"): (
         "per-subject",
-        "the caller's own dashboards in this tenant — one today, at most 10 (REQ-045 §3.2)",
+        "the caller's own dashboards in this tenant — at most 10 (REQ-045 §2.1)",
+    ),
+    ("PUT", f"{_V1}/t/{{tenant_slug}}/dashboards/order"): (
+        "per-subject",
+        "the same at most 10 dashboards, in their new order (REQ-045 §3.2)",
     ),
     ("GET", f"{_V1}/users/me/providers"): ("per-subject", "the caller's linked sign-in providers, one per provider"),
     ("GET", f"{_V1}/users/me/sessions"): (

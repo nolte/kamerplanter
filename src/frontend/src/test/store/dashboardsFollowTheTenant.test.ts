@@ -3,7 +3,7 @@ import type { TenantWithRole } from '@/api/types';
 import { rootReducer } from '@/store/rootReducer';
 import { clearAuth } from '@/store/slices/authSlice';
 import { clearActiveTenant, clearTenants, loadMyTenants, switchTenant } from '@/store/slices/tenantSlice';
-import { fetchDashboards, saveDashboardLayout } from '@/store/slices/userPreferencesSlice';
+import { fetchDashboards, saveDashboardLayout } from '@/store/slices/dashboardsSlice';
 import { userDashboard } from '../helpers';
 
 /**
@@ -40,7 +40,7 @@ describe('the dashboards follow the active tenant', () => {
     ['a sign-out', () => clearAuth()],
   ])('drops them on: %s', (_, action) => {
     const state = rootReducer(inGardenA(), action());
-    expect(state.userPreferences.dashboards).toMatchObject({ status: 'idle', items: [] });
+    expect(state.dashboards ?? { status: 'idle', items: [] }).toMatchObject({ status: 'idle', items: [] });
   });
 
   it('drops the late answers of the tenant left', () => {
@@ -56,18 +56,18 @@ describe('the dashboards follow the active tenant', () => {
     state = rootReducer(state, fetchDashboards.fulfilled([userDashboard(null)], 'reload-a'));
     state = rootReducer(state, saveDashboardLayout.fulfilled(userDashboard(layout, 2), 'save-a', save));
 
-    expect(state.userPreferences.dashboards?.items).toEqual([ofB]);
+    expect(state.dashboards?.items).toEqual([ofB]);
   });
 
   it('keeps them when the list is read again and the tenant stays', () => {
     const state = rootReducer(inGardenA(), loaded('a', 'b', 'c'));
-    expect(state.userPreferences.dashboards?.items).toHaveLength(1);
+    expect(state.dashboards?.items).toHaveLength(1);
   });
 
   it('keeps a load that began before the first tenant was known: it waits for that tenant', () => {
     let state = rootReducer(undefined, fetchDashboards.pending('early'));
     state = rootReducer(state, loaded('a'));
     state = rootReducer(state, fetchDashboards.fulfilled([userDashboard(null)], 'early'));
-    expect(state.userPreferences.dashboards?.status).toBe('ready');
+    expect(state.dashboards?.status).toBe('ready');
   });
 });

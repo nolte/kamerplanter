@@ -198,7 +198,7 @@ If you had already personalized your dashboard when it was still the same for al
 
 When you leave a garden, your dashboard there is deleted. Your dashboards are part of your [data export](privacy.md), but not of a garden's archive.
 
-In [Light Mode](light-mode.md) — without registration — your layout is instead stored in your device's browser storage (localStorage). If you register later, Kamerplanter automatically migrates your local layout into your account once. If you already have a dashboard of your own there, that one stays and the local one is discarded. If Kamerplanter asks you after the switch whether you take over the previous garden, the local layout waits for your decision and moves into that garden with you.
+In [Light Mode](light-mode.md) — without registration — your layout is instead stored in your device's browser storage (localStorage). If you register later, Kamerplanter automatically moves your local dashboards into your account. If you already have dashboards of your own there, the local ones are added. A garden holds at most 10 dashboards; what does not fit stays saved in this browser, and Kamerplanter tells you how many. As soon as there is room again, they move at the next start. If Kamerplanter asks you after the switch whether you take over the previous garden, the local dashboards wait for your decision and move into that garden with you.
 
 ---
 

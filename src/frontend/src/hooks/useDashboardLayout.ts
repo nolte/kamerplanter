@@ -8,7 +8,7 @@ import {
   fetchDashboards,
   saveDashboardLayout,
   shownDashboardView,
-} from '@/store/slices/userPreferencesSlice';
+} from '@/store/slices/dashboardsSlice';
 import {
   resolveDefaultLayout,
   migrateLayout,
@@ -31,7 +31,7 @@ export function useDashboardLayout() {
   const dispatch = useAppDispatch();
   const { level } = useExpertiseLevel();
   const { isModuleVisible, isSmartHomeEnabled } = useModuleVisibility();
-  const dashboards = useAppSelector((s) => s.userPreferences.dashboards);
+  const dashboards = useAppSelector((s) => s.dashboards);
   const status = dashboards?.status ?? 'idle';
   const shown = dashboards ? shownDashboardView(dashboards.items) : null;
   const stored = shown?.view.layout ?? null;

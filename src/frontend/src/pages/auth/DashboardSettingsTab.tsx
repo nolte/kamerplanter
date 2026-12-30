@@ -31,7 +31,7 @@ import ErrorDisplay from '@/components/common/ErrorDisplay';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import WidgetConfigDialog from '@/components/dashboard/WidgetConfigDialog';
 import { useAppDispatch } from '@/store/hooks';
-import type { DashboardSaveRefusal } from '@/store/slices/userPreferencesSlice';
+import type { DashboardSaveRefusal } from '@/store/slices/dashboardsSlice';
 import { fetchWidgetCatalog } from '@/store/slices/dashboardSlice';
 import { useDashboardLayout } from '@/hooks/useDashboardLayout';
 import { useSmartHomeEnabled } from '@/hooks/useSmartHomeEnabled';

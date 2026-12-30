@@ -330,7 +330,7 @@ Filter. Aufgaben, Pflege-Erinnerungen und die Pflanzenübersicht zeigen
 Pflanze, Fälligkeit und Dringlichkeit und lassen sich direkt abhaken. Das
 bisherige Layout wird übernommen.
 
-- [ ] F-22 — Dashboard-Modell v3 pro Nutzer und Mandant (`dashboard-model-v3`) — zuerst
+- [x] F-22 — Dashboard-Modell v3 pro Nutzer und Mandant (`dashboard-model-v3`) — zuerst
 - [ ] F-23 — Dashboards und Ansichten verwalten (`dashboard-and-view-management`)
 - [ ] F-24 — Handlungsfähige Pflege-Widgets (`actionable-care-widgets`)
 

@@ -1625,8 +1625,15 @@ Jedes Mitglied hat in jedem Mandanten eigene Dashboards. Ein Dashboard besteht a
 | `GET` | `/api/v1/t/{slug}/dashboards` | Deine Dashboards in diesem Mandanten |
 | `GET` | `/api/v1/t/{slug}/dashboards/{key}` | Eines davon |
 | `PATCH` | `/api/v1/t/{slug}/dashboards/{key}/views/{view_id}` | Layout einer Ansicht schreiben |
+| `POST` | `/api/v1/t/{slug}/dashboards` | Dashboard anlegen oder duplizieren (`201`) |
+| `PATCH` | `/api/v1/t/{slug}/dashboards/{key}` | Umbenennen, zum Standard machen, Ansichten benennen und ordnen |
+| `PUT` | `/api/v1/t/{slug}/dashboards/order` | Dashboards ordnen |
+| `POST` | `/api/v1/t/{slug}/dashboards/{key}/reset` | Erste Ansicht auf die Grundauswahl setzen, die übrigen löschen |
+| `DELETE` | `/api/v1/t/{slug}/dashboards/{key}` | Dashboard löschen (`204`) |
+| `POST` | `/api/v1/t/{slug}/dashboards/{key}/views` | Ansicht anlegen oder duplizieren (`201`) |
+| `DELETE` | `/api/v1/t/{slug}/dashboards/{key}/views/{view_id}` | Ansicht löschen |
 
-Solange du nichts gespeichert hast, liefert der Server ein abgeleitetes erstes Dashboard: mit deinem bisherigen `dashboard_layout` aus den Einstellungen oder mit `layout: null`, wenn du nie etwas angepasst hast (dann gilt die Grundauswahl deiner Erfahrungsstufe). Erst dein erstes `PATCH` legt es an; der `key` bleibt dabei gleich.
+Solange du nichts gespeichert hast, liefert der Server ein abgeleitetes erstes Dashboard: mit deinem bisherigen `dashboard_layout` aus den Einstellungen oder mit `layout: null`, wenn du nie etwas angepasst hast (dann gilt die Grundauswahl deiner Erfahrungsstufe). Erst deine erste Änderung legt es an, auch das Anlegen eines zweiten Dashboards; der `key` bleibt dabei gleich.
 
 ```json title="PATCH …/views/view-1"
 {
@@ -1643,11 +1650,31 @@ Solange du nichts gespeichert hast, liefert der Server ein abgeleitetes erstes D
 
 `base_revision` ist die `revision` der Ansicht, auf der deine Änderung beruht. `layout: null` stellt die Grundauswahl wieder her. Die Antwort ist das ganze Dashboard mit der neuen Revision.
 
+### Dashboards und Ansichten verwalten
+
+Je Mandant sind höchstens 10 Dashboards möglich, je Dashboard höchstens 10 Ansichten. Namen haben 1 bis 60 Zeichen und dürfen doppelt vorkommen; `null` heißt „nicht benannt".
+
+```json title="POST …/dashboards"
+{
+  "name": "Gewächshaus",
+  "views": [{"name": "Übersicht", "layout": null}]
+}
+```
+
+- **Anlegen:** Du schickst die Ansichten mit ihren Layouts mit. `layout: null` ist die Grundauswahl deiner Erfahrungsstufe, ein Layout ohne Widgets eine leere Ansicht. Für eine Kopie schickst du statt `views` das Feld `copy_of` mit dem `key`. Bei einer Ansicht gilt dasselbe mit `layout` oder `copy_of` (der `view_id`).
+- **`replace_untouched: true`** ersetzt dein einziges Dashboard, falls du es nie geändert hast. Die Oberfläche nutzt das, wenn sie Dashboards aus dem Light-Modus übernimmt.
+- **Ändern (`PATCH`):** Nur mitgeschickte Felder ändern sich. `is_default: true` macht das Dashboard zum Standard. `views` nennt alle Ansichten mit `view_id` und `name` in der neuen Reihenfolge.
+- **Ordnen:** `{"keys": [...]}` nennt alle deine Dashboards in der neuen Reihenfolge.
+- **Löschen:** War es das Standard-Dashboard, wird das erste verbleibende zum Standard.
+
 | Status | Bedeutung |
 |--------|-----------|
 | `403` | Aufruf mit einem API-Schlüssel, oder kein Mitglied des Mandanten |
 | `404` | Dashboard oder Ansicht gibt es für dich in diesem Mandanten nicht |
 | `409` `DASHBOARD_REVISION_CONFLICT` | Die Ansicht wurde inzwischen geändert; es wurde nichts geschrieben. Lies neu und entscheide |
+| `409` `DASHBOARD_STRUCTURE_CONFLICT` | Deine Liste nennt nicht genau die gespeicherten Dashboards oder Ansichten. Lies neu |
+| `422` `DASHBOARD_LIMIT_REACHED`, `DASHBOARD_VIEW_LIMIT_REACHED` | Es gibt schon 10 Dashboards oder 10 Ansichten |
+| `422` `LAST_DASHBOARD`, `LAST_DASHBOARD_VIEW` | Das letzte Dashboard und die letzte Ansicht lassen sich nur zurücksetzen |
 | `422` | Ungültige Einstellung eines bekannten Widgets oder ein zu großes Layout. Ein unbekanntes Widget ist kein Fehler, es bleibt erhalten |
 
 !!! note "Das Feld `dashboard_layout` der Einstellungen"

@@ -10,9 +10,9 @@ import {
 import { loadMyTenants } from '@/store/slices/tenantSlice';
 import {
   fetchPreferences,
-  migrateLocalDashboardLayout,
   migrateLocalModuleVisibility,
 } from '@/store/slices/userPreferencesSlice';
+import { takeOverLocalDashboards } from '@/lib/localDashboards';
 import { isLightMode } from '@/config/mode';
 import client, { setSessionRenewalHandler, tenantClient } from '@/api/client';
 import type { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
@@ -53,7 +53,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   // What Light mode kept in this browser moves into the account that signed in (REQ-042, REQ-045 §3.7).
   const adoptLocalData = useCallback(() => {
     void dispatch(migrateLocalModuleVisibility());
-    void dispatch(migrateLocalDashboardLayout());
+    void takeOverLocalDashboards(dispatch);
   }, [dispatch]);
 
   // Request interceptor: attach Bearer token (skip in light mode)

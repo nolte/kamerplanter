@@ -13,7 +13,8 @@ import sitesReducer from '@/store/slices/sitesSlice';
 import substratesReducer from '@/store/slices/substratesSlice';
 import plantInstancesReducer from '@/store/slices/plantInstancesSlice';
 import { dashboardsFollowTheTenant } from '@/store/dashboardsFollowTheTenant';
-import userPreferencesReducer, { shownDashboardView } from '@/store/slices/userPreferencesSlice';
+import dashboardsReducer, { shownDashboardView } from '@/store/slices/dashboardsSlice';
+import userPreferencesReducer from '@/store/slices/userPreferencesSlice';
 import authReducer from '@/store/slices/authSlice';
 import identificationReducer from '@/store/slices/identificationSlice';
 import aiStatusReducer from '@/store/slices/aiStatusSlice';
@@ -53,6 +54,7 @@ const slices = combineReducers({
   overwinteringProfiles: overwinteringProfilesReducer,
   season: seasonReducer,
   dashboard: dashboardReducer,
+  dashboards: dashboardsReducer,
   plantingRuns: plantingRunsReducer,
   tasks: tasksReducer,
   harvest: harvestReducer,
@@ -77,14 +79,13 @@ const rootReducer: typeof slices = (state, action) =>
 // to be supplied. configureStore fills the rest from each reducer's initial state.
 type PreloadedState = Record<string, unknown>;
 
-/** `userPreferences.dashboards` as it stands once the user's one dashboard is loaded with this layout (REQ-045). */
+/** `state.dashboards` as it stands once the user's one dashboard is loaded with this layout (REQ-045). */
 export function loadedDashboards(layout: DashboardLayout | null, revision = 1) {
   return {
     status: 'ready' as const,
     items: [userDashboard(layout, revision)],
     loadId: 'seeded',
-    saving: [],
-    rollback: layout,
+    saving: {},
   };
 }
 
@@ -103,7 +104,7 @@ export function userDashboard(layout: DashboardLayout | null, revision = 1): Use
 
 /** The layout the dashboard page shows. */
 export function shownDashboardLayout(store: TestStore): DashboardLayout | null | undefined {
-  return shownDashboardView(store.getState().userPreferences.dashboards?.items ?? [])?.view.layout;
+  return shownDashboardView(store.getState().dashboards.items)?.view.layout;
 }
 
 export function createTestStore(preloadedState?: PreloadedState) {
@@ -147,10 +148,10 @@ export function createStoreWithExpertise(
         smart_home_enabled: smartHomeEnabled,
         module_visibility: {},
       },
-      dashboards: loadedDashboards(null),
       loading: false,
       error: null,
     },
+    dashboards: loadedDashboards(null),
   });
 }
 
@@ -222,10 +223,10 @@ export function createStoreWithModuleOverrides(
         smart_home_enabled: smartHomeEnabled,
         module_visibility: overrides,
       },
-      dashboards: loadedDashboards(null),
       loading: false,
       error: null,
     },
+    dashboards: loadedDashboards(null),
   });
 }
 

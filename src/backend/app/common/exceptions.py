@@ -321,6 +321,59 @@ class DashboardRevisionConflictError(KamerplanterError):
         )
 
 
+class DashboardStructureConflictError(KamerplanterError):
+    """409: the dashboards or views named are not the stored ones; one was added or deleted elsewhere (REQ-045 §3.2)."""
+
+    def __init__(self, field: str) -> None:
+        super().__init__(
+            message="The dashboards were changed elsewhere; reload them and try again.",
+            error_code="DASHBOARD_STRUCTURE_CONFLICT",
+            status_code=409,
+            details=[
+                {
+                    "field": field,
+                    "reason": "Does not name exactly the stored entries.",
+                    "code": "DASHBOARD_STRUCTURE_CONFLICT",
+                }
+            ],
+        )
+
+
+class _DashboardRuleError(KamerplanterError):
+    """422: a bound on the number of dashboards or views (REQ-045 §2.1)."""
+
+    code: str
+    reason: str
+
+    def __init__(self) -> None:
+        super().__init__(
+            message=self.reason,
+            error_code=self.code,
+            status_code=422,
+            details=[{"field": "dashboard", "reason": self.reason, "code": self.code}],
+        )
+
+
+class DashboardLimitReachedError(_DashboardRuleError):
+    code = "DASHBOARD_LIMIT_REACHED"
+    reason = "No more dashboards can be created in this tenant."
+
+
+class DashboardViewLimitReachedError(_DashboardRuleError):
+    code = "DASHBOARD_VIEW_LIMIT_REACHED"
+    reason = "No more views can be created in this dashboard."
+
+
+class LastDashboardError(_DashboardRuleError):
+    code = "LAST_DASHBOARD"
+    reason = "The last dashboard cannot be deleted, only reset."
+
+
+class LastDashboardViewError(_DashboardRuleError):
+    code = "LAST_DASHBOARD_VIEW"
+    reason = "The last view of a dashboard cannot be deleted, only reset."
+
+
 class PlanValidationError(KamerplanterError):
     """422: one or more operations of a plan request violate a validation rule (§22.2).
 

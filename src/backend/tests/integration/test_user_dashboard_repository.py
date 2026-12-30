@@ -15,7 +15,13 @@ from threading import Barrier
 import pytest
 from arango import ArangoClient
 
-from app.common.exceptions import DashboardRevisionConflictError, DuplicateError, WriteConflictError
+from app.common.exceptions import (
+    DashboardLimitReachedError,
+    DashboardRevisionConflictError,
+    DuplicateError,
+    LastDashboardError,
+    WriteConflictError,
+)
 from app.data_access.arango import collections as col
 from app.data_access.arango.user_dashboard_repository import ArangoUserDashboardRepository
 from app.domain.models.user_dashboard import DashboardView, UserDashboard
@@ -170,3 +176,89 @@ def test_of_several_writers_on_one_revision_exactly_one_wins(db, first_write: bo
     assert sorted(outcomes) == ["refused"] * (_RACERS - 1) + ["saved"]
     (stored,) = service.list_dashboards("ana", tenant_key="t1")
     assert stored.views[0].revision == base + 1
+
+
+# ── Managing dashboards and views (v2.2, F-23) ──
+
+
+def _service(db) -> UserDashboardService:
+    return UserDashboardService(ArangoUserDashboardRepository(db), UserPreferenceService(db))
+
+
+def _add(service: UserDashboardService) -> UserDashboard:
+    views = [DashboardView(view_id="new", layout=_layout("plant_grid"))]
+    return service.create_dashboard(name="Balkon", views=views, user_key="ana", tenant_key="t1")
+
+
+def test_creating_a_dashboard_stores_the_derived_one_with_it(db) -> None:
+    service = _service(db)
+    (derived,) = service.list_dashboards("ana", tenant_key="t1")
+
+    created = _add(service)
+
+    stored = service.list_dashboards("ana", tenant_key="t1")
+    assert [d.key for d in stored] == [derived.key, created.key]
+    assert stored[0].views == derived.views
+    assert stored[1].views[0].layout == _layout("plant_grid")
+
+
+def test_a_change_writes_only_what_changed_and_nothing_of_others(db) -> None:
+    repo = ArangoUserDashboardRepository(db)
+    for key, user, tenant in (("d1", "ana", "t1"), ("d2", "ana", "t2"), ("d3", "ben", "t1"), ("d4", "ana", "t1")):
+        _stored(repo, key, user, tenant)
+    before = {d["_key"]: d for d in db.collection(col.DASHBOARDS).all()}
+
+    def _change(dashboards: list[UserDashboard]) -> list[UserDashboard]:
+        kept = next(d for d in dashboards if d.key == "d1")
+        kept.name = None
+        kept.views = [DashboardView(view_id="c")]
+        return [kept]
+
+    (saved,) = repo.change_dashboards("ana", _change, tenant_key="t1")
+
+    after = {d["_key"]: d for d in db.collection(col.DASHBOARDS).all()}
+    assert set(after) == {"d1", "d2", "d3"}
+    assert {k: after[k] for k in ("d2", "d3")} == {k: before[k] for k in ("d2", "d3")}
+    assert (saved.name, [v.view_id for v in saved.views], saved.views[0].layout) == (None, ["c"], None)
+    assert after["d1"]["created_at"] == before["d1"]["created_at"]
+
+
+def test_a_refused_change_writes_nothing(db) -> None:
+    repo = ArangoUserDashboardRepository(db)
+    _stored(repo)
+    before = db.collection(col.DASHBOARDS).get("d1")
+
+    def _refuse(dashboards: list[UserDashboard]) -> list[UserDashboard]:
+        dashboards[0].name = "changed"
+        raise LastDashboardError
+
+    with pytest.raises(LastDashboardError):
+        repo.change_dashboards("ana", _refuse, tenant_key="t1")
+    assert db.collection(col.DASHBOARDS).get("d1") == before
+
+
+@pytest.mark.parametrize("action", ["delete", "create"])
+def test_the_bounds_hold_under_concurrency(db, action: str) -> None:
+    """Two deletes at once leave one dashboard, two creates at once do not pass the limit."""
+    service = _service(db)
+    for _ in range(1 if action == "delete" else 8):
+        _add(service)
+    keys = [d.key or "" for d in service.list_dashboards("ana", tenant_key="t1")]
+    gate = Barrier(2)
+
+    def _race(i: int) -> str:
+        gate.wait()
+        try:
+            if action == "delete":
+                service.delete_dashboard(keys[i], user_key="ana", tenant_key="t1")
+            else:
+                _add(service)
+        except LastDashboardError, DashboardLimitReachedError:
+            return "refused"
+        return "done"
+
+    with ThreadPoolExecutor(2) as pool:
+        outcomes = sorted(pool.map(_race, range(2)))
+
+    assert outcomes == ["done", "refused"]
+    assert len(service.list_dashboards("ana", tenant_key="t1")) == (1 if action == "delete" else 10)

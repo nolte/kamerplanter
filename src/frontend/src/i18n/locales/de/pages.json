@@ -9038,7 +9038,18 @@
       }
     }
   },
+  "errors": {
+    "DASHBOARD_LIMIT_REACHED": "Mehr als 10 Dashboards je Garten sind nicht möglich. Lösche zuerst eines, das du nicht mehr brauchst.",
+    "DASHBOARD_VIEW_LIMIT_REACHED": "Mehr als 10 Ansichten je Dashboard sind nicht möglich. Lösche zuerst eine, die du nicht mehr brauchst.",
+    "LAST_DASHBOARD": "Das letzte Dashboard lässt sich nicht löschen, nur zurücksetzen.",
+    "LAST_DASHBOARD_VIEW": "Die letzte Ansicht lässt sich nicht löschen, nur zurücksetzen.",
+    "DASHBOARD_STRUCTURE_CONFLICT": "Deine Dashboards wurden inzwischen an anderer Stelle geändert. Der aktuelle Stand ist geladen, versuche es noch einmal."
+  },
   "dashboard": {
+    "takeover": {
+      "left_one": "Ein Dashboard aus dem Light-Modus konnte nicht übernommen werden, meist weil der Garten schon 10 Dashboards hat. Es bleibt in diesem Browser gespeichert.",
+      "left_other": "{{count}} Dashboards aus dem Light-Modus konnten nicht übernommen werden, meist weil der Garten schon 10 Dashboards hat. Diese bleiben in diesem Browser gespeichert."
+    },
     "manageWidgets": "Widgets verwalten",
     "coachmark": "Du kannst dein Dashboard anpassen: Widgets hinzufügen, anordnen und in der Größe ändern — über „Bearbeiten“ oder in den Einstellungen.",
     "loading": {

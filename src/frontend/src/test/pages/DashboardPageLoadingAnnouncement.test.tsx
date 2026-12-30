@@ -163,10 +163,10 @@ function storeWithStoredLayout(): TestStore {
         // issue measured.
         module_visibility: { ai: 'enabled' },
       },
-      dashboards: loadedDashboards(LAYOUT),
       loading: false,
       error: null,
     },
+    dashboards: loadedDashboards(LAYOUT),
   });
 }
 
