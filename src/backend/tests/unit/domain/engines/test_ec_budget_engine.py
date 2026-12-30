@@ -732,12 +732,11 @@ class TestAProductInASlotIsDosedOnce:
         assert [r["ml_per_liter"] for r in result.dosage_table if r["key"] == "cm"] == [1.0]
         assert not any("not dosed" in w for w in result.warnings)
 
-    @pytest.mark.parametrize("dose", [0.0, None])
-    def test_a_slot_without_a_dose_leaves_the_listed_product_alone(self, slot, dose):
-        undosed = self._run(slot, dose, {"a": 1.0})
+    def test_a_slot_without_a_dose_leaves_the_listed_product_alone(self, slot):
+        undosed = self._run(slot, None, {"a": 1.0})
         assert undosed.dosage_instructions[1].startswith("2. Add Product: use the manufacturer's dose")
 
-        dosed = self._run(slot, dose, {"a": 1.0, "cm": 0.4})
+        dosed = self._run(slot, None, {"a": 1.0, "cm": 0.4})
         assert [r["ml_per_liter"] for r in dosed.dosage_table if r["key"] == "cm"] == [0.4]
 
     def test_the_reserve_for_an_uncertain_product_stays_and_counts_once(self, slot):
@@ -843,3 +842,100 @@ class TestProductsWithoutEc:
         for name in ("ENTERED", "OPEN"):
             assert f"{name}: not dosed, because no EC budget is left for it." in result.warnings
         assert any("Add Zero: use the manufacturer's dose" in step for step in result.dosage_instructions)
+
+
+class TestASkippedEntryStillCountsAsABaseRecipe:
+    @pytest.mark.parametrize("slot", ["silicate", "calmag"])
+    @pytest.mark.parametrize("dose", [1.0, 0.0])
+    def test_a_base_without_a_recipe_dose_stays_undosed(self, slot, dose):
+        """CalMag stored as a base: its recipe dose says that there is a recipe, whoever doses the product."""
+        listed = [_fert("cm", "Product", 0.15), _fert("b", "Base B", 0.09)]
+        result = EcBudgetCalculator().calculate(
+            _input(fertilizers=listed, recipe_ml_per_liter={"cm": 1.0}, **_slot(slot, dose))
+        )
+
+        assert "b" not in {r["key"] for r in result.dosage_table}
+        assert "Base B: not dosed, because the recipe has no dose for it." in result.warnings
+
+
+class TestASkippedEntryKeepsItsPlaceInTheRecipe:
+    """Leaving an entry out must not hand its part of the recipe to the other products."""
+
+    BASE = _fert("a", "Base A", 0.12)
+
+    def _base_dose(self, kind: FertilizerType, recipe: dict[str, float], **slots) -> float:
+        listed = _fert("cm", "Product", 0.15, fertilizer_type=kind, max_dose_ml_per_liter=1.0)
+        result = EcBudgetCalculator().calculate(
+            _input(fertilizers=[listed, self.BASE], recipe_ml_per_liter=recipe, **slots)
+        )
+        return next(r["ml_per_liter"] for r in result.dosage_table if r["key"] == "a")
+
+    @pytest.mark.parametrize("dose", [0.0, 1.0])
+    @pytest.mark.parametrize("kind", [FertilizerType.SUPPLEMENT, FertilizerType.BASE])
+    def test_the_base_gets_no_more_than_from_the_list_alone(self, kind, dose):
+        recipe = {"a": 1.0, "cm": 1.0}
+
+        slots = _slot("calmag", dose, max_dose_ml_per_liter=1.0)
+        assert self._base_dose(kind, recipe, **slots) <= self._base_dose(kind, recipe) + 0.01
+
+    def test_an_equal_split_counts_the_skipped_base(self):
+        slots = _slot("calmag", 1.0, max_dose_ml_per_liter=1.0)
+
+        # 1.62 mS for two bases; the slot doses 0.15 of the 0.81 mS share, the rest of that share stays free.
+        assert self._base_dose(FertilizerType.BASE, {}, **slots) == pytest.approx(0.81 / 0.12, abs=0.01)
+
+
+class TestAnEnteredZeroIsADose:
+    """0 is the lowest dose of all; a missing value is none."""
+
+    B = _fert("b", "Base B", 0.09, mixing_priority=20)
+
+    @pytest.mark.parametrize(
+        ("slots", "recipe"),
+        [
+            (_slot("calmag", 1.0), {"cm": 0.0}),
+            (_slot("silicate", 1.0), {"cm": 0.0}),
+            (_slot("calmag", 0.0), {"cm": 0.4}),
+            (_slot("calmag", 0.0), {}),
+            (_slot("calmag", 0.0) | _slot("silicate", 1.0), {}),
+            ({}, {"cm": 0.0}),
+        ],
+    )
+    @pytest.mark.parametrize("ec", [0.15, 0.0])
+    @pytest.mark.parametrize("kind", [FertilizerType.SUPPLEMENT, FertilizerType.BASE])
+    def test_the_product_is_not_dosed_and_the_warning_names_the_zero(self, slots, recipe, ec, kind):
+        listed = _fert("cm", "Product", ec, fertilizer_type=kind)
+        result = EcBudgetCalculator().calculate(
+            _input(fertilizers=[listed, self.B], recipe_ml_per_liter={"b": 2.0, **recipe}, **slots)
+        )
+
+        assert [r["key"] for r in result.dosage_table] == ["b"]
+        assert not any("Product" in step for step in result.dosage_instructions)
+        assert [w for w in result.warnings if "Product" in w] == [
+            "Product: not dosed, because a dose of 0 was entered for it."
+        ]
+
+    def test_the_share_of_a_base_with_zero_stays_free(self):
+        """The other base must not get more than it would without the 0."""
+        a = _fert("a", "Base A", 0.12)
+
+        def dose_of_b(recipe: dict[str, float]) -> float:
+            result = EcBudgetCalculator().calculate(_input(fertilizers=[a, self.B], recipe_ml_per_liter=recipe))
+            return next(r["ml_per_liter"] for r in result.dosage_table if r["key"] == "b")
+
+        assert dose_of_b({"a": 0.0}) == dose_of_b({})
+
+    def test_a_slot_without_a_dose_says_so(self):
+        result = EcBudgetCalculator().calculate(_input(**_slot("calmag", None)))
+
+        assert "Product: not dosed, because the CalMag field has no dose." in result.warnings
+
+
+@pytest.mark.parametrize("ec", [0.0, 0.1])
+def test_a_ph_adjuster_without_a_dose_is_sent_to_the_ph_step(ec):
+    acid = _fert("ph", "pH Down", ec, fertilizer_type=FertilizerType.PH_ADJUSTER)
+    result = EcBudgetCalculator().calculate(_input(fertilizers=[acid, _fert("a", "A", 0.1)], recipe_ml_per_liter={}))
+
+    (warning,) = [w for w in result.warnings if w.startswith("pH Down")]
+    assert "manufacturer's dose" not in warning
+    assert "Use it in the step that adjusts the pH" in warning

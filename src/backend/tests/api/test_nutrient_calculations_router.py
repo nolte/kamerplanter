@@ -334,6 +334,24 @@ class TestMixingOrder:
         doses = [(r["key"], r["ml_per_liter"]) for r in response.json()["dosage_table"] if r["key"] != "fert-a"]
         assert doses == [("silica", 0.2), ("capped", 1.0)]
 
+    @pytest.mark.parametrize("entered", [[0.5, 0], [0, 0.5], [0, None]])
+    def test_ec_budget_counts_an_entered_zero_as_the_lowest_dose(self, client, entered):
+        response = client.post(
+            "/api/v1/t/personal/nutrient-calculations/ec-budget",
+            json={
+                "base_water_ec": 0.3,
+                "target_ec": 1.8,
+                "volume_liters": 10.0,
+                "fertilizer_keys": [
+                    {"key": "fert-a", "recipe_ml_per_liter": 8.0},
+                    *({"key": "silica", "recipe_ml_per_liter": dose} for dose in entered),
+                ],
+            },
+        )
+        data = response.json()
+        assert [r["key"] for r in data["dosage_table"]] == ["fert-a"]
+        assert "Silica: not dosed, because a dose of 0 was entered for it." in data["warnings"]
+
 
 # ── Area dosing (AP-11) ──────────────────────────────────────────────
 

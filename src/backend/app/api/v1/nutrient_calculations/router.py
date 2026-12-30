@@ -302,8 +302,8 @@ def ec_budget(
                 mixing_priority=fert.mixing_priority,
             )
         )
-        if fert_req.recipe_ml_per_liter:
-            # A product listed twice is dosed once, with the lowest dose entered (REQ-004-A §5.4).
+        if fert_req.recipe_ml_per_liter is not None:
+            # A product listed twice is dosed once, with the lowest dose entered; 0 is a dose (REQ-004-A §5.4).
             recipe_map[fert_req.key] = min(
                 fert_req.recipe_ml_per_liter, recipe_map.get(fert_req.key, fert_req.recipe_ml_per_liter)
             )

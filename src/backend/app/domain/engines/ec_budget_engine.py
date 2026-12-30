@@ -292,12 +292,14 @@ class EcBudgetCalculator:
         ph_reserve = ph_reserve_for_alkalinity(inp.alkalinity_ppm)
 
         # ── One entry per product ─────────────────────────────────
-        silicate_dose, calmag_dose = self._slot_doses(inp, warnings)
+        zeroed = self._entered_as_zero(inp, warnings)
+        silicate_dose, calmag_dose = self._slot_doses(inp, zeroed, warnings)
         slot_keys = {
             key for key, dose in ((inp.silicate_key, silicate_dose), (inp.calmag_key, calmag_dose)) if key and dose > 0
         }
+        settled = slot_keys | zeroed
         # Sorted before the split as well, so that doses and warnings do not depend on the order of the request.
-        listed = sorted(self._listed_once(inp.fertilizers, warnings), key=lambda f: f.mixing_priority)
+        listed = sorted(self._listed_once(inp.fertilizers, zeroed, warnings), key=lambda f: f.mixing_priority)
 
         # ── Silicate pre-deduction ────────────────────────────────
         ec_silicate = 0.0
@@ -396,9 +398,13 @@ class EcBudgetCalculator:
         # ── Fertilizer dosing (recipe scaling or equal share) ─────
         ec_fertilizers = 0.0
         with_ec = [f for f in listed if f.ec_contribution_per_ml > 0]
-        ferts = [f for f in with_ec if f.key not in slot_keys]
+        ferts = [f for f in with_ec if f.key not in settled]
+        slot_ec = {inp.silicate_key: ec_silicate} if ec_silicate > 0 else {}
+        if ec_calmag > 0:
+            slot_ec[inp.calmag_key] = ec_calmag
+        skipped = [(f, slot_ec.get(f.key, 0.0)) for f in with_ec if f.key in settled]
 
-        # Track uncertain fertilizers for reserve, including a listed product that its slot doses
+        # Track uncertain fertilizers for reserve, including a listed product that is not dosed from the list
         uncertain_ferts = [f for f in with_ec if f.ec_contribution_uncertain]
         uncertain_reserve_total = UNCERTAIN_EC_RESERVE * len(uncertain_ferts)
         remaining -= uncertain_reserve_total
@@ -421,7 +427,7 @@ class EcBudgetCalculator:
 
         equal_split = False
         if remaining > 0 and ferts:
-            doses, equal_split = self._distribute(ferts, inp.recipe_ml_per_liter, remaining, warnings)
+            doses, equal_split = self._distribute(ferts, skipped, inp.recipe_ml_per_liter, remaining, warnings)
             for f in ferts:
                 if f.key in doses:
                     ml_per_liter = doses[f.key]
@@ -440,7 +446,7 @@ class EcBudgetCalculator:
 
         # ── Products without EC: the budget cannot dose them, but they are in the solution (§5.4) ──
         for f in listed:
-            if f.ec_contribution_per_ml > 0 or f.key in slot_keys:
+            if f.ec_contribution_per_ml > 0 or f.key in settled:
                 continue
             entered = inp.recipe_ml_per_liter.get(f.key, 0.0)
             if entered > 0:
@@ -449,7 +455,7 @@ class EcBudgetCalculator:
             else:
                 warnings.append(
                     f"{f.product_name}: not dosed. Its stored EC contribution is 0, so no dose can be calculated. "
-                    f"Add it at the manufacturer's dose; its EC is not part of this result."
+                    f"{self._how_to_add(f)}"
                 )
                 additions.extend(self._undosed(f))
 
@@ -517,7 +523,19 @@ class EcBudgetCalculator:
         )
 
     @staticmethod
-    def _slot_doses(inp: EcBudgetInput, warnings: list[str]) -> tuple[float, float]:
+    def _entered_as_zero(inp: EcBudgetInput, warnings: list[str]) -> set[str]:
+        """The products with a 0 in a slot or in the list. 0 is the lowest dose of all, ``None`` is no entry."""
+        entries = [
+            (inp.silicate_key, inp.silicate_name, inp.silicate_dose_ml_per_liter),
+            (inp.calmag_key, inp.calmag_name, inp.calmag_dose_ml_per_liter),
+            *((f.key, f.product_name, inp.recipe_ml_per_liter.get(f.key)) for f in inp.fertilizers),
+        ]
+        names = {key: name or key for key, name, dose in entries if key and dose == 0}
+        warnings.extend(f"{name}: not dosed, because a dose of 0 was entered for it." for name in names.values())
+        return set(names)
+
+    @staticmethod
+    def _slot_doses(inp: EcBudgetInput, zeroed: set[str], warnings: list[str]) -> tuple[float, float]:
         """The dose of the silicate and the CalMag slot, 0 for a slot that is not used.
 
         A product entered twice is dosed once, with the lower dose: too little is the safer side, and the form fills
@@ -525,8 +543,16 @@ class EcBudgetCalculator:
         """
         recipe = inp.recipe_ml_per_liter
         listed = {f.key for f in inp.fertilizers}
-        silicate = (inp.silicate_dose_ml_per_liter or 0.0) if inp.silicate_key else 0.0
-        calmag = (inp.calmag_dose_ml_per_liter or 0.0) if inp.calmag_key else 0.0
+
+        def entered_in(label: str, key: str | None, name: str | None, dose: float | None) -> float:
+            if key is None or key in zeroed:
+                return 0.0
+            if dose is None and key not in listed and inp.silicate_key != inp.calmag_key:
+                warnings.append(f"{name or key}: not dosed, because the {label} field has no dose.")
+            return dose or 0.0
+
+        silicate = entered_in("silicate", inp.silicate_key, inp.silicate_name, inp.silicate_dose_ml_per_liter)
+        calmag = entered_in("CalMag", inp.calmag_key, inp.calmag_name, inp.calmag_dose_ml_per_liter)
 
         if inp.silicate_key == inp.calmag_key and silicate > 0 and calmag > 0:
             name = inp.silicate_name or inp.silicate_key
@@ -552,7 +578,9 @@ class EcBudgetCalculator:
         )
 
     @staticmethod
-    def _listed_once(ferts: list[EcBudgetFertilizerInput], warnings: list[str]) -> list[EcBudgetFertilizerInput]:
+    def _listed_once(
+        ferts: list[EcBudgetFertilizerInput], zeroed: set[str], warnings: list[str]
+    ) -> list[EcBudgetFertilizerInput]:
         """The listed products without repetitions; a repeated one would be dosed once per entry."""
         once: dict[str, EcBudgetFertilizerInput] = {}
         repeated: dict[str, str] = {}
@@ -562,9 +590,17 @@ class EcBudgetCalculator:
             once.setdefault(f.key, f)
         warnings.extend(
             f"{name}: listed more than once. It is dosed once, with the lowest dose entered."
-            for name in repeated.values()
+            for key, name in repeated.items()
+            if key not in zeroed
         )
         return list(once.values())
+
+    @staticmethod
+    def _how_to_add(f: EcBudgetFertilizerInput) -> str:
+        """What to do with a product that has no dose. A pH adjuster is added until the pH fits, not by dose."""
+        if f.fertilizer_type == FertilizerType.PH_ADJUSTER:
+            return "Use it in the step that adjusts the pH; its EC is not part of this result."
+        return "Add it at the manufacturer's dose; its EC is not part of this result."
 
     @staticmethod
     def _undosed(f: EcBudgetFertilizerInput) -> list[_Addition]:
@@ -612,7 +648,11 @@ class EcBudgetCalculator:
 
     @staticmethod
     def _distribute(
-        ferts: list[EcBudgetFertilizerInput], recipe: dict[str, float], budget: float, warnings: list[str]
+        ferts: list[EcBudgetFertilizerInput],
+        skipped: list[tuple[EcBudgetFertilizerInput, float]],
+        recipe: dict[str, float],
+        budget: float,
+        warnings: list[str],
     ) -> tuple[dict[str, float], bool]:
         """Split the EC budget among the products (REQ-004-A §5.2), each dose held to its maximum.
 
@@ -620,6 +660,10 @@ class EcBudgetCalculator:
 
         A recipe that names a base fertilizer is scaled as a whole. Without one the base fertilizers share what the
         additives leave: an entered additive must not turn them off, and an additive never fills the budget itself.
+
+        ``skipped`` are the listed products that a slot doses or that were entered with 0, with the EC they got from
+        the slot. They keep their place in the recipe and among the equal shares, filled by that EC. Without this,
+        leaving them out would hand their part to the other products and raise those by more than the EC it freed.
         """
 
         def capped(f: EcBudgetFertilizerInput, dose: float) -> float:
@@ -627,9 +671,14 @@ class EcBudgetCalculator:
 
         dosed = [f for f in ferts if recipe.get(f.key, 0.0) > 0]
         bases = [f for f in ferts if f.fertilizer_type == FertilizerType.BASE]
-        scaled = any(f in dosed for f in bases)
+        skipped_recipe = [(f, ec) for f, ec in skipped if recipe.get(f.key, 0.0) > 0]
+        skipped_bases = [(f, ec) for f, ec in skipped if f.fertilizer_type == FertilizerType.BASE]
+        scaled = any(f.fertilizer_type == FertilizerType.BASE for f in (*dosed, *(f for f, _ in skipped_recipe)))
         ec_recipe = sum(recipe[f.key] * f.ec_contribution_per_ml for f in dosed)
         k = budget / ec_recipe if ec_recipe > 0 else 0.0
+        if ec_recipe > 0 and skipped_recipe:
+            whole = ec_recipe + sum(recipe[f.key] * f.ec_contribution_per_ml for f, _ in skipped_recipe)
+            k = min(k, (budget + sum(ec for _, ec in skipped_recipe)) / whole)
 
         doses: dict[str, float] = {}
         for f in dosed:
@@ -644,18 +693,21 @@ class EcBudgetCalculator:
 
         shares = 0
         rest = budget - sum(doses[f.key] * f.ec_contribution_per_ml for f in dosed)
+        share = rest / len(bases) if bases else 0.0
+        if skipped_bases:
+            share = min(share, (rest + sum(ec for _, ec in skipped_bases)) / (len(bases) + len(skipped_bases)))
         for f in ferts:
             if f.key in doses:
                 continue
             if f.fertilizer_type != FertilizerType.BASE:
                 warnings.append(
                     f"{f.product_name}: not dosed. Its type is '{f.fertilizer_type.value}', not 'base', and there is "
-                    f"no recipe dose for it. Add it at the manufacturer's dose; its EC is not part of this result."
+                    f"no recipe dose for it. {EcBudgetCalculator._how_to_add(f)}"
                 )
             elif scaled:
                 warnings.append(f"{f.product_name}: not dosed, because the recipe has no dose for it.")
             elif rest > 1e-9:
-                doses[f.key] = capped(f, rest / len(bases) / f.ec_contribution_per_ml)
+                doses[f.key] = capped(f, share / f.ec_contribution_per_ml)
                 shares += 1
             else:
                 warnings.append(f"{f.product_name}: not dosed, the additives already use the whole EC budget.")
