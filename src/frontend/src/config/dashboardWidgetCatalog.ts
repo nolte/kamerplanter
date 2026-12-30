@@ -1,33 +1,35 @@
 import type { ExperienceLevel, DashboardLayout, WidgetPlacement } from '@/api/types';
 import type { ModuleKey } from '@/config/moduleCatalog';
+import contract from '@/contracts/dashboard-widgets.json';
 
 /**
- * REQ-045 — declarative dashboard widget catalog.
+ * REQ-045 — the dashboard widget catalog.
  *
- * Canonical frontend source of truth for the widgets a user can place on their
- * dashboard. Mirrors the backend registry (``KNOWN_WIDGET_KEYS`` /
- * ``dashboard_widget_catalog``); the shared key set is asserted by the contract
- * test (``dashboard-widgets.json``). Availability (module/permission/light-mode
- * gating) is server-authoritative and layered on top at runtime — this catalog
- * only holds the static, mode-independent metadata.
+ * The metadata of every widget comes from `contracts/dashboard-widgets.json`, the one source the backend is held
+ * against too (REQ-045 §3.3a); this module adds what only the UI knows (labels, navigation target). Availability
+ * (module/light-mode gating) is server-authoritative and layered on top at runtime (`useDashboardLayout`).
  */
 
-export type WidgetKey =
-  | 'quick_actions'
-  | 'active_plants_summary'
-  | 'tasks_today'
-  | 'care_reminders'
-  | 'daily_tip'
-  | 'weather_forecast'
-  | 'onboarding_progress'
-  | 'winter_protection'
-  | 'ipm_alerts'
-  | 'harvest_forecast'
-  | 'next_calendar_events'
-  | 'community_activity'
-  | 'tank_status'
-  | 'phase_timeline'
-  | 'plant_grid';
+export type WidgetKey = keyof typeof contract.widgets;
+
+/** The rule for one configuration value of a widget; every value is optional. */
+export interface WidgetConfigRule {
+  type: 'string' | 'integer';
+  max_length?: number;
+  minimum?: number;
+  maximum?: number;
+}
+
+interface ContractWidget {
+  category: string;
+  default_level: ExperienceLevel;
+  default_size: WidgetSize;
+  min_size: WidgetSize;
+  max_size: WidgetSize;
+  required_module: ModuleKey | null;
+  requires_smart_home: boolean;
+  config_schema: Record<string, WidgetConfigRule>;
+}
 
 export interface WidgetSize {
   w: number;
@@ -54,7 +56,8 @@ export interface DashboardWidgetDefinition {
    * is additionally gated behind the per-user `smart_home_enabled` toggle. When
    * smart home is off the widget is neither rendered nor offered in the picker.
    */
-  requiresSmartHome?: boolean;
+  requiresSmartHome: boolean;
+  configSchema: Record<string, WidgetConfigRule>;
   /** true → offers a per-widget config dialog */
   hasConfig: boolean;
   /**
@@ -69,66 +72,57 @@ export interface DashboardWidgetDefinition {
 export const GRID_COLS_BY_BREAKPOINT = { lg: 12, md: 8, sm: 4 } as const;
 export const DASHBOARD_LAYOUT_SCHEMA_VERSION = 2;
 
-function def(
-  key: WidgetKey,
-  category: string,
-  defaultLevel: ExperienceLevel,
-  defaultSize: WidgetSize,
-  minSize: WidgetSize,
-  maxSize: WidgetSize,
-  requiredModule: ModuleKey | null,
-  hasConfig = false,
-  navigateTo?: string,
-  requiresSmartHome = false,
-): DashboardWidgetDefinition {
+/** The page a widget panel links to (issue #439). A widget without an entry is a read-only overview. */
+const NAVIGATE_TO: Partial<Record<WidgetKey, string>> = {
+  tasks_today: '/aufgaben/queue',
+  care_reminders: '/aufgaben/queue',
+  active_plants_summary: '/pflanzen/plant-instances',
+  onboarding_progress: '/onboarding',
+  harvest_forecast: '/ernte/batches',
+  winter_protection: '/ueberwinterung/profile',
+  ipm_alerts: '/pflanzenschutz/pests',
+  next_calendar_events: '/kalender',
+  phase_timeline: '/phasen/ablaeufe',
+  plant_grid: '/pflanzen/plant-instances',
+  tank_status: '/standorte/tanks',
+};
+
+function define(key: WidgetKey, widget: ContractWidget): DashboardWidgetDefinition {
   return {
     key,
     labelKey: `dashboard.widgets.${key}.label`,
     descriptionKey: `dashboard.widgets.${key}.description`,
-    category,
-    defaultLevel,
-    defaultSize,
-    minSize,
-    maxSize,
-    requiredModule,
-    requiresSmartHome,
-    hasConfig,
-    navigateTo,
+    category: widget.category,
+    defaultLevel: widget.default_level,
+    defaultSize: widget.default_size,
+    minSize: widget.min_size,
+    maxSize: widget.max_size,
+    requiredModule: widget.required_module,
+    requiresSmartHome: widget.requires_smart_home,
+    configSchema: widget.config_schema,
+    hasConfig: Object.keys(widget.config_schema).length > 0,
+    navigateTo: NAVIGATE_TO[key],
   };
 }
 
-const s = (w: number, h: number): WidgetSize => ({ w, h });
+export const dashboardWidgetCatalog = Object.fromEntries(
+  Object.entries(contract.widgets).map(([key, widget]) => [
+    key,
+    define(key as WidgetKey, widget as unknown as ContractWidget),
+  ]),
+) as Record<WidgetKey, DashboardWidgetDefinition>;
 
-export const dashboardWidgetCatalog: Record<WidgetKey, DashboardWidgetDefinition> = {
-  // ── Essentials ──
-  // h=4 (not 2): at 12 cols the tile Grid (xs:6/sm:4/md:2) still renders one
-  // full row of 6 icon tiles + a title line; h=2 (2*44+16=104px) clipped that
-  // content in both the edit grid (fixed ROW_HEIGHT) and, previously, the
-  // read-only grid. h=4 matches maxSize.h, i.e. the widget can no longer be
-  // grown further but starts at a height that actually fits its content.
-  quick_actions: def('quick_actions', 'essentials', 'beginner', s(12, 4), s(4, 2), s(12, 4), null),
-  tasks_today: def('tasks_today', 'essentials', 'beginner', s(4, 4), s(2, 3), s(8, 8), 'tasks', false, '/aufgaben/queue'),
-  care_reminders: def('care_reminders', 'essentials', 'beginner', s(4, 4), s(2, 3), s(8, 8), 'tasks', false, '/aufgaben/queue'),
-  active_plants_summary: def('active_plants_summary', 'essentials', 'beginner', s(4, 3), s(2, 2), s(8, 6), 'plants', false, '/pflanzen/plant-instances'),
-  onboarding_progress: def('onboarding_progress', 'essentials', 'beginner', s(4, 3), s(2, 2), s(12, 4), null, false, '/onboarding'),
+const definitions = new Map<string, DashboardWidgetDefinition>(Object.entries(dashboardWidgetCatalog));
 
-  // ── Insights ──
-  daily_tip: def('daily_tip', 'insights', 'beginner', s(4, 4), s(2, 3), s(8, 8), 'ai'),
-  weather_forecast: def('weather_forecast', 'insights', 'beginner', s(4, 3), s(2, 2), s(8, 6), null, true),
-  harvest_forecast: def('harvest_forecast', 'insights', 'intermediate', s(4, 4), s(2, 3), s(8, 8), 'harvest', true, '/ernte/batches'),
-  community_activity: def('community_activity', 'insights', 'intermediate', s(4, 4), s(2, 3), s(8, 8), null),
+/** The definition of a stored `widget_key`; `undefined` for a widget this version does not know (REQ-045 §3.6). */
+export function widgetDefinition(widgetKey: string): DashboardWidgetDefinition | undefined {
+  return definitions.get(widgetKey);
+}
 
-  // ── Cultivation ──
-  winter_protection: def('winter_protection', 'cultivation', 'beginner', s(6, 4), s(3, 3), s(12, 8), 'overwintering', false, '/ueberwinterung/profile'),
-  ipm_alerts: def('ipm_alerts', 'cultivation', 'intermediate', s(4, 4), s(2, 3), s(8, 8), 'ipm', false, '/pflanzenschutz/pests'),
-  next_calendar_events: def('next_calendar_events', 'cultivation', 'intermediate', s(4, 4), s(2, 3), s(8, 8), 'calendar', false, '/kalender'),
-  phase_timeline: def('phase_timeline', 'cultivation', 'expert', s(8, 4), s(3, 3), s(12, 8), 'plants', false, '/phasen/ablaeufe'),
-  plant_grid: def('plant_grid', 'cultivation', 'expert', s(8, 5), s(4, 3), s(12, 10), 'plants', false, '/pflanzen/plant-instances'),
-
-  // ── Monitoring ──
-  // Issue #587: monitoring widgets surface sensor telemetry → smart-home-gated.
-  tank_status: def('tank_status', 'monitoring', 'expert', s(4, 4), s(2, 3), s(8, 8), 'tanks', false, '/standorte/tanks', true),
-};
+/** i18n key of a stored widget's name, also for one this version does not know. */
+export function widgetLabelKey(widgetKey: string): string {
+  return widgetDefinition(widgetKey)?.labelKey ?? 'dashboard.unknownWidget';
+}
 
 /** Ordered list of categories for grouping in the settings tab. */
 export const WIDGET_CATEGORIES: string[] = ['essentials', 'insights', 'cultivation', 'monitoring'];

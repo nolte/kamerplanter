@@ -20,6 +20,7 @@ import { useStepUpResume } from '@/hooks/useStepUpReauth';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchProfile } from '@/store/slices/authSlice';
 import { loadMyTenants, switchTenant } from '@/store/slices/tenantSlice';
+import { migrateLocalDashboardLayout } from '@/store/slices/userPreferencesSlice';
 import { clearOfflineData } from '@/pwa/offlineData';
 import { toCredentialStepUpBody } from '@/utils/stepUp';
 import { captureHandledError } from '@/observability/errorTracking';
@@ -101,6 +102,8 @@ export default function LightModeTakeoverDialog() {
       await clearOfflineData();
       dispatch(switchTenant(result.tenant_slug));
     }
+    // The dashboard this browser kept in light mode waited for this decision (REQ-045 §3.7).
+    void dispatch(migrateLocalDashboardLayout(result.accepted ? (result.tenant_slug ?? undefined) : undefined));
     setDecision(null);
     setStatus(null);
   };

@@ -329,6 +329,7 @@ B, kein Zugriff, nur `active` löst auf).
 |---|---|---|---|---|---|---|
 | 1 | `users` (E-Mail, Anzeigename) | B (`is_active=false`, `password_hash=None`); Name bleibt **auflösbar** | L | — | — | `privacy_service.py:983`; `erasure_engine.py:853` |
 | 2 | Sitzungen, Refresh-Tokens, API-Keys, Prefs, Onboarding, Auth-Provider, E-Mail-Änderungen | Tokens widerrufen | L | — | API-Keys mit `tenant_scope` L | `erasure_engine.py:586–694`; `tenant_erasure_engine.py:243` |
+| 2a | `dashboards` (eigene Dashboards im Mandanten, REQ-045 v2.0) | B | L | L (im Mandanten) | L | `erasure_engine.py`; `tenant_service.py` (`_end_dashboards`); `tenant_erasure_engine.py` |
 | 3 | Mitgliedschaften, `location_assignments` (inkl. `notes`) | B | L | L | L | `erasure_engine.py:620–671`; `membership_repository.py:130–142`; `tenant_erasure_engine.py:99–101` |
 | 4 | Benachrichtigungen, -Prefs, Kalender-Feeds | B | L | Feeds des Mandanten L; Benachrichtigungen B | L | `erasure_engine.py:750–772`; `tenant_service.py:3798–3806`; `tenant_erasure_engine.py:228–229` |
 | 5 | KI-Konversationen, Identifikations-/Diagnoseanfragen, Schädlingserkennungen | B | L | B | L | `erasure_engine.py:695–809`; `tenant_erasure_engine.py:210–213, 230` |

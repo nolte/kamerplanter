@@ -58,7 +58,7 @@ vi.mock('@/components/dashboard/DashboardEditGrid', () => ({
 }));
 
 import DashboardPage from '@/pages/DashboardPage';
-import { renderWithProviders, createTestStore } from '@/test/helpers';
+import { renderWithProviders, createTestStore, loadedDashboards, shownDashboardLayout } from '@/test/helpers';
 
 const LAYOUT: DashboardLayout = {
   schema_version: 2,
@@ -87,8 +87,8 @@ function storeWithLayout(layout: DashboardLayout) {
         watering_can_liters: 5,
         smart_home_enabled: false,
         module_visibility: {},
-        dashboard_layout: layout,
       },
+      dashboards: loadedDashboards(layout),
       loading: false,
       error: null,
     },
@@ -212,12 +212,12 @@ describe('DashboardPage — viewport shrinks below 600px during an edit session 
     expect(screen.getByTestId('dashboard-readonly-grid')).toBeInTheDocument();
     expect(screen.queryByTestId('widget-frame-weather_forecast')).not.toBeInTheDocument();
     // Nothing was written behind the user's back.
-    expect(store.getState().userPreferences.preferences?.dashboard_layout?.widgets).toHaveLength(2);
+    expect(shownDashboardLayout(store)?.widgets).toHaveLength(2);
 
     await user.click(screen.getByTestId('dashboard-edit-save'));
 
     await waitFor(() =>
-      expect(store.getState().userPreferences.preferences?.dashboard_layout?.widgets).toHaveLength(1),
+      expect(shownDashboardLayout(store)?.widgets).toHaveLength(1),
     );
     expect(screen.queryByTestId('dashboard-edit-paused')).not.toBeInTheDocument();
     expect(screen.getByTestId('dashboard-edit-phone-hint')).toBeInTheDocument();
@@ -236,7 +236,7 @@ describe('DashboardPage — viewport shrinks below 600px during an edit session 
 
     expect(screen.queryByTestId('dashboard-edit-paused')).not.toBeInTheDocument();
     expect(await screen.findByTestId('widget-frame-weather_forecast')).toBeInTheDocument();
-    expect(store.getState().userPreferences.preferences?.dashboard_layout?.widgets).toHaveLength(2);
+    expect(shownDashboardLayout(store)?.widgets).toHaveLength(2);
   });
 
   it('resumes the session with its changes when the viewport widens again', async () => {
@@ -281,9 +281,7 @@ describe('DashboardPage — viewport shrinks below 600px during an edit session 
     stubViewport({ width: 1024 });
     const store = storeWithLayout(LAYOUT);
     const storedLocation = () =>
-      store
-        .getState()
-        .userPreferences.preferences?.dashboard_layout?.widgets.find((w) => w.instance_id === 'w-wf')
+      shownDashboardLayout(store)?.widgets.find((w) => w.instance_id === 'w-wf')
         ?.config?.location;
     renderWithProviders(<DashboardPage />, { store });
     await user.click(await screen.findByTestId('dashboard-edit-toggle'));

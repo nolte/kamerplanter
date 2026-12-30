@@ -168,6 +168,7 @@ planned → active → harvesting → completed
 | `starter_kits` | Vorkonfigurierte Starter-Sets | `kit_id` (unique), `difficulty`, `sort_order` |
 | `onboarding_states` | Fortschritt des Onboarding-Wizards | `user_key`, `completed_at` |
 | `user_preferences` | Nutzerpräferenzen | `expertise_level`, `show_all_fields` |
+| `dashboards` | Eigene Dashboards je Nutzer und Mandant (REQ-045) | `tenant_key`, `user_key`, `views[]` |
 | `user_favorites` | Favorisierte Arten, Pläne, Dünger | `_from` (user), `_to` (target entity) |
 
 ### Vermehrung (REQ-017)

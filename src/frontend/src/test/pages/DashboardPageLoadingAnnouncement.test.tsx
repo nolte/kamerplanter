@@ -5,7 +5,7 @@ import i18n from 'i18next';
 import DashboardPage from '@/pages/DashboardPage';
 import { fetchAggregated } from '@/store/slices/dashboardSlice';
 import { dismissPersonalizationHint } from '@/lib/dashboardLayoutStorage';
-import { createTestStore, renderWithProviders, type TestStore } from '../helpers';
+import { createTestStore, renderWithProviders, type TestStore, loadedDashboards } from '../helpers';
 import { server } from '../mocks/server';
 import { expectNoA11yViolations } from '../a11y/expectNoA11yViolations';
 import { deFull, enFull } from '../i18nTestResources';
@@ -162,8 +162,8 @@ function storeWithStoredLayout(): TestStore {
         // filtered out of the grid, leaving four of the five placeholders the
         // issue measured.
         module_visibility: { ai: 'enabled' },
-        dashboard_layout: LAYOUT,
       },
+      dashboards: loadedDashboards(LAYOUT),
       loading: false,
       error: null,
     },

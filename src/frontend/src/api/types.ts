@@ -5097,7 +5097,7 @@ export interface UserPreference {
   /** UI-NFR-019 — WCAG-AAA high-contrast theme (R-005 kiosk default, R-045 standalone). */
   high_contrast?: boolean;
   module_visibility?: Record<string, ModuleVisibilityState>;
-  /** REQ-045 — personalized dashboard layout; null/absent = experience default. */
+  /** The one layout of before REQ-045 v2.0. The server derives the first dashboard from it; not read here. */
   dashboard_layout?: DashboardLayout | null;
 }
 
@@ -5122,6 +5122,27 @@ export interface DashboardLayout {
   schema_version: number;
   widgets: DashboardWidgetInstance[];
   placements: Partial<Record<DashboardBreakpoint, WidgetPlacement[]>>;
+}
+
+/** One view of a dashboard. `layout: null` follows the experience level (REQ-045 §3.5). */
+export interface DashboardView {
+  view_id: string;
+  name: string | null;
+  /** Counts the writes of the view; 0 while it was never stored (REQ-045 §3.2). */
+  revision: number;
+  layout: DashboardLayout | null;
+}
+
+/** A personal dashboard of the user in the active tenant (REQ-045 §2.1). */
+export interface UserDashboard {
+  key: string;
+  schema_version: number;
+  name: string | null;
+  order: number;
+  is_default: boolean;
+  views: DashboardView[];
+  created_at: string | null;
+  updated_at: string | null;
 }
 
 export interface DashboardWidgetCatalogEntry {

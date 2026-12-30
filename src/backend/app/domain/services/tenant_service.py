@@ -65,6 +65,7 @@ from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.tenant_erasure_executor import ITenantErasureExecutor
 from app.domain.interfaces.tenant_erasure_repository import ITenantErasureRepository
 from app.domain.interfaces.tenant_repository import ITenantRepository
+from app.domain.interfaces.user_dashboard_repository import IUserDashboardRepository
 from app.domain.interfaces.user_repository import IUserRepository
 from app.domain.models.auth import (
     ApiKey,
@@ -177,6 +178,7 @@ class TenantService:
         frontend_url: str = "",
         invitation_emails_per_day: int = 50,
         calendar_feed_repo: ICalendarFeedRepository | None = None,
+        dashboard_repo: IUserDashboardRepository | None = None,
         entitlements: EntitlementService | None = None,
         max_organizations_per_user: int = 10,
         takeover_repo: IModeSwitchRepository | None = None,
@@ -188,6 +190,7 @@ class TenantService:
         # membership is ever ended (doubles); ``get_tenant_service`` wires it. The public feed route checks the
         # owner's membership itself, so a leftover feed answers 404 - this delete is the tidy-up.
         self._calendar_feed_repo = calendar_feed_repo
+        self._dashboard_repo = dashboard_repo
         # #2137 (MT-041, REQ-023 §5b) — the keys of the tenant's service accounts; ``get_tenant_service``
         # wires them. How many such accounts a tenant may hold is a plan dimension (below).
         self._api_key_repo = api_key_repo
@@ -2286,6 +2289,9 @@ class TenantService:
         created = self._membership_repo.create(membership)
         self._settle_join_against_freeze(created)
         self._settle_join_against_member_limit(created, limit)
+        # A leftover of an earlier membership (:meth:`_end_dashboards` only logs a failed delete) must not
+        # come back with the person (REQ-045 §4.1). After the insert: a refused join deletes nothing.
+        self._end_dashboards(created.tenant_key, created.user_key)
         return created
 
     def _refuse_limit_above_ceiling(self, max_members: int) -> None:
@@ -3831,12 +3837,42 @@ class TenantService:
     def _end_membership(self, tenant_key: str, user_key: str) -> None:
         """What ending *user_key*'s membership in *tenant_key* takes with it, after the delete succeeded.
 
-        The member's task assignments in the tenant (#2114) and their iCal feeds in it (#2226 review
-        SEC-001). Every method that deletes a membership calls this - held by
+        The member's task assignments in the tenant (#2114), their iCal feeds in it (#2226 review
+        SEC-001) and their own dashboards in it (REQ-045 §4.1). Every method that deletes a membership
+        calls this - held by
         ``test_membership_mutations_write_the_security_audit``.
         """
         self._end_task_assignments(tenant_key, user_key)
         self._end_calendar_feeds(tenant_key, user_key)
+        self._end_dashboards(tenant_key, user_key)
+
+    def _end_dashboards(self, tenant_key: str, user_key: str) -> None:
+        """Delete *user_key*'s own dashboards in *tenant_key* after its membership ended (REQ-045 §4.1).
+
+        A failing delete does not undo the removal and is not raised, as with the feeds: without a membership no
+        route reaches a leftover dashboard, the data export still discloses it, and the next join
+        (:meth:`_create_membership_unless_erasing`) or the erasure of the account or of the tenant removes it.
+        Logged pseudonymised.
+        """
+        if self._dashboard_repo is None:
+            return
+        try:
+            deleted = self._dashboard_repo.delete_by_user(user_key, tenant_key=tenant_key)
+        except Exception as exc:  # noqa: BLE001 - see the docstring: the removal stands
+            logger.warning(
+                "dashboards_not_deleted",
+                tenant=log_tenant(tenant_key),
+                subject=log_subject(user_key),
+                error_type=type(exc).__name__,
+            )
+            return
+        if deleted:
+            logger.info(
+                "dashboards_deleted",
+                tenant=log_tenant(tenant_key),
+                subject=log_subject(user_key),
+                dashboards=int(deleted),
+            )
 
     def _end_calendar_feeds(self, tenant_key: str, user_key: str) -> None:
         """Delete *user_key*'s calendar feeds in *tenant_key* after its membership ended (#2226 review SEC-001).

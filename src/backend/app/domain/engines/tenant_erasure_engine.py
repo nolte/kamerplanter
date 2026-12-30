@@ -232,6 +232,8 @@ class TenantErasureEngine:
         # ── Members' own rows inside the tenant ──
         _delete("notifications"),
         _delete("calendar_feeds"),
+        # REQ-045 §4.1 (F-22) — the members' own dashboards in the tenant.
+        _delete("dashboards"),
         _delete("ai_conversations"),
         _delete("ai_tip_cache"),
         _delete("import_jobs"),

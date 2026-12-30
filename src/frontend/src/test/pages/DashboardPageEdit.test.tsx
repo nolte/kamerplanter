@@ -51,7 +51,7 @@ vi.mock('@/components/dashboard/DashboardEditGrid', () => ({
 }));
 
 import DashboardPage from '@/pages/DashboardPage';
-import { renderWithProviders, createTestStore } from '@/test/helpers';
+import { renderWithProviders, createTestStore, loadedDashboards } from '@/test/helpers';
 
 const LAYOUT: DashboardLayout = {
   schema_version: 2,
@@ -80,8 +80,8 @@ function storeWithLayout(layout: DashboardLayout | null) {
         watering_can_liters: 5,
         smart_home_enabled: false,
         module_visibility: {},
-        dashboard_layout: layout,
       },
+      dashboards: loadedDashboards(layout),
       loading: false,
       error: null,
     },
@@ -100,6 +100,30 @@ beforeEach(() => {
   // be exercised here — the jsdom test env ships a non-functional localStorage
   // stub whose getItem throws, so the hook takes its "storage unavailable →
   // don't nag" branch and the coachmark never renders.
+});
+
+describe('DashboardPage — focus after a tile is removed (UI-NFR-002)', () => {
+  it('stays on the edit surface instead of falling back to the page', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<DashboardPage />, { store: storeWithLayout(LAYOUT) });
+    await user.click(await screen.findByTestId('dashboard-edit-toggle'));
+
+    await user.click(await screen.findByTestId('remove-quick_actions'));
+
+    expect(screen.queryByTestId('remove-quick_actions')).not.toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-edit-surface')).toHaveFocus();
+  });
+
+  it('goes to "Save" when the last tile was removed', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<DashboardPage />, { store: storeWithLayout(LAYOUT) });
+    await user.click(await screen.findByTestId('dashboard-edit-toggle'));
+
+    await user.click(await screen.findByTestId('remove-quick_actions'));
+    await user.click(screen.getByTestId('remove-weather_forecast'));
+
+    expect(screen.getByTestId('dashboard-edit-save')).toHaveFocus();
+  });
 });
 
 describe('DashboardPage — empty state', () => {

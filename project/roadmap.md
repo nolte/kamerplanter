@@ -318,7 +318,7 @@ detail: fine
 outcomes: [O-1, O-2]
 target_sprint: 9
 mvp: true
-status: proposed
+status: active
 ```
 
 Heute hat jeder Nutzer genau ein Dashboard, für alle Gärten gleich, und die

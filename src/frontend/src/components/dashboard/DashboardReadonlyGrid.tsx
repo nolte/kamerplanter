@@ -5,8 +5,7 @@ import { useTheme } from '@mui/material/styles';
 import WidgetFrame from '@/components/dashboard/WidgetFrame';
 import {
   GRID_COLS_BY_BREAKPOINT,
-  dashboardWidgetCatalog,
-  type WidgetKey,
+  widgetDefinition,
 } from '@/config/dashboardWidgetCatalog';
 import { sortByReadingOrder, deriveBreakpointPlacements } from '@/lib/dashboardLayoutOps';
 import type { DashboardLayout, DashboardWidgetInstance } from '@/api/types';
@@ -84,7 +83,7 @@ export default function DashboardReadonlyGrid({
           <WidgetFrame
             instance={widget}
             editMode={false}
-            hasConfig={dashboardWidgetCatalog[widget.widget_key as WidgetKey]?.hasConfig ?? false}
+            hasConfig={widgetDefinition(widget.widget_key)?.hasConfig ?? false}
             isFirst
             isLast
             onMoveUp={() => {}}

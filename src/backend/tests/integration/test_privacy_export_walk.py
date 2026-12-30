@@ -384,7 +384,14 @@ TENANT_SCOPED = [source for source in DISCLOSED if source.tenant_scoped]
 #: #1719 — deleted by the erasure as the subject's data and, until then, absent
 #: from the Art. 15 bundle. Spelled out so the end-to-end test does not follow
 #: the manifest: dropping one from the manifest must fail, not shrink the check.
-ERASED_AND_NOW_DISCLOSED = ("user_favorites", "api_keys", "user_preferences", "onboarding_states", "pest_detections")
+ERASED_AND_NOW_DISCLOSED = (
+    "user_favorites",
+    "api_keys",
+    "user_preferences",
+    "dashboards",
+    "onboarding_states",
+    "pest_detections",
+)
 
 
 @pytest.mark.parametrize("source", TENANT_SCOPED, ids=[source.collection for source in TENANT_SCOPED])
@@ -402,6 +409,18 @@ def test_a_row_planted_in_a_foreign_tenant_is_not_delivered(db, source):
     values = {value for row in rows for value in row.values()}
     assert _marker("planted", SUBJECT) not in values
     assert _marker(source.collection, SUBJECT) in values, "precondition: the subject's own row is still delivered"
+
+
+def test_a_dashboard_left_in_a_garden_the_subject_has_left_is_delivered(db):
+    """REQ-045 §4.1 (#2502) - only the subject's own requests write a dashboard, so every one of them is theirs."""
+    (source,) = [source for source in DISCLOSED if source.collection == "dashboards"]
+    repo = ArangoPersonalDataRepository(db)
+
+    rows = repo.collect_for_user(source, SUBJECT, [])
+
+    values = {value for row in rows for value in row.values() if isinstance(value, str)}
+    assert _marker("dashboards", SUBJECT) in values
+    assert _marker("dashboards", OTHER) not in values
 
 
 @pytest.mark.parametrize("source", ATTRIBUTED, ids=[source.collection for source in ATTRIBUTED])
