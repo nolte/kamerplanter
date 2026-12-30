@@ -81,6 +81,9 @@ class _TaskRepoDouble:
                 return task
         return None
 
+    def find_last_settled_task_by_name(self, name: str, *, tenant_key: str) -> Task | None:
+        return None
+
     def create_task(self, task: Task) -> Task:
         self.created.append(task)
         self.tasks.append(task)

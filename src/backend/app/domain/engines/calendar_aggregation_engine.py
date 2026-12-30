@@ -62,6 +62,19 @@ class _PlanEntryRow:
         )
 
 
+@dataclass(frozen=True)
+class _PhaseSpan:
+    """One phase of a plant with its dates; ``status`` is ``completed``, ``current`` or ``projected``."""
+
+    key: str
+    name: str
+    start: datetime
+    end: datetime
+    status: str
+    history_key: str | None
+    watering_interval_days: int | None
+
+
 class CalendarAggregationEngine:
     """Aggregate calendar events from multiple sources (tasks, phase transitions, maintenance, watering).
 
@@ -140,10 +153,9 @@ class CalendarAggregationEngine:
         """Return phase spans (actual + projected) that overlap the requested date range.
 
         For each active plant:
-        1. Load its lifecycle growth phases (sorted by sequence_order)
-        2. Load its phase history (actual transitions)
-        3. Build a full timeline: completed → current → projected
-        4. Emit CalendarEvents for phases overlapping [start, end]
+        1. Build its full timeline from its species' phases and its phase history
+           (:meth:`_phase_spans`): completed → current → projected
+        2. Emit CalendarEvents for phases overlapping [start, end]
         """
         now = datetime.now(UTC)
         cat = CalendarEventCategory.PHASE_TRANSITION
@@ -165,50 +177,8 @@ class CalendarAggregationEngine:
                 base_meta["run_key"] = run_key
                 base_meta["run_name"] = run_name
 
-            # Build history lookup by phase_name
-            history_by_name: dict[str, dict] = {}
-            for h in doc.get("phase_histories", []):
-                history_by_name[h.get("phase_name", "")] = h
-
-            current_phase = doc.get("current_phase", "")
-            growth_phases = doc.get("growth_phases", [])
-            last_end: datetime | None = None
-
-            for gp in growth_phases:
-                gp_name = gp.get("name", "")
-                gp_key = gp.get("_key", "")
-                typical_days = gp.get("typical_duration_days", 14)
-                h = history_by_name.get(gp_name)
-
-                entered = self._parse_dt(h.get("entered_at")) if h else None
-                exited = self._parse_dt(h.get("exited_at")) if h else None
-                exited_in_past = exited is not None and exited <= now
-
-                if h and entered and exited_in_past:
-                    # Completed phase
-                    phase_start = entered
-                    phase_end = exited
-                    status = "completed"
-                    last_end = exited
-                elif gp_name == current_phase or (h and entered and not exited_in_past):
-                    # Current phase
-                    phase_start = entered or last_end
-                    if exited and not exited_in_past:
-                        phase_end = exited
-                    elif phase_start:
-                        phase_end = phase_start + timedelta(days=typical_days)
-                    else:
-                        continue
-                    status = "current"
-                    last_end = phase_end
-                else:
-                    # Projected phase
-                    if last_end is None:
-                        continue
-                    phase_start = last_end
-                    phase_end = phase_start + timedelta(days=typical_days)
-                    status = "projected"
-                    last_end = phase_end
+            for span in self._phase_spans(doc, now):
+                gp_name, phase_start, phase_end, status = span.name, span.start, span.end, span.status
 
                 # Check overlap with requested range
                 if phase_start > end or phase_end < start:
@@ -217,7 +187,7 @@ class CalendarAggregationEngine:
                 title = f"{plant_label}: {gp_name}" if plant_label else f"Phase: {gp_name}"
                 meta = {**base_meta, "phase_name": gp_name, "status": status}
 
-                ev_id = f"phase:{plant_key}:{gp_key}" if status != "completed" else f"phase:{h['_key']}"
+                ev_id = f"phase:{span.history_key if status == 'completed' else f'{plant_key}:{span.key}'}"
                 events.append(
                     CalendarEvent(
                         id=ev_id,
@@ -294,7 +264,7 @@ class CalendarAggregationEngine:
 
         Phase-aware interval resolution:
           1. Cultivar.phase_watering_overrides[phase_name]  (user-maintained per cultivar)
-          2. GrowthPhase.watering_interval_days              (species lifecycle default)
+          2. watering_interval_days of the species' phase    (phase sequence, else lifecycle)
           3. CareProfile.watering_interval_days               (flat fallback)
         """
         from app.domain.engines.watering_forecast_engine import WateringForecastEngine
@@ -326,13 +296,7 @@ class CalendarAggregationEngine:
                 base_date = query.start_date
 
             # Build phase intervals from lifecycle + cultivar overrides
-            phase_intervals = self._build_phase_intervals(
-                doc.get("growth_phases", []),
-                doc.get("phase_histories", []),
-                doc.get("current_phase", ""),
-                doc.get("cultivar_phase_overrides"),
-                now,
-            )
+            phase_intervals = self._build_phase_intervals(doc, doc.get("cultivar_phase_overrides"), now)
 
             forecast_dates = forecast_engine.generate_forecast(
                 profile=profile,
@@ -472,78 +436,94 @@ class CalendarAggregationEngine:
             hemisphere=doc.get("hemisphere") or "north",
         )
 
-    def _build_phase_intervals(
-        self,
-        growth_phases: list[dict],
-        phase_histories: list[dict],
-        current_phase: str,
-        cultivar_overrides: dict[str, int] | None,
-        now: datetime,
-    ) -> list:
-        """Build PhaseInterval list from lifecycle phases + cultivar overrides.
+    def _phase_spans(self, doc: dict[str, Any], now: datetime) -> list[_PhaseSpan]:
+        """The dated phases of one plant row, in order: completed, current, projected.
 
-        Resolution: cultivar override > growth phase default.
+        ``growth_phases`` of the row are the phases the species runs through, whichever model they come from (#3433). A
+        history entry belongs to the phase it names by key; one written against another key space is matched by name.
+        A phase off the linear path (premature bolting, REQ-003 E6) appears only once the plant has entered it, and a
+        plant standing there has no phase ahead of it.
+        """
+        phases = [gp for gp in doc.get("growth_phases") or [] if gp is not None]
+        keys = {gp.get("_key") for gp in phases}
+        by_key: dict[str, dict[str, Any]] = {}
+        by_name: dict[str, dict[str, Any]] = {}
+        # Oldest first, so that of a phase entered in several seasons the latest one counts.
+        for h in sorted(doc.get("phase_histories") or [], key=lambda row: str(row.get("entered_at") or "")):
+            if h.get("phase_key") in keys:
+                by_key[h["phase_key"]] = h
+            else:
+                by_name[h.get("phase_name", "")] = h
+
+        current_key = doc.get("current_phase_key")
+
+        def is_current(gp: dict[str, Any]) -> bool:
+            if current_key in keys:
+                return gp.get("_key") == current_key
+            return not gp.get("is_off_path") and gp.get("name", "") == doc.get("current_phase", "")
+
+        left_the_path = any(gp.get("is_off_path") and is_current(gp) for gp in phases)
+        spans: list[_PhaseSpan] = []
+        last_end: datetime | None = None
+        for gp in phases:
+            name = gp.get("name", "")
+            off_path = bool(gp.get("is_off_path"))
+            typical = timedelta(days=gp.get("typical_duration_days", 14))
+            h = by_key.get(gp.get("_key", "")) or (None if off_path else by_name.get(name))
+            entered = self._parse_dt(h.get("entered_at")) if h else None
+            exited = self._parse_dt(h.get("exited_at")) if h else None
+
+            if entered and exited is not None and exited <= now:
+                start, end, status = entered, exited, "completed"
+            elif is_current(gp) or entered:
+                current_start = entered or last_end
+                if exited is not None and current_start is not None:
+                    start, end = current_start, exited
+                elif current_start is not None:
+                    start, end = current_start, current_start + typical
+                else:
+                    continue
+                status = "current"
+            elif last_end is None or off_path or left_the_path:
+                continue
+            else:
+                start, end, status = last_end, last_end + typical, "projected"
+            last_end = end
+            spans.append(
+                _PhaseSpan(
+                    key=gp.get("_key", ""),
+                    name=name,
+                    start=start,
+                    end=end,
+                    status=status,
+                    history_key=h.get("_key") if h else None,
+                    watering_interval_days=gp.get("watering_interval_days"),
+                )
+            )
+        return spans
+
+    def _build_phase_intervals(self, doc: dict, cultivar_overrides: dict[str, int] | None, now: datetime) -> list:
+        """Build PhaseInterval list from the plant's dated phases + cultivar overrides.
+
+        Resolution: cultivar override > phase default.
         Only returns intervals for phases that have a watering_interval_days.
         """
         from app.domain.engines.watering_forecast_engine import PhaseInterval
 
-        if not growth_phases:
-            return []
-
-        # History lookup by phase name
-        history_by_name: dict[str, dict] = {}
-        for h in phase_histories:
-            history_by_name[h.get("phase_name", "")] = h
-
         cultivar_map = cultivar_overrides or {}
         intervals: list[PhaseInterval] = []
-        last_end: datetime | None = None
-
-        for gp in growth_phases:
-            if gp is None:
-                continue
-            gp_name = gp.get("name", "")
-            typical_days = gp.get("typical_duration_days", 14)
-            h = history_by_name.get(gp_name)
-
-            entered = self._parse_dt(h.get("entered_at")) if h else None
-            exited = self._parse_dt(h.get("exited_at")) if h else None
-            exited_in_past = exited is not None and exited <= now
-
-            if h and entered and exited_in_past:
-                phase_start = entered
-                phase_end = exited
-                last_end = exited
-            elif gp_name == current_phase or (h and entered and not exited_in_past):
-                phase_start = entered or last_end
-                if exited and not exited_in_past:
-                    phase_end = exited
-                elif phase_start:
-                    phase_end = phase_start + timedelta(days=typical_days)
-                else:
-                    continue
-                last_end = phase_end
-            else:
-                if last_end is None:
-                    continue
-                phase_start = last_end
-                phase_end = phase_start + timedelta(days=typical_days)
-                last_end = phase_end
-
-            # Resolve effective watering interval: cultivar > phase > skip
-            interval = cultivar_map.get(gp_name) or gp.get("watering_interval_days")
+        for span in self._phase_spans(doc, now):
+            interval = cultivar_map.get(span.name) or span.watering_interval_days
             if interval is None:
                 continue
-
             intervals.append(
                 PhaseInterval(
-                    phase_name=gp_name,
-                    start_date=phase_start.date() if isinstance(phase_start, datetime) else phase_start,
-                    end_date=phase_end.date() if isinstance(phase_end, datetime) else phase_end,
+                    phase_name=span.name,
+                    start_date=span.start.date(),
+                    end_date=span.end.date(),
                     interval_days=interval,
                 )
             )
-
         return intervals
 
     @staticmethod

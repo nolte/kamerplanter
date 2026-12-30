@@ -103,6 +103,8 @@ _DOCUMENT_COLLECTIONS = (
     col.MCP_IDEMPOTENCY_RECORD,
     col.MANUAL_OVERRIDES,
     col.NOTIFICATIONS,
+    col.TASKS,
+    col.PLANT_INSTANCES,
     col.PLANT_DIARY_ENTRIES,
     col.TENANT_ERASURE_RECORDS,
     col.TENANT_IMPORT_REQUESTS,
@@ -724,6 +726,37 @@ SELECTORS: tuple[Selector, ...] = (
         run=_returned_keys(lambda db, cut: ArangoNotificationRepository(db).list_for_user_since(USER, _dt(cut))),
         undated_selected=False,
         why_undated="the query already required created_at != null",
+    ),
+    # #3426 (NFR-011 R-48) — a read row counts from ``read_at``, an unread one from ``created_at``.
+    Selector(
+        name="notification.purge_expired[read]",
+        collection=col.NOTIFICATIONS,
+        base={"user_key": USER, "notification_type": "system.test", "title": "t", "body": "b"},
+        field="read_at",
+        selects="before",
+        run=_removed_by(
+            col.NOTIFICATIONS,
+            lambda db, cut: ArangoNotificationRepository(db).purge_expired(
+                read_before=_dt(cut), unread_before=_dt(FAR_PAST), batch=10
+            ),
+        ),
+        undated_selected=False,
+        why_undated="without a readable read_at the row is not proven read long ago",
+    ),
+    Selector(
+        name="notification.purge_expired[unread]",
+        collection=col.NOTIFICATIONS,
+        base={"user_key": USER, "notification_type": "system.test", "title": "t", "body": "b"},
+        field="created_at",
+        selects="before",
+        run=_removed_by(
+            col.NOTIFICATIONS,
+            lambda db, cut: ArangoNotificationRepository(db).purge_expired(
+                read_before=_dt(FAR_PAST), unread_before=_dt(cut), batch=10
+            ),
+        ),
+        undated_selected=False,
+        why_undated="a row whose age cannot be read is not proven past retention",
     ),
     Selector(
         name="notification.find_overdue_watering",

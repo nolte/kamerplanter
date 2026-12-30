@@ -118,7 +118,7 @@ class TestCompleteHarvestSinglePlant:
         phase_repo = MagicMock()
         phase_repo.get_phase_history.return_value = history
         closed: dict = {}
-        phase_repo.update_phase_history.side_effect = lambda k, h: closed.__setitem__(k, h)
+        phase_repo.update_phase_history.side_effect = lambda k, h, **_: closed.__setitem__(k, h)
 
         engine = PhaseTransitionEngine(phase_repo, plant_repo)
         service = _service(plant_repo=plant_repo, phase_engine=engine)

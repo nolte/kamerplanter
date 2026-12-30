@@ -109,9 +109,9 @@ class FakeRunRepo:
             raise NotFoundError("PlantingRun", key)
         return run
 
-    def update(self, key, run):
-        self.store[key] = run
-        return run
+    def write_fields(self, key, run, fields):
+        self.store[key] = self.store[key].model_copy(update={name: getattr(run, name) for name in fields})
+        return self.store[key]
 
     def get_entries(self, run_key):
         return [e for e in self.entries if e.run_key == run_key]

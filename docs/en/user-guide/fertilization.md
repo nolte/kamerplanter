@@ -276,6 +276,8 @@ After every watering or feeding session you document it in the **Watering Log**.
 !!! tip "Measuring runoff EC"
     For pot and coco grows, runoff EC (the water draining from the bottom of the pot) indicates salt accumulation in the substrate. If runoff EC is significantly higher than input EC, it is time for a flush.
 
+    While the plant is in the **Vegetative** or **Flowering** phase, Kamerplanter checks this for you every day: if at least three of the last five readings exceed 1.3 times the input EC, it creates a flush task. Only readings of the last 14 days count that were taken after the last completed or skipped flush task.
+
 ---
 
 ## Calculating a Flush {#calculating-a-flush}

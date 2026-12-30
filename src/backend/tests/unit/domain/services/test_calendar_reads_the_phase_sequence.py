@@ -1,0 +1,163 @@
+"""#3433 — phase bars and watering preview of the calendar follow the species' phase sequence.
+
+The driver double answers the two plant queries with rows of the shape their AQL projects; the repository's mapping,
+the service and the engine are the real ones. The AQL runs in ``tests/integration/test_sequence_phase_readers.py``.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+from unittest.mock import MagicMock
+
+from app.common.datetimes import today_utc
+from app.common.enums import CalendarEventCategory
+from app.data_access.arango.calendar_source_repository import ArangoCalendarSourceRepository
+from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
+from app.domain.engines.calendar_aggregation_engine import CalendarAggregationEngine
+from app.domain.models.calendar import CalendarEvent, CalendarEventsQuery
+from app.domain.services.calendar_service import CalendarService
+
+TENANT = "tenant1"
+
+
+def _entry(key: str, name: str, order: int, days: int, **extra: Any) -> dict[str, Any]:
+    return {
+        "_key": key,
+        "name": name,
+        "sequence_order": order,
+        "override_duration_days": None,
+        "definition_duration_days": days,
+        "allows_harvest": False,
+        "is_off_path": False,
+        "watering_interval_days": None,
+        **extra,
+    }
+
+
+#: Rocket on ``annual_harvest``: its own 14 days of ``vegetative`` over the 30 of the shared entry.
+_ENTRIES = [
+    _entry("e1", "vegetative", 1, 45, override_duration_days=30, watering_interval_days=2),
+    _entry("e2", "ripening", 2, 30, allows_harvest=True, watering_interval_days=5),
+    _entry("e3", "bolting", 3, 21, is_off_path=True, watering_interval_days=1),
+]
+_OVERRIDES = {"vegetative": {"duration_days": 14}}
+#: The old growth phases of the same species, which nothing may show any more.
+_OLD = [{"_key": "gp1", "name": "flowering", "typical_duration_days": 63, "watering_interval_days": 9}]
+
+
+def _row(phase_key: str, histories: list[dict[str, Any]], **extra: Any) -> dict[str, Any]:
+    return {
+        "plant_key": "p1",
+        "instance_id": "P1",
+        "plant_name": "Rucola",
+        "current_phase": next(e["name"] for e in _ENTRIES if e["_key"] == phase_key),
+        "current_phase_key": phase_key,
+        "growth_phases": _OLD,
+        "sequence_phases": _ENTRIES,
+        "phase_overrides": _OVERRIDES,
+        "phase_histories": histories,
+        **extra,
+    }
+
+
+def _history(key: str, entered: date, exited: date | None = None) -> dict[str, Any]:
+    def at(day: date) -> str:
+        return datetime(day.year, day.month, day.day, tzinfo=UTC).isoformat()
+
+    name = next(e["name"] for e in _ENTRIES if e["_key"] == key)
+    return {
+        "_key": f"h-{key}",
+        "phase_key": key,
+        "phase_name": name,
+        "entered_at": at(entered),
+        "exited_at": at(exited) if exited else None,
+    }
+
+
+def _events(*, timeline: list[dict] | None = None, forecast: list[dict] | None = None) -> list[CalendarEvent]:
+    db = MagicMock()
+    db.aql.execute.side_effect = [iter([]), iter(timeline or []), iter([]), iter([]), iter(forecast or [])]
+    service = CalendarService(MagicMock(), CalendarAggregationEngine(), ArangoCalendarSourceRepository(db))
+    today = today_utc()
+    events = service.get_events(
+        CalendarEventsQuery(
+            start_date=today - timedelta(days=60), end_date=today + timedelta(days=60), tenant_key=TENANT
+        )
+    )
+    # One statement per source, however many plants or phases there are.
+    assert db.aql.execute.call_count == 5
+    return events
+
+
+def _bars(row: dict[str, Any]) -> list[tuple[str, str, date, date]]:
+    return [
+        (e.metadata["phase_name"], e.metadata["status"], e.start.date(), e.end.date())
+        for e in _events(timeline=[row])
+        if e.start and e.end
+    ]
+
+
+def test_the_bars_are_the_sequences_phases_with_the_species_own_durations() -> None:
+    today = today_utc()
+    entered = today - timedelta(days=4)
+    ripe = entered + timedelta(days=14)
+    assert _bars(_row("e1", [_history("e1", entered)])) == [
+        ("vegetative", "current", entered, ripe),
+        ("ripening", "projected", ripe, ripe + timedelta(days=30)),
+    ]
+
+
+def test_a_bolted_plant_shows_the_bolting_and_no_phase_ahead() -> None:
+    today = today_utc()
+    entered, bolted = today - timedelta(days=20), today - timedelta(days=5)
+    assert _bars(_row("e3", [_history("e1", entered, bolted), _history("e3", bolted)])) == [
+        ("vegetative", "completed", entered, bolted),
+        ("bolting", "current", bolted, bolted + timedelta(days=21)),
+    ]
+
+
+def test_a_species_without_a_sequence_keeps_its_growth_phases() -> None:
+    entered = today_utc() - timedelta(days=4)
+    row = {
+        **_row("e1", []),
+        "current_phase": "flowering",
+        "current_phase_key": "gp1",
+        "sequence_phases": [],
+        "phase_overrides": None,
+        "phase_histories": [{**_history("e1", entered), "phase_key": "gp1", "phase_name": "flowering"}],
+    }
+    assert _bars(row) == [("flowering", "current", entered, entered + timedelta(days=63))]
+
+
+def test_the_watering_preview_takes_the_interval_of_the_phase_the_plant_will_be_in() -> None:
+    today = today_utc()
+    row = _row(
+        "e1",
+        [_history("e1", today - timedelta(days=4))],
+        care_profile={"plant_key": "p1", "watering_interval_days": 11, "winter_watering_multiplier": 1.0},
+        last_watering=datetime(today.year, today.month, today.day, tzinfo=UTC).isoformat(),
+        planted_on=(today - timedelta(days=10)).isoformat(),
+    )
+    days = [
+        (e.start.date() - today).days
+        for e in _events(forecast=[row])
+        if e.start and e.category == CalendarEventCategory.WATERING_FORECAST
+    ]
+    gaps = {day: after - day for day, after in zip(days, days[1:], strict=False)}
+    assert days, "the plant has a care profile, so a preview is due"
+    assert {gap for day, gap in gaps.items() if day <= 6} == {2}
+    assert {gap for day, gap in gaps.items() if 12 <= day <= 30} == {5}
+
+
+def test_the_phase_name_of_a_label_or_an_ai_question_is_found_for_a_sequence_entry() -> None:
+    """``resolve_phase_name`` serves the printed plant card and the diagnosis context."""
+    stored = {
+        "phase_sequence_entries": {"e1": {"_key": "e1", "phase_definition_key": "d1"}},
+        "phase_definitions": {"d1": {"_key": "d1", "name": "vegetative"}},
+        "growth_phases": {"gp1": {"_key": "gp1", "name": "flowering"}},
+    }
+    db = MagicMock()
+    db.collection.side_effect = lambda name: MagicMock(get=lambda key: stored.get(name, {}).get(key))
+    repo = ArangoPlantInstanceRepository(db)
+    assert [repo.resolve_phase_name(key) for key in ("e1", "gp1", "gone", "")] == ["vegetative", "flowering", "", ""]

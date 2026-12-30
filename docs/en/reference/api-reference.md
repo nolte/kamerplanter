@@ -1134,6 +1134,18 @@ For `run.undo_data_recorded`, `details[0].records` names what was recorded since
 
 `GET /api/v1/plant-instances/{plant_key}/phases/history` leaves undone entries out. With `include_undone=true` they are listed with `undone_at` set.
 
+If somebody changes the run or one of its plants at the same time, `transition`, `detach` and editing or deleting a history entry answer `409` as well. Read the current state and repeat the request. `create-plants`, `adopt-plants` and `batch-remove` answer `409` when the status of the run no longer allows them. <!-- REQ-013 §4.3c / Issue #3440 -->
+
+These requests handle one plant after another. With a `409`, part of the work may already be stored:
+
+| Request | What may already be stored | Before you repeat it |
+|---------|----------------------------|----------------------|
+| `POST …/planting-runs/{key}/create-plants` | New plants, even if the run is still `planned` | Check with `GET …/planting-runs/{key}/plants` which plants exist. Repeating does not add the missing ones: it creates all of them again or ends with `409` once more. |
+| `PATCH …/planting-runs/{key}/batch-update-phase-dates` | The new dates of the first plants | Nothing, you can repeat the same request. |
+| `POST …/harvest/runs/{run_key}/complete` | The completed harvest of the first plants | Nothing, completed plants are skipped. |
+
+`POST …/harvest/plants/{plant_key}/complete` answers `409` as well when the phase of the plant changes at the same time.
+
 ---
 
 ## Plant Instances: Removal with Ending Type & Survival Statistics
@@ -1175,6 +1187,7 @@ POST /api/v1/t/{tenant_slug}/plant-instances/{key}/remove
 | HTTP status | Meaning |
 |-------------|----------|
 | `404` | Plant instance not found or does not belong to the tenant |
+| `409` | The phase of the plant was changed at the same time; read the current state and repeat the request |
 | `422` | `termination_cause` set but `termination_type` is not `died` (`VALIDATION_ERROR`) |
 
 **Example — loss due to pest infestation:**
@@ -2099,6 +2112,19 @@ Where the species deviates from the shared sequence in a phase, `override_durati
 ```
 
 `null` in `duration_days` or `allows_harvest` means: as in the shared sequence. `harvest_from_day` states the days in the phase after which harvest opens (the first day of the phase is day 0); `null` means: from the start of the phase. So `allows_harvest: true` alone does not mean that harvest is allowed today. `GET /api/v1/phase-sequences/{key}` still returns the shared values; `species_override` is always `null` there.
+
+### Current phase and expected harvest of a plant {#current-phase-of-a-plant}
+
+```
+GET /api/v1/plant-instances/{plant_key}/phases/current
+```
+
+Besides the phase, the days in it and the next phase, the response names the expected start of harvest:
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `expected_harvest_date` | date \| null | The day the harvest is expected to open: the start of the current phase plus the durations up to the harvest phase, with the species' own values. `null` when there is no single date (plant kept as a perennial, premature bolting, species without a harvest, removed plant) |
+| `is_harvest_open` | boolean | The plant stands in a phase whose harvest has opened. `false` with a past date means the phase change is due |
 
 ### List the Tenant's Active Plant Instances in a Phase Definition
 

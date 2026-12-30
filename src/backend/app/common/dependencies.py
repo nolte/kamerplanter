@@ -127,6 +127,7 @@ from app.domain.services.harvest_service import HarvestService
 from app.domain.services.ipm_service import IpmService
 from app.domain.services.irrigation_zone_service import IrrigationZoneService
 from app.domain.services.location_photo_service import LocationPhotoService
+from app.domain.services.notification_retention_service import NotificationRetentionService
 from app.domain.services.nutrient_hint_service import NutrientHintService
 from app.domain.services.nutrient_plan_service import NutrientPlanService
 from app.domain.services.observation_service import ObservationService
@@ -853,6 +854,7 @@ def get_phase_service() -> PhaseService:
         phase_seq_repo=get_phase_sequence_repo(),
         # REQ-003 §3 1a: a plant of an active run changes phase through its run.
         run_repo=get_planting_run_repo(),
+        species_repo=get_species_repo(),
     )
     for callback in _plant_phase_callbacks():
         service.register_on_transition(callback)
@@ -2508,6 +2510,13 @@ def get_notification_repo() -> ArangoNotificationRepository:
     from app.data_access.arango.notification_repository import ArangoNotificationRepository
 
     return ArangoNotificationRepository(get_db())
+
+
+def get_notification_retention_service() -> NotificationRetentionService:
+    """NFR-011 R-48 (#3426) — the daily deletion of old notifications."""
+    from app.domain.services.retention_service import RetentionService
+
+    return NotificationRetentionService(get_notification_repo(), RetentionService())
 
 
 def get_notification_preference_repo() -> ArangoNotificationPreferenceRepository:

@@ -74,6 +74,8 @@ _READERS: dict[str, tuple[str, str]] = {
     # create_plan and its dry run (preview_plan, MCP #2776) share the check.
     "app/domain/services/succession_plan_service.py:SuccessionPlanService._checked_new_plan": (_RESOLVES, ""),
     "app/tasks/irrigation_tasks.py:_run_species": (_RESOLVES, ""),
+    # #3433: whether the plant's species yields a harvest at all, read under the plant's own tenant.
+    "app/domain/services/phase_service.py:PhaseService._yields_a_harvest": (_RESOLVES, ""),
     "app/api/v1/overwintering_profiles/tenant_router.py:auto_generate_overwintering_profile": (_RESOLVES, ""),
     "app/api/v1/plant_instances/tenant_router.py:_to_response": (_RESOLVES, ""),
     "app/api/v1/planting_runs/tenant_router.py:get_phase_timeline": (_RESOLVES, ""),

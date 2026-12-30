@@ -55,6 +55,9 @@ _DOCUMENT_COLLECTIONS = (
     col.PLANT_INSTANCES,
     col.PHASE_HISTORIES,
     col.GROWTH_PHASES,
+    col.PHASE_SEQUENCES,
+    col.PHASE_SEQUENCE_ENTRIES,
+    col.PHASE_DEFINITIONS,
     col.LIFECYCLE_CONFIGS,
     col.PLANTING_RUNS,
     col.SPECIES,
@@ -71,7 +74,14 @@ _DOCUMENT_COLLECTIONS = (
 )
 #: ``tenant_has_access`` is read by the stored species/cultivar gates of both plant queries (#3254, #3274); without
 #: it the server rejects the query, and the service degrades the forecast to nothing instead of failing.
-_EDGE_COLLECTIONS = (col.RUN_CONTAINS, col.HAS_LIFECYCLE, col.CONSISTS_OF, col.FOLLOWS_PLAN, col.TENANT_HAS_ACCESS)
+_EDGE_COLLECTIONS = (
+    col.RUN_CONTAINS,
+    col.HAS_PHASE_SEQUENCE,
+    col.HAS_LIFECYCLE,
+    col.CONSISTS_OF,
+    col.FOLLOWS_PLAN,
+    col.TENANT_HAS_ACCESS,
+)
 
 #: Per tenant, the id each source's event carries and a name only that tenant owns.
 _SEED = {

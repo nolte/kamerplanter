@@ -565,6 +565,7 @@ class TestDeletingTheOpenPhaseReopensThePreviousOne:
         repo.update_phase_history(
             previous_key,
             stored.model_copy(update={"exited_at": datetime(2026, 4, 1, tzinfo=UTC), "actual_duration_days": 90}),
+            before=stored,
         )
 
         assert _raw(db, col.PHASE_HISTORIES, previous_key)["performance_score"] == 82.5

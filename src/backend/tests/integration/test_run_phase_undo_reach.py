@@ -35,6 +35,7 @@ from app.common.auth import ACTIVE_TENANT_HEADER, get_current_user
 from app.common.enums import TenantRole
 from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
+from app.data_access.arango.lifecycle_repository import ArangoLifecycleRepository
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
 from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
 from app.data_access.arango.transactions import TransactionCollection
@@ -776,6 +777,167 @@ def test_a_double_click_opens_one_history_entry(client: TestClient, db: Any, mom
     assert len(entered) == 1
     assert entered[0].get("exited_at") is None and entered[0]["run_transition"]
     assert run.undo().status_code == 200
+
+
+# ── Writes that meet an undo (§4.3c, #3440) ──────────────────────────────
+
+
+def _during(patch: pytest.MonkeyPatch, owner: type, method: str, interrupt: Callable[[], Any]) -> list[Any]:
+    """Let ``interrupt`` commit right before the first call of ``owner.method``; what it answered."""
+    write, answers = getattr(owner, method), []
+
+    def interleaved(self: Any, *args: Any, **kwargs: Any) -> Any:
+        if not answers:
+            answers.append(interrupt())
+        return write(self, *args, **kwargs)
+
+    patch.setattr(owner, method, interleaved)
+    return answers
+
+
+def _open_phases(db: Any, owner: str) -> list[str]:
+    return [entry["phase_key"] for entry in _entries(db, owner) if entry.get("exited_at") is None]
+
+
+def test_a_rename_does_not_take_back_an_undo(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "undo-w-rename")
+    run.advance()
+    with pytest.MonkeyPatch.context() as patch:
+        undone = _during(patch, PlantingRunService, "_require_reservation_unmoved", run.undo)
+        renamed = client.put(run.url, json={"name": "Lettuce"})
+    assert (undone[0].status_code, renamed.status_code) == (200, 200), renamed.text
+    stored = db.collection("planting_runs").get(run.key)
+    assert (stored["name"], stored["current_phase_key"]) == ("Lettuce", _phase(db, "vegetative"))
+    assert _instant(stored["current_phase_started_at"]) == _instant(_STARTED)
+
+
+def test_ending_a_run_does_not_take_back_an_undo(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "undo-w-end")
+    run.advance()
+    with pytest.MonkeyPatch.context() as patch:
+        undone = _during(patch, PlantingRunService, "_owned_run_plant_rows", run.undo)
+        ended = client.post(f"{run.url}/batch-remove", json={"reason": "frost"})
+    assert (undone[0].status_code, ended.status_code) == (200, 200), ended.text
+    stored = db.collection("planting_runs").get(run.key)
+    assert (stored["status"], stored["current_phase_key"]) == ("cancelled", _phase(db, "vegetative"))
+
+
+def test_adopting_a_plant_does_not_take_back_an_undo(client: TestClient, db: Any) -> None:
+    giver, run = Run(client, db, "undo-w-giver", plants=1), Run(client, db, "undo-w-adopt")
+    (plant,) = giver.plants
+    assert client.post(f"{giver.url}/plants/{plant}/detach", json={"reason": "moved"}).status_code == 200
+    # A plant is not adopted while a run it was detached from is still active.
+    db.collection("planting_runs").update({"_key": giver.key, "status": "completed"})
+    run.advance()
+    with pytest.MonkeyPatch.context() as patch:
+        undone = _during(patch, ArangoPlantingRunRepository, "link_run_to_plant", run.undo)
+        adopted = client.post(f"{run.url}/adopt-plants", json={"plant_keys": [plant]})
+    assert (undone[0].status_code, adopted.status_code) == (200, 200), adopted.text
+    assert adopted.json()["adopted_keys"] == [plant]
+    stored = db.collection("planting_runs").get(run.key)
+    assert (stored["actual_quantity"], stored["current_phase_key"]) == (1, _phase(db, "vegetative"))
+
+
+def test_an_undo_inside_a_plants_change_leaves_one_open_entry(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "undo-w-close")
+    run.advance("ripening")
+    with pytest.MonkeyPatch.context() as patch:
+        undone = _during(patch, ArangoLifecycleRepository, "update_phase_history", run.undo)
+        response = _transition(run, "senescence")
+    assert (undone[0].status_code, response.status_code) == (200, 409), response.text
+    vegetative = _phase(db, "vegetative")
+    for owner in (run.key, *run.plants):
+        assert _open_phases(db, owner) == [vegetative]
+        assert [entry["phase_name"] for entry in _entries(db, owner) if entry.get("undone_at")] == ["ripening"]
+    assert _transition(run, "senescence").status_code == 200
+    for owner in (run.key, *run.plants):
+        assert _open_phases(db, owner) == [_phase(db, "senescence")]
+
+
+@pytest.mark.parametrize("other", ["undo", "transition"])
+@pytest.mark.parametrize("edit", ["date", "delete"])
+def test_an_edit_of_an_entry_does_not_take_back_a_phase_change(
+    client: TestClient, db: Any, edit: str, other: str
+) -> None:
+    run = Run(client, db, f"undo-w-{edit}-{other}")
+    run.advance()
+    plant = run.plants[0]
+    (current,) = [entry for entry in _entries(db, plant) if entry.get("exited_at") is None]
+    url = f"/api/v1/plant-instances/{plant}/phases/history/{current['_key']}"
+    read, answers = ArangoLifecycleRepository.get_phase_history, []
+
+    def interleaved(self: ArangoLifecycleRepository, *args: Any, **kwargs: Any) -> Any:
+        history = read(self, *args, **kwargs)
+        if not answers:
+            # Marks the slot first: the phase change reads histories as well.
+            answers.append(Response(0))
+            answers[0] = run.undo() if other == "undo" else _transition(run, "senescence")
+        return history
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ArangoLifecycleRepository, "get_phase_history", interleaved)
+        body = {"entered_at": (datetime.now(UTC) - timedelta(hours=1)).isoformat()}
+        response = client.delete(url) if edit == "delete" else client.patch(url, json=body)
+    assert (answers[0].status_code, response.status_code) == (200, 409), response.text
+    phase = _phase(db, "vegetative" if other == "undo" else "senescence")
+    assert _open_phases(db, plant) == [phase]
+    assert db.collection("phase_histories").get(current["_key"])["exited_at"]
+    assert db.collection("plant_instances").get(plant)["current_phase_key"] == phase
+
+
+def test_deleting_the_current_entry_reopens_the_one_before(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "undo-w-deleted")
+    run.advance()
+    plant = run.plants[0]
+    (current,) = [entry for entry in _entries(db, plant) if entry.get("exited_at") is None]
+    response = client.delete(f"/api/v1/plant-instances/{plant}/phases/history/{current['_key']}")
+    assert response.status_code == 204, response.text
+    assert [entry["phase_key"] for entry in _entries(db, plant)] == [_phase(db, "vegetative")]
+    assert _open_phases(db, plant) == [_phase(db, "vegetative")]
+    assert db.collection("phase_histories").get(current["_key"]) is None
+    edges = db.collection("phase_history_edge").find({"_to": current["_id"]})
+    assert list(edges) == []
+
+
+def test_a_run_deleted_during_a_transition_is_not_found(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "undo-w-gone")
+    with pytest.MonkeyPatch.context() as patch:
+        _during(
+            patch, ArangoPlantingRunRepository, "enter_phase", lambda: db.collection("planting_runs").delete(run.key)
+        )
+        response = _transition(run, "ripening")
+    assert response.status_code == 404, response.text
+
+
+@pytest.mark.parametrize("lost", [True, False], ids=["history-lost", "history-stored"])
+def test_a_run_starts_together_with_its_history(client: TestClient, db: Any, lost: bool) -> None:
+    name = f"undo-w-start-{lost}".lower()
+    run = {"_key": name, "tenant_key": "t-garden", "name": name, "run_type": "monoculture", "status": "planned"}
+    db.collection("planting_runs").insert(run)
+    entry = {"run_key": name, "tenant_key": "t-garden", "species_key": _species_key(db), "quantity": 2}
+    # The plants of a lost start stay, and a run without a location numbers from one: each case needs its own prefix.
+    db.collection("planting_run_entries").insert({**entry, "id_prefix": "LOST" if lost else "KEPT"})
+    url = f"/api/v1/t/garden/planting-runs/{name}/create-plants"
+    insert = TransactionCollection.insert
+
+    def losing(self: TransactionCollection, *args: Any, **kwargs: Any) -> Any:
+        if self.name == "phase_histories":
+            raise RuntimeError("write lost")
+        return insert(self, *args, **kwargs)
+
+    if lost:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(TransactionCollection, "insert", losing)
+            with pytest.raises(RuntimeError, match="write lost"):
+                client.post(url)
+        assert db.collection("planting_runs").get(name)["status"] == "planned"
+        assert _entries(db, name) == []
+        return
+    response = client.post(url)
+    assert response.status_code == 201, response.text
+    stored = db.collection("planting_runs").get(name)
+    assert (stored["status"], stored["actual_quantity"]) == ("active", 2)
+    assert _open_phases(db, name) == [stored["current_phase_key"]]
 
 
 # ── Legacy histories ─────────────────────────────────────────────────────

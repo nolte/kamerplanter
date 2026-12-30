@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import sys
 from collections import Counter
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import ModuleType, SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -207,6 +207,7 @@ def _plants(count: int) -> list[SimpleNamespace]:
                 key=f"p{i:04d}",
                 tenant_key="t1",
                 removed_on=None,
+                planted_on=date(2026, 5, 1),
                 current_phase_key="gp-veg" if legacy else "e-veg",
                 current_phase_started_at=_FIVE_DAYS_AGO,
                 species_key="sp-legacy" if legacy else "sp-seq",
@@ -306,6 +307,7 @@ def test_the_batched_positions_equal_the_per_plant_positions() -> None:
             key="p-unknown",
             tenant_key="t1",
             removed_on=None,
+            planted_on=date(2026, 5, 1),
             current_phase_key="no-such-phase",
             current_phase_started_at=None,
             species_key="sp-legacy",

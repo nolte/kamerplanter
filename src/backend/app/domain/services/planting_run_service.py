@@ -1,4 +1,5 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
+from copy import copy
 from datetime import UTC, date, datetime, timedelta
 from statistics import median_low
 from typing import Any
@@ -14,6 +15,7 @@ from app.common.exceptions import (
     PlanError,
     PlanValidationError,
     ValidationError,
+    WriteConflictError,
 )
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import PlantID, PlantingRunKey
@@ -70,6 +72,11 @@ RUN_TRANSITION_REASON = "run_transition"
 SKIPPED_BOLTED = "bolted"
 SKIPPED_NO_SUCH_PHASE = "phase_not_in_sequence"
 SKIPPED_AHEAD = "ahead_of_run"
+
+#: Which fields of a run a change wrote, and the history entry that begins with it.
+type RunChange = tuple[Collection[str], PhaseHistory | None]
+_RUN_POSITION = ("current_phase_key", "current_phase_started_at")
+_RUN_CHANGE_ATTEMPTS = 3
 
 
 class PlantingRunService:
@@ -775,11 +782,12 @@ class PlantingRunService:
             self._require_owned_location_key(data["location_key"], run.tenant_key)
         self._require_reservation_unmoved(run, data)
         old_start = run.planned_start_date
-        for field, value in data.items():
-            if field in allowed_fields:
-                setattr(run, field, value)
-        self._follow_start_date(run, old_start)
-        updated = self._repo.update(key, run)
+        written = {field for field in data if field in allowed_fields}
+        for field in written:
+            setattr(run, field, data[field])
+        if self._follow_start_date(run, old_start):
+            written.add("planned_from")
+        updated = self._repo.write_fields(key, run, written)
 
         # When location changes on an active run, reassign plants to new slots
         new_location_key = updated.location_key
@@ -817,10 +825,13 @@ class PlantingRunService:
             )
 
     @staticmethod
-    def _follow_start_date(run: PlantingRun, old_start: date | None) -> None:
-        """``planned_from`` is the start date unless it was set apart (GP-FR-065): it follows a moved start."""
+    def _follow_start_date(run: PlantingRun, old_start: date | None) -> bool:
+        """``planned_from`` is the start date unless it was set apart (GP-FR-065): it follows a moved start.
+
+        Returns whether it did.
+        """
         if run.planned_start_date == old_start or run.planned_from not in (None, old_start):
-            return
+            return False
         if run.planned_until and run.planned_start_date and run.planned_until < run.planned_start_date:
             raise PlanError(
                 "run.window_reversed",
@@ -829,6 +840,7 @@ class PlantingRunService:
                 field="planned_start_date",
             )
         run.planned_from = run.planned_start_date
+        return True
 
     def delete_run(self, key: PlantingRunKey, *, tenant_key: str) -> bool:
         run = self._owned_run(key, tenant_key=tenant_key)
@@ -860,7 +872,7 @@ class PlantingRunService:
         # Update planned_quantity
         entries = self._repo.get_entries(run_key)
         run.planned_quantity = sum(e.quantity for e in entries)
-        self._repo.update(run_key, run)
+        self._repo.write_fields(run_key, run, ("planned_quantity",))
         return created
 
     ENTRY_UPDATABLE_FIELDS = {
@@ -922,7 +934,7 @@ class PlantingRunService:
         # Update planned_quantity
         entries = self._repo.get_entries(run_key)
         run.planned_quantity = sum(e.quantity for e in entries)
-        self._repo.update(run_key, run)
+        self._repo.write_fields(run_key, run, ("planned_quantity",))
         return updated
 
     def delete_entry(self, run_key: PlantingRunKey, entry_key: str, *, tenant_key: str) -> bool:
@@ -934,7 +946,7 @@ class PlantingRunService:
         # Update planned_quantity
         entries = self._repo.get_entries(run_key)
         run.planned_quantity = sum(e.quantity for e in entries)
-        self._repo.update(run_key, run)
+        self._repo.write_fields(run_key, run, ("planned_quantity",))
         return result
 
     def _entry_of_run(self, run_key: PlantingRunKey, entry_key: str) -> PlantingRunEntry:
@@ -1127,24 +1139,35 @@ class PlantingRunService:
                 occupied_slot_keys.add(slot_key)
             created_plants.append(created)
 
-        # Transition to active and set run-level phase
-        run.actual_quantity = len(created_plants)
-        run.status = PlantingRunStatus.ACTIVE
-        run.started_at = now
-        run.current_phase_key = phase_key or None
-        run.current_phase_started_at = now
-        self._repo.update(run_key, run)
-
-        # Create phase history on the run as well
-        if self._phase_repo and phase_key:
-            history = PhaseHistory(
+        first_entry = (
+            PhaseHistory(
                 plant_instance_key=run_key,
                 phase_key=phase_key,
                 phase_name=phase_name,
                 entered_at=now,
                 transition_reason="initial",
             )
-            self._phase_repo.create_phase_history(history)
+            if self._phase_repo and phase_key
+            else None
+        )
+
+        def start(current: PlantingRun) -> RunChange:
+            fields = ["actual_quantity"]
+            if current.status == PlantingRunStatus.PLANNED:
+                current.actual_quantity = len(created_plants)
+                current.status = PlantingRunStatus.ACTIVE
+                current.started_at = now
+                fields += ["status", "started_at"]
+            else:
+                # Started by another request meanwhile: the plants are there and count.
+                current.actual_quantity += len(created_plants)
+                if current.current_phase_key:
+                    return fields, None
+            current.current_phase_key = phase_key or None
+            current.current_phase_started_at = now
+            return [*fields, *_RUN_POSITION], first_entry
+
+        self._change_run(run_key, "create_plants", (PlantingRunStatus.PLANNED, PlantingRunStatus.ACTIVE), start)
 
         return {
             "run_key": run_key,
@@ -1384,23 +1407,31 @@ class PlantingRunService:
 
         # Update quantities
         if adopted:
-            run.actual_quantity = (run.actual_quantity or 0) + len(adopted)
-            # If run was planned and now has plants, transition to active
-            if run.status == PlantingRunStatus.PLANNED:
-                now = datetime.now(UTC)
-                run.status = PlantingRunStatus.ACTIVE
-                run.started_at = now
-            # Set initial run phase from the first adopted plant that stands on the path if run has none: a run
-            # never stands in premature bolting (REQ-003 E6).
-            if not run.current_phase_key:
-                for pk in adopted:
-                    plant = self._plant_repo.get_by_key(pk)
-                    phase = self._resolve_phase(plant.current_phase_key) if plant else None
-                    if plant and plant.current_phase_key and not (phase is not None and phase.is_off_path):
-                        run.current_phase_key = plant.current_phase_key
-                        run.current_phase_started_at = plant.current_phase_started_at or datetime.now(UTC)
-                        break
-            self._repo.update(run_key, run)
+            now = datetime.now(UTC)
+
+            def count(current: PlantingRun) -> RunChange:
+                fields = ["actual_quantity"]
+                current.actual_quantity += len(adopted)
+                # If run was planned and now has plants, transition to active
+                if current.status == PlantingRunStatus.PLANNED:
+                    current.status = PlantingRunStatus.ACTIVE
+                    current.started_at = now
+                    fields += ["status", "started_at"]
+                # Set initial run phase from the first adopted plant that stands on the path if run has none: a run
+                # never stands in premature bolting (REQ-003 E6).
+                if not current.current_phase_key:
+                    for pk in adopted:
+                        plant = self._plant_repo.get_by_key(pk)
+                        phase = self._resolve_phase(plant.current_phase_key) if plant else None
+                        if plant and plant.current_phase_key and not (phase is not None and phase.is_off_path):
+                            current.current_phase_key = plant.current_phase_key
+                            current.current_phase_started_at = plant.current_phase_started_at or now
+                            fields += _RUN_POSITION
+                            break
+                return fields, None
+
+            allowed = (PlantingRunStatus.PLANNED, PlantingRunStatus.ACTIVE)
+            run = self._change_run(run_key, "adopt_plants", allowed, count)
 
         return {
             "run_key": run_key,
@@ -1410,6 +1441,34 @@ class PlantingRunService:
             "run_status": run.status.value,
             "run_phase": run.current_phase_key,
         }
+
+    def _change_run(
+        self,
+        run_key: PlantingRunKey,
+        operation: str,
+        allowed: Collection[PlantingRunStatus],
+        change: Callable[[PlantingRun], RunChange],
+    ) -> PlantingRun:
+        """Apply ``change`` to the run as it is stored now, not as the caller read it, and store what it names.
+
+        The caller has already written plants, so a rename or an undo in between must not fail the request: the
+        change is applied again to the run that write left. A status the operation does not allow ends it with 409.
+        """
+        for attempt in range(1, _RUN_CHANGE_ATTEMPTS + 1):
+            # Before the run itself, so that no write between the two reads goes unnoticed.
+            revision = self._repo.revision(run_key)
+            run = self._repo.get_or_raise(run_key)
+            if run.status not in allowed:
+                raise InvalidRunStateError(operation, run.status.value)
+            fields, opened = change(run)
+            try:
+                self._repo.write_at_revision(run_key, run, fields, revision=revision, opened=opened)
+            except WriteConflictError:
+                if attempt == _RUN_CHANGE_ATTEMPTS:
+                    raise
+            else:
+                break
+        return run
 
     # ── Slot helpers ────────────────────────────────────────────────────
 
@@ -1815,17 +1874,9 @@ class PlantingRunService:
         if run.status not in (PlantingRunStatus.ACTIVE, PlantingRunStatus.HARVESTING):
             raise InvalidRunStateError("batch_remove", run.status.value)
 
-        # Resolve final status
-        if target_status is not None:
-            final = PlantingRunStatus(target_status)
-            if final not in (PlantingRunStatus.COMPLETED, PlantingRunStatus.CANCELLED):
-                raise InvalidRunStateError("batch_remove", target_status)
-        else:
-            final = (
-                PlantingRunStatus.COMPLETED
-                if run.status == PlantingRunStatus.HARVESTING
-                else PlantingRunStatus.CANCELLED
-            )
+        requested = PlantingRunStatus(target_status) if target_status is not None else None
+        if requested not in (None, PlantingRunStatus.COMPLETED, PlantingRunStatus.CANCELLED):
+            raise InvalidRunStateError("batch_remove", requested.value)
 
         # A legacy edge to another tenant's plant is skipped (#2107 review SEC-001 sweep).
         plants = self._owned_run_plant_rows(run_key, tenant_key)
@@ -1841,9 +1892,14 @@ class PlantingRunService:
             except Exception:
                 pass
 
-        run.status = final
-        run.completed_at = datetime.now(UTC)
-        self._repo.update(run_key, run)
+        def end(current: PlantingRun) -> RunChange:
+            harvested = current.status == PlantingRunStatus.HARVESTING
+            current.status = requested or (PlantingRunStatus.COMPLETED if harvested else PlantingRunStatus.CANCELLED)
+            current.completed_at = datetime.now(UTC)
+            return ("status", "completed_at"), None
+
+        live = (PlantingRunStatus.ACTIVE, PlantingRunStatus.HARVESTING)
+        final = self._change_run(run_key, "batch_remove", live, end).status
         # A run that ended reserves nothing any more (GP-FR-066).
         if self._reservation_repo is not None:
             self._reservation_repo.drop_run_reservations(run_key, remove_layout_slots=False)
@@ -2175,6 +2231,7 @@ class PlantingRunService:
                 skipped_count += 1
                 continue
 
+            before = copy(matched)
             if entered_at is not None:
                 matched.entered_at = entered_at
             if exited_at is not None:
@@ -2187,7 +2244,7 @@ class PlantingRunService:
             else:
                 matched.actual_duration_days = None
 
-            self._phase_repo.update_phase_history(matched.key, matched)
+            self._phase_repo.update_phase_history(matched.key, matched, before=before)
 
             # Update plant's current_phase_started_at if this is the open phase
             if matched.exited_at is None and entered_at is not None:
@@ -2245,12 +2302,11 @@ class PlantingRunService:
         plant = self._plant_repo.get_by_key(plant_key) if plant_key in attached else None
         if plant is None or not tenant_key or plant.tenant_key != tenant_key:
             raise NotFoundError("PlantInstance", plant_key)
-        self._repo.detach_plant(run_key, plant_key, reason)
 
         # Copy run's current phase to the standalone plant.
         #
         # #1619 — ``plant_key`` is a second caller-supplied key and the edge
-        # update above silently no-ops for a plant that is not in the run, so
+        # update silently no-ops for a plant that is not in the run, so
         # until this guard a grower could name a FOREIGN plant, reach this
         # branch and overwrite its ``current_phase_key`` /
         # ``current_phase_started_at`` and append a ``PhaseHistory`` row to it.
@@ -2301,6 +2357,10 @@ class PlantingRunService:
                         )
                     )
 
+        # Last: a phase change refused above because of a concurrent write leaves the plant in the run, so the request
+        # can be repeated.
+        self._repo.detach_plant(run_key, plant_key, reason)
+
         # W-009 / W-010 snapshot scaffolding — fields populated by the
         # follow-up that wires the treatment + care-profile repos.
         treatments_inherited: list[str] = []
@@ -2328,7 +2388,7 @@ class PlantingRunService:
                 continue
             ended = self._ended(entry, at, reason=reason)
             latest = max(latest, ended.exited_at or at)
-            self._phase_repo.update_phase_history(entry.key or "", ended)
+            self._phase_repo.update_phase_history(entry.key or "", ended, before=entry)
         return latest
 
     @staticmethod

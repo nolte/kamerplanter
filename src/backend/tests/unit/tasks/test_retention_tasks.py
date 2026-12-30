@@ -297,3 +297,27 @@ class TestRetryHardening:
         assert ConnectionError in task.autoretry_for
         assert TimeoutError in task.autoretry_for
         assert task.default_retry_delay == 300
+
+
+class TestPurgeNotifications:
+    """#3426 — NFR-011 R-48."""
+
+    def test_it_runs_the_service_and_returns_its_counts(self, _mock_dependencies):
+        service = MagicMock()
+        service.purge_notifications.return_value = {"purged": 4, "held_undated": 0}
+        _mock_dependencies.get_notification_retention_service = MagicMock(return_value=service)
+
+        from app.tasks.retention_tasks import purge_notifications
+
+        assert purge_notifications() == {"purged": 4, "held_undated": 0}
+        assert service.purge_notifications.call_args.kwargs["now"].utcoffset() is not None
+
+    def test_a_failure_is_raised(self, _mock_dependencies):
+        service = MagicMock()
+        service.purge_notifications.side_effect = RuntimeError("db down")
+        _mock_dependencies.get_notification_retention_service = MagicMock(return_value=service)
+
+        from app.tasks.retention_tasks import purge_notifications
+
+        with pytest.raises(RuntimeError, match="db down"):
+            purge_notifications()

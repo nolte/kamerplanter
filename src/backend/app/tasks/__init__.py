@@ -708,6 +708,12 @@ celery_app.conf.update(
             "task": "privacy.consistency",
             "schedule": crontab(hour=5, minute=20),  # 05:20 UTC daily
         },
+        # NFR-011 R-48 (#3426): notifications read 90 days or created 180 days ago. Before the morning's care
+        # dispatch (06:05) and the escalation (12:00), which write notifications.
+        "retention-purge-notifications-daily": {
+            "task": "retention.purge_notifications",
+            "schedule": crontab(hour=5, minute=35),  # 05:35 UTC daily
+        },
     },
 )
 

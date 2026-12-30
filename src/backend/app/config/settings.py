@@ -100,6 +100,11 @@ class GBIFSettings(BaseModel):
 #: period but the crop-rotation look-back of REQ-053 GP-FR-103 (Art. 17 para. 3); floor and ceiling are both five.
 CARE_EVENT_MIN_RETENTION_YEARS = 5
 
+#: NFR-011 R-48 (#3426) — the floor of both notification periods. A notification is also what keeps a warning from
+#: going out twice (the frost early-warning asks who has a row for the night), so a period must outlast every
+#: forecast horizon; 30 days does, with a margin over the 16 days a weather provider forecasts at most.
+NOTIFICATION_MIN_RETENTION_DAYS = 30
+
 RETENTION_CEILINGS: dict[str, int] = {
     "retention_soft_delete_retention_days": 90,  # R-01
     "retention_unverified_account_days": 7,  # R-02
@@ -124,6 +129,9 @@ RETENTION_CEILINGS: dict[str, int] = {
     # ``performed_at``) and the plan change log for one year; the NFR's own periods are the ceilings.
     "retention_care_event_retention_years": 5,  # R-25
     "retention_garden_plan_audit_retention_days": 365,  # R-26
+    # #3426 — operator decision 2026-12-30: read notifications 90 days, unread ones 180 days.
+    "retention_notification_read_days": 90,  # R-48
+    "retention_notification_unread_days": 180,  # R-48
 }
 
 
@@ -1348,6 +1356,15 @@ class Settings(BaseSettings):
     #: days after ``at`` (``retention.purge_expired_garden_plan_audit``).
     retention_garden_plan_audit_retention_days: int = Field(
         default=365, ge=1, le=RETENTION_CEILINGS["retention_garden_plan_audit_retention_days"]
+    )
+    #: NFR-011 R-48 (#3426) — a notification that was read is hard-deleted this many days after ``read_at``
+    #: (``retention.purge_notifications``); the reminder of an open task or a living plant stays.
+    retention_notification_read_days: int = Field(
+        default=90, ge=NOTIFICATION_MIN_RETENTION_DAYS, le=RETENTION_CEILINGS["retention_notification_read_days"]
+    )
+    #: NFR-011 R-48 (#3426) — the same for a notification nobody read, counted from ``created_at``.
+    retention_notification_unread_days: int = Field(
+        default=180, ge=NOTIFICATION_MIN_RETENTION_DAYS, le=RETENTION_CEILINGS["retention_notification_unread_days"]
     )
 
     #: REQ-053 GP-FR-105 / WP 8.2 — the daily ``care_events.consistency`` job closes the gaps of the last this many

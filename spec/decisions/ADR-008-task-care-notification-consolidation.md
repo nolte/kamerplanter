@@ -135,6 +135,9 @@ Ausführlich, als vier verbindliche Zuständigkeitsgrenzen:
    Artefakte nachzieht. Kein Aufrufer ruft mehr direkt Notification-Repositories.
    Die Idempotenz-Regel (`group_key` je Quelle) und die Fail-Closed-Mandantenregel
    gelten für alle Kanten, nicht nur für die drei bereits verdrahteten.
+   *Nachtrag 2026-12-30 (#3426):* Die Löschung nach Ablauf der Frist (NFR-011 R-48) ist
+   keine Quelländerung und läuft außerhalb des Propagationspfads. Der Prüfer führt sie
+   als eigene Schreibklasse `retention`; erlaubt ist nur `purge_expired`.
 4. **Ein Abschluss-Übergang.** „Erledigt", „übersprungen" und „bestätigt" sind
    ein Übergang mit einem Besitzer, der Aufgabe, Erinnerung und Benachrichtigung
    gemeinsam bewegt. #619/#622 sind genau der Fall, in dem zwei Hälften desselben

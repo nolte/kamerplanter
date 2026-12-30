@@ -1152,6 +1152,10 @@ export interface CurrentPhaseResponse {
   has_harvest_phase: boolean;
   /** The plant stands off the linear path (premature bolting, REQ-003 E6). */
   is_off_path?: boolean;
+  /** The day the harvest is expected to open (`YYYY-MM-DD`, #3433); `null` when there is no single day to name. */
+  expected_harvest_date?: string | null;
+  /** The plant stands in a phase whose harvest has opened. `false` with a past date: the phase change is due. */
+  is_harvest_open?: boolean;
 }
 
 export interface PhaseHistoryEntry {

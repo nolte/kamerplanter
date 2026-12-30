@@ -79,14 +79,18 @@ Mehrere Arten teilen sich einen Ablauf, brauchen aber nicht gleich lange. Radies
 
 Bei den Arten, deren Ernte mitten in der Phase beginnt, steht in der Phasenliste der Art zum Beispiel „Ernte ab Tag 14 der Phase“. Die Tage sind Mittelwerte; Sorte, Wetter und Jahreszeit verschieben sie. Du siehst die Zeiten einer Art auf ihrer Seite in den Stammdaten im Lebenszyklus-Abschnitt. Der Ablauf selbst zeigt weiter die gemeinsamen Werte. Die eigenen Zeiten lassen sich in der Oberfläche nicht ändern.
 
-!!! note "Ansichten mit anderen Zeiten"
-    Diese Ansichten rechnen noch mit den älteren Wachstumsphasen der Art und können andere Dauern oder Termine zeigen als der Gartenplan ([Issue #3433](https://github.com/nolte/kamerplanter/issues/3433)):
+**Geschätzter Erntetag.** Auf der Pflanzendetailseite siehst du den ersten Tag, an dem du voraussichtlich ernten kannst. Er zählt ab dem Beginn der laufenden Phase und verschiebt sich, wenn du früher oder später wechselst.
 
-    - der Wert **Geschätzter Erntetag** und die Angabe **Typische Dauer** auf der Pflanzendetailseite,
-    - die Phasenleiste und die Gießvorschau im Kalender,
-    - die Phasentabelle auf der Sortenseite.
+- **Tage verbleibend:** Die Ernte liegt noch vor dir.
+- **Tage überschritten:** Der Termin ist vorbei, aber die Pflanze steht noch nicht in der Erntephase. Prüfe sie und wechsle die Phase.
+- **Seit … Tagen erntereif:** Die Ernte ist geöffnet.
 
-    Auch ein bereits erzeugter **Aktivitätsplan** behält die alten Dauern. Er wird nicht neu berechnet.
+Kein Datum erscheint bei Pflanzen, die du als mehrjährig führst, nach vorzeitigem Schossen, bei Arten ohne Ernte und bei entfernten Pflanzen. Hat eine Art keinen Phasenablauf, zählt Kamerplanter ab dem Pflanzdatum alle Phasendauern zusammen.
+
+Dieselben Zeiten zeigen die Phasenleiste und die Gießvorschau im Kalender und die Phasentabelle auf der Sortenseite.
+
+!!! note "Bereits erzeugte Aktivitätspläne"
+    Ein bereits erzeugter **Aktivitätsplan** behält die alten Dauern. Er wird nicht neu berechnet.
 
 <!-- Quelle: spec/analysis/agrobiology-harvest-windows-research-3402.md; src/backend/app/migrations/seed_data/species.yaml (phase_entry_overrides) -->
 
@@ -488,7 +492,7 @@ Pflanzen ohne gesetzte Abschlussart (einfach entfernt, ohne Klassifizierung) fli
     Ja. Unter **Phasen → Phasendefinitionen** (`/phasen/definitionen`) legst du eigene Phasentypen an, unter **Phasen → Phasenabläufe** (`/phasen/ablaeufe`) kombinierst du sie zu einer eigenen Abfolge für eine oder mehrere Arten.
 
 ??? question "Zeigt Kamerplanter an, wann eine Pflanze erntereif ist?"
-    Kamerplanter selbst berechnet kein automatisches Erntedatum. Stattdessen trägst du Reife-Beobachtungen ein (z.B. Trichomfarbe, Pistillfärbung, geschätzte Tage bis zur Ernte) — die App sammelt diese im Reife-Verlauf der Pflanze als Entscheidungshilfe. Die endgültige Entscheidung triffst du. Mehr dazu: [Ernte](harvest.md).
+    Die Pflanzendetailseite nennt unter **Geschätzter Erntetag** den Tag, an dem die Ernte nach den üblichen Phasendauern beginnt. Ob die Pflanze wirklich reif ist, zeigt dir die Beobachtung: Du trägst Reife-Beobachtungen ein (z.B. Trichomfarbe, Pistillfärbung, geschätzte Tage bis zur Ernte) — die App sammelt diese im Reife-Verlauf der Pflanze als Entscheidungshilfe. Die endgültige Entscheidung triffst du. Mehr dazu: [Ernte](harvest.md).
 
 ??? question "Was ist der Unterschied zwischen Flushing und Dormanz?"
     **Flushing (Spülung)** ist eine Erntevorbereitungs-Phase, bei der die Nährstoffzufuhr reduziert wird, bevor die Pflanze geerntet wird. **Dormanz (Winterruhe)** ist die natürliche Ruhephase mehrjähriger Pflanzen im Winter. Beide sind eigenständige Phasentypen und schließen sich in einem Ablauf gegenseitig aus.

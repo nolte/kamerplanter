@@ -53,6 +53,8 @@ _WRITES = (
     "delete",
     "create_entry",
     "enter_phase",
+    "write_fields",
+    "write_at_revision",
     "remove_nutrient_plan",
     "detach_plant",
     "create_state",
@@ -162,7 +164,7 @@ def _run_world(
     wire_get_or_raise(run_repo, "PlantingRun")
     run_repo.get_entries.return_value = []
     run_repo.get_run_plants.side_effect = lambda key, include_detached=False: [dict(p) for p in attached]
-    run_repo.update.side_effect = lambda key, run: run
+    run_repo.write_fields.side_effect = lambda key, run, fields: run
     run_repo.create_entry.side_effect = lambda entry: entry.model_copy(update={"key": "e1"})
     plant_repo = MagicMock()
     known = plants if plants is not None else {"p1": _plant("p1", owner)}
@@ -196,7 +198,7 @@ _ENTRY = {"species_key": "sp_tomato", "quantity": 1, "id_prefix": "TOM"}
 
 #: (method, path suffix, body, status the run needs for the write to go ahead, write it reaches)
 _RUN_WRITES = [
-    pytest.param("PUT", "", {"name": "Neu"}, PlantingRunStatus.PLANNED, "update", id="update_run"),
+    pytest.param("PUT", "", {"name": "Neu"}, PlantingRunStatus.PLANNED, "write_fields", id="update_run"),
     pytest.param("DELETE", "", None, PlantingRunStatus.PLANNED, "delete", id="delete_run"),
     pytest.param("POST", "/entries", _ENTRY, PlantingRunStatus.PLANNED, "create_entry", id="add_entry"),
     pytest.param(
@@ -216,7 +218,7 @@ _RUN_WRITES = [
         None,
         id="batch_update_phase_dates",
     ),
-    pytest.param("POST", "/batch-remove", {}, PlantingRunStatus.ACTIVE, "update", id="batch_remove"),
+    pytest.param("POST", "/batch-remove", {}, PlantingRunStatus.ACTIVE, "write_at_revision", id="batch_remove"),
     pytest.param(
         "DELETE", "/nutrient-plan", None, PlantingRunStatus.PLANNED, "remove_nutrient_plan", id="remove_nutrient_plan"
     ),

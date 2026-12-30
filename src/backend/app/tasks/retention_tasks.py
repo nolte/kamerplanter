@@ -44,6 +44,9 @@ The retention concerns bundled here, all backed by REQ-025 PrivacyService:
 - ``purge_expired_garden_plan_audit`` — daily beat task that hard-deletes the plan change log past NFR-011
   R-26 (one year, ``RETENTION_GARDEN_PLAN_AUDIT_RETENTION_DAYS``). A separate task from the one above: there is
   no master task (NFR-011 §3.1).
+- ``purge_notifications`` — daily beat task that hard-deletes notifications past NFR-011 R-48 (90 days after they
+  were read, 180 days after creation when nobody read them; ``RETENTION_NOTIFICATION_READ_DAYS``,
+  ``RETENTION_NOTIFICATION_UNREAD_DAYS``, #3426).
 
 The actual data-walk, manifest-build, soft/hard-delete and expiry
 logic lives in ``PrivacyService``; these tasks are thin schedulers
@@ -355,6 +358,28 @@ def purge_expired_garden_plan_audit() -> dict[str, int]:
         return {"purged": service.purge_expired_garden_plan_audit(now=datetime.now(UTC))}
     except Exception as exc:
         logger.error("retention.purge_expired_garden_plan_audit.failed", error_type=type(exc).__name__)
+        raise
+
+
+@celery_app.task(  # type: ignore[untyped-decorator]
+    name="retention.purge_notifications",
+    autoretry_for=(ConnectionError, TimeoutError),
+    max_retries=3,
+    default_retry_delay=300,
+)
+def purge_notifications() -> dict[str, int | None]:
+    """Hard-delete the notifications past NFR-011 R-48 (#3426, operator decision 2026-12-30).
+
+    The reminder of an open task or a plant still in the garden stays, whatever its age. Idempotent; logs counts only.
+    """
+
+    from app.common.dependencies import get_notification_retention_service
+
+    service = get_notification_retention_service()
+    try:
+        return service.purge_notifications(now=datetime.now(UTC))
+    except Exception as exc:
+        logger.error("retention.purge_notifications.failed", error_type=type(exc).__name__)
         raise
 
 
