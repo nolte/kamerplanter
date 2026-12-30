@@ -129,13 +129,13 @@ For sites of type Outdoor, Balcony, and Greenhouse, the detail page has the sect
 
 | Date | Effect | Without a value |
 |------|--------|-----------------|
-| Last frost in spring | Start of planting out and indoor sowing in the [sowing calendar](calendar.md#sowing-calendar-outdoor), [season automation](season-automation.md) | 15 May in the sowing calendar |
+| Last frost in spring | Start of planting out and indoor sowing in the [sowing calendar](calendar.md#sowing-calendar-outdoor), [season automation](season-automation.md) | 15 May in the sowing calendar, 1 May in a greenhouse |
 | First frost in autumn | [Season automation](season-automation.md) | no assumption in the sowing calendar |
 | Ice Saints (last day) | Frost-sensitive plants only go outside on the day after | 15 May |
 
 Below each date you see where it comes from: entered by you or your team, reference value of the climate zone, or stored earlier with unknown origin. Kamerplanter never overwrites entered dates or dates of unknown origin; a reference value follows the climate zone.
 
-Choose **Clear** and save to return to the reference value of the climate zone. If there is none, the sowing calendar uses 15 May.
+Choose **Clear** and save to return to the reference value of the climate zone. If there is none, the sowing calendar uses 15 May, in a greenhouse 1 May as last frost.
 
 ### Sun and reach for garden planning {#setting-sun-and-reach}
 

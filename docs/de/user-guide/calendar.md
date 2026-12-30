@@ -117,7 +117,8 @@ Jede Zeile zeigt eine Art mit ihren Anbau-Balken über 52 Wochen:
     - Sind für eine Art explizite **Direktsaat-Monate** hinterlegt, haben sie Vorrang vor der Berechnung „Tage nach letztem Frost".
     - **Frostempfindliche** Arten kommen frühestens am Tag nach den Eisheiligen nach draußen und nicht vor dem letzten Frost. Verlangt die Art einen Abstand zum letzten Frost, kommt er dazu. Das gilt auch bei festen Direktsaat-Monaten, die dann nur noch das Ende bestimmen.
     - Enden die Direktsaat-Monate vor diesem Tag, gibt es keinen Auspflanz-Balken. Ein Hinweis über dem Kalender nennt die betroffenen Arten.
-    - In **Gewächshaus, Innenbereich, Growzelt und auf dem Fensterbrett** hält Frost die Aussaat nicht zurück. Auch Arten ohne Angabe zur Frostempfindlichkeit, Aussaaten ab Juli und Standorte auf der Südhalbkugel folgen allein den hinterlegten Monaten.
+    - In **Gewächshaus, Innenbereich, Growzelt und auf dem Fensterbrett** hält Frost die Aussaat nicht zurück. Ohne hinterlegten letzten Frost rechnet der Kalender dort mit dem 1. Mai. Auch Arten ohne Angabe zur Frostempfindlichkeit, Aussaaten ab Juli und Standorte auf der Südhalbkugel folgen allein den hinterlegten Monaten.
+    - Der Filter **Jetzt aussäen** in der Artenliste wendet dieselbe Regel an, kennt aber deinen Standort nicht: Er rechnet immer mit dem 15. Mai, nicht mit deinen Frostterminen.
     - Die **Wachstum**-Balken werden automatisch in die Lücke zwischen Aussaat/Auspflanzen und Ernte/Blüte eingefügt, sofern keine expliziten Wachstumsmonate hinterlegt sind.
 
 ### Jahr und Standort wählen

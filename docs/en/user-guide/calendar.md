@@ -117,7 +117,8 @@ Use the category chips (e.g. Vegetable, Herb, Balcony Plant, Bulb / Tuber) to fi
     - If explicit **direct-sow months** are set for a species, they take priority over the "days after last frost" calculation.
     - **Frost-sensitive** species go outside on the day after the Ice Saints at the earliest, and not before the last frost. If the species needs a gap after the last frost, it is added. This also applies to fixed direct-sow months, which then only decide the end.
     - If the direct-sow months end before that day, there is no planting-out bar. A note above the calendar names the species concerned.
-    - In a **greenhouse, indoors, in a grow tent, and on a windowsill**, frost does not hold back sowing. Species without a frost sensitivity, sowings from July onwards, and sites in the southern hemisphere also follow the stored months alone.
+    - In a **greenhouse, indoors, in a grow tent, and on a windowsill**, frost does not hold back sowing. Without a stored last frost, the calendar uses 1 May there. Species without a frost sensitivity, sowings from July onwards, and sites in the southern hemisphere also follow the stored months alone.
+    - The **Sow Now** filter in the species list applies the same rule but does not know your site: it always uses 15 May, not your frost dates.
     - **Growth** bars are automatically inserted into the gap between sowing/planting and harvest/bloom, unless explicit growth months are set.
 
 ### Choosing Year and Site

@@ -137,13 +137,13 @@ Für Sites vom Typ Außenbereich, Balkon und Gewächshaus enthält die Detailsei
 
 | Termin | Wirkung | Ohne Angabe |
 |--------|---------|-------------|
-| Letzter Frost im Frühjahr | Beginn der Auspflanzzeit und Voranzucht im [Aussaatkalender](calendar.md#aussaatkalender-freiland), [Saison-Automatik](season-automation.md) | 15. Mai im Aussaatkalender |
+| Letzter Frost im Frühjahr | Beginn der Auspflanzzeit und Voranzucht im [Aussaatkalender](calendar.md#aussaatkalender-freiland), [Saison-Automatik](season-automation.md) | 15. Mai im Aussaatkalender, im Gewächshaus 1. Mai |
 | Erster Frost im Herbst | [Saison-Automatik](season-automation.md) | keine Annahme im Aussaatkalender |
 | Eisheilige (letzter Tag) | Frostempfindliche Pflanzen kommen erst am Tag danach nach draußen | 15. Mai |
 
 Unter jedem Termin steht, woher er stammt: von dir oder deinem Team eingetragen, Richtwert der Klimazone oder früher gespeichert mit unbekannter Herkunft. Eingetragene Termine und solche unbekannter Herkunft überschreibt Kamerplanter nie; ein Richtwert folgt der Klimazone.
 
-Mit **Löschen** und anschließendem Speichern gilt wieder der Richtwert der Klimazone. Gibt es keinen, rechnet der Aussaatkalender mit dem 15. Mai.
+Mit **Löschen** und anschließendem Speichern gilt wieder der Richtwert der Klimazone. Gibt es keinen, rechnet der Aussaatkalender mit dem 15. Mai, im Gewächshaus mit dem 1. Mai als letztem Frost.
 
 ### Sonne und Erreichbarkeit für die Gartenplanung {#sonne-und-erreichbarkeit-einstellen}
 

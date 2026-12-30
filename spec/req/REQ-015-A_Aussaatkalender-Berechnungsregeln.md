@@ -157,9 +157,11 @@ Die Frosttermine werden auf Site-Level konfiguriert (REQ-002) und vom Aussaatkal
 
 | Feld | Typ | Default | Beschreibung |
 |------|-----|---------|-------------|
-| `last_frost_date_avg` | `date` | 15. Mai (angenommen) | Durchschnittlicher letzter Frost |
+| `last_frost_date_avg` | `date` | 15. Mai (angenommen); geschuetzter Standort (§3.2): 1. Mai | Durchschnittlicher letzter Frost |
 | `first_frost_date_avg` | `date` | -- (keine Annahme) | Durchschnittlicher erster Frost (Herbst); im Aussaatkalender nur Anzeige |
 | `eisheilige_date` | `date` | 15. Mai (angenommen) | Eisheilige -- vertikale Markierung im Kalender |
+
+**Annahme am geschuetzten Standort:** Dort haelt Frost die Aussaat nicht zurueck. Der letzte Frost ist nur der Bezugspunkt fuer "Wochen vor" und "Tage nach letztem Frost"; ohne hinterlegten Termin bleibt er beim 1. Mai, damit die spaetere Freiland-Annahme Voranzucht und Pflanzung nicht verzoegert.
 
 **Nur Tag und Monat zaehlen.** Das gespeicherte Jahr hat keine Bedeutung; der Kalender uebertraegt den Termin auf das angezeigte Jahr (29. Februar im Nichtschaltjahr: 28. Februar). Das Formular am Standort fragt deshalb nur Tag und Monat ab.
 
@@ -168,7 +170,7 @@ Die Frosttermine werden auf Site-Level konfiguriert (REQ-002) und vom Aussaatkal
 | Wert | Bedeutung | Aenderung durch die Winterhaertezonen-Ableitung (REQ-039) |
 |------|-----------|------------------------------------------------------------|
 | `manual` | Am Standort eingetragen | nie |
-| `zone` | Richtwert der Winterhaertezone | folgt der Zone |
+| `zone` | Richtwert der Winterhaertezone | folgt der Zone, solange das Datum dem Richtwert der bisherigen Zone entspricht; sonst gilt es als eingetragen |
 | `null` bei gesetztem Datum | Aeltere Angabe unbekannter Herkunft | nie |
 | `null` ohne Datum | Kein Termin hinterlegt | wird mit dem Richtwert befuellt |
 
@@ -385,7 +387,7 @@ Wenn `growing_periods` leer ist, werden die folgenden Species-Level-Felder autom
 - [ ] Frostempfindliche Art mit `direct_sow_months` ab April/Mai: Auspflanzen beginnt fruehestens am Tag nach den Eisheiligen und nicht vor letztem Frost + Offset
 - [ ] Endet die Periode vorher, fehlt der Balken, und der Kalender nennt die Art im Hinweis
 - [ ] Unbekannte Frostempfindlichkeit, Herbst- und Jahreswechsel-Perioden, geschuetzte Standorte und Suedhalbkugel bleiben bei den Monaten
-- [ ] Ohne hinterlegten Termin gilt der 15. Mai, und der Kalender kennzeichnet ihn als angenommen
+- [ ] Ohne hinterlegten Termin gilt der 15. Mai (geschuetzter Standort: letzter Frost 1. Mai), und der Kalender kennzeichnet ihn als angenommen
 - [ ] Ein eingetragener Termin wird von der Winterhaertezonen-Ableitung nie ueberschrieben
 
 ### Mehrere Anbauzeitraeume (GrowingPeriod)
