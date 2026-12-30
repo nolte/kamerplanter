@@ -391,9 +391,14 @@ class TestTheRouteOperand:
         +3 (2026-12-30): the caller's dashboards in a tenant (REQ-045 v2.0, #2502 F-22): ``GET /t/{slug}/dashboards``,
         ``GET …/dashboards/{key}`` and ``PATCH …/dashboards/{key}/views/{view_id}``. ``api/endpoints/dashboards.ts``
         consumes the list and the write in the same change; the read of one is for F-23's ``/dashboard/<d>/<v>``.
+
+        +7 (2026-12-30): managing dashboards and views (REQ-045, #2502 F-23): ``POST /t/{slug}/dashboards``,
+        ``PUT …/dashboards/order``, ``PATCH``/``DELETE …/dashboards/{key}``, ``POST …/dashboards/{key}/reset``,
+        ``POST …/dashboards/{key}/views`` and ``DELETE …/dashboards/{key}/views/{view_id}``. Consumed in the same
+        change by ``changeDashboards`` (``api/endpoints/dashboards.ts``).
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 925
+        assert len(checker.collect_operations(app)) == 932
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.
