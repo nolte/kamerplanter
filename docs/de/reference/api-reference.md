@@ -1136,11 +1136,14 @@ Bei `run.undo_data_recorded` nennt `details[0].records`, was seit dem Wechsel er
 
 Ändert jemand den Durchlauf oder eine seiner Pflanzen gleichzeitig, antworten auch `transition`, `detach` und das Bearbeiten oder Löschen eines Verlaufseintrags mit `409`. Lies den Stand neu und wiederhole die Anfrage. `create-plants`, `adopt-plants` und `batch-remove` antworten mit `409`, wenn der Status des Durchlaufs sie nicht mehr zulässt. <!-- REQ-013 §4.3c / Issue #3440 -->
 
+`create-plants` speichert alle Pflanzen und den Start des Durchlaufs zusammen. Bei einem Fehler ist nichts gespeichert, der Durchlauf bleibt `planned`, und du kannst die Anfrage wiederholen. Schicken zwei Personen sie gleichzeitig, entstehen die Pflanzen einmal; die zweite Anfrage endet mit `409`. <!-- REQ-013 §4.3c / Issue #3444 -->
+
+`adopt-plants` nimmt auch Pflanzen auf, die von einem noch laufenden Durchlauf abgetrennt wurden. Kommt eine Pflanze in den Durchlauf zurück, von dem sie abgetrennt wurde, gilt sie dort nicht mehr als abgetrennt.
+
 Diese Anfragen bearbeiten eine Pflanze nach der anderen. Bei `409` kann ein Teil schon gespeichert sein:
 
 | Anfrage | Was schon gespeichert sein kann | Vor dem Wiederholen |
 |---------|---------------------------------|---------------------|
-| `POST …/planting-runs/{key}/create-plants` | Neue Pflanzen, auch wenn der Durchlauf noch `planned` ist | Sieh mit `GET …/planting-runs/{key}/plants` nach, welche Pflanzen es gibt. Eine Wiederholung ergänzt nicht die fehlenden, sondern legt alle noch einmal an oder endet wieder mit `409`. |
 | `PATCH …/planting-runs/{key}/batch-update-phase-dates` | Die neuen Daten der ersten Pflanzen | Nichts, du kannst dieselbe Anfrage wiederholen. |
 | `POST …/harvest/runs/{run_key}/complete` | Der Ernteabschluss der ersten Pflanzen | Nichts, abgeschlossene Pflanzen werden übersprungen. |
 
