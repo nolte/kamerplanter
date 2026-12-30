@@ -23,7 +23,10 @@ pytestmark = [
 
 _DB_NAME = run_database_name("v0120_propagation_lineage_edges")
 
-PLANTS = {"m": "t", "f": "t", "a": "t", "pup": "t", "foreign": "other"}
+PLANTS = [
+    {"_key": key, "tenant_key": tenant, "instance_id": key, "species_key": "tomato", "planted_on": "2026-01-01"}
+    for key, tenant in {"m": "t", "f": "t", "a": "t", "pup": "t", "foreign": "other"}.items()
+]
 
 
 def _event(key: str, parents: list[str], children: list[str], **fields: Any) -> dict[str, Any]:
@@ -33,7 +36,7 @@ def _event(key: str, parents: list[str], children: list[str], **fields: Any) -> 
         "method": "cutting",
         "parent_plant_keys": parents,
         "child_plant_keys": children,
-        "created_at": f"2026-05-01T00:00:00+00:00#{key}",
+        "created_at": f"2026-05-0{key[0]}T00:00:00+00:00",
         **fields,
     }
 
@@ -59,8 +62,8 @@ def db() -> Iterator:  # type: ignore[type-arg]
     system.create_database(_DB_NAME)
     database = client.db(_DB_NAME, username=ARANGO_USERNAME, password=ARANGO_PASSWORD)
     ensure_collections(database)
-    for key, tenant in PLANTS.items():
-        database.collection(col.PLANT_INSTANCES).insert({"_key": key, "tenant_key": tenant, "instance_id": key})
+    for plant in PLANTS:
+        database.collection(col.PLANT_INSTANCES).insert(plant)
     for event in EVENTS:
         database.collection(col.PROPAGATION_EVENTS).insert(event)
     database.collection(col.DESCENDED_FROM).insert(SPAWNED)
