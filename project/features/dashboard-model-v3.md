@@ -1,11 +1,11 @@
 ---
 id: F-22
 title: Dashboard-Modell v3 pro Nutzer und Mandant
-status: in_progress
+status: done
 roadmap_item: R-21
 sprint: 9
 created: 2026-11-17
-ended: null
+ended: 2026-12-30
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-25
@@ -57,23 +57,23 @@ Ende der Mitgliedschaft und gehören zur eigenen Datenauskunft.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Dashboards gehören einem Nutzer in einem Mandanten; jedes Mitglied (auch mit Leserechten) verwaltet seine eigenen, und niemand sonst kann sie lesen oder ändern.
-- [ ] **acceptance-2** Beim ersten Aufruf in einem Mandanten erscheint das bisherige Layout unverändert als erstes Dashboard mit einer Ansicht; ein nie angepasstes Layout folgt weiter der Erfahrungsstufe.
+- [x] **acceptance-1** Dashboards gehören einem Nutzer in einem Mandanten; jedes Mitglied (auch mit Leserechten) verwaltet seine eigenen, und niemand sonst kann sie lesen oder ändern.
+- [x] **acceptance-2** Beim ersten Aufruf in einem Mandanten erscheint das bisherige Layout unverändert als erstes Dashboard mit einer Ansicht; ein nie angepasstes Layout folgt weiter der Erfahrungsstufe.
 - [x] **acceptance-3** Ein gemeinsamer Katalog legt für jedes Widget Größen, Modul-Bindung und Einstellungsschema fest; ungültige Einstellungen eines bekannten Widgets lehnt der Server mit 422 ab, und Frontend und Backend weichen nicht mehr voneinander ab.
 - [x] **acceptance-4** Ein unbekanntes oder modul-ausgeblendetes Widget bleibt beim Speichern erhalten, ist in der normalen Ansicht unsichtbar und erscheint im Bearbeitungsmodus als Platzhalter „nicht verfügbar“ mit „Entfernen“; unter 600 px Breite, wo es keinen Bearbeitungsmodus gibt, lässt es sich in der Einstellungssektion des Dashboards entfernen.
 - [x] **acceptance-5** Im light-Modus ohne Anmeldung gilt dasselbe Modell lokal und wird nach der Registrierung übernommen.
 - [x] **acceptance-6** REQ-045 (v2: mehrere Dashboards, Mandantenbezug, Einstellungsschema, Szenarien 3/5, Rollen) und REQ-009 beschreiben das neue Verhalten.
-- [ ] **acceptance-7** Dashboards sind nicht Teil des Mandanten-Archivs, werden mit dem Mandanten und mit dem Ende der Mitgliedschaft gelöscht und erscheinen in der Datenauskunft des Nutzers.
+- [x] **acceptance-7** Dashboards sind nicht Teil des Mandanten-Archivs, werden mit dem Mandanten und mit dem Ende der Mitgliedschaft gelöscht und erscheinen in der Datenauskunft des Nutzers.
 
 ## Test hooks
 
-- **acceptance-1** — router tests: owner 200; other user same/other tenant 404; viewer can write own; API key refused — local 2026-12-30: `src/backend/tests/api/test_dashboards_api.py`, `src/backend/tests/unit/domain/services/test_user_dashboard_service.py` pass against a fake repository; the statements behind them (`src/backend/tests/integration/test_user_dashboard_repository.py`) passed in CI 2026-12-30 on `e8522b7d7` (run 52752475518, job "Integration shard 1"); the repository was edited after that commit — pending CI on the new head
-- **acceptance-2** — service tests: GET derives without write; first PATCH materialises; `null` layout follows level change — local 2026-12-30: `src/backend/tests/unit/domain/services/test_user_dashboard_service.py` passes against a fake repository; storing the first dashboard (`src/backend/tests/integration/test_user_dashboard_repository.py`) passed in CI 2026-12-30 on `e8522b7d7` (run 52752475518, job "Integration shard 1"); the repository was edited after that commit — pending CI on the new head
+- **acceptance-1** — router tests: owner 200; other user same/other tenant 404; viewer can write own; API key refused — passing (2026-12-30, CI of #3452 (merged 2026-12-30 as `3cf1f739c`): `src/backend/tests/api/test_dashboards_api.py` and `src/backend/tests/unit/domain/services/test_user_dashboard_service.py` in job "lint-test (3.15)", run 52778046749; `src/backend/tests/integration/test_user_dashboard_repository.py` in job "Integration shard 1", run 52778039917)
+- **acceptance-2** — service tests: GET derives without write; first PATCH materialises; `null` layout follows level change — passing (2026-12-30, CI of #3452 (merged 2026-12-30 as `3cf1f739c`): `src/backend/tests/unit/domain/services/test_user_dashboard_service.py` in job "lint-test (3.15)", run 52778046749; storing the first dashboard: `src/backend/tests/integration/test_user_dashboard_repository.py` in job "Integration shard 1", run 52778039917)
 - **acceptance-3** — contract test on the shared catalog (sizes, modules, schema) FE == BE; 422 for invalid config — passing (2026-12-30, local: `src/backend/tests/contracts/test_dashboard_widgets_contract.py`, `src/frontend/src/test/contracts/dashboardWidgets.contract.test.ts`; 422: `src/backend/tests/unit/domain/services/test_user_dashboard_service.py`, `src/backend/tests/api/test_dashboards_api.py`)
 - **acceptance-4** — service + vitest: unknown key kept, hidden in read mode, placeholder in edit mode; below 600 px removable in the settings section — passing (2026-12-30, local: `src/frontend/src/test/pages/DashboardPageEditSave.test.tsx`, `src/frontend/src/test/components/dashboard/WidgetFrame.test.tsx`, `src/frontend/src/test/pages/DashboardSettingsTab.test.tsx`, `src/backend/tests/unit/domain/services/test_user_dashboard_service.py`)
 - **acceptance-5** — `userPreferencesSlice` migration test extended to v3 — passing (2026-12-30, local: `src/frontend/src/test/lib/dashboardLayoutStorage.test.ts`, `src/frontend/src/test/store/userPreferencesSliceThunks.test.ts`, wiring `src/frontend/src/test/auth/AuthProvider.test.tsx`)
 - **acceptance-6** — spec diff review — passing (2026-12-30, read, not run: REQ-045 v2.0 §2–§4.1 and scenarios 3/5, REQ-009 v2.4, commit `2f7805b43`)
-- **acceptance-7** — `test_tenant_erasure_inventory_is_complete.py` classification, membership-end cascade test, GDPR export test — local 2026-12-30: `src/backend/tests/unit/guards/test_tenant_erasure_inventory_is_complete.py`, `src/backend/tests/unit/guards/test_tenant_export_covers_the_inventory.py`, `src/backend/tests/unit/domain/services/test_membership_end_deletes_dashboards.py`, `src/backend/tests/unit/domain/engines/test_privacy_engines.py` pass; `src/backend/tests/integration/test_privacy_export_walk.py` and the delete statement passed in CI 2026-12-30 on `e8522b7d7` (run 52752475518, job "Integration shard 1"); the export now also covers gardens the user has left, with a new integration test — pending CI on the new head
+- **acceptance-7** — `test_tenant_erasure_inventory_is_complete.py` classification, membership-end cascade test, GDPR export test — passing (2026-12-30, CI of #3452 (merged 2026-12-30 as `3cf1f739c`): the two inventory guards in job "Write-route and tree guards", run 52778039917; `src/backend/tests/unit/domain/services/test_membership_end_deletes_dashboards.py` and `src/backend/tests/unit/domain/engines/test_privacy_engines.py` in job "lint-test (3.15)", run 52778046749; the delete statement and `src/backend/tests/integration/test_privacy_export_walk.py`, also for a garden the user has left, in jobs "Integration shard 1" and "Integration shard 4", run 52778039917)
 
 ## Consistency notes
 
