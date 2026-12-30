@@ -3178,8 +3178,9 @@
         "from_planting": "Week {{week}}",
         "calendar_year": "Calendar week {{week}} in the plan"
       },
+      "weekRangeAcrossNewYear": "Calendar weeks {{start}}–{{end}} (across New Year)",
       "timeBase": "Weeks count",
-      "timeBaseHelper": "“From planting”: week 1 is the week you planted. “Calendar year”: week 1 is the first week of January, and the entry applies at the same time every year (weeks 1 to 52).",
+      "timeBaseHelper": "“From planting”: week 1 is the week you planted. “Calendar year”: week 1 is the first week of January, and the entry applies at the same time every year (weeks 1 to 52). If it runs across New Year, keep counting after 52: 44 to 60 means calendar week 44 to 8.",
       "calendarYearSection": "Calendar year",
       "calendarYearDescription": "These entries apply at the same time every year, however old the plant is.",
       "followsCalendarYear": "The nutrient plan now follows the calendar year, not the phase of the plant. The values shown are those of calendar week {{week}} in the plan (phase “{{phase}}”).",

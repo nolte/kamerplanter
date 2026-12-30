@@ -191,7 +191,7 @@ Jede Phase bekommt eine **Woche Start** und eine **Woche Ende**. Beide Wochen z�
 Unter **Wochen zählen** legst du fest, was die Zahlen bedeuten:
 
 - **Ab Pflanzung** (voreingestellt): Woche 1 ist die Woche, in der du gepflanzt hast. Das passt für Gemüse und alles, was einmal von der Aussaat bis zur Ernte läuft.
-- **Kalenderjahr**: Woche 1 ist die erste Januarwoche. Der Eintrag gilt jedes Jahr zur selben Zeit, zum Beispiel die Winterruhe einer Monstera. Trage hier Wochen von 1 bis 52 ein.
+- **Kalenderjahr**: Woche 1 ist die erste Januarwoche. Der Eintrag gilt jedes Jahr zur selben Zeit, zum Beispiel die Winterruhe einer Monstera. Trage hier Wochen von 1 bis 52 ein. Geht der Eintrag über den Jahreswechsel, zählst du nach 52 weiter: 44 bis 60 heißt Kalenderwoche 44 bis 8.
 
 !!! warning "EC-Budget-Überschreitung"
     Wenn deine eingegebenen Dosierungen das EC-Budget überschreiten, erscheint eine Warnung. Kamerplanter gibt dann einen Anpassungsvorschlag, bei dem die einzelnen Komponenten proportional reduziert werden.

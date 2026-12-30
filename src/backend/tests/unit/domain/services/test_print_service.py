@@ -874,3 +874,23 @@ class TestTheNutrientPlanSaysWhatItsWeeksCount:
         html = PrintEngine().render_html("nutrient_plan.html", mock_print_engine.render_pdf.call_args[0][1], locale)
 
         assert (html.count(calendar), html.count(planted)) == (2, 2)
+
+    @pytest.mark.parametrize(
+        ("locale", "expected"),
+        [
+            ("de", "Kalenderwochen 44–8 (über den Jahreswechsel)"),
+            ("en", "Calendar weeks 44–8 (across New Year)"),
+        ],
+    )
+    def test_an_entry_across_new_year_names_the_week_it_ends_in(
+        self, service, mock_nutrient_plan_service, mock_fertilizer_repo, mock_print_engine, locale, expected
+    ):
+        entry = {**_make_phase_entry().model_dump(), "week_start": 44, "week_end": 60, "time_base": "calendar_year"}
+        mock_nutrient_plan_service.get_plan.return_value = _make_plan()
+        mock_nutrient_plan_service.get_phase_entries.return_value = [NutrientPlanPhaseEntry.model_validate(entry)]
+        mock_fertilizer_repo.get_by_key.return_value = None
+
+        service.generate_nutrient_plan_pdf("plan1", "t1", locale=locale)
+        html = PrintEngine().render_html("nutrient_plan.html", mock_print_engine.render_pdf.call_args[0][1], locale)
+
+        assert html.count(expected) == 2

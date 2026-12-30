@@ -191,7 +191,7 @@ Each phase gets a **Week Start** and a **Week End**. Both weeks count, and the n
 **Weeks count** sets what the numbers mean:
 
 - **From planting** (default): week 1 is the week you planted. This fits vegetables and everything that runs once from sowing to harvest.
-- **Calendar year**: week 1 is the first week of January. The entry applies at the same time every year, for example the winter rest of a Monstera. Enter weeks from 1 to 52 here.
+- **Calendar year**: week 1 is the first week of January. The entry applies at the same time every year, for example the winter rest of a Monstera. Enter weeks from 1 to 52 here. If the entry runs across New Year, keep counting after 52: 44 to 60 means calendar week 44 to 8.
 
 !!! warning "EC budget exceeded"
     If your entered dosages exceed the EC budget, a warning appears. Kamerplanter provides an adjustment suggestion where individual components are reduced proportionally.

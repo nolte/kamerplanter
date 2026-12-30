@@ -2,7 +2,8 @@
 
 {% block content %}
 {% macro weeks_of(phase) -%}
-{% if phase.time_base == 'calendar_year' %}{{ labels.calendar_weeks }} {{ phase.week_start }}–{{ phase.week_end }}
+{% if phase.time_base == 'calendar_year' and phase.week_start <= 52 < phase.week_end %}{{ labels.calendar_weeks }} {{ phase.week_start }}–{{ phase.week_end - 52 }} ({{ labels.across_new_year }})
+{%- elif phase.time_base == 'calendar_year' %}{{ labels.calendar_weeks }} {{ phase.week_start }}–{{ phase.week_end }}
 {%- else %}{{ labels.weeks }} {{ phase.week_start }}–{{ phase.week_end }} {{ labels.weeks_from_planting }}{% endif %}
 {%- endmacro %}
 <div class="page-header">

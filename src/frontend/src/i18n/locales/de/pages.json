@@ -3178,8 +3178,9 @@
         "from_planting": "Woche {{week}}",
         "calendar_year": "Kalenderwoche {{week}} im Plan"
       },
+      "weekRangeAcrossNewYear": "Kalenderwochen {{start}}–{{end}} (über den Jahreswechsel)",
       "timeBase": "Wochen zählen",
-      "timeBaseHelper": "„Ab Pflanzung“: Woche 1 ist die Woche, in der du gepflanzt hast. „Kalenderjahr“: Woche 1 ist die erste Januarwoche, der Eintrag gilt jedes Jahr zur selben Zeit (Wochen 1 bis 52).",
+      "timeBaseHelper": "„Ab Pflanzung“: Woche 1 ist die Woche, in der du gepflanzt hast. „Kalenderjahr“: Woche 1 ist die erste Januarwoche, der Eintrag gilt jedes Jahr zur selben Zeit (Wochen 1 bis 52). Geht er über den Jahreswechsel, zähle nach 52 weiter: 44 bis 60 heißt Kalenderwoche 44 bis 8.",
       "calendarYearSection": "Kalenderjahr",
       "calendarYearDescription": "Diese Einträge gelten jedes Jahr zur selben Zeit, unabhängig vom Alter der Pflanze.",
       "followsCalendarYear": "Der Nährstoffplan richtet sich jetzt nach dem Kalenderjahr, nicht nach der Phase der Pflanze. Angezeigt werden die Werte für Kalenderwoche {{week}} im Plan (Phase „{{phase}}“).",
