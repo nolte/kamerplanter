@@ -60,9 +60,14 @@ DOSED: list[tuple[dict[str, Any], NutrientPlanPhaseEntry, DeliveryChannel]] = [
     for channel in entry.delivery_channels
     if channel.fertilizer_dosages
 ]
-each_dosed_channel = pytest.mark.parametrize(
-    ("raw", "entry", "channel"), DOSED, ids=[f"{r['name']}/{e.sequence_order}/{c.channel_id}" for r, e, c in DOSED]
-)
+
+
+def _each(cases: list[tuple[dict[str, Any], NutrientPlanPhaseEntry, DeliveryChannel]]) -> pytest.MarkDecorator:
+    ids = [f"{raw['name']}/{entry.sequence_order}/{channel.channel_id}" for raw, entry, channel in cases]
+    return pytest.mark.parametrize(("raw", "entry", "channel"), cases, ids=ids)
+
+
+each_dosed_channel = _each(DOSED)
 
 #: Seedlings whose low target water and additives reach by themselves. The operator removed the base fertilizer there
 #: (2026-12-30, REQ-004-A 5.6): seedling phase -> what is left.
@@ -239,12 +244,14 @@ def test_the_calculator_returns_the_dose_of_the_plan_for_the_water_of_the_plan(r
         assert result.scaling_factor == pytest.approx(1.0, abs=allowed / _recipe_ec(channel))
 
 
-@each_dosed_channel
+def _has_a_computed_target(raw, channel) -> bool:
+    """Not a target of the manufacturer's table, and not a plan without one."""
+    return _brands(channel) == {"Plagron"} and raw["name"] not in (TERRA, COCO) and channel.target_ec_ms is not None
+
+
+@_each([(raw, entry, channel) for raw, entry, channel in DOSED if _has_a_computed_target(raw, channel)])
 def test_targets_of_vegetables_and_ornamentals_are_water_plus_dose(raw, entry, channel) -> None:
     """Either the target follows from the dose, or a lowered dose from the target; neither can drift."""
-    if _brands(channel) != {"Plagron"} or raw["name"] in (TERRA, COCO) or channel.target_ec_ms is None:
-        pytest.skip("target from the manufacturer's table, or none")
-
     total = TAP + _recipe_ec(channel)
     lowered = _base(channel) != _before(raw, entry, channel)["plan"]
     assert entry.reference_base_ec == TAP
@@ -345,11 +352,9 @@ def _exceeded(raw, entry, channel, water: float, limits: dict[str, float]) -> bo
     return any(doses[key] > limits.get(key, max(limits.values())) + READABLE for key in _base(channel))
 
 
-@each_dosed_channel
+@_each([(raw, entry, channel) for raw, entry, channel in DOSED if _base(channel)])
 def test_at_the_plans_water_no_more_base_fertilizer_than_before(raw, entry, channel) -> None:
     """Too much fertilizer does more harm than too little (operator, 2026-12-30)."""
-    if not _base(channel):
-        pytest.skip("additives only")
     before, water = _before(raw, entry, channel), entry.reference_base_ec
 
     assert not _exceeded(raw, entry, channel, water, before["plan"])
