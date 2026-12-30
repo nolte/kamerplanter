@@ -3112,6 +3112,8 @@ export interface MixingProtocolResponse {
   ec_net: number;
   ec_ph_reserve: number;
   valid: boolean;
+  /** No recipe dose: several base fertilizers got equal shares of the EC budget. */
+  equal_split: boolean;
 }
 
 // ── Area-based dosing (REQ-004 W-013, AP-11) ────────────────────────
@@ -3273,6 +3275,8 @@ export interface EcBudgetResponse {
   tolerance: number;
   valid: boolean;
   living_soil_bypass: boolean;
+  /** No recipe dose: several base fertilizers got equal shares of the EC budget. */
+  equal_split: boolean;
   segments: EcSegment[];
   warnings: string[];
   dosage_table: Array<{

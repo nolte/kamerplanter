@@ -158,7 +158,7 @@ describe('NutrientCalculationsPage — mixing protocol details', () => {
           calculated_ec: 1.9,
           ph_adjustment: { needed: true, direction: 'down', delta: 0.42 },
           warnings: ['Hohe Alkalinität begrenzt das Dünger-Budget.'],
-          instructions: ['Silizium zuerst zugeben.', 'Dann Basis A.'],
+          instructions: ['1. Silizium zuerst zugeben.', '2. Dann Basis A.'],
           ec_net: 1.5,
           ec_ph_reserve: 0.25,
           valid: false,
@@ -192,8 +192,8 @@ describe('NutrientCalculationsPage — mixing protocol details', () => {
     expect(within(card).getByText(/pH down/)).toBeTruthy();
     // warnings + instructions
     expect(within(card).getByText(/Hohe Alkalinität begrenzt/)).toBeTruthy();
-    expect(within(card).getByText(/1\. Silizium zuerst zugeben\./)).toBeTruthy();
-    expect(within(card).getByText(/2\. Dann Basis A\./)).toBeTruthy();
+    expect(within(card).getByText(/^1\. Silizium zuerst zugeben\./)).toBeTruthy();
+    expect(within(card).getByText(/^2\. Dann Basis A\./)).toBeTruthy();
     // dosage table (desktop column renderers)
     expect(within(card).getByText('Grow A')).toBeTruthy();
     expect(within(card).getByText('2,50')).toBeTruthy();
@@ -208,6 +208,45 @@ describe('NutrientCalculationsPage — mixing protocol details', () => {
       fertilizer_keys: ['grow', 'bloom'],
     });
   });
+
+  it.each([
+    ['de', /Mischprotokoll/, /Berechnen/, /genau in dieser Reihenfolge/, /zu gleichen Teilen/],
+    ['en', /Mixing Protocol/, /Calculate/, /in exactly this order/, /split equally/],
+  ])(
+    'states the mixing order and, only for an equal split, the missing recipe (%s)',
+    async (lang, heading, calculate, order, equal) => {
+      await i18n.changeLanguage(lang);
+      let equalSplit = true;
+      server.use(
+        http.post('/api/v1/t/:tenant/nutrient-calculations/mixing-protocol', () =>
+          HttpResponse.json({
+            dosages: [],
+            calculated_ec: 1.5,
+            ph_adjustment: { needed: false, direction: 'none', delta: 0 },
+            warnings: [],
+            instructions: [equalSplit ? '1. Fill' : '1. Refill'],
+            ec_net: 1.2,
+            ec_ph_reserve: 0.3,
+            valid: true,
+            equal_split: equalSplit,
+          }),
+        ),
+      );
+      const user = userEvent.setup({ delay: null });
+      renderWithProviders(<NutrientCalculationsPage />);
+      const card = cardForHeading(heading);
+
+      await user.click(within(card).getByRole('button', { name: calculate }));
+      expect(await within(card).findByText('1. Fill')).toBeTruthy();
+      expect(within(card).getByText(order)).toBeTruthy();
+      expect(within(card).getByText(equal)).toBeTruthy();
+
+      equalSplit = false;
+      await user.click(within(card).getByRole('button', { name: calculate }));
+      expect(await within(card).findByText('1. Refill')).toBeTruthy();
+      expect(within(card).queryByText(equal)).toBeNull();
+    },
+  );
 
   it('reports an API failure via the error handler without rendering a result', async () => {
     server.use(
@@ -619,6 +658,7 @@ describe('NutrientCalculationsPage — water mixer + EC budget (expert)', () => 
             { key: 'grow', product_name: 'Grow A', ml_per_liter: 3, total_ml: 30, ec_contribution: 1.1 },
           ],
           dosage_instructions: ['Silikat zuerst.', 'Dann CalMag.'],
+          equal_split: true,
         });
       }),
     );
@@ -652,6 +692,8 @@ describe('NutrientCalculationsPage — water mixer + EC budget (expert)', () => 
     await waitFor(() => {
       expect(within(card).getByText(/EC-Budget gültig/)).toBeTruthy();
     });
+    expect(within(card).getByText(/zu gleichen Teilen/)).toBeTruthy();
+    expect(within(card).getByText(/genau in dieser Reihenfolge/)).toBeTruthy();
     // validation summary
     expect(within(card).getByText(/End-EC: 1,75 mS/)).toBeTruthy();
     // temperature correction alert

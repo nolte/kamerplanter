@@ -95,6 +95,29 @@ function CalcField({ helpTerm, htmlInputProps, ...props }: CalcFieldProps) {
   );
 }
 
+interface MixingStepsProps {
+  title: string;
+  hint: string;
+  steps: string[];
+}
+
+/** The steps in mixing order. The server already numbers them ("1. Fill ..."), so no number is added here. */
+function MixingSteps({ title, hint, steps }: MixingStepsProps) {
+  return (
+    <Box sx={{ my: 1 }}>
+      <Typography variant="subtitle2">{title}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        {hint}
+      </Typography>
+      {steps.map((step) => (
+        <Typography key={step} variant="body2" sx={{ mb: 0.5, overflowWrap: 'anywhere' }}>
+          {step}
+        </Typography>
+      ))}
+    </Box>
+  );
+}
+
 export default function NutrientCalculationsPage() {
   const { t } = useTranslation();
   const { handleError } = useApiError();
@@ -486,11 +509,18 @@ export default function NutrientCalculationsPage() {
                       {w}
                     </Alert>
                   ))}
-                  {mpResult.instructions.map((inst, i) => (
-                    <Typography key={i} variant="body2" sx={{ mb: 0.5 }}>
-                      {i + 1}. {inst}
-                    </Typography>
-                  ))}
+                  {mpResult.equal_split && (
+                    <Alert severity="info" sx={{ mb: 0.5 }}>
+                      {t('pages.nutrientCalc.equalSplitNote')}
+                    </Alert>
+                  )}
+                  {mpResult.instructions.length > 0 && (
+                    <MixingSteps
+                      title={t('pages.nutrientCalc.mixingSteps')}
+                      hint={t('pages.nutrientCalc.mixingOrderNote')}
+                      steps={mpResult.instructions}
+                    />
+                  )}
                   {mpResult.dosages.length > 0 && (
                     <Box sx={{ mt: 1 }}>
                       <DataTable
@@ -1131,6 +1161,12 @@ export default function NutrientCalculationsPage() {
                       </Alert>
                     ))}
 
+                    {ebResult.equal_split && (
+                      <Alert severity="info" sx={{ mb: 0.5 }}>
+                        {t('pages.nutrientCalc.equalSplitNote')}
+                      </Alert>
+                    )}
+
                     {/* Dosage table */}
                     {ebResult.dosage_table.length > 0 && (
                       <Box sx={{ mt: 2 }}>
@@ -1163,14 +1199,11 @@ export default function NutrientCalculationsPage() {
                     {/* Mixing instructions */}
                     {ebResult.dosage_instructions.length > 0 && (
                       <Box sx={{ mt: 2 }}>
-                        <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                          {t('pages.nutrientCalc.dosageInstructions')}
-                        </Typography>
-                        {ebResult.dosage_instructions.map((inst, i) => (
-                          <Typography key={i} variant="body2" sx={{ mb: 0.5 }}>
-                            {inst}
-                          </Typography>
-                        ))}
+                        <MixingSteps
+                          title={t('pages.nutrientCalc.dosageInstructions')}
+                          hint={t('pages.nutrientCalc.mixingOrderNote')}
+                          steps={ebResult.dosage_instructions}
+                        />
                       </Box>
                     )}
                   </Box>
