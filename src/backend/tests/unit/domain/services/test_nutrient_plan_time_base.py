@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 from app.common.enums import PlanTimeBase
 from app.data_access.arango.nutrient_plan_repository import ArangoNutrientPlanRepository
-from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
+from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry, WateringSchedule
 from app.domain.services.nutrient_plan_service import NutrientPlanService
 from app.mcp_server.tools.nutrition import _entry_summary
 from tests.conftest import wire_get_or_raise
@@ -37,7 +37,15 @@ def test_an_update_writes_the_time_base() -> None:
 
 def test_a_clone_keeps_every_field_of_its_entries_and_the_start_of_the_cycle() -> None:
     repo = ArangoNutrientPlanRepository.__new__(ArangoNutrientPlanRepository)
-    source = NutrientPlan(_key="p1", tenant_key="", name="Monstera", cycle_restart_from_sequence=3)
+    schedule = WateringSchedule(schedule_mode="interval", interval_days=7, application_method="drench")
+    source = NutrientPlan(
+        _key="p1",
+        tenant_key="",
+        name="Monstera",
+        cycle_restart_from_sequence=3,
+        watering_schedule=schedule,
+        water_mix_ratio_ro_percent=40,
+    )
     entry = _entry(time_base="calendar_year", is_recurring=True, target_ec_ms=0.4, iron_ppm=1.5)
     created: list[NutrientPlanPhaseEntry] = []
     plans: list[NutrientPlan] = []
@@ -54,6 +62,9 @@ def test_a_clone_keeps_every_field_of_its_entries_and_the_start_of_the_cycle() -
     assert [e.model_dump(exclude=own) for e in created] == [entry.model_dump(exclude=own)]
     assert (created[0].key, created[0].plan_key) == (None, "p2")
     assert (plans[0].cycle_restart_from_sequence, plans[0].tenant_key) == (3, "t1")
+    # Without the schedule a run on the copy gets no watering tasks.
+    assert (plans[0].watering_schedule, plans[0].water_mix_ratio_ro_percent) == (schedule, 40)
+    assert plans[0].watering_schedule is not schedule
 
 
 def test_the_assistant_is_told_what_the_weeks_count() -> None:

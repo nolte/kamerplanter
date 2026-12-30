@@ -535,6 +535,10 @@ class ArangoNutrientPlanRepository(BaseArangoRepository[NutrientPlan], INutrient
             # recurring entries start at this sequence.
             reference_substrate_type=source.reference_substrate_type,
             cycle_restart_from_sequence=source.cycle_restart_from_sequence,
+            # Without the schedule a run on the copy gets no watering tasks. The source passed the model's rule
+            # against plan-level fertigation when it was read, so the copy cannot fail on it.
+            watering_schedule=source.watering_schedule.model_copy(deep=True) if source.watering_schedule else None,
+            water_mix_ratio_ro_percent=source.water_mix_ratio_ro_percent,
             author=author,
             is_template=False,
             version="1.0",
