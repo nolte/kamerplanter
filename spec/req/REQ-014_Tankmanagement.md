@@ -14,7 +14,7 @@ Version: 1.9 (Aktive Nährstoffpläne eines Tanks nach der Eintragsregel aus REQ
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
-| 1.9 | 2026-12-30 | **Aktive Nährstoffpläne eines Tanks (#3450):** neuer Abschnitt vor dem Gießplan-Bestätigungsflow. Der Eintrag wird nach der Regel aus REQ-004 bestimmt (Phase, Woche, Zeitbasis), nicht nach dem Phasennamen allein. |
+| 1.9 | 2026-12-30 | **Aktive Nährstoffpläne eines Tanks (#3450):** neuer Abschnitt vor dem Gießplan-Bestätigungsflow. Der Eintrag wird nach der Regel aus REQ-004 bestimmt (Phase, Woche, Zeitbasis), nicht nach dem Phasennamen allein. `is_supplemental`: ergänzende Gießvorgänge zählen nicht als Gießen nach Plan. |
 | 1.8 | 2026-10-10 | **Enum-Werte an das Modell angeglichen (#2183):** `TankFillEvent.water_source` und `WateringEvent.water_source` (§Datenmodell und Pydantic-Modelle) nennen beide alle Werte des gemeinsamen Enums `WaterSource` — am TankFillEvent kommt `tank` hinzu, am WateringEvent `mixed`. `WateringEvent.application_method` nennt alle Werte von `ApplicationMethod` inkl. `any`. Der Guard `test_spec_literal_discriminators_match_models.py` vergleicht die Felder jetzt mit dem Code. |
 | 1.6 | 2026-04-27 | **W-021:** §1 Wasserquellen-Defaults-Kaskade konsolidiert — REQ-014 delegiert die Auflösungs-Logik vollständig an `REQ-004 WaterMixCalculator.resolve_water_defaults()`. Eine Quelle der Wahrheit, keine Implementations-Drift. Pseudocode für Aufruf-Schnittstelle ergänzt. |
 | 1.5 | (vorher) | HA-Sensor-Binding & Bulk-Endpoints |
@@ -195,7 +195,7 @@ Auch bei Locations mit automatischer Bewässerung (`irrigation_system != 'manual
   - Properties:
     - `watered_at: datetime`
     - `application_method: Literal['fertigation', 'drench', 'foliar', 'top_dress', 'any']` (Art der Ausbringung — Enum `ApplicationMethod`, analog REQ-004; `any` wird vom Modell nicht abgewiesen, #2183)
-    - `is_supplemental: bool` (Ergänzend zur automatischen Bewässerung — z.B. organische Düngung per Gießkanne bei Drip-versorgten Pflanzen)
+    - `is_supplemental: bool` (Ergänzend zur automatischen Bewässerung — z.B. organische Düngung per Gießkanne bei Drip-versorgten Pflanzen. Schließt keine Gießaufgabe aus dem Plan und startet kein Intervall neu, REQ-004 §4.7)
     - `volume_liters: float` (Gesamtvolumen)
     - `slot_keys: list[str]` (Betroffene Slots — mindestens 1)
     - `task_key: Optional[str]` (Rückreferenz auf den Gießplan-Task aus REQ-006, wenn das WateringEvent aus einem bestätigten Task erzeugt wurde. Ermöglicht Rückverfolgbarkeit: Task → WateringEvent → FeedingEvents)
