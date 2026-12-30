@@ -76,7 +76,10 @@ NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
 }
 
 CONFLICT_RESPONSE: dict[int | str, dict[str, Any]] = {
-    409: _error("A conflicting resource already exists (duplicate key or unique constraint)."),
+    409: _error(
+        "A conflicting resource already exists (duplicate key or unique constraint), "
+        "or the data changed at the same time."
+    ),
 }
 
 VALIDATION_RESPONSE: dict[int | str, dict[str, Any]] = {

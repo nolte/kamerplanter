@@ -1136,6 +1136,16 @@ Bei `run.undo_data_recorded` nennt `details[0].records`, was seit dem Wechsel er
 
 Ändert jemand den Durchlauf oder eine seiner Pflanzen gleichzeitig, antworten auch `transition`, `detach` und das Bearbeiten oder Löschen eines Verlaufseintrags mit `409`. Lies den Stand neu und wiederhole die Anfrage. `create-plants`, `adopt-plants` und `batch-remove` antworten mit `409`, wenn der Status des Durchlaufs sie nicht mehr zulässt. <!-- REQ-013 §4.3c / Issue #3440 -->
 
+Diese Anfragen bearbeiten eine Pflanze nach der anderen. Bei `409` kann ein Teil schon gespeichert sein:
+
+| Anfrage | Was schon gespeichert sein kann | Vor dem Wiederholen |
+|---------|---------------------------------|---------------------|
+| `POST …/planting-runs/{key}/create-plants` | Neue Pflanzen, auch wenn der Durchlauf noch `planned` ist | Sieh mit `GET …/planting-runs/{key}/plants` nach, welche Pflanzen es gibt. Eine Wiederholung ergänzt nicht die fehlenden, sondern legt alle noch einmal an oder endet wieder mit `409`. |
+| `PATCH …/planting-runs/{key}/batch-update-phase-dates` | Die neuen Daten der ersten Pflanzen | Nichts, du kannst dieselbe Anfrage wiederholen. |
+| `POST …/harvest/runs/{run_key}/complete` | Der Ernteabschluss der ersten Pflanzen | Nichts, abgeschlossene Pflanzen werden übersprungen. |
+
+`POST …/harvest/plants/{plant_key}/complete` antwortet ebenfalls mit `409`, wenn sich die Phase der Pflanze gleichzeitig ändert.
+
 ---
 
 ## Pflanzinstanzen: Entfernen mit Abschlussart & Überlebens-Statistik
@@ -1177,6 +1187,7 @@ POST /api/v1/t/{tenant_slug}/plant-instances/{key}/remove
 | HTTP-Status | Bedeutung |
 |-------------|----------|
 | `404` | Pflanzinstanz nicht gefunden oder gehört nicht zum Mandanten |
+| `409` | Die Phase der Pflanze wurde gleichzeitig geändert; lies den Stand neu und wiederhole die Anfrage |
 | `422` | `termination_cause` gesetzt, aber `termination_type` ungleich `died` (`VALIDATION_ERROR`) |
 
 **Beispiel — Verlust durch Schädlingsbefall:**
