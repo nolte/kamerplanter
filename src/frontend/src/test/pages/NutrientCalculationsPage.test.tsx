@@ -769,6 +769,31 @@ describe('NutrientCalculationsPage — water mixer + EC budget (expert)', () => 
     expect(within(card).queryByText(/EC-Budget gültig/)).toBeNull();
   });
 
+  it('sends no slot dose for a cleared field, and an entered 0 as 0', async () => {
+    let captured: Record<string, unknown> = {};
+    server.use(
+      http.post('/api/v1/t/:tenant/nutrient-calculations/ec-budget', async ({ request }) => {
+        captured = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ detail: 'only the request matters' }, { status: 422 });
+      }),
+    );
+    const user = userEvent.setup({ delay: null });
+    renderWithProviders(<NutrientCalculationsPage />, {
+      store: createStoreWithExpertise('expert'),
+    });
+    const card = cardForHeading(/EC-Budget-Kalkulation/);
+    await pickOption(user, within(card).getByLabelText(/CalMag-Dünger/), /CalMag Plus/);
+    await pickOption(user, within(card).getByLabelText(/Silikat-Dünger/), /Silica Boost/);
+    await user.clear(within(card).getByLabelText(/CalMag-Dosis/));
+    await retype(user, within(card).getByLabelText(/Silikat-Dosis/), '0');
+    const buttons = within(card).getAllByRole('button', { name: /Berechnen/ });
+    await user.click(buttons[buttons.length - 1]);
+
+    await waitFor(() => expect(captured).toHaveProperty('silicate_dose_ml_per_liter', 0));
+    expect(captured).toHaveProperty('calmag_key');
+    expect(captured).not.toHaveProperty('calmag_dose_ml_per_liter');
+  });
+
   it('renders an invalid EC-budget result', async () => {
     server.use(
       http.post('/api/v1/t/:tenant/nutrient-calculations/ec-budget', () =>

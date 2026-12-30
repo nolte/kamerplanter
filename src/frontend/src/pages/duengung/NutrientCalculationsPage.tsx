@@ -176,9 +176,9 @@ export default function NutrientCalculationsPage() {
   const [ebVolume, setEbVolume] = useState(10);
   const [ebFertRows, setEbFertRows] = useState<EcBudgetFertilizerRow[]>([]);
   const [ebCalmagKey, setEbCalmagKey] = useState('');
-  const [ebCalmagDose, setEbCalmagDose] = useState(1.0);
+  const [ebCalmagDose, setEbCalmagDose] = useState<number | ''>(1.0);
   const [ebSilicateKey, setEbSilicateKey] = useState('');
-  const [ebSilicateDose, setEbSilicateDose] = useState(0.5);
+  const [ebSilicateDose, setEbSilicateDose] = useState<number | ''>(0.5);
   const [ebSubstrateCycles, setEbSubstrateCycles] = useState<number | ''>('');
   const [ebMeasuredEc, setEbMeasuredEc] = useState<number | ''>('');
   const [ebMeasuredTemp, setEbMeasuredTemp] = useState<number | ''>('');
@@ -288,9 +288,9 @@ export default function NutrientCalculationsPage() {
         volume_liters: ebVolume,
         fertilizer_keys: fertEntries,
         calmag_key: ebCalmagKey || undefined,
-        calmag_dose_ml_per_liter: ebCalmagKey ? ebCalmagDose : undefined,
+        calmag_dose_ml_per_liter: ebCalmagKey && ebCalmagDose !== '' ? ebCalmagDose : undefined,
         silicate_key: ebSilicateKey || undefined,
-        silicate_dose_ml_per_liter: ebSilicateKey ? ebSilicateDose : undefined,
+        silicate_dose_ml_per_liter: ebSilicateKey && ebSilicateDose !== '' ? ebSilicateDose : undefined,
         substrate_cycles_used: ebSubstrateCycles !== '' ? ebSubstrateCycles : undefined,
         measured_ec: ebMeasuredEc !== '' ? ebMeasuredEc : undefined,
         measured_temp_celsius: ebMeasuredTemp !== '' ? ebMeasuredTemp : undefined,
@@ -1022,7 +1022,7 @@ export default function NutrientCalculationsPage() {
                       helpTerm="calmag"
                       label={t('pages.nutrientCalc.calmagDose')}
                       value={ebCalmagDose}
-                      onChange={(e) => setEbCalmagDose(Number(e.target.value))}
+                      onChange={(e) => setEbCalmagDose(e.target.value === '' ? '' : Number(e.target.value))}
                       htmlInputProps={{ min: 0, step: 0.1 }}
                     />
                   </Grid>
@@ -1040,7 +1040,7 @@ export default function NutrientCalculationsPage() {
                       type="number"
                       label={t('pages.nutrientCalc.silicateDose')}
                       value={ebSilicateDose}
-                      onChange={(e) => setEbSilicateDose(Number(e.target.value))}
+                      onChange={(e) => setEbSilicateDose(e.target.value === '' ? '' : Number(e.target.value))}
                       htmlInputProps={{ min: 0, step: 0.1 }}
                     />
                   </Grid>
