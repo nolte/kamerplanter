@@ -476,7 +476,10 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
         return {user_key for user_key in cursor if user_key}
 
     def purge_expired(self, *, read_before: datetime, unread_before: datetime, batch: int) -> int:
-        """See the interface. One statement, so a row that is reopened meanwhile is not lost: its write conflicts.
+        """See the interface. One statement: a row somebody else writes meanwhile makes it fail (``1200``) as a whole.
+
+        Nothing of that batch is deleted then. The task does not retry a write conflict, like its siblings; the next
+        nightly run selects anew.
 
         The row that follows a source carries ``<notification_type>:<source key>`` as its ``group_key``. The daily
         batch (``care:<user>:<type>``) and the frost warning do not, and an "Overdue" row names the reminder it was

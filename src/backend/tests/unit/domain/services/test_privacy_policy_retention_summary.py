@@ -14,6 +14,7 @@ from unittest.mock import MagicMock
 
 from app.domain.engines.consent_engine import ConsentEngine
 from app.domain.models.privacy import PrivacyPolicyInfo
+from app.domain.services.notification_retention_service import BATCH_SIZE, MAX_BATCHES
 from app.domain.services.privacy_service import PrivacyService
 from app.domain.services.retention_service import RetentionService
 
@@ -133,6 +134,13 @@ class TestTheNotificationsEntry:
         assert "61 days" in row.latest_deletion_point
         assert "still open" in row.latest_deletion_point
         assert "until the plant is removed" in row.latest_deletion_point
+        assert "even after its recipient has left the garden" in row.latest_deletion_point
+
+    def test_the_latest_point_does_not_promise_a_day_while_a_backlog_drains(self):
+        row = next(e for e in _full_policy(RetentionService()).retention_summary if e.category == "notifications")
+
+        assert f"at most {BATCH_SIZE * MAX_BATCHES:,} notifications" in row.latest_deletion_point
+        assert "several nights" in row.latest_deletion_point
 
 
 class TestThePeriodsWiredIn1782:

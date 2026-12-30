@@ -94,7 +94,9 @@ CASES: tuple[Case, ...] = (
     Case("row_of_a_deleted_task", True, _follows("task.due", "t-gone", **READ_OLD)),
     Case("young_row_of_a_completed_task", False, _follows("task.due", "t-completed", read_at=days_ago(1))),
     # ── the reminder row of a plant ──
-    Case("confirmed_reminder_of_a_living_plant", False, _follows("care.repotting", "p-living", **READ_OLD), "yearly"),
+    Case(
+        "confirmed_reminder_of_a_living_plant", False, _follows("care.watering", "p-living", **READ_OLD), "long pause"
+    ),
     Case(
         "reopened_reminder_with_its_first_created_at",
         False,

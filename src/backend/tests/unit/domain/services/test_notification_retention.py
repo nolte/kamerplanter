@@ -100,60 +100,71 @@ def test_a_failing_count_does_not_fail_the_deletion() -> None:
 # ── the interplay with the reminders (#3397) ─────────────────────────────────
 
 
-def _confirmed_repotting(repo: FakeNotificationRepo) -> NotificationPropagationService:
-    """The plant's repotting reminder: announced and confirmed in early January."""
+def _watered_before_the_winter_pause(repo: FakeNotificationRepo) -> NotificationPropagationService:
+    """The plant's watering reminder, confirmed on the last watering before the dormancy regime ``none``."""
     propagation = NotificationPropagationService(repo)  # type: ignore[arg-type]
-    with freeze_time("2026-01-05T08:00:00Z"):
+    with freeze_time("2026-11-05T08:00:00Z"):
         propagation.sync_care_notification(
             tenant_key=TENANT,
             user_key=USER,
             plant_key=PLANT,
             plant_label="Monstera",
-            reminder_type=ReminderType.REPOTTING,
-            due_date=datetime(2026, 1, 5, tzinfo=UTC),
-            task_key="t-2026",
+            reminder_type=ReminderType.WATERING,
+            due_date=datetime(2026, 11, 5, tzinfo=UTC),
+            task_key="t-autumn",
         )
-        propagation.on_care_confirmed(tenant_key=TENANT, plant_key=PLANT, reminder_type=ReminderType.REPOTTING)
+        propagation.on_care_confirmed(tenant_key=TENANT, plant_key=PLANT, reminder_type=ReminderType.WATERING)
     return propagation
 
 
-def _announce_next_year(propagation: NotificationPropagationService) -> DueAnnouncement:
-    return propagation.announce_due_care_notification(
-        tenant_key=TENANT,
-        plant_key=PLANT,
-        plant_label="Monstera",
-        reminder_type=ReminderType.REPOTTING,
-        due_date=datetime(2027, 1, 5, tzinfo=UTC),
-        task_key="t-2027",
-        assignee_user_key="",
-        is_active_member=_member,
-    )
+def _first_watering_in_spring(propagation: NotificationPropagationService) -> DueAnnouncement:
+    """As the season change and the daily producer do it: a new task without an acting user, announced when due."""
+    due = datetime(2027, 3, 20, tzinfo=UTC)
+    with freeze_time("2027-03-13T06:05:00Z"):
+        propagation.sync_care_notification(
+            tenant_key=TENANT,
+            user_key="",
+            plant_key=PLANT,
+            plant_label="Monstera",
+            reminder_type=ReminderType.WATERING,
+            due_date=due,
+            task_key="t-spring",
+            reset_read=True,
+        )
+    with freeze_time("2027-03-20T06:05:00Z"):
+        return propagation.announce_due_care_notification(
+            tenant_key=TENANT,
+            plant_key=PLANT,
+            plant_label="Monstera",
+            reminder_type=ReminderType.WATERING,
+            due_date=due,
+            task_key="t-spring",
+            assignee_user_key="",
+            is_active_member=_member,
+        )
 
 
-def test_a_yearly_reminder_still_reaches_its_recipient_after_the_nightly_deletions() -> None:
+def test_the_first_watering_after_the_winter_pause_still_reaches_its_recipient() -> None:
     repo = FakeNotificationRepo()
     repo.living_plants = {PLANT}
-    propagation = _confirmed_repotting(repo)
+    propagation = _watered_before_the_winter_pause(repo)
 
-    for month in range(2, 13):
-        _service(repo).purge_notifications(datetime(2026, month, 28, 5, 35, tzinfo=UTC))
+    for month in (1, 2, 3):
+        _service(repo).purge_notifications(datetime(2027, month, 10, 5, 35, tzinfo=UTC))
     assert repo.unread_for(USER, TENANT) == [], "the deletion reopens nothing"
 
-    with freeze_time("2027-01-05T06:05:00Z"):
-        assert _announce_next_year(propagation) is DueAnnouncement.WRITTEN
-        assert _announce_next_year(propagation) is DueAnnouncement.UNCHANGED
+    assert _first_watering_in_spring(propagation) is DueAnnouncement.WRITTEN
     (row,) = repo.unread_for(USER, TENANT)
-    assert row.data["task_key"] == "t-2027"
+    assert row.data["task_key"] == "t-spring"
 
 
 def test_the_reminder_of_a_removed_plant_goes_and_does_not_come_back() -> None:
     repo = FakeNotificationRepo()
-    propagation = _confirmed_repotting(repo)
+    propagation = _watered_before_the_winter_pause(repo)
 
-    assert _service(repo).purge_notifications(datetime(2026, 4, 1, 5, 35, tzinfo=UTC))["purged"] == 0
-    assert _service(repo).purge_notifications(datetime(2026, 4, 7, 5, 35, tzinfo=UTC))["purged"] == 1
-    with freeze_time("2027-01-05T06:05:00Z"):
-        assert _announce_next_year(propagation) is DueAnnouncement.UNCHANGED
+    assert _service(repo).purge_notifications(datetime(2027, 2, 3, 5, 35, tzinfo=UTC))["purged"] == 0
+    assert _service(repo).purge_notifications(datetime(2027, 2, 4, 5, 35, tzinfo=UTC))["purged"] == 1
+    assert _first_watering_in_spring(propagation) is DueAnnouncement.UNCHANGED
     assert repo.all_rows() == []
 
 
