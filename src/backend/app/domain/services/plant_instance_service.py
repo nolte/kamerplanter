@@ -796,8 +796,9 @@ class PlantInstanceService:
             return None
 
         # Fallback edge-based guard (covers a pup whose instance_id was later
-        # changed): a mother that already has a descendant must not spawn again.
-        if self._repo.has_descendants(mother.key):
+        # changed): a mother whose pup is linked must not spawn again. A cutting
+        # recorded by hand is no pup (#3468).
+        if self._repo.has_clonal_pup(mother.key):
             logger.warning(
                 "clonal_pup_spawn_skipped_existing_descendant",
                 mother_key=mother.key,
@@ -876,7 +877,7 @@ class PlantInstanceService:
 
         Reached when the pup document already exists (a prior spawn wrote it but a
         transient failure struck before the edge/event). If the mother still has no
-        descendant edge the edge — and the provenance event that goes with it — are
+        linked pup the edge — and the provenance event that goes with it — are
         created now; otherwise the lineage is already complete and this is a no-op.
         Never issues a second ``create`` for the pup, so the unique ``instance_id``
         index is never violated.
@@ -887,7 +888,7 @@ class PlantInstanceService:
                 "clonal_pup_backfill_skipped_no_key", mother_key=mother.key, tenant=log_tenant(mother.tenant_key)
             )
             return
-        if self._repo.has_descendants(mother.key):
+        if self._repo.has_clonal_pup(mother.key):
             # Doc + edge both present — fully consistent, nothing to do.
             logger.debug("clonal_pup_already_complete", mother_key=mother.key, pup_key=pup.key)
             return

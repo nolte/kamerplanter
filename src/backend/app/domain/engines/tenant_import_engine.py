@@ -373,6 +373,11 @@ class TenantImportEngine:
         if "tenant_key" in rewritten:
             self._rewrite_tenant(rewritten["tenant_key"])
             rewritten["tenant_key"] = self._target
+        for name, collection in TenantExportEngine.EDGE_KEY_ATTRIBUTES.items():
+            if name in rewritten:
+                new_key = self._new_key(collection, str(rewritten.pop(name)))
+                if new_key is not None:
+                    rewritten[name] = new_key
         return rewritten
 
     def _owned_end(self, document_id: str) -> bool:

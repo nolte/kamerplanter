@@ -155,7 +155,7 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
         ``placed_in``, ``phase_history_edge``, ``current_phase`` and ``descended_from`` and left the other relations
         of the graph (``run_contains``, ``care_event_for``, ``watered_plant``, ``has_task`` …) on a plant that was
         gone. ``descended_from`` (REQ-017 / D10 lineage) is in the set on both ends: a plant can be the child or the
-        mother, and an orphaned inbound edge would keep ``has_descendants(mother)`` true and block a re-spawn.
+        mother, and an orphaned inbound edge would keep ``has_clonal_pup(mother)`` true and block a re-spawn.
 
         Returns:
             ``True`` when the plant was removed, ``False`` when it did not exist (nothing is written then).
@@ -237,23 +237,27 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
         """Link a clonal pup back to its mother: child (descendant) → mother (ancestor)."""
         child_id = f"{col.PLANT_INSTANCES}/{child_key}"
         mother_id = f"{col.PLANT_INSTANCES}/{mother_key}"
-        self.create_edge(col.DESCENDED_FROM, child_id, mother_id)
+        self.create_edge(col.DESCENDED_FROM, child_id, mother_id, {"relationship": "clone"})
 
-    def has_descendants(self, mother_key: PlantID) -> bool:
-        """Whether ``mother_key`` already has a descendant (inbound descended_from edge).
+    def has_clonal_pup(self, mother_key: PlantID) -> bool:
+        """Whether the clonal-pup spawn already gave ``mother_key`` a linked pup (D10 idempotency guard).
 
-        The edge points child → mother, so descendants are the *inbound* neighbours
-        of the mother vertex. Only the existence is needed (D10 idempotency guard),
-        so the traversal is capped at a single hop and stops at the first match.
+        The mother may have other descendants: a cutting recorded by hand is linked too (#3468) and must not keep her
+        pup from being spawned. The spawn's own edge names no propagation event; where a recorded event made the edge
+        to the pup, the pup's ``mother_key`` - which only the spawn writes - still tells.
         """
-        mother_id = f"{col.PLANT_INSTANCES}/{mother_key}"
         query = """
         FOR v, e IN 1..1 INBOUND @mother_id GRAPH 'kamerplanter_graph'
           OPTIONS {edgeCollections: [@edge_col]}
+          FILTER e.propagation_event_key == null OR v.mother_key == @mother_key
           LIMIT 1
           RETURN 1
         """
-        bind_vars = {"mother_id": mother_id, "edge_col": col.DESCENDED_FROM}
+        bind_vars = {
+            "mother_id": f"{col.PLANT_INSTANCES}/{mother_key}",
+            "mother_key": mother_key,
+            "edge_col": col.DESCENDED_FROM,
+        }
         cursor = self._db.aql.execute(query, bind_vars=bind_vars)
         return next(cursor, None) is not None
 

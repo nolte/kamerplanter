@@ -69,7 +69,7 @@ class TestClonalPupSpawn:
 
         self.mother = _mother()
         self.plant_repo.get_by_key.return_value = self.mother
-        self.plant_repo.has_descendants.return_value = False
+        self.plant_repo.has_clonal_pup.return_value = False
         # Fix #1: idempotency is keyed on the pup DOCUMENT. Default: no pup yet.
         self.plant_repo.get_by_instance_id.return_value = None
 
@@ -154,7 +154,7 @@ class TestClonalPupSpawn:
     def test_idempotent_no_second_pup_when_descendant_exists(self) -> None:
         """R7: a mother that already has a descendant edge (but no matching pup doc
         under the deterministic id) does not spawn a second one on re-evaluation."""
-        self.plant_repo.has_descendants.return_value = True
+        self.plant_repo.has_clonal_pup.return_value = True
 
         result = self._handle()
 
@@ -168,7 +168,7 @@ class TestClonalPupSpawn:
         no second create, no duplicate edge/event."""
         existing = _mother(_key="pup-1", instance_id="AGV-1-pup", slot_key=None)
         self.plant_repo.get_by_instance_id.return_value = existing
-        self.plant_repo.has_descendants.return_value = True  # edge already present
+        self.plant_repo.has_clonal_pup.return_value = True  # edge already present
 
         result = self._handle()
 
@@ -183,7 +183,7 @@ class TestClonalPupSpawn:
         WITHOUT a second create that would crash on the unique instance_id index."""
         orphan = _mother(_key="pup-1", instance_id="AGV-1-pup", slot_key=None)
         self.plant_repo.get_by_instance_id.return_value = orphan
-        self.plant_repo.has_descendants.return_value = False  # edge is missing
+        self.plant_repo.has_clonal_pup.return_value = False  # edge is missing
 
         result = self._handle()
 

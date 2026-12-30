@@ -5,7 +5,7 @@ Deleting a plant instance must not leave dangling graph edges — since #2560 th
 placement / phase edges, the ``descended_from`` lineage edge must be removed in
 **both** directions: a plant can be the child (outbound) or the mother (inbound)
 of such an edge, and an orphaned inbound edge would otherwise keep
-``has_descendants(mother)`` true and permanently block a re-spawn.
+``has_clonal_pup(mother)`` true and permanently block a re-spawn.
 """
 
 from __future__ import annotations

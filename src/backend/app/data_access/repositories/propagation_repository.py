@@ -18,11 +18,14 @@ from typing import Any, cast
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
+from app.common.exceptions import LineageCycleError, NotFoundError
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.document_reads import get_document
+from app.data_access.arango.transactions import StreamTransaction, stream_transaction
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.propagation import (
+    LineageLink,
     PhenotypeNote,
     PropagationBatch,
     PropagationEvent,
@@ -81,7 +84,94 @@ class PropagationRepository:
     # ── Events ───────────────────────────────────────────────────────────────
 
     def create_event(self, event: PropagationEvent) -> PropagationEvent:
-        return self._events.create(event)
+        """Store the event and, when it names both sides, its ``descended_from`` edges - all or nothing (#3468).
+
+        A pair that is linked already (by another event or by the clonal-pup spawn) keeps its edge. The exclusive
+        lock on the edges makes the cycle check hold for two events recorded at the same time, and keeps a plant from
+        being deleted between the check and the write (its delete writes the same collection).
+
+        Raises:
+            NotFoundError: a named plant is not one of the event's tenant.
+            LineageCycleError: a plant would become its own ancestor.
+        """
+        links = event.lineage_links()
+        if not links:
+            return self._events.create(event)
+        self._events._verify_owned_references(event)
+        with stream_transaction(
+            self._db,
+            write=[col.PROPAGATION_EVENTS, col.DESCENDED_FROM],
+            exclusive=[col.DESCENDED_FROM],
+            read=[col.PLANT_INSTANCES],
+            entity=col.PROPAGATION_EVENTS,
+        ) as txn:
+            self._require_plants(txn, links, event.tenant_key)
+            self._require_acyclic(txn, links)
+            stored = txn.collection(col.PROPAGATION_EVENTS).insert(self._events.insert_payload(event), return_new=True)[
+                "new"
+            ]
+            self._insert_links(txn, links, event_key=str(stored["_key"]))
+        return cast(PropagationEvent, self._events.wrap_document(stored))
+
+    @staticmethod
+    def _require_plants(txn: StreamTransaction, links: list[LineageLink], tenant_key: str) -> None:
+        wanted = list(dict.fromkeys(key for link in links for key in (link.parent_key, link.child_key)))
+        found = set(
+            txn.aql.execute(
+                "FOR p IN @@plants FILTER p._key IN @keys AND p.tenant_key == @tenant_key RETURN p._key",
+                bind_vars={"@plants": col.PLANT_INSTANCES, "keys": wanted, "tenant_key": tenant_key},
+            )
+        )
+        missing = next((key for key in wanted if key not in found), None)
+        if missing is not None:
+            raise NotFoundError("PlantInstance", missing)
+
+    @staticmethod
+    def _require_acyclic(txn: StreamTransaction, links: list[LineageLink]) -> None:
+        """Refuse when a parent is, or already descends from, one of the children.
+
+        Every child gets every parent, so one such path closes a cycle. The walk has no depth limit (the readers'
+        ``max_depth`` caps what is shown, not what is true) and visits each plant once.
+        """
+        children = {f"{col.PLANT_INSTANCES}/{link.child_key}" for link in links}
+        frontier = {f"{col.PLANT_INSTANCES}/{link.parent_key}" for link in links}
+        seen: set[str] = set()
+        while frontier:
+            if frontier & children:
+                raise LineageCycleError()
+            seen |= frontier
+            reached = txn.aql.execute(
+                "FOR e IN @@edges FILTER e._from IN @ids RETURN DISTINCT e._to",
+                bind_vars={"@edges": col.DESCENDED_FROM, "ids": sorted(frontier)},
+            )
+            frontier = set(reached) - seen
+
+    def _insert_links(self, txn: StreamTransaction, links: list[LineageLink], *, event_key: str) -> None:
+        now = self._events._now()
+        rows = [
+            {
+                "_from": f"{col.PLANT_INSTANCES}/{link.child_key}",
+                "_to": f"{col.PLANT_INSTANCES}/{link.parent_key}",
+                "propagation_event_key": event_key,
+                "created_at": now,
+                **({"relationship": link.relationship} if link.relationship else {}),
+            }
+            for link in links
+        ]
+        linked = {
+            (pair[0], pair[1])
+            for pair in txn.aql.execute(
+                "FOR e IN @@edges FILTER e._from IN @children AND e._to IN @parents RETURN [e._from, e._to]",
+                bind_vars={
+                    "@edges": col.DESCENDED_FROM,
+                    "children": sorted({row["_from"] for row in rows}),
+                    "parents": sorted({row["_to"] for row in rows}),
+                },
+            )
+        }
+        missing = [row for row in rows if (row["_from"], row["_to"]) not in linked]
+        if missing:
+            txn.collection(col.DESCENDED_FROM).insert_many(missing)
 
     def get_event(self, key: str, tenant_key: str) -> PropagationEvent | None:
         """Fetch one event, scoped to ``tenant_key`` (foreign -> ``None``)."""
