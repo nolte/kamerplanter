@@ -550,6 +550,8 @@ EC_tolerance = max(0.1, EC_target × 0.10)   // ±10% des Zielwerts, mindestens 
 | Vegetative | 1.6–2.0 mS | ±0.16–0.20 mS |
 | Flowering | 1.8–2.4 mS | ±0.18–0.24 mS |
 
+Zu jeder Zeile liefert der Dosierungsrechner neben der berechneten Dosis die des Plans (`plan_ml_per_liter`; leer bei automatischem CalMag und Flächendüngung). Die Oberfläche zeigt sie als Referenz und rechnet sie nicht aus dem Skalierungsfaktor zurück.
+
 **Produktspezifisches Dosierungslimit:**
 
 Ein hinterlegtes Maximum gilt immer: beim Skalieren, wenn der Rechner die Dosen des Plans unverändert ausgibt (kein Ziel-EC, kein Wasserprofil), für Produkte ohne EC-Beitrag und für eigene Pläne. Der Rechner kürzt auf das Maximum und warnt. Die Planprüfung meldet jede Plandosis über dem Maximum. Das System-Maximum von 20 ml/L begrenzt nur skalierte Dosen; eine selbst eingetragene Plandosis ohne Produktmaximum bleibt unverändert.
@@ -592,7 +594,7 @@ Hinweis, wenn |EC_target − EC_calculated| > EC_tolerance   // §5.5
 | Gemüse und Zierpflanzen mit Plagron | das niedrigere aus bisherigem Ziel und 0.4 + Σ(d_i × ec_i) | bisherige Dosis; war das bisherige Ziel niedriger, gesenkt bis sie dazu passt |
 | Gardol, Advanced Nutrients | keiner | das niedrigere aus bisheriger Dosis und bisherigem Ergebnis des Rechners beim Wasser des Plans (0.4; Osmose-Pläne und Guzmania, die nur weiches Wasser verträgt, 0.0), abgerundet auf 0.1; bei Grow/Micro/Bloom zusätzlich höchstens die Stufen 1/2/3/4 ml/L des Herstellers |
 
-**Booster** (PK 13-14, Green Sensation, Big Bud, Overdrive) werden im selben Verhältnis gesenkt wie der Basisdünger, sonst überwiegen sie ihn. Bezug ist die frühere Plandosis, bei Cannabis mit Plagron die Tabelle des Herstellers; höher als das frühere Ergebnis des Rechners sind sie nie. Den frei werdenden EC bekommt der Basisdünger, das Ziel bleibt also erreicht. Beispiel Dahlie, Blüte: Terra Bloom 1.57 statt 5 ml/L, PK 13-14 0.23 statt 0.75 ml/L.
+**Booster** (PK 13-14, Green Sensation, Big Bud, Overdrive) werden im selben Verhältnis gesenkt wie der Basisdünger, sonst überwiegen sie ihn. Bezug ist die frühere Plandosis, bei Cannabis mit Plagron zusätzlich die Tabelle des Herstellers; es gilt der Bezug, der den niedrigeren Booster ergibt. Ausnahme: Cannabis auf Erde, Wochen 11–13, behält Green Sensation 1.0 ml/L, weil der Basisdünger sonst über die 4.5 ml/L des früheren Plans stiege; höher als das frühere Ergebnis des Rechners sind Booster nie. Den frei werdenden EC bekommt der Basisdünger, das Ziel bleibt also erreicht. Beispiel Dahlie, Blüte: Terra Bloom 1.57 statt 5 ml/L, PK 13-14 0.23 statt 0.75 ml/L.
 
 Eine gesenkte Dosis ist genau die, die der Rechner beim Wasser des Plans ausgibt, die pH-Reserve (§4.4) ist also schon abgezogen:
 
@@ -1061,7 +1063,7 @@ Ein horizontaler Balken, der das EC-Budget visualisiert:
 | Fehlender Ziel-EC | kein EC_target, Dosis 4 ml/L | Dosis unverändert 4 ml/L, Skalierung 1.0, Warnung nennt den fehlenden Ziel-EC |
 | Mitgelieferte Pläne | jede Phase, Wasser des Plans | Kein EC-Hinweis, keine Dosis über dem Maximum, der Rechner nennt die Dosis des Plans |
 | Mitgelieferte Pläne, Grundsatz | jede Phase, Wasser 0 / 0.4 / 0.8 | Basisdünger nicht über dem eingefrorenen Ergebnis von vor #3450; beim Wasser des Plans auch nicht über der alten Plandosis. Festgeschriebene Ausnahmen beim Wasser des Plans: Grünlilie Phase 2, Yucca Phasen 2 und 4, Advanced Nutrients Wochen 2–3 (§5.6). Bei härterem Wasser (0.8) außerdem die Pläne ohne Ziel-EC und Cannabis auf Erde und Coco in den Wochen 2–3 |
-| Mitgelieferte Pläne, Booster | jede Phase mit Booster | Booster höchstens im selben Verhältnis wie der Basisdünger und nicht über dem früheren Ergebnis des Rechners |
+| Mitgelieferte Pläne, Booster | jede Phase mit Booster | Booster höchstens im selben Verhältnis wie der Basisdünger und nicht über dem früheren Ergebnis des Rechners; festgeschriebene Ausnahme: Cannabis auf Erde, Wochen 11–13 (§5.6) |
 | Sämlinge ohne Basisdünger | Erdbeere, Mangold, Dill, Wasser 0 / 0.4 / 0.8 | Rechner gibt genau die Zusätze des Plans aus, das EC-Budget hebt sie nicht an; ein zweiter Start entfernt den Basisdünger aus einer bestehenden Installation |
 | Zusatz bei k > 1 | Rezept Basis 2 ml/L, Zusatz 1 ml/L, k=1.5 | Basis 3 ml/L, Zusatz 1 ml/L + Warnung |
 | Zusatz mit Rezeptdosis, Basis ohne | Zusatz 1 ml/L, Basis ohne Dosis | Zusatz 1 ml/L, Basis bekommt den Rest des Budgets |

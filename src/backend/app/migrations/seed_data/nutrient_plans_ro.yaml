@@ -177,8 +177,8 @@ nutrient_plans:
         notes: >-
           Woche 6 der Herstellertabelle: Green Sensation (1 ml/L) kommt dazu, Terra Bloom sinkt auf 4 ml/L.
           Pure Zym zum letzten Mal. CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
-          Berechnete Dosis: 3.32 ml/L statt 4 ml/L aus der Tabelle des Herstellers, Green Sensation
-          entsprechend 0.83 ml/L statt 1 ml/L, damit Dünger und Wasser zusammen den Ziel-EC der Tabelle
+          Berechnete Dosis: 3.44 ml/L statt 4 ml/L aus der Tabelle des Herstellers, Green Sensation
+          entsprechend 0.76 ml/L statt 1 ml/L, damit Dünger und Wasser zusammen den Ziel-EC der Tabelle
           treffen.
         delivery_channels:
           - channel_id: drench
@@ -193,11 +193,11 @@ nutrient_plans:
               - product_name: "CalMag"
                 ml_per_liter: 1.5
               - product_name: "Terra Bloom"
-                ml_per_liter: 3.32
+                ml_per_liter: 3.44
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
               - product_name: "Green Sensation"
-                ml_per_liter: 0.83
+                ml_per_liter: 0.76
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 
@@ -247,8 +247,8 @@ nutrient_plans:
         magnesium_ppm: 40.0
         notes: >-
           Wochen 8–10 der Herstellertabelle: Terra Bloom wieder 5 ml/L. CalMag 1.5 ml/L ergänzt Ca/Mg; der
-          Hersteller sieht es nicht vor. Berechnete Dosis: 4.07 ml/L statt 5 ml/L aus der Tabelle des
-          Herstellers, Green Sensation entsprechend 0.91 ml/L statt 1 ml/L, damit Dünger und Wasser zusammen
+          Hersteller sieht es nicht vor. Berechnete Dosis: 4.19 ml/L statt 5 ml/L aus der Tabelle des
+          Herstellers, Green Sensation entsprechend 0.84 ml/L statt 1 ml/L, damit Dünger und Wasser zusammen
           den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
@@ -263,9 +263,9 @@ nutrient_plans:
               - product_name: "CalMag"
                 ml_per_liter: 1.5
               - product_name: "Terra Bloom"
-                ml_per_liter: 4.07
+                ml_per_liter: 4.19
               - product_name: "Green Sensation"
-                ml_per_liter: 0.91
+                ml_per_liter: 0.84
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 

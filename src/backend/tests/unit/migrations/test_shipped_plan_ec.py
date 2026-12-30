@@ -304,6 +304,11 @@ def test_the_exceptions_keep_one_ml_as_decided() -> None:
     assert FERTILIZERS["Grünpflanzendünger"].max_dose_ml_per_liter == 4.0
 
 
+#: Weeks 11-13 on soil: Green Sensation 0.91 would match the base (4.54 of the table's 5 ml/L), but the EC it frees goes
+#: to the base, which then exceeds the 4.5 ml/L of the old plan. Only a target below the table avoids that.
+BOOSTER_KEEPS_ITS_DOSE = {(TERRA, 7)}
+
+
 def _boosters(channel: DeliveryChannel) -> dict[str, float]:
     return {
         d.fertilizer_key: d.ml_per_liter
@@ -324,11 +329,13 @@ def test_a_booster_is_lowered_with_the_base(raw, entry, channel) -> None:
     old_base = sum(before["plan"].values()) / len(before["plan"])
     weeks = (entry.week_start, entry.week_end)
     published = {TERRA: SOIL_DOSES, TERRA_RO: SOIL_DOSES, COCO: COCO_DOSES}.get(raw["name"], {}).get(weeks, old_base)
-    cut = min(1.0, base / min(old_base, published))
+    # Two references, old plan and table: the one that gives the lower booster counts.
+    cut = min(1.0, base / max(old_base, published))
     computed = {d.fertilizer_key: d.ml_per_liter for d in _calculate(raw, entry, channel).dosages}
 
     for key, dose in _boosters(channel).items():
-        assert dose <= before["boosters"]["plan"][key] * cut + 0.01
+        lowered = dose <= before["boosters"]["plan"][key] * cut + 0.01
+        assert lowered == ((raw["name"], entry.sequence_order) not in BOOSTER_KEEPS_ITS_DOSE)
         assert computed[key] <= before["boosters"][str(entry.reference_base_ec)][key] + 0.01
 
 
@@ -437,7 +444,7 @@ def test_cannabis_on_soil_meets_the_targets_of_the_manufacturer() -> None:
         (2, 3): ({"Terra Grow": 1.58} | young, 1.0),
         (4, 5): ({"Terra Grow": 4.08} | young, 1.6),
         (6, 8): ({"Terra Bloom": 4.08} | young, 1.6),
-        (9, 9): ({"Terra Bloom": 3.77, "Green Sensation": 0.94} | ZYM | SUGAR, 1.8),
+        (9, 9): ({"Terra Bloom": 3.9, "Green Sensation": 0.86} | ZYM | SUGAR, 1.8),
         (10, 10): ({"Terra Bloom": 4.22, "Green Sensation": 0.94} | SUGAR, 1.9),
         (11, 13): ({"Terra Bloom": 4.54} | SUGAR | GREEN, 2.0),
         (14, 14): ({}, 0.0),

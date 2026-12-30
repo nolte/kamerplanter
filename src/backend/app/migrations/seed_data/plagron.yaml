@@ -335,8 +335,8 @@ nutrient_plans:
         magnesium_ppm: 40.0
         notes: >-
           Woche 6 der Herstellertabelle: Green Sensation (1 ml/L) kommt dazu, Terra Bloom sinkt auf 4 ml/L.
-          Pure Zym zum letzten Mal. Berechnete Dosis: 3.77 ml/L statt 4 ml/L aus der Tabelle des Herstellers,
-          Green Sensation entsprechend 0.94 ml/L statt 1 ml/L, damit Dünger und Wasser zusammen den Ziel-EC
+          Pure Zym zum letzten Mal. Berechnete Dosis: 3.9 ml/L statt 4 ml/L aus der Tabelle des Herstellers,
+          Green Sensation entsprechend 0.86 ml/L statt 1 ml/L, damit Dünger und Wasser zusammen den Ziel-EC
           der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
@@ -349,11 +349,11 @@ nutrient_plans:
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 3.77
+                ml_per_liter: 3.9
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
               - product_name: "Green Sensation"
-                ml_per_liter: 0.94
+                ml_per_liter: 0.86
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 
