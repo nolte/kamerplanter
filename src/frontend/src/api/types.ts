@@ -326,13 +326,15 @@ export type ToxicitySeverity = 'none' | 'mild' | 'moderate' | 'severe';
 
 /**
  * Structured toxicity profile of a species (REQ-001 — pet/child safety).
+ * Per group: `true` = toxic, `false` = confirmed not toxic, `null` = unknown.
+ * Never read `null` as "not toxic" — compare with `=== false`, not falsiness.
  * Rendered level-independently by the detail page so the warning is never
  * hidden behind an expertise-level gate.
  */
 export interface Toxicity {
-  is_toxic_cats: boolean;
-  is_toxic_dogs: boolean;
-  is_toxic_children: boolean;
+  is_toxic_cats: boolean | null;
+  is_toxic_dogs: boolean | null;
+  is_toxic_children: boolean | null;
   toxic_parts: string[];
   toxic_compounds: string[];
   severity: ToxicitySeverity | null;

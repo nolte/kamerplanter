@@ -1532,6 +1532,8 @@
         "severityLabel": "Schweregrad",
         "partsLabel": "Giftige Pflanzenteile",
         "compoundsLabel": "Giftstoffe",
+        "unknown": "Toxizitätsdaten unbekannt — Vorsicht bei Haustieren und Kleinkindern.",
+        "unknownGroupsLabel": "Unbekannt für",
         "affected": {
           "children": "Kinder",
           "cats": "Katzen",
@@ -4461,6 +4463,7 @@
       "selectKitOptional": "Die Auswahl ist optional — du kannst alles auch manuell einrichten.",
       "kitPlantCount": "{{count}} Pflanzen",
       "kitToxicityWarning": "Giftig für Haustiere",
+      "kitToxicityNote": "Fehlt der Hinweis „Giftig für Haustiere“, ist das keine Entwarnung. Was über die Giftigkeit einer Pflanze bekannt ist, steht auf der Seite ihrer Art.",
       "siteName": "Standortname",
       "plantCount": "Anzahl Pflanzen",
       "plantCountHelper": "Wie viele Pflanzen möchtest du anlegen?",

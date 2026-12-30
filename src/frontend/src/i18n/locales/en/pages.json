@@ -1532,6 +1532,8 @@
         "severityLabel": "Severity",
         "partsLabel": "Toxic plant parts",
         "compoundsLabel": "Toxic compounds",
+        "unknown": "Toxicity data unknown — be careful with pets and small children.",
+        "unknownGroupsLabel": "Unknown for",
         "affected": {
           "children": "Children",
           "cats": "Cats",
@@ -4461,6 +4463,7 @@
       "selectKitOptional": "This selection is optional — you can set everything up manually.",
       "kitPlantCount": "{{count}} plants",
       "kitToxicityWarning": "Toxic to pets",
+      "kitToxicityNote": "A kit without the \"Toxic to pets\" label is not an all-clear. What is known about the toxicity of a plant is on its species page.",
       "siteName": "Location Name",
       "plantCount": "Number of Plants",
       "complete": "Complete Setup",
