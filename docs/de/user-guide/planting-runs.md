@@ -279,6 +279,17 @@ Einem Pflanzdurchlauf kannst du einen Nährstoffplan zuweisen. Das vereinfacht d
 
 Der Plan bestimmt, welche Dünger in welcher Phase in welcher Dosierung verwendet werden. Beim Gießen schlägt Kamerplanter automatisch die phasengerechten Dosierungen vor.
 
+### Gießaufgaben aus dem Plan
+
+Hat der Plan einen Gießplan, legt Kamerplanter jeden Morgen die fälligen Gießaufgaben an. Es zählt nur der Phasen-Eintrag, der heute für die meisten Pflanzen des Durchlaufs gilt:
+
+- **Kanäle mit eigenem Gießplan** bekommen je eine Aufgabe.
+- **Hat kein Kanal einen eigenen Gießplan**, gibt es eine Aufgabe für den ganzen Durchlauf. Sie folgt dem Gießplan der Phase, sonst dem des Plans.
+- **Gilt kein Eintrag**, entsteht keine Aufgabe, und die [Pflegeerinnerungen](care-reminders.md) laufen weiter. Das betrifft auch Ruhephasen, die der Plan nicht kennt.
+- **Bei einem Intervall** kommt keine zweite Aufgabe dazu, solange die letzte offen ist.
+
+Nach einem Phasenwechsel bleiben offene Aufgaben der vorherigen Phase stehen. Überspringe sie, wenn du sie nicht mehr brauchst. Die Gießtermine im Tab **Düngung & Bewässerung** folgen dem heutigen Eintrag und sagen keinen Phasenwechsel voraus.
+
 ---
 
 ## Einzelne Pflanzen aus dem Durchlauf lösen

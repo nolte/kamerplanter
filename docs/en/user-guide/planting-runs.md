@@ -279,6 +279,17 @@ You can assign a nutrient plan to a planting run to simplify watering planning:
 
 The plan defines which nutrients to use in which phase at which dosage. When watering, Kamerplanter automatically suggests the phase-appropriate dosages.
 
+### Watering Tasks From the Plan
+
+If the plan has a watering schedule, Kamerplanter creates the due watering tasks every morning. Only the phase entry that applies today to most plants of the run counts:
+
+- **Channels with a schedule of their own** get one task each.
+- **If no channel has its own schedule**, there is one task for the whole run. It follows the schedule of the phase, otherwise that of the plan.
+- **If no entry applies**, no task is created and the [care reminders](care-reminders.md) continue. This includes rest phases the plan does not know.
+- **With an interval**, no second task is added while the last one is open.
+
+After a phase change, open tasks of the previous phase stay. Skip them if you no longer need them. The watering dates in the **Fertilization & Watering** tab follow today's entry and do not predict a phase change.
+
 ---
 
 ## Detaching Individual Plants from a Run

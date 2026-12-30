@@ -157,6 +157,11 @@ Grafische Garten- und Beetplanung (REQ-053), Dokumentation unter [Gartenplan](..
 
 ### Backend
 
+- **Upgrade-Hinweis: Gießaufgaben folgen der aktuellen Phase** (Issue #3450, REQ-004 v3.12). Ein Durchlauf mit Nährstoffplan bekam Aufgaben für die Kanäle aller Phasen. Jetzt zählt nur der Eintrag, der heute gilt.
+    - **Mitgelieferte Pläne legen erstmals Gießaufgaben an.** Bisher bekamen Pflanzen in einem aktiven Durchlauf mit so einem Plan weder eine Gießaufgabe noch eine Gieß-Erinnerung, wenn der Plan einen Gießplan hat. Ab dem ersten Morgen nach dem Update entsteht eine Aufgabe je Durchlauf, in dem Abstand, den der Plan für die Phase nennt.
+    - **Ohne passenden Eintrag**, etwa in einer Ruhephase, die der Plan nicht kennt, laufen die Pflegeerinnerungen weiter.
+    - **Bereits angelegte Aufgaben anderer Phasen** bleiben offen. Überspringe sie, wenn du sie nicht brauchst.
+    - **Aktive Nährstoffpläne eines Tanks (API):** Phase, Pflanzenzahl und Eintrag waren bisher leer. Sie sind jetzt gefüllt und folgen derselben Regel wie die Dosierung.
 - **Upgrade-Hinweis: Zimmerpflanzenpläne folgen nach der Anwachszeit dem Kalender** (Issue #3427, REQ-004 v3.11). Jeder Phasen-Eintrag sagt jetzt, was seine Wochen zählen: ab Pflanzung oder das Kalenderjahr. Bei den sieben mitgelieferten Gardol-Plänen für Monstera, Grünlilie, Einblatt und Yucca (davon drei für Osmosewasser) wurden die Wochen des Jahres bisher als Wochen seit der Pflanzung gelesen. Eine eingewachsene Pflanze konnte deshalb im Sommer die Werte der Winterruhe bekommen. Jetzt entscheidet das Datum. Die Dosierungen selbst sind unverändert.
     - **Bestehende Installationen** bekommen das beim nächsten Start, ohne Migration. Für Pflanzen an einem dieser Pläne kann sich die angezeigte Dosierung sofort ändern.
     - **Eigene Pläne und Kopien** bleiben, wie sie sind, und zählen weiter ab Pflanzung. Hast du einen Zimmerpflanzenplan kopiert, stelle die jährlichen Einträge unter **Wochen zählen** auf **Kalenderjahr** um oder kopiere den Plan neu.

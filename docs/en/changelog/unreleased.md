@@ -157,6 +157,11 @@ Graphical garden and bed planning (REQ-053), documented under [Garden Plan](../u
 
 ### Backend
 
+- **Upgrade note: watering tasks follow the current phase** (issue #3450, REQ-004 v3.12). A run with a nutrient plan got tasks for the channels of every phase. Now only the entry that applies today counts.
+    - **Shipped plans create watering tasks for the first time.** Until now, plants in an active run with such a plan got neither a watering task nor a watering reminder if the plan has a watering schedule. From the first morning after the update there is one task per run, at the interval the plan gives for the phase.
+    - **Without a matching entry**, for example in a rest phase the plan does not know, the care reminders continue.
+    - **Tasks already created for other phases** stay open. Skip them if you do not need them.
+    - **Active nutrient plans of a tank (API):** phase, plant count and entry were empty until now. They are now filled and follow the same rule as the dosages.
 - **Upgrade note: houseplant plans follow the calendar once the plant is established** (issue #3427, REQ-004 v3.11). Every phase entry now states what its weeks count: from planting or the calendar year. In the seven Gardol plans that come with Kamerplanter for Monstera, spider plant, peace lily and yucca (three of them for reverse osmosis water), the weeks of the year were read as weeks since planting. An established plant could therefore get the values of the winter rest in summer. Now the date decides. The dosages themselves are unchanged.
     - **Existing installations** get this on the next start, without a migration. For plants on one of these plans, the dosage shown can change at once.
     - **Your own plans and copies** stay as they are and keep counting from planting. If you copied a houseplant plan, set its yearly entries to **Calendar year** under **Weeks count**, or copy the plan again.
