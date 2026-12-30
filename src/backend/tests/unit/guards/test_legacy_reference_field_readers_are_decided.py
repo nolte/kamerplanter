@@ -79,7 +79,7 @@ _TK = "app/data_access/arango/tank_repository.py"
 #: ``(field, "path:qualified name")`` → ``(verdict, reason)``.
 _READERS: dict[tuple[str, str], tuple[str, str]] = {
     # -- planting_run_entries.species_key: the one field a reader dereferences --------------
-    (_ENTRY, f"{_P}:PlantingRunService.create_plants"): (
+    (_ENTRY, f"{_P}:PlantingRunService._start_with_new_plants"): (
         _RESOLVES,
         "resolves every entry under the run's tenant first",
     ),
@@ -343,7 +343,7 @@ def test_every_write_path_of_an_entry_species_resolves_it() -> None:
     # ``create_run`` and its dry-run twin ``preview_run`` check a new run's entries in ``_checked_new_run`` (#2775).
     for creator in ("create_run", "preview_run"):
         assert "_checked_new_run" in _call_names(methods[creator]), creator
-    for writer in ("_checked_new_run", "add_entry", "update_entry", "create_plants"):
+    for writer in ("_checked_new_run", "add_entry", "update_entry", "_start_with_new_plants"):
         assert _call_names(methods[writer]) & _RESOLVERS, writer
 
 

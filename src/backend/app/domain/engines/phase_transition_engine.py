@@ -10,7 +10,7 @@ from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceReposi
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.models.failure_cause import BOLTING_PHASE_NAME, FailureRecord
 from app.domain.models.phase import ClosedPhaseEntry, MovedPlant, PhaseHistory
-from app.domain.models.plant_instance import PlantInstance
+from app.domain.models.plant_instance import END_FIELDS, PlantInstance
 
 
 class PhaseTransitionEngine:
@@ -307,7 +307,7 @@ class PhaseTransitionEngine:
         # Update plant
         plant.current_phase_key = target_phase_key
         plant.current_phase_started_at = entered_at
-        return self._plant_repo.update(plant_key, plant), closed, opened
+        return self._plant_repo.write_phase(plant_key, plant), closed, opened
 
     def terminate(
         self,
@@ -364,4 +364,4 @@ class PhaseTransitionEngine:
         plant.failure_pathogen_confirmed = record.failure_pathogen_confirmed
         plant.failure_pathogen_source = record.failure_pathogen_source
         plant.removed_on = on_date or now.date()
-        return self._plant_repo.update(plant_key, plant)
+        return self._plant_repo.write_fields(plant_key, plant, END_FIELDS)

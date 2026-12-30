@@ -15,6 +15,11 @@ class PlantingRunEngine:
         if target not in allowed:
             raise InvalidStatusTransitionError(current.value, target.value)
 
+    @staticmethod
+    def id_prefix(location_key: str, entry: PlantingRunEntry) -> str:
+        """What the ids of the entry's plants begin with; the number follows."""
+        return f"{location_key}_{entry.id_prefix}_"
+
     def generate_plant_ids(
         self,
         location_key: str,
@@ -28,10 +33,11 @@ class PlantingRunEngine:
         """
         result = []
         for entry in entries:
+            prefix = self.id_prefix(location_key, entry)
             seq = 1
             for _ in range(entry.quantity):
                 while True:
-                    instance_id = f"{location_key}_{entry.id_prefix}_{seq:02d}"
+                    instance_id = f"{prefix}{seq:02d}"
                     if instance_id not in existing_ids:
                         break
                     seq += 1

@@ -109,7 +109,7 @@ class _Engine:
         plant.cultivation_cycle_type = None
         plant.reversion_count = 0
         self.plant_repo.get_by_key.return_value = plant
-        self.plant_repo.update.return_value = plant
+        self.plant_repo.write_phase.return_value = plant
 
     def written(self) -> PhaseHistory:
         """The model the engine handed to ``update_phase_history``."""

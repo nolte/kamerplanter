@@ -78,7 +78,7 @@ class _Base:
         self.plant = _plant()
         self.plant_repo.get_or_raise.return_value = self.plant
         self.plant_repo.get_by_key.return_value = self.plant
-        self.plant_repo.update.side_effect = lambda _key, p: p
+        self.plant_repo.write_fields.side_effect = lambda _key, p, _fields: p
         self.phase_repo.get_phase_history.return_value = _history()
         self.species_repo.get_by_key.return_value = Species(
             _key="sp-lettuce", scientific_name="Lactuca sativa", family_key="asteraceae"
@@ -102,7 +102,7 @@ class _Base:
 
     def _stored(self) -> PlantInstance:
         """The plant as handed to the repository by the last write."""
-        return self.plant_repo.update.call_args.args[1]
+        return self.plant_repo.write_fields.call_args.args[1]
 
 
 class TestRemoveRecordsTheClass(_Base):
@@ -136,7 +136,7 @@ class TestRemoveRecordsTheClass(_Base):
                 "plant-1", termination_type=TerminationType.DIED, termination_cause=cause, tenant_key="tenant-a"
             )
 
-        self.plant_repo.update.assert_not_called()
+        self.plant_repo.write_fields.assert_not_called()
         self.phase_repo.update_phase_history.assert_not_called()
 
     def test_a_class_that_does_not_fit_the_cause_is_refused(self) -> None:
@@ -148,7 +148,7 @@ class TestRemoveRecordsTheClass(_Base):
                 failure_cause_class=FailureCauseClass.DISEASE_SOIL,
                 tenant_key="tenant-a",
             )
-        self.plant_repo.update.assert_not_called()
+        self.plant_repo.write_fields.assert_not_called()
 
     def test_a_confirmed_soil_pathogen_is_stored_with_its_source(self) -> None:
         result = self._service().remove_plant(
@@ -203,7 +203,7 @@ class TestRemoveRecordsTheClass(_Base):
                 failure_pathogen=SoilHazard.CLUBROOT,
                 tenant_key="tenant-a",
             )
-        self.plant_repo.update.assert_not_called()
+        self.plant_repo.write_fields.assert_not_called()
 
     def test_a_class_on_a_planned_end_is_refused(self) -> None:
         with pytest.raises(ValidationError, match="only valid for termination_type='died'"):
@@ -305,7 +305,7 @@ class TestAnEndedPlantStaysEnded(_Base):
             failure_pathogen_source=PathogenConfirmationSource.LAB_TEST,
             tenant_key="tenant-a",
         )
-        self.plant_repo.update.reset_mock()
+        self.plant_repo.write_fields.reset_mock()
         self.phase_repo.update_phase_history.reset_mock()
 
     @pytest.mark.parametrize(
@@ -322,13 +322,13 @@ class TestAnEndedPlantStaysEnded(_Base):
         with pytest.raises(InvalidStatusTransitionError):
             self._service().remove_plant("plant-1", tenant_key="tenant-a", **second)
 
-        self.plant_repo.update.assert_not_called()
+        self.plant_repo.write_fields.assert_not_called()
         self.phase_repo.update_phase_history.assert_not_called()
         assert (self.plant.failure_pathogen, self.plant.failure_pathogen_confirmed) == (SoilHazard.CLUBROOT, True)
 
     def test_a_plainly_removed_plant_is_refused_too(self) -> None:
         self._service().remove_plant("plant-1", tenant_key="tenant-a")
-        self.plant_repo.update.reset_mock()
+        self.plant_repo.write_fields.reset_mock()
 
         with pytest.raises(InvalidStatusTransitionError):
             self._service().remove_plant(
@@ -337,7 +337,7 @@ class TestAnEndedPlantStaysEnded(_Base):
                 termination_cause=TerminationCause.FROST,
                 tenant_key="tenant-a",
             )
-        self.plant_repo.update.assert_not_called()
+        self.plant_repo.write_fields.assert_not_called()
 
 
 class TestFamilyNameMatching(_Base):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -13,6 +14,8 @@ from app.common.enums import (
     PlantingRunType,
     RowDirection,
 )
+from app.domain.models.phase import PhaseHistory
+from app.domain.models.plant_instance import PlantInstance
 
 #: GP-FR-060: ``spacing_cm`` / ``row_spacing_cm`` reach 1 500 cm (woody plants, orchards — W-004).
 MAX_SPACING_CM = 1_500.0
@@ -108,6 +111,14 @@ class PlantingRunEntry(BaseModel):
     @classmethod
     def validate_row_assignment(cls, value: list[int] | None) -> list[int] | None:
         return check_row_assignment(value)
+
+
+@dataclass(frozen=True)
+class PlantDraft:
+    """A plant to be stored with a run, and the history entry it begins with."""
+
+    plant: PlantInstance
+    history: PhaseHistory | None
 
 
 class PlantingRun(BaseModel):

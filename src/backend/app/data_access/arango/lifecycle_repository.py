@@ -4,14 +4,14 @@ from typing import Any, ClassVar, cast
 from arango.aql import AQL
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
-from arango.exceptions import AQLQueryExecuteError
+from arango.exceptions import AQLQueryExecuteError, DocumentUpdateError
 
-from app.common.exceptions import WriteConflictError
+from app.common.exceptions import NotFoundError, WriteConflictError
 from app.common.types import PhaseKey, PlantID, ProfileKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
-from app.data_access.arango.conflicts import conflict_error_for
-from app.data_access.arango.transactions import TransactionAql, stream_transaction
+from app.data_access.arango.conflicts import conflict_error_for, is_document_not_found
+from app.data_access.arango.transactions import StreamTransaction, TransactionAql, stream_transaction
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import (
@@ -441,16 +441,29 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
             self.create_edge(col.PHASE_HISTORY_EDGE, plant_id, history_id)
         return created
 
-    def update_phase_history(self, key: str, history: PhaseHistory, *, before: PhaseHistory) -> PhaseHistory:
-        return self._phase_histories.write_changes(key, history, before=before)
+    def update_phase_history(
+        self, key: str, history: PhaseHistory, *, before: PhaseHistory, plant_key: PlantID | None = None
+    ) -> PhaseHistory:
+        if plant_key is None:
+            return self._phase_histories.write_changes(key, history, before=before)
+        written = [col.PHASE_HISTORIES, col.PLANT_INSTANCES]
+        with stream_transaction(self._db, write=written, entity=col.PHASE_HISTORIES) as txn:
+            stored = self._phase_histories.write_changes(key, history, before=before, aql=txn.aql)
+            self._write_plant_phase(txn, plant_key, {"current_phase_started_at": history.entered_at.isoformat()})
+        return stored
 
     def delete_phase_history(
-        self, key: str, *, before: PhaseHistory, reopened: tuple[PhaseHistory, PhaseHistory] | None = None
+        self,
+        key: str,
+        *,
+        before: PhaseHistory,
+        reopened: tuple[PhaseHistory, PhaseHistory] | None = None,
+        plant_key: PlantID | None = None,
     ) -> None:
         history_id = f"{col.PHASE_HISTORIES}/{key}"
         # The edge points *at* the history entry (plant → history), so the vertex to
         # detach is the inbound end. The entry itself goes first: refused, nothing else is written (#3440).
-        written = [col.PHASE_HISTORIES, col.PHASE_HISTORY_EDGE]
+        written = [col.PHASE_HISTORIES, col.PHASE_HISTORY_EDGE, *([col.PLANT_INSTANCES] if plant_key else [])]
         with stream_transaction(self._db, write=written, entity=col.PHASE_HISTORIES) as txn:
             self._phase_histories.delete_unchanged(key, before=before, aql=txn.aql)
             if reopened is not None:
@@ -460,3 +473,21 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
                 "FOR edge IN @@edge FILTER edge._to == @history REMOVE edge IN @@edge",
                 bind_vars={"@edge": col.PHASE_HISTORY_EDGE, "history": history_id},
             )
+            if plant_key is not None:
+                current = reopened[1] if reopened is not None else None
+                position = {
+                    "current_phase_key": current.phase_key if current else None,
+                    "current_phase_started_at": current.entered_at.isoformat() if current else None,
+                }
+                self._write_plant_phase(txn, plant_key, position)
+
+    def _write_plant_phase(self, txn: StreamTransaction, plant_key: PlantID, position: dict[str, Any]) -> None:
+        """The phase fields of a plant that follow from a write to its history; a cleared one is removed."""
+        try:
+            txn.collection(col.PLANT_INSTANCES).update(
+                {"_key": plant_key, **position, "updated_at": self._now()}, keep_none=False
+            )
+        except DocumentUpdateError as error:
+            if is_document_not_found(error):
+                raise NotFoundError("PlantInstance", plant_key) from error
+            raise

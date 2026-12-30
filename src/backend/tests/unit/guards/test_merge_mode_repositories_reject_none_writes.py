@@ -177,9 +177,8 @@ _REVIEWED: dict[str, str] = {
     ),
     "phase_service::delete_phase_history": (
         "REPAIRED (#1516) — reopening the previous phase clears exited_at/actual_duration_days; "
-        "_PhaseHistoryRepository is full-replace. Its sibling clears on the PlantInstance "
-        "(current_phase_key/_started_at) always landed — that repository was already "
-        "full-replace — which is why the function looked half-correct."
+        "_PhaseHistoryRepository is full-replace. The phase of the plant is cleared by the same "
+        "repository call since #3444, with keep_none=False."
     ),
     "phase_service::update_phase_history_dates": (
         "REPAIRED (#1516) — clears actual_duration_days when the exit date is removed; same repository."
@@ -336,14 +335,19 @@ def _none_keys(node: ast.Dict, bound: set[str]) -> set[str]:
     }
 
 
+#: Writes that take a model and can clear a field of it without being called ``update`` (#3440, #3444).
+_CLEARING_WRITES = {"write_fields", "write_phase", "write_at_revision", "delete_phase_history"}
+
+
 def _full_model_update_calls(fn: ast.AST) -> set[str]:
-    """Repository ``update``/``update_*`` calls on ``self`` that rewrite a full model."""
+    """Repository calls on ``self`` that store a model: ``update``/``update_*`` and :data:`_CLEARING_WRITES`."""
     calls: set[str] = set()
     for node in ast.walk(fn):
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
             continue
         name = node.func.attr
-        if not (name == "update" or name.startswith("update_")) or name in _KEEP_NONE_METHODS:
+        stores = name == "update" or name.startswith("update_") or name in _CLEARING_WRITES
+        if not stores or name in _KEEP_NONE_METHODS:
             continue
         # Anchored on ``self.<collaborator>`` so ``some_dict.update(...)`` — the
         # spelling that shares the method name and means something else entirely —

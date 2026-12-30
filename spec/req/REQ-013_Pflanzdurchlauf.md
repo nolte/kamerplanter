@@ -7,13 +7,14 @@ Kategorie: Gruppenmanagement
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB
 Status: Entwurf
-Version: 2.16 (Gleichzeitige Schreibzugriffe auf einen Run, #3440); 2.15 (Letzter Phasenwechsel laesst sich 24 Stunden rueckgaengig machen, #3420); 2.14 (Folgen je Pflanze sofort, Saison-Neustart im Dialog, #3404); 2.13 (Detach setzt keine Pflanze zurueck, #3404); 2.12 (Phasenwechsel des Runs bewegt Pflanzen nur vorwaerts, #3404); 2.11 (Phasenwechsel des Runs nimmt seine Pflanzen mit, #3404); 2.10 (Detach einer geschossenen Pflanze behaelt deren Phase, siehe Changelog; 2.9: §SuccessionPlan: Betriebs-Kontingente — höchstens 104 Staffeln je Plan, `interval_days` ≤ 365, Aussaatfenster `end_date - start_date` ≤ 1096 Tage, `plants_per_batch` ≤ 10 000; Überschreitung 422 `succession.quota_exceeded {quota, limit, current}`, für REST, MCP und Änderung gleich, #2776 SEC-001); 2.8 (REQ-053 v1.4 Welle 0: Layout-Felder am Entry, Planrolle/Reservierung am Run, Edge `run_planned_at`, `create-plants` über geplante Slots)
+Version: 2.17 (Schreibzugriffe auf Pflanzen, Start des Runs in einem Schritt, #3444); 2.16 (Gleichzeitige Schreibzugriffe auf einen Run, #3440); 2.15 (Letzter Phasenwechsel laesst sich 24 Stunden rueckgaengig machen, #3420); 2.14 (Folgen je Pflanze sofort, Saison-Neustart im Dialog, #3404); 2.13 (Detach setzt keine Pflanze zurueck, #3404); 2.12 (Phasenwechsel des Runs bewegt Pflanzen nur vorwaerts, #3404); 2.11 (Phasenwechsel des Runs nimmt seine Pflanzen mit, #3404); 2.10 (Detach einer geschossenen Pflanze behaelt deren Phase, siehe Changelog; 2.9: §SuccessionPlan: Betriebs-Kontingente — höchstens 104 Staffeln je Plan, `interval_days` ≤ 365, Aussaatfenster `end_date - start_date` ≤ 1096 Tage, `plants_per_batch` ≤ 10 000; Überschreitung 422 `succession.quota_exceeded {quota, limit, current}`, für REST, MCP und Änderung gleich, #2776 SEC-001); 2.8 (REQ-053 v1.4 Welle 0: Layout-Felder am Entry, Planrolle/Reservierung am Run, Edge `run_planned_at`, `create-plants` über geplante Slots)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.17 | 2026-12-30 | **#3444 (Review zu #3440):** §4.3c gilt jetzt auch fuer Pflanzen: Ein Schreibzugriff speichert nur, was er selbst aendert; Phasenfelder schreiben nur Phasenwechsel, Aenderungen am Verlauf und das Rueckgaengigmachen. `create-plants` legt Pflanzen und Start des Runs in einer Transaktion an und beruecksichtigt alle im Mandanten vergebenen Pflanzen-IDs. Eine abgetrennte Pflanze kann ein anderer Run uebernehmen, auch wenn ihr frueherer Run noch laeuft; kehrt sie in ihn zurueck, zaehlt sie nicht erneut zu `actual_quantity`. Kalender und Pflanzungen eines Beets nennen nur den Run, in dem die Pflanze jetzt ist. Keine Migration. |
 | 2.16 | 2026-12-30 | **#3440 (Review zu #3420):** Neuer §4.3c: Ein Schreibzugriff auf einen Run speichert nur, was er selbst aendert, und nimmt weder eine Phase noch einen Status zurueck, den eine andere Anfrage inzwischen geschrieben hat. Ein Verlaufseintrag wird nur geaendert, wenn er noch so offen oder geschlossen ist wie gelesen. Der Start eines Runs und sein erster Verlaufseintrag entstehen gemeinsam. Keine Migration. |
 | 2.15 | 2026-12-29 | **#3420 (Betreiberentscheidung 2026-12-29):** Die Leitung kann den letzten Phasenwechsel eines Runs innerhalb von 24 Stunden rueckgaengig machen, mit Eintrag im Verlauf (neuer §4.3b). Ein allgemeiner Rueckwaertswechsel entsteht dadurch nicht. Dafuer haelt der Run beim Wechsel fest, was er veraendert hat; Wechsel aus der Zeit davor lassen sich nicht rueckgaengig machen. Additiv, keine Migration. |
 | 2.14 | 2026-12-28 | **Abgebrochener Phasenwechsel und Saison-Neustart (Review zu Issue #3404):** Die Folgen eines Phasenwechsels treten je Pflanze direkt nach deren Wechsel ein, damit ein spaeterer Fehler sie nicht verliert. Klargestellt: Der gemeinsame Zeitpunkt gilt nur fuer eine Anfrage, die beim ersten Mal gelingt (§4.3). Der Dialog fuer den Phasenwechsel bietet einem Run auf der letzten Phase den Saison-Neustart an. |
@@ -1187,7 +1188,8 @@ class AdoptPlantsRequest(BaseModel):
     """Nimmt bestehende standalone PlantInstances in den Run auf.
 
     Validierung:
-    - Jede Pflanze darf nicht bereits in einem aktiven Run sein
+    - Jede Pflanze darf nicht bereits in einem aktiven Run sein; ein Run, von dem sie abgetrennt wurde, zaehlt nicht
+    - Kommt eine Pflanze in den Run zurueck, von dem sie abgetrennt wurde, zaehlt sie nicht erneut zu actual_quantity
     - Jede Pflanze darf nicht removed sein (removed_on == null)
     - Species der Pflanze muss zum Entry des Runs passen (Monokultur/Clone)
     - Run muss Status 'planned' oder 'active' haben
@@ -1394,7 +1396,7 @@ class PlantingRunEngine:
         """
         Generiert eindeutige Pflanzen-IDs basierend auf Location und Entry-Praefix.
 
-        Format: {LOCATION}_{PREFIX}_{SEQ:02d}
+        Format: {LOCATION}_{PREFIX}_{SEQ:02d}, ohne Standort LOC_{PREFIX}_{SEQ:02d}
         Beispiel: HOCHBEETA_TOM_01, HOCHBEETA_TOM_02, ...
         """
         result = []
@@ -1777,11 +1779,12 @@ Andere Rollen erhalten 403, ein Run eines anderen Mandanten 404. Von zwei gleich
 
 **Grenze:** Zeitbasierte Phasenwechsel laufen im Betrieb nicht automatisch. Automatisch wechselt nur die Saison-Kopplung (REQ-047) mehrjaehrige Pflanzen in die Winterruhe und in die naechste Saison; sie kann eine Pflanze nach dem Rueckgaengigmachen erneut bewegen.
 
-### 4.3c Gleichzeitige Schreibzugriffe (v2.16, #3440)
+### 4.3c Gleichzeitige Schreibzugriffe (v2.16, #3440; v2.17, #3444)
 
 - **Felder:** Umbenennen, Notizen, Standort, Startdatum und die Zahl geplanter Pflanzen speichern nur diese Felder. Sie brauchen keine Pruefung und nehmen nichts zurueck, was eine andere Anfrage inzwischen geschrieben hat.
-- **Status und Phase:** Beide werden nur gespeichert, wenn der Run seit dem Lesen nicht geschrieben wurde. `create-plants`, `adopt-plants` und `batch-remove` haben dann schon Pflanzen geschrieben; sie wenden ihre Aenderung deshalb erneut auf den aktuellen Stand an. Laesst dessen Status sie nicht mehr zu, endet die Anfrage mit 409 `INVALID_RUN_STATE`. Ein beendeter Run wird so weder erneut beendet noch wieder geoeffnet.
-- **Start des Runs:** Status, Phase und erster Verlaufseintrag des Runs werden in einer Transaktion geschrieben. Hat eine andere Anfrage den Run inzwischen gestartet, zaehlen die erzeugten Pflanzen zu `actual_quantity`, und seine Phase bleibt.
+- **Status und Phase:** Beide werden nur gespeichert, wenn der Run seit dem Lesen nicht geschrieben wurde. `adopt-plants` und `batch-remove` haben dann schon Pflanzen geschrieben; sie wenden ihre Aenderung deshalb erneut auf den aktuellen Stand an. Laesst dessen Status sie nicht mehr zu, endet die Anfrage mit 409 `INVALID_RUN_STATE`. Ein beendeter Run wird so weder erneut beendet noch wieder geoeffnet.
+- **Start des Runs:** `create-plants` schreibt Status, Phase und Verlauf des Runs zusammen mit allen Pflanzen, ihren Verlaufseintraegen und der Belegung ihrer Slots in einer Transaktion. Schlaegt etwas fehl, ist nichts gespeichert, der Run bleibt `planned`, und die Anfrage kann wiederholt werden. Von zwei gleichzeitigen Anfragen legt nur eine Pflanzen an; die andere endet mit 409 `INVALID_RUN_STATE`. Pflegeprofile entstehen danach je Pflanze; ein Fehler dabei haelt den Start nicht auf.
+- **Pflanzen:** Bearbeiten, Umsetzen, Entfernen und die Fotogalerie speichern nur ihre eigenen Felder. Phase, Phasenstart und Zahl der Rueckschritte schreiben nur ein Phasenwechsel (auch der beim Detach), das Rueckgaengigmachen und Aenderungen am Verlauf. Beim Aendern oder Loeschen des laufenden Verlaufseintrags werden Eintrag und Pflanze in einer Transaktion geschrieben.
 - **Verlaufseintraege:** Schliessen, Wiederoeffnen und Datumskorrektur schreiben nur die geaenderten Felder, und nur wenn der Eintrag noch so offen oder geschlossen ist wie beim Lesen. Sonst endet die Anfrage mit 409. So bleibt die Kennzeichnung `undone_at` erhalten, und es entstehen keine zwei offenen Eintraege. Wird der laufende Eintrag geloescht, geschieht das zusammen mit dem Wiederoeffnen des vorherigen in einer Transaktion.
 - **Geloescht:** Wurde der Run zwischen Lesen und Schreiben geloescht, antwortet das System mit 404.
 
@@ -2260,12 +2263,14 @@ REQ-013 **bleibt Quelle des Durchlaufs** (REQ-053 §2.4). REQ-053 v1.4 ergaenzt 
 - [ ] **create-plants ueber geplante Slots:** `assign_to_slots = true` fuellt `run_planned_at`-Slots in `sequence`-Reihenfolge vor freien Slots; ueberzaehlige Reservierungen bleiben bis `completed`/`cancelled`
 - [ ] **Keine Rohkante vom Client:** `run_planned_at` wird nur ueber `POST /planting-runs` und `plan-slots` geschrieben; `slot_keys` ausserhalb von `run.location_key` → 422 (GP-NFR-058)
 <!-- /Quelle: REQ-053 -->
-- [ ] **ID-Generierung:** Pflanzen-IDs folgen dem Schema `{LOCATION}_{PREFIX}_{SEQ:02d}` ohne Kollisionen
+- [ ] **ID-Generierung:** Pflanzen-IDs folgen dem Schema `{LOCATION}_{PREFIX}_{SEQ:02d}` ohne Kollisionen; vergeben ist jede ID des Mandanten, auch die einer Pflanze ohne Slot oder ohne Standort (v2.17)
 - [ ] **Run-Level Phasenwechsel:** `/transition` aktualisiert `current_phase_key` auf dem Run und auf jeder zugehoerigen Pflanze; eine geschossene Pflanze, eine Pflanze ohne Phase dieses Namens und eine Pflanze, die schon weiter ist, bleiben stehen und stehen in `skipped`
 - [ ] **Nur vorwaerts (v2.12):** Der Phasenwechsel des Runs setzt keine Pflanze auf eine fruehere Phase zurueck; einzige Ausnahme ist der Saison-Neustart mehrjaehriger Arten
 - [ ] **Letzten Phasenwechsel rueckgaengig machen (v2.15):** Nur `lead`, nur innerhalb von 24 Stunden, nur der letzte Wechsel; Run und bewegte Pflanzen laufen in der vorherigen Phase mit deren urspruenglichem Beginn weiter; der rueckgaengig gemachte Wechsel bleibt im Verlauf gekennzeichnet
 - [ ] **Rueckgaengig ohne Datenverlust (v2.15):** Sind seit dem Wechsel Ernten, Behandlungen oder Messungen an einer bewegten Pflanze erfasst, wird mit 422 `run.undo_data_recorded` abgelehnt und nichts geaendert
 - [ ] **Gleichzeitige Schreibzugriffe (v2.16):** Umbenennen, Eintraege aendern, Pflanzen uebernehmen und Beenden erhalten eine Phase, die ein Rueckgaengigmachen inzwischen gesetzt hat; weder Run noch Pflanze hat danach zwei offene Verlaufseintraege
+- [ ] **Schreibzugriffe auf Pflanzen (v2.17):** Bearbeiten, Umsetzen, Entfernen und Datumskorrektur erhalten eine Phase, die ein Rueckgaengigmachen inzwischen gesetzt hat
+- [ ] **Start in einem Schritt (v2.17):** Ein fehlgeschlagenes `create-plants` hinterlaesst weder Pflanzen noch einen gestarteten Run; zwei gleichzeitige Anfragen erzeugen die Pflanzen einmal
 - [ ] **Phase-History:** PhaseHistory wird auf dem Run und auf jeder bewegten Pflanze geschrieben, mit demselben Zeitpunkt (Ausnahme: Wiederholung nach einem Abbruch, §4.3)
 - [ ] **Batch-Ernte:** `batch-harvest` erstellt eine `Batch`-Node (REQ-007), verknuepft ueber `run_produced`-Edge
 - [ ] **Batch-Entfernung:** `batch-remove` setzt `removed_on` auf allen aktiven Pflanzen und schliesst den Run ab

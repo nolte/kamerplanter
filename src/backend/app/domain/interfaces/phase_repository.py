@@ -96,19 +96,32 @@ class IPhaseRepository(ABC):
     def create_phase_history(self, history: PhaseHistory) -> PhaseHistory: ...
 
     @abstractmethod
-    def update_phase_history(self, key: str, history: PhaseHistory, *, before: PhaseHistory) -> PhaseHistory:
+    def update_phase_history(
+        self, key: str, history: PhaseHistory, *, before: PhaseHistory, plant_key: PlantID | None = None
+    ) -> PhaseHistory:
         """Store what ``history`` changes against ``before``, the entry as it was read.
 
         Refused with 409, and nothing written, when the entry was closed, reopened or undone since then: a run
         transition undone in between would otherwise leave two open entries (REQ-013 §4.3c). 404 when it is gone.
+
+        ``plant_key`` names the plant that stands in the phase of this entry: its ``current_phase_started_at`` follows
+        ``history.entered_at`` in the same transaction.
         """
 
     @abstractmethod
     def delete_phase_history(
-        self, key: str, *, before: PhaseHistory, reopened: tuple[PhaseHistory, PhaseHistory] | None = None
+        self,
+        key: str,
+        *,
+        before: PhaseHistory,
+        reopened: tuple[PhaseHistory, PhaseHistory] | None = None,
+        plant_key: PlantID | None = None,
     ) -> None:
         """Delete the entry and store the one that runs again in its place: both or neither.
 
         ``before`` is the entry as it was read, ``reopened`` the other one as it was read and as it is to be stored.
         Refused like :meth:`update_phase_history` when either was closed, reopened or undone since then.
+
+        ``plant_key`` names the plant that stood in the phase of the deleted entry: it goes back to the phase of the
+        reopened one, or to none, in the same transaction.
         """

@@ -154,13 +154,13 @@ def place(plants: ArangoPlantInstanceRepository, name: str, slot: str, location:
 
 
 def move(plants: ArangoPlantInstanceRepository, key: str, slot: str | None, location: str | None = None) -> None:
-    """Move a plant the way ``PUT``/``PATCH`` and the run relocation do: ``update`` keeps the old edge (#2948)."""
+    """Move a plant the way ``PUT``/``PATCH`` and the run relocation do: ``write_fields`` keeps the old edge (#2948)."""
     plant = plants.get_by_key(key)
     assert plant is not None
     plant.slot_key = slot
     if location is not None:
         plant.location_key = location
-    plants.update(key, plant)
+    plants.write_fields(key, plant, ("slot_key", "location_key"))
 
 
 def edge_targets(db, plant_key: str) -> list[str]:
@@ -557,9 +557,10 @@ class TestLegacyMoveEverOrNowReaders:
         legacy_move(db, pi, "t1", "bed2")
         runs = ArangoPlantingRunRepository(db)
 
-        assert runs.get_existing_ids_at_location("bed2") == {"ID_pi"}
-        # the edge keeps it taken at the bed it left, too
-        assert runs.get_existing_ids_at_location("bed") == {"ID_pi"}
+        # wherever it stands: an id is unique per tenant
+        assert runs.get_taken_instance_ids(["ID_", "OTHER_"], tenant_key=A) == {"ID_pi"}
+        assert runs.get_taken_instance_ids(["OTHER_"], tenant_key=A) == set()
+        assert runs.get_taken_instance_ids(["ID_"], tenant_key="somebody-else") == set()
 
     def test_the_last_watering_of_its_run_is_on_the_slot_it_stands_in(self, db, plants) -> None:
         make_slot(db, "s1")

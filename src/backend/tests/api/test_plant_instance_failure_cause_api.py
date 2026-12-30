@@ -79,7 +79,7 @@ def world():
 
     plant_repo.get_or_raise.side_effect = get_or_raise
     plant_repo.get_by_key.return_value = plant
-    plant_repo.update.side_effect = lambda _key, p: p
+    plant_repo.write_fields.side_effect = lambda _key, p, _fields: p
     phase_repo = MagicMock()
     phase_repo.get_phase_history.return_value = [
         PhaseHistory(
@@ -123,7 +123,7 @@ class TestRemove:
 
         assert resp.status_code == 422
         assert "needs a failure_cause_class" in resp.text
-        plant_repo.update.assert_not_called()
+        plant_repo.write_fields.assert_not_called()
 
     def test_an_abiotic_cause_is_stored_with_its_prefill(self, world) -> None:
         client, plant_repo = world
@@ -132,7 +132,7 @@ class TestRemove:
 
         assert resp.status_code == 200
         assert resp.json()["failure_cause_class"] == "abiotic"
-        assert plant_repo.update.call_args.args[1].failure_cause_class is FailureCauseClass.ABIOTIC
+        assert plant_repo.write_fields.call_args.args[1].failure_cause_class is FailureCauseClass.ABIOTIC
 
     def test_a_soil_borne_loss_with_a_confirmed_pathogen_round_trips(self, world) -> None:
         client, plant_repo = world
@@ -152,7 +152,7 @@ class TestRemove:
         assert {k: out[k] for k in body if k.startswith("failure_")} == {
             k: v for k, v in body.items() if k.startswith("failure_")
         }
-        assert plant_repo.update.call_args.args[1].failure_pathogen is SoilHazard.VERTICILLIUM
+        assert plant_repo.write_fields.call_args.args[1].failure_pathogen is SoilHazard.VERTICILLIUM
 
     def test_a_pathogen_outside_the_hazard_list_answers_422(self, world) -> None:
         client, plant_repo = world
@@ -168,7 +168,7 @@ class TestRemove:
         )
 
         assert resp.status_code == 422
-        plant_repo.update.assert_not_called()
+        plant_repo.write_fields.assert_not_called()
 
     def test_an_empty_body_is_a_plain_removal_without_a_class(self, world) -> None:
         client, _ = world
@@ -229,7 +229,7 @@ class TestNotTheCallersPlant:
 
         assert (foreign.status_code, unknown.status_code) == (404, 404)
         assert foreign.json()["error_code"] == unknown.json()["error_code"]
-        plant_repo.update.assert_not_called()
+        plant_repo.write_fields.assert_not_called()
 
 
 class TestAnEndedPlant:
@@ -244,10 +244,10 @@ class TestAnEndedPlant:
             "failure_pathogen_source": "lab_test",
         }
         assert client.post(f"{BASE}/plant-1/remove", json=first).status_code == 200
-        plant_repo.update.reset_mock()
+        plant_repo.write_fields.reset_mock()
 
         resp = client.post(f"{BASE}/plant-1/remove", json={})
 
         assert resp.status_code == 422
         assert resp.json()["error_code"] == "INVALID_STATUS_TRANSITION"
-        plant_repo.update.assert_not_called()
+        plant_repo.write_fields.assert_not_called()

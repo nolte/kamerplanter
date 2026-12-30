@@ -142,7 +142,7 @@ class TestPerennialCycleRestart:
         """Cycle number is incremented when executing a perennial cycle restart."""
         plant = _make_plant(current_phase_key="ph-5")
         self.plant_repo.get_by_key.return_value = plant
-        self.plant_repo.update.return_value = plant
+        self.plant_repo.write_phase.return_value = plant
 
         self.phase_repo.get_phase_by_key.side_effect = lambda k: {
             "ph-5": self.senescence,
@@ -175,7 +175,7 @@ class TestPerennialCycleRestart:
         """Cycle number stays the same during normal forward transitions."""
         plant = _make_plant(current_phase_key="ph-1")
         self.plant_repo.get_by_key.return_value = plant
-        self.plant_repo.update.return_value = plant
+        self.plant_repo.write_phase.return_value = plant
 
         self.phase_repo.get_phase_by_key.side_effect = lambda k: {
             "ph-1": self.dormancy,
@@ -267,7 +267,7 @@ class TestPhaseSequenceDrivenTransitions:
         """The core #579 fix: a forward transition between two entries succeeds."""
         plant = _make_plant(current_phase_key="e-germ")
         self.plant_repo.get_by_key.return_value = plant
-        self.plant_repo.update.side_effect = lambda _k, p: p
+        self.plant_repo.write_phase.side_effect = lambda _k, p: p
         self.phase_repo.get_phase_history.return_value = [
             PhaseHistory(
                 key="h-1",

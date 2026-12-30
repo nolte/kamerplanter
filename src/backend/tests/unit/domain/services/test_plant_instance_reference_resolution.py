@@ -176,7 +176,7 @@ def _service(
     """A service whose writes are observable and whose reads are real models."""
     plant_repo = MagicMock()
     plant_repo.create.side_effect = lambda p: p
-    plant_repo.update.side_effect = lambda key, p: p
+    plant_repo.write_fields.side_effect = lambda key, p, _fields: p
     site_repo = FakeSiteRepo(sites or {}, locations or {}, slots or {})
     substrate_service = SubstrateService(FakeSubstrateRepo(substrates or {}, batches or {}))
     species_service = SpeciesService(
@@ -445,7 +445,7 @@ def test_updating_re_points_a_substrate_and_the_new_one_is_resolved() -> None:
     with pytest.raises(NotFoundError):
         service.update_plant("p1", _plant(key="p1", substrate_key="sub-foreign"), tenant_key=TENANT)
 
-    plant_repo.update.assert_not_called()
+    plant_repo.write_fields.assert_not_called()
 
 
 def test_an_unchanged_reference_does_not_make_the_row_uneditable() -> None:
@@ -467,7 +467,7 @@ def test_an_unchanged_reference_does_not_make_the_row_uneditable() -> None:
     )
 
     assert updated.plant_name == "renamed"
-    plant_repo.update.assert_called_once()
+    plant_repo.write_fields.assert_called_once()
 
 
 def test_clearing_a_reference_is_never_refused() -> None:
@@ -479,7 +479,7 @@ def test_clearing_a_reference_is_never_refused() -> None:
     updated = service.update_plant("p1", _plant(key="p1", substrate_key=None), tenant_key=TENANT)
 
     assert updated.substrate_key is None
-    plant_repo.update.assert_called_once()
+    plant_repo.write_fields.assert_called_once()
 
 
 # ── the escapes the other guards on this service already take ───────────
@@ -563,7 +563,7 @@ def test_an_update_cannot_strip_a_species_to_the_empty_string() -> None:
     with pytest.raises(NotFoundError):
         service.update_plant("p1", _plant(key="p1", species_key=""), tenant_key=TENANT)
 
-    plant_repo.update.assert_not_called()
+    plant_repo.write_fields.assert_not_called()
 
 
 def test_clearing_an_optional_reference_to_none_is_still_never_refused() -> None:
@@ -579,7 +579,7 @@ def test_clearing_an_optional_reference_to_none_is_still_never_refused() -> None
     updated = service.update_plant("p1", _plant(key="p1", substrate_key=None), tenant_key=TENANT)
 
     assert updated.substrate_key is None
-    plant_repo.update.assert_called_once()
+    plant_repo.write_fields.assert_called_once()
 
 
 # ── Pre-merge review, finding 2: the placement chain ────────────────────
@@ -679,7 +679,7 @@ def test_changing_only_the_site_re_checks_the_location_that_did_not_change() -> 
     with pytest.raises(ValidationError):
         service.update_plant("p1", _plant(key="p1", site_key="site-b", location_key="loc-a"), tenant_key=TENANT)
 
-    plant_repo.update.assert_not_called()
+    plant_repo.write_fields.assert_not_called()
 
 
 def test_an_update_that_touches_no_placement_key_costs_no_placement_read() -> None:
@@ -697,7 +697,7 @@ def test_an_update_that_touches_no_placement_key_costs_no_placement_read() -> No
     )
 
     assert reads == []
-    plant_repo.update.assert_called_once()
+    plant_repo.write_fields.assert_called_once()
 
 
 # ── Pre-merge review, finding 5: the dispatch cannot drift ──────────────

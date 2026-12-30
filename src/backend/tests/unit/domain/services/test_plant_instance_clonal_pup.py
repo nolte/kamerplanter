@@ -144,7 +144,7 @@ class TestClonalPupSpawn:
         cycle-restart history is written for it (only the pup's initial history)."""
         self._handle()
 
-        self.plant_repo.update.assert_not_called()
+        self.plant_repo.write_fields.assert_not_called()
         # the only phase history created belongs to the pup, not the mother.
         self.phase_repo.create_phase_history.assert_called_once()
         history = self.phase_repo.create_phase_history.call_args[0][0]

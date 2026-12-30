@@ -1172,6 +1172,9 @@ _RUN_SERVICE_VERIFIES = (
 
 #: ``{"module:function": the mechanism that verifies the write}``.
 _LISTED_RAW_WRITES: dict[str, str] = {
+    "data_access/arango/lifecycle_repository.py:ArangoLifecycleRepository._write_plant_phase": (
+        "writes current_phase_key / current_phase_started_at of a stored plant and no reference"
+    ),
     "data_access/arango/planting_reservation_repository.py:ArangoPlantingReservationRepository.create_mixed_runs": (
         _RUN_SERVICE_VERIFIES
     ),
@@ -1220,6 +1223,8 @@ class TestGuardC:
             f"{reservation}._insert_plants": True,  # #3274
             f"{reservation}.create_mixed_runs": False,
             f"{reservation}.quick_plant": False,
+            "data_access/arango/lifecycle_repository.py:ArangoLifecycleRepository._write_plant_phase": False,
+            "data_access/arango/planting_run_repository.py:ArangoPlantingRunRepository.start_with_plants": True,
             "data_access/arango/planting_run_repository.py:ArangoPlantingRunRepository.update_entry": True,
             "data_access/arango/watering_log_repository.py:ArangoWateringLogRepository.update_fields": False,
             "data_access/arango/watering_repository.py:ArangoWateringRepository.create": True,

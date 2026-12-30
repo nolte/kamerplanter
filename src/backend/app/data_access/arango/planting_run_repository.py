@@ -7,7 +7,7 @@ from arango.database import StandardDatabase
 from arango.exceptions import DocumentUpdateError
 
 from app.common.exceptions import NotFoundError, WriteConflictError
-from app.common.types import LocationKey, PlantID, PlantingRunEntryKey, PlantingRunKey
+from app.common.types import PlantID, PlantingRunEntryKey, PlantingRunKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.conflicts import is_document_not_found
@@ -15,10 +15,11 @@ from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.nutrient_plan_repository import readable_plan_or_null
 from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.species_phases import phase_name_of
-from app.data_access.arango.transactions import stream_transaction
+from app.data_access.arango.tenant_ownership import verify_entities_ownership
+from app.data_access.arango.transactions import StreamTransaction, stream_transaction
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.models.phase import PhaseHistory
-from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
+from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry
 
 #: A run's stored plan, read under the run's own tenant (own or global) - the system-context schedule reads carry no
 #: caller tenant, and a run written before #950/#2107 may name another tenant's private plan (#3293).
@@ -27,6 +28,11 @@ _RUN_READABLE_STORED_PLAN = readable_plan_or_null(doc_var="stored_plan", tenant_
 _POSITION = ("current_phase_key", "current_phase_started_at")
 #: Fields another request may have moved on since the run was read; written only with a look at its revision.
 _CHECKED_FIELDS = frozenset({"status", *_POSITION})
+
+
+def _insert_all(txn: StreamTransaction, collection: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Insert the rows in one call, whatever their number; what the server stored them as, in the same order."""
+    return cast(list[dict[str, Any]], txn.collection(collection).insert_many(rows)) if rows else []
 
 
 class _PlantingRunEntryRepository(BaseArangoRepository[PlantingRunEntry]):
@@ -193,17 +199,10 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         closed: Sequence[PhaseHistory] = (),
         opened: PhaseHistory | None = None,
     ) -> None:
-        stored = self._to_doc(run, exclude_none=False)
         now = self._now()
         written = [col.PLANTING_RUNS, col.PHASE_HISTORIES, col.PHASE_HISTORY_EDGE]
         with stream_transaction(self._db, write=written, entity=col.PLANTING_RUNS) as txn:
-            row = {"_key": key, "_rev": revision, **{name: stored[name] for name in fields}, "updated_at": now}
-            try:
-                txn.collection(col.PLANTING_RUNS).update(row, check_rev=True)
-            except DocumentUpdateError as error:
-                if is_document_not_found(error):
-                    raise NotFoundError("PlantingRun", key) from error
-                raise
+            self._write_run_at_revision(txn, key, run, fields, revision=revision)
             histories = txn.collection(col.PHASE_HISTORIES)
             for entry in closed:
                 ended = self._to_doc(entry, exclude_none=False)
@@ -220,6 +219,85 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
                 txn.collection(col.PHASE_HISTORY_EDGE).insert(
                     {"_from": f"{col.PLANT_INSTANCES}/{key}", "_to": begun["_id"], "created_at": now}
                 )
+
+    def _write_run_at_revision(
+        self, txn: StreamTransaction, key: PlantingRunKey, run: PlantingRun, fields: Collection[str], *, revision: str
+    ) -> None:
+        stored = self._to_doc(run, exclude_none=False)
+        row = {"_key": key, "_rev": revision, **{name: stored[name] for name in fields}, "updated_at": self._now()}
+        try:
+            txn.collection(col.PLANTING_RUNS).update(row, check_rev=True)
+        except DocumentUpdateError as error:
+            if is_document_not_found(error):
+                raise NotFoundError("PlantingRun", key) from error
+            raise
+
+    def start_with_plants(
+        self,
+        key: PlantingRunKey,
+        run: PlantingRun,
+        fields: Collection[str],
+        *,
+        revision: str,
+        plants: Sequence[PlantDraft],
+        opened: PhaseHistory | None = None,
+    ) -> list[PlantID]:
+        # The insert below passes ``PlantInstanceRepository.create`` by, and with it the reference check it runs (#948).
+        cultivars = [draft.plant.cultivar_key for draft in plants if draft.plant.cultivar_key]
+        verify_entities_ownership(self._db, col.CULTIVARS, cultivars, run.tenant_key, entity_name="Cultivar")
+        now = self._now()
+        written = [
+            col.PLANTING_RUNS,
+            col.PLANT_INSTANCES,
+            col.RUN_CONTAINS,
+            col.PLACED_IN,
+            col.SLOTS,
+            col.PHASE_HISTORIES,
+            col.PHASE_HISTORY_EDGE,
+        ]
+        with stream_transaction(self._db, write=written, entity=col.PLANTING_RUNS) as txn:
+            # The claim: of two requests that start the run only one gets past it.
+            self._write_run_at_revision(txn, key, run, fields, revision=revision)
+            rows = [self._insert_payload(draft.plant) for draft in plants]
+            stored_plants = cast(list[dict[str, Any]], txn.collection(col.PLANT_INSTANCES).insert_many(rows))
+            keys = [str(row["_key"]) for row in stored_plants]
+            ids = [f"{col.PLANT_INSTANCES}/{plant_key}" for plant_key in keys]
+            run_id = f"{col.PLANTING_RUNS}/{key}"
+            _insert_all(
+                txn, col.RUN_CONTAINS, [{"_from": run_id, "_to": plant_id, "created_at": now} for plant_id in ids]
+            )
+            placed = [(plant_id, draft.plant.slot_key) for plant_id, draft in zip(ids, plants, strict=True)]
+            _insert_all(
+                txn,
+                col.PLACED_IN,
+                [
+                    {"_from": plant_id, "_to": f"{col.SLOTS}/{slot_key}", "created_at": now}
+                    for plant_id, slot_key in placed
+                    if slot_key
+                ],
+            )
+            txn.aql.execute(
+                "FOR slot IN @@slots FILTER slot._key IN @keys "
+                "UPDATE slot WITH {currently_occupied: true, updated_at: @now} IN @@slots",
+                bind_vars={"@slots": col.SLOTS, "keys": sorted({slot for _, slot in placed if slot}), "now": now},
+            )
+            begun = [
+                (plant_key, draft.history.model_copy(update={"plant_instance_key": plant_key}))
+                for plant_key, draft in zip(keys, plants, strict=True)
+                if draft.history is not None
+            ]
+            if opened is not None:
+                begun.append((key, opened))
+            stored = _insert_all(txn, col.PHASE_HISTORIES, [self._insert_payload(entry) for _, entry in begun])
+            _insert_all(
+                txn,
+                col.PHASE_HISTORY_EDGE,
+                [
+                    {"_from": f"{col.PLANT_INSTANCES}/{owner}", "_to": entry["_id"], "created_at": now}
+                    for (owner, _), entry in zip(begun, stored, strict=True)
+                ],
+            )
+        return keys
 
     def delete(self, key: PlantingRunKey) -> bool:
         run_id = f"{col.PLANTING_RUNS}/{key}"
@@ -319,10 +397,24 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         to_id = f"{col.SUBSTRATE_BATCHES}/{batch_key}"
         self.create_edge(col.RUN_USES_SUBSTRATE, from_id, to_id)
 
-    def link_run_to_plant(self, run_key: PlantingRunKey, plant_key: PlantID) -> None:
-        from_id = f"{col.PLANTING_RUNS}/{run_key}"
-        to_id = f"{col.PLANT_INSTANCES}/{plant_key}"
-        self.create_edge(col.RUN_CONTAINS, from_id, to_id)
+    def link_run_to_plant(self, run_key: PlantingRunKey, plant_key: PlantID) -> bool:
+        """Attach the plant. One edge per pair: a plant that comes back to a run it left is attached again."""
+        cursor = self._db.aql.execute(
+            """
+            UPSERT {_from: @run, _to: @plant}
+              INSERT {_from: @run, _to: @plant, created_at: @now}
+              UPDATE {detached_at: null, detach_reason: null, updated_at: @now}
+              IN @@edges OPTIONS {keepNull: false}
+              RETURN OLD == null
+            """,
+            bind_vars={
+                "@edges": col.RUN_CONTAINS,
+                "run": f"{col.PLANTING_RUNS}/{run_key}",
+                "plant": f"{col.PLANT_INSTANCES}/{plant_key}",
+                "now": self._now(),
+            },
+        )
+        return bool(next(cast(Cursor, cursor)))
 
     def link_run_to_entry(self, run_key: PlantingRunKey, entry_key: PlantingRunEntryKey) -> None:
         from_id = f"{col.PLANTING_RUNS}/{run_key}"
@@ -360,7 +452,7 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         now = datetime.now(UTC).isoformat()
         query = f"""
         FOR e IN {col.RUN_CONTAINS}
-          FILTER e._from == @from_id AND e._to == @to_id
+          FILTER e._from == @from_id AND e._to == @to_id AND e.detached_at == null
           UPDATE e WITH {{detached_at: @now, detach_reason: @reason}} IN {col.RUN_CONTAINS}
         """
         self._db.aql.execute(
@@ -373,52 +465,27 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
             },
         )
 
-    def get_existing_ids_at_location(self, location_key: LocationKey) -> set[str]:
-        """The ``instance_id``s taken at a location: every plant that ever stood in one of its slots.
-
-        Both paths count: a ``placed_in`` edge (a plant that stood there and moved on), and a plant's own
-        ``slot_key`` (a plant moved here before #2948 has no edge to its slot). Missing one would let
-        ``generate_plant_ids`` reissue an id the unique index then refuses (#2774).
-        """
+    def get_taken_instance_ids(self, prefixes: Collection[str], *, tenant_key: str) -> set[str]:
+        self._require_tenant_key(tenant_key, "get_taken_instance_ids")
         query = """
-        LET slots = (
-          FOR slot IN 1..1 OUTBOUND @loc_id GRAPH 'kamerplanter_graph'
-            OPTIONS {edgeCollections: [@slot_edge]}
-            RETURN slot
-        )
-        LET by_edge = (
-          FOR slot IN slots
-            FOR plant IN 1..1 INBOUND slot GRAPH 'kamerplanter_graph'
-              OPTIONS {edgeCollections: [@plant_edge]}
-              RETURN plant.instance_id
-        )
-        LET by_slot_key = (
-          FOR plant IN @@plants
-            FILTER plant.slot_key IN slots[*]._key
-            RETURN plant.instance_id
-        )
-        FOR instance_id IN UNION_DISTINCT(by_edge, by_slot_key)
-          RETURN instance_id
+        FOR plant IN @@plants
+          FILTER plant.tenant_key == @tenant_key
+          FILTER LENGTH(FOR prefix IN @prefixes FILTER STARTS_WITH(plant.instance_id, prefix) RETURN 1) > 0
+          RETURN plant.instance_id
         """
-        bind_vars = {
-            "@plants": col.PLANT_INSTANCES,
-            "loc_id": f"{col.LOCATIONS}/{location_key}",
-            "slot_edge": col.HAS_SLOT,
-            "plant_edge": col.PLACED_IN,
-        }
-        cursor = self._db.aql.execute(query, bind_vars=bind_vars)
-        return {doc for doc in cursor if doc}
+        bind_vars = {"@plants": col.PLANT_INSTANCES, "tenant_key": tenant_key, "prefixes": sorted(set(prefixes))}
+        return set(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)))
 
-    def get_runs_for_plant(self, plant_key: PlantID) -> list[PlantingRun]:
+    def get_runs_for_plant(self, plant_key: PlantID, *, include_detached: bool) -> list[PlantingRun]:
         query = f"""
         FOR e IN {col.RUN_CONTAINS}
-          FILTER e._to == @plant_id
+          FILTER e._to == @plant_id AND (@include_detached OR e.detached_at == null)
           LET run = DOCUMENT(e._from)
           FILTER run != null
           SORT DATE_TIMESTAMP(run.started_at) DESC
           RETURN run
         """
-        bind_vars = {"plant_id": f"{col.PLANT_INSTANCES}/{plant_key}"}
+        bind_vars = {"plant_id": f"{col.PLANT_INSTANCES}/{plant_key}", "include_detached": include_detached}
         cursor = self._db.aql.execute(query, bind_vars=bind_vars)
         return [PlantingRun(**self._from_doc(doc)) for doc in cursor]
 

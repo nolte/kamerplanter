@@ -57,7 +57,7 @@ from app.domain.models.hardiness_zone import HardinessZone
 from app.domain.models.invitation import Invitation
 from app.domain.models.location_assignment import LocationAssignment
 from app.domain.models.membership import Membership
-from app.domain.models.plant_instance import PlantInstance
+from app.domain.models.plant_instance import EDITABLE_FIELDS, PlantInstance
 from app.domain.models.site import Location
 from app.domain.models.species import Species
 from app.domain.models.tenant import Tenant
@@ -300,7 +300,7 @@ def _plant(**overrides) -> PlantInstance:
 
 
 class TestPlantInstanceUpdateIsOnTheBasePath:
-    """``ArangoPlantInstanceRepository.update`` hand-rolled its own write.
+    """``ArangoPlantInstanceRepository.update`` hand-rolled its own write; since #3444 it is ``write_fields``.
 
     PlantInstance is one of the two most central entities in the system, and its
     update bypassed the #982 guard completely.
@@ -314,7 +314,7 @@ class TestPlantInstanceUpdateIsOnTheBasePath:
         plant.substrate_type_override = "gravel"  # type: ignore[assignment]  # the #967 shape
 
         with pytest.raises(ValidationError) as excinfo:
-            repo.update("p1", plant)
+            repo.write_fields("p1", plant, EDITABLE_FIELDS)
 
         assert excinfo.value.status_code == 422
         assert [detail["field"] for detail in excinfo.value.details] == ["substrate_type_override"]
@@ -328,7 +328,7 @@ class TestPlantInstanceUpdateIsOnTheBasePath:
         plant.reversion_count = -1  # ``ge=0``
 
         with pytest.raises(ValidationError):
-            repo.update("p1", plant)
+            repo.write_fields("p1", plant, EDITABLE_FIELDS)
 
         coll.update.assert_not_called()
 
@@ -343,7 +343,7 @@ class TestPlantInstanceUpdateIsOnTheBasePath:
         coll = mock_db.collection.return_value
         coll.update.return_value = {"new": _doc_of(_plant(), "p1")}
 
-        repo.update("p1", _plant(slot_key=None, location_key=None))
+        repo.write_fields("p1", _plant(slot_key=None, location_key=None), EDITABLE_FIELDS)
 
         payload = coll.update.call_args.args[0]
         assert payload["slot_key"] is None
@@ -362,7 +362,7 @@ class TestPlantInstanceUpdateIsOnTheBasePath:
         coll = mock_db.collection.return_value
         coll.update.return_value = {"new": _doc_of(_plant(), "p1")}
 
-        repo.update("p1", _plant())
+        repo.write_fields("p1", _plant(), EDITABLE_FIELDS)
 
         payload = coll.update.call_args.args[0]
         assert "created_at" not in payload
@@ -373,7 +373,7 @@ class TestPlantInstanceUpdateIsOnTheBasePath:
         coll = mock_db.collection.return_value
         coll.update.return_value = {"new": _doc_of(_plant(plant_name="Renamed"), "p1")}
 
-        result = repo.update("p1", _plant(plant_name="Renamed"))
+        result = repo.write_fields("p1", _plant(plant_name="Renamed"), EDITABLE_FIELDS)
 
         assert isinstance(result, PlantInstance)
         assert result.plant_name == "Renamed"
