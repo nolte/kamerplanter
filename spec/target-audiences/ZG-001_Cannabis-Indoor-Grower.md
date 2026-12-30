@@ -157,7 +157,7 @@ wenn das Ergebnis in der App erlebbar ist, nicht schon, wenn die Funktion existi
 | REQ-007 | Kritisch | Trichom-Mikroskopie, Harvest-Window, Dark Period |
 | REQ-008 | Hoch | Jar-Curing, Burping-Schedule, Feuchtigkeits-Tracking |
 | REQ-010 | Hoch | Hermaphrodismus-Protokoll, Wirkstoff-Rotation, Karenz-Gate |
-| REQ-013 | Kritisch | PlantingRun (Clone-Run, Seed-to-Shelf), Batch-Operationen |
+| REQ-013 | Mittel | PlantingRun als Klammer fuer den Vergleich von Durchgaengen (K4), Clone-Run; Batch-Operationen sind bei hoechstens 3 Pflanzen kaum relevant |
 | REQ-014 | Hoch | Tankmanagement (Stammloesung, Rezirkulationssystem) |
 | REQ-017 | Hoch | Genetische Linie, Klonlinien, Seed-Cross |
 | REQ-018 | Hoch | VPD-Regelkreis, Phase-Profile, Aktor-Steuerung |
