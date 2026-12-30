@@ -149,7 +149,7 @@ Welche Erinnerungen du bekommst, hängt von der aktuellen Phase der Pflanze ab. 
 | Winterruhe, Ruhephase, Erhaltungsphase, Umtopf-Erholung (`winter_rest`, `rest_phase`, `maintenance`, `repotting_recovery`) | Alles außer Düngen. |
 | Alle anderen Phasen, auch Seneszenz, Abhärtung und Eingewöhnung | Alles. |
 
-- **Wechselt die Pflanze in eine solche Phase**, schließt Kamerplanter ihre offenen, jetzt unpassenden Pflegeaufgaben bei der nächsten täglichen Planung als **Übersprungen**. Als Gießen oder Düngen zählt das nicht. Aufgaben in Bearbeitung, wiederkehrende Aufgaben und solche, die du selbst wieder geöffnet hast, bleiben offen.
+- **Wechselt die Pflanze in eine solche Phase**, schließt Kamerplanter ihre offenen, automatisch erstellten und jetzt unpassenden Pflegeaufgaben bei der nächsten täglichen Planung als **Übersprungen**. Als Gießen oder Düngen zählt das nicht. Selbst angelegte Aufgaben, Aufgaben in Bearbeitung, wiederkehrende Aufgaben und solche, die du selbst wieder geöffnet hast, bleiben offen.
 - **Verlässt sie die Phase**, erscheinen fällige Erinnerungen wieder. Die Aufgaben dazu legt die nächste tägliche Planung an.
 
 !!! warning "Dormanz im Topf: bitte selbst nach dem Substrat sehen"

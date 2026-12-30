@@ -50,7 +50,7 @@ from app.domain.models.overwintering_profile_template import OverwinteringProfil
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.species import Cultivar, Species, WateringGuide
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_common_name
-from app.domain.models.task import Task
+from app.domain.models.task import CARE_AUTOMATION_SOURCE, Task
 from app.domain.models.watering_log import WateringLog, WateringLogFertilizer
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import SiteAnchorSource, find_owned_location
@@ -232,6 +232,8 @@ def build_care_reminder_task(
         instruction=(instruction if instruction is not None else care_reminder_instruction(reminder_type, plant_label)),
         category=TaskCategory.CARE_REMINDER,
         reminder_type=reminder_type,
+        # What tells this task from one a user created; only such a task is closed when the phase silences it (#3446).
+        source=CARE_AUTOMATION_SOURCE,
         entity_key=plant_key,
         entity_type="plant_instance",
         tenant_key=tenant_key,
@@ -932,10 +934,12 @@ class CareReminderService:
         Two watering outcomes are not a retiming (operator decision 2026-11-27, #1061):
 
         * **The cadence is gone** — the dormancy regime ``dormancy_watering="none"``
-          makes the engine answer no watering interval, or the plant's phase silences
-          watering (#3446). The open ``PENDING`` task is closed as ``SKIPPED`` and its notification is marked done
+          makes the engine answer no watering interval. The open ``PENDING`` task is
+          closed as ``SKIPPED`` and its notification is marked done
           (:meth:`_close_care_task_without_care`). Left standing, it kept its
           pre-dormancy date and its note kept escalating as overdue all winter.
+          A phase that silences watering (#3446) closes it as well, but only a task
+          the care automation created; any other is retimed.
         * **The cadence is back and no task is open** — leaving that regime. The
           task closed on the way in is not revived; the next occurrence is created
           through the opted-in producer path (:meth:`_materialise_next_watering_task`)
@@ -947,7 +951,8 @@ class CareReminderService:
         Returns:
             The retimed, closed or created task, or ``None`` when nothing was written.
         """
-        if self._task_repo is None or self._owned_plant(plant_key, tenant_key) is None:
+        plant = self._owned_plant(plant_key, tenant_key)
+        if self._task_repo is None or plant is None:
             return None
         profile = self._repo.get_profile_by_plant_key(plant_key)
         if profile is None:
@@ -958,7 +963,10 @@ class CareReminderService:
             tenant_key,
             include_completed_today=False,
         )
-        if reminder_type == ReminderType.WATERING and self._watering_interval_now(profile) is None:
+        if reminder_type == ReminderType.WATERING and (
+            self._watering_interval_now(profile) is None
+            or (task is not None and task.is_from_care_automation and self._phase_silences_watering(plant))
+        ):
             if task is None or task.status != TaskStatus.PENDING:
                 return None
             return self._close_care_task_without_care(task)
@@ -978,8 +986,8 @@ class CareReminderService:
 
         The #1061 rule for every silenced type: a task whose reminder no longer applies ends as ``SKIPPED`` with its
         notification, instead of escalating as overdue through the whole rest phase. When the plant leaves the phase
-        the daily run creates the next occurrence. Left open: a task in progress, and one the user reopened — closing
-        that again every day would overrule the user.
+        the daily run creates the next occurrence. Left open: a task the care automation did not create, one in
+        progress, and one the user reopened — closing that again every day would overrule the user.
 
         ``tenant_key`` must own the plant (#2107); otherwise nothing is written.
         """
@@ -991,21 +999,20 @@ class CareReminderService:
             task = self._task_repo.find_open_care_task(
                 plant_key, reminder_type, tenant_key, include_completed_today=False
             )
-            if task is None or task.status != TaskStatus.PENDING or task.reopened_at is not None:
+            if task is None or not task.is_from_care_automation:
+                continue
+            if task.status != TaskStatus.PENDING or task.reopened_at is not None:
                 continue
             skipped = self._close_care_task_without_care(task)
             if skipped is not None:
                 closed.append(skipped)
         return closed
 
-    def _watering_interval_now(self, profile: CareProfile) -> int | None:
-        """The watering interval that applies to *profile* now; ``None`` means no watering cadence.
+    def _phase_silences_watering(self, plant: PlantInstance) -> bool:
+        return ReminderType.WATERING in silenced_reminder_types(self.current_phase_name(plant))
 
-        None, too, while the plant's phase silences watering: the phase wins over the ``dormancy_watering`` regime.
-        """
-        plant = self._plant_repo.get_by_key(profile.plant_key) if self._plant_repo else None
-        if plant is not None and ReminderType.WATERING in silenced_reminder_types(self.current_phase_name(plant)):
-            return None
+    def _watering_interval_now(self, profile: CareProfile) -> int | None:
+        """The watering interval the engine answers for *profile* now; ``None`` means no watering cadence."""
         return self._engine._get_interval_days(
             profile,
             ReminderType.WATERING,

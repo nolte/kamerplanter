@@ -19,7 +19,7 @@ from unittest.mock import MagicMock
 import pytest
 from freezegun import freeze_time
 
-from app.common.enums import ReminderType, TaskCategory, TaskStatus, WinterWatering
+from app.common.enums import ReminderType, TaskCategory, TaskOrigin, TaskStatus, WinterWatering
 from app.domain.engines.care_reminder_engine import CareReminderEngine
 from app.domain.models.care_reminder import CareProfile
 from app.domain.models.notification import Notification, NotificationStatus
@@ -53,6 +53,8 @@ EXPECTED = {
 
 
 def _open_task(reminder_type: ReminderType, *, status: TaskStatus = TaskStatus.PENDING, **extra: Any) -> Task:
+    """An open task as the care automation creates it, unless ``extra`` says otherwise."""
+    extra.setdefault("source", "care_automation")
     return Task(
         _key=f"task-{reminder_type.value}",
         name=f"Dahlia — {reminder_type.value}",
@@ -362,3 +364,76 @@ def test_the_daily_run_reads_each_plant_and_phase_once(monkeypatch: pytest.Monke
     assert world.plant_repo.get_by_key.call_count == 1
     # Once for the watering interval, once for the name.
     assert world.sequence_repo.get_definition_by_key.call_count == 2
+
+
+# ── whose task it is ────────────────────────────────────────────────────────
+
+_NOT_GENERATED = [
+    pytest.param({"source": ""}, id="by a user, or before the marker existed"),
+    pytest.param({"origin": TaskOrigin.PIPELINE}, id="by a service account that names the same source"),
+]
+
+
+def test_a_generated_task_is_marked_and_closed_later(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The marker the closing asks for is the one the real producers write."""
+    world = _World("vegetative")
+    world.run_daily(monkeypatch)
+    assert world.open_types() == EVERYTHING
+
+    world.phase = "dormancy"
+    world.run_daily(monkeypatch)
+
+    assert world.open_types() == {P}
+
+
+@pytest.mark.parametrize("made", _NOT_GENERATED)
+def test_a_task_the_automation_did_not_create_stays_open(made: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    repotting = ReminderType.REPOTTING
+    world = _World("dormancy", tasks=[_open_task(W, **made), _open_task(repotting, **made)])
+
+    world.run_daily(monkeypatch)
+
+    assert [t.status for t in world.stored(W)] == [TaskStatus.PENDING]
+    assert [t.status for t in world.stored(repotting)] == [TaskStatus.PENDING]
+
+
+@pytest.mark.parametrize("made", _NOT_GENERATED)
+def test_the_season_switch_retimes_a_watering_task_the_automation_did_not_create(made: dict[str, Any]) -> None:
+    """The phase alone does not close it; it follows the cadence as before."""
+    world = _World(
+        "dormancy",
+        tasks=[_open_task(W, **made)],
+        dormancy_care_mode=True,
+        dormancy_watering=WinterWatering.MINIMAL.value,
+    )
+    before = world.stored(W)[0].due_date
+
+    world.service.redetermine_open_care_task(PLANT, W, tenant_key=TENANT)
+
+    task = world.stored(W)[0]
+    assert task.status == TaskStatus.PENDING
+    assert task.due_date != before
+
+
+def test_the_season_switch_to_no_watering_closes_the_task_whoever_created_it() -> None:
+    """#1061 — ``dormancy_watering="none"`` leaves no cadence at all; this rule never asked for the creator."""
+    world = _World(
+        "dormancy",
+        tasks=[_open_task(W, source="")],
+        dormancy_care_mode=True,
+        dormancy_watering=WinterWatering.NONE.value,
+    )
+
+    world.service.redetermine_open_care_task(PLANT, W, tenant_key=TENANT)
+
+    assert [t.status for t in world.stored(W)] == [TaskStatus.SKIPPED]
+
+
+@pytest.mark.parametrize("source", ["", "care_automation"])
+def test_an_open_task_satisfies_the_reminder_whoever_created_it(source: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    world = _World("vegetative", tasks=[_open_task(W, source=source), _open_task(F, source=source)])
+
+    world.run_daily(monkeypatch)
+
+    assert len(world.stored(W)) == 1
+    assert len(world.stored(F)) == 1

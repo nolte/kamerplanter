@@ -149,7 +149,7 @@ Which reminders you get depends on the plant's current phase. This applies to th
 | Winter rest, rest phase, maintenance, repotting recovery (`winter_rest`, `rest_phase`, `maintenance`, `repotting_recovery`) | Everything except fertilizing. |
 | All other phases, including senescence, hardening-off and acclimatization | Everything. |
 
-- **When the plant enters such a phase**, Kamerplanter closes its open care tasks that no longer fit as **Skipped** with the next daily planning run. This does not count as watering or fertilizing. Tasks in progress, recurring tasks and tasks you reopened yourself stay open.
+- **When the plant enters such a phase**, Kamerplanter closes its open, automatically created care tasks that no longer fit as **Skipped** with the next daily planning run. This does not count as watering or fertilizing. Tasks you created yourself, tasks in progress, recurring tasks and tasks you reopened yourself stay open.
 - **When it leaves the phase**, due reminders appear again. The next daily planning run creates the tasks for them.
 
 !!! warning "Dormant in a pot: please check the substrate yourself"
