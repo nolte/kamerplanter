@@ -171,6 +171,56 @@ class TestDeliveryChannelValidator:
         assert result["valid"] is True
         assert result["channel_results"][0]["ec_budget"] is None
 
+    def _tap_water_channel(self) -> tuple[list[DeliveryChannel], dict[str, Fertilizer]]:
+        """Target 1.8 written for tap water of 0.4 plus 1.4 from the dose."""
+        channel = DeliveryChannel(
+            channel_id="ch1",
+            application_method=ApplicationMethod.DRENCH,
+            target_ec_ms=1.8,
+            fertilizer_dosages=[FertilizerDosage(fertilizer_key="f1", ml_per_liter=5.0)],
+        )
+        return [channel], {"f1": _make_fert(key="f1", ec=0.28)}
+
+    def test_the_water_of_the_plan_counts_towards_the_target(self):
+        """REQ-004-A 5.6 (#3450): the target includes the base water."""
+        channels, ferts = self._tap_water_channel()
+
+        (result,) = self.validator.validate_channels(channels, ferts, base_water_ec=0.4)["channel_results"]
+
+        assert result["issues"] == []
+        assert result["ec_budget"] == {
+            "target": 1.8,
+            "base_water": 0.4,
+            "calculated": 1.8,
+            "delta": 0.0,
+            "tolerance": 0.18,
+        }
+
+    def test_a_plan_that_states_no_water_is_told_which_water_was_assumed(self):
+        """A user's own plan may target tap water without saying so; the check cannot know, so it says what it did."""
+        channels, ferts = self._tap_water_channel()
+
+        (result,) = self.validator.validate_channels(channels, ferts, base_water_ec=0.0)["channel_results"]
+
+        assert result["ec_budget"]["base_water"] == 0.0
+        assert result["issues"] == [
+            "EC mismatch: target 1.8 mS, calculated 1.40 mS "
+            "(water 0.00 + fertilizer 1.40, delta 0.40, tolerance 0.18). "
+            "This phase states no base water: if the target includes tap water, "
+            "enter its EC in the phase entry."
+        ]
+
+    def test_an_ec_that_is_too_high_does_not_ask_for_water(self):
+        """More water would only widen the gap."""
+        channels, ferts = self._tap_water_channel()
+        channels[0].target_ec_ms = 0.8
+
+        (result,) = self.validator.validate_channels(channels, ferts, base_water_ec=0.0)["channel_results"]
+
+        assert result["issues"] == [
+            "EC mismatch: target 0.8 mS, calculated 1.40 mS (water 0.00 + fertilizer 1.40, delta 0.60, tolerance 0.10)"
+        ]
+
     def test_multiple_channels_mixed_validity(self):
         ferts = {
             "f1": _make_fert(key="f1", ec=0.5, tank_safe=True),

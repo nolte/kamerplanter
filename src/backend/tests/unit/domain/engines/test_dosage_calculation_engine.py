@@ -471,6 +471,29 @@ class TestFlushPhase:
         assert result.scaling_factor == 1.0
 
 
+class TestPlanWithoutTarget:
+    """A plan whose manufacturer publishes no EC carries no target: its dose applies as written (#3450)."""
+
+    def test_the_dose_is_unscaled_and_the_warning_names_the_reason(self):
+        entry = _make_phase_entry()
+        entry.target_ec_ms = None
+        entry.delivery_channels[0].target_ec_ms = None
+
+        result = DosageCalculationEngine().calculate(
+            DosageCalculationInput(
+                phase_entry=entry,
+                volume_liters=10.0,
+                tap_water=TAP_WATER,
+                fertilizer_lookup=_make_fert_lookup(),
+            ),
+        )
+
+        planned = {d.fertilizer_key: d.ml_per_liter for d in entry.delivery_channels[0].fertilizer_dosages}
+        assert {d.fertilizer_key: d.ml_per_liter for d in result.dosages} == planned
+        assert result.scaling_factor == 1.0
+        assert result.warnings == ["No target EC in this plan phase — returning the plan's dosages unscaled."]
+
+
 class TestMixingInstructions:
     """Mixing instructions are generated and properly ordered."""
 

@@ -154,13 +154,19 @@ class DosageCalculationEngine:
         )
 
         if target_ec <= 0:
+            stated = (entry.reference_ec_ms, entry.target_ec_ms, getattr(channel, "target_ec_ms", None))
+            if all(target is None for target in stated):
+                # The manufacturer publishes no EC, so there is nothing to scale to (REQ-004-A 5.6).
+                warning = "No target EC in this plan phase — returning the plan's dosages unscaled."
+            else:
+                warning = "Target EC is 0 — returning reference dosages (flush/germination phase)."
             result = self._build_reference_result(
                 entry,
                 channel_id,
                 target_ec,
                 inp.volume_liters,
                 inp.fertilizer_lookup,
-                warnings=["Target EC is 0 — returning reference dosages (flush/germination phase)."],
+                warnings=[warning],
             )
             result.reference_ec_ms = ref_ec
             result.substrate_correction_applied = substrate_corrected
