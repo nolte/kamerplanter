@@ -14,7 +14,7 @@ Version: 2.17 (Schreibzugriffe auf Pflanzen, Start des Runs in einem Schritt, #3
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
-| 2.17 | 2026-12-30 | **#3444 (Review zu #3440):** §4.3c gilt jetzt auch fuer Pflanzen: Ein Schreibzugriff speichert nur, was er selbst aendert; Phasenfelder schreiben nur Phasenwechsel, Aenderungen am Verlauf und das Rueckgaengigmachen. `create-plants` legt Pflanzen und Start des Runs in einer Transaktion an und beruecksichtigt alle im Mandanten vergebenen Pflanzen-IDs. Eine abgetrennte Pflanze kann ein anderer Run uebernehmen, auch wenn ihr frueherer Run noch laeuft. Keine Migration. |
+| 2.17 | 2026-12-30 | **#3444 (Review zu #3440):** §4.3c gilt jetzt auch fuer Pflanzen: Ein Schreibzugriff speichert nur, was er selbst aendert; Phasenfelder schreiben nur Phasenwechsel, Aenderungen am Verlauf und das Rueckgaengigmachen. `create-plants` legt Pflanzen und Start des Runs in einer Transaktion an und beruecksichtigt alle im Mandanten vergebenen Pflanzen-IDs. Eine abgetrennte Pflanze kann ein anderer Run uebernehmen, auch wenn ihr frueherer Run noch laeuft; kehrt sie in ihn zurueck, zaehlt sie nicht erneut zu `actual_quantity`. Kalender und Pflanzungen eines Beets nennen nur den Run, in dem die Pflanze jetzt ist. Keine Migration. |
 | 2.16 | 2026-12-30 | **#3440 (Review zu #3420):** Neuer §4.3c: Ein Schreibzugriff auf einen Run speichert nur, was er selbst aendert, und nimmt weder eine Phase noch einen Status zurueck, den eine andere Anfrage inzwischen geschrieben hat. Ein Verlaufseintrag wird nur geaendert, wenn er noch so offen oder geschlossen ist wie gelesen. Der Start eines Runs und sein erster Verlaufseintrag entstehen gemeinsam. Keine Migration. |
 | 2.15 | 2026-12-29 | **#3420 (Betreiberentscheidung 2026-12-29):** Die Leitung kann den letzten Phasenwechsel eines Runs innerhalb von 24 Stunden rueckgaengig machen, mit Eintrag im Verlauf (neuer §4.3b). Ein allgemeiner Rueckwaertswechsel entsteht dadurch nicht. Dafuer haelt der Run beim Wechsel fest, was er veraendert hat; Wechsel aus der Zeit davor lassen sich nicht rueckgaengig machen. Additiv, keine Migration. |
 | 2.14 | 2026-12-28 | **Abgebrochener Phasenwechsel und Saison-Neustart (Review zu Issue #3404):** Die Folgen eines Phasenwechsels treten je Pflanze direkt nach deren Wechsel ein, damit ein spaeterer Fehler sie nicht verliert. Klargestellt: Der gemeinsame Zeitpunkt gilt nur fuer eine Anfrage, die beim ersten Mal gelingt (§4.3). Der Dialog fuer den Phasenwechsel bietet einem Run auf der letzten Phase den Saison-Neustart an. |
@@ -1189,6 +1189,7 @@ class AdoptPlantsRequest(BaseModel):
 
     Validierung:
     - Jede Pflanze darf nicht bereits in einem aktiven Run sein; ein Run, von dem sie abgetrennt wurde, zaehlt nicht
+    - Kommt eine Pflanze in den Run zurueck, von dem sie abgetrennt wurde, zaehlt sie nicht erneut zu actual_quantity
     - Jede Pflanze darf nicht removed sein (removed_on == null)
     - Species der Pflanze muss zum Entry des Runs passen (Monokultur/Clone)
     - Run muss Status 'planned' oder 'active' haben

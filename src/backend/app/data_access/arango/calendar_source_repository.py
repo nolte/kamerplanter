@@ -75,7 +75,7 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
           FILTER pi.tenant_key == @tenant_key
           LET run_edge = FIRST(
             FOR e IN {col.RUN_CONTAINS}
-              FILTER e._to == pi._id
+              FILTER e._to == pi._id AND e.detached_at == null
               RETURN e
           )
           LET run = run_edge != null ? DOCUMENT(run_edge._from) : null

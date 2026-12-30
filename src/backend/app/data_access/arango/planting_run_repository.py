@@ -397,14 +397,15 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         to_id = f"{col.SUBSTRATE_BATCHES}/{batch_key}"
         self.create_edge(col.RUN_USES_SUBSTRATE, from_id, to_id)
 
-    def link_run_to_plant(self, run_key: PlantingRunKey, plant_key: PlantID) -> None:
+    def link_run_to_plant(self, run_key: PlantingRunKey, plant_key: PlantID) -> bool:
         """Attach the plant. One edge per pair: a plant that comes back to a run it left is attached again."""
-        self._db.aql.execute(
+        cursor = self._db.aql.execute(
             """
             UPSERT {_from: @run, _to: @plant}
               INSERT {_from: @run, _to: @plant, created_at: @now}
               UPDATE {detached_at: null, detach_reason: null, updated_at: @now}
               IN @@edges OPTIONS {keepNull: false}
+              RETURN OLD == null
             """,
             bind_vars={
                 "@edges": col.RUN_CONTAINS,
@@ -413,6 +414,7 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
                 "now": self._now(),
             },
         )
+        return bool(next(cast(Cursor, cursor)))
 
     def link_run_to_entry(self, run_key: PlantingRunKey, entry_key: PlantingRunEntryKey) -> None:
         from_id = f"{col.PLANTING_RUNS}/{run_key}"

@@ -349,9 +349,12 @@ def test_a_run_somebody_else_started_gets_no_plants() -> None:
     raw.abort_transaction.assert_called_once()
 
 
-def test_adopting_attaches_a_plant_again_and_does_not_double_the_edge() -> None:
+@pytest.mark.parametrize("is_new", [True, False], ids=["new", "comes-back"])
+def test_adopting_attaches_a_plant_again_and_does_not_double_the_edge(is_new: bool) -> None:
     db = MagicMock()
-    ArangoPlantingRunRepository(db).link_run_to_plant("r1", "p1")
+    db.aql.execute.return_value = iter([is_new])
+    assert ArangoPlantingRunRepository(db).link_run_to_plant("r1", "p1") is is_new
     query = db.aql.execute.call_args.args[0]
     assert "UPSERT {_from: @run, _to: @plant}" in query and "detached_at: null" in query
+    assert "RETURN OLD == null" in query
     db.collection.return_value.insert.assert_not_called()

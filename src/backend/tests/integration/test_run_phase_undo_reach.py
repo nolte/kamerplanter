@@ -1012,6 +1012,29 @@ def test_a_detached_plant_comes_back_to_the_run_it_left(client: TestClient, db: 
         assert adopted.json()["adopted_keys"] == [plant], adopted.text
     (edge,) = db.collection("run_contains").find({"_to": f"plant_instances/{plant}"})
     assert edge.get("detached_at") is None and edge.get("detach_reason") is None
+    # A plant the run already counted is not counted again (the row of ``Run`` starts without a count).
+    assert db.collection("planting_runs").get(run.key).get("actual_quantity", 0) == 0
+
+
+def test_the_calendar_names_the_run_a_plant_is_in_now(client: TestClient, db: Any) -> None:
+    from app.data_access.arango.calendar_source_repository import ArangoCalendarSourceRepository
+
+    former, run = Run(client, db, "undo-c-former", plants=1), Run(client, db, "undo-c-now", plants=1)
+    (plant,) = former.plants
+
+    def run_of_the_plant() -> list[str | None]:
+        rows = ArangoCalendarSourceRepository(db).list_phase_timeline_rows(tenant_key="t-garden")
+        return [row["run_key"] for row in rows if row["plant_key"] == plant]
+
+    assert run_of_the_plant() == [former.key]
+    assert client.post(f"{former.url}/plants/{plant}/detach", json={"reason": "moved"}).status_code == 200
+    assert run_of_the_plant() == [None]
+    # The end of the run it left does not take the plant out of the calendar.
+    db.collection("planting_runs").update({"_key": former.key, "status": "completed"})
+    assert run_of_the_plant() == [None]
+    assert client.post(f"{run.url}/adopt-plants", json={"plant_keys": [plant]}).json()["adopted_keys"] == [plant]
+    assert run_of_the_plant() == [run.key]
+    assert db.collection("planting_runs").get(run.key)["actual_quantity"] == 1
 
 
 # ── Legacy histories ─────────────────────────────────────────────────────

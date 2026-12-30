@@ -538,3 +538,23 @@ def test_a_second_quick_planting_in_a_bed_numbers_past_the_first_3444(world) -> 
         return world.service.quick_plant("bed", tenant_key=A, role=TenantRole.GROWER, request=request).plant_keys
 
     assert len({*plant(), *plant()}) == 4
+
+
+def test_the_plantings_of_a_bed_name_the_run_a_plant_is_in_now_3444(world) -> None:
+    run = world.service.create_run(run_of(), [entry_of(quantity=1)], tenant_key=A)
+    (plant,) = world.service.create_plants(run.key, tenant_key=A)["plant_keys"]
+    other = world.service.create_run(
+        run_of(name="Other", location_key=None), [entry_of(quantity=1, layout_strategy=None)], tenant_key=A
+    )
+    runs = ArangoPlantingRunRepository(world.db)
+
+    def listed() -> list[tuple[str, str | None, str | None]]:
+        return [(row.state, row.plant_key, row.run_key) for row in plantings(world)]
+
+    assert listed() == [("active", plant, run.key)]
+    runs.detach_plant(run.key, plant, "moved")
+    # The run planted the slot, so its reservation stays consumed although the plant left the run.
+    assert listed() == [("active", plant, None)]
+    assert runs.link_run_to_plant(other.key, plant) is True
+    assert listed() == [("active", plant, other.key)]
+    assert runs.link_run_to_plant(run.key, plant) is False

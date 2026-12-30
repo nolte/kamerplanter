@@ -135,8 +135,8 @@ class IPlantingRunRepository(ABC):
     def link_run_to_substrate(self, run_key: PlantingRunKey, batch_key: str) -> None: ...
 
     @abstractmethod
-    def link_run_to_plant(self, run_key: PlantingRunKey, plant_key: PlantID) -> None:
-        """Attach the plant to the run, again if it had been detached from it."""
+    def link_run_to_plant(self, run_key: PlantingRunKey, plant_key: PlantID) -> bool:
+        """Attach the plant to the run, again if it had been detached from it; whether the run never had it before."""
 
     @abstractmethod
     def link_run_to_entry(self, run_key: PlantingRunKey, entry_key: PlantingRunEntryKey) -> None: ...

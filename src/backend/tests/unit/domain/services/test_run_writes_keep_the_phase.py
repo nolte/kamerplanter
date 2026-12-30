@@ -144,7 +144,9 @@ class _Runs:
     def get_run_plants(self, key: str, include_detached: bool = False) -> list[dict[str, Any]]:
         return []
 
-    def link_run_to_plant(self, run_key: str, plant_key: str) -> None: ...
+    def link_run_to_plant(self, run_key: str, plant_key: str) -> bool:
+        """``p_back`` was in this run before."""
+        return plant_key != "p_back"
 
 
 def _service(runs: _Runs) -> PlantingRunService:
@@ -357,6 +359,13 @@ def test_a_refused_detach_leaves_the_plant_in_the_run() -> None:
     with pytest.raises(WriteConflictError):
         service.detach_plant(RUN, "p1", "sold", tenant_key=TENANT)
     runs.detach_plant.assert_not_called()  # type: ignore[attr-defined]
+
+
+def test_a_plant_that_comes_back_to_its_run_is_not_counted_again() -> None:
+    runs = _Runs(actual_quantity=2)
+    result = _service(runs).adopt_plants(RUN, ["p_back", "p1"], tenant_key=TENANT)
+    assert result["adopted_keys"] == ["p_back", "p1"]
+    assert runs.stored.actual_quantity == 3
 
 
 # ── Deleting the current phase of a plant ────────────────────────────────

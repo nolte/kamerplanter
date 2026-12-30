@@ -1138,7 +1138,7 @@ Bei `run.undo_data_recorded` nennt `details[0].records`, was seit dem Wechsel er
 
 `create-plants` speichert alle Pflanzen und den Start des Durchlaufs zusammen. Bei einem Fehler ist nichts gespeichert, der Durchlauf bleibt `planned`, und du kannst die Anfrage wiederholen. Schicken zwei Personen sie gleichzeitig, entstehen die Pflanzen einmal; die zweite Anfrage endet mit `409`. <!-- REQ-013 §4.3c / Issue #3444 -->
 
-`adopt-plants` nimmt auch Pflanzen auf, die von einem noch laufenden Durchlauf abgetrennt wurden. Kommt eine Pflanze in den Durchlauf zurück, von dem sie abgetrennt wurde, gilt sie dort nicht mehr als abgetrennt.
+`adopt-plants` nimmt auch Pflanzen auf, die von einem noch laufenden Durchlauf abgetrennt wurden. Kommt eine Pflanze in den Durchlauf zurück, von dem sie abgetrennt wurde, gilt sie dort nicht mehr als abgetrennt und erhöht `actual_quantity` nicht noch einmal.
 
 Diese Anfragen bearbeiten eine Pflanze nach der anderen. Bei `409` kann ein Teil schon gespeichert sein:
 

@@ -1367,6 +1367,9 @@ class PlantingRunService:
         allowed_species = {e.species_key for e in entries}
 
         adopted: list[str] = []
+        #: The adopted plants the run never had. ``actual_quantity`` counts the plants a run ever got and detaching
+        #: does not lower it, so one that comes back is counted already.
+        added = 0
         skipped: list[dict] = []
 
         # Deduplicated: a repeated key would be linked and counted twice.
@@ -1392,7 +1395,8 @@ class PlantingRunService:
                 continue
 
             # Link plant to run (plant keeps its current phase)
-            self._repo.link_run_to_plant(run_key, pk)
+            if self._repo.link_run_to_plant(run_key, pk):
+                added += 1
 
             adopted.append(pk)
 
@@ -1402,7 +1406,7 @@ class PlantingRunService:
 
             def count(current: PlantingRun) -> RunChange:
                 fields = ["actual_quantity"]
-                current.actual_quantity += len(adopted)
+                current.actual_quantity += added
                 # If run was planned and now has plants, transition to active
                 if current.status == PlantingRunStatus.PLANNED:
                     current.status = PlantingRunStatus.ACTIVE

@@ -1138,7 +1138,7 @@ If somebody changes the run or one of its plants at the same time, `transition`,
 
 `create-plants` stores all plants and the start of the run together. If it fails, nothing is stored, the run stays `planned`, and you can repeat the request. If two people send it at the same time, the plants are created once; the second request ends with `409`. <!-- REQ-013 §4.3c / Issue #3444 -->
 
-`adopt-plants` also accepts plants that were detached from a run that is still active. A plant that returns to the run it was detached from no longer counts as detached there.
+`adopt-plants` also accepts plants that were detached from a run that is still active. A plant that returns to the run it was detached from no longer counts as detached there and does not raise `actual_quantity` again.
 
 These requests handle one plant after another. With a `409`, part of the work may already be stored:
 
