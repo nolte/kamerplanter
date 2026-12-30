@@ -12,8 +12,11 @@
 ## API:     http://localhost:8000/api/v1/docs
 ##
 ## Network exposure (#1750): every published port binds to 127.0.0.1, so
-## only this machine reaches it. To open the web UI (8080) and the API
-## (8000) to other devices, set KAMERPLANTER_BIND_ADDRESS=0.0.0.0 in .env.
+## only this machine reaches it. To open the web UI (8080) to other devices,
+## set KAMERPLANTER_BIND_ADDRESS=0.0.0.0 in .env. Phones, Home Assistant and
+## API scripts all use 8080: its nginx passes /api on to the backend.
+## The backend's own port (8000) does not follow that variable (#3425); see
+## KAMERPLANTER_BACKEND_BIND_ADDRESS in .env.example before opening it.
 ## The databases, Valkey and Ollama always stay on 127.0.0.1.
 ##
 version: "3.8"
@@ -120,6 +123,9 @@ services:
       ARANGODB_USERNAME: ${ARANGODB_USERNAME}
       ARANGODB_PASSWORD: ${ARANGODB_PASSWORD}
       REDIS_URL: ${REDIS_URL}
+      # Base of the links the server hands out (QR codes on printed labels, iCal
+      # subscriptions): the web UI's address, never the backend port.
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
       CORS_ORIGINS: ${CORS_ORIGINS}
       DEBUG: ${DEBUG}
       # AP-4 / #3239 — the signing and encryption secrets, from .env (generate them as
@@ -149,13 +155,15 @@ services:
       VECTORDB_PASSWORD: ${VECTORDB_PASSWORD:-changeme}
     volumes:
       - ./spec/knowledge/rag:/app/knowledge:ro
-    # LOOPBACK BY DEFAULT (#1750). The API is one of the two front doors:
-    # set KAMERPLANTER_BIND_ADDRESS=0.0.0.0 in .env to reach it from other
-    # devices (a Home Assistant host addresses this port). The data stores
-    # never follow that variable. Allow-listed, with this reason, in
+    # LOOPBACK BY DEFAULT, WITH A VARIABLE OF ITS OWN (#3425). Other devices
+    # reach the API through the web UI's port 8080, where nginx records the
+    # caller's address. Whoever reaches this port directly writes that address
+    # themselves (X-Forwarded-For), so rate limits, the pairing lockout and
+    # the IP allowlists of API keys do not hold for them. Never give it the web
+    # UI's KAMERPLANTER_BIND_ADDRESS; held by
     # src/backend/tests/unit/guards/test_published_ports_bind_loopback.py.
     ports:
-      - "${KAMERPLANTER_BIND_ADDRESS:-127.0.0.1}:8000:8000"
+      - "${KAMERPLANTER_BACKEND_BIND_ADDRESS:-127.0.0.1}:8000:8000"
     depends_on:
       - arangodb
       - valkey
@@ -246,10 +254,11 @@ services:
     image: ghcr.io/nolte/kamerplanter-frontend:__VERSION__
     environment:
       KAMERPLANTER_MODE: light
-    # LOOPBACK BY DEFAULT (#1750). The web UI is one of the two front doors:
-    # set KAMERPLANTER_BIND_ADDRESS=0.0.0.0 in .env to reach it from other
-    # devices (phones and tablets on the home network). The data stores
-    # never follow that variable. Allow-listed, with this reason, in
+    # LOOPBACK BY DEFAULT (#1750). The web UI is the one front door, for
+    # browsers and for API clients (nginx proxies /api): set
+    # KAMERPLANTER_BIND_ADDRESS=0.0.0.0 in .env to reach it from other devices.
+    # The backend port and the data stores never follow that variable.
+    # Allow-listed, with this reason, in
     # src/backend/tests/unit/guards/test_published_ports_bind_loopback.py.
     ports:
       - "${KAMERPLANTER_BIND_ADDRESS:-127.0.0.1}:8080:8080"
