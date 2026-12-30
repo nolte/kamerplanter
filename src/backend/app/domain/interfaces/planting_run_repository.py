@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from app.common.types import LocationKey, PlantID, PlantingRunEntryKey, PlantingRunKey
@@ -42,11 +42,33 @@ class IPlantingRunRepository(ABC):
     def create(self, run: PlantingRun) -> PlantingRun: ...
 
     @abstractmethod
-    def update(self, key: PlantingRunKey, run: PlantingRun) -> PlantingRun: ...
+    def write_fields(self, key: PlantingRunKey, run: PlantingRun, fields: Collection[str]) -> PlantingRun:
+        """Store the named fields of ``run`` and return the stored run.
+
+        There is no write of the whole model: it would take back what somebody else wrote since the run was read
+        (REQ-013 §4.3c). The status and the phase are refused here, they need :meth:`write_at_revision`.
+        """
 
     @abstractmethod
     def revision(self, key: PlantingRunKey) -> str:
-        """The stored revision of the run, for :meth:`enter_phase`; ``NotFoundError`` when there is none."""
+        """The stored revision of the run, for a checked write; ``NotFoundError`` when there is none."""
+
+    @abstractmethod
+    def write_at_revision(
+        self,
+        key: PlantingRunKey,
+        run: PlantingRun,
+        fields: Collection[str],
+        *,
+        revision: str,
+        closed: Sequence[PhaseHistory] = (),
+        opened: PhaseHistory | None = None,
+    ) -> None:
+        """Store the named fields of ``run`` together with its history: all of it or nothing.
+
+        ``closed`` are the run's entries that end, ``opened`` the one that begins. Refused with 409 when the run was
+        written since ``revision``, with 404 when it is gone.
+        """
 
     @abstractmethod
     def enter_phase(
@@ -58,11 +80,7 @@ class IPlantingRunRepository(ABC):
         closed: Sequence[PhaseHistory] = (),
         opened: PhaseHistory | None = None,
     ) -> None:
-        """Store the phase of ``run`` and its start together with its history: all of it or nothing.
-
-        ``closed`` are the run's entries that end, ``opened`` the one that begins. Refused with 409 when the run was
-        written since ``revision``.
-        """
+        """:meth:`write_at_revision` for the phase of ``run`` and its start alone."""
 
     @abstractmethod
     def delete(self, key: PlantingRunKey) -> bool: ...

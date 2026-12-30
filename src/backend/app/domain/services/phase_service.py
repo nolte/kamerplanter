@@ -1,4 +1,5 @@
 from collections.abc import Callable, Iterable, Sequence
+from copy import copy
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -703,22 +704,24 @@ class PhaseService:
 
         is_current = history.exited_at is None
 
-        self._repo.delete_phase_history(history_key)
-
-        # If deleted entry was the current (open) phase, revert to previous phase
+        # If deleted entry was the current (open) phase, revert to previous phase.
+        reopened = None
         if is_current:
             remaining = [h for h in all_history if h.key != history_key]
             if remaining:
                 prev = remaining[-1]
                 # Reopen previous phase
+                before = copy(prev)
                 prev.exited_at = None
                 prev.actual_duration_days = None
-                self._repo.update_phase_history(prev.key or "", prev)
+                reopened = (before, prev)
                 plant.current_phase_key = prev.phase_key
                 plant.current_phase_started_at = prev.entered_at
             else:
                 plant.current_phase_key = None
                 plant.current_phase_started_at = None
+        self._repo.delete_phase_history(history_key, before=history, reopened=reopened)
+        if is_current:
             self._plant_repo.update(plant_key, plant)
 
     def update_phase_history_dates(
@@ -742,6 +745,7 @@ class PhaseService:
         if history is None:
             raise NotFoundError("PhaseHistory", history_key)
 
+        before = copy(history)
         if entered_at is not None:
             history.entered_at = entered_at
         if exited_at is not None:
@@ -758,7 +762,7 @@ class PhaseService:
         else:
             history.actual_duration_days = None
 
-        updated = self._repo.update_phase_history(history_key, history)
+        updated = self._repo.update_phase_history(history_key, history, before=before)
 
         # If this is the current (open) phase entry, update plant's current_phase_started_at
         if history.exited_at is None and entered_at is not None:

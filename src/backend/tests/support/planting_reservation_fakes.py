@@ -362,9 +362,15 @@ class FakeRunRepo:
             raise NotFoundError("PlantingRunEntry", key)
         return self.entries[key]
 
-    def update(self, key, run):
-        self.runs[key] = run
-        return run
+    def write_fields(self, key, run, fields):
+        self.runs[key] = self.runs[key].model_copy(update={name: getattr(run, name) for name in fields})
+        return self.runs[key]
+
+    def revision(self, key) -> str:
+        return "1"
+
+    def write_at_revision(self, key, run, fields, *, revision, closed=(), opened=None) -> None:
+        self.write_fields(key, run, fields)
 
     def delete(self, key) -> bool:
         self.deleted.append(key)
