@@ -296,6 +296,7 @@ _REFERENCE_FIELDS: dict[str, str] = {
     "tenant_export.TenantExportRequest.requested_by_user_key": _A,
     "tenant_export.TenantExportRequest.storage_key": _I,
     "calendar.CalendarFeed.user_key": _A,
+    "user_dashboard.UserDashboard.user_key": _A,
     "feeding_event.FeedingEvent.plant_key": _V,
     "feeding_event.FeedingEvent.tank_fill_event_key": _V,  # through the tank (#1872 C6)
     "feeding_event.FeedingEvent.watering_event_key": _I,

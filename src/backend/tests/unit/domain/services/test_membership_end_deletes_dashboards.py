@@ -9,6 +9,7 @@ import pytest
 from structlog.testing import capture_logs
 
 from app.common.enums import AdminScope, TenantRole
+from app.common.exceptions import DuplicateError
 from app.domain.engines.invitation_engine import InvitationEngine
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.tenant_engine import TenantEngine
@@ -92,3 +93,29 @@ def test_a_failing_delete_does_not_undo_the_removal_and_is_reported_without_the_
     (line,) = [entry for entry in logs if entry["event"] == "dashboards_not_deleted"]
     assert line["error_type"] == "RuntimeError"
     assert "ex-member" not in repr(line)
+
+
+def test_a_leftover_does_not_reappear_when_the_person_joins_again() -> None:
+    """The delete at the end is only logged when it fails; the next membership starts without its leftover."""
+    service, dashboards = _world()
+    tenant = Tenant(_key="t1", name="Garden", slug="garden", owner_user_key="o")
+    service._tenant_repo.get_by_key.return_value = tenant  # type: ignore[attr-defined]
+    joined = Membership(_key="m2", user_key="ex-member", tenant_key="t1", role=TenantRole.VIEWER, is_active=True)
+    service._membership_repo.create.return_value = joined  # type: ignore[attr-defined]
+    service._membership_repo.count_active_members.return_value = 0  # type: ignore[attr-defined]
+
+    service._create_membership_unless_erasing(joined)
+
+    assert set(dashboards.rows) == {"own-elsewhere", "neighbour"}
+
+
+def test_a_refused_join_deletes_nothing() -> None:
+    service, dashboards = _world()
+    service._membership_repo.create.side_effect = DuplicateError("memberships", "user_key", "x")  # type: ignore[attr-defined]
+    service._membership_repo.count_active_members.return_value = 0  # type: ignore[attr-defined]
+    again = Membership(user_key="ex-member", tenant_key="t1", role=TenantRole.VIEWER, is_active=True)
+
+    with pytest.raises(DuplicateError):
+        service._create_membership_unless_erasing(again)
+
+    assert len(dashboards.rows) == 4

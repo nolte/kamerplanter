@@ -2289,6 +2289,9 @@ class TenantService:
         created = self._membership_repo.create(membership)
         self._settle_join_against_freeze(created)
         self._settle_join_against_member_limit(created, limit)
+        # A leftover of an earlier membership (:meth:`_end_dashboards` only logs a failed delete) must not
+        # come back with the person (REQ-045 §4.1). After the insert: a refused join deletes nothing.
+        self._end_dashboards(created.tenant_key, created.user_key)
         return created
 
     def _refuse_limit_above_ceiling(self, max_members: int) -> None:
@@ -3847,8 +3850,9 @@ class TenantService:
         """Delete *user_key*'s own dashboards in *tenant_key* after its membership ended (REQ-045 §4.1).
 
         A failing delete does not undo the removal and is not raised, as with the feeds: without a membership no
-        route reaches a leftover dashboard, and the erasure of the account or of the tenant removes it. Logged
-        pseudonymised.
+        route reaches a leftover dashboard, the data export still discloses it, and the next join
+        (:meth:`_create_membership_unless_erasing`) or the erasure of the account or of the tenant removes it.
+        Logged pseudonymised.
         """
         if self._dashboard_repo is None:
             return

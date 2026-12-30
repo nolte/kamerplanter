@@ -1150,10 +1150,11 @@ class DataExportEngine:
                 "updated_at",
             ],
         ),
-        # REQ-045 §4.1 (F-22) — the subject's dashboards in every tenant.
+        # REQ-045 §4.1 (F-22) — the subject's dashboards in every tenant, also in one they have left: a delete
+        # at the membership end that failed leaves them stored. Not ``tenant_scoped``: ``user_key`` is only ever
+        # the writer's own account (``UserDashboardService``), so nobody can plant a row here (#1662 SCR-001).
         DataSourceDefinition(
             collection="dashboards",
-            tenant_scoped=True,
             filter_field="user_key",
             label="Your dashboards",
             fields=["name", "order", "is_default", "views", "created_at", "updated_at"],

@@ -25,23 +25,18 @@ class ArangoUserDashboardRepository(BaseArangoRepository[UserDashboard], IUserDa
     def __init__(self, db: StandardDatabase) -> None:
         super().__init__(db, col.DASHBOARDS)
 
-    def _query(self, query: str, **bind_vars: Any) -> list[dict[str, Any]]:
-        self._require_tenant_key(bind_vars["tenant_key"], "user_dashboards")
-        cursor = self._db.aql.execute(query, bind_vars={"@collection": self._collection_name, **bind_vars})
-        return list(cast("Cursor", cursor))
-
     def list_for_user(self, user_key: str, *, tenant_key: str) -> list[UserDashboard]:
-        docs = self._query(
+        self._require_tenant_key(tenant_key, "user_dashboard_list")
+        cursor = self._db.aql.execute(
             """
             FOR d IN @@collection
               FILTER d.tenant_key == @tenant_key AND d.user_key == @user_key
               SORT d.order, d._key
               RETURN d
             """,
-            user_key=user_key,
-            tenant_key=tenant_key,
+            bind_vars={"@collection": self._collection_name, "tenant_key": tenant_key, "user_key": user_key},
         )
-        return [self.wrap_document(doc) for doc in docs]
+        return [self.wrap_document(doc) for doc in cast("Cursor", cursor)]
 
     def insert_with_key(self, dashboard: UserDashboard) -> UserDashboard:
         self._require_tenant_key(dashboard.tenant_key, "user_dashboard_insert")
@@ -65,11 +60,22 @@ class ArangoUserDashboardRepository(BaseArangoRepository[UserDashboard], IUserDa
         user_key: str,
         tenant_key: str,
     ) -> UserDashboard | None:
+        self._require_tenant_key(tenant_key, "user_dashboard_view_write")
+        bind_vars: dict[str, Any] = {
+            "@collection": self._collection_name,
+            "key": key,
+            "view_id": view_id,
+            "layout": layout.model_dump(mode="json") if layout is not None else None,
+            "base_revision": base_revision,
+            "user_key": user_key,
+            "tenant_key": tenant_key,
+            "now": self._now(),
+        }
         # The statement compares the revision in the document it writes. A write that commits in between makes it
         # fail with 1200; the retry then compares against the new state.
         for _attempt in range(self._WRITE_ATTEMPTS):
             try:
-                docs = self._query(
+                cursor = self._db.aql.execute(
                     """
                     FOR d IN @@collection
                       FILTER d._key == @key AND d.tenant_key == @tenant_key AND d.user_key == @user_key
@@ -86,33 +92,26 @@ class ArangoUserDashboardRepository(BaseArangoRepository[UserDashboard], IUserDa
                         OPTIONS { mergeObjects: false }
                       RETURN NEW
                     """,
-                    key=key,
-                    view_id=view_id,
-                    layout=layout.model_dump(mode="json") if layout is not None else None,
-                    base_revision=base_revision,
-                    user_key=user_key,
-                    tenant_key=tenant_key,
-                    now=self._now(),
+                    bind_vars=bind_vars,
                 )
             except AQLQueryExecuteError as exc:
                 if exc.error_code != _WRITE_CONFLICT:
                     raise
                 continue
+            docs = list(cast("Cursor", cursor))
             return self.wrap_document(docs[0]) if docs else None
         raise WriteConflictError(self._collection_name)
 
     def delete_by_user(self, user_key: str, *, tenant_key: str) -> int:
         if not user_key or not tenant_key:
             return 0
-        return len(
-            self._query(
-                """
-                FOR d IN @@collection
-                  FILTER d.tenant_key == @tenant_key AND d.user_key == @user_key
-                  REMOVE d IN @@collection
-                  RETURN 1
-                """,
-                user_key=user_key,
-                tenant_key=tenant_key,
-            )
+        cursor = self._db.aql.execute(
+            """
+            FOR d IN @@collection
+              FILTER d.tenant_key == @tenant_key AND d.user_key == @user_key
+              REMOVE d IN @@collection
+              RETURN 1
+            """,
+            bind_vars={"@collection": self._collection_name, "tenant_key": tenant_key, "user_key": user_key},
         )
+        return len(list(cast("Cursor", cursor)))

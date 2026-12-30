@@ -410,6 +410,18 @@ def test_a_row_planted_in_a_foreign_tenant_is_not_delivered(db, source):
     assert _marker(source.collection, SUBJECT) in values, "precondition: the subject's own row is still delivered"
 
 
+def test_a_dashboard_left_in_a_garden_the_subject_has_left_is_delivered(db):
+    """REQ-045 §4.1 (#2502) - only the subject's own requests write a dashboard, so every one of them is theirs."""
+    (source,) = [source for source in DISCLOSED if source.collection == "dashboards"]
+    repo = ArangoPersonalDataRepository(db)
+
+    rows = repo.collect_for_user(source, SUBJECT, [])
+
+    values = {value for row in rows for value in row.values() if isinstance(value, str)}
+    assert _marker("dashboards", SUBJECT) in values
+    assert _marker("dashboards", OTHER) not in values
+
+
 @pytest.mark.parametrize("source", ATTRIBUTED, ids=[source.collection for source in ATTRIBUTED])
 def test_a_legacy_row_is_not_delivered_even_when_its_free_text_names_the_subject(db, source):
     """#1669 — the rows the forbidden backfill would have attributed.

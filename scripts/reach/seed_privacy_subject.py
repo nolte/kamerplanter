@@ -80,6 +80,8 @@ STATE_OVERRIDES: dict[str, dict[str, Any]] = {
     "data_export_requests": {"status": "expired"},
     "erasure_requests": {"status": "completed"},
     "email_change_requests": {"status": "expired"},
+    # A dashboard has at least one view (REQ-045 v2.0).
+    "dashboards": {"views": [{"view_id": "view-1"}]},
     # Model validator: an override expires after it started.
     "manual_overrides": {"expires_at": "2026-09-02T00:00:00+00:00"},
     # Field validator: ``category`` is a plain ``str`` held against the known categories
