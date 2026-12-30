@@ -7,7 +7,7 @@ Kategorie: Prozessmanagement
 Fokus: Beides
 Technologie: Python, ArangoDB, Celery (Task Scheduling)
 Status: Entwurf
-Version: 3.7 (2026-12-29, #3398: `Task.reminder_type`); 3.6 (2026-10-16, REQ-053 §12.1 / Migration M3 (#2325): `TaskCategory` um die 20 Beetpflege-Werte `mulching` … `pollinating` erweitert (36 Werte, additiv — kein Retirement); `Task.suggested: bool = False` und `Task.suggestion_reason: Optional[str]` (REQ-053 §20.9); Literal-Listen in §Datenmodell und Anhang angeglichen, Guard #2183); 3.5 (2026-10-15, ADR-008 Accepted / REQ-053 E-02: `recurrence_rule` ist RRULE (RFC 5545), Cron wird nach Migration M5 mit 422 `recurrence.rrule_required` abgelehnt; Abschluss-Übergang `complete_task`/`POST /tasks/{key}/complete`/`POST /tasks/batch/status`/`reopen` schreibt atomar einen `care_event` (REQ-053 §12/§13, GP-FR-083); `entity_type` bleibt String mit Service-Allowlist, `location` und `garden_object` zulässig (REQ-053 §20.9)); 3.4 (Enum-Werte an das Modell angeglichen: `WorkflowTemplate.category`/`TaskTemplate.category` = `TaskCategory` (16 Werte, kein `custom`), `TaskTemplate.trigger_type` mit `gdd_threshold`, #2183); 3.3 (§4: geteilte Workflow-Vorlagen nie an Ort und Stelle schreibbar, #2101); 3.2 (FreeStyle: Foto-Auftrag als erster maschineller Produzent)
+Version: 3.8 (2026-12-30, #3450: Gießplan-Tasks nur für den Eintrag, der heute gilt); 3.7 (2026-12-29, #3398: `Task.reminder_type`); 3.6 (2026-10-16, REQ-053 §12.1 / Migration M3 (#2325): `TaskCategory` um die 20 Beetpflege-Werte `mulching` … `pollinating` erweitert (36 Werte, additiv — kein Retirement); `Task.suggested: bool = False` und `Task.suggestion_reason: Optional[str]` (REQ-053 §20.9); Literal-Listen in §Datenmodell und Anhang angeglichen, Guard #2183); 3.5 (2026-10-15, ADR-008 Accepted / REQ-053 E-02: `recurrence_rule` ist RRULE (RFC 5545), Cron wird nach Migration M5 mit 422 `recurrence.rrule_required` abgelehnt; Abschluss-Übergang `complete_task`/`POST /tasks/{key}/complete`/`POST /tasks/batch/status`/`reopen` schreibt atomar einen `care_event` (REQ-053 §12/§13, GP-FR-083); `entity_type` bleibt String mit Service-Allowlist, `location` und `garden_object` zulässig (REQ-053 §20.9)); 3.4 (Enum-Werte an das Modell angeglichen: `WorkflowTemplate.category`/`TaskTemplate.category` = `TaskCategory` (16 Werte, kein `custom`), `TaskTemplate.trigger_type` mit `gdd_threshold`, #2183); 3.3 (§4: geteilte Workflow-Vorlagen nie an Ort und Stelle schreibbar, #2101); 3.2 (FreeStyle: Foto-Auftrag als erster maschineller Produzent)
 ```
 
 ## 1. Business Case
@@ -2413,7 +2413,9 @@ def generate_watering_tasks():
 
     Ablauf:
     1. Lade alle PlantingRuns mit status='active' und nutrient_plan_key != null
-    2. Für jeden Run: Lade den NutrientPlan und prüfe ob watering_schedule vorhanden
+    2. Für jeden Run: Lade den NutrientPlan und prüfe ob watering_schedule vorhanden.
+       Bestimme den Eintrag, der heute gilt, und daraus Kanäle oder Gießplan
+       (REQ-004 §4.7). Gilt keiner, entsteht kein Task.
     3. Prüfe ob heute ein Gießtag ist (via WateringScheduleEngine.is_watering_due):
        - mode='weekdays': heute.weekday() in weekday_schedule?
        - mode='interval': Tage seit letztem Gießen >= interval_days?

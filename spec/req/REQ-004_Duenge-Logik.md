@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Fokus: Nutzpflanze (Indoor/Hydro)
 Technologie: Python, ArangoDB, Regelbasierte Logik
 Status: Entwurf
-Version: 3.11 (Zeitbasis je Phasen-Eintrag: `time_base` = `from_planting` | `calendar_year`; Einträge des Kalenderjahrs werden nur mit der Kalenderwoche verglichen, Validierung getrennt je Zeitbasis; zwei Hydro-/Coco-Pläne mit ihren acht Düngern im Seed, zehn nicht belegte Pläne bleiben draußen — #3427); 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
+Version: 3.12 (Gießaufgaben, Gießtermine eines Runs und die Pläne am Tank folgen dem Eintrag, der heute gilt; Phasen-Override und Plan-Gießplan wirken auch bei Kanälen ohne eigenen Gießplan — #3450); 3.11 (Zeitbasis je Phasen-Eintrag: `time_base` = `from_planting` | `calendar_year`; Einträge des Kalenderjahrs werden nur mit der Kalenderwoche verglichen, Validierung getrennt je Zeitbasis; zwei Hydro-/Coco-Pläne mit ihren acht Düngern im Seed, zehn nicht belegte Pläne bleiben draußen — #3427); 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
 ```
 
 ## 1. Business Case
@@ -2809,15 +2809,27 @@ class MigrationResponse(BaseModel):
 
 Der bestehende Celery-Beat-Task `watering-generate-tasks-daily` wird erweitert:
 
-- **Legacy-Modus** (`delivery_channels=[]`): Verhalten bleibt unverändert — ein Task pro Run und Tag.
-- **Multi-Channel-Modus** (`delivery_channels` nicht leer): Pro fälligem Channel ein separater Task.
+**Welcher Eintrag gilt (seit Version 3.12, #3450).** Der Task fragt dieselbe Regel wie die Dosierung (`resolve_plan_entry`, §1 „Aktuelle-Woche-Berechnung“) für die Phase, in der die meisten Pflanzen des Runs stehen. Aus genau diesem Eintrag entstehen Aufgaben:
+
+1. Aktive Kanäle mit eigenem Gießplan: pro fälligem Kanal ein separater Task. Weitere Kanäle ohne Gießplan bekommen dann keinen.
+2. Sonst ein Task für den ganzen Run nach dem `watering_schedule_override` des Eintrags, ohne Override nach dem Gießplan des Plans. Das gilt auch, wenn der Eintrag Kanäle ohne eigenen Gießplan oder gar keine Kanäle hat.
+3. Sind alle Kanäle des Eintrags abgeschaltet, entsteht kein Task.
+
+**Kein Eintrag gilt**, wenn die Regel keinen findet oder noch keine Pflanze des Runs in einer Phase steht. Dasselbe gilt für eine Ruhephase, die der Plan nicht kennt: Findet die Regel nur über die Woche einen Eintrag, der selbst keine Ruhephase ist, bekommt der ruhende Run keine Aufgabe aus dem Plan. Ein Plan mit Ruhe-Eintrag gießt in der Ruhe nach diesem Eintrag. Ohne geltenden Eintrag übernehmen die Pflegeerinnerungen (REQ-022, Gießplan-Guard). Ein Plan ganz ohne Einträge gießt nach seinem Gießplan.
+
+**Intervall:** Solange die Aufgabe eines Kanals oder Runs offen ist, legt ein Intervall-Gießplan keine zweite daneben. Bei festen Wochentagen bekommt jeder Tag seine eigene.
+
+**Bestehende Aufgaben:** Aufgaben, die vor einem Phasenwechsel oder vor Version 3.12 für Kanäle anderer Phasen entstanden sind, bleiben offen. Das System schließt oder löscht sie nicht; der Nutzer überspringt sie.
+
+Die Gießtermine eines Runs (`GET …/planting-runs/{key}/watering-schedule`) folgen derselben Regel. Sie schreiben den heute geltenden Eintrag über den ganzen Vorschauzeitraum fort und sagen keinen Phasenwechsel voraus.
 
 **Task-Generierung im Multi-Channel-Modus:**
 
 ```
 Für jeden PlantingRun mit zugewiesenem NutrientPlan:
-  Für jede Phase-Entry passend zur aktuellen Phase:
-    due_channels = WateringScheduleEngine.get_due_channels(entry, today, last_dates)
+  applied = applied_watering(entries, position, plan.watering_schedule, …)   # höchstens ein Eintrag
+  Wenn applied Kanäle hat:
+    due_channels = Kanäle mit fälligem Gießplan
     Für jeden due_channel:
       -> Task erstellen mit:
         task_name: "watering:{run_key}:{channel_id}:{date}"

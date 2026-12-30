@@ -7,13 +7,14 @@ Kategorie: Bewässerung & Düngung
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB, Celery
 Status: Entwurf
-Version: 1.8 (Enum-Werte `water_source`/`application_method` an das Modell angeglichen, #2183)
+Version: 1.9 (Aktive Nährstoffpläne eines Tanks nach der Eintragsregel aus REQ-004, #3450); 1.8 (Enum-Werte `water_source`/`application_method` an das Modell angeglichen, #2183)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.9 | 2026-12-30 | **Aktive Nährstoffpläne eines Tanks (#3450):** neuer Abschnitt vor dem Gießplan-Bestätigungsflow. Der Eintrag wird nach der Regel aus REQ-004 bestimmt (Phase, Woche, Zeitbasis), nicht nach dem Phasennamen allein. |
 | 1.8 | 2026-10-10 | **Enum-Werte an das Modell angeglichen (#2183):** `TankFillEvent.water_source` und `WateringEvent.water_source` (§Datenmodell und Pydantic-Modelle) nennen beide alle Werte des gemeinsamen Enums `WaterSource` — am TankFillEvent kommt `tank` hinzu, am WateringEvent `mixed`. `WateringEvent.application_method` nennt alle Werte von `ApplicationMethod` inkl. `any`. Der Guard `test_spec_literal_discriminators_match_models.py` vergleicht die Felder jetzt mit dem Code. |
 | 1.6 | 2026-04-27 | **W-021:** §1 Wasserquellen-Defaults-Kaskade konsolidiert — REQ-014 delegiert die Auflösungs-Logik vollständig an `REQ-004 WaterMixCalculator.resolve_water_defaults()`. Eine Quelle der Wahrheit, keine Implementations-Drift. Pseudocode für Aufruf-Schnittstelle ergänzt. |
 | 1.5 | (vorher) | HA-Sensor-Binding & Bulk-Endpoints |
@@ -1847,6 +1848,14 @@ tanks.live.push_delay_hint: "MQTT/Webhook-Werte können verzögert sein" / "MQTT
 { "_from": "tanks/tank_zelt1", "_to": "maintenance_schedules/sched_zelt1_clean" }
 { "_from": "tanks/tank_zelt1", "_to": "maintenance_schedules/sched_zelt1_cal" }
 ```
+
+### Aktive Nährstoffpläne eines Tanks
+
+`GET /api/v1/t/{slug}/tanks/{key}/active-nutrient-plans` nennt je aktivem Run am Standort des Tanks den Plan und den Eintrag, der heute gilt. Es gilt dieselbe Regel wie für Pflanzen und Runs (`resolve_plan_entry`, REQ-004 §1 „Aktuelle-Woche-Berechnung“): Phase, Woche und Zeitbasis.
+
+- **Mehrere Runs am Tank:** Jeder Run ist eine eigene Zeile mit eigenem Eintrag. Der Tank mischt nichts und wählt nicht zwischen Runs.
+- **Pflanzen eines Runs in verschiedenen Phasen:** Es zählt die Phase, in der die meisten stehen, wie bei der Dosierung des Runs. Gezählt werden angehängte, nicht entfernte Pflanzen.
+- **Kein Eintrag gilt:** `current_phase_entry` ist `null`, die Düngerliste leer.
 
 ### Gießplan-Bestätigungsflow
 
