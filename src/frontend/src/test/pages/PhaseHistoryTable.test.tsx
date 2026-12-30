@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import i18n from 'i18next';
 import { renderWithProviders, createStoreWithTenantRole } from '../helpers';
+import { ApiError } from '@/api/errors';
 import type { PhaseHistoryEntry } from '@/api/types';
 
 // PhaseHistoryTable loads and mutates history through the phases endpoint module.
@@ -151,6 +152,33 @@ describe('PhaseHistoryTable', () => {
     await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
     // Editor stays open on failure; the table survives the rejected promise.
     expect(screen.getByTestId('save-phase-date-button')).toBeInTheDocument();
+  });
+
+  it.each(['edit', 'delete'])('reloads after a conflict (%s): somebody else changed the entry (#3440)', async (action) => {
+    const user = userEvent.setup();
+    const onChanged = vi.fn();
+    const envelope = { error_id: 'e', error_code: 'WRITE_CONFLICT', message: 'conflict', details: [], timestamp: '', path: '', method: '' };
+    const conflict = new ApiError(envelope, 409);
+    mockGet.mockResolvedValueOnce([makeHistory()]).mockResolvedValue([makeHistory({ phase_name: 'flowering' })]);
+    mockUpdate.mockRejectedValue(conflict);
+    mockDelete.mockRejectedValue(conflict);
+
+    renderWithProviders(<PhaseHistoryTable plantKey="p1" onChanged={onChanged} />, {
+      store: createStoreWithTenantRole('lead'),
+    });
+    await screen.findByText('vegetative');
+    if (action === 'edit') {
+      await user.click(screen.getByTestId('edit-phase-date-h-1'));
+      await user.click(screen.getByTestId('save-phase-date-button'));
+    } else {
+      await user.click(screen.getByTestId('delete-phase-h-1'));
+      await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+    }
+
+    expect(await screen.findByText('flowering')).toBeInTheDocument();
+    expect(screen.queryByTestId('save-phase-date-button')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
+    expect(onChanged).toHaveBeenCalledTimes(1);
   });
 
   it('offers the row delete to a lead only — the rank the backend enforces (#1467)', async () => {
