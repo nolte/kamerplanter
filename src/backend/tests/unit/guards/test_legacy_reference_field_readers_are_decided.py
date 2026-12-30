@@ -169,6 +169,11 @@ _READERS: dict[tuple[str, str], tuple[str, str]] = {
         _ECHO,
         "intersects the tenant's own logs with the run's slots; no slot is loaded",
     ),
+    # #3450: the same question over events and logs, asked for a run.
+    (
+        _SLOTS,
+        "app/data_access/arango/watering_repository.py:ArangoWateringRepository.get_last_watering_date_for_run",
+    ): (_ECHO, "compares the tenant's own logs with the slots of the run's own plants; no slot is loaded"),
     # REQ-053 WP 7.3: the zone status and the plan's "last watered". The slot keys are the owned beds' own slots
     # (read by their bed keys, which came from an owned zone or plan); they are compared with the tenant's own
     # ``watering_events`` rows inside the query and no slot is loaded from a key stored on an event.

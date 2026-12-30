@@ -25,6 +25,9 @@ def _mock_dependencies(monkeypatch):
     mock_deps.get_nutrient_plan_repo = MagicMock()  # type: ignore[attr-defined]
     # #2166 — the beat asks the run's tenant; a MagicMock tenant is truthy, so every tenant here is active.
     mock_deps.get_tenant_repo = MagicMock()  # type: ignore[attr-defined]
+    # #3450 — no watering of these runs is recorded anywhere but in their tasks.
+    mock_deps.get_watering_repo = MagicMock()  # type: ignore[attr-defined]
+    mock_deps.get_watering_repo.return_value.get_last_watering_date_for_run.return_value = None
     # #3450 — only the entry that applies today is watered; the runs here stand in their first vegetative week.
     mock_deps.get_planting_run_service = MagicMock()  # type: ignore[attr-defined]
     mock_deps.get_planting_run_service.return_value.get_plan_position.return_value = PlanPosition("vegetative")
@@ -222,12 +225,12 @@ class TestGenerateWateringTasks:
 
 class TestFindLastCompletedDate:
     def test_returns_none_when_no_completed_tasks(self, _mock_dependencies):
-        from app.tasks.watering_tasks import _find_last_completed_date
+        from app.domain.services.run_watering_history import last_settled_task_date
 
         task_repo = MagicMock()
         task_repo.find_by_field.return_value = []
 
-        result = _find_last_completed_date(task_repo, "run_1", "watering:run_1:")
+        result = last_settled_task_date(task_repo, "run_1", "watering:run_1:", tenant_key="")
 
         assert result is None
 
@@ -236,7 +239,7 @@ class TestFindLastCompletedDate:
 
         from app.common.enums import TaskCategory, TaskStatus
         from app.domain.models.task import Task
-        from app.tasks.watering_tasks import _find_last_completed_date
+        from app.domain.services.run_watering_history import last_settled_task_date
 
         task_repo = MagicMock()
         # Regression #456: the repository returns Pydantic ``Task`` models, not dicts.
@@ -251,7 +254,7 @@ class TestFindLastCompletedDate:
             ),
         ]
 
-        result = _find_last_completed_date(task_repo, "run_1", "watering:run_1:")
+        result = last_settled_task_date(task_repo, "run_1", "watering:run_1:", tenant_key="")
 
         assert result == date(2026, 6, 10)
 
@@ -261,7 +264,7 @@ class TestFindLastCompletedDate:
 
         from app.common.enums import TaskCategory, TaskStatus
         from app.domain.models.task import Task
-        from app.tasks.watering_tasks import _find_last_completed_date
+        from app.domain.services.run_watering_history import last_settled_task_date
 
         task_repo = MagicMock()
         task_repo.find_by_field.return_value = [
@@ -291,7 +294,7 @@ class TestFindLastCompletedDate:
             ),
         ]
 
-        result = _find_last_completed_date(task_repo, "run_1", "watering:run_1:")
+        result = last_settled_task_date(task_repo, "run_1", "watering:run_1:", tenant_key="")
 
         assert result == date(2026, 6, 12)
 
@@ -300,7 +303,7 @@ class TestFindLastCompletedDate:
 
         from app.common.enums import TaskCategory, TaskStatus
         from app.domain.models.task import Task
-        from app.tasks.watering_tasks import _find_last_completed_date
+        from app.domain.services.run_watering_history import last_settled_task_date
 
         task_repo = MagicMock()
         task_repo.find_by_field.return_value = [
@@ -314,7 +317,7 @@ class TestFindLastCompletedDate:
             ),
         ]
 
-        result = _find_last_completed_date(task_repo, "run_1", "watering:run_1:ch_b:")
+        result = last_settled_task_date(task_repo, "run_1", "watering:run_1:ch_b:", tenant_key="")
 
         assert result is None
         # The history lookup must query by planting_run_key — a changed field
@@ -425,7 +428,8 @@ class TestDeferredTask:
 
         assert self._generate(_mock_dependencies, task, monkeypatch=monkeypatch) == created
 
-    @pytest.mark.parametrize(("days_ago", "created"), [(0, 0), (1, 1)], ids=["today", "yesterday"])
+    # Yesterday's too (#3450): it is open, and an interval puts no second task beside an open one.
+    @pytest.mark.parametrize(("days_ago", "created"), [(0, 0), (1, 0)], ids=["today", "yesterday"])
     def test_taken_back_it_stands_for_that_day(self, _mock_dependencies, monkeypatch, days_ago, created):
         from datetime import UTC, datetime, timedelta
 

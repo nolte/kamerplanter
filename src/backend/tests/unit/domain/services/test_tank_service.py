@@ -90,6 +90,24 @@ class TestTankFollowsThePlanRule:
     def test_a_run_without_a_plant_in_a_phase_has_no_entry(self, mock_repo: MagicMock) -> None:
         assert self._plans(mock_repo, {"run": None}, [_entry(1, (1, 2), "early")]) == [(None, None, [])]
 
+    def test_an_entry_that_cannot_be_read_costs_only_its_own_run_the_answer(self, mock_repo: MagicMock) -> None:
+        """A stored entry the model refuses answered 500 for every run at the tank."""
+        now = today_utc()
+        mock_repo.get_by_key.return_value = MagicMock(key="t1", tenant_key="ten_a")
+        broken = _entry(1, (1, 4), "f") | {"week_start": 9, "week_end": 2}
+        mock_repo.get_active_nutrient_plans.return_value = [
+            {"run_key": "broken", "all_phase_entries": [broken], "fertilizers": [{"key": "f"}]},
+            {"run_key": "good", "all_phase_entries": [_entry(1, (1, 4), "f")], "fertilizers": [{"key": "f"}]},
+        ]
+        service = TankService(mock_repo, MagicMock(), run_position=lambda _r, _t: PlanPosition("vegetative", now, now))
+
+        rows = service.get_active_nutrient_plans("t1", tenant_key="ten_a")
+
+        assert [(r["current_phase"], r["current_phase_entry"] is not None) for r in rows] == [
+            ("vegetative", False),
+            ("vegetative", True),
+        ]
+
 
 class TestGetActiveNutrientPlans:
     def test_returns_plans(self, service, mock_repo):

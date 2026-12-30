@@ -69,6 +69,12 @@ class _World:
         )
         tasks = deps.get_task_repo.return_value
         tasks.create.side_effect = self.tasks.append
+        tasks.update_fields.side_effect = self._update
+        #: The day most plants of the run were watered last, as the watering records say.
+        self.recorded: date | None = None
+        deps.get_watering_repo.return_value.get_last_watering_date_for_run.side_effect = lambda run, **_scope: (
+            self.recorded
+        )
         tasks.find_by_field.side_effect = lambda field, value: [t for t in self.tasks if getattr(t, field) == value]
 
     def stands(self, phase: str | None, days: int = 3, *, entries: list[NutrientPlanPhaseEntry]) -> _World:
@@ -79,19 +85,30 @@ class _World:
         self.deps.get_nutrient_plan_repo.return_value.get_phase_entries.return_value = entries
         return self
 
-    def watered(self, days_ago: int, channel: str = "") -> _World:
+    def watered(self, days_ago: int, channel: str = "", status: TaskStatus = TaskStatus.COMPLETED) -> _World:
         at = datetime.now(UTC) - timedelta(days=days_ago)
-        self.tasks.append(self._task(at, channel, status=TaskStatus.COMPLETED, completed_at=at))
+        self.tasks.append(self._task(at, channel, status=status, completed_at=at))
         return self
 
-    def has_open_task(self, days_ago: int, channel: str = "") -> _World:
-        self.tasks.append(self._task(datetime.now(UTC) - timedelta(days=days_ago), channel))
+    def has_open_task(self, days_ago: int, channel: str = "", **fields: Any) -> _World:
+        self.tasks.append(self._task(datetime.now(UTC) - timedelta(days=days_ago), channel, **fields))
         return self
+
+    def recorded_watering(self, days_ago: int) -> _World:
+        """A watering that closed no task: confirmed by date in the run tab, or logged by hand."""
+        self.recorded = _today() - timedelta(days=days_ago)
+        return self
+
+    def _update(self, key: str, fields: dict[str, Any]) -> None:
+        for index, task in enumerate(self.tasks):
+            if task.key == key:
+                self.tasks[index] = Task.model_validate(task.model_dump(by_alias=True) | fields)
 
     @staticmethod
     def _task(at: datetime, channel: str, **fields: Any) -> Task:
         middle = f"{channel}:" if channel else ""
         return Task(
+            _key=f"task:{channel}:{at.date().isoformat()}",
             name=f"watering:run:{middle}{at.date().isoformat()}",
             category=TaskCategory.FEEDING,
             planting_run_key="run",
@@ -108,7 +125,7 @@ class _World:
         suffix = f"{_today().isoformat()}"
         return [t.name.removeprefix("watering:run:").removesuffix(suffix).rstrip(":") for t in self.tasks[before:]]
 
-    def care_reminder_runs(self) -> bool:
+    def care_reminder_runs(self, tenant_key: str | None = None) -> bool:
         from app.tasks.care_tasks import generate_due_care_reminders
 
         care = self.deps.get_care_reminder_service.return_value
@@ -124,7 +141,8 @@ class _World:
             cultivar_key=None,
             site_key=None,
         )
-        generate_due_care_reminders()
+        self.care = care
+        generate_due_care_reminders(tenant_key)
         return care.ensure_and_announce_next_watering_task.called
 
 
@@ -143,6 +161,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
         "get_season_state_repo",
         "get_task_repo",
         "get_tenant_repo",
+        "get_watering_repo",
     ):
         setattr(deps, getter, MagicMock())
     monkeypatch.setitem(sys.modules, "app.common.dependencies", deps)
@@ -238,3 +257,82 @@ def test_open_tasks_of_another_phase_stay_as_they_are(world: _World) -> None:
 
     assert world.new_tasks() == ["bloom"]
     assert world.tasks[0].status == TaskStatus.PENDING
+
+
+EVERY_THREE_DAYS = {**DAILY, "interval_days": 3}
+UNSCHEDULED = _entry(PhaseName.VEGETATIVE, 1, (1, 4), _channel("grow"), watering_schedule_override=EVERY_THREE_DAYS)
+
+
+@pytest.mark.parametrize(("days_ago", "created"), [(1, []), (3, [""])])
+def test_a_recorded_watering_starts_the_interval(world: _World, days_ago: int, created: list[str]) -> None:
+    """A run watered yesterday gets no task with the first run after the update."""
+    assert world.stands("vegetative", entries=[UNSCHEDULED]).recorded_watering(days_ago).new_tasks() == created
+
+
+def test_an_open_task_older_than_the_last_watering_does_not_block_the_next(world: _World) -> None:
+    """Runs whose waterings were confirmed by date before the confirmation closed the task."""
+    world.stands("vegetative", days=20, entries=[UNSCHEDULED]).has_open_task(6).recorded_watering(4)
+
+    assert world.new_tasks() == [""]
+    assert world.tasks[0].status == TaskStatus.COMPLETED
+    assert world.tasks[0].completed_at is not None
+    assert world.tasks[0].completed_at.date() == _today() - timedelta(days=4)
+
+
+def test_a_task_the_user_opened_again_after_the_watering_stays_open(world: _World) -> None:
+    world.stands("vegetative", entries=[UNSCHEDULED]).has_open_task(6, reopened_at=datetime.now(UTC))
+
+    assert world.recorded_watering(4).new_tasks() == []
+    assert world.tasks[0].status == TaskStatus.PENDING
+
+
+def test_a_skipped_task_counts_for_the_interval(world: _World) -> None:
+    world.stands("vegetative", entries=[UNSCHEDULED]).watered(1, status=TaskStatus.SKIPPED)
+
+    assert world.new_tasks() == []
+
+
+def test_a_deferred_task_the_user_took_back_blocks_a_second_one(world: _World) -> None:
+    world.stands("vegetative", entries=[GROW])
+    world.has_open_task(3, "grow", deferral_restored_on=_today() - timedelta(days=1))
+
+    assert world.new_tasks() == []
+
+
+def test_fixed_weekdays_ask_for_nothing_on_a_day_that_was_watered(world: _World) -> None:
+    every_day = {"schedule_mode": "weekdays", "weekday_schedule": list(range(7))}
+    entry = _entry(PhaseName.VEGETATIVE, 1, (1, 4), _channel("grow", every_day))
+
+    assert world.stands("vegetative", entries=[entry]).recorded_watering(0).new_tasks() == []
+
+
+def test_a_watering_is_asked_for_by_run_channel_and_kind_under_the_tenant(world: _World) -> None:
+    world.stands("vegetative", entries=[GROW]).new_tasks()
+
+    (call,) = world.deps.get_watering_repo.return_value.get_last_watering_date_for_run.call_args_list
+    assert call.args == ("run",)
+    assert (call.kwargs["tenant_key"], call.kwargs["channel_id"]) == ("tenant", "grow")
+    assert "drench" in call.kwargs["methods"]
+    assert "foliar" not in call.kwargs["methods"]
+
+
+def test_a_plan_that_waters_again_closes_the_care_task_it_replaces(world: _World) -> None:
+    world.stands("vegetative", entries=[GROW])
+
+    assert not world.care_reminder_runs()
+    world.care.close_care_tasks_replaced_by_the_plan.assert_called_once_with("plant", tenant_key="tenant")
+
+
+def test_without_an_applying_entry_the_care_task_stays(world: _World) -> None:
+    world.stands("dormancy", entries=[GROW])
+
+    assert world.care_reminder_runs()
+    world.care.close_care_tasks_replaced_by_the_plan.assert_not_called()
+
+
+@pytest.mark.parametrize("tenant", ["tenant", None])
+def test_a_request_evaluates_only_the_runs_of_its_tenant(world: _World, tenant: str | None) -> None:
+    world.stands("vegetative", entries=[GROW]).care_reminder_runs(tenant)
+
+    runs = world.deps.get_planting_run_repo.return_value
+    runs.get_active_runs_with_schedule.assert_called_once_with(tenant_key=tenant)

@@ -486,6 +486,13 @@ class ITaskRepository(ABC):
         self, template_key: str, *, tenant_key: str, offset: int = 0, limit: int = 50, language: str = "de"
     ) -> list[dict]: ...
 
+    # ── Shared repository surface ──
+    @abstractmethod
+    def find_by_field(self, field: str, value: Any) -> list[Task]: ...
+
+    @abstractmethod
+    def update_fields(self, key: str, fields: dict[str, Any]) -> Task: ...
+
     # ── Batch ──
     @abstractmethod
     def batch_get_tasks(self, task_keys: list[str]) -> list[Task]: ...

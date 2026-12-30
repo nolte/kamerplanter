@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
@@ -338,3 +339,39 @@ class TestConfirmWateringOverrides:
 
         assert resp.status_code == 201, resp.text
         assert service.confirm_watering.call_args.kwargs["overrides"] is None
+
+
+class TestConfirmedChannel:
+    """#3450: both confirmations carry the channel (REQ-004 §4.7); the routes dropped what the run tab sent."""
+
+    @pytest.mark.parametrize(
+        ("module", "service_name", "url", "answer"),
+        [
+            ("watering_logs", "watering_log", "watering-logs", {"watering_log_key": "log_1"}),
+            (
+                "watering_events",
+                "watering",
+                "watering-events",
+                {"watering_event_key": "e_1", "feeding_events_created": 1},
+            ),
+        ],
+    )
+    @pytest.mark.parametrize("action", ["confirm", "quick-confirm"])
+    def test_the_channel_reaches_the_service(self, module, service_name, url, answer, action) -> None:
+        import importlib
+
+        from app.common import dependencies
+
+        router = importlib.import_module(f"app.api.v1.{module}.tenant_router").router
+        app, service = FastAPI(), MagicMock()
+        app.include_router(router, prefix="/api/v1/t/{tenant_slug}")
+        app.dependency_overrides[get_current_tenant] = lambda: _ctx()
+        app.dependency_overrides[getattr(dependencies, f"get_{service_name}_service")] = lambda: service
+        method = service.confirm_watering if action == "confirm" else service.quick_confirm_watering
+        method.return_value = {**answer, "task_completed": True, "warnings": []}
+        body = {"run_key": "run_1", "task_key": "2026-12-30", "channel_id": "tank"}
+
+        resp = TestClient(app).post(f"/api/v1/t/x/{url}/{action}", json=body)
+
+        assert resp.status_code == 201, resp.text
+        assert method.call_args.kwargs["channel_id"] == "tank"

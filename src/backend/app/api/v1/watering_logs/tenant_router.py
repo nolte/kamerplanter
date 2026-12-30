@@ -220,6 +220,7 @@ def confirm_watering(
     result = service.confirm_watering(
         run_key=body.run_key,
         task_key=body.task_key,
+        channel_id=body.channel_id,
         measured_ec=body.measured_ec,
         measured_ph=body.measured_ph,
         volume_liters=body.volume_liters,
@@ -236,5 +237,7 @@ def quick_confirm_watering(
     service: WateringLogService = Depends(get_watering_log_service),
 ):
     """Quick-confirm a scheduled watering task with default values."""
-    result = service.quick_confirm_watering(body.run_key, body.task_key, tenant_key=ctx.tenant_key)
+    result = service.quick_confirm_watering(
+        body.run_key, body.task_key, channel_id=body.channel_id, tenant_key=ctx.tenant_key
+    )
     return WateringConfirmResponse(**result)

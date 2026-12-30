@@ -28,10 +28,41 @@ One predicate for both services, so the two confirmation paths cannot drift
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Protocol
 
+from app.common.enums import ApplicationMethod
 from app.common.exceptions import NotFoundError
+from app.domain.engines.watering_task_purity import plan_task_channel
+from app.domain.models.nutrient_plan import WateringSchedule
 from app.domain.services.feeding_references import require_readable_nutrient_plan
+
+
+class PlannedMethod(Protocol):
+    """``PlantingRunService.planned_application_method``."""
+
+    def __call__(self, run_key: str, channel_id: str | None, *, tenant_key: str) -> ApplicationMethod | None: ...
+
+
+def confirmed_channel(task: Any, run_key: str) -> str | None:
+    """The channel a confirmed task of this run's plan names in its name; ``None`` for any other task."""
+    if task is None or getattr(task, "planting_run_key", None) != run_key:
+        return None
+    return plan_task_channel(task)[1]
+
+
+def confirmed_method(
+    planned: PlannedMethod | None,
+    plan_schedule: WateringSchedule | None,
+    run_key: str,
+    channel_id: str | None,
+    *,
+    tenant_key: str,
+) -> ApplicationMethod:
+    """How a confirmed watering was applied: as today's plan entry says, else the plan-level schedule (#3450)."""
+    method = planned(run_key, channel_id, tenant_key=tenant_key) if planned is not None else None
+    if method is not None:
+        return method
+    return plan_schedule.application_method if plan_schedule is not None else ApplicationMethod.DRENCH
 
 
 def require_confirmable_run(run_repo: Any, run_key: str, *, tenant_key: str) -> None:

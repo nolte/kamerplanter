@@ -67,10 +67,15 @@ def run_watering(run_data: dict[str, Any], plan_repo: INutrientPlanRepository) -
     return RunWatering(schedule=schedule, entries=entries, applied=applied)
 
 
-def plants_watered_by_a_plan(run_repo: IPlantingRunRepository, plan_repo: INutrientPlanRepository) -> set[str]:
-    """The plants whose run is watered by its plan today; every other plant keeps its care reminders."""
+def plants_watered_by_a_plan(
+    run_repo: IPlantingRunRepository, plan_repo: INutrientPlanRepository, *, tenant_key: str | None = None
+) -> set[str]:
+    """The plants whose run is watered by its plan today; every other plant keeps its care reminders.
+
+    ``tenant_key`` bounds the answer to the runs of one tenant (#1204); ``None`` is the installation-wide beat.
+    """
     watered = []
-    for run_data in run_repo.get_active_runs_with_schedule():
+    for run_data in run_repo.get_active_runs_with_schedule(tenant_key=tenant_key):
         watering = run_watering(run_data, plan_repo)
         if watering is not None and watering.applied is not None:
             watered.append(run_data["run_key"])

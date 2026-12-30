@@ -1,8 +1,10 @@
+from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 
 from arango.database import StandardDatabase
 
+from app.common.enums import ApplicationMethod
 from app.common.types import LocationKey, PlantInstanceKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
@@ -196,43 +198,64 @@ class ArangoWateringRepository(BaseArangoRepository[WateringEvent], IWateringRep
         result = next(cursor, None)
         return result or {"total_events": 0, "total_volume": 0.0, "by_method": []}
 
-    def get_last_watering_date_for_run(self, run_key: str, *, tenant_key: str) -> date | None:
-        """Newest watering date for a run's active plants, **inside one tenant** (#927).
-
-        Not one of the five demonstrated leaks — every current caller resolves the
-        run against the tenant first — but structurally identical: the query
-        selects ``watering_events`` by an intersection of plant keys and never
-        named a tenant. Closing it here means the next caller cannot reintroduce
-        the leak by forgetting the anchor check.
-        """
+    def get_last_watering_date_for_run(
+        self,
+        run_key: str,
+        *,
+        tenant_key: str,
+        channel_id: str | None = None,
+        methods: Sequence[ApplicationMethod] | None = None,
+    ) -> date | None:
+        """See the interface; every record and every plant is read **inside one tenant** (#927)."""
         self._require_tenant_key(tenant_key, "get_last_watering_date_for_run")
         query = """
-        LET plant_keys = (
+        LET plants = (
           FOR rc IN @@run_contains
             FILTER rc._from == @run_id
             FILTER rc.detached_at == null
-            RETURN PARSE_IDENTIFIER(rc._to).key
+            LET plant = DOCUMENT(rc._to)
+            FILTER plant != null AND plant.tenant_key == @tenant_key AND plant.removed_on == null
+            RETURN { key: plant._key, slot_key: plant.slot_key }
         )
-        FOR we IN @@watering_events
-          FILTER we.tenant_key == @tenant_key
-          FILTER LENGTH(INTERSECTION(we.plant_keys, plant_keys)) > 0
-          SORT DATE_TIMESTAMP(we.watered_at) DESC
+        LET events = (
+          FOR we IN @@watering_events
+            FILTER we.tenant_key == @tenant_key
+            FILTER @methods == null OR we.application_method IN @methods
+            FILTER @channel_id == null OR we.channel_id == null OR we.channel_id == @channel_id
+            LET reached = plants[* FILTER CURRENT.key IN (we.plant_keys || [])
+              OR (LENGTH(we.plant_keys || []) == 0 AND CURRENT.slot_key IN (we.slot_keys || []))].key
+            FILTER LENGTH(reached) > 0
+            RETURN { at: we.watered_at, reached: reached }
+        )
+        LET logs = (
+          FOR wl IN @@watering_logs
+            FILTER wl.tenant_key == @tenant_key
+            FILTER @methods == null OR wl.application_method IN @methods
+            FILTER @channel_id == null OR wl.channel_id == null OR wl.channel_id == @channel_id
+            LET reached = plants[* FILTER CURRENT.key IN (wl.plant_keys || [])
+              OR (LENGTH(wl.plant_keys || []) == 0 AND CURRENT.slot_key IN (wl.slot_keys || []))].key
+            FILTER LENGTH(reached) > 0
+            RETURN { at: wl.logged_at, reached: reached }
+        )
+        FOR watering IN UNION(events, logs)
+          FILTER watering.at != null
+          COLLECT day = DATE_FORMAT(DATE_TIMESTAMP(watering.at), "%yyyy-%mm-%dd") INTO groups = watering.reached
+          FILTER 2 * LENGTH(UNIQUE(FLATTEN(groups))) >= LENGTH(plants)
+          SORT day DESC
           LIMIT 1
-          RETURN we.watered_at
+          RETURN day
         """
-        run_id = f"{col.PLANTING_RUNS}/{run_key}"
-        bind_vars: dict[str, Any] = {
-            "@run_contains": col.RUN_CONTAINS,
-            "@watering_events": col.WATERING_EVENTS,
-            "run_id": run_id,
-            "tenant_key": tenant_key,
-        }
-        cursor = self._db.aql.execute(query, bind_vars=bind_vars)
-        result = next(cursor, None)
-        if result is None:
-            return None
-        if isinstance(result, str):
-            return datetime.fromisoformat(result).date()
-        if isinstance(result, datetime):
-            return result.date()
-        return None
+        cursor = self._db.aql.execute(
+            query,
+            bind_vars={
+                "@run_contains": col.RUN_CONTAINS,
+                "@watering_events": col.WATERING_EVENTS,
+                "@watering_logs": col.WATERING_LOGS,
+                "run_id": f"{col.PLANTING_RUNS}/{run_key}",
+                "tenant_key": tenant_key,
+                "channel_id": channel_id,
+                "methods": [method.value for method in methods] if methods is not None else None,
+            },
+        )
+        day = next(cursor, None)
+        return date.fromisoformat(day) if day is not None else None

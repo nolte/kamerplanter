@@ -1,6 +1,9 @@
 from collections.abc import Callable
 from typing import Any
 
+import structlog
+from pydantic import ValidationError as ModelValidationError
+
 from app.common.datetimes import today_utc
 from app.common.enums import IrrigationSystem
 from app.common.exceptions import NotFoundError, ValidationError
@@ -23,6 +26,8 @@ from app.domain.models.tank import (
 from app.domain.services.feeding_references import NutrientPlanSource, require_readable_nutrient_plan
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import SiteAnchorSource, resolve_owned_location
+
+logger = structlog.get_logger()
 
 
 class TankService:
@@ -434,7 +439,12 @@ class TankService:
         """``row`` with the phase of the run, the entry that applies today and only that entry's fertilizers."""
         position = self._run_position(row["run_key"], tenant_key) if self._run_position is not None else None
         stored: list[dict[str, Any]] = row.get("all_phase_entries") or []
-        entries = [NutrientPlanPhaseEntry.model_validate(entry) for entry in stored]
+        try:
+            entries = [NutrientPlanPhaseEntry.model_validate(entry) for entry in stored]
+        except ModelValidationError:
+            # A stored entry the model refuses leaves this run without an entry, not the whole tank without an answer.
+            logger.warning("tank_plan_entries_unreadable", run_key=row["run_key"])
+            entries = []
         match = (
             resolve_plan_entry(entries, position, row.get("cycle_restart_from_sequence"), today=today_utc())
             if position is not None

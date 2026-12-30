@@ -67,6 +67,9 @@ class _Tasks:
     def get_by_key(self, key: str):
         return self.task if key == "task_a" else None
 
+    def find_by_field(self, field: str, value: str) -> list[Task]:
+        return [self.task] if getattr(self.task, field) == value else []
+
     def update_fields(self, key: str, fields: dict) -> None:
         self.updated.append(key)
 

@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from datetime import date
 
+from app.common.enums import ApplicationMethod
 from app.common.types import LocationKey, PlantInstanceKey, WateringEventKey
 from app.domain.models.watering_event import WateringEvent
 
@@ -73,4 +75,17 @@ class IWateringRepository(ABC):
     def get_stats_by_location(self, location_key: LocationKey, *, tenant_key: str) -> dict: ...
 
     @abstractmethod
-    def get_last_watering_date_for_run(self, run_key: str, *, tenant_key: str) -> date | None: ...
+    def get_last_watering_date_for_run(
+        self,
+        run_key: str,
+        *,
+        tenant_key: str,
+        channel_id: str | None = None,
+        methods: Sequence[ApplicationMethod] | None = None,
+    ) -> date | None:
+        """The last day at least half of the run's plants were watered, from watering events and logs (#3450).
+
+        A run follows most of its plants here as elsewhere: a single plant watered by hand does not postpone the
+        others. With ``channel_id`` a record counts that names this channel or none; ``methods`` limits the kind of
+        application. Without them every record counts.
+        """

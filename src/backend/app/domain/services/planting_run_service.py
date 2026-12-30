@@ -3,12 +3,20 @@ from contextlib import suppress
 from copy import copy
 from datetime import UTC, date, datetime, timedelta
 from statistics import median_low
-from typing import Any
+from typing import Any, NamedTuple
 
 import structlog
 
 from app.common.datetimes import as_utc, ensure_aware_utc, today_utc
-from app.common.enums import PlanRole, PlantingRunStatus, PlantingRunType, TaskStatus, TenantRole, TransitionTrigger
+from app.common.enums import (
+    ApplicationMethod,
+    PlanRole,
+    PlantingRunStatus,
+    PlantingRunType,
+    TaskStatus,
+    TenantRole,
+    TransitionTrigger,
+)
 from app.common.exceptions import (
     DuplicateError,
     ForbiddenError,
@@ -42,6 +50,7 @@ from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.models.failure_cause import BOLTING_PHASE_NAME
+from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
 from app.domain.models.phase import ClosedPhaseEntry, MovedPlant, PhaseHistory, RunTransitionRecord, StartedTask
 from app.domain.models.phase_sequence import linear_path
 from app.domain.models.plant_instance import PlantInstance
@@ -64,6 +73,12 @@ from app.domain.services.location_ownership import resolve_owned_location, resol
 from app.domain.services.phase_service import notify_phase_change
 from app.domain.services.plant_hemisphere import hemisphere_of_placement
 from app.domain.services.planting_reservation_service import FreePlacement, PlantingReservationService, PreparedLayout
+from app.domain.services.run_watering_history import (
+    last_recorded_watering,
+    last_settled_task_date,
+    last_watering,
+    plan_task_prefix,
+)
 from app.domain.services.slot_occupancy import plants_standing_on
 
 logger = structlog.get_logger()
@@ -79,6 +94,15 @@ SKIPPED_AHEAD = "ahead_of_run"
 type RunChange = tuple[Collection[str], PhaseHistory | None]
 _RUN_POSITION = ("current_phase_key", "current_phase_started_at")
 _RUN_CHANGE_ATTEMPTS = 3
+
+
+class _PlannedWatering(NamedTuple):
+    """A run's plan and what it waters today."""
+
+    plan: NutrientPlan
+    plan_key: str
+    entries: Sequence[NutrientPlanPhaseEntry]
+    applied: AppliedWatering | None
 
 
 class PlantingRunService:
@@ -2457,7 +2481,7 @@ class PlantingRunService:
         return self._repo.remove_nutrient_plan(run_key)
 
     def _build_channel_calendars(
-        self, watering: AppliedWatering, today: date, days_ahead: int, last_date: date | None
+        self, run_key: str, watering: AppliedWatering, today: date, days_ahead: int, *, tenant_key: str
     ) -> list[dict[str, Any]]:
         """The dates of every channel that has a schedule of its own in the entry that applies today (#3450)."""
         return [
@@ -2468,13 +2492,68 @@ class PlantingRunService:
                 "phase_name": watering.phase_name,
                 "dates": [
                     d.isoformat()
-                    for d in self._schedule_engine.get_next_watering_dates(ch.schedule, today, days_ahead, last_date)
+                    for d in self._schedule_engine.get_next_watering_dates(
+                        ch.schedule,
+                        today,
+                        days_ahead,
+                        self._last_watering(run_key, ch.channel_id, ch.application_method, tenant_key=tenant_key),
+                    )
                 ],
                 "times_per_day": ch.schedule.times_per_day,
             }
             for ch in watering.channels
             if ch.schedule is not None
         ]
+
+    def _planned_watering(self, run_key: PlantingRunKey, *, tenant_key: str) -> _PlannedWatering | None:
+        """The readable plan of the run and what it waters today; ``None`` without such a plan."""
+        run = self.get_run(run_key, tenant_key=tenant_key)
+        plan_key = self._repo.get_run_nutrient_plan_key(run_key)
+        if plan_key is None or self._nutrient_plan_repo is None:
+            return None
+        try:
+            plan = self._nutrient_plan_repo.get_readable_or_raise(plan_key, tenant_key=tenant_key)
+        except NotFoundError:
+            return None
+        entries = self._nutrient_plan_repo.get_phase_entries(plan_key)
+        applied = applied_watering(
+            entries,
+            self.get_plan_position(run, tenant_key=tenant_key),
+            plan.watering_schedule,
+            plan.cycle_restart_from_sequence,
+            today=today_utc(),
+        )
+        return _PlannedWatering(plan, plan_key, entries, applied)
+
+    def planned_application_method(
+        self, run_key: PlantingRunKey, channel_id: str | None, *, tenant_key: str
+    ) -> ApplicationMethod | None:
+        """How the plan applies a watering of the channel, or of the whole run, that is confirmed today (#3450).
+
+        ``None`` when the plan does not say: the channel is gone, or nothing is planned for the whole run.
+        """
+        planned = self._planned_watering(run_key, tenant_key=tenant_key)
+        if planned is None:
+            return None
+        applied = planned.applied
+        if channel_id is None:
+            return applied.schedule.application_method if applied is not None and applied.schedule is not None else None
+        # Today's entry first; a task of an earlier phase names a channel of another entry.
+        channels = [
+            *(applied.channels if applied is not None else ()),
+            *(channel for entry in planned.entries for channel in entry.delivery_channels),
+        ]
+        return next((channel.application_method for channel in channels if channel.channel_id == channel_id), None)
+
+    def _last_watering(
+        self, run_key: str, channel_id: str | None, method: ApplicationMethod, *, tenant_key: str
+    ) -> date | None:
+        """The answer the generator of the watering tasks uses, so dates and tasks agree (#3450)."""
+        prefix = plan_task_prefix(run_key, channel_id)
+        return last_watering(
+            last_recorded_watering(self._watering_repo, run_key, channel_id, method, tenant_key=tenant_key),
+            last_settled_task_date(self._task_repo, run_key, prefix, tenant_key=tenant_key),
+        )
 
     def get_watering_schedule(self, run_key: PlantingRunKey, days_ahead: int = 14, *, tenant_key: str) -> dict:
         """Get watering schedule calendar for the next N days.
@@ -2484,34 +2563,18 @@ class PlantingRunService:
         the "last watered" probe the projection is anchored on (#927). The repository rejects the empty sentinel, so
         this method cannot be called tenant-blind.
         """
-        run = self.get_run(run_key, tenant_key=tenant_key)
         none: dict[str, Any] = {"run_key": run_key, "has_schedule": False, "dates": []}
-        plan_key = self._repo.get_run_nutrient_plan_key(run_key)
-        if plan_key is None or self._nutrient_plan_repo is None:
+        planned = self._planned_watering(run_key, tenant_key=tenant_key)
+        if planned is None or planned.applied is None:
             return none
-        try:
-            plan = self._nutrient_plan_repo.get_readable_or_raise(plan_key, tenant_key=tenant_key)
-        except NotFoundError:
-            return none
-        # Projected against ``get_last_watering_date_for_run()``, which derives its date from a stored UTC timestamp,
-        # so this anchor is UTC too.
+        plan, plan_key, watering = planned.plan, planned.plan_key, planned.applied
+        # Projected against the last watering, whose day is a UTC day, so this anchor is UTC too.
         today = today_utc()
-        watering = applied_watering(
-            self._nutrient_plan_repo.get_phase_entries(plan_key),
-            self.get_plan_position(run, tenant_key=tenant_key),
-            plan.watering_schedule,
-            plan.cycle_restart_from_sequence,
-            today=today,
-        )
-        if watering is None:
-            return none
-        last_date = None
-        if self._watering_repo is not None:
-            last_date = self._watering_repo.get_last_watering_date_for_run(run_key, tenant_key=tenant_key)
         schedule = watering.schedule
-        dates = (
-            self._schedule_engine.get_next_watering_dates(schedule, today, days_ahead, last_date) if schedule else []
-        )
+        dates = []
+        if schedule is not None:
+            last_date = self._last_watering(run_key, None, schedule.application_method, tenant_key=tenant_key)
+            dates = self._schedule_engine.get_next_watering_dates(schedule, today, days_ahead, last_date)
         return {
             "run_key": run_key,
             "has_schedule": True,
@@ -2519,6 +2582,8 @@ class PlantingRunService:
             "plan_name": plan.name,
             "schedule": schedule.model_dump(mode="json") if schedule else None,
             "dates": [d.isoformat() for d in dates],
-            "channel_calendars": self._build_channel_calendars(watering, today, days_ahead, last_date),
+            "channel_calendars": self._build_channel_calendars(
+                run_key, watering, today, days_ahead, tenant_key=tenant_key
+            ),
             "times_per_day": schedule.times_per_day if schedule else 1,
         }

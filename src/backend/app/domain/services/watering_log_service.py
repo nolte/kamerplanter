@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from app.common.enums import ApplicationMethod, ConfirmAction, ReminderType, TaskStatus
+from app.common.enums import ConfirmAction, ReminderType, TaskStatus
 from app.common.exceptions import ValidationError
 from app.common.tenant_guard import verify_tenant_ownership
 from app.domain.engines.nutrient_engine import RunoffAnalyzer
@@ -29,7 +29,11 @@ from app.domain.services.feeding_references import (
 )
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import resolve_owned_slot
+from app.domain.services.run_watering_history import close_answered_plan_tasks
 from app.domain.services.watering_confirmation_scope import (
+    PlannedMethod,
+    confirmed_channel,
+    confirmed_method,
     own_run_plants,
     own_task_or_none,
     readable_run_plan,
@@ -55,8 +59,11 @@ class WateringLogService:
         plant_repo: IPlantInstanceRepository | None = None,
         fertilizer_repo: IFertilizerRepository | None = None,
         fill_event_anchors: FillEventAnchors | None = None,
+        planned_method: PlannedMethod | None = None,
     ) -> None:
         self._repo = repo
+        # How the run's plan applies what is confirmed (#3450).
+        self._planned_method = planned_method
         # #1872 C6: a fill event's tenant is its tank's.
         self._fill_event_anchors = fill_event_anchors
         self._fertilizer_repo = fertilizer_repo
@@ -382,6 +389,8 @@ class WateringLogService:
         # off the event, the log and the confirmations.
         task_doc = own_task_or_none(self._task_repo, task_key, tenant_key=tenant_key)
         own_task_key = task_key if task_doc else None
+        # A plan task names its channel; the caller need not.
+        channel_id = channel_id or confirmed_channel(task_doc, run_key)
 
         # The run's plan only when the tenant may read it (#2107 review SEC-002):
         # an unreadable plan is no plan — its schedule and key are not used.
@@ -408,7 +417,9 @@ class WateringLogService:
                 )
 
         now = datetime.now(UTC)
-        application_method = watering_schedule.application_method if watering_schedule else ApplicationMethod.DRENCH
+        application_method = confirmed_method(
+            self._planned_method, watering_schedule, run_key, channel_id, tenant_key=tenant_key
+        )
 
         watering_log = WateringLog(
             tenant_key=tenant_key,
@@ -429,8 +440,10 @@ class WateringLogService:
         self._assert_fertilizers_visible(watering_log)
         created_log = self._repo.create(watering_log)
 
-        # Complete the task
-        task_completed = False
+        # Every open plan task this watering answers, named or not: the run tab confirms a date (#3450).
+        task_completed = (
+            close_answered_plan_tasks(self._task_repo, run_key, channel_id, tenant_key=tenant_key, watered_at=now) > 0
+        )
         # Only the tenant's own task is completed; a foreign one is treated as
         # missing — same answer, nothing changed (#1864 sweep, L8).
         if task_doc:
@@ -477,6 +490,8 @@ class WateringLogService:
             "warnings": [],
         }
 
-    def quick_confirm_watering(self, run_key: str, task_key: str, *, tenant_key: str) -> dict:
+    def quick_confirm_watering(
+        self, run_key: str, task_key: str, *, channel_id: str | None = None, tenant_key: str
+    ) -> dict:
         """Quick confirm using plan defaults -- no overrides."""
-        return self.confirm_watering(run_key, task_key, tenant_key=tenant_key)
+        return self.confirm_watering(run_key, task_key, channel_id=channel_id, tenant_key=tenant_key)

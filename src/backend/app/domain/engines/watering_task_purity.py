@@ -53,6 +53,18 @@ def plan_task_channel(task: Task) -> tuple[bool, str | None]:
     return (True, channel[:-1]) if len(channel) > 1 and channel.endswith(":") else (False, None)
 
 
+def plan_task_day(task: Task) -> date | None:
+    """The day the generator made a watering-plan task for; its due date moves with a deferral, its name does not."""
+    return date.fromisoformat(task.name[-_DATE_LENGTH:]) if plan_task_channel(task)[0] else None
+
+
+def applications_of_the_same_kind(method: ApplicationMethod) -> list[ApplicationMethod]:
+    """The applications that answer a task for ``method``: any watering a watering, others only themselves."""
+    if method in _NEVER_PLAIN_WATER:
+        return [method]
+    return [other for other in ApplicationMethod if other not in _NEVER_PLAIN_WATER]
+
+
 def is_plain_watering(
     channel_id: str | None, entries: Sequence[NutrientPlanPhaseEntry], *, schedule: WateringSchedule | None
 ) -> bool:

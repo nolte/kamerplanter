@@ -155,6 +155,7 @@ from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
 
 if TYPE_CHECKING:
+    from app.common.enums import ApplicationMethod
     from app.data_access.arango.activity_repository import ArangoActivityRepository
     from app.data_access.arango.actuator_repository import ArangoActuatorRepository
     from app.data_access.arango.ai_repository import (
@@ -1108,6 +1109,11 @@ def _run_plan_position(run_key: str, tenant_key: str) -> PlanPosition | None:
     return runs.get_plan_position(runs.get_run(run_key, tenant_key=tenant_key), tenant_key=tenant_key)
 
 
+def _planned_application_method(run_key: str, channel_id: str | None, *, tenant_key: str) -> ApplicationMethod | None:
+    """How the run's plan applies a watering confirmed today; the run service is built only when one is confirmed."""
+    return get_planting_run_service().planned_application_method(run_key, channel_id, tenant_key=tenant_key)
+
+
 def get_task_entity_guard() -> TaskEntityGuard:
     """Guard that anchors a task's entity binding in the caller's tenant (#1102).
 
@@ -1182,6 +1188,7 @@ def get_watering_service() -> WateringService:
         irrigation_demand_repo=get_irrigation_demand_repo(),
         fertilizer_repo=get_fertilizer_repo(),
         fill_event_anchors=get_tank_repo(),
+        planned_method=_planned_application_method,
     )
 
 
@@ -1202,6 +1209,7 @@ def get_watering_log_service() -> WateringLogService:
         plant_repo=get_plant_repo(),
         fertilizer_repo=get_fertilizer_repo(),
         fill_event_anchors=get_tank_repo(),
+        planned_method=_planned_application_method,
     )
 
 

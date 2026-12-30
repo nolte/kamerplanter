@@ -151,6 +151,16 @@ class TestScheduleReads:
             ("b_own", "plan_b"),
         ]
 
+    def test_a_request_reads_only_the_runs_of_its_tenant(self, db) -> None:
+        runs = ArangoPlantingRunRepository(db)
+        everywhere = runs.get_active_runs_with_schedule()
+
+        own = [row["run_key"] for row in runs.get_active_runs_with_schedule(tenant_key=A)]
+
+        assert own == [row["run_key"] for row in everywhere if row["tenant_key"] == A]
+        assert own
+        assert runs.get_active_runs_with_schedule(tenant_key="somebody-else") == []
+
     def test_the_care_beat_follows_a_plan_only_under_the_runs_tenant(self, db) -> None:
         keys = ArangoPlantingRunRepository(db).get_plant_keys_with_active_schedule(
             ["a_own", "a_foreign", "a_global", "b_own"]

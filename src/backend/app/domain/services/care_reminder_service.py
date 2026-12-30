@@ -49,7 +49,7 @@ from app.domain.models.overwintering_profile_template import OverwinteringProfil
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.species import Cultivar, Species, WateringGuide
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_common_name
-from app.domain.models.task import Task
+from app.domain.models.task import CARE_AUTOMATION_SOURCE, Task
 from app.domain.models.watering_log import WateringLog, WateringLogFertilizer
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import SiteAnchorSource, find_owned_location
@@ -237,6 +237,8 @@ def build_care_reminder_task(
         due_date=due_date,
         status=TaskStatus.PENDING,
         priority=priority,
+        # What tells this task from one a user created; only such a task is closed when the phase silences it (#3446).
+        source=CARE_AUTOMATION_SOURCE,
     )
 
 
@@ -968,6 +970,29 @@ class CareReminderService:
             self._hemisphere_for_plant_key(profile.plant_key),
             phase_watering_interval=self._get_phase_watering_interval(profile.plant_key),
         )
+
+    def close_care_tasks_replaced_by_the_plan(self, plant_key: str, *, tenant_key: str) -> list[Task]:
+        """Close the watering and fertilizing tasks a nutrient plan replaces once it waters the plant's run (#3450).
+
+        The plan silences both reminders; a task left open from the time without an applying entry would ask for the
+        same watering beside the plan task. Only a task the care automation generated is closed. One in progress, one
+        the user opened again and a series stay open, as when a phase silences a reminder (#3446).
+        """
+        if self._task_repo is None or self._owned_plant(plant_key, tenant_key) is None:
+            return []
+        closed: list[Task] = []
+        for reminder_type in (ReminderType.WATERING, ReminderType.FERTILIZING):
+            task = self._task_repo.find_open_care_task(
+                plant_key, reminder_type, tenant_key, include_completed_today=False
+            )
+            if task is None or not task.is_from_care_automation or task.recurrence_rule:
+                continue
+            if task.status != TaskStatus.PENDING or task.reopened_at is not None:
+                continue
+            skipped = self._close_care_task_without_care(task)
+            if skipped is not None:
+                closed.append(skipped)
+        return closed
 
     def _close_care_task_without_care(self, task: Task) -> Task | None:
         """Close an open care task that will not be done — ``SKIPPED``, and its notes done (#1061).
