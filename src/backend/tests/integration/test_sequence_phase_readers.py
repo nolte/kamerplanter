@@ -25,6 +25,7 @@ from app.data_access.arango.tank_repository import ArangoTankRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.domain.engines.calendar_aggregation_engine import CalendarAggregationEngine
 from app.domain.models.calendar import CalendarEventsQuery
+from app.domain.models.tenant import Tenant
 from app.domain.services.calendar_service import CalendarService
 from app.migrations.seeds.registry import run_seeds
 from app.tasks.tank_maintenance_tasks import check_runoff_trends
@@ -82,8 +83,10 @@ def db(_database: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     for name in _WRITTEN:
         _database.collection(name).truncate()
     for tenant in (TENANT, OTHER):
+        # Built from the model, so the stored document is one the repository can read back.
+        document = Tenant(_key=tenant, name=tenant, slug=tenant, owner_user_key="owner")
         _database.collection(col.TENANTS).insert(
-            {"_key": tenant, "name": tenant, "slug": tenant, "status": "active", "is_active": True}, overwrite=True
+            document.model_dump(mode="json", by_alias=True, exclude_none=True), overwrite=True
         )
     return _database
 
