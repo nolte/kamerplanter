@@ -67,8 +67,12 @@ class _Tasks:
     def get_by_key(self, key: str):
         return self.task if key == "task_a" else None
 
-    def update_fields(self, key: str, fields: dict) -> None:
-        self.updated.append(key)
+    def find_by_field(self, field: str, value: str) -> list[Task]:
+        return [self.task] if getattr(self.task, field) == value else []
+
+    def complete_task_unless_settled(self, task: Task, **_scope) -> Task:
+        self.updated.append(task.key)
+        return task
 
     def find_open_care_task(self, *_args, **_kwargs) -> None:
         """No plant of these tests has an open watering reminder of its own."""

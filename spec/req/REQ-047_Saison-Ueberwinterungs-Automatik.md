@@ -7,7 +7,7 @@ Kategorie: Pflege & Erinnerungen / Automatisierung
 Fokus: Beides
 Technologie: Python 3.14+, FastAPI, ArangoDB, Celery, React 19, TypeScript 5.9, MUI 7, Redux Toolkit
 Status: Umgesetzt (Kern PR #406/#410; Vertiefungen §§3.7–3.10 teils als Ausbaustufe „noch nicht implementiert" markiert)
-Version: 1.7
+Version: 1.8
 Abhängigkeit: REQ-022 (Pflegeerinnerungen/OverwinteringProfile/CareProfile — erweitert), REQ-039 (Winterhärte-Ampel + Frost-Defaults), REQ-005 (Wetter-/Frost-Livedaten), REQ-046 (Wetterquellen-Auflösung), REQ-041 (Klimanormale als Saison-Fallback), REQ-002 (Standort — Innen/Außen, GPS, Hemisphäre), REQ-001 (frost_sensitivity), REQ-003 (dormancy-Phase, Invariante D5, §D8 Rollen-Map, §D14 Sequenz-Resolver), REQ-006 (Task-Erzeugung), REQ-013 (Run/Dual-Support), REQ-024 (Mandanten-Scoping)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-022 (Pflegeerinnerungen/OverwinteringProfile/CareProfile — 
 
 | Version | Datum | Änderung |
 |---------|-------|----------|
+| 1.8 | 2026-12-30 | **Winterpflege und Phase (#3446, Betreiberentscheidungen 2026-12-30):** §3.5 und AC-12: In `dormancy` entscheidet `dormancy_watering` über die Gieß-Erinnerung; in `dry_storage` und `winter_hull_change` entsteht nie eine (REQ-022 v3.2 „Ruhephasen“). §3.5.1: Der Zyklus-Neustart im Vorfrühling führt in die erste Wachstumsphase nach der Ruhe, auch wenn der Neustart-Eintrag der Sequenz selbst eine Ruhephase ist; neues AC-12a. Die in §3.5.1 beschriebene Lücke beim Eintritt in feingetypte Ruhephasen ist seit #677 geschlossen. |
 | 1.7 | 2026-12-13 | **#3275 (Betreiberentscheidung 2026-12-13, „Nur Prognosen“):** Die Live-Stufe liest ausschließlich Tagesvorhersagen — dasselbe Prädikat wie die Frost-Frühwarnung (REQ-046 §3.6/AC-10, #3258): `data_kind="forecast"` und `is_current_conditions=False`. Gemessene Ist-Werte (Home-Assistant-Sensor-Mapping, Modus B) und Reanalyse-Datensätze (REQ-041) speisen die Live-Stufe nicht mehr; ein Standort mit nur solchen Datensätzen fällt auf Stufe 2/3 zurück. Die „Außen-Sensorik“ entfällt aus Stufe 1 (§1, §3.1, §3.2); neues AC-30. |
 | 1.6 | 2026-11-22 | **#2934:** Die tägliche Saison-Auswertung ist nicht mehr an einen Wetterabruf um 06:00 gekoppelt — der Abruf läuft im Abrufintervall (REQ-046 §3.6a). `evaluate_season_states` behält seinen täglichen Termin (06:30 UTC) und liest die zuletzt gespeicherte Vorhersage. |
 | 1.5 | 2026-07-19 | **Dormanz-Kopplung der feingetypten Rest-Phasen bestätigt (#611 WS1, Audit #576/#586 → #616):** Klarstellung, wie die von #616 eingeführten Rest-Phasen (`winter_rest`, `summer_rest`, `rest_phase`, `dry_storage`, `winter_hull_change`) an die Überwinterungs-Automatik koppeln (neuer §3.5.1). **(a) Pflege-Kopplung — vollständig:** Der `DormancyCareActivator` schaltet den `dormancy_care_mode` **phasennamen-agnostisch** je Instanz (Pfad A ODER B) beim SeasonState-Übergang → `winter_dormancy`; die feingetypten Rest-Phasen sind über die REQ-003 §D8 Rollen-Map (`phase_role_map.is_rest_phase` → alle fünf → `dormancy`-Rolle) korrekt als Ruhe erkannt (Düngung aus, `dormancy_watering`). **(b) Wachstumsphasen-Kopplung — Lücke dokumentiert:** Der `SeasonPhaseCoupler.enter_dormancy` sucht die Zielphase per **literalem** Namen `dormancy` (`find_phase_key_by_name(species_key, "dormancy")`) und erkennt die abweichend benannten Rest-Phasen daher **nicht** — eine `cam_succulent_rest`-Sukkulente (Terminalphase `winter_rest`) wird vom Standort-Wintersignal nicht aktiv in ihre Ruhe beschleunigt (sie erreicht `winter_rest` nur über die eigene, zeitgetriebene Sequenz-Transition; `restart_cycle` funktioniert dagegen über `cycle_restart_entry_order` korrekt). Remediation-Vorschlag im Master-Data-Capture-Audit (`spec/analysis/master-data-capture-audit-2026-07.md`, Finding NCT-2): `enter_dormancy` gegen die Rollen-Map (`is_rest_phase`/`find_phase_key_by_role`) statt gegen den Literalnamen auflösen. Reine Spec-Klarstellung, keine Code-Änderung in dieser Version. |
@@ -376,7 +377,7 @@ class DormancyCareActivator:
       - CareProfile.dormancy_care_mode = True
       - CareProfile.dormancy_watering  = OverwinteringProfile.winter_watering
       - CareProfile.dormancy_check_interval_days aus storage_check_interval_days
-      - Düngung ist bereits über DORMANCY_PHASES ausgesetzt (REQ-022); zusätzlich
+      - Düngung setzt die Phase aus (REQ-022 §3 "Ruhephasen"); zusätzlich
         wird sichergestellt, dass die Pflanze eine Ruhe-Phase führt (Pfad A:
         dormancy-GrowthPhase REQ-003; Pfad B: geschützte Ruhe, Invariante D5).
 
@@ -395,6 +396,8 @@ class DormancyCareActivator:
 | `reduced` | Erinnerung mit `winter_watering_multiplier × 1.5` |
 | `normal` | Normales saisonales Intervall |
 
+In `dormancy` und den übrigen Ruhephasen, die Gießen zulassen (etwa `winter_rest`, `summer_rest`, `rest_phase`), entscheidet diese Vorgabe, ob ans Gießen erinnert wird und ob ein Nährstoffplan gießt (#3450); ohne Vorgabe bleibt die Erinnerung an. In `dry_storage` und `winter_hull_change` entsteht unabhängig von `dormancy_watering` keine Gieß-Erinnerung (REQ-022 §3 „Ruhephasen", #3446).
+
 Zusätzlich generiert die Engine im Dormancy-Modus die neuen Kontroll-Erinnerungen `dormancy_health_check` (immer) und `quarter_climate_check` (nur wenn das Winterquartier Livedaten liefert).
 
 <!-- Quelle: #611 WS1 (Audit #576/#586 → #616) — Kopplung der feingetypten Rest-Phasen an die Saison-Automatik -->
@@ -404,9 +407,13 @@ Die #616 eingeführten fein-getypten Sequenzen (REQ-003 §D14) verwenden **botan
 
 - **Pflege-Kopplung (`DormancyCareActivator`, §3.5) — vollständig.** Der Dormancy-Care-Modus wird beim SeasonState-Übergang → `winter_dormancy` **je Instanz** geschaltet, unabhängig vom Phasennamen. Alle fünf Rest-Phasen sind über die REQ-003 §D8 **Rollen-Map** (`phase_role_map.core_phase`/`is_rest_phase`) auf die `dormancy`-Rolle abgebildet — Düngung ausgesetzt, `dormancy_watering` aus dem `OverwinteringProfile`, `dormancy_health_check`/`quarter_climate_check` aktiv. Die Winterruhe-Pflege greift damit für Sukkulenten, Farne und Geophyten korrekt.
 
-- **Wachstumsphasen-Kopplung (`SeasonPhaseCoupler`, v1.3) — bekannte Lücke.** `enter_dormancy` löst die Zielphase heute per **Literalnamen** `dormancy` auf (`find_phase_key_by_name(species_key, "dormancy")`) und erkennt die abweichend benannten Rest-Phasen daher nicht. Konsequenz: das standortweite Wintersignal beschleunigt eine feingetypte Pflanze **nicht** aktiv in ihre Ruhe — sie erreicht `winter_rest`/`dry_storage` etc. ausschließlich über die **eigene, zeitgetriebene Sequenz-Transition** (`check_auto_transitions` entlang der `phase_sequence`). Der umgekehrte Weg `restart_cycle` (→ `pre_spring`) funktioniert dagegen bereits korrekt, weil er über `resolve_cycle_restart_phase_key` / `cycle_restart_entry_order` (nicht über einen Literalnamen) auflöst.
+- **Wachstumsphasen-Kopplung in die Ruhe (`SeasonPhaseCoupler.enter_dormancy`) — vollständig (#677).** Die Zielphase wird über die Rollen-Map bestimmt (`find_phase_key_by_role`: erste Phase der Sequenz mit der Rolle `dormancy`, ersatzweise der Literalname `dormancy`). Das Wintersignal des Standorts bringt damit auch eine feingetypte Pflanze in ihre Ruhephase.
 
-  **Remediation (empfohlen, nicht in dieser Spec-Schärfung umgesetzt):** `SeasonPhaseCoupler.enter_dormancy` soll die Zielphase über die Rollen-Map bestimmen (erste Phase der gebundenen Sequenz mit `is_rest_phase(name) == True`, Fallback Literal `dormancy`), analog zu `restart_cycle`. Damit koppelt das Standort-Wintersignal auch die feingetypten Rest-Phasen. Verfolgt als Finding **NCT-2** im Master-Data-Capture-Audit (`spec/analysis/master-data-capture-audit-2026-07.md`), Folge-Issue-Vorschlag dort gelistet.
+- **Wachstumsphasen-Kopplung aus der Ruhe (`SeasonPhaseCoupler.restart_cycle`, #3446).** Beim Übergang → `pre_spring` kommt die Pflanze in die **erste Wachstumsphase nach der Ruhe** (`resolve_cycle_restart_phase_key`): in den Neustart-Eintrag der Sequenz (`cycle_restart_entry_order`) oder, wenn dieser selbst eine Ruhephase ist (`is_rest_phase`), in den nächsten Eintrag in Sequenzreihenfolge, der keine ist. Steht die Ruhe am Ende der Sequenz (`geophyte_fine`: `dry_storage`), beginnt die Suche wieder vorn. Folgt auf die Ruhe die Blüte (`perennial_fruit_early`, `perennial_winter_flower`), ist die Blüte das Ziel. Vorher blieb eine Pflanze mit `dormancy` als Neustart-Eintrag dauerhaft in der Ruhe.
+
+- **Zykluszähler.** Je Umlauf steigt `cycle_number` genau einmal. Beim Wechsel aus der letzten Phase in den Neustart-Eintrag steigt er sofort. Fand dieser Wechsel nicht statt, steigt er beim Verlassen der Ruhe, die den Umlauf schließt, gleich in welche Wachstumsphase. Die letzte Phase der Sequenz (`is_terminal`, z. B. `senescence`) ist keine: Zieht ein Durchlauf eine ruhende Pflanze dorthin mit, zählt erst ihr nächster Wechsel in die Ruhe oder in eine Wachstumsphase. Diese Ruhe ist der Neustart-Eintrag selbst oder, wenn er keine Ruhephase ist, die erste Ruhephase der Sequenz (die, in die auch das Wintersignal führt). Eine weitere Ruhe im Umlauf zählt nicht (`cam_double_rest`: `winter_hull_change` zählt, ein späteres `summer_rest` nicht). Verlässt eine neue Pflanze die Ruhephase, in der sie begonnen hat, bleibt sie in ihrem ersten Zyklus. Die Zahl wird aus der Historie bestimmt; ein rückgängig gemachter Wechsel zählt nicht.
+
+- **Von Hand beendete Ruhe.** Wächst die Pflanze beim Übergang → `pre_spring` schon wieder, weil jemand ihre Ruhe in diesem Winter beendet hat (Ende der Ruhe höchstens 183 Tage her), bleibt sie in ihrer Phase. Steht sie in der letzten Phase der Sequenz (`is_terminal`), wächst sie nicht wieder und wechselt wie jede ruhende Pflanze.
 
 ### 3.6 Celery-Task-Einreihung
 
@@ -702,7 +709,8 @@ Alle Strings DE (Default/Fallback) + EN. Namespaces: `pages.season.*` (Widget/As
 - [ ] **AC-9 (Winterschutz-Guard):** Für winterharte Arten (Ampel grün) wird **kein** Profil materialisiert und **keine** Winterschutz-Erinnerung erzeugt.
 - [ ] **AC-10 (Pfad-Konsistenz, Invariante D5):** `derived_path` und `winter_action` widersprechen der Ampel nie; ein Override, der die Invariante verletzt, wird mit 422 abgewiesen.
 - [ ] **AC-11 (Override-Schutz):** Ein `user_overridden`-Profil wird von der Auto-Materialisierung **nie** überschrieben; nur fehlende Felder werden additiv ergänzt.
-- [ ] **AC-12 (Dormancy-Care-Modus an):** Beim Eintritt in `winter_dormancy` wird `CareProfile.dormancy_care_mode=True` gesetzt; Gießen folgt `dormancy_watering` (none/minimal/reduced/normal), Düngen ist ausgesetzt.
+- [ ] **AC-12 (Dormancy-Care-Modus an):** Beim Eintritt in `winter_dormancy` wird `CareProfile.dormancy_care_mode=True` gesetzt; Gießen folgt `dormancy_watering` (none/minimal/reduced/normal), außer in den Phasen `dry_storage` und `winter_hull_change`, in denen es keine Gieß-Erinnerung gibt (REQ-022 §3 „Ruhephasen"); Düngen ist ausgesetzt.
+- [ ] **AC-12a (Zyklus-Neustart, #3446):** Nach Herbst, Winterruhe und `pre_spring` steht eine mehrjährige Pflanze jeder ausgelieferten Sequenz in einer Wachstumsphase, erhält wieder Gieß- **und** Dünge-Erinnerungen, und ihr `cycle_number` ist je Winter genau um 1 gestiegen.
 - [ ] **AC-13 (Winter-Kontrolle):** Im Dormancy-Modus erscheint `dormancy_health_check` im konfigurierten Intervall; hat das Winterquartier Livedaten (Sensor/HA), erscheint zusätzlich periodisch `quarter_climate_check` (Priorität high). *Ausbaustufe (noch nicht implementiert, s. §3.7):* Auslösung erst bei tatsächlicher Verletzung von `winter_quarter_temp_min/max` statt periodisch.
 - [ ] **AC-14 (Rückhol-Assistent):** Beim Übergang `winter_dormancy → pre_spring` wird der Dormancy-Modus beendet und es erscheinen `spring_uncover`/`harden_off`/`pre_sprouting`-Erinnerungen gemäß `spring_action`; bei Live-Spätfrost wird vor dem Rausstellen gewarnt.
 - [ ] **AC-15 (Trigger-Transparenz):** Das Dashboard zeigt je Standort den Saison-Zustand **und** die Trigger-Quelle (Live-Wetter / Klima-Schätzung / Kalender) sichtbar an.

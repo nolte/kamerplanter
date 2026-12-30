@@ -148,6 +148,9 @@ def test_a_boot_moves_a_seeded_plan_to_adjacent_weeks_and_leaves_a_tenants_copy_
     before = [(1, 2), (2, 4), (4, 6), (6, 9), (9, 12), (12, 13)]
     copy = db.collection("nutrient_plans").insert({"name": name, "tenant_key": _TENANT, "species_keys": []})["_key"]
     for entry in sorted(entries.find({"plan_key": plan_key}), key=lambda e: e["sequence_order"]):
+        if entry["sequence_order"] > len(before):  # the seed split the flowering weeks later (#3450)
+            entries.delete(entry["_key"])
+            continue
         old = dict(zip(("week_start", "week_end"), before[entry["sequence_order"] - 1], strict=True))
         entries.update({"_key": entry["_key"], **old})
         entries.insert(
@@ -157,8 +160,10 @@ def test_a_boot_moves_a_seeded_plan_to_adjacent_weeks_and_leaves_a_tenants_copy_
 
     _boot()
 
-    assert weeks(plan_key) == [(1, 1), (2, 3), (4, 5), (6, 8), (9, 11), (12, 12)]
-    assert {e["_key"] for e in entries.find({"plan_key": plan_key})} == keys
+    assert weeks(plan_key) == [(1, 1), (2, 3), (4, 5), (6, 8), (9, 9), (10, 10), (11, 13), (14, 14)]
+    after = {e["_key"] for e in entries.find({"plan_key": plan_key})}
+    assert keys < after  # moved in place; only the two phases the installation lacked are new
+    assert len(after - keys) == 2
     assert weeks(copy) == before
 
 
@@ -178,7 +183,13 @@ def test_an_upgrade_adds_the_hydro_plans_once_and_marks_the_houseplants(db) -> N
     dosages = (
         "FOR e IN nutrient_plan_phase_entries FILTER e.plan_key == @p SORT e.sequence_order RETURN e.delivery_channels"
     )
-    before = list(db.aql.execute(dosages, bind_vars={"p": houseplant}))
+
+    def channels() -> list[list[dict]]:
+        """An update writes an unset field as ``null``, an insert leaves it out; both mean the same."""
+        rows = db.aql.execute(dosages, bind_vars={"p": houseplant})
+        return [[{k: v for k, v in channel.items() if v is not None} for channel in row] for row in rows]
+
+    before = channels()
     mine = db.collection("nutrient_plans").insert({"name": sorted(hydro)[0], "tenant_key": _TENANT, "description": "x"})
     copied = entries.insert({"plan_key": mine["_key"], "phase_name": "dormancy", "sequence_order": 1, "week_start": 1})
     kept = _snapshot(db, "nutrient_plan_phase_entries", [copied["_key"]])
@@ -191,6 +202,6 @@ def test_an_upgrade_adds_the_hydro_plans_once_and_marks_the_houseplants(db) -> N
         assert list(entries.find({"plan_key": plan["_key"]})), name
     marks = sorted(entries.find({"plan_key": houseplant}), key=lambda e: e["sequence_order"])
     assert [e["time_base"] for e in marks] == ["from_planting"] * 2 + ["calendar_year"] * 3
-    assert list(db.aql.execute(dosages, bind_vars={"p": houseplant})) == before
+    assert channels() == before
     assert _snapshot(db, "nutrient_plan_phase_entries", [copied["_key"]]) == kept
     assert db.collection("nutrient_plans").get(mine["_key"])["description"] == "x"

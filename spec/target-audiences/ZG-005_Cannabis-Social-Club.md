@@ -150,12 +150,12 @@
 | Merkmal | ZG-005 (Social Club) | ZG-001 (Cannabis Solo) | ZG-004 (Gemeinschaftsgarten) |
 |---------|:-:|:-:|:-:|
 | Team-Betrieb | Kritisch | Nein (Einzelperson) | Ja (lockerer) |
-| Compliance | Kritisch (CanG) | Mittel | Nein |
+| Compliance | Kritisch (CanG) | Gering | Nein |
 | RBAC | Kritisch | Irrelevant | Einfach |
 | Chargen-Tracking | Kritisch | Nice-to-have | Irrelevant |
 | OIDC/SSO | Kritisch | Nein | Nein |
 | Reporting | Kritisch | Nein | Nein |
-| Skalierung | 100+ Pflanzen | 4-50 Pflanzen | Pro Mitglied wenige |
+| Skalierung | 100+ Pflanzen | Bis 3 Pflanzen je Erwachsenem | Pro Mitglied wenige |
 
 ## 7. Evaluationskriterien
 

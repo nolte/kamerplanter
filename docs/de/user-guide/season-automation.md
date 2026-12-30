@@ -69,7 +69,7 @@ Bei **Live-Wetter** zeigt dir Kamerplanter zusätzlich einen Frost-Countdown (�
 
 Sobald ein Standort in die Winterruhe wechselt, schaltet Kamerplanter für alle betroffenen Pflanzen automatisch einen eigenen Pflegeplan ein:
 
-- **Gießen** folgt der Gießvorgabe aus dem [Überwinterungsplan](overwintering.md) der jeweiligen Pflanze — von „gar nicht" (trocken gelagerte Knollen) bis „normal" (Pflanzen im hellen, frostfreien Winterquartier). Lautet die Vorgabe „gar nicht", schließt Kamerplanter eine noch offene Gießaufgabe der Pflanze als **Übersprungen**, und ihre Benachrichtigung verschwindet aus deinen offenen Meldungen, statt den ganzen Winter als überfällig zu eskalieren. Als Gießen zählt das nicht.
+- **Gießen** folgt der Gießvorgabe aus dem [Überwinterungsplan](overwintering.md) der jeweiligen Pflanze — von „gar nicht" (trocken gelagerte Knollen) bis „normal" (Pflanzen im hellen, frostfreien Winterquartier). Lautet die Vorgabe „gar nicht", schließt Kamerplanter eine noch offene Gießaufgabe der Pflanze als **Übersprungen**, und ihre Benachrichtigung verschwindet aus deinen offenen Meldungen, statt den ganzen Winter als überfällig zu eskalieren. Als Gießen zählt das nicht. In der Phase Trockenlagerung gibt es unabhängig von der Vorgabe keine Gieß-Erinnerung (siehe [Erinnerungen in Ruhephasen](care-reminders.md#erinnerungen-in-ruhephasen)).
 - **Düngen** pausiert vollständig.
 - Zwei neue Kontroll-Erinnerungen erscheinen bei Bedarf zusammen mit deinen übrigen [Aufgaben](tasks.md) (Quelle „Pflege"):
 
@@ -79,6 +79,8 @@ Sobald ein Standort in die Winterruhe wechselt, schaltet Kamerplanter für alle 
 | Winterquartier-Klima prüfen | Nur wenn dein Winterquartier über einen Sensor oder Home Assistant Live-Temperaturwerte liefert: Kamerplanter vergleicht die gemessene Temperatur stündlich mit dem für die Pflanze hinterlegten Bereich (siehe [Überwinterung](overwintering.md#den-plan-anpassen)) und legt bei einer echten Über- oder Unterschreitung sofort eine Erinnerung mit der Priorität „Hoch" an — praktisch etwa bei einem Heizungsausfall oder einem überhitzten Winterquartier an einem sonnigen Tag. |
 
 <!-- REQ-047 -->
+
+Mehrjährige Pflanzen kommen im Frühjahr aus ihrer Ruhephase in die nächste Wachstumsphase ihres Ablaufs, zum Beispiel in den Austrieb oder in die Blüte. Damit erscheinen auch die Dünge-Erinnerungen wieder. Hast du die Ruhe in diesem Winter schon selbst beendet, bleibt die Pflanze in der Phase, die du gewählt hast.
 
 Verlässt der Standort die Winterruhe wieder (Übergang in die Frühjahrs-Rückholung), schaltet Kamerplanter den Winterruhe-Pflegeplan automatisch ab und kehrt zum normalen saisonalen Gießrhythmus zurück. Hat eine Pflanze ohne Gießen geruht, legt Kamerplanter dabei sofort wieder eine Gießaufgabe an, sofern im Pflegeprofil **Gießaufgaben automatisch erstellen** aktiv ist — fällig nach dem normalen Intervall ab deinem letzten echten Gießen. Lag das vor dem Winter, ist die neue Aufgabe gleich fällig.
 

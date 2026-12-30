@@ -1,16 +1,33 @@
 from datetime import UTC, date, datetime
+from typing import NamedTuple
 
 from app.common.datetimes import as_utc
 from app.common.enums import CycleType, TerminationCause, TerminationType
 from app.common.exceptions import PhaseTransitionError
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver, ResolvedPhase
+from app.domain.engines.phase_role_map import closing_rest_name, growing_restart_order, is_rest_phase
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.models.failure_cause import BOLTING_PHASE_NAME, FailureRecord
 from app.domain.models.phase import ClosedPhaseEntry, MovedPlant, PhaseHistory
+from app.domain.models.phase_sequence import PhaseSequence, linear_path
 from app.domain.models.plant_instance import END_FIELDS, PlantInstance
+
+
+class _SeasonCycle(NamedTuple):
+    """Where a perennial cycle restarts, and the ``(sequence_order, name)`` pairs of its linear path."""
+
+    anchor: int
+    phases: list[tuple[int, str]]
+    #: The phases that end the path, by name.
+    terminal: frozenset[str]
+
+    def winds_down(self, name: str) -> bool:
+        """Whether a phase only ends the cycle (``senescence``): terminal, no rest and not where growth restarts."""
+        restart = growing_restart_order(self.phases, self.anchor)
+        return name in self.terminal and not is_rest_phase(name) and (restart, name) not in self.phases
 
 
 class PhaseTransitionEngine:
@@ -41,10 +58,57 @@ class PhaseTransitionEngine:
     ) -> bool:
         """Check if transition is a valid perennial cycle restart.
 
-        A cycle restart is allowed when the current phase is terminal, the plant is
-        effectively perennial, and the target phase matches the configured
-        cycle-restart order. The annual-vs-perennial gate runs through the single
-        :func:`resolve_effective_cycle` cascade (ADR-006 E1) — the same one used by
+        A cycle restart is allowed for an effectively perennial plant that goes
+
+        * from a terminal phase to the configured cycle-restart entry, or
+        * from a terminal or a rest phase to the first growing phase from that entry on
+          (#3446) — the same phase, unless the restart entry is itself a rest phase.
+
+        Whether a change also begins a new cycle *number* is decided by
+        :meth:`_begins_cycle`.
+        """
+        current_phase = self._resolver.resolve(current_phase_key)
+        cycle = self._season_cycle(plant, current_phase)
+        if current_phase is None or cycle is None:
+            return False
+        if current_phase.is_terminal and target_sequence_order == cycle.anchor:
+            return True
+        return target_sequence_order == growing_restart_order(cycle.phases, cycle.anchor)
+
+    def _begins_cycle(self, plant: PlantInstance, target: ResolvedPhase, history: list[PhaseHistory]) -> bool:
+        """Whether the change into ``target`` raises the cycle number (REQ-047 §3.5.1, #3446).
+
+        Out of a rest phase, any growing phase begins the new cycle, provided the current one has grown and then
+        reached the rest that closes it: not after ``senescence -> dormancy``, which raised the number already, not
+        for a new plant that started at rest, and not for a second rest inside the cycle. Going on to the phase that
+        ends the path (a run that pulls a resting plant into ``senescence``) is no growth. Out of any other phase it is
+        the restart itself, unless the cycle has only rested so far. Read from the history on every change, so an
+        undone entry leaves no trace in the number.
+        """
+        current = self._resolver.resolve(plant.current_phase_key)
+        cycle = self._season_cycle(plant, current)
+        if current is None or cycle is None:
+            return False
+        closing = closing_rest_name(cycle.phases, cycle.anchor)
+        latest = max((h.cycle_number for h in history), default=1)
+        names = [h.phase_name or self._resolver.resolve_name(h.phase_key) for h in history if h.cycle_number == latest]
+        # A plant without history, or whose cycle opens with its last phase, has grown before.
+        grown = not names or cycle.winds_down(names[0])
+        closed = False
+        for name in names:
+            if is_rest_phase(name):
+                closed = closed or (grown and name == closing)
+            elif not cycle.winds_down(name):
+                grown = True
+        if not is_rest_phase(current.name) or is_rest_phase(target.name):
+            return grown and self._is_perennial_cycle_restart(plant, current.key, target.sequence_order)
+        return not cycle.winds_down(target.name) and (closed or (grown and current.name == closing))
+
+    def _season_cycle(self, plant: PlantInstance, current_phase: ResolvedPhase | None) -> _SeasonCycle | None:
+        """The cycle a perennial plant can restart from ``current_phase``; ``None`` where it cannot.
+
+        Only a terminal or a rest phase can be left into a new cycle. The annual-vs-perennial gate runs through the
+        single :func:`resolve_effective_cycle` cascade (ADR-006 E1) — the same one used by
         the auto-transition restart gate (``app/tasks/phase_transitions.py``) and the
         REQ-047 season coupler — instead of the raw botanical ``cycle_type``. That
         makes the engine honour BOTH the per-instance ``cultivation_cycle_type``
@@ -59,9 +123,8 @@ class PhaseTransitionEngine:
         GrowthPhase reaches its sequence via ``lifecycle_key -> species_key ->
         PhaseSequence`` and finally falls back to the LifecycleConfig itself.
         """
-        current_phase = self._resolver.resolve(current_phase_key)
-        if current_phase is None or not current_phase.is_terminal:
-            return False
+        if current_phase is None or not (current_phase.is_terminal or is_rest_phase(current_phase.name)):
+            return None
 
         # PhaseSequence-driven phase: the entry owns its sequence directly, so the
         # restart decision reads the sequence's cycle metadata without a detour
@@ -74,10 +137,8 @@ class PhaseTransitionEngine:
             if seq:
                 lifecycle = self._phase_repo.get_lifecycle_by_species(plant.species_key) if plant.species_key else None
                 if resolve_effective_cycle(plant, lifecycle, seq) != CycleType.PERENNIAL:
-                    return False
-                if seq.cycle_restart_entry_order is not None:
-                    return target_sequence_order == seq.cycle_restart_entry_order
-                return False
+                    return None
+                return self._cycle_of(seq)
 
         # Legacy GrowthPhase: try PhaseSequence via lifecycle_key -> species_key.
         if self._phase_seq_repo and current_phase.lifecycle_key:
@@ -86,23 +147,39 @@ class PhaseTransitionEngine:
                 seq = self._phase_seq_repo.get_sequence_by_species(lifecycle.species_key)
                 if seq:
                     if resolve_effective_cycle(plant, lifecycle, seq) != CycleType.PERENNIAL:
-                        return False
-                    if seq.cycle_restart_entry_order is not None:
-                        return target_sequence_order == seq.cycle_restart_entry_order
-                    return False
+                        return None
+                    return self._cycle_of(seq)
 
         # Fallback to LifecycleConfig.
         lifecycle = self._phase_repo.get_lifecycle_by_key(current_phase.lifecycle_key or "")
         if lifecycle is None:
-            return False
+            return None
 
         if resolve_effective_cycle(plant, lifecycle, None) != CycleType.PERENNIAL:
-            return False
+            return None
 
         if lifecycle.cycle_restart_phase_order is None:
-            return False
+            return None
 
-        return target_sequence_order == lifecycle.cycle_restart_phase_order
+        phases = self._phase_repo.get_phases_by_lifecycle(lifecycle.key or "")
+        return _SeasonCycle(
+            lifecycle.cycle_restart_phase_order,
+            [(p.sequence_order, p.name) for p in phases],
+            frozenset(p.name for p in phases if p.is_terminal),
+        )
+
+    def _cycle_of(self, sequence: PhaseSequence) -> _SeasonCycle | None:
+        if self._phase_seq_repo is None or sequence.cycle_restart_entry_order is None:
+            return None
+        phases: list[tuple[int, str]] = []
+        terminal: set[str] = set()
+        for entry in linear_path(self._phase_seq_repo.get_entries_for_sequence(sequence.key or "")):
+            definition = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
+            name = definition.name if definition else ""
+            phases.append((entry.sequence_order, name))
+            if entry.is_terminal:
+                terminal.add(name)
+        return _SeasonCycle(sequence.cycle_restart_entry_order, phases, frozenset(terminal))
 
     def _is_reversion(self, current_phase_key: str | None, target_phase_key: str) -> bool:
         """E3: a controlled backward transition explicitly allowed by a transition
@@ -254,12 +331,8 @@ class PhaseTransitionEngine:
         history = self._phase_repo.get_phase_history(plant_key)
         current_cycle_number = max((h.cycle_number for h in history), default=1)
 
-        is_cycle_restart = plant.current_phase_key and self._is_perennial_cycle_restart(
-            plant,
-            plant.current_phase_key,
-            target_phase.sequence_order,
-        )
-        new_cycle_number = current_cycle_number + 1 if is_cycle_restart else current_cycle_number
+        begins_cycle = self._begins_cycle(plant, target_phase, history)
+        new_cycle_number = current_cycle_number + 1 if begins_cycle else current_cycle_number
 
         # Close current phase history
         entered_at = at

@@ -56,8 +56,13 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
         get_tenant_repo,
     )
     from app.common.enums import ReminderType, TaskPriority
-    from app.domain.services.care_reminder_service import build_care_reminder_task, create_care_reminder_task
+    from app.domain.services.care_reminder_service import (
+        PlantInPhase,
+        build_care_reminder_task,
+        create_care_reminder_task,
+    )
     from app.tasks.notification_tasks import ActiveMembers
+    from app.tasks.plan_watering import plants_watered_by_a_plan
     from app.tasks.tenant_gate import ActiveTenants
 
     care_service = get_care_reminder_service()
@@ -79,8 +84,8 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
     skipped_count = 0
     closed_tenant_count = 0
 
-    # Get plant keys with active watering schedules (Gießplan-Guard)
-    plants_with_schedule = run_repo.get_plant_keys_with_active_schedule()
+    # Plants their run's plan waters today (Gießplan-Guard); without an applying entry the reminders go on (#3450).
+    plants_with_schedule = plants_watered_by_a_plan(run_repo, nutrient_plan_repo, tenant_key=tenant_key)
 
     # Get all care profiles
     profiles = care_service._repo.get_all_profiles()
@@ -125,6 +130,8 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
     # drives its winter reminders by phase, so the month-based path here is only the
     # fallback for sites without one — no double firing.
     season_phase_cache: dict = {}
+    # Many plants share a phase; its name is read once per run (#3446).
+    phase_names: dict[str | None, str | None] = {}
 
     def _season_phase_for(p) -> object | None:  # noqa: ANN001 — PlantInstance
         site_key = p.site_key
@@ -160,6 +167,8 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
             continue
 
         has_plan = plant_key in plants_with_schedule
+        if has_plan:
+            care_service.close_care_tasks_replaced_by_the_plan(plant_key, tenant_key=plant.tenant_key)
         # Tenant-scoped since #927; the plant document is the authority on its own
         # tenant. A tenantless plant answers ``False`` instead of forcing an
         # unscoped read across every tenant's plan assignments.
@@ -175,6 +184,13 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
         frost_sensitivity = species.frost_sensitivity if species else None
         cultivar_traits = care_service._resolve_cultivar_traits(plant.cultivar_key, cultivar_cache, plant.tenant_key)
         season_phase = _season_phase_for(plant)
+
+        # #3446 — the phase silences the same reminders here as on the dashboard; a task still open from before the
+        # plant entered it is closed first.
+        if plant.current_phase_key not in phase_names:
+            phase_names[plant.current_phase_key] = care_service.current_phase_name(plant)
+        current = PlantInPhase(plant, phase_names[plant.current_phase_key])
+        care_service.close_silenced_care_tasks(current, profile, tenant_key=plant.tenant_key)
 
         # Always ensure next watering task exists (unless plant has active run schedule)
         if not has_plan:
@@ -203,6 +219,7 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
                 phase_watering_interval=phase_interval,
                 tenant_key=plant.tenant_key,
                 is_active_member=is_active_member,
+                current=current,
             )
             if task is not None:
                 created_count += 1
@@ -216,6 +233,7 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
             if not care_service._engine.should_generate_reminder(
                 profile,
                 rt,
+                current_phase=current.phase_name,
                 has_active_watering_plan=has_plan,
                 has_nutrient_plan=has_nutrient_plan,
                 overwintering_profile=overwintering_profile,

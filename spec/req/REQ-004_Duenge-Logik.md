@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Fokus: Nutzpflanze (Indoor/Hydro)
 Technologie: Python, ArangoDB, Regelbasierte Logik
 Status: Entwurf
-Version: 3.11 (Zeitbasis je Phasen-Eintrag: `time_base` = `from_planting` | `calendar_year`; Einträge des Kalenderjahrs werden nur mit der Kalenderwoche verglichen, Validierung getrennt je Zeitbasis; zwei Hydro-/Coco-Pläne mit ihren acht Düngern im Seed, zehn nicht belegte Pläne bleiben draußen — #3427); 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
+Version: 3.13 (Gießaufgaben, Gießtermine eines Runs und die Pläne am Tank folgen dem Eintrag, der heute gilt; Phasen-Override und Plan-Gießplan wirken auch bei Kanälen ohne eigenen Gießplan; ergänzende Gießvorgänge zählen nicht als Gießen nach Plan; 422 für einen unbekannten Kanal; trocken ruhende Pflanzen gießt der Plan nicht, ruhende düngt er nicht — #3450); 3.12 (Grundsatz „im Zweifel die niedrigere Dosis“: Zusätze nie über der Plandosis, Produktmaximum auch ohne Skalierung und in der Planprüfung, Dosen der mitgelieferten Pläne entsprechend gesenkt, REQ-004-A §5.2/§5.5/§5.6; Ziel-EC schließt das Ausgangswasser ein, `reference_base_ec` ist das Wasser, für das der Plan geschrieben ist, Planprüfung rechnet es mit; Ziel-EC optional — ohne ihn gilt die Dosis des Plans unverändert; Plagron-Werte aus dem aktuellen Rechner des Herstellers, Zielwerte je Plan-Gruppe in REQ-004-A §5.6 — #3450); 3.11 (Zeitbasis je Phasen-Eintrag: `time_base` = `from_planting` | `calendar_year`; Einträge des Kalenderjahrs werden nur mit der Kalenderwoche verglichen, Validierung getrennt je Zeitbasis; zwei Hydro-/Coco-Pläne mit ihren acht Düngern im Seed, zehn nicht belegte Pläne bleiben draußen — #3427); 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
 ```
 
 ## 1. Business Case
@@ -2739,7 +2739,7 @@ POST   /api/v1/nutrient-plans/{key}/migrate-to-channels
 | `PUT /api/v1/nutrient-plans/{plan_key}/entries/{ek}` | Request akzeptiert optionales `delivery_channels[]` |
 | `GET /api/v1/nutrient-plans/{key}/validate` | Response enthält zusätzliches `channel_validations: list[ChannelValidation]` mit per-Channel und Cross-Channel Validierungsergebnissen |
 | `POST /api/v1/watering-events/confirm` | Request akzeptiert optionales `channel_id: str` zur Zuordnung des Events zu einem Channel |
-| `POST /api/v1/watering-events/quick-confirm` | Request akzeptiert optionales `channel_id: str` |
+| `POST /api/v1/watering-events/quick-confirm` | Request akzeptiert optionales `channel_id: str`. Bei beiden, wie bei den Gegenstücken unter `watering-logs`: 422 für einen Kanal, den der Plan des Runs nicht hat (§4.7) |
 
 **API-Schemas:**
 
@@ -2809,15 +2809,50 @@ class MigrationResponse(BaseModel):
 
 Der bestehende Celery-Beat-Task `watering-generate-tasks-daily` wird erweitert:
 
-- **Legacy-Modus** (`delivery_channels=[]`): Verhalten bleibt unverändert — ein Task pro Run und Tag.
-- **Multi-Channel-Modus** (`delivery_channels` nicht leer): Pro fälligem Channel ein separater Task.
+**Welcher Eintrag gilt (seit Version 3.13, #3450).** Der Task fragt dieselbe Regel wie die Dosierung (`resolve_plan_entry`, §1 „Aktuelle-Woche-Berechnung“) für die Phase, in der die meisten Pflanzen des Runs stehen. Aus genau diesem Eintrag entstehen Aufgaben:
+
+1. Aktive Kanäle mit eigenem Gießplan: pro fälligem Kanal ein separater Task. Weitere Kanäle ohne Gießplan bekommen dann keinen.
+2. Sonst ein Task für den ganzen Run nach dem `watering_schedule_override` des Eintrags, ohne Override nach dem Gießplan des Plans. Das gilt auch, wenn der Eintrag Kanäle ohne eigenen Gießplan oder gar keine Kanäle hat.
+3. Sind alle Kanäle des Eintrags abgeschaltet, entsteht kein Task.
+
+**Kein Eintrag gilt**, wenn die Regel keinen findet oder noch keine Pflanze des Runs in einer Phase steht. Dasselbe gilt für eine Ruhephase, die der Plan nicht kennt: Findet die Regel nur über die Woche einen Eintrag, der selbst keine Ruhephase ist, bekommt der ruhende Run keine Aufgabe aus dem Plan. Ein Plan mit Ruhe-Eintrag gießt in der Ruhe nach diesem Eintrag, außer für Pflanzen in trockener Ruhe (nächster Absatz). Ohne geltenden Eintrag übernehmen die Pflegeerinnerungen (REQ-022, Gießplan-Guard). Ein Plan ganz ohne Einträge gießt nach seinem Gießplan.
+
+**Trockene Ruhe:** Der Plan gießt keine Pflanze, deren Phase und Winterpflege das Gießen stumm schalten. Das entscheidet je Pflanze die Regel „Ruhephasen“ aus REQ-022 (`silenced_reminder_types`), dieselbe wie bei den Pflegeerinnerungen: nie in `dry_storage` und `winter_hull_change`, in `dormancy` und den übrigen Ruhephasen (etwa `winter_rest`) nicht bei Winterpflege „kein Gießen“ (`dormancy_watering = "none"`). Der Eintrag des Plans ändert daran nichts, auch nicht bei einem Plan ohne Einträge. Im gemischten Run gilt:
+
+- **Der Eintrag** richtet sich weiter nach der Phase der meisten Pflanzen, wie die Dosierung. Trocken ruhende Pflanzen zählen dabei mit.
+- **Ruhen alle Pflanzen dieser Phase trocken**, gießt der Plan den Run heute nicht: keine Aufgabe, keine Termine. Die übrigen Pflanzen bekommen ihre Pflegeerinnerungen.
+- **Sonst** entsteht die Aufgabe für den Run. Sie nennt die Pflanzen, die trocken bleiben. Diese zählen nicht für das letzte Gießen, und die Bestätigung schreibt für sie weder Gieß- noch Düngeeintrag noch Pflegebestätigung.
+- **Bestätigt der Nutzer ein Gießen, obwohl alle Pflanzen trocken ruhen**, wird es für alle erfasst: Er hat gegossen. Entfernte Pflanzen und solche ohne Phase ändern daran nichts.
+- **Offene Aufgaben:** Gießt der Plan den Run nicht mehr, schließt der nächste Lauf des Erzeugers die offenen Planaufgaben (`PENDING`) als `skipped`, und ihre Benachrichtigungen gelten als erledigt. Aufgaben in Bearbeitung, wieder geöffnete und wiederkehrende bleiben offen. Im gemischten Run ergänzt oder entfernt der Lauf die Namen der ruhenden Pflanzen in der Anweisung offener Aufgaben, in eckigen Klammern; der Text davor und dahinter bleibt.
+
+**Kein Dünger in der Ruhe:** Schaltet die Phase einer Pflanze das Düngen stumm (Regel „Ruhephasen“, also auch `maintenance` und `repotting_recovery`), bekommt sie den Dünger des Runs nicht. Überdüngen schadet mehr als eine ausgelassene Düngung.
+
+- **Düngt die Aufgabe**, versorgt der Plan diese Pflanze nicht: Die Aufgabe nennt sie („nur Wasser“), sie zählt nicht für das letzte Gießen, die Bestätigung schreibt nichts für sie, und ihre eigene Gieß-Erinnerung läuft weiter. So wird sie gegossen, aber nicht gedüngt.
+- **Eine Aufgabe mit reinem Wasser** versorgt sie wie jede andere Pflanze. Düngt daneben ein anderer Kanal, nennt nur dessen Aufgabe sie, und sie behält ihre eigene Gieß-Erinnerung: Ein seltener Klarwasser-Kanal ersetzt das Wasser nicht, das ihr zwischen den Düngungen fehlt.
+- **Ob eine Aufgabe düngt**, entscheidet die Regel aus REQ-037 §3.4 (F-30) am geltenden Eintrag; im Zweifel düngt sie.
+- **Ist keine Pflanze übrig, die gedüngt werden darf**, entsteht keine düngende Aufgabe, und offene werden wie oben geschlossen. Die Pflegeerinnerungen übernehmen das Gießen.
+
+**Lässt sich der Plan nicht lesen**, gießt der Run nach dem Gießplan des Plans, trocken ruhende Pflanzen bleiben ausgenommen, und die Aufgabe gilt als düngend. Lassen sich die Phasen der Pflanzen nicht lesen, entsteht keine Aufgabe, und die Pflegeerinnerungen übernehmen.
+
+**Letztes Gießen:** Aufgaben und Gießtermine rechnen mit demselben Tag, dem spätesten aus drei Quellen: `watering_events`, `watering_logs` und den erledigten oder übersprungenen Planaufgaben desselben Kanals. Ein Tag zählt, wenn mindestens die Hälfte der Pflanzen des Runs gegossen wurde (ohne die trocken ruhenden); eine einzelne von Hand gegossene Pflanze verschiebt die übrigen nicht. Ein Eintrag ohne Kanal zählt für jeden Kanal. `foliar` und `top_dress` beantworten nur ihresgleichen. Für die Aufgabe des ganzen Runs zählt eine Kanalaufgabe nur, wenn sie erledigt ist und der Kanal gleichartig ausbringt; eine übersprungene Kanalaufgabe verschiebt den Run nicht.
+
+**Ergänzende Gießvorgänge** (`is_supplemental`, REQ-014) zählen nicht als Gießen nach Plan: Sie schließen keine Planaufgabe und starten kein Intervall neu. Sie kommen zur geplanten Bewässerung hinzu und ersetzen sie nicht.
+
+**Intervall:** Solange die Aufgabe eines Kanals oder Runs offen ist, legt ein Intervall-Gießplan keine zweite daneben, auch wenn der Nutzer sie nach einer Verschiebung zurückgeholt hat. Bei festen Wochentagen bekommt jeder Tag seine eigene, außer an einem Tag, an dem schon gegossen wurde. Eine übersprungene Aufgabe zählt für das Intervall wie eine erledigte.
+
+**Bestätigen:** Ein bestätigtes Gießen schließt alle offenen Planaufgaben dieses Kanals bis heute, gleich ob die Bestätigung eine Aufgabe oder nur ein Datum nennt. Ist eine Aufgabe trotzdem offen, obwohl seither gegossen wurde, schließt sie der nächste Lauf des Erzeugers mit dem Tag des Gießens. Erreicht das bestätigte Gießen eine Pflanze mit eigener offener Gieß-Erinnerung (`PENDING`, von der Pflege-Automatik erzeugt), gilt auch diese als erledigt, gleich wann sie fällig war; die nächste tägliche Planung rechnet ab diesem Gießen. Selbst angelegte, wieder geöffnete und wiederkehrende Aufgaben bleiben offen. `foliar` und `top_dress` erledigen keine Gieß-Erinnerung. Hat der Nutzer die Aufgabe inzwischen übersprungen oder erledigt, bleibt es dabei. Die Ausbringung kommt vom Kanal, sonst vom Override des Eintrags, sonst vom Gießplan des Plans. Nennt die Anfrage einen Kanal (`channel_id`), den kein Eintrag des Run-Plans hat, antwortet sie mit 422 und schreibt nichts. Ausgenommen ist der Kanal, den die bestätigte Planaufgabe selbst trägt: Sie lässt sich auch nach einer Planänderung noch bestätigen.
+
+**Bestehende Aufgaben:** Aufgaben, die vor einem Phasenwechsel oder vor Version 3.13 für Kanäle anderer Phasen entstanden sind, bleiben offen. Der Phasenwechsel schließt oder löscht sie nicht; der Nutzer überspringt sie. Ausgenommen sind Aufgaben, die wegen der Ruhe keiner Pflanze mehr dienen (siehe „Trockene Ruhe“).
+
+Die Gießtermine eines Runs (`GET …/planting-runs/{key}/watering-schedule`) folgen derselben Regel. Sie schreiben den heute geltenden Eintrag über den ganzen Vorschauzeitraum fort und sagen keinen Phasenwechsel voraus.
 
 **Task-Generierung im Multi-Channel-Modus:**
 
 ```
 Für jeden PlantingRun mit zugewiesenem NutrientPlan:
-  Für jede Phase-Entry passend zur aktuellen Phase:
-    due_channels = WateringScheduleEngine.get_due_channels(entry, today, last_dates)
+  applied = applied_watering(entries, position, plan.watering_schedule, …)   # höchstens ein Eintrag
+  Wenn applied Kanäle hat:
+    due_channels = Kanäle mit fälligem Gießplan
     Für jeden due_channel:
       -> Task erstellen mit:
         task_name: "watering:{run_key}:{channel_id}:{date}"
@@ -3039,16 +3074,16 @@ Seed-Daten und Template-Pläne speichern derzeit **absolute Dosierungen** (ml/L)
 
 #### 4b.1 Seed-Daten: Normalisierte Referenzdosierung
 
-Nährstoffpläne speichern Dosierungen als **Herstellerreferenz bei EC 0.0** (reines Osmosewasser). Die `ml_per_liter`-Werte definieren die **Proportionen** zwischen den Produkten, nicht die finale Ausbringungsmenge.
+Nährstoffpläne speichern Dosierungen als Referenz für das Wasser, das der Phasen-Eintrag in `reference_base_ec` nennt. Mit genau diesem Wasser gelten die `ml_per_liter`-Werte unverändert; bei anderem Wasser definieren sie die **Proportionen** zwischen den Produkten.
 
 **Neue/erweiterte Felder auf `NutrientPlanPhaseEntry`:**
 
 | Feld | Typ | Pflicht | Beschreibung |
 |------|-----|---------|-------------|
-| `target_ec_ms` | `float` | Ja (>0 für aktive Phasen) | Gesamt-Ziel-EC der Phase (Endwert nach Mischung) |
+| `target_ec_ms` | `float` | Nein | Gesamt-Ziel-EC der Phase: Endwert nach Mischung **einschließlich Ausgangswasser**. Fehlt er, gilt die Dosis des Plans ohne Skalierung (REQ-004-A §5.6) |
 | `target_calcium_ppm` | `float` | Nein (empfohlen) | Calcium-Bedarf der Phase in ppm |
 | `target_magnesium_ppm` | `float` | Nein (empfohlen) | Magnesium-Bedarf der Phase in ppm |
-| `reference_base_ec` | `float` | Nein (Default: 0.0) | Basis-EC für die Referenzdosierungen (0.0 = reines RO) |
+| `reference_base_ec` | `float` | Nein (Default: 0.0) | EC des Wassers, für das die Dosen und der Ziel-EC geschrieben sind (0.4 = Leitungswasser nach Plagron, 0.0 = reines RO oder nicht angegeben). Die Planprüfung rechnet ihn mit, der Dosierungsrechner nimmt das Wasser des Standorts (REQ-004-A §5.6) |
 
 **Änderung `target_ec_ms` auf DeliveryChannel:**
 Das bisherige `target_ec_ms` auf Channel-Ebene wird zum **berechneten Wert** — gesetzt durch die Runtime-Pipeline. Das Phasen-Level `target_ec_ms` wird zur **Single Source of Truth** für das Gesamt-EC-Ziel. Channel-Level `target_ec_ms` bleibt als optionaler Override erhalten (z.B. für Foliar-Channels mit niedrigerem EC).
@@ -3218,7 +3253,7 @@ Die bestehenden Seed-Pläne werden wie folgt migriert:
 
 1. **`target_ec_ms` auf Phase-Ebene:** Wird aus dem Tank-Fertigation-Channel übernommen (höchster EC-Wert der Channels)
 2. **`target_calcium_ppm` / `target_magnesium_ppm`:** Werden ergänzt (Cannabis-Defaults: Seedling 80/30, Vegetative 150/50, Flowering 200/60)
-3. **`reference_base_ec: 0.0`:** Wird auf alle Phase-Entries gesetzt
+3. **`reference_base_ec`:** Jeder düngende Phase-Entry mit Ziel-EC nennt sein Wasser: 0.4 (Leitungswasser nach Plagron) oder 0.0 (Osmosewasser), #3450
 4. **RO-Plan-Varianten (`nutrient_plans_ro.yaml`):** Werden als separate Dateien **beibehalten** (Abwärtskompatibilität), aber als `deprecated` getaggt. Langfristig werden sie durch die Runtime-Berechnung ersetzt.
 5. **Hydro-/Coco-Pläne (`nutrient_plans_hydro.yaml`, #3427):** Geladen werden nur Pläne, deren Dosen sich mit den Tabellen der Hersteller belegen lassen (Betreiberentscheidung 2026-12-30): „Salat & Kräuter NFT — TriPart (Low EC)“ ohne CalMag und „Cannabis Coco DTW — Canna Coco (9 Wochen ab 12/12)“ nach dem CANNA-COCO-Düngeschema V26.02, samt der acht Dünger, die sie dosieren. Zehn weitere Pläne stehen mit Grund und Quelle in `nutrient_plans_hydro_unverified.yaml`; keine Installation lädt sie. Ein Plan zieht erst um, wenn eine Quelle seine Dosen belegt. Jeder Wert in der Seed-Datei nennt seine Quelle, ist als berechnet oder als ungeprüft markiert; geschätzt wird nichts.
 
@@ -3242,7 +3277,8 @@ Diese Dialoge zeigen die **berechneten** Dosierungen statt der statischen Refere
 
 #### 4b.8 Abwärtskompatibilität
 
-- Pläne ohne `reference_base_ec` behandeln `ml_per_liter` als finale Dosierung (Legacy-Verhalten)
+- Pläne ohne Ziel-EC behandeln `ml_per_liter` als finale Dosierung
+- Eigene Pläne ohne Wasserangabe (`reference_base_ec` 0.0) prüft Kamerplanter weiter ohne Wasser und nennt diese Annahme im Ergebnis (REQ-004-A §5.6)
 - Pläne ohne `target_calcium_ppm`/`target_magnesium_ppm` überspringen die CalMag-Automatik
 - Der neue Endpoint ist optional — bestehende Endpoints (`/validate`, `/current-dosages`) bleiben unverändert
 - Channel-Level `target_ec_ms` bleibt als Override erhalten
@@ -3318,7 +3354,8 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] **Plan-Zuweisung an PlantInstance:** 1:1-Zuweisung, wechselbar, aktuelle Dosierungen ableitbar
 - [ ] **Plan-Klonen (Deep Copy):** Plan mit allen Entries und Dünger-Zuweisungen als unabhängige Kopie
 - [ ] **Vollständigkeits-Validierung:** Warnung bei fehlenden Pflichtphasen (seedling, vegetative, flowering)
-- [ ] **EC-Budget-Validierung:** Abgleich Dünger-EC-Summe vs. Ziel-EC pro Phase-Entry (Toleranz ±0.3 mS)
+- [ ] **EC-Budget-Validierung:** Abgleich Wasser des Plans plus Dünger-EC-Summe vs. Ziel-EC pro Kanal (Toleranz: REQ-004-A §5.5, Wasser: §5.6)
+- [ ] **Mitgelieferte Pläne (#3450):** Kein EC-Hinweis in der Planprüfung, keine Dosis über dem Maximum des Produkts; der Dosierungsrechner gibt mit dem Wasser des Plans dessen Dosis zurück und nie mehr Basisdünger als vor #3450. Ausgenommen sind nur die offenen Phasen in REQ-004-A §5.6
 - [ ] **Plan-Filterung:** Filter nach Substrattyp, Tags und Template-Status
 - [ ] **Düngemittel-Filterung:** Düngemittel-Tabelle filterbar nach Dünger-Typ (`fertilizer_type`), Hersteller (`brand`, Teilstring-Suche), Tank-Sicherheit (`tank_safe`) und Bio-Zertifizierung (`is_organic`). Alle Filter optional und kombinierbar (AND-Verknüpfung). Filter als Chip-Gruppe oberhalb der Tabelle dargestellt (UI-NFR-010 §7.1).
 <!-- Quelle: Tabellen-Analyse UI-NFR-010 §7.2, §8.1, §9.2 -->
@@ -3381,18 +3418,18 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] **Auto-Default base_water_ec_ms:** Wenn NutrientPlan `water_mix_ratio_ro_percent` gesetzt und Site `water_source` vorhanden, wird `base_water_ec_ms` automatisch berechnet
 - [ ] **CalMag-Empfehlung:** Bei Osmose-Anteil >50% und Ca <40 ppm wird CalMag-Supplement empfohlen
 - [ ] **base_water_ec_ms Range:** Obergrenze 1.5 mS (statt 1.0) für hartes Leitungswasser
-- [ ] **Normalisierte Referenzdosierung (NED-01):** Seed-Pläne speichern `reference_base_ec: 0.0` und `target_ec_ms` auf Phase-Ebene
+- [ ] **Normalisierte Referenzdosierung (NED-01):** Seed-Pläne mit Ziel-EC speichern das Wasser, für das sie gelten, in `reference_base_ec`
 - [ ] **Phase-Level target_ec_ms (NED-02):** `target_ec_ms` wird von Channel-Ebene auf Phase-Ebene als Single Source of Truth hochgezogen
 - [ ] **Phase-Level Ca/Mg-Ziele (NED-03):** `target_calcium_ppm` und `target_magnesium_ppm` auf NutrientPlanPhaseEntry speicher-/lesbar
 - [ ] **Calculate-Dosages Endpoint (NED-04):** `POST /t/{slug}/nutrient-plans/{key}/calculate-dosages` liefert skalierte Dosierungen basierend auf Site-Wasserprofil
 - [ ] **3-Stufen-Pipeline (NED-05):** WaterMix → CalMag-Korrektur → EC-Budget-Skalierung in korrekter Reihenfolge
 - [ ] **CalMag-Automatik (NED-06):** Bei Ca/Mg-Defizit wird CalMag automatisch injiziert, EC vom Budget abgezogen
-- [ ] **Proportionserhaltung (NED-07):** Basisdünger-Verhältnisse bleiben bei Skalierung identisch (Skalierungsfaktor k einheitlich)
-- [ ] **Kein-Wasser-Fallback (NED-08):** Ohne Site/Wasserprofil werden unveränderte Referenzdosierungen zurückgegeben
+- [ ] **Proportionserhaltung (NED-07):** Basisdünger-Verhältnisse bleiben bei Skalierung identisch (Skalierungsfaktor k einheitlich); Zusätze (alle Typen außer `base`) nie über der Plandosis (REQ-004-A §5.2)
+- [ ] **Kein-Wasser-Fallback (NED-08):** Ohne Site/Wasserprofil werden unveränderte Referenzdosierungen zurückgegeben; ein hinterlegtes Produktmaximum kürzt auch sie, mit Warnung
 - [ ] **RO-Warnung (NED-09):** Bei RO-Anteil >= 80% Warnung bezüglich fehlender pH-Pufferkapazität
 - [ ] **Dosage-Source-Feld (NED-10):** Jede Dosierung enthält `source` (reference/scaled/auto_calmag) zur Nachvollziehbarkeit
 - [ ] **Misch-Anleitung (NED-11):** Step-by-Step `mixing_instructions` werden generiert (Reihenfolge nach `mixing_priority`)
-- [ ] **Abwärtskompatibilität (NED-12):** Pläne ohne `reference_base_ec` verwenden Legacy-Verhalten (ml/L = Enddosis)
+- [ ] **Abwärtskompatibilität (NED-12):** Pläne ohne Ziel-EC geben die Dosis des Plans unverändert aus (ml/L = Enddosis); ein hinterlegtes Produktmaximum kürzt auch sie, mit Warnung
 - [ ] **UI Dosierungsrechner (NED-13):** NutrientPlanDetailPage zeigt berechnete Dosierungen mit Site-Auswahl und EC-Budget-Visualisierung
 
 ### Testszenarien:
@@ -3878,13 +3915,13 @@ THEN:
   - warnings enthält Hinweis auf eingeschränkten EC-Headroom
 ```
 
-**Szenario 30: Normalisierte Dosierung — Legacy-Plan ohne reference_base_ec**
+**Szenario 30: Normalisierte Dosierung — Plan ohne Ziel-EC**
 ```
-GIVEN: Alter NutrientPlan ohne reference_base_ec und target_calcium_ppm
+GIVEN: NutrientPlan ohne target_ec_ms und reference_ec_ms (z.B. Gardol)
 WHEN: POST /calculate-dosages
 THEN:
   - Referenzdosierungen werden unverändert zurückgegeben (keine Skalierung)
-  - warnings: "Plan enthält keine Referenz-Normalisierung — Dosierungen unverändert"
+  - warnings: "Kein Ziel-EC im Plan — Dosierungen des Plans unverändert"
   - dosages[*].source: "reference" für alle Einträge
 ```
 

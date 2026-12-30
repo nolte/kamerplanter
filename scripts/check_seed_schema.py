@@ -113,17 +113,13 @@ SCHEMA_DEBT_CEILING: dict[str, tuple[int, str]] = {
     # which edited this file without touching the line, so it is not blocked on that
     # change any more — it needs its own one-line data fix.
     "adventskalender.yaml": (1, "stray '- Lamiaceae' parsed as treatment_disease_edges[6]"),
-    # The nutrient-plan dialect: phase entries carry ``product_name`` where the
-    # schema requires ``fertilizer_product_name``, plus per-plan extras
-    # (method_type/method_params, calcium_ppm/magnesium_ppm). One schema question
-    # across five files, not five.
-    "fertilizers.yaml": (129, "nutrient_plans[] phase-entry dialect + fertilizer storage/shelf-life fields"),
-    "nutrient_plans_hydro.yaml": (75, "phase-entry dialect: product_name vs fertilizer_product_name"),
-    "nutrient_plans_hydro_unverified.yaml": (287, "phase-entry dialect + substrate/fertigation_params, #3427"),
-    "nutrient_plans_outdoor.yaml": (267, "nutrient_plans[] phase-entry dialect"),
-    "nutrient_plans_ro.yaml": (92, "nutrient_plans[] phase-entry dialect"),
-    "plagron.yaml": (182, "nutrient_plans[] phase-entry dialect"),
-    "gardol.yaml": (71, "nutrient_plans[] phase-entry dialect + method_type/method_params"),
+    # What is left of the nutrient-plan dialect. #3450 corrected the schema for the bulk of it (``product_name``,
+    # ``optional``, ``calcium_ppm``/``magnesium_ppm``: what the loaders read), which cleared plagron.yaml,
+    # nutrient_plans_outdoor.yaml and nutrient_plans_hydro.yaml.
+    "fertilizers.yaml": (34, "flat phase entries (dosages without delivery_channels) + storage/shelf-life fields"),
+    "nutrient_plans_hydro_unverified.yaml": (7, "application_method dwc + drench params on it, #3427"),
+    "nutrient_plans_ro.yaml": (15, "delivery_channels[].method_type/method_params unmodelled"),
+    "gardol.yaml": (25, "delivery_channels[].method_type/method_params unmodelled"),
     # Unmodelled top-level and per-item keys.
     "activities.yaml": (22, "restricted_sub_phases + category values outside the activity_category enum"),
     "workflows.yaml": (31, "top-level workflow_phases + task_templates[].phase_name unmodelled"),

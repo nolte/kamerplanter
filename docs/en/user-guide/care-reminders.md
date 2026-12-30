@@ -132,12 +132,28 @@ Automatically created care tasks start with priority "Medium"; if a reminder is 
 
 The most common reason for a "missing" reminder is one of the following:
 
-- **Active watering schedule**: If the plant already has an active automatic watering schedule via a planting run, Kamerplanter suppresses additional manual watering and fertilizing reminders for that plant.
+- **Active watering schedule**: If the plant already has an active automatic watering schedule via a planting run, Kamerplanter suppresses additional manual watering and fertilizing reminders for that plant. This only applies while the plan waters today: if it has no entry for the current phase, you get the reminders meant for that phase again. The same goes for a plant at dry rest, which no plan waters. Once the plan waters again, Kamerplanter closes the open, automatically created watering and fertilizing tasks as **Skipped**; your own stay open. Tasks created before the update that introduced this rule stay open too, because Kamerplanter cannot tell that they were created automatically. Skip them yourself.
 - **Soil still moist enough**: If it has rained or you have already watered, Kamerplanter postpones the watering reminder — see [Watering Reminder After Rain](#giess-erinnerung-nach-regen).
 - **Nutrient plan requirement**: Fertilizing reminders only occur if a nutrient plan is assigned to the plant — regardless of care style.
-- **Dormant phase**: If the plant is in a dormant phase (winter dormancy, senescence, hardening-off, acclimatization, repotting recovery), all reminders except pest check are suppressed.
+- **Rest phase**: Some phases silence reminders — see [Reminders in Rest Phases](#erinnerungen-in-ruhephasen).
 - **Active months**: If the current month is outside the care style's active months (e.g. November–February for most houseplants), no fertilizing reminder is generated.
 - **On/off toggles**: Each reminder type can be individually disabled in the care profile.
+
+### Reminders in Rest Phases {#erinnerungen-in-ruhephasen}
+
+Which reminders you get depends on the plant's current phase. This applies to the due reminders, to the automatically created care tasks and to the watering forecast in the [calendar](calendar.md).
+
+| Phase | What you get |
+|-------|--------------|
+| Dry storage, hull change (`dry_storage`, `winter_hull_change`) | Checks only (for example for pests) and the tasks of the [season automation](season-automation.md). No watering, fertilizing or repotting. |
+| Dormancy (`dormancy`) | Checks, the tasks of the season automation, and watering. During the [winter dormancy of the site](season-automation.md) the watering setting of the overwintering plan applies: "none" silences watering, otherwise the interval of the setting applies. |
+| Winter rest, rest phase and other rests (`winter_rest`, `rest_phase`, `summer_rest`, `cool_rest`, `rest_after_bloom`, `summer_dormancy`, `winter_dormancy`) | Everything except fertilizing. The watering setting applies as in dormancy: "none" silences watering. |
+| Maintenance, repotting recovery (`maintenance`, `repotting_recovery`) | Everything except fertilizing. |
+| All other phases, including senescence, hardening-off and acclimatization | Everything. |
+
+- **When the plant enters such a phase**, Kamerplanter closes its open, automatically created care tasks that no longer fit as **Skipped** with the next daily planning run. This does not count as watering or fertilizing. Tasks you created yourself, tasks in progress, recurring tasks and tasks you reopened yourself stay open.
+- **When it leaves the phase**, due reminders appear again. The next daily planning run creates the tasks for them.
+- **If a plant has been in the dormancy phase for a while**, or starts there, as many new perennials do, Kamerplanter reminds you of watering and checks. It reminds you of fertilizing, repotting, deadheading and the location and humidity checks again only once the plant changes its phase. If the plant is already growing, change its phase by hand.
 
 !!! tip "Why no fertiliser in winter?"
     With reduced light in winter, the photosynthesis rate drops. Houseplants cannot absorb nutrients — fertiliser accumulates as salt in the substrate and damages the roots.

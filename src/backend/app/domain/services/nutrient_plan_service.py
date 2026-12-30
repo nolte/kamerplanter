@@ -410,6 +410,7 @@ class NutrientPlanService:
                 ch_result = channel_validator.validate_channels(
                     entry.delivery_channels,
                     ferts,  # type: ignore[arg-type]
+                    base_water_ec=entry.reference_base_ec,
                 )
                 if not ch_result["valid"]:
                     all_channels_valid = False

@@ -2,7 +2,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 import structlog
 from celery.exceptions import SoftTimeLimitExceeded
@@ -21,7 +21,8 @@ from app.common.exceptions import DuplicateError, NotFoundError, ValidationError
 from app.common.log_privacy import log_tenant
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.care_event_backfill_mapper import CARE_CONFIRMATIONS, TRIGGER_REMINDER, BedAnchor, map_document
-from app.domain.engines.care_reminder_engine import CareReminderEngine
+from app.domain.engines.care_reminder_engine import CareReminderEngine, silenced_reminder_types
+from app.domain.engines.phase_key_resolver import PhaseKeyResolver
 from app.domain.engines.recurrence_engine import RecurrenceEngine
 from app.domain.interfaces.care_reminder_repository import ICareReminderRepository
 from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
@@ -49,7 +50,7 @@ from app.domain.models.overwintering_profile_template import OverwinteringProfil
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.species import Cultivar, Species, WateringGuide
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_common_name
-from app.domain.models.task import Task
+from app.domain.models.task import CARE_AUTOMATION_SOURCE, Task
 from app.domain.models.watering_log import WateringLog, WateringLogFertilizer
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import SiteAnchorSource, find_owned_location
@@ -231,6 +232,8 @@ def build_care_reminder_task(
         instruction=(instruction if instruction is not None else care_reminder_instruction(reminder_type, plant_label)),
         category=TaskCategory.CARE_REMINDER,
         reminder_type=reminder_type,
+        # What tells this task from one a user created; only such a task is closed when the phase silences it (#3446).
+        source=CARE_AUTOMATION_SOURCE,
         entity_key=plant_key,
         entity_type="plant_instance",
         tenant_key=tenant_key,
@@ -372,6 +375,13 @@ def _NO_EVENT(_confirmation_key: str) -> CareEvent | None:  # noqa: N802 - a con
     return None
 
 
+class PlantInPhase(NamedTuple):
+    """A plant a caller has already read, with the name of its current phase, so that neither is read again."""
+
+    plant: PlantInstance
+    phase_name: str | None
+
+
 class CareReminderService:
     def __init__(
         self,
@@ -505,6 +515,11 @@ class CareReminderService:
         if plant is None or plant.tenant_key != tenant_key:
             return None
         return plant
+
+    def _owned_in_phase(self, plant_key: str, tenant_key: str) -> PlantInPhase | None:
+        """:meth:`_owned_plant` together with the plant's current phase."""
+        plant = self._owned_plant(plant_key, tenant_key)
+        return PlantInPhase(plant, self.current_phase_name(plant)) if plant is not None else None
 
     def _require_owned_plant(self, plant_key: str, tenant_key: str) -> PlantInstance:
         """:meth:`_owned_plant` for a request-driven write: refuse with ``NotFoundError``.
@@ -923,6 +938,8 @@ class CareReminderService:
           closed as ``SKIPPED`` and its notification is marked done
           (:meth:`_close_care_task_without_care`). Left standing, it kept its
           pre-dormancy date and its note kept escalating as overdue all winter.
+          A phase that silences watering (#3446) closes it as well, but only a task
+          the care automation created; any other is retimed.
         * **The cadence is back and no task is open** — leaving that regime. The
           task closed on the way in is not revived; the next occurrence is created
           through the opted-in producer path (:meth:`_materialise_next_watering_task`)
@@ -934,7 +951,8 @@ class CareReminderService:
         Returns:
             The retimed, closed or created task, or ``None`` when nothing was written.
         """
-        if self._task_repo is None or self._owned_plant(plant_key, tenant_key) is None:
+        plant = self._owned_plant(plant_key, tenant_key)
+        if self._task_repo is None or plant is None:
             return None
         profile = self._repo.get_profile_by_plant_key(plant_key)
         if profile is None:
@@ -945,7 +963,10 @@ class CareReminderService:
             tenant_key,
             include_completed_today=False,
         )
-        if reminder_type == ReminderType.WATERING and self._watering_interval_now(profile) is None:
+        if reminder_type == ReminderType.WATERING and (
+            self._watering_interval_now(profile) is None
+            or (task is not None and task.is_from_care_automation and self._phase_silences_watering(plant, profile))
+        ):
             if task is None or task.status != TaskStatus.PENDING:
                 return None
             return self._close_care_task_without_care(task)
@@ -960,6 +981,36 @@ class CareReminderService:
         )
         return task if retimed else None
 
+    def close_silenced_care_tasks(self, current: PlantInPhase, profile: CareProfile, *, tenant_key: str) -> list[Task]:
+        """Close the plant's open care tasks its current phase silences (REQ-022 "Ruhephasen", #3446).
+
+        The #1061 rule for every silenced type: a task whose reminder no longer applies ends as ``SKIPPED`` with its
+        notification, instead of escalating as overdue through the whole rest phase. When the plant leaves the phase
+        the daily run creates the next occurrence. Left open: a task the care automation did not create, one in
+        progress, and one the user reopened — closing that again every day would overrule the user.
+
+        ``tenant_key`` must own the plant (#2107); otherwise nothing is written.
+        """
+        plant_key = current.plant.key
+        if self._task_repo is None or not plant_key or not tenant_key or current.plant.tenant_key != tenant_key:
+            return []
+        closed: list[Task] = []
+        for reminder_type in silenced_reminder_types(current.phase_name, profile):
+            task = self._task_repo.find_open_care_task(
+                plant_key, reminder_type, tenant_key, include_completed_today=False
+            )
+            if task is None or not task.is_from_care_automation:
+                continue
+            if task.status != TaskStatus.PENDING or task.reopened_at is not None:
+                continue
+            skipped = self._close_care_task_without_care(task)
+            if skipped is not None:
+                closed.append(skipped)
+        return closed
+
+    def _phase_silences_watering(self, plant: PlantInstance, profile: CareProfile) -> bool:
+        return ReminderType.WATERING in silenced_reminder_types(self.current_phase_name(plant), profile)
+
     def _watering_interval_now(self, profile: CareProfile) -> int | None:
         """The watering interval the engine answers for *profile* now; ``None`` means no watering cadence."""
         return self._engine._get_interval_days(
@@ -968,6 +1019,29 @@ class CareReminderService:
             self._hemisphere_for_plant_key(profile.plant_key),
             phase_watering_interval=self._get_phase_watering_interval(profile.plant_key),
         )
+
+    def close_care_tasks_replaced_by_the_plan(self, plant_key: str, *, tenant_key: str) -> list[Task]:
+        """Close the watering and fertilizing tasks a nutrient plan replaces once it waters the plant's run (#3450).
+
+        The plan silences both reminders; a task left open from the time without an applying entry would ask for the
+        same watering beside the plan task. Only a task the care automation generated is closed. One in progress, one
+        the user opened again and a series stay open, as when a phase silences a reminder (#3446).
+        """
+        if self._task_repo is None or self._owned_plant(plant_key, tenant_key) is None:
+            return []
+        closed: list[Task] = []
+        for reminder_type in (ReminderType.WATERING, ReminderType.FERTILIZING):
+            task = self._task_repo.find_open_care_task(
+                plant_key, reminder_type, tenant_key, include_completed_today=False
+            )
+            if task is None or not task.is_from_care_automation or task.recurrence_rule:
+                continue
+            if task.status != TaskStatus.PENDING or task.reopened_at is not None:
+                continue
+            skipped = self._close_care_task_without_care(task)
+            if skipped is not None:
+                closed.append(skipped)
+        return closed
 
     def _close_care_task_without_care(self, task: Task) -> Task | None:
         """Close an open care task that will not be done — ``SKIPPED``, and its notes done (#1061).
@@ -991,11 +1065,12 @@ class CareReminderService:
         ``care.watering`` row (escalations share its group) are stamped read and
         acted, which is what takes them out of the overdue escalation.
         """
-        if self._task_repo is None:
+        # The care automation writes no recurrence rule: such a task is the user's series, and a skip here ends it.
+        if self._task_repo is None or task.recurrence_rule:
             return None
-        task.status = TaskStatus.SKIPPED
-        task.completed_at = datetime.now(UTC)
-        closed = self._task_repo.update_task(task.key or "", task)
+        closed = self._task_repo.skip_pending_task(task, tenant_key=task.tenant_key)
+        if closed is None:
+            return None  # completed, started or moved since the read: that change wins
         self._propagate(lambda p: p.on_task_completed(closed))
         logger.info("care_task_closed_no_cadence", plant_key=task.entity_key, task_key=task.key)
         return closed
@@ -1776,6 +1851,32 @@ class CareReminderService:
         self._task_repo.update_task(task.key or "", task)
         return task
 
+    def complete_generated_watering_task(self, plant_key: str, *, tenant_key: str, watered_at: datetime) -> Task | None:
+        """Complete the plant's open watering task after a confirmed watering of its run reached the plant (#3450).
+
+        Unlike :meth:`advance_watering_task_after_log` this schedules nothing: whether the plan or the reminder waters
+        the plant next is decided by the daily run, from the confirmation just written. So a task due on a later day is
+        completed too, its date was counted from the watering before. Only a task the care automation generated is
+        touched: never one in progress, one the user opened again or a series. A task closed meanwhile stays as it is.
+        """
+        if self._task_repo is None or self._owned_plant(plant_key, tenant_key) is None:
+            return None
+        task = self._task_repo.find_open_care_task(
+            plant_key, ReminderType.WATERING, tenant_key, include_completed_today=False
+        )
+        if task is None or not task.is_from_care_automation or task.recurrence_rule:
+            return None
+        if task.status != TaskStatus.PENDING or task.reopened_at is not None:
+            return None
+        closed = self._task_repo.complete_task_unless_settled(task, tenant_key=tenant_key, completed_at=watered_at)
+        if closed is not None:
+            self._propagate(
+                lambda p: p.on_care_confirmed(
+                    tenant_key=tenant_key, plant_key=plant_key, reminder_type=ReminderType.WATERING
+                )
+            )
+        return closed
+
     def complete_care_task_with_log(
         self,
         task_key: str,
@@ -2001,6 +2102,7 @@ class CareReminderService:
         species_cache = self._species_cache
         cultivar_traits_cache: dict[tuple[str, str], list[str]] = {}
         site_hemispheres: HemisphereCache = {}
+        phase_names: dict[str | None, str | None] = {}
         plant_data: list[dict] = []
 
         for plant in active_plants:
@@ -2008,6 +2110,8 @@ class CareReminderService:
             if not plant_key:
                 continue
 
+            if plant.current_phase_key not in phase_names:
+                phase_names[plant.current_phase_key] = self.current_phase_name(plant)
             species = self._resolve_species(plant.species_key, species_cache, tenant_key)
             plant_data.append(
                 {
@@ -2025,7 +2129,7 @@ class CareReminderService:
                         if species
                         else None
                     ),
-                    "current_phase": self._resolve_current_phase_name(plant.current_phase_key),
+                    "current_phase": phase_names[plant.current_phase_key],
                     "has_nutrient_plan": self._has_nutrient_plan(plant_key, plant.tenant_key),
                     # REQ-022 §3.2 winter-reminder gating context (B1).
                     "frost_sensitivity": (species.frost_sensitivity if species else None),
@@ -2168,12 +2272,15 @@ class CareReminderService:
             return _template_to_profile(template, plant_key)
         return None
 
-    def _resolve_current_phase_name(self, phase_key: str | None) -> str | None:
-        """Resolve a plant's current growth-phase name (used for dormancy detection)."""
-        if not phase_key or self._lifecycle_repo is None:
+    def current_phase_name(self, plant: PlantInstance) -> str | None:
+        """The name of the plant's current phase, from its phase sequence or its older growth phases (#3446).
+
+        The one answer behind every "does the phase silence this reminder?"; ``None`` for a plant without a phase.
+        """
+        if not plant.current_phase_key or self._lifecycle_repo is None:
             return None
-        phase = self._lifecycle_repo.get_phase_by_key(phase_key)
-        return phase.name if phase else None
+        resolver = PhaseKeyResolver(self._lifecycle_repo, self._phase_seq_repo)
+        return resolver.resolve_name(plant.current_phase_key) or None
 
     def _has_nutrient_plan(self, plant_key: str, tenant_key: str) -> bool:
         """Return whether the plant has a nutrient plan assigned.
@@ -2248,6 +2355,7 @@ class CareReminderService:
         *,
         tenant_key: str,
         just_completed_task: Task | None = None,
+        current: PlantInPhase | None = None,
     ) -> Task | None:
         """Ensure exactly one pending watering task exists for this plant.
 
@@ -2268,6 +2376,9 @@ class CareReminderService:
                 that did not close a task leaves it ``None`` and keeps the
                 completed-today recency rule (#509), which is what the producer
                 paths (daily Celery run, interval edit) rely on.
+            current: The profile's plant and its phase when the caller has read
+                them already (the daily run); read here otherwise. The tenant is
+                checked either way.
 
         **Concurrency (#1301).** The dedup lookup below plus the create is a
         read-then-create, which holds sequentially and not concurrently: the 06:00
@@ -2282,8 +2393,8 @@ class CareReminderService:
 
         Returns:
             The created task, or ``None`` when another task already satisfies the
-            reminder (whether the lookup found it or the storage constraint did) or
-            no due date can be computed.
+            reminder (whether the lookup found it or the storage constraint did),
+            the plant's phase silences watering (#3446) or no due date can be computed.
         """
         if self._task_repo is None:
             return None
@@ -2293,8 +2404,13 @@ class CareReminderService:
         # The tenant predicate (#2107) up front: the tenant_key scopes the dedup
         # lookup and stamps the task, so it must be verified before the
         # idempotency check (#509). An unverifiable plant gets no task.
-        plant = self._owned_plant(plant_key, tenant_key)
-        if plant is None:
+        current = current or self._owned_in_phase(plant_key, tenant_key)
+        if current is None or not tenant_key:
+            return None
+        plant = current.plant
+        if plant.tenant_key != tenant_key:
+            return None
+        if ReminderType.WATERING in silenced_reminder_types(current.phase_name, profile):
             return None
         plant_label = plant.plant_name or plant.instance_id or plant_key
 
@@ -2356,6 +2472,7 @@ class CareReminderService:
         phase_watering_interval: int | None,
         tenant_key: str,
         is_active_member: Callable[[str, str], bool],
+        current: PlantInPhase | None = None,
     ) -> Task | None:
         """:meth:`ensure_next_watering_task` for the daily producer, announced like every other creator (#3135).
 
@@ -2377,6 +2494,7 @@ class CareReminderService:
             profile,
             phase_watering_interval=phase_watering_interval,
             tenant_key=tenant_key,
+            current=current,
         )
         if self._task_repo is None or self._notifications is None or not tenant_key:
             return created

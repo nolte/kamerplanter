@@ -10,6 +10,8 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock
 
+import pytest
+
 from app.common.datetimes import today_utc
 from app.common.enums import CalendarEventCategory
 from app.data_access.arango.calendar_source_repository import ArangoCalendarSourceRepository
@@ -161,3 +163,129 @@ def test_the_phase_name_of_a_label_or_an_ai_question_is_found_for_a_sequence_ent
     db.collection.side_effect = lambda name: MagicMock(get=lambda key: stored.get(name, {}).get(key))
     repo = ArangoPlantInstanceRepository(db)
     assert [repo.resolve_phase_name(key) for key in ("e1", "gp1", "gone", "")] == ["vegetative", "flowering", "", ""]
+
+
+def test_the_watering_preview_names_no_day_of_a_plant_in_dry_storage() -> None:
+    """#3446 — the preview follows the reminders: no watering while the phase silences it, again afterwards."""
+    today = today_utc()
+    stored_since = today - timedelta(days=5)
+    row = _row(
+        "e1",
+        [{**_history("e1", stored_since), "phase_name": "dry_storage"}],
+        current_phase="dry_storage",
+        sequence_phases=[
+            _entry("e1", "dry_storage", 1, 20, watering_interval_days=3),
+            _entry("e2", "sprouting", 2, 21, watering_interval_days=3),
+        ],
+        phase_overrides=None,
+        care_profile={"_key": "cp", "plant_key": "p1", "winter_watering_multiplier": 1.0},
+        last_watering=datetime.combine(stored_since, datetime.min.time(), tzinfo=UTC).isoformat(),
+    )
+
+    days = [e.start.date() for e in _events(forecast=[row]) if e.category == CalendarEventCategory.WATERING_FORECAST]
+
+    assert days
+    assert min(days) > stored_since + timedelta(days=20)
+
+
+def test_the_watering_preview_is_empty_for_a_plant_in_dry_storage_without_dated_phases() -> None:
+    row = _row(
+        "e1",
+        [],
+        current_phase="dry_storage",
+        sequence_phases=[],
+        growth_phases=[],
+        care_profile={"_key": "cp", "plant_key": "p1"},
+    )
+
+    assert _events(forecast=[row]) == []
+
+
+def test_a_storage_longer_than_usual_keeps_the_watering_preview_empty() -> None:
+    since = today_utc() - timedelta(days=50)
+    row = _row(
+        "e1",
+        [{**_history("e1", since), "phase_name": "dry_storage"}],
+        current_phase="dry_storage",
+        sequence_phases=[_entry("e1", "dry_storage", 1, 20), _entry("e2", "sprouting", 2, 21)],
+        phase_overrides=None,
+        care_profile={"_key": "cp", "plant_key": "p1"},
+        last_watering=datetime.combine(since, datetime.min.time(), tzinfo=UTC).isoformat(),
+    )
+
+    assert not [e for e in _events(forecast=[row]) if e.category == CalendarEventCategory.WATERING_FORECAST]
+
+
+@pytest.mark.parametrize(
+    ("winter_care", "first_day"),
+    [
+        ({}, 3),
+        ({"dormancy_care_mode": True}, 3),
+        ({"dormancy_care_mode": True, "dormancy_watering": "minimal"}, 38),
+        ({"dormancy_care_mode": True, "dormancy_watering": "reduced"}, 4),
+        ({"dormancy_care_mode": True, "dormancy_watering": "none"}, None),
+    ],
+    ids=["no winter care", "no setting", "minimal", "reduced", "none"],
+)
+def test_the_watering_preview_of_a_dormant_plant_follows_its_winter_care(
+    winter_care: dict[str, Any], first_day: int | None
+) -> None:
+    """The first previewed day is the day the reminder is due; ``none`` previews nothing while the plant is dormant."""
+    since = today_utc()
+    row = _row(
+        "e1",
+        [{**_history("e1", since), "phase_name": "dormancy"}],
+        current_phase="dormancy",
+        sequence_phases=[
+            _entry("e1", "dormancy", 1, 50, watering_interval_days=3),
+            _entry("e2", "sprouting", 2, 21, watering_interval_days=3),
+        ],
+        phase_overrides=None,
+        care_profile={"_key": "cp", "plant_key": "p1", "winter_watering_multiplier": 1.0, **winter_care},
+        last_watering=datetime.combine(since, datetime.min.time(), tzinfo=UTC).isoformat(),
+    )
+
+    days = [e.start.date() for e in _events(forecast=[row]) if e.category == CalendarEventCategory.WATERING_FORECAST]
+
+    if first_day is None:
+        assert days and min(days) >= since + timedelta(days=50)
+    else:
+        assert min(days) == since + timedelta(days=first_day)
+
+
+def _no_watering_preview(*phases: tuple[str, int]) -> list[int]:
+    """Days from today the preview names for a plant that enters the first phase today, winter care saying ``none``."""
+    since = today_utc()
+    row = _row(
+        "e1",
+        [{**_history("e1", since), "phase_name": phases[0][0]}],
+        current_phase=phases[0][0],
+        sequence_phases=[
+            _entry(f"e{number}", name, number, days, watering_interval_days=3)
+            for number, (name, days) in enumerate(phases, start=1)
+        ],
+        phase_overrides=None,
+        care_profile={
+            "_key": "cp",
+            "plant_key": "p1",
+            "winter_watering_multiplier": 1.0,
+            "dormancy_care_mode": True,
+            "dormancy_watering": "none",
+        },
+        last_watering=datetime.combine(since, datetime.min.time(), tzinfo=UTC).isoformat(),
+    )
+    events = _events(forecast=[row])
+    return [(e.start.date() - since).days for e in events if e.category == CalendarEventCategory.WATERING_FORECAST]
+
+
+def test_the_winter_care_of_today_does_not_dry_out_the_summer_rest_in_the_preview() -> None:
+    days = _no_watering_preview(("winter_rest", 10), ("vegetative", 10), ("summer_rest", 30))
+
+    assert min(days) >= 10
+    assert [day for day in days if 20 <= day < 50]
+
+
+def test_the_rest_that_follows_under_winter_care_stays_dry_in_the_preview() -> None:
+    days = _no_watering_preview(("senescence", 10), ("winter_rest", 20), ("vegetative", 30))
+
+    assert min(days) >= 30

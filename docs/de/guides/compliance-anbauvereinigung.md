@@ -52,7 +52,7 @@ Erntedaten, Behandlungsanwendungen und Inspektionsprotokolle unterliegen in Kame
 |----------------|-------------|-----------------|
 | Erntedaten (Erntecharge, Qualitätsbewertung, Ertragskennzahlen) | 5 Jahre | Cannabis-Gesetz (CanG) |
 | Behandlungsanwendungen | 3 Jahre | Pflanzenschutzgesetz (PflSchG) §11 |
-| Inspektionsprotokolle | 3 Jahre | Pflanzenschutzgesetz (PflSchG) §11 |
+| Inspektionsprotokolle | 3 Jahre | Festlegung des Projekts; eine gesetzliche Pflicht ist nicht belegt |
 
 Stellt ein Vereinsmitglied eine Löschanfrage nach Artikel 17 DSGVO, löscht Kamerplanter diese Datensätze **nicht**. Stattdessen entfernt Kamerplanter nur den Bezug zur Person (`user_key` wird geleert) — der Ernte- oder Behandlungsdatensatz selbst bleibt bis zum Ablauf der gesetzlichen Frist bestehen. Details zur vollständigen Retention-Matrix und den zugehörigen Umgebungsvariablen findest du unter [Datenaufbewahrung & Anonymisierung](data-retention.md#gesetzliche-mindestaufbewahrungsfristen).
 

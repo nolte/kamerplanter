@@ -306,7 +306,7 @@ Prüfe ob der gesamte Lebenszyklus einer Indoor-Cannabis-Pflanze abgebildet werd
 - [ ] **g/m²** — Flächenproduktivität
   - Gut: 400–500 g/m²
   - Sehr gut: 600–800 g/m²
-- [ ] **g/Pflanze** — pro Pflanze, relevant für Pflanzenzahl-Limitierung (CanG: max. 3 blühende)
+- [ ] **g/Pflanze** — pro Pflanze, relevant für Pflanzenzahl-Limitierung (§ 9 KCanG: max. 3 Pflanzen gleichzeitig, auch nicht blühende)
 - [ ] **Trim-Ratio:** Bud-Gewicht vs. Trim-Gewicht (gutes Verhältnis: >75% Bud)
 - [ ] **Trocknungsverlust:** Nassgewicht → Trockengewicht (typisch 75–80%)
 
@@ -327,7 +327,7 @@ Prüfe ob der gesamte Lebenszyklus einer Indoor-Cannabis-Pflanze abgebildet werd
 ### 2.7 Deutsches Recht (CanG) — Compliance-Check
 
 #### Gesetzliche Rahmenbedingungen (Cannabis-Gesetz, seit April 2024)
-- [ ] **Max. 3 blühende Pflanzen** gleichzeitig pro Person — System zählt/warnt?
+- [ ] **Max. 3 Pflanzen** gleichzeitig pro erwachsener Person, jede Phase zählt (§ 9 KCanG) — System zählt/warnt?
 - [ ] **Max. 50g trockene Blüte** im Besitz (zu Hause) — Lager-Tracking?
 - [ ] **Max. 25g mitführen** (unterwegs) — nicht Software-relevant aber Hinweis
 - [ ] **Kein Verkauf** — System darf keine Verkaufs-/Handels-Features haben
@@ -523,7 +523,7 @@ Gib nach dem Report eine kompakte Chat-Zusammenfassung aus:
 3. **Training-Support:** Können Topping/LST/SCROG als Aktionen geplant und dokumentiert werden?
 4. **Nährstoff-Praxis:** Ist der Mixing-Workflow praxistauglich? Kann ich meinen Canna-Coco-Schedule abbilden?
 5. **Ertrag-Tracking:** Kann ich g/Watt und g/m² berechnen und Runs vergleichen?
-6. **CanG-Compliance:** Zählt die App meine blühenden Pflanzen? Warnt sie bei 3+?
+6. **CanG-Compliance:** Zählt die App meine Pflanzen in allen Phasen? Warnt sie bei mehr als 3?
 7. **Dringendste Lücke:** Das Feature ohne das kein Grower die App ernst nimmt
 8. **Killer-Feature:** Was hebt die App von GrowDiaries/Jane/Growy ab?
 

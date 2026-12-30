@@ -10,7 +10,7 @@ Detaillierte Zielgruppen-Dokumente fuer kontextbezogene Evaluierung, Testfall-Ab
 
 | ID | Datei | Zielgruppe | Tech-Affinitaet |
 |----|-------|-----------|-----------------|
-| ZG-001 | [Cannabis Indoor Grower](ZG-001_Cannabis-Indoor-Grower.md) | Heimanbau bis Semi-Professionell, 4-50 Pflanzen | Hoch |
+| ZG-001 | [Cannabis Indoor Grower](ZG-001_Cannabis-Indoor-Grower.md) | Privater Eigenanbau, hoechstens 3 Pflanzen je Erwachsenem | Hoch |
 | ZG-002 | [Freilandgaertner](ZG-002_Freilandgaertner.md) | Hobby-Gemuese-/Kraeutergarten, 20-200 Pflanzen | Gering-Mittel |
 | ZG-003 | [Zimmerpflanzen-Enthusiast](ZG-003_Zimmerpflanzen-Enthusiast.md) | Casual bis Sammler, 5-80 Pflanzen | Gering-Mittel |
 
@@ -42,7 +42,7 @@ Jedes Zielgruppen-Dokument folgt einer einheitlichen Struktur:
 
 1. **Profil** -- Tabellarische Uebersicht (Bezeichnung, Alter, Betriebsgroesse, Tech-Affinitaet)
 2. **Persona** -- Konkrete Person mit Name, Situation und Motivation
-3. **Kernbeduerfnisse** -- Detaillierte funktionale Anforderungen mit REQ-Verweisen
+3. **Kernbeduerfnisse** -- Bis zu fuenf Beduerfnisse (`K1`-`K5`) und No-Gos (`N1`-`N5`) mit fester Kennung, danach Loesungsansaetze mit REQ-Verweisen (Kennungen bisher bei den aktiven Gruppen)
 4. **Typische Workflows** -- Schritt-fuer-Schritt Nutzungsszenarien
 5. **Relevante REQs** -- Tabelle mit Relevanz-Bewertung pro REQ
 6. **Abgrenzung** -- Vergleich zu aehnlichen Zielgruppen
@@ -56,6 +56,34 @@ Jedes Zielgruppen-Dokument folgt einer einheitlichen Struktur:
 - **Sprachliche Anpassung:** Fachbegriffe (Abschnitt 8) fuer zielgruppen-gerechte UI-Texte und Hilfe
 - **Anforderungs-Reviews:** Kernbeduerfnisse (Abschnitt 3) fuer Vollstaendigkeitspruefung
 - **Priorisierung:** Abdeckungsgrad und Potenzial fuer Product-Backlog-Priorisierung
+
+## Ausrichtungs-Review
+
+**Aktive Zielgruppen** (Betreiberentscheidung 2026-12-30): ZG-001, ZG-002, ZG-003.
+An ihnen richtet sich die Entwicklung aus. Alle uebrigen Gruppen werden beobachtet.
+
+**Bei jedem neuen Feature oder REQ:**
+
+1. Welche aktive Gruppe ist die Hauptgruppe?
+2. Welches Beduerfnis wird besser erfuellt? Kennung nennen, z. B. `ZG-002-K1`. Ausgenommen sind Technik, Sicherheit und Recht.
+3. Welches No-Go koennte ausgeloest werden, auch bei den anderen aktiven Gruppen?
+
+**Beim Sprint-Abschluss** fuer beruehrte Gruppen, **vierteljaehrlich** fuer alle aktiven:
+
+| Bewertung | Beduerfnis | No-Go |
+|---|---|---|
+| Gruen | in der laufenden App erlebbar | geprueft, tritt nicht auf |
+| Gelb | teilweise oder umstaendlich | tritt in Randfaellen auf |
+| Rot | fehlt | tritt auf |
+| Grau | nicht geprueft | nicht geprueft |
+
+- Ein rotes No-Go geht vor neue Funktionen.
+- Gruen braucht einen Beleg: Screenshot, E2E-Test oder Nutzeraussage. Ein REQ genuegt nicht.
+- "Betreiber bestaetigt" heisst: vom Betreiber freigegeben, noch nicht durch Nutzer belegt.
+- Neue No-Gos ohne Beleg heissen "Annahme, unbestaetigt" und begruenden allein keinen Vorrang.
+- Kennungen werden nie neu vergeben; entfallene Eintraege bleiben als entfallen markiert.
+
+Herleitung und offene Widersprueche: [Analyse 2026-12](../analysis/target-audience-alignment-analysis-2026-12.md).
 
 ## Ergaenzende Sicht: Betriebsmodelle
 

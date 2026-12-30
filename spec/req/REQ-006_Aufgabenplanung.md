@@ -7,7 +7,7 @@ Kategorie: Prozessmanagement
 Fokus: Beides
 Technologie: Python, ArangoDB, Celery (Task Scheduling)
 Status: Entwurf
-Version: 3.7 (2026-12-29, #3398: `Task.reminder_type`); 3.6 (2026-10-16, REQ-053 §12.1 / Migration M3 (#2325): `TaskCategory` um die 20 Beetpflege-Werte `mulching` … `pollinating` erweitert (36 Werte, additiv — kein Retirement); `Task.suggested: bool = False` und `Task.suggestion_reason: Optional[str]` (REQ-053 §20.9); Literal-Listen in §Datenmodell und Anhang angeglichen, Guard #2183); 3.5 (2026-10-15, ADR-008 Accepted / REQ-053 E-02: `recurrence_rule` ist RRULE (RFC 5545), Cron wird nach Migration M5 mit 422 `recurrence.rrule_required` abgelehnt; Abschluss-Übergang `complete_task`/`POST /tasks/{key}/complete`/`POST /tasks/batch/status`/`reopen` schreibt atomar einen `care_event` (REQ-053 §12/§13, GP-FR-083); `entity_type` bleibt String mit Service-Allowlist, `location` und `garden_object` zulässig (REQ-053 §20.9)); 3.4 (Enum-Werte an das Modell angeglichen: `WorkflowTemplate.category`/`TaskTemplate.category` = `TaskCategory` (16 Werte, kein `custom`), `TaskTemplate.trigger_type` mit `gdd_threshold`, #2183); 3.3 (§4: geteilte Workflow-Vorlagen nie an Ort und Stelle schreibbar, #2101); 3.2 (FreeStyle: Foto-Auftrag als erster maschineller Produzent)
+Version: 3.8 (2026-12-30, #3450: Gießplan-Tasks nur für den Eintrag, der heute gilt); 3.7 (2026-12-29, #3398: `Task.reminder_type`); 3.6 (2026-10-16, REQ-053 §12.1 / Migration M3 (#2325): `TaskCategory` um die 20 Beetpflege-Werte `mulching` … `pollinating` erweitert (36 Werte, additiv — kein Retirement); `Task.suggested: bool = False` und `Task.suggestion_reason: Optional[str]` (REQ-053 §20.9); Literal-Listen in §Datenmodell und Anhang angeglichen, Guard #2183); 3.5 (2026-10-15, ADR-008 Accepted / REQ-053 E-02: `recurrence_rule` ist RRULE (RFC 5545), Cron wird nach Migration M5 mit 422 `recurrence.rrule_required` abgelehnt; Abschluss-Übergang `complete_task`/`POST /tasks/{key}/complete`/`POST /tasks/batch/status`/`reopen` schreibt atomar einen `care_event` (REQ-053 §12/§13, GP-FR-083); `entity_type` bleibt String mit Service-Allowlist, `location` und `garden_object` zulässig (REQ-053 §20.9)); 3.4 (Enum-Werte an das Modell angeglichen: `WorkflowTemplate.category`/`TaskTemplate.category` = `TaskCategory` (16 Werte, kein `custom`), `TaskTemplate.trigger_type` mit `gdd_threshold`, #2183); 3.3 (§4: geteilte Workflow-Vorlagen nie an Ort und Stelle schreibbar, #2101); 3.2 (FreeStyle: Foto-Auftrag als erster maschineller Produzent)
 ```
 
 ## 1. Business Case
@@ -2399,7 +2399,7 @@ class TaskAuditEntry(BaseModel):
 ### Celery-Beat: Gießplan-Task-Generierung
 
 **Task: `generate_watering_tasks`**
-- **Schedule:** Täglich 05:00 UTC
+- **Schedule:** Alle 24 Stunden, ohne feste Uhrzeit (Intervall-Beat; bis #3450 stand hier 05:00 UTC)
 - **Beschreibung:** Scannt alle aktiven PlantingRuns mit zugewiesenem NutrientPlan + WateringSchedule und erzeugt Gießplan-Tasks für den aktuellen Tag.
 
 ```python
@@ -2413,10 +2413,13 @@ def generate_watering_tasks():
 
     Ablauf:
     1. Lade alle PlantingRuns mit status='active' und nutrient_plan_key != null
-    2. Für jeden Run: Lade den NutrientPlan und prüfe ob watering_schedule vorhanden
+    2. Für jeden Run: Lade den NutrientPlan und prüfe ob watering_schedule vorhanden.
+       Bestimme den Eintrag, der heute gilt, und daraus Kanäle oder Gießplan
+       (REQ-004 §4.7). Gilt keiner, entsteht kein Task.
     3. Prüfe ob heute ein Gießtag ist (via WateringScheduleEngine.is_watering_due):
        - mode='weekdays': heute.weekday() in weekday_schedule?
        - mode='interval': Tage seit letztem Gießen >= interval_days?
+         Letztes Gießen und offene Aufgaben: REQ-004 §4.7.
     4. Idempotenz-Check: Existiert bereits ein Task mit
        category='feeding' AND planting_run_key=run_key AND due_date=heute?
        → Skip (kein Duplikat)
@@ -2449,7 +2452,7 @@ CELERY_BEAT_SCHEDULE = {
     # ... bestehende Tasks ...
     'generate-watering-tasks': {
         'task': 'generate_watering_tasks',
-        'schedule': crontab(hour=5, minute=0),  # Täglich 05:00 UTC
+        'schedule': 86400,  # alle 24 h, ohne feste Uhrzeit
     },
 }
 ```
@@ -2731,7 +2734,7 @@ THEN:
 GIVEN: PlantingRun "Tomaten Hochbeet A" (status: active, 20 Pflanzen),
        NutrientPlan "Tomato Heavy Coco" mit WateringSchedule (weekdays: [0, 2, 4], preferred_time: "08:00")
        Heute ist Montag (weekday=0)
-WHEN: Celery-Task `generate_watering_tasks` läuft um 05:00 UTC
+WHEN: Celery-Task `generate_watering_tasks` läuft
 THEN:
   - WateringScheduleEngine.is_watering_due → True (Montag in weekday_schedule)
   - Idempotenz-Check: Kein existierender Task für Run+heute

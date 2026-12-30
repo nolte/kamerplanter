@@ -8,7 +8,7 @@ target, and is a fertilizer application then (operator decision 2026-12-26, #326
 The rule is stricter than the engine where the plan is unfinished: a phase entry with a nutrient target and no recipe
 yet (no enabled channel with a dosage) is meant to feed, although nothing would be dosed today. It is never laxer.
 
-The generator does not know the current phase, so **every** phase entry of the plan is asked. In doubt a task is a
+A task can outlast a change of phase, so **every** phase entry of the plan is asked. In doubt a task is a
 fertilizer application: it stays due. A phase entry that does not carry the channel says nothing about it: the
 dosing engine then answers with **another** channel's recipe and names that channel, it does not feed this one.
 """
@@ -53,18 +53,38 @@ def plan_task_channel(task: Task) -> tuple[bool, str | None]:
     return (True, channel[:-1]) if len(channel) > 1 and channel.endswith(":") else (False, None)
 
 
+def plan_task_day(task: Task) -> date | None:
+    """The day the generator made a watering-plan task for; its due date moves with a deferral, its name does not."""
+    return date.fromisoformat(task.name[-_DATE_LENGTH:]) if plan_task_channel(task)[0] else None
+
+
+def applications_of_the_same_kind(method: ApplicationMethod) -> list[ApplicationMethod]:
+    """The applications that answer a task for ``method``: any watering a watering, others only themselves."""
+    if method in _NEVER_PLAIN_WATER:
+        return [method]
+    return [other for other in ApplicationMethod if other not in _NEVER_PLAIN_WATER]
+
+
+def channels_of_another_kind(entries: Sequence[NutrientPlanPhaseEntry], method: ApplicationMethod) -> set[str]:
+    """The channels of the plan that never apply what ``method`` does: a leaf spray for a watering."""
+    same_kind = applications_of_the_same_kind(method)
+    channels = [channel for entry in entries for channel in entry.delivery_channels]
+    return {c.channel_id for c in channels} - {c.channel_id for c in channels if c.application_method in same_kind}
+
+
 def is_plain_watering(
     channel_id: str | None, entries: Sequence[NutrientPlanPhaseEntry], *, schedule: WateringSchedule | None
 ) -> bool:
     """Whether no phase entry of the plan gives this task any fertilizer.
 
     Args:
-        channel_id: The channel of the task; ``None`` for the one task of a run without channels.
+        channel_id: The channel of the task; ``None`` for the one task of a whole run.
         entries: All phase entries of the run's plan.
-        schedule: The plan-level watering schedule, which the task without a channel follows.
+        schedule: The plan-level schedule, which the task of a whole run follows unless its entry overrides it.
     """
     if channel_id is None:
-        if schedule is not None and schedule.application_method in _NEVER_PLAIN_WATER:
+        schedules = [schedule, *(entry.watering_schedule_override for entry in entries)]
+        if any(s is not None and s.application_method in _NEVER_PLAIN_WATER for s in schedules):
             return False
         return not any(_entry_feeds(entry) for entry in entries)
     carrying = [

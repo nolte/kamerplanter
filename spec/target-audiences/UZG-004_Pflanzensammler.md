@@ -142,7 +142,7 @@
 | Merkmal | UZG-004 (Sammler) | ZG-003 (Zimmer-Enthusiast) | ZG-001 (Cannabis) |
 |---------|:-:|:-:|:-:|
 | Artenvielfalt | Gering (1-3 Gattungen) | Hoch (viele Arten) | Minimal (1 Art) |
-| Exemplar-Zahl | Hoch (50-500) | Mittel (5-80) | Gering (4-50) |
+| Exemplar-Zahl | Hoch (50-500) | Mittel (5-80) | Gering (bis 3) |
 | Dokumentations-Tiefe | Sehr Hoch (akribisch) | Gering | Hoch |
 | Bluete-Tracking | Kritisch | Irrelevant | Irrelevant |
 | Kreuzungen | Wichtig | Selten | Teilweise |

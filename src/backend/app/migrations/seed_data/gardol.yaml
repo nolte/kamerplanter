@@ -28,15 +28,19 @@ fertilizers:
     bioavailability: immediate
     notes: "Gardol Grünpflanzendünger (Bauhaus). EC-Beitrag geschätzt (~0,06 mS/cm pro ml/L)."
 
+# Gardol veröffentlicht keinen EC, weder als Ziel noch je ml/L (geprüft 2026-12-30, #3450). Diese Pläne tragen deshalb
+# keinen Ziel-EC: Die Dosis des Plans gilt unverändert (REQ-004-A 5.6).
+# Der Basisdünger steht nie höher, als der Dosierungsrechner vor #3450 beim Wasser des Plans (reference_base_ec) ergab.
 nutrient_plans:
   # ── Plan: Monstera deliciosa — Gardol Grünpflanzendünger ──────────────────────
   - name: "Monstera deliciosa — Gardol Grünpflanzendünger"
     # #1618 species relation — source: spec/knowledge/nutrient-plans/monstera_deliciosa_gardol.md ("Pflanze:")
     species_names: ["Monstera deliciosa"]
     description: >-
-      Ganzjahresplan für Monstera deliciosa in Erdsubstrat.
-      Einzeldünger-Konzept mit Gardol Grünpflanzendünger (NPK 6-4-6).
-      Saisonaler Rhythmus: März–Oktober Düngung, November–Februar Pause.
+      Ganzjahresplan für Monstera deliciosa in Erdsubstrat. Einzeldünger-Konzept mit Gardol Grünpflanzendünger
+      (NPK 6-4-6). Saisonaler Rhythmus: März–Oktober Düngung, November–Februar Pause. Die Dosis gilt für
+      Leitungswasser mit etwa 0.4 mS/cm. Bei härterem Wasser weniger geben; der Hersteller nennt keinen
+      Ziel-EC, der Dosierungsrechner kann sie deshalb nicht anpassen.
     recommended_substrate_type: soil
     reference_substrate_type: soil
     author: Kamerplanter Referenzdaten
@@ -89,10 +93,10 @@ nutrient_plans:
         sequence_order: 2
         week_start: 5
         week_end: 16
+        reference_base_ec: 0.4
         time_base: from_planting
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
-        reference_ec_ms: 0.6
         calcium_ppm: 40.0
         magnesium_ppm: 20.0
         notes: >-
@@ -109,7 +113,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.6
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -152,10 +155,10 @@ nutrient_plans:
         sequence_order: 4
         week_start: 9
         week_end: 43
+        reference_base_ec: 0.4
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 1.0
         calcium_ppm: 80.0
         magnesium_ppm: 40.0
         notes: >-
@@ -166,7 +169,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 1.0
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -209,11 +211,11 @@ nutrient_plans:
     # #1618 species relation — source: spec/knowledge/nutrient-plans/gruenlilie_gardol.md ("Pflanze:")
     species_names: ["Chlorophytum comosum"]
     description: >-
-      Ganzjahresplan für Chlorophytum comosum (Grünlilie) in Erdsubstrat.
-      Einzeldünger-Konzept mit Gardol Grünpflanzendünger (NPK 6-4-6).
-      Schwachzehrer — reduzierte Dosierung. Saisonaler Rhythmus:
-      März–Oktober Düngung (halbe Dosis), November–Februar Pause.
-      Fluorid-empfindlich: abgestandenes Leitungswasser bevorzugt.
+      Ganzjahresplan für Chlorophytum comosum (Grünlilie) in Erdsubstrat. Einzeldünger-Konzept mit Gardol
+      Grünpflanzendünger (NPK 6-4-6). Schwachzehrer — reduzierte Dosierung. Saisonaler Rhythmus: März–Oktober
+      Düngung (halbe Dosis), November–Februar Pause. Fluorid-empfindlich: abgestandenes Leitungswasser
+      bevorzugt. Die Dosis gilt für Leitungswasser mit etwa 0.4 mS/cm. Bei härterem Wasser weniger geben; der
+      Hersteller nennt keinen Ziel-EC, der Dosierungsrechner kann sie deshalb nicht anpassen.
     recommended_substrate_type: soil
     reference_substrate_type: soil
     author: Kamerplanter Referenzdaten
@@ -275,10 +277,10 @@ nutrient_plans:
         sequence_order: 2
         week_start: 4
         week_end: 12
+        reference_base_ec: 0.4
         time_base: from_planting
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
-        reference_ec_ms: 0.4
         calcium_ppm: 30.0
         magnesium_ppm: 15.0
         notes: >-
@@ -296,7 +298,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.4
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -340,10 +341,10 @@ nutrient_plans:
         sequence_order: 4
         week_start: 9
         week_end: 43
+        reference_base_ec: 0.4
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 0.6
         calcium_ppm: 60.0
         magnesium_ppm: 30.0
         notes: >-
@@ -362,7 +363,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.6
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -406,11 +406,12 @@ nutrient_plans:
     # #1618 species relation — source: spec/knowledge/nutrient-plans/einblatt_gardol.md ("Pflanze:")
     species_names: ["Spathiphyllum wallisii"]
     description: >-
-      Ganzjahresplan für Spathiphyllum wallisii (Einblatt) in Erdsubstrat.
-      Einzeldünger-Konzept mit Gardol Grünpflanzendünger (NPK 6-4-6) in halber Dosis.
-      Saisonaler Rhythmus: März–Oktober Düngung (21-Tage-Intervall),
-      November–Februar Pause. Schwachzehrer — EC unter 1,0 mS/cm halten.
-      GIFTIG für Katzen, Hunde und Kinder.
+      Ganzjahresplan für Spathiphyllum wallisii (Einblatt) in Erdsubstrat. Einzeldünger-Konzept mit Gardol
+      Grünpflanzendünger (NPK 6-4-6) in halber Dosis. Saisonaler Rhythmus: März–Oktober Düngung
+      (21-Tage-Intervall), November–Februar Pause. Schwachzehrer — EC unter 1,0 mS/cm halten. GIFTIG für
+      Katzen, Hunde und Kinder. Die Dosis gilt für Leitungswasser mit etwa 0.4 mS/cm. Bei härterem Wasser
+      weniger geben; der Hersteller nennt keinen Ziel-EC, der Dosierungsrechner kann sie deshalb nicht
+      anpassen.
     recommended_substrate_type: soil
     reference_substrate_type: soil
     author: Kamerplanter Referenzdaten
@@ -503,57 +504,54 @@ nutrient_plans:
         sequence_order: 3
         week_start: 9
         week_end: 35
+        reference_base_ec: 0.4
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 0.5
         calcium_ppm: 40.0
         magnesium_ppm: 20.0
         notes: >-
-          Halbe Dosis (2 ml/L) alle 21 Tage.
-          Ca/Mg aus Leitungswasser. EC-Grenze 1,0 mS/cm einhalten.
-          Im März Vierteldosis (1 ml/L), ab April halbe Dosis.
-          Alle 2–3 Monate Salzspülung.
+          Alle 21 Tage düngen. Ca/Mg aus Leitungswasser. EC-Grenze 1,0 mS/cm einhalten. Im März 1 ml/L, ab
+          April 1.3 ml/L. Alle 2–3 Monate Salzspülung. Dosis gesenkt (ml/L): Grünpflanzendünger 1.3 statt 2.
+          Mehr hat der Dosierungsrechner bei Leitungswasser schon bisher nicht empfohlen.
         delivery_channels:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.5
             target_ph: 6.0
             method_type: drench
             method_params:
               volume_per_feeding_liters: 0.4
             fertilizer_dosages:
               - product_name: Grünpflanzendünger
-                ml_per_liter: 2.0
+                ml_per_liter: 1.3
 
       # ── FLOWERING W36-43 (recurring, Sep–Okt) ──
       - phase_name: flowering
         sequence_order: 4
         week_start: 36
         week_end: 43
+        reference_base_ec: 0.4
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 0.5
         calcium_ppm: 40.0
         magnesium_ppm: 25.0
         notes: >-
-          Optionale Phase — tritt nur bei ausreichend indirektem Licht ein
-          (DLI > 5 mol/m²/Tag). Halbe Dosis (2 ml/L) alle 21 Tage beibehalten.
-          Mg erhöht auf 25 ppm (Blütephase).
+          Optionale Phase — tritt nur bei ausreichend indirektem Licht ein (DLI > 5 mol/m²/Tag). Weiter alle
+          21 Tage düngen. Mg erhöht auf 25 ppm (Blütephase). Dosis gesenkt (ml/L): Grünpflanzendünger 1.3
+          statt 2. Mehr hat der Dosierungsrechner bei Leitungswasser schon bisher nicht empfohlen.
         delivery_channels:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.5
             target_ph: 6.0
             method_type: drench
             method_params:
               volume_per_feeding_liters: 0.4
             fertilizer_dosages:
               - product_name: Grünpflanzendünger
-                ml_per_liter: 2.0
+                ml_per_liter: 1.3
 
       # ── DORMANCY W44-52 (recurring, Nov–Dez) ──
       - phase_name: dormancy
@@ -590,11 +588,12 @@ nutrient_plans:
     # #1618 species relation — source: spec/knowledge/nutrient-plans/guzmania_gardol.md ("Pflanze:")
     species_names: ["Guzmania lingulata"]
     description: >-
-      Lebenszyklus-Plan für Guzmania lingulata (Bromelie) in Orchideensubstrat.
-      Einzeldünger-Konzept mit Gardol Grünpflanzendünger (NPK 6-4-6) auf 1/4-Dosis
-      reduziert. Monokarper Lebenszyklus: Kindel → vegetatives Wachstum (~1 Jahr)
-      → Blüte → Seneszenz. Ausschließlich weiches Wasser
-      (Regenwasser/destilliert) verwenden.
+      Lebenszyklus-Plan für Guzmania lingulata (Bromelie) in Orchideensubstrat. Einzeldünger-Konzept mit
+      Gardol Grünpflanzendünger (NPK 6-4-6) auf 1/4-Dosis reduziert. Monokarper Lebenszyklus: Kindel →
+      vegetatives Wachstum (~1 Jahr) → Blüte → Seneszenz. Ausschließlich weiches Wasser
+      (Regenwasser/destilliert) verwenden. Die Dosis gilt für dieses Wasser (nahe 0 mS/cm). Bei härterem
+      Wasser weniger geben; der Hersteller nennt keinen Ziel-EC, der Dosierungsrechner kann sie deshalb nicht
+      anpassen.
     recommended_substrate_type: orchid_bark
     reference_substrate_type: soil
     author: Kamerplanter Referenzdaten
@@ -657,14 +656,14 @@ nutrient_plans:
         sequence_order: 2
         week_start: 9
         week_end: 60
+        reference_base_ec: 0.0
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
-        reference_ec_ms: 0.3
         calcium_ppm: 20.0
         magnesium_ppm: 10.0
         notes: >-
           1/4-Dosis Gardol (1 ml/L) alle 28 Tage über Trichter oder als
-          Blattdüngung. EC-Ziel ~0,3 mS/cm. Ca/Mg minimal aus Düngerspuren.
+          Blattdüngung. Ca/Mg minimal aus Düngerspuren.
           Trichterwasser alle 4–6 Wochen komplett austauschen.
           Kein Trichterwasser unter 18 °C.
           Wintermonate (Nov–Feb): Düngung pausieren.
@@ -672,7 +671,6 @@ nutrient_plans:
           - channel_id: trichter-duengung
             label: "Trichter-Düngung (Rosettentank)"
             application_method: drench
-            target_ec_ms: 0.3
             target_ph: 5.5
             method_type: drench
             method_params:
@@ -683,7 +681,6 @@ nutrient_plans:
           - channel_id: blatternaehrung
             label: "Blattdüngung (Foliar Spray)"
             application_method: foliar
-            target_ec_ms: 0.2
             target_ph: 5.5
             method_type: foliar
             method_params:
@@ -698,9 +695,9 @@ nutrient_plans:
         sequence_order: 3
         week_start: 61
         week_end: 76
+        reference_base_ec: 0.0
         is_recurring: false
         npk_ratio: [1.0, 2.0, 1.0]
-        reference_ec_ms: 0.3
         calcium_ppm: 20.0
         magnesium_ppm: 15.0
         notes: >-
@@ -711,7 +708,6 @@ nutrient_plans:
           - channel_id: trichter-duengung
             label: "Trichter-Düngung (Rosettentank)"
             application_method: drench
-            target_ec_ms: 0.3
             target_ph: 5.5
             method_type: drench
             method_params:
@@ -755,12 +751,12 @@ nutrient_plans:
     # #1618 species relation — source: the plan name is the binomial (no plan document)
     species_names: ["Yucca elephantipes"]
     description: >-
-      Ganzjahresplan für Yucca elephantipes (Yucca-Palme) in Erdsubstrat.
-      Einzeldünger-Konzept mit Gardol Grünpflanzendünger (NPK 6-4-6).
-      Schwachzehrer — stark reduzierte Dosierung (Vierteldosis Maximum).
-      Saisonaler Rhythmus: April–September Düngung (4-Wochen-Intervall),
-      Oktober–März Pause. Trockenheitsliebend — Substrat zwischen Gießgängen
-      gut abtrocknen lassen.
+      Ganzjahresplan für Yucca elephantipes (Yucca-Palme) in Erdsubstrat. Einzeldünger-Konzept mit Gardol
+      Grünpflanzendünger (NPK 6-4-6). Schwachzehrer — stark reduzierte Dosierung (Vierteldosis Maximum).
+      Saisonaler Rhythmus: April–September Düngung (4-Wochen-Intervall), Oktober–März Pause.
+      Trockenheitsliebend — Substrat zwischen Gießgängen gut abtrocknen lassen. Die Dosis gilt für
+      Leitungswasser mit etwa 0.4 mS/cm. Bei härterem Wasser weniger geben; der Hersteller nennt keinen
+      Ziel-EC, der Dosierungsrechner kann sie deshalb nicht anpassen.
     recommended_substrate_type: soil
     reference_substrate_type: soil
     author: Kamerplanter Referenzdaten
@@ -825,10 +821,10 @@ nutrient_plans:
         sequence_order: 2
         week_start: 5
         week_end: 16
+        reference_base_ec: 0.4
         time_base: from_planting
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
-        reference_ec_ms: 0.3
         calcium_ppm: 30.0
         magnesium_ppm: 15.0
         notes: >-
@@ -848,7 +844,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.3
             target_ph: 6.5
             method_type: drench
             method_params:
@@ -894,10 +889,10 @@ nutrient_plans:
         sequence_order: 4
         week_start: 14
         week_end: 39
+        reference_base_ec: 0.4
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 0.4
         calcium_ppm: 40.0
         magnesium_ppm: 20.0
         notes: >-
@@ -912,7 +907,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.4
             target_ph: 6.5
             method_type: drench
             method_params:

@@ -104,7 +104,8 @@ export default function PlanValidationTab({
                         {cr.ec_budget && (
                           <Box component="span" sx={{ display: 'block', mt: 0.5, fontSize: '0.85em' }}>
                             EC: {formatFixed(cr.ec_budget.calculated, 2)} / {formatNumber(cr.ec_budget.target)} mS
-                            {' '}({t('pages.nutrientPlans.delta')}: {cr.ec_budget.delta > 0 ? '+' : ''}{formatFixed(cr.ec_budget.delta, 2)},
+                            {' '}({t('pages.deliveryChannels.validation.baseWater', { ec: formatFixed(cr.ec_budget.base_water, 2) })},
+                            {' '}{t('pages.nutrientPlans.delta')}: {cr.ec_budget.delta > 0 ? '+' : ''}{formatFixed(cr.ec_budget.delta, 2)},
                             {' '}{t('pages.deliveryChannels.validation.tolerance')}: ±{formatFixed(cr.ec_budget.tolerance, 2)})
                           </Box>
                         )}

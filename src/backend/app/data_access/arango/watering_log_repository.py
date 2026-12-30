@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 from arango.database import StandardDatabase
 
@@ -248,53 +248,6 @@ class ArangoWateringLogRepository(BaseArangoRepository[WateringLog], IWateringLo
         )
         result = next(cursor, None)
         return result or {"total_events": 0, "total_volume": 0.0, "by_method": []}
-
-    def get_last_watering_date_for_run(self, run_key: str, *, tenant_key: str) -> date | None:
-        """Newest watering-log date for a run's slots, **inside one tenant** (#927).
-
-        Structural twin of ``ArangoWateringRepository.get_last_watering_date_for_run``
-        and closed for the same reason: the query selects logs by a slot-key
-        intersection and named no tenant.
-
-        The run's slots are the ones its plants stand in now - their own ``slot_key``,
-        not their ``placed_in`` edges: those keep the slots a plant left, and a plant
-        moved before #2948 has none to its current slot (#2774).
-        """
-        self._require_tenant_key(tenant_key, "get_last_watering_date_for_run")
-        query = """
-        LET slot_keys = (
-          FOR rc IN @@run_contains
-            FILTER rc._from == @run_id
-            FILTER rc.detached_at == null
-            LET plant = DOCUMENT(rc._to)
-            FILTER plant != null AND plant.slot_key != null
-            RETURN plant.slot_key
-        )
-        FOR wl IN @@watering_logs
-          FILTER wl.tenant_key == @tenant_key
-          FILTER LENGTH(INTERSECTION(wl.slot_keys, slot_keys)) > 0
-          SORT DATE_TIMESTAMP(wl.logged_at) DESC
-          LIMIT 1
-          RETURN wl.logged_at
-        """
-        run_id = f"{col.PLANTING_RUNS}/{run_key}"
-        cursor = self._db.aql.execute(
-            query,
-            bind_vars={
-                "@run_contains": col.RUN_CONTAINS,
-                "@watering_logs": col.WATERING_LOGS,
-                "run_id": run_id,
-                "tenant_key": tenant_key,
-            },
-        )
-        result = next(cursor, None)
-        if result is None:
-            return None
-        if isinstance(result, str):
-            return datetime.fromisoformat(result).date()
-        if isinstance(result, datetime):
-            return result.date()
-        return None
 
     # Two static AQL variants keep the tenant filter injection-safe (no f-strings,
     # NFR-006): the tenant-scoped variant is used for every request-context call,

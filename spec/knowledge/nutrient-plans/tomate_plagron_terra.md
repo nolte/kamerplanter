@@ -1,5 +1,7 @@
 # Naehrstoffplan: Tomate -- Plagron Terra + PK 13-14
 
+> **EC-Angaben überholt (2026-12-30, #3450).** Die Ziel-EC und EC-Beiträge der Plagron-Produkte in diesem Dokument beruhen auf zu niedrigen Produktwerten und rechnen das Ausgangswasser nicht mit. Es gelten die Dosen und Ziel-EC in `src/backend/app/migrations/seed_data/plagron.yaml` (beide berechnet, bei Widerspruch gilt der niedrigere Wert) und die Regeln in REQ-004-A §5.6.
+
 > **Import-Ziel:** Kamerplanter Naehrstoffplan (REQ-004)
 > **Pflanze:** Solanum lycopersicum (Starkzehrer, Indoor-Vorkultur + Outdoor ab Mai)
 > **Produkte:** Plagron Terra Grow, Terra Bloom, Power Roots, Pure Zym, Sugar Royal, PK 13-14
@@ -191,7 +193,7 @@ Tomaten sind Starkzehrer mit hoher EC-Toleranz (bis 2.5 mS/cm in Hydrokultur). *
 | NPK-Verhaeltnis | (3, 1, 3) | `phase_entries.npk_ratio` |
 | Calcium (ppm) | null | `phase_entries.calcium_ppm` |
 | Magnesium (ppm) | null | `phase_entries.magnesium_ppm` |
-| Hinweise | Volle Dosis Terra Grow (5 ml/L). Kraeftiger Stamm- und Blattaufbau. Power Roots weiter fuer Wurzelentwicklung. Pure Zym ab jetzt fuer Substratgesundheit. Sugar Royal fuer verbesserte Chlorophyllbildung und Aminosaeuren. **Abhaertung:** Ab Woche 11 taeglich einige Stunden nach draussen stellen (7--10 Tage). **Auspflanzen:** Nach Eisheiligen (ca. 15. Mai) in Freiland/Gewaechshaus, Stuetzstab setzen, Pflanzloch mit Kompost anreichern. Bei sehr wuechsigen Pflanzen kann auf 6--7 ml/L TG gesteigert werden. | `phase_entries.notes` |
+| Hinweise | Volle Dosis Terra Grow (5 ml/L). Kraeftiger Stamm- und Blattaufbau. Power Roots weiter fuer Wurzelentwicklung. Pure Zym ab jetzt fuer Substratgesundheit. Sugar Royal fuer verbesserte Chlorophyllbildung und Aminosaeuren. **Abhaertung:** Ab Woche 11 taeglich einige Stunden nach draussen stellen (7--10 Tage). **Auspflanzen:** Nach Eisheiligen (ca. 15. Mai) in Freiland/Gewaechshaus, Stuetzstab setzen, Pflanzloch mit Kompost anreichern. Hoechstdosis laut Hersteller: 5 ml/L. | `phase_entries.notes` |
 
 **Delivery Channel: naehrloesung-wachstum**
 
@@ -207,7 +209,7 @@ Tomaten sind Starkzehrer mit hoher EC-Toleranz (bis 2.5 mS/cm in Hydrokultur). *
 
 **EC-Budget:** 0.40 (TG 5.0ml) + 0.01 (PR) + 0.00 (PZ) + 0.02 (SR) + ~0.4 (Wasser) = **~0.83 mS/cm** ✓
 
-**Hinweis Erdkultur:** Die berechnete EC der Giessloessung (~0.8 mS/cm) liegt unter den hydroponischen Zielwerten (1.2--1.8 mS/cm). Das ist korrekt fuer Erdkultur -- das Substrat speichert und puffert Naehrstoffe. Bei wuechsigen Pflanzen Terra Grow auf 6--7 ml/L steigern (EC ~1.0 mS/cm).
+**Hinweis Erdkultur:** Die berechnete EC der Giessloessung (~0.8 mS/cm) liegt unter den hydroponischen Zielwerten (1.2--1.8 mS/cm). Das ist korrekt fuer Erdkultur -- das Substrat speichert und puffert Naehrstoffe. Hoechstdosis laut Hersteller: 5 ml/L.
 
 ### 4.4 FLOWERING -- Bluete (Woche 13--17)
 

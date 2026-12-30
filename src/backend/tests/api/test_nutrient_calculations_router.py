@@ -132,6 +132,13 @@ def _fertilizers() -> dict[str, Fertilizer]:
             npk_ratio=(14.0, 0.0, 0.0),
             application_rate_g_per_m2=80.0,
         ),
+        "capped": Fertilizer(
+            _key="capped",
+            product_name="Capped",
+            fertilizer_type=FertilizerType.CALMAG,
+            ec_contribution_per_ml=0.1,
+            max_dose_ml_per_liter=1.0,
+        ),
     }
 
 
@@ -444,6 +451,15 @@ class TestEnumBoundaryValidation:
     def test_ec_budget_accepts_canonical_values(self, client):
         response = client.post(f"{self.BASE}/ec-budget", json=self._ec_budget_body())
         assert response.status_code == 200, response.json()
+
+    @pytest.mark.parametrize("product", ["calmag", "silicate"])
+    def test_ec_budget_holds_a_pre_deduction_to_the_maximum_of_the_product(self, client, product):
+        body = self._ec_budget_body(**{f"{product}_key": "capped", f"{product}_dose_ml_per_liter": 4.0})
+
+        data = client.post(f"{self.BASE}/ec-budget", json=body).json()
+
+        assert data[f"ec_{product}"] == pytest.approx(0.1)
+        assert any("capped at 1.0 ml/L" in w for w in data["warnings"])
 
     def test_area_dosing_rejects_misspelt_demand_level(self, client):
         """``demand_level`` selects a branch by literal comparison in the engine.

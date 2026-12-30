@@ -1254,7 +1254,7 @@
       "type-arg": 1
     },
     "app/domain/services/watering_log_service.py": {
-      "attr-defined": 2,
+      "attr-defined": 1,
       "no-any-return": 1,
       "type-arg": 7
     },
