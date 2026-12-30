@@ -68,7 +68,7 @@ Den Namen einer Art kannst du frei eingeben. Deshalb sendet kein Abgleich Namen 
 
 ### Automatischen Abgleich abschalten
 
-Setze `ENRICHMENT_SCHEDULED_SYNC_ENABLED=false` für `celery-beat` und `celery-worker` und starte beide neu. Dann ruft kein geplanter Lauf GBIF oder Perenual auf. Vorhandene Daten bleiben erhalten.
+Setze `ENRICHMENT_SCHEDULED_SYNC_ENABLED=false` für `celery-beat` und `celery-worker` und starte beide neu. Bei Docker Compose genügt der Eintrag in der `.env`, bei Helm gehört die Variable in die `env`-Blöcke beider Controller. Dann ruft kein geplanter Lauf GBIF oder Perenual auf. Vorhandene Daten bleiben erhalten.
 
 Diese Aktionen eines Plattform-Admins senden weiterhin Anfragen, unabhängig vom Schalter:
 

@@ -68,7 +68,7 @@ The name of a species is free text. That is why no sync sends names of species t
 
 ### Turning off the automatic sync
 
-Set `ENRICHMENT_SCHEDULED_SYNC_ENABLED=false` for `celery-beat` and `celery-worker` and restart both. No scheduled run then calls GBIF or Perenual. Existing data stays.
+Set `ENRICHMENT_SCHEDULED_SYNC_ENABLED=false` for `celery-beat` and `celery-worker` and restart both. With Docker Compose, the entry in `.env` is enough; with Helm, the variable belongs in the `env` blocks of both controllers. No scheduled run then calls GBIF or Perenual. Existing data stays.
 
 These actions of a platform admin still send requests, whatever the switch says:
 
