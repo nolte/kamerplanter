@@ -288,4 +288,16 @@ describe('WidgetFrame — a widget that is not available (REQ-045 §3.6)', () =>
     await userEvent.setup().click(remove);
     expect(props.onRemove).toHaveBeenCalledTimes(1);
   });
+
+  it('lets a long name wrap inside the smallest tile and keeps only the title clear of the menu', () => {
+    renderWithProviders(
+      <WidgetFrame {...makeProps({ instance: unknown, unavailableReasonKey: 'dashboard.gate.unknownWidget' })} />,
+    );
+
+    const placeholder = screen.getByTestId('widget-unavailable-experimental_x');
+    const title = screen.getByRole('heading', { name: i18n.t('dashboard.unknownWidget') });
+    expect(title).toHaveStyle({ overflowWrap: 'anywhere', paddingRight: '40px' });
+    // The button below needs the whole width: a 2-column tile is about 140 px wide.
+    expect(placeholder).not.toHaveStyle({ paddingRight: '56px' });
+  });
 });

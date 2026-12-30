@@ -102,6 +102,30 @@ beforeEach(() => {
   // don't nag" branch and the coachmark never renders.
 });
 
+describe('DashboardPage — focus after a tile is removed (UI-NFR-002)', () => {
+  it('stays on the edit surface instead of falling back to the page', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<DashboardPage />, { store: storeWithLayout(LAYOUT) });
+    await user.click(await screen.findByTestId('dashboard-edit-toggle'));
+
+    await user.click(await screen.findByTestId('remove-quick_actions'));
+
+    expect(screen.queryByTestId('remove-quick_actions')).not.toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-edit-surface')).toHaveFocus();
+  });
+
+  it('goes to "Save" when the last tile was removed', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<DashboardPage />, { store: storeWithLayout(LAYOUT) });
+    await user.click(await screen.findByTestId('dashboard-edit-toggle'));
+
+    await user.click(await screen.findByTestId('remove-quick_actions'));
+    await user.click(screen.getByTestId('remove-weather_forecast'));
+
+    expect(screen.getByTestId('dashboard-edit-save')).toHaveFocus();
+  });
+});
+
 describe('DashboardPage — empty state', () => {
   it('renders the empty state and offers a restore-default action', async () => {
     renderWithProviders(<DashboardPage />, { store: storeWithLayout(EMPTY_LAYOUT) });

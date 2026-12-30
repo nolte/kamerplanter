@@ -9103,9 +9103,9 @@
       "reset": "Restore default",
       "arrange": "Arrange & size",
       "noActive": "No active widgets. Enable widgets from the catalog below.",
-      "saveConflict": "Your dashboard has been changed elsewhere in the meantime. You now see the saved version – your last change was not applied.",
-      "saveFailed": "Your change could not be saved.",
-      "gardenChanged": "The garden has changed in the meantime. Your last change was not applied."
+      "saveConflict": "Your dashboard has been changed elsewhere in the meantime. You now see the saved version – your last change was not applied. Make it again if you still want it.",
+      "saveFailed": "Your change could not be saved. Please try again.",
+      "gardenChanged": "The garden has changed in the meantime. Your last change was not applied. Check which garden is selected and make the change again if you still want it."
     },
     "events": {
       "none": "Nothing scheduled in the next 7 days.",

@@ -152,6 +152,17 @@ describe('DashboardSettingsTab', () => {
     );
   });
 
+  it('keeps the focus in the arrangement when a row is removed, and wraps the row on a narrow screen', async () => {
+    const user = userEvent.setup();
+    const store = storeShowing(['quick_actions', 'experimental_x']);
+    renderWithProviders(<DashboardSettingsTab />, { store });
+
+    expect(screen.getByTestId('dashboard-active-experimental_x')).toHaveStyle({ flexWrap: 'wrap' });
+    await user.click(screen.getByTestId('dashboard-remove-experimental_x'));
+
+    expect(screen.getByRole('heading', { name: i18n.t('dashboard.settings.arrange') })).toHaveFocus();
+  });
+
   it('does not say "saved" for a change the server refused', async () => {
     server.use(
       http.patch('/api/v1/t/:tenant/dashboards/:key/views/:view', () => HttpResponse.json({}, { status: 500 })),

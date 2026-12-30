@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '@/hooks/useNotification';
 import Box from '@mui/material/Box';
@@ -79,6 +79,7 @@ export default function DashboardSettingsTab() {
   }, [dispatch, catalogLoaded]);
   const [announcement, setAnnouncement] = useState('');
   const [configTarget, setConfigTarget] = useState<DashboardWidgetInstance | null>(null);
+  const arrangeHeadingRef = useRef<HTMLHeadingElement>(null);
   // Another garden's dashboard is shown: an open configuration belongs to a widget of the previous one.
   const [shownViewKey, setShownViewKey] = useState(viewKey);
   if (viewKey !== null && viewKey !== shownViewKey) {
@@ -183,7 +184,9 @@ export default function DashboardSettingsTab() {
               gap: 1,
             }}
           >
-            <Typography variant="subtitle1">{t('dashboard.settings.arrange')}</Typography>
+            <Typography ref={arrangeHeadingRef} tabIndex={-1} variant="subtitle1">
+              {t('dashboard.settings.arrange')}
+            </Typography>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <ToggleButtonGroup
                 size="small"
@@ -225,11 +228,12 @@ export default function DashboardSettingsTab() {
                 return (
                   <Box
                     key={instance.instance_id}
-                    sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5 }}
+                    // The buttons move below the name when both do not fit (360 px).
+                    sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, py: 0.5 }}
                     data-testid={`dashboard-active-${instance.widget_key}`}
                   >
-                    <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                      <Typography variant="body2" noWrap>
+                    <Box sx={{ flex: '1 1 160px', minWidth: 0 }}>
+                      <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
                         {label}
                       </Typography>
                       {unavailableReasonKey && (
@@ -245,12 +249,14 @@ export default function DashboardSettingsTab() {
                           size="small"
                           color="error"
                           aria-label={t('dashboard.edit.removeOf', { widget: label })}
-                          onClick={() =>
+                          onClick={() => {
+                            // The row leaves with its button: keep the focus in this section (UI-NFR-002).
+                            arrangeHeadingRef.current?.focus();
                             void save(
                               removeWidget(layout, instance.instance_id),
                               t('dashboard.edit.removed', { widget: label }),
-                            )
-                          }
+                            );
+                          }}
                           sx={{ minWidth: 48, minHeight: 48 }}
                           data-testid={`dashboard-remove-${instance.widget_key}`}
                         >

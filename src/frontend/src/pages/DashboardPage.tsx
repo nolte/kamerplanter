@@ -128,6 +128,8 @@ export default function DashboardPage() {
   // The state above arrives a render late; the ref stops a second "Save" at once.
   const savingRef = useRef(false);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const editSurfaceRef = useRef<HTMLDivElement>(null);
+  const tileRemovedRef = useRef(false);
   // REQ-045 §3.8 — unsaved changes were dropped because the garden changed.
   const [editEnded, setEditEnded] = useState(false);
   const [shownViewKey, setShownViewKey] = useState(viewKey);
@@ -231,6 +233,14 @@ export default function DashboardPage() {
     }
   }, [saveFailed, saving]);
 
+  // UI-NFR-002 — a removed tile takes the focus with it (its button, or the menu that opened from it): keep a
+  // keyboard user on the edit surface, or on "Save" when nothing is left to arrange.
+  useEffect(() => {
+    if (!tileRemovedRef.current) return;
+    tileRemovedRef.current = false;
+    (editSurfaceRef.current ?? saveButtonRef.current)?.focus();
+  }, [working]);
+
   const mutate = (next: DashboardLayout, announce?: string) => {
     // The copy being written is the one the session ends with: a change made
     // while "Save" is in flight would be dropped with it, unasked.
@@ -280,11 +290,13 @@ export default function DashboardPage() {
           resizeWidget(working ?? layout, breakpoint, instance.instance_id, -1, -1),
           t('dashboard.edit.shrank', { widget: label }),
         ),
-      onRemove: () =>
+      onRemove: () => {
+        tileRemovedRef.current = !savingRef.current;
         mutate(
           removeWidget(working ?? layout, instance.instance_id),
           t('dashboard.edit.removed', { widget: label }),
-        ),
+        );
+      },
       onConfigure: () => {
         // Not while "Save" is in flight: the dialog would outlive the session,
         // and its own save would then write at once instead of staging.
@@ -586,7 +598,14 @@ export default function DashboardPage() {
             <Skeleton variant="rounded" height={400} data-testid="dashboard-layout-loading" />
           ) : gridEditable ? (
             // Inert while "Save" is in flight (#3371): no drag, no tile menu.
-            <Box inert={saving} data-testid="dashboard-edit-surface">
+            <Box
+              ref={editSurfaceRef}
+              tabIndex={-1}
+              role="group"
+              aria-label={t('pages.dashboard.title')}
+              inert={saving}
+              data-testid="dashboard-edit-surface"
+            >
               <Suspense fallback={<Skeleton variant="rounded" height={400} />}>
                 <DashboardEditGrid
                   layout={effectiveLayout}

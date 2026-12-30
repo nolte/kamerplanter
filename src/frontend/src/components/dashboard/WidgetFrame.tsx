@@ -321,11 +321,21 @@ export default function WidgetFrame({
       {editMode && unavailableReasonKey !== null ? (
         <Paper
           variant="outlined"
-          // Room for the kebab on the right; the grid takes the tile's height from here.
-          sx={{ p: 2, pr: `${WIDGET_KEBAB_SIZE + 2 * WIDGET_KEBAB_INSET}px`, borderStyle: 'dashed', minHeight: 120 }}
+          // The grid takes the tile's height from here.
+          sx={{ p: 2, borderStyle: 'dashed', minHeight: 120 }}
           data-testid={`widget-unavailable-${instance.widget_key}`}
         >
-          <Typography variant="subtitle2" component="h2">
+          {/* Only the title sits beside the kebab; the reason and the button below need the whole width of a
+              2-column tile. The height keeps them below the kebab. */}
+          <Typography
+            variant="subtitle2"
+            component="h2"
+            sx={{
+              pr: `${WIDGET_KEBAB_SIZE + 2 * WIDGET_KEBAB_INSET - 16}px`,
+              minHeight: `${WIDGET_KEBAB_SIZE + WIDGET_KEBAB_INSET - 16}px`,
+              overflowWrap: 'anywhere',
+            }}
+          >
             {label}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1, overflowWrap: 'anywhere' }}>
