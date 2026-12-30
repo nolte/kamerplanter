@@ -2109,16 +2109,23 @@ POST /api/v1/t/mein-garten/actuators/act_42/override
 }
 ```
 
-**Notabschaltung — Fehlertoleranz je Aktor:** `POST /emergency-stop` behandelt jeden betroffenen Aktor isoliert. Scheitert das Schalten eines einzelnen Aktors (z. B. Home Assistant nicht erreichbar), bricht der Aufruf nicht ab — die Antwort listet erfolgreich geschaltete (`stopped`, `forced_on`) und fehlgeschlagene (`failed`) Aktor-Keys getrennt auf:
+**Notabschaltung — Fehlertoleranz je Aktor:** `POST /emergency-stop` behandelt jeden betroffenen Aktor isoliert. Scheitert das Schalten eines einzelnen Aktors, bricht der Aufruf nicht ab. Die Antwort enthält Aktor-Keys:
+
+- `stopped`, `forced_on`: Der Befehl wurde an Home Assistant übergeben.
+- `failed`: Das Gerät wurde nicht erreicht und muss von Hand geschaltet werden — Home Assistant nicht erreichbar, MQTT-Aktor (noch nicht implementiert), manueller Aktor, abgelehnter Wert oder interner Fehler. Der gespeicherte Zustand bleibt.
+- `task_created`: Teilmenge von `failed`, für die eine Aufgabe zur manuellen Bedienung angelegt wurde.
 
 ```json
 {
   "scenario": "fire_alarm",
   "stopped": ["act_1", "act_3"],
   "forced_on": [],
-  "failed": ["act_2"]
+  "failed": ["act_2"],
+  "task_created": ["act_2"]
 }
 ```
+
+**Befehl an einen MQTT-Aktor:** `POST /actuators/{key}/command` antwortet mit `201` und `"success": false`, solange es keine MQTT-Anbindung gibt; `event_source` ist `fallback_task`, wenn eine Aufgabe angelegt wurde.
 
 ### Siehe auch
 

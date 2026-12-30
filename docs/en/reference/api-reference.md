@@ -2109,16 +2109,23 @@ POST /api/v1/t/my-garden/actuators/act_42/override
 }
 ```
 
-**Emergency stop — per-actuator fault tolerance:** `POST /emergency-stop` handles every affected actuator in isolation. If switching a single actuator fails (e.g. Home Assistant unreachable), the call is not aborted — the response lists successfully switched (`stopped`, `forced_on`) and failed (`failed`) actuator keys separately:
+**Emergency stop — per-actuator fault tolerance:** `POST /emergency-stop` handles every affected actuator in isolation. If switching a single actuator fails, the call is not aborted. The response contains actuator keys:
+
+- `stopped`, `forced_on`: the command was handed over to Home Assistant.
+- `failed`: the device was not reached and must be switched by hand — Home Assistant unreachable, MQTT actuator (not yet implemented), manual actuator, refused value, or internal error. The stored state stays.
+- `task_created`: the subset of `failed` for which a manual task was created.
 
 ```json
 {
   "scenario": "fire_alarm",
   "stopped": ["act_1", "act_3"],
   "forced_on": [],
-  "failed": ["act_2"]
+  "failed": ["act_2"],
+  "task_created": ["act_2"]
 }
 ```
+
+**Command to an MQTT actuator:** `POST /actuators/{key}/command` answers `201` with `"success": false` as long as there is no MQTT connection; `event_source` is `fallback_task` if a task was created.
 
 ### See Also
 
