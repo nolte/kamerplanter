@@ -583,7 +583,7 @@ jobs:
         #    `root_path` is configured.
         # 4. Drop `POST /tenants/{tenant_slug}/leave`. It takes no body, so one
         #    request removes the fixture user from the tenant being scanned and
-        #    every later answer is a 403 (run 52628708251). Accepted loss: this
+        #    every later answer there is a 403 (run 52628708251). Accepted loss: this
         #    route is not scanned. A missing path is an error, not a no-op.
         run: |
           jq '
@@ -603,7 +603,7 @@ jobs:
             | .openapi = "3.0.3"
             | .servers = [{"url": "http://127.0.0.1:8000"}]
             | "/api/v1/tenants/{tenant_slug}/leave" as $leave
-            | if .paths[$leave].post then del(.paths[$leave])
+            | if .paths[$leave].post then del(.paths[$leave].post)
               else error("\($leave) is not in the OpenAPI document; update the exclusion") end
           ' openapi-raw.json > openapi.json
           echo "Converted to: $(jq -r '.openapi' openapi.json), servers: $(jq -c '.servers' openapi.json)"

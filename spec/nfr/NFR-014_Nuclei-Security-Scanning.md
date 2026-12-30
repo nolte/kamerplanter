@@ -725,7 +725,7 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
 - **Ausgelassene Route:** `POST /api/v1/tenants/{tenant_slug}/leave` wird vor
   dem Scan aus dem Dokument entfernt. Die Route braucht weder Rolle noch Body;
   eine einzige Anfrage nimmt dem Fixture-Nutzer die Mitgliedschaft, und jede
-  spätere Antwort ist 403. Ob Nuclei sie sendet, schwankt von Lauf zu Lauf.
+  spätere Antwort auf Routen dieses Tenants ist 403. Ob Nuclei sie sendet, schwankt von Lauf zu Lauf.
   Preis: Der Scan prüft diese Route nicht. Fehlt sie im Dokument, bricht die
   Konvertierung ab, statt eine umbenannte Route durchzulassen.
 - `test_nuclei_openapi_scan_reaches_fixtures.py` hält die Verdrahtung: jeder
@@ -763,17 +763,12 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   vorbehalten. Lesen und Schreiben der Fachdaten bleibt dem Scanner offen.
   **Bewusst in Kauf genommen:** Verwaltungs-, Lösch- und Lead-Routen prüft der
   Scan nur noch als Abweisung (403), nicht ihre Handler-Logik.
-  Verbleibendes Risiko: `POST /api/v1/tenants/{tenant_slug}/leave` steht jedem
-  Mitglied ohne Management-Scope offen, also auch dem Grower, und würde die
-  Mitgliedschaft beenden. Dass sie bisher unberührt blieb, ist **beobachtet,
-  nicht gesichert**: In den vier authentifizierten Läufen bisher (49154676008,
-  49158461390, 49163006923, 49171961340) schickte Nuclei an diese Route keine
-  POST-Anfrage, nur GET (405). Sie hat keinen Body und keinen
-  Query-Parameter, an dem die DAST-Templates ansetzen. Das hängt am Pin der
-  Templates. Ein Template, das Header variiert, ließe den Pfad unverändert,
-  und `-H` gibt jeder solchen Anfrage das gültige Token mit. Ein neuer Pin
-  kann die Route also treffen. Fällt die Probe mit „Mitgliedschaft weg“ aus,
-  ist diese Route der erste Verdacht. Die Diagnose trennt das von einer
+  `POST /api/v1/tenants/{tenant_slug}/leave` steht jedem Mitglied ohne
+  Management-Scope offen, also auch dem Grower. Bis zum 2026-12-29 galt das als
+  verbleibendes Risiko, weil Nuclei dort nur GET (405) geschickt hatte; im Lauf
+  52628708251 trat es ein. Seither fehlt die Route im gescannten Dokument (siehe
+  „Ausgelassene Route“). Fällt die Probe dennoch mit „Mitgliedschaft weg“ aus,
+  hat der Scanner eine andere Route gefunden, die sie beendet. Die Diagnose trennt das von einer
   Umbenennung über die Rolle: Eine Organisation, in der der Scanner `lead`
   ist, hat der Fuzzer mit seinem Token gegründet (`string-2`, `string-3` …);
   sie wird als solche genannt und gilt nicht als umbenannter Fixture-Tenant.

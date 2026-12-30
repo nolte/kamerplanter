@@ -289,10 +289,10 @@ JOBS = sorted({(s.workflow, s.job) for s in OPENAPI_SCANS})
 @pytest.mark.parametrize("job", JOBS, ids=lambda j: f"{j[0]}:{j[1]}")
 def test_the_scanner_cannot_leave_its_own_tenant(job: tuple[str, str]) -> None:
     other = "/api/v1/t/{tenant_slug}/sites"
-    result = _convert(job, {"openapi": "3.1.0", "paths": {LEAVE_PATH: {"post": {}}, other: {"get": {}}}})
+    result = _convert(job, {"openapi": "3.1.0", "paths": {LEAVE_PATH: {"post": {}, "get": {}}, other: {"get": {}}}})
 
     assert result.returncode == 0, result.stderr
-    assert set(json.loads(result.stdout)["paths"]) == {other}
+    assert json.loads(result.stdout)["paths"] == {LEAVE_PATH: {"get": {}}, other: {"get": {}}}
 
 
 @pytest.mark.parametrize("job", JOBS, ids=lambda j: f"{j[0]}:{j[1]}")
