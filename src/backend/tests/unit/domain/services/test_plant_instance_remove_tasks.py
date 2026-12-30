@@ -45,7 +45,7 @@ class TestRemovePlantTaskCleanup:
         # ``remove_plant`` loads through ``get_or_raise``; the double has to
         # answer there too, or the tenant read off the plant is a MagicMock.
         self.plant_repo.get_or_raise.return_value = self.plant
-        self.plant_repo.update.return_value = self.plant
+        self.plant_repo.write_fields.return_value = self.plant
 
     def _service(self, task_repo=None) -> PlantInstanceService:
         return PlantInstanceService(
@@ -129,7 +129,7 @@ class TestRemovePlantRunTaskCleanup:
         self.plant.termination_type = None
         self.plant_repo.get_by_key.return_value = self.plant
         self.plant_repo.get_or_raise.return_value = self.plant
-        self.plant_repo.update.return_value = self.plant
+        self.plant_repo.write_fields.return_value = self.plant
         # Isolate the run-scoped path: the plant-scoped cascade finds nothing.
         self.task_repo.get_tasks_for_plant.return_value = []
 
@@ -226,7 +226,7 @@ class TestATenantlessPlantSaysSoInsteadOfSkippingSilently:
         self.plant.tenant_key = ""  # a legacy, un-backfilled instance
         self.plant_repo.get_by_key.return_value = self.plant
         self.plant_repo.get_or_raise.return_value = self.plant
-        self.plant_repo.update.return_value = self.plant
+        self.plant_repo.write_fields.return_value = self.plant
 
     def _service(self) -> PlantInstanceService:
         return PlantInstanceService(
@@ -271,7 +271,7 @@ class TestATenantlessPlantSaysSoInsteadOfSkippingSilently:
         with pytest.raises(NotFoundError):
             self._service().remove_plant("plant-1", tenant_key="tenant-a")
 
-        self.plant_repo.update.assert_not_called()
+        self.plant_repo.write_fields.assert_not_called()
         self.task_repo.get_tasks_for_plant.assert_not_called()
 
 
@@ -299,7 +299,7 @@ class TestRemovePlantFreesItsSlot:
         self.plant_repo = MagicMock()
         self.plant_repo.get_or_raise.side_effect = lambda key: self.store[key]
         self.plant_repo.get_by_key.side_effect = self.store.get
-        self.plant_repo.update.side_effect = self._update
+        self.plant_repo.write_fields.side_effect = self._update
         self.plant_repo.get_active_by_slot.side_effect = lambda slot_key, *, tenant_key: [
             p
             for p in self.store.values()
@@ -308,7 +308,7 @@ class TestRemovePlantFreesItsSlot:
         self.site_repo = MagicMock()
         self.site_repo.get_slot_by_key.return_value = Slot(_key="zone-1", slot_id="BED_Z1", location_key="bed")
 
-    def _update(self, key, plant):
+    def _update(self, key, plant, fields):
         self.store[key] = plant.model_copy()
         return self.store[key]
 

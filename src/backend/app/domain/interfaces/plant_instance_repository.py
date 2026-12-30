@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Collection
 from typing import Any
 
 from app.common.types import PlantID, SlotKey
@@ -55,7 +56,18 @@ class IPlantInstanceRepository(ABC):
         ...
 
     @abstractmethod
-    def update(self, key: PlantID, plant: PlantInstance) -> PlantInstance: ...
+    def write_fields(self, key: PlantID, plant: PlantInstance, fields: Collection[str]) -> PlantInstance:
+        """Store the named fields of ``plant`` and nothing else; what it is as stored.
+
+        A caller that read the plant earlier cannot take back what another request wrote since then. The phase fields
+        are refused (``ValueError``): they belong to :meth:`write_phase`.
+        """
+        ...
+
+    @abstractmethod
+    def write_phase(self, key: PlantID, plant: PlantInstance) -> PlantInstance:
+        """Store the phase of ``plant``, its start and the count of reversions: the write of a phase change."""
+        ...
 
     @abstractmethod
     def increment_chill_days(self, key: PlantID) -> int | None:

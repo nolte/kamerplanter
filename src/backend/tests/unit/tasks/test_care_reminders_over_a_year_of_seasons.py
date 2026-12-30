@@ -379,7 +379,7 @@ def test_undoing_the_end_of_the_rest_restores_the_cycle_number() -> None:
     rest, growth = garden.histories.get_phase_history(PLANT)[-2:]
     growth.undone_at = growth.exited_at = datetime(2027, 2, 10, 1, tzinfo=UTC)
     rest.exited_at = None
-    garden.plants.update(PLANT, before)
+    garden.plants.write_phase(PLANT, before)
     assert garden.cycles() == [1, 1]
 
     # An undone end of the rest neither counts nor keeps spring from moving the plant.

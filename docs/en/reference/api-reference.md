@@ -1136,11 +1136,14 @@ For `run.undo_data_recorded`, `details[0].records` names what was recorded since
 
 If somebody changes the run or one of its plants at the same time, `transition`, `detach` and editing or deleting a history entry answer `409` as well. Read the current state and repeat the request. `create-plants`, `adopt-plants` and `batch-remove` answer `409` when the status of the run no longer allows them. <!-- REQ-013 §4.3c / Issue #3440 -->
 
+`create-plants` stores all plants and the start of the run together. If it fails, nothing is stored, the run stays `planned`, and you can repeat the request. If two people send it at the same time, the plants are created once; the second request ends with `409`. <!-- REQ-013 §4.3c / Issue #3444 -->
+
+`adopt-plants` also accepts plants that were detached from a run that is still active. A plant that returns to the run it was detached from no longer counts as detached there and does not raise `actual_quantity` again.
+
 These requests handle one plant after another. With a `409`, part of the work may already be stored:
 
 | Request | What may already be stored | Before you repeat it |
 |---------|----------------------------|----------------------|
-| `POST …/planting-runs/{key}/create-plants` | New plants, even if the run is still `planned` | Check with `GET …/planting-runs/{key}/plants` which plants exist. Repeating does not add the missing ones: it creates all of them again or ends with `409` once more. |
 | `PATCH …/planting-runs/{key}/batch-update-phase-dates` | The new dates of the first plants | Nothing, you can repeat the same request. |
 | `POST …/harvest/runs/{run_key}/complete` | The completed harvest of the first plants | Nothing, completed plants are skipped. |
 

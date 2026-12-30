@@ -150,7 +150,7 @@ class FakePlantRepo:
         wanted = [(field, value), *((name, expected) for name, _, expected in extra_filters)]
         return [p for p in self._plants.values() if all(getattr(p, name) == expected for name, expected in wanted)]
 
-    def update(self, key: str, plant: PlantInstance) -> PlantInstance:
+    def write_phase(self, key: str, plant: PlantInstance) -> PlantInstance:
         self._plants[key] = plant
         return plant
 

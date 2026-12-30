@@ -4,8 +4,7 @@
 request body and never resolved it. Everything downstream then read that location
 **unscoped**, because a `Location` carries no usable `tenant_key` (#1397):
 
-* `create_plants` asks `get_existing_ids_at_location` and `_get_available_slots`
-  for the foreign location's plants and slots;
+* `create_plants` asks for the foreign location's plants and slots;
 * it writes each batch instance with `self._plant_repo.create`, bypassing
   `PlantInstanceService.create_plant` and therefore the reference resolution
   #1349 added;

@@ -223,13 +223,14 @@ class SlotThinningService:
         # stores none (#2862).
         plants: list[PlantInstance] = []
         if not stand:
-            existing = self._runs.get_existing_ids_at_location(location_key)
             sized = PlantingRunEntry(
                 species_key=entry.species_key,
                 cultivar_key=entry.cultivar_key,
                 quantity=count,
                 id_prefix=entry.id_prefix,
             )
+            prefix = self._engine.id_prefix(location_key, sized)
+            taken = self._runs.get_taken_instance_ids([prefix], tenant_key=tenant_key)
             plants = [
                 PlantInstance(
                     tenant_key=tenant_key,
@@ -243,7 +244,7 @@ class SlotThinningService:
                     current_phase_key=phase_key or None,
                     current_phase_started_at=phase_started_at,
                 )
-                for spec in self._engine.generate_plant_ids(location_key, [sized], existing)
+                for spec in self._engine.generate_plant_ids(location_key, [sized], taken)
             ]
         drafts = [
             QuickPlantedPlant(plant=plant, slot_index=0, history=_history_of(phase_key, phase_name, phase_started_at))
