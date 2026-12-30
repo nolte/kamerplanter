@@ -122,3 +122,112 @@ def test_an_invalid_body_is_422(client: TestClient, repo: FakeUserDashboardRepos
 
     assert _patch(client, mine, body).status_code == 422
     assert repo.writes == 0
+
+
+# ── Managing dashboards and views (v2.2, F-23) ──
+
+_NEW = {"name": "Balcony", "views": [{"name": "All", "layout": _widget("tasks_today")}, {"layout": None}]}
+
+
+@pytest.mark.parametrize("role", ["viewer", "grower", "lead"])
+def test_every_member_manages_their_own(client: TestClient, role: str) -> None:
+    client.headers["X-Test-Role"] = role
+    (first,) = client.get(_BASE).json()
+
+    created = client.post(_BASE, json=_NEW)
+    assert created.status_code == 201, created.text
+    key = created.json()["key"]
+    a, b = (view["view_id"] for view in created.json()["views"])
+    url = f"{_BASE}/{key}"
+
+    changed = client.patch(
+        url,
+        json={
+            "name": " Terrace ",
+            "is_default": True,
+            "views": [{"view_id": b, "name": "B"}, {"view_id": a, "name": None}],
+        },
+    )
+    assert changed.status_code == 200, changed.text
+    assert (changed.json()["name"], changed.json()["is_default"]) == ("Terrace", True)
+    assert [(v["view_id"], v["name"]) for v in changed.json()["views"]] == [(b, "B"), (a, None)]
+    assert client.patch(url, json={"is_default": True}).json()["name"] == "Terrace"
+
+    ordered = client.put(f"{_BASE}/order", json={"keys": [key, first["key"]]})
+    assert [d["key"] for d in ordered.json()] == [key, first["key"]]
+
+    copied_view = client.post(f"{url}/views", json={"name": "Copy", "copy_of": a})
+    assert copied_view.status_code == 201, copied_view.text
+    assert copied_view.json()["views"][2]["layout"]["widgets"][0]["widget_key"] == "tasks_today"
+    assert client.post(f"{url}/views", json={"layout": None}).status_code == 201
+    assert len(client.delete(f"{url}/views/{a}").json()["views"]) == 3
+    assert client.post(_BASE, json={"copy_of": key}).status_code == 201
+    assert len(client.post(f"{url}/reset").json()["views"]) == 1
+    assert client.delete(url).status_code == 204
+    assert client.get(url).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("POST", "", _NEW),
+        ("PUT", "/order", {"keys": ["x"]}),
+        ("PATCH", "/x", {"name": "X"}),
+        ("DELETE", "/x", None),
+        ("POST", "/x/reset", None),
+        ("POST", "/x/views", {"layout": None}),
+        ("DELETE", "/x/views/y", None),
+    ],
+)
+def test_an_api_key_cannot_manage(client: TestClient, repo: FakeUserDashboardRepository, method, path, body) -> None:
+    headers = {"Authorization": "Bearer kp_" + "k" * 32}
+
+    assert client.request(method, _BASE + path, json=body, headers=headers).status_code == 403
+    assert repo.writes == 0
+
+
+def test_a_dashboard_from_the_browser_replaces_the_untouched_one(client: TestClient) -> None:
+    moved = client.post(_BASE, json={**_NEW, "replace_untouched": True}).json()
+
+    assert [d["key"] for d in client.get(_BASE).json()] == [moved["key"]]
+    assert moved["is_default"] is True
+
+
+def test_the_limits_have_codes_of_their_own(client: TestClient) -> None:
+    (first,) = client.get(_BASE).json()
+    url = f"{_BASE}/{first['key']}"
+
+    def _code(response) -> tuple[int, str]:
+        return response.status_code, response.json()["error_code"]
+
+    assert _code(client.delete(url)) == (422, "LAST_DASHBOARD")
+    assert _code(client.delete(f"{url}/views/{first['views'][0]['view_id']}")) == (422, "LAST_DASHBOARD_VIEW")
+    assert _code(client.put(f"{_BASE}/order", json={"keys": ["x"]})) == (409, "DASHBOARD_STRUCTURE_CONFLICT")
+    for _ in range(9):
+        assert client.post(f"{url}/views", json={"layout": None}).status_code == 201
+        assert client.post(_BASE, json=_NEW).status_code == 201
+    assert _code(client.post(f"{url}/views", json={"layout": None})) == (422, "DASHBOARD_VIEW_LIMIT_REACHED")
+    assert _code(client.post(_BASE, json=_NEW)) == (422, "DASHBOARD_LIMIT_REACHED")
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("POST", "", {"name": "X"}),
+        ("POST", "", {**_NEW, "copy_of": "x"}),
+        ("POST", "", {"views": []}),
+        ("POST", "", {"views": [{"layout": None}] * 11}),
+        ("POST", "", {"views": [{"name": "no layout"}]}),
+        ("POST", "", {"views": [{"layout": _widget("harvest_forecast", timeframe_days=0)}]}),
+        ("POST", "", {**_NEW, "name": "  "}),
+        ("POST", "", {**_NEW, "name": "x" * 61}),
+        ("PATCH", "/x", {"is_default": False}),
+        ("PATCH", "/x", {"views": []}),
+        ("PUT", "/order", {"keys": []}),
+        ("POST", "/x/views", {"name": "neither"}),
+        ("POST", "/x/views", {"layout": None, "copy_of": "y"}),
+    ],
+)
+def test_an_invalid_management_body_is_422(client: TestClient, repo: FakeUserDashboardRepository, method, path, body):
+    assert client.request(method, _BASE + path, json=body).status_code == 422
+    assert repo.writes == 0

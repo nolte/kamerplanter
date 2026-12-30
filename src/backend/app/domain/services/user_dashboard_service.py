@@ -4,19 +4,31 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
+from uuid import uuid4
 
 import structlog
 
 from app.common.exceptions import (
+    DashboardLimitReachedError,
     DashboardRevisionConflictError,
+    DashboardStructureConflictError,
+    DashboardViewLimitReachedError,
     DuplicateError,
+    LastDashboardError,
+    LastDashboardViewError,
     NotFoundError,
     ValidationError,
     WriteConflictError,
 )
 from app.common.log_privacy import log_subject, log_tenant
 from app.domain.interfaces.user_dashboard_repository import IUserDashboardRepository
-from app.domain.models.user_dashboard import DashboardView, UserDashboard
+from app.domain.models.user_dashboard import (
+    MAX_DASHBOARDS_PER_TENANT,
+    MAX_VIEWS_PER_DASHBOARD,
+    DashboardView,
+    UserDashboard,
+)
 from app.domain.models.user_preference import DashboardLayout
 from app.domain.services.dashboard_widget_catalog import widget_config_errors
 from app.domain.services.user_preference_service import UserPreferenceService
@@ -71,6 +83,200 @@ class UserDashboardService:
         logger.info("dashboard_view_saved", tenant=log_tenant(tenant_key), subject=log_subject(user_key))
         return _readable(saved)
 
+    # ── Managing dashboards and views (v2.2) ──────────────────────────────────────────────────────────────────────
+
+    def create_dashboard(
+        self,
+        *,
+        name: str | None,
+        views: list[DashboardView],
+        user_key: str,
+        tenant_key: str,
+        replace_untouched: bool = False,
+    ) -> UserDashboard:
+        """Append a dashboard with ``views``; their names and layouts count, their ids are assigned here.
+
+        ``replace_untouched``: it takes the place of the only dashboard if that was never changed (§3.7).
+        """
+        for view in views:
+            if view.layout is not None:
+                _check_layout(view.layout)
+        return self._append(
+            lambda _: views,
+            name=name,
+            user_key=user_key,
+            tenant_key=tenant_key,
+            replace_untouched=replace_untouched,
+        )
+
+    def duplicate_dashboard(self, key: str, *, name: str | None, user_key: str, tenant_key: str) -> UserDashboard:
+        return self._append(
+            lambda dashboards: _find(dashboards, key).views, name=name, user_key=user_key, tenant_key=tenant_key
+        )
+
+    def update_dashboard(
+        self,
+        key: str,
+        *,
+        user_key: str,
+        tenant_key: str,
+        rename: tuple[str | None] | None = None,
+        make_default: bool = False,
+        views: list[tuple[str, str | None]] | None = None,
+    ) -> UserDashboard:
+        """Rename (``rename`` holds the new name), make it the default, or set ``(view_id, name)`` of all its views.
+
+        ``views`` names every view of the dashboard; its order becomes theirs.
+        """
+
+        def change(dashboards: list[UserDashboard]) -> list[UserDashboard]:
+            dashboard = _find(dashboards, key)
+            if rename is not None:
+                (dashboard.name,) = rename
+            if make_default:
+                for other in dashboards:
+                    other.is_default = other.key == key
+            if views is not None:
+                stored = {view.view_id: view for view in dashboard.views}
+                if sorted(view_id for view_id, _ in views) != sorted(stored):
+                    raise DashboardStructureConflictError("views")
+                for view_id, name in views:
+                    stored[view_id].name = name
+                dashboard.views = [stored[view_id] for view_id, _ in views]
+            return dashboards
+
+        return _find(self._change(change, user_key=user_key, tenant_key=tenant_key), key)
+
+    def order_dashboards(self, keys: list[str], *, user_key: str, tenant_key: str) -> list[UserDashboard]:
+        def change(dashboards: list[UserDashboard]) -> list[UserDashboard]:
+            stored = {dashboard.key: dashboard for dashboard in dashboards}
+            if len(keys) != len(stored) or set(keys) != set(stored):
+                raise DashboardStructureConflictError("keys")
+            return [stored[key] for key in keys]
+
+        return self._change(change, user_key=user_key, tenant_key=tenant_key)
+
+    def delete_dashboard(self, key: str, *, user_key: str, tenant_key: str) -> None:
+        def change(dashboards: list[UserDashboard]) -> list[UserDashboard]:
+            gone = _find(dashboards, key)
+            remaining = [dashboard for dashboard in dashboards if dashboard is not gone]
+            if not remaining:
+                raise LastDashboardError
+            if not any(dashboard.is_default for dashboard in remaining):
+                remaining[0].is_default = True
+            return remaining
+
+        self._change(change, user_key=user_key, tenant_key=tenant_key)
+
+    def reset_dashboard(self, key: str, *, user_key: str, tenant_key: str) -> UserDashboard:
+        """Reset the first view and delete the others. The first one keeps its id, so its address stays valid."""
+
+        def change(dashboards: list[UserDashboard]) -> list[UserDashboard]:
+            dashboard = _find(dashboards, key)
+            first = dashboard.views[0]
+            dashboard.views = [first.model_copy(update={"layout": None, "revision": first.revision + 1})]
+            return dashboards
+
+        return _find(self._change(change, user_key=user_key, tenant_key=tenant_key), key)
+
+    def create_view(
+        self, key: str, *, name: str | None, layout: DashboardLayout | None, user_key: str, tenant_key: str
+    ) -> UserDashboard:
+        """Append a view to the dashboard."""
+        if layout is not None:
+            _check_layout(layout)
+        return self._append_view(key, lambda _: layout, name=name, user_key=user_key, tenant_key=tenant_key)
+
+    def duplicate_view(
+        self, key: str, view_id: str, *, name: str | None, user_key: str, tenant_key: str
+    ) -> UserDashboard:
+        return self._append_view(
+            key,
+            lambda dashboard: _find_view(dashboard, view_id).layout,
+            name=name,
+            user_key=user_key,
+            tenant_key=tenant_key,
+        )
+
+    def delete_view(self, key: str, view_id: str, *, user_key: str, tenant_key: str) -> UserDashboard:
+        def change(dashboards: list[UserDashboard]) -> list[UserDashboard]:
+            dashboard = _find(dashboards, key)
+            gone = _find_view(dashboard, view_id)
+            if len(dashboard.views) == 1:
+                raise LastDashboardViewError
+            dashboard.views = [view for view in dashboard.views if view is not gone]
+            return dashboards
+
+        return _find(self._change(change, user_key=user_key, tenant_key=tenant_key), key)
+
+    def _append(
+        self,
+        views_of: Callable[[list[UserDashboard]], list[DashboardView]],
+        *,
+        name: str | None,
+        user_key: str,
+        tenant_key: str,
+        replace_untouched: bool = False,
+    ) -> UserDashboard:
+        key = uuid4().hex
+
+        def change(dashboards: list[UserDashboard]) -> list[UserDashboard]:
+            views = [_new_view(view.name, view.layout) for view in views_of(dashboards)]
+            if len(dashboards) >= MAX_DASHBOARDS_PER_TENANT:
+                raise DashboardLimitReachedError
+            if len(views) > MAX_VIEWS_PER_DASHBOARD:
+                raise DashboardViewLimitReachedError
+            new = UserDashboard(key=key, tenant_key=tenant_key, user_key=user_key, name=name, views=views)
+            if replace_untouched and len(dashboards) == 1 and _is_untouched(dashboards[0]):
+                new.is_default = True
+                return [new]
+            return [*dashboards, new]
+
+        return _find(self._change(change, user_key=user_key, tenant_key=tenant_key), key)
+
+    def _append_view(
+        self,
+        key: str,
+        layout_of: Callable[[UserDashboard], DashboardLayout | None],
+        *,
+        name: str | None,
+        user_key: str,
+        tenant_key: str,
+    ) -> UserDashboard:
+        def change(dashboards: list[UserDashboard]) -> list[UserDashboard]:
+            dashboard = _find(dashboards, key)
+            layout = layout_of(dashboard)
+            if len(dashboard.views) >= MAX_VIEWS_PER_DASHBOARD:
+                raise DashboardViewLimitReachedError
+            dashboard.views.append(_new_view(name, layout))
+            return dashboards
+
+        return _find(self._change(change, user_key=user_key, tenant_key=tenant_key), key)
+
+    def _change(
+        self,
+        change: Callable[[list[UserDashboard]], list[UserDashboard]],
+        *,
+        user_key: str,
+        tenant_key: str,
+    ) -> list[UserDashboard]:
+        """Apply ``change`` to all dashboards of the user and number them in the order it returns.
+
+        Without a stored dashboard it works on the derived first one, which is stored along with the result: once any
+        dashboard is stored nothing is derived any more, and the layout the user had would be gone (§2.2).
+        """
+        first = self._derive_first(user_key, tenant_key=tenant_key)
+
+        def numbered(stored: list[UserDashboard]) -> list[UserDashboard]:
+            dashboards = change(stored or [first])
+            for order, dashboard in enumerate(dashboards):
+                dashboard.order = order
+            return dashboards
+
+        saved = self._repo.change_dashboards(user_key, numbered, tenant_key=tenant_key)
+        logger.info("dashboards_changed", tenant=log_tenant(tenant_key), subject=log_subject(user_key))
+        return [_readable(dashboard) for dashboard in saved]
+
     def _insert_first(
         self,
         key: str,
@@ -114,6 +320,32 @@ class UserDashboardService:
                 )
             ],
         )
+
+
+def _find(dashboards: list[UserDashboard], key: str) -> UserDashboard:
+    dashboard = next((dashboard for dashboard in dashboards if dashboard.key == key), None)
+    if dashboard is None:
+        raise NotFoundError("UserDashboard", key)
+    return dashboard
+
+
+def _find_view(dashboard: UserDashboard, view_id: str) -> DashboardView:
+    view = dashboard.view(view_id)
+    if view is None:
+        raise NotFoundError("DashboardView", view_id)
+    return view
+
+
+def _is_untouched(dashboard: UserDashboard) -> bool:
+    first = dashboard.views[0]
+    named = dashboard.name is not None or first.name is not None
+    return len(dashboard.views) == 1 and first.revision == 0 and first.layout is None and not named
+
+
+def _new_view(name: str | None, layout: DashboardLayout | None) -> DashboardView:
+    """A view with an id of its own. Revision 1: it is stored, not derived (§2.1)."""
+    copy = layout.model_copy(deep=True) if layout is not None else None
+    return DashboardView(view_id=f"v-{uuid4().hex[:12]}", name=name, revision=1, layout=copy)
 
 
 def _readable(dashboard: UserDashboard) -> UserDashboard:

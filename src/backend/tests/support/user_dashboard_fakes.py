@@ -7,6 +7,8 @@ tier's (``tests/integration/test_user_dashboard_repository.py``).
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from app.common.exceptions import DuplicateError
 from app.domain.interfaces.user_dashboard_repository import IUserDashboardRepository
 from app.domain.models.user_dashboard import UserDashboard
@@ -20,7 +22,7 @@ class FakeUserDashboardRepository(IUserDashboardRepository):
 
     def list_for_user(self, user_key: str, *, tenant_key: str) -> list[UserDashboard]:
         owned = [d for d in self.rows.values() if d.user_key == user_key and d.tenant_key == tenant_key]
-        return sorted((d.model_copy(deep=True) for d in owned), key=lambda d: d.order)
+        return sorted((d.model_copy(deep=True) for d in owned), key=lambda d: (d.order, d.key))
 
     def _owned(self, key: str, user_key: str, *, tenant_key: str) -> UserDashboard | None:
         return next((d for d in self.list_for_user(user_key, tenant_key=tenant_key) if d.key == key), None)
@@ -52,6 +54,16 @@ class FakeUserDashboardRepository(IUserDashboardRepository):
         view.revision += 1
         self.rows[key] = stored
         return stored.model_copy(deep=True)
+
+    def change_dashboards(
+        self, user_key: str, change: Callable[[list[UserDashboard]], list[UserDashboard]], *, tenant_key: str
+    ) -> list[UserDashboard]:
+        wanted = change(self.list_for_user(user_key, tenant_key=tenant_key))
+        self.writes += 1
+        for dashboard in self.list_for_user(user_key, tenant_key=tenant_key):
+            del self.rows[dashboard.key or ""]
+        self.rows |= {dashboard.key or "": dashboard.model_copy(deep=True) for dashboard in wanted}
+        return self.list_for_user(user_key, tenant_key=tenant_key)
 
     def delete_by_user(self, user_key: str, *, tenant_key: str) -> int:
         owned = [k for k, d in self.rows.items() if d.user_key == user_key and d.tenant_key == tenant_key]
