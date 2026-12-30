@@ -27,6 +27,12 @@ no header from the document's ``BearerAuth`` scheme). Every probe hit
 5. One step after the last OpenAPI scan and before any upload replaces the token
    in every file those scans write (``assert-nuclei-openapi-reach.py redact``):
    nuclei copies the ``-H`` header into the raw request of each match.
+6. The document the scans read does not carry ``POST …/{tenant_slug}/leave``. A
+   grower may leave its tenant without a body or a role check, so one well-formed
+   request ends the scan's reach: run 52628708251 lost the membership 17 seconds
+   in and counted 17 tenant 2xx instead of 1300. Whether nuclei sends that request
+   varies from run to run (the run before sent none), so the test runs the
+   workflow's own jq program instead of waiting for it.
 
 Commands are compared with their continuation lines joined, so a flag counts only
 on the command it belongs to, and an exit code counts only if it is kept.
@@ -39,7 +45,9 @@ a measurement on a runner, recorded in NFR-014 §4.3.
 
 from __future__ import annotations
 
+import json
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -55,6 +63,7 @@ SEED_SCRIPT = "scripts/security/seed-nuclei-openapi-fixtures.py"
 REACH_SCRIPT = "scripts/security/assert-nuclei-openapi-reach.py"
 HEADER_ENV = "NUCLEI_AUTH_HEADER_FILE"
 SEED_HEADER_ENV = "KP_FIXTURES_AUTH_HEADER_OUT"
+LEAVE_PATH = "/api/v1/tenants/{tenant_slug}/leave"
 RUNNER_TEMP = re.compile(r"^\$\{\{\s*runner\.temp\s*\}\}/\S+$")
 
 
@@ -255,3 +264,41 @@ def test_the_token_outlives_the_last_scan(job: tuple[str, str]) -> None:
         f"{_token_minutes()} (ACCESS_TOKEN_EXPIRE_MINUTES in {SCAN_STACK_OVERRIDE.name}) — raise the lifetime "
         "with the step limits"
     )
+
+
+def _convert(job: tuple[str, str], document: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+    """Run the jq program with which *job* writes ``openapi.json`` on *document*."""
+    writers = [
+        s for s in STEPS if (s.workflow, s.job) == job and re.search(r"(?m)openapi-raw\.json > openapi\.json$", s.run)
+    ]
+    assert len(writers) == 1, f"{job}: expected one step writing openapi.json, found {[s.name for s in writers]}"
+    program = re.search(r"jq '\n(.*?)\n\s*' openapi-raw\.json > openapi\.json", writers[0].run, re.S)
+    assert program is not None, f"{job}: no jq program found in {writers[0].name!r}"
+    return subprocess.run(  # noqa: S603
+        ["jq", program.group(1)],  # noqa: S607
+        input=json.dumps(document),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+JOBS = sorted({(s.workflow, s.job) for s in OPENAPI_SCANS})
+
+
+@pytest.mark.parametrize("job", JOBS, ids=lambda j: f"{j[0]}:{j[1]}")
+def test_the_scanner_cannot_leave_its_own_tenant(job: tuple[str, str]) -> None:
+    other = "/api/v1/t/{tenant_slug}/sites"
+    result = _convert(job, {"openapi": "3.1.0", "paths": {LEAVE_PATH: {"post": {}}, other: {"get": {}}}})
+
+    assert result.returncode == 0, result.stderr
+    assert set(json.loads(result.stdout)["paths"]) == {other}
+
+
+@pytest.mark.parametrize("job", JOBS, ids=lambda j: f"{j[0]}:{j[1]}")
+def test_a_moved_leave_route_stops_the_conversion(job: tuple[str, str]) -> None:
+    """An exclusion that matches nothing would hand the renamed route back to the scanner."""
+    result = _convert(job, {"openapi": "3.1.0", "paths": {"/api/v1/tenants/{tenant_slug}/quit": {"post": {}}}})
+
+    assert result.returncode != 0
+    assert LEAVE_PATH in result.stderr
