@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import DashboardPage from '@/pages/DashboardPage';
 import type { DashboardLayout } from '@/api/types';
+import { lastDashboardView } from '@/lib/lastDashboardView';
 import { fetchDashboards } from '@/store/slices/dashboardsSlice';
 import { switchTenant } from '@/store/slices/tenantSlice';
 import { createTestStore, dashboardsState, dashboardWithViews, renderWithProviders } from '@/test/helpers';
@@ -141,6 +142,17 @@ describe('changing the view', () => {
     expect(screen.queryByTestId('dashboard-edit-save')).not.toBeInTheDocument();
     expect(screen.queryByTestId('dashboard-edit-ended')).not.toBeInTheDocument();
   });
+});
+
+it('remembers per garden which view was opened last, for the settings', async () => {
+  const user = userEvent.setup();
+  renderAt('/dashboard');
+  expect(lastDashboardView('a')).toEqual({ dashboardKey: 'dash-balcony', viewId: 'b1' });
+
+  await user.click(screen.getByRole('tab', { name: 'Kräuter' }));
+
+  expect(lastDashboardView('a')).toEqual({ dashboardKey: 'dash-balcony', viewId: 'b2' });
+  expect(lastDashboardView('b')).toBeUndefined();
 });
 
 describe('an address that leads nowhere', () => {

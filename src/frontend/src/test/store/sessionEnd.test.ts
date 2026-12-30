@@ -15,6 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ACTIVE_TENANT_KEY = 'kp_active_tenant_slug';
+const LAST_VIEW_KEY = 'kp-dashboard-last-view';
 
 vi.mock('@/api/endpoints/auth', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/endpoints/auth')>();
@@ -112,6 +113,7 @@ function fillAsAccountA(w: World) {
   store.dispatch({ type: w.prefs.fetchPreferences.fulfilled.type, payload: { experience_level: 'expert' } });
   store.dispatch(w.ui.setBreadcrumbs([{ label: 'Tomate von A' }]));
   localStorage.setItem(ACTIVE_TENANT_KEY, 'garten-von-a');
+  localStorage.setItem(LAST_VIEW_KEY, '{"garten-von-a":{"dashboardKey":"d1","viewId":"v1"}}');
 }
 
 function withoutAuth(state: Record<string, unknown>) {
@@ -151,6 +153,7 @@ describe('the end of a session (#2117)', () => {
     else w.store.dispatch(w.auth.clearAuth());
 
     expect(localStorage.getItem(ACTIVE_TENANT_KEY)).toBeNull();
+    expect(localStorage.getItem(LAST_VIEW_KEY)).toBeNull();
     expect(w.client.getActiveTenantSlug()).toBeNull();
   });
 

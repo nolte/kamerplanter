@@ -9130,14 +9130,20 @@
     },
     "settings": {
       "title": "Dashboard widgets",
-      "subtitle": "Choose which widgets appear on your start page, arrange them and adjust their size.",
+      "subtitle": "Choose which widgets this view shows, arrange them and adjust their size.",
       "reset": "Restore default",
       "arrange": "Arrange & size",
-      "noActive": "No active widgets. Enable widgets from the catalog below.",
+      "noActive": "No active widgets. Add widgets from the catalog below.",
       "saveConflict": "Your dashboard has been changed elsewhere in the meantime. You now see the saved version – your last change was not applied. Make it again if you still want it.",
       "saveFailed": "Your change could not be saved. Please try again.",
       "gardenChanged": "The garden has changed in the meantime. Your last change was not applied. Check which garden is selected and make the change again if you still want it.",
-      "viewGone": "This view was deleted elsewhere in the meantime. Your last change was not applied."
+      "viewGone": "This view was deleted elsewhere in the meantime. Your last change was not applied.",
+      "onTheDashboard": "You edit dashboards, views and widgets directly on the dashboard.",
+      "editDashboards": "Edit dashboards",
+      "editing": "You are editing the view “{{view}}” of the dashboard “{{dashboard}}”.",
+      "isOnDashboard": "On the dashboard",
+      "added": "{{widget}} added",
+      "wasReset": "Reset to the default"
     },
     "events": {
       "none": "Nothing scheduled in the next 7 days.",

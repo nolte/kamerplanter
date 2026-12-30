@@ -117,13 +117,6 @@ export function removeWidget(layout: DashboardLayout, instanceId: string): Dashb
   return { ...layout, widgets, placements };
 }
 
-/** Toggle a widget by key: remove all its instances if present, else add one. */
-export function toggleWidget(layout: DashboardLayout, widgetKey: WidgetKey): DashboardLayout {
-  const instance = layout.widgets.find((w) => w.widget_key === widgetKey);
-  if (instance) return removeWidget(layout, instance.instance_id);
-  return addWidget(layout, widgetKey);
-}
-
 /**
  * Keyboard/button reorder (UI-NFR-002 alternative to drag). Operates on the
  * given breakpoint's reading order, swaps the target with its neighbour, and

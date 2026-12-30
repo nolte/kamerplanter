@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useNotification } from '@/hooks/useNotification';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Accordion from '@mui/material/Accordion';
@@ -8,7 +10,6 @@ import AccordionSummary from '@mui/material/AccordionSummary';
 import AccordionDetails from '@mui/material/AccordionDetails';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
-import Switch from '@mui/material/Switch';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
@@ -17,6 +18,8 @@ import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { useTheme } from '@mui/material/styles';
 import { visuallyHidden } from '@mui/utils';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
@@ -26,24 +29,26 @@ import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import SettingsIcon from '@mui/icons-material/Settings';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import DashboardCustomizeIcon from '@mui/icons-material/DashboardCustomize';
 import LockIcon from '@mui/icons-material/Lock';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ErrorDisplay from '@/components/common/ErrorDisplay';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import WidgetConfigDialog from '@/components/dashboard/WidgetConfigDialog';
-import { useAppDispatch } from '@/store/hooks';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { shownDashboardView } from '@/store/slices/dashboardsSlice';
 import { fetchWidgetCatalog } from '@/store/slices/dashboardSlice';
 import { useDashboardLayout } from '@/hooks/useDashboardLayout';
-import { useSmartHomeEnabled } from '@/hooks/useSmartHomeEnabled';
+import { useWidgetCatalogGroups } from '@/hooks/useWidgetCatalogGroups';
+import { useWidgetLabel } from '@/hooks/useWidgetLabel';
 import {
-  dashboardWidgetCatalog,
-  WIDGET_CATEGORIES,
   placementsForBreakpoint,
   widgetDefinition,
-  widgetLabelKey,
   type WidgetKey,
 } from '@/config/dashboardWidgetCatalog';
 import {
-  toggleWidget,
+  addWidget,
+  MAX_WIDGETS,
   moveWidget,
   removeWidget,
   resizeWidget,
@@ -52,26 +57,76 @@ import {
   sortByReadingOrder,
 } from '@/lib/dashboardLayoutOps';
 import { dashboardSaveErrorKey } from '@/lib/dashboardErrors';
+import { DEFAULT_DASHBOARD_PATH, dashboardName, viewName, type DashboardAddress } from '@/lib/dashboardAddress';
+import { lastDashboardView } from '@/lib/lastDashboardView';
 import type { DashboardLayout, DashboardWidgetInstance } from '@/api/types';
 
 type Breakpoint = 'lg' | 'md' | 'sm';
 
+const statusId = (widgetKey: WidgetKey) => `dashboard-widget-status-${widgetKey}`;
+
 /**
- * REQ-045 §3.8 — the primary, fully keyboard-accessible personalization surface
- * (Settings → Dashboard, deep-link /settings/display#dashboard). Add/remove widgets,
- * per-widget config, accessible reorder/resize (UI-NFR-002), per-breakpoint
- * editing, and reset-to-default.
+ * REQ-045 §3.8 — the section "Dashboard" of the settings (/settings/display#dashboard). From 600px the dashboard itself
+ * is where everything is edited, and this only leads there; below, where it has no edit mode, this is.
  */
 export default function DashboardSettingsTab() {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
+  // A phone turned on its side while a widget is being configured must not drop what was entered.
+  const [configuring, setConfiguring] = useState(false);
+  if (isPhone || configuring) return <DashboardViewSettings onConfiguring={setConfiguring} />;
+
+  return (
+    <Box data-testid="dashboard-settings-link">
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        {t('dashboard.settings.onTheDashboard')}
+      </Typography>
+      <Button
+        component={RouterLink}
+        to={DEFAULT_DASHBOARD_PATH}
+        variant="outlined"
+        startIcon={<DashboardCustomizeIcon />}
+        sx={{ minHeight: 48 }}
+      >
+        {t('dashboard.settings.editDashboards')}
+      </Button>
+    </Box>
+  );
+}
+
+/** The view to edit: the one the settings were opened from, else the one opened last, as long as it exists. */
+function useEditedView(): DashboardAddress {
+  const state = useLocation().state as { dashboardView?: DashboardAddress } | null;
+  const items = useAppSelector((s) => s.dashboards?.items);
+  const garden = useAppSelector((s) => s.tenants.activeTenant?.slug);
+  const last = useMemo(() => lastDashboardView(garden), [garden]);
+  return (
+    [state?.dashboardView, last].find((address) => address && items && shownDashboardView(items, address)) ?? {}
+  );
+}
+
+/**
+ * The fully keyboard-accessible editor of one view, for phones: add a widget, remove, configure, order and size each
+ * (UI-NFR-002), per breakpoint, and reset to the default.
+ */
+function DashboardViewSettings({ onConfiguring }: { onConfiguring: (configuring: boolean) => void }) {
+  const { t } = useTranslation();
   const notification = useNotification();
   const dispatch = useAppDispatch();
-  const { viewKey, status, reload, layout, catalogByKey, catalogLoaded, widgetUnavailableReason, save: saveLayout } =
-    useDashboardLayout();
-  const { isSmartHomeEnabled } = useSmartHomeEnabled();
+  const {
+    viewKey,
+    shown,
+    status,
+    reload,
+    layout,
+    catalogLoaded,
+    widgetUnavailableReason,
+    save: saveLayout,
+  } = useDashboardLayout(useEditedView());
   const [breakpoint, setBreakpoint] = useState<Breakpoint>('lg');
 
-  // The settings tab is reachable directly via /settings/display#dashboard without
+  // The section is reachable directly via /settings/display#dashboard without
   // visiting /dashboard first — load the server-authoritative widget catalog so
   // gated widgets show as locked (not silently toggleable).
   useEffect(() => {
@@ -79,12 +134,16 @@ export default function DashboardSettingsTab() {
   }, [dispatch, catalogLoaded]);
   const [announcement, setAnnouncement] = useState('');
   const [configTarget, setConfigTarget] = useState<DashboardWidgetInstance | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const configuring = configTarget !== null;
+  useEffect(() => onConfiguring(configuring), [configuring, onConfiguring]);
   const arrangeHeadingRef = useRef<HTMLHeadingElement>(null);
   // Another garden's dashboard is shown: an open configuration belongs to a widget of the previous one.
   const [shownViewKey, setShownViewKey] = useState(viewKey);
   if (viewKey !== null && viewKey !== shownViewKey) {
     setShownViewKey(viewKey);
     setConfigTarget(null);
+    setConfirmReset(false);
   }
 
   const activeKeys = useMemo(
@@ -112,8 +171,18 @@ export default function DashboardSettingsTab() {
     notification.success(t('common.saved'));
   };
 
-  const handleToggle = (widgetKey: WidgetKey) => {
-    void save(toggleWidget(layout, widgetKey));
+  // UI-NFR-002 — "Add" gives way to "On the dashboard"; the focus stays in the row.
+  const added = useRef<WidgetKey | null>(null);
+  useEffect(() => {
+    if (added.current === null || !activeKeys.has(added.current)) return;
+    document.getElementById(statusId(added.current))?.focus();
+    added.current = null;
+  }, [activeKeys]);
+  const isFull = layout.widgets.length >= MAX_WIDGETS;
+  const handleAdd = (widgetKey: WidgetKey, label: string) => {
+    if (isFull) return;
+    added.current = widgetKey;
+    void save(addWidget(layout, widgetKey), t('dashboard.settings.added', { widget: label }));
   };
 
   const handleConfigSave = (config: Record<string, unknown>) => {
@@ -121,23 +190,11 @@ export default function DashboardSettingsTab() {
     void save(setWidgetConfig(layout, configTarget.instance_id, config));
   };
 
-  const grouped = useMemo(
-    () =>
-      WIDGET_CATEGORIES.map((category) => ({
-        category,
-        widgets: Object.values(dashboardWidgetCatalog).filter(
-          (w) =>
-            w.category === category &&
-            // Issue #587: hide sensor/monitoring widgets from the picker entirely
-            // while smart home is off (AC: "weder gerendert noch im Picker").
-            (!w.requiresSmartHome || isSmartHomeEnabled),
-        ),
-      })).filter((group) => group.widgets.length > 0),
-    [isSmartHomeEnabled],
-  );
+  const labelOf = useWidgetLabel(layout.widgets);
+  const grouped = useWidgetCatalogGroups();
 
   if (status === 'failed') return <ErrorDisplay error="dashboard.loadFailed" onRetry={reload} />;
-  if (status !== 'ready') return <LoadingSkeleton variant="card" />;
+  if (status !== 'ready' || !shown) return <LoadingSkeleton variant="card" />;
 
   return (
     <Box data-testid="dashboard-settings-tab">
@@ -154,13 +211,19 @@ export default function DashboardSettingsTab() {
         <Typography variant="h6">{t('dashboard.settings.title')}</Typography>
         <Button
           startIcon={<RestartAltIcon />}
-          onClick={() => void save(null)}
+          onClick={() => setConfirmReset(true)}
           sx={{ minHeight: 48 }}
           data-testid="dashboard-reset"
         >
           {t('dashboard.settings.reset')}
         </Button>
       </Box>
+      <Typography sx={{ mb: 1, overflowWrap: 'anywhere' }} data-testid="dashboard-settings-view">
+        {t('dashboard.settings.editing', {
+          dashboard: dashboardName(t, shown.dashboard),
+          view: viewName(t, shown.dashboard, shown.view),
+        })}
+      </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {t('dashboard.settings.subtitle')}
       </Typography>
@@ -221,7 +284,7 @@ export default function DashboardSettingsTab() {
               {orderedActive.map((instance, idx) => {
                 const def = widgetDefinition(instance.widget_key);
                 const unavailableReasonKey = widgetUnavailableReason(instance.widget_key);
-                const label = t(widgetLabelKey(instance.widget_key));
+                const label = labelOf(instance);
                 return (
                   <Box
                     key={instance.instance_id}
@@ -239,28 +302,25 @@ export default function DashboardSettingsTab() {
                         </Typography>
                       )}
                     </Box>
-                    {/* The way to clean up below 600 px, where there is no edit mode (REQ-045 §3.6). */}
-                    {unavailableReasonKey && (
-                      <Tooltip title={t('dashboard.edit.remove')}>
-                        <IconButton
-                          size="small"
-                          color="error"
-                          aria-label={t('dashboard.edit.removeOf', { widget: label })}
-                          onClick={() => {
-                            // The row leaves with its button: keep the focus in this section (UI-NFR-002).
-                            arrangeHeadingRef.current?.focus();
-                            void save(
-                              removeWidget(layout, instance.instance_id),
-                              t('dashboard.edit.removed', { widget: label }),
-                            );
-                          }}
-                          sx={{ minWidth: 48, minHeight: 48 }}
-                          data-testid={`dashboard-remove-${instance.widget_key}`}
-                        >
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    )}
+                    <Tooltip title={t('dashboard.edit.remove')}>
+                      <IconButton
+                        size="small"
+                        color="error"
+                        aria-label={t('dashboard.edit.removeOf', { widget: label })}
+                        onClick={() => {
+                          // The row leaves with its button: keep the focus in this section (UI-NFR-002).
+                          arrangeHeadingRef.current?.focus();
+                          void save(
+                            removeWidget(layout, instance.instance_id),
+                            t('dashboard.edit.removed', { widget: label }),
+                          );
+                        }}
+                        sx={{ minWidth: 48, minHeight: 48 }}
+                        data-testid={`dashboard-remove-${instance.widget_key}`}
+                      >
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
                     <Tooltip title={t('dashboard.edit.moveUp')}>
                       <span>
                         <IconButton
@@ -354,7 +414,12 @@ export default function DashboardSettingsTab() {
         </CardContent>
       </Card>
 
-      {/* ── Widget catalog: add / remove ── */}
+      {/* ── Widget catalog: one of each kind; more of the same are added on the dashboard ── */}
+      {isFull && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          {t('dashboard.catalog.full', { max: MAX_WIDGETS })}
+        </Alert>
+      )}
       {grouped.map(({ category, widgets }) => {
         const categoryHeadingId = `dashboard-category-heading-${category}`;
         return (
@@ -368,9 +433,8 @@ export default function DashboardSettingsTab() {
             <AccordionDetails role="group" aria-labelledby={categoryHeadingId}>
               <Stack divider={<Divider flexItem />}>
                 {widgets.map((def) => {
-                  const entry = catalogByKey.get(def.key);
-                  const gated = entry ? !entry.available : false;
-                  const checked = activeKeys.has(def.key);
+                  const reasonKey = widgetUnavailableReason(def.key);
+                  const label = t(def.labelKey);
                   return (
                     <Box
                       key={def.key}
@@ -380,18 +444,18 @@ export default function DashboardSettingsTab() {
                         gap: 1.5,
                         py: 1,
                         minHeight: 48,
-                        opacity: gated ? 0.6 : 1,
+                        opacity: reasonKey ? 0.7 : 1,
                       }}
                       data-testid={`dashboard-widget-row-${def.key}`}
                     >
                       <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                          <Typography variant="body1">{t(def.labelKey)}</Typography>
-                          {gated && (
+                          <Typography variant="body1">{label}</Typography>
+                          {reasonKey && (
                             <Chip
                               size="small"
                               icon={<LockIcon />}
-                              label={t(entry?.unavailable_reason ?? 'dashboard.gate.moduleHidden')}
+                              label={t(reasonKey)}
                               color="default"
                             />
                           )}
@@ -400,13 +464,30 @@ export default function DashboardSettingsTab() {
                           {t(def.descriptionKey)}
                         </Typography>
                       </Box>
-                      <Switch
-                        checked={checked}
-                        disabled={gated}
-                        onChange={() => handleToggle(def.key)}
-                        slotProps={{ input: { 'aria-label': t(def.labelKey) } }}
-                        data-testid={`dashboard-switch-${def.key}`}
-                      />
+                      {activeKeys.has(def.key) ? (
+                        <Typography
+                          id={statusId(def.key)}
+                          tabIndex={-1}
+                          variant="body2"
+                          color="text.secondary"
+                          sx={{ flexShrink: 0, maxWidth: 110, textAlign: 'right' }}
+                        >
+                          {t('dashboard.settings.isOnDashboard')}
+                        </Typography>
+                      ) : (
+                        <Button
+                          variant="outlined"
+                          startIcon={<AddIcon />}
+                          disabled={reasonKey !== null}
+                          aria-disabled={isFull || undefined}
+                          onClick={() => handleAdd(def.key, label)}
+                          aria-label={t('dashboard.catalog.addOf', { widget: label })}
+                          sx={{ flexShrink: 0, minHeight: 48, ...(isFull && { opacity: 0.5 }) }}
+                          data-testid={`dashboard-add-${def.key}`}
+                        >
+                          {t('common.add')}
+                        </Button>
+                      )}
                     </Box>
                   );
                 })}
@@ -420,11 +501,24 @@ export default function DashboardSettingsTab() {
         <WidgetConfigDialog
           open
           widgetKey={configTarget.widget_key}
+          label={labelOf(configTarget)}
           config={configTarget.config ?? {}}
           onClose={() => setConfigTarget(null)}
           onSave={handleConfigSave}
         />
       )}
+      <ConfirmDialog
+        open={confirmReset}
+        destructive
+        title={t('dashboard.views.resetTitle.view')}
+        message={t('dashboard.views.confirm.reset', { name: viewName(t, shown.dashboard, shown.view) })}
+        confirmLabel={t('dashboard.views.reset')}
+        onConfirm={() => {
+          setConfirmReset(false);
+          void save(null, t('dashboard.settings.wasReset'));
+        }}
+        onCancel={() => setConfirmReset(false)}
+      />
     </Box>
   );
 }

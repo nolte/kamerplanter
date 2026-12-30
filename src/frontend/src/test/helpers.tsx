@@ -2,7 +2,7 @@ import { Children, isValidElement, type ElementType, type ReactElement, type Rea
 import { render } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
-import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider, type InitialEntry, type RouteObject } from 'react-router-dom';
 import { SnackbarProvider } from 'notistack';
 import type { DashboardLayout, UserDashboard } from '@/api/types';
 import { ThemeContextProvider } from '@/theme';
@@ -347,7 +347,7 @@ export function renderWithProviders(
     store = defaultRenderStore(),
     route = '/',
     path = '*',
-  }: { store?: TestStore; route?: string; /** The route's pattern, for a page that reads its parameters. */ path?: string } = {},
+  }: { store?: TestStore; route?: InitialEntry; /** The route's pattern, for a page that reads its parameters. */ path?: string } = {},
 ) {
   const router = createMemoryRouter(
     [{ path, element: ui }, ...(path === '*' ? [] : [{ path: '*', element: <div data-testid="other-page" /> }])],

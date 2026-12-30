@@ -60,6 +60,7 @@ import {
   dismissPersonalizationHint,
 } from '@/lib/dashboardLayoutStorage';
 import { DEFAULT_DASHBOARD_PATH, dashboardTitle } from '@/lib/dashboardAddress';
+import { rememberDashboardView } from '@/lib/lastDashboardView';
 import type { DashboardLayout, DashboardWidgetInstance, WidgetPlacement } from '@/api/types';
 import { settingsSectionPath } from '@/config/settingsGroups';
 
@@ -182,6 +183,13 @@ export default function DashboardPage() {
   const [lastShown, setLastShown] = useState(shown);
   if (shown !== null && shown !== lastShown) setLastShown(shown);
   const navigated = shown ?? (leaving === place ? lastShown : null);
+
+  // REQ-045 §3.8 — what the settings section edits on a phone when it is opened directly.
+  const shownDashboard = shown?.dashboard.key;
+  const shownView = shown?.view.view_id;
+  useEffect(() => {
+    if (shownDashboard && shownView) rememberDashboardView(garden, { dashboardKey: shownDashboard, viewId: shownView });
+  }, [garden, shownDashboard, shownView]);
 
   const title = navigated ? dashboardTitle(t, navigated.dashboard, navigated.view) : t('pages.dashboard.title');
   useEffect(() => {

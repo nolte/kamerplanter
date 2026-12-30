@@ -9130,14 +9130,20 @@
     },
     "settings": {
       "title": "Dashboard-Widgets",
-      "subtitle": "Wähle aus, welche Widgets auf deiner Startseite erscheinen, ordne sie an und passe ihre Größe an.",
+      "subtitle": "Wähle aus, welche Widgets diese Ansicht zeigt, ordne sie an und passe ihre Größe an.",
       "reset": "Auf Standard zurücksetzen",
       "arrange": "Anordnen & Größe",
-      "noActive": "Keine aktiven Widgets. Aktiviere unten Widgets aus dem Katalog.",
+      "noActive": "Keine aktiven Widgets. Füge unten Widgets aus dem Katalog hinzu.",
       "saveConflict": "Dein Dashboard wurde inzwischen woanders geändert. Du siehst jetzt den gespeicherten Stand – deine letzte Änderung wurde nicht übernommen. Nimm sie bei Bedarf noch einmal vor.",
       "saveFailed": "Deine Änderung konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
       "gardenChanged": "Der Garten hat inzwischen gewechselt. Deine letzte Änderung wurde nicht übernommen. Prüfe, welcher Garten ausgewählt ist, und nimm sie bei Bedarf noch einmal vor.",
-      "viewGone": "Diese Ansicht wurde inzwischen woanders gelöscht. Deine letzte Änderung wurde nicht übernommen."
+      "viewGone": "Diese Ansicht wurde inzwischen woanders gelöscht. Deine letzte Änderung wurde nicht übernommen.",
+      "onTheDashboard": "Dashboards, Ansichten und Widgets bearbeitest du direkt auf dem Dashboard.",
+      "editDashboards": "Dashboards bearbeiten",
+      "editing": "Du bearbeitest die Ansicht „{{view}}“ im Dashboard „{{dashboard}}“.",
+      "isOnDashboard": "Auf dem Dashboard",
+      "added": "{{widget}} hinzugefügt",
+      "wasReset": "Auf den Standard zurückgesetzt"
     },
     "events": {
       "none": "In den nächsten 7 Tagen steht nichts an.",
