@@ -34,7 +34,7 @@ Every Kamerplanter installation consists of a **core** (always required) and **o
 | **Reranker Service** | Cross-encoder re-ranking for higher RAG precision (ADR-007) | 1.5–4 GB RAM | `RERANKER_URL` **on the Knowledge Service** (empty = disabled) |
 | **TimescaleDB** | Time-series sensor data, automatic downsampling | 256–512 MB RAM | `TIMESCALEDB_ENABLED` |
 | **Home Assistant** | Sensor and actuator integration (temperature, humidity, lights) | External | `HA_URL` + `HA_ACCESS_TOKEN` |
-| **External enrichment** | Auto-enrich plant data from GBIF and Perenual | — | `PERENUAL_API_KEY` |
+| **External enrichment** | Auto-enrich the shipped species with data from GBIF and Perenual | — | `ENRICHMENT_SCHEDULED_SYNC_ENABLED` (default: on), `PERENUAL_API_KEY` |
 
 !!! info "AI assistant — operator switch and provider choice are separate"
     `AI_FEATURES_ENABLED` is a pure **backend switch** (stage 1 of the three-stage unlock mechanism, see [For Technical Users / Self-Hosters](../user-guide/ai-assistant.md#fuer-technische-nutzer-self-hoster)): `false` makes all `/ai/*` endpoints answer with HTTP 404. It does **not** decide which language model is used — that is `LLM_PROVIDER` (`ollama`, `anthropic`, `openai_compatible`) **on the standalone Knowledge Service** (`src/knowledge-service/`), not on the backend. There is no `AI_DEFAULT_PROVIDER`, no `AI_OLLAMA_URL`/`AI_OLLAMA_MODEL`, and no `AI_FALLBACK_PROVIDER` on the backend — these variables, documented here previously, do not exist in the code. Details: [AI Provider Setup](../user-guide/ai-providers.md), [Environment Variables — AI Assistant](../reference/environment-variables.md#ki-assistent).
@@ -457,7 +457,8 @@ The profiles above are recommendations. You can enable or disable any component 
 | Sensor time-series? | `TIMESCALEDB_ENABLED` | `true` / `false` |
 | Re-ranking (higher precision)? (Knowledge Service) | `RERANKER_URL` | HTTP URL of the reranker service (empty = disabled) |
 | Home Assistant? | `HA_URL` + `HA_ACCESS_TOKEN` | URL + token (empty = disabled) |
-| Plant data enrichment? | `PERENUAL_API_KEY` | API key (empty = GBIF only) |
+| Plant data enrichment? | `ENRICHMENT_SCHEDULED_SYNC_ENABLED` | `true` (default) / `false` (no automatic sync) |
+| Perenual as a second source? | `PERENUAL_API_KEY` | API key (empty = GBIF only) |
 
 !!! warning "`VECTORDB_ENABLED` is not a backend switch"
     `VECTORDB_ENABLED` appears in `.env.example` as a **pure Docker Compose profile flag** (`docker-compose --profile vectordb up`) — it is not an environment variable read by the Kamerplanter backend and controls nothing there. The backend enables the AI/RAG chain exclusively via `KNOWLEDGE_SERVICE_ENABLED` (AI assistant) and `INFERENCE_SERVICE_ENABLED` (plant/pest photo recognition, see [Setting Up Plant Identification](inference-service.md)).

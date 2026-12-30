@@ -231,6 +231,9 @@ Tenant gehen dann nicht raus: Die Einladung wird angelegt, die Antwort meldet
 | `PERENUAL_API_KEY` | — | Nein | API-Schlüssel für Perenual-Pflanzendatenbank |
 | `TREFLE_API_KEY` | — | Nein | API-Schlüssel für Tréflé-Pflanzendatenbank |
 | `ENRICHMENT_HTTP_TIMEOUT` | `30` | Nein | HTTP-Timeout für externe API-Anfragen (Sekunden) |
+| `ENRICHMENT_SCHEDULED_SYNC_ENABLED` | `true` | Nein | Automatischer Abgleich der mitgelieferten Arten mit GBIF und, falls ein Schlüssel gesetzt ist, Perenual: täglich für Arten ohne Daten, wöchentlich für alle. `false` schaltet ihn ab; kein geplanter Lauf ruft dann eine dieser Quellen auf. Einen Abgleich, den ein Plattform-Admin startet, sperrt der Schalter nicht. Setze die Variable für `celery-beat` **und** `celery-worker`. |
+
+Der Abgleich sendet nur die wissenschaftlichen Namen der mitgelieferten Arten, nie Namen von Arten, die Nutzer angelegt haben — siehe [Was gesendet wird](../guides/data-enrichment.md#datenschutz).
 
 GBIF wird ohne API-Key verwendet (öffentliche API). Perenual und Tréflé erfordern kostenlose Registrierung.
 
@@ -586,6 +589,8 @@ GBIF-Einstellungen können über den Unterstrich-Doppelpunkt-Delimiter verschach
 | `GBIF__BASE_URL` | `https://api.gbif.org/v1` | GBIF-API-Basis-URL |
 | `GBIF__RATE_LIMIT_PER_MINUTE` | `60` | Anfragen pro Minute an GBIF |
 | `GBIF__HTTP_TIMEOUT` | `30` | Timeout für GBIF-Anfragen (Sekunden) |
+
+Diese Werte schalten GBIF nicht ab. Den automatischen Abgleich schaltest du mit [`ENRICHMENT_SCHEDULED_SYNC_ENABLED`](#externe-datenanreicherung-req-011) ab.
 
 ---
 

@@ -228,6 +228,9 @@ inviter the link to pass on (issue #2162). The link points at `FRONTEND_URL`.
 | `PERENUAL_API_KEY` | — | No | API key for Perenual plant database |
 | `TREFLE_API_KEY` | — | No | API key for Tréflé plant database |
 | `ENRICHMENT_HTTP_TIMEOUT` | `30` | No | HTTP timeout for external API requests (seconds) |
+| `ENRICHMENT_SCHEDULED_SYNC_ENABLED` | `true` | No | Automatic sync of the shipped species with GBIF and, if a key is set, Perenual: daily for species without data, weekly for all of them. `false` turns it off; no scheduled run then calls any of these sources. The switch does not block a sync a platform admin starts. Set the variable for `celery-beat` **and** `celery-worker`. |
+
+The sync sends only the scientific names of the shipped species, never names of species that users created — see [What is sent](../guides/data-enrichment.md#privacy).
 
 GBIF is used without an API key (public API). Perenual and Tréflé require free registration.
 
@@ -583,6 +586,8 @@ GBIF settings can be passed using the double-underscore delimiter for nesting:
 | `GBIF__BASE_URL` | `https://api.gbif.org/v1` | GBIF API base URL |
 | `GBIF__RATE_LIMIT_PER_MINUTE` | `60` | Requests per minute to GBIF |
 | `GBIF__HTTP_TIMEOUT` | `30` | Timeout for GBIF requests (seconds) |
+
+These values do not turn GBIF off. To turn off the automatic sync, use [`ENRICHMENT_SCHEDULED_SYNC_ENABLED`](#external-data-enrichment-req-011).
 
 ---
 
