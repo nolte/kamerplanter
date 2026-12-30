@@ -63,6 +63,8 @@ interface ConfirmDialogProps {
    * confirm button is locked and says why — also when the dialog was opened before the connection dropped.
    */
   requiresConnectivity?: boolean;
+  /** After the closing transition, when the page is no longer aria-hidden and focus was given back. */
+  onExited?: () => void;
 }
 
 export default function ConfirmDialog({
@@ -75,6 +77,7 @@ export default function ConfirmDialog({
   destructive = false,
   loading = false,
   requiresConnectivity = false,
+  onExited,
 }: ConfirmDialogProps) {
   const online = useOnlineStatus();
   const lockedOffline = requiresConnectivity && !online;
@@ -134,6 +137,7 @@ export default function ConfirmDialog({
       onClose={loading ? undefined : onCancel}
       maxWidth="sm"
       fullWidth
+      slotProps={{ transition: { onExited } }}
       role="alertdialog"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}

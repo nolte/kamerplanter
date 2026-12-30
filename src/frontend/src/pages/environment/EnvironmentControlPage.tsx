@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -85,6 +85,14 @@ export default function EnvironmentControlPage() {
   // The last emergency stop that did not reach every device. Stays on the page until the user closes it:
   // a toast disappears after seconds, and these devices still have to be switched by hand.
   const [incompleteStop, setIncompleteStop] = useState<EmergencyStopResult | null>(null);
+  // The result appears while the confirm dialog still hides the page from assistive technology, so its
+  // `role="alert"` is not announced. It gets the focus once the dialog is gone.
+  const resultRef = useRef<HTMLDivElement>(null);
+  const focusResult = useRef(false);
+  const handleEmergencyDialogExited = useCallback(() => {
+    if (focusResult.current) resultRef.current?.focus();
+    focusResult.current = false;
+  }, []);
   // Tracks the exact actuator+command in flight so only the clicked button shows a
   // spinner, while BOTH buttons on that card stay disabled to prevent a second command
   // racing the first (UI-NFR-008 double-submit protection extended to card actions).
@@ -106,10 +114,13 @@ export default function EnvironmentControlPage() {
         // than throwing. Surface that distinction instead of a blanket "sent" message,
         // otherwise the user believes the device reacted when only a task was queued.
         // A manual actuator's command succeeds by creating that task — nothing was sent either.
-        if (event.success && event.event_source !== 'fallback_task') {
+        if (event.event_source === 'fallback_task') {
+          notification.warning(t('pages.environmentControl.commandQueued'));
+        } else if (event.success) {
           notification.success(t('pages.environmentControl.commandSent'));
         } else {
-          notification.warning(t('pages.environmentControl.commandQueued'));
+          // Neither reached nor handed to a person: the task could not be stored.
+          notification.error(t('pages.environmentControl.commandFailed'));
         }
         reload();
       } catch {
@@ -132,6 +143,7 @@ export default function EnvironmentControlPage() {
       // believe every device is safe — always surface `failed`.
       if (result.failed.length > 0) {
         setIncompleteStop(result);
+        focusResult.current = true;
       } else {
         notification.warning(
           t('pages.environmentControl.emergencyDone', { count: result.stopped.length }),
@@ -210,6 +222,8 @@ export default function EnvironmentControlPage() {
       {incompleteStop && (
         <Alert
           severity="error"
+          ref={resultRef}
+          tabIndex={-1}
           sx={{ mb: 2 }}
           onClose={() => setIncompleteStop(null)}
           closeText={t('common.close')}
@@ -237,6 +251,13 @@ export default function EnvironmentControlPage() {
               );
             })}
           </Box>
+          {incompleteStop.failed.some(
+            (key) => actuators.find((a) => a.key === key)?.protocol === 'manual',
+          ) && (
+            <Box component="p" sx={{ m: 0, mt: 1 }}>
+              {t('pages.environmentControl.emergencyReportManual')}
+            </Box>
+          )}
         </Alert>
       )}
 
@@ -394,6 +415,7 @@ export default function EnvironmentControlPage() {
         loading={emergencyLoading}
         onConfirm={handleEmergencyStop}
         onCancel={() => setEmergencyOpen(false)}
+        onExited={handleEmergencyDialogExited}
       />
     </Box>
   );
