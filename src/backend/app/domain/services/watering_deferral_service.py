@@ -214,7 +214,7 @@ class WateringDeferralService:
         return 0 if decision is None else 1
 
     def _skip_superseded(self, task: Task, *, tenant_key: str) -> None:
-        closed = self._tasks.skip_superseded_watering_task(task, tenant_key=tenant_key)
+        closed = self._tasks.skip_pending_task(task, tenant_key=tenant_key)
         if closed is None:
             return
         try:

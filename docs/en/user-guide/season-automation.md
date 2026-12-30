@@ -69,7 +69,7 @@ With **live weather**, Kamerplanter also shows you a frost countdown ("First fro
 
 As soon as a site switches into winter dormancy, Kamerplanter automatically activates a dedicated care plan for all affected plants:
 
-- **Watering** follows the watering setting from the plant's [overwintering plan](overwintering.md) — from "none" (dry-stored tubers) to "normal" (plants in a bright, frost-free winter quarter). With "none", Kamerplanter closes the plant's open watering task as **Skipped**, and its notification leaves your open notifications instead of escalating as overdue all winter. This does not count as watering.
+- **Watering** follows the watering setting from the plant's [overwintering plan](overwintering.md) — from "none" (dry-stored tubers) to "normal" (plants in a bright, frost-free winter quarter). With "none", Kamerplanter closes the plant's open watering task as **Skipped**, and its notification leaves your open notifications instead of escalating as overdue all winter. This does not count as watering. In the dry storage phase there is no watering reminder whatever the setting (see [Reminders in Rest Phases](care-reminders.md#erinnerungen-in-ruhephasen)).
 - **Fertilizing** pauses completely.
 - Two new control reminders appear as needed, alongside your other [tasks](tasks.md) (source "Care"):
 
@@ -79,6 +79,8 @@ As soon as a site switches into winter dormancy, Kamerplanter automatically acti
 | Winter-quarter climate check | Only if your winter quarter provides live temperature readings via a sensor or Home Assistant: Kamerplanter compares the measured temperature hourly against the range stored for the plant (see [Overwintering](overwintering.md#adjusting-the-plan)) and, on a real breach above or below it, immediately creates a "High"-priority reminder — handy for a heating failure or an overheated winter quarter on a sunny day. |
 
 <!-- REQ-047 -->
+
+In spring, perennial plants move from their rest phase into the next growing phase of their sequence, for example sprouting or flowering. Their fertilizing reminders appear again with it. If you already ended the rest yourself this winter, the plant stays in the phase you chose.
 
 When the site leaves winter dormancy again (transitioning into spring reactivation), Kamerplanter automatically switches off the winter-dormancy care plan and returns to the normal seasonal watering rhythm. If a plant rested without watering, Kamerplanter creates a watering task for it again right away, provided **Auto-create watering tasks** is enabled in its care profile — due after the normal interval from your last real watering. If that was before winter, the new task is due at once.
 
