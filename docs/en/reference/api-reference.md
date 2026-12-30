@@ -2113,6 +2113,19 @@ Where the species deviates from the shared sequence in a phase, `override_durati
 
 `null` in `duration_days` or `allows_harvest` means: as in the shared sequence. `harvest_from_day` states the days in the phase after which harvest opens (the first day of the phase is day 0); `null` means: from the start of the phase. So `allows_harvest: true` alone does not mean that harvest is allowed today. `GET /api/v1/phase-sequences/{key}` still returns the shared values; `species_override` is always `null` there.
 
+### Current phase and expected harvest of a plant {#current-phase-of-a-plant}
+
+```
+GET /api/v1/plant-instances/{plant_key}/phases/current
+```
+
+Besides the phase, the days in it and the next phase, the response names the expected start of harvest:
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `expected_harvest_date` | date \| null | The day the harvest is expected to open: the start of the current phase plus the durations up to the harvest phase, with the species' own values. `null` when there is no single date (plant kept as a perennial, premature bolting, species without a harvest, removed plant) |
+| `is_harvest_open` | boolean | The plant stands in a phase whose harvest has opened. `false` with a past date means the phase change is due |
+
 ### List the Tenant's Active Plant Instances in a Phase Definition
 
 Returns the calling tenant's **active** plant instances whose current phase resolves to the given phase definition. Tenant-scoped (SEC-001) — an empty tenant context is rejected server-side rather than returning another tenant's data.

@@ -31,7 +31,7 @@ import { captureHandledError } from '@/observability/errorTracking';
 import { isApiError } from '@/api/errors';
 import * as taskApi from '@/api/endpoints/tasks';
 import * as speciesApi from '@/api/endpoints/species';
-import * as phasesApi from '@/api/endpoints/phases';
+import { loadSpeciesPhases } from '@/utils/speciesPhases';
 import type { WorkflowPhase, WorkflowPhaseSuggestion, GrowthPhase, CommonNamesI18n } from '@/api/types';
 import { getSpeciesOptionLabel } from '@/utils/plantDisplay';
 
@@ -75,6 +75,7 @@ export default function WorkflowPhaseDialog({ open, onClose, workflowKey, phase,
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const { t, i18n } = useTranslation();
+  const language = i18n.language;
   const notification = useNotification();
   const { handleError } = useApiError();
   const [saving, setSaving] = useState(false);
@@ -192,11 +193,9 @@ export default function WorkflowPhaseDialog({ open, onClose, workflowKey, phase,
       }
       setGrowthPhasesLoading(true);
       try {
-        const lc = await phasesApi.getLifecycleConfig(selectedSpecies.key);
-        const gphases = await phasesApi.listGrowthPhases(lc.key);
+        const { phases } = await loadSpeciesPhases(selectedSpecies.key, language);
         if (cancelled) return;
-        const sorted = [...gphases].sort((a, b) => a.sequence_order - b.sequence_order);
-        setGrowthPhases(sorted);
+        setGrowthPhases(phases);
       } catch (err) {
         // A species without a lifecycle answers 404: nothing to fill in, not a failure.
         const absent = isApiError(err) && err.statusCode === 404;
@@ -212,7 +211,7 @@ export default function WorkflowPhaseDialog({ open, onClose, workflowKey, phase,
     return () => {
       cancelled = true;
     };
-  }, [selectedSpecies, growthPhasesAttempt]);
+  }, [selectedSpecies, growthPhasesAttempt, language]);
 
   const fillFromGrowthPhase = useCallback(
     (gp: GrowthPhase) => {

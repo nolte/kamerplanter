@@ -76,7 +76,7 @@ import PlantTagDialog from './PlantTagDialog';
 import { PlantLabelDialog } from '@/components/print/PlantLabelDialog';
 import PlantPhaseTimeline from './PlantPhaseTimeline';
 import HarvestReadinessSection from './HarvestReadinessSection';
-import { plantCanBeHarvested, harvestDateIsPredictable } from './harvestability';
+import { plantCanBeHarvested } from './harvestability';
 import ProfilesSection from './ProfilesSection';
 import OverwinteringSection from './OverwinteringSection';
 import PestScanButton from '@/components/pests/PestScanButton';
@@ -100,6 +100,8 @@ import { useWateringVolumeSuggestion } from '@/hooks/useWateringVolumeSuggestion
 import { useTableLocalState } from '@/hooks/useTableState';
 import * as plantApi from '@/api/endpoints/plantInstances';
 import * as phasesApi from '@/api/endpoints/phases';
+import { loadSpeciesPhases } from '@/utils/speciesPhases';
+import { utcCalendarDaysBetween } from '@/utils/calendarDay';
 import * as speciesApi from '@/api/endpoints/species';
 import * as planApi from '@/api/endpoints/nutrient-plans';
 import * as fertApi from '@/api/endpoints/fertilizers';
@@ -543,16 +545,14 @@ export default function PlantInstanceDetailPage() {
       };
 
       const loadGrowthPhases = async (): Promise<void> => {
-        // Load lifecycle growth phases for projected timeline
+        // The species' phases, for the profile of the current one
         try {
-          const lc = await phasesApi.getLifecycleConfig(p.species_key);
+          const { phases, lifecycleKey: sourceLifecycle } = await loadSpeciesPhases(p.species_key, i18n.language);
           if (isCancelled()) return;
-          setLifecycleKey(lc.key);
-          const gp = await phasesApi.listGrowthPhases(lc.key);
-          if (isCancelled()) return;
-          setGrowthPhases(gp.sort((a, b) => a.sequence_order - b.sequence_order));
+          setLifecycleKey(sourceLifecycle);
+          setGrowthPhases(phases);
         } catch (err) {
-          // A species without a lifecycle config answers 404: no projected timeline, not a failure.
+          // A species with neither a phase sequence nor a lifecycle answers 404: no phase profile, not a failure.
           reportSectionFailure('growthPhases', err, true);
           if (!isCancelled()) setGrowthPhases([]);
         }
@@ -974,7 +974,7 @@ export default function PlantInstanceDetailPage() {
     [plant?.cultivar_key, cultivarList],
   );
 
-  // Current growth phase definition (from lifecycle config)
+  // The current phase among the species' phases
   const currentGrowthPhase = useMemo(
     () => actualPhase?.name ? growthPhases.find((g) => g.name === actualPhase.name) ?? null : null,
     [actualPhase?.name, growthPhases],
@@ -989,22 +989,14 @@ export default function PlantInstanceDetailPage() {
     return null;
   }, [currentGrowthPhase, assignedCultivar]);
 
-  // Estimated harvest date: planted_on + sum(all growth phase durations).
-  // `harvestDateIsPredictable` answers the *narrow* question — species yields
-  // something at all (shared with the readiness panel below, #963) AND there is a
-  // single terminal harvest to count down to. Perennials and lifecycles without a
-  // harvest phase fail only the second half, which is why the two guards are
-  // deliberately not the same predicate; see ./harvestability.ts.
+  // The day the harvest is expected to open, as the server states it (#3433). A past day with a closed harvest
+  // means the change to the harvest phase is due; with an open one the plant can be harvested since then.
   const estimatedHarvest = useMemo(() => {
-    if (!plant?.planted_on || plant.removed_on) return null;
-    if (!harvestDateIsPredictable({ species, currentPhase, growthPhases })) return null;
-    const totalDays = growthPhases.reduce((sum, gp) => sum + gp.typical_duration_days, 0);
-    if (totalDays === 0) return null;
-    const planted = new Date(plant.planted_on);
-    const harvestDate = new Date(planted.getTime() + totalDays * 86400000);
-    const daysRemaining = Math.ceil((harvestDate.getTime() - Date.now()) / 86400000);
-    return { date: harvestDate, daysRemaining };
-  }, [plant?.planted_on, plant?.removed_on, species, growthPhases, currentPhase]);
+    const date = currentPhase?.expected_harvest_date;
+    const daysSince = utcCalendarDaysBetween(date);
+    if (!date || daysSince === undefined) return null;
+    return { date, daysRemaining: -daysSince, isOpen: currentPhase?.is_harvest_open ?? false };
+  }, [currentPhase]);
 
   // The entry the server selected, with the fields the dosage answer does not carry (NPK, Ca/Mg)
   const activePhaseEntry = useMemo(
@@ -1419,23 +1411,27 @@ export default function PlantInstanceDetailPage() {
                       <EventAvailableIcon
                         sx={{
                           fontSize: 18,
-                          color: estimatedHarvest.daysRemaining < 0
-                            ? 'error.main'
-                            : estimatedHarvest.daysRemaining <= 7
-                              ? 'warning.main'
-                              : 'text.secondary',
+                          color: estimatedHarvest.isOpen
+                            ? 'success.main'
+                            : estimatedHarvest.daysRemaining < 0
+                              ? 'error.main'
+                              : estimatedHarvest.daysRemaining <= 7
+                                ? 'warning.main'
+                                : 'text.secondary',
                         }}
                       />
                       <Typography
                         variant="body1"
                         color={
-                          estimatedHarvest.daysRemaining < 0
-                            ? 'error.main'
-                            : estimatedHarvest.daysRemaining <= 7
-                              // `.dark`: #ed6c02 is 3.11:1 on white, and this is
-                              // the date itself, not the icon above it.
-                              ? 'warning.dark'
-                              : undefined
+                          estimatedHarvest.isOpen
+                            ? 'success.dark'
+                            : estimatedHarvest.daysRemaining < 0
+                              ? 'error.main'
+                              : estimatedHarvest.daysRemaining <= 7
+                                // `.dark`: #ed6c02 is 3.11:1 on white, and this is
+                                // the date itself, not the icon above it.
+                                ? 'warning.dark'
+                                : undefined
                         } sx={{ fontWeight: 500 }}>
                         {formatDate(estimatedHarvest.date)}
                         {' '}
@@ -1443,7 +1439,12 @@ export default function PlantInstanceDetailPage() {
                           ? t('pages.plantInstances.harvestToday')
                           : estimatedHarvest.daysRemaining > 0
                             ? t('pages.plantInstances.daysRemaining', { count: estimatedHarvest.daysRemaining })
-                            : t('pages.plantInstances.daysOverdue', { count: Math.abs(estimatedHarvest.daysRemaining) })
+                            : t(
+                                estimatedHarvest.isOpen
+                                  ? 'pages.plantInstances.harvestOpenSince'
+                                  : 'pages.plantInstances.daysOverdue',
+                                { count: Math.abs(estimatedHarvest.daysRemaining) },
+                              )
                         })
                       </Typography>
                     </Box>
