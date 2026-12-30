@@ -132,7 +132,7 @@ Automatisch erstellte Pflegeaufgaben starten mit der Priorität „Mittel"; ist 
 
 Die häufigste Ursache für eine „fehlende" Erinnerung ist einer der folgenden Gründe:
 
-- **Aktiver Gießplan**: Hat die Pflanze über einen Pflanzdurchlauf bereits einen aktiven automatischen Gießplan, unterdrückt Kamerplanter zusätzliche manuelle Gieß- und Düngeerinnerungen für diese Pflanze. Das gilt nur, solange der Plan heute auch gießt: Hat er für die aktuelle Phase keinen Eintrag, etwa in einer Ruhephase, laufen die Erinnerungen weiter.
+- **Aktiver Gießplan**: Hat die Pflanze über einen Pflanzdurchlauf bereits einen aktiven automatischen Gießplan, unterdrückt Kamerplanter zusätzliche manuelle Gieß- und Düngeerinnerungen für diese Pflanze. Das gilt nur, solange der Plan heute auch gießt: Hat er für die aktuelle Phase keinen Eintrag, bekommst du wieder die Erinnerungen, die in dieser Phase vorgesehen sind. Gießt der Plan später wieder, schließt Kamerplanter die offenen, automatisch erstellten Gieß- und Düngeaufgaben als **Übersprungen**; deine eigenen bleiben offen.
 - **Boden noch feucht genug**: Hat es geregnet oder hast du schon gegossen, verschiebt Kamerplanter die Gieß-Erinnerung — siehe [Gieß-Erinnerung nach Regen](#giess-erinnerung-nach-regen).
 - **Nährstoffplan-Voraussetzung**: Düngeerinnerungen entstehen nur, wenn der Pflanze ein Nährstoffplan zugewiesen ist — unabhängig vom Pflegestil.
 - **Ruhephase (Dormanz)**: Befindet sich die Pflanze in einer Ruhephase (Winterruhe, Seneszenz, Abhärtungsphase, Akklimatisierung, Umtopf-Erholung), werden alle Erinnerungen außer der Schädlingskontrolle unterdrückt.

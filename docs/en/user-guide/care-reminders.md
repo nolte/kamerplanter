@@ -132,7 +132,7 @@ Automatically created care tasks start with priority "Medium"; if a reminder is 
 
 The most common reason for a "missing" reminder is one of the following:
 
-- **Active watering schedule**: If the plant already has an active automatic watering schedule via a planting run, Kamerplanter suppresses additional manual watering and fertilizing reminders for that plant. This only applies while the plan waters today: if it has no entry for the current phase, for example during dormancy, the reminders continue.
+- **Active watering schedule**: If the plant already has an active automatic watering schedule via a planting run, Kamerplanter suppresses additional manual watering and fertilizing reminders for that plant. This only applies while the plan waters today: if it has no entry for the current phase, you get the reminders meant for that phase again. Once the plan waters again, Kamerplanter closes the open, automatically created watering and fertilizing tasks as **Skipped**; your own stay open.
 - **Soil still moist enough**: If it has rained or you have already watered, Kamerplanter postpones the watering reminder — see [Watering Reminder After Rain](#giess-erinnerung-nach-regen).
 - **Nutrient plan requirement**: Fertilizing reminders only occur if a nutrient plan is assigned to the plant — regardless of care style.
 - **Dormant phase**: If the plant is in a dormant phase (winter dormancy, senescence, hardening-off, acclimatization, repotting recovery), all reminders except pest check are suppressed.
