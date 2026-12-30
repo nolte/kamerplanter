@@ -111,7 +111,7 @@ In rest phases the interval of the rest phase still applies, even if you set you
 
 The overview tab of the plant and the care profile, below the slider, show which interval applies and where it comes from.
 
-**Your own interval:** move the slider or turn on **Use my own interval**. The switch helps if you want to keep exactly the value shown. Turn it off and Kamerplanter picks the interval again.
+**Your own interval:** move the slider or turn on **Use my own interval**. The switch helps if you want to keep exactly the value shown. Turn it off and Kamerplanter picks the interval again after saving. If a nutrient plan is watering the plant, that is shown there too.
 
 **Reset to Default** in the care profile discards your value and the learned interval. If you change the care style, an interval from the template follows it; your own stays.
 

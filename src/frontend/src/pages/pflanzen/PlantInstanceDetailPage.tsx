@@ -825,12 +825,16 @@ export default function PlantInstanceDetailPage() {
         const tasks = await taskApi.listTasks(0, 50, { entity_type: 'plant_instance', entity_key: key, category: 'care_reminder', status: 'pending' });
         const wt = tasks.find((t) => t.reminder_type === 'watering');
         setNextWateringTask(wt ?? null);
-        // A confirmation can move the learned interval.
-        setWateringProfile(await careApi.getOrCreateProfile(key));
       } catch (err) {
         // The confirmation is saved; only the refreshed "next watering" hint is missing until the next load.
         captureHandledError(err, { source: 'PlantInstanceDetailPage.nextWateringRefresh' });
         setNextWateringTask(null);
+      }
+      // A confirmation can move the learned interval. Read on its own: a failure keeps the task and the interval shown.
+      try {
+        setWateringProfile(await careApi.getOrCreateProfile(key));
+      } catch (err) {
+        captureHandledError(err, { source: 'PlantInstanceDetailPage.wateringIntervalRefresh' });
       }
     } catch (err) {
       handleError(err);
@@ -1613,14 +1617,19 @@ export default function PlantInstanceDetailPage() {
                         <Typography variant="body1">
                           {wateringProfile.watering_interval_days_now != null
                             ? t('pages.plantInstances.wateringIntervalDays', { count: wateringProfile.watering_interval_days_now })
-                            : t('pages.plantInstances.noWateringInWinterCare')}
+                            : t(
+                                wateringProfile.watered_by_nutrient_plan
+                                  ? 'pages.plantInstances.wateredByNutrientPlan'
+                                  : 'pages.plantInstances.noWateringNow',
+                              )}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary" component="p">
-                          {t(`pages.pflege.wateringIntervalSource.${wateringProfile.effective_watering_interval_source}`)}
-                          {wateringProfile.watering_interval_days_now != null &&
-                            wateringProfile.watering_interval_days_now !== wateringProfile.effective_watering_interval_days &&
-                            `, ${t('pages.plantInstances.adjustedForWinter')}`}
-                        </Typography>
+                        {wateringProfile.watering_interval_days_now != null && (
+                          <Typography variant="caption" color="text.secondary" component="p">
+                            {t(`pages.pflege.wateringIntervalSource.${wateringProfile.effective_watering_interval_source}`)}
+                            {wateringProfile.watering_interval_days_now !== wateringProfile.effective_watering_interval_days &&
+                              `, ${t('pages.plantInstances.adjustedForWinter')}`}
+                          </Typography>
+                        )}
                       </Box>
                     )}
                   </Box>

@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import i18n from 'i18next';
@@ -16,7 +16,10 @@ vi.mock('react-router-dom', async () => {
 });
 
 // Stub the interactive dialogs the page mounts; none matter for the card hooks.
-vi.mock('@/pages/pflege/components/CareConfirmDialog', () => ({ default: () => null }));
+vi.mock('@/pages/pflege/components/CareConfirmDialog', () => ({
+  default: ({ open, onConfirm }: { open: boolean; onConfirm: () => void }) =>
+    open ? <button data-testid="confirm-dialog-submit" onClick={() => onConfirm()} /> : null,
+}));
 vi.mock('@/pages/pflege/components/CareProfileEditDialog', () => ({ default: () => null }));
 vi.mock('@/pages/giessprotokoll/WateringLogCreateDialog', () => ({ default: () => null }));
 vi.mock('@/pages/duengung/NutrientPlanAssignDialog', () => ({ default: () => null }));
@@ -173,7 +176,76 @@ describe('PlantInstanceDetailPage — watering-log cards at mobile width', () =>
 
     const interval = await screen.findByTestId('plant-watering-interval', {}, QUERY_TIMEOUT);
     expect(interval).toHaveTextContent('25 Tage');
-    expect(interval).toHaveTextContent('Wert der Art oder Sorte, im Winter verlängert');
+    expect(interval).toHaveTextContent('Wert der Art oder Sorte, an den Winter angepasst');
     expect(await screen.findByText(/26\.0?1\.2026/, {}, QUERY_TIMEOUT)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['winter care', false, 'Zurzeit kein Gießen'],
+    ['a nutrient plan', true, 'Termine kommen vom Nährstoffplan'],
+  ])('dates no watering with the interval while %s decides (#3465)', async (_case, byPlan, text) => {
+    seed([]);
+    server.use(
+      http.get('*/care-reminders/plants/:key/profile', () =>
+        HttpResponse.json({
+          plant_key: 'pi-1',
+          watering_interval_days: 7,
+          effective_watering_interval_days: 17,
+          effective_watering_interval_source: 'species',
+          watering_interval_days_now: null,
+          watered_by_nutrient_plan: byPlan,
+        }),
+      ),
+      http.get('*/care-reminders/plants/:key/history', () =>
+        HttpResponse.json([{ key: 'cc1', confirmed_at: '2026-01-01T08:00:00Z' }]),
+      ),
+      http.get('*/tasks', () => HttpResponse.json([])),
+    );
+
+    renderWithProviders(<PlantInstanceDetailPage />, { route: '/pflanzen/plant-instances/pi-1' });
+
+    expect(await screen.findByTestId('plant-watering-interval', {}, QUERY_TIMEOUT)).toHaveTextContent(text);
+    expect(await screen.findByText(/0?1\.0?1\.2026/, {}, QUERY_TIMEOUT)).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('pages.plantInstances.nextWatering'))).toBeNull();
+  });
+
+  it('keeps the new task and the interval when the profile cannot be read again (#3465)', async () => {
+    seed([]);
+    let confirmed = false;
+    const task = (key: string, due: string) => ({ key, reminder_type: 'watering', due_date: due });
+    server.use(
+      http.get('*/care-reminders/plants/:key/profile', () =>
+        confirmed
+          ? HttpResponse.json({ error_code: 'INTERNAL_ERROR', message: 'x' }, { status: 500 })
+          : HttpResponse.json({
+              plant_key: 'pi-1',
+              watering_interval_days: 7,
+              effective_watering_interval_days: 17,
+              effective_watering_interval_source: 'species',
+              watering_interval_days_now: 17,
+            }),
+      ),
+      http.get('*/care-reminders/plants/:key/history', () => HttpResponse.json([])),
+      http.post('*/care-reminders/plants/:key/confirm', () => {
+        confirmed = true;
+        return HttpResponse.json({ key: 'cc2', confirmed_at: '2026-03-01T08:00:00Z' }, { status: 201 });
+      }),
+      http.get('*/tasks', () =>
+        HttpResponse.json([confirmed ? task('t-new', '2026-03-18') : task('t-old', '2026-03-01')]),
+      ),
+    );
+
+    renderWithProviders(<PlantInstanceDetailPage />, { route: '/pflanzen/plant-instances/pi-1' });
+    await screen.findByTestId('plant-watering-interval', {}, QUERY_TIMEOUT);
+    fireEvent.click(await screen.findByTestId('confirm-watering-button'));
+    fireEvent.click(await screen.findByTestId('confirm-dialog-submit', {}, QUERY_TIMEOUT));
+
+    expect(await screen.findByRole('link', { name: /18\.0?3\.2026/ }, QUERY_TIMEOUT)).toHaveAttribute(
+      'href',
+      '/aufgaben/tasks/t-new',
+    );
+    await waitFor(() => expect(screen.getByTestId('confirm-watering-button')).toBeEnabled(), QUERY_TIMEOUT);
+    expect(screen.getByRole('link', { name: /18\.0?3\.2026/ })).toBeInTheDocument();
+    expect(screen.getByTestId('plant-watering-interval')).toHaveTextContent('17 Tage');
   });
 });

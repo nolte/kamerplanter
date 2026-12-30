@@ -4983,8 +4983,10 @@ export interface CareProfile {
   /** Interval the watering reminders use now, before season and winter care (#3465). Absent on an older server. */
   effective_watering_interval_days?: number;
   effective_watering_interval_source?: WateringIntervalSource;
-  /** The effective interval with season and winter care; null when winter care stops the watering. */
+  /** The effective interval with season and winter care; null while winter care or the phase stops the watering, or a plan waters. */
   watering_interval_days_now?: number | null;
+  /** A nutrient plan waters the plant today and sets the dates instead of the interval. */
+  watered_by_nutrient_plan?: boolean;
   notes: string | null;
   auto_generated: boolean;
   plant_key: string;

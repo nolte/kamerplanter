@@ -111,7 +111,7 @@ In Ruhephasen gilt weiter das Intervall der Ruhephase, auch wenn du ein eigenes 
 
 Welches Intervall gilt und woher es kommt, steht auf der Pflanzenseite in der Übersicht und im Pflegeprofil unter dem Schieberegler.
 
-**Eigenes Intervall:** Bewege den Schieberegler oder schalte **Eigenes Intervall verwenden** ein. Der Schalter hilft, wenn du genau den angezeigten Wert behalten willst. Schaltest du ihn aus, wählt Kamerplanter wieder selbst.
+**Eigenes Intervall:** Bewege den Schieberegler oder schalte **Eigenes Intervall verwenden** ein. Der Schalter hilft, wenn du genau den angezeigten Wert behalten willst. Schaltest du ihn aus, wählt Kamerplanter nach dem Speichern wieder selbst. Gießt gerade ein Nährstoffplan, steht das ebenfalls dort.
 
 Mit **Auf Standard zurücksetzen** im Pflegeprofil verwirfst du deinen Wert und das gelernte Intervall. Wechselst du den Pflegestil, passt sich ein Intervall aus der Vorlage an, dein eigenes bleibt.
 
