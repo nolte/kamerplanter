@@ -7,7 +7,7 @@ Kategorie: Stammdaten
 Fokus: Beides
 Technologie: Python, ArangoDB
 Status: Entwurf
-Version: 4.16 (#2857 Teil B: `LifecycleConfig.photoperiod_type` mit `unspecified` als Vorgabe); 4.15 (#2902: serverseitig gebildete Artnamen folgen der Anzeigeregel in der Sprache der Anfrage, `Accept-Language`); 4.14 (#2902: `common_names_i18n` — Volksnamen je Sprache, Anzeigeregel UI-Sprache → `de` → wissenschaftlicher Name); 4.13 (Zierpflanzen-Tabelle auf `nutrient_demand` umgestellt, `nutrient_demand_level` hat außer M6 keinen Leser mehr — E-17 Variante A); 4.12 (REQ-053 Welle 1 WP 1.6 / Migration M6 v0096 umgesetzt: `NutrientDemand` = `*_feeder`, Species-Felder `nutrient_demand`/`_source`/`_confidence`, `nitrogen_fixing`, `rotation_pause_years`, `row_spacing_cm`, `light_requirement`, Familie `rotation_pause_years`); 4.11 (REQ-053 v1.4 Welle 0: NutrientDemand/nitrogen_fixing/PlanRole-Split, rotation_pause_years, row_spacing_cm, light_requirement vs. shade_tolerance)
+Version: 4.17 (#3456: Toxizität je Gruppe mit drei Zuständen giftig/nicht giftig/unbekannt, Vorgabe unbekannt); 4.16 (#2857 Teil B: `LifecycleConfig.photoperiod_type` mit `unspecified` als Vorgabe); 4.15 (#2902: serverseitig gebildete Artnamen folgen der Anzeigeregel in der Sprache der Anfrage, `Accept-Language`); 4.14 (#2902: `common_names_i18n` — Volksnamen je Sprache, Anzeigeregel UI-Sprache → `de` → wissenschaftlicher Name); 4.13 (Zierpflanzen-Tabelle auf `nutrient_demand` umgestellt, `nutrient_demand_level` hat außer M6 keinen Leser mehr — E-17 Variante A); 4.12 (REQ-053 Welle 1 WP 1.6 / Migration M6 v0096 umgesetzt: `NutrientDemand` = `*_feeder`, Species-Felder `nutrient_demand`/`_source`/`_confidence`, `nitrogen_fixing`, `rotation_pause_years`, `row_spacing_cm`, `light_requirement`, Familie `rotation_pause_years`); 4.11 (REQ-053 v1.4 Welle 0: NutrientDemand/nitrogen_fixing/PlanRole-Split, rotation_pause_years, row_spacing_cm, light_requirement vs. shade_tolerance)
 Abhängigkeit: REQ-024 v1.3 (Platform-Tenant, tenant_has_access), REQ-031 v2.0 (parent_species_key für KI-Fallback), NFR-011 v1.5 (R-24 Promotion-Audit-Retention; bis NFR-011 v1.4 als R-19 geführt), REQ-053 v1.4 (§16.3 GP-FR-138/139, GP-FR-061, GP-FR-131, GP-FR-160)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-024 v1.3 (Platform-Tenant, tenant_has_access), REQ-031 v2.0 (
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 4.17 | 2026-12-31 | **#3456 (Betreiberentscheidung 2026-12-31):** Jede Gruppe in `ToxicityInfo` (Katzen, Hunde, Kinder) ist giftig, nicht giftig oder unbekannt; Vorgabe ist unbekannt (vorher `false`). Der Hinweis „Toxizitätsdaten unbekannt“ gilt für mitgelieferte und selbst angelegte Arten auf jeder Erfahrungsstufe. Neuer Abschnitt „Unbekannte Toxizität“ mit der Regel für gespeicherte `false`-Werte (Migration v0121) und für die Saatdaten (drei unabhängige Quellen). API und MCP können je Gruppe `null` liefern. |
 | 4.16 | 2026-11-15 | **#2857 Teil B:** `LifecycleConfig.photoperiod_type` kennt zusätzlich `unspecified` und hat es als Vorgabe (vorher `day_neutral`; Modell, API-Body, Pflegemaske und Kern-Saat setzten es auch für nie eingestufte Arten). `day_neutral` ist damit eine Aussage über die Pflanze, die der Zelt-Hinweis REQ-053 §9.2a auswertet. Ein Typ wird nur aus einer Quelle gesetzt (E-10: `lifecycle_configs` der Saatdaten, `lifecycles_outdoor.yaml`, Eingabe einer Person); Migration v0113 überführt gespeicherte Vorgabewerte und setzt bei Hanf den belegten `short_day`. Additiver Enum-Wert (M-9). Der sortenbezogene Typ (`Cultivar.photoperiod_type`, unten) ist weiterhin nicht umgesetzt. |
 | 4.15 | 2026-11-13 | **#2902 (Slice C):** Serverseitig gebildete Einzelnamen (Pflegeübersicht, Dashboard-Pflanzenraster, Aussaatkalender, Pflanzenzustände/gesäte Slots, Fruchtfolge-Empfehlung, Winterhärte-Übersicht, Workflow-Listen/-Ausführungen, Tagebuch, Druck, MCP) folgen der Anzeigeregel über einen Resolver (`app/domain/models/species_names.py`). Die Sprache ist die der Anfrage: Die Oberfläche sendet `i18n.language` als `Accept-Language`, der Server löst sie einmal auf (`get_request_locale`, NFR-017 R-112/R-114, `de`/`en`, sonst `de`); Druck nutzt `locale`. Texte ohne Anfrage und persistierte Namen entstehen auf Deutsch und behalten ihre Sprache. Anzeigeregel präzisiert: „erster Eintrag von `common_names`“ ist nur bei Arten mit Sprachzuordnung unzulässig, ohne Zuordnung der Rückfall vor dem wissenschaftlichen Namen. |
 | 4.14 | 2026-11-12 | **#2902 (UI-NFR-007 R-009a):** `Species.common_names_i18n` (Sprachcode → Namen in Vorzugsreihenfolge, heute `de` und `en`) neben der flachen Liste `common_names`, die Suche, Formulare und CSV-Import weiter nutzen. Jeder Name der Zuordnung steht auch in `common_names` (sonst 422). Anzeige: UI-Sprache → `de` → wissenschaftlicher Name, nie „erster Eintrag der Liste“. Additiv und ohne Migration: die 213 Seed-Einträge tragen die Zuordnung aus der Steckbrief-Zeile „Volksnamen (DE/EN)“, der Seed-Abgleich schreibt sie nur auf globale Katalogzeilen. Die Leser im Frontend und im Backend folgen in eigenen Änderungen. |
@@ -781,7 +782,17 @@ Die folgenden Toxizitätsdaten werden als `ToxicityInfo`-Objekt im jeweiligen Sp
 | *Philodendron hederaceum* | true | true | true | calcium_oxalate_raphides | leaves, stems | moderate | ASPCA |
 | *Nerium oleander* | true | true | true | oleandrin, neriine | all | severe | Giftnotruf Bonn |
 
-Hinweis: Bei manuell angelegten Species ohne Toxizitätsdaten zeigt das System den Hinweis: „Toxizitätsdaten unbekannt — Vorsicht bei Haustieren und Kleinkindern." Die externe Stammdatenanreicherung (REQ-011) kann Toxizitätsdaten automatisch über die ASPCA-API oder ähnliche Quellen nacherfassen.
+**Unbekannte Toxizität (#3456):**
+
+- Jede Gruppe (`is_toxic_cats`, `is_toxic_dogs`, `is_toxic_children`) hat drei Zustände: `true` = giftig, `false` = nicht giftig, `null` oder nicht vorhanden = unbekannt. Vorgabe ist unbekannt. `false` ist eine belegte Aussage, nie ein Platzhalter.
+- Unbekannt darf nirgends wie „nicht giftig“ wirken: Anlegen, Import, Saat, API, MCP und Mandanten-Export/-Import reichen es unverändert durch. `severity: none` sagt nichts über eine Gruppe, deren Wert unbekannt ist. Ein `toxicity`-Objekt ohne jede Angabe gilt als fehlend (`null`).
+- Die Detailseite der Art zeigt bei fehlenden Daten den Hinweis: „Toxizitätsdaten unbekannt — Vorsicht bei Haustieren und Kleinkindern.“ Er gilt für **mitgelieferte und selbst angelegte** Arten, auf jeder Erfahrungsstufe, und ist ruhiger gestaltet als die Giftwarnung.
+- Ist nur ein Teil der Gruppen bekannt, nennt die Seite die unbekannten Gruppen: unter der Warnung, wenn die Art giftig ist, sonst im Hinweis. Eine Art, die für alle drei Gruppen als nicht giftig belegt ist, zeigt weder Warnung noch Hinweis.
+- Ein Starter-Kit ohne Gifthinweis ist keine Entwarnung; die Kit-Auswahl sagt das.
+- **Saatdaten:** Ein Wert wird nur mit drei unabhängigen Quellen eingetragen. Der Steckbrief allein ist kein Beleg. Nennt ein Steckbrief eine Art giftig und fehlt der Wert in der Saat, steht die Art in einer Liste, die nur kürzer werden darf (`test_fact_sheet_toxicity_reaches_the_seeds.py`).
+- **Bestand (Migration v0121):** Ein gespeichertes `false` bleibt nur, wo die mitgelieferten Daten es für diese Art und Gruppe belegen; sonst wird die Gruppe unbekannt, und `severity: none` derselben Art entfällt. `true` wird nie geändert. Die alten Werte bleiben am Dokument in `toxicity_before_v0121` erhalten, die Migration ist umkehrbar. Ein Mandanten-Archiv von vor v0121 bringt `false` ohne Beleg mit; der Import übernimmt diese Gruppen als unbekannt.
+
+Die externe Stammdatenanreicherung (REQ-011) kann Toxizitätsdaten automatisch über die ASPCA-API oder ähnliche Quellen nacherfassen.
 
 ### Seed-Daten: Luftreinigungseigenschaften (U-006)
 
@@ -1027,12 +1038,12 @@ class ToxicityInfo(BaseModel):
     Primärquellen: ASPCA Animal Poison Control (aspca.org),
     Giftinformationszentrale Bonn (gizbonn.de).
     """
-    is_toxic_cats: bool = False
-    is_toxic_dogs: bool = False
-    is_toxic_children: bool = False
+    is_toxic_cats: Optional[bool] = None  # None = unbekannt, nie „nicht giftig“ (#3456)
+    is_toxic_dogs: Optional[bool] = None  # None = unbekannt, nie „nicht giftig“ (#3456)
+    is_toxic_children: Optional[bool] = None  # None = unbekannt, nie „nicht giftig“ (#3456)
     toxic_compounds: list[str] = Field(default_factory=list, description="z.B. ['calcium_oxalate_raphides', 'saponins']")
     toxic_parts: list[str] = Field(default_factory=list, description="z.B. ['leaves', 'stems', 'sap', 'roots', 'seeds', 'flowers']")
-    severity: Literal['none', 'mild', 'moderate', 'severe'] = 'none'
+    severity: Optional[Literal['none', 'mild', 'moderate', 'severe']] = None
     source: str = Field('', description="Datenquelle, z.B. 'ASPCA', 'Giftnotruf Bonn'")
 
 class AllergenInfo(BaseModel):
@@ -1068,7 +1079,7 @@ class SpeciesDefinition(BaseModel):
         default_factory=list,
         description="Ergänzende Wurzelanpassungen, z.B. ['aerial', 'epiphytic', 'stoloniferous']"
     )
-    toxicity: ToxicityInfo = Field(default_factory=ToxicityInfo, description="Toxizitätsdaten für Haustiere und Kinder")
+    toxicity: Optional[ToxicityInfo] = Field(None, description="Toxizitätsdaten für Haustiere und Kinder; None = unbekannt (#3456)")
     air_purification_score: Optional[float] = Field(
         None, ge=0.0, le=1.0,
         description="NASA Clean Air Study Bewertung (0=keine Wirkung, 1=stark luftreinigend). Caveat: Effekt bei realistischen Pflanzendichten vernachlässigbar."

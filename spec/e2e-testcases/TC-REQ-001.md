@@ -1989,10 +1989,10 @@ version: "4.1"
 **Priority**: Medium
 **Category**: Detailansicht
 **Preconditions**:
-- Nutzer ist auf der Detailseite einer manuell angelegten Species ohne Toxizitätsdaten
+- Nutzer ist auf der Detailseite einer mitgelieferten oder selbst angelegten Species ohne Toxizitätsdaten (#3456)
 
 **Test Steps**:
-1. Nutzer öffnet die Detailseite einer neu erstellten Species (keine Toxizitätsdaten vorhanden)
+1. Nutzer öffnet die Detailseite der Species (keine Toxizitätsdaten vorhanden), auf jeder Erfahrungsstufe
 2. Nutzer navigiert zum Bereich mit Sicherheitshinweisen
 
 **Expected Results**:
