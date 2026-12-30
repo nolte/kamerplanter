@@ -524,7 +524,7 @@ Under `trigger.event.data.data` you find:
 | `plant_keys`, `notification_keys` | Keys of all plants and all notifications |
 | `reminders` | Per reminder `notification_key`, `type`, `plant_key`, `plant_name`, `reminder_type`, `task_key`, `due_date`, `urgency` |
 
-With the `notification_key` of an entry you can still confirm the single reminder through the `kamerplanter.confirm_care` action.
+With the `notification_key` of an entry you can still confirm the single reminder through the `kamerplanter.confirm_care` action. This only works with the API key of the account the reminder was sent to; with any other key it is not found.
 
 ### Harvest Readiness: Push Notification
 

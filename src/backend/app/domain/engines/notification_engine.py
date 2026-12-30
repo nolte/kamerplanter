@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import structlog
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.common.datetimes import today_utc
 from app.common.log_privacy import log_subject, log_tenant, loggable_error, mask_url_paths
@@ -253,7 +254,13 @@ class NotificationEngine:
                 record(channel_key, notifications)
                 continue
 
-            channel_config = self.get_channel_config(user_key, channel_key, prefs)
+            try:
+                channel_config = self.get_channel_config(user_key, channel_key, prefs)
+            except Exception:
+                # Another channel may have delivered already; see the write below.
+                record(channel_key, notifications)
+                logger.exception("batch_channel_config_failed", channel=channel_key)
+                continue
 
             if channel.supports_batching:
                 try:
@@ -282,12 +289,24 @@ class NotificationEngine:
                         failed.append(notif)
                 record(channel_key, failed)
 
-        # Persist each notification
+        # The messages are out. A write that fails is logged, never raised: an escaping error costs the remaining rows
+        # and users, and can release the morning's claim, which sends everything again (#3466).
         for notif in notifications:
             notif.status = NotificationStatus.DELIVERED if notif.channels_sent else NotificationStatus.FAILED
-            # notification-write-ok: event: batch materialisation, one row per inbound event
-            # of the digest. Same class as the single-event path above.
-            self._notification_repo.create(notif)
+            try:
+                # notification-write-ok: event: batch materialisation, one row per inbound event
+                # of the digest. Same class as the single-event path above.
+                self._notification_repo.create(notif)
+            except SoftTimeLimitExceeded:
+                raise  # the run is out of time; the beat keeps its claim
+            except Exception as exc:
+                logger.error(
+                    "batch_notification_not_stored",
+                    subject=log_subject(user_key),
+                    tenant=log_tenant(tenant_key),
+                    notification_type=notif.notification_type,
+                    error=loggable_error(exc, user_key=user_key),
+                )
 
         return {"status": "batch_complete", "sent": total_sent, "failed": total_failed}
 

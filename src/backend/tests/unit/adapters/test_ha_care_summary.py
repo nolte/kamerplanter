@@ -42,6 +42,8 @@ class _HomeAssistant:
         self.events: list[tuple[str, dict[str, Any]]] = []
         self.banners: list[dict[str, Any]] = []
         self.pushes: list[dict[str, Any]] = []
+        self.spoken: list[dict[str, Any]] = []
+        self.dismissed: list[str] = []
         self.refuses: str | None = None
 
     async def fire_event(self, event_type: str, data: dict[str, Any]) -> None:
@@ -52,8 +54,17 @@ class _HomeAssistant:
     async def create_persistent_notification(self, **banner: Any) -> None:
         self.banners.append(banner)
 
-    async def call_service(self, _domain: str, _service: str, data: dict[str, Any]) -> None:
-        self.pushes.append(data)
+    async def dismiss_persistent_notification(self, notification_id: str) -> None:
+        self.dismissed.append(notification_id)
+
+    async def call_service(self, domain: str, _service: str, data: dict[str, Any]) -> None:
+        (self.pushes if domain == "notify" else self.spoken).append(data)
+
+
+@pytest.fixture(autouse=True)
+def _own_registry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The registry keeps its channels on the class; nothing registered here may outlive its test."""
+    monkeypatch.setattr(NotificationChannelRegistry, "_channels", {})
 
 
 class _World:
@@ -68,7 +79,7 @@ class _World:
         self.registry.register(
             HomeAssistantNotificationChannel(
                 self.ha,  # type: ignore[arg-type]
-                ha_entity_grants=grant_service({"t1": {"notify.notify"}, "t2": {"notify.notify"}}),
+                ha_entity_grants=grant_service({"t1": {"notify.notify", "media_player.tent"}, "t2": {"notify.notify"}}),
             )
         )
         preferences = MagicMock()
@@ -339,6 +350,117 @@ def test_the_switch_does_not_reach_another_channel() -> None:
     assert world.engine.get_channel_config("u1", "home_assistant", preferences)["batching"] is False
     assert world.engine.get_channel_config("u1", "pwa", preferences) == {}
     assert world.engine.get_channel_config("u1", "email", preferences) == {"email": "u1@example.invalid"}
+
+
+def test_a_row_that_cannot_be_stored_costs_neither_the_other_rows_nor_the_other_users() -> None:
+    """The messages are out: an escaping error would release the morning's claim and send them all again."""
+    world = _World()
+    stored: list[str] = []
+
+    def create(row: Notification) -> Notification:
+        if row.data["plant_key"] == "p1":
+            raise ConnectionError("database is gone")
+        stored.append(row.data["plant_key"])
+        return row
+
+    world.engine._notification_repo.create.side_effect = create  # type: ignore[attr-defined]
+
+    world.send(_due("p1"), _due("p2"), _due("p3", user="u2"))
+
+    assert stored == ["p2", "p3"]
+    assert len(world.ha.events) == 2
+
+
+def test_storing_nothing_at_all_still_counts_as_sent() -> None:
+    world = _World()
+    world.engine._notification_repo.create.side_effect = ConnectionError("down")  # type: ignore[attr-defined]
+
+    result = asyncio.run(world.service.send_care_notifications("t1", [_due("p1"), _due("p2")]))
+
+    assert (result["status"], result["users_notified"], len(world.ha.events)) == ("complete", 1, 1)
+
+
+def test_a_user_who_cannot_be_served_does_not_cost_the_next_one() -> None:
+    world = _World()
+    preferences = world.preferences.get_by_user.return_value
+    world.preferences.get_by_user.side_effect = lambda user: (
+        preferences if user == "u2" else (_ for _ in ()).throw(ConnectionError("down"))
+    )
+
+    world.send(_due("p1"), _due("p2", user="u2"))
+
+    assert [row.user_key for row in world.rows] == ["u2"]
+
+
+def test_a_task_that_cannot_be_announced_does_not_undo_what_an_earlier_user_got() -> None:
+    world = _World()
+
+    world.send(_due("p1"), _due("p2", "no-such-type", user="u2"))
+
+    assert [row.user_key for row in world.rows] == ["u1"]
+
+
+def test_a_failure_before_anything_was_sent_is_raised_so_the_morning_can_be_repeated() -> None:
+    world = _World()
+    world.preferences.get_by_user.side_effect = ConnectionError("down")
+
+    with pytest.raises(ConnectionError):
+        world.send(_due("p1"), _due("p2", user="u2"))
+
+    assert world.ha.events == []
+
+
+def test_a_channel_that_cannot_be_configured_does_not_undo_the_one_before() -> None:
+    world = _World(channels=("home_assistant", "email"))
+    world.registry.register(MagicMock(channel_key="email", supports_batching=True))
+    world.engine.resolve_email_recipient = MagicMock(side_effect=ConnectionError("down"))  # type: ignore[method-assign]
+
+    world.send(_due("p1"))
+
+    assert [(r.channels_sent, r.channels_failed) for r in world.rows] == [(["home_assistant"], ["email"])]
+
+
+def test_a_single_reminder_takes_down_the_summary_banner() -> None:
+    world = _World()
+
+    world.send(_due("p1"), _due("p2"))
+    assert world.ha.dismissed == []
+    world.send(_due("p1"))
+
+    assert world.ha.dismissed == [world.ha.banners[0]["notification_id"]]
+
+
+def test_a_failed_dismissal_does_not_fail_the_reminder() -> None:
+    world = _World()
+
+    async def refuse(_notification_id: str) -> None:
+        raise ConnectionError("unreachable")
+
+    world.ha.dismiss_persistent_notification = refuse  # type: ignore[method-assign]
+
+    world.send(_due("p1"))
+
+    assert world.rows[0].status == NotificationStatus.DELIVERED
+
+
+@pytest.mark.parametrize(
+    ("locale", "spoken"),
+    [
+        ("de", "Pflege-Zusammenfassung (3 Aufgaben). 2 Pflanzen brauchen Pflege."),
+        ("en", "Care summary (3 tasks). 2 plants need care."),
+    ],
+)
+def test_the_summary_is_spoken_as_a_count_not_as_a_list(locale: str, spoken: str) -> None:
+    world = _World(locale=locale)
+    world.preferences.get_by_user.return_value.channels["home_assistant"].config = {
+        "tts_enabled": True,
+        "tts_entity_id": "media_player.tent",
+    }
+
+    world.send(_due("p1"), _due("p1", "fertilizing"), _due("p2"))
+    world.send(_due("p1"))
+
+    assert [call["message"] for call in world.ha.spoken] == [spoken, "watering due: Plant p1"]
 
 
 def test_the_repository_writes_the_key_the_event_named() -> None:

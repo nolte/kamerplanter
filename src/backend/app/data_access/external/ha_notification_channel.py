@@ -29,6 +29,8 @@ from app.data_access.external.ha_care_summary import (
     is_care_reminder,
     needs_summary,
     persistent_notification_id,
+    spoken_text,
+    summary_banner_id,
 )
 from app.data_access.external.ha_client import HomeAssistantClient
 from app.domain.interfaces.ha_entity_gate import DenyAllHaEntityGate, HaEntityGate
@@ -118,11 +120,14 @@ class HomeAssistantNotificationChannel(INotificationChannel):
         errors: list[str] = []
         failed_keys: list[str] = []
         for owned in by_owner.values():
-            for message, members in self._messages(owned, channel_config):
+            messages = self._messages(owned, channel_config)
+            for message, members in messages:
                 result = await self.send(message, channel_config)
                 if not result.success:
                     errors.append(result.error or "send failed")
                     failed_keys.extend(member.key for member in members if member.key)
+            if any(is_care_reminder(message) for message, _ in messages):
+                await self._dismiss_summary(owned[0], channel_config)
 
         return ChannelResult(
             channel_key=self.channel_key,
@@ -181,6 +186,15 @@ class HomeAssistantNotificationChannel(INotificationChannel):
             logger.error("ha_fire_event_failed", error=loggable_error(exc), exc_info=True)
             errors.append(msg)
 
+    async def _dismiss_summary(self, reminder: Notification, channel_config: dict[str, Any]) -> None:
+        """Take down an earlier morning's summary, which single reminders have outdated. Cosmetic: never a failure."""
+        if not channel_config.get("persistent_notification", True):
+            return
+        try:
+            await self._ha.dismiss_persistent_notification(summary_banner_id(reminder))
+        except Exception as exc:
+            logger.warning("ha_summary_banner_not_dismissed", error=loggable_error(exc))
+
     async def _create_persistent(
         self,
         notification: Notification,
@@ -195,7 +209,7 @@ class HomeAssistantNotificationChannel(INotificationChannel):
             )
             logger.debug(
                 "ha_persistent_notification_created",
-                notification_id=notification_id,
+                notification_type=notification.notification_type,
             )
         except Exception as exc:
             msg = f"persistent_notification failed: {exc}"
@@ -271,7 +285,7 @@ class HomeAssistantNotificationChannel(INotificationChannel):
             return
         service_data = {
             "entity_id": entity_id,
-            "message": notification.body,
+            "message": spoken_text(notification, language=channel_config.get("locale", "de")),
         }
         try:
             await self._ha.call_service("tts", tts_service, service_data)

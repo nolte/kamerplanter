@@ -92,7 +92,7 @@ Aktivierbare Optionen:
 
 - **HA Persistent Notifications** — die Meldung erscheint als Banner im Home-Assistant-Frontend (Standard: an)
 - **Mobile Push (Companion App)** — sendet an alle in Home Assistant registrierten Companion-App-Geräte (Standard: an)
-- **Sprachansage (TTS)** — liest die Nachricht über eine ausgewählte Lautsprecher-Entity vor (z. B. `media_player.kueche`); standardmäßig deaktiviert und erfordert die Angabe der Entity-ID
+- **Sprachansage (TTS)** — liest die Nachricht über eine ausgewählte Lautsprecher-Entity vor (z. B. `media_player.kueche`); standardmäßig deaktiviert und erfordert die Angabe der Entity-ID. Von einer Zusammenfassung hörst du nur, wie viele Aufgaben und Pflanzen es sind
 
 !!! info "Zulässige Ziele"
     Die Entity-ID für die Sprachansage muss eine `media_player.*`- oder `tts.*`-Entität sein. Kamerplanter ruft in Home Assistant nur Dienste der Bereiche `notify` und `tts` auf; ein anderer Wert wird beim Speichern abgelehnt. Ein früher gespeicherter ungültiger Wert wird nicht mehr gesendet — korrigiere ihn, damit sich die Einstellungen wieder speichern lassen.
@@ -100,7 +100,7 @@ Aktivierbare Optionen:
 Zusätzlich feuert Kamerplanter ein Home-Assistant-Event, mit dem du eigene Automationen auslösen kannst: `kamerplanter_notification` für jede einzelne Meldung, `kamerplanter_care_summary` für die Zusammenfassung mehrerer Pflegeerinnerungen. Ein Beispiel steht in der [Home-Assistant-Anleitung](../guides/home-assistant-integration.md#pflege-zusammenfassung).
 
 !!! tip "Mehrere Erinnerungen werden gebündelt"
-    Sind morgens mindestens zwei Pflanzen fällig, bekommst du in Home Assistant eine Zusammenfassung statt vieler Einzelmeldungen. Sie hat keinen Knopf zum Bestätigen; erledigen kannst du die Pflege in Kamerplanter. Ist nur eine Pflanze fällig, kommt jede ihrer Erinnerungen einzeln und mit dem Knopf **Done**. Eine neue Zusammenfassung ersetzt im Home-Assistant-Frontend die vom Vortag.
+    Sind morgens mindestens zwei Pflanzen fällig, bekommst du in Home Assistant eine Zusammenfassung statt vieler Einzelmeldungen. Sie hat keinen Knopf zum Bestätigen; erledigen kannst du die Pflege in Kamerplanter. Ist nur eine Pflanze fällig, kommt jede ihrer Erinnerungen einzeln und mit dem Knopf **Done**. Eine neue Zusammenfassung ersetzt im Home-Assistant-Frontend die vom Vortag, eine einzelne Erinnerung entfernt sie.
 
 ### E-Mail
 

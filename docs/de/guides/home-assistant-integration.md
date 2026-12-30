@@ -524,7 +524,7 @@ Unter `trigger.event.data.data` findest du:
 | `plant_keys`, `notification_keys` | Schlüssel aller Pflanzen und aller Benachrichtigungen |
 | `reminders` | Je Erinnerung `notification_key`, `type`, `plant_key`, `plant_name`, `reminder_type`, `task_key`, `due_date`, `urgency` |
 
-Mit dem `notification_key` eines Eintrags kannst du die einzelne Erinnerung weiterhin über die Aktion `kamerplanter.confirm_care` bestätigen.
+Mit dem `notification_key` eines Eintrags kannst du die einzelne Erinnerung weiterhin über die Aktion `kamerplanter.confirm_care` bestätigen. Das geht nur mit dem API-Schlüssel des Kontos, an das die Erinnerung ging; mit jedem anderen wird sie nicht gefunden.
 
 ### Erntebereitschaft: Push-Benachrichtigung
 

@@ -515,10 +515,17 @@ fuer den Tagesversand (§3.9). Typen `care.*` sind an `CARE_TYPE_PREFIX` zu erke
   `plant_name`, `reminder_type`, `task_key`, `due_date`, `urgency`. Die Listen sind immer vollstaendig; der mobile Push
   laesst sie weg, weil Push-Dienste die Groesse begrenzen.
 - **Persistente Benachrichtigung:** Die Kennung trennt Mandant und Person (gehasht). Eine neue Zusammenfassung ersetzt
-  die vorige, eine Pflegeerinnerung die vorige derselben Pflanze und Art.
+  die vorige, eine Pflegeerinnerung die vorige derselben Pflanze und Art. Kommen Erinnerungen einzeln, wird die letzte
+  Zusammenfassung entfernt. Umgekehrt bleiben einzelne neben einer neuen Zusammenfassung stehen, bis sie jemand schliesst.
+- **Sprachansage:** nennt von einer Zusammenfassung nur den Titel und die Zahl der Pflanzen, nicht die Liste.
 - **Zustellergebnis:** Jede Benachrichtigung wird einzeln gespeichert und traegt je Kanal ihr eigenes Ergebnis
-  (`channels_sent`, `channels_failed`, `status`). Scheitert die Zusammenfassung, sind alle darin enthaltenen
-  gescheitert. Eine Wiederholung am selben Tag gibt es nicht. Die Eskalation (§1.2) haengt nicht am Versand und geht
+  (`channels_sent`, `channels_failed`, `status`). Ein Kanal zaehlt als gescheitert, sobald ein Teil scheitert, etwa der
+  mobile Push. Scheitert die Zusammenfassung, sind alle darin enthaltenen gescheitert.
+- **Kein zweiter Versand wegen eines Speicherfehlers:** Laesst sich eine Benachrichtigung nach dem Versand nicht
+  speichern, wird das geloggt; die uebrigen und die naechsten Personen laufen weiter, und der Morgenversand gilt als
+  erledigt. Diese Benachrichtigung fehlt dann in der App, und ihre Bestaetigung aus Home Assistant ergibt `404`. Der
+  Versand darf nur wiederholt werden, wenn in keinem Mandanten eine Person bedient werden konnte, also nichts
+  hinausging. Die Eskalation (§1.2) haengt nicht am Versand und geht
   weiter einzeln hinaus.
 - **Schalter "Zusammenfassung"** (`batching.enabled`, ohne gespeicherte Einstellung an): Ausgeschaltet kommen in Home
   Assistant alle Erinnerungen einzeln, jede mit ihrer Aktion. E-Mail, Apprise und Browser-Push beachten ihn nicht.

@@ -92,7 +92,7 @@ Available options:
 
 - **HA Persistent Notifications** — the message appears as a banner in the Home Assistant frontend (default: on)
 - **Mobile Push (Companion App)** — sends to all companion app devices registered in Home Assistant (default: on)
-- **Text-to-Speech (TTS)** — reads the message aloud through a selected speaker entity (e.g. `media_player.kitchen`); disabled by default and requires specifying the entity ID
+- **Text-to-Speech (TTS)** — reads the message aloud through a selected speaker entity (e.g. `media_player.kitchen`); disabled by default and requires specifying the entity ID. For a summary you only hear how many tasks and plants there are
 
 !!! info "Allowed targets"
     The text-to-speech entity ID must be a `media_player.*` or `tts.*` entity. Kamerplanter only calls services in the `notify` and `tts` domains of Home Assistant; any other value is rejected when you save. An invalid value saved earlier is no longer sent — correct it so the settings can be saved again.
@@ -100,7 +100,7 @@ Available options:
 Additionally, Kamerplanter fires a Home Assistant event you can use to trigger your own automations: `kamerplanter_notification` for every single message, `kamerplanter_care_summary` for the summary of several care reminders. The [Home Assistant guide](../guides/home-assistant-integration.md#care-summary) has an example.
 
 !!! tip "Multiple reminders are bundled"
-    If at least two plants are due in the morning, you get one summary in Home Assistant instead of many single messages. It has no button to confirm; you can complete the care in Kamerplanter. If only one plant is due, each of its reminders arrives on its own, with the **Done** button. In the Home Assistant frontend, a new summary replaces the one from the day before.
+    If at least two plants are due in the morning, you get one summary in Home Assistant instead of many single messages. It has no button to confirm; you can complete the care in Kamerplanter. If only one plant is due, each of its reminders arrives on its own, with the **Done** button. In the Home Assistant frontend, a new summary replaces the one from the day before, and a single reminder removes it.
 
 ### Email
 

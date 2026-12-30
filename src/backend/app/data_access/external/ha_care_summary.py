@@ -60,6 +60,7 @@ REMINDER_LABELS: dict[str, dict[ReminderType, str]] = {
 }
 _TITLE = {"de": "Pflege-Zusammenfassung ({count} Aufgaben)", "en": "Care summary ({count} tasks)"}
 _MORE = {"de": "- und {count} weitere", "en": "- and {count} more"}
+_SPOKEN = {"de": "{title}. {count} Pflanzen brauchen Pflege.", "en": "{title}. {count} plants need care."}
 _CARE = {"de": "Pflege", "en": "Care"}
 
 _URGENCY_RANK = {urgency: rank for rank, urgency in enumerate(NotificationUrgency)}
@@ -102,9 +103,20 @@ def _rank(reminder: Notification) -> int:
     return _URGENCY_RANK[reminder.urgency]
 
 
+def _known(language: str) -> str:
+    return language if language in REMINDER_LABELS else "de"
+
+
+def spoken_text(notification: Notification, *, language: str) -> str:
+    """What a speaker says: a summary's title and how many plants wait, not its list; else the text itself."""
+    if notification.notification_type != CARE_SUMMARY_TYPE:
+        return notification.body
+    return _SPOKEN[_known(language)].format(title=notification.title, count=notification.data["plant_count"])
+
+
 def build_care_summary(reminders: Sequence[Notification], *, language: str) -> Notification:
     """One notification for *reminders*, which share one tenant and one recipient."""
-    language = language if language in REMINDER_LABELS else "de"
+    language = _known(language)
     # Most urgent plants first, so the ones cut off the text are the least urgent; stable otherwise.
     plants = sorted(_by_plant(reminders), key=lambda group: -max(map(_rank, group)))
     lines = [
@@ -147,6 +159,16 @@ def build_care_summary(reminders: Sequence[Notification], *, language: str) -> N
     )
 
 
+def summary_banner_id(notification: Notification) -> str:
+    """The id of the summary banner of *notification*'s recipient in its tenant."""
+    return _slot_id(notification, CARE_SUMMARY_TYPE)
+
+
+def _slot_id(notification: Notification, kind: str, plant_key: str = "") -> str:
+    slot = "\x00".join((notification.tenant_key, notification.user_key, kind, plant_key))
+    return f"kamerplanter_{kind.replace('.', '_')}_{hashlib.sha256(slot.encode()).hexdigest()[:16]}"
+
+
 def persistent_notification_id(notification: Notification) -> str:
     """The id of the banner in Home Assistant; a second one with the same id replaces the first.
 
@@ -158,5 +180,4 @@ def persistent_notification_id(notification: Notification) -> str:
     plant_key = notification.data.get("plant_key") if is_care_reminder(notification) else None
     if notification.key and not plant_key and kind not in _REPLACING_TYPES:
         return f"kamerplanter_{notification.key}"
-    slot = "\x00".join((notification.tenant_key, notification.user_key, kind, str(plant_key or "")))
-    return f"kamerplanter_{kind.replace('.', '_')}_{hashlib.sha256(slot.encode()).hexdigest()[:16]}"
+    return _slot_id(notification, kind, str(plant_key or ""))
