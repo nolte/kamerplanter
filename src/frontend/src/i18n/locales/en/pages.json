@@ -3244,6 +3244,8 @@
       "overrideIntervalDays": "Interval (days)",
       "roPercent": "RO water ratio (%)",
       "roPercentHelper": "Empty = use plan default",
+      "referenceBaseEc": "EC of the water planned for",
+      "referenceBaseEcHelper": "Which water is the plan written for? The target EC already includes it. Tap water is often around 0.4, RO water at 0. The plan check uses it.",
       "waterMix": {
         "fetchRecommendation": "Get mix ratio recommendation",
         "recommendedTitle": "{{percent}}% RO water recommended",
@@ -4719,6 +4721,7 @@
         "invalid": "Channel issues found",
         "ecBudget": "EC Budget",
         "noIssues": "No issues",
+        "baseWater": "of which water: {{ec}}",
         "tolerance": "Tolerance"
       },
       "multiChannelActive": "Multi-channel mode active — manage channels from the detail page",

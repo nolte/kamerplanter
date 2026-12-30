@@ -82,7 +82,8 @@ function EcBudgetBar({ budget, targetEc }: { budget: EcBudgetSummary; targetEc: 
           {t('pages.nutrientPlans.dosageCalc.ecBudget')}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          {formatFixed(budget.ec_final, 2)} / {formatFixed(targetEc, 2)} mS/cm
+          {formatFixed(budget.ec_final, 2)}
+          {targetEc > 0 ? ` / ${formatFixed(targetEc, 2)}` : ''} mS/cm
         </Typography>
       </Box>
       <Box

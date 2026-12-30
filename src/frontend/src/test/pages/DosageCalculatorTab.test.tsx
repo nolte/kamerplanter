@@ -336,6 +336,24 @@ describe('DosageCalculatorTab — phase calculation & result', () => {
     expect(screen.queryByTestId('calmag-correction-alert')).not.toBeInTheDocument();
   });
 
+  it('shows no target next to the EC when the plan has none (#3450)', async () => {
+    const user = userEvent.setup();
+    listAllSites.mockResolvedValue([siteWithRo()]);
+    const lean = leanResult();
+    calculateDosages.mockResolvedValue({
+      ...lean,
+      target_ec_ms: 0,
+      ec_budget: { ...lean.ec_budget, ec_base_water: 0.4, ec_final: 0.4 },
+    });
+    renderWithProviders(
+      <DosageCalculatorTab plan={plan} entries={[entry({ target_ec_ms: null })]} />,
+    );
+    await screen.findByText('Tap EC: 0.4 mS/cm');
+    await user.click(screen.getByText(t('enums.phaseName.vegetative')));
+
+    expect(await screen.findByText('0,40 mS/cm')).toBeInTheDocument();
+  });
+
   it('surfaces the site select without crashing when calculation rejects', async () => {
     const user = userEvent.setup();
     listAllSites.mockResolvedValue([siteWithRo()]);
