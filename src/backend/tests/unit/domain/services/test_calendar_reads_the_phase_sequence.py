@@ -161,3 +161,54 @@ def test_the_phase_name_of_a_label_or_an_ai_question_is_found_for_a_sequence_ent
     db.collection.side_effect = lambda name: MagicMock(get=lambda key: stored.get(name, {}).get(key))
     repo = ArangoPlantInstanceRepository(db)
     assert [repo.resolve_phase_name(key) for key in ("e1", "gp1", "gone", "")] == ["vegetative", "flowering", "", ""]
+
+
+def test_the_watering_preview_names_no_day_of_a_dormant_plant() -> None:
+    """#3446 — the preview follows the reminders: no watering while the phase silences it, again afterwards."""
+    today = today_utc()
+    dormant_since = today - timedelta(days=5)
+    row = _row(
+        "e1",
+        [{**_history("e1", dormant_since), "phase_name": "dormancy"}],
+        current_phase="dormancy",
+        sequence_phases=[
+            _entry("e1", "dormancy", 1, 20, watering_interval_days=3),
+            _entry("e2", "sprouting", 2, 21, watering_interval_days=3),
+        ],
+        phase_overrides=None,
+        care_profile={"_key": "cp", "plant_key": "p1", "winter_watering_multiplier": 1.0},
+        last_watering=datetime.combine(dormant_since, datetime.min.time(), tzinfo=UTC).isoformat(),
+    )
+
+    days = [e.start.date() for e in _events(forecast=[row]) if e.category == CalendarEventCategory.WATERING_FORECAST]
+
+    assert days
+    assert min(days) > dormant_since + timedelta(days=20)
+
+
+def test_the_watering_preview_is_empty_for_a_dormant_plant_without_dated_phases() -> None:
+    row = _row(
+        "e1",
+        [],
+        current_phase="dormancy",
+        sequence_phases=[],
+        growth_phases=[],
+        care_profile={"_key": "cp", "plant_key": "p1"},
+    )
+
+    assert _events(forecast=[row]) == []
+
+
+def test_a_dormancy_longer_than_usual_keeps_the_watering_preview_empty() -> None:
+    since = today_utc() - timedelta(days=50)
+    row = _row(
+        "e1",
+        [{**_history("e1", since), "phase_name": "dormancy"}],
+        current_phase="dormancy",
+        sequence_phases=[_entry("e1", "dormancy", 1, 20), _entry("e2", "sprouting", 2, 21)],
+        phase_overrides=None,
+        care_profile={"_key": "cp", "plant_key": "p1"},
+        last_watering=datetime.combine(since, datetime.min.time(), tzinfo=UTC).isoformat(),
+    )
+
+    assert not [e for e in _events(forecast=[row]) if e.category == CalendarEventCategory.WATERING_FORECAST]

@@ -176,6 +176,11 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
         cultivar_traits = care_service._resolve_cultivar_traits(plant.cultivar_key, cultivar_cache, plant.tenant_key)
         season_phase = _season_phase_for(plant)
 
+        # #3446 — the phase silences the same reminders here as on the dashboard; a task still open from before the
+        # plant entered it is closed first.
+        current_phase = care_service.current_phase_name(plant)
+        care_service.close_silenced_care_tasks(plant_key, tenant_key=plant.tenant_key)
+
         # Always ensure next watering task exists (unless plant has active run schedule)
         if not has_plan:
             # Resolve phase-specific watering interval — prefer PhaseSequence, fallback to LifecycleConfig
@@ -216,6 +221,7 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
             if not care_service._engine.should_generate_reminder(
                 profile,
                 rt,
+                current_phase=current_phase,
                 has_active_watering_plan=has_plan,
                 has_nutrient_plan=has_nutrient_plan,
                 overwintering_profile=overwintering_profile,

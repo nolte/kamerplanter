@@ -69,18 +69,38 @@ def evaluate_quarter_climate_violation(
     return None
 
 
-# ── Dormancy-aware phases ──────────────────────────────────────────────
+# ── Phases that silence reminders ──────────────────────────────────────
 
-DORMANCY_PHASES: frozenset[str] = frozenset(
+_FERTILIZING_ONLY: frozenset[ReminderType] = frozenset({ReminderType.FERTILIZING})
+#: Everything but inspection (pest check, winter-quarter and storage controls) and the winter actions themselves.
+_ALL_BUT_INSPECTION: frozenset[ReminderType] = frozenset(
     {
-        "dormancy",
-        "senescence",
-        "hardening_off",
-        "maintenance",
-        "acclimatization",
-        "repotting_recovery",
+        ReminderType.WATERING,
+        ReminderType.FERTILIZING,
+        ReminderType.REPOTTING,
+        ReminderType.LOCATION_CHECK,
+        ReminderType.HUMIDITY_CHECK,
+        ReminderType.DEADHEADING,
     }
 )
+
+#: REQ-022 "Ruhephasen" (operator decision 2026-12-30, #3446): which reminders a phase silences, by phase name. The one
+#: owner of the rule. Not derived from ``phase_role_map``: there ``winter_rest`` and ``dormancy`` share one role, while
+#: a plant in ``winter_rest`` is still watered. A phase that is not listed silences nothing.
+_SILENCED_BY_PHASE: dict[str, frozenset[ReminderType]] = {
+    "dormancy": _ALL_BUT_INSPECTION,
+    "dry_storage": _ALL_BUT_INSPECTION,
+    "winter_rest": _FERTILIZING_ONLY,
+    "rest_phase": _FERTILIZING_ONLY,
+    "maintenance": _FERTILIZING_ONLY,
+    "repotting_recovery": _FERTILIZING_ONLY,
+}
+
+
+def silenced_reminder_types(phase_name: str | None) -> frozenset[ReminderType]:
+    """The care reminders a plant does not get while it is in the phase of this name."""
+    return _SILENCED_BY_PHASE.get(phase_name.lower(), frozenset()) if phase_name else frozenset()
+
 
 # ── Care style presets ─────────────────────────────────────────────────
 
@@ -681,6 +701,10 @@ class CareReminderEngine:
             # periodically while the quarter merely *has* live data (sensor/HA).
             return winter_quarter_has_livedata
 
+        # The plant's phase: the dashboard, the generated tasks and the calendar preview read the same rule.
+        if reminder_type in silenced_reminder_types(current_phase):
+            return False
+
         # Deadheading (REQ-022 §3.2 / AB-016) — blooming ornamentals only, and
         # never for self-cleaning cultivars.
         if reminder_type == ReminderType.DEADHEADING:
@@ -706,10 +730,6 @@ class CareReminderEngine:
         # Fertilizing only makes sense when a nutrient plan is assigned
         if reminder_type == ReminderType.FERTILIZING and not has_nutrient_plan:
             return False
-
-        # Dormancy guard — suppress all except pest_check during dormancy
-        if current_phase and current_phase.lower() in DORMANCY_PHASES:
-            return reminder_type == ReminderType.PEST_CHECK
 
         # Fertilizing guard — only in active months
         if reminder_type == ReminderType.FERTILIZING and month not in profile.fertilizing_active_months:

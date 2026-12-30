@@ -225,7 +225,17 @@ class _World:
         intervals = phase_intervals or {}
         lifecycle_repo = MagicMock()
         lifecycle_repo.get_phase_by_key.side_effect = lambda key: (
-            SimpleNamespace(watering_interval_days=intervals[key]) if key in intervals else None
+            SimpleNamespace(
+                key=key,
+                # A rest phase that is still watered; ``dormancy`` itself silences watering (#3446).
+                name="winter_rest" if key == dormancy_phase_key else "vegetative",
+                watering_interval_days=intervals[key],
+                sequence_order=1,
+                is_terminal=False,
+                lifecycle_key="lifecycle",
+            )
+            if key in intervals
+            else None
         )
         care_plant_repo = MagicMock()
         care_plant_repo.get_by_key.return_value = care_plant

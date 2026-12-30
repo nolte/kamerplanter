@@ -7,7 +7,9 @@ from app.common.enums import (
     CATEGORY_COLORS,
     CalendarEventCategory,
     CalendarEventSource,
+    ReminderType,
 )
+from app.domain.engines.care_reminder_engine import silenced_reminder_types
 from app.domain.engines.nutrient_plan_engine import PlanPosition, resolve_plan_entry
 from app.domain.engines.watering_volume_engine import SUBSTRATE_WATERING_RATIO as _SUBSTRATE_WATERING_RATIO
 from app.domain.models.calendar import CalendarEvent, CalendarEventsQuery
@@ -291,8 +293,19 @@ class CalendarAggregationEngine:
             else:
                 base_date = query.start_date
 
+            # No preview for days on which the plant's phase silences the watering reminder (REQ-022, #3446).
+            spans = self._phase_spans(doc, now)
+            if not spans and ReminderType.WATERING in silenced_reminder_types(doc.get("current_phase")):
+                continue
+            silenced = [
+                # A phase that outlasts its typical duration goes on until the plant leaves it.
+                (span.start.date(), date.max if span.status == "current" and span.end <= now else span.end.date())
+                for span in spans
+                if ReminderType.WATERING in silenced_reminder_types(span.name)
+            ]
+
             # Build phase intervals from lifecycle + cultivar overrides
-            phase_intervals = self._build_phase_intervals(doc, doc.get("cultivar_phase_overrides"), now)
+            phase_intervals = self._build_phase_intervals(spans, doc.get("cultivar_phase_overrides"))
 
             forecast_dates = forecast_engine.generate_forecast(
                 profile=profile,
@@ -318,6 +331,8 @@ class CalendarAggregationEngine:
             dosage_meta = self._resolve_dosage_metadata(doc, now, fertilizer_names)
 
             for d in forecast_dates:
+                if any(start <= d < end for start, end in silenced):
+                    continue
                 events.append(
                     CalendarEvent(
                         id=f"wf:{doc['plant_key']}:{d.isoformat()}",
@@ -496,7 +511,7 @@ class CalendarAggregationEngine:
             )
         return spans
 
-    def _build_phase_intervals(self, doc: dict, cultivar_overrides: dict[str, int] | None, now: datetime) -> list:
+    def _build_phase_intervals(self, spans: list[_PhaseSpan], cultivar_overrides: dict[str, int] | None) -> list:
         """Build PhaseInterval list from the plant's dated phases + cultivar overrides.
 
         Resolution: cultivar override > phase default.
@@ -506,7 +521,7 @@ class CalendarAggregationEngine:
 
         cultivar_map = cultivar_overrides or {}
         intervals: list[PhaseInterval] = []
-        for span in self._phase_spans(doc, now):
+        for span in spans:
             interval = cultivar_map.get(span.name) or span.watering_interval_days
             if interval is None:
                 continue
