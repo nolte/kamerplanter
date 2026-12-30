@@ -9035,7 +9035,18 @@
       }
     }
   },
+  "errors": {
+    "DASHBOARD_LIMIT_REACHED": "A garden can have at most 10 dashboards. Delete one you no longer need first.",
+    "DASHBOARD_VIEW_LIMIT_REACHED": "A dashboard can have at most 10 views. Delete one you no longer need first.",
+    "LAST_DASHBOARD": "The last dashboard cannot be deleted, only reset.",
+    "LAST_DASHBOARD_VIEW": "The last view cannot be deleted, only reset.",
+    "DASHBOARD_STRUCTURE_CONFLICT": "Your dashboards were changed elsewhere in the meantime. The current state is loaded, please try again."
+  },
   "dashboard": {
+    "takeover": {
+      "left_one": "One dashboard from light mode could not be taken over, usually because the garden already has 10 dashboards. It stays saved in this browser.",
+      "left_other": "{{count}} dashboards from light mode could not be taken over, usually because the garden already has 10 dashboards. They stay saved in this browser."
+    },
     "manageWidgets": "Manage widgets",
     "coachmark": "You can personalize your dashboard: add, arrange and resize widgets — via “Edit” or in the settings.",
     "loading": {

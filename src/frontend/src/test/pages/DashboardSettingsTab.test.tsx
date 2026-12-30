@@ -5,7 +5,7 @@ import DashboardSettingsTab from '@/pages/auth/DashboardSettingsTab';
 import i18n from 'i18next';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/mocks/server';
-import { fetchDashboards } from '@/store/slices/userPreferencesSlice';
+import { fetchDashboards } from '@/store/slices/dashboardsSlice';
 import {
   renderWithProviders,
   createStoreWithExpertise,

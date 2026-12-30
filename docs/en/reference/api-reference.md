@@ -1625,8 +1625,15 @@ Every member has their own dashboards in every tenant. A dashboard consists of v
 | `GET` | `/api/v1/t/{slug}/dashboards` | Your dashboards in this tenant |
 | `GET` | `/api/v1/t/{slug}/dashboards/{key}` | One of them |
 | `PATCH` | `/api/v1/t/{slug}/dashboards/{key}/views/{view_id}` | Write the layout of a view |
+| `POST` | `/api/v1/t/{slug}/dashboards` | Create or duplicate a dashboard (`201`) |
+| `PATCH` | `/api/v1/t/{slug}/dashboards/{key}` | Rename it, make it the default, name and order its views |
+| `PUT` | `/api/v1/t/{slug}/dashboards/order` | Order the dashboards |
+| `POST` | `/api/v1/t/{slug}/dashboards/{key}/reset` | Set the first view to the base selection and delete the others |
+| `DELETE` | `/api/v1/t/{slug}/dashboards/{key}` | Delete a dashboard (`204`) |
+| `POST` | `/api/v1/t/{slug}/dashboards/{key}/views` | Create or duplicate a view (`201`) |
+| `DELETE` | `/api/v1/t/{slug}/dashboards/{key}/views/{view_id}` | Delete a view |
 
-As long as you have not saved anything, the server returns a derived first dashboard: with your former `dashboard_layout` from the preferences, or with `layout: null` if you never personalized anything (the base selection of your experience level then applies). Only your first `PATCH` creates it; the `key` stays the same.
+As long as you have not saved anything, the server returns a derived first dashboard: with your former `dashboard_layout` from the preferences, or with `layout: null` if you never personalized anything (the base selection of your experience level then applies). Only your first change creates it, including the creation of a second dashboard; the `key` stays the same.
 
 ```json title="PATCH …/views/view-1"
 {
@@ -1643,11 +1650,31 @@ As long as you have not saved anything, the server returns a derived first dashb
 
 `base_revision` is the `revision` of the view your change is based on. `layout: null` restores the base selection. The response is the whole dashboard with the new revision.
 
+### Managing Dashboards and Views
+
+A tenant holds at most 10 of your dashboards, and a dashboard at most 10 views. Names have 1 to 60 characters and may repeat; `null` means "not named".
+
+```json title="POST …/dashboards"
+{
+  "name": "Greenhouse",
+  "views": [{"name": "Overview", "layout": null}]
+}
+```
+
+- **Create:** you send the views with their layouts. `layout: null` is the base selection of your experience level, a layout without widgets an empty view. For a copy, send `copy_of` with the `key` instead of `views`. A view works the same way with `layout` or `copy_of` (the `view_id`).
+- **`replace_untouched: true`** replaces your only dashboard if you never changed it. The user interface uses it when it takes over dashboards from Light Mode.
+- **Change (`PATCH`):** only the fields you send are changed. `is_default: true` makes the dashboard the default. `views` names all views with `view_id` and `name` in the new order.
+- **Order:** `{"keys": [...]}` names all your dashboards in the new order.
+- **Delete:** if it was the default dashboard, the first remaining one becomes the default.
+
 | Status | Meaning |
 |--------|---------|
 | `403` | Called with an API key, or not a member of the tenant |
 | `404` | The dashboard or view does not exist for you in this tenant |
 | `409` `DASHBOARD_REVISION_CONFLICT` | The view was changed in the meantime; nothing was written. Read again and decide |
+| `409` `DASHBOARD_STRUCTURE_CONFLICT` | Your list does not name exactly the stored dashboards or views. Read again |
+| `422` `DASHBOARD_LIMIT_REACHED`, `DASHBOARD_VIEW_LIMIT_REACHED` | There are 10 dashboards or 10 views already |
+| `422` `LAST_DASHBOARD`, `LAST_DASHBOARD_VIEW` | The last dashboard and the last view can only be reset |
 | `422` | Invalid setting of a known widget, or a layout that is too large. An unknown widget is not an error, it is kept |
 
 !!! note "The `dashboard_layout` field of the preferences"

@@ -5,7 +5,7 @@ import i18n from 'i18next';
 import type { DashboardLayout, TakeoverStatus, TenantWithRole } from '@/api/types';
 import LightModeTakeoverDialog from '@/components/tenants/LightModeTakeoverDialog';
 import { getActiveTenantSlug, setActiveTenantSlug } from '@/api/client';
-import { migrateLocalDashboardLayout } from '@/store/slices/userPreferencesSlice';
+import { takeOverLocalDashboards } from '@/lib/localDashboards';
 import { authState, createTestStore, renderWithProviders, userDashboard } from '@/test/helpers';
 
 /**
@@ -28,7 +28,7 @@ vi.mock('@/api/endpoints/tenants', async () => ({
   listMyTenants: vi.fn(),
 }));
 
-const dashboardsApi = vi.hoisted(() => ({ listDashboards: vi.fn(), updateDashboardView: vi.fn() }));
+const dashboardsApi = vi.hoisted(() => ({ listDashboards: vi.fn(), changeDashboards: vi.fn() }));
 vi.mock('@/api/endpoints/dashboards', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/endpoints/dashboards')>()),
   ...dashboardsApi,
@@ -180,9 +180,9 @@ describe('the dashboard this browser kept in light mode (REQ-045 §3.7)', () => 
     });
     writtenTo = [];
     dashboardsApi.listDashboards.mockReset().mockResolvedValue([userDashboard(null, 0)]);
-    dashboardsApi.updateDashboardView.mockReset().mockImplementation(async (_key, _view, sent) => {
+    dashboardsApi.changeDashboards.mockReset().mockImplementation(async () => {
       writtenTo.push(getActiveTenantSlug());
-      return userDashboard(sent, 1);
+      return { dashboard: userDashboard(layout, 1) };
     });
     setActiveTenantSlug('tester');
     (tenantApi.listMyTenants as ReturnType<typeof vi.fn>).mockResolvedValue([PERSONAL, TAKEN_OVER]);
@@ -203,7 +203,7 @@ describe('the dashboard this browser kept in light mode (REQ-045 §3.7)', () => 
   it('waits for the decision instead of going to the personal garden', async () => {
     const store = renderInPersonalGarden();
 
-    await store.dispatch(migrateLocalDashboardLayout());
+    await takeOverLocalDashboards(store.dispatch);
 
     expect(writtenTo).toEqual([]);
     expect(values.has('kp-dashboard-layout')).toBe(true);

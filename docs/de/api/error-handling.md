@@ -107,6 +107,11 @@ Alle API-Fehler folgen einem einheitlichen JSON-Format. Jede Fehlerantwort enth�
 | `PHASE_TRANSITION_INVALID` | 422 | Ungültiger Übergang im Phasenstatus (z.B. Rückwärtsübergang) |
 | `INVALID_STATUS_TRANSITION` | 422 | Ungültiger Statuswechsel eines Objekts |
 | `DASHBOARD_REVISION_CONFLICT` | 409 | Die Ansicht des Dashboards wurde inzwischen geändert; nichts wurde geschrieben |
+| `DASHBOARD_STRUCTURE_CONFLICT` | 409 | Die genannten Dashboards oder Ansichten sind nicht genau die gespeicherten; nichts wurde geschrieben |
+| `DASHBOARD_LIMIT_REACHED` | 422 | Der Mandant hat für dich schon 10 Dashboards |
+| `DASHBOARD_VIEW_LIMIT_REACHED` | 422 | Das Dashboard hat schon 10 Ansichten |
+| `LAST_DASHBOARD` | 422 | Das letzte Dashboard lässt sich nicht löschen, nur zurücksetzen |
+| `LAST_DASHBOARD_VIEW` | 422 | Die letzte Ansicht lässt sich nicht löschen, nur zurücksetzen |
 | `INVALID_RUN_STATE` | 409 | Operation im aktuellen Zustand nicht erlaubt |
 
 ### Pflanzenschutz- und Erntefehler

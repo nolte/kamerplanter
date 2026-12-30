@@ -198,7 +198,7 @@ Hattest du dein Dashboard schon angepasst, als es noch für alle Gärten gleich 
 
 Verlässt du einen Garten, wird dein Dashboard dort gelöscht. In deiner [Datenauskunft](privacy.md) sind deine Dashboards enthalten, im Archiv eines Gartens nicht.
 
-Im [Light-Modus](light-mode.md) — ohne Registrierung — wird dein Layout stattdessen im Browser-Speicher (localStorage) deines Geräts gesichert. Registrierst du dich später, übernimmt Kamerplanter dein lokales Layout einmalig automatisch in deinen Account. Hast du dort schon ein eigenes Dashboard, bleibt dieses, und das lokale wird verworfen. Fragt dich Kamerplanter nach dem Umstieg, ob du den bisherigen Garten übernimmst, wartet das lokale Layout auf deine Entscheidung und zieht mit in diesen Garten um.
+Im [Light-Modus](light-mode.md) — ohne Registrierung — wird dein Layout stattdessen im Browser-Speicher (localStorage) deines Geräts gesichert. Registrierst du dich später, übernimmt Kamerplanter deine lokalen Dashboards automatisch in deinen Account. Hast du dort schon eigene, kommen die lokalen dazu. Je Garten sind höchstens 10 Dashboards möglich; was nicht mehr passt, bleibt in diesem Browser gespeichert, und Kamerplanter sagt dir, wie viele es sind. Sobald wieder Platz ist, ziehen sie beim nächsten Start um. Fragt dich Kamerplanter nach dem Umstieg, ob du den bisherigen Garten übernimmst, warten die lokalen Dashboards auf deine Entscheidung und ziehen mit in diesen Garten um.
 
 ---
 

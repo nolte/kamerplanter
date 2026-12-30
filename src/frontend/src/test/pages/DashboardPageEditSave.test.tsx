@@ -100,10 +100,10 @@ function storeWithLayout(layout: DashboardLayout) {
         smart_home_enabled: false,
         module_visibility: {},
       },
-      dashboards: loadedDashboards(layout),
       loading: false,
       error: null,
     },
+    dashboards: loadedDashboards(layout),
   });
 }
 
@@ -426,7 +426,7 @@ describe('DashboardPage — the garden changes under an open edit session (REQ-0
 
   function storeInGardenA() {
     return createTestStore({
-      userPreferences: { preferences: null, loading: false, error: null, dashboards: loadedDashboards(LAYOUT) },
+      dashboards: loadedDashboards(LAYOUT),
       tenants: { myTenants: [garden('a'), garden('b')], activeTenant: garden('a'), isLoading: false, error: null },
     });
   }
