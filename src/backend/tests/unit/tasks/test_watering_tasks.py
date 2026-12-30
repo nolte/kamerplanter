@@ -12,6 +12,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from app.domain.engines.nutrient_plan_engine import PlanPosition
+from app.domain.engines.watering_schedule_engine import RunRest
+from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry
+
 
 @pytest.fixture(autouse=True)
 def _mock_dependencies(monkeypatch):
@@ -22,10 +26,28 @@ def _mock_dependencies(monkeypatch):
     mock_deps.get_nutrient_plan_repo = MagicMock()  # type: ignore[attr-defined]
     # #2166 — the beat asks the run's tenant; a MagicMock tenant is truthy, so every tenant here is active.
     mock_deps.get_tenant_repo = MagicMock()  # type: ignore[attr-defined]
+    # #3450 — no watering of these runs is recorded anywhere but in their tasks.
+    mock_deps.get_watering_repo = MagicMock()  # type: ignore[attr-defined]
+    mock_deps.get_watering_repo.return_value.get_last_watering_date_for_run.return_value = None
+    # #3450 — only the entry that applies today is watered; the runs here stand in their first vegetative week.
+    mock_deps.get_planting_run_service = MagicMock()  # type: ignore[attr-defined]
+    standing = (PlanPosition("vegetative"), RunRest())
+    mock_deps.get_planting_run_service.return_value.get_plan_standing.return_value = standing
 
     monkeypatch.setitem(sys.modules, "app.common.dependencies", mock_deps)
 
     yield mock_deps
+
+
+def _vegetative_entry(channel: DeliveryChannel) -> NutrientPlanPhaseEntry:
+    return NutrientPlanPhaseEntry(
+        plan_key="plan_1",
+        phase_name="vegetative",
+        sequence_order=1,
+        week_start=1,
+        week_end=4,
+        delivery_channels=[channel],
+    )
 
 
 def _legacy_run(**overrides):
@@ -93,8 +115,8 @@ class TestGenerateWateringTasks:
             result = generate_watering_tasks()
 
         assert result == {"created": 1, "skipped": 0}
-        task_repo.create.assert_called_once()
-        created = task_repo.create.call_args.args[0]
+        task_repo.create_plan_task.assert_called_once()
+        created = task_repo.create_plan_task.call_args.args[0]
         assert created.name.startswith("watering:run_1:")
         assert created.tenant_key == "tenant_1"
         assert created.instruction == "Scheduled watering for run Tomatoes"
@@ -117,11 +139,9 @@ class TestGenerateWateringTasks:
             result = generate_watering_tasks()
 
         assert result == {"created": 0, "skipped": 0}
-        task_repo.create.assert_not_called()
+        task_repo.create_plan_task.assert_not_called()
 
     def test_multi_channel_creates_per_channel_task(self, _mock_dependencies):
-        from types import SimpleNamespace
-
         run_repo = MagicMock()
         run_repo.get_active_runs_with_schedule.return_value = [_legacy_run(plan_key="plan_1")]
         _mock_dependencies.get_planting_run_repo.return_value = run_repo
@@ -130,15 +150,14 @@ class TestGenerateWateringTasks:
         task_repo.find_by_field.return_value = []
         _mock_dependencies.get_task_repo.return_value = task_repo
 
-        channel = SimpleNamespace(
+        channel = DeliveryChannel(
             channel_id="root",
-            enabled=True,
             label="Root zone",
-            schedule=SimpleNamespace(preferred_time="07:30"),
-            application_method=SimpleNamespace(value="fertigation"),
+            schedule={"schedule_mode": "interval", "interval_days": 2, "preferred_time": "07:30"},
+            application_method="fertigation",
         )
         nutrient_plan_repo = MagicMock()
-        nutrient_plan_repo.get_phase_entries.return_value = [SimpleNamespace(delivery_channels=[channel])]
+        nutrient_plan_repo.get_phase_entries.return_value = [_vegetative_entry(channel)]
         _mock_dependencies.get_nutrient_plan_repo.return_value = nutrient_plan_repo
 
         with patch("app.domain.engines.watering_schedule_engine.WateringScheduleEngine") as engine_cls:
@@ -149,14 +168,12 @@ class TestGenerateWateringTasks:
             result = generate_watering_tasks()
 
         assert result == {"created": 1, "skipped": 0}
-        task_repo.create.assert_called_once()
-        created = task_repo.create.call_args.args[0]
+        task_repo.create_plan_task.assert_called_once()
+        created = task_repo.create_plan_task.call_args.args[0]
         assert created.name.startswith("watering:run_1:root:")
         assert "Root zone" in created.instruction
 
     def test_multi_channel_skips_disabled_channel(self, _mock_dependencies):
-        from types import SimpleNamespace
-
         run_repo = MagicMock()
         run_repo.get_active_runs_with_schedule.return_value = [_legacy_run(plan_key="plan_1")]
         _mock_dependencies.get_planting_run_repo.return_value = run_repo
@@ -165,9 +182,9 @@ class TestGenerateWateringTasks:
         task_repo.find_by_field.return_value = []
         _mock_dependencies.get_task_repo.return_value = task_repo
 
-        channel = SimpleNamespace(channel_id="root", enabled=False, schedule=None)
+        channel = DeliveryChannel(channel_id="root", application_method="drench", enabled=False, schedule=None)
         nutrient_plan_repo = MagicMock()
-        nutrient_plan_repo.get_phase_entries.return_value = [SimpleNamespace(delivery_channels=[channel])]
+        nutrient_plan_repo.get_phase_entries.return_value = [_vegetative_entry(channel)]
         _mock_dependencies.get_nutrient_plan_repo.return_value = nutrient_plan_repo
 
         with patch("app.domain.engines.watering_schedule_engine.WateringScheduleEngine") as engine_cls:
@@ -178,7 +195,7 @@ class TestGenerateWateringTasks:
             result = generate_watering_tasks()
 
         assert result == {"created": 0, "skipped": 0}
-        task_repo.create.assert_not_called()
+        task_repo.create_plan_task.assert_not_called()
 
     def test_idempotent_skip_when_task_already_exists(self, _mock_dependencies):
         run_repo = MagicMock()
@@ -205,17 +222,17 @@ class TestGenerateWateringTasks:
             result = generate_watering_tasks()
 
         assert result == {"created": 0, "skipped": 1}
-        task_repo.create.assert_not_called()
+        task_repo.create_plan_task.assert_not_called()
 
 
 class TestFindLastCompletedDate:
     def test_returns_none_when_no_completed_tasks(self, _mock_dependencies):
-        from app.tasks.watering_tasks import _find_last_completed_date
+        from app.domain.services.run_watering_history import last_settled_task_date
 
         task_repo = MagicMock()
         task_repo.find_by_field.return_value = []
 
-        result = _find_last_completed_date(task_repo, "run_1", "watering:run_1:")
+        result = last_settled_task_date(task_repo, "run_1", "watering:run_1:", tenant_key="")
 
         assert result is None
 
@@ -224,7 +241,7 @@ class TestFindLastCompletedDate:
 
         from app.common.enums import TaskCategory, TaskStatus
         from app.domain.models.task import Task
-        from app.tasks.watering_tasks import _find_last_completed_date
+        from app.domain.services.run_watering_history import last_settled_task_date
 
         task_repo = MagicMock()
         # Regression #456: the repository returns Pydantic ``Task`` models, not dicts.
@@ -239,7 +256,7 @@ class TestFindLastCompletedDate:
             ),
         ]
 
-        result = _find_last_completed_date(task_repo, "run_1", "watering:run_1:")
+        result = last_settled_task_date(task_repo, "run_1", "watering:run_1:", tenant_key="")
 
         assert result == date(2026, 6, 10)
 
@@ -249,7 +266,7 @@ class TestFindLastCompletedDate:
 
         from app.common.enums import TaskCategory, TaskStatus
         from app.domain.models.task import Task
-        from app.tasks.watering_tasks import _find_last_completed_date
+        from app.domain.services.run_watering_history import last_settled_task_date
 
         task_repo = MagicMock()
         task_repo.find_by_field.return_value = [
@@ -279,7 +296,7 @@ class TestFindLastCompletedDate:
             ),
         ]
 
-        result = _find_last_completed_date(task_repo, "run_1", "watering:run_1:")
+        result = last_settled_task_date(task_repo, "run_1", "watering:run_1:", tenant_key="")
 
         assert result == date(2026, 6, 12)
 
@@ -288,7 +305,7 @@ class TestFindLastCompletedDate:
 
         from app.common.enums import TaskCategory, TaskStatus
         from app.domain.models.task import Task
-        from app.tasks.watering_tasks import _find_last_completed_date
+        from app.domain.services.run_watering_history import last_settled_task_date
 
         task_repo = MagicMock()
         task_repo.find_by_field.return_value = [
@@ -302,7 +319,7 @@ class TestFindLastCompletedDate:
             ),
         ]
 
-        result = _find_last_completed_date(task_repo, "run_1", "watering:run_1:ch_b:")
+        result = last_settled_task_date(task_repo, "run_1", "watering:run_1:ch_b:", tenant_key="")
 
         assert result is None
         # The history lookup must query by planting_run_key — a changed field
@@ -413,7 +430,8 @@ class TestDeferredTask:
 
         assert self._generate(_mock_dependencies, task, monkeypatch=monkeypatch) == created
 
-    @pytest.mark.parametrize(("days_ago", "created"), [(0, 0), (1, 1)], ids=["today", "yesterday"])
+    # Yesterday's too (#3450): it is open, and an interval puts no second task beside an open one.
+    @pytest.mark.parametrize(("days_ago", "created"), [(0, 0), (1, 0)], ids=["today", "yesterday"])
     def test_taken_back_it_stands_for_that_day(self, _mock_dependencies, monkeypatch, days_ago, created):
         from datetime import UTC, datetime, timedelta
 

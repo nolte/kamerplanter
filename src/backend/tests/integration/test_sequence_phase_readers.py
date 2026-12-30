@@ -21,10 +21,12 @@ from app.data_access.arango.calendar_source_repository import ArangoCalendarSour
 from app.data_access.arango.feeding_repository import ArangoFeedingRepository
 from app.data_access.arango.phase_sequence_repository import ArangoPhaseSequenceRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
-from app.data_access.arango.tank_repository import ArangoTankRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.domain.engines.calendar_aggregation_engine import CalendarAggregationEngine
 from app.domain.models.calendar import CalendarEventsQuery
+from app.domain.models.nutrient_plan import NutrientPlanPhaseEntry
+from app.domain.models.planting_run import PlantingRun
+from app.domain.models.tank import Tank
 from app.domain.models.tenant import Tenant
 from app.domain.services.calendar_service import CalendarService
 from app.migrations.seeds.registry import run_seeds
@@ -59,7 +61,6 @@ _WRITTEN = (
     col.TASKS,
     col.TANKS,
     col.PLANTING_RUNS,
-    col.PLANTING_RUN_ENTRIES,
 )
 
 
@@ -303,26 +304,36 @@ def test_the_last_settled_task_is_the_tenants_newest_completed_or_skipped_one(db
     assert found is not None and found.key == "newest"
 
 
-def test_a_tanks_plan_names_the_phase_of_its_sequence_driven_plants(db: Any) -> None:
-    _stand(db, "p1", "Eruca vesicaria", "vegetative")
+def test_a_tanks_plan_names_the_phase_and_the_entry_of_its_sequence_driven_plants(db: Any) -> None:
+    """Through the real services: the plants come from ``run_contains``, the entry from phase *and* week (#3450)."""
+    _stand(db, "p1", "Eruca vesicaria", "vegetative", days=15)
     db.collection(col.NUTRIENT_PLANS).insert({"_key": "np", "tenant_key": TENANT, "name": "Plan"}, overwrite=True)
-    db.collection(col.NUTRIENT_PLAN_PHASE_ENTRIES).insert(
-        {"_key": "npe", "plan_key": "np", "phase_name": "vegetative", "sequence_order": 1}, overwrite=True
+    for order, (start, end) in enumerate([(1, 2), (3, 6)], start=1):
+        entry = NutrientPlanPhaseEntry(
+            plan_key="np", phase_name="vegetative", sequence_order=order, week_start=start, week_end=end
+        )
+        document = entry.model_dump(mode="json", exclude_none=True) | {"_key": f"npe{order}"}
+        db.collection(col.NUTRIENT_PLAN_PHASE_ENTRIES).insert(document, overwrite=True)
+    run = PlantingRun(
+        name="Run",
+        run_type="monoculture",
+        status="active",
+        location_key="loc",
+        tenant_key=TENANT,
+        nutrient_plan_key="np",
     )
-    db.collection(col.PLANTING_RUNS).insert(
-        {
-            "_key": "run",
-            "tenant_key": TENANT,
-            "name": "Run",
-            "status": "active",
-            "location_key": "loc",
-            "nutrient_plan_key": "np",
-        }
+    db.collection(col.PLANTING_RUNS).insert(run.model_dump(mode="json", exclude_none=True) | {"_key": "run"})
+    db.collection(col.RUN_CONTAINS).insert(
+        {"_key": "p1", "_from": f"{col.PLANTING_RUNS}/run", "_to": f"{col.PLANT_INSTANCES}/p1", "detached_at": None},
+        overwrite=True,
     )
-    db.collection(col.PLANTING_RUN_ENTRIES).insert({"run_key": "run", "plant_key": "p1", "detached_at": None})
-    db.collection(col.TANKS).insert({"_key": "tank", "tenant_key": TENANT, "location_key": "loc"})
-    (plan,) = ArangoTankRepository(db).get_active_nutrient_plans("tank", tenant_key=TENANT)
-    assert plan["current_phase"] == "vegetative"
+    tank = Tank(name="Tank", tank_type="nutrient", volume_liters=50, location_key="loc", tenant_key=TENANT)
+    db.collection(col.TANKS).insert(tank.model_dump(mode="json", exclude_none=True) | {"_key": "tank"})
+
+    (plan,) = dependencies.get_tank_service().get_active_nutrient_plans("tank", tenant_key=TENANT)
+
+    assert (plan["current_phase"], plan["plant_count"]) == ("vegetative", 1)
+    assert plan["current_phase_entry"]["_key"] == "npe2"
 
 
 def test_the_plant_card_names_the_phase(db: Any) -> None:

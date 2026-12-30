@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Fokus: Nutzpflanze (Indoor/Hydro)
 Technologie: Python, ArangoDB, Regelbasierte Logik
 Status: Entwurf
-Version: 3.12 (Grundsatz „im Zweifel die niedrigere Dosis“: Zusätze nie über der Plandosis, Produktmaximum auch ohne Skalierung und in der Planprüfung, Dosen der mitgelieferten Pläne entsprechend gesenkt, REQ-004-A §5.2/§5.5/§5.6; Ziel-EC schließt das Ausgangswasser ein, `reference_base_ec` ist das Wasser, für das der Plan geschrieben ist, Planprüfung rechnet es mit; Ziel-EC optional — ohne ihn gilt die Dosis des Plans unverändert; Plagron-Werte aus dem aktuellen Rechner des Herstellers, Zielwerte je Plan-Gruppe in REQ-004-A §5.6 — #3450); 3.11 (Zeitbasis je Phasen-Eintrag: `time_base` = `from_planting` | `calendar_year`; Einträge des Kalenderjahrs werden nur mit der Kalenderwoche verglichen, Validierung getrennt je Zeitbasis; zwei Hydro-/Coco-Pläne mit ihren acht Düngern im Seed, zehn nicht belegte Pläne bleiben draußen — #3427); 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
+Version: 3.13 (Gießaufgaben, Gießtermine eines Runs und die Pläne am Tank folgen dem Eintrag, der heute gilt; Phasen-Override und Plan-Gießplan wirken auch bei Kanälen ohne eigenen Gießplan; ergänzende Gießvorgänge zählen nicht als Gießen nach Plan; 422 für einen unbekannten Kanal; trocken ruhende Pflanzen gießt der Plan nicht, ruhende düngt er nicht — #3450); 3.12 (Grundsatz „im Zweifel die niedrigere Dosis“: Zusätze nie über der Plandosis, Produktmaximum auch ohne Skalierung und in der Planprüfung, Dosen der mitgelieferten Pläne entsprechend gesenkt, REQ-004-A §5.2/§5.5/§5.6; Ziel-EC schließt das Ausgangswasser ein, `reference_base_ec` ist das Wasser, für das der Plan geschrieben ist, Planprüfung rechnet es mit; Ziel-EC optional — ohne ihn gilt die Dosis des Plans unverändert; Plagron-Werte aus dem aktuellen Rechner des Herstellers, Zielwerte je Plan-Gruppe in REQ-004-A §5.6 — #3450); 3.11 (Zeitbasis je Phasen-Eintrag: `time_base` = `from_planting` | `calendar_year`; Einträge des Kalenderjahrs werden nur mit der Kalenderwoche verglichen, Validierung getrennt je Zeitbasis; zwei Hydro-/Coco-Pläne mit ihren acht Düngern im Seed, zehn nicht belegte Pläne bleiben draußen — #3427); 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
 ```
 
 ## 1. Business Case
@@ -2739,7 +2739,7 @@ POST   /api/v1/nutrient-plans/{key}/migrate-to-channels
 | `PUT /api/v1/nutrient-plans/{plan_key}/entries/{ek}` | Request akzeptiert optionales `delivery_channels[]` |
 | `GET /api/v1/nutrient-plans/{key}/validate` | Response enthält zusätzliches `channel_validations: list[ChannelValidation]` mit per-Channel und Cross-Channel Validierungsergebnissen |
 | `POST /api/v1/watering-events/confirm` | Request akzeptiert optionales `channel_id: str` zur Zuordnung des Events zu einem Channel |
-| `POST /api/v1/watering-events/quick-confirm` | Request akzeptiert optionales `channel_id: str` |
+| `POST /api/v1/watering-events/quick-confirm` | Request akzeptiert optionales `channel_id: str`. Bei beiden, wie bei den Gegenstücken unter `watering-logs`: 422 für einen Kanal, den der Plan des Runs nicht hat (§4.7) |
 
 **API-Schemas:**
 
@@ -2809,15 +2809,50 @@ class MigrationResponse(BaseModel):
 
 Der bestehende Celery-Beat-Task `watering-generate-tasks-daily` wird erweitert:
 
-- **Legacy-Modus** (`delivery_channels=[]`): Verhalten bleibt unverändert — ein Task pro Run und Tag.
-- **Multi-Channel-Modus** (`delivery_channels` nicht leer): Pro fälligem Channel ein separater Task.
+**Welcher Eintrag gilt (seit Version 3.13, #3450).** Der Task fragt dieselbe Regel wie die Dosierung (`resolve_plan_entry`, §1 „Aktuelle-Woche-Berechnung“) für die Phase, in der die meisten Pflanzen des Runs stehen. Aus genau diesem Eintrag entstehen Aufgaben:
+
+1. Aktive Kanäle mit eigenem Gießplan: pro fälligem Kanal ein separater Task. Weitere Kanäle ohne Gießplan bekommen dann keinen.
+2. Sonst ein Task für den ganzen Run nach dem `watering_schedule_override` des Eintrags, ohne Override nach dem Gießplan des Plans. Das gilt auch, wenn der Eintrag Kanäle ohne eigenen Gießplan oder gar keine Kanäle hat.
+3. Sind alle Kanäle des Eintrags abgeschaltet, entsteht kein Task.
+
+**Kein Eintrag gilt**, wenn die Regel keinen findet oder noch keine Pflanze des Runs in einer Phase steht. Dasselbe gilt für eine Ruhephase, die der Plan nicht kennt: Findet die Regel nur über die Woche einen Eintrag, der selbst keine Ruhephase ist, bekommt der ruhende Run keine Aufgabe aus dem Plan. Ein Plan mit Ruhe-Eintrag gießt in der Ruhe nach diesem Eintrag, außer für Pflanzen in trockener Ruhe (nächster Absatz). Ohne geltenden Eintrag übernehmen die Pflegeerinnerungen (REQ-022, Gießplan-Guard). Ein Plan ganz ohne Einträge gießt nach seinem Gießplan.
+
+**Trockene Ruhe:** Der Plan gießt keine Pflanze, deren Phase und Winterpflege das Gießen stumm schalten. Das entscheidet je Pflanze die Regel „Ruhephasen“ aus REQ-022 (`silenced_reminder_types`), dieselbe wie bei den Pflegeerinnerungen: nie in `dry_storage` und `winter_hull_change`, in `dormancy` und den übrigen Ruhephasen (etwa `winter_rest`) nicht bei Winterpflege „kein Gießen“ (`dormancy_watering = "none"`). Der Eintrag des Plans ändert daran nichts, auch nicht bei einem Plan ohne Einträge. Im gemischten Run gilt:
+
+- **Der Eintrag** richtet sich weiter nach der Phase der meisten Pflanzen, wie die Dosierung. Trocken ruhende Pflanzen zählen dabei mit.
+- **Ruhen alle Pflanzen dieser Phase trocken**, gießt der Plan den Run heute nicht: keine Aufgabe, keine Termine. Die übrigen Pflanzen bekommen ihre Pflegeerinnerungen.
+- **Sonst** entsteht die Aufgabe für den Run. Sie nennt die Pflanzen, die trocken bleiben. Diese zählen nicht für das letzte Gießen, und die Bestätigung schreibt für sie weder Gieß- noch Düngeeintrag noch Pflegebestätigung.
+- **Bestätigt der Nutzer ein Gießen, obwohl alle Pflanzen trocken ruhen**, wird es für alle erfasst: Er hat gegossen. Entfernte Pflanzen und solche ohne Phase ändern daran nichts.
+- **Offene Aufgaben:** Gießt der Plan den Run nicht mehr, schließt der nächste Lauf des Erzeugers die offenen Planaufgaben (`PENDING`) als `skipped`, und ihre Benachrichtigungen gelten als erledigt. Aufgaben in Bearbeitung, wieder geöffnete und wiederkehrende bleiben offen. Im gemischten Run ergänzt oder entfernt der Lauf die Namen der ruhenden Pflanzen in der Anweisung offener Aufgaben, in eckigen Klammern; der Text davor und dahinter bleibt.
+
+**Kein Dünger in der Ruhe:** Schaltet die Phase einer Pflanze das Düngen stumm (Regel „Ruhephasen“, also auch `maintenance` und `repotting_recovery`), bekommt sie den Dünger des Runs nicht. Überdüngen schadet mehr als eine ausgelassene Düngung.
+
+- **Düngt die Aufgabe**, versorgt der Plan diese Pflanze nicht: Die Aufgabe nennt sie („nur Wasser“), sie zählt nicht für das letzte Gießen, die Bestätigung schreibt nichts für sie, und ihre eigene Gieß-Erinnerung läuft weiter. So wird sie gegossen, aber nicht gedüngt.
+- **Eine Aufgabe mit reinem Wasser** versorgt sie wie jede andere Pflanze. Düngt daneben ein anderer Kanal, nennt nur dessen Aufgabe sie, und sie behält ihre eigene Gieß-Erinnerung: Ein seltener Klarwasser-Kanal ersetzt das Wasser nicht, das ihr zwischen den Düngungen fehlt.
+- **Ob eine Aufgabe düngt**, entscheidet die Regel aus REQ-037 §3.4 (F-30) am geltenden Eintrag; im Zweifel düngt sie.
+- **Ist keine Pflanze übrig, die gedüngt werden darf**, entsteht keine düngende Aufgabe, und offene werden wie oben geschlossen. Die Pflegeerinnerungen übernehmen das Gießen.
+
+**Lässt sich der Plan nicht lesen**, gießt der Run nach dem Gießplan des Plans, trocken ruhende Pflanzen bleiben ausgenommen, und die Aufgabe gilt als düngend. Lassen sich die Phasen der Pflanzen nicht lesen, entsteht keine Aufgabe, und die Pflegeerinnerungen übernehmen.
+
+**Letztes Gießen:** Aufgaben und Gießtermine rechnen mit demselben Tag, dem spätesten aus drei Quellen: `watering_events`, `watering_logs` und den erledigten oder übersprungenen Planaufgaben desselben Kanals. Ein Tag zählt, wenn mindestens die Hälfte der Pflanzen des Runs gegossen wurde (ohne die trocken ruhenden); eine einzelne von Hand gegossene Pflanze verschiebt die übrigen nicht. Ein Eintrag ohne Kanal zählt für jeden Kanal. `foliar` und `top_dress` beantworten nur ihresgleichen. Für die Aufgabe des ganzen Runs zählt eine Kanalaufgabe nur, wenn sie erledigt ist und der Kanal gleichartig ausbringt; eine übersprungene Kanalaufgabe verschiebt den Run nicht.
+
+**Ergänzende Gießvorgänge** (`is_supplemental`, REQ-014) zählen nicht als Gießen nach Plan: Sie schließen keine Planaufgabe und starten kein Intervall neu. Sie kommen zur geplanten Bewässerung hinzu und ersetzen sie nicht.
+
+**Intervall:** Solange die Aufgabe eines Kanals oder Runs offen ist, legt ein Intervall-Gießplan keine zweite daneben, auch wenn der Nutzer sie nach einer Verschiebung zurückgeholt hat. Bei festen Wochentagen bekommt jeder Tag seine eigene, außer an einem Tag, an dem schon gegossen wurde. Eine übersprungene Aufgabe zählt für das Intervall wie eine erledigte.
+
+**Bestätigen:** Ein bestätigtes Gießen schließt alle offenen Planaufgaben dieses Kanals bis heute, gleich ob die Bestätigung eine Aufgabe oder nur ein Datum nennt. Ist eine Aufgabe trotzdem offen, obwohl seither gegossen wurde, schließt sie der nächste Lauf des Erzeugers mit dem Tag des Gießens. Erreicht das bestätigte Gießen eine Pflanze mit eigener offener Gieß-Erinnerung (`PENDING`, von der Pflege-Automatik erzeugt), gilt auch diese als erledigt, gleich wann sie fällig war; die nächste tägliche Planung rechnet ab diesem Gießen. Selbst angelegte, wieder geöffnete und wiederkehrende Aufgaben bleiben offen. `foliar` und `top_dress` erledigen keine Gieß-Erinnerung. Hat der Nutzer die Aufgabe inzwischen übersprungen oder erledigt, bleibt es dabei. Die Ausbringung kommt vom Kanal, sonst vom Override des Eintrags, sonst vom Gießplan des Plans. Nennt die Anfrage einen Kanal (`channel_id`), den kein Eintrag des Run-Plans hat, antwortet sie mit 422 und schreibt nichts. Ausgenommen ist der Kanal, den die bestätigte Planaufgabe selbst trägt: Sie lässt sich auch nach einer Planänderung noch bestätigen.
+
+**Bestehende Aufgaben:** Aufgaben, die vor einem Phasenwechsel oder vor Version 3.13 für Kanäle anderer Phasen entstanden sind, bleiben offen. Der Phasenwechsel schließt oder löscht sie nicht; der Nutzer überspringt sie. Ausgenommen sind Aufgaben, die wegen der Ruhe keiner Pflanze mehr dienen (siehe „Trockene Ruhe“).
+
+Die Gießtermine eines Runs (`GET …/planting-runs/{key}/watering-schedule`) folgen derselben Regel. Sie schreiben den heute geltenden Eintrag über den ganzen Vorschauzeitraum fort und sagen keinen Phasenwechsel voraus.
 
 **Task-Generierung im Multi-Channel-Modus:**
 
 ```
 Für jeden PlantingRun mit zugewiesenem NutrientPlan:
-  Für jede Phase-Entry passend zur aktuellen Phase:
-    due_channels = WateringScheduleEngine.get_due_channels(entry, today, last_dates)
+  applied = applied_watering(entries, position, plan.watering_schedule, …)   # höchstens ein Eintrag
+  Wenn applied Kanäle hat:
+    due_channels = Kanäle mit fälligem Gießplan
     Für jeden due_channel:
       -> Task erstellen mit:
         task_name: "watering:{run_key}:{channel_id}:{date}"

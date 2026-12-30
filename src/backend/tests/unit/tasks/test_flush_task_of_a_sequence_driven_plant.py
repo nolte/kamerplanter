@@ -19,7 +19,7 @@ import pytest
 from app.common import dependencies
 from app.common.enums import TaskStatus, TenantStatus
 from app.data_access.arango import collections as col
-from app.data_access.arango.tank_repository import ArangoTankRepository
+from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
 from app.domain.models.task import Task
 from app.tasks.tank_maintenance_tasks import check_runoff_trends
 
@@ -60,11 +60,11 @@ def test_a_plant_on_a_sequence_entry_gets_its_flush_task(monkeypatch: pytest.Mon
     assert tasks.create_task.call_args.args[0].name == "flush:runoff_trend:plant_1"
 
 
-def test_the_plans_of_a_tank_name_the_phase_in_either_key_space() -> None:
-    """The same lookup in ``get_active_nutrient_plans``: without a phase name no plan entry matches, so no dosage."""
+def test_the_plants_of_a_run_name_the_phase_in_either_key_space() -> None:
+    """The tank's plans take the run's phase from here (#3450): without a phase name no plan entry matches."""
     database = _PlantOnASequenceEntry()
 
-    ArangoTankRepository(database).get_active_nutrient_plans("tank_1", tenant_key="tenant_1")  # type: ignore[arg-type]
+    ArangoPlantingRunRepository(database).get_run_plants("run_1")  # type: ignore[arg-type]
 
     (query,) = database.queries
     assert f"'{col.PHASE_SEQUENCE_ENTRIES}/'" in query

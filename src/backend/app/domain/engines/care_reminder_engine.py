@@ -89,7 +89,7 @@ _ALL_BUT_INSPECTION: frozenset[ReminderType] = frozenset(
 #: ``winter_rest`` is still watered. A phase that is not listed silences nothing. Read only through
 #: :func:`silenced_reminder_types`, the one owner of the rule.
 _SILENCED_BY_PHASE: dict[str, frozenset[ReminderType]] = {
-    "dormancy": _ALL_BUT_INSPECTION,  # watering: see _WATERED_AS_WINTER_CARE_SAYS
+    "dormancy": _ALL_BUT_INSPECTION - {ReminderType.WATERING},
     "dry_storage": _ALL_BUT_INSPECTION,
     "winter_hull_change": _ALL_BUT_INSPECTION,
     "winter_rest": _FERTILIZING_ONLY,
@@ -102,8 +102,20 @@ _SILENCED_BY_PHASE: dict[str, frozenset[ReminderType]] = {
     "summer_dormancy": _FERTILIZING_ONLY,
     "winter_dormancy": _FERTILIZING_ONLY,
 }
-#: Rest phases in which the winter care of the plant decides about watering.
-_WATERED_AS_WINTER_CARE_SAYS: frozenset[str] = frozenset({"dormancy"})
+#: Rest phases that are watered unless the winter care of the plant says ``none`` (#3450). ``maintenance`` and
+#: ``repotting_recovery`` are no rest.
+_WATERED_AS_WINTER_CARE_SAYS: frozenset[str] = frozenset(
+    {
+        "dormancy",
+        "winter_rest",
+        "rest_phase",
+        "summer_rest",
+        "cool_rest",
+        "rest_after_bloom",
+        "summer_dormancy",
+        "winter_dormancy",
+    }
+)
 
 
 def winter_care_stops_watering(profile: CareProfile) -> bool:
@@ -115,8 +127,8 @@ def silenced_reminder_types(phase_name: str | None, profile: CareProfile) -> fro
     """The care reminders a plant with this care profile does not get while it is in the phase of this name."""
     phase = (phase_name or "").lower()
     silenced = _SILENCED_BY_PHASE.get(phase, frozenset())
-    if phase in _WATERED_AS_WINTER_CARE_SAYS and not winter_care_stops_watering(profile):
-        return silenced - {ReminderType.WATERING}
+    if phase in _WATERED_AS_WINTER_CARE_SAYS and winter_care_stops_watering(profile):
+        return silenced | {ReminderType.WATERING}
     return silenced
 
 

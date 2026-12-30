@@ -6,6 +6,9 @@ from pydantic import BaseModel, Discriminator, Field, field_validator, model_val
 from app.common.enums import ApplicationMethod, PhaseName, PlanTimeBase, ScheduleMode, SubstrateType
 from app.domain.models.privacy import PERSON_LABEL_MAX_LENGTH
 
+#: The longest interval a watering schedule can have.
+MAX_WATERING_INTERVAL_DAYS = 90
+
 
 class FertilizerDosage(BaseModel):
     fertilizer_key: str
@@ -52,7 +55,7 @@ MethodParams = Annotated[
 class WateringSchedule(BaseModel):
     schedule_mode: ScheduleMode
     weekday_schedule: list[int] = Field(default_factory=list)  # 0=Mo..6=Su
-    interval_days: int | None = Field(default=None, ge=1, le=90)
+    interval_days: int | None = Field(default=None, ge=1, le=MAX_WATERING_INTERVAL_DAYS)
     preferred_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     application_method: ApplicationMethod = ApplicationMethod.DRENCH
     reminder_hours_before: int = Field(default=2, ge=0, le=24)

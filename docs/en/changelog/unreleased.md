@@ -158,6 +158,17 @@ Graphical garden and bed planning (REQ-053), documented under [Garden Plan](../u
 
 ### Backend
 
+- **Upgrade note: watering tasks follow the current phase** (issue #3450, REQ-004 v3.13). A run with a nutrient plan got tasks for the channels of every phase. Now only the entry that applies today counts.
+    - **Shipped plans create watering tasks for the first time.** Until now, plants in an active run with such a plan got neither a watering task nor a watering reminder if the plan has a watering schedule. The first task appears with the first daily run after the update, one per run. If you watered more recently than the interval, it waits until the interval has passed. After that, the interval the plan gives for the phase applies.
+    - **Without a matching entry**, for example in a rest phase the plan does not know, you get the care reminders of the phase. Once the plan waters again, Kamerplanter closes the open, automatically created watering and fertilizing tasks. **Care tasks from before the update** carry no marker and stay open; skip them yourself.
+    - **Plants at dry rest** are no longer watered by the plan, even if it has an entry for the rest: never in dry storage, and not in dormancy or the other rest phases if the winter care says "no watering". In a mixed run the task names the plants that stay dry.
+    - **Resting plants no longer get the run's fertilizer.** If the phase of a plant silences fertilizing, which includes maintenance and repotting recovery, a feeding task names it as "plain water only", and it keeps its own watering reminder. If no plant may be fed, no feeding task is created.
+    - **Open tasks when plants go to rest:** if a task serves no plant any more, the daily run closes it as skipped; otherwise it adds the names of the resting plants.
+    - **Confirming a watering closes the task:** Until now the watering task stayed open when you confirmed the watering in the run. The first run after the update closes open tasks that have been answered since. A skipped task comes back only after the interval. Waterings marked as supplemental close no task and do not move the interval.
+    - **Watering dates of a run** now also count entries in the watering log, and a day counts only if at least half of the plants were watered. Confirmations use the application method of the channel or the phase.
+    - **Tasks already created for other phases** stay open. Skip them if you do not need them.
+    - **Confirming a watering (API):** the `confirm` and `quick-confirm` endpoints accept `channel_id` and answer `422` if the plan of the run does not have that channel.
+    - **Active nutrient plans of a tank (API):** phase, plant count and entry were empty until now. They are now filled and follow the same rule as the dosages.
 - **Upgrade note: the nutrient plans that come with Kamerplanter give less fertilizer** (issue #3450, REQ-004 v3.12, REQ-004-A v1.4). The EC per ml/L stored for the Plagron fertilizers was too low (Terra Grow 0.08 instead of 0.24), so the dosage calculator scaled the doses up. Now the manufacturer's values apply, and where sources conflict, the lower dose. With the water a plan is written for, the calculator recommends no more base fertilizer than before in any phase with Plagron, and less in almost all of them. Examples in ml/L, before → now:
 
     | Plan and phase | Calculator | Dose in the plan |

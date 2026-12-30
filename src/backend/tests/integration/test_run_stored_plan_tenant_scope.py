@@ -39,7 +39,6 @@ _DOCUMENTS = (
     col.NUTRIENT_PLANS,
     col.PLANT_INSTANCES,
     col.FERTILIZERS,
-    col.PLANTING_RUN_ENTRIES,
     col.NUTRIENT_PLAN_PHASE_ENTRIES,
     col.GROWTH_PHASES,
     col.PHASE_SEQUENCE_ENTRIES,
@@ -110,9 +109,6 @@ def db():
             )
         ]
     )
-    database.collection(col.PLANTING_RUN_ENTRIES).insert_many(
-        [{"run_key": run, "plant_key": f"plant_{run}", "detached_at": None} for run in ("a_own", "a_foreign")]
-    )
     database.collection(col.RUN_CONTAINS).insert_many(
         [
             {"_from": f"{col.PLANTING_RUNS}/{run}", "_to": f"{col.PLANT_INSTANCES}/plant_{run}", "detached_at": None}
@@ -137,6 +133,8 @@ class TestTankActivePlans:
         own = next(p for p in plans if p["run_key"] == "a_own")
         assert sorted(f["key"] for f in own["fertilizers"]) == ["fert_a", "fert_global"]
         assert "B secret fertilizer" not in str(plans)
+        # Counted over ``run_contains``: a run entry names a species, never a plant (#3450).
+        assert own["plant_count"] == 1
 
     def test_another_tenant_reads_nothing_through_the_tank(self, db) -> None:
         assert ArangoTankRepository(db).get_active_nutrient_plans("tank_a", tenant_key=B) == []
@@ -153,7 +151,26 @@ class TestScheduleReads:
             ("b_own", "plan_b"),
         ]
 
+    def test_a_request_reads_only_the_runs_of_its_tenant(self, db) -> None:
+        runs = ArangoPlantingRunRepository(db)
+        everywhere = runs.get_active_runs_with_schedule()
+
+        own = [row["run_key"] for row in runs.get_active_runs_with_schedule(tenant_key=A)]
+
+        assert own == [row["run_key"] for row in everywhere if row["tenant_key"] == A]
+        assert own
+        assert runs.get_active_runs_with_schedule(tenant_key="somebody-else") == []
+
     def test_the_care_beat_follows_a_plan_only_under_the_runs_tenant(self, db) -> None:
-        keys = ArangoPlantingRunRepository(db).get_plant_keys_with_active_schedule()
+        keys = ArangoPlantingRunRepository(db).get_plant_keys_with_active_schedule(
+            ["a_own", "a_foreign", "a_global", "b_own"]
+        )
 
         assert keys == {"plant_a_own", "plant_a_global", "plant_b_own"}
+
+    def test_the_care_beat_asks_only_for_the_runs_watered_today(self, db) -> None:
+        """#3450: a run whose plan has no entry for today keeps the care reminders of its plants."""
+        repo = ArangoPlantingRunRepository(db)
+
+        assert repo.get_plant_keys_with_active_schedule(["a_global"]) == {"plant_a_global"}
+        assert repo.get_plant_keys_with_active_schedule([]) == set()

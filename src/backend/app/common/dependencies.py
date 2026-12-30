@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from arango.database import StandardDatabase
@@ -77,7 +77,7 @@ from app.domain.engines.invitation_engine import InvitationEngine
 from app.domain.engines.lineage_engine import LineageEngine
 from app.domain.engines.login_throttle_engine import LoginThrottleEngine
 from app.domain.engines.membership_engine import MembershipEngine
-from app.domain.engines.nutrient_plan_engine import NutrientPlanValidator
+from app.domain.engines.nutrient_plan_engine import NutrientPlanValidator, PlanPosition
 from app.domain.engines.password_engine import PasswordEngine
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
@@ -155,6 +155,7 @@ from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
 
 if TYPE_CHECKING:
+    from app.common.enums import ApplicationMethod
     from app.data_access.arango.activity_repository import ArangoActivityRepository
     from app.data_access.arango.actuator_repository import ArangoActuatorRepository
     from app.data_access.arango.ai_repository import (
@@ -1049,6 +1050,7 @@ def get_planting_run_service() -> PlantingRunService:
         reservation_repo=get_planting_reservation_repo(),
         plant_phase_callbacks=_plant_phase_callbacks,
         task_repo=get_task_repo(),
+        care_repo=get_care_reminder_repo(),
     )
 
 
@@ -1100,7 +1102,24 @@ def get_tank_service() -> TankService:
         fertilizer_repo=get_fertilizer_repo(),
         site_anchors=get_site_repo(),
         nutrient_plan_repo=get_nutrient_plan_repo(),
+        run_position=_run_plan_position,
     )
+
+
+def _run_plan_position(run_key: str, tenant_key: str) -> PlanPosition | None:
+    """Where the plants of a run stand for its plan; the run service is built only when a tank asks."""
+    runs = get_planting_run_service()
+    return runs.get_plan_position(runs.get_run(run_key, tenant_key=tenant_key), tenant_key=tenant_key)
+
+
+def _plants_left_out(run_key: str, channel_id: str | None, *, tenant_key: str) -> Collection[str]:
+    """The plants a confirmed watering did not reach; the run service is built only when one is confirmed."""
+    return get_planting_run_service().plants_left_out(run_key, channel_id, tenant_key=tenant_key)
+
+
+def _planned_application_method(run_key: str, channel_id: str | None, *, tenant_key: str) -> ApplicationMethod | None:
+    """How the run's plan applies a watering confirmed today; the run service is built only when one is confirmed."""
+    return get_planting_run_service().planned_application_method(run_key, channel_id, tenant_key=tenant_key)
 
 
 def get_task_entity_guard() -> TaskEntityGuard:
@@ -1168,6 +1187,7 @@ def get_watering_service() -> WateringService:
         feeding_repo=get_feeding_repo(),
         nutrient_plan_repo=get_nutrient_plan_repo(),
         care_repo=get_care_reminder_repo(),
+        care_service=get_care_reminder_service(),
         plant_repo=get_plant_repo(),
         species_repo=get_species_repo(),
         substrate_repo=get_substrate_repo(),
@@ -1177,6 +1197,8 @@ def get_watering_service() -> WateringService:
         irrigation_demand_repo=get_irrigation_demand_repo(),
         fertilizer_repo=get_fertilizer_repo(),
         fill_event_anchors=get_tank_repo(),
+        planned_method=_planned_application_method,
+        left_out=_plants_left_out,
     )
 
 
@@ -1197,6 +1219,8 @@ def get_watering_log_service() -> WateringLogService:
         plant_repo=get_plant_repo(),
         fertilizer_repo=get_fertilizer_repo(),
         fill_event_anchors=get_tank_repo(),
+        planned_method=_planned_application_method,
+        left_out=_plants_left_out,
     )
 
 

@@ -28,10 +28,68 @@ One predicate for both services, so the two confirmation paths cannot drift
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Collection
+from typing import Any, Protocol
 
-from app.common.exceptions import NotFoundError
+from app.common.enums import ApplicationMethod
+from app.common.exceptions import NotFoundError, ValidationError
+from app.domain.engines.watering_task_purity import plan_task_channel
+from app.domain.models.nutrient_plan import NutrientPlanPhaseEntry, WateringSchedule
 from app.domain.services.feeding_references import require_readable_nutrient_plan
+
+
+class PlannedMethod(Protocol):
+    """``PlantingRunService.planned_application_method``."""
+
+    def __call__(self, run_key: str, channel_id: str | None, *, tenant_key: str) -> ApplicationMethod | None: ...
+
+
+class PlantsLeftOut(Protocol):
+    """``PlantingRunService.plants_left_out``."""
+
+    def __call__(self, run_key: str, channel_id: str | None, *, tenant_key: str) -> Collection[str]: ...
+
+
+class PhaseEntrySource(Protocol):
+    """The one read of the nutrient plan repository the channel check needs."""
+
+    def get_phase_entries(self, plan_key: str) -> list[NutrientPlanPhaseEntry]: ...
+
+
+def confirmed_channel(task: Any, run_key: str) -> str | None:
+    """The channel a confirmed task of this run's plan names in its name; ``None`` for any other task."""
+    if task is None or getattr(task, "planting_run_key", None) != run_key:
+        return None
+    return plan_task_channel(task)[1]
+
+
+def require_channel_of_the_plan(plan_repo: PhaseEntrySource | None, plan_key: str | None, channel_id: str) -> None:
+    """Refuse a channel no entry of the run's plan has: a watering recorded for it would answer no task (#3450).
+
+    Raises:
+        ValidationError: 422 - the plan has no such channel, or the run has no plan the tenant may read.
+    """
+    entries = plan_repo.get_phase_entries(plan_key) if plan_repo is not None and plan_key else []
+    if not any(channel.channel_id == channel_id for entry in entries for channel in entry.delivery_channels):
+        reason = "The nutrient plan of this planting run has no such channel."
+        raise ValidationError(
+            reason, details=[{"field": "channel_id", "reason": reason, "code": "CHANNEL_NOT_IN_PLAN"}]
+        )
+
+
+def confirmed_method(
+    planned: PlannedMethod | None,
+    plan_schedule: WateringSchedule | None,
+    run_key: str,
+    channel_id: str | None,
+    *,
+    tenant_key: str,
+) -> ApplicationMethod:
+    """How a confirmed watering was applied: as today's plan entry says, else the plan-level schedule (#3450)."""
+    method = planned(run_key, channel_id, tenant_key=tenant_key) if planned is not None else None
+    if method is not None:
+        return method
+    return plan_schedule.application_method if plan_schedule is not None else ApplicationMethod.DRENCH
 
 
 def require_confirmable_run(run_repo: Any, run_key: str, *, tenant_key: str) -> None:
@@ -73,3 +131,24 @@ def own_run_plants(run_repo: Any, plant_repo: Any, run_key: str, *, tenant_key: 
         if plant is not None and tenant_key and getattr(plant, "tenant_key", None) == tenant_key:
             rows.append(row)
     return rows
+
+
+def watered_run_plants(
+    rows: list[dict[str, Any]],
+    left_out: PlantsLeftOut | None,
+    run_key: str,
+    channel_id: str | None,
+    *,
+    tenant_key: str,
+) -> list[dict[str, Any]]:
+    """The plants a confirmed watering of the run reached (REQ-004 §4.7, #3450).
+
+    Left out are those at dry rest and, when the watering feeds, those that get no fertilizer. When that leaves no
+    standing plant in a phase, all of them count: the user says that the run was watered.
+    """
+    absent = left_out(run_key, channel_id, tenant_key=tenant_key) if left_out is not None and rows else ()
+    if not absent:
+        return rows
+    reached = [row for row in rows if row.get("_key") not in absent]
+    served = any(row.get("removed_on") is None and row.get("current_phase") for row in reached)
+    return reached if served else rows
