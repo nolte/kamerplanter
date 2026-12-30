@@ -97,10 +97,10 @@ Available options:
 !!! info "Allowed targets"
     The text-to-speech entity ID must be a `media_player.*` or `tts.*` entity. Kamerplanter only calls services in the `notify` and `tts` domains of Home Assistant; any other value is rejected when you save. An invalid value saved earlier is no longer sent — correct it so the settings can be saved again.
 
-Additionally, Kamerplanter fires a Home Assistant event for every notification (e.g. `kamerplanter_care_due`), which you can use to trigger your own HA automations — for example, opening an irrigation valve on a watering reminder.
+Additionally, Kamerplanter fires a Home Assistant event you can use to trigger your own automations: `kamerplanter_notification` for every single message, `kamerplanter_care_summary` for the summary of several care reminders. The [Home Assistant guide](../guides/home-assistant-integration.md#care-summary) has an example.
 
 !!! tip "Multiple reminders are bundled"
-    If several care reminders occur at the same time, the Home Assistant channel merges them into a single summary message instead of overwhelming you with many individual notifications.
+    If at least two plants are due in the morning, you get one summary in Home Assistant instead of many single messages. It has no button to confirm; you can complete the care in Kamerplanter. If only one plant is due, each of its reminders arrives on its own, with the **Done** button. In the Home Assistant frontend, a new summary replaces the one from the day before.
 
 ### Email
 
@@ -175,7 +175,10 @@ Under **Quiet hours**, set a daily time window (default: 22:00–07:00) during w
 
 ### Batching
 
-Multiple reminders that fall due at the same time are combined into a single message within a batching window (default: 30 minutes, adjustable from 1 to 120 minutes) instead of being delivered individually.
+Kamerplanter combines the care reminders due in the morning into one message for email and Apprise, and for Home Assistant from two due plants on. Browser push arrives once per reminder.
+
+!!! warning "Not yet implemented"
+    The **Batching** switch and the batching window are saved but do not affect delivery yet.
 
 ### Daily Summary
 
