@@ -15,6 +15,7 @@ bis R-40 und ist für jeden Plattform-Admin sichtbar; Vorschau endet spätestens
 Nachtrag #3229 (2026-12-09): `tenant_import_requests.member_grants[]` (Zuordnung des Starts, jetzt als Liste mit
 `archive_key`) und `tenant_import_requests.failure_entries` — beide bei einer Kontolöschung → Marker (Listenregeln)
 Nachtrag #3420 (2026-12-29): `phase_histories.undone_by_user_key` (Marker-Regel, Art.-15-Quelle)
+Nachtrag #2502 (2026-12-30, F-22): `dashboards` (eigene Dashboards je Mandant, REQ-045 v2.0)
 Anforderungs-IDs: PRIV-030 … PRIV-049 (Inventarregeln)
 Änderung v1.1: `erasure_mirror` statt Raw-Key-Ledger, `migration_reports`, Ableitungswege jenseits der statischen
 Prüfung (§5a); Rechtsgrundlagen-Spalten verweisen auf `06` §2 (PA-nn) und `13` (L-nn).
@@ -128,6 +129,7 @@ M = `management`, PA = Plattform-Admin. Evidenz: VERIFIED_CODE am SHA `007a4ea90
 | | `auth_providers`, `refresh_tokens` (inkl. `ip_address` R-03, `device_info`) | AUTH | ja | Sitzungen | 6(1)(b)/(f) | keine | Token-Ablauf; IP 7 d | gelöscht | IP anonymisiert | — |
 | | `api_keys` (Hash, Label, IP-Allowlist, `tenant_scope`) | AUTH | ja (Label, IPs) | M2M | 6(1)(b) | Eigentümer, `technical` | Lebensdauer des Schlüssels | gelöscht; mandantengebundene Schlüssel mit dem Mandanten | — | `mcp_audit_log` verweist darauf |
 | | `user_preferences`, `onboarding_states`, `notification_preferences` (Push-`subscriptions`) | PRO | ja | UI, Zustellung | 6(1)(b) | selbst | Lebensdauer | gelöscht | — | — |
+| | `dashboards.{user_key, tenant_key, name, views[]}` (REQ-045 §2, #2502) — Widget-Auswahl, Anordnung, Einstellungen (z. B. Ortstext eines Wetter-Widgets) | PRO | ja | UI | 6(1)(b) | selbst | bis Ende der Mitgliedschaft | gelöscht mit Mitgliedschaft, Mandant und Konto; Art.-15-Quelle | — | erste Fassung aus `user_preferences.dashboard_layout`; nicht im Mandantenexport |
 | | `memberships.{user_key, tenant_key, role, admin_scopes, is_active, joined_at}` | IDN | ja | Mandantenzugriff | 6(1)(b) | Mitglieder (`/members`), Plattform-Admin | bis Ende der Mitgliedschaft (Zeile gelöscht) | gelöscht | — | `security_audit_log` (alte Rolle 730 d); `members.jsonl` |
 | | `invitations.{email, invited_by_user_key, accepted_by_user_key}` | IDN/ATTR | ja | Onboarding | 6(1)(b) | `management` | R-12 30 d | `invited_by` → Marker; angenommene Zeilen gelöscht | Marker | — |
 | | `location_assignments` (inkl. `notes`, Freitext) | ATTR (`assigned_to`) | ja | Zuständigkeitshinweis (REQ-049 §3.5) | 6(1)(b) | Mitglieder ([v]; `(t)` nach PRIV-309) | mit der Mitgliedschaft | gelöscht | — | Beetlisten-CSV `include_assignment` |

@@ -168,6 +168,7 @@ planned → active → harvesting → completed
 | `starter_kits` | Pre-configured starter sets | `kit_id` (unique), `difficulty`, `sort_order` |
 | `onboarding_states` | Onboarding wizard progress | `user_key`, `completed_at` |
 | `user_preferences` | User preferences | `expertise_level`, `show_all_fields` |
+| `dashboards` | Personal dashboards per user and tenant (REQ-045) | `tenant_key`, `user_key`, `views[]` |
 | `user_favorites` | Favorited species, plans, fertilizers | `_from` (user), `_to` (target entity) |
 
 ### Propagation (REQ-017)
