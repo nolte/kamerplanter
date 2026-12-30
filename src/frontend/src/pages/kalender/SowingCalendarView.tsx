@@ -79,7 +79,7 @@ interface SowingCalendarViewProps {
   favorites: Set<string>;
   onToggleFavorite: (speciesKey: string) => void;
   showFavoritesOnly: boolean;
-  /** The selected site; its page holds the frost dates. */
+  /** The selected site, if its page has fields for the frost dates (not a room, tent or windowsill). */
   siteKey?: string;
 }
 
@@ -92,7 +92,7 @@ function isClosedByFrost(entry: SowingCalendarEntry): boolean {
 
 /** Convert a date string (YYYY-MM-DD) to an approximate week number (1-52). */
 function dateToWeek(dateStr: string): number {
-  const d = new Date(dateStr);
+  const d = new Date(`${dateStr}T00:00:00`); // local day, as `jan1`
   const jan1 = new Date(d.getFullYear(), 0, 1);
   const diff = d.getTime() - jan1.getTime();
   return Math.min(52, Math.max(1, Math.ceil((diff / 86400000 + jan1.getDay() + 1) / 7)));
@@ -176,13 +176,7 @@ export default function SowingCalendarView({ entries, frostConfig, year, favorit
     });
   }, [entries, favorites, showFavoritesOnly, selectedCategories]);
 
-  const formatDate = (dateStr: string) => {
-    const d = new Date(dateStr);
-    return formatDateWith(d, {
-      day: 'numeric',
-      month: 'short',
-    });
-  };
+  const formatDate = (dateStr: string) => formatDateWith(dateStr, { day: 'numeric', month: 'short' });
 
   const assumedLabel = (label: string, assumed: boolean | undefined) =>
     assumed ? `${label} ${t('pages.calendar.sowingCalendar.assumed')}` : label;
@@ -222,17 +216,16 @@ export default function SowingCalendarView({ entries, frostConfig, year, favorit
           </Box>
         )}
 
-        {lastFrostAssumed && !frostConfig?.protected_site && (
+        {lastFrostAssumed && (
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }} data-testid="sowing-assumed-frost-hint">
-            {siteKey ? (
+            {t(`pages.calendar.sowingCalendar.${siteKey || frostConfig?.protected_site ? 'assumedHintSite' : 'assumedHintNoSite'}`)}
+            {siteKey && (
               <>
-                {t('pages.calendar.sowingCalendar.assumedHintSite')}{' '}
+                {' '}
                 <MuiLink component={Link} to={`/standorte/sites/${siteKey}`}>
                   {t('pages.calendar.sowingCalendar.openSite')}
                 </MuiLink>
               </>
-            ) : (
-              t('pages.calendar.sowingCalendar.assumedHintNoSite')
             )}
           </Typography>
         )}

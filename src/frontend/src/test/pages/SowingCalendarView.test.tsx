@@ -308,7 +308,20 @@ describe('SowingCalendarView', () => {
     renderFrost({ last_frost_source: 'default', protected_site: true });
 
     expect(screen.getByTestId('sowing-protected-site-hint')).toBeInTheDocument();
-    expect(screen.queryByTestId('sowing-assumed-frost-hint')).not.toBeInTheDocument();
+    // The chip says "(assumed)", so the hint explains it here as well; a room has no field to link to.
+    expect(screen.getByTestId('sowing-assumed-frost-hint')).toHaveTextContent('for this site');
+    expect(within(screen.getByTestId('sowing-assumed-frost-hint')).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('shows the calendar day of a frost date west of Greenwich', () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    try {
+      expect(new Date(2027, 0, 1).getTimezoneOffset()).toBe(300);
+      renderFrost({ last_frost_date: `${Y}-05-08` });
+      expect(screen.getByText(/Last frost.*May 8/i)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('names a species whose sowing months end before the frost does, also without any bar', () => {

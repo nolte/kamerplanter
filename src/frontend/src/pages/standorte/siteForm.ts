@@ -209,6 +209,8 @@ function refineThresholds(data: SiteFormData, ctx: z.RefinementCtx, t: TFunction
 
 /** A frost date needs both day and month, and the two must name a real day. */
 function refineFrostDates(data: SiteFormData, ctx: z.RefinementCtx, t: TFunction): void {
+  // The form hides the dates of the other types: an error there could not be seen, and nothing is sent.
+  if (!isWeatherRelevantSiteType(data.type)) return;
   for (const key of FROST_DATE_KEYS) {
     const { day, month } = data.frost_dates[key];
     if (day === null && month === null) continue;
@@ -312,13 +314,15 @@ export function frostDatesToFields(
 /**
  * The frost dates the request carries: only those the user changed. A key that is left out keeps the stored date and
  * its origin; `null` clears it, and the server then falls back to the value of the climate zone, if there is one.
+ * A site type whose form hides the dates sends none.
  */
 export function frostDatesToPayload(
-  data: Pick<SiteFormData, 'frost_dates'>,
+  data: Pick<SiteFormData, 'type' | 'frost_dates'>,
   site: Partial<Pick<Site, FrostDateKey>> | null | undefined,
 ): Partial<Record<FrostDateKey, string | null>> {
   const before = frostDatesToFields(site).frost_dates;
   const payload: Partial<Record<FrostDateKey, string | null>> = {};
+  if (!isWeatherRelevantSiteType(data.type)) return payload;
   for (const key of FROST_DATE_KEYS) {
     const { day, month } = data.frost_dates[key];
     if (day === before[key].day && month === before[key].month) continue;

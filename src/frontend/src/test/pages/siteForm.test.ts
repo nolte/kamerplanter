@@ -291,10 +291,11 @@ describe('siteForm — frost dates (#3467)', () => {
 
   it('sends only a changed date, null for a cleared one', () => {
     const { frost_dates } = frostDatesToFields(site);
-    expect(frostDatesToPayload({ frost_dates }, site)).toEqual({});
+    expect(frostDatesToPayload({ type: 'outdoor', frost_dates }, site)).toEqual({});
     expect(
       frostDatesToPayload(
         {
+          type: 'outdoor',
           frost_dates: {
             last_frost_date_avg: { day: null, month: null },
             first_frost_date_avg: { day: 29, month: 2 },
@@ -313,6 +314,13 @@ describe('siteForm — frost dates (#3467)', () => {
   ])('refuses %o', async (value, field, message) => {
     const { errors } = await runResolver(buildSiteResolver(identityT), dates(value));
     expect(errors).toMatchObject({ frost_dates: { last_frost_date_avg: { [field]: { message } } } });
+  });
+
+  it('neither checks nor sends the dates of a type whose form hides them', async () => {
+    const hidden: SiteFormData = { ...dates({ day: 15, month: null }), type: 'indoor' };
+    const { errors } = await runResolver(buildSiteResolver(identityT), hidden);
+    expect(errors).toEqual({});
+    expect(frostDatesToPayload(hidden, site)).toEqual({});
   });
 
   it('accepts an empty date and 29 February', async () => {

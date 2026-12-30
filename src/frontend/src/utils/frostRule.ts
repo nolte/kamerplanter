@@ -6,6 +6,9 @@ import type { Species } from '@/api/types';
  */
 export const DEFAULT_FROST_DAY = { month: 5, day: 15 } as const;
 
+/** Last frost assumed on a protected site (`DEFAULT_LAST_FROST_PROTECTED`), where frost holds nothing back. */
+export const PROTECTED_LAST_FROST_DAY = { month: 5, day: 1 } as const;
+
 /** The frost rule covers sowing windows that open in the first half of the year (`LAST_FROST_RULE_MONTH`). */
 const LAST_FROST_RULE_MONTH = 6;
 

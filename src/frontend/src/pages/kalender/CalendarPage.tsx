@@ -12,6 +12,7 @@ import Popover from '@mui/material/Popover';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import DataTable from '@/components/common/DataTable';
+import { isWeatherRelevantSiteType } from '@/pages/standorte/siteForm';
 import type { Column } from '@/components/common/DataTable';
 import Collapse from '@mui/material/Collapse';
 import TextField from '@mui/material/TextField';
@@ -1064,7 +1065,7 @@ export default function CalendarPage() {
             favorites={sowingFavorites}
             onToggleFavorite={handleToggleSowingFavorite}
             showFavoritesOnly={showFavoritesOnly}
-            siteKey={selectedSiteKey || undefined}
+            siteKey={sites.find((s) => s.key === selectedSiteKey && isWeatherRelevantSiteType(s.type))?.key}
           />
         )
       ) : viewMode === 'season' ? (

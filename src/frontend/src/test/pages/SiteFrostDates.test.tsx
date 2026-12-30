@@ -94,6 +94,7 @@ describe('Site form — frost dates', () => {
 
     await user.click(screen.getByTestId('frost-date-clear-eisheilige_date'));
     expect(dayInput('eisheilige_date')).toHaveValue(null);
+    expect(dayInput('eisheilige_date')).toHaveFocus();
     await user.click(screen.getByTestId('form-submit-button'));
 
     await waitFor(() => expect(bodies).toHaveLength(1));
@@ -111,6 +112,13 @@ describe('Site form — frost dates', () => {
 
     expect(await screen.findByText(/enter day and month/)).toBeInTheDocument();
     expect(bodies).toEqual([]);
+  });
+
+  it('names the earlier assumption of a greenhouse', async () => {
+    renderSite({ type: 'greenhouse' });
+
+    await waitFor(() => expect(source('last_frost_date_avg')).toHaveTextContent(/assumes May 1\./));
+    expect(source('eisheilige_date')).toHaveTextContent(/assumes May 15\./);
   });
 
   it('is not offered for a room', async () => {

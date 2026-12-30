@@ -8,15 +8,13 @@ import { createTestStore, renderWithProviders } from '../helpers';
 import { server } from '../mocks/server';
 import type { TenantRole } from '@/api/types';
 
-const thisMonth = new Date().getMonth() + 1;
-
 /** Two species spanning the various toggle-filter predicates. */
 const filterableSpecies = [
   {
     key: 'sp-indoor', scientific_name: 'Ocimum basilicum', common_names: ['Basil'], family_key: 'fam-1', family_name: 'Lamiaceae',
     genus: 'Ocimum', growth_habit: 'herb', root_type: 'fibrous', hardiness_zones: [], native_habitat: '', allelopathy_score: 0, base_temp: 10,
     indoor_suitable: 'yes', container_suitable: 'yes', balcony_suitable: 'yes', greenhouse_recommended: true,
-    frost_sensitivity: 'tender', allows_harvest: true, support_required: false, direct_sow_months: [thisMonth],
+    frost_sensitivity: 'sensitive', allows_harvest: true, support_required: false, direct_sow_months: [5, 6],
     created_at: '2024-01-01T00:00:00Z', updated_at: null,
   },
   {
@@ -39,6 +37,9 @@ function seedFilterableSpecies() {
 describe('SpeciesListPage', () => {
   beforeEach(() => {
     i18n.changeLanguage('de');
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('renders the page title', async () => {
@@ -156,7 +157,19 @@ describe('SpeciesListPage', () => {
       expect(screen.queryByText('Ocimum basilicum')).toBeNull();
     });
 
+    it('holds a frost-sensitive species back from "sow now" until after the Ice Saints', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 4, 15, 12) });
+      const user = userEvent.setup();
+      renderWithProviders(<SpeciesListPage />);
+
+      await screen.findByText('Ocimum basilicum');
+      await user.click(screen.getByTestId('toggle-filters-button'));
+      await user.click(await screen.findByTestId('filter-chip-sowNow'));
+      await waitFor(() => expect(screen.queryByText('Ocimum basilicum')).toBeNull());
+    });
+
     it('applies the sow-now, harvestable and support-needed predicates', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 4, 16, 12) });
       const user = userEvent.setup();
       renderWithProviders(<SpeciesListPage />);
 
@@ -350,7 +363,7 @@ describe('SpeciesListPage', () => {
         genus: 'G', growth_habit: 'herb', root_type: 'fibrous', hardiness_zones: [],
         native_habitat: '', allelopathy_score: 0, base_temp: 10,
         indoor_suitable: 'no', container_suitable: 'no', balcony_suitable: 'no',
-        greenhouse_recommended: false, frost_sensitivity: 'tender',
+        greenhouse_recommended: false, frost_sensitivity: 'sensitive',
         allows_harvest: false, support_required: false, direct_sow_months: [],
         created_at: '2024-01-01T00:00:00Z', updated_at: null,
         ...over,

@@ -3,7 +3,7 @@
  * the year of the stored date means nothing. Next to every date stands where it comes from. An emptied date returns
  * to the value of the climate zone or, without one, to the assumed default.
  */
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -12,7 +12,7 @@ import { useWatch, type Control, type UseFormSetValue } from 'react-hook-form';
 import FormMonthField from '@/components/form/FormMonthField';
 import FormNumberField from '@/components/form/FormNumberField';
 import type { Site } from '@/api/types';
-import { DEFAULT_FROST_DAY } from '@/utils/frostRule';
+import { DEFAULT_FROST_DAY, PROTECTED_LAST_FROST_DAY } from '@/utils/frostRule';
 import { formatDateWith } from '@/utils/formatting';
 import { FROST_DATE_KEYS, frostDatesToFields, type FrostDateKey, type SiteFormData } from './siteForm';
 
@@ -50,6 +50,8 @@ function FrostDateField({
   const { t } = useTranslation();
   const headingId = useId();
   const sourceId = useId();
+  const groupRef = useRef<HTMLDivElement>(null);
+  const type = useWatch({ control, name: 'type' });
   const value = useWatch({ control, name: `frost_dates.${dateKey}` });
   const saved = frostDatesToFields(site).frost_dates[dateKey];
 
@@ -61,7 +63,9 @@ function FrostDateField({
   } else if (dateKey === 'first_frost_date_avg') {
     source = t(unchanged ? `${PREFIX}.source.none` : `${PREFIX}.source.clearedFirst`);
   } else {
-    const date = formatDateWith(new Date(2000, DEFAULT_FROST_DAY.month - 1, DEFAULT_FROST_DAY.day), {
+    const assumed =
+      dateKey === 'last_frost_date_avg' && type === 'greenhouse' ? PROTECTED_LAST_FROST_DAY : DEFAULT_FROST_DAY;
+    const date = formatDateWith(new Date(2000, assumed.month - 1, assumed.day), {
       day: 'numeric',
       month: 'long',
     });
@@ -71,10 +75,12 @@ function FrostDateField({
 
   const clear = () => {
     setValue(`frost_dates.${dateKey}`, { day: null, month: null }, { shouldDirty: true, shouldValidate: true });
+    // The button disappears with the date; without this the keyboard focus would fall back to the page.
+    groupRef.current?.querySelector('input')?.focus();
   };
 
   return (
-    <Box role="group" aria-labelledby={headingId} aria-describedby={sourceId} sx={{ mb: 2, maxWidth: 480 }}>
+    <Box ref={groupRef} role="group" aria-labelledby={headingId} aria-describedby={sourceId} sx={{ mb: 2, maxWidth: 480 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minHeight: 44 }}>
         <Typography id={headingId} variant="subtitle2" component="h3">
           {t(`${PREFIX}.${dateKey}`)}
