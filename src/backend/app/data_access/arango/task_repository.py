@@ -1626,8 +1626,9 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
 
     def get_dormant_tasks_for_phase(self, plant_key: str, phase_name: str) -> list[Task]:
         query = (
+            f"FOR plant IN {col.PLANT_INSTANCES} FILTER plant._key == @plant_key "
             f"FOR t IN {col.TASKS} "
-            f"FILTER t.status == 'dormant' "
+            f"FILTER t.status == 'dormant' AND (t.tenant_key || '') == (plant.tenant_key || '') "
             f"AND t.entity_type == 'plant_instance' AND t.entity_key == @plant_key "
             f"AND (t.trigger_phase_override == @phase "
             f"OR (t.trigger_phase_override == null AND t.trigger_phase == @phase)) "

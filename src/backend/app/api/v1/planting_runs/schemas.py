@@ -14,6 +14,7 @@ from app.domain.models.planting_run import (
     RUN_SOURCES,
     check_row_assignment,
 )
+from app.domain.models.run_phase_undo import RunPhaseUndoRefusal
 from app.domain.models.site import MAX_CONTAINER_VOLUME_L
 from app.domain.services.planting_reservation_service import MAX_RESERVED_SLOTS
 
@@ -375,6 +376,44 @@ class PlantingRunUpdate(BaseModel):
     planned_start_date: date | None = None
 
 
+class LastRunPhaseUndoResponse(BaseModel):
+    undone_at: datetime
+    undone_by: str | None = Field(
+        default=None, description='Display name of the lead who undid it; "anonymisiert" once the account is gone.'
+    )
+    undone_phase_name: str = ""
+
+
+class RunPhaseUndoStatusResponse(BaseModel):
+    """Whether the last phase change of the run can be undone now (REQ-013 §4.3b)."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "available": True,
+                "available_until": "2026-06-02T09:00:00+00:00",
+                "unavailable_reason": None,
+                "undoes_phase_name": "flowering",
+                "restores_phase_name": "vegetative",
+                "moved_plant_count": 2,
+                "last_undo": None,
+            }
+        }
+    )
+
+    available: bool = Field(description="Independent of the caller's role; only `lead` may undo.")
+    available_until: datetime | None = Field(
+        default=None, description="24 hours after the phase change; null when the undo is not available."
+    )
+    unavailable_reason: RunPhaseUndoRefusal | None = Field(
+        default=None, description="The reason; the undo would answer 422 `run.undo_<reason>`."
+    )
+    undoes_phase_name: str | None = None
+    restores_phase_name: str | None = None
+    moved_plant_count: int = Field(default=0, description="Plants that go back with the run.")
+    last_undo: LastRunPhaseUndoResponse | None = None
+
+
 class PlantingRunResponse(BaseModel):
     key: str
     name: str
@@ -393,6 +432,9 @@ class PlantingRunResponse(BaseModel):
     source_plant_key: str | None
     notes: str | None
     phase_summary: PhaseSummary | None = None
+    phase_undo: RunPhaseUndoStatusResponse | None = Field(
+        default=None, description="Undo of the last phase change; only on `GET /planting-runs/{key}`."
+    )
     plan_role: PlanRole = PlanRole.MAIN_CROP
     rotation_override_reason: str | None = None
     reserved_area_m2: float | None = None
@@ -486,6 +528,32 @@ class AdoptPlantsResponse(BaseModel):
     skipped: list[dict]
     run_status: str
     run_phase: str | None
+
+
+class RunPhaseUndoResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "run_key": "815",
+                "undone_phase_name": "flowering",
+                "restored_phase_key": "2301",
+                "restored_phase_name": "vegetative",
+                "restored_phase_started_at": "2026-05-01T09:00:00+00:00",
+                "undone_at": "2026-06-01T11:30:00+00:00",
+                "restored_plant_keys": ["4709", "4710"],
+                "returned_task_keys": ["9021"],
+            }
+        }
+    )
+
+    run_key: str
+    undone_phase_name: str
+    restored_phase_key: str | None
+    restored_phase_name: str
+    restored_phase_started_at: datetime | None = Field(description="The original start; the phase does not restart.")
+    undone_at: datetime
+    restored_plant_keys: list[str]
+    returned_task_keys: list[str] = Field(description="Tasks the phase change had started, which wait again.")
 
 
 class RunTransitionRequest(BaseModel):

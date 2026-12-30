@@ -1094,6 +1094,48 @@ Ohne `force=true` bleibt eine manuell gesetzte Zone (`hardiness_zone_source: man
 
 ---
 
+## Pflanzdurchläufe: Letzten Phasenwechsel rückgängig machen
+
+`POST /api/v1/t/{tenant_slug}/planting-runs/{key}/phase-transitions/undo` macht den letzten Phasenwechsel eines Durchlaufs rückgängig, innerhalb von 24 Stunden und nur mit der Rolle `lead`. Die Anfrage hat keinen Body. Durchlauf und mitbewegte Pflanzen setzen die vorherige Phase mit ihrem ursprünglichen Beginn fort. <!-- REQ-013 §4.3b / Issue #3420 -->
+
+```json
+{
+  "run_key": "815",
+  "undone_phase_name": "flowering",
+  "restored_phase_key": "2301",
+  "restored_phase_name": "vegetative",
+  "restored_phase_started_at": "2026-05-01T09:00:00+00:00",
+  "undone_at": "2026-06-01T11:30:00+00:00",
+  "restored_plant_keys": ["4709", "4710"],
+  "returned_task_keys": ["9021"]
+}
+```
+
+`returned_task_keys` nennt die Aufgaben, die der Wechsel gestartet hatte und die jetzt wieder warten.
+
+| Status | Bedeutung |
+|--------|-----------|
+| `403` | Die Rolle ist nicht `lead` |
+| `404` | Der Durchlauf existiert in diesem Mandanten nicht |
+| `409` | Der Durchlauf wurde gleichzeitig geändert |
+| `422` | `run.undo_<Grund>`, es wurde nichts geändert. Gründe: `run_ended`, `already_undone`, `nothing_to_undo`, `not_recorded`, `expired`, `phase_changed`, `plant_left`, `data_recorded`, `task_changed` |
+
+Bei `run.undo_data_recorded` nennt `details[0].records`, was seit dem Wechsel erfasst wurde: `harvest_batch`, `harvest_observation`, `treatment`, `measurement`.
+
+`GET /api/v1/t/{tenant_slug}/planting-runs/{key}` liefert dazu das Feld `phase_undo` (bei geplanten Durchläufen und in der Liste `null`):
+
+| Feld | Bedeutung |
+|------|-----------|
+| `available` | Ob der Wechsel jetzt rückgängig zu machen ist, unabhängig von der eigenen Rolle |
+| `available_until` | Ende der Frist, sonst `null` |
+| `unavailable_reason` | Grund wie oben, ohne `run.undo_` |
+| `undoes_phase_name`, `restores_phase_name`, `moved_plant_count` | Was das Rückgängigmachen täte |
+| `last_undo` | Letztes Rückgängigmachen: `undone_at`, `undone_by` (Anzeigename), `undone_phase_name` |
+
+`GET /api/v1/plant-instances/{plant_key}/phases/history` lässt rückgängig gemachte Einträge weg. Mit `include_undone=true` erscheinen sie mit gesetztem `undone_at`.
+
+---
+
 ## Pflanzinstanzen: Entfernen mit Abschlussart & Überlebens-Statistik
 
 Alle Endpunkte liegen unter dem mandantenspezifischen Pfad `/api/v1/t/{tenant_slug}/plant-instances/` und erfordern ein gültiges JWT-Token. <!-- REQ-003 E5/G1 -->

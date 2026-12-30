@@ -180,7 +180,7 @@ Im Dialog kannst du optionale Details hinterlegen:
 Klicke auf **Speichern**. Die Phase wechselt sofort. Die Empfehlungen in der App passen sich automatisch an.
 
 !!! warning "Phasenübergänge sind nicht umkehrbar"
-    Sobald eine Pflanze in die nächste Phase gewechselt hat, kann dieser Übergang nicht mehr rückgängig gemacht werden. Überprüfe daher vorher, ob die Pflanze tatsächlich bereit ist.
+    Sobald eine Pflanze in die nächste Phase gewechselt hat, kann dieser Übergang nicht mehr rückgängig gemacht werden. Überprüfe daher vorher, ob die Pflanze tatsächlich bereit ist. Nur den letzten Phasenwechsel eines ganzen Durchlaufs kann die Leitung [24 Stunden lang rückgängig machen](planting-runs.md#phasenwechsel-rueckgaengig).
 
 ---
 

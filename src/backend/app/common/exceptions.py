@@ -1,4 +1,5 @@
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from app.common.error_ids import new_error_id
@@ -366,6 +367,25 @@ class RunOwnedPlantError(PlanError):
             plant_key=plant_key,
             remediation=f"POST /api/v1/t/{{tenant_slug}}/planting-runs/{run_key}/transition",
         )
+
+
+class RunPhaseUndoRefusedError(PlanError):
+    """422 ``run.undo_<reason>``: the last phase change of the run cannot be undone (REQ-013 §4.3b, #3420).
+
+    ``records`` in ``details[0]`` names the kinds of record that stand in the way (``run.undo_data_recorded``).
+    """
+
+    def __init__(self, reason: str, *, run_key: str, records: Sequence[str] = ()) -> None:
+        extra: dict[str, Any] = {"records": list(records)} if records else {}
+        super().__init__(
+            f"run.undo_{reason}",
+            "The last phase change of this planting run cannot be undone.",
+            status_code=422,
+            field="run_key",
+            run_key=run_key,
+            **extra,
+        )
+        self.reason = reason
 
 
 class RotationViolationError(KamerplanterError):

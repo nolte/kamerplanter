@@ -48,6 +48,7 @@ from app.api.v1.tenants.schemas import TenantDeleteRequest
 from app.common.exceptions import ForbiddenError
 from app.data_access.arango.attachment_repository import ArangoAttachmentRepository
 from app.data_access.arango.invitation_repository import ArangoInvitationRepository
+from app.data_access.arango.lifecycle_repository import ArangoLifecycleRepository
 from app.data_access.arango.location_assignment_repository import ArangoLocationAssignmentRepository
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
 from app.data_access.arango.pest_image_repository import ArangoPestImageRepository
@@ -58,6 +59,7 @@ from app.data_access.vectordb.pest_prototype_stores import NoopPestPrototypeStor
 from app.domain.engines.erasure_engine import ErasureEngine
 from app.domain.engines.password_engine import PasswordEngine
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
+from app.domain.models.phase import PhaseHistory
 from app.domain.models.user import User
 from app.domain.services.tenant_service import TenantService
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
@@ -432,3 +434,28 @@ def test_a_management_scope_viewer_erases_nothing(database, erased):
     assert database.collection("tenants").has(tenant)
     assert database.collection("sites").has(_key("sites", tenant))
     assert ArangoTenantErasureRepository(database).get(TenantErasureEngine.record_key(tenant)) is None
+
+
+def test_the_history_of_a_planting_run_goes_with_its_tenant_only(database, erased):
+    """#3420: a run's history names no tenant and hangs off ``plant_instances/<run key>``."""
+    lifecycle = ArangoLifecycleRepository(database)
+    runs = {}
+    for tenant in ("t-run-history", "t-run-history-other"):
+        ids = _seed_tenant(database, tenant)
+        runs[tenant] = ids["planting_runs"].split("/", 1)[1]
+        lifecycle.create_phase_history(
+            PhaseHistory(
+                plant_instance_key=runs[tenant], phase_name="ripening", entered_at=datetime(2026, 5, 1, tzinfo=UTC)
+            )
+        )
+
+    def history(tenant: str) -> tuple[list[Any], list[Any]]:
+        rows = database.collection("phase_histories").find({"plant_instance_key": runs[tenant]})
+        edges = database.collection("phase_history_edge").find({"_from": f"plant_instances/{runs[tenant]}"})
+        return list(rows), list(edges)
+
+    kept = history("t-run-history-other")
+    assert [len(part) for part in kept] == [1, 1] == [len(part) for part in history("t-run-history")]
+    assert _delete_through(database, "platform_admin", "t-run-history")["outcome"] == "completed"
+    assert history("t-run-history") == ([], [])
+    assert history("t-run-history-other") == kept

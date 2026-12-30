@@ -338,11 +338,12 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
 
     # ── Phase History ─────────────────────────────────────────────────
 
-    def get_phase_history(self, plant_key: PlantID) -> list[PhaseHistory]:
+    def get_phase_history(self, plant_key: PlantID, *, include_undone: bool = False) -> list[PhaseHistory]:
         plant_id = f"{col.PLANT_INSTANCES}/{plant_key}"
         results = self.get_edges(col.PHASE_HISTORY_EDGE, plant_id, direction="outbound")
         histories = [PhaseHistory(**self._from_doc(r["vertex"])) for r in results]
-        return sorted(histories, key=lambda h: h.entered_at)
+        shown = histories if include_undone else [h for h in histories if h.undone_at is None]
+        return sorted(shown, key=lambda h: h.entered_at)
 
     def get_active_phase_histories(self, plant_keys: Collection[PlantID]) -> dict[PlantID, PhaseHistory]:
         """The earliest-entered open history entry per plant, for a whole page of plants in one query.

@@ -831,6 +831,7 @@ class TenantExportService:
         """Every edge with both ends in the archive, or one end in it and the other a global catalogue row."""
         catalogues = TenantExportEngine.global_catalogues()
         hybrid = TenantExportEngine.HYBRID_CATALOGUES
+        exported_ids = exported_ids | TenantExportEngine.run_history_owners(exported_ids)
         ids = sorted(exported_ids)
         for edge_collection in self._store.edge_collection_names():
             if edge_collection not in TenantExportEngine.IMPORTABLE_EDGES:

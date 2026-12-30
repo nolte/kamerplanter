@@ -52,6 +52,7 @@ _WRITES = (
     "update",
     "delete",
     "create_entry",
+    "enter_phase",
     "remove_nutrient_plan",
     "detach_plant",
     "create_state",
@@ -199,7 +200,13 @@ _RUN_WRITES = [
     pytest.param("DELETE", "", None, PlantingRunStatus.PLANNED, "delete", id="delete_run"),
     pytest.param("POST", "/entries", _ENTRY, PlantingRunStatus.PLANNED, "create_entry", id="add_entry"),
     pytest.param(
-        "POST", "/transition", {"target_phase_key": "ph_veg"}, PlantingRunStatus.ACTIVE, "update", id="transition"
+        # A phase the run is not in: repeating its own phase writes nothing (#3420).
+        "POST",
+        "/transition",
+        {"target_phase_key": "ph_flower"},
+        PlantingRunStatus.ACTIVE,
+        "enter_phase",
+        id="transition",
     ),
     pytest.param(
         "PATCH",

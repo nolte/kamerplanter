@@ -364,6 +364,14 @@ class DataExportEngine:
                 "updated_at",
             ],
         ),
+        # #3420 (REQ-013 §4.3b): the phase changes of planting runs the subject undid. The rows carry no tenant_key,
+        # and the server alone stamps the reference.
+        DataSourceDefinition(
+            collection="phase_histories",
+            filter_field="undone_by_user_key",
+            label="Phase changes of planting runs you undid",
+            fields=["phase_name", "entered_at", "exited_at", "undone_at"],
+        ),
         DataSourceDefinition(
             collection="plant_diary_entries",
             tenant_scoped=True,
