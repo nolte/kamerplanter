@@ -57,7 +57,7 @@ curl http://localhost:8090/modelinfo
 
 ### Schritt 2: Referenz-Index befüllen
 
-Der Referenz-Index enthält Embedding-Vektoren für alle globalen Pflanzenarten aus den Stammdaten. Arten, die ein Garten selbst angelegt hat, werden nicht indiziert: Der Index ist für alle Gärten derselbe, und ein Treffer nennt nur Arten, die der anfragende Garten sehen darf. Er wird durch einen Celery-Task befüllt, der Referenzbilder von GBIF (Global Biodiversity Information Facility) und Wikimedia Commons abruft (nur CC0/CC-BY-Lizenzen), einbettet und die Vektoren in pgvector speichert. **Originalbilder werden dabei nicht persistiert.**
+Der Referenz-Index enthält Embedding-Vektoren für alle globalen Pflanzenarten aus den Stammdaten. Arten, die Nutzer angelegt haben, nimmt der Lauf für alle Arten nicht auf: Der Index ist für alle Gärten derselbe, und ein Treffer nennt nur Arten, die der anfragende Garten sehen darf. Er wird durch einen Celery-Task befüllt, der Referenzbilder von GBIF (Global Biodiversity Information Facility) und Wikimedia Commons abruft (nur CC0/CC-BY-Lizenzen), einbettet und die Vektoren in pgvector speichert. **Originalbilder werden dabei nicht persistiert.**
 
 !!! info "Dieser Schritt befüllt auch die UI-Bilder in der Artenansicht"
     Nach Abschluss dieses Tasks erscheinen in der **Artenliste** Thumbnails und auf der **Artdetailseite** eine vollständige Referenzbild-Galerie. Beide Ansichten zeigen vor dem ersten Beschaffungslauf einen Platzhalter-Hinweis. Lizenz-Attribution (CC-BY) wird automatisch in den Metadaten mitgeführt und im UI angezeigt. Weitere Informationen: [Referenzbilder in der Artenansicht](../user-guide/plant-management.md#referenzbilder-in-der-artenansicht).

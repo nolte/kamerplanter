@@ -57,7 +57,7 @@ Für jedes Feld gilt die Regel **„lokale Angaben haben Vorrang"**:
 
 Bei jedem Abgleich sendet der Server den **wissenschaftlichen Namen** der mitgelieferten Arten an GBIF und, falls der Betreiber einen Schlüssel hinterlegt hat, an Perenual. Wie bei jeder Internetanfrage sehen die Anbieter außerdem die IP-Adresse des Servers. Deine Pflanzen, Standorte, Fotos und dein Konto sind nicht Teil der Anfragen.
 
-Den Namen einer Art kannst du frei eingeben. Deshalb sendet kein Abgleich Namen von Arten, die du oder andere Nutzer angelegt haben. Daten, die eine solche Art früher erhalten hat, bleiben gespeichert. Eine Einwilligung fragt Kamerplanter für den Abgleich nicht ab.
+Den Namen einer Art kannst du frei eingeben. Deshalb sendet kein Abgleich Namen von Arten, die du oder andere Nutzer angelegt haben. Daten, die eine solche Art früher erhalten hat, bleiben gespeichert. Eine Einwilligung fragt Kamerplanter für den Abgleich nicht ab, weder im Full- noch im Light-Modus.
 
 ---
 
@@ -76,12 +76,13 @@ Diese Aktionen eines Plattform-Admins senden weiterhin Anfragen, unabhängig vom
 |--------|-------------------|
 | Abgleich starten (`POST …/enrichment/sources/{source_key}/sync`) | Namen der mitgelieferten Arten |
 | Externe Suche (`POST …/enrichment/search`) | der eingegebene Suchbegriff |
-| Referenzbilder beschaffen (`POST …/admin/reference-images/acquire`, auch für eine einzelne Art) | Namen aus dem gemeinsamen Artenkatalog an GBIF und Wikimedia Commons, keine Arten eines Gartens. Von Nutzern angelegte Arten aus älteren Versionen, für die kein Garten gespeichert ist, gehören zu diesem Katalog. |
+| Referenzbilder für alle Arten beschaffen (`POST …/admin/reference-images/acquire`) | Namen aus dem gemeinsamen Artenkatalog an GBIF und Wikimedia Commons, ohne Arten, die Nutzer angelegt haben |
+| Referenzbilder für eine Art beschaffen (`POST …/admin/reference-images/acquire/{species_key}`) | der Name genau dieser Art. Arten eines Gartens lehnt der Server ab. |
 
 Die Statusprüfung der Quellen (`GET …/enrichment/health`) fragt ebenfalls bei den Anbietern an, sendet aber keinen Namen aus deiner Installation.
 
 !!! note "Arten aus alten CSV-Importen"
-    Arten, die eine ältere Version per CSV in den gemeinsamen Katalog importiert hat, sind nicht von mitgelieferten zu unterscheiden. Ihre Namen gehören weiter zum Abgleich. Möchtest du das nicht, schalte ihn ab.
+    Arten, die eine ältere Version per CSV in den gemeinsamen Katalog importiert hat, sind dort nicht als Import gekennzeichnet. Der Abgleich sendet sie trotzdem nicht, weil er jeden Namen mit der Liste der mitgelieferten Arten vergleicht. Die Beschaffung von Referenzbildern für alle Arten vergleicht nicht mit dieser Liste und sendet auch diese Namen.
 
 ### Perenual-Schlüssel einrichten
 

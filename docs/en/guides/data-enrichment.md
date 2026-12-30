@@ -57,7 +57,7 @@ For every field, the rule **"local data takes precedence"** applies:
 
 With every sync, the server sends the **scientific name** of the shipped species to GBIF and, if the operator has set a key, to Perenual. As with any internet request, the providers also see the IP address of the server. Your plants, locations, photos and account are not part of the requests.
 
-The name of a species is free text. That is why no sync sends names of species that you or other users created. Data such a species received earlier stays stored. Kamerplanter does not ask for a consent for the sync.
+The name of a species is free text. That is why no sync sends names of species that you or other users created. Data such a species received earlier stays stored. Kamerplanter does not ask for a consent for the sync, neither in full nor in light mode.
 
 ---
 
@@ -76,12 +76,13 @@ These actions of a platform admin still send requests, whatever the switch says:
 |--------|--------------|
 | Start a sync (`POST …/enrichment/sources/{source_key}/sync`) | names of the shipped species |
 | External search (`POST …/enrichment/search`) | the search term entered |
-| Acquire reference images (`POST …/admin/reference-images/acquire`, also for a single species) | names from the shared species catalogue to GBIF and Wikimedia Commons, no species of a garden. Species that users created in older versions and that have no garden on record belong to this catalogue. |
+| Acquire reference images for all species (`POST …/admin/reference-images/acquire`) | names from the shared species catalogue to GBIF and Wikimedia Commons, without species that users created |
+| Acquire reference images for one species (`POST …/admin/reference-images/acquire/{species_key}`) | the name of exactly this species. The server refuses species of a garden. |
 
 The status check of the sources (`GET …/enrichment/health`) also calls the providers, but sends no name from your installation.
 
 !!! note "Species from old CSV imports"
-    Species that an older version imported into the shared catalogue by CSV cannot be told apart from shipped ones. Their names remain part of the sync. If you do not want that, turn it off.
+    Species that an older version imported into the shared catalogue by CSV are not marked as an import there. The sync still does not send them, because it compares every name with the list of shipped species. Acquiring reference images for all species does not compare with this list and sends these names too.
 
 ### Setting up the Perenual key
 

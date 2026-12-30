@@ -54,7 +54,7 @@ The following matrix shows five predefined profiles. Each profile is a recommend
 | **Reranker Service** | — | — | Optional | Optional | Yes |
 | **TimescaleDB** | — | — | Optional | Yes | Yes |
 | **Home Assistant** | — | Optional | Optional | Yes | Optional |
-| **External enrichment** | — | Optional | Yes | Yes | Yes |
+| **External enrichment** (can be turned off) | Yes | Yes | Yes | Yes | Yes |
 | **Celery Worker** | Yes | Yes | Yes | Yes | Yes |
 | **Target audience** | Raspberry Pi, quick trial | Hobby grower, home server | Engaged hobbyists, small community gardens | Indoor growing, large community gardens | Managed hosting, multiple tenants |
 | **Total RAM** | ~1 GB | ~3 GB | ~4 GB | ~6 GB | ~8 GB |
@@ -78,6 +78,7 @@ You want to try Kamerplanter quickly or only have a few houseplants. A Raspberry
 - [x] Backend + Frontend
 - [x] ArangoDB + Valkey
 - [x] Celery Worker + Beat
+- [x] External enrichment (GBIF, [can be turned off](../guides/data-enrichment.md#for-technical-users-self-hosters))
 - [ ] AI assistant
 - [ ] TimescaleDB
 - [ ] Home Assistant
@@ -147,7 +148,7 @@ You have 10–50 plants and a home server (NAS, old desktop, NUC). You want AI-p
 - [x] Knowledge Service + Embedding Service + VectorDB (required so the AI assistant can actually reach Ollama)
 - [ ] TimescaleDB
 - [ ] Home Assistant (optional)
-- [ ] External enrichment (optional)
+- [x] External enrichment (GBIF; Perenual with an API key)
 
 !!! note "Ollama alone is not enough"
     The backend **never** talks to Ollama directly. The provider connection (`LLM_PROVIDER`) lives on the **Knowledge Service** — it calls Ollama and returns the result to the backend via `KNOWLEDGE_SERVICE_URL`. Without a running Knowledge Service (+ Embedding Service for similarity search, + VectorDB as the vector store), the AI endpoints stay non-functional even if Ollama is running.

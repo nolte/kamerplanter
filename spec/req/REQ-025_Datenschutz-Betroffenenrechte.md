@@ -1672,7 +1672,7 @@ pages.privacy.objection.title: "Widerspruch"
 
 | REQ | Bezug |
 |-----|-------|
-| REQ-011 | Consent-Prüfung für externe Stammdatenanreicherung |
+| REQ-011 | Externe Stammdatenanreicherung: keine Einwilligung (§3.6, #2136); Umfang und Schalter in REQ-011 §1.3 |
 | REQ-007 | Anonymisierung von Harvester-Referenzen bei Löschung |
 | REQ-010 | Anonymisierung von Inspector-Referenzen bei Löschung |
 | REQ-006 | Anonymisierung von Task-assigned_to bei Löschung |

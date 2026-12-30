@@ -54,7 +54,7 @@ Die folgende Matrix zeigt fünf vordefinierte Profile. Jedes Profil ist eine Emp
 | **Reranker Service** | — | — | Optional | Optional | Ja |
 | **TimescaleDB** | — | — | Optional | Ja | Ja |
 | **Home Assistant** | — | Optional | Optional | Ja | Optional |
-| **Externe Anreicherung** | — | Optional | Ja | Ja | Ja |
+| **Externe Anreicherung** (abschaltbar) | Ja | Ja | Ja | Ja | Ja |
 | **Celery Worker** | Ja | Ja | Ja | Ja | Ja |
 | **Zielgruppe** | Raspberry Pi, Ausprobieren | Hobby-Gärtner, Home-Server | Engagierte Hobbyisten, kleine Gemeinschaftsgärten | Indoor-Growing, große Gemeinschaftsgärten | Managed Hosting, mehrere Mandanten |
 | **RAM gesamt** | ~1 GB | ~3 GB | ~4 GB | ~6 GB | ~8 GB |
@@ -78,6 +78,7 @@ Du willst Kamerplanter schnell ausprobieren oder hast nur wenige Zimmerpflanzen.
 - [x] Backend + Frontend
 - [x] ArangoDB + Valkey
 - [x] Celery Worker + Beat
+- [x] Externe Anreicherung (GBIF, [abschaltbar](../guides/data-enrichment.md#fuer-technische-nutzer-self-hoster))
 - [ ] KI-Assistent
 - [ ] TimescaleDB
 - [ ] Home Assistant
@@ -147,7 +148,7 @@ Du hast 10--50 Pflanzen und einen Home-Server (NAS, alter Desktop, NUC). Du möc
 - [x] Knowledge Service + Embedding Service + VectorDB (nötig, damit Ollama vom KI-Assistenten überhaupt erreicht wird)
 - [ ] TimescaleDB
 - [ ] Home Assistant (optional)
-- [ ] Externe Anreicherung (optional)
+- [x] Externe Anreicherung (GBIF; Perenual mit API-Key)
 
 !!! note "Ollama allein reicht nicht"
     Das Backend spricht **nie** direkt mit Ollama. Die Provider-Anbindung (`LLM_PROVIDER`) liegt am **Knowledge Service** — er ruft Ollama auf und liefert das Ergebnis über `KNOWLEDGE_SERVICE_URL` an das Backend zurück. Ohne laufenden Knowledge Service (+ Embedding Service für die Ähnlichkeitssuche, + VectorDB als Vektorspeicher) bleiben die KI-Endpunkte funktionslos, selbst wenn Ollama läuft.

@@ -73,13 +73,13 @@ Die externen Quellen reichern die bestehenden Stammdaten-Entitäten aus REQ-001 
 
 ### 1.3 Was das System sendet, und wann (#3472)
 
-**Umfang.** Jeder Abgleich — täglich, wöchentlich und vom Plattform-Admin gestartet — umfasst nur **mitgelieferte Arten**: `tenant_key` ist leer oder fehlt, **und** `origin` ist weder `tenant` noch `import`. Die zweite Bedingung ist nötig, weil v0036 von Nutzern angelegte Arten ohne bekannten Eigentümer im gemeinsamen Katalog belassen hat. Der wissenschaftliche Name ist ein Freitextfeld; er kann alles enthalten, was jemand eingegeben hat.
+**Umfang.** Jeder Abgleich — täglich, wöchentlich und vom Plattform-Admin gestartet — umfasst nur **mitgelieferte Arten**: `tenant_key` ist leer oder fehlt, `origin` ist weder `tenant` noch `import`, **und** der normalisierte Name steht in den Seed-Dateien der laufenden Version. Die zweite Bedingung ist nötig, weil v0036 von Nutzern angelegte Arten ohne bekannten Eigentümer im gemeinsamen Katalog belassen hat. Die dritte schließt Arten aus, die vor #1110 per CSV-Import in den gemeinsamen Katalog gelangt sind; sie tragen `origin = system` wie mitgelieferte. Der wissenschaftliche Name ist ein Freitextfeld; er kann alles enthalten, was jemand eingegeben hat.
 
-- Die Regel liegt im `EnrichmentEngine` (Vollabgleich) und in `find_unmapped_species` (inkrementell), nicht am Beat-Eintrag, und gilt für alle Quellen.
+- Die Regel liegt im `EnrichmentEngine` und in `find_unmapped_species`, nicht am Beat-Eintrag, und gilt für alle Quellen. Die Namen liefert `app/migrations/shipped_species.py`.
 - Vorhandene Anreicherungsdaten von Nutzer-Arten bleiben unverändert. Eine solche Art gilt nicht als Fehler eines Laufs, und die Oberfläche warnt nicht.
-- **Grenze:** Arten, die vor #1110 per CSV-Import in den gemeinsamen Katalog gelangt sind, tragen `origin = system` und sind von mitgelieferten nicht zu unterscheiden.
+- **Folge:** Eine Art, die eine neue Version nicht mehr mitliefert oder umbenennt, wird unter dem alten Namen nicht mehr abgeglichen.
 
-**Schalter.** `ENRICHMENT_SCHEDULED_SYNC_ENABLED` (Standard `true`). Bei `false` entfallen beide Beat-Einträge, und bereits eingereihte Läufe enden ohne Anfrage. Kein geplanter Lauf erreicht dann eine Anreicherungsquelle. Der vom Plattform-Admin gestartete Abgleich bleibt möglich.
+**Schalter.** `ENRICHMENT_SCHEDULED_SYNC_ENABLED` (Standard `true`) gilt im Full- und im Light-Modus gleich (Betreiberentscheidung 2026-12-30); ein Opt-in gibt es in keinem Modus. Die Quelle sieht in beiden Modi die IP-Adresse des Servers. Bei `false` entfallen beide Beat-Einträge, und bereits eingereihte Läufe enden ohne Anfrage. Kein geplanter Lauf erreicht dann eine Anreicherungsquelle. Der vom Plattform-Admin gestartete Abgleich bleibt möglich.
 
 | Auslöser | Was gesendet wird | Empfänger |
 |----------|-------------------|-----------|
@@ -88,7 +88,7 @@ Die externen Quellen reichern die bestehenden Stammdaten-Entitäten aus REQ-001 
 | Externe Suche durch den Plattform-Admin | der eingegebene Suchbegriff | die gewählte Quelle |
 | Zustandsprüfung der Quellen | kein Name aus der Installation | GBIF, Perenual |
 
-Eine Route, mit der ein Nutzer eine einzelne Art anreichern lässt, gibt es nicht. Referenzbilder (REQ-029-A) sind kein Teil des Abgleichs; ihre Beschaffung startet nur ein Plattform-Admin.
+Eine Route, mit der ein Nutzer eine einzelne Art anreichern lässt, gibt es nicht. Referenzbilder (REQ-029-A) sind kein Teil des Abgleichs; ihre Beschaffung startet nur ein Plattform-Admin (REQ-029-A §5.4).
 
 ## 2. Datenmodell-Erweiterung (ArangoDB)
 

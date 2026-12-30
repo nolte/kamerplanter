@@ -57,7 +57,7 @@ curl http://localhost:8090/modelinfo
 
 ### Step 2: Populate the Reference Index
 
-The reference index contains embedding vectors for all global plant species from the master data. Species a garden created itself are not indexed: the index is the same for every garden, and a match only names species the asking garden may see. It is populated by a Celery task that fetches reference images from GBIF and Wikimedia Commons (CC0/CC-BY licences only), embeds them, and stores the vectors in pgvector. **Original images are not stored.**
+The reference index contains embedding vectors for all global plant species from the master data. The run for all species leaves out species that users created: the index is the same for every garden, and a match only names species the asking garden may see. It is populated by a Celery task that fetches reference images from GBIF and Wikimedia Commons (CC0/CC-BY licences only), embeds them, and stores the vectors in pgvector. **Original images are not stored.**
 
 !!! info "This step also populates the UI images in the species view"
     After the task completes, thumbnails appear in the **species list** and a full **reference image gallery** appears on each **species detail page**. Before the first acquisition run, both views show a placeholder notice. Licence attribution (CC-BY) is stored automatically in the metadata and displayed in the UI. For more information: [Reference Images in the Species View](../user-guide/plant-management.md#reference-images-in-the-species-view).
