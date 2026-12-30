@@ -54,6 +54,11 @@ from app.domain.models.parcel_label import ParcelLabel
 #: overwritten by the automatic refresh; ``derived_*`` values are recomputed.
 HardinessZoneSource = Literal["manual", "derived_gps", "derived_postal", "frostline_us"]
 
+#: Where a stored frost date comes from (REQ-015-A §4, #3467): entered by a member, or the reference value of the
+#: site's hardiness zone. ``None`` beside a stored date means unknown (stored before the field existed) and is
+#: treated like an entered one: never overwritten.
+FrostDateSource = Literal["manual", "zone"]
+
 #: ``<number><a|b>`` USDA half-zone label.
 _HARDINESS_ZONE_PATTERN = re.compile(r"^\d{1,2}[ab]$")
 
@@ -818,6 +823,11 @@ class Location(BaseModel):
         return derived if derived is not None else self.orientation
 
 
+def is_hardiness_zone_label(value: str) -> bool:
+    """Whether *value* is a USDA half-zone label like ``7a`` (``Site.climate_zone`` is free text)."""
+    return _HARDINESS_ZONE_PATTERN.match(value) is not None
+
+
 class Site(BaseModel):
     key: str | None = Field(default=None, alias="_key")
     tenant_key: str = ""
@@ -845,6 +855,8 @@ class Site(BaseModel):
     last_frost_date_avg: date | None = None
     first_frost_date_avg: date | None = None
     eisheilige_date: date | None = None
+    last_frost_date_source: FrostDateSource | None = None
+    first_frost_date_source: FrostDateSource | None = None
     # REQ-046 §2.1 — derived, denormalized view of the active source names from
     # :WeatherSourceConfig ([e.source_name for e in sources if e.enabled]); kept
     # for legacy consumers. New consumers read :WeatherSourceConfig.

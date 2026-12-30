@@ -1,9 +1,10 @@
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Protocol
 
 import structlog
 
+from app.common.datetimes import today_utc
 from app.common.enums import FrostRisk, TenantRole
 from app.common.exceptions import NotFoundError, PlanError, ValidationError
 from app.common.log_privacy import log_tenant
@@ -11,9 +12,23 @@ from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import LocationKey, SiteKey, SlotKey
 from app.domain.calculators.orientation_calculator import bed_axis
 from app.domain.engines.frost_exposure_resolver import frost_risk_from_exposed
+from app.domain.engines.site_frost_dates import (
+    FROST_DATE_FIELDS,
+    SOURCE_FIELDS,
+    same_day_of_year,
+    zone_reference_date,
+)
 from app.domain.engines.water_mix_engine import WaterSourceValidator, WaterSourceWarning
 from app.domain.interfaces.site_repository import ISiteRepository
-from app.domain.models.site import Location, Site, SiteConditions, SiteWaterConfig, Slot
+from app.domain.models.hardiness_zone import HardinessZone
+from app.domain.models.site import (
+    Location,
+    Site,
+    SiteConditions,
+    SiteWaterConfig,
+    Slot,
+    is_hardiness_zone_label,
+)
 from app.domain.models.tank import Tank
 from app.domain.services.fields_kept_on_edit import keep_stored_fields
 from app.domain.services.lead_only_settings import (
@@ -147,8 +162,11 @@ class SiteService:
         tank_repo: _TankSource | None = None,
         underlay: Callable[[], _UnderlayDiscard] | None = None,
         photos: Callable[[], LocationPhotoDiscard] | None = None,
+        zone_catalog: Callable[[str], HardinessZone | None] | None = None,
     ) -> None:
         self._repo = site_repo
+        # #3467: a cleared frost date falls back to the reference value of the site's hardiness zone.
+        self._zone_catalog = zone_catalog
         self._water_validator = WaterSourceValidator()
         # #1872 C4: the tank a location names, resolved under the tenant.
         self._tank_repo = tank_repo
@@ -197,6 +215,8 @@ class SiteService:
             stored=None,
             written=site.soil_water_capacity_default_mm_per_dm,
         )
+        for field, source_field in SOURCE_FIELDS.items():
+            setattr(site, source_field, "manual" if getattr(site, field) is not None else None)
         return self._repo.create_site(site)
 
     def update_site(
@@ -207,6 +227,7 @@ class SiteService:
         tenant_key: str,
         role: TenantRole | None = None,
         keep_soil_water_capacity_default: bool = False,
+        frost_dates_sent: Collection[str] | None = None,
     ) -> Site:
         """Rewrite a site of ``tenant_key``; ownership stays with it whatever the body says.
 
@@ -227,6 +248,9 @@ class SiteService:
         at all — then the field is not written (the stored value stays even when it changed since this read), so an
         older client never clears it and never writes a stale copy back. Sent as ``null`` it is cleared. Below the
         lead it is never written: the value can only have passed as the unchanged copy read here.
+
+        ``frost_dates_sent`` names the frost dates the body carried (#3467): one it left out stays as stored, one sent
+        as ``null`` is cleared. ``None`` (a caller that cannot tell) counts every date that is set as sent.
         """
         existing = self.get_site(key, tenant_key=tenant_key)
         if keep_soil_water_capacity_default:
@@ -254,7 +278,49 @@ class SiteService:
         # Below the lead the value passed the gate only because it equals the copy read here; writing it back would
         # overwrite a change the lead made since that read. So it is never written for a non-lead (security review).
         write_capacity_default = not keep_soil_water_capacity_default and role == TenantRole.LEAD
+        cleared = self._apply_frost_dates(site, existing, frost_dates_sent)
+        if cleared:
+            return self._repo.update_site(
+                key, site, write_soil_water_capacity_default=write_capacity_default, cleared=cleared
+            )
         return self._repo.update_site(key, site, write_soil_water_capacity_default=write_capacity_default)
+
+    def _apply_frost_dates(self, site: Site, existing: Site, sent: Collection[str] | None) -> tuple[str, ...]:
+        """Decide what an edit writes for the frost dates; returns the fields the repository must null.
+
+        A field left at ``None`` on *site* is not written at all, so a date the edit did not change cannot revert a
+        parallel one, and an unchanged zone value keeps its origin. A cleared date takes the zone's reference value
+        where the zone has one, else it is nulled and the sowing calendar assumes the default.
+        """
+        cleared: list[str] = []
+        for field in FROST_DATE_FIELDS:
+            value, stored = getattr(site, field), getattr(existing, field)
+            source_field = SOURCE_FIELDS.get(field)
+            if source_field is not None:
+                setattr(site, source_field, None)
+            was_sent = value is not None if sent is None else field in sent
+            if not was_sent or (value is None and stored is None):
+                setattr(site, field, None)
+            elif value is not None:
+                if stored is not None and same_day_of_year(value, stored):
+                    setattr(site, field, None)
+                elif source_field is not None:
+                    setattr(site, source_field, "manual")
+            else:
+                suggestion = zone_reference_date(field, self._zone_of(site), today_utc().year)
+                if suggestion is not None and source_field is not None:
+                    setattr(site, field, suggestion)
+                    setattr(site, source_field, "zone")
+                else:
+                    cleared.extend(name for name in (field, source_field) if name is not None)
+        return tuple(cleared)
+
+    def _zone_of(self, site: Site) -> HardinessZone | None:
+        """The catalog entry of the site's zone: the structured one, else the zone chosen in the site form."""
+        label = site.hardiness_zone or site.climate_zone
+        if self._zone_catalog is None or not is_hardiness_zone_label(label):
+            return None
+        return self._zone_catalog(label)
 
     async def delete_site(self, key: SiteKey, *, tenant_key: str, user_key: str) -> bool:
         """Delete the tenant's site with its structure; the care and change history stays (#2513).

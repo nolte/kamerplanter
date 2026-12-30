@@ -479,6 +479,7 @@ def get_site_service() -> SiteService:
         underlay=get_garden_plan_underlay_service,
         # REQ-053 WP 8.18: the bed photos of a deleted site go with it (unless another carrier names them).
         photos=get_location_photo_service,
+        zone_catalog=get_hardiness_zone_repo().get_by_zone,
     )
 
 

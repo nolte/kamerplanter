@@ -522,6 +522,10 @@ WEATHER_RELEVANT_SITE_TYPES = frozenset({SiteType.OUTDOOR, SiteType.GREENHOUSE, 
 #: outdoor weather is exactly one whose plan hides weather, frost and wind and starts on the finer indoor grid.
 INDOOR_PLAN_SITE_TYPES = frozenset(SiteType) - WEATHER_RELEVANT_SITE_TYPES
 
+#: REQ-015-A §3.2 (#3467) - the site types whose plants stand in the open, so the frost rule of the sowing calendar
+#: applies. A greenhouse is weather-relevant but protected cultivation: it is left out here on purpose.
+FROST_RULE_SITE_TYPES = frozenset({SiteType.OUTDOOR, SiteType.BALCONY})
+
 
 class LightType(StrEnum):
     NATURAL = "natural"

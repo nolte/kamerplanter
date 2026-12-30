@@ -1,0 +1,59 @@
+"""Which frost date a site stores and where it comes from (REQ-015-A §4, #3467).
+
+Two writers share these rules: the hardiness-zone resolution, which fills a site's frost dates from the zone
+catalog, and the site edit, where clearing a date falls back to the zone's reference value. Pure functions; only
+month and day of a frost date carry meaning, the year is that of the write.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from app.domain.models.hardiness_zone import HardinessZone
+from app.domain.models.site import Site
+
+#: Site field -> catalog field holding its ``MM-DD`` reference value. The Ice Saints have none.
+ZONE_REFERENCE_FIELDS: dict[str, str] = {
+    "last_frost_date_avg": "typical_last_frost_md",
+    "first_frost_date_avg": "typical_first_frost_md",
+}
+
+#: Site field -> field naming its origin.
+SOURCE_FIELDS: dict[str, str] = {
+    "last_frost_date_avg": "last_frost_date_source",
+    "first_frost_date_avg": "first_frost_date_source",
+}
+
+#: Every frost date a member may enter on the site.
+FROST_DATE_FIELDS = (*ZONE_REFERENCE_FIELDS, "eisheilige_date")
+
+
+def zone_reference_date(field: str, zone_doc: HardinessZone | None, year: int) -> date | None:
+    """The zone's reference value for a frost-date *field* in *year*, or ``None`` when the zone names none."""
+    reference = ZONE_REFERENCE_FIELDS.get(field)
+    month_day = getattr(zone_doc, reference) if zone_doc is not None and reference is not None else None
+    if not month_day:
+        return None
+    month, day = (int(part) for part in month_day.split("-"))
+    return date(year, month, day)
+
+
+def zone_frost_updates(site: Site, zone_doc: HardinessZone | None, year: int) -> dict[str, Any]:
+    """The frost dates a zone resolution writes: only unset ones and those a zone filled before.
+
+    A date a member entered, and one of unknown origin, is never in the result.
+    """
+    updates: dict[str, Any] = {}
+    for field, source_field in SOURCE_FIELDS.items():
+        if getattr(site, field) is not None and getattr(site, source_field) != "zone":
+            continue
+        reference = zone_reference_date(field, zone_doc, year)
+        if reference is not None:
+            updates[field] = reference
+            updates[source_field] = "zone"
+    return updates
+
+
+def same_day_of_year(first: date, second: date) -> bool:
+    return (first.month, first.day) == (second.month, second.day)

@@ -9,7 +9,7 @@ answers 422 with ``details[].field`` (NFR-006) and OpenAPI lists the members.
 """
 
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field
 
@@ -140,6 +140,18 @@ class FrostConfigSchema(BaseModel):
     last_frost_date: date
     first_frost_date: date | None = None
     eisheilige_date: date
+    last_frost_source: Literal["manual", "zone", "unknown", "default"] = Field(
+        default="default",
+        description=(
+            "Where the last frost comes from: `manual` = entered on the site, `zone` = reference value of its "
+            "hardiness zone, `unknown` = stored without an origin, `default` = nothing stored, 15 May is assumed."
+        ),
+    )
+    eisheilige_assumed: bool = Field(default=True, description="No Ice Saints date is stored; 15 May is assumed.")
+    protected_site: bool = Field(
+        default=False,
+        description="The site is protected cultivation; frost-sensitive species are not held back there.",
+    )
 
 
 class SowingBarSchema(BaseModel):
@@ -157,6 +169,13 @@ class SowingCalendarEntrySchema(BaseModel):
     link_species_key: str = ""
     plant_category: str | None = None
     bars: list[SowingBarSchema] = Field(default_factory=list)
+    notes: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Codes explaining a missing bar. `sowing_months_before_frost_end`: the fixed sowing months of this "
+            "frost-sensitive species end before the first frost-safe day."
+        ),
+    )
 
 
 class SowingCalendarResponse(BaseModel):

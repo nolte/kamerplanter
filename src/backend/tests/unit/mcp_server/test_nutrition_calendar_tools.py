@@ -185,12 +185,16 @@ class _CalEntry:
         self.species_name = sci
         self.common_name = common
         self.bars = [_Bar("indoor_sowing")]
+        self.notes = ["sowing_months_before_frost_end"]
 
 
 class _Frost:
     last_frost_date = date(2026, 5, 15)
     first_frost_date = date(2026, 10, 15)
     eisheilige_date = date(2026, 5, 15)
+    last_frost_source = "default"
+    eisheilige_assumed = True
+    protected_site = False
 
 
 class _CalendarService:
@@ -210,6 +214,9 @@ async def test_sowing_calendar_filters_by_species_name():
     resp = await GetSowingCalendar().run(_ctx(calendar_service=cal), GetSowingCalendar.Input(query="tomate", year=2026))
     assert [i["species_key"] for i in resp.data["items"]] == ["sp1"]
     assert resp.data["frost"]["last_frost_date"] == date(2026, 5, 15)
+    # #3467: an assumed date and a missing planting window are named, not left to be guessed.
+    assert resp.data["frost"]["last_frost_source"] == "default"
+    assert resp.data["items"][0]["notes"] == ["sowing_months_before_frost_end"]
 
 
 @pytest.mark.asyncio

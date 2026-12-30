@@ -7,6 +7,7 @@ from app.domain.models.geometry import Geometry
 from app.domain.models.site import (
     MAX_SOIL_WATER_CAPACITY_MM_PER_DM,
     MIN_SOIL_WATER_CAPACITY_MM_PER_DM,
+    FrostDateSource,
     HardinessZoneSource,
     ReachThresholds,
     SunClassThresholds,
@@ -145,6 +146,9 @@ class SiteResponse(BaseModel):
     last_frost_date_avg: date | None = None
     first_frost_date_avg: date | None = None
     eisheilige_date: date | None = None
+    #: REQ-015-A §4 (#3467): `manual` = entered, `zone` = value of the hardiness zone, `null` = no date or unknown.
+    last_frost_date_source: FrostDateSource | None = None
+    first_frost_date_source: FrostDateSource | None = None
     #: ``None`` is a site without a garden plan (REQ-053 §20.2).
     plan: SitePlanSchema | None = None
     #: The effective values: what is stored, the defaults where nothing is (GP-FR-164/166).
