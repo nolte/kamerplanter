@@ -330,6 +330,23 @@ class ITaskRepository(ABC):
         ...
 
     @abstractmethod
+    def complete_task_unless_settled(self, task: Task, *, tenant_key: str, completed_at: datetime) -> Task | None:
+        """Complete *task* in ONE conditional statement (#3450).
+
+        Writes only while the stored task is *tenant_key*'s and neither completed nor skipped; otherwise nothing is
+        written and ``None`` is returned, so what the user did meanwhile stays.
+        """
+        ...
+
+    @abstractmethod
+    def create_plan_task(self, task: Task) -> Task | None:
+        """Create a task of a run's watering plan once per tenant and name; ``None`` when it exists (#3450).
+
+        Two workers that generate at the same time get the same document key, so the second insert is refused.
+        """
+        ...
+
+    @abstractmethod
     def write_watering_deferral(
         self,
         task: Task,

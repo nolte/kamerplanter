@@ -68,8 +68,9 @@ class _Tasks:
     def find_by_field(self, field: str, value: str) -> list[Task]:
         return [task for task in self.tasks.values() if getattr(task, field) == value]
 
-    def update_fields(self, key: str, fields: dict) -> None:
-        self.updated.append(key)
+    def complete_task_unless_settled(self, task: Task, **_scope) -> Task:
+        self.updated.append(task.key)
+        return task
 
 
 class _Store:

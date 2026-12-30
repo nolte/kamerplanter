@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from arango.database import StandardDatabase
@@ -205,9 +205,14 @@ class ArangoWateringRepository(BaseArangoRepository[WateringEvent], IWateringRep
         tenant_key: str,
         channel_id: str | None = None,
         methods: Sequence[ApplicationMethod] | None = None,
+        since: date | None = None,
     ) -> date | None:
-        """See the interface; every record and every plant is read **inside one tenant** (#927)."""
+        """See the interface; every record and every plant is read **inside one tenant** (#927).
+
+        ``WateringEvent`` copies the slot keys of an event recorded by slot into ``plant_keys``: equal lists mean slots.
+        """
         self._require_tenant_key(tenant_key, "get_last_watering_date_for_run")
+        first_day = since or date(1970, 1, 1)
         query = """
         LET plants = (
           FOR rc IN @@run_contains
@@ -220,16 +225,20 @@ class ArangoWateringRepository(BaseArangoRepository[WateringEvent], IWateringRep
         LET events = (
           FOR we IN @@watering_events
             FILTER we.tenant_key == @tenant_key
+            FILTER we.is_supplemental != true
+            FILTER we.watered_at >= @since_slack AND DATE_TIMESTAMP(we.watered_at) >= DATE_TIMESTAMP(@since)
             FILTER @methods == null OR we.application_method IN @methods
             FILTER @channel_id == null OR we.channel_id == null OR we.channel_id == @channel_id
             LET reached = plants[* FILTER CURRENT.key IN (we.plant_keys || [])
-              OR (LENGTH(we.plant_keys || []) == 0 AND CURRENT.slot_key IN (we.slot_keys || []))].key
+              OR (we.plant_keys || []) IN [[], we.slot_keys] AND CURRENT.slot_key IN (we.slot_keys || [])].key
             FILTER LENGTH(reached) > 0
             RETURN { at: we.watered_at, reached: reached }
         )
         LET logs = (
           FOR wl IN @@watering_logs
             FILTER wl.tenant_key == @tenant_key
+            FILTER wl.is_supplemental != true
+            FILTER wl.logged_at >= @since_slack AND DATE_TIMESTAMP(wl.logged_at) >= DATE_TIMESTAMP(@since)
             FILTER @methods == null OR wl.application_method IN @methods
             FILTER @channel_id == null OR wl.channel_id == null OR wl.channel_id == @channel_id
             LET reached = plants[* FILTER CURRENT.key IN (wl.plant_keys || [])
@@ -255,6 +264,9 @@ class ArangoWateringRepository(BaseArangoRepository[WateringEvent], IWateringRep
                 "tenant_key": tenant_key,
                 "channel_id": channel_id,
                 "methods": [method.value for method in methods] if methods is not None else None,
+                "since": first_day.isoformat(),
+                # A raw bound one day earlier keeps the index on the timestamp usable (query_builder, #1809).
+                "since_slack": (first_day - timedelta(days=1)).isoformat(),
             },
         )
         day = next(cursor, None)

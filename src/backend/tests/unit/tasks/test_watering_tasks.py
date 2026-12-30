@@ -113,8 +113,8 @@ class TestGenerateWateringTasks:
             result = generate_watering_tasks()
 
         assert result == {"created": 1, "skipped": 0}
-        task_repo.create.assert_called_once()
-        created = task_repo.create.call_args.args[0]
+        task_repo.create_plan_task.assert_called_once()
+        created = task_repo.create_plan_task.call_args.args[0]
         assert created.name.startswith("watering:run_1:")
         assert created.tenant_key == "tenant_1"
         assert created.instruction == "Scheduled watering for run Tomatoes"
@@ -137,7 +137,7 @@ class TestGenerateWateringTasks:
             result = generate_watering_tasks()
 
         assert result == {"created": 0, "skipped": 0}
-        task_repo.create.assert_not_called()
+        task_repo.create_plan_task.assert_not_called()
 
     def test_multi_channel_creates_per_channel_task(self, _mock_dependencies):
         run_repo = MagicMock()
@@ -166,8 +166,8 @@ class TestGenerateWateringTasks:
             result = generate_watering_tasks()
 
         assert result == {"created": 1, "skipped": 0}
-        task_repo.create.assert_called_once()
-        created = task_repo.create.call_args.args[0]
+        task_repo.create_plan_task.assert_called_once()
+        created = task_repo.create_plan_task.call_args.args[0]
         assert created.name.startswith("watering:run_1:root:")
         assert "Root zone" in created.instruction
 
@@ -193,7 +193,7 @@ class TestGenerateWateringTasks:
             result = generate_watering_tasks()
 
         assert result == {"created": 0, "skipped": 0}
-        task_repo.create.assert_not_called()
+        task_repo.create_plan_task.assert_not_called()
 
     def test_idempotent_skip_when_task_already_exists(self, _mock_dependencies):
         run_repo = MagicMock()
@@ -220,7 +220,7 @@ class TestGenerateWateringTasks:
             result = generate_watering_tasks()
 
         assert result == {"created": 0, "skipped": 1}
-        task_repo.create.assert_not_called()
+        task_repo.create_plan_task.assert_not_called()
 
 
 class TestFindLastCompletedDate:

@@ -30,7 +30,6 @@ from app.data_access.arango.plant_state_repository import ArangoPlantStateReposi
 from app.data_access.arango.planting_reservation_repository import ArangoPlantingReservationRepository
 from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
 from app.data_access.arango.site_repository import ArangoSiteRepository
-from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
 from app.data_access.arango.watering_repository import ArangoWateringRepository
 from app.domain.engines.planting_run_engine import PlantingRunEngine
 from app.domain.models.care_event import CareEvent
@@ -574,7 +573,7 @@ class TestLegacyMoveEverOrNowReaders:
         # a newer watering of the slot it left waters whatever stands there now, not this run
         logs.insert({"tenant_key": A, "slot_keys": ["s1"], "logged_at": "2026-10-01T08:00:00+00:00"})
 
-        last = ArangoWateringLogRepository(db).get_last_watering_date_for_run("run_a", tenant_key=A)
+        last = ArangoWateringRepository(db).get_last_watering_date_for_run("run_a", tenant_key=A)
 
         assert last == date(2026, 9, 1)
 
@@ -643,6 +642,43 @@ class TestLastWateringOfARun:
         assert self._last(db, channel_id="other", methods=water_kinds) == date(2026, 9, 1)
         assert self._last(db, methods=water_kinds) == date(2026, 9, 2)
         assert self._last(db, channel_id="leaf", methods=[ApplicationMethod.FOLIAR]) == date(2026, 9, 3)
+
+    def test_a_supplemental_watering_does_not_count(self, db, run) -> None:
+        water(db, *run, at="2026-09-01T08:00:00+00:00")
+        self._log(db, "2026-09-02T08:00:00+00:00", plant_keys=run, is_supplemental=True)
+        event = water(db, *run, at="2026-09-03T08:00:00+00:00")
+        db.collection(col.WATERING_EVENTS).update({"_key": event, "is_supplemental": True})
+
+        assert self._last(db) == date(2026, 9, 1)
+
+    def test_a_removed_plant_is_not_part_of_the_run(self, db, run) -> None:
+        water(db, run[0], at="2026-09-01T08:00:00+00:00")
+        assert self._last(db) is None  # one of three
+
+        db.collection(col.PLANT_INSTANCES).update({"_key": run[2], "removed_on": "2026-09-02"})
+        assert self._last(db) == date(2026, 9, 1)  # one of two
+
+        water(db, run[2], at="2026-09-03T08:00:00+00:00")
+        assert self._last(db) == date(2026, 9, 1)
+
+    def test_an_event_recorded_by_slot_counts(self, db, run) -> None:
+        """The model copies the slot keys of such an event into ``plant_keys``."""
+        ArangoWateringRepository(db).create(
+            WateringEvent(
+                tenant_key=A,
+                watered_at=datetime(2026, 9, 4, 8, tzinfo=UTC),
+                volume_liters=1.0,
+                slot_keys=["s_p1", "s_p2"],
+            )
+        )
+
+        assert self._last(db) == date(2026, 9, 4)
+
+    def test_only_records_since_the_given_day_are_read(self, db, run) -> None:
+        water(db, *run, at="2026-09-01T00:00:00+00:00")
+
+        assert self._last(db, since=date(2026, 9, 1)) == date(2026, 9, 1)
+        assert self._last(db, since=date(2026, 9, 2)) is None
 
 
 class TestWateringEventsByLocation:

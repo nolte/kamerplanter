@@ -39,7 +39,7 @@ def generate_watering_tasks() -> dict:
     )
     from app.common.enums import ScheduleMode, TaskCategory, TaskPriority, TaskStatus
     from app.domain.engines.watering_schedule_engine import WateringScheduleEngine
-    from app.domain.engines.watering_task_purity import is_plain_watering
+    from app.domain.engines.watering_task_purity import channels_of_another_kind, is_plain_watering
     from app.domain.models.task import Task
     from app.domain.services.run_watering_history import (
         close_answered_plan_tasks,
@@ -114,7 +114,13 @@ def generate_watering_tasks() -> dict:
                 close_answered_plan_tasks(
                     task_repo, run_key, channel_id, tenant_key=run_tenant_key, watered_at=watered_at
                 )
-            settled = last_settled_task_date(task_repo, run_key, prefix, tenant_key=run_tenant_key)
+            settled = last_settled_task_date(
+                task_repo,
+                run_key,
+                prefix,
+                tenant_key=run_tenant_key,
+                other_channels=channels_of_another_kind(entries or (), method),
+            )
             if recorded == today or not engine.is_watering_due(schedule, today, last_watering(recorded, settled)):
                 continue
             # ``entries is None``: the plan could not be read, so nothing says that the task is plain water. A channel
@@ -139,7 +145,7 @@ def generate_watering_tasks() -> dict:
 
             preferred_time = schedule.preferred_time or watering.schedule.preferred_time or "08:00"
             hour, minute = int(preferred_time[:2]), int(preferred_time[3:])
-            task_repo.create(
+            created = task_repo.create_plan_task(
                 Task(
                     name=task_name,
                     instruction=instruction,
@@ -151,6 +157,9 @@ def generate_watering_tasks() -> dict:
                     priority=TaskPriority.MEDIUM,
                 )
             )
+            if created is None:  # another worker created it since the look-up above
+                skipped_count += 1
+                continue
             created_count += 1
 
     logger.info(

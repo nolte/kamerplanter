@@ -42,6 +42,7 @@ from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
 from app.domain.engines.planting_run_engine import PlantingRunEngine
 from app.domain.engines.slot_reservation_engine import LIVE_RUN_STATUSES
 from app.domain.engines.watering_schedule_engine import AppliedWatering, WateringScheduleEngine, applied_watering
+from app.domain.engines.watering_task_purity import channels_of_another_kind
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
@@ -2546,13 +2547,25 @@ class PlantingRunService:
         return next((channel.application_method for channel in channels if channel.channel_id == channel_id), None)
 
     def _last_watering(
-        self, run_key: str, channel_id: str | None, method: ApplicationMethod, *, tenant_key: str
+        self,
+        run_key: str,
+        channel_id: str | None,
+        method: ApplicationMethod,
+        *,
+        tenant_key: str,
+        entries: Sequence[NutrientPlanPhaseEntry] = (),
     ) -> date | None:
         """The answer the generator of the watering tasks uses, so dates and tasks agree (#3450)."""
         prefix = plan_task_prefix(run_key, channel_id)
         return last_watering(
             last_recorded_watering(self._watering_repo, run_key, channel_id, method, tenant_key=tenant_key),
-            last_settled_task_date(self._task_repo, run_key, prefix, tenant_key=tenant_key),
+            last_settled_task_date(
+                self._task_repo,
+                run_key,
+                prefix,
+                tenant_key=tenant_key,
+                other_channels=channels_of_another_kind(entries, method),
+            ),
         )
 
     def get_watering_schedule(self, run_key: PlantingRunKey, days_ahead: int = 14, *, tenant_key: str) -> dict:
@@ -2573,7 +2586,9 @@ class PlantingRunService:
         schedule = watering.schedule
         dates = []
         if schedule is not None:
-            last_date = self._last_watering(run_key, None, schedule.application_method, tenant_key=tenant_key)
+            last_date = self._last_watering(
+                run_key, None, schedule.application_method, tenant_key=tenant_key, entries=planned.entries
+            )
             dates = self._schedule_engine.get_next_watering_dates(schedule, today, days_ahead, last_date)
         return {
             "run_key": run_key,

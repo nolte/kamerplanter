@@ -300,7 +300,7 @@ def _watering(deps: ModuleType, tenants: _Tenants, runs: list[dict]) -> list[str
         from app.tasks.watering_tasks import generate_watering_tasks
 
         generate_watering_tasks()
-    return [call.args[0].planting_run_key for call in deps.get_task_repo.return_value.create.call_args_list]
+    return [call.args[0].planting_run_key for call in deps.get_task_repo.return_value.create_plan_task.call_args_list]
 
 
 @pytest.mark.parametrize("status", CLOSED_STATES)

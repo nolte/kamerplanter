@@ -82,10 +82,12 @@ class IWateringRepository(ABC):
         tenant_key: str,
         channel_id: str | None = None,
         methods: Sequence[ApplicationMethod] | None = None,
+        since: date | None = None,
     ) -> date | None:
         """The last day at least half of the run's plants were watered, from watering events and logs (#3450).
 
         A run follows most of its plants here as elsewhere: a single plant watered by hand does not postpone the
         others. With ``channel_id`` a record counts that names this channel or none; ``methods`` limits the kind of
-        application. Without them every record counts.
+        application; ``since`` is the first day that is read. Without them every record counts, except a supplemental
+        watering, which comes on top of the plan (REQ-014).
         """

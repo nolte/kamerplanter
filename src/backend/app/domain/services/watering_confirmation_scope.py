@@ -31,7 +31,7 @@ from __future__ import annotations
 from typing import Any, Protocol
 
 from app.common.enums import ApplicationMethod
-from app.common.exceptions import NotFoundError
+from app.common.exceptions import NotFoundError, ValidationError
 from app.domain.engines.watering_task_purity import plan_task_channel
 from app.domain.models.nutrient_plan import WateringSchedule
 from app.domain.services.feeding_references import require_readable_nutrient_plan
@@ -48,6 +48,20 @@ def confirmed_channel(task: Any, run_key: str) -> str | None:
     if task is None or getattr(task, "planting_run_key", None) != run_key:
         return None
     return plan_task_channel(task)[1]
+
+
+def require_channel_of_the_plan(plan_repo: Any, plan_key: str | None, channel_id: str) -> None:
+    """Refuse a channel no entry of the run's plan has: a watering recorded for it would answer no task (#3450).
+
+    Raises:
+        ValidationError: 422 - the plan has no such channel, or the run has no plan the tenant may read.
+    """
+    entries = plan_repo.get_phase_entries(plan_key) if plan_repo is not None and plan_key else []
+    if not any(channel.channel_id == channel_id for entry in entries for channel in entry.delivery_channels):
+        reason = "The nutrient plan of this planting run has no such channel."
+        raise ValidationError(
+            reason, details=[{"field": "channel_id", "reason": reason, "code": "CHANNEL_NOT_IN_PLAN"}]
+        )
 
 
 def confirmed_method(

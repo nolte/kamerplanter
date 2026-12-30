@@ -15,8 +15,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.common.enums import ApplicationMethod, TaskCategory, TaskStatus
+from app.common.exceptions import ValidationError
 from app.domain.engines.watering_engine import WateringEngine
-from app.domain.models.nutrient_plan import NutrientPlan
+from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
 from app.domain.models.task import Task, WateringDeferral
 from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
@@ -41,6 +42,8 @@ def _plan_task(key: str, days_ago: int = 0, channel: str = "", **fields: Any) ->
 class _Tasks:
     def __init__(self, *tasks: Task) -> None:
         self.tasks = {task.key: task for task in tasks}
+        #: Skipped by another request after they were read here.
+        self.skipped_meanwhile: set[str] = set()
 
     def get_by_key(self, key: str) -> Task | None:
         return self.tasks.get(key)
@@ -48,8 +51,15 @@ class _Tasks:
     def find_by_field(self, field: str, value: Any) -> list[Task]:
         return [task for task in self.tasks.values() if getattr(task, field) == value]
 
-    def update_fields(self, key: str, fields: dict[str, Any]) -> None:
-        self.tasks[key] = Task.model_validate(self.tasks[key].model_dump(by_alias=True) | fields)
+    def complete_task_unless_settled(self, task: Task, *, tenant_key: str, completed_at: datetime) -> Task | None:
+        stored = self.tasks[task.key]
+        if task.key in self.skipped_meanwhile:
+            stored = self.tasks[task.key] = stored.model_copy(update={"status": TaskStatus.SKIPPED})
+        if stored.tenant_key != tenant_key or stored.status in (TaskStatus.COMPLETED, TaskStatus.SKIPPED):
+            return None
+        fields = {"status": TaskStatus.COMPLETED, "completed_at": completed_at}
+        self.tasks[task.key] = Task.model_validate(stored.model_dump(by_alias=True) | fields)
+        return self.tasks[task.key]
 
     def closed(self) -> set[str]:
         return {key for key, task in self.tasks.items() if task.status == TaskStatus.COMPLETED}
@@ -68,6 +78,19 @@ class _World:
         plans.get_readable_or_raise.return_value = plans.get_by_key.return_value = NutrientPlan(
             name="Plan", tenant_key=TENANT, watering_schedule={"schedule_mode": "interval", "interval_days": 3}
         )
+        plans.get_phase_entries.return_value = [
+            NutrientPlanPhaseEntry(
+                plan_key="plan",
+                phase_name="vegetative",
+                sequence_order=1,
+                week_start=1,
+                week_end=4,
+                delivery_channels=[
+                    {"channel_id": "tank", "application_method": "fertigation"},
+                    {"channel_id": "leaf", "application_method": "foliar"},
+                ],
+            )
+        ]
         shared: dict[str, Any] = {"run_repo": runs, "task_repo": self.tasks, "plant_repo": plants}
         shared["nutrient_plan_repo"] = plans
         if method is not None:
@@ -158,3 +181,35 @@ def test_the_method_comes_from_what_the_plan_waters_today(path: str) -> None:
     world.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT)
 
     assert {item.application_method for item in [*world.written, *world.fed]} == {ApplicationMethod.TOP_DRESS}
+
+
+@pytest.mark.parametrize("confirm", ["confirm_watering", "quick_confirm_watering"])
+def test_a_channel_the_plan_does_not_have_is_refused_and_nothing_is_written(path: str, confirm: str) -> None:
+    world = _World(path, _plan_task("tank", channel="tank"))
+
+    with pytest.raises(ValidationError) as refused:
+        getattr(world.service, confirm)("run", "tank", channel_id="gone", tenant_key=TENANT)
+
+    assert refused.value.status_code == 422
+    assert refused.value.details[0]["field"] == "channel_id"
+    assert (world.written, world.fed, world.tasks.closed()) == ([], [], set())
+
+
+@pytest.mark.parametrize("sent", [None, "gone"])
+def test_a_task_of_a_channel_that_left_the_plan_can_still_be_confirmed(path: str, sent: str | None) -> None:
+    world = _World(path, _plan_task("old", channel="gone"))
+
+    world.service.confirm_watering("run", "old", channel_id=sent, tenant_key=TENANT)
+
+    assert world.tasks.closed() == {"old"}
+
+
+@pytest.mark.parametrize("named", ["open", "2026-12-30"])
+def test_a_task_skipped_meanwhile_stays_skipped(path: str, named: str) -> None:
+    world = _World(path, _plan_task("open"))
+    world.tasks.skipped_meanwhile = {"open"}
+
+    result = world.service.confirm_watering("run", named, tenant_key=TENANT)
+
+    assert world.tasks.tasks["open"].status == TaskStatus.SKIPPED
+    assert result["task_completed"] is False

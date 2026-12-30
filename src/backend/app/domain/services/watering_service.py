@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 import structlog
 
 from app.common.datetimes import today_utc
-from app.common.enums import ConfirmAction, ReminderType, TaskStatus
+from app.common.enums import ConfirmAction, ReminderType
 from app.common.exceptions import NotFoundError
 from app.common.log_privacy import loggable_error
 from app.common.tenant_guard import verify_tenant_ownership
@@ -33,6 +33,7 @@ from app.domain.services.watering_confirmation_scope import (
     own_run_plants,
     own_task_or_none,
     readable_run_plan,
+    require_channel_of_the_plan,
     require_confirmable_run,
 )
 from app.domain.services.watering_deferral_service import answers_deferred_reminder
@@ -243,12 +244,16 @@ class WateringService:
         task_doc = own_task_or_none(self._task_repo, task_key, tenant_key=tenant_key)
         own_task_key = task_key if task_doc else None
         # A plan task names its channel; the caller need not.
-        channel_id = channel_id or confirmed_channel(task_doc, run_key)
+        task_channel = confirmed_channel(task_doc, run_key)
 
         # The run's plan only when the tenant may read it (#2107 review SEC-002):
         # an unreadable plan is no plan — its schedule and key are not used.
         plan_key, plan = readable_run_plan(self._run_repo, self._nutrient_plan_repo, run_key, tenant_key=tenant_key)
         watering_schedule = getattr(plan, "watering_schedule", None) if plan is not None else None
+        # A task keeps the channel it was made for, even when that has left the plan since.
+        if channel_id and channel_id != task_channel:
+            require_channel_of_the_plan(self._nutrient_plan_repo, plan_key, channel_id)
+        channel_id = channel_id or task_channel
 
         # The run's own plants only: a legacy edge to another tenant's plant is
         # left out of the event/log and of every derived write (SEC-001 sweep).
@@ -301,14 +306,7 @@ class WateringService:
         )
         # Only the tenant's own task is completed; a foreign one is treated as
         # missing — same answer, nothing changed (#1864 sweep, L8).
-        if task_doc:
-            self._task_repo.update_fields(
-                task_key,
-                {
-                    "status": TaskStatus.COMPLETED.value,
-                    "completed_at": now.isoformat(),
-                },
-            )
+        if task_doc and self._task_repo.complete_task_unless_settled(task_doc, tenant_key=tenant_key, completed_at=now):
             task_completed = True
 
         # Create care confirmation for each plant

@@ -1,3 +1,4 @@
+import hashlib
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from typing import Any, cast
@@ -12,6 +13,7 @@ from app.common.types import TaskKey, WorkflowExecutionKey, WorkflowTemplateKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.client_event_tombstones import record_tombstone, tombstoned_ids
+from app.data_access.arango.conflicts import UNIQUE_CONSTRAINT_VIOLATED, WRITE_WRITE_CONFLICT
 from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.tenant_scope import readable_or_null, tenant_union_predicate
@@ -1234,6 +1236,37 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             task, tenant_key=tenant_key, changes={"status": TaskStatus.SKIPPED.value, "completed_at": now}, now=now
         )
 
+    def complete_task_unless_settled(self, task: Task, *, tenant_key: str, completed_at: datetime) -> Task | None:
+        self._require_tenant_key(tenant_key, "complete_task_unless_settled")
+        query = """
+        FOR doc IN @@col
+            FILTER doc._key == @key AND doc.tenant_key == @tenant_key AND doc.status NOT IN @settled
+            UPDATE doc WITH { status: @completed, completed_at: @completed_at, updated_at: @now } IN @@col
+            RETURN NEW
+        """
+        bind_vars: dict[str, Any] = {
+            "@col": self._collection_name,
+            "key": task.key,
+            "tenant_key": tenant_key,
+            "settled": [TaskStatus.COMPLETED.value, TaskStatus.SKIPPED.value],
+            "completed": TaskStatus.COMPLETED.value,
+            "completed_at": completed_at.isoformat(),
+            "now": self._now(),
+        }
+        return self._first_written(query, bind_vars)
+
+    def create_plan_task(self, task: Task) -> Task | None:
+        # The name is free text (it holds a channel id), a document key is not.
+        name_key = hashlib.sha256(f"{task.tenant_key}\n{task.name}".encode()).hexdigest()
+        payload = self.insert_payload(task) | {"_key": f"plan-{name_key}"}
+        try:
+            result = cast(dict[str, Any], self.collection.insert(payload, return_new=True))
+        except DocumentInsertError as exc:
+            if exc.error_code in (WRITE_WRITE_CONFLICT, UNIQUE_CONSTRAINT_VIOLATED):
+                return None
+            raise
+        return Task(**self._from_doc(result["new"]))
+
     def write_watering_deferral(
         self,
         task: Task,
@@ -1279,6 +1312,10 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             "changes": changes,
             "now": now,
         }
+        return self._first_written(query, bind_vars)
+
+    def _first_written(self, query: str, bind_vars: dict[str, Any]) -> Task | None:
+        """The task a conditional update wrote; ``None`` when its condition no longer held."""
         try:
             cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
         except AQLQueryExecuteError as exc:

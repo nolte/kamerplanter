@@ -1,5 +1,4 @@
 from abc import ABC, abstractmethod
-from datetime import date
 
 from app.domain.models.watering_log import WateringLog
 
@@ -67,9 +66,6 @@ class IWateringLogRepository(ABC):
 
     @abstractmethod
     def get_stats_by_location(self, location_key: str, *, tenant_key: str) -> dict: ...
-
-    @abstractmethod
-    def get_last_watering_date_for_run(self, run_key: str, *, tenant_key: str) -> date | None: ...
 
     @abstractmethod
     def get_by_plant(

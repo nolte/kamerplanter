@@ -68,10 +68,11 @@ class _World:
             {"plant"} if "run" in keys else set()
         )
         tasks = deps.get_task_repo.return_value
-        tasks.create.side_effect = self.tasks.append
-        tasks.update_fields.side_effect = self._update
+        tasks.create_plan_task.side_effect = self._create
+        tasks.complete_task_unless_settled.side_effect = self._complete
         #: The day most plants of the run were watered last, as the watering records say.
         self.recorded: date | None = None
+        self.other_worker_was_faster = False
         deps.get_watering_repo.return_value.get_last_watering_date_for_run.side_effect = lambda run, **_scope: (
             self.recorded
         )
@@ -99,10 +100,17 @@ class _World:
         self.recorded = _today() - timedelta(days=days_ago)
         return self
 
-    def _update(self, key: str, fields: dict[str, Any]) -> None:
-        for index, task in enumerate(self.tasks):
-            if task.key == key:
-                self.tasks[index] = Task.model_validate(task.model_dump(by_alias=True) | fields)
+    def _create(self, task: Task) -> Task | None:
+        if self.other_worker_was_faster:
+            return None
+        self.tasks.append(task)
+        return task
+
+    def _complete(self, task: Task, *, tenant_key: str, completed_at: datetime) -> Task:
+        fields = {"status": TaskStatus.COMPLETED, "completed_at": completed_at}
+        index = self.tasks.index(task)
+        self.tasks[index] = Task.model_validate(task.model_dump(by_alias=True) | fields)
+        return self.tasks[index]
 
     @staticmethod
     def _task(at: datetime, channel: str, **fields: Any) -> Task:
@@ -292,6 +300,34 @@ def test_a_skipped_task_counts_for_the_interval(world: _World) -> None:
     assert world.new_tasks() == []
 
 
+@pytest.mark.parametrize(
+    ("method", "status", "created"),
+    [
+        ("drench", TaskStatus.COMPLETED, []),
+        ("drench", TaskStatus.SKIPPED, [""]),
+        ("foliar", TaskStatus.COMPLETED, [""]),
+    ],
+)
+def test_a_channel_task_delays_the_run_only_when_it_watered(
+    world: _World, method: str, status: TaskStatus, created: list[str]
+) -> None:
+    channel = DeliveryChannel(channel_id="tank", application_method=method, schedule=DAILY)
+    earlier = _entry(PhaseName.SEEDLING, 1, (1, 2), channel)
+    grow = UNSCHEDULED.model_copy(update={"sequence_order": 2, "week_start": 3, "week_end": 6})
+
+    world.stands("vegetative", entries=[earlier, grow]).watered(1, "tank", status=status)
+
+    assert world.new_tasks() == created
+
+
+def test_a_task_another_worker_created_first_is_not_counted(world: _World) -> None:
+    from app.tasks.watering_tasks import generate_watering_tasks
+
+    world.stands("vegetative", entries=[GROW]).other_worker_was_faster = True
+
+    assert generate_watering_tasks() == {"created": 0, "skipped": 1}
+
+
 def test_a_deferred_task_the_user_took_back_blocks_a_second_one(world: _World) -> None:
     world.stands("vegetative", entries=[GROW])
     world.has_open_task(3, "grow", deferral_restored_on=_today() - timedelta(days=1))
@@ -314,6 +350,8 @@ def test_a_watering_is_asked_for_by_run_channel_and_kind_under_the_tenant(world:
     assert (call.kwargs["tenant_key"], call.kwargs["channel_id"]) == ("tenant", "grow")
     assert "drench" in call.kwargs["methods"]
     assert "foliar" not in call.kwargs["methods"]
+    # The longest interval is 90 days: an older watering changes no answer.
+    assert call.kwargs["since"] == _today() - timedelta(days=90)
 
 
 def test_a_plan_that_waters_again_closes_the_care_task_it_replaces(world: _World) -> None:

@@ -65,6 +65,13 @@ def applications_of_the_same_kind(method: ApplicationMethod) -> list[Application
     return [other for other in ApplicationMethod if other not in _NEVER_PLAIN_WATER]
 
 
+def channels_of_another_kind(entries: Sequence[NutrientPlanPhaseEntry], method: ApplicationMethod) -> set[str]:
+    """The channels of the plan that never apply what ``method`` does: a leaf spray for a watering."""
+    same_kind = applications_of_the_same_kind(method)
+    channels = [channel for entry in entries for channel in entry.delivery_channels]
+    return {c.channel_id for c in channels} - {c.channel_id for c in channels if c.application_method in same_kind}
+
+
 def is_plain_watering(
     channel_id: str | None, entries: Sequence[NutrientPlanPhaseEntry], *, schedule: WateringSchedule | None
 ) -> bool:

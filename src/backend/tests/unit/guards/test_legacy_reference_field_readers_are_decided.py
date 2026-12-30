@@ -165,11 +165,7 @@ _READERS: dict[tuple[str, str], tuple[str, str]] = {
         "a slot_keys bind variable selecting the tenant's plants by their slot_key; reads no watering log",
     ),
     (_SLOTS, f"{_WR}:ArangoWateringLogRepository.create"): (_ECHO, "writes the edges of the verified slots"),
-    (_SLOTS, f"{_WR}:ArangoWateringLogRepository.get_last_watering_date_for_run"): (
-        _ECHO,
-        "intersects the tenant's own logs with the run's slots; no slot is loaded",
-    ),
-    # #3450: the same question over events and logs, asked for a run.
+    # #3450: when a run was last watered, over events and logs.
     (
         _SLOTS,
         "app/data_access/arango/watering_repository.py:ArangoWateringRepository.get_last_watering_date_for_run",

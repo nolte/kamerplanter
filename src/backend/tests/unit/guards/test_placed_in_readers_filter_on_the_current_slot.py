@@ -63,9 +63,6 @@ _CURRENT_READERS: dict[str, str] = {
     f"{_PS}:ArangoPlantStateRepository.list_sown_slots": "executes _SOWN_SLOTS",
     f"{_PI}:ArangoPlantInstanceRepository.get_active_by_slot": "plants currently occupying a slot",
     f"{_SS}:ArangoSiteRepository.get_slot_for_plant": "the slot a plant stands in (watering)",
-    "app/data_access/arango/watering_log_repository.py:ArangoWateringLogRepository.get_last_watering_date_for_run": (
-        "the slots a run's plants stand in now"
-    ),
     # #2952: a watering event names no slot; it belongs to the bed its plant stands in now, once per bed
     f"{_WR}:_EVENTS_AT_LOCATION": "the watering events of the plants standing in the location's slots",
     f"{_WR}:ArangoWateringRepository.get_by_location": "executes _EVENTS_AT_LOCATION",
