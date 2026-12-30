@@ -295,6 +295,10 @@ export default function PlantInstanceDetailPage() {
   const [careProfileError, setCareProfileError] = useState<{ plantKey: string; error: string } | null>(null);
   const [careProfileAttempt, setCareProfileAttempt] = useState(0);
 
+  // The profile as the watering section reads it: the interval in force and its source, as the server states them
+  // (#3465). Apart from `careProfile`, whose read belongs to the care tab.
+  const [wateringProfile, setWateringProfile] = useState<import('@/api/types').CareProfile | null>(null);
+
   // Watering state
   const [lastWatering, setLastWatering] = useState<CareConfirmation | null>(null);
   const [confirmingWatering, setConfirmingWatering] = useState(false);
@@ -522,6 +526,17 @@ export default function PlantInstanceDetailPage() {
         }
       };
 
+      const loadWateringInterval = async (): Promise<void> => {
+        try {
+          const profile = await careApi.getOrCreateProfile(key);
+          if (!isCancelled()) setWateringProfile(profile);
+        } catch (err) {
+          // Never keep the previous plant's interval.
+          reportSectionFailure('wateringInterval', err);
+          if (!isCancelled()) setWateringProfile(null);
+        }
+      };
+
       const loadNextWatering = async (): Promise<void> => {
         try {
           const tasks = await taskApi.listTasks(0, 50, { entity_type: 'plant_instance', entity_key: key, category: 'care_reminder', status: 'pending' });
@@ -627,6 +642,7 @@ export default function PlantInstanceDetailPage() {
         loadCurrentPhase(),
         loadPhaseHistory(),
         loadLastWatering(),
+        loadWateringInterval(),
         loadNextWatering(),
         loadWateringLogs(),
         loadGrowthPhases(),
@@ -809,6 +825,8 @@ export default function PlantInstanceDetailPage() {
         const tasks = await taskApi.listTasks(0, 50, { entity_type: 'plant_instance', entity_key: key, category: 'care_reminder', status: 'pending' });
         const wt = tasks.find((t) => t.reminder_type === 'watering');
         setNextWateringTask(wt ?? null);
+        // A confirmation can move the learned interval.
+        setWateringProfile(await careApi.getOrCreateProfile(key));
       } catch (err) {
         // The confirmation is saved; only the refreshed "next watering" hint is missing until the next load.
         captureHandledError(err, { source: 'PlantInstanceDetailPage.nextWateringRefresh' });
@@ -980,15 +998,6 @@ export default function PlantInstanceDetailPage() {
     () => actualPhase?.name ? growthPhases.find((g) => g.name === actualPhase.name) ?? null : null,
     [actualPhase?.name, growthPhases],
   );
-
-  // Effective watering interval for current phase (cultivar override > phase default)
-  const effectiveWateringInterval = useMemo(() => {
-    if (!currentGrowthPhase) return null;
-    const cultivarOverride = assignedCultivar?.phase_watering_overrides?.[currentGrowthPhase.name];
-    if (cultivarOverride != null) return { value: cultivarOverride, source: 'cultivar' as const };
-    if (currentGrowthPhase.watering_interval_days != null) return { value: currentGrowthPhase.watering_interval_days, source: 'phase' as const };
-    return null;
-  }, [currentGrowthPhase, assignedCultivar]);
 
   // The day the harvest is expected to open, as the server states it (#3433). A past day with a closed harvest
   // means the change to the harvest phase is due; with an open one the plant can be harvested since then.
@@ -1561,8 +1570,8 @@ export default function PlantInstanceDetailPage() {
                       // Prefer task due_date, fallback to lastWatering + interval
                       const nextDate = nextWateringTask?.due_date
                         ? new Date(nextWateringTask.due_date)
-                        : lastWatering && effectiveWateringInterval
-                          ? new Date(new Date(lastWatering.confirmed_at).getTime() + effectiveWateringInterval.value * 86400000)
+                        : lastWatering && wateringProfile?.watering_interval_days_now
+                          ? new Date(new Date(lastWatering.confirmed_at).getTime() + wateringProfile.watering_interval_days_now * 86400000)
                           : null;
                       if (!nextDate) return null;
                       const days = Math.ceil((nextDate.getTime() - Date.now()) / 86400000);
@@ -1596,13 +1605,21 @@ export default function PlantInstanceDetailPage() {
                         </Box>
                       );
                     })()}
-                    {effectiveWateringInterval && (
-                      <Box>
+                    {wateringProfile?.effective_watering_interval_source && (
+                      <Box data-testid="plant-watering-interval">
                         <Typography variant="caption" color="text.secondary">
                           {t('pages.plantInstances.wateringInterval')}
                         </Typography>
                         <Typography variant="body1">
-                          {effectiveWateringInterval.value} {t('common.days')}
+                          {wateringProfile.watering_interval_days_now != null
+                            ? t('pages.plantInstances.wateringIntervalDays', { count: wateringProfile.watering_interval_days_now })
+                            : t('pages.plantInstances.noWateringInWinterCare')}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" component="p">
+                          {t(`pages.pflege.wateringIntervalSource.${wateringProfile.effective_watering_interval_source}`)}
+                          {wateringProfile.watering_interval_days_now != null &&
+                            wateringProfile.watering_interval_days_now !== wateringProfile.effective_watering_interval_days &&
+                            `, ${t('pages.plantInstances.adjustedForWinter')}`}
                         </Typography>
                       </Box>
                     )}
@@ -2361,7 +2378,10 @@ export default function PlantInstanceDetailPage() {
               <CareProfileForm
                 embedded
                 profile={careProfile}
-                onUpdated={(updated) => setCareProfile(updated)}
+                onUpdated={(updated) => {
+                  setCareProfile(updated);
+                  setWateringProfile(updated);
+                }}
               />
             </>
           ) : careProfileError && careProfileError.plantKey === key ? (

@@ -150,4 +150,30 @@ describe('PlantInstanceDetailPage — watering-log cards at mobile width', () =>
       i18n.t('common.yes'),
     );
   });
+
+  it('shows the interval of the server with its source, and dates the next watering with it (#3465)', async () => {
+    seed([]);
+    server.use(
+      http.get('*/care-reminders/plants/:key/profile', () =>
+        HttpResponse.json({
+          plant_key: 'pi-1',
+          watering_interval_days: 7,
+          effective_watering_interval_days: 17,
+          effective_watering_interval_source: 'species',
+          watering_interval_days_now: 25,
+        }),
+      ),
+      http.get('*/care-reminders/plants/:key/history', () =>
+        HttpResponse.json([{ key: 'cc1', confirmed_at: '2026-01-01T08:00:00Z' }]),
+      ),
+      http.get('*/tasks', () => HttpResponse.json([])),
+    );
+
+    renderWithProviders(<PlantInstanceDetailPage />, { route: '/pflanzen/plant-instances/pi-1' });
+
+    const interval = await screen.findByTestId('plant-watering-interval', {}, QUERY_TIMEOUT);
+    expect(interval).toHaveTextContent('25 Tage');
+    expect(interval).toHaveTextContent('Wert der Art oder Sorte, im Winter verlängert');
+    expect(await screen.findByText(/26\.0?1\.2026/, {}, QUERY_TIMEOUT)).toBeInTheDocument();
+  });
 });

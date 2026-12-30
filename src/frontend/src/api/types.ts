@@ -4941,6 +4941,21 @@ export type ReminderType =
 export type ConfirmAction = 'confirmed' | 'snoozed' | 'skipped';
 export type WateringMethod = 'soak' | 'drench_and_drain' | 'top_water' | 'bottom_water';
 
+/** Which source decides the watering interval of a plant (REQ-022 §3). */
+export type WateringIntervalSource =
+  | 'rest'
+  | 'user'
+  | 'learned'
+  | 'species'
+  | 'phase'
+  | 'template'
+  | 'unknown';
+
+export interface CareProfileUpdate extends Partial<CareProfile> {
+  /** true: the interval is the user's own, also when it equals the stored one; false: back to the generated one. */
+  use_own_watering_interval?: boolean;
+}
+
 export interface CareProfile {
   key: string;
   care_style: CareStyleType;
@@ -4963,6 +4978,13 @@ export interface CareProfile {
   auto_create_pest_check_task: boolean;
   watering_interval_learned: number | null;
   fertilizing_interval_learned: number | null;
+  /** Origin of the stored `watering_interval_days`; null when it is not known. */
+  watering_interval_source?: 'user' | 'species' | 'template' | null;
+  /** Interval the watering reminders use now, before season and winter care (#3465). Absent on an older server. */
+  effective_watering_interval_days?: number;
+  effective_watering_interval_source?: WateringIntervalSource;
+  /** The effective interval with season and winter care; null when winter care stops the watering. */
+  watering_interval_days_now?: number | null;
   notes: string | null;
   auto_generated: boolean;
   plant_key: string;

@@ -163,4 +163,93 @@ describe('CareProfileForm', () => {
     );
     expect(screen.getByTestId('cancel-button')).toBeTruthy();
   });
+
+  describe('watering interval (#3465)', () => {
+    const TOMATO = {
+      watering_interval_days: 3,
+      watering_interval_source: 'template',
+      effective_watering_interval_days: 2,
+      effective_watering_interval_source: 'phase',
+    } as const;
+
+    function renderAndCapture(overrides: Partial<CareProfile>) {
+      const bodies: Record<string, unknown>[] = [];
+      server.use(
+        http.patch('/api/v1/care-reminders/plants/:key/profile', async ({ request }) => {
+          bodies.push((await request.json()) as Record<string, unknown>);
+          return HttpResponse.json(makeCareProfile(overrides));
+        }),
+      );
+      renderWithProviders(
+        <CareProfileForm profile={makeCareProfile(overrides)} onUpdated={vi.fn()} embedded />,
+      );
+      return bodies;
+    }
+
+    const slider = () =>
+      within(screen.getByTestId('watering-interval-slider')).getByRole('slider', { hidden: true });
+    const ownSwitch = () =>
+      within(screen.getByTestId('own-watering-interval-switch')).getByRole('switch');
+    const save = async (bodies: unknown[]) => {
+      fireEvent.click(screen.getByTestId('save-profile-button'));
+      await waitFor(() => expect(bodies).toHaveLength(1), QUERY_TIMEOUT);
+    };
+
+    it('shows the interval in force and its source, not the stored one', () => {
+      renderAndCapture(TOMATO);
+      expect(slider()).toHaveAttribute('aria-valuenow', '2');
+      expect(screen.getByTestId('watering-interval-in-force')).toHaveTextContent(
+        'Zurzeit gilt: 2 Tage (Wert der Wachstumsphase)',
+      );
+      expect(ownSwitch()).not.toBeChecked();
+    });
+
+    it('claims no interval when another field is saved', async () => {
+      const bodies = renderAndCapture(TOMATO);
+      await save(bodies);
+      expect(bodies[0]).not.toHaveProperty('watering_interval_days');
+      expect(bodies[0].use_own_watering_interval).toBe(false);
+    });
+
+    it('lets the user keep the shown value as their own', async () => {
+      const bodies = renderAndCapture(TOMATO);
+      fireEvent.click(ownSwitch());
+      expect(screen.getByTestId('care-profile-dirty-hint')).toBeInTheDocument();
+      await save(bodies);
+      expect(bodies[0]).toMatchObject({ watering_interval_days: 2, use_own_watering_interval: true });
+    });
+
+    it('makes a moved slider the own interval, also at the stored value', async () => {
+      const bodies = renderAndCapture(TOMATO);
+      fireEvent.change(slider(), { target: { value: 3 } });
+      expect(ownSwitch()).toBeChecked();
+      await save(bodies);
+      expect(bodies[0]).toMatchObject({ watering_interval_days: 3, use_own_watering_interval: true });
+    });
+
+    it('gives an own interval back', async () => {
+      const bodies = renderAndCapture({
+        watering_interval_days: 9,
+        watering_interval_source: 'user',
+        effective_watering_interval_days: 9,
+        effective_watering_interval_source: 'user',
+      });
+      expect(ownSwitch()).toBeChecked();
+      fireEvent.click(ownSwitch());
+      await save(bodies);
+      expect(bodies[0]).not.toHaveProperty('watering_interval_days');
+      expect(bodies[0].use_own_watering_interval).toBe(false);
+    });
+
+    it('does not offer the interval of a rest phase as the own one', () => {
+      renderAndCapture({
+        watering_interval_days: 14,
+        watering_interval_source: 'user',
+        effective_watering_interval_days: 35,
+        effective_watering_interval_source: 'rest',
+      });
+      expect(slider()).toHaveAttribute('aria-valuenow', '14');
+      expect(screen.getByTestId('watering-interval-in-force')).toHaveTextContent('35 Tage');
+    });
+  });
 });

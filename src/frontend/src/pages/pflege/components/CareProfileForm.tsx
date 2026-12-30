@@ -70,6 +70,16 @@ const WATERING_METHODS: WateringMethod[] = [
   'bottom_water',
 ];
 
+/**
+ * The interval the form starts from: the one in force, so it never shows a value the reminders do not use (#3465).
+ * In a rest phase that is the interval of the rest; the form then shows the stored one, which counts afterwards.
+ */
+function shownWateringInterval(profile: CareProfile): number {
+  return profile.effective_watering_interval_source === 'rest'
+    ? profile.watering_interval_days
+    : (profile.effective_watering_interval_days ?? profile.watering_interval_days);
+}
+
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 export interface CareProfileFormProps {
@@ -173,7 +183,10 @@ export default function CareProfileForm({
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   const [careStyle, setCareStyle] = useState<CareStyleType>(profile.care_style);
-  const [wateringInterval, setWateringInterval] = useState(profile.watering_interval_days);
+  const [wateringInterval, setWateringInterval] = useState(() => shownWateringInterval(profile));
+  const [ownWateringInterval, setOwnWateringInterval] = useState(
+    profile.watering_interval_source === 'user',
+  );
   const [wateringMethod, setWateringMethod] = useState<WateringMethod>(
     profile.watering_method,
   );
@@ -236,7 +249,9 @@ export default function CareProfileForm({
   const formValues = useMemo(
     () => ({
       care_style: careStyle,
-      watering_interval_days: wateringInterval,
+      ...(ownWateringInterval
+        ? { watering_interval_days: wateringInterval, use_own_watering_interval: true }
+        : { use_own_watering_interval: false }),
       watering_method: wateringMethod,
       fertilizing_interval_days: fertilizingInterval,
       repotting_interval_months: repottingInterval,
@@ -258,6 +273,7 @@ export default function CareProfileForm({
     [
       careStyle,
       wateringInterval,
+      ownWateringInterval,
       wateringMethod,
       fertilizingInterval,
       repottingInterval,
@@ -281,7 +297,9 @@ export default function CareProfileForm({
   const baselineValues = useMemo(
     () => ({
       care_style: profile.care_style,
-      watering_interval_days: profile.watering_interval_days,
+      ...(profile.watering_interval_source === 'user'
+        ? { watering_interval_days: shownWateringInterval(profile), use_own_watering_interval: true }
+        : { use_own_watering_interval: false }),
       watering_method: profile.watering_method,
       fertilizing_interval_days: profile.fertilizing_interval_days,
       repotting_interval_months: profile.repotting_interval_months,
@@ -313,7 +331,8 @@ export default function CareProfileForm({
   // hands back the refreshed profile — both cases must reflect the latest values.
   useEffect(() => {
     setCareStyle(profile.care_style);
-    setWateringInterval(profile.watering_interval_days);
+    setWateringInterval(shownWateringInterval(profile));
+    setOwnWateringInterval(profile.watering_interval_source === 'user');
     setWateringMethod(profile.watering_method);
     setFertilizingInterval(profile.fertilizing_interval_days);
     setRepottingInterval(profile.repotting_interval_months);
@@ -494,10 +513,44 @@ export default function CareProfileForm({
           </Select>
         </FormControl>
         {intervalSlider(
-          wateringInterval, setWateringInterval, 1, 30,
+          wateringInterval,
+          (days) => {
+            setWateringInterval(days);
+            setOwnWateringInterval(true);
+          },
+          1, Math.max(30, shownWateringInterval(profile)),
           [{ value: 1, label: '1' }, { value: 7, label: '7' }, { value: 14, label: '14' }, { value: 30, label: '30' }],
           t('common.days'), t('pages.pflege.wateringInterval'), 'watering-interval-slider',
         )}
+        {profile.effective_watering_interval_source && (
+          <Typography variant="caption" color="text.secondary" component="p" data-testid="watering-interval-in-force">
+            {t('pages.pflege.wateringIntervalInForce', {
+              count: profile.effective_watering_interval_days,
+              source: t(`pages.pflege.wateringIntervalSource.${profile.effective_watering_interval_source}`),
+            })}
+          </Typography>
+        )}
+        <FormControlLabel
+          control={
+            <Switch
+              checked={ownWateringInterval}
+              onChange={(e) => {
+                setOwnWateringInterval(e.target.checked);
+                if (!e.target.checked) setWateringInterval(shownWateringInterval(profile));
+              }}
+              slotProps={{ input: { 'aria-describedby': 'own-watering-interval-helper' } }}
+              data-testid="own-watering-interval-switch"
+            />
+          }
+          label={t('pages.pflege.ownWateringInterval')}
+        />
+        <FormHelperText id="own-watering-interval-helper" sx={{ mt: 0 }}>
+          {t(
+            ownWateringInterval
+              ? 'pages.pflege.ownWateringIntervalOnHelper'
+              : 'pages.pflege.ownWateringIntervalOffHelper',
+          )}
+        </FormHelperText>
       </TaskTypeRow>
 
       {/* Fertilizing */}

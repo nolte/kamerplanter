@@ -159,6 +159,7 @@ function seed(options: {
     ),
     http.get('*/plant-instances/:key/phases/history', () => HttpResponse.json([])),
     http.get('*/care-reminders/plants/:key/history', () => HttpResponse.json([])),
+    http.get('*/care-reminders/plants/:key/profile', () => HttpResponse.json({ plant_key: 'pi-1' })),
     http.get('*/tasks', () => HttpResponse.json([])),
     http.get('*/tasks/plants/:plantKey', () => HttpResponse.json([])),
     http.get('*/watering-logs/plant/:key', () => HttpResponse.json([])),
