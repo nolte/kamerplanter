@@ -16,7 +16,7 @@ import pytest
 
 from app.common.enums import PhaseName, TaskCategory, TaskStatus
 from app.domain.engines.nutrient_plan_engine import PlanPosition
-from app.domain.engines.watering_schedule_engine import DryRest
+from app.domain.engines.watering_schedule_engine import RunRest
 from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry, WateringSchedule
 from app.domain.models.task import Task
 
@@ -62,7 +62,12 @@ class _World:
             "watering_schedule": dict(DAILY),
             "cycle_restart_from_sequence": None,
         }
-        self.rests(DryRest())
+        self.position: PlanPosition | None = None
+        self.rest = RunRest()
+        deps.get_planting_run_service.return_value.get_plan_standing.side_effect = lambda _run, **_scope: (
+            self.position,
+            self.rest,
+        )
         runs = deps.get_planting_run_repo.return_value
         runs.get_active_runs_with_schedule.return_value = [self.row]
         # The query answers for the runs it is asked about; before #3450 it took no argument and answered for all.
@@ -72,9 +77,12 @@ class _World:
         tasks = deps.get_task_repo.return_value
         tasks.create_plan_task.side_effect = self._create
         tasks.complete_task_unless_settled.side_effect = self._complete
+        tasks.skip_pending_task.side_effect = self._skip
+        tasks.write_pending_instruction.side_effect = self._instruct
         #: The day most plants of the run were watered last, as the watering records say.
         self.recorded: date | None = None
         self.other_worker_was_faster = False
+        self.user_was_faster = False
         deps.get_watering_repo.return_value.get_last_watering_date_for_run.side_effect = lambda run, **_scope: (
             self.recorded
         )
@@ -82,14 +90,12 @@ class _World:
 
     def stands(self, phase: str | None, days: int = 3, *, entries: list[NutrientPlanPhaseEntry]) -> _World:
         start = _today() - timedelta(days=days)
-        self.deps.get_planting_run_service.return_value.get_plan_position.return_value = (
-            None if phase is None else PlanPosition(phase, phase_started_on=start, growing_since=start)
-        )
+        self.position = None if phase is None else PlanPosition(phase, phase_started_on=start, growing_since=start)
         self.deps.get_nutrient_plan_repo.return_value.get_phase_entries.return_value = entries
         return self
 
-    def rests(self, dry_rest: DryRest) -> _World:
-        self.deps.get_planting_run_service.return_value.get_dry_rest.return_value = dry_rest
+    def rests(self, dry_rest: RunRest) -> _World:
+        self.rest = dry_rest
         return self
 
     def watered(self, days_ago: int, channel: str = "", status: TaskStatus = TaskStatus.COMPLETED) -> _World:
@@ -113,7 +119,19 @@ class _World:
         return task
 
     def _complete(self, task: Task, *, tenant_key: str, completed_at: datetime) -> Task:
-        fields = {"status": TaskStatus.COMPLETED, "completed_at": completed_at}
+        return self._store(task, status=TaskStatus.COMPLETED, completed_at=completed_at)
+
+    def _skip(self, task: Task, *, tenant_key: str) -> Task | None:
+        assert tenant_key == task.tenant_key
+        if self.user_was_faster:
+            return None
+        return self._store(task, status=TaskStatus.SKIPPED, completed_at=datetime.now(UTC))
+
+    def _instruct(self, task: Task, *, tenant_key: str, instruction: str) -> Task:
+        assert tenant_key == task.tenant_key
+        return self._store(task, instruction=instruction)
+
+    def _store(self, task: Task, **fields: Any) -> Task:
         index = self.tasks.index(task)
         self.tasks[index] = Task.model_validate(task.model_dump(by_alias=True) | fields)
         return self.tasks[index]
@@ -167,6 +185,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> _World:
         "get_care_reminder_service",
         "get_lifecycle_repo",
         "get_membership_repo",
+        "get_notification_propagation_service",
         "get_nutrient_plan_repo",
         "get_phase_sequence_repo",
         "get_plant_repo",
@@ -387,7 +406,7 @@ REST = _entry(PhaseName.DORMANCY, 1, (1, 4), _channel("rest", DAILY))
 
 @pytest.mark.parametrize("entries", [[REST], []], ids=["an entry for the rest", "a plan without entries"])
 def test_a_plan_does_not_water_a_run_at_dry_rest(world: _World, entries: list[NutrientPlanPhaseEntry]) -> None:
-    world.stands("dormancy", entries=entries).rests(DryRest({"plant": "D-1"}, stops_the_plan=True))
+    world.stands("dormancy", entries=entries).rests(RunRest({"plant": "D-1"}, stops_the_plan=True))
 
     assert world.new_tasks() == []
     assert world.care_reminder_runs()
@@ -395,10 +414,194 @@ def test_a_plan_does_not_water_a_run_at_dry_rest(world: _World, entries: list[Nu
 
 def test_the_task_of_a_mixed_run_names_the_plants_that_stay_dry(world: _World) -> None:
     """The dry plant keeps the reminders of its own phase; the plan does not count it as watered."""
-    world.stands("vegetative", entries=[GROW]).rests(DryRest({"plant": "D-1"}))
+    world.stands("vegetative", entries=[GROW]).rests(RunRest({"plant": "D-1"}))
 
     assert world.new_tasks() == ["grow"]
     assert world.tasks[-1].instruction.endswith(". Do not water, at dry rest: D-1")
     (call,) = world.deps.get_watering_repo.return_value.get_last_watering_date_for_run.call_args_list
     assert set(call.kwargs["leaving_out"]) == {"plant"}
     assert world.care_reminder_runs()
+
+
+# ── Tasks from before the rest ─────────────────────────────────────────
+
+ALL_DRY = RunRest({"plant": "D-1"}, stops_the_plan=True)
+
+
+def _statuses(world: _World) -> list[TaskStatus]:
+    return [task.status for task in world.tasks]
+
+
+def test_an_open_task_from_before_the_dry_rest_is_skipped_and_its_notification_ended(world: _World) -> None:
+    world.stands("dormancy", entries=[REST]).rests(ALL_DRY).has_open_task(3, "grow").has_open_task(40)
+
+    assert world.new_tasks() == []
+    assert _statuses(world) == [TaskStatus.SKIPPED, TaskStatus.SKIPPED]
+    ended = world.deps.get_notification_propagation_service.return_value.on_task_completed.call_args_list
+    assert [call.args[0].status for call in ended] == [TaskStatus.SKIPPED, TaskStatus.SKIPPED]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"status": TaskStatus.IN_PROGRESS},
+        {"reopened_at": datetime.now(UTC)},
+        {"recurrence_rule": "FREQ=DAILY"},
+        {"name": "Mix the feed"},
+        {"tenant_key": "another"},
+    ],
+    ids=["in progress", "opened again", "a series", "the user's own", "another tenant's"],
+)
+def test_a_task_the_user_works_with_survives_the_dry_rest(world: _World, fields: dict[str, Any]) -> None:
+    world.stands("dormancy", entries=[REST]).rests(ALL_DRY).has_open_task(3)
+    world.tasks[0] = world.tasks[0].model_copy(update=fields)
+
+    world.new_tasks()
+
+    assert world.tasks[0].status == fields.get("status", TaskStatus.PENDING)
+
+
+def test_a_task_the_user_changes_meanwhile_ends_no_notification(world: _World) -> None:
+    world.stands("dormancy", entries=[REST]).rests(ALL_DRY).has_open_task(3)
+    world.user_was_faster = True
+
+    world.new_tasks()
+
+    assert _statuses(world) == [TaskStatus.PENDING]
+    world.deps.get_notification_propagation_service.return_value.on_task_completed.assert_not_called()
+
+
+def test_without_an_applying_entry_an_open_task_still_stays(world: _World) -> None:
+    """Only the rest closes tasks; a phase the plan does not cover leaves them, as before."""
+    world.stands(None, entries=[GROW]).has_open_task(3, "grow").new_tasks()
+
+    assert _statuses(world) == [TaskStatus.PENDING]
+
+
+def test_an_open_task_of_a_mixed_run_names_the_plants_that_went_dry_since(world: _World) -> None:
+    world.stands("vegetative", entries=[GROW]).has_open_task(3, "grow", instruction="Scheduled drench. My own words")
+
+    world.rests(RunRest({"plant": "D-1"})).new_tasks()
+    assert world.tasks[0].instruction == "Scheduled drench. My own words. Do not water, at dry rest: D-1"
+
+    world.rests(RunRest({"plant": "D-1", "p2": "D-2"})).new_tasks()
+    assert world.tasks[0].instruction == "Scheduled drench. My own words. Do not water, at dry rest: D-1, D-2"
+
+    world.rests(RunRest()).new_tasks()
+    assert world.tasks[0].instruction == "Scheduled drench. My own words"
+
+
+def test_an_instruction_that_is_right_is_not_written_again(world: _World) -> None:
+    world.stands("vegetative", entries=[GROW]).rests(RunRest({"plant": "D-1"})).new_tasks()
+    world.new_tasks()
+
+    world.deps.get_task_repo.return_value.write_pending_instruction.assert_not_called()
+
+
+# ── Resting plants get no fertilizer ───────────────────────────────────
+
+
+def _feeding(channel_id: str) -> DeliveryChannel:
+    return DeliveryChannel(
+        channel_id=channel_id,
+        application_method="fertigation",
+        schedule=DAILY,
+        fertilizer_dosages=[{"fertilizer_key": "f1", "ml_per_liter": 1.0}],
+    )
+
+
+FEED = _entry(PhaseName.VEGETATIVE, 1, (1, 4), _feeding("feed"))
+FEED_AND_WATER = _entry(PhaseName.VEGETATIVE, 1, (1, 4), _feeding("feed"), _channel("water", DAILY))
+FEED_THE_RUN = _entry(PhaseName.VEGETATIVE, 1, (1, 4), npk_ratio=(3.0, 1.0, 2.0))
+ONE_RESTS = RunRest(unfed={"plant": "R-1"})
+ALL_REST = RunRest(unfed={"plant": "R-1"}, nobody_to_feed=True)
+
+
+def _left_out(world: _World) -> dict[str | None, set[str]]:
+    calls = world.deps.get_watering_repo.return_value.get_last_watering_date_for_run.call_args_list
+    return {call.kwargs["channel_id"]: set(call.kwargs["leaving_out"]) for call in calls}
+
+
+@pytest.mark.parametrize(("entry", "channel"), [(FEED, "feed"), (FEED_THE_RUN, "")], ids=["channel", "whole run"])
+def test_a_feeding_task_leaves_a_resting_plant_to_its_watering_reminder(
+    world: _World, entry: NutrientPlanPhaseEntry, channel: str
+) -> None:
+    world.stands("vegetative", entries=[entry]).rests(ONE_RESTS)
+
+    assert world.new_tasks() == [channel]
+    assert world.tasks[-1].instruction.endswith(". Plain water only, no fertilizer: R-1")
+    assert _left_out(world) == {channel or None: {"plant"}}
+    assert world.care_reminder_runs()
+
+
+def test_a_task_of_plain_water_serves_a_resting_plant(world: _World) -> None:
+    world.stands("vegetative", entries=[GROW]).rests(ONE_RESTS)
+
+    assert world.new_tasks() == ["grow"]
+    assert "R-1" not in world.tasks[-1].instruction
+    assert _left_out(world) == {"grow": set()}
+    assert not world.care_reminder_runs()
+
+
+def test_beside_a_feeding_channel_the_water_channel_serves_the_resting_plant(world: _World) -> None:
+    world.stands("vegetative", entries=[FEED_AND_WATER]).rests(ONE_RESTS)
+
+    assert world.new_tasks() == ["feed", "water"]
+    assert ["R-1" in task.instruction for task in world.tasks] == [True, False]
+    assert _left_out(world) == {"feed": {"plant"}, "water": set()}
+    assert not world.care_reminder_runs()
+
+
+@pytest.mark.parametrize("entry", [FEED, FEED_THE_RUN], ids=["channel", "whole run"])
+def test_a_run_nobody_may_feed_gets_no_feeding_task(world: _World, entry: NutrientPlanPhaseEntry) -> None:
+    world.stands("vegetative", entries=[entry]).rests(ALL_REST).has_open_task(3, "feed").has_open_task(3)
+
+    assert world.new_tasks() == []
+    assert world.care_reminder_runs()
+    assert _statuses(world) == [TaskStatus.SKIPPED, TaskStatus.SKIPPED]
+
+
+def test_a_run_nobody_may_feed_keeps_its_plain_water(world: _World) -> None:
+    world.stands("vegetative", entries=[FEED_AND_WATER]).rests(ALL_REST).has_open_task(3, "water")
+
+    assert world.new_tasks() == []
+    assert _statuses(world) == [TaskStatus.PENDING]
+    assert not world.care_reminder_runs()
+
+
+# ── A plan or a rest that cannot be read ───────────────────────────────
+
+
+def _unreadable_plan(world: _World) -> None:
+    world.deps.get_nutrient_plan_repo.return_value.get_phase_entries.side_effect = RuntimeError("unreadable")
+
+
+def test_an_unreadable_plan_waters_no_plant_at_dry_rest(world: _World) -> None:
+    _unreadable_plan(world)
+
+    assert world.rests(ALL_DRY).new_tasks() == []
+    assert world.care_reminder_runs()
+
+    assert world.rests(RunRest({"plant": "D-1"})).new_tasks() == [""]
+    assert world.tasks[-1].instruction.endswith(". Do not water, at dry rest: D-1")
+    assert world.care_reminder_runs()
+
+
+def test_an_unreadable_plan_counts_as_feeding(world: _World) -> None:
+    _unreadable_plan(world)
+
+    assert world.rests(ALL_REST).new_tasks() == []
+    assert world.rests(ONE_RESTS).new_tasks() == [""]
+    assert world.care_reminder_runs()
+
+
+def test_with_unreadable_phases_the_care_reminders_take_over(world: _World) -> None:
+    """The plan cannot know who rests; the reminder of each plant does. The names in an open task stay."""
+    text = "Scheduled drench. Do not water, at dry rest: D-1"
+    world.stands("vegetative", entries=[GROW]).has_open_task(3, "grow", instruction=text)
+    runs = world.deps.get_planting_run_service.return_value
+    runs.get_plan_standing.side_effect = RuntimeError("unreadable")
+
+    assert world.new_tasks() == []
+    assert world.care_reminder_runs()
+    assert (world.tasks[0].status, world.tasks[0].instruction) == (TaskStatus.PENDING, text)

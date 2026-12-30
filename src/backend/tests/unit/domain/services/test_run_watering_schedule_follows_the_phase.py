@@ -12,6 +12,7 @@ from app.common.datetimes import today_utc
 from app.common.enums import ApplicationMethod
 from app.common.exceptions import NotFoundError
 from app.domain.engines.nutrient_plan_engine import PlanPosition
+from app.domain.engines.watering_schedule_engine import RunRest
 from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlan, NutrientPlanPhaseEntry
 from app.domain.models.task import Task
 from app.domain.services.planting_run_service import PlantingRunService
@@ -51,7 +52,7 @@ def _service(
     service = PlantingRunService(runs, MagicMock(), MagicMock(), nutrient_plan_repo=plans, **repos)
     since = today_utc() - timedelta(days=3)
     position = PlanPosition(phase, since, since) if phase else None
-    service.get_plan_position = lambda _run, *, tenant_key: position  # type: ignore[method-assign]
+    service.get_plan_standing = lambda _run, *, tenant_key: (position, RunRest())  # type: ignore[method-assign]
     return service
 
 

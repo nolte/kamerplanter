@@ -9,6 +9,7 @@ from app.domain.engines.care_reminder_engine import (
     CARE_STYLE_PRESETS,
     FAMILY_CARE_MAP,
     CareReminderEngine,
+    silenced_reminder_types,
 )
 from app.domain.models.care_reminder import CareConfirmation, CareProfile
 
@@ -210,6 +211,36 @@ class TestShouldGenerateReminder:
                 if self.engine.should_generate_reminder(profile, t, phase, month=6, has_nutrient_plan=True)
             }
             assert generated == {t.value for t in _CARE_TYPES} - silenced, phase
+
+    @pytest.mark.parametrize(
+        "phase",
+        [
+            "dormancy",
+            "winter_rest",
+            "rest_phase",
+            "summer_rest",
+            "cool_rest",
+            "rest_after_bloom",
+            "summer_dormancy",
+            "winter_dormancy",
+        ],
+    )
+    def test_a_rest_phase_is_watered_unless_active_winter_care_says_none(self, phase):
+        """#3450 — the operator's rule for ``dormancy`` (#3446) holds in every rest phase that is watered at all."""
+
+        def watered(**winter_care):
+            return ReminderType.WATERING not in silenced_reminder_types(phase, _make_profile(**winter_care))
+
+        assert not watered(dormancy_care_mode=True, dormancy_watering="none")
+        assert watered(dormancy_care_mode=True, dormancy_watering="minimal")
+        assert watered(dormancy_care_mode=True)
+        assert watered(dormancy_watering="none"), "a setting left over after winter care"
+        assert watered()
+
+    @pytest.mark.parametrize("phase", ["maintenance", "repotting_recovery", "vegetative", None])
+    def test_winter_care_silences_no_watering_outside_a_rest_phase(self, phase):
+        profile = _make_profile(dormancy_care_mode=True, dormancy_watering="none")
+        assert ReminderType.WATERING not in silenced_reminder_types(phase, profile)
 
     def test_fertilizing_guard_inactive_month(self):
         profile = _make_profile(fertilizing_active_months=[4, 5, 6, 7, 8])

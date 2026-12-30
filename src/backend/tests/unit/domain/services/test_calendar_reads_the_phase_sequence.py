@@ -251,3 +251,41 @@ def test_the_watering_preview_of_a_dormant_plant_follows_its_winter_care(
         assert days and min(days) >= since + timedelta(days=50)
     else:
         assert min(days) == since + timedelta(days=first_day)
+
+
+def _no_watering_preview(*phases: tuple[str, int]) -> list[int]:
+    """Days from today the preview names for a plant that enters the first phase today, winter care saying ``none``."""
+    since = today_utc()
+    row = _row(
+        "e1",
+        [{**_history("e1", since), "phase_name": phases[0][0]}],
+        current_phase=phases[0][0],
+        sequence_phases=[
+            _entry(f"e{number}", name, number, days, watering_interval_days=3)
+            for number, (name, days) in enumerate(phases, start=1)
+        ],
+        phase_overrides=None,
+        care_profile={
+            "_key": "cp",
+            "plant_key": "p1",
+            "winter_watering_multiplier": 1.0,
+            "dormancy_care_mode": True,
+            "dormancy_watering": "none",
+        },
+        last_watering=datetime.combine(since, datetime.min.time(), tzinfo=UTC).isoformat(),
+    )
+    events = _events(forecast=[row])
+    return [(e.start.date() - since).days for e in events if e.category == CalendarEventCategory.WATERING_FORECAST]
+
+
+def test_the_winter_care_of_today_does_not_dry_out_the_summer_rest_in_the_preview() -> None:
+    days = _no_watering_preview(("winter_rest", 10), ("vegetative", 10), ("summer_rest", 30))
+
+    assert min(days) >= 10
+    assert [day for day in days if 20 <= day < 50]
+
+
+def test_the_rest_that_follows_under_winter_care_stays_dry_in_the_preview() -> None:
+    days = _no_watering_preview(("senescence", 10), ("winter_rest", 20), ("vegetative", 30))
+
+    assert min(days) >= 30

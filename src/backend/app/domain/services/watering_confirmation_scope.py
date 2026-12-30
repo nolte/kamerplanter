@@ -44,10 +44,10 @@ class PlannedMethod(Protocol):
     def __call__(self, run_key: str, channel_id: str | None, *, tenant_key: str) -> ApplicationMethod | None: ...
 
 
-class RestingPlants(Protocol):
-    """The keys of ``PlantingRunService.get_dry_rest``."""
+class PlantsLeftOut(Protocol):
+    """``PlantingRunService.plants_left_out``."""
 
-    def __call__(self, run_key: str, *, tenant_key: str) -> Collection[str]: ...
+    def __call__(self, run_key: str, channel_id: str | None, *, tenant_key: str) -> Collection[str]: ...
 
 
 class PhaseEntrySource(Protocol):
@@ -134,11 +134,21 @@ def own_run_plants(run_repo: Any, plant_repo: Any, run_key: str, *, tenant_key: 
 
 
 def watered_run_plants(
-    rows: list[dict[str, Any]], resting: RestingPlants | None, run_key: str, *, tenant_key: str
+    rows: list[dict[str, Any]],
+    left_out: PlantsLeftOut | None,
+    run_key: str,
+    channel_id: str | None,
+    *,
+    tenant_key: str,
 ) -> list[dict[str, Any]]:
-    """The plants a confirmed watering of the run reached: those at dry rest are left out (REQ-004 §4.7, #3450).
+    """The plants a confirmed watering of the run reached (REQ-004 §4.7, #3450).
 
-    When every plant rests dry, all of them count: the user says that the run was watered.
+    Left out are those at dry rest and, when the watering feeds, those that get no fertilizer. When that leaves no
+    standing plant in a phase, all of them count: the user says that the run was watered.
     """
-    dry = resting(run_key, tenant_key=tenant_key) if resting is not None and rows else ()
-    return [row for row in rows if row.get("_key") not in dry] or rows
+    absent = left_out(run_key, channel_id, tenant_key=tenant_key) if left_out is not None and rows else ()
+    if not absent:
+        return rows
+    reached = [row for row in rows if row.get("_key") not in absent]
+    served = any(row.get("removed_on") is None and row.get("current_phase") for row in reached)
+    return reached if served else rows

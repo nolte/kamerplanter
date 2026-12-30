@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -5,6 +7,7 @@ from datetime import date, timedelta
 from app.common.enums import ScheduleMode
 from app.domain.engines.nutrient_plan_engine import PlanPosition, resolve_plan_entry
 from app.domain.engines.phase_role_map import is_rest_phase
+from app.domain.engines.watering_task_purity import is_plain_watering
 from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry, WateringSchedule
 
 
@@ -16,16 +19,48 @@ class AppliedWatering:
     schedule: WateringSchedule | None = None
     #: Phase of the entry that applies; empty for a plan without entries.
     phase_name: str = ""
+    #: The tasks that give fertilizer: channel ids, ``None`` for the one task of the whole run.
+    feeds: frozenset[str | None] = frozenset()
+
+    def task_feeds(
+        self,
+        channel_id: str | None,
+        entries: Sequence[NutrientPlanPhaseEntry],
+        plan_schedule: WateringSchedule | None,
+    ) -> bool:
+        """Whether the task gives fertilizer; one of another phase is judged by all entries, in doubt it does."""
+        if channel_id in self._tasks():
+            return channel_id in self.feeds
+        return not is_plain_watering(channel_id, entries, schedule=plan_schedule)
+
+    def left_to_reminders(self, rest: RunRest) -> set[str]:
+        """The plants no task of today serves: they keep the care reminders of their phase."""
+        return set(rest.left_out(feeds=self._tasks() <= self.feeds))
+
+    def _tasks(self) -> set[str | None]:
+        whole_run: set[str | None] = {None} if self.schedule is not None else set()
+        return whole_run | {channel.channel_id for channel in self.channels}
 
 
 @dataclass(frozen=True)
-class DryRest:
-    """The plants of a run that get no water now: their phase and winter care silence the watering (REQ-022)."""
+class RunRest:
+    """The plants of a run its plan must not serve as usual, by the rule of their care reminders (REQ-022).
 
-    #: Plant key -> the name a user knows the plant by.
-    plants: Mapping[str, str] = field(default_factory=dict)
+    Both maps lead from the plant key to the name a user knows the plant by.
+    """
+
+    #: Get no water: phase and winter care silence the watering.
+    dry: Mapping[str, str] = field(default_factory=dict)
     #: Every plant in the phase that selects the plan entry rests dry: the plan waters nobody today.
     stops_the_plan: bool = False
+    #: Get water, but no fertilizer: the phase silences the fertilizing.
+    unfed: Mapping[str, str] = field(default_factory=dict)
+    #: No plant in a phase may be fed: the plan gives no fertilizer today.
+    nobody_to_feed: bool = False
+
+    def left_out(self, *, feeds: bool) -> Mapping[str, str]:
+        """The plants a task does not serve: those at dry rest and, if it gives fertilizer, those without any."""
+        return {**self.dry, **self.unfed} if feeds else self.dry
 
 
 def applied_watering(
@@ -35,18 +70,18 @@ def applied_watering(
     cycle_restart_from_sequence: int | None,
     *,
     today: date,
-    dry_rest: DryRest,
+    rest: RunRest,
 ) -> AppliedWatering | None:
     """The watering of the entry that applies today (REQ-004 §4.7, #3450); ``None`` when the plan waters nothing.
 
     The entry comes from :func:`resolve_plan_entry`, the rule of the dosages. One thing is stricter here: a resting
     plant is not watered by a growing entry that only the week selected. Its care reminders know the winter care.
-    Whatever the plan says, it waters nothing while ``dry_rest`` stops it.
+    Whatever the plan says, it waters nothing while ``rest`` stops it, and it feeds nothing while nobody may be fed.
     """
-    if dry_rest.stops_the_plan:
+    if rest.stops_the_plan:
         return None
     if not entries:
-        return AppliedWatering(schedule=plan_schedule) if plan_schedule is not None else None
+        return _for_the_whole_run(plan_schedule, None, rest)
     match = (
         resolve_plan_entry(entries, position, cycle_restart_from_sequence, today=today)
         if position is not None
@@ -61,9 +96,31 @@ def applied_watering(
     if entry.delivery_channels and not enabled:
         return None
     if scheduled := [channel for channel in enabled if channel.schedule is not None]:
-        return AppliedWatering(channels=scheduled, phase_name=entry.phase_name.value)
-    schedule = entry.watering_schedule_override or plan_schedule
-    return AppliedWatering(schedule=schedule, phase_name=entry.phase_name.value) if schedule is not None else None
+        ids = [channel.channel_id for channel in scheduled]
+        feeds = frozenset(name for name in ids if not is_plain_watering(name, [entry], schedule=None))
+        if rest.nobody_to_feed:
+            scheduled = [channel for channel in scheduled if channel.channel_id not in feeds]
+        return AppliedWatering(scheduled, phase_name=entry.phase_name.value, feeds=feeds) if scheduled else None
+    return _for_the_whole_run(entry.watering_schedule_override or plan_schedule, entry, rest)
+
+
+def _for_the_whole_run(
+    schedule: WateringSchedule | None, entry: NutrientPlanPhaseEntry | None, rest: RunRest
+) -> AppliedWatering | None:
+    if schedule is None:
+        return None
+    feeds = not is_plain_watering(None, [entry] if entry is not None else [], schedule=schedule)
+    if feeds and rest.nobody_to_feed:
+        return None
+    phase_name = entry.phase_name.value if entry is not None else ""
+    return AppliedWatering(schedule=schedule, phase_name=phase_name, feeds=frozenset({None}) if feeds else frozenset())
+
+
+def watering_of_an_unreadable_plan(schedule: WateringSchedule, rest: RunRest) -> AppliedWatering | None:
+    """The plan-level schedule for a plan whose entries cannot be read; it counts as feeding."""
+    if rest.stops_the_plan or rest.nobody_to_feed:
+        return None
+    return AppliedWatering(schedule=schedule, feeds=frozenset({None}))
 
 
 class WateringScheduleEngine:

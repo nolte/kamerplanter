@@ -67,13 +67,21 @@ class _Tasks:
 
 class _World:
     def __init__(
-        self, path: str, *tasks: Task, method: ApplicationMethod | None = None, dry: set[str] | None = None
+        self,
+        path: str,
+        *tasks: Task,
+        method: ApplicationMethod | None = None,
+        dry: set[str] | None = None,
+        unfed: frozenset[str] = frozenset(),
     ) -> None:
         self.tasks, self.written, self.fed = _Tasks(*tasks), [], []
         runs = MagicMock()
         runs.get_by_key.return_value = SimpleNamespace(key="run", tenant_key=TENANT)
         runs.get_run_nutrient_plan_key.return_value = "plan"
-        runs.get_run_plants.return_value = [{"_key": "plant", "slot_key": "slot"}, {"_key": "bulb"}]
+        runs.get_run_plants.return_value = [
+            {"_key": "plant", "slot_key": "slot", "current_phase": "vegetative"},
+            {"_key": "bulb", "current_phase": "dormancy"},
+        ]
         plants = MagicMock()
         plants.get_by_key.side_effect = lambda key: SimpleNamespace(key=key, tenant_key=TENANT)
         plans = MagicMock()
@@ -96,7 +104,7 @@ class _World:
         shared: dict[str, Any] = {"run_repo": runs, "task_repo": self.tasks, "plant_repo": plants}
         shared["nutrient_plan_repo"] = plans
         if dry is not None:
-            shared["resting_plants"] = lambda run, *, tenant_key: dry
+            shared["left_out"] = lambda run, channel, *, tenant_key: dry | (unfed if channel == "tank" else set())
         if method is not None:
             shared["planned_method"] = lambda run, channel, *, tenant_key: method
         store = SimpleNamespace(create=self._keep(self.written))
@@ -233,3 +241,16 @@ def test_a_confirmed_watering_is_not_recorded_for_a_plant_at_dry_rest(
 
     assert world.written[0].plant_keys == reached
     assert [feeding.plant_key for feeding in world.fed] == (reached if path == "events" else [])
+
+
+@pytest.mark.parametrize(("channel", "reached"), [("tank", ["plant"]), ("leaf", ["plant", "bulb"])])
+def test_a_confirmed_feeding_is_not_recorded_for_a_plant_that_gets_no_fertilizer(
+    path: str, channel: str, reached: list[str]
+) -> None:
+    """The channel of the confirmation decides; here only ``tank`` stands for one that feeds."""
+    world = _World(path, dry=set(), unfed=frozenset({"bulb"}))
+
+    world.service.confirm_watering("run", "2026-12-30", channel_id=channel, tenant_key=TENANT)
+
+    assert world.written[0].plant_keys == reached
+    assert [event.plant_key for event in world.fed] == (reached if path == "events" else [])

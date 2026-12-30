@@ -12,22 +12,10 @@ from app.tasks.morning_chain import morning_chain_enabled
 if TYPE_CHECKING:
     from app.common.enums import ApplicationMethod
     from app.data_access.arango.task_repository import ArangoTaskRepository
-    from app.domain.engines.watering_schedule_engine import DryRest
     from app.domain.models.nutrient_plan import WateringSchedule
+    from app.domain.models.task import Task
 
 logger = structlog.get_logger()
-
-#: How many plants at dry rest a task names before it only counts them.
-_NAMED_DRY_PLANTS = 10
-
-
-def _leave_dry(dry_rest: DryRest) -> str:
-    """The part of the instruction that names the plants of the run which stay dry; empty without any."""
-    if not dry_rest.plants:
-        return ""
-    names = sorted(dry_rest.plants.values())
-    more = f" and {len(names) - _NAMED_DRY_PLANTS} more" if len(names) > _NAMED_DRY_PLANTS else ""
-    return f". Do not water, at dry rest: {', '.join(names[:_NAMED_DRY_PLANTS])}{more}"
 
 
 @celery_app.task(name="app.tasks.watering_tasks.generate_watering_tasks")
@@ -37,7 +25,8 @@ def generate_watering_tasks() -> dict:
     Every 24 h, at no fixed time (an interval beat), for the plan entry that applies today
     (#3450): its channels with a schedule of their own, else one task for the run. Idempotent:
     the task name watering:{run_key}:{date} or watering:{run_key}:{channel_id}:{date} prevents
-    duplicates. An open task that a recorded watering has answered is closed first. While a
+    duplicates. An open task that a recorded watering has answered is closed first, and one that
+    serves no plant now, because all of them rest, is skipped. While a
     channel (or the run) has a task that F-30 deferred and is still a plain water application,
     no second one is created beside it.
     """
@@ -54,6 +43,7 @@ def generate_watering_tasks() -> dict:
     from app.domain.engines.watering_schedule_engine import WateringScheduleEngine
     from app.domain.engines.watering_task_purity import channels_of_another_kind, is_plain_watering
     from app.domain.models.task import Task
+    from app.domain.services.plan_tasks_at_rest import adapt_open_plan_tasks, with_rest_note
     from app.domain.services.run_watering_history import (
         close_answered_plan_tasks,
         last_recorded_watering,
@@ -93,7 +83,13 @@ def generate_watering_tasks() -> dict:
             continue
 
         watering = run_watering(run_data, nutrient_plan_repo)
-        if watering is None or watering.applied is None:
+        if watering is None or watering.rest is None:
+            continue
+        rest = watering.rest
+        _end_notifications(
+            adapt_open_plan_tasks(task_repo, run_key, rest, tenant_key=run_tenant_key, feeds=watering.feeds)
+        )
+        if watering.applied is None:
             continue
         applied, entries = watering.applied, watering.entries
 
@@ -120,7 +116,7 @@ def generate_watering_tasks() -> dict:
                 channel_id,
                 method,
                 tenant_key=run_tenant_key,
-                leaving_out=watering.dry_rest.plants,
+                leaving_out=rest.left_out(feeds=channel_id in applied.feeds),
             )
             if recorded is not None:
                 # Midnight of that day: a task the user opened again since then stays open.
@@ -162,7 +158,7 @@ def generate_watering_tasks() -> dict:
             created = task_repo.create_plan_task(
                 Task(
                     name=task_name,
-                    instruction=instruction + _leave_dry(watering.dry_rest),
+                    instruction=with_rest_note(instruction, rest, feeds=channel_id in applied.feeds),
                     category=TaskCategory.FEEDING,
                     planting_run_key=run_key,
                     tenant_key=run_tenant_key,
@@ -185,6 +181,18 @@ def generate_watering_tasks() -> dict:
     if created_count:
         _dispatch_deferral()
     return {"created": created_count, "skipped": skipped_count}
+
+
+def _end_notifications(skipped: list[Task]) -> None:
+    """A task that nobody has to do any more must not escalate as overdue."""
+    if not skipped:
+        return
+    from app.common.dependencies import get_notification_propagation_service
+
+    propagation = get_notification_propagation_service()
+    for task in skipped:
+        propagation.on_task_completed(task)
+        logger.info("plan_task_skipped_at_rest", run_key=task.planting_run_key, task_key=task.key)
 
 
 def _dispatch_deferral() -> None:

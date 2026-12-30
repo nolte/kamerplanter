@@ -1236,6 +1236,12 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             task, tenant_key=tenant_key, changes={"status": TaskStatus.SKIPPED.value, "completed_at": now}, now=now
         )
 
+    def write_pending_instruction(self, task: Task, *, tenant_key: str, instruction: str) -> Task | None:
+        self._require_tenant_key(tenant_key, "write_pending_instruction")
+        return self._write_while_pending(
+            task, tenant_key=tenant_key, changes={"instruction": instruction}, now=self._now()
+        )
+
     def complete_task_unless_settled(self, task: Task, *, tenant_key: str, completed_at: datetime) -> Task | None:
         self._require_tenant_key(tenant_key, "complete_task_unless_settled")
         query = """

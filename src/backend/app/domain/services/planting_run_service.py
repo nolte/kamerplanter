@@ -45,7 +45,7 @@ from app.domain.engines.planting_run_engine import PlantingRunEngine
 from app.domain.engines.slot_reservation_engine import LIVE_RUN_STATUSES
 from app.domain.engines.watering_schedule_engine import (
     AppliedWatering,
-    DryRest,
+    RunRest,
     WateringScheduleEngine,
     applied_watering,
 )
@@ -115,7 +115,7 @@ class _PlannedWatering(NamedTuple):
     plan_key: str
     entries: Sequence[NutrientPlanPhaseEntry]
     applied: AppliedWatering | None
-    dry_rest: DryRest
+    rest: RunRest
 
 
 #: The winter care that silences the most: a phase it leaves watered is watered for every plant.
@@ -1988,7 +1988,16 @@ class PlantingRunService:
         plant's start counts, so a single straggler does not move the week of the whole run. ``run`` is
         taken as handed in — the caller read it under its tenant; its plants are read under ``tenant_key``.
         """
+        return self._position_of(run, self._plants_by_phase(run, tenant_key), tenant_key=tenant_key)
+
+    def get_plan_standing(self, run: PlantingRun, *, tenant_key: str) -> tuple[PlanPosition | None, RunRest]:
+        """The position of ``run`` and its plants at rest, from one read of its plants (#3450)."""
         by_phase = self._plants_by_phase(run, tenant_key)
+        return self._position_of(run, by_phase, tenant_key=tenant_key), self._rest_of(run, by_phase)
+
+    def _position_of(
+        self, run: PlantingRun, by_phase: dict[str, list[dict[str, Any]]], *, tenant_key: str
+    ) -> PlanPosition | None:
         if not by_phase:
             return None
         phase_name = self._leading_phase(run, by_phase)
@@ -2025,21 +2034,34 @@ class PlantingRunService:
         run_phase = self._resolve_phase(run.current_phase_key) if len(leading) > 1 else None
         return run_phase.name if run_phase is not None and run_phase.name in leading else leading[0]
 
-    def get_dry_rest(self, run: PlantingRun, *, tenant_key: str) -> DryRest:
-        """The plants of ``run`` no plan waters now, by the rule of their care reminders (REQ-004 §4.7, #3450)."""
-        by_phase = self._plants_by_phase(run, tenant_key)
+    def _rest_of(self, run: PlantingRun, by_phase: dict[str, list[dict[str, Any]]]) -> RunRest:
+        """The plants the plan does not serve now, by the rule of their care reminders (REQ-004 §4.7, #3450)."""
         dry: dict[str, str] = {}
+        unfed: dict[str, str] = {}
         for phase_name, rows in by_phase.items():
-            if ReminderType.WATERING not in silenced_reminder_types(phase_name, _NO_WATER_IN_WINTER):
-                continue  # spares the profile reads of every growing plant
-            for row in rows:
-                profile = self._care_repo.get_profile_by_plant_key(row["_key"]) if self._care_repo else None
+            may_be_dry = ReminderType.WATERING in silenced_reminder_types(phase_name, _NO_WATER_IN_WINTER)
+            no_fertilizer = ReminderType.FERTILIZING in silenced_reminder_types(phase_name, CareProfile())
+            for row in rows if may_be_dry or no_fertilizer else ():
+                name = row.get("plant_name") or row.get("instance_id") or row["_key"]
+                # Asked only where the winter care decides: spares the profile reads of every growing plant.
+                profile = (
+                    self._care_repo.get_profile_by_plant_key(row["_key"]) if may_be_dry and self._care_repo else None
+                )
                 if ReminderType.WATERING in silenced_reminder_types(phase_name, profile or CareProfile()):
-                    dry[row["_key"]] = row.get("plant_name") or row.get("instance_id") or row["_key"]
-        if not dry:
-            return DryRest()
+                    dry[row["_key"]] = name
+                elif no_fertilizer:
+                    unfed[row["_key"]] = name
+        if not dry and not unfed:
+            return RunRest()
         leading = by_phase[self._leading_phase(run, by_phase)]
-        return DryRest(plants=dry, stops_the_plan=all(row["_key"] in dry for row in leading))
+        return RunRest(
+            dry=dry,
+            stops_the_plan=all(row["_key"] in dry for row in leading),
+            unfed=unfed,
+            nobody_to_feed=all(
+                row["_key"] in dry or row["_key"] in unfed for rows in by_phase.values() for row in rows
+            ),
+        )
 
     # ── Phase timeline ─────────────────────────────────────────────────
 
@@ -2533,7 +2555,7 @@ class PlantingRunService:
         days_ahead: int,
         *,
         tenant_key: str,
-        dry_rest: DryRest,
+        rest: RunRest,
     ) -> list[dict[str, Any]]:
         """The dates of every channel that has a schedule of its own in the entry that applies today (#3450)."""
         return [
@@ -2549,7 +2571,11 @@ class PlantingRunService:
                         today,
                         days_ahead,
                         self._last_watering(
-                            run_key, ch.channel_id, ch.application_method, tenant_key=tenant_key, dry_rest=dry_rest
+                            run_key,
+                            ch.channel_id,
+                            ch.application_method,
+                            tenant_key=tenant_key,
+                            leaving_out=rest.left_out(feeds=ch.channel_id in watering.feeds),
                         ),
                     )
                 ],
@@ -2570,16 +2596,16 @@ class PlantingRunService:
         except NotFoundError:
             return None
         entries = self._nutrient_plan_repo.get_phase_entries(plan_key)
-        dry_rest = self.get_dry_rest(run, tenant_key=tenant_key)
+        position, rest = self.get_plan_standing(run, tenant_key=tenant_key)
         applied = applied_watering(
             entries,
-            self.get_plan_position(run, tenant_key=tenant_key),
+            position,
             plan.watering_schedule,
             plan.cycle_restart_from_sequence,
             today=today_utc(),
-            dry_rest=dry_rest,
+            rest=rest,
         )
-        return _PlannedWatering(plan, plan_key, entries, applied, dry_rest)
+        return _PlannedWatering(plan, plan_key, entries, applied, rest)
 
     def planned_application_method(
         self, run_key: PlantingRunKey, channel_id: str | None, *, tenant_key: str
@@ -2601,6 +2627,15 @@ class PlantingRunService:
         ]
         return next((channel.application_method for channel in channels if channel.channel_id == channel_id), None)
 
+    def plants_left_out(self, run_key: PlantingRunKey, channel_id: str | None, *, tenant_key: str) -> Collection[str]:
+        """The plants a watering of the channel, or of the whole run, that is confirmed today did not reach (#3450)."""
+        planned = self._planned_watering(run_key, tenant_key=tenant_key)
+        if planned is None:
+            return self.get_plan_standing(self.get_run(run_key, tenant_key=tenant_key), tenant_key=tenant_key)[1].dry
+        applied = planned.applied or AppliedWatering()
+        feeds = applied.task_feeds(channel_id, planned.entries, planned.plan.watering_schedule)
+        return planned.rest.left_out(feeds=feeds)
+
     def _last_watering(
         self,
         run_key: str,
@@ -2608,14 +2643,14 @@ class PlantingRunService:
         method: ApplicationMethod,
         *,
         tenant_key: str,
-        dry_rest: DryRest,
+        leaving_out: Collection[str],
         entries: Sequence[NutrientPlanPhaseEntry] = (),
     ) -> date | None:
         """The answer the generator of the watering tasks uses, so dates and tasks agree (#3450)."""
         prefix = plan_task_prefix(run_key, channel_id)
         return last_watering(
             last_recorded_watering(
-                self._watering_repo, run_key, channel_id, method, tenant_key=tenant_key, leaving_out=dry_rest.plants
+                self._watering_repo, run_key, channel_id, method, tenant_key=tenant_key, leaving_out=leaving_out
             ),
             last_settled_task_date(
                 self._task_repo,
@@ -2649,7 +2684,7 @@ class PlantingRunService:
                 None,
                 schedule.application_method,
                 tenant_key=tenant_key,
-                dry_rest=planned.dry_rest,
+                leaving_out=planned.rest.left_out(feeds=None in watering.feeds),
                 entries=planned.entries,
             )
             dates = self._schedule_engine.get_next_watering_dates(schedule, today, days_ahead, last_date)
@@ -2661,7 +2696,7 @@ class PlantingRunService:
             "schedule": schedule.model_dump(mode="json") if schedule else None,
             "dates": [d.isoformat() for d in dates],
             "channel_calendars": self._build_channel_calendars(
-                run_key, watering, today, days_ahead, tenant_key=tenant_key, dry_rest=planned.dry_rest
+                run_key, watering, today, days_ahead, tenant_key=tenant_key, rest=planned.rest
             ),
             "times_per_day": schedule.times_per_day if schedule else 1,
         }

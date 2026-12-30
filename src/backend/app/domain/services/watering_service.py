@@ -29,7 +29,7 @@ from app.domain.services.run_watering_history import close_answered_plan_tasks
 from app.domain.services.species_visibility import readable_cultivar, readable_species
 from app.domain.services.watering_confirmation_scope import (
     PlannedMethod,
-    RestingPlants,
+    PlantsLeftOut,
     confirmed_channel,
     confirmed_method,
     own_run_plants,
@@ -77,11 +77,11 @@ class WateringService:
         fertilizer_repo: IFertilizerRepository | None = None,
         fill_event_anchors: FillEventAnchors | None = None,
         planned_method: PlannedMethod | None = None,
-        resting_plants: RestingPlants | None = None,
+        left_out: PlantsLeftOut | None = None,
     ) -> None:
         self._repo = repo
         # The plants of the run no plan waters now (#3450).
-        self._resting_plants = resting_plants
+        self._left_out = left_out
         # How the run's plan applies what is confirmed (#3450).
         self._planned_method = planned_method
         # #1872 C6: a fill event's tenant is its tank's.
@@ -264,7 +264,7 @@ class WateringService:
         # The run's own plants only: a legacy edge to another tenant's plant is
         # left out of the event/log and of every derived write (SEC-001 sweep).
         plants = own_run_plants(self._run_repo, self._plant_repo, run_key, tenant_key=tenant_key)
-        plants = watered_run_plants(plants, self._resting_plants, run_key, tenant_key=tenant_key)
+        plants = watered_run_plants(plants, self._left_out, run_key, channel_id, tenant_key=tenant_key)
         plant_keys = [p["_key"] for p in plants if p.get("_key")]
         if not plant_keys:
             raise ValueError("No active plants found in run")

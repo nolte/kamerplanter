@@ -330,6 +330,11 @@ class ITaskRepository(ABC):
         ...
 
     @abstractmethod
+    def write_pending_instruction(self, task: Task, *, tenant_key: str, instruction: str) -> Task | None:
+        """Replace the instruction of *task* under the condition of :meth:`skip_pending_task` (#3450)."""
+        ...
+
+    @abstractmethod
     def complete_task_unless_settled(self, task: Task, *, tenant_key: str, completed_at: datetime) -> Task | None:
         """Complete *task* in ONE conditional statement (#3450).
 
