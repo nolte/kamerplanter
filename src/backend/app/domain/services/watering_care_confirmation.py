@@ -9,7 +9,10 @@ from collections.abc import Collection
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+import structlog
+
 from app.common.enums import ApplicationMethod, ConfirmAction, ReminderType
+from app.common.log_privacy import loggable_error
 from app.domain.engines.watering_task_purity import applications_of_the_same_kind
 from app.domain.models.care_reminder import CareConfirmation
 from app.domain.services.watering_deferral_service import answers_deferred_reminder
@@ -19,6 +22,8 @@ if TYPE_CHECKING:
     from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
     from app.domain.interfaces.task_repository import ITaskRepository
     from app.domain.services.care_reminder_service import CareReminderService
+
+logger = structlog.get_logger(__name__)
 
 
 def confirm_care_of_watered_plants(
@@ -67,4 +72,8 @@ def confirm_care_of_watered_plants(
             )
         )
         if care_service is not None and is_watering:
-            care_service.complete_generated_watering_task(plant_key, tenant_key=tenant_key, watered_at=confirmed_at)
+            # The watering is stored: failing here would skip the other plants and make a retry record it twice.
+            try:
+                care_service.complete_generated_watering_task(plant_key, tenant_key=tenant_key, watered_at=confirmed_at)
+            except Exception as exc:
+                logger.warning("care_watering_task_not_closed", plant_key=plant_key, error=loggable_error(exc))
