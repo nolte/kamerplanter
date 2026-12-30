@@ -3110,7 +3110,8 @@ species_enrichment:
     indoor_suitable: "no"
     balcony_suitable: limited
     greenhouse_recommended: false
-    frost_sensitivity: sensitive
+    # moderate as in species.yaml: the foliage is tender, but the tubers go into the ground before the Ice Saints.
+    frost_sensitivity: moderate
     harvest_months: [6, 7, 8, 9, 10]
     bloom_months: [6, 7]
     # No sowing_indoor_weeks_before_last_frost: pre-sprouting tubers is not raising plants indoors, and the value

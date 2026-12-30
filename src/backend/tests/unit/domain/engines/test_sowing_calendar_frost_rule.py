@@ -103,6 +103,21 @@ def test_a_seeded_sensitive_species_waits_for_the_frost_safe_day(name: str, firs
     assert terminal and all(bar.start_date > planting.end_date for bar in terminal)
 
 
+@pytest.mark.parametrize("name", ["Solanum lycopersicum", "Capsicum annuum"])
+def test_a_seeded_sensitive_species_without_fixed_months_waits_too(name: str) -> None:
+    assert not SEEDED[name].get("direct_sow_months")
+
+    assert _bars(_entry(_species(name)), "outdoor_planting")[0].start_date == date(YEAR, 5, 16)
+    late = FrostConfig(last_frost_date=date(2020, 5, 25))
+    assert _bars(_entry(_species(name), late), "outdoor_planting")[0].start_date == date(YEAR, 5, 25)
+
+
+def test_the_seed_files_agree_on_the_potato() -> None:
+    enrichment = load_yaml("plant_info_outdoor_2.yaml")["species_enrichment"]["Solanum tuberosum"]
+
+    assert enrichment["frost_sensitivity"] == SEEDED["Solanum tuberosum"]["frost_sensitivity"] == "moderate"
+
+
 def test_a_late_last_frost_of_the_site_moves_the_start_by_the_offset() -> None:
     # Hardiness zone 5a: 25 May.
     entry = _entry(_species("Tropaeolum majus"), FrostConfig(last_frost_date=date(2020, 5, 25)))
