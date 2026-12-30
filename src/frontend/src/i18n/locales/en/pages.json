@@ -9110,7 +9110,9 @@
       "removeOf": "Remove {{widget}}",
       "saveAnyway": "Save anyway",
       "saveConflict": "This dashboard has been changed elsewhere in the meantime, for example on another device. “Save anyway” replaces that version with yours; “Cancel” keeps it.",
-      "endedByGardenChange": "The garden has changed. Your unsaved changes to the previous garden’s dashboard were not applied."
+      "endedByGardenChange": "The garden has changed. Your unsaved changes to the previous garden’s dashboard were not applied.",
+      "viewGone": "This view no longer exists: it was deleted elsewhere, for example on another device. Your changes can no longer be saved here; “Cancel” discards them.",
+      "endedByOtherView": "The view you were editing is no longer shown here: your dashboards were changed elsewhere, for example on another device. Your unsaved changes were not applied."
     },
     "config": {
       "title": "Configure {{widget}}",
@@ -9268,7 +9270,15 @@
     },
     "unknownWidget": "Unknown widget",
     "unavailable": "Not available",
-    "loadFailed": "Your dashboard could not be loaded."
+    "loadFailed": "Your dashboard could not be loaded.",
+    "views": {
+      "unnamedDashboard": "My dashboard",
+      "unnamedView": "View {{number}}",
+      "title": "{{dashboard}} – {{view}}",
+      "dashboard": "Dashboard",
+      "tabs": "Views",
+      "notFoundHint": "The dashboard or the view may have been deleted, or it belongs to another garden."
+    }
   },
   "storageSettings": {
     "title": "Storage",

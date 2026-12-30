@@ -325,8 +325,9 @@ export const router = createBrowserRouter(
               only catches what fails outside the shell. */}
           <Route errorElement={<RouterErrorPage embedded />}>
             <Route index element={<Navigate to="/dashboard" replace />} />
+            {/* REQ-045 §3.10 — one route with optional segments, so changing the view keeps the page mounted. */}
             <Route
-              path="dashboard"
+              path="dashboard/:dashboardKey?/:viewId?"
               element={
                 <Suspense fallback={<LoadingSkeleton variant="card" />}>
                   <DashboardPage />

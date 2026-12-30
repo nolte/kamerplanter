@@ -81,11 +81,28 @@ type PreloadedState = Record<string, unknown>;
 
 /** `state.dashboards` as it stands once the user's one dashboard is loaded with this layout (REQ-045). */
 export function loadedDashboards(layout: DashboardLayout | null, revision = 1) {
+  return dashboardsState([userDashboard(layout, revision)]);
+}
+
+/** `state.dashboards` once these dashboards are loaded. */
+export function dashboardsState(items: UserDashboard[]) {
+  return { status: 'ready' as const, items, loadId: 'seeded', saving: {} };
+}
+
+/** A dashboard with these views (`view_id`: name), each empty and stored once. */
+export function dashboardWithViews(
+  key: string,
+  name: string | null,
+  views: Record<string, string | null>,
+  isDefault = false,
+): UserDashboard {
+  const layout: DashboardLayout = { schema_version: 2, widgets: [], placements: {} };
   return {
-    status: 'ready' as const,
-    items: [userDashboard(layout, revision)],
-    loadId: 'seeded',
-    saving: {},
+    ...userDashboard(null),
+    key,
+    name,
+    is_default: isDefault,
+    views: Object.entries(views).map(([view_id, viewName]) => ({ view_id, name: viewName, revision: 1, layout })),
   };
 }
 
@@ -326,10 +343,14 @@ export function defaultRenderStore(): TestStore {
 
 export function renderWithProviders(
   ui: ReactElement,
-  { store = defaultRenderStore(), route = '/' }: { store?: TestStore; route?: string } = {},
+  {
+    store = defaultRenderStore(),
+    route = '/',
+    path = '*',
+  }: { store?: TestStore; route?: string; /** The route's pattern, for a page that reads its parameters. */ path?: string } = {},
 ) {
   const router = createMemoryRouter(
-    [{ path: '*', element: ui }],
+    [{ path, element: ui }, ...(path === '*' ? [] : [{ path: '*', element: <div data-testid="other-page" /> }])],
     { initialEntries: [route] },
   );
   return {

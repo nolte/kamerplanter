@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, type Location } from 'react-router-dom';
+import { useNavigate, useParams, type Location } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
@@ -22,15 +22,19 @@ import TabletIcon from '@mui/icons-material/Tablet';
 import SmartphoneIcon from '@mui/icons-material/Smartphone';
 import DashboardCustomizeIcon from '@mui/icons-material/DashboardCustomize';
 import ErrorDisplay from '@/components/common/ErrorDisplay';
+import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import LoadingStatus from '@/components/common/LoadingStatus';
 import UnsavedChangesGuard from '@/components/form/UnsavedChangesGuard';
 import PageTitle from '@/components/layout/PageTitle';
 import { kamiStateDashboardWelcome } from '@/assets/brand/illustrations';
+import DashboardViewNav, { DASHBOARD_PANEL_ID, dashboardTabId } from '@/components/dashboard/DashboardViewNav';
 import DashboardReadonlyGrid from '@/components/dashboard/DashboardReadonlyGrid';
 import { DashboardDataProvider, useDashboardPending } from '@/components/dashboard/DashboardDataContext';
 import WidgetConfigDialog from '@/components/dashboard/WidgetConfigDialog';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchWidgetCatalog, fetchAggregated } from '@/store/slices/dashboardSlice';
+import { setBreadcrumbs } from '@/store/slices/uiSlice';
+import { useDashboardEditSession } from '@/hooks/useDashboardEditSession';
 import { useDashboardLayout } from '@/hooks/useDashboardLayout';
 import { useRequestLanguage } from '@/hooks/useRequestLanguage';
 import {
@@ -53,15 +57,24 @@ import {
   isPersonalizationHintDismissed,
   dismissPersonalizationHint,
 } from '@/lib/dashboardLayoutStorage';
+import { DEFAULT_DASHBOARD_PATH, dashboardTitle } from '@/lib/dashboardAddress';
 import type { DashboardLayout, DashboardWidgetInstance, WidgetPlacement } from '@/api/types';
 import { settingsSectionPath } from '@/config/settingsGroups';
 
 const DashboardEditGrid = lazy(() => import('@/components/dashboard/DashboardEditGrid'));
+const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 
 type Breakpoint = 'lg' | 'md' | 'sm';
 
-/** A navigation to the page itself keeps it mounted, and the edit session with it. */
-const staysOnDashboard = (current: Location, next: Location) => current.pathname === next.pathname;
+/** The page's own way out of an address the garden that is active now does not have. */
+const GARDEN_CHANGED = { gardenChanged: true };
+
+/**
+ * What needs no question about unsaved changes: a navigation to the address itself keeps the page and the edit session,
+ * and after a garden change there is nothing left to stay for.
+ */
+const passesUnasked = (current: Location, next: Location) =>
+  current.pathname === next.pathname || (next.state as typeof GARDEN_CHANGED | null)?.gardenChanged === true;
 
 /**
  * The dashboard's single loading announcement, as a child of
@@ -91,8 +104,13 @@ export default function DashboardPage() {
   const dispatch = useAppDispatch();
   // The plant grid's species names are worded by the server in the UI language: reload on a switch (#2902).
   const requestLanguage = useRequestLanguage();
+  // REQ-045 §3.10 — `/dashboard/<dashboard>/<view>`; without them the first view of the default dashboard.
+  const { dashboardKey, viewId } = useParams();
+  const place = `${dashboardKey ?? ''}/${viewId ?? ''}`;
   const {
     viewKey,
+    shown,
+    dashboards,
     status,
     reload,
     layout,
@@ -102,7 +120,7 @@ export default function DashboardPage() {
     persist,
     save,
     reset,
-  } = useDashboardLayout();
+  } = useDashboardLayout({ dashboardKey, viewId });
   const loaded = status === 'ready';
   const aggregated = useAppSelector((s) => s.dashboard.aggregated);
   // The *aggregate* flag, not the catalogue one. They are different requests
@@ -114,29 +132,53 @@ export default function DashboardPage() {
   const theme = useTheme();
   const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
 
-  const [editMode, setEditMode] = useState(false);
-  // Whether the working copy differs from what `enterEdit` cloned.
-  const [dirty, setDirty] = useState(false);
   const [breakpoint, setBreakpoint] = useState<Breakpoint>('lg');
-  const [working, setWorking] = useState<DashboardLayout | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [hintDismissed, setHintDismissed] = useState(isPersonalizationHintDismissed());
   const [configTarget, setConfigTarget] = useState<DashboardWidgetInstance | null>(null);
-  // #3371 — the write of "Save" is in flight / the last one failed.
-  const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState<'failed' | 'conflict' | null>(null);
-  // The state above arrives a render late; the ref stops a second "Save" at once.
-  const savingRef = useRef(false);
+  const session = useDashboardEditSession({
+    layout,
+    viewKey,
+    place,
+    isPhone,
+    staging: configTarget !== null,
+    save,
+  });
+  const { editing: editMode, working, dirty, saving, saveFailed, garden } = session;
+  const pageRef = useRef<HTMLDivElement>(null);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const editSurfaceRef = useRef<HTMLDivElement>(null);
   const tileRemovedRef = useRef(false);
-  // REQ-045 §3.8 — unsaved changes were dropped because the garden changed.
-  const [editEnded, setEditEnded] = useState(false);
+
+  // An open configuration belongs to a widget of the view it was opened on.
   const [shownViewKey, setShownViewKey] = useState(viewKey);
-  const viewKeyRef = useRef(viewKey);
+  if (viewKey !== null && viewKey !== shownViewKey) {
+    setShownViewKey(viewKey);
+    setConfigTarget(null);
+  }
+
+  // REQ-045 §3.10 — the other garden does not have the address of this one's view.
+  const shownGarden = useRef(garden);
   useEffect(() => {
-    viewKeyRef.current = viewKey;
-  }, [viewKey]);
+    const before = shownGarden.current;
+    shownGarden.current = garden;
+    if (before === undefined || before === garden) return;
+    if (dashboardKey !== undefined) navigate(DEFAULT_DASHBOARD_PATH, { replace: true, state: GARDEN_CHANGED });
+  }, [garden, dashboardKey, navigate]);
+
+  const title = shown ? dashboardTitle(t, shown.dashboard, shown.view) : t('pages.dashboard.title');
+  useEffect(() => {
+    if (!shown || dashboardKey === undefined) return;
+    dispatch(setBreadcrumbs([{ label: 'nav.dashboard', path: DEFAULT_DASHBOARD_PATH }, { label: title }]));
+    return () => void dispatch(setBreadcrumbs([]));
+  }, [dispatch, shown, dashboardKey, title]);
+
+  // UI-NFR-002 — where the focus goes when what held it is gone.
+  const focusTitle = useCallback(() => {
+    const heading = pageRef.current?.querySelector<HTMLElement>('h1');
+    heading?.setAttribute('tabindex', '-1');
+    heading?.focus();
+  }, []);
 
   // Parallel initial load (O-001): catalog + aggregated fire independently of
   // the globally-loaded user preferences. The catalog is availability metadata
@@ -152,78 +194,12 @@ export default function DashboardPage() {
     if (loaded && activeWidgetKeys.length) void dispatch(fetchAggregated(activeWidgetKeys));
   }, [dispatch, loaded, activeWidgetKeys.join(','), requestLanguage]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // #3360 — an edit session that is open when the viewport drops below 600px
-  // (a rotated phone, a narrowed window). Without unsaved changes it simply
-  // ends, here during render, so no frame shows an edit surface on a phone.
-  // With unsaved changes it is *paused* instead: the working copy stays, the
-  // grid falls back to the read-only preview of it, and Save / Cancel remain —
-  // the user decides, nothing is written or dropped on their behalf. An open
-  // config dialog keeps the session too: its Save stages into the working
-  // copy, and must not turn into an immediate write because the window shrank.
-  if (editMode && isPhone && !dirty && configTarget === null) {
-    setEditMode(false);
-    setWorking(null);
-  }
-
-  // REQ-045 §3.8 — an edit session belongs to the view it started on. When another one is shown (the garden was
-  // switched, or the active one was refused and re-picked) its working copy must not be saved there: "Save" would
-  // name that view's current revision, so no conflict would stop it. The session ends here, during render; a write
-  // already on its way is reported by `saveEdit`. No view is shown while the next ones load; "Save" is off then.
-  if (viewKey !== null && viewKey !== shownViewKey) {
-    setShownViewKey(viewKey);
-    setConfigTarget(null);
-    if (editMode) {
-      setEditMode(false);
-      setWorking(null);
-      setDirty(false);
-      setSaveFailed(null);
-      if (dirty && !saving) setEditEnded(true);
-    }
-  }
   const gridEditable = editMode && !isPhone;
   const editPaused = editMode && isPhone && dirty;
+  // The view was deleted elsewhere while it is being edited here.
+  const viewGone = editMode && loaded && !shown;
 
   const effectiveLayout = editMode && working ? working : layout;
-
-  const enterEdit = () => {
-    setWorking(structuredClone(layout));
-    setDirty(false);
-    setSaveFailed(null);
-    setEditEnded(false);
-    setEditMode(true);
-  };
-  const cancelEdit = () => {
-    setEditMode(false);
-    setWorking(null);
-    setDirty(false);
-    setSaveFailed(null);
-  };
-  // UI-NFR-008 R-009 (#3371) — the session ends, and the unsaved-changes guard
-  // lets go, only once the layout is stored. A failed write keeps the working
-  // copy and the dirty state and says so; the store has rolled its optimistic
-  // value back by then. After a conflict it holds the version saved elsewhere:
-  // saving again replaces that one, and the button says so (REQ-045 §3.2).
-  const saveEdit = async () => {
-    if (savingRef.current) return;
-    if (!working) {
-      cancelEdit();
-      return;
-    }
-    const savedViewKey = viewKeyRef.current;
-    savingRef.current = true;
-    setSaving(true);
-    setSaveFailed(null);
-    try {
-      await save(working);
-      cancelEdit();
-    } catch (error) {
-      if (viewKeyRef.current !== savedViewKey && viewKeyRef.current !== null) setEditEnded(true);
-      else setSaveFailed(error === 'conflict' ? 'conflict' : 'failed');
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
-  };
 
   // The browser drops focus from "Save" while it is disabled. After a failed
   // write, hand it back so a keyboard user can retry from where they were.
@@ -242,16 +218,7 @@ export default function DashboardPage() {
   }, [working]);
 
   const mutate = (next: DashboardLayout, announce?: string) => {
-    // The copy being written is the one the session ends with: a change made
-    // while "Save" is in flight would be dropped with it, unasked.
-    if (savingRef.current) return;
-    // "Larger" at the maximum size, "Smaller" at the minimum and a config dialog
-    // saved unchanged produce the layout the session already holds: no change,
-    // nothing to announce, nothing to ask about when leaving (#3371).
-    if (JSON.stringify(next) === JSON.stringify(working ?? layout)) return;
-    setWorking(next);
-    setDirty(true);
-    if (announce) setAnnouncement(announce);
+    if (session.change(next) && announce) setAnnouncement(announce);
   };
 
   const orderedInstances = useMemo(() => {
@@ -291,7 +258,7 @@ export default function DashboardPage() {
           t('dashboard.edit.shrank', { widget: label }),
         ),
       onRemove: () => {
-        tileRemovedRef.current = !savingRef.current;
+        tileRemovedRef.current = !session.isSaving();
         mutate(
           removeWidget(working ?? layout, instance.instance_id),
           t('dashboard.edit.removed', { widget: label }),
@@ -300,7 +267,7 @@ export default function DashboardPage() {
       onConfigure: () => {
         // Not while "Save" is in flight: the dialog would outlive the session,
         // and its own save would then write at once instead of staging.
-        if (!savingRef.current) setConfigTarget(instance);
+        if (!session.isSaving()) setConfigTarget(instance);
       },
     };
   };
@@ -338,13 +305,24 @@ export default function DashboardPage() {
   const dismissHint = () => {
     dismissPersonalizationHint();
     setHintDismissed(true);
+    focusTitle();
   };
 
   // The edit surface shows unavailable widgets as well, so they can be removed there (REQ-045 §3.6).
   const isEmpty = !effectiveLayout.widgets.some((w) => gridEditable || isWidgetRenderable(w.widget_key));
 
+  if (loaded && !shown && !editMode) {
+    return (
+      <Suspense fallback={<LoadingSkeleton variant="card" />}>
+        <NotFoundPage hint={t('dashboard.views.notFoundHint')} />
+      </Suspense>
+    );
+  }
+
+  const hasTabs = shown !== null && shown.dashboard.views.length > 1;
+
   return (
-    <Box data-testid="dashboard-page">
+    <Box ref={pageRef} data-testid="dashboard-page">
       {/*
         UI-NFR-008 R-007 (#3363) — an edit session with unsaved changes asks
         before a navigation drops its working copy, at every width. That covers
@@ -352,7 +330,7 @@ export default function DashboardPage() {
         tiles that are links again (#439). A navigation that stays on this
         page (the sidebar's own dashboard entry) keeps the session and passes.
       */}
-      <UnsavedChangesGuard dirty={editMode && dirty} allowNavigation={staysOnDashboard} />
+      <UnsavedChangesGuard dirty={editMode && dirty} allowNavigation={passesUnasked} />
       <Box
         sx={{
           display: 'flex',
@@ -362,7 +340,7 @@ export default function DashboardPage() {
           gap: 1,
         }}
       >
-        <PageTitle title={t('pages.dashboard.title')} />
+        <PageTitle title={title} />
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           {gridEditable && (
             <ToggleButtonGroup
@@ -423,7 +401,7 @@ export default function DashboardPage() {
           {editMode ? (
             <>
               <Button
-                onClick={cancelEdit}
+                onClick={session.cancel}
                 disabled={saving}
                 sx={{ minHeight: 48 }}
                 data-testid="dashboard-edit-cancel"
@@ -433,9 +411,9 @@ export default function DashboardPage() {
               <Button
                 ref={saveButtonRef}
                 variant="contained"
-                onClick={() => void saveEdit()}
+                onClick={() => void session.save()}
                 loading={saving}
-                disabled={!loaded}
+                disabled={!loaded || !shown}
                 sx={{ minHeight: 48 }}
                 data-testid="dashboard-edit-save"
               >
@@ -452,7 +430,7 @@ export default function DashboardPage() {
                 // changes below 600px) must not close the next one when it lands.
                 // Nor may an edit start on a dashboard that is not loaded.
                 disabled={saving || !loaded}
-                onClick={enterEdit}
+                onClick={session.enter}
                 sx={{ minHeight: 48 }}
                 data-testid="dashboard-edit-toggle"
               >
@@ -462,6 +440,8 @@ export default function DashboardPage() {
           )}
         </Stack>
       </Box>
+
+      {shown && <DashboardViewNav shown={shown} dashboards={dashboards} />}
 
       {!editMode && isPhone && (
         <Typography
@@ -480,6 +460,12 @@ export default function DashboardPage() {
         </Alert>
       )}
 
+      {viewGone && (
+        <Alert severity="warning" sx={{ mb: 2 }} data-testid="dashboard-edit-gone">
+          {t('dashboard.edit.viewGone')}
+        </Alert>
+      )}
+
       {editMode && saveFailed && (
         <Alert
           severity={saveFailed === 'conflict' ? 'warning' : 'error'}
@@ -490,14 +476,17 @@ export default function DashboardPage() {
         </Alert>
       )}
 
-      {editEnded && (
+      {session.ended && (
         <Alert
           severity="warning"
-          onClose={() => setEditEnded(false)}
+          onClose={() => {
+            session.dismissEnded();
+            focusTitle();
+          }}
           sx={{ mb: 2 }}
           data-testid="dashboard-edit-ended"
         >
-          {t('dashboard.edit.endedByGardenChange')}
+          {t(session.ended === 'garden' ? 'dashboard.edit.endedByGardenChange' : 'dashboard.edit.endedByOtherView')}
         </Alert>
       )}
 
@@ -527,99 +516,104 @@ export default function DashboardPage() {
         {announcement}
       </Box>
 
-      {status === 'failed' ? (
-        <ErrorDisplay error="dashboard.loadFailed" onRetry={reload} />
-      ) : loaded && isEmpty ? (
-        <Box sx={{ textAlign: 'center', py: 8 }} data-testid="dashboard-empty-state">
-          <Box
-            component="img"
-            src={kamiStateDashboardWelcome}
-            alt=""
-            aria-hidden="true"
-            sx={{ maxHeight: 180, maxWidth: '100%', objectFit: 'contain', mb: 2, opacity: 0.85 }}
-          />
-          <Typography variant="h6" component="h2" gutterBottom>
-            {t('dashboard.empty.title')}
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-            {t('dashboard.empty.hint')}
-          </Typography>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={2}
-            sx={{ justifyContent: 'center' }}
-          >
-            <Button
-              variant="contained"
-              onClick={() => navigate(settingsSectionPath('dashboard'))}
-              sx={{ minHeight: 48 }}
-            >
-              {t('dashboard.empty.chooseWidgets')}
-            </Button>
-            <Button
-              variant="outlined"
-              onClick={reset}
-              sx={{ minHeight: 48 }}
-              data-testid="dashboard-empty-reset"
-            >
-              {t('dashboard.empty.restoreDefault')}
-            </Button>
-          </Stack>
-        </Box>
-      ) : (
-        <DashboardDataProvider value={{ payloads: aggregated, loading: aggregatedLoading || !loaded }}>
-          {/*
-            Issue #1337 item 1 — the dashboard's single loading announcement.
-
-            Every other loading placeholder in this frontend pairs its `aria-busy`
-            wrapper with its own `LoadingStatus` live region (#1324/#1329). Five
-            regions announcing the same FETCH is chatter, so the dashboard has
-            exactly one loading announcer, mounted here.
-
-            One *loading* announcer, not one region: the edit-mode move/resize
-            announcer above is a second `role="status"` and stays separate on
-            purpose. The two have disjoint sources and lifetimes, and merging them
-            would let one message silently overwrite the other when a layout edit
-            and a refetch land together. `DashboardPageLoadingAnnouncement.test.tsx`
-            pins that separation through its `speakingRegions` helper.
-
-            **#1373 closed the gap this comment used to describe as open.** The two
-            self-fetching widgets — `weather_forecast` and `winter_protection` —
-            are no longer outside the signal: they register through
-            `usePendingWidget`, and `DashboardLoadingAnnouncement` reads the
-            combined value. The region now stays active until every visible
-            placeholder is gone, which is what it always claimed.
-
-            The per-widget payload flag stays separate from that combined value on
-            purpose; see the note in `DashboardDataContext`.
-          */}
-          <DashboardLoadingAnnouncement />
-          {!loaded ? (
-            <Skeleton variant="rounded" height={400} data-testid="dashboard-layout-loading" />
-          ) : gridEditable ? (
-            // Inert while "Save" is in flight (#3371): no drag, no tile menu.
+      <Box
+        id={DASHBOARD_PANEL_ID}
+        {...(hasTabs && { role: 'tabpanel', 'aria-labelledby': dashboardTabId(shown.view.view_id) })}
+      >
+        {status === 'failed' ? (
+          <ErrorDisplay error="dashboard.loadFailed" onRetry={reload} />
+        ) : loaded && isEmpty ? (
+          <Box sx={{ textAlign: 'center', py: 8 }} data-testid="dashboard-empty-state">
             <Box
-              ref={editSurfaceRef}
-              tabIndex={-1}
-              role="group"
-              aria-label={t('pages.dashboard.title')}
-              inert={saving}
-              data-testid="dashboard-edit-surface"
+              component="img"
+              src={kamiStateDashboardWelcome}
+              alt=""
+              aria-hidden="true"
+              sx={{ maxHeight: 180, maxWidth: '100%', objectFit: 'contain', mb: 2, opacity: 0.85 }}
+            />
+            <Typography variant="h6" component="h2" gutterBottom>
+              {t('dashboard.empty.title')}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+              {t('dashboard.empty.hint')}
+            </Typography>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={2}
+              sx={{ justifyContent: 'center' }}
             >
-              <Suspense fallback={<Skeleton variant="rounded" height={400} />}>
-                <DashboardEditGrid
-                  layout={effectiveLayout}
-                  breakpoint={breakpoint}
-                  onChange={handleGridChange}
-                  widgetProps={widgetProps}
-                />
-              </Suspense>
-            </Box>
-          ) : (
-            <DashboardReadonlyGrid layout={effectiveLayout} renderableKeys={isWidgetRenderable} />
-          )}
-        </DashboardDataProvider>
-      )}
+              <Button
+                variant="contained"
+                onClick={() => navigate(settingsSectionPath('dashboard'))}
+                sx={{ minHeight: 48 }}
+              >
+                {t('dashboard.empty.chooseWidgets')}
+              </Button>
+              <Button
+                variant="outlined"
+                onClick={reset}
+                sx={{ minHeight: 48 }}
+                data-testid="dashboard-empty-reset"
+              >
+                {t('dashboard.empty.restoreDefault')}
+              </Button>
+            </Stack>
+          </Box>
+        ) : (
+          <DashboardDataProvider value={{ payloads: aggregated, loading: aggregatedLoading || !loaded }}>
+            {/*
+              Issue #1337 item 1 — the dashboard's single loading announcement.
+
+              Every other loading placeholder in this frontend pairs its `aria-busy`
+              wrapper with its own `LoadingStatus` live region (#1324/#1329). Five
+              regions announcing the same FETCH is chatter, so the dashboard has
+              exactly one loading announcer, mounted here.
+
+              One *loading* announcer, not one region: the edit-mode move/resize
+              announcer above is a second `role="status"` and stays separate on
+              purpose. The two have disjoint sources and lifetimes, and merging them
+              would let one message silently overwrite the other when a layout edit
+              and a refetch land together. `DashboardPageLoadingAnnouncement.test.tsx`
+              pins that separation through its `speakingRegions` helper.
+
+              **#1373 closed the gap this comment used to describe as open.** The two
+              self-fetching widgets — `weather_forecast` and `winter_protection` —
+              are no longer outside the signal: they register through
+              `usePendingWidget`, and `DashboardLoadingAnnouncement` reads the
+              combined value. The region now stays active until every visible
+              placeholder is gone, which is what it always claimed.
+
+              The per-widget payload flag stays separate from that combined value on
+              purpose; see the note in `DashboardDataContext`.
+            */}
+            <DashboardLoadingAnnouncement />
+            {!loaded ? (
+              <Skeleton variant="rounded" height={400} data-testid="dashboard-layout-loading" />
+            ) : gridEditable ? (
+              // Inert while "Save" is in flight (#3371): no drag, no tile menu.
+              <Box
+                ref={editSurfaceRef}
+                tabIndex={-1}
+                role="group"
+                aria-label={t('pages.dashboard.title')}
+                inert={saving}
+                data-testid="dashboard-edit-surface"
+              >
+                <Suspense fallback={<Skeleton variant="rounded" height={400} />}>
+                  <DashboardEditGrid
+                    layout={effectiveLayout}
+                    breakpoint={breakpoint}
+                    onChange={handleGridChange}
+                    widgetProps={widgetProps}
+                  />
+                </Suspense>
+              </Box>
+            ) : (
+              <DashboardReadonlyGrid layout={effectiveLayout} renderableKeys={isWidgetRenderable} />
+            )}
+          </DashboardDataProvider>
+        )}
+      </Box>
 
       {configTarget && (
         <WidgetConfigDialog

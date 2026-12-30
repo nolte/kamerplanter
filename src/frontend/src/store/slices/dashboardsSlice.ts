@@ -19,6 +19,7 @@ import {
   removeLocalDashboard,
   writeLocalDashboardView,
 } from '@/lib/dashboardLayoutStorage';
+import type { DashboardAddress } from '@/lib/dashboardAddress';
 import { mayAdoptLocalData } from '@/lib/localDataOwner';
 import { registerLazySlice } from '@/store/lazySlices';
 import type { RootState } from '@/store/store';
@@ -48,12 +49,22 @@ const noDashboards: DashboardsState = { status: 'idle', items: [], loadId: null,
 
 const viewRef = (dashboardKey: string, viewId: string) => `${dashboardKey}/${viewId}`;
 
-/** The view the dashboard page shows and the settings section edits: the first one of the default dashboard. */
+export interface ShownDashboardView {
+  dashboard: UserDashboard;
+  view: DashboardView;
+}
+
+/** The view an address names, by default the first one of the default dashboard; `null` when there is no such view. */
 export function shownDashboardView(
   items: UserDashboard[],
-): { dashboard: UserDashboard; view: DashboardView } | null {
-  const dashboard = items.find((d) => d.is_default) ?? items[0];
-  return dashboard ? { dashboard, view: dashboard.views[0] } : null;
+  { dashboardKey, viewId }: DashboardAddress = {},
+): ShownDashboardView | null {
+  const dashboard =
+    dashboardKey === undefined
+      ? (items.find((d) => d.is_default) ?? items[0])
+      : items.find((d) => d.key === dashboardKey);
+  const view = viewId === undefined ? dashboard?.views[0] : dashboard?.views.find((v) => v.view_id === viewId);
+  return dashboard && view ? { dashboard, view } : null;
 }
 
 const dashboardsOf = (state: unknown) => (state as RootState).dashboards ?? noDashboards;
@@ -128,6 +139,11 @@ export const saveDashboardLayout = createAsyncThunk<
         return saved;
       }
     } catch (error) {
+      if (isApiError(error) && error.statusCode === 404) {
+        // Deleted elsewhere. What is stored now shows whether the view or the whole dashboard is gone.
+        await dispatch(fetchDashboards());
+        return rejectWithValue('otherDashboard');
+      }
       if (!isDashboardConflict(error)) throw error;
     }
     await dispatch(fetchDashboards());

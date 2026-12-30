@@ -9110,7 +9110,9 @@
       "removeOf": "{{widget}} entfernen",
       "saveAnyway": "Trotzdem speichern",
       "saveConflict": "Dieses Dashboard wurde inzwischen woanders geändert, zum Beispiel auf einem anderen Gerät. Mit „Trotzdem speichern“ ersetzt du den dortigen Stand durch deinen; mit „Abbrechen“ behältst du den dortigen.",
-      "endedByGardenChange": "Der Garten hat gewechselt. Deine nicht gespeicherten Änderungen am Dashboard des vorigen Gartens wurden nicht übernommen."
+      "endedByGardenChange": "Der Garten hat gewechselt. Deine nicht gespeicherten Änderungen am Dashboard des vorigen Gartens wurden nicht übernommen.",
+      "viewGone": "Diese Ansicht gibt es nicht mehr, weil sie woanders gelöscht wurde, zum Beispiel auf einem anderen Gerät. Deine Änderungen lassen sich hier nicht mehr speichern; mit „Abbrechen“ verwirfst du sie.",
+      "endedByOtherView": "Die Ansicht, die du bearbeitet hast, ist hier nicht mehr zu sehen: Deine Dashboards wurden woanders geändert, zum Beispiel auf einem anderen Gerät. Deine nicht gespeicherten Änderungen wurden nicht übernommen."
     },
     "config": {
       "title": "{{widget}} konfigurieren",
@@ -9268,7 +9270,15 @@
     },
     "unknownWidget": "Unbekanntes Widget",
     "unavailable": "Nicht verfügbar",
-    "loadFailed": "Dein Dashboard konnte nicht geladen werden."
+    "loadFailed": "Dein Dashboard konnte nicht geladen werden.",
+    "views": {
+      "unnamedDashboard": "Mein Dashboard",
+      "unnamedView": "Ansicht {{number}}",
+      "title": "{{dashboard}} – {{view}}",
+      "dashboard": "Dashboard",
+      "tabs": "Ansichten",
+      "notFoundHint": "Das Dashboard oder die Ansicht wurde vielleicht gelöscht oder gehört zu einem anderen Garten."
+    }
   },
   "storageSettings": {
     "title": "Speicher",

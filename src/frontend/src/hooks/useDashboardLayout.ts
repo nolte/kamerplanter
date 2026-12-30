@@ -14,26 +14,33 @@ import {
   migrateLayout,
   widgetDefinition,
 } from '@/config/dashboardWidgetCatalog';
-import type { DashboardLayout, DashboardWidgetCatalogEntry } from '@/api/types';
+import type { DashboardAddress } from '@/lib/dashboardAddress';
+import type { DashboardLayout, DashboardWidgetCatalogEntry, UserDashboard } from '@/api/types';
 
 const DEBOUNCE_MS = 500;
+const NO_DASHBOARDS: UserDashboard[] = [];
 
 /**
  * REQ-045 — effective dashboard layout + availability resolution.
  *
  * Loads the user's dashboards of the active tenant when they are not loaded yet
- * and combines the layout of the shown view (or the experience-level default
+ * and combines the layout of the view at *address* (or the experience-level default
  * when it has none) with the server-authoritative widget catalog (REQ-042/024/027
  * gating) and the client-side module visibility. Returns a `useMemo`-stabilized
  * object (hook convention).
  */
-export function useDashboardLayout() {
+export function useDashboardLayout(address: DashboardAddress = {}) {
   const dispatch = useAppDispatch();
   const { level } = useExpertiseLevel();
   const { isModuleVisible, isSmartHomeEnabled } = useModuleVisibility();
   const dashboards = useAppSelector((s) => s.dashboards);
   const status = dashboards?.status ?? 'idle';
-  const shown = dashboards ? shownDashboardView(dashboards.items) : null;
+  const items = dashboards?.items;
+  const { dashboardKey: addressedDashboard, viewId: addressedView } = address;
+  const shown = useMemo(
+    () => (items ? shownDashboardView(items, { dashboardKey: addressedDashboard, viewId: addressedView }) : null),
+    [items, addressedDashboard, addressedView],
+  );
   const stored = shown?.view.layout ?? null;
   const dashboardKey = shown?.dashboard.key;
   const viewId = shown?.view.view_id;
@@ -138,6 +145,9 @@ export function useDashboardLayout() {
       availableKeys,
       /** Which view is shown; `null` while none is loaded. Another value: another dashboard, another garden. */
       viewKey: dashboardKey && viewId ? `${dashboardKey}/${viewId}` : null,
+      /** The dashboard and the view at the address; `null` while they are loading and when there is no such view. */
+      shown,
+      dashboards: items ?? NO_DASHBOARDS,
       status,
       reload,
       widgetUnavailableReason,
@@ -147,5 +157,5 @@ export function useDashboardLayout() {
       save,
       reset,
     };
-  }, [dashboardKey, viewId, status, reload, stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, save, reset]);
+  }, [shown, items, dashboardKey, viewId, status, reload, stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, save, reset]);
 }
