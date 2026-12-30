@@ -131,9 +131,9 @@ All services should show as **running** or **healthy** after 30–60 seconds.
 Open in your browser:
 
 - **Kamerplanter:** [http://your-server:8080](http://localhost:8080)
-- **API documentation:** [http://your-server:8000/api/v1/docs](http://localhost:8000/api/v1/docs)
+- **API description (OpenAPI):** [http://your-server:8080/api/v1/openapi.json](http://localhost:8080/api/v1/openapi.json)
 
-On the server itself, use `localhost` in place of `your-server`. From any other device these addresses answer only after you have opened the two ports — see [Accessing from other devices](#accessing-from-other-devices); until then the ports are bound to `127.0.0.1` and another device gets "connection refused".
+On the server itself, use `localhost` in place of `your-server`. From any other device these addresses answer only after you have opened port 8080 — see [Accessing from other devices](#accessing-from-other-devices); until then it is bound to `127.0.0.1` and another device gets "connection refused".
 
 ---
 
@@ -217,18 +217,18 @@ docker compose -f docker-compose.release.yml exec arangodb \
 
 By default, Kamerplanter is only accessible from the server itself: `docker-compose.release.yml` binds every port to `127.0.0.1`. To access it from your smartphone, tablet, or other computers on your home network:
 
-1. Open the user interface and the API to your network. Add this line to `.env`:
+1. Open the user interface to your network. Add this line to `.env`:
 
     ```ini title=".env"
     KAMERPLANTER_BIND_ADDRESS=0.0.0.0
     ```
 
-    This opens exactly two ports: the user interface (8080) and the API (8000), which a Home Assistant host on your network talks to. The databases, Valkey and Ollama stay reachable from the server only, whatever you set here.
+    This opens exactly one port: 8080. Everything that comes from other devices uses it: the browser, Home Assistant, your own scripts and kiosk tablets. You reach the API at `http://<IP-address>:8080/api/…`. The backend port 8000, the databases, Valkey and Ollama stay reachable from the server only, whatever you set here.
 
-    If the server has more than one network (a VPN, a second interface, a public address), set the server's home-network address instead of `0.0.0.0` — for example `KAMERPLANTER_BIND_ADDRESS=192.168.1.100` — so the ports open on that network only.
+    If the server has more than one network (a VPN, a second interface, a public address), set the server's home-network address instead of `0.0.0.0` — for example `KAMERPLANTER_BIND_ADDRESS=192.168.1.100` — so the port opens on that network only.
 
     !!! warning "Anyone on your network can then use Kamerplanter"
-        The release file runs in Light mode, which has no login. Once the ports are open, every device on your network can read and change your data. Only do this on a home network you trust, behind your router's firewall — never with port forwarding to the internet. Details: [Light Mode](../user-guide/light-mode.md).
+        The release file runs in Light mode, which has no login. Once the port is open, every device on your network can read and change your data. Only do this on a home network you trust, behind your router's firewall — never with port forwarding to the internet. Details: [Light Mode](../user-guide/light-mode.md).
 
 2. Find your server's IP address:
 
@@ -238,10 +238,11 @@ By default, Kamerplanter is only accessible from the server itself: `docker-comp
 
 3. On the other device, open a browser and go to `http://<IP-address>:8080`
 
-4. Update the CORS setting in `.env` so the API accepts requests from the new address:
+4. Enter the new address in `.env` so the API accepts requests from it and QR codes on printed labels lead there:
 
     ```ini title=".env"
     CORS_ORIGINS=["http://localhost:8080","http://192.168.1.100:8080"]
+    APP_BASE_URL=http://192.168.1.100:8080
     ```
 
 5. Restart the services after the change:
@@ -249,6 +250,19 @@ By default, Kamerplanter is only accessible from the server itself: `docker-comp
     ```bash
     docker compose -f docker-compose.release.yml up -d
     ```
+
+### Port 8000 stays closed
+
+Up to version 0.6.1, `KAMERPLANTER_BIND_ADDRESS` also opened the backend port 8000. It no longer does: a device that has been using `http://<IP-address>:8000` gets "connection refused" after the update. Replace `8000` with `8080` there; the rest of the address stays the same.
+
+!!! danger "Open port 8000 only if you know the consequences"
+    `KAMERPLANTER_BACKEND_BIND_ADDRESS=0.0.0.0` opens port 8000 again. On this path a device can tell the backend any sender address it likes. Three protections then no longer stop it:
+
+    - **Rate limits:** It can try one account after another, because every attempt seems to come from a different address. Only the lockout of a single account after wrong passwords still applies.
+    - **Pairing lockout:** Wrong codes when pairing a device no longer lock it out.
+    - **IP allowlist of API keys:** Whoever has a key can pose as an allowed address.
+
+    Login and permissions still apply. In normal operation there is no reason to open the port: port 8080 passes all API calls on. <!-- Issue #3425 -->
 
 ---
 
