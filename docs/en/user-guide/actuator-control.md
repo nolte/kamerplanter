@@ -64,7 +64,7 @@ An **actuator** is a controllable device (e.g. a fan, light, or pump) assigned t
     Intended for IoT devices without Home Assistant integration, for example ESPHome devices or Shelly switches.
 
     !!! warning "Not yet implemented"
-        Kamerplanter cannot send commands over MQTT yet. You can create and keep an MQTT actuator, but it is not switched: every command fails, the state shown stays the same, and you get a task for manual operation. Rules and schedules repeat the same command at most once in 24 hours. Until then, connect the device through Home Assistant or choose **Manual**.
+        Kamerplanter cannot send commands over MQTT yet. You can create and keep an MQTT actuator, but it is not switched: every command fails, the state shown stays the same, and you get a task for manual operation. Rules and schedules create one task per change, so one to switch on and one to switch off. Until then, connect the device through Home Assistant or choose **Manual**.
 
     - Enter the **MQTT command topic** (e.g. `growroom1/actuator1/set`) — the topic commands will be published to later
 
@@ -157,7 +157,7 @@ You set these hysteresis values per rule via the API, see [For Technical Users /
 
 ## When Home Assistant Is Unreachable
 
-If a command to Home Assistant fails — whether triggered by a click on the card, a rule, or a schedule — Kamerplanter marks the actuator as **offline** and automatically creates a **manual task**, instead of discarding the command without result. If the actuator itself is configured with the **Manual** protocol, the same applies to every action from the start — a live command is never sent.
+If a command to Home Assistant fails — whether triggered by a click on the card, a rule, or a schedule — Kamerplanter marks the actuator as **offline** and automatically creates a **manual task**, instead of discarding the command without result. There is one task per change, and an open one is not duplicated. Rules and schedules keep trying the command until Home Assistant is back. If the actuator itself is configured with the **Manual** protocol, the same applies to every action from the start — a live command is never sent.
 
 !!! warning "Not yet implemented: automatic per-type fail-safe states"
     Every actuator can already have an individual fail-safe state configured (e.g. "exhaust automatically to 100%"). An automatic switch into that state upon a detected HA outage — independent of an actual command attempt — is planned but not yet implemented. Until then, an actuator stays in its last known state until the next command (manual, rule-driven, or schedule-driven) fails and the task is created.
@@ -169,7 +169,7 @@ If a command to Home Assistant fails — whether triggered by a click on the car
 For emergencies there is an immediate emergency stop.
 
 !!! danger "Executing an emergency stop"
-    Click **Emergency stop** at the top of the **Environment Control & Actuators** page and confirm the dialog. All powered devices (light, heater, CO₂ doser, pumps, irrigation, dosing pump, humidifier, dehumidifier, cooler, air pump, UV sterilizer, fogger, exhaust and circulation fan) are switched off immediately. This action cannot be undone.
+    Click **Emergency stop** at the top of the **Environment Control & Actuators** page and confirm the dialog. All powered devices (light, heater, CO₂ doser, pumps, irrigation, dosing pump, humidifier, dehumidifier, cooler, air pump, UV sterilizer, fogger, chiller, exhaust and circulation fan, generic switches) are switched off immediately. Shade screen, roof vent and energy screen stay as they are. This action cannot be undone.
 
 Besides this fire-alarm scenario, the system knows two more predefined scenarios that are currently only triggerable via the API:
 
@@ -187,7 +187,10 @@ Every affected actuator is addressed **individually**: if switching off a single
     - **Task created** — the device keeps running, and your tasks say what to do.
     - **No task created** — the device keeps running, and there is no task either. Rely on this list only.
 
-    The state shown for these devices does not change.
+    The state shown for these devices does not change. After you have switched off a **manual actuator**, press **Turn off** on its card and complete the task only after that. Otherwise Kamerplanter keeps showing it as on.
+
+!!! warning "The emergency stop does not pause the automation"
+    If the automatic control loop is active, schedules, rules and overrides can switch a device back on at the next run (after 30 seconds at most). In an emergency, disconnect the devices from power, or disable schedules and rules through the API and clear overrides. A lock after an emergency stop is planned.
 
 ---
 

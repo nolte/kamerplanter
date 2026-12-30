@@ -168,7 +168,12 @@ Grafische Garten- und Beetplanung (REQ-053), Dokumentation unter [Gartenplan](..
     - **Doppelte Nummern** vor den Schritten im Mischprotokoll sind weg, und das EC-Budget zeigt bei CalMag und Silikat den Produktnamen statt der internen Kennung.
 - **Die Notabschaltung sagt jetzt, welche Geräte sie nicht erreicht hat** (Issue #3463, REQ-018 v1.5). Bisher galt ein Gerät auch dann als abgeschaltet, wenn Home Assistant ausgefallen war, und MQTT-Befehle wurden immer als erfolgreich gespeichert, obwohl Kamerplanter noch gar kein MQTT senden kann.
     - **Notabschaltung:** Geräte an einem nicht erreichbaren Home Assistant, MQTT-Aktoren und manuelle Aktoren stehen jetzt namentlich in einer Meldung, die bleibt, bis du sie schließt. Sie sagt auch, ob es eine Aufgabe dafür gibt. Schalte diese Geräte von Hand aus.
-    - **MQTT-Aktoren:** Ein Befehl schlägt fehl, lässt den Zustand unverändert und legt eine Aufgabe an; Regeln und Zeitpläne wiederholen denselben Befehl höchstens einmal in 24 Stunden. Formular und Karte weisen darauf hin. Bestehende MQTT-Aktoren bleiben erhalten; ihr gespeicherter Zustand kann noch von früher stammen.
+    - **MQTT-Aktoren:** Ein Befehl schlägt fehl, lässt den Zustand unverändert und legt eine Aufgabe an; Regeln und Zeitpläne legen je Wechsel eine Aufgabe an, auch zum Ausschalten. Formular und Karte weisen darauf hin. Bestehende MQTT-Aktoren bleiben erhalten; ihr gespeicherter Zustand kann noch von früher stammen.
+    - **Ausfall von Home Assistant:** Je Wechsel entsteht nur noch ein Ereignis und eine Aufgabe statt alle 30 Sekunden eine neue. Der Befehl wird weiter versucht.
+    - **Home-Assistant-Entitäten:** Ein Aktor wird jetzt über die Domäne seiner Entität geschaltet. Ein Abluftventilator an `switch.…` bekam bisher einen Ventilator-Befehl, den Home Assistant annahm, ohne zu schalten.
+    - **Brand-Alarm:** schaltet jetzt auch Aktoren vom Typ „Allgemeiner Schalter“ ab. In einem gesperrten Garten werden sie ebenfalls ausgeschaltet.
+    - **Regeln und Zeitpläne:** Solange eine Regel auslöst, schaltet ein Zeitplan das Gerät nicht mehr dazwischen aus.
+    - **Bekannte Lücke:** Die Notabschaltung hält die Automatik noch nicht an; Zeitpläne, Regeln und Overrides können Geräte wieder einschalten.
     - **Bewässerungszonen** mit einem MQTT-Aktor zeigen keinen Verbrauch aus dessen Laufzeit mehr, weil er nie geschaltet wurde.
     - **API:** `POST /emergency-stop` liefert zusätzlich `task_created`, die Aktoren aus `failed`, für die eine Aufgabe angelegt wurde.
 - **Upgrade-Hinweis: Gießaufgaben folgen der aktuellen Phase** (Issue #3450, REQ-004 v3.13). Ein Durchlauf mit Nährstoffplan bekam Aufgaben für die Kanäle aller Phasen. Jetzt zählt nur der Eintrag, der heute gilt.

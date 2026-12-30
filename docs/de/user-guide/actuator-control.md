@@ -64,7 +64,7 @@ Ein **Aktor** ist ein steuerbares Gerät (z. B. Lüfter, Licht, Pumpe), das eine
     Vorgesehen für IoT-Geräte ohne Home-Assistant-Integration, zum Beispiel ESPHome-Geräte oder Shelly-Schalter.
 
     !!! warning "Noch nicht implementiert"
-        Kamerplanter kann noch keine Befehle per MQTT senden. Einen MQTT-Aktor kannst du anlegen und behalten, geschaltet wird er nicht: Jeder Befehl schlägt fehl, der angezeigte Zustand bleibt, und du bekommst eine Aufgabe zur manuellen Bedienung. Regeln und Zeitpläne wiederholen denselben Befehl höchstens einmal in 24 Stunden. Binde das Gerät bis dahin über Home Assistant ein oder wähle **Manuell**.
+        Kamerplanter kann noch keine Befehle per MQTT senden. Einen MQTT-Aktor kannst du anlegen und behalten, geschaltet wird er nicht: Jeder Befehl schlägt fehl, der angezeigte Zustand bleibt, und du bekommst eine Aufgabe zur manuellen Bedienung. Regeln und Zeitpläne legen je Wechsel eine Aufgabe an, also eine zum Einschalten und eine zum Ausschalten. Binde das Gerät bis dahin über Home Assistant ein oder wähle **Manuell**.
 
     - **MQTT-Command-Topic** eingeben (z. B. `growzelt1/aktor1/set`) — das Topic, an das Befehle später gesendet werden
 
@@ -157,7 +157,7 @@ Diese Hysterese-Werte legst du je Regel über die API fest, siehe [Für technisc
 
 ## Wenn Home Assistant nicht erreichbar ist
 
-Schlägt ein Befehl an Home Assistant fehl — egal ob durch einen Klick auf der Karte, eine Regel oder einen Zeitplan ausgelöst —, markiert Kamerplanter den Aktor als **offline** und legt automatisch eine **Aufgabe zur manuellen Bedienung** an, statt den Befehl ergebnislos zu verwerfen. Ist der Aktor selbst mit dem Protokoll **Manuell** konfiguriert, gilt dasselbe für jede Aktion von vornherein — es wird nie ein Live-Befehl gesendet.
+Schlägt ein Befehl an Home Assistant fehl — egal ob durch einen Klick auf der Karte, eine Regel oder einen Zeitplan ausgelöst —, markiert Kamerplanter den Aktor als **offline** und legt automatisch eine **Aufgabe zur manuellen Bedienung** an, statt den Befehl ergebnislos zu verwerfen. Je Wechsel entsteht eine Aufgabe, eine offene wird nicht verdoppelt. Regeln und Zeitpläne versuchen den Befehl weiter, bis Home Assistant wieder da ist. Ist der Aktor selbst mit dem Protokoll **Manuell** konfiguriert, gilt dasselbe für jede Aktion von vornherein — es wird nie ein Live-Befehl gesendet.
 
 !!! warning "Noch nicht implementiert: automatische Fail-Safe-Zustände je Aktor-Typ"
     Für jeden Aktor lässt sich bereits ein individueller Fail-Safe-Zustand hinterlegen (z. B. „Abluft automatisch auf 100 %"). Eine automatische Umschaltung in diesen Zustand bei erkanntem HA-Ausfall — unabhängig von einem konkreten Befehlsversuch — ist geplant, aber noch nicht implementiert. Bis dahin bleibt ein Aktor im zuletzt bekannten Zustand, bis der nächste Befehl (manuell, per Regel oder Zeitplan) fehlschlägt und die Aufgabe erzeugt wird.
@@ -169,7 +169,7 @@ Schlägt ein Befehl an Home Assistant fehl — egal ob durch einen Klick auf der
 Für Notfälle gibt es eine sofortige Notabschaltung.
 
 !!! danger "Notabschaltung ausführen"
-    Klicke oben auf der Seite **Umgebungssteuerung & Aktorik** auf **Notabschaltung** und bestätige den Dialog. Alle Stromverbraucher (Licht, Heizung, CO₂-Doser, Pumpen, Bewässerung, Dosierpumpe, Befeuchter, Entfeuchter, Kühlung, Luftpumpe, UV-Sterilisator, Vernebler, Abluft- und Umluftventilator) werden sofort abgeschaltet. Diese Aktion kann nicht rückgängig gemacht werden.
+    Klicke oben auf der Seite **Umgebungssteuerung & Aktorik** auf **Notabschaltung** und bestätige den Dialog. Alle Stromverbraucher (Licht, Heizung, CO₂-Doser, Pumpen, Bewässerung, Dosierpumpe, Befeuchter, Entfeuchter, Kühlung, Luftpumpe, UV-Sterilisator, Vernebler, Chiller, Abluft- und Umluftventilator, allgemeine Schalter) werden sofort abgeschaltet. Schattierung, Dachlüftung und Energieschirm bleiben, wie sie sind. Diese Aktion kann nicht rückgängig gemacht werden.
 
 Neben diesem Brand-Alarm-Szenario kennt das System zwei weitere, aktuell nur über die API auslösbare Szenarien:
 
@@ -187,7 +187,10 @@ Jeder betroffene Aktor wird **einzeln** angesteuert: Scheitert das Abschalten ei
     - **Aufgabe angelegt** — das Gerät läuft weiter, und in deinen Aufgaben steht, was zu tun ist.
     - **Keine Aufgabe angelegt** — das Gerät läuft weiter, und es gibt auch keine Aufgabe. Verlass dich nur auf diese Liste.
 
-    Der angezeigte Zustand dieser Geräte bleibt unverändert.
+    Der angezeigte Zustand dieser Geräte bleibt unverändert. Hast du einen **manuellen Aktor** ausgeschaltet, drücke auf seiner Karte **Ausschalten** und schließe erst danach die Aufgabe ab. Sonst zeigt Kamerplanter ihn weiter als eingeschaltet.
+
+!!! warning "Die Notabschaltung hält die Automatik nicht an"
+    Ist die automatische Regelschleife aktiv, können Zeitpläne, Regeln und Overrides ein Gerät schon beim nächsten Durchlauf (nach höchstens 30 Sekunden) wieder einschalten. Trenne die Geräte im Notfall vom Strom, oder schalte Zeitpläne und Regeln über die API ab und hebe Overrides auf. Eine Sperre nach der Notabschaltung ist geplant.
 
 ---
 

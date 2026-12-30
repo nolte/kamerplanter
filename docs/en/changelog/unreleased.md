@@ -168,7 +168,12 @@ Graphical garden and bed planning (REQ-053), documented under [Garden Plan](../u
     - **Double numbers** in front of the mixing protocol steps are gone, and the EC budget shows the product name of CalMag and silica instead of the internal key.
 - **The emergency stop now says which devices it did not reach** (issue #3463, REQ-018 v1.5). Until now a device counted as switched off even when Home Assistant was down, and MQTT commands were always stored as successful although Kamerplanter cannot send MQTT yet.
     - **Emergency stop:** devices behind an unreachable Home Assistant, MQTT actuators and manual actuators are now named in a message that stays until you close it. It also says whether a task exists for them. Switch these devices off by hand.
-    - **MQTT actuators:** a command fails, leaves the state unchanged and creates a task; rules and schedules repeat the same command at most once in 24 hours. The form and the card say so. Existing MQTT actuators are kept; their stored state may still date from before.
+    - **MQTT actuators:** a command fails, leaves the state unchanged and creates a task; rules and schedules create one task per change, also for switching off. The form and the card say so. Existing MQTT actuators are kept; their stored state may still date from before.
+    - **Home Assistant outage:** there is one event and one task per change instead of a new one every 30 seconds. The command is still retried.
+    - **Home Assistant entities:** an actuator is now switched through the domain of its entity. An exhaust fan on `switch.…` used to get a fan command that Home Assistant accepted without switching anything.
+    - **Fire alarm:** now also switches off actuators of the type "Generic switch". They are switched off in a suspended garden as well.
+    - **Rules and schedules:** while a rule fires, a schedule no longer switches the device off in between.
+    - **Known gap:** the emergency stop does not pause the automation yet; schedules, rules and overrides can switch devices back on.
     - **Irrigation zones** with an MQTT actuator no longer show consumption from its runtime, because it was never switched.
     - **API:** `POST /emergency-stop` additionally returns `task_created`, the actuators in `failed` for which a task was created.
 - **Upgrade note: watering tasks follow the current phase** (issue #3450, REQ-004 v3.13). A run with a nutrient plan got tasks for the channels of every phase. Now only the entry that applies today counts.
