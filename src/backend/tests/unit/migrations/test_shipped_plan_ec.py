@@ -305,7 +305,7 @@ def test_the_exceptions_keep_one_ml_as_decided() -> None:
 
 
 #: Weeks 11-13 on soil: Green Sensation 0.91 would match the base (4.54 of the table's 5 ml/L), but the EC it frees goes
-#: to the base, which then exceeds the 4.5 ml/L of the old plan. Only a target below the table avoids that.
+#: to the base, which would rise further, to about 4.69 (old plan 4.5). Only a target below the table avoids that.
 BOOSTER_KEEPS_ITS_DOSE = {(TERRA, 7)}
 
 
