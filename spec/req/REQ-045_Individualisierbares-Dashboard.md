@@ -7,7 +7,7 @@ Kategorie: Visualisierung / Benutzerführung
 Fokus: Frontend (mit Backend-Persistenz)
 Technologie: FastAPI, React 19, ArangoDB, react-grid-layout (lazy), MUI 7, Redux Toolkit, TanStack Query
 Status: Entwurf
-Version: 2.0 (Dashboard-Modell v3: mehrere Dashboards mit Ansichten je Nutzer und Mandant, gemeinsamer Widget-Katalog)
+Version: 2.1 (Dashboard-Modell v3: mehrere Dashboards mit Ansichten je Nutzer und Mandant, gemeinsamer Widget-Katalog)
 Abhängigkeit: REQ-009 (Dashboard-Widget-Katalog & Datenquellen — SSOT), REQ-021 (Erfahrungsstufen), REQ-042 (Modulare Feature-Sichtbarkeit), REQ-024 (Multi-Tenant/Permission-Matrix), REQ-027 (Light-Modus), REQ-020 (Onboarding), REQ-022 (Pflegeerinnerungen), REQ-031 (KI-Daily-Tip), UI-NFR-001 (Responsive), UI-NFR-002 (Barrierefreiheit), UI-NFR-003 (Bundle-Budget), UI-NFR-012 (PWA-Offline), UI-NFR-019 (Kiosk-Modus), NFR-007 (Performance)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-009 (Dashboard-Widget-Katalog & Datenquellen — SSOT), REQ-0
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.1 | 2026-12-30 | **Mandantenwechsel, Übernahme und Reste (F-22, Epic #2502).** §3.7: Das lokale Dashboard wartet auf eine offene Übernahme des früheren Light-Modus-Gartens und wandert in den übernommenen Garten; es wird nie vor der Bestätigung des Servers gelöscht. Jeder Wechsel des aktiven Mandanten verwirft die geladenen Dashboards, und ein Speichern nennt seine Ansicht. §3.8: Eine Bearbeitungssitzung endet mit einem Hinweis, wenn der Garten wechselt. §4.1: Ein Rest einer beendeten Mitgliedschaft steht in der Datenauskunft und wird beim erneuten Beitritt gelöscht. |
 | 2.0 | 2026-12-30 | **Dashboard-Modell v3 (F-22, Epic #2502).** Dashboards gehören einem Nutzer **in einem Mandanten** und liegen in der neuen Collection `dashboards` (§2, bisher „keine neuen Collections"): Dashboard → Ansichten → Layout. Das bisherige `dashboard_layout` an der `UserPreference` wird beim Lesen als erstes Dashboard abgeleitet und erst beim ersten Schreiben übernommen; es bleibt unverändert stehen (§2.2). Neue Endpunkte `…/dashboards` mit Revisionsprüfung je Ansicht (§3.2). **Ein** Widget-Katalog für Frontend und Backend samt Einstellungsschema; ungültige Einstellungen eines bekannten Widgets sind 422 (§3.3a). Unbekannte und modul-ausgeblendete Widgets bleiben beim Speichern erhalten und lassen sich im Bearbeiten-Modus bzw. in der Einstellungssektion entfernen (§3.6, Szenarien 3/5). Jedes Mitglied, auch mit Leserechten, verwaltet seine eigenen Dashboards; API-Schlüssel sind ausgeschlossen (§4). Lebenszyklus: nicht im Mandanten-Archiv, gelöscht mit Mandant, Mitgliedschaft und Konto, Teil der Datenauskunft (§4.1). Betreiberentscheidungen 2026-11-17 und 2026-12-25. |
 | 1.5 | 2026-12-26 | **Bearbeiten-Modus: Sitzung endet nur durch den Nutzer oder nach erfolgreichem Speichern (§3.8).** Der Widget-Inhalt ist im Bearbeiten-Modus inert — eigene Schaltflächen und Links eines Widgets sind weder anklickbar noch per Tab erreichbar; Kebab-Menü und Größen-Griff bleiben bedienbar (Betreiberentscheidung 2026-12-26, #3375). „Speichern" beendet die Sitzung erst, wenn das Layout gespeichert ist; schlägt das Speichern fehl, bleiben Arbeitskopie und ungespeicherter Zustand erhalten, eine Fehlermeldung erscheint, und der optimistisch gesetzte Store-Wert wird zurückgenommen (UI-NFR-008 R-009, #3371). |
 | 1.2 | 2026-07-04 | **Scope-Erweiterung + Review-Nachschärfung.** Pro-Breakpoint-Layouts (getrennt Desktop/Tablet/Mobile) von Phase 2 nach **v1** gezogen → Datenmodell auf `schema_version 2` umgestellt: `widgets` (welche + Config, breakpoint-unabhängig) getrennt von `placements` pro Breakpoint (`lg`/`md`/`sm`). Discoverability-Findings U-004 (Deep-Link von `/dashboard` → Einstellungen) + U-005 (First-Use-Coachmark) in v1 aufgenommen. Neue UI-NFR-Regeln referenziert: UI-NFR-002 R-024..R-027 (Drag-and-Drop-Alternativen / Meaningful Sequence dynamischer Grids), UI-NFR-003 R-028 (route-spezifisches Bundle-Budget). |
@@ -400,9 +401,17 @@ Die Dashboards des aktiven Mandanten liegen im `userPreferencesSlice` neben den 
   Layout (`kp-dashboard-layout`) wird genauso übernommen wie auf dem Server: beim Lesen abgeleitet, beim ersten
   Schreiben gespeichert, das alte Feld bleibt stehen.
 - **Übernahme nach der Registrierung:** Nach der Anmeldung wandert das lokale Dashboard einmalig in den aktiven
-  Mandanten, wenn dort noch kein eigenes Layout besteht; danach wird der lokale Stand gelöscht. Besteht dort schon
-  eines, gewinnt der Server. Schlägt die Übernahme fehl, bleibt der lokale Stand für den nächsten Start liegen.
-- **Abmelden und Mandantenwechsel** verwerfen die geladenen Dashboards im Store.
+  Mandanten, wenn dort noch kein eigenes Layout besteht. Besteht dort schon eines, gewinnt der Server, und der lokale
+  Stand wird verworfen.
+  - **Offene Übernahme des früheren Light-Modus-Gartens (REQ-027 §7a):** Hat das Konto darüber noch zu entscheiden,
+    wartet das lokale Dashboard. Wird der Garten übernommen, wandert es in **diesen** Garten; wird abgelehnt oder ist
+    nichts offen, in den aktiven. „Später entscheiden" lässt es liegen.
+  - **Nichts geht verloren:** Der lokale Stand wird erst gelöscht, wenn der Server das Schreiben bestätigt hat oder
+    dort bereits ein eigenes Layout liegt. Jeder Fehler, auch bei der Frage nach einer offenen Übernahme, lässt ihn
+    für den nächsten Start liegen.
+- **Abmelden und jeder Wechsel des aktiven Mandanten** (Umschalter, abgelehnter Mandant, neu geladene Mandantenliste)
+  verwerfen die geladenen Dashboards im Store. Jedes Speichern nennt die Ansicht, für die das Layout gemacht wurde; wird
+  inzwischen eine andere gezeigt, wird es abgelehnt und nichts geschrieben.
 - **Debounce:** Drag/Resize-Interaktionen werden vor dem Persistieren gebündelt (≈500 ms) — kein PATCH pro Pixel.
 
 ### 3.8 Frontend — Konfigurationsfläche (Einstellungen) + Bearbeiten-Modus
@@ -440,6 +449,9 @@ analog `ModulesSettingsTab.tsx`):
   noch per Tab erreichbar. Das Kebab-Menü und der Größen-Griff bleiben bedienbar. Die ganze Kachel ist
   der Zieh-Griff; ein Tippen auf eine Schaltfläche im Widget verlässt die Seite deshalb nicht, sondern
   greift die Kachel.
+- **Eine Sitzung gehört zu ihrer Ansicht (v2.0):** Wechselt der Garten, während eine Bearbeitung offen ist, endet sie,
+  sobald das andere Dashboard gezeigt wird. Ungespeicherte Änderungen werden nicht übernommen, und ein Hinweis sagt das.
+  Bis dahin ist „Speichern" gesperrt. In der Einstellungssektion schließt sich ein offener Konfigurationsdialog.
 - **Speichern beendet die Sitzung erst bei Erfolg (UI-NFR-008 R-009, #3371):** „Speichern" wartet auf die
   Antwort; währenddessen nehmen „Speichern" und „Abbrechen" keinen weiteren Klick an, und die
   Bearbeitungsfläche nimmt keine Änderung an (sie ginge mit dem Ende der Sitzung verloren). Erst nach
@@ -521,11 +533,12 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
 
 | Ereignis | Dashboards |
 |----------|------------|
-| Mitgliedschaft endet (Austritt, Entfernen durch Verwaltung oder Plattform-Admin) | die eigenen in diesem Mandanten werden gelöscht |
+| Mitgliedschaft endet (Austritt, Entfernen durch Verwaltung oder Plattform-Admin) | die eigenen in diesem Mandanten werden gelöscht; schlägt das fehl, gilt das Ende trotzdem, und der Rest wird protokolliert |
+| Mitgliedschaft beginnt (auch erneut) | ein Rest aus einer früheren Mitgliedschaft wird gelöscht, bevor das Mitglied ihn sieht |
 | Mandant wird gelöscht | alle Dashboards des Mandanten werden gelöscht (`TenantErasureEngine`) |
 | Konto wird gelöscht | alle eigenen Dashboards werden gelöscht (`ErasureEngine`) |
 | Export eines Mandanten (REQ-056 §8) | nicht enthalten: persönliche Ansichten der Konten dieser Installation |
-| Datenauskunft (REQ-025, Art. 15/20) | enthalten |
+| Datenauskunft (REQ-025, Art. 15/20) | alle eigenen, auch ein Rest in einem verlassenen Mandanten |
 
 ## 5. Abhängigkeiten
 
