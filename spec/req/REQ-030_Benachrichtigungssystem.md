@@ -524,9 +524,11 @@ fuer den Tagesversand (§3.9). Typen `care.*` sind an `CARE_TYPE_PREFIX` zu erke
 - **Kein zweiter Versand wegen eines Speicherfehlers:** Laesst sich eine Benachrichtigung nach dem Versand nicht
   speichern, wird das geloggt; die uebrigen und die naechsten Personen laufen weiter, und der Morgenversand gilt als
   erledigt. Diese Benachrichtigung fehlt dann in der App, und ihre Bestaetigung aus Home Assistant ergibt `404`. Der
-  Versand darf nur wiederholt werden, wenn in keinem Mandanten eine Person bedient werden konnte, also nichts
-  hinausging. Die Eskalation (§1.2) haengt nicht am Versand und geht
-  weiter einzeln hinaus.
+  Versand darf nur wiederholt werden, wenn er in jedem Mandanten bei jeder Person schon vor dem Senden abbrach, etwa
+  weil ihre Einstellungen nicht lesbar waren.
+- **Kein zweiter Versand nach einem Kanalausfall:** Ist ein Kanal nicht erreichbar, etwa Home Assistant, gilt die
+  Person trotzdem als bedient. Der Kanal steht in `channels_failed`, der Morgenversand wird nicht wiederholt, und die
+  Benachrichtigung steht in der App. Die Eskalation (§1.2) haengt nicht am Versand und geht weiter einzeln hinaus.
 - **Schalter "Zusammenfassung"** (`batching.enabled`, ohne gespeicherte Einstellung an): Ausgeschaltet kommen in Home
   Assistant alle Erinnerungen einzeln, jede mit ihrer Aktion. E-Mail, Apprise und Browser-Push beachten ihn nicht.
 - **Nicht umgesetzt:** Das Sammel-Zeitfenster (`batching.window_minutes`) und `max_batch_size` haben auf den Versand
