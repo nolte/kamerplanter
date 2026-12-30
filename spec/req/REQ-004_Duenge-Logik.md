@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Fokus: Nutzpflanze (Indoor/Hydro)
 Technologie: Python, ArangoDB, Regelbasierte Logik
 Status: Entwurf
-Version: 3.12 (Gießaufgaben, Gießtermine eines Runs und die Pläne am Tank folgen dem Eintrag, der heute gilt; Phasen-Override und Plan-Gießplan wirken auch bei Kanälen ohne eigenen Gießplan; ergänzende Gießvorgänge zählen nicht als Gießen nach Plan; 422 für einen unbekannten Kanal; trocken ruhende Pflanzen gießt der Plan nicht — #3450); 3.11 (Zeitbasis je Phasen-Eintrag: `time_base` = `from_planting` | `calendar_year`; Einträge des Kalenderjahrs werden nur mit der Kalenderwoche verglichen, Validierung getrennt je Zeitbasis; zwei Hydro-/Coco-Pläne mit ihren acht Düngern im Seed, zehn nicht belegte Pläne bleiben draußen — #3427); 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
+Version: 3.13 (Gießaufgaben, Gießtermine eines Runs und die Pläne am Tank folgen dem Eintrag, der heute gilt; Phasen-Override und Plan-Gießplan wirken auch bei Kanälen ohne eigenen Gießplan; ergänzende Gießvorgänge zählen nicht als Gießen nach Plan; 422 für einen unbekannten Kanal; trocken ruhende Pflanzen gießt der Plan nicht, ruhende düngt er nicht — #3450); 3.11 (Zeitbasis je Phasen-Eintrag: `time_base` = `from_planting` | `calendar_year`; Einträge des Kalenderjahrs werden nur mit der Kalenderwoche verglichen, Validierung getrennt je Zeitbasis; zwei Hydro-/Coco-Pläne mit ihren acht Düngern im Seed, zehn nicht belegte Pläne bleiben draußen — #3427); 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
 ```
 
 ## 1. Business Case
@@ -2809,7 +2809,7 @@ class MigrationResponse(BaseModel):
 
 Der bestehende Celery-Beat-Task `watering-generate-tasks-daily` wird erweitert:
 
-**Welcher Eintrag gilt (seit Version 3.12, #3450).** Der Task fragt dieselbe Regel wie die Dosierung (`resolve_plan_entry`, §1 „Aktuelle-Woche-Berechnung“) für die Phase, in der die meisten Pflanzen des Runs stehen. Aus genau diesem Eintrag entstehen Aufgaben:
+**Welcher Eintrag gilt (seit Version 3.13, #3450).** Der Task fragt dieselbe Regel wie die Dosierung (`resolve_plan_entry`, §1 „Aktuelle-Woche-Berechnung“) für die Phase, in der die meisten Pflanzen des Runs stehen. Aus genau diesem Eintrag entstehen Aufgaben:
 
 1. Aktive Kanäle mit eigenem Gießplan: pro fälligem Kanal ein separater Task. Weitere Kanäle ohne Gießplan bekommen dann keinen.
 2. Sonst ein Task für den ganzen Run nach dem `watering_schedule_override` des Eintrags, ohne Override nach dem Gießplan des Plans. Das gilt auch, wenn der Eintrag Kanäle ohne eigenen Gießplan oder gar keine Kanäle hat.
@@ -2817,12 +2817,22 @@ Der bestehende Celery-Beat-Task `watering-generate-tasks-daily` wird erweitert:
 
 **Kein Eintrag gilt**, wenn die Regel keinen findet oder noch keine Pflanze des Runs in einer Phase steht. Dasselbe gilt für eine Ruhephase, die der Plan nicht kennt: Findet die Regel nur über die Woche einen Eintrag, der selbst keine Ruhephase ist, bekommt der ruhende Run keine Aufgabe aus dem Plan. Ein Plan mit Ruhe-Eintrag gießt in der Ruhe nach diesem Eintrag, außer für Pflanzen in trockener Ruhe (nächster Absatz). Ohne geltenden Eintrag übernehmen die Pflegeerinnerungen (REQ-022, Gießplan-Guard). Ein Plan ganz ohne Einträge gießt nach seinem Gießplan.
 
-**Trockene Ruhe:** Der Plan gießt keine Pflanze, deren Phase und Winterpflege das Gießen stumm schalten. Das entscheidet je Pflanze die Regel „Ruhephasen“ aus REQ-022 (`silenced_reminder_types`), dieselbe wie bei den Pflegeerinnerungen: nie in `dry_storage` und `winter_hull_change`, in `dormancy` nicht bei Winterpflege „kein Gießen“ (`dormancy_watering = "none"`). Der Eintrag des Plans ändert daran nichts, auch nicht bei einem Plan ohne Einträge. Im gemischten Run gilt:
+**Trockene Ruhe:** Der Plan gießt keine Pflanze, deren Phase und Winterpflege das Gießen stumm schalten. Das entscheidet je Pflanze die Regel „Ruhephasen“ aus REQ-022 (`silenced_reminder_types`), dieselbe wie bei den Pflegeerinnerungen: nie in `dry_storage` und `winter_hull_change`, in `dormancy` und den übrigen Ruhephasen (etwa `winter_rest`) nicht bei Winterpflege „kein Gießen“ (`dormancy_watering = "none"`). Der Eintrag des Plans ändert daran nichts, auch nicht bei einem Plan ohne Einträge. Im gemischten Run gilt:
 
 - **Der Eintrag** richtet sich weiter nach der Phase der meisten Pflanzen, wie die Dosierung. Trocken ruhende Pflanzen zählen dabei mit.
 - **Ruhen alle Pflanzen dieser Phase trocken**, gießt der Plan den Run heute nicht: keine Aufgabe, keine Termine. Die übrigen Pflanzen bekommen ihre Pflegeerinnerungen.
 - **Sonst** entsteht die Aufgabe für den Run. Sie nennt die Pflanzen, die trocken bleiben. Diese zählen nicht für das letzte Gießen, und die Bestätigung schreibt für sie weder Gieß- noch Düngeeintrag noch Pflegebestätigung.
-- **Bestätigt der Nutzer ein Gießen, obwohl alle Pflanzen trocken ruhen**, wird es für alle erfasst: Er hat gegossen.
+- **Bestätigt der Nutzer ein Gießen, obwohl alle Pflanzen trocken ruhen**, wird es für alle erfasst: Er hat gegossen. Entfernte Pflanzen und solche ohne Phase ändern daran nichts.
+- **Offene Aufgaben:** Gießt der Plan den Run nicht mehr, schließt der nächste Lauf des Erzeugers die offenen Planaufgaben (`PENDING`) als `skipped`, und ihre Benachrichtigungen gelten als erledigt. Aufgaben in Bearbeitung, wieder geöffnete und wiederkehrende bleiben offen. Im gemischten Run ergänzt oder entfernt der Lauf die Namen der ruhenden Pflanzen in der Anweisung offener Aufgaben; der übrige Text bleibt.
+
+**Kein Dünger in der Ruhe:** Schaltet die Phase einer Pflanze das Düngen stumm (Regel „Ruhephasen“, also auch `maintenance` und `repotting_recovery`), bekommt sie den Dünger des Runs nicht. Überdüngen schadet mehr als eine ausgelassene Düngung.
+
+- **Düngt die Aufgabe**, versorgt der Plan diese Pflanze nicht: Die Aufgabe nennt sie („nur Wasser“), sie zählt nicht für das letzte Gießen, die Bestätigung schreibt nichts für sie, und ihre eigene Gieß-Erinnerung läuft weiter. So wird sie gegossen, aber nicht gedüngt.
+- **Eine Aufgabe mit reinem Wasser** versorgt sie wie jede andere Pflanze. Gibt es daneben einen düngenden Kanal, gilt die Ausnahme nur für diesen.
+- **Ob eine Aufgabe düngt**, entscheidet die Regel aus REQ-037 §3.4 (F-30) am geltenden Eintrag; im Zweifel düngt sie.
+- **Ist keine Pflanze übrig, die gedüngt werden darf**, entsteht keine düngende Aufgabe, und offene werden wie oben geschlossen. Die Pflegeerinnerungen übernehmen das Gießen.
+
+**Lässt sich der Plan nicht lesen**, gießt der Run nach dem Gießplan des Plans, trocken ruhende Pflanzen bleiben ausgenommen, und die Aufgabe gilt als düngend. Lassen sich die Phasen der Pflanzen nicht lesen, entsteht keine Aufgabe, und die Pflegeerinnerungen übernehmen.
 
 **Letztes Gießen:** Aufgaben und Gießtermine rechnen mit demselben Tag, dem spätesten aus drei Quellen: `watering_events`, `watering_logs` und den erledigten oder übersprungenen Planaufgaben desselben Kanals. Ein Tag zählt, wenn mindestens die Hälfte der Pflanzen des Runs gegossen wurde (ohne die trocken ruhenden); eine einzelne von Hand gegossene Pflanze verschiebt die übrigen nicht. Ein Eintrag ohne Kanal zählt für jeden Kanal. `foliar` und `top_dress` beantworten nur ihresgleichen. Für die Aufgabe des ganzen Runs zählt eine Kanalaufgabe nur, wenn sie erledigt ist und der Kanal gleichartig ausbringt; eine übersprungene Kanalaufgabe verschiebt den Run nicht.
 
@@ -2832,7 +2842,7 @@ Der bestehende Celery-Beat-Task `watering-generate-tasks-daily` wird erweitert:
 
 **Bestätigen:** Ein bestätigtes Gießen schließt alle offenen Planaufgaben dieses Kanals bis heute, gleich ob die Bestätigung eine Aufgabe oder nur ein Datum nennt. Ist eine Aufgabe trotzdem offen, obwohl seither gegossen wurde, schließt sie der nächste Lauf des Erzeugers mit dem Tag des Gießens. Hat der Nutzer die Aufgabe inzwischen übersprungen oder erledigt, bleibt es dabei. Die Ausbringung kommt vom Kanal, sonst vom Override des Eintrags, sonst vom Gießplan des Plans. Nennt die Anfrage einen Kanal (`channel_id`), den kein Eintrag des Run-Plans hat, antwortet sie mit 422 und schreibt nichts. Ausgenommen ist der Kanal, den die bestätigte Planaufgabe selbst trägt: Sie lässt sich auch nach einer Planänderung noch bestätigen.
 
-**Bestehende Aufgaben:** Aufgaben, die vor einem Phasenwechsel oder vor Version 3.12 für Kanäle anderer Phasen entstanden sind, bleiben offen. Der Phasenwechsel schließt oder löscht sie nicht; der Nutzer überspringt sie.
+**Bestehende Aufgaben:** Aufgaben, die vor einem Phasenwechsel oder vor Version 3.13 für Kanäle anderer Phasen entstanden sind, bleiben offen. Der Phasenwechsel schließt oder löscht sie nicht; der Nutzer überspringt sie. Ausgenommen sind Aufgaben, die wegen der Ruhe keiner Pflanze mehr dienen (siehe „Trockene Ruhe“).
 
 Die Gießtermine eines Runs (`GET …/planting-runs/{key}/watering-schedule`) folgen derselben Regel. Sie schreiben den heute geltenden Eintrag über den ganzen Vorschauzeitraum fort und sagen keinen Phasenwechsel voraus.
 
