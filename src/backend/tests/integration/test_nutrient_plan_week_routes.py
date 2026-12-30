@@ -419,6 +419,20 @@ def test_an_established_houseplant_is_fed_by_the_date_on_every_route(client, db,
         assert (answer["phase_name"], answer["plan_week"], answer["time_base"]) == (phase, week, "calendar_year")
 
 
+def test_an_old_plant_in_a_new_run_gets_the_same_entry_on_both_pages(client, db) -> None:
+    plan = _seeded_houseplant_plan(db)
+    _plant(db, "p1", "bolting", phase_days=700, planted_days=800, plan=plan)
+    _run(db, "r1", ["p1"], started_days=7)
+    _follow(client, "r1", plan)
+
+    plant, run = (
+        client.get(f"{PREFIX}/{p}/current-dosages").json() for p in ("plant-instances/p1", "planting-runs/r1")
+    )
+
+    assert run["time_base"] == "calendar_year"
+    assert (run["entry_key"], run["plan_week"]) == (plant["entry_key"], plant["plan_week"])
+
+
 def test_a_new_houseplant_starts_with_the_entries_from_planting(client, db) -> None:
     plan = _seeded_houseplant_plan(db)
     _plant(db, "p1", "bolting", phase_days=8, planted_days=8, plan=plan)

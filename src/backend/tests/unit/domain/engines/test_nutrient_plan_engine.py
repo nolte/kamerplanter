@@ -455,6 +455,31 @@ class TestTimeBase:
         assert (summer.entry.sequence_order, summer.plan_week) == (4, 28)
         assert not winter.phase_overrun and not summer.phase_overrun
 
+    @pytest.mark.parametrize("run_started_days_ago", [7, None])
+    def test_established_plants_in_a_new_run_keep_following_the_calendar(self, run_started_days_ago) -> None:
+        """A run counts from its own start; the phase of its plants says that they are older."""
+        started = None if run_started_days_ago is None else self.JULY - timedelta(days=run_started_days_ago)
+        began = self.JULY - timedelta(days=700)
+        position = PlanPosition(phase_name="active_growth", phase_started_on=began, growing_since=started)
+
+        match = resolve_plan_entry(_houseplant(), position, 3, today=self.JULY)
+
+        assert match is not None
+        assert (match.entry.sequence_order, match.plan_week) == (4, 28)
+
+    def test_the_entry_from_planting_is_dated_by_the_same_count(self) -> None:
+        """Ten weeks in the phase, run started a week ago: the seedling entry (5-16), not the germination one."""
+        position = PlanPosition(
+            phase_name="establishment",
+            phase_started_on=self.JULY - timedelta(days=9 * 7),
+            growing_since=self.JULY - timedelta(days=7),
+        )
+
+        match = resolve_plan_entry(_houseplant(), position, 3, today=self.JULY)
+
+        assert match is not None
+        assert (match.entry.sequence_order, match.plan_week) == (2, 10)
+
     def test_a_new_plant_takes_the_entries_from_planting_whatever_the_month(self) -> None:
         match = self._match("establishment", 14, self.JULY)
         assert match is not None

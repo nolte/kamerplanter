@@ -19,7 +19,7 @@ plants and runs and the calendar read it from here:
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Literal, Protocol
 
@@ -288,6 +288,10 @@ def resolve_plan_entry[E: PlanEntry](
     """
     seasonal = [e for e in entries if e.time_base == PlanTimeBase.CALENDAR_YEAR]
     if seasonal:
+        # A run counts from its own start, which its plants may be older than: a phase that began earlier
+        # says so. Without this, established houseplants in a new run were fed as cuttings.
+        known = [d for d in (position.growing_since, position.phase_started_on) if d is not None]
+        position = replace(position, growing_since=min(known, default=None))
         planted = [e for e in entries if e.time_base != PlanTimeBase.CALENDAR_YEAR]
         if not planted or _follows_the_calendar(planted, seasonal, position, today=today, plan_week=plan_week):
             week = plan_calendar_week(today, position.hemisphere)
