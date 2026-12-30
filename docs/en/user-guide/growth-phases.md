@@ -145,7 +145,7 @@ Opening a single phase definition from the list serves two purposes at once: it 
 
 ## Automatic Phase Transitions
 
-Kamerplanter changes the phase by itself in one case only: for **perennial plants**, with the course of the season. When winter dormancy begins at the site, the plant moves into its rest phase, provided its sequence has one. In early spring its cycle starts again. The check runs once a day; your operator can switch it off.
+Kamerplanter changes the phase by itself in one case only: for **perennial plants**, with the course of the season. When winter dormancy begins at the site, the plant moves into its rest phase, provided its sequence has one. In early spring its cycle starts again, with the first growing phase after the rest. The check runs once a day; your operator can switch it off.
 
 **You make every other change yourself** (see below). When the duration of a phase is over, Kamerplanter only shows that the next phase is due: progress is at 100 % and the next phase date has been reached. The plant stays in its phase until you change it.
 
@@ -322,7 +322,7 @@ Perennial plants (houseplants, berry bushes, fruit trees) use a recurring phase 
 
 During dormancy:
 - Fertilization recommendations are suspended
-- Watering intervals are extended
+- There are no fertilizing reminders; Kamerplanter still reminds you to water unless the winter care rules it out (see [Reminders in Rest Phases](care-reminders.md#erinnerungen-in-ruhephasen))
 - Seasonal tasks appear (e.g. "Apply winter protection")
 
 ### Returning from Dormancy

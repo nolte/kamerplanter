@@ -56,7 +56,11 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
         get_tenant_repo,
     )
     from app.common.enums import ReminderType, TaskPriority
-    from app.domain.services.care_reminder_service import build_care_reminder_task, create_care_reminder_task
+    from app.domain.services.care_reminder_service import (
+        PlantInPhase,
+        build_care_reminder_task,
+        create_care_reminder_task,
+    )
     from app.tasks.notification_tasks import ActiveMembers
     from app.tasks.tenant_gate import ActiveTenants
 
@@ -125,6 +129,8 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
     # drives its winter reminders by phase, so the month-based path here is only the
     # fallback for sites without one — no double firing.
     season_phase_cache: dict = {}
+    # Many plants share a phase; its name is read once per run (#3446).
+    phase_names: dict[str | None, str | None] = {}
 
     def _season_phase_for(p) -> object | None:  # noqa: ANN001 — PlantInstance
         site_key = p.site_key
@@ -176,6 +182,13 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
         cultivar_traits = care_service._resolve_cultivar_traits(plant.cultivar_key, cultivar_cache, plant.tenant_key)
         season_phase = _season_phase_for(plant)
 
+        # #3446 — the phase silences the same reminders here as on the dashboard; a task still open from before the
+        # plant entered it is closed first.
+        if plant.current_phase_key not in phase_names:
+            phase_names[plant.current_phase_key] = care_service.current_phase_name(plant)
+        current = PlantInPhase(plant, phase_names[plant.current_phase_key])
+        care_service.close_silenced_care_tasks(current, profile, tenant_key=plant.tenant_key)
+
         # Always ensure next watering task exists (unless plant has active run schedule)
         if not has_plan:
             # Resolve phase-specific watering interval — prefer PhaseSequence, fallback to LifecycleConfig
@@ -203,6 +216,7 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
                 phase_watering_interval=phase_interval,
                 tenant_key=plant.tenant_key,
                 is_active_member=is_active_member,
+                current=current,
             )
             if task is not None:
                 created_count += 1
@@ -216,6 +230,7 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
             if not care_service._engine.should_generate_reminder(
                 profile,
                 rt,
+                current_phase=current.phase_name,
                 has_active_watering_plan=has_plan,
                 has_nutrient_plan=has_nutrient_plan,
                 overwintering_profile=overwintering_profile,

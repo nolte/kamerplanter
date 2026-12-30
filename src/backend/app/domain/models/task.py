@@ -146,6 +146,10 @@ class WateringDeferral(BaseModel):
     rain_day: date | None = None
 
 
+#: The ``source`` of a task the care automation generated (#3446); see :attr:`Task.is_from_care_automation`.
+CARE_AUTOMATION_SOURCE = "care_automation"
+
+
 def reminder_type_spelled_by_name(name: str) -> ReminderType | None:
     """The type a ``"<plant> — <type>"`` task name ends in, or ``None``. For writers only (#3398)."""
     return next((candidate for candidate in ReminderType if name.endswith(f"— {candidate.value}")), None)
@@ -249,6 +253,15 @@ class Task(BaseModel):
     updated_at: datetime | None = None
 
     model_config = {"populate_by_name": True}
+
+    @property
+    def is_from_care_automation(self) -> bool:
+        """Whether the care automation generated this task, so that it may close it again (#3446).
+
+        No API caller can write this pair: an interactive user's ``source`` is cleared, and a service account's task
+        never has the origin ``user``. Tasks generated before the marker existed answer ``False``.
+        """
+        return self.origin == TaskOrigin.USER and self.source == CARE_AUTOMATION_SOURCE
 
     @property
     def was_deferred(self) -> bool:
