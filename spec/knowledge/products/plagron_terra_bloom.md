@@ -55,10 +55,12 @@ Terra Bloom ersetzt Terra Grow beim Wechsel in die Bluetephase und wird bis zum 
 
 | Phase | ml/L | EC-Beitrag (mS/cm) | Frequenz | Hinweise |
 |---|---|---|---|---|
-| Bluete Woche 1--2 | 5,0 | ~0,50 | jede Bewaesserung | Volle Dosis |
-| Bluete Woche 3--4 (mit Green Sensation) | 4,0--4,5 | ~0,40--0,45 | jede Bewaesserung | Reduziert wg. Green Sensation |
-| Bluete Woche 5--6 | 5,0 | ~0,50 | jede Bewaesserung | Volle Dosis |
+| Bluete Woche 1--2 | 5,0 | ~1,20 | jede Bewaesserung | Volle Dosis |
+| Bluete Woche 3--4 (mit Green Sensation) | 4,0--4,5 | ~0,96--1,08 | jede Bewaesserung | Reduziert wg. Green Sensation |
+| Bluete Woche 5--6 | 5,0 | ~1,20 | jede Bewaesserung | Volle Dosis |
 | Spuelphase (letzte 1--2 Wochen) | 0 | -- | nur Wasser | Salze ausspuelen |
+
+EC-Beitrag ohne Ausgangswasser: 0,24 mS/cm je ml/L. Quelle: Rechner des Herstellers (https://plagron.com/grow-schedule/, Datenstand 2026-09-14, abgerufen 2026-12-30).
 
 **Maximaldosierung:** 5 ml pro Liter Wasser (1:200)
 
@@ -192,7 +194,8 @@ Terra Bloom:                   |======= ANWENDUNG =======|==========|
 | `tank_safe` | `true` |
 | `recommended_application` | `ApplicationMethod.FERTIGATION` |
 | `npk_ratio` | `(2.0, 2.0, 4.0)` |
-| `ec_contribution_per_ml` | `0.10` |
+| `ec_contribution_per_ml` | `0.24` |
+| `max_dose_ml_per_liter` | `5.0` (Datenblatt des Herstellers 2024) |
 | `mixing_priority` | `20` |
 | `ph_effect` | `PhEffect.NEUTRAL` |
 | `bioavailability` | `Bioavailability.IMMEDIATE` |
@@ -213,5 +216,5 @@ Terra Bloom:                   |======= ANWENDUNG =======|==========|
 
 ---
 
-**Dokumentversion:** 1.0
+**Dokumentversion:** 1.1 (2026-12-30: EC-Beitrag nach Herstellerrechner, #3450)
 **Erstellt:** 2026-03-01

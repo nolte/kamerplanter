@@ -155,7 +155,7 @@
 | Chargen-Tracking | Kritisch | Nice-to-have | Irrelevant |
 | OIDC/SSO | Kritisch | Nein | Nein |
 | Reporting | Kritisch | Nein | Nein |
-| Skalierung | 100+ Pflanzen | 4-50 Pflanzen | Pro Mitglied wenige |
+| Skalierung | 100+ Pflanzen | Bis 3 Pflanzen je Erwachsenem | Pro Mitglied wenige |
 
 ## 7. Evaluationskriterien
 

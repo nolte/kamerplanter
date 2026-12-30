@@ -1,7 +1,8 @@
 # ZG-003: Zimmerpflanzen-Enthusiast
 
-**Version:** 1.0
-**Datum:** 2026-03-30
+**Version:** 1.1
+**Datum:** 2026-12-30
+**Reviewstatus:** aktiv (Betreiberentscheidung 2026-12-30)
 **Kategorie:** Primaere Zielgruppe (stark adressiert)
 **Quelle:** `spec/analysis/target-audience-analysis.md`
 
@@ -32,6 +33,29 @@
 - Schaedlings-Identifikation und Behandlung (Spinnmilben, Thripse)
 
 ## 3. Kernbeduerfnisse
+
+**Ergebnisse, die diese Gruppe braucht** -- nach Wichtigkeit sortiert, K1 ist der Grund, die App zu nutzen:
+
+| Kennung | Kernbeduerfnis | Loesungsansaetze |
+|---|---|---|
+| ZG-003-K1 | Jede Art richtig pflegen, ohne nachzuschlagen | 3.1, 3.2, 3.8 |
+| ZG-003-K2 | Im Winter nichts falsch machen | 3.1, 3.7 |
+| ZG-003-K3 | Probleme frueh erkennen und beheben | 3.6 |
+| ZG-003-K4 | Passend umtopfen | 3.5 |
+| ZG-003-K5 | Pflanzen vermehren und verschenken | 3.4 |
+
+**No-Gos** -- tritt einer dieser Zustaende ein, hoert die Person auf, egal was sonst funktioniert:
+
+| Kennung | No-Go | Beleg |
+|---|---|---|
+| ZG-003-N1 | Giesserinnerung nach starrem Plan, der die Pflanze schaedigt | Betreiber bestaetigt 2026-12-30 |
+| ZG-003-N2 | Taegliche Flut einzelner Erinnerungen statt Buendelung | Betreiber bestaetigt 2026-12-30 |
+| ZG-003-N3 | Bestaetigen kostet mehr als einen Tap | §3.1, §7 Kriterium 4 |
+| ZG-003-N4 | Profi-Funktionen verdecken die Pflege | §3.3, §7 Kriterium 8 |
+| ZG-003-N5 | Unbekannte Giftigkeit fuer Kind oder Haustier wird wie "ungiftig" dargestellt | Betreiber bestaetigt 2026-12-30 |
+
+Die Abschnitte 3.1 ff. beschreiben Loesungsansaetze. Ein Beduerfnis gilt erst als erfuellt,
+wenn das Ergebnis in der App erlebbar ist, nicht schon, wenn die Funktion existiert.
 
 ### 3.1 Pflege-Erinnerungen (REQ-022)
 - 9 Care-Style-Presets: tropical, succulent, orchid, calathea, fern, cactus, citrus, bonsai, carnivorous

@@ -53,10 +53,12 @@ Cocos B ist die zweite Komponente des zweiteiligen mineralischen Basisduengers P
 
 | Phase | ml/L (Cocos B) | ml/L (Cocos A) | EC-Beitrag gesamt A+B (mS/cm) | Frequenz | Hinweise |
 |---|---|---|---|---|---|
-| Wachstum Woche 1 | 2,0 | 2,0 | ~0,60 | jede Bewaesserung | Jungpflanzen, halbe Dosis |
-| Wachstum Woche 2+ | 4,0 | 4,0 | ~1,20 | jede Bewaesserung | Volle Dosis |
-| Bluete Woche 1--6 | 4,0 | 4,0 | ~1,20 | jede Bewaesserung | Volle Dosis |
-| Bluete mit Green Sensation | 3,0 | 3,0 | ~0,90 | jede Bewaesserung | Reduziert |
+| Wachstum Woche 1 | 2,0 | 2,0 | ~1,10 | jede Bewaesserung | Jungpflanzen, halbe Dosis |
+| Wachstum Woche 2+ | 4,0 | 4,0 | ~2,20 | jede Bewaesserung | Volle Dosis |
+| Bluete Woche 1--6 | 4,0 | 4,0 | ~2,20 | jede Bewaesserung | Volle Dosis |
+| Bluete mit Green Sensation | 3,0 | 3,0 | ~1,65 | jede Bewaesserung | Reduziert |
+
+EC-Beitrag ohne Ausgangswasser: Der Rechner rundet auf 0,1 mS/cm und ergibt fuer A und B zusammen je nach Woche verschiedene Werte je ml/L. Es gilt das obere Ende der Spanne, damit die Dosis eher zu niedrig ausfaellt; die Haelfte je Flasche (0,275) ist unsere Aufteilung. Quelle: Rechner des Herstellers (https://plagron.com/grow-schedule/, Datenstand 2026-09-14, abgerufen 2026-12-30).
 
 **Maximaldosierung:** 4 ml Cocos B pro Liter Wasser (1:250). Immer gleiche Menge Cocos A vorab zugeben.
 
@@ -182,7 +184,8 @@ Cocos B:                     |====================== ANWENDUNG =================
 | `tank_safe` | `true` |
 | `recommended_application` | `ApplicationMethod.FERTIGATION` |
 | `npk_ratio` | `(1.0, 4.0, 2.0)` |
-| `ec_contribution_per_ml` | `0.15` |
+| `ec_contribution_per_ml` | `0.275` |
+| `max_dose_ml_per_liter` | `4.0` (Datenblatt des Herstellers 2024) |
 | `mixing_priority` | `15` |
 | `ph_effect` | `PhEffect.ACIDIC` |
 | `bioavailability` | `Bioavailability.IMMEDIATE` |
@@ -202,5 +205,5 @@ Cocos B:                     |====================== ANWENDUNG =================
 
 ---
 
-**Dokumentversion:** 1.0
+**Dokumentversion:** 1.1 (2026-12-30: EC-Beitrag nach Herstellerrechner, #3450)
 **Erstellt:** 2026-03-01

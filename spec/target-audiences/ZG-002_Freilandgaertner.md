@@ -1,7 +1,8 @@
 # ZG-002: Freilandgaertner / Gemuesegaertner
 
-**Version:** 1.0
-**Datum:** 2026-03-30
+**Version:** 1.1
+**Datum:** 2026-12-30
+**Reviewstatus:** aktiv (Betreiberentscheidung 2026-12-30)
 **Kategorie:** Primaere Zielgruppe (stark adressiert)
 **Quelle:** `spec/analysis/target-audience-analysis.md`
 
@@ -32,6 +33,29 @@
 - Ernteplanung fuer kontinuierliche Versorgung (Sukzessions-Aussaat)
 
 ## 3. Kernbeduerfnisse
+
+**Ergebnisse, die diese Gruppe braucht** -- nach Wichtigkeit sortiert, K1 ist der Grund, die App zu nutzen:
+
+| Kennung | Kernbeduerfnis | Loesungsansaetze |
+|---|---|---|
+| ZG-002-K1 | Wissen, was wann in welches Beet kommt | 3.1, 3.2, 3.3, 3.8 |
+| ZG-002-K2 | Fruchtfolge ueber Jahre einhalten, ohne sie im Kopf zu haben | 3.1 |
+| ZG-002-K3 | Pflanzen rechtzeitig vor Frost schuetzen | 3.5, 3.7 |
+| ZG-002-K4 | Durchgehend ernten statt alles auf einmal | 3.6 |
+| ZG-002-K5 | Aus dem Vorjahr lernen | 3.1, 3.2 |
+
+**No-Gos** -- tritt einer dieser Zustaende ein, hoert die Person auf, egal was sonst funktioniert:
+
+| Kennung | No-Go | Beleg |
+|---|---|---|
+| ZG-002-N1 | Empfehlung passt nicht zu Klima und Frostlage vor Ort | Betreiber bestaetigt 2026-12-30 |
+| ZG-002-N2 | Eine Anbauregel sperrt, statt zu beraten | outdoor-garden-planner-review-req-053 |
+| ZG-002-N3 | Eingabe je Einzelpflanze, wo Reihe oder Beet genuegt | Betreiber bestaetigt 2026-12-30 |
+| ZG-002-N4 | EC, VPD oder Tanks sind noetig, um weiterzukommen | §3.4, §3.9 |
+| ZG-002-N5 | Der Gartenstandort wird oeffentlich | REQ-055, Persona Sabine |
+
+Die Abschnitte 3.1 ff. beschreiben Loesungsansaetze. Ein Beduerfnis gilt erst als erfuellt,
+wenn das Ergebnis in der App erlebbar ist, nicht schon, wenn die Funktion existiert.
 
 ### 3.1 Beetplanung und Fruchtfolge (REQ-002)
 - Beete als Standort-Hierarchie: Garten -> Beet -> Reihe/Abschnitt

@@ -89,25 +89,14 @@
 
 ### Dosierung für 60L Tank
 
-**Standard-Anwendung (klassische Methode):**
+> **Kamerplanter dosiert höchstens 1,0 ml/L** (`max_dose_ml_per_liter`). Das ist die Dosis im Rechner des Herstellers (https://plagron.com/grow-schedule/, Datenstand 2026-09-14). Ein Maximum veröffentlicht er nicht. Die früher hier genannten 1,5 bis 2,0 ml/L hatten keine Quelle des Herstellers und sind entfernt. Die Ziel-EC in diesem Dokument sind Obergrenzen: Fülle sie nicht mit mehr Dünger auf.
 
-- **1,5 ml pro Liter** = **90 ml auf 60 Liter**
+**Dosis für alle Sorten:**
+
+- Höchstens **1,0 ml pro Liter** = **60 ml auf 60 Liter**
+- Senkst du den Basisdünger, senke PK 13-14 im selben Verhältnis
 - Anwendung NUR in Woche 3 der Blütephase (manchmal auch Woche 4)
-- Dauer: **NUR 1 WOCHE** (maximal 7 Tage!)
-- Danach sofort absetzen und zurück zu normalem Blüte-Mix
-
-**Intensive Anwendung (bei ertragreichen Sorten):**
-
-- **2,0 ml pro Liter** = **120 ml auf 60 Liter**
-- Nur für Sorten mit bekannt hohem Nährstoffbedarf
-- Ebenfalls NUR 1 Woche
-- EC-Wert genau überwachen (nicht über 2,2!)
-
-**Vorsichtige Anwendung (sensitive Sorten):**
-
-- **1,0 ml pro Liter** = **60 ml auf 60 Liter**
-- Für empfindliche oder Auto-Flowering Sorten
-- NUR 1 Woche
+- Dauer: **NUR 1 WOCHE** (maximal 7 Tage!), danach sofort absetzen und zurück zum normalen Blüte-Mix
 - Bei Anzeichen von Überdüngung sofort stoppen
 
 ### Zeitpunkt der Anwendung
@@ -151,7 +140,7 @@
 
 1. **Wasser einfüllen** (Osmosewasser oder Leitungswasser) - 60L
 2. **Drip Clean zugeben** (6 ml bei 0,1 ml/L)
-3. **PK 13-14 zugeben** (90 ml bei 1,5 ml/L) - GUT UMRÜHREN!
+3. **PK 13-14 zugeben** (höchstens 60 ml bei 1,0 ml/L) - GUT UMRÜHREN!
 4. **pH-Perfect Micro zugeben** (nach Herstellerangabe, evtl. reduziert)
 5. **pH-Perfect Bloom zugeben** (nach Herstellerangabe, evtl. reduziert)
 6. **KEIN Grow** in dieser Woche (Fokus auf Blüte)
@@ -171,25 +160,23 @@
 
 **Woche 3 MIT PK 13-14:**
 
-- EC: 2,0-2,4 (deutliche Erhöhung!)
-- Bei 1,5 ml/L PK: EC steigt um ~0,4-0,6 Punkte
-- Bei 2,0 ml/L PK: EC steigt um ~0,6-0,8 Punkte
+- EC: höchstens 1,8-2,2 (deutliche Erhöhung!)
+- Bei 1,0 ml/L PK: EC steigt um ~0,40
+- Grundlage: 0,40 mS/cm je ml/L (`ec_contribution_per_ml`), Rechner des Herstellers (https://plagron.com/grow-schedule/, Datenstand 2026-09-14, abgerufen 2026-12-30)
 
 **Strategie für EC-Kontrolle:**
 
 **Option 1 - Basis-Dünger reduzieren (empfohlen):**
 
 - Micro/Bloom auf 70% der Normaldosis reduzieren
-- PK 13-14 in voller Dosis (1,5 ml/L)
-- Ziel-EC: 2,0-2,2
+- PK 13-14 ebenfalls auf 70% reduzieren (0,7 ml/L)
 - Verhindert Überdüngung
 
-**Option 2 - Volle Basis + reduziertes PK:**
+**Option 2 - Volle Basis + volle Dosis PK:**
 
 - Micro/Bloom in Normaldosis
-- PK 13-14 auf 1,0 ml/L reduzieren (60 ml/60L)
-- Ziel-EC: 1,9-2,1
-- Für vorsichtige Grower
+- PK 13-14 höchstens 1,0 ml/L (60 ml/60L)
+- EC messen: Liegt er über der Obergrenze, Option 1 nehmen
 
 **Option 3 - Osmosewasser nutzen:**
 
@@ -251,7 +238,7 @@
 
 **Anwendungsstrategie:**
 
-1. **Tag 1 (Montag):** Tank mit PK 13-14 ansetzen (90 ml/60L)
+1. **Tag 1 (Montag):** Tank mit PK 13-14 ansetzen (höchstens 60 ml/60L)
 2. **Tag 1-7:** Über Tropfsystem bewässern wie gewohnt
 3. **Ablaufwasser-Kontrolle:** Täglich EC messen (sollte 2,0-2,5 sein)
 4. **Bei EC >2,5 im Ablauf:** Mit klarem Wasser + Drip Clean durchspülen
@@ -269,9 +256,9 @@
 **Herausforderung:**
 
 - Leitungswasser startet schon mit EC 0,7
-- PK 13-14 erhöht EC um ~0,5-0,6
+- PK 13-14 erhöht EC um ~0,4 (bei 1,0 ml/L)
 - Basis-Dünger erhöht EC um ~1,0-1,2
-- Gesamt-EC kann leicht 2,5+ erreichen → zu hoch!
+- Gesamt-EC erreicht 2,1-2,3 → zu hoch!
 
 **Lösung 1 - Osmosewasser nutzen (empfohlen):**
 
@@ -284,17 +271,15 @@
 
 - Leitungswasser nutzen (EC 0,7)
 - Micro/Bloom auf 50% reduzieren (statt 70%)
-- PK 13-14 in voller Dosis (90 ml)
-- Finale EC: ~2,0-2,2
+- PK 13-14 ebenfalls auf 50% reduzieren (0,5 ml/L, 30 ml/60L)
 - Risiko: Möglicher Mikronährstoff-Mangel
 
-**Lösung 3 - PK reduzieren:**
+**Lösung 3 - Basis und PK leicht reduzieren:**
 
 - Leitungswasser nutzen (EC 0,7)
 - Micro/Bloom in 70% Dosis
-- PK 13-14 auf 1,0 ml/L reduzieren (60 ml/60L)
-- Finale EC: ~1,8-2,0
-- Konservativer Ansatz
+- PK 13-14 ebenfalls auf 70% reduzieren (0,7 ml/L, 42 ml/60L)
+- EC messen
 
 **Empfehlung:** Für PK-Woche auf Osmosewasser wechseln, um maximale Kontrolle zu haben.
 
@@ -309,7 +294,7 @@
 **Anwendung bei Autos:**
 
 - **Zeitpunkt:** Woche 4-5 nach Keimung (wenn Blüten sichtbar)
-- **Dosierung:** 1,0 ml/L (60 ml/60L) - REDUZIERT!
+- **Dosierung:** höchstens 1,0 ml/L (60 ml/60L)
 - **Dauer:** Nur 5 Tage (statt 7 Tage)
 - **EC-Limit:** Maximal 1,8 (Autos mögen niedrigere EC)
 - **Beobachtung:** Bei ersten Anzeichen von Stress sofort stoppen
@@ -411,13 +396,12 @@
 
 - PK 13-14 zu früh angewendet (Woche 1-2)
 - PK 13-14 zu spät angewendet (Woche 5+)
-- Zu niedrige Dosierung
 - Andere limitierende Faktoren (Licht, Temperatur)
 
 **Lösung:**
 
 1. **Timing überprüfen:** Woche 3-4 ist optimal
-2. **Dosierung:** Mindestens 1,5 ml/L verwenden
+2. **Dosierung:** Nicht über 1,0 ml/L erhöhen, auch wenn die Wirkung ausbleibt
 3. **Licht:** Mindestens 600W (HPS) oder 400W (LED) für 3 Pflanzen
 4. **Temperatur:** 20-26°C optimal für Blütenbildung
 5. **Luftfeuchtigkeit:** 40-50% in Blütephase
@@ -452,7 +436,7 @@
 
 ### Dosiergenauigkeit
 
-- **Für 60L Tank: 90ml-Spritze oder Messbecher**
+- **Für 60L Tank: 60ml-Spritze oder Messbecher**
 - **Präzision wichtig:** ±5ml akzeptabel
 - **Überdosierung vermeiden:** Mehr ist NICHT besser!
 - **Unterdosierung verschwendet Potential**
@@ -463,19 +447,12 @@
 
 ### Verbrauch pro Zyklus
 
-**Standard-Anwendung (1,5 ml/L, 1 Woche):**
+**Höchstdosis (1,0 ml/L, 1 Woche):**
 
-- Pro 60L Tank: 90 ml
-- 2x Tankbefüllung in PK-Woche: 180 ml
-- **Pro Zyklus: ~180-200 ml**
-- 1 Liter Flasche: Reicht für **5 Zyklen**
-
-**Intensive Anwendung (2,0 ml/L, 1 Woche):**
-
-- Pro 60L Tank: 120 ml
-- 2x Tankbefüllung: 240 ml
-- **Pro Zyklus: ~240-250 ml**
-- 1 Liter Flasche: Reicht für **4 Zyklen**
+- Pro 60L Tank: 60 ml
+- 2x Tankbefüllung in PK-Woche: 120 ml
+- **Pro Zyklus: ~120 ml**
+- 1 Liter Flasche: Reicht für **8 Zyklen**
 
 ### Kosten-Nutzen-Analyse
 
@@ -622,7 +599,7 @@ A: Woche 3-4 ist das Fenster maximalen P/K-Bedarfs. Danach sinkt der Bedarf, lä
 A: Indirekt ja. Gesündere, besser ernährte Pflanzen produzieren mehr Trichome. Aber Genetik ist wichtiger.
 
 **Q: Kann ich PK 13-14 überdosieren?**  
-A: Ja! Mehr ist NICHT besser. Über 2,0 ml/L kann toxisch wirken. Halte dich an 1,5 ml/L.
+A: Ja! Mehr ist NICHT besser. Gib höchstens 1,0 ml/L, die Dosis im Rechner des Herstellers.
 
 **Q: Ist PK 13-14 für Air-Pots besonders wichtig?**  
 A: Nicht speziell, aber Air-Pots profitieren durch bessere Drainage und Sauerstoffversorgung, was hohe EC-Werte tolerabler macht.
@@ -651,12 +628,12 @@ A: Besser nicht. 1 Woche reicht. Bei sehr langsam blühenden Sorten kannst du Wo
 - [ ] Frischen 60L Tank ansetzen
 - [ ] Osmosewasser verwenden (empfohlen)
 - [ ] Drip Clean: 6 ml zugeben
-- [ ] **PK 13-14: 90 ml zugeben** (1,5 ml/L)
+- [ ] **PK 13-14: höchstens 60 ml zugeben** (1,0 ml/L)
 - [ ] Micro/Bloom auf 70% reduzieren
 - [ ] KEIN Grow zugeben!
 - [ ] Gut umrühren, 15 Min. warten
 - [ ] pH messen (Ziel: 5,8-6,2)
-- [ ] EC messen (Ziel: 2,0-2,2)
+- [ ] EC messen (höchstens 2,0-2,2)
 - [ ] Bei EC >2,3: Weiter verdünnen oder Basis reduzieren
 
 ### Während PK-Woche (täglich)
@@ -666,7 +643,7 @@ A: Besser nicht. 1 Woche reicht. Bei sehr langsam blühenden Sorten kannst du Wo
 - [ ] Blattspitzen kontrollieren (Verbrennung?)
 - [ ] Blütenentwicklung beobachten (sollten explodieren!)
 - [ ] Substrat-Feuchtigkeit prüfen (nicht überwässern)
-- [ ] Tank-EC kontrollieren (sollte stabil bei 2,0-2,2 bleiben)
+- [ ] Tank-EC kontrollieren (höchstens 2,0-2,2)
 
 ### Woche 3 Blüte - Tag 7 (Sonntag - Ende PK)
 
@@ -729,12 +706,12 @@ Manche Grower nutzen 2 PK-Boosts pro Zyklus:
 
 **Erster Boost - Woche 3:**
 
-- PK 13-14: 1,5 ml/L (Standard)
+- PK 13-14: höchstens 1,0 ml/L
 - Fokus: Blütenzahl maximieren
 
 **Zweiter Boost - Woche 5:**
 
-- PK 13-14: 1,0 ml/L (reduziert!) ODER Overdrive nutzen
+- PK 13-14: weniger als beim ersten Boost ODER Overdrive nutzen
 - Fokus: Blütengewicht maximieren
 
 **Risiko:** Höheres Überdüngungsrisiko, nur für erfahrene Grower mit gesunden, stark wachsenden Pflanzen empfohlen.
@@ -745,24 +722,24 @@ Manche Grower nutzen 2 PK-Boosts pro Zyklus:
 
 **Indica-dominante Sorten:**
 
-- Standard PK-Protokoll (1,5 ml/L, Woche 3)
+- PK-Protokoll in Woche 3 (höchstens 1,0 ml/L)
 - Indicas haben dichte Blüten → profitieren maximal von PK
 - EC-Toleranz meist höher
 
 **Sativa-dominante Sorten:**
 
-- Reduziertes PK-Protokoll (1,0-1,2 ml/L, Woche 4)
+- PK-Protokoll in Woche 4 (höchstens 1,0 ml/L)
 - Sativas blühen langsamer → späterer Einsatz
 - EC-Toleranz oft niedriger → vorsichtiger dosieren
 
 **Hybrid-Sorten:**
 
-- Standard PK-Protokoll (1,5 ml/L, Woche 3)
+- PK-Protokoll in Woche 3 (höchstens 1,0 ml/L)
 - Beobachte Blütenentwicklung und passe an
 
 **Auto-Flowering:**
 
-- Reduziert (1,0 ml/L, Woche 4-5 nach Keimung)
+- Höchstens 1,0 ml/L, Woche 4-5 nach Keimung
 - Nur 5 Tage statt 7 Tage
 - EC max. 1,8
 
@@ -777,7 +754,7 @@ Manche Grower nutzen 2 PK-Boosts pro Zyklus:
 |**Tank?**|✅ Ja|❌ Nein (Gießkanne)|❌ Nein (Gießkanne)|
 |**Timing**|Woche 3 (nur 1 Woche)|Woche 1-6 (durchgehend)|Woche 5+ (späte Blüte)|
 |**Funktion**|Blütenexplosion|Kontinuierlicher Boost|Späte Auffüllung|
-|**EC-Erhöhung**|Hoch (+0,5-0,6)|Niedrig (+0,1-0,2)|Mittel (+0,2-0,3)|
+|**EC-Erhöhung**|Hoch (+0,4 bei 1,0 ml/L)|Niedrig (+0,1-0,2)|Mittel (+0,2-0,3)|
 |**Kosten/Zyklus**|~4€|~15€|~10€|
 |**Ertragssteigerung**|15-25%|10-15%|5-10%|
 |**Kombinierbar?**|Mit Big Bud: NEIN (abwechselnd!)|Mit PK 13-14: NEIN|Mit PK 13-14: JA (zeitlich getrennt)|
@@ -789,12 +766,12 @@ Manche Grower nutzen 2 PK-Boosts pro Zyklus:
 ## Zusammenfassung - Key Takeaways
 
 ✓ **PK 13-14 ist MINERALISCH** - gehört in den 60L Tank!  
-✓ **Dosierung: 90 ml auf 60L** (1,5 ml/L) Standarddosis  
+✓ **Dosierung: höchstens 60 ml auf 60L** (1,0 ml/L)  
 ✓ **NUR in Woche 3 der Blüte** - maximal 7 Tage!  
 ✓ **Basis-Dünger reduzieren** auf 70% (Micro/Bloom)  
 ✓ **KEIN Grow** in PK-Woche - nur Micro/Bloom  
 ✓ **Big Bud pausieren** während PK-Woche (beide sind PK-Booster)  
-✓ **EC-Kontrolle essentiell** - Ziel: 2,0-2,2, max. 2,5  
+✓ **EC-Kontrolle essentiell** - höchstens 2,0-2,2  
 ✓ **Osmosewasser empfohlen** für präzise EC-Kontrolle  
 ✓ **Täglich Ablaufwasser-EC messen** während PK-Woche  
 ✓ **Nach 1 Woche sofort absetzen** - zurück zu Standard-Mix  

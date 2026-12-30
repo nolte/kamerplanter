@@ -1,6 +1,6 @@
 import re
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, ClassVar
 
 from arango.database import StandardDatabase
 
@@ -43,15 +43,22 @@ def readable_plan_or_null(*, doc_var: str, bind_name: str = "tenant_key", tenant
     return f"({doc_var} != null AND {predicate} ? {doc_var} : null)"
 
 
+class _PhaseEntryRepository(BaseArangoRepository[NutrientPlanPhaseEntry]):
+    """Phase entries are always written as the whole model, so ``None`` means "cleared".
+
+    Without it a shipped plan that lost its EC target kept the stored one on every existing installation (#3450).
+    """
+
+    _update_is_full_replace: ClassVar[bool] = True
+
+
 class ArangoNutrientPlanRepository(BaseArangoRepository[NutrientPlan], INutrientPlanRepository):
     is_tenant_scoped = True
     _model_cls = NutrientPlan
 
     def __init__(self, db: StandardDatabase) -> None:
         super().__init__(db, col.NUTRIENT_PLANS)
-        self._phase_entries = BaseArangoRepository[NutrientPlanPhaseEntry](
-            db, col.NUTRIENT_PLAN_PHASE_ENTRIES, NutrientPlanPhaseEntry
-        )
+        self._phase_entries = _PhaseEntryRepository(db, col.NUTRIENT_PLAN_PHASE_ENTRIES, NutrientPlanPhaseEntry)
 
     # ── Plan CRUD ────────────────────────────────────────────────────
 

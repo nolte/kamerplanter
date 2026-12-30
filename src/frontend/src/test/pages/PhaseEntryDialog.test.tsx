@@ -197,6 +197,43 @@ describe('PhaseEntryDialog — site recommendation & errors', () => {
   });
 });
 
+describe('PhaseEntryDialog — the water the plan is written for (#3450)', () => {
+  const waterField = () =>
+    within(screen.getByTestId('form-field-reference_base_ec')).getByRole('spinbutton');
+
+  it('keeps the stored value when the entry is saved unchanged', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <PhaseEntryDialog
+        open
+        onClose={vi.fn()}
+        planKey="plan-1"
+        entry={entry({ reference_base_ec: 0.4 })}
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(waterField()).toHaveValue(0.4);
+
+    await user.click(screen.getByTestId('form-submit-button'));
+    await waitFor(() => expect(updatePhaseEntry).toHaveBeenCalledTimes(1));
+    expect(updatePhaseEntry.mock.calls[0][2].reference_base_ec).toBe(0.4);
+  });
+
+  it('sends what the user enters for a new entry, 0 by default', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <PhaseEntryDialog open onClose={vi.fn()} planKey="plan-1" onSaved={vi.fn()} />,
+    );
+    expect(waterField()).toHaveValue(0);
+
+    await user.clear(waterField());
+    await user.type(waterField(), '0.5');
+    await user.click(screen.getByTestId('form-submit-button'));
+    await waitFor(() => expect(createPhaseEntry).toHaveBeenCalledTimes(1));
+    expect(createPhaseEntry.mock.calls[0][1].reference_base_ec).toBe(0.5);
+  });
+});
+
 describe('PhaseEntryDialog — what the weeks count (#3427)', () => {
   it('counts a new entry from planting and lets the user choose the calendar year', async () => {
     const user = userEvent.setup();
