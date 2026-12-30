@@ -446,6 +446,7 @@
     "INVALID_RUN_STATE": "Der Durchlauf ist dafür nicht im passenden Zustand.",
     "INVALID_TOKEN": "Der Link ist ungültig oder abgelaufen.",
     "KARENZ_VIOLATION": "Die Wartezeit nach einer Pflanzenschutz-Behandlung läuft noch – ernten ist noch nicht erlaubt.",
+    "LINEAGE_CYCLE": "Eine Pflanze kann nicht von sich selbst oder von einem ihrer Nachkommen abstammen. Prüfe Quell- und Ergebnis-Pflanzen.",
     "PHASE_TRANSITION_INVALID": "Dieser Phasenwechsel ist nicht möglich.",
     "PRESIGN_UPLOAD_UNSUPPORTED": "Der Speicher unterstützt diesen Upload-Weg nicht.",
     "REGISTRATION_NOT_ALLOWED": "Eine Registrierung ist hier gerade nicht möglich.",

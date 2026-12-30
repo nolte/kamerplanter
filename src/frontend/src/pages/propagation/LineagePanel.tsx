@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCatalogue } from '@/hooks/useCatalogue';
 import CatalogueLoadError from '@/components/common/CatalogueLoadError';
 import type { ReactElement } from 'react';
@@ -46,11 +46,16 @@ const alertSeverity: Record<GraftCompatibilityLevel, 'success' | 'warning' | 'er
   incompatible: 'error',
 };
 
+interface LineagePanelProps {
+  /** Changes whenever a propagation was recorded: a lineage already on screen is read again. */
+  refreshKey?: number;
+}
+
 /**
  * REQ-017 lineage explorer: trace a plant's ancestor chains / descendants and
  * run the taxonomy-based graft-compatibility check between two plants.
  */
-export default function LineagePanel(): ReactElement {
+export default function LineagePanel({ refreshKey = 0 }: LineagePanelProps): ReactElement {
   const { t, i18n } = useTranslation();
   const { handleError } = useApiError();
   const notification = useNotification();
@@ -89,15 +94,17 @@ export default function LineagePanel(): ReactElement {
   const [graft, setGraft] = useState<GraftCompatibilityResponse | null>(null);
   const [graftLoading, setGraftLoading] = useState(false);
 
-  const handleTrace = useCallback(async () => {
-    const key = plantKey.trim();
-    if (!key) return;
+  // The plant whose lineage is on screen; the picker may already name another one.
+  const tracedKeyRef = useRef('');
+
+  const trace = useCallback(async (key: string) => {
     setLineageLoading(true);
     try {
       const [lin, desc] = await Promise.all([
         api.getLineage(key),
         api.getDescendants(key),
       ]);
+      tracedKeyRef.current = key;
       setLineage(lin);
       setDescendants(desc);
     } catch (error) {
@@ -105,7 +112,16 @@ export default function LineagePanel(): ReactElement {
     } finally {
       setLineageLoading(false);
     }
-  }, [plantKey, handleError]);
+  }, [handleError]);
+
+  const handleTrace = () => {
+    const key = plantKey.trim();
+    if (key) void trace(key);
+  };
+
+  useEffect(() => {
+    if (tracedKeyRef.current) void trace(tracedKeyRef.current);
+  }, [refreshKey, trace]);
 
   const handleGraftCheck = useCallback(async () => {
     const scion = scionKey.trim();
