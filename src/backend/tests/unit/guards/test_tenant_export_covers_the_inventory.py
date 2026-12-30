@@ -140,6 +140,7 @@ class TestTheArchiveIsTheInventory:
             "inventree_connections",
             "security_audit_log",
             "calendar_feeds",
+            "dashboards",
             "memberships",
             "tenant_export_requests",
         ):

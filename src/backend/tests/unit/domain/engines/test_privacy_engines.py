@@ -60,6 +60,7 @@ from app.domain.models.task import Task, TaskComment
 from app.domain.models.tenant import Tenant
 from app.domain.models.tenant_export import TenantExportRequest, TenantImportRequest
 from app.domain.models.user import User
+from app.domain.models.user_dashboard import UserDashboard
 from app.domain.models.user_preference import UserPreference
 from app.domain.models.watering_event import WateringEvent
 from app.domain.models.watering_log import WateringLog
@@ -112,6 +113,8 @@ COLLECTION_MODELS: dict[str, type[BaseModel]] = {
     # #1719 — erased as the subject's data, so disclosed as well.
     "api_keys": ApiKey,
     "user_preferences": UserPreference,
+    # REQ-045 v2.0 (F-22) — the subject's dashboards in every tenant.
+    "dashboards": UserDashboard,
     "onboarding_states": OnboardingState,
     "pest_detections": PestDetection,
     # #2135 (MT-039) — the subject's personal garden, disclosed whole (``personal_tenant_scope``).

@@ -104,6 +104,8 @@ STARTER_KITS = "starter_kits"
 ONBOARDING_STATES = "onboarding_states"
 USER_PREFERENCES = "user_preferences"
 USER_FAVORITES = "user_favorites"
+# REQ-045 v2.0 — personal dashboards, one document per dashboard, bound to a user in a tenant
+DASHBOARDS = "dashboards"
 
 # REQ-012 Import
 IMPORT_JOBS = "import_jobs"
@@ -358,6 +360,7 @@ DOCUMENT_COLLECTIONS = [
     STARTER_KITS,
     ONBOARDING_STATES,
     USER_PREFERENCES,
+    DASHBOARDS,
     IMPORT_JOBS,
     CALENDAR_FEEDS,
     API_KEYS,
@@ -2661,6 +2664,9 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
     # concurrent cold reads (v0031 repairs legacy volumes).
     ensure_user_singleton_index(db.collection(USER_PREFERENCES))
     ensure_user_singleton_index(db.collection(ONBOARDING_STATES))
+
+    # REQ-045 v2.0 — every read of the dashboards is one user's in one tenant
+    db.collection(DASHBOARDS).add_index({"type": "persistent", "fields": ["tenant_key", "user_key"]})
 
     # REQ-020 Onboarding indexes
     starter_kits_col = db.collection(STARTER_KITS)

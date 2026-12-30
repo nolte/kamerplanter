@@ -383,7 +383,14 @@ TENANT_SCOPED = [source for source in DISCLOSED if source.tenant_scoped]
 #: #1719 — deleted by the erasure as the subject's data and, until then, absent
 #: from the Art. 15 bundle. Spelled out so the end-to-end test does not follow
 #: the manifest: dropping one from the manifest must fail, not shrink the check.
-ERASED_AND_NOW_DISCLOSED = ("user_favorites", "api_keys", "user_preferences", "onboarding_states", "pest_detections")
+ERASED_AND_NOW_DISCLOSED = (
+    "user_favorites",
+    "api_keys",
+    "user_preferences",
+    "dashboards",
+    "onboarding_states",
+    "pest_detections",
+)
 
 
 @pytest.mark.parametrize("source", TENANT_SCOPED, ids=[source.collection for source in TENANT_SCOPED])

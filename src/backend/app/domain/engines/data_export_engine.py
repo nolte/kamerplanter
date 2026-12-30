@@ -1150,6 +1150,14 @@ class DataExportEngine:
                 "updated_at",
             ],
         ),
+        # REQ-045 §4.1 (F-22) — the subject's dashboards in every tenant.
+        DataSourceDefinition(
+            collection="dashboards",
+            tenant_scoped=True,
+            filter_field="user_key",
+            label="Your dashboards",
+            fields=["name", "order", "is_default", "views", "created_at", "updated_at"],
+        ),
         DataSourceDefinition(
             collection="onboarding_states",
             filter_field="user_key",
