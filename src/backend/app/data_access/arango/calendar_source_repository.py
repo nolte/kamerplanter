@@ -208,6 +208,7 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
             {SPECIES_PHASES_PROJECTION},
             phase_histories: histories,
             cultivar_phase_overrides: cultivar.phase_watering_overrides,
+            watering_guide_days: (cultivar.watering_guide_override || species.watering_guide).interval_days,
             plan_name: plan.name,
             plan_cycle_restart: plan.cycle_restart_from_sequence,
             plan_entries: plan_entries

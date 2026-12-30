@@ -57,6 +57,7 @@ from app.common.exceptions import KamerplanterError, NotFoundError
 from app.domain.models.care_reminder import CareConfirmation, CareProfile
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.plant_instance import PlantInstance
+from app.domain.services.care_reminder_service import WateringIntervalInForce
 from app.domain.services.plant_instance_service import PlantInstanceService
 
 _USER = "user_1"
@@ -193,6 +194,7 @@ def _doubled_services() -> tuple[Any, Any]:
     care.get_or_create_profile.return_value = profile
     care.update_profile.return_value = profile
     care.reset_profile.return_value = profile
+    care.watering_interval_in_force.return_value = WateringIntervalInForce(7, "template", 7)
     confirmation = CareConfirmation(
         _key="cc1",
         plant_key=OWN_PLANT,

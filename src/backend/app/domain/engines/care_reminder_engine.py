@@ -157,6 +157,9 @@ def watering_interval_days(profile: CareProfile, base: int, *, is_winter: bool, 
     return max(1, int(base * profile.winter_watering_multiplier)) if is_winter else base
 
 
+#: The bound of ``CareProfile.winter_watering_multiplier``.
+_MAX_WINTER_MULTIPLIER = 5.0
+
 # ── Care style presets ─────────────────────────────────────────────────
 
 CARE_STYLE_PRESETS: dict[CareStyleType, dict] = {
@@ -952,11 +955,12 @@ class CareReminderEngine:
                 preset["water_quality_hint"] = watering_guide.water_quality_hint
             # Compute winter multiplier from seasonal adjustments
             winter_adj = self._find_winter_adjustment(watering_guide)
-            if winter_adj is not None and watering_guide.interval_days > 0:
-                preset["winter_watering_multiplier"] = round(
-                    winter_adj.interval_days / watering_guide.interval_days,
-                    2,
-                )
+            if winter_adj is not None:
+                factor = round(winter_adj.interval_days / watering_guide.interval_days, 2)
+                # Below 1 the guide does not mean "more often in winter": Lithops states 1 day with 0 ml for "do not
+                # water" (#3465). No interval can say that, so the factor of the family stays.
+                if factor >= 1:
+                    preset["winter_watering_multiplier"] = min(factor, _MAX_WINTER_MULTIPLIER)
 
         return CareProfile(
             care_style=care_style,

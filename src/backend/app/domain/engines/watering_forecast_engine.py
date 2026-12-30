@@ -20,10 +20,17 @@ class PhaseInterval(BaseModel):
     interval_days: int | None = Field(default=None, ge=1, le=90)
     #: The value of the cultivar or species for this phase.
     species_days: int | None = None
+    #: The general value of their watering guide.
+    guide_days: int | None = None
 
     @property
     def watering(self) -> PhaseWatering:
-        return PhaseWatering(self.phase_name, species_days=self.species_days, phase_days=self.interval_days)
+        return PhaseWatering(
+            self.phase_name,
+            species_days=self.species_days,
+            phase_days=self.interval_days,
+            guide_days=self.guide_days,
+        )
 
 
 def phase_on(day: date, phase_intervals: list[PhaseInterval] | None) -> PhaseWatering:

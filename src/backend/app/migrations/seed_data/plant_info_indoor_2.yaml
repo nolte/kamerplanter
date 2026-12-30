@@ -4086,7 +4086,7 @@ growth_phases:
         humidity_night_percent: 70
         vpd_target_kpa: 0.6
         co2_ppm: 400
-        irrigation_frequency_days: 3.0
+        irrigation_frequency_days: 5
         irrigation_volume_ml_per_plant: 275
       nutrient_profile:
         npk_ratio: [2, 3, 2]

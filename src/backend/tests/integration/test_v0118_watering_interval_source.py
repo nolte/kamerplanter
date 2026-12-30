@@ -30,7 +30,9 @@ CASES: dict[str, tuple[str, int, bool, dict[str, Any], str | None]] = {
     "another_field_edited": ("cactus", 21, False, {"notes": "window"}, "template"),
     "set_by_the_user": ("cactus", 9, False, {}, "user"),
     "nobody_can_tell": ("cactus", 7, True, {}, None),
-    "refused_guide": ("lithops", 21, True, {}, None),
+    "do_not_water_in_winter": ("lithops", 21, True, {}, "species"),
+    "former_fallback_then_edited": ("cactus", 7, False, {"notes": "window"}, None),
+    "template_from_before_the_guide": ("with_guide", 21, False, {}, None),
     "recorded": ("cactus", 21, False, {"watering_interval_source": "user"}, "user"),
 }
 
@@ -38,7 +40,7 @@ CASES: dict[str, tuple[str, int, bool, dict[str, Any], str | None]] = {
 SPECIES: dict[str, dict[str, Any]] = {
     "cactus": {},
     "with_guide": {"watering_guide": {"interval_days": 17}},
-    # As seeded for Lithops: the winter factor would be 0.05, which a profile refuses.
+    # As seeded for Lithops: 1 day in winter stands for "do not water".
     "lithops": {
         "watering_guide": {"interval_days": 21, "seasonal_adjustments": [{"months": [12, 1, 2], "interval_days": 1}]}
     },
@@ -89,9 +91,9 @@ def test_up_records_the_source_and_changes_nothing_else(db) -> None:  # type: ig
 
     stored = {key: doc.get("watering_interval_source") for key, doc in _documents(db).items()}
     assert stored == {**{plant: case[4] for plant, case in CASES.items()}, "orphan": None}
-    assert (report.scanned, report.changed) == (7, 4)
+    assert (report.scanned, report.changed) == (9, 5)
     assert report.details == {
-        "by_answer": {"plant_missing": 1, "species": 1, "template": 2, "unknown": 1, "unreadable": 1, "user": 1},
+        "by_answer": {"plant_missing": 1, "species": 2, "template": 2, "unknown": 3, "user": 1},
         "skipped_changed_since_scan": 0,
     }
     assert _documents(db, "_rev", "watering_interval_source") == before
@@ -100,13 +102,13 @@ def test_up_records_the_source_and_changes_nothing_else(db) -> None:  # type: ig
 def test_the_dry_run_and_a_second_run_write_nothing(db) -> None:  # type: ignore[no-untyped-def]
     before = _documents(db)
     report = migration.up(db, dry_run=True)
-    assert (report.changed, report.details["will_write"]) == (0, 4)
+    assert (report.changed, report.details["will_write"]) == (0, 5)
     assert _documents(db) == before
 
     migration.up(db)
     after = _documents(db)
     again = migration.up(db)
-    assert (again.scanned, again.changed) == (3, 0)
+    assert (again.scanned, again.changed) == (4, 0)
     assert _documents(db) == after
 
 
@@ -115,6 +117,6 @@ def test_down_restores_the_documents(db) -> None:  # type: ignore[no-untyped-def
     before = _documents(db, "_rev")
     migration.up(db)
 
-    assert migration.down(db, dry_run=True).details == {"will_remove": 4}
-    assert migration.down(db).changed == 4
+    assert migration.down(db, dry_run=True).details == {"will_remove": 5}
+    assert migration.down(db).changed == 5
     assert _documents(db, "_rev") == before

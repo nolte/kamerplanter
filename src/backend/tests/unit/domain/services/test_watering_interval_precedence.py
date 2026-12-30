@@ -23,7 +23,7 @@ from app.domain.models.phase_sequence import PhaseDefinition, PhaseSequence, Pha
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.species import Cultivar, Species, WateringGuide
 from app.domain.models.task import Task
-from app.domain.services.care_reminder_service import CareReminderService
+from app.domain.services.care_reminder_service import CareReminderService, WateringIntervalInForce
 from app.migrations.yaml_loader import load_yaml
 
 TENANT = "tenant-a"
@@ -104,12 +104,15 @@ class Bench:
         care_repo.create_confirmation_logged.side_effect = self._confirm
 
         plant_repo = MagicMock()
-        plant_repo.get_by_key.side_effect = lambda _key: self.plant
-        plant_repo.get_all.side_effect = lambda *_a, **_k: ([self.plant], 1)
+        self.plants = [self.plant]
+        plant_repo.get_by_key.side_effect = lambda key: next(p for p in self.plants if p.key == key)
+        plant_repo.get_all.side_effect = lambda *_a, **_k: (self.plants, len(self.plants))
 
         species_repo = MagicMock()
         species_repo.get_by_key.return_value = self.species
         species_repo.get_cultivar_by_key.return_value = cultivar
+        self.species_repo = species_repo
+        self.watered_by_plan: set[str] = set()
 
         lifecycle_repo = MagicMock()
         lifecycle_repo.get_phase_by_key.return_value = None
@@ -151,6 +154,7 @@ class Bench:
             phase_seq_repo=phase_seq_repo,
             species_repo=species_repo,
             family_name_resolver=lambda key: key,
+            plants_watered_by_a_plan=lambda _tenant: self.watered_by_plan,
         )
         if self.stored is None:
             self.service.get_or_create_profile("p1", may_create=True, tenant_key=TENANT)
@@ -184,6 +188,11 @@ class Bench:
     def interval(self) -> int | None:
         assert self.stored is not None
         return self.service._watering_interval_now(self.stored)
+
+    @property
+    def in_force(self) -> WateringIntervalInForce:
+        assert self.stored is not None
+        return self.service.watering_interval_in_force(self.stored)
 
     def set_by_user(self, **fields: Any) -> None:
         self.service.update_profile("p1", fields, tenant_key=TENANT)
@@ -375,3 +384,164 @@ def test_nothing_is_learned_around_an_interval_the_user_set() -> None:
     _water_now(plant)
     assert plant.interval == 12
     assert plant.stored is not None and plant.stored.watering_interval_learned is None
+
+
+# ── the review of #3465 ──────────────────────────────────────────────────────
+
+#: Phases of the shared sequences that state 5, 2 and 3 days.
+_SHORT_PHASES = ("active_growth", "flowering", "vegetative")
+
+
+@pytest.mark.parametrize("phase", _SHORT_PHASES)
+@pytest.mark.parametrize(("family", "days"), [("Crassulaceae", 14), ("Cactaceae", 21)])
+def test_a_succulent_without_a_value_of_its_own_gets_the_longer_interval(family: str, days: int, phase: str) -> None:
+    """Operator decision 2026-12-30: its template is not shortened by a phase many species share."""
+    bench = Bench("Unknown species", family, phase)
+    assert bench.interval == days
+    assert bench.in_force.source == "template"
+
+
+def test_other_styles_keep_the_phase_before_the_template() -> None:
+    bench = Bench("Unknown species", "Araceae", "active_growth")
+    assert (bench.interval, bench.in_force.source) == (5, "phase")
+
+
+@pytest.mark.parametrize(
+    ("bench", "source"),
+    [
+        (lambda: tomato("flowering"), "phase"),
+        (zamioculcas, "species"),
+        (lambda: Bench("Unknown species", "Cactaceae", "flowering"), "template"),
+        (lambda: zamioculcas("winter_rest"), "rest"),
+    ],
+    ids=["phase", "species", "template", "rest"],
+)
+def test_the_interval_shown_is_the_one_the_task_uses(bench: Callable[[], Bench], source: str) -> None:
+    plant = bench()
+    assert plant.in_force.source == source
+    assert plant.in_force.days == plant.in_force.days_now == plant.interval
+
+
+def test_the_user_can_choose_the_interval_that_is_stored_already() -> None:
+    """Stored 3, in force 2 from the phase: saving 3 was "no change" and had no effect."""
+    plant = tomato("flowering")
+    assert plant.stored is not None and (plant.stored.watering_interval_days, plant.interval) == (3, 2)
+    plant.watered(1)
+    assert plant.next_task().due_date.date() == TODAY + timedelta(days=1)
+
+    plant.set_by_user(watering_interval_days=3, use_own_watering_interval=True)
+
+    assert (plant.interval, plant.in_force.source, plant.stored.auto_generated) == (3, "user", False)
+    assert plant.tasks[-1].due_date.date() == TODAY + timedelta(days=2)
+
+
+def test_the_user_can_choose_the_interval_that_is_shown() -> None:
+    plant = tomato("flowering")
+    plant.set_by_user(watering_interval_days=2, use_own_watering_interval=True)
+    assert (plant.interval, plant.in_force.source) == (2, "user")
+
+
+def test_a_client_that_sends_the_whole_profile_back_claims_no_interval() -> None:
+    plant = tomato("flowering")
+    assert plant.stored is not None
+    whole = plant.stored.model_dump(include={"care_style", "watering_interval_days", "watering_method", "notes"})
+    plant.set_by_user(**whole)
+    assert (plant.interval, plant.in_force.source, plant.stored.auto_generated) == (2, "phase", True)
+
+
+def test_the_user_can_give_the_own_interval_back() -> None:
+    plant = tomato("flowering")
+    plant.set_by_user(watering_interval_days=9)
+    plant.set_by_user(notes="kept", use_own_watering_interval=False)
+    assert plant.stored is not None
+    assert (plant.interval, plant.in_force.source, plant.stored.notes) == (2, "phase", "kept")
+
+
+def test_giving_back_what_was_never_the_users_changes_nothing() -> None:
+    """The dialog sends ``False`` on every save without an own interval, also for a value of unknown origin."""
+    plant = tomato("flowering")
+    assert plant.stored is not None
+    plant.stored = plant.stored.model_copy(update={"watering_interval_days": 9, "watering_interval_source": None})
+    before = plant.stored
+    plant.set_by_user(use_own_watering_interval=False)
+    assert plant.stored == before
+
+
+@pytest.mark.parametrize("whole", [False, True], ids=["dialog", "whole profile"])
+def test_a_template_interval_follows_the_changed_care_style(whole: bool) -> None:
+    plant = tomato("flowering")
+    assert plant.stored is not None
+    sent = {"watering_interval_days": plant.stored.watering_interval_days} if whole else {}
+    plant.set_by_user(care_style="succulent", **sent)
+    assert (plant.interval, plant.in_force.source) == (14, "template")
+
+
+def test_an_own_interval_outlives_a_changed_care_style() -> None:
+    plant = tomato("flowering")
+    plant.set_by_user(care_style="succulent", watering_interval_days=4)
+    assert (plant.interval, plant.in_force.source) == (4, "user")
+    plant.set_by_user(care_style="cactus")
+    assert (plant.interval, plant.in_force.source) == (4, "user")
+
+
+def test_a_guide_the_catalogue_gains_later_reaches_a_plant_with_a_stored_profile() -> None:
+    """Hosta and its like were stored with the 14 days of the succulent template before they had a guide."""
+    bench = Bench("Unknown species", "Asparagaceae", "vegetative")
+    assert bench.interval == 14
+    bench.species.watering_guide = WateringGuide(interval_days=7)
+    assert (bench.interval, bench.in_force.source) == (7, "species")
+
+
+def test_a_broken_plant_does_not_take_the_dashboard_down() -> None:
+    bench = tomato("flowering")
+    broken = bench.plant.model_copy(update={"key": "p0", "plant_name": "Broken"})
+    bench.plants[:] = [broken, bench.plant]
+    generate = bench.service._get_or_create_profile
+
+    def fail_for_one(plant_key: str, *, may_create: bool) -> CareProfile:
+        if plant_key == "p0":
+            CareProfile(winter_watering_multiplier=0.05)
+        return generate(plant_key, may_create=may_create)
+
+    bench.service._get_or_create_profile = fail_for_one  # type: ignore[method-assign]
+    bench.watered(3)
+
+    rows = [{"plant_key": key, "plant_name": key} for key in ("p0", "p1")]
+    for entries in (
+        bench.service.get_care_dashboard_for_tenant(tenant_key=TENANT),  # the page and the MCP care list
+        bench.service.get_care_dashboard(rows, tenant_key=TENANT),  # the printed checklist
+    ):
+        assert {e.plant_key for e in entries} == {"p1"}
+
+
+def test_a_failing_database_is_not_an_empty_dashboard() -> None:
+    bench = tomato("flowering")
+
+    def fail(*_args: object, **_kwargs: object) -> CareProfile:
+        raise ConnectionError("database gone")
+
+    bench.service._get_or_create_profile = fail  # type: ignore[method-assign]
+    with pytest.raises(ConnectionError):
+        bench.service.get_care_dashboard_for_tenant(tenant_key=TENANT)
+
+
+def test_a_plant_the_plan_waters_has_no_care_watering() -> None:
+    bench = tomato("flowering")
+    bench.watered(3)
+    assert bench.dashboard_date() is not None
+    bench.watered_by_plan.add("p1")
+    assert bench.dashboard_date() is None
+
+    bench.service.confirm_reminder("p1", ReminderType.WATERING, tenant_key=TENANT, user_key="u")
+    assert bench.tasks == []
+    bench.set_by_user(watering_interval_days=9)
+    assert bench.tasks == []
+
+
+def test_the_cultivar_is_read_once() -> None:
+    bench = zamioculcas(cultivar=Cultivar(key="cv", name="Raven", species_key="sp"))
+    bench.service._cultivar_cache.clear()
+    bench.species_repo.get_cultivar_by_key.reset_mock()
+    bench.service.get_care_dashboard_for_tenant(tenant_key=TENANT)
+    bench.service.get_care_dashboard_for_tenant(tenant_key=TENANT)
+    assert bench.species_repo.get_cultivar_by_key.call_count == 1

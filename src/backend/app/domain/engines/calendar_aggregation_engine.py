@@ -529,8 +529,9 @@ class CalendarAggregationEngine:
         phases is read as staying in its current one. A day outside every phase has the general value of the species.
         """
         phases = doc.get("growth_phases") or []
+        # Under a phase sequence ``phases`` are the shared ones; an empty ``species_phases`` says the species has none.
         own_phases = [
-            (gp.get("name") or "", gp.get("watering_interval_days")) for gp in doc.get("species_phases") or phases
+            (gp.get("name") or "", gp.get("watering_interval_days")) for gp in doc.get("species_phases", phases)
         ]
         dated = [
             (span.name, span.watering_interval_days, span.is_species_phase, span.start.date(), end)
@@ -556,6 +557,7 @@ class CalendarAggregationEngine:
                 is_species_phase=is_species_phase,
                 own_phases=own_phases,
                 cultivar_overrides=doc.get("cultivar_phase_overrides"),
+                guide_days=doc.get("watering_guide_days"),
             )
             intervals.append(
                 PhaseInterval(
@@ -564,6 +566,7 @@ class CalendarAggregationEngine:
                     end_date=end,
                     interval_days=said.phase_days,
                     species_days=said.species_days,
+                    guide_days=said.guide_days,
                 )
             )
         return intervals

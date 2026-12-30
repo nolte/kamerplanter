@@ -340,3 +340,14 @@ def test_a_phase_that_outlasts_its_duration_keeps_its_interval_in_the_preview() 
     days, stated = _previewed(row)
     assert days[:3] == [5, 10, 15]
     assert stated == {5}
+
+
+def test_the_preview_uses_the_watering_guide_before_the_shared_phase() -> None:
+    """#3465 — a species without growth phases of its own states its interval in the guide alone."""
+    assert _previewed(_forecast_row(today_utc(), growth_phases=[], watering_guide_days=9))[1] == {9}
+
+
+def test_the_preview_of_a_cactus_without_a_value_keeps_its_template() -> None:
+    row = _forecast_row(today_utc(), growth_phases=[])
+    row["care_profile"] |= {"care_style": "cactus", "watering_interval_days": 21}
+    assert _previewed(row) == ([21, 42], {21})

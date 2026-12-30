@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from typing import Literal, NamedTuple
 
+from app.common.enums import CareStyleType
 from app.domain.engines.phase_role_map import ec_phase, is_rest_phase
 from app.domain.models.care_reminder import CareProfile
 
@@ -26,6 +28,21 @@ DEFAULT_PHASE_INTERVALS: Mapping[str, int] = {
 #: The coarse kind of the phases that show a plant's ordinary rhythm.
 _ORDINARY = "vegetative"
 
+#: Styles whose template is not shortened by a shared phase (operator decision 2026-12-30): without a value of its own
+#: such a plant gets the longer of the two.
+_DRY_STYLES = frozenset({CareStyleType.SUCCULENT, CareStyleType.CACTUS})
+
+#: Which source decided. ``unknown``: a stored value from before the origin was recorded that waters less often.
+type IntervalSource = Literal["rest", "user", "learned", "species", "phase", "template", "unknown"]
+
+
+class WateringInterval(NamedTuple):
+    """An interval in days and where it comes from."""
+
+    days: int
+    source: IntervalSource
+
+
 #: ``(phase name, watering interval)`` of a growth phase of the species' own lifecycle.
 type OwnPhase = tuple[str, int | None]
 
@@ -39,6 +56,8 @@ class PhaseWatering:
     species_days: int | None = None
     #: The value of the phase itself, shared by every species that runs through it.
     phase_days: int | None = None
+    #: The general value of the cultivar's or species' watering guide, whatever the phase.
+    guide_days: int | None = None
 
 
 NO_PHASE = PhaseWatering()
@@ -51,6 +70,7 @@ def phase_watering(
     is_species_phase: bool = False,
     own_phases: Iterable[OwnPhase] = (),
     cultivar_overrides: Mapping[str, int] | None = None,
+    guide_days: int | None = None,
 ) -> PhaseWatering:
     """Sort the values known for a phase into those of the species and the shared one.
 
@@ -63,7 +83,7 @@ def phase_watering(
     species_days = (cultivar_overrides or {}).get(name)
     if not is_rest_phase(name):
         species_days = species_days or (phase_days if is_species_phase else None) or _own_days(name, own_phases)
-    return PhaseWatering(phase_name=phase_name, species_days=species_days, phase_days=phase_days)
+    return PhaseWatering(phase_name, species_days=species_days, phase_days=phase_days, guide_days=guide_days)
 
 
 def _own_days(phase_name: str, own_phases: Iterable[OwnPhase]) -> int | None:
@@ -86,25 +106,41 @@ def rest_interval(phase: PhaseWatering) -> int | None:
     return (phase.species_days or phase.phase_days) if is_rest_phase(phase.phase_name or "") else None
 
 
+def _unlearned(profile: CareProfile, phase: PhaseWatering) -> WateringInterval:
+    stored, stored_source = profile.watering_interval_days, profile.watering_interval_source
+    if (rest := rest_interval(phase)) is not None:
+        return WateringInterval(rest, "rest")
+    if stored_source == "user":
+        return WateringInterval(stored, "user")
+    species = phase.species_days or phase.guide_days or (stored if stored_source == "species" else None)
+    if species:
+        generated = WateringInterval(species, "species")
+    elif phase.phase_days and not (profile.care_style in _DRY_STYLES and stored > phase.phase_days):
+        generated = WateringInterval(phase.phase_days, "phase")
+    else:
+        generated = WateringInterval(stored, "template")
+    # Nobody can say any more whether a person chose the stored value: take the one that waters less often.
+    if stored_source is None and stored > generated.days:
+        return WateringInterval(stored, "unknown")
+    return generated
+
+
 def unlearned_interval(profile: CareProfile, phase: PhaseWatering = NO_PHASE) -> int:
     """The interval without the learned one: the base adaptive learning starts from."""
-    stored, source = profile.watering_interval_days, profile.watering_interval_source
-    if (rest := rest_interval(phase)) is not None:
-        return rest
-    if source == "user":
-        return stored
-    generated = phase.species_days or (stored if source == "species" else None) or phase.phase_days or stored
-    # Nobody can say any more whether a person chose the stored value: take the one that waters less often.
-    return max(generated, stored) if source is None else generated
+    return _unlearned(profile, phase).days
+
+
+def decide_watering_interval(profile: CareProfile, phase: PhaseWatering = NO_PHASE) -> WateringInterval:
+    """The interval before season and winter care, from the first source that has a value, and that source."""
+    base = _unlearned(profile, phase)
+    learned, learned_base = profile.watering_interval_learned, profile.watering_interval_learned_base
+    if not learned or base.source in ("user", "rest"):
+        return base
+    # Learned before the base was recorded, possibly from reminders that came too early (#3465): only if not shorter.
+    counts = learned > base.days if learned_base is None else learned_base == base.days
+    return WateringInterval(learned, "learned") if counts else base
 
 
 def resolve_watering_interval(profile: CareProfile, phase: PhaseWatering = NO_PHASE) -> int:
-    """The interval in days before season and winter care, from the first source that has a value."""
-    base = unlearned_interval(profile, phase)
-    learned = profile.watering_interval_learned
-    if not learned or profile.watering_interval_source == "user" or rest_interval(phase) is not None:
-        return base
-    if profile.watering_interval_learned_base is None:
-        # Learned before the base was recorded, possibly from reminders that came too early (#3465).
-        return max(learned, base)
-    return learned if profile.watering_interval_learned_base == base else base
+    """The days of :func:`decide_watering_interval`."""
+    return decide_watering_interval(profile, phase).days

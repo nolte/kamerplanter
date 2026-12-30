@@ -20,6 +20,7 @@ from app.common.openapi_responses import (
     VALIDATION_RESPONSE,
 )
 from app.common.plant_ownership import require_owned_plant
+from app.domain.models.care_reminder import CareProfile
 from app.domain.models.tenant_context import TenantContext
 from app.domain.models.user import User
 from app.domain.services.care_reminder_service import CareReminderService
@@ -52,8 +53,15 @@ router = APIRouter(
 )
 
 
-def _profile_to_response(p) -> CareProfileResponse:
-    return to_response(p, CareProfileResponse)
+def _profile_to_response(profile: CareProfile, service: CareReminderService) -> CareProfileResponse:
+    in_force = service.watering_interval_in_force(profile)
+    return to_response(
+        profile,
+        CareProfileResponse,
+        effective_watering_interval_days=in_force.days,
+        effective_watering_interval_source=in_force.source,
+        watering_interval_days_now=in_force.days_now,
+    )
 
 
 def _confirmation_to_response(c) -> CareConfirmationResponse:
@@ -98,7 +106,7 @@ def get_or_create_profile(
     # frontend a permanently spinning skeleton. The gate belonged on the write, and
     # the write is now simply not performed.
     profile = service.get_or_create_profile(plant_key, may_create=False, tenant_key=ctx.tenant_key)
-    return _profile_to_response(profile)
+    return _profile_to_response(profile, service)
 
 
 @router.patch(
@@ -124,7 +132,8 @@ def update_profile(
 
     Editing a watering, fertilising, pest-check, humidity or repotting interval also
     reschedules the plant's matching **pending** care task and resets the matching
-    adaptive-learned interval (#622).
+    adaptive-learned interval (#622). `use_own_watering_interval` says explicitly whether
+    the watering interval is the user's own (#3465).
     """
     # `exclude_unset`, not `exclude_none` (#1506). Every field of `CareProfileUpdate`
     # defaults to `None` for "not supplied", so `exclude_none` collapsed the two cases
@@ -137,7 +146,7 @@ def update_profile(
     # unwritable reaches the service.
     updates = body.model_dump(exclude_unset=True)
     updated = service.update_profile(plant_key, updates, tenant_key=ctx.tenant_key, user_key=user.key or "")
-    return _profile_to_response(updated)
+    return _profile_to_response(updated, service)
 
 
 @router.post(
@@ -220,4 +229,4 @@ def reset_profile(
     plant's species and family itself.
     """
     profile = service.reset_profile(plant_key, tenant_key=ctx.tenant_key)
-    return _profile_to_response(profile)
+    return _profile_to_response(profile, service)

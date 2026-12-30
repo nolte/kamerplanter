@@ -2603,6 +2603,38 @@ new_species:
 # ==============================================================================
 
 species_enrichment:
+  "Hemerocallis spp.":
+    # Steckbrief §4 care_profiles (#3465): interval, method, hint, winter factor; the longer value of a range.
+    watering_guide:
+      interval_days: 5
+      volume_ml_min: 500
+      volume_ml_max: 1500
+      watering_method: drench_and_drain
+      water_quality_hint: "Normales Leitungswasser; einmal eingewachsen sehr trockenheitstolerant; keine Staunässe"
+      practical_tip: null
+      seasonal_adjustments:
+        - label: "Winter (Nov-Feb)"
+          months: [11, 12, 1, 2]
+          interval_days: 30
+          volume_ml_min: 0
+          volume_ml_max: 0
+
+  "Hosta spp.":
+    # Steckbrief §4 care_profiles (#3465): interval, method, hint, winter factor; the longer value of a range.
+    watering_guide:
+      interval_days: 7
+      volume_ml_min: 500
+      volume_ml_max: 2000
+      watering_method: drench_and_drain
+      water_quality_hint: "Normales Leitungswasser; feuchter Boden gewünscht; kein Staunässe; gleichmäßige Feuchtigkeit"
+      practical_tip: null
+      seasonal_adjustments:
+        - label: "Winter (Nov-Feb)"
+          months: [11, 12, 1, 2]
+          interval_days: 35
+          volume_ml_min: 0
+          volume_ml_max: 0
+
   "Lactuca sativa":
     propagation_configs:
       - method: seed

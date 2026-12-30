@@ -1,10 +1,11 @@
 from datetime import datetime
 from types import UnionType
-from typing import Union, get_args, get_origin
+from typing import Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel, Field, model_validator
 
 from app.common.enums import CareStyleType, ConfirmAction, ReminderType, WateringMethod
+from app.domain.engines.watering_interval_resolver import IntervalSource
 from app.domain.models.care_reminder import CareProfile
 
 
@@ -40,6 +41,19 @@ class CareProfileResponse(BaseModel):
     auto_create_pest_check_task: bool
     watering_interval_learned: int | None = None
     fertilizing_interval_learned: int | None = None
+    watering_interval_source: Literal["user", "species", "template"] | None = Field(
+        default=None, description="Origin of the stored `watering_interval_days`; `null` when it is not known."
+    )
+    effective_watering_interval_days: int = Field(
+        description="Interval the watering reminders use now, before season and winter care. The first source with a "
+        "value decides, so it can differ from the stored `watering_interval_days`."
+    )
+    effective_watering_interval_source: IntervalSource = Field(description="Source of the effective interval.")
+    watering_interval_days_now: int | None = Field(
+        default=None,
+        description="Days until the next reminder: the effective interval with season and winter care. `null` when "
+        "winter care stops the watering.",
+    )
     notes: str | None = None
     auto_generated: bool
     plant_key: str
@@ -67,6 +81,18 @@ class CareProfileUpdate(BaseModel):
     auto_create_repotting_task: bool | None = None
     auto_create_pest_check_task: bool | None = None
     notes: str | None = None
+    use_own_watering_interval: bool | None = Field(
+        default=None,
+        description="`true` makes `watering_interval_days` (sent or stored) the user's own interval, also when it "
+        "equals the stored one. `false` gives an own interval back for the generated one. Omitted, only a changed "
+        "`watering_interval_days` becomes the user's own.",
+    )
+
+    @model_validator(mode="after")
+    def _no_interval_for_the_generated_one(self) -> CareProfileUpdate:
+        if self.use_own_watering_interval is False and self.watering_interval_days is not None:
+            raise ValueError("use_own_watering_interval=false takes no watering_interval_days; omit one of the two.")
+        return self
 
     @model_validator(mode="after")
     def _reject_null_where_null_is_not_a_value(self) -> CareProfileUpdate:

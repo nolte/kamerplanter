@@ -29,3 +29,13 @@ def test_a_different_interval_is_the_users_only_on_an_edited_profile(auto_genera
     generated = CareReminderEngine().auto_generate_profile(botanical_family="Cactaceae")
     stored = generated.model_copy(update={"auto_generated": auto_generated, "watering_interval_days": 9})
     assert migration.source_of(stored, generated, from_guide=False) == source
+
+
+@pytest.mark.parametrize("days", [7, 21])
+def test_a_former_default_on_an_edited_profile_is_not_the_users(days: int) -> None:
+    """A cactus got 7 days while its family was not mapped, and 21 before its species had a guide of 17."""
+    generated = CareReminderEngine().auto_generate_profile(
+        botanical_family="Cactaceae", watering_guide=WateringGuide(interval_days=17)
+    )
+    stored = generated.model_copy(update={"auto_generated": False, "watering_interval_days": days})
+    assert migration.source_of(stored, generated, from_guide=True, former_defaults={7, 21}) is None

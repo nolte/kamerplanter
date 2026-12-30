@@ -10,10 +10,12 @@ profile, and before #1507 an edit did not even clear it.
 
 * equal - generated: ``species`` when a watering guide of the species or cultivar gives it, else ``template``. That
   holds for an edited profile too; its interval is not what was edited.
-* different, and the profile is marked as edited (``auto_generated`` false) - ``user``.
-* different, but marked as generated - an edit from before #1507, or a default that changed since. Nobody can tell, so
-  the field stays empty and is counted (``unknown``). The code then takes the interval that waters less often.
-* no plant, a document that does not hydrate, or a guide no profile can be generated from - empty and counted.
+* different, no former default, and the profile is marked as edited (``auto_generated`` false) - ``user``.
+* different, but marked as generated, or equal to a default an older version generated for the plant (the 7 days of the
+  former fallback, the template of its care style, the template of its family before the species had a guide). Nobody
+  can tell, so the field stays empty and is counted (``unknown``). The code then takes the interval that waters less
+  often.
+* no plant, or a document that does not hydrate - empty and counted.
 
 **What is not touched.** The interval itself, the learned interval, every other field. A learned interval without a
 recorded base counts only while it is not shorter than the interval it replaces, so none has to be deleted.
@@ -28,6 +30,7 @@ by later edits are derived again on the next ``up``.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Collection
 from typing import Any, ClassVar, cast
 
 import structlog
@@ -35,7 +38,7 @@ from arango.cursor import Cursor
 from arango.database import StandardDatabase
 from pydantic import ValidationError
 
-from app.domain.engines.care_reminder_engine import CareReminderEngine
+from app.domain.engines.care_reminder_engine import CARE_STYLE_PRESETS, CareReminderEngine
 from app.domain.models.care_reminder import CareProfile
 from app.domain.services.care_reminder_service import resolve_care_inputs
 from app.migrations.framework.base import Migration
@@ -65,6 +68,8 @@ class WateringIntervalSourceMigration(Migration):
     )
     FIELDS: ClassVar[tuple[str, ...]] = ("watering_interval_source", "watering_interval_learned_base")
     BATCH_SIZE = 500
+    #: What every plant got whose family was not resolved (#1489) or not mapped (#1505).
+    FORMER_FALLBACK_DAYS = 7
 
     SCAN = "FOR p IN @@profiles FILTER p.watering_interval_source == null SORT p._key RETURN p._key"
 
@@ -87,11 +92,15 @@ class WateringIntervalSourceMigration(Migration):
     COUNT = "FOR p IN @@profiles FILTER HAS(p, @source) OR HAS(p, @base) RETURN 1"
 
     @staticmethod
-    def source_of(stored: CareProfile, generated: CareProfile, *, from_guide: bool) -> str | None:
+    def source_of(
+        stored: CareProfile, generated: CareProfile, *, from_guide: bool, former_defaults: Collection[int] = ()
+    ) -> str | None:
         """Where the stored interval comes from, ``None`` when it cannot be told."""
         if stored.watering_interval_days == generated.watering_interval_days:
             return "species" if from_guide else "template"
-        return None if stored.auto_generated else "user"
+        if stored.auto_generated or stored.watering_interval_days in former_defaults:
+            return None
+        return "user"
 
     def _derive(self, db: StandardDatabase, keys: list[str]) -> tuple[list[dict[str, Any]], Counter[str]]:
         """The rows to write for one batch, and how many got which answer."""
@@ -121,7 +130,6 @@ class WateringIntervalSourceMigration(Migration):
             )
             try:
                 stored = CareProfile(**document)
-                # The seeded guide of Lithops gives a winter factor below 1, which the profile refuses.
                 generated = engine.auto_generate_profile(
                     botanical_family=inputs.family_name,
                     plant_key=stored.plant_key,
@@ -130,7 +138,17 @@ class WateringIntervalSourceMigration(Migration):
             except ValidationError:
                 counts["unreadable"] += 1
                 continue
-            source = self.source_of(stored, generated, from_guide=inputs.watering_guide is not None)
+            former_defaults = {
+                self.FORMER_FALLBACK_DAYS,
+                CARE_STYLE_PRESETS[stored.care_style]["watering_interval_days"],
+                CARE_STYLE_PRESETS[generated.care_style]["watering_interval_days"],
+            }
+            source = self.source_of(
+                stored,
+                generated,
+                from_guide=inputs.watering_guide is not None,
+                former_defaults=former_defaults,
+            )
             counts[source or "unknown"] += 1
             if source is not None:
                 rows.append({"key": document["_key"], "days": stored.watering_interval_days, "source": source})

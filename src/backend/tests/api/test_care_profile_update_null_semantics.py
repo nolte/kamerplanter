@@ -43,6 +43,7 @@ from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
 from app.common.plant_ownership import require_owned_plant
 from app.domain.models.care_reminder import CareProfile
+from app.domain.services.care_reminder_service import WateringIntervalInForce
 
 _PLANT = "plant-1"
 _PATH = f"/api/v1/care-reminders/plants/{_PLANT}/profile"
@@ -52,6 +53,7 @@ _PATH = f"/api/v1/care-reminders/plants/{_PLANT}/profile"
 def care_service() -> MagicMock:
     service = MagicMock()
     service.update_profile.return_value = CareProfile(_key="cp1", plant_key=_PLANT)
+    service.watering_interval_in_force.return_value = WateringIntervalInForce(17, "species", 25)
     return service
 
 
@@ -183,3 +185,38 @@ def test_the_clearable_fields_are_the_exposed_nullable_ones_and_nothing_else():
     assert "watering_interval_learned" in nullable_on_the_model
     assert "watering_interval_learned" not in CareProfileUpdate.model_fields
     assert "watering_interval_learned" not in CLEARABLE_PROFILE_FIELDS
+
+
+# ── the watering interval in force (#3465) ───────────────────────────────────
+
+
+def test_the_answer_states_the_interval_in_force_beside_the_stored_one(client: TestClient):
+    body = client.patch(_PATH, json={"notes": "x"}).json()
+
+    assert body["watering_interval_days"] == 7
+    assert (body["effective_watering_interval_days"], body["effective_watering_interval_source"]) == (17, "species")
+    assert body["watering_interval_days_now"] == 25
+
+
+def test_the_claim_for_an_own_interval_reaches_the_service(client: TestClient, care_service: MagicMock):
+    body = {"watering_interval_days": 7, "use_own_watering_interval": True}
+    assert client.patch(_PATH, json=body).status_code == 200
+    assert _updates(care_service) == body
+
+
+def test_an_answer_sent_back_whole_claims_no_own_interval(client: TestClient, care_service: MagicMock):
+    whole = client.patch(_PATH, json={"notes": "x"}).json()
+    care_service.update_profile.reset_mock()
+
+    assert client.patch(_PATH, json=whole).status_code == 200
+    assert "use_own_watering_interval" not in _updates(care_service)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"watering_interval_days": 7, "use_own_watering_interval": False}, {"use_own_watering_interval": None}],
+    ids=["an interval for the generated one", "null"],
+)
+def test_a_contradicting_claim_is_refused(client: TestClient, care_service: MagicMock, body: dict[str, Any]):
+    assert client.patch(_PATH, json=body).status_code == 422
+    care_service.update_profile.assert_not_called()
