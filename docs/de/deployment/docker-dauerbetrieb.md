@@ -264,13 +264,13 @@ Standardmäßig ist Kamerplanter nur über den Server selbst erreichbar: `docker
 
 Bis Version 0.6.1 öffnete `KAMERPLANTER_BIND_ADDRESS` auch den Backend-Port 8000. Mit der aktuellen Compose-Datei nicht mehr: Ein Gerät, das bisher `http://<IP-Adresse>:8000` benutzt, bekommt nach dem Update „Verbindung abgelehnt". Ersetze dort `8000` durch `8080`, der Rest der Adresse bleibt gleich.
 
-So prüfst du, ob der Port bei dir geschlossen ist. Vor `8000/tcp` muss `127.0.0.1:8000` stehen, nicht `0.0.0.0:8000`:
+So prüfst du, ob der Port bei dir geschlossen ist. Vor `8000/tcp` muss `127.0.0.1:8000` stehen:
 
 ```bash
 docker compose -f docker-compose.release.yml ps backend
 ```
 
-Steht dort `0.0.0.0`, benutzt du noch die alte Compose-Datei. Lade sie wie unter [Updates durchführen](#updates-durchfuhren) neu herunter.
+Steht dort eine andere Adresse, hast du den Port selbst geöffnet oder benutzt noch die alte Compose-Datei. Lade die Datei wie unter [Updates durchführen](#updates-durchfuhren) neu herunter.
 
 !!! danger "Port 8000 nur öffnen, wenn du die Folgen kennst"
     `KAMERPLANTER_BACKEND_BIND_ADDRESS=0.0.0.0` öffnet Port 8000 wieder. Auf diesem Weg kann ein Gerät dem Backend eine beliebige Absenderadresse vorgeben. Drei Schutzfunktionen halten es dann nicht mehr auf:

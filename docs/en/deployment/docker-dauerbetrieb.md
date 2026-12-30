@@ -264,13 +264,13 @@ By default, Kamerplanter is only accessible from the server itself: `docker-comp
 
 Up to version 0.6.1, `KAMERPLANTER_BIND_ADDRESS` also opened the backend port 8000. With the current Compose file it no longer does: a device that has been using `http://<IP-address>:8000` gets "connection refused" after the update. Replace `8000` with `8080` there; the rest of the address stays the same.
 
-To check whether the port is closed on your server, look for `127.0.0.1:8000` in front of `8000/tcp`, not `0.0.0.0:8000`:
+To check whether the port is closed on your server, look for `127.0.0.1:8000` in front of `8000/tcp`:
 
 ```bash
 docker compose -f docker-compose.release.yml ps backend
 ```
 
-If it says `0.0.0.0`, you are still using the old Compose file. Download it again as described under [Performing updates](#performing-updates).
+If you see any other address, you either opened the port yourself or are still using the old Compose file. Download the file again as described under [Performing updates](#performing-updates).
 
 !!! danger "Open port 8000 only if you know the consequences"
     `KAMERPLANTER_BACKEND_BIND_ADDRESS=0.0.0.0` opens port 8000 again. On this path a device can tell the backend any sender address it likes. Three protections then no longer stop it:
