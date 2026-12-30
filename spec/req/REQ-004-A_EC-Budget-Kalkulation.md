@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Bezug: REQ-004 (Dünge-Logik), REQ-002 (Standort/WaterSource), REQ-014 (Tankmanagement)
 Technologie: Python, Pydantic, ArangoDB
 Status: Entwurf
-Version: 1.1 (Agrarbiologie-Review eingearbeitet)
+Version: 1.2 (#3433: Spülaufgabe gilt auch für Pflanzen mit Phasensequenz, §4.5); 1.1 (Agrarbiologie-Review eingearbeitet)
 ```
 
 <!-- Quelle: Agrarbiologie-Review spec/analysis/agrobiology-review-REQ-004-A.md -->
@@ -335,7 +335,7 @@ runoff_ratio = runoff_ec / input_ec
 | 1.3–1.5 | Flush empfohlen | System erstellt Flush-Aufgabe (REQ-006) |
 | > 1.5 | Flush dringend | Warnung: _"Kritische Salzakkumulation"_ |
 
-**Trend-Analyse:** Wenn 3 aufeinanderfolgende `FeedingEvent.runoff_ec / measured_ec_before`-Werte > 1.3: Celery-Task erstellt automatisch eine Flush-Aufgabe (via REQ-006 Aufgabenplanung).
+**Trend-Analyse:** Wenn 3 aufeinanderfolgende `FeedingEvent.runoff_ec / measured_ec_before`-Werte > 1.3: Celery-Task erstellt automatisch eine Flush-Aufgabe (via REQ-006 Aufgabenplanung). Geprüft werden Pflanzen, deren aktuelle Phase `vegetative` oder `flowering` heißt; der Name kommt aus der Phasensequenz der Art oder, ohne Sequenz, aus ihren Wachstumsphasen (#3433).
 
 **Substrat-CEC-Einfluss (Kationenaustauschkapazität):**
 - **Coco (moderate CEC):** Puffert Ca²⁺ und Mg²⁺. Frisches Coco bindet im ersten Durchlauf verstärkt Ca²⁺ ("Ca-Hunger") — bei `Substrate.reuse_count = 0` empfiehlt das System eine um 20% erhöhte CalMag-Dosierung.

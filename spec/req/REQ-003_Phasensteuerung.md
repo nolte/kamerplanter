@@ -7,13 +7,14 @@ Kategorie: Wachstumslogik
 Fokus: Beides
 Technologie: Python, ArangoDB
 Status: Entwurf
-Version: 2.34 (#3420: Rückgängigmachen des letzten Durchlaufwechsels ist kein Rückwärtswechsel, §3 1a); 2.33 (#3402: Erntebeginn der Speisezwiebel in `vegetative`); 2.32 (#3402: Erntebeginn innerhalb der Phase, `harvest_from_day`); 2.31 (#3402: Artabweichungen an der Sequenz-Bindung, D1-Erntefenster berichtigt); 2.30 (#3417: `vpd_target_kpa` darf leer sein); 2.29 (#3404: automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt, §3 1a); 2.28 (#3404: Run-Membership-Guard mit Ausnahme für vorzeitiges Schossen, §3 1a); 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 2.35 (#3433: erwarteter Erntebeginn einer Pflanze hat einen Ort, §3 Artabweichungen); 2.34 (#3420: Rückgängigmachen des letzten Durchlaufwechsels ist kein Rückwärtswechsel, §3 1a); 2.33 (#3402: Erntebeginn der Speisezwiebel in `vegetative`); 2.32 (#3402: Erntebeginn innerhalb der Phase, `harvest_from_day`); 2.31 (#3402: Artabweichungen an der Sequenz-Bindung, D1-Erntefenster berichtigt); 2.30 (#3417: `vpd_target_kpa` darf leer sein); 2.29 (#3404: automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt, §3 1a); 2.28 (#3404: Run-Membership-Guard mit Ausnahme für vorzeitiges Schossen, §3 1a); 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.35 | 2026-12-30 | **#3433:** Der erwartete Erntebeginn einer Pflanze hat genau einen Ort im Backend und folgt der wirksamen Phasensequenz der Art; Pflanzenseite, Kalender-Phasenbalken, Gießvorschau, Sortenseite und Phasenvorlagen eines Workflows lesen dieselben Phasen (neuer Absatz „Erwarteter Erntebeginn“ nach den Artabweichungen). Neue Felder `expected_harvest_date` und `is_harvest_open` in `GET …/phases/current`. |
 | 2.34 | 2026-12-29 | **#3420 (Betreiberentscheidung 2026-12-29):** Der letzte Phasenwechsel eines Durchlaufs lässt sich 24 Stunden lang durch die Leitung rückgängig machen (REQ-013 §4.3b). Das Verbot des Rückwärtswechsels bleibt unverändert (§3 1a). Verlaufseinträge erhalten dafür `run_transition`, `undone_at` und `undone_by_user_key`. |
 | 2.33 | 2026-12-29 | **#3402 (Betreiberentscheidung 2026-12-29, dritte):** Die Speisezwiebel wird ohne Phasenwechsel erntereif: `vegetative` erlaubt ihr die Ernte ab Tag 78 der Phase (Tag 120 nach Aussaat) und dauert 96 Tage; `dormancy` ist für sie keine Erntephase mehr. Klargestellt: Eine abgelaufene Dauer wechselt keine Phase. Additiv, keine Migration. |
 | 2.32 | 2026-12-29 | **#3402 (Betreiberentscheidung 2026-12-29, zweite):** Dritter optionaler Wert der Artabweichung: `harvest_from_day` — die Ernte öffnet erst nach N Tagen in der Phase. Damit ist der in v2.31 offene Erntebeginn von Möhre, Roter Bete, Stangen- und Knollensellerie, Kohlrabi und Kopfkohl entschieden; sie bleiben an `biennial_first_year_harvest`, `dormancy` erlaubt bei ihnen keine Ernte. Additiv, keine Migration. |
@@ -1558,6 +1559,28 @@ implementiert, wird aber nicht gestartet. Daraus folgt:
 - Radieschen, Rucola, Spinat, Knollenfenchel werden erst erntereif, wenn der Nutzer die Pflanze in `ripening` setzt.
 - Bei den sieben Zweijährigen öffnet die Ernte innerhalb der laufenden Phase ohne weiteres Zutun. Der Erntehinweis endet
   aber erst mit dem Phasenwechsel oder dem Entfernen der Pflanze.
+
+**Erwarteter Erntebeginn einer Pflanze (#3433):**
+
+Der Tag, an dem die Ernte voraussichtlich öffnet, wird an genau einem Ort berechnet
+(`app/domain/engines/expected_harvest.py`) und vom Backend geliefert: `expected_harvest_date` und `is_harvest_open` in
+`GET /api/v1/plant-instances/{key}/phases/current`. Die Oberfläche rechnet keinen eigenen Termin.
+
+- **Regel:** Beginn der laufenden Phase + wirksame Dauern der Phasen bis zur nächsten Phase mit Ernteerlaubnis +
+  `harvest_from_day` dieser Phase. Phasen außerhalb des linearen Pfads (E6) zählen nicht mit. Eine Pflanze ohne Phase
+  beginnt am Pflanztag mit der ersten.
+- Der Termin ist ein **Plantermin**: Er nimmt an, dass jede weitere Phase an ihrem Tag gewechselt wird, und stimmt mit dem
+  geplanten Balken im Kalender überein. Überzieht eine Phase, bleibt er stehen. Liegt er in der Vergangenheit und ist
+  `is_harvest_open` falsch, ist der Phasenwechsel fällig.
+- `is_harvest_open` ist wahr, sobald die Pflanze in einer Phase steht, deren Ernte geöffnet hat.
+- **Kein Termin** (`null`): als mehrjährig geführte Pflanze (jede Saison eine Ernte, nicht ein Datum), Pflanze außerhalb
+  des linearen Pfads, entfernte Pflanze, Art ohne Ernte (`allows_harvest: false`) oder für den Mandanten nicht lesbare
+  Art, keine Erntephase mehr voraus.
+- **Art ohne Phasensequenz:** Pflanztag + Summe aller Wachstumsphasen, sofern eine davon Ernte erlaubt (wie bisher).
+
+Dieselbe Reihenfolge — erst die Phasensequenz mit den Artabweichungen, sonst die Wachstumsphasen — gilt für jeden Leser
+der Phasen einer Art: Phasenbalken und Gießvorschau im Kalender (REQ-015), Phasentabelle der Sorte, Phasenvorlagen eines
+Workflows, Phasenname im Tankplan und die Auswahl für die Spülaufgabe (REQ-004-A §4.5).
 
 <!-- Spec-Audit 2026-07-02 D4: Maturity-gated Phasenverzweigung (Juvenil-Skip) -->
 **Reifegrad-abhängige Phasenverzweigung (Juvenil-Skip):**
