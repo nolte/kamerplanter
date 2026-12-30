@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 
 {% block content %}
+{% macro weeks_of(phase) -%}
+{% if phase.time_base == 'calendar_year' and phase.week_start <= 52 < phase.week_end %}{{ labels.calendar_weeks }} {{ phase.week_start }}–{{ phase.week_end - 52 }} ({{ labels.across_new_year }})
+{%- elif phase.time_base == 'calendar_year' %}{{ labels.calendar_weeks }} {{ phase.week_start }}–{{ phase.week_end }}
+{%- else %}{{ labels.weeks }} {{ phase.week_start }}–{{ phase.week_end }} {{ labels.weeks_from_planting }}{% endif %}
+{%- endmacro %}
 <div class="page-header">
     <h1>{{ plan_name }}</h1>
     {% if description %}
@@ -42,7 +47,7 @@
         {% for phase in phases %}
         <tr>
             <td><strong>{{ phase.phase_name }}</strong></td>
-            <td>{{ phase.week_start }}–{{ phase.week_end }}</td>
+            <td>{{ weeks_of(phase) }}</td>
             <td>{% if phase.target_ec_ms %}{{ phase.target_ec_ms }} mS/cm{% else %}–{% endif %}</td>
             <td>{{ phase.npk_ratio.0 }}-{{ phase.npk_ratio.1 }}-{{ phase.npk_ratio.2 }}</td>
             <td>{{ phase.calcium_ppm|default('–', true) }}</td>
@@ -56,7 +61,7 @@
 {% for phase in phases %}
 {% if phase.channels %}
 <div class="section-spacer">
-    <h3>{{ phase.phase_name }} ({{ labels.weeks }} {{ phase.week_start }}–{{ phase.week_end }})</h3>
+    <h3>{{ phase.phase_name }} ({{ weeks_of(phase) }})</h3>
 
     {% for channel in phase.channels %}
     <table>

@@ -9,7 +9,8 @@ interface PlanWeekNoticeProps {
 
 /**
  * Says when the shown dosages are not the planned ones for today: the phase has outlasted the nutrient
- * plan, or the plan has no entry for the current phase (REQ-004 v3.10, #3399). Renders nothing otherwise.
+ * plan, or the plan has no entry for the current phase (REQ-004 v3.10, #3399). An entry over the
+ * calendar year is the planned one whatever the phase; the notice then says that the date decides (#3427). Renders nothing otherwise.
  */
 export default function PlanWeekNotice({ planWeek }: PlanWeekNoticeProps) {
   const { t } = useTranslation();
@@ -26,7 +27,12 @@ export default function PlanWeekNotice({ planWeek }: PlanWeekNoticeProps) {
   if (planWeek.matched_by === 'week') {
     return (
       <Alert severity="info" sx={{ mt: 2 }} data-testid="plan-week-other-phase">
-        {t('pages.nutrientPlans.phaseNotInPlan', { phase, week: planWeek.plan_week })}
+        {t(
+          planWeek.time_base === 'calendar_year'
+            ? 'pages.nutrientPlans.followsCalendarYear'
+            : 'pages.nutrientPlans.phaseNotInPlan',
+          { phase, week: planWeek.plan_week },
+        )}
       </Alert>
     );
   }

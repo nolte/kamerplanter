@@ -302,6 +302,9 @@ class FakeRunRepo:
         self.runs: dict[str, PlantingRun] = {}
         self.entries: dict[str, PlantingRunEntry] = {}
         self.plant_links: list[tuple[str, str]] = []
+        #: Where ``start_with_plants`` stores its plants and what it tells of their slots.
+        self.plant_sink = FakePlants()
+        self.slot_sink = lambda slot_key, occupied: None
         self.deleted: list[str] = []
         #: ``{cultivar key: owning tenant}`` (``""`` = global). ``None`` leaves the owned-reference check unmodelled,
         #: as every caller had it before #3274; a catalogue makes :meth:`verify_entry_references` apply the real rule.
@@ -377,8 +380,16 @@ class FakeRunRepo:
         self.runs.pop(key, None)
         return True
 
-    def get_existing_ids_at_location(self, location_key):
+    def get_taken_instance_ids(self, prefixes, *, tenant_key):
         return set()
+
+    def start_with_plants(self, key, run, fields, *, revision, plants, opened=None):
+        self.write_fields(key, run, fields)
+        stored = [self.plant_sink.create(draft.plant) for draft in plants]
+        self.plant_links += [(key, plant.key) for plant in stored]
+        for slot_key in dict.fromkeys(plant.slot_key for plant in stored if plant.slot_key):
+            self.slot_sink(slot_key, True)
+        return [plant.key for plant in stored]
 
     def link_run_to_plant(self, run_key, plant_key) -> None:
         self.plant_links.append((run_key, plant_key))
@@ -400,7 +411,7 @@ class FakePlants:
     def get_by_key(self, key):
         return next((p for p in self.created if p.key == key), None)
 
-    def update(self, key, plant):
+    def write_fields(self, key, plant, fields):
         return plant
 
 
@@ -421,7 +432,7 @@ def build_world() -> SimpleNamespace:
         care_repo, sites, FakeMemberships(), FakeFertilizers(), FakeAttachmentRepo(), FakeAttachmentService()
     )
     reservations = PlantingReservationService(reservation_repo, runs, sites, plan, care)
-    plants = FakePlants()
+    plants = runs.plant_sink
     species = {
         "sp_tomato": SimpleNamespace(scientific_name="Solanum lycopersicum", green_manure_suitable=False),
         "sp_phacelia": SimpleNamespace(scientific_name="Phacelia tanacetifolia", green_manure_suitable=True),
@@ -445,6 +456,7 @@ def build_world() -> SimpleNamespace:
     # told, and refuse a whole-slot write: it would revert a PATCH /slots that landed after the service's read
     updates: list = []
     sites.set_slot_occupied = lambda key, occupied: updates.append((key, occupied))
+    runs.slot_sink = sites.set_slot_occupied
 
     def _whole_slot_write(key, slot, **_options):
         raise AssertionError(f"whole-slot write of {key!r}: an occupation writes only the flag (#2727)")

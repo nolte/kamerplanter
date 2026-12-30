@@ -84,13 +84,13 @@ _SITES: dict[str, tuple[str, str]] = {
         _EVER_OR_NOW,
         "a slot any plant ever stood in keeps its history, and one a plant stands in now is not deleted",
     ),
-    "app/data_access/arango/planting_run_repository.py:ArangoPlantingRunRepository.get_existing_ids_at_location": (
-        _EVER_OR_NOW,
-        "instance ids ever used or in use at the location must not be reissued",
-    ),
     # -- writers --------------------------------------------------------------------------------------------------
     f"{_PI}:ArangoPlantInstanceRepository.create": (_WRITER, "create_edge to the new plant's slot"),
-    f"{_PI}:ArangoPlantInstanceRepository.update": (_WRITER, "create_edge_if_absent to the plant's new slot"),
+    f"{_PI}:ArangoPlantInstanceRepository.write_fields": (_WRITER, "create_edge_if_absent to the plant's new slot"),
+    "app/data_access/arango/planting_run_repository.py:ArangoPlantingRunRepository.start_with_plants": (
+        _WRITER,
+        "inserts the edges of the plants a run starts with",
+    ),
     f"{_PR}:ArangoPlantingReservationRepository._insert_plants": (_WRITER, "inserts the edge of a new plant"),
     "app/migrations/versions/v0112_placed_in_backfill.py:PlacedInBackfillMigration": (
         _WRITER,

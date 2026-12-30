@@ -1,6 +1,9 @@
 # yaml-language-server: $schema=./schemas/fertilizers.schema.yaml
 # Zusätzliche Dünger-Marken: Canna, BioBizz, Hesi, GHE/Terra Aquatica.
 #
+# NICHT GELADEN. Die acht Produkte, die die beiden Hydro-Pläne dosieren (Canna Coco A/B, CalMag Agent, PK 13/14,
+# Rhizotonic, TriPart Micro/Grow/Bloom), stehen seit #3427 in nutrient_plans_hydro.yaml.
+#
 # Quellen:
 #   Canna: https://www.canna.com/en/product-overview
 #   BioBizz: https://www.biobizz.com/products/
@@ -45,90 +48,6 @@ fertilizers:
       Einkomponenten-Basisdünger für die Blütephase in Erde.
       NPK 2-3-5, erhöhter PK-Anteil für Blütenbildung. 2–5 ml/L.
       Enthält ausreichend Ca/Mg für Leitungswasser.
-
-  - product_name: "Canna Coco A"
-    brand: "Canna"
-    fertilizer_type: base
-    is_organic: false
-    tank_safe: true
-    recommended_application: fertigation
-    npk_ratio: [5.0, 0.0, 1.0]  # Corrected per Canna official datasheet
-    ec_contribution_per_ml: 0.15
-    mixing_priority: 10
-    ph_effect: neutral
-    bioavailability: immediate
-    notes: >-
-      CalMag-reiche Komponente des Canna Coco 2-Part-Systems.
-      IMMER zuerst hinzufügen, vor Part B (CalMag vor Sulfaten).
-      Speziell für Coco-Substrat formuliert — kompensiert
-      Ca/Mg-Bindung durch Kokos-Kationenaustausch. 1–4 ml/L.
-
-  - product_name: "Canna Coco B"
-    brand: "Canna"
-    fertilizer_type: base
-    is_organic: false
-    tank_safe: true
-    recommended_application: fertigation
-    npk_ratio: [1.0, 4.0, 2.0]
-    ec_contribution_per_ml: 0.15
-    mixing_priority: 20
-    ph_effect: neutral
-    bioavailability: immediate
-    notes: >-
-      PK-reiche Komponente des Canna Coco 2-Part-Systems.
-      Nach Part A hinzufügen. 1–4 ml/L, immer gleiches Verhältnis
-      wie Part A (1:1). Enthält Schwefel und Phosphor.
-
-  # ── Supplements & Boosters ──────────────────────────────────────────────────
-  - product_name: "Canna CalMag Agent"
-    brand: "Canna"
-    fertilizer_type: supplement
-    is_organic: false
-    tank_safe: true
-    recommended_application: fertigation
-    npk_ratio: [3.0, 0.0, 0.0]
-    ec_contribution_per_ml: 0.08
-    mixing_priority: 8
-    ph_effect: neutral
-    bioavailability: immediate
-    notes: >-
-      Calcium-Magnesium-Supplement (Ca 3.3%, Mg 1.0%, N 3.0%).
-      Für weiches Wasser oder RO-Wasser. VOR Basisdüngern zugeben.
-      Dosierung: 1–2 ml/L. Stabilisiert pH-Pufferkapazität.
-
-  - product_name: "Canna PK 13/14"
-    brand: "Canna"
-    fertilizer_type: booster
-    is_organic: false
-    tank_safe: true
-    recommended_application: fertigation
-    npk_ratio: [0.0, 13.0, 14.0]
-    ec_contribution_per_ml: 0.30
-    mixing_priority: 30
-    ph_effect: neutral
-    bioavailability: immediate
-    notes: >-
-      Hochkonzentrierter PK-Booster für die Blütephase.
-      NUR in Woche 4–5 der Blüte verwenden (1–2 Wochen max).
-      0.5–1.5 ml/L. ACHTUNG: Sehr hoher EC-Beitrag!
-      Überdosierung führt zu Salzstress und Nährstoffblockade.
-
-  - product_name: "Canna Rhizotonic"
-    brand: "Canna"
-    fertilizer_type: supplement
-    is_organic: false
-    tank_safe: false
-    recommended_application: drench
-    npk_ratio: [0.6, 0.2, 0.6]
-    ec_contribution_per_ml: 0.02
-    mixing_priority: 40
-    ph_effect: neutral
-    bioavailability: immediate
-    notes: >-
-      Algenbasierter Wurzelstimulator (Oligosaccharide + Vitamine).
-      1–4 ml/L bei Stecklingen, Umtopfen und Stresssituationen.
-      Woche 1–3 des Zyklus. Kann als Blattspray (2.5 ml/L)
-      bei Stecklingen angewendet werden.
 
   # ══════════════════════════════════════════════════════════════════════════════
   # BIOBIZZ
@@ -298,58 +217,6 @@ fertilizers:
   # TERRA AQUATICA (ehem. GHE — General Hydroponics Europe)
   # ══════════════════════════════════════════════════════════════════════════════
 
-  # ── Base Nutrients (TriPart / Flora Series) ────────────────────────────────
-  - product_name: "TriPart Micro"
-    brand: "Terra Aquatica"
-    fertilizer_type: base
-    is_organic: false
-    tank_safe: true
-    recommended_application: fertigation
-    npk_ratio: [5.0, 0.0, 1.0]
-    ec_contribution_per_ml: 0.15
-    mixing_priority: 10
-    ph_effect: neutral
-    bioavailability: immediate
-    notes: >-
-      CalMag-Basiskomponente des TriPart 3-Part-Systems (ehem. FloraMicro).
-      Ca 5%, Mg 1.5%, Fe, Mn, B, Zn, Mo, Cu. IMMER zuerst hinzufügen
-      (vor Grow und Bloom). 0.5–4 ml/L je nach Phase.
-      Hardwater-Version für Leitungswasser >0.5 EC verfügbar.
-
-  - product_name: "TriPart Grow"
-    brand: "Terra Aquatica"
-    fertilizer_type: base
-    is_organic: false
-    tank_safe: true
-    recommended_application: fertigation
-    npk_ratio: [3.0, 1.0, 6.0]
-    ec_contribution_per_ml: 0.10
-    mixing_priority: 20
-    ph_effect: neutral
-    bioavailability: immediate
-    notes: >-
-      Wachstumskomponente des TriPart-Systems (ehem. FloraGro).
-      NPK 3-1-6 + Magnesium. Nach Micro, vor Bloom hinzufügen.
-      0.5–4 ml/L. Höhere Dosis in der vegetativen Phase,
-      reduziert in der Blüte (1 ml/L als Background-N).
-
-  - product_name: "TriPart Bloom"
-    brand: "Terra Aquatica"
-    fertilizer_type: base
-    is_organic: false
-    tank_safe: true
-    recommended_application: fertigation
-    npk_ratio: [0.0, 5.0, 4.0]
-    ec_contribution_per_ml: 0.10
-    mixing_priority: 30
-    ph_effect: neutral
-    bioavailability: immediate
-    notes: >-
-      Blütekomponente des TriPart-Systems (ehem. FloraBloom).
-      NPK 0-5-4 + Magnesium + Schwefel. Nach Micro und Grow
-      hinzufügen. 0.5–4 ml/L. Primäre PK-Quelle.
-      In der vegetativen Phase minimal dosieren (0.5 ml/L).
-
   # ── Supplements & Boosters ──────────────────────────────────────────────────
   - product_name: "TriPart CalMag"
     brand: "Terra Aquatica"
@@ -384,6 +251,8 @@ fertilizers:
       4–6 ml/L in den letzten 10 Tagen vor der Ernte.
       Ersetzt ALLE Basisdünger. Danach Flush mit reinem Wasser.
 
+  # Dosis und Dauer: https://www.terraaquatica.com/universal-organic-biostimulants/fulvic und T-25 (nutrient_plans_hydro.yaml).
+  # Den neuen Namen belegen nur Händler. EC 0.0: keine Angabe des Herstellers gefunden.
   - product_name: "Diamond Nectar"
     brand: "Terra Aquatica"
     fertilizer_type: supplement
@@ -396,8 +265,6 @@ fertilizers:
     ph_effect: neutral
     bioavailability: immediate
     notes: >-
-      Fulvinsäure-Konzentrat (ehem. GHE Diamond Nectar). Natürlicher
-      Chelator — verbessert Nährstoffverfügbarkeit und Transport.
-      1–3 ml/L gesamter Zyklus. Besonders effektiv in Hydro und Coco.
-      Cheliert Mikronährstoffe (Fe, Mn, Zn) für bessere Aufnahme.
-      Auch als Blattspray (1 ml/L) wirksam.
+      Fulvinsäure-Konzentrat, heute als „Fulvic“ verkauft. 2 ml/L in der
+      Nährlösung bis zur Vorblüte, in der Blüte nicht mehr.
+      Als Blattspray 3 ml/L.

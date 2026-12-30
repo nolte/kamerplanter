@@ -131,7 +131,7 @@ class _SiteRepo:
 def plant_repo() -> MagicMock:
     repo = MagicMock()
     repo.create.side_effect = lambda p: p.model_copy(update={"key": "plant_new"})
-    repo.update.side_effect = lambda key, p: p
+    repo.write_fields.side_effect = lambda key, p, _fields: p
     repo.get_or_raise.side_effect = lambda key: _STORED.model_copy(deep=True)
     return repo
 
@@ -207,7 +207,7 @@ def test_a_non_existent_substrate_is_refused_with_404(
 
     assert response.status_code == 404, response.text
     plant_repo.create.assert_not_called()
-    plant_repo.update.assert_not_called()
+    plant_repo.write_fields.assert_not_called()
 
 
 # ── AC-2: foreign and absent are indistinguishable ──────────────────────
@@ -288,7 +288,7 @@ def test_patching_an_unrelated_field_dials_no_reference(client: TestClient, plan
     response = client.patch(_ITEM, json={"plant_name": "Fensterbank-Tomate"})
 
     assert response.status_code == 200, response.text
-    plant_repo.update.assert_called_once()
+    plant_repo.write_fields.assert_called_once()
 
 
 # ── Pre-merge review, finding 1: "" is refused at the boundary ──────────
@@ -324,7 +324,7 @@ def test_an_empty_reference_key_is_refused_with_422(
     assert response.status_code == 422, response.text
     assert field in response.text
     plant_repo.create.assert_not_called()
-    plant_repo.update.assert_not_called()
+    plant_repo.write_fields.assert_not_called()
 
 
 def test_an_explicit_null_still_clears_an_optional_reference(client: TestClient, plant_repo: MagicMock) -> None:
@@ -338,7 +338,7 @@ def test_an_explicit_null_still_clears_an_optional_reference(client: TestClient,
 
     assert response.status_code == 200, response.text
     assert response.json()["substrate_key"] is None
-    plant_repo.update.assert_called_once()
+    plant_repo.write_fields.assert_called_once()
 
 
 # ── Pre-merge review, finding 2: the placement chain, over HTTP ─────────

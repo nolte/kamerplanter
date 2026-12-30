@@ -388,7 +388,8 @@ def test_detach_answers_one_404_for_every_plant_that_is_not_the_runs(plant_key, 
     assert resp.json()["details"][0]["entity"] == "plant_instance", resp.text
     assert resp.json()["message"] == f"PlantInstance with key '{plant_key}' not found."
     world.run_repo.detach_plant.assert_not_called()
-    world.plant_repo.update.assert_not_called()
+    world.plant_repo.write_phase.assert_not_called()
+    world.plant_repo.write_fields.assert_not_called()
 
 
 def test_detach_of_the_runs_own_plant_goes_through() -> None:
@@ -407,7 +408,8 @@ def test_create_plants_refuses_a_legacy_run_at_a_foreign_location() -> None:
     resp = world.client.post(f"{_BASE}/planting-runs/{KEY}/create-plants")
     assert resp.status_code == 404, resp.text
     assert resp.json()["details"][0]["entity"] == "location", resp.text
-    world.run_repo.get_existing_ids_at_location.assert_not_called()
+    world.run_repo.get_taken_instance_ids.assert_not_called()
+    world.run_repo.start_with_plants.assert_not_called()
     world.plant_repo.create.assert_not_called()
     assert sites.slot_updates == []
 
@@ -448,7 +450,7 @@ def test_reassigning_slots_resolves_the_new_location_under_the_tenant() -> None:
         world.service._reassign_plant_slots(KEY, "loc_b", tenant_key=OWN)
     assert exc.value.status_code == 404
     assert sites.slot_updates == []
-    world.plant_repo.update.assert_not_called()
+    world.plant_repo.write_fields.assert_not_called()
 
 
 # ── #2107 review S1: create_tank stamps and requires the tenant ─────────────

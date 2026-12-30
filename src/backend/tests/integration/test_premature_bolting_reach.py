@@ -515,7 +515,7 @@ def test_repeating_a_failed_run_transition_loses_nothing(
     ripening = _entry_key(db, "Lactuca sativa", "ripening")
 
     targets: dict[str, tuple[Any, str]] = {
-        "plant": (ArangoPlantInstanceRepository, "update"),
+        "plant": (ArangoPlantInstanceRepository, "write_phase"),
         "run": (ArangoPlantingRunRepository, "enter_phase"),
     }
     owner, method = targets[repository]

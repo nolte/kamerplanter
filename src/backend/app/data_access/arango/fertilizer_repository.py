@@ -311,6 +311,7 @@ class ArangoFertilizerRepository(BaseArangoRepository[Fertilizer], IFertilizerRe
                 phase_name: g.entry.phase_name,
                 week_start: g.entry.week_start,
                 week_end: g.entry.week_end,
+                time_base: g.entry.time_base || "from_planting",
                 channels: g.matched_channels
               }}
           )

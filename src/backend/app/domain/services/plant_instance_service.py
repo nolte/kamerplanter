@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING
@@ -40,7 +40,7 @@ from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.models.failure_cause import TerminationOptions
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.phase_sequence import linear_path
-from app.domain.models.plant_instance import PlantInstance
+from app.domain.models.plant_instance import EDITABLE_FIELDS, END_FIELDS, PlantInstance
 from app.domain.models.propagation import PropagationEvent
 from app.domain.models.site import Location
 from app.domain.models.species import Cultivar, Species
@@ -51,6 +51,7 @@ from app.domain.models.survival_stats import (
     TerminationTypeCount,
 )
 from app.domain.services.location_ownership import require_owned_site
+from app.domain.services.plant_hemisphere import hemisphere_of_plant
 from app.domain.services.propagation_service import PropagationService
 from app.domain.services.slot_occupancy import plants_standing_on, require_free_position
 from app.domain.services.species_visibility import readable_cultivar, readable_species
@@ -312,7 +313,7 @@ class PlantInstanceService:
         ``PlantInstance`` without passing through either seam:
 
         * :meth:`PlantingRunService.create_plants` builds each batch instance and
-          calls ``self._plant_repo.create(plant)`` directly — and the run's own
+          hands it to ``start_with_plants`` of the run repository — and the run's own
           ``location_key``, which decides the slots those instances are placed in,
           is never verified against the run's tenant either. Pre-existing and
           deliberately **not** fixed here (issue #1372).
@@ -947,7 +948,14 @@ class PlantInstanceService:
 
         return False
 
-    def update_plant(self, key: PlantID, plant: PlantInstance, *, tenant_key: str) -> PlantInstance:
+    def update_plant(
+        self,
+        key: PlantID,
+        plant: PlantInstance,
+        *,
+        tenant_key: str,
+        fields: Collection[str] = EDITABLE_FIELDS,
+    ) -> PlantInstance:
         """Write ``plant`` over ``tenant_key``'s stored plant ``key``.
 
         The stored plant is verified against ``tenant_key`` here (#2107), not only by
@@ -955,11 +963,16 @@ class PlantInstanceService:
         without a tenant, and a caller that skipped the route's pre-read wrote any
         tenant's plant. The tenant is stamped onto ``plant`` too, so the body cannot
         hand the plant to another tenant.
+
+        Only ``fields`` are taken from ``plant`` and only those that differ are stored: the caller read the plant
+        earlier, and what another request wrote since then stays (REQ-013 §4.3c). A caller that changes a subset
+        names it; the default is the whole of what a gardener edits (``PUT``).
         """
         # Read the persisted state *before* the write so a genuine site change can be
         # detected (REQ-047 §3.4): the caller has already mutated ``plant`` in memory,
         # so the DB copy still carries the old site_key.
         existing = self._get_owned_plant(key, tenant_key)
+        plant = existing.model_copy(update={name: getattr(plant, name) for name in fields})
         plant.tenant_key = tenant_key
         old_site_key = existing.site_key
         # SEC (#719): re-verify the (possibly changed) client-supplied site_key against
@@ -978,7 +991,9 @@ class PlantInstanceService:
         moved_slot = plant.slot_key != existing.slot_key
         if moved_slot and plant.slot_key:
             self._require_free_position(plant.slot_key, tenant_key)
-        updated = self._repo.update(key, plant)
+        # Compared here and not taken from ``fields``: resolving a slot can fill in the location it lies in.
+        changed = [name for name in EDITABLE_FIELDS if getattr(plant, name) != getattr(existing, name)]
+        updated = self._repo.write_fields(key, plant, changed)
         if moved_slot:
             # The stored plant names its new slot now, so it no longer counts as standing on the old one.
             if existing.slot_key:
@@ -1173,7 +1188,7 @@ class PlantInstanceService:
             plant.cover_photo_ref = None
             # Persist the cleanup now: the 'died' path below reloads the plant
             # through the transition engine, which would otherwise not see it.
-            plant = self._repo.update(key, plant)
+            plant = self._repo.write_fields(key, plant, ("photo_refs", "cover_photo_ref"))
 
         if termination_type == TerminationType.DIED and self._phase_repo is not None:
             # Freeze the current phase and record the unplanned loss (no senescence).
@@ -1190,7 +1205,7 @@ class PlantInstanceService:
             # engine, which stamps ``datetime.now(UTC)``; this one must not use
             # a different clock for the same event (§12a).
             plant.removed_on = today_utc()
-            updated = self._repo.update(key, plant)
+            updated = self._repo.write_fields(key, plant, END_FIELDS)
 
         # Remove the now-obsolete open tasks of this plant from the queue — this
         # includes the CARE_REMINDER-category tasks that surface care reminders
@@ -1246,6 +1261,7 @@ class PlantInstanceService:
             phase_name=phase_name,
             phase_started_on=started_at.date() if started_at else None,
             growing_since=plant.planted_on,
+            hemisphere=hemisphere_of_plant(self._site_repo, plant),
         )
 
     def _family_name(self, species_key: SpeciesKey) -> str | None:
@@ -1306,7 +1322,7 @@ class PlantInstanceService:
             logger.warning("orphaned_run_task_cleanup_skipped_tenantless_plant", plant_key=key)
             return 0
         deleted = 0
-        for run in self._run_repo.get_runs_for_plant(key):
+        for run in self._run_repo.get_runs_for_plant(key, include_detached=False):
             if not run.key:
                 continue
             # ``get_run_plants`` returns the run's non-detached instances; the

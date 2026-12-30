@@ -34,6 +34,7 @@ from app.domain.calculators.scientific_name import normalize_scientific_name
 from app.migrations import (
     seed_fertilizers,
     seed_gardol,
+    seed_nutrient_plans_hydro,
     seed_nutrient_plans_outdoor,
     seed_nutrient_plans_ro,
     seed_plagron,
@@ -54,14 +55,23 @@ PLAN_FILES = (
     "gardol.yaml",
     "nutrient_plans_outdoor.yaml",
     "nutrient_plans_ro.yaml",
+    "nutrient_plans_hydro.yaml",
 )
-LOADERS = (seed_fertilizers, seed_plagron, seed_gardol, seed_nutrient_plans_outdoor, seed_nutrient_plans_ro)
+LOADERS = (
+    seed_fertilizers,
+    seed_plagron,
+    seed_gardol,
+    seed_nutrient_plans_outdoor,
+    seed_nutrient_plans_ro,
+    seed_nutrient_plans_hydro,
+)
 RUNNERS = (
     seed_fertilizers.run_seed_fertilizers,
     seed_plagron.run_seed_plagron,
     seed_gardol.run_seed_gardol,
     seed_nutrient_plans_outdoor.run_seed_nutrient_plans_outdoor,
     seed_nutrient_plans_ro.run_seed_nutrient_plans_ro,
+    seed_nutrient_plans_hydro.run_seed_nutrient_plans_hydro,
 )
 
 
@@ -143,9 +153,10 @@ def test_the_seeded_catalogue_splits_into_linked_and_unlinked_plans(seeded) -> N
     # Every plan carries the attribute as a list — none is absent or null.
     assert linked | unlinked == set(relations)
     # The unlinked plans are exactly those whose source names no species (the
-    # cannabis programmes name the crop, not a catalogued species).
+    # cannabis programmes and the hydro plans name the crop, not a catalogued species).
     assert unlinked == {plan["name"] for plan in _seed_plans() if not plan.get("species_names")}
-    assert all("Cannabis" in name for name in unlinked)
+    hydro = yaml.safe_load((SEED_DIR / "nutrient_plans_hydro.yaml").read_text(encoding="utf-8"))["nutrient_plans"]
+    assert all("Cannabis" in name for name in unlinked - {plan["name"] for plan in hydro})
 
 
 def test_the_onboarding_match_finds_the_tomato_plan_and_no_unlinked_plan(seeded) -> None:

@@ -342,7 +342,8 @@ _HISTORY_WRITES: dict[str, Callable[..., Any]] = {
 def _history_untouched(phase_repo: MagicMock, plant_repo: MagicMock) -> None:
     phase_repo.delete_phase_history.assert_not_called()
     phase_repo.update_phase_history.assert_not_called()
-    plant_repo.update.assert_not_called()
+    plant_repo.write_phase.assert_not_called()
+    plant_repo.write_fields.assert_not_called()
 
 
 @pytest.mark.parametrize("method", sorted(_HISTORY_WRITES))

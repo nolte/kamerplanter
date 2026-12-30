@@ -518,7 +518,7 @@ class WateringService:
         if not plant_key:
             return None
         try:
-            runs = self._run_repo.get_runs_for_plant(plant_key)
+            runs = self._run_repo.get_runs_for_plant(plant_key, include_detached=False)
         except Exception as exc:  # noqa: BLE001 — never fail volume suggestion on lookup error
             logger.warning("irrigation_demand_run_lookup_failed", plant_key=plant_key, error=loggable_error(exc))
             return None

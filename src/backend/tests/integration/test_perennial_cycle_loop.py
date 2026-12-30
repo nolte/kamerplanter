@@ -182,7 +182,7 @@ class _FakePlantRepo:
     def get_or_raise(self, key: str) -> PlantInstance:
         return self._plants[key]
 
-    def update(self, key: str, plant: PlantInstance) -> PlantInstance:
+    def write_phase(self, key: str, plant: PlantInstance) -> PlantInstance:
         self._plants[key] = plant
         return plant
 

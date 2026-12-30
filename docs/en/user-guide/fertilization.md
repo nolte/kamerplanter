@@ -188,6 +188,11 @@ The new plan opens on the **Phase Entries** tab — it shows the phases as a Gan
 
 Each phase gets a **Week Start** and a **Week End**. Both weeks count, and the next phase starts in the week after: seedling weeks 1–2, vegetative weeks 3–6, flowering from week 7. A phase that lasts a single week has the same number twice.
 
+**Weeks count** sets what the numbers mean:
+
+- **From planting** (default): week 1 is the week you planted. This fits vegetables and everything that runs once from sowing to harvest.
+- **Calendar year**: week 1 is the first week of January. The entry applies at the same time every year, for example the winter rest of a Monstera. Enter weeks from 1 to 52 here. If the entry runs across New Year, keep counting after 52: 44 to 60 means calendar week 44 to 8.
+
 !!! warning "EC budget exceeded"
     If your entered dosages exceed the EC budget, a warning appears. Kamerplanter provides an adjustment suggestion where individual components are reduced proportionally.
 
@@ -240,12 +245,14 @@ Some plans contain a phase twice, such as the strawberry plan: vegetative in spr
 
 If a phase lasts longer than the plan provides for, its last values stay in effect. A notice on the plant page and the run page tells you by how many weeks. Then move on to the next phase or extend the phase in the plan.
 
+A plan can hold both counts. The houseplant plans that come with Kamerplanter start with rooting and young plant **from planting** and then follow the **calendar year**: in June, a Monstera you have had for two years gets the values of the growing season and not those of the winter rest. If your site is in the southern hemisphere, Kamerplanter shifts the calendar year by half a year. The site needs coordinates for that.
+
 ---
 
 ## Duplicating and Validating a Plan
 
 - **Clone**: Click the copy icon in the nutrient plan list to create a copy of a plan under a new name — useful as a starting point for a variant of a proven plan.
-- **Validate**: The **Validation** tab in the plan detail view automatically checks, as soon as you open it, whether the weeks follow each other without a gap and whether the EC budgets per phase are respected. A week that belongs to two phases (such as 1–2 and 2–4) is reported just like a gap. You can still edit and assign the plan; the doubled week then counts towards the later phase.
+- **Validate**: The **Validation** tab in the plan detail view automatically checks, as soon as you open it, whether the weeks follow each other without a gap and whether the EC budgets per phase are respected. A week that belongs to two phases (such as 1–2 and 2–4) is reported just like a gap. You can still edit and assign the plan; the doubled week then counts towards the later phase. Entries from planting and entries over the calendar year are checked separately, because “week 1” means something different in each.
 - **Dosage Calculator**: The **Dosage Calculator** tab computes the exact amounts for this plan for a specific location or watering volume — handy for quickly determining the actual amount needed before mixing.
 
 ---

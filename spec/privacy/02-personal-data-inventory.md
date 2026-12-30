@@ -14,6 +14,8 @@ Nachtrag #3140 (2026-12-09, F-33): Importliste — Herkunft `tenant_import_reque
 bis R-40 und ist für jeden Plattform-Admin sichtbar; Vorschau endet spätestens 24 h nach dem Upload (`expired`, REQ-056 v1.15)
 Nachtrag #3229 (2026-12-09): `tenant_import_requests.member_grants[]` (Zuordnung des Starts, jetzt als Liste mit
 `archive_key`) und `tenant_import_requests.failure_entries` — beide bei einer Kontolöschung → Marker (Listenregeln)
+Nachtrag #3426 (2026-12-30): `notifications` — Frist R-48 umgesetzt (Betreiberentscheidung 2026-12-30; Prüfung DSB offen);
+Auskunft zusätzlich `acted_at`, `acted_action_id`, `data` reduziert auf `task_key`/`plant_key` (REQ-025 v1.45)
 Nachtrag #3420 (2026-12-29): `phase_histories.undone_by_user_key` (Marker-Regel, Art.-15-Quelle)
 Nachtrag #2502 (2026-12-30, F-22): `dashboards` (eigene Dashboards je Mandant, REQ-045 v2.0)
 Anforderungs-IDs: PRIV-030 … PRIV-049 (Inventarregeln)
@@ -106,7 +108,7 @@ M = `management`, PA = Plattform-Admin. Evidenz: VERIFIED_CODE am SHA `007a4ea90
 | 11 | Erkennung/Diagnose | Kontoinhaber | `identification_requests`, `pest_detections`, `plant_diagnosis_requests` (Metadaten, Ergebnisse, `image_hash` — **kein Bild**), `pest_image_contributions`, Embeddings | KI-Funktionen | PA-14 (Vorschlag LEG-33; Einwilligung `plant_identification`/`plant_diagnosis`) | externe Erkennungsdienste (Pl@ntNet, Kindwise) | ArangoDB, pgvector | bis Widerruf/Löschung | gelöscht bzw. Marker / gelöscht | selbst, PA | §3.10 |
 | 12 | Aktorik | Mitglieder (Anwesenheit) | `control_events.triggered_by_user`, `manual_overrides.{created_by, reason}` | Steuerung, Nachvollziehbarkeit | PA-10 | Mitglieder; Home Assistant | ArangoDB | — | `control_events` **nicht erreicht** (LEG-29), Overrides Marker / gelöscht | V/G/L/M (roher Kontoschlüssel) | §3.6, §3.9 |
 | 13 | Sensordaten | Haushaltsmitglieder, Beschäftigte (indirekt) | `sensor_readings` (kein Personenfeld; freie `metadata`) | Kulturüberwachung | PA-10 | Mitglieder | TimescaleDB | 90 d roh → 2 J. → 5 J. | — / gelöscht | V/G/L/M | §3.6 |
-| 14 | Benachrichtigungen/Push | Empfänger/in | `notifications`, Push-Subscriptions, Apprise-URLs | Zustellung | PA-15 (Vorschlag LEG-33) | Push-Dienste der Browserhersteller, SMTP-Dienst, Apprise-Ziele | ArangoDB | — (R-48 Vorschlag) | gelöscht | selbst | §3.7, §3.11 |
+| 14 | Benachrichtigungen/Push | Empfänger/in | `notifications`, Push-Subscriptions, Apprise-URLs | Zustellung | PA-15 (Vorschlag LEG-33) | Push-Dienste der Browserhersteller, SMTP-Dienst, Apprise-Ziele | ArangoDB | R-48: 90 d nach dem Lesen / 180 d ungelesen; Push-Subscriptions und Apprise-URLs — | gelöscht | selbst | §3.7, §3.11 |
 | 15 | Kalender-Feeds | Kontoinhaber | `calendar_feeds` (`user_key`, Token-Hash, Name, Filter) | Aufgaben im Kalender | PA-01 [INFERRED] | Kalenderdienst des Nutzers (ruft iCal ab) | ArangoDB | `expires_at` optional | gelöscht; bei Mitgliedschaftsende die Feeds des Mandanten gelöscht | selbst | §3.1 |
 | 16 | Audit-Logs | alle | `security_audit_log` (730 d), `mcp_audit_log` (90 d), `ai_audit_log`, `garden_plan_audit` (365 d), `task_audit_entries` | Art. 32, Nachweis | PA-02 | PA | ArangoDB | wie angegeben | Tombstone bzw. Marker | PA; Plan-Audit alle Mitglieder | §3.2, §3.3 |
 | 17 | Datenschutzzustand | Antragsteller | `consent_records`, `erasure_requests`, `data_export_requests`, `processing_restrictions` | Art. 7, 15–21 | PA-07a | — | ArangoDB; Objektspeicher (Export 72 h) | R-04/R-05/R-06/R-13 | Tombstone | selbst, PA | §3.2 |
@@ -241,7 +243,7 @@ M = `management`, PA = Plattform-Admin. Evidenz: VERIFIED_CODE am SHA `007a4ea90
 
 | ⟂ | Entität.Feld | Kat | Personenbezogen? | Zweck | Rechtsgrundlage | Sichtbarkeit | Aufbewahrung | Löschung | Anonymisierung | Herkunft |
 |---|--------------|-----|-------------|---------|-------------|------------|-----------|---------|---------------|---------|
-| ⟂ | `notifications.{user_key, title, body, data, read_at, acted_at, acted_action_id}` | ATTR `recipient` / TXT | ja | Zustellung | 6(1)(b) | Empfänger/in | **keine [v] → R-48-Vorschlag** | gelöscht [v] | — | Texte tragen Aufgaben-/Pflanzennamen, keine Mitgliedsnamen [v Messung] |
+| ⟂ | `notifications.{user_key, title, body, data, read_at, acted_at, acted_action_id}` | ATTR `recipient` / TXT | ja | Zustellung | 6(1)(b) | Empfänger/in | **R-48** (90 d ab `read_at` / 180 d ab `created_at`, umgesetzt #3426; Zeilen laufender Erinnerungen bleiben, NFR-011 §3.1) | gelöscht [v] | — | Texte tragen Aufgaben-/Pflanzennamen, keine Mitgliedsnamen [v Messung] |
 | | `notification_preferences.pwa.subscriptions`, Apprise-URLs (Fernet) | AUTH | ja | Kanäle | 6(1)(b) (PA-15, Vorschlag LEG-33) | selbst; **Empfänger:** Push-Dienst des Browserherstellers (Payload verschlüsselt, `pwa_notification_channel.py:214–218`), Apprise-Ziele, SMTP-Dienst (§3.11) | Lebensdauer | gelöscht | — | — |
 
 ### 3.8 Daten auf dem Gerät (Verantwortlicher: Betreiber für Standardwerte; siehe `07`)

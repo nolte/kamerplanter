@@ -158,10 +158,9 @@ class TestBatchCreatedPlantsCarryTheirRunsTenant:
         run_repo.get_entries.return_value = [
             PlantingRunEntry(_key="e1", run_key=RUN_KEY, species_key="sp-tomato", quantity=1, id_prefix="TOM"),
         ]
-        run_repo.get_existing_ids_at_location.return_value = set()
-
-        plant_repo = MagicMock()
-        plant_repo.create.side_effect = lambda plant: plant.model_copy(update={"key": plant.instance_id})
+        run_repo.start_with_plants.side_effect = lambda *_args, plants, **_kwargs: [
+            draft.plant.instance_id for draft in plants
+        ]
 
         engine = MagicMock()
         engine.validate_run_type_constraints.return_value = None
@@ -177,18 +176,18 @@ class TestBatchCreatedPlantsCarryTheirRunsTenant:
 
         service = PlantingRunService(
             run_repo=run_repo,
-            plant_repo=plant_repo,
+            plant_repo=MagicMock(),
             engine=engine,
             site_repo=site_repo,
             species_resolver=lambda key, *, tenant_key: None,  # readable (#1963)
         )
-        return service, plant_repo
+        return service, run_repo
 
     def test_every_created_instance_carries_the_runs_tenant(self):
-        service, plant_repo = self._run_service()
+        service, run_repo = self._run_service()
 
         service.create_plants(RUN_KEY, tenant_key=TENANT)
 
-        created = [call.args[0] for call in plant_repo.create.call_args_list]
+        created = [draft.plant for draft in run_repo.start_with_plants.call_args.kwargs["plants"]]
         assert created
         assert all(plant.tenant_key == TENANT for plant in created)

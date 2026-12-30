@@ -147,6 +147,29 @@ class INotificationRepository(ABC):
         ...
 
     @abstractmethod
+    def purge_expired(self, *, read_before: datetime, unread_before: datetime, batch: int) -> int:
+        """Hard-delete up to ``batch`` notifications past NFR-011 R-48, across tenants; the number removed (#3426).
+
+        Past its period is a row read before ``read_before``, and a row nobody read created before
+        ``unread_before``. Two kinds of row stay whatever their age, because something still hangs on them:
+
+        * the ``task.due`` / ``task.assigned`` row of a task that is not finished: without it, the next edit of the
+          task would create the row anew, unread;
+        * the ``care.<type>`` row of a plant that has not been removed. It is reused for every occurrence, so its
+          ``created_at`` is that of the first one, and it is the only record of whom to tell: the next due reminder
+          is announced on this row or not at all
+          (:meth:`NotificationPropagationService.announce_due_care_notification`).
+
+        A row whose decisive time stamp is missing or unreadable is not proven old and stays (:meth:`count_undated`).
+        """
+        ...
+
+    @abstractmethod
+    def count_undated(self) -> int:
+        """Rows :meth:`purge_expired` can never select, because the time stamp that decides cannot be read."""
+        ...
+
+    @abstractmethod
     def count_unread(self, user_key: str, tenant_key: str | None = None) -> int: ...
 
     @abstractmethod

@@ -27,13 +27,15 @@ import * as planApi from '@/api/endpoints/nutrient-plans';
 import type { NutrientPlanPhaseEntry } from '@/api/types';
 import WaterMixRecommendationBox from './WaterMixRecommendationBox';
 
-const phaseNames = ['germination', 'seedling', 'vegetative', 'flowering', 'flushing', 'dormancy', 'harvest'] as const;
+const phaseNames = ['germination', 'seedling', 'vegetative', 'flowering', 'ripening', 'flushing', 'dormancy'] as const;
+const timeBases = ['from_planting', 'calendar_year'] as const;
 
 const schema = z.object({
   phase_name: z.enum(phaseNames),
   sequence_order: z.number().min(1),
   week_start: z.number().min(1),
   week_end: z.number().min(1),
+  time_base: z.enum(timeBases),
   is_recurring: z.boolean(),
   npk_n: z.number().min(0),
   npk_p: z.number().min(0),
@@ -77,6 +79,7 @@ export default function PhaseEntryDialog({ open, onClose, planKey, entry, onSave
       sequence_order: 1,
       week_start: 1,
       week_end: 2,
+      time_base: 'from_planting',
       is_recurring: false,
       npk_n: 0,
       npk_p: 0,
@@ -101,6 +104,7 @@ export default function PhaseEntryDialog({ open, onClose, planKey, entry, onSave
           sequence_order: entry.sequence_order,
           week_start: entry.week_start,
           week_end: entry.week_end,
+          time_base: entry.time_base,
           is_recurring: entry.is_recurring ?? false,
           npk_n: entry.npk_ratio[0],
           npk_p: entry.npk_ratio[1],
@@ -118,6 +122,7 @@ export default function PhaseEntryDialog({ open, onClose, planKey, entry, onSave
           sequence_order: 1,
           week_start: 1,
           week_end: 2,
+          time_base: 'from_planting',
           is_recurring: false,
           npk_n: 0,
           npk_p: 0,
@@ -141,6 +146,7 @@ export default function PhaseEntryDialog({ open, onClose, planKey, entry, onSave
         sequence_order: data.sequence_order,
         week_start: data.week_start,
         week_end: data.week_end,
+        time_base: data.time_base,
         is_recurring: data.is_recurring,
         npk_ratio: [data.npk_n, data.npk_p, data.npk_k] as [number, number, number],
         calcium_ppm: data.calcium_ppm,
@@ -226,6 +232,15 @@ export default function PhaseEntryDialog({ open, onClose, planKey, entry, onSave
               required
             />
           </FormRow>
+
+          <FormSelectField
+            name="time_base"
+            control={control}
+            label={t('pages.nutrientPlans.timeBase')}
+            helperText={t('pages.nutrientPlans.timeBaseHelper')}
+            options={timeBases.map((v) => ({ value: v, label: t(`enums.planTimeBase.${v}`) }))}
+            required
+          />
 
           <FormSwitchField
             name="is_recurring"

@@ -115,7 +115,7 @@ class _PlantStore:
             raise NotFoundError("PlantInstance", key)
         return plant
 
-    def update(self, key: str, plant: PlantInstance) -> PlantInstance:
+    def write_fields(self, key: str, plant: PlantInstance, fields: object = ()) -> PlantInstance:
         self.rows[key] = plant
         return plant
 

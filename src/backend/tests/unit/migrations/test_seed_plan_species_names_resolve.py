@@ -22,14 +22,15 @@ from __future__ import annotations
 from app.migrations import seed_plant_info_extended
 from app.migrations.yaml_loader import load_yaml
 
-#: The seed files the five plan loaders read (seed_fertilizers, seed_plagron,
-#: seed_gardol, seed_nutrient_plans_outdoor, seed_nutrient_plans_ro).
+#: The seed files the six plan loaders read (seed_fertilizers, seed_plagron,
+#: seed_gardol, seed_nutrient_plans_outdoor, seed_nutrient_plans_ro, seed_nutrient_plans_hydro).
 PLAN_FILES = (
     "fertilizers.yaml",
     "plagron.yaml",
     "gardol.yaml",
     "nutrient_plans_outdoor.yaml",
     "nutrient_plans_ro.yaml",
+    "nutrient_plans_hydro.yaml",
 )
 
 

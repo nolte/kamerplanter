@@ -65,7 +65,8 @@ class TestUpdateVernalizationProgress:
         assert result == {"cold_day": True, "plants_tracked": 1}
         # E2: the chill day is accumulated and persisted (#1970: as a field-level increment)
         plant_repo.increment_chill_days.assert_called_once_with("plant_1")
-        plant_repo.update.assert_not_called()
+        plant_repo.write_phase.assert_not_called()
+        plant_repo.write_fields.assert_not_called()
 
     def test_skips_species_without_vernalization(self, _mock_dependencies):
         _serve(_mock_dependencies.get_plant_repo.return_value, [_plant()])
@@ -135,10 +136,13 @@ class _ReplacingPlantRepo:
         for start in range(0, len(snapshots), page_size):
             yield from snapshots[start : start + page_size]
 
-    def update(self, key, plant):
+    def write_phase(self, key, plant):
         self.update_calls += 1
         self.docs[key] = dict(vars(plant))
         return plant
+
+    def write_fields(self, key, plant, fields):
+        return self.write_phase(key, plant)
 
     def increment_chill_days(self, key):
         doc = self.docs.get(key)

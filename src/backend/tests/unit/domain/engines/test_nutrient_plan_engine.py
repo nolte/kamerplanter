@@ -417,3 +417,171 @@ class TestAPhaseThePlanGivesTwice:
     def test_a_long_spring_does_not_move_on_to_the_autumn_entry(self) -> None:
         match = self._match(9, weeks_in_phase=12)
         assert (match.entry.week_start, match.plan_week, match.overrun_weeks) == (9, 20, 4)
+
+
+def _houseplant() -> list[NutrientPlanPhaseEntry]:
+    """The shape of the shipped houseplant plans: two entries from planting, then the calendar year."""
+    return [
+        _make_entry(phase_name="germination", sequence_order=1, week_start=1, week_end=4),
+        _make_entry(phase_name="seedling", sequence_order=2, week_start=5, week_end=16),
+        _make_entry(phase_name="dormancy", sequence_order=3, week_start=1, week_end=8, time_base="calendar_year"),
+        _make_entry(phase_name="vegetative", sequence_order=4, week_start=9, week_end=43, time_base="calendar_year"),
+        _make_entry(phase_name="dormancy", sequence_order=5, week_start=44, week_end=52, time_base="calendar_year"),
+    ]
+
+
+class TestTimeBase:
+    """#3427: an entry counts either from planting or over the calendar year, never both."""
+
+    JANUARY = date(2027, 1, 13)
+    JULY = date(2027, 7, 14)
+
+    def _match(self, phase: str, planted_days_ago: int, today: date, **kwargs) -> PlanEntryMatch | None:
+        since = today - timedelta(days=planted_days_ago)
+        position = PlanPosition(
+            phase_name=phase, phase_started_on=since, growing_since=since, hemisphere=kwargs.pop("hemisphere", "north")
+        )
+        return resolve_plan_entry(_houseplant(), position, 3, today=today, **kwargs)
+
+    def test_an_entry_without_the_marker_counts_from_planting(self) -> None:
+        assert _make_entry().time_base == "from_planting"
+
+    @pytest.mark.parametrize("weeks_since_planting", [20, 27, 60, 200])
+    def test_an_established_plant_follows_the_calendar_not_its_age(self, weeks_since_planting: int) -> None:
+        winter = self._match("winter_rest", weeks_since_planting * 7, self.JANUARY)
+        summer = self._match("active_growth", weeks_since_planting * 7, self.JULY)
+        assert winter is not None and summer is not None
+        assert (winter.entry.sequence_order, winter.plan_week) == (3, 2)
+        assert (summer.entry.sequence_order, summer.plan_week) == (4, 28)
+        assert not winter.phase_overrun and not summer.phase_overrun
+
+    @pytest.mark.parametrize("run_started_days_ago", [7, None])
+    def test_established_plants_in_a_new_run_keep_following_the_calendar(self, run_started_days_ago) -> None:
+        """A run counts from its own start; the phase of its plants says that they are older."""
+        started = None if run_started_days_ago is None else self.JULY - timedelta(days=run_started_days_ago)
+        began = self.JULY - timedelta(days=700)
+        position = PlanPosition(phase_name="active_growth", phase_started_on=began, growing_since=started)
+
+        match = resolve_plan_entry(_houseplant(), position, 3, today=self.JULY)
+
+        assert match is not None
+        assert (match.entry.sequence_order, match.plan_week) == (4, 28)
+
+    def test_the_entry_from_planting_is_dated_by_the_same_count(self) -> None:
+        """Ten weeks in the phase, run started a week ago: the seedling entry (5-16), not the germination one."""
+        position = PlanPosition(
+            phase_name="establishment",
+            phase_started_on=self.JULY - timedelta(days=9 * 7),
+            growing_since=self.JULY - timedelta(days=7),
+        )
+
+        match = resolve_plan_entry(_houseplant(), position, 3, today=self.JULY)
+
+        assert match is not None
+        assert (match.entry.sequence_order, match.plan_week) == (2, 10)
+
+    def test_a_new_plant_takes_the_entries_from_planting_whatever_the_month(self) -> None:
+        match = self._match("establishment", 14, self.JULY)
+        assert match is not None
+        assert (match.entry.sequence_order, match.plan_week) == (1, 3)
+
+    def test_the_week_after_the_last_planted_one_is_the_calendars(self) -> None:
+        last = self._match("establishment", 15 * 7 + 6, self.JULY)
+        first = self._match("establishment", 16 * 7, self.JULY)
+        assert last is not None and first is not None
+        assert (last.entry.sequence_order, first.entry.sequence_order) == (2, 4)
+
+    def test_a_phase_of_the_calendar_part_is_dated_by_the_calendar(self) -> None:
+        """The plant stands in ``vegetative``; in January the plan rests, so nothing may be fed."""
+        match = self._match("vegetative", 300, self.JANUARY)
+        assert match is not None
+        assert (match.entry.phase_name, match.matched_by) == ("dormancy", "week")
+        summer = self._match("vegetative", 300, self.JULY)
+        assert summer is not None
+        assert (summer.entry.phase_name, summer.matched_by) == ("vegetative", "phase")
+
+    def test_a_phase_only_the_planted_part_names_keeps_its_overrun(self) -> None:
+        match = self._match("seedling", 20 * 7, self.JULY)
+        assert match is not None
+        assert (match.entry.sequence_order, match.phase_overrun) == (2, True)
+
+    def test_a_phase_both_parts_name_is_placed_by_the_week_it_began(self) -> None:
+        entries = [
+            _make_entry(phase_name="vegetative", sequence_order=1, week_start=1, week_end=4),
+            _make_entry(
+                phase_name="vegetative", sequence_order=2, week_start=1, week_end=52, time_base="calendar_year"
+            ),
+        ]
+
+        def order(began_weeks_after_planting: int) -> int:
+            planted = self.JULY - timedelta(weeks=60)
+            began = planted + timedelta(weeks=began_weeks_after_planting)
+            match = resolve_plan_entry(entries, PlanPosition("vegetative", began, planted), None, today=self.JULY)
+            assert match is not None
+            return match.entry.sequence_order
+
+        assert (order(0), order(4)) == (1, 2)
+
+    def test_a_named_week_counts_from_planting(self) -> None:
+        inside = self._match("winter_rest", 0, self.JULY, plan_week=6)
+        after = self._match("winter_rest", 0, self.JULY, plan_week=17)
+        assert inside is not None and after is not None
+        assert (inside.entry.sequence_order, after.entry.sequence_order) == (2, 4)
+
+    def test_the_southern_hemisphere_shifts_the_calendar_half_a_year(self) -> None:
+        january = self._match("active_growth", 400, self.JANUARY, hemisphere="south")
+        july = self._match("winter_rest", 400, self.JULY, hemisphere="south")
+        assert january is not None and july is not None
+        assert (january.entry.phase_name, january.plan_week) == ("vegetative", 28)
+        assert (july.entry.phase_name, july.plan_week) == ("dormancy", 2)
+
+    @pytest.mark.parametrize("day", [date(2026, 12, 31), date(2027, 1, 1), date(2027, 1, 3)])
+    def test_iso_week_53_is_the_last_week_of_the_plan_year(self, day: date) -> None:
+        match = self._match("winter_rest", 400, day)
+        assert match is not None
+        assert (match.entry.sequence_order, match.plan_week) == (5, 52)
+
+    def test_an_entry_across_the_turn_of_the_year_covers_both_sides(self) -> None:
+        entries = [
+            _make_entry(
+                phase_name="vegetative", sequence_order=1, week_start=9, week_end=43, time_base="calendar_year"
+            ),
+            _make_entry(phase_name="dormancy", sequence_order=2, week_start=44, week_end=60, time_base="calendar_year"),
+        ]
+        for day in (self.JANUARY, date(2027, 12, 1)):
+            match = resolve_plan_entry(entries, PlanPosition("x"), None, today=day)
+            assert match is not None
+            assert match.entry.phase_name == "dormancy"
+
+
+class TestValidatorReadsTheTwoCountsApart:
+    def test_the_houseplant_shape_is_complete(self, validator) -> None:
+        assert validator.validate_completeness(_houseplant())["issues"] == []
+
+    def test_the_same_weeks_without_the_marker_still_overlap(self, validator) -> None:
+        entries = [e.model_copy(update={"time_base": "from_planting"}) for e in _houseplant()]
+        assert len(validator.validate_completeness(entries)["issues"]) == 3
+
+    def test_a_gap_is_found_in_each_part_and_named_with_it(self, validator) -> None:
+        entries = _houseplant()
+        entries[1].week_start = 6
+        entries[3].week_start = 11
+        assert validator.validate_completeness(entries)["issues"] == [
+            "Week gap: no entry covers W5-5",
+            "Week gap: no entry covers W9-10 (calendar year)",
+        ]
+
+    def test_a_year_that_does_not_close_is_a_gap(self, validator) -> None:
+        issues = validator.validate_completeness(_houseplant()[:4])["issues"]
+        assert issues == ["Week gap: no entry covers W44-52 (calendar year)"]
+
+    def test_an_entry_reaching_into_the_next_year_may_not_run_into_the_first(self, validator) -> None:
+        entries = _houseplant()
+        entries[4].week_end = 54
+        (issue,) = validator.validate_completeness(entries)["issues"]
+        assert issue.startswith("Overlapping weeks: dormancy (W44-54) and dormancy (W1-8)")
+
+    def test_a_calendar_week_past_the_year_is_reported(self, validator) -> None:
+        entries = _houseplant()
+        entries[4].week_start, entries[4].week_end = 60, 61
+        assert any("W60" in i and "52" in i for i in validator.validate_completeness(entries)["issues"])

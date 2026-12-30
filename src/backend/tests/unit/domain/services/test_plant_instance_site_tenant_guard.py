@@ -2,7 +2,7 @@
 
 The create/update paths re-verify a client-supplied ``site_key`` against the
 plant's tenant before persisting: a foreign or unknown site is rejected with
-:class:`NotFoundError` and the write path (``repo.create`` / ``repo.update``) is
+:class:`NotFoundError` and the write path (``repo.create`` / ``repo.write_fields``) is
 never reached — closing the same IDOR that #717 closed for locations. Moving a
 plant between the caller's *own* sites still works. Sites carry a real
 ``tenant_key`` (unlike Location docs, #706), so the guard is anchored directly on
@@ -62,11 +62,11 @@ def _service(sites: dict[str, Site]) -> tuple[PlantInstanceService, MagicMock]:
 
     No phase / overwintering collaborators are wired: the guard runs before any of
     them, and the create/update happy paths degrade to a plain ``repo.create`` /
-    ``repo.update`` when the optional collaborators are absent.
+    ``repo.write_fields`` when the optional collaborators are absent.
     """
     plant_repo = MagicMock()
     plant_repo.create.side_effect = lambda p: p
-    plant_repo.update.side_effect = lambda key, p: p
+    plant_repo.write_fields.side_effect = lambda key, p, _fields: p
     site_repo = FakeSiteRepo(sites)
     service = PlantInstanceService(plant_repo, site_repo, MagicMock(), MagicMock())
     return service, plant_repo
@@ -147,7 +147,7 @@ def test_update_keeping_own_site_succeeds() -> None:
     updated = service.update_plant("plant-1", _plant("site-own", key="plant-1"), tenant_key=TENANT)
 
     assert updated.site_key == "site-own"
-    plant_repo.update.assert_called_once()
+    plant_repo.write_fields.assert_called_once()
 
 
 def test_update_moving_between_own_sites_succeeds() -> None:
@@ -162,7 +162,7 @@ def test_update_moving_between_own_sites_succeeds() -> None:
     updated = service.update_plant("plant-1", _plant("site-b", key="plant-1"), tenant_key=TENANT)
 
     assert updated.site_key == "site-b"
-    plant_repo.update.assert_called_once()
+    plant_repo.write_fields.assert_called_once()
 
 
 def test_update_moving_to_foreign_site_raises_and_does_not_persist() -> None:
@@ -177,7 +177,7 @@ def test_update_moving_to_foreign_site_raises_and_does_not_persist() -> None:
     with pytest.raises(NotFoundError):
         service.update_plant("plant-1", _plant("site-foreign", key="plant-1"), tenant_key=TENANT)
 
-    plant_repo.update.assert_not_called()
+    plant_repo.write_fields.assert_not_called()
 
 
 def test_update_moving_to_unknown_site_raises_and_does_not_persist() -> None:
@@ -187,7 +187,7 @@ def test_update_moving_to_unknown_site_raises_and_does_not_persist() -> None:
     with pytest.raises(NotFoundError):
         service.update_plant("plant-1", _plant("site-ghost", key="plant-1"), tenant_key=TENANT)
 
-    plant_repo.update.assert_not_called()
+    plant_repo.write_fields.assert_not_called()
 
 
 # ── #2107: the stored plant is verified in the service, not only by the route ──
@@ -202,7 +202,7 @@ def test_update_of_a_foreign_tenants_plant_is_refused_and_does_not_persist() -> 
     with pytest.raises(NotFoundError):
         service.update_plant("plant-1", _plant(None, key="plant-1", tenant=FOREIGN), tenant_key=TENANT)
 
-    plant_repo.update.assert_not_called()
+    plant_repo.write_fields.assert_not_called()
 
 
 def test_remove_of_a_foreign_tenants_plant_is_refused_and_does_not_persist() -> None:
@@ -213,4 +213,4 @@ def test_remove_of_a_foreign_tenants_plant_is_refused_and_does_not_persist() -> 
     with pytest.raises(NotFoundError):
         service.remove_plant("plant-1", tenant_key=TENANT)
 
-    plant_repo.update.assert_not_called()
+    plant_repo.write_fields.assert_not_called()

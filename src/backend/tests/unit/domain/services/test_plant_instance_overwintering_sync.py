@@ -109,7 +109,7 @@ class FakePlantRepo:
     def get_or_raise(self, key):
         return self.db_state[key]
 
-    def update(self, key, plant):
+    def write_fields(self, key, plant, fields):
         self.store[key] = plant
         self.db_state[key] = plant.model_copy(deep=True)
         return plant

@@ -212,7 +212,8 @@ async def test_set_plant_location_updates_fields():
     updated = {}
     verified = {}
 
-    def _update(key, p, *, tenant_key):
+    def _update(key, p, *, tenant_key, fields):
+        assert fields == ["location_key"]
         updated["location_key"] = p.location_key
         return p
 

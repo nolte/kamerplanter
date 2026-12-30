@@ -1,4 +1,5 @@
 from collections.abc import Callable, Collection, Sequence
+from contextlib import suppress
 from copy import copy
 from datetime import UTC, date, datetime, timedelta
 from statistics import median_low
@@ -9,6 +10,7 @@ import structlog
 from app.common.datetimes import as_utc, ensure_aware_utc, today_utc
 from app.common.enums import PlanRole, PlantingRunStatus, PlantingRunType, TaskStatus, TenantRole, TransitionTrigger
 from app.common.exceptions import (
+    DuplicateError,
     ForbiddenError,
     InvalidRunStateError,
     NotFoundError,
@@ -55,11 +57,12 @@ from app.domain.models.planting_reservation import (
     QuickPlantingResult,
     QuickPlantWrite,
 )
-from app.domain.models.planting_run import SOURCE_FIELD_MODE, PlantingRun, PlantingRunEntry
+from app.domain.models.planting_run import SOURCE_FIELD_MODE, PlantDraft, PlantingRun, PlantingRunEntry
 from app.domain.models.site import Location, Slot
 from app.domain.models.task import Task
 from app.domain.services.location_ownership import resolve_owned_location, resolve_owned_slot
 from app.domain.services.phase_service import notify_phase_change
+from app.domain.services.plant_hemisphere import hemisphere_of_placement
 from app.domain.services.planting_reservation_service import FreePlacement, PlantingReservationService, PreparedLayout
 from app.domain.services.slot_occupancy import plants_standing_on
 
@@ -651,11 +654,10 @@ class PlantingRunService:
         """Refuse a ``location_key`` that is not under the run's own tenant (#1372).
 
         Nothing verified this, and everything downstream reads the location
-        **unscoped**: ``create_plants`` asks ``get_existing_ids_at_location`` and
-        ``_get_available_slots`` for the foreign location's plants and slots, writes
-        each batch instance with ``self._plant_repo.create`` — bypassing
+        **unscoped**: ``create_plants`` asks ``_slots_for_specs`` for the foreign
+        location's slots, writes each batch instance past
         :meth:`PlantInstanceService.create_plant` and therefore the #1349 resolution
-        entirely — and then sets ``currently_occupied`` on the other tenant's slot.
+        — and then sets ``currently_occupied`` on the other tenant's slot.
 
         The rotation and companion guards do not catch it: they read the slot's
         neighbourhood tenant-scoped, so a foreign slot yields no findings and
@@ -1017,7 +1019,25 @@ class PlantingRunService:
         (``run_planned_at``), per entry in ``sequence`` order, and only then on free slots of the bed as before;
         ``False`` creates the plants without a slot. Reserved slots that stay unused stay reserved until the run
         ends or the grower releases them. ``planted_on`` defaults to today (UTC).
+
+        The run is claimed and its plants are stored in one transaction (REQ-013 §4.3c): a failure stores nothing and
+        the request can be repeated, and of two requests only one creates plants. A write in between (a renamed run,
+        an id taken by another planting) starts it over with what is stored now.
         """
+        for _ in range(_RUN_CHANGE_ATTEMPTS - 1):
+            with suppress(WriteConflictError, DuplicateError):
+                return self._start_with_new_plants(
+                    run_key, tenant_key=tenant_key, assign_to_slots=assign_to_slots, planted_on=planted_on
+                )
+        return self._start_with_new_plants(
+            run_key, tenant_key=tenant_key, assign_to_slots=assign_to_slots, planted_on=planted_on
+        )
+
+    def _start_with_new_plants(
+        self, run_key: PlantingRunKey, *, tenant_key: str, assign_to_slots: bool, planted_on: date | None
+    ) -> dict[str, Any]:
+        # Before the run itself, so that no write between the two reads goes unnoticed.
+        revision = self._repo.revision(run_key)
         run = self._owned_run(run_key, tenant_key=tenant_key)
         if run.status != PlantingRunStatus.PLANNED:
             raise InvalidRunStateError("create_plants", run.status.value)
@@ -1038,11 +1058,9 @@ class PlantingRunService:
         self._check_run_type(run.run_type, entries, run.source_plant_key)
 
         location_key = run.location_key or "LOC"
-        existing_ids = set()
-        if run.location_key:
-            existing_ids = self._repo.get_existing_ids_at_location(run.location_key)
-
-        plant_specs = self._engine.generate_plant_ids(location_key, entries, existing_ids)
+        plant_specs = self._engine.generate_plant_ids(
+            location_key, entries, self._taken_ids(location_key, entries, tenant_key=run.tenant_key)
+        )
 
         # Resolve the slot of every plant: reserved slots first (per entry, in ``sequence`` order), then free ones
         available_slots = self._slots_for_specs(run, plant_specs, assign_to_slots=assign_to_slots)
@@ -1078,65 +1096,29 @@ class PlantingRunService:
             phase_key = pk
             phase_name = pn
 
-        created_plants = []
-        occupied_slot_keys: set[str] = set()
-        for i, spec in enumerate(plant_specs):
-            slot = available_slots[i]
-            slot_key = slot.key if slot is not None else None
-            species_phase_key, _ = initial_phases.get(spec["species_key"], ("", ""))
-            plant = PlantInstance(
-                # The run's own tenant (#951). Batch-created instances were built
-                # without one although ``run.tenant_key`` was right here, so they
-                # persisted with the model default ``""`` — invisible to every
-                # tenant-scoped plant read, and the reason ``get_slot_for_plant``
-                # had to note this path as the one that does not stamp.
-                tenant_key=run.tenant_key,
-                instance_id=spec["instance_id"],
-                species_key=spec["species_key"],
-                cultivar_key=spec.get("cultivar_key"),
-                slot_key=slot_key,
-                site_key=bed.site_key if bed is not None else None,
-                location_key=run.location_key,
-                # UTC, like ``now`` two lines down: both stamp the same event and
-                # the reports that subtract them must not straddle two clocks.
-                planted_on=planted_on or today_utc(),
-                current_phase_key=species_phase_key or None,
-                current_phase_started_at=now,
+        drafts = [
+            PlantDraft(
+                plant=PlantInstance(
+                    # The run's own tenant (#951); one persisted without it is invisible to every tenant-scoped read.
+                    tenant_key=run.tenant_key,
+                    instance_id=spec["instance_id"],
+                    species_key=spec["species_key"],
+                    cultivar_key=spec.get("cultivar_key"),
+                    slot_key=slot.key if slot is not None else None,
+                    site_key=bed.site_key if bed is not None else None,
+                    location_key=run.location_key,
+                    # UTC, like ``now``: both stamp the same event and the reports that subtract them must not
+                    # straddle two clocks.
+                    planted_on=planted_on or today_utc(),
+                    current_phase_key=initial_phases.get(spec["species_key"], ("", ""))[0] or None,
+                    current_phase_started_at=now,
+                ),
+                history=self._history_of(*initial_phases.get(spec["species_key"], ("", "")), now)
+                if self._phase_repo
+                else None,
             )
-            created = self._plant_repo.create(plant)
-            # REQ-022 — every plant this run creates gets its care profile, exactly as
-            # a plant created through `PlantInstanceService.create_plant` does. This
-            # path writes straight to the repository (the bypass documented in
-            # `plant_instance_service`'s module docstring since #1349), so the
-            # bootstrap added in #1422 round 3 did not reach it: a run of forty plants
-            # produced forty plants that would never have received a care reminder.
-            #
-            # Best-effort per plant: one profile that could not be written must not
-            # abort a batch the user already committed to.
-            if self._care_profile_bootstrap is not None and created.key:
-                try:
-                    self._care_profile_bootstrap(created)
-                except Exception:  # noqa: BLE001
-                    logger.error("care_profile_bootstrap_failed", plant_key=created.key, exc_info=True)
-            if created.key:
-                self._repo.link_run_to_plant(run_key, created.key)
-                # Create initial phase history per plant
-                if self._phase_repo and species_phase_key:
-                    _, sp_name = initial_phases[spec["species_key"]]
-                    hist = PhaseHistory(
-                        plant_instance_key=created.key,
-                        phase_key=species_phase_key,
-                        phase_name=sp_name,
-                        entered_at=now,
-                        transition_reason="initial",
-                    )
-                    self._phase_repo.create_phase_history(hist)
-            # Mark slot as occupied (once: a row or a zone takes several plants)
-            # Only the flag is written (#2727): writing back the slot read above reverted a PATCH /slots since.
-            if slot is not None and slot_key and self._site_repo and slot_key not in occupied_slot_keys:
-                self._site_repo.set_slot_occupied(slot_key, True)
-                occupied_slot_keys.add(slot_key)
-            created_plants.append(created)
+            for spec, slot in zip(plant_specs, available_slots, strict=True)
+        ]
 
         first_entry = (
             PhaseHistory(
@@ -1150,33 +1132,43 @@ class PlantingRunService:
             else None
         )
 
-        def start(current: PlantingRun) -> RunChange:
-            fields = ["actual_quantity"]
-            if current.status == PlantingRunStatus.PLANNED:
-                current.actual_quantity = len(created_plants)
-                current.status = PlantingRunStatus.ACTIVE
-                current.started_at = now
-                fields += ["status", "started_at"]
-            else:
-                # Started by another request meanwhile: the plants are there and count.
-                current.actual_quantity += len(created_plants)
-                if current.current_phase_key:
-                    return fields, None
-            current.current_phase_key = phase_key or None
-            current.current_phase_started_at = now
-            return [*fields, *_RUN_POSITION], first_entry
-
-        self._change_run(run_key, "create_plants", (PlantingRunStatus.PLANNED, PlantingRunStatus.ACTIVE), start)
+        run.actual_quantity = len(drafts)
+        run.status = PlantingRunStatus.ACTIVE
+        run.started_at = now
+        run.current_phase_key = phase_key or None
+        run.current_phase_started_at = now
+        plant_keys = self._repo.start_with_plants(
+            run_key,
+            run,
+            ("actual_quantity", "status", "started_at", *_RUN_POSITION),
+            revision=revision,
+            plants=drafts,
+            opened=first_entry,
+        )
+        # REQ-022 — every plant this run creates gets its care profile, as one created through
+        # ``PlantInstanceService.create_plant`` does (#1422). Best-effort per plant: a profile that could not be
+        # written must not fail a run that has started.
+        if self._care_profile_bootstrap is not None:
+            for plant_key, draft in zip(plant_keys, drafts, strict=True):
+                try:
+                    self._care_profile_bootstrap(draft.plant.model_copy(update={"key": plant_key}))
+                except Exception:  # noqa: BLE001
+                    logger.error("care_profile_bootstrap_failed", plant_key=plant_key, exc_info=True)
 
         return {
             "run_key": run_key,
-            "created_count": len(created_plants),
-            "plant_keys": [p.key for p in created_plants if p.key],
-            "instance_ids": [p.instance_id for p in created_plants],
+            "created_count": len(plant_keys),
+            "plant_keys": plant_keys,
+            "instance_ids": [draft.plant.instance_id for draft in drafts],
             "slots_assigned": sum(1 for slot in available_slots if slot is not None),
             # The slot of each plant that got one, in the order of ``plant_keys`` (GP-FR-066).
             "assigned_slots": [slot.key for slot in available_slots if slot is not None and slot.key],
         }
+
+    def _taken_ids(self, location_key: str, entries: Sequence[PlantingRunEntry], *, tenant_key: str) -> set[str]:
+        """The ids of the tenant the plants of ``entries`` could collide with, wherever those plants stand (#3444)."""
+        prefixes = [self._engine.id_prefix(location_key, entry) for entry in entries]
+        return self._repo.get_taken_instance_ids(prefixes, tenant_key=tenant_key)
 
     # ── Quick planting (GP-API-017, GP-UX-027) ───────────────────────
 
@@ -1252,8 +1244,9 @@ class PlantingRunService:
         self._require_green_manure_species(run, [entry])
 
         slots, warnings, slot_rules_revision = self._quick_layout(location, entry, request, tenant_key=tenant_key)
-        existing_ids = self._repo.get_existing_ids_at_location(location_key)
-        specs = self._engine.generate_plant_ids(location_key, [entry], existing_ids)
+        specs = self._engine.generate_plant_ids(
+            location_key, [entry], self._taken_ids(location_key, [entry], tenant_key=tenant_key)
+        )
         phase_key, phase_name = self._resolve_initial_phase(request.species_key)
         plants = [
             QuickPlantedPlant(
@@ -1375,6 +1368,9 @@ class PlantingRunService:
         allowed_species = {e.species_key for e in entries}
 
         adopted: list[str] = []
+        #: The adopted plants the run never had. ``actual_quantity`` counts the plants a run ever got and detaching
+        #: does not lower it, so one that comes back is counted already.
+        added = 0
         skipped: list[dict] = []
 
         # Deduplicated: a repeated key would be linked and counted twice.
@@ -1391,7 +1387,7 @@ class PlantingRunService:
                 continue
 
             # Check not in another active run
-            existing_runs = self._repo.get_runs_for_plant(pk)
+            existing_runs = self._repo.get_runs_for_plant(pk, include_detached=False)
             in_active_run = any(
                 r.status in (PlantingRunStatus.ACTIVE, PlantingRunStatus.HARVESTING) for r in existing_runs
             )
@@ -1400,7 +1396,8 @@ class PlantingRunService:
                 continue
 
             # Link plant to run (plant keeps its current phase)
-            self._repo.link_run_to_plant(run_key, pk)
+            if self._repo.link_run_to_plant(run_key, pk):
+                added += 1
 
             adopted.append(pk)
 
@@ -1410,7 +1407,7 @@ class PlantingRunService:
 
             def count(current: PlantingRun) -> RunChange:
                 fields = ["actual_quantity"]
-                current.actual_quantity += len(adopted)
+                current.actual_quantity += added
                 # If run was planned and now has plants, transition to active
                 if current.status == PlantingRunStatus.PLANNED:
                     current.status = PlantingRunStatus.ACTIVE
@@ -1621,7 +1618,7 @@ class PlantingRunService:
                 plant = self._plant_repo.get_by_key(plant_key)
                 if plant:
                     plant.slot_key = None
-                    self._plant_repo.update(plant_key, plant)
+                    self._plant_repo.write_fields(plant_key, plant, ("slot_key",))
         for slot_key in old_slot_keys:
             try:
                 resolve_owned_slot(self._site_repo, slot_key, tenant_key)
@@ -1638,13 +1635,15 @@ class PlantingRunService:
             plant = self._plant_repo.get_by_key(plant_key)
             if not plant:
                 continue
+            placement = ["location_key", "site_key"]
             plant.location_key = new_location_key
             plant.site_key = new_location.site_key if new_location is not None else None
             target = available_slots[i] if i < len(available_slots) else None
             if target is not None and target.key:
                 plant.slot_key = target.key
                 self._site_repo.set_slot_occupied(target.key, True)
-            self._plant_repo.update(plant_key, plant)
+                placement.append("slot_key")
+            self._plant_repo.write_fields(plant_key, plant, placement)
 
     def transition(
         self,
@@ -1886,7 +1885,7 @@ class PlantingRunService:
                 existing = self._plant_repo.get_by_key(plant_key)
                 if existing and existing.removed_on is None:
                     existing.removed_on = today_utc()
-                    self._plant_repo.update(plant_key, existing)
+                    self._plant_repo.write_fields(plant_key, existing, ("removed_on",))
                     removed.append(plant_key)
             except Exception:
                 pass
@@ -1968,6 +1967,9 @@ class PlantingRunService:
             phase_name=phase_name,
             phase_started_on=median_low(starts) if starts else None,
             growing_since=run_start.date() if run_start else None,
+            hemisphere=hemisphere_of_placement(
+                self._site_repo, tenant_key=tenant_key, site_key=None, location_key=run.location_key
+            ),
         )
 
     # ── Phase timeline ─────────────────────────────────────────────────
@@ -2240,14 +2242,11 @@ class PlantingRunService:
             else:
                 matched.actual_duration_days = None
 
-            self._phase_repo.update_phase_history(matched.key, matched, before=before)
-
-            # Update plant's current_phase_started_at if this is the open phase
-            if matched.exited_at is None and entered_at is not None:
-                plant = self._plant_repo.get_by_key(plant_key)
-                if plant:
-                    plant.current_phase_started_at = entered_at
-                    self._plant_repo.update(plant_key, plant)
+            # The start of the open phase is also the plant's current_phase_started_at.
+            starts_plant = matched.exited_at is None and entered_at is not None
+            self._phase_repo.update_phase_history(
+                matched.key, matched, before=before, plant_key=plant_key if starts_plant else None
+            )
 
             updated_count += 1
 
@@ -2340,7 +2339,7 @@ class PlantingRunService:
                 entered_at = self._close_open_histories(plant_key, run_entered_at, reason="detach_from_run")
                 plant.current_phase_key = run.current_phase_key
                 plant.current_phase_started_at = entered_at
-                self._plant_repo.update(plant_key, plant)
+                self._plant_repo.write_phase(plant_key, plant)
                 if self._phase_repo:
                     self._phase_repo.create_phase_history(
                         PhaseHistory(
@@ -2398,7 +2397,8 @@ class PlantingRunService:
         )
 
     def get_runs_for_plant(self, plant_key: PlantID) -> list[PlantingRun]:
-        return self._repo.get_runs_for_plant(plant_key)
+        """Every run the plant belonged to, the ones it was detached from included."""
+        return self._repo.get_runs_for_plant(plant_key, include_detached=True)
 
     # ── Nutrient plan assignment ───────────────────────────────────────
 
