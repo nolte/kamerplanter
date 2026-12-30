@@ -295,3 +295,67 @@ def test_an_off_path_phase_is_no_step_towards_the_harvest(phase_key: str, expect
         today=TODAY,
     )
     assert (harvest.on - TODAY).days == expected if harvest else expected is None
+
+
+def _legacy_phases() -> list[GrowthPhase]:
+    return [
+        GrowthPhase(_key="g1", name="vegetative", lifecycle_key="lc", typical_duration_days=30, sequence_order=1),
+        GrowthPhase(
+            _key="g2",
+            name="harvest",
+            lifecycle_key="lc",
+            typical_duration_days=60,
+            sequence_order=2,
+            allows_harvest=True,
+        ),
+    ]
+
+
+def _legacy_repo(current: GrowthPhase) -> MagicMock:
+    lifecycle_repo = MagicMock()
+    lifecycle_repo.get_lifecycle_by_species.return_value = LifecycleConfig(
+        _key="lc", species_key="unbound", cycle_type=CycleType.ANNUAL
+    )
+    lifecycle_repo.get_lifecycle_by_key.return_value = lifecycle_repo.get_lifecycle_by_species.return_value
+    lifecycle_repo.get_phases_by_lifecycle.return_value = _legacy_phases()
+    lifecycle_repo.get_phase_by_key.return_value = current
+    return lifecycle_repo
+
+
+@pytest.mark.parametrize("planted_days_ago", [40, 200])
+def test_a_plant_in_the_harvest_phase_of_the_old_model_is_open_since_it_entered_it(
+    repo: _Repo, planted_days_ago: int
+) -> None:
+    """It read "overdue" once planting day plus all phases had passed, although the plant was being harvested."""
+    lifecycle_repo = _legacy_repo(_legacy_phases()[1])
+    current = _current(repo, "unbound", "g2", 5, planted_days_ago=planted_days_ago, lifecycle_repo=lifecycle_repo)
+    assert _harvest(current) == (-5, True)
+
+
+def test_a_phase_without_a_recorded_start_counts_from_the_planting_day_like_the_garden_plan(repo: _Repo) -> None:
+    lifecycle_repo = MagicMock()
+    lifecycle_repo.get_lifecycle_by_species.return_value = None
+    lifecycle_repo.get_phase_by_key.return_value = None
+    key = _entry_key(repo, "Eruca vesicaria", "vegetative")
+    plant_repo = MagicMock()
+    plant_repo.get_or_raise.return_value = PlantInstance(
+        _key="p",
+        tenant_key="t",
+        instance_id="P",
+        species_key="Eruca vesicaria",
+        planted_on=TODAY - timedelta(days=4),
+        current_phase_key=key,
+    )
+    lifecycle_repo.get_phase_history.return_value = []
+    lifecycle_repo.get_transition_rules.return_value = []
+    current = PhaseService(lifecycle_repo, plant_repo, phase_seq_repo=repo).get_current_phase("p")
+    assert _harvest(current) == (10, False)
+
+
+def test_a_sequence_without_entries_leaves_the_growth_phases_in_charge_as_in_the_calendar(
+    repo: _Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(repo, "get_entries_for_sequence", lambda _key: [])
+    lifecycle_repo = _legacy_repo(_legacy_phases()[0])
+    current = _current(repo, "Eruca vesicaria", "g1", 2, planted_days_ago=10, lifecycle_repo=lifecycle_repo)
+    assert _harvest(current) == (80, False)

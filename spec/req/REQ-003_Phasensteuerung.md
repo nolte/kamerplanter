@@ -1568,7 +1568,7 @@ Der Tag, an dem die Ernte voraussichtlich öffnet, wird an genau einem Ort berec
 
 - **Regel:** Beginn der laufenden Phase + wirksame Dauern der Phasen bis zur nächsten Phase mit Ernteerlaubnis +
   `harvest_from_day` dieser Phase. Phasen außerhalb des linearen Pfads (E6) zählen nicht mit. Eine Pflanze ohne Phase
-  beginnt am Pflanztag mit der ersten.
+  beginnt am Pflanztag mit der ersten. Fehlt der Beginn der laufenden Phase, gilt der Pflanztag, wie im Gartenplan.
 - Der Termin ist ein **Plantermin**: Er nimmt an, dass jede weitere Phase an ihrem Tag gewechselt wird, und stimmt mit dem
   geplanten Balken im Kalender überein. Überzieht eine Phase, bleibt er stehen. Liegt er in der Vergangenheit und ist
   `is_harvest_open` falsch, ist der Phasenwechsel fällig.
@@ -1577,6 +1577,8 @@ Der Tag, an dem die Ernte voraussichtlich öffnet, wird an genau einem Ort berec
   des linearen Pfads, entfernte Pflanze, Art ohne Ernte (`allows_harvest: false`) oder für den Mandanten nicht lesbare
   Art, keine Erntephase mehr voraus.
 - **Art ohne Phasensequenz:** Pflanztag + Summe aller Wachstumsphasen, sofern eine davon Ernte erlaubt (wie bisher).
+  Steht die Pflanze in einer Phase mit Ernteerlaubnis, ist die Ernte seit dem Beginn dieser Phase geöffnet. Eine Sequenz
+  ohne Einträge zählt wie keine Sequenz.
 
 Dieselbe Reihenfolge — erst die Phasensequenz mit den Artabweichungen, sonst die Wachstumsphasen — gilt für jeden Leser
 der Phasen einer Art: Phasenbalken und Gießvorschau im Kalender (REQ-015), Phasentabelle der Sorte, Phasenvorlagen eines

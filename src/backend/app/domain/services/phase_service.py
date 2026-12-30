@@ -137,8 +137,9 @@ class PhaseService:
         # Try PhaseSequence first
         if self._phase_seq_repo:
             seq = self._phase_seq_repo.get_sequence_by_species(species_key)
-            if seq:
-                entries = entries_of_species(self._phase_seq_repo, seq)
+            entries = entries_of_species(self._phase_seq_repo, seq) if seq else []
+            # A sequence without entries gives a plant no phase; the growth phases stay in charge, as in the calendar.
+            if seq and entries:
                 phases: list[dict] = []
                 for entry in entries:
                     defn = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
@@ -476,14 +477,18 @@ class PhaseService:
         """The plant's expected harvest (#3433), from the model that drives its species (``driven_by``, ``phases``)."""
         if not phases or plant.removed_on is not None or not self._yields_a_harvest(plant):
             return None
-        if driven_by != "phase_sequence":
-            return expected_harvest_in_growth_phases(phases, planted_on=plant.planted_on)
+        phase_key = active.phase_key if active else plant.current_phase_key
         started = ensure_aware_utc(active.entered_at if active else plant.current_phase_started_at)
+        started_on = started.date() if started else None
+        if driven_by != "phase_sequence":
+            return expected_harvest_in_growth_phases(
+                phases, phase_key=phase_key, phase_started_on=started_on, planted_on=plant.planted_on
+            )
         return expected_harvest_in_sequence(
             phases,
-            phase_key=active.phase_key if active else plant.current_phase_key,
+            phase_key=phase_key,
             phase_name=phase_name,
-            phase_started_on=started.date() if started else None,
+            phase_started_on=started_on,
             planted_on=plant.planted_on,
             today=today_utc(),
         )
