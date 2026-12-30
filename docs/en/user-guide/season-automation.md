@@ -80,7 +80,7 @@ As soon as a site switches into winter dormancy, Kamerplanter automatically acti
 
 <!-- REQ-047 -->
 
-In spring, perennial plants move from their rest phase into the next growing phase of their sequence, for example sprouting or flowering. Their fertilizing reminders appear again with it.
+In spring, perennial plants move from their rest phase into the next growing phase of their sequence, for example sprouting or flowering. Their fertilizing reminders appear again with it. If you already ended the rest yourself this winter, the plant stays in the phase you chose.
 
 When the site leaves winter dormancy again (transitioning into spring reactivation), Kamerplanter automatically switches off the winter-dormancy care plan and returns to the normal seasonal watering rhythm. If a plant rested without watering, Kamerplanter creates a watering task for it again right away, provided **Auto-create watering tasks** is enabled in its care profile — due after the normal interval from your last real watering. If that was before winter, the new task is due at once.
 

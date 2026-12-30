@@ -80,7 +80,7 @@ Sobald ein Standort in die Winterruhe wechselt, schaltet Kamerplanter für alle 
 
 <!-- REQ-047 -->
 
-Mehrjährige Pflanzen kommen im Frühjahr aus ihrer Ruhephase in die nächste Wachstumsphase ihres Ablaufs, zum Beispiel in den Austrieb oder in die Blüte. Damit erscheinen auch die Dünge-Erinnerungen wieder.
+Mehrjährige Pflanzen kommen im Frühjahr aus ihrer Ruhephase in die nächste Wachstumsphase ihres Ablaufs, zum Beispiel in den Austrieb oder in die Blüte. Damit erscheinen auch die Dünge-Erinnerungen wieder. Hast du die Ruhe in diesem Winter schon selbst beendet, bleibt die Pflanze in der Phase, die du gewählt hast.
 
 Verlässt der Standort die Winterruhe wieder (Übergang in die Frühjahrs-Rückholung), schaltet Kamerplanter den Winterruhe-Pflegeplan automatisch ab und kehrt zum normalen saisonalen Gießrhythmus zurück. Hat eine Pflanze ohne Gießen geruht, legt Kamerplanter dabei sofort wieder eine Gießaufgabe an, sofern im Pflegeprofil **Gießaufgaben automatisch erstellen** aktiv ist — fällig nach dem normalen Intervall ab deinem letzten echten Gießen. Lag das vor dem Winter, ist die neue Aufgabe gleich fällig.
 

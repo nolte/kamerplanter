@@ -152,7 +152,7 @@ Welche Erinnerungen du bekommst, hängt von der aktuellen Phase der Pflanze ab. 
 
 - **Wechselt die Pflanze in eine solche Phase**, schließt Kamerplanter ihre offenen, automatisch erstellten und jetzt unpassenden Pflegeaufgaben bei der nächsten täglichen Planung als **Übersprungen**. Als Gießen oder Düngen zählt das nicht. Selbst angelegte Aufgaben, Aufgaben in Bearbeitung, wiederkehrende Aufgaben und solche, die du selbst wieder geöffnet hast, bleiben offen.
 - **Verlässt sie die Phase**, erscheinen fällige Erinnerungen wieder. Die Aufgaben dazu legt die nächste tägliche Planung an.
-- **Steht eine Pflanze schon länger in der Phase Dormanz** oder hat sie dort begonnen, erinnert dich Kamerplanter ans Gießen. Ans Düngen erinnert es erst wieder, wenn sie die Phase wechselt.
+- **Steht eine Pflanze schon länger in der Phase Dormanz** oder beginnt sie dort, wie viele neue mehrjährige Pflanzen, erinnert dich Kamerplanter ans Gießen und an Kontrollen. Ans Düngen, Umtopfen, Ausputzen und an die Kontrolle von Standort und Luftfeuchtigkeit erinnert es erst wieder, wenn sie die Phase wechselt. Wächst die Pflanze schon, stelle ihre Phase von Hand um.
 
 !!! tip "Warum kein Dünger im Winter?"
     Bei reduziertem Licht im Winter sinkt die Photosynthese-Rate. Zimmerpflanzen können die Nährstoffe nicht verwerten — Dünger akkumuliert als Salz im Substrat und schädigt die Wurzeln.

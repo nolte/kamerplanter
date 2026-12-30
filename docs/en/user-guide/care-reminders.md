@@ -152,7 +152,7 @@ Which reminders you get depends on the plant's current phase. This applies to th
 
 - **When the plant enters such a phase**, Kamerplanter closes its open, automatically created care tasks that no longer fit as **Skipped** with the next daily planning run. This does not count as watering or fertilizing. Tasks you created yourself, tasks in progress, recurring tasks and tasks you reopened yourself stay open.
 - **When it leaves the phase**, due reminders appear again. The next daily planning run creates the tasks for them.
-- **If a plant has been in the dormancy phase for a while**, or started there, Kamerplanter reminds you to water it. It reminds you to fertilize again only once the plant changes its phase.
+- **If a plant has been in the dormancy phase for a while**, or starts there, as many new perennials do, Kamerplanter reminds you of watering and checks. It reminds you of fertilizing, repotting, deadheading and the location and humidity checks again only once the plant changes its phase. If the plant is already growing, change its phase by hand.
 
 !!! tip "Why no fertiliser in winter?"
     With reduced light in winter, the photosynthesis rate drops. Houseplants cannot absorb nutrients — fertiliser accumulates as salt in the substrate and damages the roots.
