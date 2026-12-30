@@ -10,6 +10,8 @@ its exact findings, so one more finding fails, and so does a repaired plan whose
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from app.domain.engines.nutrient_plan_engine import NutrientPlanValidator
@@ -18,10 +20,20 @@ from app.migrations.yaml_loader import SEED_DATA_DIR, load_yaml_path
 
 #: The text of the plan contradicts the weeks of its entries, so their length is not known.
 _CONTRADICTORY = {
-    "Cannabis Coco DTW — Canna Coco (8W Blüte)": ["Shared boundary week W10"],
     "Cannabis DWC Rezirkulierend — TriPart (GHE)": ["Shared boundary week W11"],
     "Cannabis Autoflower Coco — Canna Coco (10 Wochen)": ["Shared boundary week W3", "Shared boundary week W5"],
     "Microgreens — Minimal (TriPart)": ["Overlapping weeks: germination (W1-1)", "Shared boundary week W2"],
+}
+
+#: Weeks in order, doses not: they deviate from the manufacturers' tables (operator decision 2026-12-30).
+_UNSOURCED_DOSES = {
+    "Tomate Hydro NFT/DWC — TriPart",
+    "Paprika Hydro — TriPart",
+    "Gurke Hydro NFT/DWC — TriPart",
+    "Allgemein Steinwolle (Rockwool) — TriPart",
+    "Erdbeere Coco DTW — Canna Coco",
+    "Allgemein Coco — Vegetatives Gemüse (Canna Coco)",
+    "Chili Coco DTW — Canna Coco",
 }
 
 
@@ -33,6 +45,12 @@ def _seeded_plans() -> dict[str, list[dict]]:
             assert plan["name"] not in plans, f"two seed plans are named {plan['name']!r}"
             plans[plan["name"]] = plan["phase_entries"]
     return plans
+
+
+def _plans_of(filename: str) -> list[dict]:
+    path = SEED_DATA_DIR / filename
+    data = load_yaml_path(path) if path.exists() else None
+    return data.get("nutrient_plans", []) if isinstance(data, dict) else []
 
 
 _PLANS = _seeded_plans()
@@ -64,16 +82,26 @@ def test_the_validator_has_no_finding(name: str) -> None:
         assert issue.startswith(start), issues
 
 
-def test_no_contradictory_plan_is_loaded() -> None:
-    """#3427: a plan with open findings lives only in the file no seeder names, and that file holds nothing else."""
+def test_no_unsourced_plan_is_loaded() -> None:
+    """#3427: the ten plans without a sourced dose live only in the file no module loads, and nothing else does."""
     unverified = {
         p["name"] for p in load_yaml_path(SEED_DATA_DIR / "nutrient_plans_hydro_unverified.yaml")["nutrient_plans"]
     }
-    loaders = "".join(p.read_text(encoding="utf-8") for p in SEED_DATA_DIR.parent.glob("seed_*.py"))
+    app = SEED_DATA_DIR.parent.parent
+    loaded = {
+        name
+        for path in app.rglob("*.py")
+        for name in re.findall(
+            r"""load_yaml(?:_path)?\([^)]*["']([\w.]+\.yaml)["']""", path.read_text(encoding="utf-8")
+        )
+    }
+    shipped = {p["name"] for f in loaded for p in _plans_of(f)}
 
-    assert unverified == set(_CONTRADICTORY)
-    assert 'load_yaml("nutrient_plans_hydro_unverified.yaml")' not in loaders
-    assert 'load_yaml("nutrient_plans_hydro.yaml")' in loaders
+    assert unverified == set(_CONTRADICTORY) | _UNSOURCED_DOSES
+    assert len(unverified) == 10
+    assert "nutrient_plans_hydro.yaml" in loaded
+    assert "nutrient_plans_hydro_unverified.yaml" not in loaded
+    assert unverified.isdisjoint(shipped)
 
 
 @pytest.mark.parametrize("name", [n for n in _PLANS if "Gardol Grünpflanzendünger" in n and "Guzmania" not in n])

@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=./schemas/fertilizers.schema.yaml
 # Zusätzliche Dünger-Marken: Canna, BioBizz, Hesi, GHE/Terra Aquatica.
 #
-# NICHT GELADEN. Die neun Produkte, die die Hydro-Pläne dosieren (Canna Coco A/B, CalMag Agent, PK 13/14, Rhizotonic,
-# TriPart Micro/Grow/Bloom, Diamond Nectar), stehen seit #3427 in nutrient_plans_hydro.yaml.
+# NICHT GELADEN. Die acht Produkte, die die beiden Hydro-Pläne dosieren (Canna Coco A/B, CalMag Agent, PK 13/14,
+# Rhizotonic, TriPart Micro/Grow/Bloom), stehen seit #3427 in nutrient_plans_hydro.yaml.
 #
 # Quellen:
 #   Canna: https://www.canna.com/en/product-overview
@@ -250,3 +250,21 @@ fertilizers:
       Hoher PK-Gehalt signalisiert Pflanze das Saisonende.
       4–6 ml/L in den letzten 10 Tagen vor der Ernte.
       Ersetzt ALLE Basisdünger. Danach Flush mit reinem Wasser.
+
+  # Dosis und Dauer: https://www.terraaquatica.com/universal-organic-biostimulants/fulvic und T-25 (nutrient_plans_hydro.yaml).
+  # Den neuen Namen belegen nur Händler. EC 0.0: keine Angabe des Herstellers gefunden.
+  - product_name: "Diamond Nectar"
+    brand: "Terra Aquatica"
+    fertilizer_type: supplement
+    is_organic: true
+    tank_safe: true
+    recommended_application: fertigation
+    npk_ratio: [0.0, 0.0, 0.0]
+    ec_contribution_per_ml: 0.0
+    mixing_priority: 40
+    ph_effect: neutral
+    bioavailability: immediate
+    notes: >-
+      Fulvinsäure-Konzentrat, heute als „Fulvic“ verkauft. 2 ml/L in der
+      Nährlösung bis zur Vorblüte, in der Blüte nicht mehr.
+      Als Blattspray 3 ml/L.

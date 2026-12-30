@@ -118,8 +118,8 @@ SCHEMA_DEBT_CEILING: dict[str, tuple[int, str]] = {
     # (method_type/method_params, calcium_ppm/magnesium_ppm). One schema question
     # across five files, not five.
     "fertilizers.yaml": (129, "nutrient_plans[] phase-entry dialect + fertilizer storage/shelf-life fields"),
-    "nutrient_plans_hydro.yaml": (230, "phase-entry dialect: product_name vs fertilizer_product_name"),
-    "nutrient_plans_hydro_unverified.yaml": (113, "phase-entry dialect + substrate/fertigation_params, #3427"),
+    "nutrient_plans_hydro.yaml": (75, "phase-entry dialect: product_name vs fertilizer_product_name"),
+    "nutrient_plans_hydro_unverified.yaml": (287, "phase-entry dialect + substrate/fertigation_params, #3427"),
     "nutrient_plans_outdoor.yaml": (267, "nutrient_plans[] phase-entry dialect"),
     "nutrient_plans_ro.yaml": (92, "nutrient_plans[] phase-entry dialect"),
     "plagron.yaml": (182, "nutrient_plans[] phase-entry dialect"),

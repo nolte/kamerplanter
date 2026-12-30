@@ -1,44 +1,55 @@
 # yaml-language-server: $schema=./schemas/fertilizers.schema.yaml
-# Nährstoffpläne für Hydro- und Coco-Substrate, samt den Produkten, die sie dosieren (#3427).
+# Zwei Hydro-/Coco-Pläne, deren Dosen sich mit den Tabellen der Hersteller belegen lassen, samt ihren Düngern (#3427).
 # Geladen von seed_nutrient_plans_hydro.py.
 #
-# Alle Pläne setzen RO-Wasser (EC ~0.0) voraus. Bei Leitungswasser (EC >0.3)
-# CalMag reduzieren und EC-Ziele um Basis-EC verringern.
+# Zehn weitere Pläne lassen sich nicht belegen und werden nicht geladen: nutrient_plans_hydro_unverified.yaml
+# (Betreiberentscheidung 2026-12-30). Hier steht nur, was eine Quelle hat; was keine hat, ist als ungeprüft markiert.
 #
-# EC-Werte sind NETTO (nach Abzug Basis-EC). pH-Werte für Hydro/Coco
-# liegen generell bei 5.5–6.3 (tiefer als Erde).
+# Beide Pläne setzen Osmosewasser (EC ~0.0) voraus. Der Gießrhythmus ist nicht hinterlegt: Einen Plan-Gießplan mit
+# Fertigation lehnt NutrientPlan ab, und ein Gießplan am Kanal erschiene für jede Phase zugleich.
 #
-# CalMag-Regel: IMMER VOR Basisdüngern zugeben (mixing_priority 8).
-# In Coco besonders wichtig wegen Kationenaustausch (Ca/Mg-Bindung).
-#
-# Vier weitere Pläne widersprechen sich selbst und werden nicht geladen: nutrient_plans_hydro_unverified.yaml.
-#
-# Der Gießrhythmus steht in der Beschreibung: Ein Plan-Gießplan mit Fertigation ist nicht erlaubt (NutrientPlan),
-# und ein Gießplan am Kanal erschiene für jede Phase zugleich.
-#
-# Quellen (aus der ursprünglichen Datei übernommen, bei #3427 nicht erneut geprüft):
-#   Canna Coco: https://www.canna.com/en/coco-grow-guide
-#   TriPart (GHE): https://www.terraaquatica.com/feeding-schedules/
-#   Allgemeine Hydro-EC-Referenz: Savvas & Adamidis (1999), Resh (2012)
+# Quellen, abgerufen am 2026-12-30:
+#   C-DE    CANNA COCO Düngeschema V26.02
+#           https://www.canna-de.com/sites/germany/files/2026-04/downloads-grow-schedule-de-coco.pdf
+#   C-AU    CANNA COCO Schedule V25.01
+#           https://www.canna.com.au/sites/australia/files/2026-04/downloads-grow-schedule-au-coco.pdf
+#   C-US    CANNA COCO Schedule V26.06
+#           https://www.cannagardening.com/sites/united_states/files/2026-06/downloads-grow-schedule-us-coco.pdf
+#   C-UK12  ältere Tabelle mit Wochenspannen
+#           https://www.canna-uk.com/sites/united_kingdom/files/2023-02/downloads-grow-schedule-coco.pdf
+#   C-AB    https://www.canna-uk.com/canna-coco-a-b
+#   C-PK    https://www.canna-de.com/canna-pk-1314 , https://www.canna-uk.com/canna-pk-1314
+#   C-RZ    https://www.canna-de.com/canna-rhizotonic , https://www.canna.com.au/canna-rhizotonic
+#   C-CM    https://www.canna-de.com/canna-calmag-agent , https://www.canna.com.au/canna-calmag-agent
+#   T-25    Terra Aquatica, Anwendungstabellen März 2025
+#           https://www.terraaquatica.com/wp-content/uploads/2025/03/tableauAppli2025-1.pdf
+#   T-TP    https://www.terraaquatica.com/mineral-fertiliser-solutions/tripart
+#   T-CM    https://www.terraaquatica.com/specific-fertilisers-nutritional-supplements/calcium-magnesium-supplement
+#   T-FAQ   https://www.terraaquatica.com/faq/why-did-you-change-your-application-charts/
 
 fertilizers:
+  # EC berechnet aus C-DE: 1.4–1.8 mS/cm bei je 2.6–3.3 ml/L = 0.54 je 1 ml A + 1 ml B, zu gleichen Teilen verteilt.
+  # Der Hersteller nennt keinen Wert je Flasche; A und B werden immer 1:1 dosiert. Dosis: C-DE, C-AB, C-UK12.
   - product_name: "Canna Coco A"
     brand: "Canna"
     fertilizer_type: base
     is_organic: false
     tank_safe: true
     recommended_application: fertigation
-    npk_ratio: [5.0, 0.0, 1.0]  # Corrected per Canna official datasheet
-    ec_contribution_per_ml: 0.15
+    npk_ratio: [5.0, 0.0, 1.0]
+    ec_contribution_per_ml: 0.27
+    ec_contribution_uncertain: true
     mixing_priority: 10
     ph_effect: neutral
     bioavailability: immediate
     notes: >-
-      CalMag-reiche Komponente des Canna Coco 2-Part-Systems.
-      IMMER zuerst hinzufügen, vor Part B (CalMag vor Sulfaten).
-      Speziell für Coco-Substrat formuliert — kompensiert
-      Ca/Mg-Bindung durch Kokos-Kationenaustausch. 1–4 ml/L.
+      Erste Komponente des Canna Coco 2-Part-Systems. Immer zuerst
+      zugeben, dann Part B in gleicher Menge (1:1).
+      2.6–3.7 ml/L laut Düngeschema, 4 ml/L laut Produktangabe.
+      NPK ungeprüft: keine Angabe des Herstellers gefunden.
+      EC-Beitrag aus dem Düngeschema berechnet, nicht veröffentlicht.
 
+  # EC und Dosis wie Canna Coco A.
   - product_name: "Canna Coco B"
     brand: "Canna"
     fertilizer_type: base
@@ -46,15 +57,20 @@ fertilizers:
     tank_safe: true
     recommended_application: fertigation
     npk_ratio: [1.0, 4.0, 2.0]
-    ec_contribution_per_ml: 0.15
+    ec_contribution_per_ml: 0.27
+    ec_contribution_uncertain: true
     mixing_priority: 20
     ph_effect: neutral
     bioavailability: immediate
     notes: >-
-      PK-reiche Komponente des Canna Coco 2-Part-Systems.
-      Nach Part A hinzufügen. 1–4 ml/L, immer gleiches Verhältnis
-      wie Part A (1:1). Enthält Schwefel und Phosphor.
+      Zweite Komponente des Canna Coco 2-Part-Systems. Nach Part A
+      zugeben, immer in gleicher Menge (1:1).
+      2.6–3.7 ml/L laut Düngeschema, 4 ml/L laut Produktangabe.
+      NPK ungeprüft: keine Angabe des Herstellers gefunden.
+      EC-Beitrag aus dem Düngeschema berechnet, nicht veröffentlicht.
 
+  # EC berechnet aus C-DE: 0.7 ml/L hebt Wasser von EC 0.0 auf 0.4 = 0.57 (C-AU mit 1.1 ml/L: 0.36). Dosis: C-DE, C-CM.
+  # pH laut C-CM (AU, US): sinkt zuerst, steigt dann in 24–48 Stunden. Kein Wert von ph_effect bildet das ab.
   - product_name: "Canna CalMag Agent"
     brand: "Canna"
     fertilizer_type: supplement
@@ -62,15 +78,21 @@ fertilizers:
     tank_safe: true
     recommended_application: fertigation
     npk_ratio: [3.0, 0.0, 0.0]
-    ec_contribution_per_ml: 0.08
+    ec_contribution_per_ml: 0.57
+    ec_contribution_uncertain: true
     mixing_priority: 8
     ph_effect: neutral
     bioavailability: immediate
     notes: >-
-      Calcium-Magnesium-Supplement (Ca 3.3%, Mg 1.0%, N 3.0%).
-      Für weiches Wasser oder RO-Wasser. VOR Basisdüngern zugeben.
-      Dosierung: 1–2 ml/L. Stabilisiert pH-Pufferkapazität.
+      Calcium-Magnesium-Supplement, Ca:Mg 3:1. Für Osmose- und
+      weiches Wasser: bis EC 0.4 zugeben, höchstens 0.7 ml/L, vor den
+      Basisdüngern. 1–2 ml/L nennt der Hersteller nur gegen Mangel.
+      Der pH-Wert sinkt zuerst und steigt dann in 24–48 Stunden.
+      NPK ungeprüft: keine Angabe des Herstellers gefunden, ein Händler
+      nennt 5.9 % N. EC-Beitrag aus dem Düngeschema berechnet.
 
+  # NPK laut C-PK: 13/14 in Volumenprozent, nach Masse 0-10-11. Dosis, Zeitpunkt: C-DE, C-PK. pH: C-PK (DE).
+  # EC berechnet aus C-DE und C-AU: 1.5 ml/L bringt 0.4–0.5 = 0.27–0.33.
   - product_name: "Canna PK 13/14"
     brand: "Canna"
     fertilizer_type: booster
@@ -79,32 +101,41 @@ fertilizers:
     recommended_application: fertigation
     npk_ratio: [0.0, 13.0, 14.0]
     ec_contribution_per_ml: 0.30
+    ec_contribution_uncertain: true
     mixing_priority: 30
-    ph_effect: neutral
+    ph_effect: acidic
     bioavailability: immediate
     notes: >-
-      Hochkonzentrierter PK-Booster für die Blütephase.
-      NUR in Woche 4–5 der Blüte verwenden (1–2 Wochen max).
-      0.5–1.5 ml/L. ACHTUNG: Sehr hoher EC-Beitrag!
-      Überdosierung führt zu Salzstress und Nährstoffblockade.
+      PK-Booster für die Blüte. Nur eine Woche lang, 3–4 Wochen vor der
+      Ernte, neben der vollen Basisdosis: 1.5 ml/L. Senkt den pH-Wert.
+      13/14 sind Volumenprozent, nach Masse 10/11.
+      EC-Beitrag aus dem Düngeschema berechnet, nicht veröffentlicht.
 
+  # Dosis und Dauer: C-RZ, C-DE. In der Nährlösung dosiert (C-RZ), deshalb tank_safe; dort alle 5–7 Tage erneuern.
+  # Blattspray 4 ml/L: C-RZ (AU). EC: C-RZ nennt nur einen minimalen Beitrag ohne Zahl; 0.02 ist der alte, ungeprüfte Wert.
   - product_name: "Canna Rhizotonic"
     brand: "Canna"
     fertilizer_type: supplement
     is_organic: false
-    tank_safe: false
-    recommended_application: drench
+    tank_safe: true
+    recommended_application: any
     npk_ratio: [0.6, 0.2, 0.6]
     ec_contribution_per_ml: 0.02
+    ec_contribution_uncertain: true
     mixing_priority: 40
     ph_effect: neutral
     bioavailability: immediate
     notes: >-
-      Algenbasierter Wurzelstimulator (Oligosaccharide + Vitamine).
-      1–4 ml/L bei Stecklingen, Umtopfen und Stresssituationen.
-      Woche 1–3 des Zyklus. Kann als Blattspray (2.5 ml/L)
-      bei Stecklingen angewendet werden.
+      Wurzelstimulator aus Algen. 4 ml/L bei der ersten Gabe, 2 ml/L im
+      Wachstum und in den ersten zwei Wochen nach der Umstellung auf
+      12/12, danach 0.5 ml/L bis Woche 7. In umlaufenden Systemen und
+      Tropfsystemen die Lösung alle 5–7 Tage erneuern.
+      Auch als Blattspray: 4 ml/L.
+      NPK und EC-Beitrag ungeprüft: keine Zahlen des Herstellers gefunden.
 
+  # EC berechnet aus T-25: untere EC-Grenze durch Summe ml/L, Mittel der fünf Stufen (0.20, 0.27, 0.36, 0.33, 0.29) = 0.29.
+  # Der Hersteller nennt keinen Wert je Flasche, deshalb steht er bei Micro, Grow und Bloom gleich. Dosis: T-25.
+  # Varianten und Grenze 70 mg/L Calcium: T-TP. Kein Supplement zur Variante Soft Water: T-CM.
   - product_name: "TriPart Micro"
     brand: "Terra Aquatica"
     fertilizer_type: base
@@ -112,16 +143,21 @@ fertilizers:
     tank_safe: true
     recommended_application: fertigation
     npk_ratio: [5.0, 0.0, 1.0]
-    ec_contribution_per_ml: 0.15
+    ec_contribution_per_ml: 0.29
+    ec_contribution_uncertain: true
     mixing_priority: 10
     ph_effect: neutral
     bioavailability: immediate
     notes: >-
-      CalMag-Basiskomponente des TriPart 3-Part-Systems (ehem. FloraMicro).
-      Ca 5%, Mg 1.5%, Fe, Mn, B, Zn, Mo, Cu. IMMER zuerst hinzufügen
-      (vor Grow und Bloom). 0.5–4 ml/L je nach Phase.
-      Hardwater-Version für Leitungswasser >0.5 EC verfügbar.
+      Basiskomponente des TriPart-Systems (ehem. FloraMicro). Es gibt zwei
+      Varianten: Hard Water ab 70 mg/L Calcium im Gießwasser, sonst Soft
+      Water. Zu Soft Water kein Calcium-Magnesium-Supplement geben.
+      0.5–2 ml/L je nach Phase. Jede Komponente einzeln ins Wasser geben
+      und gut mischen.
+      NPK ungeprüft: keine Angabe des Herstellers, Händler nennen 5-0-1
+      und 5-0-2. EC-Beitrag aus der Tabelle berechnet, nicht veröffentlicht.
 
+  # EC und Dosis wie TriPart Micro.
   - product_name: "TriPart Grow"
     brand: "Terra Aquatica"
     fertilizer_type: base
@@ -129,16 +165,19 @@ fertilizers:
     tank_safe: true
     recommended_application: fertigation
     npk_ratio: [3.0, 1.0, 6.0]
-    ec_contribution_per_ml: 0.10
+    ec_contribution_per_ml: 0.29
+    ec_contribution_uncertain: true
     mixing_priority: 20
     ph_effect: neutral
     bioavailability: immediate
     notes: >-
       Wachstumskomponente des TriPart-Systems (ehem. FloraGro).
-      NPK 3-1-6 + Magnesium. Nach Micro, vor Bloom hinzufügen.
-      0.5–4 ml/L. Höhere Dosis in der vegetativen Phase,
-      reduziert in der Blüte (1 ml/L als Background-N).
+      0.5–2 ml/L: am meisten im Wachstum und vor der Blüte, 0.8 ml/L in
+      der Blüte.
+      NPK ungeprüft: keine Angabe des Herstellers, Händler nennen 3-1-6
+      und 3-2-6. EC-Beitrag aus der Tabelle berechnet, nicht veröffentlicht.
 
+  # EC und Dosis wie TriPart Micro.
   - product_name: "TriPart Bloom"
     brand: "Terra Aquatica"
     fertilizer_type: base
@@ -146,306 +185,38 @@ fertilizers:
     tank_safe: true
     recommended_application: fertigation
     npk_ratio: [0.0, 5.0, 4.0]
-    ec_contribution_per_ml: 0.10
+    ec_contribution_per_ml: 0.29
+    ec_contribution_uncertain: true
     mixing_priority: 30
     ph_effect: neutral
     bioavailability: immediate
     notes: >-
       Blütekomponente des TriPart-Systems (ehem. FloraBloom).
-      NPK 0-5-4 + Magnesium + Schwefel. Nach Micro und Grow
-      hinzufügen. 0.5–4 ml/L. Primäre PK-Quelle.
-      In der vegetativen Phase minimal dosieren (0.5 ml/L).
-
-  - product_name: "Diamond Nectar"
-    brand: "Terra Aquatica"
-    fertilizer_type: supplement
-    is_organic: true
-    tank_safe: true
-    recommended_application: fertigation
-    npk_ratio: [0.0, 0.0, 0.0]
-    ec_contribution_per_ml: 0.0
-    mixing_priority: 40
-    ph_effect: neutral
-    bioavailability: immediate
-    notes: >-
-      Fulvinsäure-Konzentrat (ehem. GHE Diamond Nectar). Natürlicher
-      Chelator — verbessert Nährstoffverfügbarkeit und Transport.
-      1–3 ml/L gesamter Zyklus. Besonders effektiv in Hydro und Coco.
-      Cheliert Mikronährstoffe (Fe, Mn, Zn) für bessere Aufnahme.
-      Auch als Blattspray (1 ml/L) wirksam.
+      0.5–2.4 ml/L: 0.6 ml/L im Wachstum, 2.4 ml/L in der Blüte.
+      NPK ungeprüft: keine Angabe des Herstellers, ein Händler nennt 0-5-4.
+      EC-Beitrag aus der Tabelle berechnet, nicht veröffentlicht.
 
 nutrient_plans:
 
   # ══════════════════════════════════════════════════════════════════════════════
-  # Tomate Hydro — NFT/DWC (TriPart)
-  # ══════════════════════════════════════════════════════════════════════════════
-  - name: "Tomate Hydro NFT/DWC — TriPart"
-    description: >-
-      Tomatenplan für NFT oder DWC mit Terra Aquatica TriPart.
-      Tomaten sind Starkzehrer und vertragen hohe EC-Werte (bis 2.5).
-      CalMag essenziell — Blütenendfäule (BER) bei Ca-Mangel!
-      Anpassbar für Fleisch-, Cherry- und Cocktailtomaten.
-    recommended_substrate_type: hydro_solution
-    reference_substrate_type: hydro_solution
-    author: Kamerplanter Referenzdaten
-    is_template: true
-    version: "1.0"
-    tags: [tomate, hydro, nft, dwc, tripart, gemüse, starkzehrer]
-    phase_entries:
-      - phase_name: seedling
-        sequence_order: 1
-        week_start: 1
-        week_end: 3
-        npk_ratio: [2.0, 1.0, 3.0]
-        reference_ec_ms: 0.8
-        notes: >-
-          Jungpflanzenphase in Steinwolle oder Propagator.
-          Halbe Dosis TriPart. CalMag 1.0 ml/L. pH 5.5–5.8.
-          Wassertemperatur 20–22°C. Belichtung 16/8.
-        delivery_channels:
-          - channel_id: propagation
-            label: "Propagation (Tomate)"
-            application_method: fertigation
-            target_ec_ms: 0.8
-            target_ph: 5.8
-            drench_params:
-              volume_per_feeding_liters: 0.1
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 1.0
-              - product_name: "TriPart Micro"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 0.5
-
-      - phase_name: vegetative
-        sequence_order: 2
-        week_start: 4
-        week_end: 8
-        npk_ratio: [4.0, 1.0, 5.0]
-        reference_ec_ms: 1.5
-        notes: >-
-          Vegetatives Wachstum. Grow dominant (3.5 ml/L), Micro 3 ml/L
-          für CalMag. CalMag extra 1.5 ml/L bei RO-Wasser. Bloom minimal
-          (1 ml/L). Starkes Wurzel- und Stängelwachstum anstreben.
-          Diamond Nectar für Mikronährstoff-Chelatierung.
-        delivery_channels:
-          - channel_id: hydro-veg
-            label: "Hydro-Reservoir (Vegi)"
-            application_method: fertigation
-            target_ec_ms: 1.5
-            target_ph: 5.8
-            drench_params:
-              volume_per_feeding_liters: 10.0
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Micro"
-                ml_per_liter: 3.0
-              - product_name: "TriPart Grow"
-                ml_per_liter: 3.5
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 1.0
-              - product_name: "Diamond Nectar"
-                ml_per_liter: 1.5
-
-      - phase_name: flowering
-        sequence_order: 3
-        week_start: 9
-        week_end: 13
-        npk_ratio: [3.0, 4.0, 6.0]
-        reference_ec_ms: 2.2
-        notes: >-
-          Blüte und Fruchtansatz. Bloom dominant (3 ml/L), Grow reduziert
-          (1.5 ml/L). CalMag 2.0 ml/L — KRITISCH für Tomaten!
-          Ca-Mangel = Blütenendfäule (BER). EC kann bis 2.5 steigen.
-          Cherry-Tomaten bei höherer EC = konzentrierterer Geschmack.
-        delivery_channels:
-          - channel_id: hydro-bloom
-            label: "Hydro-Reservoir (Fruchtung)"
-            application_method: fertigation
-            target_ec_ms: 2.2
-            target_ph: 5.9
-            drench_params:
-              volume_per_feeding_liters: 15.0
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 2.0
-              - product_name: "TriPart Micro"
-                ml_per_liter: 3.0
-              - product_name: "TriPart Grow"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 3.0
-              - product_name: "Diamond Nectar"
-                ml_per_liter: 1.5
-
-      - phase_name: ripening
-        sequence_order: 4
-        week_start: 14
-        week_end: 24
-        npk_ratio: [2.0, 4.0, 6.0]
-        reference_ec_ms: 2.0
-        notes: >-
-          Dauerernteperiode. EC leicht senken (2.0). Bloom weiter dominant.
-          CalMag beibehalten (2.0 ml/L). Reife Früchte regelmäßig ernten,
-          fördert Neuansatz. Pflanze produziert 3–6 Monate kontinuierlich.
-          KEIN Flush bei Tomaten — bis zum Ende düngen.
-        delivery_channels:
-          - channel_id: hydro-harvest
-            label: "Hydro-Reservoir (Dauerernte)"
-            application_method: fertigation
-            target_ec_ms: 2.0
-            target_ph: 6.0
-            drench_params:
-              volume_per_feeding_liters: 15.0
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 2.0
-              - product_name: "TriPart Micro"
-                ml_per_liter: 2.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 1.0
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 3.0
-
-  # ══════════════════════════════════════════════════════════════════════════════
-  # Paprika Hydro — NFT/DWC (TriPart)
-  # ══════════════════════════════════════════════════════════════════════════════
-  - name: "Paprika Hydro — TriPart"
-    description: >-
-      Paprika/Peperoni-Plan für Hydro (NFT/DWC/Ebbe-Flut) mit TriPart.
-      Paprika sind Starkzehrer, ähnlich Tomate aber etwas niedrigere EC.
-      Lange Kulturzeit (16–20 Wochen). CalMag gegen Blütenendfäule.
-    recommended_substrate_type: hydro_solution
-    reference_substrate_type: hydro_solution
-    author: Kamerplanter Referenzdaten
-    is_template: true
-    version: "1.0"
-    tags: [paprika, peperoni, hydro, nft, dwc, tripart, gemüse, starkzehrer]
-    phase_entries:
-      - phase_name: seedling
-        sequence_order: 1
-        week_start: 1
-        week_end: 4
-        npk_ratio: [2.0, 1.0, 2.0]
-        reference_ec_ms: 0.7
-        notes: >-
-          Lange Keimung (10–14 Tage bei 25–28°C). Halbe Dosis TriPart.
-          CalMag 1.0 ml/L. Paprika wachsen anfangs langsam — Geduld!
-        delivery_channels:
-          - channel_id: propagation
-            label: "Propagation (Paprika)"
-            application_method: fertigation
-            target_ec_ms: 0.7
-            target_ph: 5.8
-            drench_params:
-              volume_per_feeding_liters: 0.1
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 1.0
-              - product_name: "TriPart Micro"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 1.0
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 0.5
-
-      - phase_name: vegetative
-        sequence_order: 2
-        week_start: 5
-        week_end: 9
-        npk_ratio: [3.0, 1.0, 4.0]
-        reference_ec_ms: 1.4
-        notes: >-
-          Starkes vegetatives Wachstum. Grow dominant. CalMag 1.5 ml/L.
-          Paprika verzweigen sich natürlich — Königsblüte entfernen
-          für bessere Verzweigung und höheren Gesamtertrag.
-        delivery_channels:
-          - channel_id: hydro-veg
-            label: "Hydro-Reservoir (Vegi)"
-            application_method: fertigation
-            target_ec_ms: 1.4
-            target_ph: 5.8
-            drench_params:
-              volume_per_feeding_liters: 10.0
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Micro"
-                ml_per_liter: 2.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 3.0
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 1.0
-
-      - phase_name: flowering
-        sequence_order: 3
-        week_start: 10
-        week_end: 15
-        npk_ratio: [2.0, 3.0, 5.0]
-        reference_ec_ms: 1.8
-        notes: >-
-          Blüte und Fruchtansatz. Bloom dominant (2.5 ml/L), Grow reduziert
-          (1.5 ml/L). CalMag 2.0 ml/L — wichtig gegen BER!
-          Paprika blühen und fruchten gleichzeitig über Monate.
-        delivery_channels:
-          - channel_id: hydro-bloom
-            label: "Hydro-Reservoir (Fruchtung)"
-            application_method: fertigation
-            target_ec_ms: 1.8
-            target_ph: 6.0
-            drench_params:
-              volume_per_feeding_liters: 12.0
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 2.0
-              - product_name: "TriPart Micro"
-                ml_per_liter: 2.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 2.5
-
-      - phase_name: ripening
-        sequence_order: 4
-        week_start: 16
-        week_end: 24
-        npk_ratio: [2.0, 3.0, 5.0]
-        reference_ec_ms: 1.6
-        notes: >-
-          Dauerernte 6–10 Wochen. EC leicht senken. CalMag beibehalten.
-          Reife Früchte regelmäßig ernten. Pflanze produziert
-          kontinuierlich bei ausreichender Belichtung (14–16h).
-        delivery_channels:
-          - channel_id: hydro-harvest
-            label: "Hydro-Reservoir (Dauerernte)"
-            application_method: fertigation
-            target_ec_ms: 1.6
-            target_ph: 6.0
-            drench_params:
-              volume_per_feeding_liters: 12.0
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Micro"
-                ml_per_liter: 2.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 1.0
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 2.5
-
-  # ══════════════════════════════════════════════════════════════════════════════
   # Salat & Kräuter Hydro — NFT (Niedrige EC)
   # ══════════════════════════════════════════════════════════════════════════════
+  # Dosen unverändert, ohne CalMag (Betreiberentscheidung 2026-12-30). Vergleich mit T-25, Micro/Grow/Bloom in ml/L:
+  #   Sämling 0.5/0.5/0.3, Tabelle „1st roots“ 0.5/0.5/0.5; Wachstum 1.5/2.0/0.5, Tabelle „Growing“ 1.2/1.8/0.6.
+  # Nur Osmosewasser + Micro Soft Water, ohne Calcium-Magnesium-Supplement: T-CM, T-TP.
+  # Ohne Herstellerangabe: Wochen, Ziel-EC, NPK-Verhältnis der Phasen und Gießmengen. T-FAQ: Die Tabelle nennt seit 2017
+  # keine Wochen mehr.
+  # Offen: Für das Wachstum ergeben 4.0 ml/L nach der Tabelle etwa EC 1.2, der Plan zielt auf 0.9. Die EC-Prüfung meldet
+  # das; keine Quelle sagt, ob Dosis oder Ziel falsch ist.
   - name: "Salat & Kräuter NFT — TriPart (Low EC)"
     description: >-
       Niedrig-EC-Plan für Blattgemüse und Kräuter in NFT-Systemen.
       Salat, Basilikum, Koriander, Dill, Petersilie, Rucola.
       Schnelle Kultur (4–6 Wochen nach Transplant). TriPart Basis,
       Grow-dominant für Blattwachstum. EC nie über 1.2!
+      Mit Osmose- oder weichem Wasser TriPart Micro in der Variante
+      Soft Water verwenden und kein Calcium-Magnesium-Supplement zugeben:
+      Der Hersteller schließt beides zusammen aus.
     recommended_substrate_type: hydro_solution
     reference_substrate_type: hydro_solution
     author: Kamerplanter Referenzdaten
@@ -461,7 +232,7 @@ nutrient_plans:
         reference_ec_ms: 0.4
         notes: >-
           Keimung in Steinwolle-Plugs oder Schwamm. Sehr niedrige EC!
-          Halbe Dosis TriPart. CalMag 0.5 ml/L. Nach Wurzelaustritt
+          TriPart nahe der Hersteller-Stufe „erste Wurzeln“. Nach Wurzelaustritt
           (7–10 Tage) in NFT-Kanal umsetzen.
         delivery_channels:
           - channel_id: propagation
@@ -472,8 +243,6 @@ nutrient_plans:
             drench_params:
               volume_per_feeding_liters: 0.02
             fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 0.5
               - product_name: "TriPart Micro"
                 ml_per_liter: 0.5
               - product_name: "TriPart Grow"
@@ -489,7 +258,7 @@ nutrient_plans:
         reference_ec_ms: 0.9
         notes: >-
           Hauptwachstumsphase. Grow dominant (2 ml/L), Bloom minimal (0.5 ml/L).
-          CalMag 1.0 ml/L. pH 5.5–6.0. Wassertemperatur 18–20°C
+          pH 5.5–6.0. Wassertemperatur 18–20°C
           (höher = Schossen bei Salat). NFT-Flussrate 1–2 L/min.
           Keine PK-Booster nötig — Blattgemüse braucht N, nicht P.
         delivery_channels:
@@ -501,8 +270,6 @@ nutrient_plans:
             drench_params:
               volume_per_feeding_liters: 10.0
             fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 1.0
               - product_name: "TriPart Micro"
                 ml_per_liter: 1.5
               - product_name: "TriPart Grow"
@@ -530,8 +297,6 @@ nutrient_plans:
             drench_params:
               volume_per_feeding_liters: 10.0
             fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 0.8
               - product_name: "TriPart Micro"
                 ml_per_liter: 1.0
               - product_name: "TriPart Grow"
@@ -540,634 +305,245 @@ nutrient_plans:
                 ml_per_liter: 0.5
 
   # ══════════════════════════════════════════════════════════════════════════════
-  # Erdbeere Coco — Drain-to-Waste (Canna Coco)
+  # Cannabis Coco — Drain-to-Waste (9 Wochen ab 12/12)
   # ══════════════════════════════════════════════════════════════════════════════
-  - name: "Erdbeere Coco DTW — Canna Coco"
+  # Neu aufgebaut nach C-DE (V26.02); Einzelwerte aus C-AU/C-US, die in den Spannen von C-DE liegen. Woche 1 steht nicht in
+  # der Tabelle. Die Rundung von Tag 1–25 auf ganze Wochen ist unsere; „Veg I“ zu wiederholen erlaubt der Hersteller.
+  # Ziel-EC: Mitte der EC-Spanne „Nährstoffe“ aus C-DE plus 0.4 für das mit CalMag Agent eingestellte Osmosewasser:
+  #   1.4–1.8 → 2.0, 1.6–2.0 → 2.2, 2.0–2.5 → 2.65. pH liegt in der Spanne des Herstellers (5.5–6.2).
+  # Ohne Herstellerangabe, aus dem alten Plan: NPK-Verhältnis der Phasen und Gießmengen.
+  - name: "Cannabis Coco DTW — Canna Coco (9 Wochen ab 12/12)"
     description: >-
-      Erdbeerplan für Coco (Drain-to-Waste) mit Canna Coco A+B.
-      Erdbeeren sind Mittelzehrer mit hohem Ca/K-Bedarf.
-      pH 5.5–6.0 für optimale Fe-Aufnahme (Chlorose vermeiden).
-      Dauertragende Sorten produzieren 4–6 Monate in Coco.
-      Bewässerung: Fertigation täglich, 2x am Tag, erste Gabe um 07:00 Uhr.
+      Cannabis in Coco, Drain-to-Waste, nach dem CANNA-COCO-Düngeschema
+      (Stand 26.02): 9 Wochen ab der Umstellung auf 12 Stunden Licht,
+      davon 8 mit Dünger und die letzte nur mit Wasser. Gilt für
+      Osmosewasser. CalMag Agent nur so weit zugeben, bis das Wasser
+      EC 0.4 erreicht, höchstens 0.7 ml/L. Mit Leitungswasser ab EC 0.4
+      entfällt es.
     recommended_substrate_type: coco
     reference_substrate_type: coco
     author: Kamerplanter Referenzdaten
     is_template: true
-    version: "1.0"
-    tags: [erdbeere, coco, canna, drain-to-waste, obst, mittelzehrer]
-    phase_entries:
-      - phase_name: seedling
-        sequence_order: 1
-        week_start: 1
-        week_end: 3
-        npk_ratio: [2.0, 1.0, 3.0]
-        reference_ec_ms: 0.6
-        notes: >-
-          Jungpflanze/Steckling einsetzen. Halbe Dosis Canna Coco A+B.
-          CalMag 1.0 ml/L. Rhizotonic 2 ml/L für schnelles Anwachsen.
-          Erdbeeren aus Ausläufern oder Setzlingen, selten aus Samen.
-        delivery_channels:
-          - channel_id: fertigation-seedling
-            label: "Jungpflanze (Erdbeere)"
-            application_method: fertigation
-            target_ec_ms: 0.6
-            target_ph: 5.8
-            drench_params:
-              volume_per_feeding_liters: 0.1
-            fertilizer_dosages:
-              - product_name: "Canna CalMag Agent"
-                ml_per_liter: 1.0
-              - product_name: "Canna Coco A"
-                ml_per_liter: 2.0
-              - product_name: "Canna Coco B"
-                ml_per_liter: 2.0
-              - product_name: "Canna Rhizotonic"
-                ml_per_liter: 2.0
-
-      - phase_name: vegetative
-        sequence_order: 2
-        week_start: 4
-        week_end: 7
-        npk_ratio: [3.0, 1.0, 4.0]
-        reference_ec_ms: 1.0
-        notes: >-
-          Blattaufbau und Kronenstärkung. Canna Coco A+B je 3 ml/L.
-          CalMag 1.5 ml/L. Ausläufer entfernen für Fruchtertrag!
-          Erdbeeren sind Kurztagspflanzen — Blühinduktion bei <12h Licht
-          (einmaltragende) oder tagneutral (immertragende).
-        delivery_channels:
-          - channel_id: fertigation-veg
-            label: "Vegetativ (Erdbeere)"
-            application_method: fertigation
-            target_ec_ms: 1.0
-            target_ph: 5.8
-            drench_params:
-              volume_per_feeding_liters: 0.2
-            fertilizer_dosages:
-              - product_name: "Canna CalMag Agent"
-                ml_per_liter: 1.5
-              - product_name: "Canna Coco A"
-                ml_per_liter: 3.0
-              - product_name: "Canna Coco B"
-                ml_per_liter: 3.0
-
-      - phase_name: flowering
-        sequence_order: 3
-        week_start: 8
-        week_end: 11
-        npk_ratio: [2.0, 3.0, 5.0]
-        reference_ec_ms: 1.3
-        notes: >-
-          Blüte und Fruchtansatz. Canna Coco A+B je 3.5 ml/L.
-          CalMag 2.0 ml/L — Ca-Mangel = weiche, faulige Früchte!
-          PK 13/14 NICHT verwenden (zu aggressiv für Erdbeeren).
-          Kalium natürlich über Coco B. pH 5.8–6.0.
-        delivery_channels:
-          - channel_id: fertigation-bloom
-            label: "Blüte/Fruchtung (Erdbeere)"
-            application_method: fertigation
-            target_ec_ms: 1.3
-            target_ph: 5.9
-            drench_params:
-              volume_per_feeding_liters: 0.3
-            fertilizer_dosages:
-              - product_name: "Canna CalMag Agent"
-                ml_per_liter: 2.0
-              - product_name: "Canna Coco A"
-                ml_per_liter: 3.5
-              - product_name: "Canna Coco B"
-                ml_per_liter: 3.5
-
-      - phase_name: ripening
-        sequence_order: 4
-        week_start: 12
-        week_end: 24
-        npk_ratio: [2.0, 2.0, 4.0]
-        reference_ec_ms: 1.1
-        notes: >-
-          Dauerernte 3–4 Monate bei immertragenden Sorten. EC leicht
-          senken. CalMag beibehalten. Reife Früchte täglich pflücken.
-          Höherer EC = süßere Früchte (aber weniger Ertrag).
-          Kein Flush — durchgehend düngen.
-        delivery_channels:
-          - channel_id: fertigation-harvest
-            label: "Dauerernte (Erdbeere)"
-            application_method: fertigation
-            target_ec_ms: 1.1
-            target_ph: 5.9
-            drench_params:
-              volume_per_feeding_liters: 0.3
-            fertilizer_dosages:
-              - product_name: "Canna CalMag Agent"
-                ml_per_liter: 1.5
-              - product_name: "Canna Coco A"
-                ml_per_liter: 3.0
-              - product_name: "Canna Coco B"
-                ml_per_liter: 3.0
-
-  # ══════════════════════════════════════════════════════════════════════════════
-  # Gurke Hydro — NFT/DWC (TriPart)
-  # ══════════════════════════════════════════════════════════════════════════════
-  - name: "Gurke Hydro NFT/DWC — TriPart"
-    description: >-
-      Gurkenplan für Hydro-Systeme (NFT/DWC/Ebbe-Flut) mit TriPart.
-      Gurken sind Starkzehrer mit sehr hohem K-Bedarf und schnellem
-      Wachstum. Wassertemperatur kritisch (20–22°C, nie unter 18°C).
-      Hoher Wasserverbrauch — Reservoir täglich kontrollieren.
-    recommended_substrate_type: hydro_solution
-    reference_substrate_type: hydro_solution
-    author: Kamerplanter Referenzdaten
-    is_template: true
-    version: "1.0"
-    tags: [gurke, hydro, nft, dwc, tripart, gemüse, starkzehrer]
-    phase_entries:
-      - phase_name: seedling
-        sequence_order: 1
-        week_start: 1
-        week_end: 2
-        npk_ratio: [2.0, 1.0, 3.0]
-        reference_ec_ms: 0.7
-        notes: >-
-          Schnelle Keimung (3–5 Tage bei 25–28°C). In Steinwolle vorziehen.
-          Halbe Dosis TriPart. CalMag 1.0 ml/L. Nach 2 Keimblättern
-          ins System umsetzen. ACHTUNG: Gurken hassen kalte Füße!
-        delivery_channels:
-          - channel_id: propagation
-            label: "Propagation (Gurke)"
-            application_method: fertigation
-            target_ec_ms: 0.7
-            target_ph: 5.8
-            drench_params:
-              volume_per_feeding_liters: 0.1
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 1.0
-              - product_name: "TriPart Micro"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 0.5
-
-      - phase_name: vegetative
-        sequence_order: 2
-        week_start: 3
-        week_end: 4
-        npk_ratio: [3.0, 1.0, 5.0]
-        reference_ec_ms: 1.5
-        notes: >-
-          Explosives Wachstum. Grow dominant (3 ml/L). CalMag 1.5 ml/L.
-          Gurken wachsen bis zu 30 cm/Tag! Rankhilfe ab Woche 2.
-          Reservoir täglich auffüllen — hoher Wasserverbrauch.
-        delivery_channels:
-          - channel_id: hydro-veg
-            label: "Hydro-Reservoir (Vegi)"
-            application_method: fertigation
-            target_ec_ms: 1.5
-            target_ph: 5.8
-            drench_params:
-              volume_per_feeding_liters: 15.0
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Micro"
-                ml_per_liter: 2.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 3.0
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 1.0
-
-      - phase_name: flowering
-        sequence_order: 3
-        week_start: 5
-        week_end: 7
-        npk_ratio: [2.0, 3.0, 6.0]
-        reference_ec_ms: 2.0
-        notes: >-
-          Blüte und Fruchtansatz. Bloom dominant (3 ml/L). K-Bedarf steigt
-          stark. CalMag 2.0 ml/L. Gurken blühen und fruchten gleichzeitig.
-          Bittere Früchte = Stress (Temperatur, EC-Schwankung, Trockenheit).
-        delivery_channels:
-          - channel_id: hydro-bloom
-            label: "Hydro-Reservoir (Fruchtung)"
-            application_method: fertigation
-            target_ec_ms: 2.0
-            target_ph: 5.9
-            drench_params:
-              volume_per_feeding_liters: 20.0
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 2.0
-              - product_name: "TriPart Micro"
-                ml_per_liter: 2.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 3.0
-
-      - phase_name: ripening
-        sequence_order: 4
-        week_start: 8
-        week_end: 16
-        npk_ratio: [2.0, 3.0, 6.0]
-        reference_ec_ms: 1.8
-        notes: >-
-          Dauerernte 6–10 Wochen. EC leicht senken. Tägliche Ernte
-          bei Snack-Gurken, alle 2–3 Tage bei Salatgurken.
-          Überreife Früchte sofort entfernen (hemmen Neuansatz).
-          Kein Flush — durchgehend düngen.
-        delivery_channels:
-          - channel_id: hydro-harvest
-            label: "Hydro-Reservoir (Dauerernte)"
-            application_method: fertigation
-            target_ec_ms: 1.8
-            target_ph: 5.9
-            drench_params:
-              volume_per_feeding_liters: 20.0
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Micro"
-                ml_per_liter: 2.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 1.0
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 2.5
-
-  # ══════════════════════════════════════════════════════════════════════════════
-  # Allgemein Coco — Vegetatives Gemüse (Canna Coco)
-  # ══════════════════════════════════════════════════════════════════════════════
-  - name: "Allgemein Coco — Vegetatives Gemüse (Canna Coco)"
-    description: >-
-      Universeller Coco-Plan für vegetatives Gemüse ohne spezifischen
-      Fruchtungsplan: Mangold, Spinat, Grünkohl, Pak Choi, Kohlrabi.
-      Mittel- bis Schwachzehrer. N-dominant, niedrige EC.
-      Canna Coco A+B als Basis, Drain-to-Waste.
-      Bewässerung: Fertigation täglich, 2x am Tag, erste Gabe um 07:00 Uhr.
-    recommended_substrate_type: coco
-    reference_substrate_type: coco
-    author: Kamerplanter Referenzdaten
-    is_template: true
-    version: "1.0"
-    tags: [gemüse, coco, canna, blattgemüse, allgemein, drain-to-waste, mittelzehrer]
-    phase_entries:
-      - phase_name: seedling
-        sequence_order: 1
-        week_start: 1
-        week_end: 2
-        npk_ratio: [2.0, 1.0, 2.0]
-        reference_ec_ms: 0.5
-        notes: >-
-          Keimung/Jungpflanze. Halbe Dosis Canna Coco A+B (1.5 ml/L).
-          CalMag 1.0 ml/L. Coco feucht aber nicht nass halten.
-        delivery_channels:
-          - channel_id: fertigation-seedling
-            label: "Sämling (Gemüse)"
-            application_method: fertigation
-            target_ec_ms: 0.5
-            target_ph: 5.8
-            drench_params:
-              volume_per_feeding_liters: 0.05
-            fertilizer_dosages:
-              - product_name: "Canna CalMag Agent"
-                ml_per_liter: 1.0
-              - product_name: "Canna Coco A"
-                ml_per_liter: 1.5
-              - product_name: "Canna Coco B"
-                ml_per_liter: 1.5
-
-      - phase_name: vegetative
-        sequence_order: 2
-        week_start: 3
-        week_end: 7
-        npk_ratio: [3.0, 1.0, 3.0]
-        reference_ec_ms: 1.0
-        notes: >-
-          Hauptwachstum. Canna Coco A+B je 3 ml/L. CalMag 1.5 ml/L.
-          N-dominant für Blattwachstum. EC nicht über 1.2 —
-          Blattgemüse ist salzempfindlich. 2x täglich fertigation.
-        delivery_channels:
-          - channel_id: fertigation-veg
-            label: "Wachstum (Gemüse)"
-            application_method: fertigation
-            target_ec_ms: 1.0
-            target_ph: 5.9
-            drench_params:
-              volume_per_feeding_liters: 0.2
-            fertilizer_dosages:
-              - product_name: "Canna CalMag Agent"
-                ml_per_liter: 1.5
-              - product_name: "Canna Coco A"
-                ml_per_liter: 3.0
-              - product_name: "Canna Coco B"
-                ml_per_liter: 3.0
-
-      - phase_name: ripening
-        sequence_order: 3
-        week_start: 8
-        week_end: 14
-        npk_ratio: [3.0, 1.0, 3.0]
-        reference_ec_ms: 0.9
-        notes: >-
-          Erntephase. EC leicht senken. Blatt für Blatt ernten
-          (Cut-and-Come-Again). Weiter düngen — kein Flush nötig.
-          Nachlegen möglich (Sukzession) alle 2–3 Wochen.
-        delivery_channels:
-          - channel_id: fertigation-harvest
-            label: "Ernte (Gemüse)"
-            application_method: fertigation
-            target_ec_ms: 0.9
-            target_ph: 5.9
-            drench_params:
-              volume_per_feeding_liters: 0.2
-            fertilizer_dosages:
-              - product_name: "Canna CalMag Agent"
-                ml_per_liter: 1.0
-              - product_name: "Canna Coco A"
-                ml_per_liter: 2.5
-              - product_name: "Canna Coco B"
-                ml_per_liter: 2.5
-
-  # ══════════════════════════════════════════════════════════════════════════════
-  # Allgemein Steinwolle — TriPart
-  # ══════════════════════════════════════════════════════════════════════════════
-  - name: "Allgemein Steinwolle (Rockwool) — TriPart"
-    description: >-
-      Universeller Steinwolle-Plan mit TriPart. Für Tomate, Paprika,
-      Gurke, Erdbeere in Steinwolle-Slabs oder -Würfeln.
-      Steinwolle ist pH-inert nach Konditionierung (pH 5.5 einweichen).
-      Drain-to-Waste mit 20–30% Runoff. CalMag essenziell bei RO-Wasser.
-      Bewässerung: Fertigation täglich, 3x am Tag, erste Gabe um 07:00 Uhr.
-    recommended_substrate_type: rockwool_slab
-    reference_substrate_type: rockwool_slab
-    author: Kamerplanter Referenzdaten
-    is_template: true
-    version: "1.0"
-    tags: [steinwolle, rockwool, tripart, allgemein, hydro, drain-to-waste]
-    phase_entries:
-      - phase_name: seedling
-        sequence_order: 1
-        week_start: 1
-        week_end: 3
-        npk_ratio: [2.0, 1.0, 2.0]
-        reference_ec_ms: 0.7
-        notes: >-
-          Steinwolle-Plugs vorher in pH 5.5 Lösung einweichen (24h).
-          Halbe Dosis TriPart. CalMag 1.0 ml/L.
-          Plug in Propagator bei 22–25°C, 80–90% rH.
-        delivery_channels:
-          - channel_id: fertigation-seedling
-            label: "Steinwolle-Plug (Sämling)"
-            application_method: fertigation
-            target_ec_ms: 0.7
-            target_ph: 5.5
-            drench_params:
-              volume_per_feeding_liters: 0.05
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 1.0
-              - product_name: "TriPart Micro"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 1.0
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 0.5
-
-      - phase_name: vegetative
-        sequence_order: 2
-        week_start: 4
-        week_end: 7
-        npk_ratio: [3.0, 1.0, 4.0]
-        reference_ec_ms: 1.4
-        notes: >-
-          Steinwolle-Slab oder -Würfel. Grow dominant. CalMag 1.5 ml/L.
-          3–5x täglich fertigation (kurze Intervalle, Steinwolle trocknet
-          schneller als Coco). 20–30% Runoff. EC-Messung im Slab-Drain.
-        delivery_channels:
-          - channel_id: fertigation-veg
-            label: "Steinwolle-Slab (Vegi)"
-            application_method: fertigation
-            target_ec_ms: 1.4
-            target_ph: 5.5
-            drench_params:
-              volume_per_feeding_liters: 0.15
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Micro"
-                ml_per_liter: 2.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 3.0
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 1.0
-
-      - phase_name: flowering
-        sequence_order: 3
-        week_start: 8
-        week_end: 13
-        npk_ratio: [2.0, 3.0, 5.0]
-        reference_ec_ms: 2.0
-        notes: >-
-          Fruchtung. Bloom dominant. CalMag 2.0 ml/L.
-          EC-Ziel pflanzenabhängig: Tomate 2.0–2.5, Paprika 1.8–2.2,
-          Gurke 1.8–2.0, Erdbeere 1.2–1.5. Werte hier als Mittelwert.
-          Steinwolle-EC im Drain überwachen — bei >3.0 mit reinem Wasser spülen.
-        delivery_channels:
-          - channel_id: fertigation-bloom
-            label: "Steinwolle-Slab (Fruchtung)"
-            application_method: fertigation
-            target_ec_ms: 2.0
-            target_ph: 5.8
-            drench_params:
-              volume_per_feeding_liters: 0.2
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 2.0
-              - product_name: "TriPart Micro"
-                ml_per_liter: 2.5
-              - product_name: "TriPart Grow"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 3.0
-
-      - phase_name: ripening
-        sequence_order: 4
-        week_start: 14
-        week_end: 24
-        npk_ratio: [2.0, 3.0, 5.0]
-        reference_ec_ms: 1.8
-        notes: >-
-          Dauerernte. EC leicht senken. CalMag beibehalten.
-          Steinwolle kann 1 Kultur (max. 2 bei Desinfektion) genutzt werden.
-          Nach Kulturende: Steinwolle entsorgen (nicht kompostierbar).
-        delivery_channels:
-          - channel_id: fertigation-harvest
-            label: "Steinwolle-Slab (Dauerernte)"
-            application_method: fertigation
-            target_ec_ms: 1.8
-            target_ph: 5.8
-            drench_params:
-              volume_per_feeding_liters: 0.2
-            fertilizer_dosages:
-              - product_name: "CalMag"
-                ml_per_liter: 1.5
-              - product_name: "TriPart Micro"
-                ml_per_liter: 2.0
-              - product_name: "TriPart Grow"
-                ml_per_liter: 1.0
-              - product_name: "TriPart Bloom"
-                ml_per_liter: 2.5
-
-  # ══════════════════════════════════════════════════════════════════════════════
-  # Chili Coco — Drain-to-Waste (Canna Coco)
-  # ══════════════════════════════════════════════════════════════════════════════
-  - name: "Chili Coco DTW — Canna Coco"
-    description: >-
-      Chili-Plan für Coco (Drain-to-Waste) mit Canna Coco A+B.
-      Chilis sind Starkzehrer mit langer Kulturzeit (20–30 Wochen
-      je nach Sorte). Von Jalapeño (mild) bis Carolina Reaper (extrem).
-      Superhots brauchen höhere EC und mehr Geduld. CalMag-Pflicht.
-      Bewässerung: Fertigation täglich, 2x am Tag, erste Gabe um 08:00 Uhr.
-    recommended_substrate_type: coco
-    reference_substrate_type: coco
-    author: Kamerplanter Referenzdaten
-    is_template: true
-    version: "1.0"
-    tags: [chili, peperoni, capsicum, coco, canna, drain-to-waste, starkzehrer]
+    version: "2.0"
+    tags: [cannabis, coco, drain-to-waste, canna, photoperiodisch, hydro]
     phase_entries:
       - phase_name: germination
         sequence_order: 1
         week_start: 1
-        week_end: 3
+        week_end: 1
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
-          Chili-Keimung dauert lange! 7–21 Tage bei 25–30°C.
-          Superhots (Habanero, Reaper) bis 30 Tage. Heizmatte empfohlen.
-          Nur RO-Wasser + CalMag (EC 0.3). In Steinwolle-Plug oder
-          direkt in Coco-Plug keimen. Warm und feucht halten.
-        delivery_channels:
-          - channel_id: fertigation-germ
-            label: "Keimung (Chili)"
-            application_method: fertigation
-            target_ec_ms: 0.3
-            target_ph: 5.8
-            drench_params:
-              volume_per_feeding_liters: 0.02
-            fertilizer_dosages:
-              - product_name: "Canna CalMag Agent"
-                ml_per_liter: 1.0
+          Keimung. Das Düngeschema des Herstellers beginnt erst mit der eine
+          Woche alten Jungpflanze, deshalb steht hier keine Dosis.
+        delivery_channels: []
 
       - phase_name: seedling
         sequence_order: 2
-        week_start: 4
-        week_end: 7
+        week_start: 2
+        week_end: 2
         npk_ratio: [2.0, 1.0, 2.0]
-        reference_ec_ms: 0.6
+        reference_ec_ms: 2.0
         notes: >-
-          Langsames Wachstum in den ersten Wochen — normal bei Chilis!
-          Halbe Dosis Canna Coco A+B (2 ml/L). CalMag 1.0 ml/L.
-          Rhizotonic 2 ml/L für Wurzelaufbau. 22–28°C.
-          Erst 1x, dann 2x täglich fertigation.
+          Anwurzeln (Tag 1–5 im Schema), 18 Stunden Licht. Coco A und B je
+          2.9 ml/L. Rhizotonic einmalig hoch mit 4 ml/L.
         delivery_channels:
           - channel_id: fertigation-seedling
-            label: "Sämling (Chili)"
+            label: "Anwurzeln (Coco)"
             application_method: fertigation
-            target_ec_ms: 0.6
+            target_ec_ms: 2.0
             target_ph: 5.8
             drench_params:
               volume_per_feeding_liters: 0.1
             fertilizer_dosages:
               - product_name: "Canna CalMag Agent"
-                ml_per_liter: 1.0
+                ml_per_liter: 0.7
+                optional: true
               - product_name: "Canna Coco A"
-                ml_per_liter: 2.0
+                ml_per_liter: 2.9
               - product_name: "Canna Coco B"
-                ml_per_liter: 2.0
+                ml_per_liter: 2.9
               - product_name: "Canna Rhizotonic"
-                ml_per_liter: 2.0
+                ml_per_liter: 4.0
 
       - phase_name: vegetative
         sequence_order: 3
-        week_start: 8
-        week_end: 13
-        npk_ratio: [3.0, 1.0, 4.0]
-        reference_ec_ms: 1.3
+        week_start: 3
+        week_end: 6
+        npk_ratio: [3.0, 1.0, 3.0]
+        reference_ec_ms: 2.0
         notes: >-
-          Hauptwachstumsphase. Canna Coco A+B je 3.5 ml/L. CalMag 1.5 ml/L.
-          Toppen bei 5. Blattpaar für buschiges Wachstum (außer Superhots —
-          die verzweigen natürlich). Chilis werden groß in Coco — 10–20L Töpfe.
-          Stütze/Spalier ab 40 cm Höhe.
+          Wachstum, 18 Stunden Licht. Coco A und B je 2.9 ml/L, Rhizotonic
+          2 ml/L. Für größere Pflanzen lässt sich diese Phase verlängern.
         delivery_channels:
           - channel_id: fertigation-veg
-            label: "Vegetativ (Chili)"
+            label: "Wachstum (Coco)"
             application_method: fertigation
-            target_ec_ms: 1.3
+            target_ec_ms: 2.0
             target_ph: 5.9
             drench_params:
               volume_per_feeding_liters: 0.3
             fertilizer_dosages:
               - product_name: "Canna CalMag Agent"
-                ml_per_liter: 1.5
+                ml_per_liter: 0.7
+                optional: true
               - product_name: "Canna Coco A"
-                ml_per_liter: 3.5
+                ml_per_liter: 2.9
               - product_name: "Canna Coco B"
-                ml_per_liter: 3.5
+                ml_per_liter: 2.9
+              - product_name: "Canna Rhizotonic"
+                ml_per_liter: 2.0
 
       - phase_name: flowering
         sequence_order: 4
-        week_start: 14
-        week_end: 19
-        npk_ratio: [2.0, 3.0, 5.0]
-        reference_ec_ms: 1.7
+        week_start: 7
+        week_end: 8
+        npk_ratio: [2.0, 3.0, 4.0]
+        reference_ec_ms: 2.2
         notes: >-
-          Blüte und Fruchtansatz. Canna Coco A+B je 4 ml/L.
-          PK 13/14 0.5 ml/L in Woche 2–3 der Blüte (vorsichtig dosieren).
-          CalMag 2.0 ml/L. Chilis blühen und fruchten über Monate.
-          Erste Blüte (Königsblüte) bei Annuums entfernen.
-          Superhots: EC bis 2.0 toleriert.
+          Woche 1–2 nach der Umstellung auf 12 Stunden Licht. Coco A und B je
+          3.3 ml/L, Rhizotonic 2 ml/L.
         delivery_channels:
-          - channel_id: fertigation-bloom
-            label: "Blüte/Fruchtung (Chili)"
+          - channel_id: fertigation-bloom-start
+            label: "Blüte Woche 1–2 (Coco)"
             application_method: fertigation
-            target_ec_ms: 1.7
+            target_ec_ms: 2.2
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 0.4
             fertilizer_dosages:
               - product_name: "Canna CalMag Agent"
-                ml_per_liter: 2.0
-              - product_name: "Canna Coco A"
-                ml_per_liter: 4.0
-              - product_name: "Canna Coco B"
-                ml_per_liter: 4.0
-              - product_name: "Canna PK 13/14"
-                ml_per_liter: 0.5
+                ml_per_liter: 0.7
                 optional: true
+              - product_name: "Canna Coco A"
+                ml_per_liter: 3.3
+              - product_name: "Canna Coco B"
+                ml_per_liter: 3.3
+              - product_name: "Canna Rhizotonic"
+                ml_per_liter: 2.0
 
-      - phase_name: ripening
+      - phase_name: flowering
         sequence_order: 5
-        week_start: 20
-        week_end: 30
-        npk_ratio: [2.0, 2.0, 4.0]
-        reference_ec_ms: 1.5
+        week_start: 9
+        week_end: 11
+        npk_ratio: [2.0, 3.0, 4.0]
+        reference_ec_ms: 2.2
         notes: >-
-          Dauerernte 8–12 Wochen. EC leicht senken. CalMag beibehalten.
-          Chilis bei Vollreife ernten (rot/gelb/orange je nach Sorte).
-          Unreife (grüne) Chilis sind essbar aber weniger scharf.
-          Pflanze kann in Coco überwintern (Rückschnitt + EC senken
-          auf 0.5, nur CalMag + minimale Basisdüngung).
+          Woche 3–5 ab 12/12. Coco A und B je 3.3 ml/L, Rhizotonic nur noch
+          0.5 ml/L. Für Sorten mit langer Blüte diese Wochen wiederholen.
         delivery_channels:
-          - channel_id: fertigation-harvest
-            label: "Dauerernte (Chili)"
+          - channel_id: fertigation-bloom-early
+            label: "Blüte Woche 3–5 (Coco)"
             application_method: fertigation
-            target_ec_ms: 1.5
+            target_ec_ms: 2.2
             target_ph: 6.0
             drench_params:
-              volume_per_feeding_liters: 0.3
+              volume_per_feeding_liters: 0.4
             fertilizer_dosages:
               - product_name: "Canna CalMag Agent"
-                ml_per_liter: 1.5
+                ml_per_liter: 0.7
+                optional: true
               - product_name: "Canna Coco A"
-                ml_per_liter: 3.0
+                ml_per_liter: 3.3
               - product_name: "Canna Coco B"
-                ml_per_liter: 3.0
+                ml_per_liter: 3.3
+              - product_name: "Canna Rhizotonic"
+                ml_per_liter: 0.5
+
+      - phase_name: flowering
+        sequence_order: 6
+        week_start: 12
+        week_end: 12
+        npk_ratio: [1.0, 5.0, 6.0]
+        reference_ec_ms: 2.65
+        notes: >-
+          Woche 6 ab 12/12: PK 13/14 mit 1.5 ml/L, nur in dieser einen Woche,
+          neben der vollen Basisdosis. PK 13/14 senkt den pH-Wert.
+        delivery_channels:
+          - channel_id: fertigation-bloom-pk
+            label: "Blüte Woche 6, PK 13/14 (Coco)"
+            application_method: fertigation
+            target_ec_ms: 2.65
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 0.4
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 0.7
+                optional: true
+              - product_name: "Canna Coco A"
+                ml_per_liter: 3.3
+              - product_name: "Canna Coco B"
+                ml_per_liter: 3.3
+              - product_name: "Canna PK 13/14"
+                ml_per_liter: 1.5
+              - product_name: "Canna Rhizotonic"
+                ml_per_liter: 0.5
+
+      - phase_name: flowering
+        sequence_order: 7
+        week_start: 13
+        week_end: 13
+        npk_ratio: [2.0, 3.0, 4.0]
+        reference_ec_ms: 2.0
+        notes: >-
+          Woche 7 ab 12/12. Kein PK 13/14 mehr. Coco A und B je 2.9 ml/L,
+          Rhizotonic zum letzten Mal mit 0.5 ml/L.
+        delivery_channels:
+          - channel_id: fertigation-bloom-late
+            label: "Blüte Woche 7 (Coco)"
+            application_method: fertigation
+            target_ec_ms: 2.0
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 0.4
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 0.7
+                optional: true
+              - product_name: "Canna Coco A"
+                ml_per_liter: 2.9
+              - product_name: "Canna Coco B"
+                ml_per_liter: 2.9
+              - product_name: "Canna Rhizotonic"
+                ml_per_liter: 0.5
+
+      - phase_name: flowering
+        sequence_order: 8
+        week_start: 14
+        week_end: 14
+        npk_ratio: [2.0, 3.0, 4.0]
+        reference_ec_ms: 2.0
+        notes: >-
+          Woche 8 ab 12/12, letzte Woche mit Dünger. Coco A und B je 2.9 ml/L.
+        delivery_channels:
+          - channel_id: fertigation-bloom-end
+            label: "Blüte Woche 8 (Coco)"
+            application_method: fertigation
+            target_ec_ms: 2.0
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 0.4
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 0.7
+                optional: true
+              - product_name: "Canna Coco A"
+                ml_per_liter: 2.9
+              - product_name: "Canna Coco B"
+                ml_per_liter: 2.9
+
+      - phase_name: flushing
+        sequence_order: 9
+        week_start: 15
+        week_end: 15
+        npk_ratio: [0.0, 0.0, 0.0]
+        notes: >-
+          Woche 9 ab 12/12: nur Wasser, kein Dünger. Danach Ernte.
+        delivery_channels:
+          - channel_id: flush-coco
+            label: "Nur Wasser (Coco)"
+            application_method: fertigation
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 0.5
+            fertilizer_dosages: []

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.common.enums import PlanTimeBase
+from app.domain.engines.delivery_channel_engine import DeliveryChannelValidator
 from app.migrations import (
     seed_gardol,
     seed_nutrient_plans_hydro,
@@ -19,6 +20,8 @@ from app.migrations.seed_nutrient_plans_hydro import run_seed_nutrient_plans_hyd
 from app.migrations.yaml_loader import load_yaml
 
 RAW = load_yaml("nutrient_plans_hydro.yaml")
+LETTUCE = "Salat & Kräuter NFT — TriPart (Low EC)"
+COCO = "Cannabis Coco DTW — Canna Coco (9 Wochen ab 12/12)"
 
 
 class _Rows:
@@ -107,11 +110,69 @@ def _shipped() -> dict:
     }
 
 
-def test_the_eight_plans_arrive_with_every_dosage(rows) -> None:
+def test_the_two_sourced_plans_arrive_with_every_dosage(rows) -> None:
     run_seed_nutrient_plans_hydro()
 
-    assert len(rows.plans) == 8
+    assert {plan.name for plan in rows.plans.values()} == {LETTUCE, COCO}
     assert _written(rows) == _shipped()
+
+
+def test_only_products_the_two_plans_dose_are_loaded() -> None:
+    dosed = {product for dosages in _shipped().values() for _, product, _ in dosages}
+
+    assert {f["product_name"] for f in RAW["fertilizers"]} == dosed
+
+
+def test_the_coco_plan_is_the_table_of_the_manufacturer() -> None:
+    """CANNA COCO schedule V26.02 (DE), single values from V25.01 (AU); week 1 is not in it, W15 is water only."""
+    (plan,) = (p for p in RAW["nutrient_plans"] if p["name"] == COCO)
+    products = ("Canna Coco A", "Canna Coco B", "Canna Rhizotonic", "Canna PK 13/14", "Canna CalMag Agent")
+    table = {}
+    for entry in plan["phase_entries"]:
+        doses = {
+            d["product_name"]: d["ml_per_liter"] for c in entry["delivery_channels"] for d in c["fertilizer_dosages"]
+        }
+        assert set(doses) <= set(products)
+        table[entry["week_start"], entry["week_end"]] = tuple(doses.get(p, 0) for p in products)
+
+    assert table == {
+        (1, 1): (0, 0, 0, 0, 0),
+        (2, 2): (2.9, 2.9, 4.0, 0, 0.7),
+        (3, 6): (2.9, 2.9, 2.0, 0, 0.7),
+        (7, 8): (3.3, 3.3, 2.0, 0, 0.7),
+        (9, 11): (3.3, 3.3, 0.5, 0, 0.7),
+        (12, 12): (3.3, 3.3, 0.5, 1.5, 0.7),
+        (13, 13): (2.9, 2.9, 0.5, 0, 0.7),
+        (14, 14): (2.9, 2.9, 0, 0, 0.7),
+        (15, 15): (0, 0, 0, 0, 0),
+    }
+
+
+def _channel_issues(rows: _Rows, name: str) -> list[tuple[int, str]]:
+    (plan,) = (p for p in rows.plans.values() if p.name == name)
+    return [
+        (entry.sequence_order, issue)
+        for entry in rows.get_phase_entries(plan.key)
+        for result in DeliveryChannelValidator().validate_channels(entry.delivery_channels, rows.ferts)[
+            "channel_results"
+        ]
+        for issue in result["issues"]
+    ]
+
+
+def test_the_validation_tab_shows_no_alert_for_the_coco_plan(rows) -> None:
+    run_seed_nutrient_plans_hydro()
+
+    assert _channel_issues(rows, COCO) == []
+
+
+def test_the_lettuce_plan_has_one_known_alert(rows) -> None:
+    """The chart puts 4.0 ml/L TriPart at about EC 1.2, the plan aims at 0.9; no source says which of them is wrong."""
+    run_seed_nutrient_plans_hydro()
+
+    assert _channel_issues(rows, LETTUCE) == [
+        (2, "EC mismatch: target 0.9 mS, calculated 1.16 mS (delta 0.26, tolerance 0.10)")
+    ]
 
 
 def test_a_second_boot_creates_nothing(rows) -> None:
@@ -123,10 +184,9 @@ def test_a_second_boot_creates_nothing(rows) -> None:
     assert _written(rows) == _shipped()
 
 
-def test_a_missing_product_stops_the_plans_instead_of_dropping_a_dosage(rows) -> None:
-    for key, fert in list(rows.ferts.items()):
-        if fert.product_name == "CalMag":
-            del rows.ferts[key]
+def test_a_missing_product_stops_the_plans_instead_of_dropping_a_dosage(rows, monkeypatch) -> None:
+    without = {**RAW, "fertilizers": [f for f in RAW["fertilizers"] if f["product_name"] != "TriPart Grow"]}
+    monkeypatch.setattr(seed_nutrient_plans_hydro, "load_yaml", lambda _: without)
 
     run_seed_nutrient_plans_hydro()
 

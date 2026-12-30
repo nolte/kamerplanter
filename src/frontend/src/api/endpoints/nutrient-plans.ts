@@ -36,8 +36,8 @@ export async function fetchNutrientPlans(
  * Loads the complete nutrient-plan catalogue by paging until a short page is
  * returned. The list view uses this: its search, sort and pagination all run
  * client-side, so a bounded first page makes the search deny plans that exist
- * (#995). 46 plans are seeded today against a single-page default of 50, so
- * four plans of a tenant's own exceed one page.
+ * (#995). 40 plans are seeded today against a single-page default of 50, so
+ * eleven plans of a tenant's own exceed one page.
  */
 export async function fetchAllNutrientPlans(
   pageSize = CATALOGUE_PAGE_SIZE,

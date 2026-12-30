@@ -1,7 +1,7 @@
 """Seed the hydro and coco nutrient plans and the products they dose (#3427).
 
-Loads seed_data/nutrient_plans_hydro.yaml. The four plans whose text contradicts their own weeks stay in
-seed_data/nutrient_plans_hydro_unverified.yaml, which nothing loads.
+Loads seed_data/nutrient_plans_hydro.yaml. The ten plans whose doses the manufacturers' tables do not
+support stay in seed_data/nutrient_plans_hydro_unverified.yaml, which nothing loads.
 """
 
 import structlog
@@ -30,7 +30,7 @@ def run_seed_nutrient_plans_hydro() -> None:
     plan_repo = get_nutrient_plan_repo()
 
     upsert_fertilizers(fert_repo, [_build_fertilizer(f) for f in data["fertilizers"]])
-    # Global products only (#2000); "CalMag" is shipped by fertilizers.yaml.
+    # Global products only (#2000).
     fert_keys = global_fertilizer_keys(fert_repo)
     dosed = {
         dosage["product_name"]
@@ -40,7 +40,7 @@ def run_seed_nutrient_plans_hydro() -> None:
         for dosage in channel.get("fertilizer_dosages", [])
     }
     if missing := dosed - set(fert_keys):
-        # The builders skip a dosage they cannot resolve; a plan without its CalMag is worse than no plan.
+        # The builders skip a dosage they cannot resolve; a plan with a dose missing is worse than no plan.
         logger.warning("missing_fertilizers_for_hydro_plans", missing=sorted(missing))
         return
 

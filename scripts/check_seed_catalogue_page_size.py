@@ -158,13 +158,13 @@ NON_SEED_SUBDIRS = ("schemas",)
 #: frontend fix.
 KNOWN_UNLOADED_SEED_FILES: dict[str, str] = {
     "fertilizers_supplement.yaml": (
-        "13 Canna/BioBizz/Hesi/Terra-Aquatica products no shipped plan doses. Wiring them in adds rows to every "
-        "installation's global catalogue — a product-data decision, raised in #995. The nine products the hydro "
+        "14 Canna/BioBizz/Hesi/Terra-Aquatica products no shipped plan doses. Wiring them in adds rows to every "
+        "installation's global catalogue — a product-data decision, raised in #995. The eight products the hydro "
         "plans dose moved into nutrient_plans_hydro.yaml with #3427."
     ),
     "nutrient_plans_hydro_unverified.yaml": (
-        "4 hydro/coco plans whose text contradicts their own weeks (#3427). Operator decision 2026-12-30: loaded "
-        "only after a check against the manufacturers' feeding charts; the file names the chart per plan."
+        "10 hydro/coco plans whose doses the manufacturers' tables do not support (#3427). Operator decision "
+        "2026-12-30: only sourced plans are loaded; the file names the reason and the source per plan."
     ),
 }
 
