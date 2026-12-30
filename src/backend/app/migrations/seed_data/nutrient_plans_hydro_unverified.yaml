@@ -1,0 +1,614 @@
+# yaml-language-server: $schema=./schemas/fertilizers.schema.yaml
+# NICHT GELADEN: vier Hydro-/Coco-Pläne, deren Text ihren eigenen Wochen widerspricht (#3427).
+#
+# Betreiberentscheidung 2026-12-30: Geladen werden sie erst, wenn sie gegen die Düngeschemata der Hersteller geprüft
+# sind; was sich nicht belegen lässt, bleibt draußen. Die Werte sind unverändert der alte, ungeprüfte Stand.
+# Je Plan steht, was sich widerspricht und welche Tabelle ihn klärt.
+#
+# Vor dem Umzug nach nutrient_plans_hydro.yaml: Quelle (URL, Version, Abrufdatum) an jeden korrigierten Wert, Substrat
+# `dwc` → `hydro_solution`, `fertigation_params` mit Volumen → `drench_params`, Gießplan in die Beschreibung, `Ripen`
+# aus fertilizers_supplement.yaml mitnehmen, Eintrag in test_seed_plans_pass_the_week_validator.py entfernen.
+
+nutrient_plans:
+
+  # ══════════════════════════════════════════════════════════════════════════════
+  # Cannabis Coco — Drain-to-Waste (8 Wochen Blüte)
+  # ══════════════════════════════════════════════════════════════════════════════
+  # Widerspruch: Titel und Beschreibung nennen 8 Wochen Blüte, die Einträge ergeben 7 (W7–13, W10 doppelt).
+  # PK 13/14: laut Text nur Blütewoche 4–5, dosiert ist es für den ganzen Eintrag W10–13; die Notiz davor
+  # beginnt damit schon in Woche 3–4, ohne dass dort eine Dosis steht.
+  # Zu prüfen gegen: CANNA, Düngeschema COCO (Coco A+B, RHIZOTONIC, PK 13/14, CALMAG AGENT) für 8 Wochen Blüte:
+  # Wochen je Phase, ml/L je Woche, Wochen für PK 13/14.
+  - name: "Cannabis Coco DTW — Canna Coco (8W Blüte)"
+    description: >-
+      Vollständiger Cannabis-Plan für Coco Drain-to-Waste mit Canna Coco A+B.
+      8 Wochen Blüte (photoperiodisch). 20–30% Runoff anstreben.
+      CalMag via Canna CalMag Agent bei RO-Wasser. PK 13/14 Boost
+      in Woche 4–5 der Blüte. Rhizotonic für Wurzelaufbau.
+    recommended_substrate_type: coco
+    reference_substrate_type: coco
+    author: Kamerplanter Referenzdaten
+    is_template: true
+    version: "1.0"
+    tags: [cannabis, coco, drain-to-waste, canna, photoperiodisch, hydro]
+    watering_schedule:
+      schedule_mode: interval
+      interval_days: 1
+      preferred_time: "08:00"
+      application_method: fertigation
+      reminder_hours_before: 1
+      times_per_day: 2
+    phase_entries:
+      - phase_name: germination
+        sequence_order: 1
+        week_start: 1
+        week_end: 1
+        npk_ratio: [0.0, 0.0, 0.0]
+        notes: >-
+          Nur RO-Wasser + CalMag (0.3 EC). Samen in feuchtem Coco keimen lassen.
+          Kein Basisdünger. Coco vorher mit CalMag-Lösung (EC 0.5) buffern.
+        delivery_channels:
+          - channel_id: fertigation-germ
+            label: "Keimung (Coco)"
+            application_method: fertigation
+            target_ec_ms: 0.3
+            target_ph: 5.8
+            drench_params:
+              volume_per_feeding_liters: 0.05
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 1.0
+
+      - phase_name: seedling
+        sequence_order: 2
+        week_start: 2
+        week_end: 3
+        npk_ratio: [2.0, 1.0, 2.0]
+        reference_ec_ms: 0.6
+        notes: >-
+          Halbe Dosis Canna Coco A+B (2 ml/L). CalMag 1.0 ml/L.
+          Rhizotonic 2 ml/L für Wurzelaufbau. Leicht feucht halten,
+          1x täglich fertigation mit 10–15% Runoff.
+        delivery_channels:
+          - channel_id: fertigation-seedling
+            label: "Sämling (Coco)"
+            application_method: fertigation
+            target_ec_ms: 0.6
+            target_ph: 5.8
+            drench_params:
+              volume_per_feeding_liters: 0.1
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 1.0
+              - product_name: "Canna Coco A"
+                ml_per_liter: 2.0
+              - product_name: "Canna Coco B"
+                ml_per_liter: 2.0
+              - product_name: "Canna Rhizotonic"
+                ml_per_liter: 2.0
+
+      - phase_name: vegetative
+        sequence_order: 3
+        week_start: 4
+        week_end: 6
+        npk_ratio: [3.0, 1.0, 3.0]
+        reference_ec_ms: 1.2
+        notes: >-
+          Volle Dosis Canna Coco A+B (4 ml/L). CalMag 1.5 ml/L.
+          Rhizotonic erste Woche, dann absetzen. 2x täglich fertigation,
+          20–30% Runoff. EC im Runoff messen — bei >2.0 mit reinem
+          Wasser + CalMag durchspülen.
+        delivery_channels:
+          - channel_id: fertigation-veg
+            label: "Vegetativ (Coco)"
+            application_method: fertigation
+            target_ec_ms: 1.2
+            target_ph: 5.9
+            drench_params:
+              volume_per_feeding_liters: 0.3
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 1.5
+              - product_name: "Canna Coco A"
+                ml_per_liter: 4.0
+              - product_name: "Canna Coco B"
+                ml_per_liter: 4.0
+
+      - phase_name: flowering
+        sequence_order: 4
+        week_start: 7
+        week_end: 10
+        npk_ratio: [2.0, 3.0, 4.0]
+        reference_ec_ms: 1.5
+        notes: >-
+          Blüte Woche 1–4: Canna Coco A+B (4 ml/L). CalMag 1.5 ml/L.
+          Ab Woche 3–4 der Blüte: PK 13/14 (0.5–1.0 ml/L) hinzufügen.
+          ACHTUNG: PK 13/14 hat hohen EC-Beitrag — EC überwachen!
+          Runoff-EC sollte nicht über 2.2 liegen.
+        delivery_channels:
+          - channel_id: fertigation-bloom-early
+            label: "Blüte früh (Coco)"
+            application_method: fertigation
+            target_ec_ms: 1.5
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 0.4
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 1.5
+              - product_name: "Canna Coco A"
+                ml_per_liter: 4.0
+              - product_name: "Canna Coco B"
+                ml_per_liter: 4.0
+
+      - phase_name: flowering
+        sequence_order: 5
+        week_start: 10
+        week_end: 13
+        npk_ratio: [1.0, 5.0, 6.0]
+        reference_ec_ms: 1.8
+        notes: >-
+          Blüte Woche 4–7: PK-Boost Phase. Canna Coco A+B (3.5 ml/L leicht
+          reduziert). PK 13/14 1.0 ml/L in Woche 4–5, danach absetzen.
+          CalMag 1.0 ml/L. Blüten verdicken sich, Trichomproduktion steigt.
+          Ab Woche 6 PK 13/14 absetzen, Basis weiterführen.
+        delivery_channels:
+          - channel_id: fertigation-bloom-pk
+            label: "Blüte PK-Boost (Coco)"
+            application_method: fertigation
+            target_ec_ms: 1.8
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 0.4
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 1.0
+              - product_name: "Canna Coco A"
+                ml_per_liter: 3.5
+              - product_name: "Canna Coco B"
+                ml_per_liter: 3.5
+              - product_name: "Canna PK 13/14"
+                ml_per_liter: 1.0
+
+      - phase_name: flushing
+        sequence_order: 6
+        week_start: 14
+        week_end: 15
+        npk_ratio: [0.0, 0.0, 0.0]
+        notes: >-
+          7–10 Tage Flush mit reinem RO-Wasser + CalMag (0.3 EC).
+          Ziel: Runoff-EC < 0.3. Mehrmals täglich spülen.
+          Trichome kontrollieren: milchig-weiß = Erntezeitpunkt.
+        delivery_channels:
+          - channel_id: flush-coco
+            label: "Flush (Coco)"
+            application_method: fertigation
+            target_ec_ms: 0.3
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 0.5
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 0.5
+
+  # ══════════════════════════════════════════════════════════════════════════════
+  # Cannabis DWC — Rezirkulierend (TriPart)
+  # ══════════════════════════════════════════════════════════════════════════════
+  # Widerspruch: Die Notiz der Spätblüte nennt Blütewoche 8 („NUR Ripen“), die Einträge ergeben 7 (W8–14, W11 doppelt).
+  # Ripen: laut Text 5 ml/L und ersetzt ALLE Basisdünger, dosiert sind 3 ml/L neben der vollen Basis.
+  # Flush: laut Text 0,3–0,5 ml/L CalMag, der Kanal ist leer.
+  # Zu prüfen gegen: Terra Aquatica (GHE), Düngeschema TriPart für rezirkulierende Hydrokultur samt Ripen:
+  # Blütewochen, ml/L je Woche, Zeitpunkt und Dosis von Ripen.
+  - name: "Cannabis DWC Rezirkulierend — TriPart (GHE)"
+    description: >-
+      Cannabis Deep Water Culture (DWC) mit Terra Aquatica TriPart
+      (Micro/Grow/Bloom). Rezirkulierendes System — Lösung komplett
+      wechseln alle 7–10 Tage. pH täglich kontrollieren (driftet in DWC).
+      Wassertemperatur 18–22°C. Luftpumpe 24/7.
+    recommended_substrate_type: dwc
+    reference_substrate_type: dwc
+    author: Kamerplanter Referenzdaten
+    is_template: true
+    version: "1.0"
+    tags: [cannabis, dwc, rezirkulierend, tripart, ghe, terra-aquatica, hydro]
+    phase_entries:
+      - phase_name: germination
+        sequence_order: 1
+        week_start: 1
+        week_end: 1
+        npk_ratio: [0.0, 0.0, 0.0]
+        notes: >-
+          Keimung in Steinwolle/Rapidrooter, NICHT direkt in DWC.
+          Nur RO-Wasser + CalMag (EC 0.3). In Propagator bei 24–26°C.
+          Nach Wurzelaustritt (5–7 Tage) in Netpot umsetzen.
+        delivery_channels:
+          - channel_id: propagation
+            label: "Propagation"
+            application_method: fertigation
+            target_ec_ms: 0.3
+            target_ph: 5.5
+            drench_params:
+              volume_per_feeding_liters: 0.02
+            fertilizer_dosages:
+              - product_name: "CalMag"
+                ml_per_liter: 1.0
+
+      - phase_name: seedling
+        sequence_order: 2
+        week_start: 2
+        week_end: 3
+        npk_ratio: [2.0, 0.5, 2.0]
+        reference_ec_ms: 0.5
+        notes: >-
+          Halbe Dosis TriPart. Micro ZUERST (CalMag-Komponente),
+          dann Grow, dann Bloom. Wassertemperatur 20–22°C.
+          pH driftet in DWC schnell — 2x täglich prüfen.
+          Diamond Nectar für verbesserte Nährstoffverfügbarkeit.
+        delivery_channels:
+          - channel_id: dwc-reservoir
+            label: "DWC-Reservoir (Sämling)"
+            application_method: fertigation
+            target_ec_ms: 0.5
+            target_ph: 5.6
+            fertigation_params:
+              volume_per_feeding_liters: 5.0
+            fertilizer_dosages:
+              - product_name: "CalMag"
+                ml_per_liter: 0.5
+              - product_name: "TriPart Micro"
+                ml_per_liter: 1.0
+              - product_name: "TriPart Grow"
+                ml_per_liter: 0.5
+              - product_name: "TriPart Bloom"
+                ml_per_liter: 0.5
+              - product_name: "Diamond Nectar"
+                ml_per_liter: 1.0
+
+      - phase_name: vegetative
+        sequence_order: 3
+        week_start: 4
+        week_end: 7
+        npk_ratio: [4.0, 1.0, 5.0]
+        reference_ec_ms: 1.2
+        notes: >-
+          Volle vegetative Dosis. Grow dominiert (3 ml/L), Bloom minimal
+          (1 ml/L als Schwefel/Mg-Quelle). Reservoir alle 7 Tage komplett
+          wechseln. pH 5.5–5.8. EC im Reservoir täglich messen — steigt
+          der EC, trinkt die Pflanze mehr als sie frisst (Wasser nachfüllen).
+        delivery_channels:
+          - channel_id: dwc-reservoir
+            label: "DWC-Reservoir (Vegi)"
+            application_method: fertigation
+            target_ec_ms: 1.2
+            target_ph: 5.7
+            fertigation_params:
+              volume_per_feeding_liters: 10.0
+            fertilizer_dosages:
+              - product_name: "CalMag"
+                ml_per_liter: 1.0
+              - product_name: "TriPart Micro"
+                ml_per_liter: 2.5
+              - product_name: "TriPart Grow"
+                ml_per_liter: 3.0
+              - product_name: "TriPart Bloom"
+                ml_per_liter: 1.0
+              - product_name: "Diamond Nectar"
+                ml_per_liter: 1.5
+
+      - phase_name: flowering
+        sequence_order: 4
+        week_start: 8
+        week_end: 11
+        npk_ratio: [2.0, 4.0, 5.0]
+        reference_ec_ms: 1.5
+        notes: >-
+          Umstellung: Bloom dominiert (3 ml/L), Grow reduziert (1 ml/L).
+          Micro bleibt für CalMag (2.5 ml/L). Reservoir alle 7 Tage wechseln.
+          pH leicht höher (5.8–6.0) für bessere P-Aufnahme.
+        delivery_channels:
+          - channel_id: dwc-reservoir
+            label: "DWC-Reservoir (Blüte früh)"
+            application_method: fertigation
+            target_ec_ms: 1.5
+            target_ph: 5.9
+            fertigation_params:
+              volume_per_feeding_liters: 15.0
+            fertilizer_dosages:
+              - product_name: "CalMag"
+                ml_per_liter: 1.0
+              - product_name: "TriPart Micro"
+                ml_per_liter: 2.5
+              - product_name: "TriPart Grow"
+                ml_per_liter: 1.0
+              - product_name: "TriPart Bloom"
+                ml_per_liter: 3.0
+              - product_name: "Diamond Nectar"
+                ml_per_liter: 1.5
+
+      - phase_name: flowering
+        sequence_order: 5
+        week_start: 11
+        week_end: 14
+        npk_ratio: [1.0, 5.0, 5.0]
+        reference_ec_ms: 1.7
+        notes: >-
+          Spätblüte: Bloom maximiert (3.5 ml/L), Grow minimal (0.5 ml/L).
+          Ripen in letzter Woche (5 ml/L) ersetzt ALLE Basisdünger.
+          Woche 6–7: Bloom + Ripen parallel. Woche 8: NUR Ripen.
+        delivery_channels:
+          - channel_id: dwc-reservoir
+            label: "DWC-Reservoir (Blüte spät)"
+            application_method: fertigation
+            target_ec_ms: 1.7
+            target_ph: 6.0
+            fertigation_params:
+              volume_per_feeding_liters: 15.0
+            fertilizer_dosages:
+              - product_name: "CalMag"
+                ml_per_liter: 1.0
+              - product_name: "TriPart Micro"
+                ml_per_liter: 2.0
+              - product_name: "TriPart Grow"
+                ml_per_liter: 0.5
+              - product_name: "TriPart Bloom"
+                ml_per_liter: 3.5
+              - product_name: "Ripen"
+                ml_per_liter: 3.0
+                optional: true
+
+      - phase_name: flushing
+        sequence_order: 6
+        week_start: 15
+        week_end: 16
+        npk_ratio: [0.0, 0.0, 0.0]
+        notes: >-
+          5–7 Tage Flush. Reservoir komplett mit RO-Wasser füllen.
+          Minimale CalMag-Gabe (0.3–0.5 ml/L, EC ~0.1–0.2) um osmotischen
+          Stress an den Wurzeln zu vermeiden. pH auf 5.8 einstellen.
+          Luftpumpe weiter 24/7.
+        delivery_channels:
+          - channel_id: dwc-flush
+            label: "DWC Flush"
+            application_method: fertigation
+            target_ec_ms: 0.0
+            target_ph: 5.8
+            fertigation_params:
+              volume_per_feeding_liters: 20.0
+            fertilizer_dosages: []
+
+  # ══════════════════════════════════════════════════════════════════════════════
+  # Cannabis Autoflower Coco — Komprimierter Zyklus
+  # ══════════════════════════════════════════════════════════════════════════════
+  # Widerspruch: Sämling (W2–3), vegetativ (W3–5) und Blüte (W5–8) teilen sich zwei Wochen; mit „Vegi 2–3 Wochen“ und
+  # „blüht ab Woche 4–5“ sind mehrere Aufteilungen möglich.
+  # Zu prüfen gegen: CANNA, Düngeschema COCO, Angaben für autoflowering Sorten oder kürzeste Kultur; gibt es keine,
+  # bleibt der Plan draußen.
+  - name: "Cannabis Autoflower Coco — Canna Coco (10 Wochen)"
+    description: >-
+      Komprimierter Plan für Autoflower-Sorten in Coco (Drain-to-Waste).
+      Gesamtdauer 10 Wochen. Kein Lichtwechsel nötig (18/6 oder 20/4
+      durchgehend). Autoflower reagieren empfindlich auf Überdüngung —
+      EC konservativ halten! Canna Coco A+B Basis.
+    recommended_substrate_type: coco
+    reference_substrate_type: coco
+    author: Kamerplanter Referenzdaten
+    is_template: true
+    version: "1.0"
+    tags: [cannabis, autoflower, coco, canna, drain-to-waste, hydro, kompakt]
+    watering_schedule:
+      schedule_mode: interval
+      interval_days: 1
+      preferred_time: "08:00"
+      application_method: fertigation
+      reminder_hours_before: 1
+      times_per_day: 2
+    phase_entries:
+      - phase_name: germination
+        sequence_order: 1
+        week_start: 1
+        week_end: 1
+        npk_ratio: [0.0, 0.0, 0.0]
+        notes: >-
+          Nur RO-Wasser + CalMag (EC 0.3). Autoflower NICHT umtopfen —
+          direkt in finales Gefäß (7–11L) keimen lassen.
+        delivery_channels:
+          - channel_id: fertigation-germ
+            label: "Keimung"
+            application_method: fertigation
+            target_ec_ms: 0.3
+            target_ph: 5.8
+            drench_params:
+              volume_per_feeding_liters: 0.05
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 1.0
+
+      - phase_name: seedling
+        sequence_order: 2
+        week_start: 2
+        week_end: 3
+        npk_ratio: [2.0, 1.0, 2.0]
+        reference_ec_ms: 0.5
+        notes: >-
+          Sehr niedrige Dosis! Autoflower in Woche 2–3 noch winzig.
+          Canna Coco A+B je 1.5 ml/L. CalMag 1.0 ml/L. Rhizotonic 2 ml/L.
+          Nur 1x täglich fertigation, Coco darf leicht abtrocknen.
+        delivery_channels:
+          - channel_id: fertigation-seedling
+            label: "Sämling (Auto)"
+            application_method: fertigation
+            target_ec_ms: 0.5
+            target_ph: 5.8
+            drench_params:
+              volume_per_feeding_liters: 0.1
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 1.0
+              - product_name: "Canna Coco A"
+                ml_per_liter: 1.5
+              - product_name: "Canna Coco B"
+                ml_per_liter: 1.5
+              - product_name: "Canna Rhizotonic"
+                ml_per_liter: 2.0
+
+      - phase_name: vegetative
+        sequence_order: 3
+        week_start: 3
+        week_end: 5
+        npk_ratio: [3.0, 1.0, 3.0]
+        reference_ec_ms: 0.9
+        notes: >-
+          Kurze Vegi-Phase (2–3 Wochen bei Autoflower). Canna Coco A+B
+          je 3 ml/L. CalMag 1.5 ml/L. KEIN Topping/HST bei Autoflower!
+          LST (Low Stress Training) ist OK. 2x täglich fertigation.
+        delivery_channels:
+          - channel_id: fertigation-veg
+            label: "Vegetativ (Auto)"
+            application_method: fertigation
+            target_ec_ms: 0.9
+            target_ph: 5.9
+            drench_params:
+              volume_per_feeding_liters: 0.2
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 1.5
+              - product_name: "Canna Coco A"
+                ml_per_liter: 3.0
+              - product_name: "Canna Coco B"
+                ml_per_liter: 3.0
+
+      - phase_name: flowering
+        sequence_order: 4
+        week_start: 5
+        week_end: 8
+        npk_ratio: [2.0, 3.0, 4.0]
+        reference_ec_ms: 1.2
+        notes: >-
+          Autoflower blüht ab Woche 4–5 automatisch. Canna Coco A+B
+          je 3.5 ml/L. PK 13/14 nur 0.5 ml/L in Woche 6–7 (vorsichtig!).
+          EC nicht über 1.4 — Autoflower sind salzempfindlich.
+        delivery_channels:
+          - channel_id: fertigation-bloom
+            label: "Blüte (Auto)"
+            application_method: fertigation
+            target_ec_ms: 1.2
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 0.3
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 1.0
+              - product_name: "Canna Coco A"
+                ml_per_liter: 3.5
+              - product_name: "Canna Coco B"
+                ml_per_liter: 3.5
+              - product_name: "Canna PK 13/14"
+                ml_per_liter: 0.5
+                optional: true
+
+      - phase_name: flushing
+        sequence_order: 5
+        week_start: 9
+        week_end: 10
+        npk_ratio: [0.0, 0.0, 0.0]
+        notes: >-
+          5–7 Tage Flush mit RO-Wasser + CalMag (EC 0.2).
+          Autoflower-Ernte: Trichome prüfen (milchig = Ernte).
+          Gesamt 10 Wochen Samen→Ernte.
+        delivery_channels:
+          - channel_id: flush-auto
+            label: "Flush (Auto)"
+            application_method: fertigation
+            target_ec_ms: 0.2
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 0.5
+            fertilizer_dosages:
+              - product_name: "Canna CalMag Agent"
+                ml_per_liter: 0.5
+
+  # ══════════════════════════════════════════════════════════════════════════════
+  # Microgreens — Keimung+Ernte (Minimal)
+  # ══════════════════════════════════════════════════════════════════════════════
+  # Widerspruch: Die Beschreibung nennt 7–14 Tage, die Einträge reichen über 3 Wochen; Keimung (W1) und Sämling (W1–2)
+  # überlappen.
+  # Zu prüfen gegen: eine Anbauanleitung für Microgreens mit Tagen je Phase und eine Terra-Aquatica-Angabe zur
+  # TriPart-Dosis bei Jungpflanzen; das TriPart-Schema selbst beschreibt keine Microgreens.
+  - name: "Microgreens — Minimal (TriPart)"
+    description: >-
+      Ultra-kurzer Plan für Microgreens (7–14 Tage). Sonnenblume, Erbse,
+      Radieschen, Brokkoli, Kresse, Senf. Auf Hanfmatte, Kokosmatte
+      oder Steinwolle-Plug. Sehr niedrige EC — die meiste Energie kommt
+      aus dem Samenkorn. Optional ganz ohne Dünger (nur Wasser).
+    recommended_substrate_type: none
+    reference_substrate_type: none
+    author: Kamerplanter Referenzdaten
+    is_template: true
+    version: "1.0"
+    tags: [microgreens, sprossen, keimung, minimal, tripart, hydro, schnellkultur]
+    phase_entries:
+      - phase_name: germination
+        sequence_order: 1
+        week_start: 1
+        week_end: 1
+        npk_ratio: [0.0, 0.0, 0.0]
+        notes: >-
+          Samen auf feuchte Matte/Pad auslegen. Dicht säen (Samen berühren
+          sich). Abdecken für 2–3 Tage (Dunkelkeimer-Phase). Nur RO-Wasser
+          sprühen, KEIN Dünger. 20–25°C. Kein Licht in der Keimphase.
+        delivery_channels:
+          - channel_id: spray-germ
+            label: "Sprühen (Keimung)"
+            application_method: foliar
+            target_ec_ms: 0.0
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 0.01
+            fertilizer_dosages: []
+
+      - phase_name: seedling
+        sequence_order: 2
+        week_start: 1
+        week_end: 2
+        npk_ratio: [1.0, 0.5, 1.0]
+        reference_ec_ms: 0.3
+        notes: >-
+          Grünen-Phase: Abdeckung entfernen, Licht an (12–16h).
+          Optional minimale Düngung (TriPart 0.3 ml/L je).
+          Viele Microgreens brauchen KEINEN Dünger — die Energie
+          kommt aus dem Samenkorn. Bei >10 Tagen Kultur leicht düngen.
+        delivery_channels:
+          - channel_id: bottom-water
+            label: "Bodenbewässerung"
+            application_method: fertigation
+            target_ec_ms: 0.3
+            target_ph: 5.8
+            drench_params:
+              volume_per_feeding_liters: 0.05
+            fertilizer_dosages:
+              - product_name: "TriPart Micro"
+                ml_per_liter: 0.3
+              - product_name: "TriPart Grow"
+                ml_per_liter: 0.3
+              - product_name: "TriPart Bloom"
+                ml_per_liter: 0.2
+                optional: true
+
+      - phase_name: flushing
+        sequence_order: 3
+        week_start: 2
+        week_end: 3
+        npk_ratio: [0.0, 0.0, 0.0]
+        notes: >-
+          Ernte bei 5–10 cm Höhe (1–2 echte Blätter). Mit scharfer Schere
+          knapp über Substrat schneiden. Sofort verwenden (kurze Haltbarkeit).
+          Substrat kompostieren oder entsorgen. Kein Nachwachsen.
+        delivery_channels:
+          - channel_id: water-harvest
+            label: "Wasser (Ernte)"
+            application_method: fertigation
+            target_ec_ms: 0.0
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 0.03
+            fertilizer_dosages: []
