@@ -22,10 +22,13 @@ from freezegun import freeze_time
 from app.common.enums import ReminderType, TaskCategory, TaskStatus, WinterWatering
 from app.domain.engines.care_reminder_engine import CareReminderEngine
 from app.domain.models.care_reminder import CareProfile
+from app.domain.models.notification import Notification, NotificationStatus
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.task import Task
-from app.domain.services.care_reminder_service import CareReminderService
+from app.domain.services.care_reminder_service import CareReminderService, PlantInPhase
+from app.domain.services.notification_propagation_service import NotificationPropagationService
 from tests.unit.domain.services.care_task_fakes import FakeTaskRepo
+from tests.unit.domain.services.notification_fakes import FakeNotificationRepo
 
 TENANT = "tenant-1"
 PLANT = "plant-1"
@@ -126,6 +129,7 @@ class _World:
             else None
         )
         self.nutrient_plans = MagicMock()
+        self.notifications = FakeNotificationRepo()
         self.service = CareReminderService(
             self.care_repo,
             CareReminderEngine(),
@@ -135,6 +139,22 @@ class _World:
             phase_seq_repo=self.sequence_repo,
             species_repo=MagicMock(get_by_key=MagicMock(return_value=None)),
             nutrient_plan_repo=self.nutrient_plans,
+            notification_propagation=NotificationPropagationService(self.notifications),
+        )
+
+    def note_for(self, reminder_type: ReminderType) -> Notification:
+        """The unread notification of the plant's open task of this type."""
+        return self.notifications.create(
+            Notification(
+                tenant_key=TENANT,
+                user_key="user-1",
+                notification_type=f"care.{reminder_type.value}",
+                title="Dahlia",
+                body="due",
+                data={"plant_key": PLANT, "task_key": f"task-{reminder_type.value}"},
+                group_key=f"care.{reminder_type.value}:{PLANT}",
+                status=NotificationStatus.DELIVERED,
+            )
         )
 
     def dashboard(self) -> set[ReminderType]:
@@ -269,3 +289,76 @@ def test_the_season_switch_closes_the_watering_task_at_once() -> None:
     world.service.redetermine_open_care_task(PLANT, W, tenant_key=TENANT)
 
     assert [t.status for t in world.stored(W)] == [TaskStatus.SKIPPED]
+
+
+def test_closing_a_silenced_task_ends_its_notification_and_no_other(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = _World("winter_rest", tasks=[_open_task(F), _open_task(P)])
+    world.note_for(F)
+    world.note_for(P)
+
+    world.run_daily(monkeypatch)
+
+    acted = {row.notification_type: row.acted_at is not None for row in world.notifications.all_rows()}
+    assert acted == {"care.fertilizing": True, "care.pest_check": False}
+
+
+@pytest.mark.parametrize("tenant", ["tenant-2", ""], ids=["another tenant", "no tenant"])
+def test_only_the_plants_own_tenant_closes_its_tasks(tenant: str) -> None:
+    """Nor does a tenant close a task of its own on the strength of another tenant's plant and phase."""
+    theirs = _open_task(W).model_copy(update={"key": "task-theirs", "tenant_key": tenant})
+    world = _World("dormancy", tasks=[_open_task(W), theirs])
+
+    closed = world.service.close_silenced_care_tasks(PlantInPhase(world.plant, "dormancy"), tenant_key=tenant)
+
+    assert closed == []
+    assert [t.status for t in world.stored(W)] == [TaskStatus.PENDING, TaskStatus.PENDING]
+
+
+@pytest.mark.parametrize("theirs", [TaskStatus.COMPLETED, TaskStatus.IN_PROGRESS])
+@pytest.mark.parametrize("path", ["daily run", "season switch"])
+def test_a_task_the_user_changes_meanwhile_keeps_the_users_state(
+    path: str, theirs: TaskStatus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The user completes or starts the task between the read and the write of the closing."""
+    world = _World("dormancy", tasks=[_open_task(W)])
+    world.note_for(W)
+    read = world.tasks.find_open_care_task
+
+    def read_then_the_user_acts(*args: Any, **kwargs: Any) -> Task | None:
+        found = read(*args, **kwargs)
+        if found is not None and found.reminder_type == W:
+            world.tasks.store[0] = world.tasks.store[0].model_copy(update={"status": theirs})
+        return found
+
+    monkeypatch.setattr(world.tasks, "find_open_care_task", read_then_the_user_acts)
+
+    if path == "daily run":
+        world.service.close_silenced_care_tasks(PlantInPhase(world.plant, "dormancy"), tenant_key=TENANT)
+    else:
+        assert world.service.redetermine_open_care_task(PLANT, W, tenant_key=TENANT) is None
+
+    assert [t.status for t in world.stored(W)] == [theirs]
+    assert world.notifications.all_rows()[0].acted_at is None
+
+
+@pytest.mark.parametrize("path", ["daily run", "season switch"])
+def test_a_recurring_task_is_not_ended(path: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The care automation writes no recurrence rule; closing the task would end the user's series."""
+    world = _World("dormancy", tasks=[_open_task(W, recurrence_rule="FREQ=WEEKLY")])
+
+    if path == "daily run":
+        world.run_daily(monkeypatch)
+    else:
+        world.service.redetermine_open_care_task(PLANT, W, tenant_key=TENANT)
+
+    assert [t.status for t in world.stored(W)] == [TaskStatus.PENDING]
+
+
+def test_the_daily_run_reads_each_plant_and_phase_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = _World("dormancy")
+
+    world.run_daily(monkeypatch)
+
+    assert world.plant_repo.get_by_key.call_count == 1
+    # Once for the watering interval, once for the name.
+    assert world.sequence_repo.get_definition_by_key.call_count == 2
