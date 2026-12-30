@@ -52,7 +52,7 @@ Harvest data, treatment applications, and inspection records are subject to stat
 |----------------|----------------|-------------|
 | Harvest data (harvest batch, quality assessment, yield metrics) | 5 years | Cannabis Act (CanG) |
 | Treatment applications | 3 years | Plant Protection Act (PflSchG) §11 |
-| Inspection records | 3 years | Plant Protection Act (PflSchG) §11 |
+| Inspection records | 3 years | Set by the project; no legal duty is established |
 
 If an association member submits an erasure request under Article 17 GDPR, Kamerplanter does **not** delete these records. Instead, it only removes the link to the person (`user_key` is cleared) — the harvest or treatment record itself remains until the statutory period expires. For the full retention matrix and the corresponding environment variables, see [Data Retention & Anonymization](data-retention.md#statutory-minimum-retention-periods).
 

@@ -17,7 +17,7 @@ Short for a calcium-magnesium supplement fertilizer. It matters most when you wa
 
 ### CanG (German Cannabis Act)
 
-German law regulating the controlled use of cannabis. Among other things, it requires certain harvest and cultivation data to be retained for audit purposes, even after an account is deleted. Kamerplanter accounts for the CanG when setting retention periods for harvest and treatment data.
+German law regulating the controlled use of cannabis. Its part on cultivation, the Consumer Cannabis Act (KCanG), requires cultivation associations to keep certain cultivation data for five years (section 26). Private home growing with at most three plants per adult (section 9) has no such duty. Kamerplanter currently applies the harvest-data period to every garden.
 
 → [Privacy & GDPR: Data Retention and Retention Periods](../user-guide/privacy.md#data-retention-and-retention-periods)
 

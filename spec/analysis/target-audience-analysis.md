@@ -19,6 +19,8 @@ Kamerplanter adressiert aktuell drei klar abgrenzbare Primärzielgruppen stark: 
 
 #### ZG-001: Ambitionierter Cannabis Indoor Grower
 
+> **Überholt (2026-12-30):** Privat sind höchstens drei Pflanzen gleichzeitig je erwachsener Person erlaubt (§ 9 KCanG), und für den privaten Eigenanbau gilt keine Aufbewahrungspflicht. Maßgeblich ist [ZG-001](../target-audiences/ZG-001_Cannabis-Indoor-Grower.md).
+
 | Dimension | Beschreibung |
 |-----------|-------------|
 | **Bezeichnung** | Cannabis Indoor Grower (Heimanbau bis Semi-Professionell) |

@@ -264,21 +264,27 @@ SELECT add_retention_policy('sensor_daily',    INTERVAL '5 years');
 
 ## Gesetzliche Mindestaufbewahrungsfristen
 
-Diese Daten dürfen **nicht** vor Ablauf der gesetzlichen Frist gelöscht werden.
-Bei einer DSGVO-Löschanfrage (Art. 17) werden sie **anonymisiert** (User-Referenz entfernt),
-aber nicht gelöscht (Art. 17 Abs. 3 lit. b):
+Kamerplanter löscht diese Daten in keinem Garten vor Ablauf der Frist, auch wenn die
+gesetzliche Pflicht nur manche Betreiber trifft. Bei einer DSGVO-Löschanfrage (Art. 17)
+werden sie **anonymisiert** (User-Referenz entfernt), aber nicht gelöscht:
 
 | Ref | Datenkategorie | Mindestfrist | Rechtsgrundlage |
 |-----|---------------|-------------|----------------|
-| R-16 | Erntedaten (HarvestBatch, QualityAssessment, YieldMetric) | 5 Jahre | CanG (Cannabis-Gesetz) |
-| R-17 | Behandlungsanwendungen (TreatmentApplication) | 3 Jahre | PflSchG §11 |
-| R-18 | Inspektionsprotokolle | 3 Jahre | PflSchG §11 |
+| R-16 | Erntedaten (HarvestBatch, QualityAssessment, YieldMetric) | 5 Jahre | § 26 KCanG, nur Anbauvereinigungen |
+| R-17 | Behandlungsanwendungen (TreatmentApplication) | 3 Jahre | § 11 PflSchG, nur berufliche Anwender |
+| R-18 | Inspektionsprotokolle | 3 Jahre | Festlegung des Projekts; eine gesetzliche Pflicht ist nicht belegt |
 
 !!! danger "Löschsperre beachten"
-    Einen aktiven Ernte- oder Behandlungsdatensatz zu löschen wäre ein Verstoß gegen
-    das CanG bzw. PflSchG. Die Konto-Löschung löscht diese Datensätze deshalb nicht,
+    Wer aufbewahrungspflichtig ist, verstößt mit dem vorzeitigen Löschen gegen das KCanG
+    bzw. PflSchG. Die Konto-Löschung löscht diese Datensätze deshalb in keinem Garten,
     sondern entfernt nur den Personenbezug. Der Datensatz selbst bleibt bis zum Ablauf
     der Frist erhalten.
+
+!!! note "Für wen die Pflicht gilt"
+    Die Pflicht trifft Anbauvereinigungen (§ 26 KCanG) und berufliche Anwender von
+    Pflanzenschutzmitteln (§ 11 PflSchG). Nur für sie ist Art. 17 Abs. 3 lit. b DSGVO die
+    Grundlage. Für den privaten Eigenanbau gibt es keine solche Pflicht.
+    Kamerplanter unterscheidet das bisher nicht und wendet die Fristen auf alle Gärten an.
 
 ### Ablauf der Frist nach einer Mandantenlöschung
 
@@ -358,8 +364,10 @@ Konto-Löschung wird er **immer mitgelöscht** — auch wenn weitere Mitglieder 
 Er wird vollständig über das [Mandanten-Löschinventar](#mandantenloschung) gelöscht:
 Standorte, Pflanzen, Pflanzdurchläufe, Tagebuch, Aufgaben, Tanks und alles andere darin
 ist danach weg. Nur Ernte-, Qualitäts-, Behandlungs- und Inspektionsdaten bleiben — wie
-bei jeder Konto-Löschung — unter deinem Tombstone-Hash erhalten, weil CanG (5 Jahre) und
-PflSchG (3 Jahre) das verlangen; ihre Freitext-Namensfelder werden geleert. Für diese
+bei jeder Konto-Löschung — unter deinem Tombstone-Hash erhalten (Ernte 5 Jahre, Behandlung
+und Inspektion 3 Jahre); ihre Freitext-Namensfelder werden geleert. Gesetzlich verlangt ist
+das für private Gärten nicht, Kamerplanter behandelt aber
+[alle Gärten gleich](#gesetzliche-mindestaufbewahrungsfristen). Für diese
 Garten-Löschung wird ein eigener Löschungs-Nachweis angelegt, und dein Löschantrag nennt
 am Ende, was aus dem Garten geworden ist.
 
@@ -862,7 +870,7 @@ Konstruktor prüft dieselben Unter- und Obergrenzen noch einmal (NFR-011 AK-14):
 | `RETENTION_TENANT_ERASURE_GRACE_DAYS` | R-01b | 90 | 0 | 90 | — |
 | `RETENTION_HARVEST_DATA_MIN_RETENTION_YEARS` | R-16 | 5 | 5 (CanG) | — | — |
 | `RETENTION_TREATMENT_MIN_RETENTION_YEARS` | R-17 | 3 | 3 (PflSchG §11) | — | — |
-| `RETENTION_INSPECTION_MIN_RETENTION_YEARS` | R-18 | 3 | 3 (PflSchG §11) | — | — |
+| `RETENTION_INSPECTION_MIN_RETENTION_YEARS` | R-18 | 3 | 3 (Festlegung des Projekts) | — | — |
 
 Sind beide Namen einer Zeile gesetzt, gewinnt der `RETENTION_*`-Name. Die älteren Namen
 waren bis zu dieser Änderung zwar dokumentiert, bewirkten aber nichts — der Code nutzte
@@ -885,13 +893,13 @@ feste Werte; jetzt werden sie tatsächlich angewendet.
 Wenn ein Betroffener eine Löschanfrage nach Art. 17 DSGVO stellt, greift folgendes
 Verfahren:
 
-<!-- diagram-source: user-described — decision flow for a GDPR Art. 17 erasure request under statutory retention -->
+<!-- diagram-source: user-described — decision flow for a GDPR Art. 17 erasure request for retained records -->
 ```mermaid
 flowchart TD
-    A["Erasure request Art. 17"] --> B{"Statutory retention<br/>obligation?"}
+    A["Erasure request Art. 17"] --> B{"Harvest, treatment or<br/>inspection record?"}
     B -- "No" --> C["Immediately: Hard-delete<br/>or Soft-delete + 90d"]
-    B -- "Yes (CanG, PflSchG)" --> D["Anonymization:<br/>account key → anon_… hash<br/>name fields emptied<br/>Record remains"]
-    D --> E["After period elapses:<br/>Automatic hard-delete<br/>via Celery task"]
+    B -- "Yes (every garden)" --> D["Anonymization:<br/>account key → anon_… hash<br/>name fields emptied<br/>Record remains"]
+    D --> E["Garden deleted and<br/>period elapsed:<br/>Automatic hard-delete<br/>via Celery task"]
 ```
 
 | Datenkategorie | Verfahren |
@@ -899,7 +907,7 @@ flowchart TD
 | User-Account | Soft-Delete → Hard-Delete nach 90 Tagen |
 | Consent Records | Sofort löschen (Widerruf) |
 | Export-Dateien | Sofort löschen |
-| Erntedaten, Qualitätsbewertungen, Behandlungen, Inspektionen | Anonymisieren (Tombstone-Hash `anon_…`, Namensfelder geleert), nicht löschen (Art. 17 Abs. 3) |
+| Erntedaten, Qualitätsbewertungen, Behandlungen, Inspektionen | Anonymisieren (Tombstone-Hash `anon_…`, Namensfelder geleert), nicht löschen ([in allen Gärten](#gesetzliche-mindestaufbewahrungsfristen)) |
 | Aufgaben, Aufgaben-Kommentare, Tagebucheinträge, Dateien, Import-Aufträge, Einstellungen und Übersteuerungen in einem (ggf. gemeinsamen) Garten | Kontenreferenz durch `_anonymized` ersetzen, Inhalt bleibt |
 | Unterlage des Gartenplans (Foto, Skizze oder Luftbild, Kategorie `garden_plan_underlay`) in einem (ggf. gemeinsamen) Garten | Wie die übrigen Dateien des Gartens: **anonymisieren, nicht löschen** — Kontenreferenz ersetzen, Bild und Eichung bleiben für die anderen Mitglieder. Ein Luftbild kann den Wohnort verraten; wer es nicht behalten will, entfernt die Unterlage im Plan-Editor (dann wird auch die Datei gelöscht), oder sie geht mit dem Garten |
 | Beetfotos (Kategorie `location`) in einem (ggf. gemeinsamen) Garten | Wie die übrigen Dateien des Gartens: **anonymisieren, nicht löschen** — Kontenreferenz ersetzen, das Foto bleibt am Beet für die anderen Mitglieder. Ein Gartenfoto kann Menschen oder ein Haus zeigen; EXIF- und GPS-Daten entfernt schon das Hochladen, solange der Betreiber die Bereinigung nicht ausgeschaltet hat (`STORAGE_STRIP_EXIF`, Standard an). Wer ein Foto nicht behalten will, entfernt es am Beet (dann wird die Datei gelöscht, sofern kein anderes Beet sie zeigt). Mit dem Beet oder dem Standort gehen seine Fotos ebenso; schlägt das Löschen danach fehl, holt der nächtliche Aufräum-Task die Datei nach (siehe [Nie verknüpfte Beetfotos](#nie-verknupfte-beetfotos)) |
