@@ -160,19 +160,11 @@ def _channel_issues(rows: _Rows, name: str) -> list[tuple[int, str]]:
     ]
 
 
-def test_the_validation_tab_shows_no_alert_for_the_coco_plan(rows) -> None:
+@pytest.mark.parametrize("name", [LETTUCE, COCO])
+def test_the_validation_tab_shows_no_alert(rows, name: str) -> None:
     run_seed_nutrient_plans_hydro()
 
-    assert _channel_issues(rows, COCO) == []
-
-
-def test_the_lettuce_plan_has_one_known_alert(rows) -> None:
-    """The chart puts 4.0 ml/L TriPart at about EC 1.2, the plan aims at 0.9; no source says which of them is wrong."""
-    run_seed_nutrient_plans_hydro()
-
-    assert _channel_issues(rows, LETTUCE) == [
-        (2, "EC mismatch: target 0.9 mS, calculated 1.16 mS (delta 0.26, tolerance 0.10)")
-    ]
+    assert _channel_issues(rows, name) == []
 
 
 def test_a_second_boot_creates_nothing(rows) -> None:

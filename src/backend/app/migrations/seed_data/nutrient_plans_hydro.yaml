@@ -206,8 +206,8 @@ nutrient_plans:
   # Nur Osmosewasser + Micro Soft Water, ohne Calcium-Magnesium-Supplement: T-CM, T-TP.
   # Ohne Herstellerangabe: Wochen, Ziel-EC, NPK-Verhältnis der Phasen und Gießmengen. T-FAQ: Die Tabelle nennt seit 2017
   # keine Wochen mehr.
-  # Offen: Für das Wachstum ergeben 4.0 ml/L nach der Tabelle etwa EC 1.2, der Plan zielt auf 0.9. Die EC-Prüfung meldet
-  # das; keine Quelle sagt, ob Dosis oder Ziel falsch ist.
+  # Ziel-EC im Wachstum (vorher 0.9): aus den Dosen berechnet, 4.0 ml/L TriPart × 0.29 = 1.16, gerundet 1.2. Das ist die
+  # Obergrenze aus dem Plantext, kein Herstellerwert für Salat (Betreiberentscheidung 2026-12-30).
   - name: "Salat & Kräuter NFT — TriPart (Low EC)"
     description: >-
       Niedrig-EC-Plan für Blattgemüse und Kräuter in NFT-Systemen.
@@ -255,17 +255,20 @@ nutrient_plans:
         week_start: 3
         week_end: 5
         npk_ratio: [3.0, 1.0, 4.0]
-        reference_ec_ms: 0.9
+        reference_ec_ms: 1.2
         notes: >-
           Hauptwachstumsphase. Grow dominant (2 ml/L), Bloom minimal (0.5 ml/L).
           pH 5.5–6.0. Wassertemperatur 18–20°C
           (höher = Schossen bei Salat). NFT-Flussrate 1–2 L/min.
+          Ziel-EC 1.2 ist aus den Dosen berechnet (4.0 ml/L TriPart, etwa 1.16)
+          und entspricht der Obergrenze dieses Plans. Es ist kein
+          Herstellerwert für Salat.
           Keine PK-Booster nötig — Blattgemüse braucht N, nicht P.
         delivery_channels:
           - channel_id: nft-reservoir
             label: "NFT-Reservoir (Wachstum)"
             application_method: fertigation
-            target_ec_ms: 0.9
+            target_ec_ms: 1.2
             target_ph: 5.8
             drench_params:
               volume_per_feeding_liters: 10.0
