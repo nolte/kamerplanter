@@ -391,6 +391,10 @@ _INTENTIONAL_PERSISTING_READS: dict[str, tuple[str, frozenset[str]]] = {
                 # query) and the join is written to the security audit (``via: oidc_auto_join``).
                 "module-level query write _ROLLBACK_UNCLAIMED_AQL in app.data_access.arango.membership_repository"
                 "::ArangoMembershipRepository.delete_while_tenant_frozen",
+                # #2502 (REQ-045 §4.1) — that same join then clears the joining account's OWN dashboards left in the
+                # tenant by an earlier membership: matched on user and tenant, only after the membership is stored.
+                "raw query write in app.data_access.arango.user_dashboard_repository"
+                "::ArangoUserDashboardRepository.delete_by_user",
                 "self._db.collection(col.SECURITY_AUDIT_LOG).insert() in "
                 "app.data_access.arango.security_audit_repository::ArangoSecurityAuditRepository.record",
                 "self.collection.delete() in app.data_access.arango.base_repository::BaseArangoRepository._delete_doc",
