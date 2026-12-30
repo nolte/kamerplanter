@@ -472,7 +472,7 @@ Kamerplanter stores different data categories with different retention periods:
 | IP addresses | 7 days, then anonymized | Data minimization |
 | Harvest/treatment data | Legal minimum period | CanG / PflSchG |
 | Consent log | 3 years after revocation | Accountability |
-| Erasure audit log | 1 year | Accountability |
+| Erasure audit log | 3 years after completion | Accountability |
 | Notifications | Read: 90 days after being read; unread: 180 days. [Running reminders stay](notifications.md#how-long-notifications-stay) | Storage limitation — daily cleanup |
 | AI chat conversations | 90 days | Storage limitation — daily cleanup |
 | AI tip cards (cache) | 7 days | Storage limitation |

@@ -472,7 +472,7 @@ Kamerplanter speichert verschiedene Datenkategorien mit unterschiedlichen Aufbew
 | IP-Adressen | 7 Tage, dann anonymisiert | Datensparsamkeit |
 | Ernte-/Behandlungsdaten | Gesetzliche Mindestfrist | CanG / PflSchG |
 | Einwilligungs-Log | 3 Jahre nach Widerruf | Nachweispflicht |
-| Löschungs-Audit-Log | 1 Jahr | Nachweispflicht |
+| Löschungs-Audit-Log | 3 Jahre nach Abschluss | Nachweispflicht |
 | Benachrichtigungen | Gelesen: 90 Tage nach dem Lesen; ungelesen: 180 Tage. [Laufende Erinnerungen bleiben](notifications.md#wie-lange-benachrichtigungen-bleiben) | Speicherbegrenzung — täglicher Cleanup |
 | KI-Chatverläufe | 90 Tage | Speicherbegrenzung — täglicher Cleanup |
 | KI-Tipp-Karten (Cache) | 7 Tage | Speicherbegrenzung |
