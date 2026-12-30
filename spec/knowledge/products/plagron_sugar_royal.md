@@ -235,6 +235,7 @@ Sugar Royal:                               |========= ANWENDUNG ================
 | `recommended_application` | `ApplicationMethod.FERTIGATION` |
 | `npk_ratio` | `(9.0, 0.0, 0.0)` |
 | `ec_contribution_per_ml` | `0.09` |
+| `max_dose_ml_per_liter` | `1.0` (Dosis der Duengetabelle des Herstellers; ein Maximum veroeffentlicht er nicht) |
 | `mixing_priority` | `65` |
 | `ph_effect` | `PhEffect.NEUTRAL` |
 | `bioavailability` | `Bioavailability.MICROBIAL_DEPENDENT` |

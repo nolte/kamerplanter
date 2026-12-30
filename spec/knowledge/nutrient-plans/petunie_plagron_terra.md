@@ -1,6 +1,6 @@
 # Naehrstoffplan: Petunie -- Plagron Terra
 
-> **EC-Angaben überholt (2026-12-30, #3450).** Die Ziel-EC und EC-Beiträge der Plagron-Produkte in diesem Dokument beruhen auf zu niedrigen Produktwerten und rechnen das Ausgangswasser nicht mit. Es gelten die Dosen und Ziel-EC in `src/backend/app/migrations/seed_data/nutrient_plans_outdoor.yaml` (Ziel = 0,4 mS/cm Wasser + Dünger, berechnet) und die Regeln in REQ-004-A §5.6.
+> **EC-Angaben überholt (2026-12-30, #3450).** Die Ziel-EC und EC-Beiträge der Plagron-Produkte in diesem Dokument beruhen auf zu niedrigen Produktwerten und rechnen das Ausgangswasser nicht mit. Es gelten die Dosen und Ziel-EC in `src/backend/app/migrations/seed_data/nutrient_plans_outdoor.yaml` (beide berechnet, bei Widerspruch gilt der niedrigere Wert) und die Regeln in REQ-004-A §5.6.
 
 > **Import-Ziel:** Kamerplanter Naehrstoffplan (REQ-004)
 > **Pflanze:** Petunia x hybrida (Mittelzehrer bis Starkzehrer, Outdoor, annuell in Mitteleuropa)

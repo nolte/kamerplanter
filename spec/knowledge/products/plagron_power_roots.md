@@ -197,6 +197,7 @@ Power Roots:                 |=================== ANWENDUNG ===================|
 | `recommended_application` | `ApplicationMethod.DRENCH` |
 | `npk_ratio` | `(0.0, 0.0, 2.0)` |
 | `ec_contribution_per_ml` | `0.10` |
+| `max_dose_ml_per_liter` | `1.0` (Dosis der Duengetabelle des Herstellers; ein Maximum veroeffentlicht er nicht) |
 | `mixing_priority` | `60` |
 | `ph_effect` | `PhEffect.ACIDIC` |
 | `bioavailability` | `Bioavailability.IMMEDIATE` |

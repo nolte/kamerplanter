@@ -220,6 +220,7 @@ Pure Zym:                    |================================= ANWENDUNG ======
 | `recommended_application` | `ApplicationMethod.FERTIGATION` |
 | `npk_ratio` | `(0.0, 0.0, 0.0)` |
 | `ec_contribution_per_ml` | `0.01` |
+| `max_dose_ml_per_liter` | `1.0` (Dosis der Duengetabelle des Herstellers; ein Maximum veroeffentlicht er nicht) |
 | `mixing_priority` | `70` |
 | `ph_effect` | `PhEffect.NEUTRAL` |
 | `bioavailability` | `Bioavailability.MICROBIAL_DEPENDENT` |

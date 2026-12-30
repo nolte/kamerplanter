@@ -220,6 +220,7 @@ Green Sens.:                                     |===== ANWENDUNG ==============
 | `recommended_application` | `ApplicationMethod.FERTIGATION` |
 | `npk_ratio` | `(0.0, 8.0, 9.0)` |
 | `ec_contribution_per_ml` | `0.40` |
+| `max_dose_ml_per_liter` | `1.0` (Dosis der Duengetabelle des Herstellers; ein Maximum veroeffentlicht er nicht) |
 | `mixing_priority` | `30` |
 | `ph_effect` | `PhEffect.ACIDIC` |
 | `bioavailability` | `Bioavailability.IMMEDIATE` |

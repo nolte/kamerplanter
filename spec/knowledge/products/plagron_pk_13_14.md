@@ -89,6 +89,8 @@
 
 ### Dosierung für 60L Tank
 
+> **Kamerplanter dosiert höchstens 1,0 ml/L** (`max_dose_ml_per_liter`). Das ist die Dosis im Rechner des Herstellers (https://plagron.com/grow-schedule/, Datenstand 2026-09-14). Ein Maximum veröffentlicht er nicht. Die höheren Mengen unten haben keine Quelle des Herstellers; bei Widerspruch gilt die niedrigere Dosis.
+
 **Standard-Anwendung (klassische Methode):**
 
 - **1,5 ml pro Liter** = **90 ml auf 60 Liter**

@@ -48,7 +48,9 @@ Das **EC-Budget** ist die Differenz zwischen dem EC-Zielwert der aktuellen Phase
 
 Der EC-Zielwert ist der Wert, den dein Messgerät in der fertigen Lösung zeigen soll. Dein Wasser ist darin also schon enthalten.
 
-Manche Hersteller veröffentlichen keinen EC, etwa Gardol und Advanced Nutrients. Die mitgelieferten Pläne mit diesen Düngern haben deshalb keinen EC-Zielwert. Der Dosierungsrechner gibt dir dann genau die Dosis des Plans und weist darauf hin.
+Manche Hersteller veröffentlichen keinen EC, etwa Gardol und Advanced Nutrients. Die mitgelieferten Pläne mit diesen Düngern haben deshalb keinen EC-Zielwert. Der Dosierungsrechner gibt dir dann genau die Dosis des Plans und weist darauf hin. An dein Wasser kann er sie nicht anpassen: Bei härterem Wasser, als in der Beschreibung des Plans steht, gibst du weniger.
+
+Hochgerechnet wird nur der Basisdünger. Zusätze wie Enzyme, Wurzelstimulatoren oder PK-Booster gibt der Rechner nie über der Dosis des Plans aus. Ist am Dünger eine Höchstdosis hinterlegt, gilt sie immer, auch in deinen eigenen Plänen: Der Rechner kürzt darauf und warnt, und die Planprüfung meldet jede höhere Dosis.
 
 !!! tip "Osmosewasser hat quasi keine Basis-EC"
     Mit reinem Osmosewasser (EC ≈ 0) steht das gesamte EC-Budget für Dünger zur Verfügung. Das gibt mehr Kontrolle, bedeutet aber auch mehr Verantwortung — insbesondere bei Calcium und Magnesium.

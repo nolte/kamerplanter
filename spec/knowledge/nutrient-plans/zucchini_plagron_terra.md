@@ -1,6 +1,6 @@
 # Naehrstoffplan: Zucchini -- Plagron Terra
 
-> **EC-Angaben überholt (2026-12-30, #3450).** Die Ziel-EC und EC-Beiträge der Plagron-Produkte in diesem Dokument beruhen auf zu niedrigen Produktwerten und rechnen das Ausgangswasser nicht mit. Es gelten die Dosen und Ziel-EC in `src/backend/app/migrations/seed_data/nutrient_plans_outdoor.yaml` (Ziel = 0,4 mS/cm Wasser + Dünger, berechnet) und die Regeln in REQ-004-A §5.6.
+> **EC-Angaben überholt (2026-12-30, #3450).** Die Ziel-EC und EC-Beiträge der Plagron-Produkte in diesem Dokument beruhen auf zu niedrigen Produktwerten und rechnen das Ausgangswasser nicht mit. Es gelten die Dosen und Ziel-EC in `src/backend/app/migrations/seed_data/nutrient_plans_outdoor.yaml` (beide berechnet, bei Widerspruch gilt der niedrigere Wert) und die Regeln in REQ-004-A §5.6.
 
 > **Import-Ziel:** Kamerplanter Naehrstoffplan (REQ-004)
 > **Pflanze:** Cucurbita pepo (Starkzehrer, Vorkultur April + Freiland ab Mitte Mai)
@@ -194,7 +194,7 @@ Zucchini sind Starkzehrer mit hoher EC-Toleranz (bis 2.8 mS/cm in Hydrokultur, S
 | NPK-Verhaeltnis | (3, 1, 3) | `phase_entries.npk_ratio` |
 | Calcium (ppm) | null | `phase_entries.calcium_ppm` |
 | Magnesium (ppm) | null | `phase_entries.magnesium_ppm` |
-| Hinweise | Volle Dosis Terra Grow (5 ml/L). Extrem schnelles Blattwachstum -- Zucchini bilden in kurzer Zeit riesige Blattflaechen. Power Roots weiter fuer Wurzelentwicklung. Pure Zym ab jetzt fuer Substratgesundheit. Sugar Royal fuer Chlorophyllbildung und Aminosaeuren. **Auspflanzen:** Nach Eisheiligen (ca. 15. Mai) in Freiland/Gewaechshaus. Pflanzabstand mind. 80--100 cm! Pflanzloch mit Kompost anreichern. Bei sehr wuechsigen Pflanzen kann auf 6--7 ml/L TG gesteigert werden. Starkzehrer -- grosszuegig duengen! | `phase_entries.notes` |
+| Hinweise | Volle Dosis Terra Grow (5 ml/L). Extrem schnelles Blattwachstum -- Zucchini bilden in kurzer Zeit riesige Blattflaechen. Power Roots weiter fuer Wurzelentwicklung. Pure Zym ab jetzt fuer Substratgesundheit. Sugar Royal fuer Chlorophyllbildung und Aminosaeuren. **Auspflanzen:** Nach Eisheiligen (ca. 15. Mai) in Freiland/Gewaechshaus. Pflanzabstand mind. 80--100 cm! Pflanzloch mit Kompost anreichern. Hoechstdosis laut Hersteller: 5 ml/L. Starkzehrer -- grosszuegig duengen! | `phase_entries.notes` |
 
 **Delivery Channel: naehrloesung-wachstum**
 
@@ -211,7 +211,7 @@ Zucchini sind Starkzehrer mit hoher EC-Toleranz (bis 2.8 mS/cm in Hydrokultur, S
 
 **EC-Budget:** 0.40 (TG 5.0ml) + 0.01 (PR) + 0.00 (PZ) + 0.02 (SR) + ~0.4 (Wasser) = **~0.83 mS/cm** ✓
 
-**Hinweis Erdkultur:** Die berechnete EC der Giessloessung (~0.8 mS/cm) liegt unter den hydroponischen Zielwerten (1.6--2.2 mS/cm). Das ist korrekt fuer Erdkultur -- das Substrat speichert und puffert Naehrstoffe. Bei wuechsigen Pflanzen Terra Grow auf 6--7 ml/L steigern (EC ~1.0 mS/cm).
+**Hinweis Erdkultur:** Die berechnete EC der Giessloessung (~0.8 mS/cm) liegt unter den hydroponischen Zielwerten (1.6--2.2 mS/cm). Das ist korrekt fuer Erdkultur -- das Substrat speichert und puffert Naehrstoffe. Hoechstdosis laut Hersteller: 5 ml/L.
 
 ### 4.4 FLOWERING -- Bluete + Fruchtbildung (Woche 9--12)
 
