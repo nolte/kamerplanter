@@ -321,8 +321,8 @@ class ITaskRepository(ABC):
         ...
 
     @abstractmethod
-    def skip_superseded_watering_task(self, task: Task, *, tenant_key: str) -> Task | None:
-        """Close *task* as ``skipped`` in ONE conditional statement (F-30 acceptance-8).
+    def skip_pending_task(self, task: Task, *, tenant_key: str) -> Task | None:
+        """Close *task* as ``skipped`` in ONE conditional statement (F-30 acceptance-8, #3446).
 
         Writes only while the stored task is still *tenant_key*'s, pending and on the due date it was read with;
         otherwise nothing is written and ``None`` is returned.

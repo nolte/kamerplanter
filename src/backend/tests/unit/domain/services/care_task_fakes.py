@@ -140,7 +140,7 @@ class FakeTaskRepo:
             key=lambda t: (_as_aware_utc(t.due_date), t.key or ""),
         )
 
-    def skip_superseded_watering_task(self, task: Task, *, tenant_key: str) -> Task | None:
+    def skip_pending_task(self, task: Task, *, tenant_key: str) -> Task | None:
         return self._write_while_pending(
             task, tenant_key, {"status": TaskStatus.SKIPPED, "completed_at": datetime.now(UTC)}
         )
@@ -164,6 +164,7 @@ class FakeTaskRepo:
                 and stored.deferral_restored_on == task.deferral_restored_on
             ):
                 self.store[index] = stored.model_copy(update=changes)
+                self.updated.append(self.store[index])
                 return self.store[index].model_copy(deep=True)
         return None
 
