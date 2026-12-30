@@ -330,6 +330,28 @@ class ITaskRepository(ABC):
         ...
 
     @abstractmethod
+    def write_pending_instruction(self, task: Task, *, tenant_key: str, instruction: str) -> Task | None:
+        """Replace the instruction of *task* under the condition of :meth:`skip_pending_task` (#3450)."""
+        ...
+
+    @abstractmethod
+    def complete_task_unless_settled(self, task: Task, *, tenant_key: str, completed_at: datetime) -> Task | None:
+        """Complete *task* in ONE conditional statement (#3450).
+
+        Writes only while the stored task is *tenant_key*'s and neither completed nor skipped; otherwise nothing is
+        written and ``None`` is returned, so what the user did meanwhile stays.
+        """
+        ...
+
+    @abstractmethod
+    def create_plan_task(self, task: Task) -> Task | None:
+        """Create a task of a run's watering plan once per tenant and name; ``None`` when it exists (#3450).
+
+        Two workers that generate at the same time get the same document key, so the second insert is refused.
+        """
+        ...
+
+    @abstractmethod
     def write_watering_deferral(
         self,
         task: Task,
@@ -485,6 +507,13 @@ class ITaskRepository(ABC):
     def get_executions_for_template(
         self, template_key: str, *, tenant_key: str, offset: int = 0, limit: int = 50, language: str = "de"
     ) -> list[dict]: ...
+
+    # ── Shared repository surface ──
+    @abstractmethod
+    def find_by_field(self, field: str, value: Any) -> list[Task]: ...
+
+    @abstractmethod
+    def update_fields(self, key: str, fields: dict[str, Any]) -> Task: ...
 
     # ── Batch ──
     @abstractmethod

@@ -2768,7 +2768,7 @@ export interface ChannelValidation {
   channel_id: string;
   label: string;
   issues: string[];
-  ec_budget: { target: number; calculated: number; delta: number; tolerance: number } | null;
+  ec_budget: { target: number; base_water: number; calculated: number; delta: number; tolerance: number } | null;
 }
 
 export interface NutrientPlanPhaseEntry {

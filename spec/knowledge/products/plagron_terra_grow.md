@@ -54,9 +54,11 @@ Terra Grow wird waehrend der gesamten vegetativen Phase eingesetzt und beim Wech
 
 | Phase | ml/L | EC-Beitrag (mS/cm) | Frequenz | Hinweise |
 |---|---|---|---|---|
-| Wachstum Woche 1 | 2,5 | ~0,20 | jede Bewaesserung | Jungpflanzen, halbe Dosis |
-| Wachstum Woche 2--4 | 5,0 | ~0,40 | jede Bewaesserung | Volle Dosis |
+| Wachstum Woche 1 | 2,5 | ~0,60 | jede Bewaesserung | Jungpflanzen, halbe Dosis |
+| Wachstum Woche 2--4 | 5,0 | ~1,20 | jede Bewaesserung | Volle Dosis |
 | Bluete Woche 1 | 0 | -- | -- | Wechsel zu Terra Bloom |
+
+EC-Beitrag ohne Ausgangswasser: 0,24 mS/cm je ml/L. Quelle: Rechner des Herstellers (https://plagron.com/grow-schedule/, Datenstand 2026-09-14, abgerufen 2026-12-30).
 
 **Maximaldosierung:** 5 ml pro Liter Wasser (1:200)
 
@@ -192,7 +194,8 @@ Terra Grow:                  |========= ANWENDUNG ============|
 | `tank_safe` | `true` |
 | `recommended_application` | `ApplicationMethod.FERTIGATION` |
 | `npk_ratio` | `(3.0, 1.0, 3.0)` |
-| `ec_contribution_per_ml` | `0.08` |
+| `ec_contribution_per_ml` | `0.24` |
+| `max_dose_ml_per_liter` | `5.0` (Datenblatt des Herstellers 2024) |
 | `mixing_priority` | `20` |
 | `ph_effect` | `PhEffect.NEUTRAL` |
 | `bioavailability` | `Bioavailability.IMMEDIATE` |
@@ -213,5 +216,5 @@ Terra Grow:                  |========= ANWENDUNG ============|
 
 ---
 
-**Dokumentversion:** 1.0
+**Dokumentversion:** 1.1 (2026-12-30: EC-Beitrag nach Herstellerrechner, #3450)
 **Erstellt:** 2026-03-01

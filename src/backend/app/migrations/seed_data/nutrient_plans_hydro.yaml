@@ -5,7 +5,7 @@
 # Zehn weitere Pläne lassen sich nicht belegen und werden nicht geladen: nutrient_plans_hydro_unverified.yaml
 # (Betreiberentscheidung 2026-12-30). Hier steht nur, was eine Quelle hat; was keine hat, ist als ungeprüft markiert.
 #
-# Beide Pläne setzen Osmosewasser (EC ~0.0) voraus. Der Gießrhythmus ist nicht hinterlegt: Einen Plan-Gießplan mit
+# Beide Pläne setzen Osmosewasser (EC ~0.0) voraus; ihr Ziel-EC enthält kein Leitungswasser (reference_base_ec 0.0). Der Gießrhythmus ist nicht hinterlegt: Einen Plan-Gießplan mit
 # Fertigation lehnt NutrientPlan ab, und ein Gießplan am Kanal erschiene für jede Phase zugleich.
 #
 # Quellen, abgerufen am 2026-12-30:
@@ -230,6 +230,7 @@ nutrient_plans:
         week_end: 2
         npk_ratio: [2.0, 1.0, 2.0]
         reference_ec_ms: 0.4
+        reference_base_ec: 0.0
         notes: >-
           Keimung in Steinwolle-Plugs oder Schwamm. Sehr niedrige EC!
           TriPart nahe der Hersteller-Stufe „erste Wurzeln“. Nach Wurzelaustritt
@@ -256,6 +257,7 @@ nutrient_plans:
         week_end: 5
         npk_ratio: [3.0, 1.0, 4.0]
         reference_ec_ms: 1.2
+        reference_base_ec: 0.0
         notes: >-
           Hauptwachstumsphase. Grow dominant (2 ml/L), Bloom minimal (0.5 ml/L).
           pH 5.5–6.0. Wassertemperatur 18–20°C
@@ -286,6 +288,7 @@ nutrient_plans:
         week_end: 8
         npk_ratio: [3.0, 1.0, 4.0]
         reference_ec_ms: 0.8
+        reference_base_ec: 0.0
         notes: >-
           Erntebereit nach 4–6 Wochen. EC leicht senken. Blatt für Blatt
           oder ganze Pflanze ernten (Cut-and-Come-Again bei Salat).
@@ -346,6 +349,7 @@ nutrient_plans:
         week_end: 2
         npk_ratio: [2.0, 1.0, 2.0]
         reference_ec_ms: 2.0
+        reference_base_ec: 0.0
         notes: >-
           Anwurzeln (Tag 1–5 im Schema), 18 Stunden Licht. Coco A und B je
           2.9 ml/L. Rhizotonic einmalig hoch mit 4 ml/L.
@@ -374,6 +378,7 @@ nutrient_plans:
         week_end: 6
         npk_ratio: [3.0, 1.0, 3.0]
         reference_ec_ms: 2.0
+        reference_base_ec: 0.0
         notes: >-
           Wachstum, 18 Stunden Licht. Coco A und B je 2.9 ml/L, Rhizotonic
           2 ml/L. Für größere Pflanzen lässt sich diese Phase verlängern.
@@ -402,6 +407,7 @@ nutrient_plans:
         week_end: 8
         npk_ratio: [2.0, 3.0, 4.0]
         reference_ec_ms: 2.2
+        reference_base_ec: 0.0
         notes: >-
           Woche 1–2 nach der Umstellung auf 12 Stunden Licht. Coco A und B je
           3.3 ml/L, Rhizotonic 2 ml/L.
@@ -430,6 +436,7 @@ nutrient_plans:
         week_end: 11
         npk_ratio: [2.0, 3.0, 4.0]
         reference_ec_ms: 2.2
+        reference_base_ec: 0.0
         notes: >-
           Woche 3–5 ab 12/12. Coco A und B je 3.3 ml/L, Rhizotonic nur noch
           0.5 ml/L. Für Sorten mit langer Blüte diese Wochen wiederholen.
@@ -458,6 +465,7 @@ nutrient_plans:
         week_end: 12
         npk_ratio: [1.0, 5.0, 6.0]
         reference_ec_ms: 2.65
+        reference_base_ec: 0.0
         notes: >-
           Woche 6 ab 12/12: PK 13/14 mit 1.5 ml/L, nur in dieser einen Woche,
           neben der vollen Basisdosis. PK 13/14 senkt den pH-Wert.
@@ -488,6 +496,7 @@ nutrient_plans:
         week_end: 13
         npk_ratio: [2.0, 3.0, 4.0]
         reference_ec_ms: 2.0
+        reference_base_ec: 0.0
         notes: >-
           Woche 7 ab 12/12. Kein PK 13/14 mehr. Coco A und B je 2.9 ml/L,
           Rhizotonic zum letzten Mal mit 0.5 ml/L.
@@ -516,6 +525,7 @@ nutrient_plans:
         week_end: 14
         npk_ratio: [2.0, 3.0, 4.0]
         reference_ec_ms: 2.0
+        reference_base_ec: 0.0
         notes: >-
           Woche 8 ab 12/12, letzte Woche mit Dünger. Coco A und B je 2.9 ml/L.
         delivery_channels:

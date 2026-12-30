@@ -303,11 +303,13 @@ class CalendarAggregationEngine:
                 continue
             # A phase that outlasts its typical duration goes on until the plant leaves it.
             ends = [date.max if span.status == "current" and span.end <= now else span.end.date() for span in spans]
-            silenced = [
-                (span.start.date(), end)
-                for span, end in zip(spans, ends, strict=True)
-                if ReminderType.WATERING in silenced_reminder_types(span.name, profile)
-            ]
+            silenced: list[tuple[date, date]] = []
+            care = profile
+            for span, end in zip(spans, ends, strict=True):
+                if ReminderType.WATERING in silenced_reminder_types(span.name, care):
+                    silenced.append((span.start.date(), end))
+                    if span.status == "current":  # the rest of this winter; a later one (summer rest) is not covered
+                        care = profile.model_copy(update={"dormancy_care_mode": False})
             # Winter care is a state of today; the preview lets it end with the phase the plant is in.
             winter_care_until = next(
                 (end for span, end in zip(spans, ends, strict=True) if span.status == "current"), date.max

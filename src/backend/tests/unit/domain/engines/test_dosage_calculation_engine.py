@@ -471,6 +471,29 @@ class TestFlushPhase:
         assert result.scaling_factor == 1.0
 
 
+class TestPlanWithoutTarget:
+    """A plan whose manufacturer publishes no EC carries no target: its dose applies as written (#3450)."""
+
+    def test_the_dose_is_unscaled_and_the_warning_names_the_reason(self):
+        entry = _make_phase_entry()
+        entry.target_ec_ms = None
+        entry.delivery_channels[0].target_ec_ms = None
+
+        result = DosageCalculationEngine().calculate(
+            DosageCalculationInput(
+                phase_entry=entry,
+                volume_liters=10.0,
+                tap_water=TAP_WATER,
+                fertilizer_lookup=_make_fert_lookup(),
+            ),
+        )
+
+        planned = {d.fertilizer_key: d.ml_per_liter for d in entry.delivery_channels[0].fertilizer_dosages}
+        assert {d.fertilizer_key: d.ml_per_liter for d in result.dosages} == planned
+        assert result.scaling_factor == 1.0
+        assert result.warnings == ["No target EC in this plan phase — returning the plan's dosages unscaled."]
+
+
 class TestMixingInstructions:
     """Mixing instructions are generated and properly ordered."""
 
@@ -805,3 +828,144 @@ class TestTopDressWiring:
             ),
         )
         assert result.dosages[0].total_grams == pytest.approx(60.0)
+
+
+# ── Additives and maximum doses (REQ-004-A 5.2, 5.5, #3450) ──────────
+
+
+def _plain_entry(target_ec: float | None, *doses: tuple[str, float]) -> NutrientPlanPhaseEntry:
+    channel = DeliveryChannel(
+        channel_id="can",
+        application_method=ApplicationMethod.DRENCH,
+        target_ec_ms=target_ec,
+        fertilizer_dosages=[FertilizerDosage(fertilizer_key=key, ml_per_liter=ml) for key, ml in doses],
+    )
+    return NutrientPlanPhaseEntry(
+        plan_key="own-plan",
+        phase_name=PhaseName.VEGETATIVE,
+        sequence_order=1,
+        week_start=1,
+        week_end=2,
+        reference_base_ec=0.4,
+        delivery_channels=[channel],
+    )
+
+
+def _with_max(fertilizer: Fertilizer, maximum: float) -> Fertilizer:
+    return fertilizer.model_copy(update={"max_dose_ml_per_liter": maximum})
+
+
+class TestAdditivesStayAtThePlansDose:
+    LOOKUP = {
+        "bloom": _make_fertilizer("bloom", "Terra Bloom", 0.24),
+        "boost": _make_fertilizer("boost", "Green Sensation", 0.40, FertilizerType.BOOSTER),
+    }
+
+    def _doses(self, water_ec: float):
+        result = DosageCalculationEngine().calculate(
+            DosageCalculationInput(
+                phase_entry=_plain_entry(1.8, ("bloom", 4.0), ("boost", 1.0)),
+                volume_liters=10,
+                tap_water=TapWaterProfile(ec_ms=water_ec, ph=7.0),
+                fertilizer_lookup=self.LOOKUP,
+            )
+        )
+        return {d.fertilizer_key: d.ml_per_liter for d in result.dosages}, result.warnings
+
+    def test_soft_water_raises_the_base_only(self):
+        doses, warnings = self._doses(0.0)
+
+        assert doses["bloom"] > 4.0
+        assert doses["boost"] == 1.0
+        assert any("Green Sensation" in w and "kept at the plan's dose" in w for w in warnings)
+
+    def test_hard_water_lowers_both(self):
+        doses, warnings = self._doses(0.8)
+
+        assert doses["bloom"] < 4.0
+        assert doses["boost"] < 1.0
+        assert not any("kept at" in w for w in warnings)
+
+
+class TestMaximumAppliesWithoutScaling:
+    """A user's own plan can hold any dose; the product's maximum still wins."""
+
+    LOOKUP = {
+        "bloom": _with_max(_make_fertilizer("bloom", "Terra Bloom", 0.24), 5.0),
+        "enzyme": _with_max(_make_fertilizer("enzyme", "Enzyme", 0.0, FertilizerType.BIOLOGICAL), 1.0),
+        "tea": _make_fertilizer("tea", "Compost tea", 0.02, FertilizerType.ORGANIC),
+    }
+
+    @pytest.mark.parametrize(
+        ("target", "water"),
+        [(None, TapWaterProfile(ec_ms=0.4, ph=7.0)), (1.8, None)],
+        ids=["no target", "no water profile"],
+    )
+    def test_the_plans_dose_is_capped_with_a_warning(self, target, water):
+        result = DosageCalculationEngine().calculate(
+            DosageCalculationInput(
+                phase_entry=_plain_entry(target, ("bloom", 7.0), ("tea", 30.0)),
+                volume_liters=10,
+                tap_water=water,
+                fertilizer_lookup=self.LOOKUP,
+            )
+        )
+
+        by_key = {d.fertilizer_key: d for d in result.dosages}
+        assert (by_key["bloom"].ml_per_liter, by_key["bloom"].total_ml) == (5.0, 50.0)
+        assert by_key["bloom"].ec_contribution == pytest.approx(1.2)
+        # No maximum stored: a dose the user entered stays; 20 ml/L only bounds a computed one.
+        assert by_key["tea"].ml_per_liter == 30.0
+        assert [w for w in result.warnings if "capped" in w] == [
+            "Terra Bloom: dose capped at 5.0 ml/L (the plan says 7.00 ml/L)"
+        ]
+
+    @pytest.mark.parametrize("target", [None, 3.4], ids=["unscaled", "scaled"])
+    def test_each_row_carries_the_dose_of_the_plan(self, target):
+        """The reference shown beside a held or capped dose cannot be derived from the result."""
+        result = DosageCalculationEngine().calculate(
+            DosageCalculationInput(
+                phase_entry=_plain_entry(target, ("bloom", 7.0), ("enzyme", 3.0), ("tea", 1.0)),
+                volume_liters=10,
+                tap_water=TapWaterProfile(ec_ms=0.4, ph=7.0),
+                fertilizer_lookup=self.LOOKUP,
+            )
+        )
+
+        assert {d.fertilizer_key: (d.plan_ml_per_liter, d.ml_per_liter) for d in result.dosages} == {
+            "bloom": (7.0, 5.0),
+            "enzyme": (3.0, 1.0),
+            "tea": (1.0, 1.0),
+        }
+
+    def test_a_product_without_ec_is_capped_while_the_rest_scales(self):
+        result = DosageCalculationEngine().calculate(
+            DosageCalculationInput(
+                phase_entry=_plain_entry(1.0, ("bloom", 2.0), ("enzyme", 3.0)),
+                volume_liters=10,
+                tap_water=TapWaterProfile(ec_ms=0.4, ph=7.0),
+                fertilizer_lookup=self.LOOKUP,
+            )
+        )
+
+        assert {d.fertilizer_key: d.ml_per_liter for d in result.dosages}["enzyme"] == 1.0
+        assert any("Enzyme: dose capped at 1.0" in w for w in result.warnings)
+
+    def test_the_automatic_calmag_dose_is_capped_and_named_incomplete(self):
+        result = DosageCalculationEngine().calculate(
+            DosageCalculationInput(
+                phase_entry=_make_phase_entry(target_ec=1.5),
+                volume_liters=10.0,
+                tap_water=TAP_WATER,
+                ro_water=RO_WATER,
+                ro_percent_override=100,
+                calmag_product=_with_max(_make_calmag(), 1.0),
+                fertilizer_lookup=_make_fert_lookup(),
+            )
+        )
+
+        assert result.calmag_dosage is not None
+        assert (result.calmag_dosage.ml_per_liter, result.calmag_dosage.total_ml) == (1.0, 10.0)
+        assert result.ec_budget.ec_calmag == pytest.approx(result.calmag_dosage.ec_contribution)
+        (warning,) = [w for w in result.warnings if "dose capped at 1.0 ml/L" in w]
+        assert "remains incomplete" in warning

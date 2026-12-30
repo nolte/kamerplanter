@@ -46,6 +46,7 @@ const schema = z.object({
   override_enabled: z.boolean(),
   override_interval_days: z.number().min(1).max(90).nullable(),
   water_mix_ratio_ro_percent: z.number().min(0).max(100).nullable(),
+  reference_base_ec: z.number().min(0).max(5),
 }).refine((data) => data.week_end >= data.week_start, {
   message: 'week_end_before_start',
   path: ['week_end'],
@@ -90,6 +91,7 @@ export default function PhaseEntryDialog({ open, onClose, planKey, entry, onSave
       override_enabled: false,
       override_interval_days: null,
       water_mix_ratio_ro_percent: null,
+      reference_base_ec: 0,
     },
   });
   const applyFieldViolation = useFormFieldViolations(control);
@@ -115,6 +117,7 @@ export default function PhaseEntryDialog({ open, onClose, planKey, entry, onSave
           override_enabled: entry.watering_schedule_override != null,
           override_interval_days: entry.watering_schedule_override?.interval_days ?? null,
           water_mix_ratio_ro_percent: entry.water_mix_ratio_ro_percent,
+          reference_base_ec: entry.reference_base_ec,
         });
       } else {
         reset({
@@ -133,6 +136,7 @@ export default function PhaseEntryDialog({ open, onClose, planKey, entry, onSave
           override_enabled: false,
           override_interval_days: null,
           water_mix_ratio_ro_percent: null,
+          reference_base_ec: 0,
         });
       }
     }
@@ -153,6 +157,7 @@ export default function PhaseEntryDialog({ open, onClose, planKey, entry, onSave
         magnesium_ppm: data.magnesium_ppm,
         notes: data.notes,
         water_mix_ratio_ro_percent: data.water_mix_ratio_ro_percent,
+        reference_base_ec: data.reference_base_ec,
         watering_schedule_override: data.override_enabled && data.override_interval_days
           ? {
               schedule_mode: 'interval' as const,
@@ -333,6 +338,17 @@ export default function PhaseEntryDialog({ open, onClose, planKey, entry, onSave
               }}
             />
           )}
+          <FormNumberField
+            name="reference_base_ec"
+            control={control}
+            label={t('pages.nutrientPlans.referenceBaseEc')}
+            min={0}
+            max={5}
+            step={0.1}
+            suffix="mS/cm"
+            inputMode="decimal"
+            helperText={t('pages.nutrientPlans.referenceBaseEcHelper')}
+          />
 
           <FormRow>
             <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, flex: 1 }}>

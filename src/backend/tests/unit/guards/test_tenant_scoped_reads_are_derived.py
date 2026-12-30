@@ -1081,9 +1081,6 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
     ("ArangoPlantingRunRepository", "get_active_runs_with_schedule"): Exclusion(
         "system", "the watering-task generator iterates every run with an active schedule"
     ),
-    ("ArangoPlantingRunRepository", "get_plant_keys_with_active_schedule"): Exclusion(
-        "system", "the watering-task generator skips plants already covered by a run schedule"
-    ),
     ("ArangoSiteRepository", "find_site_docs_by_types"): Exclusion(
         "system", "the daily season and irrigation tasks evaluate every outdoor site (REQ-047 AC-18)"
     ),
@@ -1356,11 +1353,12 @@ class TestTheRuleFires:
 
     def test_the_spellings_are_seen_on_the_real_tree(self, tmp_path: Path) -> None:
         """Anti-vacuity: the bind-var spelling occurs in today's repositories. The literal one had its last occurrence
-        in ``get_active_nutrient_plans`` until #3433, so that lookup is put back into a copy of the tree."""
+        in ``ArangoTankRepository.get_active_nutrient_plans`` until #3433 (#3450 took the phase out of that query), so
+        such a lookup is put into another repository in a copy of the tree."""
         derefs = {(m.owner, m.name): m.dereferenced for m in build_inventory(_APP).reads}
         assert col.PLANT_INSTANCES in derefs[("ArangoWateringLogRepository", "resolve_plant_names")]
         root = self._copy(tmp_path)
-        target = root / "data_access" / "arango" / "tank_repository.py"
+        target = root / "data_access" / "arango" / "planting_run_repository.py"
         source = target.read_text(encoding="utf-8")
         shared = '{phase_name_of("plant")}'
         literal = "DOCUMENT(CONCAT('growth_phases/', plant.current_phase_key)).name"
@@ -1368,7 +1366,7 @@ class TestTheRuleFires:
         assert with_literal != source
         target.write_text(with_literal, encoding="utf-8")
         derefs = {(m.owner, m.name): m.dereferenced for m in build_inventory(root).reads}
-        assert col.GROWTH_PHASES in derefs[("ArangoTankRepository", "get_active_nutrient_plans")]
+        assert col.GROWTH_PHASES in derefs[("ArangoPlantingRunRepository", "get_batch_phase_summaries")]
 
     #: The #2102 shape: a traversal that names only the edge, so the vertex collection it
     #: returns never appears in the body.

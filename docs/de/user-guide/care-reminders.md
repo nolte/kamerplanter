@@ -132,7 +132,7 @@ Automatisch erstellte Pflegeaufgaben starten mit der Priorität „Mittel"; ist 
 
 Die häufigste Ursache für eine „fehlende" Erinnerung ist einer der folgenden Gründe:
 
-- **Aktiver Gießplan**: Hat die Pflanze über einen Pflanzdurchlauf bereits einen aktiven automatischen Gießplan, unterdrückt Kamerplanter zusätzliche manuelle Gieß- und Düngeerinnerungen für diese Pflanze.
+- **Aktiver Gießplan**: Hat die Pflanze über einen Pflanzdurchlauf bereits einen aktiven automatischen Gießplan, unterdrückt Kamerplanter zusätzliche manuelle Gieß- und Düngeerinnerungen für diese Pflanze. Das gilt nur, solange der Plan heute auch gießt: Hat er für die aktuelle Phase keinen Eintrag, bekommst du wieder die Erinnerungen, die in dieser Phase vorgesehen sind. Dasselbe gilt für eine Pflanze in trockener Ruhe, denn die gießt kein Plan. Gießt der Plan später wieder, schließt Kamerplanter die offenen, automatisch erstellten Gieß- und Düngeaufgaben als **Übersprungen**; deine eigenen bleiben offen. Offen bleiben auch Aufgaben, die vor dem Update entstanden sind, das diese Regel eingeführt hat: Kamerplanter erkennt sie nicht als automatisch erstellt. Überspringe sie selbst.
 - **Boden noch feucht genug**: Hat es geregnet oder hast du schon gegossen, verschiebt Kamerplanter die Gieß-Erinnerung — siehe [Gieß-Erinnerung nach Regen](#giess-erinnerung-nach-regen).
 - **Nährstoffplan-Voraussetzung**: Düngeerinnerungen entstehen nur, wenn der Pflanze ein Nährstoffplan zugewiesen ist — unabhängig vom Pflegestil.
 - **Ruhephase**: Manche Phasen schalten Erinnerungen stumm — siehe [Erinnerungen in Ruhephasen](#erinnerungen-in-ruhephasen).
@@ -147,7 +147,8 @@ Welche Erinnerungen du bekommst, hängt von der aktuellen Phase der Pflanze ab. 
 |-------|-----------------|
 | Trockenlagerung, Hüllblattwechsel (`dry_storage`, `winter_hull_change`) | Nur Kontrollen (zum Beispiel auf Schädlinge) und die Aufgaben der [Saison-Automatik](season-automation.md). Kein Gießen, Düngen oder Umtopfen. |
 | Dormanz (`dormancy`) | Kontrollen, die Aufgaben der Saison-Automatik und das Gießen. Während der [Winterruhe des Standorts](season-automation.md#was-sich-wahrend-der-winterruhe-andert) gilt die Gießvorgabe aus dem Überwinterungsplan: „gar nicht" schaltet das Gießen stumm, sonst gilt der Abstand der Vorgabe. |
-| Winterruhe, Ruhephase und andere Ruhezeiten, Erhaltungsphase, Umtopf-Erholung (`winter_rest`, `rest_phase`, `summer_rest`, `cool_rest`, `rest_after_bloom`, `summer_dormancy`, `winter_dormancy`, `maintenance`, `repotting_recovery`) | Alles außer Düngen. |
+| Winterruhe, Ruhephase und andere Ruhezeiten (`winter_rest`, `rest_phase`, `summer_rest`, `cool_rest`, `rest_after_bloom`, `summer_dormancy`, `winter_dormancy`) | Alles außer Düngen. Fürs Gießen gilt die Gießvorgabe wie in der Dormanz: „gar nicht" schaltet es stumm. |
+| Erhaltungsphase, Umtopf-Erholung (`maintenance`, `repotting_recovery`) | Alles außer Düngen. |
 | Alle anderen Phasen, auch Seneszenz, Abhärtung und Eingewöhnung | Alles. |
 
 - **Wechselt die Pflanze in eine solche Phase**, schließt Kamerplanter ihre offenen, automatisch erstellten und jetzt unpassenden Pflegeaufgaben bei der nächsten täglichen Planung als **Übersprungen**. Als Gießen oder Düngen zählt das nicht. Selbst angelegte Aufgaben, Aufgaben in Bearbeitung, wiederkehrende Aufgaben und solche, die du selbst wieder geöffnet hast, bleiben offen.

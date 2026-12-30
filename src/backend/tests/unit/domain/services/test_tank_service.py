@@ -1,8 +1,12 @@
+from datetime import timedelta
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
+from app.common.datetimes import today_utc
 from app.common.exceptions import NotFoundError
+from app.domain.engines.nutrient_plan_engine import PlanPosition
 from app.domain.services.tank_service import TankService
 from tests.conftest import wire_get_or_raise
 
@@ -19,7 +23,90 @@ def mock_engine():
 
 @pytest.fixture
 def service(mock_repo, mock_engine):
-    return TankService(mock_repo, mock_engine)
+    return TankService(mock_repo, mock_engine, run_position=lambda _run, _tenant: PlanPosition("vegetative"))
+
+
+def _entry(order: int, weeks: tuple[int, int], fertilizer: str, **fields: Any) -> dict[str, Any]:
+    """A phase entry as it is stored."""
+    channel = {"channel_id": "main", "application_method": "drench"}
+    return {
+        "_key": f"e{order}",
+        "plan_key": "plan1",
+        "phase_name": "vegetative",
+        "sequence_order": order,
+        "week_start": weeks[0],
+        "week_end": weeks[1],
+        "delivery_channels": [channel | {"fertilizer_dosages": [{"fertilizer_key": fertilizer, "ml_per_liter": 1}]}],
+        **fields,
+    }
+
+
+class TestTankFollowsThePlanRule:
+    """#3450: phase, week and time base decide, as for the dosages of a run - not the phase name alone."""
+
+    @staticmethod
+    def _plans(
+        repo: MagicMock, positions: dict[str, PlanPosition | None], entries: list[dict[str, Any]]
+    ) -> list[tuple[str | None, str | None, list[str]]]:
+        repo.get_by_key.return_value = MagicMock(key="t1", tenant_key="ten_a")
+        keys = [e["delivery_channels"][0]["fertilizer_dosages"][0]["fertilizer_key"] for e in entries]
+        repo.get_active_nutrient_plans.return_value = [
+            {"run_key": run, "all_phase_entries": entries, "fertilizers": [{"key": key} for key in keys]}
+            for run in positions
+        ]
+        service = TankService(repo, MagicMock(), run_position=lambda run, _tenant: positions[run])
+        return [
+            (
+                row["current_phase"],
+                (row["current_phase_entry"] or {}).get("_key"),
+                [f["key"] for f in row["fertilizers"]],
+            )
+            for row in service.get_active_nutrient_plans("t1", tenant_key="ten_a")
+        ]
+
+    def test_the_week_selects_between_entries_of_one_phase(self, mock_repo: MagicMock) -> None:
+        start = today_utc() - timedelta(weeks=4)
+        entries = [_entry(1, (1, 2), "early"), _entry(2, (3, 6), "late")]
+
+        plans = self._plans(mock_repo, {"run": PlanPosition("vegetative", start, start)}, entries)
+
+        assert plans == [("vegetative", "e2", ["late"])]
+
+    def test_an_established_plant_is_fed_by_the_calendar(self, mock_repo: MagicMock) -> None:
+        start = today_utc() - timedelta(weeks=40)
+        entries = [_entry(1, (1, 4), "cutting"), _entry(2, (1, 52), "season", time_base="calendar_year")]
+
+        plans = self._plans(mock_repo, {"run": PlanPosition("active_growth", start, start)}, entries)
+
+        assert plans == [("active_growth", "e2", ["season"])]
+
+    def test_every_run_at_the_tank_keeps_its_own_entry(self, mock_repo: MagicMock) -> None:
+        young, old = today_utc(), today_utc() - timedelta(weeks=4)
+        entries = [_entry(1, (1, 2), "early"), _entry(2, (3, 6), "late")]
+        positions = {"a": PlanPosition("vegetative", young, young), "b": PlanPosition("vegetative", old, old)}
+
+        assert [entry for _, entry, _ in self._plans(mock_repo, positions, entries)] == ["e1", "e2"]
+
+    def test_a_run_without_a_plant_in_a_phase_has_no_entry(self, mock_repo: MagicMock) -> None:
+        assert self._plans(mock_repo, {"run": None}, [_entry(1, (1, 2), "early")]) == [(None, None, [])]
+
+    def test_an_entry_that_cannot_be_read_costs_only_its_own_run_the_answer(self, mock_repo: MagicMock) -> None:
+        """A stored entry the model refuses answered 500 for every run at the tank."""
+        now = today_utc()
+        mock_repo.get_by_key.return_value = MagicMock(key="t1", tenant_key="ten_a")
+        broken = _entry(1, (1, 4), "f") | {"week_start": 9, "week_end": 2}
+        mock_repo.get_active_nutrient_plans.return_value = [
+            {"run_key": "broken", "all_phase_entries": [broken], "fertilizers": [{"key": "f"}]},
+            {"run_key": "good", "all_phase_entries": [_entry(1, (1, 4), "f")], "fertilizers": [{"key": "f"}]},
+        ]
+        service = TankService(mock_repo, MagicMock(), run_position=lambda _r, _t: PlanPosition("vegetative", now, now))
+
+        rows = service.get_active_nutrient_plans("t1", tenant_key="ten_a")
+
+        assert [(r["current_phase"], r["current_phase_entry"] is not None) for r in rows] == [
+            ("vegetative", False),
+            ("vegetative", True),
+        ]
 
 
 class TestGetActiveNutrientPlans:
@@ -32,13 +119,8 @@ class TestGetActiveNutrientPlans:
                 "run_status": "active",
                 "plan_key": "plan1",
                 "plan_name": "Plagron Terra",
-                "current_phase": "vegetative",
                 "plant_count": 4,
-                "current_phase_entry": {
-                    "phase_name": "vegetative",
-                    "delivery_channels": [],
-                },
-                "all_phase_entries": [],
+                "all_phase_entries": [_entry(1, (1, 4), "f1")],
                 "fertilizers": [
                     {
                         "key": "f1",

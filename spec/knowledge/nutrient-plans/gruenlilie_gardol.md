@@ -1,5 +1,7 @@
 # Naehrstoffplan: Chlorophytum comosum -- Gardol Gruenpflanzenduenger
 
+> **EC-Angaben überholt (2026-12-30, #3450).** Gardol veröffentlicht keinen EC. Die Ziel-EC und EC-Beiträge in diesem Dokument sind geschätzt; der mitgelieferte Plan trägt keinen Ziel-EC, seine Dosis gilt unverändert (REQ-004-A §5.6).
+
 > **Import-Ziel:** Kamerplanter Naehrstoffplan (REQ-004)
 > **Pflanze:** Chlorophytum comosum (light_feeder, perennial, Indoor/Erde)
 > **Produkt:** Gardol Gruenpflanzenduenger NPK 6-4-6 (Bauhaus)

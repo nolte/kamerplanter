@@ -59,10 +59,12 @@ Green Sensation ersetzt ab Mitte der Bluete die Notwendigkeit fuer ein separates
 |---|---|---|---|---|
 | Wachstumsphase | 0 | -- | -- | NICHT verwenden |
 | Fruehe Bluete (Woche 1--3) | 0 | -- | -- | NICHT verwenden |
-| Mittlere Bluete (Woche 4--5) | 0,5 | ~0,025 | jede Bewaesserung | Einstiegsdosis |
-| Volle Bluete (Woche 5--8) | 1,0 | ~0,05 | jede Bewaesserung | Volle Dosis |
-| Spaete Bluete (Woche 8--9) | 1,0 | ~0,05 | jede Bewaesserung | Volle Dosis |
+| Mittlere Bluete (Woche 4--5) | 0,5 | ~0,20 | jede Bewaesserung | Einstiegsdosis |
+| Volle Bluete (Woche 5--8) | 1,0 | ~0,40 | jede Bewaesserung | Volle Dosis |
+| Spaete Bluete (Woche 8--9) | 1,0 | ~0,40 | jede Bewaesserung | Volle Dosis |
 | Spuelphase | 0 | -- | -- | Absetzen |
+
+EC-Beitrag ohne Ausgangswasser: 0,4 mS/cm je ml/L. Quelle: Rechner des Herstellers (https://plagron.com/grow-schedule/, Datenstand 2026-09-14, abgerufen 2026-12-30).
 
 **Standarddosierung:** 1 ml pro Liter Wasser (1:1000)
 
@@ -217,7 +219,8 @@ Green Sens.:                                     |===== ANWENDUNG ==============
 | `tank_safe` | `true` |
 | `recommended_application` | `ApplicationMethod.FERTIGATION` |
 | `npk_ratio` | `(0.0, 8.0, 9.0)` |
-| `ec_contribution_per_ml` | `0.05` |
+| `ec_contribution_per_ml` | `0.40` |
+| `max_dose_ml_per_liter` | `1.0` (Dosis der Duengetabelle des Herstellers; ein Maximum veroeffentlicht er nicht) |
 | `mixing_priority` | `30` |
 | `ph_effect` | `PhEffect.ACIDIC` |
 | `bioavailability` | `Bioavailability.IMMEDIATE` |
@@ -238,5 +241,5 @@ Green Sens.:                                     |===== ANWENDUNG ==============
 
 ---
 
-**Dokumentversion:** 1.0
+**Dokumentversion:** 1.1 (2026-12-30: EC-Beitrag nach Herstellerrechner, #3450)
 **Erstellt:** 2026-03-01

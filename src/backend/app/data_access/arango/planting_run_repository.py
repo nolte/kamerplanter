@@ -594,10 +594,11 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         self.update_fields(run_key, {"nutrient_plan_key": None})
         return True
 
-    def get_active_runs_with_schedule(self) -> list[dict]:
+    def get_active_runs_with_schedule(self, *, tenant_key: str | None = None) -> list[dict]:
         query = f"""
         FOR run IN {col.PLANTING_RUNS}
           FILTER run.status == 'active'
+          FILTER @tenant_key == null OR run.tenant_key == @tenant_key
           FILTER run.nutrient_plan_key != null
           // System context: the plan is read under the run's own tenant, never unchecked (#3293).
           LET stored_plan = DOCUMENT(CONCAT('{col.NUTRIENT_PLANS}/', run.nutrient_plan_key))
@@ -609,10 +610,11 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
             run_name: run.name,
             tenant_key: run.tenant_key,
             plan_key: run.nutrient_plan_key,
-            watering_schedule: plan.watering_schedule
+            watering_schedule: plan.watering_schedule,
+            cycle_restart_from_sequence: plan.cycle_restart_from_sequence
           }}
         """
-        cursor = self._db.aql.execute(query)
+        cursor = self._db.aql.execute(query, bind_vars={"tenant_key": tenant_key})
         return list(cursor)
 
     def get_batch_phase_summaries(self, run_keys: list[str]) -> dict[str, list[dict]]:
@@ -638,9 +640,11 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
             result[row["run_key"]] = row["phases"]
         return result
 
-    def get_plant_keys_with_active_schedule(self) -> set[str]:
+    def get_plant_keys_with_active_schedule(self, run_keys: Sequence[str]) -> set[str]:
+        """The attached plants of those of ``run_keys`` that are active and follow a plan with a watering schedule."""
         query = f"""
         FOR run IN {col.PLANTING_RUNS}
+          FILTER run._key IN @run_keys
           FILTER run.status == 'active'
           FILTER run.nutrient_plan_key != null
           // System context: the plan is read under the run's own tenant, never unchecked (#3293).
@@ -653,5 +657,5 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
             FILTER e.detached_at == null
             RETURN PARSE_IDENTIFIER(e._to).key
         """
-        cursor = self._db.aql.execute(query)
+        cursor = self._db.aql.execute(query, bind_vars={"run_keys": list(run_keys)})
         return {key for key in cursor if key}

@@ -10,8 +10,10 @@ from app.tasks import celery_app
 from app.tasks.morning_chain import morning_chain_enabled
 
 if TYPE_CHECKING:
+    from app.common.enums import ApplicationMethod
     from app.data_access.arango.task_repository import ArangoTaskRepository
-    from app.domain.models.nutrient_plan import NutrientPlanPhaseEntry
+    from app.domain.models.nutrient_plan import WateringSchedule
+    from app.domain.models.task import Task
 
 logger = structlog.get_logger()
 
@@ -20,23 +22,41 @@ logger = structlog.get_logger()
 def generate_watering_tasks() -> dict:
     """Generate Task objects for scheduled watering.
 
-    Daily at 05:00 UTC. Idempotent: uses task name pattern watering:{run_key}:{date}
-    (legacy) or watering:{run_key}:{channel_id}:{date} (multi-channel) to prevent
-    duplicates. While a channel (or the run) has a task that F-30 deferred and is
-    still a plain water application, no second one is created beside it.
+    Every 24 h, at no fixed time (an interval beat), for the plan entry that applies today
+    (#3450): its channels with a schedule of their own, else one task for the run. Idempotent:
+    the task name watering:{run_key}:{date} or watering:{run_key}:{channel_id}:{date} prevents
+    duplicates. An open task that a recorded watering has answered is closed first, and one that
+    serves no plant now, because all of them rest, is skipped. While a
+    channel (or the run) has a task that F-30 deferred and is still a plain water application,
+    no second one is created beside it.
     """
     from datetime import UTC, datetime
 
-    from app.common.dependencies import get_nutrient_plan_repo, get_planting_run_repo, get_task_repo, get_tenant_repo
-    from app.common.enums import TaskCategory, TaskPriority, TaskStatus
+    from app.common.dependencies import (
+        get_nutrient_plan_repo,
+        get_planting_run_repo,
+        get_task_repo,
+        get_tenant_repo,
+        get_watering_repo,
+    )
+    from app.common.enums import ScheduleMode, TaskCategory, TaskPriority, TaskStatus
     from app.domain.engines.watering_schedule_engine import WateringScheduleEngine
-    from app.domain.engines.watering_task_purity import is_plain_watering
-    from app.domain.models.nutrient_plan import WateringSchedule
+    from app.domain.engines.watering_task_purity import channels_of_another_kind, is_plain_watering
     from app.domain.models.task import Task
+    from app.domain.services.plan_tasks_at_rest import adapt_open_plan_tasks, with_rest_note
+    from app.domain.services.run_watering_history import (
+        close_answered_plan_tasks,
+        last_recorded_watering,
+        last_settled_task_date,
+        last_watering,
+        plan_task_prefix,
+    )
+    from app.tasks.plan_watering import run_watering
     from app.tasks.tenant_gate import ActiveTenants
 
     run_repo = get_planting_run_repo()
     task_repo = get_task_repo()
+    watering_repo = get_watering_repo()
     nutrient_plan_repo = get_nutrient_plan_repo()
     engine = WateringScheduleEngine()
     tenant_is_active = ActiveTenants(get_tenant_repo())
@@ -53,7 +73,6 @@ def generate_watering_tasks() -> dict:
 
     for run_data in active_runs:
         run_key = run_data["run_key"]
-        schedule_data = run_data["watering_schedule"]
         run_name = run_data.get("run_name", run_key)
         run_tenant_key = run_data.get("tenant_key", "")
 
@@ -63,112 +82,95 @@ def generate_watering_tasks() -> dict:
             closed_tenant_count += 1
             continue
 
-        try:
-            schedule = WateringSchedule(**schedule_data)
-        except Exception:
-            logger.warning("invalid_watering_schedule", run_key=run_key)
+        watering = run_watering(run_data, nutrient_plan_repo)
+        if watering is None or watering.rest is None:
             continue
-
-        # Check for multi-channel entries
-        plan_key = run_data.get("plan_key")
-        has_channels = False
-        entries: list[NutrientPlanPhaseEntry] | None = None
-        if plan_key and nutrient_plan_repo:
-            try:
-                entries = nutrient_plan_repo.get_phase_entries(plan_key)
-                for entry in entries:
-                    if entry.delivery_channels:
-                        has_channels = True
-                        # Multi-channel mode: generate per-channel tasks
-                        for ch in entry.delivery_channels:
-                            if not ch.enabled or ch.schedule is None:
-                                continue
-                            # Get last channel date
-                            ch_task_prefix = f"watering:{run_key}:{ch.channel_id}:"
-                            last_ch_date = _find_last_completed_date(
-                                task_repo,
-                                run_key,
-                                ch_task_prefix,
-                            )
-                            if not engine.is_watering_due(ch.schedule, today, last_ch_date):
-                                continue
-                            # A channel that got fertilizer since must run, whatever became of the deferred task.
-                            if _answered_by_deferred_task(
-                                task_repo, run_key, ch.channel_id, today, tenant_key=run_tenant_key
-                            ) and is_plain_watering(ch.channel_id, entries, schedule=schedule):
-                                skipped_count += 1
-                                continue
-                            task_name = f"watering:{run_key}:{ch.channel_id}:{today.isoformat()}"
-                            existing = task_repo.find_by_field("name", task_name)
-                            if existing:
-                                skipped_count += 1
-                                continue
-                            preferred_time = ch.schedule.preferred_time or schedule.preferred_time or "08:00"
-                            hour, minute = int(preferred_time[:2]), int(preferred_time[3:])
-                            method_label = (
-                                ch.application_method.value
-                                if hasattr(ch.application_method, "value")
-                                else str(ch.application_method)
-                            )
-                            instruction = (
-                                f"Scheduled {method_label} for run {run_name} — channel '{ch.label or ch.channel_id}'"
-                            )
-                            task = Task(
-                                name=task_name,
-                                instruction=instruction,
-                                category=TaskCategory.FEEDING,
-                                planting_run_key=run_key,
-                                tenant_key=run_tenant_key,
-                                due_date=datetime(today.year, today.month, today.day, hour, minute, tzinfo=UTC),
-                                status=TaskStatus.PENDING,
-                                priority=TaskPriority.MEDIUM,
-                            )
-                            task_repo.create(task)
-                            created_count += 1
-            except Exception:
-                logger.warning("multi_channel_schedule_error", run_key=run_key, exc_info=True)
-
-        if has_channels:
-            continue
-
-        # Legacy mode: single plan-level schedule
-        last_watering_date = _find_last_completed_date(
-            task_repo,
-            run_key,
-            f"watering:{run_key}:",
+        rest = watering.rest
+        _end_notifications(
+            adapt_open_plan_tasks(task_repo, run_key, rest, tenant_key=run_tenant_key, feeds=watering.feeds)
         )
-        if not engine.is_watering_due(schedule, today, last_watering_date):
+        if watering.applied is None:
             continue
-        # ``entries is None``: the plan could not be read, so nothing says that the task is plain water.
-        if (
-            entries is not None
-            and _answered_by_deferred_task(task_repo, run_key, None, today, tenant_key=run_tenant_key)
-            and is_plain_watering(None, entries, schedule=schedule)
-        ):
-            skipped_count += 1
-            continue
+        applied, entries = watering.applied, watering.entries
 
-        task_name = f"watering:{run_key}:{today.isoformat()}"
-        existing = task_repo.find_by_field("name", task_name)
-        if existing:
-            skipped_count += 1
-            continue
+        # (channel or None for the whole run, its schedule, its application, instruction)
+        due: list[tuple[str | None, WateringSchedule, ApplicationMethod, str]] = [
+            (
+                ch.channel_id,
+                ch.schedule,
+                ch.application_method,
+                f"Scheduled {ch.application_method.value} for run {run_name} — channel '{ch.label or ch.channel_id}'",
+            )
+            for ch in applied.channels
+            if ch.schedule is not None
+        ]
+        if applied.schedule is not None:
+            method = applied.schedule.application_method
+            due = [*due, (None, applied.schedule, method, f"Scheduled watering for run {run_name}")]
 
-        preferred_time = schedule.preferred_time or "08:00"
-        hour, minute = int(preferred_time[:2]), int(preferred_time[3:])
+        for channel_id, schedule, method, instruction in due:
+            prefix = plan_task_prefix(run_key, channel_id)
+            recorded = last_recorded_watering(
+                watering_repo,
+                run_key,
+                channel_id,
+                method,
+                tenant_key=run_tenant_key,
+                leaving_out=rest.left_out(feeds=channel_id in applied.feeds),
+            )
+            if recorded is not None:
+                # Midnight of that day: a task the user opened again since then stays open.
+                watered_at = datetime(recorded.year, recorded.month, recorded.day, tzinfo=UTC)
+                close_answered_plan_tasks(
+                    task_repo, run_key, channel_id, tenant_key=run_tenant_key, watered_at=watered_at
+                )
+            settled = last_settled_task_date(
+                task_repo,
+                run_key,
+                prefix,
+                tenant_key=run_tenant_key,
+                other_channels=channels_of_another_kind(entries or (), method),
+            )
+            if recorded == today or not engine.is_watering_due(schedule, today, last_watering(recorded, settled)):
+                continue
+            # ``entries is None``: the plan could not be read, so nothing says that the task is plain water. A channel
+            # that got fertilizer since must run, whatever became of the deferred task.
+            if (
+                entries is not None
+                and _answered_by_deferred_task(task_repo, run_key, channel_id, today, tenant_key=run_tenant_key)
+                and is_plain_watering(channel_id, entries, schedule=watering.schedule)
+            ):
+                skipped_count += 1
+                continue
+            # An interval counts from the last watering: while its task is open there is nothing new to ask for.
+            if schedule.schedule_mode == ScheduleMode.INTERVAL and _has_open_task(
+                task_repo, run_key, channel_id, tenant_key=run_tenant_key
+            ):
+                skipped_count += 1
+                continue
+            task_name = f"{prefix}{today.isoformat()}"
+            if task_repo.find_by_field("name", task_name):
+                skipped_count += 1
+                continue
 
-        task = Task(
-            name=task_name,
-            instruction=f"Scheduled watering for run {run_name}",
-            category=TaskCategory.FEEDING,
-            planting_run_key=run_key,
-            tenant_key=run_tenant_key,
-            due_date=datetime(today.year, today.month, today.day, hour, minute, tzinfo=UTC),
-            status=TaskStatus.PENDING,
-            priority=TaskPriority.MEDIUM,
-        )
-        task_repo.create(task)
-        created_count += 1
+            preferred_time = schedule.preferred_time or watering.schedule.preferred_time or "08:00"
+            hour, minute = int(preferred_time[:2]), int(preferred_time[3:])
+            created = task_repo.create_plan_task(
+                Task(
+                    name=task_name,
+                    instruction=with_rest_note(instruction, rest, feeds=channel_id in applied.feeds),
+                    category=TaskCategory.FEEDING,
+                    planting_run_key=run_key,
+                    tenant_key=run_tenant_key,
+                    due_date=datetime(today.year, today.month, today.day, hour, minute, tzinfo=UTC),
+                    status=TaskStatus.PENDING,
+                    priority=TaskPriority.MEDIUM,
+                )
+            )
+            if created is None:  # another worker created it since the look-up above
+                skipped_count += 1
+                continue
+            created_count += 1
 
     logger.info(
         "watering_tasks_generated",
@@ -179,6 +181,18 @@ def generate_watering_tasks() -> dict:
     if created_count:
         _dispatch_deferral()
     return {"created": created_count, "skipped": skipped_count}
+
+
+def _end_notifications(skipped: list[Task]) -> None:
+    """A task that nobody has to do any more must not escalate as overdue."""
+    if not skipped:
+        return
+    from app.common.dependencies import get_notification_propagation_service
+
+    propagation = get_notification_propagation_service()
+    for task in skipped:
+        propagation.on_task_completed(task)
+        logger.info("plan_task_skipped_at_rest", run_key=task.planting_run_key, task_key=task.key)
 
 
 def _dispatch_deferral() -> None:
@@ -216,26 +230,18 @@ def _answered_by_deferred_task(
     return False
 
 
-def _find_last_completed_date(task_repo: ArangoTaskRepository, run_key: str, task_prefix: str) -> date | None:
-    """Find the most recent completed watering date for a run/channel prefix."""
-    from datetime import UTC, datetime
+def _has_open_task(task_repo: ArangoTaskRepository, run_key: str, channel_id: str | None, *, tenant_key: str) -> bool:
+    """Whether a task of this channel is still open.
 
-    from app.common.enums import TaskCategory, TaskStatus
+    One that is still deferred is :func:`_answered_by_deferred_task`'s; one the user took back is open like any other.
+    """
+    from app.common.enums import TaskStatus
+    from app.domain.engines.watering_task_purity import plan_task_channel
 
-    # The repository wraps ArangoDB documents into Pydantic ``Task`` models, so the
-    # dedup/history logic must use attribute access, not ``dict.get`` (regression #456).
-    epoch = datetime.min.replace(tzinfo=UTC)
-    recent_tasks = task_repo.find_by_field("planting_run_key", run_key)
-    for t in sorted(recent_tasks, key=lambda x: x.completed_at or epoch, reverse=True):
-        if (
-            t.category == TaskCategory.FEEDING.value
-            and (t.name or "").startswith(task_prefix)
-            and t.status == TaskStatus.COMPLETED.value
-            and t.completed_at
-        ):
-            try:
-                return t.completed_at.date()
-            except (ValueError, TypeError):  # fmt: skip
-                pass
-            break
-    return None
+    return any(
+        task.tenant_key == tenant_key
+        and task.status in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS)
+        and task.watering_deferral is None
+        and plan_task_channel(task) == (True, channel_id)
+        for task in task_repo.find_by_field("planting_run_key", run_key)
+    )

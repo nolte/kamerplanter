@@ -396,7 +396,7 @@ class DormancyCareActivator:
 | `reduced` | Erinnerung mit `winter_watering_multiplier × 1.5` |
 | `normal` | Normales saisonales Intervall |
 
-In der Phase `dormancy` entscheidet diese Vorgabe, ob ans Gießen erinnert wird; ohne Vorgabe bleibt die Erinnerung an. In `dry_storage` und `winter_hull_change` entsteht unabhängig von `dormancy_watering` keine Gieß-Erinnerung (REQ-022 §3 „Ruhephasen", #3446).
+In `dormancy` und den übrigen Ruhephasen, die Gießen zulassen (etwa `winter_rest`, `summer_rest`, `rest_phase`), entscheidet diese Vorgabe, ob ans Gießen erinnert wird und ob ein Nährstoffplan gießt (#3450); ohne Vorgabe bleibt die Erinnerung an. In `dry_storage` und `winter_hull_change` entsteht unabhängig von `dormancy_watering` keine Gieß-Erinnerung (REQ-022 §3 „Ruhephasen", #3446).
 
 Zusätzlich generiert die Engine im Dormancy-Modus die neuen Kontroll-Erinnerungen `dormancy_health_check` (immer) und `quarter_climate_check` (nur wenn das Winterquartier Livedaten liefert).
 

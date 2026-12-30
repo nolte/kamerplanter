@@ -25,7 +25,6 @@ _COLLECTIONS = (
     col.NUTRIENT_PLANS,
     col.PLANT_INSTANCES,
     col.FERTILIZERS,
-    col.PLANTING_RUN_ENTRIES,
     col.NUTRIENT_PLAN_PHASE_ENTRIES,
     col.PHASE_SEQUENCE_ENTRIES,
     col.PHASE_DEFINITIONS,
@@ -43,6 +42,7 @@ def db():
     database = client.db(TEST_DATABASE, username=ARANGO_USERNAME, password=ARANGO_PASSWORD)
     for name in _COLLECTIONS:
         database.create_collection(name)
+    database.create_collection(col.RUN_CONTAINS, edge=True)
     database.collection(col.NUTRIENT_PLANS).insert_many(
         [{"_key": "plan_a", "name": "Plan A"}, {"_key": "plan_b", "name": "Plan B"}]
     )

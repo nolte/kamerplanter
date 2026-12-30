@@ -105,7 +105,7 @@ describe('PlanValidationTab', () => {
               channel_id: 'c1',
               label: 'Channel One',
               issues: ['EC too high'],
-              ec_budget: { target: 1.5, calculated: 1.82, delta: 0.32, tolerance: 0.2 },
+              ec_budget: { target: 1.5, base_water: 0.4, calculated: 1.82, delta: 0.32, tolerance: 0.2 },
             },
             {
               channel_id: 'c1',
@@ -181,7 +181,7 @@ describe('PlanValidationTab', () => {
               channel_id: 'unknown',
               label: 'X',
               issues: [],
-              ec_budget: { target: 1, calculated: 1, delta: -0.1, tolerance: 0.2 },
+              ec_budget: { target: 1, base_water: 0, calculated: 1, delta: -0.1, tolerance: 0.2 },
             },
           ],
         },
@@ -198,5 +198,37 @@ describe('PlanValidationTab', () => {
     );
     await user.click(screen.getAllByTestId('EditIcon')[0].closest('button')!);
     expect(onEditChannel).not.toHaveBeenCalled();
+  });
+
+  it('says which water the check counted (#3450)', () => {
+    const validation: PlanValidationResult = {
+      completeness: { complete: true, issues: [] },
+      channel_validations: [
+        {
+          entry_key: 'e1',
+          phase_name: 'vegetative',
+          valid: true,
+          channel_results: [
+            {
+              channel_id: 'c1',
+              label: 'Channel One',
+              issues: [],
+              ec_budget: { target: 1.8, base_water: 0.4, calculated: 1.8, delta: 0, tolerance: 0.18 },
+            },
+          ],
+        },
+      ],
+      valid: true,
+    };
+    renderWithProviders(
+      <PlanValidationTab
+        validation={validation}
+        validating={false}
+        entries={[makeEntry()]}
+        onEditChannel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/davon Wasser: 0,40/)).toBeInTheDocument();
   });
 });

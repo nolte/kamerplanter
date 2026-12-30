@@ -82,7 +82,8 @@ function EcBudgetBar({ budget, targetEc }: { budget: EcBudgetSummary; targetEc: 
           {t('pages.nutrientPlans.dosageCalc.ecBudget')}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          {formatFixed(budget.ec_final, 2)} / {formatFixed(targetEc, 2)} mS/cm
+          {formatFixed(budget.ec_final, 2)}
+          {targetEc > 0 ? ` / ${formatFixed(targetEc, 2)}` : ''} mS/cm
         </Typography>
       </Box>
       <Box
@@ -235,11 +236,7 @@ function PhaseResult({ result }: { result: CalculateDosagesResponse }) {
                     </Typography>
                   </TableCell>
                   <TableCell align="right" sx={{ color: 'text.secondary' }}>
-                    {d.source === 'reference'
-                      ? formatFixed(d.ml_per_liter, 2)
-                      : (result.scaling_factor !== 0
-                        ? formatFixed(d.ml_per_liter / result.scaling_factor, 2)
-                        : '-')}
+                    {d.plan_ml_per_liter != null ? formatFixed(d.plan_ml_per_liter, 2) : '-'}
                   </TableCell>
                   <TableCell
                     align="right"

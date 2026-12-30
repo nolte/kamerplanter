@@ -23,8 +23,13 @@ class DeliveryChannelValidator:
         self,
         channels: list[DeliveryChannel],
         fertilizers: dict[str, Fertilizer],
+        *,
+        base_water_ec: float = 0.0,
     ) -> dict:
         """Validate all channels in a phase entry.
+
+        ``base_water_ec`` is the entry's ``reference_base_ec``: the EC target includes the water the plan is
+        written for, so the check adds it to the fertilizers (REQ-004-A 5.6). 0.0 means RO water or "not stated".
 
         Returns:
             {
@@ -34,7 +39,10 @@ class DeliveryChannelValidator:
                         "channel_id": str,
                         "label": str,
                         "issues": [str],
-                        "ec_budget": {"target": float, "calculated": float, "delta": float} | None,
+                        "ec_budget": {
+                            "target": float, "base_water": float, "calculated": float,
+                            "delta": float, "tolerance": float,
+                        } | None,
                     }
                 ],
             }
@@ -63,28 +71,52 @@ class DeliveryChannelValidator:
 
             # Per-channel EC budget check
             if channel.target_ec_ms is not None and channel.fertilizer_dosages:
-                calculated_ec = 0.0
+                fertilizer_ec = 0.0
                 for dosage in channel.fertilizer_dosages:
                     fert = fertilizers.get(dosage.fertilizer_key)
                     if fert is None:
                         issues.append(f"Unknown fertilizer: {dosage.fertilizer_key}")
                         continue
-                    calculated_ec += dosage.ml_per_liter * fert.ec_contribution_per_ml
+                    fertilizer_ec += dosage.ml_per_liter * fert.ec_contribution_per_ml
 
+                calculated_ec = base_water_ec + fertilizer_ec
                 delta = abs(channel.target_ec_ms - calculated_ec)
                 tolerance = ec_tolerance(channel.target_ec_ms)
                 ec_budget = {
                     "target": channel.target_ec_ms,
+                    "base_water": base_water_ec,
                     "calculated": round(calculated_ec, 2),
                     "delta": round(delta, 2),
                     "tolerance": round(tolerance, 2),
                 }
                 if delta > tolerance:
-                    issues.append(
+                    issue = (
                         f"EC mismatch: target {channel.target_ec_ms} mS, "
                         f"calculated {calculated_ec:.2f} mS "
-                        f"(delta {delta:.2f}, tolerance {tolerance:.2f})"
+                        f"(water {base_water_ec:.2f} + fertilizer {fertilizer_ec:.2f}, "
+                        f"delta {delta:.2f}, tolerance {tolerance:.2f})"
                     )
+                    if base_water_ec == 0 and calculated_ec < channel.target_ec_ms:
+                        # The stored 0.0 cannot tell RO water from "never entered" - only the author can.
+                        issue += (
+                            ". This phase states no base water: if the target includes tap water, "
+                            "enter its EC in the phase entry."
+                        )
+                    issues.append(issue)
+
+            # Maximum dose of the product. Top dress is dosed in grams, its ml/L value carries no meaning.
+            if channel.application_method != ApplicationMethod.TOP_DRESS:
+                for dosage in channel.fertilizer_dosages:
+                    fert = fertilizers.get(dosage.fertilizer_key)
+                    if (
+                        fert is not None
+                        and fert.max_dose_ml_per_liter is not None
+                        and dosage.ml_per_liter > fert.max_dose_ml_per_liter
+                    ):
+                        issues.append(
+                            f"{fert.product_name}: {dosage.ml_per_liter} ml/L is above the product's maximum "
+                            f"of {fert.max_dose_ml_per_liter} ml/L"
+                        )
 
             # Tank-safe check for fertigation channels
             if channel.application_method == ApplicationMethod.FERTIGATION:

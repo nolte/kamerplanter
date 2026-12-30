@@ -21,6 +21,7 @@ from arango import ArangoClient
 from app.common.enums import TaskStatus
 from app.data_access.arango import collections as col
 from app.data_access.arango.task_repository import ArangoTaskRepository
+from app.domain.models.task import Task
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 
 TEST_DATABASE = run_database_name("open_task_by_name")
@@ -160,3 +161,33 @@ def test_get_all_tasks_refuses_the_empty_tenant_sentinel(db, repo) -> None:
 
     with pytest.raises(ValueError, match="tenant"):
         repo.get_all_tasks(0, 50, None, tenant_key="")
+
+
+def test_completing_a_task_leaves_what_the_user_settled_meanwhile(db, repo) -> None:
+    """#3450: a watering that is confirmed while the user skips its task does not turn the skip into a completion."""
+    _insert(db, key="open")
+    _insert(db, key="skipped")
+    stale = repo.get_by_key("skipped")
+    db.collection(col.TASKS).update({"_key": "skipped", "status": "skipped"})
+    now = datetime.now(UTC)
+
+    done = repo.complete_task_unless_settled(repo.get_by_key("open"), tenant_key=TENANT, completed_at=now)
+
+    assert (done.status, done.completed_at) == (TaskStatus.COMPLETED, now)
+    assert repo.complete_task_unless_settled(stale, tenant_key=TENANT, completed_at=now) is None
+    assert repo.get_by_key("skipped").status == TaskStatus.SKIPPED
+    _insert(db, key="foreign", tenant=OTHER_TENANT)
+    assert repo.complete_task_unless_settled(repo.get_by_key("foreign"), tenant_key=TENANT, completed_at=now) is None
+
+
+def test_a_plan_task_is_created_once_per_tenant_and_name(db, repo) -> None:
+    """#3450: two workers that generate at the same time; the channel id is free text."""
+
+    def task(tenant: str) -> Task:
+        return Task(name="watering:run:Tropf #1/ä:2026-12-30", category="feeding", tenant_key=tenant)
+
+    first = repo.create_plan_task(task(TENANT))
+
+    assert first is not None and repo.get_by_key(first.key).name == first.name
+    assert repo.create_plan_task(task(TENANT)) is None
+    assert repo.create_plan_task(task(OTHER_TENANT)) is not None

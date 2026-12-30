@@ -68,6 +68,8 @@ _TOUCHED = (
     col.NUTRIENT_PLANS,
     col.NUTRIENT_PLAN_PHASE_ENTRIES,
     col.RUN_FOLLOWS_PLAN,
+    col.PHASE_DEFINITIONS,
+    col.PHASE_SEQUENCE_ENTRIES,
 )
 
 
@@ -428,8 +430,27 @@ _BASE = [{"fertilizer_key": "base_a", "ml_per_liter": 2.0}]
 _CALMAG = [{"fertilizer_key": "calmag", "ml_per_liter": 0.5}]
 
 
+def _grows(db: Any, run_key: str) -> None:
+    """The run and its plant ten days into the vegetative phase, as ``create-plants`` and a phase change leave them.
+
+    The generator asks for the phase since #3450: a plan waters by the entry that applies to it.
+    """
+    phase = {
+        "current_phase_key": "in_vegetative",
+        "current_phase_started_at": (datetime.now(UTC) - timedelta(days=10)).isoformat(),
+    }
+    db.collection(col.PHASE_DEFINITIONS).insert({"_key": "vegetative", "name": "vegetative"})
+    db.collection(col.PHASE_SEQUENCE_ENTRIES).insert(
+        {"_key": "in_vegetative", "phase_sequence_key": "seq", "phase_definition_key": "vegetative"}
+    )
+    started = (datetime.now(UTC) - timedelta(days=30)).isoformat()
+    db.collection(col.PLANTING_RUNS).update({"_key": run_key, "started_at": started, **phase})
+    db.collection(col.PLANT_INSTANCES).update({"_key": run_key.replace("run_", "p_"), **phase})
+
+
 def _plan(db: Any, *channels: dict[str, Any], tenant_key: str = T, run_key: str = "run_loam", **entry: Any) -> None:
-    """A nutrient plan with one phase entry, followed by the run on loam."""
+    """A nutrient plan with one phase entry, followed by the run on loam, whose plant is in that phase."""
+    _grows(db, run_key)
     plan_key = f"plan_{run_key}"
     db.collection(col.NUTRIENT_PLANS).insert(
         {"_key": plan_key, "tenant_key": tenant_key, "name": "Plan", "watering_schedule": _DAILY}

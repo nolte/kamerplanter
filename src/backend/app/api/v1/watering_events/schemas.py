@@ -78,6 +78,9 @@ class WateringStatsResponse(BaseModel):
 class WateringConfirmRequest(BaseModel):
     run_key: str
     task_key: str
+    channel_id: str | None = Field(
+        default=None, max_length=50, description="Channel of the nutrient plan; omit it for the whole run."
+    )
     measured_ec: float | None = Field(default=None, ge=0)
     measured_ph: float | None = Field(default=None, ge=0, le=14)
     volume_liters: float | None = Field(default=None, gt=0)
@@ -87,6 +90,9 @@ class WateringConfirmRequest(BaseModel):
 class WateringQuickConfirmRequest(BaseModel):
     run_key: str
     task_key: str
+    channel_id: str | None = Field(
+        default=None, max_length=50, description="Channel of the nutrient plan; omit it for the whole run."
+    )
 
 
 class WateringConfirmResponse(BaseModel):

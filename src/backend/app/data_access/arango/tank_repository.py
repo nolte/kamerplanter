@@ -12,7 +12,6 @@ from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.nutrient_plan_repository import readable_plan_or_null
 from app.data_access.arango.query_builder import aql_field
-from app.data_access.arango.species_phases import phase_name_of
 from app.data_access.arango.tenant_scope import tenant_union_predicate
 from app.domain.interfaces.tank_repository import ITankRepository
 from app.domain.models.tank import MaintenanceLog, MaintenanceSchedule, Tank, TankFillEvent, TankState
@@ -412,7 +411,8 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
 
         A run's stored plan is followed only when ``tenant_key`` may read it (own or global, like
         :meth:`ArangoNutrientPlanRepository.get_readable_or_raise`); a run whose plan it may not read is absent, as
-        if it had none. The plan's fertilizers are filtered the same way.
+        if it had none. The plan's fertilizers - of all its entries - are filtered the same way. Which entry applies
+        today is not decided here but by the plan rule (``TankService.get_active_nutrient_plans``, #3450).
         """
         fertilizer_scope, fertilizer_vars = tenant_union_predicate(tenant_key, doc_var="f")
         query = f"""
@@ -433,18 +433,12 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
           LET plan = {_READABLE_STORED_PLAN}
           FILTER plan != null
 
-          LET plants = (
-            FOR entry IN @@planting_run_entries
-              FILTER entry.run_key == run._key AND entry.detached_at == null
-              LET plant = DOCUMENT(CONCAT(@plant_instances, '/', entry.plant_key))
-              FILTER plant != null
-              RETURN {phase_name_of("plant")}
-          )
-          LET dominant_phase = FIRST(
-            FOR phase IN plants
-              COLLECT p = phase WITH COUNT INTO cnt
-              SORT cnt DESC
-              RETURN p
+          LET plant_count = LENGTH(
+            FOR e IN @@run_contains
+              FILTER e._from == run._id AND e.detached_at == null
+              LET plant = DOCUMENT(e._to)
+              FILTER plant != null AND plant.tenant_key == tank.tenant_key AND plant.removed_on == null
+              RETURN 1
           )
 
           LET phase_entries = (
@@ -453,14 +447,8 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
               SORT pe.sequence_order ASC
               RETURN pe
           )
-          LET current_entry = FIRST(
-            FOR pe IN phase_entries
-              FILTER pe.phase_name == dominant_phase
-              RETURN pe
-          )
-
           LET fertilizer_keys = (
-            FOR pe IN (current_entry != null ? [current_entry] : [])
+            FOR pe IN phase_entries
               FOR ch IN (pe.delivery_channels || [])
                 FOR dos IN (ch.fertilizer_dosages || [])
                   RETURN DISTINCT dos.fertilizer_key
@@ -487,11 +475,10 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
             run_status: run.status,
             plan_key: plan._key,
             plan_name: plan.name,
-            current_phase: dominant_phase,
-            plant_count: LENGTH(plants),
-            current_phase_entry: current_entry,
+            plant_count: plant_count,
             all_phase_entries: phase_entries,
             fertilizers: fertilizers,
+            cycle_restart_from_sequence: plan.cycle_restart_from_sequence,
             watering_schedule: plan.watering_schedule,
             water_mix_ratio_ro_percent: plan.water_mix_ratio_ro_percent
           }}
@@ -503,10 +490,9 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
                 **fertilizer_vars,
                 "tanks": col.TANKS,
                 "nutrient_plans": col.NUTRIENT_PLANS,
-                "plant_instances": col.PLANT_INSTANCES,
                 "fertilizers": col.FERTILIZERS,
                 "@planting_runs": col.PLANTING_RUNS,
-                "@planting_run_entries": col.PLANTING_RUN_ENTRIES,
+                "@run_contains": col.RUN_CONTAINS,
                 "@phase_entries": col.NUTRIENT_PLAN_PHASE_ENTRIES,
             },
         )

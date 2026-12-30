@@ -18,8 +18,10 @@ from app.common.enums import ApplicationMethod
 from app.domain.engines.ec_budget_engine import (
     FRESH_COCO_CALMAG_BOOST,
     SYSTEM_MAX_ML_PER_LITER,
+    cap_dose,
     compute_ec_net,
     ph_reserve_for_alkalinity,
+    scaling_factor_for,
 )
 from app.domain.engines.substrate_ec_adapter import SubstrateEcAdapter
 from app.domain.engines.water_mix_engine import (
@@ -71,6 +73,9 @@ class DosageEntry(BaseModel):
 
     product_name: str
     fertilizer_key: str | None = None
+    # The dose the plan names; None where it names none (automatic CalMag, area dosing). Not derivable from
+    # ``ml_per_liter``: additives are not scaled up and a dose may be cut to the product's maximum.
+    plan_ml_per_liter: float | None = None
     ml_per_liter: float
     total_ml: float
     ec_contribution: float
@@ -154,13 +159,19 @@ class DosageCalculationEngine:
         )
 
         if target_ec <= 0:
+            stated = (entry.reference_ec_ms, entry.target_ec_ms, getattr(channel, "target_ec_ms", None))
+            if all(target is None for target in stated):
+                # The manufacturer publishes no EC, so there is nothing to scale to (REQ-004-A 5.6).
+                warning = "No target EC in this plan phase — returning the plan's dosages unscaled."
+            else:
+                warning = "Target EC is 0 — returning reference dosages (flush/germination phase)."
             result = self._build_reference_result(
                 entry,
                 channel_id,
                 target_ec,
                 inp.volume_liters,
                 inp.fertilizer_lookup,
-                warnings=["Target EC is 0 — returning reference dosages (flush/germination phase)."],
+                warnings=[warning],
             )
             result.reference_ec_ms = ref_ec
             result.substrate_correction_applied = substrate_corrected
@@ -481,7 +492,14 @@ class DosageCalculationEngine:
                 f"{FRESH_COCO_CALMAG_BOOST:.0%} to {calmag_ml_per_liter:.2f} ml/L."
             )
 
-        calmag_ml_per_liter = round(calmag_ml_per_liter, 2)
+        wanted = round(calmag_ml_per_liter, 2)
+        max_dose = (calmag_product.max_dose_ml_per_liter if calmag_product else None) or SYSTEM_MAX_ML_PER_LITER
+        calmag_ml_per_liter = cap_dose(calmag_name, wanted, max_dose, warnings)
+        if calmag_ml_per_liter < wanted:
+            warnings[-1] += (
+                f". The correction remains incomplete: it covers {calmag_ml_per_liter / wanted:.0%} "
+                f"of the calcium and magnesium the plan asks for on top of the water."
+            )
         ec_contribution = round(calmag_ml_per_liter * calmag_ec_per_ml, 4)
         total_ml = round(calmag_ml_per_liter * volume_liters, 1)
 
@@ -503,7 +521,7 @@ class DosageCalculationEngine:
         fertilizer_lookup: dict[str, Fertilizer],
         scaling_factor: float,
         volume_liters: float,
-        warnings: list[str] | None = None,
+        warnings: list[str],
     ) -> list[DosageEntry]:
         """Build scaled dosage entries from channel reference dosages."""
         dosages: list[DosageEntry] = []
@@ -515,22 +533,23 @@ class DosageCalculationEngine:
             ec_per_ml = fert.ec_contribution_per_ml if fert else 0.0
             mixing_order = fert.mixing_priority if fert else DEFAULT_MIXING_PRIORITY
 
-            if ec_per_ml <= 0:
+            if fert is None or ec_per_ml <= 0:
                 # Products with no EC contribution keep their reference dose
-                ml_per_liter = ref_dosage.ml_per_liter
+                ml_per_liter = self._cap_plan_dose(ref_dosage.ml_per_liter, fert, warnings)
                 source: Literal["reference", "scaled", "auto_calmag", "area_dose"] = "reference"
             else:
-                ml_per_liter = round(ref_dosage.ml_per_liter * scaling_factor, 2)
+                factor = scaling_factor_for(fert.fertilizer_type, scaling_factor)
+                ml_per_liter = round(ref_dosage.ml_per_liter * factor, 2)
                 source = "scaled"
+                if round(ref_dosage.ml_per_liter * scaling_factor, 2) > ml_per_liter:
+                    warnings.append(
+                        f"{fert_name}: kept at the plan's dose of {ml_per_liter:.2f} ml/L; "
+                        f"only the base fertilizer is raised to reach the target EC."
+                    )
                 # Cap at the product's max dose (fallback to system limit) so the
                 # scaling factor cannot run away (parity with EcBudgetCalculator).
-                max_dose = (fert.max_dose_ml_per_liter if fert else None) or SYSTEM_MAX_ML_PER_LITER
-                if ml_per_liter > max_dose:
-                    if warnings is not None:
-                        warnings.append(
-                            f"{fert_name}: dose capped at {max_dose} ml/L (calculated {ml_per_liter:.2f} ml/L)"
-                        )
-                    ml_per_liter = round(max_dose, 2)
+                max_dose = fert.max_dose_ml_per_liter or SYSTEM_MAX_ML_PER_LITER
+                ml_per_liter = cap_dose(fert_name, ml_per_liter, max_dose, warnings)
 
             ec_contribution = round(ml_per_liter * ec_per_ml, 4)
             total_ml = round(ml_per_liter * volume_liters, 1)
@@ -539,6 +558,7 @@ class DosageCalculationEngine:
                 DosageEntry(
                     product_name=fert_name,
                     fertilizer_key=ref_dosage.fertilizer_key,
+                    plan_ml_per_liter=ref_dosage.ml_per_liter,
                     ml_per_liter=ml_per_liter,
                     total_ml=total_ml,
                     ec_contribution=ec_contribution,
@@ -549,6 +569,18 @@ class DosageCalculationEngine:
 
         return dosages
 
+    @staticmethod
+    def _cap_plan_dose(ml_per_liter: float, fertilizer: Fertilizer | None, warnings: list[str]) -> float:
+        """An unscaled plan dose, held to the maximum stored on the product (REQ-004-A §5.5).
+
+        Without a stored maximum the dose stays: ``SYSTEM_MAX_ML_PER_LITER`` bounds a computed dose, not an entered one.
+        """
+        if fertilizer is None:
+            return ml_per_liter
+        return cap_dose(
+            fertilizer.product_name, ml_per_liter, fertilizer.max_dose_ml_per_liter, warnings, origin="the plan says"
+        )
+
     def _build_reference_result(
         self,
         entry: NutrientPlanPhaseEntry,
@@ -558,7 +590,8 @@ class DosageCalculationEngine:
         fertilizer_lookup: dict[str, Fertilizer],
         warnings: list[str] | None = None,
     ) -> DosageCalculationResult:
-        """Build a result with unmodified reference dosages (no scaling)."""
+        """Build a result with the plan's dosages: no scaling, but the products' maximum doses hold."""
+        warnings = list(warnings or [])
         channel, resolved_id = self._resolve_channel(entry, channel_id)
         dosages: list[DosageEntry] = []
         ec_total = 0.0
@@ -568,15 +601,17 @@ class DosageCalculationEngine:
             fert_name = fert.product_name if fert else ref_dosage.fertilizer_key
             ec_per_ml = fert.ec_contribution_per_ml if fert else 0.0
             mixing_order = fert.mixing_priority if fert else DEFAULT_MIXING_PRIORITY
-            ec_contribution = round(ref_dosage.ml_per_liter * ec_per_ml, 4)
+            ml_per_liter = self._cap_plan_dose(ref_dosage.ml_per_liter, fert, warnings)
+            ec_contribution = round(ml_per_liter * ec_per_ml, 4)
             ec_total += ec_contribution
 
             dosages.append(
                 DosageEntry(
                     product_name=fert_name,
                     fertilizer_key=ref_dosage.fertilizer_key,
-                    ml_per_liter=ref_dosage.ml_per_liter,
-                    total_ml=round(ref_dosage.ml_per_liter * volume_liters, 1),
+                    plan_ml_per_liter=ref_dosage.ml_per_liter,
+                    ml_per_liter=ml_per_liter,
+                    total_ml=round(ml_per_liter * volume_liters, 1),
                     ec_contribution=ec_contribution,
                     source="reference",
                     mixing_order=mixing_order,
@@ -611,7 +646,7 @@ class DosageCalculationEngine:
             scaling_factor=1.0,
             dosages=dosages,
             mixing_instructions=instructions,
-            warnings=warnings or [],
+            warnings=warnings,
         )
 
     @staticmethod
