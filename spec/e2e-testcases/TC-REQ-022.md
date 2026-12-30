@@ -885,15 +885,15 @@ prominenten Ein-Tap-Bestaetigen-Button und einen dezenten Snooze-Link.
 
 ---
 
-### TC-022-032: Dashboard zeigt in der Dormanz-Phase nur Kontroll-Erinnerungen
+### TC-022-032: Dashboard zeigt in der Dormanz-Phase nur Kontroll- und Gieß-Erinnerungen
 
 **Requirement**: REQ-022 § 3 — Ruhephasen (dormancy)
 **Priority**: Critical
 **Category**: Zustandswechsel
 **Vorbedingungen**:
 - Aktueller Monat ist Juni (innerhalb Aktivmonate fuer tropical)
-- Pflanze A befindet sich in der Phase "dormancy" (Winterruhe)
-- Das Duenge-Intervall ist rechnerisch abgelaufen
+- Pflanze A befindet sich in der Phase "dormancy" (Winterruhe), ohne aktive Winterpflege
+- Duenge- und Gießintervall sind rechnerisch abgelaufen
 
 **Testschritte**:
 1. Nutzer navigiert zur PflegeDashboardPage `/pflege`
@@ -901,7 +901,8 @@ prominenten Ein-Tap-Bestaetigen-Button und einen dezenten Snooze-Link.
 
 **Erwartete Ergebnisse**:
 - Keine Duenge-Erinnerung fuer Pflanze A erscheint (Dormanz-Phase blockiert)
-- Auch keine Gieß- und keine Umtopf-Erinnerung erscheint (dormancy laesst nur Kontrollen zu)
+- Eine Gieß-Erinnerung erscheint (nur eine aktive Winterpflege mit Gießvorgabe "none" schaltet sie stumm)
+- Keine Umtopf-Erinnerung erscheint
 - Die Schädlingskontroll-Erinnerung erscheint weiterhin (nicht durch Dormanz unterdrueckt)
 
 **Nachbedingungen**:
