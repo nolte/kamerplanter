@@ -7,12 +7,14 @@ from arango.cursor import Cursor
 from arango.database import StandardDatabase
 from arango.exceptions import AQLQueryExecuteError
 
+from app.common.enums import TaskStatus
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.conflicts import conflict_error_for
 from app.domain.interfaces.notification_repository import INotificationRepository
 from app.domain.models.notification import (
     CARE_CONFIRM_ACTIONS,
+    CARE_TYPE_PREFIX,
     DUE_DATE_SHAPE,
     WATERING_REMINDER_GROUP_PREFIX,
     WATERING_REMINDER_TYPE,
@@ -22,6 +24,16 @@ from app.domain.models.notification import (
 
 # Collection constants
 NOTIFICATIONS = "notifications"
+
+#: The instant R-48 counts from, as ``since``: ``read_at``, or ``created_at`` when nobody read the row. ``null``
+#: unless it is a readable date string; a bare number is no time stamp this application ever wrote.
+_RETENTION_CLOCK = (
+    "LET stamp = doc.read_at != null ? doc.read_at : doc.created_at "
+    "LET since = IS_STRING(stamp) ? DATE_TIMESTAMP(stamp) : null "
+)
+
+#: Task statuses after which a task's notification no longer stands for anything open.
+_FINISHED_TASK_STATUSES = (TaskStatus.COMPLETED.value, TaskStatus.SKIPPED.value, TaskStatus.FAILED.value)
 
 
 class ArangoNotificationRepository(BaseArangoRepository[Notification], INotificationRepository):
@@ -462,6 +474,52 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             bind_vars={"group_key": group_key, "tenant_key": tenant_key},
         )
         return {user_key for user_key in cursor if user_key}
+
+    def purge_expired(self, *, read_before: datetime, unread_before: datetime, batch: int) -> int:
+        """See the interface. One statement, so a row that is reopened meanwhile is not lost: its write conflicts.
+
+        The row that follows a source carries ``<notification_type>:<source key>`` as its ``group_key``. The daily
+        batch (``care:<user>:<type>``) and the frost warning do not, and an "Overdue" row names the reminder it was
+        sent for: none of them follows a source, so age alone decides. ``DATE_TIMESTAMP`` of an unreadable value is
+        ``null``, which would order below every cutoff, hence the explicit test. No edge is removed with a row:
+        nothing writes ``notified_about_*`` (:meth:`create_edges` has no caller).
+        """
+        query = (
+            f"FOR doc IN {NOTIFICATIONS} "
+            f"{_RETENTION_CLOCK}"
+            "FILTER since != null "
+            "AND since < DATE_TIMESTAMP(doc.read_at != null ? @read_before : @unread_before) "
+            "LET prefix = CONCAT(doc.notification_type, ':') "
+            "LET source_key = doc.parent_notification_key == null AND STARTS_WITH(doc.group_key, prefix) "
+            "? SUBSTRING(doc.group_key, LENGTH(prefix)) : null "
+            "LET open_tasks = (FOR task IN @@tasks "
+            "FILTER doc.notification_type IN @task_types AND task._key == source_key "
+            "AND task.status NOT IN @finished LIMIT 1 RETURN 1) "
+            "LET living_plants = (FOR plant IN @@plants "
+            "FILTER STARTS_WITH(doc.notification_type, @care_prefix) AND plant._key == source_key "
+            "AND plant.removed_on == null LIMIT 1 RETURN 1) "
+            "FILTER LENGTH(open_tasks) == 0 AND LENGTH(living_plants) == 0 "
+            "LIMIT @batch "
+            f"REMOVE doc IN {NOTIFICATIONS} "
+            "RETURN 1"
+        )
+        bind_vars: dict[str, Any] = {
+            "@tasks": col.TASKS,
+            "@plants": col.PLANT_INSTANCES,
+            "read_before": read_before.astimezone(UTC).isoformat(),
+            "unread_before": unread_before.astimezone(UTC).isoformat(),
+            "task_types": ["task.due", "task.assigned"],
+            "care_prefix": CARE_TYPE_PREFIX,
+            "finished": list(_FINISHED_TASK_STATUSES),
+            "batch": batch,
+        }
+        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+        return sum(1 for _ in cursor)
+
+    def count_undated(self) -> int:
+        """See the interface."""
+        query = f"RETURN LENGTH(FOR doc IN {NOTIFICATIONS} {_RETENTION_CLOCK}FILTER since == null RETURN 1)"
+        return int(next(cast(Cursor, self._db.aql.execute(query)), 0))
 
     def count_unread(self, user_key: str, tenant_key: str | None = None) -> int:
         """Count unread notifications for a user."""

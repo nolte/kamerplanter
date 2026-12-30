@@ -1,7 +1,8 @@
 """#1806 GDPR-003 — records an age selector can never select are counted, against a real ArangoDB.
 
 Each destructive retention selector (R-02 accounts, ``ai_audit_log``, ``mcp_audit_log``,
-orphaned task photos, R-04 consent records, R-07b e-mail changes, the glossary cache)
+orphaned task photos, R-04 consent records, R-07b e-mail changes, the glossary cache; R-48
+notifications in ``test_notification_retention.py``)
 compares its timestamp as an instant and so skips a record
 whose timestamp is missing or unreadable — deleting it would be a guess. That is the
 safe side, but until now nothing counted what was skipped, so such a record was held
