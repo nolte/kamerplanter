@@ -159,7 +159,9 @@ Graphical garden and bed planning (REQ-053), documented under [Garden Plan](../u
 
 ### Backend
 
-- **Mixing protocol: fertilizers are listed in mixing order** (issue #3464, REQ-004-A v1.5). They used to appear in the order you selected them. A fertilizer with sulfate could come before CalMag, and that can precipitate. The mixing protocol, the EC budget and the MCP tool `calculate_mixing_protocol` now follow the stored mixing priority, for silica and CalMag too. The doses do not change.
+- **Mixing protocol: fertilizers are listed in mixing order** (issue #3464, REQ-004-A v1.5). They used to appear in the order you selected them. A fertilizer with sulfate could come before CalMag, and that can precipitate. The mixing protocol, the EC budget and the MCP tool `calculate_mixing_protocol` now follow the stored mixing priority, for silica and CalMag too. The doses change only for fertilizers entered twice.
+    - **Fertilizers entered twice are now dosed once.** If CalMag or silica was in its own field and in the fertilizer list, you got both amounts, even above the maximum (2 + 2 = 4 ml/L with a maximum of 2). Now the lower dose counts once, and a warning names the fertilizer. Base fertilizers can go up as a result, because the EC counts only once. A fertilizer listed twice also counts once.
+    - **Products with an EC contribution of 0**, such as Rhino Skin, Piranha or Sensizym, were missing without a word. Now they are in the mixing steps with your dose, or as a step without an amount that points to the manufacturer.
     - **Warning for a risky order:** if the priority of CalMag or silica comes after that of a base fertilizer, a warning names the products. Check the priority of your own fertilizers; without an entry it is 50.
     - **Additives without a dose** get their own step in the right place.
     - **EC budget split equally:** without a recipe dose, the page now says that the manufacturer's ratio may differ. The API returns the new field `equal_split` for this.

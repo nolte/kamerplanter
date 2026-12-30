@@ -104,6 +104,8 @@ Die Reihenfolge beim Mischen ist kritisch. Kamerplanter generiert automatisch ei
 Die Reihenfolge kommt allein aus der **Mischpriorität**, die bei jedem Dünger hinterlegt ist: Die kleinste Zahl kommt zuerst ins Wasser. In welcher Reihenfolge du die Dünger auswählst, spielt keine Rolle. Das Beispiel oben entspricht den mitgelieferten Düngern.
 
 - **Zusätze ohne Dosis**, etwa CalMag im Mischprotokoll, stehen als eigener Schritt ohne Menge in der Liste. Nimm dafür die Dosis des Herstellers.
+- **Produkte mit EC-Beitrag 0**, etwa Rhino Skin oder Enzyme, kann das EC-Budget nicht dosieren. Trägst du eine Dosis ein, steht genau sie in der Anleitung, höchstens das hinterlegte Maximum. Sonst gilt auch hier die Dosis des Herstellers.
+- **Doppelt eingetragene Dünger** werden nur einmal dosiert. Hast du CalMag im CalMag-Feld und in der Düngerliste stehen, gilt die niedrigere Dosis, und eine Warnung sagt es dir.
 - **Eigene Dünger** haben die Priorität, die du einträgst. Käme CalMag dadurch erst nach einem Basisdünger ins Wasser oder Silikat erst nach CalMag, warnt dich Kamerplanter. Das klappt, wenn der Dünger den Typ CalMag oder Silikat hat oder du ihn im EC-Budget-Rechner im passenden Feld wählst.
 
 !!! warning "Warum Silikat vor CalMag?"

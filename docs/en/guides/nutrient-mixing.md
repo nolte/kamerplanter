@@ -104,6 +104,8 @@ The mixing sequence is critical. Kamerplanter automatically generates a numbered
 The order comes only from the **mixing priority** stored for each fertilizer: the lowest number goes into the water first. The order in which you select the fertilizers does not matter. The example above matches the fertilizers that come with Kamerplanter.
 
 - **Additives without a dose**, such as CalMag in the mixing protocol, are listed as their own step without an amount. Use the manufacturer's dose for them.
+- **Products with an EC contribution of 0**, such as Rhino Skin or enzymes, cannot be dosed by the EC budget. If you enter a dose, the steps show exactly that dose, up to the stored maximum. Otherwise use the manufacturer's dose here too.
+- **Fertilizers entered twice** are dosed only once. If CalMag is in the CalMag field and in the fertilizer list, the lower dose counts, and a warning tells you so.
 - **Your own fertilizers** have the priority you enter. If that puts CalMag after a base fertilizer, or silica after CalMag, Kamerplanter warns you. This works if the fertilizer has the type CalMag or silicate, or if you choose it in the matching field of the EC budget calculator.
 
 !!! warning "Why silica before CalMag?"
