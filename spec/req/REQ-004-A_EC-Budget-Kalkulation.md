@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Bezug: REQ-004 (Dünge-Logik), REQ-002 (Standort/WaterSource), REQ-014 (Tankmanagement)
 Technologie: Python, Pydantic, ArangoDB
 Status: Entwurf
-Version: 1.5 (#3464: Tabelle, EC-Balken und Mischanleitung folgen allein der `mixing_priority`, auch bei vorab abgezogenem Silizium und CalMag; Warnung, wenn die hinterlegte Reihenfolge ausfällen kann; Schritt ohne Menge für Zusätze ohne Rezeptdosis; Hinweis auf Gleichverteilung, §5.2, §5.4, §12.4); 1.4 (#3450: Im Zweifel die niedrigere Dosis — Zusätze werden nie über die Plandosis skaliert und füllen kein EC-Budget, das Produktmaximum gilt auch ohne Skalierung, für CalMag und Silizium und in der Planprüfung, Booster werden mit dem Basisdünger gesenkt, Dosis und Ziel der mitgelieferten Pläne danach festgelegt, §5.2, §5.5, §5.6); 1.3 (#3450: Ziel-EC schließt das Ausgangswasser ein — auch in der Planprüfung; Bedeutung von `reference_base_ec` und eines fehlenden Ziel-EC festgelegt, §5.6); 1.2 (#3433: Spülaufgabe gilt auch für Pflanzen mit Phasensequenz, zählt nur Messwerte der letzten 14 Tage nach der letzten Spülung, §4.5); 1.1 (Agrarbiologie-Review eingearbeitet)
+Version: 1.5 (#3464: Tabelle, EC-Balken und Mischanleitung folgen allein der `mixing_priority`, auch bei vorab abgezogenem Silizium und CalMag; Warnung, wenn die hinterlegte Reihenfolge ausfällen kann; Schritt ohne Menge für Zusätze ohne Rezeptdosis; Hinweis auf Gleichverteilung; doppelt eingetragene Produkte werden einmal dosiert, mit der niedrigeren Dosis; Produkte mit EC-Beitrag 0 stehen in Tabelle und Mischanleitung, §5.2, §5.4, §12.4); 1.4 (#3450: Im Zweifel die niedrigere Dosis — Zusätze werden nie über die Plandosis skaliert und füllen kein EC-Budget, das Produktmaximum gilt auch ohne Skalierung, für CalMag und Silizium und in der Planprüfung, Booster werden mit dem Basisdünger gesenkt, Dosis und Ziel der mitgelieferten Pläne danach festgelegt, §5.2, §5.5, §5.6); 1.3 (#3450: Ziel-EC schließt das Ausgangswasser ein — auch in der Planprüfung; Bedeutung von `reference_base_ec` und eines fehlenden Ziel-EC festgelegt, §5.6); 1.2 (#3433: Spülaufgabe gilt auch für Pflanzen mit Phasensequenz, zählt nur Messwerte der letzten 14 Tage nach der letzten Spülung, §4.5); 1.1 (Agrarbiologie-Review eingearbeitet)
 ```
 
 <!-- Quelle: Agrarbiologie-Review spec/analysis/agrobiology-review-REQ-004-A.md -->
@@ -461,12 +461,23 @@ EC_net (gesamt)
 
 #### Reihenfolge der Zugabe
 
-Die Engine sortiert alle Zugaben einmal aufsteigend nach der hinterlegten `Fertilizer.mixing_priority`, auch das vorab abgezogene Silizium und CalMag. Dosierungstabelle, EC-Balken und Mischanleitung haben dieselbe Reihenfolge, unabhängig von der Reihenfolge der Anfrage. Der Produkttyp entscheidet nicht mit (REQ-004). Wasser steht immer am Anfang, die pH-Korrektur und die EC-Messung am Ende.
+Die Engine sortiert alle Zugaben einmal aufsteigend nach der hinterlegten `Fertilizer.mixing_priority`, auch das vorab abgezogene Silizium und CalMag. Dosierungstabelle, EC-Balken und Mischanleitung haben dieselbe Reihenfolge, bei unterschiedlichen Prioritäten unabhängig von der Reihenfolge der Anfrage. Der Produkttyp entscheidet nicht mit (REQ-004). Wasser steht immer am Anfang, die pH-Korrektur und die EC-Messung am Ende.
 
-- **Gleiche Priorität:** Silizium, dann CalMag (die eigenen Felder des EC-Budgets), dann die übrigen Produkte in der Reihenfolge der Anfrage. Ohne Angabe gilt der Standardwert 50.
+- **Gleiche Priorität:** Zuerst Silizium und CalMag aus den eigenen Feldern des EC-Budgets, dann die Produkte der Liste in der Reihenfolge der Anfrage. Nur hier wirkt die Reihenfolge der Anfrage noch auf das Ergebnis; nach ihnen folgen Produkte mit EC-Beitrag 0 derselben Priorität. Ohne Angabe gilt der Standardwert 50.
 - **Dosen:** Die Sortierung ändert keine Dosis, keine Skalierung und keine Kürzung.
 - **Zusätze ohne Rezeptdosis** (§5.2) bekommen einen Schritt ohne Menge mit Verweis auf die Dosis des Herstellers, damit sie nicht erst nach dem Basisdünger ins Wasser kommen. Ausgenommen sind pH-Adjuster; für sie steht der pH-Schritt.
+- **Kein EC-Budget übrig:** Verbrauchen Ausgangswasser und Vorabzüge das ganze Budget, wird kein Produkt der Liste mit EC-Beitrag dosiert. Zusätze bekommen dann eine Warnung und keinen Schritt, weil jede weitere Zugabe das Ziel überschreiten würde.
 - **Warnung:** Kommt Silizium nach CalMag oder einem Basisdünger, oder CalMag nach einem Basisdünger, bleibt die hinterlegte Reihenfolge stehen, und eine Warnung nennt die Produkte mit ihren Prioritäten. Als Silizium und CalMag gelten die eigenen Felder des EC-Budgets und die Typen `silicate` und `calmag`.
+
+#### Ein Produkt, eine Dosis
+
+Jedes Produkt wird höchstens einmal dosiert, und sein EC zählt einmal. Sind für ein Produkt mehrere Dosen eingetragen, gilt die **niedrigere** (Grundsatz in §5.6), höchstens das Produktmaximum. Eine Warnung nennt jede doppelte Eingabe.
+
+- **Feld und Liste:** Dosiert das Silizium- oder CalMag-Feld ein Produkt, entfällt sein Eintrag in der Liste. Die niedrigere Dosis gilt auch dann, wenn sie in der Liste steht: Das Formular belegt die Dosis im Feld vor, sie ist also nicht immer eine bewusste Eingabe. Der Zuschlag für frisches Coco kommt wie sonst auf die geltende CalMag-Dosis.
+- **Feld ohne Dosis** (leer oder 0): Der Eintrag in der Liste gilt unverändert.
+- **Beide Felder mit demselben Produkt** oder **mehrfach in der Liste:** ebenso einmal, mit der niedrigsten Dosis.
+
+Bis Version 1.4 wurden solche Produkte je Eintrag dosiert (CalMag mit 2 ml/L im Feld und in der Liste: 4 ml/L bei einem Maximum von 2).
 
 #### 1. Silizium-Supplemente (höchste Priorität)
 
@@ -511,7 +522,7 @@ Wenn ein pH-Adjuster als `Fertilizer` mit `type = 'ph_adjuster'` und definiertem
 
 <!-- Quelle: Agrarbiologie-Review U-005 -->
 
-Biologische Zusätze (Mykorrhiza, Trichoderma, Enzyme) tragen nicht messbar zum EC bei (`ec_contribution_per_ml = 0`) und werden nach Herstellerangabe dosiert (Festdosierung statt EC-basiert).
+Biologische Zusätze (Mykorrhiza, Trichoderma, Enzyme) tragen nicht messbar zum EC bei (`ec_contribution_per_ml = 0`) und werden nach Herstellerangabe dosiert (Festdosierung statt EC-basiert). Eine eingetragene Dosis (Liste, Silizium- oder CalMag-Feld) wird unskaliert übernommen, höchstens das Produktmaximum, und steht mit EC-Beitrag 0 in Tabelle und Mischanleitung. Ohne Dosis gibt es einen Schritt ohne Menge und eine Warnung, die auf die Dosis des Herstellers verweist. Diese Produkte nehmen nicht an der Verteilung des EC-Budgets teil und ändern keine andere Dosis; im EC-Balken fehlen sie.
 
 **Organische Flüssigdünger mit unbekanntem EC-Beitrag:**
 
@@ -1064,6 +1075,11 @@ Mischprotokoll und EC-Budget zeigen die nummerierten Schritte und sagen dazu, da
 | Silizium vor CalMag | Si mixing_priority=5, CalMag=8 | Si zuerst abgezogen und zuerst zugegeben, dann CalMag |
 | Reihenfolge der Anfrage | Sulfat-Dünger (20) vor CalMag (8) angefragt | CalMag zuerst, in Tabelle und Schritten; jede Vertauschung ergibt dasselbe Ergebnis |
 | Hinterlegte Reihenfolge riskant | Basis 10, CalMag 15, Silizium 50 | Reihenfolge wie hinterlegt, je eine Warnung für CalMag und Silizium, EC unverändert |
+| Produkt in Feld und Liste | CalMag-Feld 2, Liste 2, max_dose=2 | Einmal 2 ml/L, eine Warnung, EC einmal gezählt |
+| Verschiedene Dosen in Feld und Liste | 1.0 und 0.4 | 0.4 ml/L, die Warnung nennt beide |
+| Feld ohne Dosis | CalMag-Feld 0, Produkt in der Liste | Listeneintrag gilt |
+| EC-Beitrag 0 mit Dosis | Rhino Skin 1 ml/L | Zeile und Schritt mit 1 ml/L, EC 0, andere Dosen unverändert |
+| EC-Beitrag 0 ohne Dosis | Rhino Skin | Schritt ohne Menge vor dem Basisdünger + Warnung |
 | Zusatz ohne Dosis im Ablauf | CalMag (8) ohne Dosis, Basis (10) | Schritt für CalMag ohne Menge vor dem Basisdünger |
 | Ca/Mg-Verhältnis | Ca=200, Mg=30 (Ratio 6.7:1) | Warnung: Ratio > 5.0, Mg-Hemmung |
 | Sicherheitslimit (produktspez.) | d_i=12, Fertilizer.max_dose=8 | d_i gekappt auf 8 ml/L + Warnung |
