@@ -1,7 +1,8 @@
 # ZG-001: Ambitionierter Cannabis Indoor Grower
 
-**Version:** 1.0
-**Datum:** 2026-03-30
+**Version:** 1.1
+**Datum:** 2026-12-30
+**Reviewstatus:** aktiv (Betreiberentscheidung 2026-12-30)
 **Kategorie:** Primaere Zielgruppe (stark adressiert)
 **Quelle:** `spec/analysis/target-audience-analysis.md`
 
@@ -28,10 +29,33 @@
 - Maximale Kontrolle ueber alle Wachstumsparameter (Temperatur, Luftfeuchte, VPD, PPFD, EC, pH)
 - Genetische Rueckverfolgbarkeit seiner Klonlinien ueber mehrere Generationen
 - Optimaler Erntezeitpunkt durch Trichom-Monitoring und Multi-Indikator-Bewertung
-- Lueckenlose Dokumentation fuer Rechtssicherheit (CanG)
+- Lueckenlose Dokumentation aus eigenem Interesse (keine gesetzliche Pflicht im privaten Eigenanbau)
 - Vergleich von Grows ueber verschiedene Naehrstoffplaene und Umgebungsbedingungen
 
 ## 3. Kernbeduerfnisse
+
+**Ergebnisse, die diese Gruppe braucht** -- nach Wichtigkeit sortiert, K1 ist der Grund, die App zu nutzen:
+
+| Kennung | Kernbeduerfnis | Loesungsansaetze |
+|---|---|---|
+| ZG-001-K1 | Den ganzen Zyklus von Keimung bis Cure steuern, ohne Tabellen daneben | 3.1, 3.4, 3.7 |
+| ZG-001-K2 | Naehrloesung richtig mischen, ohne Ausfaellung oder Ueberduengung | 3.2 |
+| ZG-001-K3 | Den besten Erntezeitpunkt treffen | 3.3 |
+| ZG-001-K4 | Durchgaenge vergleichen und besser werden | 3.3, 3.8 |
+| ZG-001-K5 | Abstammung der Klone nachvollziehen | 3.5 |
+
+**No-Gos** -- tritt einer dieser Zustaende ein, hoert die Person auf, egal was sonst funktioniert:
+
+| Kennung | No-Go | Beleg |
+|---|---|---|
+| ZG-001-N1 | Anbaudaten verlassen ohne ausdrueckliche Zustimmung die eigene Instanz | BM-001 §3, §6.3 |
+| ZG-001-N2 | Falscher EC- oder Mischwert ohne Warnung oder nachvollziehbare Rechnung | Betreiber bestaetigt 2026-12-30 |
+| ZG-001-N3 | Automatik handelt, und er kann sie nicht sofort uebersteuern | Betreiber bestaetigt 2026-12-30 |
+| ZG-001-N4 | Expertenwerte sind versteckt oder nicht aenderbar | Betreiber bestaetigt 2026-12-30 |
+| ZG-001-N5 | Messwerte oder Historie gehen verloren | Betreiber bestaetigt 2026-12-30 |
+
+Die Abschnitte 3.1 ff. beschreiben Loesungsansaetze. Ein Beduerfnis gilt erst als erfuellt,
+wenn das Ergebnis in der App erlebbar ist, nicht schon, wenn die Funktion existiert.
 
 ### 3.1 Phasensteuerung (REQ-003)
 - Photoperiodische Steuerung: 18/6 (vegetativ) -> 12/12 (Bluete) als Trigger
@@ -80,10 +104,11 @@
 - Home Assistant / MQTT Integration fuer Luefter, Befeuchter, Heizung
 - Sensor-Schwellwert-Alarme (Temperatur zu hoch, RH zu niedrig)
 
-### 3.8 Dokumentation und Compliance
+### 3.8 Dokumentation und Rueckverfolgbarkeit
 - Seed-to-Shelf-Traceability (REQ-013): Saatgut/Klon -> Pflanze -> Ernte -> Charge
-- CanG-konforme Aufbewahrungsfristen (NFR-011)
-- Revisionssichere Ernte-Protokolle
+- Keine gesetzliche Dokumentationspflicht im privaten Eigenanbau; § 26 KCanG trifft nur
+  Anbauvereinigungen (ZG-005), siehe `spec/privacy/06-retention-and-legal-basis.md` PRIV-400
+- Vollstaendige Ernte-Protokolle
 - Batch-IDs als Chargen-Nummern
 
 ## 4. Typische Workflows
@@ -132,7 +157,7 @@
 | REQ-018 | Hoch | VPD-Regelkreis, Phase-Profile, Aktor-Steuerung |
 | REQ-019 | Mittel | Substrattypen (Coco, Perlite, Steinwolle) |
 | REQ-022 | Mittel | Pflege-Erinnerungen (Giessen, Duengen) |
-| NFR-011 | Hoch | CanG-Aufbewahrungsfristen |
+| NFR-011 | Gering | Allgemeine Aufbewahrungsfristen; CanG-Fristen gelten nur fuer ZG-005 |
 
 ## 6. Abgrenzung zu anderen Zielgruppen
 
@@ -142,7 +167,7 @@
 | EC/pH-Monitoring | Taeglich | Selten | Nein |
 | Genetik-Tracking | Kritisch | Unwichtig | Selten |
 | Ernte-Praezision | Trichom-Level | Saisonal | N/A |
-| Compliance-Bedarf | Hoch (CanG) | Gering | Nein |
+| Compliance-Bedarf | Gering (privater Eigenanbau) | Gering | Nein |
 | Automatisierung | Hoch (HA/MQTT) | Gering | Nein |
 | Naehrstoff-Komplexitaet | Multi-Part + EC-Budget | Organisch/m2 | Einfach |
 
@@ -159,7 +184,7 @@ Fuer kontextbezogene Eval-Dokumente sollten folgende Aspekte geprueft werden:
 7. **Dokumentations-Vollstaendigkeit:** Ist der Seed-to-Shelf-Trail lueckenlos?
 8. **Flush-Protokoll:** Wird der Naehrstoffplan korrekt auf Flush umgestellt?
 9. **Post-Harvest:** Funktioniert Jar-Curing mit Burping-Erinnerungen?
-10. **Compliance:** Werden CanG-Aufbewahrungsfristen eingehalten?
+10. **Datenhoheit:** Bleiben Anbaudaten ohne ausdrueckliche Zustimmung in der eigenen Instanz?
 
 ## 8. Sprachstil und Fachbegriffe
 
